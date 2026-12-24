@@ -35,7 +35,8 @@
   import { plural, fmt, detailHref, q, withQ, pathOf, asOfText, pageParam, short } from '../../kit/kit.ts';
   import { kindWord } from '../../data/shell/entity.ts';
   import { promptOf, readinessSpec, envSpec } from '../../kit/prompts.ts';
-  import { countOf, countWhere, sumOf, signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../data/ax/figures.ts';
+  import { countOf, countWhere, sumOf } from '../../data/facts.registry.ts';
+import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../data/facts.ts';
   import type { ContractModel } from '../../data/shell/entity.ts';
   import { toneSt } from '../../iso/scenes.ts';
   import type { St } from '../../iso/geo.ts';

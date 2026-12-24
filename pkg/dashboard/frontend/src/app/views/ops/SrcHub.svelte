@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { listSaid, moreSaid, countWhere, clusterPending } from '../../data/ax/figures.ts';
+  import { listSaid, moreSaid, countWhere } from '../../data/facts.registry.ts';
+import { clusterPending } from '../../data/facts.ts';
   import { actorShort, loadCluster, type Aud, reasonWords, srcGap, foundClusters, clusterMembers, crossplaneBare, foundOf, listBlocks } from '../../data/ax/reads.ts';
   // srcHub(): one page around one diagram, Pacto in the middle and what it reads or applies around it, by
   // role. A node is a kind of source; one click zooms to its instances. Every state is the snapshot's: a kind no read

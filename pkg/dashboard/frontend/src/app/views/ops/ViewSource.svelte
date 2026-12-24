@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { sourceTone, countOf, listSaid } from '../../data/ax/figures.ts';
+  import { countOf, listSaid } from '../../data/facts.registry.ts';
+import { sourceTone } from '../../data/facts.ts';
   import { sourceAnswers, feedsTone } from '../../data/sources.ts';
   import NotFound from '../../kit/NotFound.svelte';
   import { PLATFORM } from '../../../lib/session.svelte.ts';

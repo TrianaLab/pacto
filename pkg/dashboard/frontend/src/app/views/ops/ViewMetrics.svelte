@@ -1,7 +1,7 @@
 <script lang="ts">
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
-  import { sumOf } from '../../data/ax/figures.ts';
+  import { sumOf } from '../../data/facts.registry.ts';
   import { windowWords, windowOf, windowSince } from '../../data/ax/reads.ts';
   // viewMetrics() with its postRender reframe (delivery outcomes first, the coverage charts in #m-fold), on
   // get-stats. Every figure is the server's: a bucket without records draws nothing, a figure the answer leaves out reads

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countOf } from '../../data/shell/figures.ts';
+  import { countOf } from '../../data/facts.registry.ts';
   // A service's delivery ladder near the top of its page (#600 M15h): each environment rung in promotion order, the gate on
   // the step into it, the version and compliance of what runs there and its clusters. Each rung has one link, to its Stage (r5 M4); when Pacto
   // reads no Stage of the service, the rungs are where its targets run, each opens its target and the line above says why.

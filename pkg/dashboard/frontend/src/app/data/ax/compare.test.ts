@@ -1,7 +1,7 @@
 // R8-18 (RC56): the one compare component's class rules. Every classification maps to one chip tone and only a breaking
 // change reads red; every contract key reads as words, never a raw dotted path.
 import { describe, it, expect } from 'vitest';
-import { changeTone } from './figures.ts';
+import { changeTone } from '../facts.ts';
 import { pathWords } from '../../views/changes/changes.ts';
 
 describe('the compare reads each change as itself (R8-18)', () => {

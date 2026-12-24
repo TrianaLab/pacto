@@ -17,7 +17,7 @@
   import IsoDefs from '../../iso/IsoDefs.svelte';
   import DoorArt from './DoorArt.svelte';
   import { readPending, mineOf, draftHref, draftTitle } from '../../data/builder/drafts.ts';
-  import { mapFigures, notOffered } from '../../data/builder/counts.ts';
+  import { mapFigures, notOffered } from '../../data/facts.registry.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import { plural } from '../../kit/kit.ts';
   import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS, doorOf } from '../../kit/vocab.ts';

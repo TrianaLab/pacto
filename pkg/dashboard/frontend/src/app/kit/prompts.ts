@@ -4,7 +4,7 @@
 // the signed-in person, asOf and completeness come from the data layer through promptCtx. A fact the API did not give is
 // left out or named as a placeholder, never invented.
 import { plural, q, pathOf } from './kit.ts';
-import { countOf } from '../data/ax/figures.ts';
+import { countOf } from '../data/facts.registry.ts';
 import { routeEntity } from './selection.ts';
 import { CI_STEP } from './vocab.ts';
 import { showParam, scope, SCOPE } from './scope.ts';

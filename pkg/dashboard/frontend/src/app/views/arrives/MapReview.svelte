@@ -20,7 +20,7 @@
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
   import { edLoad, edSave, edFrom, edGraph, edPending, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import type { ClusterLabels } from '../../data/builder/reads.ts';
-  import { counted, servicesOn } from '../../data/builder/counts.ts';
+  import { counted, servicesOn } from '../../data/facts.registry.ts';
 
   // code: the platform map as typed in Advanced > Code, which replaces the form's document until the next form edit
   let { map, draft = null, onedit, code = edCode() }: { map: PlatformMap; draft?: EdDraft | null; onedit?: (x: EdDraft) => void; code?: string | null } = $props();

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
-  import { countWhere, listSaid } from '../../data/ax/figures.ts';
+  import { countWhere, listSaid } from '../../data/facts.registry.ts';
   import { listBlocks } from '../../data/ax/reads.ts';
   // touchedBody(): how Pacto relates to each object it touches (managed, adopted, wrapped, observed), read
   // from GET /api/block/list?touched=true, one page. The search and the relation filter narrow the page in place. A read

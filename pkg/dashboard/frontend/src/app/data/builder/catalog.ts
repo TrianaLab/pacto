@@ -6,7 +6,7 @@
 import { STARTER, type Starter } from '../api/arrives.ts';
 import type { Catalog, Off, Gp } from '../api/offerings.ts';
 import type { BlockDraftList } from '../../../lib/api.ts';
-import { counted, type Counted } from './counts.ts';
+import { counted, type Counted } from '../facts.registry.ts';
 import type { Fact } from '../factRegistry.ts';
 
 // waiting: the offerings a pending draft proposes, by name, with who it waits for

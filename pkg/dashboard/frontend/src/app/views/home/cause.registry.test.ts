@@ -107,7 +107,7 @@ describe('every next step opens on a verb (R6-15, RC21)', () => {
 // R7-13 (RC21): one count per drill. The runtime drill said "4 conformance checks fail" while its node said "3 findings":
 // the node counted attention items, the lede the checks. Every count the drill shows reads drillFig, for every mix of
 // results, and its parts sum to its total.
-import { drillFig } from '../../data/shell/figures.ts';
+import { drillFig } from '../../data/facts.registry.ts';
 describe('the drill shows one count of what it lists (R7-13)', () => {
   const SEVS = ['error', 'warning', 'info'];
   it('a runtime drill counts its checks by result, and the parts sum to the total', () => {
@@ -134,7 +134,7 @@ describe('the drill shows one count of what it lists (R7-13)', () => {
 // R8-12 (RC21) property: the text and the drawing classify each row the same way. For every mix of results (checks of every
 // severity; findings of every severity and every attention category) the count the lede says per class equals the number
 // of drawn rows labelled with that class's word, so "2 fail, 1 warn, 1 other" never sits beside Error, Warning, Warning, Error.
-import { CHECK_WORD, FINDING_WORD } from '../../data/shell/figures.ts';
+import { CHECK_WORD, FINDING_WORD } from '../../data/facts.registry.ts';
 describe('the drill text and its drawing agree on every row (R8-12)', () => {
   const SEVS = ['error', 'warning', 'info', 'unknown', undefined];
   it('a runtime drill: each class count in the lede is the number of rows drawn with its word', () => {

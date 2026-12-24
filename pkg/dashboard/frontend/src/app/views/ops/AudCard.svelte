@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { trustedPublisher, countOf, signerSaid } from '../../data/ax/figures.ts';
+  import { countOf } from '../../data/facts.registry.ts';
+import { trustedPublisher, signerSaid } from '../../data/facts.ts';
   import { verifyAudit, readAuditWide, sameDecision } from '../../data/ax/reads.ts';
   // audCard() with audNeighbours() and audZoomRefs(): one event zoomed in, its signature, what it refers to
   // and what refers to it, read from the log. Verify again asks the server to check the signature now.

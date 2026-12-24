@@ -19,7 +19,7 @@
   import { cfHref, cfAcceptHref, STARTER_SRC, STARTER_LABEL, fromStarter, readMap, readBundles, type Bundle, type PlatformMap } from '../../data/builder/reads.ts';
   import { catalogParts } from '../../data/builder/catalog.ts';
   import { readPending } from '../../data/builder/drafts.ts';
-  import { counted } from '../../data/builder/counts.ts';
+  import { counted } from '../../data/facts.registry.ts';
   import Empty from '../../kit/Empty.svelte';
   import type { Component } from 'svelte';
   import { offeringCounts, offeringCountSaid, type Catalog } from '../../data/builder/reads.ts';

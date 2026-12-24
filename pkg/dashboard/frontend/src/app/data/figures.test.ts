@@ -15,8 +15,8 @@ describe('the figure registry (W12 RC12)', () => {
     const d = figDef(id);
     expect(d.unit).toBeTruthy();
     expect(['person', 'view', 'fleet', 'object']).toContain(d.scope);
-    expect(typeof d.order).toBe('number');
-    for (const p of d.parts ?? []) { expect(FIGURES[p], `${id} part ${p}`).toBeTruthy(); expect(figDef(p).scope, `${id} part ${p} scope`).toBe(d.scope); }
+    expect(d.read, `${id} names its one server read`).toMatch(/^[a-z][a-z/-]+$/);
+    for (const p of (d.parts ?? []) as FigId[]) { expect(FIGURES[p], `${id} part ${p}`).toBeTruthy(); expect(figDef(p).scope, `${id} part ${p} scope`).toBe(d.scope); }
   });
   it('a sum is unknown while a part is', () => {
     expect(sumOf('todo.view', { 'todo.decide': 1, 'todo.fix': null, 'todo.review': 0 })).toBeNull();

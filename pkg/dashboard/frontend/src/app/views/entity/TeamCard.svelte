@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countOf } from '../../data/shell/figures.ts';
+  import { countOf } from '../../data/facts.registry.ts';
   // teamCard (#600 M16 phase 11): who is on the team, who leads it and the team's one contact line ('Chat: #payments',
   // label and value apart). A member's role reads in words; where the membership comes from is the tooltip, never a badge.
   import { personHref, ROLE_SAID } from '../../data/shell/identity.ts';

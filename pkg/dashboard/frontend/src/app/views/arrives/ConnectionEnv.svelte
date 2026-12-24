@@ -10,7 +10,7 @@
   import { copyText } from '../../ui.svelte.ts';
   import { inCluster, portOf } from '../../data/prereq.ts';
   import { tokensOf } from '../../iso/geo.ts';
-  import { counted, varFigures } from '../../data/builder/counts.ts';
+  import { counted, varFigures } from '../../data/facts.registry.ts';
 
   // fam: the offering's interface family (relational, keyValue), which names the client setting a certificate turns on
   // domain: the consuming service's business domain, which the promoter's names carry (resourceName)

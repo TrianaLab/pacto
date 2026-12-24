@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { countOf, regsDown } from '../data/ax/figures.ts';
+  import { countOf } from '../data/facts.registry.ts';
+import { regsDown } from '../data/facts.ts';
   import { chainObjs, readAuditAbout, type AuditPage } from '../data/ax/reads.ts';
   // audSection() (frontend-01): a page's compact Audit log section about its objects only, an embedded Timeline (#600 M16): the newest three
   // events of get-audit (data/api/audit.ts readAuditAbout, read by the page's load), with its newest object's chain and the command folded

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { countOf, countWhere, seenTone } from '../../data/shell/figures.ts';
+  import { countOf, countWhere } from '../../data/facts.registry.ts';
+import { seenTone } from '../../data/facts.ts';
   import Calm from '../../kit/Calm.svelte';
   import Cli from '../../kit/Cli.svelte';
   import { tick } from 'svelte';

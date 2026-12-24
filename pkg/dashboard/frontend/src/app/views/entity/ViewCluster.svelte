@@ -15,7 +15,8 @@
   import { envHref } from '../../kit/kit.ts';
   import EntCause from '../../kit/EntCause.svelte';
   import { plural, problemsSaid, fmt, asOfText, detailHref, STL } from '../../kit/kit.ts';
-  import { countOf, sourceTone, liveChannel, clusterPending } from '../../data/ax/figures.ts';
+  import { countOf } from '../../data/facts.registry.ts';
+import { sourceTone, liveChannel, clusterPending } from '../../data/facts.ts';
   import { evidenceOf, type ClusterModel } from '../../data/shell/entity.ts';
   import { clusterState } from '../../../lib/clusters.ts';
   import { clusterServices } from '../../data/sources.ts';
@@ -24,7 +25,7 @@
   // R4-05 (RC06): the pill and the drawing's node read the one cluster state
   const cs = $derived(clusterState(m));
   const tone = $derived(cs.tone), word = $derived(cs.word);
-  // the live channel and the approval wait, from the one map of a cluster's state (data/ax/figures.ts)
+  // the live channel and the approval wait, from the one map of a cluster's state (data/facts.ts)
   const live = $derived(liveChannel(m.status)), pending = $derived(clusterPending(m));
   // the hosted services' marks, from the one selector (data/sources.ts clusterServices)
   const T = $derived(clusterServices(m.services));

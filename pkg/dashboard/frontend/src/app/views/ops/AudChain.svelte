@@ -1,7 +1,8 @@
 <script lang="ts">
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
-  import { countWhere, listSaid, chainProblem } from '../../data/ax/figures.ts';
+  import { countWhere, listSaid } from '../../data/facts.registry.ts';
+import { chainProblem } from '../../data/facts.ts';
   import { AUD_KEYS } from '../../data/ax/reads.ts';
   // audChain(): one ChainOne per object, newest first, Only problems and j and k to jump between breaks.
   import PagedList from '../../kit/PagedList.svelte';

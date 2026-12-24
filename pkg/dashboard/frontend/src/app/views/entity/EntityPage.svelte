@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countOf } from '../../data/shell/figures.ts';
+  import { countOf } from '../../data/facts.registry.ts';
   import type { Component } from 'svelte';
   import { plural } from '../../kit/kit.ts';
   import NotFound from '../../kit/NotFound.svelte';

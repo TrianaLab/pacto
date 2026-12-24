@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { listOf } from '../../data/flows/counts.ts';
+  import { listOf } from '../../data/facts.registry.ts';
   import Cli from '../../kit/Cli.svelte';
   // viewRepo() (#600, M10c) on the repository answer (508-S9): what a repository publishes and for whom,
   // whether its CI calls Pacto, its publish and CI runs, its README badges and how to connect its CI. Run records are

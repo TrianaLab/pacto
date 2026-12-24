@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { countOf, countWhere, sourceTone } from '../../data/shell/figures.ts';
+  import { countOf, countWhere } from '../../data/facts.registry.ts';
+import { sourceTone } from '../../data/facts.ts';
   import Cli from '../../kit/Cli.svelte';
   import Versions from '../changes/Versions.svelte';
   import { serviceVersions, type VerRow } from '../../data/shell/entity.ts';

@@ -3,7 +3,7 @@
   import { agentProposes, agentReadsOnly } from '../../data/flows/states.ts';
   import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { failing, idKey, idSaid } from '../../data/flows/states.ts';
-  import { listOf } from '../../data/flows/counts.ts';
+  import { listOf } from '../../data/facts.registry.ts';
   import * as drafts from '../../data/draftStore.ts';
   import Act from '../../kit/Act.svelte';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';

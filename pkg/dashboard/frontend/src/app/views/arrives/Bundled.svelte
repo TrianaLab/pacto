@@ -18,7 +18,7 @@
   import { planBlock, type BlockPlan } from '../../data/builder/reads.ts';
   import { readBundles, type Bundle } from '../../data/builder/reads.ts';
   import { catalog, type Off } from '../../data/builder/reads.ts';
-  import { counted } from '../../data/builder/counts.ts';
+  import { counted } from '../../data/facts.registry.ts';
   import { publishedSaid } from '../../kit/vocab.ts';
 
   let { name, gpKey }: { name: string; gpKey: string } = $props();

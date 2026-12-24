@@ -1,6 +1,6 @@
 <script lang="ts">
   import Calm from '../../kit/Calm.svelte';
-  import { countOf, countWhere } from '../../data/shell/figures.ts';
+  import { countOf, countWhere } from '../../data/facts.registry.ts';
   // secLens() (#600 M15l): what the Security lens lists under its mode bar, the one block it adds to Home. Every open
   // advisory a running revision carries, worst first, each opening its page; then the exceptions in force, the soonest
   // to expire first, each opening the advisory's exception drawer on its own exception. ?exc=<service> keeps one

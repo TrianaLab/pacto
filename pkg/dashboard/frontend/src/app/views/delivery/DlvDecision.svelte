@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { listOf } from '../../data/flows/counts.ts';
+  import { listOf } from '../../data/facts.registry.ts';
   import NotFound from '../../kit/NotFound.svelte';
   import Acts from '../../kit/Acts.svelte';
   import { DAY2 } from '../entity/OpsGroup.svelte';

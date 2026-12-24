@@ -15,7 +15,7 @@
   import { gateName } from '../../kit/vocab.ts';
   import { mapYaml, ladderChange, cfAcceptHref, cfGoalHref, edLoad, edGraph, edCode, edSaveCode, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import type { Catalog } from '../../data/builder/reads.ts';
-  import { counted, mapFigures } from '../../data/builder/counts.ts';
+  import { counted, mapFigures } from '../../data/facts.registry.ts';
   import type { Route } from '../../router.ts';
   import { ladderCode } from '../delivery/delivery.ts';
 

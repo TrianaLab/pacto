@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countOf, sumOf } from '../../data/shell/figures.ts';
+  import { countOf, sumOf } from '../../data/facts.registry.ts';
   // viewOwner (#600 M16 phase 11): the team page is its members, one contact line, its to do rail (the attention
   // model with this team as the scope, the number Home shows for it) beside the 2D drawing of what it runs; who relies on
   // it, its folds and its Audit log sit under More details; every service it owns is on the page.

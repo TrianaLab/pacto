@@ -1,6 +1,6 @@
 <script lang="ts">
   import { kindWord, actWord, AUD_SIGS, type AuditEvent, type AuditPage, AUD_RANGES } from '../data/ax/reads.ts';
-  import { regsDown } from '../data/ax/figures.ts';
+  import { regsDown } from '../data/facts.ts';
   import type { Snippet } from 'svelte';
   // timelineFilters() (#600 M16 phase 5): the Timeline's filter row. Who | Where | When (with Yesterday) and Search, with
   // registry, signature, object and action folded under More filters. Every filter writes the address, as the server reads

@@ -18,7 +18,7 @@
   import { actor, session } from '../../../lib/session.svelte.ts';
   import { mayPublish, isViewOnly, PLATFORM } from '../../data/builder/perm.ts';
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark } from '../../data/builder/states.ts';
-  import { counted, fleetServices } from '../../data/builder/counts.ts';
+  import { counted, fleetServices } from '../../data/facts.registry.ts';
   import { readPending } from '../../data/builder/drafts.ts';
   import { waitingOfferings } from '../../data/builder/catalog.ts';
   import { VIEW_ONLY_WHY } from '../../data/changeFlow.ts';

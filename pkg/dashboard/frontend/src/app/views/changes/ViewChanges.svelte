@@ -1,7 +1,7 @@
 <script lang="ts">
   import { moreFig } from '../../data/figures.ts';
   import Empty from '../../kit/Empty.svelte';
-  import { countOf, countWhere, sumOf } from '../../data/ax/figures.ts';
+  import { countOf, countWhere, sumOf } from '../../data/facts.registry.ts';
   import { evidenceAbout } from '../../data/ax/events.ts';
   import { tallyOf, verdictOf, compareHref, COMPARE_VIEW, type Svc, type Rev, type Consumer, type EventKind } from '../../data/ax/reads.ts';
   import Refusal from '../../kit/Refusal.svelte';

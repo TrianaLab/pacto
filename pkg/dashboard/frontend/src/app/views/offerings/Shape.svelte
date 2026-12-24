@@ -2,7 +2,7 @@
   // shape(): an offering's figure, parts its contract fixes beside the parameters a consumer may set, each
   // tunable one with its values or range, named in words (its key in the title). big draws the cells with their names;
   // a catalog card draws none, since empty squares tell a person nothing (cold test C6).
-  import { listOf } from '../../data/flows/counts.ts';
+  import { listOf } from '../../data/facts.registry.ts';
   import type { Off } from '../../data/api/offerings.ts';
   import { labelOf, unitOf } from '../../kit/SchemaForm.svelte';
   let { o, big = false }: { o: Pick<Off, 'fixed' | 'tune'>; big?: boolean } = $props();

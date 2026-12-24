@@ -1,4 +1,4 @@
-import { countWhere } from '../../data/shell/figures.ts';
+import { countWhere } from '../../data/facts.registry.ts';
 // The cause of one finding, as the drill explains it on open (#600 M15o): the cause in words, its evidence, the next
 // step and the action that fixes it. Every attention category maps to one finding family; the family decides which
 // evidence is drawn. Pure: the drill reads the attention item and the service's neighbourhood, nothing else, and the

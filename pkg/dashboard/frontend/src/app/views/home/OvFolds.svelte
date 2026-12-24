@@ -1,7 +1,7 @@
 <script lang="ts">
   import { W } from '../../kit/words.ts';
   import Calm from '../../kit/Calm.svelte';
-  import { countOf, countWhere } from '../../data/shell/figures.ts';
+  import { countOf, countWhere } from '../../data/facts.registry.ts';
   import Fold from '../../kit/Fold.svelte';
   import { keptFold } from '../../kit/keep.ts';
   // ovFolds(): everything the list pages showed, one click away and closed by default: who needs someone

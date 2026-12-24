@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { countOf, sumOf, scanTone } from '../../data/shell/figures.ts';
+  import { countOf, sumOf } from '../../data/facts.registry.ts';
+import { scanTone } from '../../data/facts.ts';
   // secSection(): the service's SBOM (packages and licences) and its vulnerabilities. sec is the worst running
   // revision's vulnerability state read from the signed SBOMs, scans and VEX statements attached to its images; with no
   // such evidence the SBOM is the current revision's own and every advisory reads unknown, which the production gate

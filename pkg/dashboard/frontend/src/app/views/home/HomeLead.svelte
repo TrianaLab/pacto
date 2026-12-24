@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countOf } from '../../data/shell/figures.ts';
+  import { countOf } from '../../data/facts.registry.ts';
   // The Home headline (#600 M16 phase 6): the attention total for the scope Home shows, one of the three places the total
   // appears (the Home badge, this line and the team page). Agents get no count. A scope that holds no service (a team
   // nobody is called, V09) draws the shared empty state with Show your team, never another scope's to-dos.

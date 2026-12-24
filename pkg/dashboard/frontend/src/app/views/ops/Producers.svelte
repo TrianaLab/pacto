@@ -1,6 +1,7 @@
 <script lang="ts">
   import { hrefFor } from '../../router.ts';
-  import { countOf, memberState } from '../../data/ax/figures.ts';
+  import { countOf } from '../../data/facts.registry.ts';
+import { memberState } from '../../data/facts.ts';
   import { joinedClusterNames, missingOn, isMissing } from '../../data/sources.ts';
   import { accountOf, withAccount, readClusters, audAbout, type Aud, readSources, crossplaneBare, readBlock, listBlocks, planBlock } from '../../data/ax/reads.ts';
   import Cli from '../../kit/Cli.svelte';
