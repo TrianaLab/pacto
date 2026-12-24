@@ -960,6 +960,13 @@ const PLAN: Record<string, string> = { clear: 'checked', blocked: 'blocked', unv
 export const planWord = (s?: string) => PLAN[s ?? ''] ?? 'unknown';
 export const CALLER_NEXT = 'Move to trianalab/pacto@v5';
 type RepoDetail = RepositoryEntityDetail['repository'];
+// R9-31 (RC40): the run strip's caption, from the marks it draws (the newest 60, oldest first): how many of each word, so a
+// row of bare marks always reads (6 runs, oldest to newest: 5 checked, 1 blocked)
+export function runStripSaid(rows: readonly Pick<RepoRow, 'word'>[], max = 60): string {
+  const drawn = rows.slice(0, max), by = new Map<string, number>();
+  for (const r of drawn) by.set(r.word, (by.get(r.word) ?? 0) + 1);
+  return drawn.length ? `${drawn.length} ${drawn.length === 1 ? 'run' : 'runs'}, oldest to newest, left to right: ${[...by].map(([w, n]) => `${n} ${w}`).join(', ')}` : '';
+}
 export type RepoRow = { kind: string; svc: string; rev: string; href: string; tone: string; word: string; outcome: string; url?: string; at?: string };
 // The Publish and CI runs list: each CI run its run records name (opening the service's runs in Metrics) and each version
 // published from the repository (opening the revision), newest first.

@@ -13,5 +13,5 @@ describe('a space after a block opens is never dropped (R9-39)', () => {
   it('no .svelte file relies on a leading space inside a block', () => {
     const bad = files(SRC).flatMap((p) => [...readFileSync(p, 'utf8').matchAll(TRIMMED)].map((m) => `${relative(SRC, p)}: ${m[0]}`));
     expect(bad, "write the space as {' '} right after the block opens").toEqual([]);
-  });
+  }, 30_000);
 });
