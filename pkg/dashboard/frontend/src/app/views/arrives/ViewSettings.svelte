@@ -70,7 +70,7 @@
   // view only (flow audit C1): the server's settingsWrite and the one canChange check every page reads; a viewer sees no
   // control that changes anything and one sentence that says why
   // W34 RC58: the one agent-access page; may() says whether the grant applies, goes to team platform as a draft, or is asked for
-  const grant = $derived(may({ owner: PLATFORM, verb: 'request', what: 'agent access' }));
+  const grant = $derived(may({ owner: PLATFORM, verb: 'grant', what: 'agent access' }));
   // R4-04 (RC02): the one decision for the settings: team platform publishes them; a person on another team edits them and
   // sends the change to team platform as a draft they review (never only a mailto); a view-only person reads them
   const dec = $derived(decision(PLATFORM));
