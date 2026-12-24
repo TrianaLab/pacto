@@ -206,7 +206,7 @@ export const WRITE = {
     readBack: async ([b], r) => !r.published || !!r.draft || declServed(b, r.published, r.tag),
     // R9-09: an offering or golden path accepted as a draft waits for the team that owns that kind (team platform), named
     // as a team; a service's for the owners of the service, by its name, never by its inferred key
-    pending: ([b], r) => (r.draft ? { who: declKind(b) === 'service' ? `the owners of ${declName(b, r.published)}` : `team ${ownerOf(declKind(b))}` } : null),
+    pending: ([b], r) => (r.draft ? { who: declKind(b) === 'service' ? `the owners of ${declName(b, r.published)}` : teamSaid(ownerOf(declKind(b))) } : null),
   },
   fleetCreateServiceAccept: {
     obj: ([b]) => o('service', (b as { name?: string }).name ?? 'service'),
@@ -369,6 +369,7 @@ export const said = <R>(o: Outcome<R>, done: string): string => (o.pending?.stat
 // the registered facts (factRegistry.ts): what waits on an object (pending operations), and that success is said only
 // after the change reads back from the store every view reads
 import type { Fact } from './factRegistry.ts';
+import { teamSaid } from './api/identity.ts';
 export const FACTS: readonly Fact[] = [
   { id: 'pending.ops', kind: 'pending', selector: 'data/write.ts#pendingOf', read: '', surfaces: ['data-pending'] },
 ];
