@@ -152,7 +152,7 @@ describe('svcCommands and restoreTarget', () => {
   it('offers Change, Add and Preview only on a service the person may change', () => {
     expect(svcCommands('gw', false).map((x) => x.t)).toEqual(['Runtime of gw', 'Why gw has problems', 'Deliver gw']);
     // the Stage's state decides its operations (W21 RC11, data/stageOps.test.ts iterates every state)
-    expect(svcCommands('mine', true, { stage: true, frozen: false, env: 'prod' }).map((x) => x.t)).toEqual(['Change mine', 'Add a database to mine', 'Add a cache to mine', 'Try in a temporary environment: mine', 'Restart mine in prod', 'Scale mine in prod', 'Rotate secret mine in prod', 'Freeze mine in prod', 'Emergency access mine in prod', 'Runtime of mine', 'Why mine has problems', 'Deliver mine']);
+    expect(svcCommands('mine', true, { stage: true, frozen: false, env: 'prod' }).map((x) => x.t)).toEqual(['Change mine', 'Add a database to mine', 'Add a cache to mine', 'Try in a temporary environment: mine', 'Restart mine in prod', 'Scale mine in prod', 'Rotate a secret of mine in prod', 'Freeze mine in prod', 'Emergency access to mine in prod', 'Runtime of mine', 'Why mine has problems', 'Deliver mine']);
   });
   it('reads the service a restore search names', () => {
     expect(restoreTarget('restore payments-webhooks')).toBe('payments-webhooks');

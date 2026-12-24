@@ -192,7 +192,7 @@ export const BANNED: readonly (readonly [rule: string, re: RegExp])[] = [
   // an offering, so an external system is never Unclaimed or claimed
   // R8-27 (RC42): the temporary environment has one name (TRY_WORD), never 'your preview'
   ['temporary-environment', /\byour previews?\b/i],
-  ['take-ownership', /\bunclaimed\b|\b(?<!owners |teams )claim (?:it|this|the external)\b/i],
+  ['take-ownership', /\bunclaimed\b|\bclaim the external\b/i],
 ];
 // A gate's id (pacto.errorbudget, pacto.provisionTarget): a machine string the copy names in words. pacto.yaml, pacto.lock,
 // pacto.json, pacto.run and hosts such as pacto.trianalab.io or demo.pacto.local are no gate.

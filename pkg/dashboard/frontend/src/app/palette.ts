@@ -18,6 +18,9 @@ export type Group = { g: string; list: PaletteItem[]; n: number };
 export const CONNECT: [id: string, name: string, words: string][] = [['argocd', 'Argo CD', 'argo argocd gitops'], ['flux', 'Flux', 'flux fluxcd gitops'], ['backstage', 'Backstage', 'backstage portal catalog'], ['crossplane', 'Crossplane', 'crossplane'], ['oci', 'a registry', 'registry oci'], ['ci', 'CI', 'ci github actions pipeline'], ['tfstate', 'Terraform state', 'terraform tfstate'], ['cloud', 'a cloud account', 'cloud aws gcp azure account inventory'], ['traces', 'traces', 'traces grafana tempo'], ['opencost', 'OpenCost', 'opencost cost']];
 // the verb an operation's label puts in the search ('Roll back' is 'roll back', 'Emergency access' stays whole)
 export const verbOf = (label: string): string => label.toLowerCase();
+// an operation's command in words, on what it acts ('Rotate a secret of payments', never 'Rotate secret payments')
+const OP_SAID: Record<string, (x: string) => string> = { 'rotate-secret': (x) => `Rotate a secret of ${x}`, 'break-glass': (x) => `Emergency access to ${x}` };
+export const opSaid = (id: string, label: string, x: string): string => OP_SAID[id]?.(x) ?? `${label} ${x}`;
 // the other words people use for a Stage operation
 const OP_WORDS: Record<string, string> = { promote: 'deliver release ship', restart: 'rollout redeploy bounce reboot', 'scale-override': 'replicas scale up scale down', 'rotate-secret': 'rotate secret credential password', pause: 'freeze hold stop deliveries pause promotions', resume: 'unfreeze resume', rollback: 'rollback undo revert previous version', 'break-glass': 'break glass breakglass emergency elevated access' };
 export const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) });
@@ -37,7 +40,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
   // in the search, so the services it names each offer their own Freeze on their Stage (svcCommands), never Delivery
   // R8-10 (RC15): every Stage operation of the one registry (data/stageOps.ts DAY2) is a command under its own verb, so
   // 'restart orders' or 'roll back payments' offers the operation, never only objects (opAsks below)
-  ...DAY2.filter(([id]) => !ON_BOX.includes(id)).map(([id, label]) => A(`${label} ${id === 'restart' ? 'a service' : 'a Stage'}`, `ask:${verbOf(label)} `, `${label.toLowerCase()} ${OP_WORDS[id] ?? ''} day 2 operation`)),
+  ...DAY2.filter(([id]) => !ON_BOX.includes(id)).map(([id, label]) => A(opSaid(id, label, id === 'restart' ? 'a service' : 'a Stage'), `ask:${verbOf(label)} `, `${label.toLowerCase()} ${OP_WORDS[id] ?? ''} day 2 operation`)),
   // R8-19 (RC38): one verb for taking ownership, the button's (W.takeOwnership); 'claim' is a word it answers to, never its name
   A('Take ownership of a service', 'ask:take ownership of ', 'claim take ownership own adopt unowned'),
   // the to-do on Home under the words people use for it (R5-19: 'to do', 'attention', 'urgent' never only the glossary)
@@ -101,7 +104,7 @@ export function svcCommands(n: string, may = true, stage?: StageState | null, ca
 // state rule) and that the person may run (can, canAct), each opening that operation on its Stage page; several Stages
 // of one service each bring theirs, named by environment
 export const opCommands = (n: string, stage: StageState | null | undefined, can: (op: string) => boolean = () => true): PaletteItem[] =>
-  stageOps(stage).filter(([op]) => !!opHref(n, stage, op) && can(op)).map(([op, v]) => A(`${v} ${n} in ${stage!.env}`, opHref(n, stage, op), `${v.toLowerCase()} ${verbOf(v)} ${op} ${OP_WORDS[op] ?? ''} operation day 2 day-2 ${stage!.env}`));
+  stageOps(stage).filter(([op]) => !!opHref(n, stage, op) && can(op)).map(([op, v]) => A(`${opSaid(op, v, n)} in ${stage!.env}`, opHref(n, stage, op), `${v.toLowerCase()} ${verbOf(v)} ${op} ${OP_WORDS[op] ?? ''} operation day 2 day-2 ${stage!.env}`));
 export const offCommands = (n: string): PaletteItem[] => [A(`Change the adapter of ${n}`, hrefFor(`/build/offer/${encodeURIComponent(n)}`, { tab: 'built' }), 'change adapter switch adapter binding implementation cloud accounts how it is built')];
 // whether a search asks to restore or back up something, so the boxes with a backup join its results
 const RESTORE_RE = /\b(restor|recover|back ?up|snapshot|point in time|roll ?back|data ?box)\w*/gi;

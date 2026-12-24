@@ -51,4 +51,6 @@ it('every catalog code at the head of a sentence reads in words (R8-26)', () => 
   expect(humanText('NotPermitted: break-glass is off')).toBe('Break-glass is off');
   expect(humanText('Owned by team:payments')).toBe('Owned by team payments');
   expect(humanText('GitHub: signed in')).toBe('GitHub: signed in');
+  expect(humanText('Unclaimed: routed to approvers')).toBe('No owner: routed to approvers');
+  expect(humanText('so it stays unclaimed')).toBe('so it stays without an owner');
 });

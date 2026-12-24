@@ -96,6 +96,8 @@ const CODE_HEAD = /(^|[.;]\s+)([A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+):\s+(\S)/g;
 export const humanText = (s: string): string => localClock(digest(actorWord(s
   .replace(CODE_HEAD, (m, pre: string, code: string, c: string) => (BRAND.has(code) ? m : pre + c.toUpperCase()))
   .replace(/\bteam:([a-z0-9][\w-]*)/g, 'team $1').replace(/\bpod-spec\b/g, 'pod spec')
+  // R8-19 (RC38): what nobody owns reads 'no owner' (W.noOwner), never the server's Unclaimed
+  .replace(/\bUnclaimed\b/g, 'No owner').replace(/\bunclaimed\b/g, 'without an owner')
   .replace(LEVEL_RE, (_, a: string, b: string) => `from "${LEVEL_WORDS[a]}" to "${LEVEL_WORDS[b]}"`)
   // R7-10: a revision the fleet snapshot lacks reads as a version that was never published, never the server's sentence
   .replace(/\brevision "([^"]+)" not found in the fleet snapshot\b/g, 'there is no published version $1').replace(/\bauto-nonbreaking\b/g, `"${LEVEL_WORDS['auto-nonbreaking']}"`)
