@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"testing"
 	"time"
 
@@ -25,11 +24,7 @@ func TestScaleKeepsLeadTimeToProduction(t *testing.T) {
 		}
 		d.orgDelivery(time.Now())
 		d.useScale(s)
-		names := make([]string, 60)
-		for i := range names {
-			names[i] = fmt.Sprintf("scale-svc-%03d", i+1)
-		}
-		grown, err := s.runRecords(time.Now(), names)
+		grown, err := s.runRecords(time.Now(), s.chains(q))
 		if err != nil {
 			t.Fatal(err)
 		}

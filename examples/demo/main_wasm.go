@@ -105,7 +105,7 @@ func main() {
 		// numbers hold still; the newest coverage point is the query the
 		// Overview reads.
 		coverage := stats.CoverageOf(q)
-		grown, err := scale.runRecords(demoStart, scaledServices(q)) // ?scale= reaches the run records too (R4-12)
+		grown, err := scale.runRecords(demoStart, scale.chains(q)) // ?scale= reaches the run records too (R4-12)
 		if err != nil {
 			panic(err)
 		}

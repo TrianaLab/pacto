@@ -287,44 +287,93 @@ func scaledServices(q *fleet.Query) []string {
 // scaleRunCap bounds how many generated services keep run records.
 const scaleRunCap = 400
 
-// runRecords are the run records of the generated services (statsOf), so the Metrics page, its drills and every per-view
-// Metrics section read the grown fleet's promotions, never only the story's (R4-12, RC23). Each calls the one before it.
-func (s demoScale) runRecords(now time.Time, services []string) ([]runrecord.Record, error) {
-	if len(services) == 0 {
-		return nil, nil
-	}
-	// ponytail: the first scaleRunCap generated services keep run records, about 26 each, which bounds the x1000 boot;
-	// raise the cap when the engine aggregates faster
-	services = services[:min(len(services), scaleRunCap)]
-	svcs := make([]orgSvc, len(services))
-	for i, n := range services {
-		svcs[i] = orgSvc{I: i, Name: n, Team: "scale", Domain: "scale"}
-		if i > 0 {
-			svcs[i].Prev = services[i-1]
-		}
-	}
-	return statsOf(now, svcs)
+// scaleChain is one service the profile delivers and the environments it is
+// promoted through, in order: the one record set the profile's run records
+// and Delivery chains are both made from.
+type scaleChain struct {
+	service string
+	envs    []string
 }
 
-// ladders are the Stages of the profile's Delivery chains: ladder k runs
+// chains are the profile's delivery chains: each generated service of q (to
+// scaleRunCap) through the persistent environments its targets run in, in
+// the generated fleet's promotion order, then each Delivery ladder
+// (ladderChains). Metrics, the fleet and Delivery then name the same
+// services and environments (R11-02, RC13: at scale the tiles read prod-us
+// while the run records said prod).
+func (s demoScale) chains(q *fleet.Query) []scaleChain {
+	var out []scaleChain
+	if names := scaledServices(q); s["services"] > 0 && len(names) > 0 {
+		names = names[:min(len(names), scaleRunCap)]
+		order := fleetgen.ProfileFor(max(s["services"], 40)).Environments
+		in := map[string]map[string]bool{}
+		for _, n := range names {
+			in[n] = map[string]bool{}
+		}
+		for _, t := range q.SnapshotForSerialization().Targets {
+			if m := in[t.Service]; m != nil && slices.Contains(order, t.Environment) {
+				m[t.Environment] = true
+			}
+		}
+		for _, n := range names {
+			c := scaleChain{service: n}
+			for _, e := range order {
+				if in[n][e] {
+					c.envs = append(c.envs, e)
+				}
+			}
+			out = append(out, c)
+		}
+	}
+	return append(out, s.ladderChains()...)
+}
+
+// runRecords are the run records of chains (statsOn), so the Metrics page, its drills and every per-view Metrics section
+// read the grown fleet's promotions in the environments the fleet and Delivery name, never only the story's (R4-12,
+// RC23). Each service calls the one before it.
+func (s demoScale) runRecords(now time.Time, chains []scaleChain) ([]runrecord.Record, error) {
+	if len(chains) == 0 {
+		return nil, nil
+	}
+	svcs := make([]orgSvc, len(chains))
+	envs := map[string][]string{}
+	for i, c := range chains {
+		svcs[i] = orgSvc{I: i, Name: c.service, Team: "scale", Domain: "scale"}
+		if i > 0 {
+			svcs[i].Prev = chains[i-1].service
+		}
+		envs[c.service] = c.envs
+	}
+	return statsOn(now, svcs, func(o orgSvc) []string { return envs[o.Name] })
+}
+
+// ladderChains are the profile's Delivery chains: ladder k runs
 // scale-svc-k through two of the profile's environments into production,
-// every pair of environments once before any repeats, and each Stage runs
-// every gate type.
-func (s demoScale) ladders() []*delivery.StageObject {
+// every pair of environments once before any repeats.
+func (s demoScale) ladderChains() []scaleChain {
 	n, m := s["ladders"], max(s["envs"], 3)
-	var out []*delivery.StageObject
+	out := make([]scaleChain, 0, n)
 	for k := range n {
 		a := k % m
 		b := (a + 1 + (k/m)%(m-1)) % m
-		svc := fmt.Sprintf("scale-svc-%03d", k+1)
-		envs := []string{fmt.Sprintf("scale-env-%02d", a+1), fmt.Sprintf("scale-env-%02d", b+1), story.Prod}
-		for i, env := range envs {
-			st := newStage(svc, env)
+		out = append(out, scaleChain{service: fmt.Sprintf("scale-svc-%03d", k+1),
+			envs: []string{fmt.Sprintf("scale-env-%02d", a+1), fmt.Sprintf("scale-env-%02d", b+1), story.Prod}})
+	}
+	return out
+}
+
+// ladders are the Stages of ladderChains, each Stage running every gate
+// type.
+func (s demoScale) ladders() []*delivery.StageObject {
+	var out []*delivery.StageObject
+	for _, c := range s.ladderChains() {
+		for i, env := range c.envs {
+			st := newStage(c.service, env)
 			st.Status.Conditions = []delivery.Condition{ready}
 			if i == 0 {
 				st.Spec.Candidates = delivery.Candidates{Registry: &delivery.RegistryCandidates{}}
 			} else {
-				st.Spec.Candidates = delivery.Candidates{UpstreamStage: &delivery.StageRef{Name: svc, Namespace: envs[i-1]}}
+				st.Spec.Candidates = delivery.Candidates{UpstreamStage: &delivery.StageRef{Name: c.service, Namespace: c.envs[i-1]}}
 			}
 			st.Spec.Gates.Verify.Window = "2h"
 			st.Spec.Approval.Always = true
