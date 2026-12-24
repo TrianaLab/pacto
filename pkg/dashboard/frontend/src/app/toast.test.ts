@@ -46,7 +46,20 @@ describe('toast', () => {
     location.hash = '#/delivery'; nav.hash = location.hash;
     expect(toastLive(), 'it never follows the person to another page').toBe(false);
     toast('Proposed', 5000);
-    expect(toastLive(), 'a plain toast is not scoped').toBe(true);
+    expect(toastLive(), 'a plain toast shows on the page its action moved to').toBe(true);
+    location.hash = '';
+  });
+  // R10-36 (RC-minor): a plain toast takes its page once its own action's move is done, then never follows the person on
+  it('a plain toast clears when the person leaves its page (R10-36)', () => {
+    vi.useFakeTimers();
+    location.hash = '#/services/orders'; nav.hash = location.hash;
+    toast('Restore requested', 5000);
+    location.hash = '#/services/orders?tab=history'; nav.hash = location.hash;
+    vi.advanceTimersByTime(450);
+    expect(toastLive(), 'the same page, another tab').toBe(true);
+    location.hash = '#/delivery'; nav.hash = location.hash;
+    expect(toastLive(), 'another route').toBe(false);
+    vi.useRealTimers();
     location.hash = '';
   });
 });
