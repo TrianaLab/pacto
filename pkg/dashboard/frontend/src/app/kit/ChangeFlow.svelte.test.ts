@@ -340,3 +340,18 @@ describe('R5-03 / R5-04: one planned change, one result', () => {
     expect(d.querySelector('[data-cf-home]')!.textContent).toBe('Open pay');
   });
 });
+
+// R11-06 (RC64): an unread conformance proof is a warning in Before you publish, never a plain note beside "found no problem"
+describe('R11-06: what Pacto could not read is a warning', () => {
+  it('an unread proof lowers the verdict and leaves What changes', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', name: 'pg', declarations: 'x: 1\n', notes: [{ code: '', message: 'adapter cnpg: its conformance proofs could not be read: no proofs' }], intentDigest: 'sha256:u' } as never);
+    const flow = createBlockFlow(() => [{ kind: 'offering', name: 'pg', values: {} } as never]);
+    const d = document.createElement('div'); document.body.append(d);
+    apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'offering', name: 'pg', home: '#/', edit, sentences: [{ text: 'Name: pg' }] } }));
+    flushSync();
+    d.querySelector<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    expect(d.textContent).not.toContain('found no problem');
+    expect(d.textContent).toMatch(/but read this warning first/);
+    expect([...d.querySelectorAll('[data-cf-note]')].map((x) => x.textContent).join()).not.toContain('could not be read');
+  });
+});
