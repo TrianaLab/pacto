@@ -331,90 +331,114 @@ func heldFor(d *demoDelivery, env, svc string) []*delivery.OperationObject {
 	return out
 }
 
-// TestDemoPublishMovesOnItsOwn (cold test 3 B2): a version a person
-// publishes from the builder is the promoter's candidate: on Stages that
-// take everything on their own it moves through test, then prod, and
-// replaces the older version that waited at prod; the registry watch lists
-// it, so Delivery's Published names it.
-func TestDemoPublishMovesOnItsOwn(t *testing.T) {
+// approveHeld approves the promote of version v held on the Stage of svc in
+// env, as the decision page does, and fails when none is held.
+func approveHeld(t *testing.T, d *demoDelivery, env, svc, v string) {
+	t.Helper()
+	for _, o := range heldFor(d, env, svc) {
+		if strings.Contains(o.Status.Question, v) {
+			if _, err := d.Approve(t.Context(), env, o.Metadata.Name, delivery.Approve, ""); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+	}
+	t.Fatalf("%s holds no promote of %s to approve: %+v", env, v, heldFor(d, env, svc))
+}
+
+// TestDemoPublishRunsNowhereBeforeAnApproval is R11-04 (RC06): a version a
+// person publishes from the builder runs nowhere until a person approves it,
+// on a Stage whose level takes changes on its own too, as the publish dialog
+// says ("waits for an approval into test and prod"). The registry watch lists
+// it at once; each approval moves one Stage, and only then does the service
+// page read it as running and the older promote at prod give way to it.
+func TestDemoPublishRunsNowhereBeforeAnApproval(t *testing.T) {
 	const svc = "payments-webhooks"
 	h, w := releaseDemo(t, delivery.LevelAutonomous)
 	d := w.delivery
+	beforeTest, beforeProd := runs(t, d, story.Test, svc), runs(t, d, story.Prod, svc)
+	before := serviceDetail(t, h, svc).CurrentRevision
 	v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
+	if got := runs(t, d, story.Test, svc); got != beforeTest {
+		t.Errorf("test runs %s before any approval, want %s still", got, beforeTest)
+	}
+	if got := runs(t, d, story.Prod, svc); got != beforeProd {
+		t.Errorf("prod runs %s before any approval, want %s still", got, beforeProd)
+	}
+	if cur := serviceDetail(t, h, svc).CurrentRevision; cur == nil || before == nil || cur.Version != before.Version {
+		t.Errorf("the service page reads %+v as running before any approval, want %+v", cur, before)
+	}
+	if !slices.ContainsFunc(d.stage(story.Test, svc).Status.Published, func(dg string) bool { return d.Describe(t.Context(), d.stage(story.Test, svc), dg).Bundle.Contract.Service.Version == v }) {
+		t.Errorf("the registry watch lists no %s: %v", v, d.stage(story.Test, svc).Status.Published)
+	}
+	approveHeld(t, d, story.Test, svc, v)
 	if got := runs(t, d, story.Test, svc); got != v {
-		t.Errorf("test runs %s, want the published %s", got, v)
+		t.Errorf("test runs %s after its approval, want %s", got, v)
 	}
+	if got := runs(t, d, story.Prod, svc); got != beforeProd {
+		t.Errorf("prod runs %s before its own approval, want %s still", got, beforeProd)
+	}
+	if held := heldFor(d, story.Prod, svc); len(held) != 1 || !strings.Contains(held[0].Status.Question, v) {
+		t.Fatalf("prod holds %+v, want only the promote of %s (the older one gave way)", held, v)
+	}
+	approveHeld(t, d, story.Prod, svc, v)
 	if got := runs(t, d, story.Prod, svc); got != v {
-		t.Errorf("prod runs %s, want the published %s", got, v)
+		t.Errorf("prod runs %s after its approval, want %s", got, v)
 	}
-	if held := heldFor(d, story.Prod, svc); len(held) != 0 {
-		t.Errorf("prod still holds %d older promotes", len(held))
-	}
-	// what runs follows the Stages: the service page reads the published version as the one that runs
 	if cur := serviceDetail(t, h, svc).CurrentRevision; cur == nil || cur.Version != v {
 		t.Errorf("the service page reads %+v as running, want the delivered %s", cur, v)
 	}
-	if !slices.Contains(d.stage(story.Test, svc).Status.Published, d.stage(story.Test, svc).Status.Pointer) {
-		t.Errorf("the registry watch lists no %s: %v", v, d.stage(story.Test, svc).Status.Published)
-	}
 }
 
-// TestDemoPublishWaitsForAPersonWhereAsked (cold test 3 B2): on a Stage
-// where a person approves every change, the published version waits there
-// with the question saying why, asked of the service's team; one approval
-// delivers it.
+// TestDemoPublishWaitsForAPersonWhereAsked (cold test 3 B2): the published
+// version waits on each Stage with the question saying why, asked of the
+// service's team; one approval per Stage delivers it.
 func TestDemoPublishWaitsForAPersonWhereAsked(t *testing.T) {
 	const svc = "payments-webhooks"
 	h, w := releaseDemo(t, delivery.LevelAdvise)
 	d := w.delivery
 	v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
-	if got := runs(t, d, story.Test, svc); got != v {
-		t.Errorf("test runs %s, want the published %s", got, v)
-	}
-	held := heldFor(d, story.Prod, svc)
-	if len(held) != 1 || !strings.Contains(held[0].Status.Question, v) || !strings.Contains(held[0].Status.Question, "a person approves every change") ||
+	held := heldFor(d, story.Test, svc)
+	if len(held) != 1 || !strings.Contains(held[0].Status.Question, v) || !strings.Contains(held[0].Status.Question, "a person approves every published version") ||
 		held[0].Status.Plan == nil || !slices.Equal(held[0].Status.Plan.Floor.Owners, []string{"payments"}) {
-		t.Fatalf("prod holds %+v, want one promote of %s asked of payments", held, v)
+		t.Fatalf("test holds %+v, want one promote of %s asked of payments", held, v)
 	}
-	if _, err := d.Approve(t.Context(), story.Prod, held[0].Metadata.Name, delivery.Approve, ""); err != nil {
-		t.Fatal(err)
-	}
+	approveHeld(t, d, story.Test, svc, v)
+	approveHeld(t, d, story.Prod, svc, v)
 	if got := runs(t, d, story.Prod, svc); got != v {
-		t.Errorf("prod runs %s after the approval, want %s", got, v)
+		t.Errorf("prod runs %s after the approvals, want %s", got, v)
 	}
 }
 
 // TestDemoApprovalSurvivesTheReplay (cold test 3 B2 follow-up): boot.js
-// replays the browser's writes into a new engine; while it does, the
-// promoter takes its steps at once, so a promote it held after the publish
-// is there, under the same name, when the person's approval of it replays.
+// replays the browser's writes into a new engine; the promote held after the
+// publish is there, under the same name, when the person's approval of it
+// replays.
 func TestDemoApprovalSurvivesTheReplay(t *testing.T) {
 	const svc = "payments-webhooks"
-	var queued []func()
 	run := func(replay bool) (string, string) {
 		h, w := releaseDemo(t, delivery.LevelAdvise)
 		d := w.delivery
-		d.later = func(f func()) { queued = append(queued, f) } // the tab: each step waits for its timer
+		d.later = func(func()) {} // the tab: each step waits for its timer
 		d.Replaying(replay)
 		v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
 		d.Replaying(false)
-		for _, o := range heldFor(d, story.Prod, svc) {
-			if strings.Contains(o.Status.Question, v) { // the published version's, never the older one seeded there
+		for _, o := range heldFor(d, story.Test, svc) {
+			if strings.Contains(o.Status.Question, v) {
 				return v, o.Metadata.Name
 			}
 		}
 		return v, ""
 	}
-	if _, name := run(false); name != "" {
-		t.Fatalf("outside a replay prod held %s at once: the steps must wait", name)
-	}
 	v, name := run(true)
 	if name == "" {
-		t.Fatalf("after the replayed publish of %s, prod holds no promote for the replayed approval to find", v)
+		t.Fatalf("after the replayed publish of %s, test holds no promote for the replayed approval to find", v)
 	}
-	_, again := run(true)
-	if again != name {
+	if _, again := run(true); again != name {
 		t.Errorf("the held promote is %s in one engine and %s in the next: the replayed approval names one of them", name, again)
+	}
+	if _, live := run(false); live != name {
+		t.Errorf("the held promote is %s live and %s replayed", live, name)
 	}
 }
 
@@ -448,22 +472,16 @@ func TestDemoRequestReadyFollowsDelivery(t *testing.T) {
 		}
 	}
 	v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
+	drain()
 	if got := readyEnvs(w, svc); len(got) != 0 {
-		t.Fatalf("%s is delivered nowhere yet, and its database reads Ready in %v", v, got)
+		t.Fatalf("%s waits for an approval everywhere, and its database reads Ready in %v", v, got)
 	}
+	approveHeld(t, d, story.Test, svc, v)
 	drain()
 	if got := readyEnvs(w, svc); !slices.Equal(got, []string{story.Test}) {
 		t.Fatalf("test runs %s, prod waits for a person: Ready in %v, want test only", v, got)
 	}
-	var held string
-	for _, o := range heldFor(d, story.Prod, svc) {
-		if strings.Contains(o.Status.Question, v) {
-			held = o.Metadata.Name
-		}
-	}
-	if _, err := d.Approve(t.Context(), story.Prod, held, delivery.Approve, ""); err != nil {
-		t.Fatal(err)
-	}
+	approveHeld(t, d, story.Prod, svc, v)
 	drain()
 	if got := readyEnvs(w, svc); !slices.Equal(got, []string{story.Prod, story.Test}) {
 		t.Errorf("prod runs %s too: Ready in %v, want prod and test", v, got)

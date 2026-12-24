@@ -32,6 +32,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
@@ -154,6 +155,12 @@ type demoDelivery struct {
 	// concludes (its type, or refused); the Audit log records it
 	// (demoAuditStore.operation), so every operation leaves a record.
 	recorded func(o *delivery.OperationObject, svc, action string, at time.Time) error
+	// emitting says every operation the promoter concludes writes its run
+	// record into runs (emitRun), as the cluster's runstats emitter does; off
+	// while the seeded history is built, whose records the story's run
+	// records already hold.
+	emitting bool
+	runs     []stats.Entry
 
 	// ladderBy and ladderAt are who confirmed the open ladder proposal in
 	// the dashboard and when; empty until someone does.
@@ -1449,6 +1456,7 @@ func (d *demoDelivery) conclude(o *delivery.OperationObject, outcome delivery.Ou
 		action = "withdrawn"
 	}
 	d.record(o, action)
+	d.emitRun(o, at)
 	d.replanHeld()
 }
 
