@@ -54,7 +54,7 @@ describe('the catalog pages', () => {
     const cards = [...document.querySelectorAll('.offcards article')];
     expect(cards.map((a) => a.querySelector('h3 a')?.textContent)).toEqual(['postgresql']);
     expect([...cards[0].querySelectorAll('.actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Request', '#/build/service?add=postgresql&from=offerings']]);
-    expect(cards[0].querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 8');
+    expect(cards[0].querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 8 services');
     expect(document.querySelector('.shape .opt.def')?.textContent).toBe('small');
     const fold = document.querySelector('[data-not-available]')!;
     expect(fold.querySelector('summary')?.textContent).toBe('Not available to you (1), and 1 Pacto found running');
@@ -71,10 +71,10 @@ describe('the catalog pages', () => {
   it('counts Used by the same on the card and the offering page, with yours only when every user is known', () => {
     const o = off({ cs: [{ n: 'gifts', st: 'ok' }, { n: 'ledger', st: 'ok' }], consumers: 2 });
     show('#/offerings', { catalog: { ...cat, offerings: [o] }, mine: new Set(['gifts']) });
-    expect(document.querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 2 (1 of them yours)');
+    expect(document.querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 2 services (1 of them yours)');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings', { catalog: { ...cat, offerings: [{ ...o, consumers: 9 }] }, mine: new Set(['gifts']) });
-    expect(document.querySelector('[data-used-by]')?.textContent, 'a preview short of every user counts no yours').toBe('Run by team platform · Used by 9');
+    expect(document.querySelector('[data-used-by]')?.textContent, 'a preview short of every user counts no yours').toBe('Run by team platform · Used by 9 services');
   });
 
   it('draws every category in one grid, each card led by its model with its category as a small label, filtered by category and then family (CI11, 13c)', () => {
@@ -243,7 +243,7 @@ describe('the catalog pages', () => {
   it('counts the services that request it once each, the same number as Used by (cold test 2, C10)', () => {
     const d3 = { ...detail, offering: { ...detail.offering, consumers: { total: 3, items: [...detail.offering.consumers.items, { compatibility: '^17.0.0', consumer: { label: 'billing', status: 'Compliant' } }] } } };
     show('#/offerings/postgresql', { page: { ...page({}, d3), facts: { cs: [{ n: 'billing', st: 'ok' }, { n: 'orders', st: 'unknown' }], envs: ['production'], envsPartial: false, total: 2, hidden: 0 } } });
-    expect(document.querySelector('.ph-verdict')?.textContent).toBe('Used by 2.');
+    expect(document.querySelector('.ph-verdict')?.textContent).toBe('Used by 2 services.');
     expect(document.body.textContent).toContain('2 services request it');
     expect(document.body.textContent).not.toContain('3 services request it');
   });
@@ -252,7 +252,7 @@ describe('the catalog pages', () => {
     // TODO PR #680: offering.consumers.services is the one count once the server sends it
     const d64 = { ...detail, offering: { ...detail.offering, consumers: { ...detail.offering.consumers, services: 64 } } };
     show('#/offerings/postgresql', { page: { ...page({}, d64), facts: { cs: [{ n: 'billing', st: 'ok' }], envs: ['production'], envsPartial: false, total: 1, hidden: 0 } } });
-    expect(document.querySelector('.ph-verdict')?.textContent).toBe('Used by 64.');
+    expect(document.querySelector('.ph-verdict')?.textContent).toBe('Used by 64 services.');
     expect(document.body.textContent).toContain('64 services request it');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/postgresql', { page: page({ requestable: false, owner: 'infra-data' }) });
@@ -270,7 +270,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('h1')?.textContent).toBe('postgresql');
     expect([...document.querySelectorAll('.tabs a')].map((a) => a.textContent)).toEqual(['Overview', 'How it is built', 'History']);
     expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Request');
-    expect(document.querySelector('.ph-verdict')?.textContent, 'Used by reads as on its card').toBe('Used by 2 (1 of them yours).');
+    expect(document.querySelector('.ph-verdict')?.textContent, 'Used by reads as on its card').toBe('Used by 2 services (1 of them yours).');
     // the Offerings page only reads: no owner editor and no removal, and Edit in Build for whoever may change it (13b-2)
     expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Impact if unavailable', 'Copy reference']);
     // the History tab holds its Audit log section, so More does not repeat it (flow audit M10)

@@ -14,6 +14,7 @@
   import { claimHead, deciderSaid, isTeamClaim, orList } from './kit.ts';
   import MenuButton from './MenuButton.svelte';
   import { teamKey, teamHref } from '../data/shell/identity.ts';
+  import { register, wins } from './agentEntry.svelte.ts';
 
   // change: one change, or a function that plans several at once (Build's unsaved changes bar asks its whole draft)
   export type Ask = { label: string; change: BlockChangeBody | (() => BlockChangeBody[]) };
@@ -50,6 +51,12 @@
   // cold test 10 C24: the ask button says what it asks, from the asks themselves ('Ask to retire or delete'), never a
   // general 'Ask for this change' that offers only some changes
   const lc = (t: string) => t[0].toLowerCase() + t.slice(1);
+  // R9-30 (RC63): one ask per screen: the same ask on the same owner (the header's and the owning part's) is drawn once,
+  // the page header's first (kit/agentEntry's one-per-screen rule, keyed by the ask)
+  let askEl = $state<HTMLElement>();
+  const askKey = $derived(`ask:${team}:${asks.map((a) => a.label).sort().join('|')}`);
+  $effect(() => (askEl && asks.length ? register(askEl, askKey) : undefined));
+  const askOn = $derived(!asks.length || wins(askEl));
   const askSaid = $derived(asks.length === 1 ? `Ask to ${lc(asks[0].label)}` : `Ask to ${orList([...new Set(asks.map((a) => lc(a.label).split(' ')[0]))])}`);
 </script>
 
@@ -60,4 +67,4 @@
 {#if actor().agent}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}>{AGENTS_PROPOSE}</span>{/if}
 {:else if m.ask === 'access-request' || reading}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team} data-view-only><span>Owned by team {@render tl()}. {reading ? m.why : 'You have view-only access.'}</span></span>{/if}{#if asks.length}<WhoCan {owner} />{/if}
 {:else if m.allowed}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}><span>Owned by team {@render tl()}. You can change it.</span></span>{/if}
-{:else}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}><span>Owned by team {@render tl()}. {(drafts ?? asks.length > 0) ? 'Your changes go to them as drafts they review.' : 'Only they change it.'}</span></span>{/if}{#if asks.length === 1}<button type="button" class="btn{primary ? ' primary' : ''}{sm ? ' sm' : ''}" data-ask="1" aria-label={of ? `${asks[0].label} ${of}` : undefined} disabled={busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>{askSaid}</button>{:else if asks.length}<MenuButton label={askSaid} aria={of ? `${askSaid} ${of}` : undefined} btn="sm" data={{ 'data-ask': '1' }}>{#each asks as a (a.label)}<button type="button" class="ovm-i ovm-ask" disabled={busy} onclick={(e) => ask(a, e)}>Ask to {lc(a.label)}</button>{/each}</MenuButton>{/if}{#if said}<span class="more" role="status">{said}</span>{/if}{/if}
+{:else}{#if line && claims.length < 2}<span class="owner-line more" data-owner={team}><span>Owned by team {@render tl()}. {(drafts ?? asks.length > 0) ? 'Your changes go to them as drafts they review.' : 'Only they change it.'}</span></span>{/if}<span class="ol-ask" bind:this={askEl} hidden={!askOn || undefined}>{#if !askOn}{:else if asks.length === 1}<button type="button" class="btn{primary ? ' primary' : ''}{sm ? ' sm' : ''}" data-ask="1" aria-label={of ? `${asks[0].label} ${of}` : undefined} disabled={busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>{askSaid}</button>{:else if asks.length}<MenuButton label={askSaid} aria={of ? `${askSaid} ${of}` : undefined} btn="sm" data={{ 'data-ask': '1' }}>{#each asks as a (a.label)}<button type="button" class="ovm-i ovm-ask" disabled={busy} onclick={(e) => ask(a, e)}>Ask to {lc(a.label)}</button>{/each}</MenuButton>{/if}</span>{#if said}<span class="more" role="status">{said}</span>{/if}{/if}
