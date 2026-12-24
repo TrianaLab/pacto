@@ -31,7 +31,7 @@ async function readDecision() {
 const DLOADED = new Date(Date.now() - 5_000).toISOString();
 const onDecision = () => !!decision && location.hash.split('?')[0] === decision;
 const where = () => q<HTMLElement>('#app figure:has(.flow .stn)');
-const dAudit = () => (onDecision() ? q<HTMLElement>(`#app a[href^="#/audit?q=${DSVC}"]`) : null);
+const dAudit = () => (onDecision() ? q<HTMLElement>(`#app a[href^="#/audit?obj=${encodeURIComponent(DSVC)}"]`) : null);
 const gates = () => q<HTMLElement>('#app section[aria-labelledby="dg-h"]');
 
 export const DELIVERY: Story = {
@@ -97,7 +97,7 @@ export const DELIVERY: Story = {
       target: dAudit,
       done: () => path() === '/audit',
       result: () => q<HTMLElement>('#app .aud-e'),
-      async skip() { const a = dAudit(); if (a) a.click(); else location.hash = `#/audit?q=${DSVC}`; await until(() => path() === '/audit'); },
+      async skip() { const a = dAudit(); if (a) a.click(); else location.hash = `#/audit?obj=${encodeURIComponent(DSVC)}`; await until(() => path() === '/audit'); },
     }),
     bookend({ id: 'explore', act: 'end', world: 1, route: '#/delivery', action: 'Explore freely.',
       narration: 'You found a change waiting at prod, read why, approved it and watched it move on. Delivery is yours now, with the same data.' }),

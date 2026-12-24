@@ -11629,7 +11629,7 @@
   },
   "button:Confirm": {
    "kind": "button",
-   "eff": "open+ctl",
+   "eff": "open+text+ctl+focus",
    "opens": {
     "title": "Confirm: add the perf environment",
     "buttons": [
@@ -11793,10 +11793,6 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:# of what Pacto can observe matches its contract": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "link:# of judged services fully described": {
    "kind": "link",
    "eff": "nav"
@@ -11957,6 +11953,18 @@
   "link:Twilio: # consumer, no owner": {
    "kind": "link",
    "eff": "nav"
+  },
+  "link:Your team page": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# of what Pacto can observe matches its contract": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Show only the gaps on the map": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "home-security@1440": {
@@ -14167,10 +14175,6 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:# of what Pacto can observe matches its contract": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "link:# of judged services fully described": {
    "kind": "link",
    "eff": "nav"
@@ -14331,6 +14335,18 @@
   "link:Twilio: # consumer, no owner": {
    "kind": "link",
    "eff": "nav"
+  },
+  "link:Your team page": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# of what Pacto can observe matches its contract": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Show only the gaps on the map": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "metrics-runs@1440": {
@@ -25026,6 +25042,10 @@
   "button:{ } Code > button:digest": {
    "kind": "button",
    "eff": "tip"
+  },
+  "button:Or from a terminal": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
   }
  },
  "x-connect-argocd3@1440": {
@@ -32341,7 +32361,7 @@
   },
   "button:Confirm": {
    "kind": "button",
-   "eff": "open+text+ctl+focus",
+   "eff": "open+ctl+focus",
    "opens": {
     "title": "Confirm: add the perf environment",
     "buttons": [
@@ -32500,10 +32520,6 @@
    "eff": "value",
    "editable": true,
    "suggest": 0
-  },
-  "button:# of what Pacto can observe matches its contract": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "link:# of judged services fully described": {
    "kind": "link",
@@ -32665,6 +32681,18 @@
   "link:Twilio: # consumer, no owner": {
    "kind": "link",
    "eff": "nav"
+  },
+  "link:Your team page": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# of what Pacto can observe matches its contract": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Show only the gaps on the map": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
   }
  },
  "x-metrics-cost@1440": {
@@ -40630,7 +40658,7 @@
   },
   "button:+ New ladder": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text"
   },
   "button:Definition": {
    "kind": "button",
@@ -40918,7 +40946,7 @@
   },
   "button:Cluster * in prod: select to open it": {
    "kind": "button",
-   "eff": "nav+text+scroll+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:{ } Code > button:Copy": {
    "kind": "button",
@@ -40944,6 +40972,45 @@
     ],
     "headings": [
      "Code: Path to production"
+    ]
+   }
+  },
+  "button:Discard": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
+  },
+  "button:Review and publish (#) > button:Show the change (YAML)": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Review and publish (#) > button:Send to team platform for review # changes": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Review and publish (#) > button:Keep editing": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Review and publish (#) > button:Close": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll",
+   "opens": {
+    "title": "Review and publish ✕",
+    "buttons": [
+     "Close",
+     "Keep editing",
+     "Send to team platform for review # changes"
+    ],
+    "headings": [
+     "Before you publish",
+     "Next step",
+     "Review and publish",
+     "What changes",
+     "Who publishes"
     ]
    }
   }
@@ -42715,6 +42782,45 @@
    "eff": "value",
    "editable": true,
    "suggest": 0
+  },
+  "button:Discard": {
+   "kind": "button",
+   "eff": "text+scroll+toast"
+  },
+  "button:Review and publish (#) > button:Show the change (YAML)": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Review and publish (#) > button:Send to team platform for review # changes": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Review and publish (#) > button:Keep editing": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Review and publish (#) > button:Close": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll",
+   "opens": {
+    "title": "Review and publish ✕",
+    "buttons": [
+     "Close",
+     "Keep editing",
+     "Send to team platform for review # changes"
+    ],
+    "headings": [
+     "Before you publish",
+     "Next step",
+     "Review and publish",
+     "What changes",
+     "Who publishes"
+    ]
+   }
   }
  },
  "x-build-step@390": {
@@ -46660,27 +46766,27 @@
   },
   "button:From the golden path * HTTP API on the platform": {
    "kind": "button",
-   "eff": "text+ctl+scroll+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:From the golden path * background worker that re": {
    "kind": "button",
-   "eff": "text+ctl+scroll+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:From scratchA name, an owner and its interfaces;": {
    "kind": "button",
-   "eff": "text+ctl+scroll+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:From a running workloadAdopt a Deployment or Sta": {
    "kind": "button",
-   "eff": "text+ctl+scroll+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:From a repository folderRead the folder and desc": {
    "kind": "button",
-   "eff": "text+ctl+scroll+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   },
   "button:An external systemOnly its interfaces: it runs o": {
    "kind": "button",
-   "eff": "text+ctl+scroll+focus"
+   "eff": "nav+text+ctl+scroll+focus"
   }
  },
  "build-service-one@1440": {
@@ -48307,6 +48413,45 @@
   "button:Delete *: the * team reviews it": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:Discard": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
+  },
+  "button:Review and publish (#) > button:Show the change (YAML)": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Review and publish (#) > button:Send to team * for review # changes": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:Review and publish (#) > button:Keep editing": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Review and publish (#) > button:Close": {
+   "kind": "button",
+   "eff": "none"
+  },
+  "button:Review and publish (#)": {
+   "kind": "button",
+   "eff": "open+text+ctl+scroll",
+   "opens": {
+    "title": "Review and publish ✕",
+    "buttons": [
+     "Close",
+     "Keep editing",
+     "Send to team * for review # changes"
+    ],
+    "headings": [
+     "Before you publish",
+     "Next step",
+     "Review and publish",
+     "What changes",
+     "Who publishes"
+    ]
+   }
   }
  }
 }

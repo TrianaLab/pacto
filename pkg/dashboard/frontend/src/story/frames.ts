@@ -131,7 +131,7 @@ export const approved = () => /^(Approved by|Your approval sends|Running|Verifyi
 const sideAudit = () => { const a = q<HTMLElement>('a[data-route="audit"]'), r = a?.getBoundingClientRect(); return a && r && r.width > 0 && r.left >= 0 && r.right <= innerWidth ? a : null; };
 // the decision page's own link, never the Audit log's own links to itself (Chain view); approved from the service header,
 // the side bar's Audit log, or on a phone the decision page the frame opens
-const auditLink = () => (path().startsWith('/delivery/decisions/') ? q<HTMLElement>(`#app a[href^="#/audit?q=${SERVICE}"]`) : onService() ? sideAudit() : null);
+const auditLink = () => (path().startsWith('/delivery/decisions/') ? q<HTMLElement>(`#app a[href^="#/audit?obj=${encodeURIComponent(SERVICE)}"]`) : onService() ? sideAudit() : null);
 
 export const bookend = (f: Pick<Frame, 'id' | 'act' | 'world' | 'narration' | 'action'> & { route: string }): Frame => ({
   ...f, detected: '', pace: 'button', route: () => f.route,
@@ -232,7 +232,7 @@ export const FRAMES: Frame[] = [
     async skip() {
       const a = auditLink();
       if (a) a.click();
-      else location.hash = `#/audit?q=${SERVICE}`;
+      else location.hash = `#/audit?obj=${encodeURIComponent(SERVICE)}`;
       await until(() => path() === '/audit');
     },
   },
