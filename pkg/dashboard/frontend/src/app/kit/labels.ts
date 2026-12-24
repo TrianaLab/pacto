@@ -1,6 +1,6 @@
 // A field's label in plain words, one rule for every form, review and draft title (SchemaForm re-exports it).
 // the short names a person reads in capitals (cpuMillis reads "CPU", egressCIDRs "Egress CIDRs")
-const ACRONYMS = new Set(['api', 'cpu', 'dns', 'gpu', 'http', 'https', 'id', 'ip', 'oidc', 'tls', 'ttl', 'ui', 'uri', 'url', 'wal']);
+import { ACRONYM as ACRONYMS } from './human.ts';
 // network words a newcomer does not know, in plain ones (cold test 3, M24)
 const PLAIN: Record<string, string> = { egress: 'outbound', ingress: 'inbound', cidrs: 'address ranges', cidr: 'address range' };
 export function labelOf(k: string): string {

@@ -54,3 +54,16 @@ it('every catalog code at the head of a sentence reads in words (R8-26)', () => 
   expect(humanText('Unclaimed: routed to approvers')).toBe('No owner: routed to approvers');
   expect(humanText('so it stays unclaimed')).toBe('so it stays without an owner');
 });
+
+// R11-21 (RC22): the raw forms the round saw on screen read in words through the one humanizer: a draft id,
+// a kebab code and a kind whose name spells acronyms (one acronym table for human() and every form label)
+import { human } from './kit/human.ts';
+import { labelOf } from './kit/labels.ts';
+it('a draft id, a kebab code and an acronym kind read in words (R11-21)', () => {
+  expect(humanText('saved as draft-1-saved-4')).toBe('saved as a saved draft');
+  expect(humanText('refused: no-record-store')).toBe('refused: no record store');
+  expect(humanText('pushed to ghcr.io/acme/payments')).toBe('pushed to ghcr.io/acme/payments');
+  expect(human('aws-rds_v1')).not.toMatch(/Aws|rds/);
+  expect(labelOf('aws-rds')).toBe('AWS RDS');
+  expect(labelOf('cpuMillis')).toBe('CPU');
+});

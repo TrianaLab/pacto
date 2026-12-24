@@ -7,7 +7,8 @@ import { GATE_WORDS, DRAWN_AS, GATE_ID } from './vocab.ts';
 
 const OPS: Record<string, string> = { restart: 'Restart', pause: 'Freeze', freeze: 'Freeze', resume: 'Unfreeze', unfreeze: 'Unfreeze', 'scale-override': 'Scale', 'rotate-secret': 'Secret rotation', promote: 'Promotion', rollback: 'Roll back', backup: 'Backup', restore: 'Restore' };
 // the acronyms a code spells (W39: never "Aws rds"); each reads in capitals wherever a code turns into words
-const ACRONYM = new Set(['aws', 'rds', 'gcp', 'gcs', 's3', 'iam', 'oci', 'cve', 'vex', 'sbom', 'tls', 'dns', 'api', 'url', 'uri', 'oidc', 'ci', 'cd', 'id', 'http', 'https', 'sql', 'mcp', 'pitr', 'slo', 'sla', 'k8s', 'crd', 'xrd', 'json', 'yaml', 'sso']);
+// R11-21: the one acronym table (kit/labels.ts reads it too, so a form label never says "Aws rds" either)
+export const ACRONYM: ReadonlySet<string> = new Set(['aws', 'rds', 'gcp', 'gcs', 's3', 'iam', 'oci', 'cve', 'vex', 'sbom', 'tls', 'dns', 'api', 'url', 'uri', 'oidc', 'ci', 'cd', 'id', 'http', 'https', 'sql', 'mcp', 'pitr', 'slo', 'sla', 'k8s', 'crd', 'xrd', 'json', 'yaml', 'sso', 'cpu', 'gpu', 'ip', 'ttl', 'ui', 'wal', 'eks', 'gke', 'aks', 'vpc', 'kms', 'sqs', 'sns', 'ec2', 'rbac', 'cidr']);
 const acr = (s: string) => s.replace(/\b[a-z][a-z0-9]*\b/g, (w) => (ACRONYM.has(w) ? w.toUpperCase() : w));
 const lower = (s: string) => acr(s.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').toLowerCase().trim());
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -117,6 +118,9 @@ export const humanText = (s: string): string => localClock(digest(actorWord(s
   // values path as its value, a cluster source key (k8s:5b0c6c3e/…) as a cluster
   .replace(ENDPOINT, endpointWord)
   .replace(/\bvalues\.([a-z][\w.]*[\w])/g, (_, k: string) => `the ${lower(k.split('.').pop()!)} value`)
+  // R11-21 (RC22): a draft id (draft-1-saved-4) reads as a saved draft, a kebab code (no-record-store) as words (a
+  // settings key reads through post.ts settingSaid, the render-time pass)
+  .replace(/\bdraft-\d+-saved-\d+\b/g, 'a saved draft').replace(/\bno-([a-z]+(?:-[a-z]+)+)\b/g, (_, w: string) => `no ${w.replace(/-/g, ' ')}`)
   .replace(/\bk8s:[0-9a-f]{6,}\//g, '').replace(/\bk8s:[0-9a-f]{6,}\b/g, 'a cluster')
   .replace(/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){1,}\b/g, (m) => lower(m))
   // a camelCase enum mid-sentence ('the target is notFound') reads as words; a dotted or slashed key stays (it is a path)
