@@ -39,10 +39,37 @@ func (p demoServicePlanner) planException(c block.Change) (block.Plan, error) {
 	if v.Withdraw && !p.excepted(svc, version, v.ID) {
 		return block.Plan{}, refusal.New(refusal.ExceptionNotFound, "--withdraw-vulnerability", fmt.Sprintf("%s %s has no exception for %s to withdraw", svc, version, v.ID)).WithCLI("pacto fleet affected " + v.ID)
 	}
-	r := delivery.AcceptanceRecord{Service: svc, Version: version, Kind: delivery.AcceptKindVulnerability,
-		Vulnerability: &delivery.AcceptedVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason, Withdrawn: v.Withdraw}}
+	r := demoAcceptance{AcceptanceRecord: delivery.AcceptanceRecord{Service: svc, Version: version, Kind: delivery.AcceptKindVulnerability,
+		Vulnerability: &delivery.AcceptedVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason, Withdrawn: v.Withdraw}},
+		Covers: p.affectedVersions(svc, v.ID)}
 	record, _ := json.Marshal(r) // plain data; marshalling cannot fail
 	return block.Plan{Name: c.Name, Declarations: record, IntentDigest: digestOf(string(record))}, nil
+}
+
+// demoAcceptance is the acceptance record with its exact scope (R11-08,
+// RC33): Covers names every revision the exception covers, the ones the
+// advisory lists for the service when it was planned, so Review, the result,
+// the record and the fleet it folds into name one set of revisions, never the
+// newest version in Review and every revision in the record.
+type demoAcceptance struct {
+	delivery.AcceptanceRecord
+	Covers []string `json:"covers,omitempty"`
+}
+
+// affectedVersions is the versions of svc the advisory id lists, sorted.
+func (p demoServicePlanner) affectedVersions(svc, id string) []string {
+	a, err := p.q().Affected(fleet.AffectedQuery{Query: id})
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, it := range a.Items {
+		if it.Service == svc && it.Revision.Version != "" && !slices.Contains(out, it.Revision.Version) {
+			out = append(out, it.Revision.Version)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // excepted reports whether an exception for id covers a revision of the
@@ -101,6 +128,9 @@ func publishException(_ context.Context, p block.Plan) (block.Ref, error) {
 // the newest alone left Exceptions in force at 0 and the gate blocking).
 type tabException struct {
 	service, version string
+	// covers is the record's scope: the revisions it applies to (all of the
+	// service's when the record names none)
+	covers []string
 	exception        vuln.Exception
 	withdrawn        bool
 }
@@ -115,7 +145,7 @@ func withTabExceptions(revs []fleet.RawRevision, ex []tabException) {
 			continue
 		}
 		for _, e := range ex {
-			if e.service != c.Contract.Service.Name {
+			if e.service != c.Contract.Service.Name || len(e.covers) > 0 && !slices.Contains(e.covers, c.Contract.Service.Version) {
 				continue
 			}
 			revs[i].Exceptions = slices.DeleteFunc(slices.Clone(revs[i].Exceptions), func(x vuln.Exception) bool { return x.ID == e.exception.ID })
@@ -130,12 +160,12 @@ func withTabExceptions(revs []fleet.RawRevision, ex []tabException) {
 // Exceptions in force, the advisory and every gate read it at once, and the
 // Audit log names who accepted or withdrew it (unified audit round 4, R4-01).
 func (t *tabPublished) except(p block.Plan, who string) (block.Ref, error) {
-	var r delivery.AcceptanceRecord
+	var r demoAcceptance
 	if err := json.Unmarshal(p.Declarations, &r); err != nil || r.Vulnerability == nil {
 		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "acceptVulnerability", "the planned exception does not read: plan it again")
 	}
 	v := r.Vulnerability
-	e := tabException{service: r.Service, version: r.Version, withdrawn: v.Withdrawn, exception: vuln.Exception{ID: v.ID, Signer: who, Reason: v.Reason}}
+	e := tabException{service: r.Service, version: r.Version, covers: r.Covers, withdrawn: v.Withdrawn, exception: vuln.Exception{ID: v.ID, Signer: who, Reason: v.Reason}}
 	if until, err := time.Parse(time.DateOnly, v.Until); err == nil {
 		e.exception.Until = until.AddDate(0, 0, 1) // the last day it covers, inclusive
 	}

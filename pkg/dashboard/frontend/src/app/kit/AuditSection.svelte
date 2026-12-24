@@ -20,6 +20,7 @@ import { regsDown } from '../data/facts.ts';
   import { drill } from './drill.ts';
   import { latest } from './resource.svelte.ts';
   import { sectionSubject, eventsAbout, scopeChip, readFrom } from '../data/ax/events.ts';
+  import { sectionAuditHref, auditKeys } from '../data/auditKeys.ts';
   let { page: given, objs, ref, label = objs[0] ?? ref, env = '', match = '', home = '', fold = false, read = false }: { page?: AuditPage | null; objs: string[]; ref: string; label?: string; env?: string; match?: string; home?: string; fold?: boolean; read?: boolean } = $props();
   const own = latest(() => (read ? readAuditAbout(objs, { env, match }) : null), () => `${objs.join(',')}\n${env}\n${match}`);
   const page = $derived(read ? own.value : given);
@@ -35,11 +36,12 @@ import { regsDown } from '../data/facts.ts';
   const hid = $derived('audm-' + ref.replace(/[^A-Za-z0-9_-]+/g, '-'));
   // Open in Audit log is the drill of the one pattern: the log opens on this filter and offers the way back here
   // a group's log opens as one scope (scope= names it, one chip on the log), never one chip per member (R6-16)
-  const href = $derived(drill(withQ('#/audit', { obj: objs.join(','), q: match, env, show: 'all', scope: subj.group && !subj.members ? scopeChip(subj, label) : '' }), { label }));
+  // R11-08 (RC33): the log opens filtered to this object only: never an environment the person did not choose there (a data
+  // box's first environment read "0 events" for events recorded with no environment)
+  const href = $derived(sectionAuditHref(objs, { match, scope: subj.group && !subj.members ? scopeChip(subj, label) : '' }, label));
   // R5-17 (RC51): what waits on this object (sent and not read back yet, or waiting for a person) heads its section with
   // pending wording until its record lands in the log, from the one write path's registry
   import { pendingOps, pendingSaid } from '../data/facts.ts';
-  import { auditKeys } from '../data/auditKeys.ts';
   const waiting = $derived([...new Map(auditKeys(ref).flatMap((k) => pendingOps(k)).map((p) => [p.id, p])).values()]);
 </script>
 

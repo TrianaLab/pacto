@@ -921,7 +921,7 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .sm-core { font: inherit; color: var(--c-text); cursor: pointer; } .sm-core:hover, .sm-core.on { border-color: var(--c-accent); background: var(--c-accent-bg); }
 .aud-comp { margin: var(--sp-2) 0; }
 .aud-rs { position: relative; } .aud-strip { display: block; inline-size: 100%; block-size: 120px; } .aud-strip .aud-hit { fill: transparent; }
-.aud-pub { fill: var(--c-accent); background: var(--c-accent); } .aud-ok { fill: var(--c-ok); background: var(--c-ok); } .aud-warn { fill: var(--c-warn); background: var(--c-warn); } .aud-err { fill: var(--c-err); background: var(--c-err); } .aud-neutral { fill: var(--c-neutral); background: var(--c-neutral); }
+.aud-pub { fill: var(--c-accent); background: var(--c-accent); } .aud-ok { fill: var(--c-ok); background: var(--c-ok); } .aud-warn { fill: var(--c-warn); background: var(--c-warn); } .aud-err { fill: var(--c-err); background: var(--c-err); } .aud-neutral { fill: var(--c-neutral); background: var(--c-neutral); } .aud-op { fill: var(--c-info); background: var(--c-info); }
 .aud-axis { display: flex; justify-content: space-between; margin: 2px 0 0; } .aud-key { margin: var(--sp-2) 0 0; } .aud-sw { display: inline-block; inline-size: 10px; block-size: 10px; border-radius: var(--radius-xs); }
 .aud-f { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: var(--sp-3) 0; } .aud-f .fld { flex: 0 1 12rem; min-width: 0; } .aud-f .aud-q { flex: 1 1 18rem; } .aud-f input { inline-size: 100%; }
 /* the Audit log's Export menu in the header (#600 M16 phase 11) */

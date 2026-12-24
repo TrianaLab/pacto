@@ -8,3 +8,12 @@ export function auditKeys(ref: string): string[] {
   const name = rest.join('/').replace(/@.*$/, '');
   return name ? [`${kind}:${name}`] : [];
 }
+
+// R11-08 (RC33): the one link from an object's Audit section (and its Timeline) to the Audit log: filtered to that
+// object only (its objects, a digest or name@version when the section names one, a group's one scope chip) and every
+// team's events about it (show=all), never an environment the reader did not choose on the log. auditKeys.test.ts holds
+// it to that.
+import { withQ } from '../kit/kit.ts';
+import { drill } from '../kit/drill.ts';
+export const sectionAuditHref = (objs: readonly string[], o: { match?: string; scope?: string } = {}, label = objs[0] ?? '') =>
+  drill(withQ('#/audit', { obj: objs.join(','), q: o.match ?? '', show: 'all', scope: o.scope ?? '' }), { label });

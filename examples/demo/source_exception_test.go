@@ -1,12 +1,16 @@
 package main
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
 // exceptionDemo is the demo's fleet query and the tab's block writer.
@@ -76,4 +80,45 @@ func TestDemoException(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+}
+
+// TestDemoExceptionScope (R11-08, RC33): the planned record names its exact
+// scope, the revisions the advisory lists for the service, and the fleet folds
+// the exception onto those revisions only, so Review, the record and every view
+// that reads the fleet name one set of revisions.
+func TestDemoExceptionScope(t *testing.T) {
+	q, w := exceptionDemo(t)
+	p, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindService, Name: "payments-batch", Edit: &block.Edit{Vulnerability: &block.AcceptVulnerability{ID: "CVE-2026-39120", Until: demoNow().AddDate(0, 0, 20).Format("2006-01-02"), Reason: "still unused"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r demoAcceptance
+	if err := json.Unmarshal(p.Declarations, &r); err != nil {
+		t.Fatal(err)
+	}
+	a, err := q.Affected(fleet.AffectedQuery{Query: "CVE-2026-39120"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed []string
+	for _, it := range a.Items {
+		if it.Service == "payments-batch" && !slices.Contains(listed, it.Revision.Version) {
+			listed = append(listed, it.Revision.Version)
+		}
+	}
+	slices.Sort(listed)
+	if len(r.Covers) == 0 || !slices.Equal(r.Covers, listed) {
+		t.Fatalf("record covers %v, the advisory lists %v", r.Covers, listed)
+	}
+	// the fold applies it to the covered revisions only
+	revs := []fleet.RawRevision{rawRev("payments-batch", r.Covers[0]), rawRev("payments-batch", "0.0.1-never")}
+	withTabExceptions(revs, []tabException{{service: "payments-batch", covers: r.Covers, exception: vuln.Exception{ID: "CVE-2026-39120"}}})
+	if len(revs[0].Exceptions) != 1 || len(revs[1].Exceptions) != 0 {
+		t.Errorf("folded onto %d covered and %d uncovered revisions, want 1 and 0", len(revs[0].Exceptions), len(revs[1].Exceptions))
+	}
+}
+
+// rawRev is a bare revision of svc at version.
+func rawRev(svc, version string) fleet.RawRevision {
+	return fleet.RawRevision{Bundle: &contract.Bundle{Contract: &contract.Contract{Service: contract.Service{Name: svc, Version: version}}}}
 }
