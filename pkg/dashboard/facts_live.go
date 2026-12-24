@@ -23,8 +23,8 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		}
 	}
 	if s.opts.Delivery != nil {
-		l.Stages = sync.OnceValues(func() ([]facts.Stage, error) { return s.factStages(ctx, "") })
-		l.Decisions = sync.OnceValues(func() ([]facts.Decision, error) { return s.factDecisions(ctx) })
+		l.Stages = sync.OnceValues(func() ([]facts.Stage, error) { return s.factStagesAll(ctx) })
+		l.Decisions = sync.OnceValues(func() ([]facts.Decision, error) { return s.factDecisions(ctx, l.Stages) })
 		l.Offers = func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) }
 	}
 	if s.opts.Drafts != nil {
@@ -39,9 +39,9 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 	return l
 }
 
-// factStages is every Stage the caller may read, as GET
-// /api/delivery/environments answers its rows (Pacto's own left out); with
-// service, that service's Stages with the actions the caller may ask for.
+// factStages is one service's Stages as GET /api/delivery/environments
+// answers its rows: the version each runs and the actions the caller may ask
+// for there.
 func (s *Server) factStages(ctx context.Context, service string) ([]facts.Stage, error) {
 	var out []facts.Stage
 	in := &environmentsInput{Service: service}
@@ -65,15 +65,49 @@ func (s *Server) factStages(ctx context.Context, service string) ([]facts.Stage,
 	}
 }
 
+// factStagesAll is every Stage the caller may read, Pacto's own left out,
+// in one pass over the delivery lists, each row as GET
+// /api/delivery/environments words it (environmentRowOf: its one state, held
+// count and gates). The versions a Stage runs are read per service
+// (factStages with a service), where a figure needs them.
+func (s *Server) factStagesAll(ctx context.Context) ([]facts.Stage, error) {
+	api, err := s.deliveryFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	caller, err := api.WhoAmI(ctx)
+	if err != nil {
+		return nil, err
+	}
+	stages, ops, l, _, err := s.listsAll(ctx, api, true)
+	if err != nil {
+		return nil, err
+	}
+	held := map[string]int{}
+	for _, o := range ops {
+		if o.Status.Phase == delivery.PhaseHeld {
+			held[delivery.StageKey(o.Metadata, o.Spec.Stage)]++
+		}
+	}
+	_, stages = s.selfApart(&environmentsInput{}, stages)
+	paused := pausesOf(ctx, api, &l, stages)
+	out := make([]facts.Stage, 0, len(stages))
+	for _, st := range stages {
+		r := environmentRowOf(st, held, paused, caller, nil, false)
+		out = append(out, facts.Stage{Service: r.Service, Environment: r.Environment, Namespace: r.Namespace, Name: r.Stage, State: r.State, Held: r.Held, Gates: r.GateKinds})
+	}
+	return out, nil
+}
+
 // factDecisions is every held operation waiting for a person on a Stage
 // the caller sees, as GET /api/delivery/inflight lists its decisions.
-func (s *Server) factDecisions(ctx context.Context) ([]facts.Decision, error) {
+func (s *Server) factDecisions(ctx context.Context, all func() ([]facts.Stage, error)) ([]facts.Decision, error) {
 	out, err := s.deliveryInflight(ctx, &inflightInput{})
 	if err != nil {
 		return nil, err
 	}
 	env := map[string]string{}
-	if stages, err := s.factStages(ctx, ""); err == nil {
+	if stages, err := all(); err == nil {
 		for _, st := range stages {
 			env[st.Namespace+"/"+st.Name] = st.Environment
 		}

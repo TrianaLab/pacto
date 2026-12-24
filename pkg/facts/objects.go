@@ -196,10 +196,12 @@ func statusPerEnv(in Input, s Scope) ([]string, bool, error) {
 		}
 		return "Problem"
 	}
-	if stages, known, _ := stagesOf(in); known {
-		for _, st := range stages {
-			if st.Service == sv.Name && st.Version != "" {
-				get(st.Environment).delivered = tri(ver == "" || st.Version == ver)
+	if in.Live != nil && in.Live.Offers != nil { // the service's own Stage rows carry the version each applied
+		if stages, err := in.Live.Offers(sv.Name); err == nil {
+			for _, st := range stages {
+				if st.Version != "" {
+					get(st.Environment).delivered = tri(ver == "" || st.Version == ver)
+				}
 			}
 		}
 	}
