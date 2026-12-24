@@ -106,7 +106,7 @@
     <!-- R5-04 (RC50): a person who may publish and a person who asks alike open the one Review and publish; an ask sends
          the planned change to team platform from it, after the same fresh sign-in. An agent reads that agents propose -->
     {#if actor().agent}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: `Publish ${plural(pending, 'change')}`, change }]} primary onasked={asked} /></p>
-    {:else}<ChangeFlow {flow} kind="ladder" name="platform-map" home="#/build/path" {sentences} {holds} drawer {edit} />{/if}
+    {:else}<ChangeFlow {flow} kind="ladder" name="platform-map" owner={PLATFORM} home="#/build/path" {sentences} {holds} drawer {edit} />{/if}
     {#if said && pending}<p class="more" role="status">{said}</p>{/if}
     {#if unErr}<RefusalNote r={unErr} />{/if}
   </div>

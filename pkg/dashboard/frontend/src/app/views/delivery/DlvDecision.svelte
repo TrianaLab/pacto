@@ -55,8 +55,8 @@
 {@const line = D.facts.filter(([k]) => (k === 'Running now' && D.st !== 'moving') || k === 'Proposed by')}
 <Crumb parts={[['Delivery', '#/delivery'], [D.title]]} />
 <PageHeader title={D.title} asOf={D.asOf} {code} owner={team || undefined} verdict={D.waits || D.status} ask={spec}>
-  {#snippet actions()}<Acts acts={D.acts.filter(([a]) => !a.startsWith('approve:'))} primary={false} owner={team} />{/snippet}
-  {#snippet primary()}<Acts acts={D.acts.filter(([a]) => a.startsWith('approve:'))} owner={team} />{/snippet}
+  {#snippet actions()}<Acts acts={D.acts.filter(([a]) => !a.startsWith('approve:'))} primary={false} owner={team} phase={D.phase} by={D.by} />{/snippet}
+  {#snippet primary()}<Acts acts={D.acts.filter(([a]) => a.startsWith('approve:'))} owner={team} phase={D.phase} by={D.by} />{/snippet}
   {#snippet more()}{#if D.withdraw && !D.withdrawn}<Act action={{ act: D.withdraw, owner: team, phase: D.phase, by: D.by }} class="ovm-i" data-del={D.withdraw}>Withdraw request</Act>{/if}{/snippet}
 </PageHeader>
 {#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdrawn · {hhmm}{#if again}{' '}<Act action={{ op: againOp, owner: team, what: D.svc }} class="btn sm" data-askagain="1" href={again}>Ask again with changes</Act>{/if}</p>{/if}

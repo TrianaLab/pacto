@@ -30,11 +30,19 @@ it('a person off the owning team sends the fix to that team, in the drawer', asy
   expect(document.querySelector('[role=dialog] [data-cf-who]')!.textContent).toContain('Team orders');
 });
 
-// R9-05 (RC02): the one permission result decides the Fix before the flow opens: a view-only person gets no filled Fix and
-// no flow that refuses only at publish, but a disabled one with why, who can and the ask beside it; the owning team's
-// person gets the filled one; a person off the team an unfilled one that drafts
+// R9-05 (RC02): the one permission result decides the Fix before the flow opens: the owning team's person gets the filled
+// one; a person off the team an unfilled one that drafts. R10-14 (Val): a view-only person gets no Fix at all, never a lone
+// disabled one floating in the header: the page's one view-only line names who can and the ask
+it('val (view-only): no Fix is drawn', async () => {
+  session.data = { mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] } as never;
+  session.loaded = true;
+  vi.spyOn(api, 'fleetTeam').mockResolvedValue({ members: [] } as never);
+  const g = document.createElement('div'); document.body.append(g);
+  apps.push(mount(FixFlow, { target: g, props: { it: item as never } }));
+  await settle();
+  expect(g.querySelector('[data-fix]')).toBeNull();
+});
 it.each([
-  ['val', ['pacto-viewers'], 'denied', true, false],
   ['sam', ['team-orders'], 'publish', false, true],
   ['alice', ['team-payments'], 'draft', false, false],
 ] as const)('%s: the Fix is %s', async (who, groups, mode, disabled, primary) => {

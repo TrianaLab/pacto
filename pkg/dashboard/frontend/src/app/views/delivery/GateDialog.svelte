@@ -109,7 +109,9 @@
   const removeAt = (steps: { lid: string; a: string; b: string; g: Gate }[]) => { const t = G!.type; edit((x) => { for (const s of steps) { const bad = edDropGate(x, s.lid, `${s.a}>${s.b}`, t, s.g.block); if (bad) return bad; } }, `${gateName(t)} is off ${plural(rowsFig(steps), 'step')} in this draft.`); };
   const onStep = $derived(G && r ? uses.filter((u) => u.b === r.id && (!from || u.a === from) && (!lad || u.lid === lad)) : []);
   const bn = $derived(G ? ed?.name ?? (G.block || slugName(G.type)) : '');
-  const del = $derived<DelItem | null>(G && !r && !ro ? { key: 'gateblock:' + G.type, label: 'Delete gate', verb: 'Delete', kind: 'gate', name: bn, uses: uses.map((u) => `on the way into ${nm(u.b)} in ladder ${u.name}`), usesLabel: 'Where it is used', change: { kind: 'policy', name: bn, action: 'delete' } } : null);
+  // R9 (gb:check): only a gate a gate block sets can be deleted: the contract check and a gate each Stage sets offer no Delete,
+  // so no Ask to delete is drawn for what nothing removes
+  const del = $derived<DelItem | null>(G && !r && !ro && G.type !== 'check' && !!ed ? { key: 'gateblock:' + G.type, label: 'Delete gate', verb: 'Delete', kind: 'gate', name: bn, uses: uses.map((u) => `on the way into ${nm(u.b)} in ladder ${u.name}`), usesLabel: 'Where it is used', change: { kind: 'policy', name: bn, action: 'delete' } } : null);
   // a gate no block sets: who sets it, and the Stages to open to change it
   const stageOwned = $derived(!!G && !ed && G.type !== 'check');
   const low = (t: string) => gateName(t).replace(/^./, (c) => c.toLowerCase());

@@ -97,4 +97,5 @@
 <Metrics label="the platform" />
 <!-- read once the team's services are known: a read of the offerings alone would be superseded and its total never shown -->
 <AuditSection read={svcs !== undefined} objs={['platform-map', ...teamSvcs, ...(cat?.offerings ?? []).filter((o) => o.prov === 'declared').map((o) => o.n)]} ref="ladder/platform-map" label="what Build publishes" fold />
-<MapReview {map} />
+<!-- R11-07: on the hub the unsaved bar sits after the doors, in the flow of the page, never floating over the cards -->
+<div class="bk-hub"><MapReview {map} /></div>

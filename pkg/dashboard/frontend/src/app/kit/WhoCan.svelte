@@ -10,6 +10,7 @@
   import { readOnce } from '../data/delivery.ts';
 
   import { copyText } from '../ui.svelte.ts';
+  import { register, wins } from './agentEntry.svelte.ts';
   // owner: the team that owns what the action changes; what: the action, for the accessible name ('restart payments')
   let { owner, what = '', bare = false }: { owner: string; what?: string; bare?: boolean } = $props();
   const a = $derived(accessNow(owner));
@@ -31,7 +32,12 @@
   const subject = $derived(what ? `Please ${what}` : `A change to something team ${a.who} owns`);
   // the access request in words: what, on what, from whom (the person signs it by sending it)
   const request = $derived(`Hello team ${a.who},\n\nI have view-only access in Pacto and need to ${what || 'change something your team owns'}. Could you ${what ? 'do it for me, or ' : ''}give me access?\n\nPage: ${typeof location === 'undefined' ? '' : location.href}`);
+  // R11-16 (Val): one access request per screen and team: a second control the same person may not use names who can,
+  // and the ask stays the first one drawn (kit/agentEntry's one-per-screen rule), never "Ask for access" twice
+  let reqEl = $state<HTMLElement>();
+  $effect(() => (reqEl && a.may === 'view' && !reading ? register(reqEl, `access:${a.who}`) : undefined));
+  const reqOn = $derived(wins(reqEl));
   const mail = (m: { email: string }, body = '') => `mailto:${m.email}?subject=${encodeURIComponent(a.may === 'view' ? `Access request: ${what || `team ${a.who}`}` : subject)}${body ? `&body=${encodeURIComponent(body)}` : ''}`;
 </script>
 
-{#if a.may !== 'change'}<span class="more who-can" data-who-can={a.who} data-access={a.may}>{#if reading}{a.why}{:else}{#if !bare}Who can do this: team {a.who}. {/if}{#if a.may === 'view'}<details class="who-can-req" data-access-request><summary>Ask for access</summary><span class="more">Send this to {ask ? ask.name : `team ${a.who}`}: <q data-access-request-text>{request.split('\n').filter(Boolean)[1]}</q> {#if ask}<a href={mail(ask, request)} data-who-can-ask={ask.email} aria-label={`Email ${ask.name} of team ${a.who} for access${what ? ` to ${what}` : ''}`}>Email {ask.name}</a> or {/if}<button type="button" class="linkb" data-access-request-copy onclick={() => void copyText(request, `Copied the access request to team ${a.who}`)}>copy the request</button>{#if !ask}; <a href={teamHref(a.who)}>team {possessive(a.who)} contacts</a>{/if}</span></details>{:else}{#if ask}<a href={mail(ask)} data-who-can-ask={ask.email} aria-label={what ? `Ask ${ask.name} of team ${a.who} to ${what}` : `Ask ${ask.name} of team ${a.who}`}>Ask {ask.name}</a> or {/if}<a href={teamHref(a.who)} aria-label={`${ask ? 'open the team' : 'Ask them'}, team ${a.who}${what ? `, to ${what}` : ''}`}>{ask ? 'open the team' : 'Ask them'}</a>{/if}{/if}</span>{/if}
+{#if a.may !== 'change'}<span class="more who-can" data-who-can={a.who} data-access={a.may}><span bind:this={reqEl} hidden></span>{#if reading}{a.why}{:else}{#if !bare}Who can do this: team {a.who}. {/if}{#if a.may === 'view'}{#if reqOn}<details class="who-can-req" data-access-request><summary>Ask for access</summary><span class="more">Send this to {ask ? ask.name : `team ${a.who}`}: <q data-access-request-text>{request.split('\n').filter(Boolean)[1]}</q> {#if ask}<a href={mail(ask, request)} data-who-can-ask={ask.email} aria-label={`Email ${ask.name} of team ${a.who} for access${what ? ` to ${what}` : ''}`}>Email {ask.name}</a> or {/if}<button type="button" class="linkb" data-access-request-copy onclick={() => void copyText(request, `Copied the access request to team ${a.who}`)}>copy the request</button>{#if !ask}; <a href={teamHref(a.who)}>team {possessive(a.who)} contacts</a>{/if}</span></details>{/if}{:else}{#if ask}<a href={mail(ask)} data-who-can-ask={ask.email} aria-label={what ? `Ask ${ask.name} of team ${a.who} to ${what}` : `Ask ${ask.name} of team ${a.who}`}>Ask {ask.name}</a> or {/if}<a href={teamHref(a.who)} aria-label={`${ask ? 'open the team' : 'Ask them'}, team ${a.who}${what ? `, to ${what}` : ''}`}>{ask ? 'open the team' : 'Ask them'}</a>{/if}{/if}</span>{/if}

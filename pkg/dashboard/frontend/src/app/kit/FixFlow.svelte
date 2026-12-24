@@ -11,7 +11,7 @@
   import { svcOf, itemPk, problemsOf, type ProductAttentionList } from '../data/flows/reads.ts';
   import { probSpec, promptOf } from './prompts.ts';
   import Act from './Act.svelte';
-  import { decision, denied, publishes } from '../data/flows/perm.ts';
+  import { decision, denied, publishes, isViewOnly } from '../data/flows/perm.ts';
   import { teamKey } from '../data/shell/identity.ts';
   type AttRaw = NonNullable<ProductAttentionList['items']>[number];
   let { it, primary = true }: { it: AttRaw; primary?: boolean } = $props();
@@ -45,4 +45,5 @@
 {/snippet}
 
 <!-- cold test 17 C3: the button says what it fixes (never a tooltip only: the row says the finding) -->
-{#if line}<Act action={denied(d) ? { owner, verb: 'publish', what: svc } : 'local'} class="btn sm{primary && publishes(d) ? ' primary' : ''}" data-fix={itemPk(it)} data-fix-mode={denied(d) ? 'denied' : publishes(d) ? 'publish' : 'draft'} onclick={open}>Fix the range of {line.dep}</Act>{/if}
+<!-- R9-05 (Val): a person who may change nothing gets no Fix: the page's one view-only line says so, never a lone disabled Fix -->
+{#if line && !(denied(d) && isViewOnly())}<Act action={denied(d) ? { owner, verb: 'publish', what: svc } : 'local'} class="btn sm{primary && publishes(d) ? ' primary' : ''}" data-fix={itemPk(it)} data-fix-mode={denied(d) ? 'denied' : publishes(d) ? 'publish' : 'draft'} onclick={open}>Fix the range of {line.dep}</Act>{/if}
