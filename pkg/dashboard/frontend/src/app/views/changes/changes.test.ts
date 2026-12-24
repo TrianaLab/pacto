@@ -426,7 +426,7 @@ describe('pathWords', () => {
     const { pathWords } = await import('./changes.ts');
     expect(pathWords('openapi.paths[/payments/{id}].methods[GET].responses[200].content.application/json.schema.properties.currency')).toBe('GET /payments/{id} response 200 field currency');
     expect(pathWords('openapi.paths[/orders].methods[POST].requestBody.content.application/json.schema.properties.total')).toBe('POST /orders request body field total');
-    expect(pathWords('service.version')).toBe('service.version');
+    expect(pathWords('service.version')).toBe('version') // R8-18: a contract key reads as the field it names;
     // R7-06: an OpenAPI path with no method reads as its endpoint
     expect(pathWords('openapi.paths[/status]')).toBe('the /status endpoint');
     // flow audit B6: a contract key never reads as a label

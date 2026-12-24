@@ -18,7 +18,9 @@ type Change = NonNullable<ProductImpact['changes']['items']>[number];
 export const pathWords = (p: string) => {
   const m = /paths\[([^\]]+)\]\.methods\[(\w+)\](.*)$/.exec(p);
   // a contract path names its keys in words (flow audit B6): pactoVersion reads "contract format", minScore "min score"
-  if (!m) return endpointWords(p).replace(/\bpactoVersion\b/g, 'contract format').replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, (k) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase());
+  // (R8-18) a contract key reads as the field it names: service.version is version, schema.properties.backupBucket the
+  // field backup bucket, never the raw path
+  if (!m) return endpointWords(p.replace(/^service\./, '').replace(/^(?:schema|core)\.properties\./, 'field ').replace(/\.properties\./g, '.')).replace(/\bpactoVersion\b/g, 'contract format').replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, (k) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase());
   const [, path, method, rest] = m;
   const resp = /responses\[(\w+)\]/.exec(rest)?.[1], body = /requestBody/.test(rest);
   const field = [...rest.matchAll(/properties\.([^.[]+)/g)].map((x) => x[1]).join('.');

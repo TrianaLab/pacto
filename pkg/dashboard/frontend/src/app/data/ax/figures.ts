@@ -83,3 +83,9 @@ export function chainBadge(v?: string): ChainBadge {
     default: return {};
   }
 }
+
+// changeTone: a compared change's chip, by its own classification (R8-18, RC56): red only for a breaking change, amber for
+// one that may break, the section's own mark (an addition, an unknown) or none for the rest, so 10 breaking rows of 27
+// never read as 27
+export const changeTone = (c: { classification?: string }, section: string) =>
+  c.classification === 'BREAKING' ? 'del' : c.classification === 'POTENTIAL_BREAKING' ? 'warn' : section === 'add' || section === 'unk' ? section : 'same';

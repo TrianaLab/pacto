@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { listSaid, countOf, moreSaid } from '../../data/ax/figures.ts';
+  import { listSaid, countOf, moreSaid, changeTone } from '../../data/ax/figures.ts';
   // aggDiff(): what changed from A to B, every change by section with the revision that introduced it, then
   // the same changes as a table. One fleet-compare answer; a change no compared step shows is listed as not comparable.
   import Fig from '../../kit/Fig.svelte';
@@ -42,7 +42,8 @@
   });
   // R7-06: the sections with a change show; the empty ones fold into one line, never ten "none" boxes
   const shown = $derived(sections.filter(([, arr]) => arr.length));
-  const empty = $derived(sections.filter(([, arr]) => !arr.length).map(([h]) => h));
+  // a zero of Not comparable is no category: every change was compared (R8-18)
+  const empty = $derived(sections.filter(([h, arr]) => !arr.length && h !== 'Not comparable').map(([h]) => h));
   const verdict = $derived(cmp.classification === 'BREAKING' ? 'breaking' : cmp.completeness === 'partial' ? 'unknown' : cmp.classification === 'POTENTIAL_BREAKING' ? 'potentially breaking' : 'compatible');
   const a = $derived(cmp.a.version || cmp.a.key), b = $derived(cmp.b.version || cmp.b.key);
   const vHref = (v: string) => `#/services/${encodeURIComponent(name)}/v/${v}`;
@@ -54,7 +55,7 @@
 {#snippet said(c: C)}{#if c.type === 'modified' && (c.from || c.to)}<span title={c.path} data-path={c.path}>{pw(c.path)}</span>: {#if c.from}<span class="mono">{c.from}</span>{:else}not set{/if} → {#if c.to}<span class="mono">{c.to}</span>{:else}removed{/if}{:else}{c.type === 'added' ? 'adds' : c.type === 'removed' ? 'removes' : 'changes'} <span title={c.path} data-path={c.path}>{pw(c.path)}</span>{/if}{/snippet}
 {#snippet answer()}<b>{plural(cmp.steps, 'revision')}</b> between them; overall <b>{verdict}</b>: {listSaid(of('operations', 'removed'), 'removed operation')}, {countOf(of('operations', 'added'))} added, {listSaid(of('dependencies', 'modified'), 'range change')}, {moreSaid(all, countOf(known), 'section') || '0 sections'} Pacto could not compare{cmp.completenessReason ? ` (${cmp.completenessReason})` : ''}. Each change names the revision that introduced it.{/snippet}
 <Fig question="What changed from {a} to {b}?" {answer} long>
-  <div class="vdiff">{#each shown as [h, arr, cls, glyph, drill] (h)}<section><h3>{h}</h3>{#each arr.slice(0, wide[h] ? undefined : 8) as c, i (i)}<span class="dchip {cls}">{#if glyph}<span class="g g-{cls === 'del' ? 'err' : 'unknown'}" data-drill={drill || undefined}>{glyph}</span>{:else if cls === 'add'}+ {/if}{@render said(c)}{#if c.introducedBy?.version}<a class="more" href={vHref(c.introducedBy.version)}>introduced in {c.introducedBy.version}</a>{/if}</span>{/each}{#if arr.length > 8}<button type="button" class="linkb" aria-expanded={!!wide[h]} onclick={() => (wide[h] = !wide[h])}>{wide[h] ? 'Show fewer' : `+${arr.length - 8} more`}</button>{/if}</section>{/each}</div>
+  <div class="vdiff">{#each shown as [h, arr, cls, glyph, drill] (h)}<section><h3>{h}</h3>{#each arr.slice(0, wide[h] ? undefined : 8) as c, i (i)}<span class="dchip {changeTone(c, cls)}" data-tone={c.classification}>{#if glyph}<span class="g g-{cls === 'del' ? 'err' : 'unknown'}" data-drill={drill || undefined}>{glyph}</span>{:else if cls === 'add'}+ {/if}{@render said(c)}{#if c.introducedBy?.version}<a class="more" href={vHref(c.introducedBy.version)}>introduced in {c.introducedBy.version}</a>{/if}</span>{/each}{#if arr.length > 8}<button type="button" class="linkb" aria-expanded={!!wide[h]} onclick={() => (wide[h] = !wide[h])}>{wide[h] ? 'Show fewer' : `+${arr.length - 8} more`}</button>{/if}</section>{/each}</div>
   {#if empty.length}<p class="more" data-diff-empty>No change in {empty.join(', ').toLowerCase()}.</p>{/if}
 </Fig>
 <Tv n={listSaid(rows, 'change')}><Table {cols} {rows} {page} label="Changes in range" /></Tv>
