@@ -13,6 +13,7 @@
   import { nav } from '../ui.svelte.ts';
   import { lbxSel, lbxSummary, lbxGo } from './kit.ts';
   import { queryWords, inName } from './match.ts';
+  import { popRoom } from './ovm.ts';
   type Opt = [value: string, label: string, count?: string | number | null];
   type Props = {
     id: string; key: string; label: string; groups: [group: string, opts: Opt[]][]; multi?: boolean; sel?: string[]; all?: string; allV?: string;
@@ -37,6 +38,7 @@
   let popStyle = $state('');
   let box: HTMLSpanElement;
   let btn: HTMLButtonElement;
+  let pop: HTMLDivElement | undefined;
   let input: HTMLInputElement;
 
   const s2 = $derived(query.trim().toLowerCase());
@@ -49,7 +51,8 @@
   function place() {
     if (!open) return;
     const r = btn.getBoundingClientRect(); const vw = document.documentElement.clientWidth; const w = Math.min(352, vw - 16); const right = box.classList.contains('show-f');
-    popStyle = `position: fixed; top: ${r.bottom + 4}px; left: ${Math.max(8, Math.min(right ? r.right - w : r.left, vw - 8 - w))}px; right: auto; inline-size: ${w}px; max-block-size: ${Math.max(160, innerHeight - r.bottom - 16)}px; overflow-y: auto;`;
+    const p = popRoom(r, pop ? pop.scrollHeight : 160);
+    popStyle = `position: fixed; top: ${p.top}px; left: ${Math.max(8, Math.min(right ? r.right - w : r.left, vw - 8 - w))}px; right: auto; inline-size: ${w}px; max-block-size: ${p.maxH}px; overflow-y: auto;`;
   }
   function setOpen(on: boolean, apply = true) {
     if (on === open) return;
@@ -118,6 +121,6 @@
 <svelte:document onclick={outside} onscrollcapture={place} />
 <svelte:window onresize={place} />
 <span class="lbx {cls}" data-lbx={id} data-key={key} data-multi={multi ? '1' : undefined} data-sel={sel.join(',')} data-dirty={picked ? '1' : undefined} bind:this={box}><button type="button" class="btn lbx-btn {btnCls}" aria-haspopup="listbox" aria-expanded={open ? 'true' : 'false'} aria-controls="{id}-pop" bind:this={btn} onclick={() => setOpen(!open)}>{#if sum}{@render sum()}{:else}{label}: <b>{lbxSummary(names, all)}</b>{/if} <span aria-hidden="true">▾</span></button>{@render after?.()}
-  <div class="lbx-pop {popCls}" id="{id}-pop" hidden={!open} style={popStyle || undefined}><input type="search" class="lbx-q {qCls}" placeholder={ph || 'Find'} aria-label={ph || 'Find ' + label.toLowerCase()} aria-controls="{id}-lb" aria-activedescendant={open ? active : ''} autocomplete="off" spellcheck="false" data-nav={navKeys ? '1' : undefined} bind:this={input} bind:value={query} oninput={onfilter} onkeydown={keydown}>{#if multi}<button type="button" class="btn sm lbx-all" hidden={!s2 || !visible.length} onmousedown={keepFocus} onclick={selectAll}>Select all matching</button>{/if}
+  <div class="lbx-pop {popCls}" id="{id}-pop" bind:this={pop} hidden={!open} style={popStyle || undefined}><input type="search" class="lbx-q {qCls}" placeholder={ph || 'Find'} aria-label={ph || 'Find ' + label.toLowerCase()} aria-controls="{id}-lb" aria-activedescendant={open ? active : ''} autocomplete="off" spellcheck="false" data-nav={navKeys ? '1' : undefined} bind:this={input} bind:value={query} oninput={onfilter} onkeydown={keydown}>{#if multi}<button type="button" class="btn sm lbx-all" hidden={!s2 || !visible.length} onmousedown={keepFocus} onclick={selectAll}>Select all matching</button>{/if}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <ul class="lbx-lb" id="{id}-lb" role="listbox" tabindex="0" aria-label={label} aria-multiselectable={multi ? 'true' : undefined} aria-describedby={multi ? `${id}-how` : undefined} onmousedown={keepFocus} onfocusin={() => input.focus()}><li role="option" id="{id}-o0" data-v={allV || ''} data-every="1" class="lbx-every{open && active === `${id}-o0` ? ' act' : ''}" aria-selected={everySel} hidden={!!s2} onclick={(e) => optClick(e, `${id}-o0`)}>{all || 'Everything'}</li>{#each rows as r (r.g + r.opts[0].id)}{#if r.g}<li role="presentation" class="lbx-g" hidden={!r.opts.some((o) => shown(o.text))}>{r.g}</li>{/if}{#each r.opts as o (o.id)}<li role="option" id={o.id} data-v={o.v} aria-selected={isSel(o.v)} class={open && active === o.id ? 'act' : undefined} hidden={!shown(o.text)} onclick={(e) => optClick(e, o.id)}>{#if multi}<span class="lbx-ck" aria-hidden="true"></span>{/if}<span class="lbx-l">{o.l}</span>{#if o.c != null}{' '}<span class="more">{o.c}</span>{/if}{#if multi}<span class="lbx-only" data-only="1" aria-hidden="true">Only this</span>{/if}</li>{/each}{/each}</ul><!-- M-SH1: the one no-match state, with its next step (a search of everything), drawn only when nothing matches -->{#if !visible.length}<div class="lbx-none"><NoMatch q={query} where="option" /></div>{/if}{#if multi}<!-- R5-36 (RC66): "Only this" has a keyboard path, said where the listbox is: Enter picks only the highlighted row --><p class="more lbx-how" id="{id}-how">Space ticks a row; Enter or Only this picks only that row.</p>{/if}</div></span>

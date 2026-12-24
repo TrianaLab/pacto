@@ -40658,7 +40658,7 @@
   },
   "button:+ New ladder": {
    "kind": "button",
-   "eff": "nav+text"
+   "eff": "nav+text+ctl"
   },
   "button:Definition": {
    "kind": "button",
@@ -40946,7 +40946,7 @@
   },
   "button:Cluster * in prod: select to open it": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
+   "eff": "nav+text+scroll+focus"
   },
   "button:{ } Code > button:Copy": {
    "kind": "button",
@@ -40972,45 +40972,6 @@
     ],
     "headings": [
      "Code: Path to production"
-    ]
-   }
-  },
-  "button:Discard": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
-  "button:Review and publish (#) > button:Show the change (YAML)": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Review and publish (#) > button:Send to team platform for review # changes": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Review and publish (#) > button:Keep editing": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Review and publish (#) > button:Close": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Review and publish (#)": {
-   "kind": "button",
-   "eff": "open+text+ctl+scroll",
-   "opens": {
-    "title": "Review and publish ✕",
-    "buttons": [
-     "Close",
-     "Keep editing",
-     "Send to team platform for review # changes"
-    ],
-    "headings": [
-     "Before you publish",
-     "Next step",
-     "Review and publish",
-     "What changes",
-     "Who publishes"
     ]
    }
   }
@@ -48260,7 +48221,7 @@
   },
   "button:Install a producer": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text+ctl+scroll"
   },
   "text:Add by referenceany OCI package (*, * or": {
    "kind": "text",
@@ -48374,45 +48335,6 @@
   "button:Delete *: the * team reviews it": {
    "kind": "button",
    "eff": "text+ctl+focus"
-  },
-  "button:Discard": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
-  },
-  "button:Review and publish (#) > button:Show the change (YAML)": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Review and publish (#) > button:Send to team * for review # changes": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Review and publish (#) > button:Keep editing": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Review and publish (#) > button:Close": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Review and publish (#)": {
-   "kind": "button",
-   "eff": "open+text+ctl+scroll",
-   "opens": {
-    "title": "Review and publish ✕",
-    "buttons": [
-     "Close",
-     "Keep editing",
-     "Send to team * for review # changes"
-    ],
-    "headings": [
-     "Before you publish",
-     "Next step",
-     "Review and publish",
-     "What changes",
-     "Who publishes"
-    ]
-   }
   }
  }
 }

@@ -12,10 +12,10 @@
     "scale-unlimited/declaration-strict-value": 136
   },
   "src/app/styles/shell.css": {
-    "scale-unlimited/declaration-strict-value": 58
+    "scale-unlimited/declaration-strict-value": 56
   },
   "src/app/styles/views.css": {
-    "scale-unlimited/declaration-strict-value": 667
+    "scale-unlimited/declaration-strict-value": 665
   },
   "src/app/views/arrives/VRing.svelte": {
     "scale-unlimited/declaration-strict-value": 1

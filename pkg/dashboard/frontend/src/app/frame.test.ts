@@ -126,7 +126,9 @@ describe('Frame', () => {
     for (const gone of ['#live-toggle', '#connect-btn', '.side-foot', '#hint']) expect(document.querySelector(gone), gone).toBeNull();
     (document.querySelector('#user-btn') as HTMLButtonElement).click();
     flushSync();
-    expect([...document.querySelectorAll('#user-menu [role=menuitem]')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Your profile alice@acme.io', 'Switch to light theme', 'Pacto mode: platform Pacto also serves offerings and installs producers', 'Connect an agent']);
+    expect([...document.querySelectorAll('#user-menu [role=menuitem]')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['alice alice@acme.io', 'Switch to light theme', 'platform Pacto also serves offerings and installs producers', 'Connect an agent']);
+    // maintainer finding 2026-12-24: one labelled section per job, so the menu scans at a glance
+    expect([...document.querySelectorAll('#user-menu > .m-sec > .m-h')].map((x) => x.textContent)).toEqual(['Your profile', 'Theme', 'Pacto mode']);
     expect(document.querySelector('#user-menu a[role=menuitem]')!.getAttribute('href')).toBe('#/people/alice%40acme.io');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     flushSync();
