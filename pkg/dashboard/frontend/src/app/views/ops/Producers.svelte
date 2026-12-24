@@ -1,6 +1,6 @@
 <script lang="ts">
   import { hrefFor } from '../../router.ts';
-  import { countOf } from '../../data/facts.registry.ts';
+  import { listSaid } from '../../data/facts.registry.ts';
 import { memberState } from '../../data/facts.ts';
   import { joinedClusterNames, missingOn, isMissing } from '../../data/sources.ts';
   import { accountOf, withAccount, readClusters, audAbout, type Aud, readSources, crossplaneBare, readBlock, listBlocks, planBlock } from '../../data/ax/reads.ts';
@@ -174,7 +174,7 @@ import { memberState } from '../../data/facts.ts';
 
 {#snippet dlg()}{#if cur}
   {#if cur.upgrade}{@const lbl = `Upgrade ${cur.name} from v${verOf(cur.name)}`}{@const uses = det[cur.name]?.usedBy ?? []}<h2 tabindex="-1">{lbl} <span class="more">{cur.name}</span></h2>
-    <h3 class="h4">Impact <span class="more">{countOf(uses)}</span></h3>{#if uses.length}<ul class="rows del-uses">{#each uses as u (u)}<li><span class="t1">{u}</span><span class="more">renders through it</span></li>{/each}</ul>{:else}<Empty title="No offering renders through it" why="so the upgrade changes no running offering." act={null}><a class="btn" href={hrefFor('/build/catalog', { open: 'offerings' })}>Open the offerings</a></Empty>{/if}
+    <h3 class="h4">Impact <span class="more">{listSaid(uses, 'block')}</span></h3>{#if uses.length}<ul class="rows del-uses">{#each uses as u (u)}<li><span class="t1">{u}</span><span class="more">renders through it</span></li>{/each}</ul>{:else}<Empty title="No offering renders through it" why="so the upgrade changes no running offering." act={null}><a class="btn" href={hrefFor('/build/catalog', { open: 'offerings' })}>Open the offerings</a></Empty>{/if}
     <div class="form"><label class="fld"><span>New package, by reference</span><input data-prf="package" bind:value={pkg} oninput={replan} autocomplete="off" spellcheck="false"><small>pinned by its digest; the kernel refuses a version that drops a field an offering binds or strands a stored version</small></label></div>
     {#if ed.refused}<Refusal r={ed.refused} />{/if}
     {#if ed.done}<p class="callout ok" role="status"><Sw status="ok" word={ed.done.draft ? 'saved as a draft' : 'published'} /> {ed.done.ref}</p>{:else if ed.busy}<p class="more" role="status">Pacto is planning the upgrade…</p>{/if}

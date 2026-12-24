@@ -12,6 +12,8 @@
 //            selector that also produces the rows it heads ({rows, total, unit, scope}, total computed server-side);
 //   derive   (R6-03, RC06) infers one state from another: a ternary or a condition on a model's status, phase, state or
 //            verdict word. A revision's per-environment state is read from data/status.ts, never inferred in a view;
+//   helper   (R10, S0, RC12) calls a raw counting primitive (countOf, countWhere, sumOf) outside data/: a figure comes from a
+//            named fact of the count registry (data/facts.registry.ts) that also answers the rows it heads;
 //   await    (R6-08, RC60) renders a read's value with a raw {#await} in markup instead of the one read-state component
 //            (kit/Waiting, kit/LoadError, kit/Empty through kit/resource.svelte.ts), so loading never claims a figure.
 // ALLOW names every file that still offends, with its owner lane (the lane that owns its directory, laneOf) and why. A
@@ -79,10 +81,17 @@ export function offends(f: string, s: string): Rule[] {
   const named = new RegExp(String.raw`(?:const|let)\s+\w+\s*=\s*(?:\$derived\(\s*)?(?:new Set\([^;\n]*?\)\.size|[\w.?]+\.(?:map|flatMap)\([^;\n]*?\)\.length|Object\.(?:values|entries)\([^;\n]*?\)\.length)`).test(c);
   const helpers = [...c.matchAll(/(?:function\s+(\w+)\s*\([^)]*\)[^{]*\{\s*return\s+[^;\n]*?\.(?:length|size)\s*;?\s*\}|const\s+(\w+)\s*=\s*\([^)]*\)\s*(?::\s*\w+\s*)?=>\s*[^;\n]*?\.(?:length|size)\s*[;\n])/g)].map((m) => m[1] ?? m[2]);
   const viaHelper = helpers.some((h) => new RegExp(String.raw`(?:plural\(\s*|(?<![=$])\{\s*|\$\{\s*)${h}\(`).test(c));
-  if (typedFromModels(c) && (filtered || keyed || (f.endsWith('.svelte') && (shown || named || viaHelper)))) out.push('count');
+  // (R10, S0) a count kept under a local alias and shown: a const, let or $derived bound to X.length or X.size, then drawn
+  // as {n}, ${n} or plural(n, ..)
+  const aliases = [...c.matchAll(/(?:const|let)\s+(\w+)\s*=\s*(?:\$derived\(\s*)?[\w.?]+\.(?:length|size)\s*\)?\s*[;\n,]/g)].map((m) => m[1]);
+  const viaAlias = aliases.some((n) => new RegExp(String.raw`(?:plural\(\s*|(?<![=$\w.])\{\s*|\$\{\s*)${n}\s*[}),]`).test(c));
+  if (typedFromModels(c) && (filtered || keyed || (f.endsWith('.svelte') && (shown || named || viaHelper || viaAlias)))) out.push('count');
+  if (/\b(?:countOf|countWhere|sumOf)\(/.test(c)) out.push('helper');
   // (R7-05, M3) a state inferred from a state: a condition on a model's status, phase, state, verdict, outcome or result
   // word, a switch over one, an includes() over state words, two model states compared, or a ternary on a model's mode
-  const derive = DERIVE.some((r) => r.test(c));
+  // (R10, S0) widened: a model's state word read for its truth in a condition ({#if x.status}, if (x.phase &&)) infers a
+  // state from another state as much as a comparison does
+  const derive = DERIVE.some((r) => r.test(c)) || new RegExp(String.raw`(?:\{#if\s+|\{:else if\s+|\bif\s*\(\s*)!?[\w.?]+\.(?:status|phase|state|verdict|outcome|result)\s*(?:\}|\)|&&|\|\|)`).test(c);
   // the read-state parts draw a read's own state (loading, error, empty), never a model's
   if (typedFromModels(c) && derive && !STATE_PARTS.has(f)) out.push('derive');
   if (!STATE_PARTS.has(f) && /\{#await\s/.test(c)) out.push('await');
@@ -217,6 +226,17 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)',
     expect(offends('views/x/A.svelte', '<Calm data-x="">Nothing to fix.</Calm>'), 'the known-empty line').not.toContain('empty');
     expect(offends('views/x/A.svelte', '<Empty title="No database yet" why="it keeps none" />'), 'kit/Empty carries it').not.toContain('empty');
     expect(offends('kit/Empty.svelte', '<p>No title given</p>'), 'the state part itself').not.toContain('empty');
+    // (R10, S0) helper: a raw counting primitive outside data/; count via a local alias; a state word read for its truth
+    expect(offends('views/x/A.svelte', M + 'const n = countWhere(m.rows, (r) => r.bad);'), 'countWhere in a view').toContain('helper');
+    expect(offends('views/x/a.ts', 'const n = sumOf(rows, (r) => r.n);'), 'sumOf in a module').toContain('helper');
+    expect(offends('views/x/A.svelte', M + '<b>{countOf(m.rows)}</b>'), 'countOf shown').toContain('helper');
+    expect(offends('views/x/A.svelte', M + "<b>{fact('services', m.rows).total}</b>"), 'a registry fact').not.toContain('helper');
+    expect(offends('views/x/A.svelte', M + 'const n = $derived(bad.length);\n<b>{n}</b>'), 'a $derived length alias shown').toContain('count');
+    expect(offends('views/x/A.svelte', M + "const n = rows.length;\n<p>{plural(n, 'row')}</p>"), 'a const length alias in plural').toContain('count');
+    expect(offends('views/x/A.svelte', M + 'const n = rows.length;\n{#if n > 2}<ul></ul>{/if}'), 'an alias used as a guard').not.toContain('count');
+    expect(offends('views/x/A.svelte', M + '{#if r.status}<b>Ready</b>{/if}'), 'a state word read for its truth').toContain('derive');
+    expect(offends('views/x/a.ts', M + 'if (op.phase && go) run();'), 'a phase in a condition').toContain('derive');
+    expect(offends('views/x/A.svelte', M + '{#if r.statusText}<b></b>{/if}'), 'another field').not.toContain('derive');
     // await: a raw read in markup, outside the read-state components
     expect(offends('views/x/A.svelte', '{#await readX() then v}{v.n}{/await}')).toContain('await');
     expect(offends('kit/Waiting.svelte', '{#await p}{/await}')).not.toContain('await');

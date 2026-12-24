@@ -238,6 +238,15 @@ export const srcTitle = (k: { t: string; pc?: boolean; I: readonly Inst[] }) => 
 export const registriesRead = <T extends { state: string }>(regs: Rows<T>) => countWhere(regs, (r) => r.state === 'read');
 // byKey: how many rows hold each value of key (a lens's tabs)
 export const byKey = <T, K extends string>(rows: Rows<T>, keys: readonly K[], of: (x: T) => string): Record<K, number> => Object.fromEntries(keys.map((k) => [k, countWhere(rows, (x) => of(x) === k)])) as Record<K, number>;
+// chainProblems: the events of an artifact chain drawn as a problem
+export const chainProblems = <T>(rows: Rows<T>, isProblem: (x: T) => boolean) => countWhere(rows, isProblem);
+// newestSaid: an Audit section's ", newest K" when it shows K of its n events (fact audit.events), '' when it shows them all
+export const newestSaid = (n: number, shown: Rows<unknown>) => (countOf(shown) && n > countOf(shown) ? `, newest ${countOf(shown)}` : '');
+// verdictSums: the changes per newest gate verdict over a metric's buckets (clear, unverified, blocked) and their total, one
+// sum for the chart's legend and its answer
+export const verdictSums = (wk: Rows<{ c: number; u: number; b: number; t: number }>) => ({ c: sumOf(wk, (x) => x.c), u: sumOf(wk, (x) => x.u), b: sumOf(wk, (x) => x.b), t: sumOf(wk, (x) => x.t) });
+// costIn: the amounts of one currency, summed (fact cost.total: the tile, the treemap and the rows read it)
+export const costIn = (xs: Rows<{ currency: string; amount: number }>, cur: string) => sumOf(xs, (x) => (x.currency === cur ? x.amount : 0));
 // totalOf: a money or figure column's sum over the rows a lens draws, by the one sum rule
 export const totalOf = <T>(rows: Rows<T>, f: (x: T) => number | null | undefined) => sumOf(rows, f);
 

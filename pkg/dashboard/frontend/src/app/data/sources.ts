@@ -54,10 +54,12 @@ export function clustersSaid(f: ClusterFigs | null): string {
   return `${f.total} ${f.total === 1 ? 'cluster' : 'clusters'}${f.pending || f.found ? `: ${parts.join(', ')}` : ''}`;
 }
 // the Kubernetes card counts clusters, never the sources that read them (15 readers over 4 clusters read "15")
-export function k8sCard(f: ClusterFigs | null): { title: string; word: string; tone: 'ok' | 'warn' | 'unknown' } | null {
+// k8sCard: the Kubernetes node of the Sources page. R9-01 (RC12): it counts the clusters the Clusters tab counts (fact
+// clusters.fleet: every cluster once, found ones too), with the found ones named as a part, never a second total (the tab
+// read 6 beside a card's 4)
+export function k8sCard(f: ClusterFigs | null): { title: string; total: number; word: string; tone: 'ok' | 'warn' | 'unknown' } | null {
   if (!f) return null;
-  const listed = f.total - f.found;
-  return { title: `Kubernetes ${listed === 1 ? 'cluster' : 'clusters'} · ${listed}`, word: [`${f.joined} joined`, f.pending ? `${f.pending} pending approval` : ''].filter(Boolean).join(' · '), tone: f.pending ? 'warn' : f.joined ? 'ok' : 'unknown' };
+  return { title: `Kubernetes ${f.total === 1 ? 'cluster' : 'clusters'} · ${f.total}`, total: f.total, word: [`${f.joined} joined`, f.pending ? `${f.pending} pending approval` : '', f.found ? `${f.found} found, not connected` : ''].filter(Boolean).join(' · '), tone: f.pending ? 'warn' : f.joined ? 'ok' : 'unknown' };
 }
 
 // clusterServices: a cluster's services with an error and with a warning, and the first one at its worst

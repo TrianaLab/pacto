@@ -17,7 +17,7 @@ export type FigId = FactKey;
 // the attributes a figure's element carries: the detector compares data-fig values per data-fig-scope
 // the rows a folded list keeps under Show more: the list's total (the server's when it pages) less the rows shown
 export const moreFig = (rows: readonly unknown[], shown: number, total?: number | null): number => Math.max(0, (total ?? rows.length) - shown);
-export const figAttrs = (id: FigId, key = '') => ({ 'data-fig': id, 'data-fig-scope': FIGURES[id].scope + (key ? `:${key}` : '') });
+export const figAttrs = (id: FigId, key = '') => ({ 'data-fig': id, 'data-fact': id, 'data-fig-scope': FIGURES[id].scope + (key ? `:${key}` : '') });
 export const figDef = (id: FigId): FigDef => FIGURES[id] as FigDef;
 
 // a sum from its parts' values: the only way a registered sum is computed

@@ -1,6 +1,6 @@
 <script lang="ts">
   import Empty from '../../kit/Empty.svelte';
-  import { sumOf, listSaid } from '../../data/facts.registry.ts';
+  import { costIn, totalOf, listSaid } from '../../data/facts.registry.ts';
 import { costSourceRead } from '../../data/facts.ts';
   import { COST_BY, costBy, type Cost, keyName } from '../../data/ax/reads.ts';
   // costLens(): who spends what, one group per currency, from the OpenCost sources (fleet-cost). Pacto never
@@ -23,12 +23,12 @@ import { costSourceRead } from '../../data/facts.ts';
   const curs = $derived([...new Set((cost?.sources ?? []).flatMap((s) => s.currencies ?? []))]);
   const win = $derived([...new Set([cost?.window, ...read.map((s) => s.window)].map((w) => (w || '').replace(/^(\d+)d$/, (_, n) => (n === '1' ? 'day' : `${n} days`))).filter(Boolean))].join(' and ') || 'window the sources report');
   const asOf = $derived(asOfText(cost?.meta?.asOf));
-  const sum = (xs: { currency: string; amount: number }[] | null | undefined, cur: string) => sumOf(xs, (x) => (x.currency === cur ? x.amount : 0));
+  const sum = costIn;
   const srcOf = (cur: string) => (cost?.sources ?? []).filter((s) => s.currencies?.includes(cur)).map((s) => s.id.replace(/^opencost:/, '')).join(' and ');
   // per currency: the rows in that currency, the allocated total and the idle and unallocated shares of everything read
   const G = $derived(curs.map((cur) => {
     const rows = (cost?.items ?? []).map((r) => ({ key: r.key, unknown: !!r.unknown, x: sum(r.amounts, cur) })).filter((r) => r.x > 0).sort((a, b) => b.x - a.x);
-    const tot = sumOf(rows, (r) => r.x), idle = sum(cost?.idle, cur), unal = by === 'team' || by === 'service' ? sum(cost?.unattributed, cur) : 0;
+    const tot = totalOf(rows, (r) => r.x), idle = sum(cost?.idle, cur), unal = by === 'team' || by === 'service' ? sum(cost?.unattributed, cur) : 0;
     const all = tot + idle + unal;
     return { cur, tot, idle, unal, all, top: rows.slice(0, 10), mx: rows[0]?.x || 1, src: srcOf(cur) };
   }));

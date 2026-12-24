@@ -9,16 +9,20 @@
   //   bare  the number without the noun, when the words beside it already say what it counts
   //   partial  some data sources did not answer, so the count is a floor: it reads "at least N" (U13: a count over
   //         partial sources says so)
+  //   fact  (round 10, S0) the registry key it shows (data/facts.registry.ts), drawn as data-fact so every surface of one
+  //         fact is held to one number (of: the object it counts, for a fact scoped to one object); a Figure passed as n (fact(key, rows, total)) carries its key and total itself
   import { plural, fmt } from './kit.ts';
   import { drill } from './drill.ts';
   import { scoped } from './scope.ts';
-  type Props = { n: number | readonly unknown[]; one: string; many?: string; to: string; from?: string; bare?: boolean; cls?: string; partial?: boolean };
-  let { n, one, many, to, from, bare = false, cls = '', partial = false }: Props = $props();
-  const count = $derived(typeof n === 'number' ? n : n.length);
+  import type { FactKey, Figure } from '../data/facts.registry.ts';
+  type Props = { n: number | readonly unknown[] | Figure<unknown>; one: string; many?: string; to: string; from?: string; bare?: boolean; cls?: string; partial?: boolean; fact?: FactKey; of?: string };
+  let { n, one, many, to, from, bare = false, cls = '', partial = false, fact, of = '' }: Props = $props();
+  const count = $derived(typeof n === 'number' ? n : Array.isArray(n) ? n.length : (n as Figure<unknown>).total);
+  const key = $derived(fact ?? (typeof n === 'object' && !Array.isArray(n) ? (n as Figure<unknown>).key : undefined));
   const href = $derived.by(() => {
     if (!to) throw new Error(`Num: a count of ${one} needs a target (B8)`);
     return from ? drill(to, { label: from }) : scoped(to);
   });
 </script>
 
-<a class="num {cls}" {href} data-num={one} data-partial={partial ? '' : undefined} title={partial ? 'Some data sources did not answer, so there may be more' : undefined}>{partial ? 'at least ' : ''}{bare ? fmt(count) : plural(count, one, many)}</a>
+<a class="num {cls}" {href} data-num={one} data-fact={key} data-fact-value={key ? count : undefined} data-fact-of={key && of ? of : undefined} data-partial={partial ? '' : undefined} title={partial ? 'Some data sources did not answer, so there may be more' : undefined}>{partial ? 'at least ' : ''}{bare ? fmt(count) : plural(count, one, many)}</a>

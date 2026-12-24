@@ -1,7 +1,7 @@
 <script lang="ts">
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
-  import { countWhere, listSaid } from '../../data/facts.registry.ts';
+  import { byKey, listSaid } from '../../data/facts.registry.ts';
   import { listBlocks } from '../../data/ax/reads.ts';
   // touchedBody(): how Pacto relates to each object it touches (managed, adopted, wrapped, observed), read
   // from GET /api/block/list?touched=true, one page. The search and the relation filter narrow the page in place. A read
@@ -25,7 +25,7 @@
   const rel = $derived(route.query.get('rel') || '');
   let qv = $state(untrack(() => route.query.get('q') || ''));
   const O = $derived((page?.objects ?? []).map((o) => ({ rel: o.relation, kind: o.gvk.kind, name: o.name, ns: o.namespace ?? '', where: [o.namespace, o.environment].filter(Boolean).join(' · '), via: o.block || o.service || '' })));
-  const n = $derived(Object.fromEntries(REL.map(([k]) => [k, countWhere(O, (o) => o.rel === k)])));
+  const n = $derived(byKey(O, REL.map(([k]) => k), (o) => o.rel) as Record<string, number>);
   const shown = $derived(O.filter((o) => (!rel || o.rel === rel) && (!qv.trim() || `${o.kind} ${o.name} ${o.where} ${o.via}`.toLowerCase().includes(qv.trim().toLowerCase()))));
 </script>
 
