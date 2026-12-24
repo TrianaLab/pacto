@@ -490,7 +490,7 @@ func deliveryViewRows() []surfaceRow {
 		view("autonomy", "blockers", "domain", "level", "limit", "offset", "q", "service", "scope", "teams"),
 		view("published", "domain", "limit", "offset", "q", "service", "signed", "scope", "teams"),
 		view("trust", "domain", "limit", "offset", "q", "service"),
-		view("steps", "blocked", "environment", "namespace", "operation", "service"),
+		view("steps", "blocked", "environment", "held", "namespace", "operation", "service"),
 		alike("delivery environments", "pacto_delivery_environments", "", whyLiveCursor, "cursor", "page-size"),
 		alike("delivery autonomy", "pacto_delivery_autonomy", "", whyLiveCursor, "cursor", "page-size"),
 		alike("delivery published", "pacto_delivery_published", "", whyLiveCursor, "cursor", "page-size"),

@@ -137,6 +137,7 @@ var deliveryReadTools = []deliveryRead{
 			"namespace":   {Type: "string", Description: "The operation's namespace"},
 			"operation":   {Type: "string", Description: "Only this change's step"},
 			"blocked":     {Type: "boolean", Description: "With no service: every prod step a plan refuses now"},
+			"held":        {Type: "boolean", Description: "With no service: every step whose Stage is paused, failed, frozen or on auto-hold, each saying the hold first (next)"},
 		}},
 	{route: "trust", description: "Per service with a Stage that watches the registry and the caller can see: the installation's publisher rule or signed policy, " +
 		"the identities a person pinned, the CI signers waiting for a person to confirm them and the newest verdicts, each saying which source decided. " +
