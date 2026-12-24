@@ -107,7 +107,9 @@
 <Crumb parts={[['Delivery', '#/delivery'], [S.env, envHref(S.env)], [`${S.svc} in ${S.env}`]]} />
 <!-- V03 lane s hand-off: a view-only Stage sends no draft, so its owner line promises none -->
 <PageHeader title="{S.svc} in {S.env}" asOf={S.asOf} code={S.code} verdict={headline} owner={svc?.team || undefined} ask={spec} drafts={may}>
-  {#snippet primary()}{#if dec}<a class="btn primary" href={dec.href} data-st-decide>{decLabel(dec)}</a>{/if}{/snippet}
+  <!-- R10-03 (RC10): Approve only when the one evaluation offers it (the server leaves a paused step's change out of every
+       decision list, so its acts are empty); else the decision opens to say why it waits -->
+  {#snippet primary()}{#if dec && dec.acts.length && !H.kind}<a class="btn primary" href={dec.href} data-st-decide>{decLabel(dec)}</a>{:else if dec}<a class="btn" href={dec.href} data-st-decision>Why {dec.ver || 'the change'} waits</a>{/if}{/snippet}
   {#snippet more()}{#if S.found && canAct(svc?.team ?? '', 'break-glass', S.svc).allowed}<button type="button" class="btn" data-op-open="break-glass" onclick={() => ops?.openOp('break-glass')}>Emergency access</button>{/if}{/snippet}
 </PageHeader>
 <p class="purpose">A Stage is one service in one environment.</p>

@@ -4,7 +4,7 @@
 // findable by its words.
 export type Goal = { id: string; title: string; href: string; words: string };
 export const GOALS: readonly Goal[] = [
-  { id: 'my-requests', title: 'My requests', href: '#/offerings/requests', words: 'my requests requested offerings database cache follow until ready request status' },
+  { id: 'my-requests', title: 'Your requests', href: '#/offerings/requests', words: 'your requests my requests requested offerings database cache follow until ready request status' },
   { id: 'add-offering', title: 'Add an offering to a service', href: '#/offerings', words: 'add database cache queue request offering' },
   { id: 'start-service', title: 'Start a new service', href: '#/offerings?tab=start', words: 'new service golden path template start' },
   { id: 'decide', title: 'Decide what waits for you', href: '#/delivery', words: 'decide approve reject promotion waiting' },

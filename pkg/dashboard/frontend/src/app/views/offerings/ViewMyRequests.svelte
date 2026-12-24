@@ -10,8 +10,8 @@
   let { list }: { list: MyRequest[] | null } = $props();
 </script>
 
-<Crumb parts={[['Offerings', '#/offerings'], ['My requests']]} />
-<PageHeader title="My requests" />
+<Crumb parts={[['Offerings', '#/offerings'], ['Your requests']]} />
+<PageHeader title="Your requests" />
 <p class="purpose">Everything your services asked for, and where each one stands.</p>
 {#if list === null}<p class="callout warn" role="status">Pacto could not read your services, so your requests are unknown. <a href="#/sources">See which sources did not answer</a></p>
 {:else if !list.length}<Empty title="No request yet" why="Pick an offering to add to one of your services." act={{ label: 'Browse offerings', href: '#/offerings' }} />

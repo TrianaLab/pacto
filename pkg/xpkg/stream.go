@@ -100,6 +100,10 @@ func baseLayer(img v1.Image) (v1.Layer, error) {
 	return img.LayerByDigest(m.Layers[0].Digest)
 }
 
+// ErrNoSuchFile is what TarEntry answers when the archive holds no entry it
+// accepts: the package lacks the file, which no retry changes.
+var ErrNoSuchFile = errors.New("the archive holds no such file")
+
 // TarEntry is the first entry of the tar stream r whose name match
 // accepts, read up to MaxEntry.
 func TarEntry(r io.Reader, match func(string) bool) ([]byte, error) {
@@ -107,7 +111,7 @@ func TarEntry(r io.Reader, match func(string) bool) ([]byte, error) {
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
-			return nil, errors.New("the archive holds no such file")
+			return nil, ErrNoSuchFile
 		}
 		if err != nil {
 			return nil, err

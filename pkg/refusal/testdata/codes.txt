@@ -152,6 +152,7 @@ BlockPublisherNotTrusted
 OfferingWithoutProducer
 ProducerNotFound
 ProducerVersionMissing
+SchemaFileMissing
 SlotRequired
 SlotTypeMismatch
 DefaultOutOfRange
@@ -209,6 +210,7 @@ PointerBusy
 LevelMoved
 ProvisionFromMoved
 StageFrozen
+StagePaused
 InvalidDigest
 FailedDigest
 UnboundRollback

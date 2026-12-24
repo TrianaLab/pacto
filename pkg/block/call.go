@@ -234,6 +234,12 @@ func setDotted(m map[string]any, path string, v any) {
 		}
 		return
 	}
+	// an index into the caller's own array stays an array (R10-30: days.1
+	// never turns days into {"1": ...})
+	if arr, ok := m[head].([]any); ok {
+		m[head] = setIndexed(arr, rest, v)
+		return
+	}
 	next, ok := m[head].(map[string]any)
 	if !ok {
 		next = map[string]any{}
@@ -242,6 +248,32 @@ func setDotted(m map[string]any, path string, v any) {
 	}
 	setDotted(next, rest, v)
 	m[head] = next
+}
+
+// setIndexed is arr, copied, with path (its first segment an index) set to
+// v; an index outside arr leaves it as it is.
+func setIndexed(arr []any, path string, v any) []any {
+	idx, rest, nested := strings.Cut(path, ".")
+	i, err := strconv.Atoi(idx)
+	if err != nil || i < 0 || i >= len(arr) {
+		return arr
+	}
+	arr = slices.Clone(arr)
+	switch {
+	case !nested && v == (removeField{}):
+		return slices.Delete(arr, i, i+1)
+	case !nested:
+		arr[i] = v
+	default:
+		if m, ok := arr[i].(map[string]any); ok {
+			m = maps.Clone(m)
+			setDotted(m, rest, v)
+			arr[i] = m
+		} else if sub, ok := arr[i].([]any); ok {
+			arr[i] = setIndexed(sub, rest, v)
+		}
+	}
+	return arr
 }
 
 // ShellQuote is s as one POSIX shell word, as every next step quotes a

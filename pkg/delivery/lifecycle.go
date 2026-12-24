@@ -204,7 +204,7 @@ func AdmitPrincipal(spec OperationSpec, class ActorClass, p ClassPolicy) (refusa
 
 // named says whether spec names a principal.
 func named(spec OperationSpec) bool {
-	return spec.OnBehalfOf != nil && strings.TrimSpace(spec.OnBehalfOf.User) != ""
+	return spec.OnBehalfOf != nil && refusal.PersonNamed(spec.OnBehalfOf.User) // a placeholder names nobody (R10-30)
 }
 
 // samePerson compares two user names the way a person reads them. The

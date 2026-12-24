@@ -187,7 +187,7 @@ func appURL(p block.Plan, env string) string {
 // (block.DiscardPreview), or extends those of a.ExtendPreview
 // (block.ExtendPreview), as drafts on behalf of a.OnBehalfOf.
 func blockDiscardPreview(ctx context.Context, b *BlockMode, a blockPublishArgs) (*mcpsdk.CallToolResult, any, error) {
-	if a.OnBehalfOf == "" {
+	if !refusal.PersonNamed(a.OnBehalfOf) {
 		return refusalResult(onBehalfOfRequired(), nil), nil, nil
 	}
 	approval := block.Approval{Agent: true, OnBehalfOf: a.OnBehalfOf, ChangeSet: a.ChangeSet}

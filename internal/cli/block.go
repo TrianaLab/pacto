@@ -557,7 +557,7 @@ func newBlockTestCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 	var attached, cluster, binding string
 	var attach, live bool
 	cmd := &cobra.Command{
-		Use:   "test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>",
+		Use:   "test <oci://repo:version@digest> | <kind>/<name> | <kind>[/<name>] --intent <digest>",
 		Short: "Run a published block's conformance suite, or a reviewed plan's",
 		Long: `Runs the conformance suite on the block the reference pins: its identity and
 signature, a closed and bounded parameter space, tiers, defaults, sensitive
@@ -614,6 +614,9 @@ expires.`,
 		Example: `  # Test a published block
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:...
 
+  # Test the newest published version of a block named by kind and name
+  pacto block test adapter/acme-xpostgres --registry ghcr.io/acme
+
   # Test a published offering and start a sandbox instance of it on a Stage
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --sandbox --stage team-a/payments-dev --class small
 
@@ -648,7 +651,13 @@ expires.`,
 				if opts.Live, err = a.liveTest(live, binding); err != nil {
 					return err
 				}
-				if rep, err = a.testRef(cmd, svc, d, block.ParseRef(args[0]), opts, attach, sb); err != nil {
+				// kind/name tests its newest published version, as pacto block get
+				// reads it (R10-31: the help recipe pacto block test adapter/<name>)
+				r, err := d.blockKernel(svc).RefOf(cmd.Context(), a.req.Registry, args[0])
+				if err != nil {
+					return err
+				}
+				if rep, err = a.testRef(cmd, svc, d, r, opts, attach, sb); err != nil {
 					return err
 				}
 			} else {

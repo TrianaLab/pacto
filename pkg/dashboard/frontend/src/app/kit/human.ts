@@ -3,6 +3,7 @@
 // matches the whole value and leaves a value that is already words as it is.
 import { actorWord } from '../../lib/format.ts';
 import { localClock, durText } from './kit.ts';
+import { GATE_WORDS, DRAWN_AS, GATE_ID } from './vocab.ts';
 
 const OPS: Record<string, string> = { restart: 'Restart', pause: 'Freeze', freeze: 'Freeze', resume: 'Unfreeze', unfreeze: 'Unfreeze', 'scale-override': 'Scale', 'rotate-secret': 'Secret rotation', promote: 'Promotion', rollback: 'Roll back', backup: 'Backup', restore: 'Restore' };
 // the acronyms a code spells (W39: never "Aws rds"); each reads in capitals wherever a code turns into words
@@ -54,12 +55,20 @@ export function operationName(name: string): string {
 // digest: a content digest reads as its first 12 hexadecimal characters; the full one stays behind Code
 export const digest = (d: string) => d.replace(/\bsha256:([0-9a-f]{12})[0-9a-f]{52}\b/g, 'sha256:$1…');
 
+// gateIdWord (R10-23, RC22): a gate's id (pacto.errorbudget, pacto.readiness, pacto.provisionTarget) or its bare type
+// (person, vuln) in the gate's own name, the one the Build map, the gate panel and a Stage say; an id no table names reads
+// as its words ('provision target'). CLI and MCP name the same gates by the same words (pkg/refusal reads its catalog).
+const GATE_ID_TYPE: Record<string, string> = { vulnerabilities: 'vuln', vulnerability: 'vuln', approval: 'person', contract: 'check', progressive: 'waves' };
+const GATE_ID_WORD: Record<string, string> = { errorbudget: 'Error budget', errorBudget: 'Error budget' };
+export const gateIdWord = (id: string): string => { const k = id.replace(/^pacto\./, ''); const t = GATE_ID_TYPE[k] ?? DRAWN_AS[k] ?? k; return GATE_ID_WORD[k] ?? GATE_WORDS[t]?.name ?? cap(lower(k)); };
+
 // human: one value in words. UPPER_SNAKE and UpperCamel codes, camelCase enums and dotted keys read as words; identities,
 // operation names and digests by their rules above; anything else is returned untouched
 export function human(v: string): string {
   const t = v.trim();
   if (!t || BRAND.has(t)) return t;
   if (/^(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m\d+s)$/.test(t)) return durText(t);
+  if (/^pacto\.[a-z][a-zA-Z]*$/.test(t) && GATE_ID.test(t)) return gateIdWord(t); // pacto.errorbudget (R10-23)
   const media = t.match(MEDIA);
   if (media) return (MEDIA_NAMES[media[1].toLowerCase()] ?? cap(lower(media[1].replace(/\./g, ' ')))) + media[2];
   if (/^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)+$/.test(t) && /_|^(?:vendor|managed|self)-/.test(t)) return lower(t); // not_affected, vendor-api
@@ -99,6 +108,9 @@ export const humanText = (s: string): string => localClock(digest(actorWord(s
   // R8-19 (RC38): what nobody owns reads 'no owner' (W.noOwner), never the server's Unclaimed
   .replace(/\bUnclaimed\b/g, 'No owner').replace(/\bunclaimed\b/g, 'without an owner')
   .replace(LEVEL_RE, (_, a: string, b: string) => `from "${LEVEL_WORDS[a]}" to "${LEVEL_WORDS[b]}"`)
+  // R10-23 (RC22): a gate's id inside a sentence reads as the gate's name; R10-36: Unknown mid-phrase reads in lower case
+  .replace(new RegExp(GATE_ID.source, 'g'), (m) => gateIdWord(m))
+  .replace(/([a-z0-9,;:] )Unknown\b/g, '$1unknown')
   // R7-10: a revision the fleet snapshot lacks reads as a version that was never published, never the server's sentence
   .replace(/\brevision "([^"]+)" not found in the fleet snapshot\b/g, 'there is no published version $1').replace(/\bauto-nonbreaking\b/g, `"${LEVEL_WORDS['auto-nonbreaking']}"`)
   // R4-25 (RC22): a contract path reads as what it names (openapi.paths[/status].get is the GET /status endpoint), a chart

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { human, humanText, identity, operationName, digest, nameClusters } from './human.ts';
+import { human, humanText, identity, operationName, digest, nameClusters, gateIdWord } from './human.ts';
 
 // U24 (RC22): one humanizer for codes, enums, keys, ids and identities
 describe('human', () => {
@@ -107,4 +107,23 @@ itH('a one-word enum reads as a word, a protocol acronym stays', () => {
   exH(hu('PENDING')).toBe('Pending');
   exH(hu('HTTPS')).toBe('HTTPS');
   exH(hu('GRPC')).toBe('GRPC');
+});
+
+// R10-23 (RC22): the one humanizer reads every raw form the round 10 testers saw in words: a gate id, a camelCase error
+// token, a CI identity, a config key, a digest, and Unknown mid-phrase in lower case
+describe('round 10 raw forms (R10-23, R10-36)', () => {
+  it('reads each in words', () => {
+    expect(human('pacto.errorbudget')).toBe('Error budget');
+    expect(human('pacto.readiness')).toBe('Readiness minimum');
+    expect(human('pacto.provisionTarget')).toBe('Provision target');
+    expect(human('pacto.yaml')).toBe('pacto.yaml');
+    expect(gateIdWord('person')).toBe('Approval');
+    expect(human('notFound')).toBe('not found');
+    expect(human('repo:acme/payments:ref:refs/heads/main')).toBe('acme/payments (main)');
+    expect(human('dashboard.auth.oidc.issuerURL')).toBe('OIDC issuer URL');
+    expect(humanText('held by pacto.errorbudget: the budget is low')).toBe('held by Error budget: the budget is low');
+    expect(humanText('the target is notFound')).toBe('the target is not found');
+    expect(humanText('readiness Unknown, signer Unknown')).toBe('readiness unknown, signer unknown');
+    expect(humanText('Unknown at the start stays')).toBe('Unknown at the start stays');
+  });
 });

@@ -113,6 +113,14 @@ func (p documentPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[string]any) (block.Plan, error) {
 	e := c.Edit
 	cli, mcp := documentSchemaNext(p.kind)
+	if c.Start != nil && e != nil && e.Values != nil {
+		// R10-30: a start is what a whole-document plan never takes; the one
+		// corrected call is the caller's own without it, values kept
+		again := c
+		again.Start = nil
+		call := block.CallOf(again, nil)
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start", block.A(p.kind)+" plan takes its whole document as values and no start: drop start").Corrects(call.CLI, call.MCP)
+	}
 	if c.Start != nil || e == nil || e.Values == nil || e.Block != nil || e.Environments != nil || e.Accept != nil {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", block.A(p.kind)+" plan takes its whole document as values, nothing else").WithCLI(cli).WithMCP(mcp)
 	}

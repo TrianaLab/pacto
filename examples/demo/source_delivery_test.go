@@ -1468,3 +1468,44 @@ func TestDemoFlagshipStages(t *testing.T) {
 		t.Errorf("prod gates = %+v", st.Spec.Gates)
 	}
 }
+
+// TestDemoPausedStageOffersNoDecision (R10-03): no change on the paused
+// pay-agent/prod-us Stage is in the inbox, and every in-flight decision on it
+// names the pause and is not the caller's to decide.
+func TestDemoPausedStageOffersNoDecision(t *testing.T) {
+	_, h := demoServer(t)
+	var inbox struct {
+		Held []dashboard.InboxItem `json:"held"`
+	}
+	if code := call(t, h, "GET", "/api/delivery/inbox?limit=200", "", &inbox); code != 200 {
+		t.Fatalf("inbox: %d", code)
+	}
+	for _, it := range inbox.Held {
+		if it.Hold != nil && it.Hold.Kind == "paused" {
+			t.Fatalf("a paused step's change waits on nobody: %+v", it)
+		}
+	}
+	var inf struct {
+		Decisions []dashboard.InflightDecision `json:"decisions"`
+	}
+	if code := call(t, h, "GET", "/api/delivery/inflight", "", &inf); code != 200 {
+		t.Fatalf("inflight: %d", code)
+	}
+	for _, d := range inf.Decisions {
+		if d.Hold != nil && d.Hold.Kind == "paused" && d.MayDecide {
+			t.Fatalf("a paused step's change is offered: %+v", d)
+		}
+	}
+	// the held promote into prod-us: its own read names the pause and offers no decision
+	r := rowOf(t, environments(t, h, "pay-agent"), "prod-us", "pay-agent")
+	var op struct {
+		Actions []string            `json:"actions"`
+		Hold    *dashboard.StepHold `json:"hold"`
+	}
+	if r.HeldOperation == "" || call(t, h, "GET", "/api/delivery/operations/prod-us/"+r.HeldOperation, "", &op) != 200 {
+		t.Fatalf("prod-us holds pay-agent's promote: %+v", r)
+	}
+	if op.Hold == nil || op.Hold.Kind != "paused" || slices.Contains(op.Actions, "approve") {
+		t.Fatalf("the paused step's change: hold %+v actions %v", op.Hold, op.Actions)
+	}
+}

@@ -17,9 +17,10 @@ export const ENV_G: Record<string, [string, string]> = { current: ['ok', '✓'],
 // a change's glyph by its state
 export const TKG: Record<string, [string, string]> = { waiting: ['wait', '⧗'], running: ['run', '→'], moving: ['run', '→'], passed: ['ok', '✓'] };
 // a screen with no hover (touch) is never told to hover (R9-39): it selects for details
-export const PV0 = typeof matchMedia === 'function' && matchMedia('(hover: none)').matches
-  ? 'Select a chip, gate or environment for its details.'
-  : 'Hover a chip, gate or environment for a preview; select it for details.';
+// R10-36: read when the line is drawn, and only a screen that can hover is told to (an unknown screen selects)
+export const pv0 = () => (typeof matchMedia === 'function' && matchMedia('(hover: hover)').matches
+  ? 'Hover a chip, gate or environment for a preview; select it for details.'
+  : 'Select a chip, gate or environment for its details.');
 
 // a target's state in the lexicon's words: a change held at a gate reads waiting (kit/vocab.ts)
 const ST_WORD: Record<string, string> = { held: 'waiting' };

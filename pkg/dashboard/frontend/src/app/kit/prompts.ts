@@ -5,7 +5,6 @@
 // left out or named as a placeholder, never invented.
 import { possessive } from './words.ts';
 import { plural, q, pathOf } from './kit.ts';
-import { countOf } from '../data/facts.registry.ts';
 import { routeEntity } from './selection.ts';
 import { CI_STEP } from './vocab.ts';
 import { showParam, scope, SCOPE } from './scope.ts';
@@ -125,7 +124,7 @@ export function fixAllSpec(where: string, probs: Problem[], decs: Decision[] = [
   const acts = decs.filter((x) => x.act);
   const items: Item[] = acts.map((it): Item => ({ sev: 'decision', kind: 'Stage', name: it.entity || it.title, why: `${it.title}. ${it.ev}`, cmd: it.cmd || 'pacto delivery inbox', person: true, pay: it.payoff }))
     .concat(P.slice(0, CAP).map((p) => ({ sev: p.sev === 'err' ? 'error' : p.sev === 'warn' ? 'warning' : p.sev, kind: 'service', name: p.v.name, why: p.text.slice(p.v.name.length + 1), cmd: probSpec(p).cmd, pay: p.payoff?.text })));
-  return { kind: 'scope', name: where, goal: `Work through every open item in ${where}, the biggest payoff first`, items, more: Math.max(0, P.length - CAP), moreCmd: 'pacto fleet search --kind service --problems', ev: [`${plural(P.length, 'problem')} and ${plural(countOf(acts), 'decision')} open`], codes: apCodes(P.map((p) => p.text).join(' ')),
+  return { kind: 'scope', name: where, goal: `Work through every open item in ${where}, the biggest payoff first`, items, more: Math.max(0, P.length - CAP), moreCmd: 'pacto fleet search --kind service --problems', ev: [`${plural(P.length, 'problem')} and ${plural(acts.length, 'decision')} open`], codes: apCodes(P.map((p) => p.text).join(' ')),
     cmd: `pacto fleet attention${t ? ` --owner-key team:${t}` : ''}`, mcp: `pacto_fleet_attention${t ? ` {owner_key: team:${t}}` : ''}, pacto_delivery_inbox, pacto_fleet_explain, pacto_impact, pacto_edit, pacto_check`,
     steps: ['Take the items in order. For each, read it again through MCP first: it may already be fixed.', 'Fix what an author may fix with pacto_edit, as a draft or pull request per service.', 'Verify every fix with pacto_check or the matching read (pacto_fleet_get for runtime, pacto_impact for ranges); report it fixed only when the read agrees.', 'For a decision, prepare it only; for anything needing an approval or a signature, stop and ask a person.', 'Finish with a short report: fixed, prepared, blocked and why.'] };
 }

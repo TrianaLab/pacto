@@ -227,10 +227,13 @@ const (
 	OfferingWithoutProducer   Code = "OfferingWithoutProducer"
 	ProducerNotFound          Code = "ProducerNotFound"
 	ProducerVersionMissing    Code = "ProducerVersionMissing"
-	SlotRequired              Code = "SlotRequired"
-	SlotTypeMismatch          Code = "SlotTypeMismatch"
-	DefaultOutOfRange         Code = "DefaultOutOfRange"
-	ParameterPrivileged       Code = "ParameterPrivileged"
+	// SchemaFileMissing: the package a block names holds no file for the
+	// schema its kind reads (R10-30: never ClusterUnreachable, nothing to retry).
+	SchemaFileMissing   Code = "SchemaFileMissing"
+	SlotRequired        Code = "SlotRequired"
+	SlotTypeMismatch    Code = "SlotTypeMismatch"
+	DefaultOutOfRange   Code = "DefaultOutOfRange"
+	ParameterPrivileged Code = "ParameterPrivileged"
 	// A value outside the installation list its field names
 	// (x-pacto-allowed), or one an offering's coded rule refuses
 	// (x-pacto-refusal).
@@ -280,40 +283,43 @@ const (
 
 	// Delivery family: operations, decisions, principals and the dashboard's
 	// delivery API.
-	NoPrincipal           Code = "NoPrincipal"
-	SelfPrincipal         Code = "SelfPrincipal"
-	NotAPerson            Code = "NotAPerson"
-	AgentsMayNotApprove   Code = "AgentsMayNotApprove"
-	ApproveFromCLI        Code = "ApproveFromCLI"
-	OverrideFromCLI       Code = "OverrideFromCLI"
-	FreshLoginRequired    Code = "FreshLoginRequired"
-	AuthTimeUnavailable   Code = "AuthTimeUnavailable"
-	NotYourTeam           Code = "NotYourTeam"
-	NoOwnerTeam           Code = "NoOwnerTeam"
-	OwnChange             Code = "OwnChange"
-	CannotUpdateWorkload  Code = "CannotUpdateWorkload"
-	ApproverUnverified    Code = "ApproverUnverified"
-	ApproverMismatch      Code = "ApproverMismatch"
-	NoApprovalRights      Code = "NoApprovalRights"
-	PolicyUnknown         Code = "PolicyUnknown"
-	DecisionsNotServed    Code = "DecisionsNotServed"
-	NotHeld               Code = "NotHeld"
-	OtherIntent           Code = "OtherIntent"
-	NotADecision          Code = "NotADecision"
-	AlreadyShipped        Code = "AlreadyShipped"
-	NeedsApproval         Code = "NeedsApproval"
-	AskedAgain            Code = "AskedAgain"
-	TooLate               Code = "TooLate"
-	UnknownType           Code = "UnknownType"
-	UnknownVersion        Code = "UnknownVersion"
-	WrongFacet            Code = "WrongFacet"
-	NotPermitted          Code = "NotPermitted"
-	NoStage               Code = "NoStage"
-	PointerMoved          Code = "PointerMoved"
-	PointerBusy           Code = "PointerBusy"
-	LevelMoved            Code = "LevelMoved"
-	ProvisionFromMoved    Code = "ProvisionFromMoved"
-	StageFrozen           Code = "StageFrozen"
+	NoPrincipal          Code = "NoPrincipal"
+	SelfPrincipal        Code = "SelfPrincipal"
+	NotAPerson           Code = "NotAPerson"
+	AgentsMayNotApprove  Code = "AgentsMayNotApprove"
+	ApproveFromCLI       Code = "ApproveFromCLI"
+	OverrideFromCLI      Code = "OverrideFromCLI"
+	FreshLoginRequired   Code = "FreshLoginRequired"
+	AuthTimeUnavailable  Code = "AuthTimeUnavailable"
+	NotYourTeam          Code = "NotYourTeam"
+	NoOwnerTeam          Code = "NoOwnerTeam"
+	OwnChange            Code = "OwnChange"
+	CannotUpdateWorkload Code = "CannotUpdateWorkload"
+	ApproverUnverified   Code = "ApproverUnverified"
+	ApproverMismatch     Code = "ApproverMismatch"
+	NoApprovalRights     Code = "NoApprovalRights"
+	PolicyUnknown        Code = "PolicyUnknown"
+	DecisionsNotServed   Code = "DecisionsNotServed"
+	NotHeld              Code = "NotHeld"
+	OtherIntent          Code = "OtherIntent"
+	NotADecision         Code = "NotADecision"
+	AlreadyShipped       Code = "AlreadyShipped"
+	NeedsApproval        Code = "NeedsApproval"
+	AskedAgain           Code = "AskedAgain"
+	TooLate              Code = "TooLate"
+	UnknownType          Code = "UnknownType"
+	UnknownVersion       Code = "UnknownVersion"
+	WrongFacet           Code = "WrongFacet"
+	NotPermitted         Code = "NotPermitted"
+	NoStage              Code = "NoStage"
+	PointerMoved         Code = "PointerMoved"
+	PointerBusy          Code = "PointerBusy"
+	LevelMoved           Code = "LevelMoved"
+	ProvisionFromMoved   Code = "ProvisionFromMoved"
+	StageFrozen          Code = "StageFrozen"
+	// StagePaused: a decision on a change whose Stage the promoter is down or
+	// degraded for (R10-03): nothing applies until it reads the Stage again.
+	StagePaused           Code = "StagePaused"
 	InvalidDigest         Code = "InvalidDigest"
 	FailedDigest          Code = "FailedDigest"
 	UnboundRollback       Code = "UnboundRollback"
@@ -621,7 +627,7 @@ var catalog = []Entry{
 	{Code: PlanStale, Family: FamilyWrite, Meaning: "Pacto checked that the intent digest passed is the one of the plan as it stands now, and the plan had changed", Next: "plan again, review the fresh plan and pass its intent digest", MCP: replan + ", or " + opPlan + " again for an operation"},
 	{Code: IntentRequired, Family: FamilyWrite, Meaning: "Pacto checked that a write carries the intent digest of a reviewed plan, and none was passed", Next: "plan with pacto block plan, review the plan, then publish with its intent digest", MCP: replan},
 	{Code: WorkloadNotFound, Family: FamilyWrite, Meaning: "Pacto checked the clusters it reads for the workload the declaration names and found none", Next: "pacto fleet search <service>", MCP: "pacto_fleet_search"},
-	{Code: WorkloadAmbiguous, Family: FamilyWrite, Meaning: "Pacto checked the clusters it reads for the workload the declaration names and found more than one", Next: "pacto block plan service --start workload:<service> --namespace <namespace>", MCP: "pacto_fleet_search"},
+	{Code: WorkloadAmbiguous, Family: FamilyWrite, Meaning: "Pacto checked the clusters it reads for the workload the declaration names and found more than one", Next: "pacto fleet search <service> to see the namespaces that run it, then pacto block plan service --start workload:<service> --namespace <namespace>", MCP: "pacto_fleet_search with the service name to see the namespaces that run it, then pacto_block_plan {\"kind\":\"service\",\"start\":{\"workload\":\"<service>\"}} naming the namespace"},
 	{Code: AlreadyDeclared, Family: FamilyWrite, Meaning: "Pacto checked the registry for a declared version of the service and found one", Next: "pacto block plan service/<service> --proposed", MCP: acceptDryRun},
 	{Code: RangeNotProposed, Family: FamilyWrite, Meaning: "Pacto checked what the clusters it reads propose for the accepted range and found no proposal", Next: nextDeclare, MCP: declareDryRun},
 	{Code: NoRegistry, Family: FamilyWrite, Meaning: "Pacto checked for a registry to write to and none was given or configured", Next: sameCommand + " with --registry " + RegistryPlaceholder, MCP: sameTool + " with registry set to " + RegistryPlaceholder},
@@ -694,7 +700,7 @@ var catalog = []Entry{
 	{Code: LadderNotLinear, Family: FamilyWrite, Meaning: "Pacto checked that each step of a ladder's path takes its versions from the step before, and one names an environment the map does not hold or one whose upstreams leave the step before out", Next: "add the environment, or the step before to its upstreams: pacto block plan ladder/<name>", MCP: "pacto_block_plan"},
 	{Code: EnvironmentSelfUpstream, Family: FamilyWrite, Meaning: "Pacto checked the upstreams of each environment and one names the environment itself", Next: "remove the environment from its own upstreams: pacto block plan ladder/<name>", MCP: "pacto_block_plan"},
 	{Code: GateAlreadyOnStep, Family: FamilyWrite, Meaning: "Pacto checked the gates on the promotion step and a gate of the same type is already there: a step holds one gate of each type", Next: "edit the gate already on the step: pacto block plan policy/<gate>", MCP: "pacto_block_plan"},
-	{Code: InterfaceInvalid, Family: FamilyWrite, Meaning: "Pacto checked the interface against the rules of a canonical core and it breaks one: the core is open, lacks the reserved extensions property, marks a field x-pacto-owner, leaves a field with neither a tier nor a default or required entry, or is not what its embedded XRD declares", Next: "fix the field the message names in the interface's core or XRD, then check it again: pacto validate", MCP: "pacto_check"},
+	{Code: InterfaceInvalid, Family: FamilyWrite, Meaning: "Pacto checked the interface against the rules of a canonical core and it breaks one: the core is open, lacks the reserved extensions property, marks a field x-pacto-owner, leaves a field with neither a tier nor a default or required entry, or is not what its embedded XRD declares", Next: "fix the field the message names in the interface's core or XRD, then plan it again: pacto block plan interface/<name>", MCP: "pacto_block_plan with kind interface and the same name, after you fix the field the message names in the core or XRD"},
 	{Code: ExtensionRequired, Family: FamilyWrite, Meaning: "Pacto checked the adapter's extensions schema and it requires a consumer-owned field, so a portable consumer could not use the adapter", Next: "drop the field from required: the adapter's Composition applies its own default when it is absent", MCP: "pacto_check"},
 	{Code: ExtensionShadowsCore, Family: FamilyWrite, Meaning: "Pacto checked the adapter's extensions schema against the interface core and an extension carries the name of a core field", Next: "rename the extension field, or map the core field with fields in producers.yaml", MCP: "pacto_check"},
 	{Code: AdapterInterfaceMismatch, Family: FamilyWrite, Meaning: "Pacto checked the interface an offering or adapter names and it differs from the one it carries: the offering's vendored core is not a byte-identical copy of the interface core at the pinned digest, or the adapter implements another interface", Next: "copy the interface core at the pinned digest into the offering unchanged, or bind an adapter of the same interface", MCP: "pacto_check"},
@@ -756,7 +762,7 @@ var catalog = []Entry{
 	{Code: ProducerNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked the members the producer change installs on, upgrades or removes from, and one hosts production or its environments cannot be told, which only a person decides", Next: "a person publishes the plan: " + PersonPublishCommand, Person: true},
 	{Code: BindingNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked the offering binding against the version it edits and it introduces a composite kind no adapter of the offering wrote, or changes the adapter or platform values of an environment that hosts production (or environments Pacto could not read), which only a person decides", Next: "a person publishes the plan: " + PersonPublishCommand, Person: true, Sentence: "This changes which adapter an environment uses, or adds one, so a person on the platform team approves it before it is published"},
 	{Code: ProducerNotInstalled, Family: FamilyProvision, Meaning: "Pacto checked the packages a member reports installed and the producer it needs there is not among them", Next: "pacto block get <producer> --detail install --cluster <member>", MCP: "pacto_block_get"},
-	{Code: SandboxInProduction, Family: FamilyProvision, Meaning: "Pacto checked the environment a sandbox instance would run in and it is production, where a sandbox never runs", Next: "start the sandbox on a Stage of a development, staging or temporary environment: pacto block test <ref> --sandbox --stage <namespace>/<name>", MCP: explain},
+	{Code: SandboxInProduction, Family: FamilyProvision, Meaning: "Pacto checked the environment a sandbox instance would run in and it is production, where a sandbox never runs", Next: "start the sandbox on a Stage of a development, staging or temporary environment: pacto block test <ref> --sandbox --stage <namespace>/<name>", MCP: "pacto_block_test with sandbox true and stage <namespace>/<name> of a development, staging or temporary environment"},
 	{Code: RestoreNotAllowed, Family: FamilyProvision, Meaning: "Pacto checked the restore and the version running in the environment has no such database, its offering keeps no backup or offers no such snapshot or point in time, or it targets an existing namespace other than the one the backup came from", Next: "deliver the version that adds the database first, or restore into the namespace the backup came from or into a new namespace a person names: pacto delivery plan --type restore", MCP: opPlan},
 	{Code: BackupNotAllowed, Family: FamilyProvision, Meaning: "Pacto checked the backup against the version running in the environment and that version has no such database, or its offering keeps no backup", Next: "deliver the version that adds the database to the environment first, or name a database whose offering keeps a backup: pacto delivery plan --type backup", MCP: opPlan},
 	{Code: ProviderConfigMissing, Family: FamilyProvision, Meaning: "Pacto checked the ProviderConfig an environment target maps to and the installation does not have it", Next: "ask a platform admin to create ProviderConfig '<name>' with federated identity", MCP: "pacto_fleet_get"},
@@ -780,6 +786,7 @@ var catalog = []Entry{
 	{Code: OfferingWithoutProducer, Family: FamilyParameters, Meaning: "Pacto checked what produces the offering and its bundle neither names a producer in producers.yaml nor hosts one", Next: "create it here or pick an existing one: name a producer per environment in producers.yaml, each ref pinned to a digest, then plan again", MCP: "pacto_block_get"},
 	{Code: ProducerNotFound, Family: FamilyParameters, Meaning: "Pacto checked the registry for the producer the block names and it holds no such repository", Next: "point the producer ref at a published producer, pinned to its digest", MCP: "pacto_block_get"},
 	{Code: ProducerVersionMissing, Family: FamilyParameters, Meaning: "Pacto checked the producer the block names and its repository holds no such version", Next: "pin the producer ref to a version its repository holds", MCP: "pacto_block_get"},
+	{Code: SchemaFileMissing, Family: FamilyParameters, Meaning: "Pacto checked the package the block names for the schema file its kind reads and it holds none, so nothing the change sets can be judged; retrying reads the same package", Next: "pacto block get <ref> lists what the block holds; publish a version whose package carries the schema, or pin another", MCP: "pacto_block_get"},
 	{Code: SlotRequired, Family: FamilyParameters, Meaning: "Pacto checked the slots the block declares and a required one is empty", Next: "fill the slot with a block of the kind it names, pinned to its digest", MCP: "pacto_block_get"},
 	{Code: SlotTypeMismatch, Family: FamilyParameters, Meaning: "Pacto checked the block that fills a slot and it is of another kind than the slot names", Next: "fill the slot with a block of the kind it names", MCP: "pacto_block_get"},
 	{Code: DefaultOutOfRange, Family: FamilyParameters, Meaning: "Pacto checked each default of the block's parameters against its own node and one is outside it", Next: "set the default inside the bounds, enum, type or pattern of its node", MCP: "pacto_block_get"},
@@ -795,7 +802,7 @@ var catalog = []Entry{
 	{Code: ParameterNotBelow, Family: FamilyParameters, Meaning: "Pacto checked a parameter the offering keeps below another, such as a certificate's renewBeforeDays below its durationDays, and with the values and defaults it is not below it", Next: "set the parameter below the one the message names, or raise that one", MCP: "pacto_check"},
 	{Code: ConnectionEnvInvalid, Family: FamilyParameters, Meaning: "Pacto checked the env of a configuration against the connection keys its offering gives the workload, and it maps a key the offering does not give or gives two keys one name", Next: "map only the keys the message lists, each to its own environment variable name", MCP: "pacto_check"},
 	{Code: EnvironmentOfferingNotCluster, Family: FamilyParameters, Meaning: "Pacto checked the offering an environment names and it does not declare that it produces a cluster (capability pacto.trianalab.io/cluster)", Next: "name an offering that produces a cluster: pacto fleet offerings --consumable lists them", MCP: "pacto_fleet_entities"},
-	{Code: TargetNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the value against the target list of the offering's parameter, whose enum names one ProviderConfig per target, and it is not one of them", Next: "pick a target the offering lists: pacto block get <offering> --detail schema shows them", MCP: "pacto_block_check"},
+	{Code: TargetNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the value against the target list of the offering's parameter, whose enum names one ProviderConfig per target, and it is not one of them", Next: "pick a target the offering lists: pacto block get <offering> --detail schema shows them", MCP: "pacto_block_get {\"ref\":\"<offering>\",\"detail\":\"schema\"}, which lists the targets"},
 	{Code: OverlayWidens, Family: FamilyParameters, Meaning: "Pacto checked that an import overlay only narrows the publisher's parameter space", Next: "remove the widening part of the overlay and plan the import again", MCP: "pacto_block_plan"},
 	{Code: ApplierOverlap, Family: FamilyParameters, Meaning: "Pacto checked the cluster and namespace a delivery applier source claims against the other applier sources and another one claims them", Next: "give each applier its own namespaces, or remove the other source first", MCP: "pacto_block_plan"},
 	{Code: ReplicasNeedPersistence, Family: FamilyParameters, Meaning: "Pacto checked the cache against the offering's rule for replicas and it asks for more than one replica without persistence, which would run one server", Next: "set persistence: true, so each replica keeps a volume, or keep replicas at 1", MCP: "pacto_check"},
@@ -839,6 +846,7 @@ var catalog = []Entry{
 	{Code: LevelMoved, Family: FamilyDelivery, Meaning: "Pacto checked the Stage's level and it changed since the plan", Next: nextPlan, MCP: opPlan},
 	{Code: ProvisionFromMoved, Family: FamilyDelivery, Meaning: "Pacto checked the last provision the Stage handed off and it is not the one the plan started from", Next: nextPlan, MCP: opPlan},
 	{Code: StageFrozen, Family: FamilyDelivery, Meaning: "Pacto checked the Stage and it is frozen", Next: "pacto delivery status <stage>", MCP: status},
+	{Code: StagePaused, Family: FamilyDelivery, Meaning: "Pacto checked the Stage and its promoter is paused for it (down, degraded or unable to watch its applier), so nothing applies there and no decision counts until it reads the Stage again", Next: "pacto delivery status <stage>", MCP: status},
 	{Code: InvalidDigest, Family: FamilyDelivery, Meaning: "Pacto checked the digest and it is no OCI manifest digest", Next: "pass a sha256 manifest digest", MCP: opPlan},
 	{Code: FailedDigest, Family: FamilyDelivery, Meaning: "Pacto checked the target digest and it failed on this Stage recently, so it is never promoted again", Next: "publish a fixed version and plan it", MCP: opPlan},
 	{Code: UnboundRollback, Family: FamilyDelivery, Meaning: "Pacto checked the rollback against the operation it undoes and they do not match", Next: "pacto delivery undo <operation>", MCP: "pacto_delivery_undo_plan"},
@@ -875,7 +883,7 @@ var catalog = []Entry{
 	{Code: PointerGuarded, Family: FamilyDelivery, Meaning: "Pacto checked who changes a delivery pointer, what applies it or the trusted root it verifies against, and only break-glass, the GitOps controller or the promoter changes them", Next: "pacto delivery propose --stage <stage> --to <digest>, or use break-glass", MCP: opPlan},
 	{Code: ControllerOutOfBounds, Family: FamilyDelivery, Meaning: "Pacto checked what its own controllers write and the promoter or the recorder reached outside the objects and fields it may change", Next: "pacto delivery status, then read the logs of the promoter and the recorder", MCP: status},
 	{Code: PostQuantumSignatureRequired, Family: FamilyDelivery, Meaning: "Pacto checked the signature against the trust config's requirePostQuantum rule and a classical key or keyless certificate signed a kind the rule covers", Next: "sign with an ML-DSA key the trust config lists (pacto key generate --algorithm mlDsa65), or remove the kind from requirePostQuantum", MCP: explain},
-	{Code: DeclarationReplayed, Family: FamilyDelivery, Meaning: "Pacto checked a signed declaration (settings, platform map, gate block, placement or producer) against the tag it was read under and the declarations it verified before, and it was signed for another tag or version, or is older than one verified before, so it is never used and the last verified one stays", Next: "publish the declaration again as a new version, which signs the next tag: pacto block publish <kind>/<name>", MCP: "pacto_block_get"},
+	{Code: DeclarationReplayed, Family: FamilyDelivery, Meaning: "Pacto checked a signed declaration (settings, platform map, gate block, placement or producer) against the tag it was read under and the declarations it verified before, and it was signed for another tag or version, or is older than one verified before, so it is never used and the last verified one stays", Next: "publish the declaration again as a new version, which signs the next tag: pacto block publish <kind>/<name>", MCP: "pacto_block_plan with the declaration's kind and name, then pacto_block_publish, which keeps it as a draft a person publishes under the next tag"},
 	{Code: BreakGlassCredentialRefused, Family: FamilyDelivery, Meaning: "Pacto checked a request in a break-glass namespace for a credential of a break-glass ServiceAccount (a token Secret, a Pod or pod template that runs as it, or a token anyone but the promoter asks for) and refused it, since the only token is the one the promoter hands over for the approved window", Next: "ask for a break-glass window: pacto delivery propose --type delivery.pacto.trianalab.io/break-glass --stage <stage> --role <role> --minutes <n>", MCP: explain},
 	{Code: InstallerAccountRefused, Family: FamilyDelivery, Meaning: "Pacto checked a request that would make the composition installer ServiceAccount pacto-composition-installer act (a Flux HelmRelease or Kustomization, a Pod or pod template that runs as it, or a token Secret or a token request for it), or a write where it is bound (a Flux source or release, or a ConfigMap or Secret in an environment's namespace, from anyone but Crossplane core, Pacto, the installer and the vcluster it installs, or a release that runs as it and reads values from a Secret or ConfigMap in a namespace people write), and refused it, since only Crossplane core, for the compositions of accepted offerings, and Pacto's own identities make that account act", Next: "provision through an offering: pacto block plan service/<name>; a release of your own runs as another ServiceAccount", MCP: "pacto_block_plan"},
 	{Code: HandoffOutOfScope, Family: FamilyDelivery, Meaning: "Pacto checked a member's hand-off intent on the hub against the stream that wrote the object and the hub's verified placement policy, and another stream (the hub's own or another member's) wrote the object, or no placement rule places the service, environment and namespace on that member, so the hub's adapter leaves it alone", Next: "change the object from the cluster whose intents wrote it, or sign a placement rule that places the service on the member: pacto delivery explain <operation>", MCP: explain},

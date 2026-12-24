@@ -15,6 +15,19 @@ func FlagOf(arg string) string { return strings.ReplaceAll(arg, "_", "-") }
 // out and only the person can give: a value the agent never invents.
 const AskPerson = "<ask the person>"
 
+// IsPlaceholder reports whether v is a placeholder a next step or a help
+// recipe shows, never a value (unified audit R10-30, RC18): a value in angle
+// brackets (<ask the person>, <service>) or one that asks the person. An
+// identity argument holding one is refused as if it were empty.
+func IsPlaceholder(v string) bool {
+	t := strings.TrimSpace(v)
+	return len(t) > 1 && strings.HasPrefix(t, "<") && strings.HasSuffix(t, ">") || strings.Contains(strings.ToLower(t), "ask the person")
+}
+
+// PersonNamed reports whether v names someone: not empty and no placeholder.
+// Every identity argument (on_behalf_of, --on-behalf-of) is read through it.
+func PersonNamed(v string) bool { return strings.TrimSpace(v) != "" && !IsPlaceholder(v) }
+
 // Placeholder is what a corrected call puts on the argument arg the
 // caller left out, the same on the CLI and over MCP (unified audit R5-35,
 // RC18): the one registry placeholder for a registry, else AskPerson.
