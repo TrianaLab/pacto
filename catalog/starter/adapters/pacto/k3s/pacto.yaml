@@ -10,7 +10,7 @@
 pactoVersion: "2.6"
 service:
   name: pacto-k3s
-  version: 1.0.0
+  version: 1.1.0
   summary: A Pacto installation on one small k3s host, created by the provider's own tools and reached through Cloudflare Tunnel
   owner:
     team: platform

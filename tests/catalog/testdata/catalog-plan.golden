@@ -84,7 +84,7 @@ rewrite adapter adapters/pacto/helm:1.0.0
 rewrite adapter adapters/gateway/gateway-api:1.0.0
 rewrite adapter adapters/grpc-route/gateway-api:1.0.0
 rewrite adapter adapters/bucket/cloudflare-r2:1.0.0
-rewrite adapter adapters/pacto/k3s:1.0.0
+rewrite adapter adapters/pacto/k3s:1.1.0
 rewrite adapter adapters/postgresql/gcp-cloud-sql:1.0.0
 rewrite adapter adapters/postgresql/azure-flexible-server:1.0.0
 rewrite adapter adapters/cache/upstash:1.0.0
