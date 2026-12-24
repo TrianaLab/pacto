@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { countOf } from '../../data/facts.registry.ts';
+  import { listSaid } from '../../data/facts.registry.ts';
   import type { Component } from 'svelte';
-  import { plural } from '../../kit/kit.ts';
   import NotFound from '../../kit/NotFound.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import NotYet from '../../NotYet.svelte';
@@ -38,5 +37,5 @@
 {#if missing}<NotYet />
 {:else if drawn}<drawn.V m={drawn.m} />
 {:else if model?.kind === 'nocontract'}<Crumb parts={[[name, '#/services/' + encodeURIComponent(name)], ['Contract']]} /><PageHeader title="{name} has no contract yet" /><div class="empty"><b>No contract describes {name}</b>Pacto infers it from what runs. Describe it in a contract to publish its first one.<a class="btn primary" href={'#/services/' + encodeURIComponent(name)}>Describe it in a contract</a></div>
-{:else if candidates.length}<Crumb parts={[[name]]} /><PageHeader title="{plural(countOf(candidates), 'entity', 'entities')} named {name}" /><ul class="rows" aria-label="Entities named {name}">{#each candidates as e (e.key)}<li><a class="t1" href={href(e)}>{e.label}</a><span class="s">{e.secondary ?? e.kind}</span></li>{/each}</ul>
+{:else if candidates.length}<Crumb parts={[[name]]} /><PageHeader title="{listSaid(candidates, 'entity', 'entities')} named {name}" /><ul class="rows" aria-label="Entities named {name}">{#each candidates as e (e.key)}<li><a class="t1" href={href(e)}>{e.label}</a><span class="s">{e.secondary ?? e.kind}</span></li>{/each}</ul>
 {:else}<NotFound kind={noun[0].toUpperCase() + noun.slice(1)} {name} />{/if}

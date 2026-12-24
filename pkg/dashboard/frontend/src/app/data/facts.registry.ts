@@ -16,6 +16,8 @@ import { complianceTally, tallySaid, sevOf, findingTri } from './verdict.ts';
 import { offeringCounts, offeringCountSaid, type Catalog, type Off } from './api/offerings.ts';
 import type { ServiceNames } from './api/entity.ts';
 import type { PlatformMap } from './api/arrives.ts';
+// the shell lane's page facts (data/shell/facts.ts), one registry with the fleet's
+import { SHELL_FACTS } from './shell/facts.ts';
 
 export type FactScope = 'person' | 'view' | 'fleet' | 'object';
 export type FactDef = { unit: string; many?: string; scope: FactScope; order?: number; what: string; read: string; parts?: readonly string[] };
@@ -92,6 +94,7 @@ export const REGISTRY = {
   'cost.total': { unit: 'amount', scope: 'view', read: 'cost', what: 'spend in the window, per currency' },
   // ── the CLI and MCP fleet summary (pacto fleet, pacto_fleet_status) ──
   'fleet.status': { unit: 'service', scope: 'fleet', read: 'fleet/status', what: 'the fleet summary counts the CLI, MCP and Home read from fleet.Query.Status' },
+  ...SHELL_FACTS,
 } as const satisfies Record<string, FactDef>;
 export type FactKey = keyof typeof REGISTRY;
 export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
@@ -100,15 +103,12 @@ export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
 // (data-fact or data-fig). facts.property.test.ts fails a key that is neither drawn nor listed here, and a listed key
 // that is drawn now: the list only shrinks.
 export const ADOPT: Partial<Record<FactKey, string>> = {
-  'team.services': 'shell: views/entity team header and TeamCard',
   'offerings.found': 'flows: views/offerings Found running',
   'offerings.declared': 'flows: views/offerings declared total beside requestable',
   'todo.repositories': 'shell: views/home To do step',
-  'services.error': 'shell: views/home and views/entity team header, Problems filter, plate',
   'services.warning': 'shell: views/home and views/entity team header, Problems filter, plate',
   'services.byEnv': 'shell: views/home Group by environment',
   'findings.open': 'shell: views/home Problems',
-  'domain.services': 'shell: views/entity/ViewDomain',
   ladders: 'builder: ServiceBuilder and BuildPath ladder counts; shell: SvcLadder',
   'delivery.stages': 'ax: views/delivery prod box and panel',
   'platform.environments': 'builder: Build',

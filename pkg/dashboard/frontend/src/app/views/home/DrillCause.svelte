@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { countOf } from '../../data/facts.registry.ts';
+  import { listSaid } from '../../data/facts.registry.ts';
+  import { restFig } from '../../data/shell/facts.ts';
   import { human, identity } from '../../kit/human.ts';
   // The cause of one finding, open on arrival (#600 M15o): what is wrong in words, the evidence, the next step with the
   // command and the action that fixes it, the Agent prompt and the services it affects. The code is secondary text.
@@ -8,7 +9,7 @@
   import { attention } from '../../data/attention.svelte.ts';
   import { keepsText } from '../../data/verdict.ts';
   import Focus from '../../kit/Focus.svelte';
-  import { asOfText, plural, askedToFix } from '../../kit/kit.ts';
+  import { asOfText, askedToFix } from '../../kit/kit.ts';
   import { pathOf } from '../../ui.svelte.ts';
   import { svcLink } from '../../kit/selection.ts';
   import { probSpec, promptOf } from '../../kit/prompts.ts';
@@ -75,8 +76,8 @@
     {:else if !kind}<FixFlow {it} />{/if}
     <AgentPrompt {spec} />
   </div>
-  {#if !kind || kind === 'external'}<p class="more">Affects: {#if nbErr}unknown, Pacto could not read who calls {svc}{:else if callers.length}{plural(countOf(callers), 'caller')}{:else}no caller Pacto sees{/if}{#if c.provider}; the dependency on {c.provider}{/if}.</p>{/if}
-  {#if callers.length}<ul class="dc-aff">{#each callers.slice(0, 6) as r (r.label)}<li><a href={svcLink({ name: r.label })}>{r.label}</a></li>{/each}{#if callers.length > 6}<li><a href={impactHref}>{countOf(callers) - 6} more</a></li>{/if}</ul>{/if}
+  {#if !kind || kind === 'external'}<p class="more">Affects: {#if nbErr}unknown, Pacto could not read who calls {svc}{:else if callers.length}{listSaid(callers, 'caller')}{:else}no caller Pacto sees{/if}{#if c.provider}; the dependency on {c.provider}{/if}.</p>{/if}
+  {#if callers.length}<ul class="dc-aff">{#each callers.slice(0, 6) as r (r.label)}<li><a href={svcLink({ name: r.label })}>{r.label}</a></li>{/each}{#if callers.length > 6}<li><a href={impactHref}>{restFig(callers, 6)} more</a></li>{/if}</ul>{/if}
   {#if asOf}<p class="more">As of {asOfText(asOf)}{partial ? '; partial, so a missing item is unknown' : ''}.</p>{/if}
   <details class="dc-more"><summary>More details</summary><dl class="kvg">{#each facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}<dt>Check</dt><dd class="dc-code">{c.code ? human(c.code) : 'not named'}</dd></dl></details>
 </section>

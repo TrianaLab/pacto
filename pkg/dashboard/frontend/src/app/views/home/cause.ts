@@ -1,4 +1,4 @@
-import { countWhere } from '../../data/facts.registry.ts';
+import { tallyBy } from '../../data/shell/facts.ts';
 // The cause of one finding, as the drill explains it on open (#600 M15o): the cause in words, its evidence, the next
 // step and the action that fixes it. Every attention category maps to one finding family; the family decides which
 // evidence is drawn. Pure: the drill reads the attention item and the service's neighbourhood, nothing else, and the
@@ -112,7 +112,7 @@ export const worstFirst = (a: AttItem[]) => a.slice().sort((x, y) => (RANK[x.sev
 // many it stands for (cold test 3, C9)
 export function distinctFindings<T extends { summary?: string; label?: string }>(items: T[]): { it: T; i: number; n: number }[] {
   const k = (x: T) => x.summary || x.label || '';
-  return items.flatMap((it, i) => (items.findIndex((y) => k(y) === k(it)) === i ? [{ it, i, n: countWhere(items, (y) => k(y) === k(it)) }] : []));
+  return tallyBy(items, k);
 }
 // R6-15 (RC63): a line beside the cause says something the cause has not said already. restates: every word of extra
 // (lowercased, without the small words) is in base, so a finding box never repeats its title as its subtitle

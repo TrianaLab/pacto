@@ -1,7 +1,8 @@
 <script lang="ts">
   import { W } from '../../kit/words.ts';
   import Calm from '../../kit/Calm.svelte';
-  import { countOf, countWhere } from '../../data/facts.registry.ts';
+  import { listSaid } from '../../data/facts.registry.ts';
+  import { whereFig } from '../../data/shell/facts.ts';
   import Fold from '../../kit/Fold.svelte';
   import { keptFold } from '../../kit/keep.ts';
   // ovFolds(): everything the list pages showed, one click away and closed by default: who needs someone
@@ -43,7 +44,7 @@
   const needsOpen = $derived(fo === 'needs' || p.get('lens') === 'problems');
   const extOpen = $derived(fo === 'externals' || !!p.get('owner'));
   const ext = $derived(externals?.rows ?? []);
-  const unclaimed = $derived(countWhere(ext, (e) => e.unclaimed));
+  const unclaimed = $derived(whereFig(ext, (e) => e.unclaimed));
   const maxC = $derived(Math.max(1, ...ext.map((e) => e.consumers)));
 
   // the List fold reads its page only while open; a toggle by hand wins over the address until the page changes
@@ -63,7 +64,7 @@
     return () => { gone = true; };
   });
   // attention per service from the attention list; with the list cut short a service it does not name is unknown
-  const attOf = (name: string) => { const n = countWhere(items, (it) => (it.service || it.entity?.label) === name); return n || !truncated ? fmt(n) : 'unknown'; };
+  const attOf = (name: string) => { const n = whereFig(items, (it) => (it.service || it.entity?.label) === name); return n || !truncated ? fmt(n) : 'unknown'; };
   type ExtRow = NonNullable<HomeExtra['externals']>['rows'][number] & { _muted?: boolean };
   const extCols: Col<ExtRow>[] = [{ l: 'External system', w: '40%', v: (e) => e.label }, { l: 'Consumers', w: '8rem', num: true, v: (e) => fmt(e.consumers) }, { l: 'Owner', w: '30%', v: (e) => (e.unclaimed ? 'unclaimed' : e.owner) }];
   const svcCols: Col<ListRow>[] = [
@@ -103,8 +104,8 @@
 {#snippet tCell(r: TeamRow)}<a href={detailHref('team', r.k)}>{r.k}</a>{/snippet}
 {#snippet fromCell(r: Lk)}<a href={detailHref('dom', r.a)}>{r.a}</a>{/snippet}
 <div id="ov-folds"><p class="more ov-scope">{(void hash, scopeLabel())}{#if (void hash, SCOPE.get()) !== 'fleet'}{' · '}<button type="button" class="ov-all" data-scopeto="fleet" onclick={() => go({ show: 'all' })}>show the whole fleet</button>{/if}</p>
-  <Fold id="ov-needs" open={needsOpen} title="Problems">{#snippet summary()}{#if truncated}at least {plural(countOf(probs), 'service')} with a problem in this view, from the first {fmt(items.length)} of {fmt(total)} findings{:else}{plural(countOf(probs), 'service')} with a problem in this view{/if}{/snippet}<ProbRows list={probs} opts={{ max: 7, label: 'Services with a problem', moreHref: lensHref('problems', { table: '1' }), empty: 'Every service in this view is free of problems.' }} /></Fold>
-  <Fold id="ov-ext" open={extOpen} title="External systems">{#snippet summary()}<!-- a count states its scope (U13, RC12): the drawing's outside systems in this view, then the fleet's this list holds -->{#if externals}{(void hash, SCOPE.get()) !== 'fleet' && map.totals?.externals != null ? `${plural(map.totals.externals, 'outside system')} in this view, ${fmt(externals.total)} in the fleet,` : plural(externals.total, 'outside system')} and who owns them{:else}unknown{/if}{/snippet}<Fig question="Which outside systems do the services depend on, and who owns them?" answer={externals ? `${fmt(externals.total)} external systems; disc size is the number of consumers. ${fmt(unclaimed)} of these have no owner.` : 'Pacto could not read the external systems, so they are unknown.'} long>{#if ext.length}<div class="constel"><section class="cgrp"><div class="cdots">{#each ext as e (e.key)}<a class="cdot{e.unclaimed ? ' unc' : ''}" data-ent="ext:{e.label}" href={e.href} style="--s:{Math.round(56 + (e.consumers / maxC) * 48)}px" title="{e.label}: {plural(e.consumers, 'consumer')}, {e.unclaimed ? 'no owner' : `owned by ${e.owner}`}"><span class="disc"><span>{fmt(e.consumers)}</span></span><span class="cn"><bdi>{e.label}</bdi></span>{#if e.unclaimed}<span class="cu">{W.noOwner}</span>{/if}</a>{/each}</div></section></div>{#if externals && externals.total > ext.length}<p class="more">{fmt(externals.total - ext.length)} more, with fewer consumers.</p>{/if}<Tv n={plural(countOf(ext), 'row')}><Table cols={extCols} rows={ext} label="External systems" /></Tv>{:else if externals}<Calm>No service depends on an outside system Pacto knows.</Calm>{/if}</Fig></Fold>
+  <Fold id="ov-needs" open={needsOpen} title="Problems">{#snippet summary()}{#if truncated}at least {listSaid(probs, 'service')} with a problem in this view, from the first {fmt(items.length)} of {fmt(total)} findings{:else}{listSaid(probs, 'service')} with a problem in this view{/if}{/snippet}<ProbRows list={probs} opts={{ max: 7, label: 'Services with a problem', moreHref: lensHref('problems', { table: '1' }), empty: 'Every service in this view is free of problems.' }} /></Fold>
+  <Fold id="ov-ext" open={extOpen} title="External systems">{#snippet summary()}<!-- a count states its scope (U13, RC12): the drawing's outside systems in this view, then the fleet's this list holds -->{#if externals}{(void hash, SCOPE.get()) !== 'fleet' && map.totals?.externals != null ? `${plural(map.totals.externals, 'outside system')} in this view, ${fmt(externals.total)} in the fleet,` : plural(externals.total, 'outside system')} and who owns them{:else}unknown{/if}{/snippet}<Fig question="Which outside systems do the services depend on, and who owns them?" answer={externals ? `${fmt(externals.total)} external systems; disc size is the number of consumers. ${fmt(unclaimed)} of these have no owner.` : 'Pacto could not read the external systems, so they are unknown.'} long>{#if ext.length}<div class="constel"><section class="cgrp"><div class="cdots">{#each ext as e (e.key)}<a class="cdot{e.unclaimed ? ' unc' : ''}" data-ent="ext:{e.label}" href={e.href} style="--s:{Math.round(56 + (e.consumers / maxC) * 48)}px" title="{e.label}: {plural(e.consumers, 'consumer')}, {e.unclaimed ? 'no owner' : `owned by ${e.owner}`}"><span class="disc"><span>{fmt(e.consumers)}</span></span><span class="cn"><bdi>{e.label}</bdi></span>{#if e.unclaimed}<span class="cu">{W.noOwner}</span>{/if}</a>{/each}</div></section></div>{#if externals && externals.total > ext.length}<p class="more">{fmt(externals.total - ext.length)} more, with fewer consumers.</p>{/if}<Tv n={listSaid(ext, 'row')}><Table cols={extCols} rows={ext} label="External systems" /></Tv>{:else if externals}<Calm>No service depends on an outside system Pacto knows.</Calm>{/if}</Fig></Fold>
   <details class="fold" id="ov-list" use:keptFold={{ key: 'ov-list', open: listOpen }} ontoggle={(e) => (toggled = e.currentTarget.open)}><summary><span class="tv-ic" aria-hidden="true">⌕</span><b>List</b><span class="more" data-ov-count>fine search over {plural(map.totals?.services ?? 0, 'service')} in {(nav.hash, showCur() === 'Everything' ? 'the fleet' : showCur())}</span></summary><div class="fold-b">
     <div class="filters"><label class="grow">Search services, teams and domains<input type="search" data-f="q" value={qt} placeholder="Filter this list" onchange={(e) => go({ q: e.currentTarget.value, page: '' })} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go({ q: e.currentTarget.value, page: '' }); } }}></label></div>
     {#if listErr}<p class="empty">Pacto could not read the services, so the list is unknown.</p>{:else if list && qt && !list.total}<NoMatch q={qt} where="service, team or domain" />{:else if list}<Table cols={svcCols} rows={list.rows} total={list.total} page={pageParam('page', Infinity, p)} label="Services" />{/if}
