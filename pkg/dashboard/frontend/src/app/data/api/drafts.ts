@@ -16,7 +16,7 @@ import { write } from '../write.ts';
 import { resultOf, planDeltas, planCode, type Delta } from '../changeFlow.ts';
 import { markActed } from '../attention.svelte.ts';
 import { personLine, refusalOf } from '../errors.ts';
-import { draftTitle, draftCredit } from '../draftWords.ts';
+import { draftTitle, draftCredit, withdrawnSaid } from '../draftWords.ts';
 import type { AskedRow } from './delivery.ts';
 // the refusal table loads when a refusal arrives: this module is in the first load
 const said = () => import('../refusal.ts');
@@ -101,7 +101,7 @@ async function publishPlan(id: string): Promise<ActionPlan> {
 }
 
 const withdrawPlan = (id: string): ActionPlan => ({
-  title: `Withdraw: ${named(id)}`, plan: ['The draft closes; nobody publishes it', 'Its author sees it withdrawn by you'], impact: '',
+  title: `Withdraw: ${named(id)}`, plan: ['The draft closes; nobody publishes it', withdrawnSaid(listed.get(id)?.author)], impact: '',
   why: 'You may withdraw a draft your view holds.', signed: false, done: 'Withdrawn',
 });
 

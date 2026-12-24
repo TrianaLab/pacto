@@ -1,6 +1,7 @@
 <script lang="ts">
   import { send } from '../../data/write.ts';
   import { removeDraft } from '../../data/facts.ts';
+  import { watch as watchDrafts } from '../../data/draftStore.ts';
   // The sticky 'N unsaved changes' bar on every Build page (#600 M16 phase 9): the shared platform map draft that the
   // Path to production panels edit, opened in the Review and publish drawer (ChangeFlow). It plans the draft's gate blocks,
   // then the platform map (ladder/platform-map) and every placement its environments write, and publishes exactly what it
@@ -74,7 +75,10 @@
   // the edits not yet asked for, which the bar counts; the review and the ask list every change of the draft
   // R7-09 (RC46): the bar's count and the Review's sentences are the same list, the edits not asked yet, so a gate already
   // sent is never listed again nor offered to send a second time
-  const unasked = $derived.by(() => { void askedN; return map && d ? edPending(map, d) : []; });
+  // R8-06 (RC46): read again on every change of the one draft store, so an ask the write path heard leaves the bar at once
+  let gen = $state(0);
+  $effect(() => watchDrafts(() => gen++));
+  const unasked = $derived.by(() => { void askedN; void gen; return map && d ? edPending(map, d) : []; });
   const pending = $derived(unasked.length + (code != null ? 1 : 0));
   // R6-12 (RC50): the ladders the draft changes (a step, a gate, a gate's policy) and the services they hold, so the review
   // says who the change reaches, never 'No other service is affected' for a gate every Stage on its ladder checks

@@ -593,7 +593,9 @@
     const g = qp.get('gp'); if (!g || me || !cat || once.has('gp:' + g)) return;
     // V02: the start is no draft until the person changes it, so a visit leaves none behind; ?gp= stays in the address
     // until then (V14: a reload starts the same golden path again, and the header names it)
-    untrack(() => { once.add('gp:' + g); const gp = cat!.golden.find((x) => x.n === g); if (gp) void startFrom(gp).then(() => { c.untouched = true; keep(); }); else { drop('gp'); say(`No golden path is called ${g}.`); } });
+    // R8-06 (RC46): a start never hides an unfinished new service: with one in this browser, the picker offers it back
+    // (Continue) beside the golden path's start, and nothing starts until the person picks
+    untrack(() => { once.add('gp:' + g); const gp = cat!.golden.find((x) => x.n === g); if (gp && resumable.length) { gpOffer = gp.n; return; } if (gp) void startFrom(gp).then(() => { c.untouched = true; keep(); }); else { drop('gp'); say(`No golden path is called ${g}.`); } });
   });
   // the service is named after the found one, its workload what Pacto read for it (D3)
   // RC09 (audit r3 W17, B2): every declare door (a found service's name, or a workload's namespace/kind/name with its
@@ -942,6 +944,8 @@
   // and the drawing, Code, the agent line, Review and publish all read that one draft
   // the golden path a start is reading: its button says it is busy, the starts wait, so a click answers at once
   let gpBusy = $state('');
+  // the golden path a door asked to start while an unfinished new service waits (R8-06): offered back first
+  let gpOffer = $state('');
   async function startFrom(g: { n: string; key: string }) {
     gpBusy = g.n;
     const x = await gpExpansion(g.n).finally(() => { gpBusy = ''; });
@@ -1487,6 +1491,7 @@
       <h2 class="h4" data-cb-pickh>{adding ? `Which service gets ${adding}?` : 'Which service?'}</h2>
       <p class="more">{adding ? `Pick the service that uses ${adding}, or start a new one: Pacto adds ${adding} to its draft, and nothing changes until you review and publish.` : 'Change one that already runs, or start a new one.'}</p>
       <!-- U29: an unfinished new service is offered to continue, never resumed on its own -->
+      {#if gpOffer && resumable.length}<p class="callout" role="status" data-cb-offerback={gpOffer}>You have {resumable.length === 1 ? 'an unfinished new service' : 'unfinished new services'} in this browser. Continue {resumable.length === 1 ? 'it' : 'one'}, or start a new service from the golden path {gpOffer} below: {resumable.length === 1 ? 'it stays' : 'they stay'} as {resumable.length === 1 ? 'a draft' : 'drafts'} either way.</p>{/if}
       {#each resumable as d (d)}<p><button type="button" class="btn sm" data-cb-resume={d} onclick={() => { scope = d; void tick().then(() => { const n = c.nodes.find((x) => x.kind === 'service' && x.name === d); if (n) { sel = n.id; tab = 'settings'; } }); }}>Continue your new service {d}</button></p>{/each}
       <label class="cb-f">A service that exists{#if more}<span class="more"> (type to find one of {plural(fleetServices(fleetNames)?.total ?? 0, 'service')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (onlyName(e.currentTarget.value)) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>{/if}
       <!-- R4-03 (RC46): a service with an open draft in this browser says so where it is picked -->

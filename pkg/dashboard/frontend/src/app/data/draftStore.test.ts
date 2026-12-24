@@ -190,3 +190,47 @@ describe('R7-09: a sent change leaves the bar and the wizard (RC46)', () => {
     expect(drafts.read('wizard', 'offer')).not.toBeNull();
   });
 });
+
+// R8-06 (RC46, REPEAT of R7-09): for every registered draft kind, a draft is keyed to its object, base revision and fleet;
+// another fleet never reads it (no replay); a start that would hide it offers it back first (shadowed); its object's page
+// finds it (onObject); it is gone once sent; and it is counted once.
+describe('R8-06: a draft is its object\'s, its base\'s and its fleet\'s (RC46)', () => {
+  const at = (search: string) => { history.replaceState(null, '', `/${search}#/build/service`); };
+  beforeEach(() => at(''));
+  it.each(Object.keys(drafts.DRAFT_KINDS))('%s: keyed to base and fleet, refused on another fleet, offered back, on its object, gone after send, counted once', async (kind) => {
+    const name = kind === 'wizard' ? 'offer' : kind === 'canvas' ? 'cv1' : 'platform';
+    const v = { items: ['a'], name: 'events-queue', scope: 'refund-api' } as V;
+    drafts.save<V>(kind, name, v, { rev: 'r1', value: { items: [] } });
+    const r = drafts.read(kind, name)!, t = r.target;
+    expect(drafts.keyOf(r), 'keyed to its object and base').toBe(`${t.kind}:${t.name}@r1`);
+    expect(r.fleet, 'filed under the fleet it was made in').toBe('');
+    // another fleet (the demo's scale fleet) never reads it, so it is never replayed onto that fleet's objects
+    at('?scale=1000');
+    expect(drafts.fleetId()).toBe('scale=1000');
+    expect(drafts.read(kind, name), 'refused on another fleet').toBeNull();
+    expect(drafts.all(), 'not listed on another fleet').toEqual([]);
+    expect(drafts.onObject(t), 'its object on another fleet shows none').toEqual([]);
+    drafts.save<V>(kind, name, { ...v, items: ['z'] }, { rev: 's1' });
+    expect(drafts.read<V>(kind, name)!.value.items, 'that fleet keeps its own').toEqual(['z']);
+    at('');
+    expect(drafts.read<V>(kind, name)!.value.items, 'the first fleet\'s draft is untouched').toEqual(['a']);
+    // a start for the same object offers the draft back first, never replaces it silently
+    expect(drafts.shadowed(kind, t).map((x) => x.name), 'offered back before a start replaces it').toEqual([name]);
+    // its object's page lists it
+    expect(drafts.onObject(t).map((x) => x.name), 'visible on its object').toEqual([name]);
+    // counted once
+    expect(drafts.all().filter((x) => x.kind === kind), 'counted once').toHaveLength(1);
+    expect(drafts.draftCount(1, 2, drafts.onObject(t).length)).toEqual({ here: 1, total: 2, local: 1 });
+    // gone after send (or, for a kept draft, nothing left unsaved)
+    vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({ id: 'p9', kind: t.kind, name: t.name } as never);
+    vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'p9', kind: t.kind, name: t.name }] } as never);
+    await write('blockDraftAsk', { kind: t.kind, name: t.name } as never);
+    if (drafts.ASK_EFFECT[kind] === 'sent') expect(drafts.onObject(t), 'gone after send').toEqual([]);
+    else expect(drafts.unsaved<V>(kind, name, diff), 'nothing unsaved after send').toEqual([]);
+  });
+  it('a new object\'s draft (made on no revision) is offered back to any new start of its kind', () => {
+    drafts.save('canvas', 'cv-new', { nodes: [], scope: 'refund-api' });
+    drafts.save('canvas', 'cv-old', { nodes: [], scope: 'orders' }, { rev: 'orders@1.0.0' });
+    expect(drafts.shadowed('canvas').map((r) => r.name), 'only the unpublished one').toEqual(['cv-new']);
+  });
+});

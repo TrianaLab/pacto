@@ -6,20 +6,44 @@
 // a diff of the draft against the ask, else against the base. Nothing else keeps a draft in localStorage or
 // sessionStorage (draftStore.test.ts fails a file that does).
 import { onWritten, type WriteOp } from './write.ts';
+import { bootParam } from './bootParam.ts';
 
 // target: the object a publish of the draft writes (the platform map is ladder/platform-map), which onWritten matches
 export type Target = { kind: string; name: string };
 // proposal: the id of the proposal an ask of this draft produced (R6-10, RC46), so a removal names or withdraws it
 // proposedAt: when the ask that produced proposal was sent (R7-09): the proposal's deadline is fixed from it, never from now
-export type DraftRec<T> = { kind: string; name: string; target: Target; rev: string; base: T | null; value: T; asked: T | null; stale?: boolean; at: number; proposal?: string; proposedAt?: number };
+// fleet: the fleet the draft was made in (fleetId); a draft of another fleet is never read, so never replayed onto it
+export type DraftRec<T> = { kind: string; name: string; target: Target; rev: string; base: T | null; value: T; asked: T | null; stale?: boolean; at: number; proposal?: string; proposedAt?: number; fleet?: string };
 const PFX = 'pacto.draft:';
-const key = (kind: string, name: string) => `${PFX}${kind}:${name}`;
+// R8-06 (RC46): the fleet this page reads, from the boot switches that change which fleet the dashboard opens (the browser
+// demo's scale, fixture, state and story, a live dashboard's address). The default fleet is ''. Every draft is filed under
+// its fleet, so the scale fleet never replays a draft made on the small one (payments-webhooks drawn with another fleet's
+// boxes) and a draft made there is refused here, never opened.
+const FLEET_KEYS = ['live', 'scale', 'fixture', 'state', 'org', 'cluster', 'n', 'story'] as const;
+export function fleetId(loc: { search: string; hash: string } | undefined = globalThis.location): string {
+  if (!loc) return '';
+  return FLEET_KEYS.flatMap((k) => { const v = bootParam(k, loc); return v == null ? [] : [`${k}=${v}`]; }).join('&');
+}
+const fleetPart = () => { const f = fleetId(); return f ? `${encodeURIComponent(f)}|` : ''; };
+const key = (kind: string, name: string) => `${PFX}${fleetPart()}${kind}:${name}`;
+// the fleet and the kind:name a stored key files, or null for another fleet's
+const ownKey = (k: string): string | null => {
+  const rest = k.slice(PFX.length), bar = rest.indexOf('|'), colon = rest.indexOf(':');
+  const f = bar >= 0 && bar < colon ? decodeURIComponent(rest.slice(0, bar)) : '';
+  return f === fleetId() ? (bar >= 0 && bar < colon ? rest.slice(bar + 1) : rest) : null;
+};
 const store = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
 
 export function read<T>(kind: string, name: string): DraftRec<T> | null {
   try { const r = JSON.parse(store()?.getItem(key(kind, name)) || 'null') as DraftRec<T> | null; return r && r.kind === kind && r.name === name && 'value' in r ? r : null; } catch { return null; }
 }
-const put = <T>(r: DraftRec<T> | null, kind: string, name: string) => { try { if (r) store()?.setItem(key(kind, name), JSON.stringify(r)); else store()?.removeItem(key(kind, name)); } catch { /* storage off: the draft lives for this page */ } };
+// watch: a page that shows a draft's count (an unsaved bar, Pending drafts) is told of every change to the store, so what
+// the one write path did to a draft (an ask marked it asked, a publish cleared it) shows at once (R8-06: "2 unsaved
+// changes" stood after Send). Answers the release.
+const watchers = new Set<() => void>();
+export function watch(f: () => void): () => void { watchers.add(f); return () => { watchers.delete(f); }; }
+const told = () => { for (const f of watchers) f(); };
+const put = <T>(r: DraftRec<T> | null, kind: string, name: string) => { queueMicrotask(told); try { if (r) store()?.setItem(key(kind, name), JSON.stringify({ ...r, fleet: fleetId() })); else store()?.removeItem(key(kind, name)); } catch { /* storage off: the draft lives for this page */ } };
 
 // the proposal an earlier ask of the draft produced, and when, which every later edit of it keeps
 const linkOf = (r: DraftRec<unknown> | null) => (r?.proposal ? { proposal: r.proposal, ...(r.proposedAt ? { proposedAt: r.proposedAt } : {}) } : {});
@@ -67,9 +91,23 @@ export function all(): DraftRec<unknown>[] {
   const s = store(); if (!s) return [];
   try { adoptLegacy(s); } catch { /* storage off */ }
   const out: DraftRec<unknown>[] = [];
-  for (let i = 0; i < s.length; i++) { const k = s.key(i); if (k?.startsWith(PFX)) { const [kind, ...n] = k.slice(PFX.length).split(':'); const r = read(kind, n.join(':')); if (r) out.push(r); } }
+  for (let i = 0; i < s.length; i++) { const k = s.key(i), own = k?.startsWith(PFX) ? ownKey(k) : null; if (own) { const [kind, ...n] = own.split(':'); const r = read(kind, n.join(':')); if (r) out.push(r); } }
   return out;
 }
+// R8-06 (RC46): a start that would hide or replace a draft answers it first. shadowed: the open drafts a new start of kind
+// for target would hide: the same object's draft, or, with no object yet (a new service, a new offering), every draft of
+// that kind of an object that is not published (made on no revision). The start offers each back (continue it) and starts
+// a new one only once the person confirms; nothing is replaced silently.
+export function shadowed(kind: string, target?: Target): DraftRec<unknown>[] {
+  return all().filter((r) => r.kind === kind && (target ? mine(r, target) : !r.rev)).sort((a, b) => b.at - a.at);
+}
+// onObject: the drafts in this browser that edit obj, not sent yet, for its page (kit/PendingDrafts lists them beside the
+// server's proposals, so leaving the builder never hides a draft)
+export const onObject = (obj: Target): DraftRec<unknown>[] => all().filter((r) => mine(r, obj));
+// draftCount: the one figure of drafts every surface says (a page's Pending drafts heading, Settings' tabs, a badge): the
+// server's proposals that page lists, and all of them, with the drafts not sent yet from this browser counted apart
+export type DraftCount = { here: number; total: number; local: number };
+export const draftCount = (here: number, total: number, local = 0): DraftCount => ({ here, total: Math.max(total, here), local });
 
 // DRAFT_KINDS: every kind a draft is kept for, with the object a publish of it writes. draftStore.test.ts drives every one
 // through edit, ask, edit and publish, so a new kind cannot skip the rules.
@@ -115,18 +153,20 @@ export function link(kind: string, name: string, proposal: string): void { const
 // produced and what it held, so a builder that still draws it says where it went (lastSent) and a page saving the same
 // state again does not bring it back (save).
 type Sent = { kind: string; name: string; proposal: string; at: number; hash: string };
-const SENT_KEY = 'pacto.sent';
-const sentMap = (): Record<string, Sent> => { try { return JSON.parse(store()?.getItem(SENT_KEY) || '{}') as Record<string, Sent>; } catch { return {}; } };
+const SENT = 'pacto.sent';
+// the sent list is the fleet's own, as the drafts are
+const sentKey = () => SENT + (fleetId() ? `|${fleetId()}` : '');
+const sentMap = (): Record<string, Sent> => { try { return JSON.parse(store()?.getItem(sentKey()) || '{}') as Record<string, Sent>; } catch { return {}; } };
 const tk = (obj: Target) => `${obj.kind}:${obj.name}`;
 export const sentOf = (obj: Target): Sent | null => sentMap()[tk(obj)] ?? null;
 export function sent(kind: string, name: string, proposal = '', at = Date.now()): void {
   const r = read(kind, name);
-  if (r) { const m = sentMap(); m[tk(r.target)] = { kind, name, proposal: proposal || 'sent', at, hash: revOf(r.value) }; try { store()?.setItem(SENT_KEY, JSON.stringify(m)); } catch { /* storage off */ } }
+  if (r) { const m = sentMap(); m[tk(r.target)] = { kind, name, proposal: proposal || 'sent', at, hash: revOf(r.value) }; try { store()?.setItem(sentKey(), JSON.stringify(m)); } catch { /* storage off */ } }
   clear(kind, name);
 }
 export const lastSent = (obj: Target): string => sentOf(obj)?.proposal ?? '';
 // forgetSent: the proposal of obj was published or withdrawn, so the same state may be drafted again
-export function forgetSent(obj: Target): void { const m = sentMap(); if (!m[tk(obj)]) return; delete m[tk(obj)]; try { store()?.setItem(SENT_KEY, JSON.stringify(m)); } catch { /* storage off */ } }
+export function forgetSent(obj: Target): void { const m = sentMap(); if (!m[tk(obj)]) return; delete m[tk(obj)]; try { store()?.setItem(sentKey(), JSON.stringify(m)); } catch { /* storage off */ } }
 // keyOf: a draft's one identity, the object it edits and the published revision it was made on (kind:name@rev). A builder
 // shows a draft only when its key names the builder's own object (mine).
 export const keyOf = (r: Pick<DraftRec<unknown>, 'target' | 'rev'>) => `${r.target.kind}:${r.target.name}@${r.rev}`;
