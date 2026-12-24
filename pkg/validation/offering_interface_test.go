@@ -402,3 +402,23 @@ func TestInterfaceCreatesRefusesTheCoreSecret(t *testing.T) {
 		t.Fatalf("%+v", r.Errors)
 	}
 }
+
+// TestOwnerRefusalNamesThePlatformFields (unified audit R11-34, RC80): an
+// offering that sets a consumer-owned adapter field is told which fields
+// the adapter lets the platform set, or that it lets it set none.
+func TestOwnerRefusalNamesThePlatformFields(t *testing.T) {
+	none := map[string]any{"properties": map[string]any{"instances": map[string]any{"type": "integer"}}}
+	got := ExtensionOwnerFindings(none, map[string]any{"instances": 3}, "platform", "adapterValues")
+	if len(got) != 1 || !strings.Contains(got[0].Message, "marks no field x-pacto-owner: platform, so adapterValues sets nothing") {
+		t.Fatalf("%+v", got)
+	}
+	some := map[string]any{"properties": map[string]any{"instances": map[string]any{"type": "integer"},
+		"storageClass": map[string]any{"type": "string", "x-pacto-owner": "platform"}}}
+	got = ExtensionOwnerFindings(some, map[string]any{"instances": 3}, "platform", "adapterValues")
+	if len(got) != 1 || !strings.Contains(got[0].Message, "platform-owned fields, which adapterValues sets: storageClass") {
+		t.Fatalf("%+v", got)
+	}
+	if fs := PlatformFields(some); len(fs) != 1 || fs[0] != "storageClass" {
+		t.Fatal(fs)
+	}
+}

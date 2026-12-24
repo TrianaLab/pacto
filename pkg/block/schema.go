@@ -108,9 +108,20 @@ type FieldDetail struct {
 	// When is the branch of a tagged oneOf the field belongs to, as
 	// "type: readiness": the field applies only when the document's
 	// discriminator holds that value (unified audit R9-33).
-	When      string `json:"when,omitempty"`
-	Reference string `json:"reference"`
+	When string `json:"when,omitempty"`
+	// Constraints is every other validation keyword the field's schema
+	// node carries (pattern, minItems, uniqueItems, ...), as the validator
+	// reads it from the same node, so the explanation never leaves out a
+	// bound a refusal enforces (unified audit R11-33, RC19).
+	Constraints map[string]any `json:"constraints,omitempty"`
+	Reference   string         `json:"reference"`
 }
+
+// constraintKeys are the JSON Schema validation keywords FieldDetail
+// carries in Constraints: every one besides type, enum, minimum and
+// maximum, which it carries by name.
+var constraintKeys = []string{"const", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "pattern", "format", "minLength", "maxLength",
+	"minItems", "maxItems", "uniqueItems", "minContains", "maxContains", "minProperties", "maxProperties"}
 
 // Page asks for one page from Cursor (the next a page answered), at most
 // Limit entries (MaxListPage when unset or larger).
@@ -233,7 +244,9 @@ func (k *Kernel) schemaPage(ctx context.Context, spec KindSpec, b Block, field s
 }
 
 // under is whether the field at path p is want or under it.
-func under(p, want string) bool { return p == want || strings.HasPrefix(p, want+".") }
+func under(p, want string) bool {
+	return p == want || strings.HasPrefix(p, want+".") || strings.HasPrefix(p, want+"[]")
+}
 
 // overlaps is whether the node at s, not walked, may hold fields at or
 // under want: s is the root, want is empty, or either is under the other.
@@ -326,6 +339,11 @@ func walkFields(doc map[string]any, ref string) ([]FieldDetail, []string) {
 			}
 			out = append(out, detailOf(prefix+name, child, slices.Contains(required, any(name)), ref))
 			if items, _ := child["items"].(map[string]any); items != nil {
+				if inner, _ := items["properties"].(map[string]any); len(inner) == 0 {
+					// a list of plain values: each item is one field, with the
+					// constraints the validator enforces on it (R11-33)
+					out = append(out, detailOf(prefix+name+"[]", items, false, ref))
+				}
 				walk(prefix+name+"[].", items)
 			} else if slices.ContainsFunc(branching, func(k string) bool { return child[k] != nil }) {
 				skipped = append(skipped, prefix+name)
@@ -387,6 +405,14 @@ func detailOf(path string, node map[string]any, required bool, ref string) Field
 	}
 	if v, ok := number(node["maximum"]); ok {
 		d.Maximum = &v
+	}
+	for _, k := range constraintKeys {
+		if v, ok := node[k]; ok {
+			if d.Constraints == nil {
+				d.Constraints = map[string]any{}
+			}
+			d.Constraints[k] = v
+		}
 	}
 	return d
 }

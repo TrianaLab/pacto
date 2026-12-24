@@ -234,7 +234,27 @@ func ExtensionOwnerFindings(ext, values map[string]any, setter, prefix string) [
 		if owner, _ := schemax.Owner(node); declared && owner != setter {
 			at := prefix + "." + name
 			cli, mcp := refusal.OwnerNext(owner, "", name)
-			out = append(out, *refusal.New(refusal.ExtensionOwnerMismatch, at, at+" is "+owner+"-owned, so the "+setter+" does not set it").WithCLI(cli).WithMCP(mcp))
+			msg := at + " is " + owner + "-owned, so the " + setter + " does not set it"
+			if setter == schemax.OwnerPlatform {
+				// name what the platform may set here, from the same owner record (R11-34, RC80)
+				msg += "; " + refusal.PlatformFieldsSay(PlatformFields(ext))
+			}
+			out = append(out, *refusal.New(refusal.ExtensionOwnerMismatch, at, msg).WithCLI(cli).WithMCP(mcp))
+		}
+	}
+	return out
+}
+
+// PlatformFields is every field of an adapter's extensions schema ext
+// marked x-pacto-owner: platform, sorted: what an offering's adapterValues
+// may set (unified audit R11-34, RC80).
+func PlatformFields(ext map[string]any) []string {
+	props, _ := ext["properties"].(map[string]any)
+	var out []string
+	for _, name := range slices.Sorted(maps.Keys(props)) {
+		node, _ := props[name].(map[string]any)
+		if owner, _ := schemax.Owner(node); owner == schemax.OwnerPlatform {
+			out = append(out, name)
 		}
 	}
 	return out

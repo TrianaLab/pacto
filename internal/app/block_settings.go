@@ -92,14 +92,6 @@ type WouldHold struct {
 	Unknown    string   `json:"unknown,omitempty"`
 }
 
-// documentSchemaNext is the next step of a whole-document plan whose
-// values do not fit its document: read the fields the kind's document
-// takes (each branch's, for a gate), then plan again.
-func documentSchemaNext(kind block.Kind) (cli, mcp string) {
-	return "pacto block get " + string(kind) + " lists the fields its document takes (a gate's, per type); plan again with the whole document as --values-json",
-		`pacto_block_get {"ref":"` + string(kind) + `","detail":"schema"}, then pacto_block_plan again with the whole document as values`
-}
-
 // Plan checks the document c's values carry and names who decides it. No
 // installed document is read, so every key counts as changed and a
 // sensitive key always needs a person; settingsPlanner diffs against the
@@ -112,7 +104,7 @@ func (p documentPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 // document (nil when none was read).
 func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[string]any) (block.Plan, error) {
 	e := c.Edit
-	cli, mcp := documentSchemaNext(p.kind)
+	cli, mcp := block.DocumentSchemaNext(p.kind)
 	if c.Start != nil && e != nil && e.Values != nil {
 		// R10-30: a start is what a whole-document plan never takes; the one
 		// corrected call is the caller's own without it, values kept

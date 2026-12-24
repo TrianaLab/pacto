@@ -381,6 +381,8 @@ usecases:
   - id: UC-INSTALL
     title: Install, upgrade and harden the operator; the dashboard reports its version, profile and health
     kind: parity
+    cli: [pacto export helm, pacto block plan]
+    mcp: [pacto_export, pacto_block_plan]
     routes: [settings, sources]
     ops: [health]
     stories: [510-S1, 510-S7, 512-S4, 512-S5, 512-S6, 511-S4]

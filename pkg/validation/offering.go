@@ -16,6 +16,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
@@ -384,7 +385,7 @@ func parameterCode(v *jsonschema.ValidationError) string {
 // schema only, never from the value, which may be a secret.
 func nextStep(code string, r ResolvedConfigRef, cfgIdx int, doc any, path []string, suggest string, k jsonschema.ErrorKind) string {
 	p := r.Offering.Service
-	lists := "; pacto fleet get " + p.Name + " lists the parameters"
+	lists := refusal.ParamsHint(p.Name)
 	if rule, ok := k.(*ruleKind); ok {
 		return rule.next
 	}

@@ -54,8 +54,8 @@ func TestDemoOfferingTierRefusals(t *testing.T) {
 	slices.Sort(got)
 	want := []string{
 		`ClassNotOffered environments/staging.yaml:3 environment staging: database.class names a class offering postgresql 16.2.0 does not offer. Next: use one of small, medium, large (did you mean "large"?)`,
-		`ParameterNotDeclared environments/production.yaml:3 environment production: database.replica is not a parameter of offering postgresql 16.2.0. Next: remove it (did you mean "replicas"?); pacto fleet get postgresql lists the parameters`,
-		"ParameterOutOfRange environments/staging.yaml:2 environment staging: database.replicas is outside the parameters of offering postgresql 16.2.0. Next: use a value of type integer, >= 1, <= 5; pacto fleet get postgresql lists the parameters",
+		`ParameterNotDeclared environments/production.yaml:3 environment production: database.replica is not a parameter of offering postgresql 16.2.0. Next: remove it (did you mean "replicas"?); pacto block get offering/postgresql --detail input_schema lists the parameters (pacto_block_get {"ref":"offering/postgresql","detail":"input_schema"})`,
+		"ParameterOutOfRange environments/staging.yaml:2 environment staging: database.replicas is outside the parameters of offering postgresql 16.2.0. Next: use a value of type integer, >= 1, <= 5; pacto block get offering/postgresql --detail input_schema lists the parameters (pacto_block_get {\"ref\":\"offering/postgresql\",\"detail\":\"input_schema\"})",
 		"TierNotTunable environments/production.yaml:2 environment production: database.storageGB is contract-tier in offering postgresql 16.2.0, so it cannot change per environment. Next: set it once in configurations[0].values, or ask infra-data to mark it x-pacto-tier: tunable",
 	}
 	if !slices.Equal(got, want) {

@@ -48,7 +48,9 @@ func (p stagePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, err
 	}
 	if e := c.Edit; e != nil && e.Values == nil && len(e.Set) > 0 {
 		if was == nil {
-			return block.Plan{}, refusal.New(refusal.NotFound, "name", "no Stage "+c.Name+" is published under the registry to set a gate on: pass the whole Stage as values")
+			// a new Stage is planned whole: the schema read and --values-json, never a field set (R11-32)
+			cli, mcp := block.DocumentSchemaNext(block.KindStage)
+			return block.Plan{}, refusal.New(refusal.NotFound, "name", "no Stage "+c.Name+" is published under the registry to set a gate on: pass the whole Stage as values").WithCLI(cli).WithMCP(mcp)
 		}
 		edit := *e
 		edit.Values, edit.Set = withSet(was, e.Set), nil

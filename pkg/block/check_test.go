@@ -64,7 +64,7 @@ func TestCheckOneCodePerMistake(t *testing.T) {
 		{"out of range per environment", Input{Values: region, Environments: map[string]map[string]any{"production": {"storageGi": 501}}},
 			got{refusal.ParameterOutOfRange, "environments[production].values.storageGi", "500"}},
 		{"unknown key", Input{Values: with("storegeGi", 20)}, got{refusal.ParameterNotDeclared, "values.storegeGi", "storageGi"}},
-		{"class not offered", Input{Values: with("class", "xl")}, got{refusal.ClassNotOffered, "values.class", "small"}},
+		{"class not offered", Input{Values: with("class", "xl")}, got{refusal.ClassNotOffered, "values.class", ""}},
 		{"contract field per environment", Input{Values: region, Environments: map[string]map[string]any{"production": {"engine": "postgres"}}},
 			got{refusal.TierNotTunable, "environments[production].values.engine", ""}},
 		{"missing required", Input{Values: map[string]any{}}, got{refusal.ParameterRequired, "values.region", ""}},

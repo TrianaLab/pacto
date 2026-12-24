@@ -177,7 +177,7 @@ func BindingValueFindings(a OfferingAdapters, envs []string) []refusal.Refusal {
 				}
 			}
 			for _, name := range slices.Sorted(maps.Keys(mine)) {
-				out = append(out, ownerAt(ad.Ext, name, mine[name], at)...)
+				out = append(out, ownerAt(ad, name, mine[name], at)...)
 			}
 			out = append(out, rebase(BlockFindings(ownedView(ad.Ext, schemax.OwnerPlatform), platformOnly(ad.Ext, mine), nil, nil, nil), at)...)
 		}
@@ -240,13 +240,18 @@ func (a OfferingAdapters) adaptersIn(env string) []OfferingAdapter {
 	return out
 }
 
-// ownerAt refuses a binding value set on a consumer-owned field.
-func ownerAt(ext map[string]any, name string, v any, at func(string) string) []OfferingValueRefusal {
+// ownerAt refuses a binding value set on a consumer-owned field of the
+// adapter ad, naming where each service sets it: values.extensions.<its key>.
+func ownerAt(ad OfferingAdapter, name string, v any, at func(string) string) []OfferingValueRefusal {
 	field := at(name)
 	prefix := strings.TrimSuffix(field, "."+name)
 	var out []OfferingValueRefusal
-	for _, r := range ExtensionOwnerFindings(ext, map[string]any{name: v}, schemax.OwnerPlatform, prefix) {
-		out = append(out, OfferingValueRefusal{Code: finding.Code(r.Code), Field: r.Path, Message: r.Message})
+	for _, r := range ExtensionOwnerFindings(ad.Ext, map[string]any{name: v}, schemax.OwnerPlatform, prefix) {
+		msg := r.Message
+		if ad.Key != "" {
+			msg += "; each service sets it in values." + schemax.ExtensionsProperty + "." + ad.Key + "." + name
+		}
+		out = append(out, OfferingValueRefusal{Code: finding.Code(r.Code), Field: r.Path, Message: msg})
 	}
 	return out
 }

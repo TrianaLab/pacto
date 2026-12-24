@@ -152,16 +152,47 @@ func setInConfigurationRef(set map[string]any, steps []string, v any) (held, ok 
 		return false, false
 	}
 	refs, _ := deepCopy(set["add_configuration_refs"]).([]any)
+	at := -1
 	for i, ref := range refs {
 		if m, _ := ref.(map[string]any); m != nil && m["name"] == steps[1] {
-			if !setAt(&refs[i], steps[2:], v) {
-				return true, false
-			}
-			set["add_configuration_refs"] = refs
-			return true, true
+			at = i
 		}
 	}
-	return false, false
+	if _, err := strconv.Atoi(steps[1]); err == nil && at < 0 {
+		// the check names an added entry by its index in the whole document
+		// (configurations[0]): it is the one added entry that holds the path
+		// (unified audit R11-32); ponytail: two entries holding it stay unmatched
+		for i := range refs {
+			if hasPath(refs[i], steps[2:]) {
+				if at >= 0 {
+					return false, false
+				}
+				at = i
+			}
+		}
+	}
+	if at < 0 {
+		return false, false
+	}
+	if !setAt(&refs[at], steps[2:], v) {
+		return true, false
+	}
+	set["add_configuration_refs"] = refs
+	return true, true
+}
+
+// hasPath reports whether v holds a value at steps.
+func hasPath(v any, steps []string) bool {
+	for _, st := range steps {
+		m, ok := v.(map[string]any)
+		if !ok {
+			return false
+		}
+		if v, ok = m[st]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // pathSteps is path split at dots and list indices: a[0].b is a, 0, b.
@@ -548,7 +579,7 @@ func correctRefusal(c Change, p *Plan, r *refusal.Refusal) {
 	}
 	hinted(c, r)
 	set, more := correctedSet(r, p)
-	if secrets := secretRefs(set, p); len(secrets) > 0 && !strings.Contains(r.Message, "ask the person which Secret") {
+	if secrets := secretRefs(set, r, p); len(secrets) > 0 && !strings.Contains(r.Message, "ask the person which Secret") {
 		r.Message += "; " + SecretAsk(secrets)
 	}
 	if len(more) > 0 && !strings.Contains(r.Message, "; also ") {
@@ -595,9 +626,10 @@ func hinted(c Change, r *refusal.Refusal) {
 // sets the key again, neither the literal (unified audit RC61) nor a
 // Secret reference with placeholders the check refuses the same way
 // (unified audit R5-35), since only the person knows which Secret holds it.
-func secretRefs(set map[string]any, p *Plan) []string {
+func secretRefs(set map[string]any, r *refusal.Refusal, p *Plan) []string {
 	var paths []string
-	for _, o := range p.Refusals {
+	// r may be the call's error rather than one of p's refusals (unified audit R11-32)
+	for _, o := range append([]refusal.Refusal{*r}, p.Refusals...) {
 		if o.Code == refusal.ParameterSensitive && o.Path != "" && correctable(&o) && !slices.Contains(paths, o.Path) {
 			set[o.Path], paths = removeField{}, append(paths, o.Path)
 		}
@@ -703,4 +735,14 @@ func redactedMap(m map[string]any) map[string]any {
 		}
 	}
 	return out
+}
+
+// DocumentSchemaNext is the next step of a whole-document plan whose
+// values do not fit its document: read the fields the kind's document
+// takes (each branch's, for a gate), then plan again with the whole
+// document inline (--values-json, never a file placeholder): one record
+// for every planner of a whole-document kind (unified audit R11-32).
+func DocumentSchemaNext(kind Kind) (cli, mcp string) {
+	return "pacto block get " + string(kind) + " --detail schema lists the fields its document takes (a gate's, per type); plan again with the whole document as --values-json",
+		`pacto_block_get {"ref":"` + string(kind) + `","detail":"schema"}, then pacto_block_plan again with the whole document as values`
 }

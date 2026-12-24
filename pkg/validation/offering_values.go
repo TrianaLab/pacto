@@ -315,31 +315,32 @@ func closest(node map[string]any, k jsonschema.ErrorKind) (any, []any) {
 }
 
 // nearestOf is the allowed value nearest got (R10-30): the one equal to it
-// but for case ("Tue" is tue), else the closest name, else the first.
+// but for case ("Tue" is tue), else the closest name within typo distance,
+// else nil, but for a one-value enum, whose value is the fix (R11-32: "tiny" has no closest class, never the list's first,
+// "large"); the refusal's message lists every allowed value instead.
 func nearestOf(got any, want []any) any {
+	if len(want) == 1 {
+		return want[0] // the one value the field takes is the fix, near or not
+	}
 	g, ok := got.(string)
 	if !ok {
-		return want[0]
+		return nil
 	}
 	var names []string
 	for _, w := range want {
 		s, ok := w.(string)
 		if !ok {
-			return want[0]
+			return nil
 		}
 		if strings.EqualFold(s, g) {
 			return w
 		}
 		names = append(names, s)
 	}
-	if n := nearestName(g, names); n != nil {
-		return n
-	}
-	return want[0]
+	return nearestName(g, names)
 }
 
-// nearestName is the declared name closest to got (see
-// [contract.DidYouMean]), nil when none is close enough.
+// nearestName is the name nearest got within typo distance, nil for none.
 func nearestName(got string, names []string) any {
 	hint := contract.DidYouMean(got, names) // ` (did you mean "x"?)`
 	if hint == "" {

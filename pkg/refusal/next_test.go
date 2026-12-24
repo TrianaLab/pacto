@@ -1,6 +1,10 @@
 package refusal
 
 import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -67,5 +71,53 @@ func TestOwnerNextIsOneRuleOnBothSurfaces(t *testing.T) {
 	}
 	if cli, mcp := OwnerNext("consumer", "", "size"); !strings.Contains(cli, "values.extensions") || !strings.HasPrefix(mcp, "pacto_block_plan") {
 		t.Fatalf("%q %q", cli, mcp)
+	}
+}
+
+// TestForCommandKeepsARunnableNext (unified audit R11-32, RC18): a check
+// that named its own runnable next step (a whole-document plan's schema
+// read) keeps it, never the generic --values '<ask the person>'; and a
+// generic values next names --values-json, since --values reads a file.
+func TestForCommandKeepsARunnableNext(t *testing.T) {
+	takes := func(string) bool { return true }
+	argv := []string{"block", "plan", "policy/newgate", "--registry", "r/acme"}
+	own := "pacto block get policy --detail schema lists the fields its document takes; plan again with the whole document as --values-json"
+	if r := New(ArgumentInvalid, "values", "x").WithCLI(own).ForCommand(argv, takes); r.CLI != own {
+		t.Errorf("a runnable next was replaced: %q", r.CLI)
+	}
+	r := New(ArgumentInvalid, "values", "x").ForCommand(argv, takes)
+	if !strings.Contains(r.CLI, "--values-json") || strings.Contains(r.CLI, "--values ") {
+		t.Errorf("generic values next: %q", r.CLI)
+	}
+	if r := New(ArgumentInvalid, "values", "x").ForCommand(append(argv, "--values", "f.yaml"), takes); strings.Contains(r.CLI, "--values-json") {
+		t.Errorf("the caller passed --values: %q", r.CLI)
+	}
+}
+
+// TestParameterHintIsOneRecord (unified audit R11-32, RC18): every source
+// that names where an offering's parameters are listed names ParamsHint,
+// the offering's input schema; no source names pacto fleet get for it,
+// which is ambiguous where an interface shares the name and lists none.
+func TestParameterHintIsOneRecord(t *testing.T) {
+	root := "../.."
+	bad := regexp.MustCompile(`fleet get[^\n]{0,40}lists the parameters`)
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() && (d.Name() == "node_modules" || d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".")) {
+			if d != nil && d.IsDir() && p != root {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return nil
+		}
+		b, _ := os.ReadFile(p)
+		if bad.Match(b) {
+			t.Errorf("%s names pacto fleet get for an offering's parameters: use refusal.ParamsHint", p)
+		}
+		return nil
+	})
+	if h := ParamsHint("postgresql"); !strings.Contains(h, "pacto block get offering/postgresql --detail input_schema") || !strings.Contains(h, `pacto_block_get {"ref":"offering/postgresql","detail":"input_schema"}`) {
+		t.Error(h)
 	}
 }

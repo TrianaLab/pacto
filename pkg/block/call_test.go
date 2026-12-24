@@ -258,3 +258,26 @@ func TestCorrectedCallRenamesTheAddedEntry(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+// TestSensitiveRefusalByIndexDropsTheLiteral (unified audit R11-32, RC18):
+// the check names an added configuration by its index
+// (configurations[0].values.x), and the refusal is the call's error, not a
+// plan refusal. The corrected call still drops the literal from the
+// caller's own entry and sets no placeholder at that path: the next step
+// holds no <redacted> and no <value>, only the ask for the Secret.
+func TestSensitiveRefusalByIndexDropsTheLiteral(t *testing.T) {
+	c := Change{Kind: KindService, Name: "payments-webhooks", Edit: &Edit{Set: map[string]any{"add_configuration_refs": []any{map[string]any{
+		"name": "login", "ref": "oidc-auth", "values": map[string]any{"identityProvider": "github", "route": "web",
+			"extensions": map[string]any{"envoyGateway": map[string]any{"clientSecret": "hunter2"}}}}}}}}
+	r := refusal.New(refusal.ParameterSensitive, "configurations[0].values.extensions.envoyGateway.clientSecret", "clientSecret is sensitive")
+	p := Plan{}
+	corrected(c, &p, r)
+	for _, s := range []string{"hunter2", refusal.Redacted, ValuePlaceholder, "clientSecret"} {
+		if strings.Contains(r.CLI+r.MCP, s) {
+			t.Errorf("the next step holds %q: %s | %s", s, r.CLI, r.MCP)
+		}
+	}
+	if !r.Corrected || !strings.Contains(r.Message, "ask the person which Secret holds") {
+		t.Errorf("%+v", r)
+	}
+}

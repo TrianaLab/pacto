@@ -23,6 +23,7 @@ func TestEveryBuilderTaskIsReachable(t *testing.T) {
 	full := composedModes(t, true)
 	full.Bundle, full.Transport = nil, "stdio"
 	servers := map[string]*mcpsdk.Server{"": mustNew("test", Authoring{}, defaultModes()), "--delivery": mustNew("test", Authoring{}, full)}
+	servers["--fleet"] = servers["--delivery"] // the composed server serves the fleet reads too
 	ctxText := AgentContext(func(string) bool { return true })
 	instr := catalogSession(t, servers[""]).InitializeResult().Instructions
 	for _, task := range block.Tasks() {
@@ -166,7 +167,8 @@ func TestCapabilitiesAnswersTasks(t *testing.T) {
 	}
 	for _, raw := range tasks {
 		task, _ := raw.(map[string]any)
-		want := task["mode"] != "--delivery" // a delivery task is served by a --delivery server only
+		// a delivery task is served by a --delivery server only, and the export by a server that reads clusters
+		want := task["mode"] != "--delivery" && task["tool"] != "pacto_export"
 		if task["servedHere"] != want {
 			t.Errorf("%v (%v): servedHere %v, want %v", task["task"], task["tool"], task["servedHere"], want)
 		}

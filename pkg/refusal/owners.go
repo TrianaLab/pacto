@@ -49,3 +49,32 @@ func MCPCall(tool string, args any) string {
 	_ = e.Encode(args) // plain structs of strings always encode
 	return tool + " " + strings.TrimSuffix(b.String(), "\n")
 }
+
+// ParamsHint is the one step a parameter refusal names to read an
+// offering's parameters, the same on the CLI and over MCP (unified audit
+// R11-32, RC18): the offering's input schema by kind and name, which lists
+// every parameter with its enum, bounds and default. pacto fleet get <name>
+// is no such step: it is ambiguous where an interface shares the name and
+// lists no parameters.
+func ParamsHint(offering string) string {
+	return "; pacto block get offering/" + offering + " --detail input_schema lists the parameters (" + ParamsMCP(offering) + ")"
+}
+
+// ParamsMCP is ParamsHint's MCP call.
+func ParamsMCP(offering string) string {
+	return MCPCall("pacto_block_get", struct {
+		Ref    string `json:"ref"`
+		Detail string `json:"detail"`
+	}{"offering/" + offering, "input_schema"})
+}
+
+// PlatformFieldsSay is what a refusal says of the fields an offering's
+// adapterValues may set on one adapter, from its schema's owner record
+// (unified audit R11-34, RC80): their names, or that it has none, so
+// adapterValues sets nothing on it.
+func PlatformFieldsSay(fields []string) string {
+	if len(fields) == 0 {
+		return "the adapter marks no field x-pacto-owner: platform, so adapterValues sets nothing on it"
+	}
+	return "the adapter's platform-owned fields, which adapterValues sets: " + strings.Join(fields, ", ")
+}

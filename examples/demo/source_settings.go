@@ -205,7 +205,8 @@ func (p demoDocumentPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 		return block.Plan{Name: c.Name, IntentDigest: digestOf("removed " + string(p.kind) + "/" + c.Name), Detail: demoDocDetail{Changed: []string{}}}, nil
 	}
 	if c.Edit == nil || c.Edit.Values == nil {
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", "a "+string(p.kind)+" plan takes its whole document as values, nothing else")
+		cli, mcp := block.DocumentSchemaNext(p.kind) // the one next step the CLI's planner names (R11-32)
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", "a "+string(p.kind)+" plan takes its whole document as values, nothing else").WithCLI(cli).WithMCP(mcp)
 	}
 	doc := block.DocumentOf(p.kind)
 	changed := block.ChangedKeys(p.was(c.Name), c.Edit.Values)

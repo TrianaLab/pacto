@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -504,6 +505,9 @@ func printField(w io.Writer, f block.FieldDetail) {
 	}
 	if f.Maximum != nil {
 		line = append(line, fmt.Sprintf("maximum %v", *f.Maximum))
+	}
+	for _, k := range slices.Sorted(maps.Keys(f.Constraints)) {
+		line = append(line, fmt.Sprintf("%s %v", k, f.Constraints[k]))
 	}
 	if f.Default != nil {
 		line = append(line, fmt.Sprintf("default %v", f.Default))

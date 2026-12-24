@@ -359,7 +359,7 @@ func blockError(r refusal.Refusal, cfgName string, o contract.Service, files map
 	case refusal.TierNotTunable:
 		next = "set it once in configurations[" + cfgName + "].values, or ask " + cmp.Or(o.Owner.DisplayString(), "the offering owner") + " to mark it " + schemax.TierKeyword + ": " + schemax.TierTunable
 	case refusal.ParameterOutOfRange, refusal.ParameterNotDeclared, refusal.ClassNotOffered, refusal.ParameterRequired:
-		next += "; pacto fleet get " + o.Name + " lists the parameters"
+		next += refusal.ParamsHint(o.Name)
 	}
 	msg += ". Next: " + next
 	if !inEnv {
