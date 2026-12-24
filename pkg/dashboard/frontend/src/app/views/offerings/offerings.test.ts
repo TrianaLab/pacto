@@ -257,7 +257,9 @@ describe('the catalog pages', () => {
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/postgresql', { page: page({ requestable: false, owner: 'infra-data' }) });
     expect(document.querySelector('[data-request]'), 'no Request that dead-ends').toBeNull();
-    expect(document.querySelector('[data-ask-access]')?.getAttribute('href')).toBe('#/teams/infra-data?ask=postgresql'); // round 3 W03: the team page names what was asked for
+    // R8-11 (RC02): the ask is a working request to the owning team (WhoCan), never a page that says nothing was sent
+    expect(document.querySelector('[data-ask-access]')?.textContent).toContain('team infra-data grants access');
+    expect(document.querySelector('a[href*="ask=postgresql"]'), 'no link to a page that sends nothing').toBeNull();
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings', { catalog: { ...cat, offerings: [off({ consumers: 0, hidden: 0 })] } });
     expect(document.querySelector('.offcards [data-used-by]')?.textContent).toContain('Nobody uses it yet');

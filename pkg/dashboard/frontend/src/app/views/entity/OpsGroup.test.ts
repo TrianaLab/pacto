@@ -608,6 +608,25 @@ describe('a data box\'s restore and backup dialogs', () => {
     expect(b.querySelector('.kv [data-approvers]'), 'no "Who can approve" under "nobody else approves"').toBeNull();
   });
 
+  it('R8-11: a request nobody else may approve is not sent; with an approver it is (one approval rule for the list and the button)', async () => {
+    const held = { intentDigest: 'sha256:r', predicted: 'Held', floor: { human: true, owners: ['payments'] }, question: 'Restore? Asked of: payments', verdicts: [] };
+    vi.spyOn(await import('../../data/api/delivery.ts'), 'readCaller').mockResolvedValue({ class: 'human', user: 'alice@example.com' } as never);
+    const team = vi.spyOn(api, 'fleetTeam').mockResolvedValue({ members: [{ identity: 'alice@example.com', email: 'alice@example.com' }] } as never);
+    const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }], held);
+    let d = await open('restore');
+    await settle(); await settle();
+    const send = () => d.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!;
+    expect(send().textContent).toBe('Ask for restore');
+    expect(send().disabled, 'nobody but the asker can approve: Ask stays off').toBe(true);
+    expect(d.querySelector('[data-nobody-approves]')!.textContent).toContain('no one else in team payments who can approve it');
+    closeDialog(); await settle();
+    team.mockResolvedValue({ members: [{ identity: 'sam@example.com', email: 'sam@example.com' }] } as never);
+    const { resetCore } = await import('../../data/core.ts'); resetCore();
+    d = await open('restore');
+    await settle(); await settle();
+    expect(d.querySelector('[data-nobody-approves]')).toBeNull();
+  });
+
   it('cold test 12 C9: opened with no environment chosen, it asks where first, reads nothing for any, and gives the reason the page gives', async () => {
     envs([{ environment: 'test', stage: 'payments-test' }, { environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
     vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments' } as never);
