@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // The page facts a second surface repeats (round 12, lane facts): a domain's
@@ -163,4 +164,75 @@ func laddersServices(in Input, s Scope) ([]string, bool, error) {
 	}
 	slices.Sort(rows)
 	return slices.Compact(rows), true, nil
+}
+
+func init() {
+	// RC06: each version of one service (object: its name) with its one state and where it runs, newest first:
+	// "<version>\t<state>\t<env,env>". running: a target reports it or a Stage applied it (a promotion delivered it);
+	// unpublished: it runs and no revision of it is published; next: published and newer than all that runs (with
+	// nothing running, the newest published); older: published, runs nowhere, older than what runs. The service page,
+	// Changes and the builder's run words read this one answer.
+	defs["service.versionStates"] = Def{Unit: "version", Scopes: []string{sObject}, rows: live(versionStates)}
+	liveKeys["service.versionStates"] = true
+}
+
+func versionStates(in Input, s Scope) ([]string, bool, error) {
+	sv, err := service(in.Q, s)
+	if err != nil {
+		return nil, false, err
+	}
+	published, err := serviceVersions(in.Q, s)
+	if err != nil {
+		return nil, false, err
+	}
+	snap, envs := in.Q.SnapshotForSerialization(), map[string][]string{}
+	runs := func(v, env string) {
+		if v != "" && !slices.Contains(envs[v], env) {
+			envs[v] = append(envs[v], env)
+		}
+	}
+	for _, tk := range sv.Targets {
+		if t := snap.Targets[tk]; t != nil {
+			if r := snap.Revisions[t.ContractRevision]; r != nil {
+				runs(r.Version, t.Environment)
+			}
+		}
+	}
+	if in.Live != nil && in.Live.Offers != nil {
+		if stages, err := in.Live.Offers(sv.Name); err == nil {
+			for _, st := range stages {
+				runs(st.Version, st.Environment)
+			}
+		}
+	}
+	all := slices.Clone(published)
+	for v := range envs {
+		if !slices.Contains(all, v) {
+			all = append(all, v)
+		}
+	}
+	slices.SortStableFunc(all, func(a, b string) int { return semver.Compare(b, a) })
+	top := ""
+	for _, v := range all {
+		if len(envs[v]) > 0 {
+			top = v
+			break
+		}
+	}
+	rows := make([]string, 0, len(all))
+	for i, v := range all {
+		state := "older"
+		switch {
+		case len(envs[v]) > 0 && slices.Contains(published, v):
+			state = "running"
+		case len(envs[v]) > 0:
+			state = "unpublished"
+		case top != "" && semver.Compare(v, top) > 0, top == "" && i == 0:
+			state = "next"
+		}
+		e := slices.DeleteFunc(slices.Clone(envs[v]), func(x string) bool { return x == "" })
+		slices.Sort(e)
+		rows = append(rows, v+"\t"+state+"\t"+strings.Join(e, ","))
+	}
+	return rows, true, nil
 }

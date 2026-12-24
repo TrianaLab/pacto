@@ -12,13 +12,13 @@ export const STATUS_PARTS = ['published', 'approved', 'delivered', 'observed', '
 
 // (R12, lane facts, RC06) the resolved record is the server's: pkg/facts status.perEnv answers one row per environment,
 // "<env>: published=OK delivered=Problem observed=Unknown conformant=OK", each part from its own fact (the registry's
-// revisions, the Stage's applied version, the version a target reports, its compliance). This module only reads it into
-// words; no caller assembles the facts. approved is not in the record: it is Can't tell until a decision record says.
+// revisions, the Stage's applied version, the version a target reports, its compliance; approved: the Stage applied it, or a
+// decision waits for a person to move it there). This module only reads it into words; no caller assembles the facts.
 const TRI: Record<string, Tri> = { OK: 'OK', Problem: 'Problem', Unknown: "Can't tell" };
 export function resolvedOf(row: string): Resolved {
   const [env, rest = ''] = row.split(': ');
   const part = (k: string): Tri => TRI[new RegExp(`\\b${k}=(\\w+)`).exec(rest)?.[1] ?? ''] ?? "Can't tell";
-  return { env, published: part('published'), approved: "Can't tell", delivered: part('delivered'), observed: part('observed'), conformant: part('conformant') };
+  return { env, published: part('published'), approved: part('approved'), delivered: part('delivered'), observed: part('observed'), conformant: part('conformant') };
 }
 // servedStatus: the served record of one environment from a status.perEnv fact, null while it is read or when Pacto reads
 // none for that environment

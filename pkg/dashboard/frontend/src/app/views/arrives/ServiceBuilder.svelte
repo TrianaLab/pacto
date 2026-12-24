@@ -1337,7 +1337,11 @@
   const liveOf = (n: CNode) => { const bl = backupLive(n); if (bl !== null) return bl; const r = runOf(n); if (r) return runPlate(r).live; const o = node(c, ownerOf(c, n.id) ?? '')?.name ?? ''; return n.kind === 'service' ? stages[n.name] || (n.name === model?.name && model.targets.some((t) => t.env === env) ? 'running' : '') : n.pub && !undeliveredOf(o) ? (stages[o] ? 'claimed' : '') : ''; };
   // where a published block of the service runs, from the same facts as the service page: a version published and not
   // delivered yet says so, and a service that runs elsewhere names where (cold test 2, B1)
-  const boxRuns = (n: CNode) => { const o = node(c, ownerOf(c, n.id) ?? '')?.name ?? 'its service'; const r = runOf(n); return r && runArrived(r) ? `${o} runs it in ${env}: ${r.words}` : boxRunWords({ owner: o, where: o === scope ? runsIn : [], undelivered: o === scope ? model?.undelivered ?? '' : '', live: !!liveOf(n), env }); };
+  // (RC06, R11-04) where the service runs, for a box's run words: the server's version states (pkg/facts
+  // service.versionStates: a target reports it or a Stage applied it), never a reading of the builder's own lists
+  const VS = $derived(scope ? fact('service.versionStates', { object: scope }, -1) : null);
+  const servedWhere = $derived(byEnvOrder([...new Set((VS?.rows ?? []).map((x) => x.split('\t')).filter(([, st]) => st === 'running' || st === 'unpublished').flatMap(([, , e]) => (e ? e.split(',') : [])))], envs.map((r) => r.name)));
+  const boxRuns = (n: CNode) => { const o = node(c, ownerOf(c, n.id) ?? '')?.name ?? 'its service'; const r = runOf(n); return r && runArrived(r) ? `${o} runs it in ${env}: ${r.words}` : boxRunWords({ owner: o, where: o === scope ? servedWhere : [], undelivered: o === scope ? model?.undelivered ?? '' : '', live: !!liveOf(n), env }); };
   const stOf = (n: CNode) => { const r = refusedOf(n); return r.length ? 'err' : n.pub ? (liveOf(n) ? 'ok' : 'wait') : 'draft'; };
 
   const selN = $derived(node(c, sel));

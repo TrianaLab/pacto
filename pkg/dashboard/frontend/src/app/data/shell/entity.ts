@@ -4,7 +4,7 @@ export { readTeams, readClusters, readEnvironments } from '../api/fleet.ts';
 export { readDataBox, storesOf, boxHref, statusLine, backupFindings, type Store, dataOfferings, dataSummary, waitsIn, dataClaims, boxesOf, routesOf, attachmentsOf, gatewayFacts, prereqsFor, type GatewayFacts, type RouteFacts } from '../api/databox.ts';
 export { loadFocus, resolve, type Claim, loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster, type EntityModel, type Prov, type Security, evidenceOf, type ClusterModel, type ContractModel, type ContributedModel, type DomainModel, type DomSide, type ExternalModel, targetParts, declareHref, type InferredModel, type OwnerModel, type PersonModel, type ServiceModel, envCounts, useTone, callersOf, serviceNames, certWord, type TargetModel, type Win } from '../api/entity.ts';
 export { requestResultHref } from '../api/offerings.ts';
-export { compareOf, loadHistory, type HistoryRead, serviceVersions, type VerRow } from '../api/changes.ts';
+export { compareOf, loadHistory, type HistoryRead, type VerRow } from '../api/changes.ts';
 export { load } from '../api/offline.ts';
 export { scanAge } from '../api/vulns.ts';
 export { runWord } from '../api/delivery.ts';

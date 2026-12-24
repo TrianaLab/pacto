@@ -182,11 +182,11 @@ func statusPerEnv(in Input, s Scope) ([]string, bool, error) {
 			ver = r.Version
 		}
 	}
-	type rec struct{ delivered, observed, conformant string }
+	type rec struct{ approved, delivered, observed, conformant string }
 	by := map[string]*rec{}
 	get := func(env string) *rec {
 		if by[env] == nil {
-			by[env] = &rec{"Unknown", "Unknown", "Unknown"}
+			by[env] = &rec{"Unknown", "Unknown", "Unknown", "Unknown"}
 		}
 		return by[env]
 	}
@@ -221,6 +221,20 @@ func statusPerEnv(in Input, s Scope) ([]string, bool, error) {
 			}
 		}
 	}
+	// approved: a Stage applied the version (its promotion passed every approval it asked) is OK; a decision that waits
+	// for a person to move it there is Problem (not approved yet); with neither Pacto cannot tell
+	for _, r := range by {
+		if r.delivered == "OK" {
+			r.approved = "OK"
+		}
+	}
+	if ds, known, _ := decisionsOf(in); known {
+		for _, d := range ds {
+			if d.Service == sv.Name && (ver == "" || d.Version == ver) && get(d.Environment).approved != "OK" {
+				get(d.Environment).approved = "Problem"
+			}
+		}
+	}
 	published := "Unknown"
 	if ver != "" {
 		published = tri(versions[ver])
@@ -235,7 +249,7 @@ func statusPerEnv(in Input, s Scope) ([]string, bool, error) {
 	rows := make([]string, len(envs))
 	for i, e := range envs {
 		r := by[e]
-		rows[i] = fmt.Sprintf("%s: published=%s delivered=%s observed=%s conformant=%s", e, published, r.delivered, r.observed, r.conformant)
+		rows[i] = fmt.Sprintf("%s: published=%s approved=%s delivered=%s observed=%s conformant=%s", e, published, r.approved, r.delivered, r.observed, r.conformant)
 	}
 	return rows, true, nil
 }

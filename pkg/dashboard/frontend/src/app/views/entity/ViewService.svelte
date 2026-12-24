@@ -5,7 +5,6 @@
 import { sourceTone } from '../../data/facts.ts';
   import Cli from '../../kit/Cli.svelte';
   import Versions from '../changes/Versions.svelte';
-  import { serviceVersions, type VerRow } from '../../data/shell/entity.ts';
   import { claimPhaseTone, previewSaid } from '../../data/status.ts';
   import { decLabel } from '../../kit/words.ts';
   import DataStores from './DataStores.svelte';
@@ -240,9 +239,6 @@ import { sourceTone } from '../../data/facts.ts';
   const tryHref = $derived(builderHref(pv0 ? { svc: m.name, preview: pv0.environment } : { svc: m.name, try: '1' }));
   const dels = $derived(svcDelItems(m.name, m.version, CF?.total ?? 0, m.claims.map((c) => ({ offering: c.offering, dep: c.provider })), undefined, m.revisions));
   const answer = $derived(`${factSaid(CF)}${m.hiddenConsumers ? ` (${m.hiddenConsumers} more hidden by your permissions)` : ''}, ${plural(F.deps, 'dependency', 'dependencies')}. ${m.status?.wd ? `${m.status.headline}. Select ✕ or ▲ for the cause.` : 'Every dimension checks out.'}`);
-  // V07 (RC06): the one versions list of the service, on its Overview
-  let vers = $state<VerRow[] | null>(null);
-  $effect(() => { const n = m.name; vers = null; void serviceVersions(n).then((r) => { if (n === m.name) vers = r; }, () => {}); });
 </script>
 
 <!-- the same scene in its Edit mode (#452 item 15, cold test 3 C1): the whole page, what it uses, what calls it and what it calls -->
@@ -264,7 +260,7 @@ import { sourceTone } from '../../data/facts.ts';
 {#if m.undelivered && next}<NextStep n={next} here="#/services/{enc}" />{/if}
 <div id="svc-todo"></div><TodoRail model={owners} probs={m.problems} of={{ name: m.name, scope: { service: m.name }, keep: (x) => x.svc === m.name }}>{#snippet drawing()}<div id="svc-map"><Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>{/snippet}</TodoRail>
 <!-- V07 (RC06): the one versions list, under the to-do rail and its drawing so 'Is it OK?' and Data stay above the fold (#600 M16 phase 7, cold test 12 C12) -->
-{#if vers}<Versions rows={vers} of={m.name} href={(v) => `#/services/${enc}/v/${encodeURIComponent(v)}`} more={`#/services/${enc}/contract`} />{/if}
+<Versions of={m.name} href={(v) => `#/services/${enc}/v/${encodeURIComponent(v)}`} more={`#/services/${enc}/contract`} />
 <div class="grid g2 svc-uses">
   <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more"><span {...figAttrs('service.uses', m.name)}>{factN(UF)}</span>{dataNames.length ? `, plus ${andList(dataNames)} under Data` : ''}</span>{#if mayEdit}{' '}<a class="linkb" href={useHref} data-svc-addres="1" title="Add a service it calls, a certificate or a route to {m.name} in its builder">Add a dependency</a>{/if}</h2>{#if stores === null}<p class="more" role="status" data-svc-uses-reading>Reading what {m.name} uses…</p>{:else if uses.length}<ul class="rows">{#each uses as u, i (`${u.href}|${i}`)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
   <section class="sec" aria-labelledby="s-by-h"><h2 class="h4" id="s-by-h">Is called by <span class="more"><span {...figAttrs('service.callers', m.name)}>{factN(CF)}</span>{m.hiddenConsumers ? ` and ${m.hiddenConsumers} hidden by your permissions` : ''}</span></h2>{#if callers.length}<p class="svc-by">{#each callers.slice(0, 8) as c, i (c.name)}{i ? ' · ' : ''}<a href={detailHref('svc', c.name)} data-svc-caller={c.name}>{c.name}</a>{#if c.how}{' '}<span class="more">({c.how})</span>{/if}{/each}{#if (CF?.total ?? 0) > 8} · {factMore(CF, 8)} more{/if}</p><p class="more"><a href="#svc-map" data-svc-seemap>See them in the drawing</a></p>{:else}<p class="more">No service calls {m.name}.</p>{/if}</section>
