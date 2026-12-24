@@ -594,6 +594,18 @@ export function edPending(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
   const held = new Set(edDiff(m, a));
   return edDiff(m, d).filter((t) => !held.has(t));
 }
+// the state of the draft an ask already holds, null when nothing was asked
+export const edAskedDraft = (): EdDraft | null => edRead()?.asked ?? null;
+// R10-07 (RC46): what the draft writes outside the platform map document (where an environment runs, its placements and
+// the gate checks it sets), each with the object it changes, so the one review counts and says them beside docChanges
+export function edExtras(m: NonNullable<PlatformMap>, d: EdDraft): { text: string; of: string }[] {
+  const out: { text: string; of: string }[] = [];
+  d.envs.forEach((e) => { const of = `environment:${slugName(e.name)}`; if (e.sel) out.push({ text: `${e.name} runs on ${e.sel}`, of }); if (e.off) out.push({ text: `${e.name} runs on the environment offering ${e.off}`, of });
+    (e.place ?? []).forEach((p) => out.push({ text: `Place ${e.name} on cluster ${p.cluster}${p.ns ? `, namespace ${p.ns}` : ''}`, of: `placement:${p.name}` })); (e.unplace ?? []).forEach((n) => out.push({ text: `Remove placement ${n}`, of: `placement:${n}` })); });
+  const added = new Set(d.ladders.flatMap((l) => Object.values(l.gates ?? {}).flat()));
+  Object.entries(d.pol ?? {}).forEach(([n, v]) => { if (!added.has(n) || m.blocks?.[n]) out.push({ text: `${m.blocks?.[n] ? 'Change' : 'Set'} the ${gateName(String(v.type ?? n)).toLowerCase()} check ${n}`, of: `policy:${n}` }); });
+  return out;
+}
 // An ask holds draft d: it stays the draft the next edit and ask build on, with nothing left unsaved.
 export const edAsked = (d: EdDraft) => { const r = edRead(); edWrite({ draft: d, from: r?.from ?? edBase ?? d, asked: d }); };
 // A new ladder in the draft, the + New ladder (Build map and Environments alike): ladder-<n> over the first two
