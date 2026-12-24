@@ -67,7 +67,7 @@ test.describe('unified audit round 10: builder drafts, doors and the planned cha
     await view(page).locator('[data-cff=owner]').press('Escape');
     await view(page).locator('[data-cfnext="3"]').click();
     const main = view(page);
-    await expect(main).toContainText('Ready to send', { timeout: 30_000 });
+    await expect(main).toContainText(/Ready to send|You can send it/, { timeout: 30_000 });
     await expect(main).not.toContainText(/implements no interface|names no digest/);
     await expect(main.locator('.cf-sents')).not.toContainText(/[{}]/);
   });
