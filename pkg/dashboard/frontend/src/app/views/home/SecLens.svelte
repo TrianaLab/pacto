@@ -19,7 +19,9 @@
   const FA = $derived(fact('security.advisories', homeScope(), 0));
   const FE = $derived(fact('security.exceptions', homeScope(), 0));
   const E = $derived((V.exceptions ?? []).filter((e) => !exc || (exc === 'soon' ? days(e.expires) <= SOON : e.service === exc)));
-  const nSoon = $derived(heldFigure('security.expiringSoon', (V.exceptions ?? []).filter((e) => days(e.expires) <= SOON)).total);
+  // the exceptions that expire within 7 days: the served fact (pkg/facts security.expiringSoon), never a count of the list read here
+  const FS = $derived(fact('security.expiringSoon', homeScope(), 0));
+  const nSoon = $derived(FS?.known ? FS.total : 0);
   const vHref = (id: string, o: Record<string, string> = {}) => withQ('#/vulnerabilities/' + encodeURIComponent(id), o);
   const fHref = (v: string) => withQ(base, { exc: v });
 </script>

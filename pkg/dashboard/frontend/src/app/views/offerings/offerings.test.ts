@@ -22,7 +22,7 @@ const { route } = await import('../../router.ts');
 const { default: CanonEdit } = await import('../arrives/CanonEdit.svelte');
 import type { Catalog, Off } from '../../data/api/offerings.ts';
 import { GP_IS } from '../arrives/arrives.ts';
-import { serveFacts, settle } from '../../data/facts.testkit.ts';
+import { serveFacts } from '../../data/facts.testkit.ts';
 const { shapeOf, requestEdit, inputSchemaOf } = await import('../../data/api/offerings.ts');
 
 const settle = async () => { for (let i = 0; i < 6; i++) { await new Promise((r) => setTimeout(r)); await tick(); } flushSync(); };

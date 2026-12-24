@@ -117,14 +117,22 @@ func (q *Query) securityWalk(now time.Time, keep map[ServiceKey]bool) securityWa
 // (nil: every one), the open advisories by ID, the services that carry one by
 // name and the exceptions in force (service and advisory), each sorted,
 // never bounded; judged is false when no running revision has evidence read.
-func (q *Query) SecurityRows(now time.Time, keep map[ServiceKey]bool) (advisories, carriers, exceptions []string, judged bool) {
+func (q *Query) SecurityRows(now time.Time, keep map[ServiceKey]bool) (advisories, carriers, exceptions, expiring []string, judged bool) {
 	w := q.securityWalk(now, keep)
-	for k := range w.excs {
+	for k, e := range w.excs {
 		exceptions = append(exceptions, k)
+		if e.Expires.Sub(now) <= ExceptionExpiresSoon {
+			expiring = append(expiring, k)
+		}
 	}
 	slices.Sort(exceptions)
-	return slices.Sorted(maps.Keys(w.byID)), slices.Sorted(maps.Keys(w.carriers)), exceptions, len(w.judged) > 0
+	slices.Sort(expiring)
+	return slices.Sorted(maps.Keys(w.byID)), slices.Sorted(maps.Keys(w.carriers)), exceptions, expiring, len(w.judged) > 0
 }
+
+// ExceptionExpiresSoon is how close an exception's expiry is before it
+// expires soon (the security lens's Expiring soon and the fact security.expiringSoon).
+const ExceptionExpiresSoon = 7 * 24 * time.Hour
 
 // overviewSecurity reads the open findings of every revision a target runs.
 // Nil when no running revision has evidence read.

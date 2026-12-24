@@ -3,6 +3,7 @@ import { mount, unmount, flushSync } from 'svelte';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import SecLens from './SecLens.svelte';
+import { serveFacts, settle } from '../../data/facts.testkit.ts';
 
 // #600 M15l: the Security lens lists every open advisory and the exceptions in force (the soonest to expire first), and
 // its toggle promises only what the map does.
@@ -22,8 +23,11 @@ describe('the Security lens lists (M15l)', () => {
     expect(b.querySelector('[data-secadv="CVE-2026-1"]')!.textContent).toContain('in jsonkit');
     expect(b.querySelector('[data-secadv="CVE-2026-2"]')!.textContent).toContain('production unknown');
   });
-  it('lists the exceptions in force, each opening its own exception, and filters the ones that expire soon or one service', () => {
+  it('lists the exceptions in force, each opening its own exception, and filters the ones that expire soon or one service', async () => {
+    // how many expire soon is the served fact (pkg/facts security.expiringSoon), as the Go handler answers it
+    serveFacts({ 'security.expiringSoon': { total: 1, known: true, rows: ['pay|CVE-2026-3'], unit: 'exception' }, 'security.exceptions': { total: 2, known: true, rows: [], unit: 'exception' } });
     let b = draw();
+    await settle();
     expect(b.querySelector('#sec-exc-h')!.textContent).toContain('1 expires within 7 days');
     expect(b.querySelector('[data-secexc="pay"] a')!.getAttribute('href')).toBe('#/vulnerabilities/CVE-2026-3?do=exception&exc=update%3Apay');
     expect(b.querySelector('[data-secexc="pay"]')!.textContent).toContain('expires 2026-12-03 (in 2 days)');

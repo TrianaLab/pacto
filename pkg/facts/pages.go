@@ -2,6 +2,7 @@ package facts
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -89,4 +90,46 @@ func serviceVersions(q *fleet.Query, s Scope) ([]string, error) {
 		}
 	}
 	return rows, nil
+}
+
+func init() {
+	obj := []string{sObject}
+	// the outside systems in scope no declared contract claims (Home's External systems fold, its Unclaimed tab)
+	defs["externals.unclaimed"] = Def{Unit: "outside system", Scopes: viewScopes, rows: count(externalsUnclaimed)}
+	// the Stages of one service (object: its name): a drill's and its page's delivery
+	defs["service.stages"] = Def{Unit: "Stage", Scopes: obj, rows: live(func(in Input, s Scope) ([]string, bool, error) {
+		return stagesWhere(func(Stage) bool { return true })(in, Scope{Service: s.Object})
+	})}
+	// the ladders that share one step (object: <from>><to>), as the platform map orders them
+	defs["step.ladders"] = Def{Unit: "ladder", Scopes: obj, rows: live(stepLadders)}
+	liveKeys["service.stages"], liveKeys["step.ladders"] = true, true
+}
+
+// externalsUnclaimed is services.external's rows that no declared contract claims.
+func externalsUnclaimed(q *fleet.Query, s Scope) ([]string, error) {
+	all, err := servicesExternal(q, s)
+	snap := q.SnapshotForSerialization()
+	return slices.DeleteFunc(all, func(k string) bool { e := snap.Externals[fleet.ExternalKey(k)]; return e == nil || e.Claim != nil }), err
+}
+
+// stepLadders is the ladders whose path takes the step from one environment straight into the next.
+func stepLadders(in Input, s Scope) ([]string, bool, error) {
+	from, to, ok := strings.Cut(s.Object, ">")
+	if !ok {
+		return nil, false, &Error{"step.ladders names one step as <from>><to>"}
+	}
+	pm, known, err := platformMap(in)
+	if pm == nil {
+		return nil, known, err
+	}
+	var rows []string
+	for _, l := range pm.Ladders {
+		for i := 1; i < len(l.Path); i++ {
+			if l.Path[i-1] == from && l.Path[i] == to {
+				rows = append(rows, l.Name)
+				break
+			}
+		}
+	}
+	return rows, true, nil
 }

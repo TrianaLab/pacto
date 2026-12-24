@@ -109,7 +109,7 @@ func ScopesOf(t testing.TB, q *fleet.Query, n int) Scopes {
 	for _, k := range []string{"step.held", "person.actions", "person.refused"} {
 		sc.Objects[k] = steps
 	}
-	adv, _, _, _ := q.SecurityRows(q.ProductMeta().AsOf, nil)
+	adv, _, _, _, _ := q.SecurityRows(q.ProductMeta().AsOf, nil)
 	sc.Objects["cve.consumers"] = adv[:min(n, len(adv))]
 	if pm := snap.PlatformMap; pm != nil {
 		for _, e := range pm.Environments[:min(n, len(pm.Environments))] {

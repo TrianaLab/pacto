@@ -127,9 +127,11 @@ var defs = map[string]Def{
 	"security.advisories": {Unit: "advisory", Scopes: viewScopes, rows: security(0)},
 	"security.carriers":   {Unit: "service", Scopes: viewScopes, rows: security(1)},
 	"security.exceptions": {Unit: "exception", Scopes: viewScopes, rows: security(2)},
-	"todo.repositories":   {Unit: "repository", Scopes: viewScopes, rows: count(repositoriesInScope)},
-	"clusters.fleet":      {Unit: "cluster", Scopes: nil, rows: count(clustersAll)},
-	"fleet.status":        {Unit: "item", Scopes: nil, rows: count(statusItems)},
+	// the exceptions in force that expire within fleet.ExceptionExpiresSoon (the security lens's Expiring soon)
+	"security.expiringSoon": {Unit: "exception", Scopes: viewScopes, rows: security(3)},
+	"todo.repositories":     {Unit: "repository", Scopes: viewScopes, rows: count(repositoriesInScope)},
+	"clusters.fleet":        {Unit: "cluster", Scopes: nil, rows: count(clustersAll)},
+	"fleet.status":          {Unit: "item", Scopes: nil, rows: count(statusItems)},
 	// metrics (RC13): one windowed, scoped definition each over the run records
 	"metric.promotions":     {Unit: "promotion", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("promotions")},
 	"metric.leadTime":       {Unit: "promotion", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("leadTime")},
@@ -452,7 +454,7 @@ func clusterServices(q *fleet.Query, s Scope) ([]string, error) {
 }
 
 // security lists one of the security populations (0 advisories, 1 carriers,
-// 2 exceptions) over the running revisions of the services in scope; unknown
+// 2 exceptions, 3 those expiring soon) over the running revisions of the services in scope; unknown
 // when no running revision has vulnerability evidence read.
 func security(which int) func(Input, Scope) ([]string, *float64, bool, error) {
 	return func(in Input, s Scope) ([]string, *float64, bool, error) {
@@ -469,12 +471,12 @@ func security(which int) func(Input, Scope) ([]string, *float64, bool, error) {
 		}
 		// one walk of the running revisions answers the three populations: memoized per snapshot and scope
 		type walk struct {
-			rows   [3][]string
+			rows   [4][]string
 			judged bool
 		}
 		w := in.Q.Memo("security\x00"+s.key(), func() any {
-			adv, car, exc, judged := in.Q.SecurityRows(in.Q.ProductMeta().AsOf, keep)
-			return walk{[3][]string{adv, car, exc}, judged}
+			adv, car, exc, soon, judged := in.Q.SecurityRows(in.Q.ProductMeta().AsOf, keep)
+			return walk{[4][]string{adv, car, exc, soon}, judged}
 		}).(walk)
 		return slices.Clone(w.rows[which]), nil, w.judged, nil
 	}
