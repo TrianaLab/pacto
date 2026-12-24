@@ -8,7 +8,8 @@
   // happens after Approve and the machine strings under Details. Approve, Reject and Withdraw go through the kit's
   // confirm and undo window; the apiserver decides, and a person-only refusal opens the prompt that prepares it.
   import Crumb from '../../kit/Crumb.svelte';
-  import { localStamp, withQ, decisionHref } from '../../kit/kit.ts';
+  import { localStamp, decisionHref } from '../../kit/kit.ts';
+  import { objectAuditHref } from '../../data/ax/events.ts';
   import PageHeader from '../../PageHeader.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Station from '../../kit/Station.svelte';
@@ -30,8 +31,8 @@
   // cold test 16 C4: the gates' heading follows the decision's state, never the confirm step's words after it is decided
   const GATES_SUB: Record<DecisionM['st'], string> = { waiting: 'the same list appears in the confirm step', moving: 'as Pacto checks them while it moves', done: 'as they stood when it moved', failed: 'as they stood when it ended' };
   const hhmm = $derived(D ? localStamp(D.asOf).slice(11) : '');
-  // every record about the service: the approval and the publish that led to it (a publish names no environment)
-  const audit = $derived(D ? withQ('#/audit', { q: D.svc }) : '#/audit');
+  // R10-09 (RC33): the exact object's records in this environment, the decision's own among them (never a free-text search)
+  const audit = $derived(D ? objectAuditHref(D.svc, { env: D.env }) : '#/audit');
   // an operation is immutable once proposed (#600 M13c2): to change one, withdraw it and ask again; the service's day-2
   // dialog of the same type opens for the new request, on its Stage page (operations live there only, #600 M16 phase 7),
   // which supersedes the withdrawn one

@@ -28,6 +28,17 @@ type demoDrafts struct {
 	drafts []blockdraft.Draft
 	// asks counts the asks ever kept, so an id is never reused.
 	asks int
+	// tab records each ask sent and each draft withdrawn in the Audit log through the one recorder (R10-09: the sent
+	// Argo CD draft was absent from the log); a published draft is recorded by its publish
+	tab *tabPublished
+}
+
+// recorded passes a draft's write to the tab's one recorder: an ask sent, a draft withdrawn.
+func (s *demoDrafts) recorded(d blockdraft.Draft, who, action string) error {
+	if s.tab == nil || s.tab.onDraft == nil {
+		return nil
+	}
+	return s.tab.onDraft(d, who, action)
 }
 
 var (
@@ -42,13 +53,13 @@ func newDemoDrafts(w demoBlockWriter) *demoDrafts {
 	c := block.Change{Kind: block.KindOffering, Name: demoXBucket.slug, Version: "0.1.0", Owner: "team-storage", Start: &block.Start{Inferred: &from}}
 	p, _, err := w.PlanPending(nil, c)
 	if err != nil {
-		return &demoDrafts{}
+		return &demoDrafts{tab: w.tab}
 	}
 	at := demoNow().Add(-40 * time.Minute)
 	exp := at.Add(7 * 24 * time.Hour)
 	d := blockdraft.Draft{ID: fmt.Sprintf("%d-%s", exp.Unix(), strings.TrimPrefix(p.IntentDigest, "sha256:")[:12]), Kind: c.Kind, Name: c.Name, Change: c,
 		IntentDigest: p.IntentDigest, Author: demoDraftAgent, AuthorSource: "reviewed", ActorClass: "agent", CreatedAt: at, ExpiresAt: exp}
-	return &demoDrafts{drafts: []blockdraft.Draft{d}}
+	return &demoDrafts{drafts: []blockdraft.Draft{d}, tab: w.tab}
 }
 
 // List is every pending draft, newest first.
@@ -69,13 +80,17 @@ func (s *demoDrafts) Get(_ context.Context, id string) (blockdraft.Draft, error)
 }
 
 // Close takes the draft id off the pending list, published or withdrawn.
-func (s *demoDrafts) Close(_ context.Context, id, _, _, _ string) error {
+func (s *demoDrafts) Close(_ context.Context, id, state, by, _ string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	n := len(s.drafts)
-	s.drafts = slices.DeleteFunc(s.drafts, func(d blockdraft.Draft) bool { return d.ID == id })
-	if len(s.drafts) == n {
+	i := slices.IndexFunc(s.drafts, func(d blockdraft.Draft) bool { return d.ID == id })
+	if i < 0 {
 		return blockdraft.NotPending(id)
+	}
+	d := s.drafts[i]
+	s.drafts = slices.Delete(s.drafts, i, i+1)
+	if state == blockdraft.StateWithdrawn {
+		return s.recorded(d, by, "withdrew the draft of")
 	}
 	return nil
 }
@@ -92,7 +107,7 @@ func (s *demoDrafts) Put(_ context.Context, d blockdraft.Draft) (blockdraft.Draf
 	s.asks++
 	d.ID = fmt.Sprintf("%d-ask-%d", d.ExpiresAt.Unix(), s.asks)
 	s.drafts = append([]blockdraft.Draft{d}, s.drafts...)
-	return d, nil
+	return d, s.recorded(d, d.Author, "asked for a change to")
 }
 
 // Replace keeps d as the pending draft id's new content, its id, author,

@@ -8,7 +8,8 @@
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import NotFound from '../../kit/NotFound.svelte';
-  import { detailHref, withQ } from '../../kit/kit.ts';
+  import { detailHref } from '../../kit/kit.ts';
+  import { objectAuditHref } from '../../data/ax/events.ts';
   import { REQUEST_STATES, requestAt, producesSecret, familyOf, type RequestStatus, boxesOf, routesOf, loadIso } from '../../data/flows/reads.ts';
   import type { Route } from '../../router.ts';
   import { routeWords } from '../arrives/canvas.ts';
@@ -55,5 +56,5 @@
   <div data-rq-status><ol class="del-steps rq-steps" aria-label="Request" data-rq-at={REQUEST_STATES[at]}>{#each REQUEST_STATES as s, i (s)}<li aria-current={i === at ? 'step' : undefined} class={i < at ? 'done' : ''}>{s}</li>{/each}</ol>
   <dl class="kv rq-facts">{#each rows as p, i (i)}{#if p?.environment}<dt>Environment</dt><dd>{p.environment}</dd>{/if}<dt>Name</dt><dd class:mono={!!p?.externalRef} data-rq-name>{p?.externalRef || 'unknown until the provider creates it'}</dd>{#if secret}<dt>Secret</dt><dd class:mono={!!p?.secret} data-rq-secret>{p?.secret || 'unknown until the provider reports it'}</dd>{/if}{/each}{#if version}<dt>Revision</dt><dd>version {version} of {possessive(svc)} contract</dd>{/if}</dl></div>
   {#each addr as a (a)}<p data-rq-route>{a}</p>{/each}
-  <p class="actions"><a class="btn primary" href={detailHref('svc', svc)} data-rq-open="1">Open {svc}</a><a class="btn" href={withQ('#/audit', { q: svc })} data-rq-audit="1">See in Audit log</a></p>
+  <p class="actions"><a class="btn primary" href={detailHref('svc', svc)} data-rq-open="1">Open {svc}</a><a class="btn" href={objectAuditHref(svc, { digest: ref.match(/@(sha256:[0-9a-f]+)/)?.[1] })} data-rq-audit="1">See in Audit log</a></p>
 {/if}

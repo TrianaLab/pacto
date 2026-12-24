@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -63,6 +64,8 @@ type demoDeclarer struct {
 	// claimed refolds the fleet with every claimed revision of the tab; nil
 	// leaves the fleet as it is.
 	claimed func([]fleet.RawRevision) error
+	// wrote records each accept in the Audit log (storyWorld.wrote, R10-09); nil records nothing.
+	wrote func(demoWrite) error
 }
 
 // demoDraft is one saved draft: its tag, the ranges it requests, whom it
@@ -185,6 +188,35 @@ func (d *demoDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, in das
 // draft-<n>, unless the newest draft is this one again; a person signs a
 // workload's declaration (sign) and anyone withdraws a draft (withdraw).
 func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput) (*dashboard.DeclareAcceptAnswer, error) {
+	ans, err := d.accept(r, w, in)
+	if err != nil || ans == nil || ans.Refusal != nil || d.wrote == nil {
+		return ans, err
+	}
+	return ans, d.wrote(acceptWrite(d.who(r), w, in, ans))
+}
+
+// acceptWrite is the one Audit log record an accept answered (R10-09, RC33): a claim, a declaration or an accepted
+// offering signed, a draft saved or withdrawn, about the object its reference names at the version and digest it wrote
+// (the Stripe ownership publish recorded nothing).
+func acceptWrite(who string, w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput, ans *dashboard.DeclareAcceptAnswer) demoWrite {
+	repo, digest, _ := strings.Cut(ans.Published, "@")
+	e := demoWrite{who: who, object: cmp.Or(path.Base(repo), w.Name), version: ans.Tag, digest: digest, action: "published", repo: "declared/" + cmp.Or(path.Base(repo), w.Name)}
+	if _, ok := fleet.ParseExternalSubject(w.Key); ok {
+		e.action = "claimed"
+	}
+	switch {
+	case in.Mode == "withdraw":
+		e.action, e.object = "withdrew the draft", w.Name
+	case ans.Draft:
+		e.action = "saved a draft of"
+	}
+	if e.digest == "" {
+		e.digest = auditDemoDigest(w.Key + "#" + ans.Tag + "#" + e.action)
+	}
+	return e
+}
+
+func (d *demoDeclarer) accept(r *http.Request, w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput) (*dashboard.DeclareAcceptAnswer, error) {
 	if id, ok := fleet.ParseExternalSubject(w.Key); ok {
 		return d.acceptClaim(d.who(r), id, in)
 	}

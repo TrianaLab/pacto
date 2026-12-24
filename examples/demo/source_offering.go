@@ -570,10 +570,27 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 		return block.Ref{}, false, refusal.New(refusal.PlanStale, "intentDigest", "the change moved since the plan you reviewed (now "+now.IntentDigest+"): plan it again")
 	}
 	if w.person(r) {
-		return w.publishAs(w.who(r), now)
+		return w.personPublish(w.who(r), now)
 	}
 	ref, err := w.k.Publish(reqContext(r), now, block.Approval{ChangeSet: changeSet})
+	if err == nil { // an agent's publish is a draft it sent: the Audit log names it as proposed (R10-09)
+		who := ""
+		if w.who != nil {
+			who = w.who(r)
+		}
+		ref, err = w.tab.wrote(who, now, ref, true)
+	}
 	return ref, true, err
+}
+
+// personPublish is publishAs and its one Audit log record (R10-09, RC33): every publish a person signs passes here.
+func (w demoBlockWriter) personPublish(who string, now block.Plan) (block.Ref, bool, error) {
+	ref, draft, err := w.publishAs(who, now)
+	if err != nil {
+		return ref, draft, err
+	}
+	ref, err = w.tab.wrote(who, now, ref, draft)
+	return ref, draft, err
 }
 
 // publishAs publishes the plan now a person who signed: a ladder or gate

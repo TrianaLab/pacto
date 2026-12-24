@@ -106,20 +106,21 @@ export function offends(f: string, s: string): Rule[] {
 
 // The lane that owns a file (unified audit round 10 split, S0). sources: the facts lane (this file's owner, the count
 // registry's figure and record parts: Fig, Num, Metrics, Spark, Waffle, Treemap, the pagers, Timeline and the Audit parts),
-// views/ops/** but the connect forms, and the cluster page; flows: the connect and add-cluster forms, offerings, the
-// delivery decision, environment create, the external page and the flow parts of kit/; ax: views/delivery, views/changes,
+// views/ops/** but the connect forms and the Audit log, and the cluster page; flows (round 11 migration): the connect and
+// add-cluster forms, the Audit log (views/ops/ViewAudit and Aud*, kit Timeline, AuditSection, AudRow, ChainOne), offerings,
+// the delivery decision and ActionConfirm, environment create, the external page, AgentsDialog and the flow parts of kit/; ax: views/delivery, views/changes,
 // the target and contract pages and the agent prompts; builder: views/arrives (the builder, Build and the Build pages),
 // iso/ and the pending drafts strip; shell: every other file (the frame, palette, Home, entity pages, map, kit/).
 // A lane adds new selectors only under data/<lane>/; data/ itself is outside this check.
 export type { Lane };
 export const LANES: readonly Lane[] = ['sources', 'shell', 'builder', 'flows', 'ax'];
-const SOURCES_KIT = /^kit\/(Fig|Num|Metrics|homeFigs|Spark|Waffle|Treemap|PagedList|Pager|CursorPager|Timeline|TimelineFilters|AuditSection|AudRow|ChainOne)\./;
-const FLOWS_OPS = /^views\/ops\/(ViewAddCluster|ViewConnect|SrcSetup)\./;
-const FLOWS_ONE = new Set(['views/delivery/DlvDecision.svelte', 'views/delivery/EnvCreate.svelte', 'views/entity/ViewExternal.svelte', 'kit/validation.ts']);
-const FLOWS_KIT = /^kit\/(ChangeFlow|Declare|FixFlow|SetupPanel|propose|declareFlow)\./;
+const SOURCES_KIT = /^kit\/(Fig|Num|Metrics|homeFigs|Spark|Waffle|Treemap|PagedList|Pager|CursorPager)\./;
+const FLOWS_OPS = /^views\/ops\/(ViewAddCluster|ViewConnect|SrcSetup|ViewAudit|AudCard|AudChain|AudSaved|AudStrip)\./;
+const FLOWS_ONE = new Set(['views/delivery/DlvDecision.svelte', 'views/delivery/EnvCreate.svelte', 'views/entity/ViewExternal.svelte', 'kit/validation.ts', 'AgentsDialog.svelte']);
+const FLOWS_KIT = /^kit\/(ChangeFlow|ChangeSum|Declare|FixFlow|SetupPanel|propose|declareFlow|post|ActionConfirm|Timeline|TimelineFilters|AuditSection|AudRow|ChainOne|agentEntry|agentGuard)\./;
 const AX_ONE = new Set(['views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts', 'kit/LogView.svelte']);
 export function laneOf(f: string): Lane {
-  if (FLOWS_OPS.test(f)) return 'flows';
+  if (FLOWS_OPS.test(f) || FLOWS_KIT.test(f)) return 'flows';
   if (SOURCES_KIT.test(f) || f.startsWith('views/ops/') || f === 'views/entity/ViewCluster.svelte') return 'sources';
   if (FLOWS_ONE.has(f) || f.startsWith('views/offerings/') || FLOWS_KIT.test(f)) return 'flows';
   if (AX_ONE.has(f) || f.startsWith('views/delivery/') || f.startsWith('views/changes/')) return 'ax';
@@ -248,8 +249,9 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)',
     expect(offends('views/x/A.svelte', '{#await readX() then v}{v.n}{/await}')).toContain('await');
     expect(offends('kit/Waiting.svelte', '{#await p}{/await}')).not.toContain('await');
   });
-  it('laneOf names the lane of each directory (round 10 split)', () => {
-    expect(['kit/Fig.svelte', 'kit/Num.svelte', 'kit/Metrics.svelte', 'kit/homeFigs.ts', 'kit/Spark.svelte', 'kit/Waffle.svelte', 'kit/Treemap.svelte', 'kit/PagedList.svelte', 'kit/Pager.svelte', 'kit/CursorPager.svelte', 'kit/Timeline.svelte', 'kit/TimelineFilters.svelte', 'kit/AuditSection.svelte', 'kit/AudRow.svelte', 'kit/ChainOne.svelte', 'views/ops/ViewAudit.svelte', 'views/ops/SrcHub.svelte', 'views/ops/ops.ts', 'views/ops/ViewRuns.svelte', 'views/entity/ViewCluster.svelte'].map(laneOf)).toEqual(Array(20).fill('sources'));
+  it('laneOf names the lane of each directory (round 10 split, round 11 migration of the Audit log to flows)', () => {
+    expect(['kit/Fig.svelte', 'kit/Num.svelte', 'kit/Metrics.svelte', 'kit/homeFigs.ts', 'kit/Spark.svelte', 'kit/Waffle.svelte', 'kit/Treemap.svelte', 'kit/PagedList.svelte', 'kit/Pager.svelte', 'kit/CursorPager.svelte', 'views/ops/SrcHub.svelte', 'views/ops/ops.ts', 'views/ops/ViewRuns.svelte', 'views/entity/ViewCluster.svelte'].map(laneOf)).toEqual(Array(14).fill('sources'));
+    expect(['kit/Timeline.svelte', 'kit/TimelineFilters.svelte', 'kit/AuditSection.svelte', 'kit/AudRow.svelte', 'kit/ChainOne.svelte', 'kit/ActionConfirm.svelte', 'kit/agentGuard.ts', 'views/ops/ViewAudit.svelte', 'views/ops/AudSaved.svelte', 'AgentsDialog.svelte'].map(laneOf)).toEqual(Array(10).fill('flows'));
     expect(['main.ts', 'Frame.svelte', 'Root.svelte', 'kit/acting.ts', 'kit/Empty.svelte', 'views/home/ViewHome.svelte', 'views/entity/ViewService.svelte', 'views/entity/ViewDataBox.svelte', 'PageHeader.svelte', 'map/FleetMap.svelte', 'map/focus.svelte.ts'].map(laneOf)).toEqual(Array(11).fill('shell'));
     expect(['views/changes/ViewChanges.svelte', 'views/delivery/ViewStage.svelte', 'views/delivery/DlvHistoryView.svelte', 'views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts', 'kit/LogView.svelte'].map(laneOf)).toEqual(Array(7).fill('ax'));
     expect(['views/offerings/ViewOffering.svelte', 'views/ops/ViewAddCluster.svelte', 'views/ops/ViewConnect.svelte', 'views/ops/SrcSetup.svelte', 'views/delivery/DlvDecision.svelte', 'views/delivery/EnvCreate.svelte', 'views/entity/ViewExternal.svelte', 'kit/validation.ts', 'kit/ChangeFlow.svelte'].map(laneOf)).toEqual(Array(9).fill('flows'));

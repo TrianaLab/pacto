@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/diff"
@@ -80,7 +81,7 @@ const storyAuditRegistry = "demo.pacto.local/"
 // storyWorld replays the story's requests. done counts the requests run.
 type storyWorld struct {
 	done     int
-	excepts  int // the exceptions a person recorded in the tab (personExcepted)
+	writes   int // the writes a person or an agent recorded in the tab under a tag of their own (wrote)
 	boot     time.Time
 	last     time.Time    // the newest record's time
 	src      *EmbedSource // the published bundles: baselines and offerings
@@ -239,55 +240,129 @@ func (w *storyWorld) recordAs(actor, service, tag, kind, action, subject, code s
 	return d, w.audit.append(storyAuditRegistry+service, tag, d, verdict)
 }
 
-// personPublished records who's publish of rev in the Audit log: "alice
-// published payments-service 2.2.1", by the digest the dashboard's See in
-// Audit log asks for. A world with no story (a generated fleet) records
-// nothing.
+// demoWrite is what one write did, as its Audit log record names it (R10-09, RC33): who did action to the exact object, at
+// the revision the write answered (its version and digest), in the environment it names, if any.
+type demoWrite struct {
+	who, object, version, digest, action, env string
+	// repo is the repository under the story's registry the record is tagged in; empty is the object's own, where a
+	// publish is tagged by its version
+	repo string
+	kind string
+}
+
+// wrote is the one record every write the tab serves leaves in the Audit log (R10-09, RC33): a publish, a draft sent,
+// an exception, a retire, a claim. It names the exact object and the revision the write answered, by the digest the
+// dashboard's "See in Audit log" asks for (objectAuditHref). A digest already recorded records nothing, so a write the
+// tab records twice reads once. A world with no story (a generated fleet) records nothing.
+func (w *storyWorld) wrote(e demoWrite) error {
+	if w == nil {
+		return nil
+	}
+	if _, done := w.audit.verdicts[e.digest]; done && e.digest != "" {
+		return nil
+	}
+	repo, tag := storyAuditRegistry+cmp.Or(e.repo, e.object), e.version
+	if e.repo != "" || e.action != "published" {
+		w.writes++ // a tag per write, so a later record never replaces an earlier one
+		tag = cmp.Or(e.version, "0.0.0") + "-" + strings.Fields(e.action)[0] + "-" + strconv.Itoa(w.writes)
+	}
+	d := auditDemoDesc(repo, tag, cmp.Or(e.kind, auditContract), e.action, e.who, e.object, "", w.stamp(writeNow()))
+	if e.digest != "" {
+		d.Digest = e.digest
+	}
+	if e.env != "" {
+		d.Annotations[ociindex.AnnEnvironment] = e.env
+	}
+	return w.audit.append(repo, tag, d, auditlog.VerdictVerified)
+}
+
+// personPublished records who's publish of rev in the Audit log: "alice published payments-service 2.2.1", by the digest
+// the dashboard's See in Audit log asks for.
 func (w *storyWorld) personPublished(who string, rev fleet.RawRevision) error {
 	if w == nil || rev.Bundle == nil || rev.Bundle.Contract == nil {
 		return nil
 	}
-	svc, v := rev.Bundle.Contract.Service.Name, rev.Bundle.Contract.Service.Version
-	d := auditDemoDesc(storyAuditRegistry+svc, v, auditContract, "published", who, svc, "", w.stamp(writeNow()))
-	d.Digest = rev.Digest
-	return w.audit.append(storyAuditRegistry+svc, v, d, auditlog.VerdictVerified)
+	c := rev.Bundle.Contract.Service
+	return w.wrote(demoWrite{who: who, object: c.Name, version: c.Version, digest: rev.Digest, action: "published"})
 }
 
-// personRetired records in the Audit log that who retired service's
-// version: "alice retired refund-notifier 0.1.0", or "alice removed
-// refund-notifier 0.1.0" when it was the last version, the word the Remove
-// service dialog uses (kit/del.ts, cold test 5 M10). The record goes in a
-// repository of the service's retirements, tagged by the version, as a
-// decision does: under the version's own tag it would replace the publish
-// record, and the Audit log's index, which already read that tag, would
-// never see it.
-func (w *storyWorld) personRetired(who, service, version string, last bool) error {
+// wroteBlock records a publish the fleet does not fold as a revision (a ladder, a gate, a golden path, an offering edit,
+// the settings), a draft a person or an agent sent, an exception and a retire, through wrote: the object its reference
+// names, at the version and digest the write answered. A reference with no digest gets the record's, so the result's
+// link opens the record (R10-09: "See in Audit log" opened a digest the log did not know).
+func (w *storyWorld) wroteBlock(who string, p block.Plan, ref block.Ref, draft bool) (block.Ref, error) {
+	if w == nil {
+		return ref, nil
+	}
+	e := demoWrite{who: who, object: cmp.Or(path.Base(ref.Repo), p.Name), version: ref.Version, action: "published"}
+	switch {
+	case draft && person(who):
+		e.action = "saved a draft of"
+	case draft:
+		e.action = "proposed"
+	case p.Change.Action == block.ActionRetire || p.Change.Action == block.ActionDelete:
+		e.object, e.version, e.action, e.repo = p.Change.Name, p.Change.Version, "retired", "retired/"+p.Change.Name
+		if !slices.Contains(auditServices(w.fold.cur.Load()), p.Change.Name) {
+			e.action = "removed" // the last version's retire removed the service, the word the Remove service dialog uses
+		}
+	}
+	if r := acceptanceOf(p); r != nil && !draft {
+		e.object, e.repo = r.Service, "accepted/"+r.Service
+		e.version, e.action = w.excepted(r)
+	}
+	if ref.Digest == "" {
+		ref.Digest = auditDemoDigest(ref.Repo + ":" + ref.Version + "#" + e.action)
+	}
+	e.digest = ref.Digest
+	return ref, w.wrote(e)
+}
+
+// wroteDraft records a draft asked of another team, or withdrawn, through wrote: about the object it changes, by the
+// draft's own id, so each ask reads once.
+func (w *storyWorld) wroteDraft(d blockdraft.Draft, who, action string) error {
 	if w == nil {
 		return nil
 	}
-	action := "retired"
-	if last {
-		action = "removed"
-	}
-	path := storyAuditRegistry + "retired/" + service
-	return w.audit.append(path, version, auditDemoDesc(path, version, auditContract, action, who, service, "", w.stamp(writeNow())), auditlog.VerdictVerified)
+	return w.wrote(demoWrite{who: who, object: cmp.Or(d.Name, string(d.Kind)), version: d.Change.Version, digest: auditDemoDigest("draft " + d.ID + "#" + action), action: action, repo: "drafts/" + cmp.Or(d.Name, string(d.Kind))})
 }
 
-// personExcepted records in the Audit log that who accepted a
-// vulnerability on a service's revision, or withdrew its exception, under a
-// repository of the service's exceptions tagged by the id and how many the
-// tab recorded, so a later record never replaces an earlier one.
-func (w *storyWorld) personExcepted(who string, e tabException) error {
-	if w == nil {
+// acceptanceOf is the acceptance record an exception's plan declares, nil for any other plan.
+func acceptanceOf(p block.Plan) *delivery.AcceptanceRecord {
+	if p.Change.Edit == nil || p.Change.Edit.Vulnerability == nil {
 		return nil
 	}
-	action := "accepted " + e.exception.ID + " until " + e.exception.Until.AddDate(0, 0, -1).Format(time.DateOnly)
-	if e.withdrawn {
-		action = "withdrew the exception for " + e.exception.ID
+	var r delivery.AcceptanceRecord
+	if json.Unmarshal(p.Declarations, &r) != nil || r.Vulnerability == nil {
+		return nil
 	}
-	w.excepts++
-	path, tag := storyAuditRegistry+"accepted/"+e.service, e.version+"-"+strconv.Itoa(w.excepts)
-	return w.audit.append(path, tag, auditDemoDesc(path, tag, auditContract, action, who, e.service, "", w.stamp(writeNow())), auditlog.VerdictVerified)
+	return &r
+}
+
+// excepted is the revision an exception record excepts and its words (R10-09: the exception on payments-reconciler 1.2.0
+// read "2.0.0-1", the newest version the record is planned on): the revisions the advisory reaches on the service, the
+// one that runs first, else the record's own version.
+func (w *storyWorld) excepted(r *delivery.AcceptanceRecord) (string, string) {
+	v := r.Vulnerability
+	var on []string
+	if a, err := w.fold.cur.Load().Affected(fleet.AffectedQuery{Query: v.ID}); err == nil {
+		slices.SortStableFunc(a.Items, func(x, y fleet.AffectedItem) int { return cmp.Compare(len(y.RunsIn), len(x.RunsIn)) })
+		for _, it := range a.Items {
+			if it.Service == r.Service && it.Revision.Version != "" && !slices.Contains(on, it.Revision.Version) {
+				on = append(on, it.Revision.Version)
+			}
+		}
+	}
+	if len(on) == 0 {
+		on = []string{r.Version}
+	}
+	if v.Withdrawn {
+		return on[0], "withdrew the exception for " + v.ID + " on " + strings.Join(on, ", ")
+	}
+	until := v.Until
+	if t, err := time.Parse(time.DateOnly, v.Until); err == nil {
+		until = t.Format(time.DateOnly)
+	}
+	return on[0], "accepted " + v.ID + " on " + strings.Join(on, ", ") + " until " + until
 }
 
 // request1 is the agent's proposal of payments-api 5.0.0 and the kernel's

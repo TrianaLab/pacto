@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -55,6 +56,12 @@ type tabPublished struct {
 	// withdrew into the fleet the tab reads and records it in the Audit
 	// log (source_exception.go); nil keeps it as a block, as before.
 	onException func(e tabException, who string) error
+	// onWrote is the Audit log's turn after any write a person or an agent made through the tab's writer (R10-09, RC33):
+	// it records the one event naming the exact object and revision (storyWorld.wroteBlock) and answers the reference
+	// with the record's digest; nil records nothing.
+	onWrote func(who string, p block.Plan, ref block.Ref, draft bool) (block.Ref, error)
+	// onDraft is the same recorder's turn for a draft asked of another team or withdrawn (storyWorld.wroteDraft).
+	onDraft func(d blockdraft.Draft, who, action string) error
 	// taken are the versions of a service already on their way, published
 	// or not (demoDelivery.versionsOf), so a draft never takes one; nil
 	// knows none.
@@ -79,7 +86,7 @@ func newTab(folder *demoFolder, world *storyWorld, d *demoDelivery, report func(
 			report(err)
 		}
 	}
-	return &tabPublished{onMap: d.applyMap, onRevision: folder.publish, taken: d.versionsOf, runs: d.runsIn, onRelease: d.release,
+	return &tabPublished{onMap: d.applyMap, onRevision: folder.publish, taken: d.versionsOf, runs: d.runsIn, onRelease: d.release, onWrote: world.wroteBlock, onDraft: world.wroteDraft,
 		onPublished: func(rev fleet.RawRevision, who string) {
 			if err := world.personPublished(who, rev); err != nil {
 				report(err)
@@ -89,12 +96,7 @@ func newTab(folder *demoFolder, world *storyWorld, d *demoDelivery, report func(
 			if !folder.retire(c.Name, c.Version) {
 				return false, nil
 			}
-			err := folder.fold()
-			// the last version's retire removed the service: the Audit log says removed, as the dialog did
-			if rerr := world.personRetired(who, c.Name, c.Version, !slices.Contains(auditServices(folder.cur.Load()), c.Name)); rerr != nil {
-				report(rerr)
-			}
-			return true, err
+			return true, folder.fold() // the writer records it (onWrote), removed when it was the last version
 		},
 		onException: func(e tabException, who string) error {
 			folder.excepted = append(folder.excepted, e)
@@ -102,10 +104,7 @@ func newTab(folder *demoFolder, world *storyWorld, d *demoDelivery, report func(
 				folder.excepted = folder.excepted[:len(folder.excepted)-1]
 				return err
 			}
-			if err := world.personExcepted(who, e); err != nil {
-				report(err)
-			}
-			return nil
+			return nil // the writer records it (onWrote), on the revision it excepts
 		}}
 }
 
@@ -126,6 +125,14 @@ func (t *tabPublished) fold(rev fleet.RawRevision, who string) error {
 		t.onPublished(rev, who)
 	}
 	return nil
+}
+
+// wrote is t's onWrote, nil-safe: every write the tab's writer answers passes through it (demoBlockWriter.Publish).
+func (t *tabPublished) wrote(who string, p block.Plan, ref block.Ref, draft bool) (block.Ref, error) {
+	if t == nil || t.onWrote == nil {
+		return ref, nil
+	}
+	return t.onWrote(who, p, ref, draft)
 }
 
 // takenBy is t's taken, nil-safe.
