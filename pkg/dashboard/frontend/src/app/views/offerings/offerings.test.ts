@@ -484,6 +484,7 @@ describe('the catalog pages', () => {
     // R8-23 (RC67): one way forward, Start from it; the raw command is behind Code, never beside it
     expect(document.querySelector('.gp-use pre'), 'no raw command beside Start from it').toBeNull();
     expect(document.querySelector('.fig2 .fa')?.textContent).toContain('1 service was created from it');
+    expect(document.querySelector('.builtby')?.textContent, 'R11-36: who made it, in the one team wording').toMatch(/^✓ Made by team [a-z-]+ in Build$/);
     expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toMatch(new RegExp('^' + GP_IS.replace(/[.]/g, '[.]'))); // audit r3 W18: the one definition
   });
 

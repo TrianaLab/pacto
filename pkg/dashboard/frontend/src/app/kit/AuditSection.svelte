@@ -1,5 +1,6 @@
 <script lang="ts">
   import { newestSaid } from '../data/facts.registry.ts';
+  import { figAttrs } from '../data/figures.ts';
 import { regsDown } from '../data/facts.ts';
   import { chainObjs, readAuditAbout, type AuditPage } from '../data/ax/reads.ts';
   // audSection() (frontend-01): a page's compact Audit log section about its objects only, an embedded Timeline (#600 M16): the newest three
@@ -51,8 +52,8 @@ import { regsDown } from '../data/facts.ts';
   {:else if page === null}<p class="more">Pacto could not read the Audit log, so events about {label} are unknown.</p>
   {:else if L.length}<Timeline events={L} mini {home} back={label} label="Events about {label}" />
   {:else}<p class="more">No event about {label} in the connected registries yet.</p>{/if}
-  {#if page && readFrom(subj, objs, page.total, vis.length)}<p class="more" data-aud-read>{readFrom(subj, objs, page.total, vis.length)}</p>{/if}
-  {#if page?.hidden}<p class="more aud-hid">{plural(page.hidden, 'event')} about {label} hidden: your role may not read them.</p>{/if}
+  {#if page && readFrom(subj, objs, page.total, vis.length)}<p class="more" data-aud-read {...figAttrs('audit.events', ref)} data-fig-value={vis.length}>{readFrom(subj, objs, page.total, vis.length)}</p>{/if}
+  {#if page?.hidden}<p class="more aud-hid" {...figAttrs('audit.hidden', ref)} data-fig-value={page.hidden}>{plural(page.hidden, 'event')} about {label} hidden: your role may not read them.</p>{/if}
   {#if down.length}<p class="more">{down.join(', ')} did not answer: events stored there are unknown.</p>{/if}
   <p class="more"><a {href}>Open in Audit log</a></p>
   {@const c = page ? chainObjs(page.events ?? [])[0] : undefined}

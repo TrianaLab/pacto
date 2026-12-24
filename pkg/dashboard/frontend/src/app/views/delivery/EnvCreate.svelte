@@ -20,6 +20,7 @@
   import { validation, form } from '../../kit/validation.ts';
   import { untrack } from 'svelte';
   import { figAttrs } from '../../data/figures.ts';
+  import { listOf } from '../../data/facts.registry.ts';
   import { plural } from '../../kit/kit.ts';
   import { envModeOptions, type EnvMode } from './envModes.ts';
 
@@ -136,7 +137,7 @@
   <label class="fld"><span>Name</span><input data-envc-name="1" bind:value={name} autocomplete="off" spellcheck="false" aria-invalid={err ? 'true' : undefined} aria-describedby="envc-nh"></label>
   <p id="envc-nh" class="more" role="status">{#if err}<span class="g g-err" aria-hidden="true">✕</span> <span data-code={err[0]}>{err[1]}</span>{:else if like}<span class="g g-wait" aria-hidden="true">!</span> {like.name} already exists{like.on.length ? ` on ladder ${like.on.join(', ')}` : ''}.{:else}Lowercase letters, digits and dashes.{/if}
     {#if like && using !== like.id}<button type="button" class="btn sm" data-envc-use={like.id} onclick={() => useIt(like.id)}>Use {like.name} instead</button>{/if}</p>
-  {#if like && stagesOf(like.id).length}{@const st = stagesOf(like.id)}<p class="more" data-envc-stages={like.id}><span {...figAttrs('delivery.stages', like.id)} data-fig-value={st.length}>{plural(st.length, 'Stage')}</span> here: {st.slice(0, 6).join(', ')}{st.length > 6 ? ', and others' : ''}</p>{/if}
+  {#if like && stagesOf(like.id).length}{@const st = listOf(stagesOf(like.id))}<p class="more" data-envc-stages={like.id}><span {...figAttrs('delivery.stages', like.id)} data-fig-value={st.total}>{plural(st.total, 'Stage')}</span> here: {st.rows.slice(0, 6).join(', ')}{st.total > 6 ? ', and others' : ''}</p>{/if}
   {#if opts.lifetimes.length > 1}<fieldset class="fld" data-envc-limits><legend>Lifetime</legend><label class="chk"><input type="radio" name="envc-life" value="persistent" data-envc-life="persistent" bind:group={life}> Persistent <span class="more">on the platform map, owned by team platform, never expires</span></label><label class="chk"><input type="radio" name="envc-life" value="temporary" data-envc-life="temporary" bind:group={life}> Temporary <span class="more">one service's, with an expiry and an owner</span></label></fieldset>{:else}<p class="more" data-envc-limits data-envc-tmp-where>A step on a ladder is persistent: on the platform map, owned by team platform, never expires. A temporary environment belongs to one service, with an expiry and an owner: <a href={mFHref('new:env')} data-envc-tmp-link>make it from New environment</a>.</p>{/if}
   <!-- R11-28 (RC69): Where on the path stands for both lifetimes, so picking Temporary never hides a field: a temporary
        environment is no step on a ladder, which the field says in place -->

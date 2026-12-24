@@ -57,6 +57,8 @@ export const REGISTRY = {
   'offerings.unavailable': { unit: 'offering', scope: 'person', order: 2, read: 'fleet/entities/offering', what: 'declared offerings you cannot add' },
   'offerings.found': { unit: 'offering', scope: 'person', order: 3, read: 'fleet/entities/offering', what: 'offerings Pacto found running with no declaration' },
   'offerings.pending': { unit: 'draft', scope: 'view', read: 'block/drafts', what: 'proposals waiting for review in one catalog section (offerings or golden paths), from the one drafts read' },
+  // (R11, lane flows) the services a golden path started (its page, its card in Offerings and its fold alike)
+  'golden.created': { unit: 'service', scope: 'object', read: 'fleet/entities/offering', what: 'services created from one golden path' },
   'offering.adapters': { unit: 'adapter', scope: 'object', read: 'fleet/entities/offering', what: 'adapters that implement one offering\'s interface (its How it is built heading)' },
   // ── teams and domains ──
   'team.services': { unit: 'service', scope: 'object', order: 0, read: 'fleet/team', what: 'services the team owns' },
@@ -94,6 +96,8 @@ export const REGISTRY = {
   'audit.events': { unit: 'event', scope: 'view', read: 'audit', what: 'events of the objects in scope (a team\'s services and their decisions), by digest' },
   'audit.registries': { unit: 'registry', many: 'registries', scope: 'fleet', read: 'audit', what: 'registries the Audit log reads' },
   'audit.chains': { unit: 'chain', scope: 'view', read: 'audit', what: 'artifact chains in the filtered events' },
+  // (R11, lane flows) the events of the objects in scope the reader's role may not read (a section's hidden count)
+  'audit.hidden': { unit: 'event', scope: 'view', read: 'audit', what: 'events about the objects in scope the reader\'s role may not read, counted by the server' },
   // ── metrics: one windowed, scoped fact per metric over joined promote, decision, approval, rollback, publish and backup
   // records (/api/stats); tile, chart end label, drill total and every kit/Metrics section read it ──
   'metric.promotions': { unit: 'promotion', scope: 'view', read: 'stats', what: 'promotions in the window and scope' },
