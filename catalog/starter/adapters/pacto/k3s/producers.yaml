@@ -15,7 +15,12 @@ creates:
 # 730 hours a month on 12 GB, 8,760 of the 9,000 A1 GB-hours Always Free
 # gives a month. hetzner: one CPX22 in HEL1, billed in EUR, so a USD budget
 # counts it as an unknown cost. generic runs on a host you already have,
-# which no page prices: an unknown cost.
+# which no page prices: an unknown cost. aws, gcp and azure each run one
+# node that needs 8 GB (A0 measured the solo profile past 4 GB): an AWS
+# m7i-flex.large paid from the Free plan's credits, a GCP e2-standard-2
+# behind the zonal cluster fee GKE's credit covers and an Azure
+# Standard_B2s_v2 under the AKS Free tier. None of the pages read prices
+# that node, so each names the page and gives no price: an unknown cost.
 cost:
   targets:
     oracle:
@@ -32,4 +37,13 @@ cost:
       monthly: 16.99
       currency: EUR
       source: https://www.hetzner.com/cloud/regular-performance/
+      checked: "2026-12-20"
+    aws:
+      source: https://aws.amazon.com/free/
+      checked: "2026-12-20"
+    gcp:
+      source: https://cloud.google.com/kubernetes-engine/pricing
+      checked: "2026-12-20"
+    azure:
+      source: https://azure.microsoft.com/en-us/pricing/details/kubernetes-service/
       checked: "2026-12-20"

@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -242,14 +243,15 @@ var k3sInputs = map[string]string{"domain": "pacto.example.com", "region": "eu-f
 
 // TestPactoK3sRecipeParses: each target's setup file plans with sample
 // inputs, every ${NAME} it uses is an input of the extensions schema, and
-// the paid and the free cloud target state their risks.
+// every cloud target states its risks: the AWS Free plan's suspension
+// among them.
 func TestPactoK3sRecipeParses(t *testing.T) {
 	b := pactoK3s(t)
 	var schema struct{ Properties map[string]any }
 	if err := json.Unmarshal(b.Files["configuration/extensions.schema.json"], &schema); err != nil {
 		t.Fatal(err)
 	}
-	for _, target := range []string{"oracle", "hetzner", "generic"} {
+	for _, target := range []string{"oracle", "hetzner", "generic", "aws", "gcp", "azure"} {
 		doc, err := block.Setup(b, target)
 		if err != nil {
 			t.Fatal(err)
@@ -268,6 +270,26 @@ func TestPactoK3sRecipeParses(t *testing.T) {
 		p, err := recipe.Parse(doc, b.Files["configuration/extensions.schema.json"], given)
 		if err != nil || len(p.Steps) == 0 || (target != "generic" && len(p.Risks) == 0) {
 			t.Errorf("%s: %v, %d steps, risks %q", target, err, len(p.Steps), p.Risks)
+		}
+		if target == "aws" && !strings.Contains(strings.Join(p.Risks, " "), "suspend") {
+			t.Errorf("aws: the risks leave out the Free plan's suspension: %q", p.Risks)
+		}
+	}
+}
+
+// TestPactoK3sCloudNodesAreUnknownCost: the node AWS, GCP and Azure each
+// run needs 8 GB, and no page the recipe cites prices that shape, so each
+// is an unknown cost, never 0.
+func TestPactoK3sCloudNodesAreUnknownCost(t *testing.T) {
+	b := pactoK3s(t)
+	for _, target := range []string{"aws", "gcp", "azure"} {
+		e := door.TargetEstimate(b, target, "USD", time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC))
+		if e.Monthly != 0 || len(e.Unknown) != 1 || !strings.Contains(e.Unknown[0], "pacto-k3s/"+target+": ") {
+			t.Errorf("%s: %+v", target, e)
+		}
+		doc, err := block.Setup(b, target)
+		if err != nil || !strings.Contains(doc.Steps, "needs 8 GB") {
+			t.Errorf("%s: %v, the steps never say the node needs 8 GB", target, err)
 		}
 	}
 }
