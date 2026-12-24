@@ -5,52 +5,18 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { resolvedStatus, statusSaid, runsIn, runsSaid, factsOfRow, STATUS_PARTS, type EnvFacts } from './status.ts';
 import { worksIn } from './api/offerings.ts';
 import { paletteItem } from './api/home.ts';
+import { stageOf } from './api/decision.ts';
 
-const B = [true, false, null] as const;
-const V = ['1.2.0', '2.0.0', '', null] as const;
-const ALL: EnvFacts[] = B.flatMap((published) => B.flatMap((approved) => V.flatMap((delivered) => V.flatMap((observed) => B.map((conformant) => ({ env: 'prod', published, approved, delivered, observed, conformant }))))));
-const FACT: Record<(typeof STATUS_PARTS)[number], keyof EnvFacts> = { published: 'published', approved: 'approved', delivered: 'delivered', observed: 'observed', conformant: 'conformant' };
-
-describe('resolvedStatus (W06 RC06)', () => {
-  it(`never infers one state from another, over ${ALL.length} fact sets x 3 revisions`, () => {
-    // each fact set is resolved once per revision (the pairwise check below read 3.3 million resolutions and timed out on CI)
-    for (const ver of ['1.2.0', '2.0.0', '']) {
-      const R = ALL.map((f) => resolvedStatus(f, ver));
-      for (const part of STATUS_PARTS) {
-        // moving every other fact leaves this part where it is: one answer per value of its own fact
-        const by = new Map<unknown, unknown>();
-        ALL.forEach((f, i) => {
-          // an unread fact is Can't tell, never a no
-          if (f[FACT[part]] == null) expect(R[i][part], `${part} ${JSON.stringify(f)}`).toBe("Can't tell");
-          const k = f[FACT[part]];
-          if (!by.has(k)) by.set(k, R[i][part]);
-          else expect(R[i][part], `${part} ${JSON.stringify(f)}`).toBe(by.get(k));
-        });
-      }
-    }
-  });
-  it('says delivered, never runs, until a target reports the version; and conformance as its own fact', () => {
-    for (const ver of ['1.2.0', '2.0.0']) for (const f of ALL) {
-      const r = resolvedStatus(f, ver), w = statusSaid(r, ver);
-      expect(w.includes(`${ver} runs in prod`)).toBe(r.observed === 'OK');
-      if (r.observed !== 'OK' && r.delivered === 'OK') expect(w).toContain('is delivered to prod');
-      if (r.conformant === 'Problem') expect(w).toContain('fails its conformance check');
-      if (r.conformant === 'OK') expect(w).toContain('it conforms');
-    }
-  });
-  it('says "runs nowhere" only when every environment\'s report was read', () => {
-    const rs = (os: (string | null)[]) => os.map((o, i) => resolvedStatus({ env: `e${i}`, observed: o }));
-    expect(runsSaid(rs(['', '']))).toBe('runs nowhere');
-    expect(runsSaid(rs(['', null]))).toBe('no target reports where it runs yet');
-    expect(runsSaid(rs(['1.0.0', null]))).toBe('runs in e0; elsewhere unknown');
-    expect(runsIn(rs(['1.0.0', '']))).toEqual({ envs: ['e0'], known: true });
-  });
-  it('reads a delivery row: an unverified version is delivered, its report unknown', () => {
-    expect(resolvedStatus(factsOfRow({ environment: 'prod', version: '1.2.0', verified: false }), '1.2.0')).toMatchObject({ delivered: 'OK', observed: "Can't tell" });
-    expect(resolvedStatus(factsOfRow({ environment: 'prod', version: '1.2.0', verified: true }), '1.2.0')).toMatchObject({ delivered: 'OK', observed: 'OK' });
+// the resolved status is the server's record (pkg/delivery TestRunStatusOf holds its parts and words); the Stage page says
+// the record's sentence for every row, never one it builds from the row's fields
+describe('the resolved status is the server\'s record (RC06)', () => {
+  it('the Stage page says StageRow.runStatus.said', () => {
+    const row = { service: 'pay', environment: 'prod', namespace: 'p', stage: 'pay-prod', version: '1.2.0', verified: false, runStatus: { delivered: 'ok', observed: 'unknown', said: '1.2.0 is delivered to prod, and no target reports it yet' } };
+    const S = stageOf('pay', 'prod', { environments: [row] } as never, null);
+    expect(S.said).toBe(row.runStatus.said);
+    expect(stageOf('pay', 'test', { environments: [row] } as never, null).said).toBe('');
   });
 });
 
@@ -66,7 +32,7 @@ describe('the view-models agree with the resolver', () => {
   });
   it('the palette never says a service is undelivered from the fleet\'s target count', () => {
     const it0 = paletteItem({ kind: 'service', key: 'pay-agent', label: 'pay-agent', owner: 'payments' } as never);
-    expect(it0.state).toBe(runsSaid([resolvedStatus({ env: '', observed: null })]));
+    expect(it0.state).toBe('no target reports where it runs yet');
     expect(it0.state).not.toMatch(/not delivered|runs nowhere/);
   });
 });

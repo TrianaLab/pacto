@@ -37,7 +37,6 @@
   import { plural, detailHref, pageParam, withQ, decisionHref } from '../../kit/kit.ts';
   import { outcomeTone, runWord } from '../../data/delivery.ts';
   import { stageRelease } from '../../data/delivery.ts';
-  import { resolvedStatus, statusSaid } from '../../data/status.ts';
   import { whoApprovesSaid } from '../../data/verdict.ts';
   import { stageExists, checksOf, stepInto, stepSaid, type StepEvaluation } from '../../data/delivery.ts';
   import Checklist from '../../kit/Checklist.svelte';
@@ -63,7 +62,7 @@
   const rung = $derived(svc ? ladderRows(svc)?.rows.find((r) => r.env === S.env) ?? null : null);
   const headline = $derived(S.found && S.tone === 'ok' && rung ? `Running ${running || 'a version Pacto cannot name'}: ${runWord(rung)}` : S.headline);
   const spec = $derived(promptOf({ kind: 'Stage', name: `${S.svc} · ${S.env}`, goal: `Plan and request the promotion of ${S.svc} to ${S.env}`, ev: [`Running ${running || 'a version Pacto cannot name'} in ${S.env}`], codes: [], cmd: `pacto delivery plan --stage ${S.targets[0]?.stage ?? S.svc} -n ${S.targets[0]?.ns ?? 'default'}`, mcp: 'pacto_delivery_operation_plan, pacto_impact', steps: ['Run the impact from what runs to the candidate and list affected consumers.', 'If nothing breaks, request the promotion; the Stage gate and its approvers decide.', 'Never approve your own request or skip a gate.'] }));
-  const focus = $derived<FocusSpec>({ center: { label: `${S.svc} → ${S.env}`, sub: S.life || statusSaid(resolvedStatus({ env: S.env, delivered: running || (S.found ? null : ''), observed: S.tone === 'ok' && running ? running : null }), running), tone: S.tone }, lt: 'Comes from', rt: 'Placed in',
+  const focus = $derived<FocusSpec>({ center: { label: `${S.svc} → ${S.env}`, sub: S.life || S.said || `Pacto reads no Stage of ${S.svc} in ${S.env}`, tone: S.tone }, lt: 'Comes from', rt: 'Placed in',
     left: S.from ? [{ label: S.from.label, sub: S.from.sub, tone: 'ok', href: S.from.href, edge: { label: 'promotes' } }] : [],
     right: S.targets.map((t) => ({ label: t.label, sub: t.sub, tone: t.tone, edge: { label: t.tone === 'unknown' ? 'unknown' : 'applied', style: t.tone === 'unknown' ? 'dash' : 'solid' } })) });
   const per = 20;

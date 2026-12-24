@@ -98,6 +98,54 @@ type StageRow struct {
 	UnplannedChange *UnplannedChange `json:"unplannedChange,omitempty" doc:"The newest change without a plan: a live edit of the Stage's workload no operation or promotion made (status.unplannedChange). A finding: it blocks nothing, and its record is in the Audit log"`
 
 	ErrorBudget *ErrorBudget `json:"errorBudget,omitempty" doc:"The error budget the promoter last read (status.errorBudget)"`
+
+	RunStatus RunStatus `json:"runStatus" doc:"The running version's resolved status here: delivered and observed, each from its own fact, and the one sentence every surface says"`
+}
+
+// The parts of a resolved status: a fact Pacto read as so (ok), read as not
+// so (problem), or did not read (unknown, never "no").
+const (
+	StatusOK      = "ok"
+	StatusProblem = "problem"
+	StatusUnknown = "unknown"
+)
+
+// RunStatus is a Stage's running version's resolved status in its
+// environment (unified audit RC06): delivered is the Stage's own pointer (the
+// promoter applied it), observed is its verify gates passing on that digest (a
+// target reports it). Neither is inferred from the other, and only the
+// promoter's and the providers' reports advance them, never a write a surface
+// sends. Said is the one sentence every surface (dashboard, CLI, MCP) says.
+type RunStatus struct {
+	Delivered string `json:"delivered" enum:"ok,problem,unknown"`
+	Observed  string `json:"observed" enum:"ok,problem,unknown"`
+	Said      string `json:"said"`
+}
+
+// runStatusOf is row's resolved status.
+func runStatusOf(row StageRow) RunStatus {
+	s := RunStatus{Delivered: StatusUnknown, Observed: StatusUnknown}
+	switch {
+	case row.Pointer == "":
+		s.Delivered = StatusProblem
+	case row.Version != "":
+		s.Delivered = StatusOK
+		if row.Verified {
+			s.Observed = StatusOK
+		}
+	}
+	what := cmp.Or(row.Version, "a version Pacto cannot name")
+	switch {
+	case s.Observed == StatusOK:
+		s.Said = what + " runs in " + row.Environment
+	case s.Delivered == StatusOK:
+		s.Said = what + " is delivered to " + row.Environment + ", and no target reports it yet"
+	case s.Delivered == StatusProblem:
+		s.Said = "nothing is delivered to " + row.Environment + " yet"
+	default:
+		s.Said = "whether " + what + " is delivered to " + row.Environment + " is unknown"
+	}
+	return s
 }
 
 // Watch is the Watched condition as a row shows it.
@@ -198,6 +246,7 @@ func RowOf(st StageObject, in RowInput) StageRow {
 			row.ReadyFix = ReadyFix(c.Reason)
 		}
 	}
+	row.RunStatus = runStatusOf(row)
 	row.LastCheck = checkOf(ss)
 	row.Watched = watchOf(ss, row.LastCheck)
 	row.Offers = offersOf(st, in, &row)

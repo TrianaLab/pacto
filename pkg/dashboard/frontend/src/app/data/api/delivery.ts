@@ -683,6 +683,7 @@ export function stageExists(S: Pick<StageM, 'found' | 'hist' | 'env'>, svc: { dl
   return !!S.found || S.hist.length > 0 || !!svc?.dlv?.rows.some((r) => r.env === S.env) || !!svc?.dlv?.ladder?.path.includes(S.env);
 }
 export type StageM = {
+  said: string;
   svc: string; env: string; asOf: string; completeness: string; running: string; tone: string; headline: string;
   // frozen: a person froze the Stage (nothing promotes into it until Unfreeze); null when Pacto reads no Stage
   frozen: boolean | null;

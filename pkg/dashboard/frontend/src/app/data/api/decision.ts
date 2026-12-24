@@ -7,7 +7,6 @@ import { actorWord } from '../../../lib/format.ts';
 import { recordedOutcome } from '../flows/outcome.ts';
 import { decisionRecord, decisionSigner, whoDecides } from '../flows/decisionKind.ts';
 import { dayTwo } from '../../kit/human.ts';
-import { resolvedStatus, factsOfRow, statusSaid } from '../status.ts';
 import { approvalLine, teamsOf } from '../approvalRule.ts';
 import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
@@ -294,7 +293,7 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
     const t = targetOf(r);
     const tone = t.st === 'current' ? (r.verified ? 'ok' : 'unknown') : t.st === 'held' ? 'warn' : 'unknown';
     const i = LEVELS.indexOf(r.level ?? ''); const at = (j: number) => (i >= 0 && LEVELS[j] ? `raise:${r.namespace}/${r.stage}:${LEVELS[j]}` : '');
-    return { label: `${t.name} · ${r.stage}`, sub: t.why || statusSaid(resolvedStatus(factsOfRow(r), r.version ?? ''), r.version || ''), tone, ns: r.namespace, stage: r.stage, level: i >= 0 ? r.level! : '', up: at(i + 1), down: at(i - 1) };
+    return { label: `${t.name} · ${r.stage}`, sub: t.why || r.runStatus?.said || '', tone, ns: r.namespace, stage: r.stage, level: i >= 0 ? r.level! : '', up: at(i + 1), down: at(i - 1) };
   });
   const bad = targets.find((t) => t.tone === 'warn') ?? targets.find((t) => t.tone === 'unknown');
   const up = rows.find((r) => r.upstream)?.upstream;
@@ -308,6 +307,8 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
   return {
     svc, env: envName, asOf: env.asOf, completeness: env.completeness, running, found: rows.length > 0, frozen: rows.length ? rows.some((r) => !!r.frozen) : null, frozenWhy: rows.find((r) => r.frozen)?.frozenReason ?? '', paused: rows.find((r) => r.paused)?.paused?.message ?? '',
     life: rows[0] ? lifeOf(more.life ?? null, rows[0].namespace, rows[0].stage) : '', progress: more.progress?.summary || '',
+    // the server's resolved status of what runs here (StageRow.runStatus, RC06), '' with no Stage here
+    said: rows[0]?.runStatus?.said ?? '',
     tone: !rows.length ? 'unknown' : bad?.tone ?? 'ok', from, targets, hist,
     values: rows[0]?.applier?.values ?? '', pointer: rows[0]?.pointer ?? '',
     code: rows.length ? { title: `${svc} → ${envName}`, ref: `stage/${svc}/${envName}`, digest: digestOf(rows[0].contractRef || rows[0].revision), cmd: `pacto delivery status --service ${svc}`, mcp: 'pacto_delivery_environments', files: rows.map((r) => stageFile(svc, r)) } : null,

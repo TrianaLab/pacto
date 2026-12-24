@@ -19,7 +19,6 @@ import { appHref, hrefFor } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
 import { sevOf } from '../verdict.ts';
-import { resolvedStatus, runsSaid } from '../status.ts';
 import { stageStateOf } from '../stageOps.ts';
 import { searchIndex, hitKind, hitHref } from '../shell/search.ts';
 export { DIM, itemPk } from './findings.ts';
@@ -331,7 +330,7 @@ export const paletteItem = (e: Ref): PaletteItem => {
   const undelivered = k === 'Service' && e.kind === 'service' && !e.targets;
   // R8-10 (RC15): an external system says which services call it, so 'stripe' relates Stripe to the services behind it
   const calls = e.kind === 'external' && e.consumers != null ? plural(e.consumers, 'service') + ' call it' : '';
-  return { k, t: e.label, s: [e.owner, e.domain, calls].filter(Boolean).join(' · '), state: undelivered ? runsSaid([resolvedStatus({ env: '', observed: null })]) : undefined, h: hitHref(e), mine: !!e.owner && scope.teams.includes(e.owner) };
+  return { k, t: e.label, s: [e.owner, e.domain, calls].filter(Boolean).join(' · '), state: undelivered ? 'no target reports where it runs yet' : undefined, h: hitHref(e), mine: !!e.owner && scope.teams.includes(e.owner) };
 };
 let palT: ReturnType<typeof setTimeout> | undefined;
 let palSeq = 0;

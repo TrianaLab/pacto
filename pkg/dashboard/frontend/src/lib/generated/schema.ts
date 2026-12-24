@@ -5479,6 +5479,13 @@ export interface components {
             /** @description Where the data is restored: empty is the namespace the backup came from, or a new namespace a person names */
             targetNamespace?: string;
         };
+        "Delivery.RunStatus": {
+            /** @enum {string} */
+            delivered: "ok" | "problem" | "unknown";
+            /** @enum {string} */
+            observed: "ok" | "problem" | "unknown";
+            said: string;
+        };
         "Delivery.SandboxParams": {
             /** @description The name the instance's resource is named from, as a consumer configuration's is */
             configuration: string;
@@ -6074,6 +6081,8 @@ export interface components {
             readyMessage?: string;
             /** @description The fleet revision whose contract the running artifact names, when this dashboard's fleet holds it */
             revision?: string;
+            /** @description The running version's resolved status here: delivered and observed, each from its own fact, and the one sentence every surface says */
+            runStatus: components["schemas"]["Delivery.RunStatus"];
             service: string;
             /** @description On an observe Stage: what Pacto would have done with each candidate and what GitOps did, newest first. Advisory, not signed */
             shadow?: components["schemas"]["ShadowDecision"][] | null;
