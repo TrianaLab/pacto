@@ -107,9 +107,12 @@
   const waiting = $derived(setFlow.proposed || waitsOn('settings:settings'));
   // R10-33 (RC03): after a reload the change sent to team platform is laid over the version in force again, from the one
   // pending store (data/write.ts pendingBody): each proposed value is listed and marked waiting, as the banner says
-  let overlaid = false;
-  const marked = $derived(pending.length > 0);
-  $effect(() => { if (overlaid || !cur || !waiting || Object.keys(edits).length) return; overlaid = true; edits = proposedEdits([...fields.keys()], current, proposedSettings()); });
+  // R11-09 (RC03): the proposal is an overlay, never the page's edits: copied into edits it read as an unsaved change with
+  // a second Review and publish after a reload. A send that proposed moves the edits out (they now live in the proposal)
+  const proposedV = $derived(waiting && cur ? proposedEdits([...fields.keys()], current, proposedSettings()) : {});
+  const waitRows = $derived(changes(current, [...fields.values()], proposedV));
+  const marked = $derived(waitRows.length > 0 || (!!setFlow.proposed && pending.length > 0));
+  $effect(() => { if (setFlow.proposed && Object.keys(untrack(() => edits)).length) untrack(() => { edits = {}; }); });
   const reset = () => setFlow.reset();
   const set = (f: Field, raw: string | boolean) => { edits = { ...edits, [f.key]: parseInput(f, raw) }; reset(); };
   // Default approvers are owner-signer rules {name, issuer, subject}: a chip is the person the rule matches, and Add makes
@@ -212,8 +215,8 @@
   {:else if f.control === 'text' || f.control === 'list'}<input type="text" id={id} value={f.control === 'list' ? (Array.isArray(v) ? v.join(', ') : '') : (v ?? '')} aria-label={it.label} aria-describedby="{id}-h" placeholder={unsetSaid(it, f)} spellcheck="false" autocomplete="off" onchange={(e) => set(f, e.currentTarget.value)}>{#if v === undefined || v === null || v === ''}<small data-set-default>{unsetSaid(it, f)}</small>{/if}{#if f.control === 'text' && typeof v === 'string' && humanValue(v) !== v}<small data-set-words>{humanValue(v)}</small>{/if}{#if f.control === 'list'}<small>Separate values with commas</small>{/if}
   {:else}<span class="set-ro" id={id} aria-describedby="{id}-h">{setShow(it, x)}</span><small>it changes in the code, under Ask an agent</small>{/if}
 {/snippet}
-{#snippet row(it: SetItem)}{@const f = fields.get(it.key)}{@const x = valueAt(it.key, f, cur, host)}{@const id = 'set-' + it.key.replace(/\W+/g, '-')}{@const ch = pending.find(([k]) => k === it.key)}{@const lv = cur && !ch ? host[it.key] : undefined}
-  <div class="set-row" class:changed={!!ch} data-skey={it.key} hidden={!hit(it)}><div class="set-l"><b>{it.label}</b>{#if needsPerson(sensitive, it.key)}{' '}<span class="tag dash" title="An agent cannot change this setting alone: a second person approves it">a person approves it</span>{/if}{#if it.secret}{' '}<span class="tag">Secret reference</span>{/if}{#if ch}{' '}<span class="tag acc" data-set-pill={waiting ? 'waits' : 'changed'}>{waiting ? waitsFor(waiting) : 'changed'}</span>{/if}<span class="set-help" id="{id}-h">{it.help}</span><span class="set-meta"><span class="mono">{it.key}</span> · <span title={x ? x.tip : SRC}>{x ? x.src : 'not read'}</span>{#if ch}{' · '}was {show(ch[1])}{/if}</span></div>
+{#snippet row(it: SetItem)}{@const f = fields.get(it.key)}{@const x = valueAt(it.key, f, cur, host)}{@const id = 'set-' + it.key.replace(/\W+/g, '-')}{@const ch = pending.find(([k]) => k === it.key) ?? waitRows.find(([k]) => k === it.key)}{@const asked = !pending.some(([k]) => k === it.key) && !!ch}{@const lv = cur && !ch ? host[it.key] : undefined}
+  <div class="set-row" class:changed={!!ch} data-skey={it.key} hidden={!hit(it)}><div class="set-l"><b>{it.label}</b>{#if needsPerson(sensitive, it.key)}{' '}<span class="tag dash" title="An agent cannot change this setting alone: a second person approves it">a person approves it</span>{/if}{#if it.secret}{' '}<span class="tag">Secret reference</span>{/if}{#if ch}{' '}<span class="tag acc" data-set-pill={asked ? 'waits' : 'changed'}>{asked ? waitsFor(waiting) : 'changed'}</span>{/if}<span class="set-help" id="{id}-h">{it.help}</span><span class="set-meta"><span class="mono">{it.key}</span> · <span title={x ? x.tip : SRC}>{x ? x.src : 'not read'}</span>{#if ch && asked}{' · '}proposed {said(ch[2])}, not applied yet{:else if ch}{' · '}was {show(ch[1])}{/if}</span></div>
     <div class="set-c">{@render ctl(it, f, x, id)}{#if lv && x?.src === 'declared' && show(lv.v) !== show(x.v)}<p class="set-live" data-live-k={it.key}><span>live <b>{show(lv.v)}</b></span><span class="more" title={lv.tip}>read from the installation</span><span class="set-drift"><span class="g g-warn" aria-hidden="true">▲</span> drift: declared {show(x.v)}, live {show(lv.v)}</span>{#if !viewer}<span class="set-fix"><button type="button" class="btn sm" onclick={() => fixDrift()}>Fix: re-apply {show(x.v)}</button><button type="button" class="btn sm" onclick={() => f && setRaw(f, lv.v)}>Adopt live</button></span>{/if}</p>{/if}</div></div>
 {/snippet}
 
