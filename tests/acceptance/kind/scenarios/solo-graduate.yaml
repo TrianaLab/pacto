@@ -132,13 +132,23 @@ templates:
     - apiGroups: [postgresql.cnpg.io]
       resources: [clusters, scheduledbackups]
       verbs: [get, list, watch, create, update, patch, delete]
-  # orders consumes the postgresql offering pg in dev and production.
+  # orders consumes the postgresql offering pg in dev and production; the
+  # team records its evidence for the golden path's readiness claims, since
+  # production asks their score of 80.
   orders-values: |
     configurations:
       - {name: database, ref: "${pg}", configuration: provisioning, required: true, values: {class: small, version: "17"}}
     environments:
       - {name: dev}
       - {name: production}
+    readiness:
+      minScore: 80
+      expires: "2027-12-01"
+      claims:
+        - {id: tls-certificate, type: url, category: security, status: done, evidence: "https://runbooks.example.com/orders/tls", weight: 30}
+        - {id: backup-restore-test, type: url, category: backup-recovery, status: done, evidence: "https://runbooks.example.com/orders/restore", weight: 30}
+        - {id: dashboard, type: url, category: observability, status: done, evidence: "https://runbooks.example.com/orders/dashboard", weight: 20}
+        - {id: runbook, type: url, category: documentation, status: done, evidence: "https://runbooks.example.com/orders", weight: 20}
   planner: |
     apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
@@ -283,13 +293,6 @@ macros:
         --trust, "${WORK}/paths-trust.yaml", --values, "${WORK}/orders-values-${ver}.yaml", --set, "service.version=${ver}"]
       dir: ${WORK}/orders-${ver}
       because: pacto init orders ${ver} --from http-postgres succeeds
-    # Production asks the golden path's readiness score of 80: the team
-    # records its evidence for each claim.
-    - run: [sed, -i, -e, '/^readiness:/,/^[a-z]/{s/status: not-done/status: done/;s|evidence: required by this golden path; add evidence|evidence: https://runbooks.example.com/orders|;s/^      type: .*/      type: url/}',
-        "${WORK}/orders-${ver}/orders/pacto.yaml"]
-    - run: [grep, -c, "evidence: https://runbooks.example.com/orders", "${WORK}/orders-${ver}/orders/pacto.yaml"]
-      expect: {equals: "4"}
-      because: each of the four readiness claims of orders ${ver} has its evidence
     - pacto: [push, "oci://${REG_HOST}/acme/orders:${ver}", -p, "${WORK}/orders-${ver}/orders"]
       save: {var: "C_${ver}", regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/acme/orders@{}"}
       because: pushing orders:${ver} resolves a digest
