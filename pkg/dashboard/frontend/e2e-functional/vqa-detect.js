@@ -441,12 +441,12 @@ window.__vqaPathCats = function (add, vis, srOnly) {
   // or a reason line (.more, .callout, [role=status], [data-why]) in its group or right after it. The current choice of a
   // toggle (aria-pressed=true) is no disabled action, nor a busy button, a pager at its end or a control in an overlay.
   { const WHY = '.more, .callout, [role=status], [role=note], [data-why], .why, .ferr, .hint';
-    const said = (r) => !!r && [...(r.matches?.(WHY) ? [r] : []), ...(r.querySelectorAll?.(WHY) ?? [])].some((x) => vis(x) && (x.innerText || '').trim().length > 8);
+    const said = (r, deep = true) => !!r && [...(r.matches?.(WHY) ? [r] : []), ...(deep ? r.querySelectorAll?.(WHY) ?? [] : [])].some((x) => vis(x) && (x.innerText || '').trim().length > 8);
     for (const b of document.querySelectorAll('button:disabled, [aria-disabled=true]')) {
       if (!vis(b) || srOnly(b) || b.matches('[aria-pressed=true], [aria-busy=true], [aria-current]:not([aria-current=false])') || b.closest('[data-vqa-overlay], #pacto-signin, #toast, svg, .pager, nav, [role=tablist], [inert], [aria-hidden=true], [aria-busy=true], header.topbar')) continue;
       if ((b.getAttribute('title') || '').trim() || b.getAttribute('aria-describedby')) continue;
       const g = b.closest('.actions, [role=group], .btns, .row-act, .ph-act, li, td, p') || b.parentElement;
-      if (said(g) || said(g?.nextElementSibling) || said(g?.previousElementSibling) || said(g?.parentElement?.nextElementSibling)) continue;
+      if (said(g) || said(g?.nextElementSibling, false) || said(g?.previousElementSibling, false) || said(g?.parentElement?.nextElementSibling, false)) continue;
       add('disabled-why', b, `a disabled control with no reason beside it: "${(b.innerText || b.getAttribute('aria-label') || '').trim().slice(0, 60)}"`); } }
   // toast-covers: a toast never stands over a control the reader could press (a toast over the side panel swallowed Ask for
   // access): every enabled control under its box, outside the toast and the top bar, is a finding

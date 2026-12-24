@@ -568,29 +568,20 @@ describe('the entity pages', () => {
     // a member with no join read offers no person-signed decision
     expect(document.querySelector('[data-clact]')).toBeNull();
     unmount(app);
-    // Re-approve and Remove from the fleet (M13c2, M15l): the one member lifecycle the Data sources zoom shows too. The hub
-    // approves pending members only (#600 M15s), so a joined member's Re-approve is disabled with why
+    // R11-16 (RC02): a joined member offers no Re-approve at all (the cluster's state rules it out, kit/acting.ts APPLIES),
+    // only Remove from the fleet; a pending one is approved at its one home, the join tracker, which the cluster page links
     app = mount(ViewCluster, { target: document.body, props: { m: { ...m, join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', canApprove: true } } as never } });
     flushSync();
     expect(document.querySelector('[data-clact="remove"] [data-del="cluster:eu-prod"]')?.textContent).toBe('Remove from the fleet');
-    const joined = document.querySelector<HTMLButtonElement>('[data-clact="approve"]')!;
-    expect(joined.disabled).toBe(true);
-    expect(document.getElementById(joined.getAttribute('aria-describedby')!)?.textContent).toContain('When its key rotates');
+    expect(document.querySelector('[data-clact="approve"]'), 'no Re-approve on a joined member').toBeNull();
+    expect(text('[data-clnoapprove]')).toContain('when its key rotates');
     unmount(app);
     app = mount(ViewCluster, { target: document.body, props: { m: { ...m, state: 'pending', join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', canApprove: true } } as never } });
     flushSync();
-    document.querySelector<HTMLButtonElement>('[data-clact="approve"]')!.click();
-    expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Approve eu-prod' });
+    expect(document.querySelector('[data-clact="approve"]'), 'the approval has one home: the join tracker').toBeNull();
+    expect(document.querySelector('[data-clact="approve-home"]')?.getAttribute('href')).toBe('#/sources/add-cluster?cl=eu-prod');
     expect(removeCommand('aaaa0000', 'ghcr.io/acme/joins')).toBe('pacto cluster remove aaaa0000 --registry ghcr.io/acme/joins');
-    ui.dialog = null;
     unmount(app);
-    // #600 M15p: the cluster page reads canApprove, so a reader the hub's review does not allow sees Re-approve disabled
-    // with why, never a refusal on submit; Remove from the fleet still opens, with pacto cluster remove as the second way
-    app = mount(ViewCluster, { target: document.body, props: { m: { ...m, join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', canApprove: false } } as never } });
-    flushSync();
-    const re = document.querySelector<HTMLButtonElement>('[data-clact="approve"]')!;
-    expect(re.disabled).toBe(true);
-    expect(document.getElementById(re.getAttribute('aria-describedby')!)?.textContent).toContain("hub's review does not let you approve");
     expect(memberDel('eu-prod', [], removeCommand('aaaa0000', 'ghcr.io/acme/joins')).cli).toBe('pacto cluster remove aaaa0000 --registry ghcr.io/acme/joins');
   });
 });

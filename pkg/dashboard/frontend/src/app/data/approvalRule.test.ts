@@ -47,7 +47,7 @@ describe('the approval rule in words', () => {
     const D = decisionOf(A, modelOf(ENV, null), ENV, null);
     const rule = approvalLine(['payments']);
     expect(D.waits).toBe(`Waiting until ${rule}.`);
-    expect(D.asked).toEqual({ teams: ['payments'], line: rule, me: 'alice@example.com' });
+    expect(D.asked).toEqual({ teams: ['payments'], line: rule, me: 'alice@example.com', onHome: true });
     const d = document.createElement('div'); document.body.append(d);
     app = mount(DlvDecision, { target: d, props: { D, id: 'hooks-restore-1' } });
     await settle();
