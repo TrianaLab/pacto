@@ -33,9 +33,8 @@ test.describe('UC-CONNECT-SOURCE', () => {
     await open(page, '#/sources/connect?kind=argocd&step=2', { as: 'pat' });
     await expect(view(page).locator('#src-scl-e')).toBeHidden();
     // the next step: another cluster and a single namespace stay free too
-    const cl = view(page).locator('select[data-f="scl"]');
-    const opts = await cl.locator('option').allTextContents();
-    await cl.selectOption({ index: Math.max(0, opts.length - 1) });
+    // the themed select's native one is hidden: pick the last cluster through it, as a person's pick does
+    await view(page).locator('select[data-f="scl"]').evaluate((s: HTMLSelectElement) => { s.value = s.options[s.options.length - 1]?.value ?? ''; s.dispatchEvent(new Event('change', { bubbles: true })); });
     await expect(view(page).locator('#src-scl-e')).toBeHidden();
   });
   test('[UC-CONNECT-SOURCE] edge: R9-07 the cloud provider tab writes its prefix into the account, so the commands and the block name one cloud', async ({ page }) => {

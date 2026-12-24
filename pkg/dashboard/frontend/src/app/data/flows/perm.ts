@@ -13,8 +13,9 @@ const NOBODY = '\u0000';
 // decision: what the person's change to an object owner owns becomes: published by them, a draft the owning team reviews,
 // or nothing (view-only, or Pacto is still reading who they are). owner '' leaves it to the server.
 export function decision(owner: string, what?: string, verb: Verb = 'publish'): Decision {
-  if (!owner) return { mode: 'publish', who: '', why: '' };
+  // R9-05 (RC02): an owner Pacto does not read leaves it to the server, but a view-only person is still refused up front
   const m = may({ owner, verb, what });
+  if (!owner) return m.allowed ? { mode: 'publish', who: '', why: '' } : { mode: 'denied', who: '', why: m.why };
   return { mode: m.allowed ? 'publish' : m.ask === 'draft' ? 'draft' : 'denied', who: m.who, why: m.why };
 }
 // the three answers of a decision, read once (M-F1): the person publishes it, drafts it for the owning team, or may not
