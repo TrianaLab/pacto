@@ -110,3 +110,16 @@ describe('live updates', () => {
     expect(typingIn(sel) && typingIn(ta)).toBe(true);
   });
 });
+
+// R10-18 (RC60): the live region speaks from the page's read state: never "the latest data" while the page reads or shows
+// an error
+describe('the live region follows the read state (R10-18)', () => {
+  afterEach(() => { live.page = 'ok'; resetLive(); });
+  it.each([['ok', /latest data/], ['error', /could not read/], ['busy', /^$/]] as const)('%s', (page, said) => {
+    resetLive(); live.announced = '';
+    observe('s1', '2026-12-24T00:00:00Z', true, 1_000_000);
+    live.page = page;
+    observe('s2', '2026-12-24T00:01:00Z', true, 2_000_000);
+    expect(live.announced).toMatch(said);
+  });
+});
