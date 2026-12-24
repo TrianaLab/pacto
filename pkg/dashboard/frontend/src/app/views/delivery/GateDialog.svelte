@@ -28,7 +28,8 @@
   import { closeDialog } from '../../ui.svelte.ts';
   import type { Gate, Rung } from '../../data/api/delivery.ts';
   import { ageWords, vulnRuleWords } from '../../data/delivery.ts';
-  import { readMap, edLoad, edSave, edDiff, gateEdit, gateLift, slugName, type EditRule } from '../../data/delivery.ts';
+  import { mapItems, mapCount } from '../../data/builder/mapReview.ts';
+  import { readMap, edLoad, edSave, gateEdit, gateLift, slugName, type EditRule } from '../../data/delivery.ts';
   import { checkKinds, effectiveOf, approversOf, edCheck, NEW_RULE, ruleErr } from '../../data/delivery.ts';
   import { splitChecks, checkCount, proposedGate } from '../../data/verdict.ts';
   import GateRule from './GateRule.svelte';
@@ -48,7 +49,8 @@
   $effect.pre(() => { if (full && !draft && !own) own = edLoad(full); });
   const D = $derived(ro ? null : draft ?? own);
   const DG = $derived(full && D ? edGraph(full, D) : null);
-  const pending = $derived(full && D ? edDiff(full, D).length : 0);
+  // R11-07 (RC46): the one planned change of the map (mapItems), the figure the unsaved bar, its drawer and Send read
+  const pending = $derived(full && D ? mapCount(mapItems(full, D)).objects : 0);
   let err = $state<EdErr | null>(null);
   // where the refusal belongs (round 3 W04): the form that made it, so it never shows in another panel
   let errAt = $state('');

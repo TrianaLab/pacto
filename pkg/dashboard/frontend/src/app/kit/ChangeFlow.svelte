@@ -126,6 +126,9 @@
   // the writes in this browser and says so (cold test 3 B1); nothing on a real installation
   const kept = (window as unknown as { __pactoKeepsWrites?: string }).__pactoKeepsWrites || '';
   const n = $derived(changeCount(sentences));
+  // R11-07 (RC46): the list is one row per object changed, its field changes under it, so the drawer, its heading, the bar
+  // and Send all say n (changeCount's objects), never 4 rows under a figure of 3
+  const objs = $derived.by(() => { const m = new Map<string, { s: Sentence; i: number }[]>(); sentences.forEach((s, i) => { const k = s.of ?? `\u0000${i}`; m.set(k, [...(m.get(k) ?? []), { s, i }]); }); return [...m.values()]; });
   const rev = $derived(commit ? 'Review' : 'Review and publish');
   // removing a sentence edits the draft: the plan is read again for what is left
   const TRI = { blocked: 'Problem', warn: 'Warning', ok: 'OK' } as const, GLYPH = { blocked: ['err', '✕'], warn: ['warn', '▲'], ok: ['ok', '✓'] } as const;
@@ -135,7 +138,7 @@
 {#snippet review()}
   {#if !drawer}<h3 class="h4">{rev} <span class="more">({n})</span></h3>{/if}
   {#if !n}<Empty title={EMPTY.publish.title} why={EMPTY.publish.why} act={keep || home ? { label: 'Back to the change', href: keep || home } : null} data-cf-empty="1" />{:else}
-  <ol class="rows cf-sents" aria-label="The change">{#each sentences as s, i (i)}<li><span class="t1">{s.text}</span>{#if s.remove}<button type="button" class="btn sm" data-cf-remove={i} onclick={() => drop(s)}>Remove from draft</button>{/if}</li>{/each}</ol>
+  <ol class="rows cf-sents" aria-label="The change" data-cf-objects={n}>{#each objs as g (g[0].i)}<li data-cf-obj>{#each g as { s, i }, j (i)}<span class={j ? 's' : 't1'}>{s.text}</span>{#if s.remove}<button type="button" class="btn sm" data-cf-remove={i} onclick={() => drop(s)}>Remove from draft</button>{/if}{/each}</li>{/each}</ol>
   <h4 class="h4">What changes</h4>
   {#if version}<p class="cf-version" data-cf-version>{#each version.split('\n').filter(Boolean) as l, i (i)}{#if i}{' '}<br>{/if}{l}{/each}</p>{/if}{#each [...notes, ...planNotes] as x (x)}<p class="more" data-cf-note>{x}</p>{/each}{#if changedKeys.length}<p class="more" data-cfchanged="1">Changes {changedKeys.join(', ')}</p>{/if}
   <p data-cf-impact>{impactSaid({ planning: flow.busy && !plans.length, reached: reached.length ? reachedSaid : [], callers, name, holds, grade: grade ?? '' })}{#if replaces.length && plans.length}{' '}<span data-cf-replaces>Publishing replaces the decision waiting on {andList(replaces.map((x) => `${x.ver} to ${x.env}`))}: it stays listed as replaced, with no Approve.</span>{/if}</p>
@@ -167,5 +170,5 @@
   <!-- cold test 14 C2: with nothing to publish, the next step the server holds sits in the reason's place, so a reload keeps it -->
   <div class="actions"><Act action={person.view && own ? { owner: own, verb: 'publish', what: name } : 'local'} class="btn{n && !person.view ? ' primary' : ''}" data-cf-review="1" busy={flow.busy} whyId="cf-why" whyShared={!n && !!after} why={offWhy([blocked, blocked], [!n, 'Add or change something first.'], [person.view, VIEW_ONLY_WHY])} onclick={() => flow.preview()}>{n ? next || `${rev} (${n})` : `Nothing to ${commit ? 'commit' : 'publish'}`}</Act>{#if !n && after}<span class="more" id="cf-why" data-cf-next-standing>Add or change something first. Next: <a href={after.href} data-cf-next="1" title={after.text}>{after.act}</a></span>{/if}</div>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  {#if step === 1 && drawer}<div class="cf-portal" use:toBody><div class="drawer-bg" onclick={() => flow.reset()}></div><div class="drawer" role="dialog" aria-modal="true" aria-label={rev} data-cf-drawer="1"><header><h2>{rev}</h2><button type="button" class="icon-btn" aria-label="Close" onclick={() => flow.reset()}>✕</button></header><div class="body">{@render review()}</div></div></div>{/if}
+  {#if step === 1 && drawer}<div class="cf-portal" use:toBody><div class="drawer-bg" onclick={() => flow.reset()}></div><div class="drawer" role="dialog" aria-modal="true" aria-label={rev} data-cf-drawer="1"><header><h2>{rev} <span class="more" data-cf-n={n}>({n})</span></h2><button type="button" class="icon-btn" aria-label="Close" onclick={() => flow.reset()}>✕</button></header><div class="body">{@render review()}</div></div></div>{/if}
 {/if}

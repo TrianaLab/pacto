@@ -75,13 +75,13 @@
 
 <Crumb parts={[['Data sources', '#/sources'], ['Add a cluster']]} /><PageHeader title="Add a cluster" code={code} ask={spec} /><p class="purpose">A member joins through the registry; a person approves it.</p>
 <!-- R7-12 (RC02): what this person may do here is the one permission answer (canAct), the words the cluster pages say too -->
-{#if !joinMay.allowed}<p class="callout warn" data-view-only data-access={joinMay.ask || 'view'}>{joinMay.why} {v.ok || approve ? 'The commands below show how a person on team platform does it.' : 'A person on team platform runs its install and approve commands.'} <WhoCan owner={PLATFORM} what="add the cluster {name || 'I need'}" bare /></p>{/if}
+{#if !joinMay.allowed}<p class="callout warn" data-view-only data-access={joinMay.ask || 'view'}>{joinMay.why} {v.ok && !pend ? 'The install command below is the one a person on team platform runs.' : pend ? `A person on team platform approves it${approve ? ' here, or runs the approve command below' : ''}.` : 'A person on team platform runs its install and approve commands.'} <WhoCan owner={PLATFORM} what="add the cluster {name || 'I need'}" bare /></p>{/if}
 <p class="more schema-src"><Term k="schema" /> from the cluster-member block schema · read from the chart values.schema.json by <Term k="digest" text="digest" /> · <a href={docsAt('member-clusters.md')} target="_blank" rel="noopener">Reference</a></p>
-{#if name}<ol class="del-steps join-life" aria-label="Join lifecycle of {name}">{#each JOIN as l, i (l)}<li aria-current={i + 1 === st ? 'step' : undefined}>{i + 1 <= st ? '✓ ' : ''}{l}</li>{/each}</ol>
+{#if name}<ol class="del-steps join-life" aria-label="Join lifecycle of {name}">{#each JOIN as l, i (l)}<!-- R9-05: the current step is the first not done (a pending member waits at Approved), never one already ticked --><li aria-current={i === Math.min(st, JOIN.length - 1) ? 'step' : undefined}>{i + 1 <= st ? '✓ ' : ''}{l}</li>{/each}</ol>
   {#if !m}<p class="join-st" role="status"><Sw status="unknown" word="waiting for {name} to call home{cand ? ` (found in ${cand.source})` : ''}" /> <a class="btn primary sm" href={wq(pathOf(), { cl: name })}>Check again</a></p>
   <!-- R7-16 (RC37): a pending member is approved here, its one home: the same Approve (key check, sign, the command as the
        second way inside it) the member's lifecycle draws; the cluster page links here -->
-  {:else if clusterPending(m)}<p class="join-st" role="status"><Sw status="warn" word="{name}: member installed, waiting for {approver}" /> {#if m.uid && m.keyID}<MemberActs {name} uid={m.uid} keyID={m.keyID} repo={CL?.repository ?? ''} pending canApprove={!!CL?.canApprove} />{/if}</p>
+  {:else if clusterPending(m)}<p class="join-st" role="status"><Sw status="warn" word="{name}: member installed, waiting for {approver}" /> {#if m.uid && m.keyID}<MemberActs {name} uid={m.uid} keyID={m.keyID} repo={CL?.repository ?? ''} pending canApprove={!!CL?.canApprove} />{/if}</p>{#if !joinMay.allowed && approve}<pre class="code" data-approve-cmd>{approve}</pre>{/if}
   {:else}<p class="join-st" role="status"><Sw status="ok" word="{name} joined · {plural((m.environments ?? []).length, 'environment')} advertised" /> <a href={detailHref('cl', name)}>Open {name}</a></p>{/if}
 {/if}
 <div class="grid g2">

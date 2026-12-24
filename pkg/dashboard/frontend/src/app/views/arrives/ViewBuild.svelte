@@ -16,7 +16,7 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import IsoDefs from '../../iso/IsoDefs.svelte';
   import DoorArt from './DoorArt.svelte';
-  import { readPending, mineOf, draftHref, draftTitle } from '../../data/builder/drafts.ts';
+  import { readPending, mineOf, draftHref, draftTitle, draftOwner, isFiled } from '../../data/builder/drafts.ts';
   import { mapFigures, notOffered } from '../../data/facts.registry.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import { plural } from '../../kit/kit.ts';
@@ -82,7 +82,8 @@
 <PendingDrafts build />
 <svg class="bk-defs" width="0" height="0" aria-hidden="true" focusable="false"><IsoDefs /></svg>
 {#if mineD.length}<section class="bk-cont" aria-labelledby="bk-cont-h"><h2 class="h4" id="bk-cont-h">Continue where you left off</h2>
-  <ul class="rows">{#each mineD as d (d.id)}<li data-bk-cont={d.id}><a class="t1" href={draftHref(d)}>{draftTitle(d)}</a><span class="more">{where(d.kind)}</span></li>{/each}</ul></section>{/if}
+  <!-- R10-07 (RC46): a draft of yours that waits is never offered only Continue: Withdraw removes it, from the one permission result -->
+  <ul class="rows">{#each mineD as d (d.id)}<li data-bk-cont={d.id}><a class="t1" href={draftHref(d)}>{draftTitle(d)}</a><span class="more">{where(d.kind)}</span>{#if !isFiled(d)}<span class="r"><Act action={{ act: `draft-withdraw:${d.id}`, owner: draftOwner(d) }} class="btn sm">Withdraw</Act></span>{/if}</li>{/each}</ul></section>{/if}
 <ul class="bk-jobs" aria-label="What do you want to build?">
   {#each BUILD_DOORS as d (d.id)}<li class="bk-door"><a class="card bk-job" href={d.h} data-bk-door={d.id}><DoorArt door={d.id} /><b>{d.t}</b>{#if d.id === 'platform' && !published}<span class="tag acc">Start here</span>{/if}<span class="more">{d.says}</span>{#if d.lv}<ul class="more bk-lvs" data-bk-lv={d.id}>{#each BUILD_LEVELS.slice(d.lv[0] - 1, d.lv[1]) as [n, ch] (n)}<li><b>The {n}:</b> {ch}</li>{/each}</ul>{/if}<span class="bk-n" data-bk-count={d.id}>{counts[d.id]}</span><span class="btn sm bk-go" data-bk-go={d.id}>Open</span></a>
     <ul class="bk-qs" aria-label="Quick starts: {d.t}" data-bk-qs={d.id}>{#each QUICK[d.id] ?? [] as [t, h] (t)}<li><a href={h}>{t}</a></li>{/each}</ul></li>{/each}

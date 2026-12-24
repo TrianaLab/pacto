@@ -16,6 +16,9 @@ export function waitingOf(l: BlockDraftList | null, kind: 'offering' | 'golden-p
   return new Map((l?.drafts ?? []).filter((d) => d.kind === kind && d.name).map((d) => [d.name!, why(d)]));
 }
 export const waitingOfferings = (l: BlockDraftList | null) => waitingOf(l, 'offering');
+// pendingRows (R11-07, RC46): the one rule of what waits for review: a proposal of a name not declared yet, whether or not
+// it also runs (found). Offerings' Waiting for review and the builder's Add list read it, so their figures agree.
+export const pendingRows = (wait: ReadonlyMap<string, string>, declared: ReadonlySet<string>) => [...wait].filter(([n]) => !declared.has(n)).map(([n, why]) => ({ n, why }));
 export type CatalogParts = { offered: Counted<Off>; pending: Counted<{ n: string; why: string }>; found: Counted<Off>; golden: Counted<Gp>; pendingGp: Counted<{ n: string; why: string }>; foundGp: Counted<Gp>; starters: Counted<Starter> };
 export function catalogParts(cat: Catalog | null, drafts: BlockDraftList | null): CatalogParts | null {
   if (!cat) return null;
@@ -26,11 +29,11 @@ export function catalogParts(cat: Catalog | null, drafts: BlockDraftList | null)
   const pubGp = new Set(golden.map((g) => g.n));
   return {
     offered: counted(offered, 'offering', 'declared', cat.offTotal),
-    pending: counted([...wait].filter(([n]) => !pub.has(n)).map(([n, why]) => ({ n, why })), 'offering', 'waiting for review'),
+    pending: counted(pendingRows(wait, pub), 'offering', 'waiting for review'),
     found: counted(cat.offerings.filter((o) => o.prov === 'inferred' && !wait.has(o.n)), 'offering', 'found running'),
     golden: counted(golden, 'golden path', 'declared'),
     // R9-09 (RC03): a golden path proposed waits for review in the catalog too, and is never offered again while it waits
-    pendingGp: counted([...waitGp].filter(([n]) => !pubGp.has(n)).map(([n, why]) => ({ n, why })), 'golden path', 'waiting for review'),
+    pendingGp: counted(pendingRows(waitGp, pubGp), 'golden path', 'waiting for review'),
     foundGp: counted(cat.golden.filter((g) => g.prov === 'inferred' && !waitGp.has(g.n)), 'golden path', 'found'),
     starters: counted(STARTER.filter((x) => x.kind === 'offering' && x.name !== 'vcluster' && !pub.has(x.name) && !wait.has(x.name)), 'offering', 'starter catalog'),
   };

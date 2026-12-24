@@ -5,7 +5,8 @@
   // could not read is unknown and cannot be changed here: adding one would drop the offerings Pacto could not see. What an
   // environment offers is read as the Build map reads it (availIn: the draft, the platform map, else the catalog's facts),
   // so a chip the Build map can change is never disabled here (#600 M15p). cat: the host's catalog, else read here.
-  import { edAvail, edDiff, edLoad, edSave, edFrom, availIn, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
+  import { mapItems, mapCount } from '../../data/builder/mapReview.ts';
+  import { edAvail, edLoad, edSave, edFrom, availIn, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import { catalogWithFacts, type Catalog } from '../../data/builder/reads.ts';
   // picked: the environments the draft makes it available in, by name, so the page that collects it (the create flow) says
   // them in its summary and its review, with where they are kept (R5-03, RC64)
@@ -18,7 +19,8 @@
   let d = $state<EdDraft | null>(null);
   $effect.pre(() => { if (map) d = own ? { ...edFrom(map), ...(edits ? { avail: edits } : {}) } : edLoad(map); });
   const have = (id: string, n: string): string[] | null => availIn(d, map, C, { id, name: n });
-  const drafted = $derived(map && d ? edDiff(map, d).length : 0);
+  // R11-07 (RC46): the map's one planned change (mapItems), as the unsaved bar counts it
+  const drafted = $derived(map && d ? mapCount(mapItems(map, d)).objects : 0);
   $effect(() => { const on = (map?.rungs ?? []).filter((r) => !!have(r.id, r.name)?.includes(name)).map((r) => r.name); if (on.join() !== picked.join()) picked = on; });
   function toggle(id: string, n: string, on: boolean) {
     if (!map || !d) return;

@@ -117,3 +117,35 @@ describe('a create flow keeps a draft only from the first input (R11-07)', () =>
       expect(kept(), `${g}: a publish leaves no draft`).toEqual([]);
     });
 });
+
+// RC46: the same rules through every page's own save path, not the store alone: the create flows (cfSave), the service
+// builder's canvas (saveCanvas, its replace) and the platform map's code view (edSaveCode), interleaved at random with
+// publishes. After every step the oracle (raw fields, never the store's identityOf) finds one draft per object, source and
+// author, and a draft only where a page kept input.
+describe('every page that keeps a draft keeps one per object and source (RC46)', () => {
+  for (let seed = 1; seed <= 20; seed++) it(`run ${seed}`, async () => {
+    localStorage.clear();
+    const { cfSave, cfNew, edSaveCode } = await import('./api/arrives.ts');
+    const { saveCanvas } = await import('../views/arrives/canvas.ts');
+    const r = rng(1000 + seed), pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)];
+    const PICKS = [null, { src: 'run', id: 'postgresql' }, { src: 'run', id: 'redis' }, { src: 'starter', id: 's3-bucket' }] as const;
+    for (let step = 0; step < 50; step++) {
+      const at = `run ${seed} step ${step}`, op = r();
+      if (op < 0.4) {
+        const goal = pick(['offer', 'golden-path']), p = pick(PICKS), typed = r() < 0.7;
+        cfSave({ ...cfNew(goal), ...(p ? { pick: { ...p, title: p.id, says: '', tag: '', start: {}, params: [] } } : {}), name: typed ? pick(['a', 'b']) : '' });
+      } else if (op < 0.75) {
+        const scope = pick(['orders', 'payments']), gp = pick(['http-service', 'worker']), id = pick(['cv1', 'cv2', 'cv3']);
+        saveCanvas({ id, env: 'test', scope, by: pick(['alice', 'pat']), at: '2026-12-24T08:00:00Z', nodes: [{ id: 'n1', kind: 'service', name: scope, start: { k: 'golden-path', ref: 'r', gp } }], edges: [] } as never);
+      } else if (op < 0.85) {
+        edSaveCode(r() < 0.8 ? `envs: [${step}]` : null);
+      } else {
+        const d = pick(store.all());
+        if (d) { store.heard('blockPublish', d.target); expect(store.all().filter((x) => x.target.kind === d.target.kind && x.target.name === d.target.name), `${at}: a publish leaves no draft of it`).toEqual([]); }
+      }
+      const ids = store.all().map(ident);
+      expect(new Set(ids).size, `${at}: ${ids.join(', ')}`).toBe(ids.length);
+      for (const d of store.all()) expect(typeof d.source, `${at}: ${d.kind}:${d.name} keeps its source`).toBe('string');
+    }
+  });
+});
