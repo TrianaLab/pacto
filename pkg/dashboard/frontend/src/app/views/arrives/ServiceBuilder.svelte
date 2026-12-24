@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { possessive } from '../../kit/words.ts';
   import { send } from '../../data/write.ts';
   import LearnMore from '../../kit/LearnMore.svelte';
   import { LEVELS } from '../../kit/docs.ts';
@@ -372,7 +373,7 @@
   function routeOffs() { return c.nodes.filter((n) => n.kind === 'offering' && (!n.pub || n.changed) && offs.find((o) => o.n === n.offering)?.fam === 'route'); }
   // each route's public address in each environment (r5 B4); Who publishes says the gateway's sign-off, so these do not
   const routeNotes = $derived([...routeOffs().map((n) => { const g = String(n.values?.gateway ?? ''); return routeWords(n.name, n.values ?? {}, gwFacts[g], { name: scope, envs: runsIn }, g ? addrOf(n, g) : hostOf(n), false); }),
-    ...c.edges.filter((e) => e.kind === 'route' && !e.pub).map((e) => { const g = node(c, e.to)?.name ?? '', hs = addrOf(e, g); return hs.some((x) => x.host) ? routeWords(`${scope}'s ${e.port} interface`, { gateway: g }, undefined, undefined, hs) : ''; }).filter(Boolean)]);
+    ...c.edges.filter((e) => e.kind === 'route' && !e.pub).map((e) => { const g = node(c, e.to)?.name ?? '', hs = addrOf(e, g); return hs.some((x) => x.host) ? routeWords(`${possessive(scope)} ${e.port} interface`, { gateway: g }, undefined, undefined, hs) : ''; }).filter(Boolean)]);
   const routeNote = (t: string) => { const g = / through ([^,\s]+)/.exec(t)?.[1] ?? '', n = gwFacts[g] ? gatewayNote({ name: g, ...gwFacts[g] }, { name: scope, envs: runsIn }, false) : ''; return t.startsWith('Route ') && n ? `${t}. ${n}` : t; };
   // the public address of a block or route connection in each environment: the one set on it, else from the gateway
   // (one address in every environment where the offering sets its host once in the contract: tunable, cold test 11 B2)
@@ -1486,8 +1487,8 @@
 
   <!-- cold test 17 B2 and C1: what a block or a connection needs outside Pacto, the findings Review and the service page list;
        right after a certificate is attached, what changes for the app (what Pacto delivers, what you add) as an open to-do -->
-  {#snippet pvAddr()}<p class="more" data-cb-pvaddr>{#if appUrl}In the temporary environment {pv?.environment}, the route answers at its own address, not at {runsIn.length ? andList(runsIn) : 'another environment'}'s: <a href={appUrl} target="_blank" rel="noopener">open it</a>.{:else}The temporary environment {pv?.environment} has no address yet: Pacto reads it once the route is ready.{/if}</p>{/snippet}
-  {#snippet todos(mine: Prereq[])}{#if mine.some((p) => p.code === 'WorkloadNeedsTls')}<p class="more" data-cb-appchanges-pacto>Pacto delivers the certificate in its Secret in every environment. You add the change below to the workload: it stays an open to-do on {scope}'s page until Pacto sees it.</p>{/if}{#if mine.length}<Prereqs ps={mine} />{/if}{/snippet}
+  {#snippet pvAddr()}<p class="more" data-cb-pvaddr>{#if appUrl}In the temporary environment {pv?.environment}, the route answers at its own address, not at {possessive(runsIn.length ? andList(runsIn) : 'another environment')}: <a href={appUrl} target="_blank" rel="noopener">open it</a>.{:else}The temporary environment {pv?.environment} has no address yet: Pacto reads it once the route is ready.{/if}</p>{/snippet}
+  {#snippet todos(mine: Prereq[])}{#if mine.some((p) => p.code === 'WorkloadNeedsTls')}<p class="more" data-cb-appchanges-pacto>Pacto delivers the certificate in its Secret in every environment. You add the change below to the workload: it stays an open to-do on {possessive(scope)} page until Pacto sees it.</p>{/if}{#if mine.length}<Prereqs ps={mine} />{/if}{/snippet}
   {#snippet findings(mine: Prereq[])}{#if mine.length && !pvShow}<div data-cb-appchanges><h3 class="h4">{mine.some((p) => p.code === 'WorkloadNeedsTls') ? 'What changes for your app' : 'Needs something Pacto does not make'}</h3>{@render todos(mine)}</div>{/if}{/snippet}
   {#if sideOpen}<aside class="cb-side card" aria-label="Details" bind:this={sideEl}>
     {#if scope && !me}<p class="more" role="status">{st === 'unknown' ? `Pacto has no contract for ${scope}. Open its page to describe it, or pick another service at Build a service.` : `Reading ${scope}…`}</p>
@@ -1517,7 +1518,7 @@
       <button type="button" class="linkb more" data-cb-back="1" onclick={() => (sel = '')}>‹ Your changes</button>
       <h2 class="h4">{ea?.name} {EDGE_WORDS[selEdge.kind]} {eb?.name ?? env}</h2>
       <!-- cold test 15 M5: the body says what the heading does not: how the connection works, never the heading again -->
-      <p data-cb-edgewords>{#if selEdge.kind === 'claim'}{ea?.name} uses {titled(eb?.name ?? '', eb?.offering, true)}: it reads it through the environment variables listed below.{:else if selEdge.kind === 'route'}Traffic to {ea?.name}'s interface {selEdge.port} arrives through {eb?.name}, at the public address below.{:else if selEdge.kind === 'dep'}Publishing restarts {ea?.name}, so it picks up the address of {eb?.name}.{:else}{ea?.name} goes on {eb?.name ?? env}: it is created and removed with it.{/if}</p>
+      <p data-cb-edgewords>{#if selEdge.kind === 'claim'}{ea?.name} uses {titled(eb?.name ?? '', eb?.offering, true)}: it reads it through the environment variables listed below.{:else if selEdge.kind === 'route'}Traffic to {possessive(ea?.name ?? '')} interface {selEdge.port} arrives through {eb?.name}, at the public address below.{:else if selEdge.kind === 'dep'}Publishing restarts {ea?.name}, so it picks up the address of {eb?.name}.{:else}{ea?.name} goes on {eb?.name ?? env}: it is created and removed with it.{/if}</p>
       {#if selEdge.id.startsWith('tmplc:')}<p class="more" data-cb-tmpl>It comes with the golden path {eb?.tmpl}: the service gets it when you publish.</p>
       {:else if selEdge.pub && (selEdge.kind === 'attach' ? ownerOf(c, selEdge.from) : selEdge.from) !== me?.id}{@const owner = node(c, selEdge.kind === 'attach' ? ownerOf(c, selEdge.from) ?? '' : selEdge.from)}<p class="more" data-cb-theirs>{runWords({ pub: true, running: !!stages[owner?.name ?? ''], undelivered: undeliveredOf(owner?.name) })}. It belongs to {owner?.name}: to change it, <a href={builderHref({ svc: owner?.name ?? '', env })} data-cb-open-builder={owner?.name}>edit {owner?.name}</a>.</p>
       {:else if can && selEdge.pub}{@const edgeOwner = (selEdge.kind === 'attach' ? node(c, ownerOf(c, selEdge.from) ?? '') : ea)?.name ?? ''}<p class="more">{runWords({ pub: true, running: !!stages[edgeOwner], undelivered: undeliveredOf(edgeOwner) })}. Remove the connection and {selEdge.kind === 'attach' ? `${node(c, ownerOf(c, selEdge.from) ?? '')?.name} drops ${ea?.name}` : selEdge.kind === 'dep' ? `${ea?.name} stops calling ${eb?.name}` : `${ea?.name} stops using ${eb?.name}`} when you publish.</p><button type="button" class="btn danger sm" data-cb-rmedge="1" onclick={() => dropEdge(selEdge.id)}>Remove connection</button>

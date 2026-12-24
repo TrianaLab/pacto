@@ -4,6 +4,7 @@
 // stays a warning until the draft or the revision no longer needs it; Pacto cannot observe DNS, so it never clears one
 // on its own. The rule reads the values a block carries, never its kind: a host with an issuer is a certificate, a
 // gateway value is a route through a shared gateway, whatever their offerings are called.
+import { possessive } from '../kit/words.ts';
 import { andList, detailHref } from '../kit/kit.ts';
 import { teamWords } from './changeFlow.ts';
 import { copyRaw, toast } from '../ui.svelte.ts';
@@ -123,20 +124,20 @@ function prereqsRaw(blocks: readonly PBlock[], o: Parameters<typeof prereqsOf>[1
     for (const e of o.envs.length ? o.envs : ['']) { const h = (e && b.hosts?.[e]) || host; if (h && !h.includes('*')) byHost.set(h, [...(byHost.get(h) ?? []), e].filter(Boolean)); }
     const inEnvs = (es: readonly string[]) => (es.length ? ` in ${andList([...es])}` : '');
     if (g?.certs) for (const [h, es] of byHost) if (!g.certs.some((x) => covers(x, h))) out.push({ code: 'GatewayCertMissing', block: b.name, host: h, ...(es.length ? { env: es.join(',') } : {}), state: 'open', short: `no certificate of ${gw} covers ${h}`, solved: `${gw} has a certificate for ${h}`, team: owner, action: ask, href,
-      request: `Please add a certificate for ${h} to ${gw}: ${o.svc}'s address https://${h}/${inEnvs(es)} goes through ${gw}, ${g.certs.length ? `whose certificates cover only ${andList([...g.certs])}` : 'which has no certificate'}.`,
+      request: `Please add a certificate for ${h} to ${gw}: ${possessive(o.svc)} address https://${h}/${inEnvs(es)} goes through ${gw}, ${g.certs.length ? `whose certificates cover only ${andList([...g.certs])}` : 'which has no certificate'}.`,
       text: `https://${h}/ goes through ${gw}, and ${g.certs.length ? `its certificates cover only ${andList([...g.certs])}` : `${gw} has no certificate`}: TLS fails for ${h}${inEnvs(es)} until one covers it.`, fix: `${ask} for a certificate that covers ${h}.` });
     if (g?.domains) for (const [h, es] of byHost) {
       const off = es.filter((e) => { const d = g.domains![e]?.toLowerCase(); return !!d && h.toLowerCase() !== d && !h.toLowerCase().endsWith('.' + d); });
       if (off.length) out.push({ code: 'HostNeedsDnsRecord', block: b.name, host: h, env: off.join(','), state: 'open', short: `no DNS record for ${h} yet`, solved: `${b.name} no longer needs a DNS record for ${h}`, team, action: `Request the DNS record from ${team}`, href: detailHref('team', team),
-        request: `Please add a DNS record for ${h} that points at ${gw} in ${andList(off)}: ${o.svc}'s address goes through ${gw}, and ${h} is not under its base domain there, so no record of the gateway covers it.`,
-        text: `https://${h}/ is not under ${gw}'s base domain in ${andList(off)}, and Pacto creates no DNS record: the address does not answer there until ${team} points ${h} at ${gw}.`, fix: `Request the DNS record from ${team}, or use an address under ${andList([...new Set(off.map((e) => g.domains![e]))])}.` });
+        request: `Please add a DNS record for ${h} that points at ${gw} in ${andList(off)}: ${possessive(o.svc)} address goes through ${gw}, and ${h} is not under its base domain there, so no record of the gateway covers it.`,
+        text: `https://${h}/ is not under ${possessive(gw)} base domain in ${andList(off)}, and Pacto creates no DNS record: the address does not answer there until ${team} points ${h} at ${gw}.`, fix: `Request the DNS record from ${team}, or use an address under ${andList([...new Set(off.map((e) => g.domains![e]))])}.` });
     }
     const runs = g?.running ?? g?.envs;
     if (!runs) return out;
     const miss = o.envs.filter((e) => !runs.includes(e)), placed = miss.filter((e) => g?.running && g.envs?.includes(e));
     const not = placed.length === miss.length ? `${gw} is delivered to ${andList(miss)}, but no target reports it running there yet` : `${gw} does not run in ${andList(miss)} yet`;
     // the addresses that wait, each environment's own (said once when they are the same)
-    const at = [...byHost].filter(([, es]) => !es.length || es.some((e) => miss.includes(e))).map(([h]) => `https://${h}/`), addr = `${o.svc}'s address${at.length ? ` ${andList(at)}` : ''}`;
+    const at = [...byHost].filter(([, es]) => !es.length || es.some((e) => miss.includes(e))).map(([h]) => `https://${h}/`), addr = `${possessive(o.svc)} address${at.length ? ` ${andList(at)}` : ''}`;
     return miss.length ? [...out, { code: 'GatewayNotRunning', block: b.name, env: miss.join(','), state: 'open', short: `${gw} not running${inEnvs(miss)} yet`, solved: `${addr} no longer waits for ${gw} in ${andList(miss)}`, team: owner, action: ask, href,
       request: `Please ${placed.length === miss.length ? 'start' : 'deliver'} ${gw} in ${andList(miss)}: ${addr} answers there only once ${gw} runs there.`,
       text: `${addr} answers in ${andList(miss)} only once ${gw} runs there: ${not}.`, fix: `${ask} to ${placed.length === miss.length ? 'start' : 'deliver'} ${gw} in ${andList(miss)}.` }] : out;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { possessive } from '../../kit/words.ts';
   import { provRows, failedOf } from '../../data/flows/request.ts';
   // #/offerings/requests/<service>.<offering> (#600 M16 phase 10): a request's result, read from the fleet each time the
   // page draws. Requested, Approved (the service's contract reads it), Creating (until its provider reports the resource
@@ -52,7 +53,7 @@
   <Crumb parts={[['Offerings', '#/offerings'], ['My requests', '#/offerings/requests'], [`${offering} for ${svc}`]]} />
   <PageHeader title="{offering} for {svc}{route.query.get('settings') === '1' ? ': changing settings' : ''}" verdict={failed ? `Problem: ${failed.reason || 'the provider could not create it'}.` : REQUEST_STATES[at] === 'Ready' ? 'Ready to use.' : draft && at === 0 ? `Waiting for ${st?.owner || 'team platform'} to approve it in Review.` : st === null ? "Pacto could not read the request's state, so it is unknown." : at === 2 ? `Creating: ${waits}. Pacto shows Ready once the provider reports it.` : at === 1 ? `Published in ${svc} ${me?.undelivered}: it is created once that version is approved into an environment and delivered there.` : 'Requested.'} />
   <div data-rq-status><ol class="del-steps rq-steps" aria-label="Request" data-rq-at={REQUEST_STATES[at]}>{#each REQUEST_STATES as s, i (s)}<li aria-current={i === at ? 'step' : undefined} class={i < at ? 'done' : ''}>{s}</li>{/each}</ol>
-  <dl class="kv rq-facts">{#each rows as p, i (i)}{#if p?.environment}<dt>Environment</dt><dd>{p.environment}</dd>{/if}<dt>Name</dt><dd class:mono={!!p?.externalRef} data-rq-name>{p?.externalRef || 'unknown until the provider creates it'}</dd>{#if secret}<dt>Secret</dt><dd class:mono={!!p?.secret} data-rq-secret>{p?.secret || 'unknown until the provider reports it'}</dd>{/if}{/each}{#if version}<dt>Revision</dt><dd>version {version} of {svc}'s contract</dd>{/if}</dl></div>
+  <dl class="kv rq-facts">{#each rows as p, i (i)}{#if p?.environment}<dt>Environment</dt><dd>{p.environment}</dd>{/if}<dt>Name</dt><dd class:mono={!!p?.externalRef} data-rq-name>{p?.externalRef || 'unknown until the provider creates it'}</dd>{#if secret}<dt>Secret</dt><dd class:mono={!!p?.secret} data-rq-secret>{p?.secret || 'unknown until the provider reports it'}</dd>{/if}{/each}{#if version}<dt>Revision</dt><dd>version {version} of {possessive(svc)} contract</dd>{/if}</dl></div>
   {#each addr as a (a)}<p data-rq-route>{a}</p>{/each}
   <p class="actions"><a class="btn primary" href={detailHref('svc', svc)} data-rq-open="1">Open {svc}</a><a class="btn" href={withQ('#/audit', { q: svc })} data-rq-audit="1">See in Audit log</a></p>
 {/if}
