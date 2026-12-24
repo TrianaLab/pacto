@@ -35,5 +35,5 @@
   <!-- R8-16: the reason a chip cannot be changed sits beside the chips, never in a hover tooltip alone -->
   {@const unknown = map.rungs.filter((r) => !have(r.id, r.name)).map((r) => r.name)}{#if unknown.length}<p class="more" data-avail-why>{unknown.join(', ')}: which offerings {unknown.length === 1 ? 'it has' : 'they have'} is unknown, so {unknown.length === 1 ? 'it' : 'they'} cannot be changed here (adding one would drop the ones Pacto could not see). A person on team platform lists {unknown.length === 1 ? 'its' : 'their'} offerings in the platform map first.</p>{/if}
   <!-- R11-36: the line says what the picks do, in words, never a bare "Published with it" -->
-  {#if own}<p class="more" data-avail-said>{edits && Object.keys(edits).length && picked.length ? `Teams can use ${name} in ${andList(picked)} once this Review is published.` : 'Pick the environments where teams can use it.'}</p>
+  {#if own}<p class="more" data-avail-said>{edits && Object.keys(edits).length && picked.length ? `Teams can use ${name} in ${andList(picked)}: this Review sends it with the offering.` : 'Pick the environments where teams can use it.'}</p>
   {:else}<p class="more">{drafted ? 'In your platform map draft.' : 'Pick the environments where teams can use it.'} <a href="#/build/path" data-avail-review="1">Review and publish the platform map</a></p>{/if}{/if}
