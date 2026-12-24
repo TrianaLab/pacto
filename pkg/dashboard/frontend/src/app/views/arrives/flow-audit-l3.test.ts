@@ -105,7 +105,7 @@ describe('the environment form (B10)', () => {
     name.value = 'pr-42'; name.dispatchEvent(new Event('input', { bubbles: true }));
     document.querySelector<HTMLInputElement>('[data-envc-life="temporary"]')!.click(); flushSync();
     const set = (sel: string, v: string) => { const i = document.querySelector<HTMLInputElement>(sel)!; i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
-    set('[data-envc-svc]', 'payments'); set('[data-envc-exp]', '2099-01-02T03:04'); set('[data-envc-owner]', 'payments-leads'); flushSync();
+    set('[data-envc-svc]', 'payments'); set('[data-envc-exp]', '2099-01-02 03:04'); set('[data-envc-owner]', 'payments-leads'); flushSync();
     expect(document.querySelector('[data-envc-cluster]'), 'a temporary environment is no platform map placement').toBeNull();
     const review = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => /Review/.test(b.textContent ?? ''))!;
     review.click();
@@ -113,20 +113,16 @@ describe('the environment form (B10)', () => {
     expect(plan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'service', name: 'payments', edit: { add_environments: [expect.objectContaining({ name: 'pr-42', lifetime: 'temporary', expires: new Date('2099-01-02T03:04').toISOString().replace(/\.\d{3}Z$/, 'Z'), owner: { team: 'payments-leads' } })] } }));
   });
 
-  it('R6-35: a ladder\'s + opens the same form with the same lifetimes as + New environment, a temporary one said off the ladder', async () => {
+  // R9-08 (RC69) supersedes R6-35's "same lifetimes": a ladder's + offers only what can be a step (persistent) and says
+  // where a temporary environment is made, with the link there, never a Temporary it then refuses
+  it('R9-08: a ladder\'s + offers only a persistent step and links to where a temporary environment is made', async () => {
     const map = { rungs: [], ladders: [], gates: [], asOf: '', completeness: 'complete' };
     const draft = { envs: [{ id: 'test', name: 'test' }, { id: 'prod', name: 'prod' }], ladders: [{ id: 'main', name: 'main', path: ['test', 'prod'] }] };
-    const lives = () => [...document.querySelectorAll<HTMLInputElement>('[data-envc-life]')].map((i) => `${i.value}:${i.disabled}:${i.checked}`);
-    apps.push(mount(EnvCreate, { target: document.body, props: { map: map as never, draft: draft as never, onedit: () => {} } }));
-    await settle();
-    const header = lives();
-    document.body.innerHTML = '';
     apps.push(mount(EnvCreate, { target: document.body, props: { map: map as never, draft: draft as never, onedit: () => {}, lid: 'main', at: 1 } }));
     await settle();
-    expect(lives(), 'one option set, one preset').toEqual(header);
-    expect(document.querySelector('[data-envc-limits]')!.textContent).not.toMatch(/add it from New environment/);
-    document.querySelector<HTMLInputElement>('[data-envc-life="temporary"]')!.click(); flushSync();
-    expect(document.querySelector('[data-envc-offladder]')!.textContent).toMatch(/never a step on a ladder/);
+    expect(document.querySelectorAll('[data-envc-life]').length).toBe(0);
+    expect(document.querySelector('[data-envc-limits]')!.textContent).toMatch(/A step on a ladder is persistent/);
+    expect(document.querySelector('[data-envc-tmp-link]')).not.toBeNull();
   });
 
   it('W04: Review names the missing field, in a fixed order, as the form fills', async () => {
@@ -140,7 +136,7 @@ describe('the environment form (B10)', () => {
     set('[data-envc-name]', 'pr-43');
     expect(why()).toBe('Name the service that declares it.');
     set('[data-envc-svc]', 'payments'); await settle();
-    expect(why()).toBe('Pick when it expires.');
+    expect(why()).toBe('Write when it expires.');
   });
 
   // R7-23 (RC69), the property over every door: + New environment, a ladder's + and a step's + open the one form with the
@@ -150,10 +146,12 @@ describe('the environment form (B10)', () => {
     const draft = { envs: [{ id: 'test', name: 'test' }, { id: 'prod', name: 'prod' }], ladders: [{ id: 'main', name: 'main', path: ['test', 'prod'] }] };
     apps.push(mount(EnvCreate, { target: document.body, props: { map: map as never, draft: draft as never, onedit: () => {}, ...at } }));
     await settle();
-    expect([...document.querySelectorAll<HTMLInputElement>('[data-envc-life]')].map((i) => i.value)).toEqual(['persistent', 'temporary']);
+    // R9-08: + New environment offers both lifetimes; a ladder's or a step's + only the persistent step
+    expect([...document.querySelectorAll<HTMLInputElement>('[data-envc-life]')].map((i) => i.value)).toEqual('lid' in at ? [] : ['persistent', 'temporary']);
     const where = document.querySelector<HTMLSelectElement>('[data-envc-where]')!;
     expect([...where.options].map((o) => o.textContent)).toEqual(['Beside the ladders, no step yet', 'On main, before test', 'On main, between test and prod', 'On main, after prod']);
     expect(where.value).toBe('lid' in at ? `main|${(at as { at: number }).at}` : '');
+    if ('lid' in at) return;
     document.querySelector<HTMLInputElement>('[data-envc-life="temporary"]')!.click(); flushSync();
     expect(document.querySelector('[data-cf-review]')!.textContent, 'nothing added yet').not.toMatch(/\(1\)/);
   });
@@ -165,7 +163,7 @@ describe('the environment form (B10)', () => {
     await settle();
     expect(document.querySelector<HTMLInputElement>('[data-envc-svc]')!.disabled).toBe(true);
     const exp = document.querySelector<HTMLInputElement>('[data-envc-exp]')!;
-    exp.value = '2099-02-01T00:00'; exp.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    exp.value = '2099-02-01 00:00'; exp.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
     [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => /Review/.test(b.textContent ?? ''))!.click();
     await settle();
     expect(plan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'service', name: 'payments', edit: { set_environment_expires: [{ name: 'pr-42', expires: new Date('2099-02-01T00:00').toISOString().replace(/\.\d{3}Z$/, 'Z') }] } }));

@@ -19,26 +19,30 @@
   import Act from '../../kit/Act.svelte';
   import { validation, form } from '../../kit/validation.ts';
   import { untrack } from 'svelte';
+  import { envModeOptions, type EnvMode } from './envModes.ts';
 
   type Edit = { service: string; name: string; expires?: string; owner?: string };
   let { map = null, draft = null, onedit, lid = '', at = -1, edit = null }: { map?: PlatformMap; draft?: EdDraft | null; onedit?: (x: EdDraft) => void; lid?: string; at?: number; edit?: Edit | null } = $props();
   // the lifetime, and a temporary environment's service, expiry (local time, read as the person's) and owner team
-  const local = (iso = '') => { const d = iso ? new Date(iso) : null; return d && !isNaN(+d) ? new Date(+d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : ''; };
+  const local = (iso = '') => { const d = iso ? new Date(iso) : null; return d && !isNaN(+d) ? new Date(+d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' ') : ''; };
   let life = $state<'persistent' | 'temporary'>(untrack(() => (edit ? 'temporary' : 'persistent')));
   let svc = $state(untrack(() => edit?.service ?? '')), exp = $state(untrack(() => local(edit?.expires))), team = $state(untrack(() => edit?.owner ?? ''));
   // the service and owner fields name what the fleet holds (EntityPick); ok is false while one names nothing Pacto reads
   let svcOk = $state(true), teamOk = $state(true);
-  const tmpErr = $derived<[string, string] | null>(life !== 'temporary' ? null : !svc.trim() ? ['ParameterRequired', 'Name the service that declares it.'] : !svcOk ? ['NotFound', `No service ${svc.trim()} is in the catalog.`] : !exp ? ['ParameterRequired', 'Pick when it expires.'] : +new Date(exp) <= Date.now() ? ['ParameterOutOfRange', 'Pick a moment in the future.'] : !teamOk ? ['NotFound', `No team ${team.trim()} is one Pacto reads.`]: team.trim() && !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(team.trim()) ? ['ParameterInvalid', 'A team name is lowercase letters, digits and dashes.'] : null);
+  // R9-36 (RC34): the expiry is typed as the dashboard writes a time (YYYY-MM-DD HH:MM on the reader's clock, localStamp),
+  // in the field and in every line that names it, never a browser-format picker beside another format
+  const expAt = $derived(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(exp.trim()) ? +new Date(exp.trim().replace(' ', 'T')) : NaN);
+  const tmpErr = $derived<[string, string] | null>(life !== 'temporary' ? null : !svc.trim() ? ['ParameterRequired', 'Name the service that declares it.'] : !svcOk ? ['NotFound', `No service ${svc.trim()} is in the catalog.`] : !exp.trim() ? ['ParameterRequired', 'Write when it expires.'] : Number.isNaN(expAt) ? ['ParameterInvalid', 'Write it as YYYY-MM-DD HH:MM, such as 2027-01-31 18:00.'] : expAt <= Date.now() ? ['ParameterOutOfRange', 'Pick a moment in the future.'] : !teamOk ? ['NotFound', `No team ${team.trim()} is one Pacto reads.`]: team.trim() && !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(team.trim()) ? ['ParameterInvalid', 'A team name is lowercase letters, digits and dashes.'] : null);
   const tName = $derived.by(() => edit?.name ?? name.trim());
   // R6-40: the result names the environment it made or changed, never only the service version that carries it
-  const doneSaid = $derived(edit ? `${tName} of ${svc.trim()} now expires ${exp.replace('T', ' ')}.` : `The temporary environment ${tName} of ${svc.trim()} is published, expiring ${exp.replace('T', ' ')}.`);
-  const iso = $derived(exp ? new Date(exp).toISOString().replace(/\.\d{3}Z$/, 'Z') : '');
+  const doneSaid = $derived(edit ? `${tName} of ${svc.trim()} now expires ${exp.trim()}.` : `The temporary environment ${tName} of ${svc.trim()} is published, expiring ${exp.trim()}.`);
+  const iso = $derived(Number.isNaN(expAt) ? '' : new Date(expAt).toISOString().replace(/\.\d{3}Z$/, 'Z'));
   const flow = createBlockFlow(() => (life !== 'temporary' || !v.ok ? [] : [{ kind: 'service', name: svc.trim(), edit: edit
     ? { set_environment_expires: [{ name: tName, expires: iso }] }
     : { add_environments: [{ name: tName, noFile: true, lifetime: 'temporary', expires: iso, ...(team.trim() ? { owner: { team: team.trim() } } : {}) }] } }]));
   // a sentence while the form is incomplete too, so Review names the missing field (blocked), never "Add or change something"
   // R7-23 (RC69): Review counts what was added: nothing typed yet adds nothing, so the button never reads (1) over an empty form
-  const sentences = $derived<Sentence[]>(life !== 'temporary' || (!edit && !svc.trim() && !exp) ? [] : [{ text: edit ? `${tName} of ${svc.trim()} expires ${exp.replace('T', ' ')} instead${edit.expires ? ` of ${local(edit.expires).replace('T', ' ')}` : ''}` : `${svc.trim()} declares the temporary environment ${tName}, expiring ${exp.replace('T', ' ')}${team.trim() ? `, owned by team ${team.trim()}` : ''}` }]);
+  const sentences = $derived<Sentence[]>(life !== 'temporary' || (!edit && !svc.trim() && !exp) ? [] : [{ text: edit ? `${tName} of ${svc.trim()} expires ${exp.trim()} instead${edit.expires ? ` of ${local(edit.expires)}` : ''}` : `${svc.trim()} declares the temporary environment ${tName}, expiring ${exp.trim()}${team.trim() ? `, owned by team ${team.trim()}` : ''}` }]);
   // R7-23 (RC69): one option set from every door: the position is a field of the form (a ladder's + fills it in), so
   // + New environment places it on a ladder too, never only the map's +
   let pick = $state(untrack(() => (lid ? `${lid}|${at}` : '')));
@@ -56,9 +60,18 @@
   let sel = $state('');
   // R8-24: Use it here picks the existing environment and stays, so the move-checks choice is made before it joins
   let using = $state<string | null>(null);
+  // R9-08: renaming away from the environment Use it here picked leaves reuse: no stale "joins here as it is"
+  $effect.pre(() => { if (using && chk.like?.id !== using) using = null; });
   let clusters = $state<string[] | null>([]);
   void readClusterNames().then((c) => (clusters = c));
   const chk = $derived(draft ? envNameCheck(draft, name) : { err: null, like: null });
+  // R9-08 (RC69): one entry, four modes, each validated as itself: edit (a temporary environment that exists), reuse (Use
+  // it here picked an existing environment, whose taken name is the point), insert (a ladder's +: only what can be a step)
+  // and create (+ New environment: every lifetime). The options each mode offers are envModeOptions', the one option set.
+  const mode = $derived<EnvMode>(edit ? 'edit' : using ? 'reuse' : lid ? 'insert' : 'create');
+  const opts = $derived(envModeOptions(mode));
+  // a mode that does not offer the lifetime picked falls back to the one it offers (a ladder's + is persistent only)
+  $effect.pre(() => { if (!opts.lifetimes.includes(life)) life = opts.lifetimes[0]; });
   const like = $derived(chk.like && !l?.path.includes(chk.like.id) ? chk.like : null);
   const stagesOf = (id: string) => map?.rungs.find((r) => r.id === id)?.svcs ?? [];
   // a name taken by the environment Use it here offers reads as that offer, never as an error
@@ -66,7 +79,7 @@
   // one validation result (round 3 W04, RC05): the name first, then a temporary environment's fields, each reason naming
   // its field; it drives Add to draft and the temporary flow's Review (ChangeFlow blocked), so the label never flips
   // R8-24: once Use it here picked the existing environment, its taken name is the point, never a refusal of Put it here
-  const v = $derived(validation([['name', !edit && !name.trim(), 'Give the environment a name.'], ['name', !edit && !using && !!chk.err, chk.err ? `Name: ${chk.err[1]}` : ''], ['sel', !using && !cluster && !off.trim() && !!sel.trim() && !selOf(sel), 'Use label=value, e.g. region=eu.'], ['tmp', !!tmpErr, tmpErr?.[1] ?? '']]));
+  const v = $derived(validation([['name', opts.uniqueName && !name.trim(), 'Give the environment a name.'], ['name', opts.uniqueName && !!chk.err, chk.err ? `Name: ${chk.err[1]}` : ''], ['sel', !using && !cluster && !off.trim() && !!sel.trim() && !selOf(sel), 'Use label=value, e.g. region=eu.'], ['tmp', !!tmpErr, tmpErr?.[1] ?? '']]));
   const problems = $derived(v.reasons);
   let bad = $state<[string, string] | null>(null);
   function commit(x: EdDraft, focus: string) { edSave(x); onedit?.(x); location.hash = mFHref(focus); }
@@ -92,7 +105,7 @@
 
 {#snippet tmpFields()}
   <EntityPick kind="service" label="Service that declares it" bind:value={svc} bind:ok={svcOk} disabled={!!edit} hint="A temporary environment is a field of this service's contract." attrs={{ 'data-envc-svc': '1' }} oninput={() => flow.reset()} />
-  <label class="fld"><span>Expires</span><input type="datetime-local" data-envc-exp="1" bind:value={exp} oninput={() => flow.reset()}><small>Pacto removes what runs in it at this time, in your time zone.</small></label>
+  <label class="fld"><span>Expires</span><input type="text" inputmode="numeric" placeholder="YYYY-MM-DD HH:MM" autocomplete="off" spellcheck="false" data-envc-exp="1" bind:value={exp} oninput={() => flow.reset()}><small>Pacto removes what runs in it at this time, in your time zone.</small></label>
   <EntityPick kind="team" blank label="Owner team" bind:value={team} bind:ok={teamOk} disabled={!!edit} placeholder={edit ? 'the service owner' : 'leave empty for the service owner'} attrs={{ 'data-envc-owner': '1' }} oninput={() => flow.reset()} />
   {#if tmpErr && (svc || exp || edit)}<p class="ferr" role="alert" data-code={tmpErr[0]}>{tmpErr[1]}</p>{/if}
 {/snippet}
@@ -105,24 +118,22 @@
   <!-- the form states its limits before anything is typed (unified audit round 1, U32, RC28) -->
   <!-- R6-35 (RC69): one form and one option set from every door (+ New environment and a ladder's +): the same lifetimes,
        the same defaults; a temporary one is never a ladder step, which the form says where it applies -->
-  <p class="more" data-envc-limits>Persistent: on the platform map, owned by team platform, never expires. Temporary: one service's, with an expiry and an owner.</p>
   <label class="fld"><span>Name</span><input data-envc-name="1" bind:value={name} autocomplete="off" spellcheck="false" aria-invalid={err ? 'true' : undefined} aria-describedby="envc-nh"></label>
   <p id="envc-nh" class="more" role="status">{#if err}<span class="g g-err" aria-hidden="true">✕</span> <span data-code={err[0]}>{err[1]}</span>{:else if like}<span class="g g-wait" aria-hidden="true">!</span> {like.name} already exists{like.on.length ? ` on ladder ${like.on.join(', ')}` : ''}.{:else}Lowercase letters, digits and dashes.{/if}
     {#if like && using !== like.id}<button type="button" class="btn sm" data-envc-use={like.id} onclick={() => useIt(like.id)}>Use it here</button>{/if}</p>
   {#if like && stagesOf(like.id).length}<p class="more" data-envc-stages={like.id}>Stages here: {stagesOf(like.id).slice(0, 6).join(', ')}{stagesOf(like.id).length > 6 ? ` and ${stagesOf(like.id).length - 6} more` : ''}</p>{/if}
-  <fieldset class="fld"><legend>Lifetime</legend><label class="chk"><input type="radio" name="envc-life" value="persistent" data-envc-life="persistent" bind:group={life}> Persistent <span class="more">on the platform map, owned by team platform, never expires</span></label><label class="chk"><input type="radio" name="envc-life" value="temporary" data-envc-life="temporary" bind:group={life}> Temporary <span class="more">one service's, with an expiry and an owner</span></label></fieldset>
+  {#if opts.lifetimes.length > 1}<fieldset class="fld" data-envc-limits><legend>Lifetime</legend><label class="chk"><input type="radio" name="envc-life" value="persistent" data-envc-life="persistent" bind:group={life}> Persistent <span class="more">on the platform map, owned by team platform, never expires</span></label><label class="chk"><input type="radio" name="envc-life" value="temporary" data-envc-life="temporary" bind:group={life}> Temporary <span class="more">one service's, with an expiry and an owner</span></label></fieldset>{:else}<p class="more" data-envc-limits data-envc-tmp-where>A step on a ladder is persistent: on the platform map, owned by team platform, never expires. A temporary environment belongs to one service, with an expiry and an owner: <a href={mFHref('new:env')} data-envc-tmp-link>make it from New environment</a>.</p>{/if}
   {#if life === 'persistent'}<label class="fld"><span>Where on the path</span><select data-envc-where="1" bind:value={pick}>{#each places as [k, t] (k)}<option value={k}>{t}</option>{/each}</select><small>A ladder's + chooses it for you; you can change it here.</small></label>{/if}
-  {#if l && life === 'temporary'}<p class="callout" role="status" data-envc-offladder>A temporary environment belongs to one service and is never a step on a ladder: it is added to that service's contract, not {where}.</p>{/if}
   <!-- one form (unified audit round 1, U32): a temporary environment's fields sit in this form under its lifetime, with no
        stepper of their own; Review and publish opens the drawer every publish uses -->
   {#if life === 'temporary'}<ChangeFlow {flow} kind="service" name={svc.trim() || 'the service'} home="#/services/{encodeURIComponent(svc.trim())}" {sentences} edit={tmpFields} drawer steps={false} blocked={v.why} done={doneSaid} />
   {:else}
   {#if !using}<label class="fld"><span>Cluster</span><select data-envc-cluster="1" bind:value={cluster}><option value="">Choose a cluster</option>{#each clusters ?? [] as c (c)}<option value={c}>{c}</option>{/each}</select><small>{clusters ? 'Joined members only. Leave it unchosen to place it later.' : unread('the joined clusters')}</small></label>
   <label class="fld"><span>Namespace</span><input data-envc-ns="1" bind:value={ns} autocomplete="off" spellcheck="false" disabled={!cluster}><small>Empty takes the environment's name.</small></label>
-  <label class="fld"><span>Or every cluster with a label</span><input data-envc-sel="1" bind:value={sel} placeholder="region=eu" autocomplete="off" spellcheck="false" disabled={!!cluster || !!off.trim()}><small>The edit panel's Runs on: every joined cluster whose labels match runs it.</small></label>
+  <label class="fld"><span>Or every cluster with a label</span><input data-envc-sel="1" bind:value={sel} placeholder="region=eu" autocomplete="off" spellcheck="false" disabled={!!cluster || !!off.trim()}><small>Every joined cluster whose labels match runs it.</small></label>
   <details class="md"><summary>Or a new cluster per request</summary><label class="fld"><span>Environment offering</span><input data-envc-off="1" bind:value={off} autocomplete="off" spellcheck="false" disabled={!!cluster}><small>An environment offering such as vcluster, by its reference pinned by digest. It replaces the cluster.</small></label></details>{:else}<p class="more" data-envc-using={using}>{like?.name} joins here as it is: its clusters and namespace stay.</p>{/if}
   {#if prev && next}<div class="fld envc-mv"><p class="more">The checks now on {nm(prev)} → {nm(next)} stay on the step into {nm(next)}.</p><label class="chk"><input type="checkbox" bind:checked={move} data-envc-mv="move"> Move them to the step into {using && like ? like.name : name.trim() || 'the new environment'}</label></div>{/if}
   {#if bad}<p class="ed-bad" role="alert" data-code={bad[0]}><span class="g g-err" aria-hidden="true">✕</span> {bad[1]}</p>{/if}
-  <div class="actions">{#if using && like?.id === using}<Act action="local" class="btn primary" data-form-uses data-envc-useadd={using} onclick={() => useIt(using!)}>Put {like.name} here</Act> <button type="button" class="btn" onclick={() => (using = null)}>Make a new one instead</button>{:else}<Act action="local" class="btn primary" data-form-uses data-envc-add="1" why={v.why} onclick={add}>Add to draft</Act>{/if}</div>
+  <div class="actions">{#if using && like?.id === using}<Act action="local" class="btn primary" data-envc-useadd={using} onclick={() => useIt(using!)}>Put {like.name} here</Act> <button type="button" class="btn" onclick={() => (using = null)}>Make a new one instead</button>{:else}<Act action="local" class="btn primary" data-envc-add="1" why={v.why} onclick={add}>Add to draft</Act>{/if}</div>
   {/if}
 </div>{/if}

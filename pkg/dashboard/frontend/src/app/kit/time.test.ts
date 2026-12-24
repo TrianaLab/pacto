@@ -25,11 +25,14 @@ import { localTimes } from '../data/api/ops.ts';
 describe('one way to write a time on every page', () => {
   const app = path.join(__dirname, '..');
   const src = fs.readdirSync(app, { recursive: true }).map(String).filter((f) => f.endsWith('.svelte'));
-  it('no native date field: it draws the browser format beside the command date', () => {
-    // R5-12: an expiry a person picks is a native date field (a calendar, never a plain text box) when the form says the
-    // picked date as YYYY-MM-DD beside it (data-date-iso names the element that does), so the browser's format never stands alone
-    const hits = src.filter((f) => { const t = fs.readFileSync(path.join(app, f), 'utf8'); return /type="date"/.test(t) && !(/type="date"[^>]*data-date-iso="([\w-]+)"/.test(t) && t.includes(`id="${t.match(/data-date-iso="([\w-]+)"/)![1]}"`)); });
-    expect(hits).toEqual([]);
+  // R9-36 (RC34) supersedes R5-12: a date a person types reads in the one format the dashboard writes (YYYY-MM-DD, the
+  // kit's localDay), in the field and in the line under it; a native date field shows the browser's format (23/11/2026)
+  // beside the command's, so no form draws one. The files below are other lanes' fields still to move (the list only shrinks).
+  const NATIVE_TO_MOVE = ['views/entity/OpsGroup.svelte', 'views/ops/ViewAudit.svelte'];
+  it('no native date field: a typed date reads in the one format, field and line alike', () => {
+    const hits = src.filter((f) => /type="(date|datetime-local)"/.test(fs.readFileSync(path.join(app, f), 'utf8'))).map((f) => f.split(path.sep).join('/'));
+    expect(hits.filter((f) => !NATIVE_TO_MOVE.includes(f))).toEqual([]);
+    expect(NATIVE_TO_MOVE.filter((f) => !hits.includes(f)), 'a moved file leaves the list').toEqual([]);
   }, 30_000);
   it('no page writes a time of day in UTC: it reads on the reader clock (localClock, cronWords)', () => {
     const ts = fs.readdirSync(app, { recursive: true }).map(String).filter((f) => /\.(svelte|ts)$/.test(f) && !/\.test\./.test(f));

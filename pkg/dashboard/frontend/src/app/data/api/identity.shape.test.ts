@@ -32,3 +32,13 @@ it('every chip state a component sets has a look in the styles', () => {
   const css = readFileSync(join(SRC, 'app/styles/shell.css'), 'utf8');
   expect(css).toMatch(/\.chip\[aria-current="true"\]\s*\{[^}]*background/);
 });
+
+// R9-16 (RC38): one team, one page: every spelling that names a team (commerce, commerce-team, team/commerce, team:commerce,
+// Team Commerce) links to the same address, so no page reads "Team team/commerce" with nobody in it
+import { it as it2, expect as expect2 } from 'vitest';
+import { teamHref as th, teamSaid as ts } from './identity.ts';
+it2('every spelling of a team opens one page and reads one way', () => {
+  const spellings = ['commerce', 'commerce-team', 'team/commerce', 'team:commerce', 'team-commerce', 'Team Commerce', ' commerce '];
+  expect2(new Set(spellings.map(th))).toEqual(new Set(['#/teams/commerce']));
+  expect2(new Set(spellings.map(ts))).toEqual(new Set(['team commerce']));
+});

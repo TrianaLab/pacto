@@ -316,7 +316,10 @@ describe('the arrives-with routes (M10)', () => {
       // W34 RC58: a person outside team platform drafts the grant (the form says so); with no write, the access request
       if (who) expect(document.body.querySelector('[data-add-agent-draft]')!.textContent).toContain('goes to them as a draft');
       else expect(document.body.querySelector('[data-add-agent]'), 'no Add agent').toBeNull();
-      expect(document.body.querySelector('[data-agedit], [data-agpropose]'), 'no Edit').toBeNull();
+      // R9-38 (RC81): a person whose change goes to team platform as a draft changes and revokes a grant too (the same
+      // draft flow as Add); a view-only person gets none
+      if (who) expect(document.body.querySelector('[data-agedit]'), 'Edit drafts the change').not.toBeNull();
+      else expect(document.body.querySelector('[data-agedit], [data-agpropose]'), 'no Edit').toBeNull();
       // one permission sentence: view only, or for a person outside team platform that their changes go to it (cold test 12 C19)
       expect(document.body.textContent!.match(/view only|your changes go to them/gi) ?? [], 'one permission sentence').toHaveLength(1);
       unmount(app); document.body.innerHTML = '';

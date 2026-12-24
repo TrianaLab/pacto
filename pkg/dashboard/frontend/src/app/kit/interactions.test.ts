@@ -32,7 +32,7 @@ describe('ProbRows Message owner', () => {
   it("opens the owning team's page", () => {
     put(ProbRows, { list: [run] });
     const a = [...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!;
-    expect(a.getAttribute('href')).toBe('#/teams/team-a');
+    expect(a.getAttribute('href')).toBe('#/teams/a') // R9-16 (RC38): team-a is team a, one page;
   });
 });
 
