@@ -278,9 +278,9 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
 // moving into it: exactly the checks and count its decision page lists (decisionOf, which reads the recorded approvals, the
 // step's pause and the gates' facts), so the Stage page and the decision never count the same step two ways. null when no
 // change is on its way into the step (the Stage then reads the step's own gates).
-export async function stepEvaluation(svc: string, envName: string): Promise<{ key: string; checks: Check[]; count?: CheckCount } | null> {
-  const { env, inbox } = await readModel();
-  const key = candidateKey(svc, envName, env, inbox);
+export async function stepEvaluation(svc: string, envName: string, prefer = ''): Promise<{ key: string; checks: Check[]; count?: CheckCount } | null> {
+  // prefer: the decision the attention read already names for the step (the To do list's), the same candidate
+  const key = prefer || await readModel().then(({ env, inbox }) => candidateKey(svc, envName, env, inbox));
   const D = key ? await readDecision(key).catch(() => null) : null;
   return D?.checks ? { key, checks: D.checks, ...(D.count ? { count: D.count } : {}) } : null;
 }

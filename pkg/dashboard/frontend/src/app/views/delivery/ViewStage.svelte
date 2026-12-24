@@ -86,7 +86,7 @@
   // R11-03 (RC10): the one evaluation of this step for its candidate (stepEvaluation), the change waiting OR moving here,
   // whether this person decides it or not: the decision page's own checks and count, with the recorded approvals and pause
   let ev = $state<{ key: string; checks: Check[]; count?: CheckCount } | null>(null);
-  $effect(() => { const k = `${S.svc}\n${S.env}`; ev = null; void stepEvaluation(S.svc, S.env).then((e) => { if (`${S.svc}\n${S.env}` === k) ev = e; }, () => {}); });
+  $effect(() => { const k = `${S.svc}\n${S.env}\n${dec?.key ?? ''}`; ev = null; void stepEvaluation(S.svc, S.env, dec?.key).then((e) => { if (`${S.svc}\n${S.env}\n${dec?.key ?? ''}` === k) ev = e; }, () => {}); });
   const opChecks = $derived(ev?.checks ?? null);
   // R7-04 (RC10): with no decision here, the candidate a gate holds reads that gate as the Problem that holds it, from the
   // same wait the To do list draws (data/ax/gates.ts), never the running version's pass

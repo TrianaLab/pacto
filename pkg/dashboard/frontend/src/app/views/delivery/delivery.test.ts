@@ -801,13 +801,16 @@ describe('Delivery pages', () => {
     att.input = { agent: false, label: 'x', findings: [], waits: [], decisions: [d], drafts: [], ciGap: null, mine: new Set<string>() };
     forget();
     const op = vi.spyOn(api, 'deliveryOperation').mockResolvedValue(OP as never);
+    const envs = vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(ENV as never);
     try {
       app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, null), route: route('/stages/payments-service/prod') } });
+      // R11-03: the Stage reads the change's own decision (stepEvaluation), a few reads deep
+      await vi.waitFor(() => expect(op).toHaveBeenCalledWith('pay', 'stage-wait-1'));
       await settle();
-      expect(op).toHaveBeenCalledWith('pay', 'stage-wait-1');
       expect(document.querySelector('[data-next]')!.textContent).not.toMatch(/wait for: nothing/);
-      expect(document.querySelector('[data-next]')!.textContent).toMatch(/person/);
-    } finally { att.input = null; op.mockRestore(); }
+      // the decision page's own checks name the person gate by its label (R11-03: one evaluation)
+      expect(document.querySelector('[data-next]')!.textContent).toMatch(/Approval|person/);
+    } finally { att.input = null; op.mockRestore(); envs.mockRestore(); }
   });
 
   it('offers Who approves as three choices, the current one pressed, and Freeze and Unfreeze never both', async () => {
