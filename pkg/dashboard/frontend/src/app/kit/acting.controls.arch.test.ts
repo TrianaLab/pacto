@@ -215,7 +215,9 @@ function opsReached(m: Mod, ids: Set<string>, seen = new Set<string>(), out = ne
 // step) with the page's own goal) move inside it and open nothing new. Values (a derived href, a table of goals) are followed
 // to what they hold; a function is read for what it builds itself, never into the generic helpers it calls (the router's
 // redirect of the current address is where the person already is, not a door)
-const DOOR = /\?op=|#\/build\/new\?goal=|\bcfHref\(\s*['"]/;
+// (R9-05, R10-14) the service builder opened to change or try a service (builderHref: ?edit=1, #/build/service, a preview
+// or a route added) is a write flow's door as much as an operation's confirm
+const DOOR = /\?op=|#\/build\/new\?goal=|\bcfHref\(\s*['"]|\bbuilderHref\(|#\/build\/service\b|[?&]edit=1\b/;
 function opDoor(m: Mod, code: string, seen = new Set<string>()): string {
   if (DOOR.test(code)) return code.match(DOOR)![0];
   const ids = exprIds(code);
@@ -233,6 +235,11 @@ function opDoor(m: Mod, code: string, seen = new Set<string>()): string {
   return '';
 }
 type Door = { rel: string; line: number; why: string };
+// the service builder is the write flow its doors open: inside it, a move to another of its states (another environment,
+// the service picked, another service opened in it) stays in the flow, whose owner line answers publish or propose for the
+// service it holds; a door is a control that enters the builder from outside it
+const BUILDER_FLOW = 'app/views/arrives/ServiceBuilder.svelte';
+const builderDoor = (why: string) => /builderHref|#\/build\/service|edit=1/.test(why) && !/\?op=|#\/build\/new\?goal=|cfHref/.test(why);
 function doorsOf(rel: string, src: string, ast: ReturnType<typeof parse>, m: Mod) {
   const doors: Door[] = [], acts: Door[] = [];
   const visit = (n: unknown) => {
@@ -244,7 +251,13 @@ function doorsOf(rel: string, src: string, ast: ReturnType<typeof parse>, m: Mod
     if (e.type === 'RegularElement' && e.name === 'a') {
       const h = at('href'); const code = h ? attrSrc(src, h) ?? '' : '';
       const d = code ? opDoor(m, code) : '';
-      if (d) doors.push({ rel, line, why: d });
+      if (d && !(rel === BUILDER_FLOW && builderDoor(d))) doors.push({ rel, line, why: d });
+    }
+    // (R9-05) a door that is no link: a button's click or a form's submit that navigates into a write flow
+    if (e.type === 'RegularElement') for (const a of (e.attributes ?? []).filter((x) => x.type === 'Attribute' && /^on[a-z]+$/.test(x.name))) {
+      const code = attrSrc(src, a) ?? '';
+      const d = code && /location\.hash\s*=|\bnav\(|\bgo\(/.test(code + (exprIds(code).size ? [...exprIds(code)].map((x) => m.fns.get(x)?.getText() ?? '').join('\n') : '')) ? opDoor(m, code) : '';
+      if (d && !(rel === BUILDER_FLOW && builderDoor(d))) doors.push({ rel, line, why: `${e.name} ${a.name}: ${d}` });
     }
     if (e.type === 'Component' && e.name === 'Act') {
       const action = at('action'), click = at('onclick'), why = at('why');
@@ -253,6 +266,9 @@ function doorsOf(rel: string, src: string, ast: ReturnType<typeof parse>, m: Mod
       if (/^\s*\w+\s*$/.test(a) && m.fns.has(a.trim())) a = m.fns.get(a.trim())!.getText();
       const form = /\bact\s*:/.test(a) ? 'act' : /\bop\s*:/.test(a) ? 'op' : /\bverb\s*:/.test(a) ? 'want' : '';
       if (form === 'act' && !/\bowner\b/.test(a)) acts.push({ rel, line, why: `a confirm Act with no owner: ${a}` });
+      // (R9-05) an Act of any form names its owner: a literal empty owner asks nobody (disabled for everyone on a shared
+      // dashboard, open to anyone on a local one); pass the object's team, which the server answers
+      if (form && /\bowner\s*:\s*(['"`])\1/.test(a)) acts.push({ rel, line, why: `an Act whose owner is empty: ${a}` });
       // a reason of the permission or the object's state comes from the action's answer (off, refused), never a why= override
       if ((form === 'act' || form === 'op') && why) acts.push({ rel, line, why: `why= on an ${form} Act: pass it as the action's off or refused` });
       const ops = click ? opsReached(m, exprIds(attrSrc(src, click) ?? '')) : new Set<string>();
@@ -271,17 +287,18 @@ function doorsOf(rel: string, src: string, ast: ReturnType<typeof parse>, m: Mod
 const doorsAll = [...templates].filter(([rel]) => rel !== 'app/kit/Act.svelte').map(([rel, t]) => doorsOf(rel, t.src, t.ast, mods.get(rel)!));
 
 it('R11-16: every link that opens a write (a ?op= route, the create flow) is an Act: one permission result for every door', () => {
-  expect(doorsAll.flatMap((d) => d.doors).map((d) => `${d.rel}:${d.line} <a> opens ${d.why}`), 'render it as <Act action={...} href={...}>').toEqual([]);
+  expect(doorsAll.flatMap((d) => d.doors).map((d) => `${d.rel}:${d.line} opens ${d.why}`), 'render it as <Act action={...} href={...}>').toEqual([]);
 });
 it('R11-16: an Act asks the action its handler writes, of a named owner, and its permission reason is the answer\'s', () => {
   expect(doorsAll.flatMap((d) => d.acts).map((d) => `${d.rel}:${d.line} ${d.why}`)).toEqual([]);
 });
 it('the door and action checks see real code: a seeded link, a mismatched Act and an owner-less confirm fail', () => {
-  const src = `<script lang="ts">\n  import { send } from '../data/write.ts';\n  const go = () => send('blockPreview', {} as never);\n  const h = (s: string) => \`#/stages/\${s}/prod?op=rollback\`;\n</script>\n<a href={h('x')}>R</a><a href="#/build/new?goal=offer">N</a><a href="#/x">ok</a><Act action={{ owner: 'p', verb: 'publish' }} onclick={go}>P</Act><Act action={{ op: 'blockPublish', owner: 'p' }} onclick={go}>Q</Act><Act action={{ act: 'approve:x' }}>A</Act><Act action={{ op: 'blockPreview', owner: 'p' }} why="no" onclick={go}>W</Act><Act action={{ owner: 'p', verb: 'create' }} onclick={go}>OK</Act>`;
+  const src = `<script lang="ts">\n  import { send } from '../data/write.ts';\n  const go = () => send('blockPreview', {} as never);\n  const h = (s: string) => \`#/stages/\${s}/prod?op=rollback\`;\n  const t = builderHref({ svc: 'x', try: '1' });\n  import { builderHref } from './doors.ts';\n</script>\n<a href={h('x')}>R</a><a href="#/build/new?goal=offer">N</a><a href="#/x">ok</a><Act action={{ owner: 'p', verb: 'publish' }} onclick={go}>P</Act><Act action={{ op: 'blockPublish', owner: 'p' }} onclick={go}>Q</Act><Act action={{ act: 'approve:x' }}>A</Act><Act action={{ op: 'blockPreview', owner: 'p' }} why="no" onclick={go}>W</Act><Act action={{ owner: 'p', verb: 'create' }} onclick={go}>OK</Act><button onclick={() => (location.hash = t)}>T</button><form onsubmit={() => { location.hash = h('y'); }}></form><Act action={{ owner: '', verb: 'create', what: 'x' }} onclick={go}>D</Act>`;
   const rel = 'app/kit/SeedDoor.svelte';
   const m = load(rel, scriptOf('x.svelte', src).code);
   mods.set(rel, m);
   const r = doorsOf(rel, src, parse(src, { modern: true }), m);
-  expect(r.doors.length).toBe(2);
-  expect(r.acts.map((a) => a.why.split(':')[0].split(' but')[0])).toEqual(['asks publish', 'asks blockPublish', 'a confirm Act with no owner', 'why= on an op Act']);
+  // two links, a button that navigates into the builder, a form that submits into an operation
+  expect(r.doors.length).toBe(4);
+  expect(r.acts.map((a) => a.why.split(':')[0].split(' but')[0])).toEqual(['asks publish', 'asks blockPublish', 'a confirm Act with no owner', 'why= on an op Act', 'an Act whose owner is empty']);
 });

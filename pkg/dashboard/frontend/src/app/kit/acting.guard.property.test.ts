@@ -6,7 +6,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Acts from './Acts.svelte';
-import { actMay, guardActs, canAct, NO_OWNER_WHY } from './acting.ts';
+import { actMay, guardActs, canAct, may, NO_OWNER_WHY } from './acting.ts';
 import { OPS, ACTS } from '../data/flows/ops.ts';
 import { session } from '../../lib/session.svelte.ts';
 import { api } from '../../lib/api.ts';
@@ -138,7 +138,12 @@ describe('an operation that does not apply to its object is hidden for everyone 
     expect(canAct((ownWant('create', 'a new service') as { owner: string }).owner, 'fleetCreateServiceAccept').ask).toBe('access-request');
     as('alice');
     expect(canAct('payments', 'fleetCreateServiceAccept').allowed).toBe(true);
-    expect(readFileSync(join(__dirname, '..', 'Frame.svelte'), 'utf8')).toMatch(/\{#if newSvc\.ask !== 'access-request'\}<a data-tip="New service"/);
+    expect(readFileSync(join(__dirname, '..', 'Frame.svelte'), 'utf8')).toMatch(/\{#if newSvc\.ask !== 'access-request'\}<Act action=\{ownWant\('request', 'a new service'\)\} data-tip="New service"/);
+    // the door itself asks the one permission result: view-only Val is denied it with the ask, a person on a team may
+    as('val');
+    expect(may(ownWant('request', 'a new service')).ask).toBe('access-request');
+    as('alice');
+    expect(may(ownWant('request', 'a new service')).allowed).toBe(true);
   });
   it('the builder and flows permission modules hold no logic of their own', () => {
     for (const f of ['../data/builder/perm.ts', '../data/flows/perm.ts']) {

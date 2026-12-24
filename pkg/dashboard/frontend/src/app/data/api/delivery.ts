@@ -68,8 +68,9 @@ export type Tok = {
   // a held change that failed (an errored operation) draws ✕; any other hold draws ▲
   g?: 'err';
 };
-// owner: who it is for (its declared owner team, else who signed it); canvas: a preview's way back to the canvas, '' for any other
-export type Temp = { name: string; service: string; expires: string; expired: boolean; st: 'running' | 'expired'; owner: string; canvas: string };
+// owner: who it is for (its declared owner team, else who signed it); team: the team that owns its service, the one whose
+// members extend or discard it; canvas: a preview's way back to the canvas, '' for any other
+export type Temp = { name: string; service: string; expires: string; expired: boolean; st: 'running' | 'expired'; owner: string; team: string; canvas: string };
 // stage: the Stage page of a decision's service in the environment it moves into, when the environments read places it
 export type NeedsYou = { key: string; title: string; ev: string; acts: [string, string][]; href: string; held: boolean; svc?: string; stage?: string; owner?: string };
 const isPromote = (type?: string) => type === 'delivery.pacto.trianalab.io/promote';
@@ -392,7 +393,7 @@ export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[]
 // with its earliest declared end.
 export function tempOf(env: Env): Temp[] {
   const all = (env.temporary ?? []).map((t) => ({ name: t.name, service: t.service, expires: t.expires ?? '', expired: !!t.expired, st: (t.expired ? 'expired' : 'running') as Temp['st'],
-    owner: t.owner ?? '', canvas: t.name.startsWith('preview-') ? canvasHref(t.name, t.service, t.from) : '' })).sort((a, b) => a.expires.localeCompare(b.expires));
+    owner: t.owner ?? '', team: t.team ?? '', canvas: t.name.startsWith('preview-') ? canvasHref(t.name, t.service, t.from) : '' })).sort((a, b) => a.expires.localeCompare(b.expires));
   return all.filter((t, i) => all.findIndex((x) => x.name === t.name) === i);
 }
 

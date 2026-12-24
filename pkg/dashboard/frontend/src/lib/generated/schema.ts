@@ -11185,6 +11185,8 @@ export interface components {
             /** @description Its declared owner team, else who signed the revision that declares it (its first verified signer, else its publisher label) */
             owner?: string;
             service: string;
+            /** @description The team that owns the service that declares it (no team- prefix): the one team whose members extend or discard it; empty when the contract names no owner team */
+            team?: string;
         };
         "Fleet.ToolSummary": {
             interface?: string;
