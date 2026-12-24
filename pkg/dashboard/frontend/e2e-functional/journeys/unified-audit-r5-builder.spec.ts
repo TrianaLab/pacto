@@ -8,7 +8,8 @@ test.describe('unified audit round 5: builder doors, declare, levels and drawing
   test('[UC-SERVICE-BUILD] edge: R5-02 a golden-path start is coded as the service it makes, with every file its plan generates', async ({ page }) => {
     await open(page, '#/offerings?tab=start');
     await view(page).locator('[data-gp-start="http-service"]').first().click();
-    await expect(view(page).locator('h1.cb-h1')).toContainText('Editing', { timeout: 30_000 });
+    // R6-24 (RC25): the heading follows the door (Start from http-service), as the trail does
+    await expect(view(page).locator('h1.cb-h1')).toContainText('Start from http-service', { timeout: 30_000 });
     // the policy the golden path promises is drawn with the service
     await expect(view(page).locator('.iso-svg [data-key]').filter({ hasText: /http/i }).first()).toBeVisible({ timeout: 30_000 });
     await view(page).locator('.cb-head [data-code-btn], .cb-head button', { hasText: 'Code' }).first().click();

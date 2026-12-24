@@ -612,9 +612,11 @@
   // data stores and the environments it already runs in
   // R5-29: ?declare=1 naming no workload opens the same declare flow on its first step: a workload start that lists the
   // workloads Pacto found, each opening the flow seeded with its proposed contract
+  // R9-13 (RC25): the declare intent stays in the address while the person picks the workload, so the heading and the
+  // trail say Describe a running workload in a contract, never New service <a placeholder name>
   $effect(() => {
     if (qp.get('declare') !== '1' || qp.get('adopt') || me || scope || !read || !cat || !can || once.has('declare')) return;
-    untrack(() => { once.add('declare'); drop('declare'); newStart('workload'); });
+    untrack(() => { once.add('declare'); newStart('workload'); });
   });
   // the adopt door is the declare flow itself: dropping adopt from the address must not let ?declare=1 start an empty
   // workload start while the seed is read (the found workload's door opened a blank new service)
