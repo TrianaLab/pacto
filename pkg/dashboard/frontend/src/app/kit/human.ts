@@ -90,7 +90,12 @@ export const endpointWords = (s: string) => s.replace(ENDPOINT, endpointWord);
 // auto-nonbreaking'); the same words the Stage's Who approves choices say
 export const LEVEL_WORDS: Record<string, string> = { observe: 'Pacto only observes', advise: 'a person approves every change', 'auto-nonbreaking': 'safe changes go on their own', autonomous: 'everything goes on its own' };
 const LEVEL_RE = /\bfrom (observe|advise|auto-nonbreaking|autonomous) to (observe|advise|auto-nonbreaking|autonomous)\b/g;
+// R8-26 (RC22): a refusal code a server's sentence starts with ('NotPermitted: break-glass is off') is the code, never the
+// words: the sentence keeps what follows it; a team reference (team:payments) reads as the team, a pod-spec as words
+const CODE_HEAD = /(^|[.;]\s+)([A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+):\s+(\S)/g;
 export const humanText = (s: string): string => localClock(digest(actorWord(s
+  .replace(CODE_HEAD, (m, pre: string, code: string, c: string) => (BRAND.has(code) ? m : pre + c.toUpperCase()))
+  .replace(/\bteam:([a-z0-9][\w-]*)/g, 'team $1').replace(/\bpod-spec\b/g, 'pod spec')
   .replace(LEVEL_RE, (_, a: string, b: string) => `from "${LEVEL_WORDS[a]}" to "${LEVEL_WORDS[b]}"`)
   // R7-10: a revision the fleet snapshot lacks reads as a version that was never published, never the server's sentence
   .replace(/\brevision "([^"]+)" not found in the fleet snapshot\b/g, 'there is no published version $1').replace(/\bauto-nonbreaking\b/g, `"${LEVEL_WORDS['auto-nonbreaking']}"`)
