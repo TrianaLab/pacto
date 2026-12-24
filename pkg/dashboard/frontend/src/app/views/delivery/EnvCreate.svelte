@@ -13,7 +13,7 @@
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
   import EntityPick from '../../kit/EntityPick.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
-  import { readClusterNames, edAddEnvFrom, edSave, type EdDraft, type PlatformMap } from '../../data/delivery.ts';
+  import { readClusterNames, edAddEnvFrom, edSave, edRunsOn, type EdDraft, type PlatformMap } from '../../data/delivery.ts';
   import { envNameCheck, edInsertStep } from '../../data/delivery.ts';
   import { mFHref } from './delivery.ts';
   import Act from '../../kit/Act.svelte';
@@ -51,6 +51,11 @@
   const places = $derived<[string, string][]>([['', 'Beside the ladders, no step yet'], ...(draft?.ladders ?? []).flatMap((x) => x.path.map((_, i) => i).concat(x.path.length).map((i): [string, string] => [`${x.id}|${i}`, `On ${x.name}, ${i === 0 ? `before ${nm(x.path[0] ?? '')}` : i === x.path.length ? `after ${nm(x.path[i - 1])}` : `between ${nm(x.path[i - 1])} and ${nm(x.path[i])}`}`]))]);
   const where = $derived(!l ? '' : prev && next ? `on ${l.name}, between ${nm(prev)} and ${nm(next)}` : prev ? `on ${l.name}, after ${nm(prev)}` : next ? `on ${l.name}, before ${nm(next)}` : `on ${l.name}`);
   let name = $state(''), cluster = $state(''), ns = $state(''), off = $state(''), move = $state(false);
+  // R8-24 (RC69): one option set for create, insert and edit: a cluster and namespace, every cluster with a label (the
+  // edit panel's Runs on), or an environment offering
+  let sel = $state('');
+  // R8-24: Use it here picks the existing environment and stays, so the move-checks choice is made before it joins
+  let using = $state<string | null>(null);
   let clusters = $state<string[] | null>([]);
   void readClusterNames().then((c) => (clusters = c));
   const chk = $derived(draft ? envNameCheck(draft, name) : { err: null, like: null });
@@ -67,6 +72,7 @@
   // Use it here: the existing environment joins the ladder at this place, its cluster and namespace as they are
   function useIt(id: string) {
     if (!l || !map || !draft) { location.hash = mFHref('env:' + id); return; }
+    if (prev && next && using !== id) { using = id; return; }
     const x = $state.snapshot(draft) as EdDraft; const e = edInsertStep(map, x, pl, pat, id, move);
     if (e) { bad = e; return; } commit(x, 'ladder:' + pl);
   }
@@ -76,6 +82,8 @@
     const e = edAddEnvFrom(x, { name: name.trim(), joins: {}, ...(off.trim() ? { off: off.trim() } : cluster ? { cluster, ns: ns.trim() || undefined } : {}) });
     if (e) { bad = e; return; }
     const id = x.envs[x.envs.length - 1].id;
+    const es = !off.trim() && !cluster && sel.trim() ? edRunsOn(x, id, sel) : null;
+    if (es) { bad = es; return; }
     const e2 = l ? edInsertStep(map, x, pl, pat, id, move) : null;
     if (e2) { bad = e2; return; } commit(x, 'env:' + id);
   }
@@ -99,7 +107,7 @@
   <p class="more" data-envc-limits>Persistent: on the platform map, owned by team platform, never expires. Temporary: one service's, with an expiry and an owner.</p>
   <label class="fld"><span>Name</span><input data-envc-name="1" bind:value={name} autocomplete="off" spellcheck="false" aria-invalid={err ? 'true' : undefined} aria-describedby="envc-nh"></label>
   <p id="envc-nh" class="more" role="status">{#if err}<span class="g g-err" aria-hidden="true">✕</span> <span data-code={err[0]}>{err[1]}</span>{:else if like}<span class="g g-wait" aria-hidden="true">!</span> {like.name} already exists{like.on.length ? ` on ladder ${like.on.join(', ')}` : ''}.{:else}Lowercase letters, digits and dashes.{/if}
-    {#if like}<button type="button" class="btn sm" data-envc-use={like.id} onclick={() => useIt(like.id)}>Use it here</button>{/if}</p>
+    {#if like && using !== like.id}<button type="button" class="btn sm" data-envc-use={like.id} onclick={() => useIt(like.id)}>Use it here</button>{/if}</p>
   {#if like && stagesOf(like.id).length}<p class="more" data-envc-stages={like.id}>Stages here: {stagesOf(like.id).slice(0, 6).join(', ')}{stagesOf(like.id).length > 6 ? ` and ${stagesOf(like.id).length - 6} more` : ''}</p>{/if}
   <fieldset class="fld"><legend>Lifetime</legend><label class="chk"><input type="radio" name="envc-life" value="persistent" data-envc-life="persistent" bind:group={life}> Persistent <span class="more">on the platform map, owned by team platform, never expires</span></label><label class="chk"><input type="radio" name="envc-life" value="temporary" data-envc-life="temporary" bind:group={life}> Temporary <span class="more">one service's, with an expiry and an owner</span></label></fieldset>
   {#if life === 'persistent'}<label class="fld"><span>Where on the path</span><select data-envc-where="1" bind:value={pick}>{#each places as [k, t] (k)}<option value={k}>{t}</option>{/each}</select><small>A ladder's + chooses it for you; you can change it here.</small></label>{/if}
@@ -108,11 +116,12 @@
        stepper of their own; Review and publish opens the drawer every publish uses -->
   {#if life === 'temporary'}<ChangeFlow {flow} kind="service" name={svc.trim() || 'the service'} home="#/services/{encodeURIComponent(svc.trim())}" {sentences} edit={tmpFields} drawer steps={false} blocked={v.why} done={doneSaid} />
   {:else}
-  <label class="fld"><span>Cluster</span><select data-envc-cluster="1" bind:value={cluster}><option value="">Choose a cluster</option>{#each clusters ?? [] as c (c)}<option value={c}>{c}</option>{/each}</select><small>{clusters ? 'Joined members only. Leave it unchosen to place it later.' : unread('the joined clusters')}</small></label>
+  {#if !using}<label class="fld"><span>Cluster</span><select data-envc-cluster="1" bind:value={cluster}><option value="">Choose a cluster</option>{#each clusters ?? [] as c (c)}<option value={c}>{c}</option>{/each}</select><small>{clusters ? 'Joined members only. Leave it unchosen to place it later.' : unread('the joined clusters')}</small></label>
   <label class="fld"><span>Namespace</span><input data-envc-ns="1" bind:value={ns} autocomplete="off" spellcheck="false" disabled={!cluster}><small>Empty takes the environment's name.</small></label>
-  <details class="md"><summary>Or a new cluster per request</summary><label class="fld"><span>Environment offering</span><input data-envc-off="1" bind:value={off} autocomplete="off" spellcheck="false" disabled={!!cluster}><small>An environment offering such as vcluster, by its reference pinned by digest. It replaces the cluster.</small></label></details>
-  {#if prev && next}<div class="fld envc-mv"><p class="more">The checks now on {nm(prev)} → {nm(next)} stay on the step into {nm(next)}.</p><label class="chk"><input type="checkbox" bind:checked={move} data-envc-mv="move"> Move them to the step into {name.trim() || 'the new environment'}</label></div>{/if}
+  <label class="fld"><span>Or every cluster with a label</span><input data-envc-sel="1" bind:value={sel} placeholder="region=eu" autocomplete="off" spellcheck="false" disabled={!!cluster || !!off.trim()}><small>The edit panel's Runs on: every joined cluster whose labels match runs it.</small></label>
+  <details class="md"><summary>Or a new cluster per request</summary><label class="fld"><span>Environment offering</span><input data-envc-off="1" bind:value={off} autocomplete="off" spellcheck="false" disabled={!!cluster}><small>An environment offering such as vcluster, by its reference pinned by digest. It replaces the cluster.</small></label></details>{:else}<p class="more" data-envc-using={using}>{like?.name} joins here as it is: its clusters and namespace stay.</p>{/if}
+  {#if prev && next}<div class="fld envc-mv"><p class="more">The checks now on {nm(prev)} → {nm(next)} stay on the step into {nm(next)}.</p><label class="chk"><input type="checkbox" bind:checked={move} data-envc-mv="move"> Move them to the step into {using && like ? like.name : name.trim() || 'the new environment'}</label></div>{/if}
   {#if bad}<p class="ed-bad" role="alert" data-code={bad[0]}><span class="g g-err" aria-hidden="true">✕</span> {bad[1]}</p>{/if}
-  <div class="actions"><Act action="local" class="btn primary" data-form-uses data-envc-add="1" why={v.why} onclick={add}>Add to draft</Act></div>
+  <div class="actions">{#if using && like?.id === using}<Act action="local" class="btn primary" data-form-uses data-envc-useadd={using} onclick={() => useIt(using!)}>Put {like.name} here</Act> <button type="button" class="btn" onclick={() => (using = null)}>Make a new one instead</button>{:else}<Act action="local" class="btn primary" data-form-uses data-envc-add="1" why={v.why} onclick={add}>Add to draft</Act>{/if}</div>
   {/if}
 </div>{/if}

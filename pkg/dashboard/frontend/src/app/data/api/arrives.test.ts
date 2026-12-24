@@ -175,6 +175,12 @@ describe('the arrives-with routes (M10)', () => {
     // a disabled Add to draft says why beside it (path coverage, root cause 5)
     expect(document.getElementById(add.getAttribute('aria-describedby')!)!.textContent!.length).toBeGreaterThan(0);
     document.body.querySelector<HTMLButtonElement>('[data-envc-use="staging"]')!.click(); flushSync();
+    // R8-24 (RC69): Use it here stays on the form, so the move-checks choice is made before staging joins the ladder
+    // (at the end of a ladder there are no checks to move, so it joins at once)
+    if (document.body.querySelector('[data-envc-useadd]')) {
+      expect(document.body.querySelector('[data-envc-mv]')).not.toBeNull();
+      document.body.querySelector<HTMLButtonElement>('[data-envc-useadd="staging"]')!.click(); flushSync();
+    }
     expect(drafts.read<EdDraft>('platform-map', 'platform')!.value.ladders[0].path).toEqual(['dev', 'prod', 'staging']);
     unmount(ins); (sessionStorage.clear(), localStorage.clear());
   });
