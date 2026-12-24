@@ -190,7 +190,7 @@
     'rotate-secret': `the secrets store writes a new value for every secret of ${svc}${f.restart ? `; ${cons} that read ${one ? 'it restarts' : 'them restart'} to read it` : ''}.`,
     pause: `Promotions of ${svc} into ${at || env} wait; what runs keeps running, and other services in ${at || env} are not frozen.`,
     resume: `Promotions of ${svc} into ${at || env} continue from where they waited.`,
-    rollback: `${svc} goes back to ${op?.[0] === 'rollback' && plan?.to ? plan.to : 'the previous digest'} in ${at || env}; the record cites both digests.`,
+    rollback: `${svc} goes back to ${op?.[0] === 'rollback' && plan?.toVersion ? plan.toVersion : 'the version that ran before'} in ${at || env}; the record cites both versions and their digests.`,
     promote: `${svc} ${cand?.version || 'its candidate'} replaces what runs in ${at || env} once its gates pass; a consumer the change breaks is asked first.`,
     restore: restoreImpact({ box: cfgQ(o), svc, consumers: consumers === 0 ? 'none' : cons, ns: stage?.namespace ?? '', where: at || env, tns: f.tns.trim(), snapshot: f.from === 'snapshot' ? f.snap : '', at: f.from === 'pitr' && !pitLive ? isoAt(f.pitr) : '', pick: f.from === 'pitr' }),
     backup: `A backup of ${box || 'the database'} is taken now in ${at || env}, outside its schedule; ${svc} and ${cons} keep running as they are.`,
