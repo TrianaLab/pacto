@@ -27,6 +27,7 @@ func stepsOfRead(t *testing.T, base, q string) (int, []any) {
 func TestDeliveryStepsRoute(t *testing.T) {
 	f := sampleCluster("acme:team-checkout")
 	f.stages = append(f.stages, stage("prod", "ghost-stage", "ghost", delivery.StageStatus{}),
+		stage("staging", "cand-staging", "cand-svc", delivery.StageStatus{}),
 		stage("prod", "cand", "cand-svc", delivery.StageStatus{Pointer: dRun, Candidate: dNext, Level: delivery.LevelAdvise, Conditions: []delivery.Condition{{Type: "Ready", Status: "True"}}}))
 	f.ops = append(f.ops, operation("prod", "lost", "nowhere", delivery.OperationStatus{Phase: delivery.PhaseHeld}))
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
@@ -52,7 +53,7 @@ func TestDeliveryStepsRoute(t *testing.T) {
 	_, ss = stepsOfRead(t, base, "service=ledger")
 	expect(t, len(ss) == 1 && ss[0].(map[string]any)["condition"] == "failed" || ss[0].(map[string]any)["condition"] == "frozen", "ledger: %v", ss)
 	_, ss = stepsOfRead(t, base, "service=cand-svc")
-	expect(t, len(ss) == 1 && ss[0].(map[string]any)["operation"] == nil && len(ss[0].(map[string]any)["gates"].([]any)) >= 0, "a candidate nothing proposed is judged on its plan: %v", ss)
+	expect(t, len(ss) == 2 && ss[0].(map[string]any)["environment"] == "prod" && ss[0].(map[string]any)["candidate"] != nil, "a candidate nothing proposed is judged on its plan, the steps in order: %v", ss)
 	thawed(f)
 	_, ss = stepsOfRead(t, base, "service=payments")
 	s = ss[0].(map[string]any)
