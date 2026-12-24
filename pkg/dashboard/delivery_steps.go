@@ -442,8 +442,8 @@ type gateJudgement struct {
 	approvals []StepApproval
 	owners    []string
 	approvedT []string // the teams whose approval is recorded, of owners
-	asked     bool // held before it applied: the change waits for a person whatever its gates say
-	judged    bool // a change or a plan is judged
+	asked     bool     // held before it applied: the change waits for a person whatever its gates say
+	judged    bool     // a change or a plan is judged
 	env       string
 	candidate string
 }
