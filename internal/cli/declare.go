@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/trianalab/pacto/v5/internal/k8sclient"
 	"io"
 	"os"
 	"path"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/gitexport"
+	"github.com/trianalab/pacto/v5/internal/k8sclient"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
