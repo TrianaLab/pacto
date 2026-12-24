@@ -29,12 +29,23 @@ export function listsOn(d: Pick<PendingDraft, 'kind' | 'name'> & { origin?: stri
 // pendingAt: the page's drafts and their count, the one figure its heading says. more: the server holds a next page.
 // all (R8-06): every pending draft the read holds, so a page listing one of two says "1 of 2" and two tabs never each say
 // "Pending drafts 1" as if it were the whole count (the one draft-count selector, draftStore.draftCount)
-export type PendingAt = { rows: PendingDraft[]; total: number; all: number; more: boolean; unit: 'draft'; scope: string };
-export function pendingAt(l: BlockDraftList | null, w: Where): PendingAt | null {
+export type PendingAt = { rows: PendingDraft[]; total: number; all: number; more: boolean; unit: 'draft'; scope: string; elsewhere: Elsewhere[] };
+// R9-10 (RC46): the one pending fact. Its count is the rows it returns: the server's proposals this page lists AND the
+// drafts in this browser it lists (local, the in-progress offer draft among them), so a heading never says 1 over two
+// rows; all is every proposal and every local draft, and elsewhere names each one this page does not list, with its page,
+// so "1 of 3" always reaches the other two.
+export type Elsewhere = { key: string; title: string; href: string };
+export function pendingAt(l: BlockDraftList | null, w: Where, local: LocalDraft[] = localAt(w), me = session.data?.user ?? ''): PendingAt | null {
   if (!l) return null;
   const rows = (l.drafts ?? []).filter((d) => listsOn(d, w));
-  const n = store.draftCount(rows.length, (l.drafts ?? []).length);
-  return { rows, total: n.here, all: n.total, more: !!l.nextCursor, unit: 'draft', scope: w.build ? 'build' : w.page || `${w.kind}:${w.name}` };
+  const mineLocal = allLocal(me);
+  const here = new Set(local.map((x) => x.key));
+  const elsewhere: Elsewhere[] = [
+    ...(l.drafts ?? []).filter((d) => !listsOn(d, w)).map((d) => ({ key: d.id, title: draftTitle(d), href: draftHref(d) })),
+    ...mineLocal.filter((x) => !here.has(x.key)),
+  ];
+  const n = store.draftCount(rows.length + local.length, (l.drafts ?? []).length + mineLocal.length, local.length);
+  return { rows, total: n.here, all: n.total, more: !!l.nextCursor, unit: 'draft', scope: w.build ? 'build' : w.page || `${w.kind}:${w.name}`, elsewhere };
 }
 // R8-06 (RC46): the drafts in this browser not sent yet, listed on the page of the object they edit beside its proposals,
 // so leaving the builder (or a wizard) never hides one. EDIT_AT: where each registered draft kind is edited again; a new
@@ -53,10 +64,16 @@ export const EDIT_AT: Record<string, (r: Rec) => LocalDraft['href']> = {
   'platform-map': () => hrefFor('/build/path'),
   'platform-map-code': () => hrefFor('/build/path'),
 };
-const localTitle = (r: Rec) => (r.kind === 'canvas' ? (!isNew(r) ? `Your changes to ${nameOf(r)}, not sent yet` : `Your new service ${nameOf(r)}, not published yet`) : r.kind.startsWith('platform-map') ? 'Your changes to the platform map, not sent yet' : `Your draft ${r.target.kind} ${nameOf(r)}, not sent yet`);
+const localTitle = (r: Rec) => (r.kind === 'canvas' ? (!isNew(r) ? `Your changes to ${nameOf(r)}, not sent yet` : `Your new service ${nameOf(r)}, not published yet`) : r.kind.startsWith('platform-map') ? 'Your changes to the platform map, not sent yet' : `Your draft ${r.target.kind.replace(/-/g, ' ')}${r.target.name ? ` ${r.target.name}` : ', not named yet'}, not sent yet`);
+// R9-10 (RC46): a draft in this browser is listed where a proposal of its object is (listsOn, the one rule): a published
+// object's on its page, a new service's and a new offering's or golden path's (the in-progress offer draft, named or not)
+// on Build, an agent access on Settings
+const asDraft = (r: Rec) => (isNew(r) ? { kind: 'service', name: nameOf(r), origin: 'new' } : { kind: r.target.kind, name: r.target.name });
+const listable = (r: Rec, me: string) => !!EDIT_AT[r.kind] && theirs(r, me) && (!!r.target?.name || r.kind === 'wizard');
+const toLocal = (r: Rec): LocalDraft => ({ key: `${r.kind}:${r.name}`, title: localTitle(r), href: EDIT_AT[r.kind](r), at: r.at });
+const allLocal = (me: string): LocalDraft[] => store.all().filter((r) => listable(r, me)).sort((a, b) => b.at - a.at).map(toLocal);
 export function localAt(w: Where, me = session.data?.user ?? ''): LocalDraft[] {
-  const recs = w.kind && w.name ? store.onObject({ kind: w.kind, name: w.name }) : w.build ? store.all().filter(isNew) : [];
-  return recs.filter((r) => EDIT_AT[r.kind] && r.target?.name && theirs(r, me)).sort((a, b) => b.at - a.at).map((r) => ({ key: `${r.kind}:${r.name}`, title: localTitle(r), href: EDIT_AT[r.kind](r), at: r.at }));
+  return store.all().filter((r) => listable(r, me) && listsOn(asDraft(r), w)).sort((a, b) => b.at - a.at).map(toLocal);
 }
 // mineOf: the person's own open drafts, newest first, at most n (Build's Continue where you left off)
 export function mineOf(l: BlockDraftList | null, me: string, n = 3): PendingDraft[] {

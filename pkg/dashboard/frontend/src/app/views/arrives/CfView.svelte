@@ -15,6 +15,7 @@
   import { planFiles } from '../../data/changeFlow.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { availChanges } from '../../data/builder/avail.ts';
+  import { cfRepick } from '../../data/builder/reads.ts';
   import { proposalOf } from '../../kit/propose.ts';
   // cfView() (#600, M10b): one create goal, its four steps and the rail of what the request creates. An
   // offering and a golden path, the two kinds the kernel plans today, start from a release that runs, a starter, an
@@ -34,7 +35,7 @@
   import { plural, fmt, orList, q, localTime } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
-  import type { CodeSpec } from '../../ui.svelte.ts';
+  import { toast, type CodeSpec } from '../../ui.svelte.ts';
 
   type Props = { goal: [string, string, string, string]; step: number; use?: string; cat?: FoundCatalog | null; releases?: (Release[] & { total?: number }) | null; teams?: string[] | null; map?: PlatformMap; registry?: string };
   let { goal, step, use = '', cat = null, releases = null, teams = null, map = null, registry = '' }: Props = $props();
@@ -154,7 +155,13 @@
   const nss = $derived([...new Set((releases ?? []).filter((r) => r.cluster === (nlCluster || clusters[0])).map((r) => r.ns))]);
   const rels = $derived([...new Map((releases ?? []).filter((r) => r.cluster === (nlCluster || clusters[0]) && r.ns === (nlNs || nss[0])).map((r) => [r.name, r])).values()]);
 
-  function pick(it: CfPick) { if (it.src === 'iface' && d.pick?.id !== it.id) d.adapters = {}; d.pick = it; if (!d.name || !touched.name) d.name = it.id.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 63); flow.reset(); }
+  // R9-10 (RC46): a pick of another source is a new draft (cfRepick): nothing the old source set (its adapter, version,
+  // values, environments, name hint) carries over; the draft it replaced is offered back once, with Undo
+  function pick(it: CfPick) {
+    const r = cfRepick($state.snapshot(d) as typeof d, it, touched.name && !!d.name);
+    d = r.d; flow.reset();
+    if (r.was?.pick) { const was = r.was; toast(`Started a new draft from ${it.title}. Your draft from ${was.pick!.title} was replaced.`, { act: ['Undo', () => { d = was; }] }); }
+  }
   // a step change (Continue, Back, a step link) starts the new step at its heading: the page at
   // the top and focus on the heading the live region names
   let shownStep = 0;

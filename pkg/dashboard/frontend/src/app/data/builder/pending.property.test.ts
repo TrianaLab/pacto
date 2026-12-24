@@ -5,9 +5,11 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { WRITE, write, resetPending, pendingAll, type WriteOp } from '../write.ts';
 import { readDrafts, draftAsked, draftNeeds, isFiled, filedRows } from '../api/drafts.ts';
-import { pendingAt } from './drafts.ts';
+import { pendingAt, localAt } from './drafts.ts';
 import { catalogParts } from './catalog.ts';
 import { session } from '../../../lib/session.svelte.ts';
+import * as store from '../draftStore.ts';
+import { cfRepick, cfNew, cfSource } from '../api/arrives.ts';
 
 const cat = (n: string, kind: 'offering' | 'golden-path') => ({
   offerings: kind === 'offering' ? [{ n, key: `service:${n}`, v: '', prov: 'inferred', pub: '', src: '', xrd: false }] : [], offTotal: 0, inferredOff: 1,
@@ -63,5 +65,48 @@ describe('R9-09: a sent proposal is listed everywhere pending (RC03)', () => {
     expect(pendingAll().some((p) => p.state === 'waits')).toBe(true);
     const l = await readDrafts();
     expect((l?.drafts ?? []).filter((d) => d.name === 'queue')).toHaveLength(1);
+  });
+});
+
+// R9-10 (RC46): a draft is keyed to its source, and every page's pending count is the rows it lists
+describe('R9-10: drafts keyed to their source; one pending count (RC46)', () => {
+  it.each(Object.keys(store.DRAFT_KINDS))('a %s draft saved from another source is a new draft: no ask, no proposal of the old one', (kind) => {
+    store.save(kind, 'x', { name: 'x', scope: 'orders', v: 1 }, { rev: 'r1' }, undefined, 'run:postgresql');
+    store.asked(kind, 'x'); store.link(kind, 'x', 'p1');
+    const r = store.save(kind, 'x', { name: 'x', scope: 'orders', v: 2 }, { rev: 'r1' }, undefined, 'run:redis');
+    expect([r.asked, r.proposal, r.source]).toEqual([null, undefined, 'run:redis']);
+    // the same source keeps what it was
+    store.asked(kind, 'x');
+    expect(store.save(kind, 'x', { name: 'x', scope: 'orders', v: 3 }, { rev: 'r1' }, undefined, 'run:redis').asked).not.toBeNull();
+  });
+  it('a create flow picked from another source keeps nothing its old source set', () => {
+    const pg = { src: 'run', id: 'postgresql', title: 'postgresql', says: '', tag: '', start: {}, params: [] } as const;
+    const redis = { ...pg, id: 'redis', title: 'redis' };
+    const d = { ...cfNew('offer'), pick: pg, name: 'postgresql', version: '1.1.1', adapters: { '': 'cloudnativepg' }, adapterValues: { size: '"10Gi"' }, avail: ['prod'], owner: 'payments' } as never;
+    const r = cfRepick(d, redis as never);
+    expect(r.was).toBe(d);
+    expect(r.d).toMatchObject({ pick: redis, name: 'redis', version: cfNew('offer').version, owner: 'payments' });
+    expect([r.d.adapters, r.d.adapterValues, r.d.avail]).toEqual([undefined, undefined, undefined]);
+    expect(cfSource(r.d)).toBe('run:redis');
+    expect(cfRepick(r.d, redis as never).was).toBeNull();
+  });
+  it('every page\'s count is the rows it lists, the in-progress offer draft and the elsewhere list reach every draft', () => {
+    localStorage.clear();
+    store.save('wizard', 'offer', { goal: 'offer', name: '' }, { rev: '' }, undefined, '');
+    store.save('canvas', 'cv1', { scope: 'orders', by: 'alice@example.com', nodes: [{ kind: 'service', name: 'orders', pub: true }] }, { rev: 'orders@1' });
+    const l = { drafts: [{ id: 'd1', kind: 'offering', name: 'queue', author: 'bob' }, { id: 'd2', kind: 'settings', name: 'settings', author: 'bob' }, { id: 'd3', kind: 'service', name: 'orders', author: 'bob' }] } as never;
+    const where = [{ build: true }, { page: '#/settings' }, { kind: 'service', name: 'orders' }];
+    const seen = new Set<string>();
+    for (const w of where) {
+      const local = localAt(w, 'alice@example.com');
+      const at = pendingAt(l, w, local, 'alice@example.com')!;
+      expect(at.total, JSON.stringify(w)).toBe(at.rows.length + local.length);
+      expect(at.all).toBe(5);
+      expect(at.total + at.elsewhere.length, JSON.stringify(w)).toBe(at.all);
+      for (const r of at.rows) seen.add(r.id); for (const x of local) seen.add(x.key);
+    }
+    expect(seen.size).toBe(5);
+    // Build lists the in-progress offer draft, named or not
+    expect(localAt({ build: true }, 'alice@example.com').map((x) => x.key)).toContain('wizard:offer');
   });
 });

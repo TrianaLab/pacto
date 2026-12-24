@@ -103,7 +103,18 @@ export function cfLoad(goal: string): CfDraft {
   const d = drafts.read<CfDraft>('wizard', goal)?.value;
   return d?.goal === goal ? { ...cfNew(goal), ...d } : cfNew(goal);
 }
-export const cfSave = (d: CfDraft) => { drafts.save('wizard', d.goal, d); };
+// R9-10 (RC46): the create flow's draft is keyed to its source, the start it builds from (run:postgresql): a pick of another
+// source starts a new draft (cfRepick), and the store never carries the old one's ask or proposal onto it
+export const cfSource = (d: Pick<CfDraft, 'pick'>) => (d.pick ? `${d.pick.src}:${d.pick.id}` : '');
+export const cfSave = (d: CfDraft) => { drafts.save('wizard', d.goal, d, undefined, undefined, cfSource(d)); };
+// cfRepick: the draft once it is picked. The same source keeps every choice; another source is a new draft that keeps only
+// what the person chose apart from the source (the tab they picked in, the owner team): never the old source's adapter,
+// version, values, environments or name hint. was: the draft it replaced, offered back (Undo) when it held choices.
+export function cfRepick(d: CfDraft, it: CfPick, keepName = false): { d: CfDraft; was: CfDraft | null } {
+  const name = keepName && d.name ? d.name : it.id.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 63);
+  if (!d.pick || cfSource(d) === cfSource({ pick: it })) return { d: { ...d, pick: it, name }, was: null };
+  return { d: { ...cfNew(d.goal), tab: d.tab, owner: d.owner, pick: it, name }, was: d };
+}
 
 // What the create flow's Found tab offers to start from: the releases that run (an offering), or the templates a catalog
 // holds (a golden path).
