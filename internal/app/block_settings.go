@@ -123,7 +123,7 @@ func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[strin
 	refused := block.CheckDocument(ctx, doc, e.Values)
 	for i := range refused {
 		if r := &refused[i]; r.Code == refusal.ParameterNotDeclared || r.Code == refusal.ParameterRequired || r.Code == refusal.ArgumentInvalid {
-			r.WithCLI(cli).WithMCP(mcp) // the document's fields are read from its schema (unified audit R9-33)
+			_ = r.WithCLI(cli).WithMCP(mcp) // the document's fields are read from its schema (unified audit R9-33)
 		}
 	}
 	out := block.Plan{Declarations: decl, IntentDigest: filesDigest(map[string][]byte{string(p.kind) + ".yaml": decl}),
