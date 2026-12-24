@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { keyName } from '../../data/shell/home.ts';
+  import { fact, factN } from '../../data/facts.registry.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { human } from '../../kit/human.ts';
   import { copyText } from '../../ui.svelte.ts';
@@ -60,13 +62,16 @@
   const where = (it: AffectedItem) => whereOf(it) || 'published, not deployed';
   const svcHref = (it: AffectedItem) => '#/services/' + encodeURIComponent(it.service);
   const vgroups = $derived(F.groups);
-  const cons = $derived(F.consumers.rows);
+  // who depends on them: the served cve.consumers (pkg/facts: every service that depends on a revision the advisory affects,
+  // never the first 50), drawn from its rows; a consumer the advisory's page read keeps its owner and the service it calls
+  const CF = $derived(fact('cve.consumers', { object: id }, 200));
+  const cons = $derived((CF?.rows ?? []).map((k) => { const name = keyName(k); return F.consumers.rows.find((x) => x.name === name) ?? { name, owner: '', via: '' }; }));
   const spec = $derived({
     center: { label: pkg, sub: `${id} · ${sev}${fix ? ` · fixed in ${fix}` : ''}`, tone: TONE[sev] ?? 'unknown', href: vHref({ focus: 'pkg' }) },
-    lt: 'Revisions that carry it', rt: `Who depends on them (${F.consumers.total})`,
+    lt: 'Revisions that carry it', rt: `Who depends on them (${factN(CF)})`,
     left: S.concat(unk.slice(0, 3)).map((it): FocusNode => { const v = vState(it); return { label: v.unknown ? it.service : `${it.service} ${revOf(it)}`, ent: 'svc:' + it.service, sub: v.unknown ? `${owner(it)} · never safe` : v.vex ? `VEX not affected · ${owner(it)}` : `${where(it)} · ${owner(it)}`, grp: v.group, tone: v.tone, muted: v.vex, href: vHref({ focus: 'svc:' + it.service }), mark: true,
       edge: v.unknown ? { label: `Unknown: ${reasonWords(it.reason)}`, style: 'dot' } : v.vex ? { label: `${pkgOf(it)}, not affected`, style: 'dash' } : { label: `carries ${pkgOf(it)}`, tone: v.tone } }; }),
-    right: cons.map((x): FocusNode => ({ label: x.name, sub: `${x.owner || 'no owner'} · calls ${x.via}`, tone: 'warn', ent: 'svc:' + x.name, href: '#/services/' + encodeURIComponent(x.name), edge: { label: `calls ${x.via}`, tone: 'warn' } })),
+    right: cons.map((x): FocusNode => ({ label: x.name, sub: x.via ? `${x.owner || 'no owner'} · calls ${x.via}` : x.owner || 'no owner', tone: 'warn', ent: 'svc:' + x.name, href: '#/services/' + encodeURIComponent(x.name), edge: { label: x.via ? `calls ${x.via}` : 'depends on it', tone: 'warn' } })),
   });
   // the ring: the same revisions and consumers as the focus diagram, which draws them below 760 px
   const ring = $derived(S.concat(perService(unk).slice(0, 3)).map((it): RingHit => { const v = vState(it); return { svc: it.service, rev: revOf(it), st: v.ring, where: v.where, ver: pkgOf(it), on: whereOf(it), owner: owner(it), exc: it.coveredBy === 'exception', why: reasonWords(it.reason) }; }));

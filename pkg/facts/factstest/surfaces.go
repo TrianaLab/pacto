@@ -22,7 +22,7 @@ import (
 // Dashboard is GET /api/facts on h, the dashboard's API handler; records:
 // it reads the run records Check's input holds.
 func Dashboard(h http.Handler, records bool) Surface {
-	return Surface{Name: "dashboard", Records: records, Answer: func(keys []string, s facts.Scope) (facts.Answer, error) {
+	return Surface{Name: "dashboard", Records: records, Live: true, Answer: func(keys []string, s facts.Scope) (facts.Answer, error) {
 		v := url.Values{"keys": {strings.Join(keys, ",")}, "rows": {"-1"}}
 		for k, x := range map[string]string{"team": s.Team, "domain": s.Domain, "env": s.Env, "cluster": s.Cluster, "object": s.Object, "window": s.Window, "service": s.Service} {
 			if x != "" {

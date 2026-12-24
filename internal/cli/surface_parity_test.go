@@ -197,10 +197,11 @@ func fleetRows() []surfaceRow {
 		alike("fleet status", "", "", "a coverage run record is a statistic a scheduled CLI job writes; MCP and the dashboard record nothing",
 			"stats-file", "stats-registry"),
 		// the served figures (pkg/facts): one function per key behind all three
-		alike("fleet facts", "pacto_fleet_facts", "GET /api/facts", "", "cluster", "domain", "env", "object", "rows", "team", "window"),
+		alike("fleet facts", "pacto_fleet_facts", "GET /api/facts", "", "cluster", "domain", "env", "object", "rows", "service", "team", "window"),
 		[]surfaceRow{
 			{"fleet facts", "pacto_fleet_facts", "GET /api/facts", ""},
 			{"fleet facts --key", "pacto_fleet_facts.keys", "GET /api/facts?keys", "the CLI repeats --key; MCP and the route take the list"},
+			{"fleet facts --registry", "", "", "the stats repository the metric facts count: MCP and the dashboard read the one they were started with"},
 			{"fleet status", "pacto_fleet_status", "GET /api/fleet/status", ""},
 			{"fleet overview", "pacto_fleet_overview", "GET /api/fleet/overview", ""},
 			{"fleet providers", "", "GET /api/fleet/providers", "covered by pacto_fleet_status: MCP answers it as pacto_fleet_status.providers (no new tool, map X4)"},

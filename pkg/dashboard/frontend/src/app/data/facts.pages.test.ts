@@ -59,3 +59,24 @@ describe('one key, one number on every page (R11-01)', () => {
     expect(document.querySelectorAll('.folds .chipl').length, 'the fold lists the fact\'s rows').toBe(Math.min(12, n));
   });
 });
+
+// round 12 (lane facts), item 12: the same two real surfaces for services.warning: Home's teams list's ▲ and the team page's
+// drawing centre (✕ N ▲ M), mounted on the one served answer of the demo
+describe('services.warning: one number on Home and the team page', () => {
+  const warn = scoped('services.warning', 'team');
+  it('the fixture has teams with warnings', () => { expect(warn.filter(([, n]) => n > 0).length).toBeGreaterThan(0); });
+  it.each(warn.filter(([, n]) => n > 0).slice(0, 6))('team %s: the ▲ on Home is the team page\'s', async (team, n) => {
+    serveFacts(served);
+    location.hash = '#/?group=team';
+    app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'team', groups: [team, ...warn.map(([k]) => k).filter((k) => k !== team).slice(0, 4)].map((k) => group('team', k)) as never }), group: 'team', clusters: null } });
+    await settle();
+    const a = document.querySelector(`#map-list a[data-ent$=":${team}"]`) as HTMLElement | null;
+    const onHome = a?.closest('li')?.querySelector('[data-fact="services.error"]')?.textContent?.match(/▲\s*(\d+)/)?.[1];
+    unmount(app); app = null; document.body.innerHTML = '';
+    const d = { meta, entityStatus: es, entity: { kind: 'owner', key: team, label: team.replace(/^team:/, '') }, owner: { services: { total: 0, items: [] } } };
+    app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }) } });
+    await settle();
+    const onPage = document.body.textContent?.match(/▲ (\d+)/)?.[1];
+    expect([onHome, onPage]).toEqual([String(n), String(n)]);
+  });
+});
