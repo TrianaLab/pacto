@@ -3,6 +3,7 @@
 import type { ProductImpact } from '../../../lib/api.ts';
 import type { Tally } from '../../data/api/changes.ts';
 import { endpointWords } from '../../kit/human.ts';
+import { possessive } from '../../kit/words.ts';
 
 export const chgHref = (n: string) => `#/services/${encodeURIComponent(n)}/changes`;
 // svcTabs: a service page's tabs (#600 M16 phase 7), Overview | Changes | History | Cost; Changes is its own address
@@ -23,7 +24,7 @@ export const pathWords = (p: string) => {
   // a contract path names its keys in words (flow audit B6): pactoVersion reads "contract format", minScore "min score"
   // (R8-18) a contract key reads as the field it names: service.version is version, schema.properties.backupBucket the
   // field backup bucket, never the raw path
-  if (!m) return endpointWords(p.replace(/^service\./, '').replace(/^(?:(schema|core)\.)?(description|title|summary)$/, (_, o: string | undefined, k: string) => `the ${o ? `${o}'s ` : ''}${k}`).replace(/^(?:schema|core)\.properties\./, 'field ').replace(/\.properties\./g, '.')).replace(/\bpactoVersion\b/g, 'contract format').replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, (k) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase());
+  if (!m) return endpointWords(p.replace(/^service\./, '').replace(/^(?:(schema|core)\.)?(description|title|summary)$/, (_, o: string | undefined, k: string) => `the ${o ? `${possessive(o)} ` : ''}${k}`).replace(/^(?:schema|core)\.properties\./, 'field ').replace(/\.properties\./g, '.')).replace(/\bpactoVersion\b/g, 'contract format').replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, (k) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase());
   const [, path, method, rest] = m;
   const resp = /responses\[(\w+)\]/.exec(rest)?.[1], body = /requestBody/.test(rest);
   const field = [...rest.matchAll(/properties\.([^.[]+)/g)].map((x) => x[1]).join('.');

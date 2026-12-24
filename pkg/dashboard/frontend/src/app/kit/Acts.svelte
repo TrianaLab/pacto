@@ -13,4 +13,4 @@
   const why = $props.id();
 </script>
 
-{#each [...acts].reverse() as [a, l] (a)}{@const m = may.get(a)!}<button type="button" class="btn" class:sm class:primary={primary && a === acts[0][0] && m.allowed} data-act={a} data-act-owner={owner || undefined} disabled={!m.allowed} aria-describedby={m.allowed ? undefined : why}>{l}</button>{/each}{#if off}<span class="more" id={why} data-act-why data-act-denied={off.ask}>{off.why}{#if off.who} <WhoCan owner={off.who} what={acts[0][1].toLowerCase()} bare />{/if}</span>{/if}
+{#each [...acts].reverse() as [a, l] (a)}{@const m = may.get(a)!}<button type="button" class="btn" class:sm class:primary={primary && a === acts[0][0] && m.allowed} data-act={a} data-act-owner={owner || undefined} disabled={!m.allowed} aria-describedby={m.allowed ? undefined : why}>{l}</button>{/each}{#if off}<span class="more" id={why} data-act-why data-act-denied={off.ask}>{off.why}{#if off.who}{' '}<WhoCan owner={off.who} what={acts[0][1].toLowerCase()} bare />{/if}</span>{/if}

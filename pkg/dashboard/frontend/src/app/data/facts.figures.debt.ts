@@ -5,7 +5,7 @@ export const FIGURE_DEBT: Record<string, number> = {
   'kit/PendingDrafts.svelte': 1,
   'kit/TodoRail.svelte': 1,
   'views/arrives/BuildAdvanced.svelte': 1,
-  'views/arrives/BuildCatalog.svelte': 3,
+  'views/arrives/BuildCatalog.svelte': 2,
   'views/arrives/BuildPath.svelte': 1,
   'views/arrives/Bundled.svelte': 1,
   'views/arrives/CfOther.svelte': 1,

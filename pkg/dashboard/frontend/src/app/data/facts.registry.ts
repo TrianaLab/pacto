@@ -52,6 +52,7 @@ export const REGISTRY = {
   'offerings.requestable': { unit: 'offering', scope: 'person', order: 1, read: 'fleet/entities/offering', what: 'offerings you can add to your services' },
   'offerings.unavailable': { unit: 'offering', scope: 'person', order: 2, read: 'fleet/entities/offering', what: 'declared offerings you cannot add' },
   'offerings.found': { unit: 'offering', scope: 'person', order: 3, read: 'fleet/entities/offering', what: 'offerings Pacto found running with no declaration' },
+  'offerings.pending': { unit: 'draft', scope: 'view', read: 'drafts', what: 'proposals waiting for review in one catalog section (offerings or golden paths), from the one drafts read' },
   // ── teams and domains ──
   'team.services': { unit: 'service', scope: 'object', order: 0, read: 'fleet/team', what: 'services the team owns' },
   'domain.services': { unit: 'service', scope: 'object', read: 'fleet/entities/domain', what: 'services the domain holds' },
