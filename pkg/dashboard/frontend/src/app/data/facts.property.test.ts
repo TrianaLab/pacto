@@ -157,7 +157,7 @@ describe('facts: a pending operation is part of its object (RC51)', () => {
 });
 
 // R10 S0 (c), R11-01, RC12: the count registry (data/facts.registry.ts). A SERVED key is computed by one Go function
-// (pkg/facts, held to its properties over the demo and the scale fleet by pkg/facts/factstest through the dashboard, the
+// (pkg/facts, held to its properties over the demo and the scale fleet by tests/factstest through the dashboard, the
 // CLI and MCP) and read with fact(key, scope), which takes no rows and no total; a HELD key counts a list one component
 // holds, through heldFigure in that one component only, so no second surface can count it another way.
 import { REGISTRY, figSum, type FactKey } from './facts.registry.ts';

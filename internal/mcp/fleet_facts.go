@@ -27,9 +27,9 @@ func fleetFactsTool() *mcpsdk.Tool {
 			"domain":  {Type: "string", Description: "Business domain"},
 			"env":     {Type: "string", Description: "Environment"},
 			"cluster": {Type: "string", Description: "Cluster"},
-			"object":  {Type: "string", Description: "The entity of an object fact"},
+			"object":  {Type: "string", Description: "Object"},
 			"window":  {Type: "string", Enum: []string{"7d", "30d", "90d"}, Description: "Metric window"},
-			"service": {Type: "string", Description: "One service's To do slice"},
+			"service": {Type: "string", Description: "Service"},
 			"rows":    {Type: "integer", Description: "Rows listed, -1 all"},
 		}, nil),
 	}

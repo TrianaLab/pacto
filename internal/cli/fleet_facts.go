@@ -36,7 +36,7 @@ func newFleetFactsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 
 // FleetFactsOver runs `pacto fleet facts args...` over q, its metrics over
 // rec (nil reads none), and answers its JSON output: the property check
-// (pkg/facts/factstest) runs the CLI twin on the demo fleet, which only
+// (tests/factstest) runs the CLI twin on the demo fleet, which only
 // examples/demo builds.
 func FleetFactsOver(q *fleet.Query, rec *facts.Records, args ...string) ([]byte, error) {
 	v := viper.New()

@@ -15,7 +15,7 @@ import (
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/facts"
-	"github.com/trianalab/pacto/v5/pkg/facts/factstest"
+	"github.com/trianalab/pacto/v5/tests/factstest"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 

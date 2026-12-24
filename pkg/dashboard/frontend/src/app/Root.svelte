@@ -8,7 +8,7 @@
   import Chunk from './kit/Chunk.svelte';
   import { frame, sharedMode } from './data/frame.svelte.ts';
   import { badge, refreshAttention, att } from './data/attention.svelte.ts';
-  import { fact } from './data/facts.registry.ts';
+  import { fact } from './data/fact.svelte.ts';
   import { scope, ownerKey } from './kit/scope.ts';
   import { live } from '../lib/live.svelte.ts';
   import SignIn from './SignIn.svelte';

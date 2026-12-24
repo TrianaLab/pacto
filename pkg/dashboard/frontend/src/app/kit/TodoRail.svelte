@@ -35,7 +35,7 @@
   import Waiting from './Waiting.svelte';
   import { attention, att, badge, refreshAttention, replacedSaid, sumSaid, DECIDE_ORDER, type Attention, type AttItem } from '../data/attention.svelte.ts';
   import { figAttrs } from '../data/figures.ts';
-  import { fact, type Fact, type FactAt } from '../data/facts.registry.ts';
+  import { fact, type Fact, type FactScope as FactAt } from '../data/fact.svelte.ts';
   import { homeScope } from '../data/shell/home.ts';
   import { changing } from '../data/blockFlow.svelte.ts';
   import { ui } from '../ui.svelte.ts';

@@ -23,7 +23,7 @@ describe('the figure registry (W12 RC12)', () => {
   });
 
   // the To do's sum == parts is the server's now (pkg/facts todoAll: todo.view is Decide + Fix + Review), held over the demo
-  // and the scale fleet by pkg/facts/factstest
+  // and the scale fleet by tests/factstest
   it('the offering parts sum to the declared total, found running counted apart', () => {
     const r = rnd(9);
     for (let k = 0; k < 50; k++) {

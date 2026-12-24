@@ -7,7 +7,7 @@
 //   - one reader: a SERVED fact (served: true) is computed by one Go function per key (pkg/facts) from the fleet snapshot and
 //     the run records, served at GET /api/facts and read by the CLI (`pacto fleet facts`) and MCP (pacto_fleet_facts) too;
 //     the client reads it with fact(key, scope) (data/fact.svelte.ts), which takes no rows and no total, so a heading and
-//     the list it opens are one answer and a team's figure is a subset of the fleet's (pkg/facts/factstest);
+//     the list it opens are one answer and a team's figure is a subset of the fleet's (tests/factstest);
 //   - a HELD figure (held: true) counts a list one page holds and draws whole, which no server answers (the person's
 //     unsaved draft, a search box's matches, a plan just asked for): heldFigure(key, rows) on exactly one component
 //     (facts.held.test.ts), so no second surface can count it another way.

@@ -54,6 +54,8 @@ var deadCodeAllowlist = map[string]string{
 	"pkg/adapterkit.RenderFixtures": "the conformance kit's render leg over a caller's fixtures: a catalog's own tests " +
 		"render boundary values through it (tests/catalog TestStarterRenderBoundaries), as an external catalog's would",
 
+	"internal/cli.FleetFactsOver": "the facts property check's CLI surface (tests/factstest CLI): it runs the real pacto fleet facts " +
+		"command over the demo's or the scale fleet's query, which only examples/demo and pkg/facts build, so the CLI twin is held to GET /api/facts",
 	"internal/cli.MCPServer": "the seed registry's every-surface test seam (cmd/seedregistry surfaces_test.go): it builds the " +
 		"server pacto mcp <args> serves and calls the tools an agent calls, against the registry the CLI reads",
 
