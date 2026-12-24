@@ -25,3 +25,14 @@ it('follows the newest record time the page writes, not an expiry ahead of the c
   await Promise.resolve(); await tick();
   expect(read()).toBe(localStamp('2026-11-09T13:13:00Z'));
 });
+
+// R8-36: the separator shows only after words the header drew; with nothing before it, no "·  as of"
+it('draws its separator only after words, never alone before the as-of', async () => {
+  app = mount(AsOf, { target: document.body, props: { asOf: '2026-11-09T13:00:00Z', sep: true } }); flushSync();
+  await tick();
+  expect(document.querySelector<HTMLElement>('.asof-sep')?.hidden).toBe(true);
+  unmount(app); document.body.innerHTML = '<span id="h">signed</span>';
+  app = mount(AsOf, { target: document.getElementById('h')!.parentElement!, props: { asOf: '2026-11-09T13:00:00Z', sep: true } }); flushSync();
+  await tick();
+  expect(document.querySelector<HTMLElement>('.asof-sep')?.hidden).toBe(false);
+});
