@@ -35,7 +35,7 @@ describe('the change flow words', () => {
   });
   it('a write that waits for a second signature is never Published', () => {
     // a plain sentence names the service and the version just published, never the registry reference (cold test 3 M7)
-    expect(resultOf({ ref: 'oci://demo.pacto.local/pay:1.1.0@sha256:ab', draft: false })).toEqual({ state: 'Published', text: 'pay 1.1.0 is published.', ref: 'demo.pacto.local/pay:1.1.0', digest: 'sha256:ab' });
+    expect(resultOf({ ref: 'oci://demo.pacto.local/pay:1.1.0@sha256:ab', draft: false })).toEqual({ state: 'Published', text: 'pay 1.1.0 is published.', ref: 'demo.pacto.local/pay:1.1.0', digest: 'sha256:ab', object: 'pay' });
     expect(resultOf({ ref: 'r/pay@sha256:ab', draft: false }).text, 'a reference with no tag names the block').toBe('pay is published.');
     const w = resultOf({ ref: 'oci://r/pay:1.1.0-draft.1', draft: true });
     expect(w.state).toBe('Needs a second signature');
@@ -87,7 +87,7 @@ describe('ChangeFlow', () => {
     q<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
     expect(q('[data-cf-result]')!.getAttribute('data-cf-result')).toBe('Needs a second signature');
     expect(d.textContent).not.toMatch(/Published/);
-    expect(q<HTMLAnchorElement>('[data-cf-audit]')!.getAttribute('href')).toBe('#/audit?q=pay%3A1.1.0-draft.1');
+    expect(q<HTMLAnchorElement>('[data-cf-audit]')!.getAttribute('href')).toBe('#/audit?obj=pay&show=all');
     expect(q<HTMLAnchorElement>('[data-cf-home]')!.getAttribute('href')).toBe('#/services/pay');
   });
 

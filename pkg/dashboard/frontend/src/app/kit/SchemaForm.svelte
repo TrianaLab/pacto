@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import { cronPhrase } from './cron.ts';
+  import { NAME_PATTERN, nameWhy } from './validation.ts';
   // A block parameter form drawn from its input_schema only (#600, M10b; the block system's SchemaForm), in the
   // create flow's markup (viewCreateInfra's ci-envv fieldset): an enum or a boolean is a select, a number an input within its
   // bounds, an object its fields by dotted name, a writeOnly field a locked control that never takes a literal, and in an
@@ -170,6 +171,8 @@
     }
     if (s.maxLength != null && v.length > s.maxLength) return `Use at most ${s.maxLength} characters.`;
     if (s.minLength != null && v.length < s.minLength) return `Use at least ${s.minLength} characters.`;
+    // R10-15 (RC05): a name field reads the one name rule (kit/validation nameWhy: the length said as the length)
+    if (s.pattern === NAME_PATTERN && v.trim().length > 63) return nameWhy(v);
     try { if (s.pattern && !new RegExp(s.pattern, 'u').test(v)) { const r = ruleOf(s.pattern), ex = r.includes('such as') ? '' : exampleOf('', s); return `Use ${r || 'the set format'}${ex ? `, such as ${ex}` : ''}.`; } } catch { /* a pattern this browser does not read is the plan's to judge */ }
     return '';
   }

@@ -78,7 +78,12 @@ describe('Timeline', () => {
     expect(top.length).toBeGreaterThan(0);
     const more = d.querySelector('details.tl-more')!;
     expect(more.hasAttribute('open')).toBe(false);
-    for (const id of ['af-reg', 'af-sig', 'af-type', 'af-act']) expect(more.querySelector(`#${id}, [id^="${id}"]`), id).not.toBeNull();
+    // R10-36: a filter with fewer than two values to choose is not offered (the one-option Type filter); Signature always has its states
+    for (const id of ['af-sig']) expect(more.querySelector(`#${id}, [id^="${id}"]`), id).not.toBeNull();
+    for (const id of ['af-reg', 'af-type', 'af-act', 'af-obj']) expect(more.querySelector(`#${id}, [id^="${id}"]:not([id^="af-actor"])`), `${id} has no two values`).toBeNull();
+    const two = put(TimelineFilters, { page: { ...(page as object), facets: { ...(page as { facets: object }).facets, kinds: [{ value: 'a', count: 1 }, { value: 'b', count: 2 }], actions: [{ value: 'published', count: 1 }] } } as never, q: new URLSearchParams(''), events: ALL });
+    expect(two.querySelector('[id^="af-type"]'), 'two object types: offered').not.toBeNull();
+    expect(two.querySelector('[id^="af-act"]:not([id^="af-actor"])'), 'one action: not offered').toBeNull();
     for (const id of ['af-actor', 'af-env', 'af-time']) expect(more.querySelector(`#${id}, [id^="${id}"]`), id).toBeNull();
     expect(d.querySelector('input[data-f="q"]')).not.toBeNull();
   });

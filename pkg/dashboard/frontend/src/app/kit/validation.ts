@@ -15,11 +15,13 @@ export function validation(rules: Rule[]): Validation {
 // A Kubernetes name (a service, a cluster, an environment): lower-case letters, digits and dashes, starting and ending
 // with a letter or digit, at most 63 characters. The one wording every form uses for it.
 export const NAME_RULE = 'Use lower-case letters, digits and dashes, starting and ending with a letter or digit, at most 63 characters';
-export const validName = (v: string) => /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/.test(v);
+export const NAME_PATTERN = '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$';
+export const validName = (v: string) => new RegExp(NAME_PATTERN).test(v);
 export function nameWhy(v: string, what = 'a name'): string {
   const t = v.trim();
   if (!t) return `Give it ${what}.`;
-  if (t.length > 63) return `${NAME_RULE}: this one has ${t.length}.`;
+  // R10-15 (RC05): a name past the limit is told the limit itself, never the whole format rule it otherwise meets
+  if (t.length > 63) return `Use at most 63 characters: this one has ${t.length}.`;
   return validName(t) ? '' : `${NAME_RULE}.`;
 }
 // shellArg: a value as one shell word, quoted when it holds anything a shell splits on, so a copied command never breaks

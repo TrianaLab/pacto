@@ -495,7 +495,7 @@ describe('a decision and a Stage', () => {
 
   it('plans an undo from the server and says when there is nothing to undo', async () => {
     const ask = vi.fn(async () => ({ kind: 'rollback', command: 'pacto delivery undo x', plan: { to: 'sha256:a', predicted: 'Applied', next: ['roll back to 1.4.0'] }, versions: { 'sha256:a': '1.4.0' } }));
-    expect(await undoPlan('undo:pay/x', ask as never)).toMatchObject({ title: 'Roll back to 1.4.0: undoes x', plan: ['roll back to 1.4.0'], signed: true });
+    expect(await undoPlan('undo:pay/x', ask as never)).toMatchObject({ title: 'Roll back to 1.4.0', plan: ['roll back to 1.4.0'], signed: true });
     expect(await undoPlan('undo:pay/x', (async () => ({ note: 'the Stage moved on' })) as never)).toMatchObject({ signed: false, impact: 'the Stage moved on' });
   });
 

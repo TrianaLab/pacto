@@ -23,6 +23,7 @@ import { session, actor } from '../../../lib/session.svelte.ts';
 import { localStamp, localTime, plural, decisionHref, short, complianceWord } from '../../kit/kit.ts';
 import { actorWord } from '../../../lib/format.ts';
 import { recordedOutcome } from '../flows/outcome.ts';
+import { decisionRecord, kindPlan, whoDecides } from '../flows/decisionKind.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 import { GATE_WORDS, NOTHING_TO_UNDO } from '../../kit/vocab.ts';
 import { readDrafts, draftNeeds, draftAsked } from './drafts.ts';
@@ -794,10 +795,14 @@ export function planOf(id: string, callers?: string[] | null): ActionPlan | null
   facts.push(signerOf(caller));
   // the gates that apply to it, as its decision page lists them (decisionPlan adds the operation's own checks)
   const gs = gatesOfHeld(h), checks = isRaise(h.type) ? [] : changeGates(gs);
-  const why = h.owners?.length ? `One person in each of these teams decides: ${h.owners.join(', ')}. You may answer for one of them.` : 'You did not propose it, and your cluster role lets you decide it.';
+  const why = h.owners?.length ? `${whoDecides(h.owners)}. You may answer for ${h.owners.length === 1 ? 'it' : 'one of them'}.` : 'You did not propose it, and your cluster role lets you decide it.';
+  // R10-12 (RC82): a decision that moves no version (a trust, an adopt, a restore) confirms its own kind's record, never a
+  // promotion's words and gates; decisionPlan adds the signer the operation names
+  const rec = decisionRecord({ type: h.type ?? '', svc: h.service || h.stage, ver: h.toVersion, env: to });
+  if (!rec.moves && !isRaise(h.type)) return kindPlan(rec, p.verb, { title: '', plan: [], impact: '', why, signed: true, done: `Rejected by ${actor().name || 'you'}`, facts });
   if (p.verb === 'hold') return { title: `Reject: ${what} does not go to ${to}`, plan: [`${what} stays where it is`, 'The decision is a signed record; anyone with the same rights can ask again'], impact: 'Nothing changes where it runs now.', why, signed: true, done: `Rejected by ${actor().name || 'you'}`, facts, ...(checks.length ? { checks } : {}) };
   if (isRaise(h.type)) return { title: `Approve: ${h.service || h.stage} promotes automatically into ${to}`, plan: [`${h.service || h.stage} promotes into ${to} with no person once its gates pass`, ...(h.question ? [h.question] : [])], impact: `Future ${to} promotions of ${h.service || h.stage} run without a person after verification.`, why, signed: true, done: `Approved: ${h.service || h.stage} promotes automatically into ${to}`, facts, ...(checks.length ? { checks } : {}) };
-  return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${what} to ${to}`, plan: [`${what} moves into ${to}`, ...(h.reason ? [h.reason] : [])], impact: cw.impact, why, signed: true, done: p.verb === 'accept' ? `Accepted: ${what}` : `Approved by ${actor().name || 'you'}`, facts, ...(checks.length ? { checks } : {}) };
+  return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${rec.action}`, plan: [...rec.plan, ...(h.reason ? [h.reason] : [])], impact: cw.impact, why, signed: true, done: p.verb === 'accept' ? `Accepted: ${what}` : `Approved by ${actor().name || 'you'}`, facts, ...(checks.length ? { checks } : {}) };
 }
 
 // The acting dialog's plan: where the map draws no step (a flat organization) the gates are the operation's own verdicts,
@@ -898,6 +903,10 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   const h = p && held.find((x) => x.namespace === p.ns && x.name === p.name);
   const planned = planOf(id, h && !h.consumers?.length && h.service ? await fleetCallers(h.service) : undefined);
   if (!planned || !p) return planned;
+  if (h && !decisionRecord({ type: h.type ?? '', svc: '', env: '' }).moves && !isRaise(h.type)) {
+    const op = (await read(p.ns, p.name).catch(() => null))?.operation;
+    return kindPlan(decisionRecord({ type: h.type ?? '', svc: h.service || h.stage, ver: h.toVersion, env: envOfHeld(h), signer: op?.spec.params?.publisher }), p.verb, planned);
+  }
   // cold test 13 C7: What will happen lists the infrastructure the version creates or removes where it lands
   const { storesOf, backupFindings, prereqsAt, gateFactsOf, withFacts } = await import('./databox.ts');
   const lands = h && (p.verb === 'approve' || p.verb === 'accept') && isPromote(h.type);
@@ -930,7 +939,8 @@ export async function undoPlan(id: string, ask = api.deliveryUndo): Promise<Acti
   // R8-08 (RC50): a rollback names the version it returns to (the server reads it from the operation's Stage), never a digest
   const v = (d?: string) => (d && u.versions?.[d]) || 'the version before it';
   if (!u.plan) return { title: `${W.rollBack} ${p.name}`, plan: [], impact: u.note || NOTHING_TO_UNDO, why: u.note || '', signed: false, done: 'Nothing to roll back' };
-  return { title: `${W.rollBack} to ${v(u.plan.to)}: undoes ${p.name}${u.kind === 'promote' ? ' (a promote back)' : ''}`, plan: u.plan.next?.length ? u.plan.next : [`Predicted: ${u.plan.predicted}`], impact: u.note || '', why: 'Anyone who may create an operation in this namespace can propose the undo; the floor decides who approves.', signed: true, done: `Rollback proposed: ${p.name}`, facts: [signerOf(caller)] };
+  // R10-28 (RC50): keyed by the version it returns to, as the Stage's Roll back is, never by the operation's id, and its rule in plain words
+  return { title: `${W.rollBack} to ${v(u.plan.to)}${u.kind === 'promote' ? ' (a promote back)' : ''}`, plan: u.plan.next?.length ? u.plan.next : [`Predicted: ${u.plan.predicted}`], impact: u.note || '', why: 'Anyone who may create an operation in this namespace can ask for it; the Stage\'s approval rule decides who approves.', signed: true, done: `Rollback proposed: ${p.name}`, facts: [signerOf(caller)] };
 }
 
 type Writes = { decide: (ns: string, name: string, d: 'approve' | 'reject' | 'accept-unknown') => Promise<unknown>; cancel: (ns: string, name: string) => Promise<unknown>; undo: (ns: string, name: string) => Promise<unknown>; read: (ns: string, name: string) => Promise<DeliveryOperation | null> };

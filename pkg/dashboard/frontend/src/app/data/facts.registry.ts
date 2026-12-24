@@ -57,6 +57,7 @@ export const REGISTRY = {
   'offerings.unavailable': { unit: 'offering', scope: 'person', order: 2, read: 'fleet/entities/offering', what: 'declared offerings you cannot add' },
   'offerings.found': { unit: 'offering', scope: 'person', order: 3, read: 'fleet/entities/offering', what: 'offerings Pacto found running with no declaration' },
   'offerings.pending': { unit: 'draft', scope: 'view', read: 'block/drafts', what: 'proposals waiting for review in one catalog section (offerings or golden paths), from the one drafts read' },
+  'offering.adapters': { unit: 'adapter', scope: 'object', read: 'fleet/entities/offering', what: 'adapters that implement one offering\'s interface (its How it is built heading)' },
   // ── teams and domains ──
   'team.services': { unit: 'service', scope: 'object', order: 0, read: 'fleet/team', what: 'services the team owns' },
   'domain.services': { unit: 'service', scope: 'object', read: 'fleet/entities/domain', what: 'services the domain holds' },
@@ -110,8 +111,6 @@ export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
 // (data-fact or data-fig). facts.property.test.ts fails a key that is neither drawn nor listed here, and a listed key
 // that is drawn now: the list only shrinks.
 export const ADOPT: Partial<Record<FactKey, string>> = {
-  'offerings.found': 'flows: views/offerings Found running',
-  'offerings.declared': 'flows: views/offerings declared total beside requestable',
   'todo.repositories': 'shell: views/home To do step',
   'services.warning': 'shell: views/home and views/entity team header, Problems filter, plate',
   'services.byEnv': 'shell: views/home Group by environment',

@@ -4,6 +4,7 @@ import { canChange } from '../../../lib/session.svelte.ts';
 import { compareHref } from '../../kit/doors.ts';
 import { actorWord } from '../../../lib/format.ts';
 import { recordedOutcome } from '../flows/outcome.ts';
+import { decisionRecord, decisionSigner, whoDecides } from '../flows/decisionKind.ts';
 import { dayTwo } from '../../kit/human.ts';
 import { checkCount } from '../verdict.ts';
 import { resolvedStatus, factsOfRow, statusSaid } from '../status.ts';
@@ -68,7 +69,9 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const d2 = dayTwo(type);
   // a digest in the server's prose reads as the version it names (the full digest stays in the facts and the Code view)
   const prose = (t: string) => t.replace(/sha256:[0-9a-f]{6,}/g, ver || 'this artifact');
-  const title = raise ? `${svc} promotes automatically into ${where0}` : type === `${T}rollback` ? `Roll ${svc} back${ver ? ' to ' + ver : ''} in ${where0}` : type === `${T}trust` ? `A new signer for ${svc}` : type === `${T}restore` ? `Restore ${svc} in ${where0}` : type === `${T}backup` ? `Back up ${svc} in ${where0}` : d2 ? `${d2.noun} of ${svc} in ${where0}` : `${what} to ${where0}`;
+  // R10-12 (RC82): the kind's one record (data/flows/decisionKind.ts) titles the page and its confirm step alike
+  const rec = decisionRecord({ type, svc, ver, env: where0, signer: op.spec.params?.publisher });
+  const title = rec.title;
   const mayDecide = may.has('approve') || may.has('accept-unknown');
   // cold test 16 C3: the ONE delivery-state record the headline, the attribution and the main action read: who approved it
   // (the person, never the promoter that proposed it), and while it moves "Moving test to 1.9.0, approved by Alice"
@@ -107,11 +110,12 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const left = row?.errorBudget?.remaining;
   // the one gate evaluator (decisionChecklist) judges the step's gates for this change, as its confirm dialog does
   // cold test 16 C4: with the service's readiness and open vulnerabilities, so each gate says its value against its threshold
-  const gates = d2 ? [] : withFacts(stepGatesOf(M.ladders, where0, mv?.ladder), more.facts);
-  const checks = d2 ? [] : decisionChecklist(A, gates, left, { svc, env: where0 });
+  // a decision that moves no version (a trust, an adopt, a restore) waits at no step: no step's gates apply to it (R10-12)
+  const gates = d2 || (!rec.moves && !raise) ? [] : withFacts(stepGatesOf(M.ladders, where0, mv?.ladder), more.facts);
+  const checks = d2 || (!rec.moves && !raise) ? [] : decisionChecklist(A, gates, left, { svc, env: where0 });
   if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plural(plan.floor.owners.length, 'team')}: ${plan.floor.owners.join(', ')}`]);
   // the promoter's own proposal reads as Pacto's, after the step before passed
-  facts.push([d2 ? 'Asked by' : 'Proposed by', s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? (((prev) => (prev ? `Pacto, once ${prev} passed its gates` : 'Pacto, when the version was published'))(lad?.path[(lad?.path.indexOf(where0) ?? 0) - 1])) : actorWord(`${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`)]);
+  facts.push([d2 ? 'Asked by' : 'Proposed by', s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? (rec.kind === 'trust' ? 'Pacto, when a version arrived signed by an identity no publisher rule covers' : !rec.moves && !raise ? 'Pacto' : ((prev) => (prev ? `Pacto, once ${prev} passed its gates` : 'Pacto, when the version was published'))(lad?.path[(lad?.path.indexOf(where0) ?? 0) - 1])) : actorWord(`${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`)]);
   // what runs there by its version, and who put it there in words (r4 M12); the digest stays in Details and the Code view
   // cold test 16 C3: put there by the person who approved the change that put it there, else by who proposed it; while this
   // change still moves, what runs is not settled, so the fact says it arrives (the page's line leaves it out)
@@ -119,14 +123,16 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   if (blame) facts.push(['Running now', st === 'moving' ? `${ver || 'this version'} is arriving, ${approver ? `approved by ${approver}` : 'not verified yet'}` : `${row?.version || A.versions?.[blame.digest] || short(blame.digest) || 'unknown'}${blamedBy ? ', ' + blamedBy : ''}`]);
   const refusal = waiting && !may.has('approve') && !may.has('accept-unknown') ? A.decisionRefusal || '' : '';
   // R5-22/R5-31: why you may not decide is said once, in words (whyYou below), never again as a fact holding its code
-  if (waiting) facts.push(signerOf(more.caller ?? null));
+  if (waiting) facts.push(rec.subject ? decisionSigner(signerOf(more.caller ?? null)) : signerOf(more.caller ?? null));
+  // the subject a kind acts on comes first (the signer a trust decision trusts)
+  if (rec.subject) facts.unshift(rec.subject);
   // which source judges the artifact's signer: the installation's rule, the signed policy or only a person's pin
   if (more.trust) facts.push(['Signer rule', `${RULE_W[more.trust.ruleSource] ?? more.trust.ruleSource}${(more.trust.ruleSource === 'none' || more.trust.ruleSource === 'unknown') && more.trust.noRule ? '. ' + more.trust.noRule : ''}`]);
   // a decision that stopped waiting is offered to nobody (U44): it says who was asked, never that you are offered it
   const whyYou = !waiting && op.status.phase === 'Concluded' && !(op.status.approvals ?? []).length ? `Nobody decides it any more: it ${String(op.status.outcome ?? 'ended').toLowerCase()}${plan?.floor?.owners?.length ? ` while it waited for ${plan.floor.owners.join(', ')}` : ''}.`
     : refusal ? REFUSAL[refusal] || `Pacto offers you no decision: ${refusal}.`
     : waiting && more.caller?.class === 'agent' ? REFUSAL.AgentsMayNotApprove
-    : plan?.floor?.owners?.length ? `One person in each of these teams decides: ${plan.floor.owners.join(', ')}. You are offered the decision because you may answer for one of them.` : (more.team && !canChange(more.team) ? `Team ${more.team} owns ${stage || 'this Stage'}: your cluster role lets you decide it, but its owners decide it unless they ask you to.` : 'You may decide it: you did not propose it, and your cluster role lets you approve it.');
+    : plan?.floor?.owners?.length ? `${whoDecides(plan.floor.owners)}. You are offered the decision because you may answer for ${plan.floor.owners.length === 1 ? 'it' : 'one of them'}.` : (more.team && !canChange(more.team) ? `Team ${more.team} owns ${stage || 'this Stage'}: your cluster role lets you decide it, but its owners decide it unless they ask you to.` : 'You may decide it: you did not propose it, and your cluster role lets you approve it.');
   // what holds this change: a failing check of its own (a low error budget its own Stage planned too, said in the record's
   // words with its remedy: cold test 9 B1), never a step's state that another Stage on the step holds
   const fail = checks.find((c) => c.tri === 'Problem' && !c.step);

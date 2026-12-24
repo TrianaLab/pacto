@@ -340,6 +340,7 @@ func wireStory(folder *demoFolder, audit *demoAuditStore, d *demoDelivery, decla
 		panic(err)
 	}
 	world := newStoryWorld(demoStart, folder.src, inputs, folder, audit, d)
+	declarer.wrote = world.wrote // every accept leaves its one Audit log record (R10-09)
 	if err := world.Run(storyStart(js.Global().Get("__pactoStoryStart").String())); err != nil {
 		panic(err)
 	}

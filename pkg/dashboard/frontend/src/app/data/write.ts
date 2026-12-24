@@ -23,7 +23,7 @@ type Res<K extends keyof Api> = Api[K] extends (...a: never[]) => Promise<infer 
 // stage:prod/orders, draft:<id>), so a data box and its service both show a pending restore.
 export type Obj = { kind: string; name: string; keys: string[] };
 // Pending: a write not yet visible where every view reads, or a change that waits for someone else (who) to accept it.
-export type Pending = { id: string; op: string; kind: string; name: string; keys: string[]; at: number; state: 'sending' | 'not visible yet' | 'waits' | 'running'; who: string; draft?: string; ref?: string; sig?: string; oper?: string; verb?: string };
+export type Pending = { id: string; op: string; kind: string; name: string; keys: string[]; at: number; state: 'sending' | 'not visible yet' | 'waits' | 'running'; who: string; draft?: string; ref?: string; sig?: string; oper?: string; verb?: string; body?: unknown };
 export type Outcome<R> = { result: R; obj: Obj; visible: boolean; pending: Pending | null };
 
 // Spec: how one operation names its object, reads itself back and what stays pending. readBack answers true once the
@@ -261,6 +261,10 @@ const put = (p: Pending) => save([...list.filter((x) => x.id !== p.id), p]);
 const drop = (id: string) => save(list.filter((x) => x.id !== id));
 // pendingOf: what waits on an object, by any key it is read under (service:orders, databox:orders/db). Reactive in a view.
 export function pendingOf(key: string): Pending[] { sub(); return list.filter((p) => p.keys.includes(key)); }
+// pendingBody (R10-33, RC03): the change that waits on an object for another team, as it was sent (the proposed values),
+// kept with its pending entry across reloads: the one overlay a view lays over the published state, so a page reloaded
+// after a proposal still shows each proposed value marked as waiting, never a banner about marks that are gone
+export const pendingBody = (key: string): unknown => pendingOf(key).filter((p) => p.state === 'waits' && p.body !== undefined).sort((a, b) => b.at - a.at)[0]?.body ?? null;
 // waitsOn: the team a change to an object waits for, from the same store ('' when nothing waits)
 export const waitsOn = (key: string): string => pendingOf(key).find((p) => p.state === 'waits')?.who ?? '';
 export function pendingAll(): Pending[] { sub(); return list; }
@@ -318,7 +322,7 @@ export async function write<K extends WriteOp>(op: K, ...raw: Args<K>): Promise<
   clearTimeout(stop);
   const waits = safe(() => spec.pending(args, result), null);
   let pending: Pending | null = null;
-  if (waits || !visible) { pending = { id, op, kind: obj.kind, name: obj.name, keys: obj.keys, at: Date.now(), state: waits?.running ? 'running' : waits ? 'waits' : 'not visible yet', who: waits?.who ?? '', sig, ...(verb ? { verb } : {}), ...(waits?.draft ? { draft: waits.draft } : {}), ...(waits?.oper ? { oper: waits.oper } : {}), ...((waits?.ref ?? (result as { ref?: string } | null)?.ref) ? { ref: waits?.ref ?? (result as { ref: string }).ref } : {}) }; put(pending); }
+  if (waits || !visible) { pending = { id, op, kind: obj.kind, name: obj.name, keys: obj.keys, at: Date.now(), state: waits?.running ? 'running' : waits ? 'waits' : 'not visible yet', who: waits?.who ?? '', sig, ...(verb ? { verb } : {}), ...(waits?.draft ? { draft: waits.draft } : {}), ...(waits?.oper ? { oper: waits.oper } : {}), ...((waits?.ref ?? (result as { ref?: string } | null)?.ref) ? { ref: waits?.ref ?? (result as { ref: string }).ref } : {}), ...(waits && !waits.running && !waits.oper ? { body: args[0] } : {}) }; put(pending); }
   else drop(id);
   // R9-09 (RC03): a write of an object that shows and leaves nothing waiting (it published, or withdrew what waited)
   // resolves every proposal of that object filed in another store, so a withdrawn or accepted one leaves every list

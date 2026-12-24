@@ -52,10 +52,12 @@ func TestCreatedServiceRetires(t *testing.T) {
 		t.Fatal(err)
 	}
 	retire := block.Change{Kind: block.KindService, Name: "refund-notifier", Action: block.ActionRetire, Version: "0.1.0"}
-	var gone bool
-	atWrite(made.Add(2*time.Minute).UnixMilli(), func() { gone, err = c.tab.onRetire(retire, story.Alice.User) })
-	if !gone || err != nil {
-		t.Fatalf("retire: gone=%v %v", gone, err)
+	// through the writer, as the dashboard's publish runs it: the retire and its one Audit log record (R10-09)
+	atWrite(made.Add(2*time.Minute).UnixMilli(), func() {
+		_, _, err = demoBlockWriter{tab: c.tab}.personPublish(story.Alice.User, block.Plan{Name: retire.Name, Change: retire})
+	})
+	if err != nil {
+		t.Fatalf("retire: %v", err)
 	}
 	l, err := w.fold.cur.Load().Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Name: "refund-notifier", Limit: 5})
 	if err != nil || len(l.Entities) != 0 {
