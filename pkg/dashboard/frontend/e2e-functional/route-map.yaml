@@ -669,6 +669,9 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      # the drafts waiting in this browser (kit/PendingDrafts) lead Build, before its figures
+      - id: pending-drafts
+        heading: h2:Pending drafts
       # R6-06 (d84255b4d): the 90-day window is a chip under the heading, not in it
       - id: metrics
         heading: h2:Metrics
@@ -1181,10 +1184,12 @@ routes:
       - id: affect-where-run
         heading: h2:Who does affect, where does it run, and who depends on it?
         aboveFold: true
+      # R7-02 (c6fc6aaf15): the section is titled by what it lists, the revisions that carry the advisory; the gate's
+      # scan age reads in its own unit (ageWords), days for the demo's policy
       - id: affected-revisions
-        heading: h2:Affected revisions…
+        heading: h2:Revisions that carry it…
       - id: at-gate-into
-        heading: h2:At the gate into prod critical or above, scans no older than hours
+        heading: h2:At the gate into prod critical or above, scans no older than days
       # R6-16 (d84255b4d): the section counts only the events that name the vulnerability; the demo holds none, so it reads
       # about <CVE> with no count (a count here is the affected services' total, which the rows under it do not show)
       - id: audit-log
