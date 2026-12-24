@@ -266,6 +266,9 @@ func (d *demoDelivery) withRuns(base func(context.Context, []string) (stats.Reco
 		}
 		d.mu.Lock()
 		defer d.mu.Unlock()
+		if len(d.runs) == 0 {
+			return set, nil // nothing written yet: the repository's read as it is, uncopied
+		}
 		set.Entries = slices.Clone(set.Entries)
 		for _, e := range d.runs {
 			if services == nil || slices.Contains(services, e.Record.Service) {
