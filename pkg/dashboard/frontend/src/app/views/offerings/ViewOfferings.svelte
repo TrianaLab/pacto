@@ -49,6 +49,15 @@
   const fcat = $derived(route.query.get('cat') ?? ''), ffam = $derived(route.query.get('fam') ?? '');
   // the category and family the page filters by apply to Not available too (U37, RC32: one filter state for the page)
   const inFilter = (o: Off) => (!fcat || o.cat === fcat) && (!ffam || o.fam === ffam);
+  const G = $derived(catalog.golden.filter((g) => g.prov === 'declared'));
+  // R5-01 (RC03): a publish that waits for a person, or is not read back yet, is listed here as pending with who accepts
+  // it, from the one write path's registry, until the catalog lists it live
+  // and a change asked of the platform (the server's drafts, which every person and tab reads), listed once by name
+  let asked = $state<{ offering: AskedDraft[]; gp: AskedDraft[] }>({ offering: [], gp: [] });
+  $effect(() => { void Promise.all([draftsAsked('offering'), draftsAsked('golden-path')]).then(([o, g]) => (asked = { offering: o ?? [], gp: g ?? [] })); });
+  type W = { id: string; name: string; said: string };
+  const merge = (a: W[], b: W[], live: (n: string) => boolean) => [...new Map([...a, ...b].filter((p) => !live(p.name)).map((p) => [p.name, p])).values()];
+  const waitOff = $derived(merge(pendingOfKind('offering').map((p) => ({ id: p.id, name: p.name, said: pendingSaid(p) })), asked.offering, (n) => catalog.offerings.some((o) => o.n === n && o.prov === 'declared')));
   // R10-21 (RC37): a found offering already proposed (an agent's draft, a person's ask) is listed once, under Waiting to be
   // offered with its one status (data/flows/found.ts foundSaid's precedence), never again as found running here
   const proposedNames = $derived(new Set(waitOff.map((w) => w.name)));
@@ -61,15 +70,6 @@
   const shown = $derived(offeringCountsIn(catalog, can, cannot, fcat || ffam ? inFilter : null, fcat || famLabel(ffam)));
   const cn = $derived(cannotCounts(catalog, cannot, !!(fcat || ffam)));
   const cannotDecl = $derived(cn.declared), cannotFound = $derived(cn.found), cannotN = $derived(cn.total);
-  const G = $derived(catalog.golden.filter((g) => g.prov === 'declared'));
-  // R5-01 (RC03): a publish that waits for a person, or is not read back yet, is listed here as pending with who accepts
-  // it, from the one write path's registry, until the catalog lists it live
-  // and a change asked of the platform (the server's drafts, which every person and tab reads), listed once by name
-  let asked = $state<{ offering: AskedDraft[]; gp: AskedDraft[] }>({ offering: [], gp: [] });
-  $effect(() => { void Promise.all([draftsAsked('offering'), draftsAsked('golden-path')]).then(([o, g]) => (asked = { offering: o ?? [], gp: g ?? [] })); });
-  type W = { id: string; name: string; said: string };
-  const merge = (a: W[], b: W[], live: (n: string) => boolean) => [...new Map([...a, ...b].filter((p) => !live(p.name)).map((p) => [p.name, p])).values()];
-  const waitOff = $derived(merge(pendingOfKind('offering').map((p) => ({ id: p.id, name: p.name, said: pendingSaid(p) })), asked.offering, (n) => catalog.offerings.some((o) => o.n === n && o.prov === 'declared')));
   const waitGp = $derived(merge(pendingOfKind('golden-path').map((p) => ({ id: p.id, name: p.name, said: pendingSaid(p) })), asked.gp, (n) => G.some((g) => g.n === n)));
   // one count of the changes waiting to be offered, the golden paths and the offerings (data/facts.registry.ts)
   const waitN = $derived(pendingIn2(waitGp, waitOff));
