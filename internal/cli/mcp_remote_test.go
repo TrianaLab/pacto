@@ -646,7 +646,7 @@ func TestRemoteRecordRefRefusesForeignHost(t *testing.T) {
 // agent or the remote server for either, lists a tool named approve, and
 // every delivery tool says so in noApprove's exact words.
 func TestNoMCPServerListsApproveTool(t *testing.T) {
-	const noApprove = " There is no approve tool: when a person must decide, the plan names who, and they approve themselves."
+	const noApprove = " There is no approve tool: the plan names the person who decides."
 	servers := map[string][]*mcpsdk.Tool{}
 	for name, user := range map[string]string{"stdio person": "alice", "stdio agent": "system:serviceaccount:agents:bot"} {
 		d := deliveryDeps(user, nil)
