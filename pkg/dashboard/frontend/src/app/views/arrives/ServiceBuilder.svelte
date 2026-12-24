@@ -192,7 +192,8 @@
   const can = $derived(!actor().agent && !isViewOnly());
   // undo: reactive, so Undo says "Nothing to undo yet." exactly while the stack is empty (kit/Act)
   const undo = $state<string[]>([]);
-  // edits: the changes a person made here since the room opened (the drawing frames the whole room until the first)
+  // edits: a generation tick of the changes a person made here since the room opened (the drawing frames the whole room
+  // until the first); never drawn as a figure
   let edits = $state(0);
   // the unfinished new services offered to continue, read again after every edit (an Undo removes one) and on every
   // drawing, never a list left from an earlier moment of the page
@@ -299,19 +300,19 @@
   const keep = () => { if (!c.at && (c.nodes.length || c.edges.length)) c.at = new Date().toISOString(); const s = $state.snapshot(c) as Canvas; saved = JSON.stringify(s); seq = saveCanvas(s, undo); };
   // cold test 8 M18: each new edit replaces the status line ("Draft discarded" never outlives the next change)
   // an edit that changes nothing leaves no Undo step (builder round 10 C15: Undo stood enabled with no change made)
-  const edit = (f: () => void) => { const at = JSON.stringify($state.snapshot(c)); f(); const now = JSON.stringify($state.snapshot(c)); const before = now === at && saved ? saved : at; if (now === before) return; if (c.untouched) { delete c.untouched; drop('gp'); } pvSaid = ''; undo.push(before); if (undo.length > 100) undo.shift(); edits++; say(''); keep(); flow.reset(); queuePlan(); };
+  const edit = (f: () => void) => { const at = JSON.stringify($state.snapshot(c)); f(); const now = JSON.stringify($state.snapshot(c)); const before = now === at && saved ? saved : at; if (now === before) return; if (c.untouched) { delete c.untouched; drop('gp'); } pvSaid = ''; undo.push(before); if (undo.length > 100) undo.shift(); edits = edits + 1; say(''); keep(); flow.reset(); queuePlan(); };
   // cold test 8 C18: an undo is a layout change too, so the drawing frames it again (Scene.gen)
   // Undo is enabled only when it changes the drawing (cold test 11 m8: it looked enabled with 0 changes): a history entry
   // equal to what is drawn now takes nothing back (back skips it); after Discard draft the entry is the draft, so Undo brings
   // it back
   const now$ = $derived(JSON.stringify($state.snapshot(c)));
   const undoable = $derived(undo.some((e) => e !== now$));
-  function back() { while (undo.length && undo[undo.length - 1] === now$) undo.pop(); const s = undo.pop(); if (!s) return; c = JSON.parse(s); edits++; keep(); flow.reset(); queuePlan(); say('Undone.'); }
+  function back() { while (undo.length && undo[undo.length - 1] === now$) undo.pop(); const s = undo.pop(); if (!s) return; c = JSON.parse(s); edits = edits + 1; keep(); flow.reset(); queuePlan(); say('Undone.'); }
   // Discard draft: the drawing goes back to what is published, through the one removal of a draft (R6-10, RC46: data/facts
   // removeDraft), whose 10 s Undo puts it back whole and which names a proposal of it that still waits
   function discardDraft() {
     const s = scope, said = removeDraft('canvas', c.id ?? '', s || 'this drawing', () => { if (scope === s) reopen(env, s, undefined, true); else scope = s; });
-    undo.push(JSON.stringify($state.snapshot(c))); edits++; // the builder's own Undo brings it back too (cold test 6, C4)
+    undo.push(JSON.stringify($state.snapshot(c))); edits = edits + 1; // the builder's own Undo brings it back too (cold test 6, C4)
     c = { id: c.id, env: c.env, scope: c.scope, nodes: [], edges: [] };
     if (model) seedScope(model, env);
     keep(); flow.reset(); probe.reset(); sel = ''; say(`Draft discarded.${said ? '' : ' Undo brings it back.'}`);
@@ -799,7 +800,7 @@
     if (r.kind === 'attach') { nameAttached(r.from, r.to); presetIssuer(r.from, r.to); presetTarget(r.from); presetHost(r.from); }
     // cold test 13 C1: a rename the attach makes is said, never silent
     const renamed = r.kind === 'attach' && was && node(c, r.from)?.name !== was ? ` Renamed ${was} to ${node(c, r.from)?.name}, after what it goes on.` : '';
-    if (!fold) { undo.push(before); edits++; }
+    if (!fold) { undo.push(before); edits = edits + 1; }
     keep(); flow.reset(); queuePlan();
     // the status line says what the block gives by default; what it lacks (no point-in-time restore without a bucket) is said
     // in its panel, beside the field that sets it, never as a status with no way forward
@@ -820,7 +821,7 @@
     if (!c.edges.some((e) => e.id === id)) return;
     // a connection the place made itself rides on the place's undo step: removing it leaves that step, so the next Undo
     // removes the block
-    if (mark === -1) { removeEdge(c, id); edits++; keep(); flow.reset(); queuePlan(); }
+    if (mark === -1) { removeEdge(c, id); edits = edits + 1; keep(); flow.reset(); queuePlan(); }
     else if (undo.length === mark) back(); else edit(() => removeEdge(c, id));
     say('Disconnected. The block stays: select Undo to remove it too, or drag its ring onto what should use it.');
   }
@@ -1159,7 +1160,7 @@
     try {
       // the plans of the canvas as it is now: a block still being read, or a plan a newer one replaced, is waited for, so
       // Try never says there is nothing to try right after a block is placed (cold test 6, B4)
-      for (let i = 0; i < 75; i++) { clearTimeout(timer); await probe.preview(); if (!probe.busy && probe.refused?.code !== 'Reading') break; await new Promise((r) => setTimeout(r, 200)); }
+      for (let attempt = 0; attempt < 75; attempt++) { clearTimeout(timer); await probe.preview(); if (!probe.busy && probe.refused?.code !== 'Reading') break; await new Promise((r) => setTimeout(r, 200)); }
       if (probe.refused) throw probe.refused;
       const svc = probe.plans.filter((p) => p.c.kind === 'service' && p.plan?.intentDigest);
       if (!svc.length) throw { code: 'ArgumentInvalid', message: 'Nothing to try: a temporary environment runs new services and service changes. Place a service first.' };
