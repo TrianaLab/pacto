@@ -229,7 +229,7 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
 
   Change an offering's adapter or platform values, by default or per environment (level 2, offering):
     pacto block plan offering/&lt;name&gt; --set adapter=<adapter ref> --set adapterValues.<platform field>=&lt;value&gt; --set adapters.&lt;env&gt;.ref=<adapter ref> --registry &lt;registry&gt;
-    Note: adapterValues are defaults for the adapter's platform fields, its input schema lists them.
+    Note: adapterValues set only the adapter's platform-owned fields, a default and limit for every service using the offering; its input schema lists them.
 
   Compose several offerings in one service (level 1, service):
     pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"db","ref":"&lt;offering&gt;","values":{...}}]' --registry &lt;registry&gt;
@@ -569,6 +569,12 @@ input_schema); a value with no default and no enum, such as a backup's
 storageLocation or a certificate's issuer, is the platform team's: ask the
 person for it.
 
+Each level sets what it owns: an adapter field marked x-pacto-owner:
+platform is set by the offering in adapterValues, a default and limit for
+every service using it; any other adapter field by each service in
+values.extensions.&lt;adapter&gt;. A field set by the other owner is
+ExtensionOwnerMismatch.
+
 The example below is the one pacto_block_plan shows. In the example, class
 and version (x-pacto-tier contract) are set once for every environment and
 schedule (x-pacto-tier tunable) may also differ per environment with
@@ -787,7 +793,7 @@ pacto block plan <kind>[/<name>] [flags]
       --proposed[=true|false]               with no start, accept every dependency range the service's newest published version proposes
       --reason string                       with --accept-vulnerability or --withdraw-vulnerability, why (1 to 500 characters)
       --registry string                     the registry the block is published to, as host/path
-      --rekor-url string                    Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
+      --rekor-url string                    Rekor transparency log the signature is recorded in (with --sign-key: none unless set, as pacto mcp signs) (default "https://rekor.sigstore.dev")
       --repo-map string                     with --pr, a YAML file mapping service names to {repository, folder}
       --repository string                   with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
       --require-post-quantum[=true|false]   with import:, catalog: or inferred: on an offering, accept only ML-DSA signatures by the publisher, catalog or producer, as blocks.requirePostQuantum does: a classical key or a keyless identity is refused (PostQuantumSignatureRequired)
@@ -939,7 +945,7 @@ pacto block preview [flags]
       --pending stringArray      the id of a pending preview draft an agent wrote (pacto block drafts), stored under --registry: start it, signed by you; repeat it for more
       --plan stringArray         a file path: the plan pacto block plan -o json printed, saved with pacto block plan ... -o json > plan.json; repeat it for more
       --registry string          the registry the services are published to, as host/path
-      --rekor-url string         Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
+      --rekor-url string         Rekor transparency log the signature is recorded in (with --sign-key: none unless set, as pacto mcp signs) (default "https://rekor.sigstore.dev")
       --sign-key string          sign with this key file: a key names no person, so the run writes a draft
       --timestamp-url string     timestamp authority to date the signature with
       --trust-file string        a YAML file of the publishers and catalogs this installation trusts ({publishers, catalogs}, the chart's blocks values) and its data source hosts (sources.allowedHosts, the chart's sources values), for use without a cluster
@@ -1055,7 +1061,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --proposed[=true|false]               with no start, accept every dependency range the service's newest published version proposes
       --reason string                       with --accept-vulnerability or --withdraw-vulnerability, why (1 to 500 characters)
       --registry string                     the registry the block is published to, as host/path
-      --rekor-url string                    Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
+      --rekor-url string                    Rekor transparency log the signature is recorded in (with --sign-key: none unless set, as pacto mcp signs) (default "https://rekor.sigstore.dev")
       --repo-map string                     with --pr, a YAML file mapping service names to {repository, folder}
       --repository string                   with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
       --require-post-quantum[=true|false]   with import:, catalog: or inferred: on an offering, accept only ML-DSA signatures by the publisher, catalog or producer, as blocks.requirePostQuantum does: a classical key or a keyless identity is refused (PostQuantumSignatureRequired)
@@ -1272,7 +1278,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --proposed[=true|false]               with no start, accept every dependency range the service's newest published version proposes
       --reason string                       with --accept-vulnerability or --withdraw-vulnerability, why (1 to 500 characters)
       --registry string                     the registry the block is published to, as host/path
-      --rekor-url string                    Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
+      --rekor-url string                    Rekor transparency log the signature is recorded in (with --sign-key: none unless set, as pacto mcp signs) (default "https://rekor.sigstore.dev")
       --repo-map string                     with --pr, a YAML file mapping service names to {repository, folder}
       --repository string                   with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
       --require-post-quantum[=true|false]   with import:, catalog: or inferred: on an offering, accept only ML-DSA signatures by the publisher, catalog or producer, as blocks.requirePostQuantum does: a classical key or a keyless identity is refused (PostQuantumSignatureRequired)

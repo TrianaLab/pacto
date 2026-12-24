@@ -2618,6 +2618,7 @@ export interface components {
             required?: boolean;
             tier?: string;
             type?: string;
+            when?: string;
         };
         "Block.GVK": {
             group?: string;
