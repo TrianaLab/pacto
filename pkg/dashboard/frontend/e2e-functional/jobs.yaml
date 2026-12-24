@@ -409,6 +409,15 @@ jobs:
       action, on every route of the route map and the extra flow routes, settled and with every fold open
       (vqa-detect.js __vqaDupCtl); a control repeated once per row of a list acts on its own row and is left out
     routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: fact-figure
+    file: fact-figure.mjs
+    class: generic
+    checks: >-
+      every figure on a screen (data-fact, data-fig, data-num, a.num, and a bare number alone in a badge, count, chip,
+      tab or heading) carries its fact key and its scope and window or as-of in words (data-fact-label), as kit/Num.svelte
+      draws it from a fact result, on every route of the route map and the extra flow routes, settled and with every fold
+      open (vqa-detect.js __vqaFactFigs; RC12 RC13)
+    routes: route-map.yaml and extra-routes.yaml (every route)
   - job: too-close-0
     file: layout-cats.mjs
     class: generic
