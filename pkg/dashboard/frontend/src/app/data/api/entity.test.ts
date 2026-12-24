@@ -633,7 +633,7 @@ describe('the frame on every entity page', () => {
     expect(document.querySelector('[data-svc-try]')?.tagName).toBe('BUTTON');
     expect(document.querySelector('[data-svc-try]')?.getAttribute('data-href')).toBe('#/services/payments-service?edit=1&try=1');
     for (const a of ['View file', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
-    expect([...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!.getAttribute('href')).toBe('#/teams/payments-team');
+    expect([...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!.getAttribute('href')).toBe('#/teams/payments'); // R9-16 (RC38): every spelling of a team opens its one page
     // History: the Audit log about it
     unmount(app!); app = undefined; document.body.innerHTML = '';
     history.replaceState(null, '', '#/services/payments-service?tab=history');
