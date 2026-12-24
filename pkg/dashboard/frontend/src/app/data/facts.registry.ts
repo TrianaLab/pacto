@@ -68,6 +68,9 @@ export const REGISTRY = {
   'sources.instances': { unit: 'data source', scope: 'object', read: 'sources', what: 'instances of one kind of data source' },
   producers: { unit: 'producer', scope: 'fleet', read: 'block/list', what: 'producers installed that you can see' },
   'touched.byRelation': { unit: 'object', scope: 'view', read: 'block/list', what: 'objects Pacto touches, per relation (managed, adopted, wrapped, observed)' },
+  'cluster.workloads': { unit: 'workload', scope: 'object', read: 'fleet/entities/cluster', what: 'workloads found running on one cluster that no contract describes' },
+  repositories: { unit: 'repository', many: 'repositories', scope: 'fleet', read: 'repositories', what: 'repositories Pacto reads (the Repositories tab heading and its pager alike)' },
+  'source.namespaces': { unit: 'namespace', scope: 'object', read: 'sources', what: 'namespaces one data source reads, those in your view listed' },
   'cluster.services': { unit: 'service', scope: 'object', read: 'fleet/entities/cluster', what: 'services observed running on one cluster' },
   // ── security ──
   'cve.consumers': { unit: 'consumer', scope: 'object', read: 'fleet/affected', what: 'services that consume an affected revision (every one drawn)' },
