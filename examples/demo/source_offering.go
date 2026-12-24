@@ -256,7 +256,7 @@ func planOffering(w dashboard.DeclareWorkload, in *dashboard.OfferingInput) *das
 		}
 		return strings.Join(parts, " ")
 	}
-	ans := &dashboard.DeclareAnswer{Signing: demoSigning(), Write: dashboard.DeclareWrite{Available: true}, NoDraft: demoOfferingNoDraft}
+	ans := &dashboard.DeclareAnswer{Signing: demoSigning(), Write: dashboard.DeclareWrite{Available: true}}
 	from := block.ParseRef(w.From)
 	k := demoBlocks(nil)
 	planned, err := k.PlanChange(context.Background(), block.Change{Kind: block.KindOffering, Name: name, Registry: registry, Version: in.Version, Owner: in.Owner,

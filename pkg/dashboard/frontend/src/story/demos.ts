@@ -314,7 +314,8 @@ export const REQUEST: Story = {
 // ---- Add an environment ----
 const INS = '[data-mins="test>prod|1"]';
 const nameIn = () => q<HTMLInputElement>('#app [data-envc-name]');
-const useStaging = () => q<HTMLElement>('#app [data-envc-use="staging"]');
+// R8-24: Use it here, then Put staging here once the move-checks choice is in sight
+const useStaging = () => q<HTMLElement>('#app [data-envc-useadd="staging"]') ?? q<HTMLElement>('#app [data-envc-use="staging"]');
 const chips = () => [...document.querySelectorAll('#app .ladp .ed-chip .t1')].map((e) => e.textContent?.trim()).join('>');
 const NEW = 'test>staging>prod';
 const pubBtn = () => signin() ?? q<HTMLElement>('[data-cf-drawer] [data-cf-publish]') ?? q<HTMLElement>('[data-bk-bar] [data-cf-review]');
@@ -346,7 +347,7 @@ export const ENVIRONMENT: Story = {
     }),
     step({
       id: 'name', act: 'name', pace: 'hold', action: 'Name it staging.', detected: 'staging added',
-      narration: 'Type staging. Pacto checks the name as you type and offers the staging that already exists: use it.',
+      narration: 'Type staging. Pacto checks the name as you type and offers the staging that already exists: use it, keep the checks where they are, and put it here.',
       route: () => stay(!!nameIn() || chips() === NEW, INS_AT),
       target: () => useStaging() ?? nameIn(),
       done: () => chips() === NEW,
@@ -358,6 +359,8 @@ export const ENVIRONMENT: Story = {
         if (i) { i.value = 'staging'; i.dispatchEvent(new Event('input', { bubbles: true })); }
         await until(useStaging);
         click(useStaging());
+        await until(() => chips() === NEW || !!q<HTMLElement>('#app [data-envc-useadd="staging"]'));
+        if (chips() !== NEW) click(useStaging());
         await until(() => chips() === NEW);
       },
     }),

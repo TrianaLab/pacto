@@ -18,3 +18,5 @@ export function opCheckLine(v: Pick<GateVerdict, 'gate' | 'result' | 'message'> 
   if (own) return { text: r === 'Fail' ? `${own}: ${v.message ?? ''}.${fix}`.replace(/: \.$/, '.').replace(/\.\./g, '.') : own, tone };
   return { text: `${gateLabel(v.gate)}: ${checkTri(v.result).toLowerCase()}${v.message ? `, ${v.message}` : ''}.${fix}`, tone };
 }
+// R9 M-F2: the one operation registry (data/flows/ops.ts), named here with the checks the operation dialogs read
+export { OPS, ACTS, OP_VERB, actOf, confirmSaid, type OpSpec, type OpId } from './flows/ops.ts';

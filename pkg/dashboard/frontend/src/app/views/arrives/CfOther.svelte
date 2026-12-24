@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { agentProposes, agentReadsOnly } from '../../data/flows/states.ts';
+  import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { failing, idKey, idSaid } from '../../data/flows/states.ts';
   import { listOf } from '../../data/flows/counts.ts';
   import * as drafts from '../../data/draftStore.ts';
@@ -58,7 +60,7 @@
   // R6-13 (RC64): one meaning for no environment chosen, said alike by the review, the side card and step 2: the grant
   // leaves environments out, so it acts wherever its tools reach
   const envSaid = $derived(d.envs.join(', ') || 'every environment, not limited to any');
-  const suggested = $derived(`agents-${d.mode === 'propose' ? 'propose' : 'read-only'}`);
+  const suggested = $derived(`agents-${agentProposes(d) ? 'propose' : 'read-only'}`);
   const nm = $derived(valueOr(d.name, suggested));
 
   // the mistakes a draft has, each with the step that fixes it
@@ -99,7 +101,7 @@
   let planned = '';
   $effect(() => { if (step === 4 && !errs.length && sig !== planned) { planned = sig; void preview(); } });
   const decls = $derived(plans.filter((p) => p.plan?.declarations).map((p) => `# ${p.c.kind} ${p.c.name}\n${p.plan!.declarations}`).join('\n'));
-  const what = $derived(`Agents with ${nm} ${d.mode === 'read' ? 'read services, impact and status.' : 'draft and propose changes; a person approves each one. Publishing needs a second person to approve.'}`);
+  const what = $derived(`Agents with ${nm} ${agentReadsOnly(d) ? 'read services, impact and status.' : 'draft and propose changes; a person approves each one. Publishing needs a second person to approve.'}`);
   // the one planned change in sentences (R5-03, RC64): every value the steps collected, each once
   const sentences = $derived(([
     { text: same ? `Add ${added.join(', ') || 'no new identity'} to the agent access ${nm}, which already names ${plural(listOf(same.ids).total, 'identity', 'identities')}` : d.edit ? `Change the agent access ${nm}` : `Create the agent access ${nm}` },
@@ -121,7 +123,7 @@
     rail = {
       code: { title: `${kw} ${nm}`, ref: '', cmd: `pacto block plan ${kind}/${d.name || '<name>'}`, mcp: 'pacto_block_plan', files: [{ name: `${nm}.yaml`, kind: decls ? 'declarations the plan publishes' : 'the change the plan sends', text: decls || draftYaml }] },
       sum: `${nm} · ${bad ? `${bad} to do` : `✓ ${plural(listOf(checks).total, 'check')}`}`,
-      sees: `Agents can ${d.mode === 'read' ? 'read services, impact and status' : 'draft and propose changes; people approve each one'}.`,
+      sees: `Agents can ${agentReadsOnly(d) ? 'read services, impact and status' : 'draft and propose changes; people approve each one'}.`,
       createsHead: 'Pacto creates',
       creates: [same ? `Adds to the agent access ${nm}` : `Agent access ${nm}`, `Acts in ${envSaid}`, `${AGENT_LEVELS[d.mode as AgentLevel]?.[0] ?? d.mode}: ${AGENT_LEVELS[d.mode as AgentLevel]?.[1] ?? AGENT_LEVELS.read[1]}`],
       avail: envSaid,
@@ -150,7 +152,7 @@
     <label class="fld"><span>Name</span><input data-cff="name" bind:value={d.name} placeholder={suggested} readonly={!!d.edit} oninput={() => (touched.name = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-name cf-h-name" aria-invalid={fe('name') ? 'true' : undefined}><small id="cf-h-name">How the grant reads in Settings › Agents. Left empty it is {suggested}{grants.some((g) => g.name === suggested) ? `, which exists already: this adds to it` : ''}.</small></label>{@render ferr('name')}
 {:else if step === 2}
     <h2 id="cf-h" tabindex="-1">Limit it</h2>
-    <fieldset class="fld"><legend>Environments it may act in</legend>{#each rungs as r (r)}<label class="chk"><input type="checkbox" data-cfagenv={r} checked={d.envs.includes(r)} onchange={(e) => (d.envs = e.currentTarget.checked ? [...d.envs, r] : d.envs.filter((x) => x !== r))}> {r}</label>{:else}<p class="more">{map ? 'No environment yet.' : 'Pacto could not read the environments: unknown, not none.'}</p>{/each}<small>From the platform map. With none chosen it acts in every environment its tools reach; choose some to limit it</small></fieldset>
+    <fieldset class="fld"><legend>Environments it may act in</legend>{#each rungs as r (r)}<label class="chk"><input type="checkbox" data-cfagenv={r} checked={d.envs.includes(r)} onchange={(e) => (d.envs = e.currentTarget.checked ? [...d.envs, r] : d.envs.filter((x) => x !== r))}> {r}</label>{:else}<p class="more">{map ? EMPTY_LINE.envs : 'Pacto could not read the environments: unknown, not none.'}</p>{/each}<small>From the platform map. With none chosen it acts in every environment its tools reach; choose some to limit it</small></fieldset>
 {:else if step === 3}
     <h2 id="cf-h" tabindex="-1">Who may connect</h2><label class="fld"><span>Agent identities</span><input data-cff="ids" bind:value={d.ids} oninput={() => (touched.ids = true)} placeholder="system:serviceaccount:agents:reviewer" autocomplete="off" spellcheck="false" aria-describedby="cf-e-ids"><small>The name an agent signs in as, exactly as your sign-in provider (the OIDC issuer Pacto trusts) writes it in the token's subject: a Kubernetes service account reads system:serviceaccount:&lt;namespace&gt;:&lt;name&gt;. Separate several with commas. An agent acting for a person still gets only these tools. <a href="https://pacto.run/latest/mcp-integration/#pick-what-the-agent-may-do" target="_blank" rel="noopener" data-cf-agent-docs>How agent access works</a></small></label>{@render ferr('ids')}
     <!-- R4-34 (RC58): an identity another agent access already names is flagged here, before Review -->

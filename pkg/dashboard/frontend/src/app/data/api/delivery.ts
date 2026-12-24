@@ -533,7 +533,8 @@ function decide(p: { verb: string; ns: string; name: string }) {
   const key = opKey(p.ns, p.name); const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
   const what = h ? `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}` : p.name; const to = h ? envOfHeld(h) : '';
   const text = p.verb === 'hold' ? `You rejected ${what}${to ? ' for ' + to : ''}` : p.verb === 'withdraw' ? `You withdrew ${what}${to ? ' to ' + to : ''}` : `You ${p.verb === 'accept' ? 'accepted the unknown of' : 'approved'} ${what}${to ? ' to ' + to : ''}`;
-  focusKey = key; markActed(key);
+  // R8-08 (RC50): no count moves inside the Undo window: the to-do leaves the counts once the decision is written (done)
+  focusKey = key;
   if (p.verb === 'approve' || p.verb === 'accept') watched.set(key, { what, svc: h?.service ?? '', ver: h?.toVersion ?? '', env: to, ns: p.ns, name: p.name });
   decided.set(key, { key, verb: p.verb, text, svc: h?.service ?? '', env: to, at: localStamp(new Date().toISOString()) });
   lmRefresh();
@@ -652,13 +653,9 @@ export function consumerWords(raise: boolean, c: string[] | null | undefined): {
 }
 
 
-// the Operation as YAML for the Code view: the server's object, keys as the server names them
-export function toYaml(v: unknown, ind = ''): string {
-  if (v === null || v === undefined) return 'null';
-  if (Array.isArray(v)) return v.length ? v.map((x) => `\n${ind}- ${toYaml(x, ind + '  ').replace(/^\n\s*/, '')}`).join('') : '[]';
-  if (typeof v === 'object') { const e = Object.entries(v as object).filter(([, x]) => x !== undefined && x !== '' && x !== null); return e.length ? e.map(([k, x]) => `\n${ind}${k}: ${toYaml(x, ind + '  ')}`.replace(/: \n/, ':\n')).join('') : '{}'; }
-  return typeof v === 'string' && (/^[\s\-?:,[\]{}#&*!|>'"%@`]|: |\s#|\s$/.test(v) || /^(true|false|null|~|[-+.\d][\d.eE+-]*)$/i.test(v) || !v) ? JSON.stringify(v) : String(v);
-}
+// the Operation as YAML for the Code view (data/flows/yaml.ts, which Review and publish reads too)
+import { toYaml } from '../flows/yaml.ts';
+export { toYaml };
 
 // The installation ladder's proposal as a decision page: what it adds, from what, and the confirmation.
 export const ladderId = (l: NonNullable<DeliveryInbox['ladder']>) => `ladder-${(l.proposal ?? []).map((r) => r.name).join('-')}`;
@@ -928,7 +925,8 @@ export function refused(e: Error & { code?: string }, id: string) {
 export async function undoPlan(id: string, ask = api.deliveryUndo): Promise<ActionPlan | null> {
   const p = parse(id); if (!p) return null;
   const u = await ask(p.ns, p.name);
-  const v = (d?: string) => (d && u.versions?.[d]) || short(d || '');
+  // R8-08 (RC50): a rollback names the version it returns to (the server reads it from the operation's Stage), never a digest
+  const v = (d?: string) => (d && u.versions?.[d]) || 'the version before it';
   if (!u.plan) return { title: `${W.rollBack} ${p.name}`, plan: [], impact: u.note || NOTHING_TO_UNDO, why: u.note || '', signed: false, done: 'Nothing to roll back' };
   return { title: `${W.rollBack} to ${v(u.plan.to)}: undoes ${p.name}${u.kind === 'promote' ? ' (a promote back)' : ''}`, plan: u.plan.next?.length ? u.plan.next : [`Predicted: ${u.plan.predicted}`], impact: u.note || '', why: 'Anyone who may create an operation in this namespace can propose the undo; the floor decides who approves.', signed: true, done: `Rollback proposed: ${p.name}`, facts: [signerOf(caller)] };
 }
@@ -957,7 +955,7 @@ export function confirmOf(id: string, w: Writes = WRITES): Done {
   return windowed<unknown>(write, {
     undoHeld: () => undecide(key),
     // what the server stored, in words: a change that still waits for another team says who (cold test 11 C1)
-    done: () => { settled(key); void w.read(p.ns, p.name).then((o) => { const s = o?.operation?.status; toast(`${signedSaid(actor().name)}${s?.phase === 'Held' && s.message ? ` ${s.message.replace(/\.?$/, '.')}` : ''}`, 6000); }, () => toast(signedSaid(actor().name), 6000)); },
+    done: () => { markActed(key); settled(key); void w.read(p.ns, p.name).then((o) => { const s = o?.operation?.status; toast(`${signedSaid(actor().name)}${s?.phase === 'Held' && s.message ? ` ${s.message.replace(/\.?$/, '.')}` : ''}`, 6000); }, () => toast(signedSaid(actor().name), 6000)); },
     fail: (e) => { settled(key); refused(e, id); },
     undoWritten: async (r) => {
       if (p.verb === 'undo') { const n = (r as { metadata?: { name?: string } } | undefined)?.metadata?.name; if (n) await w.cancel(p.ns, n); return; }

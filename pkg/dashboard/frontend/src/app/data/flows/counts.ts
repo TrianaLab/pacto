@@ -8,7 +8,9 @@ import { offeringCounts, offeringCountSaid, type Catalog, type Off } from '../ap
 export function offeringCountsIn(catalog: Catalog, can: readonly Off[], cannot: readonly Off[], keep: ((o: Off) => boolean) | null, label = ''): { all: number; mine: number; said: string } {
   if (!keep) { const f = offeringCounts(catalog); return { all: f.all, mine: f.mine, said: offeringCountSaid(f) }; }
   const mine = can.filter(keep).length, all = mine + cannot.filter((o) => keep(o) && o.prov === 'declared').length;
-  const said = !all ? `The platform offers nothing in ${label} yet.` : `In ${label}, you can add ${mine === all ? (all === 1 ? 'it' : `all ${all}`) : `${mine} of the ${all}`} offering${all === 1 ? '' : 's'} the platform offers${mine < all ? '; the rest are under Not available to you' : ''}.`;
+  // R8-36: one offering reads "the one offering", never "you can add it offering"
+  const which = mine === all ? (all === 1 ? 'the one offering' : `all ${all} offerings`) : `${mine} of the ${all} offerings`;
+  const said = !all ? `The platform offers nothing in ${label} yet.` : `In ${label}, you can add ${which} the platform offers${mine < all ? '; the rest are under Not available to you' : ''}.`;
   return { all, mine, said };
 }
 
@@ -38,3 +40,12 @@ export function settingMatches<I, F>(shown: readonly I[], rest: readonly { field
   return shown.filter(hit).length + (find.trim() ? rest.reduce((n, g) => n + g.fields.map(item).filter(hit).length, 0) : 0);
 }
 export const pendingIn = (pending: readonly (readonly [string, ...unknown[]])[], keys: readonly { key: string }[]) => pending.filter(([k]) => keys.some((it) => it.key === k)).length;
+// checksSaid: a wizard's Checks line, counted from the one list of checks and the ones that wait (R9 M-F1): 'N of M pass;
+// K checks wait for your choices', or what is left to fix
+export const fixSaid = (errs: readonly unknown[]) => `${listOf(errs).total === 1 ? '1 thing' : `${listOf(errs).total} things`} to fix`;
+export function checksSaid(checks: readonly unknown[], waiting: number): string {
+  const all = listOf(checks).total;
+  return `${all - waiting} of ${all} pass${waiting ? `; ${waiting === 1 ? '1 check waits' : `${waiting} checks wait`} for your choices` : ''}`;
+}
+// pendingIn2: how many changes wait across two lists of them, counted once (the Offerings page's waiting line)
+export const pendingIn2 = (a: readonly unknown[], b: readonly unknown[]) => listOf(a).total + listOf(b).total;

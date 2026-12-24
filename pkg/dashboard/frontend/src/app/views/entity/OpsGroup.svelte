@@ -53,7 +53,7 @@
   import { canAct, type May } from '../../data/facts.ts';
   import { live } from '../../../lib/live.svelte.ts';
   import { readCaller } from '../../data/delivery.ts';
-  import { approvalLine, teamsOf } from '../../data/approvalRule.ts';
+  import { approvalLine, teamsOf, approversOf } from '../../data/approvalRule.ts';
   import Approvers from '../../kit/Approvers.svelte';
   import { restoreChoices, restoreRuns, recoveryOf, pitDefault, restoreImpact, bucketHref, opBlocked, NO_PIT, type Recovery, type Backups } from '../../data/delivery.ts';
   import { opCheckLine } from '../../data/opCheck.ts';
@@ -217,6 +217,11 @@
   const asks = (o: Op) => (ap ? !!(ap.floor?.human || ap.question || planHeld(plan)) : agent || o[0] === 'break-glass');
   // why the approval could not be read yet, in words: never "checking" forever (cold test 14 C8)
   let apWhy = $state('');
+  // R8-11 (RC02): a request nobody else may approve would wait for ever: the send is off, with the reason beside it, read
+  // through the same approval rule the Approvers list draws (approversOf), so the list and the button never disagree
+  let approvers = $state<unknown[] | null>(null);
+  $effect(() => { const t = teams, m = me; approvers = null; if (!t.length) return; let live = true; void approversOf(t, m).then((p) => { if (live) approvers = p; }, () => {}); return () => { live = false; }; });
+  const nobody = (o: Op) => asks(o) && level !== 'observe' && approvers !== null && approvers.length === 0 ? `Pacto reads no one else${teams.length ? ` in team ${teams.join(' or ')}` : ''} who can approve it, so it would wait for ever. Add a member to the team's owner policy first.` : '';
   const policy = (o: Op) => (asks(o) ? approvalLine(teams, { agent }) : ap ? 'nobody else approves; it runs once sent' : apWhy || (level === 'observe' ? 'Pacto shows who approves once it plans the operation' : 'Pacto is reading who must approve'));
   const spec = (o: Op) => promptOf({
     kind: 'operation', name: `${o[0]} ${svc} in ${env}`, goal: `${o[1]} ${svc} in ${env} through Pacto`, ev: [`delivery operation ${o[3]}`, policy(o)], codes: [],
@@ -410,7 +415,8 @@
           const asked = teamsOf(r.operation?.status?.plan?.floor?.owners, r.operation?.status?.question ?? '');
           toast(`${what(o)} in ${where} ${ph === 'Held' ? `waits until ${approvalLine(asked, { agent })}` : ph === 'Concluded' || ph === 'Running' || ph === 'Verifying' ? 'is running' : 'is requested'}. Open its record.`, { href: decisionHref(r.operation?.metadata?.namespace ?? ns, n), ms: 8000 });
         },
-        fail: (e) => toast(`Not proposed: ${whyText(e)}`, 6000),
+        // R8-15 (RC51): a request the same as one still waiting links to it, never a dead end
+        fail: (e) => { const href = (e as { href?: string }).href; toast(`Not proposed: ${whyText(e)}`, href ? { href, ms: 10_000 } : 6000); },
       }));
     } catch (e) { fail = whyText(e); } finally { busy = false; }
   }
@@ -433,7 +439,7 @@
   {#if fail}<p class="callout warn" role="alert">{fail}</p>{/if}
   {#if ap && asks(op) && level !== 'observe'}<div class="callout" data-must-approve><p>Before it runs, {approvalLine(teams, { agent })}. Sending it puts it in their To decide.</p><Approvers {teams} {me} /></div>{/if}
   <details class="md"><summary>Code</summary><pre class="code">{cmdOf(op)}</pre></details>
-  <div class="actions dlg-foot">{#if level !== 'observe'}<button type="button" class="btn primary" disabled={busy || !permOf(op[0]).allowed || (looked && !!blocked) || (!blocked && op[0] === 'restore' && !!choice && !choice.from) || (op[0] === 'restore' && f.from === 'pitr' && !!box && !!rv.refusal(new Date(f.pitr)))} onclick={() => op && go(op)}>{actLabel(op)}</button>{#if looked && blocked}<span class="more" data-why-disabled>{blocked}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" data-why-disabled>{choice.why}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
+  <div class="actions dlg-foot">{#if level !== 'observe'}<button type="button" class="btn primary" disabled={busy || !permOf(op[0]).allowed || !!nobody(op) || (looked && !!blocked) || (!blocked && op[0] === 'restore' && !!choice && !choice.from) || (op[0] === 'restore' && f.from === 'pitr' && !!box && !!rv.refusal(new Date(f.pitr)))} onclick={() => op && go(op)}>{actLabel(op)}</button>{#if looked && blocked}<span class="more" data-why-disabled>{blocked}</span>{:else if nobody(op)}<span class="more" data-why-disabled data-nobody-approves>{nobody(op)}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" data-why-disabled>{choice.why}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
 {/if}{/snippet}
 
 <!-- audit r3 W17: no card titled Operations with nothing to operate: a service Pacto sees no Stage of draws none -->

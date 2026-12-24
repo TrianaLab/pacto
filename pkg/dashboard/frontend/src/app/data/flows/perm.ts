@@ -17,6 +17,10 @@ export function decision(owner: string, what?: string, verb: Verb = 'publish'): 
   const m = may({ owner, verb, what });
   return { mode: m.allowed ? 'publish' : m.ask === 'draft' ? 'draft' : 'denied', who: m.who, why: m.why };
 }
+// the three answers of a decision, read once (M-F1): the person publishes it, drafts it for the owning team, or may not
+export const publishes = (d: Decision) => d.mode === 'publish';
+export const drafts = (d: Decision) => d.mode === 'draft';
+export const denied = (d: Decision) => d.mode === 'denied';
 // mayChange: the person changes an object owner owns themselves
 export const mayChange = (owner: string, verb: Verb = 'publish'): boolean => may({ owner: owner || NOBODY, verb }).allowed;
 // isViewOnly: the person changes nothing anywhere (no team, or the session has not answered yet)

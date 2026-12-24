@@ -29,6 +29,7 @@ import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
 import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
 import { send } from '../write.ts';
 import * as drafts from '../draftStore.ts';
+import { patchDoc } from '../flows/mapPatch.ts';
 
 // The Argo CD Applications and Flux objects that declare a step (the impact gate or delivery from the signed OCI bundle).
 export type Adopt = components['schemas']['AdoptionPage'] | null;
@@ -110,7 +111,7 @@ export function cfFound(goal: string, cat: FoundCatalog | null, running: Release
   if (!cat) return [];
   // an offering Pacto found (an XRD) is brought in from The catalog alone (U42: one place, one accept path); the create
   // flow's Found lists the releases that run, which it wraps
-  if (goal === 'offer') return running.filter((r) => r.found).map((r) => ({ ...cfRunPick(r), says: `running · ${r.kind === 'helm' ? 'Helm release' : 'Kubernetes objects'} ${r.name} in ${r.ns}`, tag: 'running' }));
+  if (goal === 'offer') return running.filter((r) => r.found).map((r) => ({ ...cfRunPick(r), says: `${r.kind === 'helm' ? 'Helm release' : 'Kubernetes objects'} ${r.name} in ${r.ns}`, tag: 'running' })); // R8-36: the tag says running, once
   // a template's card says what a new service gets and names the portal it was found in (its source, "Backstage (host)")
   return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g): CfPick => ({ src: 'found', key: g.key, id: g.n, title: g.n, says: 'a ready repository with a contract and CI', tag: g.pub ? g.pub.split(' (')[0] : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
 }
@@ -344,7 +345,7 @@ export function gateWords(g: { type: string; label: string; rule: string }): str
 // rules: which services follow each ladder, by its slug, as the published map's assignments say (one rule per ladder)
 // doc is the published platform map's own document (its limits, interfaces and maxLifetime stay as published unless the
 // draft changes them); bvals the values of each gate block by name, the rule its Edit gate opens with
-export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; asOf: string; completeness: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule>; blocks?: Record<string, string>; doc?: Record<string, unknown>; bvals?: Record<string, Record<string, unknown>> } | null;
+export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; asOf: string; completeness: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule>; blocks?: Record<string, string>; doc?: Record<string, unknown>; bvals?: Record<string, Record<string, unknown>>; was?: NonNullable<PlatformMap> } | null;
 // doc is the newest published platform map: a ladder or an environment it declares that no Stage follows yet is drawn too
 // (its gates the map's, none run yet), so Path to production draws the map a person published and a publish never drops
 // one; blocks types its gate blocks (gateBlocksOf).
@@ -458,7 +459,13 @@ export function docEnv(m: Pick<NonNullable<PlatformMap>, 'doc'>, name: string): 
   if (!e) return undefined;
   const { name: _n, offerings: _o, upstreams: _u, ...rest } = e; void _n; void _o; void _u; return Object.keys(rest).length ? rest : undefined;
 }
+// R8-07 (RC73): what is written is the published document with only the draft's difference on it (data/flows/mapPatch.ts),
+// never the normalized model whole; m.was is the published map an edGraph drew the draft over
 export function mapDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string, unknown> {
+  const next = modelDoc(m, d);
+  return m.doc ? patchDoc(m.doc, modelDoc(m.was ?? m), next) : next;
+}
+function modelDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string, unknown> {
   const env = (id: string) => slugName(m.rungs.find((r) => r.id === id)?.name ?? id);
   const rules = (d?.ladders ?? []).flatMap((l) => (l.rule ? [[m.ladders.find((x) => x.id === l.id)?.name ?? l.name, l.rule] as const] : []));
   // what the draft does not change is written as published: an environment's limits and interfaces, and maxLifetime
@@ -878,7 +885,7 @@ export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft): NonNullable<Pl
     return { ...(o ?? { colour: i, services: 0, provenance: 'new, not published yet', source: 'this draft' }), gates: onSteps(gates, path), id: l.id, name: l.name, path }; });
   const rungs = d.envs.map((e) => { const b = by.get(e.id); return { ...(b ?? { source: 'declared', prov: 'new, not published yet', envs: [] }), id: e.id, name: e.name, ladders: ladders.filter((l) => l.path.includes(e.id)).map((l) => l.id),
     ups: [...new Set(ladders.flatMap((l) => { const i = l.path.indexOf(e.id); return i > 0 ? [l.path[i - 1]] : []; }))] }; });
-  return { ...m, rungs, ladders };
+  return { ...m, rungs, ladders, was: m.was ?? m };
 }
 // The installation as the host reads it (capabilities), and the Audit log about the settings declaration: the
 // Settings page reads its values from the first; a read that fails leaves every value unknown.

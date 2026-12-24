@@ -79,8 +79,16 @@ func (s *Server) deliveryUndo(ctx context.Context, in *undoInput) (*undoOutput, 
 	}
 	out := &undoOutput{}
 	out.Body.Undo = *u
-	if p := u.Plan; p != nil && in.Stage != "" {
-		out.Body.Labels = s.stageLabels(ctx, api, in.Namespace, in.Stage, p.From, p.To)
+	// R8-08 (RC50): a rollback names the version it returns to, never its digest, whichever page asked: an ask that names
+	// no Stage reads it from the operation itself
+	stage := in.Stage
+	if stage == "" {
+		if op, err := api.Get(ctx, in.Namespace, in.Name); err == nil && op != nil {
+			stage = op.Spec.Stage
+		}
+	}
+	if p := u.Plan; p != nil && stage != "" {
+		out.Body.Labels = s.stageLabels(ctx, api, in.Namespace, stage, p.From, p.To)
 	}
 	return out, nil
 }

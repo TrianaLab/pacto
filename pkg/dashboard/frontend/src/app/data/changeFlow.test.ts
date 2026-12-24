@@ -46,3 +46,11 @@ it2('R7-08: the surfaces that say a write read the one wording', async () => {
   expect2(at('views/arrives/ViewSettings.svelte')).toMatch(/waitsOn\('settings:settings'\)/);
   expect2(at('views/arrives/ViewSettings.svelte')).toMatch(/waitsFor\(waiting\)/);
 });
+
+// R8-22 (RC58): Show the change (YAML) is YAML: a declaration the server answers as JSON text is written as YAML
+import { planFiles as pf } from './changeFlow.ts';
+it('shows a JSON declaration as the YAML it is', () => {
+  const y = pf({ declarations: '{"acceptVulnerability":{"id":"CVE-1","until":"2026-11-20"},"version":"2.0.0"}' });
+  expect(y).toBe('acceptVulnerability:\n  id: CVE-1\n  until: "2026-11-20"\nversion: "2.0.0"');
+  expect(pf({ declarations: 'kind: x\n' })).toBe('kind: x\n');
+});

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { gpSignature } from '../../data/flows/states.ts';
+  import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { FOUND_VERB } from '../../data/flows/found.ts';
   import { eventSignature } from '../../data/flows/states.ts';
   import { listOf } from '../../data/flows/counts.ts';
@@ -26,7 +28,7 @@
   import type { DelItem } from '../../kit/del.ts';
   import { plural, withQ, detailHref, complianceTone, complianceWord, pageParam } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { copyText, type CodeSpec } from '../../ui.svelte.ts';
+  import type { CodeSpec } from '../../ui.svelte.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import { W } from '../../kit/words.ts';
   import { sigOf, type GoldenPathPage, type InferredGoldenPath, cfAcceptHref, followsWords, type PlatformMap } from '../../data/flows/reads.ts';
@@ -51,7 +53,7 @@
   // one answer for its signature (flow audit B4): the template's own status, else the newest Audit log record of it, which
   // the History tab draws (a page once said "signature Unknown" above a log that showed it signed)
   const newest = $derived(gp?.audit?.events?.[0]);
-  const sig = $derived(sigOf(t?.signature?.status && t.signature.status !== 'unknown' ? t.signature.status : eventSignature(newest)));
+  const sig = $derived(sigOf(gpSignature(t, newest)));
   const owner = $derived(gp?.d.service.ownership?.owner ?? '');
   const mayEdit = $derived(mayChange(owner || PLATFORM));
   const kids = $derived(t?.createdServices?.items ?? []);
@@ -85,14 +87,14 @@
   {@render edit?.drafts?.()}
   <!-- audit r3 W18: one definition of a golden path, the one the builder's start list reads (GP_IS) -->
   <p class="purpose" data-gp-is>{GP_IS}{edit ? '' : ` Start from it to get a service with what it brings; the platform team keeps it up to date.`}</p>
-  {#snippet use()}<section class="gp-use" aria-labelledby="gpu-h"><h2 class="h4" id="gpu-h">How a developer uses it</h2><p class="more gp-ladder">{follows ?? 'Which ladder a new service follows is unknown: Pacto could not read the platform map.'}</p><div class="su-cmd"><pre class="code">{cmd}</pre><button type="button" class="btn sm" data-copytext={cmd} onclick={() => copyText(cmd, 'Copied the command')}>Copy</button></div><p class="more">After that, CI works on the service's contract: pacto-actions checks, publishes and gates every change.</p><p class="more">Who uses it: {plural(nKids, 'service')} created from it.</p><div class="actions">{#if ap}<AgentPrompt spec={ap} />{/if}</div></section>{/snippet}{#snippet fig()}
+  {#snippet use()}<section class="gp-use" aria-labelledby="gpu-h"><h2 class="h4" id="gpu-h">How a developer uses it</h2><p class="more gp-ladder">{follows ?? 'Which ladder a new service follows is unknown: Pacto could not read the platform map.'}</p><!-- R8-23 (RC67): one way forward on the page, Start from it; the raw command stays behind Code (PageHeader) -->{#if !edit}<p class="more" data-gp-how>Start from it names the service and its team, then publishes its first contract; {cmd ? 'the same command is under Code, for a terminal' : 'Pacto read no command for a terminal'}.</p>{/if}<p class="more">After that, CI works on the service's contract: pacto-actions checks, publishes and gates every change.</p><p class="more">Who uses it: {plural(nKids, 'service')} created from it.</p><div class="actions">{#if ap}<AgentPrompt spec={ap} />{/if}</div></section>{/snippet}{#snippet fig()}
   <Fig question="What does {name} start from, and what did it create?" {answer}>
     <Focus spec={{ center: { label: name, sub: `${ver} · ${sig}`, tone: sig === 'signed' ? 'accent' : 'unknown' }, lt: 'Builds on', rt: 'Created', left, right }} />
   </Fig>
   {/snippet}
   <ModelRail label="How a developer uses {name}" acts={cmd ? use : null} drawing={fig} />
   {@render edit?.bundled?.(gp.d.entity.key)}
-  <div class="folds"><Fold title="Every service it created">{#snippet summary()}{plural(nKids, 'service')}, one square each{/snippet}{#if kids.length}<Waffle list={kids.map((v) => ({ name: v.label, state: complianceTone(v.status), items: 1 }))} page={pageParam('wpage')} />{:else}<p class="more">No service was created from it yet that you can see.</p>{/if}</Fold></div>
+  <div class="folds"><Fold title="Every service it created">{#snippet summary()}{plural(nKids, 'service')}, one square each{/snippet}{#if kids.length}<Waffle list={kids.map((v) => ({ name: v.label, state: complianceTone(v.status), items: 1 }))} page={pageParam('wpage')} />{:else}<p class="more">{EMPTY_LINE.created}</p>{/if}</Fold></div>
   <AuditSection page={gp.audit} objs={[name]} ref="golden-path/{name}" />
   <KdHist kind="golden-path" id={name} source={t.instantiate?.ref.split('@')[0]} />
 {/if}

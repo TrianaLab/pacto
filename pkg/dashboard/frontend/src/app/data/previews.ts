@@ -6,7 +6,7 @@
 import { api, type BlockChangeBody } from '../../lib/api.ts';
 import { refusalOf } from './errors.ts';
 import { send } from './write.ts';
-import { windowed, toastAct } from '../kit/acting.ts';
+import { windowed, actions, openAct } from '../kit/acting.ts';
 
 export type KeptPreview = {
   service: string;
@@ -90,8 +90,30 @@ export async function discardPreview(environment: string, refs: string[] = [], c
 // cold test 11 m9: a person's Discard reuses the one 10 s Undo window (kit/acting.ts windowed): the toast says it with
 // Undo, nothing ends until the window closes, and Undo keeps the temporary environment running. The builder and Delivery
 // take this path; done and fail run once the discard is written or refused.
+// R8-08 (RC50): it opens the one confirm (kit/ActionConfirm, the data-act dialog every action passes through) first, so a
+// Discard never acts on one click; Confirm starts the shared Undo window
+const asked = new Map<string, { refs: string[]; changeSet: string; o: { done?: () => void; fail?: (e: Error) => void; undone?: () => void } }>();
+let installed = false;
+const DISCARD = 'discard:';
+export function discardPlan(environment: string) {
+  return { title: `Discard the temporary environment ${environment}`, go: 'Discard', plan: [`Pacto stops what runs in ${environment} and removes it`, 'Every service keeps the version it has published; nothing else changes'], impact: `Nothing runs in ${environment} once it is discarded; making it again starts it from the change.`, why: '', signed: true, done: `Temporary environment ${environment} discarded` };
+}
+function installDiscard() {
+  if (installed) return;
+  installed = true;
+  const plan = actions.plan, confirm = actions.confirm;
+  actions.plan = async (id) => (id.startsWith(DISCARD) ? discardPlan(id.slice(DISCARD.length)) : plan(id));
+  actions.confirm = async (id) => {
+    if (!id.startsWith(DISCARD)) return confirm(id);
+    const env = id.slice(DISCARD.length), x = asked.get(env) ?? { refs: [], changeSet: '', o: {} };
+    asked.delete(env);
+    return windowed(() => discardPreview(env, x.refs, x.changeSet), { done: () => x.o.done?.(), fail: (e) => x.o.fail?.(e), undoHeld: () => x.o.undone?.() });
+  };
+}
 export function discardHeld(environment: string, refs: string[], changeSet: string, o: { done?: () => void; fail?: (e: Error) => void; undone?: () => void } = {}) {
-  toastAct(`Discard the temporary environment ${environment}`, `discard:${environment}`, windowed(() => discardPreview(environment, refs, changeSet), { done: () => o.done?.(), fail: (e) => o.fail?.(e), undoHeld: () => o.undone?.() }));
+  installDiscard();
+  asked.set(environment, { refs, changeSet, o });
+  return openAct(DISCARD + environment);
 }
 
 // ── the one preview status (cold test 9 B2): what the builder, the service page and Delivery say about a temporary

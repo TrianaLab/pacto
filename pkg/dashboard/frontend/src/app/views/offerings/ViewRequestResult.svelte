@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { provRows, failedOf } from '../../data/flows/request.ts';
   // #/offerings/requests/<service>.<offering> (#600 M16 phase 10): a request's result, read from the fleet each time the
   // page draws. Requested, Approved (the service's contract reads it), Creating (until its provider reports the resource
   // Ready) and Ready, then the resource's name and the Secret its keys are in, as the provider's signed report names them:
@@ -17,7 +18,7 @@
   // whether its offering's family produces a connection Secret (read from the catalog); true until read
   let secret = $state(true);
   $effect(() => { const o = offering; secret = true; void familyOf(o).then((f) => { if (offering === o) secret = producesSecret(f); }, () => {}); });
-  const failed = $derived(st?.provisioning.find((p) => p.phase === 'Failed'));
+  const failed = $derived(failedOf(st));
   // the version that asks for it: the one the publish named (?ref), else (a reload, a link) the service's newest published one
   let me = $state<{ version?: string; undelivered?: string } | null>(null);
   $effect(() => { const s = svc; me = null; void loadIso(s).then((m) => { if (svc === s) me = m; }, () => {}); });
@@ -26,7 +27,7 @@
   // Creating says what it waits for (r4 M8): the provider's own reason, else the version not delivered yet, else the provider
   const waits = $derived(st?.provisioning.find((p) => p.reason)?.reason || (me?.undelivered ? `it waits until ${svc} ${me.undelivered} is delivered: the provider creates it in each environment that runs that version` : 'the provider creates it in each environment that runs it'));
   // one row per resource: a service that both depends on the offering and configures it reads the same resource twice
-  const rows = $derived(st?.provisioning.length ? st.provisioning.filter((p, i, all) => all.findIndex((q) => q.environment === p.environment && (q.externalRef ?? '') === (p.externalRef ?? '') && q.phase === p.phase) === i) : [null]);
+  const rows = $derived(provRows(st));
   // C8 (cold test 3): a configuration with a host or a shared gateway says where it answers, the gateway it goes through and
   // whether that gateway's owner must accept it, in the builder review's words; read from the service's published revision
   let addr = $state<string[]>([]);

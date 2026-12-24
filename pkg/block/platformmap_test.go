@@ -262,3 +262,38 @@ func TestReferenceChanges(t *testing.T) {
 		t.Fatalf("no change: %+v %+v", added, removed)
 	}
 }
+
+// TestPlatformMapWithSetTouchesOnlyItsKey (R8-07, RC73): a set of one key
+// changes the map's values at that key alone: every other environment,
+// ladder, name, upstream, gate order, assignment and cap stays as written.
+func TestPlatformMapWithSetTouchesOnlyItsKey(t *testing.T) {
+	m := PlatformMap{MaxLifetime: "14d",
+		Environments: []MapEnvironment{{Name: "test", Offerings: []string{"redis"}}, {Name: "staging", Upstreams: []string{"test"}, Offerings: []string{"redis"}},
+			{Name: "prod", Upstreams: []string{"staging"}, Offerings: []string{"redis"}}},
+		Ladders:     []MapLadder{{Name: "main", Path: []string{"test", "staging", "prod"}, Gates: map[string][]string{"staging>prod": {"person", "rollout"}}}},
+		Assignments: []MapAssignment{{Ladder: "main", Default: true}}}
+	for key, v := range map[string]any{
+		"environments.prod.offerings":    []any{"redis", "postgres-small"},
+		"environments.staging.upstreams": []any{},
+		"ladders.main.path":              []any{"test", "prod"},
+		"ladders.main.gates.test>prod":   []any{"soak"},
+	} {
+		got, r := m.WithSet(map[string]any{key: v})
+		if r != nil {
+			t.Fatal(key, r)
+		}
+		was, now := m.Values(), got.Values()
+		parts := strings.Split(key, ".")
+		list := func(vals map[string]any) []any { l, _ := vals[parts[0]].([]any); return l }
+		for i, e := range list(now) {
+			if e.(map[string]any)["name"] != parts[1] && !reflect.DeepEqual(e, list(was)[i]) {
+				t.Errorf("%s changed %s %d: %v", key, parts[0], i, e)
+			}
+		}
+		for _, k := range []string{"environments", "ladders", "assignments", "maxLifetime"} {
+			if k != parts[0] && !reflect.DeepEqual(was[k], now[k]) {
+				t.Errorf("%s changed %s: %v", key, k, now[k])
+			}
+		}
+	}
+}

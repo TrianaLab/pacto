@@ -257,7 +257,9 @@ describe('the catalog pages', () => {
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/postgresql', { page: page({ requestable: false, owner: 'infra-data' }) });
     expect(document.querySelector('[data-request]'), 'no Request that dead-ends').toBeNull();
-    expect(document.querySelector('[data-ask-access]')?.getAttribute('href')).toBe('#/teams/infra-data?ask=postgresql'); // round 3 W03: the team page names what was asked for
+    // R8-11 (RC02): the ask is a working request to the owning team (WhoCan), never a page that says nothing was sent
+    expect(document.querySelector('[data-ask-access]')?.textContent).toContain('team infra-data grants access');
+    expect(document.querySelector('a[href*="ask=postgresql"]'), 'no link to a page that sends nothing').toBeNull();
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings', { catalog: { ...cat, offerings: [off({ consumers: 0, hidden: 0 })] } });
     expect(document.querySelector('.offcards [data-used-by]')?.textContent).toContain('Nobody uses it yet');
@@ -454,7 +456,8 @@ describe('the catalog pages', () => {
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['See it as teams see it', 'Ask an agent', 'More', '{ } Code']);
     expect([...document.querySelectorAll('.ph-more .ovm-i')].map((b) => b.textContent?.trim())).toEqual(['Change owner', 'Retire golden path', 'Delete golden path']);
-    expect(document.querySelector('.gp-use pre')?.textContent).toBe('pacto init <name> --from oci://r/http-service');
+    // R8-23 (RC67): one way forward, Start from it; the raw command is behind Code, never beside it
+    expect(document.querySelector('.gp-use pre'), 'no raw command beside Start from it').toBeNull();
     expect(document.querySelector('.fig2 .fa')?.textContent).toContain('1 service was created from it');
     expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toMatch(new RegExp('^' + GP_IS.replace(/[.]/g, '[.]'))); // audit r3 W18: the one definition
   });

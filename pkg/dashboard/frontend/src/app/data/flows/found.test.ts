@@ -25,3 +25,14 @@ it('a pending cluster is approved only on Add a cluster (its lifecycle drawn the
   // ViewCluster still draws it until the ax lane links it to Add a cluster (R7-16)
   expect(sites.filter((f) => f !== 'views/entity/ViewCluster.svelte')).toEqual(['views/ops/ViewAddCluster.svelte']);
 });
+
+// R8-20 (RC37): what Found lists is never counted again in the Bring in line, and the line says where each was found
+import { bringInRest } from './found.ts';
+it('bringInRest counts only what Found does not list, with its origin', () => {
+  const found = [{ id: 'redis' }, { id: 'postgres-legacy' }];
+  const inferred = [{ n: 'redis', xrd: false }, { n: 'postgres-legacy', xrd: false }, { n: 's3-bucket', xrd: true }, { n: 'objectstore', xrd: true }, { n: 'memcached', xrd: false }];
+  const r = bringInRest(found, inferred);
+  expect(r.rows.map((o) => o.n)).toEqual(['s3-bucket', 'objectstore', 'memcached']);
+  expect(r.said).toBe('3 other offerings Pacto found (2 kinds a producer such as Crossplane defines and 1 found running) are brought in from The catalog');
+  expect(bringInRest(found, inferred.slice(0, 2)).said).toBe('');
+});

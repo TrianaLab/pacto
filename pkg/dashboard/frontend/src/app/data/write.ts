@@ -22,7 +22,7 @@ type Res<K extends keyof Api> = Api[K] extends (...a: never[]) => Promise<infer 
 // stage:prod/orders, draft:<id>), so a data box and its service both show a pending restore.
 export type Obj = { kind: string; name: string; keys: string[] };
 // Pending: a write not yet visible where every view reads, or a change that waits for someone else (who) to accept it.
-export type Pending = { id: string; op: string; kind: string; name: string; keys: string[]; at: number; state: 'sending' | 'not visible yet' | 'waits' | 'running'; who: string; draft?: string; ref?: string; sig?: string; oper?: string };
+export type Pending = { id: string; op: string; kind: string; name: string; keys: string[]; at: number; state: 'sending' | 'not visible yet' | 'waits' | 'running'; who: string; draft?: string; ref?: string; sig?: string; oper?: string; verb?: string };
 export type Outcome<R> = { result: R; obj: Obj; visible: boolean; pending: Pending | null };
 
 // Spec: how one operation names its object, reads itself back and what stays pending. readBack answers true once the
@@ -34,6 +34,8 @@ type Spec<K extends keyof Api> = {
   pending: (a: Args<K>, r: Res<K>) => { who: string; draft?: string; ref?: string; oper?: string; running?: boolean } | null;
   // prep: what only a read before the write knows (the block a draft changes, which its id does not say)
   prep?: (a: Args<K>) => Promise<Obj | null>;
+  // verb (R8-15, RC51): what the operation does, in a word every pending row says (Restore, Backup), never the object alone
+  verb?: (a: Args<K>) => string;
 };
 
 const PLATFORM_KINDS = new Set(['offering', 'golden-path', 'ladder', 'environment', 'gate', 'producer', 'cluster', 'source', 'catalog', 'settings', 'adapter', 'interface']);
@@ -60,9 +62,14 @@ export async function opUntil(ns: string, name: string, done: (s: OpStatus | und
 }
 type OpStatus = { phase?: string; approvals?: unknown[] | null; plan?: { floor?: { owners?: string[] | null } | null } | null };
 const opStatus = (r: unknown) => ((r as { operation?: { status?: OpStatus; metadata?: { name?: string } } })?.operation ?? null);
+// R8-15 (RC51): a backup names its backup configuration (nightly), never the data box it backs up (database): the box's
+// page says which configuration backs it up (boxOf), so a backup asked there is pending on that box too, as its record is
+const boxes = new Map<string, string>();
+export const boxOf = (svc: string, backupConf: string, box: string) => { if (svc && backupConf && box) boxes.set(`${svc}/${backupConf}`, box); };
 const reqObj = (b: { namespace: string; stage?: string; service?: string; type?: string; restore?: { configuration?: string }; params?: { restore?: { configuration?: string } } }) => {
   const conf = b.restore?.configuration ?? b.params?.restore?.configuration ?? '';
-  const keys = [b.stage ? `stage:${b.namespace}/${b.stage}` : '', b.service && conf ? `databox:${b.service}/${conf}` : ''].filter(Boolean);
+  const box = b.service && conf ? boxes.get(`${b.service}/${conf}`) : '';
+  const keys = [b.stage ? `stage:${b.namespace}/${b.stage}` : '', b.service && conf ? `databox:${b.service}/${conf}` : '', box ? `databox:${b.service}/${box}` : ''].filter(Boolean);
   return b.service ? o('service', b.service, ...keys) : o('stage', b.stage ?? b.namespace, ...keys);
 };
 
@@ -205,6 +212,7 @@ export const WRITE = {
   },
   deliveryPropose: {
     obj: ([b]) => reqObj(b),
+    verb: ([b]) => (b.type ?? '').split('/').pop() ?? '',
     // R6-11 (RC51): a backup or restore asked on a Stage names no service, so its data box is read from the Stage the one
     // environments read names: the request is then pending on the data box too, in its page and its Audit section
     prep: async ([b]) => { const conf = b.restore?.configuration ?? ''; if (!conf || (b as { service?: string }).service) return null; const e = await ask('deliveryEnvironments', {}); const r = (e.environments ?? []).find((x) => x.namespace === b.namespace && x.stage === b.stage); return r?.service ? reqObj({ ...b, service: r.service }) : null; },
@@ -254,7 +262,9 @@ export function pendingOf(key: string): Pending[] { sub(); return list.filter((p
 export const waitsOn = (key: string): string => pendingOf(key).find((p) => p.state === 'waits')?.who ?? '';
 export function pendingAll(): Pending[] { sub(); return list; }
 // pendingSaid: one sentence for a pending entry, the words the object's state, counts and Audit section show
-export const pendingSaid = (p: Pending) => (p.state === 'waits' ? `${p.name}: waits for ${p.who} to accept it` : p.state === 'running' ? `${p.name}: running; its record lands in the Audit log once it is done` : p.state === 'sending' ? `${p.name}: being sent` : `${p.name}: sent, not visible yet; Pacto reads it again on the next snapshot`);
+// R8-15 (RC51): an operation's row names its verb first (Restore of bookings-api), so a row never reads as the object alone
+const subjectOf = (p: Pending) => (p.verb ? `${p.verb.charAt(0).toUpperCase()}${p.verb.slice(1).replace(/-/g, ' ')} of ${p.name}` : p.name);
+export const pendingSaid = (p: Pending) => { const n = subjectOf(p); return p.state === 'waits' ? `${n}: waits for ${p.who} to accept it` : p.state === 'running' ? `${n}: running; its record lands in the Audit log once it is done` : p.state === 'sending' ? `${n}: being sent` : `${n}: sent, not visible yet; Pacto reads it again on the next snapshot`; };
 
 // ── written events ──
 type Heard = (op: string, obj: Obj, result: unknown) => void;
@@ -286,10 +296,11 @@ export async function write<K extends WriteOp>(op: K, ...args: Args<K>): Promise
   const id = `${op}:${Date.now()}:${seq++}`;
   // registered before any await, so a second identical call made meanwhile finds it (AlreadyWaiting)
   const guess = spec.obj(args);
-  put({ id, op, kind: guess.kind, name: guess.name, keys: guess.keys, at: Date.now(), state: 'sending', who: '', sig });
+  const verb = (() => { try { return spec.verb?.(args) || undefined; } catch { return undefined; } })();
+  put({ id, op, kind: guess.kind, name: guess.name, keys: guess.keys, at: Date.now(), state: 'sending', who: '', sig, ...(verb ? { verb } : {}) });
   const known = spec.prep ? await spec.prep(args).catch(() => null) : null;
   const first = known ?? guess;
-  if (known) put({ id, op, kind: first.kind, name: first.name, keys: first.keys, at: Date.now(), state: 'sending', who: '', sig });
+  if (known) put({ id, op, kind: first.kind, name: first.name, keys: first.keys, at: Date.now(), state: 'sending', who: '', sig, ...(verb ? { verb } : {}) });
   let result: Res<K>;
   try { result = await (api[op] as unknown as (...a: Args<K>) => Promise<Res<K>>)(...args); } catch (e) { drop(id); throw e; }
   // a server answer missing what the spec reads (an older host) never turns a written change into an error
@@ -302,7 +313,7 @@ export async function write<K extends WriteOp>(op: K, ...args: Args<K>): Promise
   clearTimeout(stop);
   const waits = safe(() => spec.pending(args, result), null);
   let pending: Pending | null = null;
-  if (waits || !visible) { pending = { id, op, kind: obj.kind, name: obj.name, keys: obj.keys, at: Date.now(), state: waits?.running ? 'running' : waits ? 'waits' : 'not visible yet', who: waits?.who ?? '', sig, ...(waits?.draft ? { draft: waits.draft } : {}), ...(waits?.oper ? { oper: waits.oper } : {}), ...((waits?.ref ?? (result as { ref?: string } | null)?.ref) ? { ref: waits?.ref ?? (result as { ref: string }).ref } : {}) }; put(pending); }
+  if (waits || !visible) { pending = { id, op, kind: obj.kind, name: obj.name, keys: obj.keys, at: Date.now(), state: waits?.running ? 'running' : waits ? 'waits' : 'not visible yet', who: waits?.who ?? '', sig, ...(verb ? { verb } : {}), ...(waits?.draft ? { draft: waits.draft } : {}), ...(waits?.oper ? { oper: waits.oper } : {}), ...((waits?.ref ?? (result as { ref?: string } | null)?.ref) ? { ref: waits?.ref ?? (result as { ref: string }).ref } : {}) }; put(pending); }
   else drop(id);
   forget();
   for (const f of ears) { try { f(op, obj, result); } catch { /* one listener never stops another */ } }

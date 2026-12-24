@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+  import { boxOf } from '../../data/write.ts';
   import { untrack } from 'svelte';
   import { toast } from '../../ui.svelte.ts';
   import { approvalLine, teamsOf } from '../../data/approvalRule.ts';
@@ -52,6 +53,10 @@
   // Restore wait until one is chosen, and the chosen one shows as selected
   const picked = $derived(route.query.get('env') || (where.length > 1 ? '' : env));
   const b = $derived(box?.backups ?? null);
+  // R8-15 (RC51): the backup configuration that backs this box up (nightly for database): a Back up now asked here waits
+  // on this box (data/write.ts boxOf), and its signed record, about that configuration, is listed in this box's Audit section
+  const bconf = $derived(b?.policy?.configuration ?? '');
+  $effect(() => boxOf(svc, bconf, name));
   // with no data box, who owns the service decides whether Add data is offered (null: not read yet)
   let owner = $state<string | null>(null);
   // the owner every action here is asked of (kit/acting.ts may), read whether or not the box is found
@@ -147,5 +152,5 @@
   {:else}<p class="more" data-db-nopolicy><a href={addBackupHref(svc, name, env)} data-db-addbackup="1">Add a backup</a></p>{/if}
   <!-- the same Metrics and Audit log sections every view embeds (unified audit round 1, U14, RC13): its service's records
        in its environment, each opening Metrics or the Audit log filtered to it -->
-  <Metrics service={svc} {env} kind="data" label="{name} of {svc}" /><AuditSection objs={[`${svc}/${name}`]} {env} ref="data/{svc}/{name}" label="{name} of {svc}" read />
+  <Metrics service={svc} {env} kind="data" label="{name} of {svc}" /><AuditSection objs={bconf && bconf !== name ? [`${svc}/${name}`, `${svc}/${bconf}`] : [`${svc}/${name}`]} {env} ref="data/{svc}/{name}" label="{name} of {svc}" read />
 {/if}

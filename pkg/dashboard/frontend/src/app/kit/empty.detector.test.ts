@@ -9,9 +9,9 @@ const SRC = join(__dirname, '../..');
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : f.endsWith('.svelte') ? [p] : []; });
 // ponytail: the views that still draw an empty state of their own, by owning lane, each to move onto kit/Empty
 const DEBT: Record<string, number> = {
-  'app/kit/ChangeFlow.svelte': 1, 'app/views/arrives/BuildPath.svelte': 1, 'app/views/arrives/ViewVuln.svelte': 1,
+  'app/views/arrives/BuildPath.svelte': 1, 'app/views/arrives/ViewVuln.svelte': 1,
   'app/views/changes/HistorySection.svelte': 1, 'app/views/changes/ViewChanges.svelte': 2, 'app/views/changes/ViewExtChanges.svelte': 1, 'app/views/entity/EntityPage.svelte': 1, 'app/views/entity/ViewContract.svelte': 1,
-  'app/views/entity/ViewInferred.svelte': 1, 'app/views/entity/ViewOwner.svelte': 1, 'app/views/home/OvFolds.svelte': 1, 'app/views/offerings/ViewMyRequests.svelte': 1, 'app/views/offerings/ViewOfferings.svelte': 2,
+  'app/views/entity/ViewInferred.svelte': 1, 'app/views/entity/ViewOwner.svelte': 1, 'app/views/home/OvFolds.svelte': 1,
   'app/views/ops/AudChain.svelte': 1, 'app/views/ops/AudStrip.svelte': 1, 'app/views/ops/CostLens.svelte': 3, 'app/views/ops/TouchedLens.svelte': 1, 'app/views/ops/ViewAddCluster.svelte': 1,
   'app/views/ops/ViewAudit.svelte': 1, 'app/views/ops/ViewMetrics.svelte': 6, 'app/views/ops/ViewRuns.svelte': 2,
 };
