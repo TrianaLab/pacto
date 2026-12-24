@@ -134,6 +134,26 @@ func TestSecretsReadFromAStore(t *testing.T) {
 	}
 }
 
+// TestHelmInstalledKeepsOtherLabels: only managedBy, which Helm overwrites,
+// leaves a template's metadata; every other label stays, on an ExternalSecret
+// too (whose target template keeps the Secret's labels as they were).
+func TestHelmInstalledKeepsOtherLabels(t *testing.T) {
+	labels := func() map[string]any {
+		return map[string]any{"app.kubernetes.io/managed-by": "pacto-operator", "team": "platform"}
+	}
+	c := Render("", "", []Cluster{{Name: "edge", Objects: []map[string]any{
+		{"apiVersion": "external-secrets.io/v1", "kind": "ClusterSecretStore", "metadata": map[string]any{"name": "vault"}},
+		{"apiVersion": "v1", "kind": "Secret", "metadata": map[string]any{"namespace": "apps", "name": "api", "labels": labels()}, "data": map[string]any{"token": base64Secret}},
+		{"apiVersion": "v1", "kind": "ConfigMap", "metadata": map[string]any{"namespace": "apps", "name": "cfg", "labels": labels()}},
+	}}}, nil)
+	for _, f := range []string{"charts/edge/templates/externalsecret-external-secrets-io-apps-api.yaml", "charts/edge/templates/configmap-apps-cfg.yaml"} {
+		b, _, _ := strings.Cut(string(c.Files[f]), "spec:")
+		if !strings.Contains(b, "team: platform") || strings.Contains(b, "managed-by") {
+			t.Errorf("%s keeps the wrong labels:\n%s", f, b)
+		}
+	}
+}
+
 // TestSecretsNeverRendered asserts on every rendered file and the package.
 func TestSecretsNeverRendered(t *testing.T) {
 	c := Render("x", "2.0.0", starter(), nil)

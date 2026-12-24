@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -187,5 +188,23 @@ func TestBootstrapHintsParseUnderTheirFlag(t *testing.T) {
 	}
 	if !seen["--from"] || !seen["--recipe"] {
 		t.Fatalf("flags found %v", seen)
+	}
+}
+
+// TestInitFromBareNameNeedsAStarterCatalog: a bare --from name on a build
+// with no starter catalog is refused before anything is written, and a name
+// whose folder cannot be resolved is passed on as is.
+func TestInitFromBareNameNeedsAStarterCatalog(t *testing.T) {
+	t.Chdir(t.TempDir())
+	dir := filepath.Join(t.TempDir(), "svc")
+	if _, err := NewService(nil, nil).InitFrom(t.Context(), InitOptions{Dir: dir, Owner: "team"}, InitFrom{From: "http-postgres"}); codeOf(err) != refusal.ArgumentInvalid {
+		t.Fatalf("a bare name on a dev build: %v", err)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a refused init wrote %s: %v", dir, err)
+	}
+	broken := &Service{sys: sysDeps{absPath: func(string) (string, error) { return "", errors.New("no working directory") }}}
+	if got, err := broken.starterTemplate(t.Context(), "http-postgres"); err != nil || got != "http-postgres" {
+		t.Errorf("an unresolvable name: %q %v", got, err)
 	}
 }

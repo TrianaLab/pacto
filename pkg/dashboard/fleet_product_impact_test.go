@@ -273,6 +273,9 @@ func TestStubProvidersForSchemaExport(t *testing.T) {
 	if _, err := s.opts.AgentPrompt("p", nil); err == nil {
 		t.Error("stub agent prompt must error")
 	}
+	if _, err := s.opts.Recipes(context.Background()); err == nil {
+		t.Error("stub recipes must error")
+	}
 }
 
 // TestProductImpact_RejectsNegativePaging covers the paging-validation branch of

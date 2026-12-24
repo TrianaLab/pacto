@@ -124,6 +124,11 @@ func TestBootstrapWithoutTargetListsTargets(t *testing.T) {
 			t.Errorf("%q: %v", args, err)
 		}
 	}
+	// A recipe with no target in the budget opens no door and says so.
+	d.bootstrapRecipe = func(*app.Service, context.Context, string) (block.Block, error) { return block.Block{}, nil }
+	if out, err = run("--where", "free-cloud"); err != nil || !strings.Contains(out, "no way in fits this budget: raise --budget") {
+		t.Errorf("no door: %v\n%s", err, out)
+	}
 }
 
 func TestBootstrapPlanWritesFileAndRunsNothing(t *testing.T) {
@@ -382,5 +387,21 @@ func TestRootHelpStartsFromNothing(t *testing.T) {
 		if has := strings.Contains(out.String(), "No installation found. Start from nothing: pacto bootstrap"); has == found {
 			t.Errorf("found %v, the door line shown %v:\n%s", found, has, out.String())
 		}
+	}
+}
+
+// TestInstallationFound: a pacto.yaml here is an installation to work on;
+// with neither it nor a kube context there is none.
+func TestInstallationFound(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("KUBECONFIG", filepath.Join(t.TempDir(), "none"))
+	if installationFound() {
+		t.Error("found an installation with no pacto.yaml and no kube context")
+	}
+	if err := os.WriteFile("pacto.yaml", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !installationFound() {
+		t.Error("a pacto.yaml here was not found")
 	}
 }

@@ -53,6 +53,14 @@ func TestRecommendLaptopIsRungZero(t *testing.T) {
 	}
 }
 
+// TestRecommendUnknownWhereHasNoDoor: a Where that is none of Wheres
+// (a typo past the caller's check) opens no door rather than a guessed one.
+func TestRecommendUnknownWhereHasNoDoor(t *testing.T) {
+	if doors := Recommend("moon", 100, "USD", []block.Block{priced(map[string]string{"a": "0"})}, today); doors != nil {
+		t.Fatalf("%+v", doors)
+	}
+}
+
 func TestRecommendFreeCloudAtZeroOffersOnlyZeroCostTargets(t *testing.T) {
 	doors := Recommend(FreeCloud, 0, "USD", []block.Block{starterRecipe(t)}, today)
 	if len(doors) != 1 {
