@@ -20,7 +20,7 @@
   import { refusalLine } from '../data/refusal.ts';
   import { envParts } from '../data/prereq.ts';
   import { actor } from '../../lib/session.svelte.ts';
-  import { isViewOnly, ownerOfKind } from '../data/flows/perm.ts';
+  import { isViewOnly, ownerOfKind, decision, publishes } from '../data/flows/perm.ts';
   import { proposeVerb, proposedSaid } from './propose.ts';
   import { attention } from '../data/attention.svelte.ts';
   import { draftHref } from '../data/flows/reads.ts';
@@ -55,6 +55,10 @@
   // R10 R9-05 (RC02): the team that owns what the change edits (the kind's owner when the page names none): a view-only
   // person reads who can publish it and the ask (kit/Act, WhoCan) beside the disabled Review, never only 'ask them'
   const own = $derived(owner || ownerOfKind(kind));
+  // R9-05 (RC02): a host that names the owner gets the one decision for it: a change the person may not publish and the
+  // flow does not send as a draft is never offered as theirs ('Who publishes: You' beside a banner naming team platform)
+  const dOwn = $derived(owner && !flow.proposeTo ? decision(owner, name) : null);
+  const notMine = $derived(!!dOwn && !publishes(dOwn));
   // holds: who the changed object holds when the plan names no service it reaches (a gate: every Stage on its ladders),
   // said in What changes in place of 'No other service is affected' (R6-12: the gate's scope reaches the review)
   // keep: where Keep editing goes when the form is a page step of its own (a wizard's Choices), so the review has one way back
@@ -139,8 +143,8 @@
   <p data-cf-who>{commit}</p>{:else}{#if yaml}<details class="md"><summary>Show the change (YAML)</summary>{#if diff}<label class="more"><input type="checkbox" bind:checked={whole} data-cf-whole /> Show the whole file</label>{/if}<pre class="code" data-cf-yaml={diff && !whole ? 'diff' : 'file'}>{diff && !whole ? diff : yaml}</pre></details>{/if}
   {#if from?.same === true}<p class="more" data-cf-same>The temporary environment runs this same change: publishing publishes it, and the temporary environment keeps running until you discard it.</p>{:else if from}<fieldset class="fld" data-cf-from><legend>What to publish</legend><label class="chk"><input type="radio" name="cf-from" checked={!useFrom} onchange={() => (useFrom = false)} /> The change as it is planned now</label><label class="chk"><input type="radio" name="cf-from" checked={useFrom} onchange={() => (useFrom = true)} /> {from.label}</label>{#if from.same != null}<p class="more" data-cf-same>{from.same ? 'Both are the same change: the temporary environment runs what is planned now.' : 'They differ: the drawing changed after the temporary environment started.'}</p>{/if}{#if useFrom}<p class="more">{from.note}</p>{#if from.removes}<p class="callout warn" data-cf-gone>Publishing this removes the temporary environment {from.removes}.</p>{/if}{/if}</fieldset>{/if}
   <h4 class="h4">Who publishes</h4>
-  <p data-cf-who>{proposal ? `Team ${proposal.team}: it waits in their Review, and they publish it.` : flow.whoSays || whoPublishes({ ...person, gateways })}</p>{#if !person.agent && !person.view && !proposal}<p class="more" data-cf-signs>{verb.endsWith(" of") ? `${verb} ${rName}` : verb} asks you to sign in again: that sign-in signs the change.</p>{/if}{/if}{/if}
-  <div class="actions">{#if n && !commit}<Act action="local" class="btn primary" data-cf-publish="1" busy={!stops && !(useFrom && from) && !flow.ready} why={offWhy([stops || (!flow.busy && flow.errs.some((r) => r.code !== 'Reading')), 'Fix the problems above first.'], [!flow.proposeTo && denied, denied], [flow.off, flow.off ?? ''], [useFrom && from && !from.ready, 'It waits until the preview is ready.'])} onclick={press}>{publishLabel(verb, { n, what, name, ver, one: !steps })}</Act>{/if}{#if keep}<a class="btn" data-cf-keep="1" href={keep}>Keep editing</a>{:else}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button>{/if}</div>
+  <p data-cf-who>{proposal ? `Team ${proposal.team}: it waits in their Review, and they publish it.` : notMine ? `Team ${dOwn!.who}: you cannot publish it yourself.` : flow.whoSays || whoPublishes({ ...person, gateways })}</p>{#if !person.agent && !person.view && !proposal && !notMine}<p class="more" data-cf-signs>{verb.endsWith(" of") ? `${verb} ${rName}` : verb} asks you to sign in again: that sign-in signs the change.</p>{/if}{/if}{/if}
+  <div class="actions">{#if n && !commit}<Act action="local" class="btn primary" data-cf-publish="1" busy={!stops && !(useFrom && from) && !flow.ready} why={offWhy([stops || (!flow.busy && flow.errs.some((r) => r.code !== 'Reading')), 'Fix the problems above first.'], [!flow.proposeTo && denied, denied], [notMine, dOwn?.why ?? ''], [flow.off, flow.off ?? ''], [useFrom && from && !from.ready, 'It waits until the preview is ready.'])} onclick={press}>{publishLabel(verb, { n, what, name, ver, one: !steps })}</Act>{/if}{#if keep}<a class="btn" data-cf-keep="1" href={keep}>Keep editing</a>{:else}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button>{/if}</div>
 {/snippet}
 
 <!-- steps false: a flow that is one part of a larger form (the new environment form, U32) draws no stepper of its own;

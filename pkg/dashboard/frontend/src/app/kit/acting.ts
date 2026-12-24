@@ -177,7 +177,11 @@ export const actMay = (id: string, owner = ''): May => may(wantOf(id, { owner })
 export { OP_VERB };
 // owner '' (Pacto reads no owner) leaves it to the server, as may() does; reading: the owner is not read yet, so nothing is
 // offered until it is (decided before the flow opens, never after the dialog)
-export function canAct(owner: string, op: string, what = 'it', o: { reading?: boolean } = {}): May {
+// off (R9-05): why the object's state turns the operation off for everyone ('' when it applies: emergency access while
+// the setting is off, Restore with no backup): the permission comes first, so a person who may not act still reads who
+// can; one who may reads the state, and the control is disabled either way
+export function canAct(owner: string, op: string, what = 'it', o: { reading?: boolean; off?: string } = {}): May {
   if (o.reading) return { allowed: false, why: `Pacto is reading who can act on ${what}.`, who: '', ask: '' };
-  return may({ owner, verb: OP_VERB[op] ?? 'operate', what });
+  const m = may({ owner, verb: OP_VERB[op] ?? 'operate', what });
+  return m.allowed && o.off ? { allowed: false, why: o.off, who: m.who, ask: '' } : m;
 }

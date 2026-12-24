@@ -29,3 +29,28 @@ it('a person off the owning team sends the fix to that team, in the drawer', asy
   expect(pub).toContain('Send to team orders for review');
   expect(document.querySelector('[role=dialog] [data-cf-who]')!.textContent).toContain('Team orders');
 });
+
+// R9-05 (RC02): the one permission result decides the Fix before the flow opens: a view-only person gets no filled Fix and
+// no flow that refuses only at publish, but a disabled one with why, who can and the ask beside it; the owning team's
+// person gets the filled one; a person off the team an unfilled one that drafts
+it.each([
+  ['val', ['pacto-viewers'], 'denied', true, false],
+  ['sam', ['team-orders'], 'publish', false, true],
+  ['alice', ['team-payments'], 'draft', false, false],
+] as const)('%s: the Fix is %s', async (who, groups, mode, disabled, primary) => {
+  session.data = { mode: 'shared', signedIn: true, user: `${who}@example.com`, groups } as never;
+  session.loaded = true;
+  vi.spyOn(api, 'fleetTeam').mockResolvedValue({ members: [] } as never);
+  const g = document.createElement('div'); document.body.append(g);
+  apps.push(mount(FixFlow, { target: g, props: { it: item as never } }));
+  await settle();
+  const b = g.querySelector<HTMLButtonElement>('[data-fix]')!;
+  expect(b.dataset.fixMode).toBe(mode);
+  expect(b.disabled).toBe(disabled);
+  expect(b.classList.contains('primary')).toBe(primary);
+  if (disabled) {
+    const why = g.querySelector(`[id="${b.getAttribute('aria-describedby')}"]`)!;
+    expect(why.textContent).toMatch(/view-only/);
+    expect(why.querySelector('[data-who-can="orders"] [data-access-request]')).not.toBeNull();
+  }
+});
