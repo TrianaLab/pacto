@@ -27,7 +27,7 @@
   import { signOut as endSession } from './data/shell/session.ts';
   import { session, hostSignsIn, signIn, actor } from '../lib/session.svelte.ts';
   import { installAgentGuard, AGENTS_PROPOSE } from './kit/agentGuard.ts';
-  import { wantOf, may } from './kit/acting.ts';
+  import { wantOf, may, canAct, ownWant } from './kit/acting.ts';
   import { doorHref } from './kit/scope.ts';
   import { live } from '../lib/live.svelte.ts';
   import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
@@ -66,6 +66,8 @@
   // the sidebar marks the section a page sits in (cold test 2, M8): page on the section's own page, true on a page inside
   // it (a service under Home, a Stage under Delivery), drawn apart so Home never reads as the page you are on
   const atRoot = $derived((() => { const g = path.split('/').filter(Boolean); return !g.length || (g.length === 1 && g[0] === current) || current === 'new-service'; })());
+  // R10-14 (RC02): the New service door's one permission result (a create on the reader's own team's objects)
+  const newSvc = $derived((void session.data, void session.loaded, canAct((ownWant('create', 'a new service') as { owner: string }).owner, 'fleetCreateServiceAccept', 'a new service')));
   const cur = (k: string) => (current !== k ? undefined : atRoot ? 'page' : 'true');
 
   // Theme (ui.svelte.ts themeOf, flow audit M1): the person's choice, else the system's setting, followed live until
@@ -376,7 +378,9 @@
     <a data-tip="Delivery" href="#/delivery" data-route="delivery" aria-current={cur('delivery')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18V4h-4v5h-5v5H7v4H3z"/></svg><span class="nl">Delivery</span></a>
     <a data-tip="Offerings" href="#/offerings" data-route="offerings" aria-current={cur('offerings')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><span class="nl">Offerings</span></a>
     <!-- cold test 17 C13: a person starts a service from Your work, never only from Build under Platform; the same builder Build's New service opens -->
-    <a data-tip="New service" href={builderHref()} data-nav-new="service" aria-current={cur('new-service')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nl">New service</span></a>
+    <!-- R10-14 (RC02): the door reads the one permission result: a view-only person, who can create nothing, is not sent to a
+         page that offers only to change what runs; the view-only pill above says who makes changes -->
+    {#if newSvc.ask !== 'access-request'}<a data-tip="New service" href={builderHref()} data-nav-new="service" aria-current={cur('new-service')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nl">New service</span></a>{/if}
     </div>
     <div role="group" aria-labelledby="nav-g-plat"><p class="side-h" id="nav-g-plat">Platform</p>
     <a data-tip="Build" href="#/build" data-route="build" aria-current={cur('build')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/></svg><span class="nl">Build</span></a>
