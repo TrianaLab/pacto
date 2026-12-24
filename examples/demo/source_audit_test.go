@@ -256,9 +256,11 @@ func TestDemoAuditServicesHaveAServicePage(t *testing.T) {
 	}
 }
 
-// TestDemoAuditAgreesWithRunRecords (round 3 W10, RC33): every promotion the
-// run records hold is in the Audit log in its environment, with a person's
-// approval as its subject, and the newest prod promotion is the run records'.
+// TestDemoAuditAgreesWithRunRecords (round 3 W10, RC33; R11-02, RC13): every
+// promotion the run records hold is in the Audit log in its environment; each
+// one whose record waited on a person has that person's approval as its
+// subject and no other has one, so the approvals in prod are the prod waits
+// Metrics count; the newest prod promotion is the run records'.
 func TestDemoAuditAgreesWithRunRecords(t *testing.T) {
 	now := time.Now()
 	read, err := demoStats(now, nil)
@@ -286,6 +288,20 @@ func TestDemoAuditAgreesWithRunRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	latest := latestApprovedPromotion(t, p.Events)
+	var waits, approvals int
+	for _, r := range recs {
+		if r.Kind == runrecord.KindOperation && r.Type == "promote" && r.Environment == story.Prod && r.HeldFor != "" {
+			waits++
+		}
+	}
+	for _, e := range p.Events {
+		if e.Action == "approved" && slices.ContainsFunc(e.Tags, func(t string) bool { return strings.HasPrefix(t, "run-") }) {
+			approvals++
+		}
+	}
+	if waits == 0 || approvals != waits {
+		t.Errorf("prod holds %d approvals and the run records %d promotes that waited on a person: one per wait", approvals, waits)
+	}
 	if !latest.Equal(newest.UTC().Truncate(time.Second)) {
 		t.Fatalf("newest prod promotion in the Audit log %s, in the run records %s", latest, newest)
 	}
@@ -303,8 +319,9 @@ func newestProdPromotion(recs []runrecord.Record) time.Time {
 	return newest
 }
 
-// latestApprovedPromotion fails unless every promoter promotion names an
-// approval among events, and returns the newest promotion time.
+// latestApprovedPromotion fails unless every promoter promotion that names a
+// subject names an approval among events, and returns the newest promotion
+// time.
 func latestApprovedPromotion(t *testing.T, events []auditlog.Event) time.Time {
 	t.Helper()
 	approvals := map[string]bool{}
@@ -318,7 +335,7 @@ func latestApprovedPromotion(t *testing.T, events []auditlog.Event) time.Time {
 		if e.Action != "promoted" || e.Actor != "pacto-promoter" {
 			continue
 		}
-		if !approvals[e.Subject] || e.Dangling {
+		if e.Subject != "" && (!approvals[e.Subject] || e.Dangling) {
 			t.Fatalf("promotion %s names no approval in prod", e.Digest)
 		}
 		if e.Time.After(latest) {

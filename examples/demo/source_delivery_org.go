@@ -140,18 +140,21 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 	// A Stage that stopped promoting.
 	frozen := d.stage(story.Prod, "settlement-reports")
 	frozen.Status.Frozen, frozen.Status.FrozenReason = true, "frozen by alice@example.com while the settlement batch window runs"
+	// payments-webhooks asks a person for every change in test and prod, as its waiting 1.8.0 says: a version published
+	// from the builder waits for team payments there, and its database turns Ready only where it is delivered (cold
+	// test 3 B2 C3); payments-router's Stages take everything on their own
+	// (orgAsksPerson, the rule the run records' waits follow too)
+	for _, st := range d.stages {
+		if orgAsksPerson(st.Spec.Service.Name, st.Spec.Environment) {
+			st.Status.Level = delivery.LevelAdvise
+		}
+	}
 	// A change the readiness gate holds: payments-batch's next version verified in test, and prod refuses it until its
 	// runbook claim is done. Its prod Stage still advises, and its two verified promotes earned the next step up (it asks
 	// for two, not the default ten), so the mark offers it ("held: readiness below").
 	batch := d.stage(story.Prod, "payments-batch")
-	batch.Status.Level, batch.Spec.Autonomy.ProposeAfter = delivery.LevelAdvise, 2
+	batch.Spec.Autonomy.ProposeAfter = 2
 	batch.Status.Proposal = d.proposal(batch)
-	// payments-webhooks asks a person for every change in test and prod, as its waiting 1.8.0 says: a version published
-	// from the builder waits for team payments there, and its database turns Ready only where it is delivered (cold
-	// test 3 B2 C3); payments-router's Stages take everything on their own
-	for _, env := range []string{story.Test, story.Prod} {
-		d.stage(env, "payments-webhooks").Status.Level = delivery.LevelAdvise
-	}
 	// Moving at load, one in each phase, so the first paint already shows the promoter at work.
 	for i, n := range []string{"refunds-service", "notification-router", "mobile-bff"} {
 		s, _ := orgByName(n)

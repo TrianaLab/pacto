@@ -139,6 +139,14 @@ func statsOf(now time.Time, svcs []orgSvc) ([]runrecord.Record, error) {
 	return statsOn(now, svcs, func(orgSvc) []string { return []string{story.Test, story.Prod} })
 }
 
+// orgAsksPerson says the organization's Stage of service in env asks a person
+// for every change (level advise), the one rule orgDelivery sets the Stages'
+// levels from and the run records' waits follow: payments-webhooks in test and
+// prod, and payments-batch's prod.
+func orgAsksPerson(service, env string) bool {
+	return service == "payments-webhooks" && (env == story.Test || env == story.Prod) || service == "payments-batch" && env == story.Prod
+}
+
 // statsOn is statsOf over the environments envsOf names for each service, in
 // promotion order: each change is promoted up that chain, the first reading
 // the artifact and each next one the Stage before it.
@@ -185,8 +193,14 @@ func statsOn(now time.Time, svcs []orgSvc, envsOf func(orgSvc) []string) ([]runr
 				// time has a spread (its median and p90 differ) instead of one value everywhere; a longer chain splits
 				// that span, so the newest change (5 h ago at least) stays past
 				span := 2*time.Hour + time.Duration((s.I*7+c*5)%8)*15*time.Minute
-				ev(time.Hour+time.Duration(k)*span/time.Duration(max(1, len(envs)-1)), story.StatsEvent{Kind: runrecord.KindOperation, Type: delivery.TypePromote, Stage: env,
-					From: running[env], To: c, Outcome: string(delivery.Succeeded), Verification: string(delivery.Verified), Actor: story.Promoter})
+				e := story.StatsEvent{Kind: runrecord.KindOperation, Type: delivery.TypePromote, Stage: env,
+					From: running[env], To: c, Outcome: string(delivery.Succeeded), Verification: string(delivery.Verified), Actor: story.Promoter}
+				if orgAsksPerson(s.Name, env) {
+					// a Stage that asks a person for every change: its promote waited on team payments, 20 to 60 min (R11-02,
+					// RC13: the wait is in the record, so Metrics count it held and the Audit log's approval joins it)
+					e.Held, e.Actor = time.Duration(20+(s.I*7+c*3)%5*10)*time.Minute, story.Alice
+				}
+				ev(time.Hour+time.Duration(k)*span/time.Duration(max(1, len(envs)-1)), e)
 				running[env] = c
 			}
 		}

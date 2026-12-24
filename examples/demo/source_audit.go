@@ -207,9 +207,13 @@ func auditObjectOf(o *delivery.OperationObject, svc string) string {
 
 // promotions records every promote operation the run records hold as the
 // recorder indexes it, so the Audit log and the run records agree (round 3
-// W10, RC33): a person's approval in the Stage's environment, then the
-// promotion, which names the approval as its subject, so every promotion has
-// a findable approval. The approver is a person of approvers, never an agent.
+// W10, RC33). A promote whose record waited on a person (heldFor) has that
+// person's approval in the Stage's environment, recorded just before it
+// applied, and the promotion names it as its subject; a promote that did not
+// wait was the promoter's own, and names none. So every approval the Audit
+// log shows is a wait Metrics count as held, and none is invented for a
+// promotion nobody approved (R11-02, RC13). The approver is a person of
+// approvers, never an agent.
 func (a *demoAuditStore) promotions(records []runrecord.Record, approvers []string) error {
 	for i, r := range records {
 		if r.Kind != runrecord.KindOperation || r.Type != "promote" || r.RecordedAt.IsZero() {
@@ -224,13 +228,16 @@ func (a *demoAuditStore) promotions(records []runrecord.Record, approvers []stri
 		}
 		p := storyAuditRegistry + "decisions/" + env + "/" + r.Service
 		tag := fmt.Sprintf("run-%04d", i)
-		held, _ := time.ParseDuration(r.HeldFor)
-		ap := auditDemoDesc(p, tag+"/approved", auditDecision, "approved", approvers[i%len(approvers)], r.Service, "", r.RecordedAt.Add(-held-10*time.Minute))
-		ap.Annotations[ociindex.AnnEnvironment] = env
-		if err := a.append(p, tag+"-approved", ap, auditlog.VerdictVerified); err != nil {
-			return err
+		subject := ""
+		if held, err := time.ParseDuration(r.HeldFor); err == nil && held > 0 {
+			ap := auditDemoDesc(p, tag+"/approved", auditDecision, "approved", approvers[i%len(approvers)], r.Service, "", r.RecordedAt.Add(-5*time.Minute))
+			ap.Annotations[ociindex.AnnEnvironment] = env
+			if err := a.append(p, tag+"-approved", ap, auditlog.VerdictVerified); err != nil {
+				return err
+			}
+			subject = ap.Digest
 		}
-		pr := auditDemoDesc(p, tag+"/promoted", auditDecision, "promoted", "pacto-promoter", r.Service, ap.Digest, r.RecordedAt)
+		pr := auditDemoDesc(p, tag+"/promoted", auditDecision, "promoted", "pacto-promoter", r.Service, subject, r.RecordedAt)
 		pr.Annotations[ociindex.AnnEnvironment] = env
 		if err := a.append(p, tag+"-promoted", pr, auditlog.VerdictVerified); err != nil {
 			return err
