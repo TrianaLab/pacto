@@ -23,10 +23,10 @@
   // (canAct, fleetClusterApprove on team platform) every surface reads, Approve and Re-approve alike
   // R11-16 (RC02): Approve is the one action component's, asked of canAct with the member's state: a member already joined
   // takes no approval, so its Re-approve is not drawn (applicability, kit/acting.ts APPLIES), never a disabled button
-  const appr = $derived({ op: 'fleetClusterApprove', owner: PLATFORM, what: name, phase: pending ? 'pending' : 'joined' });
-  const may = $derived(canAct(PLATFORM, 'fleetClusterApprove', name));
-  const canApprove = $derived(hub && may.allowed);
   const HUB_NO = "The hub's review does not let you approve members: a person it allows signs it.";
+  // the hub's review is the server's answer for this person, carried by the one permission result (canAct refused)
+  const appr = $derived({ op: 'fleetClusterApprove', owner: PLATFORM, what: name, phase: pending ? 'pending' : 'joined', refused: hub ? '' : HUB_NO });
+  const canApprove = $derived(canAct(PLATFORM, 'fleetClusterApprove', name, { refused: appr.refused }).allowed);
   const verb = $derived(pending ? 'Approve' : 'Re-approve');
   let busy = $state(false);
   let err = $state<{ code: string; message: string } | null>(null);
@@ -44,5 +44,5 @@
 
 {#snippet confirm()}<h2 tabindex="-1">{verb} {name}</h2><p>{pending ? 'Approving signs a record as you.' : 'Approving again signs a record as you, for a member whose key rotated or whose group mapping changed.'} Before you approve, check that the key matches the member's own snapshotKeyID.</p><dl class="kv"><dt>Key</dt><dd class="mono">sha256:{keyID}</dd></dl>{#if err}<Refusal r={err} />{/if}
   <details class="bmore"><summary>Or run it yourself</summary><dl class="kv"><dt>Command</dt><dd><Copyable full={approveCommand(uid, name, keyID, repo)} /></dd>{#if !pending}<dt>Group mapping</dt><dd><Copyable full="pacto cluster map-groups {uid}" /></dd>{/if}</dl></details>
-  <p class="more">A person signs it; agents never approve.</p><div class="actions"><Act action={appr} class="btn primary" data-clsign="1" data-confirm="1" why={hub ? '' : HUB_NO} {busy} onclick={approve}>{verb} and sign</Act><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/snippet}
-<span class="mem-acts"><Act action={appr} class="btn{pending && canApprove ? ' primary' : ''}" data-clact="approve" aria-haspopup="dialog" why={hub ? '' : HUB_NO} onclick={ask}>{verb}</Act>{#if !pending}<span class="more" data-clnoapprove>{name} is approved under the key its snapshot names. When its key rotates, it waits here for you to approve it again.</span>{/if}{#if !pending}<span data-clact="remove"><DelMenu items={[memberDel(name, envs, removeCommand(uid, repo))]} /></span>{/if}</span>
+  <p class="more">A person signs it; agents never approve.</p><div class="actions"><Act action={appr} class="btn primary" data-clsign="1" data-confirm="1" {busy} onclick={approve}>{verb} and sign</Act><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/snippet}
+<span class="mem-acts"><Act action={appr} class="btn{pending && canApprove ? ' primary' : ''}" data-clact="approve" aria-haspopup="dialog" onclick={ask}>{verb}</Act>{#if !pending}<span class="more" data-clnoapprove>{name} is approved under the key its snapshot names. When its key rotates, it waits here for you to approve it again.</span>{/if}{#if !pending}<span data-clact="remove"><DelMenu items={[memberDel(name, envs, removeCommand(uid, repo))]} /></span>{/if}</span>

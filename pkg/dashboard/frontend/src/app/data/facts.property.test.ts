@@ -71,7 +71,7 @@ import { undoAct } from '../kit/acting.ts';
 describe('facts: a draft is removed only through the one removal (RC46)', () => {
   beforeEach(() => { localStorage.clear(); resetPending(); ui.act = null; });
   it.each(Object.keys(drafts.DRAFT_KINDS))('%s: removed with Undo, its waiting proposal named', async (kind) => {
-    drafts.save(kind, 'x', { name: 'x', items: ['a'] }, { rev: 'r1' });
+    drafts.save(kind, 'x', { name: 'x', items: ['a'] }, { base: { rev: 'r1' }, source: '' });
     const t = drafts.read(kind, 'x')!.target;
     vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({ id: 'd9', kind: t.kind, name: t.name } as never);
     vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd9', kind: t.kind, name: t.name }] } as never);
@@ -80,7 +80,7 @@ describe('facts: a draft is removed only through the one removal (RC46)', () => 
     // removal still names the proposal that waits
     // R7-09: saving the very state it sent does not bring it back; an edit after it does
     const after = drafts.ASK_EFFECT[kind] === 'sent' ? { name: 'x', items: ['a', 'b'] } : { name: 'x', items: ['a'] };
-    if (drafts.ASK_EFFECT[kind] === 'sent') { expect(drafts.read(kind, 'x')).toBeNull(); drafts.save(kind, 'x', { name: 'x', items: ['a'] }, { rev: 'r1' }); expect(drafts.read(kind, 'x')).toBeNull(); drafts.save(kind, 'x', after, { rev: 'r1' }); }
+    if (drafts.ASK_EFFECT[kind] === 'sent') { expect(drafts.read(kind, 'x')).toBeNull(); drafts.save(kind, 'x', { name: 'x', items: ['a'] }, { base: { rev: 'r1' }, source: '' }); expect(drafts.read(kind, 'x')).toBeNull(); drafts.save(kind, 'x', after, { base: { rev: 'r1' }, source: '' }); }
     const said = removeDraft(kind, 'x');
     expect(drafts.read(kind, 'x')).toBeNull();
     expect(said).toMatch(/still waits/);

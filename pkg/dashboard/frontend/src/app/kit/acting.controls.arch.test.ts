@@ -11,6 +11,7 @@ import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { join, dirname, resolve, relative } from 'node:path';
 import ts from 'typescript';
 import { parse } from 'svelte/compiler';
+import { OP_VERB } from '../data/flows/ops.ts';
 
 const SRC = resolve(__dirname, '..', '..');
 // the one write path and the one confirm: every state change of the dashboard reaches one of these
@@ -191,4 +192,96 @@ it('the walk sees the real controls: the write path is reached through imports a
   mods.set(rel, m);
   const cs = controlsOf(rel, src, parse(src, { modern: true }), m);
   expect(cs.map((c) => [c.tag, !!c.path, c.local, c.dataAct])).toEqual([['button', true, false, false], ['button', true, false, false], ['button', false, false, false], ['Act', true, true, false], ['button', false, false, true]]);
+});
+
+// ── R11-16 (RC02): one result for every door, and the action an Act asks is the one its handler writes ──
+// opsReached: the write operations code reaches, by name: the first string argument of every write/send call on the way
+const isSeedCall = (m: Mod, c: ts.CallExpression) => ts.isIdentifier(c.expression) && ['app/data/write.ts#write', 'app/data/write.ts#send'].includes(m.imports.get(c.expression.text) ?? (m.rel === 'app/data/write.ts' ? `app/data/write.ts#${c.expression.text}` : ''));
+function opsReached(m: Mod, ids: Set<string>, seen = new Set<string>(), out = new Set<string>(), root?: ts.Node): Set<string> {
+  const scan = (mm: Mod, n: ts.Node) => { const v = (x: ts.Node) => { if (ts.isCallExpression(x) && isSeedCall(mm, x) && x.arguments[0] && ts.isStringLiteral(x.arguments[0])) out.add(x.arguments[0].text); ts.forEachChild(x, v); }; v(n); };
+  if (root) scan(m, root);
+  for (const id of ids) {
+    const [a, b] = id.split('.');
+    const d = b ? member(m, a, b) : def(m, a);
+    if (!d || SEEDS.has(d.key) || seen.has(d.key) || (!b && !fnLike(d.node))) continue;
+    seen.add(d.key);
+    scan(d.m, d.node);
+    opsReached(d.m, refs(d.node), seen, out);
+  }
+  return out;
+}
+// opDoor: whether code names an address that opens a write from outside it: a ?op= route (an operation's confirm), or the
+// create flow of a named goal (#/build/new?goal=..., cfHref('offer', ...)); a flow's links to its own steps (cfHref(goal,
+// step) with the page's own goal) move inside it and open nothing new. Values (a derived href, a table of goals) are followed
+// to what they hold; a function is read for what it builds itself, never into the generic helpers it calls (the router's
+// redirect of the current address is where the person already is, not a door)
+const DOOR = /\?op=|#\/build\/new\?goal=|\bcfHref\(\s*['"]/;
+function opDoor(m: Mod, code: string, seen = new Set<string>()): string {
+  if (DOOR.test(code)) return code.match(DOOR)![0];
+  const ids = exprIds(code);
+  // a table read through one of its members (BUILD_GOALS.source) is that member, never the whole table
+  for (const id of [...ids].filter((x) => x.includes('.') || ![...ids].some((y) => y.startsWith(`${x}.`)))) {
+    const [a, b] = id.split('.');
+    const d = b ? member(m, a, b) : def(m, a);
+    if (!d || seen.has(d.key)) continue;
+    seen.add(d.key);
+    const text = d.node.getText();
+    if (fnLike(d.node)) { if (DOOR.test(text)) return `${d.key} (${text.match(DOOR)![0]})`; continue; }
+    const r = opDoor(d.m, text, seen);
+    if (r) return `${d.key} (${r})`;
+  }
+  return '';
+}
+type Door = { rel: string; line: number; why: string };
+function doorsOf(rel: string, src: string, ast: ReturnType<typeof parse>, m: Mod) {
+  const doors: Door[] = [], acts: Door[] = [];
+  const visit = (n: unknown) => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { n.forEach(visit); return; }
+    const e = n as Node;
+    const at = (k: string) => e.attributes?.find((a) => a.type === 'Attribute' && a.name === k);
+    const line = src.slice(0, e.start).split('\n').length;
+    if (e.type === 'RegularElement' && e.name === 'a') {
+      const h = at('href'); const code = h ? attrSrc(src, h) ?? '' : '';
+      const d = code ? opDoor(m, code) : '';
+      if (d) doors.push({ rel, line, why: d });
+    }
+    if (e.type === 'Component' && e.name === 'Act') {
+      const action = at('action'), click = at('onclick'), why = at('why');
+      let a = action ? attrSrc(src, action) ?? '' : '';
+      // an action held in a variable is read where it is defined
+      if (/^\s*\w+\s*$/.test(a) && m.fns.has(a.trim())) a = m.fns.get(a.trim())!.getText();
+      const form = /\bact\s*:/.test(a) ? 'act' : /\bop\s*:/.test(a) ? 'op' : /\bverb\s*:/.test(a) ? 'want' : '';
+      if (form === 'act' && !/\bowner\b/.test(a)) acts.push({ rel, line, why: `a confirm Act with no owner: ${a}` });
+      // a reason of the permission or the object's state comes from the action's answer (off, refused), never a why= override
+      if ((form === 'act' || form === 'op') && why) acts.push({ rel, line, why: `why= on an ${form} Act: pass it as the action's off or refused` });
+      const ops = click ? opsReached(m, exprIds(attrSrc(src, click) ?? '')) : new Set<string>();
+      if (ops.size && form === 'op') { const op = a.match(/\bop\s*:\s*['"](\w+)['"]/)?.[1]; if (op && !ops.has(op)) acts.push({ rel, line, why: `asks ${op} but writes ${[...ops].join(', ')}` }); }
+      if (ops.size && form === 'want') {
+        const verbs = [...a.matchAll(/['"](publish|edit|own|declare|create|decide|operate|request|grant|remove)['"]/g)].map((x) => x[1]);
+        const writes = new Set([...ops].map((o) => OP_VERB[o]).filter(Boolean));
+        if (writes.size && !verbs.some((v) => writes.has(v as never))) acts.push({ rel, line, why: `asks ${verbs.join('/') || a} but writes ${[...ops].join(', ')} (${[...writes].join('/')})` });
+      }
+    }
+    for (const [k, v] of Object.entries(e)) if (typeof v === 'object' && k !== 'parent') visit(v);
+  };
+  visit(ast.fragment);
+  return { doors, acts };
+}
+const doorsAll = [...templates].filter(([rel]) => rel !== 'app/kit/Act.svelte').map(([rel, t]) => doorsOf(rel, t.src, t.ast, mods.get(rel)!));
+
+it('R11-16: every link that opens a write (a ?op= route, the create flow) is an Act: one permission result for every door', () => {
+  expect(doorsAll.flatMap((d) => d.doors).map((d) => `${d.rel}:${d.line} <a> opens ${d.why}`), 'render it as <Act action={...} href={...}>').toEqual([]);
+});
+it('R11-16: an Act asks the action its handler writes, of a named owner, and its permission reason is the answer\'s', () => {
+  expect(doorsAll.flatMap((d) => d.acts).map((d) => `${d.rel}:${d.line} ${d.why}`)).toEqual([]);
+});
+it('the door and action checks see real code: a seeded link, a mismatched Act and an owner-less confirm fail', () => {
+  const src = `<script lang="ts">\n  import { send } from '../data/write.ts';\n  const go = () => send('blockPreview', {} as never);\n  const h = (s: string) => \`#/stages/\${s}/prod?op=rollback\`;\n</script>\n<a href={h('x')}>R</a><a href="#/build/new?goal=offer">N</a><a href="#/x">ok</a><Act action={{ owner: 'p', verb: 'publish' }} onclick={go}>P</Act><Act action={{ op: 'blockPublish', owner: 'p' }} onclick={go}>Q</Act><Act action={{ act: 'approve:x' }}>A</Act><Act action={{ op: 'blockPreview', owner: 'p' }} why="no" onclick={go}>W</Act><Act action={{ owner: 'p', verb: 'create' }} onclick={go}>OK</Act>`;
+  const rel = 'app/kit/SeedDoor.svelte';
+  const m = load(rel, scriptOf('x.svelte', src).code);
+  mods.set(rel, m);
+  const r = doorsOf(rel, src, parse(src, { modern: true }), m);
+  expect(r.doors.length).toBe(2);
+  expect(r.acts.map((a) => a.why.split(':')[0].split(' but')[0])).toEqual(['asks publish', 'asks blockPublish', 'a confirm Act with no owner', 'why= on an op Act']);
 });

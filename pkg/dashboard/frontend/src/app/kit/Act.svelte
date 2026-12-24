@@ -13,15 +13,18 @@
   import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
   import { may, actMay, canAct, type Want } from './acting.ts';
   import WhoCan from './WhoCan.svelte';
-  type ActWant = { act: string; owner?: string; phase?: string; by?: string };
+  // owner (R11-16): the team the object belongs to, required: '' says the page reads none, which a shared dashboard offers nobody
+  // off: why the object's state turns it off for everyone ('' when it applies), as canAct's off
+  type ActWant = { act: string; owner: string; phase?: string; by?: string; off?: string };
   // { op, owner }: an operation of the one registry (data/flows/ops.ts OPS), answered by canAct (reading: its owner is not
   // read yet, so nothing is offered until it is; off: why the object's state turns it off)
-  type OpWant = { op: string; owner: string; what?: string; reading?: boolean; off?: string; phase?: string; by?: string };
+  type OpWant = { op: string; owner: string; what?: string; reading?: boolean; off?: string; refused?: string; phase?: string; by?: string };
   type Props = Omit<HTMLButtonAttributes, 'disabled' | 'onclick' | 'children'> & { action: Want | ActWant | OpWant; why?: string; whyId?: string; whyShared?: boolean; busy?: boolean; href?: string; onclick?: (e: MouseEvent) => void; children: Snippet };
   let { action, why: own0 = '', whyId = '', whyShared = false, busy = false, href = '', onclick, children, ...rest }: Props = $props();
   const confirm = $derived(typeof action === 'object' && 'act' in action ? action : null);
   const opw = $derived(typeof action === 'object' && 'op' in action ? action : null);
-  const m = $derived(confirm ? actMay(confirm.act, confirm.owner ?? '', { phase: confirm.phase, by: confirm.by }) : opw ? canAct(opw.owner, opw.op, opw.what, { reading: opw.reading, off: opw.off, state: { phase: opw.phase, by: opw.by } }) : may(action as Want));
+  const m0 = $derived(confirm ? actMay(confirm.act, confirm.owner, { phase: confirm.phase, by: confirm.by }) : opw ? canAct(opw.owner, opw.op, opw.what, { reading: opw.reading, off: opw.off, refused: opw.refused, state: { phase: opw.phase, by: opw.by } }) : may(action as Want));
+  const m = $derived(confirm?.off && m0.allowed ? { ...m0, allowed: false, why: confirm.off, ask: '' as const } : m0);
   const owner = $derived(confirm ? m.who || confirm.owner || '' : opw ? m.who || opw.owner : typeof action === 'object' ? (action as Exclude<Want, 'local'>).owner : '');
   const asked = $derived(confirm || opw ? '' : typeof action === 'object' && (action as Exclude<Want, 'local'>).what ? `${(action as Exclude<Want, 'local'>).verb} ${(action as Exclude<Want, 'local'>).what}` : '');
   // the permission comes first: a person who may not act reads who can, never a form reason they cannot use

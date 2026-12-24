@@ -8,7 +8,7 @@
   import { actMay } from './acting.ts';
   import Act from './Act.svelte';
   import WhoCan from './WhoCan.svelte';
-  let { acts, primary = true, sm = false, owner = '' }: { acts: [string, string][]; primary?: boolean; sm?: boolean; owner?: string } = $props();
+  let { acts, primary = true, sm = false, owner }: { acts: [string, string][]; primary?: boolean; sm?: boolean; owner: string } = $props();
   const may = $derived(new Map(acts.map(([a]) => [a, actMay(a, owner)])));
   const off = $derived(acts.map(([a]) => may.get(a)!).find((m) => !m.allowed && !m.hidden));
   const why = $props.id();

@@ -27,7 +27,9 @@ const PEOPLE = ['', 'alice@example.com', 'pat@example.com'];
 const REVS = ['', 'r1', 'r2', 'r3'];
 type V = { name: string; scope: string; by?: string; v: number };
 const blankOf = (o: string, by: string): V => ({ name: o, scope: o, ...(by ? { by } : {}), v: 0 });
-const ident = (r: store.DraftRec<unknown>) => `${r.kind}|${store.identityOf(r)}|${String((r.value as V | null)?.by ?? '')}`;
+// the oracle's own identity, from the record's raw fields (never the store's identityOf or keyOf): kind, the object it edits,
+// the source it builds from and its author
+const ident = (r: Pick<store.DraftRec<unknown>, 'kind' | 'target' | 'source' | 'value'>) => `${r.kind}|${r.target.kind}|${r.target.name}|${r.source ?? ''}|${String((r.value as V | null)?.by ?? '')}`;
 
 describe('the draft store keeps its rules for any sequence of edits (RC46)', () => {
   for (let seed = 1; seed <= 40; seed++) it(`run ${seed}`, () => {
@@ -43,8 +45,8 @@ describe('the draft store keeps its rules for any sequence of edits (RC46)', () 
         // a save from a page: a third of them hold nothing but the start (a visit, an untouched prefill)
         const input = r() < 0.66;
         const value: V = input ? { ...blank, v: 1 + Math.floor(r() * 5) } : blank;
-        const had = store.read(kind, name), twins = store.all().filter((x) => x.kind === kind && store.identityOf(x) === store.identityOf({ target, source }) && String((x.value as V).by ?? '') === by);
-        store.save(kind, name, value, { rev, value: r() < 0.5 ? blank : null }, target, source, blank);
+        const had = store.read(kind, name), twins = target.name ? store.all().filter((x) => ident(x) === ident({ kind, target, source: source ?? '', value: { by } })) : [];
+        store.save(kind, name, value, { base: { rev, value: r() < 0.5 ? blank : null }, source: source ?? '', target, blank });
         if (!input && !had && !twins.length) expect(store.read(kind, name), `${at}: a save of the start alone keeps no draft`).toBeNull();
       } else if (op < 0.7) {
         // a publish of the object, through the one write path's effect
@@ -69,18 +71,17 @@ describe('the draft store keeps its rules for any sequence of edits (RC46)', () 
       expect(new Set(ids).size, `${at}: one draft per object and source: ${ids.join(', ')}`).toBe(ids.length);
       // a draft holds something other than its start, and its key names its object, source and revision
       for (const d of store.all()) {
-        expect(store.keyOf(d)).toBe(`${store.identityOf(d)}@${d.rev}`);
-        if (d.source) expect(store.keyOf(d)).toContain(`#${d.source}`);
+        expect(store.keyOf(d)).toBe(`${d.target.kind}:${d.target.name}${d.source ? `#${d.source}` : ''}@${d.rev}`);
       }
     }
   });
 
   it('a second page saving the same object and source under another name writes the first draft, never a twin', () => {
-    store.save('canvas', 'cv1', { scope: 'orders', by: 'alice', v: 1 }, { rev: 'r1' });
-    store.save('canvas', 'cv2', { scope: 'orders', by: 'alice', v: 2 }, { rev: 'r1' });
+    store.save('canvas', 'cv1', { scope: 'orders', by: 'alice', v: 1 }, { base: { rev: 'r1' }, source: '' });
+    store.save('canvas', 'cv2', { scope: 'orders', by: 'alice', v: 2 }, { base: { rev: 'r1' }, source: '' });
     expect(store.all().map((d) => [d.name, (d.value as V).v])).toEqual([['cv1', 2]]);
     // another person in this browser keeps their own (cold test 8 C3)
-    store.save('canvas', 'cv3', { scope: 'orders', by: 'pat', v: 3 }, { rev: 'r1' });
+    store.save('canvas', 'cv3', { scope: 'orders', by: 'pat', v: 3 }, { base: { rev: 'r1' }, source: '' });
     expect(store.all()).toHaveLength(2);
   });
 });

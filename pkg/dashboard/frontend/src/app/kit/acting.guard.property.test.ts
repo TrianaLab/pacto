@@ -6,7 +6,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Acts from './Acts.svelte';
-import { actMay, guardActs, canAct } from './acting.ts';
+import { actMay, guardActs, canAct, NO_OWNER_WHY } from './acting.ts';
 import { OPS, ACTS } from '../data/flows/ops.ts';
 import { session } from '../../lib/session.svelte.ts';
 import { api } from '../../lib/api.ts';
@@ -32,7 +32,9 @@ describe('the acting guard decides every data-act control (R9-05)', () => {
       guardActs(document);
       const m = actMay(id, owner);
       expect(b.disabled).toBe(!m.allowed);
-      if (!m.allowed) { expect(b.title).toBe(m.why); expect(m.why).toBeTruthy(); expect(['draft', 'access-request', 'contact']).toContain(m.ask); }
+      if (!m.allowed) { expect(b.title).toBe(m.why); expect(m.why).toBeTruthy(); if (m.why !== NO_OWNER_WHY) expect(['draft', 'access-request', 'contact']).toContain(m.ask); }
+      // R11-16: on a shared dashboard an act whose owner the page does not name is offered to nobody
+      if (!owner) expect(m.allowed, 'no owner, no enabled act').toBe(false);
       // view-only people act on nothing, whoever owns it
       if (who === 'val') expect(m.allowed).toBe(false);
       // a person whose access changes is given the control back

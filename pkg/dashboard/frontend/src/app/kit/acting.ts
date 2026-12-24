@@ -172,7 +172,18 @@ export function wantOf(id: string, plan: { owner?: string }): Want {
 }
 // actMay: the one permission result of a data-act control, before its dialog opens (owner: the team its plan will name,
 // when the page knows it). Acts and the acting guard render from it, so no confirm opens for a person it would refuse.
-export const actMay = (id: string, owner = '', state: OpState = {}): May => { const off = appliesTo(id, state); return off ? { allowed: false, why: off, who: '', ask: '', hidden: true } : may(wantOf(id, { owner })); };
+// R11-16 (RC02): one answer per person and object needs the object's owner. On a shared dashboard, where people's access
+// differs by team, a registered action whose owner the page does not name is not offered to anyone who may act at all: a
+// restricted person is never handed an enabled control the server would refuse (a view-only person still reads their own
+// denial and ask). A local dashboard acts as the one person running it, who may change everything.
+export const NO_OWNER_WHY = 'Pacto has not read which team owns it, so who may act on it is unknown: nothing is offered until it does.';
+export function actMay(id: string, owner: string, state: OpState = {}): May {
+  const off = appliesTo(id, state);
+  if (off) return { allowed: false, why: off, who: '', ask: '', hidden: true };
+  const want = wantOf(id, { owner });
+  const m = may(want);
+  return m.allowed && want !== 'local' && !owner && session.data?.mode === 'shared' ? { allowed: false, why: NO_OWNER_WHY, who: '', ask: '' } : m;
+}
 
 // ── canAct(): the one permission per person, object and operation (unified audit round 6, R6-01, RC02) ──
 // OP_VERB names the verb of every write operation (data/write.ts WRITE) and every Stage operation (data/stageOps.ts DAY2);
@@ -186,12 +197,17 @@ export { OP_VERB };
 // off (R9-05): why the object's state turns the operation off for everyone ('' when it applies: emergency access while
 // the setting is off, Restore with no backup): the permission comes first, so a person who may not act still reads who
 // can; one who may reads the state, and the control is disabled either way
-export function canAct(owner: string, op: string, what = 'it', o: { reading?: boolean; off?: string; state?: OpState } = {}): May {
+// refused (R11-16): the server's own answer for this person on this object (the hub's review of who approves members), which
+// the result carries like any refusal, so no page passes it around the permission as its own reason
+export function canAct(owner: string, op: string, what = 'it', o: { reading?: boolean; off?: string; refused?: string; state?: OpState } = {}): May {
   // R10-14: applicability comes before the permission: an operation the object's state does not take is hidden for everyone
   const na = appliesTo(op, o.state ?? {});
   if (na) return { allowed: false, why: na, who: '', ask: '', hidden: true };
   if (o.reading) return { allowed: false, why: `Pacto is reading who can act on ${what}.`, who: '', ask: '' };
-  const m = may({ owner, verb: OP_VERB[op] ?? 'operate', what });
+  const m0 = may({ owner, verb: OP_VERB[op] ?? 'operate', what });
+  // R11-16: an operation of no named owner is offered to nobody on a shared dashboard, as actMay
+  const m = m0.allowed && !owner && session.data?.mode === 'shared' ? { allowed: false, why: NO_OWNER_WHY, who: '', ask: '' as const } : m0;
+  if (m.allowed && o.refused) return { allowed: false, why: o.refused, who: m.who, ask: 'contact' };
   return m.allowed && o.off ? { allowed: false, why: o.off, who: m.who, ask: '' } : m;
 }
 

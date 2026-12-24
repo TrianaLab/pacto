@@ -115,7 +115,7 @@ export function cfLoad(goal: string): CfDraft {
 export const cfSource = (d: Pick<CfDraft, 'pick'>) => (d.pick ? `${d.pick.src}:${d.pick.id}` : '');
 // RC46 (R11-07): the empty start is the draft's blank, so a first save of the form as it opened (a step's address visited,
 // nothing typed) keeps no draft; cfKept says whether one is kept, so a page saves its edits only once the person input one
-export const cfSave = (d: CfDraft) => { drafts.save('wizard', d.goal, d, undefined, undefined, cfSource(d), cfNew(d.goal)); };
+export const cfSave = (d: CfDraft) => { drafts.save('wizard', d.goal, d, { base: { rev: '' }, source: cfSource(d), blank: cfNew(d.goal) }); };
 export const cfKept = (goal: string) => !!drafts.read('wizard', goal);
 // cfRepick: the draft once it is picked. The same source keeps every choice; another source is a new draft that keeps only
 // what the person chose apart from the source (the tab they picked in, the owner team): never the old source's adapter,
@@ -574,7 +574,7 @@ let edBase: EdDraft | null = null; // the published map the page last loaded, wh
 // edits as its base and the state already asked: a publish of ladder/platform-map clears it, an ask marks it asked
 const ED = ['platform-map', 'platform'] as const;
 const edRead = (): EdRec | null => { const r = drafts.read<EdDraft>(...ED); return r && Array.isArray(r.value?.envs) && Array.isArray(r.value?.ladders) ? { draft: r.value, ...(r.base ? { from: r.base } : {}), ...(r.asked ? { asked: r.asked } : {}) } : null; };
-const edWrite = (r: EdRec | null) => drafts.replace<EdDraft>(...ED, r ? { rev: r.from ? drafts.revOf(r.from) : '', value: r.draft, base: r.from ?? null, asked: r.asked ?? null } : null);
+const edWrite = (r: EdRec | null) => drafts.replace<EdDraft>(...ED, r ? { rev: r.from ? drafts.revOf(r.from) : '', value: r.draft, base: r.from ?? null, asked: r.asked ?? null, source: 'map' } : null);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 // Every edit draft d made on base from, carried onto base to: an environment or ladder it added, changed or deleted keeps
 // that edit, the rest follow to, and the overlays only an edit sets (availability, the lifetime cap, gate blocks) stay.
@@ -628,7 +628,7 @@ export function edNewLadder(x: EdDraft): string {
 const CODE = ['platform-map-code', 'platform'] as const;
 export const edSave = (d: EdDraft | null) => { const r = edRead(); edWrite(d ? { draft: d, from: r?.from ?? edBase ?? d, ...(r?.asked ? { asked: r.asked } : {}) } : null); drafts.clear(...CODE); };
 export const edCode = (): string | null => drafts.read<string>(...CODE)?.value ?? null;
-export const edSaveCode = (v: string | null) => { if (v == null) drafts.clear(...CODE); else drafts.save(...CODE, v); };
+export const edSaveCode = (v: string | null) => { if (v == null) drafts.clear(...CODE); else drafts.save(...CODE, v, { base: { rev: '' }, source: 'code' }); };
 // One offering's availability in one environment, in the shared platform map draft (#600 M15l D10): the Build map's
 // station Add, the offering page and the create flow's step 3 all edit it through here, and the Build unsaved changes bar reviews
 // and publishes it with the rest of the draft. have is what the environment offers now; null (unknown) changes nothing,
@@ -935,6 +935,17 @@ export async function readSettingsDecl(): Promise<SetDecl> {
   return { schema: (g?.inputSchema as SetDecl['schema']) ?? null, history: l?.blocks ?? [], write: c?.settingsWrite === true, agents: a ? a.blocks ?? [] : null };
 }
 
+// breakGlassOff (R9-05, RC02): why Emergency access is off for everyone, read from the newest settings version ('' while it
+// is on, or when no version sets it and the chart default is unknown here): the Stage's Emergency access send carries it
+// as its off, so it is disabled with this reason before it is pressed, never refused after
+const BG = 'delivery.breakGlass.enabled';
+export const BREAK_GLASS_OFF = 'Emergency access is off in Settings: a person on team platform turns it on before anyone can ask for it.';
+export const breakGlassOff = (): Promise<string> => cached('settings:breakglass', async () => {
+  const l = await soft(api.blockList({ kind: 'settings', pageSize: 1 }));
+  const v = l?.blocks?.[0] ? (l.blocks[0].values as Record<string, unknown> | undefined) : undefined;
+  const on = BG.split('.').reduce<unknown>((at, k) => (at && typeof at === 'object' ? (at as Record<string, unknown>)[k] : undefined), v);
+  return on === false ? BREAK_GLASS_OFF : '';
+});
 // The settings-rollback (Roll back to version N): the confirm plans that version's values as the next signed
 // settings version through the kernel (a refusal shows on the confirm), and confirming publishes the plan it showed.
 let setActs = false;

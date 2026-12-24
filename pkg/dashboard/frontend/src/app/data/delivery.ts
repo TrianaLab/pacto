@@ -71,3 +71,5 @@ export const planFailed = <V extends { result?: string }>(p: { verdicts?: readon
 export const waitingAt = (toks: readonly { k?: number; at?: string; from?: string | null; lad?: string | null }[], k: number | undefined, own: readonly { id: string }[], lid: string, a: string) =>
   toks.filter((t) => t.k === k && t.at === 'c' && t.from === a && (t.lad === lid || (lid === own[0]?.id && !own.some((o) => o.id === t.lad)))).length;
 export const waitingOnStep = (toks: readonly { k?: number; at?: string; from?: string | null }[], k: number | undefined, a: string) => toks.filter((t) => t.k === k && t.at === 'c' && t.from === a).length;
+// R9-05: whether Emergency access is off in the newest settings version (its send's off)
+export { breakGlassOff } from './api/arrives.ts';

@@ -33,7 +33,7 @@
   import { envName } from '../../data/envName.svelte.ts';
   import { whyText } from '../../data/errors.ts';
   import { NOTHING_TO_UNDO } from '../../kit/vocab.ts';
-  import { readEnvironments } from '../../data/delivery.ts';
+  import { readEnvironments, breakGlassOff } from '../../data/delivery.ts';
   // opsGroup and opDialog: the governed day-2 operations of a service in one environment, with its
   // fields (replicas, revert time, snapshot, point in time, duration, reason). Pause, Resume and Restore are delivery
   // operations: the dialog asks the server for the plan on the service's Stage (delivery-plan), shows its verdicts, and
@@ -218,7 +218,12 @@
   const ap = $derived(plan ?? (approval?.key === apKey ? approval : null));
   const teams = $derived(ap ? teamsOf(ap.floor?.owners, ap.question) : opOwner ? [opOwner] : []);
   // cold test 14 C8: a check only a person can clear (a restore that replaces data) asks a person too, as the toast says
-  const asks = (o: Op) => (ap ? !!(ap.floor?.human || ap.question || planHeld(plan)) : agent || o[0] === 'break-glass');
+  // R9-05: an agent's request and an emergency access always wait for a person, before and after a plan (a sent one's plan
+  // never weakens the approver line to "nobody else approves")
+  const asks = (o: Op) => agent || o[0] === 'break-glass' || (ap ? !!(ap.floor?.human || ap.question || planHeld(plan)) : false);
+  // R9-05 (RC02): Emergency access while the setting is off is off for everyone: its send carries why, so it is disabled up front
+  let bgOff = $state('');
+  $effect(() => { let on = true; void breakGlassOff().then((w) => { if (on) bgOff = w; }); return () => { on = false; }; });
   // why the approval could not be read yet, in words: never "checking" forever (cold test 14 C8)
   let apWhy = $state('');
   // R8-11 (RC02): a request nobody else may approve would wait for ever: the send is off, with the reason beside it, read
@@ -443,7 +448,7 @@
   {#if fail}<p class="callout warn" role="alert">{fail}</p>{/if}
   {#if ap && asks(op) && level !== 'observe'}<div class="callout" data-must-approve><p>Before it runs, {approvalLine(teams, { agent })}. Sending it puts it in their To decide.</p><Approvers {teams} {me} /></div>{/if}
   <details class="md"><summary>Code</summary><pre class="code">{cmdOf(op)}</pre></details>
-  <div class="actions dlg-foot">{#if level !== 'observe'}<Act action={{ op: op[0], owner: opOwner, what: svc, reading: !ownerProp && !ownerRead }} class="btn primary" {busy} whyId="ops-why" whyShared why={looked && blocked ? blocked : nobody(op) || (!blocked && op[0] === 'restore' && choice && !choice.from ? choice.why || 'Pick a backup first.' : '') || (op[0] === 'restore' && f.from === 'pitr' && box ? rv.refusal(new Date(f.pitr)) || '' : '')} onclick={() => op && go(op)}>{actLabel(op)}</Act>{#if looked && blocked}<span class="more" id="ops-why" data-why-disabled>{blocked}</span>{:else if nobody(op)}<span class="more" id="ops-why" data-why-disabled data-nobody-approves>{nobody(op)}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" id="ops-why" data-why-disabled>{choice.why}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
+  <div class="actions dlg-foot">{#if level !== 'observe'}<Act action={{ op: op[0], owner: opOwner, what: svc, reading: !ownerProp && !ownerRead, off: (op[0] === 'break-glass' ? bgOff : '') || (looked && blocked ? blocked : nobody(op) || (!blocked && op[0] === 'restore' && choice && !choice.from ? choice.why || 'Pick a backup first.' : '') || (op[0] === 'restore' && f.from === 'pitr' && box ? rv.refusal(new Date(f.pitr)) || '' : '')) }} class="btn primary" {busy} whyId="ops-why" whyShared onclick={() => op && go(op)}>{actLabel(op)}</Act>{#if !permOf(op[0]).allowed}<!-- the permission comes first: Act says who can act -->{:else if op[0] === 'break-glass' && bgOff}<span class="more" id="ops-why" data-why-disabled data-bg-off>{bgOff}</span>{:else if looked && blocked}<span class="more" id="ops-why" data-why-disabled>{blocked}</span>{:else if nobody(op)}<span class="more" id="ops-why" data-why-disabled data-nobody-approves>{nobody(op)}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" id="ops-why" data-why-disabled>{choice.why}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
 {/if}{/snippet}
 
 <!-- audit r3 W17: no card titled Operations with nothing to operate: a service Pacto sees no Stage of draws none -->

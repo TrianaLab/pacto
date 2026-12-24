@@ -3006,6 +3006,8 @@ export interface components {
             notPublishable?: string;
             /** @description For a new service started from a golden path: the golden path's name */
             origin?: string;
+            /** @description The team that owns the object the draft changes: the owner the change names, else the published service's team, else platform for every platform kind. Absent for a service Pacto reads no owner of. Every Review and publish and Withdraw asks the one permission check of this owner */
+            owner?: string;
             /** @description The values the draft sets, by dotted path: what a page reopening the change starts from, so its dialog shows the pending values */
             set?: {
                 [key: string]: unknown;

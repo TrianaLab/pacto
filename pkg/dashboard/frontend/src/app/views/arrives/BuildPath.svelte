@@ -1,5 +1,6 @@
 <script lang="ts">
   import Empty from '../../kit/Empty.svelte';
+  import Act from '../../kit/Act.svelte';
   import { figAttrs } from '../../data/figures.ts';
   import { EMPTY, availNone } from '../../data/flows/words.ts';
   import { listOf, fact } from '../../data/facts.registry.ts';
@@ -99,7 +100,7 @@
 {#if proposed}<p class="callout info" data-bk-proposed="1">The installation ladder {proposed.names} is proposed. <a href={proposed.href}>Open its decision</a></p>{/if}
 {#if !actor().agent && !mayChange(PLATFORM)}<p class="callout warn" data-view-only>View only: team platform publishes the path to production. An edit here stays a draft you can ask them to publish.</p>{/if}
 <p class="purpose" data-bk-def="1">Environments are where services run. A {LEXICON.ladder[0]} is the order a change moves through them. Gates must pass on each step. A Stage is one service in one environment.</p>
-<p class="more bk-plane" data-bk-plane="1">Also on the platform: <a href={BUILD_GOALS.source[1]} data-bk-plane-go="source">Connect a data source</a> · <a href={BUILD_GOALS.cluster[1]} data-bk-plane-go="cluster">Add a cluster</a> · <a href={BUILD_GOALS.agent[1]} data-bk-plane-go="agent">Agent permissions</a></p>
+<p class="more bk-plane" data-bk-plane="1">Also on the platform: <Act action={{ owner: PLATFORM, verb: 'create', what: 'a data source' }} href={BUILD_GOALS.source[1]} data-bk-plane-go="source">Connect a data source</Act> · <Act action={{ owner: PLATFORM, verb: 'create', what: 'a cluster' }} href={BUILD_GOALS.cluster[1]} data-bk-plane-go="cluster">Add a cluster</Act> · <Act action={{ owner: PLATFORM, verb: 'grant', what: 'agent permissions' }} href={BUILD_GOALS.agent[1]} data-bk-plane-go="agent">Agent permissions</Act></p>
 
 {#if !map || !M}<div class="empty"><b>Pacto could not read the environments</b>The map is unknown, not empty.</div>
 {:else if !M.rungs.length}<Empty title={EMPTY.envs.title} why={EMPTY.envs.why} act={{ label: 'New environment', href: mFHref('new:env') }} />

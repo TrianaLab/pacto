@@ -61,20 +61,24 @@ const linkOf = (r: DraftRec<unknown> | null) => (r?.proposal ? { proposal: r.pro
 // a wizard, a step's address or an editor prefilled with what is published keeps no draft.
 // twin (RC46, R10-07): a save under another name for the same object and source writes the draft that already holds them,
 // so one object and source is one draft, never two
-export function save<T>(kind: string, name0: string, edit: T, base: { rev: string; value?: T | null } = { rev: '' }, target: Target = DRAFT_KINDS[kind]?.(name0, edit) ?? { kind, name: name0 }, source?: string, blank?: T): DraftRec<T> {
+// SaveOpts (RC46): every save names the published base it edits and the source it builds from, required by the type, so no
+// caller keeps a draft that is not keyed to object, source and base (keyed.property.test.ts reads every call site)
+export type SaveOpts<T> = { base: { rev: string; value?: T | null }; source: string; target?: Target; blank?: T };
+export function save<T>(kind: string, name0: string, edit: T, o: SaveOpts<T>): DraftRec<T> {
+  const { base, source, blank } = o;
+  const target = o.target ?? DRAFT_KINDS[kind]?.(name0, edit) ?? { kind, name: name0 };
   // R9-06 (RC75): a draft is plain data from the moment it is kept (data/plain.ts), never the page's reactive state
   const value = plain(edit);
-  // the source the draft keeps: a save naming none keeps the stored one's, so the twin is looked for under that source
-  const name = twinOf(kind, name0, target, source ?? read(kind, name0)?.source, value)?.name ?? name0;
+  const name = twinOf(kind, name0, target, source, value)?.name ?? name0;
   const stored = read<T>(kind, name);
   if (!stored && revOf(value) === revOf(plain(base.value ?? blank ?? null))) return { kind, name, target, rev: base.rev, base: plain(base.value) ?? null, value, asked: null, at: Date.now() };
   // R9-10 (RC46): a draft is keyed to object, source and base revision: another source is another draft
-  const was = stored && (source === undefined || (stored.source ?? '') === source) ? stored : null;
+  const was = stored && (stored.source ?? '') === source ? stored : null;
   // R7-09 (RC46): a page still holding what was just sent (a wizard's state, a builder's canvas) saving it again does not
   // bring it back: the proposal holds it, so no bar or wizard offers to send it a second time. An edit after it is new.
   const s = sentOf(target);
   if (!was && s && s.kind === kind && s.name === name && s.hash === revOf(value)) return { kind, name, target, rev: base.rev, base: null, value, asked: value, at: Date.now(), createdAt: s.at, proposal: s.proposal, proposedAt: s.at };
-  const r: DraftRec<T> = { kind, name, target, rev: was?.rev ?? base.rev, base: was ? was.base : plain(base.value) ?? null, value, asked: was?.asked ?? null, at: Date.now(), createdAt: was?.createdAt ?? was?.at ?? Date.now(), ...linkOf(was), ...(source !== undefined ? { source } : stored?.source !== undefined ? { source: stored.source } : {}) };
+  const r: DraftRec<T> = { kind, name, target, rev: was?.rev ?? base.rev, base: was ? was.base : plain(base.value) ?? null, value, asked: was?.asked ?? null, at: Date.now(), createdAt: was?.createdAt ?? was?.at ?? Date.now(), ...linkOf(was), source };
   put(r, kind, name);
   return r;
 }
@@ -205,9 +209,10 @@ function twinOf(kind: string, name: string, target: Target, source: string | und
 export const mine = (r: Pick<DraftRec<unknown>, 'target'>, obj: Target) => r.target.kind === obj.kind && r.target.name === obj.name;
 onWritten((op, obj, res) => heard(op, obj, String((res as { id?: string } | null)?.id ?? '')));
 // replace: a draft written whole (its base and ask as well), for a store that edits all three at once (the platform map)
-export function replace<T>(kind: string, name0: string, r: { rev: string; value: T; base: T | null; asked: T | null } | null): void {
+// source (RC46): what it builds from, as save's: required, so the draft is keyed to object, source and base
+export function replace<T>(kind: string, name0: string, r: { rev: string; value: T; base: T | null; asked: T | null; source: string } | null): void {
   if (!r) return clear(kind, name0);
-  const name = twinOf(kind, name0, DRAFT_KINDS[kind]?.(name0, r.value) ?? { kind, name: name0 }, read(kind, name0)?.source, r.value)?.name ?? name0;
+  const name = twinOf(kind, name0, DRAFT_KINDS[kind]?.(name0, r.value) ?? { kind, name: name0 }, r.source, r.value)?.name ?? name0;
   const was = read<T>(kind, name);
   put({ kind, name, target: DRAFT_KINDS[kind]?.(name, r.value) ?? was?.target ?? { kind, name }, ...linkOf(was), ...plain(r), at: Date.now() }, kind, name);
 }

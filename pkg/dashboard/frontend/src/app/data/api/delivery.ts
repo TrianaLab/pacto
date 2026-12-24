@@ -58,6 +58,9 @@ export type Tok = {
   pv: [string, string][]; ns: string; name: string;
   // on its own: how far along its ladder it goes with no person (-1: not even the first), and the next step up to ask
   reach: number; step: { id: string; label: string } | null;
+  // owner (R11-16, RC02): the team the service belongs to, as the read names it ('' when none does): its acts ask the one
+  // permission result of it
+  owner?: string;
   // what keeps that next Stage from the next level, said before any step is offered (the autonomy read's blockers)
   stops?: string[];
   // the drill that explains a hold a finding causes (a gate that reads one), opened by Why?
@@ -68,7 +71,7 @@ export type Tok = {
 // owner: who it is for (its declared owner team, else who signed it); canvas: a preview's way back to the canvas, '' for any other
 export type Temp = { name: string; service: string; expires: string; expired: boolean; st: 'running' | 'expired'; owner: string; canvas: string };
 // stage: the Stage page of a decision's service in the environment it moves into, when the environments read places it
-export type NeedsYou = { key: string; title: string; ev: string; acts: [string, string][]; href: string; held: boolean; svc?: string; stage?: string };
+export type NeedsYou = { key: string; title: string; ev: string; acts: [string, string][]; href: string; held: boolean; svc?: string; stage?: string; owner?: string };
 const isPromote = (type?: string) => type === 'delivery.pacto.trianalab.io/promote';
 export type DlvModel = {
   asOf: string; completeness: string; flat: boolean; rungs: Rung[]; ladders: Ladder[]; temp: Temp[]; toks: Tok[];
@@ -246,7 +249,7 @@ export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine:
     return {
       id: `${m.service}@${m.version || m.name}`, svc: m.service, ver: m.version ?? '', st, why: st === 'waiting' ? `waits for ${mine.has(key) ? 'you' : 'a person'} at the gate` : m.reason || (st === 'running' ? 'verifying' : `promoting to ${m.environment}`),
       k: idx.get(m.environment)!, at: st === 'running' || !from ? 'n' : 'c', from, lad: lad?.id ?? '', pi, prog: m.progress ? { done: m.progress.done, total: m.progress.total } : undefined,
-      you: mine.has(key), key, href: decisionHref(m.namespace, m.name), pv, ns: m.namespace, name: m.name,
+      you: mine.has(key), key, href: decisionHref(m.namespace, m.name), pv, ns: m.namespace, name: m.name, owner: (heldNow().find((h) => h.namespace === m.namespace && h.name === m.name)?.owners?.[0] ?? '').replace(/^team-/, ''),
       ...(lad ? reachOf(m.service, lad.path, rows, proposals) : { reach: -1, step: null }),
     };
   });
@@ -292,6 +295,7 @@ export function needsOf(held: Held[]): NeedsYou[] {
     ev: [h.question, h.reason].filter(Boolean).join(' ') || 'waits for your decision', held: false, href: decisionHref(h.namespace, h.name), svc: h.service,
     stage: h.service && envAt.has(opKey(h.namespace, h.name)) ? `#/stages/${encodeURIComponent(h.service)}/${encodeURIComponent(envAt.get(opKey(h.namespace, h.name))!)}` : '',
     acts: [[`approve:${opKey(h.namespace, h.name)}`, 'Approve'], ...(isRaise(h.type) ? [] : [[`hold:${opKey(h.namespace, h.name)}`, 'Reject'] as [string, string]])],
+    owner: (h.owners?.[0] ?? '').replace(/^team-/, ''),
   }));
 }
 
@@ -311,7 +315,7 @@ export function heldToks(errored: Held[], rungs: Rung[], ladders: Ladder[], rows
     const env = envOfHeld(h); const k = idx.get(env); if (k == null) return [];
     const lad = ladders.find((l) => l.path.includes(env)); const pi = lad ? lad.path.indexOf(env) : -1;
     return [{ id: `${h.service || h.stage}@${h.toVersion || h.name}`, svc: h.service || h.stage, ver: h.toVersion ?? '', st: 'held', g: 'err', why: `failed: ${h.reason || 'its operation errored'}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
-      you: false, key: opKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name), pv: [['Why', h.reason || 'its operation errored, so the Stage stays frozen'], ['Stage', h.stage], ['Environment', env]], ns: h.namespace, name: h.name,
+      you: false, owner: (h.owners?.[0] ?? '').replace(/^team-/, ''), key: opKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name), pv: [['Why', h.reason || 'its operation errored, so the Stage stays frozen'], ['Stage', h.stage], ['Environment', env]], ns: h.namespace, name: h.name,
       ...(lad && h.service ? reachOf(h.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
 }
@@ -397,7 +401,7 @@ export function tempOf(env: Env): Temp[] {
 export function ladderNeed(l: DeliveryInbox['ladder'] | undefined): NeedsYou | null {
   if (!l?.canConfirm || !l.proposal?.length || l.unread) return null;
   const names = l.proposal.map((r) => r.name).join(', ');
-  return { key: `ladder:${l.proposalDigest}`, title: `${names}: a new environment to add`, ev: `Proposed from ${l.proposal.map((r) => r.source).join('; ')}. One signed confirmation adds it.`, acts: [[`ladder:${l.proposalDigest}`, 'Approve']], href: ladderHrefOf(l), held: false };
+  return { key: `ladder:${l.proposalDigest}`, title: `${names}: a new environment to add`, ev: `Proposed from ${l.proposal.map((r) => r.source).join('; ')}. One signed confirmation adds it.`, acts: [[`ladder:${l.proposalDigest}`, 'Approve']], href: ladderHrefOf(l), held: false, owner: 'platform' };
 }
 let ladderProposal: DeliveryInbox['ladder'] | undefined;
 
@@ -611,7 +615,10 @@ export type DecisionM = {
   st: 'waiting' | 'done' | 'failed' | 'moving'; status: string; why: string; waits?: string; where: Station[]; plan: string[]; impact: string;
   // asked: who approves a change this reader may not decide, from the approval rule (approvalRule.ts), for its Approvers line
   asked?: { teams: string[]; line: string; me: string };
-  facts: [string, string][]; checks?: Check[]; count?: CheckCount; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; withdrawn: boolean; op: NonNullable<DeliveryOperation['operation']> | null;
+  facts: [string, string][]; checks?: Check[]; count?: CheckCount; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; withdrawn: boolean;
+  // phase: the operation's state as the server reads it; by: 'pacto' when Pacto proposed it itself (R11-16: the applicability
+  // rule of Withdraw, kit/acting.ts APPLIES, reads both where Withdraw is drawn)
+  phase?: string; by?: string; op: NonNullable<DeliveryOperation['operation']> | null;
   // the page's own Code view and command when it reads no Operation (the installation ladder's proposal)
   code?: CodeSpec; cmd?: string;
   // the change page that reads who breaks (fleet-impact), when the plan names the versions it moves between

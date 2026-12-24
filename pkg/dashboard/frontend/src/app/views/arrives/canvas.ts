@@ -728,7 +728,7 @@ export const saveCanvas = (c: Canvas | null, undo: readonly string[] = []): stri
   if (!c) return '';
   let seq = id('s');
   const cid = c.id ?? `${c.env}\n${c.scope ?? ''}`;
-  if (pendingOf(c) && !c.untouched) store.replace('canvas', cid, { rev: c.rev ?? '', value: { ...c, id: cid, seq, ...(undo.length ? { undo: undo.slice(-20) } : {}) }, base: null, asked: null });
+  if (pendingOf(c) && !c.untouched) store.replace('canvas', cid, { rev: c.rev ?? '', value: { ...c, id: cid, seq, ...(undo.length ? { undo: undo.slice(-20) } : {}) }, base: null, asked: null, source: sourceOf(c.nodes.find((n) => n.name === c.scope)?.start) });
   else { store.clear('canvas', cid); seq = ''; } // nothing kept (a door's untouched start): no stamp, so no other tab can be said to have moved it
   // storage off: the draft lives in the page, with no stamp
   return seqOf(cid) === seq ? seq : '';

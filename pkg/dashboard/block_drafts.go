@@ -98,6 +98,7 @@ type BlockDraftView struct {
 	Fields         []string       `json:"fields,omitempty" doc:"The fields the draft changes, by dotted path, sorted: what its title says it changes"`
 	Set            map[string]any `json:"set,omitempty" doc:"The values the draft sets, by dotted path: what a page reopening the change starts from, so its dialog shows the pending values"`
 	NotPublishable string         `json:"notPublishable,omitempty" doc:"Why you may not publish this draft, in words: you planned it yourself, or you may not publish this block. Absent when you may, or when this dashboard publishes nothing"`
+	Owner          string         `json:"owner,omitempty" doc:"The team that owns the object the draft changes: the owner the change names, else the published service's team, else platform for every platform kind. Absent for a service Pacto reads no owner of. Every Review and publish and Withdraw asks the one permission check of this owner"`
 	Joined         string         `json:"joined,omitempty" doc:"On an ask: the id of your open draft on the same block this change joined, which now holds both changes (the same id on a store that replaces a draft in place; else that draft is closed and this one holds both)"`
 	CreatedAt      time.Time      `json:"createdAt"`
 	ExpiresAt      time.Time      `json:"expiresAt" doc:"After it the draft is no longer pending"`
@@ -149,7 +150,21 @@ func draftView(d blockdraft.Draft) BlockDraftView {
 	c.Kind = d.Kind
 	kind, origin := objectOf(c)
 	return BlockDraftView{ID: d.ID, Kind: string(kind), Origin: origin, Name: d.Name, Author: d.Author, AuthorSource: d.AuthorSource, ActorClass: d.ActorClass,
-		IntentDigest: d.IntentDigest, BaseDigest: d.BaseDigest, Fields: changedFields(d.Change), Set: setOf(d.Change), CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt}
+		IntentDigest: d.IntentDigest, BaseDigest: d.BaseDigest, Fields: changedFields(d.Change), Set: setOf(d.Change), CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt,
+		Owner: draftOwner(c, kind)}
+}
+
+// draftOwner is the team that owns what change c of kind makes: the owner
+// it names, else platform for every platform kind; a service's is read from
+// the fleet by the listing (serviceOwners), "" until then.
+func draftOwner(c block.Change, kind block.Kind) string {
+	if c.Owner != "" {
+		return strings.TrimPrefix(c.Owner, "team-")
+	}
+	if kind == block.KindService {
+		return ""
+	}
+	return "platform"
 }
 
 // setOf is the values change c sets by dotted path, nil when it sets none.
@@ -513,8 +528,15 @@ func (s *Server) blockDrafts(ctx context.Context, st BlockDrafts, in *blockDraft
 		}
 	}
 	page, next := blockdraft.Page(seen, after, limit)
+	var owners map[string]string
 	for _, d := range page {
 		v := draftView(d)
+		if v.Owner == "" && v.Kind == string(block.KindService) {
+			if owners == nil {
+				owners = s.serviceOwners(ctx)
+			}
+			v.Owner = strings.TrimPrefix(owners[d.Name], "team-")
+		}
 		if s.opts.BlockWrites != nil {
 			v.NotPublishable = notPublishable(s.mayPublishDraft(ctx, d))
 		}

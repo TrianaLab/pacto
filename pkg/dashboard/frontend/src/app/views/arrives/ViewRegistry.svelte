@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Act from '../../kit/Act.svelte';
+  import { PLATFORM } from '../../../lib/session.svelte.ts';
   import { hrefFor } from '../../router.ts';
   import { figAttrs } from '../../data/figures.ts';
   import Empty from '../../kit/Empty.svelte';
@@ -49,7 +51,7 @@
     steps: ['Read the registry index with pacto_fleet_audit.', 'Name each registry Pacto could not read and why: its events are unknown, never none.'] });
 </script>
 
-<Crumb parts={[['Build', '#/build'], ['Where your platform lives']]} /><PageHeader title="Where your platform lives" {n} asOf={registry?.asOf || undefined} ask={spec} {dels}>{#snippet actions()}<a class="btn" href={cfHref('catalog', 1)} data-cat-import="catalog">Import a catalog</a><ShareCatalog auto={route?.query.get('share') === '1'} />{/snippet}</PageHeader>
+<Crumb parts={[['Build', '#/build'], ['Where your platform lives']]} /><PageHeader title="Where your platform lives" {n} asOf={registry?.asOf || undefined} ask={spec} {dels}>{#snippet actions()}<Act action={{ owner: PLATFORM, verb: 'create', what: 'a catalog' }} class="btn" href={cfHref('catalog', 1)} data-cat-import="catalog">Import a catalog</Act><ShareCatalog auto={route?.query.get('share') === '1'} />{/snippet}</PageHeader>
 <p class="purpose">Every signed artifact in your registry.</p>
 <Fig question="What is in your registry?" answer="One repository per kind of artifact. Versions are signed; records and evidence attach as referrers." key={false}>
   {#if registry}<div class="flow regflow">{#each regs as r (r.registry)}{@const rs = registryState(r)}<Station name={r.registry} sub={rs.sub} state={rs.tone} />{:else}<Empty title={EMPTY.registry.title} why={EMPTY.registry.why} act={{ label: 'Connect a registry', href: hrefFor('/sources/connect', { kind: 'oci', step: 2 }) }} />{/each}

@@ -4,6 +4,7 @@
 // golden path, interface, adapter or new service a person sent from a Build page, so a proposal sent from Offer something
 // is never missing from Build's Pending drafts while the offering page lists it.
 import { readDrafts, draftHref, draftKindsAt, draftTitle, draftCredit, draftChanges, isFiled } from '../api/drafts.ts';
+import { draftOwner } from '../draftWords.ts';
 import { cached } from '../core.ts';
 import { cfHref } from '../api/arrives.ts';
 import * as store from '../draftStore.ts';
@@ -13,7 +14,7 @@ import type { BlockDraftList } from '../../../lib/api.ts';
 import type { Fact } from '../factRegistry.ts';
 import { hrefFor } from '../../router.ts';
 
-export { draftTitle, draftCredit, draftChanges, draftHref, readDrafts, isFiled };
+export { draftTitle, draftCredit, draftChanges, draftHref, readDrafts, isFiled, draftOwner };
 export type PendingDraft = NonNullable<BlockDraftList['drafts']>[number];
 export const readPending = (): Promise<BlockDraftList | null> => cached('drafts:pending', readDrafts);
 

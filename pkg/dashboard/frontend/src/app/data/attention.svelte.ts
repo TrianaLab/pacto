@@ -19,10 +19,10 @@ import { itemHref, findingName } from './api/findings.ts';
 import { plural, decisionHref, andList, askedToFix } from '../kit/kit.ts';
 import { toast } from '../ui.svelte.ts';
 import { GATE_ID } from '../kit/vocab.ts';
-import { draftTitle } from './draftWords.ts';
+import { draftTitle, draftOwner } from './draftWords.ts';
 import { opAsk } from '../kit/human.ts';
 import { possessive } from '../kit/words.ts';
-import { viewOnly } from '../../lib/session.svelte.ts';
+import { viewOnly, PLATFORM } from '../../lib/session.svelte.ts';
 import { scope, ownerKey } from '../kit/scope.ts';
 import { teamSaid } from './api/identity.ts';
 
@@ -38,6 +38,9 @@ export type AttItem = {
   op?: string;
   // the item's buttons: data-act id and label, the primary first; none when this person may not act on it
   acts: [string, string][];
+  // owner: the team the acts' object belongs to, which every act asks the one permission result of (R11-16, RC02); absent
+  // when Pacto reads none, and an act with no owner is not offered on a shared dashboard (kit/acting.ts actMay)
+  owner?: string;
   // a Decide item's version and environment: '2.2.0 is waiting for you at prod'; newer: the newer version of the same
   // service also waiting, which replaces this one (r4 C1)
   ver?: string; env?: string; newer?: string;
@@ -76,7 +79,7 @@ export type AttInput = {
   waits: (Waits & { why: string; href: string })[];
   // promotions and other changes waiting for a person: the scope's and the signed-in person's own
   decisions: WaitingDecision[];
-  drafts: { key: string; title: string; why: string; href: string; acts: [string, string][] }[];
+  drafts: { key: string; title: string; why: string; href: string; acts: [string, string][]; owner?: string }[];
   extra?: AttItem[];
   // what the previews the signed-in person asked for ask of them (previewTodo.ts)
   previews?: AttItem[];
@@ -305,7 +308,7 @@ export function draftsOf(l: BlockDraftList | null, hrefOf: (d: Draft) => string)
   return (l?.drafts ?? []).filter((d) => !d.notPublishable).map((d) => ({
     key: `draft:${d.id}`, title: `${d.actorClass === 'agent' ? `Review ${possessive(actorWord(d.author).replace(/ \(agent\)$/, ''))} draft` : 'Sign off'}: ${draftTitle(d)}`,
     why: `Planned by ${actorWord(d.author)}; nothing is applied until a person publishes it`, href: hrefOf(d),
-    acts: [[`draft-publish:${d.id}`, 'Review and publish'], [`draft-withdraw:${d.id}`, 'Withdraw']] as [string, string][],
+    acts: [[`draft-publish:${d.id}`, 'Review and publish'], [`draft-withdraw:${d.id}`, 'Withdraw']] as [string, string][], owner: draftOwner(d),
   }));
 }
 
@@ -349,7 +352,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     decisions: decisionsOf(raw?.inflight ?? null, own ? raw?.inbox ?? null : null, (ns, st) => raw?.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? ''),
     drafts: draftsOf(drafts, draftHref),
     extra: raw?.inbox?.ladder?.canConfirm && raw.inbox.ladder.proposal?.length && !raw.inbox.ladder.unread
-      ? [{ key: `ladder:${raw.inbox.ladder.proposalDigest}`, group: 'review', svc: '', title: `Confirm the new environment ${raw.inbox.ladder.proposal.map((r) => r.name).join(', ')}`, why: 'One signed confirmation adds it', href: '#/delivery', acts: [[`ladder:${raw.inbox.ladder.proposalDigest}`, 'Confirm']] }] : [],
+      ? [{ key: `ladder:${raw.inbox.ladder.proposalDigest}`, group: 'review', svc: '', title: `Confirm the new environment ${raw.inbox.ladder.proposal.map((r) => r.name).join(', ')}`, why: 'One signed confirmation adds it', href: '#/delivery', acts: [[`ladder:${raw.inbox.ladder.proposalDigest}`, 'Confirm']], owner: PLATFORM }] : [],
     previews,
     ciGap: gap ? { n: gap.total ?? 0, names: (gap.entities ?? []).map((e) => e.label || e.key) } : null,
     // R4-09 (RC60): the decisions are known only when the inbox and the changes on their way both answered
@@ -360,13 +363,24 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
   };
 }
 
-// waitsInToDecide (R11-16, RC02): whether a decision is in To decide, read from the attention query itself (the fleet's
-// answer, as an approver of any team reads it), so "it already waits on their Home" is said only of an item that is there:
-// a paused, stopped, replaced or concluded decision is in nobody's To decide, and no sentence claims it is. The reader's own
-// role (view-only, an agent) does not hide it: the question is about the approvers' Home, not the reader's.
-export async function waitsInToDecide(key: string): Promise<boolean> {
-  const i = await readInput({ scope: 'fleet' }, '');
-  return !!attentionOf({ ...i, agent: false, viewOnly: false, empty: false, acted: new Set(att.acted), sending: att.sending })?.decide.some((x) => x.key === key && counted(x));
+// waitsInToDecide (R11-16, RC02): whether a decision is in the To decide of the teams asked to approve it, read from each
+// team's own attention result: the decisions of that team's scope (the same delivery read and decisionsOf its Home draws,
+// cached per snapshot and shared with that team's page), through attentionOf as an approver of that team reads it (a
+// person, not view-only). The reader's inbox, agent flag and view-only state never enter: the question is the approvers'
+// Home, not the reader's. A paused, stopped, replaced or concluded decision is in no team's To decide, and no sentence
+// claims it is. Only the asked teams' delivery reads are made: no fleet-wide attention or entity read.
+export async function decideOfTeam(team: string): Promise<AttItem[]> {
+  const { readRaw, DLV_PART } = await import('./api/delivery.ts');
+  const raw = await soft(readRaw({ scope: 'teams', teams: ownerKey(team) }));
+  if (!raw) return [];
+  const known = { decide: !raw.missing.some((m) => m === DLV_PART.inbox || m === DLV_PART.inflight), fix: true };
+  const decisions = decisionsOf(raw.inflight ?? null, null, (ns, st) => raw.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? '');
+  const a = attentionOf({ agent: false, viewOnly: false, label: team, findings: [], waits: [], decisions, drafts: [], ciGap: null, known, acted: new Set(att.acted), sending: att.sending, newest: newestOf(raw.all ?? []) });
+  return (a?.decide ?? []).filter(counted);
+}
+export async function waitsInToDecide(key: string, teams: readonly string[]): Promise<boolean> {
+  for (const t of teams) if ((await decideOfTeam(t)).some((x) => x.key === key)) return true;
+  return false;
 }
 
 // ── the store: the current scope's answer, and what this tab acted on ──

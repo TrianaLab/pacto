@@ -134,7 +134,7 @@ describe('the arrives-with routes (M10)', () => {
   it('leaves publishing the map to the one Review and publish (#600 M15l)', () => {
     (sessionStorage.clear(), localStorage.clear());
     const m0 = mapOf({ ...ENV, ...meta } as never);
-    drafts.save('platform-map', 'platform', { ...edFrom(m0), maxLifetime: '7d' });
+    drafts.save('platform-map', 'platform', { ...edFrom(m0), maxLifetime: '7d' }, { base: { rev: '' }, source: '' });
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path'), map: m0, cat: null } });
     flushSync();
     expect(document.body.querySelector('[data-cvpublish]')).toBeNull();
@@ -293,7 +293,7 @@ describe('the arrives-with routes (M10)', () => {
   });
 
   it('keeps the agent flow\'s Continue disabled with its reason until the step passes (path coverage, root cause 2)', () => {
-    drafts.save('wizard', 'agent', { name: 'reviewers', mode: 'read', ids: '', envs: [] });
+    drafts.save('wizard', 'agent', { name: 'reviewers', mode: 'read', ids: '', envs: [] }, { base: { rev: '' }, source: '' });
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=3'), map: null, clusters: null } }); flushSync();
     const go = document.body.querySelector<HTMLButtonElement>('[data-cfnext="3"]')!;
     expect(go.disabled).toBe(true);
@@ -678,7 +678,7 @@ describe('the arrives-with routes (M10)', () => {
     (sessionStorage.clear(), localStorage.clear());
     const m = mapOf({ ...ENV, environmentNames: ['dev', 'qa', 'prod'], ladders: [ENV.ladders[0], { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, stations: ['dev', 'qa'], segments: [{ from: 'dev', to: 'qa', gates: [{ type: 'check', rule: 'x', state: 'clear', stages: 3 }] }] }], ...meta } as never);
     const d0 = edFrom(m);
-    drafts.save('platform-map', 'platform', { envs: d0.envs.filter((e) => e.id !== 'qa'), ladders: d0.ladders.filter((l) => l.id !== 'data') });
+    drafts.save('platform-map', 'platform', { envs: d0.envs.filter((e) => e.id !== 'qa'), ladders: d0.ladders.filter((l) => l.id !== 'data') }, { base: { rev: '' }, source: '' });
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     api.blockPlan.mockImplementation(async (c: { kind: string; action?: string }) => (c.kind === 'placement' ? { kind: 'placement', intentDigest: 'sha256:p', refusals: [] } : { kind: 'ladder', declarations: 'ladders: []', intentDigest: 'sha256:l', refusals: [] }));
     api.blockPublish.mockResolvedValue({ ref: 'oci://r/x:1' });

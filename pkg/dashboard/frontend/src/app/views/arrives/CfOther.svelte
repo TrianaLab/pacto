@@ -101,7 +101,7 @@
   // svelte-ignore state_referenced_locally
   let typed = $state(!!drafts.read('wizard', goal));
   const input = () => { typed = true; };
-  $effect(() => { const snap = $state.snapshot(d); if (published) drafts.clear('wizard', goal); else if (typed) drafts.save('wizard', goal, snap, { rev: '' }, undefined, snap.edit ? `edit:${snap.edit}` : 'new', fresh()); });
+  $effect(() => { const snap = $state.snapshot(d); if (published) drafts.clear('wizard', goal); else if (typed) drafts.save('wizard', goal, snap, { base: { rev: '' }, source: snap.edit ? `edit:${snap.edit}` : 'new', blank: fresh() }); });
   // an edit with no draft of its own opens on the grant as published (Settings' Edit and Let it propose name it in the
   // address, ?edit=<name>&mode=<level>), read here once the grants are read
   // svelte-ignore state_referenced_locally
