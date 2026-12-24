@@ -5,6 +5,7 @@ import { withQ, localStamp, envHref } from '../../kit/kit.ts';
 import { pathOf } from '../../ui.svelte.ts';
 import { toYaml, type DlvModel } from '../../data/delivery.ts';
 import { verifiedOn } from '../../data/facts.ts';
+import { stepGates } from '../../data/verdict.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { Occupancy, overlapArea, type Rect } from '../../../lib/collide.ts';
 
@@ -114,7 +115,9 @@ export const lmTick = () => { const first = flipFirst(); return () => flipPlay(f
 export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Partial<Pick<DlvModel, 'decl' | 'toks' | 'seed'>>): CodeSpec {
   const doc = {
     environments: M.rungs.map((r) => ({ name: r.name, upstreams: r.ups, provenance: r.source, source: r.prov })),
-    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).filter(([, g]) => g.length).map(([k, g]) => [k.replaceAll('>', ' -> '), g.map((x) => x.type)])) })),
+    // each step's gates as the step's one evaluation lists them (stepGates: the release gates once per name, then those
+    // judged after release), never a draft's proposed gate: the panel and Code read one list
+    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).map(([k, g]) => { const s = stepGates(g); return [k.replaceAll('>', ' -> '), [...s.rows, ...s.after].map((x) => x.type)] as const; }).filter(([, g]) => g.length)) })),
   };
   // a ladder the chart declares (delivery.environments.ladder) is published in the installation's signed settings declaration:
   // pull it from there; a ladder the Stages' upstream links declare has no artifact of its own, so the read is the source

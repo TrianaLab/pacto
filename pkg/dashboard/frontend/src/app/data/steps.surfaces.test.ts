@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryInflight, type DeliveryOperation, type StepEvaluation } from '../../lib/api.ts';
 import { stageOf, decisionOf } from './api/decision.ts';
-import { modelOf, isoDlv } from './api/delivery.ts';
+import { modelOf, isoDlv, decisionPlan, setHeld } from './api/delivery.ts';
+import Checklist from '../kit/Checklist.svelte';
 import { att, attention, decisionsOf } from './attention.svelte.ts';
 import { forget } from './core.ts';
 import { route } from '../router.ts';
@@ -78,6 +79,14 @@ describe('one evaluation per step, drawn the same on every surface (RC10)', () =
       expect(rows(page), 'the decision lists the gates the Stage lists').toEqual(rows(stage));
       const acts = [...page.querySelectorAll('.ph [data-act]')].map((b) => b.textContent);
       expect(acts.includes('Approve'), 'the decision offers Approve where the step does').toBe(step.approve);
+      // the confirm step Approve opens lists the gates the decision page lists (decisionPlan reads the same step)
+      if (step.approve) {
+        setHeld((FX.inbox.held ?? []) as never);
+        const sp = await decisionPlan(`approve:${step.namespace}/${step.operation}`, async (ns, name) => FX.operations[`${ns}/${name}`] as never);
+        const confirm = put(Checklist, { checks: sp?.checks ?? [] });
+        await settle();
+        expect(rows(confirm), 'the confirm step lists the gates the decision lists').toEqual(rows(page));
+      }
 
       // the service's ladder strip: the same gates and the same count on the step into env
       const strip = put(SvcLadder, { m: { name: svc, version: '', targets: [], dlv: { ...isoDlv(envRead, svc, []), steps } } });

@@ -63,7 +63,7 @@
 
 <Crumb parts={[['Build', '#/build'], ['Advanced']]} />
 <!-- R8-36: the page Build links as "all blocks, code" has the Code button every page has, the platform map as published -->
-<PageHeader title="Advanced" code={M ? ladderCode(M) : null} ask={spec}></PageHeader>
+<PageHeader title="Advanced" code={map ? ladderCode(map) : null} ask={spec}></PageHeader>
 <p class="purpose">Every block, the platform map as code, and the same work for an agent.</p>
 <section class="sec" aria-labelledby="ba-l"><h2 id="ba-l" class="h4">All blocks</h2>{#if !map}<p class="more">Unknown: Pacto could not read the environments.</p>{/if}
   <label class="fld"><span>Find a block</span><input type="search" data-mlq="1" value={lq} autocomplete="off" spellcheck="false" aria-describedby="mlq-n" oninput={(e) => { lq = e.currentTarget.value; history.replaceState(null, '', withQ(pathOf(), { lq })); }}></label><p class="more" id="mlq-n" role="status" {...figAttrs('build.blocks')}>{factSaid(fact('build.blocks', listed))}</p>
