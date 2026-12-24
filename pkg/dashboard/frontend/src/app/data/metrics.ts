@@ -92,12 +92,14 @@ export const figuresOf = (o: Obj, w = '90'): Promise<Figure[]> =>
   Promise.all(FIGS[kindOf(o)].map(async (metric) => { const n = await figureOf(metric, o, w); return { metric, n, label: figureLabel(metric, n), href: drillHref(metric, o, w) }; }));
 
 // the chips a figure and its records carry: the window and the object, so a figure never reads as the fleet's
-export function chipsOf(o: Obj, w = '90', label = ''): string[] {
+// R11-02 (RC13): the environment is always named, so a page's strip (every environment) and Metrics' tiles (the chain-end
+// environments they name) never read as two counts of one thing; envs: the environments a drill keeps, when it keeps some
+export function chipsOf(o: Obj, w = '90', label = '', envs: readonly string[] = []): string[] {
   const c = [windowSaid(w)];
   if (o.service) c.push(o.service);
   else if (label) c.push(label);
   else if (o.services?.length) c.push(plural(o.services.length, 'service'));
-  if (o.env && o.kind !== 'data') c.push(o.env);
+  if (o.kind !== 'data') c.push(o.env || (envs.length ? envs.join(' and ') : 'every environment'));
   return c;
 }
 

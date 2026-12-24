@@ -253,7 +253,9 @@ export type WriteOp = keyof typeof WRITE;
 const KEY = 'pacto.pending';
 const DAY = 86_400_000;
 let list: Pending[] = [];
-try { list = (JSON.parse(globalThis.localStorage?.getItem(KEY) || '[]') as Pending[]).filter((p) => Date.now() - p.at < DAY); } catch { list = []; }
+// R11-02: an entry kept as 'sending' by an earlier page load is a request that page was sending when it closed: nothing
+// sends it now, so it is dropped rather than shown as being sent for a day (what reached Pacto shows as its own state)
+try { list = (JSON.parse(globalThis.localStorage?.getItem(KEY) || '[]') as Pending[]).filter((p) => Date.now() - p.at < DAY && p.state !== 'sending'); } catch { list = []; }
 const bells = new Set<() => void>();
 const sub = createSubscriber((update) => { bells.add(update); return () => bells.delete(update); });
 const save = (next: Pending[]) => { list = next; try { globalThis.localStorage?.setItem(KEY, JSON.stringify(list)); } catch { /* the page keeps it */ } for (const b of bells) b(); };

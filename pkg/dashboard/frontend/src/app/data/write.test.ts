@@ -346,3 +346,19 @@ describe('a proposal overlays the published state across reloads (R10-33)', () =
     expect(proposedSettings()).toEqual(values);
   });
 });
+
+// R11-02: a 'sending' entry an earlier page load left behind is no request in flight: a reload drops it, and keeps the rest
+describe('a reload drops the sending row an earlier page left', () => {
+  beforeEach(() => { localStorage.clear(); });
+  it('keeps waits and sent, drops sending', async () => {
+    const at = Date.now();
+    localStorage.setItem('pacto.pending', JSON.stringify([
+      { id: 'a', name: 'orders', kind: 'service', keys: ['service:orders'], state: 'sending', at },
+      { id: 'b', name: 'orders', kind: 'service', keys: ['service:orders'], state: 'waits', who: 'payments', at },
+      { id: 'c', name: 'cart', kind: 'service', keys: ['service:cart'], state: 'sent', at },
+    ]));
+    vi.resetModules();
+    const again = await import('./write.ts');
+    expect(again.pendingAll().map((p) => p.id)).toEqual(['b', 'c']);
+  });
+});
