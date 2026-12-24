@@ -47,7 +47,7 @@ type DeliveryAPI interface {
 
 // noApprove is in every delivery tool description, so an agent never goes
 // looking for a way around it.
-const noApprove = " There is no approve tool: when a person must decide, the plan names who, and they approve themselves."
+const noApprove = " There is no approve tool: the plan names the person who decides."
 
 // checkedPass explains an evidence gate's Pass, which the dashboard and the
 // CLI label Checked (delivery.VerdictLabel): Verdict.Result stays Pass.

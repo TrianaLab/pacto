@@ -130,13 +130,12 @@ var deliveryReadTools = []deliveryRead{
 		}))},
 	{route: "refusals", description: "Recent publishes and promotes Pacto refused, newest first, with the check that refused each, the version bump a refused publish needs " +
 		"and the namespace, Stage, digest and operation record of a refused promote (check manifests: the manifest inspector refused what the version applies). provision lists the provisions their gates refused, each with every code and next, the command that unblocks it. On a hub, the requests its members refused or whose promote their gates rejected (check member, with the member in cluster). recorded false means this cluster keeps no record of refused publishes or promotes, so an empty list there is unknown."},
-	{route: "steps", description: "Each step into a Stage of a service, evaluated as the dashboard shows it: every gate's result for the change on it, " +
-		"the Stage's board state, what holds the step, the approvals and whether Approve is offered to you.",
+	{route: "steps", description: "Each step into a Stage of a service as the dashboard evaluates it: each gate's result, the board state, what holds it, the approvals and whether you may Approve.",
 		params: map[string]property{
-			"service":     {Type: "string", Description: "Every step of this service"},
-			"environment": {Type: "string", Description: "Only the step into this environment"},
-			"namespace":   {Type: "string", Description: "With operation: its namespace"},
-			"operation":   {Type: "string", Description: "The step of this change"},
+			"service":     {Type: "string", Description: "The service"},
+			"environment": {Type: "string", Description: "Only this environment"},
+			"namespace":   {Type: "string", Description: "The operation's namespace"},
+			"operation":   {Type: "string", Description: "Only this change's step"},
 		}},
 	{route: "trust", description: "Per service with a Stage that watches the registry and the caller can see: the installation's publisher rule or signed policy, " +
 		"the identities a person pinned, the CI signers waiting for a person to confirm them and the newest verdicts, each saying which source decided. " +
@@ -156,8 +155,8 @@ func (r deliveryRead) paged() bool {
 }
 
 // livePagingDoc ends the description of a paged delivery read tool.
-const livePagingDoc = " Page with cursor and page_size: pass nextCursor, with the same arguments, for the next page. " +
-	"Delivery reads Stages live, so the answer says pinned false and a page can shift when Stages change."
+const livePagingDoc = " Page with cursor and page_size: pass nextCursor with the same arguments. " +
+	"Stages are read live (pinned false), so a page can shift."
 
 // tool is the read tool of route r: a paged route also takes cursor and
 // page_size, with offset and limit deprecated.
