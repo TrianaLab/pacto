@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { figAttrs } from '../../data/figures.ts';
+  import { metricFact } from '../../data/facts.registry.ts';
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
   import { RUN_PER, METRICS, ageWords } from '../../data/ax/reads.ts';
@@ -42,7 +44,7 @@
   // the same count the figure's tile says (data/ax/metrics.ts)
   const win = $derived(p.get('window') || '90');
   const obj = $derived({ service: p.get('svc') || '', env: p.get('env') || '', services: p.get('svcs')?.split(',').filter(Boolean) ?? null });
-  const chips = $derived([...chipsOf(obj, win, p.get('show') === 'all' || !p.get('show') ? '' : p.get('show')!), ...(obj.service || obj.services?.length ? [] : ['every service you see'])]);
+  const chips = $derived([...chipsOf(obj, win, p.get('show') === 'all' || !p.get('show') ? '' : p.get('show')!), ...(p.get('envs') ? [p.get('envs')!.split(',').join(' and ')] : []), ...(obj.service || obj.services?.length ? [] : ['every service you see'])]);
   const header = $derived(runs && METRICS.includes(metric as never) ? recordsHeader(metric as never, total, chips, runs.leadTime) : '');
   const page = $derived(pageParam('rrp', Infinity, p));
   const cols: Col<RunRecord & { _muted?: boolean }>[] = [{ l: 'Run', w: '30%', v: runName }, { l: 'Verdict', w: '15%', v: (r) => (r.gate ? verdict(r) || 'Unknown' : runGateWord(r)) }, { l: 'Outcome', w: '15%', v: (r) => runOutcomeWord(r, metric) }, { l: 'When', w: '20%', v: (r) => localStamp(r.recordedAt) }, { l: 'Consumers', w: '10%', num: true, v: (r) => consumers(r) ?? 'Unknown' }];
@@ -54,7 +56,7 @@
 <!-- R4-10 (RC13): the figure the records make up is always shown and chosen in one control, the bare page's default too
      (it was silently "changes checked" beside a lead-time list of another size) -->
 <div class="hchips"><label class="fld inline" data-runs-metric><span>Records of</span><select value={metric} onchange={(e) => (location.hash = wq(pathOf(), { metric: e.currentTarget.value, verdict: '', rrp: '' }))}>{#each METRICS as m (m)}<option value={m}>{metricLabel(m!)}</option>{/each}</select></label>{#each chips as c (c)}<span class="fchip" data-runs-chip>{c}</span>{/each}{#if weekLabel}<a class="fchip" href={wq(pathOf(), { week: '', rrp: '' })}>{weekLabel} ×</a>{/if}</div>
-{#if header}<p class="lead" data-runs-header>{header}</p>{/if}
+{#if header}<p class="lead" data-runs-header {...figAttrs(metricFact(metric) ?? 'metric.records', p.get('envs') || obj.env || obj.service)} data-fig-value={runs?.leadTime && metric === 'leadTime' ? runs.leadTime.joined : total}>{header}</p>{/if}
 {#if !runs}
   <Empty title="Run records are unknown" why="This Pacto reads no run records repository: set --stats-registry to read the records your CI signs." act={{ label: 'See the data sources', href: hrefFor('/sources') }} />
 {:else}

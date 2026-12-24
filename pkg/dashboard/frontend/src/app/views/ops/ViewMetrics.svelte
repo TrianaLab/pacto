@@ -19,6 +19,7 @@
   import HomeFigs from './HomeFigs.svelte';
   import type { FleetMapAnswer } from '../../../lib/api.ts';
   import { fmt, plural, withQ, pathOf, detailHref } from '../../kit/kit.ts';
+  import { leadGroupEnvs } from '../../data/ax/metrics.ts';
   import type { Route } from '../../router.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
   import { bucketLabels, hours, trendOf, deliveredOf, NO_DATA, type Stats } from './ops.ts';
@@ -115,7 +116,7 @@
   {:else}
     <!-- Speed and safety (maintainer, 2026-12-14): three key figures, then every chart in a two-column grid, none folded -->
     <div class="kpis met-kpis">
-      <div class="kpi" id="m-ttp"><div class="l">Lead time to production</div><div class="v" data-ttp={dv.ttp ?? ''}>{promoted === 0 ? NO_DATA : dv.ttp != null ? `${hours(dv.ttp)} h` : U}</div><div class="s">{#if promoted === 0}no promotion {windowWords(w)}{:else}median {windowWords(w)} · <b data-trend={trend.tone}>{trend.word}</b>{/if}</div></div>
+      <div class="kpi" id="m-ttp"><div class="l">Lead time to production</div><div class="v" data-ttp={dv.ttp ?? ''}>{promoted === 0 ? NO_DATA : dv.ttp != null ? `${hours(dv.ttp)} h` : U}</div><div class="s">{#if promoted === 0}no promotion {windowWords(w)}{:else}median {windowWords(w)} over <span {...figAttrs('metric.leadTime')} data-fig-value={ttpG?.leadTime.joined ?? ''}>{plural(ttpG?.leadTime.joined ?? 0, 'promotion')}</span> · <b data-trend={trend.tone}>{trend.word}</b>{#if ttpG?.leadTime.joined} · <a data-ttp-drill href={runsHref({ window: w, metric: 'leadTime', envs: leadGroupEnvs(stats?.environments, ttpG.key).join(','), svc: p.get('svc') || '' })}>see which</a>{/if}{/if}</div></div>
       <div class="kpi" id="m-cfr"><div class="l">Change failure rate</div><div class="v" data-cfr={cfr.rate ?? ''}>{!T ? U : cfr.rate == null ? NO_DATA : `${cfr.rate}%`}</div><div class="s">{#if T && cfr.of}{fmt(cfr.bad)} of {plural(cfr.of, 'promotion')} failed or rolled back · <a href={runsHref({ window: w, metric: 'changeFailures', svc: p.get('svc') || '' })}>see which</a>{:else if T}no promotion {windowWords(w)}{:else}Pacto read no promotion{/if}</div></div>
       <div class="kpi" id="m-stop"><div class="l">Changes stopped</div><div class="v">{T ? fmt(T.gates.blocked) : U}</div><div class="s">{T ? `before they reached ${plural(T.consumersProtected.count, 'consumer')}` : 'Pacto read no gate verdict'}</div></div>
       <div class="kpi" id="m-prom"><div class="l">Promotions</div><div class="v">{#if promoted != null}<b data-promoted={promoted} {...figAttrs('metric.promotions')} data-fig-value={promoted}>{fmt(promoted)}</b>{:else}{U}{/if}</div><div class="s">{#if promoted != null}{windowWords(w)}{#if promoted} · <a href={runsHref({ window: w, metric: 'promotions', svc: p.get('svc') || '' })}>see which</a>{/if}{:else}Pacto read no run record{/if}</div></div>

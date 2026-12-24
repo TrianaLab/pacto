@@ -104,6 +104,7 @@ type statsRecordsInput struct {
 	Environment string    `query:"environment" maxLength:"253" doc:"Only the records that count under this environment; coverage ignores it"`
 	Service     string    `query:"service" maxLength:"253" doc:"Only the records of the service with exactly this name, as a service page lists its recent runs; coverage records name no service and are left out"`
 	Services    string    `query:"services" maxLength:"16384" doc:"Only the records of these services, comma-separated exact names: a team, domain or cluster page counts the records of its own services; coverage records name no service and are left out"`
+	Envs        string    `query:"environments" maxLength:"4096" doc:"Only the records that count under one of these environments, comma-separated: a lead-time group's environments (leadTimeGroups), so the drill counts the very promotions the group's figure pools; with environment, both apply"`
 	Offset      int       `query:"offset" minimum:"0" default:"0" doc:"First record to return"`
 	Limit       int       `query:"limit" minimum:"1" maximum:"100" default:"25" doc:"Records to return"`
 	Since       time.Time `query:"since" doc:"Only the records at or after this time, UTC: a bucket's since, so a bar lists exactly its records"`
@@ -559,7 +560,11 @@ func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*s
 		return nil, err
 	}
 	q := stats.Query{Window: narrowWindow(r.window, in.Since, in.Until)}
-	recs, err := r.prep.Behind(q, in.Metric, in.Environment)
+	envs := []string{in.Environment}
+	if in.Envs != "" && in.Environment == "" {
+		envs = slices.Compact(slices.Sorted(slices.Values(strings.Split(in.Envs, ","))))
+	}
+	recs, leads, err := recordsIn(r.prep, q, in.Metric, envs)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
@@ -576,9 +581,7 @@ func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*s
 	b.AsOf, b.Window, b.Registry, b.Provenance = st.AsOf, st.Window, s.opts.StatsRegistry, st.Provenance
 	b.RecordsRead, b.Skipped, b.Truncated, b.Hidden = st.RecordsRead, st.Skipped, st.Truncated, st.Hidden
 	b.Completeness, b.Limitations, b.Scope = st.Completeness, r.withScope(st.Limitations), r.vs
-	var leads map[string]int64
 	if in.Metric == "leadTime" {
-		leads = r.prep.LeadSeconds(q, in.Environment)
 		var all []int64
 		for _, rec := range recs {
 			if l, ok := leads[rec.ID]; ok {
@@ -599,6 +602,40 @@ func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*s
 		b.Items = append(b.Items, row)
 	}
 	return out, nil
+}
+
+// recordsIn is the one read of the records behind a metric over one or more
+// environments ("" is every one), each record once, with the lead time of
+// each promotion behind leadTime. R9-02 (RC13, fact metric.leadTime): behind
+// lead time it lists the promotions only, each with its own lead time, so
+// the records' total is the promotions the figure is taken over (a header
+// read "264 records" over 172 promotions, its publishes counted besides),
+// and a lead-time group's drill (environments) pools the very promotions the
+// group's tile does.
+func recordsIn(p *stats.Prepared, q stats.Query, metric string, envs []string) ([]runrecord.Record, map[string]int64, error) {
+	var recs []runrecord.Record
+	leads, seen := map[string]int64{}, map[string]bool{}
+	for _, env := range envs {
+		rs, err := p.Behind(q, metric, env)
+		if err != nil {
+			return nil, nil, err
+		}
+		if metric == "leadTime" {
+			maps.Copy(leads, p.LeadSeconds(q, env))
+		}
+		for _, rec := range rs {
+			if !seen[rec.ID] {
+				seen[rec.ID] = true
+				recs = append(recs, rec)
+			}
+		}
+	}
+	if metric == "leadTime" {
+		recs = slices.DeleteFunc(recs, func(rec runrecord.Record) bool { _, ok := leads[rec.ID]; return !ok })
+	} else {
+		leads = nil
+	}
+	return recs, leads, nil
 }
 
 // narrowWindow is w cut to since and until, each when set; a cut never

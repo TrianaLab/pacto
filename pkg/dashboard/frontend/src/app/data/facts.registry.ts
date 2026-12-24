@@ -116,7 +116,6 @@ export const ADOPT: Partial<Record<FactKey, string>> = {
   'sbom.missing': 'builder: views/arrives/ViewVuln',
   'touched.observed': 'sources: views/ops/TouchedLens (server field pending)',
   externals: 'shell: views/home Externals lens',
-  'metric.records': 'sources: views/ops/ViewRuns header',
   'cost.total': 'sources: views/ops/CostLens',
   'fleet.status': 'CLI and MCP lane: internal/cli fleet and internal/mcp pacto_fleet_status',
   'audit.chains': 'sources: views/ops/AudChain',

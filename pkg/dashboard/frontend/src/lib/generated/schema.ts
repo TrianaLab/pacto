@@ -20786,6 +20786,8 @@ export interface operations {
                 service?: string;
                 /** @description Only the records of these services, comma-separated exact names: a team, domain or cluster page counts the records of its own services; coverage records name no service and are left out */
                 services?: string;
+                /** @description Only the records that count under one of these environments, comma-separated: a lead-time group's environments (leadTimeGroups), so the drill counts the very promotions the group's figure pools; with environment, both apply */
+                environments?: string;
                 /** @description First record to return */
                 offset?: number;
                 /** @description Records to return */

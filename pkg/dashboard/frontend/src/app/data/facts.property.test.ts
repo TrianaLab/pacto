@@ -173,7 +173,7 @@ describe('facts: one registry fact per figure (R10 S0)', () => {
   // a metric tile draws its key through metricFact (kit/Metrics), for every metric some object kind shows (FIGS); a sum's
   // parts are drawn in its figure's words (kit/homeFigs, the to-do sum), so a part counts as drawn when its sum is
   const tiled = new Set(Object.values(FIGS).flat().map((m) => `metric.${m}`));
-  const literal = (k: string) => [`fact="${k}"`, `data-fact="${k}"`, `data-fig="${k}"`, `figAttrs('${k}'`, `fact('${k}'`].some((x) => text2.includes(x)) || (k.includes('.') && text2.includes(`'${k}']`)) || (tiled.has(k) && text2.includes('metricFact('));
+  const literal = (k: string) => [`fact="${k}"`, `data-fact="${k}"`, `data-fig="${k}"`, `figAttrs('${k}'`, `fact('${k}'`, `?? '${k}', `].some((x) => text2.includes(x)) || (k.includes('.') && text2.includes(`'${k}']`)) || (tiled.has(k) && text2.includes('metricFact('));
   const drawn = (k: string): boolean => literal(k) || KEYS.some((s) => ((REGISTRY[s] as { parts?: readonly string[] }).parts ?? []).includes(k) && drawn(s));
   it.each(KEYS)('%s: drawn by a surface, or waiting in ADOPT for its lane', (k) => {
     if (ADOPT[k]) expect(drawn(k), `${k} is drawn now: delete it from ADOPT`).toBe(false);
