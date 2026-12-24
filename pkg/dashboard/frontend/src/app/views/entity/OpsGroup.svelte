@@ -21,7 +21,7 @@
     return [when, env ? `in ${env}` : '', `(${backupKind(b.kind)})`].filter(Boolean).join(' ') || b.name;
   };
   import { backupKind, planHeld, planFailed, runOk } from '../../data/delivery.ts';
-  import { localStamp } from '../../kit/kit.ts';
+  import { localStamp, tzLabel } from '../../kit/kit.ts';
   const HOURS: Record<string, number> = { '1h': 1, '4h': 4, '24h': 24 };
   export const expiresAt = (e: string, now = Date.now()) => new Date(now + (HOURS[e] ?? 4) * 36e5).toISOString().replace(/\.\d{3}Z$/, 'Z');
 </script>
@@ -162,7 +162,8 @@
   const pitLive = $derived(op?.[0] === 'restore' && f.from === 'pitr' && box && f.pitr ? rv.refusal(new Date(f.pitr)) : '');
   const pitMsg = $derived(box ? pitLive || (!f.pitr ? err.pitr ?? '' : '') : err.pitr ?? '');
   const ptDays = $derived(facts?.pointInTimeDays ?? null);
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  // R8-35 (RC34): the zone named the one way every page names it
+  const tz = tzLabel();
   // a prediction stands for the inputs it was planned with: any change clears it (cold test 3, M9)
   $effect(() => { void [f.from, f.snap, f.pitr, f.tns, f.replicas, f.expires, f.restart, f.dur, f.role, f.behalf]; untrack(() => (plan = null)); });
   // the button keeps the operation's name (cold test 12 C23): who approves it, where the plan asks one, is said above it

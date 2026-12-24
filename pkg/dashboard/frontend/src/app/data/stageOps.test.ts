@@ -28,7 +28,7 @@ describe('stageOps: the one Stage operation list (W21 RC11)', () => {
     if (s.stage && s.paused) expect(r?.label).toMatch(/^Resume/);
     // the palette offers exactly the operations stageOps lists among the ones it carries
     const pal = svcCommands('svc', true, { ...s, env: 'prod' }).filter((x) => /\?op=/.test(x.h)).map((x) => new URLSearchParams(x.h.split('?')[1]).get('op'));
-    expect(pal).toEqual(l.filter((id) => ['restart', 'pause', 'resume', 'scale-override'].includes(id)));
+    expect(pal, 'R8-10: every operation stageOps lists').toEqual(l);
     // and each opens on the Stage page, the one page that operates it (a service page has no operations to open)
     for (const x of svcCommands('svc', true, { ...s, env: 'prod' }).filter((y) => /\?op=/.test(y.h))) expect(x.h).toMatch(/^#\/stages\/svc\/prod\?op=/);
     // with the environment unknown there is no page to open one on, so none is offered

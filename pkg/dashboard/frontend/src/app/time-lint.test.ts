@@ -50,6 +50,13 @@ describe('one clock and one duration formatter (W38, RC34)', () => {
     }
     expect(bad).toEqual([]);
   });
+  // R8-35 (RC34): the reader's zone id (Europe/Madrid) is data a request carries, never words: a page names a zone only
+  // through tzLabel (GMT+1), so the data box never says "(Europe/Madrid)" beside every other page's GMT+1
+  it('the zone id is read only to send it as data', () => {
+    const DATA_TZ = new Set(['app/data/api/build.ts']);
+    const bad = all.filter(([f, s]) => !FORMATTERS.has(f) && !DATA_TZ.has(f) && /resolvedOptions\(\)\.timeZone/.test(s)).map(([f]) => f);
+    expect(bad).toEqual([]);
+  });
   // R4-14: a date is written whole beside the times it sits with ("2026-10-19", never "10-19"), and a time of day names
   // its zone (zoneName), never "your time"
   it('no markup cuts a date to month and day, and no copy says "your time"', () => {
