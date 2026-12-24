@@ -42,6 +42,10 @@ type Note struct {
 	// (cold test r14 C15): a page shows it behind a Code toggle, never as
 	// the next step a person reads.
 	Command string `json:"command,omitempty"`
+	// MCP is Command as an MCP call: an MCP answer names it in Next in
+	// place of Command (ForMCP), so an agent on MCP is never handed a CLI
+	// command (unified audit R9-32).
+	MCP string `json:"mcp,omitempty"`
 	// Agent is the step an agent takes where Command is a person's
 	// (refusal.AgentStep): "" when Command is safe for an agent as
 	// written (unified audit R6-17).
@@ -50,6 +54,26 @@ type Note struct {
 	// words, short block names, what it means and what to do, with no
 	// command (refusal.PersonSentence, unified audit R18-11).
 	Person string `json:"person,omitempty"`
+}
+
+// ForMCP is the notes as an MCP answer names them: a note with an MCP
+// form names that call in Next where it named Command, and carries no
+// CLI command. The one rendering every MCP answer of notes goes through.
+func ForMCP(notes []Note) []Note {
+	out := slices.Clone(notes)
+	for i, n := range out {
+		if n.MCP == "" {
+			continue
+		}
+		if n.Command != "" && strings.Contains(n.Next, n.Command) {
+			n.Next = strings.ReplaceAll(n.Next, n.Command, n.MCP)
+		} else {
+			n.Next = strings.TrimSuffix(n.Next, ".") + ": " + n.MCP
+		}
+		n.Command, n.Agent = "", ""
+		out[i] = n
+	}
+	return out
 }
 
 // Checked is [Check] with its notes: each field closed against an

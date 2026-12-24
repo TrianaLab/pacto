@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { possessive } from '../../kit/words.ts';
   // What the app receives from an offering it uses (#452 Lane M, the connection's inspector): each output key of the
   // Secret the offering publishes, injected into the workload's containers by the promoter's connection patch, under the
   // environment variable the app reads. A name typed here maps the key to what the app expects (DB_URL instead of
@@ -10,7 +11,7 @@
   import { copyText } from '../../ui.svelte.ts';
   import { inCluster, portOf } from '../../data/prereq.ts';
   import { tokensOf } from '../../iso/geo.ts';
-  import { counted, varFigures } from '../../data/builder/counts.ts';
+  import { counted, varFigures } from '../../data/facts.registry.ts';
 
   // fam: the offering's interface family (relational, keyValue), which names the client setting a certificate turns on
   // domain: the consuming service's business domain, which the promoter's names carry (resourceName)
@@ -23,7 +24,7 @@
   const svcName = $derived(node(c, edge.from)?.name ?? ''), cfgName = $derived(node(c, edge.to)?.name ?? '');
   $effect(() => { const o = offering, e = env, cl = { service: svcName, configuration: cfgName }; untrack(() => { conn = null; why = ''; readConnection(o, e, cl).then((x) => (conn = x), (err) => (why = refusalOf(err).message)); }); });
   // the Secret by its real name: the server's, else the offering's template filled with the configuration's name
-  const secret = $derived(conn?.secret ? secretName(conn.secret, node(c, edge.to)?.name ?? offering) : `${offering}'s connection Secret`);
+  const secret = $derived(conn?.secret ? secretName(conn.secret, node(c, edge.to)?.name ?? offering) : `${possessive(offering)} connection Secret`);
   // cold test 2 M2: a key that arrives under a bare lower-case name (uri) gets a prefixed suggestion (POSTGRESQL_URI)
   const plain = (n: string) => /^[A-Z][A-Z0-9_]*$/.test(n) && n.includes('_');
   const sugg = (k: { key: string; env: string }) => (plain(k.env) ? '' : envSuggest(cfgName || offering, k.key));
@@ -101,7 +102,7 @@
        the person changes in the workload, each with its snippet -->
   <!-- cold test 8 C6, 12 C2 and C3: what the certificate changes, from the one TLS record: what Pacto does, the variables
        the connection gains, where the host resolves, and the workload change as a snippet to copy -->
-  {#each tls as t (t.cert)}{@const vs = counted(varsOf(t), 'variable', t.cert)}{@const sec = secrets[t.cert] ?? `${t.cert}'s Secret`}{@const ss = snips[t.cert] ?? []}{@const cur = ss.find((x) => x.env === (snipEnv || env)) ?? ss[0]}<div class="callout info" data-cb-conn-tls><p>{t.cert} protects this connection for <code class="mono">{t.host}</code>. {inCluster(t.host) ? 'Once you deliver, the connection is encrypted.' : 'The connection is encrypted only once its DNS record exists: see below.'}</p>
+  {#each tls as t (t.cert)}{@const vs = counted(varsOf(t), 'variable', t.cert)}{@const sec = secrets[t.cert] ?? `${possessive(t.cert)} Secret`}{@const ss = snips[t.cert] ?? []}{@const cur = ss.find((x) => x.env === (snipEnv || env)) ?? ss[0]}<div class="callout info" data-cb-conn-tls><p>{t.cert} protects this connection for <code class="mono">{t.host}</code>. {inCluster(t.host) ? 'Once you deliver, the connection is encrypted.' : 'The connection is encrypted only once its DNS record exists: see below.'}</p>
     <p class="more" data-cb-tls-dns>The host is the name the certificate is valid for. {inCluster(t.host) ? `${t.host} resolves inside the cluster, so it needs no DNS record.` : dnsWords(t.host, t.target)}</p>
     <p class="h4" data-cb-tls-pacto>Pacto delivers</p><ul>
       <li>The certificate for <code class="mono">{t.host}</code>{t.issuer ? `, signed by ${t.issuer}` : ''}, in the Secret <code class="mono" data-cb-tls-secret>{sec}</code> in {env}. Its key <code class="mono">ca.crt</code> is the CA file the app trusts.</li></ul>

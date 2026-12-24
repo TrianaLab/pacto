@@ -3,7 +3,7 @@
   // edited where it is used, in How it is built on Build's page of an offering (#600 M16 phase 13b-2), so the address shows
   // a short chooser of the offerings that implement the interface or bind the adapter; one no offering uses yet is edited
   // on Build > The catalog.
-  import { listOf } from '../../data/flows/counts.ts';
+  import { listOf } from '../../data/facts.registry.ts';
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import NotFound from '../../kit/NotFound.svelte';

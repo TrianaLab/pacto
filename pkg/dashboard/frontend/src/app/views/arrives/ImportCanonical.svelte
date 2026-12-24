@@ -32,7 +32,7 @@
 </script>
 
 {#snippet dlg()}
-  <h2 tabindex="-1">Import an {kind}{#if iface} <span class="more">of {iface}</span>{/if}</h2>
+  <h2 tabindex="-1">Import an {kind}{#if iface}{' '}<span class="more">of {iface}</span>{/if}</h2>
   <p class="more">Pacto copies another installation's published {kind} into your registry exactly as published, after it checks who signed it and runs its checks here.</p>
   {#snippet edit()}<div class="form"><label class="fld"><span>OCI reference</span><input data-icref="1" bind:value={ref} oninput={reset} aria-invalid={refErr ? 'true' : undefined} aria-describedby={refErr ? 'icref-e' : undefined} placeholder="ghcr.io/acme/{kind === 'interface' ? 'interfaces/postgresql' : 'adapters/postgresql/aws-rds'}@sha256:…" autocomplete="off" spellcheck="false"></label>{#if refErr}<p class="ferr" id="icref-e" data-icref-err>{refErr}</p>{/if}
     <label class="fld"><span>Name</span><input data-icname="1" bind:value={name} oninput={reset} placeholder="its repository name" autocomplete="off" spellcheck="false"></label></div>

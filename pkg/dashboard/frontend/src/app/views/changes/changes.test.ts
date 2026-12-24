@@ -213,7 +213,7 @@ describe('an external system\'s Changes', () => {
     const body = draw(ViewExtChanges, { name: 'stripe', ext: { key: 'stripe', name: 'Stripe', version: '', owner: '' }, imp, page: 1 });
     expect(body.querySelector('h2')!.textContent).toBe('Who does a change to stripe reach?');
     expect(body.querySelector('.faside .stamp')!.textContent).toBe('Unverified');
-    expect([...body.querySelectorAll('.faside a.chipl')].map((a) => [a.textContent, a.classList.contains('muted')])).toEqual([['checkout: affected', false], ['ledger: unknown', true]]);
+    expect([...body.querySelectorAll('.faside a.chipl')].map((a) => [a.getAttribute('aria-label'), a.textContent, a.classList.contains('muted')])).toEqual([['checkout: affected', 'checkout', false], ['ledger: unknown', 'ledger', true]]);
     // R7-06: titled Changes like every other changes page, and a partial answer never sits beside a bare 0 unknown
     expect(body.querySelector('h1')!.textContent).toContain('stripe · Changes');
     expect(body.querySelector('.sankey')!.textContent).toContain('OpenAPI document moved');
@@ -438,5 +438,17 @@ describe('pathWords', () => {
     const { fieldSplit } = await import('./changes.ts');
     expect(fieldSplit('POST /refunds field charge_id')).toEqual(['POST /refunds field ', 'charge_id']);
     expect(fieldSplit('the /status endpoint')).toEqual(['the /status endpoint', '']);
+  });
+});
+
+// R9-23 (RC56): every change a compare draws names what it changes, for each change type the diff answers
+describe('changeText names what changed', () => {
+  it('names the added entries, the contract format moved to and a description', async () => {
+    const { changeText } = await import('./changes.ts');
+    const c = (x: Record<string, string>) => changeText({ classification: 'NON_BREAKING', ...x } as never);
+    expect(c({ type: 'added', path: 'dependencies', newValue: 'ledger, billing' })).toBe('adds dependencies: ledger, billing');
+    expect(c({ type: 'changed', path: 'pactoVersion', oldValue: '2.4', newValue: '2.6' })).toBe('moves to contract format 2.6 from 2.4');
+    expect(c({ type: 'changed', path: 'schema.description' })).toBe("changes the schema's description");
+    for (const type of ['added', 'removed', 'changed']) expect(c({ type, path: 'service.version' })).not.toMatch(/\bundefined\b| : /);
   });
 });

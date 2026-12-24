@@ -121,9 +121,10 @@ describe('Metrics', () => {
     expect([...document.querySelectorAll('.cost-cur[data-cur="EUR"] .cost-bars .t1')].map((x) => x.textContent)).toEqual(['payments', 'orders']);
     // idle is a share of everything the EUR source read: 100 of 600
     expect(document.querySelectorAll('.kpi .v')[1].textContent).toBe('17% · 0%');
-    // the window is the person's to pick (7, 30 or 90 days, as the address holds it); Showing names the teams it reads
+    // the window is the person's to pick, the same four as every Metrics tab (R9-02: the Cost tab dropped This month, which
+    // reads the last 30 days and says so); Showing names the teams it reads
     expect(document.body.textContent).toMatch(/Showing:/);
-    expect([...document.querySelectorAll('[aria-label=Window] a')].map((a) => a.textContent)).toEqual(['Last 7 days', 'Last 30 days', 'Last 90 days']);
+    expect([...document.querySelectorAll('[aria-label=Window] a')].map((a) => a.textContent)).toEqual(['Last 7 days', 'Last 30 days', 'Last 90 days', 'This month']);
     expect(document.querySelector('.cost-cur .fa')?.textContent ?? document.body.textContent).toMatch(/last 7 days/);
   });
 
@@ -467,11 +468,5 @@ describe('connectOverlap reads only what Pacto observes (round 9 Connect)', () =
     expect(connectOverlap('flux', 'eu-prod', '*', h)?.n).toBe('argocd');
     expect(freeCluster('flux', ['eu-prod', 'hub'], '*', h)).toBe('hub');
     expect(freeCluster('flux', ['eu-prod'], '*', h), 'every cluster held: the first').toBe('eu-prod');
-  });
-  it('an applier with no cluster Pacto reads is said as not counted, beside the scope (unplacedSaid)', async () => {
-    const { unplacedSaid } = await import('./ops.ts');
-    const h = { names: [], appliers: [{ n: 'flux', kind: 'flux', clusters: [] as string[], ns: '*' as const }, { n: 'argocd', kind: 'argocd', clusters: ['eu-prod'], ns: '*' as const }] };
-    expect(unplacedSaid(h)).toBe('flux: cluster unknown, not counted as overlapping');
-    expect(unplacedSaid(h, 'flux'), 'the applier being edited is not said').toBe('');
   });
 });

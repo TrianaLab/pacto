@@ -304,6 +304,23 @@ type Approval struct {
 	ChangeSet  string
 }
 
+// HeldForPerson is what Publish answers an agent's publish of a plan only
+// a person publishes (its NeedsPerson): nothing is written, and the
+// surface keeps Plan as a pending draft for a person to publish.
+type HeldForPerson struct{ Plan Plan }
+
+func (h *HeldForPerson) Error() string { return h.Unwrap().Error() }
+
+// Unwrap is the hold as the refusal of the plan's first needs-person code,
+// so a surface that reads codes reads why nothing was written.
+func (h *HeldForPerson) Unwrap() error {
+	code := h.Plan.NeedsPerson[0]
+	if e, ok := refusal.Lookup(code); !ok || e.Family == refusal.FamilyInfo {
+		code = refusal.SettingNeedsPerson
+	}
+	return refusal.New(code, "plan", "nothing was written: only a person publishes this plan ("+string(h.Plan.NeedsPerson[0])+"), so it waits as a pending draft for a person")
+}
+
 // Planner plans and publishes the changes of one kind.
 type Planner interface {
 	Plan(ctx context.Context, c Change) (Plan, error)
@@ -964,18 +981,22 @@ func (k *Kernel) accountNotes(ctx context.Context, b producer.Binding, reqs []Re
 		// With none bound the note names the listing that finds them, never
 		// a producer/<name> no list supplies (unified audit R6-37).
 		reg := cmp.Or(registry, refusal.RegistryPlaceholder)
-		n := Note{Code: e.Code, Path: "allowedAccounts", Next: e.Next, Message: e.Meaning,
-			Command: "pacto block list --kind producer --registry " + reg}
+		regJSON, _ := json.Marshal(reg) // a string always encodes
+		// the registry is filled in Next as in Command, one step on both (unified audit R9-32)
+		n := Note{Code: e.Code, Path: "allowedAccounts", Next: strings.ReplaceAll(e.Next, refusal.RegistryPlaceholder, reg), Message: e.Meaning,
+			Command: "pacto block list --kind producer --registry " + reg, MCP: `pacto_block_list {"kind":"producer","registry":` + string(regJSON) + `}`}
 		if len(producers) > 0 {
 			name := producers[0].Name
 			if r := producers[0].Ref; r != "" {
 				name = path.Base(ParseRef(r).Repo)
 			}
+			ref, _ := json.Marshal("producer/" + name)
 			n.Command = "pacto block get producer/" + name + " --detail install --registry " + reg
-			n.Next = strings.Replace(n.Next, "producer/<name>", "producer/"+name, 1)
+			n.MCP = `pacto_block_get {"ref":` + string(ref) + `,"detail":"install","registry":` + string(regJSON) + `}`
+			n.Next = strings.Replace(n.Next, "pacto block get producer/<name> --detail install --registry "+reg, n.Command, 1)
 		} else {
 			n.Message += "; the binding names no producer"
-			n.Next = strings.Replace(n.Next, "read each producer's identity with", "list the producers with "+n.Command+", then read each one's identity with", 1)
+			n.Next = strings.Replace(n.Next, "read each producer's identity with pacto block get producer/<name> --detail install --registry "+reg, "list the producers with "+n.Command+", then read each one's install detail", 1)
 		}
 		notes = append(notes, n)
 	}
@@ -1123,7 +1144,9 @@ func (k *Kernel) checkEdit(ctx context.Context, c Change) ([]refusal.Refusal, []
 		return nil, nil
 	}
 	if r := *c.Edit.Block; r.Digest == "" {
-		return []refusal.Refusal{*refusal.New(refusal.OfferingRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change")}, nil
+		// the one unpinned-ref next step resolve answers for the same ref (unified audit R9-32)
+		cli, mcp := UnpinnedNext(r)
+		return []refusal.Refusal{*refusal.New(refusal.OfferingRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change").WithCLI(cli).WithMCP(mcp)}, nil
 	}
 	b, err := k.resolve(ctx, *c.Edit.Block)
 	if err != nil {
@@ -1191,8 +1214,16 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if err := k.recheck(ctx, spec, fresh); err != nil {
 		return Ref{}, err
 	}
+	reviewed := p
 	if p, err = swap(p, fresh); err != nil {
 		return Ref{}, err
+	}
+	if a.Agent && len(fresh.NeedsPerson) > 0 {
+		// The one publish path of every surface (CLI --draft, MCP, the
+		// dashboard's /mcp) holds a plan only a person publishes: no
+		// planner runs, so no tag is written (unified audit R9-14).
+		reviewed.NeedsPerson, reviewed.Notes = fresh.NeedsPerson, fresh.Notes
+		return Ref{}, &HeldForPerson{Plan: reviewed}
 	}
 	return pl.Publish(ctx, p, a)
 }

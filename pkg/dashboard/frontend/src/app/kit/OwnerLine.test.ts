@@ -54,3 +54,20 @@ it('keeps "team <name>" spaced in every branch (R8-36)', () => {
     unmount(app); app = undefined; document.body.innerHTML = '';
   }
 });
+
+// R9-30 (RC63): the same ask on the same owner renders once per screen: the page header's, never again in the part below
+it('one ask per screen: the header keeps it, the part below draws none', async () => {
+  session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+  session.loaded = true;
+  const main = document.body.appendChild(document.createElement('main'));
+  const ph = main.appendChild(document.createElement('div')); ph.className = 'ph';
+  const below = main.appendChild(document.createElement('div'));
+  const asks = [{ label: 'Retire offering postgresql', change: {} }, { label: 'Delete offering postgresql', change: {} }];
+  const a = mount(OwnerLine, { target: below, props: { owner: 'platform', asks: asks as never } });
+  const b = mount(OwnerLine, { target: ph, props: { owner: 'platform', asks: asks as never } });
+  flushSync(); await Promise.resolve(); flushSync();
+  const shown = [...document.querySelectorAll<HTMLElement>('[data-ask]')].filter((x) => !x.closest('[hidden]'));
+  expect(shown.length).toBe(1);
+  expect(shown[0].closest('.ph')).not.toBeNull();
+  unmount(a); unmount(b);
+});

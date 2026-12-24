@@ -160,9 +160,11 @@ func serviceNames(q *fleet.Query) map[string]bool {
 // auditScope narrows f to the services the Showing filter's scope holds
 // (unified audit round 1, U37: the Audit log reads the one scope every page
 // reads): with no scope, no fleet or a scope that cannot be resolved, f is
-// left as it is. An object the fleet holds as no service (a block, settings,
-// a service retired since) belongs to no team the snapshot can name, so it
-// stays, as Metrics keeps the records that name no service.
+// left as it is. R9-01 (RC12, fact audit.events): a scope keeps the events of
+// its services only, the very set a team's or domain's Audit section counts
+// (auditScopeWithin), so the Audit log under "payments" and the payments page
+// say one number. The platform's own objects (gates, placements, settings,
+// sources) belong to no team: the whole-fleet log (no scope) holds them.
 func (s *Server) auditScope(ctx context.Context, in AuditFilterParams, f *auditlog.Filter) error {
 	if in.Scope == "" || s.opts.Fleet == nil {
 		return nil
@@ -175,16 +177,22 @@ func (s *Server) auditScope(ctx context.Context, in AuditFilterParams, f *auditl
 	if err != nil || aud == nil {
 		return err
 	}
-	keep, names, other := view.AudienceHas(aud), map[string]bool{}, map[string]bool{}
+	f.Within = auditScopeWithin(view, view.AudienceHas(aud))
+	return nil
+}
+
+// auditScopeWithin is the one rule for which events a scope holds: those
+// whose object is a service keep keeps. A golden path's template is no
+// service of the team (the team page leaves it out too): its events are the
+// golden path's.
+func auditScopeWithin(view *fleet.Query, keep func(fleet.ServiceKey) bool) func(string) bool {
+	names := map[string]bool{}
 	for k, sv := range view.SnapshotForSerialization().Services {
-		if keep(k) {
+		if keep(k) && !sv.Template {
 			names[sv.Name] = true
-		} else {
-			other[sv.Name] = true
 		}
 	}
-	f.Within = func(o string) bool { return names[o] || !other[o] }
-	return nil
+	return func(o string) bool { return names[o] }
 }
 
 func (s *Server) getAudit(ctx context.Context, in *auditInput) (*auditOutput, error) {

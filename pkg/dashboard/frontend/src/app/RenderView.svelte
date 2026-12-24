@@ -18,7 +18,7 @@
   import Waiting from './kit/Waiting.svelte';
   import { pageFailure, chunkOk } from './kit/chunkLoad.ts';
   import LoadError from './kit/LoadError.svelte';
-  import type { Failure } from './data/errors.ts';
+  import { failureOf, type Failure } from './data/errors.ts';
   import { scopeReady } from './data/frame.svelte.ts';
   import { unknownParams, without, newRead, refusedParams, refuseParam, missingNamed } from './data/urlParams.ts';
   import { badValues, badFocus } from './router.ts';
@@ -33,6 +33,8 @@
   let { res }: { res: Resolved } = $props();
   // the address's parameters this page did not read, said once it has drawn and settled (U26, RC24): never applied silently
   let ignored = $state<string[]>([]);
+  // the object a refused key names, in words (?dep= names a dependency)
+  const PARAM_SAID: Record<string, string> = { dep: 'dependency', env: 'environment', svc: 'service', cl: 'cluster' };
   // and the values it read but could not use (refuseParam: ?metric=bogus), each with what the page did instead
   let refused = $state<[string, string][]>([]);
   $effect(() => { void shown; void res; ignored = []; refused = []; const h = location.hash; const t = setTimeout(() => { if (location.hash === h) { ignored = unknownParams(h); refused = refusedParams(); } }, 1500); return () => clearTimeout(t); });
@@ -159,7 +161,9 @@
     {#if res.route.query.has('from')}<Chunk load={Back}>{#snippet children(D)}<D.default query={res.route.query} />{/snippet}</Chunk>{/if}
     <!-- R8-26 (RC22): the address's own keys stay out of the sentence (data-unknown-params keeps them for a reader that needs them) -->
     {#if ignored.length}<p class="callout info" role="note" data-unknown-params={ignored.join(',')}>This link carries {ignored.length === 1 ? 'a setting' : 'settings'} this page does not use, so Pacto left {ignored.length === 1 ? 'it' : 'them'} out. <a href={without(location.hash, ignored)}>Open the page without {ignored.length === 1 ? 'it' : 'them'}</a></p>{/if}
-    {#each refused as [k, why] (k)}<p class="callout info" role="note" data-refused-param={k}>This link asks for the {human(k)} “{new URLSearchParams(location.hash.split('?')[1] ?? '').get(k) ?? ''}”, which this page does not know: {why}. <a href={without(location.hash, [k])}>Open the page without it</a></p>{/each}
-    {#key res.key}<View {...pageProps} route={res.route} />{/key}
+    {#each refused as [k, why] (k)}<p class="callout info" role="note" data-refused-param={k}>This link asks for the {PARAM_SAID[k] ?? human(k)} “{new URLSearchParams(location.hash.split('?')[1] ?? '').get(k) ?? ''}”, which this page does not know: {why}. <a href={without(location.hash, [k])}>Open the page without it</a></p>{/each}
+    <!-- R9-06 (RC75): a page that throws while it draws (a draft no clone takes) reaches the one failed state, never an
+         endless Loading: the boundary draws LoadError with the human sentence (errors.ts failureOf) -->
+    {#key res.key}<svelte:boundary onerror={(e) => console.error(e)}><View {...pageProps} route={res.route} />{#snippet failed(e, reset)}<div class="empty" data-page-error><b>This page could not load.</b><LoadError f={failureOf(e)} retry={() => { reset(); retry(); }} /></div>{/snippet}</svelte:boundary>{/key}
   {/if}
 {/if}

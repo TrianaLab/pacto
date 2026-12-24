@@ -4,7 +4,7 @@ import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts
 import { withQ, localStamp, envHref } from '../../kit/kit.ts';
 import { pathOf } from '../../ui.svelte.ts';
 import { toYaml, type DlvModel } from '../../data/delivery.ts';
-import { verifiedOn } from '../../data/ax/figures.ts';
+import { verifiedOn } from '../../data/facts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { Occupancy, overlapArea, type Rect } from '../../../lib/collide.ts';
 
@@ -16,7 +16,10 @@ export const passedOn = (h: { env: string; outcome: string; at: string }[], asOf
 export const ENV_G: Record<string, [string, string]> = { current: ['ok', '✓'], rolling: ['run', '→'], held: ['warn', '▲'], unknown: ['unknown', '?'], running: ['run', '→'], passed: ['ok', '✓'], expired: ['warn', '▲'] };
 // a change's glyph by its state
 export const TKG: Record<string, [string, string]> = { waiting: ['wait', '⧗'], running: ['run', '→'], moving: ['run', '→'], passed: ['ok', '✓'] };
-export const PV0 = 'Hover a chip, gate or environment for a preview; select it for details.';
+// a screen with no hover (touch) is never told to hover (R9-39): it selects for details
+export const PV0 = typeof matchMedia === 'function' && matchMedia('(hover: none)').matches
+  ? 'Select a chip, gate or environment for its details.'
+  : 'Hover a chip, gate or environment for a preview; select it for details.';
 
 // a target's state in the lexicon's words: a change held at a gate reads waiting (kit/vocab.ts)
 const ST_WORD: Record<string, string> = { held: 'waiting' };

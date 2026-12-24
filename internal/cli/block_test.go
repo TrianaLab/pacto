@@ -34,6 +34,8 @@ type fakePlanner struct {
 	refuse             error
 	// keyOnly drafts every write, as a key or an ambient token signs it.
 	keyOnly bool
+	// needsPerson plans every change as one only a person publishes.
+	needsPerson bool
 }
 
 func (f fakePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
@@ -42,7 +44,11 @@ func (f fakePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error)
 	if c.Kind == block.KindOffering { // an inferred offering names the producer its detection observed
 		files = map[string][]byte{block.ProducersFile: []byte("observed: {name: " + c.Name + ", detection: k8s:db/" + c.Name + "}\n")}
 	}
-	return block.Plan{Name: c.Name, Declarations: []byte("service:\n  name: " + c.Name + "\n"), Files: files, IntentDigest: "sha256:i"}, f.refuse
+	p := block.Plan{Name: c.Name, Declarations: []byte("service:\n  name: " + c.Name + "\n"), Files: files, IntentDigest: "sha256:i"}
+	if f.needsPerson {
+		p.NeedsPerson = []refusal.Code{refusal.BindingNeedsPerson}
+	}
+	return p, f.refuse
 }
 
 func (f fakePlanner) Publish(_ context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
@@ -99,6 +105,8 @@ type blockWorld struct {
 	dyn dynamic.Interface
 	// keyOnly signs as a key does: every write is a draft.
 	keyOnly bool
+	// needsPerson plans every change as one only a person publishes.
+	needsPerson bool
 }
 
 func (w *blockWorld) deps() deps {
@@ -107,7 +115,7 @@ func (w *blockWorld) deps() deps {
 		d.newDynamic = func() (dynamic.Interface, error) { return w.dyn, nil }
 	}
 	d.blockKernel = func(*app.Service) *block.Kernel {
-		p := fakePlanner{planned: &w.planned, published: &w.published, approval: &w.approval, refuse: w.refuse, keyOnly: w.keyOnly}
+		p := fakePlanner{planned: &w.planned, published: &w.published, approval: &w.approval, refuse: w.refuse, keyOnly: w.keyOnly, needsPerson: w.needsPerson}
 		return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: p, block.KindOffering: p, block.KindGoldenPath: p,
 			block.KindSettings: p, block.KindPolicy: p, block.KindAgentAccess: p, block.KindLadder: p},
 			Registry: fakeRegistry{}, Sandbox: w.sandbox, Inventory: w.inventory, Facts: func(context.Context) block.Facts {
@@ -1156,6 +1164,32 @@ func TestAcceptWayNeverEmpty(t *testing.T) {
 	} {
 		if got := acceptWay(p); got != want {
 			t.Errorf("%+v: %q", p, got)
+		}
+	}
+}
+
+// TestBlockPlanHelpStatesFieldOwners (unified audit R9-26): pacto block
+// plan --help states the field-owner rule pacto_block_plan states.
+func TestBlockPlanHelpStatesFieldOwners(t *testing.T) {
+	long := strings.Join(strings.Fields(newBlockPlanCommand(nil, viper.New(), defaultDeps()).Long), " ")
+	if !strings.Contains(long, block.RuleFieldOwners) || !strings.Contains(newBlockCommand(nil, viper.New(), defaultDeps()).Long, "platform-owned") {
+		t.Fatal("the help never says who sets which field")
+	}
+}
+
+// TestBareDocumentKindReadsItsSchema (unified audit R9-33): for every
+// whole-document kind, pacto block get <kind> reads the fields its document
+// takes, as its help says, never only the kind's name and ref; a gate's
+// tagged oneOf is read branch by branch, nothing left unread.
+func TestBareDocumentKindReadsItsSchema(t *testing.T) {
+	noKube(t)
+	for _, k := range block.WholeDocumentKinds {
+		out, _, err := runRoot(t, defaultDeps(), nil, "block", "get", string(k))
+		if err != nil || strings.HasPrefix(out, string(k)+" "+string(k)+"\n") || !strings.Contains(out, "reference:") {
+			t.Errorf("%s: %v\n%s", k, err, out)
+		}
+		if k == block.KindPolicy && (strings.Contains(out, "were not read") || !strings.Contains(out, "minScore  integer  required  when type: readiness")) {
+			t.Errorf("a gate's branches are not explained:\n%s", out)
 		}
 	}
 }

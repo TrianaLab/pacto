@@ -54,6 +54,11 @@ spec:
 	if notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"1"}}, observed, "r"); len(notes) != 1 ||
 		notes[0].Command != "pacto block get producer/provider-azure --detail install --registry r" {
 		t.Fatalf("one observed: %+v", notes)
+	} else if !strings.Contains(notes[0].Next, notes[0].Command) || strings.Contains(notes[0].Next, refusal.RegistryPlaceholder) {
+		t.Fatalf("Next and Command name different steps (R9-32): %+v", notes[0])
+	} else if m := ForMCP(notes)[0]; m.Command != "" || strings.Contains(m.Next, "pacto block") ||
+		!strings.Contains(m.Next, `pacto_block_get {"ref":"producer/provider-azure","detail":"install","registry":"r"}`) {
+		t.Fatalf("an MCP answer names a CLI command: %+v", m)
 	}
 }
 

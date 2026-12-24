@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countOf } from '../../data/shell/figures.ts';
+  import { countOf } from '../../data/facts.registry.ts';
   // viewDomain: which domains a domain serves and relies on, its services with errors, the teams that carry it.
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';
@@ -25,7 +25,7 @@
 
 <Crumb parts={[[m.name]]} />
 <PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} verdict={problemsSaid(err.length, warn)}>{#snippet sub()}{plural(m.servicesTotal, 'service')} · ✕ {countOf(err)}{/snippet}{#snippet primary()}<a class="btn primary" href="#/?domain={encodeURIComponent(m.name)}">See each service</a>{/snippet}</PageHeader>
-<Fig question="Which domains does {m.name} serve and rely on?" answer="{plural(countOf(m.calledBy), 'domain')} call into {m.name}; it calls {countOf(m.calls)}."><Focus {spec} /></Fig>
+<Fig question="Which domains does {m.name} serve and rely on?" answer="{plural(countOf(m.calledBy), 'domain calls', 'domains call')} into {m.name}; it calls {countOf(m.calls)}."><Focus {spec} /></Fig>
 <div class="folds"><Fold title="Services with errors" summary="{Math.min(12, err.length)} shown of {countOf(err)}" open><div class="chips">{#each err.slice(0, 12) as v (v.name)}<a class="chipl" href={detailHref('svc', v.name)} data-ent="svc:{v.name}"><span class="g g-err" data-drill="gap:{v.name}">{G.err}</span>{v.name}</a>{/each}</div></Fold>
 <Fold title="Teams that carry it" summary={plural(countOf(m.teams), 'team')}>{#if tiles.length}<Treemap items={tiles} label="Teams in {m.name}" H={340} />{/if}</Fold></div>
 <Metrics services={m.services.map((x) => x.name)} label={m.name} /><AuditSection {...m.aud} ref="domain/{m.name}" />

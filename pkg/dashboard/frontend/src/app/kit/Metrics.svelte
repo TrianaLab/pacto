@@ -12,6 +12,7 @@
   import { latest } from './resource.svelte.ts';
   import { frame } from '../data/frame.svelte.ts';
   import { figuresOf, chipsOf, figureShown, type Obj } from '../data/ax/metrics.ts';
+  import { metricFact } from '../data/facts.registry.ts';
   // service: the service the records name; env: one environment (a Stage page passes both); services: a group's services
   // (a team, domain, cluster or offering page counts its own, flow audit C11); label: the object's name; kind: data for a
   // data store, whose figures are its service's changes
@@ -31,5 +32,5 @@
   <h2 class="h4" id={hid}>Metrics</h2>
   <p class="hchips" data-metrics-chips>{#each chips as c (c)}<span class="fchip">{c}</span>{/each}</p>
   {#if read.value === undefined}<Waiting say="Reading the run records" />{:else}
-  <ul class="met-strip">{#each read.value ?? [] as f (f.metric)}<li><a href={drill(f.href, { label })} data-metric={f.metric}><b>{f.metric === 'leadTime' && f.n == null && promoted === 0 ? 'None' : figureShown(f.metric, f.n)}</b> <span>{f.metric === 'leadTime' && f.n == null && promoted === 0 ? 'lead time: no promotion' : f.label}{#if f.metric === 'promotions' && f.n != null} · about {fmt(Math.round((f.n / WEEKS) * 10) / 10)} a week{/if}</span></a></li>{/each}</ul>{/if}
+  <ul class="met-strip">{#each read.value ?? [] as f (f.metric)}<li><a href={drill(f.href, { label })} data-metric={f.metric}><b data-fact={metricFact(f.metric)} data-fact-of={metricFact(f.metric) ? `${service}|${env}|${services?.join(',') ?? ''}|${kind}` : undefined} data-fact-value={f.n ?? undefined}>{f.metric === 'leadTime' && f.n == null && promoted === 0 ? 'None' : figureShown(f.metric, f.n)}</b> <span>{f.metric === 'leadTime' && f.n == null && promoted === 0 ? 'lead time: no promotion' : f.label}{#if f.metric === 'promotions' && f.n != null} · about {fmt(Math.round((f.n / WEEKS) * 10) / 10)} a week{/if}</span></a></li>{/each}</ul>{/if}
 </section>{/if}

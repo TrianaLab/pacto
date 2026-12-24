@@ -3,4 +3,6 @@
 import type { AllowEntry } from './facts.allow.ts';
 
 export const ALLOW_FLOWS: Record<string, AllowEntry> = {
+  'views/delivery/DlvDecision.svelte': ['flows', 'R10 R9-17: links the Audit log by a free-text search; reads data/ax/events.ts objectAuditHref (exact object and digest)', ['auditq']],
+  'views/offerings/ViewRequestResult.svelte': ['flows', 'R10 R9-17: links the Audit log by a free-text search; reads data/ax/events.ts objectAuditHref (exact object and digest)', ['auditq']],
 };

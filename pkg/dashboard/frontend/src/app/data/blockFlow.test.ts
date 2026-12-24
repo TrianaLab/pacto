@@ -178,3 +178,28 @@ describe('untilServed over the block list', () => {
     expect(await untilServed('ladder', 'x', 'demo.pacto.local/x:1', list([]), 1)).toBe(false);
   });
 });
+
+// R9-06 (RC75): a plan is made of plain data, and a browser fault on the way says the one human sentence, never its own words
+describe('R9-06: plans are plain data, refusals human (RC75)', () => {
+  beforeEach(() => vi.restoreAllMocks());
+  it('a change held as reactive state plans as data structuredClone takes', async () => {
+    let got: unknown = null;
+    vi.spyOn(api, 'blockPlan').mockImplementation(async (c) => { got = c; return plan('sha256:x'); });
+    const c = new Proxy({ kind: 'ladder', name: 'platform-map', values: new Proxy({ environments: [{ name: 'dev' }] }, {}) }, {});
+    const f = createBlockFlow(() => [c] as never);
+    await f.preview();
+    expect(() => structuredClone(got)).not.toThrow();
+    expect(f.errs).toEqual([]);
+  });
+  it('a DataCloneError thrown while planning or gathering the changes reads as the human sentence', async () => {
+    const { PAGE_TEXT } = await import('./errors.ts');
+    const boom = new DOMException("Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.", 'DataCloneError');
+    vi.spyOn(api, 'blockPlan').mockRejectedValue(boom);
+    const f = createBlockFlow(() => [{ kind: 'offering', name: 'pg' }] as never);
+    await f.preview();
+    expect(f.errs.map((e) => e.message)).toEqual([PAGE_TEXT]);
+    const g = createBlockFlow(() => { throw boom; });
+    await g.preview();
+    expect(g.errs.map((e) => e.message)).toEqual([PAGE_TEXT]);
+  });
+});

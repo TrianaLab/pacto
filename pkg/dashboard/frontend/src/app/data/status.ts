@@ -58,3 +58,40 @@ export const FACT: Fact = { id: 'status.perEnv', kind: 'status', selector: 'data
 
 // pactoStageSaid: one of Pacto's own Stages as its switch reads it: verified (ok) or not verified yet (unknown)
 export const pactoStageSaid = (s: { verified?: boolean; version?: string }) => { const ok = !!s.verified; return { status: ok ? 'ok' : 'unknown', word: `${s.version || 'version unknown'} ${ok ? 'verified' : 'not verified yet'}` }; };
+
+// (R9-04, RC06) the state words the shell's views used to infer in place, read here once:
+// knownTone: something Pacto read (ok) or could not read (unknown); one rule for a chip, a station and a field
+export const knownTone = (read?: unknown): 'ok' | 'unknown' => (read ? 'ok' : 'unknown');
+// previewSaid: a temporary environment's state as its button reads it: its phase's word, else ready or starting, or
+// unknown when Pacto has not read it (ready null)
+export const previewSaid = (p: { ready?: boolean | null; phase?: { word?: string } | null }): string => (p.ready === null ? 'state unknown' : p.phase?.word ?? (p.ready ? 'ready' : 'starting'));
+// fieldState: an inferred field as the gap view draws it: proposed (accepted) or kept unknown
+export const fieldState = (accepted: boolean) => (accepted ? { word: 'proposed', tone: 'ok' as const, edge: 'proposes', style: 'solid' as const } : { word: 'kept unknown', tone: 'unknown' as const, edge: 'unknown', style: 'dash' as const });
+// signsHere: whether the person signs a declaration in this browser (a fresh login signs; anything else names why not)
+export const cannotSignWhy = (s?: { mode?: string; reason?: string } | null): string => (s && s.mode !== 'fresh-login' ? s.reason ?? '' : '');
+
+// R9-04 (RC06): which per-environment status parts each registered write may advance. A publish records a version as
+// published and nothing more; a person's decision is the only approval; a delivery, an observation and a conformance
+// verdict come from the promoter and the provider's report, never from a write this dashboard sends, and a temporary
+// environment, a draft or a cluster approval moves no revision's status at all. status.test.ts iterates every operation
+// data/write.ts registers, so a new write cannot skip this table.
+import type { WriteOp } from './write.ts';
+export type StatusPart = (typeof STATUS_PARTS)[number];
+export const ADVANCES: Readonly<Record<WriteOp, readonly StatusPart[]>> = {
+  blockPublish: ['published'], blockPublishSet: ['published'], blockDraftPublish: ['published'], fleetAcceptExecute: ['published'],
+  fleetDeclareAccept: ['published'], fleetCreateServiceAccept: ['published'],
+  deliveryDecide: ['approved'],
+  blockPreview: [], blockPreviewDiscard: [], blockPreviewExtend: [], blockDraftAsk: [], blockDraftWithdraw: [],
+  deliveryPropose: [], deliveryCancel: [], deliveryLadderConfirm: [], fleetClusterApprove: [],
+};
+// the parts only the promoter and a provider's report advance
+export const REPORTED: readonly StatusPart[] = ['delivered', 'observed', 'conformant'];
+
+// R9 (builder, M-S1): a Stage's drawing state from its own facts, for the isometric scenes (iso/scenes.ts): a fact Pacto did
+// not read is unknown, a change waiting there for a person is attention, else ok; the version that waits, when read; and a
+// read object (a ladder) is ok once Pacto read it, unknown when it did not. One rule, never re-derived in a drawing.
+export type StageFacts = { held?: boolean; unknown?: boolean; wait?: string };
+export const stageState = (rs: readonly StageFacts[]): 'unknown' | 'attention' | 'ok' => (rs.some((r) => r.unknown) ? 'unknown' : rs.some((r) => r.held) ? 'attention' : 'ok');
+export const stageWaits = (rs: readonly StageFacts[]): string => rs.find((r) => r.held && r.wait)?.wait ?? '';
+// stageWaitsOn: a change waits at this Stage for a person to decide
+export const stageWaitsOn = (r: StageFacts): boolean => !!r.held;

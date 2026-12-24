@@ -12,6 +12,10 @@
 //            selector that also produces the rows it heads ({rows, total, unit, scope}, total computed server-side);
 //   derive   (R6-03, RC06) infers one state from another: a ternary or a condition on a model's status, phase, state or
 //            verdict word. A revision's per-environment state is read from data/status.ts, never inferred in a view;
+//   helper   (R10, S0, RC12) calls a raw counting primitive (countOf, countWhere, sumOf) outside data/: a figure comes from a
+//            named fact of the count registry (data/facts.registry.ts) that also answers the rows it heads;
+//   auditq   (R10, R9-17, RC33) links an object's Audit log by a free-text search (withQ('#/audit', { q: name })) instead of
+//            the exact object and digest (data/ax/events.ts objectAuditHref, recordHref);
 //   await    (R6-08, RC60) renders a read's value with a raw {#await} in markup instead of the one read-state component
 //            (kit/Waiting, kit/LoadError, kit/Empty through kit/resource.svelte.ts), so loading never claims a figure.
 // ALLOW names every file that still offends, with its owner lane (the lane that owns its directory, laneOf) and why. A
@@ -79,10 +83,18 @@ export function offends(f: string, s: string): Rule[] {
   const named = new RegExp(String.raw`(?:const|let)\s+\w+\s*=\s*(?:\$derived\(\s*)?(?:new Set\([^;\n]*?\)\.size|[\w.?]+\.(?:map|flatMap)\([^;\n]*?\)\.length|Object\.(?:values|entries)\([^;\n]*?\)\.length)`).test(c);
   const helpers = [...c.matchAll(/(?:function\s+(\w+)\s*\([^)]*\)[^{]*\{\s*return\s+[^;\n]*?\.(?:length|size)\s*;?\s*\}|const\s+(\w+)\s*=\s*\([^)]*\)\s*(?::\s*\w+\s*)?=>\s*[^;\n]*?\.(?:length|size)\s*[;\n])/g)].map((m) => m[1] ?? m[2]);
   const viaHelper = helpers.some((h) => new RegExp(String.raw`(?:plural\(\s*|(?<![=$])\{\s*|\$\{\s*)${h}\(`).test(c));
-  if (typedFromModels(c) && (filtered || keyed || (f.endsWith('.svelte') && (shown || named || viaHelper)))) out.push('count');
+  // (R10, S0) a count kept under a local alias and shown: a const, let or $derived bound to X.length or X.size, then drawn
+  // as {n}, ${n} or plural(n, ..)
+  const aliases = [...c.matchAll(/(?:const|let)\s+(\w+)\s*=\s*(?:\$derived\(\s*)?[\w.?]+\.(?:length|size)\s*\)?\s*[;\n,]/g)].map((m) => m[1]);
+  const viaAlias = aliases.some((n) => new RegExp(String.raw`(?:plural\(\s*|(?<![=$\w.])\{\s*|\$\{\s*)${n}\s*[}),]`).test(c));
+  if (typedFromModels(c) && (filtered || keyed || (f.endsWith('.svelte') && (shown || named || viaHelper || viaAlias)))) out.push('count');
+  if (/\b(?:countOf|countWhere|sumOf)\(/.test(c)) out.push('helper');
+  if (/withQ\(\s*'#\/audit'\s*,\s*\{\s*q:\s*[\w.?]+\s*\}\s*\)/.test(c)) out.push('auditq');
   // (R7-05, M3) a state inferred from a state: a condition on a model's status, phase, state, verdict, outcome or result
   // word, a switch over one, an includes() over state words, two model states compared, or a ternary on a model's mode
-  const derive = DERIVE.some((r) => r.test(c));
+  // (R10, S0) widened: a model's state word read for its truth in a condition ({#if x.status}, if (x.phase &&)) infers a
+  // state from another state as much as a comparison does
+  const derive = DERIVE.some((r) => r.test(c)) || new RegExp(String.raw`(?:\{#if\s+|\{:else if\s+|\bif\s*\(\s*)!?[\w.?]+\.(?:status|phase|state|verdict|outcome|result)\s*(?:\}|\)|&&|\|\|)`).test(c);
   // the read-state parts draw a read's own state (loading, error, empty), never a model's
   if (typedFromModels(c) && derive && !STATE_PARTS.has(f)) out.push('derive');
   if (!STATE_PARTS.has(f) && /\{#await\s/.test(c)) out.push('await');
@@ -92,26 +104,25 @@ export function offends(f: string, s: string): Rule[] {
   return out;
 }
 
-// The lane that owns a file (unified audit round 8 split). sources: the facts lane (this file's owner, the boot, the
-// frame's read states, the read-state, figure and permission kit parts); shell: the frame, palette, Home, entity pages and
-// the fleet map; builder: the builder, canvas and drawings; flows: the wizards, Review and publish, offerings, requests,
-// the delivery decision and environment create; ax: audit, sources, metrics, changes, delivery and the agent surfaces.
-// A lane adds new selectors only under data/<lane>/.
+// The lane that owns a file (unified audit round 10 split, S0). sources: the facts lane (this file's owner, the count
+// registry's figure and record parts: Fig, Num, Metrics, Spark, Waffle, Treemap, the pagers, Timeline and the Audit parts),
+// views/ops/** but the connect forms, and the cluster page; flows: the connect and add-cluster forms, offerings, the
+// delivery decision, environment create, the external page and the flow parts of kit/; ax: views/delivery, views/changes,
+// the target and contract pages and the agent prompts; builder: views/arrives (the builder, Build and the Build pages),
+// iso/ and the pending drafts strip; shell: every other file (the frame, palette, Home, entity pages, map, kit/).
+// A lane adds new selectors only under data/<lane>/; data/ itself is outside this check.
 export type { Lane };
 export const LANES: readonly Lane[] = ['sources', 'shell', 'builder', 'flows', 'ax'];
-const SOURCES = new Set(['main.ts', 'hooks.ts', 'Frame.svelte', 'RenderView.svelte', 'Root.svelte', 'kit/acting.ts', 'kit/del.ts', 'kit/DelMenu.svelte', 'kit/WhoCan.svelte', 'kit/TodoRail.svelte', 'kit/kit.ts', 'kit/entities.ts', 'kit/resource.svelte.ts', 'kit/Chunk.svelte', 'kit/LoadError.svelte', 'kit/Empty.svelte', 'kit/Waiting.svelte', 'kit/Res.svelte', 'kit/Missing.svelte', 'kit/Prereqs.svelte', 'kit/AsOf.svelte', 'kit/Fig.svelte', 'kit/Num.svelte', 'views/entity/OpsGroup.svelte', 'views/entity/ViewDataBox.svelte',
-  // (R9, M-S1) the Sources page and the cluster page: R8-01's Sources and Clusters figures live there
-  'views/ops/SrcHub.svelte', 'views/ops/SrcRepos.svelte', 'views/ops/ViewSource.svelte', 'views/ops/Producers.svelte', 'views/entity/ViewCluster.svelte',
-  'kit/Calm.svelte', 'kit/chunkLoad.ts', 'kit/homeFigs.ts', 'kit/PagedList.svelte', 'kit/Pager.svelte', 'kit/CursorPager.svelte']);
+const SOURCES_KIT = /^kit\/(Fig|Num|Metrics|homeFigs|Spark|Waffle|Treemap|PagedList|Pager|CursorPager|Timeline|TimelineFilters|AuditSection|AudRow|ChainOne)\./;
+const FLOWS_OPS = /^views\/ops\/(ViewAddCluster|ViewConnect|SrcSetup)\./;
 const FLOWS_ONE = new Set(['views/delivery/DlvDecision.svelte', 'views/delivery/EnvCreate.svelte', 'views/entity/ViewExternal.svelte', 'kit/validation.ts']);
-const AX_ONE = new Set(['views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts']);
-const FLOWS_ARRIVES = /^views\/arrives\/(BuildPath|BuildGoldenPage|CfOther|CfStepper|CfView|ExceptionForm|VexForm|ViewRegistry|ViewRepo|ViewSettings|ViewVuln|AgentLine|index)\./;
 const FLOWS_KIT = /^kit\/(ChangeFlow|Declare|FixFlow|SetupPanel|propose|declareFlow)\./;
-const AX_KIT = /^kit\/(AudRow|AuditSection|ChainOne|LogView|Metrics|TimelineFilters)\./;
+const AX_ONE = new Set(['views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts', 'kit/LogView.svelte']);
 export function laneOf(f: string): Lane {
-  if (SOURCES.has(f)) return 'sources';
-  if (FLOWS_ONE.has(f) || /^views\/ops\/(ViewAddCluster|ViewConnect)\./.test(f) || f.startsWith('views/offerings/') || FLOWS_ARRIVES.test(f) || FLOWS_KIT.test(f)) return 'flows';
-  if (AX_ONE.has(f) || f.startsWith('views/delivery/') || f.startsWith('views/ops/') || f.startsWith('views/changes/') || AX_KIT.test(f)) return 'ax';
+  if (FLOWS_OPS.test(f)) return 'flows';
+  if (SOURCES_KIT.test(f) || f.startsWith('views/ops/') || f === 'views/entity/ViewCluster.svelte') return 'sources';
+  if (FLOWS_ONE.has(f) || f.startsWith('views/offerings/') || FLOWS_KIT.test(f)) return 'flows';
+  if (AX_ONE.has(f) || f.startsWith('views/delivery/') || f.startsWith('views/changes/')) return 'ax';
   if (f.startsWith('views/arrives/') || f.startsWith('iso/') || f === 'kit/PendingDrafts.svelte') return 'builder';
   return 'shell';
 }
@@ -218,16 +229,30 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)',
     expect(offends('views/x/A.svelte', '<Calm data-x="">Nothing to fix.</Calm>'), 'the known-empty line').not.toContain('empty');
     expect(offends('views/x/A.svelte', '<Empty title="No database yet" why="it keeps none" />'), 'kit/Empty carries it').not.toContain('empty');
     expect(offends('kit/Empty.svelte', '<p>No title given</p>'), 'the state part itself').not.toContain('empty');
+    // (R10, S0) helper: a raw counting primitive outside data/; count via a local alias; a state word read for its truth
+    expect(offends('views/x/A.svelte', M + 'const n = countWhere(m.rows, (r) => r.bad);'), 'countWhere in a view').toContain('helper');
+    expect(offends('views/x/a.ts', 'const n = sumOf(rows, (r) => r.n);'), 'sumOf in a module').toContain('helper');
+    expect(offends('views/x/A.svelte', M + '<b>{countOf(m.rows)}</b>'), 'countOf shown').toContain('helper');
+    expect(offends('views/x/A.svelte', M + "<b>{fact('services', m.rows).total}</b>"), 'a registry fact').not.toContain('helper');
+    expect(offends('views/x/A.svelte', M + 'const n = $derived(bad.length);\n<b>{n}</b>'), 'a $derived length alias shown').toContain('count');
+    expect(offends('views/x/A.svelte', M + "const n = rows.length;\n<p>{plural(n, 'row')}</p>"), 'a const length alias in plural').toContain('count');
+    expect(offends('views/x/A.svelte', M + 'const n = rows.length;\n{#if n > 2}<ul></ul>{/if}'), 'an alias used as a guard').not.toContain('count');
+    expect(offends('views/x/A.svelte', M + '{#if r.status}<b>Ready</b>{/if}'), 'a state word read for its truth').toContain('derive');
+    expect(offends('views/x/a.ts', M + 'if (op.phase && go) run();'), 'a phase in a condition').toContain('derive');
+    expect(offends('views/x/A.svelte', M + '{#if r.statusText}<b></b>{/if}'), 'another field').not.toContain('derive');
+    // (R10, R9-17) auditq: an object's Audit log linked by free text, never by the exact object
+    expect(offends('views/x/A.svelte', "<a href={withQ('#/audit', { q: svc })}>See in Audit log</a>"), 'a free-text audit link').toContain('auditq');
+    expect(offends('views/x/A.svelte', "<a href={objectAuditHref(svc, { digest: d })}>See in Audit log</a>"), 'the exact-object link').not.toContain('auditq');
+    expect(offends('views/x/A.svelte', "<a href={withQ('#/audit', { q: res.digest, focus: res.digest })}>x</a>"), 'a record by its digest').not.toContain('auditq');
     // await: a raw read in markup, outside the read-state components
     expect(offends('views/x/A.svelte', '{#await readX() then v}{v.n}{/await}')).toContain('await');
     expect(offends('kit/Waiting.svelte', '{#await p}{/await}')).not.toContain('await');
   });
-  it('laneOf names the lane of each directory', () => {
-    expect(['main.ts', 'views/entity/OpsGroup.svelte', 'Frame.svelte', 'RenderView.svelte', 'Root.svelte', 'kit/Prereqs.svelte', 'kit/Res.svelte', 'kit/Missing.svelte', 'kit/AsOf.svelte', 'kit/Fig.svelte', 'kit/Num.svelte'].map(laneOf)).toEqual(Array(11).fill('sources'));
-    expect(['views/home/ViewHome.svelte', 'views/entity/ViewService.svelte', 'PageHeader.svelte', 'map/FleetMap.svelte', 'map/focus.svelte.ts'].map(laneOf)).toEqual(Array(5).fill('shell'));
-    expect(['views/ops/ViewAudit.svelte', 'views/changes/ViewChanges.svelte', 'kit/AuditSection.svelte', 'views/delivery/ViewStage.svelte', 'views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts'].map(laneOf)).toEqual(Array(7).fill('ax'));
-    expect(['views/ops/SrcHub.svelte', 'views/ops/SrcRepos.svelte', 'views/ops/ViewSource.svelte', 'views/ops/Producers.svelte', 'views/entity/ViewCluster.svelte'].map(laneOf)).toEqual(Array(5).fill('sources'));
-    expect(['views/offerings/ViewOffering.svelte', 'views/arrives/BuildPath.svelte', 'views/ops/ViewAddCluster.svelte', 'views/delivery/DlvDecision.svelte', 'views/delivery/EnvCreate.svelte', 'views/entity/ViewExternal.svelte', 'kit/validation.ts'].map(laneOf)).toEqual(Array(7).fill('flows'));
-    expect(['views/arrives/ServiceBuilder.svelte', 'iso/scenes.ts', 'kit/PendingDrafts.svelte'].map(laneOf)).toEqual(Array(3).fill('builder'));
+  it('laneOf names the lane of each directory (round 10 split)', () => {
+    expect(['kit/Fig.svelte', 'kit/Num.svelte', 'kit/Metrics.svelte', 'kit/homeFigs.ts', 'kit/Spark.svelte', 'kit/Waffle.svelte', 'kit/Treemap.svelte', 'kit/PagedList.svelte', 'kit/Pager.svelte', 'kit/CursorPager.svelte', 'kit/Timeline.svelte', 'kit/TimelineFilters.svelte', 'kit/AuditSection.svelte', 'kit/AudRow.svelte', 'kit/ChainOne.svelte', 'views/ops/ViewAudit.svelte', 'views/ops/SrcHub.svelte', 'views/ops/ops.ts', 'views/ops/ViewRuns.svelte', 'views/entity/ViewCluster.svelte'].map(laneOf)).toEqual(Array(20).fill('sources'));
+    expect(['main.ts', 'Frame.svelte', 'Root.svelte', 'kit/acting.ts', 'kit/Empty.svelte', 'views/home/ViewHome.svelte', 'views/entity/ViewService.svelte', 'views/entity/ViewDataBox.svelte', 'PageHeader.svelte', 'map/FleetMap.svelte', 'map/focus.svelte.ts'].map(laneOf)).toEqual(Array(11).fill('shell'));
+    expect(['views/changes/ViewChanges.svelte', 'views/delivery/ViewStage.svelte', 'views/delivery/DlvHistoryView.svelte', 'views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts', 'kit/LogView.svelte'].map(laneOf)).toEqual(Array(7).fill('ax'));
+    expect(['views/offerings/ViewOffering.svelte', 'views/ops/ViewAddCluster.svelte', 'views/ops/ViewConnect.svelte', 'views/ops/SrcSetup.svelte', 'views/delivery/DlvDecision.svelte', 'views/delivery/EnvCreate.svelte', 'views/entity/ViewExternal.svelte', 'kit/validation.ts', 'kit/ChangeFlow.svelte'].map(laneOf)).toEqual(Array(9).fill('flows'));
+    expect(['views/arrives/ServiceBuilder.svelte', 'views/arrives/BuildPath.svelte', 'views/arrives/ViewVuln.svelte', 'iso/scenes.ts', 'kit/PendingDrafts.svelte'].map(laneOf)).toEqual(Array(5).fill('builder'));
   });
 });

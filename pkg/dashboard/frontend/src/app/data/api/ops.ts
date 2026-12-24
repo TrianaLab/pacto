@@ -35,14 +35,14 @@ export const readStats = (window: Window, service = '') => { const sq = scopeQue
 export const RUN_PER = 25;
 export type Metric = NonNullable<Parameters<typeof api.statsRecords>[0]>['metric'];
 export const METRICS: Metric[] = ['breaking', 'protected', 'changes', 'clear', 'blocked', 'unverified', 'held', 'failed', 'rolledBack', 'verificationFailed', 'changeFailures', 'promotions', 'leadTime', 'coverage', 'backups'];
-export async function readRuns(o: { window: Window; metric: Metric; week?: number; page: number; service?: string; services?: string; environment?: string }) {
+export async function readRuns(o: { window: Window; metric: Metric; week?: number; page: number; service?: string; services?: string; environment?: string; environments?: string }) {
   let since: string | undefined, until: string | undefined;
   if (o.week != null) {
     const b = (await readStats(o.window)).buckets?.[o.week];
     if (b) ({ since, until } = b);
   }
   // the records keep the address's Showing, as the figure they make up does
-  const query = { window: o.window, metric: o.metric, since, until, service: o.service || undefined, services: o.services || undefined, environment: o.environment || undefined, offset: (o.page - 1) * RUN_PER, limit: RUN_PER, ...scopeQuery() };
+  const query = { window: o.window, metric: o.metric, since, until, service: o.service || undefined, services: o.services || undefined, environment: o.environment || undefined, environments: o.environments || undefined, offset: (o.page - 1) * RUN_PER, limit: RUN_PER, ...scopeQuery() };
   return cached(`runs:${JSON.stringify(query)}`, () => api.statsRecords(query));
 }
 
@@ -123,7 +123,10 @@ export const exportAudit = async (query: AuditQuery, format: 'ndjson' | 'csv') =
 export type Cost = S['Fleet.CostResult'];
 export const COST_BY: [mock: string, api: 'owner' | 'service' | 'offering' | 'environment'][] = [['team', 'owner'], ['service', 'service'], ['offering', 'offering'], ['environment', 'environment']];
 // the window the address asks (7, 30 or 90 days, 90 by default as Metrics), as fleet-cost names it
-export const costWindow = (w: string | null) => (['7', '30', '90'].includes(w || '') ? w : '90') + 'd' as '7d' | '30d' | '90d';
+// R9-02 (RC13): the window is kept across the Metrics tabs; OpenCost reports whole windows of days, so This month reads the
+// shortest one that holds the month to date (30 days), which the Cost lens says (costMonthSaid)
+export const costWindow = (w: string | null) => (w === 'month' ? '30' : ['7', '30', '90'].includes(w || '') ? w : '90') + 'd' as '7d' | '30d' | '90d';
+export const costMonthSaid = (w: string | null) => (w === 'month' ? 'OpenCost reports whole windows of days, so This month shows the last 30 days, which hold the month to date.' : '');
 // the grouping the address asks; with none, by service when the scope covers one team and by team otherwise
 export const costBy = (by: string | null, teams: number) => COST_BY.find(([m]) => m === by) ?? COST_BY[teams === 1 ? 1 : 0];
 // owners: the teams the Showing filter names (none: the whole fleet you can read)

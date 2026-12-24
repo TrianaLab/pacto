@@ -258,7 +258,7 @@ export function nextOf(A: Attention | null, svc: string, ver = '', envs?: readon
   // cold test 17 M4: the next step says what to do, never Review's "Publishing does not deliver it" a second time
   if (envs && !envs.length) return { text: `Next: choose where ${svc} runs. It runs nowhere until you do, and each place you choose waits for an approval.`, href: '#/build/path', act: `Choose where ${svc} runs` };
   if (!ver) return null;
-  return { text: `Next: deliver ${ver}. ${deliverWords(null).replace(/\.$/, '')}, which shows up on ${svc}'s page and in Delivery.`, href: `#/services/${encodeURIComponent(svc)}`, act: `Follow ${ver} to production` };
+  return { text: `Next: deliver ${ver}. ${deliverWords(null).replace(/\.$/, '')}, which shows up on ${possessive(svc)} page and in Delivery.`, href: `#/services/${encodeURIComponent(svc)}`, act: `Follow ${ver} to production` };
 }
 
 // ── the reads ──
@@ -302,7 +302,7 @@ export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null
 // block they may not publish) is not theirs to review and counts nothing (C4)
 export function draftsOf(l: BlockDraftList | null, hrefOf: (d: Draft) => string) {
   return (l?.drafts ?? []).filter((d) => !d.notPublishable).map((d) => ({
-    key: `draft:${d.id}`, title: `${d.actorClass === 'agent' ? `Review ${actorWord(d.author).replace(/ \(agent\)$/, '')}'s draft` : 'Sign off'}: ${draftTitle(d)}`,
+    key: `draft:${d.id}`, title: `${d.actorClass === 'agent' ? `Review ${possessive(actorWord(d.author).replace(/ \(agent\)$/, ''))} draft` : 'Sign off'}: ${draftTitle(d)}`,
     why: `Planned by ${actorWord(d.author)}; nothing is applied until a person publishes it`, href: hrefOf(d),
     acts: [[`draft-publish:${d.id}`, 'Review and publish'], [`draft-withdraw:${d.id}`, 'Withdraw']] as [string, string][],
   }));

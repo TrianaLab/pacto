@@ -9,7 +9,7 @@
   import { ownWant } from '../../kit/acting.ts';
   import Act from '../../kit/Act.svelte';
   import PageHeader from '../../PageHeader.svelte';
-  import { builderHref } from './arrives.ts';
+  import { builderHref, NEW_SERVICE_DOOR } from './arrives.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import MapReview from './MapReview.svelte';
   import Metrics from '../../kit/Metrics.svelte';
@@ -17,7 +17,7 @@
   import IsoDefs from '../../iso/IsoDefs.svelte';
   import DoorArt from './DoorArt.svelte';
   import { readPending, mineOf, draftHref, draftTitle } from '../../data/builder/drafts.ts';
-  import { mapFigures, notOffered } from '../../data/builder/counts.ts';
+  import { mapFigures, notOffered } from '../../data/facts.registry.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import { plural } from '../../kit/kit.ts';
   import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS, doorOf } from '../../kit/vocab.ts';
@@ -56,7 +56,8 @@
   const QUICK: Record<string, [string, string][]> = {
     // R7-18 (RC25): every quick start builds something at its door's level; letting an agent act is The platform's agent
     // permissions, never a service start
-    service: [['Start a new service', G('service')], ['Add a database to a service', builderHref({ find: 'database' }, 'build')], ['Add a cache to a service', builderHref({ find: 'cache' }, 'build')]],
+    // R9-13 (RC25): New service has one door here, the header's, under its one label (the sidebar's): no second start
+    service: [['Add a database to a service', builderHref({ find: 'database' }, 'build')], ['Add a cache to a service', builderHref({ find: 'cache' }, 'build')]],
     platform: [[W.newEnvironment, G('environment')], ['Put a gate before prod', G('gate')], ['Connect a data source', G('source')]],
     catalog: [['Offer something to teams', G('offer')], ['Save a template as a golden path', G('golden-path')], ['Import an adapter', G('adapter')]],
   };
@@ -72,7 +73,7 @@
 </script>
 
 <!-- cold test 16 C15: New service first; how Build is organised (its levels) one click away, never the lead -->
-{#snippet primary()}<Act action={ownWant('create', 'a new service')} class="btn primary" href={doorOf('service').h} data-bk-new="service">New service</Act>{/snippet}
+{#snippet primary()}<Act action={ownWant('create', 'a new service')} class="btn primary" href={doorOf('service').h} data-bk-new="service">{NEW_SERVICE_DOOR}</Act>{/snippet}
 <PageHeader title="Build" {primary} />
 <p class="purpose">Start a new service or open a builder below. Nothing changes until you publish.</p>
 <!-- one permission sentence (flow audit C1), said after the page's purpose and before any edit: what a person outside team platform changes here is a request -->

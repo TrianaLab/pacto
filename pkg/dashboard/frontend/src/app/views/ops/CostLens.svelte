@@ -1,7 +1,8 @@
 <script lang="ts">
   import Empty from '../../kit/Empty.svelte';
-  import { sumOf, listSaid, costSourceRead } from '../../data/ax/figures.ts';
-  import { COST_BY, costBy, type Cost, keyName } from '../../data/ax/reads.ts';
+  import { costIn, totalOf, listSaid } from '../../data/facts.registry.ts';
+import { costSourceRead } from '../../data/facts.ts';
+  import { COST_BY, costBy, costMonthSaid, type Cost, keyName } from '../../data/ax/reads.ts';
   // costLens(): who spends what, one group per currency, from the OpenCost sources (fleet-cost). Pacto never
   // converts or adds two currencies, and a figure no source reports is Unknown, never 0. The window is the address's (7,
   // 30 or 90 days); a source reports one figure per window, so spending over time is unknown.
@@ -22,12 +23,12 @@
   const curs = $derived([...new Set((cost?.sources ?? []).flatMap((s) => s.currencies ?? []))]);
   const win = $derived([...new Set([cost?.window, ...read.map((s) => s.window)].map((w) => (w || '').replace(/^(\d+)d$/, (_, n) => (n === '1' ? 'day' : `${n} days`))).filter(Boolean))].join(' and ') || 'window the sources report');
   const asOf = $derived(asOfText(cost?.meta?.asOf));
-  const sum = (xs: { currency: string; amount: number }[] | null | undefined, cur: string) => sumOf(xs, (x) => (x.currency === cur ? x.amount : 0));
+  const sum = costIn;
   const srcOf = (cur: string) => (cost?.sources ?? []).filter((s) => s.currencies?.includes(cur)).map((s) => s.id.replace(/^opencost:/, '')).join(' and ');
   // per currency: the rows in that currency, the allocated total and the idle and unallocated shares of everything read
   const G = $derived(curs.map((cur) => {
     const rows = (cost?.items ?? []).map((r) => ({ key: r.key, unknown: !!r.unknown, x: sum(r.amounts, cur) })).filter((r) => r.x > 0).sort((a, b) => b.x - a.x);
-    const tot = sumOf(rows, (r) => r.x), idle = sum(cost?.idle, cur), unal = by === 'team' || by === 'service' ? sum(cost?.unattributed, cur) : 0;
+    const tot = totalOf(rows, (r) => r.x), idle = sum(cost?.idle, cur), unal = by === 'team' || by === 'service' ? sum(cost?.unattributed, cur) : 0;
     const all = tot + idle + unal;
     return { cur, tot, idle, unal, all, top: rows.slice(0, 10), mx: rows[0]?.x || 1, src: srcOf(cur) };
   }));
@@ -52,6 +53,7 @@
     <div class="kpi"><div class="l">Unallocated</div><div class="v">{by === 'team' || by === 'service' ? each((g) => pct(g.unal, g.all)) : 'Unknown'}</div><div class="s">{by === 'team' || by === 'service' ? `${each((g) => money(g.unal, g.cur))} on workloads without a Pacto service label · from OpenCost${asOf ? ` · as of ${asOf}` : ''}` : 'grouped by team or service only'}</div></div>
     <div class="kpi"><div class="l">Managed services</div><div class="v">{cost.managed === 'unknown' ? 'Unknown' : cost.managed}</div><div class="s">{#if cost.managed === 'unknown'}no cloud billing export is read; <a href="#/settings">configure Cloud costs</a>{:else}from the cloud bill{/if}</div></div>
   </div>
+  {#if costMonthSaid(route.query.get('window'))}<p class="more" data-cost-month>{costMonthSaid(route.query.get('window'))}</p>{/if}
   {#each G as g, gi (g.cur)}
     <div class="grid g2 cost-cur" data-cur={g.cur}>
       <Fig question="Who spends what in {g.cur}, by {by}?" answer="The {listSaid(g.top, 'largest')}, last {win}, from OpenCost on {g.src} · as of {asOf}.">

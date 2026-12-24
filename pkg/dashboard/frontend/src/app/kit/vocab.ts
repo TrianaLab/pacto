@@ -154,6 +154,18 @@ export const LEXICON = {
   compliance: ['compliance', 'Whether what runs matches its contract: OK, a problem or Can\'t tell when Pacto cannot see enough.'],
   externalSystem: ['external system', 'A service outside your organization that yours call, such as Stripe. It has no owner here; a team may take ownership of it.'],
   dataSource: ['data source', 'A place Pacto reads facts from, such as a cluster, Argo CD or a registry. Connect one in Data sources.'],
+  // R9-28 (RC42): the words testers met on Home, the security lens, Delivery and Data sources with no definition
+  expected: ['Expected', 'What a contract says should run or be called. Shown beside Observed, what Pacto found running.'],
+  observed: ['Observed', 'What Pacto found running or being called, read from a data source.'],
+  notCompliant: ['Not compliant', 'What runs contradicts its contract, and Pacto can show where.'],
+  insufficientEvidence: ['Insufficient evidence', 'Pacto cannot read enough to judge, so it is neither OK nor a problem.'],
+  advisory: ['advisory', 'A published vulnerability notice, such as a CVE, that names the packages it affects.'],
+  exception: ['exception', 'A signed, time-boxed decision to accept a known problem, with a reason and an expiry.'],
+  candidate: ['candidate', 'A version waiting to enter the next environment of its ladder.'],
+  clusterUid: ['cluster UID', 'The identity Kubernetes gives a cluster; Pacto uses it to tell two clusters with one name apart.'],
+  platformMap: ['platform map', 'The one published document that lists the environments, ladders and gates of this installation.'],
+  touched: ['Touched', 'Changed by Pacto in a data source, such as a pull request it opened or a file it wrote.'],
+  dataBox: ['data box', 'A database, cache or bucket a service uses, with where it runs, its backups and its restores.'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 // The words people search the glossary with that are not the lexicon's own (#600 M16 phase 3): each lands on the

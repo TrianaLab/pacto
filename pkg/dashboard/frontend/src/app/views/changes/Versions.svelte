@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { listSaid, moreSaid } from '../../data/ax/figures.ts';
+  import { listSaid, moreSaid } from '../../data/facts.registry.ts';
   // Versions (unified audit round 1, U07, RC06): the one versions list of a service or an offering, sorted by semantic
   // version, newest first, each saying where it runs and its state (data/api/changes.ts versionsOf). href opens a version;
   // what names what the versions are of ('engine' for an offering's engine, so they never read as interface versions).

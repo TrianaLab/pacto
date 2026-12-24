@@ -1,7 +1,7 @@
 // R6-04 (RC12), the property: the count sentence counts the scope the grid shows; under a filter it never counts the
 // whole catalog
 import { it, expect } from 'vitest';
-import { offeringCountsIn } from './counts.ts';
+import { offeringCountsIn } from '../facts.registry.ts';
 
 const off = (n: string, cat: string, prov = 'declared') => ({ n, cat, prov }) as never;
 const catalog = { offerings: [], req: { offerings: [], total: 1 }, golden: [] } as never;

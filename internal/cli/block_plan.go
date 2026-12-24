@@ -440,6 +440,7 @@ func (a *blockArgs) signingReq(cmd *cobra.Command, d deps) app.DeclareRequest {
 	req := a.req
 	req.Signing.Prompt = func(s string) { _, _ = fmt.Fprintln(cmd.ErrOrStderr(), s) }
 	req.Signing.FreshLogin = d.freshLogin
+	req.KeyTransparency(cmd.Flags().Changed("rekor-url"))
 	return req
 }
 
@@ -627,6 +628,8 @@ installation's owner policy, read from the signed target snapshots in
 ` + wrapHelp(block.RuleValues) + `
 
 ` + wrapHelp(block.RuleBackup+" "+block.RuleAttach+" "+block.RuleGateway+" "+block.RuleOfferings) + `
+
+` + wrapHelp(block.RuleFieldOwners) + `
 
 ` + wrapHelp("The example below is the one pacto_block_plan shows. "+block.RuleExampleTiers+" "+block.RuleSharedTLS) + `
 
@@ -1137,6 +1140,11 @@ func (a *blockArgs) publish(cmd *cobra.Command, svc *app.Service, v *viper.Viper
 		r, err = k.Publish(ctx, p, approval)
 		auditChangeSet(ctx, p, r, approval, err, blockJSON(v, a.output) || v.GetBool("verbose"))
 	}
+	if held := (*block.HeldForPerson)(nil); errors.As(err, &held) {
+		// held for a person as pacto_block_publish holds it: a pending
+		// draft, never a tag (unified audit R9-14)
+		return printBlockHeld(cmd, v, a.output, held, a.keptHeld(cmd.Context(), held.Plan))
+	}
 	if err == nil {
 		err = a.afterPublish(cmd.Context(), pr, bc, r)
 	}
@@ -1155,6 +1163,38 @@ func (a *blockArgs) keptAfter(ctx context.Context, p block.Plan, r block.Ref, er
 		return pendingKept{Drafts: []blockdraft.Draft{*a.pending}, Command: blockdraft.AcceptCommand(registry, *a.pending)}
 	}
 	return keepPending(ctx, registry, []block.Plan{p}, "", "")
+}
+
+// keptHeld keeps plan p, held for a person, pending: the --pending draft
+// again when it came from one, else a new pending draft.
+func (a *blockArgs) keptHeld(ctx context.Context, p block.Plan) pendingKept {
+	registry := cmp.Or(a.req.Registry, p.Change.Registry)
+	if a.pending != nil {
+		return pendingKept{Drafts: []blockdraft.Draft{*a.pending}, Command: blockdraft.AcceptCommand(registry, *a.pending)}
+	}
+	return keepPending(ctx, registry, []block.Plan{p}, "", "")
+}
+
+// printBlockHeld prints an agent's publish the kernel held for a person:
+// nothing written but the pending draft, and the one command a person
+// publishes it with. It exits 0 when the draft was kept, as the MCP
+// answer reports written.
+func printBlockHeld(cmd *cobra.Command, v *viper.Viper, output string, held *block.HeldForPerson, kept pendingKept) error {
+	var err error
+	if kept.Command == "" {
+		err = held
+	}
+	if blockJSON(v, output) {
+		return printJSONExit(cmd, struct {
+			Written     bool           `json:"written"`
+			NeedsPerson []refusal.Code `json:"needsPerson"`
+			Pending     []string       `json:"pending,omitempty"`
+			Accept      string         `json:"acceptCommand,omitempty"`
+			Unstored    string         `json:"pendingUnstored,omitempty"`
+		}{kept.Command != "", held.Plan.NeedsPerson, kept.ids(), kept.Command, kept.Unstored}, err)
+	}
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "held for a person: nothing is published, only a person publishes this plan (%s)\n%s\n", held.Plan.NeedsPerson[0], kept.next("pacto block publish --plan plan.json"))
+	return err
 }
 
 // auditChangeSet writes the audit record of a publish that names a change

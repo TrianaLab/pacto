@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countOf, countWhere } from '../../data/shell/figures.ts';
+  import { countOf, countWhere } from '../../data/facts.registry.ts';
   import { coverageSaid } from '../../data/figures.ts';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
@@ -61,6 +61,7 @@
   const GAPCHIP = [['eno', 'expected-only', 'dash', 'var(--c-info)', 'Expected, not observed'], ['one', 'observed-only', 'dot', 'var(--c-warn)', 'Observed, not expected'], ['ins', 'insufficient', 'dot', 'var(--c-neutral)', 'Insufficient evidence']] as const;
   function kpiPress() { if (gaps) { gapsOn = false; return; } gapsOn = true; if (lens !== 'both' || only) ovGo({ layer: '', only: '', ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) }); }
   const sec = $derived(p.get('lens') === 'security');
+  const lensOn = $derived(!!(p.get('lens') ?? ''));
   const ovGo = (o: Record<string, string>) => (location.hash = homeHref(o));
   $effect(() => {
     document.body.classList.toggle('fs', fs);
@@ -126,7 +127,7 @@
       <span class="segbar" id="kpi-bar" aria-hidden="true">{#each KSEG as [k, c] (k)}{#if c}<span style="--bg:{c};flex:{f[k]}"></span>{:else}<span class="h" style="flex:{f[k]}"></span>{/if}{/each}</span>
       <Legend cls="keys" items={KSEG} key={(x) => x[0]}>{#snippet sample(x)}{#if x[1]}<i style="--bg:{x[1]}"></i>{:else}<i class="h"></i>{/if}{/snippet}{#snippet label(x)}{x[2]} <b>{fmt(f[x[0]])}</b>{/snippet}</Legend>
       <!-- a figure over partial sources says so (U13, RC12): never 100% observed beside sources that did not answer, never 0 for unknown -->
-      <span class="kf-sub" id="kpi-sub" data-kpi-partial={M?.completeness === 'partial' || !!sources?.down ? '1' : undefined}>{coverageSaid(M?.coverage, M?.completeness === 'partial', sources)} · unknown never counts as matched</span>
+      <span class="kf-sub" id="kpi-sub" data-kpi-partial={(M?.completeness === 'partial' && f.matched + f.eno + f.one + f.ins > 0) || !!sources?.down ? '1' : undefined}>{coverageSaid(M?.coverage, M?.completeness === 'partial', sources, M ? f.matched + f.eno + f.one + f.ins : undefined)} · unknown never counts as matched</span>
     </div>
     <div class="kf-r" id="cmp-tile">
       <div class="kf-h"><a class="kf-f" href={drill(figSection('complete'), HOME)} data-fig="complete"><b class="kf-n" data-fig="complete" data-fig-scope="view" data-fig-value={fC.value}>{fC.value}</b> <span class="kf-l">{fC.label}</span></a>{#if cPts}<a class="kf-spark" href={drill(figSection('complete'), HOME)} aria-label="Contract completeness over the last 90 days, in Metrics"><Spark pts={cPts} tone="var(--c-flow-1)" /></a>{/if}</div>
@@ -144,18 +145,21 @@
   </PageHeader>
   {#if !fs}<HomeLead />{/if}
   <!-- full screen hides the lead, never the installations -->
-  {#if fleet}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />{/if}
-  {#if fleet && !fs}<RenderOvLead />{/if}
+  <!-- R9-11 (RC32): a lens's answer comes first: under a lens the installations and Your platform follow the drawing -->
+  {#if !lensOn}{@render around()}{/if}
   <!-- the key figures (direction A) top the to do rail, the fleet drawing beside the rail (feedback 6): a figure with its
   words beside it and its parts under both, each one step from what lies behind it (the match toggles the gaps in the
   drawing in place, the others open their list and a sparkline its chart in Metrics). Full screen is the map alone. -->
+{#snippet around()}{#if fleet}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />{/if}
+  {#if fleet && !fs}<RenderOvLead />{/if}{/snippet}
 <div class="home-grid">
 <FleetMap scope={sq} items={fs ? null : items} done={extra.done} {fs} gaps={gaps ? gapKinds : null} carriers={extra.sec?.carriers ?? null} rail={fs ? undefined : keyFigures}>{#snippet head()}
   <OvChip {hash} />
-  {#if gaps}<div class="modebar" id="modebar" role="status"><b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => (gapsOn = false)}>Leave Gaps only</button> <span class="more">Esc</span></div>{:else}<!-- R5-18 (RC32): every lens draws the one banner, with its one exit --><LensBanner lens={p.get('lens') ?? ''}>{#snippet detail()}{#if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}{#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} Unknown (no SBOM or no fresh scan), never clean. The drawing shows the {plural(countOf(V.carriers), 'service')} that carry one in red, the rest as grey context; the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is Unknown, never clean.{/if}{/if}{/snippet}</LensBanner>{/if}
+  {#if gaps}<div class="modebar" id="modebar" role="status"><b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => (gapsOn = false)}>Leave Gaps only</button> <span class="more">Esc</span></div>{:else}<!-- R5-18 (RC32): every lens draws the one banner, with its one exit --><LensBanner lens={p.get('lens') ?? ''}>{#snippet detail()}{#if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}{#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} unknown (no SBOM or no fresh scan), never clean. The drawing shows the {plural(countOf(V.carriers), 'service')} that carry one in red, the rest as grey context; the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is unknown, never clean.{/if}{/if}{/snippet}</LensBanner>{/if}
   {#if sec && extra.sec}<SecLens V={extra.sec} base={hash} asOf={map.meta?.asOf} exc={p.get('exc') ?? ''} />{/if}
 {/snippet}</FleetMap>
 </div>
+  {#if lensOn}{@render around()}{/if}
   <!-- full screen is the map alone, the screen tall: the answer under it stays on Home -->
   {#if !fs}<MapList {map} {group} clusters={extra.clusters} {hash} />{/if}
   {#if !fs}<OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} total={attention.total} carriers={extra.sec?.carriers} />{/if}

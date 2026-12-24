@@ -1,5 +1,6 @@
 <script lang="ts">
   import Empty from '../../kit/Empty.svelte';
+  import { refuseParam } from '../../data/urlParams.ts';
   import Calm from '../../kit/Calm.svelte';
   import { human, humanText } from '../../kit/human.ts';
   import { actorWord } from '../../../lib/format.ts';
@@ -35,7 +36,8 @@
   import { plural, fmt, detailHref, q, withQ, pathOf, asOfText, pageParam, short } from '../../kit/kit.ts';
   import { kindWord } from '../../data/shell/entity.ts';
   import { promptOf, readinessSpec, envSpec } from '../../kit/prompts.ts';
-  import { countOf, countWhere, sumOf, signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../data/ax/figures.ts';
+  import { countOf, countWhere, sumOf } from '../../data/facts.registry.ts';
+import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../data/facts.ts';
   import type { ContractModel } from '../../data/shell/entity.ts';
   import { toneSt } from '../../iso/scenes.ts';
   import type { St } from '../../iso/geo.ts';
@@ -70,6 +72,8 @@
   const dpf = $derived(p.get('dpf') || '');
   // the dependency drawer (?dep=): what the contract declares for it, its pin and its requirements
   const dsel = $derived(m.deps.find((d) => d.name === p.get('dep')) ?? null);
+  // R9-34 (RC52): a ?dep= that names no dependency of this contract is said through the one notice (RenderView), never ignored
+  $effect(() => { const d = p.get('dep'); if (d && !dsel) refuseParam('dep', `${m.name} has no dependency called ${d}, so no dependency is selected`); });
   const dclose = $derived(withQ(pathOf(), { dep: '' }));
   const cnt = (f: (d: ContractModel['deps'][number]) => boolean) => countWhere(m.deps, f);
   const mq = $derived((p.get('mdq') || '').toLowerCase());
@@ -139,7 +143,7 @@
   </Fold>
   <Fold id="c-envs" title="Environments and values" summary="{m.envTotal} environments · {countWhere(m.envs, (e) => e.lifetime === 'temporary')} temporary · {countWhere(m.envs, (e) => e.expired)} expired" open={anyQ('envp', 'envf', 'mkp', 'mep')}>
     <Fsegs key="envf" opts={[['persistent', 'persistent', countWhere(m.envs, (e) => e.lifetime === 'persistent')], ['temporary', 'temporary', countWhere(m.envs, (e) => e.lifetime === 'temporary')], ['expired', '▲ expired', countWhere(m.envs, (e) => e.expired)]]} />
-    <PagedList items={envsF} key="envp" per={20} label="environments">{#snippet row(e)}<li><span class="k" title={e.name}><a href={withQ(pathOf(), { env: e.name })}>{e.name}</a></span><span>{#if e.file}<Copyable full={e.file} />{:else}no values file{/if}</span><span>{e.lifetime}{#if e.expires}{' · '}{#if e.expired}<span class="g g-warn">▲</span> expired {:else}expires {/if}{e.expires}{/if}{#if e.expired} <AgentPrompt spec={promptOf(envSpec({ name: m.name, team: m.team }, e))} />{/if}</span><span><Sw status={e.status} word={envCheckWord(e.status, e.findings)} /></span><span class="sub">owner {#if e.owner.team}<a href={detailHref('team', e.owner.team)}>{e.owner.team}</a>{:else}none{/if}{e.owner.dri ? ` · dri ${e.owner.dri}` : ''}</span></li>{/snippet}</PagedList>
+    <PagedList items={envsF} key="envp" per={20} label="environments">{#snippet row(e)}<li><span class="k" title={e.name}><a href={withQ(pathOf(), { env: e.name })}>{e.name}</a></span><span>{#if e.file}<Copyable full={e.file} />{:else}no values file{/if}</span><span>{e.lifetime}{#if e.expires}{' · '}{#if e.expired}<span class="g g-warn">▲</span> expired {:else}expires {/if}{e.expires}{/if}{#if e.expired}{' '}<AgentPrompt spec={promptOf(envSpec({ name: m.name, team: m.team }, e))} />{/if}</span><span><Sw status={e.status} word={envCheckWord(e.status, e.findings)} /></span><span class="sub">owner {#if e.owner.team}<a href={detailHref('team', e.owner.team)}>{e.owner.team}</a>{:else}none{/if}{e.owner.dri ? ` · dri ${e.owner.dri}` : ''}</span></li>{/snippet}</PagedList>
     {#if m.envTotal > m.envs.length}<p class="more">{m.envTotal - m.envs.length} more environments are not in this answer.</p>{/if}
     <h3 class="h4">Values by key and environment</h3>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scroll region takes focus so the keyboard can scroll it) -->

@@ -9,7 +9,9 @@ import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
 import { byEnvOrder, gateRecordOf, type Gate } from '../data/builder/reads.ts';
 import { breaks } from '../data/builder/states.ts';
+import { stageState, stageWaits, stageWaitsOn, knownTone } from '../data/status.ts';
 import { checkCount, changeGates, gatesTone, gatesSaid, type Check, type CheckCount } from '../data/verdict.ts';
+import { rowHoldSaid, type RowHold } from '../data/ax/gates.ts';
 
 const enc = encodeURIComponent;
 
@@ -55,7 +57,7 @@ function rungEnvs(d: NonNullable<DlvSvc['dlv']>) {
    its target when no Stage of the service is read. The same delivery read the isometric rungs and the Stage page draw. ── */
 // gate: the gates that apply to a change on the step into env (changeGates), their one mark and the count rule's count
 // wait: the version that waits there for a decision, when read (cold test 14 C9)
-export type LadRow = { env: string; href: string; stage: boolean; vers: string[]; comp: string; verified: boolean; held: boolean; unknown: boolean; wait: string; gate: { checks: Check[]; tone: string; count: CheckCount } | null; clusters: { name: string; href: string }[] };
+export type LadRow = { env: string; href: string; stage: boolean; vers: string[]; comp: string; verified: boolean; held: boolean; hold: RowHold['hold']; holdWhy: string; unknown: boolean; wait: string; gate: { checks: Check[]; tone: string; count: CheckCount } | null; clusters: { name: string; href: string }[] };
 export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string; ladder: string; rows: LadRow[] } | null {
   const d = m.dlv; if (!d?.rows.length) return null;
   const { envs, gatesInto } = rungEnvs(d); const viaT = d.from === 'targets'; const placed = placedRows(m);
@@ -64,7 +66,7 @@ export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string
     // the worst compliance of what runs there; no target read there is unknown, never compliant
     const comp = ts.length ? ts.map((t) => t.comp).sort((a, b) => (CW[a] ?? 2) - (CW[b] ?? 2))[0] : 'Unknown';
     return { env, stage: !viaT, href: !viaT ? `#/stages/${enc(m.name)}/${enc(env)}` : ts[0] ? tHref(ts[0].key) : '', vers: [...new Set([...rs.map((r) => r.ver), ...ts.map((t) => t.version)].filter(Boolean))], comp, verified: rs.length > 0 && rs.every((r) => !!r.verified),
-      held: rs.some((r) => r.held), unknown: rs.some((r) => r.unknown), wait: rs.find((r) => r.held && r.wait)?.wait ?? '',
+      held: rs.some((r) => r.held), hold: rs.find((r) => r.hold === 'frozen')?.hold ?? rs.find((r) => r.hold)?.hold ?? '', holdWhy: rs.find((r) => r.holdWhy)?.holdWhy ?? '', unknown: rs.some((r) => r.unknown), wait: stageWaits(rs),
       // the last change of the service here reads its gates from the one evaluator's record (cold test 10 B1), waiting or
       // done, so a gate not run here stays counted after delivery (cold test 18, R18-25/40)
       gate: gs.length ? (({ checks }) => ({ checks, count: { ...checkCount(gs), text: String(checks.length), said: gatesSaid(checks) }, tone: gatesTone(checks) }))({ checks: gateRecordOf(m.name, env) || changeGates(gs) }) : null,
@@ -93,12 +95,12 @@ export function deliveryRungs(m: DlvSvc, opt: { ver?: string; targets?: ServiceM
   const rungs: Rung[] = envs.map((env, i) => {
     const rows = placed.filter((r) => r.env === env); const gs = gatesInto(i); const lr = L[i];
     const cls = [...new Set(rows.map((r) => r.cluster))]; const vs = [...new Set(cls.map((c) => verOn(env, c)).filter(Boolean))]; const v = vs.length ? `runs ${vs.join(', ')} · ` : '';
-    const st: St = viaT ? TC[lr.comp] ?? 'unknown' : rows.some((r) => r.unknown) ? 'unknown' : rows.some((r) => r.held) ? 'attention' : 'ok';
+    const st: St = viaT ? TC[lr.comp] ?? 'unknown' : stageState(rows);
     return {
       env: viaT ? { kind: 'environment', name: env, state: st, sub: `${v}environment its targets report; no Stage delivers it`, href: lr.href || null, act: 'Select to open its target', kl: 'environment' }
         : { kind: 'environment', name: env, state: st, sub: `${v}environment on the platform map`, href: '#/build/path', kl: 'environment' },
       gate: gateNode(gs, env, i ? fromOf(i) : '', d.ladder?.id ?? ''), runs: vs.length ? vs.join(', ') : 'nothing read running',
-      stages: viaT ? [] : rows.map((r) => ({ n: { kind: 'service', name: verOn(env, r.cluster) || 'nothing read running', ent: stand(env, r.cluster), state: r.unknown ? 'unknown' : r.held ? 'attention' : 'ok', sub: `${m.name} in ${env} on ${r.cluster} · ${r.held ? 'Stage: a change waits here for a person to decide' : 'Stage'}`, href: `#/stages/${enc(m.name)}/${enc(env)}`, act: 'Select to open this Stage', kl: 'Stage' } as INode, cluster: r.cluster })),
+      stages: viaT ? [] : rows.map((r) => ({ n: { kind: 'service', name: verOn(env, r.cluster) || 'nothing read running', ent: stand(env, r.cluster), state: stageState([r]), sub: `${m.name} in ${env} on ${r.cluster} · ${stageWaitsOn(r) ? `Stage: ${rowHoldSaid(r)}` : 'Stage'}`, href: `#/stages/${enc(m.name)}/${enc(env)}`, act: 'Select to open this Stage', kl: 'Stage' } as INode, cluster: r.cluster })),
       clusters: cls.map(clNode), targets: [], moreHref: lr.href || undefined,
     };
   });
@@ -236,7 +238,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   if (dl) {
     const front = me.y! - PAD + SP + 2 * PAD + 0.5; const y0 = Math.max(front, fe ? fe.y0 + fe.h : c2.h, c3?.h ?? 0) + 1.4; // only the blocks the ladder runs under
     const { head } = ladderStack({ add, plats, edges, x0: C1 - 0.35, y0, ...dl,
-      ladder: { kind: 'ladder', name: dl.lad?.name || 'no ladder read', state: dl.lad ? 'ok' : 'unknown', sub: 'the ladder this service follows', href: dl.lad ? withQ('#/build', { focus: 'ladder:' + dl.lad.id }) : null, act: 'Select to open this ladder', kl: 'ladder' } });
+      ladder: { kind: 'ladder', name: dl.lad?.name || 'no ladder read', state: knownTone(dl.lad), sub: 'the ladder this service follows', href: dl.lad ? withQ('#/build', { focus: 'ladder:' + dl.lad.id }) : null, act: 'Select to open this ladder', kl: 'ladder' } });
     // the service follows the ladder: a conduit between the owner and the golden path down to the ladder, never a slab
     // with nothing on it bridging the gap the dependency columns leave
     const lx = me.x! + SP / 2; edges.push({ path: [[me.x!, me.y!], [lx, me.y!], [lx, head.y!], [head.x!, head.y!]], cls: 'delivers', label: 'follows', ids: `${me.id} ${head.id}` });

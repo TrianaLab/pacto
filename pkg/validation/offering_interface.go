@@ -233,7 +233,8 @@ func ExtensionOwnerFindings(ext, values map[string]any, setter, prefix string) [
 		node, declared := props[name].(map[string]any)
 		if owner, _ := schemax.Owner(node); declared && owner != setter {
 			at := prefix + "." + name
-			out = append(out, *refusal.New(refusal.ExtensionOwnerMismatch, at, at+" is "+owner+"-owned, so the "+setter+" does not set it"))
+			cli, mcp := refusal.OwnerNext(owner, "", name)
+			out = append(out, *refusal.New(refusal.ExtensionOwnerMismatch, at, at+" is "+owner+"-owned, so the "+setter+" does not set it").WithCLI(cli).WithMCP(mcp))
 		}
 	}
 	return out

@@ -158,33 +158,42 @@ const openWith = async (s: unknown, h: string) => {
   await settle();
   return g;
 };
-it('R8-16: proposes a free name, refuses an applier overlap beside the scope, and Review opens iff nothing fails', async () => {
+// R9-07 (RC05): the overlap is the server's rule over the applier SOURCES (pkg/block/source.go claimsSame), never an
+// applier Pacto only detected on a cluster: the installation's own Argo CD refuses no scope, a published argocd source
+// claiming every namespace of eu-prod refuses eu-prod beside the scope with a link to edit it
+it('R9-07: a detected applier refuses no scope; a published applier source refuses its own scope, with Edit beside it', async () => {
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
-  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
+  const list = vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
   const g = await openWith(srcArgo, '#/sources/connect?kind=argocd&step=2&ep=https://argocd.acme.example');
   expect(g.querySelector<HTMLInputElement>('[data-f="name"]')!.value).toBe('argocd-2');
-  const e = g.querySelector('#src-scl-e')!;
-  expect(e.hasAttribute('hidden')).toBe(false);
-  expect(e.getAttribute('data-code')).toBe('ApplierOverlap');
-  expect(e.textContent).toMatch(/^argocd already applies on cluster eu-prod in every namespace: one applier per cluster and namespace/);
-  expect(g.querySelector('[data-next]')!.getAttribute('aria-disabled')).toBe('true');
+  expect(g.querySelector('#src-scl-e')!.hasAttribute('hidden'), 'a detected applier claims no namespace').toBe(true);
+  expect(g.querySelector('[data-next]')!.getAttribute('aria-disabled')).toBeNull();
   // typing the taken name back is refused at the name
   const n = g.querySelector<HTMLInputElement>('[data-f="name"]')!;
   n.value = 'argocd'; n.dispatchEvent(new Event('input', { bubbles: true })); await settle();
   expect(g.querySelector('#src-name-e')!.getAttribute('data-code')).toBe('AlreadyExists');
-  // with nothing applying there, the same form passes and Review opens
-  const free = await openWith(src0, '#/sources/connect?kind=argocd&step=2&ep=https://argocd.acme.example');
-  expect(free.querySelector('#src-scl-e')!.hasAttribute('hidden')).toBe(true);
-  expect(free.querySelector('[data-next]')!.getAttribute('aria-disabled')).toBeNull();
+  list.mockResolvedValue({ blocks: [{ name: 'argo-prod', values: { type: 'argocd', cluster: 'eu-prod', namespace: '*' } }] } as never);
+  const h = await openWith(srcArgo, '#/sources/connect?kind=argocd&step=2&scl=eu-prod&ep=https://argocd.acme.example');
+  const e = h.querySelector('#src-scl-e')!;
+  expect(e.hasAttribute('hidden')).toBe(false);
+  expect(e.getAttribute('data-code')).toBe('ApplierOverlap');
+  expect(e.textContent).toMatch(/^argo-prod already applies on cluster eu-prod in every namespace: one applier per cluster and namespace/);
+  expect(e.querySelector('a[data-src-edit-over="argo-prod"]')!.getAttribute('href')).toMatch(/edit=1/);
+  expect(h.querySelector('[data-next]')!.getAttribute('aria-disabled')).toBe('true');
 });
 it('R8-16: the cloud steps follow the account the endpoint names and use the real cluster name, the reason beside the tabs', async () => {
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
   const g = await openWith(src0, '#/sources/connect?kind=cloud&step=2&ep=aws:123456789012');
   expect(g.querySelector('[data-su-prov="aws"]')!.getAttribute('aria-pressed')).toBe('true');
-  expect(g.querySelector<HTMLButtonElement>('[data-su-prov="gcp"]')!.disabled).toBe(true);
+  // R9-07: the provider tab names the cloud: picking another writes its prefix into the account, so the block and the
+  // commands name the same cloud
+  expect(g.querySelector<HTMLButtonElement>('[data-su-prov="gcp"]')!.disabled).toBe(false);
   expect(g.querySelector('[data-su-why]')!.textContent).toContain('aws:123456789012');
   const cmds = [...g.querySelectorAll('.su-steps pre')].map((x) => x.textContent).join('\n');
   expect(cmds).toContain('--cluster eu-prod');
   expect(cmds).not.toContain('--cluster hub ');
   expect(cmds).not.toContain('gcloud');
+  g.querySelector<HTMLButtonElement>('[data-su-prov="gcp"]')!.click(); await settle();
+  expect(g.querySelector<HTMLInputElement>('[data-f="ep"]')!.value).toBe('gcp:123456789012');
+  expect([...g.querySelectorAll('.su-steps pre')].map((x) => x.textContent).join('\n')).toContain('gcloud');
 });

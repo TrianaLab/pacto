@@ -11,7 +11,7 @@ import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList,
 import type { components } from '../../../lib/generated/schema';
 import { ask, cached, kept } from '../core.ts';
 import type { CodeFile, CodeSpec } from '../../ui.svelte.ts';
-import { srcKind, complianceTone, fmt, andList } from '../../kit/kit.ts';
+import { srcKind, complianceTone, fmt, andList, plural } from '../../kit/kit.ts';
 import { PLATFORM } from '../../../lib/session.svelte.ts';
 import { ownTeam } from '../../kit/scope.ts';
 import type { JsonSchema, Refusal } from '../../kit/SchemaForm.svelte';
@@ -450,7 +450,8 @@ export function usedByText(o: Pick<Off, 'consumers' | 'hidden' | 'cs'>, mine: Re
   // 'all yours' when every user is the reader's, never '1 yours' (copy-lint plural)
   // R5-39: the one usage sentence: nobody using it reads the same on every surface, never "Used by 0"
   if (!o.consumers && !o.hidden) return 'Nobody uses it yet';
-  return `Used by ${fmt(o.consumers)}${m ? (m === o.consumers ? ' (all yours)' : ` (${fmt(m)} of them yours)`) : ''}${o.hidden ? `, ${fmt(o.hidden)} more you cannot see` : ''}`;
+  // R9-39: the count names what it counts ('Used by 64 services', never 'Used by 64.')
+  return `Used by ${plural(o.consumers, 'service')}${m ? (m === o.consumers ? ' (all yours)' : ` (${fmt(m)} of them yours)`) : ''}${o.hidden ? `, ${fmt(o.hidden)} more you cannot see` : ''}`;
 }
 // The services of your teams, by name, for Used by's yours: null when Pacto could not read them (nothing is counted).
 // the reader's services: their own team's (kit/scope.ts ownTeam, the team Home's badge counts), else the ones that name them

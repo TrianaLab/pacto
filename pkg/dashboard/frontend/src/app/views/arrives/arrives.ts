@@ -9,7 +9,7 @@ export const fcSize = (t: HTMLTextAreaElement | null) => { if (!t) return; t.sty
 export const GP_IS = 'A golden path is a ready template for a new service, with the offerings and policies it needs, kept by your platform team.';
 
 // RC25 (audit r3 W33, B1): the builder door registry lives in kit/doors.ts (shared below the area chunks)
-export { builderHref, builderOrigin, builderNavPath, BUILDER_ORIGINS, type BuilderOrigin, type BuilderIntent } from '../../kit/doors.ts';
+export { builderHref, builderOrigin, builderNavPath, BUILDER_ORIGINS, NEW_SERVICE_DOOR, type BuilderOrigin, type BuilderIntent } from '../../kit/doors.ts';
 
 // R5-03 (RC64), one planned change per wizard: every value the create flow collected, with where it is kept. where '' is
 // the published document itself (the declarations or one of the plan's files, such as producers.yaml for an adapter);

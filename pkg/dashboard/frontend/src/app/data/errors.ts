@@ -15,8 +15,20 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : e == null ? 
 const CHUNK = /dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i;
 export const DROPPED_TEXT = `${NO_ANSWER}: the connection dropped. Check it and try again.`;
 const NETWORK = /^(TypeError: )?(Failed to fetch|NetworkError|Load failed)/i;
+// R9-06 (RC75): a browser's own error (a DOMException such as DataCloneError, or a TypeError a script threw) is a fault of
+// the page, never a reason a person can act on: its words ("Failed to execute 'structuredClone' on 'Window'") never reach
+// a refusal or a failed load. It reads as PAGE_TEXT instead, with the one fix that works: reload, the draft is kept.
+export const PAGE_CODE = 'PageError';
+export const PAGE_TEXT = 'Pacto could not prepare this in the page: the page hit an error of its own. Reload the page and try again; your drafts stay in this browser.';
+const BROWSER_NAMES = /^(DataCloneError|TypeError|RangeError|ReferenceError|SyntaxError|InvalidStateError|NotSupportedError|SecurityError|QuotaExceededError)$/;
+export const browserFault = (e: unknown): boolean => {
+  if (e instanceof ApiError || !(e instanceof Error || (typeof DOMException !== 'undefined' && e instanceof DOMException))) return false;
+  const m = messageOf(e);
+  return !CHUNK.test(m) && !NETWORK.test(m) && ((typeof DOMException !== 'undefined' && e instanceof DOMException) || BROWSER_NAMES.test((e as Error).name) || /Failed to execute '/.test(m));
+};
 export const whyText = (e: unknown) => {
   const m = messageOf(e);
+  if (browserFault(e)) return PAGE_TEXT;
   if (CHUNK.test(m)) return 'A part of this page did not load: its file did not arrive.'; // V33: the button says Try again, once
   if (NETWORK.test(m)) return DROPPED_TEXT;
   return m.replace(/\b(?:https?:\/\/|\/)[^\s"')]*\.(?:js|css|mjs)\b\S*/g, '').replace(/\s{2,}/g, ' ').trim() || NO_ANSWER;
@@ -25,7 +37,7 @@ export const whyText = (e: unknown) => {
 // refusalOf is a refused plan or publish as the page shows it: the code and message the route answers. A dashboard with
 // no registry to publish to serves no block routes: it says so, never a bare 404. A 404 that carries a refusal code (a
 // subject the kernel does not find) is that refusal, as any other
-export const refusalOf = (e: unknown): Refusal => e instanceof ApiError
+export const refusalOf = (e: unknown): Refusal => browserFault(e) ? { code: PAGE_CODE, message: PAGE_TEXT } : e instanceof ApiError
   ? e.status === 404 && !e.code ? { code: 'NoRegistry', message: 'This dashboard serves no block routes: start it with a registry to plan and publish blocks.' } : { code: e.code || String(e.status), message: messageOf(e), ...(e.cli ? { cli: e.cli } : {}), ...(e.path ? { path: e.path } : {}) }
   : e && typeof e === 'object' && 'code' in e && 'message' in e ? { code: String(e.code), message: String(e.message) } : { code: 'Unknown', message: messageOf(e) };
 
@@ -44,6 +56,8 @@ export const UPDATED_TEXT = 'Pacto was updated while this page was open. Reload 
 // failureOf: what a failure is, when the caller already knows whether the server is reachable and the chunk is gone
 export function failureOf(e: unknown, chunk: 'updated' | 'dropped' | null = null): Failure {
   if (chunk === 'updated') return { kind: 'updated', text: UPDATED_TEXT, act: 'Reload' };
+  // the page's own fault: the sentence names Reload, so the action is Reload
+  if (browserFault(e)) return { kind: 'failed', text: PAGE_TEXT, act: 'Reload' };
   if (chunk === 'dropped' || (NETWORK.test(messageOf(e)) && !CHUNK.test(messageOf(e)))) return { kind: 'dropped', text: DROPPED_TEXT, act: 'Try again' };
   return { kind: 'failed', text: whyText(e).replace(/^./, (c) => c.toUpperCase()), act: 'Try again' };
 }

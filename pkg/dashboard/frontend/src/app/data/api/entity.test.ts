@@ -13,7 +13,7 @@ import ViewExternal from '../../views/entity/ViewExternal.svelte';
 import ViewPerson from '../../views/entity/ViewPerson.svelte';
 import ViewDomain from '../../views/entity/ViewDomain.svelte';
 import ViewCluster from '../../views/entity/ViewCluster.svelte';
-import { ui } from '../../ui.svelte.ts';
+import { ui, nav } from '../../ui.svelte.ts';
 import ViewService from '../../views/entity/ViewService.svelte';
 import ViewTarget from '../../views/entity/ViewTarget.svelte';
 import ViewOwner from '../../views/entity/ViewOwner.svelte';
@@ -322,6 +322,17 @@ describe('the entity pages', () => {
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
 
+  it('contract: a ?dep= that names no dependency is said through the one notice (R9-34, RC52)', async () => {
+    const { refusedParams, newRead } = await import('../urlParams.ts');
+    newRead(true);
+    location.hash = '#/services/payments-service/contract?dep=payments-ledger'; nav.hash = location.hash;
+    const d = { meta, entityStatus: es, entity: { kind: 'revision', key: 'k', label: 'payments-service 2.1.0' }, revision: { version: '2.1.0', current: true, valid: true, identity: { digest: 'sha256:acc9' }, interfaces: { items: [] }, dependencies: { items: [] } } };
+    app = mount(ViewContract, { target: document.body, props: { m: contractModel(d as never, 'payments-service', null, { ...code, files: [] }) } });
+    flushSync();
+    expect(refusedParams().map(([k]) => k)).toEqual(['dep']);
+    location.hash = ''; nav.hash = '';
+  });
+
   it('contract: accepted ranges and breaks count the signed records read; unread breaks say unknown, never 0', () => {
     const base = { version: '2.1.0', current: true, valid: true, identity: { digest: 'sha256:acc9' }, interfaces: { items: [] }, dependencies: { items: [] } };
     const draw = (provenance: unknown) => {
@@ -474,7 +485,7 @@ describe('the entity pages', () => {
     flushSync();
     expect(text('h1')).toBe('Stripe');
     expect(text('.ph .tag.dash')).toBe('No owner');
-    expect(text('figure .fa, figure details p.fa')).toContain('1 service call it. Nobody has claimed it');
+    expect(text('figure .fa, figure details p.fa')).toContain('1 service calls it. Nobody has claimed it');
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
   it('external: U43 a contract owned by the vendor reads Run by its vendor, never Unclaimed, and claims nothing', () => {
@@ -633,7 +644,7 @@ describe('the frame on every entity page', () => {
     expect(document.querySelector('[data-svc-try]')?.tagName).toBe('BUTTON');
     expect(document.querySelector('[data-svc-try]')?.getAttribute('data-href')).toBe('#/services/payments-service?edit=1&try=1');
     for (const a of ['View file', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
-    expect([...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!.getAttribute('href')).toBe('#/teams/payments-team');
+    expect([...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!.getAttribute('href')).toBe('#/teams/payments'); // R9-16 (RC38): every spelling of a team opens its one page
     // History: the Audit log about it
     unmount(app!); app = undefined; document.body.innerHTML = '';
     history.replaceState(null, '', '#/services/payments-service?tab=history');

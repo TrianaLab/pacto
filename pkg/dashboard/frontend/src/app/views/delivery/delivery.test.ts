@@ -886,10 +886,10 @@ describe('grouping targets by a cluster label (D-16.9)', () => {
     expect(targetGroups(prod()).map(([g]) => g)).toEqual(['cluster eu-prod', 'cluster staging-west']);
   });
   it('keeps a caller\'s own grouping (the temporary environments by expiry) whatever the reader chose', () => {
-    const envs = [{ name: 'pr-1', st: 'current', why: '', group: 'expire soon' }, { name: 'pr-2', st: 'current', why: '', group: 'later' }] as never;
+    const envs = [{ name: 'pr-1', st: 'current', why: '', group: 'expiring soon' }, { name: 'pr-2', st: 'current', why: '', group: 'later' }] as never;
     const c = mount(EnvGrid, { target: document.body, props: { id: 'temporary', envs, own: true } });
     flushSync();
-    expect([...document.body.querySelectorAll('.envg h4')].map((h) => h.textContent?.replace(/\s+\d+$/, '').trim())).toEqual(['expire soon', 'later']);
+    expect([...document.body.querySelectorAll('.envg h4')].map((h) => h.textContent?.replace(/\s+\d+$/, '').trim())).toEqual(['expiring soon', 'later']);
     unmount(c);
   });
   it('reads no labels when the clusters read failed', () => {

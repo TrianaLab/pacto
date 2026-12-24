@@ -63,6 +63,16 @@ type declareSigning struct {
 	Draft bool
 }
 
+// KeyTransparency is the one transparency default of a key signature, on
+// every surface (pacto block publish, pacto mcp): a key names no person, so
+// it signs drafts only, recorded in no transparency log unless the caller
+// named one (rekorSet). A login keeps its log (unified audit R9-14).
+func (r *DeclareRequest) KeyTransparency(rekorSet bool) {
+	if r.Signing.Key != "" && !rekorSet {
+		r.Signing.RekorURL = ""
+	}
+}
+
 // declareLogin is the interactive Sigstore login a person declares with.
 type declareLogin struct {
 	Issuer, ClientID string

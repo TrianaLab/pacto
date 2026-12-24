@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { listOf } from '../../data/flows/counts.ts';
+  import { listOf } from '../../data/facts.registry.ts';
   import Cli from '../../kit/Cli.svelte';
   // viewRepo() (#600, M10c) on the repository answer (508-S9): what a repository publishes and for whom,
   // whether its CI calls Pacto, its publish and CI runs, its README badges and how to connect its CI. Run records are
@@ -17,6 +17,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { plural, detailHref, q, asOfText, complianceTone, toneGlyph } from '../../kit/kit.ts';
   import { callerWord, planWord, repoRows, badgeLine, CALLER_NEXT, type RepositoryEntityDetail } from '../../data/flows/reads.ts';
+  import { runStripSaid } from '../../data/builder/reads.ts';
   import { CI_STEP, CI_STEP_SAID } from '../../kit/vocab.ts';
   let { path, repo }: { path: string; repo: RepositoryEntityDetail | null } = $props();
   const key = $derived(repo?.entity.key ?? path);
@@ -44,7 +45,7 @@
   <NotFound kind="Repository" name={path} back={['Data sources', '#/sources']} />
 {:else}
   <Crumb parts={[['Data sources', '#/sources'], ['Repositories', '#/sources/repositories'], [name]]} />
-  <PageHeader title={name} asOf={repo.meta?.asOf} owner={r.owners?.[0]?.label} ask={ap} verdict="{callerWord(f.caller)}; its last plan: {pw}.">{#snippet status()}{#if plan === 'none'}<span class="more">no CI run</span>{:else}<Sw status={plan === 'clear' ? 'ok' : plan === 'blocked' ? 'err' : 'unknown'} word={pw} />{/if}{/snippet}{#snippet sub()}<Copyable full="https://{key}" /> <Pmk prov={f.provenance === 'attested' ? 'attested' : 'inferred'} tip={provTip} worded={false} />{/snippet}</PageHeader>
+  <PageHeader title={name} asOf={repo.meta?.asOf} owner={r.owners?.[0]?.label} ask={ap} verdict="{callerWord(f.caller)}; its last plan: {pw}.">{#snippet status()}{#if plan === 'none'}<span class="more">no CI run</span>{:else}<Sw status={plan === 'clear' ? 'ok' : plan === 'blocked' ? 'err' : 'unknown'} word={pw} />{/if}{/snippet}{#snippet sub()}<Copyable full="https://{key}" /> <!-- R9-31 (RC40): the mark says its word beside it, never a bare letter --><span class="more" data-repo-prov><Pmk prov={f.provenance === 'attested' ? 'attested' : 'inferred'} tip={provTip} /> {f.provenance === 'attested' ? 'attested by a signed report' : 'inferred from what Pacto read'}</span>{/snippet}</PageHeader>
   {#if f.caller === 'none'}<div class="banner"><Sw status="warn" word="adoption gap" /> No CI publish from this repository was verified{f.gap ? ', and a declared service names it as its source' : ''}. To connect it, {CI_STEP}: the steps are under CI connection below.</div>
   {:else if f.caller === 'old'}<div class="banner"><Sw status="warn" word="CI on an old version" /> Its newest verified publish was signed by the retired pacto-actions. {CALLER_NEXT}: the steps are under CI connection below.</div>{/if}
   <Fig question="What does {name} publish, and for whom?" answer="{plural(r.servicesTotal, 'service')} owned by {plural((r.owners ?? []).length, 'team')}; {callerWord(f.caller).toLowerCase()}, last plan {pw}{f.plan.ref ? ' on ' + f.plan.ref : ''}{f.plan.at ? ', ' + asOfText(f.plan.at) : ''}."><Focus spec={spec!} /></Fig>
@@ -52,7 +53,7 @@
     <Fold id="r-runs" title="Publish and CI runs" summary={plural(listOf(rows).total, 'run')} open>
       <!-- R5-23 (RC40, dashboard: no tables by default): the runs are drawn first, one mark per run oldest to newest, each
            naming itself; the rows are behind Show as a list -->
-      {#if rows.length}<ol class="run-strip" aria-label="Runs, oldest first" data-run-strip>{#each rows.slice(0, 60).reverse() as x, i (i)}<li><a href={x.href} class="g g-{x.tone}" title="{x.kind} {x.svc} {x.rev}: {x.word}{x.at ? ', ' + asOfText(x.at) : ''}" aria-label="{x.kind} {x.svc} {x.rev}: {x.word}">{toneGlyph(x.tone)}</a></li>{/each}</ol>{#if rows.length > 60}<p class="more">The newest 60 of {listOf(rows).total} runs; the list holds them all.</p>{/if}
+      {#if rows.length}<ol class="run-strip" aria-label="Runs, oldest first" data-run-strip>{#each rows.slice(0, 60).reverse() as x, i (i)}<li><a href={x.href} class="g g-{x.tone}" title="{x.kind} {x.svc} {x.rev}: {x.word}{x.at ? ', ' + asOfText(x.at) : ''}" aria-label="{x.kind} {x.svc} {x.rev}: {x.word}">{toneGlyph(x.tone)}</a></li>{/each}</ol><p class="more" data-run-said>{runStripSaid(rows)}</p>{#if rows.length > 60}<p class="more">The newest 60 of {listOf(rows).total} runs; the list holds them all.</p>{/if}
         <details class="md" data-run-list><summary>Show as a list</summary><PagedList items={rows} key="rrn" per={20} label="runs">{#snippet row(x)}<li><span class="k"><a href={x.href}>{x.kind} {x.svc} {x.rev}</a></span><span><Sw status={x.tone} word={x.word} /></span><span>{x.outcome}{#if x.url}{x.outcome ? ' · ' : ''}<a class="more" href={x.url} rel="noopener noreferrer" target="_blank">CI run</a>{/if}</span><span class="more">{x.at ? asOfText(x.at) : ''}</span></li>{/snippet}</PagedList></details>
         {#if (r.runs ?? []).length}<p class="more">CI runs come from unsigned run records: anyone who can write to the stats repository can change them.</p>{/if}
       {:else if plan === 'none'}<p class="more">Pacto read every run record and none names this repository.</p>

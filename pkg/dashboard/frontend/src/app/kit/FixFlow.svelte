@@ -10,6 +10,9 @@
   import { fixLineOf, lineText } from '../data/fix.ts';
   import { svcOf, itemPk, problemsOf, type ProductAttentionList } from '../data/flows/reads.ts';
   import { probSpec, promptOf } from './prompts.ts';
+  import Act from './Act.svelte';
+  import { decision, denied, publishes } from '../data/flows/perm.ts';
+  import { teamKey } from '../data/shell/identity.ts';
   type AttRaw = NonNullable<ProductAttentionList['items']>[number];
   let { it, primary = true }: { it: AttRaw; primary?: boolean } = $props();
   const line = $derived(fixLineOf(it));
@@ -17,10 +20,15 @@
   let to = $state('');
   // R6-12 (RC50, RC02): the service's owner, as the attention row names it, decides the one outcome: a person off its team
   // sends the fix to that team as a draft (Send to team X for review), never Review and publish for a draft
-  const owner = $derived(it.owner && !/\s/.test(it.owner) ? it.owner : '');
+  // R9-05 (RC38): the owner by its one key, whatever spelling the row carries ('team orders' is team orders)
+  const owner = $derived(teamKey(it.owner ?? ''));
   const flow = createBlockFlow(() => (line ? [{ kind: 'service', name: line.svc, edit: { [line.path]: to.trim() } }] : []), { owner: () => owner });
   const sentences = $derived<Sentence[]>(line && to.trim() && to.trim() !== line.from ? [{ text: `${line.dep}: accept ${line.from || 'any version'} → ${to.trim()}`, remove: () => (to = line!.from) }] : []);
   const spec = $derived(promptOf(probSpec(problemsOf([{ ...it, severity: it.severity === 'info' ? 'warning' : it.severity }])[0])));
+  // R10 R9-05 (RC02): the one permission result decides the button before the flow opens: a person who publishes gets the
+  // filled Fix, one whose change goes to the owning team as a draft an unfilled one, and one who may change nothing a
+  // disabled one with why, who can and the ask beside it (kit/Act), never a primary that refuses only at publish
+  const d = $derived(decision(owner, svc));
   function open() { to = line?.to ?? ''; flow.reset(); openDialog({ kind: 'custom', label: `Fix ${svc}`, body: dlg, slide: true }); }
 </script>
 
@@ -32,9 +40,9 @@
 {#snippet dlg()}
   <h2 tabindex="-1">Fix {svc}</h2>
   <p>{it.reason || it.summary || it.label}</p>
-  <ChangeFlow {flow} kind="service" name={line!.svc} home="#/services/{encodeURIComponent(line!.svc)}" {sentences} edit={form} />
+  <ChangeFlow {flow} {owner} kind="service" name={line!.svc} home="#/services/{encodeURIComponent(line!.svc)}" {sentences} edit={form} />
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
 <!-- cold test 17 C3: the button says what it fixes (never a tooltip only: the row says the finding) -->
-{#if line}<button type="button" class="btn sm{primary ? ' primary' : ''}" data-fix={itemPk(it)} onclick={open}>Fix the range of {line.dep}</button>{/if}
+{#if line}<Act action={denied(d) ? { owner, verb: 'publish', what: svc } : 'local'} class="btn sm{primary && publishes(d) ? ' primary' : ''}" data-fix={itemPk(it)} data-fix-mode={denied(d) ? 'denied' : publishes(d) ? 'publish' : 'draft'} onclick={open}>Fix the range of {line.dep}</Act>{/if}

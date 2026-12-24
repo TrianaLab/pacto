@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { listSaid, unsignedBlock, untrustedSigner, badSignature, chainBadge } from '../data/ax/figures.ts';
+  import { listSaid } from '../data/facts.registry.ts';
+import { unsignedBlock, untrustedSigner, badSignature, chainBadge } from '../data/facts.ts';
   import { audWhen, actorShort, kindWord, type AuditEvent, type ChainObj, actWord, audVer } from '../data/ax/reads.ts';
   // audChainOne(): one object's chain, its last revisions left to right, each addressed by its digest and
   // pointing to the one before; referrers hang below their subject, and a break says why. Every block and referrer opens

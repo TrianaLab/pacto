@@ -360,8 +360,9 @@ func TestToolsListSizeBudget(t *testing.T) {
 // cold test round 2 brought them to 171.0 KB, round 3 to 171.8 KB and
 // round 5 to 173.1 KB and round 9 (set_publish) to 173.8 KB. Round 11's
 // agent help and main's delete-data arguments bring them to 174.7 KB, and
-// round 13's pacto_delivery_logs to 176.0 KB.
-const toolChoiceCeiling = 176_500
+// round 13's pacto_delivery_logs to 176.0 KB, and unified audit round 10's
+// field-owner rule on pacto_block_plan (R9-26) to 176.8 KB.
+const toolChoiceCeiling = 177_000
 
 // TestToolDescriptionsWithinBudget: on the largest server every tool's
 // description fits one answer's budget, so a client that shows one tool at a

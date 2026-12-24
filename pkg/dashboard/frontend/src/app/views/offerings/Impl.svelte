@@ -1,7 +1,7 @@
 <script lang="ts">
   import { readTone } from '../../data/flows/states.ts';
   import { EMPTY_LINE } from '../../data/flows/words.ts';
-  import { listOf } from '../../data/flows/counts.ts';
+  import { listOf } from '../../data/facts.registry.ts';
   import Sw from '../../kit/Sw.svelte';
   import Fold from '../../kit/Fold.svelte';
   // The offering's How it is built (#600 M15a, CI11; M16 phase 10 and 13b-2): what teams ask for (the canonical interface),

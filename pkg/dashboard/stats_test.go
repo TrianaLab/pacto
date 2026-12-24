@@ -1410,17 +1410,17 @@ func TestStatsOneServiceEveryFigureIsItsOwn(t *testing.T) {
 	}
 }
 
-// TestStatsRecordsLeadTimeIsTheFigureOfItsRows (R7-03, RC13): behind
-// leadTime the answer carries the lead time of the promotions it lists (its
-// joined count is the promotions, never the records, which add each publish
-// record), and each promotion row carries its own duration; an environment
-// keeps both to its own promotions.
+// TestStatsRecordsLeadTimeIsTheFigureOfItsRows (R7-03, R9-02, RC13): behind
+// leadTime the answer lists the promotions it is taken over, each with its
+// own duration, so its total is its joined count (never the publish records
+// besides); an environment keeps both to its own promotions, and a lead-time
+// group's environments pool them as the group's figure does.
 func TestStatsRecordsLeadTimeIsTheFigureOfItsRows(t *testing.T) {
 	h := time.Hour
 	set := joined(promoted("orders", "shop", "staging", '1', ago(3), h), promoted("orders", "shop", "production", '2', ago(2), 2*h), promoted("orders", "shop", "production", '3', ago(1), 4*h))
 	srv := statsServer(t, Options{Stats: fixedSet(set)})
 	r, _ := getRecords(t, srv, "?metric=leadTime")
-	if r.LeadTime == nil || r.LeadTime.Joined != 3 || r.Total != 6 || *r.LeadTime.P50Seconds != 7200 {
+	if r.LeadTime == nil || r.LeadTime.Joined != 3 || r.Total != 3 || *r.LeadTime.P50Seconds != 7200 {
 		t.Fatalf("lead time = %+v over %d records", r.LeadTime, r.Total)
 	}
 	rows := 0
@@ -1437,6 +1437,9 @@ func TestStatsRecordsLeadTimeIsTheFigureOfItsRows(t *testing.T) {
 	}
 	if r, _ = getRecords(t, srv, "?metric=leadTime&environment=production"); r.LeadTime.Joined != 2 || *r.LeadTime.P50Seconds != 7200 {
 		t.Fatalf("production = %+v", r.LeadTime)
+	}
+	if r, _ = getRecords(t, srv, "?metric=leadTime&environments=production,staging"); r.LeadTime.Joined != 3 || r.Total != 3 {
+		t.Fatalf("a group of two environments = %+v over %d", r.LeadTime, r.Total)
 	}
 	if r, _ = getRecords(t, srv, "?metric=promotions"); r.LeadTime != nil {
 		t.Fatalf("a count carries no lead time: %+v", r.LeadTime)

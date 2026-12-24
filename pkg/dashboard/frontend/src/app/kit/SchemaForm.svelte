@@ -225,7 +225,7 @@
 </script>
 
 <script lang="ts">
-  import { countOf, countWhere } from '../data/shell/figures.ts';
+  import { countOf, countWhere } from '../data/facts.registry.ts';
   import { untrack, type Snippet } from 'svelte';
 
   type Props = {

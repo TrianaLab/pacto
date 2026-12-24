@@ -85,3 +85,25 @@ it('no new raw read derives a revision\'s state outside the resolver', () => {
   for (const f of files) { const n = (readFileSync(f, 'utf8').match(/\.verified\b|conformance\??\.state/g) ?? []).length; if (n) got[f.slice(root.length + 1)] = n; }
   for (const [f, n] of Object.entries(got)) expect(n, `${f} reads a Stage's or target's raw state ${n} times (allowed ${RATCHET[f] ?? 0})`).toBeLessThanOrEqual(RATCHET[f] ?? 0);
 });
+
+// R9-04 (RC06): the shell's views read these words here, never infer them (facts.allow.shell.ts is empty)
+import { knownTone, previewSaid, fieldState, cannotSignWhy } from './status.ts';
+it('says a rung, a preview, a field and a signing in one set of words', () => {
+  expect([knownTone(true), knownTone(false), knownTone(null)]).toEqual(['ok', 'unknown', 'unknown']);
+  expect([previewSaid({ ready: null }), previewSaid({ ready: true }), previewSaid({ ready: false }), previewSaid({ ready: true, phase: { word: 'publishing' } })]).toEqual(['state unknown', 'ready', 'starting', 'publishing']);
+  expect([fieldState(true).word, fieldState(false).word]).toEqual(['proposed', 'kept unknown']);
+  expect([cannotSignWhy({ mode: 'fresh-login', reason: 'x' }), cannotSignWhy({ mode: 'token', reason: 'no key' }), cannotSignWhy(null)]).toEqual(['', 'no key', '']);
+});
+
+// R9-04 (RC06): the status a write may advance, for every write the one write path registers
+import { ADVANCES, REPORTED } from './status.ts';
+import { WRITE } from './write.ts';
+it('classifies every registered write, and only a decision approves and no write delivers, observes or conforms', () => {
+  expect(Object.keys(ADVANCES).sort()).toEqual(Object.keys(WRITE).sort());
+  for (const [op, parts] of Object.entries(ADVANCES)) {
+    expect(parts.filter((p) => REPORTED.includes(p)), `${op} advances a reported part`).toEqual([]);
+    if (parts.includes('approved')) expect(op, 'only a decision approves').toBe('deliveryDecide');
+    // a temporary environment, a draft, a proposal or a cluster approval changes no revision's state, and no decision
+    if (/Preview|Draft(Ask|Withdraw)|Propose|Cancel|Ladder|Cluster/.test(op)) expect(parts, op).toEqual([]);
+  }
+});

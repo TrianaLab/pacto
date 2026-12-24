@@ -499,3 +499,14 @@ describe('changeGates on the Stage page (R6-05)', () => {
     expect(cgSelf([{ type: "window", state: "unknown", stages: 0 }])[0].text).toContain('no Stage on this step runs it');
   });
 });
+
+// R9-03: a decision waiting for a person's approval on a step whose Approval gate is listed names the approval once
+describe('the next promotion names an approval once', () => {
+  it('never says "a person\'s approval" beside the Approval gate', async () => {
+    const { nextPromotionSaid } = await import('./verdict.ts');
+    const approval = { gate: 'person', label: 'Approval', tri: "Can't tell", state: 'waiting', text: 'Approval: waits for a person' } as never;
+    const said = nextPromotionSaid([approval, approval], { decision: true });
+    expect(said).toBe('Next promotion would wait for: Approval');
+    expect(nextPromotionSaid([], { decision: true })).toBe("Next promotion would wait for: a person's approval");
+  });
+});
