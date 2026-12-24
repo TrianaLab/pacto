@@ -20,11 +20,12 @@ export function foundOf(CL: Clusters, offerings: readonly { n: string; src?: str
 // clusterRows (R4-08, R4-33, RC37): every cluster once, from the one clusters read, with what it is (the hub, a member, or
 // found and not joined yet), where Pacto read it and its one home: a member's page, or Add a cluster for a found one. The
 // Clusters tab lists these rows and counts them, so a tab and a card never count clusters two ways.
-export type ClusterRow = { name: string; kind: 'hub' | 'member' | 'found'; source: string; home: string; uid?: string };
+// pending: a member that waits for a person to approve it (never counted as joined)
+export type ClusterRow = { name: string; kind: 'hub' | 'member' | 'found'; source: string; home: string; uid?: string; pending?: boolean };
 export function clusterRows(CL: Clusters, pageOf: (name: string) => string): ClusterRow[] | null {
   if (!CL) return null;
   const rows: ClusterRow[] = [{ name: CL.hub.name || 'hub', kind: 'hub', source: 'the hub', home: pageOf(CL.hub.name || 'hub') }];
-  for (const c of clusterMembers(CL)) rows.push({ name: c.name || c.uid, kind: 'member', source: 'cluster join', home: pageOf(c.name || c.uid), uid: c.uid });
+  for (const c of clusterMembers(CL)) rows.push({ name: c.name || c.uid, kind: 'member', source: 'cluster join', home: pageOf(c.name || c.uid), uid: c.uid, pending: c.state === 'pending' });
   for (const f of foundOf(CL).filter((x) => x.kind === 'cluster')) rows.push({ name: f.name, kind: 'found', source: f.where, home: f.home });
   return rows;
 }

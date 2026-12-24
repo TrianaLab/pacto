@@ -97,7 +97,7 @@ describe('PageHeader', () => {
     try {
       app = mount(PageHeader, { target: document.body, props: { title: 'payments', asOf: '2026-11-09T12:00:00Z' } });
       flushSync();
-      expect(document.querySelector('.asoflbl')?.textContent).toBe(`as of ${asOfText('2026-11-09T12:00:00Z')} ${tzLabel()}, demo data`);
+      expect(document.querySelector('.asoflbl')?.textContent).toBe(`as of ${asOfText('2026-11-09T12:00:00Z')} ${tzLabel()} (demo data)`);
     } finally { delete (window as unknown as { __pactoReady?: unknown }).__pactoReady; }
   });
   it('leaves the title unfocusable and draws no empty action group by default', () => {

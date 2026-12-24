@@ -7,7 +7,7 @@
   import { hostPeople } from './data/approvalRule.ts';
   import { setTheme } from '../lib/theme.ts';
   import { bootParam } from './data/bootParam.ts';
-  import { LEVEL_SAID } from './data/frame.svelte.ts';
+  import { LEVEL_SAID, sharedMode } from './data/frame.svelte.ts';
   import Waiting from './kit/Waiting.svelte';
   import { ui, nav, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, nextAction, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
@@ -349,11 +349,11 @@
     {#if menuOpen}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><div class="umenu" id="user-menu" role="menu" aria-label="Your menu" tabindex="-1" onkeydown={onmenukey}>
       {#if user}<a role="menuitem" href={personHref(user.email)} onclick={() => (menuOpen = false)}>Your profile <span class="more">{user.email}</span></a>{/if}
       {#if people().length}<p class="umenu-h" id="um-sw">Switch person</p>{#each people() as [id, name, who] (id)}<button type="button" role="menuitem" data-person={id} aria-current={id === actingAs() ? 'true' : undefined} title={who} onclick={() => setPerson(id)}>{name}<span class="more um-role">{who}</span></button>{/each}
-      {:else if user && session.data?.mode === 'shared' && hostSignsIn()}<button type="button" role="menuitem" onclick={() => { menuOpen = false; signIn(location.hash); }}>Switch person</button>{/if}
+      {:else if user && sharedMode(session.data) && hostSignsIn()}<button type="button" role="menuitem" onclick={() => { menuOpen = false; signIn(location.hash); }}>Switch person</button>{/if}
       <button type="button" role="menuitem" id="theme" onclick={toggleTheme}>Switch to {theme === 'light' ? 'dark' : 'light'} theme</button>
       {#if level}<a role="menuitem" id="prof-level" href="#/settings?q=level" title="How much Pacto does: observe, govern or platform; change it in Settings" onclick={() => (menuOpen = false)}>Pacto mode: {level} <span class="more um-role">{LEVEL_SAID[level] ?? ''}</span></a>{/if}
       <button type="button" role="menuitem" onclick={() => { menuOpen = false; openDialog({ kind: 'connect' }); }}>Connect an agent</button>
-      {#if user && session.data?.mode === 'shared' && !hostSignsIn()}<button type="button" role="menuitem" data-signout="1" onclick={() => { menuOpen = false; void signOut(); }}>Sign out</button>{/if}
+      {#if user && sharedMode(session.data) && !hostSignsIn()}<button type="button" role="menuitem" data-signout="1" onclick={() => { menuOpen = false; void signOut(); }}>Sign out</button>{/if}
     </div>{/if}
   </div>
 </header>

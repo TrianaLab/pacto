@@ -16,6 +16,10 @@
   const newest = $derived([asOf, asOfClock()].filter(Boolean).sort((a, b) => Date.parse(b!) - Date.parse(a!))[0]);
   // a page that read nothing with a time, before the first poll, says no time
   const t = $derived(newest && (asOf || live.asOf) ? asOfText(newest) : '');
+  // R8-36: the separator shows only after words the header really drew; a sub snippet that drew nothing left "·  as of"
+  let sepEl = $state<HTMLElement>();
+  let after = $state(true);
+  $effect(() => { void t; if (!sepEl) return; let n = sepEl.previousSibling, any = false; while (n && !any) { any = n.nodeType !== Node.COMMENT_NODE && !!n.textContent?.trim(); n = n.previousSibling; } after = any; });
 </script>
 
-{#if t}{' '}{#if sep}<span class="asof-sep" aria-hidden="true">·</span>{' '}{/if}<span class="asoflbl">as of <span class="asof-t">{t}</span> <span class="asof-z" data-asof-zone>{tzLabel()}</span>{#if demo}<span class="asof-demo" data-asof-demo title="The demo runs on a fixed clock: its times are the demo's, not today's">, demo data</span>{/if}</span>{/if}
+{#if t}{' '}{#if sep}<span class="asof-sep" aria-hidden="true" bind:this={sepEl} hidden={!after}>·</span>{#if after}{' '}{/if}{/if}<span class="asoflbl">as of <span class="asof-t">{t}</span> <span class="asof-z" data-asof-zone>{tzLabel()}</span>{#if demo}<span class="asof-demo" data-asof-demo title="The demo runs on a fixed clock: its times are the demo's, not today's">{' (demo data)'}</span>{/if}</span>{/if}

@@ -15,9 +15,10 @@
   import { envHref } from '../../kit/kit.ts';
   import EntCause from '../../kit/EntCause.svelte';
   import { plural, problemsSaid, fmt, asOfText, detailHref, STL } from '../../kit/kit.ts';
-  import { countOf, countWhere, sourceTone, liveChannel, clusterPending } from '../../data/ax/figures.ts';
+  import { countOf, sourceTone, liveChannel, clusterPending } from '../../data/ax/figures.ts';
   import { evidenceOf, type ClusterModel } from '../../data/shell/entity.ts';
   import { clusterState } from '../../../lib/clusters.ts';
+  import { clusterServices } from '../../data/sources.ts';
   let { m }: { m: ClusterModel } = $props();
   const runs = $derived(`${plural(m.servicesTotal, 'service')} ${m.servicesTotal === 1 ? 'runs' : 'run'} here.`);
   // R4-05 (RC06): the pill and the drawing's node read the one cluster state
@@ -25,8 +26,9 @@
   const tone = $derived(cs.tone), word = $derived(cs.word);
   // the live channel and the approval wait, from the one map of a cluster's state (data/ax/figures.ts)
   const live = $derived(liveChannel(m.status)), pending = $derived(clusterPending(m));
-  const err = $derived(countWhere(m.services, (s) => s.state === 'err')), warn = $derived(countWhere(m.services, (s) => s.state === 'warn'));
-  const worst = $derived((m.services.find((s) => s.state === 'err') ?? m.services.find((s) => s.state === 'warn'))?.name);
+  // the hosted services' marks, from the one selector (data/sources.ts clusterServices)
+  const T = $derived(clusterServices(m.services));
+  const err = $derived(T.err), warn = $derived(T.warn), worst = $derived(T.worst);
   // Re-approve and Remove from the fleet: the one member lifecycle the Data sources zoom shows too (#600 M15l)
   const spec = $derived({
     center: { label: m.name, sub: m.role === 'hub' ? 'hub' : `member · ${word.toLowerCase()}`, tone, ent: 'cl:' + m.name },
