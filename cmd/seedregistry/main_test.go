@@ -186,7 +186,11 @@ func checkRefusedPublish(sd seedCLI, key, before string) {
 	}
 }
 
-// checkDraftStarts: every start kind previews as a draft.
+// checkDraftStarts: every start kind previews as a draft, except the
+// golden path, whose files change CI or code owners (TemplateFileSensitive):
+// only a person publishes it, so a --draft preview writes no step and keeps
+// the plan as a pending preview draft for the person (unified audit R9-14,
+// as pacto_block_publish holds it).
 func checkDraftStarts(sd seedCLI, key string) {
 	t := sd.t
 	pg := "oci://" + sd.refOf("offering", "postgresql")
@@ -203,6 +207,13 @@ func checkDraftStarts(sd seedCLI, key string) {
 		var out bytes.Buffer
 		err = pacto(t.Context(), &out, "block", "preview", "--plan", f, "--draft", "--sign-key", key, "--rekor-url", "", "--registry", sd.registry,
 			"--values", `{"class":"vcluster-small"}`)
+		if name == "golden path" {
+			if err != nil || !strings.HasPrefix(out.String(), "held for a person: nothing is published, only a person publishes this plan (TemplateFileSensitive)") ||
+				!strings.Contains(out.String(), "a person runs pacto block preview --pending ") || strings.Contains(out.String(), ":draft-") {
+				t.Fatalf("%s: preview: %v\n%s", name, err, out.String())
+			}
+			continue
+		}
 		if err != nil || !strings.Contains(out.String(), " drafted ") || !strings.Contains(out.String(), ":draft-") || !strings.Contains(out.String(), "drafted only") {
 			t.Fatalf("%s: preview: %v\n%s", name, err, out.String())
 		}
