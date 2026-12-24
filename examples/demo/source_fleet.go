@@ -471,7 +471,9 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		// Recorded kernel-backed finding: the node agent saw nothing listen on the
 		// declared port, and the Kubernetes API agreed, so the evidence ref names
 		// both collectors. The dashboard shows it as "seen by: Kubernetes + kernel".
-		{Scope: "staging", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
+		// It runs in the test namespace, the environment its label names: its Health never names an environment its
+		// Stages do not deliver to (R11-04, RC06).
+		{Scope: story.Test, Kind: "Deployment", Name: "orders-service", Service: "orders-service",
 			ResolvedRef: demoRegistry + "orders-service:1.2.0", Compliance: fleet.StatusNonCompliant,
 			Coverage: cov(5, 5), EvidenceAt: at(older), ReconciledAt: at(older),
 			Labels: map[string]string{"env": story.Test, "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: story.Test},
