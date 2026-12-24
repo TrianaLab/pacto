@@ -637,7 +637,6 @@ routes:
       - Ask an agent
       - Start from it
       - '{ } Code'
-      - Copy
   - id: build-golden-path
     dashboard: '#/build/golden-paths/http-service'
     landmarks:
@@ -662,7 +661,6 @@ routes:
     actions:
       - Ask an agent
       - '{ } Code'
-      - Copy
   - id: build
     dashboard: '#/build'
     landmarks:
@@ -698,8 +696,9 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
+      # R8-21: with no service picked, the New service door leads with the start
       - id: which-service
-        heading: h2:Which service?
+        heading: h2:Start a new service
         aboveFold: true
     actions:
       - From scratch…
@@ -886,32 +885,23 @@ routes:
   # R6-09 (9715cddda): the old autonomy tab lands on Delivery, whose map says who approves each Stage (Path to production
   # says nothing about who approves): the same page as the delivery entry
   - id: delivery-autonomy
+    # R8-09: the old autonomy tab lands on Settings › Agents, where what each agent may do is changed
     dashboard: '#/delivery/autonomy'
     landmarks:
       - id: title
         heading: h1
         aboveFold: true
-      - id: to-decide
-        heading: h2:To decide…
+      - id: pacto-governs-itself
+        heading: h2:Pacto governs itself
         aboveFold: true
-      - id: ladders
-        heading: h2:Ladders…
+      - id: pacto-dashboard
+        heading: h2:Pacto dashboard
         aboveFold: true
-      - id: waiting
-        heading: h2:Waiting
-        optional: true
-      - id: moving-now
-        heading: h2:Moving now
-        optional: true
+      - id: agents
+        heading: h2:Agents…
     actions:
       - Ask an agent
       - '{ } Code'
-      - test
-      - prod
-      - prod-eu
-      - prod-us
-      - Temporary
-      - Review
   - id: delivery-history
     dashboard: '#/delivery/history'
     landmarks:
