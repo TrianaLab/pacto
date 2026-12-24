@@ -23,7 +23,7 @@ import { session, actor } from '../../../lib/session.svelte.ts';
 import { localStamp, localTime, plural, decisionHref, short, complianceWord } from '../../kit/kit.ts';
 import { actorWord } from '../../../lib/format.ts';
 import { recordedOutcome } from '../flows/outcome.ts';
-import { decisionRecord, kindPlan } from '../flows/decisionKind.ts';
+import { decisionRecord, kindPlan, whoDecides } from '../flows/decisionKind.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 import { GATE_WORDS, NOTHING_TO_UNDO } from '../../kit/vocab.ts';
 import { readDrafts, draftNeeds, draftAsked } from './drafts.ts';
@@ -795,7 +795,7 @@ export function planOf(id: string, callers?: string[] | null): ActionPlan | null
   facts.push(signerOf(caller));
   // the gates that apply to it, as its decision page lists them (decisionPlan adds the operation's own checks)
   const gs = gatesOfHeld(h), checks = isRaise(h.type) ? [] : changeGates(gs);
-  const why = h.owners?.length ? `One person in each of these teams decides: ${h.owners.join(', ')}. You may answer for one of them.` : 'You did not propose it, and your cluster role lets you decide it.';
+  const why = h.owners?.length ? `${whoDecides(h.owners)}. You may answer for ${h.owners.length === 1 ? 'it' : 'one of them'}.` : 'You did not propose it, and your cluster role lets you decide it.';
   // R10-12 (RC82): a decision that moves no version (a trust, an adopt, a restore) confirms its own kind's record, never a
   // promotion's words and gates; decisionPlan adds the signer the operation names
   const rec = decisionRecord({ type: h.type ?? '', svc: h.service || h.stage, ver: h.toVersion, env: to });

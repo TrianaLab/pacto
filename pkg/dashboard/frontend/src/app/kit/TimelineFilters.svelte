@@ -24,6 +24,9 @@
   const regOpts = $derived<Opt[]>([...opts(F?.registries), ...down.filter((d) => !F?.registries?.some((x) => x.value === d.registry)).map((d): Opt => [d.registry, d.registry, 'Unknown'])]);
   const sigOpts = $derived(AUD_SIGS.map(([v, l]): Opt => [v, l, v === 'unknown' && down.length ? 'Unknown' : fmt(F?.verdicts?.find((x) => x.value === v)?.count ?? 0)]));
   const range = $derived(q.get('range') || '');
+  // R10-36: a filter with one value to choose filters nothing: it is offered once it has two, or while it is set
+  const many = (o: Opt[], k: string) => o.length > 1 || !!q.get(k);
+  const kindOpts = $derived(opts(F?.kinds, kindWord)), actOpts = $derived(opts(F?.actions, actWord)), objOpts = $derived(opts(F?.objects));
   const more = $derived(['reg', 'sig', 'type', 'act', 'obj'].some((k) => !!q.get(k)));
   // R6-09 (RC52): the search writes its own page's address only: a pause that ends after the person left (Audit, then
   // Metrics) never carries q onto the page they went to
@@ -42,9 +45,9 @@
   <!-- R6-40: the search names itself inside its box, as Who, Where and When do, so the four controls share one line -->
   <label class="fld aud-q"><span class="visually-hidden">Search</span><input type="search" data-f="q" value={q.get('q') || ''} placeholder="Search: a name, name@version or digest" autocomplete="off" spellcheck="false" oninput={(e) => typed(e.currentTarget.value)} onchange={(e) => search(e.currentTarget.value)}></label>
   <details class="md tl-more" open={more}><summary>More filters</summary><div class="aud-f">
-    <Lbx id="af-reg" key="reg" label="Registry" multi ph="Find a registry" groups={[['', regOpts]]} />
+    {#if many(regOpts, 'reg')}<Lbx id="af-reg" key="reg" label="Registry" multi ph="Find a registry" groups={[['', regOpts]]} />{/if}
     <Lbx id="af-sig" key="sig" label="Signature" multi ph="Find a signature state" groups={[['', sigOpts]]} />
-    <Lbx id="af-type" key="type" label="Object" multi ph="Find an object type" groups={[['', opts(F?.kinds, kindWord)]]} />
-    <Lbx id="af-act" key="act" label="Action" multi ph="Find an action" groups={[['', opts(F?.actions, actWord)]]} />
-    <Lbx id="af-obj" key="obj" label="Service or block" multi ph="Find a service or block" groups={[['', opts(F?.objects)]]} />
+    {#if many(kindOpts, 'type')}<Lbx id="af-type" key="type" label="Object" multi ph="Find an object type" groups={[['', kindOpts]]} />{/if}
+    {#if many(actOpts, 'act')}<Lbx id="af-act" key="act" label="Action" multi ph="Find an action" groups={[['', actOpts]]} />{/if}
+    {#if many(objOpts, 'obj')}<Lbx id="af-obj" key="obj" label="Service or block" multi ph="Find a service or block" groups={[['', objOpts]]} />{/if}
   </div>{@render extra?.()}</details></div><LbxChips items={[['actor', 'who', identity], ['env', 'where'], ['reg', 'registry'], ['sig', 'signature'], ['type', 'object', kindWord], ['act', 'action', actWord], ['obj', 'service or block']]} />

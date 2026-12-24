@@ -5,7 +5,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { KIND_OF_TYPE, decisionRecord, kindOf, OP_TYPE } from './decisionKind.ts';
+import { KIND_OF_TYPE, decisionRecord, kindOf, OP_TYPE, whoDecides } from './decisionKind.ts';
 import { decisionOf } from '../api/decision.ts';
 import { decisionPlan, modelOf, setHeld } from '../api/delivery.ts';
 import DlvDecision from '../../views/delivery/DlvDecision.svelte';
@@ -29,6 +29,10 @@ const opOf = (t: string) => ({ operation: { metadata: { namespace: 'prod', name:
 const gates = (d: Element) => [...d.querySelectorAll('[data-check]')].map((li) => li.getAttribute('data-check'));
 
 describe('R10-12: one record per decision kind, read by the page and its confirm step', () => {
+  it('R10-36: one team decides in the singular', () => {
+    expect(whoDecides(['payments-leads'])).toBe('One person in team payments-leads decides');
+    expect(whoDecides(['a', 'b'])).toBe('One person in each of these teams decides: a, b');
+  });
   it('every operation type of the Go enum has a kind', () => {
     expect(GO_TYPES.length).toBeGreaterThan(15);
     expect(GO_TYPES.filter((t) => !(t in KIND_OF_TYPE)), 'add the type to KIND_OF_TYPE (data/flows/decisionKind.ts)').toEqual([]);

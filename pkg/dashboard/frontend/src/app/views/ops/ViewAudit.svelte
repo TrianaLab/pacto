@@ -66,6 +66,9 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
   // R6-40: the name a view is offered names every filter it keeps (the environment, the signature, the search and a group's
   // scope too), so a view saved under it never reads as fewer filters than it applies
   const autoName = $derived([p.get('scope') ?? '', ...sel('act').map(actWord), ...sel('type').map(kindWord), ...sel('reg'), ...sel('actor'), ...(p.get('scope') ? [] : sel('obj')), ...sel('env'), ...sel('sig').map((s) => `signature ${s}`), (p.get('q') || '').trim() ? `“${(p.get('q') || '').trim()}”` : '', range === 'custom' ? rangeTxt : AUD_RANGES.find((r) => r[0] === range)?.[1]].filter(Boolean).join(' · ') || 'Everything');
+  // R10-09: the one empty state reads the filters that are on (a time range only when one is chosen: under Any time it never
+  // says to widen the range)
+  const emptyWhy = $derived(`No event the registries hold matches ${autoName === 'Everything' ? 'the search' : autoName}${range ? '' : ', at any time'}.${range ? ' Choose Any time to look further back.' : ''}`);
   const curView = $derived((void route, withQ('#/audit', { focus: '', ap: '' })));
   function save(n: string) {
     const h = withQ('#/audit', { focus: '', ap: '' });
@@ -114,7 +117,7 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
     {:else if page.events?.length}<Timeline events={page.events} total={page.total} per={AUD_PER} pageKey="ap" />
     <!-- R5-13 (RC60): with no filter set, an empty log says the log is empty and why, never that filters match nothing -->
     {:else if !filtered}<Empty data-aud-empty="log" title="No event in the Audit log yet" why="The connected registries hold no Pacto record you may read yet: a publish, an approval or an operation adds the first." act={{ label: 'See the connected registries', href: '#/sources' }} />
-    {:else}<Empty data-aud-empty="1" title="No event matches these filters" why="The filters leave none of the events the registries hold." act={null}><a class="btn primary" href="#/audit" data-aud-clear="1">Clear filters</a>{#if nearest}<span class="more" data-aud-nearest="1">Nearest: {nearest.what} {ago(nearest.e.time)} <a href={withQ('#/audit', { focus: nearest.e.digest, range: '', from: '', to: '', ap: '' })}>show</a></span>{/if}</Empty>{/if}
+    {:else}<Empty data-aud-empty="1" title="No event matches these filters" why={emptyWhy} act={null}><a class="btn primary" href="#/audit" data-aud-clear="1">Clear filters</a>{#if range}<a class="btn" href={withQ('#/audit', { range: '', from: '', to: '', ap: '' })} data-aud-anytime="1">Any time</a>{/if}{#if nearest}<span class="more" data-aud-nearest="1">Nearest: {nearest.what} {ago(nearest.e.time)} <a href={withQ('#/audit', { focus: nearest.e.digest, range: '', from: '', to: '', ap: '' })}>show</a></span>{/if}</Empty>{/if}
   </section>
 {/snippet}
 {#snippet shown()}{#if chainV && !unk}<AudChain events={wide?.events ?? []} more={!!wide?.next} {route} />{:else}{@render stream()}{/if}{/snippet}
@@ -123,7 +126,7 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
 <!-- R6-16 (RC33): a group's log (a domain's 33 services) is one chip naming the group, never one per member -->
 {#snippet mid()}{#if p.get('scope')}<span class="fchip" data-aud-scope>{p.get('scope')}</span>{:else if scopeLifted(p)}<span class="more" data-aud-scope-lifted>Every team's events about {(p.get('obj') ?? '').split(',').join(', ')}</span>{:else}<ShowChip {teams} row={false} />{/if}{/snippet}
 <PageHeader title="Audit log" n="Who changed what, where and when." asOf={page.asOf} {code} {actions} {mid} ask={spec} />
-<AudStrip {page} {lo} {hi} {rangeTxt} />
+{#if page.buckets?.length}<AudStrip {page} {lo} {hi} {rangeTxt} />{/if}
 <TimelineFilters {page} q={p} events={page.events ?? []}>{#snippet extra()}<p class="more aud-chainl"><a href={wq('#/audit', { view: chainV ? '' : 'chain', focus: '', ap: '', cp: '' })} data-aud-chain="1">{chainV ? 'Back to the list' : 'Chain view'}</a> {chainV ? '' : 'the signature chain of every object, for auditors'}</p>{/snippet}</TimelineFilters>
 <!-- R8-36: Save this view sits below the filters it saves -->
 <AudSaved views={saved} cur={curView} auto={autoName} filtered={autoName !== 'Everything' || !!p.get('q') || !!p.get('env') || !!p.get('sig')} onsave={save} onrename={rename} onremove={unsave} onrestore={restore} />{#if range === 'custom'}<div class="aud-f"><span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span></div>{/if}

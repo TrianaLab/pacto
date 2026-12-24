@@ -175,6 +175,20 @@ describe('Audit log', async () => {
     expect(document.querySelector('.callout.warn')?.textContent).toContain('Missing here means unknown, not none.');
   });
 
+  it('R10-09: one empty state, which reads the filters on, and never says to widen the range under Any time', () => {
+    for (const [h, range] of [['#/audit?q=stripe', false], ['#/audit?q=argo&range=7d', true]] as const) {
+      location.hash = h;
+      app = mount(ViewAudit, { target: document.body, props: { page: page([]) as never, wide: null, ev: null, route: at(h) } });
+      flushSync();
+      const empties = document.querySelectorAll('.empty, [data-aud-empty]');
+      expect(empties.length, `${h}: one empty state`).toBe(1);
+      expect(document.body.textContent).not.toContain('widen the range');
+      expect(document.querySelector('[data-aud-empty]')!.textContent).toContain(range ? 'Choose Any time' : 'at any time');
+      expect(!!document.querySelector('[data-aud-anytime]')).toBe(range);
+      unmount(app); app = undefined; document.body.innerHTML = '';
+    }
+  });
+
   it('names an action in the filter and its chips as the rows name it, never by its id (M15l)', () => {
     location.hash = '#/audit?act=vexAttached';
     const w = { ...page([ev({ action: 'vexAttached', kind: 'application/vnd.openvex+json' })]), facets: { registries: [], kinds: [], actions: [{ value: 'vexAttached', count: 1 }], actors: [], objects: [], verdicts: [] } };

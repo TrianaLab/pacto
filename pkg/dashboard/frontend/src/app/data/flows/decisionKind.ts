@@ -90,3 +90,7 @@ export function kindPlan<P extends Plan>(rec: DecisionRecord, verb: string, base
     impact: hold ? 'Nothing changes where it runs now.' : rec.impact, done: hold ? base.done : `Approved: ${rec.action}`,
     facts: [...(rec.subject ? [rec.subject] : []), ...(base.facts ?? []).filter(([k]) => k !== 'Consumers' && k !== 'Approvals' && k !== 'Pacto asks').map((f) => (rec.subject ? decisionSigner(f) : f))] } as P;
 }
+
+// whoDecides (R10-36): the approval rule in words, singular for one team ("One person in team payments-leads decides"),
+// never "each of these teams" over a list of one
+export const whoDecides = (owners: readonly string[]) => (owners.length === 1 ? `One person in team ${owners[0]} decides` : `One person in each of these teams decides: ${owners.join(', ')}`);
