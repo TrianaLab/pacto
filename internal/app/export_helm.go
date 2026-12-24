@@ -39,7 +39,13 @@ var OwnershipSelectors = []string{
 	"app.kubernetes.io/managed-by=Helm,app.kubernetes.io/name in (pacto-operator,pacto-operator-delivery)",
 	"app.kubernetes.io/part-of=pacto",
 	"delivery.pacto.trianalab.io/managed-by=pacto",
+	// The Crossplane the chart installs (platform.crossplane.install) keeps
+	// Crossplane's own chart labels; only the pacto-operator release's is
+	// kept (chartRelease).
+	crossplaneChart,
 }
+
+const crossplaneChart = "app.kubernetes.io/managed-by=Helm,app.kubernetes.io/part-of=crossplane"
 
 // pactoKinds are the kinds Pacto writes, by group/resource: the pacto-operator
 // chart's, the operator's and the delivery recorder's. A caller who may not
@@ -271,11 +277,12 @@ func readOwned(ctx context.Context, dyn dynamic.Interface, disc preferredResourc
 	if err != nil {
 		return ownedRead{}, fmt.Errorf("discovering the kinds it serves: %w", err)
 	}
-	o := &owned{dyn: dyn, seen: map[string]bool{}, kinds: maps.Clone(pactoKinds), namespaces: map[string]bool{}}
+	o := &owned{dyn: dyn, seen: map[string]bool{}, kinds: maps.Clone(pactoKinds), namespaces: map[string]bool{}, releases: pactoReleases(ctx, dyn)}
 	for _, ns := range namespaces {
 		o.namespaces[ns] = true
 	}
 	var forbidden []metav1.APIResource
+	plurals := map[string]string{} // group/Kind -> resource
 	for _, l := range lists {
 		gv, _ := schema.ParseGroupVersion(l.GroupVersion) // discovery names valid group versions
 		for _, r := range l.APIResources {
@@ -283,6 +290,7 @@ func readOwned(ctx context.Context, dyn dynamic.Interface, disc preferredResourc
 				continue
 			}
 			r.Group, r.Version = gv.Group, gv.Version
+			plurals[r.Group+"/"+r.Kind] = r.Name
 			items, err := listOwned(ctx, dyn.Resource(gv.WithResource(r.Name)))
 			switch {
 			case apierrors.IsForbidden(err):
@@ -301,7 +309,128 @@ func readOwned(ctx context.Context, dyn dynamic.Interface, disc preferredResourc
 			return ownedRead{}, err
 		}
 	}
+	if err := o.addMounted(ctx); err != nil {
+		return ownedRead{}, err
+	}
+	if err := o.addCRDs(ctx, plurals); err != nil {
+		return ownedRead{}, err
+	}
 	return o.ownedRead, nil
+}
+
+// addMounted adds each Secret and ConfigMap a workload read mounts or reads
+// in its own namespace and no selector read: one a person created (the
+// Evidence Server's trust Secret) moves with the chart, its values supplied
+// at install. A missing one (an optional mount) is no gap; one the caller
+// may not read is denied.
+func (o *owned) addMounted(ctx context.Context) error {
+	for _, obj := range slices.Clone(o.objects) {
+		u := unstructured.Unstructured{Object: obj}
+		for _, m := range podRefs(u) {
+			gvr := schema.GroupVersionResource{Version: "v1", Resource: strings.ToLower(m.kind) + "s"}
+			key := gvr.GroupResource().String() + "/" + u.GetNamespace() + "/" + m.name
+			if o.seen[key] {
+				continue
+			}
+			o.seen[key] = true
+			it, err := o.dyn.Resource(gvr).Namespace(u.GetNamespace()).Get(ctx, m.name, metav1.GetOptions{})
+			switch {
+			case apierrors.IsNotFound(err):
+			case apierrors.IsForbidden(err):
+				o.denied = append(o.denied, gvr.Resource+" "+u.GetNamespace()+"/"+m.name)
+			case err != nil:
+				return fmt.Errorf("reading %s %s/%s, which %s mounts: %w", m.kind, u.GetNamespace(), m.name, u.GetName(), err)
+			case exported(*it):
+				o.objects = append(o.objects, it.Object)
+			}
+		}
+	}
+	return nil
+}
+
+// podRef is a Secret or ConfigMap a pod template names.
+type podRef struct{ kind, name string }
+
+// podRefs are the Secrets and ConfigMaps the pod template of workload u
+// names: its volumes (projected sources too), and each container's envFrom
+// and env valueFrom. None for an object with no pod template.
+func podRefs(u unstructured.Unstructured) []podRef {
+	pod, _, _ := unstructured.NestedMap(u.Object, "spec", "template", "spec")
+	var out []podRef
+	add := func(kind string, m map[string]any, field string) {
+		if name, _ := m[field].(string); name != "" {
+			out = append(out, podRef{kind, name})
+		}
+	}
+	for _, v := range objectList(pod["volumes"]) {
+		add("Secret", childMap(v, "secret"), "secretName")
+		add("ConfigMap", childMap(v, "configMap"), "name")
+		for _, src := range objectList(childMap(v, "projected")["sources"]) {
+			add("Secret", childMap(src, "secret"), "name")
+			add("ConfigMap", childMap(src, "configMap"), "name")
+		}
+	}
+	for _, c := range append(objectList(pod["initContainers"]), objectList(pod["containers"])...) {
+		for _, e := range objectList(c["envFrom"]) {
+			add("Secret", childMap(e, "secretRef"), "name")
+			add("ConfigMap", childMap(e, "configMapRef"), "name")
+		}
+		for _, e := range objectList(c["env"]) {
+			add("Secret", childMap(childMap(e, "valueFrom"), "secretKeyRef"), "name")
+			add("ConfigMap", childMap(childMap(e, "valueFrom"), "configMapKeyRef"), "name")
+		}
+	}
+	return out
+}
+
+// objectList is the objects of the list v, nil when v is none.
+func objectList(v any) []map[string]any {
+	l, _ := v.([]any)
+	var out []map[string]any
+	for _, it := range l {
+		if m, ok := it.(map[string]any); ok {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// childMap is m's object field f, nil when it is none.
+func childMap(m map[string]any, f string) map[string]any {
+	c, _ := m[f].(map[string]any)
+	return c
+}
+
+var gvrCRD = schema.GroupVersionResource{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}
+
+// addCRDs adds the CRD of every custom resource read whose CRD is not read
+// yet: a kind another component installed (Crossplane's EnvironmentConfig)
+// must exist before Helm can install the resource. A kind no CRD serves
+// (a built-in or aggregated API) has none to add; one the caller may not
+// read is left out.
+func (o *owned) addCRDs(ctx context.Context, plurals map[string]string) error {
+	for _, obj := range slices.Clone(o.objects) {
+		u := unstructured.Unstructured{Object: obj}
+		group := u.GroupVersionKind().Group
+		plural, ok := plurals[group+"/"+u.GetKind()]
+		name := plural + "." + group
+		key := gvrCRD.GroupResource().String() + "//" + name
+		if group == "" || !ok || o.seen[key] {
+			continue
+		}
+		o.seen[key] = true
+		crd, err := o.dyn.Resource(gvrCRD).Get(ctx, name, metav1.GetOptions{})
+		switch {
+		case apierrors.IsNotFound(err):
+		case apierrors.IsForbidden(err):
+			o.leftOut = append(o.leftOut, gvrCRD.GroupResource().String()+" "+name)
+		case err != nil:
+			return fmt.Errorf("reading CRD %s: %w", name, err)
+		default:
+			o.objects = append(o.objects, crd.Object)
+		}
+	}
+	return nil
 }
 
 // owned gathers one cluster's read: the objects seen, the kinds Pacto
@@ -312,6 +441,41 @@ type owned struct {
 	seen       map[string]bool
 	kinds      map[string]bool
 	namespaces map[string]bool
+	// releases are the Helm releases (namespace/name) of the pacto-operator
+	// chart: what else they installed is Pacto's.
+	releases map[string]bool
+}
+
+// pactoReleases are the Helm releases of the pacto-operator chart's
+// Deployments, none when they cannot be listed.
+func pactoReleases(ctx context.Context, dyn dynamic.Interface) map[string]bool {
+	out := map[string]bool{}
+	l, err := dyn.Resource(schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}).
+		List(ctx, metav1.ListOptions{LabelSelector: OwnershipSelectors[1]})
+	if err != nil {
+		return out
+	}
+	for _, it := range l.Items {
+		out[releaseOf(it)] = true
+	}
+	return out
+}
+
+// releaseOf is the Helm release (namespace/name) that installed it, "" for
+// none.
+func releaseOf(it unstructured.Unstructured) string {
+	a := it.GetAnnotations()
+	if a["meta.helm.sh/release-name"] == "" {
+		return ""
+	}
+	return a["meta.helm.sh/release-namespace"] + "/" + a["meta.helm.sh/release-name"]
+}
+
+// foreign reports whether it is a Crossplane chart object another Helm
+// release installed: not Pacto's.
+func (o *owned) foreign(it unstructured.Unstructured) bool {
+	l := it.GetLabels()
+	return l["app.kubernetes.io/part-of"] == "crossplane" && l["app.kubernetes.io/managed-by"] == "Helm" && !o.releases[releaseOf(it)]
 }
 
 // add keeps the items of r that belong in the chart, and the ExternalSecret
@@ -320,7 +484,7 @@ func (o *owned) add(ctx context.Context, r metav1.APIResource, items []unstructu
 	gr := schema.GroupResource{Group: r.Group, Resource: r.Name}.String()
 	for _, it := range items {
 		key := gr + "/" + it.GetNamespace() + "/" + it.GetName()
-		if o.seen[key] {
+		if o.seen[key] || o.foreign(it) {
 			continue
 		}
 		o.seen[key] = true

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -267,6 +268,151 @@ func TestExportHelmNamespaceScopedPersonOutsideTheirRoles(t *testing.T) {
 
 // TestExportHelmReadsTheExternalSecretOwningASecret: a Secret of Pacto's an
 // ExternalSecret owns is exported as that ExternalSecret, once.
+// TestExportHelmCarriesTheCRDOfEveryCustomResource: a custom resource of
+// Pacto's whose CRD another component installed (an EnvironmentConfig of
+// Crossplane's) carries that CRD in the chart, so the chart installs on a
+// cluster that never served the kind; a built-in kind has no CRD to carry.
+func TestExportHelmCarriesTheCRDOfEveryCustomResource(t *testing.T) {
+	t.Parallel()
+	crd := exportObj("apiextensions.k8s.io/v1", "CustomResourceDefinition", "", "widgets.acme.io", nil,
+		map[string]any{"spec": map[string]any{"group": "acme.io", "names": map[string]any{"kind": "Widget", "plural": "widgets"}}})
+	objs := append(hubObjects(), crd, exportObj("acme.io/v1", "Widget", "pacto", "baseline", byOperator, nil))
+	res, err := exportService(map[string]dynamic.Interface{"hub": fakeCluster("a", objs...)}, nil).ExportHelm(context.Background(), ExportHelmOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := string(res.Files["charts/hub/crds/customresourcedefinition-apiextensions-k8s-io-widgets-acme-io.yaml"])
+	if !strings.Contains(b, "plural: widgets") {
+		t.Fatalf("no CRD for Widget in %v", slices.Sorted(maps.Keys(res.Files)))
+	}
+	if _, ok := res.Files["charts/hub/templates/widget-acme-io-pacto-baseline.yaml"]; !ok {
+		t.Errorf("no Widget in %v", slices.Sorted(maps.Keys(res.Files)))
+	}
+}
+
+// TestExportHelmCarriesTheCrossplaneItsChartInstalls: the Crossplane the
+// pacto-operator chart installs (platform.crossplane.install, labelled as
+// Crossplane's own chart labels it) is Pacto's, so it moves with the chart; a
+// Crossplane another Helm release installed stays out.
+func TestExportHelmCarriesTheCrossplaneItsChartInstalls(t *testing.T) {
+	t.Parallel()
+	xp := map[string]any{"app.kubernetes.io/managed-by": "Helm", "app.kubernetes.io/part-of": "crossplane", "app.kubernetes.io/name": "crossplane"}
+	release := func(o *unstructured.Unstructured, ns, name string) *unstructured.Unstructured {
+		o.SetAnnotations(map[string]string{"meta.helm.sh/release-name": name, "meta.helm.sh/release-namespace": ns})
+		return o
+	}
+	objs := []runtime.Object{
+		release(exportObj("apps/v1", "Deployment", "pacto", "pacto-operator", byChart, nil), "pacto", "pacto-operator"),
+		release(exportObj("apps/v1", "Deployment", "pacto", "crossplane", xp, nil), "pacto", "pacto-operator"),
+		release(exportObj("apps/v1", "Deployment", "crossplane-system", "crossplane", xp, nil), "crossplane-system", "crossplane"),
+		exportObj("v1", "ConfigMap", "pacto", "unreleased", xp, nil),
+	}
+	res, err := exportService(map[string]dynamic.Interface{"hub": fakeCluster("a", objs...)}, nil).ExportHelm(context.Background(), ExportHelmOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := slices.Sorted(maps.Keys(res.Files))
+	if _, ok := res.Files["charts/hub/templates/deployment-apps-pacto-crossplane.yaml"]; !ok || res.Objects != 2 {
+		t.Errorf("objects %d: %v", res.Objects, got)
+	}
+}
+
+// TestPactoReleasesUnlisted: Deployments that cannot be listed name no
+// release, so no Crossplane is taken for Pacto's.
+func TestPactoReleasesUnlisted(t *testing.T) {
+	t.Parallel()
+	c := fakeCluster("a")
+	c.PrependReactor("list", "deployments", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("boom") })
+	if got := pactoReleases(context.Background(), c); len(got) != 0 {
+		t.Errorf("releases %v", got)
+	}
+}
+
+// TestExportHelmCarriesWhatAWorkloadMounts: a Secret or ConfigMap a person
+// created that a workload of Pacto's mounts or reads (the Evidence Server's
+// trust Secret) carries in the chart, its values supplied at install; a
+// missing optional one and the ones already read are no gap.
+func TestExportHelmCarriesWhatAWorkloadMounts(t *testing.T) {
+	t.Parallel()
+	pod := map[string]any{
+		"volumes": []any{
+			map[string]any{"name": "trust", "secret": map[string]any{"secretName": "evidence-trust"}},
+			map[string]any{"name": "cfg", "configMap": map[string]any{"name": "evidence-config"}},
+			map[string]any{"name": "both", "projected": map[string]any{"sources": []any{
+				map[string]any{"secret": map[string]any{"name": "pacto-installkey"}}, map[string]any{"serviceAccountToken": map[string]any{}}}}},
+			map[string]any{"name": "tmp", "emptyDir": map[string]any{}},
+		},
+		"initContainers": []any{map[string]any{"name": "init", "envFrom": []any{map[string]any{"configMapRef": map[string]any{"name": "absent"}}}}},
+		"containers": []any{map[string]any{"name": "evidence",
+			"envFrom": []any{map[string]any{"secretRef": map[string]any{"name": "evidence-env"}}},
+			"env": []any{map[string]any{"name": "A", "valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": "evidence-env", "key": "a"}}},
+				map[string]any{"name": "B", "value": "b"}}}},
+	}
+	objs := append(hubObjects(),
+		exportObj("apps/v1", "Deployment", "pacto", "pacto-evidence", byOperator, map[string]any{"spec": map[string]any{"template": map[string]any{"spec": pod}}}),
+		exportObj("v1", "Secret", "pacto", "evidence-trust", nil, map[string]any{"data": map[string]any{"runtime.pub": "cHVi"}}),
+		exportObj("v1", "Secret", "pacto", "evidence-env", nil, map[string]any{"data": map[string]any{"a": "YQ=="}}),
+		exportObj("v1", "ConfigMap", "pacto", "evidence-config", nil, map[string]any{"data": map[string]any{"k": "v"}}))
+	res, err := exportService(map[string]dynamic.Interface{"hub": fakeCluster("a", objs...)}, nil).ExportHelm(context.Background(), ExportHelmOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"secret-pacto-evidence-trust.yaml", "secret-pacto-evidence-env.yaml", "configmap-pacto-evidence-config.yaml", "secret-pacto-pacto-installkey.yaml"} {
+		if _, ok := res.Files["charts/hub/templates/"+f]; !ok {
+			t.Errorf("no %s in %v", f, slices.Sorted(maps.Keys(res.Files)))
+		}
+	}
+	if res.Objects != 8 || res.Secrets != 3 {
+		t.Errorf("objects %d secrets %d", res.Objects, res.Secrets)
+	}
+}
+
+// TestExportHelmMountReadFailures: a mounted Secret the caller may not read
+// refuses the export like any object of Pacto's it may not read; any other
+// failure leaves the cluster unread.
+func TestExportHelmMountReadFailures(t *testing.T) {
+	t.Parallel()
+	pod := map[string]any{"volumes": []any{map[string]any{"secret": map[string]any{"secretName": "evidence-trust"}}}}
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"forbidden": {apierrors.NewForbidden(schema.GroupResource{Resource: "secrets"}, "evidence-trust", errors.New("no")), "secrets pacto/evidence-trust"},
+		"broken":    {errors.New("boom"), "reading Secret pacto/evidence-trust, which pacto-evidence mounts: boom"},
+	} {
+		c := fakeCluster("a", exportObj("apps/v1", "Deployment", "pacto", "pacto-evidence", byOperator, map[string]any{"spec": map[string]any{"template": map[string]any{"spec": pod}}}))
+		c.PrependReactor("get", "secrets", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, tc.err })
+		res, err := exportService(map[string]dynamic.Interface{"hub": c}, nil).ExportHelm(context.Background(), ExportHelmOptions{AllowPartial: true})
+		got := fmt.Sprint(err)
+		if res != nil && len(res.Missing) > 0 {
+			got = res.Missing[0].Reason
+		}
+		if !strings.Contains(got, tc.want) {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+}
+
+// TestExportHelmCRDReadFailures: a CRD the caller may not read is left out,
+// any other failure stops the cluster's read.
+func TestExportHelmCRDReadFailures(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"forbidden": {apierrors.NewForbidden(schema.GroupResource{Resource: "customresourcedefinitions"}, "widgets.acme.io", errors.New("no")), "customresourcedefinitions.apiextensions.k8s.io widgets.acme.io"},
+		"broken":    {errors.New("boom"), "reading CRD widgets.acme.io: boom"},
+	} {
+		c := fakeCluster("a", exportObj("acme.io/v1", "Widget", "pacto", "baseline", byOperator, nil))
+		c.PrependReactor("get", "customresourcedefinitions", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, tc.err })
+		res, err := exportService(map[string]dynamic.Interface{"hub": c}, nil).ExportHelm(context.Background(), ExportHelmOptions{AllowPartial: true})
+		if err != nil || len(res.Missing) != 1 || !strings.Contains(res.Missing[0].Name+" "+res.Missing[0].Reason, tc.want) {
+			t.Errorf("%s: %+v %v", name, res, err)
+		}
+	}
+}
+
 func TestExportHelmReadsTheExternalSecretOwningASecret(t *testing.T) {
 	t.Parallel()
 	es := exportObj("external-secrets.io/v1", "ExternalSecret", "pacto", "db", nil, map[string]any{"spec": map[string]any{"secretStoreRef": map[string]any{"name": "openbao"}}})
@@ -405,7 +551,7 @@ func TestExportHelmReadsEveryPage(t *testing.T) {
 	res, err := exportService(map[string]dynamic.Interface{"hub": hub}, nil).ExportHelm(context.Background(), ExportHelmOptions{})
 	// The fake filters each answer by its selector: only the first
 	// selector's two pages match byOperator.
-	if err != nil || calls != 5 || res.Objects != 2 {
+	if err != nil || calls != 6 || res.Objects != 2 {
 		t.Fatalf("calls %d objects %d: %v", calls, res.Objects, err)
 	}
 }
