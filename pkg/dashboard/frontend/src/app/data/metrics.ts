@@ -39,7 +39,8 @@ export const metricSaid = (m: NonNullable<Metric>, n: number | null | undefined,
 // figure only through here, so the tile, its label and the records it opens are one count of one set: the object's own run
 // records for the chosen window, with a known zero said as 0 and a figure Pacto could not read said Unknown. ──
 export type ObjKind = 'service' | 'env' | 'group' | 'data';
-export type Obj = { service?: string; env?: string; services?: string[] | null; kind?: '' | 'data' };
+// box: a data store's configuration (its data box), whose own backup runs its figures count (R11-02)
+export type Obj = { service?: string; env?: string; services?: string[] | null; kind?: '' | 'data'; box?: string };
 export type Figure = { metric: NonNullable<Metric>; n: number | null; label: string; href: string };
 
 // the figures that fit each object kind: a data store's are its backups and its service's changes (no gate or delivery
@@ -62,7 +63,7 @@ export const DEPLOY_FREQUENCY = 'deploy frequency';
 export const figureLabel = (m: NonNullable<Metric>, n: number | null) => (n == null ? metricLabel(m, true) : metricSaid(m, n, true)) + (m === 'promotions' ? ` (${DEPLOY_FREQUENCY})` : '');
 
 // the object's own filters as the records read takes them; a data store's figures are its service's, in every environment
-const filters = (o: Obj) => ({ service: o.service || undefined, services: o.services?.length ? o.services.join(',') : undefined, environment: o.kind === 'data' ? undefined : o.env || undefined });
+const filters = (o: Obj) => ({ service: o.service || undefined, services: o.services?.length ? o.services.join(',') : undefined, environment: o.kind === 'data' ? undefined : o.env || undefined, configuration: o.kind === 'data' && o.box ? o.box : undefined });
 
 // drillHref: the run records one figure opens, with the same window and object, so the drill's total is the figure
 export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
@@ -71,6 +72,7 @@ export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
   if (f.service) q.set('svc', f.service);
   if (f.services) q.set('svcs', f.services);
   if (f.environment) q.set('env', f.environment);
+  if (f.configuration) q.set('box', f.configuration);
   return `#/metrics/runs?${q}`;
 }
 
@@ -99,6 +101,7 @@ export function chipsOf(o: Obj, w = '90', label = '', envs: readonly string[] = 
   if (o.service) c.push(o.service);
   else if (label) c.push(label);
   else if (o.services?.length) c.push(plural(o.services.length, 'service'));
+  if (o.box) c.push(`data box ${o.box}`);
   if (o.kind !== 'data') c.push(o.env || (envs.length ? envs.join(' and ') : 'every environment'));
   return c;
 }

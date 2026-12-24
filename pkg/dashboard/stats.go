@@ -96,21 +96,26 @@ type statsInput struct {
 type statsScopeInput struct {
 	Scope, Teams string
 	Services     []string
+	// Configuration, with Services, narrows the backup runs to one data
+	// box's (joinBackupRuns): a data box page counts its own backups, never
+	// its service's other boxes' (R11-02, RC13).
+	Configuration string
 }
 
 type statsRecordsInput struct {
-	Window      string    `query:"window" enum:"7d,30d,90d,month" default:"30d" doc:"How far back the answer looks; month is the calendar month to date, from its first day in UTC"`
-	Metric      string    `query:"metric" enum:"breaking,protected,changes,clear,blocked,unverified,held,failed,rolledBack,verificationFailed,changeFailures,promotions,leadTime,coverage,backups" required:"true" doc:"The number whose records to list"`
-	Environment string    `query:"environment" maxLength:"253" doc:"Only the records that count under this environment; coverage ignores it"`
-	Service     string    `query:"service" maxLength:"253" doc:"Only the records of the service with exactly this name, as a service page lists its recent runs; coverage records name no service and are left out"`
-	Services    string    `query:"services" maxLength:"16384" doc:"Only the records of these services, comma-separated exact names: a team, domain or cluster page counts the records of its own services; coverage records name no service and are left out"`
-	Envs        string    `query:"environments" maxLength:"4096" doc:"Only the records that count under one of these environments, comma-separated: a lead-time group's environments (leadTimeGroups), so the drill counts the very promotions the group's figure pools; with environment, both apply"`
-	Offset      int       `query:"offset" minimum:"0" default:"0" doc:"First record to return"`
-	Limit       int       `query:"limit" minimum:"1" maximum:"100" default:"25" doc:"Records to return"`
-	Since       time.Time `query:"since" doc:"Only the records at or after this time, UTC: a bucket's since, so a bar lists exactly its records"`
-	Until       time.Time `query:"until" doc:"Only the records before this time, UTC: a bucket's until"`
-	Scope       string    `query:"scope" enum:"me,teams,fleet" doc:"Narrows the records to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation"`
-	Teams       string    `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership"`
+	Window        string    `query:"window" enum:"7d,30d,90d,month" default:"30d" doc:"How far back the answer looks; month is the calendar month to date, from its first day in UTC"`
+	Metric        string    `query:"metric" enum:"breaking,protected,changes,clear,blocked,unverified,held,failed,rolledBack,verificationFailed,changeFailures,promotions,leadTime,coverage,backups" required:"true" doc:"The number whose records to list"`
+	Environment   string    `query:"environment" maxLength:"253" doc:"Only the records that count under this environment; coverage ignores it"`
+	Service       string    `query:"service" maxLength:"253" doc:"Only the records of the service with exactly this name, as a service page lists its recent runs; coverage records name no service and are left out"`
+	Configuration string    `query:"configuration" maxLength:"253" doc:"With service: the backups metric counts only the backup runs of this one data box (a configuration of the service), as its data box page lists them; every other metric ignores it"`
+	Services      string    `query:"services" maxLength:"16384" doc:"Only the records of these services, comma-separated exact names: a team, domain or cluster page counts the records of its own services; coverage records name no service and are left out"`
+	Envs          string    `query:"environments" maxLength:"4096" doc:"Only the records that count under one of these environments, comma-separated: a lead-time group's environments (leadTimeGroups), so the drill counts the very promotions the group's figure pools; with environment, both apply"`
+	Offset        int       `query:"offset" minimum:"0" default:"0" doc:"First record to return"`
+	Limit         int       `query:"limit" minimum:"1" maximum:"100" default:"25" doc:"Records to return"`
+	Since         time.Time `query:"since" doc:"Only the records at or after this time, UTC: a bucket's since, so a bar lists exactly its records"`
+	Until         time.Time `query:"until" doc:"Only the records before this time, UTC: a bucket's until"`
+	Scope         string    `query:"scope" enum:"me,teams,fleet" doc:"Narrows the records to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation"`
+	Teams         string    `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership"`
 }
 
 // StatsBucket is the numbers of one day or week of the window.
@@ -323,8 +328,12 @@ func (s *Server) narrowStats(ctx context.Context, r *statsRead, sc statsScopeInp
 	}
 	if len(sc.Services) > 0 {
 		r.set.Entries = slices.DeleteFunc(slices.Clone(r.set.Entries), func(e stats.Entry) bool { return !slices.Contains(sc.Services, e.Record.Service) })
+		if sc.Configuration != "" {
+			// one box's backups are the runs its Backups section lists, Back up now's among them: the records name no box
+			r.set.Entries = slices.DeleteFunc(r.set.Entries, func(e stats.Entry) bool { return e.Record.Type == "backup" })
+		}
 		if r.view != nil {
-			r.set.Entries = append(r.set.Entries[:len(r.set.Entries):len(r.set.Entries)], s.joinBackupRuns(ctx, r.view, sc.Services, r.set.Entries)...)
+			r.set.Entries = append(r.set.Entries[:len(r.set.Entries):len(r.set.Entries)], s.joinBackupRuns(ctx, r.view, sc.Services, sc.Configuration, r.set.Entries)...)
 		}
 	}
 	return nil
@@ -339,7 +348,7 @@ func (s *Server) narrowStats(ctx context.Context, r *statsRead, sc statsScopeInp
 // whose runs cannot be read adds nothing: its figure stays the records'.
 // ponytail: one Backups read per configuration of each named service; the
 // page names its own services (a handful), never the fleet.
-func (s *Server) joinBackupRuns(ctx context.Context, q *fleet.Query, services []string, have []stats.Entry) []stats.Entry {
+func (s *Server) joinBackupRuns(ctx context.Context, q *fleet.Query, services []string, configuration string, have []stats.Entry) []stats.Entry {
 	var out []stats.Entry
 	snap := q.SnapshotForSerialization()
 	for _, sv := range snap.Services {
@@ -351,6 +360,9 @@ func (s *Server) joinBackupRuns(ctx context.Context, q *fleet.Query, services []
 			continue
 		}
 		for _, c := range rev.Contract.Configurations {
+			if configuration != "" && c.Name != configuration {
+				continue
+			}
 			v, err := q.Backups(ctx, fleet.BackupsQuery{Service: sv.Name, Configuration: c.Name}, s.backupReader, s.now())
 			if err != nil || v == nil {
 				continue
@@ -564,7 +576,7 @@ func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*s
 	// one service's (or a team's services') records read only their own, as getStats does (R5-09): never the fleet's
 	// whole set per strip; their backup runs join them (R9-02)
 	keep := slices.DeleteFunc(append([]string{in.Service}, strings.Split(in.Services, ",")...), func(n string) bool { return n == "" })
-	r, err := s.readStats(ctx, in.Window, statsScopeInput{in.Scope, in.Teams, keep})
+	r, err := s.readStats(ctx, in.Window, statsScopeInput{Scope: in.Scope, Teams: in.Teams, Services: keep, Configuration: in.Configuration})
 	if err != nil {
 		return nil, err
 	}

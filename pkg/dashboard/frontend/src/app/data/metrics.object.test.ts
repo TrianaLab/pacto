@@ -96,3 +96,13 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
     }
   });
 });
+
+// R11-02 (RC13): a data box's figures read its own box's backups, and its drill and chips name the box
+describe('a data box counts its own backups', () => {
+  it('sends the box with the read, the drill and the chips', () => {
+    const o = { service: 'orders', kind: 'data' as const, box: 'reports' };
+    expect(drillHref('backups', o)).toContain('box=reports');
+    expect(chipsOf(o, '90')).toEqual(['last 90 days', 'orders', 'data box reports']);
+    expect(chipsOf({ service: 'orders' }, '30')).toEqual(['last 30 days', 'orders', 'every environment']);
+  });
+});

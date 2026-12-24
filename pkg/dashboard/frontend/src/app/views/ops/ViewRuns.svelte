@@ -43,7 +43,7 @@
   // R6-06 (RC13): the records carry the window and the object of the figure they make up, as chips, and a header that says
   // the same count the figure's tile says (data/metrics.ts)
   const win = $derived(p.get('window') || '90');
-  const obj = $derived({ service: p.get('svc') || '', env: p.get('env') || '', services: p.get('svcs')?.split(',').filter(Boolean) ?? null });
+  const obj = $derived({ service: p.get('svc') || '', env: p.get('env') || '', services: p.get('svcs')?.split(',').filter(Boolean) ?? null, box: p.get('box') || '' });
   const chips = $derived([...chipsOf(obj, win, p.get('show') === 'all' || !p.get('show') ? '' : p.get('show')!, p.get('envs') ? p.get('envs')!.split(',') : []), ...(obj.service || obj.services?.length ? [] : ['every service you see'])]);
   const header = $derived(runs && METRICS.includes(metric as never) ? recordsHeader(metric as never, total, chips, runs.leadTime) : '');
   const page = $derived(pageParam('rrp', Infinity, p));

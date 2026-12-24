@@ -42,7 +42,7 @@ func TestNarrowStatsJoinsBackupRuns(t *testing.T) {
 		t.Fatalf("joined = %+v", got)
 	}
 	// without the Back up now record the succeeded run counts as succeeded
-	if out := backupJoinServer(api).joinBackupRuns(context.Background(), q, []string{"orders"}, nil); len(out) != 2 || out[1].Record.Outcome != string(delivery.Succeeded) {
+	if out := backupJoinServer(api).joinBackupRuns(context.Background(), q, []string{"orders"}, "", nil); len(out) != 2 || out[1].Record.Outcome != string(delivery.Succeeded) {
 		t.Fatalf("runs = %+v", out)
 	}
 }
@@ -60,7 +60,38 @@ func TestJoinBackupRunsUnreadAddsNothing(t *testing.T) {
 			break
 		}
 	}
-	if out := backupJoinServer(api).joinBackupRuns(context.Background(), fleet.NewQuery(snap), []string{"orders"}, nil); len(out) != 0 {
+	if out := backupJoinServer(api).joinBackupRuns(context.Background(), fleet.NewQuery(snap), []string{"orders"}, "", nil); len(out) != 0 {
 		t.Fatalf("runs = %+v", out)
+	}
+}
+
+// TestNarrowStatsBackupsOfOneBox (R11-02, RC13): a data box page counts its
+// own box's backup runs: the box named joins its runs, the Back up now record
+// (which names no box, and whose run the box lists) is left to the run, and a
+// box of the service with no runs of its own joins none of the db's.
+func TestNarrowStatsBackupsOfOneBox(t *testing.T) {
+	q, api := backupsFixture(t)
+	now := runrecord.Record{Kind: runrecord.KindOperation, Type: "backup", Service: "orders", FinishedAt: "2026-12-13T02:01:00Z"}
+	backups := func(box string) int {
+		r := &statsRead{set: stats.RecordSet{Entries: []stats.Entry{{Record: now}}}, view: q}
+		if err := backupJoinServer(api).narrowStats(context.Background(), r, statsScopeInput{Services: []string{"orders"}, Configuration: box}); err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, e := range r.set.Entries {
+			if e.Record.Type == "backup" {
+				n++
+			}
+		}
+		return n
+	}
+	if n := backups("db"); n != 2 {
+		t.Errorf("the db box counts %d backups, want its 2 runs", n)
+	}
+	if n := backups("cache"); n != 0 {
+		t.Errorf("a box with no runs of its own counts %d backups, want none of the db's", n)
+	}
+	if n := backups(""); n != 2 {
+		t.Errorf("the service counts %d backups, want the Back up now record and the run it did not record", n)
 	}
 }
