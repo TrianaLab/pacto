@@ -90,7 +90,7 @@
     <span class="seg" role="group" aria-label="Group by">{#each [['domain', 'By domain'], ['state', 'By state']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { tg: v2, wpage: '' })} aria-current={grp === v2 ? 'true' : undefined}>{l}</a>{/each}</span></div>{/if}
   {#each groups as [k, a] (k)}<div class="sgroup"><h3>{k} <span class="more">{rowsFig(a)}{pages > 1 ? ' on this page' : ''}</span></h3><div class="scards">{#each a as v (v.name)}<SvcCard {v} />{/each}</div></div>{:else}<Empty title="No service matches" why="the search or the Show filter leaves none of its services." act={{ label: 'Clear the search and the filter', href: withQ(pathOf(), { tq: '', ts: '', wpage: '' }) }} />{/each}
   <Pager k="wpage" n={list.length} {per} p={page} label="services" unit="" />
-  {#if m.servicesTotal > m.services.length}<p class="more">{m.servicesTotal - m.services.length} more services are not on this page of the answer.</p>{/if}</section>
+  {#if m.servicesTotal > m.services.length}<p class="more" {...figAttrs('list.rest', 'owner-services')}>{m.servicesTotal - m.services.length} more services are not on this page of the answer.</p>{/if}</section>
 <details class="fold" id="o-more" use:keptFold={{ key: 'o-more', open: p.get('more') === '1' }}><summary><b>More details</b><span class="more">who relies on it, repositories, offerings, Stages and its Audit log</span></summary><div class="fold-b">
 <Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig>
 <div class="folds">

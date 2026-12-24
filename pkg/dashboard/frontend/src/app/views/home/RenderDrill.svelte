@@ -21,6 +21,7 @@
   import { causeOf, distinctFindings, restates } from './cause.ts';
   import { nav, ui, navKey, SECTION_LABEL } from '../../ui.svelte.ts';
   import { latest } from '../../kit/resource.svelte.ts';
+  import { observedCallers, affects } from '../../data/shell/drill.ts';
   import type { ProductAttentionList } from '../../data/shell/types.ts';
   import { sevPhrase } from '../../data/verdict.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
@@ -77,7 +78,9 @@
   // R8-12: the callers are the edges into the drill's focus, by its key (an external system's label is its display name,
   // Stripe, while the edge names it by key), so "no caller Pacto sees" never sits under a sentence naming two callers
   const focusKey = $derived(nb?.requestedFocus?.key ?? '');
-  const callers = $derived((nb?.edges ?? []).filter((e) => e.relation === 'dependency' && (e.to?.label === M?.svc || (!!focusKey && e.to?.key === focusKey))).map((e) => e.from));
+  // R11-05 (RC21): declared and observed callers alike (data/shell/drill.ts affects), so Affects names who the sentence names
+  const obsR = latest(() => (M?.ent?.kind === 'external' ? observedCallers(M.ent.key) : null), () => (M?.ent?.kind === 'external' ? M.ent.key : ''));
+  const callers = $derived(affects((nb?.edges ?? []).filter((e) => e.relation === 'dependency' && (e.to?.label === M?.svc || (!!focusKey && e.to?.key === focusKey))).map((e) => e.from), obsR.value ?? []));
   // the team asked to fix it: the service's owner, which the neighbourhood's focus node carries when its ref does not
   const owner = $derived(nb?.focusService?.owner || nb?.nodes?.find((n) => n.focus)?.owner || M?.items[0]?.owner || M?.items[0]?.entity?.owner || '');
   // V16: the trail's first part names the page the drill opened on (Delivery, Home), never 'fleet' after coming from Delivery

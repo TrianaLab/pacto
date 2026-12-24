@@ -112,7 +112,7 @@ export function svcCommands(n: string, may = true, stage?: StageState | null, ca
 // longer dropped (R11-12, RC15: 'restart orders-service' fell back to the service page, which has no Restart): it is
 // listed with its ask as its state chip ('team orders decides') and opens the Stage page, where the reason and ask sit.
 export type Can = (op: string) => boolean | { allowed: boolean; who?: string };
-const askChip = (m: ReturnType<Can>): string | undefined => (m === true || (typeof m === 'object' && m.allowed) ? undefined : typeof m === 'object' && m.who ? `team ${m.who} decides` : 'not yours to run');
+const askChip = (m: ReturnType<Can>): string | undefined => (m === true || (typeof m === 'object' && m.allowed) ? undefined : typeof m === 'object' && m.who && !/\s/.test(m.who) ? `team ${m.who} decides` : 'not yours to run');
 export const opCommands = (n: string, stage: StageState | null | undefined, can: Can = () => true): PaletteItem[] =>
   stageOps(stage).filter(([op]) => !!opHref(n, stage, op)).map(([op, v]) => { const st = askChip(can(op)); return { ...A(`${opSaid(op, v, n)} in ${stage!.env}`, opHref(n, stage, op), `${v.toLowerCase()} ${verbOf(v)} ${op} ${OP_WORDS[op] ?? ''} operation day 2 day-2 ${stage!.env}`), ...(st ? { state: st } : {}) }; });
 export const offCommands = (n: string): PaletteItem[] => [A(`Change the adapter of ${n}`, hrefFor(`/build/offer/${encodeURIComponent(n)}`, { tab: 'built' }), 'change adapter switch adapter binding implementation cloud accounts how it is built')];

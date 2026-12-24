@@ -24,7 +24,7 @@
   // (canAct, fleetClusterApprove on team platform) every surface reads, Approve and Re-approve alike
   // R11-16: the cluster's state comes first (kit/acting.ts APPLIES): a joined member offers no Re-approve at all; it is
   // pending again when its key rotates, and then Approve is offered on its tracker
-  const may = $derived(canAct(PLATFORM, 'fleetClusterApprove', name, 'it', { state: { phase: pending ? 'Pending' : 'Available' } }));
+  const may = $derived(canAct(PLATFORM, 'fleetClusterApprove', name, { state: { phase: pending ? 'Pending' : 'Available' } }));
   const canApprove = $derived(hub && may.allowed);
   const verb = $derived(pending ? 'Approve' : 'Re-approve');
   // R5-05 (RC02): a disabled control states why on itself (its title) as well as beside it, from the one sentence

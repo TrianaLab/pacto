@@ -26,3 +26,17 @@ export function drillSet(key: string, own: readonly AttItem[] | null | undefined
   const m = drillItems(key, items);
   return m ? { ...m, items: worstFirst(m.items) } : null;
 }
+
+// observedCallers (R11-05, RC21): who calls an external system as Pacto reads it, declared and observed alike (the entity's
+// consumers, the set its finding sentence names): the neighbourhood carries declared edges only, so "Affects" read from it
+// alone said "no caller Pacto sees" under a sentence naming two callers
+import { api } from '../../../lib/api.ts';
+import { cached } from '../core.ts';
+export const observedCallers = (key: string): Promise<string[]> =>
+  cached(`drill:ext-callers:${key}`, () => api.fleetEntityDetail('external', key)).then((d) => ((d as { external?: { external?: { consumers?: string[] | null } } }).external?.external?.consumers ?? []));
+// affects: the callers a cause names, the union of the declared edges and the observed consumers, each once, in order
+export const affects = (declared: readonly { label: string }[], observed: readonly string[]): { label: string }[] => {
+  const seen = new Set<string>(); const out: { label: string }[] = [];
+  for (const l of [...declared.map((d) => d.label), ...observed]) if (l && !seen.has(l)) { seen.add(l); out.push({ label: l }); }
+  return out;
+};

@@ -127,7 +127,7 @@
     {:else if M}<Calm>Nothing to review.</Calm>{/if}</section>
   {/if}{/if}
   {#if decide}{:else if M && (!of || n)}<p class="more mq-sum" id="mq-sum" {...figAttrs('todo.view', of?.name ?? M.label)} data-fig-value={n}>{sumSaid(M, V, ofOwn)}</p>{/if}
-  {#if done?.length}<details class="mq-done"><summary>Done today <span class="more">{done.total ?? done.length}{(done.total ?? 0) > doneShown ? `, the newest ${doneShown} listed` : ''}</span></summary><ul>{#each done as d, i (i)}<li><span class="g g-ok" aria-hidden="true">✓</span> <span><s>{d.t}</s> <span class="more">· <time datetime={d.at}>{localStamp(d.at).slice(11, 16)}</time></span></span></li>{/each}</ul></details>{/if}
+  {#if done?.length}<details class="mq-done"><summary>Done today <span class="more" {...figAttrs('todo.done')}>{done.total ?? done.length}{(done.total ?? 0) > doneShown ? `, the newest ${doneShown} listed` : ''}</span></summary><ul>{#each done as d, i (i)}<li><span class="g g-ok" aria-hidden="true">✓</span> <span><s>{d.t}</s> <span class="more">· <time datetime={d.at}>{localStamp(d.at).slice(11, 16)}</time></span></span></li>{/each}</ul></details>{/if}
   <p class="visually-hidden mq-keys">j and k move through the list</p>
 </aside>
 {/snippet}

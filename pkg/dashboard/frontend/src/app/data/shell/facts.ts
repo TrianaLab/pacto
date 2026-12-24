@@ -30,6 +30,15 @@ export const SHELL_FACTS = {
   'security.advisories': { unit: 'advisory', many: 'advisories', scope: 'view', read: 'vulnerabilities', what: 'open advisories in the running revisions in scope' },
   'security.carriers': { unit: 'service', scope: 'view', read: 'vulnerabilities', what: 'services in scope that carry an open advisory (the Security lens draws them red)' },
   'security.exceptions': { unit: 'exception', scope: 'view', read: 'vulnerabilities', what: 'security exceptions in force in scope' },
+  'clusters.members': { unit: 'member cluster', scope: 'fleet', read: 'sources', what: 'member clusters joined to the hub (Home\'s where it runs card)' },
+  'findings.health': { unit: 'health finding', scope: 'view', read: 'fleet/attention', what: 'open health findings in scope (Home\'s health card)' },
+  // ── the shared kit's list figures (R11 lane shell, the figure debt drained): each keyed by the list it heads ──
+  'list.rest': { unit: 'row', scope: 'object', read: 'fleet/overview', what: 'rows a list holds past the ones it shows ("4 more"), of the list its key names' },
+  'list.rows': { unit: 'row', scope: 'object', read: 'fleet/overview', what: 'rows a table view lists, of the table its key names' },
+  'step.checks': { unit: 'check', scope: 'object', read: 'delivery/environments', what: 'checks a step runs on a change (a checklist\'s count)' },
+  'todo.done': { unit: 'to-do', scope: 'person', read: 'fleet/attention', what: 'to-dos done that the rail lists' },
+  'restore.days': { unit: 'day', scope: 'object', read: 'fleet/entities/service', what: 'days back a database can return to any moment of' },
+  'drill.callers': { unit: 'caller', scope: 'object', read: 'fleet/neighborhood', what: 'callers a cause affects, declared and observed (Affects)' },
 } as const satisfies Record<string, FactDef>;
 
 // svcFigs: every count a service page shows, from the model rows it heads

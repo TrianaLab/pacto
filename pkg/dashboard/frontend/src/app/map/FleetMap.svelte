@@ -151,7 +151,11 @@
   // Fit forgets it, and a reload lands where the reader left the map
   const mapKey = () => camKey(`map:${groupBy}|${scopeKey}`);
   let moved = false;
-  function frame(now: number) { raf = 0; if (cam.step(now)) request(); draw(); if (moved && !cam.moving) { moved = false; keepCam(mapKey(), cam.view); } }
+  // R11-19 (RC32): the level of detail is the page's, not the grouping's: it is kept apart from the camera (lvKey, by scope
+  // only), so a new grouping opens at the level the reader was on, never at the level that grouping was last left at
+  const lvKey = () => camKey(`map-level|${scopeKey}`);
+  const keptLevel = (): number | null => { const c = keptCam(lvKey()); return c ? c.k : null; };
+  function frame(now: number) { raf = 0; if (cam.step(now)) request(); draw(); if (moved && !cam.moving) { moved = false; keepCam(mapKey(), cam.view); keepCam(lvKey(), { k: level(gapOf(cam.view.k)), tx: 0, ty: 0 }); } }
   function groupsInView() {
     const a = store.answer;
     if (!a?.groups) return [];
@@ -222,7 +226,10 @@
     return { minX: Math.min(...gs.map((g) => g.x - g.r)), minY: Math.min(...gs.map((g) => g.y - g.r)), maxX: Math.max(...gs.map((g) => g.x + g.r)), maxY: Math.max(...gs.map((g) => g.y + g.r)) };
   }
   // a new grouping or scope starts on the Groups level: a team's scope grouped by team is one group, whose fit alone would land on its services
-  function regroup() { const b = drawnBounds(); if (!b) return fit(); cam.go(viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, Math.min(fitk, kForGap(L1 * 0.6)))); request(); }
+  // R11-19: at the level the reader is on (lv, or the kept one on a fresh page), centred on what is drawn
+  const LEVEL_K = [L1 * 0.6, L1 * 1.4, L2 * 1.4, L3 * 1.2];
+  const kAt = (l: number) => (l === 0 ? Math.min(fitk, kForGap(LEVEL_K[0])) : kForGap(LEVEL_K[l]));
+  function regroup(l = lv, jump = false) { const b = drawnBounds(); if (!b) return fit(); const v = viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, kAt(l)); if (jump) cam.set(v); else cam.go(v); request(); }
   // Fit and the Whole fleet crumb (whole) land on the Groups level where the fit of what is drawn would land closer
   function fit(whole = false) { keepCam(mapKey(), null); const b = drawnBounds(); if (b) cam.go(whole && level(gapOf(fitK(b, vp))) > 0 ? viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, kForGap(L1 * 0.6)) : fitView(b, vp)); request(); }
   // the buttons and keys glide; the wheel jumps (an animated move restarted by every wheel event kept a sliver of each step)
@@ -231,10 +238,9 @@
   let zoomSaid = $state(''), atFloor = $state(false);
   function zoomBtn(f: number) { const k = zoomAt(cam.view, vp.w / 2, vp.h / 2, f, fitk).k; zoomBy(f); zoomSaid = `zoom ${Math.round((k / fitk) * 100)}% of the whole fleet`; }
   function ladder(l: number) {
-    const target = [L1 * 0.6, L1 * 1.4, L2 * 1.4, L3 * 1.2][l];
     const [cx, cy] = toWorld(cam.view, vp.w / 2, vp.h / 2);
     moved = true;
-    cam.go(viewFor(vp, cx, cy, l === 0 ? Math.min(fitk, kForGap(target)) : kForGap(target)));
+    cam.go(viewFor(vp, cx, cy, kAt(l)));
     request();
   }
   // drag pans, the wheel zooms about the pointer, a click on a service opens its 3D neighbourhood
@@ -296,7 +302,8 @@
       rev++;
       resize();
       // the first fit jumps: a glide from the default view crossed the Services level and read node pages the fitted Groups level never draws
-      if (fitted !== k) { if (!fitted && store.answer?.bounds) { cam.set(keptCam(mapKey()) ?? fitView(store.answer.bounds, vp)); request(); } else regroup(); fitted = k; } else request();
+      // R11-19: a fresh page restores this grouping's camera only when it is at the page's level; otherwise it opens at that level
+      if (fitted !== k) { if (!fitted && store.answer?.bounds) { const c = keptCam(mapKey()), kl = keptLevel(); if (c && (kl == null || level(gapOf(c.k)) === kl)) cam.set(c); else if (kl != null) regroup(kl, true); else cam.set(fitView(store.answer.bounds, vp)); request(); } else regroup(); fitted = k; } else request();
       flyToPick();
     });
   });
