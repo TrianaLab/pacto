@@ -130,7 +130,6 @@
       <span class="segbar" id="kpi-bar" aria-hidden="true">{#each KSEG as [k, c] (k)}{#if c}<span style="--bg:{c};flex:{f[k]}"></span>{:else}<span class="h" style="flex:{f[k]}"></span>{/if}{/each}</span>
       <Legend cls="keys" items={KSEG} key={(x) => x[0]}>{#snippet sample(x)}{#if x[1]}<i style="--bg:{x[1]}"></i>{:else}<i class="h"></i>{/if}{/snippet}{#snippet label(x)}{x[2]} <b>{fmt(f[x[0]])}</b>{/snippet}</Legend>
       <!-- a figure over partial sources says so (U13, RC12): never 100% observed beside sources that did not answer, never 0 for unknown -->
-      <button type="button" class="linkb" id="kpi-gaps" aria-pressed={gaps} onclick={kpiPress}>{gaps ? 'Show everything again' : 'Show only the gaps on the map'}</button>
       <span class="kf-sub" id="kpi-sub" data-kpi-partial={(M?.completeness === 'partial' && f.matched + f.eno + f.one + f.ins > 0) || !!sources?.down ? '1' : undefined}>{coverageSaid(M?.coverage, M?.completeness === 'partial', sources, M ? f.matched + f.eno + f.one + f.ins : undefined)} · unknown never counts as matched</span>
     </div>
     <div class="kf-r" id="cmp-tile">
@@ -157,7 +156,9 @@
 {#snippet around()}{#if fleet}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />{/if}
   {#if fleet && !fs}<RenderOvLead />{/if}{/snippet}
 <div class="home-grid">
-<FleetMap scope={sq} items={fs ? null : items} done={extra.done} {fs} gaps={gaps ? gapKinds : null} carriers={extra.sec?.carriers ?? null} rail={fs ? undefined : keyFigures}>{#snippet head()}
+<!-- the Gaps toggle filters the map, so it stands with the map's controls (round 11 CI: in the key figures it pushed the rail's first action below the fold) -->
+{#snippet gapsTool()}<button type="button" class="btn" id="kpi-gaps" aria-pressed={gaps} onclick={kpiPress}>{gaps ? 'Show everything again' : 'Show only the gaps on the map'}</button>{/snippet}
+<FleetMap scope={sq} items={fs ? null : items} done={extra.done} {fs} gaps={gaps ? gapKinds : null} carriers={extra.sec?.carriers ?? null} rail={fs ? undefined : keyFigures} tools={fs ? undefined : gapsTool}>{#snippet head()}
   <OvChip {hash} />
   {#if gaps}<div class="modebar" id="modebar" role="status"><b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => ovGo({ gap: '' })}>Leave Gaps only</button> <span class="more">Esc</span></div>{:else}<!-- R5-18 (RC32): every lens draws the one banner, with its one exit --><LensBanner lens={p.get('lens') ?? ''}>{#snippet detail()}{#if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}{#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} unknown (no SBOM or no fresh scan), never clean. The drawing shows the <span data-fact="security.carriers">{factSaid(fact('security.carriers', V.carriers))}</span> that carry one in red, the rest as grey context; the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is unknown, never clean.{/if}{/if}{/snippet}</LensBanner>{/if}
   {#if sec && extra.sec}<SecLens V={extra.sec} base={hash} asOf={map.meta?.asOf} exc={p.get('exc') ?? ''} />{/if}

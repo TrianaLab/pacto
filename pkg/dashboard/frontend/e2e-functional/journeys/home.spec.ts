@@ -50,7 +50,7 @@ test.describe('UC-HOME', () => {
   });
   test('[UC-HOME] happy: Home leads with what there is to do, in Decide, Fix and Review, with real work', async ({ page }) => {
     await open(page, '#/');
-    await expect(view(page).locator('#home-lead')).toHaveText(/^\d+ things? to do for the \S+ team\.$/);
+    await expect(view(page).locator('#home-lead')).toHaveText(/^\d+ things? to do for team \S+\. Your team page$/) /* round 11: the lead names the team as every page does and links its page */;
     for (const h of ['Decide', 'Fix', 'Review']) await expect(view(page).locator('#me-queue h3', { hasText: h })).toBeVisible();
     await expect(view(page), 'alice has real work (the rich demo)').not.toContainText('Nothing to fix');
     for (const g of ['team', 'env']) { await open(page, `#/?group=${g}`); await expect(view(page)).toContainText(g === 'team' ? 'Teams by attention' : 'Environments'); }
@@ -489,7 +489,7 @@ test.describe('UC-HOME rebuilt', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
   test('[UC-HOME] happy: "What needs me?" takes 0 clicks: the headline, the groups and the first action are above the fold', async ({ page }) => {
     await open(page, '#/');
-    await expect(view(page).locator('#home-lead')).toHaveText(/^\d+ things? to do for the \S+ team\.$/);
+    await expect(view(page).locator('#home-lead')).toHaveText(/^\d+ things? to do for team \S+\. Your team page$/) /* round 11: the lead names the team as every page does and links its page */;
     const sum = await view(page).locator('#mq-sum').innerText();
     const [, d, f, r, t] = sum.match(/^Decide (\d+) \+ Fix (\d+) \+ Review (\d+) = (\d+)/)!.map(Number);
     expect(d + f + r, 'the parts add up to the total').toBe(t);
