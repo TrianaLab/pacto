@@ -1,0 +1,34 @@
+# How the cloudflareR2 adapter implements the bucket interface: the package
+# that installs its Composition (and the Crossplane Terraform provider),
+# the interface's composite kind it writes, the Composition every provision
+# picks (the interface has no class, so default) and what it composes.
+# Core fields land at spec.<field>, extensions at
+# spec.extensions.cloudflareR2. The Terraform workspace writes the
+# connection Secret <name>-s3 from its outputs.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/bucket-cloudflare-r2:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Bucket}
+classes:
+  default: bucket-cloudflare-r2
+creates:
+  - {group: tf.m.upbound.io, kind: Workspace}
+outputs:
+  keys: [AWS_ENDPOINT_URL, BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY]
+  secret: "{name}-s3"
+  # R2 answers outside the cluster on HTTPS, so a default-deny environment
+  # allows the port to any destination (EgressUnenforceable).
+  endpoint: {port: 443, protocol: TCP}
+# A bucket costs nothing while the account stays inside R2's free monthly
+# allowance of 10 GB-months of Standard storage; one bucket is priced as
+# the whole allowance, so a second one past it is a cost.
+cost:
+  classes:
+    default:
+      monthly: 0
+      currency: USD
+      allowance:
+        provider: cloudflare
+        metric: r2-gb-months
+        limit: 10
+        uses: 10
+        source: https://developers.cloudflare.com/r2/pricing/
+        checked: "2026-12-20"

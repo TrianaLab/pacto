@@ -1,0 +1,105 @@
+# The cloudflareR2 adapter of the bucket interface: one Terraform workspace
+# of the Crossplane Terraform provider that creates, with Cloudflare's own
+# Terraform provider, an R2 bucket named <namespace>-<name> in the account
+# the offering's binding sets (platform-owned extensions) and an API token
+# that may only read and write that bucket. The workspace writes the
+# connection Secret <name>-s3 from its outputs: the account's S3 endpoint,
+# the bucket, the token's id as the access key and the SHA-256 of its value
+# as the secret key, which is how R2 derives S3 credentials from a token.
+# Consumer input reaches Terraform only as variables, never as module text.
+# R2 cannot cap a bucket's size, so quotaGi is not enforced.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: bucket-cloudflare-r2
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Bucket}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ext := dig "extensions" "cloudflareR2" (dict) $xr.spec }}
+            {{- /* R2 bucket names are 3 to 63 lowercase letters, digits and hyphens */}}
+            {{- $bucket := printf "%s-%s" $xr.metadata.namespace $name | trunc 63 | trimSuffix "-" }}
+            ---
+            apiVersion: tf.m.upbound.io/v1beta1
+            kind: Workspace
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: workspace
+            spec:
+              writeConnectionSecretToRef: {name: {{ $name }}-s3}
+              forProvider:
+                source: Inline
+                vars:
+                  - {key: account_id, value: {{ $ext.accountId | quote }}}
+                  - {key: bucket, value: {{ $bucket | quote }}}
+                  {{- with $ext.location }}
+                  - {key: location, value: {{ . | upper | quote }}}
+                  {{- end }}
+                module: |
+                  terraform {
+                    required_providers {
+                      cloudflare = {
+                        source  = "cloudflare/cloudflare"
+                        version = "4.52.12"
+                      }
+                    }
+                  }
+                  variable "account_id" {
+                    type = string
+                  }
+                  variable "bucket" {
+                    type = string
+                  }
+                  variable "location" {
+                    type    = string
+                    default = null
+                  }
+                  resource "cloudflare_r2_bucket" "this" {
+                    account_id = var.account_id
+                    name       = var.bucket
+                    location   = var.location
+                  }
+                  data "cloudflare_api_token_permission_groups" "all" {}
+                  resource "cloudflare_api_token" "this" {
+                    name = "pacto-r2-${var.bucket}"
+                    policy {
+                      permission_groups = [data.cloudflare_api_token_permission_groups.all.r2["Workers R2 Storage Bucket Item Write"]]
+                      resources = {
+                        "com.cloudflare.edge.r2.bucket.${var.account_id}_default_${cloudflare_r2_bucket.this.name}" = "*"
+                      }
+                    }
+                  }
+                  output "AWS_ENDPOINT_URL" {
+                    value = "https://${var.account_id}.r2.cloudflarestorage.com"
+                  }
+                  output "BUCKET" {
+                    value = cloudflare_r2_bucket.this.name
+                  }
+                  output "AWS_ACCESS_KEY_ID" {
+                    value = cloudflare_api_token.this.id
+                  }
+                  output "AWS_SECRET_ACCESS_KEY" {
+                    value     = sha256(cloudflare_api_token.this.value)
+                    sensitive = true
+                  }
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Bucket
+            status:
+              secretName: {{ $name }}-s3
+    - step: ready
+      functionRef: {name: crossplane-contrib-function-auto-ready}

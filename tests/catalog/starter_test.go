@@ -315,9 +315,11 @@ var (
 )
 
 // adapterProvider is the one cloud provider line the tree holds: an
-// adapter package declaring the Crossplane provider it composes through,
-// pinned by digest on the next line (TestCatalogPinsByDigest).
-var adapterProvider = regexp.MustCompile(`^\s*-\s*provider: xpkg\.upbound\.io/upbound/provider-[a-z0-9-]+$`)
+// adapter package declaring the Crossplane provider it composes through
+// (an upbound provider, or the Terraform provider that runs a vendor's
+// own Terraform provider), pinned by digest on the next line
+// (TestCatalogPinsByDigest).
+var adapterProvider = regexp.MustCompile(`^\s*-\s*provider: (xpkg\.upbound\.io/upbound/provider-[a-z0-9-]+|xpkg\.crossplane\.io/crossplane-contrib/provider-terraform)$`)
 
 func TestCatalogHasNoCredentials(t *testing.T) {
 	walkFiles(t, func(p string, b []byte) {
@@ -419,8 +421,8 @@ func TestCatalogManifestListsEveryEntry(t *testing.T) {
 			t.Errorf("%s: published at %s", e.Name, e.Ref)
 		}
 	}
-	if kinds[catalogpack.KindOffering] != 17 || kinds[catalogpack.KindTemplate] != 4 || kinds[catalogpack.KindPackage] != 40 ||
-		kinds[catalogpack.KindInterface] != 17 || kinds[catalogpack.KindAdapter] != 23 || p.Name != "starter-catalog" {
+	if kinds[catalogpack.KindOffering] != 17 || kinds[catalogpack.KindTemplate] != 4 || kinds[catalogpack.KindPackage] != 41 ||
+		kinds[catalogpack.KindInterface] != 17 || kinds[catalogpack.KindAdapter] != 24 || p.Name != "starter-catalog" {
 		t.Fatalf("pack %s lists %v", p.Name, kinds)
 	}
 	// A golden path names each canonical interface it consumes (MQ1) at
