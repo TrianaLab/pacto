@@ -100,3 +100,9 @@ export const stageWaitsOn = (r: StageFacts): boolean => !!r.held;
 // did not report reads Can't tell.
 const CLAIM_PHASE: Record<string, [string, string]> = { ready: ['ok', 'OK'], failed: ['err', 'Problem'], provisioning: ['warn', 'Creating'], requested: ['warn', 'Creating'], deleting: ['warn', 'Deleting'] };
 export const claimPhaseTone = (phase: string): [string, string] => CLAIM_PHASE[phase] ?? ['unknown', "Can't tell"];
+
+// claimSaid (R11-04, RC06): the provider version a claim names, by the server's range check (data/api/entity.ts claimsOf,
+// Dep.rangeStatus): the version it resolves to when the range holds it, never a version outside the range the service
+// accepts as if it were its own ("claims postgresql 17.2.0" while it accepts ^16), and no version when the check is unknown
+export const claimSaid = (c: { provider: string; version?: string; compatibility: string; range?: string }): string =>
+  !c.version ? c.provider : c.range === 'out-of-range' ? `${c.provider} ${c.version}, outside the ${c.compatibility || 'range'} it accepts` : c.range === 'in-range' ? `${c.provider} ${c.version}` : c.provider;

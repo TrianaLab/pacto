@@ -166,7 +166,8 @@ export async function audAbout(objs: string[], label: string, match?: string): P
 // A claim is a dependency on a provider of a platform offering. Its phase is the provisioning status
 // that provider reports for this consumer (fleet-entities consumes= and phase=); none reported is unknown.
 // pin: the provider's current version and digest, the revision the claim resolves to ('' when Pacto read none)
-export type Claim = { offering: string; provider: string; phase: string; required: boolean; compatibility: string; version?: string; digest?: string };
+// range: the server's range check of the claim against that version (Dep.rangeStatus); data/status.ts claimSaid words both
+export type Claim = { offering: string; provider: string; phase: string; required: boolean; compatibility: string; version?: string; digest?: string; range?: string };
 const PHASES = ['ready', 'provisioning', 'requested', 'failed', 'deleting'] as const;
 export async function claimsOf(deps: Dep[], svcKey: string, name: string): Promise<Claim[]> {
   const cs = deps.filter((d) => d.offering && !d.unresolved);
@@ -176,7 +177,7 @@ export async function claimsOf(deps: Dep[], svcKey: string, name: string): Promi
     const pd = d.key ? await detail('service', d.key).catch(() => null) : null;
     const cur = pd && isServiceDetail(pd) ? pd.service.currentRevision : undefined;
     const digest = cur?.key?.includes('@sha256:') ? cur.key.slice(cur.key.indexOf('@') + 1) : '';
-    return { offering: d.offering!, provider: d.name, phase: i < 0 ? 'unknown' : PHASES[i], required: d.required, compatibility: d.compatibility, version: cur?.version ?? '', digest };
+    return { offering: d.offering!, provider: d.name, phase: i < 0 ? 'unknown' : PHASES[i], required: d.required, compatibility: d.compatibility, version: cur?.version ?? '', digest, range: d.rangeStatus };
   }));
 }
 

@@ -117,3 +117,12 @@ describe('claimPhaseTone', () => {
     expect(claimPhaseTone('unknown')).toEqual(['unknown', "Can't tell"]);
   });
 });
+
+// R11-04 (RC06): a claim names its provider's version only as the server's range check reads it
+import { claimSaid } from './status.ts';
+it('claimSaid never states a version outside the range as the claimed one', () => {
+  expect(claimSaid({ provider: 'postgresql', version: '17.2.0', compatibility: '^16.0.0', range: 'out-of-range' })).toBe('postgresql 17.2.0, outside the ^16.0.0 it accepts');
+  expect(claimSaid({ provider: 'postgresql', version: '17.2.0', compatibility: '>=16.0.0 <18.0.0', range: 'in-range' })).toBe('postgresql 17.2.0');
+  expect(claimSaid({ provider: 'postgresql', version: '17.2.0', compatibility: '^16.0.0', range: 'unknown' }), 'the demo\'s fee-calculator: the server could not check it').toBe('postgresql');
+  expect(claimSaid({ provider: 'postgresql', compatibility: '^16.0.0' })).toBe('postgresql');
+});
