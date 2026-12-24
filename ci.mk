@@ -976,6 +976,8 @@ ui-build:
 ci-ui-drift: ui-build
 	@echo "==> Checking committed dashboard UI build is up to date..."
 	@git diff --exit-code pkg/dashboard/ui/ || (echo "Committed pkg/dashboard/ui/ is out of date. Run 'make ui-build' and commit." && exit 1)
+	@# a rebuilt chunk the commit left out is untracked, which git diff never shows: the bundle then names a file it lacks
+	@test -z "$$(git status --porcelain --untracked-files=all pkg/dashboard/ui/)" || (git status --porcelain --untracked-files=all pkg/dashboard/ui/ | head -5; echo "pkg/dashboard/ui/ has files the commit lacks. Run 'make ui-build' and commit them (git add pkg/dashboard/ui)." && exit 1)
 
 # ── Bundle generation targets ────────────────────────────────────────
 # Both generated contract artifacts come from ./cmd/genbundle, which reads the

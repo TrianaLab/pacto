@@ -84,7 +84,9 @@ const SENSE = () => {
     return 'secondary';
   };
   const on = (x) => x.getAttribute('aria-selected') === 'true' || x.getAttribute('aria-checked') === 'true' || x.getAttribute('aria-pressed') === 'true' || x.checked === true || x.classList.contains('on') || !!x.closest('.cf-card.on');
-  const dis = (x) => x.disabled || x.getAttribute('aria-disabled') === 'true' || !!x.closest('fieldset:disabled');
+  // a busy control (kit/Act busy: aria-disabled with aria-busy) is no disabled one: it keeps the click and acts once its
+  // read lands (R4-13 first click acts), so an early walk that meets it mid-read clicks it instead of failing it
+  const dis = (x) => x.disabled || (x.getAttribute('aria-disabled') === 'true' && !(x.tagName === 'BUTTON' && x.getAttribute('aria-busy') === 'true')) || !!x.closest('fieldset:disabled');
   // why a disabled control is disabled: its described-by text, its title, or a reason line in the same form
   const why = (x) => { const ids = (x.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean); const t = ids.map((i) => document.getElementById(i)).filter((e) => e && (vis(e) || e.closest('[role=tooltip]'))).map((e) => e.textContent.trim()).join(' ').trim();
     if (t) return t; if ((x.getAttribute('title') || '').trim()) return x.getAttribute('title').trim();
