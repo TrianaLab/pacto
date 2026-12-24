@@ -62,7 +62,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
   // V25: the words people use for a service nobody owns, and for adding a cache before naming the service
   A('Services with no owner', hrefFor('/', { show: 'all', lens: 'unowned' }), 'unowned unclaimed no owner ownerless orphan orphaned nobody owns take ownership claim'),
   // D1: adding an offering to a service is the service builder (Build a service picks the service), searched for the kind
-  A('Add a cache to a service', builderHref({ find: 'cache' }), 'add cache redis valkey memcached request', 1), A('Add a database to a service', builderHref({ find: 'database' }), 'add database postgres postgresql mysql data request', 1),
+  A('Add a cache to a service', builderHref({ find: 'cache' }), 'add cache redis valkey memcached request', 1), A('Add a database to a service', builderHref({ find: 'database' }), 'add database data box postgres postgresql mysql data request', 1),
   A('Switch person', 'menu:user', 'switch person change user sign in as another persona who am i'),
   A('Home grouped by domain', hrefFor('/', { group: 'domain' }), 'services domains map list', 1), A('Home grouped by team', hrefFor('/', { group: 'team' }), 'owners teams who owns what', 1), A('Home grouped by environment', hrefFor('/', { group: 'env' }), 'environments clusters hub members', 1),
   A('Open settings', hrefFor('/settings'), 'installation parameters, chart values, Helm, OIDC, agents, break glass, emergency access'), A('Go to Home', hrefFor('/'), 'home my work overview start page', 1),
@@ -239,8 +239,11 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   const alias = (r: PaletteItem) => (r.k === 'Team' && teamKey(r.t) !== r.t.trim().toLowerCase() ? 1 : 0);
   // R8-10 (RC15): an object ranks before its parts (a service before its Stages and its contract), unless the search names
   // the part's own kind ('stage payments')
+  // R9-20 (RC15): a command whose own name says every word typed ('new env': New environment) leads a pinned one that
+  // only its keywords find (Go to Build lists environment among what Build makes)
+  const titled = (r: PaletteItem) => (r.k === 'Action' && words.length > 1 && words.every((w) => atWord(r.t, w)) ? 0 : 1);
   const part = (r: PaletteItem) => (PARTS.has(r.k) && !words.some((w) => ofKind(r, w)) ? 1 : 0);
-  res.sort((a, b) => exact(a) - exact(b) || alias(a) - alias(b) || part(a) - part(b) || (a.signs ? 1 : 0) - (b.signs ? 1 : 0) || (b.pin || 0) - (a.pin || 0) || tier(a) - tier(b) || (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (norm(a.t).startsWith(words[0]) ? 0 : 1) - (norm(b.t).startsWith(words[0]) ? 0 : 1) || rank(a.k) - rank(b.k) || a.t.length - b.t.length);
+  res.sort((a, b) => exact(a) - exact(b) || alias(a) - alias(b) || part(a) - part(b) || (a.signs ? 1 : 0) - (b.signs ? 1 : 0) || titled(a) - titled(b) || (b.pin || 0) - (a.pin || 0) || tier(a) - tier(b) || (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (norm(a.t).startsWith(words[0]) ? 0 : 1) - (norm(b.t).startsWith(words[0]) ? 0 : 1) || rank(a.k) - rank(b.k) || a.t.length - b.t.length);
   // one row per object (flow audit C10): the same address, or the same kind and name reached two ways, shows once
   const seen = new Set<string>(), concepts = new Set<string>();
   res = res.filter((r) => { const ks = [r.h, r.k + ':' + norm(r.t)]; if (ks.some((k) => seen.has(k))) return false; ks.forEach((k) => seen.add(k)); return true; });

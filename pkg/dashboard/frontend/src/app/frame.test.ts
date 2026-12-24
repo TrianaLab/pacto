@@ -360,6 +360,11 @@ describe('Frame', () => {
     palette.pending = false; palette.failed = true; flushSync();
     expect(said()).toContain('did not answer');
     expect(said()).not.toContain('No match');
+    // R9-20 (RC15): a search that did not answer offers to search again, for the same words
+    const asked: string[] = []; const was = palette.query; palette.query = (x) => { asked.push(x); };
+    (document.querySelector('#sres [data-sp-retry]') as HTMLButtonElement).click(); flushSync();
+    expect(asked).toEqual(['zzz']); palette.query = was;
+    palette.pending = false; palette.failed = true; flushSync();
     palette.failed = false; flushSync();
     expect(said()).toContain('No match');
   });

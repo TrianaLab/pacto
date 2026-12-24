@@ -79,7 +79,7 @@ export const stepOf = (q: URLSearchParams) => Math.max(1, Math.min(4, Number(q.g
 // From GitOps to OCIOps, the comparison: product copy, no data.
 export const OCIOPS: [what: string, git: string, oci: string][] = [
   ['Source of truth', 'a Git repository', 'your OCI registry'], ['Change', 'a commit or pull request', 'a signed publish through the gate'],
-  ['Review', 'pull request review', 'impact preview and approval in the Inbox'], ['History', 'git log', 'signed OCI history with referrers'],
+  ['Review', 'pull request review', 'impact preview and approval in Delivery'], ['History', 'git log', 'signed OCI history with referrers'],
   ['Rollback', 'git revert', 'promote a previous signed version'], ['Access', 'Git write tokens', 'registry read and signed records; Pacto never needs Git write'],
 ];
 
