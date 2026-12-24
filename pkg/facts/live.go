@@ -2,6 +2,7 @@ package facts
 
 import (
 	"cmp"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -363,16 +364,22 @@ func todoFix(q *fleet.Query, s Scope) ([]string, error) {
 	}
 	var rows []string
 	seen := map[string]bool{}
+	snap := q.SnapshotForSerialization()
 	for _, it := range items {
 		if it.Severity == "info" || it.Category == "stale" || it.Category == "unknown" {
 			continue
 		}
-		pk := "checks:" + it.Service + ":" + cmp.Or(fixDim[it.Category], it.Category)
+		// each row is the drill key the dashboard opens the Fix by: the service by its name, an entity by its escaped key
+		name := it.Service
+		if sv := snap.Services[fleet.ServiceKey(it.Service)]; sv != nil {
+			name = sv.Name
+		}
+		pk := "checks:" + name + ":" + cmp.Or(fixDim[it.Category], it.Category)
 		switch {
 		case it.Service == "" && it.Entity.Kind != "" && it.Entity.Kind != fleet.KindService && it.Entity.Kind != fleet.KindTarget && it.Entity.Kind != fleet.KindRevision:
-			pk = "ent:" + string(it.Entity.Kind) + ":" + it.Entity.Key
+			pk = "ent:" + string(it.Entity.Kind) + ":" + strings.ReplaceAll(url.QueryEscape(it.Entity.Key), "+", "%20")
 		case it.Category == "out-of-range":
-			pk = "range:" + it.Service
+			pk = "range:" + name
 		}
 		if !seen[pk] {
 			seen[pk] = true
