@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -149,7 +150,13 @@ func TestTaskFlagsAreToolArguments(t *testing.T) {
 			}
 		}
 	}
-	// a deprecated alias, as the composed server describes it and as the MCP reference's alias table marks it
+	checkDeprecatedAliases(t, tools)
+}
+
+// checkDeprecatedAliases: a deprecated alias, as the composed server describes it and as the MCP reference's alias
+// table marks it, and no goal of the dashboard's catalog names one.
+func checkDeprecatedAliases(t *testing.T, tools map[string]*mcpsdk.Tool) {
+	t.Helper()
 	ref, _ := os.ReadFile("../../docs/mcp-reference.md")
 	deprecated := map[string]bool{}
 	for _, m := range regexp.MustCompile("(?m)^\\| `(pacto_[a-z_]+)` \\|.*\\| Deprecated alias").FindAllStringSubmatch(string(ref), -1) {

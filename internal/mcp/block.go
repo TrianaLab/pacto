@@ -648,18 +648,25 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 		out.HiddenReason = hiddenReason
 	}
 	if bm.Pending != nil && a.Q != "" && a.Cursor == "" {
-		ds, err := bm.Pending.List(ctx)
-		visible, verr := bm.draftVisible(ctx, req)
-		if err == nil && verr == nil { // the drafts pacto_block_drafts shows this caller, never another's hidden one
-			for _, d := range blockdraft.Matching(ds, a.Q) {
-				if visible(d) {
-					out.Pending = append(out.Pending, summaryOf(bm.Pending.Registry, d, ds))
-				}
-			}
-		}
+		out.Pending = pendingMatching(ctx, req, bm, a.Q)
 	}
 	r, err := jsonResult(out)
 	return r, nil, err
+}
+
+// pendingMatching is the pending drafts whose name holds q that pacto_block_drafts shows this caller, never another's
+// hidden one; none when they cannot be read.
+func pendingMatching(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, q string) (out []draftSummary) {
+	ds, err := bm.Pending.List(ctx)
+	visible, verr := bm.draftVisible(ctx, req)
+	if err == nil && verr == nil {
+		for _, d := range blockdraft.Matching(ds, q) {
+			if visible(d) {
+				out = append(out, summaryOf(bm.Pending.Registry, d, ds))
+			}
+		}
+	}
+	return out
 }
 
 // hiddenReason is why a page hides blocks from a caller with a view.

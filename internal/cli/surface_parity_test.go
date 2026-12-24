@@ -1108,7 +1108,7 @@ func ownFlags(c *cobra.Command) []string {
 	c.NonInheritedFlags().VisitAll(func(f *pflag.Flag) {
 		// a hidden flag is an alias of a listed one (R8-33: --configuration of --restore-configuration), as a deprecated
 		// MCP alias is skipped below
-		if sf := shared.Lookup(f.Name); f.Name != "help" && !(f.Hidden && strings.HasPrefix(f.Usage, "an alias of ")) && (sf == nil || sf.Usage != f.Usage) {
+		if sf := shared.Lookup(f.Name); f.Name != "help" && (!f.Hidden || !strings.HasPrefix(f.Usage, "an alias of ")) && (sf == nil || sf.Usage != f.Usage) {
 			out = append(out, f.Name)
 		}
 	})

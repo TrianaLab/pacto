@@ -18,7 +18,7 @@ function spec(seed: number) {
   if (right.length && n(2)) right.push({ ...left[0], label: left[0].label.split(' ')[0], tone: 'warn' });
   return { center: { label: 'jsonkit', tone: 'err' }, lt: 'Revisions that carry it', rt: `Who depends on them (${right.length})`, left, right };
 }
-const said = (note: string, plate: string) => { const m = note.match(new RegExp(`On the plate “${plate.replace(/[()]/g, '\\$&')}”[^:]*: (.*?)\\.(?=\\s|$)`)); return m ? m[1].split(/, | and /).filter((x) => !/^\d[\d,]* more$/.test(x)) : []; };
+const said = (note: string, plate: string) => { const m = note.match(new RegExp(`On the plate “${plate.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}”[^:]*: (.*?)\\.(?=\\s|$)`)); return m ? m[1].split(/, | and /).filter((x) => !/^\d[\d,]* more$/.test(x)) : []; };
 
 describe('captions come from the drawn list (R8-30)', () => {
   it.each(Array.from({ length: 40 }, (_, i) => i + 1))('focus spec %i', (seed) => {

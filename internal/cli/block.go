@@ -121,35 +121,7 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 					Limitations []string       `json:"limitations,omitempty"`
 				}{views, pending, page.Next, page.Partial, page.AsOf, page.Limitations})
 			}
-			w := cmd.OutOrStdout()
-			for _, b := range views {
-				line := fmt.Sprintf("%s\t%s\t%s", b.Kind, b.Name, b.Ref)
-				if b.Catalog != "" {
-					line += "\tcatalog " + b.Catalog + "\t" + b.Trust
-				}
-				_, _ = fmt.Fprintln(w, line)
-			}
-			for _, p := range pending {
-				_, _ = fmt.Fprintf(w, "%s\t%s\tpending draft %s\t%s\n", p.Kind, p.Name, p.ID, p.AcceptCommand)
-			}
-			for _, l := range page.Limitations {
-				_, _ = fmt.Fprintf(w, "limitation: %s\n", l)
-			}
-			if page.Partial != "" {
-				_, _ = fmt.Fprintf(w, "partial: %s\n", page.Partial)
-			}
-			switch {
-			case len(views) == 0 && len(pending) > 0:
-				_, _ = fmt.Fprintln(w, "no published block matched on this page; the pending drafts above match, each waiting for a person")
-			case len(views) == 0 && page.Next != "":
-				// A page reads a bounded number of entries, matching or not (cold test r13 M18).
-				_, _ = fmt.Fprintln(w, "no block matched on this page; the index holds more entries, which the next page reads")
-			case len(views) == 0:
-				_, _ = fmt.Fprintln(w, "no block matches")
-			}
-			if page.Next != "" {
-				_, _ = fmt.Fprintf(w, "next page: --cursor %s\n", page.Next)
-			}
+			printBlockPage(cmd.OutOrStdout(), views, pending, page)
 			return nil
 		},
 	}
@@ -170,6 +142,39 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 	trustFileFlag(f, &trustFile)
 	f.StringVar(&trustedRoot, "trusted-root", "", "with --source catalogs, the Sigstore trusted root JSON keyless catalog and publisher signatures are verified with (default: public-good Sigstore)")
 	return cmd
+}
+
+// printBlockPage prints one page of blocks as text: each block, the pending drafts that match, the page's limitations,
+// a word when nothing matched and the next page's cursor.
+func printBlockPage(w io.Writer, views []blockView, pending []pendingMatch, page block.ListPage) {
+	for _, b := range views {
+		line := fmt.Sprintf("%s\t%s\t%s", b.Kind, b.Name, b.Ref)
+		if b.Catalog != "" {
+			line += "\tcatalog " + b.Catalog + "\t" + b.Trust
+		}
+		_, _ = fmt.Fprintln(w, line)
+	}
+	for _, p := range pending {
+		_, _ = fmt.Fprintf(w, "%s\t%s\tpending draft %s\t%s\n", p.Kind, p.Name, p.ID, p.AcceptCommand)
+	}
+	for _, l := range page.Limitations {
+		_, _ = fmt.Fprintf(w, "limitation: %s\n", l)
+	}
+	if page.Partial != "" {
+		_, _ = fmt.Fprintf(w, "partial: %s\n", page.Partial)
+	}
+	switch {
+	case len(views) == 0 && len(pending) > 0:
+		_, _ = fmt.Fprintln(w, "no published block matched on this page; the pending drafts above match, each waiting for a person")
+	case len(views) == 0 && page.Next != "":
+		// A page reads a bounded number of entries, matching or not (cold test r13 M18).
+		_, _ = fmt.Fprintln(w, "no block matched on this page; the index holds more entries, which the next page reads")
+	case len(views) == 0:
+		_, _ = fmt.Fprintln(w, "no block matches")
+	}
+	if page.Next != "" {
+		_, _ = fmt.Fprintf(w, "next page: --cursor %s\n", page.Next)
+	}
 }
 
 // listTouched prints one page of the objects Pacto touches.

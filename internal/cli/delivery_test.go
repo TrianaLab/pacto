@@ -782,36 +782,32 @@ func TestRequestFromCorrelationID(t *testing.T) {
 	}
 }
 
-// TestRequestFromRestore: a restore carries the backup it names.
-func TestRequestFromRestore(t *testing.T) {
+// requestCmd is a command with the request flags, set to flags.
+func requestCmd(flags map[string]string) *cobra.Command {
 	cmd := &cobra.Command{}
 	addRequestFlags(cmd)
-	for k, v := range map[string]string{"type": "restore", "stage": "orders-prod", "configuration": "backup", "snapshot": "snap-1",
-		"point-in-time": "2026-11-30T10:00:00Z", "target-namespace": "orders-restore"} {
+	for k, v := range flags {
 		_ = cmd.Flags().Set(k, v)
 	}
-	req, err := requestFrom(cmd, "prod")
+	return cmd
+}
+
+// TestRequestFromRestore: a restore carries the backup it names.
+func TestRequestFromRestore(t *testing.T) {
+	req, err := requestFrom(requestCmd(map[string]string{"type": "restore", "stage": "orders-prod", "configuration": "backup", "snapshot": "snap-1",
+		"point-in-time": "2026-11-30T10:00:00Z", "target-namespace": "orders-restore"}), "prod")
 	want := delivery.RestoreParams{Configuration: "backup", Snapshot: "snap-1", PointInTime: "2026-11-30T10:00:00Z", TargetNamespace: "orders-restore"}
 	if err != nil || req.Type != delivery.TypeRestore || req.Restore == nil || *req.Restore != want {
 		t.Fatalf("request %+v, err %v", req, err)
 	}
 	// a backup carries the configuration it backs up
-	cmd = &cobra.Command{}
-	addRequestFlags(cmd)
-	_ = cmd.Flags().Set("type", "backup")
-	_ = cmd.Flags().Set("stage", "orders-prod")
-	_ = cmd.Flags().Set("configuration", "backup")
-	req, err = requestFrom(cmd, "prod")
+	req, err = requestFrom(requestCmd(map[string]string{"type": "backup", "stage": "orders-prod", "configuration": "backup"}), "prod")
 	if err != nil || req.Type != delivery.TypeBackup || req.Restore == nil || *req.Restore != (delivery.RestoreParams{Configuration: "backup"}) {
 		t.Fatalf("backup: request %+v, err %v", req, err)
 	}
 	// R8-33 (RC19): the flags carry the MCP argument names, and win over the short aliases
-	cmd = &cobra.Command{}
-	addRequestFlags(cmd)
-	for k, v := range map[string]string{"type": "restore", "stage": "orders-prod", "restore-configuration": "backup", "configuration": "old", "restore-snapshot": "snap-1",
-		"restore-point-in-time": "2026-11-30T10:00:00Z", "restore-target-namespace": "orders-restore"} {
-		_ = cmd.Flags().Set(k, v)
-	}
+	cmd := requestCmd(map[string]string{"type": "restore", "stage": "orders-prod", "restore-configuration": "backup", "configuration": "old", "restore-snapshot": "snap-1",
+		"restore-point-in-time": "2026-11-30T10:00:00Z", "restore-target-namespace": "orders-restore"})
 	if req, err = requestFrom(cmd, "prod"); err != nil || req.Restore == nil || *req.Restore != want {
 		t.Fatalf("MCP names: request %+v, err %v", req, err)
 	}
