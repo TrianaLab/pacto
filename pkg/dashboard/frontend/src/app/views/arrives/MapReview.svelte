@@ -18,7 +18,7 @@
   import { proposedSaid } from '../../kit/propose.ts';
   import OwnerLine from '../../kit/OwnerLine.svelte';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
-  import { edLoad, edSave, edFrom, edGraph, edPending, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
+  import { edLoad, edSave, edFrom, edGraph, edPending, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap, writtenMapSaid } from '../../data/builder/reads.ts';
   import type { ClusterLabels } from '../../data/builder/reads.ts';
   import { counted, servicesOn } from '../../data/builder/counts.ts';
 
@@ -91,7 +91,9 @@
   // a proposal of it that still waits is named
   const show = (x: EdDraft) => { if (draft && onedit) onedit(x); else own = x; };
   const discard = () => { if (!map) return; const m = map; removeDraft('platform-map', 'platform', 'the platform map', () => show(edLoad(m))); edSave(null); code = null; show(edFrom(map)); flow.reset(); };
-  const sentences = $derived([...(code != null ? ['Publish the platform map as typed in Code'] : []), ...unasked, ...goneEnvs.map((x) => `${x.stages ? `Retires ${plural(x.stages, 'Stage')} into ${x.r.name}` : `Retires the Stages into ${x.r.name}, if any`}${offs?.[x.r.name] ? `, releasing the environment offering ${offs[x.r.name]}` : ''}`), ...gone.map((p) => `Remove placement ${p} once the map publishes`)].map((text) => ({ text })));
+  // R8-07 (RC73): once planned, Review says what the bytes it sends change (writtenMapSaid), never the edits it meant
+  const written = $derived(map ? writtenMapSaid(flow.plans, map.doc) : []);
+  const sentences = $derived([...(code != null ? ['Publish the platform map as typed in Code'] : []), ...(written.length ? written : unasked), ...goneEnvs.map((x) => `${x.stages ? `Retires ${plural(x.stages, 'Stage')} into ${x.r.name}` : `Retires the Stages into ${x.r.name}, if any`}${offs?.[x.r.name] ? `, releasing the environment offering ${offs[x.r.name]}` : ''}`), ...gone.map((p) => `Remove placement ${p} once the map publishes`)].map((text) => ({ text })));
 </script>
 
 {#if said && !pending}<p class="more" role="status" data-bk-asked="1">{said}</p>{/if}

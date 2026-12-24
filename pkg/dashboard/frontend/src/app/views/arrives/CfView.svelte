@@ -15,7 +15,7 @@
   import { planFiles } from '../../data/changeFlow.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { availChanges } from '../../data/builder/avail.ts';
-  import { cfRepick, cfSteps, cfFoundWhere } from '../../data/builder/reads.ts';
+  import { cfRepick, cfSteps, cfFoundWhere, writtenMapSaid } from '../../data/builder/reads.ts';
   import { readPending } from '../../data/builder/drafts.ts';
   import { waitingOfferings } from '../../data/builder/catalog.ts';
   import { proposalOf } from '../../kit/propose.ts';
@@ -199,7 +199,10 @@
   // R5-03 (RC64): the one planned change, every value the steps collected with where it is kept, as the review's sentences
   const adapterLabel = (ref: string) => ifStart?.adapters.find((a) => a.ref === ref)?.label ?? '';
   const collected = $derived(builds ? cfCollected(d, { adapterLabel }) : []);
-  const sentences = $derived(collected.map((c) => ({ text: collectedSaid(c), of: `${kind}/${nm}` })));
+  // R8-07 (RC73): the platform map change this Review publishes beside it is said as the bytes it writes (writtenMapSaid),
+  // each a sentence of its own change, so Review names every change to the platform map and counts it
+  const mapSaid = $derived(writtenMapSaid(flow.plans, map?.doc).map((text) => ({ text, of: 'ladder/platform-map' })));
+  const sentences = $derived([...collected.map((c) => ({ text: collectedSaid(c), of: `${kind}/${nm}` })), ...mapSaid]);
   const homeOf = $derived(k === 'offer' ? `#/offerings/${encodeURIComponent(d.name)}` : `#/golden-paths/${encodeURIComponent(d.name)}`);
 
   const checks = $derived<[string, boolean][]>(k === 'offer'

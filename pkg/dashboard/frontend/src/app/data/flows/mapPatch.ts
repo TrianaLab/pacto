@@ -93,3 +93,13 @@ export function docDiff(doc: Doc | undefined, sent: Doc): string[] {
   }
   return out;
 }
+
+// R8-07 (RC73): the one Review of a platform map write, for every flow that plans one (the create flow's availability, the
+// platform map's own Review): what each planned ladder/platform-map change writes, against the published document, in
+// words. Never the intent the flow collected: what the bytes sent change, so a renamed environment, a dropped upstream or
+// a new ladder can never pass unnamed.
+// With no published document (a platform map never published) the write is the whole document and the flow's own words say it.
+export function writtenMapSaid(plans: readonly { c: { kind: string; name?: string; values?: unknown } }[], doc: Doc | undefined): string[] {
+  if (!doc) return [];
+  return plans.filter((p) => p.c.kind === 'ladder' && p.c.name === 'platform-map' && p.c.values && typeof p.c.values === 'object').flatMap((p) => docDiff(doc, p.c.values as Doc));
+}

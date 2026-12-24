@@ -34,3 +34,4 @@ export { boxesOf, prereqsFor, portsOf, boxHref, gatewayFacts, declaredOf, stores
 export { gpExpansion, declareSeed, type DeclareSeed } from '../api/build.ts';
 // R9-10 (RC46): a create flow's draft is keyed to the source it builds from
 export { cfRepick, cfSource, cfSteps, cfFoundWhere } from '../api/arrives.ts';
+export { writtenMapSaid } from '../flows/mapPatch.ts';
