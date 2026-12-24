@@ -124,6 +124,12 @@ func TestJudgeGates(t *testing.T) {
 	expect(t, resultsOf(got) == "check:pass readiness:fail budget:unknown person:waiting verify:fail", "held before it applied: %s", resultsOf(got))
 	expect(t, got[1].Remedy != "" && got[1].Cause == "cause" && got[2].Remedy != "" && got[3].Reason == "Waits for a person from team payments", "%+v", got)
 	// a person approved past the failing gate and the unknown one: both accepted, the person's gate passed
+	// two teams are asked and one approved: the person's gate still waits, naming how many approved and who is left
+	two := *held
+	two.Status.Plan = &delivery.Plan{Floor: delivery.Floor{Owners: []string{"payments", "risk"}}}
+	two.Status.Approvals, two.Status.ApprovedTeams = []delivery.ApprovalRecord{{By: "alice", Decision: delivery.Approve}}, []string{"payments"}
+	part := judgeGates(gates, judgementOf(&two, "prod", "1.2.0"))[3]
+	expect(t, part.Result == StepWaiting && part.Reason == "Approved by alice (1 of 2 teams); waits for a person from team risk", "%+v", part)
 	held.Status.Approvals = []delivery.ApprovalRecord{{By: "alice", Decision: delivery.Approve}}
 	got = judgeGates(gates, judgementOf(held, "prod", "1.2.0"))
 	expect(t, resultsOf(got) == "check:pass readiness:accepted budget:accepted person:pass verify:accepted", "approved: %s", resultsOf(got))

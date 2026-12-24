@@ -149,13 +149,15 @@ describe('home data: sections', () => {
 });
 
 describe('home data: the palette index', () => {
-  beforeEach(() => { vi.restoreAllMocks(); vi.useFakeTimers(); vi.spyOn(api, 'fleetClusters').mockResolvedValue(null as never); palette.items = [{ k: 'Action', t: 'Approve', h: 'approve' }]; });
+  beforeEach(() => { vi.restoreAllMocks(); vi.useFakeTimers(); vi.spyOn(api, 'fleetClusters').mockResolvedValue(null as never); vi.spyOn(api, 'deliverySteps').mockResolvedValue({ steps: [] } as never); palette.items = [{ k: 'Action', t: 'Approve', h: 'approve' }]; });
 
   it('searches the server once the typing pauses and groups the hits by kind, keeping the actions', async () => {
     const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders', owner: 'shop' }, { key: 'owner:shop', kind: 'owner', label: 'shop', href: '/fleet/owners/shop' }] } as never);
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [{ service: 'orders', environment: 'production', namespace: 'shop', stage: 'orders', cluster: 'eu', version: '1.2.0' }, { service: 'billing', environment: 'production', namespace: 'shop', stage: 'billing' }] } as never);
     vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
     vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('404')); // orders' data stores, unread
+    // the Stage's freeze is the server step's (stageStateOf): not frozen, so Freeze is offered
+    vi.spyOn(api, 'deliverySteps').mockResolvedValue({ steps: [{ service: 'orders', environment: 'production', namespace: 'shop', stage: 'orders', cluster: 'eu', frozen: false, paused: false }] } as never);
     installPalette(200);
     palette.query('o'); palette.query('or'); palette.query('ord');
     await vi.advanceTimersByTimeAsync(250);
@@ -187,7 +189,7 @@ describe('home data: the palette index', () => {
 });
 
 describe('home data: the palette on a removed service\'s old page (cold test 4, C14)', () => {
-  beforeEach(() => { vi.restoreAllMocks(); resetCore(); vi.useFakeTimers(); vi.spyOn(api, 'fleetClusters').mockResolvedValue(null as never); palette.items = []; });
+  beforeEach(() => { vi.restoreAllMocks(); resetCore(); vi.useFakeTimers(); vi.spyOn(api, 'fleetClusters').mockResolvedValue(null as never); vi.spyOn(api, 'deliverySteps').mockResolvedValue({ steps: [] } as never); palette.items = []; });
   afterEach(() => { vi.useRealTimers(); location.hash = ''; });
   it('brings the commands of the service whose page is open only while that service exists', async () => {
     vi.spyOn(api, 'fleetEntities').mockImplementation(async (p: Record<string, unknown> = {}) => ({ entities: p.name === 'orders' ? [{ key: 'service:orders', kind: 'service', label: 'orders' }] : [] }) as never);
@@ -201,7 +203,7 @@ describe('home data: the palette on a removed service\'s old page (cold test 4, 
 });
 
 describe('home data: the palette\'s backup commands (cold test 2, B4)', () => {
-  beforeEach(() => { vi.restoreAllMocks(); resetCore(); vi.useFakeTimers(); vi.spyOn(api, 'fleetClusters').mockResolvedValue(null as never); palette.items = []; });
+  beforeEach(() => { vi.restoreAllMocks(); resetCore(); vi.useFakeTimers(); vi.spyOn(api, 'fleetClusters').mockResolvedValue(null as never); vi.spyOn(api, 'deliverySteps').mockResolvedValue({ steps: [] } as never); palette.items = []; });
   // subscriptions keeps a backed-up postgresql database; edge-gateway stores nothing
   const fleet = () => {
     vi.spyOn(api, 'fleetEntities').mockImplementation(async (p: Record<string, unknown> = {}) => ({ entities:

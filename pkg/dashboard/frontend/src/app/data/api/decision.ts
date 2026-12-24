@@ -94,7 +94,8 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const dd = waiting ? dlvDone(key) : '';
   // where it is, in plain words: the step it waits at (or the Approve just given), the steps it passed, and a step still
   // ahead pending, never a green check (cold test 4, C2)
-  const here = st === 'done' ? 'runs here' : gone ? 'withdrawn' : st === 'failed' ? (s.outcome || 'failed').toLowerCase() : dd ? (dd === 'approved' ? 'your approval is on its way' : 'your rejection is on its way') : waiting ? (mayDecide ? 'waits for your approval' : 'waits for a person to approve') : (s.phase || 'moving').toLowerCase();
+  // RC10: with the step read, where it is reads the server's step sentence (StepEvaluation.next), never a word made here
+  const here = dd ? (dd === 'approved' ? 'your approval is on its way' : 'your rejection is on its way') : more.step ? more.step.next : st === 'done' ? 'runs here' : gone ? 'withdrawn' : st === 'failed' ? (s.outcome || 'failed').toLowerCase() : dd ? (dd === 'approved' ? 'your approval is on its way' : 'your rejection is on its way') : waiting ? (mayDecide ? 'waits for your approval' : 'waits for a person to approve') : (s.phase || 'moving').toLowerCase();
   // cold test 10 C10: a one-off operation (a restore, a backup, a restart) moves no version along a ladder: it has no
   // "Where is it now?" and its impact is its own target, never a promotion's
   const oneOff = !raise && !/\/(promote|rollback|override)$/.test(type);
@@ -112,7 +113,9 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // and results the Stage page lists too. A decision that moves no version (a trust, an adopt, a restore) waits at no
   // step: no step's gates apply to it (R10-12)
   const checks = d2 || (!rec.moves && !raise) ? [] : checksOf(more.step);
-  if (plan?.floor?.owners?.length) facts.push(['Approvals', `${(s.approvedTeams ?? []).length} of ${plural(plan.floor.owners.length, 'team')}: ${plan.floor.owners.join(', ')}`]);
+  // RC10: how many of the teams asked approved is the person gate's own reason on the server's step (1 of 2 teams; who is left)
+  const personGate = (more.step?.gates ?? []).find((g) => g.type === 'person');
+  if (plan?.floor?.owners?.length && personGate) facts.push(['Approvals', personGate.reason || personGate.rule]);
   // the promoter's own proposal reads as Pacto's, after the step before passed
   facts.push([d2 ? 'Asked by' : 'Proposed by', s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? (rec.kind === 'trust' ? 'Pacto, when a version arrived signed by an identity no publisher rule covers' : !rec.moves && !raise ? 'Pacto' : ((prev) => (prev ? `Pacto, once ${prev} passed its gates` : 'Pacto, when the version was published'))(lad?.path[(lad?.path.indexOf(where0) ?? 0) - 1])) : actorWord(`${op.spec.actor.user}${op.spec.onBehalfOf ? ' on behalf of ' + op.spec.onBehalfOf.user : ''}`)]);
   // what runs there by its version, and who put it there in words (r4 M12); the digest stays in Details and the Code view

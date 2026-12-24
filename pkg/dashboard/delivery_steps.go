@@ -441,6 +441,7 @@ type gateJudgement struct {
 	verdicts  []delivery.Verdict
 	approvals []StepApproval
 	owners    []string
+	approvedT []string // the teams whose approval is recorded, of owners
 	asked     bool // held before it applied: the change waits for a person whatever its gates say
 	judged    bool // a change or a plan is judged
 	env       string
@@ -456,6 +457,7 @@ func judgementOf(o *delivery.OperationObject, env, candidate string) gateJudgeme
 		}
 		j.owners = p.Floor.Owners
 	}
+	j.approvedT = o.Status.ApprovedTeams
 	for _, a := range o.Status.Approvals {
 		j.approvals = append(j.approvals, StepApproval{By: a.By, Decision: a.Decision, At: cmp.Or(a.AccessAt, a.AuthTime), Note: a.Note})
 	}
@@ -540,6 +542,11 @@ func gateResult(g SegmentGate, tv typedVerdicts, d decided, j gateJudgement) Ste
 // a person is asked now; false when neither says.
 func personResult(r *StepGateResult, d decided, j gateJudgement) bool {
 	switch {
+	case d.approved != nil && j.asked && len(j.owners) > 1 && len(j.approvedT) < len(j.owners):
+		// one team approved, another is still asked: the gate waits, saying how many of the teams approved and who is left
+		left := slices.DeleteFunc(slices.Clone(j.owners), func(t string) bool { return slices.Contains(j.approvedT, t) })
+		r.Result, r.By, r.At = StepWaiting, d.approved.By, d.approved.At
+		r.Reason = "Approved by " + d.approved.By + " (" + strconv.Itoa(len(j.approvedT)) + " of " + strconv.Itoa(len(j.owners)) + " teams); waits for a person" + teamsSaid(left)
 	case d.approved != nil:
 		r.Result, r.By, r.At, r.Reason = StepPass, d.approved.By, d.approved.At, "Approved by "+d.approved.By
 	case d.rejected != nil:

@@ -823,6 +823,8 @@ describe('Delivery pages', () => {
     const env = { ...ENV, environments: ENV.environments!.map((r) => (r.service === 'payments-service' && r.environment === 'prod' ? { ...r, level: 'auto-nonbreaking', frozen: true } : r)) };
     const S = stageOf('payments-service', 'prod', env as never, null);
     forget(); vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(env as never);
+    const pr = env.environments!.find((r) => r.service === 'payments-service' && r.environment === 'prod')!;
+    vi.spyOn(api, 'deliverySteps').mockResolvedValue({ steps: [{ ...pr, frozen: true, paused: false }] } as never);
     app = mount(ViewStage, { target: document.body, props: { S, route: route('/stages/payments-service/prod') } });
     await settle();
     const seg = [...document.querySelectorAll<HTMLButtonElement>('#st-auto [data-wa="pay-prod"] .segb')];
