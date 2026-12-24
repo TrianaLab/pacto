@@ -112,6 +112,10 @@ var httpBudgets = []httpBudget{
 	}},
 	{"delivery-steps", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/steps?service=" + url.QueryEscape(k.stage) }},
 	{"delivery-steps", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/steps?namespace=" + k.opNS + "&operation=" + k.op }},
+	// the fleet-wide step reads: Home's waits, pacto delivery steps --blocked and pacto_delivery_steps blocked (blocked), and
+	// the Delivery board's held chips (held)
+	{"delivery-steps", 1_000_000, 300, 900, func(scaleKeys) string { return "/api/delivery/steps?blocked=true" }},
+	{"delivery-steps", 1_000_000, 300, 900, func(scaleKeys) string { return "/api/delivery/steps?held=true" }},
 	{"delivery-progress", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/progress?namespace=" + k.ns + "&stage=" + k.stage }},
 	{"delivery-blame", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/blame?namespace=" + k.ns + "&stage=" + k.stage }},
 	{"delivery-undo", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/undo?namespace=" + k.opNS + "&name=" + k.op }},

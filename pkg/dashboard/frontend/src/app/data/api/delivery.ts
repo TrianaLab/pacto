@@ -7,7 +7,7 @@ import { operationName } from '../../kit/human.ts';
 import { markActed, unmarkActed, markSending, unmarkSending, sendingSaid, canvasHref } from '../attention.svelte.ts';
 export { sendingSaid };
 import { gateDim, gateWords, questionWords, type Check, type CheckCount } from '../verdict.ts';
-import { checksOf, readStepOf, stepKey, blockedFail, blockedDim, type StepEvaluation } from './steps.ts';
+import { checksOf, readStepOf, stepKey, stepOfStage, stepHoldSaid, blockedFail, blockedDim, type StepEvaluation } from './steps.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryProgress, type AuditPage, type ClusterJoinList } from '../../../lib/api.ts';
 import { W, signedSaid } from '../../kit/words.ts';
@@ -127,10 +127,10 @@ export function clusterLabels(j: ClusterJoinList | null): ClusterLabels {
 }
 // targetOf is one Stage row as the place it runs: held when frozen or failed, unknown when its hold is unknown. A row of the
 // dashboard's own cluster (no cluster named) runs on the hub when the clusters read names it, else in its namespace.
-export function targetOf(r: Row, L: ClusterLabels = null, hub = ''): Target {
+export function targetOf(r: Row, L: ClusterLabels = null, hub = '', held: readonly StepEvaluation[] = []): Target {
   const st: Target['st'] = r.heldUnknown ? 'unknown' : r.frozen || r.failed || r.paused ? 'held' : 'current';
-  // one colon at most (R9-39): the hold says itself, never "held: frozen by ana: why"
-  const why = r.frozen ? frozenWhy(r.frozenReason) : r.heldUnknown ? 'unknown: never counted as current' : r.failed ? 'its last change failed' : r.paused ? 'paused' : '';
+  // one colon at most (R9-39): the hold says itself, in the server's words (its step's next sentence, the held read)
+  const why = r.frozen || r.paused ? stepHoldSaid(stepOfStage(held, stepKey(r))) || (r.frozen ? 'frozen' : 'paused') : r.heldUnknown ? 'unknown: never counted as current' : r.failed ? 'its last change failed' : '';
   const pl = r.placement; const cl = r.cluster || hub; const labels = cl ? L?.get(cl) : undefined;
   return { name: cl || r.namespace, group: cl ? `cluster ${cl}` : `namespace ${r.namespace}`, st, why, ...(labels ? { labels } : {}), ...(pl ? { place: { provenance: pl.provenance, source: pl.source ?? '', evidence: pl.evidence ?? '', confirmedBy: pl.confirmedBy ?? '' } } : {}) };
 }
@@ -140,7 +140,7 @@ export { envOrder, envOrderOf, byEnvOrder } from './envOrder.ts';
 // The environment graph: every ladder's stations in order, then any environment no ladder passes through.
 // gateHolds: what each gate type holds now over every step, the server's figure (never summed here)
 export const gateHoldsOf = (env: Pick<Env, 'gateHolds'>): Record<string, number | 'unknown'> => Object.fromEntries((env.gateHolds ?? []).map((h) => [h.type, h.unknown ? 'unknown' as const : h.holds]));
-export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: Rung[]; ladders: Ladder[] } {
+export function graphOf(env: Env, L: ClusterLabels = null, hub = '', held: readonly StepEvaluation[] = []): { rungs: Rung[]; ladders: Ladder[] } {
   const ladders: Ladder[] = (env.ladders ?? []).map((l) => ({
     id: l.id, name: l.name, colour: l.colour, path: l.stations ?? [], services: l.services, provenance: l.provenance, source: l.source, gatesRead: !!env.gateBlocksRead,
     gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.rule), state: g.state, rule: g.rule, stages: g.stages, holds: g.holds, ...(g.block ? { block: g.block } : {}), ...(typeof g.platform === 'boolean' ? { platform: g.platform } : {}) }))])),
@@ -155,7 +155,7 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: R
     // one target per place, its worst state
     const byName = new Map<string, Target>();
     for (const r of rows.filter((x) => x.environment === id)) {
-      const t = targetOf(r, L, hub); const o = byName.get(t.name);
+      const t = targetOf(r, L, hub, held); const o = byName.get(t.name);
       if (!o || ORDER.indexOf(t.st) < ORDER.indexOf(o.st)) byName.set(t.name, t);
     }
     return {
@@ -327,50 +327,24 @@ export function heldToks(errored: Held[], rungs: Rung[], ladders: Ladder[], rows
 }
 
 // A frozen Stage of the caller's services holds whatever comes next (the inbox's frozen list): a held line in Needs you
-// that opens the Stage (why it is frozen and who froze it), and a held chip on the map.
-export function frozenOf(frozen: Row[]): NeedsYou[] {
+// that opens the Stage, saying the hold in the server's words (its step's next sentence, GET /api/delivery/steps?held=true)
+export function frozenOf(frozen: Row[], held: readonly StepEvaluation[] = []): NeedsYou[] {
   return frozen.map((r) => ({
     key: `frozen:${r.namespace}/${r.stage}`, title: `${r.service}${r.version ? ' ' + r.version : ''}: frozen in ${r.environment}`,
-    ev: frozenWhy(r.frozenReason), held: true, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, svc: r.service, acts: [],
+    ev: stepHoldSaid(stepOfStage(held, stepKey(r))) || 'nothing moves into it until a person unfreezes it', held: true, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, svc: r.service, acts: [],
   }));
 }
-// holdWhy (round 3 W10, W14): a Stage's frozen or paused reason in words, one rule for every surface. The promoter writes
-// '<operation>: frozen: <reason>' (pkg/delivery lifecycle.go); the operation's generated name reads as the operation
-// ('Freeze of payments'), an empty reason says none was given, and a reason a person wrote stays as written
-export function holdWhy(raw: string | null | undefined, word: 'frozen' | 'paused' = 'frozen'): string {
-  const t = (raw ?? '').trim();
-  if (!t) return `${word}, no reason given`;
-  // R6-05 (RC10): a freeze names the person who asked for it ("<op>: frozen by <person>: why"): the person is the actor
-  const m = t.match(/^([a-z0-9][a-z0-9.-]*-\d+(?:-[a-z-]+)?):\s*(?:(?:frozen|paused)(?: by ([^:\s]+))?:?\s*)?(.*)$/);
-  if (!m) return /^(frozen|paused)\b/i.test(t) ? t : `${word}: ${t}`;
-  const op = operationName(m[1]), who = m[2], why = m[3].trim();
-  return `${word} by ${who || (op === m[1] ? 'an operation' : op)}${why ? `: ${why}` : ', no reason given'}`;
-}
-const frozenWhy = (why?: string) => holdWhy(why, 'frozen');
-export function frozenToks(frozen: Row[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, Proposal>): Tok[] {
+// A Stage whose condition holds its step (paused, failed, frozen or on auto-hold: GET /api/delivery/steps?held=true): one held
+// chip per Stage that says the hold first, in the server's words (StepEvaluation.next), never a sentence written here. A
+// Stage another chip already stands for (a failed change's, taken) draws no second one.
+export function holdToks(steps: readonly StepEvaluation[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, Proposal>, taken: ReadonlySet<string> = new Set()): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
-  return frozen.flatMap((r): Tok[] => {
-    const k = idx.get(r.environment); if (k == null) return [];
-    const lad = ladders.find((l) => l.path.includes(r.environment));
-    return [{ id: `${r.service}@${r.version || r.stage}`, svc: r.service, ver: r.version ?? '', st: 'held', why: frozenWhy(r.frozenReason), k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(r.environment) : -1,
-      you: false, key: `frozen:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, pv: [['Why', `${frozenWhy(r.frozenReason)}; nothing promotes into it until it is unfrozen`], ['Stage', r.stage], ['Environment', r.environment]], ns: r.namespace, name: r.stage,
-      ...(lad ? reachOf(r.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
-  });
-}
-
-// A Stage whose promoter is down or degraded (the board row's paused, from the promoter heartbeat or the DeliveryPaused it
-// reported): a held chip on the map that says why first, and that what it shows is Unknown, never counted as passed
-// ("paused: promoter not seen").
-const mins = (at?: string) => { const t = at ? Date.parse(at) : NaN; return Number.isNaN(t) ? '' : ` for ${Math.max(1, Math.round((Date.now() - t) / 6e4))} minutes (as of ${localTime(t)})`; };
-export function pausedToks(rows: Row[], rungs: Rung[], ladders: Ladder[], proposals?: Map<string, Proposal>): Tok[] {
-  const idx = new Map(rungs.map((r, i) => [r.id, i]));
-  return rows.flatMap((r): Tok[] => {
-    const p = r.paused; const k = idx.get(r.environment); if (!p || k == null) return [];
-    const lad = ladders.find((l) => l.path.includes(r.environment));
-    const why = p.reason === 'PromoterNotSeen' ? `paused: Pacto in ${r.cluster || 'its cluster'} has not reported${mins(p.asOf)}` : holdWhy(p.message, 'paused');
-    return [{ id: `${r.service}@${r.version || r.stage}`, svc: r.service, ver: r.version ?? '', st: 'held', why, k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(r.environment) : -1,
-      you: false, key: `paused:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, pv: [['Why', `${p.message}; nothing is applied until Pacto in ${r.cluster || 'its cluster'} reports again`], ['Unknown', 'never counted as passed'], ...(r.frozen ? [['Frozen', frozenWhy(r.frozenReason)] as [string, string]] : []), ['Stage', r.stage], ['Environment', r.environment]], ns: r.namespace, name: r.stage,
-      ...(lad ? reachOf(r.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
+  return steps.flatMap((s): Tok[] => {
+    const k = idx.get(s.environment); if (k == null || !s.held || taken.has(`${s.namespace}/${s.stage}`)) return [];
+    const lad = ladders.find((l) => l.path.includes(s.environment));
+    return [{ id: `${s.service}@${s.running || s.stage}`, svc: s.service, ver: s.running ?? '', st: 'held', why: s.next, k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(s.environment) : -1,
+      you: false, key: `${s.condition}:${s.namespace}/${s.stage}`, href: `#/stages/${encodeURIComponent(s.service)}/${encodeURIComponent(s.environment)}`, pv: [['Why', s.next], ['Stage', s.stage], ['Environment', s.environment]], ns: s.namespace, name: s.stage,
+      ...(lad ? reachOf(s.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
 }
 
@@ -426,21 +400,21 @@ export function withAsk(toks: Tok[], held: Held[], ladders: Ladder[]): Tok[] {
     return { ...t, pv: [...ask, ...t.pv] };
   });
 }
-export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?: DeliveryInflight | null; autonomy?: DeliveryAutonomy | null; clusters?: ClusterJoinList | null; decl?: string; blocked?: Blocked[]; all?: Row[] } = {}): DlvModel {
+export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?: DeliveryInflight | null; autonomy?: DeliveryAutonomy | null; clusters?: ClusterJoinList | null; decl?: string; blocked?: Blocked[]; held?: StepEvaluation[]; all?: Row[] } = {}): DlvModel {
   const proposals = more.autonomy ? new Map((more.autonomy.stages ?? []).filter((s) => s.proposal?.level || s.proposal?.blockers?.length).map((s) => [`${s.namespace}/${s.stage}`, { level: s.proposal!.level ?? '', stops: (s.proposal!.blockers ?? []).map((b) => b.message || `${b.subject}: ${b.kind.replaceAll('-', ' ')}`) }])) : undefined;
   const fl = more.inflight;
-  const { rungs, ladders } = graphOf(env, clusterLabels(more.clusters ?? null), more.clusters?.hub?.name ?? '');
+  const { rungs, ladders } = graphOf(env, clusterLabels(more.clusters ?? null), more.clusters?.hub?.name ?? '', more.held ?? []);
   for (const m of env.moving ?? []) { envAt.set(opKey(m.namespace, m.name), m.environment); nsOf.set(m.name, m.namespace); }
   const mine = new Set(needsOf(inbox?.held ?? []).map((n) => n.key));
   ladderProposal = inbox?.ladder ?? undefined;
   const lad = ladderNeed(inbox?.ladder);
-  const needs = [...needsOf(inbox?.held ?? []), ...(lad ? [lad] : []), ...heldOf(inbox?.errored ?? []), ...frozenOf(inbox?.frozen ?? [])];
+  const needs = [...needsOf(inbox?.held ?? []), ...(lad ? [lad] : []), ...heldOf(inbox?.errored ?? []), ...frozenOf(inbox?.frozen ?? [], more.held ?? [])];
   return {
     asOf: env.asOf, completeness: env.completeness, flat: !ladders.length, rungs, ladders, temp: tempOf(env),
     gateHolds: gateHoldsOf(env),
     proposed: inbox?.ladder && !inbox.ladder.unread ? (inbox.ladder.proposal ?? []).map((r) => ({ name: r.name, source: r.source })) : [],
     seed: env.ladderSeed ?? null,
-    toks: [...withAsk(toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), inbox?.held ?? [], ladders), ...heldToks(inbox?.errored ?? [], rungs, ladders, env.environments ?? [], proposals), ...pausedToks(more.all ?? env.environments ?? [], rungs, ladders, proposals), ...frozenToks((inbox?.frozen ?? []).filter((r) => !r.paused && !(more.all ?? env.environments)?.some((x) => x.paused && x.namespace === r.namespace && x.stage === r.stage)), rungs, ladders, env.environments ?? [], proposals), ...blockedToks(more.blocked ?? [], rungs, ladders, env.environments ?? [], proposals)], movingTotal: env.movingTotal ?? 0, needs,
+    toks: [...withAsk(toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), inbox?.held ?? [], ladders), ...heldToks(inbox?.errored ?? [], rungs, ladders, env.environments ?? [], proposals), ...holdToks(more.held ?? [], rungs, ladders, env.environments ?? [], proposals, new Set((inbox?.errored ?? []).map((h) => `${h.namespace}/${h.stage}`))), ...blockedToks(more.blocked ?? [], rungs, ladders, env.environments ?? [], proposals)], movingTotal: env.movingTotal ?? 0, needs,
     pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, hub: env.pacto.hub ?? '', stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
     hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [], asked: askedOf(inbox?.asked ?? []),
     counts: fl ? { moving: fl.moving, atGate: fl.atGate, held: fl.held, needYou: fl.needYou } : null, decl: more.decl ?? '',
@@ -507,21 +481,22 @@ export const readRaw = (sq: ReturnType<typeof scopeQuery>) => { return cached(`d
   // the board pages its services, so the paused Stages and the production Stages are read over every service: a paused
   // Stage is drawn wherever it is. The production Stages whose candidate the plan refuses now are the server's one step
   // evaluation over every service (blocked), kept to the services this scope shows
-  const [pausedR, prodR, blockedR] = await Promise.all([settle(DLV_PART.paused, api.deliveryEnvironments({ ...sq, state: 'paused' }), missing), settle(DLV_PART.prod, api.deliveryEnvironments({ ...sq, tier: 'prod' }), missing), settle(DLV_PART.blocked, cached('dlv:steps:blocked', () => api.deliverySteps({ blocked: true })), missing)]);
+  const [pausedR, prodR, blockedR, heldR] = await Promise.all([settle(DLV_PART.paused, api.deliveryEnvironments({ ...sq, state: 'paused' }), missing), settle(DLV_PART.prod, api.deliveryEnvironments({ ...sq, tier: 'prod' }), missing), settle(DLV_PART.blocked, cached('dlv:steps:blocked', () => api.deliverySteps({ blocked: true })), missing), settle(DLV_PART.held, cached('dlv:steps:held', () => api.deliverySteps({ held: true })), missing)]);
   const seen = new Set((env.environments ?? []).map((r) => `${r.cluster ?? ''}/${r.namespace}/${r.stage}`));
   const extra = [...(pausedR?.environments ?? []), ...(prodR?.environments ?? [])].filter((r) => { const k = `${r.cluster ?? ''}/${r.namespace}/${r.stage}`; return !seen.has(k) && (seen.add(k), true); });
   const all = [...(env.environments ?? []), ...extra];
   const inScope = new Set(all.map((r) => r.service));
   const blocked: Blocked[] = (blockedR?.steps ?? []).filter((b) => inScope.has(b.service));
-  return { env, inbox, inflight, autonomy, clusters, decl, blocked, all, drafts, missing, complete: !missing.length };
+  const held = (heldR?.steps ?? []).filter((b) => inScope.has(b.service));
+  return { env, inbox, inflight, autonomy, clusters, decl, blocked, held, all, drafts, missing, complete: !missing.length };
 }); };
 // the parts of Delivery's read, as a notice names them
-export const DLV_PART = { inbox: 'the decisions waiting for a person', inflight: 'the changes on their way', autonomy: 'who may move changes on their own', clusters: 'the clusters', paused: 'the paused Stages', prod: 'the production Stages', blocked: 'the production Stages a plan refuses' } as const;
+export const DLV_PART = { inbox: 'the decisions waiting for a person', inflight: 'the changes on their way', autonomy: 'who may move changes on their own', clusters: 'the clusters', paused: 'the paused Stages', prod: 'the production Stages', blocked: 'the production Stages a plan refuses', held: 'the Stages a pause, a failure or a freeze holds' } as const;
 export const readModel = async (scoped = false) => {
-  const { env, inbox, inflight, autonomy, clusters, decl, blocked, all, drafts, missing } = await readRaw(scoped ? scopeQuery() : {});
+  const { env, inbox, inflight, autonomy, clusters, decl, blocked, held: heldSteps, all, drafts, missing } = await readRaw(scoped ? scopeQuery() : {});
   setHeld(inbox?.held ?? []);
   // the pending agent drafts follow the decisions: each waits for a person to review and sign it
-  const m = modelOf(env, inbox, { inflight, autonomy, clusters, decl, blocked, all });
+  const m = modelOf(env, inbox, { inflight, autonomy, clusters, decl, blocked, held: heldSteps, all });
   last = needsYou({ ...m, needs: [...m.needs, ...draftNeeds(drafts)], asked: [...m.asked, ...draftAsked(drafts, session.data?.user ?? '')] });
   leftBoard(last, all);
   return { model: last, inbox, env, missing };
@@ -687,7 +662,7 @@ export type StageM = {
   svc: string; env: string; asOf: string; completeness: string; running: string; tone: string; headline: string;
   // frozen: a person froze the Stage (nothing promotes into it until Unfreeze); null when Pacto reads no Stage
   frozen: boolean | null;
-  // frozenWhy: the freeze's reason as the Stage records it (holdWhy words it), empty when it is not frozen
+  // frozenWhy: the freeze's reason as the Stage records it, empty when it is not frozen
   frozenWhy: string;
   // paused: why the Stage's promoter reports it paused (it cannot see the applier or the registry, so nothing applies);
   // '' when it is not (round 3 W14/W21, RC10: every hold carries its reason and what releases it)

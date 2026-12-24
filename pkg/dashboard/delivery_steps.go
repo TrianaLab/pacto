@@ -46,6 +46,7 @@ type StepGateResult struct {
 	By       string `json:"by,omitempty" doc:"Who approved, rejected or accepted it"`
 	At       string `json:"at,omitempty" doc:"When they decided (RFC 3339)"`
 	After    bool   `json:"after,omitempty" doc:"It judges the release after it lands (the step's verify and soak gates): a gate list on the way in leaves it out unless it failed, could not tell or was accepted"`
+	In       bool   `json:"in" doc:"A gate list on the way in shows it: every gate but one judged after release that passed or has not run (counts.in counts these)"`
 }
 
 // StepApproval is one decision recorded on the candidate's change.
@@ -68,6 +69,8 @@ type StepCounts struct {
 	NotRun   int `json:"notRun"`
 	Platform int `json:"platform" doc:"Of Total, the gates the platform map names"`
 	After    int `json:"after" doc:"Of Total, the gates judged after release"`
+	In       int `json:"in" doc:"Of Total, the gates a list on the way in shows (each gate's in): the figure a step's gate chip says"`
+	InPlat   int `json:"inPlatform" doc:"Of In, the gates the platform map names"`
 }
 
 // StepEvaluation is the step into one Stage and its candidate.
@@ -86,6 +89,7 @@ type StepEvaluation struct {
 	Condition   string             `json:"condition" enum:"paused,failed,frozen,autohold,waiting,unverified,empty,verified" doc:"The one state the Stage is counted in on the board (counts.byEnvironment, the state filter, MCP): the same evaluation, so state leads with it"`
 	State       string             `json:"state" enum:"paused,failed,frozen,autohold,waiting,failing,unknown,moving,verifying,clear,idle" doc:"paused, failed, frozen, autohold or waiting: the Stage's condition, said first (failed: its running version failed; autohold: the promoter held it); waiting: a person decides now; failing: a gate fails; unknown: a gate's verdict is Unknown; moving or verifying: the change is on its way; clear: the running version landed through every gate; idle: nothing has moved here"`
 	Hold        *StepHold          `json:"hold,omitempty"`
+	Held        bool               `json:"held" doc:"The Stage's condition holds the step (paused, failed, frozen, on auto-hold or waiting for a person): next says the hold first"`
 	Gates       []StepGateResult   `json:"gates"`
 	Counts      StepCounts         `json:"counts"`
 	Approvals   []StepApproval     `json:"approvals"`
@@ -102,6 +106,7 @@ type stepsInput struct {
 	Namespace   string `query:"namespace" doc:"With operation: the namespace of the change to judge"`
 	Operation   string `query:"operation" doc:"Judge the step of this change, whatever its state (a decision page)"`
 	Blocked     bool   `query:"blocked" doc:"With no service and no operation: every step into a prod Stage whose newest candidate nothing proposed yet and whose gates fail now (the promoter's plan refuses it), over every service you may read"`
+	Held        bool   `query:"held" doc:"With no service and no operation: every step whose Stage is paused, failed, frozen or on auto-hold, over every service you may read (the Delivery board's held chips, in next's words)"`
 }
 
 type stepsOutput struct {
@@ -121,8 +126,8 @@ func (s *Server) registerSteps(api huma.API) {
 }
 
 func (s *Server) deliverySteps(ctx context.Context, in *stepsInput) (*stepsOutput, error) {
-	if in.Service == "" && in.Operation == "" && !in.Blocked {
-		return nil, huma.Error400BadRequest("service, operation or blocked is required")
+	if in.Service == "" && in.Operation == "" && !in.Blocked && !in.Held {
+		return nil, huma.Error400BadRequest("service, operation, blocked or held is required")
 	}
 	api, err := s.deliveryFor(ctx)
 	if err != nil {
@@ -139,6 +144,17 @@ func (s *Server) deliverySteps(ctx context.Context, in *stepsInput) (*stepsOutpu
 	out := &stepsOutput{}
 	out.Body.Listing, out.Body.Steps = l, []StepEvaluation{}
 	sc := stepsCtx{api: api, caller: caller, stages: stages, ops: ops, f: f, byKey: delivery.StagesByName(stages), listing: &out.Body.Listing}
+	if in.Service == "" && in.Operation == "" && in.Held {
+		paused := pausesOf(ctx, api, &out.Body.Listing, stages)
+		for _, service := range heldServices(stages, heldByStage(ops), paused) {
+			for _, ev := range s.serviceSteps(ctx, sc, nil, service, "") {
+				if holdingConditions[ev.Condition] && ev.Condition != "waiting" {
+					out.Body.Steps = append(out.Body.Steps, ev)
+				}
+			}
+		}
+		return out, nil
+	}
 	if in.Service == "" && in.Operation == "" {
 		for _, service := range blockedServices(stages, ops) {
 			for _, ev := range s.serviceSteps(ctx, sc, nil, service, "") {
@@ -190,6 +206,23 @@ func blockedServices(stages []delivery.StageObject, ops []delivery.OperationObje
 	return slices.Compact(out)
 }
 
+// holdingConditions are the Stage conditions that hold a step: next says them
+// first and the step is held.
+var holdingConditions = map[string]bool{"paused": true, "failed": true, "frozen": true, "autohold": true, "waiting": true}
+
+// heldServices are the services with a Stage that is paused, failed, frozen or
+// on auto-hold (the held read), from one pause read over every Stage.
+func heldServices(stages []delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused) []string {
+	var out []string
+	for _, st := range stages {
+		if c := stageState(st, held, paused); holdingConditions[c] && c != "waiting" {
+			out = append(out, st.Spec.Service.Name)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 // serviceSteps evaluates the steps of service (in env, "" for every one), or
 // of the judged change's Stage, in path order.
 func (s *Server) serviceSteps(ctx context.Context, sc stepsCtx, judged *delivery.OperationObject, service, env string) []StepEvaluation {
@@ -223,6 +256,7 @@ func (s *Server) serviceSteps(ctx context.Context, sc stepsCtx, judged *delivery
 		ev := evaluateStep(stepIn{st: st, op: op, plan: plan, hold: stepHold(st, paused[k]), ladders: ladders, upstream: upstreamEnv(st, sc.byKey), read: read})
 		ev.Counts = countStep(ev.Gates)
 		ev.Condition = stageState(*st, held, paused)
+		ev.Held = holdingConditions[ev.Condition]
 		ev.Waits = waitsOf(ev, op, heldOps[k])
 		ev.State, ev.Next = stepState(ev, op != nil && op.Status.Phase == delivery.PhaseHeld)
 		approveOn(ctx, &ev, op, caller, access(""))
@@ -660,7 +694,15 @@ func stepOnLadder(ladders []DeliveryLadder, env, upstream string) ([]string, str
 // countStep counts gates by result.
 func countStep(gs []StepGateResult) StepCounts {
 	c := StepCounts{Total: len(gs)}
-	for _, g := range gs {
+	for i := range gs {
+		g := &gs[i]
+		g.In = !g.After || g.Result == StepFail || g.Result == StepUnknown || g.Result == StepAccepted
+		if g.In {
+			c.In++
+			if g.Platform {
+				c.InPlat++
+			}
+		}
 		if g.Platform {
 			c.Platform++
 		}

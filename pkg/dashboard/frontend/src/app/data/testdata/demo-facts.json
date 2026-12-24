@@ -2,7 +2,7 @@
  "affected": {
   "query": "CVE-2026-48213",
   "kind": "vulnerability",
-  "asOf": "2026-12-24T19:21:24Z",
+  "asOf": "2026-12-24T20:26:02Z",
   "completeness": "partial",
   "summary": {
    "affected": 6,
@@ -121,7 +121,7 @@
       }
      ]
     },
-    "lastScan": "2026-12-24T16:21:24Z",
+    "lastScan": "2026-12-24T17:26:02Z",
     "scanner": "grype 0.84.0"
    },
    {
@@ -161,7 +161,7 @@
       }
      ]
     },
-    "lastScan": "2026-12-24T12:21:24Z",
+    "lastScan": "2026-12-24T13:26:02Z",
     "scanner": "grype 0.84.0"
    },
    {
@@ -201,7 +201,7 @@
       }
      ]
     },
-    "lastScan": "2026-12-24T12:21:24Z",
+    "lastScan": "2026-12-24T13:26:02Z",
     "scanner": "grype 0.84.0"
    },
    {
@@ -241,7 +241,7 @@
       }
      ]
     },
-    "lastScan": "2026-12-24T15:21:24Z",
+    "lastScan": "2026-12-24T16:26:02Z",
     "scanner": "grype 0.84.0"
    },
    {
@@ -275,7 +275,7 @@
       }
      ]
     },
-    "lastScan": "2026-12-24T16:21:24Z",
+    "lastScan": "2026-12-24T17:26:02Z",
     "scanner": "grype 0.84.0"
    },
    {
@@ -309,7 +309,7 @@
       }
      ]
     },
-    "lastScan": "2026-12-24T12:21:24Z",
+    "lastScan": "2026-12-24T13:26:02Z",
     "scanner": "grype 0.84.0"
    },
    {
@@ -825,9 +825,9 @@
     "service": "checkout-web",
     "serviceKey": "checkout-web",
     "revision": {
-     "key": "checkout-web@sha256:ac01d681bbda8b128bc2b18a40dbc30b4b746cc18c66c46718c7bf3a90ce42eb",
+     "key": "checkout-web@sha256:92daa185d1fddfae85d73224d2df78c369db89a759f018f2fb103297b8900e0a",
      "version": "0.9.0",
-     "digest": "sha256:ac01d681bbda8b128bc2b18a40dbc30b4b746cc18c66c46718c7bf3a90ce42eb"
+     "digest": "sha256:92daa185d1fddfae85d73224d2df78c369db89a759f018f2fb103297b8900e0a"
     },
     "status": "unknown",
     "reason": "noSbom",
@@ -1623,21 +1623,21 @@
     }
    }
   ],
-  "nextCursor": "eyJ2IjoxLCJzIjoic2hhMjU2OjkzYjQ4M2ViYWFhNWI0MGNiOWQ5MDZjNjY5ZWQzMTdlNGYzYjY3OWVjOGJhNzk4OWM2MjA4NzFiOTJkMTgwMzQiLCJvIjo1MCwicSI6ImIwNGFlNmE3ZjQzOTljNjgzYzZlZTNhYTVmMTE3MmQ3ZjIwZmJjZTE1ZTkyYjdjZGY5ODFjYWRmMDM1MjZhN2YifQ"
+  "nextCursor": "eyJ2IjoxLCJzIjoic2hhMjU2OjkyYzFlMzI3N2NjZjI4ODlkZGFmZTkxMjliMzJkMzBkMDk2YzZlYWFiNzcxNWU1OTMwMTAyMDk1ODAzMTY2OGIiLCJvIjo1MCwicSI6ImIwNGFlNmE3ZjQzOTljNjgzYzZlZTNhYTVmMTE3MmQ3ZjIwZmJjZTE1ZTkyYjdjZGY5ODFjYWRmMDM1MjZhN2YifQ"
  },
  "attention": {
   "meta": {
    "schemaVersion": "pacto.dev/fleet-product/v1",
-   "snapshotId": "sha256:dd6268301e1ae19bbbaf9f28767091c7595e40e76d96bfc3cd4c9ff9aff2478d",
-   "asOf": "2026-12-24T19:21:24Z",
+   "snapshotId": "sha256:0989949ed6791c4894603e41bc050ffd33616457b66f160293292ce8176b1a87",
+   "asOf": "2026-12-24T20:26:02Z",
    "completeness": "partial",
    "sources": [
     {
      "id": "acme-billing-codeowners",
      "kind": "repository",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 0,
      "advisory": true
@@ -1646,8 +1646,8 @@
      "id": "backstage-catalog",
      "kind": "backstage-catalog",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 0,
      "advisory": true
@@ -1656,8 +1656,8 @@
      "id": "catalog-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
      "kind": "backstage-catalog",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:19:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:24:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 0,
      "cluster": {
@@ -1670,8 +1670,8 @@
      "id": "catalog-registry",
      "kind": "oci",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 61,
      "targetCount": 0
     },
@@ -1679,8 +1679,8 @@
      "id": "cluster-detection",
      "kind": "detection",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 6,
      "targetCount": 0,
      "inferredCount": 6,
@@ -1690,8 +1690,8 @@
      "id": "detected-jaeger",
      "kind": "traces",
      "status": "partial",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 0,
      "advisory": true,
@@ -1705,8 +1705,8 @@
      "id": "detected-service-graph",
      "kind": "traces",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 0,
      "advisory": true,
@@ -1720,7 +1720,7 @@
      "id": "edge-cluster",
      "kind": "observation",
      "status": "unavailable",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "error": {
       "code": "SOURCE_UNAVAILABLE",
       "message": "edge cluster unreachable"
@@ -1732,8 +1732,8 @@
      "id": "egress-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
      "kind": "observation",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:19:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:24:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 0,
      "cluster": {
@@ -1746,8 +1746,8 @@
      "id": "evidence-server",
      "kind": "evidence-http",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 1,
      "targetCount": 1,
      "inferredCount": 1,
@@ -1761,8 +1761,8 @@
      "id": "k8s-prod-eu",
      "kind": "kubernetes",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 3,
      "cluster": {
@@ -1775,8 +1775,8 @@
      "id": "k8s-prod-us",
      "kind": "kubernetes",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 1,
      "cluster": {
@@ -1789,8 +1789,8 @@
      "id": "k8s-production",
      "kind": "kubernetes",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 155,
      "cluster": {
@@ -1803,8 +1803,8 @@
      "id": "k8s-production-linked",
      "kind": "kubernetes-linked",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 2,
      "cluster": {
@@ -1817,8 +1817,8 @@
      "id": "k8s-production-mesh",
      "kind": "mesh",
      "status": "partial",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 0,
      "namespaces": [
@@ -1873,8 +1873,8 @@
      "id": "k8s-production-workloads",
      "kind": "kubernetes-workloads",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 0,
      "inferredCount": 7,
@@ -1888,8 +1888,8 @@
      "id": "local",
      "kind": "local",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 155,
      "targetCount": 0
     },
@@ -1897,8 +1897,8 @@
      "id": "mesh-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
      "kind": "mesh",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:19:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:24:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 0,
      "cluster": {
@@ -1911,8 +1911,8 @@
      "id": "opencost:eu-prod",
      "kind": "opencost",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 0,
      "advisory": true
@@ -1921,8 +1921,8 @@
      "id": "opencost:us-staging",
      "kind": "opencost",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 0,
      "advisory": true
@@ -1931,8 +1931,8 @@
      "id": "otel-prod-eu",
      "kind": "traces",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 0,
      "cluster": {
@@ -1945,7 +1945,7 @@
      "id": "otel-prod-us",
      "kind": "traces",
      "status": "unavailable",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "error": {
       "code": "SOURCE_UNAVAILABLE",
       "message": "the trace collector in us-east is unreachable"
@@ -1962,8 +1962,8 @@
      "id": "otel-traces",
      "kind": "observation",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 2,
      "cluster": {
@@ -1976,8 +1976,8 @@
      "id": "otlp-receiver",
      "kind": "otlp-receiver",
      "status": "partial",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 0,
      "advisory": true,
@@ -1992,8 +1992,8 @@
      "id": "pacto-installation:labs",
      "kind": "pacto-installation",
      "status": "unavailable",
-     "lastSuccessfulSync": "2026-12-24T19:07:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:12:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "error": {
       "code": "INSTALLATION_UNREAD",
       "message": "installation labs did not answer: dial tcp: i/o timeout"
@@ -2005,8 +2005,8 @@
      "id": "pacto-installation:retail",
      "kind": "pacto-installation",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 0
     },
@@ -2014,8 +2014,8 @@
      "id": "partner-registry",
      "kind": "oci",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 4,
      "targetCount": 0
     },
@@ -2023,8 +2023,8 @@
      "id": "registry-mirror",
      "kind": "oci",
      "status": "partial",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 4,
      "targetCount": 0
     },
@@ -2032,8 +2032,8 @@
      "id": "story-registry",
      "kind": "oci",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 14,
      "targetCount": 0
     },
@@ -2041,8 +2041,8 @@
      "id": "targets-5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58",
      "kind": "target-snapshot",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:18:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:23:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 2,
      "ref": "demo.pacto.local/pacto-targets@sha256:fd691bb1603c008da7ba0163a416d393635daa9846e668608d3e5bbad5ac20f7",
@@ -2062,8 +2062,8 @@
      "id": "targets-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
      "kind": "target-snapshot",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:19:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:24:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 12,
      "ref": "demo.pacto.local/pacto-targets@sha256:4be1a9c07d3f5e2b8a61c9d4f0e7b3a25c8d1f6e9b0a4c7d2e5f8a1b3c6d9e0f",
@@ -2078,8 +2078,8 @@
      "id": "targets-c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
      "kind": "target-snapshot",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:12:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:17:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 10,
      "ref": "demo.pacto.local/pacto-targets@sha256:7d2c5e8f1a4b9c0d3e6f2a5b8c1d4e7f0a3b6c9d2e5f8a1b4c7d0e3f6a9b2c5d",
@@ -2094,8 +2094,8 @@
      "id": "teams-registry",
      "kind": "oci",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:21:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:26:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 176,
      "targetCount": 0
     },
@@ -2103,8 +2103,8 @@
      "id": "traces-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
      "kind": "traces",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:19:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:24:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 0,
      "cluster": {
@@ -2117,8 +2117,8 @@
      "id": "workloads-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
      "kind": "kubernetes-workloads",
      "status": "available",
-     "lastSuccessfulSync": "2026-12-24T19:19:24Z",
-     "observedAt": "2026-12-24T19:21:24Z",
+     "lastSuccessfulSync": "2026-12-24T20:24:02Z",
+     "observedAt": "2026-12-24T20:26:02Z",
      "revisionCount": 0,
      "targetCount": 0,
      "cluster": {
@@ -2249,7 +2249,7 @@
      "nameSource": "context",
      "status": "available",
      "targets": 3,
-     "asOf": "2026-12-24T19:21:24Z"
+     "asOf": "2026-12-24T20:26:02Z"
     },
     {
      "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
@@ -2257,7 +2257,7 @@
      "nameSource": "context",
      "status": "partial",
      "targets": 158,
-     "asOf": "2026-12-24T19:21:24Z"
+     "asOf": "2026-12-24T20:26:02Z"
     },
     {
      "id": "5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58",
@@ -2265,7 +2265,7 @@
      "nameSource": "approval",
      "status": "available",
      "targets": 2,
-     "asOf": "2026-12-24T19:18:24Z",
+     "asOf": "2026-12-24T20:23:02Z",
      "producedBy": {
       "name": "pr-482",
       "offering": "environment-vcluster",
@@ -2278,7 +2278,7 @@
      "nameSource": "context",
      "status": "unavailable",
      "targets": 1,
-     "asOf": "2026-12-24T19:21:24Z"
+     "asOf": "2026-12-24T20:26:02Z"
     },
     {
      "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
@@ -2288,7 +2288,7 @@
      "targets": 12,
      "link": {
       "channel": "live",
-      "since": "2026-12-24T16:21:24Z",
+      "since": "2026-12-24T17:26:02Z",
       "issuers": [
        {
         "issuer": "https://login.northwind.example/realms/production-engineering/protocol/openid-connect",
@@ -2296,7 +2296,7 @@
        }
       ]
      },
-     "asOf": "2026-12-24T19:19:24Z"
+     "asOf": "2026-12-24T20:24:02Z"
     },
     {
      "id": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
@@ -2306,18 +2306,18 @@
      "targets": 10,
      "link": {
       "channel": "down",
-      "since": "2026-12-24T19:12:24Z",
+      "since": "2026-12-24T20:17:02Z",
       "issuers": [
        {
         "issuer": "https://login.northwind.example/realms/production-engineering/protocol/openid-connect",
         "model": "group-mapping",
         "mappedBy": "oidc:alice@example.com",
-        "mappedAt": "2026-12-22T19:21:24Z",
+        "mappedAt": "2026-12-22T20:26:02Z",
         "mapping": "platform-engineers=pacto-readers"
        }
       ]
      },
-     "asOf": "2026-12-24T19:12:24Z"
+     "asOf": "2026-12-24T20:17:02Z"
     }
    ]
   },
@@ -2464,7 +2464,7 @@
      "businessDomain": "commerce",
      "parentService": "catalog-service",
      "version": "1.3.0",
-     "fetchedAt": "2026-12-17T19:21:24Z",
+     "fetchedAt": "2026-12-17T20:26:02Z",
      "href": "/fleet/revisions/catalog-service@sha256:32b570087a9cd70b16772e9cb5d3cbc1a6aea6fc31b1c021d9d848c10424b518"
     }
    },
@@ -2492,7 +2492,7 @@
      "status": "Invalid",
      "parentService": "returns-service",
      "version": "1.2.0",
-     "fetchedAt": "2026-12-17T19:21:24Z",
+     "fetchedAt": "2026-12-17T20:26:02Z",
      "href": "/fleet/revisions/returns-service@sha256:d9a7d6696caf13442716ecfcd7c2c5bc0e9491236b974871fd3a3adb065f791f"
     }
    },
@@ -2519,7 +2519,7 @@
      "status": "Invalid",
      "parentService": "storefront-web",
      "version": "1.2.0",
-     "fetchedAt": "2026-11-26T19:21:24Z",
+     "fetchedAt": "2026-11-26T20:26:02Z",
      "href": "/fleet/revisions/storefront-web@sha256:f3ba48ff3bff8b744467c06652fc53688e8327ca793695c1a1c8ac78ac9c70f7"
     }
    },
@@ -2547,7 +2547,7 @@
      "businessDomain": "commerce",
      "parentService": "storefront-web",
      "version": "1.2.1",
-     "fetchedAt": "2026-12-03T19:21:24Z",
+     "fetchedAt": "2026-12-03T20:26:02Z",
      "href": "/fleet/revisions/storefront-web@sha256:0e87485f5e6d3976dc23fac007d577a12d38b04cb62e794050cc3d8de0029ddf"
     }
    },
@@ -2575,7 +2575,7 @@
      "businessDomain": "commerce",
      "parentService": "storefront-web",
      "version": "1.3.0",
-     "fetchedAt": "2026-12-10T19:21:24Z",
+     "fetchedAt": "2026-12-10T20:26:02Z",
      "href": "/fleet/revisions/storefront-web@sha256:187233f3cc2bc9b89fb4ac8f81bdd9d9c7e9160d5bdfb035ed00bfe61d16f248"
     }
    },
@@ -2603,7 +2603,7 @@
      "businessDomain": "commerce",
      "parentService": "storefront-web",
      "version": "1.3.1",
-     "fetchedAt": "2026-12-17T19:21:24Z",
+     "fetchedAt": "2026-12-17T20:26:02Z",
      "href": "/fleet/revisions/storefront-web@sha256:e158881acc0c074b6139db8899e7779bbb744677103d0996063d618320927ac6"
     }
    },
@@ -2631,7 +2631,7 @@
      "status": "Invalid",
      "parentService": "warehouse-scanner",
      "version": "1.1.0",
-     "fetchedAt": "2026-12-17T19:21:24Z",
+     "fetchedAt": "2026-12-17T20:26:02Z",
      "href": "/fleet/revisions/warehouse-scanner@sha256:25bf940d0fa74169a1f4de56adaed920da512ece5524cf0f66fab0900e1ca023"
     }
    },

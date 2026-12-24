@@ -12,7 +12,7 @@ import Missing from '../kit/Missing.svelte';
 
 const spy = (op: keyof typeof api) => vi.spyOn(api as unknown as Record<string, () => unknown>, op) as unknown as MockInstance<(...a: unknown[]) => unknown>;
 // each part of Delivery's read and the one SDK call it reads
-const PART_OP: Record<keyof typeof DLV_PART, keyof typeof api> = { inbox: 'deliveryInbox', inflight: 'deliveryInflight', autonomy: 'deliveryAutonomy', clusters: 'fleetClusters', paused: 'deliveryEnvironments', prod: 'deliveryEnvironments', blocked: 'deliverySteps' };
+const PART_OP: Record<keyof typeof DLV_PART, keyof typeof api> = { inbox: 'deliveryInbox', inflight: 'deliveryInflight', autonomy: 'deliveryAutonomy', clusters: 'fleetClusters', paused: 'deliveryEnvironments', prod: 'deliveryEnvironments', blocked: 'deliverySteps', held: 'deliverySteps' };
 
 describe('a read names what it could not read (S4)', () => {
   beforeEach(() => {

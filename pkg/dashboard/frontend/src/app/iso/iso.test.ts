@@ -141,7 +141,7 @@ describe('the scenes on real data', () => {
   const dlv: ServiceModel['dlv'] = { ladder: { id: 'l', name: 'default', path: ['dev', 'staging', 'prod'], gates: { 'staging>prod': [{ type: 'approval', label: 'approval', state: 'holding', rule: '', stages: 1 }], 'dev>staging': [{ type: 'readiness', label: 'readiness', state: 'clear', rule: '', stages: 1 }] } },
     rows: [{ env: 'prod', cluster: 'eu', ver: '1.1.0' }, { env: 'dev', cluster: 'this cluster', ver: '' }, { env: 'staging', cluster: 'eu', state: 'waiting', ver: '1.2.0' }], from: 'stages', why: '',
     // each step's gates as the server evaluates them (GET /api/delivery/steps): the drawing reads these, never the ladder's
-    steps: [{ environment: 'staging', gates: [{ type: 'readiness', rule: '', result: 'pass', platform: true }], counts: { total: 1, platform: 1 } }, { environment: 'prod', gates: [{ type: 'person', rule: '', result: 'waiting', platform: true }], counts: { total: 1, platform: 1 } }] as never };
+    steps: [{ environment: 'staging', gates: [{ type: 'readiness', rule: '', in: true, result: 'pass', platform: true }], counts: { total: 1, platform: 1, in: 1, inPlatform: 1 } }, { environment: 'prod', gates: [{ type: 'person', rule: '', in: true, result: 'waiting', platform: true }], counts: { total: 1, platform: 1, in: 1, inPlatform: 1 } }] as never };
   it('orders the rungs by the ladder, gates each step from the read and stands now where the version runs', () => {
     const t = (env: string, version: string) => ({ key: 'k/' + env, name: 'w-' + env, cluster: 'eu', ns: 'n', state: 'ok', comp: 'Compliant', env, version, match: 'exact', findings: 0, first: '' });
     const d = deliveryRungs(svc({ dlv, targets: [t('staging', '1.2.0'), t('prod', '1.1.0')] }))!;
@@ -771,7 +771,7 @@ describe('one drawn object per model entity', () => {
   };
   const gs = [{ type: 'readiness', label: 'readiness', state: 'clear', rule: '', stages: 1 }, { type: 'approval', label: 'approval', state: 'clear', rule: '', stages: 1 }] as never;
   // the step into prod as the server evaluates it (GET /api/delivery/steps): the drawing reads its gates, never the ladder's
-  const PROD = { environment: 'prod', gates: [{ type: 'readiness', rule: '', result: 'pass', platform: true }, { type: 'person', rule: '', result: 'waiting', platform: true }], counts: { total: 2, platform: 2 } } as unknown as StepEvaluation;
+  const PROD = { environment: 'prod', gates: [{ type: 'readiness', rule: '', in: true, result: 'pass', platform: true }, { type: 'person', rule: '', in: true, result: 'waiting', platform: true }], counts: { total: 2, platform: 2, in: 2, inPlatform: 2 } } as unknown as StepEvaluation;
   it('merges a Stage that names no cluster with the one cluster its targets run on, and says what happens in one sentence', () => {
     const m = hubSvc({ 'test>prod': gs }); const d = deliveryRungs(m, { targets: m.targets })!;
     expect(d.rungs.map((r) => r.clusters!.map((c) => c.name))).toEqual([['hub-eu-west'], ['hub-eu-west']]);

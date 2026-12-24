@@ -15595,6 +15595,16 @@ export interface components {
             after: number;
             /** Format: int64 */
             fail: number;
+            /**
+             * Format: int64
+             * @description Of Total, the gates a list on the way in shows (each gate's in): the figure a step's gate chip says
+             */
+            in: number;
+            /**
+             * Format: int64
+             * @description Of In, the gates the platform map names
+             */
+            inPlatform: number;
             /** Format: int64 */
             notRun: number;
             /** Format: int64 */
@@ -15628,6 +15638,8 @@ export interface components {
             /** @description The environment versions come from; empty on the ladder's first rung */
             from?: string;
             gates: components["schemas"]["StepGateResult"][] | null;
+            /** @description The Stage's condition holds the step (paused, failed, frozen, on auto-hold or waiting for a person): next says the hold first */
+            held: boolean;
             hold?: components["schemas"]["StepHold"];
             namespace: string;
             /** @description What the next promotion into the environment waits for, in one sentence */
@@ -15664,6 +15676,8 @@ export interface components {
             by?: string;
             /** @description Why the check could not complete a call, kept beside its reason */
             cause?: string;
+            /** @description A gate list on the way in shows it: every gate but one judged after release that passed or has not run (counts.in counts these) */
+            in: boolean;
             /** @description The verdict's own gate, for a check the step draws no gate for (a provider the Stage names) */
             name?: string;
             /** @description The platform map names it; false is a gate only the Stage's own delivery declaration adds */
@@ -18753,6 +18767,8 @@ export interface operations {
                 operation?: string;
                 /** @description With no service and no operation: every step into a prod Stage whose newest candidate nothing proposed yet and whose gates fail now (the promoter's plan refuses it), over every service you may read */
                 blocked?: boolean;
+                /** @description With no service and no operation: every step whose Stage is paused, failed, frozen or on auto-hold, over every service you may read (the Delivery board's held chips, in next's words) */
+                held?: boolean;
             };
             header?: never;
             path?: never;

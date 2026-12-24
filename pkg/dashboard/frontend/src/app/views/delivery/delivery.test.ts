@@ -59,7 +59,7 @@ describe('the Delivery data layer', () => {
     const M = modelOf(ENV, { ...INBOX, frozen: fr } as never);
     expect(M.toks.find((t) => t.st === 'waiting')!.pv.slice(0, 3).map((p) => p[0])).toEqual(['Consumers', 'Readiness', 'Waiting for']);
     expect(M.toks.find((t) => t.st === 'waiting')!.pv[0][1]).toBe('orders-service');
-    expect(M.toks.filter((t) => t.st === 'held').map((t) => [t.svc, M.rungs[t.k].id])).toEqual([['orders-service', 'prod']]);
+    // the held chip is the server's held step (data/api/delivery.test.ts, on the demo server's answers), never the inbox row
     expect(frozenOf(fr)).toEqual([expect.objectContaining({ held: true, title: 'orders-service 2.0.0: frozen in prod', href: '#/stages/orders-service/prod', acts: [] })]);
     expect(M.needs.at(-1)!.held).toBe(true);
   });
@@ -377,7 +377,7 @@ const OPO = {
 // the step the server evaluates for OP (GET /api/delivery/steps): the decision page, its dialog and the Stage read it
 const STEP = { namespace: 'pay', stage: 'payments', service: 'payments-service', environment: 'prod', operation: 'payments-promote-2', candidate: '1.5.0', condition: 'waiting', waits: '1.5.0', state: 'waiting', approve: true,
   next: '1.5.0 waits for a person to approve it into prod.', path: ['dev', 'staging', 'prod'], approvals: [], counts: { total: 3, pass: 0, fail: 0, unknown: 2, waiting: 1, accepted: 0, notRun: 0, platform: 0, after: 0 },
-  gates: [{ type: 'impact', rule: 'No consumer breaks', result: 'unknown', reason: 'Pacto could not tell', platform: false }, { type: 'readiness', rule: 'The declared readiness meets its minimum score', result: 'unknown', reason: 'Pacto could not tell', platform: false }, { type: 'person', rule: 'A person approves', result: 'waiting', reason: 'Waits for a person from team payments', platform: false }] } as never;
+  gates: [{ type: 'impact', rule: 'No consumer breaks', in: true, result: 'unknown', reason: 'Pacto could not tell', platform: false }, { type: 'readiness', rule: 'The declared readiness meets its minimum score', in: true, result: 'unknown', reason: 'Pacto could not tell', platform: false }, { type: 'person', rule: 'A person approves', in: true, result: 'waiting', reason: 'Waits for a person from team payments', platform: false }] } as never;
 const OP = { operation: OPO, actions: ['approve', 'reject', 'cancel'], environment: 'prod', explanation: { summary: 'waits for a person', verdicts: OPO.status.plan.verdicts } } as unknown as DeliveryOperation;
 
 describe('a decision and a Stage', () => {
@@ -390,7 +390,7 @@ describe('a decision and a Stage', () => {
 
   it('folds the cause of a verdict that could not complete a call into its proof', () => {
     // the server lists a provider check the step draws no gate for in its own name, with the failed call as its cause
-    const health = { type: 'verify', name: 'health', rule: 'health', result: 'unknown', reason: "reading spans from Mira: the call failed; the verdict's cause says why", cause: 'dial tcp 10.0.0.1:5000: connect: connection refused', platform: false };
+    const health = { type: 'verify', name: 'health', rule: 'health', in: true, result: 'unknown', reason: "reading spans from Mira: the call failed; the verdict's cause says why", cause: 'dial tcp 10.0.0.1:5000: connect: connection refused', platform: false };
     const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null, { step: { ...(STEP as object), gates: [health] } as never });
     expect(D.checks!.map((c) => c.text), 'the words stay plain (cold test 10 B4)').toContain("Health: reading spans from Mira: the call failed; the verdict's cause says why");
     expect(D.checks!.find((c) => c.gate === 'health')?.cause, 'the failed call is kept beside them').toBe('dial tcp 10.0.0.1:5000: connect: connection refused');
@@ -921,21 +921,12 @@ describe('Published agrees with the map (delivery-25)', () => {
   });
 });
 
-describe('a Stage whose promoter is down', () => {
-  it('draws a held chip on the map that says why first and that what it shows is Unknown', () => {
-    const env = { ...ENV, environments: [...(ENV.environments ?? []), { environment: 'staging', cluster: 'hub', namespace: 'chk', service: 'checkout', stage: 'chk-staging', version: '1.8.0', paused: { reason: 'WatchFailed', message: 'the watch of the Stage\'s applier keeps failing' } }] } as unknown as DeliveryEnvironments;
-    const t = modelOf(env, null).toks.find((x) => x.key === 'paused:chk/chk-staging')!;
-    expect(t).toMatchObject({ svc: 'checkout', ver: '1.8.0', st: 'held', why: 'paused: the watch of the Stage\'s applier keeps failing' });
-    expect(t.pv.map(([k]) => k)).toEqual(['Why', 'Unknown', 'Stage', 'Environment']);
-  });
-});
-
 describe('a Stage whose newest candidate the plan refuses', () => {
   it('draws the change held with why, its impact and the fix, in the server step\'s words', () => {
     const { rungs, ladders } = graphOf(ENV);
     // the step as GET /api/delivery/steps?blocked=true answers it: judged on the candidate's plan, a gate failing
     const step = { environment: 'prod', namespace: 'ord', stage: 'ord-prod', service: 'orders-service', candidate: '1.4.1', state: 'failing',
-      gates: [{ type: 'readiness', result: 'fail', rule: 'readiness at least 90', reason: 'readiness 70 is below minScore 90 (missing: load-test)', remedy: 'finish the readiness claims (load-test), then it promotes' }, { type: 'impact', result: 'pass', rule: 'impact', reason: '0 consumers, none incompatible' }] };
+      gates: [{ type: 'readiness', in: true, result: 'fail', rule: 'readiness at least 90', reason: 'readiness 70 is below minScore 90 (missing: load-test)', remedy: 'finish the readiness claims (load-test), then it promotes' }, { type: 'impact', in: true, result: 'pass', rule: 'impact', reason: '0 consumers, none incompatible' }] };
     const [t] = blockedToks([step as never], rungs, ladders);
     expect(t).toMatchObject({ svc: 'orders-service', ver: '1.4.1', st: 'held', why: 'waits: readiness 70 is below minScore 90 (missing: load-test)', drill: 'checks:orders-service:readiness' });
     expect(t.pv).toEqual([['Why', 'readiness 70 is below minScore 90 (missing: load-test)'], ['Impact', '✓ 0 consumers, none incompatible'], ['Fix', 'finish the readiness claims (load-test), then it promotes']]);

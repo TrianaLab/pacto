@@ -368,7 +368,9 @@ func TestStepsUIFixture(t *testing.T) {
 		}
 		return out
 	}
-	fx := map[string]any{"persona": "alice", "inbox": get("/api/delivery/inbox"), "inflight": get("/api/delivery/inflight")}
+	fx := map[string]any{"persona": "alice", "inbox": get("/api/delivery/inbox"), "inflight": get("/api/delivery/inflight"),
+		// the Delivery board's reads: the board, every held step (its held chips) and every blocked one
+		"board": get("/api/delivery/environments"), "held": get("/api/delivery/steps?held=true"), "blocked": get("/api/delivery/steps?blocked=true")}
 	services, ops, byOp := map[string]any{}, map[string]any{}, map[string]any{}
 	for _, svc := range fixtureServices {
 		services[svc] = map[string]any{"steps": get("/api/delivery/steps?service=" + svc), "environments": get("/api/delivery/environments?service=" + svc)}

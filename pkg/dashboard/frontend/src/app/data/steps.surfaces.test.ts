@@ -50,7 +50,7 @@ describe('one evaluation per step, drawn the same on every surface (RC10)', () =
       expect(step, 'the fixture holds the step').toBeTruthy();
       const k = `${step.namespace}/${step.operation}`;
       vi.spyOn(api, 'deliverySteps').mockImplementation(async (q) => (q.service ? FX.services[q.service].steps : FX.byOp[`${q.namespace}/${q.operation}`]) as never);
-      const gatesIn = (step.gates ?? []).filter((g) => !g.after || ['fail', 'unknown', 'accepted'].includes(g.result));
+      const gatesIn = (step.gates ?? []).filter((g) => g.in);
       const want = gatesIn.map((g) => `${g.type}:${g.result === 'notrun' ? 'unknown' : g.result}`);
       expect(want.length, 'the step carries gates').toBeGreaterThan(0);
       expect(want, 'a change on the step waits for a person').toContain('person:waiting');

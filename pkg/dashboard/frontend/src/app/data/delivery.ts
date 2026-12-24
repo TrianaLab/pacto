@@ -5,7 +5,7 @@
 // goes through readOnce, the cached ask, so a dialog and the page behind it read one answer.
 import { ask } from './core.ts';
 // the ladders, the changes moving on them, today's work, the newest versions and the refusals
-export { DLV_PART, PUB_PER, historyOf, holdWhy, lastModel, outcomeTone, pactoLine, pullRef, readCaller, readModel, readPublished, readRefusals, readToday, rejectNotes, runWord, stageExists, takeFocus, toYaml } from './api/delivery.ts';
+export { DLV_PART, PUB_PER, historyOf, lastModel, outcomeTone, pactoLine, pullRef, readCaller, readModel, readPublished, readRefusals, readToday, rejectNotes, runWord, stageExists, takeFocus, toYaml } from './api/delivery.ts';
 export type { DecisionM, DeliveryPublished, DlvModel, Gate, Rung, Tok, Target, Ladder, Temp, StageM, NeedsYou, ClusterLabels } from './api/delivery.ts';
 export { readDecision, readStage } from './api/decision.ts';
 // the path to production as the server evaluates it, once per step and candidate (RC10)

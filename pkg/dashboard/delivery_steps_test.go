@@ -62,6 +62,15 @@ func TestDeliveryStepsRoute(t *testing.T) {
 	_, ss = stepsOfRead(t, base, "blocked=true")
 	expect(t, len(ss) == 1 && ss[0].(map[string]any)["service"] == "cand-svc" && ss[0].(map[string]any)["state"] == "failing" && ss[0].(map[string]any)["operation"] == nil, "the refused candidate: %v", ss)
 	f.planVerdicts = nil
+	// held: every step a paused, failed, frozen or auto-hold Stage holds, each saying the hold first (next), over every service
+	_, ss = stepsOfRead(t, base, "held=true")
+	heldSvcs := map[string]bool{}
+	for _, x := range ss {
+		h := x.(map[string]any)
+		heldSvcs[h["service"].(string)] = true
+		expect(t, h["held"] == true && h["condition"] != "waiting" && h["next"] != "", "a held step: %v", h)
+	}
+	expect(t, heldSvcs["payments"] && !heldSvcs["cand-svc"], "the frozen Stage is held, a clear one is not: %v", heldSvcs)
 	thawed(f)
 	_, ss = stepsOfRead(t, base, "service=payments")
 	s = ss[0].(map[string]any)
@@ -263,8 +272,10 @@ func TestStepPieces(t *testing.T) {
 	expect(t, remedyOf(StepGateResult{Type: GateTypePerson, Result: StepFail}) == "" && remedyOf(StepGateResult{Result: StepPass}) == "", "no remedy")
 	expect(t, planVersion(nil) == "" && planVersion(&delivery.Plan{ToVersion: "1"}) == "1", "plan version")
 	expect(t, teamsSaid(nil) == "" && whySaid("") == "", "nothing said")
-	c := countStep([]StepGateResult{{Result: StepPass, Platform: true}, {Result: StepFail, After: true}, {Result: StepUnknown}, {Result: StepWaiting}, {Result: StepAccepted}, {Result: StepNotRun}})
-	expect(t, c == StepCounts{Total: 6, Pass: 1, Fail: 1, Unknown: 1, Waiting: 1, Accepted: 1, NotRun: 1, Platform: 1, After: 1}, "%+v", c)
+	cg := []StepGateResult{{Result: StepPass, Platform: true}, {Result: StepFail, After: true}, {Result: StepUnknown}, {Result: StepWaiting}, {Result: StepAccepted}, {Result: StepNotRun}, {Result: StepPass, After: true, Platform: true}}
+	c := countStep(cg)
+	expect(t, c == StepCounts{Total: 7, Pass: 2, Fail: 1, Unknown: 1, Waiting: 1, Accepted: 1, NotRun: 1, Platform: 2, After: 2, In: 6, InPlat: 1}, "%+v", c)
+	expect(t, cg[1].In && !cg[6].In && cg[5].In, "a failed after-release gate is on the way in, a passed one is not")
 	expect(t, gateTypeWords(GateTypeRuntime) == "the runtime match", "words")
 }
 

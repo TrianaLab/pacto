@@ -16,25 +16,21 @@ export const readSteps = (svc: string): Promise<StepEvaluation[]> =>
 export const readStepOf = (ns: string, operation: string): Promise<StepEvaluation | null> =>
   cached(`dlv:steps:op:${ns}/${operation}`, () => api.deliverySteps({ namespace: ns, operation })).then((x) => x.steps?.[0] ?? null);
 
-// the Stage conditions that hold a step (the board's states said first): the step's next sentence is the hold's words
-const HELD = new Set(['paused', 'failed', 'frozen', 'autohold', 'waiting']);
 // stepKey: one Stage's key, the same for a step and a board row (cluster, namespace and name)
 export const stepKey = (x: { cluster?: string | null; namespace: string; stage: string }) => `${x.cluster ?? ''}|${x.namespace}/${x.stage}`;
 // the step of one Stage among a service's steps
 export const stepOfStage = (steps: readonly StepEvaluation[] | null | undefined, key: string): StepEvaluation | null => steps?.find((s) => stepKey(s) === key) ?? null;
 // stepHoldSaid: what holds one Stage, in the server's words (its step's next sentence); '' when nothing holds it
-export const stepHoldSaid = (s: StepEvaluation | null | undefined): string => (s && HELD.has(s.condition) ? s.next : '');
+export const stepHoldSaid = (s: StepEvaluation | null | undefined): string => (s?.held ? s.next : '');
 // stepHeld: whether the Stage's condition holds its step (paused, failed, frozen, on auto-hold or waiting for a person)
-export const stepHeld = (s: StepEvaluation | null | undefined): boolean => !!s && HELD.has(s.condition);
+export const stepHeld = (s: StepEvaluation | null | undefined): boolean => !!s?.held;
 
 // the step into env among a service's steps: the first Stage there (a Stage per cluster shares the ladder's gates)
 export const stepInto = (steps: readonly StepEvaluation[] | null | undefined, env: string): StepEvaluation | null => steps?.find((s) => s.environment === env) ?? null;
 
 const TRI: Record<NonNullable<StepEvaluation['gates']>[number]['result'], Tri> = { pass: 'OK', accepted: 'OK', fail: 'Problem', unknown: "Can't tell", waiting: "Can't tell", notrun: "Can't tell" };
-// the gates a change passes on the way in: every gate on the step but those that judge the release after it lands
-// (verify, soak), which the Stage's Rules list as After release, unless one failed, could not tell or was accepted
-const SHOWN_AFTER = new Set(['fail', 'unknown', 'accepted']);
-export const gatesIn = (s: StepEvaluation | null | undefined) => (s?.gates ?? []).filter((g) => !g.after || SHOWN_AFTER.has(g.result));
+// the gates a change passes on the way in, as the server marks them (each gate's in; counts.in counts the same gates)
+export const gatesIn = (s: StepEvaluation | null | undefined) => (s?.gates ?? []).filter((g) => g.in);
 // a step's gates on the way in as the rows a checklist draws, in the server's words: its result and reason, never re-judged
 export const checksOf = (s: StepEvaluation | null | undefined): Check[] =>
   gatesIn(s).map((g) => {
@@ -44,7 +40,7 @@ export const checksOf = (s: StepEvaluation | null | undefined): Check[] =>
   });
 
 // a step's gates counted as the ladder strip's chip says them: the platform's and the service's, from the server's counts
-export const stepCount = (s: StepEvaluation, said: string): CheckCount => { const shown = gatesIn(s), p = shown.filter((g) => g.platform).length; return { platform: p, services: shown.length - p, text: String(shown.length), said }; };
+export const stepCount = (s: StepEvaluation, said: string): CheckCount => ({ platform: s.counts.inPlatform, services: s.counts.in - s.counts.inPlatform, text: String(s.counts.in), said });
 
 // what a page says about a step from the server's words: whether a freeze or a pause holds it, and the waiting line naming
 // the version a person decides (the hold's sentence and the next-promotion sentence are the server's StepEvaluation.next)
