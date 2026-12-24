@@ -86,7 +86,7 @@
   // one layout whichever door opened it
   // (the one registry, kit/doors.ts builderOrigin: a removal of the service itself continues to the origin, never to the
   // service page it took away, so an Edit's origin is Services)
-  const origin = $derived(embedded ? (['Services', '#/?group=domain'] as const) : builderOrigin(qp.get('from')));
+  const origin = $derived(embedded ? (['Services', '#/?group=domain'] as const) : builderOrigin(qp.get('from'), '', qp.get('back') ?? ''));
   // the intent the door opened it with, named last in the trail
   // what it reads once: the platform map (its environments), the catalog, the kernel's attach pairs, each published
   // service's reference and owner
@@ -1413,7 +1413,7 @@
 {#snippet appGets(e: CEdge)}{@const t = node(c, e.to)}{@const f = node(c, e.from)}{#if t}<ConnectionEnv {c} edge={e} offering={t.offering ?? ''} fam={offs.find((o) => o.n === t.offering)?.fam ?? ''} env={shownEnv} envs={shownEnvs} domain={f?.name === scope ? model?.domain ?? '' : ''} disabled={!can} onchange={(m) => edit(() => { const x = c.edges.find((y) => y.id === e.id); if (!x) return; x.env = m; const tt = x.pub ? node(c, x.to) : undefined; if (tt) tt.changed = true; })} />{/if}{/snippet}
 {#snippet depAdd(k: string, f: JsonSchema)}{@const dep = f['x-pacto-dependency']}{#if dep && !f.enum?.length && depAddable(dep)}<p class="more" data-cb-nodep={dep}>{scope} has no {dep} yet. <button type="button" class="linkb" data-cb-adddep={dep} onclick={() => addDep(selN!, k, dep)}>Add one</button></p>{/if}{/snippet}
 <!-- Build > A service, level 1 (the three doors): its page of its own names its level; the service page's Edit has its own trail -->
-<Crumb parts={embedded ? [...(qp.get('from') && !qp.get('from')!.startsWith('service:') ? [[builderOrigin(qp.get('from'))[0], builderOrigin(qp.get('from'))[1]] as [string, string]] : []), [scope, svcHref(scope)], [intentSaid]] : qp.get('from') ? [[origin[0], origin[1]], [intentSaid]] : [[intentSaid]]} level={1} />
+<Crumb parts={embedded ? [...(qp.get('from') && !qp.get('from')!.startsWith('service:') ? [[builderOrigin(qp.get('from'), '', qp.get('back') ?? '')[0], builderOrigin(qp.get('from'), '', qp.get('back') ?? '')[1]] as [string, string]] : []), [scope, svcHref(scope)], [intentSaid]] : qp.get('from') ? [[origin[0], origin[1]], [intentSaid]] : [[intentSaid]]} level={1} />
 <div class="cb-root" bind:this={appEl} style="--cb-top: {top}px">
 <header class="cb-head">
   <h1 class="cb-h1" title={h1}>{h1}</h1><LearnMore r={LEVELS.service} /><span class="cb-helpw"><button type="button" class="cb-help" aria-label="What is this?" aria-describedby="cb-help-t" aria-expanded={helpOn} data-cb-help onclick={() => (helpOn = !helpOn)} onblur={() => (helpOn = false)}>?</button><span class="card cb-tip" class:on={helpOn} role="tooltip" id="cb-help-t">{scope ? `${scope} in the middle, what calls it behind, what it uses in front, what it calls to its right.` : 'Pick a service to change, or start a new one.'} Add what it needs from the list on the left and connect blocks by dragging one onto another. Nothing changes until you publish: Review and publish lists every change first, and Try in a temporary environment runs it where you can open it first. The wheel scrolls the page; hold Ctrl or ⌘ with it, or use + and −, to zoom the drawing.</span></span>
@@ -1423,6 +1423,9 @@
   {#if scope}<a class="btn sm" href={embedded || names.includes(scope) ? svcHref(scope) : origin[1]} data-cb-done="1" title="Leave editing; what you changed stays as a draft in this browser">Done</a>{/if}
   <CodeBtn {code} />
 </header>
+<!-- R9-13 (RC25): a service another team owns opens with what its edits become, from the one decision the flow reads: a
+     proposal to that team, which they review; nothing changes until they publish it -->
+{#if scope && can && flow.proposeTo && !flow.published.length}<p class="callout info" role="note" data-cb-proposes={flow.proposeTo}>{scope} belongs to team {flow.proposeTo}: what you change here goes to them as a proposal they review. Nothing changes until they publish it.</p>{/if}
 {#if isViewOnly() && !actor().agent}<p class="callout" role="note" data-cb-viewonly>{VIEW_ONLY_WHY}</p>{/if}
 
 {#if !mapRead}<Waiting say="Reading the platform…" />
