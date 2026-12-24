@@ -8,6 +8,8 @@ describe('sectionAuditHref (R11-08)', () => {
     expect(q.get('obj')).toBe('orders/database,orders/nightly');
     expect(q.has('env'), 'no environment the reader did not choose').toBe(false);
     expect(q.get('show')).toBe('all');
+    // the section's own environment, when it reads one, so the log lists what the section lists
+    expect(new URLSearchParams(sectionAuditHref(['payments-service'], { env: 'prod' }).split('?')[1]).get('env')).toBe('prod');
   });
 });
 

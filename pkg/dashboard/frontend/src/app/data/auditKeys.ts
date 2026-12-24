@@ -9,11 +9,11 @@ export function auditKeys(ref: string): string[] {
   return name ? [`${kind}:${name}`] : [];
 }
 
-// R11-08 (RC33): the one link from an object's Audit section (and its Timeline) to the Audit log: filtered to that
-// object only (its objects, a digest or name@version when the section names one, a group's one scope chip) and every
-// team's events about it (show=all), never an environment the reader did not choose on the log. auditKeys.test.ts holds
-// it to that.
-import { withQ } from '../kit/kit.ts';
+// R11-08 (RC33): the one link from an object's Audit section (and its Timeline) to the Audit log: the section's own filter
+// and nothing more (its objects, a digest or name@version when it names one, the environment only when the section itself
+// reads one, a group's one scope chip) and every team's events about it (show=all), so the log lists what the section
+// lists. auditKeys.test.ts holds it to that; a page passes an environment only when the person chose it (a data box's).
+import { hrefFor } from '../router.ts';
 import { drill } from '../kit/drill.ts';
-export const sectionAuditHref = (objs: readonly string[], o: { match?: string; scope?: string } = {}, label = objs[0] ?? '') =>
-  drill(withQ('#/audit', { obj: objs.join(','), q: o.match ?? '', show: 'all', scope: o.scope ?? '' }), { label });
+export const sectionAuditHref = (objs: readonly string[], o: { match?: string; env?: string; scope?: string } = {}, label = objs[0] ?? '') =>
+  drill(hrefFor('/audit', { obj: objs.join(','), q: o.match ?? '', env: o.env ?? '', show: 'all', scope: o.scope ?? '' }), { label });

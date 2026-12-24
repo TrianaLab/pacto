@@ -90,7 +90,8 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
       'data/status.ts'];
     expect(all.filter((r) => /\bfleetDeclare(Accept)?\b/.test(src(r)) && !READS.includes(r))).toEqual([]);
     expect(all.filter((r) => /declare: '1'/.test(src(r)) && r !== 'kit/doors.ts')).toEqual([]);
-    expect(src('kit/Declare.svelte')).toMatch(/kind === 'service' && !fromDraft && !supersedes\) \{ location\.hash = declareDoor\(name\)/);
+    // R11-29: through the found service page's door (declareHref), which wraps declareDoor with the observed environment
+    expect(src('kit/Declare.svelte')).toMatch(/kind === 'service' && !fromDraft && !supersedes\) \{ location\.hash = declareHref\(\{ name, key: serviceKey \}\)/);
   });
   it('each flow publishes the body it planned', () => {
     expect(src('data/flows/declareFlow.svelte.ts')).toMatch(/write\('fleetDeclareAccept', \{ \.\.\.planned, intentDigest, mode \}\)/);

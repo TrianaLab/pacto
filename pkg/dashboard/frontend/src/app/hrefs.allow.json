@@ -31,7 +31,6 @@
  "iso/geo.ts": 1,
  "iso/scenes.ts": 12,
  "kit/AudRow.svelte": 1,
- "kit/AuditSection.svelte": 1,
  "kit/ChainOne.svelte": 1,
  "kit/ChangeFlow.svelte": 1,
  "kit/Crumb.svelte": 2,
