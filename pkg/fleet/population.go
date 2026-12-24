@@ -95,17 +95,30 @@ func (q *Query) RepositoryOf() map[ServiceKey][]string {
 // services.warning (pkg/facts) and the map's group marks ([MapAttention])
 // count by, so a team header, a map pill and a ranked row name one number.
 func WorstSeverity(items []AttentionItem) map[string]string {
-	out := map[string]string{}
+	per := map[string][]AttentionItem{}
 	for _, it := range items {
-		switch {
-		case it.Service == "":
-		case it.Severity == severityError:
-			out[it.Service] = severityError
-		case it.Severity == severityWarning && out[it.Service] == "":
-			out[it.Service] = severityWarning
+		if it.Service != "" {
+			per[it.Service] = append(per[it.Service], it)
+		}
+	}
+	out := map[string]string{}
+	for svc, its := range per {
+		if w := MarkOf(its); w != "" {
+			out[svc] = w
 		}
 	}
 	return out
+}
+
+// MarkOf is the mark one service's items give it: the severity of its worst
+// item by [worstItem] when that is an error or a warning, "" otherwise. A map
+// node's mark, a group's count and the facts services.error and
+// services.warning all read it, so they are one rule.
+func MarkOf(items []AttentionItem) string {
+	if sev, _ := worstItem(items); sev == severityError || sev == severityWarning {
+		return sev
+	}
+	return ""
 }
 
 // InferredAccepted reports whether the inferred offering row keyed k was

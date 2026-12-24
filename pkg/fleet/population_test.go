@@ -107,3 +107,35 @@ func TestQueryRoutesBehind(t *testing.T) {
 		t.Errorf("an unknown service routes %+v", got)
 	}
 }
+
+// TestOneMarkRule: a map node's mark, its group's error and warning counts and
+// WorstSeverity over the fleet's items are one rule (worstItem through
+// MarkOf): every service node of every group is marked as WorstSeverity marks
+// it, and a group counts exactly the nodes so marked.
+func TestOneMarkRule(t *testing.T) {
+	for name, q := range map[string]*Query{"map": defaultMapFleet(t), "security": securityFleet(t)} {
+		marks := WorstSeverity(q.collectAttention())
+		m := mustMap(t, q, MapQuery{})
+		if len(marks) == 0 {
+			t.Fatalf("%s: the fixture marks no service", name)
+		}
+		for _, g := range m.Groups {
+			page := mustNodes(t, q, MapNodesQuery{Group: g.Key, Limit: 5000})
+			errs, warns := 0, 0
+			for _, n := range page.Nodes {
+				want := marks[n.Key]
+				if got := MarkOf([]AttentionItem{{Severity: n.Severity}}); got != want {
+					t.Errorf("%s %s: node mark %q, WorstSeverity %q", name, n.Key, got, want)
+				}
+				errs += map[bool]int{true: 1}[want == severityError]
+				warns += map[bool]int{true: 1}[want == severityWarning]
+			}
+			if !page.Truncated && (g.Attention.Errors != errs || g.Attention.Warnings != warns) {
+				t.Errorf("%s group %s: counts %d/%d, its nodes' marks %d/%d", name, g.Key, g.Attention.Errors, g.Attention.Warnings, errs, warns)
+			}
+		}
+	}
+	if MarkOf(nil) != "" || MarkOf([]AttentionItem{{Severity: severityInfo}}) != "" {
+		t.Error("an info item or none marks nothing")
+	}
+}
