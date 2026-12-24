@@ -16,7 +16,6 @@ import { figHref, eventHref, drill } from './drill.ts';
 import { whyText } from '../data/errors.ts';
 import { refusalSaid } from '../data/refusal.ts';
 import { asOfText, localStamp, when } from './kit.ts';
-import { fact } from '../data/facts.registry.ts';
 import { themeOf, nav } from '../ui.svelte.ts';
 import type { AuditEvent } from '../data/api/audit.ts';
 
@@ -26,31 +25,22 @@ const put = (C: unknown, props: Record<string, unknown>, host?: HTMLElement) => 
 const at = (h: string) => { history.replaceState(null, '', h); nav.hash = h; };
 const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
-describe('Num: a figure only from a fact result, its unit, scope and window in words (B1, B8, RC12)', () => {
-  // the registry's own selector answers the rows and total; the facts lane's result adds the scope in words and the window
-  const errors = fact('services.error', ['payments-service', 'orders-service', 'fraud-service']);
-  const F = { ...errors, scope: 'team payments', env: 'prod', window: '30d' };
-  it('is a link to its list, its number the total of the result that draws the list, with its context in words', () => {
-    const d = put(Num, { fact: F, to: '#/?group=team' });
+describe('Num: a count opens what it counts (B1, B8)', () => {
+  it('is a link to its list, its number the length of the list it is given', () => {
+    const d = put(Num, { n: ['a', 'b', 'c'], one: 'service', to: '#/?group=team' });
     const a = d.querySelector('a.num')!;
     expect(a.textContent).toBe('3 services');
-    expect(d.textContent!.replace(/\s+/g, ' ').trim()).toBe('3 services · team payments · prod, 30 days');
     expect(a.getAttribute('href')).toBe('#/?group=team');
-    expect([a.getAttribute('data-fact'), a.getAttribute('data-fact-value'), a.getAttribute('data-fact-label')]).toEqual(['services.error', '3', 'team payments · prod, 30 days']);
-    expect(put(Num, { fact: { ...F, rows: ['x'], total: 1 }, to: '#/x' }).querySelector('a')!.textContent).toBe('1 service');
-    expect(put(Num, { fact: { ...F, window: undefined, env: undefined, scope: 'fleet', asOf: '2026-12-24T10:00:00Z' }, to: '#/x' }).textContent).toContain('the whole fleet · as of');
+    expect(put(Num, { n: 1, one: 'caller', to: '#/x' }).textContent).toBe('1 caller');
+    expect(put(Num, { n: 12, one: 'person', many: 'people', to: '#/x', bare: true }).textContent).toBe('12');
   });
-  it('cannot render without a target, a key, a unit, a scope in words or a window', () => {
-    expect(() => put(Num, { fact: F, to: '' })).toThrow(/needs a target/);
-    expect(() => put(Num, { fact: { ...F, key: '' }, to: '#/x' })).toThrow(/fact key/);
-    expect(() => put(Num, { fact: { ...F, unit: '' }, to: '#/x' })).toThrow(/unit/);
-    expect(() => put(Num, { fact: errors, to: '#/x' }), 'the registry scope alone is no words').toThrow(/scope in words/);
-    expect(() => put(Num, { fact: { ...F, window: undefined }, to: '#/x' })).toThrow(/window or as-of/);
+  it('cannot render without a target', () => {
+    expect(() => put(Num, { n: 2, one: 'service', to: '' })).toThrow(/needs a target/);
   });
   it('carries the scope, and the way back when it names one', () => {
     at('#/?show=payments');
-    expect(put(Num, { fact: F, to: '#/metrics/runs?metric=promotions' }).querySelector('a')!.getAttribute('href')).toBe('#/metrics/runs?metric=promotions&show=payments');
-    const back = new URLSearchParams(put(Num, { fact: F, to: '#/delivery', from: 'Home' }).querySelector('a')!.getAttribute('href')!.split('?')[1]);
+    expect(put(Num, { n: 4, one: 'promotion', to: '#/metrics/runs?metric=promotions' }).querySelector('a')!.getAttribute('href')).toBe('#/metrics/runs?metric=promotions&show=payments');
+    const back = new URLSearchParams(put(Num, { n: 4, one: 'promotion', to: '#/delivery', from: 'Home' }).querySelector('a')!.getAttribute('href')!.split('?')[1]);
     expect([back.get('show'), back.get('from'), back.get('fl')]).toEqual(['payments', '#/?show=payments', 'Home']);
   });
   it('builds the figure and event targets in one place', () => {

@@ -1,30 +1,28 @@
 <script lang="ts">
-  // Num (flow audit B1, B8; arch lane B, RC12 RC13): the one way a page shows a figure, and only from a fact result.
-  //   fact  the fact result (factWords.ts FactResult: {key, rows, total, unit, scope, window, env, asOf}), the same answer
-  //         that draws the list it heads, so the number and the rows can never disagree. Num draws its count in its unit
-  //         and always its scope and its window or as-of in plain words beside it ("8 services · team payments · prod,
-  //         30 days"); a result without a key, a unit, a scope in words or a window or as-of throws (factWords.ts)
-  //   to    the address it opens (required; an empty one throws, so a dead count fails its test instead of shipping): a
-  //         count opens the list it counts, a figure its run records (drill.ts figHref)
+  // Num (flow audit B1, B8): the one way a page shows a count or a figure. It cannot render without a target: a count
+  // opens the list it counts, a figure its run records (drill.ts figHref), an event its Audit log record (eventHref).
+  //   n     the count, or better the list itself: pass the same scoped query result that draws the list, so the number
+  //         is that list's length and can never disagree with it (B1)
+  //   one   what it counts, singular ('service'); many: the plural when it is not one + 's'
+  //   to    the address it opens (required; an empty one throws, so a dead count fails its test instead of shipping)
   //   from  the label of the way back (drill.ts); without it the link carries only the scope
-  //   of    the object it counts, for a fact scoped to one object
-  // The link carries data-fact (the key), data-fact-value and data-fact-label (the context words), which the crawl's
-  // fact-figure detector (e2e-functional/vqa-detect.js __vqaFactFigs) requires of every figure on every route.
+  //   bare  the number without the noun, when the words beside it already say what it counts
+  //   partial  some data sources did not answer, so the count is a floor: it reads "at least N" (U13: a count over
+  //         partial sources says so)
+  //   fact  (round 10, S0) the registry key it shows (data/facts.registry.ts), drawn as data-fact so every surface of one
+  //         fact is held to one number (of: the object it counts, for a fact scoped to one object); a Figure passed as n (fact(key, rows, total)) carries its key and total itself
+  import { plural, fmt } from './kit.ts';
   import { drill } from './drill.ts';
   import { scoped } from './scope.ts';
-  import { factCount, factContext, type FactResult } from './factWords.ts';
-  type Props = { fact: FactResult; to: string; from?: string; cls?: string; of?: string };
-  let { fact, to, from, cls = '', of = '' }: Props = $props();
-  const count = $derived(factCount(fact));
-  const context = $derived(factContext(fact));
+  import type { FactKey, Figure } from '../data/facts.registry.ts';
+  type Props = { n: number | readonly unknown[] | Figure<unknown>; one: string; many?: string; to: string; from?: string; bare?: boolean; cls?: string; partial?: boolean; fact?: FactKey; of?: string };
+  let { n, one, many, to, from, bare = false, cls = '', partial = false, fact, of = '' }: Props = $props();
+  const count = $derived(typeof n === 'number' ? n : Array.isArray(n) ? n.length : (n as Figure<unknown>).total);
+  const key = $derived(fact ?? (typeof n === 'object' && !Array.isArray(n) ? (n as Figure<unknown>).key : undefined));
   const href = $derived.by(() => {
-    if (!to) throw new Error(`Num: a count of ${fact.unit} needs a target (B8)`);
+    if (!to) throw new Error(`Num: a count of ${one} needs a target (B8)`);
     return from ? drill(to, { label: from }) : scoped(to);
   });
 </script>
 
-<span class="num-w {cls}"><a class="num" {href} data-num={fact.unit} data-fact={fact.key} data-fact-value={fact.total} data-fact-label={context} data-fact-of={of || undefined} data-partial={fact.partial ? '' : undefined} aria-label="{count} · {context}">{count}</a> <span class="num-ctx">· {context}</span></span>
-
-<style>
-  .num-ctx { color: var(--c-text-2); }
-</style>
+<a class="num {cls}" {href} data-num={one} data-fact={key} data-fact-value={key ? count : undefined} data-fact-of={key && of ? of : undefined} data-partial={partial ? '' : undefined} title={partial ? 'Some data sources did not answer, so there may be more' : undefined}>{partial ? 'at least ' : ''}{bare ? fmt(count) : plural(count, one, many)}</a>

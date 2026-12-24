@@ -643,31 +643,3 @@ window.__vqaDupCtl = function () {
   }
   return out;
 };
-
-// fact-figure (arch lane B, RC12 RC13; the unified audit plateaued at 13 to 18 blockers because every surface counted its
-// own figure): every figure on a screen is drawn from a fact result, through kit/Num.svelte, which marks it data-fact (the
-// registry key) and data-fact-label (its scope and its window or as-of in plain words, "team payments · prod, 30 days").
-// A figure is any element marked as one (data-fact, data-fig, data-num, a.num) and any bare number standing alone in a
-// badge, count, chip, tab or heading. One without a key, or without its words, fails: the reader cannot tell what it
-// counts, where or over when. Run alone by fact-figure.mjs (window.__vqaFactFigs() returns its findings).
-window.__vqaFactFigs = function () {
-  const vis = (x) => (x.checkVisibility ? x.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : true) && !x.closest('[aria-hidden=true], [inert], .visually-hidden, .sr-only, [hidden]');
-  const dlgs = [...document.querySelectorAll('#dlg-root [role=dialog], #dlg-root .dlg, dialog[open]')].filter(vis);
-  const root = dlgs.pop() || document.querySelector('main') || document.body;
-  const out = []; const desc = (el) => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''} "${(el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`;
-  const SKIP = 'pre, code, textarea, script, style, svg, canvas, input, select, option, .codeview, .cv, [data-vqa-overlay]';
-  for (const el of root.querySelectorAll('[data-fact], [data-fig], [data-num], a.num')) {
-    if (!vis(el) || el.closest(SKIP)) continue;
-    if (!(el.getAttribute('data-fact') || '').trim()) out.push({ cat: 'fact-figure', el: desc(el), msg: 'a figure with no fact key: draw it through <Num fact> from the fact result' });
-    else if (!(el.getAttribute('data-fact-label') || '').trim()) out.push({ cat: 'fact-figure', el: desc(el), msg: `fact ${el.getAttribute('data-fact')} is drawn without its scope and window or as-of in words: draw it through <Num fact>` });
-  }
-  const BARE = /^\s*(?:at least\s+)?\d{1,3}(?:,\d{3})*\s*%?\s*$/;
-  const HOLD = '.badge, .bdg, .count, .cnt, .chip, .tab, [role=tab], [class*="badge"], [class*="count"], h1, h2, h3';
-  for (const el of root.querySelectorAll(HOLD)) {
-    if (!vis(el) || el.closest(SKIP) || el.closest('[data-fact]')) continue;
-    // a child that is itself a badge or a count is judged on its own, once
-    for (const n of el.childNodes) if (n.nodeType === 3 && BARE.test(n.data) || n.nodeType === 1 && !n.matches('[data-fact]') && !n.matches(HOLD) && n.children.length === 0 && BARE.test(n.textContent || '') && vis(n)) {
-      out.push({ cat: 'fact-figure', el: desc(el), msg: `the bare number ${(n.textContent || '').trim()} has no fact key and no words for what it counts` }); break; }
-  }
-  return out;
-};
