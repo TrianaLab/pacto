@@ -207,6 +207,7 @@
   // discardNew: an unfinished new service thrown away from the picker through the one removal (10 s Undo)
   const discardNew = (d: string) => { const id = loadCanvas(env, d, session.data?.user ?? '').id ?? ''; removeDraft('canvas', id, d); };
   // Discard it and start again: the draft this golden path started goes through the one removal, then the start runs anew
+  const resume = (d: string) => { scope = d; void tick().then(() => { const n = c.nodes.find((x) => x.kind === 'service' && x.name === d); if (n) { sel = n.id; tab = 'settings'; } }); };
   function restartGp() { const g = cat?.golden.find((x) => x.n === gpOffer), id = loadCanvas(env, gpHad, session.data?.user ?? '').id ?? ''; removeDraft('canvas', id, gpHad); if (g) void startFrom(g, true); }
   // the service's draft, opened once per service: an environment read late (or picked) only changes what the drawing
   // shows, never which draft it is (cold test 5 B1)
@@ -981,7 +982,9 @@
   // force: the person discarded the draft this golden path started and starts again; otherwise that draft is offered back
   async function startFrom(g: { n: string; key: string }, force = false) {
     const me0 = session.data?.user ?? '';
-    if (!force && draftFrom(`gp:${g.n}`, me0, names)) { gpOffer = g.n; say(`Your new service ${draftFrom(`gp:${g.n}`, me0, names)} from the golden path ${g.n} is still a draft: continue it, or discard it and start again.`); return; }
+    // R11-07 (RC46): a golden path that already started a draft offers it back, and a press on its card again moves focus to
+    // that offer's Continue, so the card never does nothing
+    if (!force && draftFrom(`gp:${g.n}`, me0, names)) { gpOffer = g.n; say(`Your new service ${draftFrom(`gp:${g.n}`, me0, names)} from the golden path ${g.n} is still a draft: continue it, or discard it and start again.`); void tick().then(() => document.querySelector<HTMLElement>(`[data-cb-offerback="${CSS.escape(g.n)}"] + p [data-cb-resume]`)?.focus()); return; }
     gpBusy = g.n;
     const x = await gpExpansion(g.n).finally(() => { gpBusy = ''; });
     if ('why' in x) { say(`${g.n} cannot start a service yet: ${x.why}.`); msgAct = { key: 'gp-page', label: `Open ${g.n}`, run: () => { location.hash = `#/golden-paths/${encodeURIComponent(g.n)}`; } }; return; }
@@ -1547,9 +1550,10 @@
       <p class="more">{adding ? `Pick the service that uses ${adding}, or start a new one: Pacto adds ${adding} to its draft, and nothing changes until you review and publish.` : startFirst ? 'Pick how it starts, or change a service that already runs, below.' : 'Change one that already runs.'}</p>
       <!-- U29: an unfinished new service is offered to continue, never resumed on its own -->
       {#if gpOffer && gpHad}<p class="callout" role="status" data-cb-offerback={gpOffer}>Your new service {gpHad}, started from the golden path {gpOffer}, is still a draft in this browser. Continue it, or discard it and start again.</p>
-        <p><button type="button" class="btn sm" data-cb-restart={gpOffer} onclick={restartGp}>Discard it and start again</button></p>
+        <!-- R11-07 (RC46): one row, one Continue and one Discard: the draft is never listed again below -->
+        <p><button type="button" class="btn sm primary" data-cb-resume={gpHad} onclick={() => resume(gpHad)}>Continue {gpHad}</button> <button type="button" class="btn sm" data-cb-restart={gpOffer} onclick={restartGp}>Discard it and start again</button></p>
       {:else if gpOffer && resumable[0]}<p class="callout" role="status" data-cb-offerback={gpOffer}>{resumable[1] ? 'You have unfinished new services' : 'You have an unfinished new service'} in this browser. Continue {resumable[1] ? 'one' : 'it'}, or start a new service from the golden path {gpOffer} below: {resumable[1] ? 'they stay as drafts' : 'it stays as a draft'} either way.</p>{/if}
-      {#each resumable as d (d)}<p><button type="button" class="btn sm" data-cb-resume={d} onclick={() => { scope = d; void tick().then(() => { const n = c.nodes.find((x) => x.kind === 'service' && x.name === d); if (n) { sel = n.id; tab = 'settings'; } }); }}>Continue your new service {d}</button> <button type="button" class="btn sm" data-cb-discardnew={d} onclick={() => discardNew(d)}>Discard {d}</button></p>{/each}
+      {#each resumable.filter((d) => !(gpOffer && d === gpHad)) as d (d)}<p><button type="button" class="btn sm" data-cb-resume={d} onclick={() => resume(d)}>Continue your new service {d}</button> <button type="button" class="btn sm" data-cb-discardnew={d} onclick={() => discardNew(d)}>Discard {d}</button></p>{/each}
       {#if startFirst}{@render starts()}<h3 class="h4">Or change a service that already runs</h3>{/if}
       <label class="cb-f">A service that exists{#if more}<span class="more" {...figAttrs('builder.services')}> (type to find one of {plural(fleetServices(fleetNames)?.total ?? 0, 'service')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (onlyName(e.currentTarget.value)) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>
       {#if can && !startFirst}<h3 class="h4">Or start a new service</h3>{@render starts()}{/if}{/if}

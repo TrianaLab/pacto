@@ -4,6 +4,12 @@
 // closes silently (R11-14).
 import { test, expect, open, view } from './lib';
 
+// a new service's draft started from the golden path http-service, as the builder keeps it in the one draft store
+const seedGpDraft = (page: import('@playwright/test').Page) => page.evaluate(() => {
+  const id = 'cvr12', scope = 'payments-http-service';
+  const value = { id, env: 'test', scope, at: '2026-12-24T08:00:00Z', nodes: [{ id: 'n1', kind: 'service', name: scope, start: { k: 'golden-path', ref: 'r', gp: 'http-service' } }], edges: [] };
+  localStorage.setItem(`pacto.draft:canvas:${id}`, JSON.stringify({ kind: 'canvas', name: id, target: { kind: 'service', name: scope }, rev: '', base: null, value, asked: null, at: Date.now(), fleet: '' }));
+});
 const drafts = (page: import('@playwright/test').Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:')));
 
 test.describe('unified audit round 11: builder drafts, the platform map and filled forms', () => {
@@ -18,6 +24,8 @@ test.describe('unified audit round 11: builder drafts, the platform map and fill
     await expect(page.locator('[data-bk-bar]')).toHaveCount(0);
     // the next step: one input starts the draft, and Build offers it back with one Discard
     await open(page, '#/build/new?goal=offer&step=1');
+    await view(page).locator('[data-cftab=iface]').click();
+    await view(page).getByRole('button', { name: /^postgresql 1\.1\.0/ }).click();
     await view(page).locator('[data-cff=name]').fill('typed-r12');
     await expect.poll(() => drafts(page)).toEqual(['pacto.draft:wizard:offer']);
   });
@@ -33,5 +41,20 @@ test.describe('unified audit round 11: builder drafts, the platform map and fill
     expect(asked).toHaveLength(2);
     await expect(page.locator('.mt-card')).toHaveCount(1);
     await expect(name).toHaveValue('dev-two');
+  });
+
+  test('[UC-SERVICE-BUILD] edge: R11-07 a golden path draft is offered back with one Continue and one Discard, and its card moves focus to Continue', async ({ page }) => {
+    await open(page, '#/build');
+    await seedGpDraft(page);
+    await open(page, '#/build/service?gp=http-service&from=build');
+    const back = view(page).locator('[data-cb-offerback="http-service"]');
+    await expect(back).toContainText('payments-http-service', { timeout: 30_000 });
+    await expect(view(page).locator('[data-cb-resume="payments-http-service"]')).toHaveCount(1);
+    await expect(view(page).locator('[data-cb-restart], [data-cb-discardnew="payments-http-service"]'), 'one discard').toHaveCount(1);
+    await view(page).locator('[data-cb-gp="http-service"]').click();
+    await expect(view(page).locator('[data-cb-resume="payments-http-service"]')).toBeFocused();
+    // the next step: Continue opens the draft's service
+    await view(page).locator('[data-cb-resume="payments-http-service"]').click();
+    await expect(view(page).locator('[data-cb-offerback]')).toHaveCount(0);
   });
 });

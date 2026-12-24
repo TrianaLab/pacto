@@ -19,9 +19,12 @@ export const waitingOfferings = (l: BlockDraftList | null) => waitingOf(l, 'offe
 // R11-07 (RC46): the one rule of what waits for review: a proposal of an object nobody publishes yet (a found offering
 // proposed, a new one). Build's catalog, Offerings and the builder's Add list all count it through here, so the palette's
 // "Waiting for review" never reads 1 beside an Offerings page of 2. A published (declared) one is listed as offered.
-export const waitingRows = (wait: ReadonlyMap<string, string>, items: readonly { n: string; prov?: string }[]) =>
-  [...wait].filter(([n]) => !items.some((o) => o.n === n && o.prov === 'declared')).map(([n, why]) => ({ n, why }));
-export type CatalogParts = { offered: Counted<Off>; pending: Counted<{ n: string; why: string }>; found: Counted<Off>; golden: Counted<Gp>; pendingGp: Counted<{ n: string; why: string }>; foundGp: Counted<Gp>; starters: Counted<Starter> };
+// ids: the proposal behind each row (draftIds), so every list that shows one offers its one Withdraw (R11-07)
+export const waitingRows = (wait: ReadonlyMap<string, string>, items: readonly { n: string; prov?: string }[], ids: ReadonlyMap<string, string> = new Map()) =>
+  [...wait].filter(([n]) => !items.some((o) => o.n === n && o.prov === 'declared')).map(([n, why]) => ({ n, why, id: ids.get(n) ?? '' }));
+// draftIds: the proposal id of each waiting object of kind, by name
+export const draftIds = (l: BlockDraftList | null, kind: 'offering' | 'golden-path'): Map<string, string> => new Map((l?.drafts ?? []).filter((d) => d.kind === kind && d.name && d.id).map((d) => [d.name!, d.id]));
+export type CatalogParts = { offered: Counted<Off>; pending: Counted<{ n: string; why: string; id: string }>; found: Counted<Off>; golden: Counted<Gp>; pendingGp: Counted<{ n: string; why: string; id: string }>; foundGp: Counted<Gp>; starters: Counted<Starter> };
 export function catalogParts(cat: Catalog | null, drafts: BlockDraftList | null): CatalogParts | null {
   if (!cat) return null;
   const wait = waitingOfferings(drafts), waitGp = waitingOf(drafts, 'golden-path');
@@ -30,11 +33,11 @@ export function catalogParts(cat: Catalog | null, drafts: BlockDraftList | null)
   const golden = cat.golden.filter((g) => g.prov === 'declared');
   return {
     offered: counted(offered, 'offering', 'declared', cat.offTotal),
-    pending: counted(waitingRows(wait, cat.offerings), 'offering', 'waiting for review'),
+    pending: counted(waitingRows(wait, cat.offerings, draftIds(drafts, 'offering')), 'offering', 'waiting for review'),
     found: counted(cat.offerings.filter((o) => o.prov === 'inferred' && !wait.has(o.n)), 'offering', 'found running'),
     golden: counted(golden, 'golden path', 'declared'),
     // R9-09 (RC03): a golden path proposed waits for review in the catalog too, and is never offered again while it waits
-    pendingGp: counted(waitingRows(waitGp, cat.golden), 'golden path', 'waiting for review'),
+    pendingGp: counted(waitingRows(waitGp, cat.golden, draftIds(drafts, 'golden-path')), 'golden path', 'waiting for review'),
     foundGp: counted(cat.golden.filter((g) => g.prov === 'inferred' && !waitGp.has(g.n)), 'golden path', 'found'),
     starters: counted(STARTER.filter((x) => x.kind === 'offering' && x.name !== 'vcluster' && !pub.has(x.name) && !wait.has(x.name)), 'offering', 'starter catalog'),
   };
