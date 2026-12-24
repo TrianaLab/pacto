@@ -26,7 +26,7 @@ test.describe('unified audit round 9: builder drafts, pending and doors', () => 
     await view(page).locator('[data-cff=owner]').press('Escape');
     await view(page).locator('[data-cfnext="3"]').click();
     const main = view(page);
-    await expect(main).toContainText('Ready to publish', { timeout: 30_000 });
+    await expect(main).toContainText('Ready to send', { timeout: 30_000 });
     await expect(main).not.toContainText(/structuredClone|could not be cloned/);
     for (const env of ['test', 'staging', 'prod']) await expect(main).toContainText(new RegExp(`Offerings in ${env}: [^|]*pg-small`));
     await expect(main).not.toContainText(/Add ladder|Delete environment|Upstreams of|Add environment/);

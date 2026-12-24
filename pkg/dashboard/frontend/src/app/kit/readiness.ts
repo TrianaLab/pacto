@@ -8,13 +8,16 @@ export type Check = { code: string; text: string; fix?: string; block?: boolean;
 export type Readiness = { state: 'blocked' | 'warn' | 'ok'; text: string; findings: Check[]; next: Check[] };
 
 // errs: the refusals the plan answered, each a problem
-export function readiness(checks: readonly Check[], errs = 0): Readiness {
+// sendTo (R11-06, RC02): the team the change goes to for review when this person cannot publish it: the verdict says the
+// change is ready to send to them, never "Ready to publish" to a person whose only action is a proposal
+export function readiness(checks: readonly Check[], errs = 0, sendTo = ''): Readiness {
   const once = checks.filter((x, i) => checks.findIndex((y) => y.text === x.text) === i);
   const findings = once.filter((x) => !x.next).sort((a, b) => Number(!!b.block) - Number(!!a.block));
   const stops = errs + findings.filter((x) => x.block).length, warns = findings.length;
   const state = stops ? 'blocked' : warns ? 'warn' : 'ok';
   const text = stops ? `Not ready to publish: fix ${stops > 1 ? `these ${stops} problems` : 'this problem'} first.`
-    : warns ? `You can publish, but read ${warns > 1 ? `these ${warns} warnings` : 'this warning'} first.`
+    : warns ? `You can ${sendTo ? 'send it' : 'publish'}, but read ${warns > 1 ? `these ${warns} warnings` : 'this warning'} first.`
+    : sendTo ? `Ready to send: Pacto checked the change and found no problem. Team ${sendTo.replace(/^team /, '')} reviews and publishes it.`
     : 'Ready to publish: Pacto checked the change and found no problem.';
   return { state, text, findings, next: once.filter((x) => x.next) };
 }

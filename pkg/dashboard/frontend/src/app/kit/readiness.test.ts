@@ -32,3 +32,11 @@ describe('readiness', () => {
     expect(readiness([w, { ...w }]).findings).toHaveLength(1);
   });
 });
+
+// R11-06 (RC02): a person who can only send the change for review never reads "Ready to publish"
+import { it as it2, expect as expect2 } from 'vitest';
+it2('a proposal is ready to send, for the team that publishes it', () => {
+  expect2(readiness([], 0, 'platform').text).toBe('Ready to send: Pacto checked the change and found no problem. Team platform reviews and publishes it.');
+  expect2(readiness([{ code: 'W', text: 'w' }], 0, 'platform').text).toMatch(/^You can send it, but/);
+  expect2(readiness([]).text).toMatch(/^Ready to publish/);
+});

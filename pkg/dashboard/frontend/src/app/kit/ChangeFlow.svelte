@@ -64,7 +64,7 @@
   // said in What changes in place of 'No other service is affected' (R6-12: the gate's scope reaches the review)
   // keep: where Keep editing goes when the form is a page step of its own (a wizard's Choices), so the review has one way back
   // the one verdict (readiness.ts): the worst finding sets it, each finding once, a next step listed apart
-  const ready = $derived(readiness(checks));
+  const ready = $derived(readiness(checks, 0, flow.proposeTo));
   // minor 6 (cold test 11): every review has the same sections, Next step included: the steps the checks name, else the
   // next step once it is published (after), else that Pacto names none
   // W16 RC50: the step after a publish is projected from the planned change: a service's new version is delivered next
