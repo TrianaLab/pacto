@@ -72,11 +72,11 @@ func (h *StepHold) blocks(d delivery.Decision) bool {
 
 // decisionRefusalOf is the refusal a held step gives a decision it blocks
 // (heldActions calls it only once h blocked one).
-func (h *StepHold) decisionRefusalOf() string {
+func (h *StepHold) decisionRefusalOf() refusal.Code {
 	if h.Kind == "frozen" {
-		return string(refusal.StageFrozen)
+		return refusal.StageFrozen
 	}
-	return string(refusal.StagePaused)
+	return refusal.StagePaused
 }
 
 // heldActions drops the decision h blocks from acts and names why: the one rule the operation read, the inbox,
@@ -89,7 +89,7 @@ func heldActions(acts []string, refusal string, h *StepHold) ([]string, string) 
 	if len(out) == len(acts) {
 		return acts, refusal
 	}
-	return out, h.decisionRefusalOf()
+	return out, string(h.decisionRefusalOf())
 }
 
 // operationHold is the step hold of the Stage an operation read: its pause
