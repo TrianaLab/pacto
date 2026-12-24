@@ -564,6 +564,7 @@ func buildFleetMode(cmd *cobra.Command, svc *app.Service, d deps) (*pactomcp.Fle
 		Backups:            stdioBackups(d, transport),
 		Stats:              mcpStatsProvider(cmd, svc, transport == "stdio", home),
 		Runs:               mcpRepositoryRuns(cmd, svc, transport == "stdio"),
+		Records:            factsRecords(mcpRecordsReader(cmd, svc, transport == "stdio")),
 		InstallationConfig: svc.InstallationConfig(fopts.Detected),
 		Clusters:           mcpClusters(svc, d, fopts.ClusterJoins, view != nil),
 		Export:             mcpExport(svc, d, transport, fopts.ClusterJoins),
@@ -1239,6 +1240,21 @@ func mcpRepositoryRuns(cmd *cobra.Command, svc *app.Service, trusted bool) pacto
 	return mcpRuns(func(ctx context.Context, sc stats.Scope) (*fleet.CIRuns, error) {
 		return svc.RepositoryRuns(ctx, repo, sc)
 	})
+}
+
+// mcpRecordsReader reads the stats repository pacto_fleet_facts counts its
+// metrics over, as mcpRepositoryRuns names it; nil without one.
+func mcpRecordsReader(cmd *cobra.Command, svc *app.Service, trusted bool) func(context.Context, []string) (stats.RecordSet, error) {
+	repo, _ := cmd.Flags().GetString("stats-read-registry")
+	if repo == "" && trusted {
+		repo = os.Getenv("PACTO_STATS_REGISTRY")
+	}
+	if repo == "" {
+		return nil
+	}
+	return func(ctx context.Context, names []string) (stats.RecordSet, error) {
+		return svc.ReadRunRecords(ctx, repo, names)
+	}
 }
 
 // mcpRuns is the Runs hook over read, under the scope mcpStatsScope gives

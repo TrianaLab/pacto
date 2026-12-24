@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
@@ -138,6 +139,10 @@ type FleetOptions struct {
 	// Runs reads the CI run records a repository listing joins, for the
 	// caller's view; nil reads none, so every last plan is unknown.
 	Runs RunsReader
+	// Records reads the run records pacto_fleet_facts counts its metric.*
+	// facts over, for the caller's view, as the dashboard's GET /api/facts
+	// does; nil reads none, so every metric answers unknown.
+	Records func(ctx context.Context, q *fleet.Query) (*facts.Records, error)
 	// Stages finds the one Stage that delivers service in environment, for
 	// the exact operation call of an attention item a provision fixes; nil
 	// (no delivery served) finds none, so such an item names no tool.
@@ -306,7 +311,9 @@ func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetO
 	})
 	addFleetTool(server, fleetGraphTool(), src, opts, fleetGraphHandler)
 	addFleetTool(server, fleetStatusTool(), src, opts, fleetStatusHandler, pagedSpec[fleetStatusArgs]())
-	addFleetTool(server, fleetFactsTool(), src, opts, fleetFactsHandler)
+	addFleetTool(server, fleetFactsTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetFactsArgs, any] {
+		return fleetFactsHandler(q, opts.Records)
+	})
 	addFleetTool(server, fleetExplainTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetExplainArgs, any] {
 		return fleetExplainHandler(q, served)
 	})

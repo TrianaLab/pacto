@@ -34,7 +34,7 @@ func TestFactsOverTheDemoFleet(t *testing.T) {
 			t.Fatalf("%s over the demo fleet: %d %v", k, f.Total, err)
 		}
 	}
-	factstest.Check(t, facts.Input{Q: q}, factstest.ScopesOf(t, q, 8), factstest.Dashboard(h, false), factstest.CLI(q), factstest.MCP(t, q))
+	factstest.Check(t, facts.Input{Q: q}, factstest.ScopesOf(t, q, 8), factstest.Dashboard(h, false), factstest.CLI(q, nil), factstest.MCP(t, q, nil))
 }
 
 // TestDemoMetricFactsScope is RC13 on the demo's run records: a metric fact

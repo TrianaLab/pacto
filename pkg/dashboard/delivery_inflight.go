@@ -44,12 +44,15 @@ type inflightOutput struct {
 	Body struct {
 		Listing
 		Showing
-		Moving    int                `json:"moving" doc:"Changes the promoter is carrying out now: pending, running or verifying"`
-		AtGate    int                `json:"atGate" doc:"Changes held at a gate for a person"`
-		Held      int                `json:"held" doc:"Stages that stopped promoting: frozen or on auto-hold"`
-		NeedYou   int                `json:"needYou" doc:"Of the changes at a gate, those whose decision by the caller the promoter would count; a change whose update rights could not be checked is left out and marks the answer partial"`
-		Moves     []InflightMove     `json:"moves" doc:"At most 3 changes on Stages the caller can read, moving now or concluded in the last 24 hours, newest first"`
-		Decisions []InflightDecision `json:"decisions" doc:"At most 3 changes at a gate on Stages the caller can read, the ones the caller may decide first, each group newest held first"`
+		Moving  int            `json:"moving" doc:"Changes the promoter is carrying out now: pending, running or verifying"`
+		AtGate  int            `json:"atGate" doc:"Changes held at a gate for a person"`
+		Held    int            `json:"held" doc:"Stages that stopped promoting: frozen or on auto-hold"`
+		NeedYou int            `json:"needYou" doc:"Of the changes at a gate, those whose decision by the caller the promoter would count; a change whose update rights could not be checked is left out and marks the answer partial"`
+		Moves   []InflightMove `json:"moves" doc:"At most 3 changes on Stages the caller can read, moving now or concluded in the last 24 hours, newest first"`
+		// AllDecisions is every change at a gate on Stages the caller can read
+		// (GET /api/facts counts them: todo.decide, step.held); Decisions shows 3.
+		AllDecisions []InflightDecision `json:"-"`
+		Decisions    []InflightDecision `json:"decisions" doc:"At most 3 changes at a gate on Stages the caller can read, the ones the caller may decide first, each group newest held first"`
 	}
 }
 
@@ -86,6 +89,7 @@ func (s *Server) deliveryInflight(ctx context.Context, in *inflightInput) (*infl
 	b.Moving, b.AtGate, moves, gated = splitInflight(ops, byStage, s.now().Add(-inflightWindow).UTC().Format(time.RFC3339))
 	b.Moves = inflightMoves(ctx, f, newestFirst(moves, movedAt), byStage)
 	// The caller's own decisions first, so Home's Waiting for you lists what waits for them.
+	b.AllDecisions = inflightDecisions(gated, byStage, need)
 	b.Decisions = inflightDecisions(newestFirst(gated, func(o delivery.OperationObject) string {
 		return strconv.Itoa(b2n(inNeed(need, inboxItem(o)))) + o.Status.Times.Held
 	}), byStage, need)

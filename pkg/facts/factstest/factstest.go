@@ -72,9 +72,58 @@ func ScopesOf(t testing.TB, q *fleet.Query, n int) Scopes {
 		sc.View = append(sc.View, facts.Scope{Cluster: c})
 	}
 	sc.Objects["team.services"] = teams
+	sc.Objects["owner.stages"] = teams
 	sc.Objects["domain.services"] = domains
 	sc.Objects["cluster.services"] = clusters[:min(n, len(clusters))]
+	// one service's facts over its first services by name, a golden path's over the golden paths
+	snap := q.SnapshotForSerialization()
+	var names, paths, steps []string
+	for _, k := range slices.Sorted(maps.Keys(snap.Services)) {
+		sv := snap.Services[k]
+		if sv.Template {
+			paths = append(paths, sv.Name)
+			continue
+		}
+		names = append(names, sv.Name)
+		for _, tk := range sv.Targets {
+			if t := snap.Targets[tk]; t != nil && t.Environment != "" && len(steps) < n {
+				steps = append(steps, sv.Name+"/"+t.Environment)
+			}
+		}
+	}
+	slices.Sort(steps)
+	steps = slices.Compact(steps)
+	for _, k := range []string{"service.callers", "service.uses", "service.environments", "status.perEnv", "sbom.licences"} {
+		sc.Objects[k] = names[:min(n, len(names))]
+	}
+	sc.Objects["golden.bundled"] = paths[:min(n, len(paths))]
+	for _, k := range []string{"step.held", "person.actions", "person.refused"} {
+		sc.Objects[k] = steps
+	}
+	adv, _, _, _ := q.SecurityRows(q.ProductMeta().AsOf, nil)
+	sc.Objects["cve.consumers"] = adv[:min(n, len(adv))]
+	if pm := snap.PlatformMap; pm != nil {
+		for _, e := range pm.Environments[:min(n, len(pm.Environments))] {
+			sc.Objects["environment.offerings"] = append(sc.Objects["environment.offerings"], e.Name)
+		}
+		for _, l := range pm.Ladders {
+			for st := range l.Gates {
+				sc.Objects["step.gates"] = append(sc.Objects["step.gates"], l.Name+"/"+st)
+			}
+		}
+		slices.Sort(sc.Objects["step.gates"])
+	}
 	return sc
+}
+
+// takes reports whether d answers s: a scope field the key does not take is refused.
+func takes(d facts.Def, s facts.Scope) bool {
+	for name, v := range map[string]string{"team": s.Team, "domain": s.Domain, "env": s.Env, "cluster": s.Cluster, "window": s.Window} {
+		if v != "" && !slices.Contains(d.Scopes, name) {
+			return false
+		}
+	}
+	return true
 }
 
 // Check holds the registry to its properties over in.Q:
@@ -109,7 +158,7 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 		}
 		var fleetRows map[string]bool
 		for _, s := range sc.View {
-			if s != (facts.Scope{}) && len(d.Scopes) == 0 {
+			if !takes(d, s) {
 				continue
 			}
 			if k == "services.byEnv" && s.Env == "" {

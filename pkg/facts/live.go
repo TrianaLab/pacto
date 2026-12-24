@@ -1,0 +1,435 @@
+package facts
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/semver"
+)
+
+// Live is what a reader reads beyond the snapshot, for the caller: the
+// delivery Stages and the decisions waiting on them, the pending drafts, the
+// actions the caller may take on one Stage and the registry's referrers. A
+// nil reader is unread: every fact over it answers known false (unknown,
+// never 0). The dashboard reads each from the same function its own route
+// answers (GET /api/delivery/environments, /api/delivery/inbox,
+// /api/block/drafts, /api/block/list, /api/audit), so a figure and the page
+// it opens are one answer (RC10 RC06 RC02 RC46).
+type Live struct {
+	// Stages is every Stage the caller may read, Pacto's own left out.
+	Stages func() ([]Stage, error)
+	// Decisions is every held operation waiting for a person the caller sees.
+	Decisions func() ([]Decision, error)
+	// Drafts is every pending draft the caller sees.
+	Drafts func() ([]Draft, error)
+	// Offers is each Stage of one service with what the caller may ask for there.
+	Offers func(service string) ([]Stage, error)
+	// Referrers is the artifacts that refer to one digest (signatures, SBOMs, attestations).
+	Referrers func(digest string) ([]string, error)
+	// Blocks is the published blocks of one kind, with their values.
+	Blocks func(kind string) ([]Block, error)
+	// Mine is the caller's owner keys (team:<name>): the person scope of todo.own.*.
+	Mine []string
+}
+
+// Stage is one delivery Stage as the delivery read answers it.
+type Stage struct {
+	Service, Environment, Namespace, Name string
+	// State is the Stage's one state: paused, failed, frozen, autohold,
+	// waiting, empty, unverified, verified or unknown.
+	State string
+	Held  int
+	// Gates is the gate kinds the Stage declares (impact, verify, vulnerabilities, waves, errorBudget).
+	Gates []string
+	// Offers is what the caller may ask for here (set by Live.Offers only).
+	Offers []Offer
+}
+
+// Offer is one action on a Stage, whether the caller may ask for it and why.
+type Offer struct {
+	Action    string
+	Available bool
+	Reason    string
+}
+
+// Decision is one held operation waiting for a person.
+type Decision struct {
+	Namespace, Name, Service, Environment, Version, Type string
+}
+
+// Draft is one pending draft.
+type Draft struct {
+	ID, Kind, Name, Author string
+	// Publishable: the caller may publish it (not their own, a block they may publish).
+	Publishable bool
+}
+
+// Block is one published block and its values.
+type Block struct {
+	Name   string
+	Values map[string]any
+}
+
+func init() {
+	obj := []string{sObject}
+	team := []string{sTeam, sDomain, sEnv}
+	for k, d := range map[string]Def{
+		// RC10: the Stages, one per service and environment, and their states
+		"delivery.stages": {Unit: "Stage", Scopes: team, rows: live(stagesWhere(func(Stage) bool { return true }))},
+		"owner.stages":    {Unit: "Stage", Scopes: obj, rows: live(ownerStages)},
+		"stages.paused":   {Unit: "Stage", Scopes: team, rows: live(stagesWhere(func(s Stage) bool { return s.State == "paused" }))},
+		"stages.frozen":   {Unit: "Stage", Scopes: team, rows: live(stagesWhere(func(s Stage) bool { return s.State == "frozen" }))},
+		"stages.waiting":  {Unit: "Stage", Scopes: team, rows: live(stagesWhere(func(s Stage) bool { return s.Held > 0 }))},
+		"settings.gated":  {Unit: "environment", Scopes: nil, rows: live(gatedEnvironments)},
+		"step.held":       {Unit: "decision", Scopes: obj, rows: live(stepHeld)},
+		// RC02: what the caller may do on one Stage (object: <service>/<environment>), and what is refused and why
+		"person.actions": {Unit: "action", Scopes: obj, rows: live(offers(true))},
+		"person.refused": {Unit: "action", Scopes: obj, rows: live(offers(false))},
+		// RC46: the pending drafts the caller sees, and those they may publish
+		"drafts.pending": {Unit: "draft", Scopes: nil, rows: live(drafts(false))},
+		"drafts.review":  {Unit: "draft", Scopes: nil, rows: live(drafts(true))},
+		// the To do (RC12): Decide, Fix and Review, over a team's scope (todo.*) or the caller's own teams (todo.own.*)
+		"todo.decide":     {Unit: "decision", Scopes: viewScopes, rows: live(todoDecide)},
+		"todo.fix":        {Unit: "problem", Scopes: viewScopes, rows: count(todoFix)},
+		"todo.review":     {Unit: "review", Scopes: viewScopes, rows: live(todoReview)},
+		"todo.view":       {Unit: "to-do", Scopes: viewScopes, rows: live(todoAll)},
+		"todo.own.decide": {Unit: "decision", Scopes: nil, rows: live(own(todoDecide))},
+		"todo.own.fix":    {Unit: "problem", Scopes: nil, rows: live(own(func(in Input, s Scope) ([]string, bool, error) { r, err := todoFix(in.Q, s); return r, true, err }))},
+		"todo.own.review": {Unit: "review", Scopes: nil, rows: live(own(todoReview))},
+		"todo.own":        {Unit: "to-do", Scopes: nil, rows: live(own(todoAll))},
+		// the registry and blocks
+		"registry.referrers": {Unit: "referrer", Scopes: obj, rows: live(referrers)},
+		"agent.identities":   {Unit: "identity", Many: "identities", Scopes: obj, rows: live(agentIdentities)},
+	} {
+		defs[k] = d
+	}
+	for _, k := range []string{"delivery.stages", "owner.stages", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
+		"person.actions", "person.refused", "drafts.pending", "drafts.review", "todo.decide", "todo.review", "todo.view",
+		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "agent.identities"} {
+		liveKeys[k] = true
+	}
+}
+
+// liveKeys read Live, which is not the snapshot's: never memoized on it.
+var liveKeys = map[string]bool{}
+
+// live adapts a lister that may be unknown.
+func live(f func(in Input, s Scope) ([]string, bool, error)) func(Input, Scope) ([]string, *float64, bool, error) {
+	return func(in Input, s Scope) ([]string, *float64, bool, error) {
+		rows, known, err := f(in, s)
+		if !known {
+			rows = nil
+		}
+		return rows, nil, known && err == nil, err
+	}
+}
+
+func stagesOf(in Input) ([]Stage, bool, error) {
+	if in.Live == nil || in.Live.Stages == nil {
+		return nil, false, nil
+	}
+	st, err := in.Live.Stages()
+	return st, err == nil, err
+}
+
+// stageServices is the names of the services in s, nil for every service.
+func stageServices(q *fleet.Query, s Scope) (map[string]bool, error) {
+	if s.Team == "" && s.Domain == "" && s.Cluster == "" {
+		return nil, nil
+	}
+	svcs, err := inScope(q, Scope{Team: s.Team, Domain: s.Domain, Cluster: s.Cluster}, "")
+	if err != nil {
+		return nil, err
+	}
+	names, snap := map[string]bool{}, q.SnapshotForSerialization()
+	for _, k := range svcs {
+		if sv := snap.Services[fleet.ServiceKey(k)]; sv != nil {
+			names[sv.Name] = true
+		}
+	}
+	return names, nil
+}
+
+func stageRow(st Stage) string {
+	return st.Service + " " + st.Environment + " (" + st.Namespace + "/" + st.Name + ")"
+}
+
+// stagesWhere is the Stages of the services in scope, in the environment
+// when one is named, that keep holds: one row per Stage.
+func stagesWhere(keep func(Stage) bool) func(Input, Scope) ([]string, bool, error) {
+	return func(in Input, s Scope) ([]string, bool, error) {
+		all, known, err := stagesOf(in)
+		if !known {
+			return nil, false, err
+		}
+		names, err := stageServices(in.Q, s)
+		if err != nil {
+			return nil, false, err
+		}
+		var rows []string
+		for _, st := range all {
+			if (names == nil || names[st.Service]) && (s.Env == "" || st.Environment == s.Env) && keep(st) {
+				rows = append(rows, stageRow(st))
+			}
+		}
+		slices.Sort(rows)
+		return rows, true, nil
+	}
+}
+
+// ownerStages is the Stages of the services one team owns (object: its owner
+// key, team:<name>).
+func ownerStages(in Input, s Scope) ([]string, bool, error) {
+	return stagesWhere(func(Stage) bool { return true })(in, Scope{Team: s.Object})
+}
+
+// gatedEnvironments is every environment a Stage's vulnerability gate guards.
+func gatedEnvironments(in Input, _ Scope) ([]string, bool, error) {
+	all, known, err := stagesOf(in)
+	if !known {
+		return nil, false, err
+	}
+	var rows []string
+	for _, st := range all {
+		if slices.Contains(st.Gates, "vulnerabilities") {
+			rows = append(rows, st.Environment)
+		}
+	}
+	slices.Sort(rows)
+	return slices.Compact(rows), true, nil
+}
+
+func decisionsOf(in Input) ([]Decision, bool, error) {
+	if in.Live == nil || in.Live.Decisions == nil {
+		return nil, false, nil
+	}
+	d, err := in.Live.Decisions()
+	return d, err == nil, err
+}
+
+func decisionRow(d Decision) string {
+	return d.Namespace + "/" + d.Name + " " + d.Service + " " + cmp.Or(d.Version, "?") + " " + d.Environment
+}
+
+// stepHeld is the decisions waiting on one service's step into one
+// environment (object: <service>/<environment>): the approvals a ladder
+// step, its decision page and Delivery count alike.
+func stepHeld(in Input, s Scope) ([]string, bool, error) {
+	svc, env, ok := strings.Cut(s.Object, "/")
+	if !ok {
+		return nil, false, &Error{"step.held names one step as <service>/<environment>"}
+	}
+	all, known, err := decisionsOf(in)
+	if !known {
+		return nil, false, err
+	}
+	var rows []string
+	for _, d := range all {
+		if d.Service == svc && d.Environment == env {
+			rows = append(rows, decisionRow(d))
+		}
+	}
+	return rows, true, nil
+}
+
+// offers is the actions the caller may (or may not) ask for on one Stage,
+// object <service>/<environment>: "promote" or "freeze: <why not>".
+func offers(available bool) func(Input, Scope) ([]string, bool, error) {
+	return func(in Input, s Scope) ([]string, bool, error) {
+		svc, env, ok := strings.Cut(s.Object, "/")
+		if !ok {
+			return nil, false, &Error{"person.actions names one Stage as <service>/<environment>"}
+		}
+		if in.Live == nil || in.Live.Offers == nil {
+			return nil, false, nil
+		}
+		stages, err := in.Live.Offers(svc)
+		if err != nil {
+			return nil, false, err
+		}
+		var rows []string
+		for _, st := range stages {
+			if st.Environment != env {
+				continue
+			}
+			for _, o := range st.Offers {
+				switch {
+				case o.Available && available:
+					rows = append(rows, o.Action)
+				case !o.Available && !available:
+					rows = append(rows, o.Action+": "+o.Reason)
+				}
+			}
+		}
+		return rows, true, nil
+	}
+}
+
+func drafts(publishable bool) func(Input, Scope) ([]string, bool, error) {
+	return func(in Input, _ Scope) ([]string, bool, error) {
+		if in.Live == nil || in.Live.Drafts == nil {
+			return nil, false, nil
+		}
+		all, err := in.Live.Drafts()
+		if err != nil {
+			return nil, false, err
+		}
+		var rows []string
+		for _, d := range all {
+			if !publishable || d.Publishable {
+				rows = append(rows, d.ID+" "+d.Kind+" "+d.Name)
+			}
+		}
+		return rows, true, nil
+	}
+}
+
+// todoDecide is the decisions waiting for a person on the services in scope,
+// a promotion an newer version of the same service replaces left out (it is
+// listed, marked replaced, and counts nothing).
+func todoDecide(in Input, s Scope) ([]string, bool, error) {
+	all, known, err := decisionsOf(in)
+	if !known {
+		return nil, false, err
+	}
+	names, err := stageServices(in.Q, s)
+	if err != nil {
+		return nil, false, err
+	}
+	promo := func(d Decision) bool { return d.Type == "" || d.Type == "promote" || strings.HasSuffix(d.Type, "/promote") }
+	newest := map[string]string{}
+	for _, d := range all {
+		if promo(d) && (newest[d.Service] == "" || newer(d.Version, newest[d.Service])) {
+			newest[d.Service] = d.Version
+		}
+	}
+	var rows []string
+	for _, d := range all {
+		if (names != nil && !names[d.Service]) || (s.Env != "" && d.Environment != s.Env) {
+			continue
+		}
+		if promo(d) && newer(newest[d.Service], d.Version) {
+			continue
+		}
+		rows = append(rows, decisionRow(d))
+	}
+	return rows, true, nil
+}
+
+func newer(a, b string) bool { return semver.Compare(a, b) > 0 }
+
+// fixDim is the drill dimension of an attention category: two findings of
+// one dimension of one service are one Fix.
+var fixDim = map[string]string{
+	"non-compliant": "runtime", "invalid": "contract", "health": "health", "out-of-range": "deps", "undeclared": "deps", "unresolved": "deps",
+	"readiness": "readiness", "knowledge": "knowledge", "unowned": "owner", "cluster": "cluster", "lifecycle": "lifecycle",
+	"golden-path": "template", "provisioning": "provisioning", "cross-environment": "environments", "vulnerability": "security",
+}
+
+// todoFix is the Problems on the services in scope, one per service and
+// dimension: an attention item that is no suggestion (info) and no
+// evidence gap (stale, unknown: Can't tell, never a Problem).
+func todoFix(q *fleet.Query, s Scope) ([]string, error) {
+	items, err := findings(q, s)
+	if err != nil {
+		return nil, err
+	}
+	var rows []string
+	seen := map[string]bool{}
+	for _, it := range items {
+		if it.Severity == "info" || it.Category == "stale" || it.Category == "unknown" {
+			continue
+		}
+		pk := "checks:" + it.Service + ":" + cmp.Or(fixDim[it.Category], it.Category)
+		switch {
+		case it.Service == "" && it.Entity.Kind != "" && it.Entity.Kind != fleet.KindService && it.Entity.Kind != fleet.KindTarget && it.Entity.Kind != fleet.KindRevision:
+			pk = "ent:" + string(it.Entity.Kind) + ":" + it.Entity.Key
+		case it.Category == "out-of-range":
+			pk = "range:" + it.Service
+		}
+		if !seen[pk] {
+			seen[pk] = true
+			rows = append(rows, pk)
+		}
+	}
+	return rows, nil
+}
+
+// todoReview is the drafts the caller may publish and, when a repository in
+// scope has a contract and no CI run, the one CI step to add.
+func todoReview(in Input, s Scope) ([]string, bool, error) {
+	rows, known, err := drafts(true)(in, s)
+	if !known {
+		return nil, false, err
+	}
+	repos, err := in.Q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindRepository}, NoCI: true, Audience: audience(s), BusinessDomain: s.Domain})
+	if err != nil {
+		return nil, false, err
+	}
+	if len(repos) > 0 {
+		rows = append(rows, "review:ci")
+	}
+	return rows, true, nil
+}
+
+// todoAll is the sum of the parts: Decide, Fix and Review.
+func todoAll(in Input, s Scope) ([]string, bool, error) {
+	d, dk, err := todoDecide(in, s)
+	if err != nil {
+		return nil, false, err
+	}
+	f, err := todoFix(in.Q, s)
+	if err != nil {
+		return nil, false, err
+	}
+	r, rk, err := todoReview(in, s)
+	if err != nil {
+		return nil, false, err
+	}
+	return slices.Concat(d, f, r), dk && rk, nil
+}
+
+// own is f over the caller's own teams; unknown when the caller is not known.
+func own(f func(Input, Scope) ([]string, bool, error)) func(Input, Scope) ([]string, bool, error) {
+	return func(in Input, _ Scope) ([]string, bool, error) {
+		if in.Live == nil || len(in.Live.Mine) == 0 {
+			return nil, false, nil
+		}
+		return f(in, Scope{Team: strings.Join(in.Live.Mine, ",")})
+	}
+}
+
+func referrers(in Input, s Scope) ([]string, bool, error) {
+	if in.Live == nil || in.Live.Referrers == nil {
+		return nil, false, nil
+	}
+	r, err := in.Live.Referrers(s.Object)
+	return r, err == nil, err
+}
+
+// agentIdentities is the identities one agent-access block names.
+func agentIdentities(in Input, s Scope) ([]string, bool, error) {
+	if in.Live == nil || in.Live.Blocks == nil {
+		return nil, false, nil
+	}
+	bs, err := in.Live.Blocks("agent-access")
+	if err != nil {
+		return nil, false, err
+	}
+	for _, b := range bs {
+		if b.Name != s.Object {
+			continue
+		}
+		ids, _ := b.Values["identities"].([]any)
+		var rows []string
+		for _, x := range ids {
+			if v, ok := x.(string); ok {
+				rows = append(rows, v)
+			}
+		}
+		return rows, true, nil
+	}
+	return nil, true, nil
+}

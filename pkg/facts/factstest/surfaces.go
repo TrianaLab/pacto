@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,9 +39,10 @@ func Dashboard(h http.Handler, records bool) Surface {
 	}}
 }
 
-// CLI is `pacto fleet facts -o json` over q.
-func CLI(q *fleet.Query) Surface {
-	return Surface{Name: "cli", Answer: func(keys []string, s facts.Scope) (facts.Answer, error) {
+// CLI is `pacto fleet facts -o json` over q, its metrics over rec (the
+// stats repository --registry reads; nil reads none).
+func CLI(q *fleet.Query, rec *facts.Records) Surface {
+	return Surface{Name: "cli", Records: rec != nil, Answer: func(keys []string, s facts.Scope) (facts.Answer, error) {
 		args := []string{"--rows", "-1"}
 		for _, k := range keys {
 			args = append(args, "--key", k)
@@ -51,7 +53,7 @@ func CLI(q *fleet.Query) Surface {
 			}
 		}
 		var a facts.Answer
-		out, err := cli.FleetFactsOver(q, args...)
+		out, err := cli.FleetFactsOver(q, rec, args...)
 		if err != nil {
 			return a, err
 		}
@@ -59,11 +61,16 @@ func CLI(q *fleet.Query) Surface {
 	}}
 }
 
-// MCP is the pacto_fleet_facts tool of an MCP server over q, in memory.
-func MCP(t testing.TB, q *fleet.Query) Surface {
+// MCP is the pacto_fleet_facts tool of an MCP server over q, in memory, its
+// metrics over rec (nil reads none).
+func MCP(t testing.TB, q *fleet.Query, rec *facts.Records) Surface {
 	t.Helper()
 	ctx := context.Background()
-	server, err := pactomcp.New("test", pactomcp.Authoring{}, pactomcp.Modes{Fleet: &pactomcp.FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }}})
+	var opts pactomcp.FleetOptions
+	if rec != nil {
+		opts.Records = func(context.Context, *fleet.Query) (*facts.Records, error) { return rec, nil }
+	}
+	server, err := pactomcp.New("test", pactomcp.Authoring{}, pactomcp.Modes{Fleet: &pactomcp.FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: opts}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +83,22 @@ func MCP(t testing.TB, q *fleet.Query) Surface {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = session.Close() })
-	return Surface{Name: "mcp", Answer: func(keys []string, s facts.Scope) (facts.Answer, error) {
+	return Surface{Name: "mcp", Records: rec != nil, Answer: func(all []string, s facts.Scope) (facts.Answer, error) {
+		// an MCP answer is capped at 8 KB: a few keys per call, as an agent asks
+		var out facts.Answer
+		for keys := range slices.Chunk(all, 8) {
+			a, err := mcpCall(ctx, session, keys, s)
+			if err != nil {
+				return out, err
+			}
+			out.Facts = append(out.Facts, a.Facts...)
+		}
+		return out, nil
+	}}
+}
+
+func mcpCall(ctx context.Context, session *mcpsdk.ClientSession, keys []string, s facts.Scope) (facts.Answer, error) {
+	{
 		var a facts.Answer
 		args := map[string]any{"keys": keys, "rows": 0} // an MCP answer is capped at 8 KB: the totals, never every row at scale
 		for k, x := range map[string]string{"team": s.Team, "domain": s.Domain, "env": s.Env, "cluster": s.Cluster, "object": s.Object, "window": s.Window} {
@@ -99,5 +121,5 @@ func MCP(t testing.TB, q *fleet.Query) Surface {
 			return a, fmt.Errorf("pacto_fleet_facts answered %.600s", text.Text)
 		}
 		return a, nil
-	}}
+	}
 }

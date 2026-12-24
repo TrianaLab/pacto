@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -17,16 +18,34 @@ import (
 // scope, from the one function per key (pkg/facts) that GET /api/facts and
 // pacto_fleet_facts answer too.
 func newFleetFactsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
-	return factsCommand(func(cmd *cobra.Command) (*fleet.Query, error) { return buildQuery(cmd, svc) }, v)
+	records := func(cmd *cobra.Command, q *fleet.Query) (*facts.Records, error) {
+		repo := flagOrEnv(cmd, "registry", "PACTO_STATS_REGISTRY")
+		if repo == "" {
+			return nil, nil
+		}
+		set, err := svc.ReadRunRecords(cmd.Context(), repo, nil)
+		if err != nil {
+			return nil, err
+		}
+		return facts.RecordsOver(q, set, statsNow()), nil
+	}
+	cmd := factsCommand(func(cmd *cobra.Command) (*fleet.Query, error) { return buildQuery(cmd, svc) }, records, v)
+	cmd.Flags().String("registry", "", "the stats repository whose run records the metric.* facts count (default $PACTO_STATS_REGISTRY); none read answers them unknown")
+	return cmd
 }
 
-// FleetFactsOver runs `pacto fleet facts args...` over q and answers its JSON
-// output: the property check (pkg/facts/factstest) runs the CLI twin on the
-// demo fleet, which only examples/demo builds.
-func FleetFactsOver(q *fleet.Query, args ...string) ([]byte, error) {
+// FleetFactsOver runs `pacto fleet facts args...` over q, its metrics over
+// rec (nil reads none), and answers its JSON output: the property check
+// (pkg/facts/factstest) runs the CLI twin on the demo fleet, which only
+// examples/demo builds.
+func FleetFactsOver(q *fleet.Query, rec *facts.Records, args ...string) ([]byte, error) {
 	v := viper.New()
 	v.Set(outputFormatKey, "json")
-	cmd := factsCommand(func(*cobra.Command) (*fleet.Query, error) { return q, nil }, v)
+	var records func(*cobra.Command, *fleet.Query) (*facts.Records, error)
+	if rec != nil {
+		records = func(*cobra.Command, *fleet.Query) (*facts.Records, error) { return rec, nil }
+	}
+	cmd := factsCommand(func(*cobra.Command) (*fleet.Query, error) { return q, nil }, records, v)
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetArgs(args)
@@ -35,7 +54,9 @@ func FleetFactsOver(q *fleet.Query, args ...string) ([]byte, error) {
 	return out.Bytes(), err
 }
 
-func factsCommand(query func(*cobra.Command) (*fleet.Query, error), v *viper.Viper) *cobra.Command {
+// factsCommand is the command over query; records reads the run records a
+// metric fact counts (nil reads none: every metric answers unknown).
+func factsCommand(query func(*cobra.Command) (*fleet.Query, error), records func(*cobra.Command, *fleet.Query) (*facts.Records, error), v *viper.Viper) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "facts",
 		Short: "Print the fleet's figures by key and scope, as the dashboard shows them",
@@ -61,7 +82,13 @@ func factsCommand(query func(*cobra.Command) (*fleet.Query, error), v *viper.Vip
 			s.Object, _ = cmd.Flags().GetString("object")
 			s.Window, _ = cmd.Flags().GetString("window")
 			rows, _ := cmd.Flags().GetInt("rows")
-			out, err := facts.Many(facts.Input{Q: q}, keys, s, rows)
+			in := facts.Input{Q: q}
+			if records != nil && slices.ContainsFunc(keys, func(k string) bool { return strings.HasPrefix(k, "metric.") }) {
+				if in.Records, err = records(cmd, q); err != nil {
+					return err
+				}
+			}
+			out, err := facts.Many(in, keys, s, rows)
 			if err != nil {
 				return err
 			}

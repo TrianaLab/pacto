@@ -50,7 +50,7 @@ func (s *Server) getFacts(ctx context.Context, in *factsInput) (*bodyOf[facts.An
 	if len(keys) == 0 {
 		keys = facts.Summary
 	}
-	fin := facts.Input{Q: q}
+	fin := facts.Input{Q: q, Live: s.factsLive(ctx, q)}
 	if slices.ContainsFunc(keys, func(k string) bool { return strings.HasPrefix(k, "metric.") }) && s.opts.Stats != nil {
 		if fin.Records, err = s.factRecords(ctx, q, sc); err != nil {
 			return nil, err

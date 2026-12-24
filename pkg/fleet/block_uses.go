@@ -361,3 +361,13 @@ func originUses(snap *FleetSnapshot, key ServiceKey, repo string) []block.Use {
 	}
 	return out
 }
+
+// RoutesBehind are the routes behind the gateway service key, as its detail
+// lists them; none when it owns no gateway.
+func (q *Query) RoutesBehind(key ServiceKey) []RouteBehind {
+	s := q.snap.Services[key]
+	if s == nil {
+		return nil
+	}
+	return routesBehind(q.snap, s)
+}

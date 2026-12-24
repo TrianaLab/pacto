@@ -570,7 +570,9 @@ type EnvironmentRow struct {
 	HeldOperation string `json:"heldOperation,omitempty" doc:"The name of the Operation waiting for a person, when exactly one is"`
 	// Source and Placement are set only where the promoter publishes the
 	// installation ladder.
-	Source    string         `json:"source,omitempty" enum:"declared,ladder,inferred-confirmed,stage-block,hand-written" doc:"Where the environment comes from: the contract's environments[] (declared), a rung of the installation ladder the chart declares (ladder), an inferred rung a person confirmed (inferred-confirmed), a Stage block's Stage (stage-block), or a Stage a person wrote that no block adopted (hand-written); empty where the promoter publishes no installation ladder"`
+	Source string `json:"source,omitempty" enum:"declared,ladder,inferred-confirmed,stage-block,hand-written" doc:"Where the environment comes from: the contract's environments[] (declared), a rung of the installation ladder the chart declares (ladder), an inferred rung a person confirmed (inferred-confirmed), a Stage block's Stage (stage-block), or a Stage a person wrote that no block adopted (hand-written); empty where the promoter publishes no installation ladder"`
+	// GateKinds is the gate kinds the Stage declares (GET /api/facts: settings.gated).
+	GateKinds []string       `json:"-"`
 	Placement *PlacementView `json:"placement,omitempty" doc:"Where the service runs in this environment and why; absent where the promoter publishes no installation ladder. On a Stage labelled managed-by=pacto it is read from the Stage's annotations, which anyone who may edit the Stage can write: a claim, for display only"`
 }
 
@@ -744,6 +746,7 @@ func environmentRowOf(st delivery.StageObject, held map[string]int, paused map[s
 	key := delivery.StageKey(st.Metadata, st.Metadata.Name)
 	row := EnvironmentRow{StageRow: delivery.RowOf(st, delivery.RowInput{Held: held[key], Paused: paused[key],
 		Caller: caller, Read: read, WithService: withService})}
+	row.GateKinds = gateKinds(st.Spec.Gates)
 	if row.Cluster != "" { // this dashboard only reads another cluster
 		row.Actions, row.Offers = []string{}, nil
 	}

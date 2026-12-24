@@ -45,7 +45,7 @@ func TestFactsOverTheScaleFleet(t *testing.T) {
 			t.Fatalf("%s over the scale fleet: %+v %v", k, f.Total, err)
 		}
 	}
-	factstest.Check(t, in, factstest.ScopesOf(t, q, 3), factstest.Dashboard(h, true), factstest.CLI(q), factstest.MCP(t, q))
+	factstest.Check(t, in, factstest.ScopesOf(t, q, 3), factstest.Dashboard(h, true), factstest.CLI(q, in.Records), factstest.MCP(t, q, in.Records))
 }
 
 // runRecords are a promote of each generated service, every third rolled

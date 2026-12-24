@@ -3,6 +3,8 @@ package mcp
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -43,13 +45,22 @@ type fleetFactsArgs struct {
 	Rows    int      `json:"rows"`
 }
 
-func fleetFactsHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetFactsArgs, any] {
-	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a fleetFactsArgs) (*mcpsdk.CallToolResult, any, error) {
+func fleetFactsHandler(q *fleet.Query, records func(context.Context, *fleet.Query) (*facts.Records, error)) mcpsdk.ToolHandlerFor[fleetFactsArgs, any] {
+	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetFactsArgs) (*mcpsdk.CallToolResult, any, error) {
 		keys := a.Keys
 		if len(keys) == 0 {
 			keys = facts.Summary
 		}
-		out, err := facts.Many(facts.Input{Q: q}, keys, facts.Scope{Team: a.Team, Domain: a.Domain, Env: a.Env, Cluster: a.Cluster, Object: a.Object, Window: a.Window}, a.Rows)
+		in := facts.Input{Q: q}
+		// a metric counts the run records, read as the dashboard reads them; none read answers unknown
+		if records != nil && slices.ContainsFunc(keys, func(k string) bool { return strings.HasPrefix(k, "metric.") }) {
+			r, err := records(ctx, q)
+			if err != nil {
+				return nil, nil, err
+			}
+			in.Records = r
+		}
+		out, err := facts.Many(in, keys, facts.Scope{Team: a.Team, Domain: a.Domain, Env: a.Env, Cluster: a.Cluster, Object: a.Object, Window: a.Window}, a.Rows)
 		if fe := new(facts.Error); errors.As(err, &fe) {
 			return nil, nil, refusal.New(refusal.ArgumentInvalid, "keys", fe.Msg)
 		}

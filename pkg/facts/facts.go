@@ -56,6 +56,7 @@ type Fact struct {
 	// Value is a metric's figure beside its count: the p50 lead time, in hours.
 	Value  *float64  `json:"value,omitempty" doc:"A metric's own figure over its rows (metric.leadTime: the p50 in hours); absent for a count"`
 	Unit   string    `json:"unit"`
+	Many   string    `json:"many,omitempty" doc:"The unit's plural when it is not unit+s"`
 	Scope  Scope     `json:"scope"`
 	Window string    `json:"window,omitempty" doc:"The window a metric was taken over"`
 	Env    string    `json:"env,omitempty" doc:"The environment the fact was taken over; empty is every environment"`
@@ -67,6 +68,8 @@ type Fact struct {
 type Input struct {
 	Q       *fleet.Query
 	Records *Records
+	// Live is what the caller reads beyond the snapshot (nil: every live fact is unknown).
+	Live *Live
 }
 
 // Records are the run records a metric counts, prepared for the viewer.
@@ -79,7 +82,9 @@ type Records struct {
 // Def is one key: its unit, the scope fields it takes and the function that
 // lists its rows. rows answers known false when it cannot tell.
 type Def struct {
-	Unit   string
+	Unit string
+	// Many is Unit's plural when it is not Unit+"s".
+	Many   string
 	Scopes []string
 	rows   func(in Input, s Scope) (rows []string, value *float64, known bool, err error)
 }
@@ -176,15 +181,15 @@ func Compute(in Input, key string, s Scope) (Fact, error) {
 		if rows == nil {
 			rows = []string{}
 		}
-		f := Fact{Key: key, Total: len(rows), Known: known, Rows: rows, Value: value, Unit: d.Unit, Scope: s, Env: s.Env, AsOf: in.Q.ProductMeta().AsOf}
+		f := Fact{Key: key, Total: len(rows), Known: known, Rows: rows, Value: value, Unit: d.Unit, Many: d.Many, Scope: s, Env: s.Env, AsOf: in.Q.ProductMeta().AsOf}
 		if slices.Contains(d.Scopes, sWindow) {
 			f.Window = s.Window
 		}
 		return answer{f: f}
 	}
 	var a answer
-	if slices.Contains(d.Scopes, sWindow) {
-		a = compute().(answer) // a metric reads the run records, which are not the snapshot's: never memoized on it
+	if slices.Contains(d.Scopes, sWindow) || liveKeys[key] {
+		a = compute().(answer) // a metric reads the run records and a live fact Live, which are not the snapshot's: never memoized on it
 	} else {
 		a = in.Q.Memo("fact\x00"+key+"\x00"+s.key(), compute).(answer)
 	}
@@ -533,4 +538,11 @@ var Summary = []string{"services", "services.declared", "services.inferred", "se
 // dashboard (GET /api/facts), the CLI and MCP answer.
 type Answer struct {
 	Facts []Fact `json:"facts"`
+}
+
+// RecordsOver is the run records set counted over q's placement as of now:
+// what `pacto fleet facts --registry` and pacto_fleet_facts read, as the
+// dashboard's GET /api/facts reads them for an unrestricted viewer.
+func RecordsOver(q *fleet.Query, set stats.RecordSet, now time.Time) *Records {
+	return &Records{Set: set, Scope: stats.Scope{Place: stats.FleetPlacement(q, nil)}, Now: now}
 }

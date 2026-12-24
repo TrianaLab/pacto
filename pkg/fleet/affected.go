@@ -349,3 +349,25 @@ func (q *Query) affectedSummary(items []AffectedItem) AffectedSummary {
 	}
 	return s
 }
+
+// AffectedDependents is every service that depends on a revision aq affects
+// or that is under investigation, each once, sorted by key: the full set
+// AffectedSummary.Consumers counts and Dependents pages at
+// MaxAffectedDependents.
+func (q *Query) AffectedDependents(aq AffectedQuery) ([]ServiceKey, error) {
+	aq.Offset, aq.Limit = 0, 0 // every item
+	a, err := q.Affected(aq)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[ServiceKey]bool{}
+	for _, it := range a.Items {
+		if it.Status != vuln.StatusAffected && it.Status != vuln.StatusUnderInvestigation {
+			continue
+		}
+		for _, c := range it.consumers {
+			seen[c] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(seen)), nil
+}
