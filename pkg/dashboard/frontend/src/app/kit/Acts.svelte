@@ -6,11 +6,13 @@
   // is disabled, never filled, and the row says once why, who can act and the ask (WhoCan). owner: the team the item's
   // plan names, when the row knows it.
   import { actMay } from './acting.ts';
+  import Act from './Act.svelte';
   import WhoCan from './WhoCan.svelte';
   let { acts, primary = true, sm = false, owner = '' }: { acts: [string, string][]; primary?: boolean; sm?: boolean; owner?: string } = $props();
   const may = $derived(new Map(acts.map(([a]) => [a, actMay(a, owner)])));
-  const off = $derived(acts.map(([a]) => may.get(a)!).find((m) => !m.allowed));
+  const off = $derived(acts.map(([a]) => may.get(a)!).find((m) => !m.allowed && !m.hidden));
   const why = $props.id();
 </script>
 
-{#each [...acts].reverse() as [a, l] (a)}{@const m = may.get(a)!}<button type="button" class="btn" class:sm class:primary={primary && a === acts[0][0] && m.allowed} data-act={a} data-act-owner={owner || undefined} disabled={!m.allowed} aria-describedby={m.allowed ? undefined : why}>{l}</button>{/each}{#if off}<span class="more" id={why} data-act-why data-act-denied={off.ask}>{off.why}{#if off.who}{' '}<WhoCan owner={off.who} what={acts[0][1].toLowerCase()} bare />{/if}</span>{/if}
+<!-- each act is the one action component (kit/Act, act form): its answer is actMay's; the row says the reason once -->
+{#each [...acts].reverse() as [a, l] (a)}{@const m = may.get(a)!}<Act action={{ act: a, owner }} class="btn{sm ? ' sm' : ''}{primary && a === acts[0][0] && m.allowed ? ' primary' : ''}" whyId={why} whyShared>{l}</Act>{/each}{#if off}<span class="more" id={why} data-act-why data-act-denied={off.ask}>{off.why}{#if off.who}{' '}<WhoCan owner={off.who} what={acts[0][1].toLowerCase()} bare />{/if}</span>{/if}

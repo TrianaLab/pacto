@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Act from '../../kit/Act.svelte';
   import { docsAt } from '../../kit/docs.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { keyWords, valueSaid } from '../../data/deltaWords.ts';
@@ -38,7 +39,6 @@
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import { plural, withQ, envHref, detailHref, short } from '../../kit/kit.ts';
   import { copyText, toast } from '../../ui.svelte.ts';
-  import { actionSpec, confirmAct } from '../../kit/acting.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { changes, mergeEdits, parseInput, show, humanValue, needsPerson, sensitiveKeysFromSchema, type Field, type Values } from '../../../lib/settings.ts';
   import { readSettingsDecl, installSettingsActs, cfHref, SETG, SETI, setMatch, setValuesOf, setShow, setYaml, fieldMap, restOf, versionOf, valueAt, diffOf, type SetItem, type SetDecl, type BlockView, ageWords, type VGate } from '../../data/flows/reads.ts';
@@ -129,7 +129,6 @@
     el.value = '';
   };
   // Fix re-applies the declaration, at once: the current version is published again, with Undo
-  const fixDrift = async () => { const id = `settings-rollback:${ver}`; await confirmAct(id, await actionSpec(id)); };
   const discard = () => { edits = {}; reset(); toast('The change was discarded; nothing was published'); };
   // after a publish the declaration reads again, so the pending list empties against the version just published
   $effect(() => { if (setFlow.published.length && !setFlow.proposed) void readSettingsDecl().then((x) => (fresh = x)); });
@@ -214,7 +213,7 @@
 {/snippet}
 {#snippet row(it: SetItem)}{@const f = fields.get(it.key)}{@const x = valueAt(it.key, f, cur, host)}{@const id = 'set-' + it.key.replace(/\W+/g, '-')}{@const ch = pending.find(([k]) => k === it.key)}{@const lv = cur && !ch ? host[it.key] : undefined}
   <div class="set-row" class:changed={!!ch} data-skey={it.key} hidden={!hit(it)}><div class="set-l"><b>{it.label}</b>{#if needsPerson(sensitive, it.key)}{' '}<span class="tag dash" title="An agent cannot change this setting alone: a second person approves it">a person approves it</span>{/if}{#if it.secret}{' '}<span class="tag">Secret reference</span>{/if}{#if ch}{' '}<span class="tag acc" data-set-pill={waiting ? 'waits' : 'changed'}>{waiting ? waitsFor(waiting) : 'changed'}</span>{/if}<span class="set-help" id="{id}-h">{it.help}</span><span class="set-meta"><span class="mono">{it.key}</span> · <span title={x ? x.tip : SRC}>{x ? x.src : 'not read'}</span>{#if ch}{' · '}was {show(ch[1])}{/if}</span></div>
-    <div class="set-c">{@render ctl(it, f, x, id)}{#if lv && x?.src === 'declared' && show(lv.v) !== show(x.v)}<p class="set-live" data-live-k={it.key}><span>live <b>{show(lv.v)}</b></span><span class="more" title={lv.tip}>read from the installation</span><span class="set-drift"><span class="g g-warn" aria-hidden="true">▲</span> drift: declared {show(x.v)}, live {show(lv.v)}</span>{#if !viewer}<span class="set-fix"><button type="button" class="btn sm" onclick={() => fixDrift()}>Fix: re-apply {show(x.v)}</button><button type="button" class="btn sm" onclick={() => f && setRaw(f, lv.v)}>Adopt live</button></span>{/if}</p>{/if}</div></div>
+    <div class="set-c">{@render ctl(it, f, x, id)}{#if lv && x?.src === 'declared' && show(lv.v) !== show(x.v)}<p class="set-live" data-live-k={it.key}><span>live <b>{show(lv.v)}</b></span><span class="more" title={lv.tip}>read from the installation</span><span class="set-drift"><span class="g g-warn" aria-hidden="true">▲</span> drift: declared {show(x.v)}, live {show(lv.v)}</span>{#if !viewer}<span class="set-fix"><Act action={{ act: `settings-rollback:${ver}`, owner: PLATFORM }} class="btn sm">Fix: re-apply {show(x.v)}</Act><button type="button" class="btn sm" onclick={() => f && setRaw(f, lv.v)}>Adopt live</button></span>{/if}</p>{/if}</div></div>
 {/snippet}
 
 <PageHeader title="Settings" owner={D.write && q.get('view') !== 'reader' ? PLATFORM : undefined} n="Who can do what, and how Pacto connects." code={codeSpec} ask={spec} {dels} tabs={{ items: TABS.map(([k, l]): [string, string, null, string] => [l, '#/settings/' + k, null, k]), cur: find.trim() ? '' : tab }}>{#snippet mid()}<SelfBanner version={cur ? ver : ''} {gitops} history={D.history.map((h) => ({ v: versionOf(h), signer: h.signer ?? '' }))} />{/snippet}</PageHeader>
@@ -251,7 +250,7 @@
   {:else}<p class="more">Helm release <span class="mono">pacto</span> · <span class="mono" title="oci://…/pacto-settings, a signed declaration the operator reconciles">signed to OCI</span> · <a href={withQ(here, { via: 'argocd' })}>With Argo CD</a></p>{/if}
   {#if D.write && !viewer}<p class="more">You can edit (platform-admin). <a href={withQ(here, { view: 'reader' })}>See the page as a reader</a></p>{/if}
 </div>
-<Fold data-sg="history" title="History">{#snippet summary()}{cur ? `version ${ver} is current · ${plural(listOf(D.history).total, 'version')}` : 'no settings declaration is published yet'}{/snippet}{#if D.history.length}<ul class="rows">{#each D.history as h, i (h.ref)}{@const d = diffOf(D.history[i + 1]?.values as Values | undefined, h.values as Values | undefined)}<li><span class="t1"><b>version {versionOf(h)}</b>{h.signer ? ` · ${identity(h.signer)}` : ''}{#if i === 0}{' · '}<span class="tag ok">current</span>{/if}</span>{#if i > 0 && !viewer}<span class="r"><button type="button" class="btn sm" data-act="settings-rollback:{versionOf(h)}">{W.rollBack} to version {versionOf(h)}</button></span>{/if}<span class="s">{i === D.history.length - 1 && !D.history[i + 1] ? 'the first version in this history' : d.length ? d.map(([k, a, b]) => `${k}: ${show(a)} → ${show(b)}`).join('; ') : 'no key changed'} · <code class="mono">{short(h.ref.split('@')[1] ?? h.ref)}</code></span></li>{/each}</ul>{:else}<p class="more">No settings declaration is published yet. The first plan you apply publishes version 1; until then, <span class="mono">helm history pacto</span> lists the release's revisions.</p>{/if}</Fold>
+<Fold data-sg="history" title="History">{#snippet summary()}{cur ? `version ${ver} is current · ${plural(listOf(D.history).total, 'version')}` : 'no settings declaration is published yet'}{/snippet}{#if D.history.length}<ul class="rows">{#each D.history as h, i (h.ref)}{@const d = diffOf(D.history[i + 1]?.values as Values | undefined, h.values as Values | undefined)}<li><span class="t1"><b>version {versionOf(h)}</b>{h.signer ? ` · ${identity(h.signer)}` : ''}{#if i === 0}{' · '}<span class="tag ok">current</span>{/if}</span>{#if i > 0 && !viewer}<span class="r"><Act action={{ act: `settings-rollback:${versionOf(h)}`, owner: PLATFORM }} class="btn sm">{W.rollBack} to version {versionOf(h)}</Act></span>{/if}<span class="s">{i === D.history.length - 1 && !D.history[i + 1] ? 'the first version in this history' : d.length ? d.map(([k, a, b]) => `${k}: ${show(a)} → ${show(b)}`).join('; ') : 'no key changed'} · <code class="mono">{short(h.ref.split('@')[1] ?? h.ref)}</code></span></li>{/each}</ul>{:else}<p class="more">No settings declaration is published yet. The first plan you apply publishes version 1; until then, <span class="mono">helm history pacto</span> lists the release's revisions.</p>{/if}</Fold>
 <AgentLine tools={['pacto_block_get', 'pacto_block_plan', 'pacto_block_publish']} note="plan and apply; a person approves sensitive changes" />
 
 <section class="card set-export" id="set-export" aria-labelledby="sx-h"><h2 id="sx-h" class="h4">Installation <span class="more">Helm release pacto · revision unknown</span></h2>

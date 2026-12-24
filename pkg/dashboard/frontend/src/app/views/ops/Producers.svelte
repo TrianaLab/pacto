@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Act from '../../kit/Act.svelte';
   import { figAttrs } from '../../data/figures.ts';
   import { hrefFor } from '../../router.ts';
   import { listSaid } from '../../data/facts.registry.ts';
@@ -9,7 +10,8 @@ import { memberState } from '../../data/facts.ts';
   import Empty from '../../kit/Empty.svelte';
   import { send } from '../../data/write.ts';
   import { publishSigned } from '../../data/freshSignIn.ts';
-  import { whoSaid } from '../../../lib/session.svelte.ts';
+  import { whoSaid, PLATFORM } from '../../../lib/session.svelte.ts';
+  import { mayPublish } from '../../kit/acting.ts';
   import { draftSaid } from '../../kit/vocab.ts';
   import { refusalOf, personLine, type Refusal as RefusalT } from '../../data/errors.ts';
   import Refusal from '../../kit/Refusal.svelte';
@@ -74,7 +76,7 @@ import { memberState } from '../../data/facts.ts';
     try { const p = await planBlock(change as never); f.all = refusalsOf(p, null); const r = f.all[0]; if (r) f.refused = { code: r.code, message: r.message }; else f.plan = p; } catch (e) { f.refused = refusalOf(e); f.all = [f.refused]; } finally { f.busy = false; }
   }
   async function publishOf(f: Flow, change: Record<string, unknown>) {
-    if (!f.plan?.intentDigest) return;
+    if (f.busy || !f.plan?.intentDigest) return;
     f.busy = true;
     try { const p = f.plan; f.done = await publishSigned([p], () => send('blockPublish', { ...change, intentDigest: p.intentDigest } as never)); if (!f.done) return; forget(); toast(f.done.draft ? `Saved ${f.done.ref} as a draft: a person accepts it with their own signature.` : `Published ${f.done.ref}.`); } catch (e) { f.refused = refusalOf(e); f.plan = null; } finally { f.busy = false; }
   }
@@ -180,7 +182,7 @@ import { memberState } from '../../data/facts.ts';
     {#if ed.refused}<Refusal r={ed.refused} />{/if}
     {#if ed.done}<p class="callout ok" role="status"><Sw status="ok" word={ed.done.draft ? 'saved as a draft' : 'published'} /> {ed.done.ref}</p>{:else if ed.busy}<p class="more" role="status">Pacto is planning the upgrade…</p>{/if}
     <details class="md"><summary>Code</summary><pre class="code">{ed.plan?.declarations || edCli}</pre></details>
-    <div class="actions">{#if !ed.done}<button type="button" class="btn primary" data-prpub="1" disabled={ed.busy || !ed.plan?.intentDigest} onclick={() => publishOf(ed, $state.snapshot(edChange))}>{lbl}</button>{/if}<AgentPrompt spec={edSpec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
+    <div class="actions">{#if !ed.done}<Act action={{ owner: PLATFORM, verb: mayPublish(PLATFORM) ? 'publish' : 'request', what: 'the producer' }} class="btn primary" data-prpub="1" busy={ed.busy} why={ed.plan?.intentDigest ? '' : 'Pacto plans the change first.'} onclick={() => publishOf(ed, $state.snapshot(edChange))}>{lbl}</Act>{/if}<AgentPrompt spec={edSpec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
   {:else}<h2 tabindex="-1">Edit producer <span class="more">{cur.name}</span></h2>
     <div class="form"><label class="fld"><span>Type</span><select data-prf="type" bind:value={edType} onchange={() => { ed.plan = null; ed.refused = null; }}>{#if !edType}<option value="">as published</option>{/if}{#each ['provider', 'function', 'configuration', 'chart'] as t2 (t2)}<option value={t2}>{t2 === 'provider' ? 'Crossplane provider' : t2 === 'chart' ? 'Helm chart' : `Crossplane ${t2}`}</option>{/each}</select></label>
       <fieldset class="fld"><legend>Clusters: hub and members</legend>{#if cls}{#each cls as c (c)}<label class="chk"><input type="checkbox" data-prf-cl={c} checked={edCls.includes(c)} onchange={(e) => { edCls = e.currentTarget.checked ? [...new Set([...edCls, c])] : edCls.filter((x) => x !== c); ed.plan = null; ed.refused = null; }}> {c}{c === hub ? ' (control plane)' : ''}</label>{/each}{:else}<p class="more">Pacto could not read the clusters, so where it can install is unknown.</p>{/if}</fieldset></div>

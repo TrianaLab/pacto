@@ -27,6 +27,7 @@
 </script>
 
 <script lang="ts">
+  import Act from '../../kit/Act.svelte';
   import { possessive } from '../../kit/words.ts';
   import { durText } from '../../kit/kit.ts';
   import { envName } from '../../data/envName.svelte.ts';
@@ -442,7 +443,7 @@
   {#if fail}<p class="callout warn" role="alert">{fail}</p>{/if}
   {#if ap && asks(op) && level !== 'observe'}<div class="callout" data-must-approve><p>Before it runs, {approvalLine(teams, { agent })}. Sending it puts it in their To decide.</p><Approvers {teams} {me} /></div>{/if}
   <details class="md"><summary>Code</summary><pre class="code">{cmdOf(op)}</pre></details>
-  <div class="actions dlg-foot">{#if level !== 'observe'}<button type="button" class="btn primary" disabled={busy || !permOf(op[0]).allowed || !!nobody(op) || (looked && !!blocked) || (!blocked && op[0] === 'restore' && !!choice && !choice.from) || (op[0] === 'restore' && f.from === 'pitr' && !!box && !!rv.refusal(new Date(f.pitr)))} onclick={() => op && go(op)}>{actLabel(op)}</button>{#if looked && blocked}<span class="more" data-why-disabled>{blocked}</span>{:else if nobody(op)}<span class="more" data-why-disabled data-nobody-approves>{nobody(op)}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" data-why-disabled>{choice.why}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
+  <div class="actions dlg-foot">{#if level !== 'observe'}<Act action={{ op: op[0], owner: opOwner, what: svc, reading: !ownerProp && !ownerRead }} class="btn primary" {busy} whyId="ops-why" whyShared why={looked && blocked ? blocked : nobody(op) || (!blocked && op[0] === 'restore' && choice && !choice.from ? choice.why || 'Pick a backup first.' : '') || (op[0] === 'restore' && f.from === 'pitr' && box ? rv.refusal(new Date(f.pitr)) || '' : '')} onclick={() => op && go(op)}>{actLabel(op)}</Act>{#if looked && blocked}<span class="more" id="ops-why" data-why-disabled>{blocked}</span>{:else if nobody(op)}<span class="more" id="ops-why" data-why-disabled data-nobody-approves>{nobody(op)}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" id="ops-why" data-why-disabled>{choice.why}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
 {/if}{/snippet}
 
 <!-- audit r3 W17: no card titled Operations with nothing to operate: a service Pacto sees no Stage of draws none -->

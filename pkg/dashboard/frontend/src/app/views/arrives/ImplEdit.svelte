@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Act from '../../kit/Act.svelte';
   import { possessive } from '../../kit/words.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { send } from '../../data/write.ts';
@@ -160,7 +161,7 @@
     catch (e) { refusals = refusalsOf(null, refusalOf(e)); } finally { busy = false; }
   }
   async function publish() {
-    if (!plan?.intentDigest) return;
+    if (busy || !plan?.intentDigest) return;
     busy = true;
     try {
       // cold test 14 M21: the dialog says it once, in its done line, and stops being editable
@@ -203,7 +204,7 @@
     {#if plan.impact?.length}<ul class="rows">{#each plan.impact as a (a.service)}<li><span class="t1">{a.service}</span><span class="s">{a.why}</span></li>{/each}</ul>{/if}
     {/if}
   <details class="md"><summary>Code</summary><p class="more mono">{cli}</p>{#each checks.filter((c) => c.path || isCli(c.next ?? '')) as c (c.code + (c.path ?? ''))}<p class="more mono" data-check-code={c.code}>{c.path ?? ''}{c.next && isCli(c.next) ? ` · ${c.next}` : ''}</p>{/each}{#if plan && !done}<pre class="code">{planCode(plan)}</pre>{/if}</details>
-  <div class="actions">{#if plan?.intentDigest && !done}<button type="button" class="btn primary" data-bind-pub="1" disabled={busy} onclick={publish}>{prop ? proposeVerb(prop) : `Publish the ${what}`}</button>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || !check.ok || unchanged} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button>{#if !check.ok && !done}<span class="more" data-why-disabled>{check.why}</span>{:else if unchanged && !done}<span class="more" data-why-disabled>This is what {name} binds now: pick another adapter or change a value to plan a change.</span>{/if}</div>
+  <div class="actions">{#if plan?.intentDigest && !done}<Act action={{ owner: owner || PLATFORM, verb: prop ? 'request' : 'publish', what: `the ${what}` }} class="btn primary" data-bind-pub="1" {busy} onclick={publish}>{prop ? proposeVerb(prop) : `Publish the ${what}`}</Act>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || !check.ok || unchanged} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button>{#if !check.ok && !done}<span class="more" data-why-disabled>{check.why}</span>{:else if unchanged && !done}<span class="more" data-why-disabled>This is what {name} binds now: pick another adapter or change a value to plan a change.</span>{/if}</div>
 {/snippet}
 
 <!-- audit r3 W22 (RC26): the interface level has its own editable view, in place: what teams fill and Add a field, with

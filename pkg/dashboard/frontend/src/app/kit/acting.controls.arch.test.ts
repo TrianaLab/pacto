@@ -1,0 +1,194 @@
+// RC02 (unified audit rounds 9 to 11, R9-05 R10-14 R11-16): every control that changes state renders through the one
+// action component (kit/Act.svelte), which cannot draw itself enabled without the one permission answer (acting.ts may /
+// actMay) and, when denied, says who can act and offers the working ask (WhoCan). This walks the real code: every
+// component's template (svelte/compiler) and every module's functions (the TypeScript compiler), follows each button's
+// and link's onclick through the functions it reaches, across imports, and fails a control that reaches the one write
+// path (data/write.ts write and send) or the confirm of a data-act dialog (acting.ts confirmAct) without being an Act, or
+// an Act whose action is 'local'. A raw data-act control (opened by the acting kit's click handler) fails too: it renders
+// through Act's act= form, so it says who can act and the ask, not only a title.
+import { it, expect } from 'vitest';
+import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
+import { join, dirname, resolve, relative } from 'node:path';
+import ts from 'typescript';
+import { parse } from 'svelte/compiler';
+
+const SRC = resolve(__dirname, '..', '..');
+// the one write path and the one confirm: every state change of the dashboard reaches one of these
+const SEEDS = new Set(['app/data/write.ts#write', 'app/data/write.ts#send', 'app/kit/acting.ts#confirmAct']);
+
+type Mod = { rel: string; sf: ts.SourceFile; fns: Map<string, ts.Node>; imports: Map<string, string> };
+const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
+const isSrc = (f: string) => /\.(ts|svelte)$/.test(f) && !/\.(test|typetest|spec)\.ts$|\.d\.ts$/.test(f);
+
+// a module's script: a .svelte file's instance and module scripts, or the .ts file itself
+function scriptOf(file: string, src: string): { code: string; ast?: ReturnType<typeof parse> } {
+  if (!file.endsWith('.svelte')) return { code: src };
+  const ast = parse(src, { modern: true });
+  const parts = [ast.module, ast.instance].filter(Boolean).map((s) => src.slice((s!.content as unknown as { start: number }).start, (s!.content as unknown as { end: number }).end));
+  return { code: parts.join('\n'), ast };
+}
+function resolveImport(from: string, spec: string): string | null {
+  if (!spec.startsWith('.')) return null;
+  const p = resolve(dirname(join(SRC, from)), spec);
+  for (const c of [p, `${p}.ts`, `${p}/index.ts`]) if (existsSync(c) && statSync(c).isFile()) return relative(SRC, c);
+  return null;
+}
+function load(rel: string, code: string): Mod {
+  const sf = ts.createSourceFile(rel, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const fns = new Map<string, ts.Node>(), imports = new Map<string, string>();
+  const visit = (n: ts.Node) => {
+    if (ts.isImportDeclaration(n) && ts.isStringLiteral(n.moduleSpecifier)) {
+      const to = resolveImport(rel, n.moduleSpecifier.text);
+      const b = n.importClause?.namedBindings;
+      if (to && b && ts.isNamedImports(b)) for (const e of b.elements) imports.set(e.name.text, `${to}#${(e.propertyName ?? e.name).text}`);
+    }
+    if (ts.isFunctionDeclaration(n) && n.name && n.body) fns.set(n.name.text, n);
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) fns.set(n.name.text, n.initializer);
+    // an object's methods (actions.confirm = ..., { publish() {} }) are reached through their object
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return { rel, sf, fns, imports };
+}
+
+const mods = new Map<string, Mod>();
+const templates = new Map<string, { src: string; ast: ReturnType<typeof parse> }>();
+for (const f of [...walk(join(SRC, 'app')), ...walk(join(SRC, 'lib'))].filter(isSrc)) {
+  const rel = relative(SRC, f), src = readFileSync(f, 'utf8');
+  const { code, ast } = scriptOf(f, src);
+  mods.set(rel, load(rel, code));
+  if (ast) templates.set(rel, { src, ast });
+}
+
+// refs: what a piece of code names: a bare identifier (called or passed on: 'go'), a member (called or passed on:
+// 'flow.publish'), or a dynamic import of the write path
+const WRITE_PATH = '\u0000write-path';
+function refs(n: ts.Node, out = new Set<string>()): Set<string> {
+  if (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression)) out.add(`${n.expression.text}.${n.name.text}`);
+  else if (ts.isIdentifier(n)) {
+    const p = n.parent;
+    const named = p && ((ts.isPropertyAccessExpression(p) && p.name === n) || ((ts.isPropertyAssignment(p) || ts.isMethodDeclaration(p) || ts.isPropertySignature(p)) && p.name === n) || ((ts.isVariableDeclaration(p) || ts.isFunctionDeclaration(p) || ts.isParameter(p) || ts.isBindingElement(p)) && p.name === n));
+    if (!named) out.add(n.text);
+  }
+  if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword && n.arguments[0] && ts.isStringLiteral(n.arguments[0]) && /(^|\/)write\.ts$/.test(n.arguments[0].text)) out.add(WRITE_PATH);
+  ts.forEachChild(n, (c) => void refs(c, out));
+  return out;
+}
+const fnLike = (d: ts.Node) => ts.isFunctionDeclaration(d) || ts.isArrowFunction(d) || ts.isFunctionExpression(d);
+// def: where a name of module m is defined (here, or in the module it is imported from)
+function def(m: Mod, id: string): { m: Mod; key: string; node: ts.Node } | null {
+  if (m.fns.has(id)) return { m, key: `${m.rel}#${id}`, node: m.fns.get(id)! };
+  const to = m.imports.get(id);
+  if (!to) return null;
+  const [file, name] = to.split('#');
+  const t = mods.get(file);
+  return t?.fns.has(name) ? { m: t, key: to, node: t.fns.get(name)! } : SEEDS.has(to) ? { m: t ?? m, key: to, node: m.sf } : null;
+}
+// member: the property prop of what a name holds: an object literal's, or the object a factory call returns
+function member(m: Mod, id: string, prop: string): { m: Mod; key: string; node: ts.Node } | null {
+  const d = def(m, id);
+  if (!d) return null;
+  let at: ts.Node | null = null;
+  if (ts.isObjectLiteralExpression(d.node)) at = d.node;
+  else if (ts.isCallExpression(d.node) && ts.isIdentifier(d.node.expression)) at = def(d.m, d.node.expression.text)?.node ?? null;
+  if (!at) return null;
+  const f = (n: ts.Node): ts.Node | null => {
+    if ((ts.isPropertyAssignment(n) || ts.isMethodDeclaration(n)) && n.name.getText() === prop) return n;
+    if (ts.isShorthandPropertyAssignment(n) && n.name.text === prop) return n;
+    return ts.forEachChild(n, f) ?? null;
+  };
+  const p = f(at);
+  return p ? { m: d.m, key: `${d.key}.${prop}`, node: p } : null;
+}
+// writes: the path from a definition to the one write path or confirm, null when it reaches neither
+const memo = new Map<string, string[] | null>();
+function writes(d: { m: Mod; key: string; node: ts.Node }, seen: Set<string>): string[] | null {
+  if (SEEDS.has(d.key)) return [d.key];
+  if (memo.has(d.key)) return memo.get(d.key)!;
+  if (seen.has(d.key)) return null;
+  seen.add(d.key);
+  const r = reach(d.m, refs(d.node), seen);
+  memo.set(d.key, r ? [d.key, ...r] : null);
+  return memo.get(d.key)!;
+}
+function reach(m: Mod, ids: Set<string>, seen = new Set<string>()): string[] | null {
+  if (ids.has(WRITE_PATH)) return ['dynamic import of data/write.ts'];
+  for (const id of ids) {
+    const [a, b] = id.split('.');
+    // a value (state, a flow object) is followed only through the member it is asked for, never by being named
+    const d = b ? member(m, a, b) : def(m, a);
+    // a member of something only known at run time (a prop: ChangeFlow's flow) writes when a method of that name does
+    // wherever Pacto defines one (createBlockFlow's publish)
+    if (!d && b && WRITING.has(b) && !def(m, a)) return [`${a}.${b} (${WRITING.get(b)})`];
+    if (!d || (!b && !fnLike(d.node) && !SEEDS.has(d.key))) continue;
+    const r = writes(d, seen);
+    if (r) return r;
+  }
+  return null;
+}
+// WRITING: every method name some object or factory of the code defines that reaches the write path (flow.publish)
+const WRITING = new Map<string, string>();
+for (let pass = 0; pass < 2; pass++) for (const m of mods.values()) {
+  const v = (n: ts.Node) => {
+    if ((ts.isPropertyAssignment(n) || ts.isMethodDeclaration(n)) && (ts.isIdentifier(n.name) || ts.isStringLiteral(n.name)) && !WRITING.has(n.name.text) && (ts.isMethodDeclaration(n) || fnLike(n.initializer))) {
+      const r = reach(m, refs(ts.isMethodDeclaration(n) ? n : n.initializer));
+      if (r) WRITING.set(n.name.text, `${m.rel}: ${r.join(' -> ')}`);
+    }
+    ts.forEachChild(n, v);
+  };
+  v(m.sf);
+}
+const exprIds = (code: string) => refs(ts.createSourceFile('x.ts', `(${code})`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS));
+
+type Node = { type: string; name?: string; start: number; end: number; attributes?: { type: string; name: string; value: unknown }[]; fragment?: { nodes: Node[] }; [k: string]: unknown };
+type Control = { rel: string; line: number; tag: string; path: string[] | null; act: boolean; local: boolean; dataAct: boolean };
+function attrSrc(src: string, a: { value: unknown }): string | null {
+  const v = a.value as { type?: string; expression?: { start: number; end: number } } | { type: string; data?: string }[] | true;
+  if (v === true) return null;
+  const tag = Array.isArray(v) ? v.find((x) => x.type === 'ExpressionTag') as { expression?: { start: number; end: number } } | undefined : v;
+  if (tag?.expression) return src.slice(tag.expression.start, tag.expression.end);
+  if (Array.isArray(v)) return JSON.stringify(v.map((x) => x.data ?? '').join(''));
+  return null;
+}
+export function controlsOf(rel: string, src: string, ast: ReturnType<typeof parse>, m: Mod): Control[] {
+  const out: Control[] = [];
+  const visit = (n: unknown) => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { n.forEach(visit); return; }
+    const e = n as Node;
+    const at = (k: string) => e.attributes?.find((a) => a.type === 'Attribute' && a.name === k);
+    // any element's event handler (a button's or link's click, a form's submit, a toggle's change, a key press)
+    const ons = e.type === 'RegularElement' ? (e.attributes ?? []).filter((a) => a.type === 'Attribute' && /^on[a-z]+$/.test(a.name)) : [];
+    if (e.type === 'RegularElement' && !['button', 'a'].includes(e.name!)) for (const a of ons) { const p = reach(m, exprIds(attrSrc(src, a) ?? '')); if (p) out.push({ rel, line: src.slice(0, e.start).split('\n').length, tag: `${e.name} ${a.name}`, path: p, act: false, local: false, dataAct: false }); }
+    if ((e.type === 'RegularElement' && (e.name === 'button' || e.name === 'a')) || (e.type === 'Component' && e.name === 'Act')) {
+      const click = at('onclick'), action = at('action');
+      const h = click ? attrSrc(src, click) ?? '' : '';
+      const act = e.type === 'Component';
+      const local = act && !!action && /^\s*(['"])local\1\s*$/.test(attrSrc(src, action) ?? '');
+      out.push({ rel, line: src.slice(0, e.start).split('\n').length, tag: act ? 'Act' : e.name!, path: h ? reach(m, exprIds(h)) : null, act, local, dataAct: !act && !!at('data-act') });
+    }
+    for (const [k, v] of Object.entries(e)) if (typeof v === 'object' && k !== 'parent') visit(v);
+  };
+  visit(ast.fragment);
+  return out;
+}
+
+const all = [...templates].flatMap(([rel, t]) => controlsOf(rel, t.src, t.ast, mods.get(rel)!));
+
+it('every control that changes state renders through the one action component (RC02)', () => {
+  const bad = all.filter((c) => c.rel !== 'app/kit/Act.svelte' && ((c.path && (!c.act || c.local)) || c.dataAct))
+    .map((c) => `${c.rel}:${c.line} <${c.tag}>${c.dataAct ? ' data-act' : ''}${c.path ? ` reaches ${c.path.join(' -> ')}` : ''}`);
+  expect(bad, 'render it as <Act action={...}> (or <Act act={id} owner={...}> for a confirm dialog): it reads may() and draws who can act and the ask').toEqual([]);
+});
+
+it('the walk sees the real controls: the write path is reached through imports and local functions', () => {
+  // the walk finds Act controls that do write (a migrated control is still seen as a state change)
+  expect(all.filter((c) => c.act && c.path).length).toBeGreaterThanOrEqual(5);
+  // a seeded component: a raw button whose handler reaches send through a local function, and one through an import
+  const src = `<script lang="ts">\n  import { send } from '../data/write.ts';\n  import { publishSet } from '../data/blockSet.ts';\n  function go() { return send('blockPublish', {} as never); }\n  const via = () => publishSet({} as never);\n</script>\n<button onclick={go}>A</button><button onclick={() => via()}>B</button><button onclick={() => (x = 1)}>C</button><Act action="local" onclick={go}>D</Act><button data-act="approve:x">E</button>`;
+  const rel = 'app/kit/Seed.svelte';
+  const m = load(rel, scriptOf('x.svelte', src).code);
+  mods.set(rel, m);
+  const cs = controlsOf(rel, src, parse(src, { modern: true }), m);
+  expect(cs.map((c) => [c.tag, !!c.path, c.local, c.dataAct])).toEqual([['button', true, false, false], ['button', true, false, false], ['button', false, false, false], ['Act', true, true, false], ['button', false, false, true]]);
+});

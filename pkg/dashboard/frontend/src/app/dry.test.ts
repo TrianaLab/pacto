@@ -82,7 +82,7 @@ describe('going back and deciding (P4, P5, P17)', () => {
   it('withdraws a request through one confirm, with the verb its button says', () => {
     const d = src('views/delivery/DlvDecision.svelte');
     expect(d).not.toMatch(/withdrawDlg/);
-    expect(d).toMatch(/data-act=\{D\.withdraw\}>Withdraw request</);
+    expect(d).toMatch(/<Act action=\{\{ act: D\.withdraw \}\}[^>]*>Withdraw request</);
     expect(src('views/arrives/ViewSettings.svelte')).not.toMatch(/withdraw:[^"]*">Revoke</);
   });
 });

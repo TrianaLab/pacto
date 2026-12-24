@@ -569,13 +569,12 @@ describe('the entity pages', () => {
     expect(document.querySelector('[data-clact]')).toBeNull();
     unmount(app);
     // Re-approve and Remove from the fleet (M13c2, M15l): the one member lifecycle the Data sources zoom shows too. The hub
-    // approves pending members only (#600 M15s), so a joined member's Re-approve is disabled with why
+    // approves pending members only (#600 M15s), so a joined member offers no Re-approve (R11-16), only when it asks again
     app = mount(ViewCluster, { target: document.body, props: { m: { ...m, join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', canApprove: true } } as never } });
     flushSync();
     expect(document.querySelector('[data-clact="remove"] [data-del="cluster:eu-prod"]')?.textContent).toBe('Remove from the fleet');
-    const joined = document.querySelector<HTMLButtonElement>('[data-clact="approve"]')!;
-    expect(joined.disabled).toBe(true);
-    expect(document.getElementById(joined.getAttribute('aria-describedby')!)?.textContent).toContain('When its key rotates');
+    expect(document.querySelector('[data-clact="approve"]')).toBeNull();
+    expect(document.querySelector('[data-clnoapprove]')?.textContent).toContain('When its key rotates');
     unmount(app);
     app = mount(ViewCluster, { target: document.body, props: { m: { ...m, state: 'pending', join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', canApprove: true } } as never } });
     flushSync();
@@ -586,7 +585,7 @@ describe('the entity pages', () => {
     unmount(app);
     // #600 M15p: the cluster page reads canApprove, so a reader the hub's review does not allow sees Re-approve disabled
     // with why, never a refusal on submit; Remove from the fleet still opens, with pacto cluster remove as the second way
-    app = mount(ViewCluster, { target: document.body, props: { m: { ...m, join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', canApprove: false } } as never } });
+    app = mount(ViewCluster, { target: document.body, props: { m: { ...m, state: 'pending', join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', canApprove: false } } as never } });
     flushSync();
     const re = document.querySelector<HTMLButtonElement>('[data-clact="approve"]')!;
     expect(re.disabled).toBe(true);

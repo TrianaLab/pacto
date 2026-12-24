@@ -9,7 +9,7 @@ const APP = join(__dirname, '..');
 const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith('.svelte') ? [join(dir, e.name)] : []));
 const files = walk(APP).map((f) => ({ rel: relative(APP, f).split('\\').join('/'), src: readFileSync(f, 'utf8') }));
 // files other lanes own that still say a reason only on hover; never add to it
-const HOVER_ALLOW = new Set(['kit/ActionConfirm.svelte', 'views/arrives/AvailEdit.svelte', 'views/arrives/CfView.svelte', 'views/arrives/ImplEdit.svelte', 'views/arrives/ServiceBuilder.svelte']);
+const HOVER_ALLOW = new Set(['views/arrives/AvailEdit.svelte', 'views/arrives/CfView.svelte', 'views/arrives/ImplEdit.svelte', 'views/arrives/ServiceBuilder.svelte']);
 
 it('W04: no button says why it is disabled only in a hover title', () => {
   const hover = /<button[^>]*disabled=\{[^}]+\}[^>]*title=\{[^>]*>/;

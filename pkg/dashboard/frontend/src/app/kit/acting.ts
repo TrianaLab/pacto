@@ -141,7 +141,9 @@ export function mayOf(s: Session | null, c: DeliveryCaller | null, want: Want, l
   // R10 R9-05 (RC02): an action whose owner Pacto does not read (a draft, a temporary environment, a settings version) is
   // still asked of who acts: a view-only person is denied it up front, never refused only once the write is sent. Anyone
   // else is left to the server, which reads the owner.
-  if (!want.owner) return loaded && viewOnlyOf(s, c, loaded) ? { allowed: false, why: `You have view-only access: a person on the owning team can ${want.verb} ${want.what || 'it'}.`, who: '', ask: 'access-request' } : { allowed: true, why: '', who: '', ask: '' };
+  // RC02: no answer, no enabled action: until the session answers who acts, every action waits, owned or not
+  if (!loaded) return { allowed: false, why: 'Pacto is still reading who you are.', who: want.owner.replace(/^team-/, ''), ask: '' };
+  if (!want.owner) return viewOnlyOf(s, c, loaded) ? { allowed: false, why: `You have view-only access: a person on the owning team can ${want.verb} ${want.what || 'it'}.`, who: '', ask: 'access-request' } : { allowed: true, why: '', who: '', ask: '' };
   const a: Access = accessOf(s, c, want.owner, loaded);
   const what = want.what || 'it';
   if (a.may === 'change') return { allowed: true, why: '', who: a.who, ask: '' };

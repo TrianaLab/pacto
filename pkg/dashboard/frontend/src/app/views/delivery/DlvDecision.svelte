@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Act from '../../kit/Act.svelte';
   import { listOf } from '../../data/facts.registry.ts';
   import NotFound from '../../kit/NotFound.svelte';
   import Acts from '../../kit/Acts.svelte';
@@ -55,7 +56,7 @@
 <PageHeader title={D.title} asOf={D.asOf} {code} owner={team || undefined} verdict={D.waits || D.status} ask={spec}>
   {#snippet actions()}<Acts acts={D.acts.filter(([a]) => !a.startsWith('approve:'))} primary={false} />{/snippet}
   {#snippet primary()}<Acts acts={D.acts.filter(([a]) => a.startsWith('approve:'))} />{/snippet}
-  {#snippet more()}{#if D.withdraw && !D.withdrawn}<button type="button" class="ovm-i" data-del={D.withdraw} data-act={D.withdraw}>Withdraw request</button>{/if}{/snippet}
+  {#snippet more()}{#if D.withdraw && !D.withdrawn}<Act action={{ act: D.withdraw }} class="ovm-i" data-del={D.withdraw}>Withdraw request</Act>{/if}{/snippet}
 </PageHeader>
 {#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdrawn · {hhmm}{#if again}{' '}<a class="btn sm" data-askagain="1" href={again}>Ask again with changes</a>{/if}</p>{/if}
 {#if D.asked}<section class="sec" aria-labelledby="dw-h" data-asked><h2 id="dw-h" class="h4">Who approves</h2><p class="more" data-rule>{D.asked.line[0].toUpperCase()}{D.asked.line.slice(1)}.</p><Approvers teams={D.asked.teams} me={D.asked.me} href={decisionHref(D.ns, D.name)} until={D.op?.status.times?.approvalDeadline ?? ''} /></section>{/if}
