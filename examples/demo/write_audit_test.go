@@ -126,30 +126,13 @@ func TestDemoWriteHandlersReachTheRecorder(t *testing.T) {
 			if !ok || fn.Recv == nil || len(fn.Recv.List) == 0 {
 				continue
 			}
-			typ := fn.Recv.List[0].Type
-			if s, ok := typ.(*ast.StarExpr); ok {
-				typ = s.X
-			}
-			id, ok := typ.(*ast.Ident)
-			if !ok {
-				continue
-			}
-			key := id.Name + "." + fn.Name.Name
+			key := recvName(fn) + "." + fn.Name.Name
 			want, ok := handlers[key]
 			if !ok {
 				continue
 			}
 			seen[key] = true
-			calls := false
-			ast.Inspect(fn.Body, func(n ast.Node) bool {
-				if c, ok := n.(*ast.CallExpr); ok {
-					if sel, ok := c.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == want {
-						calls = true
-					}
-				}
-				return true
-			})
-			if !calls {
+			if !callsMethod(fn.Body, want) {
 				t.Errorf("%s writes but never calls %s: every write leaves its one Audit log event (R10-09)", key, want)
 			}
 		}
@@ -159,4 +142,31 @@ func TestDemoWriteHandlersReachTheRecorder(t *testing.T) {
 			t.Errorf("no write handler %s: update the list", k)
 		}
 	}
+}
+
+// recvName is the name of fn's receiver type, a pointer's element; "" when it
+// is no plain named type.
+func recvName(fn *ast.FuncDecl) string {
+	typ := fn.Recv.List[0].Type
+	if s, ok := typ.(*ast.StarExpr); ok {
+		typ = s.X
+	}
+	if id, ok := typ.(*ast.Ident); ok {
+		return id.Name
+	}
+	return ""
+}
+
+// callsMethod reports whether body calls a method or function selected as name.
+func callsMethod(body ast.Node, name string) bool {
+	calls := false
+	ast.Inspect(body, func(n ast.Node) bool {
+		if c, ok := n.(*ast.CallExpr); ok {
+			if sel, ok := c.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == name {
+				calls = true
+			}
+		}
+		return true
+	})
+	return calls
 }

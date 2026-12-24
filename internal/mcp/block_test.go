@@ -387,21 +387,25 @@ func TestBlockPublishPersonCodeReturnsPrompt(t *testing.T) {
 	if res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "start": map[string]any{"workload": "orders"}}); res.IsError {
 		t.Fatal(contentText(res))
 	}
-	if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": ""})); r == nil || r.Path != "on_behalf_of" {
-		t.Fatalf("no on_behalf_of: %+v", r)
-	}
-	// R10-30: the placeholder a next step shows is no person
-	for _, ph := range []string{refusal.AskPerson, "<their Kubernetes username>", "ask the person"} {
-		if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": ph})); r == nil || r.Path != "on_behalf_of" {
-			t.Fatalf("on_behalf_of %q accepted: %+v", ph, r)
-		}
-	}
+	// R10-30: no name, and the placeholder a next step shows, are no person
+	refusesOnBehalfOf(t, s, "", refusal.AskPerson, "<their Kubernetes username>", "ask the person")
 	m = blockAnswer(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": "ana"}))
 	if m["written"] != true || m["ref"] != "oci://reg.io/acme/orders:draft-1" || !seen.Agent || seen.OnBehalfOf != "ana" || len(pl.published) != 1 {
 		t.Fatalf("%v %+v", m, seen)
 	}
 	if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:other", "on_behalf_of": "ana"})); r == nil || r.Code != refusal.IntentRequired {
 		t.Fatalf("unplanned digest: %+v", r)
+	}
+}
+
+// refusesOnBehalfOf: a publish naming each of names as the person it acts for
+// is refused at on_behalf_of.
+func refusesOnBehalfOf(t *testing.T, s *mcpsdk.ClientSession, names ...string) {
+	t.Helper()
+	for _, ph := range names {
+		if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": ph})); r == nil || r.Path != "on_behalf_of" {
+			t.Fatalf("on_behalf_of %q accepted: %+v", ph, r)
+		}
 	}
 }
 
