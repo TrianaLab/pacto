@@ -73,10 +73,14 @@ var strippedAnnotations = []string{"kubectl.kubernetes.io/last-applied-configura
 	"meta.helm.sh/release-name", "meta.helm.sh/release-namespace"}
 
 // Strip is obj without what its cluster assigned: status, server-set
-// metadata, the annotations tools write about one install and a Service's
-// allocated cluster IPs. obj is changed in place and returned.
+// metadata, the annotations tools write about one install, a Service's
+// allocated cluster IPs, a Job's generated selector and labels and the rules
+// the aggregation controller fills in an aggregated ClusterRole. obj is changed in place and returned.
 func Strip(obj map[string]any) map[string]any {
 	delete(obj, "status")
+	if obj["kind"] == "ClusterRole" && obj["aggregationRule"] != nil {
+		delete(obj, "rules")
+	}
 	if md, ok := obj["metadata"].(map[string]any); ok {
 		for _, f := range strippedMetadata {
 			delete(md, f)
@@ -90,11 +94,32 @@ func Strip(obj map[string]any) map[string]any {
 			}
 		}
 	}
-	if spec, ok := obj["spec"].(map[string]any); ok && obj["kind"] == "Service" && spec["clusterIP"] != "None" {
+	spec, _ := obj["spec"].(map[string]any)
+	switch {
+	case spec == nil:
+	case obj["kind"] == "Service" && spec["clusterIP"] != "None":
 		delete(spec, "clusterIP")
 		delete(spec, "clusterIPs")
+	case obj["kind"] == "Job" && spec["manualSelector"] != true:
+		delete(spec, "selector")
+		stripJobLabels(obj)
+		tmpl, _ := spec["template"].(map[string]any)
+		stripJobLabels(tmpl)
 	}
 	return obj
+}
+
+// jobLabels are the labels the API server gives a Job and its pods, naming
+// the Job's uid: a reinstall that sends them is refused.
+var jobLabels = []string{"controller-uid", "batch.kubernetes.io/controller-uid", "job-name", "batch.kubernetes.io/job-name"}
+
+// stripJobLabels drops jobLabels from obj's metadata.labels.
+func stripJobLabels(obj map[string]any) {
+	md, _ := obj["metadata"].(map[string]any)
+	labels, _ := md["labels"].(map[string]any)
+	for _, l := range jobLabels {
+		delete(labels, l)
+	}
 }
 
 // Render builds the umbrella chart name (DefaultName when empty) from
@@ -175,6 +200,13 @@ func (c *Chart) renderObject(sub string, o map[string]any, secrets map[string]an
 			c.Secrets++
 			return "templates/" + fileName("ExternalSecret", "external-secrets.io", ns, name), c.externalSecret(sub, o, st, secrets)
 		}
+	}
+	if labels := helmInstalled(md["labels"]); labels != nil {
+		md["labels"] = labels
+	} else {
+		delete(md, "labels")
+	}
+	if kind == "Secret" && group == "" {
 		data = dataKeyNames(o)
 		delete(o, "data")
 		delete(o, "stringData")
@@ -199,6 +231,29 @@ func (c *Chart) renderObject(sub string, o map[string]any, secrets map[string]an
 		secrets[ref] = keys
 	}
 	return "templates/" + file, []byte(body)
+}
+
+// managedBy is the label Helm sets to Helm on every template it installs or
+// upgrades, whatever the chart wrote.
+const managedBy = "app.kubernetes.io/managed-by"
+
+// helmInstalled are labels as a template Helm installs carries them: without
+// managedBy, which Helm overwrites, so an exported chart reads the same
+// whichever tool last labelled what it was exported from. nil when none is
+// left. A CRD (crds/, which Helm never labels) and the Secret an
+// ExternalSecret writes (External Secrets, not Helm, labels it) keep theirs.
+func helmInstalled(labels any) map[string]any {
+	l, _ := labels.(map[string]any)
+	out := map[string]any{}
+	for k, v := range l {
+		if k != managedBy {
+			out[k] = v
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // secretStore is an External Secrets store: its kind, name and apiVersion.
@@ -254,10 +309,10 @@ func (c *Chart) externalSecret(sub string, o map[string]any, st secretStore, sec
 		data = append(data, map[string]any{"secretKey": k, "remoteRef": map[string]any{"key": storePath, "property": k}})
 	}
 	es := map[string]any{"apiVersion": st.apiVersion, "kind": "ExternalSecret",
-		"metadata": map[string]any{"name": name, "namespace": ns, "labels": md["labels"]},
+		"metadata": map[string]any{"name": name, "namespace": ns},
 		"spec":     map[string]any{"secretStoreRef": map[string]any{"kind": st.kind, "name": st.name}, "target": target, "data": data}}
-	if md["labels"] == nil {
-		delete(es["metadata"].(map[string]any), "labels")
+	if labels := helmInstalled(md["labels"]); labels != nil {
+		es["metadata"].(map[string]any)["labels"] = labels
 	}
 	secrets[ref] = map[string]any{"path": ref}
 	c.StorePaths = append(c.StorePaths, sub+".secrets."+setPath(ref)+".path")

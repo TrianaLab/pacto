@@ -117,6 +117,9 @@ var kindGroups = []group{
 	{"delivery-idp-flux", []string{"delivery-idp-flux"}},
 	// pacto bootstrap installs the solo profile on a cluster of its own.
 	{"bootstrap-generic", []string{"bootstrap-generic"}},
+	// solo-graduate runs two clusters of its own: the solo install and the
+	// one its exported chart graduates to.
+	{"solo-graduate", []string{"solo-graduate"}},
 }
 
 // maxGroup is how many scenario steps a ci-e2e-kind job has.
