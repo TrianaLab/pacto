@@ -201,7 +201,7 @@ export function connectRules(kind: string, p: URLSearchParams, cluster: string):
 // connected source, an applier or engine the installation runs) and each applier's clusters and namespaces ('*' every one,
 // 'the clusters Pacto reads' every cluster). Name, scope and Review all read it, so a taken name or a second applier on
 // the same cluster and namespace never reaches Review and publish.
-export type Held = { names: string[]; appliers: { n: string; kind: string; clusters: string[] | '*'; ns: string[] | '*' }[] };
+export type Held = { names: string[]; appliers: { n: string; kind: string; clusters: string[]; ns: string[] | '*' }[] };
 const APPLIERS = ['argocd', 'flux'];
 export function connectHeld(d: SrcData | null | undefined): Held {
   if (!d) return { names: [], appliers: [] };
@@ -210,15 +210,20 @@ export function connectHeld(d: SrcData | null | undefined): Held {
   const appliers = K.filter((k) => APPLIERS.includes(k.id)).flatMap((k) => k.I.filter((i) => i.st !== 'none' && i.st !== 'found').map((i) => {
     const cl = i.scope.flatMap((x) => x.match(/^cluster (\S+)/)?.[1] ?? []);
     const ns = i.scope.flatMap((x) => x.match(/ in (.+)$/)?.[1]?.split(', ') ?? []);
-    return { n: i.n, kind: k.id, clusters: i.cl ? [i.cl] : cl.length ? cl : '*' as const, ns: ns.length && !ns.includes('*') ? ns : '*' as const };
+    // an applier no read places on a cluster ('the clusters Pacto reads') holds none Pacto knows of: what Pacto cannot
+    // observe is no overlap, so it never refuses every scope (the demo's own Argo CD and Flux would refuse each other)
+    return { n: i.n, kind: k.id, clusters: i.cl ? [i.cl] : cl, ns: ns.length && !ns.includes('*') ? ns : '*' as const };
   }));
   return { names, appliers };
 }
 // connectOverlap: the applier already applying where an applier connection would (cluster and namespace), null when none
 export function connectOverlap(kind: string, cluster: string, ns: string, h: Held, self = ''): Held['appliers'][number] | null {
   if (!APPLIERS.includes(kind) || SRC_DOC[kind]?.scope !== 'ns') return null;
-  return h.appliers.find((a) => a.n !== self && (a.clusters === '*' || a.clusters.includes(cluster)) && (a.ns === '*' || ns === '*' || a.ns.includes(ns))) ?? null;
+  return h.appliers.find((a) => a.n !== self && a.clusters.includes(cluster) && (a.ns === '*' || ns === '*' || a.ns.includes(ns))) ?? null;
 }
+// freeCluster: the first cluster where an applier connection would overlap no applier, so the form never opens on a
+// refusal it chose itself; the first cluster when every one overlaps
+export const freeCluster = (kind: string, clusters: readonly string[], ns: string, h: Held, self = ''): string => clusters.find((c) => !connectOverlap(kind, c, ns, h, self)) ?? clusters[0] ?? '';
 export const overlapSaid = (o: Held['appliers'][number], cluster: string, ns: string) => `${o.n} already applies on cluster ${cluster}${ns === '*' ? '' : `, namespace ${ns}`}${o.ns === '*' ? ' in every namespace' : ''}: one applier per cluster and namespace. Pick another cluster or namespace, or edit ${o.n} from Data sources.`;
 // The source document the Connect form describes, from its address: what POST /api/block/plan checks as the values of
 // a source block. Empty fields stay out, so the server names each one missing.

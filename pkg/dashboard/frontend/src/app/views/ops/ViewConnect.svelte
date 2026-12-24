@@ -22,7 +22,7 @@
   import PageHeader from '../../PageHeader.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { withQ, pathOf } from '../../kit/kit.ts';
-  import { srcModel, srcFound, SRC_DOC, connectCheck, connectRules, sourceDoc, sourceName, connectCode, sourceQueryOf, EP_LABEL, connectHeld, connectOverlap, overlapSaid } from './ops.ts';
+  import { srcModel, srcFound, SRC_DOC, connectCheck, connectRules, sourceDoc, sourceName, connectCode, sourceQueryOf, EP_LABEL, connectHeld, connectOverlap, overlapSaid, freeCluster } from './ops.ts';
   import { listBlocks, planChange, readAllowedHosts, type readSources } from '../../data/flows/reads.ts';
   import { forget } from '../../data/core.ts';
   import { frame } from '../../data/frame.svelte.ts';
@@ -56,7 +56,6 @@
   // the hub and every approved member, from the one joined-clusters selector (data/sources.ts)
   const members = $derived([...new Set([...(CL ? [hubName] : []), ...(joinedClusterNames(CL) ?? [])])]);
   const nss = $derived(['*', ...new Set((src.providers.meta.sources ?? []).flatMap((s) => s.namespaces ?? []))]);
-  const scl = $derived(p.get('scl') || members[0] || '');
   const sns = $derived(p.get('sns') || '*');
   // the names of the sources already connected, so a new connection is a new instance (sourceName)
   let taken = $state<string[]>([]);
@@ -68,6 +67,8 @@
   const held = $derived([...new Set([...taken, ...H.names])]);
   const name = $derived(k ? sourceName(k.id, p, members[0] || '', p.get('edit') ? [] : held) : '');
   const dupe = $derived(!p.get('edit') && held.includes(name));
+  // the scope opens on a cluster no applier holds yet (freeCluster), never on a refusal the form picked itself
+  const scl = $derived(p.get('scl') || (k ? freeCluster(k.id, members, sns, H, p.get('edit') ? name : '') : members[0]) || '');
   // R8-16 (RC05): a second applier on a cluster and namespace one already applies is refused beside the scope, before Review
   const over = $derived(k ? connectOverlap(k.id, scl, sns, H, p.get('edit') ? name : '') : null);
   // R7-30 (RC05): the allowed hosts, said beside the field before anything is typed

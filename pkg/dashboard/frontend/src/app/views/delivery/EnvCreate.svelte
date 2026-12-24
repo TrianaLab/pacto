@@ -65,7 +65,8 @@
   const err = $derived(chk.err && !(like && chk.err[0] === 'NameTaken') ? chk.err : null);
   // one validation result (round 3 W04, RC05): the name first, then a temporary environment's fields, each reason naming
   // its field; it drives Add to draft and the temporary flow's Review (ChangeFlow blocked), so the label never flips
-  const v = $derived(validation([['name', !edit && !name.trim(), 'Give the environment a name.'], ['name', !edit && !!chk.err, chk.err ? `Name: ${chk.err[1]}` : ''], ['tmp', !!tmpErr, tmpErr?.[1] ?? '']]));
+  // R8-24: once Use it here picked the existing environment, its taken name is the point, never a refusal of Put it here
+  const v = $derived(validation([['name', !edit && !name.trim(), 'Give the environment a name.'], ['name', !edit && !using && !!chk.err, chk.err ? `Name: ${chk.err[1]}` : ''], ['tmp', !!tmpErr, tmpErr?.[1] ?? '']]));
   const problems = $derived(v.reasons);
   let bad = $state<[string, string] | null>(null);
   function commit(x: EdDraft, focus: string) { edSave(x); onedit?.(x); location.hash = mFHref(focus); }

@@ -74,3 +74,8 @@ describe('a platform map write patches only what its flow collected (R8-07)', ()
     expect(patchDoc(doc, base, next)).toEqual({ environments: [{ name: 'a/b', upstreams: ['x'], offerings: ['p'] }, { name: 'x' }], ladders: [{ name: 'l', path: ['x', 'a/b'] }] });
   });
 });
+
+it('patches a document that arrives as a reactive proxy', () => {
+  const doc = new Proxy({ name: 'platform-map', environments: [{ name: 'test' }] }, {});
+  expect(patchDoc(doc, { a: 1 }, { a: 2 })).toMatchObject({ name: 'platform-map', a: 2 });
+});

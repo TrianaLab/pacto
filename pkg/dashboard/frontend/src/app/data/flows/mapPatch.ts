@@ -13,7 +13,8 @@ const NAMED = ['environments', 'ladders'] as const;
 // patchDoc: doc with base→next applied. Named lists (environments, ladders) match by name, a document's own name read as
 // the model's slug; a field the edit did not change keeps the document's value; assignments change per ladder.
 export function patchDoc(doc: Doc, base: Doc, next: Doc): Doc {
-  const out: Doc = structuredClone(doc);
+  // a JSON copy: the document may arrive as a reactive proxy, which structuredClone refuses (the story's Publish broke on it)
+  const out: Doc = JSON.parse(JSON.stringify(doc));
   // the document's name for a model name (edge-cluster/staging for edge-cluster-staging), so a changed path keeps it
   const envName = new Map(list(doc.environments).map((e) => [slug(e.name), String(e.name)]));
   const back = (k: string, v: unknown): unknown => {

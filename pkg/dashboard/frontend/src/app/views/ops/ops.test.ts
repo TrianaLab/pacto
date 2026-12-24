@@ -458,3 +458,14 @@ it('W10: withSubjects reads the subjects an action-filtered chain refers to', as
   expect(spy).toHaveBeenCalledWith(expect.objectContaining({ object: ['pay'] }));
   expect((w.events ?? []).map((e) => e.digest)).toEqual(['sha256:r', 'sha256:s']);
 });
+
+describe('connectOverlap reads only what Pacto observes (round 9 Connect)', () => {
+  it('an applier no read places on a cluster refuses no scope; one placed on a cluster refuses that cluster only', async () => {
+    const { connectOverlap, freeCluster } = await import('./ops.ts');
+    const h = { names: [], appliers: [{ n: 'flux', kind: 'flux', clusters: [] as string[], ns: '*' as const }, { n: 'argocd', kind: 'argocd', clusters: ['eu-prod'], ns: '*' as const }] };
+    expect(connectOverlap('argocd', 'hub', '*', h)).toBeNull();
+    expect(connectOverlap('flux', 'eu-prod', '*', h)?.n).toBe('argocd');
+    expect(freeCluster('flux', ['eu-prod', 'hub'], '*', h)).toBe('hub');
+    expect(freeCluster('flux', ['eu-prod'], '*', h), 'every cluster held: the first').toBe('eu-prod');
+  });
+});

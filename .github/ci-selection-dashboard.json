@@ -74,6 +74,7 @@
         "arrives"
       ],
       "specs": [
+        "e2e/draft-store.spec.ts",
         "e2e/drawings.spec.ts",
         "e2e/iso3d.spec.ts",
         "e2e/story.spec.ts"
@@ -241,6 +242,7 @@
       ],
       "specs": [
         "e2e/csp.spec.ts",
+        "e2e/draft-store.spec.ts",
         "e2e/drawings.spec.ts",
         "e2e/iso3d.spec.ts",
         "e2e/offline-export.spec.ts",

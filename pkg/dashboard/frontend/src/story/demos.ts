@@ -449,9 +449,10 @@ export const PREVIEW: Story = {
     }),
     step({
       id: 'discard', act: 'discard', pace: 'hold', action: 'Discard the preview.', detected: 'preview discarded',
-      narration: 'You saw it work. To ship it, Review and publish lets you pick what the temporary environment runs; Discard ends it and the promoter retires its environment. Discard it.',
+      narration: 'You saw it work. To ship it, Review and publish lets you pick what the temporary environment runs; Discard ends it and the promoter retires its environment. Discard it and confirm.',
       route: () => stay(onCanvas(), CANVAS),
-      target: () => q<HTMLElement>('#app [data-cb-discard]'),
+      // R8-08: Discard opens the one confirm first; its Discard starts the 10 s Undo window
+      target: () => q<HTMLElement>('[data-confirm^="discard:"]') ?? q<HTMLElement>('#app [data-cb-discard]'),
       done: () => onCanvas() && !pvBar(),
       result: () => q<HTMLElement>('#app [data-cb-bar]'),
     }),

@@ -9152,10 +9152,6 @@
    "editable": true,
    "suggest": 0
   },
-  "button:Copy": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "button:Details": {
    "kind": "button",
    "eff": "text+ctl"
@@ -9426,10 +9422,6 @@
    "eff": "value",
    "editable": true,
    "suggest": 0
-  },
-  "button:Copy": {
-   "kind": "button",
-   "eff": "toast"
   },
   "button:Details": {
    "kind": "button",
