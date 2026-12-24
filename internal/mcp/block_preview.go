@@ -79,7 +79,7 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 			}
 			p, err := b.Kernel.PlanChange(ctx, c)
 			if err == nil && len(p.NeedsPerson) > 0 {
-				err = refusal.New(p.NeedsPerson[0], "preview", "the preview of "+p.Name+" needs a person: "+prepareDecision(p, true))
+				err = refusal.New(p.NeedsPerson[0], "preview", "the preview of "+p.Name+" needs a person: "+prepareDecision(p, true, refusal.Next{}))
 			}
 			url = cmp.Or(url, appURL(p, block.PreviewEnvironment(c.Preview)))
 			return p, err

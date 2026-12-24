@@ -354,3 +354,30 @@ func TestTrustUnreadNextNamesRealFlags(t *testing.T) {
 		}
 	}
 }
+
+// TestBlockListNamesPendingDrafts (unified audit R8-32): pacto block list --q
+// names the pending drafts whose name holds the text, with the command a
+// person accepts each with, so a search never says no match beside a draft
+// pacto block drafts lists; a store it cannot read names none.
+func TestBlockListNamesPendingDrafts(t *testing.T) {
+	reg, s := draftsRegistry(t, nil)
+	d, err := s.Put(t.Context(), blockdraft.Draft{Kind: block.KindOffering, Name: "team-postgres", IntentDigest: "sha256:t", Author: "bot", ActorClass: "agent",
+		Change: block.Change{Kind: block.KindOffering, Name: "team-postgres"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &blockWorld{}
+	out, _, err := w.run(t, "list", "--registry", reg, "--q", "Team-Postgres")
+	if err != nil || !strings.Contains(out, "offering\tteam-postgres\tpending draft "+d.ID+"\tpacto block publish --pending "+d.ID) || strings.Contains(out, "\nno block matches") {
+		t.Fatalf("%v %q", err, out)
+	}
+	if out, _, err = w.run(t, "list", "--registry", reg, "--q", "team-postgres", "--kind", "policy"); err != nil || !strings.Contains(out, "no published block matched on this page; the pending drafts above match") {
+		t.Fatalf("%v %q", err, out)
+	}
+	if out, _, err = w.run(t, "list", "--registry", reg, "--q", "team-postgres", "-o", "json"); err != nil || !strings.Contains(out, `"pending"`) {
+		t.Fatalf("%v %s", err, out)
+	}
+	if out, _, err = w.run(t, "list", "--registry", "reg.invalid/acme", "--q", "team-postgres"); err != nil || strings.Contains(out, "pending draft") {
+		t.Fatalf("%v %q", err, out)
+	}
+}

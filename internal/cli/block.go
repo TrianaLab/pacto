@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -109,14 +110,16 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 			for i, b := range page.Blocks {
 				views[i] = app.BlockRow(b)
 			}
+			pending := pendingMatching(cmd, q)
 			if blockJSON(v, output) {
 				return printJSON(cmd, struct {
-					Blocks      []blockView `json:"blocks"`
-					Next        string      `json:"next,omitempty"`
-					Partial     string      `json:"partial,omitempty"`
-					AsOf        string      `json:"asOf,omitempty"`
-					Limitations []string    `json:"limitations,omitempty"`
-				}{views, page.Next, page.Partial, page.AsOf, page.Limitations})
+					Blocks      []blockView    `json:"blocks"`
+					Pending     []pendingMatch `json:"pending,omitempty"`
+					Next        string         `json:"next,omitempty"`
+					Partial     string         `json:"partial,omitempty"`
+					AsOf        string         `json:"asOf,omitempty"`
+					Limitations []string       `json:"limitations,omitempty"`
+				}{views, pending, page.Next, page.Partial, page.AsOf, page.Limitations})
 			}
 			w := cmd.OutOrStdout()
 			for _, b := range views {
@@ -126,6 +129,9 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 				}
 				_, _ = fmt.Fprintln(w, line)
 			}
+			for _, p := range pending {
+				_, _ = fmt.Fprintf(w, "%s\t%s\tpending draft %s\t%s\n", p.Kind, p.Name, p.ID, p.AcceptCommand)
+			}
 			for _, l := range page.Limitations {
 				_, _ = fmt.Fprintf(w, "limitation: %s\n", l)
 			}
@@ -133,6 +139,8 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 				_, _ = fmt.Fprintf(w, "partial: %s\n", page.Partial)
 			}
 			switch {
+			case len(views) == 0 && len(pending) > 0:
+				_, _ = fmt.Fprintln(w, "no published block matched on this page; the pending drafts above match, each waiting for a person")
 			case len(views) == 0 && page.Next != "":
 				// A page reads a bounded number of entries, matching or not (cold test r13 M18).
 				_, _ = fmt.Fprintln(w, "no block matched on this page; the index holds more entries, which the next page reads")
@@ -155,7 +163,7 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 	f.IntVar(&q.Limit, "limit", 0, fmt.Sprintf("the most blocks on one page (at most %d)", block.MaxListPage))
 	f.BoolVar(&q.Touched, "touched", false, "list the objects Pacto touches instead of blocks")
 	f.StringVar(&relation, "relation", "", "with --touched, list only this relation: managed, adopted, wrapped or observed")
-	f.StringVar(&q.Q, "q", "", "keep only the blocks or objects whose name holds this text, ignoring case")
+	f.StringVar(&q.Q, "q", "", "keep only the blocks or objects whose name holds this text, ignoring case; with --registry, the pending drafts whose name holds it are listed too")
 	f.StringVar(&q.Environment, "environment", "", "with --touched, keep only the objects of this environment")
 	f.StringVar(&q.Installation, "installation", "", "with --touched, list the objects of this installation; another installation's objects are not read yet, which the page says as partial")
 	f.StringVarP(&output, "output", "o", "text", "output: text or json")
@@ -841,4 +849,35 @@ func blockKindNames() string {
 		names = append(names, string(k.Kind))
 	}
 	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
+}
+
+// pendingMatch is a pending draft a listing's --q matches, with the command
+// a person accepts it with.
+type pendingMatch struct {
+	ID            string     `json:"id"`
+	Kind          block.Kind `json:"kind"`
+	Name          string     `json:"name"`
+	AcceptCommand string     `json:"acceptCommand"`
+}
+
+// pendingMatching is the pending drafts under q's registry whose name holds
+// q's text (blockdraft.Matching), read only when the listing searches; a
+// store that cannot be read adds none, as a listing never fails on them.
+func pendingMatching(cmd *cobra.Command, q block.ListQuery) []pendingMatch {
+	if q.Q == "" || q.Registry == "" || q.Cursor != "" {
+		return nil
+	}
+	s, err := openDrafts(q.Registry)
+	var ds []blockdraft.Draft
+	if err == nil {
+		ds, err = s.List(cmd.Context())
+	}
+	if err != nil {
+		return nil
+	}
+	var out []pendingMatch
+	for _, d := range blockdraft.Matching(ds, q.Q) {
+		out = append(out, pendingMatch{ID: d.ID, Kind: d.Kind, Name: d.Name, AcceptCommand: blockdraft.AcceptCommandOf(q.Registry, d, ds)})
+	}
+	return out
 }

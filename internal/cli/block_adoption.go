@@ -82,8 +82,11 @@ func (a *adoptArgs) write(cmd *cobra.Command, p block.Plan, seen *app.BlockSeen,
 	} else {
 		enc := json.NewEncoder(f)
 		enc.SetIndent("", "  ")
-		err = enc.Encode(app.BlockPlanView(p, seen))
-		said = "a person publishes it with " + refusal.PersonPublishCommand
+		n := refusal.Next{PlanFile: a.out}
+		view := app.BlockPlanView(p, seen)
+		view.Next = app.FillNext(view.Next, n)
+		err = enc.Encode(view)
+		said = "a person publishes it with " + n.PublishCommand()
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr

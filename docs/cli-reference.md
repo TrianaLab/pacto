@@ -453,7 +453,7 @@ pacto block list [flags]
       --kind string               list only blocks of this kind: service, offering, golden-path, environment-offering, ladder, policy, agent-access, settings, adoption, source, producer, cluster-member, catalog, placement, interface, adapter or stage (source lists the data source instances of --registry, placement where each environment of --registry runs, with its target)
       --limit int                 the most blocks on one page (at most 50)
   -o, --output string             output: text or json (default "text")
-      --q string                  keep only the blocks or objects whose name holds this text, ignoring case
+      --q string                  keep only the blocks or objects whose name holds this text, ignoring case; with --registry, the pending drafts whose name holds it are listed too
       --registry string           the registry whose organization index is listed, as host/path
       --relation string           with --touched, list only this relation: managed, adopted, wrapped or observed
       --source string             list only blocks from this source: installation (the organization index) or catalogs (the catalogs the installation reads)

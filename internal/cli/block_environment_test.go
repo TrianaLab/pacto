@@ -114,7 +114,7 @@ func TestDeliveryPlanEnvironmentPersonAndWhatIf(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetOut(&buf)
 	buf.Reset()
-	if err := printBlockPlan(cmd, viper.New(), "text", block.Plan{Kind: block.KindEnvironmentOffering}, &app.BlockSeen{Environment: previewPlan()}, nil); err != nil ||
+	if err := printBlockPlan(cmd, viper.New(), "text", block.Plan{Kind: block.KindEnvironmentOffering}, &app.BlockSeen{Environment: previewPlan()}, refusal.Next{}, nil); err != nil ||
 		!strings.HasPrefix(buf.String(), "operation   provision") {
 		t.Fatal(buf.String())
 	}
