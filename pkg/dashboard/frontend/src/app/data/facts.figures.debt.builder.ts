@@ -3,7 +3,6 @@
 export const FIGURE_DEBT_BUILDER: Record<string, number> = {
   'kit/PendingDrafts.svelte': 1,
   'views/arrives/BuildCatalog.svelte': 2,
-  'views/arrives/BuildPath.svelte': 2,
   'views/arrives/CfView.svelte': 8,
   'views/arrives/ServiceBuilder.svelte': 13,
   'views/arrives/ViewRegistry.svelte': 3,

@@ -94,6 +94,8 @@ describe('one evaluation per step, drawn the same on every surface (RC10)', () =
         expect(label, 'the drawing says the server\'s hold').toContain(step.next);
       }
       if (step.condition === 'paused') for (const said of [station, label]) expect(said).not.toMatch(/waits for a person to decide/);
+      // cold test 14 C9: the gate chip before a Stage waiting for a person names what waits there, the server's waits
+      if (step.condition === 'waiting' && chip) expect(chip.querySelector('[data-gate-for]')?.textContent?.trim()).toBe(`for ${step.waits}`);
     });
   }
 

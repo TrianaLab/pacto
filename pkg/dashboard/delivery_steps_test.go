@@ -1,0 +1,311 @@
+package dashboard
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+)
+
+// stepsOfRead is the steps route's answer for q.
+func stepsOfRead(t *testing.T, base, q string) (int, []any) {
+	t.Helper()
+	code, body := call(t, http.MethodGet, base+"/api/delivery/steps?"+q, nil)
+	if code != http.StatusOK {
+		return code, nil
+	}
+	return code, body["steps"].([]any)
+}
+
+// TestDeliveryStepsRoute: the steps route answers each step of a service and
+// the step of one change, refuses a call that names neither, and says it found
+// no change or no Stage of it the caller can read. Its state leads with the
+// Stage's condition, the one the board counts it in.
+func TestDeliveryStepsRoute(t *testing.T) {
+	f := sampleCluster("acme:team-checkout")
+	f.stages = append(f.stages, stage("prod", "ghost-stage", "ghost", delivery.StageStatus{}),
+		stage("prod", "cand", "cand-svc", delivery.StageStatus{Pointer: dRun, Candidate: dNext, Level: delivery.LevelAdvise, Conditions: []delivery.Condition{{Type: "Ready", Status: "True"}}}))
+	f.ops = append(f.ops, operation("prod", "lost", "nowhere", delivery.OperationStatus{Phase: delivery.PhaseHeld}))
+	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
+	if code, _ := call(t, http.MethodGet, base+"/api/delivery/steps", nil); code != http.StatusBadRequest {
+		t.Fatalf("neither service nor operation: %d", code)
+	}
+	if code, _ := stepsOfRead(t, base, "operation=nope"); code != http.StatusNotFound {
+		t.Fatalf("an unknown change: %d", code)
+	}
+	if code, _ := stepsOfRead(t, base, "operation=lost"); code != http.StatusNotFound {
+		t.Fatalf("a change on no Stage: %d", code)
+	}
+	_, ss := stepsOfRead(t, base, "service=payments")
+	expect(t, len(ss) == 1, "one step: %v", ss)
+	s := ss[0].(map[string]any)
+	// prod/payments is frozen and holds changes: the board counts it frozen, and the step leads with it
+	expect(t, s["condition"] == "frozen" && s["state"] == "frozen" && s["approve"] == false && s["refusal"] == "StageFrozen", "the frozen step: %v", s)
+	expect(t, strings.HasPrefix(s["next"].(string), "Frozen"), "it says the freeze first: %v", s["next"])
+	_, ss = stepsOfRead(t, base, "namespace=prod&operation=for-checkout")
+	expect(t, len(ss) == 1 && ss[0].(map[string]any)["operation"] == "for-checkout", "the step of the change: %v", ss)
+	_, ss = stepsOfRead(t, base, "service=payments&environment=elsewhere")
+	expect(t, len(ss) == 0, "no step into an environment it is not in: %v", ss)
+	_, ss = stepsOfRead(t, base, "service=ledger")
+	expect(t, len(ss) == 1 && ss[0].(map[string]any)["condition"] == "failed" || ss[0].(map[string]any)["condition"] == "frozen", "ledger: %v", ss)
+	_, ss = stepsOfRead(t, base, "service=cand-svc")
+	expect(t, len(ss) == 1 && ss[0].(map[string]any)["operation"] == nil && len(ss[0].(map[string]any)["gates"].([]any)) >= 0, "a candidate nothing proposed is judged on its plan: %v", ss)
+	thawed(f)
+	_, ss = stepsOfRead(t, base, "service=payments")
+	s = ss[0].(map[string]any)
+	expect(t, s["condition"] == "waiting" && s["state"] == "waiting" && s["waits"] != "", "a thawed Stage with held changes waits for a person: %v", s)
+}
+
+// TestDeliveryStepsRouteDeliveryErrors: the route says the delivery client's
+// errors as every delivery read does.
+func TestDeliveryStepsRouteDeliveryErrors(t *testing.T) {
+	f := sampleCluster()
+	f.callerErr = errors.New("whoami down")
+	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
+	if code, _ := stepsOfRead(t, base, "service=payments"); code == http.StatusOK {
+		t.Fatal("a caller the apiserver cannot name answered")
+	}
+	base = startDelivery(t, sampleCluster(), (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, errors.New("no client"))
+	if code, _ := stepsOfRead(t, base, "service=payments"); code == http.StatusOK {
+		t.Fatal("no delivery client answered")
+	}
+	f = sampleCluster()
+	f.listErr = errors.New("list down")
+	base = startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
+	if code, _ := stepsOfRead(t, base, "service=payments"); code == http.StatusOK {
+		t.Fatal("unlistable Stages answered")
+	}
+}
+
+func gate(t string) SegmentGate { return SegmentGate{Type: t, Rule: t + " rule"} }
+
+func resultsOf(rs []StepGateResult) string {
+	var out []string
+	for _, r := range rs {
+		out = append(out, r.Type+":"+r.Result)
+	}
+	return strings.Join(out, " ")
+}
+
+// TestJudgeGates: each gate's result for a change, from its verdicts and the
+// decisions recorded on it, as the step and the ladder's chips read it.
+func TestJudgeGates(t *testing.T) {
+	gates := []SegmentGate{gate(GateTypeCheck), gate(GateTypeReadiness), gate(GateTypeBudget), gate(GateTypeVerify)}
+	v := func(g string, r delivery.Result) delivery.Verdict {
+		return delivery.Verdict{Gate: g, Result: r, Message: g + " said", Cause: "cause"}
+	}
+	held := &delivery.OperationObject{Status: delivery.OperationStatus{Phase: delivery.PhaseHeld,
+		Verdicts: []delivery.Verdict{v(delivery.GateContract, delivery.Pass), v(delivery.GateReadiness, delivery.Fail), v(delivery.GateErrorBudget, delivery.Unknown), v("acme.smoke", delivery.Fail)},
+		Plan:     &delivery.Plan{Floor: delivery.Floor{Owners: []string{"payments"}}}}}
+	j := judgementOf(held, "prod", "1.2.0")
+	got := judgeGates(gates, j)
+	expect(t, resultsOf(got) == "check:pass readiness:fail budget:unknown person:waiting verify:fail", "held before it applied: %s", resultsOf(got))
+	expect(t, got[1].Remedy != "" && got[1].Cause == "cause" && got[2].Remedy != "" && got[3].Reason == "Waits for a person from team payments", "%+v", got)
+	// a person approved past the failing gate and the unknown one: both accepted, the person's gate passed
+	held.Status.Approvals = []delivery.ApprovalRecord{{By: "alice", Decision: delivery.Approve}}
+	got = judgeGates(gates, judgementOf(held, "prod", "1.2.0"))
+	expect(t, resultsOf(got) == "check:pass readiness:accepted budget:accepted person:pass verify:accepted", "approved: %s", resultsOf(got))
+	// rejected, and an unknown accepted
+	held.Status.Approvals = []delivery.ApprovalRecord{{By: "bob", Decision: delivery.Reject, Note: "no"}, {By: "bob", Decision: delivery.AcceptUnknown}}
+	got = judgeGates(gates, judgementOf(held, "prod", ""))
+	expect(t, resultsOf(got) == "check:pass readiness:fail budget:accepted person:fail verify:fail" && got[3].Reason == "Rejected by bob: no", "rejected: %s %+v", resultsOf(got), got[3])
+	// a provider check the step draws no gate for is listed in its own name once it did not pass; with no gates, every one
+	flat := judgeGates(nil, judgementOf(&delivery.OperationObject{Status: delivery.OperationStatus{Phase: delivery.PhaseConcluded,
+		Verdicts: []delivery.Verdict{v("acme.smoke", delivery.Pass), v("acme.load", delivery.Fail), v("acme.soak", delivery.Unknown), v("pacto.published", delivery.Pass)}}}, "prod", ""))
+	expect(t, resultsOf(flat) == "verify:pass verify:fail verify:unknown", "flat: %s", resultsOf(flat))
+	// concluded changes: the person's gate of one that went on its own passed, of one that expired nobody approved
+	person := []SegmentGate{gate(GateTypePerson), gate(GateTypeVerify)}
+	ok := &delivery.OperationObject{Status: delivery.OperationStatus{Phase: delivery.PhaseConcluded, Outcome: delivery.Succeeded, Verification: delivery.Verified}}
+	expect(t, resultsOf(judgeGates(person, judgementOf(ok, "prod", ""))) == "person:pass verify:pass", "went on its own, verified")
+	gone := &delivery.OperationObject{Status: delivery.OperationStatus{Phase: delivery.PhaseConcluded, Outcome: delivery.Expired}}
+	r := judgeGates(person, judgementOf(gone, "prod", ""))
+	expect(t, resultsOf(r) == "person:unknown verify:notrun" && r[0].Reason == "Nobody approved before it expired", "%+v", r)
+	// nothing judged: not run, saying nothing moved yet; a plan's verdicts judge like a change's
+	none := judgeGates(person, gateJudgement{env: "prod"})
+	expect(t, resultsOf(none) == "person:notrun verify:notrun" && none[0].Reason == "Nothing has moved into prod yet", "%+v", none)
+	plan := judgeGates(gates, gateJudgement{env: "prod", judged: true, verdicts: []delivery.Verdict{v(delivery.GateContract, delivery.Fail)}})
+	expect(t, plan[0].Result == StepFail && plan[1].Reason == "Not run yet for this change", "%+v", plan)
+}
+
+// TestJudgeOnTheLadder: the ladder's chip states and holds read the step's
+// judgement; a one-off request is never the step's release.
+func TestJudgeOnTheLadder(t *testing.T) {
+	states, holds := map[string]string{}, map[string]int{}
+	gates := []SegmentGate{gate(GateTypeReadiness), gate(GateTypeBudget), gate(GateTypePerson)}
+	o := operation("prod", "p", "s", delivery.OperationStatus{Phase: delivery.PhaseHeld, Verdicts: []delivery.Verdict{
+		{Gate: delivery.GateReadiness, Result: delivery.Fail}, {Gate: delivery.GateErrorBudget, Result: delivery.Unknown}}})
+	restore := operation("prod", "r", "s", delivery.OperationStatus{Phase: delivery.PhaseHeld})
+	restore.Spec.Type = delivery.TypeRestore
+	expect(t, judgeAll(states, holds, gates, []*delivery.OperationObject{&o, &restore}) == 1, "one held release")
+	expect(t, states[GateTypeReadiness] == GateHolding && states[GateTypeBudget] == GateUnknown && states[GateTypePerson] == GateHolding, "%v", states)
+	expect(t, holds[GateTypeReadiness] == 1 && holds[GateTypePerson] == 1 && holds[GateTypeBudget] == 0, "%v", holds)
+	// an unknown never clears a holding state
+	o2 := operation("prod", "q", "s", delivery.OperationStatus{Phase: delivery.PhaseRunning, Verdicts: []delivery.Verdict{{Gate: delivery.GateReadiness, Result: delivery.Unknown}}})
+	judge(states, holds, gates, &o2)
+	expect(t, states[GateTypeReadiness] == GateHolding, "%v", states)
+	hs := gateHolds([]DeliveryLadder{
+		{Segments: []LadderSegment{{From: "a", To: "b", Gates: []SegmentGate{{Type: GateTypeReadiness, Holds: 2, State: GateHolding}, {Type: GateTypeBudget, State: GateUnknown}}}}},
+		{Segments: []LadderSegment{{From: "a", To: "b", Gates: []SegmentGate{{Type: GateTypeReadiness, Holds: 2}}}}},
+	})
+	expect(t, len(hs) == 2 && hs[0] == GateHold{Type: GateTypeReadiness, Holds: 2} && hs[1] == GateHold{Type: GateTypeBudget, Unknown: true}, "a step once: %+v", hs)
+}
+
+// TestStepState: the state and the sentence of a step, its Stage's condition first.
+func TestStepState(t *testing.T) {
+	ev := func(cond string, mod func(*StepEvaluation)) StepEvaluation {
+		e := StepEvaluation{Environment: "prod", Condition: cond}
+		if mod != nil {
+			mod(&e)
+		}
+		return e
+	}
+	person := []StepGateResult{{Type: GateTypePerson, Result: StepNotRun}}
+	for _, c := range []struct {
+		e            StepEvaluation
+		held         bool
+		state, words string
+	}{
+		{ev("paused", func(e *StepEvaluation) { e.Hold = &StepHold{Kind: "paused", Why: "the watch fails."} }), false, "paused", "Paused: the watch fails. Nothing moves"},
+		{ev("failed", func(e *StepEvaluation) { e.Running = "1.0.0" }), false, "failed", "1.0.0 failed in prod"},
+		{ev("frozen", func(e *StepEvaluation) { e.Hold = &StepHold{Kind: "frozen", Why: "frozen by ana: incident"} }), false, "frozen", "Frozen by ana: incident. Nothing"},
+		{ev("frozen", func(e *StepEvaluation) { e.Hold = &StepHold{Kind: "frozen", Why: "incident"} }), false, "frozen", "Frozen: incident."},
+		{ev("autohold", nil), false, "autohold", "On auto-hold."},
+		{ev("waiting", func(e *StepEvaluation) { e.Operation, e.Candidate, e.Counts.Waiting = "op", "1.2.0", 1 }), true, "waiting", "1.2.0 waits for a person to approve it into prod."},
+		{ev("waiting", func(e *StepEvaluation) {
+			e.Operation, e.Counts.Unknown, e.Gates = "op", 1, []StepGateResult{{Type: GateTypeVerify, Result: StepUnknown}}
+		}), true, "waiting", "the next version landed in prod but Pacto cannot tell verification"},
+		{ev("waiting", func(e *StepEvaluation) { e.Operation = "op" }), true, "waiting", "the next version waits for a person's decision at prod."},
+		{ev("waiting", func(e *StepEvaluation) { e.Waits = "the restore asked by alice" }), false, "waiting", "The restore asked by alice waits"},
+		{ev("waiting", nil), false, "waiting", "Another change waits"},
+		{ev("verified", func(e *StepEvaluation) {
+			e.Operation, e.Candidate, e.Counts.Fail, e.Gates = "op", "2.0.0", 1, []StepGateResult{{Type: GateTypeBudget, Result: StepFail}}
+		}), false, "failing", "2.0.0 is held at prod by the error budget."},
+		{ev("verified", func(e *StepEvaluation) {
+			e.Candidate, e.Counts.Unknown, e.Gates = "2.0.0", 1, []StepGateResult{{Type: GateTypeVuln, Result: StepUnknown}}
+		}), false, "unknown", "Pacto cannot tell the vulnerability gate."},
+		{ev("verified", func(e *StepEvaluation) { e.Operation, e.Counts.NotRun = "op", 1 }), false, "moving", "on its way"},
+		{ev("verified", func(e *StepEvaluation) { e.Operation = "op" }), false, "verifying", "being verified"},
+		{ev("empty", nil), false, "idle", "Nothing has moved into prod yet."},
+		{ev("empty", func(e *StepEvaluation) { e.Counts.Total = 2 }), false, "idle", "passes 2 gates on the way in"},
+		{ev("verified", func(e *StepEvaluation) { e.Running, e.Candidate, e.Gates = "1", "2", person }), false, "clear", "2 can move into prod; a person approves it"},
+		{ev("verified", func(e *StepEvaluation) { e.Running, e.Candidate = "1", "2" }), false, "clear", "2 can move into prod on its own"},
+		{ev("verified", func(e *StepEvaluation) { e.Running, e.Gates = "1", person }), false, "clear", "waits for a person's approval"},
+		{ev("verified", func(e *StepEvaluation) { e.Running = "1" }), false, "clear", "goes on its own"},
+	} {
+		state, words := stepState(c.e, c.held)
+		expect(t, state == c.state && strings.Contains(words, c.words), "%+v: %s %q", c.e, state, words)
+	}
+}
+
+// TestStepPieces: where a step sits on its ladder, what it judges and names.
+func TestStepPieces(t *testing.T) {
+	ladders := []DeliveryLadder{
+		{Stations: []string{"dev", "prod"}, Segments: []LadderSegment{{From: "dev", To: "prod", Gates: []SegmentGate{gate(GateTypeCheck)}}}},
+		{Stations: []string{"test", "prod"}, Segments: []LadderSegment{{From: "test", To: "prod"}}},
+		{Stations: []string{"qa"}},
+	}
+	path, from, gs := stepOnLadder(ladders, "prod", "dev")
+	expect(t, strings.Join(path, ",") == "dev,prod" && from == "dev" && len(gs) == 1, "%v %s %v", path, from, gs)
+	_, from, gs = stepOnLadder(ladders, "prod", "test")
+	expect(t, from == "test" && gs == nil, "a step with no gates")
+	path, from, _ = stepOnLadder(ladders, "qa", "")
+	expect(t, strings.Join(path, ",") == "qa" && from == "", "the first rung")
+	path, from, _ = stepOnLadder(ladders, "dev", "")
+	expect(t, strings.Join(path, ",") == "dev,prod" && from == "", "the first rung of a longer ladder")
+	path, from, _ = stepOnLadder(ladders, "nowhere", "up")
+	expect(t, strings.Join(path, ",") == "nowhere" && from == "up", "on no ladder")
+	broken := []DeliveryLadder{{Stations: []string{"a", "b"}}}
+	_, from, gs = stepOnLadder(broken, "b", "")
+	expect(t, from == "a" && gs == nil, "a ladder with no segment")
+
+	st := stage("prod", "s", "svc", delivery.StageStatus{Pointer: dRun})
+	open := operation("prod", "open", "s", delivery.OperationStatus{Phase: delivery.PhaseRunning})
+	landed := operation("prod", "landed", "s", delivery.OperationStatus{Phase: delivery.PhaseConcluded, Outcome: delivery.Succeeded})
+	landed.Spec.Params.To = dRun
+	expect(t, candidateOf(&st, []*delivery.OperationObject{&landed, &open}) == &open, "the open change first")
+	expect(t, candidateOf(&st, []*delivery.OperationObject{&landed}) == &landed, "else the one that landed what runs")
+	expect(t, candidateOf(&st, nil) == nil, "none")
+	empty := stage("prod", "e", "svc", delivery.StageStatus{})
+	expect(t, candidateOf(&empty, []*delivery.OperationObject{&landed}) == nil, "nothing runs")
+
+	up := stage("test", "up", "svc", delivery.StageStatus{})
+	down := stage("prod", "down", "svc", delivery.StageStatus{})
+	down.Spec.Candidates.UpstreamStage = &delivery.StageRef{Namespace: "test", Name: "up"}
+	by := delivery.StagesByName([]delivery.StageObject{up, down})
+	expect(t, upstreamEnv(&down, by) == "test" && upstreamEnv(&up, by) == "", "upstream environments")
+
+	held := operation("prod", "h", "s", delivery.OperationStatus{Phase: delivery.PhaseHeld})
+	restore := operation("prod", "r", "s", delivery.OperationStatus{Phase: delivery.PhaseHeld})
+	restore.Spec.Type, restore.Spec.Actor.User = delivery.TypeRestore, "alice"
+	backup := operation("prod", "b", "s", delivery.OperationStatus{Phase: delivery.PhaseHeld})
+	backup.Spec.Type = delivery.TypeBackup
+	expect(t, waitsOf(StepEvaluation{Candidate: "1.2.0"}, &held, nil) == "1.2.0", "the held release")
+	expect(t, waitsOf(StepEvaluation{}, &held, nil) == "a change", "an unread version")
+	expect(t, waitsOf(StepEvaluation{}, &open, []*delivery.OperationObject{&restore}) == "the restore asked by alice", "a held request")
+	expect(t, waitsOf(StepEvaluation{}, nil, []*delivery.OperationObject{&backup}) == "the backup", "nobody named")
+	expect(t, waitsOf(StepEvaluation{}, nil, nil) == "", "nothing held")
+
+	expect(t, remedyOf(StepGateResult{Type: GateTypeReadiness, Result: StepUnknown}) == remedies[""][1] || remedyOf(StepGateResult{Type: GateTypeReadiness, Result: StepUnknown}) != "", "a fallback remedy")
+	expect(t, remedyOf(StepGateResult{Type: GateTypeWindow, Result: StepFail}) == remedies[""][0], "the generic remedy")
+	expect(t, remedyOf(StepGateResult{Type: GateTypeWindow, Result: StepUnknown}) == "A person can accept the unknown in the Approve dialog", "the generic unknown remedy")
+	expect(t, remedyOf(StepGateResult{Type: GateTypePerson, Result: StepFail}) == "" && remedyOf(StepGateResult{Result: StepPass}) == "", "no remedy")
+	expect(t, planVersion(nil) == "" && planVersion(&delivery.Plan{ToVersion: "1"}) == "1", "plan version")
+	expect(t, teamsSaid(nil) == "" && whySaid("") == "", "nothing said")
+	c := countStep([]StepGateResult{{Result: StepPass, Platform: true}, {Result: StepFail, After: true}, {Result: StepUnknown}, {Result: StepWaiting}, {Result: StepAccepted}, {Result: StepNotRun}})
+	expect(t, c == StepCounts{Total: 6, Pass: 1, Fail: 1, Unknown: 1, Waiting: 1, Accepted: 1, NotRun: 1, Platform: 1, After: 1}, "%+v", c)
+	expect(t, gateTypeWords(GateTypeRuntime) == "the runtime match", "words")
+}
+
+// TestCandidatePlanAndApprove: a candidate nothing proposed is planned now
+// (nil when it cannot be), and Approve is offered only on a held change of
+// this cluster that nothing holds and the caller may decide.
+func TestCandidatePlanAndApprove(t *testing.T) {
+	ctx := context.Background()
+	f := sampleCluster("acme:team-checkout")
+	fan := fanned{DeliveryAPI: f}
+	same := stage("prod", "s", "svc", delivery.StageStatus{Pointer: dRun, Candidate: dRun})
+	expect(t, candidatePlan(ctx, fan, &same) == nil, "nothing new")
+	cand := stage("prod", "s", "svc", delivery.StageStatus{Pointer: dRun, Candidate: dNext, Level: delivery.LevelAdvise, Conditions: []delivery.Condition{{Type: "Ready", Status: "True"}}})
+	expect(t, candidatePlan(ctx, fan, &cand) != nil, "a candidate's plan")
+	f.actErr = errors.New("planner down")
+	expect(t, candidatePlan(ctx, fan, &cand) == nil, "no plan")
+	f.actErr = nil
+	noReq := stage("prod", "s", "svc", delivery.StageStatus{Candidate: dNext})
+	expect(t, candidatePlan(ctx, fan, &noReq) == nil, "a Stage that is not Ready plans nothing")
+	caller := person("acme:team-checkout")
+	access := fan.access(f.stages)("")
+	ev := StepEvaluation{}
+	approveOn(ctx, &ev, nil, caller, access)
+	expect(t, !ev.Approve && ev.Refusal == "", "no change")
+	op := operation("prod", "for-checkout", "payments", held("team-checkout"))
+	ev = StepEvaluation{Hold: &StepHold{Kind: "paused"}}
+	approveOn(ctx, &ev, &op, caller, access)
+	expect(t, !ev.Approve && ev.Refusal != "", "a held step: %+v", ev)
+	ev = StepEvaluation{}
+	approveOn(ctx, &ev, &op, caller, access)
+	expect(t, ev.Approve, "the caller decides: %+v", ev)
+	ev = StepEvaluation{Approvals: []StepApproval{{By: "bob", Decision: delivery.Approve}}}
+	approveOn(ctx, &ev, &op, caller, access)
+	expect(t, !ev.Approve, "an approval already recorded is never asked again: %+v", ev)
+	f.accessErr = "the access review is down"
+	ev = StepEvaluation{}
+	approveOn(ctx, &ev, &op, caller, fan.access(f.stages)(""))
+	expect(t, !ev.Approve && ev.Refusal == "ApproverUnverified", "unverified: %+v", ev)
+	f.accessErr = ""
+	f.access = map[string]bool{}
+	for _, k := range []string{"prod/payments", "prod/", "prod/payments-service"} {
+		f.access[k] = false
+	}
+	ev = StepEvaluation{}
+	approveOn(ctx, &ev, &op, caller, fan.access(f.stages)(""))
+	expect(t, !ev.Approve && ev.Refusal != "", "no update rights: %+v", ev)
+	f.access = nil
+	own := operation("prod", "mine", "payments", held())
+	own.Spec.Actor.User = caller.User
+	ev = StepEvaluation{}
+	approveOn(ctx, &ev, &own, caller, access)
+	expect(t, !ev.Approve && ev.Refusal != "", "the caller's own change: %+v", ev)
+}

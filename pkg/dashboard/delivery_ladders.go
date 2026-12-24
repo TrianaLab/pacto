@@ -400,11 +400,7 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 			g.Stages = 1
 			byType[g.Type] = &g
 		}
-		for _, o := range opsOf[delivery.StageKey(st.Metadata, st.Metadata.Name)] {
-			if judge(states, holds, stageGates(st, production, minScores), o) && o.Status.Phase == delivery.PhaseHeld {
-				seg.Held++
-			}
-		}
+		seg.Held += judgeAll(states, holds, stageGates(st, production, minScores), opsOf[delivery.StageKey(st.Metadata, st.Metadata.Name)])
 	}
 	for _, t := range gateTypeOrder {
 		g := byType[t]
@@ -462,6 +458,18 @@ func judge(states map[string]string, holds map[string]int, gates []SegmentGate, 
 		}
 	}
 	return true
+}
+
+// judgeAll judges each of ops on gates (judge) and counts the release changes
+// among them held for a person's decision.
+func judgeAll(states map[string]string, holds map[string]int, gates []SegmentGate, ops []*delivery.OperationObject) int {
+	held := 0
+	for _, o := range ops {
+		if judge(states, holds, gates, o) && o.Status.Phase == delivery.PhaseHeld {
+			held++
+		}
+	}
+	return held
 }
 
 // GateHold is what one gate type holds now over every step it guards.
