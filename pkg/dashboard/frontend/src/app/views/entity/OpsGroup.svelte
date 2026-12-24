@@ -415,7 +415,8 @@
           const asked = teamsOf(r.operation?.status?.plan?.floor?.owners, r.operation?.status?.question ?? '');
           toast(`${what(o)} in ${where} ${ph === 'Held' ? `waits until ${approvalLine(asked, { agent })}` : ph === 'Concluded' || ph === 'Running' || ph === 'Verifying' ? 'is running' : 'is requested'}. Open its record.`, { href: decisionHref(r.operation?.metadata?.namespace ?? ns, n), ms: 8000 });
         },
-        fail: (e) => toast(`Not proposed: ${whyText(e)}`, 6000),
+        // R8-15 (RC51): a request the same as one still waiting links to it, never a dead end
+        fail: (e) => { const href = (e as { href?: string }).href; toast(`Not proposed: ${whyText(e)}`, href ? { href, ms: 10_000 } : 6000); },
       }));
     } catch (e) { fail = whyText(e); } finally { busy = false; }
   }
