@@ -1,7 +1,8 @@
 <script module lang="ts">
   export type FocusEdge = { label?: string; style?: 'solid' | 'dash' | 'dot'; tone?: string; pk?: string; href?: string };
   export type FocusNode = { label: string; sub?: string; tone?: string; ent?: string; href?: string; drill?: string; pk?: string; mark?: boolean; muted?: boolean; more?: boolean; grp?: string; edge?: FocusEdge };
-  export type FocusSpec = { center: { label: string; sub?: string; tone?: string; ent?: string; href?: string }; left?: FocusNode[]; right?: FocusNode[]; lt?: string; rt?: string };
+  export type FocusSpec = { center: { label: string; sub?: string; tone?: string; ent?: string; href?: string }; left?: FocusNode[]; right?: FocusNode[]; lt?: string; rt?: string; rtFig?: { key?: string; total: number } };
+  // rtFig: the registry fact the right side's heading counts (fact(key, rows, total)), drawn as its data-fact
   let focusSeq = 0;
 </script>
 
@@ -40,7 +41,7 @@
 
   type Label = [x: number, y: number, anchor: 'start' | 'end', px: number];
   type Item =
-    | { k: 't'; x: number; y: number; end?: boolean; cls: string; text: string }
+    | { k: 't'; x: number; y: number; end?: boolean; cls: string; text: string; fig?: { key?: string; total: number } }
     | { k: 'edge'; x0: number; y0: number; x1: number; y1: number; e: FocusEdge; at?: Label }
     | { k: 'rail'; d: string; stroke: string; arrow: boolean }
     | { k: 'node'; n: FocusNode; x: number; y: number; w: number; h: number; side: 'l' | 'r' }
@@ -72,7 +73,7 @@
       const rows = Math.max(L.length, R.length, 2); H = top + Math.max(rows * (nh + gp), L.length * (nh + gp) + gx) + 8; const cx = fit && !L.length ? 0 : fit && !R.length ? W - cw : (W - cw) / 2, ch = 78, cy = top + (H - top - ch) / 2;
       const gapPx = cx - nw - 24;
       if (spec.lt) out.push({ k: 't', x: 0, y: 14, cls: 'fn-t', text: spec.lt });
-      if (spec.rt) out.push({ k: 't', x: W, y: 14, end: true, cls: 'fn-t', text: spec.rt });
+      if (spec.rt) out.push({ k: 't', x: W, y: 14, end: true, cls: 'fn-t', text: spec.rt, fig: spec.rtFig });
       const yL = (i: number, n: number, x = 0) => top + ((H - top) - n * (nh + gp) - x) / 2 + i * (nh + gp); const yLL = (i: number) => yL(i, L.length, gx) + gOff[i];
       L.forEach((n, i) => { if (n.grp && (!i || gOff[i] !== gOff[i - 1])) out.push({ k: 't', x: 0, y: yLL(i) - 7, cls: 'fn-t fn-gt', text: n.grp }); });
       L.forEach((n, i) => { const y = yLL(i); out.push({ k: 'edge', x0: nw, y0: y + nh / 2, x1: cx - 2, y1: cy + ch / 2 + (i - (L.length - 1) / 2) * 6, e: n.edge ?? {}, at: [nw + 8, y + nh / 2 - 8, 'start', gapPx] }); });
@@ -92,7 +93,7 @@
       const cy = y + (L.length ? 10 : 0);
       if (L.length) out.push({ k: 'rail', d: `M14,${l0 + 22} V${cy + 30} H24`, stroke: 'var(--c-border-strong)', arrow: true });
       out.push({ k: 'center', x: 28, y: cy, w: nw, h: 60 });
-      y = cy + 60 + 16; if (spec.rt && R.length) { out.push({ k: 't', x: 28, y: y + 4, cls: 'fn-t', text: spec.rt }); y += 14; }
+      y = cy + 60 + 16; if (spec.rt && R.length) { out.push({ k: 't', x: 28, y: y + 4, cls: 'fn-t', text: spec.rt, fig: spec.rtFig }); y += 14; }
       let lastH = 44;
       for (const n of R) { const nh = Math.max(44, markH(n, nw)); lastH = nh; out.push({ k: 'rail', d: `M14,${y + nh / 2} H26`, stroke: TONE[n.edge?.tone || 'none'], arrow: true }, { k: 'node', n, x: 28, y, w: nw, h: nh, side: 'r' }); y += nh + gp; }
       if (R.length) out.push({ k: 'rail', d: `M14,${cy + 60} V${y - gp - lastH / 2}`, stroke: 'var(--c-border-strong)', arrow: false });
@@ -136,4 +137,4 @@
   {@const c = spec.center}{@const CL = wrap2((GL[c.tone ?? ''] ? GL[c.tone ?? ''] + ' ' : '') + c.label, w - 20, 8.6)}{@const two = CL.length > 1}
   <rect {x} {y} width={w} height={h} rx="8" class="fc-box" stroke={TONE[c.tone || 'accent']}/><text text-anchor="middle" class="fc-l{CL.small ? ' fn-sm' : ''}">{#if narrow}{@render tsp(CL, x + w / 2, y + (two ? 17 : 26), 21)}{:else}{@render tsp(CL, x + w / 2, y + (two ? 24 : 32), 23)}{/if}</text><text x={x + w / 2} y={y + (narrow ? (two ? 55 : 46) : two ? 66 : 54)} text-anchor="middle" class="fn-s">{fitTxt(c.sub || '', w - 16, 6.2)}</text>{#if !narrow}<title>{c.label} · {c.sub || ''}</title>{/if}
 {/snippet}
-<defs><marker id="ar-{id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>{#each layout.items as it, i (i)}{#if it.k === 't'}<text x={it.x} y={it.y} text-anchor={it.end ? 'end' : undefined} class={it.cls}>{it.text}</text>{:else if it.k === 'edge'}{@render edge(it.x0, it.y0, it.x1, it.y1, it.e, it.at)}{:else if it.k === 'rail'}<path d={it.d} stroke={it.stroke} stroke-width="2" fill="none" marker-end={it.arrow ? marker : undefined}/>{:else if it.k === 'node'}{@render node(it.n, it.x, it.y, it.w, it.h, it.side)}{:else}{#if spec.center.href}<a href={spec.center.href} class="fc fc-a">{@render centerInner(it.x, it.y, it.w, it.h)}</a>{:else}<g class="fc" data-ent={narrow ? undefined : spec.center.ent}>{@render centerInner(it.x, it.y, it.w, it.h)}</g>{/if}{/if}{/each}{#each layout.items as it, i (i)}{#if it.k === 'edge'}{@render edge(it.x0, it.y0, it.x1, it.y1, it.e, it.at, true)}{/if}{/each}</svg>{#if panel && rest.length}<div class="fpanel" data-more-list={panel}><p class="h4">{(panel === 'l' ? spec.lt : spec.rt) || 'More'} <span class="more">{rest.length} more</span></p><ul class="rows">{#each rest as n, i (i)}{@const h = hrefOf(n)}<li>{#if h}<a class="t1" href={h} data-ent={n.ent}>{n.label}</a>{:else}<span class="t1">{n.label}</span>{/if}{#if n.sub}<span class="s">{n.sub}</span>{/if}</li>{/each}</ul></div>{/if}<p class="visually-hidden">{summary}</p></div>
+<defs><marker id="ar-{id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>{#each layout.items as it, i (i)}{#if it.k === 't'}<text x={it.x} y={it.y} text-anchor={it.end ? 'end' : undefined} class={it.cls} data-fact={it.fig?.key} data-fact-value={it.fig ? it.fig.total : undefined}>{it.text}</text>{:else if it.k === 'edge'}{@render edge(it.x0, it.y0, it.x1, it.y1, it.e, it.at)}{:else if it.k === 'rail'}<path d={it.d} stroke={it.stroke} stroke-width="2" fill="none" marker-end={it.arrow ? marker : undefined}/>{:else if it.k === 'node'}{@render node(it.n, it.x, it.y, it.w, it.h, it.side)}{:else}{#if spec.center.href}<a href={spec.center.href} class="fc fc-a">{@render centerInner(it.x, it.y, it.w, it.h)}</a>{:else}<g class="fc" data-ent={narrow ? undefined : spec.center.ent}>{@render centerInner(it.x, it.y, it.w, it.h)}</g>{/if}{/if}{/each}{#each layout.items as it, i (i)}{#if it.k === 'edge'}{@render edge(it.x0, it.y0, it.x1, it.y1, it.e, it.at, true)}{/if}{/each}</svg>{#if panel && rest.length}<div class="fpanel" data-more-list={panel}><p class="h4">{(panel === 'l' ? spec.lt : spec.rt) || 'More'} <span class="more">{rest.length} more</span></p><ul class="rows">{#each rest as n, i (i)}{@const h = hrefOf(n)}<li>{#if h}<a class="t1" href={h} data-ent={n.ent}>{n.label}</a>{:else}<span class="t1">{n.label}</span>{/if}{#if n.sub}<span class="s">{n.sub}</span>{/if}</li>{/each}</ul></div>{/if}<p class="visually-hidden">{summary}</p></div>

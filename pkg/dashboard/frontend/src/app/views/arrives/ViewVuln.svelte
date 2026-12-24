@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { fact, factSaid } from '../../data/facts.registry.ts';
+  import { figAttrs } from '../../data/figures.ts';
   import { human } from '../../kit/human.ts';
   import { copyText } from '../../ui.svelte.ts';
   // viewVuln() (#600, M10c) on fleet-affected (515-S15): one advisory, the revisions that carry it grouped
@@ -63,7 +65,7 @@
   const cons = $derived(F.consumers.rows);
   const spec = $derived({
     center: { label: pkg, sub: `${id} · ${sev}${fix ? ` · fixed in ${fix}` : ''}`, tone: TONE[sev] ?? 'unknown', href: vHref({ focus: 'pkg' }) },
-    lt: 'Revisions that carry it', rt: `Who depends on them (${F.consumers.total})`,
+    lt: 'Revisions that carry it', rt: `Who depends on them (${F.consumers.total})`, rtFig: fact('cve.consumers', F.consumers.rows, F.consumers.total),
     left: S.concat(unk.slice(0, 3)).map((it): FocusNode => { const v = vState(it); return { label: v.unknown ? it.service : `${it.service} ${revOf(it)}`, ent: 'svc:' + it.service, sub: v.unknown ? `${owner(it)} · never safe` : v.vex ? `VEX not affected · ${owner(it)}` : `${where(it)} · ${owner(it)}`, grp: v.group, tone: v.tone, muted: v.vex, href: vHref({ focus: 'svc:' + it.service }), mark: true,
       edge: v.unknown ? { label: `Unknown: ${reasonWords(it.reason)}`, style: 'dot' } : v.vex ? { label: `${pkgOf(it)}, not affected`, style: 'dash' } : { label: `carries ${pkgOf(it)}`, tone: v.tone } }; }),
     right: cons.map((x): FocusNode => ({ label: x.name, sub: `${x.owner || 'no owner'} · calls ${x.via}`, tone: 'warn', ent: 'svc:' + x.name, href: '#/services/' + encodeURIComponent(x.name), edge: { label: `calls ${x.via}`, tone: 'warn' } })),
@@ -112,7 +114,7 @@
 {#if !adv}
   <PageHeader title={id} /><div class="empty"><b>Pacto could not read who {id} affects</b>The vulnerability read did not answer, so every revision is unknown, never safe. <a href={VLENS}>Show the Security lens</a></div>
 {:else if !found(adv)}
-  <PageHeader title={id} asOf={adv.asOf} /><div class="empty"><b>No signed SBOM carries {id}</b>Either no image carries it, or the images that might are Unknown ({plural(adv.summary.unknown, 'revision')} with no SBOM or no fresh scan). <span class="mono">notFound</span> <a href={VLENS}>Show the Security lens</a></div>
+  <PageHeader title={id} asOf={adv.asOf} /><div class="empty"><b>No signed SBOM carries {id}</b>Either no image carries it, or the images that might are Unknown (<span {...figAttrs('sbom.missing')}>{factSaid(fact('sbom.missing', [], adv.summary.unknown))}</span> with no SBOM or no fresh scan). <span class="mono">notFound</span> <a href={VLENS}>Show the Security lens</a></div>
 {:else}
   <PageHeader title={id} asOf={adv.asOf} code={code || null} ask={readSpec}>{#snippet status()}<span class="sev-b sev-{sev}">{sev}</span>{/snippet}{#snippet sub()}{pkg}{fix ? ` · fixed in ${fix}` : ''} · {adv.completeness === 'complete' ? 'complete' : 'partial: a revision Pacto could not read may be affected'}{/snippet}</PageHeader>
   <!-- the model and its actions: What to do stands in the rail beside the model (TodoRail), with the to-dos this advisory

@@ -87,9 +87,8 @@ export const REGISTRY = {
   'cluster.services': { unit: 'service', scope: 'object', read: 'fleet/entities/cluster', what: 'services observed running on one cluster' },
   // ── security ──
   'cve.consumers': { unit: 'consumer', scope: 'object', read: 'fleet/affected', what: 'services that consume an affected revision (every one drawn)' },
-  'sbom.missing': { unit: 'service', scope: 'view', read: 'fleet/entities?kinds=service', what: 'services with no SBOM, whose exposure is unknown' },
+  'sbom.missing': { unit: 'revision', scope: 'object', read: 'fleet/affected', what: 'revisions an advisory cannot judge, with no SBOM or no fresh scan (the answer\'s summary.unknown)' },
   // ── Touched and Externals lenses ──
-  'touched.observed': { unit: 'service', scope: 'object', read: 'fleet/entities/cluster', what: 'services observed running where an object lives' },
   externals: { unit: 'outside system', scope: 'view', read: 'fleet/overview', what: 'outside systems the services in scope call (every one drawn)' },
   // ── the Audit log: one scope rule for the Audit page, a team, a domain and every Audit section ──
   'audit.events': { unit: 'event', scope: 'view', read: 'audit', what: 'events of the objects in scope (a team\'s services and their decisions), by digest' },
@@ -115,23 +114,6 @@ export const REGISTRY = {
 export type FactKey = keyof typeof REGISTRY;
 export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
 
-// ADOPT: registry facts whose surfaces still count on their own, each with the lane that moves the surface onto the fact
-// (data-fact or data-fig). facts.property.test.ts fails a key that is neither drawn nor listed here, and a listed key
-// that is drawn now: the list only shrinks.
-export const ADOPT: Partial<Record<FactKey, string>> = {
-  'todo.repositories': 'shell: views/home To do step',
-  'services.warning': 'shell: views/home and views/entity team header, Problems filter, plate',
-  'services.byEnv': 'shell: views/home Group by environment',
-  'findings.open': 'shell: views/home Problems',
-  'delivery.stages': 'ax: views/delivery prod box and panel',
-  'cve.consumers': 'builder: views/arrives/ViewVuln',
-  'sbom.missing': 'builder: views/arrives/ViewVuln',
-  'touched.observed': 'sources: views/ops/TouchedLens (server field pending)',
-  externals: 'shell: views/home Externals lens',
-  'cost.total': 'sources: views/ops/CostLens',
-  'fleet.status': 'CLI and MCP lane: internal/cli fleet and internal/mcp pacto_fleet_status',
-  'audit.chains': 'sources: views/ops/AudChain',
-};
 
 // metricFact: the registry key of a metric (/api/stats metric name), so every tile, chart and drill of it carries one key
 export const metricFact = (m: string): FactKey | undefined => (`metric.${m}` in REGISTRY ? (`metric.${m}` as FactKey) : undefined);

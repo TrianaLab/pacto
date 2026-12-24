@@ -27,7 +27,7 @@
 </script>
 
 <Crumb parts={[[m.name]]} />
-<PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} verdict={problemsSaid(err.length, warn)}>{#snippet sub()}<span {...figAttrs('domain.services', m.name)}>{plural(m.servicesTotal, 'service')}</span> · ✕ <span {...figAttrs('services.error', 'dom:' + m.name)}>{E.total}</span>{/snippet}{#snippet primary()}<a class="btn primary" href="#/?domain={encodeURIComponent(m.name)}">See each service</a>{/snippet}</PageHeader>
+<PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} verdict={problemsSaid(err.length, warn)}>{#snippet sub()}<span {...figAttrs('domain.services', m.name)}>{plural(m.servicesTotal, 'service')}</span> · ✕ <span {...figAttrs('services.error', 'dom:' + m.name)}>{E.total}</span> ▲ <span {...figAttrs('services.warning', 'dom:' + m.name)}>{warn}</span>{/snippet}{#snippet primary()}<a class="btn primary" href="#/?domain={encodeURIComponent(m.name)}">See each service</a>{/snippet}</PageHeader>
 <Fig question="Which domains does {m.name} serve and rely on?" answer="{listSaid(m.calledBy, 'domain calls', 'domains call')} into {m.name}; it calls {listSaid(m.calls, 'domain')}."><Focus {spec} /></Fig>
 <div class="folds"><Fold title="Services with errors" summary="{Math.min(12, err.length)} shown of {E.total}" open><div class="chips">{#each err.slice(0, 12) as v (v.name)}<a class="chipl" href={detailHref('svc', v.name)} data-ent="svc:{v.name}"><span class="g g-err" data-drill="gap:{v.name}">{G.err}</span>{v.name}</a>{/each}</div></Fold>
 <Fold title="Teams that carry it" summary={listSaid(m.teams, 'team')}>{#if tiles.length}<Treemap items={tiles} label="Teams in {m.name}" H={340} />{/if}</Fold></div>

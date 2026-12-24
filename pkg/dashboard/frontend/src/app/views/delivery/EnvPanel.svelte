@@ -118,10 +118,10 @@
   const openAt = (node: HTMLDetailsElement, v: boolean) => { node.open = v; };
 </script>
 
-{#snippet head(t: string, sub: string)}{#if card}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">{t} <span class="more">{sub}</span></h3>{:else}<h2 tabindex="-1">{t} <span class="more">{sub}</span></h2>{/if}{/snippet}
+{#snippet head(t: string, sub: string, fig: Record<string, string | number> = {})}{#if card}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">{t} <span class="more" {...fig}>{sub}</span></h3>{:else}<h2 tabindex="-1">{t} <span class="more" {...fig}>{sub}</span></h2>{/if}{/snippet}
 <div class="envp" data-envp={id} aria-busy={(reading > 0 || (!M && !X)) && id !== 'temporary' ? 'true' : undefined}>
 <!-- one heading for every state, so the dialog's focus stays on it while the platform map is read -->
-{@render head(id === 'temporary' ? 'Temporary environments' : r ? (e?.name ?? r.name) : id, id === 'temporary' ? `${rowsFig(T)}` : r ? `Environment · ${plural(rungFigs(r).stages, 'Stage')}` : 'Environment')}
+{@render head(id === 'temporary' ? 'Temporary environments' : r ? (e?.name ?? r.name) : id, id === 'temporary' ? `${rowsFig(T)}` : r ? `Environment · ${plural(rungFigs(r).stages, 'Stage')}` : 'Environment', id !== 'temporary' && r ? { ...figAttrs('delivery.stages', r.id), 'data-fig-value': rungFigs(r).stages } : {})}
 {#if id === 'temporary'}
   <details class="md lm-why" use:openAt={first === 'definition'}><summary>Definition</summary><p class="more">A service declares each one in its contract (environments[].lifetime: temporary, with an owner and an expiry). They sit beside the order and Pacto removes each when it expires.</p>
     {#if D}<label class="fld"><span>Longest a temporary environment runs</span><input data-tmp-max="1" value={maxLife} placeholder="no cap, or 14d" autocomplete="off" spellcheck="false" aria-describedby="envp-tmh" onchange={(ev) => edit((x) => edMaxLifetime(x, ev.currentTarget.value))}><small id="envp-tmh">The {possessive(MAP_WORDS.doc)} maxLifetime: Pacto removes one this long after its first Stage, even when its expiry is later.</small></label>{#if err}<div class="ed-bad"><Refusal r={{ code: err[0], message: err[1] }} /></div>{/if}{/if}</details>
