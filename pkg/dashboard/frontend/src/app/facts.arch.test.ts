@@ -38,6 +38,25 @@ const typedFromModels = (s: string) => /from\s+'[^']*(\/data\/|lib\/api(\.ts)?'|
 const uncommented = (s: string) => { let t = s.replace(/\/\/.*$/gm, ''), u = ''; while (u !== t) { u = t; t = t.replace(/<!--[\s\S]*?-->/g, ''); } return t; };
 // the read-state components draw the states themselves
 const STATE_PARTS = new Set(['kit/Waiting.svelte', 'kit/LoadError.svelte', 'kit/Empty.svelte', 'kit/Res.svelte', 'kit/Missing.svelte', 'kit/Calm.svelte', 'kit/NotFound.svelte', 'kit/Chunk.svelte']);
+// (R7-05, M3) a state inferred from a state: a condition on a model's status, phase, state, verdict, outcome or result
+// word, a switch over one, an includes() over state words, two model states compared, or a comparison on a model's mode.
+// (R8-04, M-S1) widened: a state word read for its truth (a ternary, &&, ||, !, {#if}, if), a ready/held/paused/frozen/
+// pending field read as a condition ({#if}, if, a ternary, &&), and any model field choosing between two state words.
+const W = 'status|phase|state|verdict|outcome|result|mode';
+const B = 'ready|held|paused|frozen|pending';
+const S = 'ready|running|held|paused|frozen|pending|waiting|approved|rejected|published|failed|passed|blocked|creating|requested|connected|disconnected|healthy|unhealthy|unknown|active|expired|done|draft|joined|silent|stale|ok|error|compliant|noncompliant|conformant|drifted|in sync|out of sync';
+export const DERIVE: readonly RegExp[] = [
+  new RegExp(String.raw`\.(?:${W})\s*[!=]==?\s*'[A-Za-z][\w-]*'`),
+  new RegExp(String.raw`switch\s*\(\s*[\w.?]+\.(?:${W})\s*\)`),
+  new RegExp(String.raw`\.includes\(\s*[\w.?]+\.(?:${W})\s*\)`),
+  new RegExp(String.raw`\.(?:${W})\s*[!=]==?\s*[\w.?]+\.(?:${W})\b`),
+  // a state word's truth choosing a state word (a fallback `x.status || 'Unknown'` passes the word on, it infers nothing)
+  new RegExp(String.raw`\.(?:${W})\s*\?\s*'(?:${S})'`, 'i'),
+  // a boolean state field read as a condition (`!!x.held` passes the fact on unchanged, so it is no condition)
+  new RegExp(String.raw`\.(?:${B})\s*(?:\?(?![.?])|&&)`),
+  new RegExp(String.raw`(?:\{#if\s+!?|\{:else if\s+!?|\bif\s*\(\s*!?)[\w.?]+\.(?:${B})\b(?!\s*[(.=?])`),
+  new RegExp(String.raw`[\w.?]+\.\w+\s*\?\s*'(?:${S})'\s*:\s*'(?:${S})'`, 'i'),
+];
 export function offends(f: string, s: string): Rule[] {
   const out: Rule[] = [];
   const im = imports(s);
@@ -50,17 +69,20 @@ export function offends(f: string, s: string): Rule[] {
   const filtered = /(?<!split\([^)]*\))\.filter\([^;\n]*?\)\.length\b/.test(c) || /\.filter\([^;]*?\)\s*\n\s*\.length\b/.test(c);
   // (R7-02, M3) a figure shown from rows: a summing reduce, a plural or a markup/template figure over .length/.size,
   // Object.keys(..).length, new Set(..).size, or a local $derived alias of one
-  const LEN = String.raw`(?:[\w.?]+\.(?:length|size)|Object\.keys\([^;\n{}]*?\)\.length|new Set\([^;\n{}]*?\)\.size)`;
+  // (R8-01, M-S1) widened: a .map()/.flatMap()/.filter() chain's length, Object.values/entries length, a Set's size
+  const LEN = String.raw`(?:[\w.?]+\.(?:length|size)|[\w.?]+\.(?:map|flatMap|filter)\([^;\n{}]*?\)\.length|Object\.(?:keys|values|entries)\([^;\n{}]*?\)\.length|new Set\([^;\n{}]*?\)\.size)`;
   const shown = /\.reduce\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=>\s*\w+\s*\+/.test(c) || new RegExp(String.raw`plural\(\s*${LEN}`).test(c) || new RegExp(String.raw`(?<![=$])\{\s*${LEN}\s*([+-][^}]*)?\}`).test(c)
     || new RegExp(String.raw`\$\{\s*${LEN}\s*\}`).test(c) || new RegExp(String.raw`\$derived\(\s*${LEN}\s*\)`).test(c);
-  const keyed = /Object\.keys\([^;\n]*?\)\.length\s*[+-]|new Set\([^;\n]*?\)\.size\s*[+-]/.test(c);
-  if (typedFromModels(c) && (filtered || keyed || (f.endsWith('.svelte') && shown))) out.push('count');
+  const keyed = /Object\.(?:keys|values|entries)\([^;\n]*?\)\.length\s*[+-]|new Set\([^;\n]*?\)\.size\s*[+-]/.test(c);
+  // (R8-01, M-S1) a count kept under a name: a const or $derived bound to a Set's size, a .map() chain's length or
+  // Object.values/entries length, or a local helper whose body returns a .length/.size that a figure then calls
+  const named = new RegExp(String.raw`(?:const|let)\s+\w+\s*=\s*(?:\$derived\(\s*)?(?:new Set\([^;\n]*?\)\.size|[\w.?]+\.(?:map|flatMap)\([^;\n]*?\)\.length|Object\.(?:values|entries)\([^;\n]*?\)\.length)`).test(c);
+  const helpers = [...c.matchAll(/(?:function\s+(\w+)\s*\([^)]*\)[^{]*\{\s*return\s+[^;\n]*?\.(?:length|size)\s*;?\s*\}|const\s+(\w+)\s*=\s*\([^)]*\)\s*(?::\s*\w+\s*)?=>\s*[^;\n]*?\.(?:length|size)\s*[;\n])/g)].map((m) => m[1] ?? m[2]);
+  const viaHelper = helpers.some((h) => new RegExp(String.raw`(?:plural\(\s*|(?<![=$])\{\s*|\$\{\s*)${h}\(`).test(c));
+  if (typedFromModels(c) && (filtered || keyed || (f.endsWith('.svelte') && (shown || named || viaHelper)))) out.push('count');
   // (R7-05, M3) a state inferred from a state: a condition on a model's status, phase, state, verdict, outcome or result
   // word, a switch over one, an includes() over state words, two model states compared, or a ternary on a model's mode
-  const W = 'status|phase|state|verdict|outcome|result';
-  const derive = new RegExp(String.raw`\.(?:${W})\s*[!=]==?\s*'[A-Za-z][\w-]*'`).test(c) || new RegExp(String.raw`switch\s*\(\s*[\w.?]+\.(?:${W})\s*\)`).test(c)
-    || new RegExp(String.raw`\.includes\(\s*[\w.?]+\.(?:${W})\s*\)`).test(c) || new RegExp(String.raw`\.(?:${W})\s*[!=]==?\s*[\w.?]+\.(?:${W})\b`).test(c)
-    || /\.mode\s*===?\s*'[A-Za-z][\w-]*'\s*\?/.test(c);
+  const derive = DERIVE.some((r) => r.test(c));
   // the read-state parts draw a read's own state (loading, error, empty), never a model's
   if (typedFromModels(c) && derive && !STATE_PARTS.has(f)) out.push('derive');
   if (!STATE_PARTS.has(f) && /\{#await\s/.test(c)) out.push('await');
@@ -77,9 +99,12 @@ export function offends(f: string, s: string): Rule[] {
 // A lane adds new selectors only under data/<lane>/.
 export type { Lane };
 export const LANES: readonly Lane[] = ['sources', 'shell', 'builder', 'flows', 'ax'];
-const SOURCES = new Set(['main.ts', 'hooks.ts', 'Frame.svelte', 'RenderView.svelte', 'Root.svelte', 'kit/acting.ts', 'kit/del.ts', 'kit/DelMenu.svelte', 'kit/WhoCan.svelte', 'kit/TodoRail.svelte', 'kit/kit.ts', 'kit/entities.ts', 'kit/resource.svelte.ts', 'kit/Chunk.svelte', 'kit/LoadError.svelte', 'kit/Empty.svelte', 'kit/Waiting.svelte', 'kit/Res.svelte', 'kit/Missing.svelte', 'kit/Prereqs.svelte', 'kit/AsOf.svelte', 'kit/Fig.svelte', 'kit/Num.svelte', 'views/entity/OpsGroup.svelte', 'views/entity/ViewDataBox.svelte']);
+const SOURCES = new Set(['main.ts', 'hooks.ts', 'Frame.svelte', 'RenderView.svelte', 'Root.svelte', 'kit/acting.ts', 'kit/del.ts', 'kit/DelMenu.svelte', 'kit/WhoCan.svelte', 'kit/TodoRail.svelte', 'kit/kit.ts', 'kit/entities.ts', 'kit/resource.svelte.ts', 'kit/Chunk.svelte', 'kit/LoadError.svelte', 'kit/Empty.svelte', 'kit/Waiting.svelte', 'kit/Res.svelte', 'kit/Missing.svelte', 'kit/Prereqs.svelte', 'kit/AsOf.svelte', 'kit/Fig.svelte', 'kit/Num.svelte', 'views/entity/OpsGroup.svelte', 'views/entity/ViewDataBox.svelte',
+  // (R9, M-S1) the Sources page and the cluster page: R8-01's Sources and Clusters figures live there
+  'views/ops/SrcHub.svelte', 'views/ops/SrcRepos.svelte', 'views/ops/ViewSource.svelte', 'views/ops/Producers.svelte', 'views/entity/ViewCluster.svelte',
+  'kit/Calm.svelte', 'kit/chunkLoad.ts', 'kit/homeFigs.ts', 'kit/PagedList.svelte', 'kit/Pager.svelte', 'kit/CursorPager.svelte']);
 const FLOWS_ONE = new Set(['views/delivery/DlvDecision.svelte', 'views/delivery/EnvCreate.svelte', 'views/entity/ViewExternal.svelte', 'kit/validation.ts']);
-const AX_ONE = new Set(['views/entity/ViewCluster.svelte', 'views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts']);
+const AX_ONE = new Set(['views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts']);
 const FLOWS_ARRIVES = /^views\/arrives\/(BuildPath|BuildGoldenPage|CfOther|CfStepper|CfView|ExceptionForm|VexForm|ViewRegistry|ViewRepo|ViewSettings|ViewVuln|AgentLine|index)\./;
 const FLOWS_KIT = /^kit\/(ChangeFlow|Declare|FixFlow|SetupPanel|propose|declareFlow)\./;
 const AX_KIT = /^kit\/(AudRow|AuditSection|ChainOne|LogView|Metrics|TimelineFilters)\./;
@@ -169,6 +194,24 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)',
     expect(offends('views/x/a.ts', M + "const w = r.mode === 'auto' ? 'Auto' : 'Manual';"), 'a mode ternary').toContain('derive');
     expect(offends('views/x/a.ts', "const w = r.status === 'x' ? 1 : 2;"), 'not typed from the models').not.toContain('derive');
     expect(offends('views/x/a.ts', M + "if (o[0] === 'restore') go();"), 'an operation name is no state').not.toContain('derive');
+    // (R8-01, M-S1) count, widened again: a .map() chain's length, Object.values/entries, a named Set size, a local helper
+    expect(offends('views/x/A.svelte', M + '<b>{m.rows.map((r) => r.env).length}</b>'), 'a .map() chain length shown').toContain('count');
+    expect(offends('views/x/A.svelte', M + '<b>{Object.values(m.byEnv).length}</b>'), 'Object.values(..).length shown').toContain('count');
+    expect(offends('views/x/A.svelte', M + 'const envs = new Set(m.rows.map((r) => r.env)).size;'), 'a Set size kept under a name').toContain('count');
+    expect(offends('views/x/A.svelte', M + 'const envs = $derived(Object.entries(m.byEnv).length);'), 'a $derived Object.entries length').toContain('count');
+    expect(offends('views/x/A.svelte', M + "const n = (xs: Row[]) => xs.length;\n<p>{plural(n(m.rows), 'row')}</p>"), 'a local helper').toContain('count');
+    expect(offends('views/x/A.svelte', M + 'function many(xs: Row[]) { return xs.length; }\n<b>{many(m.rows)}</b>'), 'a local function').toContain('count');
+    expect(offends('views/x/A.svelte', M + 'const n = (xs: Row[]) => xs.length;\n{#if n(rows) > 1}<ul></ul>{/if}'), 'a helper used as a guard').not.toContain('count');
+    // (R8-04, M-S1) derive, widened again: a mode compared, a boolean state field as a condition, a field choosing two state words
+    expect(offends('views/x/A.svelte', M + "{#if session.data.mode === 'shared'}<b></b>{/if}"), 'a mode compared').toContain('derive');
+    expect(offends('views/x/A.svelte', M + '{#if r.held}<b>Held</b>{/if}'), 'a held field as a condition').toContain('derive');
+    expect(offends('views/x/a.ts', M + 'const w = rows.filter((r) => !r.paused && r.ok);'), 'a paused field in a condition').toContain('derive');
+    expect(offends('views/x/a.ts', M + "const w = r.frozen ? 'x' : 'y';"), 'a frozen ternary').toContain('derive');
+    expect(offends('views/x/A.svelte', M + "<Sw status={s.verified ? 'ok' : 'unknown'} />"), 'a boolean choosing two state words').toContain('derive');
+    expect(offends('views/x/A.svelte', M + "const s = r.status ? 'Ready' : 'Creating';"), 'a state word read for its truth').toContain('derive');
+    expect(offends('views/x/A.svelte', M + "const s = r.status || 'Unknown';"), 'a fallback passes the word on').not.toContain('derive');
+    expect(offends('views/x/A.svelte', M + 'const row = { held: !!r.held };'), 'a boolean passed on').not.toContain('derive');
+    expect(offends('views/x/A.svelte', M + "const t = open ? 'Close' : 'Open';"), 'a UI toggle is no state').not.toContain('derive');
     // (R7-25) empty: a hand-written empty notice outside kit/Empty
     expect(offends('views/x/A.svelte', '<p class="more">No service uses it yet.</p>')).toContain('empty');
     expect(offends('views/x/A.svelte', "<p>{n ? '' : 'Nothing to review.'}</p>")).toContain('empty');
@@ -182,7 +225,8 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)',
   it('laneOf names the lane of each directory', () => {
     expect(['main.ts', 'views/entity/OpsGroup.svelte', 'Frame.svelte', 'RenderView.svelte', 'Root.svelte', 'kit/Prereqs.svelte', 'kit/Res.svelte', 'kit/Missing.svelte', 'kit/AsOf.svelte', 'kit/Fig.svelte', 'kit/Num.svelte'].map(laneOf)).toEqual(Array(11).fill('sources'));
     expect(['views/home/ViewHome.svelte', 'views/entity/ViewService.svelte', 'PageHeader.svelte', 'map/FleetMap.svelte', 'map/focus.svelte.ts'].map(laneOf)).toEqual(Array(5).fill('shell'));
-    expect(['views/ops/ViewAudit.svelte', 'views/changes/ViewChanges.svelte', 'kit/AuditSection.svelte', 'views/delivery/ViewStage.svelte', 'views/entity/ViewCluster.svelte', 'views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts'].map(laneOf)).toEqual(Array(8).fill('ax'));
+    expect(['views/ops/ViewAudit.svelte', 'views/changes/ViewChanges.svelte', 'kit/AuditSection.svelte', 'views/delivery/ViewStage.svelte', 'views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts'].map(laneOf)).toEqual(Array(7).fill('ax'));
+    expect(['views/ops/SrcHub.svelte', 'views/ops/SrcRepos.svelte', 'views/ops/ViewSource.svelte', 'views/ops/Producers.svelte', 'views/entity/ViewCluster.svelte'].map(laneOf)).toEqual(Array(5).fill('sources'));
     expect(['views/offerings/ViewOffering.svelte', 'views/arrives/BuildPath.svelte', 'views/ops/ViewAddCluster.svelte', 'views/delivery/DlvDecision.svelte', 'views/delivery/EnvCreate.svelte', 'views/entity/ViewExternal.svelte', 'kit/validation.ts'].map(laneOf)).toEqual(Array(7).fill('flows'));
     expect(['views/arrives/ServiceBuilder.svelte', 'iso/scenes.ts', 'kit/PendingDrafts.svelte'].map(laneOf)).toEqual(Array(3).fill('builder'));
   });
