@@ -70,6 +70,17 @@ export function save<T>(kind: string, name: string, edit: T, base: { rev: string
   put(r, kind, name);
   return r;
 }
+// autosave (R11-07, RC46): the one way a page that keeps its form state as it changes (a create flow, agent access) writes
+// it. A draft starts on the first input, never on a visit: the first value a page hands in for an object with no stored
+// draft is what it opened with, and nothing is written until the value differs from it (opening a step's address with
+// nothing typed writes no draft and counts none). Once a draft is stored every change is kept. draftStore.test.ts fails a
+// page that writes a draft from an $effect any other way.
+const opened = new Map<string, string>();
+export function autosave<T>(kind: string, name: string, value: T, base: { rev: string; value?: T | null } = { rev: '' }, target?: Target, source?: string): DraftRec<T> | null {
+  const k = key(kind, name), h = revOf(plain(value));
+  if (!read(kind, name)) { if (!opened.has(k)) { opened.set(k, h); return null; } if (opened.get(k) === h) return null; }
+  return save(kind, name, value, base, target, source);
+}
 // open: the draft to show over what is published now (rev, value). A draft made on that revision is returned as is; one
 // made on an older revision is re-based with rebase(from, draft, to), keeping every edit, and an ask planned on the old
 // revision starts again; a rebase that answers null cannot carry the edits: the draft is kept, marked stale, and refused.

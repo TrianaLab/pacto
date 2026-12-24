@@ -54,7 +54,9 @@
   // svelte-ignore state_referenced_locally
   let d = $state(cfLoad(goal[0]));
   $effect(() => { if (d.goal !== k) d = cfLoad(k); });
-  $effect(() => cfSave($state.snapshot(d)));
+  // R11-07 (RC46): only a flow this page builds keeps its draft here (agent access keeps its own, in CfOther), and only from
+  // the first input on (draftStore.autosave): opening a step's address writes nothing
+  $effect(() => { const snap = $state.snapshot(d); if (builds) cfSave(snap); });
   let touched = $state<Record<string, boolean>>({});
   // the steps a Continue was tried on live in the draft, so a reload keeps the errors it showed
   const tried = $derived(d.tried ?? {});

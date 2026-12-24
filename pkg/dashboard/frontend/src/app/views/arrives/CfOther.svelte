@@ -95,7 +95,7 @@
   const busy = $derived(flow.busy);
   const published = $derived(flow.published.map((x) => x.ref).join(', '));
   // the draft lives in the one draft store (data/draftStore.ts) until it is published: then it is forgotten, so the next flow starts empty
-  $effect(() => { const snap = $state.snapshot(d); if (published) drafts.clear('wizard', goal); else drafts.save('wizard', goal, snap, { rev: '' }, undefined, snap.edit ? `edit:${snap.edit}` : 'new'); });
+  $effect(() => { const snap = $state.snapshot(d); if (published) drafts.clear('wizard', goal); else drafts.autosave('wizard', goal, snap, { rev: '' }, undefined, snap.edit ? `edit:${snap.edit}` : 'new'); });
   // Plan again numbers each plan, so a plan that comes back the same still shows it ran again
   let plannedAt = $state(''), planN = $state(0);
   const preview = () => flow.preview().finally(() => { plannedAt = localTime(Date.now()); planN++; });
