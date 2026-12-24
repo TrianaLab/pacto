@@ -272,6 +272,62 @@ func TestStepsAgreeWithTheBoard(t *testing.T) {
 	}
 }
 
+// TestGateHoldsCountTheSteps: what a gate holds on a step (SegmentGate.Holds)
+// is the number of that step's open changes whose step evaluation fails the
+// gate or waits on it, and what it holds over every step (gateHolds) is their
+// sum, each step once: the figure the gate dialog and Build say (R9-03, R10-03:
+// "holds 14" beside "holds 27").
+func TestGateHoldsCountTheSteps(t *testing.T) {
+	_, h := demoServer(t)
+	var all struct {
+		Environments []dashboard.EnvironmentRow `json:"environments"`
+		Ladders      []dashboard.DeliveryLadder `json:"ladders"`
+		GateHolds    []dashboard.GateHold       `json:"gateHolds"`
+	}
+	call(t, h, http.MethodGet, "/api/delivery/environments?limit=100", "", &all)
+	holds, seen := map[string]int{}, map[string]bool{}
+	for _, r := range all.Environments {
+		if seen[r.Service] {
+			continue
+		}
+		seen[r.Service] = true
+		for _, s := range steps(t, h, "service="+r.Service) {
+			if s.Operation == "" || s.Recorded || s.From == "" {
+				continue
+			}
+			for _, g := range s.Gates {
+				if g.Result == dashboard.StepFail || g.Result == dashboard.StepWaiting {
+					holds[s.From+">"+s.Environment+"|"+g.Type]++
+				}
+			}
+		}
+	}
+	total, steps := map[string]int{}, map[string]bool{}
+	for _, l := range all.Ladders {
+		for _, seg := range l.Segments {
+			for _, g := range seg.Gates {
+				if want := holds[seg.From+">"+seg.To+"|"+g.Type]; g.Holds != want {
+					t.Fatalf("%s>%s %s holds %d, its steps' evaluations hold %d", seg.From, seg.To, g.Type, g.Holds, want)
+				}
+				if !steps[seg.From+">"+seg.To] {
+					total[g.Type] += g.Holds
+				}
+			}
+			steps[seg.From+">"+seg.To] = true
+		}
+	}
+	any := 0
+	for _, gh := range all.GateHolds {
+		if gh.Holds != total[gh.Type] {
+			t.Fatalf("gateHolds says %s holds %d, its steps sum to %d", gh.Type, gh.Holds, total[gh.Type])
+		}
+		any += gh.Holds
+	}
+	if any == 0 {
+		t.Fatal("no gate holds anything in the demo: nothing compared")
+	}
+}
+
 // uiFixture is where TestStepsUIFixture writes the answers the frontend's
 // cross-surface test renders the Stage page, the decision page and Home from.
 const uiFixture = "../../pkg/dashboard/frontend/src/app/data/testdata/demo-steps.json"

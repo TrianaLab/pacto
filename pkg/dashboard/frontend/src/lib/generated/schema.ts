@@ -6114,6 +6114,8 @@ export interface components {
             environments: components["schemas"]["EnvironmentRow"][] | null;
             /** @description True when the published platform map and its gate blocks were read, so each gate's block names the gate block the map lists; false leaves every block unknown, so a plan of the map cannot keep them */
             gateBlocksRead: boolean;
+            /** @description What each gate type holds now over every step of ladders, a step counted once: the figure the gate dialog and Build say */
+            gateHolds: components["schemas"]["GateHold"][] | null;
             /**
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
@@ -11325,6 +11327,16 @@ export interface components {
             /** @description The service whose proposed ranges to accept */
             serviceKey: string;
         };
+        GateHold: {
+            /**
+             * Format: int64
+             * @description Changes it holds over every step, each step counted once however many ladders draw it
+             */
+            holds: number;
+            type: string;
+            /** @description A change's verdict on it is Unknown on some step: what it holds there is unknown, never counted as passed */
+            unknown?: boolean;
+        };
         GetSourcesOutputBody: {
             /** @description True while the first snapshot is still being built */
             discovering: boolean;
@@ -12200,6 +12212,11 @@ export interface components {
             from: string;
             /** @description At most one gate per type, in the order check, impact, readiness, vuln, budget, waves, person, verify, soak, policy, window, external, runtime */
             gates: components["schemas"]["SegmentGate"][] | null;
+            /**
+             * Format: int64
+             * @description Changes on this step's Stages held for a person's decision now, over every Stage (never the moving list's page)
+             */
+            held: number;
             /**
              * Format: int64
              * @description How many Stages promote along this step; 0 means its gates are unknown
@@ -14758,6 +14775,11 @@ export interface components {
         SegmentGate: {
             /** @description The gate block the published platform map names for this gate on this step; empty for a gate only the Stages' delivery declarations set */
             block?: string;
+            /**
+             * Format: int64
+             * @description Changes on this step this gate holds now: each open release change whose step judgement (the step evaluation's) fails this gate or waits on it for a person
+             */
+            holds: number;
             /** @description The platform's check on this step: the published platform map names its gate block; false is a check only the Stages' delivery declarations add (added by the services), however many Stages run it */
             platform: boolean;
             /** @description The rule, in words */

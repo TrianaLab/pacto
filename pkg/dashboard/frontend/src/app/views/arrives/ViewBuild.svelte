@@ -17,7 +17,7 @@
   import IsoDefs from '../../iso/IsoDefs.svelte';
   import DoorArt from './DoorArt.svelte';
   import { readPending, mineOf, draftHref, draftTitle } from '../../data/builder/drafts.ts';
-  import { mapFigures, notOffered } from '../../data/facts.registry.ts';
+  import { mapFigures, notOffered, fact, factSaid } from '../../data/facts.registry.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import { plural } from '../../kit/kit.ts';
   import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS, doorOf } from '../../kit/vocab.ts';
@@ -47,7 +47,7 @@
   // each door's live count: unknown when its read failed, never a guessed zero
   const counts = $derived<Record<string, string>>({
     service: svcs ? serviceWords(svcs, actor().teams) : svcs === null ? `services ${unk}` : '',
-    platform: fig ? `${plural(fig.envs.total, 'environment')} · ${plural(fig.ladders.total, 'ladder')}` : `environments ${unk}`,
+    platform: fig ? `${factSaid(fact('platform.environments', fig.envs.rows))} · ${factSaid(fact('ladders', fig.ladders.rows))}` : `environments ${unk}`,
     catalog: cat ? `${plural(cat.offTotal, 'offering')} declared · ${plural(cat.gpTotal, 'golden path')}${found ? ` · ${found} not offered yet` : ''}` : `offerings ${unk}`,
   });
   // maintainer feedback 11: three quick starts per door, each the one start of its goal (BUILD_GOALS), so no goal is

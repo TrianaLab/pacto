@@ -70,7 +70,7 @@
   const toks = (i: number) => (X ? X.toks.filter((t) => t.lad === id && t.pi === i) : []);
   // the gates on one step, the one step view (GateDialog with a step): opened over this panel, editing the same draft
   let stepAt = $state<{ r: Rung; from: string } | null>(null);
-  const LX = $derived<MapX | null>(X ?? (G ? { rungs: G.rungs, ladders: G.ladders, toks: [], flat: false } : null));
+  const LX = $derived<MapX | null>(X ?? (G ? { rungs: G.rungs, ladders: G.ladders, gateHolds: M?.gateHolds, toks: [], flat: false } : null));
   const openStep = (r: Rung, from: string) => { stepAt = { r, from }; openDialog({ kind: 'custom', label: `Gates on the way into ${r.name}`, body: stepPanel }); };
   const gatesIn = (i: number): Gate[] => { if (!i || !l) return []; const r = rungs.find((x) => x.id === path[i]); return X && r ? edgeGate(X, r, path[i - 1], l) : l.gates[`${path[i - 1]}>${path[i]}`] ?? []; };
   // a fold opens as the panel first draws and then keeps what the person chose: a re-render never closes the one they opened

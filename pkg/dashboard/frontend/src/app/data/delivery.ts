@@ -40,7 +40,7 @@ export type Day2Facts = Awaited<ReturnType<typeof import('../../lib/api.ts').api
 type EnvLike = { st?: string };
 type RungLike = { envs?: readonly EnvLike[] | null; svcs?: readonly string[] | null };
 // a station: its targets, those to look at (held or unknown) and its Stages
-export const rungFigs = (r: RungLike) => ({ targets: r.envs?.length ?? 0, attention: (r.envs ?? []).filter((e) => e.st === 'held' || e.st === 'unknown').length, stages: r.svcs?.length ?? 0 });
+export const rungFigs = (r: RungLike) => ({ targets: r.envs?.length ?? 0, attention: (r.envs ?? []).filter((e) => e.st === 'held' || e.st === 'unknown').length });
 // the temporary environments: all, expiring within a day, expired
 export const tempFigs = (temp: readonly { expired?: boolean; expires?: string }[], now = Date.now()) => ({ total: temp.length, soon: temp.filter((e) => !e.expired && !!e.expires && Date.parse(e.expires) - now <= 864e5).length, gone: temp.filter((e) => e.expired).length });
 // the changes of one ladder on the map

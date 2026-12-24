@@ -855,6 +855,7 @@ type environmentsOutput struct {
 		// Members are read only with service, on a hub with members.
 		// Ladders and Moving are the live metro map's (#600 P37d), over every page.
 		GateBlocksRead bool                         `json:"gateBlocksRead" doc:"True when the published platform map and its gate blocks were read, so each gate's block names the gate block the map lists; false leaves every block unknown, so a plan of the map cannot keep them"`
+		GateHolds      []GateHold                   `json:"gateHolds" doc:"What each gate type holds now over every step of ladders, a step counted once: the figure the gate dialog and Build say"`
 		Ladders        []DeliveryLadder             `json:"ladders" doc:"The ladders the services that match q, service and domain follow, over every page: the installation ladder first, then the chains their Stages' upstream links declare, most services first; each step with its gates"`
 		Moving         []MovingChange               `json:"moving" doc:"The version changes that have not concluded on those services' Stages, over every page: held ones first, then by environment and service, at most 200"`
 		MovingTotal    int                          `json:"movingTotal" doc:"How many changes have not concluded, of which moving lists at most 200"`
@@ -928,6 +929,7 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	out.Body.Ladders, out.Body.Moving, out.Body.MovingTotal = liveMap(ctx, f, stages, ops, inst.view)
 	out.Body.GateBlocksRead = s.namedGates(ctx, out.Body.Ladders)
 	s.markSteps(out.Body.Ladders, all, len(stages)+len(self) < len(all), inst.view)
+	out.Body.GateHolds = gateHolds(out.Body.Ladders)
 	out.Body.Temporary = s.temporaryEnvironments(ctx, in, &out.Body.Listing)
 	if in.Service != "" {
 		out.Body.Promotion = promotionGraph(stages, byStage, l)

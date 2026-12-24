@@ -38,7 +38,7 @@ type Held = NonNullable<DeliveryInbox['held']>[number];
 // block: the gate block the published platform map names for the gate on its step; unset for a gate only Stages set
 // platform: the read counted it the platform's over the whole step (splitChecks); absent on a gate the read did not mark
 // measured: on a decision, the value its own Stage read for the gate (the error budget left)
-export type Gate = { type: string; label: string; state: string; rule: string; stages: number; block?: string; platform?: boolean; measured?: number; here?: boolean };
+export type Gate = { type: string; label: string; state: string; rule: string; stages: number; holds?: number; block?: string; platform?: boolean; measured?: number; here?: boolean };
 // One place an environment runs (a cluster, or a namespace on a host with none), worst state first.
 // place: where the read says the service runs there and why (absent where the promoter publishes no installation ladder).
 // labels: the cluster's labels as the hub's GitOps or cluster manager states them (inferred); absent when Pacto read none for it.
@@ -46,7 +46,8 @@ export type Target = { name: string; group: string; st: 'current' | 'rolling' | 
 // One environment of the graph: its upstreams over every ladder, its targets and where it was read from.
 // places: where it runs, each <cluster>/<namespace> its Stages run in (the dashboard's own cluster when they name none)
 // svcs: the services with a Stage in it, each opening its Stage page (the station's dialog lists them)
-export type Rung = { id: string; name: string; source: string; prov: string; ups: string[]; envs: Target[]; ladders: string[]; places?: string[]; svcs?: string[] };
+// stages: the Stages delivering into the environment over every page, the server's count (counts.byEnvironment)
+export type Rung = { id: string; name: string; source: string; prov: string; ups: string[]; envs: Target[]; ladders: string[]; places?: string[]; svcs?: string[]; stages?: number };
 // held: the changes waiting at each step's gates now, by <from>><to>; unset when none waits
 // gatesRead: the platform map and its gate blocks were read, so each gate's block is known (a plan of the map keeps them)
 export type Ladder = { id: string; name: string; colour: number; path: string[]; gates: Record<string, Gate[]>; services: number; provenance: string; source: string; held?: Record<string, number>; gatesRead?: boolean };
@@ -71,6 +72,9 @@ export type NeedsYou = { key: string; title: string; ev: string; acts: [string, 
 const isPromote = (type?: string) => type === 'delivery.pacto.trianalab.io/promote';
 export type DlvModel = {
   asOf: string; completeness: string; flat: boolean; rungs: Rung[]; ladders: Ladder[]; temp: Temp[]; toks: Tok[];
+  // what each gate type holds now over every step it guards, as the server counts it (gateHolds): 'unknown' when a verdict on
+  // it is Unknown somewhere; the gate dialog, the drawing's gate label and Build say this one figure (R9-03, R10-03)
+  gateHolds: Record<string, number | 'unknown'>;
   // the environments the promoter proposes from what it found, not confirmed yet (none while its ladder records are unread)
   proposed: { name: string; source: string }[];
   // while no platform map is published: the platform map the installation settings' ladder seeds, the first one to publish
@@ -134,11 +138,14 @@ export function targetOf(r: Row, L: ClusterLabels = null, hub = ''): Target {
 export { envOrder, envOrderOf, byEnvOrder } from './envOrder.ts';
 
 // The environment graph: every ladder's stations in order, then any environment no ladder passes through.
+// gateHolds: what each gate type holds now over every step, the server's figure (never summed here)
+export const gateHoldsOf = (env: Pick<Env, 'gateHolds'>): Record<string, number | 'unknown'> => Object.fromEntries((env.gateHolds ?? []).map((h) => [h.type, h.unknown ? 'unknown' as const : h.holds]));
 export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: Rung[]; ladders: Ladder[] } {
   const ladders: Ladder[] = (env.ladders ?? []).map((l) => ({
     id: l.id, name: l.name, colour: l.colour, path: l.stations ?? [], services: l.services, provenance: l.provenance, source: l.source, gatesRead: !!env.gateBlocksRead,
-    gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.rule), state: g.state, rule: g.rule, stages: g.stages, ...(g.block ? { block: g.block } : {}), ...(typeof g.platform === 'boolean' ? { platform: g.platform } : {}) }))])),
-    held: (env.moving ?? []).filter((m) => m.ladder === l.id && m.state === 'waiting').reduce<Record<string, number>>((o, m) => { const i = (l.stations ?? []).indexOf(m.environment); if (i > 0) { const k = `${l.stations![i - 1]}>${m.environment}`; o[k] = (o[k] ?? 0) + 1; } return o; }, {}),
+    gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.rule), state: g.state, rule: g.rule, stages: g.stages, holds: g.holds, ...(g.block ? { block: g.block } : {}), ...(typeof g.platform === 'boolean' ? { platform: g.platform } : {}) }))])),
+    // the changes held at each step's gate now, as the server counts them over every Stage (never the moving list's page)
+    held: Object.fromEntries((l.segments ?? []).filter((s) => s.held > 0).map((s) => [`${s.from}>${s.to}`, s.held])),
   }));
   const order = envOrder(ladders, (env.environments ?? []).map((r) => r.environment));
   const rows = env.environments ?? [];
@@ -157,6 +164,7 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: R
       envs: [...byName.values()], ladders: on.map((l) => l.id),
       places: [...new Set(rows.filter((x) => x.environment === id).map((x) => `${x.cluster || hub || 'the cluster Pacto runs in'}/${x.namespace}`))].sort(),
       svcs: [...new Set(rows.filter((x) => x.environment === id && x.service).map((x) => x.service))].sort(),
+      stages: env.counts?.byEnvironment?.find((c) => c.environment === id)?.stages ?? 0,
     };
   });
   return { rungs, ladders };
@@ -430,6 +438,7 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?
   const needs = [...needsOf(inbox?.held ?? []), ...(lad ? [lad] : []), ...heldOf(inbox?.errored ?? []), ...frozenOf(inbox?.frozen ?? [])];
   return {
     asOf: env.asOf, completeness: env.completeness, flat: !ladders.length, rungs, ladders, temp: tempOf(env),
+    gateHolds: gateHoldsOf(env),
     proposed: inbox?.ladder && !inbox.ladder.unread ? (inbox.ladder.proposal ?? []).map((r) => ({ name: r.name, source: r.source })) : [],
     seed: env.ladderSeed ?? null,
     toks: [...withAsk(toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), inbox?.held ?? [], ladders), ...heldToks(inbox?.errored ?? [], rungs, ladders, env.environments ?? [], proposals), ...pausedToks(more.all ?? env.environments ?? [], rungs, ladders, proposals), ...frozenToks((inbox?.frozen ?? []).filter((r) => !r.paused && !(more.all ?? env.environments)?.some((x) => x.paused && x.namespace === r.namespace && x.stage === r.stage)), rungs, ladders, env.environments ?? [], proposals), ...blockedToks(more.blocked ?? [], rungs, ladders, env.environments ?? [], proposals)], movingTotal: env.movingTotal ?? 0, needs,

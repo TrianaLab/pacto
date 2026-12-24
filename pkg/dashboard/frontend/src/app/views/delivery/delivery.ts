@@ -9,7 +9,7 @@ import type { CodeSpec } from '../../ui.svelte.ts';
 import { Occupancy, overlapArea, type Rect } from '../../../lib/collide.ts';
 
 // passed: per environment, the changes History lists as verified into it on the map's day
-export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean; passed?: Record<string, number> };
+export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean; passed?: Record<string, number>; gateHolds?: Record<string, number | 'unknown'> };
 export const passedOn = (h: { env: string; outcome: string; at: string }[], asOf: string): Record<string, number> => verifiedOn(h, localStamp(asOf).slice(0, 10));
 
 // a target's glyph by its state
