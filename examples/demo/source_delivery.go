@@ -83,6 +83,8 @@ type stream struct {
 }
 
 type demoDelivery struct {
+	// runs are the run records the tab's own operations and publishes wrote (source_runs.go)
+	runs  tabRuns
 	mu    sync.Mutex
 	now   func() time.Time
 	later func(func()) // runs the promoter's next step
@@ -1449,6 +1451,14 @@ func (d *demoDelivery) conclude(o *delivery.OperationObject, outcome delivery.Ou
 		action = "withdrawn"
 	}
 	d.record(o, action)
+	// a change a person or an agent asked for in the tab leaves its run record, as the promoter's recorder writes it
+	// (the promoter's own moves stay out, as the Audit log leaves them out; the history replayed at load is seeded, so
+	// records start once wireRuns turns them on, as the Audit log's do)
+	if o.Status.ActorClass != delivery.ClassController && d.runs.on {
+		if r, ok := operationRun(o, at); ok {
+			d.runs.add(r)
+		}
+	}
 	d.replanHeld()
 }
 

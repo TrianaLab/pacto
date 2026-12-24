@@ -175,6 +175,7 @@ func main() {
 	// Overview's First value card.
 	cluster := js.Global().Get("__pactoCluster").String()
 	d.wireFor(cluster, &opts)
+	d.wireRuns(&opts) // the tab's own operations and publishes leave run records Metrics read (source_runs.go)
 	opts.OwnerPolicy = demoOwnerPolicy
 	// Declare an inferred service from its page (source_declare.go): nobody
 	// signs in the demo, so Save draft keeps a draft-<n> in the tab.

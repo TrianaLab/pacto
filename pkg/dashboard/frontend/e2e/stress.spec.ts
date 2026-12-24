@@ -174,8 +174,11 @@ async function totalProblems(page: Page, mark: number): Promise<string[]> {
 // (round 8 M5, RC12 RC06) every surface of one registered fact on a route shows the same value: the figures a heading,
 // chip, badge and to-do sum draw (data-fig, scoped by data-fig-scope) and the per-environment status (data-st-env), at
 // every scale level. A fact drawn twice with two values is the class R7-02 and R7-05 found by hand.
-async function factProblems(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+// factProblems: on one page, every surface of one fact (per object) shows one number; across pages, a fact of one object or
+// of the whole fleet shows the number it showed on every page before (seen: key -> [value, route], kept per scale level),
+// so a team page's figure and the same team's figure elsewhere agree (unified audit round 11, R11-01)
+async function factProblems(page: Page, seen?: Map<string, [string, string]>, route = ''): Promise<string[]> {
+  const [here, pairs] = await page.evaluate(() => {
     const shown = (el: Element) => { const r = (el as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0; };
     const groups = new Map<string, Set<string>>();
     const add = (k: string, v: string) => { if (!groups.has(k)) groups.set(k, new Set()); groups.get(k)!.add(v); };
@@ -194,8 +197,23 @@ async function factProblems(page: Page): Promise<string[]> {
       if (v) add(`fact ${el.getAttribute('data-fact')} (${of})`, v);
     }
     for (const el of document.querySelectorAll('main [data-st-env][data-st-said]')) if (shown(el)) add(`status ${el.getAttribute('data-st-env')} of ${el.getAttribute('data-st-of') ?? ''}`, el.getAttribute('data-st-said')!);
-    return [...groups].filter(([, vs]) => vs.size > 1).map(([k, vs]) => `${k} shows ${[...vs].join(' and ')}: one fact, one value`);
+    // the facts one page cannot scope on its own: an object's (a key in its scope) or the fleet's
+    const keyed: [string, string][] = [];
+    for (const [k, vs] of groups) if (vs.size === 1 && k.startsWith('fact ') && !k.endsWith('(page)')) keyed.push([k, [...vs][0]]);
+    for (const el of document.querySelectorAll('main [data-fact][data-fig-scope^="fleet"]')) {
+      if (!shown(el)) continue;
+      const v = (el.getAttribute('data-fact-value') ?? el.getAttribute('data-fig-value') ?? el.textContent ?? '').match(/\d[\d,.]*/)?.[0]?.replace(/,/g, '');
+      if (v) keyed.push([`fact ${el.getAttribute('data-fact')} (fleet)`, v]);
+    }
+    return [[...groups].filter(([, vs]) => vs.size > 1).map(([k, vs]) => `${k} shows ${[...vs].join(' and ')}: one fact, one value`), keyed] as const;
   });
+  const out = [...here];
+  if (seen) for (const [k, v] of pairs) {
+    const was = seen.get(k);
+    if (was && was[0] !== v) out.push(`${k} shows ${v} here and ${was[0]} on ${was[1]}: one fact, one value on every page`);
+    else if (!was) seen.set(k, [v, route]);
+  }
+  return out;
 }
 
 async function quiet(page: Page): Promise<void> {
@@ -268,6 +286,7 @@ for (const level of LEVELS) {
     await loaded(page);
     const report: string[] = [`x${level}: snapshot build and boot ${boot} ms`];
     const failures: string[] = [];
+    const seenFacts = new Map<string, [string, string]>();
     for (const e of ROUTES.filter((r) => r !== FAN_IN || level > 1)) {
       await test.step(e.id, async () => {
         // the route before may still be reading: a live refresh during its geometry checks re-reads it in stages, and a
@@ -295,7 +314,7 @@ for (const level of LEVELS) {
         const totals = await totalProblems(page, mark);
         const problems = [
           ...(await geometryProblems(page, WIDTHS[0].width)),
-          ...(await factProblems(page)),
+          ...(await factProblems(page, seenFacts, e.dashboard)),
           ...totals,
           ...readProblems(served),
         ];
