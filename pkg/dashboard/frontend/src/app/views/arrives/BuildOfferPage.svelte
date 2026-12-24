@@ -19,7 +19,7 @@
   import { withFacts, offeringOwner, type OfferingPage } from '../../data/builder/reads.ts';
   import type { PlatformMap } from '../../data/builder/reads.ts';
   import type { Route } from '../../router.ts';
-  import { counted } from '../../data/builder/counts.ts';
+  import { counted } from '../../data/facts.registry.ts';
 
   let { page, name, route, map = null, mine = null }: { page: OfferingPage | null; name: string; route: Route; map?: PlatformMap; mine?: Set<string> | null } = $props();
   const o = $derived(page ? withFacts(page.o, page.facts) : undefined);

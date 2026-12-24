@@ -3,7 +3,7 @@
   // agent's draft opens on it. The first eight show; the rest fold, counted.
   // Cold test 14 B1: each line names its field and values in words (keyWords, valueWords), the dotted path kept in data-delta.
   // Cold test 15 M14: one span per line, so the row's flex gap never splits 'Version' from its colon.
-  import { countOf } from '../data/shell/figures.ts';
+  import { countOf } from '../data/facts.registry.ts';
   import { keyWords, valueWords } from '../data/deltaWords.ts';
   import type { Delta } from '../data/changeFlow.ts';
   let { d }: { d: Delta[] } = $props();

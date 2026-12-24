@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countOf } from '../../data/shell/figures.ts';
+  import { countOf } from '../../data/facts.registry.ts';
   import Term from '../../kit/Term.svelte';
   import { envHref } from '../../kit/kit.ts';
   // mapList()/ovGroupSection(): the answer under the map follows the grouping, worst first: domains with the

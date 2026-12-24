@@ -1,7 +1,8 @@
 <script lang="ts">
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
-  import { countWhere, listSaid, chainProblem } from '../../data/ax/figures.ts';
+  import { chainProblems, listSaid } from '../../data/facts.registry.ts';
+import { chainProblem } from '../../data/facts.ts';
   import { AUD_KEYS } from '../../data/ax/reads.ts';
   // audChain(): one ChainOne per object, newest first, Only problems and j and k to jump between breaks.
   import PagedList from '../../kit/PagedList.svelte';
@@ -15,7 +16,7 @@
   const isP = (e: AuditEvent) => chainProblem(e);
   const objs = $derived(chainObjs(events).filter((o) => !onlyP || [...o.subj, ...o.refs].some(isP)));
   const filtered = $derived(AUD_KEYS.some(([k]) => !!route.query.get(k)) || !!route.query.get('q'));
-  const nP = $derived(countWhere(events, isP));
+  const nP = $derived(chainProblems(events, isP));
   function jump(key: string) {
     const B = [...document.querySelectorAll<HTMLElement>('#app .ch-prob')];
     if (!B.length) return;

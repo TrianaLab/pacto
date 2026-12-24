@@ -4,7 +4,7 @@ import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts
 import { withQ, localStamp, envHref } from '../../kit/kit.ts';
 import { pathOf } from '../../ui.svelte.ts';
 import { toYaml, type DlvModel } from '../../data/delivery.ts';
-import { verifiedOn } from '../../data/ax/figures.ts';
+import { verifiedOn } from '../../data/facts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { Occupancy, overlapArea, type Rect } from '../../../lib/collide.ts';
 

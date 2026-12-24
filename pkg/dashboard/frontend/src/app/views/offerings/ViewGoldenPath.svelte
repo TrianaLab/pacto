@@ -3,7 +3,7 @@
   import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { FOUND_VERB } from '../../data/flows/found.ts';
   import { eventSignature } from '../../data/flows/states.ts';
-  import { listOf } from '../../data/flows/counts.ts';
+  import { listOf } from '../../data/facts.registry.ts';
   import NotFound from '../../kit/NotFound.svelte';
   import ModelRail from '../../kit/ModelRail.svelte';
   import type { Snippet } from 'svelte';

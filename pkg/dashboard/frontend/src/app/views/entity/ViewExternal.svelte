@@ -15,7 +15,7 @@
   import EntCause from '../../kit/EntCause.svelte';
   import { plural, detailHref, STL, q } from '../../kit/kit.ts';
   import type { ExternalModel } from '../../data/shell/entity.ts';
-  import { listOf } from '../../data/flows/counts.ts';
+  import { listOf } from '../../data/facts.registry.ts';
   let { m }: { m: ExternalModel } = $props();
   // a workload Pacto saw but no contract names reads as namespace/kind/name, never its cluster UID
   const short = (n: string) => n.replace(/^k8s:[0-9a-f-]{36}\//, '');

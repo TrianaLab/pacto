@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { listSaid } from '../../data/ax/figures.ts';
+  import { listSaid } from '../../data/facts.registry.ts';
   import { keptFold } from '../../kit/keep.ts';
   import Sw from '../../kit/Sw.svelte';
   // The impact panel's portability section (#600 M15a, CI11): the adapters an implementing offering's change rebinds,

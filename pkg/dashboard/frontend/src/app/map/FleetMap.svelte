@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { listSaid } from '../data/shell/figures.ts';
+  import { listSaid } from '../data/facts.registry.ts';
   // The fleet view (#600 M15t): Home and the full-screen map draw the whole fleet as the 2D map (the server's layout:
   // bounds and group positions from fleet-map, node pages from fleet-map-nodes, drawn by lib/fleetMap render on a
   // canvas with zoom, pan, the level ladder and the minimap). The isometric 3D view is the detail level of ONE service:

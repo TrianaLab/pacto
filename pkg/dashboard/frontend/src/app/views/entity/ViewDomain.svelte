@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countOf } from '../../data/shell/figures.ts';
+  import { countOf } from '../../data/facts.registry.ts';
   // viewDomain: which domains a domain serves and relies on, its services with errors, the teams that carry it.
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';

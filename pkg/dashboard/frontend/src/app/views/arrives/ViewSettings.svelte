@@ -2,7 +2,7 @@
   import { docsAt } from '../../kit/docs.ts';
   import { writtenSaid, waitsFor } from '../../data/changeFlow.ts';
   import { waitsOn } from '../../data/write.ts';
-  import { listOf, restCount, settingMatches, pendingIn } from '../../data/flows/counts.ts';
+  import { listOf, restCount, settingMatches, pendingIn } from '../../data/facts.registry.ts';
   import * as drafts from '../../data/draftStore.ts';
   import { may } from '../../kit/acting.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';

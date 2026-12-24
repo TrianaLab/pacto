@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { sumOf } from '../../data/shell/figures.ts';
+  import { sumOf } from '../../data/facts.registry.ts';
   import { lensHref } from '../../kit/scope.ts';
   import { W } from '../../kit/words.ts';
   // renderOvLead(): Home showing everything leads with the platform; the decisions wait in the

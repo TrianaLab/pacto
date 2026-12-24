@@ -1,6 +1,6 @@
 <script lang="ts">
   import Empty from '../../kit/Empty.svelte';
-  import { sumOf, countWhere, listSaid } from '../../data/ax/figures.ts';
+  import { sumOf, countWhere, listSaid } from '../../data/facts.registry.ts';
   import { compareToken, type HistoryRead } from '../../data/ax/reads.ts';
   // historySection(): a contract's history at any length. The strip shows the whole span and brushes a
   // window; jump, the anchor chips and the filters narrow it; the window's revisions come grouped by major and minor,

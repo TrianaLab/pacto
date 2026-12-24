@@ -12,7 +12,7 @@
   import Copyable from '../../kit/Copyable.svelte';
   import Pmk from './Pmk.svelte';
   import { plural, detailHref, q, asOfText, complianceTone as TT, complianceWord, andList } from '../../kit/kit.ts';
-  import { countOf } from '../../data/ax/figures.ts';
+  import { countOf } from '../../data/facts.registry.ts';
   import { type TargetModel } from '../../data/shell/entity.ts';
   import { words } from '../../data/refusal.ts';
   // R6-15 (RC21): each conformance finding names its concrete fix, the one rule the drill's checks read (data/fix.ts)

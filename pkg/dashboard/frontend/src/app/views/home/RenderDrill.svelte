@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countOf, countWhere, drillFig } from '../../data/shell/figures.ts';
+  import { countOf, countWhere, drillFig } from '../../data/facts.registry.ts';
   import { teamHref, teamKey } from '../../data/shell/identity.ts';
   import { human } from '../../kit/human.ts';
   // renderDrill()/drillModel(): ?drill=checks:<service>:<dimension> opens the drill over the page. Levels

@@ -2,7 +2,7 @@
   import WhoCan from '../../kit/WhoCan.svelte';
   import { FOUND_VERB } from '../../data/flows/found.ts';
   import { availNote, availStyle } from '../../data/flows/states.ts';
-  import { listOf } from '../../data/flows/counts.ts';
+  import { listOf } from '../../data/facts.registry.ts';
   import { versionHref } from '../../kit/entities.ts';
   import { ownWant } from '../../kit/acting.ts';
   import Act from '../../kit/Act.svelte';

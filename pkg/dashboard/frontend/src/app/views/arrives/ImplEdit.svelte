@@ -20,7 +20,7 @@
   import { readBlock, type BlockPlan } from '../../data/builder/reads.ts';
   import { session } from '../../../lib/session.svelte.ts';
   import { blockedWhy, PLATFORM } from '../../data/builder/perm.ts';
-  import { counted } from '../../data/builder/counts.ts';
+  import { counted } from '../../data/facts.registry.ts';
   import { draftHref, draftTitle, readDrafts } from '../../data/builder/drafts.ts';
   import { cached } from '../../data/core.ts';
   import { live } from '../../../lib/live.svelte.ts';

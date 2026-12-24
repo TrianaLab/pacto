@@ -1,7 +1,7 @@
 <script lang="ts">
   import Empty from '../../kit/Empty.svelte';
   import { EMPTY, availNone } from '../../data/flows/words.ts';
-  import { listOf } from '../../data/flows/counts.ts';
+  import { listOf } from '../../data/facts.registry.ts';
   import { ladderCode } from '../delivery/delivery.ts';
   // #/build/path, Path to production (#600 M16 phase 9): the platform map as the metro drawing (MetroCore): stations are
   // environments in shared columns and each ladder is one line through them. On every step a '+' inserts an environment

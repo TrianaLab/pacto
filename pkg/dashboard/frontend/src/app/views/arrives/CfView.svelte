@@ -3,7 +3,7 @@
   import { bringInRest } from '../../data/flows/found.ts';
   import { writtenSaid } from '../../data/changeFlow.ts';
   import { failing } from '../../data/flows/states.ts';
-  import { listOf, checksSaid, fixSaid } from '../../data/flows/counts.ts';
+  import { listOf, checksSaid, fixSaid } from '../../data/facts.registry.ts';
   import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { untrack } from 'svelte';
   import Act from '../../kit/Act.svelte';

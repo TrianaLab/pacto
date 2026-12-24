@@ -13,7 +13,7 @@ const COUNT = /(?:total|count|Count|length|Total|^n|\.n|N|more|rows|events|users
 // ponytail: the counts that still write their noun by hand, by owning lane; each moves onto plural()
 const DEBT: Record<string, number> = {
   'app/data/api/arrives.ts': 1, 'app/data/api/offerings.ts': 2, 'app/kit/Waffle.svelte': 1, 'app/views/arrives/canvas.ts': 1, 'app/views/entity/ViewContract.svelte': 1, 'app/views/entity/ViewDomain.svelte': 1,
-  'app/views/home/MapList.svelte': 2, 'app/views/ops/ViewSource.svelte': 1, 'app/views/home/OvFolds.svelte': 1, 'app/views/offerings/ViewOfferings.svelte': 1, 'app/views/ops/ViewAudit.svelte': 1, 'app/views/ops/ops.ts': 1,
+  'app/views/home/MapList.svelte': 2, 'app/views/ops/ViewSource.svelte': 1, 'app/views/home/OvFolds.svelte': 1, 'app/views/offerings/ViewOfferings.svelte': 1, 'app/views/ops/ViewAudit.svelte': 1,
 };
 const count = (s: string) => [...s.matchAll(RAW)].filter((m) => COUNT.test(m[1])).length;
 it('no count names its noun by hand beyond the debt list', () => {

@@ -5,7 +5,7 @@
   // summary, rewrites it: service.owner.* and service.summary edit paths, planned through POST /api/block/plan (pacto
   // block plan --set, the same call pacto_block_plan makes). It ends as every kernel change ends (DelMenu, the adapter
   // binding): the plan you reviewed publishes by its intent digest, signed as you or saved as a draft a person accepts.
-  import { countOf } from '../../data/shell/figures.ts';
+  import { countOf } from '../../data/facts.registry.ts';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Act from '../../kit/Act.svelte';
   import { openDialog } from '../../ui.svelte.ts';

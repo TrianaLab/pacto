@@ -4,7 +4,7 @@
   import { EMPTY, EMPTY_LINE } from '../../data/flows/words.ts';
   import { registryRead } from '../../data/flows/states.ts';
   import { registryState } from '../../data/flows/states.ts';
-  import { listOf, pageHoldsAll } from '../../data/flows/counts.ts';
+  import { listOf, pageHoldsAll } from '../../data/facts.registry.ts';
   import { identity } from '../../kit/human.ts';
   import { sigOf } from '../../kit/vocab.ts';
   // viewRegistry() (#600, M10b): where your platform lives, from the Audit log's registry index. The figure

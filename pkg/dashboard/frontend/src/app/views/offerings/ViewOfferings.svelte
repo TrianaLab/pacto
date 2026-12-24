@@ -3,8 +3,8 @@
   import { cfHref } from '../../data/builder/reads.ts';
   import Empty from '../../kit/Empty.svelte';
   import { mayChange } from '../../data/flows/perm.ts';
-  import { pendingIn2 } from '../../data/flows/counts.ts';
-  import { listOf, requestable, cannotCounts, offeringCountsIn } from '../../data/flows/counts.ts';
+  import { pendingIn2 } from '../../data/facts.registry.ts';
+  import { listOf, requestable, cannotCounts, offeringCountsIn } from '../../data/facts.registry.ts';
   import { ownWant } from '../../kit/acting.ts';
   import Act from '../../kit/Act.svelte';
   import { GP_IS } from '../arrives/arrives.ts';
@@ -67,7 +67,7 @@
   const merge = (a: W[], b: W[], live: (n: string) => boolean) => [...new Map([...a, ...b].filter((p) => !live(p.name)).map((p) => [p.name, p])).values()];
   const waitOff = $derived(merge(pendingOfKind('offering').map((p) => ({ id: p.id, name: p.name, said: pendingSaid(p) })), asked.offering, (n) => catalog.offerings.some((o) => o.n === n && o.prov === 'declared')));
   const waitGp = $derived(merge(pendingOfKind('golden-path').map((p) => ({ id: p.id, name: p.name, said: pendingSaid(p) })), asked.gp, (n) => G.some((g) => g.n === n)));
-  // one count of the changes waiting to be offered, the golden paths and the offerings (data/flows/counts.ts)
+  // one count of the changes waiting to be offered, the golden paths and the offerings (data/facts.registry.ts)
   const waitN = $derived(pendingIn2(waitGp, waitOff));
   // one filter row: the categories, then the families of the chosen one (or the family an address already names)
   const cats = $derived(facetsOf(catalog.ifaces ?? null).cats);

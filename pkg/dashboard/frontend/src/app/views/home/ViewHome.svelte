@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countOf, countWhere } from '../../data/shell/figures.ts';
+  import { countOf, countWhere } from '../../data/facts.registry.ts';
   import { coverageSaid } from '../../data/figures.ts';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';

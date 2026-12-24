@@ -184,6 +184,15 @@ async function factProblems(page: Page): Promise<string[]> {
       const v = (el.getAttribute('data-fig-value') ?? el.textContent ?? '').match(/\d[\d,.]*/)?.[0]?.replace(/,/g, '');
       if (v) add(`figure ${el.getAttribute('data-fig')} (${el.getAttribute('data-fig-scope') ?? 'no scope'})`, v);
     }
+    // (round 10, S0) a registry fact, whichever part draws it (<Num fact>, a tab's count, figAttrs): one key per object
+    // shows one number on the page, so a tab chip and the heading under it agree
+    for (const el of document.querySelectorAll('main [data-fact]')) {
+      if (!shown(el)) continue;
+      const v = (el.getAttribute('data-fact-value') ?? el.getAttribute('data-fig-value') ?? el.textContent ?? '').match(/\d[\d,.]*/)?.[0]?.replace(/,/g, '');
+      const sc = el.getAttribute('data-fig-scope') ?? '';
+      const of = el.getAttribute('data-fact-of') ?? (sc.includes(':') ? sc.slice(sc.indexOf(':') + 1) : 'page');
+      if (v) add(`fact ${el.getAttribute('data-fact')} (${of})`, v);
+    }
     for (const el of document.querySelectorAll('main [data-st-env][data-st-said]')) if (shown(el)) add(`status ${el.getAttribute('data-st-env')} of ${el.getAttribute('data-st-of') ?? ''}`, el.getAttribute('data-st-said')!);
     return [...groups].filter(([, vs]) => vs.size > 1).map(([k, vs]) => `${k} shows ${[...vs].join(' and ')}: one fact, one value`);
   });

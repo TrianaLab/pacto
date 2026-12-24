@@ -84,6 +84,12 @@ export function recordsHeader(m: NonNullable<Metric>, total: number, chips: stri
   return `${lead?.p50Seconds == null ? 'Unknown' : `${hoursOf(lead.p50Seconds)} h`} ${metricLabel(m, true)} over ${plural(n, 'promotion')}, ${chips.join(', ')}`;
 }
 
+// leadGroupEnvs (R9-02, RC13, fact metric.leadTime): the environments a lead-time group pools (the chain end, or every
+// environment when none is one), the very set its drill reads (?envs=), so the tile and the records it opens are one figure
+export function leadGroupEnvs(envs: readonly { environment: string; chainEnd?: boolean }[] | null | undefined, key: string): string[] {
+  const all = envs ?? [];
+  return (key === 'chain-end' ? all.filter((e) => e.chainEnd) : all).map((e) => e.environment);
+}
 // hours as every lead time rounds them: one decimal under 10
 export const hoursOf = (s: number) => { const h = s / 3600; return h < 10 ? Math.round(h * 10) / 10 : Math.round(h); };
 export const figureShown = (m: NonNullable<Metric>, n: number | null) => (n == null ? 'Unknown' : METRIC[m].duration ? `${hoursOf(n)} h` : fmt(n));

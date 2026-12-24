@@ -23,8 +23,11 @@ it('counts every cluster once, joined apart from pending and found, on every sur
     expect(clustersSaid(F)).toMatch(new RegExp(`^${F.total} cluster`));
     if (p) expect(clustersSaid(F)).toContain(`${p} pending approval`);
     if (p || f) expect(clustersSaid(F)).toContain(`${F.joined} joined`);
-    // the Kubernetes card counts clusters, never the sources that read them
-    expect(k8sCard(F)!.title).toMatch(new RegExp(`· ${F.total - F.found}$`));
+    // the Kubernetes card counts clusters, never the sources that read them, and the same clusters the Clusters tab counts
+    // (R9-01: the tab read 6 beside the card's 4); found ones are a named part
+    expect(k8sCard(F)!.title).toMatch(new RegExp(`· ${F.total}$`));
+    expect(k8sCard(F)!.total, 'the card and the Clusters tab: one fact').toBe(F.total);
+    if (f) expect(k8sCard(F)!.word).toContain(`${F.found} found`);
     // a search's rows are a subset, and its total their count
     const S = clusterSearch(F, 'm1')!;
     expect(S.total).toBe(S.rows.length);
