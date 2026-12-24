@@ -52,8 +52,8 @@ export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferr
 // offering the platform offers (all) and the ones this reader may add to a service (mine), said with its unit and scope
 // the counts read the figure registry's offering selector (W12 RC12): what you can add plus what you cannot is every
 // declared offering, and what Pacto found running is counted apart, so the sentence and the fold always sum
-// offeringCounts and offeringCountSaid live in figures.ts (the count registry reads them without loading this module)
-export { offeringCounts, offeringCountSaid } from '../figures.ts';
+// the catalog figures are the served facts offerings.* (figures.ts offeringFacts), and offeringCountSaid their sentence
+export { offeringCountSaid, offeringFacts } from '../figures.ts';
 // cold test 15 C14: what an adapter change moves, counted: "64 services move, in test and prod"; a count Pacto did not read
 // never shows
 // cold test 17 C16: the count is over the scope the dialog states: with every environment in scope, every user moves; with

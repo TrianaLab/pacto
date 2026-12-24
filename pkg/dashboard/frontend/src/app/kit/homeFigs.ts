@@ -14,13 +14,6 @@ export type HomeFig = (typeof HOME_FIGS)[number];
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 const pct = (a: number, b: number) => (b ? Math.round((a * 100) / b) : null);
-// matched over what Pacto can observe, as the server rounds it (Fleet.MatchTally percent)
-const matchOf = (m: Group['match'] | undefined) => {
-  if (!m) return null;
-  const s = m.services, d = m.dependencies;
-  const ok = s.matched + d.matched, obs = ok + s.expectedOnly + d.expectedOnly + s.observedOnly + d.observedOnly;
-  return obs ? Math.floor((ok * 100) / obs) : null;
-};
 
 // figServices: the served facts services and its parts (pkg/facts) of the address's Showing, never the map answer's own
 // tally: Home, its Metrics section, a team page and `pacto fleet facts --team` read one number (R11-01, RC12)
@@ -58,7 +51,8 @@ export function breakdown(fig: HomeFig, by: 'team' | 'environment' | 'domain', g
     if (fig === 'services') { const n = g.services + (g.externals ?? 0); return { key: g.key, label: g.label || g.key, n, text: fmt(n), href }; }
     // R7-03 (RC13): a group's completeness is its share fully described, the headline's own measure and denominator, so the
     // fleet's figure sits within its breakdown (it was the group's mean section completeness: 89-95 % beside 58 %)
-    const n = fig === 'match' ? matchOf(g.match) : pct(g.fullyDescribed ?? 0, g.judged ?? 0);
+    // the group's match is its own server figure (Fleet.MatchTally percent), never recounted from its tallies
+    const n = fig === 'match' ? (g.match?.percent ?? null) : pct(g.fullyDescribed ?? 0, g.judged ?? 0);
     return { key: g.key, label: g.label || g.key, n, text: n == null ? 'Unknown' : `${n}%`, href };
   }).sort((a, b) => (b.n ?? -1) - (a.n ?? -1) || a.label.localeCompare(b.label));
 }

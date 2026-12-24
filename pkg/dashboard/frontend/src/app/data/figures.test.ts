@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { FIGURES, figDef, sumOf, offeringFigs, type FigId } from './figures.ts';
+import { FIGURES, figDef, sumOf, type FigId } from './figures.ts';
 import { attentionOf, sumSaid, type AttInput } from './attention.svelte.ts';
 
 const ids = Object.keys(FIGURES) as FigId[];
@@ -24,16 +24,8 @@ describe('the figure registry (W12 RC12)', () => {
 
   // the To do's sum == parts is the server's now (pkg/facts todoAll: todo.view is Decide + Fix + Review), held over the demo
   // and the scale fleet by tests/factstest
-  it('the offering parts sum to the declared total, found running counted apart', () => {
-    const r = rnd(9);
-    for (let k = 0; k < 50; k++) {
-      const offerings = Array.from({ length: Math.floor(r() * 40) }, () => ({ prov: r() < 0.8 ? 'declared' : 'inferred', requestable: r() < 0.6 }));
-      const d = offerings.filter((o) => o.prov === 'declared');
-      const offTotal = d.length + Math.floor(r() * 10);
-      const v = offeringFigs({ offerings, offTotal, req: { total: d.filter((o) => o.requestable).length }, inferredOff: offerings.length - d.length });
-      expect(v['offerings.declared']).toBe(sumOf('offerings.declared', v));
-    }
-  });
+  // the offering parts' sum (offerings.declared = requestable + unavailable) is the server's (pkg/facts), held over the demo
+  // and the scale fleet by tests/factstest
   // class detector: an element names only registered figures, so the cross-route detector can compare them
   it('no element names an unregistered figure id', () => {
     const root = join(__dirname, '..');

@@ -222,6 +222,10 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 		}
 	}
 	checkMap(t, in.Q, compute)
+	// the catalog: offerings.declared is offerings.requestable plus offerings.unavailable, each offering once
+	if decl := compute("offerings.declared", facts.Scope{}).Rows; !same(decl, union(compute("offerings.requestable", facts.Scope{}).Rows, compute("offerings.unavailable", facts.Scope{}).Rows)) {
+		t.Errorf("offerings.declared is not offerings.requestable + offerings.unavailable")
+	}
 	// every surface answers what Compute does
 	for _, sv := range surfaces {
 		for _, s := range append(slices.Clone(sc.View), objectScopes(sc)...) {

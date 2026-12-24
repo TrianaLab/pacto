@@ -5,7 +5,6 @@
 // its own, and figures.test.ts asserts sum == parts for every registered sum, at demo size and at scale.
 // scope: person (the reader's own work, whatever the page shows), view (what the page's scope, lens and filters keep),
 // fleet (everything Pacto reads) or object (one entity: its key goes in the scope key).
-import type { Catalog } from './api/offerings.ts';
 
 // (round 10, S0) the figures are the count registry's facts (data/facts.registry.ts): one key, one unit, one scope, one read
 import { REGISTRY as FIGURES, figSum, type FactKey, type FactDef, type FactScope } from './facts.registry.ts';
@@ -23,14 +22,6 @@ export const figDef = (id: FigId): FigDef => FIGURES[id] as FigDef;
 // a sum from its parts' values: the only way a registered sum is computed
 export { figSum as sumOf };
 
-// the offering selector: one read of the catalog gives every part, and the declared total is their sum
-export function offeringFigs(c: { offerings: readonly { prov: string; requestable?: boolean }[]; offTotal: number; req?: { total: number } | null; inferredOff?: number }): Partial<Record<FigId, number>> {
-  const declared = c.offerings.filter((o) => o.prov === 'declared');
-  const all = Math.max(c.offTotal, declared.length);
-  const req = c.req?.total ?? declared.filter((o) => o.requestable).length;
-  const found = c.inferredOff ?? c.offerings.filter((o) => o.prov === 'inferred').length;
-  return { 'offerings.requestable': req, 'offerings.unavailable': all - req, 'offerings.declared': all, 'offerings.found': found };
-}
 
 // coverageSaid (R4-09, RC60): observed coverage, the one rule for every place that says it. A source that did not answer
 // may hold what Pacto cannot observe, so with any source silent the coverage is unknown, said with how many are silent,
@@ -44,10 +35,17 @@ export function coverageSaid(coverage: number | null | undefined, partial: boole
   return partial ? `observed coverage unknown: part of the fleet could not be read (${coverage}% of what was read)` : `${coverage}% observed coverage`;
 }
 
-// the catalog's offering counts (offeringFigs) and the sentence they read as
-export function offeringCounts(c: Pick<Catalog, 'offerings' | 'offTotal' | 'req'> & { inferredOff?: number }): { all: number; mine: number; found: number } {
-  const v = offeringFigs(c);
-  return { all: v['offerings.declared']!, mine: v['offerings.requestable']!, found: v['offerings.found']! };
+// offeringFacts: the catalog's served figures (pkg/facts offerings.*: the declared offerings, those the reader may add and
+// may not, what Pacto found running) over one interface category and family ('' every one); null while read
+import { fact } from './fact.svelte.ts';
+export function offeringFacts(cat = '', fam = '') {
+  const o = cat || fam ? { object: `${cat}|${fam}` } : {};
+  return { declared: fact('offerings.declared', o, 0), requestable: fact('offerings.requestable', o, 0), unavailable: fact('offerings.unavailable', o, 0), found: fact('offerings.found', o, 0) };
+}
+// offeringsInSaid: the count sentence of a catalog filter, in words over the served figures
+export function offeringsInSaid(all: number, mine: number, label: string): string {
+  const which = mine === all ? (all === 1 ? 'the one offering' : `all ${all} offerings`) : `${mine} of the ${all} offerings`;
+  return !all ? `The platform offers nothing in ${label} yet.` : `In ${label}, you can add ${which} the platform offers${mine < all ? '; the rest are under Not available to you' : ''}.`;
 }
 // (here: the page draws the Not available to you fold; cold test 17 M9: Build > The catalog named a section it lacks, so
 // elsewhere the sentence says where that section is)

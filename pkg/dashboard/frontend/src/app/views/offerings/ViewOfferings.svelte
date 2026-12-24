@@ -4,7 +4,8 @@
   import Empty from '../../kit/Empty.svelte';
   import { mayChange } from '../../data/flows/perm.ts';
   import { pendingIn2 } from '../../data/facts.registry.ts';
-  import { listOf, requestable, cannotCounts, offeringCountsIn } from '../../data/facts.registry.ts';
+  import { listOf, requestable } from '../../data/facts.registry.ts';
+  import { offeringFacts, offeringsInSaid, offeringCountSaid } from '../../data/figures.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { ownWant } from '../../kit/acting.ts';
   import Act from '../../kit/Act.svelte';
@@ -23,7 +24,7 @@
   import Pager from '../../kit/Pager.svelte';
   import Fsegs from '../entity/Fsegs.svelte';
   import { fmt, plural, withQ, detailHref, pageParam } from '../../kit/kit.ts';
-  import { facetsOf, groupsOf, famLabel, offeringCounts, factsOf, withFacts, worksInText, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off, fromStarter, STARTER_LABEL } from '../../data/flows/reads.ts';
+  import { facetsOf, groupsOf, famLabel, factsOf, withFacts, worksInText, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off, fromStarter, STARTER_LABEL } from '../../data/flows/reads.ts';
   import IsoModel from '../../iso/IsoModel.svelte';
   import { kindOfOffering } from '../../iso/geo.ts';
   import { goalHref } from '../../data/goals.ts';
@@ -67,9 +68,12 @@
   // the fold counts the declared offerings you cannot add (the registry's offerings.unavailable, so the sentence above and
   // the fold sum to the declared total) and names what Pacto found running apart; under a filter, what the filter keeps
   // R6-04 (RC12): the count sentence counts what the filter keeps, from the one count selector
-  const shown = $derived(offeringCountsIn(catalog, can, cannot, fcat || ffam ? inFilter : null, fcat || famLabel(ffam)));
-  const cn = $derived(cannotCounts(catalog, cannot, !!(fcat || ffam)));
-  const cannotDecl = $derived(cn.declared), cannotFound = $derived(cn.found), cannotN = $derived(cn.total);
+  // the served catalog figures over the page's filter (pkg/facts offerings.*), never a count of the rows read here
+  const OF = $derived(offeringFacts(fcat, ffam));
+  const shown = $derived(OF.declared?.known && OF.requestable?.known
+    ? { mine: OF.requestable.total, said: fcat || ffam ? offeringsInSaid(OF.declared.total, OF.requestable.total, fcat || famLabel(ffam)) : offeringCountSaid({ all: OF.declared.total, mine: OF.requestable.total }) }
+    : { mine: null, said: '…' });
+  const cannotDecl = $derived(OF.unavailable?.total ?? 0), cannotFound = $derived(OF.found?.total ?? 0), cannotN = $derived(cannotDecl + cannotFound);
   const waitGp = $derived(merge(pendingOfKind('golden-path').map((p) => ({ id: p.id, name: p.name, said: pendingSaid(p) })), asked.gp, (n) => G.some((g) => g.n === n)));
   // one count of the changes waiting to be offered, the golden paths and the offerings (data/facts.registry.ts)
   const waitN = $derived(pendingIn2(waitGp, waitOff));

@@ -1,6 +1,7 @@
 // Build has three doors into one builder (maintainer, 2026-12-17). The goal-divergence detector: every create goal starts
 // at one place behind one door, and every Build word (the create goals, the Create menu, the palette and the old
 // addresses) lands there, so no goal is reached two ways.
+import { serveFacts, settle } from '../../data/facts.testkit.ts';
 import { it, expect, afterEach, describe } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS } from '../../kit/vocab.ts';
@@ -58,8 +59,10 @@ it('draws the three doors on Build, each with its level and count, and no second
   location.hash = '#/build';
   const r = route('#/build');
   if (r.kind !== 'area') throw new Error('no area');
+  serveFacts({ 'offerings.declared': { total: 3, known: true, rows: [], unit: 'offering' }, 'offerings.found': { total: 0, known: true, rows: [], unit: 'offering' } });
   app = mount(ViewBuild, { target: document.body, props: { route: r.route, map: { doc: { x: 1 }, rungs: [{}], ladders: [] } as never, cat: { offerings: [], offTotal: 3, gpTotal: 2 } as never } });
   flushSync(); await tick();
+  await settle();
   const doors = [...document.querySelectorAll<HTMLAnchorElement>('[data-bk-door]')];
   expect(doors.map((d) => [d.dataset.bkDoor, d.getAttribute('href'), d.querySelector('b')?.textContent])).toEqual([
     // the service door's address is the one BUILD_DOORS names (R6-24: from=build once lane shell's vocab hunk lands)

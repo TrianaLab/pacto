@@ -20,10 +20,10 @@
   import { catalogParts } from '../../data/builder/catalog.ts';
   import { foundSaid } from '../../data/flows/found.ts';
   import { readPending } from '../../data/builder/drafts.ts';
-  import { fact, heldFigure } from '../../data/facts.registry.ts';
+  import { fact, heldFigure, factN, factSaid } from '../../data/facts.registry.ts';
   import Empty from '../../kit/Empty.svelte';
   import type { Component } from 'svelte';
-  import { offeringCounts, offeringCountSaid, type Catalog } from '../../data/builder/reads.ts';
+  import { offeringFacts, offeringCountSaid, type Catalog } from '../../data/builder/reads.ts';
   import type { Iface } from '../../data/builder/reads.ts';
   import { hrefFor, type Route } from '../../router.ts';
 
@@ -69,8 +69,8 @@
 <p class="purpose">What teams can use. Open an offering to see how it is made.</p>
 {#if !cat}<Empty title="Pacto could not read the catalog" why="Its offerings and golden paths are unknown, not none." act={{ label: 'Try again', onclick: () => location.reload() }} />
 {:else}
-  <section class="sec" aria-labelledby="bk-of"><h2 id="bk-of" class="h4">Offerings <span class="more">{offeringCounts(cat).all}</span></h2><p class="more" data-off-counts>{offeringCountSaid(offeringCounts(cat), false)}</p>
-    <ul class="cards bk-offs" aria-label="Offerings">{#each offered as o (o.key)}<li class="card bk-off" data-bk-off={o.n}><a href="#/build/offer/{encodeURIComponent(o.n)}"><b>{o.n}</b></a><span class="more">{fromStarter(o) ? `from the ${STARTER_LABEL}` : o.summary || o.src || `published by ${o.pub || 'your platform team'}`}</span><span {...figAttrs('offering.consumers', o.n)} class="more">Used by {plural(o.consumers, 'service')}</span></li>{:else}<li><Empty title="No offering yet" why="Teams find what the platform offers here." act={{ label: 'Offer to teams', href: cfHref('offer', 1) }} /></li>{/each}</ul>
+  {@const OF = offeringFacts()}<section class="sec" aria-labelledby="bk-of"><h2 id="bk-of" class="h4">Offerings <span class="more" {...figAttrs('offerings.declared')}>{factN(OF.declared)}</span></h2><p class="more" data-off-counts {...figAttrs('offerings.requestable')}>{OF.declared?.known && OF.requestable?.known ? offeringCountSaid({ all: OF.declared.total, mine: OF.requestable.total }, false) : '…'}</p>
+    <ul class="cards bk-offs" aria-label="Offerings">{#each offered as o (o.key)}<li class="card bk-off" data-bk-off={o.n}><a href="#/build/offer/{encodeURIComponent(o.n)}"><b>{o.n}</b></a><span class="more">{fromStarter(o) ? `from the ${STARTER_LABEL}` : o.summary || o.src || `published by ${o.pub || 'your platform team'}`}</span><span {...figAttrs('offering.consumers', o.n)} class="more">Used by {factSaid(fact('offering.consumers', { object: o.n }, 0))}</span></li>{:else}<li><Empty title="No offering yet" why="Teams find what the platform offers here." act={{ label: 'Offer to teams', href: cfHref('offer', 1) }} /></li>{/each}</ul>
     {#if parts?.pending.total}<h3 class="h4 more" id="bk-wait">Waiting for review <span class="more" {...figAttrs('offerings.pending', 'offerings')}>{parts.pending.total}</span></h3><ul class="rows" aria-labelledby="bk-wait">{#each parts.pending.rows as w (w.n)}<li data-bk-waiting={w.n}><a class="t1" href="#/build/offer/{encodeURIComponent(w.n)}">{w.n}</a><span class="s more">proposed, not published: it {w.why}</span></li>{/each}</ul>{/if}
     {#if parts && parts.offered.total > parts.offered.rows.length}<p class="more"><a href="#/offerings">All {plural(cat.offTotal, 'offering')}</a></p>{/if}</section>
   <section class="sec" id="golden" aria-labelledby="bk-gp"><h2 id="bk-gp" class="h4">Golden paths <span class="more" {...figAttrs('catalog.golden')}>{parts?.golden.total}</span></h2><p class="more" data-gp-is>{GP_IS}</p>

@@ -18,7 +18,6 @@
 // data/builder/counts.ts, data/flows/counts.ts, views/ops/ops.ts countWhere/srcAgg/srcTitle) collapsed into this file.
 import { plural } from '../kit/kit.ts';
 import { complianceTally, tallySaid, sevOf, findingTri } from './verdict.ts';
-import { offeringCounts, offeringCountSaid } from './figures.ts';
 import type { Catalog, Off } from './api/offerings.ts';
 import type { ServiceNames } from './api/entity.ts';
 import type { PlatformMap } from './api/arrives.ts';
@@ -59,10 +58,10 @@ export const REGISTRY = {
   match: { unit: 'percent', scope: 'view', order: 1, read: 'fleet/overview', what: 'of what Pacto can observe matches its contract' },
   complete: { unit: 'percent', scope: 'view', order: 2, read: 'fleet/overview', what: 'of judged services fully described' },
   // ── the offering catalog ──
-  'offerings.declared': { unit: 'offering', scope: 'person', order: 0, read: 'fleet/entities/offering', what: 'offerings the platform declares', parts: ['offerings.requestable', 'offerings.unavailable'] },
-  'offerings.requestable': { unit: 'offering', scope: 'person', order: 1, read: 'fleet/entities/offering', what: 'offerings you can add to your services' },
-  'offerings.unavailable': { unit: 'offering', scope: 'person', order: 2, read: 'fleet/entities/offering', what: 'declared offerings you cannot add' },
-  'offerings.found': { unit: 'offering', scope: 'person', order: 3, read: 'fleet/entities/offering', what: 'offerings Pacto found running with no declaration' },
+  'offerings.declared': { served: true, unit: 'offering', scope: 'person', order: 0, read: 'facts', what: 'offerings the platform declares', parts: ['offerings.requestable', 'offerings.unavailable'] },
+  'offerings.requestable': { served: true, unit: 'offering', scope: 'person', order: 1, read: 'facts', what: 'offerings you can add to your services' },
+  'offerings.unavailable': { served: true, unit: 'offering', scope: 'person', order: 2, read: 'facts', what: 'declared offerings you cannot add' },
+  'offerings.found': { served: true, unit: 'offering', scope: 'person', order: 3, read: 'facts', what: 'offerings Pacto found running with no declaration' },
   'offerings.pending': { unit: 'draft', scope: 'view', read: 'block/drafts', what: 'proposals waiting for review in one catalog section (offerings or golden paths), from the one drafts read' },
   'offering.adapters': { unit: 'adapter', scope: 'object', read: 'fleet/entities/offering', what: 'adapters that implement one offering\'s interface (its How it is built heading)' },
   // ── teams and domains ──
@@ -138,7 +137,7 @@ export const REGISTRY = {
   'services.read': { unit: 'service', scope: 'fleet', read: 'fleet/entities', what: 'services the name read finds, the server\'s total when it pages (the builder\'s pickers)' },
   'map.services': { unit: 'service', scope: 'view', read: 'fleet/map', what: 'services the fleet map draws in this view (its fine search pages them)' },
   'map.rows': { unit: 'row', scope: 'view', read: 'fleet/map', what: 'rows the fleet table lists, the server\'s total when it pages' },
-  'offering.consumers': { unit: 'service', scope: 'object', read: 'fleet/entities/offering', what: 'services that use one offering' },
+  'offering.consumers': { served: true, unit: 'service', scope: 'object', read: 'facts', what: 'services that use one offering' },
   'catalog.starters': { unit: 'offering', scope: 'fleet', read: 'block/list?source=catalogs', what: 'starter offerings The catalog has not added yet' },
   'path.ladders': { held: true, unit: 'ladder', scope: 'object', read: 'block/drafts', what: 'ladders the open platform-map draft holds, and its Stages' },
   'create.found': { unit: 'unit', scope: 'view', read: 'fleet/entities', what: 'running units Pacto found that the create flow offers' },
@@ -262,14 +261,6 @@ export const varFigures = (gets: readonly unknown[], added: readonly unknown[]) 
 export const servicesOn = (ladders: readonly { services?: number }[]) => ladders.reduce((n, l) => n + (l.services || 0), 0);
 
 // ── the flows' figures (round 6, R6-04) ──
-// offeringCountsIn: what the person can add and the declared total, over the offerings a filter keeps
-export function offeringCountsIn(catalog: Catalog, can: readonly Off[], cannot: readonly Off[], keep: ((o: Off) => boolean) | null, label = ''): { all: number; mine: number; said: string } {
-  if (!keep) { const f = offeringCounts(catalog); return { all: f.all, mine: f.mine, said: offeringCountSaid(f) }; }
-  const mine = can.filter(keep).length, all = mine + cannot.filter((o) => keep(o) && o.prov === 'declared').length;
-  const which = mine === all ? (all === 1 ? 'the one offering' : `all ${all} offerings`) : `${mine} of the ${all} offerings`;
-  const said = !all ? `The platform offers nothing in ${label} yet.` : `In ${label}, you can add ${which} the platform offers${mine < all ? '; the rest are under Not available to you' : ''}.`;
-  return { all, mine, said };
-}
 // listOf: rows and their count as one {rows, total}; total: the server's own count when the rows are one page of more
 export type RowsOf<T> = { rows: T[]; total: number };
 export const listOf = <T>(r: readonly T[] | null | undefined, total?: number): RowsOf<T> => ({ rows: [...(r ?? [])], total: total ?? r?.length ?? 0 });
@@ -277,12 +268,6 @@ export const pageHoldsAll = (cat: Pick<Catalog, 'offTotal' | 'offerings'>) => ca
 export function requestable(catalog: Catalog, O: readonly Off[]): { offerings: Off[]; total: number } {
   const isReq = (o: Off) => o.prov === 'declared' && !!o.requestable;
   return catalog.req ?? { offerings: O.filter(isReq), total: O.filter(isReq).length };
-}
-export function cannotCounts(catalog: Catalog, cannot: readonly Off[], filtered: boolean): { declared: number; found: number; total: number } {
-  const f = offeringCounts(catalog), whole = !!catalog.req && !filtered;
-  const decl = cannot.filter((o) => o.prov === 'declared').length, found = cannot.length - decl;
-  const declared = whole ? Math.max(decl, f.all - f.mine) : decl, fnd = whole ? Math.max(found, f.found) : found;
-  return { declared, found: fnd, total: declared + fnd };
 }
 export const restCount = (rest: readonly { fields: readonly unknown[] }[]) => rest.reduce((n, g) => n + g.fields.length, 0);
 export function settingMatches<I, F>(shown: readonly I[], rest: readonly { fields: readonly F[] }[], hit: (i: I) => boolean, item: (f: F) => I, find: string): number {

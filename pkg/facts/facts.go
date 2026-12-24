@@ -88,7 +88,9 @@ type Def struct {
 	// Many is Unit's plural when it is not Unit+"s".
 	Many   string
 	Scopes []string
-	rows   func(in Input, s Scope) (rows []string, value *float64, known bool, err error)
+	// AnyObject: object narrows the fact when named and is not required (the catalog's interface category|family).
+	AnyObject bool
+	rows      func(in Input, s Scope) (rows []string, value *float64, known bool, err error)
 }
 
 const (
@@ -234,7 +236,7 @@ func checkScope(d Def, s Scope) error {
 			return &Error{fmt.Sprintf("this fact takes no %s scope (it takes %s)", name, cmp.Or(strings.Join(d.Scopes, ", "), "none"))}
 		}
 	}
-	if slices.Contains(d.Scopes, sObject) && s.Object == "" {
+	if slices.Contains(d.Scopes, sObject) && s.Object == "" && !d.AnyObject {
 		return &Error{"this fact is about one object: name it with object"}
 	}
 	return nil

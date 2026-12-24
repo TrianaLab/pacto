@@ -18,7 +18,6 @@
   import DoorArt from './DoorArt.svelte';
   import { readPending, mineOf, draftHref, draftTitle } from '../../data/builder/drafts.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
-  import { offeringFigs } from '../../data/figures.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import { plural } from '../../kit/kit.ts';
   import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS, doorOf } from '../../kit/vocab.ts';
@@ -36,7 +35,10 @@
   // Build a service counts the services there are to change, from the one selector every count of them uses (cold test 5 C6)
   let svcs = $state<Awaited<ReturnType<typeof serviceNames>> | undefined>(undefined);
   $effect(() => void serviceNames().then((x) => (svcs = x)));
-  const found = $derived(cat ? offeringFigs(cat)['offerings.found'] ?? null : null);
+  // what Pacto found running that nobody declared: the served fact (pkg/facts offerings.found)
+  const FF = $derived(fact('offerings.found', {}, 0));
+  const found = $derived(FF?.known ? FF.total : null);
+  const FD = $derived(fact('offerings.declared', {}, 0));
   // the platform map's environments, ladders and gates: the served facts (pkg/facts), as Build > Advanced and the ladder list read them
   const FE = $derived(fact('platform.environments', {}, 0)), FL = $derived(fact('ladders', {}, 0)), FG = $derived(fact('platform.gates', {}, 0));
   const fig = $derived(FE && FL && FG && FE.known ? { envs: FE, ladders: FL, gates: FG } : null);
@@ -51,7 +53,7 @@
   const counts = $derived<Record<string, string>>({
     service: svcs ? serviceWords(svcs, actor().teams) : svcs === null ? `services ${unk}` : '',
     platform: fig ? `${factSaid(fig.envs)} · ${factSaid(fig.ladders)}` : `environments ${unk}`,
-    catalog: cat ? `${plural(cat.offTotal, 'offering')} declared · ${plural(cat.gpTotal, 'golden path')}${found ? ` · ${found} not offered yet` : ''}` : `offerings ${unk}`,
+    catalog: cat ? `${factSaid(FD)} declared · ${plural(cat.gpTotal, 'golden path')}${found ? ` · ${found} not offered yet` : ''}` : `offerings ${unk}`,
   });
   // maintainer feedback 11: three quick starts per door, each the one start of its goal (BUILD_GOALS), so no goal is
   // reached two ways; the builder opens already pointed at the task

@@ -9,7 +9,7 @@ import { FIG, HOME_FIGS, breakdown, figSection } from '../../kit/homeFigs.ts';
 import { serveFacts, settle } from '../../data/facts.testkit.ts';
 
 const counts = (matched: number, expectedOnly = 0) => ({ matched, expectedOnly, observedOnly: 0, insufficient: 0 });
-const group = (kind: string, key: string, matched: number, eno: number, services: number, pc: number) => ({ kind, key, label: key, services, inferred: 0, percentComplete: pc, judged: 10, fullyDescribed: pc / 10, match: { completeness: 'complete', services: counts(matched, eno), dependencies: counts(0) }, attention: {}, r: 1, x: 0, y: 0 });
+const group = (kind: string, key: string, matched: number, eno: number, services: number, pc: number) => ({ kind, key, label: key, services, inferred: 0, percentComplete: pc, judged: 10, fullyDescribed: pc / 10, match: { completeness: 'complete', percent: matched + eno ? Math.floor((matched * 100) / (matched + eno)) : null, services: counts(matched, eno), dependencies: counts(0) }, attention: {}, r: 1, x: 0, y: 0 });
 const map = {
   totals: { services: 12, inferred: 2, externals: 1, groups: 2, ribbons: 0 },
   match: { completeness: 'complete', percent: 75, services: counts(9, 3), dependencies: counts(0) },

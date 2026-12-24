@@ -12,7 +12,8 @@ const blockPlan = vi.fn();
 const blockPublish = vi.fn();
 const detailRead = vi.fn();
 const dlvEnvs = vi.fn();
-vi.mock('../../../lib/api.ts', () => ({ api: { deliveryEnvironments: (q: unknown) => dlvEnvs(q), fleetEntities: (q: unknown) => entities(q), fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b), blockCheck: (b: unknown) => blockCheck(b), blockPlan: (b: unknown) => blockPlan(b), blockPublish: (b: unknown) => blockPublish(b), fleetEntityDetail: (k: unknown, n: unknown) => detailRead(k, n), blockGet: async () => ({ setup: [] }) }, ApiError: class extends Error { status = 0; code = ''; } }));
+const facts = vi.fn().mockRejectedValue(new Error('unread'));
+vi.mock('../../../lib/api.ts', () => ({ api: { facts: (q: unknown) => facts(q), deliveryEnvironments: (q: unknown) => dlvEnvs(q), fleetEntities: (q: unknown) => entities(q), fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b), blockCheck: (b: unknown) => blockCheck(b), blockPlan: (b: unknown) => blockPlan(b), blockPublish: (b: unknown) => blockPublish(b), fleetEntityDetail: (k: unknown, n: unknown) => detailRead(k, n), blockGet: async () => ({ setup: [] }) }, ApiError: class extends Error { status = 0; code = ''; } }));
 const { ui } = await import('../../ui.svelte.ts');
 const { pages } = await import('./index.ts');
 const { pages: buildPages } = await import('../arrives/index.ts');
@@ -21,6 +22,7 @@ const { route } = await import('../../router.ts');
 const { default: CanonEdit } = await import('../arrives/CanonEdit.svelte');
 import type { Catalog, Off } from '../../data/api/offerings.ts';
 import { GP_IS } from '../arrives/arrives.ts';
+import { serveFacts, settle } from '../../data/facts.testkit.ts';
 const { shapeOf, requestEdit, inputSchemaOf } = await import('../../data/api/offerings.ts');
 
 const settle = async () => { for (let i = 0; i < 6; i++) { await new Promise((r) => setTimeout(r)); await tick(); } flushSync(); };
@@ -49,13 +51,16 @@ describe('the catalog pages', () => {
     flushSync();
   };
 
-  it('Add to a service: a card only where Request works, the rest folded under Not available to you with whom to ask (M16 phase 10)', () => {
+  it('Add to a service: a card only where Request works, the rest folded under Not available to you with whom to ask (M16 phase 10)', async () => {
+    // the fold's figures are the served catalog facts (pkg/facts offerings.*), as the Go handler answers the demo
+    serveFacts({ 'offerings.declared': { total: 2, known: true, rows: ['postgresql', 'kafka'], unit: 'offering' }, 'offerings.requestable': { total: 1, known: true, rows: ['postgresql'], unit: 'offering' }, 'offerings.unavailable': { total: 1, known: true, rows: ['kafka'], unit: 'offering' }, 'offerings.found': { total: 1, known: true, rows: ['found'], unit: 'offering' } });
     show('#/offerings', { catalog: { ...cat, offerings: [...cat.offerings, off({ n: 'kafka', key: 'kafka', owner: 'streaming', requestable: false })] }, mine: new Set(['gifts']) });
     const cards = [...document.querySelectorAll('.offcards article')];
     expect(cards.map((a) => a.querySelector('h3 a')?.textContent)).toEqual(['postgresql']);
     expect([...cards[0].querySelectorAll('.actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Request', '#/build/service?add=postgresql&from=offerings&back=%23%2Fofferings']]);
     expect(cards[0].querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 8 services');
     expect(document.querySelector('.shape .opt.def')?.textContent).toBe('small');
+    await settle();
     const fold = document.querySelector('[data-not-available]')!;
     expect(fold.querySelector('summary')?.textContent).toBe('Not available to you (1), and 1 Pacto found running');
     expect([...fold.querySelectorAll('li .s')].map((x) => x.textContent)).toEqual(['found running, not offered yet: ask team platform to offer it', 'ask team streaming for access']);
@@ -121,7 +126,7 @@ describe('the catalog pages', () => {
     delete a.blockDrafts; forget();
   });
 
-  it('pages a catalog of 200 offerings: one page of cards, each with its model, and the pager for the rest (13c)', () => {
+  it('pages a catalog of 200 offerings: one page of cards, each with its model, and the pager for the rest (13c)', async () => {
     const many = Array.from({ length: 100 }, (_, i) => off({ n: `off-${i}`, key: `off-${i}` }));
     show('#/offerings', { catalog: { ...cat, offerings: many, req: { offerings: many, total: 200 } } });
     const cards = document.querySelectorAll('.offcards > article');
@@ -132,7 +137,9 @@ describe('the catalog pages', () => {
     unmount(app!); app = undefined; document.body.innerHTML = '';
     // 300 declared, 2 you can request: two cards and no pager; the fold counts all the rest and names how to list them
     const no = Array.from({ length: 100 }, (_, i) => off({ n: `no-${i}`, key: `no-${i}`, requestable: false }));
+    serveFacts({ 'offerings.declared': { total: 300, known: true, rows: [], unit: 'offering' }, 'offerings.requestable': { total: 2, known: true, rows: [], unit: 'offering' }, 'offerings.unavailable': { total: 298, known: true, rows: [], unit: 'offering' }, 'offerings.found': { total: 1, known: true, rows: [], unit: 'offering' } });
     show('#/offerings', { catalog: { ...cat, offerings: [...no, cat.offerings[1]], offTotal: 300, inferredOff: 1, req: { offerings: [off({}), off({ n: 'redis', key: 'redis' })], total: 2 } } });
+    await settle();
     expect(document.querySelectorAll('.offcards > article')).toHaveLength(2);
     expect(document.querySelector('.pager:not([data-key="nap"])'), 'no pager of cards; the fold pages its own rows (audit r3 W31)').toBeNull();
     expect(document.querySelector('[data-not-available] summary')?.textContent).toBe('Not available to you (298), and 1 Pacto found running');
