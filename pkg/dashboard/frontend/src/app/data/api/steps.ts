@@ -20,16 +20,20 @@ export const readStepOf = (ns: string, operation: string): Promise<StepEvaluatio
 export const stepInto = (steps: readonly StepEvaluation[] | null | undefined, env: string): StepEvaluation | null => steps?.find((s) => s.environment === env) ?? null;
 
 const TRI: Record<NonNullable<StepEvaluation['gates']>[number]['result'], Tri> = { pass: 'OK', accepted: 'OK', fail: 'Problem', unknown: "Can't tell", waiting: "Can't tell", notrun: "Can't tell" };
-// a step's gates as the rows a checklist draws, in the server's words: its result and reason, never re-judged here
+// the gates a change passes on the way in: every gate on the step but those that judge the release after it lands
+// (verify, soak), which the Stage's Rules list as After release, unless one failed, could not tell or was accepted
+const SHOWN_AFTER = new Set(['fail', 'unknown', 'accepted']);
+export const gatesIn = (s: StepEvaluation | null | undefined) => (s?.gates ?? []).filter((g) => !g.after || SHOWN_AFTER.has(g.result));
+// a step's gates on the way in as the rows a checklist draws, in the server's words: its result and reason, never re-judged
 export const checksOf = (s: StepEvaluation | null | undefined): Check[] =>
-  (s?.gates ?? []).map((g) => {
+  gatesIn(s).map((g) => {
     const label = g.name ? gateLabel(g.name) : gateName(g.type);
     const state = g.result === 'notrun' ? 'unknown' : g.result;
     return { gate: g.name || g.type, label, tri: TRI[g.result], state, text: `${label}: ${g.reason || g.rule}`, why: g.reason || undefined, by: g.by || undefined, ...(g.cause ? { cause: g.cause } : {}), ...(g.remedy ? { remedy: g.remedy } : {}), ...(g.result === 'waiting' ? { wait: true } : {}), ...(g.result === 'notrun' ? { notRun: true } : {}) };
   });
 
 // a step's gates counted as the ladder strip's chip says them: the platform's and the service's, from the server's counts
-export const stepCount = (s: StepEvaluation, said: string): CheckCount => ({ platform: s.counts.platform, services: s.counts.total - s.counts.platform, text: String(s.counts.total), said });
+export const stepCount = (s: StepEvaluation, said: string): CheckCount => { const shown = gatesIn(s), p = shown.filter((g) => g.platform).length; return { platform: p, services: shown.length - p, text: String(shown.length), said }; };
 
 // what a page says about a step from the server's words: whether a freeze or a pause holds it, and the waiting line naming
 // the version a person decides (the hold's sentence and the next-promotion sentence are the server's StepEvaluation.next)

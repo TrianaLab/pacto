@@ -48,7 +48,8 @@ describe('one evaluation per step, drawn the same on every surface (RC10)', () =
       expect(step, 'the fixture holds the step').toBeTruthy();
       const k = `${step.namespace}/${step.operation}`;
       vi.spyOn(api, 'deliverySteps').mockImplementation(async (q) => (q.service ? FX.services[q.service].steps : FX.byOp[`${q.namespace}/${q.operation}`]) as never);
-      const want = (step.gates ?? []).map((g) => `${g.type}:${g.result === 'notrun' ? 'unknown' : g.result}`);
+      const gatesIn = (step.gates ?? []).filter((g) => !g.after || ['fail', 'unknown', 'accepted'].includes(g.result));
+      const want = gatesIn.map((g) => `${g.type}:${g.result === 'notrun' ? 'unknown' : g.result}`);
       expect(want.length, 'the step carries gates').toBeGreaterThan(0);
       expect(want, 'a change on the step waits for a person').toContain('person:waiting');
 
@@ -81,8 +82,8 @@ describe('one evaluation per step, drawn the same on every surface (RC10)', () =
       const strip = put(SvcLadder, { m: { name: svc, version: '', targets: [], dlv: { ...isoDlv(envRead, svc, []), steps } } });
       await settle();
       const chip = [...strip.querySelectorAll('[data-gate-into]')].find((x) => x.getAttribute('data-gate-into') === env)?.nextElementSibling;
-      expect(chip?.getAttribute('data-checks'), 'the strip counts the step\'s gates').toBe(String(step.counts.total));
-      expect(chip?.getAttribute('data-gates')).toBe((step.gates ?? []).map((g) => g.type).join(' '));
+      expect(chip?.getAttribute('data-checks'), 'the strip counts the step\'s gates').toBe(String(gatesIn.length));
+      expect(chip?.getAttribute('data-gates')).toBe(gatesIn.map((g) => g.type).join(' '));
     });
   }
 

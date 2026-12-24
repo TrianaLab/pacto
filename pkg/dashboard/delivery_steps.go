@@ -44,7 +44,7 @@ type StepGateResult struct {
 	Remedy   string `json:"remedy,omitempty" doc:"What makes a gate that failed or that Pacto could not tell pass, in words"`
 	By       string `json:"by,omitempty" doc:"Who approved, rejected or accepted it"`
 	At       string `json:"at,omitempty" doc:"When they decided (RFC 3339)"`
-	After    bool   `json:"after,omitempty" doc:"It judges the release after it lands (verify, soak), never before"`
+	After    bool   `json:"after,omitempty" doc:"It judges the release after it lands (the step's verify and soak gates): a gate list on the way in leaves it out unless it failed, could not tell or was accepted"`
 }
 
 // StepApproval is one decision recorded on the candidate's change.
@@ -368,7 +368,7 @@ func evaluateStep(in stepIn) StepEvaluation {
 		if t == "" || slices.ContainsFunc(gates, func(g SegmentGate) bool { return g.Type == t }) || len(gates) > 0 && v.Result == delivery.Pass {
 			continue
 		}
-		r := StepGateResult{Type: t, Name: v.Gate, Rule: v.Gate, Reason: v.Message, Cause: v.Cause, After: t == GateTypeVerify}
+		r := StepGateResult{Type: t, Name: v.Gate, Rule: v.Gate, Reason: v.Message, Cause: v.Cause}
 		switch v.Result {
 		case delivery.Pass:
 			r.Result = StepPass

@@ -15588,7 +15588,7 @@ export interface components {
             waves?: components["schemas"]["Delivery.WavePlan"];
         };
         StepGateResult: {
-            /** @description It judges the release after it lands (verify, soak), never before */
+            /** @description It judges the release after it lands (the step's verify and soak gates): a gate list on the way in leaves it out unless it failed, could not tell or was accepted */
             after?: boolean;
             /** @description When they decided (RFC 3339) */
             at?: string;
