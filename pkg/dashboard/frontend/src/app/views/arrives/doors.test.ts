@@ -269,13 +269,22 @@ describe('one declare door (R5-29, RC09)', () => {
 // intent that stays reads the same title before and after a reload (the address with DOOR_ONCE's keys taken out).
 import { readFileSync as rf } from 'node:fs';
 import { join as jn } from 'node:path';
-import { DOOR_ONCE, doorSaid, doorTitle, builderHref as bh, type BuilderOrigin } from '../../kit/doors.ts';
+import { DOOR_ONCE, DOOR_UNTIL_DONE, doorSaid, doorTitle, builderHref as bh, type BuilderOrigin } from '../../kit/doors.ts';
 describe('R7-18: a builder door survives a reload (RC25)', () => {
   const sb = rf(jn(__dirname, 'ServiceBuilder.svelte'), 'utf8');
   it('the builder drops only the intents DOOR_ONCE names', () => {
     const dropped = [...new Set([...sb.matchAll(/\bdrop\('([a-z]+)'\)/g)].map((m) => m[1]))];
     expect(dropped.length).toBeGreaterThan(0);
-    expect(dropped.filter((k) => !DOOR_ONCE.has(k)), 'an intent consumed that a reload then forgets').toEqual([]);
+    expect(dropped.filter((k) => !DOOR_ONCE.has(k) && !DOOR_UNTIL_DONE.has(k)), 'an intent consumed that a reload then forgets').toEqual([]);
+  });
+  // R8-21 (RC25): what the builder renders reads the address as it is after a drop, so a trail never keeps a purpose that
+  // is gone: every drop and put also edits the address the builder renders from (addrEdit), and an intent kept until done
+  // is dropped where it is done
+  it('every drop or put of the address edits what the builder renders, and Add a database ends once a block is placed', () => {
+    for (const f of ['drop', 'put']) expect(sb.match(new RegExp(String.raw`const ${f} = \([^)]*\) => \{[^\n]*addrEdit = `)), f).not.toBeNull();
+    expect(sb).toMatch(/const qp = \$derived\(addrEdit /);
+    for (const k of DOOR_UNTIL_DONE) expect(sb, k).toMatch(new RegExp(String.raw`drop\('${k}'\)`));
+    expect(doorSaid(new URLSearchParams('edit=1'), 'orders', true), 'the trail once find is dropped').toBe('Edit');
   });
   const KEPT: [string, string][] = [['try', '1'], ['find', 'database'], ['focus', 'orders-db'], ['upgrade', 'jsonkit@1.2.0']];
   it.each(KEPT)('%s: the title and the trail read the same after a reload, and the origin stays', (k, v) => {
@@ -287,6 +296,13 @@ describe('R7-18: a builder door survives a reload (RC25)', () => {
       expect(doorTitle(reloaded, 'orders', true), h).toBe(doorTitle(q, 'orders', true));
       expect(builderOrigin(reloaded.get('from'), from.startsWith('service:') ? 'orders' : '')[0], h).toBe(builderOrigin(q.get('from'), from.startsWith('service:') ? 'orders' : '')[0]);
     }
+  });
+  // R8-21 (RC25): the picker the New service door opens starts a new service first; a field that changes an existing one
+  // comes after it, under its own heading, so the title "New service" never heads a field that changes another service
+  it('the New service picker starts a new service before it offers to change one', () => {
+    const pick = sb.slice(sb.indexOf('data-cb-pickh'), sb.indexOf('{#snippet starts()}'));
+    expect(pick).toMatch(/startFirst \? 'Start a new service'/);
+    expect(pick.indexOf('{#if startFirst}{@render starts()}'), 'the starts come first').toBeLessThan(pick.indexOf('data-cb-pick '));
   });
   it('Try a change and Change open different doors', () => {
     expect(bh({ svc: 'orders', try: '1' })).not.toBe(bh({ svc: 'orders' }));

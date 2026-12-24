@@ -75,7 +75,12 @@
   // service page instead of as a page of its own
   let { route, svc = '', embedded = false }: { route?: Route; svc?: string; embedded?: boolean } = $props();
   // the address's query: the route's on a page of its own, the service page's when drawn in it
-  const qp = $derived(route?.query ?? q());
+  // R8-21 (RC25): the builder's title, trail, selection and level render from its address alone. An intent done once and
+  // taken off the address (drop, put: history.replaceState, which no route change follows) is taken off what renders too,
+  // so a trail never keeps "Add postgresql" once it is added; a new door (another route query) reads its own address.
+  let addrEdit = $state<{ of: URLSearchParams; q: URLSearchParams } | null>(null);
+  const srcQ = $derived(route?.query ?? q());
+  const qp = $derived(addrEdit && addrEdit.of === srcQ ? addrEdit.q : srcQ);
   // RC25 (audit r3 W33): every door passes its origin with its intent (gp, adopt, through, do): the trail names where the
   // person came from, Done and a removal's Continue return there, and the shell stays as they left it, so the builder has
   // one layout whichever door opened it
@@ -546,8 +551,8 @@
   const focused = new Set<string>();
   // put is drop's twin: it sets k in the address without a navigation (unified audit U19: the temporary environment
   // a tab started stays in its URL, so a reload or a shared link opens that one)
-  const put = (k: string, v: string) => { const h = location.hash, i = h.indexOf('?'), u = new URLSearchParams(i < 0 ? '' : h.slice(i + 1)); u.set(k, v); history.replaceState(history.state, '', (i < 0 ? h : h.slice(0, i)) + '?' + u); };
-  const drop = (k: string) => { const h = location.hash, i = h.indexOf('?'); if (i < 0) return; const u = new URLSearchParams(h.slice(i + 1)); u.delete(k); history.replaceState(history.state, '', h.slice(0, i) + (u.size ? '?' + u : '')); };
+  const put = (k: string, v: string) => { const h = location.hash, i = h.indexOf('?'), u = new URLSearchParams(i < 0 ? '' : h.slice(i + 1)); u.set(k, v); history.replaceState(history.state, '', (i < 0 ? h : h.slice(0, i)) + '?' + u); addrEdit = { of: srcQ, q: new URLSearchParams(u) }; };
+  const drop = (k: string) => { const h = location.hash, i = h.indexOf('?'); if (i < 0) return; const u = new URLSearchParams(h.slice(i + 1)); if (!u.has(k)) return; u.delete(k); history.replaceState(history.state, '', h.slice(0, i) + (u.size ? '?' + u : '')); addrEdit = { of: srcQ, q: new URLSearchParams(u) }; };
   // B5: the builder a door opens with something to do puts the focus where to act
   // (the builder is the whole page on both doors, so nothing scrolls: cold test 3 C1)
   const reveal = (el?: () => HTMLElement | undefined) => requestAnimationFrame(() => el?.()?.focus());
@@ -593,7 +598,9 @@
     const g = qp.get('gp'); if (!g || me || !cat || once.has('gp:' + g)) return;
     // V02: the start is no draft until the person changes it, so a visit leaves none behind; ?gp= stays in the address
     // until then (V14: a reload starts the same golden path again, and the header names it)
-    untrack(() => { once.add('gp:' + g); const gp = cat!.golden.find((x) => x.n === g); if (gp) void startFrom(gp).then(() => { c.untouched = true; keep(); }); else { drop('gp'); say(`No golden path is called ${g}.`); } });
+    // R8-06 (RC46): a start never hides an unfinished new service: with one in this browser, the picker offers it back
+    // (Continue) beside the golden path's start, and nothing starts until the person picks
+    untrack(() => { once.add('gp:' + g); const gp = cat!.golden.find((x) => x.n === g); if (gp && resumable.length) { gpOffer = gp.n; return; } if (gp) void startFrom(gp).then(() => { c.untouched = true; keep(); }); else { drop('gp'); say(`No golden path is called ${g}.`); } });
   });
   // the service is named after the found one, its workload what Pacto read for it (D3)
   // RC09 (audit r3 W17, B2): every declare door (a found service's name, or a workload's namespace/kind/name with its
@@ -893,6 +900,8 @@
     if (item.gp) { void startFrom(item.gp); return; }
     const o = offs.find((x) => x.n === item.offering);
     if (!o) return;
+    // R8-21: Add a database's search is done once a block is placed from it: the trail stops saying "Add a database"
+    if (qp.get('find')) drop('find');
     // a service uses an offering once: the one it has is selected, to change its settings
     const has = me && !attachable(o.n, P) ? c.nodes.find((n) => n.kind === 'offering' && n.offering === o.n && ownerOf(c, n.id) === me.id) : undefined;
     // the settings it points at take the focus, so the reader lands on them however often they ask
@@ -942,6 +951,8 @@
   // and the drawing, Code, the agent line, Review and publish all read that one draft
   // the golden path a start is reading: its button says it is busy, the starts wait, so a click answers at once
   let gpBusy = $state('');
+  // the golden path a door asked to start while an unfinished new service waits (R8-06): offered back first
+  let gpOffer = $state('');
   async function startFrom(g: { n: string; key: string }) {
     gpBusy = g.n;
     const x = await gpExpansion(g.n).finally(() => { gpBusy = ''; });
@@ -1483,19 +1494,23 @@
       <p class="more">Pick the service whose traffic {through} receives. Nothing changes until you review and publish the route.</p>
       <label class="cb-f">The service to route{#if more}<span class="more"> (type to find one of {plural(fleetServices(fleetNames)?.total ?? 0, 'service')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick value={pickV} oninput={(e) => (pickV = e.currentTarget.value)} onchange={(e) => (pickV = pickMatch(e.currentTarget.value, names) || e.currentTarget.value)} onkeydown={(e) => { if (e.key === 'Enter') void pickService(pickV); }} /></label>
       <p><button type="button" class="btn primary sm" data-cb-pickgo="1" disabled={!names.includes(pickV.trim())} onclick={() => void pickService(pickV)}>{names.includes(pickV.trim()) ? `Route ${pickV.trim()} through ${through}` : 'Pick a service first'}</button></p>
-      {:else}{@const adding = qp.get('add') ?? ''}<!-- U27: a door passes its intent, so the picker says what is being added -->
-      <h2 class="h4" data-cb-pickh>{adding ? `Which service gets ${adding}?` : 'Which service?'}</h2>
-      <p class="more">{adding ? `Pick the service that uses ${adding}, or start a new one: Pacto adds ${adding} to its draft, and nothing changes until you review and publish.` : 'Change one that already runs, or start a new one.'}</p>
+      {:else}{@const adding = qp.get('add') ?? ''}{@const startFirst = !adding && can}<!-- U27: a door passes its intent, so the picker says what is being added -->
+      <!-- R8-21 (RC25): the New service door's first field starts a new service; changing one that runs comes after it. A
+           door that adds something (?add=) asks which service first. -->
+      <h2 class="h4" data-cb-pickh>{adding ? `Which service gets ${adding}?` : startFirst ? 'Start a new service' : 'Which service?'}</h2>
+      <p class="more">{adding ? `Pick the service that uses ${adding}, or start a new one: Pacto adds ${adding} to its draft, and nothing changes until you review and publish.` : startFirst ? 'Pick how it starts, or change a service that already runs, below.' : 'Change one that already runs.'}</p>
       <!-- U29: an unfinished new service is offered to continue, never resumed on its own -->
+      {#if gpOffer && resumable.length}<p class="callout" role="status" data-cb-offerback={gpOffer}>You have {resumable.length === 1 ? 'an unfinished new service' : 'unfinished new services'} in this browser. Continue {resumable.length === 1 ? 'it' : 'one'}, or start a new service from the golden path {gpOffer} below: {resumable.length === 1 ? 'it stays' : 'they stay'} as {resumable.length === 1 ? 'a draft' : 'drafts'} either way.</p>{/if}
       {#each resumable as d (d)}<p><button type="button" class="btn sm" data-cb-resume={d} onclick={() => { scope = d; void tick().then(() => { const n = c.nodes.find((x) => x.kind === 'service' && x.name === d); if (n) { sel = n.id; tab = 'settings'; } }); }}>Continue your new service {d}</button></p>{/each}
-      <label class="cb-f">A service that exists{#if more}<span class="more"> (type to find one of {plural(fleetServices(fleetNames)?.total ?? 0, 'service')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (onlyName(e.currentTarget.value)) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>{/if}
+      {#if startFirst}{@render starts()}<h3 class="h4">Or change a service that already runs</h3>{/if}
+      <label class="cb-f">A service that exists{#if more}<span class="more"> (type to find one of {plural(fleetServices(fleetNames)?.total ?? 0, 'service')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (onlyName(e.currentTarget.value)) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>
+      {#if can && !startFirst}<h3 class="h4">Or start a new service</h3>{@render starts()}{/if}{/if}
       <!-- R4-03 (RC46): a service with an open draft in this browser says so where it is picked -->
       <datalist id="cb-svcs">{#each names as n (n)}{@const wd = waitingDraft(n, session.data?.user ?? '')}<option value={n} data-cb-hasdraft={wd ? '1' : undefined}>{[owners[n] ? `owned by ${owners[n]}` : '', wd ? `your draft: ${plural(wd.changes, 'change')}` : ''].filter(Boolean).join(' · ')}</option>{/each}</datalist>
-      {#if can && !through}<h3 class="h4">Or start a new service</h3>
-      <!-- the starts wait for the catalog and the teams' domains, which a new service starts with -->
+      {#snippet starts()}<!-- the starts wait for the catalog and the teams' domains, which a new service starts with -->
       {#if !read}<p class="more" role="status" data-cb-startwait>Reading the golden paths and your team's domain…</p>{:else}
       <ul class="cb-startl">{#each (cat?.golden ?? []).filter((g) => g.prov === 'declared') as g (g.key)}<li><button type="button" class="cb-pi" data-cb-start="golden-path" data-cb-gp={g.n} disabled={!!gpBusy} aria-busy={gpBusy === g.n ? 'true' : undefined} onclick={() => void startFrom(g)}><b>From the golden path {g.n}</b><span class="more">{g.summary || GP_IS}</span></button></li>{/each}
-        {#each STARTS as [k, t, m] (k)}<li><button type="button" class="cb-pi" data-cb-start={k} onclick={() => newStart(k)}><b>{t}</b><span class="more">{m}</span></button></li>{/each}</ul>{/if}{/if}
+        {#each STARTS as [k, t, m] (k)}<li><button type="button" class="cb-pi" data-cb-start={k} onclick={() => newStart(k)}><b>{t}</b><span class="more">{m}</span></button></li>{/each}</ul>{/if}{/snippet}
     {:else if selEdge}{@const ea = node(c, selEdge.from)}{@const eb = selEdge.to === 'env' ? null : node(c, selEdge.to)}
       <button type="button" class="linkb more" data-cb-back="1" onclick={() => (sel = '')}>‹ Your changes</button>
       <h2 class="h4">{ea?.name} {EDGE_WORDS[selEdge.kind]} {eb?.name ?? env}</h2>

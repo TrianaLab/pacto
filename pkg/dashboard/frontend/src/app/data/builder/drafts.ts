@@ -5,6 +5,10 @@
 // is never missing from Build's Pending drafts while the offering page lists it.
 import { readDrafts, draftHref, draftKindsAt, draftTitle, draftCredit, draftChanges } from '../api/drafts.ts';
 import { cached } from '../core.ts';
+import { cfHref } from '../api/arrives.ts';
+import * as store from '../draftStore.ts';
+import { builderHref } from '../../kit/doors.ts';
+import { session } from '../../../lib/session.svelte.ts';
 import type { BlockDraftList } from '../../../lib/api.ts';
 import type { Fact } from '../factRegistry.ts';
 
@@ -22,11 +26,36 @@ export function listsOn(d: Pick<PendingDraft, 'kind' | 'name'> & { origin?: stri
   return d.kind === w.kind && d.name === w.name;
 }
 // pendingAt: the page's drafts and their count, the one figure its heading says. more: the server holds a next page.
-export type PendingAt = { rows: PendingDraft[]; total: number; more: boolean; unit: 'draft'; scope: string };
+// all (R8-06): every pending draft the read holds, so a page listing one of two says "1 of 2" and two tabs never each say
+// "Pending drafts 1" as if it were the whole count (the one draft-count selector, draftStore.draftCount)
+export type PendingAt = { rows: PendingDraft[]; total: number; all: number; more: boolean; unit: 'draft'; scope: string };
 export function pendingAt(l: BlockDraftList | null, w: Where): PendingAt | null {
   if (!l) return null;
   const rows = (l.drafts ?? []).filter((d) => listsOn(d, w));
-  return { rows, total: rows.length, more: !!l.nextCursor, unit: 'draft', scope: w.build ? 'build' : w.page || `${w.kind}:${w.name}` };
+  const n = store.draftCount(rows.length, (l.drafts ?? []).length);
+  return { rows, total: n.here, all: n.total, more: !!l.nextCursor, unit: 'draft', scope: w.build ? 'build' : w.page || `${w.kind}:${w.name}` };
+}
+// R8-06 (RC46): the drafts in this browser not sent yet, listed on the page of the object they edit beside its proposals,
+// so leaving the builder (or a wizard) never hides one. EDIT_AT: where each registered draft kind is edited again; a new
+// object (made on no revision, no page yet) is listed on Build. drafts.test.ts fails a registered kind missing here.
+export type LocalDraft = { key: string; title: string; href: string; at: number };
+type Rec = store.DraftRec<unknown>;
+const nameOf = (r: Rec) => r.target.name || r.name;
+type CanvasV = { scope?: string; by?: string; nodes?: { kind?: string; name?: string; pub?: boolean }[] };
+// a canvas draft of a new service (its service node not published): it has no page yet, so Build lists it
+const isNew = (r: Rec) => r.kind === 'canvas' && !!(r.value as CanvasV)?.nodes?.some((n) => n.kind === 'service' && n.name === (r.value as CanvasV).scope && !n.pub);
+// a canvas draft is one person's (cold test 8 C3): another person signed in to this browser never sees it as theirs
+const theirs = (r: Rec, me: string) => r.kind !== 'canvas' || !(r.value as CanvasV)?.by || (r.value as CanvasV).by === me;
+export const EDIT_AT: Record<string, (r: Rec) => LocalDraft['href']> = {
+  canvas: (r) => (isNew(r) ? builderHref({}) : builderHref({ svc: nameOf(r) })),
+  wizard: (r) => cfHref(r.name, 1),
+  'platform-map': () => '#/build/path',
+  'platform-map-code': () => '#/build/path',
+};
+const localTitle = (r: Rec) => (r.kind === 'canvas' ? (!isNew(r) ? `Your changes to ${nameOf(r)}, not sent yet` : `Your new service ${nameOf(r)}, not published yet`) : r.kind.startsWith('platform-map') ? 'Your changes to the platform map, not sent yet' : `Your draft ${r.target.kind} ${nameOf(r)}, not sent yet`);
+export function localAt(w: Where, me = session.data?.user ?? ''): LocalDraft[] {
+  const recs = w.kind && w.name ? store.onObject({ kind: w.kind, name: w.name }) : w.build ? store.all().filter(isNew) : [];
+  return recs.filter((r) => EDIT_AT[r.kind] && r.target?.name && theirs(r, me)).sort((a, b) => b.at - a.at).map((r) => ({ key: `${r.kind}:${r.name}`, title: localTitle(r), href: EDIT_AT[r.kind](r), at: r.at }));
 }
 // mineOf: the person's own open drafts, newest first, at most n (Build's Continue where you left off)
 export function mineOf(l: BlockDraftList | null, me: string, n = 3): PendingDraft[] {

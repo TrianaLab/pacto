@@ -1213,6 +1213,12 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 html:has(.bk-bar) { scroll-padding-block-end: calc(var(--sp-8) * 2); }
 main:has(.bk-bar) .envcr { padding-block-end: var(--sp-8); }
 .bk-bar .cf-steps { display: none; }
+/* R8-36: the count, Discard and Review and publish (N) stand on one row, each button's words on one line; a result or a
+   status line takes a row of its own */
+.bk-bar { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-3); row-gap: var(--sp-2); }
+.bk-bar > .actions { margin: 0; }
+.bk-bar .btn { white-space: nowrap; }
+.bk-bar > .cf-result, .bk-bar > [role='status'], .bk-bar > .callout { flex-basis: 100%; }
 .bk-bar > :first-child > .actions, .bk-bar .bk-n { display: inline-flex; align-items: center; gap: var(--sp-2); margin: 0; }
 .mt-pair { inline-size: fit-content; block-size: fit-content; display: inline-flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-1); border-radius: var(--radius-sm); }
 .mt-pair a { color: inherit; text-decoration: none; }

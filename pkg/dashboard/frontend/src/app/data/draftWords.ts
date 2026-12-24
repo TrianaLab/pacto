@@ -2,7 +2,7 @@
 import type { BlockDraftList } from '../../lib/api.ts';
 import { andList } from '../kit/kit.ts';
 import { labelOf, inSentence } from '../kit/labels.ts';
-import { whoSaid } from '../../lib/session.svelte.ts';
+import { whoSaid, session } from '../../lib/session.svelte.ts';
 
 type Draft = NonNullable<BlockDraftList['drafts']>[number];
 const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.name : ''}`;
@@ -20,3 +20,6 @@ export function draftTitle(d: Pick<Draft, 'kind' | 'name' | 'fields' | 'baseDige
   return ws.length ? `Change ${andList(ws)} of ${what(d)}` : what(d);
 }
 export const draftCredit = (d: Pick<Draft, 'author' | 'actorClass'>) => (d.actorClass === 'agent' ? `an agent's draft, planned by ${d.author}` : `proposed by ${whoSaid(d.author)}`);
+// R8-36: what a withdrawal tells the draft's author, per person: your own draft says nobody is told, never "its author"
+export const withdrawnSaid = (author: string | undefined, me = session.data?.user ?? ''): string =>
+  !author ? 'Whoever proposed it sees it withdrawn by you' : author.toLowerCase() === me.toLowerCase() ? 'It is your own draft: nobody else is told' : `${whoSaid(author)} sees it withdrawn by you`;
