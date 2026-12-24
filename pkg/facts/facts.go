@@ -358,8 +358,18 @@ func findingsOf0(q *fleet.Query, s Scope) ([]fleet.AttentionItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	in := set(svcs)
-	return slices.DeleteFunc(items, func(it fleet.AttentionItem) bool { return !in[it.Service] }), nil
+	in, snap := set(svcs), q.SnapshotForSerialization()
+	// an item about one target counts where that target runs: a dev target's error is no prod finding (the map's
+	// environment groups place it the same way)
+	return slices.DeleteFunc(items, func(it fleet.AttentionItem) bool {
+		if !in[it.Service] {
+			return true
+		}
+		if t := snap.Targets[fleet.TargetKey(it.Entity.Key)]; it.Entity.Kind == fleet.KindTarget && t != nil && s.Env != "" && t.Environment != s.Env {
+			return true
+		}
+		return false
+	}), nil
 }
 
 // findingsOpen is each open attention item, in the order Problems lists them.
@@ -384,24 +394,17 @@ func findingsOf(sev string) func(*fleet.Query, Scope) ([]string, error) {
 }
 
 // worstIs lists the services in scope whose worst open attention item has
-// severity sev: the map's node mark, so a header, a filter, a plate and a
-// map count one service once.
+// severity sev, by [fleet.WorstSeverity]: the rule the map's group marks count
+// by too, so a header, a filter, a plate and a map count one service once.
 func worstIs(sev string) func(*fleet.Query, Scope) ([]string, error) {
-	rank := map[string]int{"error": 2, "warning": 1}
 	return func(q *fleet.Query, s Scope) ([]string, error) {
 		items, err := findings(q, s)
 		if err != nil {
 			return nil, err
 		}
-		worst := map[string]int{}
-		for _, it := range items {
-			if it.Service != "" {
-				worst[it.Service] = max(worst[it.Service], rank[it.Severity])
-			}
-		}
 		var out []string
-		for svc, r := range worst {
-			if r == rank[sev] && r > 0 {
+		for svc, w := range fleet.WorstSeverity(items) {
+			if w == sev {
 				out = append(out, svc)
 			}
 		}

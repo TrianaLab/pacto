@@ -84,37 +84,60 @@ func TestFactsAgreeWithTheirRoutes(t *testing.T) {
 		}
 	}
 
-	// services.warning, services.byEnv: a team's and an environment's figure is the fleet's rows kept, as Home and the team
-	// page read them; byEnv is the services the fleet map's environment group draws
-	all := served(t, get, "services.warning", nil)
+	// services.error, services.warning, services.byEnv (RC12, R11-01): every group the fleet map draws, in each grouping,
+	// marks the services its scope's facts count, number for number: Home's ✕ and ▲ pills, a ranked row and the team,
+	// domain or environment page read one rule (fleet.WorstSeverity), never an attention item tally beside a service count
+	scopeOf := map[string]string{"team": "team", "domain": "domain", "environment": "env"}
+	for _, by := range []string{"domain", "team", "environment"} {
+		var m struct {
+			Groups []struct {
+				Key       string `json:"key"`
+				Kind      string `json:"kind"`
+				Services  int    `json:"services"`
+				Attention struct {
+					Errors   int `json:"errors"`
+					Warnings int `json:"warnings"`
+				} `json:"attention"`
+			} `json:"groups"`
+		}
+		get("/api/fleet/map?groupBy="+by, &m)
+		checked, marked := 0, 0
+		for _, g := range m.Groups {
+			if g.Key == "" || g.Key[0] == '(' || g.Kind != by && !(by == "environment" && g.Kind == "env") && !(by == "team" && g.Kind == "owner") {
+				continue // (none), (unknown), (previews), the outside systems: no scope to name
+			}
+			sc := url.Values{scopeOf[by]: {g.Key}}
+			e, w := served(t, get, "services.error", sc), served(t, get, "services.warning", sc)
+			if e.Total != g.Attention.Errors || w.Total != g.Attention.Warnings {
+				t.Errorf("%s %s: the map marks ✕%d ▲%d, its page's facts count services.error %d services.warning %d", by, g.Key, g.Attention.Errors, g.Attention.Warnings, e.Total, w.Total)
+			}
+			if by == "environment" {
+				if f := served(t, get, "services.byEnv", sc); f.Total != g.Services {
+					t.Errorf("environment %s: the map draws %d services, services.byEnv counts %d", g.Key, g.Services, f.Total)
+				}
+			}
+			checked++
+			marked += e.Total + w.Total
+		}
+		if checked == 0 || marked == 0 {
+			t.Errorf("groupBy=%s: %d groups compared, %d services marked: the demo must draw marked groups", by, checked, marked)
+		}
+	}
+	// services.error and services.warning of a team are the fleet's rows kept (a subset, never a second count)
 	var teams struct {
 		Entities []struct {
 			Key string `json:"key"`
 		} `json:"entities"`
 	}
 	get("/api/fleet/entities?kinds=owner&limit=20", &teams)
-	for _, o := range teams.Entities {
-		f := served(t, get, "services.warning", url.Values{"team": {o.Key}})
-		for _, r := range f.Rows {
-			if !slices.Contains(all.Rows, r) {
-				t.Errorf("services.warning of %s names %s, which the fleet's does not", o.Key, r)
+	for _, key := range []string{"services.error", "services.warning"} {
+		all := served(t, get, key, nil)
+		for _, o := range teams.Entities {
+			for _, r := range served(t, get, key, url.Values{"team": {o.Key}}).Rows {
+				if !slices.Contains(all.Rows, r) {
+					t.Errorf("%s of %s names %s, which the fleet's does not", key, o.Key, r)
+				}
 			}
-		}
-	}
-	var envMap struct {
-		Groups []struct {
-			Key      string `json:"key"`
-			Services int    `json:"services"`
-		} `json:"groups"`
-	}
-	get("/api/fleet/map?groupBy=environment", &envMap)
-	for _, g := range envMap.Groups {
-		if g.Key == "" || g.Key[0] == '(' || g.Services == 0 { // (none), (unknown), (previews): no environment to name
-			continue
-		}
-		f := served(t, get, "services.byEnv", url.Values{"env": {g.Key}})
-		if f.Total == 0 {
-			t.Errorf("environment %s: the map draws %d services, services.byEnv counts none", g.Key, g.Services)
 		}
 	}
 
@@ -164,7 +187,7 @@ func TestFactsAgreeWithTheirRoutes(t *testing.T) {
 		Total int `json:"total"`
 	}
 	get("/api/fleet/status?needsAttention=true&limit=1", &st)
-	if f := served(t, get, "fleet.status", nil); st.Total != 0 && f.Total != st.Total {
+	if f := served(t, get, "fleet.status", nil); st.Total == 0 || f.Total != st.Total {
 		t.Errorf("fleet.status %d, GET /api/fleet/status reports %d", f.Total, st.Total)
 	}
 }

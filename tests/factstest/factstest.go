@@ -182,8 +182,14 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 			if fleetRows == nil {
 				continue
 			}
+			within := fleetRows
+			if k == "services.warning" && s.Env != "" {
+				// an environment keeps the findings of the targets that run there: a service in error elsewhere can warn
+				// here, never the reverse (its worst finding in a narrower scope is no worse than the fleet's)
+				within = set(compute("services.problem", facts.Scope{}).Rows)
+			}
 			for _, r := range f.Rows {
-				if !fleetRows[r] {
+				if !within[r] {
 					t.Errorf("%s %+v: row %q is not in the fleet's answer", k, s, r)
 					break
 				}
@@ -215,6 +221,7 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 			t.Errorf("domain %s: its page's services are not its scoped services", s.Domain)
 		}
 	}
+	checkMap(t, in.Q, compute)
 	// every surface answers what Compute does
 	for _, sv := range surfaces {
 		for _, s := range append(slices.Clone(sc.View), objectScopes(sc)...) {
@@ -315,6 +322,52 @@ func checkLive(t *testing.T, sv Surface, keys []string, s facts.Scope) {
 					break
 				}
 			}
+		}
+	}
+}
+
+// checkMap holds the fleet map's group marks (fleet.Query.Map, a second code
+// path: Home's pills, ranked rows and tooltips draw it) to the facts of each
+// group's scope: a domain's, a team's and an environment's ✕ and ▲ are the
+// services services.error and services.warning count there, and an
+// environment's services are services.byEnv's.
+func checkMap(t *testing.T, q *fleet.Query, compute func(string, facts.Scope) facts.Fact) {
+	t.Helper()
+	kinds := map[string]string{fleet.MapGroupByDomain: fleet.MapKindDomain, fleet.MapGroupByTeam: fleet.MapKindTeam, fleet.MapGroupByEnvironment: fleet.MapKindEnvironment}
+	for _, by := range []string{fleet.MapGroupByDomain, fleet.MapGroupByTeam, fleet.MapGroupByEnvironment} {
+		m, err := q.Map(fleet.MapQuery{GroupBy: by})
+		if err != nil {
+			t.Fatalf("map by %s: %v", by, err)
+		}
+		if m.Nested { // teams nested in their domains: the marks are the domains'
+			continue
+		}
+		compared := 0
+		for _, g := range m.Groups {
+			if g.Kind != kinds[by] {
+				continue
+			}
+			compared++
+			var sc facts.Scope
+			switch by {
+			case fleet.MapGroupByDomain:
+				sc.Domain = g.Key
+			case fleet.MapGroupByTeam:
+				sc.Team = g.Key
+			default:
+				sc.Env = g.Key
+			}
+			if e, w := compute("services.error", sc).Total, compute("services.warning", sc).Total; e != g.Attention.Errors || w != g.Attention.Warnings {
+				t.Errorf("map by %s, %s: marks ✕%d ▲%d, services.error %d services.warning %d", by, g.Key, g.Attention.Errors, g.Attention.Warnings, e, w)
+			}
+			if by == fleet.MapGroupByEnvironment {
+				if n := compute("services.byEnv", sc).Total; n != g.Services {
+					t.Errorf("map by environment, %s: draws %d services, services.byEnv counts %d", g.Key, g.Services, n)
+				}
+			}
+		}
+		if compared == 0 {
+			t.Errorf("map by %s: no group to compare", by)
 		}
 	}
 }

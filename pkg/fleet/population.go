@@ -88,3 +88,22 @@ func (q *Query) RepositoryOf() map[ServiceKey][]string {
 	}
 	return out
 }
+
+// WorstSeverity is each service's worst open severity over items: "error" or
+// "warning" (an info item is a suggestion and marks nothing). A service counts
+// once, at its worst finding: the one rule the facts services.error and
+// services.warning (pkg/facts) and the map's group marks ([MapAttention])
+// count by, so a team header, a map pill and a ranked row name one number.
+func WorstSeverity(items []AttentionItem) map[string]string {
+	out := map[string]string{}
+	for _, it := range items {
+		switch {
+		case it.Service == "":
+		case it.Severity == severityError:
+			out[it.Service] = severityError
+		case it.Severity == severityWarning && out[it.Service] == "":
+			out[it.Service] = severityWarning
+		}
+	}
+	return out
+}

@@ -113,7 +113,7 @@ type MapGroup struct {
 	Key             string         `json:"key"`
 	Label           string         `json:"label"`
 	Kind            string         `json:"kind" enum:"domain,team,environment,cluster,previews,external,unowned,none,unknown,other"`
-	Services        int            `json:"services" doc:"Nodes in the group: services, or targets in the environment grouping, inferred ones included"`
+	Services        int            `json:"services" doc:"Services in the group, each once (an environment group draws their targets, never counts them), inferred ones included: the fact services.byEnv over an environment group"`
 	Inferred        int            `json:"inferred" doc:"Of those, the inferred ones"`
 	Externals       int            `json:"externals,omitempty" doc:"External systems, in the external group"`
 	OutsideContract int            `json:"outsideContract,omitempty" doc:"Managed resources of the group's external systems no offering produced"`
@@ -163,11 +163,11 @@ type MapRibbon struct {
 	fromKey, toKey string
 }
 
-// MapAttention is the attention items of a group by severity and its worst
-// categories, worst first.
+// MapAttention is a group's services by their worst open finding, its info
+// items and its worst categories, worst first.
 type MapAttention struct {
-	Errors   int                      `json:"errors"`
-	Warnings int                      `json:"warnings"`
+	Errors   int                      `json:"errors" doc:"Services of the group whose worst open finding is an error, each once (the fact services.error over the group)"`
+	Warnings int                      `json:"warnings" doc:"Services of the group whose worst open finding is a warning, each once (the fact services.warning over the group)"`
 	Info     int                      `json:"info"`
 	Worst    []AttentionCategoryCount `json:"worst"`
 }
@@ -235,6 +235,8 @@ type mapBuild struct {
 	// targetGroup of each target (environment grouping).
 	svcGroup    map[ServiceKey]string
 	targetGroup map[TargetKey]string
+	// claims is the team groups each service's attention counts in (teamsOf).
+	claims map[ServiceKey][]string
 	// specialOf is the unknown or none group a service sits in as a
 	// service, and previewSubs the previews drawn (environment grouping).
 	specialOf   map[ServiceKey]string
@@ -653,6 +655,9 @@ func (b *mapBuild) fleetTallies() (MatchTally, KnowledgeTally) {
 // itemGroups are the groups an attention item counts in: its target's
 // environment in the environment grouping, else its service's group.
 func (b *mapBuild) itemGroups(it AttentionItem) []string {
+	if b.mq.GroupBy == MapGroupByTeam && !b.nested {
+		return b.teamsOf(ServiceKey(it.Service))
+	}
 	if b.mq.GroupBy != MapGroupByEnvironment {
 		if g, ok := b.svcGroup[ServiceKey(it.Service)]; ok {
 			return []string{b.resolve(g)}
@@ -673,21 +678,48 @@ func (b *mapBuild) itemGroups(it AttentionItem) []string {
 	return out
 }
 
+// teamsOf is the groups an item about service k counts in by team: every
+// team group whose owner claims k (the services the team's page and the fact
+// services.error with that team count, a service two teams dispute included,
+// drawn in the group it sits in), and the group it is drawn in when that is
+// no team. Memoized per build.
+func (b *mapBuild) teamsOf(k ServiceKey) []string {
+	if out, ok := b.claims[k]; ok {
+		return out
+	}
+	if b.claims == nil {
+		b.claims = map[ServiceKey][]string{}
+	}
+	var out []string
+	s := b.q.snap.Services[k]
+	for _, key := range b.order {
+		if g := b.groups[key]; s != nil && g.g.Kind == MapKindTeam && b.q.matchOwnerKey(s, key) {
+			out = append(out, b.resolve(key))
+		}
+	}
+	if g, ok := b.svcGroup[k]; ok && (b.groups[b.resolve(g)] == nil || b.groups[b.resolve(g)].g.Kind != MapKindTeam) {
+		out = append(out, b.resolve(g))
+	}
+	slices.Sort(out)
+	out = slices.Compact(out)
+	b.claims[k] = out
+	return out
+}
+
 // attentionSeverityRank orders attention severities worst first.
 var attentionSeverityRank = map[string]int{severityError: 0, severityWarning: 1, severityInfo: 2}
 
-// attention counts the attention items of each group in one pass over
-// collectAttention, and keeps each group's worst categories.
+// attention marks each group in one pass over collectAttention: its
+// services in error and in warning, each service once at its worst finding
+// in the group ([WorstSeverity], the rule of the facts services.error and
+// services.warning), its info items, and its worst categories.
 func (b *mapBuild) attention() {
+	per := map[string][]AttentionItem{}
 	for _, it := range b.q.collectAttention() {
 		for _, k := range b.itemGroups(it) {
 			g := b.groups[k]
-			switch it.Severity {
-			case severityError:
-				g.g.Attention.Errors++
-			case severityWarning:
-				g.g.Attention.Warnings++
-			default:
+			per[k] = append(per[k], it)
+			if it.Severity != severityError && it.Severity != severityWarning {
 				g.g.Attention.Info++
 			}
 			g.cats[it.Category]++
@@ -696,7 +728,14 @@ func (b *mapBuild) attention() {
 			}
 		}
 	}
-	for _, g := range b.groups {
+	for k, g := range b.groups {
+		for _, sev := range WorstSeverity(per[k]) {
+			if sev == severityError {
+				g.g.Attention.Errors++
+			} else {
+				g.g.Attention.Warnings++
+			}
+		}
 		g.g.Attention.Worst = worstCategories(g.cats, g.sev)
 	}
 }
@@ -888,7 +927,7 @@ func (b *mapBuild) layout() ([]MapGroup, MapBounds) {
 	index := map[string]int{}
 	for i, g := range accs {
 		gl := layoutGroup(g.nodes)
-		g.g.Services, g.g.R = len(g.nodes)-g.g.Externals, round1(gl.r)
+		g.g.Services, g.g.R = len(g.services), round1(gl.r) // each service once, whatever nodes it draws (an environment draws its targets)
 		g.g.Subs = subsOf(g, gl)
 		cs[i] = &circle{key: g.g.Key, r: gl.r, special: g.special}
 		index[g.g.Key] = i
