@@ -33,6 +33,16 @@ it('bringInRest counts only what Found does not list, with its origin', () => {
   const inferred = [{ n: 'redis', xrd: false }, { n: 'postgres-legacy', xrd: false }, { n: 's3-bucket', xrd: true }, { n: 'objectstore', xrd: true }, { n: 'memcached', xrd: false }];
   const r = bringInRest(found, inferred);
   expect(r.rows.map((o) => o.n)).toEqual(['s3-bucket', 'objectstore', 'memcached']);
-  expect(r.said).toBe('3 other offerings Pacto found (2 kinds a producer such as Crossplane defines and 1 found running) are brought in from The catalog');
+  expect(r.said).toBe('3 other offerings Pacto found (2 XRDs, kinds a producer such as Crossplane defines, and 1 found running) are brought in from The catalog');
   expect(bringInRest(found, inferred.slice(0, 2)).said).toBe('');
+});
+
+// R9-24 (RC37): one status per found offering, and a proposed one is never counted as still to bring in
+it('a found offering has one status wherever it is listed, and a proposed one leaves Bring in', async () => {
+  const { foundSaid, PROPOSED } = await import('./found.ts');
+  const waits = new Map([['s3-bucket', 'waits for team platform to review it']]);
+  expect(foundSaid({ n: 's3-bucket', xrd: true }, waits)).toBe(`${PROPOSED}: it waits for team platform to review it`);
+  expect(foundSaid({ n: 'gcs', xrd: true, producer: 'crossplane-5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11' })).toBe('an XRD, a kind a producer such as Crossplane defines, not offered yet');
+  expect(foundSaid({ n: 'redis', xrd: false })).toBe('found running, not offered yet');
+  expect(bringInRest([], [{ n: 's3-bucket', xrd: true }, { n: 'gcs', xrd: true }], waits).rows.map((o) => o.n)).toEqual(['gcs']);
 });

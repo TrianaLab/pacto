@@ -235,3 +235,20 @@ describe('R8-06: a draft is its object\'s, its base\'s and its fleet\'s (RC46)',
     expect(drafts.shadowed('canvas').map((r) => r.name), 'only the unpublished one').toEqual(['cv-new']);
   });
 });
+
+// R9-06 (RC75): every draft kind is plain data at the store boundary. A draft saved from reactive state (a Proxy, which
+// structuredClone refuses as it refuses Svelte's $state) reads back, opens and replaces as data structuredClone takes.
+describe('R9-06: a draft is plain data (RC75)', () => {
+  beforeEach(() => localStorage.clear());
+  const proxied = (v: Record<string, unknown>) => new Proxy({ ...v, nested: new Proxy({ a: [1, 2] }, {}) }, {});
+  it.each(Object.keys(drafts.DRAFT_KINDS))('a %s draft round-trips through structuredClone', (kind) => {
+    const v = proxied({ name: 'x', scope: 'orders', nodes: [] });
+    expect(() => structuredClone(v)).toThrow();
+    const r = drafts.save(kind, 'x', v, { rev: 'r1', value: proxied({ name: 'x' }) });
+    expect(() => structuredClone(r)).not.toThrow();
+    expect(() => structuredClone(drafts.read(kind, 'x'))).not.toThrow();
+    expect(() => structuredClone(drafts.open(kind, 'x', { rev: 'r1', value: {} }).value)).not.toThrow();
+    drafts.replace(kind, 'x', { rev: 'r1', value: v, base: v, asked: null });
+    expect(() => structuredClone(drafts.all())).not.toThrow();
+  });
+});

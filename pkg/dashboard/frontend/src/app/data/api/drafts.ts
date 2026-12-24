@@ -3,7 +3,7 @@
 // dashboard; Withdraw closes it so nobody publishes it. Restricted views stay restricted: the server lists only the drafts
 // whose blocks the viewer's view holds and counts the rest.
 import { api, type BlockDraftList, type BlockPlan } from '../../../lib/api.ts';
-import { hostSignsIn } from '../../../lib/session.svelte.ts';
+import { hostSignsIn, session } from '../../../lib/session.svelte.ts';
 import { actions, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
 import { localStamp, plural } from '../../kit/kit.ts';
@@ -12,7 +12,7 @@ import { forget } from '../core.ts';
 import { actorWord } from '../../../lib/format.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import type { NeedsYou } from './delivery.ts';
-import { write } from '../write.ts';
+import { write, pendingAll, type Pending } from '../write.ts';
 import { resultOf, planDeltas, planCode, type Delta } from '../changeFlow.ts';
 import { markActed } from '../attention.svelte.ts';
 import { personLine, refusalOf } from '../errors.ts';
@@ -27,7 +27,28 @@ export { draftTitle, draftCredit };
 // the drafts last listed, by id: the review dialog names and credits a draft as its row did, whichever page listed it
 const listed = new Map<string, Draft>();
 // a dashboard with no drafts store answers 404; any other failure leaves the drafts unknown, never "none pending"
-export const readDrafts = (): Promise<BlockDraftList | null> => Promise.resolve().then(() => api.blockDrafts({})).then((l) => { for (const d of l.drafts ?? []) listed.set(d.id, d); return l; }, () => null);
+// R9-09 (RC03): the one pending read. What the server's drafts store lists, plus every proposal the one write path filed
+// that waits for someone and lives in another store (an accepted offering's draft-<n>, an acceptance draft, a new
+// service's draft, a publish saved as a draft for its owners): each is a row of the same list, on the object the write
+// named (write.ts Obj), so Pending drafts, Waiting for review, Build, the catalog, Needs you and Waiting all list it and
+// none offers it again. A row the server lists itself (an ask, a draft id) or a decision Delivery lists (an operation) is
+// never added twice.
+export const readDrafts = (): Promise<BlockDraftList | null> => Promise.resolve().then(() => api.blockDrafts({})).then((l) => withFiled(l), () => null);
+export type FiledDraft = Draft & { filed: true };
+export const FILED = 'filed:';
+export const isFiled = (d: Draft): d is FiledDraft => (d as Partial<FiledDraft>).filed === true;
+// filedRows: the proposals the write path filed that l does not list, as draft rows by me
+export function filedRows(l: BlockDraftList | null, me = session.data?.user ?? '', filed: readonly Pending[] = pendingAll()): FiledDraft[] {
+  const has = new Set((l?.drafts ?? []).map((d) => `${d.kind}:${d.name ?? ''}`));
+  const iso = (t: number) => new Date(t).toISOString();
+  return filed.filter((p) => p.state === 'waits' && !p.draft && !p.oper && !has.has(`${p.kind}:${p.name}`))
+    .map((p) => ({ id: FILED + p.id, kind: p.kind, name: p.name, author: me, authorSource: 'local', actorClass: 'person', intentDigest: '', notPublishable: `it waits for ${p.who} to accept it`, createdAt: iso(p.at), expiresAt: iso(p.at + 86_400_000), filed: true }) as FiledDraft);
+}
+export function withFiled(l: BlockDraftList): BlockDraftList {
+  const out = { ...l, drafts: [...filedRows(l), ...(l.drafts ?? [])] };
+  for (const d of out.drafts) listed.set(d.id, d);
+  return out;
+}
 
 const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.name : ''}`;
 // The page that lists a draft beside what it changes (kit/PendingDrafts), with the same Review and publish and Withdraw as

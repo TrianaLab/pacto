@@ -3,6 +3,8 @@
 // rules), so writing that model whole renamed environments, added ladders, dropped every upstream and reordered gates for
 // an offering made available in three environments. patchDoc diffs the model before and after the edit and applies only
 // that difference to the document the registry holds; docDiff says the difference of the bytes sent, in words, for Review.
+import { plain } from '../plain.ts';
+
 type Doc = Record<string, unknown>;
 type Item = Record<string, unknown> & { name?: unknown };
 const slug = (v: unknown) => String(v ?? '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63);
@@ -13,8 +15,8 @@ const NAMED = ['environments', 'ladders'] as const;
 // patchDoc: doc with base→next applied. Named lists (environments, ladders) match by name, a document's own name read as
 // the model's slug; a field the edit did not change keeps the document's value; assignments change per ladder.
 export function patchDoc(doc: Doc, base: Doc, next: Doc): Doc {
-  // a JSON copy: the document may arrive as a reactive proxy, which structuredClone refuses (the story's Publish broke on it)
-  const out: Doc = JSON.parse(JSON.stringify(doc));
+  // R9-06 (RC75): a plain copy (data/plain.ts): the document may arrive as a reactive proxy, which structuredClone refuses
+  const out: Doc = plain(doc);
   // the document's name for a model name (edge-cluster/staging for edge-cluster-staging), so a changed path keeps it
   const envName = new Map(list(doc.environments).map((e) => [slug(e.name), String(e.name)]));
   const back = (k: string, v: unknown): unknown => {
@@ -91,4 +93,14 @@ export function docDiff(doc: Doc | undefined, sent: Doc): string[] {
     out.push(k === 'assignments' ? 'Which services follow each ladder changes' : `${k}: ${sent[k] === undefined ? 'removed' : words(sent[k])}`);
   }
   return out;
+}
+
+// R8-07 (RC73): the one Review of a platform map write, for every flow that plans one (the create flow's availability, the
+// platform map's own Review): what each planned ladder/platform-map change writes, against the published document, in
+// words. Never the intent the flow collected: what the bytes sent change, so a renamed environment, a dropped upstream or
+// a new ladder can never pass unnamed.
+// With no published document (a platform map never published) the write is the whole document and the flow's own words say it.
+export function writtenMapSaid(plans: readonly { c: { kind: string; name?: string; values?: unknown } }[], doc: Doc | undefined): string[] {
+  if (!doc) return [];
+  return plans.filter((p) => p.c.kind === 'ladder' && p.c.name === 'platform-map' && p.c.values && typeof p.c.values === 'object').flatMap((p) => docDiff(doc, p.c.values as Doc));
 }

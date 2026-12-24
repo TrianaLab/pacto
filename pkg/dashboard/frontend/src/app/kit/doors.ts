@@ -25,6 +25,10 @@ export function builderHref(intent: BuilderIntent = {}, origin?: BuilderOrigin):
   const q = new URLSearchParams(svc ? { edit: '1' } : {});
   for (const [k, v] of Object.entries(rest)) if (v) q.set(k, v);
   if (origin && origin !== `service:${svc}`) q.set('from', origin);
+  // R9-13 (RC25): a door opened on its origin's own page carries that page's exact address (its tab, filter and search),
+  // so the way back returns there, never to the section's first tab (from=offerings came back to Start, filter lost)
+  const here = globalThis.location?.hash ?? '';
+  if (origin && origin in BUILDER_ORIGINS && here !== BUILDER_ORIGINS[origin as keyof typeof BUILDER_ORIGINS][1] && pathPart(here) === pathPart(BUILDER_ORIGINS[origin as keyof typeof BUILDER_ORIGINS][1])) q.set('back', here);
   return (svc ? `#/services/${encodeURIComponent(svc)}` : '#/build/service') + (q.size ? '?' + q : '');
 }
 // DOOR_ONCE (R7-18, RC25): the intents the builder consumes from its address once acted on, because acting again on a
@@ -45,7 +49,10 @@ export const NEW_SERVICE_DOOR = 'New service';
 export function doorSaid(q: URLSearchParams, scope = '', inPlace = false, fresh = false): string {
   const to = scope ? (inPlace ? '' : ` to ${scope}`) : ' to a service', inS = scope && !inPlace ? ` in ${scope}` : '';
   const g = (k: string) => q.get(k) ?? '';
-  if (g('declare') && g('adopt')) return `Describe ${(g('name') || g('adopt')).split('/').pop()} in a contract`;
+  // R9-13 (RC25): the declare door keeps naming its workload once the builder consumed adopt and name from the address:
+  // its origin (from=service:<name>) still names it, so the heading and the trail never fall back to a generic line
+  const of = g('name') || g('adopt') || (g('from').startsWith('service:') ? g('from').slice(8) : '');
+  if (g('declare') && of) return `Describe ${of.split('/').pop()} in a contract`;
   if (g('declare')) return 'Describe a running workload in a contract';
   if (g('gp')) return `Start from ${g('gp')}`;
   if (g('add')) return `Add ${g('add')}${to}`;
@@ -68,11 +75,14 @@ export function doorTitle(q: URLSearchParams, scope = '', fresh = false, shown =
 // declare mode seeded with its proposed contract (router adoptHref, kit/Declare for a service and every page link here)
 export const declareDoor = (service: string, rest: Record<string, string> = {}) => builderHref({ adopt: service, ...rest, declare: '1' }, `service:${rest.name || service}`);
 // builderOrigin: the origin a builder address names, as [label, href]; a service's Edit returns to the service page
-export function builderOrigin(from: string | null | undefined, svc = ''): readonly [string, string] {
+// back: the origin page's exact address the door carried (builderHref), used when it is that origin's page
+export function builderOrigin(from: string | null | undefined, svc = '', back = ''): readonly [string, string] {
   const s = svc || (from?.startsWith('service:') ? from.slice(8) : '');
   if (s) return [s, `#/services/${encodeURIComponent(s)}`];
-  return BUILDER_ORIGINS[(from ?? '') as keyof typeof BUILDER_ORIGINS] ?? BUILDER_ORIGINS.build;
+  const o = BUILDER_ORIGINS[(from ?? '') as keyof typeof BUILDER_ORIGINS] ?? BUILDER_ORIGINS.build;
+  return back && /^#\/[\w/?=&%.:+,-]*$/.test(back) && pathPart(back) === pathPart(o[1]) ? [o[0], back] : o;
 }
+const pathPart = (h: string) => h.replace(/^#\/?/, '').split('?')[0];
 // builderFolds: the one sidebar rule of the builder (audit r3 W33, W31): below FOLD_W every builder address, a new
 // service's and a service's Edit alike, folds the sidebar to icons so the drawing keeps its width; no other page folds it
 export const FOLD_W = 1600;

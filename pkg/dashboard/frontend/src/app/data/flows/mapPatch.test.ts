@@ -89,3 +89,21 @@ it('a ladder written brings the environments it steps through that the document 
   const up = patchDoc({ environments: [{ name: 'staging' }, { name: 'prod', upstreams: ['test', 'staging'] }] }, base, next) as { environments: Record<string, unknown>[] };
   expect(up.environments.find((e) => e.name === 'prod')).not.toHaveProperty('upstreams');
 });
+
+// R8-07 (RC73): every Review of a platform map write (the create flow's availability, the platform map's own) says the
+// bytes it sends, through writtenMapSaid
+import { writtenMapSaid } from './mapPatch.ts';
+describe('R8-07: Review names every change the platform map write makes', () => {
+  it('the create flow offering in three environments says exactly the three offerings lists it writes', () => {
+    const m = map();
+    const avail = Object.fromEntries(['test', 'staging', 'prod'].map((e) => [e, ['redis', 'postgres-small']]));
+    const plans = availChanges(m, avail).map((c) => ({ c: c as never }));
+    expect(writtenMapSaid([{ c: { kind: 'offering', name: 'postgres-small' } }, ...plans], DOC)).toEqual(['Offerings in test: redis, postgres-small', 'Offerings in staging: redis, postgres-small', 'Offerings in prod: redis, postgres-small']);
+  });
+  it('a write that renamed, added or dropped anything is named, never hidden behind the intent', () => {
+    const sent = { ...structuredClone(DOC), environments: [{ name: 'edge-cluster-staging' }, ...DOC.environments.map((e) => ({ name: e.name, offerings: e.offerings }))] };
+    const said = writtenMapSaid([{ c: { kind: 'ladder', name: 'platform-map', values: sent } }], DOC);
+    expect(said).toContain('Add environment edge-cluster-staging');
+    expect(said.some((x) => /^Upstreams of staging/.test(x))).toBe(true);
+  });
+});

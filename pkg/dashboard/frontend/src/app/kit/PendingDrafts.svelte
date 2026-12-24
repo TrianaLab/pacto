@@ -4,7 +4,7 @@
   // row in Needs you opens this page, so the page names it. kind and name pick the object's drafts; build lists every kind
   // no entity page has (Build's); page lists the kinds a page with no object of its own owns (Settings, Data sources). Nothing pending draws nothing; a read that fails draws nothing either (the drafts are
   // then unknown, never "none pending"), and only Needs you lists what a view hides, as a count.
-  import { readPending, pendingAt, localAt, draftTitle, draftCredit, draftChanges, type PendingDraft } from '../data/builder/drafts.ts';
+  import { readPending, pendingAt, localAt, draftTitle, draftCredit, draftChanges, isFiled, type PendingDraft } from '../data/builder/drafts.ts';
   import { watch as watchDrafts } from '../data/draftStore.ts';
   import { openDialog } from '../ui.svelte.ts';
   import Deltas from './Deltas.svelte';
@@ -21,13 +21,14 @@
   let ans = $state<Awaited<ReturnType<typeof readPending>>>(null);
   $effect(() => { void live.tick; let on = true; void readPending().then((a) => { if (on) ans = a; }); return () => { on = false; }; });
   // R7-09 (RC46): which drafts this page lists and how many, from the one selector (Build lists every build-area proposal)
-  const at = $derived(pendingAt(ans, { kind, name, build, page }));
-  const mine = $derived(at?.rows ?? []);
   // R8-06 (RC46): the drafts in this browser not sent yet, for this object (or Build's new services), read again on every
   // change of the one draft store: leaving the builder with changes shows them here, and a send takes them away
   let gen = $state(0);
   $effect(() => watchDrafts(() => gen++));
   const local = $derived.by(() => { void gen; void live.tick; return localAt({ kind, name, build, page }); });
+  // R9-10 (RC46): the one pending fact: its count is its rows, local drafts included, and what it does not list is named
+  const at = $derived.by(() => { void gen; return pendingAt(ans, { kind, name, build, page }, local); });
+  const mine = $derived(at?.rows ?? []);
   const hid = $derived(kind || (build ? 'build' : page.replace(/\W/g, '')));
   // cold test 14 B1: See the changes opens what the draft changes against the published revision, field by field, the same
   // planDeltas the review dialog shows, for the person who proposed it and the one who reviews it alike
@@ -40,8 +41,9 @@
 </script>
 
 {#if mine.length || local.length}<section class="card pend-drafts" aria-label="{W.pendingDrafts}: {kind} {name}"><!-- named after its object: a list of several (the catalog's interfaces) holds one landmark each, never two alike --><h2 class="h4" id="pd-h-{hid}">{W.pendingDrafts} <span class="more" data-pd-count={at?.total ?? 0} data-pd-all={at?.all ?? 0}>{at?.total ?? 0}{at && at.all > at.total ? ` of ${at.all}` : ''}{at?.more ? ' on the first page of drafts' : ''}</span></h2>
+  {#if at?.elsewhereN}<details class="more" data-pd-elsewhere={at.elsewhereN}><summary>{plural(at.elsewhereN, 'other draft')} {at.elsewhereN === 1 ? 'waits' : 'wait'} on {at.elsewhereN === 1 ? 'its' : 'their'} own page</summary><ul class="rows">{#each at.elsewhere as x (x.key)}<li><a href={x.href}>{x.title}</a></li>{/each}</ul></details>{/if}
   {#if local.length}<ul class="rows" data-pd-local>{#each local as l (l.key)}<li data-draft-local={l.key}><span class="t1">{l.title}</span><span class="r"><a class="btn sm primary" href={l.href} data-draft-continue={l.key}>Continue</a></span><span class="s">Kept in this browser since {localStampAt(l.at)}: nobody else sees it until you send it</span></li>{/each}</ul>{/if}
-  <ul class="rows">{#each mine as d (d.id)}<li data-draft={d.id}><span class="t1">{draftTitle(d)}</span><span class="r"><button type="button" class="btn sm" data-draft-see={d.id} onclick={() => see(d)}>See the changes</button> {#if !d.notPublishable}<button type="button" class="btn sm primary" data-act="draft-publish:{d.id}">Review and publish</button> {/if}<button type="button" class="btn sm" data-act="draft-withdraw:{d.id}">Withdraw</button></span><span class="s"><span title={d.author}>{up(actorWord(draftCredit(d)))}</span> and never applied; a person signs it before {localStamp(d.expiresAt)}</span>{#if d.notPublishable}<span class="s" id="pd-why-{d.id}" data-not-publishable>{up(d.notPublishable)}.</span>{/if}</li>{/each}</ul>
+  <ul class="rows">{#each mine as d (d.id)}<li data-draft={d.id}><span class="t1">{draftTitle(d)}</span>{#if isFiled(d)}<span class="s" data-draft-filed>Sent {localStampAt(Date.parse(d.createdAt))}: a proposal, never applied until it is accepted</span>{:else}<span class="r"><button type="button" class="btn sm" data-draft-see={d.id} onclick={() => see(d)}>See the changes</button> {#if !d.notPublishable}<button type="button" class="btn sm primary" data-act="draft-publish:{d.id}">Review and publish</button> {/if}<button type="button" class="btn sm" data-act="draft-withdraw:{d.id}">Withdraw</button></span><span class="s"><span title={d.author}>{up(actorWord(draftCredit(d)))}</span> and never applied; a person signs it before {localStamp(d.expiresAt)}</span>{/if}{#if d.notPublishable}<span class="s" id="pd-why-{d.id}" data-not-publishable>{up(d.notPublishable)}.</span>{/if}</li>{/each}</ul>
   {#if build && at && at.total > 8}<p class="more">{plural(at.total, 'draft waits', 'drafts wait')} here; Needs you lists them too.</p>{/if}</section>{/if}
 
 {#snippet changes()}<h2 tabindex="-1">{open.title}</h2>

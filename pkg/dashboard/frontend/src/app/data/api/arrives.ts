@@ -58,6 +58,12 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
 export const CF_FLOWS = ['offer', 'golden-path', 'agent'];
 export const cfGoalHref = (k: string) => BUILD_GOALS[k]?.[1] ?? cfHref(k, 1);
 export const CF_STEPS = ['What', 'Choices', 'Where and who', 'Review and publish'];
+// R9-25 (RC67): each step is named by what it collects for the object built: a golden path's second step asks its version and its third only who owns
+// the services it starts (it is offered everywhere its template is), so it is never called "Where and who"
+export const cfSteps = (goal: string): string[] => (goal === 'golden-path' ? ['What', 'Version', 'Who owns it', 'Review and publish'] : CF_STEPS);
+// R9-25 (RC67): where the Found tab's starts were found, from the source of each kind: an offering's in the clusters (the
+// releases that run), a golden path's in the portals Pacto reads (a Backstage catalog), never "in your clusters"
+export const cfFoundWhere = (goal: string) => (goal === 'golden-path' ? 'in your portals' : 'in your clusters');
 // extra carries an edit's target and the page it returns to (?edit=<name>&back=#/...), never kept anywhere else
 export const cfHref = (goal: string, step: number | string, extra: Record<string, string> = {}) => '#/build/new?' + new URLSearchParams({ goal, step: String(step), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v)) }).toString();
 // The stored draft of a create flow, for the edit the address names: the same edit keeps it, another edit starts from
@@ -104,7 +110,18 @@ export function cfLoad(goal: string): CfDraft {
   const d = drafts.read<CfDraft>('wizard', goal)?.value;
   return d?.goal === goal ? { ...cfNew(goal), ...d } : cfNew(goal);
 }
-export const cfSave = (d: CfDraft) => { drafts.save('wizard', d.goal, d); };
+// R9-10 (RC46): the create flow's draft is keyed to its source, the start it builds from (run:postgresql): a pick of another
+// source starts a new draft (cfRepick), and the store never carries the old one's ask or proposal onto it
+export const cfSource = (d: Pick<CfDraft, 'pick'>) => (d.pick ? `${d.pick.src}:${d.pick.id}` : '');
+export const cfSave = (d: CfDraft) => { drafts.save('wizard', d.goal, d, undefined, undefined, cfSource(d)); };
+// cfRepick: the draft once it is picked. The same source keeps every choice; another source is a new draft that keeps only
+// what the person chose apart from the source (the tab they picked in, the owner team): never the old source's adapter,
+// version, values, environments or name hint. was: the draft it replaced, offered back (Undo) when it held choices.
+export function cfRepick(d: CfDraft, it: CfPick, keepName = false): { d: CfDraft; was: CfDraft | null } {
+  const name = keepName && d.name ? d.name : it.id.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 63);
+  if (!d.pick || cfSource(d) === cfSource({ pick: it })) return { d: { ...d, pick: it, name }, was: null };
+  return { d: { ...cfNew(d.goal), tab: d.tab, owner: d.owner, pick: it, name }, was: d };
+}
 
 // What the create flow's Found tab offers to start from: the releases that run (an offering), or the templates a catalog
 // holds (a golden path).
@@ -944,6 +961,13 @@ const PLAN: Record<string, string> = { clear: 'checked', blocked: 'blocked', unv
 export const planWord = (s?: string) => PLAN[s ?? ''] ?? 'unknown';
 export const CALLER_NEXT = 'Move to trianalab/pacto@v5';
 type RepoDetail = RepositoryEntityDetail['repository'];
+// R9-31 (RC40): the run strip's caption, from the marks it draws (the newest 60, oldest first): how many of each word, so a
+// row of bare marks always reads (6 runs, oldest to newest: 5 checked, 1 blocked)
+export function runStripSaid(rows: readonly Pick<RepoRow, 'word'>[], max = 60): string {
+  const drawn = rows.slice(0, max), by = new Map<string, number>();
+  for (const r of drawn) by.set(r.word, (by.get(r.word) ?? 0) + 1);
+  return drawn.length ? `${drawn.length} ${drawn.length === 1 ? 'run' : 'runs'}, oldest to newest, left to right: ${[...by].map(([w, n]) => `${n} ${w}`).join(', ')}` : '';
+}
 export type RepoRow = { kind: string; svc: string; rev: string; href: string; tone: string; word: string; outcome: string; url?: string; at?: string };
 // The Publish and CI runs list: each CI run its run records name (opening the service's runs in Metrics) and each version
 // published from the repository (opening the revision), newest first.

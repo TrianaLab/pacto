@@ -18,13 +18,14 @@
   import { doorOf, INSTALL_PRODUCER } from '../../kit/vocab.ts';
   import { cfHref, cfAcceptHref, STARTER_SRC, STARTER_LABEL, fromStarter, readMap, readBundles, type Bundle, type PlatformMap } from '../../data/builder/reads.ts';
   import { catalogParts } from '../../data/builder/catalog.ts';
+  import { foundSaid } from '../../data/flows/found.ts';
   import { readPending } from '../../data/builder/drafts.ts';
   import { counted } from '../../data/facts.registry.ts';
   import Empty from '../../kit/Empty.svelte';
   import type { Component } from 'svelte';
   import { offeringCounts, offeringCountSaid, type Catalog } from '../../data/builder/reads.ts';
   import type { Iface } from '../../data/builder/reads.ts';
-  import type { Route } from '../../router.ts';
+  import { hrefFor, type Route } from '../../router.ts';
 
   let { route, cat = null, ifaces = null }: { route: Route; cat?: Catalog | null; ifaces?: Iface[] | null } = $props();
   const door = doorOf('catalog');
@@ -74,9 +75,11 @@
     {#if parts && parts.offered.total > parts.offered.rows.length}<p class="more"><a href="#/offerings">All {plural(cat.offTotal, 'offering')}</a></p>{/if}</section>
   <section class="sec" id="golden" aria-labelledby="bk-gp"><h2 id="bk-gp" class="h4">Golden paths <span class="more">{parts?.golden.total}</span></h2><p class="more" data-gp-is>{GP_IS}</p>
     <ul class="cards bk-gps" aria-label="Golden paths">{#each golden as g (g.key)}{@const B = bundles[g.key]}<li class="card bk-gp" data-bk-gp={g.n}><a href={`#/build/golden-paths/${encodeURIComponent(g.n)}`}><b>{g.n}</b></a>
-      <ul class="pe-chips" aria-label="What it bundles">{#each B ?? [] as b (b.dep)}<li class="pe-chip"><a class="apv" href="#/build/offer/{encodeURIComponent(b.offering)}">{b.offering}</a></li>{/each}</ul>{#if B === null}<span class="more">what it bundles is unknown</span>{:else if B && !B.length}<span class="more">bundles nothing yet</span>{/if}</li>{:else}<li><Empty title="No golden path yet" why="A golden path starts new services from blocks you combined." act={{ label: 'Save as a golden path', href: cfHref('golden-path', 1) }} /></li>{/each}</ul></section>
+      <ul class="pe-chips" aria-label="What it bundles">{#each B ?? [] as b (b.dep)}<li class="pe-chip"><a class="apv" href="#/build/offer/{encodeURIComponent(b.offering)}">{b.offering}</a></li>{/each}</ul>{#if B === null}<span class="more">what it bundles is unknown</span>{:else if B && !B.length}<span class="more">bundles nothing yet</span>{/if}</li>{:else}<li><Empty title="No golden path yet" why="A golden path starts new services from blocks you combined." act={{ label: 'Save as a golden path', href: cfHref('golden-path', 1) }} /></li>{/each}</ul>
+    <!-- R9-09 (RC03): a golden path proposed waits here, as an offering does, from the one drafts read -->
+    {#if parts?.pendingGp.total}<h3 class="h4 more" id="bk-wait-gp">Waiting for review <span class="more">{parts.pendingGp.total}</span></h3><ul class="rows" aria-labelledby="bk-wait-gp">{#each parts.pendingGp.rows as w (w.n)}<li data-bk-waiting-gp={w.n}><a class="t1" href={hrefFor(`/build/golden-paths/${encodeURIComponent(w.n)}`)}>{w.n}</a><span class="s more">proposed, not published: it {w.why}</span></li>{/each}</ul>{/if}</section>
   <section class="sec" id="bring-in" aria-labelledby="bk-bi"><h2 id="bk-bi" class="h4">Bring in what you already run</h2>
-    <h3 class="h4 more">Not offered yet</h3><ul class="rows">{#each found as o (o.key)}<li class="inf" data-bk-found={o.n}><span class="t1">{o.n}</span><span class="s more">{o.summary || o.src || 'found running'}</span><span class="r"><a class="btn sm" href={cfAcceptHref('offer', o.n)} data-bk-accept={o.n}>{FOUND_VERB.offering}</a></span></li>{/each}{#each foundGp as g (g.key)}<li class="inf" data-bk-gp-found={g.n}><span class="t1"><a href={`#/build/golden-paths/${encodeURIComponent(g.n)}`}>{g.n}</a></span><span class="s more">a template found in {g.pub || 'a catalog'}</span>{#if g.acceptable}<span class="r"><a class="btn sm" href={cfAcceptHref('golden-path', g.n)}>{FOUND_VERB['golden path']}</a></span>{/if}</li>{/each}{#if !parts?.found.total && !parts?.foundGp.total}<li class="more">Pacto found nothing running that nobody offers.</li>{/if}</ul>
+    <h3 class="h4 more">Not offered yet</h3><ul class="rows">{#each found as o (o.key)}<li class="inf" data-bk-found={o.n}><span class="t1">{o.n}</span><span class="s more">{foundSaid(o)}</span><span class="r"><a class="btn sm" href={cfAcceptHref('offer', o.n)} data-bk-accept={o.n}>{FOUND_VERB.offering}</a></span></li>{/each}{#each foundGp as g (g.key)}<li class="inf" data-bk-gp-found={g.n}><span class="t1"><a href={`#/build/golden-paths/${encodeURIComponent(g.n)}`}>{g.n}</a></span><span class="s more">a template found in {g.pub || 'a catalog'}</span>{#if g.acceptable}<span class="r"><a class="btn sm" href={cfAcceptHref('golden-path', g.n)}>{FOUND_VERB['golden path']}</a></span>{/if}</li>{/each}{#if !parts?.found.total && !parts?.foundGp.total}<li class="more">Pacto found nothing running that nobody offers.</li>{/if}</ul>
     <!-- cold test 17 M9: no empty fold; a starter catalog with nothing left to offer says so in one line -->
     {#if !parts?.starters.total}<p class="more" data-bk-starters-done>Every offering in the {STARTER_LABEL} is offered already.</p>{:else}<details class="md"><summary>Starter catalog <span class="more">{parts.starters.total}</span></summary><ul class="rows">{#each starters as x (x.name)}<li data-bk-starter={x.name}><span class="t1">{x.name} {x.version}</span><span class="s more">{STARTER_SRC[x.name] ?? 'in the starter catalog Pacto ships'}</span><span class="r"><a class="btn sm" href="{cfHref('offer', 1)}&use={encodeURIComponent(x.name)}">Start from it</a></span></li>{:else}{/each}</ul></details>{/if}</section>
   <section class="sec" id="add-ref" aria-labelledby="bk-ar"><h2 id="bk-ar" class="h4">Add to the catalog from a reference</h2>

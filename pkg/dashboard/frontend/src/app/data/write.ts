@@ -13,6 +13,7 @@ import { api, ApiError } from '../../lib/api.ts';
 import { forget, ask } from './core.ts';
 import { untilServed } from './blockFlow.svelte.ts';
 import { PLATFORM, session, viewOnlyOf } from '../../lib/session.svelte.ts';
+import { plain } from './plain.ts';
 
 type Api = typeof api;
 type Args<K extends keyof Api> = Api[K] extends (...a: infer A) => unknown ? A : never;
@@ -203,7 +204,9 @@ export const WRITE = {
   fleetDeclareAccept: {
     obj: ([b], r) => o(declKind(b), declName(b, r?.published)),
     readBack: async ([b], r) => !r.published || !!r.draft || declServed(b, r.published, r.tag),
-    pending: ([b], r) => (r.draft ? { who: `the owners of ${svc(b.serviceKey)}` } : null),
+    // R9-09: an offering or golden path accepted as a draft waits for the team that owns that kind (team platform), named
+    // as a team; a service's for the owners of the service, by its name, never by its inferred key
+    pending: ([b], r) => (r.draft ? { who: declKind(b) === 'service' ? `the owners of ${declName(b, r.published)}` : `team ${ownerOf(declKind(b))}` } : null),
   },
   fleetCreateServiceAccept: {
     obj: ([b]) => o('service', (b as { name?: string }).name ?? 'service'),
@@ -284,8 +287,10 @@ export const alreadySaid = (p: Pending) => `The same request already waits: ${pe
 export const waitingLike = (op: string, args: unknown[]): Pending | null => { const sig = sigOf(op, args); return list.find((p) => p.sig === sig && (p.state === 'waits' || p.state === 'running' || p.state === 'sending')) ?? null; };
 // write: the one way to call a write operation (see the top of this file). It throws what the operation throws, and the
 // pending entry of a refused write is removed, so a refusal never shows as waiting.
-export async function write<K extends WriteOp>(op: K, ...args: Args<K>): Promise<Outcome<Res<K>>> {
+export async function write<K extends WriteOp>(op: K, ...raw: Args<K>): Promise<Outcome<Res<K>>> {
   const spec = WRITE[op] as unknown as Spec<K>;
+  // R9-06 (RC75): what is written is plain data, copied here, so no reactive proxy a page holds reaches a clone or a post
+  const args = raw.map(plain) as Args<K>;
   // R6-01 (RC02): a person who may change nothing (view-only) sends nothing, whichever surface asked: the refusal is
   // thrown before any request, so no operation of the registry can leak a write past a control that forgot to check
   if (session.loaded && viewOnlyOf(session.data, session.caller)) throw new ApiError(403, VIEW_ONLY_SAID, 'AccessDenied');
@@ -315,6 +320,9 @@ export async function write<K extends WriteOp>(op: K, ...args: Args<K>): Promise
   let pending: Pending | null = null;
   if (waits || !visible) { pending = { id, op, kind: obj.kind, name: obj.name, keys: obj.keys, at: Date.now(), state: waits?.running ? 'running' : waits ? 'waits' : 'not visible yet', who: waits?.who ?? '', sig, ...(verb ? { verb } : {}), ...(waits?.draft ? { draft: waits.draft } : {}), ...(waits?.oper ? { oper: waits.oper } : {}), ...((waits?.ref ?? (result as { ref?: string } | null)?.ref) ? { ref: waits?.ref ?? (result as { ref: string }).ref } : {}) }; put(pending); }
   else drop(id);
+  // R9-09 (RC03): a write of an object that shows and leaves nothing waiting (it published, or withdrew what waited)
+  // resolves every proposal of that object filed in another store, so a withdrawn or accepted one leaves every list
+  if (!waits && visible) save(list.filter((p) => !(p.id !== id && p.state === 'waits' && !p.draft && !p.oper && p.kind === obj.kind && p.name === obj.name)));
   forget();
   for (const f of ears) { try { f(op, obj, result); } catch { /* one listener never stops another */ } }
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('pacto:refresh'));
