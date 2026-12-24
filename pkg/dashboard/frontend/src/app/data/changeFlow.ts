@@ -57,10 +57,12 @@ export const routeSign = (g: { name: string; owner: string }) => `${g.name} belo
 // cold test 13 C15 and M3, the one publish label: the verb with the version it makes (Publish payments-webhooks 1.9.0),
 // else with what it adds (Request database), else with how many changes it holds, so no button reads a bare Publish
 // here and Publish 2 changes elsewhere
+// R11-26 (RC50): one change names the object it changes (Publish pay, then Publish pay 1.9.0 once the plan names the
+// version), never "Publish 1 change" beside "Publish payments-webhooks 1.9.0" elsewhere
 // one: the flow makes one object its sentences describe (a wizard's Review and publish, steps off): the button names it,
 // never "Publish 5 changes" counting the sentences of one connection or grant
 export const publishLabel = (verb: string, o: { n: number; what?: string; name?: string; ver?: string; one?: boolean }) =>
-  o.ver && o.name ? `${verb} ${o.name} ${o.ver}` : o.what ? `${verb} ${o.what}` : o.one && o.name ? `${verb} ${o.name}` : `${verb} ${o.n} ${o.n === 1 ? 'change' : 'changes'}`;
+  o.ver && o.name ? `${verb} ${o.name} ${o.ver}` : o.what ? `${verb} ${o.what}` : (o.one || o.n === 1) && o.name ? `${verb} ${o.name}` : `${verb} ${o.n} ${o.n === 1 ? 'change' : 'changes'}`;
 
 // What the result says once the write answered: a draft waiting for a second signature is never Published.
 // digest: the published artifact's, when the reference names it: the Audit log event the result links to
@@ -95,3 +97,8 @@ export const writtenSaid = (f: { published: readonly Pick<BlockPublished, 'ref' 
   outcomeSaid(flowOutcome(f.published, f.proposed, f.unconfirmed), f.proposed);
 // waitsFor: the pill a value pending in a change that waits for a team carries, instead of a bare "changed"
 export const waitsFor = (who: string) => `waits for ${teamWords(who)}`;
+
+// R11-26 (RC50): the one stepper every change and every operation draws (ChangeFlow, a removal's DelMenu, a Stage or data
+// box operation's dialog): Edit, then Review and publish, then Result; a change a person commits in Git ends at Review.
+// changeFlow.steps.test.ts fails a flow that draws another set of step words.
+export const flowSteps = (commit = false): string[] => (commit ? ['Edit', 'Review'] : ['Edit', 'Review and publish', 'Result']);

@@ -83,7 +83,7 @@ describe('ChangeFlow', () => {
     vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/pay:1.1.0-draft.1', draft: true } as never);
     const { q, d } = put({ sentences: [{ text: 'Owner: team payments → team billing' }] });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
-    expect(q('[data-cf-publish]')!.textContent).toBe('Publish 1 change');
+    expect(q('[data-cf-publish]')!.textContent).toBe('Publish pay');
     q<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
     expect(q('[data-cf-result]')!.getAttribute('data-cf-result')).toBe('Needs a second signature');
     expect(d.textContent).not.toMatch(/Published/);

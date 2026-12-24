@@ -20,7 +20,7 @@
   import { ApiError } from '../data/errors.ts';
   import { forget } from '../data/core.ts';
   import { createBlockFlow, publishedSaid as said } from '../data/blockFlow.svelte.ts';
-  import { resultOf } from '../data/changeFlow.ts';
+  import { resultOf, flowSteps } from '../data/changeFlow.ts';
   import { refusalOf, personLine, type Refusal as RefusalT } from '../data/errors.ts';
   import Refusal from './Refusal.svelte';
   import { cliOf, delOwner, asksOf, askLabel, delTitle, namesItself, type DelItem } from './del.ts';
@@ -93,9 +93,9 @@
   const pastOf = (v: string) => ({ Withdraw: 'Withdrew', Reset: 'Reset' } as Record<string, string>)[v] ?? (v.endsWith('e') ? v + 'd' : v + 'ed');
   const decl = (i: DelItem) => `# ${i.verb.toLowerCase()} ${i.kind} ${i.name}\n${i.change ? cliOf(i.change) : ''}`;
   const spec = (i: DelItem) => promptOf({ kind: 'deletion', name: `${i.kind} ${i.name}`, goal: `Prepare this deletion: ${i.what ?? i.label.toLowerCase()} (${i.kind} ${i.name})`, person: true, personAct: `${i.label.toLowerCase()} ${i.name}`, ev: i.uses.length ? i.uses : ['nothing uses it'], codes: refused() ? [refused()!.code] : [], cmd: i.change ? cliOf(i.change) : `pacto fleet get service:${i.name.split(' ')[0]}`, mcp: 'pacto_block_plan', steps: ['List everything that uses it and check the list is current.', refused() ? `Resolve ${refused()!.code} first: ${refused()!.message}` : 'Draft the declaration change.', 'Stop before publishing: a person confirms the deletion.'] });
-  // the step the dialog shows (r4 M14), each named as the button that takes it (cold test 10 C19, cold test 11 C21): Check
-  // while Pacto checks what uses it, Confirm, Sign (the sign-in that signs it), then Done
-  const STEPS = ['Check', 'Confirm', 'Sign', 'Done'];
+  // R11-26 (RC50): a removal draws the one stepper every change draws (data/changeFlow.ts flowSteps): it opens on Review
+  // and publish (what uses it, the confirm and the sign-in that signs it), then Result
+  const STEPS = flowSteps();
   // the count of what uses it shows once Pacto checked, never 0 beside "checking" (cold test 10 C19), and stays as checked
   // while the removal is written (cold test 11 C21)
   const checked = (i: DelItem) => !i.change || counted || i.uses.length > 0 || !!refused();
@@ -105,7 +105,7 @@
     const why = (p.needsPersonWhy ?? '').split('; ');
     return personLine({ needsPerson: p.needsPerson, needsPersonWhy: (p.needsPerson ?? []).map((c, k) => (c === 'DestructiveNeedsPerson' ? `it ${i.verb.toLowerCase()}s the ${i.kind} ${i.name}, which only a person decides` : why[k])).filter(Boolean).join('; ') });
   };
-  const stepAt = () => (done ? 3 : ask ? 2 : refused() || flow.plan || (x?.act && !busy()) ? 1 : 0);
+  const stepAt = () => (done ? 2 : 1);
   const pick = (e: Event, i: DelItem) => { (e.currentTarget as Element).closest('.ovm')?.removeAttribute('open'); void open(i); };
   const fold = $derived(items.length >= 3 || (!!extra && items.length > 0));
 </script>

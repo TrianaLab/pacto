@@ -41,6 +41,8 @@
   // (kit/acting.ts windowed) before it is written, as every decision does. No shell, no exec.
   import { untrack } from 'svelte';
   import { stillFailing } from '../../kit/validation.ts';
+  import { flowSteps } from '../../data/changeFlow.ts';
+  import { opPhaseSaid, opRunning, followOp } from '../../data/flows/outcome.ts';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Term from '../../kit/Term.svelte';
   import { openDialog, closeDialog, toast, ui } from '../../ui.svelte.ts';
@@ -420,7 +422,11 @@
           window.dispatchEvent(new CustomEvent(OP_WRITTEN, { detail: { name: n, type: o[0] } }));
           // who asked never decides it (OwnChange): it waits in the To decide of someone else in the team asked
           const asked = teamsOf(r.operation?.status?.plan?.floor?.owners, r.operation?.status?.question ?? '');
-          toast(`${what(o)} in ${where} ${ph === 'Held' ? `waits until ${approvalLine(asked, { agent })}` : ph === 'Concluded' || ph === 'Running' || ph === 'Verifying' ? 'is running' : 'is requested'}. Open its record.`, { href: ph === 'Held' ? decisionHref(r.operation?.metadata?.namespace ?? ns, n) : objectAuditHref(svc, { env: at || env }), ms: 8000 }); // R10-09: an operation that runs is read in the Audit log, by its object and environment
+          // R11-26 (RC50): the toast says the phase the record holds (data/flows/outcome.ts opPhaseSaid), and a running one
+          // follows the record, so it never says running once the operation is done
+          const opNs = r.operation?.metadata?.namespace ?? ns, rec = objectAuditHref(svc, { env: at || env });
+          toast(`${what(o)} in ${where} ${ph === 'Held' ? `waits until ${approvalLine(asked, { agent })}` : opPhaseSaid(ph)}. Open its record.`, { href: ph === 'Held' ? decisionHref(opNs, n) : rec, ms: 8000 }); // R10-09: an operation that runs is read in the Audit log, by its object and environment
+          if (opRunning(ph)) void followOp(opNs, n, (p) => { toast(`${what(o)} in ${where} ${opPhaseSaid(p)}. Open its record.`, { href: rec, ms: 8000 }); window.dispatchEvent(new Event('pacto:refresh')); });
         },
         // R8-15 (RC51): a request the same as one still waiting links to it, never a dead end
         fail: (e) => { const href = (e as { href?: string }).href; toast(`Not proposed: ${whyText(e)}`, href ? { href, ms: 10_000 } : 6000); },
@@ -431,7 +437,10 @@
 
 {#snippet ferr(k: string)}{#if err[k]}<p class="ferr" data-code={k === 'pitr' ? 'ParameterOutOfRange' : 'ParameterRequired'}>{err[k]}</p>{/if}{/snippet}
 {#snippet dlg()}{#if op}
+  <!-- R11-26 (RC50): an operation draws the one stepper every change draws (data/changeFlow.ts flowSteps): Edit while its
+       fields wait, Review and publish once its plan reads back; Result is its toast and record, which follow the record -->
   <h2 tabindex="-1">{#if box}{titleOf(op).replace(/ \(.*$/, '')} <span class="more">({[svc, at].filter(Boolean).join(', ')})</span>{:else}{op[1]} <span class="more">{svc}{at ? ` in ${at}` : ''}</span>{/if}</h2><p>{op[2]}.</p>
+  <ol class="del-steps cf-steps" aria-label="Change">{#each flowSteps() as s, i (s)}<li aria-current={i === (plan ? 1 : 0) ? 'step' : undefined}>{s}</li>{/each}</ol>
   <dl class="kv"><dt>impact</dt><dd>{impact(op)}</dd><dt>who approves</dt><dd data-op-approver>{policy(op)}{#if !ap && asks(op) && teams.length && level !== 'observe'}<Approvers {teams} {me} />{/if}</dd><dt>how it runs</dt><dd>{level === 'observe' ? 'Pacto shows the command and the prompt here; it runs nothing' : runs(op) ? op[0] === 'rollback' ? 'Pacto checks the undo of the change the Stage runs now, then sends it as you' : 'Pacto checks it on the Stage first, then sends it as you' : undo ? `no rollback here: ${undo.why}` : looked ? 'it undoes the change the Stage runs, and Pacto read no change to undo here' : 'reading…'}</dd>
     {#if runs(op) || op[0] === 'rollback'}<dt>Stage</dt><dd>{#if stage}<span class="mono">{stage.namespace}/{stage.stage}</span>{:else if looked && others.length}<label>{env ? `Pacto sees no Stage of ${svc} in ${env}; pick one of its Stages` : `Choose where it acts: Pacto never picks an environment for you`} <select data-opf="stage" onchange={(e) => { const r = others[+e.currentTarget.value]; if (r) { stage = { namespace: r.namespace, stage: r.stage }; at = r.environment; plan = null; delete err.stage; if (box && op) readBox(op, r.environment); } }}><option value="" selected>choose a Stage</option>{#each others as r, i (r.namespace + '/' + r.stage)}<option value={i}>{r.environment}: {r.namespace}/{r.stage}</option>{/each}</select></label>{:else if looked}Pacto sees no Stage of {svc} in {env}: unknown, not absent. Nothing can be planned here.{:else}reading…{/if}{@render ferr('stage')}{@render ferr('undoes')}</dd>{/if}
     <dt>recorded</dt><dd>the signed operation record of the Stage, in the Audit log</dd></dl>

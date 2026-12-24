@@ -17,7 +17,7 @@
   import Act from './Act.svelte';
   import { lineDiff } from './lineDiff.ts';
   import { isChanging, type createBlockFlow } from '../data/blockFlow.svelte.ts';
-  import { resultOf, verbOf, whoPublishes, publishLabel, planFiles, VIEW_ONLY_WHY, changeCount } from '../data/changeFlow.ts';
+  import { resultOf, verbOf, whoPublishes, publishLabel, planFiles, VIEW_ONLY_WHY, changeCount, flowSteps } from '../data/changeFlow.ts';
   import { refusalLine } from '../data/refusal.ts';
   import { envParts } from '../data/prereq.ts';
   import { actor } from '../../lib/session.svelte.ts';
@@ -150,7 +150,7 @@
 
 <!-- steps false: a flow that is one part of a larger form (the new environment form, U32) draws no stepper of its own;
      its review opens in the drawer -->
-{#if steps}<ol class="del-steps cf-steps" aria-label="Change">{#each commit ? ['Edit', rev] : ['Edit', rev, 'Result'] as s, i (s)}<li aria-current={i === step ? 'step' : undefined}>{s}</li>{/each}</ol>{/if}
+{#if steps}<ol class="del-steps cf-steps" aria-label="Change">{#each flowSteps(!!commit) as s, i (s)}<li aria-current={i === step ? 'step' : undefined}>{s}</li>{/each}</ol>{/if}
 {#if res && flow.proposed}
   <div class="cf-result" role="status" data-cf-result="Proposed"><p class="callout ok"><span class="g g-ok" aria-hidden="true">✓</span> {proposedSaid({ team: flow.proposed }, flow.joined)}</p>
     <!-- R6-12: the draft is listed where the one draft rule (data/api/drafts.ts draftHref) lists drafts of its kind, so the

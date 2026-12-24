@@ -20,3 +20,27 @@ describe('recordedOutcome', () => {
   it('nobody decided: null', () => { expect(recordedOutcome([])).toBeNull(); expect(recordedOutcome(null)).toBeNull(); });
   it('reasonSaid', () => { expect(reasonSaid(' x ')).toBe('Reason: x'); expect(reasonSaid('')).toBe('No reason given'); });
 });
+
+import { opPhaseSaid, followOp } from './outcome.ts';
+import { api } from '../../../lib/api.ts';
+import { vi } from 'vitest';
+// R11-26 (RC50): an operation's toast says the phase its record holds, and a running one follows the record
+describe('opPhaseSaid and followOp (R11-26)', () => {
+  it('says each phase in one set of words: Concluded is done, never running', () => {
+    expect(opPhaseSaid('Concluded')).toBe('is done');
+    expect(opPhaseSaid('Running')).toBe('is running');
+    expect(opPhaseSaid('Verifying')).toBe('is running');
+    expect(opPhaseSaid('Held')).toMatch(/waits/);
+    expect(opPhaseSaid('Failed')).toMatch(/failed/);
+    expect(opPhaseSaid(undefined)).toBe('is requested');
+  });
+  it('follows a running operation until its record says done, then says it once', async () => {
+    const phases = ['Running', 'Concluded'];
+    const read = vi.spyOn(api, 'deliveryOperation').mockImplementation(async () => ({ operation: { status: { phase: phases.shift() ?? 'Concluded' } } }) as never);
+    const said: string[] = [];
+    await followOp('payments', 'op-1', (p) => said.push(opPhaseSaid(p)), 0, 5);
+    expect(said).toEqual(['is done']);
+    expect(read).toHaveBeenCalledTimes(2);
+    read.mockRestore();
+  });
+});
