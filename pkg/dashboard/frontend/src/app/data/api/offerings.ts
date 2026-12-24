@@ -13,6 +13,7 @@ import type { CodeFile, CodeSpec } from '../../ui.svelte.ts';
 import { srcKind, complianceTone, fmt, andList, plural } from '../../kit/kit.ts';
 import { PLATFORM } from '../../../lib/session.svelte.ts';
 import { ownTeam } from '../../kit/scope.ts';
+import { envName } from '../envName.svelte.ts';
 import type { JsonSchema, Refusal } from '../../kit/SchemaForm.svelte';
 import type { Iface } from './canonical.ts';
 
@@ -299,7 +300,11 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
 
 // Where an offering works, in one wording for its card and its page: its bindings first (a default adapter serves every
 // environment), then the environments where it was seen available; 'unknown' when neither is read.
-export function worksIn(o: Pick<Off, 'bound' | 'envs' | 'envsPartial'>): string {
+export function worksIn(o0: Pick<Off, 'bound' | 'envs' | 'envsPartial'>): string {
+  // R11-04 (RC06): every environment once, in the platform map's name (a target's staging and the map's stage are one), so
+  // Works in never repeats an environment nor names one the rest of the page does not
+  const one = (xs: readonly string[]) => [...new Set(xs.map((e) => (e ? envName(e) : e)))];
+  const o = { ...o0, envs: o0.envs ? one(o0.envs) : o0.envs, bound: o0.bound ? { ...o0.bound, envs: one(o0.bound.envs ?? []), failing: one(o0.bound.failing ?? []), unknown: one(o0.bound.unknown ?? []) } : o0.bound };
   // each environment's conformance is its adapter's, read through the resolved status (round 3 W06, RC06): a failed test
   // is said where resources still run there, and a test Pacto cannot read is said as unknown, never as proven
   const fail = o.bound?.failing ?? [], named = fail.filter(Boolean), unk = (o.bound?.unknown ?? []).filter((e) => !fail.includes(e));

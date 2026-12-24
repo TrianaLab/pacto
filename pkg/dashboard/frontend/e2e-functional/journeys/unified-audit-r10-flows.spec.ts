@@ -52,7 +52,7 @@ test.describe('UC-ENVIRONMENTS', () => {
     await view(page).locator('[data-mins="test>prod|1"]').click();
     await expect(view(page).locator('[data-envc-life]')).toHaveCount(2);
     await view(page).locator('[data-envc-life="temporary"]').check();
-    await expect(view(page).locator('[data-envc-where]'), 'Temporary never hides Where on the path').toBeVisible();
+    await expect(view(page).locator('.envcr .fld', { hasText: 'Where on the path' }), 'Temporary never hides Where on the path').toBeVisible();
     await view(page).locator('[data-envc-life="persistent"]').check();
     await view(page).locator('[data-envc-name]').fill('staging');
     await view(page).locator('[data-envc-use="staging"]').click();

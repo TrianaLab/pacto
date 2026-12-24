@@ -78,15 +78,17 @@ test.describe('cold test round 5, lane F', () => {
     await expect(dlg.locator('h2')).toContainText('Remove service');
     await expect(dlg, 'nobody uses it').toContainText('Nothing uses it.', { timeout: 15_000 });
     // r4 M14: the step shown is the step highlighted: the check is done, the next step is the button that asks (cold test 10 C19)
-    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Confirm');
+    // R11-26 (RC50): a removal draws the one stepper every change draws
+    await expect(dlg.locator('.del-steps li')).toHaveText(['Edit', 'Review and publish', 'Result']);
+    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Review and publish');
     await expect(dlg.locator('p, .callout').filter({ hasText: /NeedsPerson/ }), 'no raw code: each is worded from the catalog').toHaveCount(0);
     await dlg.locator('[data-act-del]').click();
     // a real Confirm step: nothing is removed until the person confirms
-    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Sign');
+    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Review and publish');
     await expect(dlg.locator('[data-del-confirm]')).toBeVisible();
     await publishes(page, dlg.locator('[data-del-confirm]'));
     // afterwards it ends on its Done step (cold test 11 C21), the consumer check still checked, and Continue lands on Home
-    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Done', { timeout: 20_000 });
+    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Result', { timeout: 20_000 });
     await expect(dlg).toContainText(`Removed ${NAME}`);
     await expect(dlg, 'the consumer check never flips back to checking').toContainText('Nothing uses it.');
     await dlg.locator('[data-del-continue]').click();

@@ -79,11 +79,6 @@
   const stagesOf = (id: string) => map?.rungs.find((r) => r.id === id)?.svcs ?? [];
   // a name taken by the environment Use it here offers reads as that offer, never as an error
   const err = $derived(chk.err && !(like && chk.err[0] === 'NameTaken') ? chk.err : null);
-  // one validation result (round 3 W04, RC05): the name first, then a temporary environment's fields, each reason naming
-  // its field; it drives Add to draft and the temporary flow's Review (ChangeFlow blocked), so the label never flips
-  // R8-24: once Use it here picked the existing environment, its taken name is the point, never a refusal of Put it here
-  const v = $derived(validation([['name', opts.uniqueName && !name.trim(), 'Give the environment a name.'], ['name', opts.uniqueName && !!chk.err, chk.err ? `Name: ${chk.err[1]}` : ''], ['sel', !using && !cluster && !off.trim() && !!sel.trim() && !selOf(sel), 'Use label=value, e.g. region=eu.'], ['tmp', !!tmpErr, tmpErr?.[1] ?? ''], ['place', !!bad, bad ? `${bad[1]}` : '']]));
-  const problems = $derived(v.reasons);
   function commit(x: EdDraft, focus: string) { edSave(x); onedit?.(x); location.hash = mFHref(focus); }
   // R11-28 (RC69): every change this form makes is tried on a copy of the draft as the person types, so a refusal (a loop
   // with another ladder, a step already there) shows beside Add to draft and disables it before anything enters the draft,
@@ -107,6 +102,11 @@
   }
   const attempt = $derived<Try | null>(life !== 'persistent' ? null : using ? tryUse(using) : tryAdd());
   const bad = $derived(attempt && 'bad' in attempt ? attempt.bad : null);
+  // one validation result (round 3 W04, RC05): the name first, then a temporary environment's fields, each reason naming
+  // its field; it drives Add to draft and the temporary flow's Review (ChangeFlow blocked), so the label never flips
+  // R8-24: once Use it here picked the existing environment, its taken name is the point, never a refusal of Put it here
+  const v = $derived(validation([['name', opts.uniqueName && !name.trim(), 'Give the environment a name.'], ['name', opts.uniqueName && !!chk.err, chk.err ? `Name: ${chk.err[1]}` : ''], ['sel', !using && !cluster && !off.trim() && !!sel.trim() && !selOf(sel), 'Use label=value, e.g. region=eu.'], ['tmp', !!tmpErr, tmpErr?.[1] ?? ''], ['place', !!bad, bad ? `${bad[1]}` : '']]));
+  const problems = $derived(v.reasons);
   // Use it here: the existing environment is picked to join the ladder at this place, its cluster and namespace as they
   // are; Add to draft (the one verb) puts it there once the try holds
   function useIt(id: string) {

@@ -314,3 +314,14 @@ describe('a request status read', () => {
     expect(await requestStatus('cache', 'orders')).toBeNull();
   });
 });
+
+// R11-04 (RC06): Works in names each environment once, in the platform map's name
+import { worksIn as wi } from './offerings.ts';
+import { knowPlatform as kp } from '../envName.svelte.ts';
+d6('Works in (R11-04)', () => {
+  i6('never repeats an environment, and names it as the platform map does', () => {
+    kp(['test', 'staging', 'production']);
+    e6(wi({ envs: ['prod', 'production', 'stage'], envsPartial: false } as never)).toBe('production · staging');
+    e6(wi({ envs: [], bound: { every: false, envs: ['production', 'prod'], failing: [], unknown: [] }, envsPartial: false } as never)).toBe('production');
+  });
+});
