@@ -8,7 +8,7 @@
   import { setTheme } from '../lib/theme.ts';
   import { bootParam } from './data/bootParam.ts';
   import { LEVEL_SAID, sharedMode } from './data/frame.svelte.ts';
-  import Waiting from './kit/Waiting.svelte';
+  import Waiting, { booting } from './kit/Waiting.svelte';
   import { ui, nav, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, nextAction, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { leaveAsk } from './router.ts';
@@ -147,10 +147,18 @@
   // the people a host that signs people in itself (the browser demo) offers to switch to: [id, name, who they are]
   // (the one people directory: the approvers a request names come from it too, data/approvalRule.ts). The menu shows
   // each one's role as a visible line (flow audit B7): the part of who they are before its first ';'
-  const people = hostPeople;
+  // R9-37 (RC74): the people and who the tab acts as are one session record, re-read whenever the menu opens and after
+  // the engine starts, recovers or switches person, so the menu never draws an empty Switch person over a list it has
+  let hostRead = $state(0);
+  $effect(() => {
+    const again = () => hostRead++;
+    for (const e of ['pacto:identity', 'pacto:recovered', 'pacto:refresh']) addEventListener(e, again);
+    return () => { for (const e of ['pacto:identity', 'pacto:recovered', 'pacto:refresh']) removeEventListener(e, again); };
+  });
+  const people = () => (void hostRead, void menuOpen, hostPeople());
   // the Data sources item names how many data sources did not answer, in its own label and its dot's title
   const srcDown = $derived(sources?.down ? `${sources.down === 1 ? 'one data source' : `${sources.down} data sources`} did not answer` : '');
-  const actingAs = () => (window as unknown as { __pactoAs?: string }).__pactoAs ?? '';
+  const actingAs = () => (void hostRead, void menuOpen, (window as unknown as { __pactoAs?: string }).__pactoAs ?? '');
   function setPerson(id: string) {
     menuOpen = false;
     const set = (window as unknown as { __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> }).__pactoSetPersona;
@@ -348,7 +356,8 @@
     <button class="who" id="user-btn" type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls="user-menu" aria-busy={user === undefined ? 'true' : undefined} aria-label={user === undefined ? 'Your menu: reading who you are' : user ? `Your menu: signed in as ${user.name}` : 'Your menu: nobody is signed in'} title={user ? `Signed in as ${user.email}` : 'Your menu'} onclick={() => (menuOpen = !menuOpen)}>{#if user === undefined}<i aria-hidden="true" class="who-sk"></i><span aria-hidden="true" class="who-sk"></span>{:else}<i aria-hidden="true" data-initial={user?.name ? user.name.slice(0, 1).toUpperCase() : undefined}>{#if !user?.name}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>{/if}</i><span>{user ? user.name : 'Menu'}</span>{/if}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     {#if menuOpen}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><div class="umenu" id="user-menu" role="menu" aria-label="Your menu" tabindex="-1" onkeydown={onmenukey}>
       {#if user}<a role="menuitem" href={personHref(user.email)} onclick={() => (menuOpen = false)}>Your profile <span class="more">{user.email}</span></a>{/if}
-      {#if people().length}<p class="umenu-h" id="um-sw">Switch person</p>{#each people() as [id, name, who] (id)}<button type="button" role="menuitem" data-person={id} aria-current={id === actingAs() ? 'true' : undefined} title={who} onclick={() => setPerson(id)}>{name}<span class="more um-role">{who}</span></button>{/each}
+      {#if people().length}<p class="umenu-h" id="um-sw">Switch person</p>{#each people() as [id, name, who] (id)}<button type="button" role="menuitem" data-person={id} aria-current={id === actingAs() ? 'true' : undefined} title={who} onclick={() => setPerson(id)}><span class="um-check" aria-hidden="true">{id === actingAs() ? '✓' : ''}</span>{name}<span class="more um-role">{who}</span></button>{/each}
+      {:else if booting()}<p class="umenu-h" id="um-sw">Switch person</p><p class="more um-wait" role="status">The people appear once Pacto has started in your browser.</p>
       {:else if user && sharedMode(session.data) && hostSignsIn()}<button type="button" role="menuitem" onclick={() => { menuOpen = false; signIn(location.hash); }}>Switch person</button>{/if}
       <button type="button" role="menuitem" id="theme" onclick={toggleTheme}>Switch to {theme === 'light' ? 'dark' : 'light'} theme</button>
       {#if level}<a role="menuitem" id="prof-level" href="#/settings?q=level" title="How much Pacto does: observe, govern or platform; change it in Settings" onclick={() => (menuOpen = false)}>Pacto mode: {level} <span class="more um-role">{LEVEL_SAID[level] ?? ''}</span></a>{/if}
