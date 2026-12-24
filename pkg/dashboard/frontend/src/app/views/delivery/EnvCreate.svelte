@@ -24,22 +24,25 @@
   type Edit = { service: string; name: string; expires?: string; owner?: string };
   let { map = null, draft = null, onedit, lid = '', at = -1, edit = null }: { map?: PlatformMap; draft?: EdDraft | null; onedit?: (x: EdDraft) => void; lid?: string; at?: number; edit?: Edit | null } = $props();
   // the lifetime, and a temporary environment's service, expiry (local time, read as the person's) and owner team
-  const local = (iso = '') => { const d = iso ? new Date(iso) : null; return d && !isNaN(+d) ? new Date(+d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : ''; };
+  const local = (iso = '') => { const d = iso ? new Date(iso) : null; return d && !isNaN(+d) ? new Date(+d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' ') : ''; };
   let life = $state<'persistent' | 'temporary'>(untrack(() => (edit ? 'temporary' : 'persistent')));
   let svc = $state(untrack(() => edit?.service ?? '')), exp = $state(untrack(() => local(edit?.expires))), team = $state(untrack(() => edit?.owner ?? ''));
   // the service and owner fields name what the fleet holds (EntityPick); ok is false while one names nothing Pacto reads
   let svcOk = $state(true), teamOk = $state(true);
-  const tmpErr = $derived<[string, string] | null>(life !== 'temporary' ? null : !svc.trim() ? ['ParameterRequired', 'Name the service that declares it.'] : !svcOk ? ['NotFound', `No service ${svc.trim()} is in the catalog.`] : !exp ? ['ParameterRequired', 'Pick when it expires.'] : +new Date(exp) <= Date.now() ? ['ParameterOutOfRange', 'Pick a moment in the future.'] : !teamOk ? ['NotFound', `No team ${team.trim()} is one Pacto reads.`]: team.trim() && !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(team.trim()) ? ['ParameterInvalid', 'A team name is lowercase letters, digits and dashes.'] : null);
+  // R9-36 (RC34): the expiry is typed as the dashboard writes a time (YYYY-MM-DD HH:MM on the reader's clock, localStamp),
+  // in the field and in every line that names it, never a browser-format picker beside another format
+  const expAt = $derived(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(exp.trim()) ? +new Date(exp.trim().replace(' ', 'T')) : NaN);
+  const tmpErr = $derived<[string, string] | null>(life !== 'temporary' ? null : !svc.trim() ? ['ParameterRequired', 'Name the service that declares it.'] : !svcOk ? ['NotFound', `No service ${svc.trim()} is in the catalog.`] : !exp.trim() ? ['ParameterRequired', 'Write when it expires.'] : Number.isNaN(expAt) ? ['ParameterInvalid', 'Write it as YYYY-MM-DD HH:MM, such as 2027-01-31 18:00.'] : expAt <= Date.now() ? ['ParameterOutOfRange', 'Pick a moment in the future.'] : !teamOk ? ['NotFound', `No team ${team.trim()} is one Pacto reads.`]: team.trim() && !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(team.trim()) ? ['ParameterInvalid', 'A team name is lowercase letters, digits and dashes.'] : null);
   const tName = $derived.by(() => edit?.name ?? name.trim());
   // R6-40: the result names the environment it made or changed, never only the service version that carries it
-  const doneSaid = $derived(edit ? `${tName} of ${svc.trim()} now expires ${exp.replace('T', ' ')}.` : `The temporary environment ${tName} of ${svc.trim()} is published, expiring ${exp.replace('T', ' ')}.`);
-  const iso = $derived(exp ? new Date(exp).toISOString().replace(/\.\d{3}Z$/, 'Z') : '');
+  const doneSaid = $derived(edit ? `${tName} of ${svc.trim()} now expires ${exp.trim()}.` : `The temporary environment ${tName} of ${svc.trim()} is published, expiring ${exp.trim()}.`);
+  const iso = $derived(Number.isNaN(expAt) ? '' : new Date(expAt).toISOString().replace(/\.\d{3}Z$/, 'Z'));
   const flow = createBlockFlow(() => (life !== 'temporary' || !v.ok ? [] : [{ kind: 'service', name: svc.trim(), edit: edit
     ? { set_environment_expires: [{ name: tName, expires: iso }] }
     : { add_environments: [{ name: tName, noFile: true, lifetime: 'temporary', expires: iso, ...(team.trim() ? { owner: { team: team.trim() } } : {}) }] } }]));
   // a sentence while the form is incomplete too, so Review names the missing field (blocked), never "Add or change something"
   // R7-23 (RC69): Review counts what was added: nothing typed yet adds nothing, so the button never reads (1) over an empty form
-  const sentences = $derived<Sentence[]>(life !== 'temporary' || (!edit && !svc.trim() && !exp) ? [] : [{ text: edit ? `${tName} of ${svc.trim()} expires ${exp.replace('T', ' ')} instead${edit.expires ? ` of ${local(edit.expires).replace('T', ' ')}` : ''}` : `${svc.trim()} declares the temporary environment ${tName}, expiring ${exp.replace('T', ' ')}${team.trim() ? `, owned by team ${team.trim()}` : ''}` }]);
+  const sentences = $derived<Sentence[]>(life !== 'temporary' || (!edit && !svc.trim() && !exp) ? [] : [{ text: edit ? `${tName} of ${svc.trim()} expires ${exp.trim()} instead${edit.expires ? ` of ${local(edit.expires)}` : ''}` : `${svc.trim()} declares the temporary environment ${tName}, expiring ${exp.trim()}${team.trim() ? `, owned by team ${team.trim()}` : ''}` }]);
   // R7-23 (RC69): one option set from every door: the position is a field of the form (a ladder's + fills it in), so
   // + New environment places it on a ladder too, never only the map's +
   let pick = $state(untrack(() => (lid ? `${lid}|${at}` : '')));
@@ -102,7 +105,7 @@
 
 {#snippet tmpFields()}
   <EntityPick kind="service" label="Service that declares it" bind:value={svc} bind:ok={svcOk} disabled={!!edit} hint="A temporary environment is a field of this service's contract." attrs={{ 'data-envc-svc': '1' }} oninput={() => flow.reset()} />
-  <label class="fld"><span>Expires</span><input type="datetime-local" data-envc-exp="1" bind:value={exp} oninput={() => flow.reset()}><small>Pacto removes what runs in it at this time, in your time zone.</small></label>
+  <label class="fld"><span>Expires</span><input type="text" inputmode="numeric" placeholder="YYYY-MM-DD HH:MM" autocomplete="off" spellcheck="false" data-envc-exp="1" bind:value={exp} oninput={() => flow.reset()}><small>Pacto removes what runs in it at this time, in your time zone.</small></label>
   <EntityPick kind="team" blank label="Owner team" bind:value={team} bind:ok={teamOk} disabled={!!edit} placeholder={edit ? 'the service owner' : 'leave empty for the service owner'} attrs={{ 'data-envc-owner': '1' }} oninput={() => flow.reset()} />
   {#if tmpErr && (svc || exp || edit)}<p class="ferr" role="alert" data-code={tmpErr[0]}>{tmpErr[1]}</p>{/if}
 {/snippet}
