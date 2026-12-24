@@ -75,7 +75,7 @@ it('no view or drawing outside data/ reads a revision\'s raw state', () => {
   expect(bad).toEqual([]);
 });
 
-// R9-04 (RC06): the shell's views read these words here, never infer them (facts.allow.shell.ts is empty)
+// R9-04 (RC06): the shell's views read these words here, never infer them (no file is excused: facts.arch.test.ts)
 import { knownTone, previewSaid, fieldState, cannotSignWhy } from './status.ts';
 it('says a rung, a preview, a field and a signing in one set of words', () => {
   expect([knownTone(true), knownTone(false), knownTone(null)]).toEqual(['ok', 'unknown', 'unknown']);

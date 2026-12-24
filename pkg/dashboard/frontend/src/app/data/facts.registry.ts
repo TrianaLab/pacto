@@ -134,6 +134,7 @@ export const REGISTRY = {
   'drawing.rest': { held: true, unit: 'node', scope: 'object', read: 'fleet/map/focus', what: 'nodes a focus drawing folds past the ones it draws' },
   'todo.done': { unit: 'record', scope: 'person', read: 'audit', what: 'records of what was done today' },
   'table.rows': { held: true, unit: 'row', scope: 'view', read: 'fleet/entities', what: 'rows the fine-search table holds' },
+  'map.services': { unit: 'service', scope: 'view', read: 'fleet/map', what: 'services the fleet map draws in this view (its fine search pages them)' },
   'map.rows': { unit: 'row', scope: 'view', read: 'fleet/map', what: 'rows the fleet table lists, the server\'s total when it pages' },
   'offering.consumers': { unit: 'service', scope: 'object', read: 'fleet/entities/offering', what: 'services that use one offering' },
   'catalog.starters': { unit: 'offering', scope: 'fleet', read: 'block/list?source=catalogs', what: 'starter offerings The catalog has not added yet' },

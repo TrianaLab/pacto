@@ -18,4 +18,4 @@
   $effect(() => { if (open) opened.add(key); else opened.delete(key); });
 </script>
 
-<details class="tv" bind:open><summary><span class="tv-ic" aria-hidden="true">⌕</span>Search / table view <span {...figAttrs('table.rows')} class="more">{typeof n === 'number' ? plural(n, 'row') : n}</span></summary><div class="tv-body">{@render children()}</div></details>
+<details class="tv" bind:open><summary><span class="tv-ic" aria-hidden="true">⌕</span>Search / table view <span {...figAttrs('table.rows', key)} class="more">{typeof n === 'number' ? plural(n, 'row') : n}</span></summary><div class="tv-body">{@render children()}</div></details>
