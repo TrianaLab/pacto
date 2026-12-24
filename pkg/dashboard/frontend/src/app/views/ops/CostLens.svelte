@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Empty from '../../kit/Empty.svelte';
   import { sumOf, listSaid, costSourceRead } from '../../data/ax/figures.ts';
   import { COST_BY, costBy, type Cost, keyName } from '../../data/ax/reads.ts';
   // costLens(): who spends what, one group per currency, from the OpenCost sources (fleet-cost). Pacto never
@@ -40,10 +41,10 @@
 <!-- R5-13 (RC60): a read that failed says so with Try again; it never claims Pacto reads no OpenCost source -->
 {#if cost === null}<LoadError f={failureOf(new Error('Pacto could not read the cost, so who spends what is unknown'))} retry={() => window.dispatchEvent(new CustomEvent('pacto:refresh', { detail: { host: true } }))} data-cost-failed="1" />
 {:else if !(cost.sources ?? []).length}
-  <div class="empty" role="status"><b>Cost is unknown</b>This Pacto reads no OpenCost source, so it shows no cost figure, never 0. Connect OpenCost as a data source and this lens shows who spends what, in the currency each source reports. <a href="#/sources/connect?step=1">Connect a data source</a></div>
+  <Empty title="Cost is unknown" why="This Pacto reads no OpenCost source, so it shows no cost figure, never 0. Connect OpenCost as a data source and this lens shows who spends what, in the currency each source reports." act={{ label: 'Connect a data source', href: '#/sources/connect?step=1' }} />
 {:else if !curs.length}
   <!-- the sources answered and report no spend for the teams shown: none read, which is not unknown -->
-  <div class="empty" role="status"><b>No spend reported for {own.join(', ') || 'what you show'}</b>The OpenCost sources Pacto reads ({(cost.sources ?? []).map((s) => s.id.replace(/^opencost:/, '')).join(' and ')}) report no spend for {own.join(', ') || 'it'} over the last {win}. <a href={withQ(pathOf(), { show: 'all' })}>Show everything</a></div>
+  <Empty title="No spend reported for" name={own.join(', ') || 'what you show'} why="The OpenCost sources Pacto reads ({(cost.sources ?? []).map((s) => s.id.replace(/^opencost:/, '')).join(' and ')}) report no spend for {own.join(', ') || 'it'} over the last {win}." act={{ label: 'Show everything', href: withQ(pathOf(), { show: 'all' }) }} />
 {:else}
   <div class="kpis">
     <div class="kpi"><div class="l">Allocated in the clusters</div><div class="v cost-v">{#each G as g, i (g.cur)}{#if i}<br />{/if}<span data-cur={g.cur}>{money(g.tot, g.cur)}</span>{/each}</div><div class="s">last {win} · {G.length > 1 ? 'one figure per currency, never summed · ' : ''}from OpenCost · as of {asOf}</div></div>

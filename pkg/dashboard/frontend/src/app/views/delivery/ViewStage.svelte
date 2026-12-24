@@ -47,7 +47,7 @@
   import { envHref, PATH_HREF } from './delivery.ts';
   import { gateName } from '../../kit/vocab.ts';
   import { attention, att } from '../../data/attention.svelte.ts';
-  import { stepChecks, waitOf } from '../../data/ax/gates.ts';
+  import { stepChecks, waitOf, stepHold, holdSaid } from '../../data/ax/gates.ts';
   import { canAct } from '../../data/facts.ts';
   import WhoCan from '../../kit/WhoCan.svelte';
   import type { ServiceModel } from '../../data/api/entity.ts';
@@ -94,6 +94,7 @@
   // a change waiting here for a person always waits for that person, whatever the gates say (flow audit B4)
   // a freeze holds every promotion until a person unfreezes the Stage (unified audit round 1, U11, RC10: holds count as
   // blocking), and a gate nothing runs yet holds nothing
+  const H = $derived(stepHold(S));
   const rel = $derived(stageRelease({ stage: !!S.found, frozen: S.frozen, paused: !!S.paused }));
   const nextSaid = $derived(nextPromotionSaid(gates, { frozen: !!S.frozen, decision: !!dec, paused: S.paused }));
   const whoSaid = $derived(whoApprovesSaid(gates, S.env));
@@ -112,11 +113,11 @@
 {#if held.length}<p class="more" data-stexc>Waiting on {#each held as id, i (id)}{i ? ', ' : ''}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception">{id}</a>{/each}: open the advisory to add an exception or plan the upgrade.</p>{/if}
 <!-- round 3 W14/W21 (RC10, RC11): a hold names what holds the Stage and its release from stageRelease, the rule the
      dialog's operation row reads (stageOps), never "waits for a person" -->
-{#if rel}<p class="callout warn" role="status" data-st-hold={S.paused ? 'paused' : 'frozen'}>{#if S.paused}Paused: {S.paused.replace(/[.\s]+$/, '')}. Nothing applies here until Pacto reads the Stage again; no person decides it.{:else}{S.frozenWhy ? holdWhy(S.frozenWhy).replace(/^frozen/i, 'Frozen').replace(/[.\s]+$/, '') : 'Frozen'}. Nothing promotes into {S.env} until a person unfreezes it.{/if} {#if rel.op && unfreeze.allowed}<button type="button" class="linkb" data-st-unfreeze onclick={() => ops?.openOp(rel.op!)}>{rel.label}</button>{:else if rel.href && !rel.op}<a href={rel.href} data-st-release>{rel.label}</a>{/if}</p>
+{#if rel}<p class="callout warn" role="status" data-st-hold={H.kind}>{holdSaid(H, S.env, holdWhy)} {#if rel.op && unfreeze.allowed}<button type="button" class="linkb" data-st-unfreeze onclick={() => ops?.openOp(rel.op!)}>{rel.label}</button>{:else if rel.href && !rel.op}<a href={rel.href} data-st-release>{rel.label}</a>{/if}</p>
 <!-- R6-01 (RC02): who may not unfreeze reads who can, once, outside the hold's sentence, with a working ask -->
 {#if rel.op && !unfreeze.allowed}<p class="more" data-st-unfreeze-denied>{unfreeze.why} {#if unfreeze.who}<WhoCan owner={unfreeze.who} what="unfreeze {S.svc}" />{/if}</p>{/if}{/if}
 
-{#if dec && !S.paused && !S.frozen}<p class="more" data-st-waits>{dec.ver} waits here for a person{dec.why ? `: ${dec.why}` : ''}</p>{/if}
+{#if dec && !H.kind}<p class="more" data-st-waits>{dec.ver} waits here for a person{dec.why ? `: ${dec.why}` : ''}</p>{/if}
 {#if svc}<SvcLadder m={svc} here={S.env} />{/if}
 <p class="more" data-next>{nextSaid}</p>
 {#if S.completeness && S.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {S.completeness}. A target missing here is unknown, not absent.</p>{/if}

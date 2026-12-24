@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Empty from '../../kit/Empty.svelte';
   import Calm from '../../kit/Calm.svelte';
   import { human, humanText } from '../../kit/human.ts';
   import { actorWord } from '../../../lib/format.ts';
@@ -110,7 +111,7 @@
 <Strip4 name={m.name} status={m.status} />
 {#if m.digest || m.prov.sig?.signer || m.pactoVersion}<Fold title="Details" summary={m.prov.sig?.signer ? `signed by ${actorWord(m.prov.sig.signer)}` : m.digest ? 'digest' : 'contract format'}><dl class="kvg">{#if m.pactoVersion}<dt>contract format</dt><dd>Pacto {m.pactoVersion}</dd>{/if}{#if m.digest}<dt>digest</dt><dd><Copyable full={m.digest} /></dd>{/if}{#if m.prov.sig?.signer}<dt>signer</dt><dd><Copyable full={m.prov.sig.signer} /></dd>{/if}</dl></Fold>{/if}
 {#if !m.valid && errs.length}<div class="banner err"><Sw status="err" word="invalid" /> {plural(countOf(errs), 'error')}. <a href="{withQ(pathOf(), { vfp: '' })}#c-validation">First finding: {errs[0].message}</a></div>{/if}
-{#if m.cmp}<AggDiff name={m.name} cmp={m.cmp} page={pageParam('page', Infinity, p)} />{:else if m.cmpErr}<div class="empty" role="alert"><b>Pacto could not compare {m.cmpErr.a} with {m.cmpErr.b}</b>{humanText(m.cmpErr.why)}. Pick two versions from the history below, or type one in Compare two revisions.</div>{/if}
+{#if m.cmp}<AggDiff name={m.name} cmp={m.cmp} page={pageParam('page', Infinity, p)} />{:else if m.cmpErr}<Empty title="Pacto could not compare {m.cmpErr.a} with {m.cmpErr.b}" why="{humanText(m.cmpErr.why)}. Pick two versions from the history below, or type one in Compare two revisions." />{/if}
 <Fig question="What does {m.name} {m.version} offer, and what does it need?" {answer}>
   <Focus {spec} />
   {#snippet aside()}<ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={s === 'missing' && k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span><a href="#{SEC[k] ?? 'c-fields'}">{secName(k)}</a> <span class="more">{s}</span></li>{/each}</ul><p class="more">{declared} of {plural(countOf(m.completeness), 'section')} declared. Completeness counts what the contract declares; whether readiness passes is part of Contract valid above.</p>{/snippet}

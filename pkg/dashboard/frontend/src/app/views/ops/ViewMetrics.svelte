@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Empty from '../../kit/Empty.svelte';
   import { sumOf } from '../../data/ax/figures.ts';
   import { windowWords, windowOf, windowSince } from '../../data/ax/reads.ts';
   // viewMetrics() with its postRender reframe (delivery outcomes first, the coverage charts in #m-fold), on
@@ -106,7 +107,7 @@
   <PageHeader title="Metrics" n="Is shipping getting faster and safer?" asOf={stats?.asOf} tabs={{ items: TABS, cur: 'speed' }}>{#snippet mid()}<ShowChip {teams} row={false} />{/snippet}</PageHeader>
   {@render winBar()}
   {#if !stats}
-    <div class="empty" role="status"><b>Metrics are unknown</b>This Pacto reads no run records repository. Set <span class="mono">--stats-registry</span> and every figure here comes from the records your CI signs.</div>
+    <Empty title="Metrics are unknown" why="This Pacto reads no run records repository. Set --stats-registry and every figure here comes from the records your CI signs." act={{ label: 'See the data sources', href: '#/sources' }} />
   {:else}
     <!-- Speed and safety (maintainer, 2026-12-14): three key figures, then every chart in a two-column grid, none folded -->
     <div class="kpis met-kpis">

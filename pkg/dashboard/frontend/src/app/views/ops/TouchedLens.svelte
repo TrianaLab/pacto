@@ -29,7 +29,7 @@
 </script>
 
 {#if page === undefined}<p class="more" role="status" aria-busy="true">Pacto is reading the objects it touches…</p>
-{:else if page === null}<div class="empty" role="status"><b>What Pacto touches is unknown</b>Pacto could not read it: {err}.</div>
+{:else if page === null}<Empty title="What Pacto touches is unknown" why="Pacto could not read it: {err}." />
 {:else}
   <Fig question="How does Pacto relate to each object?" answer="Pacto writes labels only on what it manages or owns." key={false}>
     <div class="tb-bar" role="img" aria-label={REL.map(([k, l]) => `${l} ${n[k]}`).join(', ')}>{#each REL as [k, l] (k)}<span class="tb-s r-{k}" style="flex:{Math.max(n[k], O.length / 60)}" title="{l}: {fmt(n[k])}"></span>{/each}</div>

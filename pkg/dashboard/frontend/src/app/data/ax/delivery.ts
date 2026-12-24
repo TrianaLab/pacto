@@ -28,3 +28,10 @@ export function laddersSaid(shown: number, total: number | null, scoped: boolean
   const narrowed = total != null && scoped && shown < total;
   return { narrowed, said: narrowed ? `${shown} of ${total}, the ones your team follows` : plural(shown, 'ladder') };
 }
+
+// decidable: a change a person decides now (Approve or Reject): asked to hold for a person and not held by anything else
+export const decidable = (n: { held?: boolean | null; acts: readonly (readonly [string, ...unknown[]])[] }) => !n.held && n.acts.some(([a]) => a.startsWith('hold:'));
+// pactoStageSaid: one of Pacto's own Stages as its switch reads it: verified (ok) or not verified yet (unknown)
+export const pactoStageSaid = (s: { verified?: boolean; version?: string }) => ({ status: s.verified ? 'ok' : 'unknown', word: `${s.version || 'version unknown'} ${s.verified ? 'verified' : 'not verified yet'}` });
+// traceTone: the published station's tone: unsigned versions warn, unknown ones are unknown, else ok
+export const traceTone = (c: { unsigned: number; unknown: number }) => (c.unsigned ? 'warn' : c.unknown ? 'unknown' : 'ok');
