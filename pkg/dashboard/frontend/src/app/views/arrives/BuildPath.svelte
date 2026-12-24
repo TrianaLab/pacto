@@ -1,6 +1,7 @@
 <script lang="ts">
   import Empty from '../../kit/Empty.svelte';
   import { figAttrs } from '../../data/figures.ts';
+  import { keepForm } from '../../kit/keep.ts';
   import { EMPTY, availNone } from '../../data/flows/words.ts';
   import { listOf, fact } from '../../data/facts.registry.ts';
   import { ladderCode } from '../delivery/delivery.ts';
@@ -107,7 +108,7 @@
   {#snippet station(r: Rung, ls: Ladder[])}<button type="button" class="mt-sb" data-mst={r.id}><b>{r.name}</b><span class="more"><span {...figAttrs('environment.ladders', r.id)}>{plural(listOf(ls).total, 'ladder')}</span> · <span {...figAttrs('environment.stages', r.id)}>{plural(listOf(r.svcs).total ?? 0, 'Stage')}</span></span></button>{/snippet}
   {#snippet marker(l: Ladder, k: number, a: string, b: string, pos: string, first: boolean, mseg: string)}{@const gs = gatesAt(l, a, b)}{@const cc = checkCount(gs)}{@const i = l.path.indexOf(b)}<span class="mt-gate mt-pair l{k % 6}" data-mseg={mseg} data-edge="{a}>{b}" style={pos}>{#if !actor().agent}<a class="ld-plus" href={mFHref(`ins:${l.id}:${i}`)} data-mins="{l.id}|{i}" title="Add an environment between {nmOf(a)} and {nmOf(b)} on {l.name}"><span aria-hidden="true">+</span><span class="visually-hidden">Add an environment between {nmOf(a)} and {nmOf(b)} on {l.name}</span></a>{/if}<a class="mt-dia" href={mFHref(`env:${b}/gate:${l.id}:${a}>${b}`)} data-mgate="{l.id}:{a}>{b}" title="{l.name}: {cc.said} from {nmOf(a)} to {nmOf(b)}"><span aria-hidden="true" data-mplat={cc.platform} data-msvc={cc.services}>{diamonds(cc)}</span><span class="visually-hidden">{cc.said} on {l.name}, {nmOf(a)} to {nmOf(b)}</span></a></span>{/snippet}
   {#snippet card(f: NonNullable<typeof F>)}{@const r = f.env ? M!.rungs.find((x) => x.id === f.env) : null}{@const l = f.ladder ? M!.ladders.find((x) => x.id === f.ladder) : null}{@const gseg = f.gate ? gateSeg(f.gate) : null}{@const gb = f.a.startsWith('gb:') ? map!.gates.find((x) => x.type === f.a.slice(3)) : null}
-    <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(f))} data-mup="1" aria-label="Back to the map">← Map</a>
+    <section class="mt-card" aria-labelledby="mtc-h" use:keepForm={{ within: '.metro', close: '[data-mup]' }}><a class="btn sm mt-close" href={mFHref(mUp(f))} data-mup="1" aria-label="Back to the map">← Map</a>
     {#if f.a.startsWith('ins:')}{@const ins = insOf(f.a)}<EnvCreate {map} draft={d} {onedit} lid={ins.lid} at={ins.at} />
     {:else if f.a === 'new:env'}<EnvCreate {map} draft={d} {onedit} />
     {:else if f.a === 'new:gate'}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Add a gate: pick the step it guards</h3><p class="more">A gate is a check a version passes before it enters the next environment. Open a step, then Add a gate there.</p>{#if M!.ladders.some((x) => x.path.length > 1)}<ul class="rows" data-new-gate>{#each M!.ladders as l (l.id)}{#each l.path.slice(1) as b, i (b)}<li><a class="t1" href={mFHref(`env:${b}/gate:${l.id}:${l.path[i]}>${b}`)} data-new-gate-step="{l.id}|{l.path[i]}>{b}">{nmOf(l.path[i])} → {nmOf(b)}</a><span class="s">{l.name} · {plural(gatesAt(l, l.path[i], b).length, 'gate')}</span></li>{/each}{/each}</ul>{:else}<Empty title={EMPTY.steps.title} why={EMPTY.steps.why} act={{ label: 'New environment', href: mFHref('new:env') }} />{/if}

@@ -34,3 +34,33 @@ export function keptFold(node: HTMLDetailsElement, o: { key: string; open?: bool
   node.addEventListener('toggle', toggled);
   return { update: (n: { key: string; open?: boolean }) => { cur = n; if (n.open) node.open = true; }, destroy: () => node.removeEventListener('toggle', toggled) };
 }
+
+// R11-14 (RC83): a form with input never closes silently. use:keepForm on a panel or card that a click outside it or Esc
+// closes: once the person typed or picked anything in it (an input or change event inside), a click that leaves it (a link,
+// or anything in the drawing it sits on) and an Esc ask first; Cancel keeps the panel open with every value. An Esc an
+// open popup (a listbox, an expanded combobox) receives is the popup's own and is never taken. A move to another address
+// (a commit, Back) starts clean. keep.test.ts drives it; views/arrives/keepForm.arch.test.ts fails a panel that closes on
+// Esc or an outside click and holds a form without it.
+export const DISCARD_ASK = 'Discard what you typed in this form? Cancel keeps it open with your values.';
+// within: the drawing the panel sits on (a click anywhere in it leaves the panel); close: the panel's own close controls
+export function keepForm(node: HTMLElement, o: { within?: string; close?: string } = {}) {
+  let dirty = false;
+  const ask = () => { if (!dirty) return true; const ok = window.confirm(DISCARD_ASK); if (ok) dirty = false; return ok; };
+  const typed = () => { dirty = true; };
+  const clean = () => { dirty = false; };
+  const area = () => (o.within ? node.closest(o.within) : null);
+  const click = (e: MouseEvent) => {
+    const t = e.target as Element | null;
+    if (!dirty || !t || (node.contains(t) && !(o.close && t.closest?.(o.close))) || !(t.closest?.('a[href]') || area()?.contains(t))) return;
+    if (!ask()) { e.preventDefault(); e.stopPropagation(); }
+  };
+  const key = (e: KeyboardEvent) => {
+    const t = e.target as Element | null;
+    if (e.key !== 'Escape' || !dirty || t?.closest?.('[aria-expanded="true"], [role="listbox"], .ovm[open], #dlg-root .dlg')) return;
+    if (!ask()) { e.preventDefault(); e.stopPropagation(); }
+  };
+  node.addEventListener('input', typed); node.addEventListener('change', typed);
+  document.addEventListener('click', click, true); document.addEventListener('keydown', key, true);
+  window.addEventListener('hashchange', clean);
+  return { destroy() { node.removeEventListener('input', typed); node.removeEventListener('change', typed); document.removeEventListener('click', click, true); document.removeEventListener('keydown', key, true); window.removeEventListener('hashchange', clean); } };
+}

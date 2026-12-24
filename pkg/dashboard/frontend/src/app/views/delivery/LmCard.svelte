@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { keepForm } from '../../kit/keep.ts'; // R11-14 (RC83): a filled card never closes silently
   // The zoomed environment or ladder, unscaled over the map: the one environment panel or the one ladder panel, its live
   // state open first.
   import EnvPanel from './EnvPanel.svelte';
@@ -10,4 +11,4 @@
   const l = $derived(F.ladder ? X.ladders.find((x) => x.id === F.ladder) : undefined);
 </script>
 
-{#if r || l}<section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(F))} data-mup="1" aria-label="Back to the map">← Map</a>{#if r}<EnvPanel {X} id={r.id} card {ongate} {ontok} ro />{:else if l}<LadderPanel {X} id={l.id} place="card" {ongate} {ontok} ro />{/if}</section>{/if}
+{#if r || l}<section class="mt-card" aria-labelledby="mtc-h" use:keepForm={{ within: '.metro', close: '[data-mup]' }}><a class="btn sm mt-close" href={mFHref(mUp(F))} data-mup="1" aria-label="Back to the map">← Map</a>{#if r}<EnvPanel {X} id={r.id} card {ongate} {ontok} ro />{:else if l}<LadderPanel {X} id={l.id} place="card" {ongate} {ontok} ro />{/if}</section>{/if}
