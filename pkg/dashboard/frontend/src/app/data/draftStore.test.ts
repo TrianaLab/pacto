@@ -207,6 +207,7 @@ describe('R8-06: a draft is its object\'s, its base\'s and its fleet\'s (RC46)',
     // another fleet (the demo's scale fleet) never reads it, so it is never replayed onto that fleet's objects
     at('?scale=1000');
     expect(drafts.fleetId()).toBe('scale=1000');
+    expect(drafts.fleetId({ search: '?live=0', hash: '#/' }), 'a paused page reads the same fleet').toBe('');
     expect(drafts.read(kind, name), 'refused on another fleet').toBeNull();
     expect(drafts.all(), 'not listed on another fleet').toEqual([]);
     expect(drafts.onObject(t), 'its object on another fleet shows none').toEqual([]);

@@ -16,10 +16,10 @@ export type Target = { kind: string; name: string };
 export type DraftRec<T> = { kind: string; name: string; target: Target; rev: string; base: T | null; value: T; asked: T | null; stale?: boolean; at: number; proposal?: string; proposedAt?: number; fleet?: string };
 const PFX = 'pacto.draft:';
 // R8-06 (RC46): the fleet this page reads, from the boot switches that change which fleet the dashboard opens (the browser
-// demo's scale, fixture, state and story, a live dashboard's address). The default fleet is ''. Every draft is filed under
-// its fleet, so the scale fleet never replays a draft made on the small one (payments-webhooks drawn with another fleet's
+// demo's scale, cluster, org, fixture, state and story; live=0 only pauses the same fleet). The default fleet is ''. Every
+// draft is filed under its fleet, so the scale fleet never replays a draft made on the small one (payments-webhooks drawn with another fleet's
 // boxes) and a draft made there is refused here, never opened.
-const FLEET_KEYS = ['live', 'scale', 'fixture', 'state', 'org', 'cluster', 'n', 'story'] as const;
+const FLEET_KEYS = ['scale', 'cluster', 'org', 'fixture', 'state', 'story'] as const;
 export function fleetId(loc: { search: string; hash: string } | undefined = globalThis.location): string {
   if (!loc) return '';
   return FLEET_KEYS.flatMap((k) => { const v = bootParam(k, loc); return v == null ? [] : [`${k}=${v}`]; }).join('&');
