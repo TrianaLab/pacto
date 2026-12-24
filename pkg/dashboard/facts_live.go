@@ -52,7 +52,7 @@ func (s *Server) factStages(ctx context.Context, service string) ([]facts.Stage,
 			return nil, err
 		}
 		for _, r := range page.Body.Environments {
-			st := facts.Stage{Service: r.Service, Environment: r.Environment, Namespace: r.Namespace, Name: r.Stage, State: r.State, Held: r.Held, Gates: r.GateKinds}
+			st := facts.Stage{Service: r.Service, Environment: r.Environment, Namespace: r.Namespace, Name: r.Stage, State: r.State, Held: r.Held, Gates: r.GateKinds, Version: r.Version, Verified: r.Verified}
 			for _, o := range r.Offers {
 				st.Offers = append(st.Offers, facts.Offer{Action: o.Action, Available: o.Available, Reason: o.Reason})
 			}

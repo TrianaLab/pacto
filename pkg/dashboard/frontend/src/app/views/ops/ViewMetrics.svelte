@@ -2,7 +2,8 @@
   import { figAttrs } from '../../data/figures.ts';
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
-  import { verdictSums } from '../../data/facts.registry.ts';
+  import { verdictSums, fact } from '../../data/facts.registry.ts';
+  import { homeScope } from '../../data/shell/home.ts';
   import { windowWords, windowOf, windowSince } from '../../data/ax/reads.ts';
   // viewMetrics() with its postRender reframe (delivery outcomes first, the coverage charts in #m-fold), on
   // get-stats. Every figure is the server's: a bucket without records draws nothing, a figure the answer leaves out reads
@@ -94,7 +95,15 @@
   // (R10-02) one environment set for the lead time, the promotions and the change failure rate, named on each tile
   const ttpEnvs = $derived(ttpG ? leadGroupEnvs(stats?.environments, ttpG.key) : []);
   const envWords = $derived(ttpEnvs.length ? ` in ${ttpEnvs.join(', ')}` : '');
-  const dv = $derived(deliveredOf(T, ttpG?.leadTime.p50Seconds, ttpEnvs));
+  // (R12, lane facts, RC13) the key figures are the served metric facts (pkg/facts metric.*: the one function per metric
+  // `pacto fleet facts` and pacto_fleet_facts read over the same run records), in the page's scope, window and environment;
+  // the per-bucket charts draw the stats read. This month and a several-environment lead group read the stats as before.
+  const FW = $derived(w === '7' || w === '30' || w === '90' ? (`${w}d` as const) : undefined);
+  const msc = $derived({ ...homeScope(), ...(p.get('svc') ? { service: p.get('svc')! } : {}), ...(ttpEnvs.length === 1 ? { env: ttpEnvs[0] } : {}), window: FW });
+  const served = $derived(!!FW && ttpEnvs.length <= 1);
+  const FP = $derived(served ? fact('metric.promotions', msc, 0) : null), FLT = $derived(served ? fact('metric.leadTime', msc, 0) : null);
+  const FC = $derived(served ? fact('metric.changeFailures', msc, 0) : null), FB = $derived(served ? fact('metric.blocked', msc, 0) : null);
+  const dv = $derived(served ? { promotions: FP?.known ? FP.total : null, cfr: FP?.known && FC?.known ? { bad: FC.total, of: FP.total, rate: FP.total ? Math.round((100 * FC.total) / FP.total) : null } : { rate: null, bad: 0, of: 0 }, ttp: FLT?.known && FLT.value != null ? Math.round(FLT.value * 3600) : null } : deliveredOf(T, ttpG?.leadTime.p50Seconds, ttpEnvs));
   const cfr = $derived(dv.cfr);
   const promoted = $derived(dv.promotions);
   const TABS = $derived<[string, string, null, string][]>([['Speed and safety', wq(pathOf(), { lens: '' }), null, 'speed'], ['Cost', wq(pathOf(), { lens: 'cost' }), null, 'cost']]);
@@ -122,7 +131,7 @@
     <div class="kpis met-kpis">
       <div class="kpi" id="m-ttp"><div class="l">Lead time to production</div><div class="v" data-ttp={dv.ttp ?? ''}>{promoted === 0 ? NO_DATA : dv.ttp != null ? hoursText(dv.ttp) : U}</div><div class="s">{#if promoted === 0}no promotion {windowWords(w)}{:else}median {windowWords(w)}{envWords} over <span {...figAttrs('metric.leadTime')} data-fig-value={ttpG?.leadTime.joined ?? ''}>{plural(ttpG?.leadTime.joined ?? 0, 'promotion')}</span> · <b data-trend={trend.tone}>{trend.word}</b>{#if ttpG?.leadTime.joined} · <a data-ttp-drill href={runsHref({ window: w, metric: 'leadTime', envs: leadGroupEnvs(stats?.environments, ttpG.key).join(','), svc: p.get('svc') || '' })}>see which</a>{/if}{/if}</div></div>
       <div class="kpi" id="m-cfr"><div class="l">Change failure rate</div><div class="v" data-cfr={cfr.rate ?? ''}>{!T ? U : rateSaid(cfr) ?? NO_DATA}</div><div class="s">{#if T && cfr.of}{fmt(cfr.bad)} of {plural(cfr.of, 'promotion')} failed or rolled back{envWords} · <a href={runsHref({ window: w, metric: 'changeFailures', envs: ttpEnvs.join(','), svc: p.get('svc') || '' })}>see which</a>{:else if T}no promotion {windowWords(w)}{:else}Pacto read no promotion{/if}</div></div>
-      <div class="kpi" id="m-stop"><div class="l">Changes stopped</div><div class="v">{T ? fmt(T.gates.blocked) : U}</div><div class="s">{T ? `before they reached ${plural(T.consumersProtected.count, 'consumer')}` : 'Pacto read no gate verdict'}</div></div>
+      <div class="kpi" id="m-stop"><div class="l">Changes stopped</div><div class="v" {...figAttrs('metric.blocked')}>{served ? (FB?.known ? fmt(FB.total) : U) : T ? fmt(T.gates.blocked) : U}</div><div class="s">{T ? `before they reached ${plural(T.consumersProtected.count, 'consumer')}` : 'Pacto read no gate verdict'}</div></div>
       <div class="kpi" id="m-prom"><div class="l">Promotions</div><div class="v">{#if promoted != null}<b data-promoted={promoted} {...figAttrs('metric.promotions')} data-fig-value={promoted}>{fmt(promoted)}</b>{:else}{U}{/if}</div><div class="s">{#if promoted != null}{windowWords(w)}{envWords}{#if promoted} · <a href={runsHref({ window: w, metric: 'promotions', envs: ttpEnvs.join(','), svc: p.get('svc') || '' })}>see which</a>{/if}{:else}Pacto read no run record{/if}</div></div>
     </div>
     <div class="grid g2 mgrid">

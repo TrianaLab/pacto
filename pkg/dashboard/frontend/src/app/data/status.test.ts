@@ -5,52 +5,45 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { resolvedStatus, statusSaid, runsIn, runsSaid, factsOfRow, STATUS_PARTS, type EnvFacts } from './status.ts';
+import { resolvedOf, servedStatus, statusSaid, runsIn, runsSaid, NOT_REPORTED, type Resolved } from './status.ts';
 import { worksIn } from './api/offerings.ts';
 import { paletteItem } from './api/home.ts';
 
-const B = [true, false, null] as const;
-const V = ['1.2.0', '2.0.0', '', null] as const;
-const ALL: EnvFacts[] = B.flatMap((published) => B.flatMap((approved) => V.flatMap((delivered) => V.flatMap((observed) => B.map((conformant) => ({ env: 'prod', published, approved, delivered, observed, conformant }))))));
-const FACT: Record<(typeof STATUS_PARTS)[number], keyof EnvFacts> = { published: 'published', approved: 'approved', delivered: 'delivered', observed: 'observed', conformant: 'conformant' };
-
-describe('resolvedStatus (W06 RC06)', () => {
-  it(`never infers one state from another, over ${ALL.length} fact sets x 3 revisions`, () => {
-    // each fact set is resolved once per revision (the pairwise check below read 3.3 million resolutions and timed out on CI)
-    for (const ver of ['1.2.0', '2.0.0', '']) {
-      const R = ALL.map((f) => resolvedStatus(f, ver));
-      for (const part of STATUS_PARTS) {
-        // moving every other fact leaves this part where it is: one answer per value of its own fact
-        const by = new Map<unknown, unknown>();
-        ALL.forEach((f, i) => {
-          // an unread fact is Can't tell, never a no
-          if (f[FACT[part]] == null) expect(R[i][part], `${part} ${JSON.stringify(f)}`).toBe("Can't tell");
-          const k = f[FACT[part]];
-          if (!by.has(k)) by.set(k, R[i][part]);
-          else expect(R[i][part], `${part} ${JSON.stringify(f)}`).toBe(by.get(k));
-        });
+// the served record (pkg/facts status.perEnv) in every combination of its parts, read and worded here
+const T = ['OK', 'Problem', 'Unknown'] as const;
+const ROWS = T.flatMap((p) => T.flatMap((d) => T.flatMap((o) => T.map((c) => `prod: published=${p} delivered=${d} observed=${o} conformant=${c}`))));
+describe('the served status record (W06 RC06, R12)', () => {
+  it(`reads each part from its own field, over ${ROWS.length} records; Unknown is Can't tell, never no`, () => {
+    for (const row of ROWS) {
+      const r = resolvedOf(row);
+      for (const part of ['published', 'delivered', 'observed', 'conformant'] as const) {
+        const raw = new RegExp(`${part}=(\\w+)`).exec(row)![1];
+        expect(r[part], `${part} ${row}`).toBe(raw === 'Unknown' ? "Can't tell" : raw);
       }
+      expect(r.approved, 'approval is no part of the record: never inferred').toBe("Can't tell");
     }
   });
   it('says delivered, never runs, until a target reports the version; and conformance as its own fact', () => {
-    for (const ver of ['1.2.0', '2.0.0']) for (const f of ALL) {
-      const r = resolvedStatus(f, ver), w = statusSaid(r, ver);
-      expect(w.includes(`${ver} runs in prod`)).toBe(r.observed === 'OK');
+    for (const row of ROWS) {
+      const r = resolvedOf(row), w = statusSaid(r, '1.2.0');
+      expect(w.includes('1.2.0 runs in prod')).toBe(r.observed === 'OK');
       if (r.observed !== 'OK' && r.delivered === 'OK') expect(w).toContain('is delivered to prod');
       if (r.conformant === 'Problem') expect(w).toContain('fails its conformance check');
       if (r.conformant === 'OK') expect(w).toContain('it conforms');
     }
   });
   it('says "runs nowhere" only when every environment\'s report was read', () => {
-    const rs = (os: (string | null)[]) => os.map((o, i) => resolvedStatus({ env: `e${i}`, observed: o }));
-    expect(runsSaid(rs(['', '']))).toBe('runs nowhere');
-    expect(runsSaid(rs(['', null]))).toBe('no target reports where it runs yet');
-    expect(runsSaid(rs(['1.0.0', null]))).toBe('runs in e0; elsewhere unknown');
-    expect(runsIn(rs(['1.0.0', '']))).toEqual({ envs: ['e0'], known: true });
+    const rs = (os: string[]): Resolved[] => os.map((o, i) => resolvedOf(`e${i}: published=OK delivered=Unknown observed=${o} conformant=Unknown`));
+    expect(runsSaid(rs(['Problem', 'Problem']))).toBe('runs nowhere');
+    expect(runsSaid(rs(['Problem', 'Unknown']))).toBe(NOT_REPORTED);
+    expect(runsSaid(rs(['OK', 'Unknown']))).toBe('runs in e0; elsewhere unknown');
+    expect(runsIn(rs(['OK', 'Problem']))).toEqual({ envs: ['e0'], known: true });
   });
-  it('reads a delivery row: an unverified version is delivered, its report unknown', () => {
-    expect(resolvedStatus(factsOfRow({ environment: 'prod', version: '1.2.0', verified: false }), '1.2.0')).toMatchObject({ delivered: 'OK', observed: "Can't tell" });
-    expect(resolvedStatus(factsOfRow({ environment: 'prod', version: '1.2.0', verified: true }), '1.2.0')).toMatchObject({ delivered: 'OK', observed: 'OK' });
+  it('finds one environment\'s record in a served fact, null while it is read', () => {
+    const f = { known: true, rows: ['test: published=OK delivered=OK observed=OK conformant=OK', 'prod: published=OK delivered=OK observed=Unknown conformant=Unknown'] };
+    expect(servedStatus(f, 'prod')).toMatchObject({ env: 'prod', delivered: 'OK', observed: "Can't tell" });
+    expect(servedStatus(null, 'prod')).toBeNull();
+    expect(servedStatus({ known: false, rows: [] }, 'prod')).toBeNull();
   });
 });
 
@@ -66,24 +59,20 @@ describe('the view-models agree with the resolver', () => {
   });
   it('the palette never says a service is undelivered from the fleet\'s target count', () => {
     const it0 = paletteItem({ kind: 'service', key: 'pay-agent', label: 'pay-agent', owner: 'payments' } as never);
-    expect(it0.state).toBe(runsSaid([resolvedStatus({ env: '', observed: null })]));
+    expect(it0.state).toBe(NOT_REPORTED);
     expect(it0.state).not.toMatch(/not delivered|runs nowhere/);
   });
 });
 
-// ratchet: the raw reads of a Stage's verified flag or an adapter's conformance state, per file. A new file, or one more
-// read in a file, fails: derive the state through data/status.ts instead (and lower the number when one moves there).
-const RATCHET: Record<string, number> = {
-  'data/api/canonical.ts': 1, 'data/api/decision.ts': 3, 'data/api/delivery.ts': 4, 'data/api/offerings.ts': 3, 'data/status.ts': 2, 'iso/scenes.ts': 1, 'views/delivery/DlvNow.svelte': 2,
-};
-it('no new raw read derives a revision\'s state outside the resolver', () => {
+// the raw reads of a Stage's verified flag or an adapter's conformance state belong to the data/ selectors (the one place a
+// read becomes a word); a view or a drawing outside data/ that reads one fails. There is no per-file allowance.
+it('no view or drawing outside data/ reads a revision\'s raw state', () => {
   const root = join(__dirname, '..');
   const files: string[] = [];
   const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f)) files.push(p); } };
   walk(root);
-  const got: Record<string, number> = {};
-  for (const f of files) { const n = (readFileSync(f, 'utf8').match(/\.verified\b|conformance\??\.state/g) ?? []).length; if (n) got[f.slice(root.length + 1)] = n; }
-  for (const [f, n] of Object.entries(got)) expect(n, `${f} reads a Stage's or target's raw state ${n} times (allowed ${RATCHET[f] ?? 0})`).toBeLessThanOrEqual(RATCHET[f] ?? 0);
+  const bad = files.map((f) => f.slice(root.length + 1)).filter((f) => !f.startsWith('data/') && /\.verified\b|conformance\??\.state/.test(readFileSync(join(root, f), 'utf8')));
+  expect(bad).toEqual([]);
 });
 
 // R9-04 (RC06): the shell's views read these words here, never infer them (facts.allow.shell.ts is empty)

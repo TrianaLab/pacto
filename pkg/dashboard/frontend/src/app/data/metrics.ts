@@ -6,6 +6,7 @@
 // metric x window x scope to tile == drill length, and metrics.test.ts holds this list to the server's.
 import { api } from '../../lib/api.ts';
 import { cached } from './core.ts';
+import { metricFact, factDef } from './facts.registry.ts';
 import { fmt, plural } from '../kit/kit.ts';
 import { gateWords } from './verdict.ts';
 import { hoursOf, hoursText } from '../../lib/format.ts';
@@ -82,6 +83,15 @@ export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
 export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promise<number | null> {
   const window = WINDOW_OF[w] ?? '90d';
   const f = filters(o);
+  // (R12, lane facts, RC13) a metric the facts registry serves is read from GET /api/facts: the one Go function per metric
+  // `pacto fleet facts` and pacto_fleet_facts answer too, over the same window, environment and service
+  const key = metricFact(m);
+  if (key && factDef(key).served && window !== 'month' && !f.services) {
+    const a = await cached(`axfact:${m}:${window}:${JSON.stringify(f)}`, () => api.facts({ keys: `metric.${m}`, window: window as '7d' | '30d' | '90d', service: f.service, env: f.environment, rows: 0 })).catch(() => null);
+    const x = a?.facts?.[0];
+    if (!x?.known) return null;
+    return METRIC[m].duration ? (x.value != null ? Math.round(x.value * 3600) : null) : x.total;
+  }
   const r = await cached(`axfig:${m}:${window}:${JSON.stringify(f)}`, () => api.statsRecords({ window, metric: m, ...f, limit: 1 })).catch(() => null);
   if (!r) return null;
   return METRIC[m].duration ? r.leadTime?.p50Seconds ?? null : r.total ?? 0;

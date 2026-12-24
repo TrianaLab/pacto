@@ -9,7 +9,7 @@ import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
 import { byEnvOrder, gateRecordOf, type Gate } from '../data/builder/reads.ts';
 import { breaks } from '../data/builder/states.ts';
-import { stageState, stageWaits, stageWaitsOn, knownTone, claimPhaseTone } from '../data/status.ts';
+import { stageState, stageWaits, stageWaitsOn, knownTone, claimPhaseTone, verifiedIn } from '../data/status.ts';
 import { checkCount, changeGates, gatesTone, gatesSaid, type Check, type CheckCount } from '../data/verdict.ts';
 import { rowHoldSaid, type RowHold } from '../data/ax/gates.ts';
 // R10-36: a hint names the gesture the reader has: Tap on a touch screen (a coarse pointer, no hover), else Hover
@@ -67,7 +67,7 @@ export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string
     const rs = placed.filter((r) => r.env === env), ts = m.targets.filter((t) => t.env === env), gs = gatesInto(i);
     // the worst compliance of what runs there; no target read there is unknown, never compliant
     const comp = ts.length ? ts.map((t) => t.comp).sort((a, b) => (CW[a] ?? 2) - (CW[b] ?? 2))[0] : 'Unknown';
-    return { env, stage: !viaT, href: !viaT ? `#/stages/${enc(m.name)}/${enc(env)}` : ts[0] ? tHref(ts[0].key) : '', vers: [...new Set([...rs.map((r) => r.ver), ...ts.map((t) => t.version)].filter(Boolean))], comp, verified: rs.length > 0 && rs.every((r) => !!r.verified),
+    return { env, stage: !viaT, href: !viaT ? `#/stages/${enc(m.name)}/${enc(env)}` : ts[0] ? tHref(ts[0].key) : '', vers: [...new Set([...rs.map((r) => r.ver), ...ts.map((t) => t.version)].filter(Boolean))], comp, verified: verifiedIn(rs),
       held: rs.some((r) => r.held), hold: rs.find((r) => r.hold === 'frozen')?.hold ?? rs.find((r) => r.hold)?.hold ?? '', holdWhy: rs.find((r) => r.holdWhy)?.holdWhy ?? '', unknown: rs.some((r) => r.unknown), wait: stageWaits(rs),
       // the last change of the service here reads its gates from the one evaluator's record (cold test 10 B1), waiting or
       // done, so a gate not run here stays counted after delivery (cold test 18, R18-25/40)

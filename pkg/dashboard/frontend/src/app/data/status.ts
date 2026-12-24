@@ -7,31 +7,23 @@
 // (data/envName). Pure.
 import type { Tri } from './verdict.ts';
 
-// What Pacto read about one revision in one environment. undefined or null: not read. delivered and observed are the
-// version the Stage applied and the version a target reports ('' when Pacto read that none is there).
-export type EnvFacts = {
-  env: string;
-  published?: boolean | null;
-  approved?: boolean | null;
-  delivered?: string | null;
-  observed?: string | null;
-  conformant?: boolean | null;
-};
 export type Resolved = { env: string; published: Tri; approved: Tri; delivered: Tri; observed: Tri; conformant: Tri };
 export const STATUS_PARTS = ['published', 'approved', 'delivered', 'observed', 'conformant'] as const;
 
-const tri = (b: boolean | null | undefined): Tri => (b == null ? "Can't tell" : b ? 'OK' : 'Problem');
-// a version fact against the revision asked about: no revision named asks whether any version is there
-const at = (v: string | null | undefined, ver: string): Tri => (v == null ? "Can't tell" : tri(ver ? v === ver : v !== ''));
-
-export function resolvedStatus(f: EnvFacts, ver = ''): Resolved {
-  return { env: f.env, published: tri(f.published), approved: tri(f.approved), delivered: at(f.delivered, ver), observed: at(f.observed, ver), conformant: tri(f.conformant) };
+// (R12, lane facts, RC06) the resolved record is the server's: pkg/facts status.perEnv answers one row per environment,
+// "<env>: published=OK delivered=Problem observed=Unknown conformant=OK", each part from its own fact (the registry's
+// revisions, the Stage's applied version, the version a target reports, its compliance). This module only reads it into
+// words; no caller assembles the facts. approved is not in the record: it is Can't tell until a decision record says.
+const TRI: Record<string, Tri> = { OK: 'OK', Problem: 'Problem', Unknown: "Can't tell" };
+export function resolvedOf(row: string): Resolved {
+  const [env, rest = ''] = row.split(': ');
+  const part = (k: string): Tri => TRI[new RegExp(`\\b${k}=(\\w+)`).exec(rest)?.[1] ?? ''] ?? "Can't tell";
+  return { env, published: part('published'), approved: "Can't tell", delivered: part('delivered'), observed: part('observed'), conformant: part('conformant') };
 }
-
-// A delivery environment row as facts: the Stage applied its version (delivered); a verified row's target reports that
-// version (observed); an unverified one has not reported it yet, which is Can't tell, never "not running".
-export type RowLike = { environment: string; version?: string | null; verified?: boolean | null };
-export const factsOfRow = (r: RowLike): EnvFacts => ({ env: r.environment, delivered: r.version ?? null, observed: r.verified ? r.version ?? null : null });
+// servedStatus: the served record of one environment from a status.perEnv fact, null while it is read or when Pacto reads
+// none for that environment
+export const servedStatus = (f: { known: boolean; rows?: string[] | null } | null | undefined, env: string): Resolved | null =>
+  (f?.known ? (f.rows ?? []).map(resolvedOf).find((r) => r.env === env) ?? null : null);
 
 // The one sentence a revision's state in one environment reads in, from the five parts. what: '1.2.0' or 'pay 1.2.0'.
 export function statusSaid(r: Resolved, what: string): string {
@@ -46,10 +38,14 @@ export function statusSaid(r: Resolved, what: string): string {
 export function runsIn(rs: readonly Resolved[]): { envs: string[]; known: boolean } {
   return { envs: rs.filter((r) => r.observed === 'OK').map((r) => r.env), known: rs.every((r) => r.observed !== "Can't tell") };
 }
+// verifiedIn: every Stage row of a rung verified its running version (none read is never verified)
+export const verifiedIn = (rs: readonly { verified?: boolean | null }[]) => rs.length > 0 && rs.every((r) => !!r.verified);
+// NOT_REPORTED: where a revision runs when no record answers for it yet (a version published and delivered nowhere)
+export const NOT_REPORTED = 'no target reports where it runs yet';
 export function runsSaid(rs: readonly Resolved[]): string {
   const { envs, known } = runsIn(rs);
   if (envs.length) return `runs in ${envs.join(', ')}${known ? '' : '; elsewhere unknown'}`;
-  return known ? 'runs nowhere' : 'no target reports where it runs yet';
+  return known ? 'runs nowhere' : NOT_REPORTED;
 }
 
 // the registered fact (factRegistry.ts): a revision's state per environment, one set of status words on every surface

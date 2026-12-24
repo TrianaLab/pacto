@@ -41,6 +41,9 @@ type Stage struct {
 	// waiting, empty, unverified, verified or unknown.
 	State string
 	Held  int
+	// Version is the version the Stage applied; Verified: its target reports it.
+	Version  string
+	Verified bool
 	// Gates is the gate kinds the Stage declares (impact, verify, vulnerabilities, waves, errorBudget).
 	Gates []string
 	// Offers is what the caller may ask for here (set by Live.Offers only).
@@ -105,7 +108,7 @@ func init() {
 	} {
 		defs[k] = d
 	}
-	for _, k := range []string{"ladders", "platform.environments", "platform.gates", "step.gates", "environment.offerings", "service.environments", "delivery.stages", "owner.stages", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
+	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "step.gates", "environment.offerings", "service.environments", "delivery.stages", "owner.stages", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
 		"person.actions", "person.refused", "drafts.pending", "drafts.review", "todo.decide", "todo.review", "todo.view",
 		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "agent.identities"} {
 		liveKeys[k] = true

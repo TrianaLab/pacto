@@ -8,7 +8,7 @@ import { recordedOutcome } from '../flows/outcome.ts';
 import { decisionRecord, decisionSigner, whoDecides } from '../flows/decisionKind.ts';
 import { dayTwo } from '../../kit/human.ts';
 import { checkCount } from '../verdict.ts';
-import { resolvedStatus, factsOfRow, statusSaid } from '../status.ts';
+import { statusSaid, servedStatus, type Resolved } from '../status.ts';
 import { approvalLine, teamsOf } from '../approvalRule.ts';
 import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
@@ -292,14 +292,15 @@ export function lifeOf(L: DeliveryLifecycle | null, ns: string, stage: string): 
   const out = [arrived ? `arrived ${at(arrived.finished || arrived.applied || arrived.since)}` : '', st.verified ? `verification ${st.verified.toLowerCase()}` : '', st.lastCheck ? 're-checked since' : '', st.offered ? 'offered downstream' : '', L.signature ? L.signature : ''].filter(Boolean);
   return `${L.version || short(L.digest)}: ${out.join(', ')}${st.completeness && st.completeness !== 'complete' ? ' (Pacto read only part of its history)' : ''}`;
 }
-export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHistory | null, more: { life?: DeliveryLifecycle | null; progress?: DeliveryProgress | null } = {}): StageM {
+// more.status: the served resolved record of this environment (pkg/facts status.perEnv), the one every view words
+export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHistory | null, more: { life?: DeliveryLifecycle | null; progress?: DeliveryProgress | null; status?: Resolved | null } = {}): StageM {
   const rows = (env.environments ?? []).filter((r) => r.service === svc && r.environment === envName);
   const running = [...new Set(rows.map((r) => r.version || '').filter(Boolean))].join(', ');
   const targets = rows.map((r): StageTarget => {
     const t = targetOf(r);
     const tone = t.st === 'current' ? (r.verified ? 'ok' : 'unknown') : t.st === 'held' ? 'warn' : 'unknown';
     const i = LEVELS.indexOf(r.level ?? ''); const at = (j: number) => (i >= 0 && LEVELS[j] ? `raise:${r.namespace}/${r.stage}:${LEVELS[j]}` : '');
-    return { label: `${t.name} · ${r.stage}`, sub: t.why || statusSaid(resolvedStatus(factsOfRow(r), r.version ?? ''), r.version || ''), tone, ns: r.namespace, stage: r.stage, level: i >= 0 ? r.level! : '', up: at(i + 1), down: at(i - 1) };
+    return { label: `${t.name} · ${r.stage}`, sub: t.why || (more.status ? statusSaid(more.status, r.version || '') : `${r.version || 'a version Pacto cannot name'}: its status is still read`), tone, ns: r.namespace, stage: r.stage, level: i >= 0 ? r.level! : '', up: at(i + 1), down: at(i - 1) };
   });
   const bad = targets.find((t) => t.tone === 'warn') ?? targets.find((t) => t.tone === 'unknown');
   const up = rows.find((r) => r.upstream)?.upstream;
@@ -313,7 +314,7 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
   return {
     svc, env: envName, asOf: env.asOf, completeness: env.completeness, running, found: rows.length > 0, frozen: rows.length ? rows.some((r) => !!r.frozen) : null, frozenWhy: rows.find((r) => r.frozen)?.frozenReason ?? '', paused: rows.find((r) => r.paused)?.paused?.message ?? '',
     life: rows[0] ? lifeOf(more.life ?? null, rows[0].namespace, rows[0].stage) : '', progress: more.progress?.summary || '',
-    tone: !rows.length ? 'unknown' : bad?.tone ?? 'ok', from, targets, hist,
+    tone: !rows.length ? 'unknown' : bad?.tone ?? 'ok', from, targets, hist, status: more.status ?? null,
     values: rows[0]?.applier?.values ?? '', pointer: rows[0]?.pointer ?? '',
     code: rows.length ? { title: `${svc} → ${envName}`, ref: `stage/${svc}/${envName}`, digest: digestOf(rows[0].contractRef || rows[0].revision), cmd: `pacto delivery status --service ${svc}`, mcp: 'pacto_delivery_environments', files: rows.map((r) => stageFile(svc, r)) } : null,
     headline: !rows.length ? `Pacto sees no Stage of ${svc} in ${envName}: unknown, not absent.` : bad ? `${bad.label}: ${bad.sub}` : `Running ${running || 'a version Pacto cannot name'}, verified in every placed target`,
@@ -323,11 +324,13 @@ export async function readStage(svc: string, envName: string): Promise<StageM> {
   const env = await readEnvironments({ service: svc });
   const rows = (env.environments ?? []).filter((r) => r.service === svc && r.environment === envName);
   const r0 = rows[0], ver = r0?.version;
-  const [H, life, progress] = r0 ? await Promise.all([
+  const [H, life, progress, st] = r0 ? await Promise.all([
     ask('deliveryHistory', r0.namespace, r0.stage).catch(() => null),
     ver ? api.deliveryLifecycle({ service: svc, version: ver }).catch(() => null) : null,
     api.deliveryProgress(r0.namespace, r0.stage).catch(() => null),
-  ]) : [null, null, null];
+    // the resolved status record of this version here: the server's (pkg/facts status.perEnv), never assembled here
+    api.facts({ keys: 'status.perEnv', object: ver ? `${svc}@${ver}` : svc, rows: -1 }).then((a) => a.facts?.[0] ?? null, () => null),
+  ]) : [null, null, null, null];
   const budget = rows.find((r) => r.errorBudget)?.errorBudget;
-  return { ...stageOf(svc, envName, env, H, { life, progress }), ...(budget ? { budget: budgetText(budget) } : {}) };
+  return { ...stageOf(svc, envName, env, H, { life, progress, status: servedStatus(st, envName) }), ...(budget ? { budget: budgetText(budget) } : {}) };
 }

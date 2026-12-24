@@ -27,7 +27,7 @@ func init() {
 		"sbom.licences":        {Unit: "licence", Scopes: obj, rows: count(sbomLicences)},
 		"golden.bundled":       {Unit: "offering", Scopes: obj, rows: count(goldenBundled)},
 		// RC06: one resolved status per environment of one service, from the targets the sources report
-		"status.perEnv": {Unit: "environment", Scopes: obj, rows: count(statusPerEnv)},
+		"status.perEnv": {Unit: "environment", Scopes: obj, rows: live(statusPerEnv)},
 		// the teams and domains Home lists by attention, over the services in scope
 		"teams.attention":   {Unit: "team", Scopes: viewScopes, rows: count(groupsByAttention(true))},
 		"domains.attention": {Unit: "domain", Scopes: viewScopes, rows: count(groupsByAttention(false))},
@@ -155,31 +155,76 @@ func serviceEnvironments(in Input, s Scope) ([]string, bool, error) {
 	return byEnvOrder(in.Q, envs), true, nil
 }
 
-// statusPerEnv is one row per environment a service runs in: the
-// environment and the worst compliance its targets there report
-// ("prod: NonCompliant"), Unknown when none reports one.
-func statusPerEnv(q *fleet.Query, s Scope) ([]string, error) {
-	sv, err := service(q, s)
+// statusPerEnv is the one resolved status record of a service's version in
+// each environment it is delivered to or runs in (RC06): object <service>,
+// or <service>@<version> for one version (its newest otherwise). Each row is
+// "<env>: published=<t> delivered=<t> observed=<t> conformant=<t>", every
+// part OK, Problem or Unknown, each from its own fact: published from the
+// revisions the registry holds, delivered from the Stage's applied version,
+// observed from the version a target there reports, conformant from that
+// target's compliance. A fact Pacto did not read is Unknown, never no; one
+// state is never inferred from another.
+func statusPerEnv(in Input, s Scope) ([]string, bool, error) {
+	name, ver, _ := strings.Cut(s.Object, "@")
+	sv, err := service(in.Q, Scope{Object: name})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	rank := map[string]int{"Invalid": 0, "NonCompliant": 1, "Unknown": 2, "Compliant": 3}
-	snap, worst := q.SnapshotForSerialization(), map[string]string{}
+	snap := in.Q.SnapshotForSerialization()
+	versions := map[string]bool{}
+	for _, k := range sv.Revisions {
+		if r := snap.Revisions[k]; r != nil && r.Version != "" {
+			versions[r.Version] = true
+		}
+	}
+	if ver == "" {
+		if r := in.Q.ProviderCurrentRevision(sv.Key); r != nil {
+			ver = r.Version
+		}
+	}
+	type rec struct{ delivered, observed, conformant string }
+	by := map[string]*rec{}
+	get := func(env string) *rec {
+		if by[env] == nil {
+			by[env] = &rec{"Unknown", "Unknown", "Unknown"}
+		}
+		return by[env]
+	}
+	tri := func(ok bool) string {
+		if ok {
+			return "OK"
+		}
+		return "Problem"
+	}
+	if stages, known, _ := stagesOf(in); known {
+		for _, st := range stages {
+			if st.Service == sv.Name && st.Version != "" {
+				get(st.Environment).delivered = tri(ver == "" || st.Version == ver)
+			}
+		}
+	}
 	for _, tk := range sv.Targets {
 		t := snap.Targets[tk]
 		if t == nil || t.Environment == "" {
 			continue
 		}
-		c := cmp.Or(t.Compliance, "Unknown")
-		if _, ok := rank[c]; !ok {
-			c = "Unknown"
-		}
-		if w, ok := worst[t.Environment]; !ok || rank[c] < rank[w] {
-			worst[t.Environment] = c
+		r := get(t.Environment)
+		if rv := snap.Revisions[t.ContractRevision]; rv != nil && rv.Version != "" {
+			r.observed = tri(ver == "" || rv.Version == ver)
+			switch t.Compliance {
+			case "Compliant":
+				r.conformant = "OK"
+			case "NonCompliant", "Invalid":
+				r.conformant = "Problem"
+			}
 		}
 	}
-	envs := byEnvOrder(q, slices.Collect(func(yield func(string) bool) {
-		for e := range worst {
+	published := "Unknown"
+	if ver != "" {
+		published = tri(versions[ver])
+	}
+	envs := byEnvOrder(in.Q, slices.Collect(func(yield func(string) bool) {
+		for e := range by {
 			if !yield(e) {
 				return
 			}
@@ -187,9 +232,10 @@ func statusPerEnv(q *fleet.Query, s Scope) ([]string, error) {
 	}))
 	rows := make([]string, len(envs))
 	for i, e := range envs {
-		rows[i] = e + ": " + worst[e]
+		r := by[e]
+		rows[i] = fmt.Sprintf("%s: published=%s delivered=%s observed=%s conformant=%s", e, published, r.delivered, r.observed, r.conformant)
 	}
-	return rows, nil
+	return rows, true, nil
 }
 
 // sbomLicences is the licences the SBOM of a service's current revision

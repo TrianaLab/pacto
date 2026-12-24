@@ -1,6 +1,7 @@
 <script lang="ts" generics="R extends { id: string; name: string }, L extends { id: string; name: string; path: string[] }">
   import { plural } from '../../kit/kit.ts';
   import { figAttrs } from '../../data/figures.ts';
+  import { heldFigure } from '../../data/facts.registry.ts';
   // metroCore() in live mode: stations once, one coloured line per ladder with its own dash, markers on the
   // segments, the legend, the semantic zoom (?focus=env:… or ladder:…) and the list that replaces the map on phones.
   // Delivery passes what a station, a segment marker and the zoomed card show; the layout, lines, legend and zoom are here.
