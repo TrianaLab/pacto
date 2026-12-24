@@ -26,10 +26,21 @@ type tabRuns struct {
 	on bool
 }
 
+// add keeps r once the tab's own changes are recorded; before that (the history replayed at load, seeded with its own
+// records) it keeps nothing, so a publish or a change replayed at load is never counted twice. Every writer goes through it.
 func (t *tabRuns) add(r runrecord.Record) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.recs = append(t.recs, r)
+	if t.on {
+		t.recs = append(t.recs, r)
+	}
+}
+
+// start turns the tab's own records on (wireRuns).
+func (t *tabRuns) start() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.on = true
 }
 
 func (t *tabRuns) all() []runrecord.Record {
@@ -96,7 +107,5 @@ func (d *demoDelivery) wireRuns(opts *dashboard.Options) {
 	if opts.Stats != nil {
 		opts.Stats = withTabRuns(opts.Stats, &d.runs)
 	}
-	d.mu.Lock()
-	d.runs.on = true
-	d.mu.Unlock()
+	d.runs.start()
 }

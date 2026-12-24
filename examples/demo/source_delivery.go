@@ -1454,7 +1454,7 @@ func (d *demoDelivery) conclude(o *delivery.OperationObject, outcome delivery.Ou
 	// a change a person or an agent asked for in the tab leaves its run record, as the promoter's recorder writes it
 	// (the promoter's own moves stay out, as the Audit log leaves them out; the history replayed at load is seeded, so
 	// records start once wireRuns turns them on, as the Audit log's do)
-	if o.Status.ActorClass != delivery.ClassController && d.runs.on {
+	if o.Status.ActorClass != delivery.ClassController {
 		if r, ok := operationRun(o, at); ok {
 			d.runs.add(r)
 		}
