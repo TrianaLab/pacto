@@ -385,11 +385,17 @@ func todoReview(in Input, s Scope) ([]string, bool, error) {
 	if s.Service != "" { // one service's slice: the CI step is its repository's, on its own page
 		return rows, true, nil
 	}
-	repos, err := in.Q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindRepository}, NoCI: true, Audience: audience(s), BusinessDomain: s.Domain})
+	// the repositories of the services in scope (todo.repositories' rows) that have a contract and no CI run
+	noCI, err := in.Q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindRepository}, NoCI: true})
 	if err != nil {
 		return nil, false, err
 	}
-	if len(repos) > 0 {
+	scoped, err := repositoriesInScope(in.Q, Scope{Team: s.Team, Domain: s.Domain, Env: s.Env, Cluster: s.Cluster})
+	if err != nil {
+		return nil, false, err
+	}
+	in2 := set(scoped)
+	if slices.ContainsFunc(noCI, func(r string) bool { return in2[r] }) {
 		rows = append(rows, "review:ci")
 	}
 	return rows, true, nil

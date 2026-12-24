@@ -141,6 +141,35 @@ func TestFactsAgreeWithTheirRoutes(t *testing.T) {
 		}
 	}
 
+	// offerings.declared, offerings.found: the catalog's figures are the rows its entity lists hold (the declared
+	// offerings; the inferred ones nobody accepted), as Build's catalog and Offerings page them
+	var decl struct {
+		Total int `json:"total"`
+	}
+	get("/api/fleet/entities?kinds=offering&declaration=declared&limit=1", &decl)
+	if f := served(t, get, "offerings.declared", nil); f.Total != decl.Total || f.Total == 0 {
+		t.Errorf("offerings.declared %d, the declared offerings list holds %d", f.Total, decl.Total)
+	}
+	var inf struct {
+		Total    int `json:"total"`
+		Entities []struct {
+			Key              string `json:"key"`
+			InferredOffering *struct {
+				AcceptedAs any `json:"acceptedAs"`
+			} `json:"inferredOffering"`
+		} `json:"entities"`
+	}
+	get("/api/fleet/entities?kinds=offering&declaration=inferred&limit=500", &inf)
+	found := 0
+	for _, e := range inf.Entities {
+		if e.InferredOffering == nil || e.InferredOffering.AcceptedAs == nil {
+			found++
+		}
+	}
+	if f := served(t, get, "offerings.found", nil); inf.Total > len(inf.Entities) || f.Total != found {
+		t.Errorf("offerings.found %d, the inferred offerings list holds %d nobody accepted (of %d)", f.Total, found, inf.Total)
+	}
+
 	// todo.repositories: the fleet's are the Repositories list, and a team's a subset of them (the To do step names the
 	// repositories of the team's services, never the fleet's: R9-01)
 	var repos struct {

@@ -427,9 +427,9 @@ usecases:
     routes: [home, home-team, home-env, home-externals, home-drill]
     actions: [Domain, Team, Environment, Both, Expected, Observed, Only problems]
     sections: ['Headline', 'Modes:', 'Interaction', 'Focus mode', 'Selection panel', 'App:', 'Linked selection', 'Figure kit', 'Overview:', 'Drill:', 'Focus diagram', 'Fleet map:', 'My work', 'Overview absorbs', 'One listbox for every filter', 'One range selector']
-    ops: [fleet-overview, fleet-attention, fleet-map, fleet-map-focus, fleet-map-nodes, delivery-caller]
+    ops: [fleet-overview, fleet-attention, fleet-map, fleet-map-focus, fleet-map-nodes, delivery-caller, get-facts]
     cli: [pacto delivery caller, pacto fleet, pacto fleet overview, pacto fleet attention, pacto fleet status, pacto fleet map]
-    mcp: [pacto_delivery_caller, pacto_fleet_overview, pacto_fleet_attention, pacto_fleet_status, pacto_fleet_map, pacto_investigate]
+    mcp: [pacto_delivery_caller, pacto_fleet_overview, pacto_fleet_attention, pacto_fleet_status, pacto_fleet_map, pacto_fleet_facts, pacto_investigate]
     stories: [457, 460, 509-S12]
     docs: [See who a change affects]
   - id: UC-MAP

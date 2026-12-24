@@ -107,3 +107,15 @@ func WorstSeverity(items []AttentionItem) map[string]string {
 	}
 	return out
 }
+
+// InferredAccepted reports whether the inferred offering row keyed k was
+// accepted by a person as a declared offering (its row's
+// InferredOffering.AcceptedAs), reading the accepted offerings once: the
+// population the fact offerings.found leaves out.
+func (q *Query) InferredAccepted() func(k string) bool {
+	accepted := q.acceptedOfferings()
+	return func(k string) bool {
+		s := q.snap.Services[ServiceKey(k)]
+		return s != nil && s.inferredOffering != nil && accepted[s.inferredOffering.Producer+"/"+s.Name] != nil
+	}
+}

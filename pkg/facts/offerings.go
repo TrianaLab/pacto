@@ -73,27 +73,10 @@ func offeringsUnavailable(q *fleet.Query, s Scope) ([]string, error) {
 // once there).
 func offeringsFound(q *fleet.Query, s Scope) ([]string, error) {
 	f := offeringFilter(s)
-	f.Declaration, f.Limit = fleet.DeclarationInferred, fleet.MaxEntityLimit
-	l, err := q.Entities(f)
-	if err != nil {
-		return nil, err
-	}
-	var rows []string
-	for off := 0; ; {
-		for _, e := range l.Entities {
-			if e.InferredOffering == nil || e.InferredOffering.AcceptedAs == nil {
-				rows = append(rows, e.Key)
-			}
-		}
-		off += len(l.Entities)
-		if len(l.Entities) == 0 || off >= l.Total {
-			return rows, nil
-		}
-		f.Offset = off
-		if l, err = q.Entities(f); err != nil {
-			return nil, err
-		}
-	}
+	f.Declaration = fleet.DeclarationInferred
+	keys, err := q.EntityKeys(f)
+	accepted := q.InferredAccepted()
+	return slices.DeleteFunc(keys, accepted), err
 }
 
 // offeringConsumers is every service with a declared, resolved use of a

@@ -32,6 +32,15 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 	if s.opts.Drafts != nil {
 		l.Drafts = sync.OnceValues(func() ([]facts.Draft, error) { return s.factDrafts(ctx) })
 	}
+	// a dashboard that serves no delivery holds no decision, and one with no drafts store holds no draft: a To do counts
+	// none of either (known, never unknown), as the page's own Decide and Review read them; the delivery facts themselves
+	// (Stages, their states) stay unknown, since Pacto reads no delivery here
+	if s.opts.Delivery == nil {
+		l.Decisions = func() ([]facts.Decision, error) { return nil, nil }
+	}
+	if s.opts.Drafts == nil {
+		l.Drafts = func() ([]facts.Draft, error) { return nil, nil }
+	}
 	if s.opts.Audit != nil {
 		l.Referrers = func(digest string) ([]string, error) { return s.factReferrers(ctx, digest) }
 		l.Registries = func() (map[string]string, error) {
