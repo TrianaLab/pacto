@@ -15,7 +15,8 @@ describe('validation', () => {
   });
   it('says every name rule in one wording, with the length when it is too long', () => {
     expect(nameWhy('Payments EU 2')).toBe(`${NAME_RULE}.`);
-    expect(nameWhy('a'.repeat(90))).toBe(`${NAME_RULE}: this one has 90.`);
+    expect(nameWhy('a'.repeat(90))).toBe('Use at most 63 characters: this one has 90.');
+    expect(nameWhy('a'.repeat(64)), 'R10-15: 64 characters reads the length rule').toBe('Use at most 63 characters: this one has 64.');
     expect(nameWhy('payments-eu-2')).toBe('');
     expect(nameWhy('  ', 'a cluster name')).toBe('Give it a cluster name.');
   });
@@ -46,4 +47,12 @@ it2('V04: the shared rules match exactly, read real dates and wait for the perso
   ex2(shown('No team is called bil.', { touched: true })).toBe('No team is called bil.');
   ex2(valueOr('', 'eu-staging')).toBe('eu-staging');
   ex2(valueOr('payments-asia-1', 'eu-staging')).toBe('payments-asia-1');
+});
+
+// R10-15 (RC05): a field's message sits under its field across the form's row: a grid form never gives the message a column
+// of its own that halves the field (the Freeze Reason shrank from 526 to 257 px on error)
+import { readFileSync as readCss } from 'node:fs';
+import { join as joinCss } from 'node:path';
+it('a form field message spans its row, so the field keeps its width on error', () => {
+  expect(readCss(joinCss(__dirname, '../styles/kit.css'), 'utf8')).toMatch(/\.form > \.ferr \{ grid-column: 1 \/ -1; \}/);
 });

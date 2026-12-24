@@ -195,6 +195,11 @@ it('R8-16: the cloud steps follow the account the endpoint names and use the rea
   expect(cmds).toContain('--cluster eu-prod');
   expect(cmds).not.toContain('--cluster hub ');
   expect(cmds).not.toContain('gcloud');
+  // R10-15 (RC05): step 2 offers one way to finish, Review and publish: the plan command is folded under Or from a
+  // terminal, never a step of the setup panel too
+  expect(cmds).not.toContain('pacto block plan');
+  expect(g.querySelector('[data-su-then]')!.textContent).toContain('Review and publish');
+  expect(g.querySelector('details[data-src-cli]:not([open])')).not.toBeNull();
   g.querySelector<HTMLButtonElement>('[data-su-prov="gcp"]')!.click(); await settle();
   expect(g.querySelector<HTMLInputElement>('[data-f="ep"]')!.value).toBe('gcp:123456789012');
   expect([...g.querySelectorAll('.su-steps pre')].map((x) => x.textContent).join('\n')).toContain('gcloud');

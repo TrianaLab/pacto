@@ -99,6 +99,9 @@ pre.code .cl::before, pre.code .ln { color: var(--c-code-comment); }
 .form { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(min(26ch, 100%), 1fr)); }
 /* a schema form spans the request form and lays its fields in columns, never one tall column beside an empty area (cold test C4) */
 .form > [data-schemaform], .form > .fld.wide { grid-column: 1 / -1; }
+/* R10-15 (RC05): a field's message spans the form's row under its field, never a grid column of its own that halves the
+   field (the Freeze Reason shrank from 526 to 257 px on error) */
+.form > .ferr { grid-column: 1 / -1; }
 /* the golden-path form and list (cold test 3, M24): a heading sits on its sentence, the repository field is wide enough for its example */
 .gp-h > * { margin: 0; } .form .gp-repo { grid-column: span 2; } @media (max-width: 767px) { .form .gp-repo { grid-column: auto; } }
 /* an input a choice made inapplicable reads as off (the backup list once a point in time is picked) */

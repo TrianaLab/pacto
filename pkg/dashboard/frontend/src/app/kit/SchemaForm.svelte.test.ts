@@ -199,6 +199,7 @@ describe('SchemaForm', () => {
     expect(ruleOf('^q+$')).toBe('');
     expect(allowsOf({ pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$', maxLength: 63 })).toBe('lowercase letters, numbers and dashes, up to 63 characters');
     expect(inlineError({ pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$' }, 'Bad')).toBe('Use lowercase letters, numbers and dashes, up to 63 characters.');
+    expect(inlineError({ pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$' }, 'a'.repeat(64)), 'R10-15: a name too long reads the length').toBe('Use at most 63 characters: this one has 64.');
     const labels = (k: string) => labelOf(k);
     expect(plainRefusal({ code: 'ParameterOutOfRange', path: 'values.storageGi', message: "values.storageGi is outside this offering's parameters: use a value of type integer, >= 10, <= 500" }, labels)).toBe("Storage is outside this offering's parameters: use a whole number, at least 10, at most 500.");
     expect(plainRefusal({ code: 'ParameterNotBelow', path: 'values.walGi', message: 'values.walGi: walGi (20) is not below storageGi (20). Next: set walGi below storageGi, or raise storageGi' }, labels)).toBe('WAL: WAL (20) is not below storage (20). Next: set WAL below storage, or raise storage.');
