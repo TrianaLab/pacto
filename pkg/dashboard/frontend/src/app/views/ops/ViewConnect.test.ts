@@ -145,3 +145,46 @@ it('R7-30: the allowed hosts are said beside the endpoint before anything is typ
   expect(g.querySelector('[data-src-hosts]')!.textContent).toBe('*.acme.com, argocd.internal:8443');
   expect(g.querySelector('#src-ep-e')!.hasAttribute('hidden'), 'no error before a guess').toBe(true);
 });
+
+// R8-16 (RC05): one validation result from the live input and what exists. The installation's Argo CD (an applier Data
+// sources lists) holds the name argocd and claims every namespace of the hub, so the form proposes a free name, refuses a
+// second applier there beside the scope, and keeps Review and publish closed until the validation has no error.
+const srcArgo = { ...src0, providers: { meta: { sources: [] }, providers: [{ name: 'argocd', cluster: 'eu-prod' }] }, caps: { installation: { delivery: { appliers: [{ manager: 'argocd', mode: 'pull', provenance: 'detected', source: '' }] } } } };
+const openWith = async (s: unknown, h: string) => {
+  const r = route(h);
+  if (r.kind !== 'area') throw new Error('no area');
+  const g = document.createElement('div'); document.body.append(g);
+  apps.push(mount(ViewConnect, { target: g, props: { src: s as never, route: r.route as Route } }));
+  await settle();
+  return g;
+};
+it('R8-16: proposes a free name, refuses an applier overlap beside the scope, and Review opens iff nothing fails', async () => {
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
+  const g = await openWith(srcArgo, '#/sources/connect?kind=argocd&step=2&ep=https://argocd.acme.example');
+  expect(g.querySelector<HTMLInputElement>('[data-f="name"]')!.value).toBe('argocd-2');
+  const e = g.querySelector('#src-scl-e')!;
+  expect(e.hasAttribute('hidden')).toBe(false);
+  expect(e.getAttribute('data-code')).toBe('ApplierOverlap');
+  expect(e.textContent).toMatch(/^argocd already applies on cluster eu-prod in every namespace: one applier per cluster and namespace/);
+  expect(g.querySelector('[data-next]')!.getAttribute('aria-disabled')).toBe('true');
+  // typing the taken name back is refused at the name
+  const n = g.querySelector<HTMLInputElement>('[data-f="name"]')!;
+  n.value = 'argocd'; n.dispatchEvent(new Event('input', { bubbles: true })); await settle();
+  expect(g.querySelector('#src-name-e')!.getAttribute('data-code')).toBe('AlreadyExists');
+  // with nothing applying there, the same form passes and Review opens
+  const free = await openWith(src0, '#/sources/connect?kind=argocd&step=2&ep=https://argocd.acme.example');
+  expect(free.querySelector('#src-scl-e')!.hasAttribute('hidden')).toBe(true);
+  expect(free.querySelector('[data-next]')!.getAttribute('aria-disabled')).toBeNull();
+});
+it('R8-16: the cloud steps follow the account the endpoint names and use the real cluster name, the reason beside the tabs', async () => {
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
+  const g = await openWith(src0, '#/sources/connect?kind=cloud&step=2&ep=aws:123456789012');
+  expect(g.querySelector('[data-su-prov="aws"]')!.getAttribute('aria-pressed')).toBe('true');
+  expect(g.querySelector<HTMLButtonElement>('[data-su-prov="gcp"]')!.disabled).toBe(true);
+  expect(g.querySelector('[data-su-why]')!.textContent).toContain('aws:123456789012');
+  const cmds = [...g.querySelectorAll('.su-steps pre')].map((x) => x.textContent).join('\n');
+  expect(cmds).toContain('--cluster eu-prod');
+  expect(cmds).not.toContain('--cluster hub ');
+  expect(cmds).not.toContain('gcloud');
+});

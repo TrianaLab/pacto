@@ -20,7 +20,7 @@
   import PageHeader from '../../PageHeader.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { withQ, pathOf } from '../../kit/kit.ts';
-  import { srcModel, srcFound, SRC_DOC, connectCheck, connectRules, sourceDoc, sourceName, connectCode, sourceQueryOf, EP_LABEL } from './ops.ts';
+  import { srcModel, srcFound, SRC_DOC, connectCheck, connectRules, sourceDoc, sourceName, connectCode, sourceQueryOf, EP_LABEL, connectHeld, connectOverlap, overlapSaid } from './ops.ts';
   import { listBlocks, planChange, readAllowedHosts, type readSources } from '../../data/flows/reads.ts';
   import { forget } from '../../data/core.ts';
   import { frame } from '../../data/frame.svelte.ts';
@@ -60,9 +60,13 @@
   $effect(() => { if (!p.get('edit')) void listBlocks({ kind: 'source' }).then((l) => (taken = (l.blocks ?? []).map((b) => b.name)), () => {}); });
   // R6-27 (RC37): every name a connected source holds, the source blocks and the sources the snapshot reads, so a new
   // connection is proposed under a free name and a typed name that is taken is flagged before Review
-  const held = $derived([...new Set([...taken, ...(src.providers.meta.sources ?? []).map((s) => (s as { name?: string }).name ?? '').filter(Boolean)])]);
+  // R8-16 (RC05): and every name Data sources lists (an applier the installation runs, argocd), from the one read (connectHeld)
+  const H = $derived(connectHeld(src));
+  const held = $derived([...new Set([...taken, ...H.names])]);
   const name = $derived(k ? sourceName(k.id, p, members[0] || '', p.get('edit') ? [] : held) : '');
-  const dupe = $derived(!p.get('edit') && !!p.get('name') && held.includes(name));
+  const dupe = $derived(!p.get('edit') && held.includes(name));
+  // R8-16 (RC05): a second applier on a cluster and namespace one already applies is refused beside the scope, before Review
+  const over = $derived(k ? connectOverlap(k.id, scl, sns, H, p.get('edit') ? name : '') : null);
   // R7-30 (RC05): the allowed hosts, said beside the field before anything is typed
   let allowed = $state<string[] | null>(null);
   $effect(() => { void readAllowedHosts().then((h) => (allowed = h)); });
@@ -71,8 +75,8 @@
   // one validation result (RC05): the name, every required field (the conditional Secret reference too) and the host
   // Pacto refused; it drives the field messages, Review and publish, the step pills and the Review refusal
   const OK = validation([]);
-  const v = $derived(k ? validation([['name', !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name), 'Name it in lower-case letters, digits and dashes.'], ['name', dupe, `A source named ${name} is already connected: name this one differently, or edit ${name} from Data sources.`], ...connectRules(k.id, p, scl), ['ep', !!epRef, epRef?.message ?? '']]) : null);
-  const codeOf = (f: string) => (f === 'name' ? (dupe ? 'AlreadyExists' : 'NameInvalid') : f === 'ep' ? (connectCheck(ep, doc?.ep)?.code ?? epRef?.code ?? 'ParameterOutOfRange') : 'ParameterRequired');
+  const v = $derived(k ? validation([['name', !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name), 'Name it in lower-case letters, digits and dashes.'], ['name', dupe, `A source named ${name} is already connected: name this one differently, or edit ${name} from Data sources.`], ...connectRules(k.id, p, scl), ['scl', !!over, over ? overlapSaid(over, scl, sns) : ''], ['ep', !!epRef, epRef?.message ?? '']]) : null);
+  const codeOf = (f: string) => (f === 'name' ? (dupe ? 'AlreadyExists' : 'NameInvalid') : f === 'scl' && over ? 'ApplierOverlap' : f === 'ep' ? (connectCheck(ep, doc?.ep)?.code ?? epRef?.code ?? 'ParameterOutOfRange') : 'ParameterRequired');
   const bad = $derived(v && !v.ok ? { code: codeOf(v.reasons[0].field), msg: v.why, field: v.reasons[0].field } : null);
   const step = $derived(asked === 3 && bad ? 2 : asked);
   const found = $derived(srcFound(src));
@@ -167,14 +171,14 @@
     <!-- R6-27 (RC37): the connection is named here, proposed free of every name a connected source holds -->
     <label class="fld"><span>Name <b class="req" aria-hidden="true">*</b></span><input data-f="name" data-field="name" value={name} readonly={!!p.get('edit')} spellcheck="false" autocomplete="off" aria-describedby="src-name-e"><small>How Data sources and the Audit log name this connection.</small><p class="ferr" id="src-name-e" hidden={!v?.of('name')} data-code={v?.of('name') ? codeOf('name') : undefined}>{v?.of('name')}</p></label>
     {#if doc.ep}<label class="fld"><span>{EP_LABEL[doc.ep]} <b class="req" aria-hidden="true">*</b></span><input data-f="ep" value={ep} placeholder={doc.ep === 'ref' ? 'ghcr.io/<org>' : doc.ep === 'account' ? 'aws:<account>' : 'https://…'} spellcheck="false" autocomplete="off" aria-describedby="src-ep-e" aria-invalid={epBad ? 'true' : undefined}><small data-src-allowed>Where Pacto reads it from.{#if doc.ep !== 'account'} Pacto connects only to hosts on this installation's allowed hosts list{#if allowed?.length}: <span class="mono" data-src-hosts>{allowed.join(', ')}</span>{:else if allowed}, which is empty: a person on team platform adds a host in <a href="#/settings?q=allowed%20hosts">Settings</a>{:else}: <a href="#/settings?q=allowed%20hosts">see the list in Settings</a>{/if}.{/if}</small><p class="ferr" id="src-ep-e" hidden={!epBad} data-code={epBad ? codeOf('ep') : undefined}>{#if epBad}{v?.of('ep')}{/if}</p></label>{/if}
-    {#if doc.scope === 'ns'}<fieldset class="fld src-scope"><legend>Scope it applies <b class="req" aria-hidden="true">*</b></legend><label class="fld"><span>Member cluster</span><select data-f="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-f="sns">{#each nss as n (n)}<option value={n} selected={n === sns}>{n === '*' ? 'every namespace (*)' : n}</option>{/each}</select></label><small>one applier per cluster and namespace</small></fieldset>
+    {#if doc.scope === 'ns'}<fieldset class="fld src-scope"><legend>Scope it applies <b class="req" aria-hidden="true">*</b></legend><label class="fld"><span>Member cluster</span><select data-f="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-f="sns">{#each nss as n (n)}<option value={n} selected={n === sns}>{n === '*' ? 'every namespace (*)' : n}</option>{/each}</select></label><small>one applier per cluster and namespace</small><p class="ferr" id="src-scl-e" hidden={!v?.of('scl')} data-code={v?.of('scl') ? codeOf('scl') : undefined}>{v?.of('scl')}</p></fieldset>
     {:else if doc.scope}<label class="fld"><span>Member cluster <b class="req" aria-hidden="true">*</b></span><select data-f="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select><small>joined members only{doc.scope === 'member' ? '; Pacto reads workloads, mesh edges and egress there' : ''}. Not listed? <a href="#/sources/add-cluster">Add a cluster</a></small></label>{/if}
     <!-- R4-25: a field says what it is in words, never the raw values key it sets -->
     {#each doc.f as [f, l, ph, , opts, opt] (f)}<label class="fld"><span>{l}{#if !opt} <b class="req" aria-hidden="true">*</b>{/if}</span>{#if opts}<select data-f={f}>{#each opts as o (o)}<option value={o} selected={(p.get(f) || '') === o}>{o}</option>{/each}</select>{:else}<input data-f={f} value={p.get(f) ?? ''} placeholder={ph} spellcheck="false" autocomplete="off">{/if}</label>{/each}
     {#if doc.token === true}<label class="fld"><span>Read as</span><select data-f="auth"><option value="" selected={p.get('auth') !== 'static'}>its own identity (federated, no key)</option><option value="static" selected={p.get('auth') === 'static'}>a read-only token from a Secret reference</option></select></label>{/if}
     {#if doc.token === 'required' || (doc.token && p.get('auth') === 'static')}<label class="fld"><span>Secret reference <b class="req" aria-hidden="true">*</b></span><input data-f="secret" value={p.get('secret') ?? ''} placeholder="secret-name/key" spellcheck="false" autocomplete="off" aria-invalid={v?.of('secret') && (p.get('secret') ?? '').trim() ? 'true' : undefined}><small>Pacto reads the Secret in the cluster; the token never passes through Pacto's UI or an agent</small></label>{/if}
   </div>
-  <Cli s="pacto block plan source/{name} --values-json '{JSON.stringify(values)}'" mcp="pacto_block_plan" /><SrcSetup kind={k?.id ?? ''} {ep} point="pacto block plan source/{name} --values-json '{JSON.stringify(values)}'" />{@render nav('Review and publish')}
+  <p class="more" data-src-path>Review and publish below is the way to connect it here; the command does the same from a terminal.</p><Cli s="pacto block plan source/{name} --values-json '{JSON.stringify(values)}'" mcp="pacto_block_plan" /><SrcSetup kind={k?.id ?? ''} {ep} cluster={CL?.hub.name ?? ''} point="pacto block plan source/{name} --values-json '{JSON.stringify(values)}'" />{@render nav('Review and publish')}
 {:else if k}
   {#if bad}<Refusal r={{ code: bad.code, message: bad.msg }} /><p><a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></p>
   {:else}<ChangeFlow {flow} kind="source" {name} home="#/sources" {sentences} steps={false} what="source {name}" keep={wq(pathOf(), { step: 2 })} notes={[`Pacto starts reading ${k.g}. Read only: Pacto never writes to ${k.t}, and no service changes state until Pacto reads it.`, `Pacto checks ${andList(['the document', 'the allowed hosts', ...(doc?.scope === 'ns' ? ['the other appliers'] : [])])}. Publishing signs the source declaration and addresses it by its digest. No Git commit.`]} done={`${k.t} is connected: Pacto reads it on its next snapshot.`} after={{ text: 'Every connected source is listed in Data sources.', href: '#/sources', act: 'Back to Data sources' }}>{#snippet edit()}{/snippet}</ChangeFlow>{/if}
