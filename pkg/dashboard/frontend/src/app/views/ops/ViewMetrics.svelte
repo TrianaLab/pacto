@@ -22,7 +22,7 @@
   import { leadGroupEnvs } from '../../data/metrics.ts';
   import type { Route } from '../../router.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
-  import { bucketLabels, hours, trendOf, deliveredOf, NO_DATA, type Stats } from './ops.ts';
+  import { bucketLabels, hours, trendOf, deliveredOf, rateSaid, bucketUnit, NO_DATA, type Stats } from './ops.ts';
   import type { Cost } from '../../data/api/ops.ts';
   import Lbx from '../../kit/Lbx.svelte';
 
@@ -79,18 +79,21 @@
   const emax = $derived.by(() => { const h = Math.max(1, ...envs.map((e) => e.leadTime.p90Seconds! / 3600)) * 1.15; const step = h <= 5 ? 1 : h <= 10 ? 2 : h <= 50 ? 10 : h <= 100 ? 20 : 50; return Math.ceil(h / step) * step * 3600; });
   const top = $derived((stats?.services ?? []).filter((s) => s.metrics.breakingCaught.distinct > 0).sort((a, b) => b.metrics.breakingCaught.distinct - a.metrics.breakingCaught.distinct).slice(0, 8));
   const tmax = $derived(Math.max(1, ...top.map((s) => s.metrics.breakingCaught.distinct)));
-  const cols: Col<Wk>[] = [{ l: 'Week', w: '9rem', v: (x) => labels[x.i] }, { l: 'Clear', num: true, v: (x) => (x.none ? U : x.c) }, { l: 'Unverified', num: true, v: (x) => (x.none ? U : x.u) }, { l: 'Blocked', num: true, v: (x) => (x.none ? U : x.b) }];
+  const cols: Col<Wk>[] = $derived([{ l: bucketUnit(B) === 'week' ? 'Week' : 'Day', w: '9rem', v: (x) => labels[x.i] }, { l: 'Clear', num: true, v: (x) => (x.none ? U : x.c) }, { l: 'Unverified', num: true, v: (x) => (x.none ? U : x.u) }, { l: 'Blocked', num: true, v: (x) => (x.none ? U : x.b) }]);
   // Time to prod first (#600 M16 phase 11): the lead time of the chain-end environments per week and its verdict
   const ttpG = $derived((stats?.leadTimeGroups ?? []).find((g) => g.key === 'chain-end') ?? (stats?.leadTimeGroups ?? []).find((g) => g.key === 'all'));
   const ttpPts = $derived((ttpG?.buckets ?? []).map((b) => (b.p50Seconds != null ? hours(b.p50Seconds) : null)));
   const trend = $derived(trendOf(ttpPts));
   // R6-06: the line's end label names its week, so its figure never reads as the tile's, the median of the whole window
   // the typical and slowest figures, the slowest only when it differs (one figure read twice says nothing)
-  const ttpAns = $derived.by(() => { const p50 = ttpG?.leadTime.p50Seconds, p90 = ttpG?.leadTime.p90Seconds; if (promoted === 0) return `${NO_DATA}: no promotion ${windowWords(w)}.`; if (p50 == null) return 'Unknown: no promotion reached prod with a publish record.'; const a = hours(p50), b = p90 != null ? hours(p90) : null; return b != null && b !== a ? `Typical ${a} h, slowest 10% ${b} h, per week.` : `Typical ${a} h, per week.`; });
+  const ttpAns = $derived.by(() => { const p50 = ttpG?.leadTime.p50Seconds, p90 = ttpG?.leadTime.p90Seconds; if (promoted === 0) return `${NO_DATA}: no promotion ${windowWords(w)}.`; if (p50 == null) return 'Unknown: no promotion reached prod with a publish record.'; const a = hours(p50), b = p90 != null ? hours(p90) : null; return b != null && b !== a ? `Typical ${a} h, slowest 10% ${b} h, per ${bucketUnit(B)}.` : `Typical ${a} h, per ${bucketUnit(B)}.`; });
   // match and completeness now, each with what it reads (completeness with its fraction, so the two agree)
   const covAns = $derived(`Match ${M?.percent != null ? M.percent + '%' : U} · completeness ${full(C) != null ? full(C) + '%' : U}${C ? `, ${fmt(C.fullyDescribed)} of ${fmt(C.judged)} fully described` : ''}.`);
   // one set for the delivery figures (W09): the tiles, the charts and their drills read the run records of this window and scope
-  const dv = $derived(deliveredOf(T, ttpG?.leadTime.p50Seconds));
+  // (R10-02) one environment set for the lead time, the promotions and the change failure rate, named on each tile
+  const ttpEnvs = $derived(ttpG ? leadGroupEnvs(stats?.environments, ttpG.key) : []);
+  const envWords = $derived(ttpEnvs.length ? ` in ${ttpEnvs.join(', ')}` : '');
+  const dv = $derived(deliveredOf(T, ttpG?.leadTime.p50Seconds, ttpEnvs));
   const cfr = $derived(dv.cfr);
   const promoted = $derived(dv.promotions);
   const TABS = $derived<[string, string, null, string][]>([['Speed and safety', wq(pathOf(), { lens: '' }), null, 'speed'], ['Cost', wq(pathOf(), { lens: 'cost' }), null, 'cost']]);
@@ -116,14 +119,14 @@
   {:else}
     <!-- Speed and safety (maintainer, 2026-12-14): three key figures, then every chart in a two-column grid, none folded -->
     <div class="kpis met-kpis">
-      <div class="kpi" id="m-ttp"><div class="l">Lead time to production</div><div class="v" data-ttp={dv.ttp ?? ''}>{promoted === 0 ? NO_DATA : dv.ttp != null ? `${hours(dv.ttp)} h` : U}</div><div class="s">{#if promoted === 0}no promotion {windowWords(w)}{:else}median {windowWords(w)} over <span {...figAttrs('metric.leadTime')} data-fig-value={ttpG?.leadTime.joined ?? ''}>{plural(ttpG?.leadTime.joined ?? 0, 'promotion')}</span> · <b data-trend={trend.tone}>{trend.word}</b>{#if ttpG?.leadTime.joined} · <a data-ttp-drill href={runsHref({ window: w, metric: 'leadTime', envs: leadGroupEnvs(stats?.environments, ttpG.key).join(','), svc: p.get('svc') || '' })}>see which</a>{/if}{/if}</div></div>
-      <div class="kpi" id="m-cfr"><div class="l">Change failure rate</div><div class="v" data-cfr={cfr.rate ?? ''}>{!T ? U : cfr.rate == null ? NO_DATA : `${cfr.rate}%`}</div><div class="s">{#if T && cfr.of}{fmt(cfr.bad)} of {plural(cfr.of, 'promotion')} failed or rolled back · <a href={runsHref({ window: w, metric: 'changeFailures', svc: p.get('svc') || '' })}>see which</a>{:else if T}no promotion {windowWords(w)}{:else}Pacto read no promotion{/if}</div></div>
+      <div class="kpi" id="m-ttp"><div class="l">Lead time to production</div><div class="v" data-ttp={dv.ttp ?? ''}>{promoted === 0 ? NO_DATA : dv.ttp != null ? `${hours(dv.ttp)} h` : U}</div><div class="s">{#if promoted === 0}no promotion {windowWords(w)}{:else}median {windowWords(w)}{envWords} over <span {...figAttrs('metric.leadTime')} data-fig-value={ttpG?.leadTime.joined ?? ''}>{plural(ttpG?.leadTime.joined ?? 0, 'promotion')}</span> · <b data-trend={trend.tone}>{trend.word}</b>{#if ttpG?.leadTime.joined} · <a data-ttp-drill href={runsHref({ window: w, metric: 'leadTime', envs: leadGroupEnvs(stats?.environments, ttpG.key).join(','), svc: p.get('svc') || '' })}>see which</a>{/if}{/if}</div></div>
+      <div class="kpi" id="m-cfr"><div class="l">Change failure rate</div><div class="v" data-cfr={cfr.rate ?? ''}>{!T ? U : rateSaid(cfr) ?? NO_DATA}</div><div class="s">{#if T && cfr.of}{fmt(cfr.bad)} of {plural(cfr.of, 'promotion')} failed or rolled back{envWords} · <a href={runsHref({ window: w, metric: 'changeFailures', envs: ttpEnvs.join(','), svc: p.get('svc') || '' })}>see which</a>{:else if T}no promotion {windowWords(w)}{:else}Pacto read no promotion{/if}</div></div>
       <div class="kpi" id="m-stop"><div class="l">Changes stopped</div><div class="v">{T ? fmt(T.gates.blocked) : U}</div><div class="s">{T ? `before they reached ${plural(T.consumersProtected.count, 'consumer')}` : 'Pacto read no gate verdict'}</div></div>
-      <div class="kpi" id="m-prom"><div class="l">Promotions</div><div class="v">{#if promoted != null}<b data-promoted={promoted} {...figAttrs('metric.promotions')} data-fig-value={promoted}>{fmt(promoted)}</b>{:else}{U}{/if}</div><div class="s">{#if promoted != null}{windowWords(w)}{#if promoted} · <a href={runsHref({ window: w, metric: 'promotions', svc: p.get('svc') || '' })}>see which</a>{/if}{:else}Pacto read no run record{/if}</div></div>
+      <div class="kpi" id="m-prom"><div class="l">Promotions</div><div class="v">{#if promoted != null}<b data-promoted={promoted} {...figAttrs('metric.promotions')} data-fig-value={promoted}>{fmt(promoted)}</b>{:else}{U}{/if}</div><div class="s">{#if promoted != null}{windowWords(w)}{envWords}{#if promoted} · <a href={runsHref({ window: w, metric: 'promotions', envs: ttpEnvs.join(','), svc: p.get('svc') || '' })}>see which</a>{/if}{:else}Pacto read no run record{/if}</div></div>
     </div>
     <div class="grid g2 mgrid">
       <Fig question="How long does a change take to reach prod?" answer={ttpAns}>
-        {#if promoted !== 0 && ttpPts.some((x) => x != null)}<LineChart id="ttp" series={[{ name: 'Lead time to production', col: 'var(--c-accent)', pts: ttpPts }]} {labels} yfmt={(v) => v + ' h'} />{:else}<p class="empty">No promotion reached prod with a publish record in this window, so time to prod is unknown.</p>{/if}
+        {#if promoted !== 0 && ttpPts.some((x) => x != null)}<LineChart id="ttp" series={[{ name: 'Lead time to production', col: 'var(--c-accent)', pts: ttpPts, end: dv.ttp != null ? hours(dv.ttp) : null }]} {labels} yfmt={(v) => v + ' h'} />{:else}<p class="empty">No promotion reached prod with a publish record in this window, so time to prod is unknown.</p>{/if}
       </Fig>
       <Fig question="Each change by its newest gate verdict" answer={wsum.t ? `${fmt(wsum.b)} of ${fmt(wsum.t)} changes blocked ${windowWords(w)}.` : '0 changes in this window.'}>
         <Legend cls="legend2" total={wsum.t} items={[['ok', '✓ Clear', wsum.c], ['unknown', '? Unverified', wsum.u], ['err', '✕ Blocked', wsum.b]] as const} key={(x) => x[0]}>{#snippet sample(x)}<i class="sw s-{x[0]}"></i>{/snippet}{#snippet label(x)}{x[1]} <b data-legend-n>{fmt(x[2])}</b>{/snippet}</Legend>
@@ -143,7 +146,7 @@
         {#if T?.gates.unverified}<p class="more" data-cant="1">Couldn't check {fmt(T.gates.unverified)}: <a href={runsHref({ window: w, verdict: 'unverified' })}>see which</a></p>{/if}
       </Fig>
     </div>
-    <Tv n={wk.length}><Table {cols} rows={wk} label="Verdicts per week" /></Tv>
+    <Tv n={wk.length}><Table {cols} rows={wk} label="Verdicts per {bucketUnit(B)}" /></Tv>
   {/if}
   {#if figs}<HomeFigs map={figs.map} by={figs.by} {stats} {labels} focus={p.get('fig') ?? ''} />{/if}
   <Cli s="pacto stats --since {windowSince(windowOf(w))}" mcp="pacto_stats" />

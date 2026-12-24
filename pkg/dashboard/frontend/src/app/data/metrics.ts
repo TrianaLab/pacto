@@ -152,3 +152,28 @@ export function runAuditHref(r: Run) {
   if (r.newRevision) q.set('q', r.newRevision);
   return `#/audit?${q}`;
 }
+
+// ── The delivered figures (round 1 U14, round 3 W09; moved here from views/ops/ops.ts in round 11, R10-02) ──
+// The change failure rate over a window (unified audit round 1, U14, RC13): promotions that failed or were rolled back, of
+// the promotions in the window, summed over every environment; rate null when the window holds no promotion, so the
+// figure reads "no data in this window", never 0% or a figure from outside it.
+type Ratio = { count: number; of: number };
+// R7-03 (RC13): the change failures are the server's one count (stats changeFailures: a failed promote and the rollback
+// that undid it are one failure), the same set its drill lists; never failed + rolled back summed here, which counted
+// one incident twice
+export function changeFailure(envs: readonly { failed?: Ratio; changeFailures?: Ratio }[] | null | undefined): { rate: number | null; bad: number; of: number } {
+  const of = (envs ?? []).reduce((n, e) => n + (e.failed?.of ?? 0), 0), bad = (envs ?? []).reduce((n, e) => n + (e.changeFailures?.count ?? 0), 0);
+  return { rate: of ? Math.round((100 * bad) / of) : null, bad, of };
+}
+export type Delivered = { promotions: number | null; cfr: ReturnType<typeof changeFailure>; ttp: number | null };
+// (R10-02, RC13) envs: the environments the lead time is taken over (leadGroupEnvs: the chain end, or every environment),
+// so the promotions, the change failure rate and the lead time count one environment set, and each drill passes it on
+export function deliveredOf(totals: { environments?: readonly { environment?: string; failed?: Ratio; changeFailures?: Ratio }[] | null } | null | undefined, ttpP50: number | null | undefined, envs?: readonly string[] | null): Delivered {
+  if (!totals) return { promotions: null, cfr: { rate: null, bad: 0, of: 0 }, ttp: ttpP50 ?? null };
+  const cfr = changeFailure(envs?.length ? (totals.environments ?? []).filter((e) => envs.includes(e.environment ?? '')) : totals.environments);
+  return { promotions: cfr.of, cfr, ttp: cfr.of ? ttpP50 ?? null : null };
+}
+// rateSaid: a rate in words; a non-zero rate never reads 0% (4 of 8,878 is "under 1%"), no promotion reads null
+export const rateSaid = (c: { rate: number | null; bad: number }): string | null => (c.rate == null ? null : c.bad && c.rate === 0 ? 'under 1%' : `${c.rate}%`);
+// bucketUnit: the unit one chart bucket covers, the axis's own ("per day" under daily buckets, never "per week")
+export const bucketUnit = (B: readonly { days: number }[] | null | undefined): 'week' | 'day' => ((B ?? []).some((b) => b.days >= 7) ? 'week' : 'day');
