@@ -240,12 +240,25 @@ export const todoOf = (A: Attention | null, svc: string): AttItem[] => (A ? A.it
 // decision waiting for this version (or, with no version, the service's first), else the delivery still ahead of it.
 // Publishing never delivers, so a published version always has a next step until it runs everywhere.
 export type Next = { text: string; href: string; act: string };
-// What publishing leaves to delivery (cold test 11 C20), the one sentence Review and the next step say: the environments
-// the service runs in, each waiting for an approval, or none until someone chooses where it runs. envs null: not known
-// here, so it speaks of each environment.
-export function deliverWords(envs: readonly string[] | null): string {
+// What publishing leaves to delivery (cold test 11 C20), the one sentence Review and the next step say: per environment the
+// service runs in, what its Stage does with a new version, from the Stage's own status (takes: StageRow.takes, the server's
+// delivery.Takes over its level and approval rule; R11-04, RC06): on its own, on its own when it breaks no consumer, once a
+// person approves it, or when GitOps delivers it. An environment whose Stage reports none, or envs null (not known here), is
+// said as the Stage's level decides, never as an approval the Stage may not ask for.
+const TAKES: Record<string, (e: string) => string> = {
+  own: (e) => `moves into ${e} on its own once its gates pass`,
+  nonbreaking: (e) => `moves into ${e} on its own if it breaks no consumer, and otherwise waits for an approval there`,
+  person: (e) => `waits for an approval into ${e}`,
+  gitops: (e) => `reaches ${e} when GitOps delivers it, which Pacto only watches`,
+};
+export function deliverWords(envs: readonly string[] | null, takes: Readonly<Record<string, string>> = {}): string {
   if (envs && !envs.length) return 'Publishing does not deliver it: it runs nowhere until you choose where, and then each place you choose waits for an approval.';
-  return `Publishing does not deliver it: it then waits for an approval into ${envs ? andList([...envs]) : 'each environment'}.`;
+  if (!envs) return 'Publishing does not deliver it: each environment\'s Stage then takes it as its level says, on its own or once a person approves it.';
+  const known = envs.filter((e) => TAKES[takes[e]]), rest = envs.filter((e) => !TAKES[takes[e]]);
+  const by = new Map<string, string[]>();
+  for (const e of known) by.set(takes[e], [...(by.get(takes[e]) ?? []), e]);
+  const parts = [...[...by].map(([t, es]) => TAKES[t](andList(es))), ...(rest.length ? [`goes into ${andList(rest)} as its Stage's level says`] : [])];
+  return `Publishing does not deliver it: it then ${andList(parts)}.`;
 }
 // envs: where the service runs, when the caller knows it; none (a new service) makes choosing where the next step, the
 // same words Review says before the publish (deliverWords), never a delivery that cannot happen (cold test 14 C13)
@@ -259,7 +272,7 @@ export function nextOf(A: Attention | null, svc: string, ver = '', envs?: readon
   // cold test 17 M4: the next step says what to do, never Review's "Publishing does not deliver it" a second time
   if (envs && !envs.length) return { text: `Next: choose where ${svc} runs. It runs nowhere until you do, and each place you choose waits for an approval.`, href: '#/build/path', act: `Choose where ${svc} runs` };
   if (!ver) return null;
-  return { text: `Next: deliver ${ver}. ${deliverWords(null).replace(/\.$/, '')}, which shows up on ${possessive(svc)} page and in Delivery.`, href: `#/services/${encodeURIComponent(svc)}`, act: `Follow ${ver} to production` };
+  return { text: `Next: deliver ${ver}. ${deliverWords(null).replace(/\.$/, '')}; it shows up on ${possessive(svc)} page and in Delivery.`, href: `#/services/${encodeURIComponent(svc)}`, act: `Follow ${ver} to production` };
 }
 
 // ── the reads ──

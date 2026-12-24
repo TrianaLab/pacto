@@ -330,11 +330,15 @@ describe('a destructive operation waiting for a person', () => {
 
 // cold test 11 C20: what publishing leaves to delivery, one sentence for Review and the next step
 describe('deliverWords', () => {
-  it('names the environments, none, or each when unknown', async () => {
+  it('says what each Stage does with a new version, from its status, and never an approval a Stage does not ask for', async () => {
     const { deliverWords } = await import('./attention.svelte.ts');
-    expect(deliverWords(['test', 'prod'])).toBe('Publishing does not deliver it: it then waits for an approval into test and prod.');
+    expect(deliverWords(['test', 'prod'], { test: 'person', prod: 'person' })).toBe('Publishing does not deliver it: it then waits for an approval into test and prod.');
+    expect(deliverWords(['test', 'prod'], { test: 'own', prod: 'person' })).toBe('Publishing does not deliver it: it then moves into test on its own once its gates pass and waits for an approval into prod.');
+    expect(deliverWords(['test', 'prod'], { test: 'nonbreaking', prod: 'gitops' })).toContain('moves into test on its own if it breaks no consumer');
+    expect(deliverWords(['test', 'prod'], { test: 'nonbreaking', prod: 'gitops' })).toContain('reaches prod when GitOps delivers it');
+    expect(deliverWords(['test', 'prod'])).not.toContain('approval');
     expect(deliverWords([])).toBe('Publishing does not deliver it: it runs nowhere until you choose where, and then each place you choose waits for an approval.');
-    expect(deliverWords(null)).toBe('Publishing does not deliver it: it then waits for an approval into each environment.');
+    expect(deliverWords(null)).not.toContain('waits for an approval into');
   });
 });
 

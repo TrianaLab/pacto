@@ -310,12 +310,14 @@ func (d *demoDelivery) runsIn(service string) []string {
 }
 
 // carry is the promoter offering next to st: a promote held there for an
-// older version gives way to it, and the new one is held for a person of the
-// service's team, with the question saying why. A published version never
-// runs anywhere before a person approves it (R11-04, RC06): the publish
-// dialog promises "waits for an approval into test and prod", so no Stage
-// level moves it on its own here. payments-service's prod waits for a
-// person of flagshipApprovers, as the story tells. The caller holds the lock.
+// older version gives way to it. As the cluster's promoter does
+// (integrations/kubernetes autoPromote), a Stage that delivery.AutoPromoteHold
+// lets move on its own, and that does not ask a person for every change,
+// moves to it at once; any other holds it for a person of the service's team,
+// with the question naming AutoPromoteHold's reason, so the Stage's level, its
+// "why not yet" and the held question say one thing (R11-04, RC06).
+// payments-service's prod waits for a person of flagshipApprovers, as the
+// story tells. The caller holds the lock.
 func (d *demoDelivery) carry(st *delivery.StageObject, next delivery.Revision, reason string) {
 	svc, env, v := st.Spec.Service.Name, st.Metadata.Namespace, next.Bundle.Contract.Service.Version
 	for _, w := range d.ops {
@@ -330,11 +332,21 @@ func (d *demoDelivery) carry(st *delivery.StageObject, next delivery.Revision, r
 		return
 	}
 	o := d.promoteOp(st, next, reason, at)
+	cand := st.Status
+	cand.Candidate = next.Digest
+	why := delivery.AutoPromoteHold(st.Spec, cand)
+	if why == "" && !st.Spec.Approval.Always {
+		d.move(st, o, next)
+		return
+	}
+	if why == "" {
+		why = "the Stage asks a person to approve every change"
+	}
 	team := next.Bundle.Contract.Service.Owner.Team
 	if s, ok := orgByName(svc); ok {
 		team = s.Team
 	}
-	q := fmt.Sprintf("%s %s is published, and in %s a person approves every published version. Deliver it to %s?", svc, v, env, env)
+	q := fmt.Sprintf("%s %s is published, and in %s %s. Deliver it to %s?", svc, v, env, why, env)
 	p := delivery.Plan{Predicted: delivery.PredictHeld, Question: q, IntentDigest: o.Spec.IntentDigest,
 		Floor: delivery.Floor{Human: true, Decision: delivery.Approve, Owners: []string{team}}, Verdicts: o.Status.Verdicts}
 	o.Status.Plan, o.Status.Phase, o.Status.Question, o.Status.Times.Held = &p, delivery.PhaseHeld, q, stamp(at)

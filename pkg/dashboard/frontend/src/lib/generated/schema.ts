@@ -6065,6 +6065,11 @@ export interface components {
              * @enum {string}
              */
             state: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "empty" | "unverified" | "verified" | "unknown";
+            /**
+             * @description How the Stage takes a newly published version (delivery.Takes): own, the promoter moves every change whose gates pass; nonbreaking, only a change that breaks no consumer, a person approves any other; person, a person approves each one; gitops, GitOps delivers and Pacto only plans
+             * @enum {string}
+             */
+            takes: "own" | "nonbreaking" | "person" | "gitops";
             /** @description The newest change without a plan: a live edit of the Stage's workload no operation or promotion made (status.unplannedChange). A finding: it blocks nothing, and its record is in the Audit log */
             unplannedChange?: components["schemas"]["Delivery.UnplannedChange"];
             /** @description Where the Stage's candidates come from, as its spec declares; on board rows and status rows */

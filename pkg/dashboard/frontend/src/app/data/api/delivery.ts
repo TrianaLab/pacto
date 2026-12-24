@@ -170,7 +170,7 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: R
 // no gate (no Stage applies one) and why, so the page says so. rolling: the environments a change of it moves into now
 // (planned, applying or verifying; a change waiting for a person is not rolling out).
 // wait: the version a change waiting there would bring, when the Stage names it (cold test 14 C9: a waiting line names it)
-export type IsoDlv = { ladder: Pick<Ladder, 'id' | 'name' | 'path' | 'gates'> | null; order?: string[]; rows: { env: string; cluster: string; held: boolean; hold?: RowHold['hold']; holdWhy?: string; unknown: boolean; ver: string; wait?: string; verified?: boolean }[]; from: 'stages' | 'targets'; why: string; rolling?: string[] };
+export type IsoDlv = { ladder: Pick<Ladder, 'id' | 'name' | 'path' | 'gates'> | null; order?: string[]; rows: { env: string; cluster: string; held: boolean; hold?: RowHold['hold']; holdWhy?: string; unknown: boolean; ver: string; wait?: string; verified?: boolean; takes?: string }[]; from: 'stages' | 'targets'; why: string; rolling?: string[] };
 export type Placed = { env: string; cluster: string; version: string };
 // platform: the platform's one environment order (envOrderOf on the unscoped read); a read scoped to one service names
 // only the ladders it follows, so its own order would put the rest last
@@ -188,7 +188,7 @@ export function isoDlv(env: Env | null, service: string, targets: Placed[] = [],
   const ladderOf = (rows: IsoDlv['rows']) => ladders.find((l) => rows.some((r) => l.path.includes(r.env))) ?? null;
   const rolling = [...new Set((env?.moving ?? []).filter((m) => m.service === service && m.state !== 'waiting').map((m) => m.environment))];
   // cold test 17 C9: a data operation that waits (a restore) has its own slot (the ladder's waits), never the release gate's
-  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => { const rel = r.held > 0 && heldIsRelease(r); return { env: r.environment, cluster: r.cluster || hub || 'the cluster Pacto runs in', held: r.failed || r.frozen || rel, hold: r.frozen ? 'frozen' as const : r.failed ? 'failed' as const : rel ? 'decision' as const : '' as const, holdWhy: r.frozen ? frozenWhy(r.frozenReason) : '', unknown: !!r.heldUnknown, ver: r.version ?? '', wait: rel ? waitSubject(r) : '', verified: !!r.verified }; });
+  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => { const rel = r.held > 0 && heldIsRelease(r); return { env: r.environment, cluster: r.cluster || hub || 'the cluster Pacto runs in', held: r.failed || r.frozen || rel, hold: r.frozen ? 'frozen' as const : r.failed ? 'failed' as const : rel ? 'decision' as const : '' as const, holdWhy: r.frozen ? frozenWhy(r.frozenReason) : '', unknown: !!r.heldUnknown, ver: r.version ?? '', wait: rel ? waitSubject(r) : '', verified: !!r.verified, takes: r.takes ?? '' }; });
   if (rows.length) { const lad = ladderOf(rows); return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: lad.gates }, rows, order, from: 'stages', why: '', rolling }; }
   const seen = new Set<string>();
   const placed = targets.filter((t) => t.env && !seen.has(t.env + '|' + t.cluster) && !!seen.add(t.env + '|' + t.cluster)).map((t) => ({ env: t.env, cluster: t.cluster, held: false, unknown: false, ver: t.version }));

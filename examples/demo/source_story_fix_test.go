@@ -17,9 +17,8 @@ import (
 // phase 12), wired as main_wasm.go wires them: alice's Fix of payments-
 // service's postgresql range publishes 2.2.1 (2.2.0 is already on its way,
 // so the draft takes the next patch), the fleet reads it at once, the Audit
-// log records her publish, test takes it once a person approves it there, and
-// the promote into prod that waited for 2.2.0 gives way to 2.2.1's, which
-// waits for payments-leads.
+// log records her publish, test takes it and the promote into prod that
+// waited for 2.2.0 gives way to 2.2.1's, which waits for payments-leads.
 func TestStoryFixReachesProd(t *testing.T) {
 	if storyPerson != story.Alice.User {
 		t.Fatalf("the agent works for %s, the demo's Alice is %s: one person, one name", storyPerson, story.Alice.User)
@@ -27,15 +26,7 @@ func TestStoryFixReachesProd(t *testing.T) {
 	w := testStoryWorld(t)
 	d := w.delivery
 	d.flagship(w.src, time.Now())
-	if err := d.SetPersona("alice", true); err != nil {
-		t.Fatal(err)
-	}
 	rev := publishStoryFix(t, w)
-	// R11-04: test runs 2.2.1 only once a person approved it there
-	if got := d.stage(story.Test, "payments-service").Status.Pointer; got == rev.Digest {
-		t.Errorf("test runs 2.2.1 before an approval")
-	}
-	approveHeld(t, d, story.Test, "payments-service", "2.2.1")
 	assertProdWaitsFor(t, d, "2.2.1")
 	if got := d.stage(story.Test, "payments-service").Status.Pointer; got != rev.Digest {
 		t.Errorf("test runs %s, want 2.2.1 (%s)", got, rev.Digest)
