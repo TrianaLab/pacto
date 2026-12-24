@@ -126,7 +126,12 @@ describe('cold test 13 B1: Discard takes the one Undo window, held on the server
       const gone = vi.spyOn(api, 'blockPreviewDiscard').mockImplementation(async () => { held = holding.next !== null; return {} as never; });
       vi.spyOn(api, 'blockPreviewState').mockRejectedValue(Object.assign(new Error('gone'), { status: 404 }));
       const done = vi.fn();
-      discardHeld('preview-a', ['oci://r/a:1.0.0-preview.a@sha256:1'], '', { done });
+      // R8-08 (RC50): Discard opens the one confirm first: nothing is sent on the click
+      await discardHeld('preview-a', ['oci://r/a:1.0.0-preview.a@sha256:1'], '', { done });
+      expect(gone, 'nothing sent before Confirm').not.toHaveBeenCalled();
+      expect(ui.dialog).toMatchObject({ kind: 'act', id: 'discard:preview-a', plan: { title: 'Discard the temporary environment preview-a', go: 'Discard' } });
+      const { confirmAct } = await import('../kit/acting.ts');
+      await confirmAct('discard:preview-a', (ui.dialog as unknown as { plan: never }).plan);
       expect(ui.act?.msg).toBe('Discard the temporary environment preview-a');
       await vi.waitFor(() => expect(done).toHaveBeenCalled());
       expect(gone).toHaveBeenCalledWith(['oci://r/a:1.0.0-preview.a@sha256:1'], undefined);
