@@ -186,6 +186,7 @@ export const REGISTRY = {
   'diff.rangeChanges': { held: true, unit: 'range change', scope: 'view', read: 'diff', what: 'dependency ranges a diff changes' },
   'diff.removedOperations': { held: true, unit: 'removed operation', scope: 'view', read: 'diff', what: 'operations a diff removes' },
   'diff.sections': { held: true, unit: 'section', scope: 'view', read: 'diff', what: 'diff sections past the known ones' },
+  'service.versionStates': { served: true, unit: 'version', scope: 'object', read: 'facts', what: 'versions of one service, each with its one state (running, next, older, unpublished) and where it runs' },
   'service.stages': { served: true, unit: 'Stage', scope: 'object', read: 'facts', what: 'Stages of one service (a drill and its page)' },
   'entity.candidates': { held: true, unit: 'entity', many: 'entities', scope: 'view', read: 'fleet/entities', what: 'entities a search names' },
   'environment.placement': { held: true, unit: 'cluster', scope: 'view', read: 'delivery/environments', what: 'clusters an environment draft places on' },
