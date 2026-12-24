@@ -92,12 +92,15 @@ export const shardOf = () => (process.env.SHARD || '0/1').split('/').map(Number)
 // layout: true reads the layout categories (window.__vqaLayoutCats) at 1280x800, 1440x900 and 390x844 instead, opens
 // every fold of the page (the fleet map's Legend sits outside #app) and keys a finding without its pixel counts, so one
 // defect seen at three widths is one line.
+// the stand-in pages outside the app's hash routes (R11-11, RC60): the dead-end and disabled-why scans read them too, so a
+// page a flow opens in a new tab (Open app's preview-app.html) is never a dead end nobody scans
+export const STANDINS = [{ id: 'preview-app', page: 'preview-app.html' }];
 export async function scanRoutes(cat, { layout = false } = {}) {
-  const [SH, SN] = shardOf(); const R = routes().filter((_, i) => i % SN === SH);
+  const [SH, SN] = shardOf(); const R = [...routes(), ...(layout ? [] : STANDINS.map((x) => ({ ...x, hash: '' })))].filter((_, i) => i % SN === SH);
   const B = await browser(); const slot = pool(+process.env.WP || (process.env.CI ? 2 : 4)); const out = new Map(); const errs = [];
   const sizes = layout ? [[1280, 800], [1440, 900], [390, 844]] : [[1440, 900]];
   await Promise.all(R.flatMap((r) => sizes.map(([w, h]) => slot(async () => { const p = await B.page({ w, h });
-    try { await p.open(r.hash);
+    try { if (r.page) { await p.goto(ENV.PAGE.replace(/[^/]*$/, r.page), { timeout: 30000 }); await p.waitForLoadState('networkidle').catch(() => {}); } else await p.open(r.hash);
       const get = () => (layout ? p.evaluate((c) => window.__vqaLayoutCats(null, null, null, null, [c]), cat).catch(() => []) : cat === 'duplicate-control' ? p.evaluate(() => window.__vqaDupCtl()).catch(() => []) : p.findings());
       const read = async () => { for (const f of await get()) if (f.cat === cat) { const k = `${r.id} ${f.el} ${f.msg.replace(/ as written: ".*$/, '')}`; const kk = layout ? k.replace(/-?\d+(\.\d+)?/g, '#') : k; if (!out.has(kk)) out.set(kk, `${r.id} ${r.hash}${layout ? ' @' + w : ''}: ${f.el} · ${f.msg}`); } }; /* one line per route, element and code: a list's rows say it once */
       await read(); const n = await p.evaluate((sel) => { let k = 0; for (const d of document.querySelectorAll(sel)) { d.setAttribute('open', ''); k++; } return k; }, layout ? 'details:not([open])' : '#app details:not([open])'); if (n) { await p.settle(); await read(); }

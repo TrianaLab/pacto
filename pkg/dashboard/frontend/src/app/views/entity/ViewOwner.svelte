@@ -2,6 +2,8 @@
   import { fact, factSaid, listSaid } from '../../data/facts.registry.ts';
   import { rowsFig, restFig, totalFig } from '../../data/shell/facts.ts';
   import { figAttrs } from '../../data/figures.ts';
+  import { listState, filtered } from '../../kit/readState.ts';
+  import { BUILD_GOALS } from '../../kit/vocab.ts';
   // viewOwner (#600 M16 phase 11): the team page is its members, one contact line, its to do rail (the attention
   // model with this team as the scope, the number Home shows for it) beside the 2D drawing of what it runs; who relies on
   // it, its folds and its Audit log sit under More details; every service it owns is on the page.
@@ -88,7 +90,7 @@
   {#if m.servicesTotal > per}  <div class="bar"><input class="tsearch" type="search" placeholder="Find among {plural(m.servicesTotal, 'service')}" value={p.get('tq') || ''} data-f="tq" aria-label="Find a service of {m.name}" onchange={(e) => (location.hash = withQ(pathOf(), { tq: e.currentTarget.value, wpage: '' }))}>
     <span class="seg" role="group" aria-label="Show">{#each [['', 'All'], ['problems', 'Problems'], ['inferred', 'Inferred']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { ts: v2, wpage: '' })} aria-current={sf === v2 ? 'true' : undefined}>{l}</a>{/each}</span>
     <span class="seg" role="group" aria-label="Group by">{#each [['domain', 'By domain'], ['state', 'By state']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { tg: v2, wpage: '' })} aria-current={grp === v2 ? 'true' : undefined}>{l}</a>{/each}</span></div>{/if}
-  {#each groups as [k, a] (k)}<div class="sgroup"><h3>{k} <span class="more">{rowsFig(a)}{pages > 1 ? ' on this page' : ''}</span></h3><div class="scards">{#each a as v (v.name)}<SvcCard {v} />{/each}</div></div>{:else}<Empty title="No service matches" why="the search or the Show filter leaves none of its services." act={{ label: 'Clear the search and the filter', href: withQ(pathOf(), { tq: '', ts: '', wpage: '' }) }} />{/each}
+  {#each groups as [k, a] (k)}<div class="sgroup"><h3>{k} <span class="more">{rowsFig(a)}{pages > 1 ? ' on this page' : ''}</span></h3><div class="scards">{#each a as v (v.name)}<SvcCard {v} />{/each}</div></div>{:else}{#if listState({ rows: 0, filtered: filtered(new URLSearchParams(location.hash.split('?')[1] ?? ''), ['tq', 'ts']) }) === 'empty'}<Empty title="No service yet" why="the team owns no service Pacto reads." act={{ label: 'Start a new service', href: BUILD_GOALS.service[1] }} />{:else}<Empty title="No service matches" why="the search or the Show filter leaves none of its services." act={{ label: 'Clear the search and the filter', href: withQ(pathOf(), { tq: '', ts: '', wpage: '' }) }} />{/if}{/each}
   <Pager k="wpage" n={list.length} {per} p={page} label="services" unit="" />
   {#if m.servicesTotal > m.services.length}<p class="more" {...figAttrs('list.rest', 'owner-services')}>{m.servicesTotal - m.services.length} more services are not on this page of the answer.</p>{/if}</section>
 <details class="fold" id="o-more" use:keptFold={{ key: 'o-more', open: p.get('more') === '1' }}><summary><b>More details</b><span class="more">who relies on it, repositories, offerings, Stages and its Audit log</span></summary><div class="fold-b">
