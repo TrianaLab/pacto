@@ -61,6 +61,19 @@ export const DERIVE: readonly RegExp[] = [
   new RegExp(String.raw`(?:\{#if\s+!?|\{:else if\s+!?|\bif\s*\(\s*!?)[\w.?]+\.(?:${B})\b(?!\s*[(.=?])`),
   new RegExp(String.raw`[\w.?]+\.\w+\s*\?\s*'(?:${S})'\s*:\s*'(?:${S})'`, 'i'),
 ];
+// (R11, S1) the local functions a file defines, with their bodies (braces matched; an arrow's expression to its line end),
+// so a count or a state hidden behind a local helper is judged where the helper is called
+function defs(c: string): { name: string; body: string }[] {
+  const out: { name: string; body: string }[] = [];
+  for (const m of c.matchAll(/(?:function\s+(\w+)\s*\([^)]*\)[^{=]*\{|(?:const|let)\s+(\w+)\s*=\s*(?:\$derived\.by\(\s*)?\([^)]*\)\s*(?::\s*[\w<>[\]| ]+)?=>\s*(\{)?)/g)) {
+    const name = m[1] ?? m[2], at = m.index + m[0].length;
+    if (m[1] || m[3]) { let d = 1, i = at; for (; i < c.length && d; i++) d += c[i] === '{' ? 1 : c[i] === '}' ? -1 : 0; out.push({ name, body: c.slice(at, i) }); }
+    else out.push({ name, body: c.slice(at, c.indexOf('\n', at) < 0 ? c.length : c.indexOf('\n', at)) });
+  }
+  return out;
+}
+// a figure drawn from a name: {n}, ${n}, plural(n, ..), or a call of it, {n(..)}, ${n(..)}, plural(n(..), ..)
+const drawn = (c: string, n: string, call = false) => new RegExp(String.raw`(?:plural\(\s*|(?<![=$\w.])\{\s*|\$\{\s*)${n}${call ? String.raw`\(` : String.raw`\s*[}),]`}`).test(c);
 export function offends(f: string, s: string): Rule[] {
   const out: Rule[] = [];
   const im = imports(s);
@@ -87,14 +100,33 @@ export function offends(f: string, s: string): Rule[] {
   // as {n}, ${n} or plural(n, ..)
   const aliases = [...c.matchAll(/(?:const|let)\s+(\w+)\s*=\s*(?:\$derived\(\s*)?[\w.?]+\.(?:length|size)\s*\)?\s*[;\n,]/g)].map((m) => m[1]);
   const viaAlias = aliases.some((n) => new RegExp(String.raw`(?:plural\(\s*|(?<![=$\w.])\{\s*|\$\{\s*)${n}\s*[}),]`).test(c));
-  if (typedFromModels(c) && (filtered || keyed || (f.endsWith('.svelte') && (shown || named || viaHelper || viaAlias)))) out.push('count');
+  // (R11, S1) widened: Array.from(..).length shown; a reduce that counts with a ternary; a local function whose body counts
+  // (a filtered length, a summing or counting reduce, a counter loop) called as a figure; a loop counter drawn as a figure
+  const fromLen = new RegExp(String.raw`(?:plural\(\s*|(?<![=$])\{\s*|\$\{\s*|\$derived\(\s*|(?:const|let)\s+\w+\s*=\s*)Array\.from\([^;\n]*?\)\.length`).test(c);
+  const COUNTS = /\.filter\([^;\n]*?\)\.length\b|\.reduce\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=>\s*\(?[^;\n]*?(?:\w+\s*\+|\?\s*\w+\s*\+\s*1)|\b\w+\s*(?:\+\+|\+=\s*1\b)|Array\.from\([^;\n]*?\)\.length/;
+  const tern = /\.reduce\(\s*\(\s*(\w+)\s*,\s*\w+\s*\)\s*=>\s*\(?[^;\n]*?\?\s*\1\s*\+\s*1\s*:\s*\1\b/.test(c);
+  const counters = defs(c).filter((d) => COUNTS.test(d.body)).map((d) => d.name);
+  const viaCounter = counters.some((h) => drawn(c, h, true));
+  const loops = [...c.matchAll(/let\s+(\w+)\s*=\s*0\s*[;\n]/g)].map((m) => m[1]).filter((n) => new RegExp(String.raw`\b${n}\s*(?:\+\+|\+=\s*1\b)`).test(c));
+  const viaLoop = loops.some((n) => drawn(c, n));
+  if (typedFromModels(c) && (filtered || keyed || tern || (f.endsWith('.svelte') && (shown || named || viaHelper || viaAlias || fromLen || viaCounter || viaLoop)))) out.push('count');
   if (/\b(?:countOf|countWhere|sumOf)\(/.test(c)) out.push('helper');
   if (/withQ\(\s*'#\/audit'\s*,\s*\{\s*q:\s*[\w.?]+\s*\}\s*\)/.test(c)) out.push('auditq');
   // (R7-05, M3) a state inferred from a state: a condition on a model's status, phase, state, verdict, outcome or result
   // word, a switch over one, an includes() over state words, two model states compared, or a ternary on a model's mode
   // (R10, S0) widened: a model's state word read for its truth in a condition ({#if x.status}, if (x.phase &&)) infers a
   // state from another state as much as a comparison does
-  const derive = DERIVE.some((r) => r.test(c)) || new RegExp(String.raw`(?:\{#if\s+|\{:else if\s+|\bif\s*\(\s*)!?[\w.?]+\.(?:status|phase|state|verdict|outcome|result)\s*(?:\}|\)|&&|\|\|)`).test(c);
+  // (R11, S1) widened: a state looked up from a model's state word in a table of state words, inline ({..}[m.phase]) or
+  // named (const TONE = {running: 'ok'}; TONE[m.status]); a local function that returns a state word called with one
+  const ST = String.raw`(?:status|phase|state|verdict|outcome|result)`;
+  // a lookup keyed by a model's raw state word: an inline table, a table constant (UPPER_CASE, local or imported) or a local
+  // object literal; .state is left out, the server already answers it in the dashboard's tone words
+  const RAW = String.raw`(?:status|phase|verdict|outcome|result)`;
+  const tables = [...c.matchAll(/(?:const|let)\s+(\w+)\s*(?::[^=]+)?=\s*\{/g)].map((m) => m[1]);
+  const lookup = new RegExp(String.raw`(?:\}|\b[A-Z_][A-Za-z_]*)\s*\[\s*[\w.?]+\.${RAW}\s*\]`).test(c) || tables.some((t) => new RegExp(String.raw`\b${t}\s*\[\s*[\w.?]+\.${RAW}\s*\]`).test(c));
+  const stateFns = defs(c).filter((d) => new RegExp(String.raw`(?:return\s+|=>\s*|:\s*)'(?:${S})'`, 'i').test(d.body) && /\b(?:switch|if|\?)/.test(d.body)).map((d) => d.name);
+  const viaStateFn = stateFns.some((h) => new RegExp(String.raw`\b${h}\(\s*[\w.?]+\.${ST}\s*[),]`).test(c));
+  const derive = DERIVE.some((r) => r.test(c)) || lookup || viaStateFn || new RegExp(String.raw`(?:\{#if\s+|\{:else if\s+|\bif\s*\(\s*)!?[\w.?]+\.(?:status|phase|state|verdict|outcome|result)\s*(?:\}|\)|&&|\|\|)`).test(c);
   // the read-state parts draw a read's own state (loading, error, empty), never a model's
   if (typedFromModels(c) && derive && !STATE_PARTS.has(f)) out.push('derive');
   if (!STATE_PARTS.has(f) && /\{#await\s/.test(c)) out.push('await');
@@ -226,6 +258,21 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)',
     expect(offends('views/x/A.svelte', "<a href={withQ('#/audit', { q: svc })}>See in Audit log</a>"), 'a free-text audit link').toContain('auditq');
     expect(offends('views/x/A.svelte', "<a href={objectAuditHref(svc, { digest: d })}>See in Audit log</a>"), 'the exact-object link').not.toContain('auditq');
     expect(offends('views/x/A.svelte', "<a href={withQ('#/audit', { q: res.digest, focus: res.digest })}>x</a>"), 'a record by its digest').not.toContain('auditq');
+    // (R11, S1) count, widened: Array.from, a counting ternary reduce, a local counting function, a loop counter
+    expect(offends('views/x/A.svelte', M + '<b>{Array.from(m.rows).length}</b>'), 'Array.from(..).length shown').toContain('count');
+    expect(offends('views/x/a.ts', M + 'const n = rows.reduce((n, r) => (r.bad ? n + 1 : n), 0);'), 'a reduce counting with a ternary').toContain('count');
+    expect(offends('views/x/A.svelte', M + 'function bad(xs: Row[]) { return xs.filter((x) => x.bad).length; }\n<b>{bad(m.rows)}</b>'), 'a local function counting').toContain('count');
+    expect(offends('views/x/A.svelte', M + 'const bad = (xs: Row[]) => xs.map((x) => x.n).filter(Boolean).length;\n<p>{plural(bad(m.rows), \'row\')}</p>'), 'a .map().filter() chain in a helper').toContain('count');
+    expect(offends('views/x/A.svelte', M + 'let n = 0;\nfor (const r of rows) if (r.bad) n++;\n<b>{n}</b>'), 'a loop counter shown').toContain('count');
+    expect(offends('views/x/A.svelte', M + 'let n = 0;\nfor (const r of rows) n++;\n{#if n > 1}<ul></ul>{/if}'), 'a loop counter as a guard').not.toContain('count');
+    expect(offends('views/x/A.svelte', M + 'function w(xs: Row[]) { return xs.map((x) => x.name).join(); }\n<b>{w(m.rows)}</b>'), 'a helper that counts nothing').not.toContain('count');
+    // (R11, S1) derive, widened: a lookup table keyed by a raw state word, a local helper returning a state word
+    expect(offends('views/x/a.ts', M + "const s = { running: 'ok', failed: 'error' }[m.phase];"), 'an inline lookup table').toContain('derive');
+    expect(offends('views/x/a.ts', M + "const T = { running: 'ok', failed: 'error' };\nconst s = T[m.phase];"), 'a named local table').toContain('derive');
+    expect(offends('views/x/a.ts', M + 'const s = TONE[m.status];'), 'a table constant').toContain('derive');
+    expect(offends('views/x/a.ts', M + "function word(p: string) { switch (p) { case 'Running': return 'ready'; default: return 'unknown'; } }\nconst w = word(m.phase);"), 'a local state helper').toContain('derive');
+    expect(offends('views/x/a.ts', M + 'const s = TONE[m.state];'), 'the server\'s own tone word').not.toContain('derive');
+    expect(offends('views/x/a.ts', M + "function word(p: string) { return p.toUpperCase(); }\nconst w = word(m.phase);"), 'a helper that returns no state word').not.toContain('derive');
     // await: a raw read in markup, outside the read-state components
     expect(offends('views/x/A.svelte', '{#await readX() then v}{v.n}{/await}')).toContain('await');
     expect(offends('kit/Waiting.svelte', '{#await p}{/await}')).not.toContain('await');
