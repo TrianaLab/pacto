@@ -20,7 +20,7 @@
   import { nav, ui, navKey, SECTION_LABEL } from '../../ui.svelte.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import type { ProductAttentionList } from '../../data/shell/types.ts';
-  import { sevOf, SEV_LABEL, sevPhrase } from '../../data/verdict.ts';
+  import { sevPhrase } from '../../data/verdict.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
   // Home passes the fleet's attention list; any other page leaves it out and the drill reads its service's findings
   let { items: fleet }: { items?: Item[] } = $props();
@@ -51,7 +51,6 @@
   const dk = $derived(p.get('dk') || '');
   const df = $derived(p.get('df') != null || !dk ? Math.max(0, +(p.get('df') || 0) || 0) : Math.max(0, (M?.items ?? []).findIndex((it) => findingKey(it) === dk)));
   let full = $state(false);
-  const FT: Record<string, string> = { error: 'err', warning: 'warn' };
   // an external system's callers come from its neighbourhood; a source has none to read
   const nbR = latest(() => (M?.ent ? (M.ent.kind === 'external' ? drillNeighborhood(M.ent.key, 'external') : null) : M?.svc ? drillNeighborhood(M.svc) : null), () => (M?.ent ? M.ent.kind + M.ent.key : M?.svc));
   const nb = $derived(nbR.value ?? null);
@@ -74,7 +73,10 @@
   const held = $derived(!!M?.items.some((i) => attention()?.fix.find((x) => x.finding?.pk === itemPk(i))?.finding?.waits));
   const score = $derived(M?.items.map(readinessScore).find(Boolean) ?? null);
   const title = $derived(M ? (M.ent ? (M.items.length ? `Why does ${M.svc} need attention?` : reading ? `Why does ${M.svc} need attention?` : `Pacto has no open finding for ${M.svc}`) : M.items.length ? (held && worst !== 'err' ? `Why is a release of ${M.svc} held on ${M.label}?` : `Why does ${M.svc} have ${sevPhrase(worst)} on ${M.label}?`) : reading ? `What shows on ${M.label} for ${M.svc}?` : `Pacto has no open finding for ${M.svc} on ${M.label}`) : 'Pacto cannot read this drill');
-  const callers = $derived((nb?.edges ?? []).filter((e) => e.to?.label === M?.svc && e.relation === 'dependency').map((e) => e.from));
+  // R8-12: the callers are the edges into the drill's focus, by its key (an external system's label is its display name,
+  // Stripe, while the edge names it by key), so "no caller Pacto sees" never sits under a sentence naming two callers
+  const focusKey = $derived(nb?.requestedFocus?.key ?? '');
+  const callers = $derived((nb?.edges ?? []).filter((e) => e.relation === 'dependency' && (e.to?.label === M?.svc || (!!focusKey && e.to?.key === focusKey))).map((e) => e.from));
   // the team asked to fix it: the service's owner, which the neighbourhood's focus node carries when its ref does not
   const owner = $derived(nb?.focusService?.owner || nb?.nodes?.find((n) => n.focus)?.owner || M?.items[0]?.owner || M?.items[0]?.entity?.owner || '');
   // V16: the trail's first part names the page the drill opened on (Delivery, Home), never 'fleet' after coming from Delivery
@@ -90,7 +92,8 @@
   // target itself from the palette): any drill holding a confirmed drift with checks to read is a runtime drill
   const runtime = $derived(finds.length > 0 && (M?.dim === 'runtime' || (!!M?.ent && M.items.some((i) => i.category === 'non-compliant'))));
   // R7-13 (RC21): the one count the node, the lede and the cause list show (drillFig)
-  const fig = $derived(M ? drillFig(M.items, finds, runtime) : null);
+  // R8-12: it counts the rows the drawing draws (one per distinct finding), and each row's label is the word it counted
+  const fig = $derived(M ? drillFig(runtime ? M.items : distinctFindings(M.items).map((x) => x.it), finds, runtime) : null);
   const sel = $derived(M?.items.length ? M.items[runtime ? 0 : Math.min(df, M.items.length - 1)] : null);
   // a runtime drill's selected check is the cause the card explains
   const selFind = $derived(runtime ? finds[Math.min(df, finds.length - 1)] : undefined);
@@ -104,7 +107,7 @@
     // the checks story: Show impact is who calls it; the service level names its owner and the failing checks
     if (cur === 'reach') return { center: { ...center, sub: M.items[0]?.summary || center.sub }, rt: 'Reaches', left: [], right: (callers.length ? callers.slice(0, 7).map((c) => node(c, { label: 'calls it' })) : [{ label: nbErr ? 'callers unknown' : 'no caller', sub: nbErr ? 'Pacto could not read who calls it' : 'nothing Pacto sees calls it', tone: 'unknown' }] as FocusNode[]).concat(stErr ? [{ label: 'Stages unknown', sub: 'Pacto could not read its delivery', tone: 'unknown', edge: { label: 'unknown', style: 'dash' } }] : (stages ?? []).slice(0, 4).map((st) => ({ label: st.label, sub: st.sub, tone: 'none', href: st.href, edge: { label: 'delivers it' } }))) };
     const ownedBy: FocusNode = owner ? { label: teamKey(owner), sub: 'team', tone: 'none', href: teamHref(owner), edge: { label: 'owns' } } : { label: 'Owner not declared', sub: 'its contract names no owner to ask', tone: 'unknown', edge: { label: 'unowned', style: 'dash' } };
-    return { center, lt: 'Owned by', rt: M.dim === 'runtime' ? 'Failing checks' : 'Findings', left: [ownedBy], right: runtime ? finds.map((f, i) => ({ label: f.message || f.code, sub: `${human(f.code)} in ${f.env}`, tone: FT[f.severity] ?? 'warn', href: dfHref(i), mark: true, muted: i !== Math.min(df, finds.length - 1), edge: { label: f.path || SEV_LABEL[(FT[f.severity] ?? 'warn') as 'warn'], tone: FT[f.severity] ?? 'warn' } })) : distinctFindings(M.items).map(({ it, i, n }) => { return { label: findingName(it), sub: n > 1 ? `${n} resources` : restates(findingName(it), human(it.code || it.check || '')) ? SEV_LABEL[sevOf(it)] : human(it.code || it.check || ''), tone: sevOf(it), href: dfHref(i), mark: true, muted: M.items.length > 1 && i !== Math.min(df, M.items.length - 1), edge: { label: it.entity?.environment ? `in ${it.entity.environment}` : held && sevOf(it) === 'warn' ? 'release held' : SEV_LABEL[sevOf(it)], tone: sevOf(it) } }; }) }; // the same finding on two resources is one box (cold test 3, C9)
+    return { center, lt: 'Owned by', rt: M.dim === 'runtime' ? 'Failing checks' : 'Findings', left: [ownedBy], right: runtime ? finds.map((f, i) => ({ label: f.message || human(f.code), sub: `${human(f.code)} in ${f.env}`, tone: fig!.rows[i].cls, href: dfHref(i), mark: true, muted: i !== Math.min(df, finds.length - 1), edge: { label: fig!.rows[i].word, tone: fig!.rows[i].cls } })) : distinctFindings(M.items).map(({ it, i, n }, j) => { const r = fig!.rows[j]; return { label: findingName(it), sub: [n > 1 ? `${n} resources` : restates(findingName(it), human(it.code || it.check || '')) ? '' : human(it.code || it.check || ''), it.entity?.environment ? `in ${it.entity.environment}` : ''].filter(Boolean).join(' · ') || undefined, tone: r.cls === 'ok' ? 'none' : r.cls, href: dfHref(i), mark: true, muted: M.items.length > 1 && i !== Math.min(df, M.items.length - 1), edge: { label: held && r.cls === 'warn' ? `${r.word}, release held` : r.word, tone: r.cls === 'ok' ? 'none' : r.cls } }; }) }; // the same finding on two resources is one box (cold test 3, C9)
   });
   const hub = $derived(dp.includes('svc') ? dp.slice(0, dp.indexOf('svc') + 1) : ['fleet', 'svc']);
   const zin = $derived(cur === 'fleet' ? dp.concat('svc') : cur === 'svc' ? dp.concat('finding') : dp);

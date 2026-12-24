@@ -92,7 +92,9 @@ export function causeOf(it: AttItem, edges: Edge[] = []): Cause {
 }
 // a next step as a person reads it on a page (round 3 W13): the CLI run it ends on is what Ask an agent carries, so the
 // sentence stops before it ('Add evidence for the runbook check …' and never '… and run pacto ci')
-export const personStep = (s: string) => s.replace(/,?\s+(?:and|then)\s+run\s+`?pacto\b[^.`]*`?(?=\.|$)/i, '').trim();
+// R8-12: a step with a placeholder to fill in (<team>) or a bare command is no person's step: '' so the drill names the
+// control that takes it (data/fix.ts nextStepOf) instead
+export const personStep = (s: string) => { const t = s.replace(/,?\s+(?:and|then)\s+run\s+`?pacto\b[^.`]*`?(?=\.|$)/i, '').trim(); return /<[a-z][\w-]*>|^`?pacto\s/i.test(t) ? '' : t; };
 // the editor a contract fix opens lives with the one next-step rule (data/fix.ts)
 export { fixHref } from '../../data/fix.ts';
 // a reason reads as a sentence: capitalised, with a full stop; a sentence that opens on a name (billing-cycles accepts …)

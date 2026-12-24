@@ -16,7 +16,7 @@ const P = {
   arrives: ['accept', 'add', 'adopt', 'badges', 'bind', 'cpage', 'cve', 'declare', 'do', 'edit', 'env', 'exc', 'field', 'find', 'find-focus', 'focus', 'gp', 'import', 'lq', 'lv', 'mode', 'name', 'new', 'open', 'owner', 'page', 'preview', 'q', 'share', 'tab', 'through', 'try', 'upgrade', 'uses', 'via', 'view', 'why'],
   changes: ['a', 'b', 'ca', 'cb', 'compare', 'external', 'fb', 'fs', 'gx', 'hc', 'hl', 'hw', 'j', 'offering', 'proposal', 'rev', 'svc'],
   delivery: ['act', 'focus', 'ladder', 'page'],
-  entity: ['ask', 'cff', 'cfq', 'chg', 'compare', 'configuration', 'cpage', 'dep', 'dpage', 'dpf', 'drafts', 'edit', 'env', 'envf', 'fpv', 'lcp', 'mdq', 'more', 'op', 'opi', 'opm', 'opq', 'page', 'sec', 'tab', 'tfg', 'tg', 'tgc', 'tgf', 'tq', 'ts'],
+  entity: ['accept', 'ask', 'cff', 'cfq', 'chg', 'compare', 'configuration', 'cpage', 'dep', 'dpage', 'dpf', 'drafts', 'edit', 'env', 'envf', 'fpv', 'lcp', 'mdq', 'more', 'op', 'opi', 'opm', 'opq', 'page', 'sec', 'tab', 'tfg', 'tg', 'tgc', 'tgf', 'tq', 'ts'],
   // domain and team: the picked group (FleetMap reads p.get(group)); ctx: the linked selection (kit/selection.ts)
   home: ['ctx', 'df', 'dk', 'domain', 'exc', 'fold', 'full', 'group', 'layer', 'only', 'owner', 'q', 'table', 'team'],
   offerings: ['cat', 'draft', 'fam', 'for', 'ref', 'settings', 'svc', 'tab'],

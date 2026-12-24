@@ -49,7 +49,7 @@
   const step = $derived(f0 ? checkStepOf(f0, svcOf(it)) : nextStepOf(it, location.hash || '#' + pathOf()));
   const own = $derived(!!f0 || it.category === 'non-compliant');
   const nextTo = $derived(own ? step.href : c.fixTo || step.href);
-  const nextSay = $derived(own ? step.label : c.next);
+  const nextSay = $derived(own || !c.next ? step.label : c.next);
   const kids = $derived(f0 ? [] : checks.filter((x) => !it.entity?.key || x.target === it.entity.key));
   const kidHref = (x: DrillFinding) => withQ(pathOf(), { drill: `checks:${svcOf(it)}:runtime`, dp: 'fleet,svc', df: String(checks.indexOf(x)), dk: '' });
   // a selected check names its own place and observer: the attention item's would describe another target
