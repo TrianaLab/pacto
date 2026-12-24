@@ -22,6 +22,7 @@
   import Declare, { withdrawDraft, type DraftRef } from '../../kit/Declare.svelte';
   import { ApiError } from '../../data/shell/session.ts';
   import { targetParts, declareHref, type InferredModel } from '../../data/shell/entity.ts';
+  import { fieldState, cannotSignWhy } from '../../data/status.ts';
   let { m }: { m: InferredModel } = $props();
 
   let loaded = $state<DraftRef | null>(null), editing = $state<DraftRef | null>(null);
@@ -36,7 +37,7 @@
     lt: 'What Pacto saw', rt: 'What the contract would say',
     left: [...m.seen.map((x) => ({ label: x.label, sub: x.sub, tone: x.how === 'observed' ? 'ok' : 'inferred', ent: 'src:' + x.src, href: x.src ? detailHref('src', x.src) : undefined, edge: { label: x.how, style: (x.how === 'observed' ? 'solid' : 'dash') as 'solid' | 'dash' } })),
       ...m.sources.filter((s) => !m.seen.some((x) => x.src === s.key)).map((s) => ({ label: s.label, sub: s.status, tone: seenTone(s.status), ent: 'src:' + s.key, href: detailHref('src', s.key), edge: { label: 'observed', style: 'solid' as const } }))],
-    right: m.fields.map((f) => ({ label: `${f.path.split('.').pop()}: ${f.value}`, sub: `${f.path} · ${f.accepted ? 'proposed' : 'kept unknown'} · ${f.source}`, tone: f.accepted ? 'ok' : 'unknown', pk: f.accepted ? undefined : `gap:${m.name}`, edge: { label: f.accepted ? 'proposes' : 'unknown', style: (f.accepted ? 'solid' : 'dash') as 'solid' | 'dash' } })),
+    right: m.fields.map((f) => { const st = fieldState(f.accepted); return { label: `${f.path.split('.').pop()}: ${f.value}`, sub: `${f.path} · ${st.word} · ${f.source}`, tone: st.tone, pk: f.accepted ? undefined : `gap:${m.name}`, edge: { label: st.edge, style: st.style } }; }),
   });
   const n = $derived(countOf(spec.left));
   // the "3 waiting · one from an agent, unsigned": how many wait, and the unsigned ones by who asked
@@ -72,7 +73,7 @@
   {#if plan}<div class="cards">{#each m.fields as f (f.path)}<label class="dcard {on(f) ? '' : 'muted'}"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked={on(f)} aria-label="Accept {f.path}" onchange={(e) => (accept[f.path] = e.currentTarget.checked)}><b class="mono">{f.path}</b></span><p>{f.value}</p><p class="more">{on(f) ? 'from' : 'keep unknown:'} {f.source}</p></label>{/each}</div>
     <div class="actions"><Declare bind:this={dlg} serviceKey={m.key} name={m.name} kind="service" accept={m.fields.filter(on).map((f) => f.accept)} fromDraft={loaded} supersedes={editing} primary /></div>
     {#if loaded}<p class="more">Declare accepts {loaded.tag}.</p>{:else if editing}<p class="more">Declare saves a new draft that supersedes {editing.tag}.</p>{/if}
-    {#if m.declare?.signing.mode !== 'fresh-login' && m.declare?.signing.reason}<p class="more">You cannot sign here: {m.declare.signing.reason}. Save a draft for its owner, or run the command.</p>{/if}
+    {#if cannotSignWhy(m.declare?.signing)}<p class="more">You cannot sign here: {cannotSignWhy(m.declare?.signing)}. Save a draft for its owner, or run the command.</p>{/if}
     {#if m.declare?.prCli}<p class="more" style="margin:0">Open a pull request with your own Git token from your machine:</p><Cli s={m.declare.prCli} />{/if}
   {:else}<div class="empty"><b>Pacto has no declaration plan for {m.name}</b>The plan reads the running workload; try again when its source answers.</div>{/if}
 </Fold>{/if}
