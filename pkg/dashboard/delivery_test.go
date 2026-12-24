@@ -486,6 +486,14 @@ func sampleCluster(groups ...string) *fakeDelivery {
 		}}
 }
 
+// thawed is f with prod/payments not frozen: the listing tests read the
+// approvals held there, which a freeze keeps off every list (RC10: a frozen
+// step never offers Approve).
+func thawed(f *fakeDelivery) *fakeDelivery {
+	f.stages[0].Status.Frozen, f.stages[0].Status.FrozenReason = false, ""
+	return f
+}
+
 // TestEnvironmentsHeldOperation: with exactly one held change the row names
 // it, so the waiting badge opens that change.
 func TestEnvironmentsHeldOperation(t *testing.T) {
@@ -507,7 +515,7 @@ func names(items any) string {
 }
 
 func TestInbox(t *testing.T) {
-	f := sampleCluster("acme:team-checkout")
+	f := thawed(sampleCluster("acme:team-checkout"))
 	f.stages = append(f.stages, stage("other", "unpaused", "orphan", delivery.StageStatus{}))
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	_, inbox := call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
@@ -530,9 +538,11 @@ func TestInbox(t *testing.T) {
 	expect(t, len(errored) == 1 && errored[0].(map[string]any)["name"] == "broke-too",
 		"errored: only on my (or unowned) Stages that are still frozen: %v", errored)
 	f.caller = person("acme:team-payments")
+	f.stages[0].Status.Frozen = true
 	_, inbox = call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	fr = inbox["frozen"].([]any)
 	expect(t, len(fr) == 2 && fr[0].(map[string]any)["service"] == "payments", "the frozen Stage of my service: %v", fr)
+	f.stages[0].Status.Frozen = false
 	// My own held change waits on someone else, and an agent decides nothing.
 	f.caller = person("acme:team-checkout")
 	f.ops[0].Spec.Actor.User = f.caller.User
@@ -654,7 +664,7 @@ func TestPublishedServiceFilter(t *testing.T) {
 
 // service and domain narrow the Inbox tallies; environment and except still do not.
 func TestInboxServiceFilter(t *testing.T) {
-	f := sampleCluster("acme:team-checkout")
+	f := thawed(sampleCluster("acme:team-checkout"))
 	f.ops = append(f.ops, operation("hidden", "unseen", "nowhere", held()))
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	want := "[map[environment:other errored:1 frozen:1 held:0 upstream:[]]]"

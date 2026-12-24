@@ -139,7 +139,7 @@ func TestDeliveryEnvironmentsPage(t *testing.T) {
 // Every other long delivery list pages on the server, keeps the newest change
 // first and filters with q.
 func TestDeliveryListsPage(t *testing.T) {
-	f := sampleCluster("acme:team-checkout")
+	f := thawed(sampleCluster("acme:team-checkout"))
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	_, pub := call(t, http.MethodGet, base+"/api/delivery/published?limit=2", nil)
 	expect(t, len(pub["services"].([]any)) == 2 && page(pub["page"])["total"] == float64(3), "published services are paged: %v", pub["page"])

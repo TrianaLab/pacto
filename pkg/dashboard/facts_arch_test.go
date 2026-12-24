@@ -29,6 +29,9 @@ var factHelpers = []struct{ fact, primitive, helper string }{
 	{"the environment order", "placeDepths", "orderEnvironments"},
 	{"changes moving on a ladder", "movingChanges", "liveMap"},
 	{"a gate's verdict", "judge", "segmentOf"},
+	// RC10: the path to production evaluated once per step and candidate (gates and results, hold, approvals, Approve)
+	{"a step's evaluation", "evaluateStep", "deliverySteps"},
+	{"the step a Stage sits on (its ladder, from and gates)", "stepOnLadder", "evaluateStep"},
 	// round 8 (M6): every other fact a handler could compute twice
 	{"a Stage's row per environment (its resolved status)", "delivery.RowOf", "environmentRowOf"},
 	{"a Stage's state", "delivery.StageState", "stageState"},

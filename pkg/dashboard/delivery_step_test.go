@@ -47,8 +47,10 @@ func TestPausedStepOffersNoDecisionAnywhere(t *testing.T) {
 	expect(t, inbox && may && strings.HasPrefix(acts, "approve") && rc == "", "after the pause: offered again: %v %v %q %q", inbox, may, acts, rc)
 }
 
-// TestFrozenStepSaysItsHold: a freeze is carried beside the decision (the
-// accept-unknown that ends a freeze is decided there), never hidden.
+// TestFrozenStepSaysItsHold: a freeze is said on the operation read, and a
+// frozen step offers no Approve anywhere (RC10): the operation read drops it
+// with StageFrozen, the inbox leaves the change out and the decide endpoint
+// refuses it. Reject stays.
 func TestFrozenStepSaysItsHold(t *testing.T) {
 	f := &fakeDelivery{caller: person("acme:team-checkout"),
 		stages: []delivery.StageObject{stage("prod", "payments", "payments", delivery.StageStatus{Frozen: true, FrozenReason: "Errored"})},
@@ -57,9 +59,12 @@ func TestFrozenStepSaysItsHold(t *testing.T) {
 	_, op := call(t, http.MethodGet, base+"/api/delivery/operations/prod/held", nil)
 	h, _ := op["hold"].(map[string]any)
 	expect(t, h["kind"] == "frozen" && h["why"] == "Errored", "the operation read names the freeze: %v", op["hold"])
+	acts := strings.Join(toStrings(op["actions"]), ",")
+	expect(t, !strings.Contains(acts, "approve") && strings.Contains(acts, "reject") && op["decisionRefusal"] == string(refusal.StageFrozen), "frozen: no Approve: %q %v", acts, op["decisionRefusal"])
 	_, in := call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
-	it := in["held"].([]any)[0].(map[string]any)
-	expect(t, it["hold"].(map[string]any)["kind"] == "frozen", "the inbox item names the freeze: %v", it)
+	expect(t, len(in["held"].([]any)) == 0, "the inbox offers no change on a frozen step: %v", in["held"])
+	code, _ := call(t, http.MethodPost, base+"/api/delivery/operations/prod/held/decision", map[string]string{"decision": "approve"})
+	expect(t, code == http.StatusConflict, "decide refuses Approve on a frozen step: %d", code)
 }
 
 // TestHeldActionsIsTheOneRule: every decision a pause blocks is dropped and
@@ -69,7 +74,7 @@ func TestHeldActionsIsTheOneRule(t *testing.T) {
 	got, rc := heldActions(all, "", &StepHold{Kind: "paused"})
 	expect(t, strings.Join(got, ",") == "reject,cancel,rollback" && rc == string(refusal.StagePaused), "paused: %v %q", got, rc)
 	got, rc = heldActions(all, "", &StepHold{Kind: "frozen"})
-	expect(t, len(got) == len(all) && rc == "", "frozen: %v %q", got, rc)
+	expect(t, strings.Join(got, ",") == "accept-unknown,reject,cancel,rollback" && rc == string(refusal.StageFrozen), "frozen: %v %q", got, rc)
 	got, rc = heldActions(all, "OwnChange", nil)
 	expect(t, len(got) == len(all) && rc == "OwnChange", "no hold: %v %q", got, rc)
 }

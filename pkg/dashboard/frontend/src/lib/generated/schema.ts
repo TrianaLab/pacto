@@ -948,6 +948,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/delivery/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The path to production, evaluated
+         * @description Per Stage of a service (or the Stage of one change): the gates on the step into it with each one's result for the change on it, what holds the step (paused or frozen), the approvals recorded, its waves, its place on the ladder and whether Approve is offered. A paused or frozen step never offers Approve; a recorded approval reads passed.
+         */
+        get: operations["delivery-steps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/delivery/trust": {
         parameters: {
             query?: never;
@@ -15500,6 +15520,93 @@ export interface components {
             /** @description Stage namespace */
             namespace: string;
         };
+        StepApproval: {
+            at?: string;
+            by: string;
+            decision: string;
+            note?: string;
+        };
+        StepCounts: {
+            /** Format: int64 */
+            accepted: number;
+            /**
+             * Format: int64
+             * @description Of Total, the gates judged after release
+             */
+            after: number;
+            /** Format: int64 */
+            fail: number;
+            /** Format: int64 */
+            notRun: number;
+            /** Format: int64 */
+            pass: number;
+            /**
+             * Format: int64
+             * @description Of Total, the gates the platform map names
+             */
+            platform: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            unknown: number;
+            /** Format: int64 */
+            waiting: number;
+        };
+        StepEvaluation: {
+            approvals: components["schemas"]["StepApproval"][] | null;
+            /** @description The caller is offered Approve now: a person's decision is asked, nothing holds the step and the caller's decision would count */
+            approve: boolean;
+            /** @description The version the change on this step moves to; the running version when the evaluation is the record of how it landed */
+            candidate?: string;
+            cluster?: string;
+            counts: components["schemas"]["StepCounts"];
+            environment: string;
+            /** @description The environment versions come from; empty on the ladder's first rung */
+            from?: string;
+            gates: components["schemas"]["StepGateResult"][] | null;
+            hold?: components["schemas"]["StepHold"];
+            namespace: string;
+            /** @description What the next promotion into the environment waits for, in one sentence */
+            next: string;
+            /** @description The change judged: open, else the one that landed the running version */
+            operation?: string;
+            /** @description The environments of the Stage's ladder, in promotion order; just its own when it follows none */
+            path: string[] | null;
+            /** @description The change judged already concluded: the gates are its record */
+            recorded?: boolean;
+            /** @description Why Approve is not offered while a decision is asked (a refusal code) */
+            refusal?: string;
+            /** @description The version the Stage runs */
+            running?: string;
+            service: string;
+            stage: string;
+            /**
+             * @description paused or frozen: what holds the step; waiting: a person decides now; failing: a gate fails; unknown: a gate's verdict is Unknown; moving or verifying: the change is on its way; clear: the running version landed through every gate; idle: nothing has moved here
+             * @enum {string}
+             */
+            state: "paused" | "frozen" | "waiting" | "failing" | "unknown" | "moving" | "verifying" | "clear" | "idle";
+            waves?: components["schemas"]["Delivery.WavePlan"];
+        };
+        StepGateResult: {
+            /** @description It judges the release after it lands (verify, soak), never before */
+            after?: boolean;
+            /** @description When they decided (RFC 3339) */
+            at?: string;
+            /** @description The platform map's gate block, when the published map names one for this step */
+            block?: string;
+            /** @description Who approved, rejected or accepted it */
+            by?: string;
+            /** @description The platform map names it; false is a gate only the Stage's own delivery declaration adds */
+            platform: boolean;
+            /** @description Why it has that result, in words */
+            reason?: string;
+            /** @enum {string} */
+            result: "pass" | "fail" | "unknown" | "waiting" | "accepted" | "notrun";
+            /** @description The rule, in words */
+            rule: string;
+            /** @description The gate type, as LadderSegment gates name it */
+            type: string;
+        };
         StepHold: {
             /**
              * @description paused: the promoter is down or degraded for the Stage; frozen: a person or an incident froze it
@@ -15508,6 +15615,21 @@ export interface components {
             kind: "paused" | "frozen";
             /** @description Why, in the promoter's words */
             why?: string;
+        };
+        StepsOutputBody: {
+            asOf: string;
+            /** @description How completely each cluster was read, when the answer reads more than one; absent for one cluster */
+            clusters?: components["schemas"]["Delivery.ClusterListing"][] | null;
+            /** @enum {string} */
+            completeness: "complete" | "partial";
+            /**
+             * Format: int64
+             * @description How many clusters the reader may not see, or that have no live channel: counted, never named
+             */
+            hiddenClusters?: number;
+            steps: components["schemas"]["StepEvaluation"][] | null;
+            /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
+            unreadable?: string[] | null;
         };
         TeamAnswer: {
             /** @description What the owner policy lets signers do for the team, in words: who counts as its members and who may set the owner of any service */
@@ -18528,6 +18650,80 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "delivery-steps": {
+        parameters: {
+            query?: {
+                /** @description Every step of this service */
+                service?: string;
+                /** @description Only the step into this environment */
+                environment?: string;
+                /** @description With operation: the namespace of the change to judge */
+                namespace?: string;
+                /** @description Judge the step of this change, whatever its state (a decision page) */
+                operation?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepsOutputBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

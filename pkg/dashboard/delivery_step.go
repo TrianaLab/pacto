@@ -60,20 +60,24 @@ func decidable(ctx context.Context, api DeliveryAPI, l *Listing, held []InboxIte
 	return slices.DeleteFunc(held, func(it InboxItem) bool { return it.Cluster == "" && it.Hold.blocks(it.Decision) })
 }
 
-// blocks reports whether h keeps decision d from counting: a pause keeps
-// every decision (nothing applies until the promoter reads the Stage again).
-// A freeze is said beside the decision and keeps it offered: the
-// accept-unknown that ends a freeze a verification left Unknown is decided
-// there, and a promotion's own plan names the freeze as its conflict.
-// ponytail: d is kept for the freeze rule should approvals on a frozen Stage
-// ever be refused here too.
-func (h *StepHold) blocks(_ delivery.Decision) bool {
-	return h != nil && h.Kind == "paused"
+// blocks reports whether h keeps decision d from counting (unified audit
+// RC10: a paused or frozen step never offers Approve). A pause keeps every
+// decision: nothing applies until the promoter reads the Stage again. A
+// freeze keeps Approve: nothing promotes until a person unfreezes the Stage.
+// It keeps accept-unknown offered, the decision that ends a freeze a
+// verification left Unknown.
+func (h *StepHold) blocks(d delivery.Decision) bool {
+	return h != nil && (h.Kind == "paused" || h.Kind == "frozen" && d == delivery.Approve)
 }
 
 // decisionRefusalOf is the refusal a held step gives a decision it blocks
 // (heldActions calls it only once h blocked one).
-func decisionRefusalOf() string { return string(refusal.StagePaused) }
+func (h *StepHold) decisionRefusalOf() string {
+	if h.Kind == "frozen" {
+		return string(refusal.StageFrozen)
+	}
+	return string(refusal.StagePaused)
+}
 
 // heldActions drops the decision h blocks from acts and names why: the one rule the operation read, the inbox,
 // Home and the Stage page offer Approve by. Reject stays: turning a change
@@ -85,7 +89,7 @@ func heldActions(acts []string, refusal string, h *StepHold) ([]string, string) 
 	if len(out) == len(acts) {
 		return acts, refusal
 	}
-	return out, decisionRefusalOf()
+	return out, h.decisionRefusalOf()
 }
 
 // operationHold is the step hold of the Stage an operation read: its pause

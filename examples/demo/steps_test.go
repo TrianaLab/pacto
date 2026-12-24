@@ -1,0 +1,196 @@
+package main
+
+import (
+	"net/http"
+	"slices"
+	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+)
+
+// The path to production evaluated once per step and candidate (unified
+// audit RC10), over the demo fixture: every assertion here reads the real
+// handlers (/api/delivery/steps, /inbox, /operations/…/decision) on the
+// story the dashboard serves, never a synthetic count.
+
+func steps(t *testing.T, h http.Handler, query string) []dashboard.StepEvaluation {
+	t.Helper()
+	var out struct {
+		Steps []dashboard.StepEvaluation `json:"steps"`
+	}
+	if code := call(t, h, http.MethodGet, "/api/delivery/steps?"+query, "", &out); code != http.StatusOK {
+		t.Fatalf("steps?%s: %d", query, code)
+	}
+	return out.Steps
+}
+
+func stepIn(t *testing.T, h http.Handler, svc, env string) dashboard.StepEvaluation {
+	t.Helper()
+	for _, s := range steps(t, h, "service="+svc) {
+		if s.Environment == env {
+			return s
+		}
+	}
+	t.Fatalf("no step of %s into %s", svc, env)
+	return dashboard.StepEvaluation{}
+}
+
+func gate(s dashboard.StepEvaluation, typ string) *dashboard.StepGateResult {
+	i := slices.IndexFunc(s.Gates, func(g dashboard.StepGateResult) bool { return g.Type == typ })
+	if i < 0 {
+		return nil
+	}
+	return &s.Gates[i]
+}
+
+// TestStepsPausedAndFrozenOfferNoApprove: pay-agent's paused prod-us and
+// checkout's frozen prod-us each hold a change a person would otherwise
+// decide; neither step offers Approve, each names its hold, the decide
+// endpoint refuses the approval and the inbox (Home's To decide) leaves it
+// out (R10-03, R11-03, R9-03).
+func TestStepsPausedAndFrozenOfferNoApprove(t *testing.T) {
+	d, h := demoServer(t)
+	if err := d.SetPersona("alice", true); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ svc, env, kind, code string }{
+		{"pay-agent", "prod-us", "paused", string(refusal.StagePaused)},
+		{"checkout", "prod-us", "frozen", string(refusal.StageFrozen)},
+	} {
+		s := stepIn(t, h, c.svc, c.env)
+		if s.Hold == nil || s.Hold.Kind != c.kind || s.State != c.kind || s.Approve || s.Refusal != c.code || s.Operation == "" || s.Recorded {
+			t.Fatalf("%s/%s: %+v", c.svc, c.env, s)
+		}
+		if p := gate(s, "person"); p == nil || p.Result != dashboard.StepWaiting {
+			t.Fatalf("%s/%s: the person gate still says what it waits for: %+v", c.svc, c.env, s.Gates)
+		}
+		for _, it := range inbox(t, h) {
+			if it.Name == s.Operation {
+				t.Fatalf("%s/%s: the inbox offers a held step's change: %+v", c.svc, c.env, it)
+			}
+		}
+		if code := call(t, h, http.MethodPost, "/api/delivery/operations/"+s.Namespace+"/"+s.Operation+"/decision", `{"decision":"approve"}`, nil); code != http.StatusConflict {
+			t.Fatalf("%s/%s: decide answered %d, want 409", c.svc, c.env, code)
+		}
+	}
+}
+
+// TestStepsApproveIsTheInbox: for every person and every held change, the
+// step offers Approve exactly when the inbox (Home's To decide, Delivery's
+// needs-you) lists the change: one rule, never two.
+func TestStepsApproveIsTheInbox(t *testing.T) {
+	d, h := demoServer(t)
+	for _, who := range []string{"alice", "carol"} {
+		if err := d.SetPersona(who, true); err != nil {
+			t.Fatal(err)
+		}
+		listed := map[string]bool{}
+		for _, it := range inbox(t, h) {
+			listed[it.Namespace+"/"+it.Name] = true
+		}
+		offered := 0
+		for _, svc := range []string{"carrier-gateway", "checkout", "pay-agent", "shipping-rates", "orders", "payments"} {
+			for _, s := range steps(t, h, "service="+svc) {
+				if s.Operation == "" || s.Recorded {
+					continue
+				}
+				if s.Approve != listed[s.Namespace+"/"+s.Operation] {
+					t.Fatalf("%s: %s/%s approve=%v but the inbox lists it=%v (%s)", who, svc, s.Environment, s.Approve, listed[s.Namespace+"/"+s.Operation], s.Refusal)
+				}
+				if s.Approve {
+					offered++
+				}
+			}
+		}
+		if offered == 0 {
+			t.Fatalf("%s: no step offers Approve; the fixture has carrier-gateway 3.2.0 waiting", who)
+		}
+	}
+}
+
+// TestStepsOneEvaluationPerChange: the step a decision page reads (by its
+// change) is the step the Stage page reads (by its service): same gates, same
+// results, same counts, same state.
+func TestStepsOneEvaluationPerChange(t *testing.T) {
+	d, h := demoServer(t)
+	_ = d.SetPersona("alice", true)
+	for _, c := range [][2]string{{"carrier-gateway", "prod"}, {"pay-agent", "prod-eu"}, {"pay-agent", "prod-us"}, {"checkout", "prod-us"}} {
+		byService := stepIn(t, h, c[0], c[1])
+		got := steps(t, h, "namespace="+byService.Namespace+"&operation="+byService.Operation)
+		if len(got) != 1 {
+			t.Fatalf("%v: by change: %+v", c, got)
+		}
+		byChange := got[0]
+		if byChange.State != byService.State || byChange.Counts != byService.Counts || byChange.Approve != byService.Approve || !slices.Equal(byChange.Gates, byService.Gates) {
+			t.Fatalf("%v: the decision's step differs from the Stage's:\n%+v\n%+v", c, byChange, byService)
+		}
+	}
+}
+
+// TestStepsRecordedApprovalReadsPassed: once a person approves, the person
+// gate reads approved by them, on the open change and on its record after it
+// lands; never "not run" (R11-03: "Approval not run yet" beside Carol's
+// recorded approval).
+func TestStepsRecordedApprovalReadsPassed(t *testing.T) {
+	d, h := demoServer(t)
+	_ = d.SetPersona("alice", true)
+	s := stepIn(t, h, "carrier-gateway", "prod")
+	if !s.Approve || s.State != "waiting" || gate(s, "person").Result != dashboard.StepWaiting {
+		t.Fatalf("before: %+v", s)
+	}
+	if code := call(t, h, http.MethodPost, "/api/delivery/operations/"+s.Namespace+"/"+s.Operation+"/decision", `{"decision":"approve"}`, nil); code != http.StatusCreated {
+		t.Fatalf("approve: %d", code)
+	}
+	after := steps(t, h, "namespace="+s.Namespace+"&operation="+s.Operation)[0]
+	p := gate(after, "person")
+	if p == nil || p.Result != dashboard.StepPass || p.By != "alice@example.com" || after.Approve {
+		t.Fatalf("after: the approval is recorded: %+v", after)
+	}
+	if !slices.ContainsFunc(after.Approvals, func(a dashboard.StepApproval) bool {
+		return a.Decision == delivery.Approve && a.By == "alice@example.com"
+	}) {
+		t.Fatalf("after: approvals %+v", after.Approvals)
+	}
+	for _, g := range stepIn(t, h, "carrier-gateway", "prod").Gates {
+		if g.Type == "person" && g.Result != dashboard.StepPass {
+			t.Fatalf("the Stage page reads the same record: %+v", g)
+		}
+	}
+}
+
+// TestStepsEveryDemoStep: every step of every service in the demo answers,
+// its counts add up to its gates and its state is one the enum names; a
+// step with no change judged never reads a gate as passed.
+func TestStepsEveryDemoStep(t *testing.T) {
+	_, h := demoServer(t)
+	var envs struct {
+		Environments []dashboard.EnvironmentRow `json:"environments"`
+	}
+	call(t, h, http.MethodGet, "/api/delivery/environments?limit=100", "", &envs)
+	seen := map[string]bool{}
+	n := 0
+	for _, r := range envs.Environments {
+		if seen[r.Service] {
+			continue
+		}
+		seen[r.Service] = true
+		for _, s := range steps(t, h, "service="+r.Service) {
+			n++
+			c := s.Counts
+			if c.Total != len(s.Gates) || c.Pass+c.Fail+c.Unknown+c.Waiting+c.Accepted+c.NotRun != c.Total {
+				t.Fatalf("%s/%s: counts %+v over %d gates", s.Service, s.Environment, c, len(s.Gates))
+			}
+			if !slices.Contains([]string{"paused", "frozen", "waiting", "failing", "unknown", "moving", "verifying", "clear", "idle"}, s.State) || s.Next == "" {
+				t.Fatalf("%s/%s: state %q next %q", s.Service, s.Environment, s.State, s.Next)
+			}
+			if s.Operation == "" && s.Candidate == "" && c.Pass+c.Accepted > 0 {
+				t.Fatalf("%s/%s: nothing judged, yet a gate passed: %+v", s.Service, s.Environment, s.Gates)
+			}
+		}
+	}
+	if n < 20 {
+		t.Fatalf("only %d steps read", n)
+	}
+}

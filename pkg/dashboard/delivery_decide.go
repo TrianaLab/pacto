@@ -143,6 +143,10 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 	if err != nil {
 		return nil, err
 	}
+	// the one hold rule every read offers Approve by (StepHold.blocks): a paused or frozen step records no approval
+	if h := operationHold(ctx, api, stage); h.blocks(in.Body.Decision) {
+		return nil, Refuse(http.StatusConflict, refusal.Code(h.decisionRefusalOf()), "the Stage "+stage.Metadata.Name+" is "+h.Kind+whySaid(h.Why))
+	}
 	published := stage.Status.AuthFreshness
 	if err := s.mayDecide(caller, published, s.authSummary(ctx).State.Method == "token"); err != nil {
 		return nil, err

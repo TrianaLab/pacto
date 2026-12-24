@@ -110,6 +110,8 @@ var httpBudgets = []httpBudget{
 	{"delivery-lifecycle", 250_000, 300, 900, func(k scaleKeys) string {
 		return "/api/delivery/lifecycle?version=1.0.0&service=" + url.QueryEscape(k.stage)
 	}},
+	{"delivery-steps", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/steps?service=" + url.QueryEscape(k.stage) }},
+	{"delivery-steps", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/steps?namespace=" + k.opNS + "&operation=" + k.op }},
 	{"delivery-progress", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/progress?namespace=" + k.ns + "&stage=" + k.stage }},
 	{"delivery-blame", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/blame?namespace=" + k.ns + "&stage=" + k.stage }},
 	{"delivery-undo", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/undo?namespace=" + k.opNS + "&name=" + k.op }},
