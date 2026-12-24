@@ -191,10 +191,10 @@ html[data-story] .ph-showme { display: none; } /* a running demo stands the page
 @media (min-width: 1024px) { body.nav-c .side .side-h { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } body.nav-c .side .dot { position: absolute; top: 6px; right: 8px; } }
 .top-r { position: relative; }
 button.who { background: none; font: inherit; font-size: var(--text-sm); cursor: pointer; } button.who:hover { background: var(--c-surface-hover); } button.who:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
-.umenu { position: absolute; top: calc(100% + 6px); right: 0; z-index: var(--z-dropdown); display: flex; flex-direction: column; min-inline-size: 16rem; max-inline-size: min(22rem, 92vw); padding: 4px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface-raised); box-shadow: var(--shadow-md); max-block-size: calc(100vh - 72px); overflow-y: auto; } /* a long menu (the people Switch person lists) scrolls inside the window, never past it */
-.umenu [role=menuitem][aria-current] { font-weight: var(--weight-semibold); }
-.umenu .um-role { flex-basis: 100%; font-size: var(--text-xs); font-weight: var(--weight-regular); }
-.umenu .um-check { display: inline-block; inline-size: 1.2em; color: var(--c-ok); } /* R9-37: the person the tab acts as carries a check */
+.umenu { position: absolute; top: calc(100% + 6px); right: 0; z-index: var(--z-dropdown); display: flex; flex-direction: column; inline-size: max-content; min-inline-size: 16rem; max-inline-size: min(22rem, calc(100vw - 16px)); padding: 0 var(--sp-1); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface-raised); box-shadow: var(--shadow-md); max-block-size: calc(100vh - 72px); overflow-y: auto; overscroll-behavior: contain; } /* its own width, not the chip's: an absolute box sized from the narrow top-bar corner wrapped every line; a long menu scrolls inside the window, never past it */
+.umenu [role=menuitem] { display: flex; align-items: flex-start; gap: var(--sp-2); min-block-size: 36px; padding: var(--sp-2) var(--sp-3); border: 0; border-radius: var(--radius-xs); background: none; color: var(--c-text); font: inherit; font-size: var(--text-sm); text-align: start; text-decoration: none; cursor: pointer; }
+.umenu [role=menuitem]:hover, .umenu [role=menuitem]:focus-visible { background: var(--c-surface-hover); outline: none; box-shadow: var(--shadow-inset-2px-0-0-var-c-accent); }
+.umenu [role=menuitem][aria-current] { background: var(--c-accent-bg); font-weight: var(--weight-semibold); }
+.umenu .um-check { flex: none; inline-size: 1em; color: var(--c-ok); } /* R9-37: the person the tab acts as carries a check */
 .umenu .um-wait { margin: 0 var(--sp-3) var(--sp-2); font-size: var(--text-xs); }
-.umenu-h { margin: var(--sp-2) var(--sp-3) 2px; font-size: var(--text-xs); color: var(--c-text-2); }
 #gloss-q { inline-size: 100%; margin: var(--sp-2) 0 var(--sp-3); }

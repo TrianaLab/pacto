@@ -71,6 +71,7 @@ J+=("offcard-layout|t offcard-layout node offcard-layout.mjs") # an offering car
 J+=("theme-repaint|t theme-repaint node theme-repaint.mjs") # a theme switch repaints every drawing (canvas pixels, SVG fills and strokes) without a reload
 for k in 0 1; do J+=("dead-button-$k|SHARD=$k/2 t 'dead-button $k/2' node dead-button.mjs"); done
 for k in 0 1 2 3; do J+=("open-states-$k|SHARD=$k/4 t 'open-states $k/4' node open-states.mjs"); done
+for k in 0 1 2 3; do J+=("popover-layout-$k|SHARD=$k/4 t 'popover-layout $k/4' node popover-layout.mjs"); done # every menu, dropdown and popover at 390, 1280 and 1440 in light and dark: no text overlaps, is clipped or leaves its row (maintainer finding 2026-12-24)
 for c in dark1440 light390 light1440; do J+=("route-rules-$c|COMBO=$c t 'route-rules $c' node route-rules.mjs"); done
 for t in dd-test set-test v6 disc verify; do J+=("$t-scan|echo '== $t'; o=\$(node $t.mjs 2>&1); rc=\$?; printf '%s\\n' \"\$o\" > \"\$FULL\"; printf '%s\\n' \"\$o\" | grep -iE 'FAIL|false|BAD|HSCROLL|axe=\[[^]]|native selects visible: [1-9]|dropdowns checked' | grep -v 'FAILS: none' | head -5 || true; exit \$rc"); done
 J+=("sweep|echo 'main sweep:'; node sweep.mjs 2>&1 | grep -A3 '^clicks'")

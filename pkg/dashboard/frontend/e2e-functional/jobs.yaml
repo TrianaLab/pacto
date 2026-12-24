@@ -843,6 +843,34 @@ jobs:
     class: generic
     checks: every opened state (menus, drawers, dialogs) passes the detectors, shard 3/4
     routes: ROUTES
+  - job: popover-layout-0
+    file: popover-layout.mjs
+    class: generic
+    checks: >-
+      every menu, dropdown and popover opened at 390, 1280 and 1440 in light and dark keeps its text apart, inside its
+      row and uncut by its box or the viewport (maintainer finding 2026-12-24, the User menu), shard 0/4
+    routes: ROUTES
+  - job: popover-layout-1
+    file: popover-layout.mjs
+    class: generic
+    checks: >-
+      every menu, dropdown and popover opened at 390, 1280 and 1440 in light and dark keeps its text apart, inside its
+      row and uncut by its box or the viewport (maintainer finding 2026-12-24, the User menu), shard 1/4
+    routes: ROUTES
+  - job: popover-layout-2
+    file: popover-layout.mjs
+    class: generic
+    checks: >-
+      every menu, dropdown and popover opened at 390, 1280 and 1440 in light and dark keeps its text apart, inside its
+      row and uncut by its box or the viewport (maintainer finding 2026-12-24, the User menu), shard 2/4
+    routes: ROUTES
+  - job: popover-layout-3
+    file: popover-layout.mjs
+    class: generic
+    checks: >-
+      every menu, dropdown and popover opened at 390, 1280 and 1440 in light and dark keeps its text apart, inside its
+      row and uncut by its box or the viewport (maintainer finding 2026-12-24, the User menu), shard 3/4
+    routes: ROUTES
   - job: route-rules-dark1440
     file: route-rules.mjs
     class: generic

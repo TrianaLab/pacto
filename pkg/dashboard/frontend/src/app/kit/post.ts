@@ -3,6 +3,7 @@
 // sideways fade at the cut edge, every problem mark becomes a way in, and actions the page did not wire get an Agent
 // prompt. installPost runs them whenever the page's DOM changes, so a component needs to do nothing for them.
 import { curSel } from './selection.ts';
+import { popRoom } from './ovm.ts';
 import { withQ, pathOf } from './kit.ts';
 import { humanText, human } from './human.ts';
 import { settingSaid } from '../data/refusal.ts';
@@ -67,9 +68,9 @@ export function enhanceSelects(root: ParentNode = document) {
     const fs = sel.closest('fieldset'); if (fs) new MutationObserver(sync).observe(fs, { attributes: true, attributeFilter: ['disabled'] });
     const mark = () => { [...lb.children].forEach((o, i) => o.classList.toggle('act', i === act)); const o = lb.children[act] as HTMLElement | undefined; if (o) { cb.setAttribute('aria-activedescendant', o.id); const ot = o.offsetTop, ob = ot + o.offsetHeight; if (ot < lb.scrollTop) lb.scrollTop = ot; else if (ob > lb.scrollTop + lb.clientHeight) lb.scrollTop = ob - lb.clientHeight; } }; // scroll the list only, never the page
     // the popup opens above only into the room the sticky top bar leaves, so no option sits under it
-    const place = () => { const r = cb.getBoundingClientRect(); const vh = innerHeight, vw = document.documentElement.clientWidth; const top = Math.max(0, document.querySelector('header.topbar')?.getBoundingClientRect().bottom ?? 0); const below = vh - r.bottom - 8, above = r.top - top - 8; const up = below < 200 && above > below; const mh = Math.max(120, Math.min(320, up ? above : below));
-      lb.style.maxBlockSize = mh + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; const w = Math.min(Math.max(r.width, lb.scrollWidth), vw - 16); lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - w)) + 'px';
-      if (up) { lb.style.top = ''; lb.style.bottom = vh - r.top + 4 + 'px'; } else { lb.style.bottom = ''; lb.style.top = r.bottom + 4 + 'px'; } };
+    const place = () => { const r = cb.getBoundingClientRect(); const vw = document.documentElement.clientWidth; const p = popRoom(r, lb.scrollHeight, 320);
+      lb.style.maxBlockSize = p.maxH + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; const w = Math.min(Math.max(r.width, lb.scrollWidth), vw - 16); lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - w)) + 'px';
+      lb.style.bottom = ''; lb.style.top = p.top + 'px'; };
     const close = (focus = true) => { lb.hidden = true; cb.setAttribute('aria-expanded', 'false'); cb.removeAttribute('aria-activedescendant'); if (DD_OPEN === close) DD_OPEN = null; if (focus && document.contains(cb)) cb.focus(); };
     const open = () => { if (cb.getAttribute('aria-disabled')) return; lb.replaceChildren(...opts().map((o, i) => option(id, i, o.text, i === sel.selectedIndex, o.disabled, o.dataset.more ?? ''))); lb.hidden = false; cb.setAttribute('aria-expanded', 'true'); act = Math.max(0, sel.selectedIndex); place(); mark(); DD_OPEN = close; DD_PLACE = () => { const r = cb.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) close(false); else place(); }; };
     const choose = (i: number) => { const o = sel.options[i]; if (!o || o.disabled) return; close(); if (i !== sel.selectedIndex) { sel.selectedIndex = i; sync(); sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); } };
@@ -104,7 +105,7 @@ export function enhanceDatalists(root: ParentNode = document) {
     const lb = document.createElement('span'); lb.className = 'dd-lb'; lb.id = id + '-lb'; lb.setAttribute('role', 'listbox'); lb.setAttribute('aria-label', inp.getAttribute('aria-label') || inp.labels?.[0]?.textContent?.trim() || 'Suggestions'); lb.hidden = true; (inp.closest('main') ?? document.body).appendChild(lb);
     let act = -1, shown: { v: string; t: string }[] = [];
     const all = () => [...dl.options].map((o) => ({ v: o.value, t: (o.textContent || '').trim() }));
-    const place = () => { const r = inp.getBoundingClientRect(); const vw = document.documentElement.clientWidth; const below = innerHeight - r.bottom - 8; lb.style.maxBlockSize = Math.max(120, Math.min(320, below)) + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - Math.max(r.width, lb.scrollWidth))) + 'px'; lb.style.top = r.bottom + 4 + 'px'; lb.style.bottom = ''; };
+    const place = () => { const r = inp.getBoundingClientRect(); const vw = document.documentElement.clientWidth; const p = popRoom(r, lb.scrollHeight, 320); lb.style.maxBlockSize = p.maxH + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - Math.max(r.width, lb.scrollWidth))) + 'px'; lb.style.top = p.top + 'px'; lb.style.bottom = ''; };
     const mark = () => { [...lb.children].forEach((o, i) => o.classList.toggle('act', i === act)); const o = lb.children[act]; if (o) { inp.setAttribute('aria-activedescendant', o.id); o.scrollIntoView?.({ block: 'nearest' }); } else inp.removeAttribute('aria-activedescendant'); };
     const close = () => { lb.hidden = true; inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant'); if (DD_OPEN === close) DD_OPEN = null; };
     const open = (filter: boolean) => { const s2 = filter ? inp.value.trim().toLowerCase() : ''; shown = all().filter((o) => !s2 || `${o.v} ${o.t}`.toLowerCase().includes(s2)).slice(0, 200);
