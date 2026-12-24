@@ -223,9 +223,11 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				AcceptPlan: dashboardAcceptPlan(svc, fopts.Provenance.Trust),
 				// The shared agent prompts, the text the MCP prompts give.
 				AgentPrompt: pactomcp.PromptText,
-				Refresh:     mgr.Refresh,
-				MiraURL:     v.GetString("dashboard.mira-url"),
-				Portal:      dashboardPortal(portal),
+				// The door's recipes, the ones pacto bootstrap runs.
+				Recipes: doorRecipes(svc, d),
+				Refresh: mgr.Refresh,
+				MiraURL: v.GetString("dashboard.mira-url"),
+				Portal:  dashboardPortal(portal),
 
 				InstallationConfig: svc.InstallationConfig(det.detected),
 				OwnerPolicy:        dashboardOwnerPolicy(svc.OwnerPolicyPath),

@@ -7,8 +7,10 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/door"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -34,6 +36,11 @@ type capabilitiesAnswer struct {
 	AsOf         time.Time `json:"asOf"`
 	// Installation is the one answer GET /api/capabilities gives too.
 	Installation fleet.Installation `json:"installation"`
+	// Door is the answer to "I have nothing yet" for every Where at a 0 USD
+	// budget, as pacto bootstrap and GET /api/door give it, on a server that
+	// reaches no installation; DoorError says why it could not be read.
+	Door      []door.Answer `json:"door,omitempty"`
+	DoorError string        `json:"doorError,omitempty"`
 }
 
 // capabilitiesCaller says who calls and how Pacto knows: user is observed
@@ -66,6 +73,7 @@ func registerCapabilitiesTool(server *mcpsdk.Server, a Authoring, m Modes) {
 			"fleetOnly, with a hint, when your token reads the fleet only), whether writes are " +
 			"exposed (delivery propose and cancel for you, a bundle's mutating operations, pacto_publish or declaration drafts) with writesReason naming them or why there are none, the transport " +
 			"and how the installation runs (profile, registry, delivery and its appliers, provisioning engine, clusters and MCP, each with source and asOf). " +
+			"With no installation reachable, door answers \"I have nothing yet\" for each place to run at a 0 USD budget: the rung, the recipe, the estimate, the risks and the one primary command, which only plans. " +
 			"A null installation value is unknown, never a no. Read-only.",
 		InputSchema: map[string]any{"type": "object"},
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, _ map[string]any) (*mcpsdk.CallToolResult, any, error) {
@@ -135,7 +143,22 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 		out.WritesReason = "you may write with " + strings.Join(writes, ", ")
 	}
 	out.Installation = q.Installation(in)
+	out.Door, out.DoorError = capabilitiesDoor(ctx, m)
 	return out, nil
+}
+
+// capabilitiesDoor is the door of a server that reaches no installation (no
+// fleet, no delivery): every Where at a 0 USD budget, or why it could not
+// be read.
+func capabilitiesDoor(ctx context.Context, m Modes) ([]door.Answer, string) {
+	if m.Door == nil || m.Fleet != nil || m.Delivery != nil {
+		return nil, ""
+	}
+	out, err := door.Answers("", 0, door.Currency, func() ([]block.Block, error) { return m.Door(ctx) }, time.Now())
+	if err != nil {
+		return nil, err.Error()
+	}
+	return out, ""
 }
 
 // localWrites reports the writes that need no fleet or delivery: the block

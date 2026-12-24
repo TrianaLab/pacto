@@ -965,7 +965,11 @@ kube context). The steps come from a signed recipe block in the catalog,
 which runs each provider's own command line tool: Pacto holds no provider
 code.
 
-With no target, lists the recipe's targets and their risks. With a target and
+With no target, answers "I have nothing yet": for each place to run (laptop,
+free-cloud or credits, or the one --where names) under a monthly --budget in
+USD (0 when left out), the rung, the recipe, the monthly estimate, the risks
+and the one command to start with. An unknown cost is a cost, so a target
+whose estimate passes the budget, or is unknown, is left out. With a target and
 --plan, writes the plan (JSON) and runs nothing: an agent stops here. --apply
 prints the plan, verifies the recipe again, and asks "Create these resources?
 [y/N]" at a terminal before it runs a step; with no terminal it is refused
@@ -982,8 +986,11 @@ pacto bootstrap [target] [flags]
 **Examples:**
 
 ```
-  # Where can Pacto run, and what are the risks of each target?
+  # Where can Pacto run for 0 USD a month, and what are the risks?
   pacto bootstrap
+
+  # The ways in on cloud credits, up to 50 USD a month
+  pacto bootstrap --where credits --budget 50
 
   # Plan an installation on a Linux host you already have
   pacto bootstrap generic --input domain=pacto.example.com --plan plan.json
@@ -999,6 +1006,7 @@ pacto bootstrap [target] [flags]
 
 ```
       --apply string             run the plan in this file, once you confirm at a terminal
+      --budget float             with no target, the monthly budget in USD the ways in must fit
       --from int                 with --apply, the step to start from, to resume a run that stopped (default 1)
   -h, --help[=true|false]        help for bootstrap
       --input stringArray        a recipe input, as name=value (repeatable)
@@ -1009,6 +1017,7 @@ pacto bootstrap [target] [flags]
       --trust-key string         a PEM public key or trust config the recipe is signed with, in place of the Pacto release workflow
       --trust-publisher string   a keyless identity the recipe is signed by (default the Pacto release workflow)
       --trusted-root string      Sigstore trusted root JSON the recipe's keyless signature is verified with (default: public-good Sigstore)
+      --where string             with no target, where you want to run: laptop, free-cloud or credits (default: each one)
 ```
 
 ---

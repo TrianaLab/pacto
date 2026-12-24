@@ -6,9 +6,12 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/block"
 )
 
 // providerCLIs are the provider command lines a recipe runs: they live in
@@ -71,5 +74,33 @@ func TestRecipeRunnerHoldsNoProviderCode(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("pkg/recipe holds no Go file to check")
+	}
+}
+
+// TestDoorNamesNoProvider: the door recommends from catalog data alone, so
+// no setup provider is named, let alone favoured, in pkg/door's code.
+func TestDoorNamesNoProvider(t *testing.T) {
+	var names []string
+	for _, p := range block.SetupProviders {
+		if p != "generic" {
+			names = append(names, p)
+		}
+	}
+	named := regexp.MustCompile(`(?i)\b(` + strings.Join(names, "|") + `)\b`)
+	files, err := filepath.Glob(filepath.Join(repoRoot(t), "pkg/door/*.go"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("pkg/door holds no Go file to check: %v", err)
+	}
+	for _, path := range files {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(path) //nolint:gosec // a path under the repository root
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := named.Find(src); m != nil {
+			t.Errorf("%s names the provider %q", filepath.Base(path), m)
+		}
 	}
 }
