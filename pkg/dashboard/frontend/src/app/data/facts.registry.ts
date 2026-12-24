@@ -52,6 +52,7 @@ export const REGISTRY = {
   'offerings.requestable': { unit: 'offering', scope: 'person', order: 1, read: 'fleet/entities/offering', what: 'offerings you can add to your services' },
   'offerings.unavailable': { unit: 'offering', scope: 'person', order: 2, read: 'fleet/entities/offering', what: 'declared offerings you cannot add' },
   'offerings.found': { unit: 'offering', scope: 'person', order: 3, read: 'fleet/entities/offering', what: 'offerings Pacto found running with no declaration' },
+  'offering.adapters': { unit: 'adapter', scope: 'object', read: 'fleet/entities/offering', what: 'adapters that implement one offering\'s interface (its How it is built heading)' },
   'offerings.pending': { unit: 'draft', scope: 'view', read: 'drafts', what: 'proposals waiting for review in one catalog section (offerings or golden paths), from the one drafts read' },
   // ── teams and domains ──
   'team.services': { unit: 'service', scope: 'object', order: 0, read: 'fleet/team', what: 'services the team owns' },
@@ -101,8 +102,6 @@ export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
 // that is drawn now: the list only shrinks.
 export const ADOPT: Partial<Record<FactKey, string>> = {
   'team.services': 'shell: views/entity team header and TeamCard',
-  'offerings.found': 'flows: views/offerings Found running',
-  'offerings.declared': 'flows: views/offerings declared total beside requestable',
   'todo.repositories': 'shell: views/home To do step',
   'services.error': 'shell: views/home and views/entity team header, Problems filter, plate',
   'services.warning': 'shell: views/home and views/entity team header, Problems filter, plate',

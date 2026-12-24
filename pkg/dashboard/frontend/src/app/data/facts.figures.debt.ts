@@ -32,6 +32,4 @@ export const FIGURE_DEBT: Record<string, number> = {
   'views/entity/ViewService.svelte': 2,
   'views/home/MapList.svelte': 2,
   'views/home/SecLens.svelte': 2,
-  'views/offerings/Impl.svelte': 1,
-  'views/offerings/ViewOfferings.svelte': 2,
 };
