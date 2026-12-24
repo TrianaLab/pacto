@@ -34,11 +34,13 @@ const (
 // StepGateResult is one gate on a step and its result for the candidate.
 type StepGateResult struct {
 	Type     string `json:"type" doc:"The gate type, as LadderSegment gates name it"`
+	Name     string `json:"name,omitempty" doc:"The verdict's own gate, for a check the step draws no gate for (a provider the Stage names)"`
 	Block    string `json:"block,omitempty" doc:"The platform map's gate block, when the published map names one for this step"`
 	Platform bool   `json:"platform" doc:"The platform map names it; false is a gate only the Stage's own delivery declaration adds"`
 	Rule     string `json:"rule" doc:"The rule, in words"`
 	Result   string `json:"result" enum:"pass,fail,unknown,waiting,accepted,notrun"`
 	Reason   string `json:"reason,omitempty" doc:"Why it has that result, in words"`
+	Cause    string `json:"cause,omitempty" doc:"Why the check could not complete a call, kept beside its reason"`
 	By       string `json:"by,omitempty" doc:"Who approved, rejected or accepted it"`
 	At       string `json:"at,omitempty" doc:"When they decided (RFC 3339)"`
 	After    bool   `json:"after,omitempty" doc:"It judges the release after it lands (verify, soak), never before"`
@@ -335,7 +337,7 @@ func evaluateStep(in stepIn) StepEvaluation {
 		case g.Type == GateTypePerson && approved != nil:
 			r.Result, r.By, r.At, r.Reason = StepPass, approved.By, approved.At, "Approved by "+approved.By
 		case g.Type == GateTypePerson && rejected != nil:
-			r.Result, r.By, r.At, r.Reason = StepFail, rejected.By, rejected.At, "Rejected by "+rejected.By
+			r.Result, r.By, r.At, r.Reason = StepFail, rejected.By, rejected.At, "Rejected by "+rejected.By+whySaid(rejected.Note)
 		case g.Type == GateTypePerson && asked:
 			r.Result, r.Reason = StepWaiting, "Waits for a person"+teamsSaid(owners)
 		case fail != nil && approved != nil:
@@ -360,6 +362,29 @@ func evaluateStep(in stepIn) StepEvaluation {
 			r.Reason = "Nothing has moved into " + st.Spec.Environment + " yet"
 		default:
 			r.Reason = "Not run yet for " + cmp.Or(ev.Candidate, "this change")
+		}
+		for _, v := range []*delivery.Verdict{fail, unknown} {
+			if v != nil && r.Cause == "" {
+				r.Cause = v.Cause
+			}
+		}
+		ev.Gates = append(ev.Gates, r)
+	}
+	// a check the step draws no gate for is listed after them in its own name: every one where the Stage is on no step (a
+	// flat organization), else only one that did not pass, so a failing provider check is never left out
+	for _, v := range verdicts {
+		t := gateTypeOfVerdict(v.Gate)
+		if t == "" || slices.ContainsFunc(gates, func(g SegmentGate) bool { return g.Type == t }) || len(gates) > 0 && v.Result == delivery.Pass {
+			continue
+		}
+		r := StepGateResult{Type: t, Name: v.Gate, Rule: v.Gate, Reason: v.Message, Cause: v.Cause, After: t == GateTypeVerify}
+		switch v.Result {
+		case delivery.Pass:
+			r.Result = StepPass
+		case delivery.Fail:
+			r.Result, r.Reason = StepFail, cmp.Or(v.Message, "It did not pass")
+		default:
+			r.Result, r.Reason = StepUnknown, cmp.Or(v.Message, "Pacto could not tell")
 		}
 		ev.Gates = append(ev.Gates, r)
 	}

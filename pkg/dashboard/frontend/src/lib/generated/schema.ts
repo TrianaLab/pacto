@@ -15596,6 +15596,10 @@ export interface components {
             block?: string;
             /** @description Who approved, rejected or accepted it */
             by?: string;
+            /** @description Why the check could not complete a call, kept beside its reason */
+            cause?: string;
+            /** @description The verdict's own gate, for a check the step draws no gate for (a provider the Stage names) */
+            name?: string;
             /** @description The platform map names it; false is a gate only the Stage's own delivery declaration adds */
             platform: boolean;
             /** @description Why it has that result, in words */

@@ -1,0 +1,40 @@
+// The path to production, as the server evaluates it once per step and candidate (unified audit RC10,
+// GET /api/delivery/steps): the gates on the step into each Stage with each one's result, the hold (paused or frozen),
+// the approvals recorded, the state, the next-promotion sentence and whether Approve is offered. The Stage page, the
+// decision page, the service's ladder strip and its drawing read these answers; none evaluates a gate itself.
+import { cached } from '../core.ts';
+import { api, type StepEvaluation } from '../../../lib/api.ts';
+import { gateName } from '../../kit/vocab.ts';
+import { gateLabel, type Check, type CheckCount, type Tri } from '../verdict.ts';
+
+export type { StepEvaluation };
+
+// every step of a service, cached per snapshot so the Stage page, the service page and its drawing share one answer
+export const readSteps = (svc: string): Promise<StepEvaluation[]> =>
+  cached(`dlv:steps:${svc}`, () => api.deliverySteps({ service: svc })).then((x) => x.steps ?? []);
+// the step one change is judged on (a decision page): the same evaluation its Stage reads
+export const readStepOf = (ns: string, operation: string): Promise<StepEvaluation | null> =>
+  cached(`dlv:steps:op:${ns}/${operation}`, () => api.deliverySteps({ namespace: ns, operation })).then((x) => x.steps?.[0] ?? null);
+
+// the step into env among a service's steps: the first Stage there (a Stage per cluster shares the ladder's gates)
+export const stepInto = (steps: readonly StepEvaluation[] | null | undefined, env: string): StepEvaluation | null => steps?.find((s) => s.environment === env) ?? null;
+
+const TRI: Record<NonNullable<StepEvaluation['gates']>[number]['result'], Tri> = { pass: 'OK', accepted: 'OK', fail: 'Problem', unknown: "Can't tell", waiting: "Can't tell", notrun: "Can't tell" };
+// a step's gates as the rows a checklist draws, in the server's words: its result and reason, never re-judged here
+export const checksOf = (s: StepEvaluation | null | undefined): Check[] =>
+  (s?.gates ?? []).map((g) => {
+    const label = g.name ? gateLabel(g.name) : gateName(g.type);
+    const state = g.result === 'notrun' ? 'unknown' : g.result;
+    return { gate: g.name || g.type, label, tri: TRI[g.result], state, text: `${label}: ${g.reason || g.rule}`, why: g.reason || undefined, by: g.by || undefined, ...(g.cause ? { cause: g.cause } : {}), ...(g.result === 'waiting' ? { wait: true } : {}), ...(g.result === 'notrun' ? { notRun: true } : {}) };
+  });
+
+// a step's gates counted as the ladder strip's chip says them: the platform's and the service's, from the server's counts
+export const stepCount = (s: StepEvaluation, said: string): CheckCount => ({ platform: s.counts.platform, services: s.counts.total - s.counts.platform, text: String(s.counts.total), said });
+
+// what a page says about a step from the server's words: whether a freeze or a pause holds it, and the waiting line naming
+// the version a person decides (the hold's sentence and the next-promotion sentence are the server's StepEvaluation.next)
+export const stepSaid = (s: StepEvaluation | null | undefined) => ({
+  frozen: s?.hold?.kind === 'frozen', paused: s?.hold?.kind === 'paused',
+  waits: s?.state === 'waiting' ? `${s.candidate || 'A change'} waits here for a person` : '',
+  open: !!s?.operation && !s.recorded,
+});

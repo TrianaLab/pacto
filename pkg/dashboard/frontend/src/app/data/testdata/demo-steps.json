@@ -1,0 +1,4892 @@
+{
+ "byOp": {
+  "prod-eu/pay-agent-promote-21": {
+   "asOf": "2026-12-24T11:50:33Z",
+   "completeness": "complete",
+   "steps": [
+    {
+     "namespace": "prod-eu",
+     "stage": "pay-agent",
+     "service": "pay-agent",
+     "environment": "prod-eu",
+     "from": "test",
+     "path": [
+      "test",
+      "prod-eu"
+     ],
+     "candidate": "1.0.0",
+     "operation": "pay-agent-promote-21",
+     "state": "waiting",
+     "gates": [
+      {
+       "type": "check",
+       "platform": false,
+       "rule": "The contract check passes",
+       "result": "notrun",
+       "reason": "Not run yet for 1.0.0"
+      },
+      {
+       "type": "impact",
+       "platform": false,
+       "rule": "No declared consumer breaks",
+       "result": "pass",
+       "reason": "0 consumers, none incompatible"
+      },
+      {
+       "type": "readiness",
+       "platform": false,
+       "rule": "The declared readiness meets its minimum score",
+       "result": "pass",
+       "reason": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)"
+      },
+      {
+       "type": "person",
+       "platform": false,
+       "rule": "A person approves: the Stage is at level advise",
+       "result": "waiting",
+       "reason": "Waits for a person from team payments"
+      }
+     ],
+     "counts": {
+      "total": 4,
+      "pass": 2,
+      "fail": 0,
+      "unknown": 0,
+      "waiting": 1,
+      "accepted": 0,
+      "notRun": 1,
+      "platform": 0,
+      "after": 0
+     },
+     "approvals": [],
+     "approve": true,
+     "next": "1.0.0 waits for a person to approve it into prod-eu."
+    }
+   ]
+  },
+  "prod-us/checkout-promote-20": {
+   "asOf": "2026-12-24T11:50:33Z",
+   "completeness": "complete",
+   "steps": [
+    {
+     "namespace": "prod-us",
+     "stage": "checkout",
+     "service": "checkout",
+     "environment": "prod-us",
+     "from": "test",
+     "path": [
+      "test",
+      "prod-us"
+     ],
+     "running": "1.8.0",
+     "candidate": "1.9.0",
+     "operation": "checkout-promote-20",
+     "state": "frozen",
+     "hold": {
+      "kind": "frozen",
+      "why": "frozen by alice@example.com while the prod-us payment database fails over"
+     },
+     "gates": [
+      {
+       "type": "check",
+       "platform": false,
+       "rule": "The contract check passes",
+       "result": "notrun",
+       "reason": "Not run yet for 1.9.0"
+      },
+      {
+       "type": "impact",
+       "platform": false,
+       "rule": "No declared consumer breaks",
+       "result": "pass",
+       "reason": "0 consumers, none incompatible"
+      },
+      {
+       "type": "readiness",
+       "platform": false,
+       "rule": "The declared readiness meets its minimum score of 90",
+       "result": "pass",
+       "reason": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)"
+      },
+      {
+       "type": "person",
+       "platform": false,
+       "rule": "A person approves: the Stage is at level advise",
+       "result": "waiting",
+       "reason": "Waits for a person from team checkout"
+      }
+     ],
+     "counts": {
+      "total": 4,
+      "pass": 2,
+      "fail": 0,
+      "unknown": 0,
+      "waiting": 1,
+      "accepted": 0,
+      "notRun": 1,
+      "platform": 0,
+      "after": 0
+     },
+     "approvals": [],
+     "approve": false,
+     "refusal": "StageFrozen",
+     "next": "Nothing moves into prod-us until a person unfreezes it: frozen by alice@example.com while the prod-us payment database fails over."
+    }
+   ]
+  },
+  "prod-us/pay-agent-promote-22": {
+   "asOf": "2026-12-24T11:50:33Z",
+   "completeness": "complete",
+   "steps": [
+    {
+     "namespace": "prod-us",
+     "stage": "pay-agent",
+     "service": "pay-agent",
+     "environment": "prod-us",
+     "from": "test",
+     "path": [
+      "test",
+      "prod-us"
+     ],
+     "candidate": "1.0.0",
+     "operation": "pay-agent-promote-22",
+     "state": "paused",
+     "hold": {
+      "kind": "paused",
+      "why": "the watch of the Stage's applier keeps failing, so what the promoter sees here may be stale"
+     },
+     "gates": [
+      {
+       "type": "check",
+       "platform": false,
+       "rule": "The contract check passes",
+       "result": "notrun",
+       "reason": "Not run yet for 1.0.0"
+      },
+      {
+       "type": "impact",
+       "platform": false,
+       "rule": "No declared consumer breaks",
+       "result": "pass",
+       "reason": "0 consumers, none incompatible"
+      },
+      {
+       "type": "readiness",
+       "platform": false,
+       "rule": "The declared readiness meets its minimum score",
+       "result": "pass",
+       "reason": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)"
+      },
+      {
+       "type": "person",
+       "platform": false,
+       "rule": "A person approves: the Stage is at level advise",
+       "result": "waiting",
+       "reason": "Waits for a person from team payments"
+      }
+     ],
+     "counts": {
+      "total": 4,
+      "pass": 2,
+      "fail": 0,
+      "unknown": 0,
+      "waiting": 1,
+      "accepted": 0,
+      "notRun": 1,
+      "platform": 0,
+      "after": 0
+     },
+     "approvals": [],
+     "approve": false,
+     "refusal": "StagePaused",
+     "next": "Nothing moves into prod-us while the Stage is paused: the watch of the Stage's applier keeps failing, so what the promoter sees here may be stale."
+    }
+   ]
+  },
+  "prod/carrier-gateway-promote-3.2.0": {
+   "asOf": "2026-12-24T11:50:33Z",
+   "completeness": "complete",
+   "steps": [
+    {
+     "namespace": "prod",
+     "stage": "carrier-gateway",
+     "service": "carrier-gateway",
+     "environment": "prod",
+     "from": "test",
+     "path": [
+      "test",
+      "prod"
+     ],
+     "running": "3.1.0",
+     "candidate": "3.2.0",
+     "operation": "carrier-gateway-promote-3.2.0",
+     "state": "waiting",
+     "gates": [
+      {
+       "type": "check",
+       "platform": false,
+       "rule": "The contract check passes",
+       "result": "notrun",
+       "reason": "Not run yet for 3.2.0"
+      },
+      {
+       "type": "impact",
+       "platform": false,
+       "rule": "No declared consumer breaks",
+       "result": "pass",
+       "reason": "every declared consumer accepts 3.2.0"
+      },
+      {
+       "type": "readiness",
+       "platform": false,
+       "rule": "The declared readiness meets its minimum score",
+       "result": "pass",
+       "reason": "readiness 82, minimum 70"
+      },
+      {
+       "type": "budget",
+       "platform": false,
+       "rule": "At least 25% of the error budget remains",
+       "result": "fail",
+       "reason": "12% left; this Stage asks for 25%"
+      },
+      {
+       "type": "person",
+       "platform": false,
+       "rule": "A person approves: this change needs one",
+       "result": "waiting",
+       "reason": "Waits for a person"
+      },
+      {
+       "type": "soak",
+       "platform": false,
+       "rule": "Judged over 2h after release",
+       "result": "notrun",
+       "reason": "Not run yet for 3.2.0",
+       "after": true
+      }
+     ],
+     "counts": {
+      "total": 6,
+      "pass": 2,
+      "fail": 1,
+      "unknown": 0,
+      "waiting": 1,
+      "accepted": 0,
+      "notRun": 2,
+      "platform": 0,
+      "after": 1
+     },
+     "approvals": [],
+     "approve": true,
+     "next": "3.2.0 waits for a person to approve it into prod."
+    }
+   ]
+  }
+ },
+ "inbox": {
+  "asOf": "2026-12-24T11:50:33Z",
+  "completeness": "partial",
+  "unreadable": [
+   "pacto-system/: could not check update rights (the Stage  could not be read)"
+  ],
+  "held": [
+   {
+    "namespace": "prod",
+    "name": "carrier-gateway-promote-3.2.0",
+    "stage": "carrier-gateway",
+    "service": "carrier-gateway",
+    "type": "delivery.pacto.trianalab.io/promote",
+    "from": "sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17",
+    "to": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
+    "fromVersion": "3.1.0",
+    "toVersion": "3.2.0",
+    "phase": "Held",
+    "question": "pacto.errorbudget: 12% left; this Stage asks for 25%. Approve 3.2.0?",
+    "decision": "approve",
+    "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+    "since": "2026-12-24T11:35:33Z"
+   },
+   {
+    "namespace": "prod-eu",
+    "name": "pay-agent-promote-21",
+    "stage": "pay-agent",
+    "service": "pay-agent",
+    "type": "delivery.pacto.trianalab.io/promote",
+    "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+    "toVersion": "1.0.0",
+    "phase": "Held",
+    "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+    "decision": "approve",
+    "owners": [
+     "payments"
+    ],
+    "actor": "system:serviceaccount:agents:pay-agent",
+    "since": "2026-12-24T08:59:33Z"
+   },
+   {
+    "namespace": "prod",
+    "name": "audit-log-trust-e44b0115a1",
+    "stage": "audit-log",
+    "service": "audit-log",
+    "type": "delivery.pacto.trianalab.io/trust",
+    "to": "sha256:c903e43ff8fe4954281330bfe08fcf8abcae1c7563899a7636c39c99ada581de",
+    "phase": "Held",
+    "question": "audit-log: new signer https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix (issuer https://token.actions.githubusercontent.com, repository https://github.com/trianalab/audit-log, attested). Confirm it may publish audit-log? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+    "decision": "approve",
+    "publisher": {
+     "issuer": "https://token.actions.githubusercontent.com",
+     "subject": "https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix",
+     "repository": "https://github.com/trianalab/audit-log",
+     "ref": "refs/heads/hotfix",
+     "ci": true,
+     "class": "ci",
+     "classifiedBy": "default:the certificate attests a source repository"
+    },
+    "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+    "since": "2026-12-24T09:55:33Z"
+   },
+   {
+    "namespace": "test",
+    "name": "receipts-ramp-0a1b2c3d4e",
+    "stage": "receipts",
+    "service": "receipts",
+    "type": "delivery.pacto.trianalab.io/autonomy-ramp",
+    "phase": "Held",
+    "question": "Raise receipts to automatic test and approval-gated production (12 verified test promotions, 0 rollbacks)?",
+    "decision": "approve",
+    "owners": [
+     "payments"
+    ],
+    "stages": [
+     "test/receipts"
+    ],
+    "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+    "since": "2026-12-24T11:40:33Z"
+   }
+  ],
+  "heldPage": {
+   "total": 4,
+   "offset": 0,
+   "limit": 25
+  },
+  "asked": [],
+  "heldShared": 0,
+  "frozen": [
+   {
+    "namespace": "prod-us",
+    "stage": "checkout",
+    "service": "checkout",
+    "environment": "prod-us",
+    "pointer": "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8",
+    "version": "1.8.0",
+    "verified": true,
+    "failed": false,
+    "frozen": true,
+    "frozenReason": "frozen by alice@example.com while the prod-us payment database fails over",
+    "autoHold": false,
+    "held": 0,
+    "candidate": "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a",
+    "candidateVersion": "1.9.0",
+    "ready": "True: Ready",
+    "actions": [
+     "promote"
+    ],
+    "level": "advise",
+    "state": "frozen",
+    "contractRef": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f",
+    "watched": {
+     "status": "Unknown",
+     "reason": "NotRechecked",
+     "message": "the running version has not been re-checked since it shipped"
+    },
+    "offers": [
+     {
+      "action": "promote",
+      "available": true,
+      "reason": "promotes 1.9.0; the Stage is frozen, so the promote waits until a person unfreezes it",
+      "to": "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a"
+     },
+     {
+      "action": "unfreeze",
+      "available": false,
+      "reason": "only a person of team checkout may unfreeze it; that team or break-glass can"
+     }
+    ],
+    "sourceRevision": "cba3f35fb6fcb1381247bb52cbbd7afb97dc1d90",
+    "applier": {
+     "manager": "flux",
+     "owner": "Kustomization prod-us/checkout",
+     "evidence": "kustomize-controller labels",
+     "display": "Flux (Kustomization prod-us/checkout, kustomize-controller labels)",
+     "workloads": [
+      "Deployment checkout"
+     ],
+     "state": "Adopted",
+     "message": "Flux (Kustomization prod-us/checkout, kustomize-controller labels) applies Deployment checkout",
+     "since": "2026-12-23T22:50:33Z",
+     "asOf": "2026-12-24T11:50:33Z",
+     "completeness": "complete"
+    }
+   }
+  ],
+  "frozenPage": {
+   "total": 1,
+   "offset": 0,
+   "limit": 25
+  },
+  "errored": [],
+  "erroredPage": {
+   "total": 0,
+   "offset": 0,
+   "limit": 25
+  },
+  "byEnvironment": [
+   {
+    "environment": "test",
+    "held": 1,
+    "frozen": 0,
+    "errored": 0,
+    "upstream": []
+   },
+   {
+    "environment": "prod",
+    "held": 2,
+    "frozen": 0,
+    "errored": 0,
+    "upstream": [
+     "dev",
+     "staging",
+     "test"
+    ]
+   },
+   {
+    "environment": "prod-eu",
+    "held": 1,
+    "frozen": 0,
+    "errored": 0,
+    "upstream": [
+     "test"
+    ]
+   },
+   {
+    "environment": "prod-us",
+    "held": 0,
+    "frozen": 1,
+    "errored": 0,
+    "upstream": [
+     "prod-eu",
+     "test"
+    ]
+   }
+  ],
+  "ladder": {
+   "declared": [
+    {
+     "name": "test",
+     "source": "the chart value delivery.environments.ladder",
+     "provenance": "declared"
+    },
+    {
+     "name": "prod",
+     "upstream": "test",
+     "source": "the chart value delivery.environments.ladder",
+     "provenance": "declared"
+    }
+   ],
+   "confirmed": [
+    {
+     "name": "preview",
+     "source": "namespaces *-preview, 2 found",
+     "provenance": "confirmed"
+    }
+   ],
+   "proposal": [
+    {
+     "name": "perf",
+     "source": "namespaces *-perf, 3 found",
+     "provenance": "inferred"
+    }
+   ],
+   "proposalDigest": "sha256:b3920ced390ea5c9f8e8ff03abee6176ceb46b62200ac3664be43dda98c6d604",
+   "canConfirm": true,
+   "command": "pacto delivery ladder confirm --proposal sha256:b3920ced390ea5c9f8e8ff03abee6176ceb46b62200ac3664be43dda98c6d604",
+   "asOf": "2026-12-24T11:50:33Z",
+   "completeness": "complete"
+  }
+ },
+ "inflight": {
+  "asOf": "2026-12-24T11:50:33Z",
+  "completeness": "partial",
+  "unreadable": [
+   "pacto-system/: could not check update rights (the Stage  could not be read)"
+  ],
+  "moving": 1,
+  "atGate": 7,
+  "held": 1,
+  "needYou": 4,
+  "moves": [
+   {
+    "namespace": "shipping-us",
+    "name": "shipping-rates-promote-2.4.0",
+    "stage": "shipping-rates",
+    "service": "shipping-rates",
+    "environment": "prod",
+    "type": "delivery.pacto.trianalab.io/promote",
+    "toVersion": "2.4.0",
+    "phase": "Pending",
+    "at": "2026-12-24T11:25:33Z"
+   },
+   {
+    "namespace": "test",
+    "name": "orders-promote-23",
+    "stage": "orders",
+    "service": "orders",
+    "environment": "test",
+    "type": "delivery.pacto.trianalab.io/promote",
+    "toVersion": "1.4.1",
+    "phase": "Concluded",
+    "outcome": "Succeeded",
+    "at": "2026-12-24T10:58:33Z"
+   },
+   {
+    "namespace": "test",
+    "name": "pay-agent-autonomy-19",
+    "stage": "pay-agent",
+    "service": "pay-agent",
+    "environment": "test",
+    "type": "delivery.pacto.trianalab.io/autonomy",
+    "phase": "Concluded",
+    "outcome": "Succeeded",
+    "at": "2026-12-24T08:03:33Z"
+   }
+  ],
+  "decisions": [
+   {
+    "namespace": "test",
+    "name": "receipts-ramp-0a1b2c3d4e",
+    "stage": "receipts",
+    "service": "receipts",
+    "type": "delivery.pacto.trianalab.io/autonomy-ramp",
+    "phase": "Held",
+    "question": "Raise receipts to automatic test and approval-gated production (12 verified test promotions, 0 rollbacks)?",
+    "decision": "approve",
+    "owners": [
+     "payments"
+    ],
+    "stages": [
+     "test/receipts"
+    ],
+    "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+    "since": "2026-12-24T11:40:33Z",
+    "mayDecide": true
+   },
+   {
+    "namespace": "prod",
+    "name": "carrier-gateway-promote-3.2.0",
+    "stage": "carrier-gateway",
+    "service": "carrier-gateway",
+    "type": "delivery.pacto.trianalab.io/promote",
+    "from": "sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17",
+    "to": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
+    "phase": "Held",
+    "question": "pacto.errorbudget: 12% left; this Stage asks for 25%. Approve 3.2.0?",
+    "decision": "approve",
+    "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+    "since": "2026-12-24T11:35:33Z",
+    "mayDecide": true
+   },
+   {
+    "namespace": "prod",
+    "name": "audit-log-trust-e44b0115a1",
+    "stage": "audit-log",
+    "service": "audit-log",
+    "type": "delivery.pacto.trianalab.io/trust",
+    "to": "sha256:c903e43ff8fe4954281330bfe08fcf8abcae1c7563899a7636c39c99ada581de",
+    "phase": "Held",
+    "question": "audit-log: new signer https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix (issuer https://token.actions.githubusercontent.com, repository https://github.com/trianalab/audit-log, attested). Confirm it may publish audit-log? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+    "decision": "approve",
+    "publisher": {
+     "issuer": "https://token.actions.githubusercontent.com",
+     "subject": "https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix",
+     "repository": "https://github.com/trianalab/audit-log",
+     "ref": "refs/heads/hotfix",
+     "ci": true,
+     "class": "ci",
+     "classifiedBy": "default:the certificate attests a source repository"
+    },
+    "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+    "since": "2026-12-24T09:55:33Z",
+    "mayDecide": true
+   }
+  ]
+ },
+ "operations": {
+  "prod-eu/pay-agent-promote-21": {
+   "explanation": {
+    "operation": "prod-eu/pay-agent-promote-21",
+    "summary": "delivery.pacto.trianalab.io/promote on Stage pay-agent, (none) -\u003e sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21 waits for a person: This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+    "spec": {
+     "type": "delivery.pacto.trianalab.io/promote",
+     "stage": "pay-agent",
+     "facet": "pointer",
+     "params": {
+      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21"
+     },
+     "intentDigest": "sha256:471247698657a32069310c989c6726440f99e2c52a9e06349fbd18e7a3cdb256",
+     "reason": "pay-agent 1.0.0 passed test",
+     "actor": {
+      "user": "system:serviceaccount:agents:pay-agent"
+     },
+     "onBehalfOf": {
+      "user": "dana@example.com"
+     }
+    },
+    "status": {
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "actorClass": "agent",
+     "actorClassifiedBy": "service-account"
+    },
+    "verdicts": [
+     {
+      "gate": "pacto.published",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "upstream": "test/pay-agent"
+      },
+      "message": "sha256:d8a60e8eb8e0… passed pacto.published and verified on the upstream Stage",
+      "rerun": ""
+     },
+     {
+      "gate": "pacto.applier",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "declared": "OCIRepository pay-agent",
+       "observed": "Flux (Kustomization prod-eu/pay-agent, kustomize-controller labels)",
+       "state": "Adopted"
+      },
+      "message": "Flux (Kustomization prod-eu/pay-agent, kustomize-controller labels) applies Deployment pay-agent",
+      "rerun": ""
+     },
+     {
+      "gate": "pacto.readiness",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "minScore": "90",
+       "provenance": "declared",
+       "score": "100"
+      },
+      "message": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)",
+      "rerun": ""
+     },
+     {
+      "gate": "pacto.diff",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "classification": "INITIAL",
+       "to": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e"
+      },
+      "message": "first version on this Stage",
+      "rerun": "pacto delivery plan computes it again from the same contracts and cluster"
+     },
+     {
+      "gate": "pacto.impact",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "classification": "NON_BREAKING",
+       "completeness": "complete",
+       "impact": "sha256:d2413761c357f69b778b97d9d7d812d79d224671ad3ec5d017a643cac4d9b553",
+       "snapshot": "sha256:9d8209a27accc5a888f31fd0d5009d535ff51eca89687d6a9529b1e6bdc77c1e"
+      },
+      "message": "0 consumers, none incompatible",
+      "rerun": "pacto delivery plan computes it again from the same contracts and cluster"
+     },
+     {
+      "gate": "pacto.environment",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "applicable": "false",
+       "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
+       "environment": "prod-eu"
+      },
+      "message": "not applicable: the contract of sha256:d8a60e8eb8e0… declares no environments",
+      "rerun": ""
+     }
+    ],
+    "stage": {
+     "name": "pay-agent",
+     "service": {
+      "name": "pay-agent"
+     },
+     "environment": "prod-eu",
+     "serviceFrom": "stage"
+    }
+   },
+   "operation": {
+    "metadata": {
+     "name": "pay-agent-promote-21",
+     "namespace": "prod-eu",
+     "uid": "op-21",
+     "creationTimestamp": "2026-12-24T08:59:33Z"
+    },
+    "spec": {
+     "type": "delivery.pacto.trianalab.io/promote",
+     "stage": "pay-agent",
+     "facet": "pointer",
+     "params": {
+      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21"
+     },
+     "intentDigest": "sha256:471247698657a32069310c989c6726440f99e2c52a9e06349fbd18e7a3cdb256",
+     "reason": "pay-agent 1.0.0 passed test",
+     "actor": {
+      "user": "system:serviceaccount:agents:pay-agent"
+     },
+     "onBehalfOf": {
+      "user": "dana@example.com"
+     }
+    },
+    "status": {
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "actorClass": "agent",
+     "actorClassifiedBy": "service-account",
+     "plan": {
+      "intentDigest": "sha256:471247698657a32069310c989c6726440f99e2c52a9e06349fbd18e7a3cdb256",
+      "type": "delivery.pacto.trianalab.io/promote",
+      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+      "toVersion": "1.0.0",
+      "verdicts": [
+       {
+        "gate": "pacto.published",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "upstream": "test/pay-agent"
+        },
+        "message": "sha256:d8a60e8eb8e0… passed pacto.published and verified on the upstream Stage"
+       },
+       {
+        "gate": "pacto.applier",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "declared": "OCIRepository pay-agent",
+         "observed": "Flux (Kustomization prod-eu/pay-agent, kustomize-controller labels)",
+         "state": "Adopted"
+        },
+        "message": "Flux (Kustomization prod-eu/pay-agent, kustomize-controller labels) applies Deployment pay-agent"
+       },
+       {
+        "gate": "pacto.readiness",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "minScore": "90",
+         "provenance": "declared",
+         "score": "100"
+        },
+        "message": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)"
+       },
+       {
+        "gate": "pacto.diff",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "classification": "INITIAL",
+         "to": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e"
+        },
+        "message": "first version on this Stage"
+       },
+       {
+        "gate": "pacto.impact",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "classification": "NON_BREAKING",
+         "completeness": "complete",
+         "impact": "sha256:d2413761c357f69b778b97d9d7d812d79d224671ad3ec5d017a643cac4d9b553",
+         "snapshot": "sha256:9d8209a27accc5a888f31fd0d5009d535ff51eca89687d6a9529b1e6bdc77c1e"
+        },
+        "message": "0 consumers, none incompatible"
+       },
+       {
+        "gate": "pacto.environment",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "applicable": "false",
+         "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
+         "environment": "prod-eu"
+        },
+        "message": "not applicable: the contract of sha256:d8a60e8eb8e0… declares no environments"
+       }
+      ],
+      "floor": {
+       "human": true,
+       "decision": "approve",
+       "owners": [
+        "payments"
+       ]
+      },
+      "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+      "predicted": "Held",
+      "impactDigest": "sha256:d2413761c357f69b778b97d9d7d812d79d224671ad3ec5d017a643cac4d9b553"
+     },
+     "verdicts": [
+      {
+       "gate": "pacto.published",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "upstream": "test/pay-agent"
+       },
+       "message": "sha256:d8a60e8eb8e0… passed pacto.published and verified on the upstream Stage"
+      },
+      {
+       "gate": "pacto.applier",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "declared": "OCIRepository pay-agent",
+        "observed": "Flux (Kustomization prod-eu/pay-agent, kustomize-controller labels)",
+        "state": "Adopted"
+       },
+       "message": "Flux (Kustomization prod-eu/pay-agent, kustomize-controller labels) applies Deployment pay-agent"
+      },
+      {
+       "gate": "pacto.readiness",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "minScore": "90",
+        "provenance": "declared",
+        "score": "100"
+       },
+       "message": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)"
+      },
+      {
+       "gate": "pacto.diff",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "classification": "INITIAL",
+        "to": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e"
+       },
+       "message": "first version on this Stage"
+      },
+      {
+       "gate": "pacto.impact",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "classification": "NON_BREAKING",
+        "completeness": "complete",
+        "impact": "sha256:d2413761c357f69b778b97d9d7d812d79d224671ad3ec5d017a643cac4d9b553",
+        "snapshot": "sha256:9d8209a27accc5a888f31fd0d5009d535ff51eca89687d6a9529b1e6bdc77c1e"
+       },
+       "message": "0 consumers, none incompatible"
+      },
+      {
+       "gate": "pacto.environment",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "applicable": "false",
+        "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
+        "environment": "prod-eu"
+       },
+       "message": "not applicable: the contract of sha256:d8a60e8eb8e0… declares no environments"
+      }
+     ],
+     "times": {
+      "admitted": "2026-12-24T08:59:33Z",
+      "held": "2026-12-24T08:59:33Z"
+     }
+    }
+   },
+   "actions": [
+    "approve",
+    "reject",
+    "cancel"
+   ],
+   "level": "advise",
+   "upstream": {
+    "kind": "stage",
+    "namespace": "test",
+    "stage": "pay-agent",
+    "environment": "test"
+   },
+   "environment": "prod-eu",
+   "versions": {
+    "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21": "1.0.0"
+   }
+  },
+  "prod-us/checkout-promote-20": {
+   "explanation": {
+    "operation": "prod-us/checkout-promote-20",
+    "summary": "delivery.pacto.trianalab.io/promote on Stage checkout, sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8 -\u003e sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a waits for a person: This Stage advises: a person approves every promote a person did not raise. Approve sha256:c044209116b6…? Asked of: checkout",
+    "spec": {
+     "type": "delivery.pacto.trianalab.io/promote",
+     "stage": "checkout",
+     "facet": "pointer",
+     "params": {
+      "from": "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8",
+      "to": "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a"
+     },
+     "intentDigest": "sha256:bb1062f2dd1569847eb5877ce9e4269e967d8cb48e47d3d9ffa2a5a733cc5128",
+     "reason": "checkout 1.9.0 passed test",
+     "actor": {
+      "user": "system:serviceaccount:agents:pay-agent"
+     },
+     "onBehalfOf": {
+      "user": "dana@example.com"
+     }
+    },
+    "status": {
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:c044209116b6…? Asked of: checkout",
+     "actorClass": "agent",
+     "actorClassifiedBy": "service-account"
+    },
+    "verdicts": [
+     {
+      "gate": "pacto.published",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "upstream": "test/checkout"
+      },
+      "message": "sha256:c044209116b6… passed pacto.published and verified on the upstream Stage",
+      "rerun": ""
+     },
+     {
+      "gate": "pacto.applier",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "declared": "OCIRepository checkout",
+       "observed": "Flux (Kustomization prod-us/checkout, kustomize-controller labels)",
+       "state": "Adopted"
+      },
+      "message": "Flux (Kustomization prod-us/checkout, kustomize-controller labels) applies Deployment checkout",
+      "rerun": ""
+     },
+     {
+      "gate": "pacto.readiness",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "minScore": "90",
+       "provenance": "declared",
+       "score": "100"
+      },
+      "message": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)",
+      "rerun": ""
+     },
+     {
+      "gate": "pacto.diff",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "classification": "POTENTIAL_BREAKING",
+       "from": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f",
+       "to": "oci://registry.pacto.demo/story/checkout@sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb"
+      },
+      "message": "May break: 2 contract changes",
+      "rerun": "pacto delivery plan computes it again from the same contracts and cluster"
+     },
+     {
+      "gate": "pacto.impact",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "classification": "POTENTIAL_BREAKING",
+       "completeness": "complete",
+       "impact": "sha256:8dc0fb873484b088e0584bda6493aa0c8904327a701a810187463332afc5731d",
+       "snapshot": "sha256:c097b82fabcabf3e7da5e081e1f18d7048fa17463b81e125bcef1239d32529fe"
+      },
+      "message": "0 consumers, none incompatible",
+      "rerun": "pacto delivery plan computes it again from the same contracts and cluster"
+     },
+     {
+      "gate": "pacto.environment",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "applicable": "false",
+       "contract": "oci://registry.pacto.demo/story/checkout@sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb",
+       "environment": "prod-us"
+      },
+      "message": "not applicable: the contract of sha256:c044209116b6… declares no environments",
+      "rerun": ""
+     }
+    ],
+    "stage": {
+     "name": "checkout",
+     "pointer": "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8",
+     "frozen": true,
+     "frozenReason": "frozen by alice@example.com while the prod-us payment database fails over",
+     "verified": [
+      "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8"
+     ],
+     "service": {
+      "name": "checkout"
+     },
+     "environment": "prod-us",
+     "serviceFrom": "stage"
+    }
+   },
+   "operation": {
+    "metadata": {
+     "name": "checkout-promote-20",
+     "namespace": "prod-us",
+     "uid": "op-20",
+     "creationTimestamp": "2026-12-24T08:52:33Z"
+    },
+    "spec": {
+     "type": "delivery.pacto.trianalab.io/promote",
+     "stage": "checkout",
+     "facet": "pointer",
+     "params": {
+      "from": "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8",
+      "to": "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a"
+     },
+     "intentDigest": "sha256:bb1062f2dd1569847eb5877ce9e4269e967d8cb48e47d3d9ffa2a5a733cc5128",
+     "reason": "checkout 1.9.0 passed test",
+     "actor": {
+      "user": "system:serviceaccount:agents:pay-agent"
+     },
+     "onBehalfOf": {
+      "user": "dana@example.com"
+     }
+    },
+    "status": {
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:c044209116b6…? Asked of: checkout",
+     "actorClass": "agent",
+     "actorClassifiedBy": "service-account",
+     "plan": {
+      "intentDigest": "sha256:bb1062f2dd1569847eb5877ce9e4269e967d8cb48e47d3d9ffa2a5a733cc5128",
+      "type": "delivery.pacto.trianalab.io/promote",
+      "from": "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8",
+      "to": "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a",
+      "toVersion": "1.9.0",
+      "verdicts": [
+       {
+        "gate": "pacto.published",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "upstream": "test/checkout"
+        },
+        "message": "sha256:c044209116b6… passed pacto.published and verified on the upstream Stage"
+       },
+       {
+        "gate": "pacto.applier",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "declared": "OCIRepository checkout",
+         "observed": "Flux (Kustomization prod-us/checkout, kustomize-controller labels)",
+         "state": "Adopted"
+        },
+        "message": "Flux (Kustomization prod-us/checkout, kustomize-controller labels) applies Deployment checkout"
+       },
+       {
+        "gate": "pacto.readiness",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "minScore": "90",
+         "provenance": "declared",
+         "score": "100"
+        },
+        "message": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)"
+       },
+       {
+        "gate": "pacto.diff",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "classification": "POTENTIAL_BREAKING",
+         "from": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f",
+         "to": "oci://registry.pacto.demo/story/checkout@sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb"
+        },
+        "message": "May break: 2 contract changes"
+       },
+       {
+        "gate": "pacto.impact",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "classification": "POTENTIAL_BREAKING",
+         "completeness": "complete",
+         "impact": "sha256:8dc0fb873484b088e0584bda6493aa0c8904327a701a810187463332afc5731d",
+         "snapshot": "sha256:c097b82fabcabf3e7da5e081e1f18d7048fa17463b81e125bcef1239d32529fe"
+        },
+        "message": "0 consumers, none incompatible"
+       },
+       {
+        "gate": "pacto.environment",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "applicable": "false",
+         "contract": "oci://registry.pacto.demo/story/checkout@sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb",
+         "environment": "prod-us"
+        },
+        "message": "not applicable: the contract of sha256:c044209116b6… declares no environments"
+       }
+      ],
+      "floor": {
+       "human": true,
+       "decision": "approve",
+       "owners": [
+        "checkout"
+       ]
+      },
+      "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:c044209116b6…? Asked of: checkout",
+      "conflicts": [
+       "StageFrozen: frozen by alice@example.com while the prod-us payment database fails over"
+      ],
+      "predicted": "Held",
+      "impactDigest": "sha256:8dc0fb873484b088e0584bda6493aa0c8904327a701a810187463332afc5731d"
+     },
+     "verdicts": [
+      {
+       "gate": "pacto.published",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "upstream": "test/checkout"
+       },
+       "message": "sha256:c044209116b6… passed pacto.published and verified on the upstream Stage"
+      },
+      {
+       "gate": "pacto.applier",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "declared": "OCIRepository checkout",
+        "observed": "Flux (Kustomization prod-us/checkout, kustomize-controller labels)",
+        "state": "Adopted"
+       },
+       "message": "Flux (Kustomization prod-us/checkout, kustomize-controller labels) applies Deployment checkout"
+      },
+      {
+       "gate": "pacto.readiness",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "minScore": "90",
+        "provenance": "declared",
+        "score": "100"
+       },
+       "message": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)"
+      },
+      {
+       "gate": "pacto.diff",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "classification": "POTENTIAL_BREAKING",
+        "from": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f",
+        "to": "oci://registry.pacto.demo/story/checkout@sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb"
+       },
+       "message": "May break: 2 contract changes"
+      },
+      {
+       "gate": "pacto.impact",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "classification": "POTENTIAL_BREAKING",
+        "completeness": "complete",
+        "impact": "sha256:8dc0fb873484b088e0584bda6493aa0c8904327a701a810187463332afc5731d",
+        "snapshot": "sha256:c097b82fabcabf3e7da5e081e1f18d7048fa17463b81e125bcef1239d32529fe"
+       },
+       "message": "0 consumers, none incompatible"
+      },
+      {
+       "gate": "pacto.environment",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "applicable": "false",
+        "contract": "oci://registry.pacto.demo/story/checkout@sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb",
+        "environment": "prod-us"
+       },
+       "message": "not applicable: the contract of sha256:c044209116b6… declares no environments"
+      }
+     ],
+     "times": {
+      "admitted": "2026-12-24T08:52:33Z",
+      "held": "2026-12-24T08:52:33Z"
+     }
+    }
+   },
+   "actions": [
+    "cancel"
+   ],
+   "decisionRefusal": "NotYourTeam",
+   "level": "advise",
+   "upstream": {
+    "kind": "stage",
+    "namespace": "test",
+    "stage": "checkout",
+    "environment": "test"
+   },
+   "environment": "prod-us",
+   "hold": {
+    "kind": "frozen",
+    "why": "frozen by alice@example.com while the prod-us payment database fails over"
+   },
+   "versions": {
+    "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8": "1.8.0",
+    "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a": "1.9.0"
+   }
+  },
+  "prod-us/pay-agent-promote-22": {
+   "explanation": {
+    "operation": "prod-us/pay-agent-promote-22",
+    "summary": "delivery.pacto.trianalab.io/promote on Stage pay-agent, (none) -\u003e sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21 waits for a person: This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+    "spec": {
+     "type": "delivery.pacto.trianalab.io/promote",
+     "stage": "pay-agent",
+     "facet": "pointer",
+     "params": {
+      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21"
+     },
+     "intentDigest": "sha256:dfd3b150e9f65aabf7f8b562be735ac33303cca5c72439ef27b0b046ed90822c",
+     "reason": "pay-agent 1.0.0 passed test",
+     "actor": {
+      "user": "system:serviceaccount:agents:pay-agent"
+     },
+     "onBehalfOf": {
+      "user": "dana@example.com"
+     }
+    },
+    "status": {
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "actorClass": "agent",
+     "actorClassifiedBy": "service-account"
+    },
+    "verdicts": [
+     {
+      "gate": "pacto.published",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "upstream": "test/pay-agent"
+      },
+      "message": "sha256:d8a60e8eb8e0… passed pacto.published and verified on the upstream Stage",
+      "rerun": ""
+     },
+     {
+      "gate": "pacto.applier",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "declared": "OCIRepository pay-agent",
+       "observed": "Flux (Kustomization prod-us/pay-agent, kustomize-controller labels)",
+       "state": "Adopted"
+      },
+      "message": "Flux (Kustomization prod-us/pay-agent, kustomize-controller labels) applies Deployment pay-agent",
+      "rerun": ""
+     },
+     {
+      "gate": "pacto.readiness",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "minScore": "90",
+       "provenance": "declared",
+       "score": "100"
+      },
+      "message": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)",
+      "rerun": ""
+     },
+     {
+      "gate": "pacto.diff",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "classification": "INITIAL",
+       "to": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e"
+      },
+      "message": "first version on this Stage",
+      "rerun": "pacto delivery plan computes it again from the same contracts and cluster"
+     },
+     {
+      "gate": "pacto.impact",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "classification": "NON_BREAKING",
+       "completeness": "complete",
+       "impact": "sha256:d5e96fe25dabcf2116d018caad6be8e18088234c7b98ebb332564e885e3022c7",
+       "snapshot": "sha256:1b2cb6ae1e275789ecfab9aeed9720e2bd3d23882fdf063486945ae689a5c569"
+      },
+      "message": "0 consumers, none incompatible",
+      "rerun": "pacto delivery plan computes it again from the same contracts and cluster"
+     },
+     {
+      "gate": "pacto.environment",
+      "phase": "pre",
+      "result": "Pass",
+      "citation": {
+       "applicable": "false",
+       "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
+       "environment": "prod-us"
+      },
+      "message": "not applicable: the contract of sha256:d8a60e8eb8e0… declares no environments",
+      "rerun": ""
+     }
+    ],
+    "stage": {
+     "name": "pay-agent",
+     "service": {
+      "name": "pay-agent"
+     },
+     "environment": "prod-us",
+     "serviceFrom": "stage"
+    }
+   },
+   "operation": {
+    "metadata": {
+     "name": "pay-agent-promote-22",
+     "namespace": "prod-us",
+     "uid": "op-22",
+     "creationTimestamp": "2026-12-24T09:06:33Z"
+    },
+    "spec": {
+     "type": "delivery.pacto.trianalab.io/promote",
+     "stage": "pay-agent",
+     "facet": "pointer",
+     "params": {
+      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21"
+     },
+     "intentDigest": "sha256:dfd3b150e9f65aabf7f8b562be735ac33303cca5c72439ef27b0b046ed90822c",
+     "reason": "pay-agent 1.0.0 passed test",
+     "actor": {
+      "user": "system:serviceaccount:agents:pay-agent"
+     },
+     "onBehalfOf": {
+      "user": "dana@example.com"
+     }
+    },
+    "status": {
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "actorClass": "agent",
+     "actorClassifiedBy": "service-account",
+     "plan": {
+      "intentDigest": "sha256:dfd3b150e9f65aabf7f8b562be735ac33303cca5c72439ef27b0b046ed90822c",
+      "type": "delivery.pacto.trianalab.io/promote",
+      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+      "toVersion": "1.0.0",
+      "verdicts": [
+       {
+        "gate": "pacto.published",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "upstream": "test/pay-agent"
+        },
+        "message": "sha256:d8a60e8eb8e0… passed pacto.published and verified on the upstream Stage"
+       },
+       {
+        "gate": "pacto.applier",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "declared": "OCIRepository pay-agent",
+         "observed": "Flux (Kustomization prod-us/pay-agent, kustomize-controller labels)",
+         "state": "Adopted"
+        },
+        "message": "Flux (Kustomization prod-us/pay-agent, kustomize-controller labels) applies Deployment pay-agent"
+       },
+       {
+        "gate": "pacto.readiness",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "minScore": "90",
+         "provenance": "declared",
+         "score": "100"
+        },
+        "message": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)"
+       },
+       {
+        "gate": "pacto.diff",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "classification": "INITIAL",
+         "to": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e"
+        },
+        "message": "first version on this Stage"
+       },
+       {
+        "gate": "pacto.impact",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "classification": "NON_BREAKING",
+         "completeness": "complete",
+         "impact": "sha256:d5e96fe25dabcf2116d018caad6be8e18088234c7b98ebb332564e885e3022c7",
+         "snapshot": "sha256:1b2cb6ae1e275789ecfab9aeed9720e2bd3d23882fdf063486945ae689a5c569"
+        },
+        "message": "0 consumers, none incompatible"
+       },
+       {
+        "gate": "pacto.environment",
+        "phase": "pre",
+        "result": "Pass",
+        "citation": {
+         "applicable": "false",
+         "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
+         "environment": "prod-us"
+        },
+        "message": "not applicable: the contract of sha256:d8a60e8eb8e0… declares no environments"
+       }
+      ],
+      "floor": {
+       "human": true,
+       "decision": "approve",
+       "owners": [
+        "payments"
+       ]
+      },
+      "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+      "predicted": "Held",
+      "impactDigest": "sha256:d5e96fe25dabcf2116d018caad6be8e18088234c7b98ebb332564e885e3022c7"
+     },
+     "verdicts": [
+      {
+       "gate": "pacto.published",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "upstream": "test/pay-agent"
+       },
+       "message": "sha256:d8a60e8eb8e0… passed pacto.published and verified on the upstream Stage"
+      },
+      {
+       "gate": "pacto.applier",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "declared": "OCIRepository pay-agent",
+        "observed": "Flux (Kustomization prod-us/pay-agent, kustomize-controller labels)",
+        "state": "Adopted"
+       },
+       "message": "Flux (Kustomization prod-us/pay-agent, kustomize-controller labels) applies Deployment pay-agent"
+      },
+      {
+       "gate": "pacto.readiness",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "minScore": "90",
+        "provenance": "declared",
+        "score": "100"
+       },
+       "message": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)"
+      },
+      {
+       "gate": "pacto.diff",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "classification": "INITIAL",
+        "to": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e"
+       },
+       "message": "first version on this Stage"
+      },
+      {
+       "gate": "pacto.impact",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "classification": "NON_BREAKING",
+        "completeness": "complete",
+        "impact": "sha256:d5e96fe25dabcf2116d018caad6be8e18088234c7b98ebb332564e885e3022c7",
+        "snapshot": "sha256:1b2cb6ae1e275789ecfab9aeed9720e2bd3d23882fdf063486945ae689a5c569"
+       },
+       "message": "0 consumers, none incompatible"
+      },
+      {
+       "gate": "pacto.environment",
+       "phase": "pre",
+       "result": "Pass",
+       "citation": {
+        "applicable": "false",
+        "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
+        "environment": "prod-us"
+       },
+       "message": "not applicable: the contract of sha256:d8a60e8eb8e0… declares no environments"
+      }
+     ],
+     "times": {
+      "admitted": "2026-12-24T09:06:33Z",
+      "held": "2026-12-24T09:06:33Z"
+     }
+    }
+   },
+   "actions": [
+    "reject",
+    "cancel"
+   ],
+   "decisionRefusal": "StagePaused",
+   "level": "advise",
+   "upstream": {
+    "kind": "stage",
+    "namespace": "test",
+    "stage": "pay-agent",
+    "environment": "test"
+   },
+   "environment": "prod-us",
+   "hold": {
+    "kind": "paused",
+    "why": "the watch of the Stage's applier keeps failing, so what the promoter sees here may be stale"
+   },
+   "versions": {
+    "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21": "1.0.0"
+   }
+  },
+  "prod/carrier-gateway-promote-3.2.0": {
+   "explanation": {
+    "operation": "prod/carrier-gateway-promote-3.2.0",
+    "summary": "delivery.pacto.trianalab.io/promote on Stage carrier-gateway, sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17 -\u003e sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5 waits for a person: pacto.errorbudget: 12% left; this Stage asks for 25%. Approve 3.2.0?",
+    "spec": {
+     "type": "delivery.pacto.trianalab.io/promote",
+     "stage": "carrier-gateway",
+     "facet": "pointer",
+     "params": {
+      "from": "sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17",
+      "to": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5"
+     },
+     "intentDigest": "sha256:5182ca73ce2237864ae0e136016cd02495314c6a0b48e4298eb6b1bd91b5619c",
+     "reason": "carrier-gateway 3.2.0 passed its CI",
+     "actor": {
+      "user": "system:serviceaccount:pacto-delivery:pacto-operator-delivery"
+     }
+    },
+    "status": {
+     "phase": "Held",
+     "question": "pacto.errorbudget: 12% left; this Stage asks for 25%. Approve 3.2.0?",
+     "actorClass": "controller",
+     "actorClassifiedBy": "controller"
+    },
+    "verdicts": [
+     {
+      "gate": "pacto.errorbudget",
+      "phase": "pre",
+      "result": "Fail",
+      "citation": {
+       "code": "ErrorBudgetLow",
+       "min": "25"
+      },
+      "message": "12% left; this Stage asks for 25%",
+      "rerun": ""
+     },
+     {
+      "gate": "pacto.impact",
+      "phase": "pre",
+      "result": "Pass",
+      "message": "every declared consumer accepts 3.2.0",
+      "rerun": "pacto delivery plan computes it again from the same contracts and cluster"
+     },
+     {
+      "gate": "pacto.readiness",
+      "phase": "pre",
+      "result": "Pass",
+      "message": "readiness 82, minimum 70",
+      "rerun": ""
+     }
+    ],
+    "stage": {
+     "name": "carrier-gateway",
+     "pointer": "sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17",
+     "verified": [
+      "sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17"
+     ],
+     "service": {
+      "name": "carrier-gateway"
+     },
+     "environment": "prod",
+     "serviceFrom": "stage"
+    }
+   },
+   "operation": {
+    "metadata": {
+     "name": "carrier-gateway-promote-3.2.0",
+     "namespace": "prod",
+     "uid": "op-sim-prod-carrier-gateway",
+     "creationTimestamp": "2026-12-24T11:35:33Z"
+    },
+    "spec": {
+     "type": "delivery.pacto.trianalab.io/promote",
+     "stage": "carrier-gateway",
+     "facet": "pointer",
+     "params": {
+      "from": "sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17",
+      "to": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5"
+     },
+     "intentDigest": "sha256:5182ca73ce2237864ae0e136016cd02495314c6a0b48e4298eb6b1bd91b5619c",
+     "reason": "carrier-gateway 3.2.0 passed its CI",
+     "actor": {
+      "user": "system:serviceaccount:pacto-delivery:pacto-operator-delivery"
+     }
+    },
+    "status": {
+     "phase": "Held",
+     "question": "pacto.errorbudget: 12% left; this Stage asks for 25%. Approve 3.2.0?",
+     "actorClass": "controller",
+     "actorClassifiedBy": "controller",
+     "plan": {
+      "intentDigest": "sha256:5182ca73ce2237864ae0e136016cd02495314c6a0b48e4298eb6b1bd91b5619c",
+      "type": "",
+      "verdicts": [
+       {
+        "gate": "pacto.errorbudget",
+        "phase": "pre",
+        "result": "Fail",
+        "citation": {
+         "code": "ErrorBudgetLow",
+         "min": "25"
+        },
+        "message": "12% left; this Stage asks for 25%"
+       },
+       {
+        "gate": "pacto.impact",
+        "phase": "pre",
+        "result": "Pass",
+        "message": "every declared consumer accepts 3.2.0"
+       },
+       {
+        "gate": "pacto.readiness",
+        "phase": "pre",
+        "result": "Pass",
+        "message": "readiness 82, minimum 70"
+       }
+      ],
+      "floor": {
+       "human": true,
+       "decision": "approve"
+      },
+      "question": "pacto.errorbudget: 12% left; this Stage asks for 25%. Approve 3.2.0?",
+      "predicted": "Held",
+      "errorBudget": {
+       "remaining": 12,
+       "completeness": "complete",
+       "provenance": "observed",
+       "source": "prometheus",
+       "sourceType": "prometheus",
+       "query": "slo:error_budget_remaining:ratio{service=\"carrier-gateway\"}",
+       "asOf": "2026-12-24T11:47:33Z"
+      }
+     },
+     "verdicts": [
+      {
+       "gate": "pacto.errorbudget",
+       "phase": "pre",
+       "result": "Fail",
+       "citation": {
+        "code": "ErrorBudgetLow",
+        "min": "25"
+       },
+       "message": "12% left; this Stage asks for 25%"
+      },
+      {
+       "gate": "pacto.impact",
+       "phase": "pre",
+       "result": "Pass",
+       "message": "every declared consumer accepts 3.2.0"
+      },
+      {
+       "gate": "pacto.readiness",
+       "phase": "pre",
+       "result": "Pass",
+       "message": "readiness 82, minimum 70"
+      }
+     ],
+     "times": {
+      "admitted": "2026-12-24T11:35:33Z",
+      "held": "2026-12-24T11:35:33Z"
+     }
+    }
+   },
+   "actions": [
+    "approve",
+    "reject",
+    "cancel"
+   ],
+   "level": "autonomous",
+   "upstream": {
+    "kind": "stage",
+    "namespace": "test",
+    "stage": "carrier-gateway",
+    "environment": "test"
+   },
+   "environment": "prod",
+   "versions": {
+    "sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17": "3.1.0",
+    "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5": "3.2.0"
+   }
+  }
+ },
+ "persona": "alice",
+ "services": {
+  "carrier-gateway": {
+   "environments": {
+    "asOf": "2026-12-24T11:50:33Z",
+    "completeness": "complete",
+    "environments": [
+     {
+      "namespace": "prod",
+      "stage": "carrier-gateway",
+      "service": "carrier-gateway",
+      "environment": "prod",
+      "pointer": "sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17",
+      "version": "3.1.0",
+      "verified": true,
+      "failed": false,
+      "frozen": false,
+      "autoHold": false,
+      "held": 1,
+      "candidate": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
+      "candidateVersion": "3.2.0",
+      "ready": "True: Ready",
+      "actions": [
+       "promote"
+      ],
+      "level": "autonomous",
+      "state": "waiting",
+      "contractRef": "oci://registry.example/shipping/carrier-gateway@sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17",
+      "watched": {
+       "status": "Unknown",
+       "reason": "NotRechecked",
+       "message": "the running version has not been re-checked since it shipped"
+      },
+      "offers": [
+       {
+        "action": "promote",
+        "available": true,
+        "reason": "promotes 3.2.0",
+        "to": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5"
+       },
+       {
+        "action": "freeze",
+        "available": true,
+        "reason": "freezes the Stage on 3.1.0"
+       },
+       {
+        "action": "undo",
+        "available": false,
+        "reason": "no change Pacto could read moved the Stage to sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17, and the history is partial, so it cannot say who moved it"
+       }
+      ],
+      "upstream": {
+       "kind": "stage",
+       "namespace": "test",
+       "stage": "carrier-gateway",
+       "environment": "test"
+      },
+      "applier": {
+       "manager": "flux",
+       "owner": "Kustomization prod/carrier-gateway",
+       "evidence": "kustomize-controller labels",
+       "display": "Flux (Kustomization prod/carrier-gateway, kustomize-controller labels)",
+       "workloads": [
+        "Deployment carrier-gateway"
+       ],
+       "state": "Adopted",
+       "message": "Flux (Kustomization prod/carrier-gateway, kustomize-controller labels) applies Deployment carrier-gateway",
+       "since": "2026-12-23T22:50:33Z",
+       "asOf": "2026-12-24T11:50:33Z",
+       "completeness": "complete"
+      },
+      "errorBudget": {
+       "remaining": 12,
+       "completeness": "complete",
+       "provenance": "observed",
+       "source": "prometheus",
+       "sourceType": "prometheus",
+       "query": "slo:error_budget_remaining:ratio{service=\"carrier-gateway\"}",
+       "asOf": "2026-12-24T11:47:33Z"
+      },
+      "heldOperation": "carrier-gateway-promote-3.2.0",
+      "source": "stage-block",
+      "placement": {
+       "namespace": "prod",
+       "provenance": "declared",
+       "source": "stage-block"
+      }
+     },
+     {
+      "namespace": "test",
+      "stage": "carrier-gateway",
+      "service": "carrier-gateway",
+      "environment": "test",
+      "pointer": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
+      "version": "3.2.0",
+      "verified": true,
+      "failed": false,
+      "frozen": false,
+      "autoHold": false,
+      "held": 0,
+      "ready": "True: Ready",
+      "actions": [],
+      "level": "autonomous",
+      "state": "verified",
+      "contractRef": "oci://registry.example/shipping/carrier-gateway@sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
+      "watched": {
+       "status": "Unknown",
+       "reason": "NotRechecked",
+       "message": "the running version has not been re-checked since it shipped"
+      },
+      "offers": [
+       {
+        "action": "promote",
+        "available": false,
+        "reason": "no eligible candidate: the candidate source offers nothing newer that has not failed here"
+       },
+       {
+        "action": "freeze",
+        "available": true,
+        "reason": "freezes the Stage on 3.2.0"
+       },
+       {
+        "action": "undo",
+        "available": false,
+        "reason": "no change Pacto could read moved the Stage to sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5, and the history is partial, so it cannot say who moved it"
+       }
+      ],
+      "upstream": {
+       "kind": "artifact",
+       "repository": "the applier's source repository"
+      },
+      "applier": {
+       "manager": "flux",
+       "owner": "Kustomization test/carrier-gateway",
+       "evidence": "kustomize-controller labels",
+       "display": "Flux (Kustomization test/carrier-gateway, kustomize-controller labels)",
+       "workloads": [
+        "Deployment carrier-gateway"
+       ],
+       "state": "Adopted",
+       "message": "Flux (Kustomization test/carrier-gateway, kustomize-controller labels) applies Deployment carrier-gateway",
+       "since": "2026-12-23T22:50:33Z",
+       "asOf": "2026-12-24T11:50:33Z",
+       "completeness": "complete"
+      },
+      "source": "stage-block",
+      "placement": {
+       "namespace": "test",
+       "provenance": "declared",
+       "source": "stage-block"
+      }
+     }
+    ],
+    "page": {
+     "total": 1,
+     "offset": 0,
+     "limit": 25
+    },
+    "environmentNames": [
+     "test",
+     "prod"
+    ],
+    "environmentTiers": {
+     "prod": "prod",
+     "test": "test"
+    },
+    "counts": {
+     "paused": 0,
+     "failed": 0,
+     "frozen": 0,
+     "waiting": 1,
+     "byEnvironment": [
+      {
+       "environment": "test",
+       "tier": "test",
+       "stages": 1,
+       "paused": 0,
+       "failed": 0,
+       "frozen": 0,
+       "autoHold": 0,
+       "waiting": 0,
+       "unverified": 0,
+       "empty": 0,
+       "verified": 1,
+       "upstream": []
+      },
+      {
+       "environment": "prod",
+       "tier": "prod",
+       "stages": 1,
+       "paused": 0,
+       "failed": 0,
+       "frozen": 0,
+       "autoHold": 0,
+       "waiting": 1,
+       "unverified": 0,
+       "empty": 0,
+       "verified": 0,
+       "upstream": [
+        "test"
+       ]
+      }
+     ]
+    },
+    "promotion": {
+     "nodes": [
+      {
+       "namespace": "test",
+       "stage": "carrier-gateway",
+       "environment": "test",
+       "level": 0,
+       "upstream": {
+        "kind": "artifact",
+        "repository": "the applier's source repository"
+       }
+      },
+      {
+       "namespace": "prod",
+       "stage": "carrier-gateway",
+       "environment": "prod",
+       "level": 1,
+       "upstream": {
+        "kind": "stage",
+        "namespace": "test",
+        "stage": "carrier-gateway",
+        "environment": "test"
+       }
+      }
+     ],
+     "edges": [
+      {
+       "from": "test/carrier-gateway",
+       "to": "prod/carrier-gateway"
+      }
+     ]
+    },
+    "gateBlocksRead": false,
+    "ladders": [
+     {
+      "id": "test\u003eprod",
+      "name": "test → prod",
+      "colour": 0,
+      "stations": [
+       "test",
+       "prod"
+      ],
+      "provenance": "declared",
+      "source": "the chart value delivery.environments.ladder",
+      "services": 1,
+      "segments": [
+       {
+        "from": "test",
+        "to": "prod",
+        "stages": 1,
+        "gates": [
+         {
+          "type": "check",
+          "rule": "The contract check passes",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "impact",
+          "rule": "No declared consumer breaks",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "readiness",
+          "rule": "The declared readiness meets its minimum score",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "budget",
+          "rule": "At least 25% of the error budget remains",
+          "state": "holding",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "waves",
+          "rule": "Moves in 2 waves, each verified before the next (on 2 of 9 Stages) (on other Stages of this step)",
+          "state": "clear",
+          "stages": 0,
+          "platform": false
+         },
+         {
+          "type": "person",
+          "rule": "A person approves: the Stage is at level observe (on 2 of 9 Stages) (on other Stages of this step)",
+          "state": "clear",
+          "stages": 0,
+          "platform": false
+         },
+         {
+          "type": "soak",
+          "rule": "Judged over 2h after release",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "moving": [
+     {
+      "namespace": "prod",
+      "name": "carrier-gateway-promote-3.2.0",
+      "stage": "carrier-gateway",
+      "service": "carrier-gateway",
+      "type": "delivery.pacto.trianalab.io/promote",
+      "version": "3.2.0",
+      "environment": "prod",
+      "from": "test",
+      "ladder": "test\u003eprod",
+      "state": "waiting",
+      "reason": "pacto.errorbudget: 12% left; this Stage asks for 25%. Approve 3.2.0?",
+      "phase": "Held",
+      "decision": "approve"
+     }
+    ],
+    "movingTotal": 1,
+    "temporary": [],
+    "members": [
+     {
+      "service": {
+       "name": "carrier-gateway"
+      },
+      "environment": "test",
+      "placement": {
+       "clusters": [
+        {
+         "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+         "name": "us-west",
+         "evidence": "takes requests for production, test"
+        }
+       ],
+       "source": "unconfirmed"
+      },
+      "members": [
+       {
+        "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+        "name": "us-west",
+        "state": "no request",
+        "asOf": "2026-12-24T11:41:33Z"
+       }
+      ],
+      "hidden": 0,
+      "completeness": "complete",
+      "asOf": "2026-12-24T11:50:33Z",
+      "next": "pacto delivery propose --service carrier-gateway --environment test --to \u003csha256 digest\u003e --registry demo.pacto.local/pacto-targets --confirm"
+     },
+     {
+      "service": {
+       "name": "carrier-gateway"
+      },
+      "environment": "prod",
+      "placement": {
+       "clusters": [
+        {
+         "uid": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+         "name": "eu-prod",
+         "evidence": "takes requests for production"
+        },
+        {
+         "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+         "name": "us-west",
+         "evidence": "takes requests for production, test"
+        }
+       ],
+       "source": "unconfirmed"
+      },
+      "members": [
+       {
+        "uid": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+        "name": "eu-prod",
+        "state": "no request",
+        "asOf": "2026-12-24T11:48:33Z"
+       },
+       {
+        "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+        "name": "us-west",
+        "state": "no request",
+        "asOf": "2026-12-24T11:41:33Z"
+       }
+      ],
+      "hidden": 0,
+      "completeness": "complete",
+      "asOf": "2026-12-24T11:50:33Z",
+      "next": "pacto delivery propose --service carrier-gateway --environment prod --to \u003csha256 digest\u003e --registry demo.pacto.local/pacto-targets --confirm"
+     }
+    ]
+   },
+   "steps": {
+    "asOf": "2026-12-24T11:50:33Z",
+    "completeness": "complete",
+    "steps": [
+     {
+      "namespace": "test",
+      "stage": "carrier-gateway",
+      "service": "carrier-gateway",
+      "environment": "test",
+      "path": [
+       "test",
+       "prod"
+      ],
+      "running": "3.2.0",
+      "state": "clear",
+      "gates": [],
+      "counts": {
+       "total": 0,
+       "pass": 0,
+       "fail": 0,
+       "unknown": 0,
+       "waiting": 0,
+       "accepted": 0,
+       "notRun": 0,
+       "platform": 0,
+       "after": 0
+      },
+      "approvals": [],
+      "approve": false,
+      "next": "The next promotion into test goes on its own once its gates pass."
+     },
+     {
+      "namespace": "prod",
+      "stage": "carrier-gateway",
+      "service": "carrier-gateway",
+      "environment": "prod",
+      "from": "test",
+      "path": [
+       "test",
+       "prod"
+      ],
+      "running": "3.1.0",
+      "candidate": "3.2.0",
+      "operation": "carrier-gateway-promote-3.2.0",
+      "state": "waiting",
+      "gates": [
+       {
+        "type": "check",
+        "platform": false,
+        "rule": "The contract check passes",
+        "result": "notrun",
+        "reason": "Not run yet for 3.2.0"
+       },
+       {
+        "type": "impact",
+        "platform": false,
+        "rule": "No declared consumer breaks",
+        "result": "pass",
+        "reason": "every declared consumer accepts 3.2.0"
+       },
+       {
+        "type": "readiness",
+        "platform": false,
+        "rule": "The declared readiness meets its minimum score",
+        "result": "pass",
+        "reason": "readiness 82, minimum 70"
+       },
+       {
+        "type": "budget",
+        "platform": false,
+        "rule": "At least 25% of the error budget remains",
+        "result": "fail",
+        "reason": "12% left; this Stage asks for 25%"
+       },
+       {
+        "type": "person",
+        "platform": false,
+        "rule": "A person approves: this change needs one",
+        "result": "waiting",
+        "reason": "Waits for a person"
+       },
+       {
+        "type": "soak",
+        "platform": false,
+        "rule": "Judged over 2h after release",
+        "result": "notrun",
+        "reason": "Not run yet for 3.2.0",
+        "after": true
+       }
+      ],
+      "counts": {
+       "total": 6,
+       "pass": 2,
+       "fail": 1,
+       "unknown": 0,
+       "waiting": 1,
+       "accepted": 0,
+       "notRun": 2,
+       "platform": 0,
+       "after": 1
+      },
+      "approvals": [],
+      "approve": true,
+      "next": "3.2.0 waits for a person to approve it into prod."
+     }
+    ]
+   }
+  },
+  "checkout": {
+   "environments": {
+    "asOf": "2026-12-24T11:50:33Z",
+    "completeness": "complete",
+    "environments": [
+     {
+      "namespace": "prod",
+      "stage": "checkout",
+      "service": "checkout",
+      "environment": "prod",
+      "pointer": "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8",
+      "version": "1.8.0",
+      "verified": true,
+      "failed": false,
+      "frozen": false,
+      "autoHold": false,
+      "held": 0,
+      "candidate": "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a",
+      "candidateVersion": "1.9.0",
+      "ready": "True: Ready",
+      "actions": [
+       "promote"
+      ],
+      "level": "autonomous",
+      "state": "verified",
+      "contractRef": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f",
+      "watched": {
+       "status": "Unknown",
+       "reason": "NotRechecked",
+       "message": "the running version has not been re-checked since it shipped"
+      },
+      "offers": [
+       {
+        "action": "promote",
+        "available": true,
+        "reason": "promotes 1.9.0",
+        "to": "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a"
+       },
+       {
+        "action": "freeze",
+        "available": true,
+        "reason": "freezes the Stage on 1.8.0"
+       },
+       {
+        "action": "undo",
+        "available": false,
+        "reason": "no change in the stream moved the Stage to sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8"
+       }
+      ],
+      "upstream": {
+       "kind": "stage",
+       "namespace": "test",
+       "stage": "checkout",
+       "environment": "test"
+      },
+      "sourceRevision": "cba3f35fb6fcb1381247bb52cbbd7afb97dc1d90",
+      "applier": {
+       "manager": "flux",
+       "owner": "Kustomization prod/checkout",
+       "evidence": "kustomize-controller labels",
+       "display": "Flux (Kustomization prod/checkout, kustomize-controller labels)",
+       "workloads": [
+        "Deployment checkout"
+       ],
+       "state": "Adopted",
+       "message": "Flux (Kustomization prod/checkout, kustomize-controller labels) applies Deployment checkout",
+       "since": "2026-12-23T22:50:33Z",
+       "asOf": "2026-12-24T11:50:33Z",
+       "completeness": "complete"
+      },
+      "source": "stage-block",
+      "placement": {
+       "namespace": "prod",
+       "provenance": "declared",
+       "source": "stage-block"
+      }
+     },
+     {
+      "namespace": "prod-eu",
+      "stage": "checkout",
+      "service": "checkout",
+      "environment": "prod-eu",
+      "pointer": "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8",
+      "version": "1.8.0",
+      "verified": true,
+      "failed": false,
+      "frozen": false,
+      "autoHold": false,
+      "held": 0,
+      "candidate": "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a",
+      "candidateVersion": "1.9.0",
+      "ready": "True: Ready",
+      "actions": [
+       "promote"
+      ],
+      "level": "autonomous",
+      "state": "verified",
+      "contractRef": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f",
+      "watched": {
+       "status": "Unknown",
+       "reason": "NotRechecked",
+       "message": "the running version has not been re-checked since it shipped"
+      },
+      "offers": [
+       {
+        "action": "promote",
+        "available": true,
+        "reason": "promotes 1.9.0",
+        "to": "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a"
+       },
+       {
+        "action": "freeze",
+        "available": true,
+        "reason": "freezes the Stage on 1.8.0"
+       },
+       {
+        "action": "undo",
+        "available": false,
+        "reason": "no change Pacto could read moved the Stage to sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8, and the history is partial, so it cannot say who moved it"
+       }
+      ],
+      "upstream": {
+       "kind": "stage",
+       "namespace": "test",
+       "stage": "checkout",
+       "environment": "test"
+      },
+      "sourceRevision": "cba3f35fb6fcb1381247bb52cbbd7afb97dc1d90",
+      "applier": {
+       "manager": "flux",
+       "owner": "Kustomization prod-eu/checkout",
+       "evidence": "kustomize-controller labels",
+       "display": "Flux (Kustomization prod-eu/checkout, kustomize-controller labels)",
+       "workloads": [
+        "Deployment checkout"
+       ],
+       "state": "Adopted",
+       "message": "Flux (Kustomization prod-eu/checkout, kustomize-controller labels) applies Deployment checkout",
+       "since": "2026-12-23T22:50:33Z",
+       "asOf": "2026-12-24T11:50:33Z",
+       "completeness": "complete"
+      },
+      "source": "stage-block",
+      "placement": {
+       "namespace": "prod-eu",
+       "provenance": "declared",
+       "source": "stage-block"
+      }
+     },
+     {
+      "namespace": "prod-us",
+      "stage": "checkout",
+      "service": "checkout",
+      "environment": "prod-us",
+      "pointer": "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8",
+      "version": "1.8.0",
+      "verified": true,
+      "failed": false,
+      "frozen": true,
+      "frozenReason": "frozen by alice@example.com while the prod-us payment database fails over",
+      "autoHold": false,
+      "held": 1,
+      "candidate": "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a",
+      "candidateVersion": "1.9.0",
+      "ready": "True: Ready",
+      "actions": [
+       "promote"
+      ],
+      "level": "advise",
+      "state": "frozen",
+      "contractRef": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f",
+      "watched": {
+       "status": "Unknown",
+       "reason": "NotRechecked",
+       "message": "the running version has not been re-checked since it shipped"
+      },
+      "offers": [
+       {
+        "action": "promote",
+        "available": true,
+        "reason": "promotes 1.9.0; the Stage is frozen, so the promote waits until a person unfreezes it",
+        "to": "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a"
+       },
+       {
+        "action": "unfreeze",
+        "available": false,
+        "reason": "only a person of team checkout may unfreeze it; that team or break-glass can"
+       },
+       {
+        "action": "undo",
+        "available": false,
+        "reason": "no change Pacto could read moved the Stage to sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8, and the history is partial, so it cannot say who moved it"
+       }
+      ],
+      "upstream": {
+       "kind": "stage",
+       "namespace": "test",
+       "stage": "checkout",
+       "environment": "test"
+      },
+      "sourceRevision": "cba3f35fb6fcb1381247bb52cbbd7afb97dc1d90",
+      "applier": {
+       "manager": "flux",
+       "owner": "Kustomization prod-us/checkout",
+       "evidence": "kustomize-controller labels",
+       "display": "Flux (Kustomization prod-us/checkout, kustomize-controller labels)",
+       "workloads": [
+        "Deployment checkout"
+       ],
+       "state": "Adopted",
+       "message": "Flux (Kustomization prod-us/checkout, kustomize-controller labels) applies Deployment checkout",
+       "since": "2026-12-23T22:50:33Z",
+       "asOf": "2026-12-24T11:50:33Z",
+       "completeness": "complete"
+      },
+      "heldOperation": "checkout-promote-20",
+      "source": "stage-block",
+      "placement": {
+       "namespace": "prod-us",
+       "provenance": "declared",
+       "source": "stage-block"
+      }
+     },
+     {
+      "namespace": "test",
+      "stage": "checkout",
+      "service": "checkout",
+      "environment": "test",
+      "pointer": "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a",
+      "version": "1.9.0",
+      "verified": true,
+      "failed": false,
+      "frozen": false,
+      "autoHold": false,
+      "held": 0,
+      "ready": "True: Ready",
+      "actions": [],
+      "level": "autonomous",
+      "state": "verified",
+      "contractRef": "oci://registry.pacto.demo/story/checkout@sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb",
+      "watched": {
+       "status": "True",
+       "reason": "Rechecked",
+       "message": "the running version passed its re-check at 2026-12-24T11:05:33Z",
+       "since": "2026-12-24T08:10:33Z"
+      },
+      "lastCheck": {
+       "digest": "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a",
+       "at": "2026-12-24T11:05:33Z",
+       "result": "Pass",
+       "current": true,
+       "verdicts": [
+        {
+         "gate": "pacto.contract",
+         "phase": "verify",
+         "result": "Pass",
+         "citation": {
+          "checkout.contractStatus": "Compliant",
+          "checkout.evaluatedAt": "2026-12-24T11:50:33Z",
+          "checkout.target": "test/kubernetes/checkout",
+          "contract": "oci://registry.pacto.demo/story/checkout@sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb"
+         },
+         "message": "checkout: Compliant"
+        },
+        {
+         "gate": "pacto.runtime",
+         "phase": "verify",
+         "result": "Pass",
+         "citation": {
+          "checkout.evaluatedAt": "2026-12-24T11:50:33Z",
+          "checkout.evaluatedContract": "sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb",
+          "checkout.kernelCoverage": "Complete",
+          "contract": "oci://registry.pacto.demo/story/checkout@sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb"
+         },
+         "message": "checkout: the node agent saw no call to a Pacto-managed service the contract does not name and no declared port nothing listens on"
+        },
+        {
+         "gate": "health",
+         "phase": "verify",
+         "result": "Pass",
+         "citation": {
+          "provider": "mira"
+         },
+         "message": "recorded for this demo: the error ratio stayed under 1% in the verify window"
+        }
+       ]
+      },
+      "offers": [
+       {
+        "action": "promote",
+        "available": false,
+        "reason": "no eligible candidate: the candidate source offers nothing newer that has not failed here"
+       },
+       {
+        "action": "freeze",
+        "available": true,
+        "reason": "freezes the Stage on 1.9.0"
+       },
+       {
+        "action": "undo",
+        "available": true,
+        "reason": "undoes checkout-promote-11: back to sha256:21615c0e9aac…",
+        "to": "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8",
+        "operation": "checkout-promote-11"
+       }
+      ],
+      "upstream": {
+       "kind": "artifact",
+       "repository": "the applier's source repository"
+      },
+      "sourceRevision": "33efba9a91d1d1a9ed95bc80f184a42398d9aeaa",
+      "applier": {
+       "manager": "flux",
+       "owner": "Kustomization test/checkout",
+       "evidence": "kustomize-controller labels",
+       "display": "Flux (Kustomization test/checkout, kustomize-controller labels)",
+       "workloads": [
+        "Deployment checkout"
+       ],
+       "state": "Adopted",
+       "message": "Flux (Kustomization test/checkout, kustomize-controller labels) applies Deployment checkout",
+       "since": "2026-12-23T22:50:33Z",
+       "asOf": "2026-12-24T11:50:33Z",
+       "completeness": "complete"
+      },
+      "source": "stage-block",
+      "placement": {
+       "namespace": "test",
+       "provenance": "declared",
+       "source": "stage-block"
+      }
+     }
+    ],
+    "page": {
+     "total": 1,
+     "offset": 0,
+     "limit": 25
+    },
+    "environmentNames": [
+     "test",
+     "prod",
+     "prod-eu",
+     "prod-us"
+    ],
+    "environmentTiers": {
+     "prod": "prod",
+     "prod-eu": "prod",
+     "prod-us": "prod",
+     "test": "test"
+    },
+    "counts": {
+     "paused": 0,
+     "failed": 0,
+     "frozen": 1,
+     "waiting": 1,
+     "byEnvironment": [
+      {
+       "environment": "test",
+       "tier": "test",
+       "stages": 1,
+       "paused": 0,
+       "failed": 0,
+       "frozen": 0,
+       "autoHold": 0,
+       "waiting": 0,
+       "unverified": 0,
+       "empty": 0,
+       "verified": 1,
+       "upstream": []
+      },
+      {
+       "environment": "prod",
+       "tier": "prod",
+       "stages": 1,
+       "paused": 0,
+       "failed": 0,
+       "frozen": 0,
+       "autoHold": 0,
+       "waiting": 0,
+       "unverified": 0,
+       "empty": 0,
+       "verified": 1,
+       "upstream": [
+        "test"
+       ]
+      },
+      {
+       "environment": "prod-eu",
+       "tier": "prod",
+       "stages": 1,
+       "paused": 0,
+       "failed": 0,
+       "frozen": 0,
+       "autoHold": 0,
+       "waiting": 0,
+       "unverified": 0,
+       "empty": 0,
+       "verified": 1,
+       "upstream": [
+        "test"
+       ]
+      },
+      {
+       "environment": "prod-us",
+       "tier": "prod",
+       "stages": 1,
+       "paused": 0,
+       "failed": 0,
+       "frozen": 1,
+       "autoHold": 0,
+       "waiting": 0,
+       "unverified": 0,
+       "empty": 0,
+       "verified": 0,
+       "upstream": [
+        "test"
+       ]
+      }
+     ]
+    },
+    "promotion": {
+     "nodes": [
+      {
+       "namespace": "test",
+       "stage": "checkout",
+       "environment": "test",
+       "level": 0,
+       "upstream": {
+        "kind": "artifact",
+        "repository": "the applier's source repository"
+       }
+      },
+      {
+       "namespace": "prod",
+       "stage": "checkout",
+       "environment": "prod",
+       "level": 1,
+       "upstream": {
+        "kind": "stage",
+        "namespace": "test",
+        "stage": "checkout",
+        "environment": "test"
+       }
+      },
+      {
+       "namespace": "prod-eu",
+       "stage": "checkout",
+       "environment": "prod-eu",
+       "level": 1,
+       "upstream": {
+        "kind": "stage",
+        "namespace": "test",
+        "stage": "checkout",
+        "environment": "test"
+       }
+      },
+      {
+       "namespace": "prod-us",
+       "stage": "checkout",
+       "environment": "prod-us",
+       "level": 1,
+       "upstream": {
+        "kind": "stage",
+        "namespace": "test",
+        "stage": "checkout",
+        "environment": "test"
+       }
+      }
+     ],
+     "edges": [
+      {
+       "from": "test/checkout",
+       "to": "prod-eu/checkout"
+      },
+      {
+       "from": "test/checkout",
+       "to": "prod-us/checkout"
+      },
+      {
+       "from": "test/checkout",
+       "to": "prod/checkout"
+      }
+     ],
+     "last": {
+      "to": "test/checkout",
+      "digest": "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a",
+      "started": "2026-12-24T03:51:33Z",
+      "finished": "2026-12-24T04:12:33Z"
+     }
+    },
+    "unplaced": [
+     {
+      "service": "checkout",
+      "environment": "preview",
+      "source": "inferred-confirmed",
+      "placement": {
+       "namespace": "orders",
+       "provenance": "inferred",
+       "source": "inferred-from",
+       "evidence": "the workload checkout was inferred from"
+      },
+      "reason": "namespace orders belongs to orders (team-orders)"
+     }
+    ],
+    "gateBlocksRead": false,
+    "ladders": [
+     {
+      "id": "test\u003eprod",
+      "name": "test → prod",
+      "colour": 0,
+      "stations": [
+       "test",
+       "prod"
+      ],
+      "provenance": "declared",
+      "source": "the chart value delivery.environments.ladder",
+      "services": 1,
+      "segments": [
+       {
+        "from": "test",
+        "to": "prod",
+        "stages": 1,
+        "gates": [
+         {
+          "type": "check",
+          "rule": "The contract check passes",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "impact",
+          "rule": "No declared consumer breaks",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "readiness",
+          "rule": "The declared readiness meets its minimum score of 90",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "budget",
+          "rule": "At least 25% of the error budget remains (on 1 of 9 Stages) (on other Stages of this step)",
+          "state": "clear",
+          "stages": 0,
+          "platform": false
+         },
+         {
+          "type": "waves",
+          "rule": "Moves in 2 waves, each verified before the next (on 2 of 9 Stages) (on other Stages of this step)",
+          "state": "clear",
+          "stages": 0,
+          "platform": false
+         },
+         {
+          "type": "person",
+          "rule": "A person approves: the Stage is at level observe (on 2 of 9 Stages) (on other Stages of this step)",
+          "state": "clear",
+          "stages": 0,
+          "platform": false
+         },
+         {
+          "type": "soak",
+          "rule": "Judged over 2h after release",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "test\u003eprod-eu",
+      "name": "test → prod-eu",
+      "colour": 1,
+      "stations": [
+       "test",
+       "prod-eu"
+      ],
+      "provenance": "declared",
+      "source": "the upstream links the Stages declare",
+      "services": 1,
+      "segments": [
+       {
+        "from": "test",
+        "to": "prod-eu",
+        "stages": 1,
+        "gates": [
+         {
+          "type": "check",
+          "rule": "The contract check passes",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "impact",
+          "rule": "No declared consumer breaks",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "readiness",
+          "rule": "The declared readiness meets its minimum score of 90",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "person",
+          "rule": "A person approves: the Stage is at level advise (on 1 of 2 Stages) (on other Stages of this step)",
+          "state": "clear",
+          "stages": 0,
+          "platform": false
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "test\u003eprod-us",
+      "name": "test → prod-us",
+      "colour": 2,
+      "stations": [
+       "test",
+       "prod-us"
+      ],
+      "provenance": "declared",
+      "source": "the upstream links the Stages declare",
+      "services": 1,
+      "segments": [
+       {
+        "from": "test",
+        "to": "prod-us",
+        "stages": 1,
+        "gates": [
+         {
+          "type": "check",
+          "rule": "The contract check passes",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "impact",
+          "rule": "No declared consumer breaks",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "readiness",
+          "rule": "The declared readiness meets its minimum score of 90",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "person",
+          "rule": "A person approves: the Stage is at level advise",
+          "state": "holding",
+          "stages": 1,
+          "platform": false
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "moving": [
+     {
+      "namespace": "prod-us",
+      "name": "checkout-promote-20",
+      "stage": "checkout",
+      "service": "checkout",
+      "type": "delivery.pacto.trianalab.io/promote",
+      "version": "1.9.0",
+      "environment": "prod-us",
+      "from": "test",
+      "ladder": "test\u003eprod-us",
+      "state": "waiting",
+      "reason": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:c044209116b6…? Asked of: checkout",
+      "phase": "Held",
+      "decision": "approve"
+     }
+    ],
+    "movingTotal": 1,
+    "temporary": [],
+    "members": [
+     {
+      "service": {
+       "name": "checkout"
+      },
+      "environment": "test",
+      "placement": {
+       "clusters": [
+        {
+         "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+         "name": "us-west",
+         "evidence": "takes requests for production, test"
+        }
+       ],
+       "source": "unconfirmed"
+      },
+      "members": [
+       {
+        "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+        "name": "us-west",
+        "state": "no request",
+        "asOf": "2026-12-24T11:41:33Z"
+       }
+      ],
+      "hidden": 0,
+      "completeness": "complete",
+      "asOf": "2026-12-24T11:50:33Z",
+      "next": "pacto delivery propose --service checkout --environment test --to \u003csha256 digest\u003e --registry demo.pacto.local/pacto-targets --confirm"
+     },
+     {
+      "service": {
+       "name": "checkout"
+      },
+      "environment": "prod",
+      "placement": {
+       "clusters": [
+        {
+         "uid": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+         "name": "eu-prod",
+         "evidence": "takes requests for production"
+        },
+        {
+         "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+         "name": "us-west",
+         "evidence": "takes requests for production, test"
+        }
+       ],
+       "source": "unconfirmed"
+      },
+      "members": [
+       {
+        "uid": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+        "name": "eu-prod",
+        "state": "no request",
+        "asOf": "2026-12-24T11:48:33Z"
+       },
+       {
+        "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+        "name": "us-west",
+        "state": "no request",
+        "asOf": "2026-12-24T11:41:33Z"
+       }
+      ],
+      "hidden": 0,
+      "completeness": "complete",
+      "asOf": "2026-12-24T11:50:33Z",
+      "next": "pacto delivery propose --service checkout --environment prod --to \u003csha256 digest\u003e --registry demo.pacto.local/pacto-targets --confirm"
+     }
+    ]
+   },
+   "steps": {
+    "asOf": "2026-12-24T11:50:33Z",
+    "completeness": "complete",
+    "steps": [
+     {
+      "namespace": "test",
+      "stage": "checkout",
+      "service": "checkout",
+      "environment": "test",
+      "path": [
+       "test",
+       "prod"
+      ],
+      "running": "1.9.0",
+      "candidate": "1.9.0",
+      "operation": "checkout-promote-11",
+      "recorded": true,
+      "state": "clear",
+      "gates": [
+       {
+        "type": "impact",
+        "name": "pacto.diff",
+        "platform": false,
+        "rule": "pacto.diff",
+        "result": "pass",
+        "reason": "May break: 2 contract changes"
+       },
+       {
+        "type": "impact",
+        "name": "pacto.impact",
+        "platform": false,
+        "rule": "pacto.impact",
+        "result": "pass",
+        "reason": "0 consumers, none incompatible"
+       },
+       {
+        "type": "check",
+        "name": "pacto.contract",
+        "platform": false,
+        "rule": "pacto.contract",
+        "result": "pass",
+        "reason": "checkout: Compliant"
+       },
+       {
+        "type": "verify",
+        "name": "pacto.runtime",
+        "platform": false,
+        "rule": "pacto.runtime",
+        "result": "pass",
+        "reason": "checkout: the node agent saw no call to a Pacto-managed service the contract does not name and no declared port nothing listens on",
+        "after": true
+       },
+       {
+        "type": "verify",
+        "name": "health",
+        "platform": false,
+        "rule": "health",
+        "result": "pass",
+        "reason": "recorded for this demo: the error ratio stayed under 1% in the verify window",
+        "after": true
+       }
+      ],
+      "counts": {
+       "total": 5,
+       "pass": 5,
+       "fail": 0,
+       "unknown": 0,
+       "waiting": 0,
+       "accepted": 0,
+       "notRun": 0,
+       "platform": 0,
+       "after": 2
+      },
+      "approvals": [],
+      "approve": false,
+      "next": "The next promotion into test goes on its own once its gates pass."
+     },
+     {
+      "namespace": "prod",
+      "stage": "checkout",
+      "service": "checkout",
+      "environment": "prod",
+      "from": "test",
+      "path": [
+       "test",
+       "prod"
+      ],
+      "running": "1.8.0",
+      "candidate": "1.9.0",
+      "state": "clear",
+      "gates": [
+       {
+        "type": "check",
+        "platform": false,
+        "rule": "The contract check passes",
+        "result": "notrun",
+        "reason": "Not run yet for 1.9.0"
+       },
+       {
+        "type": "impact",
+        "platform": false,
+        "rule": "No declared consumer breaks",
+        "result": "pass",
+        "reason": "0 consumers, none incompatible"
+       },
+       {
+        "type": "readiness",
+        "platform": false,
+        "rule": "The declared readiness meets its minimum score of 90",
+        "result": "pass",
+        "reason": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)"
+       },
+       {
+        "type": "soak",
+        "platform": false,
+        "rule": "Judged over 2h after release",
+        "result": "notrun",
+        "reason": "Not run yet for 1.9.0",
+        "after": true
+       }
+      ],
+      "counts": {
+       "total": 4,
+       "pass": 2,
+       "fail": 0,
+       "unknown": 0,
+       "waiting": 0,
+       "accepted": 0,
+       "notRun": 2,
+       "platform": 0,
+       "after": 1
+      },
+      "approvals": [],
+      "approve": false,
+      "next": "1.9.0 can move into prod on its own once its gates pass."
+     },
+     {
+      "namespace": "prod-eu",
+      "stage": "checkout",
+      "service": "checkout",
+      "environment": "prod-eu",
+      "from": "test",
+      "path": [
+       "test",
+       "prod-eu"
+      ],
+      "running": "1.8.0",
+      "candidate": "1.9.0",
+      "state": "clear",
+      "gates": [
+       {
+        "type": "check",
+        "platform": false,
+        "rule": "The contract check passes",
+        "result": "notrun",
+        "reason": "Not run yet for 1.9.0"
+       },
+       {
+        "type": "impact",
+        "platform": false,
+        "rule": "No declared consumer breaks",
+        "result": "pass",
+        "reason": "0 consumers, none incompatible"
+       },
+       {
+        "type": "readiness",
+        "platform": false,
+        "rule": "The declared readiness meets its minimum score of 90",
+        "result": "pass",
+        "reason": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)"
+       }
+      ],
+      "counts": {
+       "total": 3,
+       "pass": 2,
+       "fail": 0,
+       "unknown": 0,
+       "waiting": 0,
+       "accepted": 0,
+       "notRun": 1,
+       "platform": 0,
+       "after": 0
+      },
+      "approvals": [],
+      "approve": false,
+      "next": "1.9.0 can move into prod-eu on its own once its gates pass."
+     },
+     {
+      "namespace": "prod-us",
+      "stage": "checkout",
+      "service": "checkout",
+      "environment": "prod-us",
+      "from": "test",
+      "path": [
+       "test",
+       "prod-us"
+      ],
+      "running": "1.8.0",
+      "candidate": "1.9.0",
+      "operation": "checkout-promote-20",
+      "state": "frozen",
+      "hold": {
+       "kind": "frozen",
+       "why": "frozen by alice@example.com while the prod-us payment database fails over"
+      },
+      "gates": [
+       {
+        "type": "check",
+        "platform": false,
+        "rule": "The contract check passes",
+        "result": "notrun",
+        "reason": "Not run yet for 1.9.0"
+       },
+       {
+        "type": "impact",
+        "platform": false,
+        "rule": "No declared consumer breaks",
+        "result": "pass",
+        "reason": "0 consumers, none incompatible"
+       },
+       {
+        "type": "readiness",
+        "platform": false,
+        "rule": "The declared readiness meets its minimum score of 90",
+        "result": "pass",
+        "reason": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)"
+       },
+       {
+        "type": "person",
+        "platform": false,
+        "rule": "A person approves: the Stage is at level advise",
+        "result": "waiting",
+        "reason": "Waits for a person from team checkout"
+       }
+      ],
+      "counts": {
+       "total": 4,
+       "pass": 2,
+       "fail": 0,
+       "unknown": 0,
+       "waiting": 1,
+       "accepted": 0,
+       "notRun": 1,
+       "platform": 0,
+       "after": 0
+      },
+      "approvals": [],
+      "approve": false,
+      "refusal": "StageFrozen",
+      "next": "Nothing moves into prod-us until a person unfreezes it: frozen by alice@example.com while the prod-us payment database fails over."
+     }
+    ]
+   }
+  },
+  "orders": {
+   "environments": {
+    "asOf": "2026-12-24T11:50:33Z",
+    "completeness": "complete",
+    "environments": [
+     {
+      "namespace": "prod",
+      "stage": "orders",
+      "service": "orders",
+      "environment": "prod",
+      "pointer": "sha256:02bc0a75c2b25aa0ab9de9823b38acbcbbc4346db51467e407133d16d5646941",
+      "version": "1.4.0",
+      "verified": true,
+      "failed": false,
+      "frozen": false,
+      "autoHold": false,
+      "held": 0,
+      "candidate": "sha256:8e8fc3f43aff9ca77755ebb6af246e84175eb3823ccd525e8c57a8e3e31cd3dc",
+      "candidateVersion": "1.4.1",
+      "ready": "True: Ready",
+      "actions": [
+       "promote"
+      ],
+      "level": "autonomous",
+      "state": "verified",
+      "contractRef": "oci://registry.pacto.demo/story/orders@sha256:7939bf542b2d9128f8a91bafffbbf5758d895975e6e7673bdcf0201251f0620e",
+      "watched": {
+       "status": "Unknown",
+       "reason": "NotRechecked",
+       "message": "the running version has not been re-checked since it shipped"
+      },
+      "offers": [
+       {
+        "action": "promote",
+        "available": true,
+        "reason": "promotes 1.4.1",
+        "to": "sha256:8e8fc3f43aff9ca77755ebb6af246e84175eb3823ccd525e8c57a8e3e31cd3dc"
+       },
+       {
+        "action": "freeze",
+        "available": true,
+        "reason": "freezes the Stage on 1.4.0"
+       },
+       {
+        "action": "undo",
+        "available": false,
+        "reason": "no change in the stream moved the Stage to sha256:02bc0a75c2b25aa0ab9de9823b38acbcbbc4346db51467e407133d16d5646941"
+       }
+      ],
+      "upstream": {
+       "kind": "stage",
+       "namespace": "test",
+       "stage": "orders",
+       "environment": "test"
+      },
+      "sourceRevision": "eae8cff4c4b6de98d248591af8b714313db2ce8f",
+      "applier": {
+       "manager": "flux",
+       "owner": "Kustomization prod/orders",
+       "evidence": "kustomize-controller labels",
+       "display": "Flux (Kustomization prod/orders, kustomize-controller labels)",
+       "workloads": [
+        "Deployment orders"
+       ],
+       "state": "Adopted",
+       "message": "Flux (Kustomization prod/orders, kustomize-controller labels) applies Deployment orders",
+       "since": "2026-12-23T22:50:33Z",
+       "asOf": "2026-12-24T11:50:33Z",
+       "completeness": "complete"
+      },
+      "source": "stage-block",
+      "placement": {
+       "namespace": "prod",
+       "provenance": "declared",
+       "source": "stage-block"
+      }
+     },
+     {
+      "namespace": "test",
+      "stage": "orders",
+      "service": "orders",
+      "environment": "test",
+      "pointer": "sha256:8e8fc3f43aff9ca77755ebb6af246e84175eb3823ccd525e8c57a8e3e31cd3dc",
+      "version": "1.4.1",
+      "verified": true,
+      "failed": false,
+      "frozen": false,
+      "autoHold": false,
+      "held": 0,
+      "ready": "True: Ready",
+      "actions": [],
+      "level": "autonomous",
+      "state": "verified",
+      "contractRef": "oci://registry.pacto.demo/story/orders@sha256:8c3c8bec9a3b4e73561fba6c42d58d5062dc54c4cfcffc915094c659d048cdaa",
+      "watched": {
+       "status": "True",
+       "reason": "Rechecked",
+       "message": "the running version passed its re-check at 2026-12-24T11:12:33Z",
+       "since": "2026-12-24T08:17:33Z"
+      },
+      "lastCheck": {
+       "digest": "sha256:8e8fc3f43aff9ca77755ebb6af246e84175eb3823ccd525e8c57a8e3e31cd3dc",
+       "at": "2026-12-24T11:12:33Z",
+       "result": "Pass",
+       "current": true,
+       "verdicts": [
+        {
+         "gate": "pacto.contract",
+         "phase": "verify",
+         "result": "Pass",
+         "citation": {
+          "contract": "oci://registry.pacto.demo/story/orders@sha256:8c3c8bec9a3b4e73561fba6c42d58d5062dc54c4cfcffc915094c659d048cdaa",
+          "orders.contractStatus": "Compliant",
+          "orders.evaluatedAt": "2026-12-24T11:50:33Z",
+          "orders.target": "test/kubernetes/orders"
+         },
+         "message": "orders: Compliant"
+        },
+        {
+         "gate": "pacto.runtime",
+         "phase": "verify",
+         "result": "Pass",
+         "citation": {
+          "contract": "oci://registry.pacto.demo/story/orders@sha256:8c3c8bec9a3b4e73561fba6c42d58d5062dc54c4cfcffc915094c659d048cdaa",
+          "orders.evaluatedAt": "2026-12-24T11:50:33Z",
+          "orders.evaluatedContract": "sha256:8c3c8bec9a3b4e73561fba6c42d58d5062dc54c4cfcffc915094c659d048cdaa",
+          "orders.kernelCoverage": "Complete"
+         },
+         "message": "orders: the node agent saw no call to a Pacto-managed service the contract does not name and no declared port nothing listens on"
+        },
+        {
+         "gate": "health",
+         "phase": "verify",
+         "result": "Pass",
+         "citation": {
+          "provider": "mira"
+         },
+         "message": "recorded for this demo: the error ratio stayed under 1% in the verify window"
+        }
+       ]
+      },
+      "offers": [
+       {
+        "action": "promote",
+        "available": false,
+        "reason": "no eligible candidate: the candidate source offers nothing newer that has not failed here"
+       },
+       {
+        "action": "freeze",
+        "available": true,
+        "reason": "freezes the Stage on 1.4.1"
+       },
+       {
+        "action": "undo",
+        "available": true,
+        "reason": "undoes orders-promote-23: back to sha256:02bc0a75c2b2…",
+        "to": "sha256:02bc0a75c2b25aa0ab9de9823b38acbcbbc4346db51467e407133d16d5646941",
+        "operation": "orders-promote-23"
+       }
+      ],
+      "upstream": {
+       "kind": "artifact",
+       "repository": "the applier's source repository"
+      },
+      "sourceRevision": "b078a27d9c523ace20f6af78e3cce64f7a13c30c",
+      "applier": {
+       "manager": "flux",
+       "owner": "Kustomization test/orders",
+       "evidence": "kustomize-controller labels",
+       "display": "Flux (Kustomization test/orders, kustomize-controller labels)",
+       "workloads": [
+        "Deployment orders"
+       ],
+       "state": "Adopted",
+       "message": "Flux (Kustomization test/orders, kustomize-controller labels) applies Deployment orders",
+       "since": "2026-12-23T22:50:33Z",
+       "asOf": "2026-12-24T11:50:33Z",
+       "completeness": "complete"
+      },
+      "source": "stage-block",
+      "placement": {
+       "namespace": "test",
+       "provenance": "declared",
+       "source": "stage-block"
+      }
+     }
+    ],
+    "page": {
+     "total": 1,
+     "offset": 0,
+     "limit": 25
+    },
+    "environmentNames": [
+     "test",
+     "prod"
+    ],
+    "environmentTiers": {
+     "prod": "prod",
+     "test": "test"
+    },
+    "counts": {
+     "paused": 0,
+     "failed": 0,
+     "frozen": 0,
+     "waiting": 0,
+     "byEnvironment": [
+      {
+       "environment": "test",
+       "tier": "test",
+       "stages": 1,
+       "paused": 0,
+       "failed": 0,
+       "frozen": 0,
+       "autoHold": 0,
+       "waiting": 0,
+       "unverified": 0,
+       "empty": 0,
+       "verified": 1,
+       "upstream": []
+      },
+      {
+       "environment": "prod",
+       "tier": "prod",
+       "stages": 1,
+       "paused": 0,
+       "failed": 0,
+       "frozen": 0,
+       "autoHold": 0,
+       "waiting": 0,
+       "unverified": 0,
+       "empty": 0,
+       "verified": 1,
+       "upstream": [
+        "test"
+       ]
+      }
+     ]
+    },
+    "promotion": {
+     "nodes": [
+      {
+       "namespace": "test",
+       "stage": "orders",
+       "environment": "test",
+       "level": 0,
+       "upstream": {
+        "kind": "artifact",
+        "repository": "the applier's source repository"
+       }
+      },
+      {
+       "namespace": "prod",
+       "stage": "orders",
+       "environment": "prod",
+       "level": 1,
+       "upstream": {
+        "kind": "stage",
+        "namespace": "test",
+        "stage": "orders",
+        "environment": "test"
+       }
+      }
+     ],
+     "edges": [
+      {
+       "from": "test/orders",
+       "to": "prod/orders"
+      }
+     ],
+     "last": {
+      "to": "test/orders",
+      "digest": "sha256:8e8fc3f43aff9ca77755ebb6af246e84175eb3823ccd525e8c57a8e3e31cd3dc",
+      "started": "2026-12-24T10:37:33Z",
+      "finished": "2026-12-24T10:58:33Z"
+     }
+    },
+    "gateBlocksRead": false,
+    "ladders": [
+     {
+      "id": "test\u003eprod",
+      "name": "test → prod",
+      "colour": 0,
+      "stations": [
+       "test",
+       "prod"
+      ],
+      "provenance": "declared",
+      "source": "the chart value delivery.environments.ladder",
+      "services": 1,
+      "segments": [
+       {
+        "from": "test",
+        "to": "prod",
+        "stages": 1,
+        "gates": [
+         {
+          "type": "check",
+          "rule": "The contract check passes",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "impact",
+          "rule": "No declared consumer breaks",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "readiness",
+          "rule": "The declared readiness meets its minimum score of 90",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "budget",
+          "rule": "At least 25% of the error budget remains (on 1 of 9 Stages) (on other Stages of this step)",
+          "state": "clear",
+          "stages": 0,
+          "platform": false
+         },
+         {
+          "type": "waves",
+          "rule": "Moves in 2 waves, each verified before the next (on 2 of 9 Stages) (on other Stages of this step)",
+          "state": "clear",
+          "stages": 0,
+          "platform": false
+         },
+         {
+          "type": "person",
+          "rule": "A person approves: the Stage is at level observe (on 2 of 9 Stages) (on other Stages of this step)",
+          "state": "clear",
+          "stages": 0,
+          "platform": false
+         },
+         {
+          "type": "soak",
+          "rule": "Judged over 2h after release",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "moving": [],
+    "movingTotal": 0,
+    "temporary": [],
+    "members": [
+     {
+      "service": {
+       "name": "orders"
+      },
+      "environment": "test",
+      "placement": {
+       "clusters": [
+        {
+         "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+         "name": "us-west",
+         "evidence": "takes requests for production, test"
+        }
+       ],
+       "source": "unconfirmed"
+      },
+      "members": [
+       {
+        "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+        "name": "us-west",
+        "state": "no request",
+        "asOf": "2026-12-24T11:41:33Z"
+       }
+      ],
+      "hidden": 0,
+      "completeness": "complete",
+      "asOf": "2026-12-24T11:50:33Z",
+      "next": "pacto delivery propose --service orders --environment test --to \u003csha256 digest\u003e --registry demo.pacto.local/pacto-targets --confirm"
+     },
+     {
+      "service": {
+       "name": "orders"
+      },
+      "environment": "prod",
+      "placement": {
+       "clusters": [
+        {
+         "uid": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+         "name": "eu-prod",
+         "evidence": "takes requests for production"
+        },
+        {
+         "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+         "name": "us-west",
+         "evidence": "takes requests for production, test"
+        }
+       ],
+       "source": "unconfirmed"
+      },
+      "members": [
+       {
+        "uid": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+        "name": "eu-prod",
+        "state": "no request",
+        "asOf": "2026-12-24T11:48:33Z"
+       },
+       {
+        "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+        "name": "us-west",
+        "state": "no request",
+        "asOf": "2026-12-24T11:41:33Z"
+       }
+      ],
+      "hidden": 0,
+      "completeness": "complete",
+      "asOf": "2026-12-24T11:50:33Z",
+      "next": "pacto delivery propose --service orders --environment prod --to \u003csha256 digest\u003e --registry demo.pacto.local/pacto-targets --confirm"
+     }
+    ]
+   },
+   "steps": {
+    "asOf": "2026-12-24T11:50:33Z",
+    "completeness": "complete",
+    "steps": [
+     {
+      "namespace": "test",
+      "stage": "orders",
+      "service": "orders",
+      "environment": "test",
+      "path": [
+       "test",
+       "prod"
+      ],
+      "running": "1.4.1",
+      "candidate": "1.4.1",
+      "operation": "orders-promote-23",
+      "recorded": true,
+      "state": "clear",
+      "gates": [
+       {
+        "type": "impact",
+        "name": "pacto.diff",
+        "platform": false,
+        "rule": "pacto.diff",
+        "result": "pass",
+        "reason": "Non-breaking: 2 contract changes"
+       },
+       {
+        "type": "impact",
+        "name": "pacto.impact",
+        "platform": false,
+        "rule": "pacto.impact",
+        "result": "pass",
+        "reason": "0 consumers, none incompatible"
+       },
+       {
+        "type": "check",
+        "name": "pacto.contract",
+        "platform": false,
+        "rule": "pacto.contract",
+        "result": "pass",
+        "reason": "orders: Compliant"
+       },
+       {
+        "type": "verify",
+        "name": "pacto.runtime",
+        "platform": false,
+        "rule": "pacto.runtime",
+        "result": "pass",
+        "reason": "orders: the node agent saw no call to a Pacto-managed service the contract does not name and no declared port nothing listens on",
+        "after": true
+       },
+       {
+        "type": "verify",
+        "name": "health",
+        "platform": false,
+        "rule": "health",
+        "result": "pass",
+        "reason": "recorded for this demo: the error ratio stayed under 1% in the verify window",
+        "after": true
+       }
+      ],
+      "counts": {
+       "total": 5,
+       "pass": 5,
+       "fail": 0,
+       "unknown": 0,
+       "waiting": 0,
+       "accepted": 0,
+       "notRun": 0,
+       "platform": 0,
+       "after": 2
+      },
+      "approvals": [],
+      "approve": false,
+      "next": "The next promotion into test goes on its own once its gates pass."
+     },
+     {
+      "namespace": "prod",
+      "stage": "orders",
+      "service": "orders",
+      "environment": "prod",
+      "from": "test",
+      "path": [
+       "test",
+       "prod"
+      ],
+      "running": "1.4.0",
+      "candidate": "1.4.1",
+      "state": "failing",
+      "gates": [
+       {
+        "type": "check",
+        "platform": false,
+        "rule": "The contract check passes",
+        "result": "notrun",
+        "reason": "Not run yet for 1.4.1"
+       },
+       {
+        "type": "impact",
+        "platform": false,
+        "rule": "No declared consumer breaks",
+        "result": "notrun",
+        "reason": "Not run yet for 1.4.1"
+       },
+       {
+        "type": "readiness",
+        "platform": false,
+        "rule": "The declared readiness meets its minimum score of 90",
+        "result": "fail",
+        "reason": "readiness 70 is below minScore 90 (missing: load-test)"
+       },
+       {
+        "type": "soak",
+        "platform": false,
+        "rule": "Judged over 2h after release",
+        "result": "notrun",
+        "reason": "Not run yet for 1.4.1",
+        "after": true
+       }
+      ],
+      "counts": {
+       "total": 4,
+       "pass": 0,
+       "fail": 1,
+       "unknown": 0,
+       "waiting": 0,
+       "accepted": 0,
+       "notRun": 3,
+       "platform": 0,
+       "after": 1
+      },
+      "approvals": [],
+      "approve": false,
+      "next": "1.4.1 is held at prod by readiness."
+     }
+    ]
+   }
+  },
+  "pay-agent": {
+   "environments": {
+    "asOf": "2026-12-24T11:50:33Z",
+    "completeness": "complete",
+    "environments": [
+     {
+      "namespace": "prod",
+      "stage": "pay-agent",
+      "service": "pay-agent",
+      "environment": "prod",
+      "pointer": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+      "version": "1.0.0",
+      "verified": true,
+      "failed": false,
+      "frozen": false,
+      "autoHold": false,
+      "held": 0,
+      "ready": "True: Ready",
+      "actions": [],
+      "level": "autonomous",
+      "state": "verified",
+      "contractRef": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
+      "watched": {
+       "status": "True",
+       "reason": "Rechecked",
+       "message": "the running version passed its re-check at 2026-12-24T11:26:33Z",
+       "since": "2026-12-24T08:31:33Z"
+      },
+      "lastCheck": {
+       "digest": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+       "at": "2026-12-24T11:26:33Z",
+       "result": "Pass",
+       "current": true,
+       "verdicts": [
+        {
+         "gate": "pacto.contract",
+         "phase": "verify",
+         "result": "Pass",
+         "citation": {
+          "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
+          "pay-agent.contractStatus": "Compliant",
+          "pay-agent.evaluatedAt": "2026-12-24T11:50:33Z",
+          "pay-agent.target": "prod/kubernetes/pay-agent"
+         },
+         "message": "pay-agent: Compliant"
+        },
+        {
+         "gate": "pacto.runtime",
+         "phase": "verify",
+         "result": "Pass",
+         "citation": {
+          "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
+          "pay-agent.evaluatedAt": "2026-12-24T11:50:33Z",
+          "pay-agent.evaluatedContract": "sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
+          "pay-agent.kernelCoverage": "Complete"
+         },
+         "message": "pay-agent: the node agent saw no call to a Pacto-managed service the contract does not name and no declared port nothing listens on"
+        },
+        {
+         "gate": "health",
+         "phase": "verify",
+         "result": "Pass",
+         "citation": {
+          "provider": "mira"
+         },
+         "message": "recorded for this demo: the error ratio stayed under 1% in the verify window"
+        }
+       ]
+      },
+      "offers": [
+       {
+        "action": "promote",
+        "available": false,
+        "reason": "no eligible candidate: the candidate source offers nothing newer that has not failed here"
+       },
+       {
+        "action": "freeze",
+        "available": true,
+        "reason": "freezes the Stage on 1.0.0"
+       },
+       {
+        "action": "undo",
+        "available": false,
+        "reason": "it brought the Stage its first version; there is no earlier version to go back to",
+        "operation": "pay-agent-promote-16"
+       }
+      ],
+      "upstream": {
+       "kind": "stage",
+       "namespace": "test",
+       "stage": "pay-agent",
+       "environment": "test"
+      },
+      "sourceRevision": "19184bade1c56e21ee5ae4baa7b5a6d5587b1dc0",
+      "applier": {
+       "manager": "flux",
+       "owner": "Kustomization prod/pay-agent",
+       "evidence": "kustomize-controller labels",
+       "display": "Flux (Kustomization prod/pay-agent, kustomize-controller labels)",
+       "workloads": [
+        "Deployment pay-agent"
+       ],
+       "state": "Adopted",
+       "message": "Flux (Kustomization prod/pay-agent, kustomize-controller labels) applies Deployment pay-agent",
+       "since": "2026-12-23T22:50:33Z",
+       "asOf": "2026-12-24T11:50:33Z",
+       "completeness": "complete"
+      },
+      "source": "stage-block",
+      "placement": {
+       "namespace": "prod",
+       "provenance": "declared",
+       "source": "stage-block"
+      }
+     },
+     {
+      "namespace": "prod-eu",
+      "stage": "pay-agent",
+      "service": "pay-agent",
+      "environment": "prod-eu",
+      "verified": false,
+      "failed": false,
+      "frozen": false,
+      "autoHold": false,
+      "held": 1,
+      "candidate": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+      "candidateVersion": "1.0.0",
+      "ready": "True: Ready",
+      "actions": [
+       "promote"
+      ],
+      "level": "advise",
+      "state": "waiting",
+      "offers": [
+       {
+        "action": "promote",
+        "available": true,
+        "reason": "promotes 1.0.0",
+        "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21"
+       },
+       {
+        "action": "undo",
+        "available": false,
+        "reason": "the Stage runs nothing yet"
+       }
+      ],
+      "upstream": {
+       "kind": "stage",
+       "namespace": "test",
+       "stage": "pay-agent",
+       "environment": "test"
+      },
+      "applier": {
+       "manager": "flux",
+       "owner": "Kustomization prod-eu/pay-agent",
+       "evidence": "kustomize-controller labels",
+       "display": "Flux (Kustomization prod-eu/pay-agent, kustomize-controller labels)",
+       "workloads": [
+        "Deployment pay-agent"
+       ],
+       "state": "Adopted",
+       "message": "Flux (Kustomization prod-eu/pay-agent, kustomize-controller labels) applies Deployment pay-agent",
+       "since": "2026-12-23T22:50:33Z",
+       "asOf": "2026-12-24T11:50:33Z",
+       "completeness": "complete"
+      },
+      "heldOperation": "pay-agent-promote-21",
+      "source": "stage-block",
+      "placement": {
+       "namespace": "prod-eu",
+       "provenance": "declared",
+       "source": "stage-block"
+      }
+     },
+     {
+      "namespace": "prod-us",
+      "stage": "pay-agent",
+      "service": "pay-agent",
+      "environment": "prod-us",
+      "verified": false,
+      "failed": false,
+      "frozen": false,
+      "autoHold": false,
+      "held": 1,
+      "candidate": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+      "candidateVersion": "1.0.0",
+      "ready": "True: Ready",
+      "actions": [
+       "promote"
+      ],
+      "level": "advise",
+      "state": "paused",
+      "paused": {
+       "reason": "WatchFailed",
+       "message": "the watch of the Stage's applier keeps failing, so what the promoter sees here may be stale",
+       "asOf": "2026-11-25T12:04:00Z"
+      },
+      "offers": [
+       {
+        "action": "promote",
+        "available": true,
+        "reason": "promotes 1.0.0",
+        "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21"
+       },
+       {
+        "action": "undo",
+        "available": false,
+        "reason": "the Stage runs nothing yet"
+       }
+      ],
+      "upstream": {
+       "kind": "stage",
+       "namespace": "test",
+       "stage": "pay-agent",
+       "environment": "test"
+      },
+      "applier": {
+       "manager": "flux",
+       "owner": "Kustomization prod-us/pay-agent",
+       "evidence": "kustomize-controller labels",
+       "display": "Flux (Kustomization prod-us/pay-agent, kustomize-controller labels)",
+       "workloads": [
+        "Deployment pay-agent"
+       ],
+       "state": "Adopted",
+       "message": "Flux (Kustomization prod-us/pay-agent, kustomize-controller labels) applies Deployment pay-agent",
+       "since": "2026-12-23T22:50:33Z",
+       "asOf": "2026-12-24T11:50:33Z",
+       "completeness": "complete"
+      },
+      "heldOperation": "pay-agent-promote-22",
+      "source": "stage-block",
+      "placement": {
+       "namespace": "prod-us",
+       "provenance": "declared",
+       "source": "stage-block"
+      }
+     },
+     {
+      "namespace": "test",
+      "stage": "pay-agent",
+      "service": "pay-agent",
+      "environment": "test",
+      "pointer": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+      "version": "1.0.0",
+      "verified": true,
+      "failed": false,
+      "frozen": false,
+      "autoHold": false,
+      "held": 0,
+      "ready": "True: Ready",
+      "actions": [],
+      "level": "auto-nonbreaking",
+      "state": "verified",
+      "contractRef": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
+      "watched": {
+       "status": "True",
+       "reason": "Rechecked",
+       "message": "the running version passed its re-check at 2026-12-24T11:19:33Z",
+       "since": "2026-12-24T08:24:33Z"
+      },
+      "lastCheck": {
+       "digest": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+       "at": "2026-12-24T11:19:33Z",
+       "result": "Pass",
+       "current": true,
+       "verdicts": [
+        {
+         "gate": "pacto.contract",
+         "phase": "verify",
+         "result": "Pass",
+         "citation": {
+          "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
+          "pay-agent.contractStatus": "Compliant",
+          "pay-agent.evaluatedAt": "2026-12-24T11:50:33Z",
+          "pay-agent.target": "test/kubernetes/pay-agent"
+         },
+         "message": "pay-agent: Compliant"
+        },
+        {
+         "gate": "pacto.runtime",
+         "phase": "verify",
+         "result": "Pass",
+         "citation": {
+          "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
+          "pay-agent.evaluatedAt": "2026-12-24T11:50:33Z",
+          "pay-agent.evaluatedContract": "sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
+          "pay-agent.kernelCoverage": "Complete"
+         },
+         "message": "pay-agent: the node agent saw no call to a Pacto-managed service the contract does not name and no declared port nothing listens on"
+        },
+        {
+         "gate": "health",
+         "phase": "verify",
+         "result": "Pass",
+         "citation": {
+          "provider": "mira"
+         },
+         "message": "recorded for this demo: the error ratio stayed under 1% in the verify window"
+        },
+        {
+         "gate": "evals",
+         "phase": "verify",
+         "result": "Pass",
+         "citation": {
+          "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
+          "input": "{\"operationUID\":\"op-18\",\"stage\":{\"name\":\"pay-agent\",\"namespace\":\"test\"},\"service\":{\"name\":\"pay-agent\"},\"facet\":\"pointer\",\"subjects\":[\"sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21\"],\"version\":\"1.0.0\",\"window\":{\"from\":\"2026-12-24T12:19:33.437156+01:00\",\"to\":\"2026-12-24T12:24:33.437156+01:00\"},\"challenge\":\"e85c96959a3505ac14a6a7c21378d2b1\"}",
+          "operation": "op-18",
+          "params": "{\"minPassRate\":\"0.95\",\"suite\":\"evals\"}",
+          "passed": "2",
+          "provider": "evals",
+          "run": "story-evals/op-18",
+          "runner": "story-evals",
+          "runnerBundle": "{\"dsseEnvelope\":{\"payload\":\"eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJzdWJqZWN0IjpbeyJuYW1lIjoicGF5LWFnZW50IiwiZGlnZXN0Ijp7InNoYTI1NiI6ImQ4YTYwZThlYjhlMDFiMzAyYjczYzQ1NDZhYmJhZjZlMGEwMWUyMmRlZjU2OWJmZjdhNGNkNzA3ZGE2NzhhMjEifX1dLCJwcmVkaWNhdGVUeXBlIjoiZGVsaXZlcnkucGFjdG8udHJpYW5hbGFiLmlvL2V2YWwvdjEiLCJwcmVkaWNhdGUiOnsib3BlcmF0aW9uIjoib3AtMTgiLCJjaGFsbGVuZ2UiOiJlODVjOTY5NTlhMzUwNWFjMTRhNmE3YzIxMzc4ZDJiMSIsInN1aXRlIjoic2hhMjU2Ojg4NjIyNTVmNTYzZjk4NThlNmMzYmVmMDU2ZDA2MDMyNWFkZTY1M2I2NzFkNTQ3YWM1MmFjMTU1OTU3MjY3M2YiLCJydW4iOiJzdG9yeS1ldmFscy9vcC0xOCIsInBhc3NlZCI6MiwidG90YWwiOjIsIm1lc3NhZ2UiOiJjb3VudGVkIGJ5IHRoZSBzdG9yeSdzIHN0YW5kLWluIHJ1bm5lciJ9fQ==\",\"payloadType\":\"application/vnd.in-toto+json\",\"signatures\":[{\"sig\":\"qDCigR/dCsxQCLdxKEwq5c8jo71v8FpF0NXUmRUcbCSjCwwXoa4h5rNj/WnDK3Rl6U97PhGk4kK+/4l8ygb1Dw==\"}]},\"mediaType\":\"application/vnd.dev.sigstore.bundle.v0.3+json\",\"verificationMaterial\":{\"publicKey\":{\"hint\":\"f491078ef76dfe48b7d11e7da31c782e19d1d2793cc8b9344d9d23e15cd89589\"}}}",
+          "subject": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+          "suite": "sha256:8862255f563f9858e6c3bef056d060325ade653b671d547ac52ac1559572673f",
+          "suiteName": "evals",
+          "suitePath": "evals/suite.yaml",
+          "total": "2"
+         },
+         "message": "2 of 2 cases passed, 95% needed: counted by the story's stand-in runner"
+        }
+       ]
+      },
+      "offers": [
+       {
+        "action": "promote",
+        "available": false,
+        "reason": "no eligible candidate: the candidate source offers nothing newer that has not failed here"
+       },
+       {
+        "action": "freeze",
+        "available": true,
+        "reason": "freezes the Stage on 1.0.0"
+       },
+       {
+        "action": "undo",
+        "available": false,
+        "reason": "the version it replaced failed here, and Pacto never goes back to a failed version",
+        "to": "sha256:0bbbbabad98825fbb2a5a516759c6b2db69526f14fe63277049fefaa4c0fdb04",
+        "operation": "pay-agent-rollback-18"
+       }
+      ],
+      "upstream": {
+       "kind": "artifact",
+       "repository": "the applier's source repository"
+      },
+      "sourceRevision": "19184bade1c56e21ee5ae4baa7b5a6d5587b1dc0",
+      "applier": {
+       "manager": "flux",
+       "owner": "Kustomization test/pay-agent",
+       "evidence": "kustomize-controller labels",
+       "display": "Flux (Kustomization test/pay-agent, kustomize-controller labels)",
+       "workloads": [
+        "Deployment pay-agent"
+       ],
+       "state": "Adopted",
+       "message": "Flux (Kustomization test/pay-agent, kustomize-controller labels) applies Deployment pay-agent",
+       "since": "2026-12-23T22:50:33Z",
+       "asOf": "2026-12-24T11:50:33Z",
+       "completeness": "complete"
+      },
+      "source": "stage-block",
+      "placement": {
+       "namespace": "test",
+       "provenance": "declared",
+       "source": "stage-block"
+      }
+     }
+    ],
+    "page": {
+     "total": 1,
+     "offset": 0,
+     "limit": 25
+    },
+    "environmentNames": [
+     "test",
+     "prod",
+     "prod-eu",
+     "prod-us"
+    ],
+    "environmentTiers": {
+     "prod": "prod",
+     "prod-eu": "prod",
+     "prod-us": "prod",
+     "test": "test"
+    },
+    "counts": {
+     "paused": 1,
+     "failed": 0,
+     "frozen": 0,
+     "waiting": 1,
+     "byEnvironment": [
+      {
+       "environment": "test",
+       "tier": "test",
+       "stages": 1,
+       "paused": 0,
+       "failed": 0,
+       "frozen": 0,
+       "autoHold": 0,
+       "waiting": 0,
+       "unverified": 0,
+       "empty": 0,
+       "verified": 1,
+       "upstream": []
+      },
+      {
+       "environment": "prod",
+       "tier": "prod",
+       "stages": 1,
+       "paused": 0,
+       "failed": 0,
+       "frozen": 0,
+       "autoHold": 0,
+       "waiting": 0,
+       "unverified": 0,
+       "empty": 0,
+       "verified": 1,
+       "upstream": [
+        "test"
+       ]
+      },
+      {
+       "environment": "prod-eu",
+       "tier": "prod",
+       "stages": 1,
+       "paused": 0,
+       "failed": 0,
+       "frozen": 0,
+       "autoHold": 0,
+       "waiting": 1,
+       "unverified": 0,
+       "empty": 0,
+       "verified": 0,
+       "upstream": [
+        "test"
+       ]
+      },
+      {
+       "environment": "prod-us",
+       "tier": "prod",
+       "stages": 1,
+       "paused": 1,
+       "failed": 0,
+       "frozen": 0,
+       "autoHold": 0,
+       "waiting": 0,
+       "unverified": 0,
+       "empty": 0,
+       "verified": 0,
+       "upstream": [
+        "test"
+       ]
+      }
+     ]
+    },
+    "promotion": {
+     "nodes": [
+      {
+       "namespace": "test",
+       "stage": "pay-agent",
+       "environment": "test",
+       "level": 0,
+       "upstream": {
+        "kind": "artifact",
+        "repository": "the applier's source repository"
+       }
+      },
+      {
+       "namespace": "prod",
+       "stage": "pay-agent",
+       "environment": "prod",
+       "level": 1,
+       "upstream": {
+        "kind": "stage",
+        "namespace": "test",
+        "stage": "pay-agent",
+        "environment": "test"
+       }
+      },
+      {
+       "namespace": "prod-eu",
+       "stage": "pay-agent",
+       "environment": "prod-eu",
+       "level": 1,
+       "upstream": {
+        "kind": "stage",
+        "namespace": "test",
+        "stage": "pay-agent",
+        "environment": "test"
+       }
+      },
+      {
+       "namespace": "prod-us",
+       "stage": "pay-agent",
+       "environment": "prod-us",
+       "level": 1,
+       "upstream": {
+        "kind": "stage",
+        "namespace": "test",
+        "stage": "pay-agent",
+        "environment": "test"
+       }
+      }
+     ],
+     "edges": [
+      {
+       "from": "test/pay-agent",
+       "to": "prod-eu/pay-agent"
+      },
+      {
+       "from": "test/pay-agent",
+       "to": "prod-us/pay-agent"
+      },
+      {
+       "from": "test/pay-agent",
+       "to": "prod/pay-agent"
+      }
+     ],
+     "last": {
+      "to": "prod/pay-agent",
+      "from": "test/pay-agent",
+      "digest": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+      "started": "2026-12-24T06:11:33Z",
+      "finished": "2026-12-24T06:32:33Z"
+     }
+    },
+    "gateBlocksRead": false,
+    "ladders": [
+     {
+      "id": "test\u003eprod",
+      "name": "test → prod",
+      "colour": 0,
+      "stations": [
+       "test",
+       "prod"
+      ],
+      "provenance": "declared",
+      "source": "the chart value delivery.environments.ladder",
+      "services": 1,
+      "segments": [
+       {
+        "from": "test",
+        "to": "prod",
+        "stages": 1,
+        "gates": [
+         {
+          "type": "check",
+          "rule": "The contract check passes",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "impact",
+          "rule": "No declared consumer breaks",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "readiness",
+          "rule": "The declared readiness meets its minimum score of 90",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "budget",
+          "rule": "At least 25% of the error budget remains (on 1 of 9 Stages) (on other Stages of this step)",
+          "state": "clear",
+          "stages": 0,
+          "platform": false
+         },
+         {
+          "type": "waves",
+          "rule": "Moves in 2 waves, each verified before the next (on 2 of 9 Stages) (on other Stages of this step)",
+          "state": "clear",
+          "stages": 0,
+          "platform": false
+         },
+         {
+          "type": "person",
+          "rule": "A person approves: the Stage is at level observe (on 2 of 9 Stages) (on other Stages of this step)",
+          "state": "clear",
+          "stages": 0,
+          "platform": false
+         },
+         {
+          "type": "soak",
+          "rule": "Judged over 2h after release",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "test\u003eprod-eu",
+      "name": "test → prod-eu",
+      "colour": 1,
+      "stations": [
+       "test",
+       "prod-eu"
+      ],
+      "provenance": "declared",
+      "source": "the upstream links the Stages declare",
+      "services": 1,
+      "segments": [
+       {
+        "from": "test",
+        "to": "prod-eu",
+        "stages": 1,
+        "gates": [
+         {
+          "type": "check",
+          "rule": "The contract check passes",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "impact",
+          "rule": "No declared consumer breaks",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "readiness",
+          "rule": "The declared readiness meets its minimum score",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "person",
+          "rule": "A person approves: the Stage is at level advise",
+          "state": "holding",
+          "stages": 1,
+          "platform": false
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "test\u003eprod-us",
+      "name": "test → prod-us",
+      "colour": 2,
+      "stations": [
+       "test",
+       "prod-us"
+      ],
+      "provenance": "declared",
+      "source": "the upstream links the Stages declare",
+      "services": 1,
+      "segments": [
+       {
+        "from": "test",
+        "to": "prod-us",
+        "stages": 1,
+        "gates": [
+         {
+          "type": "check",
+          "rule": "The contract check passes",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "impact",
+          "rule": "No declared consumer breaks",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "readiness",
+          "rule": "The declared readiness meets its minimum score",
+          "state": "clear",
+          "stages": 1,
+          "platform": false
+         },
+         {
+          "type": "person",
+          "rule": "A person approves: the Stage is at level advise",
+          "state": "holding",
+          "stages": 1,
+          "platform": false
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "moving": [
+     {
+      "namespace": "prod-eu",
+      "name": "pay-agent-promote-21",
+      "stage": "pay-agent",
+      "service": "pay-agent",
+      "type": "delivery.pacto.trianalab.io/promote",
+      "version": "1.0.0",
+      "environment": "prod-eu",
+      "from": "test",
+      "ladder": "test\u003eprod-eu",
+      "state": "waiting",
+      "reason": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+      "phase": "Held",
+      "decision": "approve"
+     },
+     {
+      "namespace": "prod-us",
+      "name": "pay-agent-promote-22",
+      "stage": "pay-agent",
+      "service": "pay-agent",
+      "type": "delivery.pacto.trianalab.io/promote",
+      "version": "1.0.0",
+      "environment": "prod-us",
+      "from": "test",
+      "ladder": "test\u003eprod-us",
+      "state": "waiting",
+      "reason": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+      "phase": "Held",
+      "decision": "approve"
+     }
+    ],
+    "movingTotal": 2,
+    "temporary": [],
+    "members": [
+     {
+      "service": {
+       "name": "pay-agent"
+      },
+      "environment": "test",
+      "placement": {
+       "clusters": [
+        {
+         "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+         "name": "us-west",
+         "evidence": "takes requests for production, test"
+        }
+       ],
+       "source": "unconfirmed"
+      },
+      "members": [
+       {
+        "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+        "name": "us-west",
+        "state": "no request",
+        "asOf": "2026-12-24T11:41:33Z"
+       }
+      ],
+      "hidden": 0,
+      "completeness": "complete",
+      "asOf": "2026-12-24T11:50:33Z",
+      "next": "pacto delivery propose --service pay-agent --environment test --to \u003csha256 digest\u003e --registry demo.pacto.local/pacto-targets --confirm"
+     },
+     {
+      "service": {
+       "name": "pay-agent"
+      },
+      "environment": "prod",
+      "placement": {
+       "clusters": [
+        {
+         "uid": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+         "name": "eu-prod",
+         "evidence": "takes requests for production"
+        },
+        {
+         "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+         "name": "us-west",
+         "evidence": "takes requests for production, test"
+        }
+       ],
+       "source": "unconfirmed"
+      },
+      "members": [
+       {
+        "uid": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+        "name": "eu-prod",
+        "state": "no request",
+        "asOf": "2026-12-24T11:48:33Z"
+       },
+       {
+        "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+        "name": "us-west",
+        "state": "no request",
+        "asOf": "2026-12-24T11:41:33Z"
+       }
+      ],
+      "hidden": 0,
+      "completeness": "complete",
+      "asOf": "2026-12-24T11:50:33Z",
+      "next": "pacto delivery propose --service pay-agent --environment prod --to \u003csha256 digest\u003e --registry demo.pacto.local/pacto-targets --confirm"
+     }
+    ]
+   },
+   "steps": {
+    "asOf": "2026-12-24T11:50:33Z",
+    "completeness": "complete",
+    "steps": [
+     {
+      "namespace": "test",
+      "stage": "pay-agent",
+      "service": "pay-agent",
+      "environment": "test",
+      "path": [
+       "test",
+       "prod"
+      ],
+      "running": "1.0.0",
+      "candidate": "1.0.0",
+      "operation": "pay-agent-rollback-18",
+      "recorded": true,
+      "state": "clear",
+      "gates": [
+       {
+        "type": "check",
+        "name": "pacto.contract",
+        "platform": false,
+        "rule": "pacto.contract",
+        "result": "pass",
+        "reason": "pay-agent: Compliant"
+       },
+       {
+        "type": "verify",
+        "name": "pacto.runtime",
+        "platform": false,
+        "rule": "pacto.runtime",
+        "result": "pass",
+        "reason": "pay-agent: the node agent saw no call to a Pacto-managed service the contract does not name and no declared port nothing listens on",
+        "after": true
+       },
+       {
+        "type": "verify",
+        "name": "health",
+        "platform": false,
+        "rule": "health",
+        "result": "pass",
+        "reason": "recorded for this demo: the error ratio stayed under 1% in the verify window",
+        "after": true
+       },
+       {
+        "type": "verify",
+        "name": "evals",
+        "platform": false,
+        "rule": "evals",
+        "result": "pass",
+        "reason": "2 of 2 cases passed, 95% needed: counted by the story's stand-in runner",
+        "after": true
+       }
+      ],
+      "counts": {
+       "total": 4,
+       "pass": 4,
+       "fail": 0,
+       "unknown": 0,
+       "waiting": 0,
+       "accepted": 0,
+       "notRun": 0,
+       "platform": 0,
+       "after": 3
+      },
+      "approvals": [],
+      "approve": false,
+      "next": "The next promotion into test goes on its own once its gates pass."
+     },
+     {
+      "namespace": "prod",
+      "stage": "pay-agent",
+      "service": "pay-agent",
+      "environment": "prod",
+      "from": "test",
+      "path": [
+       "test",
+       "prod"
+      ],
+      "running": "1.0.0",
+      "candidate": "1.0.0",
+      "operation": "pay-agent-promote-16",
+      "recorded": true,
+      "state": "clear",
+      "gates": [
+       {
+        "type": "check",
+        "platform": false,
+        "rule": "The contract check passes",
+        "result": "pass",
+        "reason": "pay-agent: Compliant"
+       },
+       {
+        "type": "impact",
+        "platform": false,
+        "rule": "No declared consumer breaks",
+        "result": "pass",
+        "reason": "0 consumers, none incompatible"
+       },
+       {
+        "type": "readiness",
+        "platform": false,
+        "rule": "The declared readiness meets its minimum score of 90",
+        "result": "pass",
+        "reason": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)"
+       },
+       {
+        "type": "soak",
+        "platform": false,
+        "rule": "Judged over 2h after release",
+        "result": "pass",
+        "reason": "Verified after release",
+        "after": true
+       }
+      ],
+      "counts": {
+       "total": 4,
+       "pass": 4,
+       "fail": 0,
+       "unknown": 0,
+       "waiting": 0,
+       "accepted": 0,
+       "notRun": 0,
+       "platform": 0,
+       "after": 1
+      },
+      "approvals": [],
+      "approve": false,
+      "next": "The next promotion into prod goes on its own once its gates pass."
+     },
+     {
+      "namespace": "prod-eu",
+      "stage": "pay-agent",
+      "service": "pay-agent",
+      "environment": "prod-eu",
+      "from": "test",
+      "path": [
+       "test",
+       "prod-eu"
+      ],
+      "candidate": "1.0.0",
+      "operation": "pay-agent-promote-21",
+      "state": "waiting",
+      "gates": [
+       {
+        "type": "check",
+        "platform": false,
+        "rule": "The contract check passes",
+        "result": "notrun",
+        "reason": "Not run yet for 1.0.0"
+       },
+       {
+        "type": "impact",
+        "platform": false,
+        "rule": "No declared consumer breaks",
+        "result": "pass",
+        "reason": "0 consumers, none incompatible"
+       },
+       {
+        "type": "readiness",
+        "platform": false,
+        "rule": "The declared readiness meets its minimum score",
+        "result": "pass",
+        "reason": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)"
+       },
+       {
+        "type": "person",
+        "platform": false,
+        "rule": "A person approves: the Stage is at level advise",
+        "result": "waiting",
+        "reason": "Waits for a person from team payments"
+       }
+      ],
+      "counts": {
+       "total": 4,
+       "pass": 2,
+       "fail": 0,
+       "unknown": 0,
+       "waiting": 1,
+       "accepted": 0,
+       "notRun": 1,
+       "platform": 0,
+       "after": 0
+      },
+      "approvals": [],
+      "approve": true,
+      "next": "1.0.0 waits for a person to approve it into prod-eu."
+     },
+     {
+      "namespace": "prod-us",
+      "stage": "pay-agent",
+      "service": "pay-agent",
+      "environment": "prod-us",
+      "from": "test",
+      "path": [
+       "test",
+       "prod-us"
+      ],
+      "candidate": "1.0.0",
+      "operation": "pay-agent-promote-22",
+      "state": "paused",
+      "hold": {
+       "kind": "paused",
+       "why": "the watch of the Stage's applier keeps failing, so what the promoter sees here may be stale"
+      },
+      "gates": [
+       {
+        "type": "check",
+        "platform": false,
+        "rule": "The contract check passes",
+        "result": "notrun",
+        "reason": "Not run yet for 1.0.0"
+       },
+       {
+        "type": "impact",
+        "platform": false,
+        "rule": "No declared consumer breaks",
+        "result": "pass",
+        "reason": "0 consumers, none incompatible"
+       },
+       {
+        "type": "readiness",
+        "platform": false,
+        "rule": "The declared readiness meets its minimum score",
+        "result": "pass",
+        "reason": "declared readiness 100 meets minScore 90 (claims are declared, Pacto does not check their evidence)"
+       },
+       {
+        "type": "person",
+        "platform": false,
+        "rule": "A person approves: the Stage is at level advise",
+        "result": "waiting",
+        "reason": "Waits for a person from team payments"
+       }
+      ],
+      "counts": {
+       "total": 4,
+       "pass": 2,
+       "fail": 0,
+       "unknown": 0,
+       "waiting": 1,
+       "accepted": 0,
+       "notRun": 1,
+       "platform": 0,
+       "after": 0
+      },
+      "approvals": [],
+      "approve": false,
+      "refusal": "StagePaused",
+      "next": "Nothing moves into prod-us while the Stage is paused: the watch of the Stage's applier keeps failing, so what the promoter sees here may be stale."
+     }
+    ]
+   }
+  }
+ }
+}

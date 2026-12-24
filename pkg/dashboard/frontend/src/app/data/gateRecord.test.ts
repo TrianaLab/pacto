@@ -1,6 +1,5 @@
-// cold test 10 B1: the decision page said a gate passes while its confirm dialog said it does not. One gate evaluator
-// (decisionChecklist) feeds the page, the dialog, the service's strip and the finished record: this renders all four for
-// one decision and asserts they say the same state and text for every gate.
+// cold test 10 B1's agreement of the decision page, its dialog, the strip and the Stage is data/steps.surfaces.test.ts, on
+// the server's one step evaluation (RC10); this file keeps the decision records that are no gate list.
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import { decisionOf } from './api/decision.ts';
@@ -42,46 +41,6 @@ async function surfaces(A: never) {
   await settle();
   return { page, dialog, lad };
 }
-
-describe('cold test 10 B1: one gate evaluator for the page, the dialog, the strip and the record', () => {
-  it('a step gate only another Stage runs reads not run here everywhere for this change, never a pass, and no surface says it does not pass', async () => {
-    const { page, dialog, lad } = await surfaces(op([{ gate: 'pacto.contract', result: 'Pass' }]));
-    const p = rows(page);
-    const b = p.find(([g]) => g === 'budget')!;
-    // cold test 17 B1: a gate this change's own Stage does not run is never drawn as a pass
-    expect(b.slice(0, 2)).toEqual(['budget', 'none']);
-    expect(b[2]).toMatch(/^Progressive rollout.*: not run here, the Stage of this change sets no error budget gate$/);
-    expect(rows(dialog)).toEqual(p);
-    expect(dialog.querySelector('[data-gates-said]')!.textContent).toBe(page.querySelector('[data-gates-said]')!.textContent);
-    const chip = lad.querySelector('.lad-gate')!;
-    expect(chipSaid(lad)).toBe(chipFull(lad, page));
-    // cold test 12 C4: the step's checks are named by the environment they guard
-    expect(lad.querySelector('[data-gate-into]')!.textContent).toBe('before prod');
-    for (const [, , t] of p) expect(chip.getAttribute('title')).toContain(t);
-    for (const d of [page, dialog, lad]) expect(d.textContent).not.toMatch(/does not pass/);
-    expect(dialog.querySelector('[data-accept-gate]'), 'nothing to accept').toBeNull();
-  });
-  it('a failing gate fails on every surface in one sentence, and the finished record says who accepted it and when', async () => {
-    const budget = { gate: 'pacto.errorbudget', result: 'Fail', citation: { code: 'ErrorBudgetLow', min: '25', remaining: '12' } };
-    const { page, dialog, lad } = await surfaces(op([{ gate: 'pacto.contract', result: 'Pass' }, budget]));
-    const said = 'Progressive rollout.*: Only 12% of the error budget remains; this gate needs at least 25%';
-    const p = rows(page);
-    expect(p.find(([g]) => g === 'budget')!.slice(0, 2)).toEqual(['budget', 'fail']);
-    expect(p.find(([g]) => g === 'budget')![2]).toMatch(new RegExp(`^${said}\\. It passes on its own`));
-    expect(rows(dialog)).toEqual(p);
-    expect(chipSaid(lad)).toBe(chipFull(lad, page));
-    expect(dialog.querySelector('[data-accept-gate="budget"]')).not.toBeNull();
-    // the record once alice approved past it and it moved: accepted by her at the time she signed, never a pass
-    for (const a of apps) unmount(a); apps = []; document.body.innerHTML = '';
-    const done = op([{ gate: 'pacto.contract', result: 'Pass' }, budget], { phase: 'Concluded', outcome: 'Succeeded', approvals: [{ by: 'alice@example.com', decision: 'approve', name: 'a', authTime: '2026-12-18T12:30:00Z' }] });
-    const rec = put(DlvDecision, { D: decisionOf(done, modelOf(ENV, null), ENV, null), id: 'hooks-1-9-0' });
-    await settle();
-    const b = rows(rec).find(([g]) => g === 'budget')!;
-    expect(b[1]).toBe('accepted');
-    expect(b[2]).toMatch(new RegExp(`^${said}, accepted by alice@example\\.com at 2026-12-18 \\d\\d:30$`));
-    expect(rec.querySelector('[data-gates-said]')!.textContent).toMatch(/1 accepted by alice@example\.com at /);
-  });
-});
 
 describe('cold test 10 B3: Withdraw has its own plan, and a withdrawn decision keeps its record', () => {
   const restore = (status: object) => ({ operation: { metadata: { namespace: 'prod', name: 'hooks-restore-1' }, spec: { type: 'delivery.pacto.trianalab.io/restore', stage: 'hooks', actor: { user: 'alice@example.com' } }, status }, actions: ['cancel'], decisionRefusal: 'OwnChange', environment: 'prod' }) as never;

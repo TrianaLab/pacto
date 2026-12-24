@@ -1,0 +1,103 @@
+// RC10 (unified audit rounds 9 to 11): the Stage page, the decision page, Home's To decide and the service's ladder strip
+// draw one evaluation of each step. The fixture is the demo server's own answers (examples/demo TestStepsUIFixture writes
+// it from the real handlers and fails when it goes stale): every surface below renders the same step from it, and the
+// test asserts they say the same gate results, the same count and the same Approve, and that a paused or frozen step
+// offers Approve nowhere.
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { mount, unmount, flushSync, tick } from 'svelte';
+import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryInflight, type DeliveryOperation, type StepEvaluation } from '../../lib/api.ts';
+import { stageOf, decisionOf } from './api/decision.ts';
+import { modelOf, isoDlv } from './api/delivery.ts';
+import { att, attention, decisionsOf } from './attention.svelte.ts';
+import { forget } from './core.ts';
+import { route } from '../router.ts';
+import ViewStage from '../views/delivery/ViewStage.svelte';
+import DlvDecision from '../views/delivery/DlvDecision.svelte';
+import SvcLadder from '../views/entity/SvcLadder.svelte';
+
+type Fx = {
+  inbox: DeliveryInbox; inflight: DeliveryInflight;
+  services: Record<string, { steps: { steps: StepEvaluation[] }; environments: DeliveryEnvironments }>;
+  operations: Record<string, DeliveryOperation>; byOp: Record<string, { steps: StepEvaluation[] }>;
+};
+const FX: Fx = JSON.parse(readFileSync('src/app/data/testdata/demo-steps.json', 'utf8'));
+
+const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+let apps: ReturnType<typeof mount>[] = [];
+afterEach(() => { for (const a of apps) unmount(a); apps = []; document.body.innerHTML = ''; att.input = null; vi.restoreAllMocks(); forget(); });
+const put = (C: any, props: Record<string, unknown>) => { const d = document.createElement('div'); document.body.append(d); apps.push(mount(C, { target: d, props } as never)); return d; };
+// a checklist's rows: each gate and the state it draws
+const rows = (d: Element) => [...d.querySelectorAll('[data-check]')].map((li) => `${li.getAttribute('data-check')}:${li.getAttribute('data-state')}`);
+
+// Home's To decide, as the queue draws it: the decisions the inbox and the changes in flight answer, through the attention model
+const homeDecide = (svc: string, env: string) => {
+  const envOf = (ns: string, st: string) => Object.values(FX.services).flatMap((s) => s.environments.environments ?? []).find((r) => r.namespace === ns && r.stage === st)?.environment ?? '';
+  att.input = { agent: false, label: 'alice', findings: [], waits: [], drafts: [], ciGap: null, decisions: decisionsOf(FX.inflight, FX.inbox, envOf), mine: new Set<string>(), known: { decide: true, fix: true } } as never;
+  return attention()?.decide.find((d) => d.svc === svc && d.env === env) ?? null;
+};
+
+// the steps the fixture holds: a change waiting for a person, a paused step and a frozen step, each with a change on it
+const CASES: [string, string][] = [['carrier-gateway', 'prod'], ['pay-agent', 'prod-eu'], ['pay-agent', 'prod-us'], ['checkout', 'prod-us']];
+
+describe('one evaluation per step, drawn the same on every surface (RC10)', () => {
+  for (const [svc, env] of CASES) {
+    it(`${svc} → ${env}: the Stage page, the decision page, Home and the ladder strip agree`, async () => {
+      const steps = FX.services[svc].steps.steps, envRead = FX.services[svc].environments;
+      const step = steps.find((s) => s.environment === env)!;
+      expect(step, 'the fixture holds the step').toBeTruthy();
+      const k = `${step.namespace}/${step.operation}`;
+      vi.spyOn(api, 'deliverySteps').mockImplementation(async (q) => (q.service ? FX.services[q.service].steps : FX.byOp[`${q.namespace}/${q.operation}`]) as never);
+      const want = (step.gates ?? []).map((g) => `${g.type}:${g.result === 'notrun' ? 'unknown' : g.result}`);
+      expect(want.length, 'the step carries gates').toBeGreaterThan(0);
+      expect(want, 'a change on the step waits for a person').toContain('person:waiting');
+
+      // Home: To decide offers Approve exactly where the step does
+      const dec = homeDecide(svc, env);
+      const homeApprove = !!dec?.acts.some(([, l]) => l === 'Approve');
+      expect(homeApprove, 'Home offers Approve where the step does').toBe(step.approve);
+
+      // the Stage page
+      const stage = put(ViewStage, { S: stageOf(svc, env, envRead, null), steps, route: route(`/stages/${svc}/${env}`) });
+      await settle();
+      expect(rows(stage), 'the Stage lists the step\'s gates with their results').toEqual(want);
+      expect(!!stage.querySelector('[data-st-decide]'), 'the Stage offers Approve where the step does').toBe(step.approve);
+      if (step.hold) {
+        expect(stage.querySelector('[data-st-hold]')?.getAttribute('data-st-hold')).toBe(step.hold.kind);
+        expect(stage.querySelector('[data-st-hold]')!.textContent).toContain(step.next);
+      } else expect(stage.querySelector('[data-next]')!.textContent).toBe(step.next);
+
+      // the decision page, on the change the step judges
+      const byOp = FX.byOp[k].steps[0];
+      expect(byOp.counts).toEqual(step.counts);
+      const D = decisionOf(FX.operations[k], modelOf(envRead, FX.inbox), envRead, null, { step: byOp });
+      const page = put(DlvDecision, { D, id: step.operation });
+      await settle();
+      expect(rows(page), 'the decision lists the gates the Stage lists').toEqual(rows(stage));
+      const acts = [...page.querySelectorAll('.ph [data-act]')].map((b) => b.textContent);
+      expect(acts.includes('Approve'), 'the decision offers Approve where the step does').toBe(step.approve);
+
+      // the service's ladder strip: the same gates and the same count on the step into env
+      const strip = put(SvcLadder, { m: { name: svc, version: '', targets: [], dlv: { ...isoDlv(envRead, svc, []), steps } } });
+      await settle();
+      const chip = [...strip.querySelectorAll('[data-gate-into]')].find((x) => x.getAttribute('data-gate-into') === env)?.nextElementSibling;
+      expect(chip?.getAttribute('data-checks'), 'the strip counts the step\'s gates').toBe(String(step.counts.total));
+      expect(chip?.getAttribute('data-gates')).toBe((step.gates ?? []).map((g) => g.type).join(' '));
+    });
+  }
+
+  it('the fixture offers Approve where alice decides, so the agreement above is never vacuous', () => {
+    const open = CASES.map(([svc, env]) => FX.services[svc].steps.steps.find((s) => s.environment === env)!);
+    expect(open.filter((s) => s.approve).map((s) => `${s.service}/${s.environment}`)).toEqual(['carrier-gateway/prod', 'pay-agent/prod-eu']);
+  });
+
+  it('a paused or frozen step offers Approve on no surface', () => {
+    const held = Object.values(FX.services).flatMap((s) => s.steps.steps).filter((s) => s.hold);
+    expect(held.map((s) => s.hold!.kind).sort()).toEqual(['frozen', 'paused']);
+    for (const s of held) {
+      expect(s.approve).toBe(false);
+      expect(homeDecide(s.service, s.environment)?.acts ?? []).toEqual([]);
+      expect(FX.inbox.held?.some((h) => h.name === s.operation)).toBe(false);
+    }
+  });
+});

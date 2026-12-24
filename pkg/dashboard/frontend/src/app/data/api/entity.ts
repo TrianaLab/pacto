@@ -12,6 +12,7 @@ import { readEnvironments, readClusters } from './fleet.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
 import type { IsoDlv } from './delivery.ts';
+import { readSteps } from './steps.ts';
 import { envOrderOf, byEnvOrder } from './envOrder.ts';
 import { envName, knowPlatform } from '../envName.svelte.ts';
 // the delivery reads load with the page that draws a service's Stages, never with the first page load (TestFirstLoadBudget)
@@ -509,8 +510,8 @@ export async function loadService(name: string) {
   const wins = winsOf(ev, { origin: pre.origin, claims: claims.map((c) => c.offering) });
   // what runs: the first target's observed runtime; where it is delivered: its Stages' environments (one read each, cached)
   // each Stage's error budget the promoter last read (null: Pacto could not ask, so unknown, never a pass)
-  const [t0, dlv, runs, budgets, order, cl] = await Promise.all([pre.targets[0] ? detail('target', pre.targets[0].key).catch(() => null) : null, readEnvironments({ service: name }).catch(() => null), recentRuns(name),
-    cached(`budgets:${r.key}`, () => api.fleetServiceBudgets(r.key)).then((b) => b ?? null, () => null), platformOrder(), readClusters().catch(() => null)]);
+  const [t0, dlv, runs, budgets, order, cl, steps] = await Promise.all([pre.targets[0] ? detail('target', pre.targets[0].key).catch(() => null) : null, readEnvironments({ service: name }).catch(() => null), recentRuns(name),
+    cached(`budgets:${r.key}`, () => api.fleetServiceBudgets(r.key)).then((b) => b ?? null, () => null), platformOrder(), readClusters().catch(() => null), readSteps(name).catch(() => null)]);
   // what the service cost over 30 days, read for its owner's services (a failed read is unknown, never zero)
   const owner = d.service.ownership?.owner;
   const cost = await readCost('service', '30d', owner ? [owner] : []).catch(() => null);
@@ -521,7 +522,7 @@ export async function loadService(name: string) {
   // each provider's owner and current version, as the figure names a dependency (one cached read each)
   const provs = await Promise.all(pre.deps.map((x) => (x.key && !x.ext ? detail('service', x.key).catch(() => null) : null)));
   const { isoDlv } = await dlvMod();
-  const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, dlv: isoDlv(dlv, name, pre.targets, order, cl?.hub?.name ?? ''), ladders, runs, budgets, cost });
+  const sm = serviceModel(d, r.ref, problems, code ?? arrivesCode(name, `pacto fleet get service:${name}`), rev, { claims, aud, wins, observed, stages, dlv: { ...isoDlv(dlv, name, pre.targets, order, cl?.hub?.name ?? ''), steps }, ladders, runs, budgets, cost });
   sm.deps = sm.deps.map((x) => { const pd = provs[pre.deps.findIndex((y) => y.key && y.key === x.key)]; return pd && isServiceDetail(pd) ? { ...x, owner: pd.service.ownership?.owner ?? '', version: pd.service.currentRevision?.version ?? '' } : x; });
   return { model: await withRing(sm) };
 }
@@ -532,10 +533,10 @@ export async function loadService(name: string) {
 // The cluster Pacto runs on is read too: a Stage that names no cluster runs there (isoDlv), so the drawing shows one cluster
 // with the targets on it, never a second 'the cluster Pacto runs in' beside it.
 export async function isoModel(d: ServiceEntityDetail, dlv: DeliveryEnvironments | null, order?: string[]): Promise<ServiceModel> {
-  const [{ isoDlv }, hub] = await Promise.all([dlvMod(), readClusters().then((c) => c?.hub?.name ?? '', () => '')]);
   const pre = serviceModel(d, undefined, { list: [], total: 0 }, arrivesCode('', ''));
+  const [{ isoDlv }, hub, steps] = await Promise.all([dlvMod(), readClusters().then((c) => c?.hub?.name ?? '', () => ''), readSteps(pre.name).catch(() => null)]);
   const claims = pre.deps.filter((x) => x.offering && !x.unresolved).map((x) => ({ offering: x.offering!, provider: x.name, phase: 'unknown', required: x.required, compatibility: x.compatibility }));
-  return { ...pre, claims, stages: stagesOf(dlv, pre.name, order), dlv: isoDlv(dlv, pre.name, pre.targets, order, hub) };
+  return { ...pre, claims, stages: stagesOf(dlv, pre.name, order), dlv: { ...isoDlv(dlv, pre.name, pre.targets, order, hub), steps } };
 }
 // the environments a service's Stages deliver, in the delivery read's order: the service's own environments, which every
 // page and the builder's review name (cold test 2, C1); null when the delivery read did not answer

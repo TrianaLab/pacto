@@ -112,7 +112,8 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
     expect(all.filter((r) => src(r).includes('data-reject-note'))).toEqual(['kit/ActionConfirm.svelte']);
     expect(all.filter((r) => /(write|send)\('deliveryDecide'/.test(src(r)))).toEqual(['data/api/delivery.ts']);
     expect(src('data/api/delivery.ts')).toMatch(/send\('deliveryDecide', ns, name, d, d === 'reject' \? rejectNotes\.get/);
-    for (const r of ['data/api/decision.ts', 'data/api/delivery.ts', 'views/delivery/DlvDecision.svelte']) expect(src(r), r).toMatch(/recordedOutcome\(/);
+    // the gate a rejection fails reads the server's step evaluation ("Rejected by …: why", GET /api/delivery/steps, RC10)
+    for (const r of ['data/api/decision.ts', 'views/delivery/DlvDecision.svelte']) expect(src(r), r).toMatch(/recordedOutcome\(/);
   });
   // one wording: every fresh sign-in of a publish signs "this revision"; only a removal (no publish, R18-37) says so
   it('every fresh sign-in of a publish says one wording', () => {

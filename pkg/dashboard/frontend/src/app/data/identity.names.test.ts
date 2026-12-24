@@ -17,7 +17,6 @@ const TEAM_BY_HAND: Record<string, number> = {
   'kit/kit.ts': 1, // shell
   'views/entity/ViewOwner.svelte': 1, // shell
   'data/api/offerings.ts': 1, // flows
-  'data/api/delivery.ts': 1, // ax
 };
 
 describe('one display name per team (R10-10, RC38)', () => {

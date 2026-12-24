@@ -1,8 +1,12 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
@@ -193,4 +197,90 @@ func TestStepsEveryDemoStep(t *testing.T) {
 	if n < 20 {
 		t.Fatalf("only %d steps read", n)
 	}
+}
+
+// uiFixture is where TestStepsUIFixture writes the answers the frontend's
+// cross-surface test renders the Stage page, the decision page and Home from.
+const uiFixture = "../../pkg/dashboard/frontend/src/app/data/testdata/demo-steps.json"
+
+// fixtureServices are the services whose steps the frontend test draws: a
+// change waiting for a person, a paused step, a frozen step and a gate holding
+// a candidate.
+var fixtureServices = []string{"carrier-gateway", "pay-agent", "checkout", "orders"}
+
+// TestStepsUIFixture is the frontend's fixture, read from the real handlers
+// as alice: each service's steps and Stages, each open change's operation
+// read and its step, the inbox and the changes in flight. With
+// PACTO_UPDATE_GOLDEN=1 it writes the file; otherwise it fails when the
+// committed file's evaluation (state, Approve, counts, each gate's result)
+// differs from what the handlers answer now, so the frontend never renders a
+// stale or invented answer.
+func TestStepsUIFixture(t *testing.T) {
+	d, h := demoServer(t)
+	if err := d.SetPersona("alice", true); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) json.RawMessage {
+		var out json.RawMessage
+		if code := call(t, h, http.MethodGet, path, "", &out); code != http.StatusOK {
+			t.Fatalf("%s: %d", path, code)
+		}
+		return out
+	}
+	fx := map[string]any{"persona": "alice", "inbox": get("/api/delivery/inbox"), "inflight": get("/api/delivery/inflight")}
+	services, ops, byOp := map[string]any{}, map[string]any{}, map[string]any{}
+	for _, svc := range fixtureServices {
+		services[svc] = map[string]any{"steps": get("/api/delivery/steps?service=" + svc), "environments": get("/api/delivery/environments?service=" + svc)}
+		for _, s := range steps(t, h, "service="+svc) {
+			if s.Operation != "" && !s.Recorded {
+				k := s.Namespace + "/" + s.Operation
+				ops[k], byOp[k] = get("/api/delivery/operations/"+k), get("/api/delivery/steps?namespace="+s.Namespace+"&operation="+s.Operation)
+			}
+		}
+	}
+	fx["services"], fx["operations"], fx["byOp"] = services, ops, byOp
+	b, err := json.MarshalIndent(fx, "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("PACTO_UPDATE_GOLDEN") == "1" {
+		if err := os.WriteFile(uiFixture, append(b, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	committed, err := os.ReadFile(uiFixture)
+	if err != nil {
+		t.Fatalf("%v: run PACTO_UPDATE_GOLDEN=1 go test -run TestStepsUIFixture ./examples/demo", err)
+	}
+	if got, want := evaluationOf(t, b), evaluationOf(t, committed); got != want {
+		t.Fatalf("%s is stale: run PACTO_UPDATE_GOLDEN=1 go test -run TestStepsUIFixture ./examples/demo\nnow:\n%s\ncommitted:\n%s", uiFixture, got, want)
+	}
+}
+
+// evaluationOf is the part of a fixture that does not move with the clock:
+// every step's state, Approve, refusal, counts and gate results.
+func evaluationOf(t *testing.T, b []byte) string {
+	t.Helper()
+	var fx struct {
+		Services map[string]struct {
+			Steps struct {
+				Steps []dashboard.StepEvaluation `json:"steps"`
+			} `json:"steps"`
+		} `json:"services"`
+	}
+	if err := json.Unmarshal(b, &fx); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	for _, svc := range fixtureServices {
+		for _, s := range fx.Services[svc].Steps.Steps {
+			fmt.Fprintf(&out, "%s/%s %s approve=%v %s %+v", svc, s.Environment, s.State, s.Approve, s.Refusal, s.Counts)
+			for _, g := range s.Gates {
+				fmt.Fprintf(&out, " %s:%s", g.Type, g.Result)
+			}
+			out.WriteString("\n")
+		}
+	}
+	return out.String()
 }

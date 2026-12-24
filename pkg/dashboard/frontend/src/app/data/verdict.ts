@@ -295,58 +295,6 @@ export const ruleForChange = (rule: string, min?: number | null) => rule.replace
   .replace(/^The declared readiness meets its minimum score of (\d+)(?: to (\d+), by Stage)?/, (_, lo: string, hi?: string) => (min == null && hi ? 'this step needs the readiness minimum this service\'s contract sets' : `this step needs readiness of at least ${min ?? lo}`));
 // a camelCase key in a server's message reads in words (flow audit B6): "meets minScore 90" reads "meets min score 90"
 export const keyWords = (t: string) => t.replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, (k) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase());
-// self: the Stage the page is about (the Stage page): a gate no Stage on the step runs reads as that Stage not running it
-// yet, never as a sentence about some other Stage (R6-05)
-export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, q = '', prose = (m: string) => m, self = ''): Check[] {
-  const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type));
-  if (!pre.length) return checklistOf(vs, q, prose);
-  // the change's worst check of a gate type: a failure, then an unknown, then a pass
-  const rank = (v: GateVerdict) => (v.result === 'Fail' ? 0 : v.result === 'Pass' ? 2 : 1);
-  const own = (t: string) => (vs ?? []).filter((v) => verdictType(v.gate) === t).sort((a, b) => rank(a) - rank(b))[0];
-  const rows = pre.map((g): Check => {
-    const label = gateName(g.type), v = own(g.type), rule = ruleForChange(g.rule ?? '', g.min);
-    // cold test 17 B1: a gate this change's own Stage does not run is never a pass: it reads why, hollow
-    if (g.here === false) {
-      const n = g.type === 'vuln' ? atOrAbove(g.vuln?.open, 'critical') : 0;
-      const why = `${lower(rule || 'the Stage of this change does not run it')}${n ? `; ${sevWords(g.vuln!.open!)} open in ${g.vuln?.version || 'this version'}` : ''}`;
-      return { gate: g.type, label, tri: 'OK', state: 'none', text: `${label}: not run here, ${why}`, why };
-    }
-    const rdy = g.type === 'readiness' && g.min != null && g.has != null ? { facts: `needs ${g.min}, has ${g.has}`, blocking: g.has < g.min } : null;
-    // cold test 15 M6: a check whose record names no value says the rule it was judged by ('Readiness minimum: OK, a
-    // readiness of at least 80'), never a bare OK
-    if (v) {
-      const c0: Check = { ...checkOf(v, q, prose, label, g.vuln), gate: g.type, ...(rdy?.blocking ? { blocking: true } : {}) };
-      // round 3 W14 (RC10): a readiness below this service's minimum is a Problem on every surface, never "OK" beside a
-      // To do that says it waits on readiness 50 below 80
-      const c: Check = rdy?.blocking && c0.tri !== 'Problem' ? { ...c0, tri: 'Problem', state: 'fail', text: `${label}: Problem, ${rdy.facts}`, why: rdy.facts } : c0;
-      return sealed(c.measured == null && !c.why && (rdy || rule) && c.tri !== "Can't tell" ? { ...c, why: rdy?.facts || lower(rule), text: `${c.text}, ${rdy?.facts || lower(rule)}` } : c);
-    }
-    // a gate no Stage on the step runs has never judged anything: it reads not run yet, never OK (unified audit round 1,
-    // U11, RC10), and it holds nothing
-    if (g.stages === 0) { const why = self ? `not run yet: the platform map sets it, and ${self} does not run it yet` : 'not run yet, no Stage on this step runs it'; return { gate: g.type, label, tri: "Can't tell", state: 'unknown', text: `${label}: ${why}`, why, said: 'not run yet', step: true, notRun: true }; }
-    const wait = g.type === 'person' && g.state === 'holding', tri: Tri = wait ? "Can't tell" : rdy?.blocking ? 'Problem' : stateTri(g.state);
-    // the error budget this change's Stage read reads as its value against the threshold (cold test 9 B1)
-    const min = g.type === 'budget' ? num(rule.match(/(\d+)%/)?.[1]) : null;
-    // step: the step's state, the fleet's across its Stages, with no verdict of this change
-    if (min != null && g.measured != null) {
-      const { sentence, ...rec } = budgetRecord(g.measured ?? null, min);
-      return { gate: g.type, label, ...rec, text: `${label}: ${sentence}${rec.tri === "Can't tell" ? HOLDS : ''}`, why: lower(sentence), said: sentence, step: true };
-    }
-    // cold test 17 B1: before the promoter judged it, the vulnerability gate reads the record of the version it promotes
-    const vr = g.type === 'vuln' ? vulnRecord({ min: rule.match(/at or above (\w+)/)?.[1] ?? 'critical', age: rule.match(/no older than (\S+)/)?.[1], facts: g.vuln }) : null;
-    if (vr) { const { sentence, ...rec } = vr; return sealed({ gate: g.type, label, ...rec, text: `${label}: ${rec.tri}, ${sentence}${rec.tri === "Can't tell" ? HOLDS : ''}`, why: sentence, said: sentence, step: true }); }
-    // cold test 16 C4: a readiness check says what the step needs against what the service has ("needs 80, has 85")
-    const why = rdy?.facts || (rule ? lower(rule) : '');
-    return sealed({ gate: g.type, label, tri, state: wait ? 'waiting' : TRI_STATE[tri], text: `${label}: ${wait ? 'waits for a person' : tri}${why ? ', ' + why : ''}${!wait && tri === "Can't tell" ? HOLDS : ''}`, step: true, ...(wait ? { wait } : {}), ...(why ? { why } : {}), ...(rdy?.blocking ? { blocking: true } : {}) });
-  });
-  const drawn = new Set(pre.map((g) => g.type));
-  // one line per gate name: two gate types a change reads as one gate (waves and an error budget, both Progressive
-  // rollout) draw once, at the worse result (cold test 6, C1)
-  const worse = (c: Check) => (c.tri === 'Problem' ? 0 : c.tri === "Can't tell" ? 1 : 2);
-  const one = new Map<string, Check>();
-  for (const c of rows) { const had = one.get(c.label); if (!had || worse(c) < worse(had)) one.set(c.label, c); }
-  return [...one.values(), ...(vs ?? []).filter((v) => v.result !== 'Pass' && !drawn.has(verdictType(v.gate))).map((v) => checkOf(v, q, prose))];
-}
 // the tone of a change's gates as one mark: a problem holds it, then a person's approval it waits for, then one Pacto
 // cannot tell, else every gate passes
 export const gatesTone = (cs: readonly Check[]): 'warn' | 'wait' | 'unknown' | 'ok' =>
@@ -372,13 +320,6 @@ export function waitsFor(cs: readonly Check[], o: { frozen?: boolean; decision?:
 export function whoApprovesSaid(cs: readonly Check[], env: string): string {
   const person = cs.filter((c) => c.gate === 'person' && stateOf(c) !== 'none');
   return person.length ? `The ${person.map((c) => c.label).join(' and ')} gate on the way into ${env} still asks a person: Who approves decides what moves on its own past the gates, never past that one.` : '';
-}
-// the next-promotion sentence from waitsFor: "nothing" only when every gate that runs here passes, and it says how many
-export function nextPromotionSaid(cs: readonly Check[], o: { frozen?: boolean; decision?: boolean; paused?: string } = {}): string {
-  const w = waitsFor(cs, o);
-  if (w.length) return `Next promotion would wait for: ${w.length < 2 ? w[0] : `${w.slice(0, -1).join(', ')} and ${w.at(-1)}`}`;
-  const pass = cs.filter((c) => stateOf(c) === 'pass').length;
-  return `Next promotion would wait for: nothing${pass ? `: the ${pass === 1 ? 'gate' : `${pass} gates`} on the way in ${pass === 1 ? 'passes' : 'pass'}` : ': no gate on the way in'}`;
 }
 // The gates of a change in words, from their records (cold test 9 B1): a gate that does not pass is named first, then a
 // person's approval it waits for, one Pacto cannot tell and one a person accepted (never counted as a pass). The service's

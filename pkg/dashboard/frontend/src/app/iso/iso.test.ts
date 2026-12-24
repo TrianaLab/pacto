@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { scene, fits, grown, resized, scaleIn, EDIT_MIN, ladderStack, rowsOf, sat, shapeOf, SHAPE, plateLines, kindOfOffering, kindCls, M, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
 import { neighbourhood, deliveryRungs, ladderRows, versionRunsIn, stagesScene, ladderScene, focusScene } from './scenes.ts';
 import { isoDlv, type Gate } from '../data/api/delivery.ts';
-import { changeGates } from '../data/verdict.ts';
+import { checksOf, type StepEvaluation } from '../data/api/steps.ts';
 import { ringOf } from '../data/api/entity.ts';
 import { canonAll } from '../kit/canon.ts';
 import { measure } from '../kit/focus.ts';
@@ -139,7 +139,9 @@ describe('the scenes on real data', () => {
     expect(sc.nodes.find((n) => n.name === 'pg-operator')!.kind).toBe('producer');
   });
   const dlv: ServiceModel['dlv'] = { ladder: { id: 'l', name: 'default', path: ['dev', 'staging', 'prod'], gates: { 'staging>prod': [{ type: 'approval', label: 'approval', state: 'holding', rule: '', stages: 1 }], 'dev>staging': [{ type: 'readiness', label: 'readiness', state: 'clear', rule: '', stages: 1 }] } },
-    rows: [{ env: 'prod', cluster: 'eu', held: false, unknown: false, ver: '1.1.0' }, { env: 'dev', cluster: 'this cluster', held: false, unknown: false, ver: '' }, { env: 'staging', cluster: 'eu', held: true, unknown: false, ver: '1.2.0' }], from: 'stages', why: '' };
+    rows: [{ env: 'prod', cluster: 'eu', held: false, unknown: false, ver: '1.1.0' }, { env: 'dev', cluster: 'this cluster', held: false, unknown: false, ver: '' }, { env: 'staging', cluster: 'eu', held: true, unknown: false, ver: '1.2.0' }], from: 'stages', why: '',
+    // each step's gates as the server evaluates them (GET /api/delivery/steps): the drawing reads these, never the ladder's
+    steps: [{ environment: 'staging', gates: [{ type: 'readiness', rule: '', result: 'pass', platform: true }], counts: { total: 1, platform: 1 } }, { environment: 'prod', gates: [{ type: 'person', rule: '', result: 'waiting', platform: true }], counts: { total: 1, platform: 1 } }] as never };
   it('orders the rungs by the ladder, gates each step from the read and stands now where the version runs', () => {
     const t = (env: string, version: string) => ({ key: 'k/' + env, name: 'w-' + env, cluster: 'eu', ns: 'n', state: 'ok', comp: 'Compliant', env, version, match: 'exact', findings: 0, first: '' });
     const d = deliveryRungs(svc({ dlv, targets: [t('staging', '1.2.0'), t('prod', '1.1.0')] }))!;
@@ -188,7 +190,7 @@ describe('the scenes on real data', () => {
     const L = ladderRows(svc({ dlv, targets: [t('staging', '1.2.0', 'Warning'), t('prod', '1.1.0')] }))!;
     expect(L.from).toBe('stages');
     expect(L.rows.map((r) => [r.env, r.href, r.vers, r.comp, r.gate?.tone ?? null])).toEqual([
-      ['dev', '#/stages/checkout/dev', [], 'Unknown', null], ['staging', '#/stages/checkout/staging', ['1.2.0'], 'Warning', 'ok'], ['prod', '#/stages/checkout/prod', ['1.1.0'], 'Compliant', 'warn']]);
+      ['dev', '#/stages/checkout/dev', [], 'Unknown', null], ['staging', '#/stages/checkout/staging', ['1.2.0'], 'Warning', 'ok'], ['prod', '#/stages/checkout/prod', ['1.1.0'], 'Compliant', 'wait']]);
     expect(L.rows[0].clusters).toEqual([{ name: 'this cluster', href: '' }]);
     // cold test 10 C16: where a version runs is read from these same rows
     const m = svc({ dlv, targets: [t('staging', '1.2.0', 'Warning'), t('prod', '1.1.0')] });
@@ -765,14 +767,16 @@ describe('one drawn object per model entity', () => {
   const hubSvc = (gates: Record<string, Gate[]>) => {
     const t = (env: string, version: string) => ({ key: `u/${env}/Deployment/payouts`, name: 'payouts', cluster: 'hub-eu-west', ns: env, state: 'ok', comp: 'Compliant', env, version, match: 'exact', findings: 0, first: '' });
     return svc({ name: 'payouts', version: '1.3.0', targets: [t('test', '1.3.0'), t('prod', '1.2.0')] as never,
-      dlv: { ladder: { id: 'main', name: 'main', path: ['test', 'prod'], gates }, rows: [{ env: 'test', cluster: 'this cluster', held: false, unknown: false, ver: '1.2.0' }, { env: 'prod', cluster: 'this cluster', held: false, unknown: false, ver: '1.2.0' }], from: 'stages', why: '' } });
+      dlv: { ladder: { id: 'main', name: 'main', path: ['test', 'prod'], gates }, steps: Object.keys(gates).length ? [PROD] : [], rows: [{ env: 'test', cluster: 'this cluster', held: false, unknown: false, ver: '1.2.0' }, { env: 'prod', cluster: 'this cluster', held: false, unknown: false, ver: '1.2.0' }], from: 'stages', why: '' } });
   };
   const gs = [{ type: 'readiness', label: 'readiness', state: 'clear', rule: '', stages: 1 }, { type: 'approval', label: 'approval', state: 'clear', rule: '', stages: 1 }] as never;
+  // the step into prod as the server evaluates it (GET /api/delivery/steps): the drawing reads its gates, never the ladder's
+  const PROD = { environment: 'prod', gates: [{ type: 'readiness', rule: '', result: 'pass', platform: true }, { type: 'person', rule: '', result: 'waiting', platform: true }], counts: { total: 2, platform: 2 } } as unknown as StepEvaluation;
   it('merges a Stage that names no cluster with the one cluster its targets run on, and says what happens in one sentence', () => {
     const m = hubSvc({ 'test>prod': gs }); const d = deliveryRungs(m, { targets: m.targets })!;
     expect(d.rungs.map((r) => r.clusters!.map((c) => c.name))).toEqual([['hub-eu-west'], ['hub-eu-west']]);
     expect(d.rungs.map((r) => r.stages!.map((x) => x.n.name))).toEqual([['v1.3.0'], ['v1.2.0']]);
-    const first = changeGates(gs)[0].label;
+    const first = checksOf(PROD)[0].label;
     expect(d.said).toBe(`payouts runs on cluster hub-eu-west: v1.3.0 in test and v1.2.0 in prod, and the ${first} gate and 1 more stand between test and prod.`);
     const sc = stagesScene({ ...m, state: 'ok' });
     expect(sc.note!.startsWith(d.said)).toBe(true);
