@@ -1,7 +1,7 @@
 // R8-01 (RC12): the Data sources and Clusters figures come from one selector each, which returns the rows it heads. The
 // tab chip, the heading, the list, the Kubernetes card and the banner read the same numbers; a pending member is never
 // joined; a silent source is always named; a data source is an instance, never a kind.
-import { it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { sourceFigs, sourcesSaid, clusterFigs, clustersSaid, k8sCard, clusterSearch, clusterServices, joinedClusterNames } from './sources.ts';
 import { srcTally } from './frame.svelte.ts';
 import type { SrcKind } from './api/ops.ts';
@@ -59,4 +59,21 @@ it('reads a cluster\'s service marks and joined names from one rule', () => {
   expect(clusterServices([{ name: 'a', state: 'warn' }, { name: 'b', state: 'err' }, { name: 'c', state: 'ok' }])).toEqual({ err: 1, warn: 1, worst: 'b' });
   expect(joinedClusterNames({ hub: { name: 'hub' }, clusters: [{ uid: 'u', name: 'a', state: 'approved' }, { uid: 'v', state: 'pending' }, { uid: 'w', name: 'hub', state: 'approved' }] })).toEqual(['hub', 'a']);
   expect(joinedClusterNames(null)).toBeNull();
+});
+
+// R11-01 / R11-10: one touched read and tally for the Touched tab, the Sources map's per-cluster line and the Touched lens;
+// a per-cluster line names its unit (objects Pacto touches), never reads like the services that run there
+describe('touchedFigs (R11-01)', () => {
+  const page = { objects: [{ relation: 'managed', cluster: 'u1' }, { relation: 'observed', cluster: 'u1' }, { relation: 'observed' }], partial: '', nextCursor: '' } as never;
+  it('tallies per relation and per cluster once, the hub taking the objects with no cluster', async () => {
+    const { touchedFigs, touchedOn, touchedSaid } = await import('./sources.ts');
+    const t = touchedFigs(page);
+    expect([t.total, t.all.m, t.all.o, t.unit]).toEqual([3, 1, 2, 'object']);
+    expect(touchedOn(t, 'u1')).toEqual({ m: 1, o: 1 });
+    expect(touchedOn(t, 'hub', true)).toEqual({ m: 0, o: 1 });
+    expect(touchedOn(t, 'eu-prod'), 'a whole page: a cluster no object names holds none').toEqual({ m: 0, o: 0 });
+    expect(touchedOn(touchedFigs({ ...(page as object), partial: 'one source silent' } as never), 'eu-prod'), 'a partial page: unknown').toBeNull();
+    expect(touchedSaid({ m: 0, o: 0 })).toBe('Pacto touches no object here');
+    expect(touchedSaid({ m: 1, o: 1 })).toBe('2 objects Pacto touches: 1 managed · 1 observed');
+  });
 });

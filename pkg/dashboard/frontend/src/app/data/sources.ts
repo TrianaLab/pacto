@@ -6,6 +6,9 @@
 import { clusterRows, type ClusterRow } from './api/sources.ts';
 import { srcModel, type SrcData, type SrcInst, type SrcKind } from './api/ops.ts';
 import type { Figure } from './facts.ts';
+import { api, type BlockList } from '../../lib/api.ts';
+import { cached } from './core.ts';
+import { plural } from '../kit/kit.ts';
 
 
 // sourceFigs: every source instance Pacto reads, how many answer and the names of the ones that did not. affects: what
@@ -84,3 +87,25 @@ export const missingOn = (d: { clusters?: { member: string; state: string }[] | 
 export const isMissing = (c: { state: string }) => c.state === 'missing';
 
 // the registered facts: count.sources.fleet and count.clusters.fleet (data/figures.ts FIGURES) are these selectors' figures
+
+// touchedFigs (R11-01, R11-10): the one read of what Pacto touches (GET /api/block/list?touched=true, one page, cached per
+// snapshot), tallied per relation and per cluster once. The Touched tab's chip, the Sources map's per-cluster line and the
+// Touched lens read it, so the tab never asks twice and never counts apart. An object whose cluster the inventory could
+// not read lives on the hub (key ''); a cluster no object names holds none only when the page was read whole (whole),
+// otherwise its count is unknown. A count is of OBJECTS Pacto touches (never the services that run on a cluster).
+export type Touched = { m: number; o: number };
+export type TouchedFigs = { objects: BlockList['objects']; all: Touched; by: Record<string, Touched>; whole: boolean; partial: string; total: number; unit: 'object' };
+export function touchedFigs(p: BlockList): TouchedFigs {
+  const by: Record<string, Touched> = {}, all = { m: 0, o: 0 };
+  for (const x of p.objects ?? []) { const k = (x as { cluster?: string }).cluster || ''; const t = (by[k] ||= { m: 0, o: 0 }); if (x.relation === 'observed') { t.o++; all.o++; } else { t.m++; all.m++; } }
+  return { objects: p.objects ?? [], all, by, whole: !p.partial && !p.nextCursor, partial: p.partial ?? '', total: all.m + all.o, unit: 'object' };
+}
+export const readTouched = (): Promise<TouchedFigs> => cached('touched:list', () => api.blockList({ touched: true })).then(touchedFigs);
+// a cluster's share (the hub takes the objects with no cluster), or null when the page was not read whole and it names none
+export function touchedOn(t: TouchedFigs | null, uid: string, hub = false): Touched | null {
+  if (!t) return null;
+  const a = t.by[uid], b = hub ? t.by[''] : undefined;
+  return a || b ? { m: (a?.m ?? 0) + (b?.m ?? 0), o: (a?.o ?? 0) + (b?.o ?? 0) } : t.whole ? { m: 0, o: 0 } : null;
+}
+// the per-cluster line, with its unit: objects Pacto touches there
+export const touchedSaid = (t: Touched): string => (t.m + t.o ? `${plural(t.m + t.o, 'object')} Pacto touches: ${t.m} managed · ${t.o} observed` : 'Pacto touches no object here');
