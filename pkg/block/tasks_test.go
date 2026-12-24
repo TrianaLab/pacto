@@ -98,3 +98,22 @@ func TestEveryLevelAndGoalHasATask(t *testing.T) {
 		}
 	}
 }
+
+// TestEveryOfferingPathIsInHelp (R10-31, RC19): every path an offering's
+// binding takes (OfferingEditPaths, the MCP schema's list) is named by a task
+// recipe on both surfaces, so the help, the schema and the capabilities read
+// one record: adapters.<env>.values was in the schema and in no help.
+func TestEveryOfferingPathIsInHelp(t *testing.T) {
+	var cli, mcp strings.Builder
+	for _, task := range Tasks() {
+		cli.WriteString(task.CLI + task.Caveat + "\n")
+		mcp.WriteString(task.MCP + task.CaveatMCP + "\n")
+	}
+	for _, p := range OfferingEditPaths {
+		stem, _, _ := strings.Cut(p, ".<field>")
+		stem, _, _ = strings.Cut(stem, ".<class>")
+		if !strings.Contains(cli.String(), stem) || !strings.Contains(mcp.String(), stem) {
+			t.Errorf("%s: no task recipe names it on the CLI and over MCP", p)
+		}
+	}
+}

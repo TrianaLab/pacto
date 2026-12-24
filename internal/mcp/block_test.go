@@ -487,6 +487,17 @@ func TestBlockTestAnswersTheReport(t *testing.T) {
 	}
 }
 
+// TestBlockTestReadsKindSlashName (R10-31): the help's recipe, a block named
+// by kind/name, tests its newest published version, as pacto_block_get reads
+// it, never BlockRefNotPinned.
+func TestBlockTestReadsKindSlashName(t *testing.T) {
+	s := blockServer(t, false, &echoPlanner{}, pgBlock(t))
+	m := blockAnswer(t, blockCall(t, s, "pacto_block_test", map[string]any{"ref": "offering/postgresql"}))
+	if ref, _ := m["ref"].(map[string]any); ref["digest"] != "sha256:pg" {
+		t.Fatalf("offering/postgresql tests the pinned newest: %v", m)
+	}
+}
+
 // TestBlockPlansAreBounded: the plan store keeps the newest maxBlockPlans.
 func TestBlockPlansAreBounded(t *testing.T) {
 	s := &blockPlans{plans: map[string]block.Plan{}}

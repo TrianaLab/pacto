@@ -227,8 +227,8 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
   Offer infrastructure to teams as an offering (level 2, offering):
     pacto block plan offering/&lt;name&gt; --implements <interface ref> --set adapter=<adapter ref> --registry &lt;registry&gt;
 
-  Change an offering's adapter or platform values, by default or per environment (level 2, offering):
-    pacto block plan offering/&lt;name&gt; --set adapter=<adapter ref> --set adapterValues.<platform field>=&lt;value&gt; --set adapters.&lt;env&gt;.ref=<adapter ref> --registry &lt;registry&gt;
+  Change an offering's default adapter or platform values, per class or environment (level 2, offering):
+    pacto block plan offering/&lt;name&gt; --set adapter=<adapter ref> --set adapterValues.<platform field>=&lt;value&gt; --set adapters.&lt;env&gt;.ref=<adapter ref> --set adapters.&lt;env&gt;.values.<platform field>=&lt;value&gt; (per class: adapterByClass.&lt;class&gt;, adapters.&lt;env&gt;.classes.&lt;class&gt;) --registry &lt;registry&gt;
     Note: adapterValues set only the adapter's platform-owned fields, a default and limit for every service using the offering; its input schema lists them.
 
   Compose several offerings in one service (level 1, service):
@@ -1205,7 +1205,7 @@ Crossplane provider adapter deletes one the run left behind once it
 expires.
 
 ```
-pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest> [flags]
+pacto block test <oci://repo:version@digest> | <kind>/<name> | <kind>[/<name>] --intent <digest> [flags]
 ```
 
 **Examples:**
@@ -1213,6 +1213,9 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
 ```
   # Test a published block
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:...
+
+  # Test the newest published version of a block named by kind and name
+  pacto block test adapter/acme-xpostgres --registry ghcr.io/acme
 
   # Test a published offering and start a sandbox instance of it on a Stage
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --sandbox --stage team-a/payments-dev --class small

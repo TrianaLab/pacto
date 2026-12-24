@@ -118,7 +118,12 @@ func ViewSnapshot(ctx context.Context) *fleet.FleetSnapshot {
 // visible refuses the block ref pins when the caller's view hides it, as a
 // missing one.
 func (b *BlockMode) visible(ctx context.Context, req *mcpsdk.CallToolRequest, ref string) (block.Ref, error) {
-	r := block.ParseRef(ref)
+	// kind/name reads its newest published version, as pacto_block_get and
+	// the CLI do (R10-31: the help's pacto block test adapter/<name>)
+	r, err := b.Kernel.RefOf(ctx, b.Registry, ref)
+	if err != nil {
+		return block.Ref{}, err
+	}
 	if b.scope == nil {
 		return r, nil
 	}

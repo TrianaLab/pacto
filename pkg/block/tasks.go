@@ -122,9 +122,9 @@ func Tasks() []Task {
 			CLI:  "pacto block plan offering/<name> --implements <interface ref> --set adapter=<adapter ref> --registry <registry>",
 			MCP:  "pacto_block_plan {kind: offering, name, edit: {implements: <interface ref>, adapter: <adapter ref>}}",
 			Tool: "pacto_block_plan"},
-		{Name: "Change an offering's adapter or platform values, by default or per environment", Level: 2,
-			CLI:  "pacto block plan offering/<name> --set adapter=<adapter ref> --set adapterValues.<platform field>=<value> --set adapters.<env>.ref=<adapter ref> --registry <registry>",
-			MCP:  "pacto_block_plan {kind: offering, name, edit: {adapter: <adapter ref>, \"adapterValues.<field>\": <value>, \"adapters.<env>.ref\": <adapter ref>}}",
+		{Name: "Change an offering's default adapter or platform values, per class or environment", Level: 2,
+			CLI:  "pacto block plan offering/<name> --set adapter=<adapter ref> --set adapterValues.<platform field>=<value> --set adapters.<env>.ref=<adapter ref> --set adapters.<env>.values.<platform field>=<value> (per class: adapterByClass.<class>, adapters.<env>.classes.<class>) --registry <registry>",
+			MCP:  "pacto_block_plan {kind: offering, name, edit: {<path>: <value>}}: adapter, adapterValues.<field>, adapters.<env>.ref, adapters.<env>.values.<field>, adapterByClass.<c>, adapters.<env>.classes.<c>",
 			Tool: "pacto_block_plan", Caveat: AdapterValuesCaveat, CaveatMCP: AdapterValuesCaveatMCP},
 		{Name: "Compose several offerings in one service", Level: 1,
 			CLI:    "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"db\",\"ref\":\"<offering>\",\"values\":{...}}]' --registry <registry>",
@@ -141,11 +141,11 @@ func Tasks() []Task {
 			Tool: "pacto_block_list", Goals: []string{"UC-INTERFACES"}, Caveat: ConformanceCaveat, CaveatMCP: ConformanceCaveatMCP},
 		{Name: "Define an interface", Level: 3,
 			CLI:  "pacto block plan interface/<name> --start scratch --set interface.category=<category> --set interface.family=<family> --set 'interface.outputs={\"keys\":[\"<key>\"]}' --set 'interface.conditions=[\"Ready\"]' --set 'interface.creates=[{\"group\":\"<api group>\"}]' --registry <registry>",
-			MCP:  "pacto_block_plan {kind: interface, name, start: {scratch: {}}, edit: {\"interface.category\", \"interface.family\", \"interface.outputs\": {keys}, \"interface.conditions\": [Ready], \"interface.creates\": [{group}]}}; a new interface needs each of them",
+			MCP:  "pacto_block_plan {kind: interface, name, start: {scratch: {}}, edit: {\"interface.category\", \"interface.family\", \"interface.outputs\": {keys}, \"interface.conditions\": [Ready], \"interface.creates\": [{group}]}}, all required",
 			Tool: "pacto_block_plan"},
 		{Name: "Add a field teams fill to an interface, with its default", Level: 3,
 			CLI:  "pacto block plan interface/<name> --set 'core.properties.<field>={\"type\":\"integer\",\"default\":<value>,\"x-pacto-tier\":\"tunable\"}' --registry <registry>",
-			MCP:  "pacto_block_plan {kind: interface, name, edit: {\"core.properties.<field>\": {type, default, \"x-pacto-tier\": tunable or contract}}}; a field needs a default or a core.required entry",
+			MCP:  "pacto_block_plan {kind: interface, name, edit: {\"core.properties.<field>\": {type, default, \"x-pacto-tier\": tunable or contract}}}, with a default or core.required",
 			Tool: "pacto_block_plan"},
 		{Name: "Change or add an adapter", Level: 4,
 			CLI:  "pacto block plan adapter/<name> --start scratch --implements <interface ref> --registry <registry>",
@@ -199,7 +199,7 @@ const (
 // restore overwrites what the data box holds now, so a person approves it.
 const (
 	RestoreCaveat    = "a restore is --type restore with --restore-snapshot <snapshot>; a person approves it, and --restore-target-namespace <namespace> restores beside the data"
-	RestoreCaveatMCP = "a restore is type: restore with restore_snapshot; a person approves it, and restore_target_namespace restores beside the data"
+	RestoreCaveatMCP = "type: restore with restore_snapshot; a person approves it; restore_target_namespace restores beside the data"
 )
 
 // BreakGlassCaveat is the break-glass task's caveat: elevation is never an
