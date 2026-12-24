@@ -1,5 +1,6 @@
 // A delivery decision's page and a Stage's page (#600 M8), apart from delivery.ts so the first load carries neither: only
 // the Delivery views that draw them import this module.
+import { holdSaid, stepHold } from '../ax/gates.ts';
 import { canChange } from '../../../lib/session.svelte.ts';
 import { compareHref } from '../../kit/doors.ts';
 import { actorWord } from '../../../lib/format.ts';
@@ -35,6 +36,8 @@ const REFUSAL: Record<string, string> = {
   NotYourTeam: 'Only a person in one of the teams it is asked of may decide it.', FreshLoginRequired: 'Sign in again to decide: the Stage asks for a fresh login.',
   NoApprovalRights: 'You may not create approvals in this namespace.', PolicyUnknown: 'Pacto could not read the published identity policy, so it offers no decision.',
   DecisionsNotServed: 'This session may not decide.',
+  // R10-03 (lane ax): the step's hold (delivery_step.go), the one rule every decision list and the Stage header read
+  StagePaused: 'Nobody decides it while its Stage is paused: nothing applies there until Pacto reads the Stage again.',
 };
 // where to find an operation named by the address: an inbox row, a moving change or a Stage held on it ("ns/name" as is)
 export function locate(id: string, env: Env, inbox: DeliveryInbox | null): { ns: string; name: string } | null {
@@ -135,7 +138,10 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const teams = teamsOf(owners, q), agentAsked = s.actorClass === 'agent' || !!op.spec.onBehalfOf;
   const rule = approvalLine(teams, { agent: agentAsked, asker: refusal === 'OwnChange' ? 'you' : actorWord(op.spec.actor.user) });
   const rd = (A.explanation?.verdicts ?? plan?.verdicts ?? []).find((v) => v.gate === 'pacto.readiness' && v.result === 'Fail')?.citation;
-  const waits = !waiting ? '' : rd?.score != null && rd.minScore != null ? `Waiting because readiness is ${rd.score} and ${where0} requires ${rd.minScore}.`
+  // R10-03: a paused step says its pause first, the sentence the Stage page says it in (data/ax/gates.ts holdSaid)
+  const hold = (A as { hold?: { kind: 'paused' | 'frozen'; why?: string } }).hold;
+  const holdLine = waiting && hold ? holdSaid(stepHold({ paused: hold.kind === 'paused' ? hold.why || 'the promoter is paused' : null, frozen: hold.kind === 'frozen', frozenWhy: hold.why }), where0) : '';
+  const waits = !waiting ? '' : holdLine ? holdLine : rd?.score != null && rd.minScore != null ? `Waiting because readiness is ${rd.score} and ${where0} requires ${rd.minScore}.`
     : fail ? `Waiting because a gate does not pass. ${fail.text}.${fail.remedy ? ` ${fail.remedy}.` : ''}`
     : mayDecide ? `Waiting for you because ${/did not raise|\bagent\b/i.test(q) ? 'an agent raised it and ' : ''}${where0} needs a person${owners.length ? ` from team ${owners.join(', ')}` : ''} to approve.`
     : `Waiting until ${rule}.`;
@@ -153,7 +159,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   if (dd === 'approved' || dd === 'rejected') { acts.length = 0; }
   return {
     ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st, status: dd ? `${sendingSaid(({ approved: 'approve', rejected: 'hold', withdrawn: 'withdraw' } as Record<string, string>)[dd])}.` : status, waits: dd ? '' : waits, why: dd ? `${what}: ${sendingSaid(({ approved: 'approve', rejected: 'hold', withdrawn: 'withdraw' } as Record<string, string>)[dd]).replace(/^Y/, 'y')}` : waiting ? `${what} waits for ${mayDecide ? 'your approval' : 'a person to approve it'} to move into ${where0}` : st === 'done' && d2 ? `${svc} ${d2.past.replace(/ of$/, '')} in ${where0}` : st === 'done' ? `${ver || svc} runs in ${where0}` : gone ? `${what} was withdrawn: it stays out of ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : movingSaid, where,
-    plan: !waiting ? [] : [raise ? `${svc} promotes into ${where0} with no person once its gates pass` : oneOff ? `${title} runs once ${rule}` : `${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(raise && q ? [prose(q)] : []), ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])],
+    plan: !waiting ? [] : [...(holdLine ? [holdLine.replace(/\.$/, '')] : []), raise ? `${svc} promotes into ${where0} with no person once its gates pass` : oneOff ? `${title} runs once ${rule}` : `${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(raise && q ? [prose(q)] : []), ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])],
     impact: raise ? `Future ${where0} promotions of ${svc} run without a person after verification.` : oneOff ? `${title}${target ? ` acts on ${target}` : ''}; no version moves, so its consumers keep calling the version that runs.` : cw.impact,
     facts, checks, ...(gates.length ? { count: checkCount(gates) } : {}), whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: gone, op, ...(waiting && !mayDecide && !raise ? { asked: { teams, line: rule, me: refusal === 'OwnChange' ? op.spec.actor.user : '' } } : {}),
     ...(/\/promote$/.test(type) ? { move: { namespace: ns, name, service: svc, stage, to: plan?.to || s.pointer?.after || op.spec.params?.to, from: plan?.from || s.pointer?.before || op.spec.params?.from, toVersion: ver, fromVersion: from || undefined } } : {}),

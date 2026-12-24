@@ -74,6 +74,7 @@ func (s *Server) deliveryInflight(ctx context.Context, in *inflightInput) (*infl
 	}
 	// The held changes the caller's inbox lists (errored ones are not asked).
 	need, _, unchecked := inboxQueues(ctx, ops, "", nil, caller, f.access(stages))
+	need = decidable(ctx, api, &l, need, delivery.StagesByName(stages))
 	out := &inflightOutput{}
 	b := &out.Body
 	b.Listing, b.Showing, b.NeedYou = uncheckedPartial(l, caller, unchecked), sh, len(need)
@@ -88,6 +89,14 @@ func (s *Server) deliveryInflight(ctx context.Context, in *inflightInput) (*infl
 	b.Decisions = inflightDecisions(newestFirst(gated, func(o delivery.OperationObject) string {
 		return strconv.Itoa(b2n(inNeed(need, inboxItem(o)))) + o.Status.Times.Held
 	}), byStage, need)
+	items := make([]InboxItem, len(b.Decisions))
+	for i := range b.Decisions {
+		items[i] = b.Decisions[i].InboxItem
+	}
+	holdItems(ctx, api, &b.Listing, items, byStage)
+	for i := range b.Decisions {
+		b.Decisions[i].InboxItem = items[i] // need left out a held step's change, so MayDecide is false there
+	}
 	return out, nil
 }
 

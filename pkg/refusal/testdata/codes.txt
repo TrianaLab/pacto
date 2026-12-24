@@ -209,6 +209,7 @@ PointerBusy
 LevelMoved
 ProvisionFromMoved
 StageFrozen
+StagePaused
 InvalidDigest
 FailedDigest
 UnboundRollback

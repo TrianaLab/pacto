@@ -244,6 +244,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `LevelMoved` | Pacto checked the Stage's level and it changed since the plan | `pacto delivery plan --service <service> --environment <environment> --to <digest>` | `pacto_delivery_operation_plan` |
 | `ProvisionFromMoved` | Pacto checked the last provision the Stage handed off and it is not the one the plan started from | `pacto delivery plan --service <service> --environment <environment> --to <digest>` | `pacto_delivery_operation_plan` |
 | `StageFrozen` | Pacto checked the Stage and it is frozen | `pacto delivery status <stage>` | `pacto_delivery_status` |
+| `StagePaused` | Pacto checked the Stage and its promoter is paused for it (down, degraded or unable to watch its applier), so nothing applies there and no decision counts until it reads the Stage again | `pacto delivery status <stage>` | `pacto_delivery_status` |
 | `InvalidDigest` | Pacto checked the digest and it is no OCI manifest digest | pass a sha256 manifest digest | `pacto_delivery_operation_plan` |
 | `FailedDigest` | Pacto checked the target digest and it failed on this Stage recently, so it is never promoted again | publish a fixed version and plan it | `pacto_delivery_operation_plan` |
 | `UnboundRollback` | Pacto checked the rollback against the operation it undoes and they do not match | `pacto delivery undo <operation>` | `pacto_delivery_undo_plan` |

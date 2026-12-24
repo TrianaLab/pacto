@@ -223,6 +223,9 @@ type InboxItem struct {
 	// changes first, then the newest.
 	Actor string `json:"actor,omitempty" doc:"Who proposed the operation, as the apiserver named them"`
 	Since string `json:"since,omitempty" doc:"When the operation started waiting: held, else admitted, else created (RFC 3339)"`
+	// Hold is what holds the step apart from its gates (stepHold): while it
+	// holds, the change offers no decision anywhere.
+	Hold *StepHold `json:"hold,omitempty" doc:"What holds the step into the Stage apart from its gates: paused or frozen. While it holds, no surface offers Approve"`
 }
 
 func inboxItem(o delivery.OperationObject) InboxItem {
@@ -327,6 +330,7 @@ func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutpu
 	byStage := delivery.StagesByName(stages)
 	access := f.access(stages)
 	held, errored, unchecked := inboxQueues(ctx, ops, in.Q, frozen, caller, access)
+	held = decidable(ctx, api, &l, held, byStage)
 	f.readOnlyItems(held)
 	f.readOnlyItems(errored)
 	out := &inboxOutput{}
@@ -761,8 +765,8 @@ func environmentRowOf(st delivery.StageObject, held map[string]int, paused map[s
 // when they were recorded, held for this cluster's heartbeat threshold.
 func pausesOf(ctx context.Context, api DeliveryAPI, l *Listing, stages []delivery.StageObject) map[string]*delivery.Paused {
 	renew, duration, err := api.Heartbeat(ctx)
-	if err != nil {
-		l.Unreadable = append(l.Unreadable, "the promoter heartbeat (lease "+delivery.HeartbeatLease+"): "+refusal.Cause(ctx, err))
+	if msg := "the promoter heartbeat (lease " + delivery.HeartbeatLease + "): "; err != nil && !slices.ContainsFunc(l.Unreadable, func(u string) bool { return strings.HasPrefix(u, msg) }) {
+		l.Unreadable = append(l.Unreadable, msg+refusal.Cause(ctx, err))
 		l.Completeness = "partial"
 	}
 	names := map[string]string{}
