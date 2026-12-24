@@ -981,18 +981,23 @@ func (k *Kernel) accountNotes(ctx context.Context, b producer.Binding, reqs []Re
 		// With none bound the note names the listing that finds them, never
 		// a producer/<name> no list supplies (unified audit R6-37).
 		reg := cmp.Or(registry, refusal.RegistryPlaceholder)
-		regJSON, _ := json.Marshal(reg) // a string always encodes
 		// the registry is filled in Next as in Command, one step on both (unified audit R9-32)
 		n := Note{Code: e.Code, Path: "allowedAccounts", Next: strings.ReplaceAll(e.Next, refusal.RegistryPlaceholder, reg), Message: e.Meaning,
-			Command: "pacto block list --kind producer --registry " + reg, MCP: `pacto_block_list {"kind":"producer","registry":` + string(regJSON) + `}`}
+			Command: "pacto block list --kind producer --registry " + reg, MCP: refusal.MCPCall("pacto_block_list", struct {
+				Kind     string `json:"kind"`
+				Registry string `json:"registry"`
+			}{"producer", reg})}
 		if len(producers) > 0 {
 			name := producers[0].Name
 			if r := producers[0].Ref; r != "" {
 				name = path.Base(ParseRef(r).Repo)
 			}
-			ref, _ := json.Marshal("producer/" + name)
 			n.Command = "pacto block get producer/" + name + " --detail install --registry " + reg
-			n.MCP = `pacto_block_get {"ref":` + string(ref) + `,"detail":"install","registry":` + string(regJSON) + `}`
+			n.MCP = refusal.MCPCall("pacto_block_get", struct {
+				Ref      string `json:"ref"`
+				Detail   string `json:"detail"`
+				Registry string `json:"registry"`
+			}{"producer/" + name, "install", reg})
 			n.Next = strings.Replace(n.Next, "pacto block get producer/<name> --detail install --registry "+reg, n.Command, 1)
 		} else {
 			n.Message += "; the binding names no producer"

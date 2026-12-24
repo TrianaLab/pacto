@@ -301,10 +301,20 @@ func (s *Server) readStats(ctx context.Context, window string, sc statsScopeInpu
 		}
 		r.scope.OperationVisible, r.scope.Clusters = access.Visible, access.Clusters
 	}
+	if err := s.narrowStats(ctx, r, sc); err != nil {
+		return nil, err
+	}
+	r.prep = stats.Prepare(r.set, r.scope, r.now)
+	return r, nil
+}
+
+// narrowStats narrows the records read to the page's scope (its audience)
+// and services, joining the backup runs of those services' data boxes.
+func (s *Server) narrowStats(ctx context.Context, r *statsRead, sc statsScopeInput) error {
 	if sc.Scope != "" && r.view != nil {
 		aud, vs, lim, err := s.scopeOf(ctx, r.view, sc.Scope, sc.Teams)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		r.vs, r.scopeLim = vs, lim
 		if aud != nil {
@@ -317,8 +327,7 @@ func (s *Server) readStats(ctx context.Context, window string, sc statsScopeInpu
 			r.set.Entries = append(r.set.Entries[:len(r.set.Entries):len(r.set.Entries)], s.joinBackupRuns(ctx, r.view, sc.Services, r.set.Entries)...)
 		}
 	}
-	r.prep = stats.Prepare(r.set, r.scope, r.now)
-	return r, nil
+	return nil
 }
 
 // joinBackupRuns is R9-02 (RC13, fact metric.backups): the backup runs of

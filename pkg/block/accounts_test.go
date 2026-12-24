@@ -17,6 +17,21 @@ import (
 // environment; one that keeps every account says nothing; no account read
 // is ACCOUNTS_UNCHECKED.
 func TestAccountNotes(t *testing.T) {
+	k := accountsKernel()
+	reqs := []Requirement{{Kind: RequirementProducer, Name: "production", Ref: "reg.io/acme/producers/provider-aws:1.0.0@sha256:p", Environments: []string{"production"}}}
+	notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"123456789012"}}, reqs, "reg.io/acme")
+	if len(notes) != 1 || notes[0].Code != refusal.AccountExcluded || !strings.Contains(notes[0].Message, "210987654321") ||
+		!strings.Contains(notes[0].Message, "eu-prod") || !strings.Contains(notes[0].Message, "production") {
+		t.Fatalf("%+v", notes)
+	}
+	if notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"123456789012", "210987654321"}}, reqs, "reg.io/acme"); len(notes) != 0 {
+		t.Fatalf("every account kept: %+v", notes)
+	}
+}
+
+// accountsKernel is a kernel whose registry holds provider-aws, running as
+// one account on hub-eu-west and another on eu-prod.
+func accountsKernel() *Kernel {
 	doc := []byte(`kind: Producer
 name: provider-aws
 version: 1.0.0
@@ -29,16 +44,13 @@ spec:
 `)
 	reg := (&fakeRegistry{}).add(Block{Ref: Ref{Repo: "reg.io/acme/producers/provider-aws", Digest: "sha256:p"}, Kind: KindProducer, Name: "provider-aws",
 		Files: map[string][]byte{producer.File: doc}})
-	k := NewKernel(Options{Registry: reg})
-	reqs := []Requirement{{Kind: RequirementProducer, Name: "production", Ref: "reg.io/acme/producers/provider-aws:1.0.0@sha256:p", Environments: []string{"production"}}}
-	notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"123456789012"}}, reqs, "reg.io/acme")
-	if len(notes) != 1 || notes[0].Code != refusal.AccountExcluded || !strings.Contains(notes[0].Message, "210987654321") ||
-		!strings.Contains(notes[0].Message, "eu-prod") || !strings.Contains(notes[0].Message, "production") {
-		t.Fatalf("%+v", notes)
-	}
-	if notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"123456789012", "210987654321"}}, reqs, "reg.io/acme"); len(notes) != 0 {
-		t.Fatalf("every account kept: %+v", notes)
-	}
+	return NewKernel(Options{Registry: reg})
+}
+
+// TestAccountNotesUnchecked: no producer identity read is ACCOUNTS_UNCHECKED,
+// its command naming the listing or the producer to read, on CLI and MCP.
+func TestAccountNotesUnchecked(t *testing.T) {
+	k := accountsKernel()
 	if notes := k.accountNotes(t.Context(), producer.Binding{AllowedAccounts: []string{"1"}}, nil, "reg.io/acme"); len(notes) != 1 || notes[0].Code != refusal.AccountsUnchecked ||
 		notes[0].Command != "pacto block list --kind producer --registry reg.io/acme" || !strings.Contains(notes[0].Next, "list the producers with pacto block list --kind producer") { // a listing supplies the names (R6-37)
 		t.Fatalf("none read: %+v", notes)
