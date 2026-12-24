@@ -113,9 +113,9 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /** The edits that change something, as [key, was, now]. */
 export function changes(current: Values, fields: Field[], edits: Values): [string, unknown, unknown][] {
-  const byKey = new Map(fields.map((f) => [f.key, f]));
+  const byK = new Map(fields.map((f) => [f.key, f]));
   return Object.entries(edits).flatMap(([k, now]) => {
-    const f = byKey.get(k);
+    const f = byK.get(k);
     const was = f ? valueOf(current, f) : getPath(current, k);
     return same(was, now) ? [] : [[k, was, now] as [string, unknown, unknown]];
   });

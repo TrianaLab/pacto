@@ -1,7 +1,8 @@
 <script lang="ts">
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { figAttrs } from '../../data/figures.ts';
-  import { rungFigs, ladderChanges, waitingAt, waitingOnStep } from '../../data/delivery.ts';
+  import { rungFigs, waitingAt, waitingOnStep } from '../../data/delivery.ts';
+  import { heldFigure } from '../../data/facts.registry.ts';
   // lmMap() with a ladder order: the metro map in live mode. A station holds its targets as dots, the changes
   // verifying there and the changes parked at the gate into it. Each ladder's marker on a step sits on its own line and holds
   // that ladder's gates there (more than MT_GFIT fold into one "N gates" chip) and how many of its changes wait; a step shared
@@ -44,5 +45,5 @@
 
 <MetroCore G={{ rungs: X.rungs, lads: X.ladders }} {F} mode="live" root="All environments" top={12} gapY={46} {estH}
   stationCls={(r) => ` lm-n${r.source === 'inferred' ? ' inf' : ''}`} stationAttrs={(r) => ({ 'data-env': r.id, role: 'group', 'aria-labelledby': `lmn-${r.id}` })}
-  {station} {marker} {card} legendMeta={(l) => plural(ladderChanges(X.toks, l.id), 'change')}
+  {station} {marker} {card} legendMeta={(l) => plural(heldFigure('ladder.changes', X.toks.filter((t) => t.lad === l.id)).total, 'change')}
   listMeta={(r) => `${factSaid(fact('delivery.envChanges', { object: r.id }, 0))} · ${factSaid(fact('delivery.targets', { object: r.id }, 0))}`} />

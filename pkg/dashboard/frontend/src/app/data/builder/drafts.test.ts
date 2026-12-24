@@ -2,7 +2,7 @@
 // pending count of a page says how many of all it lists. R8-36: a withdrawal of your own draft never says "its author".
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as store from '../draftStore.ts';
-import { EDIT_AT, localAt, pendingAt } from './drafts.ts';
+import { EDIT_AT, localAt, pendingAt, draftObject, listsOn } from './drafts.ts';
 import { withdrawnSaid } from '../draftWords.ts';
 
 beforeEach(() => localStorage.clear());
@@ -25,10 +25,22 @@ describe('drafts not sent yet are listed on their object (R8-06)', () => {
     store.sent('canvas', 'cv1', 'p1');
     expect(localAt({ kind: 'service', name: 'orders' })).toEqual([]);
   });
-  it('a page listing some of the pending drafts says how many of all (two Settings tabs never both say 1)', () => {
+  it('a page lists its own drafts and names the rest elsewhere (two Settings tabs never both list one draft)', () => {
     const l = { drafts: [{ id: 'a', kind: 'settings', name: 'x' }, { id: 'b', kind: 'agent-access', name: 'y' }] } as never;
-    expect(pendingAt(l, { page: '#/settings' })).toMatchObject({ total: 1, all: 2 });
-    expect(pendingAt(l, { page: '#/settings/agents' })).toMatchObject({ total: 1, all: 2 });
+    for (const page of ['#/settings', '#/settings/agents']) {
+      const at = pendingAt(l, { page })!;
+      expect([at.rows.length, at.elsewhere.length]).toEqual([1, 1]);
+    }
+  });
+  // the page's figure is the served drafts.pending over draftObject(w): the server's draftIn (pkg/facts) selects exactly the
+  // drafts listsOn lists, for every kind and page (a transcription of draftIn's three forms, checked against the Go tests'
+  // cases in pkg/facts TestDraftIn)
+  it('draftObject names the drafts listsOn lists, on every page', () => {
+    const draftIn = (d: { kind: string; name?: string }, o: string) => (o.includes('/') ? `${d.kind}/${d.name}` === o : o.startsWith('!') ? !d.name || !o.slice(1).split(',').includes(d.kind) : o.split(',').includes(d.kind));
+    const kinds = ['service', 'offering', 'golden-path', 'interface', 'adapter', 'settings', 'agent-access', 'source', 'gate', 'ladder', 'placement'];
+    const ds = kinds.flatMap((kind) => [{ kind, name: 'x' }]);
+    for (const w of [{ build: true }, { page: '#/settings' }, { page: '#/settings/agents' }, { page: '#/sources' }, ...ds.map((d) => ({ kind: d.kind, name: d.name }))])
+      for (const d of ds) expect(draftIn(d, draftObject(w)), `${JSON.stringify(w)} ${d.kind}`).toBe(listsOn(d, w));
   });
 });
 describe('withdrawing a draft names its author per person (R8-36)', () => {

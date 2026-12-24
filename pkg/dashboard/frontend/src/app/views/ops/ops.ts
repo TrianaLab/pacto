@@ -74,9 +74,8 @@ export function audFile(p: URLSearchParams, ext: string, now = new Date()): stri
 }
 
 // ── Data sources ── (the model lives with its read, so the frame's sidebar count reads it without a view)
-export { SRC_GROUPS, srcModel, srcConnected, type SrcInst, type SrcKind } from '../../data/ax/reads.ts';
+export { SRC_GROUPS, srcModel, type SrcInst, type SrcKind } from '../../data/ax/reads.ts';
 
-export { srcAgg, srcTitle } from '../../data/facts.registry.ts';
 // srcSt(): one instance's state in words.
 export const srcSt = (s: SrcInst['st'], miss?: string): [string, string] => (s === 'ok' ? ['ok', 'connected'] : s === 'partial' ? ['warn', `partial${miss ? ': ' + miss : ''}`] : s === 'found' ? ['unknown', 'found, not connected'] : s === 'unknown' ? ['unknown', `Unknown: unreachable, as of its last read${miss ? ' (' + miss + ')' : ''}`] : ['unknown', 'not connected']);
 // One source of the snapshot by id (the meta's list, else the Kubernetes sources Pacto could not read), the detected

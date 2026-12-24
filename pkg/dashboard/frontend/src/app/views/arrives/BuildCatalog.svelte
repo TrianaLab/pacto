@@ -14,10 +14,9 @@
   import ImportCanonical from './ImportCanonical.svelte';
   import MapReview from './MapReview.svelte';
   import CanonEdit from './CanonEdit.svelte';
-  import { plural } from '../../kit/kit.ts';
   import { doorOf, INSTALL_PRODUCER } from '../../kit/vocab.ts';
   import { cfHref, cfAcceptHref, STARTER_SRC, STARTER_LABEL, fromStarter, readMap,  type PlatformMap } from '../../data/builder/reads.ts';
-  import { catalogParts } from '../../data/builder/catalog.ts';
+  import { catalogParts, waitingOf } from '../../data/builder/catalog.ts';
   import { foundSaid } from '../../data/flows/found.ts';
   import { readPending } from '../../data/builder/drafts.ts';
   import { fact, heldFigure, factN, factSaid } from '../../data/facts.registry.ts';
@@ -34,11 +33,17 @@
   let drafts = $state<Awaited<ReturnType<typeof readPending>>>(null);
   void readPending().then((l) => (drafts = l));
   const parts = $derived(catalogParts(cat, drafts));
-  const offered = $derived(parts?.offered.rows ?? []);
-  const found = $derived(parts?.found.rows ?? []);
-  const golden = $derived(parts?.golden.rows ?? []);
-  const foundGp = $derived(parts?.foundGp.rows ?? []);
-  const starters = $derived(parts?.starters.rows ?? []);
+  const offered = $derived(parts?.offered ?? []);
+  const found = $derived(parts?.found ?? []);
+  const golden = $derived(parts?.golden ?? []);
+  const foundGp = $derived(parts?.foundGp ?? []);
+  const starters = $derived(parts?.starters ?? []);
+  const ST = $derived(heldFigure('catalog.starters', starters));
+  // RC46: what waits for review is the served drafts.pending of the kind: its rows are the list, its total the figure
+  const DOff = $derived(fact('drafts.pending', { object: 'offering' })), DGp = $derived(fact('drafts.pending', { object: 'golden-path' }));
+  const GF = $derived(fact('catalog.golden'));
+  const waits = (F: typeof DOff, kind: 'offering' | 'golden-path') => { const why = waitingOf(drafts, kind); return F?.known ? (F.rows ?? []).map((r) => { const n = r.split(' ').slice(2).join(' '); return { n, why: why.get(n) ?? 'waits for review' }; }) : []; };
+  const pending = $derived(waits(DOff, 'offering')), pendingGp = $derived(waits(DGp, 'golden-path'));
   const ifs = $derived(heldFigure('catalog.interfaces', ifaces ?? []));
   // the producers section loads with the page's first paint, drawn once its code arrived (no raw {#await} in markup)
   let Producers = $state<Component | null>(null);
@@ -71,17 +76,17 @@
 {:else}
   {@const OF = offeringFacts()}<section class="sec" aria-labelledby="bk-of"><h2 id="bk-of" class="h4">Offerings <span class="more" {...figAttrs('offerings.declared')}>{factN(OF.declared)}</span></h2><p class="more" data-off-counts {...figAttrs('offerings.requestable')}>{OF.declared?.known && OF.requestable?.known ? offeringCountSaid({ all: OF.declared.total, mine: OF.requestable.total }, false) : '…'}</p>
     <ul class="cards bk-offs" aria-label="Offerings">{#each offered as o (o.key)}<li class="card bk-off" data-bk-off={o.n}><a href="#/build/offer/{encodeURIComponent(o.n)}"><b>{o.n}</b></a><span class="more">{fromStarter(o) ? `from the ${STARTER_LABEL}` : o.summary || o.src || `published by ${o.pub || 'your platform team'}`}</span><span {...figAttrs('offering.consumers', o.n)} class="more">Used by {factSaid(fact('offering.consumers', { object: o.n }, 0))}</span></li>{:else}<li><Empty title="No offering yet" why="Teams find what the platform offers here." act={{ label: 'Offer to teams', href: cfHref('offer', 1) }} /></li>{/each}</ul>
-    {#if parts?.pending.total}<h3 class="h4 more" id="bk-wait">Waiting for review <span class="more" {...figAttrs('offerings.pending', 'offerings')}>{parts.pending.total}</span></h3><ul class="rows" aria-labelledby="bk-wait">{#each parts.pending.rows as w (w.n)}<li data-bk-waiting={w.n}><a class="t1" href="#/build/offer/{encodeURIComponent(w.n)}">{w.n}</a><span class="s more">proposed, not published: it {w.why}</span></li>{/each}</ul>{/if}
-    {#if parts && parts.offered.total > parts.offered.rows.length}<p class="more"><a href="#/offerings">All {plural(cat.offTotal, 'offering')}</a></p>{/if}</section>
-  <section class="sec" id="golden" aria-labelledby="bk-gp"><h2 id="bk-gp" class="h4">Golden paths <span class="more" {...figAttrs('catalog.golden')}>{parts?.golden.total}</span></h2><p class="more" data-gp-is>{GP_IS}</p>
+    {#if pending.length}<h3 class="h4 more" id="bk-wait">Waiting for review <span class="more" {...figAttrs('drafts.pending', 'offering')}>{factN(DOff)}</span></h3><ul class="rows" aria-labelledby="bk-wait">{#each pending as w (w.n)}<li data-bk-waiting={w.n}><a class="t1" href="#/build/offer/{encodeURIComponent(w.n)}">{w.n}</a><span class="s more">proposed, not published: it {w.why}</span></li>{/each}</ul>{/if}
+    {#if OF.declared?.known && OF.declared.total > offered.length}<p class="more" {...figAttrs('offerings.declared')}><a href="#/offerings">All {factSaid(OF.declared)}</a></p>{/if}</section>
+  <section class="sec" id="golden" aria-labelledby="bk-gp"><h2 id="bk-gp" class="h4">Golden paths <span class="more" {...figAttrs('catalog.golden')}>{factN(GF)}</span></h2><p class="more" data-gp-is>{GP_IS}</p>
     <ul class="cards bk-gps" aria-label="Golden paths">{#each golden as g (g.key)}{@const B = bundled(g.n)}<li class="card bk-gp" data-bk-gp={g.n}><a href={`#/build/golden-paths/${encodeURIComponent(g.n)}`}><b>{g.n}</b></a>
       <ul class="pe-chips" aria-label="What it bundles">{#each B ?? [] as b (b.dep)}<li class="pe-chip"><a class="apv" href="#/build/offer/{encodeURIComponent(b.offering)}">{b.offering}</a></li>{/each}</ul>{#if B === null}<span class="more">what it bundles is unknown</span>{:else if B && !B.length}<span class="more">bundles nothing yet</span>{/if}</li>{:else}<li><Empty title="No golden path yet" why="A golden path starts new services from blocks you combined." act={{ label: 'Save as a golden path', href: cfHref('golden-path', 1) }} /></li>{/each}</ul>
     <!-- R9-09 (RC03): a golden path proposed waits here, as an offering does, from the one drafts read -->
-    {#if parts?.pendingGp.total}<h3 class="h4 more" id="bk-wait-gp">Waiting for review <span class="more" {...figAttrs('offerings.pending', 'golden paths')}>{parts.pendingGp.total}</span></h3><ul class="rows" aria-labelledby="bk-wait-gp">{#each parts.pendingGp.rows as w (w.n)}<li data-bk-waiting-gp={w.n}><a class="t1" href={hrefFor(`/build/golden-paths/${encodeURIComponent(w.n)}`)}>{w.n}</a><span class="s more">proposed, not published: it {w.why}</span></li>{/each}</ul>{/if}</section>
+    {#if pendingGp.length}<h3 class="h4 more" id="bk-wait-gp">Waiting for review <span class="more" {...figAttrs('drafts.pending', 'golden-path')}>{factN(DGp)}</span></h3><ul class="rows" aria-labelledby="bk-wait-gp">{#each pendingGp as w (w.n)}<li data-bk-waiting-gp={w.n}><a class="t1" href={hrefFor(`/build/golden-paths/${encodeURIComponent(w.n)}`)}>{w.n}</a><span class="s more">proposed, not published: it {w.why}</span></li>{/each}</ul>{/if}</section>
   <section class="sec" id="bring-in" aria-labelledby="bk-bi"><h2 id="bk-bi" class="h4">Bring in what you already run</h2>
-    <h3 class="h4 more">Not offered yet</h3><ul class="rows">{#each found as o (o.key)}<li class="inf" data-bk-found={o.n}><span class="t1">{o.n}</span><span class="s more">{foundSaid(o)}</span><span class="r"><a class="btn sm" href={cfAcceptHref('offer', o.n)} data-bk-accept={o.n}>{FOUND_VERB.offering}</a></span></li>{/each}{#each foundGp as g (g.key)}<li class="inf" data-bk-gp-found={g.n}><span class="t1"><a href={`#/build/golden-paths/${encodeURIComponent(g.n)}`}>{g.n}</a></span><span class="s more">a template found in {g.pub || 'a catalog'}</span>{#if g.acceptable}<span class="r"><a class="btn sm" href={cfAcceptHref('golden-path', g.n)}>{FOUND_VERB['golden path']}</a></span>{/if}</li>{/each}{#if !parts?.found.total && !parts?.foundGp.total}<li class="more">Pacto found nothing running that nobody offers.</li>{/if}</ul>
+    <h3 class="h4 more">Not offered yet</h3><ul class="rows">{#each found as o (o.key)}<li class="inf" data-bk-found={o.n}><span class="t1">{o.n}</span><span class="s more">{foundSaid(o)}</span><span class="r"><a class="btn sm" href={cfAcceptHref('offer', o.n)} data-bk-accept={o.n}>{FOUND_VERB.offering}</a></span></li>{/each}{#each foundGp as g (g.key)}<li class="inf" data-bk-gp-found={g.n}><span class="t1"><a href={`#/build/golden-paths/${encodeURIComponent(g.n)}`}>{g.n}</a></span><span class="s more">a template found in {g.pub || 'a catalog'}</span>{#if g.acceptable}<span class="r"><a class="btn sm" href={cfAcceptHref('golden-path', g.n)}>{FOUND_VERB['golden path']}</a></span>{/if}</li>{/each}{#if !found.length && !foundGp.length}<li class="more">Pacto found nothing running that nobody offers.</li>{/if}</ul>
     <!-- cold test 17 M9: no empty fold; a starter catalog with nothing left to offer says so in one line -->
-    {#if !parts?.starters.total}<p class="more" data-bk-starters-done>Every offering in the {STARTER_LABEL} is offered already.</p>{:else}<details class="md"><summary>Starter catalog <span {...figAttrs('catalog.starters')} class="more">{parts.starters.total}</span></summary><ul class="rows">{#each starters as x (x.name)}<li data-bk-starter={x.name}><span class="t1">{x.name} {x.version}</span><span class="s more">{STARTER_SRC[x.name] ?? 'in the starter catalog Pacto ships'}</span><span class="r"><a class="btn sm" href="{cfHref('offer', 1)}&use={encodeURIComponent(x.name)}">Start from it</a></span></li>{:else}{/each}</ul></details>{/if}</section>
+    {#if !ST.total}<p class="more" data-bk-starters-done>Every offering in the {STARTER_LABEL} is offered already.</p>{:else}<details class="md"><summary>Starter catalog <span {...figAttrs('catalog.starters')} class="more">{ST.total}</span></summary><ul class="rows">{#each starters as x (x.name)}<li data-bk-starter={x.name}><span class="t1">{x.name} {x.version}</span><span class="s more">{STARTER_SRC[x.name] ?? 'in the starter catalog Pacto ships'}</span><span class="r"><a class="btn sm" href="{cfHref('offer', 1)}&use={encodeURIComponent(x.name)}">Start from it</a></span></li>{:else}{/each}</ul></details>{/if}</section>
   <section class="sec" id="add-ref" aria-labelledby="bk-ar"><h2 id="bk-ar" class="h4">Add to the catalog from a reference</h2>
     <p class="more">Paste where another installation published it. Pacto copies it into your registry by digest and checks who signed it.</p>
       <ul class="rows">{#each REFS as [k, t, w] (k)}<li data-bk-ref-kind={k} data-bk-focus={imp === k ? '1' : undefined}><span class="t1">{t}</span><span class="s more">{w}</span><span class="r" data-bk-import={k}>{#if k === 'catalog'}<ImportCatalog />{:else if k === 'producer'}<a class="btn" href={INSTALL_PRODUCER}>Install a producer</a>{:else}<ImportCanonical kind={k as 'interface' | 'adapter'} />{/if}</span></li>{/each}</ul></section>

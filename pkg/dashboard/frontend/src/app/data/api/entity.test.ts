@@ -560,7 +560,7 @@ describe('the entity pages', () => {
     flushSync();
     expect(text('h1')).toBe('eu-prod');
     expect(text('.ph .st')).toContain('Unreachable');
-    expect(text('.aud-mini h2')).toBe('Audit log 132 events about eu-prod, newest 2');
+    expect(text('.aud-mini h2')).toBe('Audit log 2 events about eu-prod');
     expect(document.body.textContent).not.toContain(UID);
     // the newest object's chain under its rows: each block opens its record; a referrer whose subject the filters hide is a ghost
     expect(text('.aud-mchain .ch-blk:not(.ch-ghost) b')).toBe('payments-service@1.2.0');
@@ -623,7 +623,7 @@ describe('the frame on every entity page', () => {
       observed: { key: `${UID}/prod/Deployment/w0`, name: 'w0', tkind: 'Deployment', runtime: [{ key: 'replicas', value: '3' }], evidenceAt: AS_OF, source: 'k8s' } as never, stages: ['production', 'staging'],
     });
     // Uses and Is called by count the served service.uses and service.callers (pkg/facts)
-    serveFacts({ 'service.uses': { total: 3, known: true, rows: ['postgresql', 'minio', 'fraud-service'], unit: 'dependency' }, 'service.callers': { total: 1, known: true, rows: ['checkout'], unit: 'caller' } });
+    serveFacts({ 'findings.open': { total: 1, known: true, rows: ['service:payments-service X x'], unit: 'finding' }, 'service.uses': { total: 3, known: true, rows: ['postgresql', 'minio', 'fraud-service'], unit: 'dependency' }, 'service.callers': { total: 1, known: true, rows: ['checkout'], unit: 'caller' } });
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     // Overview: To do beside the drawing, Uses (claims and dependencies in one list) and Is called by, then the rest under More details

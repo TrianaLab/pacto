@@ -61,4 +61,4 @@ import { changeTone } from '../../data/facts.ts';
   <div class="vdiff">{#each shown as [h, arr, cls, glyph, drill] (h)}<section><h3>{h}</h3>{#each arr.slice(0, wide[h] ? undefined : 8) as c, i (i)}<span class="dchip {changeTone(c, cls)}" data-tone={c.classification}>{#if glyph}<span class="g g-{cls === 'del' ? 'err' : 'unknown'}" data-drill={drill || undefined}>{glyph}</span>{:else if cls === 'add'}+ {/if}{@render said(c)}{#if c.introducedBy?.version}<a class="more" href={vHref(c.introducedBy.version)}>introduced in {c.introducedBy.version}</a>{/if}</span>{/each}{#if arr.length > 8}<button type="button" class="linkb" aria-expanded={!!wide[h]} onclick={() => (wide[h] = !wide[h])}>{wide[h] ? 'Show fewer' : `+${arr.length - 8} more`}</button>{/if}</section>{/each}</div>
   {#if empty.length}<p class="more" data-diff-empty>No change in {empty.join(', ').toLowerCase()}.</p>{/if}
 </Fig>
-<Tv id="diff" n={heldSaid(heldFigure('diff.changes', rows))}><Table {cols} {rows} {page} label="Changes in range" /></Tv>
+<Tv id="diff"><Table {cols} {rows} {page} label="Changes in range" /></Tv>

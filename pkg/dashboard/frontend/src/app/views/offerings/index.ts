@@ -35,8 +35,8 @@ export const pages = [
       const pk = pageParam('pk', Infinity, r.query);
       const [c, req, ifaces, mine] = await Promise.all([catalogWithFacts(), requestablePage(pk, r.query.get('cat') ?? '', r.query.get('fam') ?? '').catch(() => null), readInterfaces(), myServices()]);
       // a card the catalog already read keeps its facts
-      const byKey = new Map(c.offerings.map((o) => [o.key, o]));
-      return { catalog: { ...c, ifaces, req: req && { ...req, offerings: req.offerings.map((o) => byKey.get(o.key) ?? o) } }, mine };
+      const byK = new Map(c.offerings.map((o) => [o.key, o]));
+      return { catalog: { ...c, ifaces, req: req && { ...req, offerings: req.offerings.map((o) => byK.get(o.key) ?? o) } }, mine };
     },
   }),
   // the reader's requests, one page for the goal (data/goals.ts my-requests, round 3 W19)

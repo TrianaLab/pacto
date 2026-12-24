@@ -36,4 +36,4 @@
 <div class="folds">{#if m.change}<Fold title="Inferred contract" summary="changed {m.change.from} → {m.change.to}, {m.change.checked ? 'checked' : 'unchecked'}"><p class="more">{m.change.checked ? 'A source checked these revisions.' : 'The OpenAPI document moved; no source checked these revisions.'} <a href="#/externals/{encodeURIComponent(m.name)}/changes" data-ext-changes>Who this change reaches</a></p></Fold>{/if}</div>
 <!-- its own quiet Audit log section (flow audit C11); an external system has no run records, so no Metrics strip -->
 <AuditSection objs={[m.name]} ref="external/{m.name}" label={m.label} read />
-<Tv n={callers.total}><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => short(c.name) }, { l: 'Seen as', w: '50%', v: (c) => c.prov }]} rows={m.consumers} label="Consumers" /></Tv>
+<Tv><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => short(c.name) }, { l: 'Seen as', w: '50%', v: (c) => c.prov }]} rows={m.consumers} label="Consumers" /></Tv>

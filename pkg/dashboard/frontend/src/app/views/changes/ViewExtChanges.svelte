@@ -40,7 +40,7 @@
     <!-- R7-06: the partial note says what it hides, and never sits beside a count that says nothing is unknown -->
     {#if imp.meta.completeness === 'partial'}<p class="more" data-ext-partial>{n.unk ? `Partial answer: ${n.unk} ${n.unk === 1 ? 'consumer is' : 'consumers are'} unknown, and a consumer Pacto cannot see is not counted.` : 'Partial answer: every consumer Pacto sees is counted; one it cannot see is not.'}</p>{/if}
   </Fig>
-  <Tv n={imp.consumers.total}><Table {cols} rows={items.map((c) => ({ ...c, _muted: muted(c) }))} {page} total={imp.consumers.matching ?? imp.consumers.total} label="Affected consumers" /></Tv>
+  <Tv><Table {cols} rows={items.map((c) => ({ ...c, _muted: muted(c) }))} {page} total={imp.consumers.matching ?? imp.consumers.total} label="Affected consumers" /></Tv>
 {:else}
   <Empty title="No external system named" {name} why="Open the external systems on Home and pick one." act={{ label: 'Open Home', href: hrefFor('/') }} />
 {/if}

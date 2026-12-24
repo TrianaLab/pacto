@@ -116,11 +116,6 @@ export function shadowed(kind: string, target?: Target): DraftRec<unknown>[] {
 // onObject: the drafts in this browser that edit obj, not sent yet, for its page (kit/PendingDrafts lists them beside the
 // server's proposals, so leaving the builder never hides a draft)
 export const onObject = (obj: Target): DraftRec<unknown>[] => all().filter((r) => mine(r, obj));
-// draftCount: the one figure of drafts every surface says (a page's Pending drafts heading, Settings' tabs, a badge): the
-// server's proposals that page lists, and all of them, with the drafts not sent yet from this browser counted apart
-export type DraftCount = { here: number; total: number; local: number };
-export const draftCount = (here: number, total: number, local = 0): DraftCount => ({ here, total: Math.max(total, here), local });
-
 // DRAFT_KINDS: every kind a draft is kept for, with the object a publish of it writes. draftStore.test.ts drives every one
 // through edit, ask, edit and publish, so a new kind cannot skip the rules.
 const cfTarget = (g: string, v: unknown): Target => ({ kind: g === 'offer' ? 'offering' : g === 'agent' ? 'agent-access' : g, name: String((v as { name?: string } | null)?.name ?? '') });

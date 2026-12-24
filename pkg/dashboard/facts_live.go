@@ -57,6 +57,7 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 	}
 	if s.opts.Blocks != nil {
 		l.Blocks = func(kind string) ([]facts.Block, error) { return s.factBlocks(ctx, kind) }
+		l.Touched = sync.OnceValues(func() ([]facts.Touched, error) { return s.factTouched(ctx) })
 	}
 	return l
 }
@@ -202,6 +203,26 @@ func (s *Server) factBlocks(ctx context.Context, kind string) ([]facts.Block, er
 		}
 		for _, b := range page.Body.Blocks {
 			out = append(out, facts.Block{Name: b.Name, Values: b.Values})
+		}
+		if page.Body.NextCursor == "" {
+			return out, nil
+		}
+		in.Cursor = page.Body.NextCursor
+	}
+}
+
+// factTouched is every object Pacto touches, read by the same function as
+// GET /api/block/list?touched=true, every page.
+func (s *Server) factTouched(ctx context.Context) ([]facts.Touched, error) {
+	var out []facts.Touched
+	in := &blockListInput{Touched: true, PageSize: 500}
+	for {
+		page, err := s.blockList(ctx, s.opts.Blocks, in)
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range page.Body.Objects {
+			out = append(out, facts.Touched{Relation: string(o.Relation), Cluster: o.Cluster, Kind: o.GVK.Kind, Namespace: o.Namespace, Name: o.Name})
 		}
 		if page.Body.NextCursor == "" {
 			return out, nil

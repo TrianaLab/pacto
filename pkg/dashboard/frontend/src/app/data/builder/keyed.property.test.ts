@@ -41,7 +41,7 @@ describe('R10-07: drafts keyed to object and source (RC46)', () => {
     store.save('wizard', 'offer', { goal: 'offer', name: 's3-bucket' }, { rev: '' }, undefined, 'run:s3');
     const l = { drafts: [{ id: 'd1', kind: 'service', name: 'payments-webhooks', author: 'bob' }] } as never;
     const at = pendingAt(l, { kind: 'service', name: 'payments-webhooks' }, localAt({ kind: 'service', name: 'payments-webhooks' }, 'alice'), 'alice')!;
-    expect(at.total).toBe(1);
+    expect(at.rows).toHaveLength(1);
     expect(at.elsewhere.map((x) => x.title).join()).toMatch(/s3-bucket/);
   });
   it('every list of drafts in this browser offers Discard through the one removal, and its heading figure is keyed', () => {

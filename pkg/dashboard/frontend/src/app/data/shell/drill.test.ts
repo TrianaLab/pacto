@@ -4,7 +4,7 @@
 // (drillFig), because the drill reads the subject's own finding set and never the opening page's list.
 import { describe, it, expect } from 'vitest';
 import { drillSet, subjectOf } from './drill.ts';
-import { drillFig } from '../facts.registry.ts';
+import { drillRows } from '../facts.registry.ts';
 import { FAMILY } from '../api/findings.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,7 +25,7 @@ describe('a drill explains one finding set from every door (R10-05)', () => {
       const home = drillSet(key, own, fleet.slice(0, Math.floor(n / 2)));
       const entity = drillSet(key, own);
       expect(home).toEqual(entity);
-      expect(drillFig(home?.items ?? [], [], false)).toEqual(drillFig(entity?.items ?? [], [], false));
+      expect(drillRows(home?.items ?? [], [], false)).toEqual(drillRows(entity?.items ?? [], [], false));
       // while the subject reads, neither door shows another list
       expect(drillSet(key, undefined, fleet)?.items).toEqual([]);
     });

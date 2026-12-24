@@ -27,14 +27,19 @@ export function figServices(_map?: unknown): Fig {
   return { value: fmt(all.total), label: `${x.total ? 'services and outside systems' : 'services'}: ${fmt(d.total)} declared, ${fmt(i.total)} inferred, ${fmt(x.total)} external` };
 }
 
-export function figMatch(map: Pick<FleetMapAnswer, 'match'> | null | undefined): Fig {
-  const p = map?.match?.percent;
-  return p != null ? { value: `${p}%`, label: 'of what Pacto can observe matches its contract' } : { value: 'Unknown', label: 'match: Pacto observes nothing it can match yet' };
+// figMatch, figComplete: the served match and complete (pkg/facts, a percent of the fleet map's tallies over the Showing's
+// teams), never a share the client works out from the map's counts
+const homeTeam = () => { const sc = homeScope(); return sc.team ? { team: sc.team } : {}; };
+export function figMatch(_map?: unknown): Fig {
+  const F = fact('match', homeTeam(), 0);
+  if (!F) return { value: '…', label: 'match: reading' };
+  return F.known && F.value != null ? { value: `${F.value}%`, label: 'of what Pacto can observe matches its contract' } : { value: 'Unknown', label: 'match: Pacto observes nothing it can match yet' };
 }
 
-export function figComplete(map: Pick<FleetMapAnswer, 'knowledge'> | null | undefined): Fig {
-  const C = map?.knowledge?.contractCompleteness;
-  return C?.judged ? { value: `${pct(C.fullyDescribed, C.judged)}%`, label: 'of judged services fully described' } : { value: 'Unknown', label: 'completeness: Pacto judges no contract yet' };
+export function figComplete(_map?: unknown): Fig {
+  const F = fact('complete', homeTeam(), 0);
+  if (!F) return { value: '…', label: 'completeness: reading' };
+  return F.known && F.value != null ? { value: `${F.value}%`, label: 'of judged services fully described' } : { value: 'Unknown', label: 'completeness: Pacto judges no contract yet' };
 }
 
 export const FIG: Record<HomeFig, (m: FleetMapAnswer | null | undefined) => Fig> = { services: figServices, match: figMatch, complete: figComplete };

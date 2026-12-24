@@ -70,12 +70,12 @@
  },
  "tv": {
   "call": "tv('<p>x</p>', 4)",
-  "html": "<details class=\"tv\" ><summary><span class=\"tv-ic\" aria-hidden=\"true\">⌕</span>Search / table view <span class=\"more\" data-fact=\"table.rows\" data-fig-scope=\"view:/|\" data-fig=\"table.rows\">4</span></summary><div class=\"tv-body\"><p>x</p></div></details>"
+  "html": "<details class=\"tv\" ><summary><span class=\"tv-ic\" aria-hidden=\"true\">⌕</span>Search / table view</summary><div class=\"tv-body\"><p>x</p></div></details>"
  },
  "tv-open": {
   "hash": "#/services?table=1",
   "call": "tv('<p>x</p>', '12 rows')",
-  "html": "<details class=\"tv\" open><summary><span class=\"tv-ic\" aria-hidden=\"true\">⌕</span>Search / table view <span class=\"more\" data-fact=\"table.rows\" data-fig-scope=\"view:/services|\" data-fig=\"table.rows\">12 rows</span></summary><div class=\"tv-body\"><p>x</p></div></details>"
+  "html": "<details class=\"tv\" open><summary><span class=\"tv-ic\" aria-hidden=\"true\">⌕</span>Search / table view</summary><div class=\"tv-body\"><p>x</p></div></details>"
  },
  "fig": {
   "call": "fig('Who breaks?', '3 consumers', '<p>body</p>')",

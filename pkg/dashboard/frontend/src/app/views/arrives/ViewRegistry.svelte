@@ -5,7 +5,7 @@
   import { EMPTY, EMPTY_LINE } from '../../data/flows/words.ts';
   import { registryRead } from '../../data/flows/states.ts';
   import { registryState } from '../../data/flows/states.ts';
-  import { listOf, pageHoldsAll, fact, factN } from '../../data/facts.registry.ts';
+  import { listOf, fact, factN } from '../../data/facts.registry.ts';
   import { identity } from '../../kit/human.ts';
   import { sigOf } from '../../kit/vocab.ts';
   // viewRegistry() (#600, M10b): where your platform lives, from the Audit log's registry index. The figure
@@ -31,7 +31,9 @@
   // from it is in use (CatalogInUse), the same plan pacto block plan catalog/<name> --action delete makes. The catalogs are
   // the catalog blocks, every one, and any other an offering names; what uses one is listed from the offerings read only when that read holds every
   // offering, and past one page the kernel's plan counts it, so a partial list never reads as the whole
-  const whole = $derived(!!cat && pageHoldsAll(cat));
+  // the catalog page holds every declared offering when the served offerings.declared counts no more than it lists
+  const OD = $derived(fact('offerings.declared', {}, 0));
+  const whole = $derived(!!cat && !!OD?.known && (OD.total === 0 || (cat.offerings ?? []).filter((o) => o.prov === 'declared')[OD.total - 1] !== undefined));
   const dels = $derived<DelItem[]>([...new Set([...catalogs, ...(cat?.offerings ?? []).flatMap((o) => o.from ?? [])])].map((c) => ({ key: 'catalog:' + c, label: 'Remove imported catalog', verb: 'Remove', kind: 'catalog', name: c, uses: whole ? (cat?.offerings ?? []).filter((o) => o.from?.includes(c) && o.consumers > 0).map((o) => o.n) : [], usesLabel: 'Blocks from it in use', change: { kind: 'catalog', name: c, action: 'delete' } })));
   const runIn = (digest: string) => runs?.by[digest] ?? [];
   const runWords = (digest: string) => (!runs ? 'unknown: Pacto could not read the Stages' : runIn(digest).length ? runIn(digest).join(', ') : runs.partial ? 'in no environment Pacto read; the Stages read is partial' : 'in no environment Pacto read');
@@ -55,13 +57,13 @@
   {#if registry}<div class="flow regflow">{#each regs as r (r.registry)}{@const rs = registryState(r)}<Station name={r.registry} sub={rs.sub} state={rs.tone} />{:else}<Empty title={EMPTY.registry.title} why={EMPTY.registry.why} act={{ label: 'Connect a registry', href: hrefFor('/sources/connect', { kind: 'oci', step: 2 }) }} />{/each}
     {#if repos.length}<span class="arrow" aria-hidden="true"></span><span class="fork">{#each repos as r (r.k)}<a class="stn st-{isCur(r.k) ? 'ok' : 'unknown'} reglink" href={href(r.k)} aria-current={isCur(r.k) ? 'true' : undefined}><b>{r.t}</b><span class="sub">{r.q ? `${r.q} · ` : ''}{r.k === 'records' ? 'referrers' : plural(r.count, 'signed version')}{r.k === 'offering' && cat ? ` · ${plural(cat.offTotal, 'offering')} declared` : ''}</span></a>{/each}</span>{/if}</div>
     {#if registry.completeness !== 'complete'}<p class="more">Partial: an artifact Pacto did not read is unknown, not missing.</p>{/if}
-    {#if registry.hidden}<p {...figAttrs('registry.hidden')} class="more">{plural(registry.hidden, 'event')} name a service outside your view.</p>{/if}
+    {#if registry.hidden}<p class="more">Some events name a service outside your view.</p>{/if}
   {:else}<p class="more">Pacto could not read the registry index: unknown, not empty.</p>{/if}
 </Fig>
 {#if cur}<section class="card"><h2>{cur.t} <span class="more mono">{cur.k === 'records' ? 'referrers of every artifact' : repoPath(events?.events ?? [])}</span></h2>
   {#if !events}<p class="more">Pacto could not read its versions: unknown, not none.</p>
   {:else if cur.k === 'records'}<p class="more">Records and evidence attach to the artifacts above as referrers: {[...new Set(cur.kinds.map(kindWord))].join(', ')}. Open any version to see them.</p>
-  {:else if events.events.length}<ol class="vtrack">{#each events.events as e (e.digest + e.repository)}<li class="vstep" class:on={ver === e.digest}><a href={verHref(cur.k, e.digest)}><!-- R9-39: each version of one object is titled with its version, so two versions never read as one object twice --><b>{e.object ? `${e.object}${e.tags?.[0] ? ` ${e.tags[0]}` : ''}` : (e.tags ?? [])[0] || e.repository}</b><span class="more">{asOfText(e.time)} · {e.actor ? identity(e.actor) : 'signer unknown'}</span><span class="more">{runIn(e.digest).length ? 'in ' + runIn(e.digest).join(', ') : (e.tags ?? []).join(', ') || short(e.digest)}</span></a></li>{/each}</ol>{#if events.total > events.events.length}<p {...figAttrs('registry.versions')} class="more">{plural(events.total, 'version')} in all</p>{/if}
+  {:else if events.events.length}<ol class="vtrack">{#each events.events as e (e.digest + e.repository)}<li class="vstep" class:on={ver === e.digest}><a href={verHref(cur.k, e.digest)}><!-- R9-39: each version of one object is titled with its version, so two versions never read as one object twice --><b>{e.object ? `${e.object}${e.tags?.[0] ? ` ${e.tags[0]}` : ''}` : (e.tags ?? [])[0] || e.repository}</b><span class="more">{asOfText(e.time)} · {e.actor ? identity(e.actor) : 'signer unknown'}</span><span class="more">{runIn(e.digest).length ? 'in ' + runIn(e.digest).join(', ') : (e.tags ?? []).join(', ') || short(e.digest)}</span></a></li>{/each}</ol>{#if events.total > events.events.length}{/if}
   {:else}<p class="more">{EMPTY_LINE.signed}</p>{/if}
   <AgentLine tools={['pacto_fleet_audit']} note="reads the same signed history" /></section>{/if}
 <OpsCard />

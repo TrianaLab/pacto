@@ -131,9 +131,9 @@ describe('the catalog read', () => {
       return p.offset ? list([row('o500', 'cache')], { total: 501 }) : list(Array.from({ length: 500 }, (_, i) => row(`o${i}`)), { total: 501 });
     });
     const one = await requestablePage(1);
-    expect([one.total, one.offerings.length, one.offerings.every((o) => o.requestable)]).toEqual([501, 100, true]);
+    expect([one.offerings.length, one.offerings.every((o) => o.requestable)]).toEqual([100, true]);
     expect((await requestablePage(6)).offerings.map((o) => o.n)).toEqual(['o500']);
-    expect(await requestablePage(1, 'cache')).toMatchObject({ total: 1, offerings: [{ n: 'o500' }] });
+    expect(await requestablePage(1, 'cache')).toMatchObject({ offerings: [{ n: 'o500' }] });
     expect(entities.mock.calls.filter(([p]) => (p as { consumable?: boolean }).consumable)).toEqual([[expect.objectContaining({ limit: 500 })], [expect.objectContaining({ limit: 500, offset: 500 })]]);
   });
 

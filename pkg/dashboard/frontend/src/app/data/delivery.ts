@@ -41,7 +41,6 @@ export const rungFigs = (r: RungLike) => ({ attention: (r.envs ?? []).filter((e)
 // the temporary environments: all, expiring within a day, expired
 export const tempFigs = (temp: readonly { expired?: boolean; expires?: string }[], now = Date.now()) => ({ total: temp.length, soon: temp.filter((e) => !e.expired && !!e.expires && Date.parse(e.expires) - now <= 864e5).length, gone: temp.filter((e) => e.expired).length });
 // the changes of one ladder on the map
-export const ladderChanges = (toks: readonly { lad?: string }[], lid: string) => toks.filter((t) => t.lad === lid).length;
 // a Stage's promotions: all, and those that failed or were refused
 export const histFigs = <O>(hist: readonly { outcome: O }[], tone: (o: O) => string) => ({ total: hist.length, failed: hist.filter((h) => tone(h.outcome) === 'err').length });
 
@@ -54,7 +53,6 @@ export const gateUnknown = (x: { state?: string }) => x.state === 'unknown';
 // a request on a data box still on its way (provisioning, requested, deleting)
 export const requestMoving = (p: { phase?: string }) => p.phase === 'Provisioning' || p.phase === 'Requested' || p.phase === 'Deleting';
 // the clusters an environment runs on in a draft: the published placements it keeps, plus those the draft adds
-export const placedFig = (places: readonly string[], unplace: readonly string[], add: readonly unknown[], plc: (t: string) => string) => places.filter((t) => !unplace.includes(plc(t))).length + add.length;
 // a data box's run in one environment reads as a problem
 export const runProblem = (r: { phase?: string }) => r.phase === 'Problem';
 // a data box's run Pacto has no provider report of yet, and one whose service arrives there later

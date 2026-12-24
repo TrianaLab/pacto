@@ -22,6 +22,9 @@ func init() {
 		"offerings.unavailable": {Unit: "offering", Scopes: obj, AnyObject: true, rows: count(offeringsUnavailable)},
 		"offerings.found":       {Unit: "offering", Scopes: obj, AnyObject: true, rows: count(offeringsFound)},
 		"offering.consumers":    {Unit: "service", Scopes: obj, rows: count(offeringConsumers)},
+		// the golden paths the platform declares, and the services created from one (object: its name)
+		"catalog.golden":  {Unit: "golden path", rows: count(goldenPaths)},
+		"golden.services": {Unit: "service", Scopes: obj, rows: count(goldenServices)},
 	} {
 		defs[k] = d
 	}
@@ -83,4 +86,15 @@ func offeringsFound(q *fleet.Query, s Scope) ([]string, error) {
 // provider of the offering (object: its name), as its consumers list holds them.
 func offeringConsumers(q *fleet.Query, s Scope) ([]string, error) {
 	return q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Consumes: s.Object})
+}
+
+// goldenPaths is every declared golden path in view.
+func goldenPaths(q *fleet.Query, _ Scope) ([]string, error) {
+	return q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Template: fleet.TemplateOnly, Declaration: fleet.DeclarationDeclared})
+}
+
+// goldenServices is every service in view whose declared origin resolves to
+// the golden path named by object: the rows its page lists as created from it.
+func goldenServices(q *fleet.Query, s Scope) ([]string, error) {
+	return q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Template: fleet.TemplateExclude, CreatedFrom: string(fleet.NewServiceKey(s.Object))})
 }

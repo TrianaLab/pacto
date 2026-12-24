@@ -235,7 +235,6 @@ describe('R8-06: a draft is its object\'s, its base\'s and its fleet\'s (RC46)',
     expect(drafts.onObject(t).map((x) => x.name), 'visible on its object').toEqual([name]);
     // counted once
     expect(drafts.all().filter((x) => x.kind === kind), 'counted once').toHaveLength(1);
-    expect(drafts.draftCount(1, 2, drafts.onObject(t).length)).toEqual({ here: 1, total: 2, local: 1 });
     // gone after send (or, for a kept draft, nothing left unsaved)
     vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({ id: 'p9', kind: t.kind, name: t.name } as never);
     vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'p9', kind: t.kind, name: t.name }] } as never);

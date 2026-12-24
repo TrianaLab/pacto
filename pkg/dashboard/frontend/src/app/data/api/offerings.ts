@@ -362,11 +362,12 @@ const consumableList = () => cached('offerings:consumable', async () => {
 });
 
 // One page of the offerings the viewer may request (the consumable rows, read whole once per snapshot), of one interface
-// category and family when the address names them, with how many there are: the tab's count and the pager's agree.
-export type ReqPage = { offerings: Off[]; total: number };
+// category and family when the address names them. How many there are is the served offerings.requestable over the same
+// category and family (the tab and the pager read it), never a count of these rows.
+export type ReqPage = { offerings: Off[] };
 export async function requestablePage(page: number, cat = '', fam = ''): Promise<ReqPage> {
   const rows = ((await consumableList()).entities ?? []).filter((r) => (!cat || r.category === cat) && (!fam || r.family === fam));
-  return { offerings: rows.slice((page - 1) * LIMIT, page * LIMIT).map((r) => offOf(r, r)), total: rows.length };
+  return { offerings: rows.slice((page - 1) * LIMIT, page * LIMIT).map((r) => offOf(r, r)) };
 }
 
 // mergeCatalog folds catalog c into the one known before it (cold test 1 B9). A partial answer that lists none of a kind
@@ -400,9 +401,9 @@ async function readWholeCatalog(): Promise<Catalog> {
   ]);
   // golden paths Pacto could not read are unknown: none listed, the catalog partial, the ones known before kept
   const gps: ProductEntityList = gps0 ?? ({ entities: [], total: 0 } as unknown as ProductEntityList);
-  const byKey = new Map((cons?.entities ?? []).map((r) => [r.key, r]));
+  const byK = new Map((cons?.entities ?? []).map((r) => [r.key, r]));
   const waiting = waitingOf(inf);
-  const offerings = (all.entities ?? []).map((r) => offOf(r, byKey.get(r.key))).concat(waiting);
+  const offerings = (all.entities ?? []).map((r) => offOf(r, byK.get(r.key))).concat(waiting);
   const answers = [all, gps, cons, inf].filter((x): x is ProductEntityList => !!x);
   const limits = answers.flatMap((a) => (a.meta?.limitations ?? []).map((l) => l.message || l.code)).concat((gps.inferredTemplates?.limitations ?? []).map((l) => l.message || l.code));
   return {
@@ -439,12 +440,11 @@ export { requestHref } from '../../router.ts';
 // Used by N (M yours): the same count on the card and the page. Yours counts only when every user is in the preview, so
 // a number that cannot be counted is left out rather than guessed.
 export function usedByText(o: Pick<Off, 'consumers' | 'hidden' | 'cs'>, mine: ReadonlySet<string> | null): string {
-  const m = mine && o.cs && o.cs.length >= o.consumers ? o.cs.filter((c) => mine.has(c.n)).length : 0;
   // 'all yours' when every user is the reader's, never '1 yours' (copy-lint plural)
   // R5-39: the one usage sentence: nobody using it reads the same on every surface, never "Used by 0"
   if (!o.consumers && !o.hidden) return 'Nobody uses it yet';
   // R9-39: the count names what it counts ('Used by 64 services', never 'Used by 64.')
-  return `Used by ${plural(o.consumers, 'service')}${m ? (m === o.consumers ? ' (all yours)' : ` (${fmt(m)} of them yours)`) : ''}${o.hidden ? `, ${fmt(o.hidden)} more you cannot see` : ''}`;
+  return `Used by ${plural(o.consumers, 'service')}${o.hidden ? `, ${fmt(o.hidden)} more you cannot see` : ''}`;
 }
 // The services of your teams, by name, for Used by's yours: null when Pacto could not read them (nothing is counted).
 // the reader's services: their own team's (kit/scope.ts ownTeam, the team Home's badge counts), else the ones that name them

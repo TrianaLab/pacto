@@ -142,7 +142,12 @@ func TestFactsGolden(t *testing.T) {
 		put([]string{"domain.services"}, facts.Scope{Object: o})
 	}
 	golden(t, factsGoldenPath, table)
+	// every key the Go registry answers: the client's registry test holds each served key to one of these
+	golden(t, factsKeysPath, facts.Keys())
 }
+
+// factsKeysPath is every key pkg/facts answers, as the client's served keys must name them.
+const factsKeysPath = "../../pkg/dashboard/frontend/src/app/data/testdata/facts-keys.json"
 
 // golden holds path to v as indented JSON: PACTO_UPDATE_FACTS=1 writes it.
 func golden(t *testing.T, path string, v any) {

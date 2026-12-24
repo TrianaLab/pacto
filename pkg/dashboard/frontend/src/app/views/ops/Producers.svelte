@@ -196,7 +196,7 @@ import { memberState } from '../../data/facts.ts';
   <div class="actions">{#if isMissing(m.c)}<button type="button" class="btn primary" data-dclose="1" onclick={() => missingInstall(m.name)}>Install it</button>{/if}<AgentPrompt spec={promptOf({ kind: 'producer install', name: `${m.name} on ${m.c.member}`, goal: m.c.prompt, cmd: m.c.next, mcp: 'pacto_block_get {detail: install}', person: true, personAct: 'install the producer', steps: [m.c.prompt] })} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/if}{/snippet}
 
-<h3 class="h4">Producers <span class="more" {...figAttrs('producers')} data-fig-value={page?.blocks?.length ?? ''}>{page ? `${page.blocks?.length ?? 0} installed` + (page.hidden ? `, and ${page.hidden} you cannot see` : '') : ''}</span></h3>
+<h3 class="h4">Producers <span class="more" {...figAttrs('producers')} data-fig-value={page ? heldFigure('producers', page.blocks ?? []).total : ''}>{page ? `${heldFigure('producers', page.blocks ?? []).total} installed` + (page.hidden ? ', and some you cannot see' : '') : ''}</span></h3>
 {#if page === undefined}<p class="more" role="status" aria-busy="true">Pacto is reading the producers it installs…</p>
 {:else if page === null}<p class="more" role="status">The producers Pacto installs are unknown: {err}.</p>
 {:else if page.blocks?.length}<ul class="rows prod-l2">{#each page.blocks as b (b.ref)}{@const d = det[b.name]}{@const miss = missing(d)}<li>

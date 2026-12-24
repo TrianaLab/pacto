@@ -1,5 +1,18 @@
+<script lang="ts" module>
+  import { heldFigure, type RowClass } from '../../data/facts.registry.ts';
+  import { complianceTally, tallySaid } from '../../data/verdict.ts';
+  import { plural as pl } from '../../kit/kit.ts';
+  // drillSaid: the drill's one figure, held here: a runtime drill's conformance checks counted by class from the rows it
+  // draws (drillRows, the same classification its labels read), any other drill's findings by the four-state tally
+  export function drillSaid(items: readonly { severity?: string | null; category?: string }[], rows: readonly { cls: RowClass }[], runtime: boolean): string {
+    if (!runtime) return tallySaid(complianceTally(items as Parameters<typeof complianceTally>[0])) || 'no open finding';
+    const k = (c: RowClass) => heldFigure('drill.rows', rows.filter((r) => r.cls === c)).total, all = heldFigure('drill.rows', rows).total;
+    return `${pl(all, 'conformance check')}: ${[k('err') ? `${k('err')} fail` : '', k('warn') ? `${k('warn')} warn` : '', k('unknown') ? `${k('unknown')} Pacto can't tell` : ''].filter(Boolean).join(', ')}`.replace(/: $/, '');
+  }
+</script>
+
 <script lang="ts">
-  import { drillFig, fact, factSaid } from '../../data/facts.registry.ts';
+  import { drillRows, fact, factSaid } from '../../data/facts.registry.ts';
   import { teamHref, teamKey } from '../../data/shell/identity.ts';
   import { human } from '../../kit/human.ts';
   // renderDrill()/drillModel(): ?drill=checks:<service>:<dimension> opens the drill over the page. Levels
@@ -93,7 +106,13 @@
   const runtime = $derived(finds.length > 0 && (M?.dim === 'runtime' || (!!M?.ent && M.items.some((i) => i.category === 'non-compliant'))));
   // R7-13 (RC21): the one count the node, the lede and the cause list show (drillFig)
   // R8-12: it counts the rows the drawing draws (one per distinct finding), and each row's label is the word it counted
-  const fig = $derived(M ? drillFig(runtime ? M.items : distinctFindings(M.items).map((x) => x.it), finds, runtime) : null);
+  // the drill's one figure is held here: the rows it draws (one per distinct finding, or per conformance check), counted
+  // by class from the same classification the drawing labels them with
+  const fig = $derived.by(() => {
+    if (!M) return null;
+    const items = runtime ? M.items : distinctFindings(M.items).map((x) => x.it), rows = drillRows(items, finds, runtime);
+    return { rows, said: drillSaid(items, rows, runtime) };
+  });
   const sel = $derived(M?.items.length ? M.items[runtime ? 0 : Math.min(df, M.items.length - 1)] : null);
   // a runtime drill's selected check is the cause the card explains
   const selFind = $derived(runtime ? finds[Math.min(df, finds.length - 1)] : undefined);

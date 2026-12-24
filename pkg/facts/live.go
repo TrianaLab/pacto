@@ -35,6 +35,8 @@ type Live struct {
 	Registries func() (map[string]string, error)
 	// Blocks is the published blocks of one kind, with their values.
 	Blocks func(kind string) ([]Block, error)
+	// Touched is every object Pacto touches, with its relation and cluster (GET /api/block/list?touched=true).
+	Touched func() ([]Touched, error)
 	// Mine is the caller's owner keys (team:<name>): the person scope of todo.own.*.
 	Mine []string
 }
@@ -77,6 +79,13 @@ type Draft struct {
 	Publishable bool
 }
 
+// Touched is one object Pacto touches: its relation (managed, adopted,
+// wrapped or observed), the cluster it lives on by id ("" unread) and its
+// kind and name.
+type Touched struct {
+	Relation, Cluster, Kind, Namespace, Name string
+}
+
 // Block is one published block and its values.
 type Block struct {
 	Name   string
@@ -99,8 +108,11 @@ func init() {
 		"person.actions": {Unit: "action", Scopes: obj, rows: live(offers(true))},
 		"person.refused": {Unit: "action", Scopes: obj, rows: live(offers(false))},
 		// RC46: the pending drafts the caller sees, and those they may publish
-		"drafts.pending": {Unit: "draft", Scopes: nil, rows: live(drafts(false))},
-		"drafts.review":  {Unit: "draft", Scopes: nil, rows: live(drafts(true))},
+		// object, when named, keeps one object's drafts (<kind>/<name>), the kinds it lists (offering,golden-path) or
+		// every kind but those (!service,settings: Build's, with every nameless draft): Offerings' and Build's
+		// "Waiting for review", Settings' pending changes, the bar, the drawer and the palette read these
+		"drafts.pending": {Unit: "draft", Scopes: obj, AnyObject: true, rows: live(drafts(false))},
+		"drafts.review":  {Unit: "draft", Scopes: obj, AnyObject: true, rows: live(drafts(true))},
 		// the To do (RC12): Decide, Fix and Review, over a team's scope (todo.*) or the caller's own teams (todo.own.*)
 		"todo.decide":     {Unit: "decision", Scopes: todoScopes, rows: live(todoDecide)},
 		"todo.fix":        {Unit: "problem", Scopes: todoScopes, rows: count(todoFix)},
@@ -116,12 +128,15 @@ func init() {
 		"audit.registries":     {Unit: "registry", Many: "registries", Scopes: nil, rows: live(registries(false))},
 		"audit.registriesRead": {Unit: "registry", Many: "registries", Scopes: nil, rows: live(registries(true))},
 		"agent.identities":     {Unit: "identity", Many: "identities", Scopes: obj, rows: live(agentIdentities)},
+		// what Pacto touches, by relation (object: managed, adopted, wrapped, observed, or written, every relation but
+		// observed; <relation>@<cluster id> on one cluster): the touched lens's tiles and Data sources' cluster cards
+		"touched.byRelation": {Unit: "object", Scopes: obj, AnyObject: true, rows: live(touched)},
 	} {
 		defs[k] = d
 	}
 	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "step.gates", "environment.offerings", "service.environments", "delivery.stages", "owner.stages", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
 		"person.actions", "person.refused", "drafts.pending", "drafts.review", "todo.decide", "todo.review", "todo.view",
-		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "agent.identities", "audit.registries", "audit.registriesRead"} {
+		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "agent.identities", "audit.registries", "audit.registriesRead", "touched.byRelation"} {
 		liveKeys[k] = true
 	}
 }
@@ -285,7 +300,7 @@ func offers(available bool) func(Input, Scope) ([]string, bool, error) {
 }
 
 func drafts(publishable bool) func(Input, Scope) ([]string, bool, error) {
-	return func(in Input, _ Scope) ([]string, bool, error) {
+	return func(in Input, s Scope) ([]string, bool, error) {
 		if in.Live == nil || in.Live.Drafts == nil {
 			return nil, false, nil
 		}
@@ -295,12 +310,50 @@ func drafts(publishable bool) func(Input, Scope) ([]string, bool, error) {
 		}
 		var rows []string
 		for _, d := range all {
-			if !publishable || d.Publishable {
+			if (!publishable || d.Publishable) && draftIn(d, s.Object) {
 				rows = append(rows, d.ID+" "+d.Kind+" "+d.Name)
 			}
 		}
 		return rows, true, nil
 	}
+}
+
+// touched is the objects Pacto touches of the relation and cluster object
+// names: "<relation>[@<cluster id>,...]" ("" names the objects whose cluster
+// was not read), "written" every relation but observed, "" every one.
+func touched(in Input, s Scope) ([]string, bool, error) {
+	if in.Live == nil || in.Live.Touched == nil {
+		return nil, false, nil
+	}
+	all, err := in.Live.Touched()
+	if err != nil {
+		return nil, false, err
+	}
+	rel, cluster, oneCluster := strings.Cut(s.Object, "@")
+	var rows []string
+	for _, t := range all {
+		relOK := rel == "" || t.Relation == rel || rel == "written" && t.Relation != "observed"
+		if relOK && (!oneCluster || slices.Contains(strings.Split(cluster, ","), t.Cluster)) {
+			rows = append(rows, t.Relation+" "+t.Kind+" "+t.Namespace+"/"+t.Name)
+		}
+	}
+	return rows, true, nil
+}
+
+// draftIn reports whether d is in the drafts object names: "" every draft,
+// "<kind>/<name>" one object's, "a,b" the kinds listed, "!a,b" every kind
+// but those, a nameless draft of any kind included (it has no page of its own).
+func draftIn(d Draft, object string) bool {
+	if object == "" {
+		return true
+	}
+	if kind, name, one := strings.Cut(object, "/"); one {
+		return d.Kind == kind && d.Name == name
+	}
+	if but, ok := strings.CutPrefix(object, "!"); ok {
+		return d.Name == "" || !slices.Contains(strings.Split(but, ","), d.Kind)
+	}
+	return slices.Contains(strings.Split(object, ","), d.Kind)
 }
 
 // todoDecide is the decisions waiting for a person on the services in scope,

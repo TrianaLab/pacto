@@ -20,8 +20,8 @@
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
   import { edLoad, edSave, edFrom, edGraph, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import type { ClusterLabels } from '../../data/builder/reads.ts';
-  import { fact, factSaid } from '../../data/facts.registry.ts';
-  import { mapItems, mapCount, goneOf } from '../../data/builder/mapReview.ts';
+  import { fact, factSaid, heldFigure } from '../../data/facts.registry.ts';
+  import { mapItems, goneOf } from '../../data/builder/mapReview.ts';
   import { figAttrs } from '../../data/figures.ts';
 
   // code: the platform map as typed in Advanced > Code, which replaces the form's document until the next form edit
@@ -98,14 +98,15 @@
   // R8-07 (RC73): once planned, Review says what the bytes it sends change (writtenMapSaid), never the edits it meant
   const sentences = $derived([...items, ...goneEnvs.map((x) => ({ text: `${x.stages ? `Retires ${plural(x.stages, 'Stage')} into ${x.r.name}` : `Retires the Stages into ${x.r.name}, if any`}${offs?.[x.r.name] ? `, releasing the environment offering ${offs[x.r.name]}` : ''}`, of: goneOf(x.r.name) })), ...gone.map((p) => ({ text: `Remove placement ${p} once the map publishes`, of: `placement:${p}` }))]);
   // the bar's figure is Review and publish's (ChangeFlow counts changeCount(sentences) alike): objects, fields under them
-  const cnt = $derived(mapCount(sentences));
-  const pending = $derived(cnt.objects);
+  // the draft's changes, held here: the objects it changes and the fields under them
+  const cnt = $derived({ fields: heldFigure('map.changes', sentences).total });
+  const pending = $derived(heldFigure('map.changes', [...new Set(sentences.map((x) => x.of ?? x))]).total);
 </script>
 
 {#if said && !pending}<p class="more" role="status" data-bk-asked="1">{said}</p>{/if}
 {#if map && d && (pending || flow.published.length || flow.plans.length)}
   <div class="bk-bar" role="region" aria-label={UNSAVED} data-bk-bar={pending}>
-    {#snippet edit()}<p class="bk-n"><b {...figAttrs('builder.changes', 'platform-map')} data-fact-value={pending}>{plural(pending, 'unsaved change')}</b>{#if cnt.fields > pending}<span class="more" {...figAttrs('builder.changes', 'platform-map')} data-fact-value={cnt.fields}> ({plural(cnt.fields, 'field')})</span>{/if} <button type="button" class="btn sm" data-bk-discard="1" onclick={discard}>Discard</button></p>{/snippet}
+    {#snippet edit()}<p class="bk-n"><b {...figAttrs('map.changes', 'platform-map')} data-fact-value={pending}>{plural(pending, 'unsaved change')}</b>{#if cnt.fields > pending}<span class="more" {...figAttrs('map.changes', 'platform-map')} data-fact-value={cnt.fields}> ({plural(cnt.fields, 'field')})</span>{/if} <button type="button" class="btn sm" data-bk-discard="1" onclick={discard}>Discard</button></p>{/snippet}
     <!-- R5-04 (RC50): a person who may publish and a person who asks alike open the one Review and publish; an ask sends
          the planned change to team platform from it, after the same fresh sign-in. An agent reads that agents propose -->
     {#if actor().agent}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: `Publish ${plural(pending, 'change')}`, change }]} primary onasked={asked} /></p>

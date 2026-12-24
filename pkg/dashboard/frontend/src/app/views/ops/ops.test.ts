@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import ViewMetrics from './ViewMetrics.svelte';
-import { bucketLabels, ago, srcModel, srcAgg, srcConnected, kindWord, audObjHref, audRetireOf, audSupersededBy, actWord, actGroup } from './ops.ts';
+import { bucketLabels, ago, srcModel, kindWord, audObjHref, audRetireOf, audSupersededBy, actWord, actGroup } from './ops.ts';
 import { auditQuery, windowOf } from '../../data/api/ops.ts';
 import { route } from '../../router.ts';
 import type { Route } from '../../router.ts';
@@ -112,7 +112,7 @@ describe('Metrics', () => {
   it('draws the OpenCost spend one currency at a time and never adds two currencies', () => {
     const cost = { meta: { asOf: '2026-11-30T10:00:00Z' }, by: 'owner', window: '7d', total: 2, managed: 'unknown', completeness: 'complete',
       items: [{ key: 'team:payments', amounts: [{ currency: 'EUR', amount: 400 }, { currency: 'USD', amount: 30 }] }, { key: 'team:orders', amounts: [{ currency: 'EUR', amount: 100 }] }],
-      idle: [{ currency: 'EUR', amount: 100 }], unattributed: [{ currency: 'EUR', amount: 0 }],
+      idle: [{ currency: 'EUR', amount: 100 }], unattributed: [{ currency: 'EUR', amount: 0 }], allocated: [{ currency: 'EUR', amount: 500 }, { currency: 'USD', amount: 30 }],
       sources: [{ id: 'opencost:eu-prod', status: 'available', currencies: ['EUR'], window: '7d', asOf: '2026-11-30T10:00:00Z' }, { id: 'opencost:us-staging', status: 'available', currencies: ['USD'], window: '7d' }] };
     app = mount(ViewMetrics, { target: document.body, props: { stats: null, cost: cost as never, route: at('#/metrics?lens=cost') } });
     flushSync();
@@ -171,7 +171,7 @@ describe('Audit log', async () => {
   it('says Unknown, not none, when every chosen registry is unreachable', () => {
     app = mount(ViewAudit, { target: document.body, props: { page: page([]) as never, wide: null, ev: null, route: at('#/audit?reg=harbor.example') } });
     flushSync();
-    expect(document.querySelector('#aud-h')?.textContent).toMatch(/^Unknown/);
+    expect(document.querySelector('#aud-h')?.textContent).toMatch(/^Events: unknown/);
     expect(document.querySelector('.callout.warn')?.textContent).toContain('Missing here means unknown, not none.');
   });
 
@@ -225,16 +225,13 @@ describe('Data sources model', () => {
   it('groups snapshot sources by kind, an unreachable one Unknown, never connected', () => {
     const K = srcModel(src([{ id: 'k8s-a', kind: 'kubernetes', status: 'available', lastSuccessfulSync: '2026-11-30T10:00:00Z' }, { id: 'edge', kind: 'observation', status: 'unavailable', error: { message: 'edge cluster unreachable' } }]));
     const k8s = K.find((k) => k.id === 'k8s')!;
-    expect(srcAgg(k8s).text).toBe('1 connected · 1 Unknown');
     expect(k8s.I[1].miss).toBe('edge cluster unreachable');
     expect(k8s.I.map((x) => x.src)).toEqual(['k8s-a', 'edge']); // each opens its source page, where Edit and Disconnect are
-    expect(srcConnected(K)).toBe(1);
   });
   it('leaves a kind no read answers empty, OpenCost a kind to connect like any other', () => {
     const K = srcModel(src([]));
     expect(K.find((k) => k.id === 'ci')!.I).toEqual([]);
     expect(K.find((k) => k.id === 'opencost')!.I).toEqual([]);
-    expect(srcConnected(K)).toBe(0);
   });
   it('says what an engine covers by cluster, keeping how Pacto detected it as the detail (catalog-26)', () => {
     const caps = { installation: { provisioning: { engine: 'crossplane', source: 'detected crossplane row: crossplane-system crds=12', provenance: 'observed', asOf: '' } } };
@@ -268,7 +265,7 @@ describe('Source page', async () => {
     expect(document.querySelector('.ph .asof .asoflbl')?.textContent).toMatch(/^as of /);
     expect(document.querySelector('.ph .ph-actions [data-code]')).not.toBeNull();
     expect(document.querySelector('.fa')?.textContent ?? document.querySelector('.howto .fa')?.textContent).toContain('a missing result from it means unknown');
-    expect(document.querySelector('#src-ns .fold-b')?.textContent).toContain('3 namespaces outside your view');
+    expect(document.querySelector('#src-ns .fold-b')?.textContent).toContain('More namespaces are outside your view');
     // an unreadable Audit log is unknown, never "no event"
     expect(document.querySelector('.aud-mini h2')?.textContent).toBe('Audit log about mesh-a');
     expect(document.querySelector('.aud-mini')?.textContent).toContain('events about mesh-a are unknown');

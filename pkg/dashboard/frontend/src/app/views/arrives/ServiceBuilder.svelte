@@ -20,7 +20,7 @@
   import { actor, session } from '../../../lib/session.svelte.ts';
   import { mayPublish, isViewOnly, PLATFORM } from '../../data/builder/perm.ts';
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark } from '../../data/builder/states.ts';
-  import { heldFigure, heldSaid, fact } from '../../data/facts.registry.ts';
+  import { heldFigure, heldSaid, fact, factSaid } from '../../data/facts.registry.ts';
   import { readPending } from '../../data/builder/drafts.ts';
   import { waitingOfferings } from '../../data/builder/catalog.ts';
   import { VIEW_ONLY_WHY } from '../../data/changeFlow.ts';
@@ -1064,7 +1064,7 @@
   const gwSvcs = $derived(svcs.filter((x) => x.gw)), plainSvcs = $derived(svcs.filter((x) => !x.gw));
   const groups = $derived([...new Set(palette.map((p) => p.group))]);
   // R7-02 (RC12): every group of the Add list carries its own figure with its rows, so a heading never counts other rows
-  const palGroups = $derived(groups.map((g) => ({ ...heldFigure('builder.palette', palette.filter((p) => p.group === g && (showMuted || !p.muted) && paletteMatch(p, pq)).sort((a, b) => nameRank(a.label, pq) - nameRank(b.label, pq))), scope: g })));
+  const palGroups = $derived(groups.map((g) => ({ ...heldFigure('builder.paletteGroup', palette.filter((p) => p.group === g && (showMuted || !p.muted) && paletteMatch(p, pq)).sort((a, b) => nameRank(a.label, pq) - nameRank(b.label, pq))), scope: g })));
   const gwGroup = $derived({ ...heldFigure('builder.gateways', gwSvcs), scope: 'Shared gateways' }), svcGroup = $derived({ ...heldFigure('builder.services', plainSvcs), scope: 'Services to call' });
   // R7-14: at scale the services to call are paged, never cut at a fixed number with the rest out of reach; a search starts
   // the list over at its first page
@@ -1535,7 +1535,7 @@
     {:else if !me}
       {#if through}<h2 class="h4" data-cb-throughh>Route a service through {through}</h2>
       <p class="more">Pick the service whose traffic {through} receives. Nothing changes until you review and publish the route.</p>
-      <label class="cb-f">The service to route{#if more}<span class="more" {...figAttrs('services.read')}> (type to find one of {plural((fleetNames?.total ?? 0), 'service')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick value={pickV} oninput={(e) => (pickV = e.currentTarget.value)} onchange={(e) => (pickV = pickMatch(e.currentTarget.value, names) || e.currentTarget.value)} onkeydown={(e) => { if (e.key === 'Enter') void pickService(pickV); }} /></label>
+      <label class="cb-f">The service to route{#if more}<span class="more" {...figAttrs('services')}> (type to find one of {factSaid(fact('services', {}, 0))})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick value={pickV} oninput={(e) => (pickV = e.currentTarget.value)} onchange={(e) => (pickV = pickMatch(e.currentTarget.value, names) || e.currentTarget.value)} onkeydown={(e) => { if (e.key === 'Enter') void pickService(pickV); }} /></label>
       <p><button type="button" class="btn primary sm" data-cb-pickgo="1" disabled={!names.includes(pickV.trim())} onclick={() => void pickService(pickV)}>{names.includes(pickV.trim()) ? `Route ${pickV.trim()} through ${through}` : 'Pick a service first'}</button></p>
       {:else}{@const adding = qp.get('add') || (qp.get('find') ? `a ${qp.get('find')}` : '')}{@const startFirst = !adding && can}<!-- R10-08 (RC25): an add door, by offering (add=, Offerings) or by kind (find=, Build's Add a cache), asks which existing service first: one gesture --><!-- U27: a door passes its intent, so the picker says what is being added -->
       <!-- R8-21 (RC25): the New service door's first field starts a new service; changing one that runs comes after it. A
@@ -1548,7 +1548,7 @@
       {:else if gpOffer && resumable[0]}<p class="callout" role="status" data-cb-offerback={gpOffer}>{resumable[1] ? 'You have unfinished new services' : 'You have an unfinished new service'} in this browser. Continue {resumable[1] ? 'one' : 'it'}, or start a new service from the golden path {gpOffer} below: {resumable[1] ? 'they stay as drafts' : 'it stays as a draft'} either way.</p>{/if}
       {#each resumable as d (d)}<p><button type="button" class="btn sm" data-cb-resume={d} onclick={() => { scope = d; void tick().then(() => { const n = c.nodes.find((x) => x.kind === 'service' && x.name === d); if (n) { sel = n.id; tab = 'settings'; } }); }}>Continue your new service {d}</button> <button type="button" class="btn sm" data-cb-discardnew={d} onclick={() => discardNew(d)}>Discard {d}</button></p>{/each}
       {#if startFirst}{@render starts()}<h3 class="h4">Or change a service that already runs</h3>{/if}
-      <label class="cb-f">A service that exists{#if more}<span class="more" {...figAttrs('services.read')}> (type to find one of {plural((fleetNames?.total ?? 0), 'service')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (onlyName(e.currentTarget.value)) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>
+      <label class="cb-f">A service that exists{#if more}<span class="more" {...figAttrs('services')}> (type to find one of {factSaid(fact('services', {}, 0))})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (onlyName(e.currentTarget.value)) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>
       {#if can && !startFirst}<h3 class="h4">Or start a new service</h3>{@render starts()}{/if}{/if}
       <!-- R4-03 (RC46): a service with an open draft in this browser says so where it is picked -->
       <datalist id="cb-svcs">{#each pickable as n (n)}{@const wd = waitingDraft(n, session.data?.user ?? '')}<option value={n} data-cb-hasdraft={wd ? '1' : undefined}>{[owners[n] ? `owned by ${owners[n]}` : '', wd ? `your draft: ${plural(wd.changes, 'change')}` : ''].filter(Boolean).join(' · ')}</option>{/each}</datalist>

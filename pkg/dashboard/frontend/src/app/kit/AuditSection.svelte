@@ -1,6 +1,6 @@
 <script lang="ts">
   import { figAttrs } from '../data/figures.ts';
-  import { newestSaid } from '../data/facts.registry.ts';
+  import { heldFigure, heldSaid } from '../data/facts.registry.ts';
 import { regsDown } from '../data/facts.ts';
   import { chainObjs, readAuditAbout, type AuditPage } from '../data/ax/reads.ts';
   // audSection() (frontend-01): a page's compact Audit log section about its objects only, an embedded Timeline (#600 M16): the newest three
@@ -20,7 +20,7 @@ import { regsDown } from '../data/facts.ts';
   import { plural, withQ } from './kit.ts';
   import { drill } from './drill.ts';
   import { latest } from './resource.svelte.ts';
-  import { sectionSubject, eventsAbout, scopeChip, readFrom } from '../data/ax/events.ts';
+  import { sectionSubject, eventsAbout, scopeChip } from '../data/ax/events.ts';
   let { page: given, objs, ref, label = objs[0] ?? ref, env = '', match = '', home = '', fold = false, read = false }: { page?: AuditPage | null; objs: string[]; ref: string; label?: string; env?: string; match?: string; home?: string; fold?: boolean; read?: boolean } = $props();
   const own = latest(() => (read ? readAuditAbout(objs, { env, match }) : null), () => `${objs.join(',')}\n${env}\n${match}`);
   const page = $derived(read ? own.value : given);
@@ -28,10 +28,11 @@ import { regsDown } from '../data/facts.ts';
   // filtered answer counts what it keeps, a group's (team, domain, cluster) its members' events as the server counts them
   const subj = $derived(sectionSubject(ref, env, objs));
   const vis = $derived(eventsAbout(page?.events ?? [], subj, objs));
-  const n = $derived(subj.group ? page?.total ?? vis.length : vis.length);
+  // the events this section holds about its object, its one held figure (the Audit log counts the whole log)
+  const n = $derived(heldFigure('audit.section', vis));
   const L = $derived(vis.slice(0, 3));
   const down = $derived(regsDown(page?.registries).map((r) => r.registry));
-  const sub = $derived(n ? `${plural(n, 'event')} about ${label}${newestSaid(n, L)}` : `about ${label}`);
+  const sub = $derived(n.total ? `${heldSaid(n)} about ${label}${vis.length > L.length ? ', the newest three shown' : ''}` : `about ${label}`);
   const cmd = $derived(`pacto fleet audit --object ${ref}`);
   const hid = $derived('audm-' + ref.replace(/[^A-Za-z0-9_-]+/g, '-'));
   // Open in Audit log is the drill of the one pattern: the log opens on this filter and offers the way back here
@@ -50,8 +51,7 @@ import { regsDown } from '../data/facts.ts';
   {:else if page === null}<p class="more">Pacto could not read the Audit log, so events about {label} are unknown.</p>
   {:else if L.length}<Timeline events={L} mini {home} back={label} label="Events about {label}" />
   {:else}<p class="more">No event about {label} in the connected registries yet.</p>{/if}
-  {#if page && readFrom(subj, objs, page.total, vis.length)}<p {...figAttrs('audit.read')} class="more" data-aud-read>{readFrom(subj, objs, page.total, vis.length)}</p>{/if}
-  {#if page?.hidden}<p {...figAttrs('audit.hidden')} class="more aud-hid">{plural(page.hidden, 'event')} about {label} hidden: your role may not read them.</p>{/if}
+  {#if page?.hidden}<p class="more aud-hid">Some events about {label} are hidden: your role may not read them.</p>{/if}
   {#if down.length}<p class="more">{down.join(', ')} did not answer: events stored there are unknown.</p>{/if}
   <p class="more"><a {href}>Open in Audit log</a></p>
   {@const c = page ? chainObjs(page.events ?? [])[0] : undefined}

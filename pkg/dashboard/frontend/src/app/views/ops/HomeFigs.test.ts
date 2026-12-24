@@ -34,7 +34,7 @@ describe('HomeFigs', () => {
 
   it('reads unknown, never a number, when the map is not read', async () => {
     serveFacts({}); // the server answers the services facts unknown
-    void FIG.services(null);
+    for (const id of HOME_FIGS) void FIG[id](null);
     await settle();
     for (const id of HOME_FIGS) expect(FIG[id](null).value).toBe('Unknown');
     expect(breakdown('complete', 'team', by.team as never).map((r) => r.text)).toEqual(['70%', '50%']);

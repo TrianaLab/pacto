@@ -214,7 +214,6 @@ export function srcModel(d: SrcData): SrcKind[] {
   }
   return SRC_GROUPS.flatMap(([, , ids]) => ids).map((id) => ({ id, t: SRC_META[id][0], g: SRC_META[id][1], I: I[id] ?? [], pc: PERCL.includes(id) && !!joined.length }));
 }
-export const srcConnected = (K: SrcKind[]) => K.filter((k) => k.I.some((x) => x.st === 'ok' || x.st === 'partial')).length;
 // The sources that did not answer: an instance Pacto reads and could not reach. Only these put the dot on Data sources;
 // a kind never connected is a gap, never down.
 export const srcDown = (K: SrcKind[]) => K.flatMap((k) => k.I.filter((x) => x.st === 'unknown').map((x) => x.n.replace(/^[a-z-]+:/, '')));

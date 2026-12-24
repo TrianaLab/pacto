@@ -117,8 +117,10 @@ var defs = map[string]Def{
 	"services.byEnv":    {Unit: "service", Scopes: viewScopes, rows: count(servicesByEnv)},
 	// a service with a problem: its worst open finding is an error or a warning (the sum of the two, each service once)
 	"services.problem": {Unit: "service", Scopes: viewScopes, rows: count(servicesProblem)},
-	"findings.open":    {Unit: "finding", Scopes: viewScopes, rows: count(findingsOpen)},
-	"findings.error":   {Unit: "error", Scopes: viewScopes, rows: count(findingsOf("error"))},
+	"findings.open":    {Unit: "finding", Scopes: todoScopes, rows: count(findingsOpen)},
+	"findings.error":   {Unit: "error", Scopes: todoScopes, rows: count(findingsOf("error"))},
+	// the open findings of one category (Home's Operational health card)
+	"findings.health":  {Unit: "health finding", Scopes: viewScopes, rows: count(findingsIn("health"))},
 	"team.services":    {Unit: "service", Scopes: []string{sObject}, rows: count(teamServices)},
 	"domain.services":  {Unit: "service", Scopes: []string{sObject}, rows: count(domainServices)},
 	"cluster.services": {Unit: "service", Scopes: []string{sObject}, rows: count(clusterServices)},
@@ -131,7 +133,15 @@ var defs = map[string]Def{
 	"security.expiringSoon": {Unit: "exception", Scopes: viewScopes, rows: security(3)},
 	"todo.repositories":     {Unit: "repository", Scopes: viewScopes, rows: count(repositoriesInScope)},
 	"clusters.fleet":        {Unit: "cluster", Scopes: nil, rows: count(clustersAll)},
-	"fleet.status":          {Unit: "item", Scopes: nil, rows: count(statusItems)},
+	// Home's key figures over a team's Showing: what Pacto observes that matches its contract and the judged services
+	// fully described, each a percent (value) of the fleet map's tallies, the figure Metrics breaks down
+	"match":    {Unit: "percent", Scopes: []string{sTeam}, rows: percent(func(m *fleet.FleetMap) *int { return m.Match.Percent })},
+	"complete": {Unit: "percent", Scopes: []string{sTeam}, rows: percent(completePercent)},
+	// the data sources Pacto reads (the sidebar, Home and Data sources), and those that answered: the snapshot's
+	// sourceCounts total and available, an advisory source that did not answer in neither
+	"sources.fleet":     {Unit: "data source", Scopes: nil, rows: count(sourcesWhere(false))},
+	"sources.connected": {Unit: "data source", Scopes: nil, rows: count(sourcesWhere(true))},
+	"fleet.status":      {Unit: "item", Scopes: nil, rows: count(statusItems)},
 	// metrics (RC13): one windowed, scoped definition each over the run records
 	"metric.promotions":     {Unit: "promotion", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("promotions")},
 	"metric.leadTime":       {Unit: "promotion", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("leadTime")},
@@ -399,6 +409,21 @@ func findingsOf(sev string) func(*fleet.Query, Scope) ([]string, error) {
 	}
 }
 
+// findingsIn is each open attention item of category cat, in the order
+// Problems lists them.
+func findingsIn(cat string) func(*fleet.Query, Scope) ([]string, error) {
+	return func(q *fleet.Query, s Scope) ([]string, error) {
+		items, err := findings(q, s)
+		var rows []string
+		for _, it := range items {
+			if it.Category == cat {
+				rows = append(rows, fmt.Sprintf("%s:%s %s %s", it.Entity.Kind, it.Entity.Key, it.Code, it.Reason))
+			}
+		}
+		return rows, err
+	}
+}
+
 // worstIs lists the services in scope whose worst open attention item has
 // severity sev, by [fleet.WorstSeverity]: the rule the map's group marks count
 // by too, so a header, a filter, a plate and a map count one service once.
@@ -516,6 +541,48 @@ func clustersAll(q *fleet.Query, _ Scope) ([]string, error) {
 	}
 	sort.Strings(out)
 	return out, nil
+}
+
+// percent is a fleet map figure over s's teams, as a value: unknown when the
+// map has none (no observable service, no judged contract).
+func percent(of func(*fleet.FleetMap) *int) func(Input, Scope) ([]string, *float64, bool, error) {
+	return func(in Input, s Scope) ([]string, *float64, bool, error) {
+		m, err := in.Q.Map(fleet.MapQuery{GroupBy: fleet.MapGroupByDomain, Audience: audience(s)})
+		if err != nil {
+			return nil, nil, false, err
+		}
+		p := of(m)
+		if p == nil {
+			return nil, nil, false, nil
+		}
+		v := float64(*p)
+		return nil, &v, true, nil
+	}
+}
+
+// completePercent is the judged services fully described, rounded down.
+func completePercent(m *fleet.FleetMap) *int {
+	c := m.Knowledge.ContractCompleteness
+	if c.Judged == 0 {
+		return nil
+	}
+	return new(c.FullyDescribed * 100 / c.Judged)
+}
+
+// sourcesWhere is the id of every source the snapshot's sourceCounts tally
+// (available only, when available): an advisory source that is not
+// available counts in no tally.
+func sourcesWhere(available bool) func(*fleet.Query, Scope) ([]string, error) {
+	return func(q *fleet.Query, _ Scope) ([]string, error) {
+		var out []string
+		for _, src := range q.ProductMeta().Sources {
+			ok := src.Status == fleet.SourceAvailable
+			if (!src.Advisory || ok) && (!available || ok) {
+				out = append(out, src.ID)
+			}
+		}
+		return out, nil
+	}
 }
 
 // statusItems is every item `pacto fleet status` reports, in its order.

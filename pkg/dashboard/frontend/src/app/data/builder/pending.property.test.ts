@@ -6,7 +6,7 @@ import { api } from '../../../lib/api.ts';
 import { WRITE, write, resetPending, pendingAll, type WriteOp } from '../write.ts';
 import { readDrafts, draftAsked, draftNeeds, isFiled, filedRows } from '../api/drafts.ts';
 import { pendingAt, localAt } from './drafts.ts';
-import { catalogParts } from './catalog.ts';
+import { catalogParts, waitingOf } from './catalog.ts';
 import { session } from '../../../lib/session.svelte.ts';
 import * as store from '../draftStore.ts';
 import { cfRepick, cfNew, cfSource } from '../api/arrives.ts';
@@ -25,9 +25,9 @@ describe('R9-09: a sent proposal is listed everywhere pending (RC03)', () => {
     const filed = [{ id: `${op}:1:0`, op, kind: 'offering', name: 'rds-postgres', keys: ['offering:rds-postgres'], at: Date.now(), state: 'waits' as const, who: 'team platform' }];
     const l = { drafts: [...filedRows({ drafts: [] } as never, 'alice@example.com', filed)] } as never;
     const at = pendingAt(l, { kind: 'offering', name: 'rds-postgres' });
-    expect(at?.total, op).toBe(1);
-    expect(isFiled(at!.rows[0])).toBe(true);
-    expect(catalogParts(cat('rds-postgres', 'offering'), l)!.found.rows, op).toEqual([]);
+    expect(at?.filed.length, op).toBe(1);
+    expect(isFiled(at!.filed[0])).toBe(true);
+    expect(catalogParts(cat('rds-postgres', 'offering'), l)!.found, op).toEqual([]);
     // a draft the server lists (an ask's id) or a decision Delivery lists (an operation) is never filed twice
     expect(filedRows({ drafts: [] } as never, 'a', [{ ...filed[0], draft: 'd9' }])).toEqual([]);
     expect(filedRows({ drafts: [] } as never, 'a', [{ ...filed[0], oper: 'ns/op' }])).toEqual([]);
@@ -40,22 +40,22 @@ describe('R9-09: a sent proposal is listed everywhere pending (RC03)', () => {
     expect(w.pending?.state).toBe('waits');
     const l = await readDrafts();
     const at = pendingAt(l, { kind: 'offering', name: 'rds-postgres' });
-    expect(at?.total).toBe(1);
-    expect(pendingAt(l, { build: true })?.rows.some((d) => d.name === 'rds-postgres')).toBe(true);
+    expect([...at!.rows, ...at!.filed]).toHaveLength(1);
+    expect(pendingAt(l, { build: true })?.filed.some((d) => d.name === 'rds-postgres')).toBe(true);
     const parts = catalogParts(cat('rds-postgres', 'offering'), l)!;
-    expect(parts.pending.rows.map((r) => r.n)).toEqual(['rds-postgres']);
-    expect(parts.found.rows).toEqual([]);
+    expect([...waitingOf(l, 'offering').keys()]).toEqual(['rds-postgres']);
+    expect(parts.found).toEqual([]);
     // the person's Waiting lists it; nobody's Needs you does (the person never decides their own proposal)
     expect(draftAsked(l, 'alice@example.com').map((r) => r.title)).toHaveLength(1);
     expect(draftNeeds(l)).toEqual([]);
-    expect(isFiled(at!.rows[0])).toBe(true);
+    expect(isFiled(at!.filed[0])).toBe(true);
   });
 
   it('a golden path proposed waits in the catalog and leaves Found', async () => {
     vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd1', kind: 'golden-path', name: 'springboot-service', author: 'alice@example.com', notPublishable: 'you planned it yourself' }], hidden: 0, asOf: '' } as never);
-    const parts = catalogParts(cat('springboot-service', 'golden-path'), await readDrafts())!;
-    expect(parts.pendingGp.rows.map((r) => r.n)).toEqual(['springboot-service']);
-    expect(parts.foundGp.rows).toEqual([]);
+    const l = await readDrafts();
+    expect([...waitingOf(l, 'golden-path').keys()]).toEqual(['springboot-service']);
+    expect(catalogParts(cat('springboot-service', 'golden-path'), l)!.foundGp).toEqual([]);
   });
 
   it('a row the server lists itself is never added twice', async () => {
@@ -90,7 +90,7 @@ describe('R9-10: drafts keyed to their source; one pending count (RC46)', () => 
     expect(cfSource(r.d)).toBe('run:redis');
     expect(cfRepick(r.d, redis as never).was).toBeNull();
   });
-  it('every page\'s count is the rows it lists, the in-progress offer draft and the elsewhere list reach every draft', () => {
+  it('every draft is listed on one page or named elsewhere, the in-progress offer draft included', () => {
     localStorage.clear();
     store.save('wizard', 'offer', { goal: 'offer', name: '' }, { rev: '' }, undefined, '');
     store.save('canvas', 'cv1', { scope: 'orders', by: 'alice@example.com', nodes: [{ kind: 'service', name: 'orders', pub: true }] }, { rev: 'orders@1' });
@@ -100,9 +100,7 @@ describe('R9-10: drafts keyed to their source; one pending count (RC46)', () => 
     for (const w of where) {
       const local = localAt(w, 'alice@example.com');
       const at = pendingAt(l, w, local, 'alice@example.com')!;
-      expect(at.total, JSON.stringify(w)).toBe(at.rows.length + local.length);
-      expect(at.all).toBe(5);
-      expect(at.total + at.elsewhere.length, JSON.stringify(w)).toBe(at.all);
+      expect(at.rows.length + at.filed.length + local.length + at.elsewhere.length, JSON.stringify(w)).toBe(5);
       for (const r of at.rows) seen.add(r.id); for (const x of local) seen.add(x.key);
     }
     expect(seen.size).toBe(5);
@@ -128,10 +126,12 @@ describe('R9-09: a proposal leaves every list once its object publishes or it is
     vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [], hidden: 0, asOf: '' } as never);
     const acc = vi.spyOn(api, 'fleetDeclareAccept').mockResolvedValue({ draft: true, tag: 'draft-1', published: 'reg/rds-postgres@sha256:1' } as never);
     await write('fleetDeclareAccept', { serviceKey: 'service:rds-postgres', name: 'rds-postgres', offeringAcceptance: {}, intentDigest: 'd', mode: 'draft' } as never);
-    expect(pendingAt(await readDrafts(), { kind: 'offering', name: 'rds-postgres' })?.total).toBe(1);
+    const at1 = pendingAt(await readDrafts(), { kind: 'offering', name: 'rds-postgres' })!;
+    expect([...at1.rows, ...at1.filed]).toHaveLength(1);
     // withdrawn (or signed): nothing waits, and the read shows it
     acc.mockResolvedValue({} as never);
     await write('fleetDeclareAccept', { serviceKey: 'service:rds-postgres', name: 'rds-postgres', offeringAcceptance: {}, intentDigest: 'd', mode: 'withdraw' } as never);
-    expect(pendingAt(await readDrafts(), { kind: 'offering', name: 'rds-postgres' })?.total).toBe(0);
+    const at0 = pendingAt(await readDrafts(), { kind: 'offering', name: 'rds-postgres' })!;
+    expect([...at0.rows, ...at0.filed]).toHaveLength(0);
   });
 });

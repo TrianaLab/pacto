@@ -85,10 +85,17 @@ function defs(c: string): { name: string; body: string }[] {
 const drawn = (c: string, n: string, call = false) => new RegExp(String.raw`(?:plural\(\s*|(?<![=$\w.]|\)\s*|=>\s*|else\s*|try\s*)\{\s*|\$\{\s*)${n}${call ? String.raw`\(` : String.raw`\s*[}),]`}`).test(c);
 // (R12, lane facts) helper, widened: a generic counting helper, called or defined, anywhere under src/app (data/ included):
 // a figure is a served fact (fact(key, scope)) or the one held figure of a list only the page holds (heldFigure)
-const HELPERS = 'countOf|countWhere|sumOf|listSaid|counted|rowsFig|whereFig|restFig|totalFig|todoFigs|decideFig|moreSaid|matching|mapFigures';
+const HELPERS = 'countOf|countWhere|sumOf|listSaid|counted|rowsFig|whereFig|restFig|totalFig|todoFigs|decideFig|moreSaid|matching|mapFigures|byKey|chainProblems|totalOf|costIn|pendingIn2?|srcAgg|srcTitle|drillFig|restCount|settingMatches|requestable|fixSaid|checksSaid|pageHoldsAll|newestSaid|readFrom|clusterFigs|sourceFigs|clusterSearch|draftCount';
 export const HELPER = new RegExp(String.raw`\b(?:${HELPERS})(?:<[^>()]*>)?\(|(?:const|function)\s+(?:${HELPERS})\b`);
 // a data/ module: only the helper rule (it is where the reads and the selectors live)
 export const offendsData = (s: string): Rule[] => (HELPER.test(s.replace(/\/\/.*$/gm, '')) ? ['helper'] : []);
+// movedCounts: each component or lib file that imports, from a data/ module, a function whose body counts rows, and draws
+// its result as a figure ({f(..)}, ${f(..)}, plural(f(..), ..))
+const COUNTING = /\.filter\([^;\n]*?\)\.length\b|\.reduce\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=>\s*\(?[^;\n]*?(?:\w+\s*\+|\?\s*\w+\s*\+\s*1)|\b\w+\s*(?:\+\+|\+=\s*1\b)|Array\.from\([^;\n]*?\)\.length/;
+export function movedCounts(data: readonly (readonly [string, string])[], views: readonly (readonly [string, string])[]): string[] {
+  const counters = new Map(data.flatMap(([f, s]) => defs(uncommented(s)).filter((d) => COUNTING.test(d.body.replace(/for\s*\([^)]*\)/g, ''))).map((d) => [d.name, f] as const)));
+  return views.flatMap(([f, s]) => { const c = uncommented(s); return imports(s).filter((i) => !i.typeOnly && /(^|\/)data\//.test(i.from)).flatMap((i) => i.names).filter((n) => counters.has(n) && drawn(c, n, true)).map((n) => `${f}: ${n} (${counters.get(n)})`); });
+}
 export function offends(f: string, s: string): Rule[] {
   const out: Rule[] = [];
   const im = imports(s);
@@ -159,6 +166,18 @@ describe('the facts layer: one selector per fact, nothing excused (rounds 5 to 1
   });
   it('no data-layer module keeps a generic counting helper (a duplicate count moved into data/ fails too)', () => {
     expect(dataFiles.flatMap(([f, s]) => (offendsData(s).length ? [f] : []))).toEqual([]);
+  });
+  // (round 13, lane facts) data/ is judged by what its functions do, not by their names: a function a data/ module defines
+  // whose body counts rows (a filtered length, a summing or counting reduce, a counter loop) and that a component or lib
+  // module imports and draws as a figure is a count moved into data/, whatever it is called
+  it('no component draws a figure a data/ function counted (a counting helper renamed or moved into data/)', () => {
+    expect(movedCounts(dataFiles, all)).toEqual([]);
+  });
+  it('the moved-count detector catches a renamed helper (seeded)', () => {
+    const data = [['data/x.ts', 'export const tally = (rows: R[]) => rows.filter((r) => r.bad).length;\nexport const name = (r: R) => r.n;']] as const;
+    expect(movedCounts(data, [['views/A.svelte', "import { tally } from '../data/x.ts';\n<b>{tally(rows)}</b>"]])).toEqual(['views/A.svelte: tally (data/x.ts)']);
+    expect(movedCounts(data, [['views/A.svelte', "import { name } from '../data/x.ts';\n<b>{name(r)}</b>"]])).toEqual([]);
+    expect(movedCounts(data, [['views/A.svelte', "import { tally } from '../data/x.ts';\n{#if tally(rows)}<b></b>{/if}"]]), 'a guard').toEqual([]);
   });
   it('walks src/lib too, with the lib modules\' own model imports', () => {
     expect(every.some(([f]) => f === '../lib/fleetMap/render.ts') && every.some(([f]) => f === '../lib/fleetMap/modes.ts')).toBe(true);

@@ -160,38 +160,34 @@ describe('facts: a pending operation is part of its object (RC51)', () => {
 // (pkg/facts, held to its properties over the demo and the scale fleet by tests/factstest through the dashboard, the
 // CLI and MCP) and read with fact(key, scope), which takes no rows and no total; a HELD key counts a list one component
 // holds, through heldFigure in that one component only, so no second surface can count it another way.
-import { REGISTRY, figSum, type FactKey } from './facts.registry.ts';
-import { clusterFigs, clustersSaid, k8sCard, clusterSearch } from './sources.ts';
-describe('facts: one registry fact per figure (R10 S0, R11-01)', () => {
+import { REGISTRY, type FactKey } from './facts.registry.ts';
+import served from './testdata/facts-keys.json';
+describe('facts: one registry fact per figure (R10 S0, R11-01, round 13)', () => {
   const KEYS = Object.keys(REGISTRY) as FactKey[];
-  const SIZES = [['demo', 31], ['scale', 10_000]] as const;
   const SRC2 = import.meta.glob(['../**/*.svelte', '../**/*.ts', '!../**/*.test.ts', '!./facts.registry.ts', '!./fact.svelte.ts', '!./shell/facts.ts', '!./builder/facts.ts'] as never, { query: '?raw', import: 'default', eager: true } as never) as Record<string, string>;
   const def = (k: FactKey) => REGISTRY[k] as { served?: true; held?: true; parts?: readonly FactKey[] };
-  it.each(KEYS.filter((k) => def(k).held))('%s (held): counted by heldFigure in one component at most', (k) => {
-    const where = Object.entries(SRC2).filter(([, s]) => s.includes(`heldFigure('${k}'`)).map(([f]) => f);
-    expect(where.length, `${k} is counted in ${where.join(', ')}: a list two surfaces count is a served fact (pkg/facts)`).toBeLessThanOrEqual(1);
+  const drawnIn = (k: FactKey) => Object.entries(SRC2).filter(([, s]) => s.includes(`figAttrs('${k}'`) || s.includes(`data-fig="${k}"`) || s.includes(`fact="${k}"`) || new RegExp(String.raw`\[[^\]]*'${k.replace(/\./g, '\\.')}'\]`).test(s)).map(([f]) => f);
+  const heldIn = (k: FactKey) => Object.entries(SRC2).filter(([, s]) => s.includes(`heldFigure('${k}'`)).map(([f]) => f);
+  // round 13: there is no third tier. Every key is served (one Go function, pkg/facts) or held (one component's list)
+  it('every key is served or held, never both and never neither', () => {
+    expect(KEYS.filter((k) => !def(k).served === !def(k).held)).toEqual([]);
   });
-  it.each(KEYS.filter((k) => def(k).served))('%s (served): read with fact(key, scope), never counted from rows', (k) => {
+  it.each(KEYS.filter((k) => def(k).held))('%s (held): counted by heldFigure in one component, the one that draws it', (k) => {
+    const where = heldIn(k);
+    expect(where.length, `${k} is counted in ${where.join(', ')}: a list two surfaces count is a served fact (pkg/facts)`).toBeLessThanOrEqual(1);
+    // a held figure is drawn only where its list is held: no other component labels a figure with its key
+    for (const f of drawnIn(k)) expect(where, `${f} draws the held ${k} but does not hold its list`).toContain(f);
+  });
+  it.each(KEYS.filter((k) => def(k).served))('%s (served): read with fact(key, scope), never counted from rows, and the server answers it', (k) => {
     for (const [f, s] of Object.entries(SRC2)) expect(s.includes(`heldFigure('${k}'`), `${f} counts the served fact ${k} itself`).toBe(false);
   });
-  it('a key is served or held, never both', () => {
-    for (const k of KEYS) expect(!!def(k).served && !!def(k).held, k).toBe(false);
+  // every key pkg/facts answers (data/testdata/facts-keys.json, written by examples/demo TestFactsGolden from facts.Keys):
+  // every served key the client registers is one of them, so no served key lacks its Go function
+  it('every served key is a key pkg/facts answers', () => {
+    const keys = new Set(served as string[]);
+    expect(KEYS.filter((k) => def(k).served && !keys.has(k))).toEqual([]);
   });
   it.each(KEYS.filter((k) => def(k).parts))('%s: a sum is its parts, each served when it is', (k) => {
-    const parts = def(k).parts!;
-    if (def(k).served) for (const p of parts) expect(def(p).served, `${k} is served, its part ${p} too`).toBe(true);
-    const v = Object.fromEntries(parts.map((p, i) => [p, 7 * (i + 1)])) as Partial<Record<FactKey, number>>;
-    expect(figSum(k, v)).toBe(parts.reduce((a, p) => a + (v[p] ?? 0), 0));
-  });
-  // the Clusters fact on its three surfaces (tab chip, heading, Kubernetes card) and its search, at both sizes
-  it.each(SIZES)('clusters.fleet at %s: the tab, the heading and the card show one number; a search is a subset', (_s, n) => {
-    const m = Math.max(1, Math.floor(n / 100));
-    const CL = { hub: { name: 'hub' }, clusters: [...Array.from({ length: m }, (_, i) => ({ uid: `m${i}`, name: `m${i}`, state: 'approved' })), { uid: 'p', name: 'p', state: 'pending' }], candidates: [{ name: 'f0', source: 'argocd', match: 'unmatched' }, { name: 'f1', source: 'argocd', match: 'unmatched' }] } as never;
-    const F = clusterFigs(CL, (x) => `#/clusters/${x}`)!;
-    expect(k8sCard(F)!.total).toBe(F.total);
-    expect(Number(clustersSaid(F).match(/^(\d+)/)![1])).toBe(F.total);
-    const S = clusterSearch(F, 'm1')!;
-    expect(S.total).toBe(S.rows.length);
-    expect(S.total).toBeLessThanOrEqual(F.total);
+    if (def(k).served) for (const p of def(k).parts!) expect(def(p).served, `${k} is served, its part ${p} too`).toBe(true);
   });
 });

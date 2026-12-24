@@ -3,7 +3,7 @@
 // drafts:pending). Build is the home of every build-area proposal: the platform map and its gates, and every offering,
 // golden path, interface, adapter or new service a person sent from a Build page, so a proposal sent from Offer something
 // is never missing from Build's Pending drafts while the offering page lists it.
-import { readDrafts, draftHref, draftKindsAt, draftTitle, draftCredit, draftChanges, isFiled } from '../api/drafts.ts';
+import { readDrafts, draftHref, draftKindsAt, draftTitle, draftCredit, draftChanges, isFiled, BUILD_DRAFTS } from '../api/drafts.ts';
 import { cached } from '../core.ts';
 import { cfHref } from '../api/arrives.ts';
 import * as store from '../draftStore.ts';
@@ -26,27 +26,24 @@ export function listsOn(d: Pick<PendingDraft, 'kind' | 'name'> & { origin?: stri
   if (w.page) return draftKindsAt(w.page).includes(d.kind);
   return d.kind === w.kind && d.name === w.name;
 }
-// pendingAt: the page's drafts and their count, the one figure its heading says. more: the server holds a next page.
-// all (R8-06): every pending draft the read holds, so a page listing one of two says "1 of 2" and two tabs never each say
-// "Pending drafts 1" as if it were the whole count (the one draft-count selector, draftStore.draftCount)
-export type PendingAt = { rows: PendingDraft[]; total: number; all: number; more: boolean; unit: 'draft'; scope: string; elsewhere: Elsewhere[]; elsewhereN: number };
-// R9-10 (RC46): the one pending fact. Its count is the rows it returns: the server's proposals this page lists AND the
-// drafts in this browser it lists (local, the in-progress offer draft among them), so a heading never says 1 over two
-// rows; all is every proposal and every local draft, and elsewhere names each one this page does not list, with its page,
-// so "1 of 3" always reaches the other two.
+// pendingAt: the page's drafts, the server's proposals it lists and those of this browser's sends the server does not list
+// yet (filed), and what it does not list, named with its page. It counts nothing (R12, RC46): a page's figure is the served
+// drafts.pending over draftObject(w), the one answer the bar, the drawer, the palette, Settings, Offerings and Build read.
+export type PendingAt = { rows: PendingDraft[]; filed: PendingDraft[]; more: boolean; scope: string; elsewhere: Elsewhere[] };
 export type Elsewhere = { key: string; title: string; href: string };
 export function pendingAt(l: BlockDraftList | null, w: Where, local: LocalDraft[] = localAt(w), me = session.data?.user ?? ''): PendingAt | null {
   if (!l) return null;
-  const rows = (l.drafts ?? []).filter((d) => listsOn(d, w));
-  const mineLocal = allLocal(me);
-  const here = new Set(local.map((x) => x.key));
+  const here = (l.drafts ?? []).filter((d) => listsOn(d, w));
+  const keys = new Set(local.map((x) => x.key));
   const elsewhere: Elsewhere[] = [
     ...(l.drafts ?? []).filter((d) => !listsOn(d, w)).map((d) => ({ key: d.id, title: draftTitle(d), href: draftHref(d) })),
-    ...mineLocal.filter((x) => !here.has(x.key)),
+    ...allLocal(me).filter((x) => !keys.has(x.key)),
   ];
-  const n = store.draftCount(rows.length + local.length, (l.drafts ?? []).length + mineLocal.length, local.length);
-  return { rows, total: n.here, all: n.total, more: !!l.nextCursor, unit: 'draft', scope: w.build ? 'build' : w.page || `${w.kind}:${w.name}`, elsewhere, elsewhereN: elsewhere.length };
+  return { rows: here.filter((d) => !isFiled(d)), filed: here.filter(isFiled), more: !!l.nextCursor, scope: draftObject(w), elsewhere };
 }
+// draftObject: the served drafts.pending scope of the drafts a page lists (listsOn, the same rule): one object's, the kinds
+// a page owns, or Build's (every kind no other page lists)
+export const draftObject = (w: Where): string => (w.build ? BUILD_DRAFTS : w.page ? draftKindsAt(w.page).join(',') : `${w.kind}/${w.name}`);
 // R8-06 (RC46): the drafts in this browser not sent yet, listed on the page of the object they edit beside its proposals,
 // so leaving the builder (or a wizard) never hides one. EDIT_AT: where each registered draft kind is edited again; a new
 // object (made on no revision, no page yet) is listed on Build. drafts.test.ts fails a registered kind missing here.

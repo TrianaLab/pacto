@@ -4,7 +4,6 @@
 // bar never says 13 over a drawer of 4: the count is the objects it changes (changeCount over of), the fields a sub-figure.
 import { mapDoc, edGraph, edExtras, edAskedDraft, edPending, edFrom, slugName, type EdDraft, type PlatformMap } from '../api/arrives.ts';
 import { docChanges, writtenMap } from '../flows/mapPatch.ts';
-import { changeCount } from '../changeFlow.ts';
 
 export type MapItem = { text: string; of: string };
 type Plan = { c: { kind: string; name?: string; values?: unknown } };
@@ -26,5 +25,3 @@ export function mapItems(map: NonNullable<PlatformMap>, d: EdDraft, plans: reado
 }
 // the environments and placements a deleted environment releases, keyed to the same objects docChanges names
 export const goneOf = (env: string) => `environment:${slugName(env)}`;
-// mapCount: the one figure: objects changed, and the field changes under them
-export const mapCount = (items: readonly { of?: string }[]) => ({ objects: changeCount(items), fields: items.length });

@@ -71,9 +71,9 @@ export function fromOverview(o: ProductOverview) {
   frame.unreachable = false;
   const sc = o.meta?.sourceCounts;
   frame.sources = sc && sc.total ? { current: sc.available, total: sc.total, down: sc.total - sc.available } : null;
-  // R8-01 (RC12): the count the Data sources page draws, once its read answers, from the one selector (data/sources.ts):
-  // source instances on both, never kinds over instances ("3 of 12" beside the tab's "Sources 10")
-  void Promise.all([import('./api/ops.ts'), import('./sources.ts')]).then(async ([o, S]) => { const f = S.sourceFigsOf(await o.readSources()); frame.sources = { current: f.connected, total: f.total, down: f.down.length, affects: f.affects, names: f.down }; }).catch(() => {});
+  // R8-01 (RC12): the counts are the snapshot's sourceCounts (the served sources.fleet and sources.connected count the
+  // same rows); the sources read adds only the names of the ones that did not answer and what they read
+  void Promise.all([import('./api/ops.ts'), import('./sources.ts')]).then(async ([o, S]) => { const f = S.sourcesDownOf(await o.readSources()); if (frame.sources) frame.sources = { ...frame.sources, affects: f.affects, names: f.down }; }).catch(() => {});
   promptCtx.asOf = o.meta?.asOf ?? '';
   promptCtx.completeness = o.meta?.completeness ?? '';
 }

@@ -56,7 +56,7 @@
 <!-- R4-10 (RC13): the figure the records make up is always shown and chosen in one control, the bare page's default too
      (it was silently "changes checked" beside a lead-time list of another size) -->
 <div class="hchips"><label class="fld inline" data-runs-metric><span>Records of</span><select value={metric} onchange={(e) => (location.hash = wq(pathOf(), { metric: e.currentTarget.value, verdict: '', rrp: '' }))}>{#each METRICS as m (m)}<option value={m}>{metricLabel(m!)}</option>{/each}</select></label>{#each chips as c (c)}<span class="fchip" data-runs-chip>{c}</span>{/each}{#if weekLabel}<a class="fchip" href={wq(pathOf(), { week: '', rrp: '' })}>{weekLabel} ×</a>{/if}</div>
-{#if header}<p class="lead" data-runs-header {...figAttrs(metricFact(metric) ?? 'metric.records', p.get('envs') || obj.env || obj.service)} data-fig-value={runs?.leadTime && metric === 'leadTime' ? runs.leadTime.joined : total}>{header}</p>{/if}
+{#if header}<p class="lead" data-runs-header {...(metricFact(metric) ? figAttrs(metricFact(metric)!, p.get('envs') || obj.env || obj.service) : {})} data-fig-value={runs?.leadTime && metric === 'leadTime' ? runs.leadTime.joined : total}>{header}</p>{/if}
 {#if !runs}
   <Empty title="Run records are unknown" why="This Pacto reads no run records repository: set --stats-registry to read the records your CI signs." act={{ label: 'See the data sources', href: hrefFor('/sources') }} />
 {:else}
@@ -64,7 +64,7 @@
   <Fig question="Which runs make up this figure?" answer="Each record is signed by the recorder: what ran, the gate verdict, the consumers it judged and the images it shipped.">
     {#if R.length}<PagedList items={R} {row} key="rrp" per={RUN_PER} total={runs.total} label="run records" />{:else}<Empty title="No run record makes up this figure" why="The figure counts 0 in this window and scope: widen the window to find older records." act={null} />{/if}
   </Fig>
-  <Tv n={plural(total, 'row')}><Table {cols} rows={R} label="Run records" {total} {page} pageKey="rrp" per={RUN_PER} /></Tv>
+  <Tv><Table {cols} rows={R} label="Run records" {total} {page} pageKey="rrp" per={RUN_PER} /></Tv>
   {#if one}
     <Drawer title={runLabel(one)} closeHref={close} hint={one.id}><dl class="kvg"><dt>kind</dt><dd>{one.type || one.kind}</dd><dt>service</dt><dd><a href={detailHref('svc', one.service)}>{one.service}</a></dd>{#if one.newRevision}<dt>revision</dt><dd><a href="#/services/{encodeURIComponent(one.service)}/v/{encodeURIComponent(one.newRevision)}" title={one.newRevision}><code class="mono">{rev(one)}</code></a></dd>{/if}<dt>outcome</dt><dd>{runOutcomeWord(one, metric)}</dd><dt>record</dt><dd><a href={runAuditHref(one)} data-run-audit>Open its Audit record</a></dd><dt>gate verdict</dt><dd><Sw status={verdictTone(verdict(one))} word={verdict(one) || 'unknown'} /></dd><dt>classification</dt><dd>{words(one.classification)}</dd><dt>consumers judged</dt><dd>{consumers(one) ?? 'Unknown'}</dd>{#if one.images?.length}<dt>images</dt><dd>{#each one.images as i (i)}<Copyable full={i} />{/each}</dd>{/if}{#if one.ciRunUrl}<dt>CI run</dt><dd><Copyable full={one.ciRunUrl} /></dd>{/if}<dt>actor</dt><dd>{one.actorClass || 'Unknown'}{one.delegated ? ', delegated' : ''}</dd><dt>coverage</dt><dd>{one.coverage?.completeness || 'Unknown'}</dd><dt>signature</dt><dd><Sw status="unknown" word={runs.provenance} /></dd></dl>{#snippet foot()}<a class="btn" href={close}>Close</a>{/snippet}</Drawer>
   {/if}

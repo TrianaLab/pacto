@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { heldSaid, heldFigure } from '../data/facts.registry.ts';
   import { figAttrs } from '../data/figures.ts';
   // fleetTable() (#600 M16 phase 5): the fleet drawing's Table view, behind its toggle, never the default. The whole fleet
   // reads a server page at a time (fleet-entities: search, scope and the team or domain picked, sorted by name), so it
@@ -36,6 +37,6 @@
   <label class="fld"><span>Search the table</span><input type="search" data-tq value={text} placeholder="a service or external system" autocomplete="off" spellcheck="false" onchange={(e) => search(e.currentTarget.value)}></label>
   {#if !near && ans === undefined}<p class="more" role="status" aria-busy="true">Reading the fleet…</p>
   {:else if !near && ans === null}<div class="empty" role="alert"><b>Pacto could not read the fleet, so the table is unknown.</b> <LoadError f={failureOf(null)} /></div>
-  {:else}<p {...figAttrs('map.rows')} class="more" data-total>{fmt(total ?? shown.length)} {(total ?? shown.length) === 1 ? 'row' : 'rows'}{ans?.hidden ? `, ${fmt(ans.hidden)} outside your view` : ''}</p>
+  {:else}<p {...figAttrs('map.rows')} class="more" data-total>{heldSaid(heldFigure('map.rows', shown))} on this page{ans?.hidden ? ', some outside your view' : ''}</p>
     <Table {cols} rows={shown} {total} page={page} pageKey="tp" per={PER} label="Fleet table" />{/if}
 </section>

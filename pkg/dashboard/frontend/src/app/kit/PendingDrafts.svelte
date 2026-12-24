@@ -4,7 +4,7 @@
   // row in Needs you opens this page, so the page names it. kind and name pick the object's drafts; build lists every kind
   // no entity page has (Build's); page lists the kinds a page with no object of its own owns (Settings, Data sources). Nothing pending draws nothing; a read that fails draws nothing either (the drafts are
   // then unknown, never "none pending"), and only Needs you lists what a view hides, as a count.
-  import { readPending, pendingAt, localAt, draftTitle, draftCredit, draftChanges, isFiled, type PendingDraft } from '../data/builder/drafts.ts';
+  import { readPending, pendingAt, localAt, draftObject, draftTitle, draftCredit, draftChanges, isFiled, type PendingDraft } from '../data/builder/drafts.ts';
   import { watch as watchDrafts } from '../data/draftStore.ts';
   import { openDialog } from '../ui.svelte.ts';
   import Deltas from './Deltas.svelte';
@@ -14,6 +14,7 @@
   import { localStamp, localStampAt, plural } from './kit.ts';
   import { W } from './words.ts';
   import { figAttrs } from '../data/figures.ts';
+  import { fact, factN } from '../data/facts.registry.ts';
   import { removeDraft } from '../data/facts.ts';
   // cold test 13 C26: a draft is named by its title alone, never by its id, which the person has no use for
   // cold test 15 M13: a draft the person may not publish offers no Review and publish at all, never a disabled one: the line
@@ -30,7 +31,9 @@
   const local = $derived.by(() => { void gen; void live.tick; return localAt({ kind, name, build, page }); });
   // R9-10 (RC46): the one pending fact: its count is its rows, local drafts included, and what it does not list is named
   const at = $derived.by(() => { void gen; return pendingAt(ans, { kind, name, build, page }, local); });
-  const mine = $derived(at?.rows ?? []);
+  const mine = $derived([...(at?.filed ?? []), ...(at?.rows ?? [])]);
+  // RC46: the heading is the served drafts.pending over this page's scope, the answer every other draft figure reads
+  const SF = $derived(fact('drafts.pending', { object: draftObject({ kind, name, build, page }) }, 0));
   const hid = $derived(kind || (build ? 'build' : page.replace(/\W/g, '')));
   // cold test 14 B1: See the changes opens what the draft changes against the published revision, field by field, the same
   // planDeltas the review dialog shows, for the person who proposed it and the one who reviews it alike
@@ -42,12 +45,12 @@
   }
 </script>
 
-{#if mine.length || local.length}<section class="card pend-drafts" aria-label="{W.pendingDrafts}: {kind} {name}"><!-- named after its object: a list of several (the catalog's interfaces) holds one landmark each, never two alike --><h2 class="h4" id="pd-h-{hid}">{W.pendingDrafts} <span class="more" data-pd-count={at?.total ?? 0} {...figAttrs('drafts.pending', at?.scope ?? hid)}>{at?.total ?? 0}{at?.more ? ' on the first page of drafts' : ''}</span></h2>
+{#if mine.length || local.length}<section class="card pend-drafts" aria-label="{W.pendingDrafts}: {kind} {name}"><!-- named after its object: a list of several (the catalog's interfaces) holds one landmark each, never two alike --><h2 class="h4" id="pd-h-{hid}">{W.pendingDrafts} <span class="more" data-pd-count={SF?.known ? SF.total : ''} {...figAttrs('drafts.pending', at?.scope ?? hid)}>{factN(SF)}</span></h2>
   <!-- R10-07 (RC46): the count is this page's drafts only; a draft of another object is named and linked, never counted here -->
-  {#if at?.elsewhereN}<p class="more" data-pd-elsewhere={at.elsewhereN}>Elsewhere: {#each at.elsewhere.slice(0, 5) as x, i (x.key)}{i ? ', ' : ''}<a href={x.href}>{x.title}</a>{/each}{#if at.elsewhereN > 5}, and {plural(at.elsewhereN - 5, 'more draft')} on their own pages{/if}.</p>{/if}
+  {#if at?.elsewhere.length}<p class="more" data-pd-elsewhere>Elsewhere: {#each at.elsewhere.slice(0, 5) as x, i (x.key)}{i ? ', ' : ''}<a href={x.href}>{x.title}</a>{/each}{#if at.elsewhere.length > 5}, and more on their own pages{/if}.</p>{/if}
   {#if local.length}<ul class="rows" data-pd-local>{#each local as l (l.key)}<li data-draft-local={l.key}><span class="t1">{l.title}</span><span class="r"><a class="btn sm primary" href={l.href} data-draft-continue={l.key}>Continue</a> <button type="button" class="btn sm" data-draft-discard={l.key} onclick={() => removeDraft(l.kind, l.name, l.title.replace(/, not (sent|published) yet$/, ''))}>Discard</button></span><span class="s">Kept in this browser since {localStampAt(l.at)}: nobody else sees it until you send it</span></li>{/each}</ul>{/if}
   <ul class="rows">{#each mine as d (d.id)}<li data-draft={d.id}><span class="t1">{draftTitle(d)}</span>{#if isFiled(d)}<span class="s" data-draft-filed>Sent {localStampAt(Date.parse(d.createdAt))}: a proposal, never applied until it is accepted</span>{:else}<span class="r"><button type="button" class="btn sm" data-draft-see={d.id} onclick={() => see(d)}>See the changes</button> {#if !d.notPublishable}<button type="button" class="btn sm primary" data-act="draft-publish:{d.id}">Review and publish</button> {/if}<button type="button" class="btn sm" data-act="draft-withdraw:{d.id}">Withdraw</button></span><span class="s"><span title={d.author}>{up(actorWord(draftCredit(d)))}</span> and never applied; a person signs it before {localStamp(d.expiresAt)}</span>{/if}{#if d.notPublishable}<span class="s" id="pd-why-{d.id}" data-not-publishable>{up(d.notPublishable)}.</span>{/if}</li>{/each}</ul>
-  {#if build && at && at.total > 8}<p {...figAttrs('drafts.pending')} class="more">{plural(at.total, 'draft waits', 'drafts wait')} here; Needs you lists them too.</p>{/if}</section>{/if}
+  {#if build && SF?.known && SF.total > 8}<p {...figAttrs('drafts.pending', at?.scope ?? hid)} class="more">{plural(SF.total, 'draft waits', 'drafts wait')} here; Needs you lists them too.</p>{/if}</section>{/if}
 
 {#snippet changes()}<h2 tabindex="-1">{open.title}</h2>
   {#if open.deltas === null && !open.refused}<p class="more" role="status">Pacto is planning the draft against what is published…</p>

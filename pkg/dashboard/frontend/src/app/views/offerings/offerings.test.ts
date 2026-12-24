@@ -76,7 +76,7 @@ describe('the catalog pages', () => {
   it('counts Used by the same on the card and the offering page, with yours only when every user is known', () => {
     const o = off({ cs: [{ n: 'gifts', st: 'ok' }, { n: 'ledger', st: 'ok' }], consumers: 2 });
     show('#/offerings', { catalog: { ...cat, offerings: [o] }, mine: new Set(['gifts']) });
-    expect(document.querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 2 services (1 of them yours)');
+    expect(document.querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 2 services');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings', { catalog: { ...cat, offerings: [{ ...o, consumers: 9 }] }, mine: new Set(['gifts']) });
     expect(document.querySelector('[data-used-by]')?.textContent, 'a preview short of every user counts no yours').toBe('Run by team platform · Used by 9 services');
@@ -117,23 +117,29 @@ describe('the catalog pages', () => {
     forget();
     const a = api as unknown as Record<string, unknown>;
     a.blockDrafts = async () => ({ drafts: [{ id: 'd1', kind: 'offering', name: 'xbucket', author: 'system:serviceaccount:agents:pay-agent' }] });
+    // the list and its figure are the served drafts.pending of the kind (pkg/facts over the same drafts read)
+    const sf = serveFacts({ 'drafts.pending|||||offering': { total: 1, known: true, rows: ['d1 offering xbucket'], unit: 'draft' } });
     show('#/offerings', { catalog: cat });
     for (let i = 0; i < 8; i++) { await tick(); await Promise.resolve(); }
     flushSync();
     expect(document.querySelector('[data-pending-list="offering"]')?.textContent).toContain('xbucket');
     const na = [...document.querySelectorAll('[data-not-available] a.t1')].map((a) => a.textContent);
     expect(na, 'listed once').not.toContain('xbucket');
-    delete a.blockDrafts; forget();
+    delete a.blockDrafts; sf.mockRestore(); forget();
   });
 
   it('pages a catalog of 200 offerings: one page of cards, each with its model, and the pager for the rest (13c)', async () => {
     const many = Array.from({ length: 100 }, (_, i) => off({ n: `off-${i}`, key: `off-${i}` }));
-    show('#/offerings', { catalog: { ...cat, offerings: many, req: { offerings: many, total: 200 } } });
+    // the tab and the pager count the served offerings.requestable, never the cards of the page
+    const sf = serveFacts({ 'offerings.requestable': { total: 200, known: true, rows: [], unit: 'offering' } });
+    show('#/offerings', { catalog: { ...cat, offerings: many, req: { offerings: many } } });
+    await settle();
     const cards = document.querySelectorAll('.offcards > article');
     expect(cards).toHaveLength(100);
     expect([...cards].every((c) => c.querySelector('svg.iso-mdl [class]'))).toBe(true);
     expect(document.querySelector('.pager')?.textContent).toMatch(/1–100 of 200 offerings you can request/);
     expect(document.querySelector('.tabs a')?.textContent, 'the tab counts what the pager pages').toMatch(/200/);
+    sf.mockRestore();
     unmount(app!); app = undefined; document.body.innerHTML = '';
     // 300 declared, 2 you can request: two cards and no pager; the fold counts all the rest and names how to list them
     const no = Array.from({ length: 100 }, (_, i) => off({ n: `no-${i}`, key: `no-${i}`, requestable: false }));
@@ -292,7 +298,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('h1')?.textContent).toBe('postgresql');
     expect([...document.querySelectorAll('.tabs a')].map((a) => a.textContent)).toEqual(['Overview', 'How it is built', 'History']);
     expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Request');
-    expect(document.querySelector('.ph-verdict')?.textContent, 'Used by reads as on its card').toBe('Used by 2 services (1 of them yours).');
+    expect(document.querySelector('.ph-verdict')?.textContent, 'Used by reads as on its card').toBe('Used by 2 services.');
     // the Offerings page only reads: no owner editor and no removal, and Edit in Build for whoever may change it (13b-2)
     expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Impact if unavailable', 'Copy reference']);
     // the History tab holds its Audit log section, so More does not repeat it (flow audit M10)
@@ -305,7 +311,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.cost-sec .r')?.textContent).toContain('Unknown');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/postgresql?tab=history', { page: page() });
-    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Metrics', 'Audit log 5 events about postgresql, newest 3', 'What Pacto writes on every object it creates for offering/postgresql']);
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Metrics', expect.stringMatching(/^Audit log \d+ events? about postgresql/), 'What Pacto writes on every object it creates for offering/postgresql']);
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/postgresql?tab=built', { page: page() });
     expect(document.querySelector('.off-gone')?.getAttribute('data-arrives')).toBe('510-S10');

@@ -103,7 +103,7 @@ describe('Home', () => {
   });
   it('fills the tiles, the answer and the rail from the server', async () => {
     const svc = (total: number) => ({ total, known: true, rows: [], unit: 'service' });
-    serveFacts({ services: svc(15), 'services.declared': svc(10), 'services.inferred': svc(2), 'services.external': svc(3) });
+    serveFacts({ services: svc(15), 'services.declared': svc(10), 'services.inferred': svc(2), 'services.external': svc(3), match: { total: 0, known: true, rows: [], unit: 'percent', value: 87 }, complete: { total: 0, known: true, rows: [], unit: 'percent', value: 40 } });
     const items = [{ severity: 'error', category: 'non-compliant', summary: 'runtime check fails', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer('s1', { match: { percent: 87, coverage: 60, completeness: 'complete', services: { matched: 8, expectedOnly: 1, observedOnly: 0, insufficient: 1 } } as never, totals: { services: 12, inferred: 2, externals: 3, groups: 2, folded: 0, ribbons: 0, targets: 0 }, knowledge: { contractCompleteness: { judged: 10, fullyDescribed: 4, unknown: 0, mostMissing: [{ section: 'configuration', count: 3 }, { section: 'readiness', count: 2 }] } } as never }), attention({ items, severities: { errors: 1, warnings: 2, infos: 0, unknown: 0 }, categories: [{ category: 'non-compliant', count: 3 }] }));
     await settle();
@@ -124,8 +124,11 @@ describe('Home', () => {
     expect(document.querySelector('#me-queue .mq-t b')?.textContent).toBe('orders');
   });
 
-  it('says unknown when nothing is observable and never all clear on a partial view', () => {
+  it('says unknown when nothing is observable and never all clear on a partial view', async () => {
+    const pct = { total: 0, known: false, rows: [], unit: 'percent' };
+    serveFacts({ match: pct, complete: pct });
     show(mapAnswer('s1', { match: undefined }), attention({ meta: meta('partial') }));
+    await settle();
     expect(document.querySelector('#kpi-v')?.textContent).toMatch(/^Unknown/);
     expect(document.querySelector('#cmp-tile .kf-n')?.textContent).toMatch(/^Unknown/);
     expect(document.querySelector('#answer')?.textContent).not.toMatch(/All clear/);
@@ -396,7 +399,7 @@ describe('Home', () => {
     scope.teams = ['payments'];
     try {
       show(mapAnswer(), attention(), '#/', { ...full, done: [{ t: 'requested payments', at: '2026-11-22T08:10:00Z' }] });
-      expect(document.querySelector('#me-queue .mq-done > summary')?.textContent).toBe('Done today 1');
+      expect(document.querySelector('#me-queue .mq-done > summary')?.textContent).toBe('Done today 1 listed');
     } finally { scope.teams = []; }
   });
 });

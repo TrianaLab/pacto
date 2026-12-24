@@ -7098,6 +7098,7 @@ export interface components {
             currency: string;
         };
         "Fleet.CostResult": {
+            allocated?: components["schemas"]["Fleet.CostAmount"][] | null;
             by: string;
             completeness: string;
             idle?: components["schemas"]["Fleet.CostAmount"][] | null;

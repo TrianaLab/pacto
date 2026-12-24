@@ -13,16 +13,14 @@ export const SHELL_FACTS = {
   // ── a service page ──
   'service.environments': { served: true, unit: 'environment', scope: 'object', read: 'facts', what: 'environments a service is delivered to, in promotion order: its Stages\', else where its targets run' },
   'service.uses': { served: true, unit: 'dependency', many: 'dependencies', scope: 'object', read: 'facts', what: 'what a service depends on, each once' },
-  'service.data': { unit: 'data store', scope: 'object', read: 'fleet/entities/service', what: 'data stores a service keeps, with the offerings it claims for data' },
-  'service.findings': { unit: 'finding', scope: 'object', read: 'fleet/entities/service', what: 'open findings of a service beyond its to do list' },
+  'service.data': { held: true, unit: 'data store', scope: 'object', read: 'fleet/entities/service', what: 'data stores a service keeps, with the offerings it claims for data' },
   'service.callers': { served: true, unit: 'caller', scope: 'object', read: 'facts', what: 'services that call a service (its dependents, then those routed through it as a gateway)' },
   'security.open': { held: true, unit: 'vulnerability', many: 'vulnerabilities', scope: 'object', read: 'vulnerabilities', what: 'open vulnerabilities of a service, every severity' },
   'sbom.licences': { served: true, unit: 'licence', scope: 'object', read: 'facts', what: 'licences the SBOM of a service\'s current revision names' },
-  'delete.uses': { unit: 'object', scope: 'object', read: 'fleet/entities/service', what: 'objects that use the object a delete removes' },
+  'delete.uses': { held: true, unit: 'object', scope: 'object', read: 'fleet/entities/service', what: 'objects that use the object a delete removes' },
   // ── an owner page ──
-  'owner.contacts': { unit: 'contact route', scope: 'object', read: 'fleet/team', what: 'contact routes a team declares' },
+  'owner.contacts': { held: true, unit: 'contact route', scope: 'object', read: 'fleet/team', what: 'contact routes a team declares' },
   'owner.stages': { served: true, unit: 'Stage', scope: 'object', read: 'facts', what: 'Stages delivering a team\'s services' },
-  'offering.services': { unit: 'service', scope: 'object', read: 'fleet/team', what: 'services of one team that claim one offering' },
   // ── Home ──
   'teams.attention': { served: true, unit: 'team', scope: 'view', read: 'facts', what: 'teams of the services in scope, most services in error first' },
   'domains.attention': { served: true, unit: 'domain', scope: 'view', read: 'facts', what: 'domains of the services in scope, most services in error first' },

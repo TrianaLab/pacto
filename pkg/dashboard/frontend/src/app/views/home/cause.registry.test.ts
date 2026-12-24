@@ -107,7 +107,9 @@ describe('every next step opens on a verb (R6-15, RC21)', () => {
 // R7-13 (RC21): one count per drill. The runtime drill said "4 conformance checks fail" while its node said "3 findings":
 // the node counted attention items, the lede the checks. Every count the drill shows reads drillFig, for every mix of
 // results, and its parts sum to its total.
-import { drillFig } from '../../data/facts.registry.ts';
+import { drillRows } from '../../data/facts.registry.ts';
+import { drillSaid } from './RenderDrill.svelte';
+const drillFig = (items: { severity?: string | null; category?: string }[], checks: { severity?: string | null }[], runtime: boolean) => { const rows = drillRows(items, checks, runtime); return { rows, n: rows.length, said: drillSaid(items, rows, runtime) }; };
 describe('the drill shows one count of what it lists (R7-13)', () => {
   const SEVS = ['error', 'warning', 'info'];
   it('a runtime drill counts its checks by result, and the parts sum to the total', () => {
@@ -128,6 +130,7 @@ describe('the drill shows one count of what it lists (R7-13)', () => {
     const src = readFileSync(join(__dirname, 'RenderDrill.svelte'), 'utf8');
     expect(src).not.toMatch(/plural\([^;]*, '(finding|conformance check)'\)/);
     expect((src.match(/fig!\.said/g) ?? []).length).toBeGreaterThanOrEqual(4);
+    expect(src, 'the drill counts its rows as its held figure').toMatch(/heldFigure\('drill\.rows'/);
   });
 });
 

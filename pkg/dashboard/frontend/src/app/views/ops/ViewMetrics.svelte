@@ -159,7 +159,7 @@
         {#if T?.gates.unverified}<p class="more" data-cant="1">Couldn't check {fmt(T.gates.unverified)}: <a href={runsHref({ window: w, verdict: 'unverified' })}>see which</a></p>{/if}
       </Fig>
     </div>
-    <Tv n={wk.length}><Table {cols} rows={wk} label="Verdicts per {bucketUnit(B)}" /></Tv>
+    <Tv><Table {cols} rows={wk} label="Verdicts per {bucketUnit(B)}" /></Tv>
   {/if}
   {#if figs}<HomeFigs map={figs.map} by={figs.by} {stats} {labels} focus={p.get('fig') ?? ''} />{/if}
   <Cli s="pacto stats --since {windowSince(windowOf(w))}" mcp="pacto_stats" />

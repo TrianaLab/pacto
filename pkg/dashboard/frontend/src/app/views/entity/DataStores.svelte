@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { heldFigure } from '../../data/facts.registry.ts';
   // A service's data stores (#452 Lane M item 9; M11): each database, cache or bucket with the backup attached to it, listed
   // here once and never under Uses. Each configuration of its current revision that claims an offering
   // holding state, with its backup status, linking to the box's own page, where backups are read, run and restored. The
@@ -22,7 +23,7 @@
   const addHref = $derived(addDataHref(svc));
 </script>
 
-<section class="sec" aria-labelledby="s-data-h" data-svc-data={Array.isArray(rows) ? rows.length + claimed.length : undefined}><h2 class="h4" id="s-data-h">Data <span class="more" {...figAttrs('service.data', svc)}>{Array.isArray(rows) ? rows.length + claimed.length : ''}</span>{#if add}{' '}<a class="linkb" href={addHref} data-svc-data-add="1" title="Add a database, a cache or a bucket to {svc} in its builder">Add a data store</a>{/if}</h2>
+<section class="sec" aria-labelledby="s-data-h" data-svc-data={Array.isArray(rows) ? rows.length + claimed.length : undefined}><h2 class="h4" id="s-data-h">Data <span class="more" {...figAttrs('service.data', svc)}>{Array.isArray(rows) ? heldFigure('service.data', [...rows, ...claimed]).total : ''}</span>{#if add}{' '}<a class="linkb" href={addHref} data-svc-data-add="1" title="Add a database, a cache or a bucket to {svc} in its builder">Add a data store</a>{/if}</h2>
   {#if rows === null}<p class="more" role="status">Reading what {svc} stores…</p>
   {:else if rows === 'unread'}<p class="more" data-svc-data-unread>Pacto could not read the current revision of {svc}, so what it stores is unknown.</p>
   {:else if !rows.length && !claimed.length}<p class="more" data-svc-nodata>This service has no database yet.{#if add}{' '}Add one with Add a data store above, then attach a backup to it.{/if}</p>
