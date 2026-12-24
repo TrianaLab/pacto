@@ -2,6 +2,7 @@
 // section of the docs, versioned to the installed release. The dashboard never embeds the docs. The pages are the reader
 // jobs of the docs cut (#652); docs.test.ts fails when a section named here is missing from docs/ and not listed as one
 // #652 still has to create, and when a level of "Offer to teams" has no screen linking to it.
+import { frame } from '../data/frame.svelte.ts';
 export type DocRef = { page: string; anchor: string; about: string };
 const ref = (page: string, anchor: string, about: string): DocRef => ({ page, anchor, about });
 
@@ -53,3 +54,6 @@ export function docsHref(r: DocRef, version: string): string {
   const v = /^\d+\.\d+\.\d+$/.test(version) ? version : 'latest';
   return `https://pacto.run/${v}/${r.page.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '/')}${r.anchor ? '#' + r.anchor : ''}`;
 }
+// docsAt (R8-36): the one docs-version source for every docs link a page writes: the installed release's docs, the same
+// version Learn more opens. docs.test.ts fails a pacto.run address written anywhere else.
+export const docsAt = (page: string, anchor = ''): string => docsHref(ref(page, anchor, ''), frame.version);

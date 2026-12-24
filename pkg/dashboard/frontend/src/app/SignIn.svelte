@@ -4,7 +4,10 @@
   // name). Signing in comes back to the page asked for. Where token sign-in is on, a field takes a Kubernetes bearer
   // token too, and a sign-in link from the chart's NOTES (#token=) signs in with the token it carried.
   import { signInWithToken as signInWith } from './data/shell/session.ts';
-  import { session, TOKEN_DOCS, loginUrl } from '../lib/session.svelte.ts';
+  import { session, loginUrl } from '../lib/session.svelte.ts';
+  import { docsAt } from './kit/docs.ts';
+  // the docs of token sign-in, of the installed release (kit/docs.ts docsAt, the one docs-version source)
+  const tokenDocs = () => docsAt('integrations/kubernetes/dashboard-authentication.md', 'token-sign-in');
   import { consumeSignInLink } from '../lib/signInLink.ts';
   import { form, formResult, required } from './kit/validation.ts';
 
@@ -54,7 +57,7 @@
     <form class="signin-token" onsubmit={signInWithToken} data-testid="token-sign-in" use:form={v}>
       <label for="signin-token">Kubernetes token</label>
       <input id="signin-token" data-field="token" type="password" autocomplete="off" spellcheck="false" bind:value={token} required aria-describedby="signin-token-hint" />
-      <p id="signin-token-hint" class="more">For a ServiceAccount, run <code>kubectl create token &lt;service-account&gt; -n &lt;namespace&gt; --audience pacto-dashboard</code>. A ServiceAccount reads the fleet only. For yourself, use the token your cluster's provider gives kubectl. <a href={TOKEN_DOCS} target="_blank" rel="noopener noreferrer">How to get a token</a></p>
+      <p id="signin-token-hint" class="more">For a ServiceAccount, run <code>kubectl create token &lt;service-account&gt; -n &lt;namespace&gt; --audience pacto-dashboard</code>. A ServiceAccount reads the fleet only. For yourself, use the token your cluster's provider gives kubectl. <a href={tokenDocs()} target="_blank" rel="noopener noreferrer">How to get a token</a></p>
       <button type="submit" class="btn" data-form-busy={busy ? 'true' : undefined} disabled={busy || !token.trim()}>Sign in with a token</button>
       {#if linkExpired}<p class="signin-err" role="alert" data-testid="sign-in-link-expired">link expired, run the command again</p>{/if}
       {#if error}<p class="signin-err" role="alert">{error}</p>{/if}
