@@ -1,1 +1,0 @@
-import{t as e}from"./EntityPage-B4vnFRPy.js";import{Sr as t}from"./index-CSSpGvoz.js";import{c as n}from"./entity-Banqfdwd.js";var r=[t({match:()=>!0,load:n,view:e})];export{r as pages};
