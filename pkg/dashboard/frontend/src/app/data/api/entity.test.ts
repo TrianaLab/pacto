@@ -474,7 +474,7 @@ describe('the entity pages', () => {
     flushSync();
     expect(text('h1')).toBe('Stripe');
     expect(text('.ph .tag.dash')).toBe('No owner');
-    expect(text('figure .fa, figure details p.fa')).toContain('1 service call it. Nobody has claimed it');
+    expect(text('figure .fa, figure details p.fa')).toContain('1 service calls it. Nobody has claimed it');
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
   it('external: U43 a contract owned by the vendor reads Run by its vendor, never Unclaimed, and claims nothing', () => {

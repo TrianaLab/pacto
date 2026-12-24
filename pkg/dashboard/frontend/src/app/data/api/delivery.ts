@@ -649,7 +649,7 @@ export function consumerWords(raise: boolean, c: string[] | null | undefined): {
   if (raise) return { fact: 'none change: this raises autonomy only', impact: '' };
   if (c === undefined) return { fact: 'Pacto is reading who calls it', impact: 'Pacto is reading which services call it.' };
   if (!c) return { fact: 'unknown: Pacto could not read who calls it', impact: 'Pacto could not read which services call it.' };
-  return c.length ? { fact: c.join(', '), impact: `${plural(c.length, 'service')} call${c.length === 1 ? 's' : ''} it: ${c.join(', ')}.` } : { fact: 'no service calls it', impact: 'No service calls it.' };
+  return c.length ? { fact: c.join(', '), impact: `${plural(c.length, 'service calls', 'services call')} it: ${c.join(', ')}.` } : { fact: 'no service calls it', impact: 'No service calls it.' };
 }
 
 

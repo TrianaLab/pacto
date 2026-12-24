@@ -64,7 +64,7 @@ export const promptOf = (s: Spec): PromptSpec => ({ goal: s.goal, text: apText(s
 export const apTeam = (v?: Svc) => v?.team || 'no owner';
 // the contract file in the service's repository; with no repository known, the one in the folder the agent works in
 const repoOf = (v: Svc) => (v.repo ? `${v.repo}/` : '');
-const callers = (v: Svc) => (v.consumers == null ? '' : `; ${plural(v.consumers, 'service')} call it`);
+const callers = (v: Svc) => (v.consumers == null ? '' : `; ${plural(v.consumers, 'service calls', 'services call')} it`);
 const nextMajor = (v: Svc) => (v.version ? `${parseInt(v.version, 10) + 1}.0.0` : 'the next major version');
 
 export function probSpec(p: Problem): Spec {
