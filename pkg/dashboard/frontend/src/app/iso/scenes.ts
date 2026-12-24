@@ -56,8 +56,10 @@ function rungEnvs(d: NonNullable<DlvSvc['dlv']>) {
   const envs = byEnvOrder([...new Set(d.rows.map((r) => r.env))], d.order ?? path);
   const fromOf = (i: number) => { const pi = path.indexOf(envs[i]); return pi > 0 ? path[pi - 1] : envs[i - 1]; };
   // the gates on the step into each rung, as the server evaluated that step for its candidate (RC10); none on the first rung
-  const stepAt = (i: number) => (!i || !d.ladder ? null : stepInto(d.steps, envs[i]));
-  const checksInto = (i: number): Check[] => checksOf(stepAt(i));
+  const stepAt = (i: number) => (!i ? null : stepInto(d.steps, envs[i]));
+  // the isometric drawings stand a barrier only on the drawn ladder's own steps: a step into an environment off its path
+  // comes from a rung the line does not draw before it (the strip still lists its gates)
+  const checksInto = (i: number): Check[] => (path.indexOf(envs[i]) < 1 ? [] : checksOf(stepAt(i)));
   return { envs, stepAt, checksInto, fromOf };
 }
 /* ── One service's ladder in two dimensions (the service page, #600 M15h): each environment rung in promotion order, the
