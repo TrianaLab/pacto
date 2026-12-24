@@ -171,6 +171,11 @@ func (r tabBlocks) Resolve(ctx context.Context, ref block.Ref) (block.Block, err
 func (r tabBlocks) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
 	page, err := r.own.List(ctx, q)
 	page.Blocks = append(r.tab.list(q), page.Blocks...)
+	// R11-04 (RC06): the services list reads the index Resolve reads, the fleet's published bundles beside the tab's,
+	// so the builder and Declare never refuse "no published contract of payments-service" while its page shows 2.2.0
+	if q.Kind == block.KindService && q.Cursor == "" && r.fleet != nil {
+		page.Blocks = append(page.Blocks, r.fleet.newestServices(page.Blocks)...)
+	}
 	return page, err
 }
 

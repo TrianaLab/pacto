@@ -1,4 +1,5 @@
 // The fleet reads several areas share (frontend-11): one question, one cache entry per snapshot, whichever page asks.
+import { knowPolicies } from '../status.ts';
 import { ask, soft } from '../core.ts';
 import { nameClusters } from '../../kit/human.ts';
 import type { api } from '../../../lib/api.ts';
@@ -14,4 +15,5 @@ export const readClusters = () => ask('fleetClusters').then((j) => { if (j) name
 // readEnvironments is Delivery's environments for a query (a service, a scope, nothing for every one); it rejects when
 // they cannot be read.
 // readRaw (Delivery's model) and every page ask through here, so one query shares one answer
-export const readEnvironments = (q: Parameters<typeof api.deliveryEnvironments>[0] = {}) => ask('deliveryEnvironments', q);
+// R11-04 (RC06): each read tells the status record every Stage's policy, so what publishing leaves to delivery is said from it
+export const readEnvironments = (q: Parameters<typeof api.deliveryEnvironments>[0] = {}) => ask('deliveryEnvironments', q).then((e) => { knowPolicies(e?.environments); return e; }) as ReturnType<typeof api.deliveryEnvironments>;

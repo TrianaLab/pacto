@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -442,6 +443,43 @@ func (g embedBlocks) Resolve(_ context.Context, r block.Ref) (block.Block, error
 		return nil
 	})
 	return block.FromBundle(r, b.Contract, files), nil
+}
+
+// newestServices are the newest published (non-preview) revision of each
+// service the fleet's bundles hold, as service blocks, but those listed
+// already names.
+func (g embedBlocks) newestServices(listed []block.Block) []block.Block {
+	top := map[string]string{} // service name -> key of its newest bundle (one per name, as a block is named)
+	for _, k := range slices.Sorted(maps.Keys(g)) {
+		b := g[k]
+		if !strings.Contains(k, "@") || b == nil || b.Contract == nil {
+			continue
+		}
+		if _, pv := block.PreviewOf(b.Contract.Service.Version); pv {
+			continue
+		}
+		n := b.Contract.Service.Name
+		if cur, ok := top[n]; !ok || versionAbove(b.Contract.Service.Version, g[cur].Contract.Service.Version) {
+			top[n] = k
+		}
+	}
+	var out []block.Block
+	for _, n := range slices.Sorted(maps.Keys(top)) {
+		if slices.ContainsFunc(listed, func(x block.Block) bool { return x.Kind == block.KindService && x.Name == n }) {
+			continue
+		}
+		b := g[top[n]]
+		repo, digest, _ := strings.Cut(strings.TrimPrefix(top[n], contract.OCIScheme), "@")
+		out = append(out, block.Block{Ref: block.Ref{Repo: repo, Version: b.Contract.Service.Version, Digest: digest}, Kind: block.KindService, Name: n, Version: b.Contract.Service.Version})
+	}
+	return out
+}
+
+// versionAbove reports whether version a is above b (a version semver cannot read is never above).
+func versionAbove(a, b string) bool {
+	va, ea := semver.NewVersion(a)
+	vb, eb := semver.NewVersion(b)
+	return ea == nil && (eb != nil || va.GreaterThan(vb))
 }
 
 func (embedBlocks) List(context.Context, block.ListQuery) (block.ListPage, error) {

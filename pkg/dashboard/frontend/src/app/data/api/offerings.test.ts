@@ -231,7 +231,8 @@ describe('the request steps', () => {
     const { requestAt, REQUEST_STATES } = await import('./offerings.ts');
     const st = { uses: true, provisioning: [], owner: '' };
     expect(REQUEST_STATES[requestAt(false, true, st, true)]).toBe('Approved');
-    expect(REQUEST_STATES[requestAt(false, true, st, false)]).toBe('Creating');
+    // R11-04 (RC06): a delivered claim no provider reports on is not Creating: Creating is the provider's report
+    expect(REQUEST_STATES[requestAt(false, true, st, false)]).toBe('Approved');
     expect(REQUEST_STATES[requestAt(false, true, { ...st, provisioning: [{ phase: 'Provisioning' }] } as never, true)]).toBe('Creating');
     // a Ready resource of an earlier version never makes an undelivered version's request Ready (unified audit round 1, U06)
     expect(REQUEST_STATES[requestAt(false, true, { ...st, provisioning: [{ phase: 'Ready' }] } as never, true)]).toBe('Creating');
@@ -252,7 +253,8 @@ d6('a request for an undelivered version', () => {
     i6(`with resources ${phases.join(',') || 'none'}`, () => {
       const st = { uses: true, provisioning: phases.map((phase) => ({ phase, environment: 'test' })), owner: 'team platform' } as never;
       e6(ra(false, true, st, true)).not.toBe(3);
-      e6(ra(false, true, st, false)).toBe(phases.includes('Ready') ? 3 : 2);
+      // R11-04: Creating needs a provider report; none reads Approved
+      e6(ra(false, true, st, false)).toBe(phases.includes('Ready') ? 3 : phases.length ? 2 : 1);
     });
   }
 });

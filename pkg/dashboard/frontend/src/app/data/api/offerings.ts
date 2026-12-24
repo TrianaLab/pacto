@@ -268,7 +268,9 @@ export function requestAt(draft: boolean, published: boolean, st: RequestStatus 
   if (!undelivered && st?.provisioning.some((p) => p.phase === 'Ready')) return 3;
   if (draft && !st?.uses) return 0;
   if (!(published || st?.uses)) return 0;
-  return undelivered && !st?.provisioning.length ? 1 : 2;
+  // R11-04 (RC06): Creating is the provider's report (a provisioning row), never the claim's presence: a claim no provider
+  // reports on waits at Approved, as the service's data box says ("Claimed, not created")
+  return st?.provisioning.length ? 2 : 1;
 }
 // cold test 12 C13: the facts a request page lists are the ones its offering's family produces: a backup or a route has
 // no connection Secret, so none is listed as unknown

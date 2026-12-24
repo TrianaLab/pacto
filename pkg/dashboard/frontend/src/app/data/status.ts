@@ -100,3 +100,31 @@ export const stageWaitsOn = (r: StageFacts): boolean => !!r.held;
 // did not report reads Can't tell.
 const CLAIM_PHASE: Record<string, [string, string]> = { ready: ['ok', 'OK'], failed: ['err', 'Problem'], provisioning: ['warn', 'Creating'], requested: ['warn', 'Creating'], deleting: ['warn', 'Deleting'] };
 export const claimPhaseTone = (phase: string): [string, string] => CLAIM_PHASE[phase] ?? ['unknown', "Can't tell"];
+
+// R11-04 (RC06): what publishing leaves to delivery, from each environment's Stage policy as the status record reads it.
+// own: the Stage there takes a change on its own (true), waits for a person (false) or Pacto did not read it (null). A
+// version a Stage takes on its own is never said to wait for an approval (payments-worker 1.6.0 "waits for an approval
+// into test and prod" ran in both seconds later), and an unread policy says either, never one of them.
+import { andList } from '../kit/kit.ts';
+export type EnvPolicy = { env: string; own: boolean | null };
+export function deliverySaid(envs: readonly (string | EnvPolicy)[] | null): string {
+  const lead = 'Publishing does not deliver it';
+  if (envs && !envs.length) return `${lead}: it runs nowhere until you choose where, and then each place you choose waits for an approval.`;
+  if (!envs) return `${lead}: each environment then takes it as its Stage's policy says, on its own or once a person approves.`;
+  const ps = envs.map((e) => (typeof e === 'string' ? { env: e, own: null } : e));
+  const own = ps.filter((p) => p.own === true).map((p) => p.env), asks = ps.filter((p) => p.own === false).map((p) => p.env), unread = ps.filter((p) => p.own == null).map((p) => p.env);
+  const parts = [own.length ? `${andList(own)} ${own.length === 1 ? 'takes' : 'take'} it on ${own.length === 1 ? 'its' : 'their'} own` : '', asks.length ? `it waits for an approval into ${andList(asks)}` : '', unread.length ? `${andList(unread)} ${unread.length === 1 ? 'takes' : 'take'} it as ${unread.length === 1 ? 'its Stage\'s' : 'their Stages\''} policy says, on ${unread.length === 1 ? 'its' : 'their'} own or once a person approves` : ''].filter(Boolean);
+  return `${lead}: ${parts.join('; ')}.`;
+}
+// the Stage policies the one environments read (data/api/fleet.ts readEnvironments) reported, by service and environment:
+// autonomous and not held for a person takes a change on its own; observe, advise or held for a person waits for one; an
+// auto-nonbreaking Stage (whether a change is breaking is the plan's) and a frozen one are not said either way
+const policies = new Map<string, boolean | null>();
+export type PolicyRow = { service?: string; environment?: string; level?: string; autoHold?: boolean; frozen?: boolean };
+export const policyOfRow = (r: PolicyRow): boolean | null => (r.frozen ? null : r.autoHold || r.level === 'observe' || r.level === 'advise' ? false : r.level === 'autonomous' ? true : null);
+export function knowPolicies(rows: readonly PolicyRow[] | null | undefined): void {
+  for (const r of rows ?? []) if (r.service && r.environment) { const k = `${r.service}/${r.environment}`, p = policyOfRow(r); policies.set(k, policies.has(k) && policies.get(k) !== p ? null : p); }
+}
+export const policyOf = (svc: string, env: string): boolean | null => policies.get(`${svc}/${env}`) ?? null;
+// deliveryOf: where a service runs with each environment's policy, for deliverySaid
+export const deliveryOf = (svc: string, envs: readonly string[] | null): EnvPolicy[] | null => (envs ? envs.map((env) => ({ env, own: svc ? policyOf(svc, env) : null })) : null);

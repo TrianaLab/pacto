@@ -7,6 +7,7 @@
 // Not counted: changes moving normally, Can't tell findings, frozen Stages (a delivery state Delivery shows), other teams'
 // items. Scope is the Showing team plus what waits for the signed-in person by name (their delivery inbox). Agents get no
 // count. The total appears on the Home badge, the Home headline and the team page; every other number is a part of it.
+import { deliverySaid, deliveryOf } from './status.ts';
 import { actorWord } from '../../lib/format.ts';
 import { api, type ProductAttentionList, type DeliveryInbox, type DeliveryInflight, type BlockDraftList } from '../../lib/api.ts';
 import { cached, soft } from './core.ts';
@@ -243,9 +244,10 @@ export type Next = { text: string; href: string; act: string };
 // What publishing leaves to delivery (cold test 11 C20), the one sentence Review and the next step say: the environments
 // the service runs in, each waiting for an approval, or none until someone chooses where it runs. envs null: not known
 // here, so it speaks of each environment.
-export function deliverWords(envs: readonly string[] | null): string {
-  if (envs && !envs.length) return 'Publishing does not deliver it: it runs nowhere until you choose where, and then each place you choose waits for an approval.';
-  return `Publishing does not deliver it: it then waits for an approval into ${envs ? andList([...envs]) : 'each environment'}.`;
+// R11-04 (RC06): the status record says it (data/status.ts deliverySaid), from each environment's Stage policy when svc names
+// the service: never "waits for an approval" where the Stage takes changes on its own
+export function deliverWords(envs: readonly string[] | null, svc = ''): string {
+  return deliverySaid(deliveryOf(svc, envs));
 }
 // envs: where the service runs, when the caller knows it; none (a new service) makes choosing where the next step, the
 // same words Review says before the publish (deliverWords), never a delivery that cannot happen (cold test 14 C13)

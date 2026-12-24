@@ -332,9 +332,14 @@ describe('a destructive operation waiting for a person', () => {
 describe('deliverWords', () => {
   it('names the environments, none, or each when unknown', async () => {
     const { deliverWords } = await import('./attention.svelte.ts');
-    expect(deliverWords(['test', 'prod'])).toBe('Publishing does not deliver it: it then waits for an approval into test and prod.');
+    // R11-04 (RC06): an unread Stage policy is said either way, never "waits for an approval"
+    expect(deliverWords(['test', 'prod'])).toBe("Publishing does not deliver it: test and prod take it as their Stages' policy says, on their own or once a person approves.");
     expect(deliverWords([])).toBe('Publishing does not deliver it: it runs nowhere until you choose where, and then each place you choose waits for an approval.');
-    expect(deliverWords(null)).toBe('Publishing does not deliver it: it then waits for an approval into each environment.');
+    expect(deliverWords(null)).toBe("Publishing does not deliver it: each environment then takes it as its Stage's policy says, on its own or once a person approves.");
+    // with the Stages read: what each one does
+    const { knowPolicies } = await import('./status.ts');
+    knowPolicies([{ service: 'pw', environment: 'test', level: 'autonomous' }, { service: 'pw', environment: 'prod', level: 'autonomous', autoHold: true }]);
+    expect(deliverWords(['test', 'prod'], 'pw')).toBe('Publishing does not deliver it: test takes it on its own; it waits for an approval into prod.');
   });
 });
 

@@ -5,7 +5,7 @@ import { requestWord } from './request.ts';
 import { requestAt } from '../api/offerings.ts';
 
 const st = (phases: string[]) => ({ uses: true, provisioning: phases.map((phase) => ({ phase, environment: 'test' })), owner: 'platform' }) as never;
-it.each([[[], false, 'Creating, step 3 of 4', 'wait'], [['Ready'], false, 'Ready, step 4 of 4', 'ok'], [['Ready'], true, 'Approved, step 2 of 4', 'wait'], [['Failed'], false, 'Problem: the provider could not create it', 'err']] as const)('%j undelivered=%s says %s', (phases, undelivered, word, tone) => {
+it.each([[[], false, 'Approved, step 2 of 4', 'wait'], [['Provisioning'], false, 'Creating, step 3 of 4', 'wait'], [['Ready'], false, 'Ready, step 4 of 4', 'ok'], [['Ready'], true, 'Approved, step 2 of 4', 'wait'], [['Failed'], false, 'Problem: the provider could not create it', 'err']] as const)('%j undelivered=%s says %s', (phases, undelivered, word, tone) => {
   const s = st([...phases]);
   const r = requestWord(requestAt(false, true, s, undelivered && !phases.length ? true : undelivered), s);
   if (phases[0] === 'Ready' && undelivered) { expect(r.word).not.toMatch(/^Ready/); return; }
