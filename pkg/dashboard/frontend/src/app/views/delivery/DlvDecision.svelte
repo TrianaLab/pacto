@@ -59,7 +59,7 @@
   {#snippet more()}{#if D.withdraw && !D.withdrawn}<Act action={{ act: D.withdraw }} class="ovm-i" data-del={D.withdraw}>Withdraw request</Act>{/if}{/snippet}
 </PageHeader>
 {#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdrawn · {hhmm}{#if again}{' '}<a class="btn sm" data-askagain="1" href={again}>Ask again with changes</a>{/if}</p>{/if}
-{#if D.asked}<section class="sec" aria-labelledby="dw-h" data-asked><h2 id="dw-h" class="h4">Who approves</h2><p class="more" data-rule>{D.asked.line[0].toUpperCase()}{D.asked.line.slice(1)}.</p><Approvers teams={D.asked.teams} me={D.asked.me} href={decisionHref(D.ns, D.name)} until={D.op?.status.times?.approvalDeadline ?? ''} /></section>{/if}
+{#if D.asked}<section class="sec" aria-labelledby="dw-h" data-asked><h2 id="dw-h" class="h4">Who approves</h2><p class="more" data-rule>{D.asked.line[0].toUpperCase()}{D.asked.line.slice(1)}.</p><Approvers teams={D.asked.teams} me={D.asked.me} href={decisionHref(D.ns, D.name)} until={D.op?.status.times?.approvalDeadline ?? ''} waitKey="{D.ns}/{D.name}" /></section>{/if}
 {#if rec && rec.text !== D.status}<p class="more" data-recorded={rec.decision}>{rec.text}</p>{/if}
 {#if D.refused?.length}<div class="callout warn" role="note" data-refused={listOf(D.refused).total}><b>Refused on this change.</b><ul class="rows">{#each D.refused as x, i (i)}<li><span class="t1"><bdi>{x.who}</bdi> {x.code === 'AgentsMayNotApprove' ? 'tried to approve' : 'was refused'} · <time datetime={x.at}>{localStamp(x.at)}</time></span></li>{/each}</ul></div>{/if}
 {#if D.move}<ChangeSum at={D.move} head="What it brings to {D.env}" />{/if}

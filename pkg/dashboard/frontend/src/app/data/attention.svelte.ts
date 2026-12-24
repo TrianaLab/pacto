@@ -360,6 +360,15 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
   };
 }
 
+// waitsInToDecide (R11-16, RC02): whether a decision is in To decide, read from the attention query itself (the fleet's
+// answer, as an approver of any team reads it), so "it already waits on their Home" is said only of an item that is there:
+// a paused, stopped, replaced or concluded decision is in nobody's To decide, and no sentence claims it is. The reader's own
+// role (view-only, an agent) does not hide it: the question is about the approvers' Home, not the reader's.
+export async function waitsInToDecide(key: string): Promise<boolean> {
+  const i = await readInput({ scope: 'fleet' }, '');
+  return !!attentionOf({ ...i, agent: false, viewOnly: false, empty: false, acted: new Set(att.acted), sending: att.sending })?.decide.some((x) => x.key === key && counted(x));
+}
+
 // ── the store: the current scope's answer, and what this tab acted on ──
 // acted keys leave every surface in the same render: the store derives from them synchronously
 // change: what the last change of the count added and removed, in words (cold test 16 C14: the badge went 27, 28, 27, 29

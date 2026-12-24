@@ -7,6 +7,7 @@ vi.mock('./api/entity.ts', async (orig) => ({ ...(await orig<typeof import('./ap
 import { api } from '../../lib/api.ts';
 import { approvalLine, teamsOf, approversOf, askSaid } from './approvalRule.ts';
 import { ui } from '../ui.svelte.ts';
+import { forget } from './core.ts';
 import { decisionOf } from './api/decision.ts';
 import { modelOf } from './api/delivery.ts';
 import DlvDecision from '../views/delivery/DlvDecision.svelte';
@@ -45,6 +46,8 @@ describe('the approval rule in words', () => {
     const A = { operation: { metadata: { namespace: 'prod', name: 'hooks-restore-1' }, spec: { type: 'delivery.pacto.trianalab.io/restore', stage: 'hooks', actor: { user: 'alice@example.com' } },
       status: { phase: 'Held', question: 'Restore hooks? Asked of: payments', plan: { verdicts: [] } } }, actions: ['cancel'], decisionRefusal: 'OwnChange', environment: 'prod' } as never;
     const D = decisionOf(A, modelOf(ENV, null), ENV, null);
+    // R11-16 (RC02): the attention query (the delivery reads the Home reads) lists it in To decide
+    waitsInTheQuery(true);
     const rule = approvalLine(['payments']);
     expect(D.waits).toBe(`Waiting until ${rule}.`);
     expect(D.asked).toEqual({ teams: ['payments'], line: rule, me: 'alice@example.com' });
@@ -63,4 +66,30 @@ describe('the approval rule in words', () => {
     expect(ui.toast).toBe('Link copied. The request waits in To decide for sam@example.com, on their Home, until someone decides: send them the link.');
     expect(d.textContent).not.toMatch(/agents may prepare/);
   });
+  // R11-16 (RC02): a decision the attention query does not list in To decide (paused, stopped, replaced) never claims it
+  // waits on anyone's Home and offers no link to send: the same decision, the same page, only the query's answer differs
+  it('says it waits on their Home only while the attention query lists it in To decide (R11-16)', async () => {
+    team();
+    const ENV = { asOf: '2026-12-18T10:00:00Z', completeness: 'complete', moving: [], ladders: [], environments: [{ environment: 'prod', namespace: 'prod', service: 'hooks', stage: 'hooks' }] } as never;
+    const A = { operation: { metadata: { namespace: 'prod', name: 'hooks-restore-1' }, spec: { type: 'delivery.pacto.trianalab.io/restore', stage: 'hooks', actor: { user: 'alice@example.com' } },
+      status: { phase: 'Held', question: 'Restore hooks? Asked of: payments', plan: { verdicts: [] } } }, actions: ['cancel'], decisionRefusal: 'OwnChange', environment: 'prod' } as never;
+    for (const listed of [false, true]) {
+      forget();
+      waitsInTheQuery(listed);
+      const d = document.createElement('div'); document.body.append(d);
+      app = mount(DlvDecision, { target: d, props: { D: decisionOf(A, modelOf(ENV, null), ENV, null), id: 'hooks-restore-1' } });
+      await vi.waitFor(() => expect(d.querySelector('[data-approvers]')!.textContent).not.toBe('Reading who can approve…'));
+      await vi.waitFor(() => expect(d.querySelector('[data-ask-waits]')?.getAttribute('data-ask-waits') ?? '').toBe(listed ? '' : 'no'));
+      expect(!!d.querySelector('[data-ask-them]'), `listed ${listed}`).toBe(listed);
+      expect(d.textContent!.includes('already waits on'), `listed ${listed}`).toBe(listed);
+      unmount(app); app = undefined; d.remove();
+    }
+  });
 });
+
+// the delivery reads the attention query is built from: the decision is on its way (inflight) for the teams asked, or not
+function waitsInTheQuery(listed: boolean) {
+  vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ asOf: '2026-12-18T10:00:00Z', completeness: 'complete', environments: [{ environment: 'prod', namespace: 'prod', service: 'hooks', stage: 'hooks' }] } as never);
+  vi.spyOn(api, 'deliveryInbox').mockResolvedValue({ held: [] } as never);
+  vi.spyOn(api, 'deliveryInflight').mockResolvedValue({ decisions: listed ? [{ namespace: 'prod', name: 'hooks-restore-1', service: 'hooks', stage: 'hooks', type: 'delivery.pacto.trianalab.io/restore', question: 'Restore hooks? Asked of: payments', owners: ['payments'], mayDecide: false }] : [] } as never);
+}

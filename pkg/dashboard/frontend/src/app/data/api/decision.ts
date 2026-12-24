@@ -158,7 +158,8 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const acts: [string, string][] = [];
   if (waiting && may.has('approve')) acts.push([`approve:${key}`, 'Approve']);
   if (waiting && may.has('accept-unknown')) acts.push([`accept:${key}`, 'Accept the unknown']);
-  if (waiting && may.has('reject')) acts.push([`hold:${key}`, 'Reject']);
+  // R11-16 (RC02): Reject is offered with the decision it answers, never alone to a person who may not approve or accept it
+  if (waiting && may.has('reject') && acts.length) acts.push([`hold:${key}`, 'Reject']);
   // a change that is done can be undone: the server plans the rollback (delivery-undo), proposed after the window
   if (st === 'done' && !A.undoneBy && !d2) acts.push([`undo:${key}`, W.rollBack]);
   const from = plan?.from && A.versions?.[plan.from];
