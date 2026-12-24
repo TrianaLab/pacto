@@ -83,15 +83,41 @@ function counted(r) {
   }));
   return new Response(body, { status: r.status, headers: r.headers });
 }
+// R11-10 (RC23): app.wasm is content-addressed (its ?v= is the hash of its bytes, Makefile inject), so this browser keeps
+// one copy in Cache Storage under that hash and a reload or a new profile URL never downloads the 40 MB engine again,
+// whatever cache headers the static host sends. A new build has a new hash; the older copies are dropped.
+var ENGINE_CACHE = "pacto-engine";
+function engineFetch(url) {
+  var bust = query.get("v") || "";
+  if (!bust || typeof caches === "undefined") { return fetch(url).then(counted); }
+  var key = new URL("app.wasm?v=" + bust, self.location.href).href;
+  return caches.open(ENGINE_CACHE).then(function (c) {
+    return c.match(key).then(function (hit) {
+      if (hit) {
+        var n = Number(hit.headers.get("content-length")) || 0;
+        postMessage({ type: "progress", got: n, total: n, done: true });
+        return hit;
+      }
+      return fetch(url).then(function (r) {
+        if (r.ok) {
+          c.put(key, r.clone()).then(function () {
+            return c.keys().then(function (ks) { ks.forEach(function (k) { if (k.url !== key) { c.delete(k); } }); });
+          }).catch(function () { /* storage full or off: the next load downloads it again */ });
+        }
+        return counted(r);
+      });
+    });
+  }, function () { return fetch(url).then(counted); });
+}
 function instantiate(url, importObject) {
   function viaBuffer() {
-    return fetch(url).then(counted)
+    return engineFetch(url)
       .then(function (r) { return r.arrayBuffer(); })
       .then(function (buf) { return WebAssembly.instantiate(buf, importObject); });
   }
   if (typeof WebAssembly.instantiateStreaming === "function") {
     // Falls back when the host serves app.wasm with the wrong MIME type.
-    return WebAssembly.instantiateStreaming(fetch(url).then(counted), importObject).catch(viaBuffer);
+    return WebAssembly.instantiateStreaming(engineFetch(url), importObject).catch(viaBuffer);
   }
   return viaBuffer();
 }

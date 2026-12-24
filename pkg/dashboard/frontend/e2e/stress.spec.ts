@@ -343,6 +343,22 @@ for (const level of LEVELS) {
   });
 }
 
+// R11-10 (RC23): the engine is content-addressed (app.wasm?v=<its hash>) and kept in Cache Storage (examples/demo engine.js
+// engineFetch), so a reload, or opening another profile (?scale=), never downloads the 40 MB engine over the network again.
+test('a reload and another profile reuse the kept engine: app.wasm comes over the network once', async ({ page }) => {
+  test.setTimeout(300_000);
+  let fetched = 0;
+  page.on('requestfinished', (r) => { if (/\/app\.wasm(\?|$)/.test(r.url()) && !r.url().startsWith('blob:')) fetched++; });
+  await page.goto('/#/');
+  await loaded(page);
+  await expect.poll(() => fetched, { timeout: 120_000 }).toBe(1);
+  await page.reload();
+  await loaded(page);
+  await page.goto('/?scale=10#/sources');
+  await loaded(page);
+  expect(fetched, 'app.wasm downloaded again after the first load').toBe(1);
+});
+
 // The fleet map at real sizes (509-S12, AC12; #600 M11, M15t): the story grown by N generated services (?scale=services:N)
 // and the full-screen 2D map (#/?full=1) draws it: no refusal, the Groups level asks for no node page and the map paints;
 // then the story's fan-in service's 3D neighbourhood (the detail level of one service) passes the isometric checks.
