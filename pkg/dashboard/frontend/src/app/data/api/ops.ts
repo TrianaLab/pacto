@@ -123,7 +123,10 @@ export const exportAudit = async (query: AuditQuery, format: 'ndjson' | 'csv') =
 export type Cost = S['Fleet.CostResult'];
 export const COST_BY: [mock: string, api: 'owner' | 'service' | 'offering' | 'environment'][] = [['team', 'owner'], ['service', 'service'], ['offering', 'offering'], ['environment', 'environment']];
 // the window the address asks (7, 30 or 90 days, 90 by default as Metrics), as fleet-cost names it
-export const costWindow = (w: string | null) => (['7', '30', '90'].includes(w || '') ? w : '90') + 'd' as '7d' | '30d' | '90d';
+// R9-02 (RC13): the window is kept across the Metrics tabs; OpenCost reports whole windows of days, so This month reads the
+// shortest one that holds the month to date (30 days), which the Cost lens says (costMonthSaid)
+export const costWindow = (w: string | null) => (w === 'month' ? '30' : ['7', '30', '90'].includes(w || '') ? w : '90') + 'd' as '7d' | '30d' | '90d';
+export const costMonthSaid = (w: string | null) => (w === 'month' ? 'OpenCost reports whole windows of days, so This month shows the last 30 days, which hold the month to date.' : '');
 // the grouping the address asks; with none, by service when the scope covers one team and by team otherwise
 export const costBy = (by: string | null, teams: number) => COST_BY.find(([m]) => m === by) ?? COST_BY[teams === 1 ? 1 : 0];
 // owners: the teams the Showing filter names (none: the whole fleet you can read)

@@ -2,7 +2,7 @@
   import Empty from '../../kit/Empty.svelte';
   import { costIn, totalOf, listSaid } from '../../data/facts.registry.ts';
 import { costSourceRead } from '../../data/facts.ts';
-  import { COST_BY, costBy, type Cost, keyName } from '../../data/ax/reads.ts';
+  import { COST_BY, costBy, costMonthSaid, type Cost, keyName } from '../../data/ax/reads.ts';
   // costLens(): who spends what, one group per currency, from the OpenCost sources (fleet-cost). Pacto never
   // converts or adds two currencies, and a figure no source reports is Unknown, never 0. The window is the address's (7,
   // 30 or 90 days); a source reports one figure per window, so spending over time is unknown.
@@ -53,6 +53,7 @@ import { costSourceRead } from '../../data/facts.ts';
     <div class="kpi"><div class="l">Unallocated</div><div class="v">{by === 'team' || by === 'service' ? each((g) => pct(g.unal, g.all)) : 'Unknown'}</div><div class="s">{by === 'team' || by === 'service' ? `${each((g) => money(g.unal, g.cur))} on workloads without a Pacto service label · from OpenCost${asOf ? ` · as of ${asOf}` : ''}` : 'grouped by team or service only'}</div></div>
     <div class="kpi"><div class="l">Managed services</div><div class="v">{cost.managed === 'unknown' ? 'Unknown' : cost.managed}</div><div class="s">{#if cost.managed === 'unknown'}no cloud billing export is read; <a href="#/settings">configure Cloud costs</a>{:else}from the cloud bill{/if}</div></div>
   </div>
+  {#if costMonthSaid(route.query.get('window'))}<p class="more" data-cost-month>{costMonthSaid(route.query.get('window'))}</p>{/if}
   {#each G as g, gi (g.cur)}
     <div class="grid g2 cost-cur" data-cur={g.cur}>
       <Fig question="Who spends what in {g.cur}, by {by}?" answer="The {listSaid(g.top, 'largest')}, last {win}, from OpenCost on {g.src} · as of {asOf}.">
