@@ -1,1 +1,0 @@
-import{t as e}from"./EntityPage-BSY-GrsS.js";import{Sr as t}from"./index-DnFFiJJt.js";import{c as n}from"./entity-DVEZyx_v.js";var r=[t({match:()=>!0,load:n,view:e})];export{r as pages};
