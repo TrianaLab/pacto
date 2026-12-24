@@ -28,3 +28,9 @@ export function wins(el: HTMLElement | undefined, slot = ''): boolean {
   const pool = mine.some(shown) ? mine.filter(shown) : mine; // a dialog still opening counts as on show
   return (pool.find((x) => x.closest('.ph')) ?? pool[0]) === el;
 }
+// drawnWith(prefix): whether any control registered under a key starting with prefix is on the page (an owner line promises
+// drafts only while an ask that sends one is drawn: R9-05)
+export function drawnWith(prefix: string): boolean {
+  void seen.v;
+  return [...drawn].some(([x, k]) => k.startsWith(prefix) && x.isConnected);
+}

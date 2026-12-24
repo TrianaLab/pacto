@@ -5,6 +5,8 @@
 // CD) claims no namespace: it is no source block, the server never counts it, so the form never refuses a scope for it.
 // Connect reads this for its field message, its default scope, its scope choices and the link to the source that holds
 // a scope; pure.
+import { hrefFor } from '../../router.ts';
+
 export const APPLIERS = ['argocd', 'flux'] as const;
 // Claim: one published applier source, by its block name, its type and the cluster and namespace its values name
 export type Claim = { n: string; kind: string; cluster: string; ns: string };
@@ -41,4 +43,4 @@ export const takenIn = (kind: string, cluster: string, nss: readonly string[], c
 // overlapSaid: the refusal beside the scope, naming the source that claims it, with where to edit it
 export const overlapSaid = (o: Claim, cluster: string, ns: string) => `${o.n} already applies on cluster ${cluster}${o.ns === '*' ? ' in every namespace' : `, namespace ${o.ns}`}${ns === '*' && o.ns !== '*' ? ', so this one cannot claim every namespace there' : ''}: one applier per cluster and namespace. Pick another cluster or namespace, or edit ${o.n}.`;
 // editHref: the Connect form opened on the source that holds the scope, as Data sources' Fix opens it
-export const editHref = (o: Claim) => `#/sources/connect?${new URLSearchParams({ kind: o.kind, step: '2', name: o.n, edit: '1' })}`;
+export const editHref = (o: Claim) => hrefFor('/sources/connect', { kind: o.kind, step: 2, name: o.n, edit: 1 });
