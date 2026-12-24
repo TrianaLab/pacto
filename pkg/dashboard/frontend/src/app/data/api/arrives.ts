@@ -111,7 +111,7 @@ export function cfFound(goal: string, cat: FoundCatalog | null, running: Release
   if (!cat) return [];
   // an offering Pacto found (an XRD) is brought in from The catalog alone (U42: one place, one accept path); the create
   // flow's Found lists the releases that run, which it wraps
-  if (goal === 'offer') return running.filter((r) => r.found).map((r) => ({ ...cfRunPick(r), says: `running · ${r.kind === 'helm' ? 'Helm release' : 'Kubernetes objects'} ${r.name} in ${r.ns}`, tag: 'running' }));
+  if (goal === 'offer') return running.filter((r) => r.found).map((r) => ({ ...cfRunPick(r), says: `${r.kind === 'helm' ? 'Helm release' : 'Kubernetes objects'} ${r.name} in ${r.ns}`, tag: 'running' })); // R8-36: the tag says running, once
   // a template's card says what a new service gets and names the portal it was found in (its source, "Backstage (host)")
   return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g): CfPick => ({ src: 'found', key: g.key, id: g.n, title: g.n, says: 'a ready repository with a contract and CI', tag: g.pub ? g.pub.split(' (')[0] : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
 }

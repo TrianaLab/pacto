@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { bringInRest } from '../../data/flows/found.ts';
   import { writtenSaid } from '../../data/changeFlow.ts';
   import { failing } from '../../data/flows/states.ts';
   import { listOf, checksSaid, fixSaid } from '../../data/flows/counts.ts';
@@ -55,6 +56,7 @@
   // alone, each on its one accept path (unified audit round 1, U42); here they are counted and pointed to
   const foundOffers = $derived(k === 'offer' ? (cat?.offerings ?? []).filter((o) => o.prov === 'inferred') : []);
   const BRING_IN = '#/build/catalog?open=bring-in';
+  const rest = $derived(bringInRest(found, foundOffers));
   // an old Accept address (the create flow with ?use=<a found offering>) lands on that accept path, its other query kept
   // (once: the address it leaves is read as it was, never the one it lands on)
   let sentOn = false;
@@ -241,7 +243,7 @@
   </ChangeFlow>
   <!-- round 3 W10: What Pacto writes stays on step 4 beside the review, never only in the edit state the review replaces -->
   {#if !published}<KdHist kind={kind} id={nm} source={registry ? `${registry}/${nm}` : ''} />{/if}
-  {#if published}<div class="actions"><button type="button" class="btn" data-cffresh="1" onclick={fresh}>Start another {kind}</button></div>{/if}
+  {#if published}<div class="actions"><button type="button" class="btn" data-cffresh="1" onclick={fresh}>Start another {kind.replace(/-/g, ' ')}</button></div>{/if}
 {/snippet}
 {#snippet ferr(f: string)}{@const e = fe(f)}<p class="ferr cf-err" id="cf-e-{f}" hidden={!e} data-code={e?.code}>{#if e}{e.msg}{/if}</p>{/snippet}
 
@@ -292,7 +294,7 @@
         <label class="fld cf-q"><span>Search</span><input type="search" data-cfq="1" bind:value={query} placeholder="Search by name or what it creates" autocomplete="off"></label>
         {#if !cat}<p class="more">Pacto could not read what it found: unknown, not none.</p>{:else if !found.length}<p class="more">{k === 'offer' ? 'Pacto reads no release running that is not offered yet.' : 'Pacto found no template a catalog holds that is not a golden path yet.'}</p>{/if}
         <ul class="cf-cards">{#each shown as it (JSON.stringify(it.start))}{@render fcard(it)}{/each}</ul>
-        {#if foundOffers.length}<p class="more" data-cf-bringin="1">{plural(listOf(foundOffers).total, 'offering')} Pacto found running {foundOffers.length === 1 ? 'is' : 'are'} offered from The catalog: <a href={BRING_IN}>Bring in what you already run</a>.</p>{/if}
+        {#if rest.total}<p class="more" data-cf-bringin={rest.total}>{rest.said}: <a href={BRING_IN}>Bring in what you already run</a>.</p>{/if}
         {#if k === 'offer'}<details class="cf-adv cf-notlisted"><summary>Not listed? Pick a running release{#if releases?.total}{' '}<span class="more">of {fmt(releases.total)}</span>{/if}</summary>{#if releases?.length}<div class="form"><label class="fld"><span>Cluster</span><select data-cfnl="cluster" bind:value={nlCluster}>{#each clusters as c (c)}<option value={c}>{c}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-cfnl="ns" bind:value={nlNs}>{#each nss as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Release</span><select data-cfnl="rel" bind:value={nlRel}>{#each rels as w (w.name)}<option value={w.name}>{w.name} ({w.ns})</option>{/each}</select></label>{#if releases.total}<p class="more">From the first {fmt(releases.length)} of {fmt(releases.total)} running releases Pacto reads; for another one, point to your own.</p>{/if}</div>{:else}<p class="more">{releases ? 'Pacto reads no release running yet.' : 'Pacto could not read what runs: unknown, not none.'}</p>{/if}<button type="button" class="btn" data-cfnluse="1" disabled={!rels.length} onclick={(e) => { const r = rels.find((x) => x.name === nlRel) ?? rels[0]; if (r) { pick(cfRunPick(r)); const f = e.currentTarget.closest('details'); if (f) f.open = false; } }}>Continue with this release</button></details>{/if}
         <p class="more cf-none" role="status" hidden={!!shown.length || !found.length}>{EMPTY_LINE.noMatch}</p>
       {/if}

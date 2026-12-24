@@ -8,7 +8,9 @@ import { offeringCounts, offeringCountSaid, type Catalog, type Off } from '../ap
 export function offeringCountsIn(catalog: Catalog, can: readonly Off[], cannot: readonly Off[], keep: ((o: Off) => boolean) | null, label = ''): { all: number; mine: number; said: string } {
   if (!keep) { const f = offeringCounts(catalog); return { all: f.all, mine: f.mine, said: offeringCountSaid(f) }; }
   const mine = can.filter(keep).length, all = mine + cannot.filter((o) => keep(o) && o.prov === 'declared').length;
-  const said = !all ? `The platform offers nothing in ${label} yet.` : `In ${label}, you can add ${mine === all ? (all === 1 ? 'it' : `all ${all}`) : `${mine} of the ${all}`} offering${all === 1 ? '' : 's'} the platform offers${mine < all ? '; the rest are under Not available to you' : ''}.`;
+  // R8-36: one offering reads "the one offering", never "you can add it offering"
+  const which = mine === all ? (all === 1 ? 'the one offering' : `all ${all} offerings`) : `${mine} of the ${all} offerings`;
+  const said = !all ? `The platform offers nothing in ${label} yet.` : `In ${label}, you can add ${which} the platform offers${mine < all ? '; the rest are under Not available to you' : ''}.`;
   return { all, mine, said };
 }
 
