@@ -65,20 +65,38 @@ func (b *statusBook) advance(k statusKey, e statusEvent) {
 }
 
 // running is what each environment's workloads run, by
-// "<environment>/<service>": the revision of the newest running report.
+// "<environment>/<service>": the revision of the newest running report. Only
+// running reports date a record: an approval kept after it (advance keeps
+// every event) never makes an older running record look newer. Equal
+// instants break on the ref, so the answer never follows map order.
 func (b *statusBook) running() map[string]string {
 	out, at := map[string]string{}, map[string]time.Time{}
 	for k, r := range b.recs {
 		if r.Phase != statusRunning || k.Environment == "" {
 			continue
 		}
-		last := r.Events[len(r.Events)-1].At
+		var last time.Time
+		for _, e := range r.Events {
+			if e.Phase == statusRunning && e.At.After(last) {
+				last = e.At
+			}
+		}
 		key := k.Environment + "/" + k.Service
-		if t, ok := at[key]; !ok || !last.Before(t) {
+		if t, ok := at[key]; !ok || last.After(t) || (last.Equal(t) && r.Ref > out[key]) {
 			out[key], at[key] = r.Ref, last
 		}
 	}
 	return out
+}
+
+// drop forgets every record of service's version, in every environment: a
+// retired revision runs nowhere and is published nowhere.
+func (b *statusBook) drop(service, version string) {
+	for k := range b.recs {
+		if k.Service == service && k.Version == version {
+			delete(b.recs, k)
+		}
+	}
 }
 
 // of is the record of service's version in env, and whether there is one.

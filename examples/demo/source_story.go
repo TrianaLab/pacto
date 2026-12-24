@@ -746,7 +746,11 @@ func (f *demoFolder) retire(service, version string) bool {
 		c := r.Bundle.Contract
 		return c.Service.Name == service && c.Service.Version == version
 	})
-	return len(f.story) < n
+	if len(f.story) == n {
+		return false
+	}
+	f.status.drop(service, version) // a retired revision's records go with it, so no target still runs it
+	return true
 }
 
 // publish refolds with one more published revision.
