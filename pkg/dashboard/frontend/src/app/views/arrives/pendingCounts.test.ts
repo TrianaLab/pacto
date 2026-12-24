@@ -60,7 +60,8 @@ it('the platform map draft: the bar, the drawer\'s heading and rows and Send say
   expect(Number(drawer.querySelector('[data-cf-n]')!.getAttribute('data-cf-n')), 'the drawer heading').toBe(n);
   expect(drawer.querySelectorAll('[data-cf-obj]').length, 'one row per object').toBe(n);
   const send = drawer.querySelector('[data-cf-publish]');
-  if (send && /\d/.test(send.textContent ?? '')) expect(num(send.textContent), 'Send').toBe(n);
+  expect(send, 'the drawer draws its Send').not.toBeNull();
+  expect(num(send!.textContent), `Send says the figure: ${send!.textContent}`).toBe(n);
 });
 
 it('the proposals waiting for review: Offerings, the Add list and Build\'s Pending drafts read one list (R11-07, R10-07)', async () => {

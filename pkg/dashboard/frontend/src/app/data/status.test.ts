@@ -86,7 +86,7 @@ it('no new raw read derives a revision\'s state outside the resolver', () => {
   for (const [f, n] of Object.entries(got)) expect(n, `${f} reads a Stage's or target's raw state ${n} times (allowed ${RATCHET[f] ?? 0})`).toBeLessThanOrEqual(RATCHET[f] ?? 0);
 });
 
-// R9-04 (RC06): the shell's views read these words here, never infer them (facts.allow.shell.ts is empty)
+// R9-04 (RC06): the shell's views read these words here, never infer them (the facts check has no allowlist)
 import { knownTone, previewSaid, fieldState, cannotSignWhy } from './status.ts';
 it('says a rung, a preview, a field and a signing in one set of words', () => {
   expect([knownTone(true), knownTone(false), knownTone(null)]).toEqual(['ok', 'unknown', 'unknown']);

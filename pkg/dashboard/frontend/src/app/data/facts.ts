@@ -1,7 +1,8 @@
 // The facts layer's selectors (unified audit round 5, lane sources). One exported selector per domain fact, each backed by
 // the one store it is read from; views and components read a fact here (or in the data/ module named beside it) and
 // never re-derive it (facts.arch.test.ts). The lanes that consume a fact import it from this file.
-import { pendingOf, pendingSaid, type Pending } from './write.ts';
+import { pendingOf, pendingSaid, waits, sending, type Pending } from './write.ts';
+import { registryRead as isRead } from './flows/states.ts';
 import { read as readDraft, type DraftRec } from './draftStore.ts';
 export { complianceTally, tallySaid, type Tally } from './verdict.ts';
 // ── a count (RC12, round 9 M-S3) ── the one shape every count selector answers: the rows a surface draws with their
@@ -27,8 +28,8 @@ export { pendingSaid };
 // exists as a pending change.
 export type DraftVsLive = { pending: Pending[]; draft: DraftRec<unknown> | null; waits: string };
 export function draftVsLive(kind: string, name: string, draftKind = kind): DraftVsLive {
-  const pending = pendingOf(`${kind}:${name}`).filter((p) => p.state !== 'sending');
-  const w = pending.find((p) => p.state === 'waits');
+  const pending = pendingOf(`${kind}:${name}`).filter((p) => !sending(p));
+  const w = pending.find(waits);
   return { pending, draft: readDraft(draftKind, name), waits: w ? pendingSaid(w) : pending[0] ? pendingSaid(pending[0]) : '' };
 }
 
@@ -56,9 +57,9 @@ export function removeDraft(kind: string, name: string, label = name, undone?: (
   const r = readDraft(kind, name);
   if (!r) return '';
   const target = r.target ?? DRAFT_KINDS[kind]?.(name, r.value) ?? { kind, name };
-  const waits = pendingOf(`${target.kind}:${target.name}`).find((p) => p.state === 'waits');
+  const waiting = pendingOf(`${target.kind}:${target.name}`).find(waits);
   clearDraft(kind, name);
-  const said = `Removed the draft of ${label}.${waits ? ` Its proposal still waits: ${pendingSaid(waits)}; withdraw it where it waits.` : r.proposal ? ' Its proposal still waits under Pending drafts; withdraw it there.' : ''}`;
+  const said = `Removed the draft of ${label}.${waiting ? ` Its proposal still waits: ${pendingSaid(waiting)}; withdraw it where it waits.` : r.proposal ? ' Its proposal still waits under Pending drafts; withdraw it there.' : ''}`;
   toastAct(said, `draft-remove:${kind}:${name}`, { undo: async () => { restoreDraft(r); undone?.(); } });
   return said;
 }
@@ -93,10 +94,10 @@ export const unsignedBlock = (v?: string) => v === 'unsigned';
 // pages and warn on the ax pages): available is fine, partial or stale warns, unavailable is unknown
 export const sourceTone = (status?: string): 'ok' | 'warn' | 'unknown' => (status === 'available' ? 'ok' : status === 'unavailable' || !status ? 'unknown' : 'warn');
 // registryRead: one registry of the Audit log, in words: how many events it holds, or Unknown
-export const registryRead = (r: { registry: string; state: string; events: number }) => `${r.registry}: ${r.state === 'read' ? plural(r.events, 'event') : 'Unknown'}`;
+export const registryRead = (r: { registry: string; state: string; events: number }) => `${r.registry}: ${isRead(r) ? plural(r.events, 'event') : 'Unknown'}`;
 
 // clusterPending: a member cluster that waits for a person to approve it
-export const clusterPending = (c?: { state?: string } | null) => c?.state === 'pending';
+export { clusterPending } from './flows/states.ts';
 // liveChannel: a cluster or source that answers now
 export const liveChannel = (status?: string) => status === 'available';
 
@@ -115,7 +116,7 @@ export const checkStage = (status: string) => (status === 'pass' ? { word: 'pass
 // its state, never a condition in the view.
 // regsDown: the registries Pacto could not read, whose events are unknown; regRead: the first one it read
 export const regsDown = <T extends { state: string }>(regs: readonly T[] | null | undefined): T[] => (regs ?? []).filter((r) => r.state === 'unknown');
-export const regRead = <T extends { state: string }>(regs: readonly T[] | null | undefined): T | undefined => (regs ?? []).find((r) => r.state === 'read');
+export const regRead = <T extends { state: string }>(regs: readonly T[] | null | undefined): T | undefined => (regs ?? []).find(isRead);
 // untrustedSigner: an event signed by a key that is not a trusted publisher
 export const untrustedSigner = (v?: string) => v === 'untrusted';
 // badSignature: a chain block whose signature fails (invalid) or whose signer is not trusted

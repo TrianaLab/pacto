@@ -7,8 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { FIGURE_DEBT, FIGURE_DEBT_BY_LANE } from './facts.figures.debt.ts';
-import { LANES, laneOf } from '../facts.allow.ts';
+import { FIGURE_DEBT, FIGURE_DEBT_BY_LANE, LANES, laneOf } from './facts.figures.debt.ts';
 
 const APP = join(__dirname, '..');
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (['__snapshots__', 'testdata'].includes(f) ? [] : files(p)) : f.endsWith('.svelte') ? [p] : []; });

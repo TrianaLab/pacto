@@ -1,17 +1,17 @@
 // Lane ax's named figures (unified audit round 10, S0, RC12): the counts the target page, the contract page and the
 // Changes views show, each computed here once over the rows it heads, so no view calls a raw counting primitive
 // (facts.arch.test.ts, rule helper) and a summary and the list it folds are one answer.
-import { countOf, countWhere, sumOf } from '../facts.registry.ts';
+import { countOf, countWhere, sumOf, sectionFigs, envFigs } from '../count.ts';
 
 type Finding = { code: string; severity: string };
 const SEV: Record<string, number> = { error: 3, err: 3, warning: 2, warn: 2, unknown: 1 };
 
 // targetFigs: a running target's findings, grouped by code, their worst severity and its limitations
-export function targetFigs(m: { findings: readonly Finding[]; limitations: readonly unknown[] }) {
+export function targetFigs(t: { findings: readonly Finding[]; limitations: readonly unknown[] }) {
   const by = new Map<string, number>();
-  for (const f of m.findings) by.set(f.code, (by.get(f.code) || 0) + 1);
-  const worst = m.findings.reduce((a, f) => ((SEV[f.severity] ?? 0) > (SEV[a] ?? 0) ? f.severity : a), '');
-  return { findings: countOf(m.findings), byCode: [...by], kinds: by.size, worst, limitations: countOf(m.limitations) };
+  for (const f of t.findings) by.set(f.code, (by.get(f.code) || 0) + 1);
+  const worst = t.findings.reduce((a, f) => ((SEV[f.severity] ?? 0) > (SEV[a] ?? 0) ? f.severity : a), '');
+  return { findings: countOf(t.findings), byCode: [...by], kinds: by.size, worst, limitations: countOf(t.limitations) };
 }
 
 // contractFigs: a contract revision's section, interface, dependency, configuration, environment and field figures
@@ -23,24 +23,23 @@ type ContractLike = {
   checks: readonly unknown[]; findings: readonly unknown[]; metadata: readonly unknown[]; accepted: readonly unknown[];
   acceptedBreaks?: readonly unknown[] | null; fields?: readonly { prov: string }[] | null;
 };
-export function contractFigs(m: ContractLike, svcDeps: readonly Dep[], provs: readonly string[]) {
-  const life = (w: string) => countWhere(m.envs, (e) => e.lifetime === w);
+export function contractFigs(rev: ContractLike, svcDeps: readonly Dep[], provs: readonly string[]) {
   return {
-    sections: countOf(m.completeness), declared: countWhere(m.completeness, ([, s]) => s === 'declared'),
-    ifaces: countOf(m.ifaces), ops: sumOf(m.ifaces, (i) => i.ops),
+    ...sectionFigs(rev.completeness),
+    ifaces: countOf(rev.ifaces), ops: sumOf(rev.ifaces, (i) => i.ops),
     svcDeps: countOf(svcDeps), svcOptional: countWhere(svcDeps, (d) => !d.required),
-    deps: countOf(m.deps), optional: countWhere(m.deps, (d) => !d.required), unresolved: countWhere(m.deps, (d) => !!d.unresolved),
-    inRange: countWhere(m.deps, (d) => d.rangeStatus === 'in-range'), outOfRange: countWhere(m.deps, (d) => d.rangeStatus === 'out-of-range'), rangeUnknown: countWhere(m.deps, (d) => d.rangeStatus === 'unknown'),
-    configs: countOf(m.configs), keys: countOf(m.keys), secrets: countWhere(m.keys, (k) => !!k.secretRef), policies: countOf(m.policies),
-    propsRequired: countWhere(m.props, (k) => !!k.required), propsSecret: countWhere(m.props, (k) => !!k.secretRef),
-    envs: countOf(m.envs), persistent: life('persistent'), temporary: life('temporary'), expired: countWhere(m.envs, (e) => !!e.expired),
-    checks: countOf(m.checks), findings: countOf(m.findings), metadata: countOf(m.metadata),
-    accepted: countOf(m.accepted), breaks: m.acceptedBreaks ? countOf(m.acceptedBreaks) : null,
-    fields: m.fields ? countOf(m.fields) : null, byProv: Object.fromEntries(provs.map((k) => [k, countWhere(m.fields, (f) => f.prov === k)])) as Record<string, number>,
+    deps: countOf(rev.deps), optional: countWhere(rev.deps, (d) => !d.required), unresolved: countWhere(rev.deps, (d) => !!d.unresolved),
+    inRange: countWhere(rev.deps, (d) => d.rangeStatus === 'in-range'), outOfRange: countWhere(rev.deps, (d) => d.rangeStatus === 'out-of-range'), rangeUnknown: countWhere(rev.deps, (d) => d.rangeStatus === 'unknown'),
+    configs: countOf(rev.configs), keys: countOf(rev.keys), secrets: countWhere(rev.keys, (k) => !!k.secretRef), policies: countOf(rev.policies),
+    propsRequired: countWhere(rev.props, (k) => !!k.required), propsSecret: countWhere(rev.props, (k) => !!k.secretRef),
+    envs: countOf(rev.envs), ...envFigs(rev.envs),
+    checks: countOf(rev.checks), findings: countOf(rev.findings), metadata: countOf(rev.metadata),
+    accepted: countOf(rev.accepted), breaks: rev.acceptedBreaks ? countOf(rev.acceptedBreaks) : null,
+    fields: rev.fields ? countOf(rev.fields) : null, byProv: Object.fromEntries(provs.map((k) => [k, countWhere(rev.fields, (f) => f.prov === k)])) as Record<string, number>,
   };
 }
 // rowCount: how many rows a list heads (errors, lines, referrers, licences): the one count a list's heading shows
-export const rowCount = (rows: readonly unknown[] | null | undefined) => countOf(rows);
+export const rowCount: (rows: readonly unknown[] | null | undefined) => number = countOf;
 
 // historyFigs: a version history's breaking, held and unknown changes over its bins, and one group's figures
 export const historyFigs = (bins: readonly { breaking?: number; held?: number; unknown?: number }[]) => ({ breaking: sumOf(bins, (c) => c.breaking), held: sumOf(bins, (c) => c.held), unknown: sumOf(bins, (c) => c.unknown) });

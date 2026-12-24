@@ -12,6 +12,7 @@
 // sumOf) outside data/. The duplicate selector modules of rounds 6 to 9 (data/shell/figures.ts, data/ax/figures.ts,
 // data/builder/counts.ts, data/flows/counts.ts, views/ops/ops.ts countWhere/srcAgg/srcTitle) collapsed into this file.
 import { plural } from '../kit/kit.ts';
+import { registryRead } from './flows/states.ts';
 import { complianceTally, tallySaid, sevOf, findingTri } from './verdict.ts';
 import { offeringCounts, offeringCountSaid } from './figures.ts';
 import type { Catalog, Off } from './api/offerings.ts';
@@ -156,13 +157,11 @@ export function figSum(k: FactKey, v: Partial<Record<FactKey, number | null>>): 
 
 // ── the counting primitives: data/ only (facts.arch.test.ts 'helper' fails a view calling them). A view reads a named
 // selector built on them, so a figure and the rows it heads are one answer. ──
-type Rows<T> = readonly T[] | null | undefined;
-export const countOf = <T>(rows: Rows<T>) => rows?.length ?? 0;
-export const countWhere = <T>(rows: Rows<T>, p: (x: T) => unknown) => (rows ?? []).filter(p).length;
-export const sumOf = <T>(rows: Rows<T>, f: (x: T) => number | null | undefined) => (rows ?? []).reduce((a, x) => a + (f(x) ?? 0), 0);
-// listSaid: the count heading a list, in words ("3 revisions"); moreSaid: the rows past the first max, '' when none
-export const listSaid = <T>(rows: Rows<T>, one: string, many?: string) => plural(countOf(rows), one, many);
-export const moreSaid = <T>(rows: Rows<T>, max: number, one: string, many?: string) => (countOf(rows) > max ? plural(countOf(rows) - max, one, many) : '');
+import { countOf, countWhere, sumOf, restOf, type Rows } from './count.ts';
+export { countOf, countWhere, sumOf };
+// listSaid: the count heading a list, in words ("3 revisions"); moreSaid: the rows past the first max in words, '' when none
+export const listSaid = <T>(list: Rows<T>, one: string, many?: string) => plural(countOf(list), one, many);
+export const moreSaid = <T>(list: Rows<T>, max: number, one: string, many?: string) => (restOf(list, max) ? plural(restOf(list, max), one, many) : '');
 
 // ── the builder's and Build's figures (round 7, R7-02) ──
 export type Counted<T> = { rows: readonly T[]; total: number; unit: string; scope: string };
@@ -255,7 +254,7 @@ export function srcAgg(k: { pc?: boolean; I: readonly Inst[] }) {
 }
 export const srcTitle = (k: { t: string; pc?: boolean; I: readonly Inst[] }) => (k.pc ? `${k.t} · on ${countWhere(k.I, (x) => x.st !== 'none')} of ${plural(k.I.length, 'cluster')}` : k.I.length > 1 ? `${k.t} · ${k.I.length}` : k.t);
 // registriesRead: the registries the Audit log read, of all it reads
-export const registriesRead = <T extends { state: string }>(regs: Rows<T>) => countWhere(regs, (r) => r.state === 'read');
+export const registriesRead = <T extends { state: string }>(regs: Rows<T>) => countWhere(regs, registryRead);
 // byKey: how many rows hold each value of key (a lens's tabs)
 export const byKey = <T, K extends string>(rows: Rows<T>, keys: readonly K[], of: (x: T) => string): Record<K, number> => Object.fromEntries(keys.map((k) => [k, countWhere(rows, (x) => of(x) === k)])) as Record<K, number>;
 // chainProblems: the events of an artifact chain drawn as a problem
@@ -268,7 +267,7 @@ export const verdictSums = (wk: Rows<{ c: number; u: number; b: number; t: numbe
 // costIn: the amounts of one currency, summed (fact cost.total: the tile, the treemap and the rows read it)
 export const costIn = (xs: Rows<{ currency: string; amount: number }>, cur: string) => sumOf(xs, (x) => (x.currency === cur ? x.amount : 0));
 // totalOf: a money or figure column's sum over the rows a lens draws, by the one sum rule
-export const totalOf = <T>(rows: Rows<T>, f: (x: T) => number | null | undefined) => sumOf(rows, f);
+export const totalOf = sumOf;
 
 // the registered facts (factRegistry.ts): every registry key is a count fact, drawn wherever data-fact or data-fig names it
 import type { Fact } from './factRegistry.ts';

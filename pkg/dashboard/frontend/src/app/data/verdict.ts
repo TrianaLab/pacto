@@ -10,6 +10,9 @@ import { GATE_ID, gateName } from '../kit/vocab.ts';
 type AttItem = NonNullable<ProductAttentionList['items']>[number];
 
 // The three results a person reads: OK, Problem or Can't tell. Unknown is never positive and never a problem.
+// fails, passes: a gate verdict's result as the server answers it (every verdict list reads it here)
+export const fails = (v: { result?: string }) => v.result === 'Fail';
+export const passes = (v: { result?: string }) => v.result === 'Pass';
 export type Tri = 'OK' | 'Problem' | "Can't tell";
 // A mark's word (ok, warn, err, unknown) in the same three results, so a tile that draws ▲ or ✕ says Problem like the
 // list beside it (cold test 5 C6), never "warnings" or "no".
@@ -133,8 +136,8 @@ export function vulnRecord(o: { min: string; age?: string; verdict?: GateVerdict
   const passing = { tri: 'OK' as Tri, state: 'pass' as GateState, measured: `0 at or above ${min}`, threshold, sentence: `no open vulnerability at or above ${min} in the signed scan of ${ver}${age ? ',' + age : ''}${elsewhere}` };
   if (v) {
     // the promoter's own verdict for this change is the record: it is what the operation stores
-    if (v.result === 'Fail') { const ids = v.citation?.ids ?? ''; const n = Number(v.message?.match(/(\d+) vulnerabilit/)?.[1] ?? 0) || ids.split(',').filter(Boolean).length || 1; return failing(n, ids.split(',').filter(Boolean).slice(0, 3).join(', ')); }
-    if (v.result === 'Pass') return passing;
+    if (fails(v)) { const ids = v.citation?.ids ?? ''; const n = Number(v.message?.match(/(\d+) vulnerabilit/)?.[1] ?? 0) || ids.split(',').filter(Boolean).length || 1; return failing(n, ids.split(',').filter(Boolean).slice(0, 3).join(', ')); }
+    if (passes(v)) return passing;
     const code = v.citation?.code ?? '';
     return unknown(SCAN_WHY[code] ?? (v.message ? lower((o.prose ?? ((m: string) => m))(v.message)) : 'its evidence was not read'));
   }
@@ -178,7 +181,7 @@ function checkRec(v: GateVerdict, q: string, prose: (m: string) => string, label
   // a measured gate reads its value against its threshold in the record's one wording (cold test 9 B1)
   const min = num(c?.min), sc = num(c?.score), msc = num(c?.minScore);
   // held: a known budget below its minimum fails, and a person may approve past it
-  const held = v.result === 'Fail' && c?.code === 'ErrorBudgetLow' ? { held: true } : {};
+  const held = fails(v) && c?.code === 'ErrorBudgetLow' ? { held: true } : {};
   const m = v.gate === 'pacto.errorbudget' && min != null ? budgetRecord(tri === "Can't tell" ? null : num(c?.remaining), min) : null;
   if (m) {
     const { sentence, ...rec } = m;
@@ -301,7 +304,7 @@ export function changeGates(gs: readonly StepGate[], vs?: GateVerdict[] | null, 
   const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type));
   if (!pre.length) return checklistOf(vs, q, prose);
   // the change's worst check of a gate type: a failure, then an unknown, then a pass
-  const rank = (v: GateVerdict) => (v.result === 'Fail' ? 0 : v.result === 'Pass' ? 2 : 1);
+  const rank = (v: GateVerdict) => (fails(v) ? 0 : passes(v) ? 2 : 1);
   const own = (t: string) => (vs ?? []).filter((v) => verdictType(v.gate) === t).sort((a, b) => rank(a) - rank(b))[0];
   const rows = pre.map((g): Check => {
     const label = gateName(g.type), v = own(g.type), rule = ruleForChange(g.rule ?? '', g.min);

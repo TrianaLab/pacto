@@ -14,7 +14,7 @@ import type { FigId } from './figures.ts';
 import { builderHref } from '../kit/doors.ts';
 import { hrefFor } from '../router.ts';
 import { mineSet } from './mine.ts';
-import { findingOf, checkOf, gateDim, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
+import { findingOf, checkOf, gateDim, keepsText, questionWords, fails, type Waits, type Finding, type GateVerdict } from './verdict.ts';
 import { itemHref, findingName } from './api/findings.ts';
 import { plural, decisionHref, andList, askedToFix } from '../kit/kit.ts';
 import { toast } from '../ui.svelte.ts';
@@ -317,7 +317,7 @@ export function draftsOf(l: BlockDraftList | null, hrefOf: (d: Draft) => string)
 export type BlockedRead = { row: { service: string; environment: string; candidateVersion?: string }; p: { candidate?: string; versions?: Record<string, string>; plan?: { verdicts?: GateVerdict[] | null } | null } };
 export function waitsOf(blocked: BlockedRead[]): AttInput['waits'] {
   return blocked.flatMap(({ row: r, p }) => {
-    const v = p.plan?.verdicts?.find((x) => x.result === 'Fail'); if (!v) return [];
+    const v = p.plan?.verdicts?.find(fails); if (!v) return [];
     const c = checkOf(v);
     return [{ svc: r.service, ver: r.candidateVersion || (p.candidate ? p.versions?.[p.candidate] : '') || '', env: r.environment, dim: gateDim(v.gate), why: c.text, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}` }];
   });

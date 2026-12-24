@@ -5,7 +5,7 @@ import type { Result } from '../changeFlow.ts';
 import { listOf, type RowsOf } from '../facts.registry.ts';
 
 // a registry Pacto read whole is the source of truth; one it could not read is unknown
-export const registryState = (r: { state?: string }) => (r.state === 'read' ? { sub: 'source of truth', tone: 'ok' } : { sub: 'unknown: Pacto could not read every repository', tone: 'unknown' });
+export const registryState = (r: { state?: string }) => (registryRead(r) ? { sub: 'source of truth', tone: 'ok' } : { sub: 'unknown: Pacto could not read every repository', tone: 'unknown' });
 // an offering's availability in an environment, said only when it is not available
 export const availNote = (state: string, sep = ' · ') => (state === 'available' ? '' : `${sep}${state}`);
 // the newest Audit log event's signature, as the golden path's signature reads it when the template names none

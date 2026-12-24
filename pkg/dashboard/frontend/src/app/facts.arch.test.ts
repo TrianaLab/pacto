@@ -18,24 +18,18 @@
 //            the exact object and digest (data/ax/events.ts objectAuditHref, recordHref);
 //   await    (R6-08, RC60) renders a read's value with a raw {#await} in markup instead of the one read-state component
 //            (kit/Waiting, kit/LoadError, kit/Empty through kit/resource.svelte.ts), so loading never claims a figure.
-// ALLOW names every file that still offends, with its owner lane (the lane that owns its directory, laneOf) and why. A
-// lane deletes its entries by moving the file onto the selectors; an entry that no longer offends fails too, so the list
-// only shrinks. It must be empty at merge.
+// No file is excused: there is no allowlist. data/ is judged too: every rule holds there as it does in a view, but the four
+// whose job data/ is (raw, count, derive, helper: reading the server, counting its rows, mapping its states) hold in their
+// data-layer form, once: a read, a count or a state inferred in one data/ module is never computed again in another
+// (onceOffends), so one fact has one home.
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { ALLOW_BY_LANE, LANES, laneOf, type AllowEntry, type Lane, type Rule } from './facts.allow.ts';
+export type Rule = 'raw' | 'perm' | 'draft' | 'tally' | 'count' | 'derive' | 'await' | 'empty' | 'helper' | 'auditq';
 
 const APP = __dirname;
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === '__snapshots__' || f === 'testdata' ? [] : files(p)) : /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []; });
-// the allowlist files hold the rule names as text, so they are no source to judge
-const all = files(APP).map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const).filter(([f]) => !/^facts\.allow\./.test(f));
-// data/ is the layer the raw, count, derive and helper rules send a view to: it reads the server, counts its rows and maps
-// its states, once. Every other rule holds there too: data/ keeps no draft outside the draft store, decides no permission
-// outside kit/acting.ts (data/flows/perm.ts re-exports it), sums no Can't tell into failing and links no Audit log by free text.
-const DATA_LAYER: readonly Rule[] = ['raw', 'count', 'derive', 'helper'];
-const judged = (f: string, s: string): Rule[] => offends(f, s).filter((r) => !(f.startsWith('data/') && DATA_LAYER.includes(r)));
+const all = files(APP).map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const);
 
 const PERM = ['canChange', 'viewOnly', 'decide', 'access', 'changeBlocked', 'ownerOfKind', 'accessOf', 'typeAccess'];
 // a type-only import is erased at build time, so it reads nothing: it never counts as reading the raw client
@@ -145,42 +139,45 @@ export function offends(f: string, s: string): Rule[] {
   return out;
 }
 
-// laneOf and LANES live in facts.allow.ts (the lane ownership of the round 11 split), so facts.figures.test.ts reads the
-// same rule without importing this test.
-export { laneOf, LANES } from './facts.allow.ts';
-export type { Lane };
-
-// the union of the per-lane files (facts.allow.<lane>.ts); a file named by two lanes fails below
-export const ALLOW: Record<string, AllowEntry> = Object.assign({}, ...LANES.map((l) => ALLOW_BY_LANE[l]));
-const allowCount = (): number => LANES.reduce((n, l) => n + Object.keys(ALLOW_BY_LANE[l]).length, 0);
-// the entries a ref's allowlist holds (origin/main once #681 merges); null when that ref has no split allowlist yet
-function countAt(ref: string): number | null {
-  try {
-    return LANES.reduce((n, l) => n + (execFileSync('git', ['show', `${ref}:pkg/dashboard/frontend/src/app/facts.allow.${l}.ts`], { cwd: APP, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).match(/^ {2}'[^']+': \['/gm)?.length ?? 0), 0);
-  } catch { return null; }
+// the four rules whose job data/ is: in data/ they hold in their once form (onceOffends), never as in a view
+const DATA_JOB: readonly Rule[] = ['raw', 'count', 'derive', 'helper'];
+// onceOffends (raw, count, derive and helper in data/): a read of the server (api.<operation>), a count of rows (a filtered
+// length, a summing reduce, a counting primitive) or a state inferred from a state word (DERIVE) written in two data/
+// modules is one fact computed twice; the second module reads the first's selector instead. A read of the raw transport
+// (fetch) is the client's alone (lib/api.ts): data/ reads through it.
+// a boolean state field read as a condition (DERIVE's held/paused/frozen patterns) is judged with the condition it heads,
+// so `r.held && r.wait` and `r.held && !r.hold` are two conditions, never one
+const BOOL_FIELD = [5, 6];
+const ONCE: readonly RegExp[] = [/(?<![\w$.?])[\w$.?]*\.filter\([^;\n]*?\)\.length\b/g, /\.reduce\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=>\s*\w+\s*\+[^;\n,)]*/g, /\b(?:countOf|countWhere|sumOf)\([^;\n]*?\)/g, ...DERIVE.map((r, i) => new RegExp(String.raw`(?<![\w$.?])[\w$.?]*` + r.source + (BOOL_FIELD.includes(i) ? String.raw`[^;\n]{0,24}` : ''), r.flags.includes('g') ? r.flags : r.flags + 'g'))];
+// the arrow's parameter is no part of the fact (rows.filter((r) => r.bad) and rows.filter((x) => x.bad) are one count)
+const onceKey = (t: string) => { const p = /\(\s*\(?\s*([\w$]+)\s*\)?\s*=>/.exec(t)?.[1]; const u = t.replace(/\s+/g, ' '); return p ? u.replace(new RegExp(String.raw`\b${p}\b`, 'g'), '_') : u; };
+export function onceOffends(src: readonly (readonly [string, string])[]): string[] {
+  const homes = new Map<string, Set<string>>();
+  const put = (k: string, f: string) => { if (!homes.has(k)) homes.set(k, new Set()); homes.get(k)!.add(f); };
+  for (const [f, s] of src) {
+    const c = uncommented(s);
+    for (const r of ONCE) for (const m of c.matchAll(r)) put(onceKey(m[0]), f);
+  }
+  const raw = src.filter(([, s]) => /(^|[^.\w])fetch\(/.test(s.replace(/\/\/.*$/gm, ''))).map(([f]) => `${f}: calls fetch itself, outside the one client (lib/api.ts)`);
+  return [...raw, ...[...homes].filter(([, fs]) => fs.size > 1).map(([k, fs]) => `${k}: computed in ${[...fs].sort().join(' and ')}`)];
 }
 
 describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)', () => {
-  it('no view or component outside data/ re-derives a fact, and data/ breaks no rule outside its own job, unless on the allowlist', () => {
+  it('no file re-derives a fact: no view or component outside data/, and no data/ module breaks a rule (no allowlist)', () => {
     expect(all.some(([f]) => f.startsWith('data/')), 'data/ is judged').toBe(true);
-    const bad = all.flatMap(([f, s]) => { const r = judged(f, s).filter((x) => !(ALLOW[f]?.[2] ?? []).includes(x)); return r.length ? [`${f}: ${r.join(',')}`] : []; });
+    const bad = all.flatMap(([f, s]) => { const r = f.startsWith('data/') ? offends(f, s).filter((x) => !DATA_JOB.includes(x)) : offends(f, s); return r.length ? [`${f}: ${r.join(',')}`] : []; });
     expect(bad).toEqual([]);
   });
-  it('every allowlist entry still offends (the list only shrinks)', () => {
-    const src = new Map(all);
-    const stale = Object.entries(ALLOW).flatMap(([f, [, , rules]]) => { const s = src.get(f); if (s === undefined) return [`${f}: gone`]; const now = offends(f, s); return rules.filter((r) => !now.includes(r)).map((r) => `${f}: ${r} no longer offends`); });
-    expect(stale).toEqual([]);
+  it('data/ computes each read, count and state once: none of them a second time in another data/ module', () => {
+    expect(onceOffends(all.filter(([f]) => f.startsWith('data/')))).toEqual([]);
   });
-  it('every entry names the lane that owns its directory, and why, in that lane\'s file only', () => {
-    for (const l of LANES) for (const [f, [lane, why]] of Object.entries(ALLOW_BY_LANE[l])) { expect(lane, f).toBe(laneOf(f)); expect(l, `${f} sits in facts.allow.${l}.ts`).toBe(lane); expect(why.length, f).toBeGreaterThan(10); }
-    expect(Object.keys(ALLOW).length, 'a file named by two lanes').toBe(allowCount());
-  });
-  it('the ratchet: the allowlist never grows (facts.allow.count, and origin/main once it carries the split)', () => {
-    const cap = Number(readFileSync(join(APP, 'facts.allow.count'), 'utf8').trim());
-    expect(Number.isInteger(cap)).toBe(true);
-    expect(allowCount(), 'adding an entry fails: migrate the file instead').toBeLessThanOrEqual(cap);
-    const main = countAt('origin/main');
-    if (main !== null) expect(allowCount(), 'more entries than origin/main').toBeLessThanOrEqual(main);
+  it('the once check sees real code (seeded)', () => {
+    const M = "import type { X } from './api/x.ts';\n";
+    expect(onceOffends([['data/a.ts', M + "const n = rows.filter((r) => r.bad).length;"], ['data/b.ts', M + "const m = rows.filter((x) => x.bad).length;"]]).length, 'one count in two modules').toBe(1);
+    expect(onceOffends([['data/a.ts', M + "const ok = it.status === 'affected';"], ['data/b.ts', M + "if (it.status === 'affected') go();"]]).length, 'one state in two modules').toBe(1);
+    expect(onceOffends([['data/a.ts', "const r = await fetch('/api/fleet/overview');"]]).length, 'a read past the one client').toBe(1);
+    expect(onceOffends([['data/a.ts', M + "const a = rows.filter((r) => r.bad).length; const b = rows.filter((r) => r.bad).length;"]]), 'twice in one module is one home').toEqual([]);
+    expect(onceOffends([['data/a.ts', M + "const n = rows.filter((r) => r.bad).length;"], ['data/b.ts', M + "const n = rows.filter((r) => r.good).length;"]]), 'two counts').toEqual([]);
   });
   it('the detector catches each class (seeded cases)', () => {
     expect(offends('views/x/A.svelte', "import { readX } from '../../data/api/entity.ts';")).toContain('raw');
@@ -287,18 +284,5 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)',
     // await: a raw read in markup, outside the read-state components
     expect(offends('views/x/A.svelte', '{#await readX() then v}{v.n}{/await}')).toContain('await');
     expect(offends('kit/Waiting.svelte', '{#await p}{/await}')).not.toContain('await');
-  });
-  it('laneOf names the lane of each directory (round 11 split)', () => {
-    const want: Record<Lane, string[]> = {
-      sources: ['kit/Fig.svelte', 'kit/Num.svelte', 'kit/Metrics.svelte', 'kit/homeFigs.ts', 'kit/Spark.svelte', 'kit/Waffle.svelte', 'kit/Treemap.svelte', 'kit/PagedList.svelte', 'kit/Pager.svelte', 'kit/CursorPager.svelte', 'kit/Legend.svelte', 'views/ops/ViewMetrics.svelte', 'views/ops/SrcHub.svelte', 'views/ops/SrcRepos.svelte', 'views/ops/ops.ts', 'views/ops/area.ts', 'views/ops/ViewRuns.svelte', 'views/ops/CostLens.svelte', 'views/entity/ViewCluster.svelte'],
-      flows: ['kit/Timeline.svelte', 'kit/TimelineFilters.svelte', 'kit/AuditSection.svelte', 'kit/AudRow.svelte', 'kit/ChainOne.svelte', 'kit/ActionConfirm.svelte', 'kit/agentEntry.svelte.ts', 'kit/agentGuard.ts', 'AgentsDialog.svelte', 'views/ops/ViewAudit.svelte', 'views/ops/AudCard.svelte', 'views/ops/AudChain.svelte', 'views/ops/AudSaved.svelte', 'views/ops/AudStrip.svelte', 'views/offerings/ViewOffering.svelte', 'views/ops/ViewAddCluster.svelte', 'views/ops/ViewConnect.svelte', 'views/ops/SrcSetup.svelte', 'views/delivery/DlvDecision.svelte', 'views/delivery/EnvCreate.svelte', 'views/entity/ViewExternal.svelte', 'kit/validation.ts', 'kit/ChangeFlow.svelte'],
-      ax: ['kit/human.ts', 'kit/vocab.ts', 'kit/words.ts', 'kit/labels.ts', 'kit/Term.svelte', 'kit/GlossTip.svelte', 'kit/LearnMore.svelte', 'GlossaryDialog.svelte', 'AgentPrompt.svelte', 'views/changes/ViewChanges.svelte', 'views/delivery/ViewStage.svelte', 'views/delivery/DlvHistoryView.svelte', 'views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts', 'kit/LogView.svelte'],
-      builder: ['kit/keep.ts', 'kit/doors.ts', 'kit/BuildLevel.svelte', 'views/arrives/ServiceBuilder.svelte', 'views/arrives/BuildPath.svelte', 'views/arrives/ViewVuln.svelte', 'iso/scenes.ts', 'kit/PendingDrafts.svelte'],
-      shell: ['main.ts', 'Frame.svelte', 'Root.svelte', 'kit/acting.ts', 'kit/Empty.svelte', 'views/home/ViewHome.svelte', 'views/entity/ViewService.svelte', 'views/entity/ViewDataBox.svelte', 'views/entity/ViewPerson.svelte', 'PageHeader.svelte', 'map/FleetMap.svelte', 'map/focus.svelte.ts'],
-    };
-    for (const l of LANES) expect(want[l].filter((f) => laneOf(f) !== l), l).toEqual([]);
-    // every named file exists, so a rename cannot leave the rule pointing at nothing
-    const src = new Set(all.map(([f]) => f));
-    expect(Object.values(want).flat().filter((f) => !src.has(f))).toEqual([]);
   });
 });

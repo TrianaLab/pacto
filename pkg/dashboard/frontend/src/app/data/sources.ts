@@ -4,6 +4,8 @@
 // ways: a data source is one instance Pacto reads (connected, partial or silent), never a kind, and a cluster is the hub
 // or a member (joined or pending approval) or one Pacto found and nobody joined yet. A silent source is always named.
 import { clusterRows, type ClusterRow } from './api/sources.ts';
+import { toneSplit } from './count.ts';
+import { clusterJoined } from './api/fleet.ts';
 import { srcModel, type SrcData, type SrcInst, type SrcKind } from './api/ops.ts';
 import type { Figure } from './facts.ts';
 
@@ -64,19 +66,19 @@ export function k8sCard(f: ClusterFigs | null): { title: string; total: number; 
 
 // clusterServices: a cluster's services with an error and with a warning, and the first one at its worst
 export function clusterServices(services: readonly { name: string; state: string }[]): { err: number; warn: number; worst?: string } {
-  const err = services.filter((s) => s.state === 'err'), warn = services.filter((s) => s.state === 'warn');
-  return { err: err.length, warn: warn.length, worst: (err[0] ?? warn[0])?.name };
+  const t = toneSplit(services);
+  return { err: t.err.length, warn: t.warn.length, worst: t.worst };
 }
 // a source's status as answering or not (a source page's pill and its Retry)
 export const sourceAnswers = (s?: { status?: string } | null) => s?.status === 'available';
 // what a source feeds, as a tone: some revisions read, or none (unknown, never a problem)
 export const feedsTone = (n?: number | null) => (n ? 'ok' : 'unknown');
 // a member that waits for a person to approve it
-export const memberPending = (c?: { state?: string } | null) => c?.state === 'pending';
+export { clusterPending as memberPending } from './flows/states.ts';
 // the joined clusters a producer may act on: the hub and each approved member, once
 export function joinedClusterNames(l: { hub?: { name?: string }; clusters?: { name?: string; uid: string; state?: string }[] | null } | null | undefined): string[] | null {
   if (!l) return null;
-  return [...new Set([l.hub?.name, ...(l.clusters ?? []).filter((c) => c.state === 'approved').map((c) => c.name || c.uid)].filter((x): x is string => !!x))];
+  return [...new Set([l.hub?.name, ...(l.clusters ?? []).filter(clusterJoined).map((c) => c.name || c.uid)].filter((x): x is string => !!x))];
 }
 // the members a producer is missing on
 export const missingOn = (d: { clusters?: { member: string; state: string }[] | null } | null | undefined) => (d?.clusters ?? []).filter((c) => c.state === 'missing').map((c) => c.member);

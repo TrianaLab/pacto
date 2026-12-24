@@ -7,6 +7,7 @@
 // through fleet-entities (a label, a key or the last path step of an inferred workload's key). Two matches open the
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
 import { declareDoor } from '../../kit/doors.ts';
+import { toneSplit } from '../count.ts';
 import { sevOf } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { readCost, type Cost } from './ops.ts';
@@ -22,6 +23,8 @@ import { ask, cached } from '../core.ts';
 // The revision a service page builds every section from: the newest published (fleet ServiceDetailData.PublishedRevision),
 // whether or not anything runs it yet; what runs is read from its targets beside it. A server that predates it answers the
 // current revision.
+// sourceAvailable: a source (or provider) Pacto reads now, as the server answers its status
+export const sourceAvailable = (x: { status?: string }) => x.status === 'available';
 export type Revs = { publishedRevision?: { key?: string; version?: string }; currentRevision?: { key?: string; version?: string } };
 export const pageRevision = (s: Revs) => s.publishedRevision ?? s.currentRevision;
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
@@ -435,7 +438,7 @@ const svcFields = (declare: InferredModel['declare'], field: 'service.owner' | '
 const srcKind = (id: string) => (/^backstage\b/.test(id) ? 'Backstage' : /codeowners$/i.test(id) ? 'CODEOWNERS' : id);
 function seenOf(s: ServiceEntityDetail['service'], name: string, ref: ProductEntityRef | undefined, kind: string, tools: Map<string, string>): InferredModel['seen'] {
   const out: InferredModel['seen'] = [];
-  if (kind) out.push({ label: 'Workload', sub: `${kind} ${ref?.scope ? ref.scope + '/' : ''}${name}`, src: s.sources?.items?.find((x) => x.status === 'available')?.key ?? s.sources?.items?.[0]?.key ?? '', how: 'observed' });
+  if (kind) out.push({ label: 'Workload', sub: `${kind} ${ref?.scope ? ref.scope + '/' : ''}${name}`, src: s.sources?.items?.find(sourceAvailable)?.key ?? s.sources?.items?.[0]?.key ?? '', how: 'observed' });
   // each observed call, by the tool that saw it: the
   // source's provider row that reads observed edges, else the source's own name
   const lab = new Map((s.sources?.items ?? []).map((x) => [x.key, x.label || x.key]));
@@ -852,7 +855,7 @@ export function ownerModel(d: OwnerDetail, team: TeamAnswer | null, problems: { 
     kind: 'owner', name: d.entity.label, key: d.entity.key, meta: metaOf(d.meta), status: statusOf(d.entityStatus), services: sv, servicesTotal: d.owner.services?.total ?? sv.length,
     domains: [...new Set(sv.map((s) => s.domain).filter(Boolean))],
     // one truth: the header counts the states the cards draw
-    err: sv.filter((s) => s.state === 'err').length, warn: sv.filter((s) => s.state === 'warn').length,
+    err: toneSplit(sv).err.length, warn: toneSplit(sv).warn.length,
     team, problems: problems.list, problemsTotal: problems.total, code: arrivesCode(d.entity.label, `pacto fleet get owner:${d.entity.key}`), aud, wins, stages, repos,
   };
 }

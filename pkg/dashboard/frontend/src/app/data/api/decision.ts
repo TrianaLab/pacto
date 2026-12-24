@@ -7,8 +7,8 @@ import { actorWord } from '../../../lib/format.ts';
 import { recordedOutcome } from '../flows/outcome.ts';
 import { decisionRecord, decisionSigner, whoDecides } from '../flows/decisionKind.ts';
 import { dayTwo } from '../../kit/human.ts';
-import { checkCount } from '../verdict.ts';
-import { resolvedStatus, factsOfRow, statusSaid } from '../status.ts';
+import { checkCount, fails } from '../verdict.ts';
+import { resolvedStatus, factsOfRow, statusSaid, opHeld, opConcluded } from '../status.ts';
 import { approvalLine, teamsOf } from '../approvalRule.ts';
 import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
@@ -62,7 +62,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const ver = plan?.toVersion || mv?.version || A.versions?.[plan?.to || s.pointer?.after || op.spec.params?.to || ''] || heldNow().find((h) => h.namespace === ns && h.name === name)?.toVersion || '';
   const what = `${svc}${ver ? ' ' + ver : ''}`;
   const may = new Set(A.actions ?? []);
-  const waiting = s.phase === 'Held' && !s.outcome;
+  const waiting = opHeld(s) && !s.outcome;
   // cold test 10 B3: a withdrawn request concludes Cancelled and keeps its record, read as Withdrawn
   const gone = s.outcome === 'Cancelled';
   const st: DecisionM['st'] = waiting ? 'waiting' : s.outcome === 'Succeeded' ? 'done' : s.outcome ? 'failed' : 'moving';
@@ -132,7 +132,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // which source judges the artifact's signer: the installation's rule, the signed policy or only a person's pin
   if (more.trust) facts.push(['Signer rule', `${RULE_W[more.trust.ruleSource] ?? more.trust.ruleSource}${(more.trust.ruleSource === 'none' || more.trust.ruleSource === 'unknown') && more.trust.noRule ? '. ' + more.trust.noRule : ''}`]);
   // a decision that stopped waiting is offered to nobody (U44): it says who was asked, never that you are offered it
-  const whyYou = !waiting && op.status.phase === 'Concluded' && !(op.status.approvals ?? []).length ? `Nobody decides it any more: it ${String(op.status.outcome ?? 'ended').toLowerCase()}${plan?.floor?.owners?.length ? ` while it waited for ${plan.floor.owners.join(', ')}` : ''}.`
+  const whyYou = !waiting && opConcluded(op.status) && !(op.status.approvals ?? []).length ? `Nobody decides it any more: it ${String(op.status.outcome ?? 'ended').toLowerCase()}${plan?.floor?.owners?.length ? ` while it waited for ${plan.floor.owners.join(', ')}` : ''}.`
     : refusal ? REFUSAL[refusal] || `Pacto offers you no decision: ${refusal}.`
     : waiting && more.caller?.class === 'agent' ? REFUSAL.AgentsMayNotApprove
     : plan?.floor?.owners?.length ? `${whoDecides(plan.floor.owners)}. You are offered the decision because you may answer for ${plan.floor.owners.length === 1 ? 'it' : 'one of them'}.` : (more.team && !canEdit(more.team) ? `Team ${more.team} owns ${stage || 'this Stage'}: your cluster role lets you decide it, but its owners decide it unless they ask you to.` : 'You may decide it: you did not propose it, and your cluster role lets you approve it.');
@@ -143,7 +143,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // cold test 10 B5: who approves, from the approval rule itself (the teams asked, never the person who asked)
   const teams = teamsOf(owners, q), agentAsked = s.actorClass === 'agent' || !!op.spec.onBehalfOf;
   const rule = approvalLine(teams, { agent: agentAsked, asker: refusal === 'OwnChange' ? 'you' : actorWord(op.spec.actor.user) });
-  const rd = (A.explanation?.verdicts ?? plan?.verdicts ?? []).find((v) => v.gate === 'pacto.readiness' && v.result === 'Fail')?.citation;
+  const rd = (A.explanation?.verdicts ?? plan?.verdicts ?? []).find((v) => v.gate === 'pacto.readiness' && fails(v))?.citation;
   // R10-03: a paused step says its pause first, the sentence the Stage page says it in (data/ax/gates.ts holdSaid)
   const hold = (A as { hold?: { kind: 'paused' | 'frozen'; why?: string } }).hold;
   const holdLine = waiting && hold ? holdSaid(stepHold({ paused: hold.kind === 'paused' ? hold.why || 'the promoter is paused' : null, frozen: hold.kind === 'frozen', frozenWhy: hold.why }), where0) : '';

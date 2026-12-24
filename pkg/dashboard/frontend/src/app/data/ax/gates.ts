@@ -5,6 +5,7 @@
 // ladder strip reads them. The Stage's list, its drawing, its next-promotion line and its To do therefore never disagree
 // on whether readiness holds 1.9.0.
 import { changeGates, type Check, type StepGate, type Waits } from '../verdict.ts';
+import { gateUnknown, gateHolding } from '../delivery.ts';
 
 export type StepWait = Waits & { why?: string };
 
@@ -29,8 +30,8 @@ export function heldBy(ladders: readonly LadderGates[], type: string): number | 
   for (const l of ladders) for (const [sg, gs] of Object.entries(l.gates)) {
     const x = gs.find((y) => y.type === type);
     if (!x) continue;
-    if (x.state === 'unknown') return 'unknown';
-    if (x.state === 'holding') n += l.held?.[sg] ?? 0;
+    if (gateUnknown(x)) return 'unknown';
+    if (gateHolding(x)) n += l.held?.[sg] ?? 0;
   }
   return n;
 }

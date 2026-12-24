@@ -3,6 +3,7 @@
 // (GET /api/fleet/backups: the policy attached to it, what its offering can restore, its runs and the range you can
 // return to). Nothing is seeded: what the API does not answer stays absent, and the page says so.
 import { api } from '../../../lib/api.ts';
+import { runOk, runArrives } from '../builder/states.ts';
 import { cached } from '../core.ts';
 import { builderHref } from '../../kit/doors.ts';
 import { releaseOf } from '../previews.ts';
@@ -270,7 +271,7 @@ export type Recovery = NonNullable<Backups['range']>;
 export function restoreChoices(box: string, runs: readonly { status?: string }[] | null, range: Recovery | null | undefined, now?: Date): { backup: boolean; pit: boolean; from: 'snapshot' | 'pitr' | ''; why: string } {
   if (!runs) return { backup: false, pit: false, from: '', why: `Pacto is reading the backups of ${box}` };
   const rv = recoveryOf(range, now);
-  const backup = runs.some((r) => r.status === 'succeeded'), pit = rv.kind === 'moments' && !rv.empty;
+  const backup = runs.some(runOk), pit = rv.kind === 'moments' && !rv.empty;
   const why = rv.kind === 'moments' ? `There is no backup to restore from yet, and ${rv.words.charAt(0).toLowerCase()}${rv.words.slice(1)}` : `There is no backup to restore from: ${box} has no backup yet, and ${NO_PIT}. Back it up first.`;
   return { backup, pit, from: backup ? 'snapshot' : pit ? 'pitr' : '', why: backup || pit ? '' : why };
 }
@@ -482,7 +483,7 @@ export async function storesOf(service: string): Promise<Store[] | null> {
 // The backup status of a box across the environments it runs in (cold test 12 C8): the newest backup any of them took
 // speaks first, then a failed one, then what the first says; with several environments it names the one it is about.
 export function backupStatus(per: readonly (readonly [string, Backups | null])[], now = new Date()): Pick<Store, 'status' | 'tone'> {
-  const all = per.map(([e, b]) => ({ e, b, s: storeStatus(b, now), at: b?.runs?.find((r) => r.status === 'succeeded')?.at ?? '' }));
+  const all = per.map(([e, b]) => ({ e, b, s: storeStatus(b, now), at: b?.runs?.find(runOk)?.at ?? '' }));
   const pick = all.filter((x) => x.s.tone === 'ok').sort((x, y) => y.at.localeCompare(x.at))[0] ?? all.find((x) => x.s.tone === 'err') ?? all[0];
   if (!pick) return { status: '', tone: 'wait' };
   return { ...pick.s, status: pick.s.status && per.length > 1 && pick.e ? `${pick.s.status} in ${pick.e}` : pick.s.status };
@@ -579,7 +580,7 @@ export function boxRun(env: string, phases: readonly string[], nd?: { version: s
 // its kind line ('' once Ready, as a service that runs says nothing) and the live word its panel says, all from the one rule
 export function runPlate(r: BoxRun): { state: 'ok' | 'attention' | 'unknown'; glyph?: string; stw: string; kl: string; live: string } {
   const said = r.words.charAt(0).toUpperCase() + r.words.slice(1);
-  return { state: r.tone === 'ok' ? 'ok' : r.tone === 'err' ? 'attention' : 'unknown', glyph: r.tone === 'wait' ? '⧗' : undefined, stw: said, kl: r.phase === 'Ready' ? '' : r.words, live: r.phase === 'arrives' ? '' : r.words };
+  return { state: r.tone === 'ok' ? 'ok' : r.tone === 'err' ? 'attention' : 'unknown', glyph: r.tone === 'wait' ? '⧗' : undefined, stw: said, kl: r.phase === 'Ready' ? '' : r.words, live: runArrives(r) ? '' : r.words };
 }
 // a data block that runs where its provider has not reported it yet
 export const NO_REPORT = 'no report yet';
@@ -602,7 +603,7 @@ export function storeStatus(b: Backups | null, now = new Date()): Pick<Store, 's
   if (!b.policy) { const rv = recoveryOf(b.range, now); return rv.kind === 'moments' ? { status: rv.summary, tone: rv.empty ? 'wait' : 'ok' } : keepsNoBackup(b) ? { status: 'no backup', tone: 'warn' } : { status: '', tone: 'ok' }; }
   // a Back up now asked for is a run on its way (cold test 11 C10), never "no run yet"
   if (!r) return b.pending?.some((p) => p.type === 'backup') ? { status: 'backup asked for, not done yet', tone: 'wait' } : { status: 'no backup yet', tone: 'wait' };
-  return r.status === 'succeeded' ? { status: `backed up ${localStamp(r.at)}`, tone: 'ok' } : { status: 'last backup failed', tone: 'err' };
+  return runOk(r) ? { status: `backed up ${localStamp(r.at)}`, tone: 'ok' } : { status: 'last backup failed', tone: 'err' };
 }
 // The services whose data a backup policy covers, by the backup offerings' users (at most max), for the palette's
 // Restore when no service is named. ponytail: one offering-detail read per backup offering, capped; a server query
@@ -619,7 +620,7 @@ export async function backedServices(max = 10): Promise<string[]> {
 // (a failed run, then a successful backup, reads no failure). Runs are listed newest first.
 export function runTally(runs: readonly { status?: string; reason?: string; at?: string; taken?: string }[] | null | undefined): { kept: number; failed: number; lastFailed: { reason?: string } | null } {
   const rs = runs ?? [];
-  const ok = rs.findIndex((r) => r.status === 'succeeded');
+  const ok = rs.findIndex(runOk);
   const since = (ok < 0 ? rs : rs.slice(0, ok)).filter((r) => r.status === 'failed');
-  return { kept: rs.filter((r) => r.status === 'succeeded').length, failed: since.length, lastFailed: since[0] ?? null };
+  return { kept: rs.filter(runOk).length, failed: since.length, lastFailed: since[0] ?? null };
 }

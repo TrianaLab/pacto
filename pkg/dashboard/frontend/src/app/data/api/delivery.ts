@@ -3,6 +3,8 @@
 // moving and the temporary environments; the inbox gives what waits for a person; history and published give the other
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
 import { humanText } from '../../kit/human.ts';
+import { fails } from '../verdict.ts';
+import { opConcluded } from '../status.ts';
 import { operationName } from '../../kit/human.ts';
 import { markActed, unmarkActed, markSending, unmarkSending, sendingSaid, canvasHref } from '../attention.svelte.ts';
 export { sendingSaid };
@@ -378,7 +380,7 @@ export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[]
   return blocked.flatMap(({ row: r, p }): Tok[] => {
     const why = p.reasons?.find((x) => x.code === 'PlanRejected'); const k = idx.get(r.environment); if (!why || k == null) return [];
     const lad = ladders.find((l) => l.path.includes(r.environment)); const pi = lad ? lad.path.indexOf(r.environment) : -1;
-    const v = p.plan?.verdicts?.find((x) => x.result === 'Fail'); const imp = p.plan?.verdicts?.find((x) => x.gate === 'pacto.impact');
+    const v = p.plan?.verdicts?.find(fails); const imp = p.plan?.verdicts?.find((x) => x.gate === 'pacto.impact');
     const ver = r.candidateVersion || (p.candidate ? p.versions?.[p.candidate] : '') || '';
     const dim = gateDim(v?.gate ?? '');
     const cause = v?.gate === 'pacto.readiness' && v.citation?.score ? `readiness ${v.citation.score} below ${v.citation.minScore}` : (v?.message || why.message);
@@ -863,7 +865,7 @@ export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate
       if (c.gate === 'person' && approved.length) return { gate: c.gate, label: c.label, tri: 'OK', state: 'pass', by: whoWhen(approved), text: `${c.label}: approved by ${whoWhen(approved)}` };
       // a decision that stopped waiting (expired, superseded, rejected, cancelled) no longer waits for anyone (U44, U06: one
       // resolved state): its approval reads who was asked and that nobody decided
-      const over = op.status.phase === 'Concluded' && !approved.length;
+      const over = opConcluded(op.status) && !approved.length;
       // R7-07 (RC50): a person who rejected it answered: the gate says who, when and why (data/flows/outcome.ts), never nobody
       const rec = recordedOutcome(op.status.approvals);
       if (c.gate === 'person' && rec?.decision === 'reject') return { gate: c.gate, label: c.label, tri: 'Problem', state: 'fail', by: rec.by, text: `${c.label}: ${rec.text}` };

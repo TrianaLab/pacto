@@ -12,15 +12,15 @@ import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
 import { cached, soft } from '../core.ts';
 import { sameName, exists, nameKey } from '../names.ts';
-import { readTeams, readClusters, readEnvironments } from './fleet.ts';
+import { readTeams, readClusters, readEnvironments, clusterJoined } from './fleet.ts';
 import { parseYaml } from '../../yaml.ts';
 import { plural } from '../../kit/kit.ts';
 import { graphOf, clusterLabels, toYaml, type ClusterLabels, type Rung, type Ladder, type Gate } from './delivery.ts';
 import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog, type Off } from './offerings.ts';
 import type { Route } from '../../router.ts';
 import { famLabel, type Iface } from './canonical.ts';
-import { resolve, detail, audAbout } from './entity.ts';
-import { readAffected, readVGates, vulnRuleWords } from './vulns.ts';
+import { resolve, detail, audAbout, sourceAvailable } from './entity.ts';
+import { readAffected, readVGates, vulnRuleWords, vexOf } from './vulns.ts';
 import type { RepositoryEntityDetail, RevisionEntityDetail } from '../../../lib/api.ts';
 import { versionOf, type SetDecl } from './settings.ts';
 import { actions } from '../../kit/acting.ts';
@@ -442,7 +442,7 @@ export function runsOf(env: { environments?: { environment: string; pointer?: st
 export const readRuns = (): Promise<Runs> => soft(cached('arr:runs', () => readEnv().then(runsOf)));
 // the joined member clusters an environment can run on, hub first; null when Pacto could not read the joins
 // the joined members a placement may name: the hub and every member a person approved, never a join request still pending
-export const readClusterNames = (): Promise<string[] | null> => soft(cached('arr:clusters', () => readClusters().then((j) => (j ? [j.hub?.name, ...(j.clusters ?? []).filter((c) => c.state === 'approved').map((c) => c.name)].filter((x): x is string => !!x) : null))));
+export const readClusterNames = (): Promise<string[] | null> => soft(cached('arr:clusters', () => readClusters().then((j) => (j ? [j.hub?.name, ...(j.clusters ?? []).filter(clusterJoined).map((c) => c.name)].filter((x): x is string => !!x) : null))));
 // Each environment's environment offering, by environment: the target.offering of every published placement (pacto block
 // list --kind placement); null when Pacto could not read the placements, so an offering is unknown, never none
 export const readEnvOfferings = (): Promise<Record<string, string> | null> => soft(cached('arr:envoff', () => api.blockList({ kind: 'placement' }).then((l) => {
@@ -1034,8 +1034,8 @@ export async function readBuildPage() {
   // the portal every entity page links to is one too, as configured
   const portal = caps?.portal?.name ? [{ name: caps.portal.name, usedFor: ['catalog links from every entity page'] }] : [];
   // a traces source answering is Grafana, as Data sources names that kind (its Connect form's type is grafana)
-  const obs = (prov?.meta.sources ?? []).some((x) => x.kind === 'traces' && x.status === 'available') ? [{ name: 'Grafana', usedFor: ['observed calls between services'] }] : [];
-  const ints = prov ? [...new Map([...(prov.providers ?? []).filter((x) => x.status === 'available' && /^(flux|crossplane|backstage|grafana)$/i.test(x.name)).map((x) => ({ name: x.name, usedFor: x.usedFor ?? [] })), ...portal, ...obs].map((x) => [x.name.toLowerCase(), x])).values()] : null;
+  const obs = (prov?.meta.sources ?? []).some((x) => x.kind === 'traces' && sourceAvailable(x)) ? [{ name: 'Grafana', usedFor: ['observed calls between services'] }] : [];
+  const ints = prov ? [...new Map([...(prov.providers ?? []).filter((x) => sourceAvailable(x) && /^(flux|crossplane|backstage|grafana)$/i.test(x.name)).map((x) => ({ name: x.name, usedFor: x.usedFor ?? [] })), ...portal, ...obs].map((x) => [x.name.toLowerCase(), x])).values()] : null;
   return { map, cat, ints };
 }
 export async function readCreatePage(r: Route) {
@@ -1067,7 +1067,7 @@ export async function readVulnPage(r: Route) {
   const id = r.seg[1] ?? '';
   if (!id) return { id, adv: null, gates: null };
   const [adv, gates] = await Promise.all([readAffected(id), readVGates()]);
-  const aud = await audAbout([...new Set((adv?.items ?? []).filter((it) => it.status !== 'notFound').map((it) => it.service))], id);
+  const aud = await audAbout([...new Set((adv?.items ?? []).filter((it) => vexOf(it).found).map((it) => it.service))], id);
   return { id, adv, gates, aud };
 }
 export async function readRepoPage(r: Route) { const path = r.seg.slice(1).join('/'); return { path, repo: await readRepository(path) }; }

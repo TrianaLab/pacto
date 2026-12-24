@@ -506,7 +506,7 @@ func TestEveryViewIsOnARoute(t *testing.T) {
 	}
 }
 
-// TestFactsRatchetsAlwaysRun: the facts ratchets (facts.allow.count and each lane's figure debt) read the sources from
+// TestFactsRatchetsAlwaysRun: the facts checks (facts.arch.test.ts, with no allowlist, and each lane's figure debt) read the sources from
 // disk, so `vitest related` never selects them; ci-ui runs them on every pass and ci-dashboard aggregates into required.
 func TestFactsRatchetsAlwaysRun(t *testing.T) {
 	mk, err := os.ReadFile(filepath.Join(root, "ci.mk"))

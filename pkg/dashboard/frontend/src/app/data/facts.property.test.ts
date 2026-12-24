@@ -113,7 +113,7 @@ describe('facts: every registered fact answers through one selector (conventions
   // (round 8 M5) a surface with no fact, or a fact no surface draws, fails: each surface attribute a fact names is drawn by
   // some component, and every figure a component draws (data-fig) is a registered figure. e2e/stress.spec.ts factProblems
   // then holds every surface of one fact to one value on the demo and the scale fixtures.
-  const SRC = import.meta.glob(['../**/*.svelte', '../**/*.ts', '!../**/*.test.ts', '!../facts.allow.*'] as never, { query: '?raw', import: 'default', eager: true } as never) as Record<string, string>;
+  const SRC = import.meta.glob(['../**/*.svelte', '../**/*.ts', '!../**/*.test.ts'] as never, { query: '?raw', import: 'default', eager: true } as never) as Record<string, string>;
   const text = Object.values(SRC).join('\n');
   it.each(all.map((f) => [f.id, f] as const))('%s: every surface it names is drawn somewhere', (_id, f) => {
     for (const sf of f.surfaces) expect(text.includes(sf.split('=')[0]), `${f.id}: ${sf}`).toBe(true);
@@ -169,7 +169,7 @@ import { FIGS } from './metrics.ts';
 describe('facts: one registry fact per figure (R10 S0)', () => {
   const KEYS = Object.keys(REGISTRY) as FactKey[];
   const SIZES = [['demo', 31], ['scale', 10_000]] as const;
-  const SRC2 = import.meta.glob(['../**/*.svelte', '../**/*.ts', '!../**/*.test.ts', '!../facts.allow.*', '!./**'] as never, { query: '?raw', import: 'default', eager: true } as never) as Record<string, string>;
+  const SRC2 = import.meta.glob(['../**/*.svelte', '../**/*.ts', '!../**/*.test.ts', '!./**'] as never, { query: '?raw', import: 'default', eager: true } as never) as Record<string, string>;
   const text2 = Object.values(SRC2).join('\n');
   // a metric tile draws its key through metricFact (kit/Metrics), for every metric some object kind shows (FIGS); a sum's
   // parts are drawn in its figure's words (kit/homeFigs, the to-do sum), so a part counts as drawn when its sum is

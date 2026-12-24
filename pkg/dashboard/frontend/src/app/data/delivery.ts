@@ -4,6 +4,7 @@
 // raw client (facts.arch.test.ts, rule raw). A read the server answers for one call (a plan, an undo plan, an operation)
 // goes through readOnce, the cached ask, so a dialog and the page behind it read one answer.
 import { ask } from './core.ts';
+import { fails } from './verdict.ts';
 // the ladders, the changes moving on them, today's work, the newest versions and the refusals
 export { DLV_PART, PUB_PER, decisionChecklist, historyOf, holdWhy, lastModel, outcomeTone, pactoLine, pullRef, readCaller, readModel, readPublished, readRefusals, readToday, rejectNotes, runWord, stageExists, takeFocus, toYaml } from './api/delivery.ts';
 export type { DecisionM, DeliveryPublished, DlvModel, Gate, Rung, Tok, Target, Ladder, Temp, StageM, NeedsYou, ClusterLabels } from './api/delivery.ts';
@@ -50,7 +51,7 @@ export const rowsFig = (rows: readonly unknown[] | null | undefined, total?: num
 // ── The state words of a delivery record (R6-03, RC06): what a phase or a status means, decided here once, so no view
 // infers one state from another
 export const opHeld = (x: { phase?: string }) => x.phase === 'Held';
-export const runOk = (r: { status?: string }) => r.status === 'succeeded';
+export { runOk, runArrives } from './builder/states.ts';
 export const gateHolding = (x: { state?: string }) => x.state === 'holding';
 export const gateUnknown = (x: { state?: string }) => x.state === 'unknown';
 // a request on a data box still on its way (provisioning, requested, deleting)
@@ -61,11 +62,10 @@ export const placedFig = (places: readonly string[], unplace: readonly string[],
 export const runProblem = (r: { phase?: string }) => r.phase === 'Problem';
 // a data box's run Pacto has no provider report of yet, and one whose service arrives there later
 export const runUnreported = (r: { phase?: string }) => r.phase === 'unreported';
-export const runArrives = (r: { phase?: string }) => r.phase === 'arrives';
 // a plan's verdicts: one a person must answer (Unknown with a cited rule holds the operation), and the failing ones
 type Verdicts = { verdicts?: readonly { result?: string; citation?: { code?: string } | null }[] | null } | null | undefined;
 export const planHeld = (p: Verdicts) => (p?.verdicts ?? []).some((v) => v.result === 'Unknown' && !!v.citation?.code);
-export const planFailed = <V extends { result?: string }>(p: { verdicts?: readonly V[] | null } | null | undefined): V[] => (p?.verdicts ?? []).filter((v) => v.result === 'Fail');
+export const planFailed = <V extends { result?: string }>(p: { verdicts?: readonly V[] | null } | null | undefined): V[] => (p?.verdicts ?? []).filter(fails);
 // the changes waiting at the gate of step a → b on ladder lid (k: b's index): a change of a ladder that does not take the
 // step counts on the first ladder (own[0]) that does; waitingOnStep is every change waiting there, whatever its ladder
 export const waitingAt = (toks: readonly { k?: number; at?: string; from?: string | null; lad?: string | null }[], k: number | undefined, own: readonly { id: string }[], lid: string, a: string) =>

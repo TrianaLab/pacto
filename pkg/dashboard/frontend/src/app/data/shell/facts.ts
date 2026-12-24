@@ -4,11 +4,9 @@
 // or <Num fact=key>, facts.figures.test.ts fails a keyless one, and facts.property.test.ts holds the key to a surface.
 // The page selectors below compute every count a page shows once, from the rows it heads, so a view never counts.
 import type { FactDef } from '../facts.registry.ts';
-// (no value import from the registry: it imports SHELL_FACTS, so a value import back would be a load cycle)
-type Rows<T> = readonly T[] | null | undefined;
-const countOf = <T>(rows: Rows<T>) => rows?.length ?? 0;
-const countWhere = <T>(rows: Rows<T>, p: (x: T) => unknown) => (rows ?? []).filter(p).length;
-const sumOf = <T>(rows: Rows<T>, f: (x: T) => number | null | undefined) => (rows ?? []).reduce((a, x) => a + (f(x) ?? 0), 0);
+// (no value import from the registry: it imports SHELL_FACTS, so a value import back would be a load cycle; the primitives
+// live in count.ts, which imports nothing)
+import { countOf, countWhere, sumOf, sectionFigs, envFigs, restOf, type Rows } from '../count.ts';
 
 export const SHELL_FACTS = {
   // ── a service page ──
@@ -34,22 +32,20 @@ export const SHELL_FACTS = {
 
 // svcFigs: every count a service page shows, from the model rows it heads
 export function svcFigs(m: { targets: readonly { comp: string; cluster: string }[]; completeness: readonly (readonly [string, string])[]; sources: Rows<unknown>; capabilities: Rows<unknown>; limitations: Rows<unknown>; deps: Rows<unknown>; envs?: Rows<{ lifetime?: string; expired?: boolean }> | null }) {
-  const E = m.envs ?? [];
   return {
     targets: countOf(m.targets), comp: (c: string) => countWhere(m.targets, (t) => t.comp === c), onCluster: (c: string) => countWhere(m.targets, (t) => t.cluster === c),
-    sections: countOf(m.completeness), declared: countWhere(m.completeness, ([, s]) => s === 'declared'),
-    sources: countOf(m.sources), capabilities: countOf(m.capabilities), limitations: countOf(m.limitations), deps: countOf(m.deps),
-    persistent: countWhere(E, (e) => e.lifetime === 'persistent'), temporary: countWhere(E, (e) => e.lifetime === 'temporary'), expired: countWhere(E, (e) => !!e.expired),
+    ...sectionFigs(m.completeness), sources: countOf(m.sources), capabilities: countOf(m.capabilities), limitations: countOf(m.limitations), deps: countOf(m.deps),
+    ...envFigs(m.envs),
   };
 }
 // rowsFig: a list's count where the list itself is the fact's rows (one answer for the heading and the rows below it)
-export const rowsFig = <T>(rows: Rows<T>): number => countOf(rows);
+export const rowsFig: <T>(rows: Rows<T>) => number = countOf;
 // restFig: the rows a list shows past its first max ("4 more")
-export const restFig = <T>(rows: Rows<T>, max: number): number => Math.max(0, countOf(rows) - max);
+export const restFig: <T>(rows: Rows<T>, max: number) => number = restOf;
 // whereFig: the rows a predicate keeps
-export const whereFig = <T>(rows: Rows<T>, p: (x: T) => unknown): number => countWhere(rows, p);
+export const whereFig: <T>(rows: Rows<T>, p: (x: T) => unknown) => number = countWhere;
 // totalFig: a column's sum over rows
-export const totalFig = <T>(rows: Rows<T>, f: (x: T) => number | null | undefined): number => sumOf(rows, f);
+export const totalFig: <T>(rows: Rows<T>, f: (x: T) => number | null | undefined) => number = sumOf;
 // tallyBy: how many rows share each key, with each first row once (a cause list grouped by finding)
 export function tallyBy<T>(rows: readonly T[], k: (x: T) => string): { it: T; i: number; n: number }[] {
   const n = new Map<string, number>();
