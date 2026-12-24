@@ -16,7 +16,9 @@ export type Target = { kind: string; name: string };
 // fleet: the fleet the draft was made in (fleetId); a draft of another fleet is never read, so never replayed onto it
 // source (R9-10, RC46): what the draft builds from (a create flow's pick, run:postgresql); a save from another source is a
 // new draft, never the old one's base, ask or proposal
-export type DraftRec<T> = { kind: string; name: string; target: Target; rev: string; base: T | null; value: T; asked: T | null; stale?: boolean; at: number; proposal?: string; proposedAt?: number; fleet?: string; source?: string };
+// since (R10-34, RC46): when the draft started, its one createdAt: set by its first write and kept by every later one (at
+// moves with each write), so 'Kept since', 'Started by' and the draft's row all read the same moment
+export type DraftRec<T> = { kind: string; name: string; target: Target; rev: string; base: T | null; value: T; asked: T | null; stale?: boolean; at: number; since?: number; proposal?: string; proposedAt?: number; fleet?: string; source?: string };
 const PFX = 'pacto.draft:';
 // R8-06 (RC46): the fleet this page reads, from the boot switches that change which fleet the dashboard opens (the browser
 // demo's scale, cluster, org, fixture, state and story; live=0 only pauses the same fleet). The default fleet is ''. Every
@@ -46,7 +48,11 @@ export function read<T>(kind: string, name: string): DraftRec<T> | null {
 const watchers = new Set<() => void>();
 export function watch(f: () => void): () => void { watchers.add(f); return () => { watchers.delete(f); }; }
 const told = () => { for (const f of watchers) f(); };
-const put = <T>(r: DraftRec<T> | null, kind: string, name: string) => { queueMicrotask(told); try { if (r) store()?.setItem(key(kind, name), JSON.stringify({ ...r, fleet: fleetId() })); else store()?.removeItem(key(kind, name)); } catch { /* storage off: the draft lives for this page */ } };
+// a value's own start stamp (a canvas keeps when it started as at, an ISO time), else undefined
+const startOf = (v: unknown): number | undefined => { const t = (v as { at?: unknown } | null)?.at; const n = typeof t === 'string' ? Date.parse(t) : NaN; return Number.isFinite(n) ? n : undefined; };
+// sinceOf: a draft's one createdAt (R10-34): the value's own start, else the stored draft's, else this write's
+export const sinceOf = (r: Pick<DraftRec<unknown>, 'since' | 'at' | 'value'>): number => startOf(r.value) ?? r.since ?? r.at;
+const put = <T>(r: DraftRec<T> | null, kind: string, name: string) => { queueMicrotask(told); try { if (r) { const was = read<T>(kind, name); store()?.setItem(key(kind, name), JSON.stringify({ ...r, since: startOf(r.value) ?? (was && was.source === r.source ? was.since ?? was.at : undefined) ?? r.since ?? r.at, fleet: fleetId() })); } else store()?.removeItem(key(kind, name)); } catch { /* storage off: the draft lives for this page */ } };
 
 // the proposal an earlier ask of the draft produced, and when, which every later edit of it keeps
 const linkOf = (r: DraftRec<unknown> | null) => (r?.proposal ? { proposal: r.proposal, ...(r.proposedAt ? { proposedAt: r.proposedAt } : {}) } : {});

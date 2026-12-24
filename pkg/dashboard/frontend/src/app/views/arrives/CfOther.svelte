@@ -1,9 +1,10 @@
 <script lang="ts">
   import { docsAt } from '../../kit/docs.ts';
+  import { figAttrs } from '../../data/figures.ts';
   import { agentProposes, agentReadsOnly } from '../../data/flows/states.ts';
   import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { failing, idKey, idSaid } from '../../data/flows/states.ts';
-  import { listOf } from '../../data/facts.registry.ts';
+  import { listOf, fact, factSaid } from '../../data/facts.registry.ts';
   import * as drafts from '../../data/draftStore.ts';
   import Act from '../../kit/Act.svelte';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
@@ -94,7 +95,7 @@
   const busy = $derived(flow.busy);
   const published = $derived(flow.published.map((x) => x.ref).join(', '));
   // the draft lives in the one draft store (data/draftStore.ts) until it is published: then it is forgotten, so the next flow starts empty
-  $effect(() => { const snap = $state.snapshot(d); if (published) drafts.clear('wizard', goal); else drafts.save('wizard', goal, snap); });
+  $effect(() => { const snap = $state.snapshot(d); if (published) drafts.clear('wizard', goal); else drafts.save('wizard', goal, snap, { rev: '' }, undefined, snap.edit ? `edit:${snap.edit}` : 'new'); });
   // Plan again numbers each plan, so a plan that comes back the same still shows it ran again
   let plannedAt = $state(''), planN = $state(0);
   const preview = () => flow.preview().finally(() => { plannedAt = localTime(Date.now()); planN++; });
@@ -105,7 +106,7 @@
   const what = $derived(`Agents with ${nm} ${agentReadsOnly(d) ? 'read services, impact and status.' : 'draft and propose changes; a person approves each one. Publishing needs a second person to approve.'}`);
   // the one planned change in sentences (R5-03, RC64): every value the steps collected, each once
   const sentences = $derived(([
-    { text: same ? `Add ${added.join(', ') || 'no new identity'} to the agent access ${nm}, which already names ${plural(listOf(same.ids).total, 'identity', 'identities')}` : d.edit ? `Change the agent access ${nm}` : `Create the agent access ${nm}` },
+    { text: same ? `Add ${added.join(', ') || 'no new identity'} to the agent access ${nm}, which already names ${factSaid(fact('agent.identities', same.ids))}` : d.edit ? `Change the agent access ${nm}` : `Create the agent access ${nm}` },
     { text: `Level: ${AGENT_LEVELS[d.mode as AgentLevel]?.[0] ?? d.mode} (${AGENT_LEVELS[d.mode as AgentLevel]?.[1] ?? ''})` },
     { text: `Environments: ${envSaid}` },
     { text: `Identities: ${ids.map(idSaid).join(', ') || 'none yet'}` },
@@ -158,7 +159,7 @@
     <h2 id="cf-h" tabindex="-1">Who may connect</h2><label class="fld"><span>Agent identities</span><input data-cff="ids" bind:value={d.ids} oninput={() => (touched.ids = true)} placeholder="system:serviceaccount:agents:reviewer" autocomplete="off" spellcheck="false" aria-describedby="cf-e-ids"><small>The name an agent signs in as, exactly as your sign-in provider (the OIDC issuer Pacto trusts) writes it in the token's subject: a Kubernetes service account reads system:serviceaccount:&lt;namespace&gt;:&lt;name&gt;. Separate several with commas. An agent acting for a person still gets only these tools. <a href={docsAt('mcp-integration.md', 'pick-what-the-agent-may-do')} target="_blank" rel="noopener" data-cf-agent-docs>How agent access works</a></small></label>{@render ferr('ids')}
     <!-- R4-34 (RC58): an identity another agent access already names is flagged here, before Review -->
     {#each granted as g (g.id + g.grant)}<p class="callout warn" role="status" data-cf-granted={g.id}>{g.id} already has the agent access {g.grant}{g.tools ? ` (${g.tools})` : ''}. <a href="#/settings/agents">See it in Settings › Agents</a>: edit that one instead, or this grant adds to it.</p>{/each}
-    {#if same}<p class="callout info" role="status" data-cf-adds={same.name}>The agent access {same.name} exists already: publishing adds these identities to it, and keeps the {plural(listOf(same.ids).total, 'identity', 'identities')} it names.</p>{/if}
+    {#if same}<p class="callout info" role="status" data-cf-adds={same.name} {...figAttrs('agent.identities', same.name)}>The agent access {same.name} exists already: publishing adds these identities to it, and keeps the {factSaid(fact('agent.identities', same.ids))} it names.</p>{/if}
 {:else}
   <h2 id="cf-h" tabindex="-1">Review and publish</h2>
   {@render review()}
