@@ -433,7 +433,7 @@ export function installPalette(wait = 200) {
         // each named service's Stage as stageOps reads it, so only the operations that apply now are offered (W21 RC11):
         // its prod-tier Stage, else its one Stage
         // R8-10: with no environment named and no production Stage, each of its Stages (up to three) brings its operations
-        const stagesOf = new Map(await Promise.all(named.map(async (n) => [n, await readEnvironments({ service: n }).then((e) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; const one = want ? m.find((x) => x.environment === want || t[x.environment] === (want === 'production' ? 'prod' : want)) : m.find((x) => t[x.environment] === 'prod'); return (one ? [one] : want ? [] : m.slice(0, 3)).map(stageStateOf); }, () => [])] as const)));
+        const stagesOf = new Map(await Promise.all(named.map(async (n) => [n, await readEnvironments({ service: n }).then((e) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; const one = want ? m.filter((x) => x.environment === want || t[x.environment] === (want === 'production' ? 'prod' : want)) : m.filter((x) => t[x.environment] === 'prod'); return (one.length ? one.slice(0, 3) : want ? [] : m.slice(0, 3)).map(stageStateOf); }, () => [])] as const)));
         const stageOf = new Map([...stagesOf].map(([n, l]) => [n, l[0] ?? null] as const));
         // and their data stores' backup commands (Restore, Backups, Add a backup); a search that asks to restore with no
         // service named lists the boxes a backup covers (cold test 2, B4)
@@ -454,8 +454,9 @@ export function installPalette(wait = 200) {
         const offHits = ents.filter((e) => e.k === 'Offering').map((e) => e.t), offNamed = offHits.filter((t) => t === ft).length ? offHits.filter((t) => t === ft) : offHits.length === 1 ? offHits : [];
         // every Stage operation is offered only when the one permission check allows it (canAct)
         const owns = new Map(await Promise.all(named.map(async (n) => [n, await ownerOf(n)] as const)));
-        const can = (n: string) => (op: string) => canAct(owns.get(n) ?? '', op, n).allowed;
-        const hits = [...noData, ...named.flatMap((n) => [...svcCommands(n, may.get(n) ?? false, stageOf.get(n), can(n)), ...(may.get(n) ? (stagesOf.get(n) ?? []).slice(1).flatMap((st) => opCommands(n, st, can(n))) : [])]), ...offNamed.flatMap(offCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
+        // R11-12: a denied operation is still listed, with its ask (palette.ts opCommands), on each of its Stages
+        const can = (n: string) => (op: string) => canAct(owns.get(n) ?? '', op, n);
+        const hits = [...noData, ...named.flatMap((n) => [...svcCommands(n, may.get(n) ?? false, stageOf.get(n), can(n)), ...(stagesOf.get(n) ?? []).slice(1).flatMap((st) => opCommands(n, st, can(n)))]), ...offNamed.flatMap(offCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
         const sure = await Promise.all(hits.map(addsOne));
         if (seq !== palSeq) return;
         palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(sure.map((h) => ({ ...h, kw: 'search:' + s })));

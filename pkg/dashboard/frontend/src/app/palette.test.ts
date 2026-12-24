@@ -345,8 +345,14 @@ describe('every registered operation is findable by its verb (R8-10)', () => {
     expect(paletteGroups(label, PAL_ACTIONS, [], () => []).groups[0]?.list.some((r) => r.h === `ask:${verb} `), `${label} finds its command`).toBe(true);
     const st = id === 'resume' ? { ...all, frozen: true } : all;
     expect(opCommands('orders', st).map((x) => x.h)).toContain(opHref('orders', st, id));
-    expect(opCommands('orders', st, (op) => op !== id).map((x) => x.h), 'never when the person may not run it').not.toContain(opHref('orders', st, id));
+    // R11-12 (RC15): a person who may not run it still finds it, with its ask, opening its one home (the Stage page)
+    const denied = opCommands('orders', st, (op) => (op === id ? { allowed: false, who: 'orders' } : true)).find((x) => x.h === opHref('orders', st, id));
+    expect(denied?.state, 'a denied operation carries who decides it').toBe('team orders decides');
+    expect(opCommands('orders', st).find((x) => x.h === opHref('orders', st, id))?.state).toBeUndefined();
     expect(Object.keys(ASKS)).toContain(verb);
+    // the verb stays through the typed name, in either order, on someone else's service too
+    const other = svcCommands('orders', false, st, () => ({ allowed: false, who: 'orders' }));
+    for (const q of [`${verb} orders`, `orders ${verb}`]) expect(paletteGroups(q, other, [], () => []).groups[0]?.list[0]?.h, q).toBe(opHref('orders', st, id));
   });
   it('ranks a service before its Stages, unless the search names Stages', () => {
     const items = [{ k: 'Stage', t: 'Stage scale-svc-001 prod', h: '#/stages/scale-svc-001/prod' }, { k: 'Service', t: 'scale-svc-001', h: '#/services/scale-svc-001' }];
@@ -376,5 +382,15 @@ describe('the palette finds a near name and every operation (R10-19)', () => {
       expect(cmds.some((c) => /^Restore|^Backups/.test(c.t)), id).toBe(true);
       expect(cmds.find((c) => c.t.startsWith('Restore'))?.h, 'restore opens the data box flow').toMatch(/data|restore/);
     } else expect(PAL_ACTIONS.some((a) => a.h === `ask:${label.toLowerCase()} `), `${id}: ${label}`).toBe(true);
+  });
+});
+
+// R11-12 (RC15): a glossary word never leads a command that answers the same word, and the outside systems list has an entry
+describe('R11-12: commands lead their glossary words; outside systems have a list entry', () => {
+  it('claim leads with Take ownership', () => {
+    expect(paletteGroups('claim', [...PAL_ACTIONS, ...PAL_TERMS], [], () => []).groups[0].list[0].t).toBe('Take ownership of a service');
+  });
+  it.each(['external', 'external systems', 'third party'])('%s opens the External systems list', (q) => {
+    expect(paletteGroups(q, [...PAL_ACTIONS, ...PAL_TERMS, ...PAL_SETTINGS], [], () => []).groups[0].list[0].t).toBe('External systems');
   });
 });

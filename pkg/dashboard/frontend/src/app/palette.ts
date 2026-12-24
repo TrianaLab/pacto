@@ -42,7 +42,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
   // 'restart orders' or 'roll back payments' offers the operation, never only objects (opAsks below)
   ...DAY2.filter(([id]) => !ON_BOX.includes(id)).map(([id, label]) => A(opSaid(id, label, id === 'restart' ? 'a service' : 'a Stage'), `ask:${verbOf(label)} `, `${label.toLowerCase()} ${OP_WORDS[id] ?? ''} day 2 operation`)),
   // R8-19 (RC38): one verb for taking ownership, the button's (W.takeOwnership); 'claim' is a word it answers to, never its name
-  A('Take ownership of a service', 'ask:take ownership of ', 'claim take ownership own adopt unowned'),
+  A('Take ownership of a service', 'ask:take ownership of ', 'claim take ownership own adopt', 2),
   // the to-do on Home under the words people use for it (R5-19: 'to do', 'attention', 'urgent' never only the glossary)
   A('Open your to do on Home', hrefFor('/'), 'to do todo attention needs attention urgent what needs me my queue waiting for me', 1),
   A('New agent access', G.agent[1], 'agent access mcp read only propose changes'),
@@ -61,6 +61,8 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Services found running with no contract', hrefFor('/', { show: 'all', lens: 'inferred' }), 'undeclared uncontracted found running inferred no contract discovered workloads'),
   // V25: the words people use for a service nobody owns, and for adding a cache before naming the service
   A('Services with no owner', hrefFor('/', { show: 'all', lens: 'unowned' }), 'unowned unclaimed no owner ownerless orphan orphaned nobody owns take ownership claim'),
+  // R11-12 (RC15): the list of outside systems has its own entry, so 'external' or 'third party' lands on it
+  A('External systems', hrefFor('/', { show: 'all', fold: 'externals' }), 'external externals outside systems third party saas vendors dependencies stripe', 1),
   // D1: adding an offering to a service is the service builder (Build a service picks the service), searched for the kind
   A('Add a cache to a service', builderHref({ find: 'cache' }), 'add cache redis valkey memcached request', 1), A('Add a database to a service', builderHref({ find: 'database' }), 'add database data box postgres postgresql mysql data request', 1),
   A('Switch person', 'menu:user', 'switch person change user sign in as another persona who am i'),
@@ -82,7 +84,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
 // stage: the service's Stage as stageOps reads it (undefined or null: unread or none, so no operation is offered, W21 RC11)
 // can: whether the person may run one Stage operation on it (kit/acting.ts canAct, the one permission check); by default
 // whether they may change it
-export function svcCommands(n: string, may = true, stage?: StageState | null, can: (op: string) => boolean = () => may): PaletteItem[] {
+export function svcCommands(n: string, may = true, stage?: StageState | null, can: Can = () => may): PaletteItem[] {
   const e = encodeURIComponent(n), b = builderHref({ svc: n });
   return [...(may ? [A(`Change ${n}`, b, 'change edit modify update try a change'), A(`Add a database to ${n}`, addDataHref(n), 'add data database resource postgres postgresql cache queue bucket request offering'),
     A(`Add a cache to ${n}`, addDataHref(n).replace('find=database', 'find=cache'), 'add cache redis memcached valkey'),
@@ -90,7 +92,10 @@ export function svcCommands(n: string, may = true, stage?: StageState | null, ca
     // its day-2 operations (U16): each opens on its Stage page, the one page that operates it, with the operation's own
     // confirm (views/entity OpsGroup ?op=); none while the Stage's environment is unknown
     // R7-11 (RC15): each names the environment it operates in, so 'freeze payments prod' finds it and says where
-    ...opCommands(n, stage, can)] : []),
+    ] : []),
+    // R11-12 (RC15): a Stage operation is offered on every service, the person's or not: one they may not run carries
+    // its ask (who decides it) and still opens its one home, the Stage page, which says who can and offers the ask
+    ...opCommands(n, stage, can),
     // what runs and whether it matches its contract
     A(`Runtime of ${n}`, hrefFor(`/services/${e}`), 'runtime conforms conformance readiness what runs pods running'),
     // why it is not healthy: its problems, the service page's one drill (R4-21: 'why orders-service')
@@ -103,8 +108,13 @@ export function svcCommands(n: string, may = true, stage?: StageState | null, ca
 // opCommands (R8-10, RC15): the Stage operations of one service's Stage that apply now (stageOps, the one registry and its
 // state rule) and that the person may run (can, canAct), each opening that operation on its Stage page; several Stages
 // of one service each bring theirs, named by environment
-export const opCommands = (n: string, stage: StageState | null | undefined, can: (op: string) => boolean = () => true): PaletteItem[] =>
-  stageOps(stage).filter(([op]) => !!opHref(n, stage, op) && can(op)).map(([op, v]) => A(`${opSaid(op, v, n)} in ${stage!.env}`, opHref(n, stage, op), `${v.toLowerCase()} ${verbOf(v)} ${op} ${OP_WORDS[op] ?? ''} operation day 2 day-2 ${stage!.env}`));
+// can: the one permission result (kit/acting.ts canAct) of one operation, or a plain yes/no. A denied operation is no
+// longer dropped (R11-12, RC15: 'restart orders-service' fell back to the service page, which has no Restart): it is
+// listed with its ask as its state chip ('team orders decides') and opens the Stage page, where the reason and ask sit.
+export type Can = (op: string) => boolean | { allowed: boolean; who?: string };
+const askChip = (m: ReturnType<Can>): string | undefined => (m === true || (typeof m === 'object' && m.allowed) ? undefined : typeof m === 'object' && m.who ? `team ${m.who} decides` : 'not yours to run');
+export const opCommands = (n: string, stage: StageState | null | undefined, can: Can = () => true): PaletteItem[] =>
+  stageOps(stage).filter(([op]) => !!opHref(n, stage, op)).map(([op, v]) => { const st = askChip(can(op)); return { ...A(`${opSaid(op, v, n)} in ${stage!.env}`, opHref(n, stage, op), `${v.toLowerCase()} ${verbOf(v)} ${op} ${OP_WORDS[op] ?? ''} operation day 2 day-2 ${stage!.env}`), ...(st ? { state: st } : {}) }; });
 export const offCommands = (n: string): PaletteItem[] => [A(`Change the adapter of ${n}`, hrefFor(`/build/offer/${encodeURIComponent(n)}`, { tab: 'built' }), 'change adapter switch adapter binding implementation cloud accounts how it is built')];
 // whether a search asks to restore or back up something, so the boxes with a backup join its results
 const RESTORE_RE = /\b(restor|recover|back ?up|snapshot|point in time|roll ?back|data ?box)\w*/gi;
@@ -115,6 +125,9 @@ export const restoreTarget = (text: string) => text.replace(RESTORE_RE, ' ').rep
 // verb ('restart orders'), a restore word and a kind word ('payments team') say what to do or which kind, never a name
 // (R4-21: a question word before a name, 'runtime orders-service' or 'why orders-service', names orders-service too)
 const VERBS = /^(?:restart|freeze|unfreeze|pause|resume|scale|rotate(?: secret)?|roll ?back|emergency access|break[- ]?glass|deliver|promote|change|edit|open|show|find|go to|claim|own|take ownership(?: of)?|runtime(?: of)?|why(?: is| does)?|who (?:owns|calls)|callers of|owner of|stage|add (?:a |an )?(?:database|cache|bucket|queue|backup|route)(?: to)?|try|preview)\s+/i;
+// R11-12 (RC15): a verb after the name ('orders-service restart') is the same command as before it
+const VERBS_AFTER = /\s+(?:restart|freeze|unfreeze|pause|resume|scale|rotate(?: secret)?|roll ?back|emergency access|break[- ]?glass|deliver|promote|change|edit|claim|own|take ownership)$/i;
+export const verbFirst = (text: string): string => { const t = text.trim(), m = VERBS_AFTER.exec(t); return m && m.index > 0 ? `${m[0].trim()} ${t.slice(0, m.index)}` : text; };
 const KINDS = /\s+(?:team|teams|domain|domains|service|services|offering|offerings|cluster|clusters|callers|consumers|runtime|owner|stage)$/i;
 // a kind word before the name ('team payments') says the kind as much as after it (R5-19)
 const KINDS_BEFORE = /^(?:team|domain|service|offering|cluster|stage|person)\s+/i;
@@ -123,7 +136,7 @@ const KINDS_BEFORE = /^(?:team|domain|service|offering|cluster|stage|person)\s+/
 const envIn = (w: string) => ENV_WORDS.has(w.toLowerCase());
 export const envWord = (text: string): string => { const ws = text.trim().split(/\s+/); return ws.length > 1 ? ws.slice(1).find(envIn)?.toLowerCase() ?? '' : ''; };
 const dropEnv = (t: string) => { const ws = t.split(/\s+/), kept = ws.filter((w, i) => i === 0 || !envIn(w)); return kept.join(' '); };
-export const searchWords = (text: string): string => { const t = dropEnv(restoreTarget(text).replace(VERBS, '').replace(KINDS, '').trim().replace(KINDS_BEFORE, '')); return t || text.trim(); };
+export const searchWords = (text: string): string => { text = verbFirst(text); const t = dropEnv(restoreTarget(text).replace(VERBS, '').replace(KINDS, '').trim().replace(KINDS_BEFORE, '')); return t || text.trim(); };
 
 // Every glossary word as a result (#600 M16 phase 3): its word and its old names find it ('rung' finds Step), never
 // its sentence, so a name in an example does not pull the word in; it opens the Glossary on that word.
@@ -235,7 +248,8 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   // (cold test 11 B1: an exact name leads even a pinned command, and a result that signs or approves comes after every
   // other match, so a fast Enter never lands on one)
   // a team named by any of its spellings is exact, and its own name (payments) leads its older ones (payments-team)
-  const exact = (r: PaletteItem) => (norm(r.t) === s || (r.k === 'Team' && teamKey(r.t) === teamKey(s)) ? 0 : 1);
+  // R11-12: a glossary word or a setting is never exact over a command ('claim' leads with Take ownership, then the word)
+  const exact = (r: PaletteItem) => (r.k === 'Term' || r.k === 'Setting' ? 1 : norm(r.t) === s || (r.k === 'Team' && teamKey(r.t) === teamKey(s)) ? 0 : 1);
   const alias = (r: PaletteItem) => (r.k === 'Team' && teamKey(r.t) !== r.t.trim().toLowerCase() ? 1 : 0);
   // R8-10 (RC15): an object ranks before its parts (a service before its Stages and its contract), unless the search names
   // the part's own kind ('stage payments')
