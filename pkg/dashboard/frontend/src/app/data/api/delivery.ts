@@ -653,13 +653,9 @@ export function consumerWords(raise: boolean, c: string[] | null | undefined): {
 }
 
 
-// the Operation as YAML for the Code view: the server's object, keys as the server names them
-export function toYaml(v: unknown, ind = ''): string {
-  if (v === null || v === undefined) return 'null';
-  if (Array.isArray(v)) return v.length ? v.map((x) => `\n${ind}- ${toYaml(x, ind + '  ').replace(/^\n\s*/, '')}`).join('') : '[]';
-  if (typeof v === 'object') { const e = Object.entries(v as object).filter(([, x]) => x !== undefined && x !== '' && x !== null); return e.length ? e.map(([k, x]) => `\n${ind}${k}: ${toYaml(x, ind + '  ')}`.replace(/: \n/, ':\n')).join('') : '{}'; }
-  return typeof v === 'string' && (/^[\s\-?:,[\]{}#&*!|>'"%@`]|: |\s#|\s$/.test(v) || /^(true|false|null|~|[-+.\d][\d.eE+-]*)$/i.test(v) || !v) ? JSON.stringify(v) : String(v);
-}
+// the Operation as YAML for the Code view (data/flows/yaml.ts, which Review and publish reads too)
+import { toYaml } from '../flows/yaml.ts';
+export { toYaml };
 
 // The installation ladder's proposal as a decision page: what it adds, from what, and the confirmation.
 export const ladderId = (l: NonNullable<DeliveryInbox['ladder']>) => `ladder-${(l.proposal ?? []).map((r) => r.name).join('-')}`;

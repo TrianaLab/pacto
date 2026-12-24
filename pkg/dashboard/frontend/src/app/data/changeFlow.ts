@@ -2,6 +2,7 @@
 // as before and after, and what the result says, so every page that changes something says it the same way.
 import type { BlockChangeBody, BlockPlan, BlockPublished } from '../../lib/api.ts';
 import { publishedSaid } from '../kit/vocab.ts';
+import { toYaml } from './flows/yaml.ts';
 
 // madeKind (R5-02, RC08): the kind of object a change makes. The kernel plans a new service from a golden path as kind
 // golden-path with start golden_path, but it makes a service: who publishes it (blockFlow's decision) and how every surface
@@ -20,8 +21,10 @@ export const planDeltas = (p: Pick<BlockPlan, 'changes'>): Delta[] => p.changes 
 export const planCode = (p: Pick<BlockPlan, 'files' | 'declarations'>): string => p.files?.['producers.yaml'] ?? p.declarations ?? '';
 // planFiles is every file a plan publishes as one YAML text: the declarations, then each other file under its path (R5-03,
 // RC64: an offering's adapter lives in producers.yaml, so a review that showed the declarations alone dropped it)
+// R8-22 (RC58): a declaration the server answers as JSON text is shown as the YAML it is, never one line of JSON
+const asYaml = (t: string): string => { if (!/^\s*[[{]/.test(t)) return t; try { return toYaml(JSON.parse(t)).replace(/^\n/, ''); } catch { return t; } };
 export const planFiles = (p: Pick<BlockPlan, 'files' | 'declarations'>): string =>
-  [p.declarations ?? '', ...Object.entries(p.files ?? {}).filter(([, t]) => t).map(([f, t]) => `# ${f}\n${t}`)].filter(Boolean).join('\n---\n');
+  [asYaml(p.declarations ?? ''), ...Object.entries(p.files ?? {}).filter(([, t]) => t).map(([f, t]) => `# ${f}\n${asYaml(t)}`)].filter(Boolean).join('\n---\n');
 
 // The one verb a change ends with: Request for what someone else provides, Approve and publish for a draft someone else
 // planned, Send for approval when an agent plans what only a person changes (the plan's needsPerson codes and

@@ -37,7 +37,10 @@
   // R6-12 (RC50): the record covers every revision of the service the advisory lists, and the review names each one, so
   // the scope it publishes is the scope it says
   const revs = $derived([...new Set(items.filter((x) => x.service === target).map(revOf))]);
-  const scope = $derived(revs.length ? `${target} ${revs.join(', ')}` : target);
+  // R8-22 (RC58): the record covers every revision of the service the advisory lists, as the intro says: the summary names
+  // them all, never one pinned version, and What changes says what the production gate then does
+  const scope = $derived(revs.length ? `${target} (${revs.length === 1 ? 'revision' : 'revisions'} ${revs.join(', ')})` : `every revision of ${target} the advisory lists`);
+  const gateSaid = $derived(target ? (mode === 'withdraw' ? `The production gate refuses ${target} for ${id} again from the moment it is withdrawn.` : `The production gate lets ${scope} pass despite ${id} until ${until}; then it refuses it again.`) : '');
   const sentences = $derived(target ? [{ text: mode === 'withdraw' ? `Withdraw the exception for ${id} on ${scope}: ${reason.trim()}` : mode === 'update' ? `Accept ${id} on ${scope} until ${until} instead: ${reason.trim()}` : `Accept ${id} on ${scope} until ${until}: ${reason.trim()}` }] : []);
   const reset = () => flow.reset();
   function start(m: Mode, it?: AffectedItem) { mode = m; svc = it?.service ?? open[0]?.service ?? items[0]?.service ?? ''; /* R5-04: the service is chosen once, never re-read from the list a publish changes */ until = m === 'update' ? (it?.exception?.until ?? '') : m === 'add' ? day(14) : ''; reason = m === 'update' ? (it?.exception?.reason ?? '') : ''; reset(); }
@@ -56,5 +59,5 @@
 </div>{/snippet}
 <!-- R4-01 (RC03): the result is ChangeFlow's, from the write's read-back of the advisory's own list: said done only once
      Exceptions in force reads it, else not confirmed -->
-<ChangeFlow {flow} kind="service" name={target} home={target ? '#/services/' + encodeURIComponent(target) : '#/'} {sentences} {edit} blocked={v.why} done={mode === 'withdraw' ? `The exception for ${id} on ${scope} is withdrawn: Exceptions in force no longer lists it.` : `${id} is accepted on ${scope} until ${until}: Exceptions in force lists it, and the gate lets it through.`} />
+<ChangeFlow {flow} kind="service" name={target} holds={gateSaid} home={target ? '#/services/' + encodeURIComponent(target) : '#/'} {sentences} {edit} blocked={v.why} done={mode === 'withdraw' ? `The exception for ${id} on ${scope} is withdrawn: Exceptions in force no longer lists it.` : `${id} is accepted on ${scope} until ${until}: Exceptions in force lists it, and the gate lets it through.`} />
 <Cli s={cli} mcp="pacto_block_plan" />
