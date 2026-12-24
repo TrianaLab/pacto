@@ -8,7 +8,7 @@ describe('Empty', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.palette = false; });
   it('offers search when it has no action of its own', () => {
-    app = mount(Empty, { target: document.body, props: { title: 'No database yet', why: 'This service declares none.' } });
+    app = mount(Empty, { target: document.body, props: { title: 'No database yet', why: 'This service declares none.', act: null } });
     const b = document.querySelector<HTMLButtonElement>('[data-empty-act]')!;
     expect(b.textContent).toBe('Search Pacto');
     b.click(); flushSync();

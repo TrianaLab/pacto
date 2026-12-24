@@ -155,13 +155,14 @@ Each state an audit plays opens on any route from one switch, `?state=<name>` (a
 | Empty (an organization with nothing in it yet) | `?state=empty` |
 | Loading (every read held 15 s) | `?state=loading`, with `&delay=` in milliseconds |
 | Error (every read fails as a dropped connection) | `?state=error` |
+| Partial (some data sources did not answer, so a missing row is unknown) | `?state=partial` |
 | Large | `?state=large` (the same as `?scale=1000`) |
 | Long names (63 characters) | `?state=long` |
 | View only | `?state=restricted` (the same as `?as=val`) |
-| A decision that stopped waiting | `?state=stopped` |
+| A decision that stopped waiting | `?state=stopped` (or `?state=expired`) |
 | One read only | add `&statepath=` with a regular expression over the API path |
 
-The older spellings `?empty=1`, `?fail=1` and `?fixture=long` open the same states.
+The older spellings `?empty=1`, `?fail=1` and `?fixture=long` open the same states. A state typed into a running tab (`#/delivery?state=empty`) boots the tab again in that state, and the switch moves into the address's query, so every page you open from there keeps it until you remove it.
 
 ## Explore the contracts on the CLI
 

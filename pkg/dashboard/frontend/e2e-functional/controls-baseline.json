@@ -21897,7 +21897,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Kubernetes cluster · #▲# connected · # partial ·": {
+  "button:Kubernetes clusters · #▲# joined · # pending app": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
@@ -21909,7 +21909,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Pactohub * · reads # of # kinds": {
+  "button:Pactohub * · reads # of # data sources": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
@@ -22052,7 +22052,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Kubernetes cluster · #▲# connected · # partial ·": {
+  "button:Kubernetes clusters · #▲# joined · # pending app": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
@@ -22064,7 +22064,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Pactohub * · reads # of # kinds": {
+  "button:Pactohub * · reads # of # data sources": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
@@ -37662,7 +37662,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Kubernetes cluster · #▲# connected · # partial ·": {
+  "button:Kubernetes clusters · #▲# joined · # pending app": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
@@ -37674,7 +37674,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Pactohub * · reads # of # kinds": {
+  "button:Pactohub * · reads # of # data sources": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
@@ -37918,7 +37918,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Kubernetes cluster · #▲# connected · # partial ·": {
+  "button:Kubernetes clusters · #▲# joined · # pending app": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
@@ -37930,7 +37930,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Pactohub * · reads # of # kinds": {
+  "button:Pactohub * · reads # of # data sources": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },

@@ -6,7 +6,7 @@
   import { nav } from './ui.svelte.ts';
   import { route, DRILL, movedTo, pathOf } from './router.ts';
   import Chunk from './kit/Chunk.svelte';
-  import { frame } from './data/frame.svelte.ts';
+  import { frame, sharedMode } from './data/frame.svelte.ts';
   import { badge, refreshAttention, att } from './data/attention.svelte.ts';
   import { live } from '../lib/live.svelte.ts';
   import SignIn from './SignIn.svelte';
@@ -14,7 +14,7 @@
 
   // a shared dashboard people sign in to shows only its sign-in screen until they do; a host that signs people in itself
   // (the browser demo) never gates
-  const gated = $derived(!!session.data && session.data.mode === 'shared' && !!(session.data.login || session.data.tokenLogin) && !session.data.signedIn && !hostSignsIn());
+  const gated = $derived(!!session.data && sharedMode(session.data) && !!(session.data.login || session.data.tokenLogin) && !session.data.signedIn && !hostSignsIn());
   const res = $derived(route(nav.hash));
   // the one attention count: read again on every live tick and every address (Showing rides in it)
   $effect(() => { void live.tick; void nav.hash; if (!gated) void refreshAttention(); });

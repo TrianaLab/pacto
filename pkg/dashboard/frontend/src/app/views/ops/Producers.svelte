@@ -1,7 +1,9 @@
 <script lang="ts">
   import { countOf, memberState } from '../../data/ax/figures.ts';
+  import { joinedClusterNames, missingOn, isMissing } from '../../data/sources.ts';
   import { accountOf, withAccount, readClusters, audAbout, type Aud, readSources, crossplaneBare, readBlock, listBlocks, planBlock } from '../../data/ax/reads.ts';
   import Cli from '../../kit/Cli.svelte';
+  import Empty from '../../kit/Empty.svelte';
   import { send } from '../../data/write.ts';
   import { publishSigned } from '../../data/freshSignIn.ts';
   import { whoSaid } from '../../../lib/session.svelte.ts';
@@ -56,9 +58,9 @@
       for (const b of p.blocks ?? []) readBlock({ ref: b.ref, detail: 'install' }).then((d) => (det[b.name] = d.install ?? null), () => (det[b.name] = null));
       void audAbout((p.blocks ?? []).map((b) => `producer/${b.name}`), 'Crossplane').then((a) => (aud = a));
     }, (e) => { page = null; err = (e as Error)?.message || 'Pacto did not answer'; });
-    readClusters().then((l) => { hub = l?.hub?.name ?? ''; cls = l ? [...new Set([l.hub?.name, ...(l.clusters ?? []).filter((c) => c.state === 'approved').map((c) => c.name)].filter((x): x is string => !!x))] : null; }, () => (cls = null));
+    readClusters().then((l) => { hub = l?.hub?.name ?? ''; cls = joinedClusterNames(l); }, () => (cls = null));
   });
-  const missing = (d: Detail | null | undefined) => (d?.clusters ?? []).filter((c) => c.state === 'missing').map((c) => c.member);
+  const missing = (d: Detail | null | undefined) => missingOn(d);
 
   // one plan-then-publish flow for every write of this panel
   // all: every refusal of the last plan, each with its path, for the fields a plan requires (kit/planFields, round 9 B6)
@@ -100,7 +102,7 @@
 
   // Edit (its type and the clusters it installs on, as form fields like Install, over the newest declaration: #600 M15l
   // D14) and Upgrade (a new package by reference)
-  let cur = $state<{ name: string; ref: string; mode: 'edit' | 'upgrade' } | null>(null);
+  let cur = $state<{ name: string; ref: string; upgrade: boolean } | null>(null);
   let pkg = $state('');
   let edType = $state(''), edCls = $state<string[]>([]);
   let was = { type: '', cls: '' };
@@ -108,10 +110,10 @@
   const ed = $state<Flow>(fresh());
   // only what changed is set; nothing changed is no plan
   const parsed = $derived.by(() => { const v: Record<string, unknown> = {}; if (edType && edType !== was.type) v.type = edType; if (edCls.length && [...edCls].sort().join() !== was.cls) v.install = edCls.map((member) => ({ member })); return Object.keys(v).length ? v : null; });
-  const edChange = $derived(cur?.mode === 'upgrade' ? { kind: 'producer', name: cur.name, values: { package: pkg.trim() } } : { kind: 'producer', name: cur?.name ?? '', values: parsed ?? {} });
-  const edCli = $derived(cur?.mode === 'upgrade' ? `pacto block plan producer/${cur.name} --values-json '${JSON.stringify({ package: pkg.trim() })}'` : `pacto block plan producer/${cur?.name ?? '<name>'} --values-json '${JSON.stringify(parsed ?? {})}'`);
+  const edChange = $derived(cur?.upgrade ? { kind: 'producer', name: cur.name, values: { package: pkg.trim() } } : { kind: 'producer', name: cur?.name ?? '', values: parsed ?? {} });
+  const edCli = $derived(cur?.upgrade ? `pacto block plan producer/${cur.name} --values-json '${JSON.stringify({ package: pkg.trim() })}'` : `pacto block plan producer/${cur?.name ?? '<name>'} --values-json '${JSON.stringify(parsed ?? {})}'`);
   function open(x: { name: string; ref: string }, mode: 'edit' | 'upgrade') {
-    member = null; cur = { ...x, mode }; published = null; Object.assign(ed, fresh());
+    member = null; cur = { ...x, upgrade: mode === 'upgrade' }; published = null; Object.assign(ed, fresh());
     pkg = det[x.name]?.package ?? '';
     const d0 = det[x.name]; edType = d0?.package ? typeOf(d0.package, x.name) : ''; edCls = (d0?.clusters ?? []).map((c) => c.member); was = { type: edType, cls: [...edCls].sort().join() };
     openDialog({ kind: 'custom', label: mode === 'upgrade' ? `Upgrade ${x.name}` : `Edit producer ${x.name}`, body: dlg });
@@ -130,8 +132,8 @@
   // one producer on one member: its state, the manifests at the govern level and what an agent does there
   let member = $state<{ name: string; c: NonNullable<Detail['clusters']>[number] } | null>(null);
   const openMember = (name: string, c: NonNullable<Detail['clusters']>[number]) => { cur = null; member = { name, c }; openDialog({ kind: 'custom', label: `${name} on ${c.member}`, body: dlg }); };
-  const edSpec = $derived(promptOf({ kind: 'producer', name: cur?.name ?? 'a producer', goal: cur?.mode === 'upgrade' ? `Prepare this upgrade: upgrade ${cur.name} from v${verOf(cur.name)}` : `Change the producer ${cur?.name ?? ''}`, cmd: edCli, mcp: 'pacto_block_plan, then pacto_block_publish', person: true, personAct: cur?.mode === 'upgrade' ? 'publish the upgrade' : 'publish the producer',
-    steps: [cur?.mode === 'upgrade' ? 'Plan the upgrade with pacto_block_plan; the kernel refuses a version that drops a field an offering binds or strands a stored version.' : 'Plan the producer with pacto_block_plan (kind producer, the values you set).', 'Show the plan and its refusals to a person.', 'A person publishes the plan you reviewed by its intent digest.'] }));
+  const edSpec = $derived(promptOf({ kind: 'producer', name: cur?.name ?? 'a producer', goal: cur?.upgrade ? `Prepare this upgrade: upgrade ${cur.name} from v${verOf(cur.name)}` : `Change the producer ${cur?.name ?? ''}`, cmd: edCli, mcp: 'pacto_block_plan, then pacto_block_publish', person: true, personAct: cur?.upgrade ? 'publish the upgrade' : 'publish the producer',
+    steps: [cur?.upgrade ? 'Plan the upgrade with pacto_block_plan; the kernel refuses a version that drops a field an offering binds or strands a stored version.' : 'Plan the producer with pacto_block_plan (kind producer, the values you set).', 'Show the plan and its refusals to a person.', 'A person publishes the plan you reviewed by its intent digest.'] }));
 
   // Cloud identity: each provider's ServiceAccount binds to a workload identity per member through its ProviderConfig
   const SOURCES: Record<string, [string, string][]> = { aws: [['IRSA', 'AWS IRSA role ARN'], ['PodIdentity', 'EKS Pod Identity role ARN']], gcp: [['InjectedIdentity', 'GKE Workload Identity service account']], azure: [['OIDCTokenFile', 'Azure Workload Identity client ID']] };
@@ -169,8 +171,8 @@
 {/snippet}
 
 {#snippet dlg()}{#if cur}
-  {#if cur.mode === 'upgrade'}{@const lbl = `Upgrade ${cur.name} from v${verOf(cur.name)}`}{@const uses = det[cur.name]?.usedBy ?? []}<h2 tabindex="-1">{lbl} <span class="more">{cur.name}</span></h2>
-    <h3 class="h4">Impact <span class="more">{countOf(uses)}</span></h3>{#if uses.length}<ul class="rows del-uses">{#each uses as u (u)}<li><span class="t1">{u}</span><span class="more">renders through it</span></li>{/each}</ul>{:else}<p class="more">No offering renders through it.</p>{/if}
+  {#if cur.upgrade}{@const lbl = `Upgrade ${cur.name} from v${verOf(cur.name)}`}{@const uses = det[cur.name]?.usedBy ?? []}<h2 tabindex="-1">{lbl} <span class="more">{cur.name}</span></h2>
+    <h3 class="h4">Impact <span class="more">{countOf(uses)}</span></h3>{#if uses.length}<ul class="rows del-uses">{#each uses as u (u)}<li><span class="t1">{u}</span><span class="more">renders through it</span></li>{/each}</ul>{:else}<Empty title="No offering renders through it" why="so the upgrade changes no running offering." act={null}><a class="btn" href="#/build/catalog?open=offerings">Open the offerings</a></Empty>{/if}
     <div class="form"><label class="fld"><span>New package, by reference</span><input data-prf="package" bind:value={pkg} oninput={replan} autocomplete="off" spellcheck="false"><small>pinned by its digest; the kernel refuses a version that drops a field an offering binds or strands a stored version</small></label></div>
     {#if ed.refused}<Refusal r={ed.refused} />{/if}
     {#if ed.done}<p class="callout ok" role="status"><Sw status="ok" word={ed.done.draft ? 'saved as a draft' : 'published'} /> {ed.done.ref}</p>{:else if ed.busy}<p class="more" role="status">Pacto is planning the upgrade…</p>{/if}
@@ -188,7 +190,7 @@
 {:else if member}{@const m = member}<h2 tabindex="-1">{m.name} on {m.c.member} <span class="more">{memberState(m.c.state).word}</span></h2>
   <dl class="kv"><dt>state</dt><dd>{memberState(m.c.state).tone === 'unknown' ? `unknown: Pacto could not read what ${m.c.member} holds` : m.c.state}{m.c.code ? ` (${m.c.code})` : ''}</dd><dt>level</dt><dd>{det[m.name]?.level}: {det[m.name]?.level === 'platform' ? 'the producer installer applies it once a person publishes' : det[m.name]?.level === 'govern' ? 'a person applies the manifests with the cluster\'s own credentials' : 'Pacto writes nothing; an agent follows the prompt'}</dd><dt>read it</dt><dd><code class="mono">{m.c.next}</code></dd></dl>
   {#if m.c.manifests}<details class="md" open><summary>Code</summary><pre class="code">{m.c.manifests}</pre></details>{/if}
-  <div class="actions">{#if m.c.state === 'missing'}<button type="button" class="btn primary" data-dclose="1" onclick={() => missingInstall(m.name)}>Install it</button>{/if}<AgentPrompt spec={promptOf({ kind: 'producer install', name: `${m.name} on ${m.c.member}`, goal: m.c.prompt, cmd: m.c.next, mcp: 'pacto_block_get {detail: install}', person: true, personAct: 'install the producer', steps: [m.c.prompt] })} /><button type="button" class="btn" data-dclose="1">Close</button></div>
+  <div class="actions">{#if isMissing(m.c)}<button type="button" class="btn primary" data-dclose="1" onclick={() => missingInstall(m.name)}>Install it</button>{/if}<AgentPrompt spec={promptOf({ kind: 'producer install', name: `${m.name} on ${m.c.member}`, goal: m.c.prompt, cmd: m.c.next, mcp: 'pacto_block_get {detail: install}', person: true, personAct: 'install the producer', steps: [m.c.prompt] })} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/if}{/snippet}
 
 <h3 class="h4">Producers <span class="more">{page ? `${page.blocks?.length ?? 0} installed` + (page.hidden ? `, and ${page.hidden} you cannot see` : '') : ''}</span></h3>
@@ -214,7 +216,7 @@
 </details>
 
 <h3 class="h4" id="pi-ci">Cloud identity <span class="more">Pacto keeps no cloud credentials</span></h3><p class="more">Each <Term k="producer" text="producer" />'s ServiceAccount is bound to a workload identity through its ProviderConfig. Pacto generates the least-privilege policy from what the offerings that use it allow. Identity is set for each one on each cluster: members can run in other accounts or projects.</p>
-{#if !withId.length}{@const reading = !(page && Object.keys(det).length === (page.blocks?.length ?? 0))}<p class="more" aria-busy={reading && page !== null ? 'true' : undefined}>{reading ? 'Pacto is reading the cloud identity of each producer…' : 'No producer names a cloud identity yet.'}</p>
+{#if !withId.length}{@const reading = !(page && Object.keys(det).length === (page.blocks?.length ?? 0))}{#if reading}<p class="more" aria-busy={page !== null ? 'true' : undefined}>Pacto is reading the cloud identity of each producer…</p>{:else}<Empty title="No producer names a cloud identity yet" why="Its ProviderConfig binds none, so the producer acts with no workload identity." act={{ label: 'Open the producers', href: '#/build/catalog?open=producers' }} />{/if}
 {:else}
   <div class="form ci-pick"><label class="fld"><span><Term k="producer" text="Producer" /></span><select data-ci="prov" value={prov} onchange={(e) => (ciProv = e.currentTarget.value)}>{#each Object.keys(det) as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Cluster</span><select data-ci="cl" value={cl} onchange={(e) => (ciCl = e.currentTarget.value)}>{#each idCls as c (c)}<option value={c}>{c}</option>{/each}</select></label></div>
   {#if !id}<p class="more">{prov} names no cloud identity{det[prov] === null ? ' Pacto could read' : ''}: it runs under the cluster's own identity, or its install detail is unknown.</p>{:else}<div class="ci-box">

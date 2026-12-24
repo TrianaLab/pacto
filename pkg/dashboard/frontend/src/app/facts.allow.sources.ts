@@ -2,5 +2,4 @@
 // file moves onto the data/ selectors. Adding an entry fails the ratchet (facts.allow.count).
 import type { AllowEntry } from './facts.allow.ts';
 
-export const ALLOW_SOURCES: Record<string, AllowEntry> = {
-};
+export const ALLOW_SOURCES: Record<string, AllowEntry> = {};

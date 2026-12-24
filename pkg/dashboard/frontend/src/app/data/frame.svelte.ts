@@ -19,7 +19,8 @@ export const frame = $state<{
   inbox: number | null;
   // down: the sources that did not answer, the only thing that puts a dot on Data sources
   // affects: what the sources that did not answer read, in each kind's words (r4 M1)
-  sources: { current: number; total: number; down: number; affects?: string[] } | null;
+  // names: the sources that did not answer, named wherever the tally is said (a silent source is always listed)
+  sources: { current: number; total: number; down: number; affects?: string[]; names?: string[] } | null;
   caps: Caps | null;
   // the last overview answer failed: the page says it cannot reach Pacto instead of showing stale figures as current
   unreachable: boolean;
@@ -57,9 +58,13 @@ export function levelOf(c: Caps | null) {
   return p.some((v) => v === 'platform' || v === 'idp') ? 'platform' : p.includes('hardened') ? 'observe' : 'govern';
 }
 
+// sharedMode (R9 M-S1): a host where several people sign in (Switch person and Sign out show there); one rule for the frame
+// and the sign-in gate
+export const sharedMode = (d?: { mode?: string } | null) => d?.mode === 'shared';
+
 // Home's tally of the data sources: how many did not answer and what Pacto may miss because of it (r4 M1)
-export const srcTally = (s: { total: number; down: number; affects?: string[] }) =>
-  s.down ? `${s.down} of ${s.total} data sources did not answer${s.affects?.length ? `, so Pacto may miss ${s.affects.length > 1 ? `${s.affects.slice(0, -1).join('; ')} and ${s.affects.at(-1)}` : s.affects[0]}` : ''}` : `all ${s.total} data sources answer`;
+export const srcTally = (s: { total: number; down: number; affects?: string[]; names?: string[] }) =>
+  s.down ? `${s.down} of ${s.total} data sources did not answer${s.names?.length ? ` (${s.names.join(', ')})` : ''}${s.affects?.length ? `, so Pacto may miss ${s.affects.length > 1 ? `${s.affects.slice(0, -1).join('; ')} and ${s.affects.at(-1)}` : s.affects[0]}` : ''}` : `all ${s.total} data sources answer`;
 
 // fromOverview takes one poll's overview: the sources that answered. The Home count is the attention model's
 // (data/attention.svelte.ts), which the poll reads after it.
@@ -67,8 +72,9 @@ export function fromOverview(o: ProductOverview) {
   frame.unreachable = false;
   const sc = o.meta?.sourceCounts;
   frame.sources = sc && sc.total ? { current: sc.available, total: sc.total, down: sc.total - sc.available } : null;
-  // the count the Data sources page draws (kinds connected of every kind), once its read answers: one unit on both
-  void import('./api/ops.ts').then(async (o) => { const K = o.srcModel(await o.readSources()); frame.sources = { current: o.srcConnected(K), total: K.length, down: o.srcDown(K).length, affects: o.srcAffects(K) }; }).catch(() => {});
+  // R8-01 (RC12): the count the Data sources page draws, once its read answers, from the one selector (data/sources.ts):
+  // source instances on both, never kinds over instances ("3 of 12" beside the tab's "Sources 10")
+  void Promise.all([import('./api/ops.ts'), import('./sources.ts')]).then(async ([o, S]) => { const f = S.sourceFigsOf(await o.readSources()); frame.sources = { current: f.connected, total: f.total, down: f.down.length, affects: f.affects, names: f.down }; }).catch(() => {});
   promptCtx.asOf = o.meta?.asOf ?? '';
   promptCtx.completeness = o.meta?.completeness ?? '';
 }
