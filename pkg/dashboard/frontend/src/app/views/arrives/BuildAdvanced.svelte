@@ -16,7 +16,9 @@
   import { mapYaml, ladderChange, cfAcceptHref, cfGoalHref, edLoad, edGraph, edCode, edSaveCode, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import type { Catalog } from '../../data/builder/reads.ts';
   import { counted, mapFigures } from '../../data/builder/counts.ts';
-  import type { Route } from '../../router.ts';
+  import { readPending } from '../../data/builder/drafts.ts';
+  import { waitingOfferings } from '../../data/builder/catalog.ts';
+  import { hrefFor, type Route } from '../../router.ts';
   import { ladderCode } from '../delivery/delivery.ts';
 
   let { route, map = null, cat = null, ints = null }: { route: Route; map?: PlatformMap; cat?: Catalog | null; ints?: { name: string; usedFor: string[] }[] | null } = $props();
@@ -27,12 +29,15 @@
   // every block with its kind and what it gives; a row opens where that kind is edited
   type Blk = { n: string; gt: string; gives: string; h: string; found?: boolean };
   const golden = $derived(cat?.golden ?? []);
+  // R9-09 (RC03): a found offering already proposed reads as waiting (the one drafts read), never offered again
+  let waits = $state(new Map<string, string>());
+  void readPending().then((l) => (waits = waitingOfferings(l)));
   const fig = $derived(mapFigures(map));
   const blocks = $derived<Blk[]>(map ? [
     { n: 'Path to production', gt: 'Environments and ladders', gives: fig?.ladders.total ? `${plural(fig.ladders.total, 'ladder')} (${map.ladders.map((l) => l.name).join(', ')}) over ${plural(fig.envs.total, 'environment')}` : 'a path with no ladder yet', h: '#/build/path' }, // R6-40: the rows below name each environment; this row names each ladder once, never every ladder's steps again
     ...map.rungs.map((r) => ({ n: r.name, gt: 'Environments and ladders', gives: 'an environment', h: '#/build/path?' + new URLSearchParams({ focus: 'env:' + r.id }) })),
     { n: 'Temporary environments', gt: 'Environments and ladders', gives: 'per pull request environments that expire on their own', h: '#/build/path?focus=env:temporary' },
-    ...(cat?.offerings ?? []).map((o) => (o.prov === 'inferred' ? { n: o.n, gt: 'Offerings', gives: o.src || 'not offered yet', h: cfAcceptHref('offer', o.n), found: true } : { n: o.n, gt: 'Offerings', gives: o.src || `published by ${o.pub || 'your platform team'}`, h: '#/offerings/' + encodeURIComponent(o.n) })),
+    ...(cat?.offerings ?? []).map((o) => (o.prov === 'inferred' && waits.has(o.n) ? { n: o.n, gt: 'Offerings', gives: `proposed, not published: it ${waits.get(o.n)}`, h: hrefFor(`/build/offer/${encodeURIComponent(o.n)}`) } : o.prov === 'inferred' ? { n: o.n, gt: 'Offerings', gives: o.src || 'not offered yet', h: cfAcceptHref('offer', o.n), found: true } : { n: o.n, gt: 'Offerings', gives: o.src || `published by ${o.pub || 'your platform team'}`, h: '#/offerings/' + encodeURIComponent(o.n) })),
     ...golden.map((g) => ({ n: g.n, gt: 'Golden paths', gives: g.prov === 'inferred' ? `found in ${g.pub || 'a catalog'}` : 'a template new services start from', h: g.prov === 'inferred' && g.acceptable ? cfAcceptHref('golden-path', g.n) : '#/golden-paths/' + encodeURIComponent(g.n), found: g.prov === 'inferred' })),
     { n: 'Interfaces and adapters', gt: 'Interfaces and adapters', gives: 'what services ask for and how this platform builds it', h: '#/build/catalog?open=adapters' },
     { n: 'Producers', gt: 'Producers', gives: 'the packages that create the resources behind offerings', h: '#/sources?focus=src:crossplane' },

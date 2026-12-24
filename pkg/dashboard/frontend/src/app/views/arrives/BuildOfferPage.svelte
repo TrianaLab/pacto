@@ -20,6 +20,10 @@
   import type { PlatformMap } from '../../data/builder/reads.ts';
   import type { Route } from '../../router.ts';
   import { counted } from '../../data/builder/counts.ts';
+  import { readPending } from '../../data/builder/drafts.ts';
+  import { W } from '../../kit/words.ts';
+  import { waitingOfferings } from '../../data/builder/catalog.ts';
+  import { live } from '../../../lib/live.svelte.ts';
 
   let { page, name, route, map = null, mine = null }: { page: OfferingPage | null; name: string; route: Route; map?: PlatformMap; mine?: Set<string> | null } = $props();
   const o = $derived(page ? withFacts(page.o, page.facts) : undefined);
@@ -30,10 +34,13 @@
   // the one ownership selector (cold test 11 C23): the header, Change owner and every How it is built control read this team
   const owner = $derived(o ? offeringOwner(o) : PLATFORM);
   const may = $derived(!!o && mayPublish(owner));
+  // R9-09 (RC03): a found offering already proposed waits for review (the one drafts read): it is never offered again
+  let waits = $state('');
+  $effect(() => { void live.tick; const n = name; let on = true; void readPending().then((l) => { if (on) waits = waitingOfferings(l).get(n) ?? ''; }); return () => { on = false; }; });
 </script>
 
 <!-- Offer it is the one accept path of a found offering (U42), for every person: off team platform it saves a draft they sign -->
-{#snippet primary()}{#if o && inferred}<Declare serviceKey={o.key} {name} kind="offering" primary auto={route.query.get('accept') === '1'} />{/if}{/snippet}
+{#snippet primary()}{#if o && inferred}{#if waits}<p class="more" data-offer-waiting={name}>Proposed, not published: it {waits}. <a href="#pd-h-offering">See it in {W.pendingDrafts}</a></p>{:else}<Declare serviceKey={o.key} {name} kind="offering" primary auto={route.query.get('accept') === '1'} />{/if}{/if}{/snippet}
 {#snippet more()}{#if o && !inferred}<OwnerEdit kind="offering" name={o.n} summary={o.summary ?? ''} team={owner} contacts={page?.owner?.contacts} truncated={page?.owner?.contactsTruncated} menu />{/if}{/snippet}
 {#snippet drafts()}<PendingDrafts kind="offering" {name} />{/snippet}
 {#snippet impl(i: NonNullable<NonNullable<OfferingPage['d']>['entity']['implementation']>, asks: string, lv: number)}<ImplEdit impl={i} {lv} {name} bind={route.query.get('bind')} {asks} {owner} users={o && page?.d?.offering ? o.consumers : null} envs={envs.map((e) => e.environment)} />{/snippet}
