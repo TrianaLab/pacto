@@ -140,3 +140,37 @@ func TestDemoApprovedRestoreWritesItsRunRecord(t *testing.T) {
 		t.Errorf("the restore's record reads %+v", r)
 	}
 }
+
+// TestDemoFailedBackUpNowCountsOnItsBox is R11-02 (RC13): a Back up now that
+// failed counts on its service's backups figure (its run record) and on its
+// data box's (the box's Backups section lists it as a failed run), so the two
+// figures never split over one run.
+func TestDemoFailedBackUpNowCountsOnItsBox(t *testing.T) {
+	d, records, get := runRecordsDemo(t)
+	d.mu.Lock()
+	st := d.stage(backupsNamespace, backupsService)
+	plan := d.promoterPlan(delivery.OperationSpec{Type: delivery.TypeBackup, Stage: backupsService, Facet: delivery.FacetRestore, Params: delivery.Params{Restore: &delivery.RestoreParams{Configuration: "database"}}}, st, story.Dana)
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: backupsNamespace, Name: backupsService + "-backup-1", UID: backupsService + "-backup-1"}, Spec: delivery.OperationSpec{Type: delivery.TypeBackup, Stage: backupsService}}
+	o.Status.Plan, o.Status.Reason = &plan, "BackupFailed"
+	d.ops = append(d.ops, o)
+	d.conclude(o, delivery.Failed, "")
+	d.mu.Unlock()
+	if r := operationRecord(t, records(), "backup"); r.Outcome != string(delivery.Failed) {
+		t.Fatalf("the failed backup's record reads %+v", r)
+	}
+	var svc, box dashboard.StatsRecordsAnswer
+	get("/api/stats/records?metric=backups&window=7d&service="+backupsService, &svc)
+	get("/api/stats/records?metric=backups&window=7d&service="+backupsService+"&configuration=database", &box)
+	failed := func(a dashboard.StatsRecordsAnswer) int {
+		n := 0
+		for _, it := range a.Items {
+			if it.Record.Outcome == string(delivery.Failed) && it.Record.FinishedAt == o.Status.Times.Finished {
+				n++
+			}
+		}
+		return n
+	}
+	if failed(svc) != 1 || failed(box) != 1 {
+		t.Errorf("the failed Back up now counts %d times on its service (%d records) and %d times on its database box (%d records)", failed(svc), svc.Total, failed(box), box.Total)
+	}
+}

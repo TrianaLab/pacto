@@ -10,7 +10,7 @@ import { join } from 'node:path';
 const api = vi.hoisted(() => ({ statsRecords: vi.fn(), stats: vi.fn() }));
 vi.mock('../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/api.ts')>()), api }));
 
-import { FIGS, figureOf, figuresOf, drillHref, recordsHeader, chipsOf, figureShown, figureLabel, kindOf, DEPLOY_FREQUENCY, runOutcomeWord, runAuditHref, runGateWord, type Obj, type ObjKind } from './metrics.ts';
+import { FIGS, figureOf, figuresOf, drillHref, recordsHeader, chipsOf, figureShown, figureLabel, kindOf, DEPLOY_FREQUENCY, runOutcomeWord, runAuditHref, runEnvWord, runGateWord, type Obj, type ObjKind } from './metrics.ts';
 import { resetCore } from './core.ts';
 import { pages } from '../views/ops/area.ts';
 import type { Route } from '../router.ts';
@@ -86,6 +86,11 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
     expect(runOutcomeWord(r, 'changeFailures')).toMatch(/counts as a change failure/);
     expect(runGateWord(r)).not.toMatch(/no gate verdict/);
     expect(runAuditHref(r)).toMatch(/^#\/audit\?obj=payments-api/);
+  });
+  it('a run row and its drawer name the environment the run counted in (R11-02)', () => {
+    expect(runEnvWord({ kind: 'operation', type: 'promote', environment: 'production' })).toBe('production');
+    expect(runEnvWord({ kind: 'operation', type: 'promote' })).toBe('not recorded');
+    expect(runEnvWord({ kind: 'impact' })).toBe('none: a CI record (impact) runs before any environment');
   });
   it('the section and the records page read their figures from this module only', () => {
     // the Metrics page reads get-stats' delivery instead, counted by the server function the records read counts with

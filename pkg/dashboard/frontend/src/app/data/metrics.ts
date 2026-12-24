@@ -136,7 +136,10 @@ export const figureShown = (m: NonNullable<Metric>, n: number | null) => (n == n
 // among them), so a promote that passed Approval says so; a rollback or a restart runs no gate, said as such; a promote
 // with none recorded says that, never "a promote is not gated". A rollback that succeeded counts as a change failure only
 // when it undid no failed promote (the server's one count), and the row says why; each row opens its own Audit record.
-type Run = { type?: string; kind?: string; outcome?: string; service?: string; recordedAt?: string; id?: string; newRevision?: string; gates?: { gate: string; result: string }[] | null; heldFor?: string };
+type Run = { type?: string; kind?: string; outcome?: string; service?: string; environment?: string; recordedAt?: string; id?: string; newRevision?: string; gates?: { gate: string; result: string }[] | null; heldFor?: string };
+// runEnvWord (R11-02, RC13): the environment a run ran in, so a row and its drawer say where the figure's run counted: an
+// operation names its environment (or says it recorded none); a CI check (diff, impact, publish) runs before any
+export const runEnvWord = (r: Run) => r.environment || (r.kind === 'operation' ? 'not recorded' : `none: a CI record${r.kind ? ` (${r.kind})` : ''} runs before any environment`);
 export function runGateWord(r: Run): string {
   const g = r.gates ?? [];
   if (g.length) {
@@ -165,7 +168,7 @@ export function runAuditHref(r: Run) {
   return `#/audit?${q}`;
 }
 
-// ── The delivered figures (round 1 U14, round 3 W09, R11-02): the server counts them (deliveryOf above reads them) ──
+// ── The delivered figures (round 1 U14, round 3 W09, R11-02): the server counts them (get-stats delivery, the records read) ──
 // rateSaid: a rate in words; a non-zero rate never reads 0% (4 of 8,878 is "under 1%"), no promotion reads null
 export const rateSaid = (c: { rate: number | null; bad: number }): string | null => (c.rate == null ? null : c.bad && c.rate === 0 ? 'under 1%' : `${c.rate}%`);
 // bucketUnit: the unit one chart bucket covers, the axis's own ("per day" under daily buckets, never "per week")
