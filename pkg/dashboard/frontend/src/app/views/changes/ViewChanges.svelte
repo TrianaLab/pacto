@@ -26,6 +26,8 @@
   import AggDiff from './AggDiff.svelte';
   import { changesLine, changeText, isBreaking, gateOf, svcTabs } from './changes.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
+  import { editDoor } from '../../kit/doors.ts';
+  import { may } from '../../kit/acting.ts';
 
   // mode: compare two revisions (''), or what happens if the service (with offering, every provider of a platform offering)
   // becomes unavailable, is removed or regressed; rev is the revision a regression names (a version or an artifact digest)
@@ -102,7 +104,7 @@
   }
 </script>
 
-{#if tabbed}<Crumb parts={[[svc.name, detailHref('svc', svc.name)], ['Changes']]} /><PageHeader title={svc.name} bdi asOf={imp?.meta.asOf} {code} tabs={svcTabs(svc.name, 'changes')} />
+{#if tabbed}<Crumb parts={[[svc.name, detailHref('svc', svc.name)], ['Changes']]} /><!-- R11-25 (RC63): one header for every tab of the service: its owner line and its Change, as the Overview draws them --><PageHeader title={svc.name} bdi asOf={imp?.meta.asOf} {code} owner={svc.owner || undefined} tabs={svcTabs(svc.name, 'changes')}>{#snippet actions()}{@const d = editDoor(svc.name, may({ owner: svc.owner || '\u0000', verb: 'edit' }))}{#if d}<a class="btn primary" href={d.href} data-svc-change="1">{d.label}</a>{/if}{/snippet}</PageHeader>
 <!-- V07 (RC06): the versions list lives on the service's Overview, once -->
 <PendingDrafts kind="service" name={svc.name} />
 <h2 class="h4" id="chg-next-h">{isNext ? 'What would my next change break?' : 'Who a change would break'}</h2>
