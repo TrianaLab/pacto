@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/signal"
@@ -84,6 +85,13 @@ type deps struct {
 	// gitCredentialFill asks git's credential helper for the person's token (nil runs git credential fill).
 	gitTransport      http.RoundTripper
 	gitCredentialFill func(ctx context.Context, stdin string) (string, error)
+	// bootstrapRecipe reads and verifies the recipe block `pacto bootstrap` runs; runShell runs one of its steps.
+	bootstrapRecipe func(svc *app.Service, ctx context.Context, ref string) (block.Block, error)
+	runShell        func(ctx context.Context, shell string, out, errOut io.Writer) error
+	// installationFound is whether bare pacto finds something to work on: a
+	// pacto.yaml here or a kube context; without one its help points at
+	// pacto bootstrap.
+	installationFound func() bool
 	// blockKernel is the kernel `pacto block` calls: the service's planners and registry.
 	blockKernel func(svc *app.Service) *block.Kernel
 	// blockSchema explains a published block's fields: `pacto block get --detail schema` and `pacto block plan --explain`.
@@ -136,6 +144,9 @@ func defaultDeps() deps {
 		publish:             (*app.Service).PublishBlock,
 		ciPublish:           (*app.Service).CIPublish,
 		blockKernel:         (*app.Service).BlockKernel,
+		bootstrapRecipe:     (*app.Service).BootstrapRecipe,
+		runShell:            runShell,
+		installationFound:   installationFound,
 		blockSchema:         blockSchemaDetail,
 		producerInstall:     producerInstallDetail,
 		attachBlockTest:     (*app.Service).AttachBlockTest,
@@ -290,6 +301,7 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	root.AddCommand(newPushCommand(svc, v))
 	root.AddCommand(newPublishCommand(svc, v, d, rec))
 	root.AddCommand(newBlockCommand(svc, v, d))
+	root.AddCommand(newBootstrapCommand(svc, v, d))
 	root.AddCommand(newPullCommand(svc, v))
 	root.AddCommand(newGraphCommand(svc, v))
 	root.AddCommand(newExportCommand(svc, v, d))
@@ -317,7 +329,7 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	root.AddCommand(newDashboardCommand(svc, v, info.Version, d))
 	root.AddCommand(newStatsCommand(svc, v, d))
 
-	attachBanner(root)
+	attachBanner(root, d)
 	wrapJSONExit(root, v)
 	return root
 }
@@ -334,7 +346,7 @@ func sendUpdate(ch chan<- *update.CheckResult, r *update.CheckResult) {
 }
 
 // attachBanner prints the colored logo above the root command's help on a TTY.
-func attachBanner(root *cobra.Command) {
+func attachBanner(root *cobra.Command, d deps) {
 	def := root.HelpFunc()
 	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
 		out := cmd.OutOrStdout()
@@ -342,7 +354,21 @@ func attachBanner(root *cobra.Command) {
 			_, _ = fmt.Fprint(out, bannerStatic(true)) // static colored banner, no animation
 		}
 		def(cmd, args)
+		if !cmd.HasParent() && !d.installationFound() {
+			_, _ = fmt.Fprintln(out, "\nNo installation found. Start from nothing: pacto bootstrap")
+		}
 	})
+}
+
+// installationFound is whether there is a pacto.yaml here or a kube context
+// to reach an installation through.
+// ponytail: a kube context stands for a reachable installation; dialing the
+// cluster on bare pacto would stall the help.
+func installationFound() bool {
+	if _, err := os.Stat("pacto.yaml"); err == nil {
+		return true
+	}
+	return k8sclient.CurrentKubeContext() != ""
 }
 
 // externalCatalogRef is the one organization external catalog for every

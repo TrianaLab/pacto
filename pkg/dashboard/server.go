@@ -108,6 +108,9 @@ type Options struct {
 	// AgentPrompt builds the shared agent prompt name for args (the MCP
 	// prompt of the same name); nil does not register /api/agent-prompt.
 	AgentPrompt func(name string, args map[string]string) (string, error)
+	// Recipes reads the signed recipe blocks pacto bootstrap runs, which
+	// GET /api/door recommends from; nil does not register /api/door.
+	Recipes func(ctx context.Context) ([]block.Block, error)
 	// Blocks is the kernel the block routes (/api/block/*) call; nil
 	// registers none.
 	Blocks *block.Kernel
@@ -478,6 +481,7 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerClusterOperations(api)
 	s.registerBlockOperations(api)
 	s.registerAgentPromptOperation(api)
+	s.registerDoorOperation(api)
 	s.registerAgentToolsOperation(api)
 	s.registerConnectOperation(api)
 	s.registerLiveOperation(api)

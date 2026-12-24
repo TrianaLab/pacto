@@ -115,6 +115,11 @@ var kindGroups = []group{
 	{"observe", []string{"observe", "operational-graph"}},
 	{"runtime-conformance", []string{"runtime-conformance"}},
 	{"delivery-idp-flux", []string{"delivery-idp-flux"}},
+	// pacto bootstrap installs the solo profile on a cluster of its own.
+	{"bootstrap-generic", []string{"bootstrap-generic"}},
+	// solo-graduate runs two clusters of its own: the solo install and the
+	// one its exported chart graduates to.
+	{"solo-graduate", []string{"solo-graduate"}},
 }
 
 // maxGroup is how many scenario steps a ci-e2e-kind job has.
@@ -122,10 +127,11 @@ const maxGroup = 4
 
 // ownJobs are scenarios a job of their own runs (the legs of
 // ci-e2e-kind-delivery, which runs them all when one is selected);
-// delivery-demo has its own workflow and never enters the map.
+// delivery-demo and solo-fit have their own workflows and never enter the
+// map.
 var (
 	ownJobs     = []string{"delivery-core", "delivery-health", "delivery-publish", "delivery-identity", "delivery-records", "delivery-ladder", "delivery-registrytags"}
-	notInMap    = []string{"delivery-demo"}
+	notInMap    = []string{"delivery-demo", "solo-fit"}
 	kindIgnore  = []string{"pkg/dashboard/frontend/**", "pkg/dashboard/ui/**", "**/*_test.go", "**/testdata/**", "**/*.md", "docs/**"}
 	kindShared  = []string{"Dockerfile", "integrations/kubernetes/Dockerfile", "integrations/kubernetes/charts/**", "integrations/kubernetes/config/**"}
 	dashFull    = []string{frontend + "package.json", frontend + "package-lock.json", frontend + "*.config.*", frontend + "tsconfig.json", frontend + "src/test-setup.ts"}

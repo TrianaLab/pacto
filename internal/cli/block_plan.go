@@ -725,6 +725,7 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	switch {
 	case seen.DeclarePlan != nil && seen.DeclarePlan.Service != "":
 		printDeclarePlan(w, seen.DeclarePlan)
+		printBlockNotes(w, p.Notes) // the kernel's own notes (a budget held for a person) are not the engine's
 		return
 	case seen.AcceptPlan != nil:
 		printAcceptPlan(w, seen.AcceptPlan)
@@ -751,14 +752,20 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	for _, code := range p.NeedsPerson {
 		_, _ = fmt.Fprintf(w, "needs a person: %s\n", code)
 	}
-	for _, n := range p.Notes {
-		_, _ = fmt.Fprintf(w, "  %s: %s\n", cmp.Or(n.Path, "(root)"), n.Message)
-	}
+	printBlockNotes(w, p.Notes)
 	for _, a := range p.Impact {
 		_, _ = fmt.Fprintf(w, "reaches: %s: %s\n", a.Service, a.Why)
 	}
 	if p.IntentDigest != "" {
 		_, _ = fmt.Fprintf(w, "intent: %s\n", p.IntentDigest)
+	}
+}
+
+// printBlockNotes prints each note the kernel held for a person, one line
+// each.
+func printBlockNotes(w io.Writer, notes []block.Note) {
+	for _, n := range notes {
+		_, _ = fmt.Fprintf(w, "  %s: %s\n", cmp.Or(n.Path, "(root)"), n.Message)
 	}
 }
 

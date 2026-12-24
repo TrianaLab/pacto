@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -133,6 +134,26 @@ func TestSecretsReadFromAStore(t *testing.T) {
 	}
 }
 
+// TestHelmInstalledKeepsOtherLabels: only managedBy, which Helm overwrites,
+// leaves a template's metadata; every other label stays, on an ExternalSecret
+// too (whose target template keeps the Secret's labels as they were).
+func TestHelmInstalledKeepsOtherLabels(t *testing.T) {
+	labels := func() map[string]any {
+		return map[string]any{"app.kubernetes.io/managed-by": "pacto-operator", "team": "platform"}
+	}
+	c := Render("", "", []Cluster{{Name: "edge", Objects: []map[string]any{
+		{"apiVersion": "external-secrets.io/v1", "kind": "ClusterSecretStore", "metadata": map[string]any{"name": "vault"}},
+		{"apiVersion": "v1", "kind": "Secret", "metadata": map[string]any{"namespace": "apps", "name": "api", "labels": labels()}, "data": map[string]any{"token": base64Secret}},
+		{"apiVersion": "v1", "kind": "ConfigMap", "metadata": map[string]any{"namespace": "apps", "name": "cfg", "labels": labels()}},
+	}}}, nil)
+	for _, f := range []string{"charts/edge/templates/externalsecret-external-secrets-io-apps-api.yaml", "charts/edge/templates/configmap-apps-cfg.yaml"} {
+		b, _, _ := strings.Cut(string(c.Files[f]), "spec:")
+		if !strings.Contains(b, "team: platform") || strings.Contains(b, "managed-by") {
+			t.Errorf("%s keeps the wrong labels:\n%s", f, b)
+		}
+	}
+}
+
 // TestSecretsNeverRendered asserts on every rendered file and the package.
 func TestSecretsNeverRendered(t *testing.T) {
 	c := Render("x", "2.0.0", starter(), nil)
@@ -163,6 +184,36 @@ func TestRevisionFollowsContent(t *testing.T) {
 	}
 	if !bytes.Equal(Package(a), Package(b)) {
 		t.Error("the same chart packed to different bytes")
+	}
+}
+
+// TestStripJobSelector: a Job's selector and the controller-uid and job-name
+// labels are the API server's, and a reinstall that sends them is refused.
+func TestStripJobSelector(t *testing.T) {
+	uid := map[string]any{"controller-uid": "u", "batch.kubernetes.io/controller-uid": "u", "job-name": "j", "batch.kubernetes.io/job-name": "j", "app": "starter"}
+	job := Strip(map[string]any{"kind": "Job", "metadata": map[string]any{"name": "j", "labels": maps.Clone(uid)},
+		"spec": map[string]any{"selector": map[string]any{"matchLabels": map[string]any{"controller-uid": "u"}},
+			"template": map[string]any{"metadata": map[string]any{"labels": maps.Clone(uid)}}}})
+	spec := job["spec"].(map[string]any)
+	want := map[string]any{"app": "starter"}
+	if _, ok := spec["selector"]; ok || !reflect.DeepEqual(job["metadata"].(map[string]any)["labels"], want) ||
+		!reflect.DeepEqual(spec["template"].(map[string]any)["metadata"].(map[string]any)["labels"], want) {
+		t.Fatalf("job %v", job)
+	}
+	manual := Strip(map[string]any{"kind": "Job", "spec": map[string]any{"manualSelector": true, "selector": "kept"}})
+	if manual["spec"].(map[string]any)["selector"] != "kept" {
+		t.Errorf("a manual selector is the author's: %v", manual)
+	}
+}
+
+// TestStripAggregatedRules: the aggregation controller fills the rules of a
+// ClusterRole with an aggregationRule from the cluster's other roles, so
+// they are the cluster's; a plain ClusterRole keeps its own.
+func TestStripAggregatedRules(t *testing.T) {
+	agg := Strip(map[string]any{"kind": "ClusterRole", "aggregationRule": map[string]any{}, "rules": []any{"filled"}})
+	plain := Strip(map[string]any{"kind": "ClusterRole", "rules": []any{"own"}})
+	if _, ok := agg["rules"]; ok || plain["rules"] == nil {
+		t.Errorf("aggregated %v plain %v", agg, plain)
 	}
 }
 

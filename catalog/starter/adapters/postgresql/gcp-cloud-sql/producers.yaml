@@ -1,0 +1,38 @@
+# How the gcpCloudSql adapter implements the postgresql interface: the
+# package that installs its Compositions (and the GCP SQL provider), the
+# interface's composite kind it writes, the Composition each class picks
+# and what it composes. Core fields land at spec.<field>, extensions at
+# spec.extensions.gcpCloudSql. It composes the connection Secret
+# <name>-app.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/postgresql-gcp-cloud-sql:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
+classes:
+  small: postgresql-gcp-cloud-sql-small
+  medium: postgresql-gcp-cloud-sql-medium
+  large: postgresql-gcp-cloud-sql-large
+creates:
+  - {group: sql.gcp.m.upbound.io, kind: DatabaseInstance}
+  - {group: sql.gcp.m.upbound.io, kind: Database}
+  - {group: sql.gcp.m.upbound.io, kind: User}
+outputs:
+  keys: [uri, host, port, dbname, user, password]
+  # The connection Secret every class writes; a consumer's workload reads
+  # it (Pacto wires it as a connection).
+  secret: "{name}-app"
+  # Cloud SQL answers on a private address of the binding's network, so a
+  # default-deny environment allows the port to any destination
+  # (EgressUnenforceable) until the endpoint names a cidr.
+  endpoint: {port: 5432, protocol: TCP}
+# Class small runs on db-f1-micro at 0.0105 USD an hour, 730 hours a month
+# (https://cloud.google.com/sql/pricing, read 2026-12-20). That is the
+# instance alone: storage and backups bill on top. Cloud SQL has no free
+# tier. The medium and large tiers are custom machine types whose price the
+# page does not show per tier, so those classes carry no price and every
+# claim of them counts as unknown cost.
+cost:
+  classes:
+    small:
+      monthly: 7.67
+      currency: USD
+    medium: {}
+    large: {}

@@ -1,0 +1,100 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: Cache
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: tf.m.upbound.io/v1beta1
+              kind: Workspace
+              name: fixture
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: workspace'
+          reason: Creating
+          status: "False"
+          type: Ready
+    host: ""
+    passwordSecretName: fixture-valkey-auth
+    port: 6379
+---
+apiVersion: tf.m.upbound.io/v1beta1
+kind: Workspace
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: workspace
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Cache
+          name: fixture
+          uid: 9c7fbcd9-3709-5964-bd1f-1dfb9379d6ea
+spec:
+    forProvider:
+        module: |
+            terraform {
+              required_providers {
+                upstash = {
+                  source  = "upstash/upstash"
+                  version = "2.1.0"
+                }
+              }
+            }
+            provider "upstash" {
+              email   = trimspace(file("upstash-email"))
+              api_key = trimspace(file("upstash-api-key"))
+            }
+            variable "database" {
+              type = string
+            }
+            variable "primary_region" {
+              type = string
+            }
+            variable "eviction" {
+              type = bool
+            }
+            resource "upstash_redis_database" "this" {
+              database_name  = var.database
+              region         = "global"
+              primary_region = var.primary_region
+              tls            = true
+              eviction       = var.eviction
+              auto_scale     = false
+            }
+            output "host" {
+              value = upstash_redis_database.this.endpoint
+            }
+            output "port" {
+              value = tostring(upstash_redis_database.this.port)
+            }
+            output "password" {
+              value     = upstash_redis_database.this.password
+              sensitive = true
+            }
+        source: Inline
+        vars:
+            - key: database
+              value: fixture-fixture
+            - key: primary_region
+              value: eu-west-1
+            - key: eviction
+              value: "false"
+    writeConnectionSecretToRef:
+        name: fixture-valkey-auth

@@ -301,7 +301,7 @@ pacto block get <oci://repo:version@digest | kind/name> [flags]
   -o, --output string       output: text or json; with --detail schema or install also yaml (default "text")
       --path string         with --detail schema, the field to explain and the fields under it
       --registry string     the registry whose organization index a kind/name is looked up in, as host/path
-      --setup string        print the block's setup steps for this provider (aws, azure, gcp, generic)
+      --setup string        print the block's setup steps for this provider (aws, azure, cloudflare, gcp, generic, hetzner, oracle)
 ```
 
 ### `pacto block list`
@@ -953,6 +953,71 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --variables string                    with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
       --version string                      the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
       --withdraw-vulnerability string       with no start, withdraw the exception the newest published version holds for this vulnerability, for --reason: the newest record wins
+```
+
+---
+
+## `pacto bootstrap`
+
+Takes you from nothing to a Pacto installation. A target is where the
+installation runs (generic is a Linux host you already have, or your current
+kube context). The steps come from a signed recipe block in the catalog,
+which runs each provider's own command line tool: Pacto holds no provider
+code.
+
+With no target, answers "I have nothing yet": for each place to run (laptop,
+free-cloud or credits, or the one --where names) under a monthly --budget in
+USD (0 when left out), the rung, the recipe, the monthly estimate, the risks
+and the one command to start with. An unknown cost is a cost, so a target
+whose estimate passes the budget, or is unknown, is left out. With a target and
+--plan, writes the plan (JSON) and runs nothing: an agent stops here. --apply
+prints the plan, verifies the recipe again, and asks "Create these resources?
+[y/N]" at a terminal before it runs a step; with no terminal it is refused
+(ExecuteNeedsStdio), so only a person creates resources. A step that fails
+stops the run, names the steps already done and the --from that resumes it.
+
+Secrets are never inputs: a recipe reads them from the environment when it
+runs.
+
+```
+pacto bootstrap [target] [flags]
+```
+
+**Examples:**
+
+```
+  # Where can Pacto run for 0 USD a month, and what are the risks?
+  pacto bootstrap
+
+  # The ways in on cloud credits, up to 50 USD a month
+  pacto bootstrap --where credits --budget 50
+
+  # Plan an installation on a Linux host you already have
+  pacto bootstrap generic --input domain=pacto.example.com --plan plan.json
+
+  # Review the plan and run it
+  pacto bootstrap --apply plan.json
+
+  # Resume a run that stopped at step 4
+  pacto bootstrap --apply plan.json --from 4
+```
+
+**Flags:**
+
+```
+      --apply string             run the plan in this file, once you confirm at a terminal
+      --budget float             with no target, the monthly budget in USD the ways in must fit
+      --from int                 with --apply, the step to start from, to resume a run that stopped (default 1)
+  -h, --help[=true|false]        help for bootstrap
+      --input stringArray        a recipe input, as name=value (repeatable)
+  -o, --output string            output: text or json (default "text")
+      --plan string              write the plan to this file (JSON) and exit; nothing runs
+      --recipe string            the recipe block, as <repository>:<version>@sha256:... (default: the starter catalog's pacto-k3s adapter at this version)
+      --trust-issuer string      the OIDC issuer of --trust-publisher (default GitHub Actions)
+      --trust-key string         a PEM public key or trust config the recipe is signed with, in place of the Pacto release workflow
+      --trust-publisher string   a keyless identity the recipe is signed by (default the Pacto release workflow)
+      --trusted-root string      Sigstore trusted root JSON the recipe's keyless signature is verified with (default: public-good Sigstore)
+      --where string             with no target, where you want to run: laptop, free-cloud or credits (default: each one)
 ```
 
 ---
@@ -2391,7 +2456,7 @@ pacto export backstage [flags]
 
 ### `pacto export helm`
 
-Read what Pacto installed and governs on the hub (the current kubeconfig context) and on each member named with --context, and write it as one umbrella Helm chart with one subchart per cluster. Pacto lists objects only through its ownership labels: app.kubernetes.io/managed-by pacto, pacto-operator or pacto-delivery-recorder, the pacto-operator chart's own labels, app.kubernetes.io/part-of pacto and delivery.pacto.trianalab.io/managed-by pacto. It leaves out runtime state its controllers write again and objects a controller owns, and strips status, uid, resourceVersion, managedFields, generation, creationTimestamp, generateName and owner references. Secret values are never exported: where the cluster holds an External Secrets store of Pacto's, a Secret becomes an ExternalSecret reading a store path; otherwise each key becomes a required value the installer supplies. The objects keep their ownership labels, so a Pacto that comes up against a cluster installed from the chart adopts them.
+Read what Pacto installed and governs on the hub (the current kubeconfig context) and on each member named with --context, and write it as one umbrella Helm chart with one subchart per cluster. Pacto lists objects only through its ownership labels: app.kubernetes.io/managed-by pacto, pacto-operator or pacto-delivery-recorder, the pacto-operator chart's own labels, app.kubernetes.io/part-of pacto and delivery.pacto.trianalab.io/managed-by pacto. It leaves out runtime state its controllers write again and objects a controller owns, and strips status, uid, resourceVersion, managedFields, generation, creationTimestamp, generateName and owner references. Secret values are never exported: where the cluster holds an External Secrets store of Pacto's, a Secret becomes an ExternalSecret reading a store path; otherwise each key becomes a required value the installer supplies. The objects keep their ownership labels, so a Pacto that comes up against a cluster installed from the chart adopts them; only app.kubernetes.io/managed-by is left to Helm, which sets it on everything it installs.
 
 The chart is versioned by the installation revision, a digest of what it holds, unless --version names one. It also reads the hub's approved members, through the operator detection the hub holds or the registry --registry or --detected names, and reaches each through the kubeconfig context that reaches it. Without --push it writes a folder; --push pushes it as an OCI Helm chart, signs it with --sign-key, or keyless with a fresh login in your browser under the hub's approver signer when no key is named, and attaches one audit record per chart digest naming everyone who exported it. A kind Pacto writes that you may not list and get in a namespace where Pacto's objects live refuses with ExportNeedsPerson; a person whose namespaced Roles cover those namespaces is not refused. A cluster-scoped kind Pacto writes that you may not list also refuses with ExportNeedsPerson, since the chart could not reinstall it, unless --allow-partial, which names it in NOTES.txt. A cluster that cannot be read, or an approved member no context reaches, refuses with ExportClusterUnreachable unless --allow-partial, which lists it in the chart's NOTES.txt.
 
@@ -3205,8 +3270,10 @@ it stopped while listing workloads prints the command that resumes with
 --continue. Drafts are only
 written, never published, and a draft that is not valid fails the command.
 
-With --from the service is created from a golden path: an oci:// reference or
-a directory whose contract declares service.template. The path's contract is
+With --from the service is created from a golden path: an oci:// reference,
+a directory whose contract declares service.template, or the name of a
+starter catalog golden path (http-postgres) that names no folder here, read
+from the starter catalog at this version. The path's contract is
 copied with its identity reset: the name, version 0.1.0, --owner (required)
 and --domain, with --values and --set applied over any field and
 service.origin recording the path it came from. A path read from a registry
@@ -3267,7 +3334,7 @@ pacto init [dir...] [flags]
       --domain string                      business domain, such as payments
       --external-catalog string            organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST; a tag is refused (also PACTO_EXTERNAL_CATALOG)
       --fleet strings                      folders of other services' contracts to find the services that use this one
-      --from string                        a golden path to create the service from: an oci:// reference or a directory
+      --from string                        a golden path to create the service from: an oci:// reference, a directory or a starter catalog golden path's name, such as http-postgres
   -h, --help[=true|false]                  help for init
       --insecure-registry[=true|false]     with --delivery: the registry speaks plain HTTP, so the next steps say how the Pacto resource reads its contract over plain HTTP (a local registry only)
       --language string                    with --from: the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists (default: its only one)

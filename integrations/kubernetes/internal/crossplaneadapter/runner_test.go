@@ -399,6 +399,21 @@ func TestRunnerAppliesVerifiedIntent(t *testing.T) {
 	}
 }
 
+// TestRunnerAdmitsAPersonsIntentPastTheBudget: under mode warn a person's
+// approval confirmed the estimate, so the adapter applies their intent.
+func TestRunnerAdmitsAPersonsIntentPastTheBudget(t *testing.T) {
+	e := newAdapterEnv(t)
+	zero := 0.0
+	e.runner.Budget = block.Budget{Monthly: &zero, Currency: "USD", Mode: block.BudgetWarn}
+	p := intent(1, delivery.ProvisionCreate, values(20))
+	p.RequestedBy = &delivery.PublisherIdentity{Issuer: "https://issuer.example", Subject: "alice@example.com", Class: delivery.ClassHuman}
+	e.push(e.key, p)
+	e.tick()
+	if e.object() == nil {
+		t.Fatalf("a person's confirmed intent was not applied: %v", e.logs)
+	}
+}
+
 // TestRunnerWritesAClusterScopedXR: for a Cluster XRD the adapter creates,
 // updates, reports, finds gone and deletes the cluster-scoped XR named for
 // the change's namespace and name, and its reports name it with no
@@ -951,6 +966,13 @@ func TestRunnerChangesItCannotApply(t *testing.T) {
 				b.FS.(fstest.MapFS)["values.yaml"] = &fstest.MapFile{Data: []byte("accessKeyId: AKIA" + "Q3EGRTN5" + "UVWXYZ23\n")}
 				return b, nil
 			}
+		},
+		// An agent's intent past the installation's 0 USD ceiling, on an
+		// offering whose producers declare no cost (an unknown cost).
+		"BudgetExceeded": func(e *adapterEnv, p *delivery.ProvisionIntent) {
+			zero := 0.0
+			e.runner.Budget = block.Budget{Monthly: &zero, Currency: "USD", Mode: block.BudgetWarn}
+			p.RequestedBy = &delivery.PublisherIdentity{Issuer: "https://issuer.example", Subject: "agent@example.com", Class: delivery.ClassAgent}
 		},
 		"lacks the label pacto.trianalab.io/block-version": func(e *adapterEnv, _ *delivery.ProvisionIntent) {
 			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) {

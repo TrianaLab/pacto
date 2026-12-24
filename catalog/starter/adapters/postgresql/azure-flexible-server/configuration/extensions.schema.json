@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PostgreSQL on Azure Database for PostgreSQL flexible server",
+  "description": "The azureFlexibleServer extensions. A consumer may set skuName, which only works where the azureFlexibleServer adapter is bound; unset, the class gives it. The offering's binding sets the location, the resource group, the delegated subnet and the private DNS zone.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "skuName": {
+      "type": "string",
+      "description": "The SKU of the server as tier and size, such as GP_Standard_D8ds_v5. The class gives B_Standard_B1ms, GP_Standard_D2ds_v5 or GP_Standard_D4ds_v5. A Burstable (B_) SKU runs no standby.",
+      "pattern": "^(B|GP|MO)_Standard_[A-Za-z0-9_]+$",
+      "maxLength": 40,
+      "x-pacto-tier": "tunable"
+    },
+    "location": {
+      "type": "string",
+      "description": "The Azure region the server runs in, such as westeurope.",
+      "pattern": "^[a-z][a-z0-9]+$",
+      "maxLength": 32,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "resourceGroup": {
+      "type": "string",
+      "description": "The resource group the server lands in.",
+      "pattern": "^[-\\w.()]+$",
+      "maxLength": 90,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "delegatedSubnetId": {
+      "type": "string",
+      "description": "The ID of the subnet delegated to Microsoft.DBforPostgreSQL/flexibleServers the server takes its private address in.",
+      "pattern": "^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft\\.Network/virtualNetworks/[^/]+/subnets/[^/]+$",
+      "maxLength": 400,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "privateDnsZoneId": {
+      "type": "string",
+      "description": "The ID of the private DNS zone, ending in .postgres.database.azure.com, that resolves the server inside the network.",
+      "pattern": "^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft\\.Network/privateDnsZones/[^/]+\\.postgres\\.database\\.azure\\.com$",
+      "maxLength": 400,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    }
+  }
+}

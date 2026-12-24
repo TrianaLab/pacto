@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -810,5 +811,54 @@ func TestFlowParityNothingPending(t *testing.T) {
 	}
 	for _, o := range owed {
 		t.Error(o)
+	}
+}
+
+// TestRecommendSameAnswerOnCLIMCPAndAPI (C.1 door): "I have nothing yet"
+// answers the same on pacto bootstrap, on pacto_capabilities of a server
+// that reaches no installation and on GET /api/door, all from door.Answers.
+// pacto_capabilities takes no input, so it answers the default (every
+// Where, a 0 USD budget) and the other rows compare the CLI and the route.
+func TestRecommendSameAnswerOnCLIMCPAndAPI(t *testing.T) {
+	d := defaultDeps()
+	d.bootstrapRecipe = func(*app.Service, context.Context, string) (block.Block, error) { return pactoK3s(t), nil }
+	svc := app.NewService(nil, nil)
+	api := dashboard.NewServer(dashboard.Options{Recipes: doorRecipes(svc, d)}).APIHandler()
+	cmd := newMCPCommand(svc, "v", d)
+	cmd.SetContext(context.Background())
+	cmd.SetErr(io.Discard)
+	server, err := buildMCPServer(cmd, svc, "v", nil, d)
+	expect(t, err == nil, "server: %v", err)
+	res, err := sessionOn(t, server).CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_capabilities"})
+	expect(t, err == nil && !res.IsError, "mcp: %v", err)
+	var caps struct {
+		Door json.RawMessage `json:"door"`
+	}
+	expect(t, json.Unmarshal([]byte(res.Content[0].(*mcpsdk.TextContent).Text), &caps) == nil && len(caps.Door) > 0, "pacto_capabilities has no door")
+	for _, tc := range []struct {
+		name, where, budget string
+		code                refusal.Code
+	}{{"default", "", "", ""}, {"free cloud under 20 USD", "free-cloud", "20", ""}, {"nowhere", "moon", "", refusal.ArgumentInvalid}} {
+		args, query := []string{"bootstrap", "-o", "json"}, "/api/door?where="+tc.where+"&budget="+tc.budget
+		if tc.where != "" {
+			args = append(args, "--where", tc.where)
+		}
+		if tc.budget != "" {
+			args = append(args, "--budget", tc.budget)
+		}
+		root := newRootCommand(svc, VersionInfo{Version: "test"}, d)
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(&bytes.Buffer{})
+		err := Execute(t.Context(), root, args)
+		cli := cliOutcome(t, "cli", out.String(), err)
+		rec := httptest.NewRecorder()
+		api.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, query, nil))
+		mcp := cli
+		if tc.name == "default" {
+			mcp = flowOutcome{Answer: flowNormalise(t, "mcp", string(caps.Door), nil)}
+		}
+		sameFlow(t, tc.name, cli, mcp, routeOutcome(t, "route", rec))
+		expect(t, cli.Code == string(tc.code), "%s: answered %s, want %q", tc.name, cli, tc.code)
 	}
 }

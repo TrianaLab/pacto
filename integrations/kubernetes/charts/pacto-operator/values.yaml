@@ -344,6 +344,15 @@ blocks:
   # list. At most 16.
   helmRepositories: []
 
+# -- The installation's monthly ceiling, read by the planner with every claim
+# it holds: `{monthly, currency, mode}`. `monthly` is a number of at least 0
+# (unset: no ceiling); `currency` an ISO 4217 code (default `USD`); `mode`
+# `warn` (default: a person sees the estimate and confirms) or `refuse`. An
+# agent is always refused past the ceiling, and an unknown cost counts as
+# past it. Rendered into the ConfigMap `<fullname>-blocks`. Only a person
+# changes it.
+budget: {}
+
 sources:
   # -- Hosts a data source URL may name (Argo CD, Grafana, OpenCost, Backstage,
   # a Terraform state backend, a child Pacto installation): a host or

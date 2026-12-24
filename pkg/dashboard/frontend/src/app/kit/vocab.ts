@@ -125,14 +125,14 @@ export const BANNED: readonly (readonly [rule: string, re: RegExp])[] = [
 export const GATE_ID = /(?<![\w.\/-])pacto\.(?!(?:ya?ml|lock|json|run)\b)([a-z][a-zA-Z]*)\b(?!\.[a-z])/;
 // The pacto commands a CLI line starts with (docs/cli-reference.md, vocab.test.ts keeps them in step): the cli rule
 // matches 'pacto <command>', so an entity named pacto (the starter catalog's Pacto offering) followed by a word is no CLI.
-export const PACTO_COMMANDS = ['agent', 'block', 'ci', 'cluster', 'completion', 'dashboard', 'delivery', 'diff', 'doc', 'evidence', 'explain', 'export', 'fleet', 'generate', 'graph',
+export const PACTO_COMMANDS = ['agent', 'block', 'bootstrap', 'ci', 'cluster', 'completion', 'dashboard', 'delivery', 'diff', 'doc', 'evidence', 'explain', 'export', 'fleet', 'generate', 'graph',
   'impact', 'init', 'key', 'lock', 'login', 'logout', 'mcp', 'migrate', 'otel', 'pack', 'publish', 'pull', 'push', 'run', 'skills', 'stats', 'update', 'validate', 'version'];
 // Machine strings: allowed only inside { } Code or a Details fold.
 export const MACHINE: readonly (readonly [rule: string, re: RegExp])[] = [
   ['digest', /sha256:/],
   ['service-account', /system:serviceaccount:/],
   // a literal (PACTO_COMMANDS, vocab.test.ts checks they agree), so the list never ships in the first load
-  ['cli', /\bpacto (?:agent|block|ci|cluster|completion|dashboard|delivery|diff|doc|evidence|explain|export|fleet|generate|graph|impact|init|key|lock|login|logout|mcp|migrate|otel|pack|publish|pull|push|run|skills|stats|update|validate|version)\b/],
+  ['cli', /\bpacto (?:agent|block|bootstrap|ci|cluster|completion|dashboard|delivery|diff|doc|evidence|explain|export|fleet|generate|graph|impact|init|key|lock|login|logout|mcp|migrate|otel|pack|publish|pull|push|run|skills|stats|update|validate|version)\b/],
   ['tool', /\bpacto_[a-z_]+/],
   ['code', /\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b/],
   ['gate-id', GATE_ID],

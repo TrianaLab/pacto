@@ -1,0 +1,152 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: PostgreSQL
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: sql.gcp.m.upbound.io/v1beta1
+              kind: DatabaseInstance
+              name: fixture
+            - apiVersion: sql.gcp.m.upbound.io/v1beta1
+              kind: Database
+              name: fixture-app
+            - apiVersion: sql.gcp.m.upbound.io/v1beta1
+              kind: User
+              name: fixture-app
+            - apiVersion: v1
+              kind: Secret
+              name: fixture-app
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: database, instance, and user'
+          reason: Creating
+          status: "False"
+          type: Ready
+    secretName: fixture-app
+---
+apiVersion: sql.gcp.m.upbound.io/v1beta1
+kind: Database
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: database
+        crossplane.io/external-name: app
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-app
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: PostgreSQL
+          name: fixture
+          uid: 65aa7178-049c-5f51-af13-0f3a9e2329f5
+spec:
+    forProvider:
+        instanceRef:
+            name: fixture
+---
+apiVersion: sql.gcp.m.upbound.io/v1beta1
+kind: DatabaseInstance
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: instance
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: PostgreSQL
+          name: fixture
+          uid: 65aa7178-049c-5f51-af13-0f3a9e2329f5
+spec:
+    forProvider:
+        databaseVersion: POSTGRES_16
+        deletionProtection: true
+        region: europe-west1
+        settings:
+            availabilityType: REGIONAL
+            backupConfiguration:
+                backupRetentionSettings:
+                    retainedBackups: 7
+                    retentionUnit: COUNT
+                enabled: true
+                pointInTimeRecoveryEnabled: true
+                transactionLogRetentionDays: 7
+            deletionProtectionEnabled: true
+            diskSize: 10
+            diskType: PD_SSD
+            edition: ENTERPRISE
+            ipConfiguration:
+                ipv4Enabled: false
+                privateNetwork: projects/conformance-project/global/networks/data
+            retainBackupsOnDelete: true
+            tier: db-custom-4-15360
+---
+apiVersion: v1
+data:
+    dbname: <generated>
+    host: <generated>
+    password: <generated>
+    port: <generated>
+    uri: <generated>
+    user: <generated>
+kind: Secret
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: secret
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-app
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: PostgreSQL
+          name: fixture
+          uid: 65aa7178-049c-5f51-af13-0f3a9e2329f5
+---
+apiVersion: sql.gcp.m.upbound.io/v1beta1
+kind: User
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: user
+        crossplane.io/external-name: app
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-app
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: PostgreSQL
+          name: fixture
+          uid: 65aa7178-049c-5f51-af13-0f3a9e2329f5
+spec:
+    forProvider:
+        instanceRef:
+            name: fixture
+        passwordSecretRef:
+            key: password
+            name: fixture-app

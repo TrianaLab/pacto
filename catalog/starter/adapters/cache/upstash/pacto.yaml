@@ -1,0 +1,52 @@
+# The upstash adapter of the cache interface: an Upstash Redis database,
+# created through the Crossplane Terraform provider with Upstash's own
+# Terraform provider. It honours the interface's outputs and state; it
+# cannot honour memoryMiB, replicas or persistence, which the Upstash plan
+# fixes, and evictionPolicy only as on (any evicting policy) or off
+# (noeviction). The offering's binding sets the primary region (a
+# platform-owned extension).
+pactoVersion: "2.6"
+service:
+  name: cache-upstash
+  version: 1.0.0
+  summary: Redis-protocol caches on Upstash, outside the cluster and inside its free monthly allowance
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/cache:1.1.0
+    adapter: upstash
+state:
+  type: stateful
+  persistence:
+    scope: shared
+    durability: ephemeral
+  dataCriticality: low
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false
+dependencies:
+  # Set up once per installation: docs/setup/generic.md, then the
+  # setup-upstash-account readiness claim checks it.
+  - name: upstash-account
+    external: true
+    required: true
+    version: any
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 90
+      description: What the adapter creates in the Upstash account, the key the provider uses, the TLS a client needs and the free allowance a database draws from
+    - id: setup-upstash-account
+      type: document
+      category: infrastructure
+      status: not-done
+      evidence: docs/setup/generic.md
+      weight: 10
+      description: The Terraform provider holds the Upstash API key and the binding names the primary region; the check at the end of the setup steps passes

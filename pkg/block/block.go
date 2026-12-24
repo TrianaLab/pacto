@@ -221,6 +221,9 @@ type Trust struct {
 	// signatures by a publisher or a catalog: a classical key or a keyless
 	// identity is refused with PostQuantumSignatureRequired.
 	RequirePostQuantum bool `json:"requirePostQuantum,omitempty" yaml:"requirePostQuantum,omitempty"`
+	// Budget (the chart's budget values) is the installation's monthly
+	// ceiling, read by the planner. Unset is no ceiling.
+	Budget Budget `json:"budget,omitzero" yaml:"budget,omitempty"`
 }
 
 // Provenance is who published a block and where it came from. Signer is
@@ -285,6 +288,10 @@ type Facts struct {
 	// FQDNEgress says the cluster's CNI enforces FQDN egress policies, so
 	// an external dependency with no cidrs is that policy's to allow.
 	FQDNEgress bool
+	// Claims are the offering instances the installation holds, with what
+	// each costs; nil when unread, which the budget rule counts as an
+	// unknown cost.
+	Claims []Claim
 }
 
 // InstalledProducer is one package a member's inventory reports installed,

@@ -114,6 +114,38 @@ func (t *Trust) PrivateHelmAddrs() []string {
 	return out
 }
 
+// Budget is the installation's monthly ceiling (the chart's budget values):
+// Monthly nil is no ceiling. With a ceiling, Currency defaults to USD and
+// Mode to warn (a person confirms a plan past it; refuse holds it for
+// everyone). Only a person changes it.
+type Budget struct {
+	Monthly  *float64 `json:"monthly,omitempty" yaml:"monthly,omitempty"`
+	Currency string   `json:"currency,omitempty" yaml:"currency,omitempty"`
+	Mode     string   `json:"mode,omitempty" yaml:"mode,omitempty"`
+}
+
+// The budget modes.
+const (
+	BudgetWarn   = "warn"
+	BudgetRefuse = "refuse"
+)
+
+func (b Budget) validate() error {
+	switch {
+	case b.Monthly != nil && !(*b.Monthly >= 0): // !(>=) also refuses NaN
+		return fmt.Errorf("budget: monthly %v is not a number of at least 0", *b.Monthly)
+	case b.Currency != "" && !isCurrency(b.Currency):
+		return fmt.Errorf("budget: currency %q is not an ISO 4217 code such as USD", b.Currency)
+	case b.Mode != "" && b.Mode != BudgetWarn && b.Mode != BudgetRefuse:
+		return fmt.Errorf("budget: mode %q is not warn or refuse", b.Mode)
+	}
+	return nil
+}
+
+func isCurrency(s string) bool {
+	return len(s) == 3 && !strings.ContainsFunc(s, func(r rune) bool { return r < 'A' || r > 'Z' })
+}
+
 // ParseTrust reads a trust list (the chart's blocks values, the operator's
 // blocks.yaml, --trust-file): strict, so an unknown key is refused, and
 // bounded. An empty document is an empty list, which trusts nobody.
@@ -126,6 +158,10 @@ func ParseTrust(raw []byte) (Trust, error) {
 	}
 	if err := t.Validate(); err != nil {
 		return Trust{}, err
+	}
+	if t.Budget.Monthly != nil {
+		t.Budget.Currency = cmp.Or(t.Budget.Currency, "USD")
+		t.Budget.Mode = cmp.Or(t.Budget.Mode, BudgetWarn)
 	}
 	return t, nil
 }
@@ -148,6 +184,9 @@ func (t Trust) Validate() error {
 		if _, err := h.addr(); err != nil {
 			return fmt.Errorf("trust list: helmRepositories[%d]: %w", i, err)
 		}
+	}
+	if err := t.Budget.validate(); err != nil {
+		return fmt.Errorf("trust list: %w", err)
 	}
 	if err := t.Sources.validate(); err != nil {
 		return fmt.Errorf("trust list: %w", err)

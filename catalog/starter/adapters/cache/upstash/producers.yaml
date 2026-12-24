@@ -1,0 +1,35 @@
+# How the upstash adapter implements the cache interface: the package that
+# installs its Composition (and the Crossplane Terraform provider), the
+# interface's composite kind it writes, the Composition every provision
+# picks (the interface has no class, so default) and what it composes.
+# Core fields land at spec.<field>, extensions at spec.extensions.upstash.
+# The Terraform workspace writes the connection Secret from its outputs,
+# under the name every cache adapter's Secret has, <name>-valkey-auth.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/cache-upstash:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Cache}
+classes:
+  default: cache-upstash
+creates:
+  - {group: tf.m.upbound.io, kind: Workspace}
+outputs:
+  keys: [host, port, password]
+  secret: "{name}-valkey-auth"
+  # Upstash answers outside the cluster, so a default-deny environment
+  # allows the port to any destination (EgressUnenforceable).
+  endpoint: {port: 6379, protocol: TCP}
+# A free Upstash account holds one database with 500,000 commands a month
+# (https://upstash.com/pricing/redis, read 2026-12-20). One database is
+# priced as the whole allowance, so a plan with a second one in the same
+# account shows it past the allowance.
+cost:
+  classes:
+    default:
+      monthly: 0
+      currency: USD
+      allowance:
+        provider: upstash
+        metric: commands
+        limit: 500000
+        uses: 500000
+        source: https://upstash.com/pricing/redis
+        checked: "2026-12-20"

@@ -138,6 +138,20 @@
           "tests/acceptance/kind/keylesssign/**"
         ]
       },
+      "bootstrap-generic": {
+        "go": [
+          "cmd/pacto",
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
+        ],
+        "paths": [
+          "cmd/pacto/**",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/bootstrap-generic.yaml"
+        ]
+      },
       "brownfield-crossplane": {
         "go": [
           "cmd/pacto",
@@ -1025,6 +1039,24 @@
           "tests/acceptance/kind/scenarios/security-attacks.yaml"
         ]
       },
+      "solo-graduate": {
+        "go": [
+          "cmd/gencatalogpack",
+          "cmd/pacto",
+          "tests/acceptance/kind/keylesssign",
+          "tests/acceptance/kind/scenario"
+        ],
+        "paths": [
+          "catalog/starter/**",
+          "cmd/gencatalogpack/**",
+          "cmd/pacto/**",
+          "release/mirror/push.sh",
+          "release/release-plan.json",
+          "release/scripts/build-release-plan.mjs",
+          "tests/acceptance/kind/keylesssign/**",
+          "tests/acceptance/kind/scenarios/solo-graduate.yaml"
+        ]
+      },
       "starter-catalog": {
         "go": [
           "cmd/gencatalogpack",
@@ -1692,6 +1724,18 @@
         "name": "delivery-idp-flux",
         "scenarios": [
           "delivery-idp-flux"
+        ]
+      },
+      {
+        "name": "bootstrap-generic",
+        "scenarios": [
+          "bootstrap-generic"
+        ]
+      },
+      {
+        "name": "solo-graduate",
+        "scenarios": [
+          "solo-graduate"
         ]
       }
     ],

@@ -125,6 +125,9 @@ type Runner struct {
 	// and digest, nil and "" when none is published, or why one is refused.
 	// nil seeds nothing.
 	Settings func(ctx context.Context, registry string) (values map[string]any, digest, why string, err error)
+	// Budget is the installation's monthly ceiling (the chart's budget
+	// values); no ceiling sets none. An agent's intent past it writes nothing.
+	Budget block.Budget
 	// EvidenceURL is the Evidence Server; empty posts nothing (D2).
 	EvidenceURL string
 	// HTTP posts reports; nil is a client with a 30s timeout.
@@ -405,6 +408,9 @@ func (r *Runner) apply(ctx context.Context, ri dynamic.ResourceInterface, existi
 		return outcome{why: err.Error()}, nil
 	}
 	if existing == nil || r.otherStream(existing, p) != "" || !appliedBy(existing, p, c) {
+		if why := r.budgetScope(p, c, sch, ad); why != "" {
+			return outcome{why: why}, nil
+		}
 		if why, err := r.write(ctx, ri, existing, p, c, sch, ad, xrds, kind); why != "" || err != nil {
 			return outcome{why: why}, err
 		}

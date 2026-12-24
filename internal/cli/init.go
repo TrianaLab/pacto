@@ -101,8 +101,10 @@ it stopped while listing workloads prints the command that resumes with
 --continue. Drafts are only
 written, never published, and a draft that is not valid fails the command.
 
-With --from the service is created from a golden path: an oci:// reference or
-a directory whose contract declares service.template. The path's contract is
+With --from the service is created from a golden path: an oci:// reference,
+a directory whose contract declares service.template, or the name of a
+starter catalog golden path (http-postgres) that names no folder here, read
+from the starter catalog at this version. The path's contract is
 copied with its identity reset: the name, version 0.1.0, --owner (required)
 and --domain, with --values and --set applied over any field and
 service.origin recording the path it came from. A path read from a registry
@@ -208,7 +210,7 @@ changes nothing.`,
 	f.IntVar(&cluster.MaxItems, "max-items", 0, "with --cluster: the most items read per kind of object; a kind cut short reads as partial (default 10000)")
 	f.DurationVar(&cluster.CallWindow, "call-window", 0, "with --cluster: how far back a call counts as a dependency (at least 1m, default 24h)")
 	f.StringVar(&cluster.Continue, "continue", "", "with --cluster: resume the read where a run --max-items stopped while listing workloads left off")
-	f.StringVar(&from, "from", "", "a golden path to create the service from: an oci:// reference or a directory")
+	f.StringVar(&from, "from", "", "a golden path to create the service from: an oci:// reference, a directory or a starter catalog golden path's name, such as http-postgres")
 	f.StringVar(&trust, "trust", "", "the trust config the golden path's signature is verified with: a PEM public key or a trust config file (default $PACTO_DELIVERY_TRUST)")
 	f.StringVar(&variables, "variables", "", "with --from: a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json")
 	f.StringVar(&language, "language", "", "with --from: the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists (default: its only one)")

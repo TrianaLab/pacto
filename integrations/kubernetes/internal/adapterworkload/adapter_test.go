@@ -33,6 +33,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/delivery"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/evidence"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/installkey"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/detect"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -75,6 +76,28 @@ func adapterDeployed(r *rig) bool {
 func TestAdapterFilesMatchTheRecorder(t *testing.T) {
 	if delivery.ProvisionSignerFile != crossplaneadapter.SignerFile || delivery.ProvisionRecordTrustFile != crossplaneadapter.RecordTrustFile {
 		t.Fatal("the recorder publishes files the adapter does not read")
+	}
+}
+
+// TestAdapterCarriesTheBudget: the installation's budget reaches the
+// adapter, which refuses an agent's intent past it; none sets no flag.
+func TestAdapterCarriesTheBudget(t *testing.T) {
+	r := adapterReconciler(interceptor.Funcs{})
+	if err := r.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if args := get(t, r, "pacto-crossplane-adapter", &appsv1.Deployment{}).Spec.Template.Spec.Containers[0].Args; slices.ContainsFunc(args,
+		func(a string) bool { return strings.HasPrefix(a, "--budget=") }) {
+		t.Errorf("no ceiling passed --budget: %v", args)
+	}
+	zero := 0.0
+	r.Adapter.Budget = block.Budget{Monthly: &zero, Currency: "USD", Mode: block.BudgetWarn}
+	if err := r.Sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	args := get(t, r, "pacto-crossplane-adapter", &appsv1.Deployment{}).Spec.Template.Spec.Containers[0].Args
+	if !slices.Contains(args, `--budget={"monthly":0,"currency":"USD","mode":"warn"}`) {
+		t.Errorf("args = %v", args)
 	}
 }
 

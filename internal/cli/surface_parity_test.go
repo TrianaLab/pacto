@@ -539,6 +539,9 @@ func authoringRows() []surfaceRow {
 			{"", "pacto_schema.path", "", "the CLI has no schema command; the JSON Schema is published with the docs, whole"},
 			{"", "pacto_capabilities", "GET /api/capabilities", "the CLI is the local user with every command; MCP and the dashboard report what they serve"},
 			{"", "", "GET /api/agent-tools", "covered by pacto_capabilities: the dashboard reads which tools this version registers, an agent reads them from tools/list and pacto_capabilities"},
+			{"", "", "GET /api/door", "covered by pacto_capabilities: its door, on a server that reaches no installation, and pacto bootstrap with no target give the same door.Answers"},
+			{"", "", "GET /api/door?where", "covered by pacto_capabilities: it takes no input and answers every Where; pacto bootstrap --where picks one"},
+			{"", "", "GET /api/door?budget", "covered by pacto_capabilities: it takes no input and answers a fresh installation's 0 USD budget; pacto bootstrap --budget sets another"},
 		},
 		alike("validate", "", "", "checks of pacto validate that pacto_check runs through its suggestions; the dashboard validates nothing", "closure", "readiness", "set", "values"),
 		alike("validate", "", "", whyProfile, "profile"),
@@ -998,6 +1001,7 @@ const whyInstall = "person only: a person installs members; an agent reads candi
 // the reason. Every other command has rows in surfaceRows, so a new command
 // forces a choice: map it, or add it here with a reason.
 var excludedFromSurfaces = map[string]string{
+	"bootstrap":                "runs a signed recipe's commands on this machine, which only a person confirms at a terminal; an agent writes the plan with --plan and hands it over",
 	"block starter":            "the operator's own install-time Job, signed with the installation key; people and agents copy a catalog with pacto block plan --start catalog, which every surface maps",
 	"agent":                    "a long-running host daemon that reports what runs on its node; the other surfaces read what it reports",
 	"delivery targets publish": "signs with a local key and pushes a target snapshot, a pipeline step the other surfaces never take",

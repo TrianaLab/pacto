@@ -19,7 +19,7 @@ import (
 // leaves out (each subchart's values.secrets: {NS/NAME: [KEY, ...]}) from
 // the cluster, writes them to supplied as the values file a reinstall
 // passes, and claims no rendered file of the chart holds any of them (a
-// value of 8 bytes or more, base64 or plain).
+// value of 8 bytes or more, base64 or plain, that is no public material).
 //
 //	exportSecrets: {chart: ${WORK}/first, supplied: ${WORK}/supplied.yaml}
 type exportSecretsStep struct {
@@ -71,7 +71,23 @@ func (e *exportSecretsStep) Run(ctx context.Context, r *Runner, s *scope, a Acti
 
 // exportedSub is what an exported subchart's values say of its Secrets.
 type exportedSub struct {
-	Secrets map[string][]string `yaml:"secrets"`
+	Secrets map[string]secretKeys `yaml:"secrets"`
+}
+
+// secretKeys are one Secret's key names: the chart writes a map of key to an
+// empty value (chartexport), a list reads the same.
+type secretKeys []string
+
+func (k *secretKeys) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.SequenceNode {
+		return n.Decode((*[]string)(k))
+	}
+	var m map[string]any
+	if err := n.Decode(&m); err != nil {
+		return err
+	}
+	*k = sortedKeys(m)
+	return nil
 }
 
 // read reads every Secret value the subcharts name: the supplied values
@@ -98,7 +114,7 @@ func (e *exportSecretsStep) read(ctx context.Context, r *Runner, s *scope, a Act
 				plain, _ := base64.StdEncoding.DecodeString(sec.Data[k])
 				out[sub]["secrets"][ref][k] = string(plain)
 				for _, v := range []string{sec.Data[k], string(plain)} {
-					if len(v) >= 8 {
+					if len(v) >= 8 && !publicKey(k) {
 						secrets = append(secrets, v)
 					}
 				}
@@ -106,6 +122,15 @@ func (e *exportSecretsStep) read(ctx context.Context, r *Runner, s *scope, a Act
 		}
 	}
 	return out, secrets, nil
+}
+
+// publicKey says the Secret key k holds public material a rendered file may
+// carry: a CA or serving certificate (a webhook's caBundle) or a public key
+// (the installation's snapshotKey).
+// ponytail: by key name; read the value's PEM type if a Secret names a
+// private key public.
+func publicKey(k string) bool {
+	return k == "ca.crt" || k == "tls.crt" || strings.HasPrefix(k, "public.") || strings.HasSuffix(k, ".pub")
 }
 
 // filesHolding are the files under dir that hold any of values.

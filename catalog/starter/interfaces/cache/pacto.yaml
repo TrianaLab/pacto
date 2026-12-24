@@ -1,7 +1,8 @@
 # The cache interface: the common core every cache adapter honours. A
 # consumer sets the core (configuration/provisioning.schema.json) and reads
-# the outputs below on every adapter; the adapters (valkey) live under
-# adapters/cache. crossplane/xrd.yaml is the XRD the cache package installs.
+# the outputs below on every adapter; the adapters (valkey and upstash)
+# live under adapters/cache. crossplane/xrd.yaml is the XRD the cache
+# package installs.
 pactoVersion: "2.6"
 service:
   name: cache
@@ -26,6 +27,9 @@ interface:
   creates:
     - {group: source.toolkit.fluxcd.io}
     - {group: helm.toolkit.fluxcd.io}
+    # a Terraform workspace, through which an adapter creates the cache
+    # outside the cluster
+    - {group: tf.m.upbound.io, kind: Workspace}
 state:
   type: stateful
   persistence:

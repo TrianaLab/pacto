@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -44,6 +45,9 @@ var conformancePaths = map[string][]string{
 	"overlay adds a property":                                  {"overlay.properties.backups"},
 	"overlay loosens a tier":                                   {"overlay.properties.engine.x-pacto-tier"},
 	"value inside the publisher range and outside the overlay": {"values.storageGi"},
+	"over budget":                                              {"budget"},
+	"leaves the free allowance":                                {"budget"},
+	"producer declares no cost":                                {"budget"},
 }
 
 // conformanceRefs are the refs of the rows whose mistake is the ref itself.
@@ -178,6 +182,29 @@ func conformanceArgs(t *testing.T, fixture string) (map[string]any, map[string]m
 	return c.Configurations[0].Values, map[string]map[string]any{"production": env.Database}
 }
 
+// budgetFixture is a budget row's fixture: the offering's producers file
+// and the installation's budget and claims (budget.yaml); ok false for a
+// fixture with no budget.yaml.
+func budgetFixture(t *testing.T, fixture string) (producers []byte, facts block.Facts, ok bool) {
+	t.Helper()
+	dir := filepath.Join(conformanceDir, "conformance", fixture)
+	raw, err := os.ReadFile(filepath.Join(dir, "budget.yaml"))
+	if fixture == "" || err != nil {
+		return nil, block.Facts{}, false
+	}
+	var doc struct {
+		Budget block.Budget
+		Claims []block.Claim
+	}
+	if err := contract.DecodeYAML(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if producers, err = os.ReadFile(filepath.Join(dir, "producers.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	return producers, block.Facts{Read: true, Trust: &block.Trust{Budget: doc.Budget}, Claims: doc.Claims}, true
+}
+
 // answeredRefusals are the refusals a block tool answered, every one.
 func answeredRefusals(t *testing.T, res *mcpsdk.CallToolResult) []refusal.Refusal {
 	t.Helper()
@@ -214,6 +241,9 @@ func TestConformanceMCP(t *testing.T) {
 				t.Fatalf("row %q has no MCP driver: add its fields to conformancePaths, or the test that pins it to mcpElsewhere", row.Name)
 			}
 			facts, pg := conformanceFacts[row.Name], conformanceBlock(t, row.Fixture)
+			if producers, budget, ok := budgetFixture(t, row.Fixture); ok {
+				facts, pg.Files = budget, map[string][]byte{block.ProducersFile: producers}
+			}
 			ref := cmp.Or(conformanceRefs[row.Name], conformanceRef)
 			k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{}},
 				Registry: &fakeBlocks{blocks: []block.Block{pg}}, Facts: func(context.Context) block.Facts { return facts }})
@@ -247,5 +277,28 @@ func TestPlannerRefusalReachesMCP(t *testing.T) {
 		if r := structuredRefusal(t, res); !res.IsError || r == nil || r.Code != code || r.Path != "environments[staging]" {
 			t.Errorf("%s: %+v %s", code, r, contentText(res))
 		}
+	}
+}
+
+// TestBudgetEstimateTextOverMCP: pacto_block_plan refuses an agent's plan
+// past the budget with the estimate as text, the same words POST
+// /api/block/check holds for a person (pkg/dashboard TestBudgetRowsOnTheCheck),
+// and answers the estimate itself.
+func TestBudgetEstimateTextOverMCP(t *testing.T) {
+	producers, facts, _ := budgetFixture(t, "budget-over")
+	pg := conformanceBlock(t, "budget-over")
+	pg.Files = map[string][]byte{block.ProducersFile: producers}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{}},
+		Registry: &fakeBlocks{blocks: []block.Block{pg}}, Facts: func(context.Context) block.Facts { return facts }})
+	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Writes: true}}))
+	values, _ := conformanceArgs(t, "budget-over")
+	res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "block": conformanceRef, "values": values})
+	rs := answeredRefusals(t, res)
+	if len(rs) != 1 || !strings.Contains(rs[0].Message, "8 USD a month, ceiling 0; unknown: none") {
+		t.Fatalf("%+v %s", rs, contentText(res))
+	}
+	b, _ := json.Marshal(res.StructuredContent)
+	if !strings.Contains(string(b), `"estimate":{"currency":"USD","monthly":8}`) {
+		t.Fatalf("no estimate in %s", b)
 	}
 }

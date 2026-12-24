@@ -11,7 +11,7 @@ import (
 
 // SetupProviders are the providers a block can ship setup steps for, as
 // docs/setup/<provider>.md in its bundle: a closed list.
-var SetupProviders = []string{"aws", "azure", "gcp", "generic"}
+var SetupProviders = []string{"aws", "azure", "cloudflare", "gcp", "generic", "hetzner", "oracle"}
 
 // SetupGeneric is the provider of setup steps that fit any environment.
 const SetupGeneric = "generic"
