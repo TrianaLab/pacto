@@ -68,9 +68,9 @@ const deliveryInstructions = "Pacto delivery decides which version each environm
 	"the one question they are asked and, in next, what proposing it leads to), then propose with the plan's intent digest " +
 	"and the same reason and on_behalf_of, and follow it with pacto_delivery_get. A promote's to takes a version (3.0.0), a tag " +
 	"or a digest; a version or tag must name exactly one version pacto publish published that the Stage may take. pacto_delivery_explain shows every verdict with the citation behind it and how to run it " +
-	"again, and pacto_delivery_history what happened on a Stage, read from its signed records when the recorder runs. " +
+	"again, and pacto_delivery_history what happened on a Stage, from its signed records. " +
 	"pacto_delivery_blame says who put a version in place, pacto_delivery_undo_plan returns the plan that would undo an operation " +
-	"(it proposes nothing), pacto_delivery_record_get reads one record by the id a history line names and " +
+	"(proposing nothing), pacto_delivery_record_get reads one record by the id a history line names and " +
 	"pacto_delivery_record_verify checks every record's signature and the chain. pacto_delivery_lifecycle follows one version of a " +
 	"service through every Stage: whether it was published and where it arrived, verified, was rolled back or left. Every history answer " +
 	"carries asOf and completeness: when it is partial, a change missing from it may still have happened. A plan's precedent " +
@@ -78,8 +78,8 @@ const deliveryInstructions = "Pacto delivery decides which version each environm
 	"judge waits for a person. A verdict you cite as a cause is run again by the promoter and refused if it does not hold. " +
 	"When a consumer running in the environment does not accept the new version, the plan's order.moveFirst names that " +
 	"consumer, its Stage there and, as candidate, a version of it its upstream Stage verified that accepts both versions: " +
-	"plan and propose that promote on the consumer's Stage first, then plan this one again. Pacto never moves the other " +
-	"service for you, and order.unknown says what it could not see. When an agent proposes, on_behalf_of names the person it acts for, " +
+	"plan and propose that promote on the consumer's Stage first, then plan this one again; order.unknown " +
+	"says what it could not see. When an agent proposes, on_behalf_of names the person it acts for, " +
 	"never itself or a system user: the name is asserted, that person may not approve the change, and planning needs no person. Pass correlation_id on plan and propose to tie a change to a ticket or " +
 	"incident; the rollback, freeze or step-down the promoter raises after it inherits the id, and it never changes the " +
 	"intent digest. On a hub, plan a promote over its members with service and environment instead of a Stage; only a person signs the requests, " +

@@ -2604,6 +2604,9 @@ export interface components {
         };
         "Block.FieldDetail": {
             binding?: string;
+            constraints?: {
+                [key: string]: unknown;
+            };
             default?: unknown;
             deprecated?: boolean;
             description?: string;
