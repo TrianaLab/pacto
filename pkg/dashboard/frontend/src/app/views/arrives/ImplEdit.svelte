@@ -1,5 +1,6 @@
 <script lang="ts">
   import { possessive } from '../../kit/words.ts';
+  import { figAttrs } from '../../data/figures.ts';
   import { send } from '../../data/write.ts';
   import { publishSigned } from '../../data/freshSignIn.ts';
   import { refusalOf } from '../../data/errors.ts';
@@ -21,7 +22,7 @@
   import { readBlock, type BlockPlan } from '../../data/builder/reads.ts';
   import { session } from '../../../lib/session.svelte.ts';
   import { blockedWhy, PLATFORM } from '../../data/builder/perm.ts';
-  import { counted } from '../../data/facts.registry.ts';
+  import { counted, fact, factSaid } from '../../data/facts.registry.ts';
   import { draftHref, draftTitle, readDrafts } from '../../data/builder/drafts.ts';
   import { cached } from '../../data/core.ts';
   import { live } from '../../../lib/live.svelte.ts';
@@ -196,7 +197,7 @@
   {#if prop && !done}<p class="callout" data-propose-why>{prop.why}</p>{/if}
   {#if done}<p class="callout ok" role="status" data-bind-done><span class="g g-ok" aria-hidden="true">✓</span> {prop ? proposedSaid(prop, done.joined) : done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)}{#if prop}{' '}<a href={draftHref({ kind: 'offering', name })} data-dclose="1" data-see-draft>See it under Pending drafts</a>{/if}</p>
   {:else if plan}{#if checks.length}<ul class="rows" data-plan-checks aria-label="What a person checks">{#each checks as c (c.code + (c.path ?? ''))}{@const nx = !c.person && c.next && !isCli(c.next) ? c.next : ''}<li data-plan-check={c.code}><span class="g g-warn" aria-hidden="true">▲</span> <!-- R18-11 lane x hand-off: the server's person sentence (refusal.PersonSentence) already says what to do, so it replaces the message and its Next --><span class="t1">{(c.person || c.message).replace(/\.?$/, '.')}</span><span class="s">{c.path ? fieldWords(c.path) : ''}{c.path && nx ? ' · ' : ''}{nx ? `Next: ${nx}` : ''}</span></li>{/each}</ul>{/if}
-    <p class="more" role="status">{nChecks ? `Pacto could not pass ${nChecks === 1 ? 'this check' : `these ${nChecks} checks`} alone: a person decides ${nChecks === 1 ? 'it' : 'them'}.` : 'Pacto found no problem with it.'}{plan.impact?.length ? ` ${plural(counted(plan.impact, 'service', name).total, 'service')} ${plan.impact.length === 1 ? 'moves' : 'move'}${picked ? ` to ${picked.label}` : ''}.` : ''} {prop ? (mine ? `Sending it adds it to your open draft (${mine}), so one draft holds every change you proposed here and publishing it never undoes another; it waits in team ${possessive(prop.team)} Review.` : `Sending it puts it in team ${possessive(prop.team)} Review; they publish it.`) : 'Publishing signs it as you.'}</p>
+    <p class="more" role="status" {...figAttrs('change.impact', name)}>{nChecks ? `Pacto could not pass ${nChecks === 1 ? 'this check' : `these ${nChecks} checks`} alone: a person decides ${nChecks === 1 ? 'it' : 'them'}.` : 'Pacto found no problem with it.'}{plan.impact?.length ? ` ${factSaid(fact('change.impact', plan.impact))} ${plan.impact.length === 1 ? 'moves' : 'move'}${picked ? ` to ${picked.label}` : ''}.` : ''} {prop ? (mine ? `Sending it adds it to your open draft (${mine}), so one draft holds every change you proposed here and publishing it never undoes another; it waits in team ${possessive(prop.team)} Review.` : `Sending it puts it in team ${possessive(prop.team)} Review; they publish it.`) : 'Publishing signs it as you.'}</p>
     {#if deltas.length}<h3 class="h4">{mine ? 'What your draft changes' : 'What changes'}</h3><Deltas d={deltas} />{/if}
     {#if removed.length}<ul class="rows" data-removed aria-label="Values the plan removes">{#each removed as n (n.path)}{@const e = /^adapters\.([^.]+)\./.exec(n.path ?? '')?.[1]}<li data-removed-path={n.path}><span class="t1">{labelOf(n.path ?? '')}{e ? ` in ${e}` : ''} will be removed</span><span class="s">the adapter bound there does not take it</span></li>{/each}</ul>{/if}
     {#if plan.impact?.length}<ul class="rows">{#each plan.impact as a (a.service)}<li><span class="t1">{a.service}</span><span class="s">{a.why}</span></li>{/each}</ul>{/if}

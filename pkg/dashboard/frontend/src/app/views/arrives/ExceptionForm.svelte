@@ -7,6 +7,7 @@
   // id wins, so a new expiry supersedes the exception and a withdrawal ends it. pick (update:<service> or withdraw:<service>,
   // from the revision drawer's links) opens the form on that exception.
   import Cli from '../../kit/Cli.svelte';
+  import { figAttrs } from '../../data/figures.ts';
   import { untrack } from 'svelte';
   import { forget } from '../../data/core.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
@@ -49,7 +50,7 @@
   $effect(() => { if (flow.published.length) forget(); });
 </script>
 
-<h3 class="h4">Exceptions in force <span class="more">{inForce.total}</span></h3>
+<h3 class="h4">Exceptions in force <span class="more" {...figAttrs('exceptions.inForce', id)}>{inForce.total}</span></h3>
 <ul class="rows" aria-label="Exceptions in force">{#each covered as it (it.serviceKey)}<li data-excrow={it.service}><span class="t1">{it.service} {it.revs.join(', ')}</span><span class="r">expires {it.exception?.until}</span><span class="s">signed by {it.exception?.signer}{it.exception?.reason ? ` · ${it.exception.reason}` : ''}</span><span class="actions"><button type="button" class="btn sm" data-excedit={it.service} onclick={() => start('update', it)}>Change expiry</button><button type="button" class="btn sm" data-excwd={it.service} onclick={() => start('withdraw', it)}>Withdraw</button></span></li>{:else}<li><span class="t1">No exception covers {id} here.</span></li>{/each}</ul>
 {#snippet edit()}<h3 class="h4">{mode === 'add' ? 'Add an exception' : mode === 'update' ? `Change the expiry on ${target}` : `Withdraw the exception on ${target}`}{#if mode !== 'add'}{' '}<button type="button" class="btn sm" onclick={() => start('add')}>Add one instead</button>{/if}</h3>
 <div class="form" data-excform={mode} use:form={v}>
