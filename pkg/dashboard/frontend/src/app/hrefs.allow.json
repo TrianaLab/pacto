@@ -18,7 +18,7 @@
  "data/api/sources.ts": 1,
  "data/attention.svelte.ts": 6,
  "data/ax/events.ts": 1,
- "data/ax/metrics.ts": 2,
+ "data/metrics.ts": 2,
  "data/builder/drafts.ts": 1,
  "data/fix.ts": 7,
  "data/flows/found.ts": 5,

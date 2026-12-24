@@ -19,7 +19,7 @@
   import HomeFigs from './HomeFigs.svelte';
   import type { FleetMapAnswer } from '../../../lib/api.ts';
   import { fmt, plural, withQ, pathOf, detailHref } from '../../kit/kit.ts';
-  import { leadGroupEnvs } from '../../data/ax/metrics.ts';
+  import { leadGroupEnvs } from '../../data/metrics.ts';
   import type { Route } from '../../router.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
   import { bucketLabels, hours, trendOf, deliveredOf, NO_DATA, type Stats } from './ops.ts';

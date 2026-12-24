@@ -18,8 +18,8 @@ it('the per-view Metrics section names metrics only through the registry', () =>
   const src = readFileSync(join(__dirname, '../kit/Metrics.svelte'), 'utf8');
   expect(src).not.toMatch(/\[Metric, string\]\[\] = \[\[/);
   // its figures and labels come from the one per-object selector (R6-06), which names them through the registry
-  expect(src).toMatch(/data\/ax\/metrics\.ts/);
-  expect(readFileSync(join(__dirname, 'ax/metrics.ts'), 'utf8')).toMatch(/metricLabel\(/);
+  expect(src).toMatch(/data\/metrics\.ts/);
+  expect(readFileSync(join(__dirname, 'metrics.ts'), 'utf8')).toMatch(/metricLabel\(/);
 });
 
 // R5-39: one promotion, never "1 promotions"

@@ -8,12 +8,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const api = vi.hoisted(() => ({ statsRecords: vi.fn(), stats: vi.fn() }));
-vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/api.ts')>()), api }));
+vi.mock('../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/api.ts')>()), api }));
 
 import { FIGS, figureOf, figuresOf, drillHref, recordsHeader, chipsOf, figureShown, figureLabel, kindOf, DEPLOY_FREQUENCY, runOutcomeWord, runAuditHref, runGateWord, type Obj, type ObjKind } from './metrics.ts';
-import { resetCore } from '../core.ts';
-import { pages } from '../../views/ops/area.ts';
-import type { Route } from '../../router.ts';
+import { resetCore } from './core.ts';
+import { pages } from '../views/ops/area.ts';
+import type { Route } from '../router.ts';
 
 // a deterministic total per filter set, so two reads agree only when they send the same filters
 const totalOf = (q: Record<string, unknown>) => { const k = JSON.stringify([q.window, q.metric, q.service ?? '', q.services ?? '', q.environment ?? '']); let h = 0; for (const c of k) h = (h * 31 + c.charCodeAt(0)) % 97; return h; };
@@ -88,9 +88,10 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
     expect(runAuditHref(r)).toMatch(/^#\/audit\?obj=payments-api/);
   });
   it('the section and the records page read their figures from this module only', () => {
-    for (const f of ['../../kit/Metrics.svelte', '../../views/ops/ViewRuns.svelte']) {
+    for (const f of ['../kit/Metrics.svelte', '../views/ops/ViewRuns.svelte', '../views/ops/ViewMetrics.svelte']) {
       const s = readFileSync(join(__dirname, f), 'utf8');
-      expect(s, f).toMatch(/data\/ax\/metrics\.ts/);
+      expect(s, f).toMatch(/data\/metrics\.ts'/);
+      expect(s, f).not.toMatch(/data\/ax\/metrics/);
       expect(s, f).not.toMatch(/readObjFigure|readObjLeadTime|statsRecords/);
     }
   });

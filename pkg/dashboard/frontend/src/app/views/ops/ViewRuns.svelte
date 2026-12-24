@@ -16,8 +16,7 @@
   import Sw from '../../kit/Sw.svelte';
   import Copyable from '../../kit/Copyable.svelte';
   import { plural, withQ, pathOf, detailHref, pageParam, short, localStamp } from '../../kit/kit.ts';
-  import { metricLabel } from '../../data/metrics.ts';
-  import { chipsOf, recordsHeader, runAuditHref, runGateWord, runOutcomeWord, runValueWord } from '../../data/ax/metrics.ts';
+  import { metricLabel, chipsOf, recordsHeader, runAuditHref, runGateWord, runOutcomeWord, runValueWord } from '../../data/metrics.ts';
   import { verdictTone, type StatsRecords, type RunRecord } from './ops.ts';
   import type { Route } from '../../router.ts';
 
@@ -41,7 +40,7 @@
   const sub = (r: RunRecord) => [consumers(r) == null ? 'consumers unknown' : plural(consumers(r)!, 'consumer'), r.coverage ? `coverage ${r.coverage.completeness}` : '', r.heldFor ? 'held ' + ageWords(r.heldFor) : ''].filter(Boolean).join(' · ');
   const total = $derived(runs?.total ?? 0);
   // R6-06 (RC13): the records carry the window and the object of the figure they make up, as chips, and a header that says
-  // the same count the figure's tile says (data/ax/metrics.ts)
+  // the same count the figure's tile says (data/metrics.ts)
   const win = $derived(p.get('window') || '90');
   const obj = $derived({ service: p.get('svc') || '', env: p.get('env') || '', services: p.get('svcs')?.split(',').filter(Boolean) ?? null });
   const chips = $derived([...chipsOf(obj, win, p.get('show') === 'all' || !p.get('show') ? '' : p.get('show')!), ...(p.get('envs') ? [p.get('envs')!.split(',').join(' and ')] : []), ...(obj.service || obj.services?.length ? [] : ['every service you see'])]);
