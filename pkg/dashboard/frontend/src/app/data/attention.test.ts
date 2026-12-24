@@ -176,9 +176,28 @@ describe('the one attention count', () => {
     const d = (svc: string, ver: string, env: string, why = 'Waiting for a person.') => ({ key: `${env}/${svc}-${ver}`, svc, ver, env, type: PROMOTE, title: `${svc} ${ver} → ${env}`, why, href: '', acts: [] as [string, string][] });
     const decisions = [d('pay-agent', '1.0.0', 'prod-eu'), d('payments-webhooks', '1.8.0', 'prod'), d('payments-service', '2.2.0', 'prod'), d('payments-ledger', '1.6.0', 'test'), d('carrier-gateway', '3.2.0', 'prod', 'Error budget: 12% left'), d('payments-webhooks', '1.9.0', 'test')];
     const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions, drafts: [], ciGap: null, mine: new Set(['payments-webhooks@1.9.0']) })!;
-    expect(A.decide.map((x) => `${x.svc} ${x.ver}`)).toEqual(['payments-webhooks 1.9.0', 'pay-agent 1.0.0', 'payments-service 2.2.0', 'payments-ledger 1.6.0', 'carrier-gateway 3.2.0', 'payments-webhooks 1.8.0']);
+    expect(A.decide.map((x) => `${x.svc} ${x.ver}`)).toEqual(['payments-webhooks 1.9.0', 'pay-agent 1.0.0', 'payments-service 2.2.0', 'carrier-gateway 3.2.0', 'payments-ledger 1.6.0', 'payments-webhooks 1.8.0']);
     expect(A.decide.find((x) => x.ver === '1.8.0')!.newer, 'the older decision says which version replaced it').toBe('1.9.0');
     expect(A.decide.find((x) => x.ver === '1.9.0')!.newer).toBeUndefined();
+  });
+
+  // R11-01: "nearest to production" reads the platform's environment order, so prod comes before test as DECIDE_ORDER says,
+  // whatever the environments are called and whether a person or a gate holds them
+  it('R11-01: To decide follows the platform\'s environment order, nearest to production first', () => {
+    const d = (svc: string, env: string, why = 'Waiting for a person.') => ({ key: `${env}/${svc}`, svc, ver: '1.0.0', env, type: PROMOTE, title: svc, why, href: '', acts: [] as [string, string][] });
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [d('a', 'qa'), d('b', 'live', 'Error budget: 12% left'), d('c', 'staging')], drafts: [], ciGap: null, envOrder: ['qa', 'staging', 'live'] })!;
+    expect(A.decide.map((x) => x.env)).toEqual(['live', 'staging', 'qa']);
+  });
+  // R11-01: a service Pacto found running with no contract has its to-do (declare it), counted in Review
+  it('R11-01: a found-running service in scope is a Review to-do that opens its declare door', () => {
+    const base = { agent: false, label: 'x', findings: [], waits: [], decisions: [], drafts: [], ciGap: null };
+    const one = attentionOf({ ...base, found: { n: 1, name: 'legacy-billing', href: '#/build?intent=declare' } })!;
+    expect(one.review.map((x) => [x.title, x.href, x.svc])).toEqual([['Declare legacy-billing, which Pacto found running with no contract', '#/build?intent=declare', 'legacy-billing']]);
+    expect(one.total).toBe(1);
+    expect(attentionOf({ ...base, found: { n: 3, name: '', href: '#/' } })!.review[0].title).toBe('Declare the 3 services Pacto found running with no contract');
+    expect(attentionOf({ ...base, found: { n: 0, name: '', href: '' } })!.total).toBe(0);
+    const kept = keepKnown({ ...base, found: { n: 2, name: '', href: '#/' } }, { ...base, found: null });
+    expect(kept.found?.n, 'a failed read keeps the last answer').toBe(2);
   });
 
   // cold test 13 C8: the order reads the server's proposer and waiting time, so it holds after a reload (no tab memory)

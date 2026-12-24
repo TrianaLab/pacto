@@ -81,6 +81,12 @@ export type AttInput = {
   // what the previews the signed-in person asked for ask of them (previewTodo.ts)
   previews?: AttItem[];
   ciGap: { n: number; names: string[] } | null;
+  // (R11-01) the services in scope Pacto found running with no contract: one Review to-do declares them, so a found-running
+  // service is never left with nothing to do (the server's scope rule decides which belong to the scope)
+  found?: { n: number; name: string; href: string } | null;
+  // (R11-01) the platform's one environment order, first to last (data/api/envOrder.ts): "nearest to production" reads it,
+  // never a name pattern, so To decide lists prod before test on every ladder
+  envOrder?: readonly string[];
   // which reads answered: the delivery read (Decide) and the attention list (Fix); both when absent
   known?: { decide: boolean; fix: boolean };
   // keys acted on in this tab and not read back yet: they leave every surface at once
@@ -186,6 +192,8 @@ export function attentionOf(i: AttInput): Attention | null {
   // R8-09 (RC52): the href is built by the target's parser (hrefFor): one repository opens its page, where Ask an agent
   // has the CI step; several open Data sources > Repositories filtered to those with no CI run
   if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: i.ciGap.n === 1 && i.ciGap.names[0] ? hrefFor(`/repositories/${i.ciGap.names[0].split("/").map(encodeURIComponent).join("/")}`) : hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] });
+  if (i.found?.n) add({ key: 'review:found', group: 'review', svc: i.found.n === 1 ? i.found.name : '', title: i.found.n === 1 ? `Declare ${i.found.name}, which Pacto found running with no contract` : `Declare the ${plural(i.found.n, 'service')} Pacto found running with no contract`,
+    why: 'A contract says who owns it and what it calls, so Pacto can check it', href: i.found.href, acts: [] });
   // a view-only person is never told a decision or a review waits for them (U02): what they read is the Fix list
   const items = [...out.values()].filter((x) => !i.viewOnly || x.group === 'fix');
   // a Fix that keeps a release waiting comes first: it is what stops a change on its way to prod
@@ -194,8 +202,10 @@ export function attentionOf(i: AttInput): Attention | null {
   // nearest to production first, and within each the newest first (cold test 13 C8: from the server's data, never the tab's)
   const mine = i.mine ?? new Set<string>();
   const own = (x: AttItem) => mine.has(`${x.svc}@${x.ver}`) || (!!i.me && !!x.by && x.by.toLowerCase() === i.me.toLowerCase());
-  const rank = (x: AttItem) => (own(x) ? 0 : 100) + (x.newer ? 50 : 0) + (x.why.startsWith('Waiting for a person') ? 0 : 2) + (/prod/.test(x.env ?? '') ? 0 : 1);
-  const decide = items.filter((x) => x.group === 'decide').sort((a, b) => rank(a) - rank(b) || (b.since ?? '').localeCompare(a.since ?? '')), review = items.filter((x) => x.group === 'review');
+  const near = nearness(i.envOrder ?? []);
+  const rank = (x: AttItem) => [own(x) ? 0 : 1, x.newer ? 1 : 0, near(x.env ?? ''), x.why.startsWith('Waiting for a person') ? 0 : 1];
+  const byRank = (a: AttItem, b: AttItem) => { const x = rank(a), y = rank(b); for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return x[k] - y[k]; return 0; };
+  const decide = items.filter((x) => x.group === 'decide').sort((a, b) => byRank(a, b) || (b.since ?? '').localeCompare(a.since ?? '')), review = items.filter((x) => x.group === 'review');
   const fix = items.filter((x) => x.group === 'fix').sort((a, b) => +(b.keeps !== keepsText(null)) - +(a.keeps !== keepsText(null)));
   const pending = promos.filter((d) => acted.has(d.key) && !(cmpVer(newest.get(d.svc)!, d.ver) > 0)).map((d): AttItem => ({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: [] }));
   // V03 RC02: a view-only person acts on nothing, so nothing counts for them (the badge and Home's lead read 0); the Fix items
@@ -218,7 +228,12 @@ export function sumSaid(M: Pick<Attention, 'label' | 'viewOnly'>, v: Partial<Rec
   return `Decide ${w(d)} + Fix ${w(f)} + Review ${w(r)} = ${of && of.own != null && n < of.own ? `${n} of your ${of.own}` : `${n} for ${M.label}`}`;
 }
 // the order To decide reads in, stated beside it (W12): the rank attentionOf sorts by, in words
-export const DECIDE_ORDER = 'Your own changes first, then changes waiting for a person, nearest to production, newest first';
+export const DECIDE_ORDER = 'Your own changes first, then nearest to production, a change only a person holds before one a gate keeps, newest first';
+// nearness: an environment's distance from production along the platform's order (0 = the last step); an environment the
+// order does not know goes after every known one, a name that says prod before one that does not
+export function nearness(order: readonly string[]): (env: string) => number {
+  return (env) => { const i = order.indexOf(env); return i >= 0 ? order.length - 1 - i : order.length + (/prod/i.test(env) ? 0 : 1); };
+}
 
 // deliverHref: where a link that delivers a version goes (r4 C1): the decision waiting for that version, in that
 // environment first, else wherever it waits now; with none, the service's Stage page in that environment
@@ -319,6 +334,16 @@ export function waitsOf(blocked: BlockedRead[]): AttInput['waits'] {
   });
 }
 
+// the found-running to-do's subject: one service opens its declare door, several the map's Found running lens
+async function foundOf(l: { total?: number; entities?: { key: string; label?: string }[] | null } | null): Promise<AttInput['found']> {
+  if (!l) return null; // the read failed: keepKnown keeps the last answer
+  const n = l.total ?? 0, e = l.entities?.[0];
+  if (!n) return { n: 0, name: '', href: '' };
+  if (n > 1 || !e) return { n, name: '', href: hrefFor('/', { show: 'all', lens: 'inferred' }) };
+  const { declareHref } = await import('./api/entity.ts');
+  return { n, name: e.label || e.key, href: declareHref({ name: e.label || e.key, key: e.key }) };
+}
+
 // readInput reads everything the attention query needs for one scope; every read is cached per snapshot and shared with
 // Home and Delivery, so they draw from the same answers.
 // service: one service's part of that scope (its page's to-do list): its findings are read for it alone, never filtered
@@ -330,12 +355,13 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
   // team's page never lists their decisions
   const team = sq.scope === 'teams' && !service ? sq.teams ?? '' : '';
   const own = !team || scope.teams.some((t) => ownerKey(t) === team || t === team);
-  const [caller, att, raw, drafts, gap, held] = await Promise.all([
+  const [caller, att, raw, drafts, gap, found, held] = await Promise.all([
     readCaller(),
     soft(service ? cached(`attention:svc:${service}`, () => api.fleetAttention({ service, limit: 500 })) : cached(`attention:${sk}`, () => api.fleetAttention({ ...sq, limit: 500 }))),
     soft(readRaw(sq)),
     soft(cached('attention:drafts', () => api.blockDrafts({}))),
     service ? null : soft(cached(`attention:ci:${sk}`, () => api.fleetEntities({ kinds: ['repository'], viewScope: sq.scope, teams: sq.teams, noCi: true, limit: 8 }))),
+    service ? null : soft(cached(`attention:found:${sk}`, () => api.fleetEntities({ kinds: ['service'], declaration: 'inferred', viewScope: sq.scope, teams: sq.teams, limit: 1 }))),
     team && !own ? soft(cached(`attention:held:${sk}`, () => api.fleetEntities({ kinds: ['service'], viewScope: sq.scope, teams: sq.teams, limit: 1 }))) : null,
   ]);
   // the preview to-dos load only once a preview runs, so the first load carries none of them
@@ -352,6 +378,8 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
       ? [{ key: `ladder:${raw.inbox.ladder.proposalDigest}`, group: 'review', svc: '', title: `Confirm the new environment ${raw.inbox.ladder.proposal.map((r) => r.name).join(', ')}`, why: 'One signed confirmation adds it', href: '#/delivery', acts: [[`ladder:${raw.inbox.ladder.proposalDigest}`, 'Confirm']] }] : [],
     previews,
     ciGap: gap ? { n: gap.total ?? 0, names: (gap.entities ?? []).map((e) => e.label || e.key) } : null,
+    found: await foundOf(found),
+    envOrder: raw?.env ? (await import('./api/envOrder.ts')).envOrderOf(raw.env) : [],
     // R4-09 (RC60): the decisions are known only when the inbox and the changes on their way both answered
     // (an installation that runs no delivery engine has no decisions, which is none, not unknown)
     known: { decide: raw ? !raw.missing.some((m) => m === DLV_PART.inbox || m === DLV_PART.inflight) : frame.caps?.delivery !== true, fix: !!att },
@@ -409,7 +437,7 @@ export function keepKnown(prev: AttInput, next: AttInput): AttInput {
   return { ...next,
     ...(nk.fix ? {} : { findings: prev.findings }),
     ...(nk.decide ? {} : { waits: prev.waits, decisions: prev.decisions, previews: prev.previews, newest: prev.newest }),
-    ciGap: next.ciGap ?? prev.ciGap,
+    ciGap: next.ciGap ?? prev.ciGap, found: next.found ?? prev.found,
     known: { decide: nk.decide || pk.decide, fix: nk.fix || pk.fix } };
 }
 // loadAttention reads the scope the address shows into the store (the frame calls it on every poll)
