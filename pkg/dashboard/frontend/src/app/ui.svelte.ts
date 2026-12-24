@@ -11,7 +11,8 @@ export type CodeSpec = { title: string; ref: string; digest?: string; cmd: strin
 export type AgentTool = [tool: string, what: string, scope: string];
 // state: a short word a result carries beside its kind, such as a published service nothing runs yet (cold test 2, B3)
 // signs: running it signs or approves something (a decision waiting for you): never highlighted by default (cold test 11 B1)
-export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; state?: string; pin?: number; kw?: string; signs?: boolean };
+// of: the object a part belongs to (a Stage's service), so the object ranks first and is listed with it
+export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; state?: string; pin?: number; kw?: string; signs?: boolean; of?: string };
 
 // a sign-in the host draws itself (SignInDialog): fresh signs the same person in again; done is the publish waiting on it,
 // why what it signs ('this removal') and from the control that asked (its dialog or drawer draws the sign-in inside it)
@@ -47,11 +48,14 @@ export const palette = $state<{
   examples: { service?: string; team?: string; version?: string };
   pending: boolean;
   failed: boolean;
+  // R8-10 (RC15): how many objects the last search found in the whole fleet (the server's total), so a list cut short
+  // says so ("the first 20 of 9,845")
+  total: number;
   // what was typed from the moment the palette opens, before its chunk drew (flow audit B3, cold test 11 B1): the palette
   // starts from it, so no keystroke is lost; enter: an Enter typed before it drew, run once its results settle
   typed: string;
   enter: boolean;
-}>({ items: [], query: () => {}, run: () => {}, versions: () => [], examples: {}, pending: false, failed: false, typed: '', enter: false });
+}>({ items: [], query: () => {}, run: () => {}, versions: () => [], examples: {}, pending: false, failed: false, total: 0, typed: '', enter: false });
 
 // Every Agent prompt button on the page, by its data-ap-prev id ("a" copies the focused one's prompt).
 export const prompts = new Map<string, PromptSpec>();

@@ -78,6 +78,9 @@
       const p = named ? {} : pg?.load ? await pg.load(r.route) : {};
       const v = pg?.view ?? (await NotYet()).default;
       const miss = named ?? pg?.missing?.(p, r.route) ?? null;
+      // R8-09 (RC52): one URL per page: another spelling of the same object is replaced by the page's own address
+      const own = miss ? null : pg?.canonical?.(p, r.route);
+      if (own && own !== location.hash) { if (my === seq) location.replace(own); return; }
       for (const [k, why] of (named ? null : pg?.refuse?.(p, r.route)) ?? []) refuseParam(k, why);
       if (miss) await NotFound();
       if (my !== seq) return;

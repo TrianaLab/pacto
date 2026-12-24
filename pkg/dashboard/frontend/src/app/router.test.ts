@@ -85,7 +85,7 @@ describe('the port router', () => {
     // Declare this service is the builder's adopt door (D3), its other keys kept; the drafts stay on the service's page
     expect(route('#/services/legacy-billing?declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?adopt=legacy-billing&declare=1&from=service%3Alegacy-billing' });
     expect(route('#/services/legacy%20billing?env=test&declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?adopt=legacy+billing&env=test&declare=1&from=service%3Alegacy+billing' });
-    expect(route('#/services/legacy-billing?declare=1&drafts=1')).toEqual({ kind: 'redirect', to: '#/services/legacy-billing?drafts=1' });
+    expect(route('#/services/legacy-billing?declare=1&drafts=1'), 'R8-09: declare is never dropped').toEqual({ kind: 'redirect', to: '#/build/service?adopt=legacy-billing&declare=1&from=service%3Alegacy-billing' });
     expect(route('#/fleet/services/gifts?declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?adopt=gifts&declare=1&from=service%3Agifts' });
     expect(route('#/build?focus=env:prod')).toEqual({ kind: 'redirect', to: '#/build/path?focus=env%3Aprod' });
     expect(route('#/build?mode=code')).toEqual({ kind: 'redirect', to: '#/build/advanced' });
@@ -229,9 +229,9 @@ describe('guardLeave', () => {
 
 // V34: an old tab address lands on the page that answers it now, never a silent Now
 import { it as itR, expect as exR } from 'vitest';
-itR('V34: Delivery\'s old Stages and autonomy tabs redirect to the platform path', () => {
+itR('V34: Delivery\'s old Stages tab redirects to the platform path, its autonomy tab to where autonomy is changed (R8-09)', () => {
   exR(route('#/delivery/stages')).toEqual({ kind: 'redirect', to: '#/build/path' });
-  exR(route('#/delivery/autonomy')).toEqual({ kind: 'redirect', to: '#/delivery' });
+  exR(route('#/delivery/autonomy')).toEqual({ kind: 'redirect', to: '#/settings/agents' });
 });
 
 // audit r3 W33 (RC25) detector: one builder layout. The builder folds the sidebar by one rule from every door alike
@@ -253,7 +253,7 @@ describe('the sidebar keeps the shell state', () => {
 import { movedTo } from './router.ts';
 describe('movedTo', () => {
   it('names where an old address went', () => {
-    expect(movedTo('#/delivery/autonomy')).toBe('#/delivery');
+    expect(movedTo('#/delivery/autonomy')).toBe('#/settings/agents');
     expect(movedTo('#/externals')).toBe('#/?fold=externals');
     expect(movedTo('#/services/x')).toBeNull();
   });
@@ -301,7 +301,7 @@ describe('every redirect that leaves its area lands on the page that answers its
     '/registry': ['where contracts are published', 'views/ops', /registry/i], '/connect': ['how agents connect', 'views/arrives', /agent/i],
     '/build/environments': ['which environments exist', 'views/arrives', /Path to production/], '/delivery/environments': ['which environments exist', 'views/arrives', /Path to production/],
     '/delivery/stages': ['which Stages a version moves through', 'views/arrives', /Path to production/],
-    '/delivery/autonomy': ['who approves each Stage', 'views/delivery', /Promotes automatically/],
+    '/delivery/autonomy': ['how far each agent goes on its own', 'views/arrives', /what each agent may do/],
     '/golden-paths/x/create': ['how a golden path starts a service', 'views/arrives', /golden path/i],
     '/offerings/-/create': ['how an offering is added', 'views/offerings', /add/i],
     '/fleet/externals': ['which external systems are used', 'views/home', /External/], '/fleet/vulnerabilities': ['which vulnerabilities affect the fleet', 'views/home', /Security/],
@@ -316,4 +316,16 @@ describe('every redirect that leaves its area lands on the page that answers its
     expect(a, `${from}: declare the question it answered and where its target answers it`).toBeTruthy();
     expect(src(a![1]), `${from} asked ${a![0]}`).toMatch(a![2]);
   });
+});
+
+// R8-09 (RC52): one URL per page: a team or a cluster named by another spelling is replaced by its own name
+import { canonicalOf } from './router.ts';
+it('a team or cluster page answers on one URL (R8-09)', async () => {
+  const r = (h: string) => { const x = route(h); if (x.kind !== 'area') throw new Error(h); return x.route; };
+  expect(canonicalOf(r('#/teams/team%3Apayments?tab=x'), 'teams', 'payments')).toBe('#/teams/payments?tab=x');
+  expect(canonicalOf(r('#/teams/payments'), 'teams', 'payments')).toBeNull();
+  expect(canonicalOf(r('#/clusters/uid-123'), 'clusters', 'us-west')).toBe('#/clusters/us-west');
+  const { pages } = await import('./views/entity/entity.ts');
+  expect(pages[0].canonical?.({ model: { kind: 'owner', name: 'payments' } }, r('#/teams/team%3Apayments'))).toBe('#/teams/payments');
+  expect(pages[0].canonical?.({ model: { kind: 'service', name: 'x' } }, r('#/services/y'))).toBeNull();
 });

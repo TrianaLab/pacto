@@ -355,7 +355,7 @@ describe('Home', () => {
       att.input = i; flushSync();
       const r = document.querySelector('#me-queue #mq-review')?.closest('section');
       expect(r?.querySelector('.mq-t')?.textContent).toBe('Add the CI step to 1 repository with a contract');
-      expect(r?.querySelector('a.mq-main')?.getAttribute('href')).toBe('#/?rf=gap');
+      expect(r?.querySelector('a.mq-main')?.getAttribute('href'), 'R8-09: the one repository it names').toBe('#/repositories/github.com/o/b');
     } finally { scope.teams = []; resetCore(); vi.restoreAllMocks(); }
   });
 

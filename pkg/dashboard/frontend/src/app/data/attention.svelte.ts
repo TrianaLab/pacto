@@ -12,6 +12,7 @@ import { api, type ProductAttentionList, type DeliveryInbox, type DeliveryInflig
 import { cached, soft } from './core.ts';
 import type { FigId } from './figures.ts';
 import { builderHref } from '../kit/doors.ts';
+import { hrefFor } from '../router.ts';
 import { mineSet } from './mine.ts';
 import { findingOf, checkOf, gateDim, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
 import { itemHref, findingName } from './api/findings.ts';
@@ -175,7 +176,9 @@ export function attentionOf(i: AttInput): Attention | null {
   for (const d of i.drafts) add({ ...d, group: 'review', svc: '' });
   for (const x of i.extra ?? []) add(x);
   for (const x of i.previews ?? []) add(x);
-  if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: '#/?rf=gap', acts: [] });
+  // R8-09 (RC52): the href is built by the target's parser (hrefFor): one repository opens its page, where Ask an agent
+  // has the CI step; several open Data sources > Repositories filtered to those with no CI run
+  if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: i.ciGap.n === 1 && i.ciGap.names[0] ? hrefFor(`/repositories/${i.ciGap.names[0].split("/").map(encodeURIComponent).join("/")}`) : hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] });
   // a view-only person is never told a decision or a review waits for them (U02): what they read is the Fix list
   const items = [...out.values()].filter((x) => !i.viewOnly || x.group === 'fix');
   // a Fix that keeps a release waiting comes first: it is what stops a change on its way to prod

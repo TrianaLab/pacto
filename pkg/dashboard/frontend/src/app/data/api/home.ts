@@ -2,7 +2,7 @@
 // and cached per fleet snapshot. A figure the host does not answer stays unknown; nothing is seeded.
 import type { write } from '../write.ts';
 import { api, type ApiError, type ProductAttentionList, type ProductOverview } from '../../../lib/api.ts';
-import { actions, openAct } from '../../kit/acting.ts';
+import { actions, openAct, canAct } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
 import { canChange, actor } from '../../../lib/session.svelte.ts';
@@ -14,7 +14,7 @@ import { frame } from '../frame.svelte.ts';
 import { SCOPE, scope, showParam, ownerKey, ownTeam, onShowPage, showTeams } from '../../kit/scope.ts';
 import { teamLabel } from '../attention.svelte.ts';
 import { fmt, plural, complianceTone, detailHref, addDataHref } from '../../kit/kit.ts';
-import { appHref } from '../../router.ts';
+import { appHref, hrefFor } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
 import { sevOf } from '../verdict.ts';
@@ -318,7 +318,9 @@ export const paletteItem = (e: Ref): PaletteItem => {
   // round 3 W06 (RC06): the fleet's target count is what targets report, never whether a Stage delivered it, so the words
   // come from the resolved status (data/status.ts) and say only that no target reports where it runs
   const undelivered = k === 'Service' && e.kind === 'service' && !e.targets;
-  return { k, t: e.label, s: [e.owner, e.domain].filter(Boolean).join(' · '), state: undelivered ? runsSaid([resolvedStatus({ env: '', observed: null })]) : undefined, h: hitHref(e), mine: !!e.owner && scope.teams.includes(e.owner) };
+  // R8-10 (RC15): an external system says which services call it, so 'stripe' relates Stripe to the services behind it
+  const calls = e.kind === 'external' && e.consumers != null ? plural(e.consumers, 'service') + ' call it' : '';
+  return { k, t: e.label, s: [e.owner, e.domain, calls].filter(Boolean).join(' · '), state: undelivered ? runsSaid([resolvedStatus({ env: '', observed: null })]) : undefined, h: hitHref(e), mine: !!e.owner && scope.teams.includes(e.owner) };
 };
 let palT: ReturnType<typeof setTimeout> | undefined;
 let palSeq = 0;
@@ -338,7 +340,7 @@ export async function stageItems(text: string): Promise<PaletteItem[]> {
   const reads = await Promise.all((qs.length ? qs : ['']).map((q) => readEnvironments(q ? { q } : {}).catch(() => null)));
   const seen = new Set<string>();
   return reads.flatMap((env) => env?.environments ?? []).filter((r) => r.service && !seen.has(r.service + '/' + r.environment) && !!seen.add(r.service + '/' + r.environment))
-    .map((r): PaletteItem => ({ k: 'Stage', t: `Stage ${r.service} ${r.environment}`, s: `${r.service} as it runs in ${r.environment}${r.version || r.cluster ? `: ${[r.version, r.cluster].filter(Boolean).join(' on ')}` : ''}`, h: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}` }))
+    .map((r): PaletteItem => ({ k: 'Stage', t: `Stage ${r.service} ${r.environment}`, of: r.service, s: `${r.service} as it runs in ${r.environment}${r.version || r.cluster ? `: ${[r.version, r.cluster].filter(Boolean).join(' on ')}` : ''}`, h: hrefFor(`/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`) }))
     .filter((x) => words.every((w) => x.t.toLowerCase().includes(w) || 'stage'.startsWith(w))).slice(0, 20);
 }
 // The advisories whose id or package matches what was typed, each opening its page (#600 M15l): the open ones the
@@ -389,16 +391,20 @@ export function installPalette(wait = 200) {
     const seq = ++palSeq;
     // the palette says it is loading until this search answers, and that it failed when the fleet search did not answer
     // (cold test 5 M9). ponytail: Stages, advisories and places add to the fleet search and fail quietly
-    palette.pending = s.length >= 2; palette.failed = false;
+    palette.pending = s.length >= 2; palette.failed = false; palette.total = 0;
     palT = setTimeout(async () => {
       let failed = false;
       try {
         // a restore search names its service besides the verb: "restore payments-webhooks" looks for payments-webhooks
-        const [{ asksRestore, searchWords, svcCommands, offCommands, envWord }] = await Promise.all([palMod(), base]);
+        const [{ asksRestore, searchWords, svcCommands, opCommands, offCommands, envWord }] = await Promise.all([palMod(), base]);
         // the words that name an object (W20): never the verb or the kind word typed beside it
         const restore = asksRestore(s), ft = searchWords(s), asksOp = !restore && ft !== s.trim();
-        const [raw, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([ft.length < 2 ? [] : searchIndex(ft).then((r) => r.entities).catch(() => { failed = true; return []; }), stageItems(s), advisoryItems(s), placeItems(s)]);
-        const ents = raw.map(paletteItem);
+        let found = 0;
+        const [raw, stages, advs, places] = s.length < 2 ? [[], [], [], []] : await Promise.all([ft.length < 2 ? [] : searchIndex(ft).then((r) => { found = r.total; return r.entities; }).catch(() => { failed = true; return []; }), stageItems(s), advisoryItems(s), placeItems(s)]);
+        // R8-10 (RC15): an object ranks before its parts, so a Stage the search found brings its service as a result
+        // when the fleet search did not list it (a page of 40 among thousands of names)
+        const parents = [...new Set(stages.map((x) => x.of ?? '').filter((n) => n && !raw.some((e) => e.kind === 'service' && e.label === n)))].map((n): PaletteItem => ({ k: 'Service', t: n, h: hrefFor(`/services/${encodeURIComponent(n)}`) }));
+        const ents = [...raw.map(paletteItem), ...parents];
         // the service page you are on, and each service the search names, bring their commands (Change, Add a database, …)
         // (only while that service exists: a removed one's old page brings no Change or Deliver, cold test 4 C14)
         const at = /^#\/services\/([^/?]+)/.exec(location.hash)?.[1];
@@ -415,7 +421,9 @@ export function installPalette(wait = 200) {
         const want = envWord(s);
         // each named service's Stage as stageOps reads it, so only the operations that apply now are offered (W21 RC11):
         // its prod-tier Stage, else its one Stage
-        const stageOf = new Map(await Promise.all(named.map(async (n) => [n, await readEnvironments({ service: n }).then((e) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; return stageStateOf(want ? m.find((x) => x.environment === want || t[x.environment] === (want === 'production' ? 'prod' : want)) ?? null : m.find((x) => t[x.environment] === 'prod') ?? (m.length === 1 ? m[0] : null)); }, () => null)] as const)));
+        // R8-10: with no environment named and no production Stage, each of its Stages (up to three) brings its operations
+        const stagesOf = new Map(await Promise.all(named.map(async (n) => [n, await readEnvironments({ service: n }).then((e) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; const one = want ? m.find((x) => x.environment === want || t[x.environment] === (want === 'production' ? 'prod' : want)) : m.find((x) => t[x.environment] === 'prod'); return (one ? [one] : want ? [] : m.slice(0, 3)).map(stageStateOf); }, () => [])] as const)));
+        const stageOf = new Map([...stagesOf].map(([n, l]) => [n, l[0] ?? null] as const));
         // and their data stores' backup commands (Restore, Backups, Add a backup); a search that asks to restore with no
         // service named lists the boxes a backup covers (cold test 2, B4)
         // databox.ts loads with the first search that needs it, outside the first load
@@ -433,10 +441,15 @@ export function installPalette(wait = 200) {
           : { k: 'Action', t: may.get(n) ? `Restore ${n}: add data first` : `Restore ${n}: it has no database yet`, h: may.get(n) ? addDataHref(n) : detailHref('svc', n), s: 'restore needs a database that is published and delivered' })) : [];
         // an offering the search names exactly, or the one it finds, brings its Change the adapter (cold test 11 m10)
         const offHits = ents.filter((e) => e.k === 'Offering').map((e) => e.t), offNamed = offHits.filter((t) => t === ft).length ? offHits.filter((t) => t === ft) : offHits.length === 1 ? offHits : [];
-        const hits = [...noData, ...named.flatMap((n) => svcCommands(n, may.get(n) ?? false, stageOf.get(n))), ...offNamed.flatMap(offCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
+        // every Stage operation is offered only when the one permission check allows it (canAct)
+        const owns = new Map(await Promise.all(named.map(async (n) => [n, await ownerOf(n)] as const)));
+        const can = (n: string) => (op: string) => canAct(owns.get(n) ?? '', op, n).allowed;
+        const hits = [...noData, ...named.flatMap((n) => [...svcCommands(n, may.get(n) ?? false, stageOf.get(n), can(n)), ...(may.get(n) ? (stagesOf.get(n) ?? []).slice(1).flatMap((st) => opCommands(n, st, can(n))) : [])]), ...offNamed.flatMap(offCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
         const sure = await Promise.all(hits.map(addsOne));
         if (seq !== palSeq) return;
         palette.items = palette.items.filter((x) => !x.kw?.startsWith('search:')).concat(sure.map((h) => ({ ...h, kw: 'search:' + s })));
+        // what the fleet holds for these words, counted by the server, so the palette says how many it did not list
+        palette.total = found + stages.length + advs.length + places.length;
       } catch { failed = true; } finally { if (seq === palSeq) { palette.pending = false; palette.failed = failed; } }
     }, wait);
   };
