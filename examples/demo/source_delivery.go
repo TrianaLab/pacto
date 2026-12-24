@@ -2070,14 +2070,20 @@ func (d *demoDelivery) backupsIn(ns string) []delivery.Backup {
 	var taken []delivery.Backup
 	// a Back up now is recorded on the service's Stage, whose namespace is often not the one the box runs in (Stage
 	// prod/payments-webhooks, box in payments), so every namespace lists it: it is named by its claim, which is how a
-	// box finds its own runs (fleet.BoxRuns), and the data page shows it once it is done (cold test 11 C10)
+	// box finds its own runs (fleet.BoxRuns), and the data page shows it once it is done (cold test 11 C10). R11-02: every
+	// one that ended is listed, a failed or rejected one as a failed run with its reason, as its run record counts it on
+	// the service's figure, so a box's backups figure never drops a run its service's counts
 	for _, o := range d.ops {
-		if o.Spec.Type != delivery.TypeBackup || o.Status.Outcome != delivery.Succeeded || o.Status.Plan == nil || o.Status.Plan.Provision == nil {
+		if o.Spec.Type != delivery.TypeBackup || o.Status.Outcome == "" || o.Status.Plan == nil || o.Status.Plan.Provision == nil {
 			continue
 		}
 		for _, c := range o.Status.Plan.Provision.Changes {
 			at, _ := time.Parse(time.RFC3339, o.Status.Times.Finished)
-			taken = append([]delivery.Backup{{Name: c.Name + "-" + at.UTC().Format("0102-1504"), Kind: "Backup.postgresql.cnpg.io", Taken: o.Status.Times.Finished}}, taken...)
+			b := delivery.Backup{Name: c.Name + "-" + at.UTC().Format("0102-1504"), Kind: "Backup.postgresql.cnpg.io", Taken: o.Status.Times.Finished}
+			if o.Status.Outcome != delivery.Succeeded {
+				b.Failed = cmp.Or(o.Status.Reason, o.Status.Message, string(o.Status.Outcome))
+			}
+			taken = append([]delivery.Backup{b}, taken...)
 		}
 	}
 	day := d.now().UTC().Truncate(24 * time.Hour).Add(6 * time.Hour)
