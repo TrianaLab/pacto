@@ -95,7 +95,7 @@
 <!-- the way to offer something sits under the purpose, where a platform team looks first (cold test 9, C18); each tab names
      its own kind (flow audit M8: Start a new service once showed the offerings one) -->
 {#if tab === 'start'}<p class="more off-foot" data-foot="start">To offer a golden path to other teams, go to Build: <a href="#/build/catalog?open=golden">Manage golden paths in Build</a></p>{:else}<p class="more off-foot" data-foot="add">To offer something to other teams, go to Build: <a href="#/build/catalog">Manage offerings in Build</a></p>{/if}
-<p class="more" data-goal="my-requests"><a href={goalHref('my-requests')}>My requests</a>: what your services asked for and where each stands</p>
+<p class="more" data-goal="my-requests"><a href={goalHref('my-requests')}>Your requests</a>: what your services asked for and where each stands</p>
 <p class="more" data-off-counts data-fig="offerings.requestable" data-fig-scope="person" data-fig-value={shown.mine}>{shown.said}</p>
 <Tabs items={[['Add to a service', withQ('#/offerings', { tab: '' }), req.total, 'add'], ['Start a new service', withQ('#/offerings', { tab: 'start' }), G.length, 'start']]} cur={tab} />
 {#if svc && tab === 'add'}<p class="callout" role="status" data-adding-to={svc}>Adding to <b>{svc}</b>: pick an offering, then Request. <a href={withQ('#/offerings', { for: '', svc: '' })}>Browse without a service</a></p>{/if}

@@ -101,7 +101,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     await settled(page);
     await page.locator('[data-goal="my-requests"] a').click();
     await settled(page);
-    await expect(page.locator('h1')).toHaveText('My requests');
+    await expect(page.locator('h1')).toHaveText('Your requests');
     const first = page.locator('[data-my-requests] a').first();
     await expect(first).toBeVisible();
     await first.click();

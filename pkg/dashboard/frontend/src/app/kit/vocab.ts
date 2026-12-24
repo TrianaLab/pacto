@@ -144,6 +144,9 @@ export const LEXICON = {
   history: ['History', "The Audit log filtered to one object, on that object's page."],
   // round 2 V38 (RC42): the terms the testers met with no explanation, each one record the screens and the glossary read
   applier: ['applier', 'The tool that applies a published change to a cluster, such as Argo CD or Flux.'],
+  // R10-24 (RC42): the round 10 terms with no explanation
+  promoter: ['promoter', "Pacto's part in each cluster that moves a version from one environment to the next once its gates pass. While it is paused, nothing applies and no decision counts."],
+  adapter: ['adapter', 'How an offering is made on one platform, such as a Crossplane composition or a Helm chart. Teams use the offering; the platform team picks its adapter.'],
   wal: ['WAL archive', "A database's record of every change, kept in its backup bucket, so a restore can return to any moment."],
   // round 3 W29 (RC42): one name per setting and action, whatever word a person searches with
   emergencyAccess: ['Emergency access', "Time-boxed elevated access with a reason, a person's approval and an automatic revoke."],
@@ -205,6 +208,8 @@ export const BANNED: readonly (readonly [rule: string, re: RegExp])[] = [
   // R8-27 (RC42): the temporary environment has one name (TRY_WORD), never 'your preview'
   ['temporary-environment', /\byour previews?\b/i],
   ['take-ownership', /\bunclaimed\b|\bclaim the external\b/i],
+  // R10-24 (RC42): the person's own requests are Your requests, the way every other surface addresses the reader
+  ['your-requests', /\bMy requests\b/],
 ];
 // A gate's id (pacto.errorbudget, pacto.provisionTarget): a machine string the copy names in words. pacto.yaml, pacto.lock,
 // pacto.json, pacto.run and hosts such as pacto.trianalab.io or demo.pacto.local are no gate.

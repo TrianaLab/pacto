@@ -25,6 +25,8 @@ describe('one glossary record (H4, RC42)', () => {
     for (const s of SYNONYMS) expect(glossaryEntry(s.replace('-', ' ')) ?? glossaryEntry(s), s).toBeTruthy();
     for (const k of ['child', 'conformance', 'floor', 'ownerClaim', 'target', 'filter']) expect(TERMS[k]?.[1], k).toBeTruthy();
     expect(TERMS.filter[0]).toBe('Lens');
+    // R10-24: the round 10 testers met these with no explanation
+    for (const k of ['applier', 'promoter', 'platformMap', 'adapter', 'conformance', 'emergencyAccess']) expect(TERMS[k]?.[1], k).toBeTruthy();
   });
 });
 

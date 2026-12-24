@@ -62,6 +62,10 @@ describe('lexicon lint', () => {
     for (const [w, line] of Object.values(LEXICON)) expect(lexiconLint(page({ text: `${w}: ${line}`, bare: `${w}: ${line}` })).map((h) => h.rule), w).toEqual([]);
   });
   // removing a ban changes this snapshot, so it shows up in review
+  it('R10-24: the person\'s own requests are Your requests on every page', () => {
+    expect(rules({ text: 'My requests' })).toContain('your-requests');
+    expect(rules({ text: 'Your requests' })).not.toContain('your-requests');
+  });
   it('bans exactly these terms', () => {
     expect([...BANNED, ...MACHINE].map(([r, re]) => `${r} ${re}`)).toMatchSnapshot();
   });
