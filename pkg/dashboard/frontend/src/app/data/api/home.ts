@@ -8,6 +8,7 @@ import { palette, type PaletteItem } from '../../ui.svelte.ts';
 import { canChange, actor } from '../../../lib/session.svelte.ts';
 import { signedSaid } from '../../kit/words.ts';
 import { cached, soft } from '../core.ts';
+import { fact } from '../facts.registry.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
@@ -52,11 +53,21 @@ export function ownScope(): [ReturnType<typeof scopeQuery>, string] {
 // Each read is optional: a host without delivery, run records or a feed answers null, and the section says it does not
 // know instead of drawing nothing or zero.
 // readAttention: the attention list of the address's scope, the problems beside every fleet drawing and Home's tiles read
-// ponytail: the first 500 items; the severities and categories are the server's whole tally
+// the first page (ATTENTION_PAGE); readAttentionPage reads the next ones and openFindings says first N of M; the severities
+// and categories are the server's whole tally
 export function readAttention(): Promise<ProductAttentionList> {
   const sq = scopeQuery();
-  return cached(`attention:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.fleetAttention({ ...sq, limit: 500 }));
+  return cached(`attention:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.fleetAttention({ ...sq, limit: ATTENTION_PAGE }));
 }
+// R9-22 (RC23, fact findings.open): the open findings page by page, never a silent 500 cap: readAttentionPage reads the
+// page at offset (the server pages, nextOffset says there is more) and openFindings answers the registry figure, the rows
+// drawn with the server's total, so a list says "first N of M" and offers the next page
+export const ATTENTION_PAGE = 500;
+export function readAttentionPage(offset: number): Promise<ProductAttentionList> {
+  const sq = scopeQuery();
+  return offset ? cached(`attention:${sq.scope ?? ''}:${sq.teams ?? ''}:${offset}`, () => api.fleetAttention({ ...sq, limit: ATTENTION_PAGE, offset })) : readAttention();
+}
+export const openFindings = (a: Pick<ProductAttentionList, 'items' | 'total'> | null | undefined) => fact('findings.open', a?.items ?? [], a?.total ?? 0);
 // attentionTally: the address's attention counts alone (a limit=1 read: severities, categories and the total, no list)
 export function attentionTally(): Promise<ProductAttentionList> {
   const sq = scopeQuery();
