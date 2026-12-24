@@ -314,7 +314,10 @@ export const klOf = (sub: string) => (sub.split(' · ').at(-1) ?? '').slice(0, 3
 export const plateSaid = (label: string | undefined, drawn: readonly { label: string; more?: unknown; grp?: string }[] = []): string => {
   if (!label || !drawn.length) return '';
   const t = Object.values(TERMS).find(([w]) => w.toLowerCase() === label.toLowerCase());
-  const names = drawn.filter((n) => !n.grp).map((n) => n.label), more = drawn.find((n) => n.grp)?.label.replace(/^\+/, '') ?? '';
+  // R8-30 (RC40): only the aggregate "+N more" box (its grp a more: key, from side()) is said as a count; a node a page
+  // groups for its own reasons (a CVE's revisions by where they run) is a drawn model and is named like every other
+  const agg = (n: { grp?: string }) => !!n.grp?.startsWith('more:');
+  const names = drawn.filter((n) => !agg(n)).map((n) => n.label), more = drawn.find(agg)?.label.replace(/^\+/, '') ?? '';
   const on = [...names, ...(more ? [more] : [])];
   return ` On the plate “${label}”${t ? ` (${t[1].replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase())})` : ''}: ${on.length > 1 ? `${on.slice(0, -1).join(', ')} and ${on.at(-1)}` : on[0]}.`;
 };
