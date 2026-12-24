@@ -14,7 +14,10 @@
   });
   // R4-19 (RC51): msg names what will happen, in the action's own imperative words (its plan's title): nothing is signed
   // yet, so the toast never says it happened (Approved by Alice) while Undo can still stop it
-  const shown = $derived(`${msg.replace(/\.$/, '')}: ${left ? `in ${left} s, even if you leave. Nothing is signed until then.` : 'sending it now.'}`);
+  // R9-39: an action already done in this browser (its words are past tense: "Removed the draft of pay.") holds nothing on a
+  // server, so it never reads "Removed... in 4 s": it says it is done and how long Undo stays
+  const local = $derived(/^[A-Z][a-z]+ed\b/.test(msg));
+  const shown = $derived(local ? `${msg.replace(/\.?$/, '.')} ${left ? `Undo stays for ${left} s.` : ''}`.trim() : `${msg.replace(/\.$/, '')}: ${left ? `in ${left} s, even if you leave. Nothing is signed until then.` : 'sending it now.'}`);
 </script>
 
 <span class="toast-t">{shown}</span> <button type="button" class="btn sm" data-undo={id} onclick={undoAct}>Undo</button>
