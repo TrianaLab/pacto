@@ -130,9 +130,9 @@ type tabException struct {
 	service, version string
 	// covers is the record's scope: the revisions it applies to (all of the
 	// service's when the record names none)
-	covers []string
-	exception        vuln.Exception
-	withdrawn        bool
+	covers    []string
+	exception vuln.Exception
+	withdrawn bool
 }
 
 // withTabExceptions lays the tab's exceptions over revs in order, as the
