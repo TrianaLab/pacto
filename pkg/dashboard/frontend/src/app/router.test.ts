@@ -234,18 +234,15 @@ itR('V34: Delivery\'s old Stages tab redirects to the platform path, its autonom
   exR(route('#/delivery/autonomy')).toEqual({ kind: 'redirect', to: '#/settings/agents' });
 });
 
-// audit r3 W33 (RC25) detector: one builder layout. The builder folds the sidebar by one rule from every door alike
-// (kit/doors.ts builderFolds), and no other page folds it; the Frame reads only that rule and the person's own choice.
-import { builderFolds, builderHref as bh } from './kit/doors.ts';
+import { builderHref as bh } from './kit/doors.ts';
+// R10-35 (RC74) detector: the sidebar folds only on the person's own toggle. No page, the builder included, folds it on
+// its own: the Frame reads only the person's stored choice (navPref) on every route.
 describe('the sidebar keeps the shell state', () => {
-  it('folds it the same way from every builder door, and on no other page', () => {
-    const rd = (f: string) => readFileSync(join(__dirname, f), 'utf8');
-    expect(rd('Frame.svelte')).toMatch(/navC = builderFolds\(nav\.hash, innerWidth\) \? true : navPref\(\)/);
-    for (const h of [bh(), bh({ gp: 'x' }, 'offerings'), bh({ adopt: 'x', declare: '1' }, 'service:x'), bh({ svc: 'pay' }), bh({ svc: 'pay', try: '1' })]) {
-      expect(builderFolds(h, 1280), h).toBe(true);
-      expect(builderFolds(h, 1700), h).toBe(false);
-    }
-    for (const h of ['#/', '#/services/pay', '#/build', '#/build/catalog', '#/delivery']) expect(builderFolds(h, 1280), h).toBe(false);
+  it('folds only on the person\'s toggle, on every page', () => {
+    const src = readFileSync(join(__dirname, 'Frame.svelte'), 'utf8');
+    expect(src).toMatch(/navC = navPref\(\);/);
+    expect(src).not.toMatch(/builderFolds\(/);
+    expect(src).toMatch(/localStorage\.setItem\('pacto-nav'/);
   });
 });
 
