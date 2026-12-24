@@ -184,7 +184,7 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
   </Fold>
   <Fold id="c-fields" title="Field provenance" summary={m.fields ? `${plural(F.fields ?? 0, 'field')} · ${PROVS.map((k) => `${F.byProv[k]} ${k}`).join(' · ')}` : 'unknown for this revision'} open={anyQ('fpv', 'fdp')}>
     {#if m.fields}<Fsegs key="fpv" opts={PROVS.map((k): [string, string, number] => [k, k, F.byProv[k]])} />{#if m.fieldsHidden}<p class="more">{m.fieldsHidden} fields are hidden by your permissions.</p>{/if}
-      <PagedList items={m.fields.filter((f) => !fpv || f.prov === fpv)} key="fdp" per={50} label="fields">{#snippet row(f)}<li><span class="k" title={f.path}>{f.path}</span><span><Pmk prov={f.prov} />{f.prov}</span><span title={f.by}>{f.by}</span><span>{f.asOf ? asOfText(f.asOf) : ''}</span></li>{/snippet}</PagedList>
+      <PagedList items={m.fields.filter((f) => !fpv || f.prov === fpv)} key="fdp" per={50} label="fields">{#snippet row(f)}<li><span class="k" title={f.path}>{f.path}</span><span><Pmk prov={f.prov} />{f.prov}</span><span title={actorWord(f.by ?? "")}>{actorWord(f.by ?? '')}</span><span>{f.asOf ? asOfText(f.asOf) : ''}</span></li>{/snippet}</PagedList>
     {:else}<p class="more">Pacto reports where each field comes from for a service's current revision only.</p>{/if}
   </Fold>
   <Fold id="c-meta" title="Metadata and extensions" summary={plural(F.metadata, 'key')} open={anyQ('mdq', 'mdp')}>

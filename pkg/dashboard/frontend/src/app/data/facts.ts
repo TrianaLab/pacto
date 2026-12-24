@@ -13,7 +13,7 @@ export { complianceTally, tallySaid, type Tally } from './verdict.ts';
 // registers them (FACT/FACTS, discovered by data/factRegistry.ts); facts.arch.test.ts fails a view that counts or infers.
 export type Figure<T> = { rows: T[]; total: number; unit: string; scope: 'fleet' | 'object' | 'view' | 'person' };
 // ── owner (RC56) ── the one key a team name reads as, so a Showing chip, an owner line and the palette name one team alike
-export { teamKey } from './api/identity.ts';
+export { teamKey, teamSaid, teamsSaid } from './api/identity.ts';
 // ── permission (RC02) ── one answer per person, object and operation, for every write and Stage operation
 export { canAct, OP_VERB, may, accessNow, canEdit, type May } from '../kit/acting.ts';
 

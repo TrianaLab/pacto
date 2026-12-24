@@ -33,6 +33,9 @@ export const accountWords = (id: string, known: readonly KnownAccount[]) => { co
 // (R8-19: an owner reference, team:payments, is the same team too)
 export const teamKey = (t: string): string => t.trim().toLowerCase().replace(/^team[-/:\s]+/, '').replace(/[-/\s]+team$/, '').replace(/\s+/g, '-');
 export const teamSaid = (t: string): string => (teamKey(t) ? `team ${teamKey(t)}` : '');
+// teamsSaid (R11-18, RC38): several teams said once, each under its one key ("team payments or orders"); '' for none.
+// Every "team <name>" a page, dialog, toast or CSV writes goes through teamSaid or teamsSaid (identity.names.test.ts)
+export const teamsSaid = (ts: readonly string[], sep = ', '): string => { const ks = [...new Set(ts.map(teamKey).filter(Boolean))]; return ks.length ? `team ${ks.join(sep)}` : ''; };
 export type Owned = { owner?: string | null; owners?: readonly string[] | null; team?: string | null; claim?: { owner?: string | null } | null };
 export type Owner = { team: string; claims: string[]; said: string };
 export function resolveOwner(o: Owned | null | undefined): Owner {

@@ -8,6 +8,7 @@ import { markActed, unmarkActed, markSending, unmarkSending, sendingSaid, canvas
 export { sendingSaid };
 import { gateDim, changeGates, gateWords, questionWords, type Check, type CheckCount } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
+import { teamsSaid } from './identity.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryProgress, type AuditPage, type ClusterJoinList } from '../../../lib/api.ts';
 import { W, signedSaid } from '../../kit/words.ts';
 import { actions, windowed, type Done } from '../../kit/acting.ts';
@@ -285,7 +286,7 @@ export function askedOf(asked: Held[]): AskedRow[] {
     const env = envOfHeld(h), op = h.type.split('/').pop() ?? '', teams = (h.owners ?? []).map((o) => o.replace(/^team-/, ''));
     return { key: opKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name),
       title: isPromote(h.type) ? needTitle(h, env) : `${op.charAt(0).toUpperCase()}${op.slice(1)} of ${h.service || h.stage} in ${env}`,
-      why: `Waits for someone else${teams.length ? ` in team ${teams.join(' or ')}` : ''} to approve it` };
+      why: `Waits for someone else${teams.length ? ` in ${teamsSaid(teams, ' or ')}` : ''} to approve it` };
   });
 }
 export function needsOf(held: Held[]): NeedsYou[] {
@@ -588,7 +589,7 @@ let caller: DeliveryCaller | null = null;
 // the caller readCaller read last, for decision.ts
 export const callerNow = () => caller;
 export const readCaller = () => cached('dlv:caller', () => api.deliveryCaller()).then((c) => (session.caller = caller = c), () => (caller = null));
-export const signerOf = (c: DeliveryCaller | null): [string, string] => ['Signer', c?.user ? `${c.user}${c.class ? ` (${c.class})` : ''}` : 'unknown: Pacto could not read who is signed in'];
+export const signerOf = (c: DeliveryCaller | null): [string, string] => ['Signer', c?.user ? `${actorWord(c.user)}${c.class ? ` (${c.class})` : ''}` : 'unknown: Pacto could not read who is signed in'];
 export type { AuditPage };
 // Published pages on the server, by service. A page number past the end reads the last page (the server's pageOf).
 export const PUB_PER = 15;
@@ -866,8 +867,8 @@ export function decisionChecklist(A: DeliveryOperation | null, gs: readonly Gate
       // R7-07 (RC50): a person who rejected it answered: the gate says who, when and why (data/flows/outcome.ts), never nobody
       const rec = recordedOutcome(op.status.approvals);
       if (c.gate === 'person' && rec?.decision === 'reject') return { gate: c.gate, label: c.label, tri: 'Problem', state: 'fail', by: rec.by, text: `${c.label}: ${rec.text}` };
-      if (c.gate === 'person' && over) return { ...c, tri: "Can't tell", state: 'unknown', wait: undefined, text: `${c.label}: ${who.length ? `team ${who.join(', ')} was asked; ` : ''}nobody approved before it ${String(op.status.outcome ?? 'ended').toLowerCase() === 'expired' ? 'expired' : 'ended'}` };
-      if (c.gate === 'person' && who.length) return { ...c, text: `${c.label}: ${c.tri === 'OK' ? 'OK' : `waits for a person from team ${who.join(', ')}`}` };
+      if (c.gate === 'person' && over) return { ...c, tri: "Can't tell", state: 'unknown', wait: undefined, text: `${c.label}: ${who.length ? `${teamsSaid(who)} was asked; ` : ''}nobody approved before it ${String(op.status.outcome ?? 'ended').toLowerCase() === 'expired' ? 'expired' : 'ended'}` };
+      if (c.gate === 'person' && who.length) return { ...c, text: `${c.label}: ${c.tri === 'OK' ? 'OK' : `waits for a person from ${teamsSaid(who)}`}` };
       // cold test 9 B1: a gate a person decided past (an unknown accepted, a failing budget approved) reads accepted by them,
       // with what it measured, never as a pass
       // cold test 10 B1: once a person approved past it the gate reads accepted by them at once, moved or not

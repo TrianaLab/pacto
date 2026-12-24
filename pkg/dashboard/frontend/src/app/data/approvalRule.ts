@@ -5,6 +5,7 @@
 import { possessive } from '../kit/words.ts';
 import { api } from '../../lib/api.ts';
 import { cached } from './core.ts';
+import { teamsSaid } from './api/identity.ts';
 
 // the teams a change is asked of: the plan's floor, else the promoter's question ("… Asked of: payments, payments-leads")
 export function teamsOf(owners?: readonly string[] | null, question = ''): string[] {
@@ -17,7 +18,7 @@ export function teamsOf(owners?: readonly string[] | null, question = ''): strin
 // the reader is not the one who asked ('you' by default). Pacto itself (the promoter) excludes nobody, so a request it
 // made reads '… approves' with no 'other than' (cold test r11 lane agent)
 export function approvalLine(teams: readonly string[], o: { agent?: boolean; asker?: string } = {}): string {
-  const who = teams.length ? `someone in team ${teams.join(' or ')}` : 'a person';
+  const who = teams.length ? `someone in ${teamsSaid(teams, ' or ')}` : 'a person';
   if (!o.agent && o.asker === 'Pacto') return `${who} approves`;
   return `${who} other than ${o.agent ? 'the agent and the person it acts for' : o.asker || 'you'} approves`;
 }
