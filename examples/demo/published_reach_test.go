@@ -368,7 +368,9 @@ func TestDemoPublishRunsNowhereBeforeAnApproval(t *testing.T) {
 	if cur := serviceDetail(t, h, svc).CurrentRevision; cur == nil || before == nil || cur.Version != before.Version {
 		t.Errorf("the service page reads %+v as running before any approval, want %+v", cur, before)
 	}
-	if !slices.ContainsFunc(d.stage(story.Test, svc).Status.Published, func(dg string) bool { return d.Describe(t.Context(), d.stage(story.Test, svc), dg).Bundle.Contract.Service.Version == v }) {
+	if !slices.ContainsFunc(d.stage(story.Test, svc).Status.Published, func(dg string) bool {
+		return d.Describe(t.Context(), d.stage(story.Test, svc), dg).Bundle.Contract.Service.Version == v
+	}) {
 		t.Errorf("the registry watch lists no %s: %v", v, d.stage(story.Test, svc).Status.Published)
 	}
 	approveHeld(t, d, story.Test, svc, v)
