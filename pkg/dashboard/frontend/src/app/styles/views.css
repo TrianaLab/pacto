@@ -1142,8 +1142,7 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 .iso-svg.lod-far :is(.pl, .lb, .bdg) { display: none; }
 .iso-lv button[aria-current="step"] { background: var(--c-accent); color: var(--c-on-accent); }
 .side .dot { margin-left: auto; flex: none; inline-size: 8px; block-size: 8px; border-radius: var(--radius-round); background: var(--c-err); }
-.umenu [role=menuitem] { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) 8px; min-height: 36px; padding: 8px var(--sp-3); border: 0; border-radius: var(--radius-xs); background: none; color: var(--c-text); font: inherit; font-size: var(--text-sm); text-align: start; text-decoration: none; cursor: pointer; overflow-wrap: anywhere; }
-.umenu [role=menuitem]:hover, .umenu [role=menuitem]:focus-visible { background: var(--c-surface-hover); outline: none; box-shadow: var(--shadow-inset-2px-0-0-var-c-accent); } .gloss .on { outline: 2px solid var(--c-accent); outline-offset: -2px; border-radius: var(--radius-xs); }
+.gloss .on { outline: 2px solid var(--c-accent); outline-offset: -2px; border-radius: var(--radius-xs); }
 /* the change flow's shared parts (#600 M16 phase 5): before and after, the checklist */
 .deltas .weakens { display: block; color: var(--c-warn); font-weight: var(--weight-semibold); } .deltas del { color: var(--c-text-3); } .deltas ins { text-decoration: none; font-weight: var(--weight-semibold); } .deltas li { overflow-wrap: anywhere; }
 .checklist .rows li { align-items: baseline; flex-wrap: nowrap; } .checklist .rows li .t1 { flex: 1; } /* a long check wraps beside its glyph, never under it */
@@ -1382,7 +1381,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 @media (max-width: 1100px) { .cb-root { block-size: auto; } .cb-app, .cb-app.np, .cb-app.ns { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-3); } .cb-room { order: -1; } .cb-stage { flex: none; block-size: 60dvh; } .cb-pal, .cb-side { max-block-size: 60dvh; } .cb-head { flex-wrap: wrap; row-gap: var(--sp-3); } .cb-tools { flex-wrap: wrap; } }
 .cb-room .cb-bar { position: static; margin: 0; box-shadow: none; border-top: 1px solid var(--c-border); padding: var(--sp-1) 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-inline-size: 0; }
 .cb-room .cb-bar > .actions { display: contents; } .cb-room .cb-bar > .actions > .btn { flex: none; white-space: nowrap; } /* cold test 5 C18: Review and publish on the row of Undo, never wrapped */
-.cb-room .cb-bar .btn { padding-inline: var(--sp-2); font-size: var(--text-xs); } /* the wider Plex Mono labels: Undo, Try in a temporary environment and Review and publish still share one row at 1280 */
+.cb-room .cb-bar .btn { padding-inline: var(--sp-2); font-size: var(--text-2xs); } /* the wider Plex Mono labels: Undo, Try in a temporary environment and Review and publish still share one row at 1280 */
 .cb-room .cb-bar [data-act-why] { flex: 1 1 100%; margin: 0; white-space: normal; overflow-wrap: anywhere; } /* a blocked reason wraps on a row of its own, never cut off */
 .cb-room .cb-bar > .cb-status { flex: 1 1 100%; align-items: flex-start; }
 .cb-room .cb-bar .bk-n { flex: none; white-space: nowrap; }

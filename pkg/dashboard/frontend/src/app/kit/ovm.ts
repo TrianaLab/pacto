@@ -5,6 +5,20 @@
 // pattern). Phones keep it inline. Same handlers
 type D = HTMLElement & { _l?: HTMLElement | null };
 type L = HTMLElement & { _d?: D };
+// popRoom(r, want, cap): the one placement every floating list (menus, listboxes, the themed select and suggestion
+// popups) takes beside its trigger r: under it, or above it when the room under it is shorter than the list and the room
+// above is larger; its height capped to that room (and cap), so it never runs past the window's foot or under the top bar
+// and scrolls inside instead (maintainer finding 2026-12-24: a list opened near the foot ran off the window). A trigger
+// out of the window, or a list taller than either room, gets the whole window, clamped to it.
+export function popRoom(r: DOMRect, want: number, cap = Infinity): { top: number; maxH: number } {
+  const t0 = (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) + 8, foot = innerHeight - 8;
+  want = Math.min(want, cap);
+  const below = foot - (r.bottom + 4), above = r.top - 4 - t0, up = want > below && above > below;
+  const room = Math.min(cap, up ? above : below);
+  if (room < Math.min(want, 120) || want > Math.max(below, above)) { const m = Math.min(cap, foot - t0), h = Math.min(want, m); return { top: Math.max(t0, Math.min(r.bottom + 4, foot - h)), maxH: m }; }
+  const h = Math.min(want, room);
+  return { top: Math.max(t0, Math.min(up ? r.top - 4 - h : r.bottom + 4, foot - h)), maxH: room };
+}
 export function installOvm() {
   const btn = (d: D) => d.querySelector<HTMLElement>(':scope > button')!;
   const place = (d: D) => {
@@ -12,12 +26,8 @@ export function installOvm() {
     if (!d.hasAttribute('open')) { if (d._l) { l.removeAttribute('style'); btn(d).after(l); d._l = null; } return; }
     if (!d._l) { if (getComputedStyle(l).position !== 'absolute') return; d._l = l; l._d = d; document.body.append(l); btn(d).scrollIntoView?.({ block: 'nearest' }); } // opened from a button partly off screen: the button comes into view first, so its list does too
     const r = btn(d).getBoundingClientRect(); const vw = document.documentElement.clientWidth;
-    // under its button, or above it when the room under it is too short for the list (a button near the window's foot)
-    // and a list taller than either room, or opened on a button out of the window, stays inside the window and scrolls
-    // the window's room starts under the top bar (the page's scroll-padding-top), which a list never slides under
-    const t0 = (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) + 8;
-    const h = Math.min(l.offsetHeight, innerHeight - 8 - t0), below = r.bottom + 4 + h <= innerHeight - 8 || r.top - 4 - h < t0;
-    Object.assign(l.style, { position: 'fixed', insetInlineEnd: 'auto', maxBlockSize: `${innerHeight - 8 - t0}px`, overflowY: 'auto', top: `${Math.max(t0, Math.min(below ? r.bottom + 4 : r.top - 4 - h, innerHeight - 8 - h))}px`, left: `${Math.max(8, Math.min(r.right - l.offsetWidth, vw - 8 - l.offsetWidth))}px` });
+    const p = popRoom(r, l.scrollHeight);
+    Object.assign(l.style, { position: 'fixed', insetInlineEnd: 'auto', maxBlockSize: `${p.maxH}px`, overflowY: 'auto', top: `${p.top}px`, left: `${Math.max(8, Math.min(r.right - l.offsetWidth, vw - 8 - l.offsetWidth))}px` });
   };
   // the menu pattern (unified audit round 1, U46): every action in an open list is a menuitem, and Up and Down move between
   // them; a heading or a line of text in the list keeps its own role
