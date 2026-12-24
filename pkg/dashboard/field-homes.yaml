@@ -2194,6 +2194,7 @@ api:
   StatsRecordsAnswer:
     "asOf": {today: "FleetMetricsView / No run records in this window", home: {page: runs, section: records}}
     "completeness": {today: "FleetMetricsView", home: {page: runs, section: records}}
+    "environments": {today: "ViewRuns chips, the Metrics tiles and a page's Metrics section: the environments the figure counts", home: {page: runs, section: records}}
     "hidden": {container: its fields have their own entries}
     "hidden.otherClusters": {today: "none", home: {page: runs, section: records}}
     "hidden.present": {today: "none", home: {page: runs, section: records}}
@@ -2216,7 +2217,9 @@ api:
     "limitations[].code": {today: "parent: FleetMetricsView", home: {page: runs, section: records}}
     "limitations[].message": {today: "parent: FleetMetricsView", home: {page: runs, section: records}}
     "limitations[].source": {today: "parent: FleetMetricsView", home: {page: runs, section: records}}
+    "of": {today: "the Metrics change failure rate tile: N of M promotions", home: {page: runs, section: records}}
     "provenance": {today: "StatsStrip", home: {page: runs, section: records}}
+    "ratePercent": {today: "the Metrics change failure rate tile", home: {page: runs, section: records}}
     "recordsRead": {today: "StatsStrip", home: {page: runs, section: records}}
     "registry": {today: "none", home: {page: runs, section: records}}
     "scope": {container: its fields have their own entries}
