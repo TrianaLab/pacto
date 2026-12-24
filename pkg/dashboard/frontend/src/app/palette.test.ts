@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { paletteGroups, marks, PAL_ACTIONS, PAL_SETTINGS, PAL_TERMS, auditAnswer, TOP, svcCommands, offCommands, asksRestore, restoreTarget, kindLabel } from './palette.ts';
+import { ASKS, askOf, opCommands, paletteGroups, marks, PAL_ACTIONS, PAL_SETTINGS, PAL_TERMS, auditAnswer, TOP, svcCommands, offCommands, asksRestore, restoreTarget, kindLabel } from './palette.ts';
 import { builderHref } from './kit/doors.ts';
 import { boxCommands } from './data/api/databox.ts';
 import { paletteItem } from './data/api/home.ts';
@@ -152,7 +152,7 @@ describe('svcCommands and restoreTarget', () => {
   it('offers Change, Add and Preview only on a service the person may change', () => {
     expect(svcCommands('gw', false).map((x) => x.t)).toEqual(['Runtime of gw', 'Why gw has problems', 'Deliver gw']);
     // the Stage's state decides its operations (W21 RC11, data/stageOps.test.ts iterates every state)
-    expect(svcCommands('mine', true, { stage: true, frozen: false, env: 'prod' }).map((x) => x.t)).toEqual(['Change mine', 'Add a database to mine', 'Add a cache to mine', 'Try in a temporary environment: mine', 'Restart mine in prod', 'Scale mine in prod', 'Freeze mine in prod', 'Runtime of mine', 'Why mine has problems', 'Deliver mine']);
+    expect(svcCommands('mine', true, { stage: true, frozen: false, env: 'prod' }).map((x) => x.t)).toEqual(['Change mine', 'Add a database to mine', 'Add a cache to mine', 'Try in a temporary environment: mine', 'Restart mine in prod', 'Scale mine in prod', 'Rotate a secret of mine in prod', 'Freeze mine in prod', 'Emergency access to mine in prod', 'Runtime of mine', 'Why mine has problems', 'Deliver mine']);
   });
   it('reads the service a restore search names', () => {
     expect(restoreTarget('restore payments-webhooks')).toBe('payments-webhooks');
@@ -163,7 +163,7 @@ describe('svcCommands and restoreTarget', () => {
 // U16 (RC15): one index holds every entity, command, operation and setting, each found by its label, key and aliases
 describe('unified audit round 1, U16: the palette answers every word a tester tried', () => {
   it.each([
-    ['vulnerab', 'Security: vulnerabilities across the fleet'], ['security', 'Security: vulnerabilities across the fleet'],
+    ['vulnerab', 'Security lens: services with open vulnerabilities'], ['security', 'Security lens: services with open vulnerabilities'],
     ['switch person', 'Switch person'], ['change failure rate', 'Change failure rate: the changes that failed'], ['deploy frequency', 'Deploy frequency: the promotions'], ['release check', 'Add a gate on a step'], ['undeclared', 'Services found running with no contract'],
     ['break glass', 'Emergency access'], ['restart orders', 'Restart orders in prod'], ['orders runtime', 'Runtime of orders'], ['add cache orders', 'Add a cache to orders'],
     // W20: a hyphen joins words either way, a kind word finds that kind, and a bare cache word leads with adding one
@@ -327,8 +327,30 @@ describe('R6-21: the palette opens the thing asked for', () => {
 import { route as routeP } from './router.ts';
 it('every palette action opens a page the router serves, or asks which object (R6-21)', () => {
   for (const a of PAL_ACTIONS) {
-    if (a.h.startsWith('ask:')) { expect(a.h, a.t).toMatch(/^ask:(freeze|restart|claim|restore|backup|scale|pause|resume) $/); continue; }
+    if (a.h.startsWith('ask:')) { expect(Object.keys(ASKS), a.t).toContain(a.h.slice(4).trim()); continue; }
     if (!a.h.startsWith('#')) continue;
     expect(routeP(a.h).kind, `${a.t} → ${a.h}`).not.toBe('notfound');
   }
+});
+
+// R8-10 (RC15) property: every Stage operation of the one registry (data/stageOps.ts DAY2) is findable by its UI verb: the
+// verb alone asks which service, and a named service whose Stage it applies to offers it, opening that operation on the
+// Stage page, only when the person may run it (canAct). A new operation in DAY2 is findable without touching the palette.
+import { DAY2, ON_BOX, opHref } from './data/stageOps.ts';
+describe('every registered operation is findable by its verb (R8-10)', () => {
+  const all = { stage: true, frozen: false, undo: true, promote: true, env: 'prod' };
+  it.each(DAY2.filter(([id]) => !ON_BOX.includes(id)).map(([id, label]) => [id, label] as const))('%s (%s)', (id, label) => {
+    const verb = label.toLowerCase();
+    expect(askOf(verb + ' '), `${verb} alone asks which service`).not.toBeNull();
+    expect(paletteGroups(label, PAL_ACTIONS, [], () => []).groups[0]?.list.some((r) => r.h === `ask:${verb} `), `${label} finds its command`).toBe(true);
+    const st = id === 'resume' ? { ...all, frozen: true } : all;
+    expect(opCommands('orders', st).map((x) => x.h)).toContain(opHref('orders', st, id));
+    expect(opCommands('orders', st, (op) => op !== id).map((x) => x.h), 'never when the person may not run it').not.toContain(opHref('orders', st, id));
+    expect(Object.keys(ASKS)).toContain(verb);
+  });
+  it('ranks a service before its Stages, unless the search names Stages', () => {
+    const items = [{ k: 'Stage', t: 'Stage scale-svc-001 prod', h: '#/stages/scale-svc-001/prod' }, { k: 'Service', t: 'scale-svc-001', h: '#/services/scale-svc-001' }];
+    expect(paletteGroups('svc', items, [], () => []).groups[0].list[0].k).toBe('Service');
+    expect(paletteGroups('stage svc', items, [], () => []).groups[0].list[0].k).toBe('Stage');
+  });
 });

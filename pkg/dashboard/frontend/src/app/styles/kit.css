@@ -404,6 +404,7 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 .sp-more .sp-t { grid-column: 2 / -1; font-weight: var(--weight-medium); color: var(--c-accent); }
 .sp-empty { display: flex; flex-direction: column; gap: var(--sp-2); padding: 18px 14px; color: var(--c-text-2); font-size: var(--text-sm); }
 .sp-foot { display: flex; flex-wrap: wrap; gap: var(--sp-2) 16px; margin: 0; padding: 8px 14px; border-top: 1px solid var(--c-border); color: var(--c-text-3); font-size: var(--text-xs); }
+.sp-trunc { margin: 0; padding: var(--sp-1) var(--sp-3); font-size: var(--text-xs); }
 @media (max-width: 600px) { #search .spal2 { inset: 0; top: 0; left: 0; transform: none; inline-size: 100vw; max-block-size: none; block-size: 100dvh; border-radius: 0; border: 0; } .sp-foot { display: none; } .sp-r { grid-template-columns: 18px minmax(0, 1fr) auto; } .sp-s { grid-column: 2 / 3; grid-row: 2; margin-top: -8px; padding-bottom: 6px; } .sp-k { display: none; } .sp-chip { grid-column: 3; justify-self: end; } .sp-chip + .sp-chip { grid-row: 2; } .sp-t { white-space: normal; overflow-wrap: break-word; min-inline-size: 12ch; } } /* R7-28: a name wraps at its hyphens, never letter by letter (anywhere let the chips squeeze it to one letter); two chips stack in the last column at 390, never over the name (RC39 from W31); R4-27: a long name wraps at 390, never cut */
 
 /* Plex Mono is wider and sets a shorter line than the sans it replaced: the zoom stack's Fit keeps its word on one line in

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { docsAt } from '../../kit/docs.ts';
   import { joinedClusterNames } from '../../data/sources.ts';
   import { proposalOf } from '../../kit/propose.ts';
   import { PLATFORM, actor } from '../../../lib/session.svelte.ts';
@@ -167,7 +168,7 @@
 {:else if step === 1 || !k}
   <section class="sec"><p class="more">Argo CD, a registry or a cloud account, for example. Connecting one publishes a signed declaration your team can review.</p>{#if found.length}<h2 class="h4">Found around the installation</h2><div class="cards">{#each found as f (f.id + f.where)}<a class="dcard pick" href="#/sources/connect?kind={f.id}&step=2"><h3>{f.t}</h3><p class="more">found {f.where ? `in cluster ${f.where}` : 'around the installation'}</p></a>{/each}</div>{/if}<h2 class="h4">Every kind</h2><div class="cards">{#each KINDS as x (x.id)}<a class="dcard pick" href="#/sources/connect?kind={x.id}&step=2"><h3>{x.t}</h3><p class="more">{x.g}</p></a>{/each}</div></section>{@render nav(null)}
 {:else if step === 2 && doc}
-  <p class="more schema-src"><Term k="schema" /> from the {doc.type} source block schema · read from Pacto{frame.version ? ` ${frame.version}` : ''} · <a href="https://pacto.run/latest/building-blocks/#data-sources-are-source-blocks" target="_blank" rel="noopener">Reference</a></p>
+  <p class="more schema-src"><Term k="schema" /> from the {doc.type} source block schema · read from Pacto{frame.version ? ` ${frame.version}` : ''} · <a href={docsAt('building-blocks.md', 'data-sources-are-source-blocks')} target="_blank" rel="noopener">Reference</a></p>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="form scr" use:form={v ?? OK} onchange={(e) => setF(e.target)} oninput={(e) => { const el = e.target as HTMLInputElement; if (el?.dataset?.f) live = { ...live, [el.dataset.f]: el.value }; }} onkeydown={key}>
     <!-- R6-27 (RC37): the connection is named here, proposed free of every name a connected source holds -->

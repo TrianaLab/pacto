@@ -5,7 +5,8 @@ import { BUILD_GOALS as G, doorOf, TRY_WORD, INSTALL_PRODUCER } from './kit/voca
 import { GLOSSARY, addDataHref } from './kit/kit.ts';
 import { builderHref } from './kit/doors.ts';
 import { SETI, setWords } from './data/shell/home.ts';
-import { stageOps, opHref, type StageState } from './data/stageOps.ts';
+import { stageOps, opHref, DAY2, ON_BOX, type StageState } from './data/stageOps.ts';
+import { hrefFor } from './router.ts';
 
 export type Group = { g: string; list: PaletteItem[]; n: number };
 
@@ -15,50 +16,61 @@ export type Group = { g: string; list: PaletteItem[]; n: number };
 // the data source kinds a 'connect <kind>' search opens directly (views/ops/ops.ts SRC_DOC holds each id; palette.test.ts
 // fails a kind it does not know)
 export const CONNECT: [id: string, name: string, words: string][] = [['argocd', 'Argo CD', 'argo argocd gitops'], ['flux', 'Flux', 'flux fluxcd gitops'], ['backstage', 'Backstage', 'backstage portal catalog'], ['crossplane', 'Crossplane', 'crossplane'], ['oci', 'a registry', 'registry oci'], ['ci', 'CI', 'ci github actions pipeline'], ['tfstate', 'Terraform state', 'terraform tfstate'], ['cloud', 'a cloud account', 'cloud aws gcp azure account inventory'], ['traces', 'traces', 'traces grafana tempo'], ['opencost', 'OpenCost', 'opencost cost']];
+// the verb an operation's label puts in the search ('Roll back' is 'roll back', 'Emergency access' stays whole)
+export const verbOf = (label: string): string => label.toLowerCase();
+// an operation's command in words, on what it acts ('Rotate a secret of payments', never 'Rotate secret payments')
+const OP_SAID: Record<string, (x: string) => string> = { 'rotate-secret': (x) => `Rotate a secret of ${x}`, 'break-glass': (x) => `Emergency access to ${x}` };
+export const opSaid = (id: string, label: string, x: string): string => OP_SAID[id]?.(x) ?? `${label} ${x}`;
+// the other words people use for a Stage operation
+const OP_WORDS: Record<string, string> = { promote: 'deliver release ship', restart: 'rollout redeploy bounce reboot', 'scale-override': 'replicas scale up scale down', 'rotate-secret': 'rotate secret credential password', pause: 'freeze hold stop deliveries pause promotions', resume: 'unfreeze resume', rollback: 'rollback undo revert previous version', 'break-glass': 'break glass breakglass emergency elevated access' };
 export const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) });
 export const PAL_ACTIONS: PaletteItem[] = [
   // Build's three doors (maintainer, 2026-12-17): every older Build word below lands on one of them (BUILD_GOALS); a
   // door already a goal's start (a service, the platform) is that entry, so no address is listed twice
-  A('Go to Build', '#/build', 'new block, environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
+  A('Go to Build', hrefFor('/build'), 'new block, environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
   A('Build: The catalog', doorOf('catalog').h, 'offer something to teams offerings golden paths templates combine group bundle stack add from a reference'),
   A('Start a new service', G.service[1], 'new service build a service create a service golden path template start data route certificate agent'), A('Create an offering', G.offer[1]), A('Create a golden path', G['golden-path'][1]), A('Add a gate on a step', G.gate[1], 'the platform path to production ladders gates release check release checks data sources agent permissions'),
   A(W.newEnvironment, G.environment[1], 'create an environment add environment add an environment staging namespace cluster'), A('New ladder', G.ladder[1], 'create a ladder promotion order'),
   A('Connect a data source', G.source[1], 'connect integration tool argo flux backstage crossplane registry ci'), A('Add a cluster', G.cluster[1], 'join member cluster fleet'),
   // R4-21 (RC15): 'connect argo' opens that kind's own step, the same address as its card on Connect a data source
-  ...CONNECT.map(([id, t, kw]) => A(`Connect ${t}`, `#/sources/connect?kind=${id}&step=2`, `connect ${kw} data source integration`)),
+  ...CONNECT.map(([id, t, kw]) => A(`Connect ${t}`, hrefFor('/sources/connect', { kind: id, step: 2 }), `connect ${kw} data source integration`)),
   // the day-2 verbs with no service named ('freeze', 'restart') open the Stages, where each is operated; named, the
   // service's own Stage operation comes from svcCommands
   // R5-19 (RC15): a palette action asks for its object and opens that object's own action: 'Freeze a Stage' puts 'freeze '
   // in the search, so the services it names each offer their own Freeze on their Stage (svcCommands), never Delivery
-  A('Freeze a Stage', 'ask:freeze ', 'freeze unfreeze hold stop deliveries pause promotions'), A('Restart a service', 'ask:restart ', 'restart rollout redeploy bounce reboot'),
-  A('Take ownership of a service', 'ask:claim ', 'claim take ownership own adopt unowned'),
+  // R8-10 (RC15): every Stage operation of the one registry (data/stageOps.ts DAY2) is a command under its own verb, so
+  // 'restart orders' or 'roll back payments' offers the operation, never only objects (opAsks below)
+  ...DAY2.filter(([id]) => !ON_BOX.includes(id)).map(([id, label]) => A(opSaid(id, label, id === 'restart' ? 'a service' : 'a Stage'), `ask:${verbOf(label)} `, `${label.toLowerCase()} ${OP_WORDS[id] ?? ''} day 2 operation`)),
+  // R8-19 (RC38): one verb for taking ownership, the button's (W.takeOwnership); 'claim' is a word it answers to, never its name
+  A('Take ownership of a service', 'ask:take ownership of ', 'claim take ownership own adopt unowned'),
   // the to-do on Home under the words people use for it (R5-19: 'to do', 'attention', 'urgent' never only the glossary)
-  A('Open your to do on Home', '#/', 'to do todo attention needs attention urgent what needs me my queue waiting for me', 1),
+  A('Open your to do on Home', hrefFor('/'), 'to do todo attention needs attention urgent what needs me my queue waiting for me', 1),
   A('New agent access', G.agent[1], 'agent access mcp read only propose changes'),
   // the import or install of every other catalog kind, each opening its door's Add to the catalog from a reference
   A('Import an interface', G.interface[1], 'add interface canonical'), A('Import an adapter', G.adapter[1], 'add adapter implementation'),
   // cold test 11 m10: changing how an offering is built has a command: the catalog, where each offering opens How it is built
-  A('Change the adapter of an offering', '#/build/catalog', 'change adapter switch adapter binding implementation cloud accounts how it is built'),
-  A('Install a producer', INSTALL_PRODUCER, 'add producer crossplane provider package'), A('Share a catalog', '#/build/registry?share=1', 'share export starter catalog give another installation'), A('Import a catalog', G.catalog[1], 'add remote signed catalog starter'),
-  A('Request an offering for a service', '#/offerings?tab=add', 'use offering claim request infrastructure database', 1),
+  A('Change the adapter of an offering', hrefFor('/build/catalog'), 'change adapter switch adapter binding implementation cloud accounts how it is built'),
+  A('Install a producer', INSTALL_PRODUCER, 'add producer crossplane provider package'), A('Share a catalog', hrefFor('/build/registry', { share: 1 }), 'share export starter catalog give another installation'), A('Import a catalog', G.catalog[1], 'add remote signed catalog starter'),
+  A('Request an offering for a service', hrefFor('/offerings', { tab: 'add' }), 'use offering claim request infrastructure database', 1),
   // a change of a service you have not named yet: Build a service asks which (cold test 1, B4/B5). Restore has no
   // command of its own: it is an action on a backed-up data box, so the search lists those boxes (databox.ts boxCommands)
   A(TRY_WORD, builderHref(), 'preview a change temporary environment try a change before it ships change a service edit'),
   // the lenses and lists Home draws (unified audit round 1, U16): each is a command, so a search for what it shows lands on it
-  A('Security: vulnerabilities across the fleet', '#/?lens=security', 'security vulnerabilities vulnerability cve cves advisories advisory exceptions vex scan', 2),
-  A('Services found running with no contract', '#/?show=all&lens=inferred', 'undeclared uncontracted found running inferred no contract discovered workloads'),
+  // R8-17 (RC32): a lens narrows what Showing shows and never changes it, so its command names no scope of its own
+  A('Security lens: services with open vulnerabilities', hrefFor('/', { lens: 'security' }), 'security vulnerabilities vulnerability cve cves advisories advisory exceptions vex scan', 2),
+  A('Services found running with no contract', hrefFor('/', { show: 'all', lens: 'inferred' }), 'undeclared uncontracted found running inferred no contract discovered workloads'),
   // V25: the words people use for a service nobody owns, and for adding a cache before naming the service
-  A('Services with no owner', '#/?show=all&lens=unowned', 'unowned unclaimed no owner ownerless orphan orphaned nobody owns take ownership claim'),
+  A('Services with no owner', hrefFor('/', { show: 'all', lens: 'unowned' }), 'unowned unclaimed no owner ownerless orphan orphaned nobody owns take ownership claim'),
   // D1: adding an offering to a service is the service builder (Build a service picks the service), searched for the kind
   A('Add a cache to a service', builderHref({ find: 'cache' }), 'add cache redis valkey memcached request', 1), A('Add a database to a service', builderHref({ find: 'database' }), 'add database postgres postgresql mysql data request', 1),
   A('Switch person', 'menu:user', 'switch person change user sign in as another persona who am i'),
-  A('Home grouped by domain', '#/?group=domain', 'services domains map list', 1), A('Home grouped by team', '#/?group=team', 'owners teams who owns what', 1), A('Home grouped by environment', '#/?group=env', 'environments clusters hub members', 1),
-  A('Open settings', '#/settings', 'installation parameters, chart values, Helm, OIDC, agents, break glass, emergency access'), A('Go to Home', '#/', 'home my work overview start page', 1),
-  A('Home: everything', '#/?show=all', 'overview fleet map platform'),
-  A('Go to Delivery', '#/delivery', 'inbox approve decisions waiting confirm promote stage'), A('Go to Metrics', '#/metrics', 'stats verdicts cost run records dora time to restore mttr'),
+  A('Home grouped by domain', hrefFor('/', { group: 'domain' }), 'services domains map list', 1), A('Home grouped by team', hrefFor('/', { group: 'team' }), 'owners teams who owns what', 1), A('Home grouped by environment', hrefFor('/', { group: 'env' }), 'environments clusters hub members', 1),
+  A('Open settings', hrefFor('/settings'), 'installation parameters, chart values, Helm, OIDC, agents, break glass, emergency access'), A('Go to Home', hrefFor('/'), 'home my work overview start page', 1),
+  A('Home: everything', hrefFor('/', { show: 'all' }), 'overview fleet map platform'),
+  A('Go to Delivery', hrefFor('/delivery'), 'inbox approve decisions waiting confirm promote stage'), A('Go to Metrics', hrefFor('/metrics'), 'stats verdicts cost run records dora time to restore mttr'),
   // R6-21 (RC15): a metric's name opens that metric's own records, never only the Metrics page
-  A('Deploy frequency: the promotions', '#/metrics/runs?metric=promotions', 'deploy frequency deployment frequency deploys releases dora'), A('Lead time for changes', '#/metrics/runs?metric=leadTime', 'lead time dora'), A('Change failure rate: the changes that failed', '#/metrics/runs?metric=changeFailures', 'change failure rate failed changes dora'),
-  A('Open the audit log', '#/audit', 'registry artifacts signatures history'), A('Open the data sources', '#/sources', 'connect clusters providers coverage registry share export starter catalog'), A('Open the glossary', 'gloss:', 'words terms meaning what does mean'),
+  A('Deploy frequency: the promotions', hrefFor('/metrics/runs', { metric: 'promotions' }), 'deploy frequency deployment frequency deploys releases dora'), A('Lead time for changes', hrefFor('/metrics/runs', { metric: 'leadTime' }), 'lead time dora'), A('Change failure rate: the changes that failed', hrefFor('/metrics/runs', { metric: 'changeFailures' }), 'change failure rate failed changes dora'),
+  A('Open the audit log', hrefFor('/audit'), 'registry artifacts signatures history'), A('Open the data sources', hrefFor('/sources'), 'connect clusters providers coverage registry share export starter catalog'), A('Open the glossary', 'gloss:', 'words terms meaning what does mean'),
   A('Show everything on Home', 'scope:fleet'), A('Show my team on Home', 'scope:me', 'my work what needs you queue decide fix review'),
   A('Switch theme', 'theme', 'dark light mode'), A('Show keyboard shortcuts', 'help', 'keys'),
   A('Copy agent prompt for this page', 'ap:page'), A('Agents: what an agent can do here', 'ap:agents', 'mcp tools'), A('Connect an agent', 'ap:connect', 'mcp connect agent'),
@@ -68,7 +80,9 @@ export const PAL_ACTIONS: PaletteItem[] = [
 // live; add a database to it. On the service's own page, and for each service a search names.
 // may: the person may change it; another team's service brings only its delivery (cold test 4 M11), never Change or Add.
 // stage: the service's Stage as stageOps reads it (undefined or null: unread or none, so no operation is offered, W21 RC11)
-export function svcCommands(n: string, may = true, stage?: StageState | null): PaletteItem[] {
+// can: whether the person may run one Stage operation on it (kit/acting.ts canAct, the one permission check); by default
+// whether they may change it
+export function svcCommands(n: string, may = true, stage?: StageState | null, can: (op: string) => boolean = () => may): PaletteItem[] {
   const e = encodeURIComponent(n), b = builderHref({ svc: n });
   return [...(may ? [A(`Change ${n}`, b, 'change edit modify update try a change'), A(`Add a database to ${n}`, addDataHref(n), 'add data database resource postgres postgresql cache queue bucket request offering'),
     A(`Add a cache to ${n}`, addDataHref(n).replace('find=database', 'find=cache'), 'add cache redis memcached valkey'),
@@ -76,17 +90,22 @@ export function svcCommands(n: string, may = true, stage?: StageState | null): P
     // its day-2 operations (U16): each opens on its Stage page, the one page that operates it, with the operation's own
     // confirm (views/entity OpsGroup ?op=); none while the Stage's environment is unknown
     // R7-11 (RC15): each names the environment it operates in, so 'freeze payments prod' finds it and says where
-    ...stageOps(stage).filter(([op]) => ['restart', 'pause', 'resume', 'scale-override'].includes(op) && !!opHref(n, stage, op)).map(([op, v]) => A(`${v} ${n} in ${stage!.env}`, opHref(n, stage, op), `${v.toLowerCase()} ${op} operation day 2 day-2 ${stage!.env}`))] : []),
+    ...opCommands(n, stage, can)] : []),
     // what runs and whether it matches its contract
-    A(`Runtime of ${n}`, `#/services/${e}`, 'runtime conforms conformance readiness what runs pods running'),
+    A(`Runtime of ${n}`, hrefFor(`/services/${e}`), 'runtime conforms conformance readiness what runs pods running'),
     // why it is not healthy: its problems, the service page's one drill (R4-21: 'why orders-service')
-    A(`Why ${n} has problems`, `#/services/${e}?drill=checks%3A${e}`, 'why problem problems failing broken wrong error errors callers consumers'),
+    A(`Why ${n} has problems`, hrefFor(`/services/${e}`, { drill: `checks:${e}` }), 'why problem problems failing broken wrong error errors callers consumers'),
     // its delivery under the product's verbs (cold test 3 M22): its page names what runs where and holds the decision waiting
-    A(`Deliver ${n}`, `#/services/${e}`, 'deliver promote release ship approve')];
+    A(`Deliver ${n}`, hrefFor(`/services/${e}`), 'deliver promote release ship approve')];
 }
 // The commands one offering answers to (cold test 11 m10): change how it is built (its adapter per environment and the
 // cloud accounts it may reach), on its How it is built tab, for each offering a search names
-export const offCommands = (n: string): PaletteItem[] => [A(`Change the adapter of ${n}`, `#/build/offer/${encodeURIComponent(n)}?tab=built`, 'change adapter switch adapter binding implementation cloud accounts how it is built')];
+// opCommands (R8-10, RC15): the Stage operations of one service's Stage that apply now (stageOps, the one registry and its
+// state rule) and that the person may run (can, canAct), each opening that operation on its Stage page; several Stages
+// of one service each bring theirs, named by environment
+export const opCommands = (n: string, stage: StageState | null | undefined, can: (op: string) => boolean = () => true): PaletteItem[] =>
+  stageOps(stage).filter(([op]) => !!opHref(n, stage, op) && can(op)).map(([op, v]) => A(`${opSaid(op, v, n)} in ${stage!.env}`, opHref(n, stage, op), `${v.toLowerCase()} ${verbOf(v)} ${op} ${OP_WORDS[op] ?? ''} operation day 2 day-2 ${stage!.env}`));
+export const offCommands = (n: string): PaletteItem[] => [A(`Change the adapter of ${n}`, hrefFor(`/build/offer/${encodeURIComponent(n)}`, { tab: 'built' }), 'change adapter switch adapter binding implementation cloud accounts how it is built')];
 // whether a search asks to restore or back up something, so the boxes with a backup join its results
 const RESTORE_RE = /\b(restor|recover|back ?up|snapshot|point in time|roll ?back|data ?box)\w*/gi;
 export const asksRestore = (text: string) => new RegExp(RESTORE_RE.source, 'i').test(text);
@@ -95,7 +114,7 @@ export const restoreTarget = (text: string) => text.replace(RESTORE_RE, ' ').rep
 // searchWords (W20, RC15): the words of a search that name an object, which every search box sends the server: a command
 // verb ('restart orders'), a restore word and a kind word ('payments team') say what to do or which kind, never a name
 // (R4-21: a question word before a name, 'runtime orders-service' or 'why orders-service', names orders-service too)
-const VERBS = /^(?:restart|freeze|unfreeze|pause|resume|scale|deliver|promote|change|edit|open|show|find|go to|claim|own|take ownership(?: of)?|runtime(?: of)?|why(?: is| does)?|who (?:owns|calls)|callers of|owner of|stage|add (?:a |an )?(?:database|cache|bucket|queue|backup|route)(?: to)?|try|preview)\s+/i;
+const VERBS = /^(?:restart|freeze|unfreeze|pause|resume|scale|rotate(?: secret)?|roll ?back|emergency access|break[- ]?glass|deliver|promote|change|edit|open|show|find|go to|claim|own|take ownership(?: of)?|runtime(?: of)?|why(?: is| does)?|who (?:owns|calls)|callers of|owner of|stage|add (?:a |an )?(?:database|cache|bucket|queue|backup|route)(?: to)?|try|preview)\s+/i;
 const KINDS = /\s+(?:team|teams|domain|domains|service|services|offering|offerings|cluster|clusters|callers|consumers|runtime|owner|stage)$/i;
 // a kind word before the name ('team payments') says the kind as much as after it (R5-19)
 const KINDS_BEFORE = /^(?:team|domain|service|offering|cluster|stage|person)\s+/i;
@@ -109,7 +128,7 @@ export const searchWords = (text: string): string => { const t = dropEnv(restore
 // Every glossary word as a result (#600 M16 phase 3): its word and its old names find it ('rung' finds Step), never
 // its sentence, so a name in an example does not pull the word in; it opens the Glossary on that word.
 // Every setting as a result (U16): its label, its key in words and its help find it, and it opens Settings filtered to it
-export const PAL_SETTINGS: PaletteItem[] = SETI.map((it) => ({ k: 'Setting', t: it.label, s: it.help, h: `#/settings?q=${encodeURIComponent(it.label)}`, kw: setWords(it) }));
+export const PAL_SETTINGS: PaletteItem[] = SETI.map((it) => ({ k: 'Setting', t: it.label, s: it.help, h: hrefFor('/settings', { q: it.label }), kw: setWords(it) }));
 export const PAL_TERMS: PaletteItem[] = GLOSSARY.map((e) => ({ k: 'Term', t: e.t, s: 'Glossary: ' + e.d, h: 'gloss:' + e.k, kw: [e.k, ...e.aka].join(' ') }));
 
 // the one search rule (kit/match.ts): norm, filler words and where a word matches, shared with every search box
@@ -141,7 +160,7 @@ export function auditAnswer(input: string): PaletteItem | null {
   const STEM: Record<string, string> = { approved: 'approve', published: 'publish', promoted: 'promote', deployed: 'promote', rejected: 'reject', froze: 'freeze', unfroze: 'unfreeze', deleted: 'delete', signed: 'sign' };
   if (rest.length) p.set('q', rest.join(' ')); else if (STEM[m[1]]) p.set('q', STEM[m[1]]);
   const where = [p.get('env') && `in ${p.get('env')}`, p.get('q') && `about ${p.get('q')}`, p.get('range') && { yesterday: 'yesterday', '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }[p.get('range')!]].filter(Boolean).join(', ');
-  return { k: 'Action', t: `Audit log: who ${m[1]}${where ? ', ' + where : ''}`, h: '#/audit' + (p.size ? '?' + p : ''), pin: 2 };
+  return { k: 'Action', t: `Audit log: who ${m[1]}${where ? ', ' + where : ''}`, h: hrefFor('/audit', Object.fromEntries(p)), pin: 2 };
 }
 
 // A person by email address or @handle opens their page, which resolves either.
@@ -167,13 +186,18 @@ const FAMILY: Record<string, string> = { Offering: 'offering', Interface: 'offer
 // R4-21 (RC38): one object under several spellings is one concept, read through the identity record: a team under any of
 // its names (payments, payments-team, team/payments) and an external system under its 'external/' label
 const conceptOf = (r: PaletteItem) => (FAMILY[r.k] ?? r.k) + ':' + (r.k === 'Team' ? teamKey(r.t) : norm(r.t).replace(/^external\//, ''));
+const PARTS = new Set(['Stage', 'Contract']);
 // Results show one per concept, at most eight; everything else is folded under 'More results (N)'.
 export const TOP = 8;
 
 // R7-11 (RC15): an action that needs its object ('Freeze a Stage' puts 'freeze ' in the search) asks for it: with only its
 // verb typed the palette says what to type next, and never lists the asking action again (a click on it did nothing)
-export const ASKS: Record<string, string> = { freeze: 'Freeze which Stage? Type the service and, if you like, its environment', restart: 'Restart which service? Type its name and, if you like, its environment', claim: 'Take ownership of which service? Type its name' };
-export const askOf = (input: string): { verb: string; said: string } | null => { const m = /^(freeze|restart|claim)\s+$/i.exec(input); return m ? { verb: m[1].toLowerCase(), said: ASKS[m[1].toLowerCase()] } : null; };
+// R8-10: one ask per Stage operation of the registry, under the verb its command puts in the search
+export const ASKS: Record<string, string> = {
+  ...Object.fromEntries(DAY2.filter(([id]) => !ON_BOX.includes(id)).map(([, label]) => [verbOf(label), `${label} on which service? Type its name and, if you like, its environment`])),
+  freeze: 'Freeze which Stage? Type the service and, if you like, its environment', restart: 'Restart which service? Type its name and, if you like, its environment', claim: 'Take ownership of which service? Type its name', 'take ownership of': 'Take ownership of which service? Type its name',
+};
+export const askOf = (input: string): { verb: string; said: string } | null => { const v = input.trim().toLowerCase().replace(/\s+/g, ' '); return /\s$/.test(input) && ASKS[v] ? { verb: v, said: ASKS[v] } : null; };
 export function paletteGroups(input: string, items: PaletteItem[], recent: string[], versions: (name: string, major: string) => PaletteItem[]): { groups: Group[]; words: string[]; more: PaletteItem[]; ask?: { verb: string; said: string } | null } {
   const ask = askOf(input);
   if (ask) return { groups: [], words: [], more: [], ask };
@@ -213,7 +237,10 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   // a team named by any of its spellings is exact, and its own name (payments) leads its older ones (payments-team)
   const exact = (r: PaletteItem) => (norm(r.t) === s || (r.k === 'Team' && teamKey(r.t) === teamKey(s)) ? 0 : 1);
   const alias = (r: PaletteItem) => (r.k === 'Team' && teamKey(r.t) !== r.t.trim().toLowerCase() ? 1 : 0);
-  res.sort((a, b) => exact(a) - exact(b) || alias(a) - alias(b) || (a.signs ? 1 : 0) - (b.signs ? 1 : 0) || (b.pin || 0) - (a.pin || 0) || tier(a) - tier(b) || (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (norm(a.t).startsWith(words[0]) ? 0 : 1) - (norm(b.t).startsWith(words[0]) ? 0 : 1) || rank(a.k) - rank(b.k) || a.t.length - b.t.length);
+  // R8-10 (RC15): an object ranks before its parts (a service before its Stages and its contract), unless the search names
+  // the part's own kind ('stage payments')
+  const part = (r: PaletteItem) => (PARTS.has(r.k) && !words.some((w) => ofKind(r, w)) ? 1 : 0);
+  res.sort((a, b) => exact(a) - exact(b) || alias(a) - alias(b) || part(a) - part(b) || (a.signs ? 1 : 0) - (b.signs ? 1 : 0) || (b.pin || 0) - (a.pin || 0) || tier(a) - tier(b) || (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || (norm(a.t).startsWith(words[0]) ? 0 : 1) - (norm(b.t).startsWith(words[0]) ? 0 : 1) || rank(a.k) - rank(b.k) || a.t.length - b.t.length);
   // one row per object (flow audit C10): the same address, or the same kind and name reached two ways, shows once
   const seen = new Set<string>(), concepts = new Set<string>();
   res = res.filter((r) => { const ks = [r.h, r.k + ':' + norm(r.t)]; if (ks.some((k) => seen.has(k))) return false; ks.forEach((k) => seen.add(k)); return true; });

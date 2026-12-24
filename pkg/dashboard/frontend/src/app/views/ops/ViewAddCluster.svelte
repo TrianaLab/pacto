@@ -3,6 +3,7 @@
   // viewAddCluster(): a member joins through the registry and a person approves it. The clusters Pacto
   // found come from the hub's candidates (Argo CD, Flux, CAPI…), the install comes from the server
   // (get-fleet-clusters-install, applied with Argo CD or Flux), and the join lifecycle is the member's real state.
+  import { docsAt } from '../../kit/docs.ts';
   import { clusterStep, clusterPending } from '../../data/flows/states.ts';
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';
@@ -75,7 +76,7 @@
 <Crumb parts={[['Data sources', '#/sources'], ['Add a cluster']]} /><PageHeader title="Add a cluster" code={code} ask={spec} /><p class="purpose">A member joins through the registry; a person approves it.</p>
 <!-- R7-12 (RC02): what this person may do here is the one permission answer (canAct), the words the cluster pages say too -->
 {#if !joinMay.allowed}<p class="callout warn" data-view-only data-access={joinMay.ask || 'view'}>{joinMay.why} {v.ok || approve ? 'The commands below show how a person on team platform does it.' : 'A person on team platform runs its install and approve commands.'} <WhoCan owner={PLATFORM} what="add the cluster {name || 'I need'}" bare /></p>{/if}
-<p class="more schema-src"><Term k="schema" /> from the cluster-member block schema · read from the chart values.schema.json by <Term k="digest" text="digest" /> · <a href="https://pacto.run/latest/member-clusters/" target="_blank" rel="noopener">Reference</a></p>
+<p class="more schema-src"><Term k="schema" /> from the cluster-member block schema · read from the chart values.schema.json by <Term k="digest" text="digest" /> · <a href={docsAt('member-clusters.md')} target="_blank" rel="noopener">Reference</a></p>
 {#if name}<ol class="del-steps join-life" aria-label="Join lifecycle of {name}">{#each JOIN as l, i (l)}<li aria-current={i + 1 === st ? 'step' : undefined}>{i + 1 <= st ? '✓ ' : ''}{l}</li>{/each}</ol>
   {#if !m}<p class="join-st" role="status"><Sw status="unknown" word="waiting for {name} to call home{cand ? ` (found in ${cand.source})` : ''}" /> <a class="btn primary sm" href={wq(pathOf(), { cl: name })}>Check again</a></p>
   <!-- R7-16 (RC37): a pending member is approved here, its one home: the same Approve (key check, sign, the command as the

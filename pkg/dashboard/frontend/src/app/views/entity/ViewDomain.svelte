@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { countOf, countWhere } from '../../data/shell/figures.ts';
+  import { countOf } from '../../data/shell/figures.ts';
   // viewDomain: which domains a domain serves and relies on, its services with errors, the teams that carry it.
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader from '../../PageHeader.svelte';
@@ -10,12 +10,13 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import Metrics from '../../kit/Metrics.svelte';
   import { plural, problemsSaid, detailHref, G } from '../../kit/kit.ts';
-  import type { DomainModel, DomSide } from '../../data/shell/entity.ts';
+  import { domainStates, type DomainModel, type DomSide } from '../../data/shell/entity.ts';
   let { m }: { m: DomainModel } = $props();
-  const err = $derived(m.services.filter((s) => s.state === 'err'));
-  const warn = $derived(countWhere(m.services, (s) => s.state === 'warn'));
+  const st = $derived(domainStates(m.services));
+  const err = $derived(st.err);
+  const warn = $derived(st.warn);
   // the dn: a link that carries a problem is red and its mark opens the worst service of the domain
-  const worst = $derived(err[0]?.name ?? m.services.find((s) => s.state === 'warn')?.name);
+  const worst = $derived(st.worst);
   const dn = (x: DomSide) => ({ label: x.name, sub: plural(x.n, 'dependency', 'dependencies'), tone: x.bad ? 'err' : 'none', ent: x.key ? 'dom:' + x.key : undefined, href: x.key ? detailHref('dom', x.key) : undefined, pk: x.bad && worst ? 'checks:' + worst : undefined, edge: { label: `${plural(x.n, 'call')}${x.bad ? ` · ✕ ${x.bad} broken` : ''}`, tone: x.bad ? 'err' : 'none' } });
   // the teams treemap: one tile per team by the domain's services it owns, the unowned ones hatched
   const tiles = $derived(m.teams.map((t) => ({ v: t.n, name: t.name, sub: plural(t.n, 'service'), cls: t.key ? '' : 'unowned', href: t.key ? detailHref('team', t.name) : t.name === 'Owner unknown' ? '#/?group=team' : detailHref('team', ''), ent: t.key ? 'team:' + t.name : undefined, tip: `${t.name}: ${plural(t.n, 'service')} in ${m.name}` })));

@@ -3,7 +3,7 @@
 // fixes it. Any other finding has no line Pacto changes from here yet: the Fix says what to do and asks an agent. Pure.
 import type { ProductAttentionList } from '../../lib/api.ts';
 import { svcOf, FAMILY } from './api/findings.ts';
-import { adoptHref } from '../router.ts';
+import { adoptHref, hrefFor } from '../router.ts';
 import { builderHref } from '../kit/doors.ts';
 
 type AttRaw = NonNullable<ProductAttentionList['items']>[number];
@@ -50,12 +50,15 @@ function fixLabel(it: Pick<AttRaw, 'category' | 'provider' | 'caller' | 'field'>
   if (it.field) return `Set ${it.field} in the contract of ${svc}`;
   return `Edit the contract of ${svc}`;
 }
-export type NextStep = { href: string; label: string; flow: 'editor' | 'builder' | 'clusters' | 'stage' | 'service' | 'drill' };
+export type NextStep = { href: string; label: string; flow: 'editor' | 'builder' | 'clusters' | 'stage' | 'service' | 'drill' | 'claim' };
 export function nextStepOf(it: Pick<AttRaw, 'category' | 'nextAction' | 'field' | 'entity' | 'service' | 'label' | 'provider' | 'code'> & { owner?: string; caller?: AttRaw['caller'] }, here = ''): NextStep {
   const svc = svcOf(it as AttRaw) || it.entity?.label || it.label || '';
   const e = encodeURIComponent(svc), v = it.nextAction?.verb;
   const svcPage = `#/services/${e}`;
   if (v === 'edit-contract' || v === 'accept') return { href: fixHref(svc, v === 'edit-contract' ? it.field ?? '' : '', aboutOf(it)), label: fixLabel(it, svc), flow: 'editor' };
+  // R8-12 (RC21): an external system nobody owns is claimed on its own page (Take ownership, opened by ?accept=1), the
+  // page's own control, never a declare of a service or a CLI line with <team> to fill in
+  if ((v === 'declare' || v === 'claim') && it.entity?.kind === 'external') return { href: hrefFor(`/externals/${e}`, { accept: 1 }), label: `Take ownership of ${svc}`, flow: 'claim' };
   if (v === 'declare' || v === 'claim') return { href: adoptHref(svc), label: `Declare a contract for ${svc}`, flow: 'builder' };
   if (v === 'approve-cluster') return { href: '#/sources/clusters', label: 'Approve the cluster in Data sources', flow: 'clusters' };
   const stagePage = it.entity?.environment ? `#/stages/${e}/${encodeURIComponent(it.entity.environment)}` : '';

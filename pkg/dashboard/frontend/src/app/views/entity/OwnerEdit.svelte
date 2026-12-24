@@ -5,6 +5,7 @@
   // summary, rewrites it: service.owner.* and service.summary edit paths, planned through POST /api/block/plan (pacto
   // block plan --set, the same call pacto_block_plan makes). It ends as every kernel change ends (DelMenu, the adapter
   // binding): the plan you reviewed publishes by its intent digest, signed as you or saved as a draft a person accepts.
+  import { countOf } from '../../data/shell/figures.ts';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Act from '../../kit/Act.svelte';
   import { openDialog } from '../../ui.svelte.ts';
@@ -73,10 +74,10 @@
 {#snippet form()}
   <div class="form">{#if summary !== undefined}<label class="fld"><span>Summary</span><input data-owf="summary" bind:value={s} oninput={changed} placeholder="one line that says what it is for" autocomplete="off"></label>{/if}
     <EntityPick kind="team" blank label="Team" bind:value={t} bind:ok={teamOk} placeholder="unchanged" attrs={{ 'data-owf': 'team' }} oninput={changed} />
-    {#if teams.length}<div class="chips" role="group" aria-label="Teams Pacto reads" data-owf-teams>{#each teams.slice(0, 24) as x (x)}<button type="button" class="chip" aria-current={t.trim() === x ? 'true' : undefined} data-owf-team={x} onclick={() => { t = x; teamOk = true; changed(); }}>{x}</button>{/each}{#if teams.length > 24}<span class="more">and {teams.length - 24} more: type to find one</span>{/if}</div>{/if}
+    {#if teams.length}<div class="chips" role="group" aria-label="Teams Pacto reads" data-owf-teams>{#each teams.slice(0, 24) as x (x)}<button type="button" class="chip" aria-current={t.trim() === x ? 'true' : undefined} data-owf-team={x} onclick={() => { t = x; teamOk = true; changed(); }}>{x}</button>{/each}{#if teams.length > 24}<span class="more">and {countOf(teams) - 24} more: type to find one</span>{/if}</div>{/if}
     <!-- a pick says what it changes in words, so a second pick reads as one too (not only the chip's highlight) -->
     <!-- R4-23: the line is always there, so a pick never moves the fields below it -->
-    <p class="more" role="status" data-owf-picked={'service.owner.team' in edit ? '1' : undefined}>{'service.owner.team' in edit ? `New owner: team ${t.trim()}` : owner ? `Owner now: team ${owner}` : 'No owner yet'}</p>
+    <p class="more" role="status" data-owf-picked={'service.owner.team' in edit ? '1' : undefined}>{'service.owner.team' in edit ? `New owner: team ${t.trim()}` : owner ? `Owner now: team ${owner}` : 'Owner now: no team yet'}</p>
     {#if lost}<p class="callout warn" role="note" data-owf-lost>{lost}</p>{/if}
     <label class="fld"><span>Directly responsible person (optional)</span><input data-owf="dri" bind:value={dri} oninput={changed} placeholder="unchanged" autocomplete="off" spellcheck="false"></label></div>
   <h3 class="h4">Contact routes <span class="more">{listed ? cs.length : 'Pacto does not list them all here: they stay as the contract declares them'}</span></h3>

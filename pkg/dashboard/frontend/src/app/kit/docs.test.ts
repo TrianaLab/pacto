@@ -48,11 +48,17 @@ describe('docs links', () => {
 // R4-24 (RC42): a docs link written in place (the glossary, a Reference link) resolves by the same rule
 import { readdirSync, statSync } from 'node:fs';
 const srcFiles = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === 'generated' ? [] : srcFiles(p)) : /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []; });
-it('every docs address written in a source resolves to a published page and heading', () => {
+// R8-36: one docs-version source: no source writes a pacto.run address itself (one link read /latest/, another the
+// installed /4.6.1/); each goes through docsAt, whose page and heading must be published
+it('every docs link goes through docsAt and resolves to a published page and heading', () => {
   const bad: string[] = [];
-  for (const f of srcFiles(join(process.cwd(), 'src'))) for (const m of readFileSync(f, 'utf8').matchAll(/https:\/\/pacto\.run\/latest\/([a-z0-9/-]+)\/(?:#([\w-]+))?/g)) {
-    const page = `${m[1]}.md`, h = anchors(page);
-    if (!h || !NAV.includes(`: ${page}`) || (m[2] && !h.has(m[2]))) bad.push(`${f.split('/src/')[1]}: ${m[0]}`);
+  for (const f of srcFiles(join(process.cwd(), 'src'))) {
+    const s = readFileSync(f, 'utf8');
+    if (!/app\/kit\/docs\.ts$/.test(f)) for (const m of s.matchAll(/https:\/\/pacto\.run\/[^'"`\s]*/g)) bad.push(`${f.split('/src/')[1]}: ${m[0]} is written by hand; use docsAt`);
+    for (const m of s.matchAll(/docsAt\('([a-z0-9/.-]+\.md)'(?:,\s*'([\w-]+)')?\)/g)) {
+      const h = anchors(m[1]);
+      if (!h || !NAV.includes(`: ${m[1]}`) || (m[2] && !h.has(m[2]))) bad.push(`${f.split('/src/')[1]}: ${m[0]}`);
+    }
   }
   expect(bad).toEqual([]);
 });

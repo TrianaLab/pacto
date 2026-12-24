@@ -38,3 +38,19 @@ it('no markup interpolates a raw API form outside human() (R6-28)', () => {
 it('every exception still offends (the list only shrinks)', () => {
   for (const rel of Object.keys(OK)) { if (rel === 'CodeDialog.svelte') continue; const s = readFileSync(join(APP, rel), 'utf8'); const out: string[] = []; bare(parse(s, { modern: true }).fragment, [], s, out); expect(out.length, rel).toBeGreaterThan(0); }
 }, 60_000);
+
+// R8-26 (RC22): a refusal that reaches the page as a raw sentence ('NotPermitted: break-glass is off', drawn by a view
+// that never asked refusalSaid) still reads in words: the render-time humanizer (kit/post.ts over humanText) drops the
+// code head of every code in the refusal catalog, and a team reference or a pod-spec reads as words
+import { humanText } from './kit/human.ts';
+const catalog = [...readFileSync(join(APP, '..', '..', '..', '..', '..', 'docs', 'refusal-reference.md'), 'utf8').matchAll(/^\| `([A-Za-z0-9_]+)` \|/gm)].map((m) => m[1]);
+it('every catalog code at the head of a sentence reads in words (R8-26)', () => {
+  expect(catalog.length).toBeGreaterThan(100);
+  const bad = catalog.filter((c) => /^[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+$/.test(c) || /^[A-Z0-9_]+$/.test(c)).filter((c) => humanText(`${c}: the thing is off`).includes(c));
+  expect(bad).toEqual([]);
+  expect(humanText('NotPermitted: break-glass is off')).toBe('Break-glass is off');
+  expect(humanText('Owned by team:payments')).toBe('Owned by team payments');
+  expect(humanText('GitHub: signed in')).toBe('GitHub: signed in');
+  expect(humanText('Unclaimed: routed to approvers')).toBe('No owner: routed to approvers');
+  expect(humanText('so it stays unclaimed')).toBe('so it stays without an owner');
+});

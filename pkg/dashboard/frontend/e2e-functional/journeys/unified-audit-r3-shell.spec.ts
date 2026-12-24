@@ -14,7 +14,7 @@ test.describe('UC-HOME', () => {
 
   test('[UC-HOME] edge: W05 a parameter another page reads is still reported as ignored here', async ({ page }) => {
     await open(page, '#/services/payments-service?dep=nope');
-    await expect(view(page).locator('[data-unknown-params]'), 'the page says it ignored dep').toContainText('dep', { timeout: 10_000 });
+    await expect(view(page).locator('[data-unknown-params]'), 'the page says it ignored dep (R8-26: in words, the key kept on the element)').toHaveAttribute('data-unknown-params', 'dep', { timeout: 10_000 });
   });
 
   test('[UC-HOME] edge: W11 the Home badge counts my own to-dos whatever the page shows', async ({ page }) => {

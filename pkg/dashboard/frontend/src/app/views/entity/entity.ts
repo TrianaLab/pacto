@@ -1,6 +1,6 @@
 // The entity area (#600, phase M5): one chunk for every entity page. load() resolves the address to its data;
 // EntityPage renders the ported page for it. An address no entity view draws shows the not-yet state.
-import { page, type Route } from '../../router.ts';
+import { page, canonicalOf, type Route } from '../../router.ts';
 import { compareOf, loadHistory } from '../../data/shell/entity.ts';
 import { loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster } from '../../data/shell/entity.ts';
 import EntityPage from './EntityPage.svelte';
@@ -52,4 +52,8 @@ const missing = (p: { noun: string; name: string; model?: unknown; missing?: boo
   p.model || p.missing || p.candidates?.length ? null : { kind: p.noun[0].toUpperCase() + p.noun.slice(1), name: p.name, back: (r.seg[0] === 'services' && r.seg[2] === 'v' ? [r.seg[1], '#/services/' + encodeURIComponent(r.seg[1])] : ['Home', '#/']) as [string, string] };
 // R4-17 (RC52): a compare the address names that is no pair of revisions is said, never silently dropped
 const refuse = (_: unknown, r: Route): [string, string][] => { const c = r.query.get('compare'); return c && !/^[^.]+\S*\.\.\S+$/.test(c) ? [['compare', 'it takes two revisions as from..to, so the page compares nothing']] : []; };
-export const pages = [page({ match: () => true, load, view: EntityPage, missing, refuse })];
+// R8-09 (RC52): a team or a cluster answers on one URL, its own name; another spelling (team:payments, a cluster's uid)
+// is replaced by it once the object resolved
+const canonical = (p: { model?: { kind?: string; name?: string } }, r: Route): string | null =>
+  p.model?.kind === 'owner' ? canonicalOf(r, 'teams', p.model.name ?? '') : p.model?.kind === 'cluster' ? canonicalOf(r, 'clusters', p.model.name ?? '') : null;
+export const pages = [page({ match: () => true, load, view: EntityPage, missing, refuse, canonical })];

@@ -78,6 +78,9 @@
       const p = named ? {} : pg?.load ? await pg.load(r.route) : {};
       const v = pg?.view ?? (await NotYet()).default;
       const miss = named ?? pg?.missing?.(p, r.route) ?? null;
+      // R8-09 (RC52): one URL per page: another spelling of the same object is replaced by the page's own address
+      const own = miss ? null : pg?.canonical?.(p, r.route);
+      if (own && own !== location.hash) { if (my === seq) location.replace(own); return; }
       for (const [k, why] of (named ? null : pg?.refuse?.(p, r.route)) ?? []) refuseParam(k, why);
       if (miss) await NotFound();
       if (my !== seq) return;
@@ -143,7 +146,9 @@
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
     <!-- R4-26 (RC24): a page that could not load keeps its trail and its title, so the person still knows where they are -->
-    <Chunk load={Crumb}>{#snippet children(C)}<C.default parts={errParts(res.route)} />{/snippet}</Chunk><Chunk load={Header}>{#snippet children(H)}<H.default title={errTitle(res.route)} stamp={false} ask={null} />{/snippet}</Chunk>
+    <!-- R8-34 (RC74): the same header as the page draws when it loads: Home has no trail, so its failure draws none ("Home"
+         above "Home"); any other page keeps its trail -->
+    {#if res.route.seg.length}<Chunk load={Crumb}>{#snippet children(C)}<C.default parts={errParts(res.route)} />{/snippet}</Chunk>{/if}<Chunk load={Header}>{#snippet children(H)}<H.default title={errTitle(res.route)} stamp={false} ask={null} />{/snippet}</Chunk>
     <div class="empty" data-page-error><b>This page could not load.</b><LoadError f={error} {retry} /></div>
   {:else if gone}
     <Chunk load={NotFound}>{#snippet children(N)}<N.default kind={gone!.kind} name={gone!.name} back={gone!.back} add={gone!.add} />{/snippet}</Chunk>
@@ -152,8 +157,9 @@
     <!-- the way back of the one drill-down pattern, above whichever page a figure, an event or a count opened; its
          chunk loads only when the address carries a way back, so it never weighs on the first load -->
     {#if res.route.query.has('from')}<Chunk load={Back}>{#snippet children(D)}<D.default query={res.route.query} />{/snippet}</Chunk>{/if}
-    {#if ignored.length}<p class="callout info" role="note" data-unknown-params={ignored.join(',')}>This address names {ignored.join(', ')}, which this page does not read, so Pacto ignored {ignored.length === 1 ? 'it' : 'them'}. <a href={without(location.hash, ignored)}>Open the page without {ignored.length === 1 ? 'it' : 'them'}</a></p>{/if}
-    {#each refused as [k, why] (k)}<p class="callout info" role="note" data-refused-param={k}>This address asks for {k} {new URLSearchParams(location.hash.split('?')[1] ?? '').get(k) ?? ''}, which Pacto does not know here: {why}. <a href={without(location.hash, [k])}>Open the page without it</a></p>{/each}
+    <!-- R8-26 (RC22): the address's own keys stay out of the sentence (data-unknown-params keeps them for a reader that needs them) -->
+    {#if ignored.length}<p class="callout info" role="note" data-unknown-params={ignored.join(',')}>This link carries {ignored.length === 1 ? 'a setting' : 'settings'} this page does not use, so Pacto left {ignored.length === 1 ? 'it' : 'them'} out. <a href={without(location.hash, ignored)}>Open the page without {ignored.length === 1 ? 'it' : 'them'}</a></p>{/if}
+    {#each refused as [k, why] (k)}<p class="callout info" role="note" data-refused-param={k}>This link asks for the {human(k)} “{new URLSearchParams(location.hash.split('?')[1] ?? '').get(k) ?? ''}”, which this page does not know: {why}. <a href={without(location.hash, [k])}>Open the page without it</a></p>{/each}
     {#key res.key}<View {...pageProps} route={res.route} />{/key}
   {/if}
 {/if}

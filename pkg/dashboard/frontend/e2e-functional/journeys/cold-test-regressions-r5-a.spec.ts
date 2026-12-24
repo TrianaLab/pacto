@@ -189,7 +189,7 @@ test.describe('cold test round 5, lane A', () => {
     await reload('#/');
     const sum = page.locator('#mq-sum');
     await expect(sum).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator('#me-queue'), 'Home lists the preview to-do').toContainText('Your preview is ready');
+    await expect(page.locator('#me-queue'), 'Home lists the preview to-do').toContainText('Your temporary environment is ready');
     for (let i = 0; i < 3; i++) {
       expect(Number(await page.locator('#nav-att').textContent()), 'the badge reads Home\'s count').toBe(Number((await sum.textContent())?.match(/= (\d+)/)?.[1]));
       await page.waitForTimeout(2_500);

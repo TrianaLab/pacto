@@ -596,7 +596,7 @@ describe('the arrives-with routes (M10)', () => {
     expect([...document.body.querySelectorAll('.crumb a, .crumb span[aria-current]')].map((x) => x.textContent)).toEqual(['Build', 'The catalog', 'Save as a golden path']);
     (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click(); flushSync();
     expect(document.body.querySelector('[data-cfgpown]')?.textContent).toContain('a template: a starter repository');
-    expect(document.body.querySelector('[data-cfgpnone] a[target="_blank"]')?.getAttribute('href')).toBe('https://pacto.run/latest/golden-paths/');
+    expect(document.body.querySelector('[data-cfgpnone] a[target="_blank"]')?.getAttribute('href')).toMatch(/^https:\/\/pacto\.run\/[^/]+\/golden-paths\/$/);
     // a golden path's planner takes no starter catalog start, so its wizard offers none (round 9 B4)
     expect(document.body.querySelector('[data-cfgpgo="starter"]')).toBeNull();
     expect(document.body.querySelector('[data-cfgpgo="portal"]')?.textContent).toBe('Connect your portal');

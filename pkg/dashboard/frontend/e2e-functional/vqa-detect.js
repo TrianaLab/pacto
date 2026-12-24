@@ -623,6 +623,16 @@ window.__vqaDupCtl = function () {
     const k = n + ' | ' + act(x); if (seen.has(k)) { if (seen.get(k) !== true) { out.push({ cat: 'duplicate-control', el: x.tagName.toLowerCase(), msg: `two controls named "${n.slice(0, 60)}" do the same thing (${act(x).slice(0, 80)})` }); seen.set(k, true); } continue; }
     seen.set(k, x);
   }
+  // R8-29 (RC63): one primary per container (a section, a card, a dialog, a drawer, a form or the header's actions): the
+  // Plan drawer drew three filled "Change <service>" buttons, so no one of them was the next thing to do. A list's rows
+  // each carry their own primary and are left out, as above.
+  const CONT = 'section, [role=dialog], .dlg, .drawer, form, .ph-actions, .card, .dcard, aside';
+  const prim = new Map();
+  for (const x of root.querySelectorAll('.btn.primary, button.primary')) {
+    if (!vis(x) || x.closest('li, tr, [role=row], [role=listitem], svg, canvas')) continue;
+    const c = x.closest(CONT) || root; (prim.get(c) || prim.set(c, []).get(c)).push(name(x));
+  }
+  for (const [c, L] of prim) if (L.length > 1) out.push({ cat: 'duplicate-control', el: c.tagName.toLowerCase(), msg: `${L.length} primary actions in one ${c.matches('[role=dialog], .dlg') ? 'dialog' : c.matches('.drawer') ? 'drawer' : 'container'}: ${L.map((n) => `"${n.slice(0, 40)}"`).join(', ')}` });
   // R5-31 (RC63): an "Open <x>" link to the page it is drawn on is one more instruction that does nothing (Take ownership
   // offered "Open stripe" on stripe's page); the breadcrumb and the sidebar name the page and are not counted
   const here = location.hash.split('?')[0];

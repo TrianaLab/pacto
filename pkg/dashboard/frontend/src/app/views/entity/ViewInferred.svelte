@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { countWhere, seenTone } from '../../data/shell/figures.ts';
+  import { countOf, countWhere, seenTone } from '../../data/shell/figures.ts';
+  import Calm from '../../kit/Calm.svelte';
   import Cli from '../../kit/Cli.svelte';
   import { tick } from 'svelte';
   import TodoRail from '../../kit/TodoRail.svelte';
@@ -37,7 +38,7 @@
       ...m.sources.filter((s) => !m.seen.some((x) => x.src === s.key)).map((s) => ({ label: s.label, sub: s.status, tone: seenTone(s.status), ent: 'src:' + s.key, href: detailHref('src', s.key), edge: { label: 'observed', style: 'solid' as const } }))],
     right: m.fields.map((f) => ({ label: `${f.path.split('.').pop()}: ${f.value}`, sub: `${f.path} · ${f.accepted ? 'proposed' : 'kept unknown'} · ${f.source}`, tone: f.accepted ? 'ok' : 'unknown', pk: f.accepted ? undefined : `gap:${m.name}`, edge: { label: f.accepted ? 'proposes' : 'unknown', style: (f.accepted ? 'solid' : 'dash') as 'solid' | 'dash' } })),
   });
-  const n = $derived(spec.left.length);
+  const n = $derived(countOf(spec.left));
   // the "3 waiting · one from an agent, unsigned": how many wait, and the unsigned ones by who asked
   const draftsSum = $derived.by(() => {
     const D = m.declare?.drafts ?? [], u = D.filter((d) => !d.signed), ag = countWhere(u, (d) => d.asker.class === 'agent');
@@ -77,7 +78,7 @@
 </Fold>{/if}
 <Fold title="Drafts" summary={draftsSum} open={!!q().get('drafts')}>
   {#if m.declare?.drafts?.length}<div class="cards">{#each m.declare.drafts as d (d.tag)}<div class="dcard {d.signed ? '' : 'muted'}"><h3>{d.tag}</h3><p>{[d.asker.subject || d.onBehalfOf || 'an unnamed proposer', d.requested?.length ? d.requested.join(', ') : 'no range requested', ...(d.signed ? [] : ['asserted by the proposer, unsigned'])].join(' · ')}</p><div class="actions"><button class="btn" type="button" aria-pressed={loaded?.tag === d.tag} onclick={() => acceptDraft({ tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Accept</button><button class="btn" type="button" data-draftedit={d.tag} aria-pressed={editing?.tag === d.tag} onclick={() => editDraft({ tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Edit</button></div></div>{/each}</div>
-  {:else}<p class="calm">{m.declare?.noDraft || 'No draft waits for this service.'}</p>{/if}
+  {:else}<Calm>{m.declare?.noDraft || 'No draft waits for this service.'}</Calm>{/if}
 </Fold>
 <SecSection name={m.name} sbom={null} inferred />
 <AuditSection {...m.aud} ref="service/{m.name}" />

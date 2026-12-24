@@ -9,7 +9,7 @@ import { releaseOf } from '../previews.ts';
 import { readEnvironments } from './fleet.ts';
 import { historyOf } from './changes.ts';
 import { pageRevision, loadIso, securityOf, detail, type Revs } from './entity.ts';
-import { withQ, localStamp, plural, andList } from '../../kit/kit.ts';
+import { withQ, localStamp, plural, andList, tzLabel } from '../../kit/kit.ts';
 import { A } from '../../palette.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import type { PaletteItem } from '../../ui.svelte.ts';
@@ -297,7 +297,8 @@ export function restoreAllows(o: { backup: boolean; bucket: boolean }): string {
   if (o.backup) return `a restore can return to one of its backups; ${NO_PIT}`;
   return o.bucket ? 'a restore can return to any moment from then on' : '';
 }
-export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+// R8-35 (RC34): the zone a time sits beside, named the one way every page names it (kit.ts tzLabel: GMT+1, CET)
+export const timeZone = () => tzLabel();
 const MIN = 6e4;
 const stampOf = (d: Date) => localStamp(d.toISOString());
 export function recoveryOf(r: Recovery | null | undefined, now: Date = new Date()): RecoveryView {

@@ -3,11 +3,12 @@
   // line, the lexicon first. term opens on that entry; the filter finds a word by its old names too ('rung' finds Step).
   // Flow audit C12: the filter is the first control after the title, and the address carries ?glossary= while it is open, so a link to it can be
   // shared; closing takes it out again.
+  import { docsAt } from './kit/docs.ts';
   import Dialog from './Dialog.svelte';
   import { GLOSSARY, glossaryEntry } from './kit/kit.ts';
   import { openDialog } from './ui.svelte.ts';
   import NoMatch from './kit/NoMatch.svelte';
-  const DOCS = 'https://pacto.run/latest/glossary/';
+  const DOCS = $derived(docsAt('glossary.md'));
   let { term = '' }: { term?: string } = $props();
   const on = $derived(term ? glossaryEntry(term)?.k ?? '' : '');
   let q = $state('');

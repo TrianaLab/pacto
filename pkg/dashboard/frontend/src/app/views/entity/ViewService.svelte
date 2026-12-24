@@ -49,7 +49,7 @@
   import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord, contactLink, andList, domainName, toneGlyph } from '../../kit/kit.ts';
   import { svcTabs } from '../changes/changes.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
-  import { type ServiceModel, envCounts, useTone, callersOf, serviceNames, certWord } from '../../data/shell/entity.ts';
+  import { type ServiceModel, envCounts, useTone, callersOf, serviceNames, certWord, openPrereqs, declared as isDeclared } from '../../data/shell/entity.ts';
   import FleetMap from '../../map/FleetMap.svelte';
   import ServiceBuilder from '../arrives/ServiceBuilder.svelte';
   import { may } from '../../kit/acting.ts';
@@ -80,7 +80,7 @@
   const tab = $derived(p.get('tab') === 'history' ? 'history' : p.get('tab') === 'cost' ? 'cost' : 'overview');
   // Edit: the builder drawn here in place of the scene (?edit=1), for whoever may change the service
   const editing = $derived(p.get('edit') === '1' && tab === 'overview');
-  const mayEdit = $derived(m.state !== 'inferred' && may({ owner: m.team || '\u0000', verb: 'edit' }).allowed);
+  const mayEdit = $derived(isDeclared(m) && may({ owner: m.team || '\u0000', verb: 'edit' }).allowed);
   // the verdict sentence and its one primary action: a promotion waiting for a person first, then the first Fix
   const dec = $derived(todo.find((x) => x.group === 'decide'));
   const fixes = $derived(todo.filter((x) => x.group === 'fix' && x.raw && fixLineOf(x.raw)));
@@ -197,7 +197,7 @@
   // cold test 16 C1: compliant with a to-do still open reads "Compliant, 1 open to-do" in the verdict and on the runtime
   // mark, until the finding resolves (runtime evidence shows the change), never a plain OK
   // cold test 17 C3: the tile names the top finding, and the count is its own sentence, a control to the section
-  const preSaid = $derived.by(() => { const o = openSaid(prereqs), top = prereqs.find((p) => p.state === 'open'); return o && top ? `${m.status?.worst === 'ok' ? `Compliant, ${o}` : `${o[0].toUpperCase()}${o.slice(1)}`}: ${top.short}` : ''; });
+  const preSaid = $derived.by(() => { const o = openSaid(prereqs), top = openPrereqs(prereqs)[0]; return o && top ? `${m.status?.worst === 'ok' ? `Compliant, ${o}` : `${o[0].toUpperCase()}${o.slice(1)}`}: ${top.short}` : ''; });
   const preTodo = $derived(preSaid ? { text: `${preSaid}.`, to: 's-pre-h' } : undefined);
   // cold test 18 R18-42: an undelivered revision raises no runtime problem: nothing of it runs yet
   const status4 = $derived(m.status && preSaid && !m.undelivered && m.status.dims.runtime.s === 'ok' ? { ...m.status, dims: { ...m.status.dims, runtime: { s: 'warn' as const, r: preSaid } } } : m.status);
@@ -207,8 +207,8 @@
   // cold test 14 B3: each certificate's issued and reachable state once delivered: issued is its claim's phase, reachable is
   // issued with no prerequisite of the rule left open on it
   const certs = $derived(boxes.filter((b) => b.values.host && b.values.issuer).map((b) => {
-    const ph = m.claims.find((c) => c.offering === b.offering)?.phase ?? '', open = prereqs.some((p) => p.block === b.name && p.state === 'open');
-    const [tone, word] = certWord(ph, open ? prereqs.filter((p) => p.block === b.name && p.state === 'open').map((p) => p.short).join(', ') : '', m.undelivered ?? '');
+    const ph = m.claims.find((c) => c.offering === b.offering)?.phase ?? '', open = openPrereqs(prereqs, b.name).length > 0;
+    const [tone, word] = certWord(ph, open ? openPrereqs(prereqs, b.name).map((p) => p.short).join(', ') : '', m.undelivered ?? '');
     return { name: b.name, host: b.values.host, on: boxes.find((t) => t.uses.includes(b.name))?.name ?? m.name, tone, word };
   }));
   const addrs = $derived((ladderRows(m)?.rows ?? []).flatMap((r) => via.map((x) => ({ env: r.env, gw: x.gateway, host: x.byEnv[r.env] || (x.host.startsWith('*') ? '' : x.host), runs: r.vers.includes(m.version), gwRuns: answersIn(prereqs, x.route, r.env), waits: waitsOn(prereqs, x.route, r.env) }))).filter((a) => a.host).map((a) => ({ ...a, live: a.runs && a.gwRuns })));
@@ -258,13 +258,13 @@
 {#if vers}<Versions rows={vers} href={(v) => `#/services/${enc}/v/${encodeURIComponent(v)}`} more={`#/services/${enc}/contract`} />{/if}
 <div class="grid g2 svc-uses">
   <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more">{stores === null ? '' : uses.length}{dataNames.length ? `, plus ${andList(dataNames)} under Data` : ''}</span>{#if mayEdit}{' '}<a class="linkb" href={useHref} data-svc-addres="1" title="Add a service it calls, a certificate or a route to {m.name} in its builder">Add a dependency</a>{/if}</h2>{#if stores === null}<p class="more" role="status" data-svc-uses-reading>Reading what {m.name} uses…</p>{:else if uses.length}<ul class="rows">{#each uses as u, i (`${u.href}|${i}`)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
-  <section class="sec" aria-labelledby="s-by-h"><h2 class="h4" id="s-by-h">Is called by <span class="more">{countOf(callers)}{m.hiddenConsumers ? ` and ${m.hiddenConsumers} hidden by your permissions` : ''}</span></h2>{#if callers.length}<p class="svc-by">{#each callers.slice(0, 8) as c, i (c.name)}{i ? ' · ' : ''}<a href={detailHref('svc', c.name)} data-svc-caller={c.name}>{c.name}</a>{#if c.how}{' '}<span class="more">({c.how})</span>{/if}{/each}{#if callers.length > 8} · {callers.length - 8} more{/if}</p><p class="more"><a href="#svc-map" data-svc-seemap>See them in the drawing</a></p>{:else}<p class="more">No service calls {m.name}.</p>{/if}</section>
+  <section class="sec" aria-labelledby="s-by-h"><h2 class="h4" id="s-by-h">Is called by <span class="more">{countOf(callers)}{m.hiddenConsumers ? ` and ${m.hiddenConsumers} hidden by your permissions` : ''}</span></h2>{#if callers.length}<p class="svc-by">{#each callers.slice(0, 8) as c, i (c.name)}{i ? ' · ' : ''}<a href={detailHref('svc', c.name)} data-svc-caller={c.name}>{c.name}</a>{#if c.how}{' '}<span class="more">({c.how})</span>{/if}{/each}{#if callers.length > 8} · {countOf(callers) - 8} more{/if}</p><p class="more"><a href="#svc-map" data-svc-seemap>See them in the drawing</a></p>{:else}<p class="more">No service calls {m.name}.</p>{/if}</section>
 </div>
 {#if logNs.length}<section class="sec" aria-labelledby="s-logs-h" data-svc-logs><h2 class="h4" id="s-logs-h">Logs</h2><p class="more">Read the newest lines {m.name} writes in {#each logNs as l, i (l.env)}{i ? ' ' : ''}<button type="button" class="linkb" aria-pressed={logAt === l.env} data-svc-logs-env={l.env} onclick={() => (logAt = logAt === l.env ? '' : l.env)}>{l.env}</button>{/each}</p>{#each logNs.filter((l) => l.env === logAt) as l (l.env)}<LogView ns={l.ns} svc={m.name} />{/each}</section>{/if}
 <Fold id="s-more" title="More details" summary="findings, targets, environments, security, runtime, completeness, evidence and limits">
   {#if m.summary}<p class="lede">{m.summary}</p>{/if}
   <Wins W={m.wins} id="svc" max={3} of={m.name} />
-  <section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs" class="h4">All findings <span class="more">{m.problemsTotal - (m.problems.length - rest.length)}{rest.length < m.problems.length ? ' more than the to do list' : ''}</span></h2>{#if rest.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, rest))} /></div>{/if}<ProbRows list={rest} opts={{ link: false, label: 'Findings of ' + m.name, empty: rest.length < m.problems.length ? 'No other finding: the to do list shows every one.' : 'No finding: every dimension checks out.' }} /></section>
+  <section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs" class="h4">All findings <span class="more">{m.problemsTotal - (m.problems.length - rest.length)}{rest.length < m.problems.length ? ' more than the to do list' : ''}</span></h2>{#if rest.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, rest))} /></div>{/if}<ProbRows list={rest} opts={{ link: false, label: 'Findings of ' + m.name, empty: rest.length < m.problems.length ? 'The to do list shows every other finding.' : 'Every dimension checks out: no finding.' }} /></section>
   <div class="hchips">{#if m.origin}<a class="chipl" href="#/golden-paths/{encodeURIComponent(m.origin.path)}" title={m.origin.digest ? `Pinned to ${m.origin.digest}` : undefined}>created from {m.origin.path} {m.origin.revision}</a>{/if}{#if m.offering}<a class="chipl" href={detailHref('off', m.offering)}>provides offering {m.offering}</a>{/if}{#if m.obsUrl}<a class="chipl" href={m.obsUrl} rel="noopener" title="Runtime details live in your observability tool; Pacto checks conformance to the contract">Runtime details in {new URL(m.obsUrl).host}</a>{/if}</div>
   {#if m.origin?.behind}<div class="callout info gp-behind"><p>Behind its golden path {m.origin.path} ({m.origin.revision} → {m.origin.behind.newest}). Upgrading is your choice: nothing fails while it waits.</p><Cli s={m.origin.behind.upgrade} /></div>{/if}
   <div class="folds">

@@ -185,7 +185,7 @@ export function eqActions(root: ParentNode = document) {
 const RAW = 'pre, code, textarea, input, select, script, style, .codeview, .mono, [data-raw], [contenteditable=true]';
 const humanizeNode = (n: Node) => {
   const t = n.nodeValue ?? '';
-  if (t.trim().length < 3 || !/[a-z][A-Z]|\d[hms]\b|[Aa]pplication\/|UTC|oidc:|agent:|apiserver|sha256:|run pacto |\(`?pacto |\.[a-z]+[A-Z]/.test(t) || n.parentElement?.closest(RAW)) return;
+  if (t.trim().length < 3 || !/team:|pod-spec|nclaimed|[a-z][A-Z]|\d[hms]\b|[Aa]pplication\/|UTC|oidc:|agent:|apiserver|sha256:|run pacto |\(`?pacto |\.[a-z]+[A-Z]/.test(t) || n.parentElement?.closest(RAW)) return;
   // a command a server's sentence names ('… and run pacto ci') is Ask an agent's, never page copy
   const h = humanText(t).replace(/\bapiserver\b/gi, 'API server').replace(/,? (?:and |then )?run `?pacto [a-z][^.;`)\n]*`?/g, ' (Ask an agent has the command)').replace(/ ?\(`?pacto [a-z][^)`]*`?\)/g, '')
     // a dotted key with a camelCase part reads as the setting it is (delivery.breakGlass.enabled: the Emergency access

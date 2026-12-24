@@ -112,6 +112,16 @@ describe('RenderView', () => {
     expect(document.querySelector('[data-load-error]')?.textContent).toBe('Forbidden Try again');
   });
 
+  it('draws Home\'s failure under the header Home draws, with no trail above its title (R8-34)', async () => {
+    AREAS[''] = one(async () => { throw new Error('forbidden'); });
+    app = mount(RenderView, { target: document.body, props: { res: route('#/') } });
+    await settle();
+    expect(document.querySelector('[data-page-error]')).not.toBeNull();
+    for (let i = 0; i < 50 && !document.querySelector('h1'); i++) { await new Promise((r) => setTimeout(r, 20)); await settle(); }
+    expect(document.querySelector('h1')?.textContent).toContain('Home');
+    expect(document.querySelector('.crumb')).toBeNull();
+  });
+
   it('marks the page region busy while the page\'s data reads', async () => {
     let done!: () => void;
     AREAS.metrics = one(() => new Promise((r) => (done = () => r({ n: 1 }))));

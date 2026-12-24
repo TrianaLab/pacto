@@ -49,7 +49,7 @@
   const step = $derived(f0 ? checkStepOf(f0, svcOf(it)) : nextStepOf(it, location.hash || '#' + pathOf()));
   const own = $derived(!!f0 || it.category === 'non-compliant');
   const nextTo = $derived(own ? step.href : c.fixTo || step.href);
-  const nextSay = $derived(own ? step.label : c.next);
+  const nextSay = $derived(own || !c.next ? step.label : c.next);
   const kids = $derived(f0 ? [] : checks.filter((x) => !it.entity?.key || x.target === it.entity.key));
   const kidHref = (x: DrillFinding) => withQ(pathOf(), { drill: `checks:${svcOf(it)}:runtime`, dp: 'fleet,svc', df: String(checks.indexOf(x)), dk: '' });
   // a selected check names its own place and observer: the attention item's would describe another target
@@ -76,7 +76,7 @@
     <AgentPrompt {spec} />
   </div>
   {#if !kind || kind === 'external'}<p class="more">Affects: {#if nbErr}unknown, Pacto could not read who calls {svc}{:else if callers.length}{plural(countOf(callers), 'caller')}{:else}no caller Pacto sees{/if}{#if c.provider}; the dependency on {c.provider}{/if}.</p>{/if}
-  {#if callers.length}<ul class="dc-aff">{#each callers.slice(0, 6) as r (r.label)}<li><a href={svcLink({ name: r.label })}>{r.label}</a></li>{/each}{#if callers.length > 6}<li><a href={impactHref}>{callers.length - 6} more</a></li>{/if}</ul>{/if}
+  {#if callers.length}<ul class="dc-aff">{#each callers.slice(0, 6) as r (r.label)}<li><a href={svcLink({ name: r.label })}>{r.label}</a></li>{/each}{#if callers.length > 6}<li><a href={impactHref}>{countOf(callers) - 6} more</a></li>{/if}</ul>{/if}
   {#if asOf}<p class="more">As of {asOfText(asOf)}{partial ? '; partial, so a missing item is unknown' : ''}.</p>{/if}
   <details class="dc-more"><summary>More details</summary><dl class="kvg">{#each facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}<dt>Check</dt><dd class="dc-code">{c.code ? human(c.code) : 'not named'}</dd></dl></details>
 </section>

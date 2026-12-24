@@ -27,7 +27,7 @@
   import { Camera, L1, L2, L3, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toScreen, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
-  import { LENS_SHOW, SCOPE, showCur, homeHref, lensHref, LENSES } from '../kit/scope.ts';
+  import { LENS_SHOW, SCOPE, showCur, homeHref, lensHref, LENSES, LENS_LEVEL } from '../kit/scope.ts';
   import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone, detailHref, domainName, capture } from '../kit/kit.ts';
   import { countOf } from '../../lib/format';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
@@ -301,6 +301,10 @@
       flyToPick();
     });
   });
+  // R8-17 (RC32): a lens that marks services opens the drawing at the level that draws them (kit/scope.ts LENS_LEVEL), once
+  // per lens change and once the answer is laid out, so the banner's red carriers are on screen, never hidden at Groups
+  let lensSeen = '';
+  $effect(() => { const l = p.get('lens') ?? '', want = LENS_LEVEL[l] ?? 0; void rev; if (!store.answer || l === lensSeen) return; lensSeen = l; if (want && untrack(() => lv) < want) untrack(() => ladder(want)); });
   const answer = $derived((void rev, store.answer));
   let flown = '';
   function flyToPick() {

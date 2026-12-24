@@ -60,6 +60,6 @@ describe('flow audit L2: entity pages', () => {
     expect(t.textContent).not.toMatch(/\bdri\b/);
     expect(t.textContent).toContain('directly responsible');
     expect(t.textContent).not.toContain('Recent decisions');
-    expect(t.textContent).toContain('No decision lately.');
+    expect(t.textContent).toContain('Pacto records no decision of theirs lately.');
   });
 });

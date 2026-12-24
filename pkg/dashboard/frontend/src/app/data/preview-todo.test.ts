@@ -11,7 +11,7 @@ describe('preview to-do', () => {
   it('says what a new preview to-do is when it joins the count, once, and never on the first read (cold test 2, M13)', () => {
     const it0 = previewItem({ name: 'preview-ab12', service: 'payments', from: 'staging', ready: true, ttlLeft: 7200 })!;
     expect(newTodoNote(null, [it0]), 'the first read announces nothing').toBe('');
-    expect(newTodoNote([], [it0])).toBe('New to-do on Home: Your preview is ready: try it, then publish or discard');
+    expect(newTodoNote([], [it0])).toBe('New to-do on Home: Your temporary environment is ready: try it, then publish or discard');
     expect(newTodoNote([it0], [it0]), 'once').toBe('');
     // cold test 5, C7: a read that missed it once makes it look new on the next; one already seen in this browser (on an
     // earlier page load) is never announced again
@@ -25,12 +25,12 @@ describe('preview to-do', () => {
   });
   it('asks the requester of a ready preview to try it, with the way back to the service builder', () => {
     const it0 = previewItem({ name: 'preview-ab12', service: 'payments', from: 'staging', ready: true, ttlLeft: 7200 });
-    expect(it0).toMatchObject({ key: 'preview:preview-ab12', group: 'review', title: 'Your preview is ready: try it, then publish or discard', href: '#/services/payments?edit=1&env=staging&preview=preview-ab12' });
+    expect(it0).toMatchObject({ key: 'preview:preview-ab12', group: 'review', title: 'Your temporary environment is ready: try it, then publish or discard', href: '#/services/payments?edit=1&env=staging&preview=preview-ab12' });
     const A = attentionOf({ ...base, previews: [it0!] });
     expect(A?.review.map((x) => x.key)).toEqual(['preview:preview-ab12']);
   });
   it('reminds them once less than an hour is left, and asks nothing of a preview still starting', () => {
-    expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: false, ttlLeft: 1500 })).toMatchObject({ title: 'Your preview preview-ab12 ends soon', why: expect.stringContaining('25 minutes'), href: '#/build/service?preview=preview-ab12' });
+    expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: false, ttlLeft: 1500 })).toMatchObject({ title: 'Your temporary environment preview-ab12 ends soon', why: expect.stringContaining('25 minutes'), href: '#/build/service?preview=preview-ab12' });
     expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: true, ttlLeft: 20 })?.why).toContain('1 minute');
     expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: true, ttlLeft: 20 })?.why).not.toMatch(/promoter/i);
     expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: false, ttlLeft: 7200 })).toBeNull();
@@ -48,7 +48,7 @@ describe('preview to-do', () => {
     expect(got).toEqual([{ name: 'preview-ab12', service: 'payments', from: 'prod', ready: true, ttlLeft: 900 }]);
     expect(spy).toHaveBeenCalledTimes(2);
     expect(await previewsOf([{ name: 'preview-ab12', owner: '' }], '')).toEqual([]);
-    expect((await previewTodos([{ name: 'preview-ab12', owner: 'alice' }], 'alice')).map((x) => x.title)).toEqual(['Your preview is ready: try it, then publish or discard']);
+    expect((await previewTodos([{ name: 'preview-ab12', owner: 'alice' }], 'alice')).map((x) => x.title)).toEqual(['Your temporary environment is ready: try it, then publish or discard']);
     spy.mockRestore();
   });
 });

@@ -115,18 +115,65 @@ describe('the drill shows one count of what it lists (R7-13)', () => {
       const checks = Array.from({ length: n }, (_, i) => ({ severity: SEVS[(i * 7 + seed) % 3] }));
       const f = drillFig([{ severity: 'error', category: 'non-compliant' }], checks, true);
       expect(f.n).toBe(n);
-      const parts = [...f.said.matchAll(/(\d+) (fail|warn|other)/g)].reduce((a, m) => a + Number(m[1]), 0);
+      const parts = [...f.said.matchAll(/(\d+) (fail|warn|Pacto can't tell)/g)].reduce((a, m) => a + Number(m[1]), 0);
       expect(parts, f.said).toBe(n);
       expect(f.said).toMatch(new RegExp(`^${n} conformance check`));
     }
     expect(drillFig([], [{ severity: 'error' }, { severity: 'error' }, { severity: 'warning' }, { severity: 'warning' }], true).said).toBe('4 conformance checks: 2 fail, 2 warn');
   });
   it('any other drill counts its findings by the four-state tally', () => {
-    expect(drillFig([{ severity: 'error', category: 'non-compliant' }, { severity: 'warning', category: 'non-compliant' }], [], false)).toEqual({ n: 2, said: '1 problem, 1 warning' });
+    expect(drillFig([{ severity: 'error', category: 'non-compliant' }, { severity: 'warning', category: 'non-compliant' }], [], false)).toMatchObject({ n: 2, said: '1 problem, 1 warning' });
   });
   it('the drill draws no count of its own beside drillFig', () => {
     const src = readFileSync(join(__dirname, 'RenderDrill.svelte'), 'utf8');
     expect(src).not.toMatch(/plural\([^;]*, '(finding|conformance check)'\)/);
     expect((src.match(/fig!\.said/g) ?? []).length).toBeGreaterThanOrEqual(4);
   });
+});
+
+// R8-12 (RC21) property: the text and the drawing classify each row the same way. For every mix of results (checks of every
+// severity; findings of every severity and every attention category) the count the lede says per class equals the number
+// of drawn rows labelled with that class's word, so "2 fail, 1 warn, 1 other" never sits beside Error, Warning, Warning, Error.
+import { CHECK_WORD, FINDING_WORD } from '../../data/shell/figures.ts';
+describe('the drill text and its drawing agree on every row (R8-12)', () => {
+  const SEVS = ['error', 'warning', 'info', 'unknown', undefined];
+  it('a runtime drill: each class count in the lede is the number of rows drawn with its word', () => {
+    for (let n = 1; n <= 6; n++) for (let seed = 0; seed < 10; seed++) {
+      const checks = Array.from({ length: n }, (_, i) => ({ severity: SEVS[(i * 3 + seed) % SEVS.length] }));
+      const f = drillFig([], checks, true);
+      expect(f.rows.length).toBe(n);
+      for (const [word, said] of [[CHECK_WORD.err, 'fail'], [CHECK_WORD.warn, 'warn'], [CHECK_WORD.unknown, "Pacto can't tell"]] as const) {
+        const drawn = f.rows.filter((r) => r.word === word).length;
+        const m = f.said.match(new RegExp(`(\\d+) ${said}`));
+        expect(m ? Number(m[1]) : 0, `${f.said} vs ${drawn} ${word}`).toBe(drawn);
+      }
+    }
+  });
+  it('a findings drill: the tally words match the drawn labels for every category and severity', () => {
+    const W: Record<string, RegExp> = { [FINDING_WORD.err]: /(\d+) problems?/, [FINDING_WORD.warn]: /(\d+) warnings?/, [FINDING_WORD.unknown]: /(\d+) Pacto can't tell/, [FINDING_WORD.ok]: /(\d+) OK/ };
+    for (const category of categories) for (const severity of ['error', 'warning', 'info']) {
+      const items = [{ severity, category }, { severity: 'error', category: 'non-compliant' }];
+      const f = drillFig(items, [], false);
+      for (const [word, re] of Object.entries(W)) { const m = f.said.match(re); expect(m ? Number(m[1]) : 0, `${category}/${severity}: ${f.said}`).toBe(f.rows.filter((r) => r.word === word).length); }
+    }
+  });
+  it('the drawing writes each row with the word drillFig counted', () => {
+    const src = readFileSync(join(__dirname, 'RenderDrill.svelte'), 'utf8');
+    expect(src).toMatch(/edge: \{ label: fig!\.rows\[i\]\.word/);
+    expect(src).toMatch(/const r = fig!\.rows\[j\]/);
+    expect(src, 'one classification: no severity table of its own').not.toMatch(/SEV_LABEL|FT\[/);
+  });
+});
+
+// R8-12 (RC21): a next step prefers the page's own control: an unowned external system is claimed with its Take ownership
+// (?accept=1 opens it), never a declare or a CLI line with a placeholder to fill in
+import { personStep as ps } from './cause.ts';
+it('an external system nobody owns: the next step is its Take ownership (R8-12)', () => {
+  for (const verb of ['claim', 'declare']) {
+    const n = nextStepOf({ category: 'unowned', nextAction: { verb }, entity: { kind: 'external', label: 'stripe' }, label: 'stripe' } as never, '#/externals/stripe');
+    expect(n).toMatchObject({ href: '#/externals/stripe?accept=1', label: 'Take ownership of stripe' });
+    expect(route(n.href).kind).toBe('area');
+  }
+  expect(ps('Run pacto fleet claim external:stripe --owner <team>')).toBe('');
+  expect(ps('Set an owner team')).toBe('Set an owner team');
 });

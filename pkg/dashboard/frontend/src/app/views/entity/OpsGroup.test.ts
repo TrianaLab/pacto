@@ -2,7 +2,7 @@
 // (a Stage named prod, the operations group asking for production), it offers them instead of saying no Stage while the
 // page lists them (contracts-32).
 import { session } from '../../../lib/session.svelte.ts';
-import { localStamp } from '../../kit/kit.ts';
+import { localStamp, tzLabel } from '../../kit/kit.ts';
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../../Frame.svelte';
@@ -524,7 +524,7 @@ describe('a data box\'s restore and backup dialogs', () => {
     const d = await open('restore');
     const t = [...d.querySelectorAll(':scope > *:not(details)')].map((e) => e.textContent).join(' '); // the Code block keeps the command
     for (const jargon of ['govern', 'delivery.pacto.trianalab.io', 'restore gate', 'Cluster.postgresql.cnpg.io', 'retentionPolicy']) expect(t, jargon).not.toContain(jargon);
-    expect(t).toContain(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    expect(t, 'R8-35: the zone named as every page names it').toContain(tzLabel());
     expect(t, 'the option names the window once (cold test 12 C11)').toMatch(/A point in time from \d{4}-\d\d-\d\d \d\d:\d\d to now /);
     d.querySelector<HTMLInputElement>('input[value=pitr]')!.click(); flushSync();
     const w = d.querySelector('[data-pit-window]')!.textContent!;

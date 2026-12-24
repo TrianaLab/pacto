@@ -100,6 +100,11 @@ export function doorHref(href: string): string {
   p.delete('lens'); p.delete('show');
   return lensHref(l, Object.fromEntries(p));
 }
+// R8-17 (RC32): the drawing level a lens draws its objects at, part of the one page state: the Security and Problems lenses
+// mark services (a red carrier), which the Groups level does not draw, so a door into either opens the map at Services
+export const LENS_LEVEL: Readonly<Record<string, number>> = { security: 1, problems: 1 };
+// lensScope: where a lens looks, in the banner's words, from the page state's scope (a fleet lens always looks everywhere)
+export const lensScope = (lens: string): string => (FLEET_LENSES.has(lens) || SCOPE.get() === 'fleet' ? 'across everything' : `in ${showCur()}`);
 // the lenses of Home's one lens banner (kit/LensBanner.svelte): each lens's name and what it narrows
 export const LENSES: Record<string, [name: string, what: string]> = {
   security: ['Security', 'services with open vulnerabilities'], unowned: ['No owner', 'services with no owner'], problems: ['Problems', 'services with a problem'],
@@ -128,7 +133,8 @@ export function homeHref(change: Record<string, string>, from = pageOf(location.
   for (const [k, c] of Object.entries(HOME_KEYS)) if (!(k in change) && dropped.has(c)) p.delete(k);
 
   if ((cats.has('scope') && change.show !== 'all') || 'group' in change) for (const k of ['domain', 'team']) if (!(k in change)) p.delete(k);
-  if (cats.has('scope') && change.show && change.show !== 'all' && FLEET_LENSES.has(p.get('lens') ?? '') && !('lens' in change)) p.delete('lens');
+  // R8-17: a fleet lens (its objects belong to no team) leaves when the scope narrows, to a team or back to your own ('')
+  if (cats.has('scope') && change.show !== 'all' && FLEET_LENSES.has(p.get('lens') ?? '') && !('lens' in change)) p.delete('lens');
   for (const [k, v] of Object.entries(change)) if (v) p.set(k, v); else p.delete(k);
   const s = p.toString();
   return `#/${s ? '?' + s : ''}`;
