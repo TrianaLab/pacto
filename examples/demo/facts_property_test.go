@@ -154,4 +154,39 @@ func TestFactsGolden(t *testing.T) {
 	if err != nil || !bytes.Equal(want, got) {
 		t.Fatalf("%s is not the demo's answer (%v): run PACTO_UPDATE_FACTS=1 go test ./examples/demo -run TestFactsGolden", factsGoldenPath, err)
 	}
+	// the fleet map's groups by team and by domain, as GET /api/fleet/map answers the demo: the client's page test mounts
+	// Home on this real answer beside the served facts, so every ✕ and ▲ it draws is held to the fact of its scope
+	type group struct {
+		Key       string `json:"key"`
+		Label     string `json:"label"`
+		Kind      string `json:"kind"`
+		Services  int    `json:"services"`
+		Attention struct {
+			Errors   int `json:"errors"`
+			Warnings int `json:"warnings"`
+		} `json:"attention"`
+	}
+	maps := map[string][]group{}
+	for _, by := range []string{"team", "domain"} {
+		var m struct {
+			Groups []group `json:"groups"`
+		}
+		getJSON(t, h, "/api/fleet/map?groupBy="+by, &m)
+		maps[by] = m.Groups
+	}
+	gotMap, err := json.MarshalIndent(maps, "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotMap = append(gotMap, '\n')
+	if os.Getenv("PACTO_UPDATE_FACTS") == "1" {
+		if err := os.WriteFile(mapGoldenPath, gotMap, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want, err := os.ReadFile(mapGoldenPath); err != nil || !bytes.Equal(want, gotMap) {
+		t.Fatalf("%s is not the demo's answer (%v): run PACTO_UPDATE_FACTS=1 go test ./examples/demo -run TestFactsGolden", mapGoldenPath, err)
+	}
 }
+
+const mapGoldenPath = "../../pkg/dashboard/frontend/src/app/data/testdata/map-demo.json"
