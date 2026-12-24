@@ -206,6 +206,9 @@
     const c = cv.getBoundingClientRect();
     return [...wrap.querySelectorAll<HTMLElement>('.graph > .hud, #mini, .graph > .map-fs, .graph > .zoom')].filter((el) => !el.hidden && el.offsetParent).map((el) => {
       const r = el.getBoundingClientRect();
+      // R11-23 (RC39): the crumbs and level row reserve their whole band across the drawing, so no name sits in the row of
+      // the breadcrumb or the level tabs, beside them or under them
+      if (el.classList.contains('hud')) return [0, r.top - c.top - 6, c.width, r.bottom - c.top + 6] as Rect;
       return [r.left - c.left - 6, r.top - c.top - 6, r.right - c.left + 6, r.bottom - c.top + 6] as Rect;
     });
   }
