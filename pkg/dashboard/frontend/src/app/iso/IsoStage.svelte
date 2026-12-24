@@ -40,11 +40,10 @@
   // ...and, framed below scale 1 (a tablet's fit), an unpainted tap area around it as tall as 24px at the current scale
   // (webkit-tablet at 810px: 24 units drew 19px), re-read on every zoom
   const tapH = $derived.by(() => { const v = vb, el = svgEl; if (!coarse || !el) return 0; const s = scaleIn(el.getBoundingClientRect().width, el.getBoundingClientRect().height, v); return s > 0 ? 24 / s + 1 : 0; });
-  // EDIT_LABEL_PX: the builder's own label floor. A scope framed whole so small its names would draw under the legibility
+  // EDIT_MIN_PX: the builder's own label floor. A scope framed whole so small its names would draw under the legibility
   // floor (7px, the stress check's; a phone) draws its labels larger instead, as the read view does with LABEL_PX, so the
   // collision pass lays them out apart and the whole scope still shows; framed at scale 1 or larger they keep their size
-  const EDIT_NARROW = 600;
-  const EDIT_LABEL_PX = 10; // 10: the plate's smaller kind line (service) still reads 7px on CI's fonts
+  const EDIT_MIN_PX = 8; // 8: a 1px margin over the legibility floor (7px, the stress check's)
   const LABEL_PX = 12, LS_MAX = 2, LS_FEW = 5, FEW = 16; // FEW: models a scene may hold and still keep its names framed small; // 2: at the lod-far edge (0.5 px per unit) a 12-unit name still reads 12px
   let ls = $state(1);
   // a label is measured in whatever face is loaded: once a web font arrives, every label is measured and laid out again
@@ -157,8 +156,10 @@
   let relSc: unknown, relW = -1;
   function relabel() {
     const w = Math.round(svgEl!.getBoundingClientRect().width);
-    // the builder grows its labels on a phone only: a wider screen frames at its edit floor as before
-    const s1 = scaleOf(vb), want = (s1 < farAt() && !edit) || (edit && innerWidth >= EDIT_NARROW) ? 1 : Math.min(few ? LS_FEW : LS_MAX, Math.max(1, (edit ? EDIT_LABEL_PX : LABEL_PX) / (12 * s1)));
+    // the builder grows its labels only as far as its smallest drawn label needs to read EDIT_MIN_PX, measured in the face
+    // that loaded (CI's fonts draw a plate's kind line smaller than a laptop's), so a scope that frames legibly keeps its size
+    if (edit) { const hs = [...svgEl!.querySelectorAll('.pl > text')].map((t) => t.getBoundingClientRect().height).filter((h) => h > 0), m = hs.length ? Math.min(...hs) : 0; if (m && m < EDIT_MIN_PX) ls = Math.min(few ? LS_FEW : LS_MAX, Math.max(ls + 0.01, (ls * EDIT_MIN_PX) / m)); return; }
+    const s1 = scaleOf(vb), want = s1 < farAt() ? 1 : Math.min(few ? LS_FEW : LS_MAX, Math.max(1, LABEL_PX / (12 * s1)));
     const same = relSc === sc && relW === w; relSc = sc; relW = w;
     if (want > ls + 0.01 || (!same && want < ls - 0.15)) ls = want;
   }
