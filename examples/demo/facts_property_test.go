@@ -77,27 +77,31 @@ func TestDemoMetricFactsScope(t *testing.T) {
 				t.Errorf("%s %s over the fleet: known %v, %d over %d rows, window %q", k, w, all.Known, all.Total, len(all.Rows), all.Window)
 			}
 			for _, s := range sc.View[1:] {
-				v := url.Values{"window": {w}}
-				for name, x := range map[string]string{"team": s.Team, "domain": s.Domain, "env": s.Env} {
-					if x != "" {
-						v.Set(name, x)
-					}
-				}
-				f := get(k, v)
-				if f.Env != s.Env || f.Total != len(f.Rows) {
-					t.Errorf("%s %v: env %q, %d over %d rows", k, v, f.Env, f.Total, len(f.Rows))
-				}
-				for _, r := range f.Rows {
-					if !slices.Contains(all.Rows, r) {
-						t.Errorf("%s %v: record %s is not among the fleet's", k, v, r)
-						break
-					}
-				}
+				metricWithin(t, k, w, s, all, get)
 			}
 		}
 	}
 	if f := get("metric.promotions", url.Values{"window": {"90d"}}); f.Total == 0 {
 		t.Fatal("the demo records no promotion in 90 days: the property held over nothing")
+	}
+}
+
+// metricWithin holds metric k over window w and scope s to its properties: it names its environment, its total is its
+// rows and every row is among the fleet's (all).
+func metricWithin(t *testing.T, k, w string, s facts.Scope, all facts.Fact, get func(string, url.Values) facts.Fact) {
+	t.Helper()
+	v := url.Values{"window": {w}}
+	for name, x := range map[string]string{"team": s.Team, "domain": s.Domain, "env": s.Env} {
+		if x != "" {
+			v.Set(name, x)
+		}
+	}
+	f := get(k, v)
+	if f.Env != s.Env || f.Total != len(f.Rows) {
+		t.Errorf("%s %v: env %q, %d over %d rows", k, v, f.Env, f.Total, len(f.Rows))
+	}
+	if i := slices.IndexFunc(f.Rows, func(r string) bool { return !slices.Contains(all.Rows, r) }); i >= 0 {
+		t.Errorf("%s %v: record %s is not among the fleet's", k, v, f.Rows[i])
 	}
 }
 
@@ -137,23 +141,33 @@ func TestFactsGolden(t *testing.T) {
 	for _, o := range sc.Objects["domain.services"] {
 		put([]string{"domain.services"}, facts.Scope{Object: o})
 	}
-	got, err := json.MarshalIndent(table, "", " ")
+	golden(t, factsGoldenPath, table)
+}
+
+// golden holds path to v as indented JSON: PACTO_UPDATE_FACTS=1 writes it.
+func golden(t *testing.T, path string, v any) {
+	t.Helper()
+	got, err := json.MarshalIndent(v, "", " ")
 	if err != nil {
 		t.Fatal(err)
 	}
 	got = append(got, '\n')
 	if os.Getenv("PACTO_UPDATE_FACTS") == "1" {
-		if err := os.MkdirAll(filepath.Dir(factsGoldenPath), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(factsGoldenPath, got, 0o600); err != nil {
+		if err := os.WriteFile(path, got, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	want, err := os.ReadFile(factsGoldenPath)
-	if err != nil || !bytes.Equal(want, got) {
-		t.Fatalf("%s is not the demo's answer (%v): run PACTO_UPDATE_FACTS=1 go test ./examples/demo -run TestFactsGolden", factsGoldenPath, err)
+	if want, err := os.ReadFile(path); err != nil || !bytes.Equal(want, got) {
+		t.Fatalf("%s is not the demo's answer (%v): run PACTO_UPDATE_FACTS=1 go test ./examples/demo -run 'TestFactsGolden|TestMapGolden'", path, err)
 	}
+}
+
+// TestMapGolden keeps mapGoldenPath the demo's fleet map groups: PACTO_UPDATE_FACTS=1 writes it.
+func TestMapGolden(t *testing.T) {
+	h, _ := reachDemo(t)
 	// the fleet map's groups by team and by domain, as GET /api/fleet/map answers the demo: the client's page test mounts
 	// Home on this real answer beside the served facts, so every ✕ and ▲ it draws is held to the fact of its scope
 	type group struct {
@@ -174,19 +188,7 @@ func TestFactsGolden(t *testing.T) {
 		getJSON(t, h, "/api/fleet/map?groupBy="+by, &m)
 		maps[by] = m.Groups
 	}
-	gotMap, err := json.MarshalIndent(maps, "", " ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	gotMap = append(gotMap, '\n')
-	if os.Getenv("PACTO_UPDATE_FACTS") == "1" {
-		if err := os.WriteFile(mapGoldenPath, gotMap, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if want, err := os.ReadFile(mapGoldenPath); err != nil || !bytes.Equal(want, gotMap) {
-		t.Fatalf("%s is not the demo's answer (%v): run PACTO_UPDATE_FACTS=1 go test ./examples/demo -run TestFactsGolden", mapGoldenPath, err)
-	}
+	golden(t, mapGoldenPath, maps)
 }
 
 const mapGoldenPath = "../../pkg/dashboard/frontend/src/app/data/testdata/map-demo.json"

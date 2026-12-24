@@ -118,7 +118,7 @@ export function toast(msg: string, o: number | ToastOpt = {}) {
   // published page still shows there, and never follows the person on to another route
   const tx: ToastOpt = { ...(typeof o === 'number' ? { ms: o } : o), page: typeof o === 'object' && o.act ? pathOf() : '' };
   const born = bornAt = Date.now();
-  if (!tx.page) setTimeout(() => { if (bornAt === born && ui.toast && !ui.tx.page) ui.tx.page = pathOf(); }, 400);
+  if (!tx.page) setTimeout(() => { if (bornAt === born && ui.toast && !ui.tx.page && typeof location !== 'undefined') ui.tx.page = pathOf(); }, 400);
   ui.act = null;
   ui.toast = msg; ui.tx = tx;
   clearTimeout(toastT);

@@ -540,19 +540,9 @@ func metric(name string) func(Input, Scope) ([]string, *float64, bool, error) {
 		if err != nil {
 			return nil, nil, false, &Error{err.Error()}
 		}
-		set := in.Records.Set
-		if s.Team != "" || s.Domain != "" || s.Cluster != "" || s.Service != "" {
-			svcs, err := inScope(in.Q, Scope{Team: s.Team, Domain: s.Domain, Cluster: s.Cluster, Service: s.Service}, "")
-			if err != nil {
-				return nil, nil, false, err
-			}
-			names, snap := map[string]bool{}, in.Q.SnapshotForSerialization()
-			for _, k := range svcs {
-				if sv := snap.Services[fleet.ServiceKey(k)]; sv != nil {
-					names[sv.Name] = true
-				}
-			}
-			set.Entries = slices.DeleteFunc(slices.Clone(set.Entries), func(e stats.Entry) bool { return !names[e.Record.Service] })
+		set, err := recordsInScope(in, s)
+		if err != nil {
+			return nil, nil, false, err
 		}
 		p := stats.Prepare(set, in.Records.Scope, in.Records.Now)
 		recs, err := p.Behind(stats.Query{Window: w}, name, s.Env)
@@ -563,27 +553,51 @@ func metric(name string) func(Input, Scope) ([]string, *float64, bool, error) {
 		if name == "leadTime" { // the promotions a lead time is taken over: those that joined a publish
 			leads = p.LeadSeconds(stats.Query{Window: w}, s.Env)
 		}
-		var rows []string
-		var all []int64
-		for _, r := range recs {
-			if leads != nil {
-				l, ok := leads[r.ID]
-				if !ok {
-					continue
-				}
-				all = append(all, l)
-			}
-			rows = append(rows, r.ID)
+		ids := make([]string, len(recs))
+		for i, r := range recs {
+			ids[i] = r.ID
 		}
-		var value *float64
-		if leads != nil {
-			if lt := stats.LeadTimeOf(all, 0); lt.P50Seconds != nil {
-				h := float64(*lt.P50Seconds) / 3600
-				value = &h
-			}
-		}
+		rows, value := leadRows(ids, leads)
 		return rows, value, true, nil
 	}
+}
+
+// recordsInScope is the run records of the services in s (every record when s names no service scope).
+func recordsInScope(in Input, s Scope) (stats.RecordSet, error) {
+	set := in.Records.Set
+	if s.Team == "" && s.Domain == "" && s.Cluster == "" && s.Service == "" {
+		return set, nil
+	}
+	names, err := stageServices(in.Q, Scope{Team: s.Team, Domain: s.Domain, Cluster: s.Cluster, Service: s.Service})
+	if err != nil {
+		return set, err
+	}
+	set.Entries = slices.DeleteFunc(slices.Clone(set.Entries), func(e stats.Entry) bool { return !names[e.Record.Service] })
+	return set, nil
+}
+
+// leadRows is the records ids; with leads (a lead time), only those that joined a publish, and their p50 in hours.
+func leadRows(ids []string, leads map[string]int64) ([]string, *float64) {
+	var rows []string
+	var all []int64
+	for _, id := range ids {
+		if leads != nil {
+			l, ok := leads[id]
+			if !ok {
+				continue
+			}
+			all = append(all, l)
+		}
+		rows = append(rows, id)
+	}
+	if leads == nil {
+		return rows, nil
+	}
+	if lt := stats.LeadTimeOf(all, 0); lt.P50Seconds != nil {
+		h := float64(*lt.P50Seconds) / 3600
+		return rows, &h
+	}
+	return rows, nil
 }
 
 func set(xs []string) map[string]bool {

@@ -185,6 +185,42 @@ func versionStates(in Input, s Scope) ([]string, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
+	envs := runningEnvs(in, sv)
+	all := slices.Clone(published)
+	for v := range envs {
+		if !slices.Contains(all, v) {
+			all = append(all, v)
+		}
+	}
+	slices.SortStableFunc(all, func(a, b string) int { return semver.Compare(b, a) })
+	top := ""
+	if i := slices.IndexFunc(all, func(v string) bool { return len(envs[v]) > 0 }); i >= 0 {
+		top = all[i]
+	}
+	rows := make([]string, 0, len(all))
+	for i, v := range all {
+		e := slices.DeleteFunc(slices.Clone(envs[v]), func(x string) bool { return x == "" })
+		slices.Sort(e)
+		rows = append(rows, v+"\t"+versionState(v, i, top, len(envs[v]) > 0, slices.Contains(published, v))+"\t"+strings.Join(e, ","))
+	}
+	return rows, true, nil
+}
+
+// versionState is one version's state: the i-th newest, top the newest that runs ("" when none does).
+func versionState(v string, i int, top string, runs, published bool) string {
+	switch {
+	case runs && published:
+		return "running"
+	case runs:
+		return "unpublished"
+	case top != "" && semver.Compare(v, top) > 0, top == "" && i == 0:
+		return "next"
+	}
+	return "older"
+}
+
+// runningEnvs is where each version of sv runs: a target there reports it, or a Stage there applied it.
+func runningEnvs(in Input, sv *fleet.ServiceRecord) map[string][]string {
 	snap, envs := in.Q.SnapshotForSerialization(), map[string][]string{}
 	runs := func(v, env string) {
 		if v != "" && !slices.Contains(envs[v], env) {
@@ -198,41 +234,13 @@ func versionStates(in Input, s Scope) ([]string, bool, error) {
 			}
 		}
 	}
-	if in.Live != nil && in.Live.Offers != nil {
-		if stages, err := in.Live.Offers(sv.Name); err == nil {
-			for _, st := range stages {
-				runs(st.Version, st.Environment)
-			}
+	if in.Live == nil || in.Live.Offers == nil {
+		return envs
+	}
+	if stages, err := in.Live.Offers(sv.Name); err == nil {
+		for _, st := range stages {
+			runs(st.Version, st.Environment)
 		}
 	}
-	all := slices.Clone(published)
-	for v := range envs {
-		if !slices.Contains(all, v) {
-			all = append(all, v)
-		}
-	}
-	slices.SortStableFunc(all, func(a, b string) int { return semver.Compare(b, a) })
-	top := ""
-	for _, v := range all {
-		if len(envs[v]) > 0 {
-			top = v
-			break
-		}
-	}
-	rows := make([]string, 0, len(all))
-	for i, v := range all {
-		state := "older"
-		switch {
-		case len(envs[v]) > 0 && slices.Contains(published, v):
-			state = "running"
-		case len(envs[v]) > 0:
-			state = "unpublished"
-		case top != "" && semver.Compare(v, top) > 0, top == "" && i == 0:
-			state = "next"
-		}
-		e := slices.DeleteFunc(slices.Clone(envs[v]), func(x string) bool { return x == "" })
-		slices.Sort(e)
-		rows = append(rows, v+"\t"+state+"\t"+strings.Join(e, ","))
-	}
-	return rows, true, nil
+	return envs
 }

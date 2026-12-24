@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -177,81 +178,96 @@ func statusPerEnv(in Input, s Scope) ([]string, bool, error) {
 			versions[r.Version] = true
 		}
 	}
-	if ver == "" {
-		if r := in.Q.ProviderCurrentRevision(sv.Key); r != nil {
-			ver = r.Version
+	if r := in.Q.ProviderCurrentRevision(sv.Key); ver == "" && r != nil {
+		ver = r.Version
+	}
+	st := statusRecs{}
+	st.delivered(in, sv.Name, ver)
+	st.observed(snap, sv, ver)
+	st.approved(in, sv.Name, ver)
+	published := "Unknown"
+	if ver != "" {
+		published = tri(versions[ver])
+	}
+	envs := byEnvOrder(in.Q, slices.Collect(maps.Keys(st)))
+	rows := make([]string, len(envs))
+	for i, e := range envs {
+		r := st[e]
+		rows[i] = fmt.Sprintf("%s: published=%s approved=%s delivered=%s observed=%s conformant=%s", e, published, r.approved, r.delivered, r.observed, r.conformant)
+	}
+	return rows, true, nil
+}
+
+// statusRec is one environment's parts; statusRecs every environment's.
+type statusRec struct{ approved, delivered, observed, conformant string }
+type statusRecs map[string]*statusRec
+
+func (st statusRecs) get(env string) *statusRec {
+	if st[env] == nil {
+		st[env] = &statusRec{"Unknown", "Unknown", "Unknown", "Unknown"}
+	}
+	return st[env]
+}
+
+func tri(ok bool) string {
+	if ok {
+		return "OK"
+	}
+	return "Problem"
+}
+
+// delivered is from the service's own Stage rows, which carry the version each applied.
+func (st statusRecs) delivered(in Input, svc, ver string) {
+	if in.Live == nil || in.Live.Offers == nil {
+		return
+	}
+	stages, err := in.Live.Offers(svc)
+	if err != nil {
+		return
+	}
+	for _, x := range stages {
+		if x.Version != "" {
+			st.get(x.Environment).delivered = tri(ver == "" || x.Version == ver)
 		}
 	}
-	type rec struct{ approved, delivered, observed, conformant string }
-	by := map[string]*rec{}
-	get := func(env string) *rec {
-		if by[env] == nil {
-			by[env] = &rec{"Unknown", "Unknown", "Unknown", "Unknown"}
-		}
-		return by[env]
-	}
-	tri := func(ok bool) string {
-		if ok {
-			return "OK"
-		}
-		return "Problem"
-	}
-	if in.Live != nil && in.Live.Offers != nil { // the service's own Stage rows carry the version each applied
-		if stages, err := in.Live.Offers(sv.Name); err == nil {
-			for _, st := range stages {
-				if st.Version != "" {
-					get(st.Environment).delivered = tri(ver == "" || st.Version == ver)
-				}
-			}
-		}
-	}
+}
+
+// observed is the version a target in the environment reports, and conformant that target's compliance.
+func (st statusRecs) observed(snap *fleet.FleetSnapshot, sv *fleet.ServiceRecord, ver string) {
 	for _, tk := range sv.Targets {
 		t := snap.Targets[tk]
 		if t == nil || t.Environment == "" {
 			continue
 		}
-		r := get(t.Environment)
-		if rv := snap.Revisions[t.ContractRevision]; rv != nil && rv.Version != "" {
-			r.observed = tri(ver == "" || rv.Version == ver)
-			switch t.Compliance {
-			case "Compliant":
-				r.conformant = "OK"
-			case "NonCompliant", "Invalid":
-				r.conformant = "Problem"
-			}
+		r := st.get(t.Environment)
+		rv := snap.Revisions[t.ContractRevision]
+		if rv == nil || rv.Version == "" {
+			continue
+		}
+		r.observed = tri(ver == "" || rv.Version == ver)
+		if c, ok := map[string]string{"Compliant": "OK", "NonCompliant": "Problem", "Invalid": "Problem"}[t.Compliance]; ok {
+			r.conformant = c
 		}
 	}
-	// approved: a Stage applied the version (its promotion passed every approval it asked) is OK; a decision that waits
-	// for a person to move it there is Problem (not approved yet); with neither Pacto cannot tell
-	for _, r := range by {
+}
+
+// approved: a Stage applied the version (its promotion passed every approval it asked) is OK; a decision that waits
+// for a person to move it there is Problem (not approved yet); with neither Pacto cannot tell.
+func (st statusRecs) approved(in Input, svc, ver string) {
+	for _, r := range st {
 		if r.delivered == "OK" {
 			r.approved = "OK"
 		}
 	}
-	if ds, known, _ := decisionsOf(in); known {
-		for _, d := range ds {
-			if d.Service == sv.Name && (ver == "" || d.Version == ver) && get(d.Environment).approved != "OK" {
-				get(d.Environment).approved = "Problem"
-			}
+	ds, known, _ := decisionsOf(in)
+	if !known {
+		return
+	}
+	for _, d := range ds {
+		if d.Service == svc && (ver == "" || d.Version == ver) && st.get(d.Environment).approved != "OK" {
+			st.get(d.Environment).approved = "Problem"
 		}
 	}
-	published := "Unknown"
-	if ver != "" {
-		published = tri(versions[ver])
-	}
-	envs := byEnvOrder(in.Q, slices.Collect(func(yield func(string) bool) {
-		for e := range by {
-			if !yield(e) {
-				return
-			}
-		}
-	}))
-	rows := make([]string, len(envs))
-	for i, e := range envs {
-		r := by[e]
-		rows[i] = fmt.Sprintf("%s: published=%s approved=%s delivered=%s observed=%s conformant=%s", e, published, r.approved, r.delivered, r.observed, r.conformant)
-	}
-	return rows, true, nil
 }
 
 // sbomLicences is the licences the SBOM of a service's current revision

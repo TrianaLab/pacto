@@ -314,15 +314,7 @@ func todoDecide(in Input, s Scope) ([]string, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	promo := func(d Decision) bool {
-		return d.Type == "" || d.Type == "promote" || strings.HasSuffix(d.Type, "/promote")
-	}
-	newest := map[string]string{}
-	for _, d := range all {
-		if promo(d) && (newest[d.Service] == "" || newer(d.Version, newest[d.Service])) {
-			newest[d.Service] = d.Version
-		}
-	}
+	newest := newestPromotions(all)
 	var rows []string
 	for _, d := range all {
 		if (names != nil && !names[d.Service]) || (s.Env != "" && d.Environment != s.Env) {
@@ -337,6 +329,21 @@ func todoDecide(in Input, s Scope) ([]string, bool, error) {
 }
 
 func newer(a, b string) bool { return semver.Compare(a, b) > 0 }
+
+func promo(d Decision) bool {
+	return d.Type == "" || d.Type == "promote" || strings.HasSuffix(d.Type, "/promote")
+}
+
+// newestPromotions is the newest version a promotion waiting for a person moves, per service.
+func newestPromotions(all []Decision) map[string]string {
+	newest := map[string]string{}
+	for _, d := range all {
+		if promo(d) && (newest[d.Service] == "" || newer(d.Version, newest[d.Service])) {
+			newest[d.Service] = d.Version
+		}
+	}
+	return newest
+}
 
 // fixDim is the drill dimension of an attention category: two findings of
 // one dimension of one service are one Fix.

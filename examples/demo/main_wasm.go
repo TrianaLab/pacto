@@ -175,9 +175,7 @@ func main() {
 	// Overview's First value card.
 	cluster := js.Global().Get("__pactoCluster").String()
 	d.wireFor(cluster, &opts)
-	if opts.Stats != nil { // the run records join what the tab's promoter concludes (runrecord.FromOperation)
-		opts.Stats = d.runs.over(opts.Stats)
-	}
+	d.joinRuns(&opts)
 	opts.OwnerPolicy = demoOwnerPolicy
 	// Declare an inferred service from its page (source_declare.go): nobody
 	// signs in the demo, so Save draft keeps a draft-<n> in the tab.
@@ -439,5 +437,13 @@ func replayingFunc(d *demoDelivery) func(js.Value, []js.Value) any {
 	return func(_ js.Value, args []js.Value) any {
 		d.Replaying(len(args) > 0 && args[0].Bool())
 		return nil
+	}
+}
+
+// joinRuns joins what the tab's promoter concludes to the run records opts
+// reads (runrecord.FromOperation).
+func (d *demoDelivery) joinRuns(opts *dashboard.Options) {
+	if opts.Stats != nil {
+		opts.Stats = d.runs.over(opts.Stats)
 	}
 }

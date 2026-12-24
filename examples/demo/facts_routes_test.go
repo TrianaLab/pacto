@@ -38,8 +38,20 @@ func served(t *testing.T, get func(string, any), key string, q url.Values) facts
 func TestFactsAgreeWithTheirRoutes(t *testing.T) {
 	h, _ := reachDemo(t)
 	get := func(path string, out any) { t.Helper(); getJSON(t, h, path, out) }
+	t.Run("FindingsOpen", func(t *testing.T) { routesFindingsOpen(t, get) })
+	t.Run("External", func(t *testing.T) { routesExternal(t, get) })
+	t.Run("CVEConsumers", func(t *testing.T) { routesCVEConsumers(t, get) })
+	t.Run("MapMarks", func(t *testing.T) { routesMapMarks(t, get) })
+	t.Run("SeverityTeams", func(t *testing.T) { routesSeverityTeams(t, get) })
+	t.Run("Offerings", func(t *testing.T) { routesOfferings(t, get) })
+	t.Run("TodoRepositories", func(t *testing.T) { routesTodoRepositories(t, get) })
+	t.Run("Ladders", func(t *testing.T) { routesLadders(t, get) })
+	t.Run("FleetStatus", func(t *testing.T) { routesFleetStatus(t, get) })
+}
 
-	// findings.open: the open findings Problems pages through
+// findings.open: the open findings Problems pages through
+func routesFindingsOpen(t *testing.T, get func(string, any)) {
+	t.Helper()
 	var att struct {
 		Total int `json:"total"`
 	}
@@ -47,8 +59,11 @@ func TestFactsAgreeWithTheirRoutes(t *testing.T) {
 	if f := served(t, get, "findings.open", nil); !f.Known || f.Total != att.Total || f.Total == 0 {
 		t.Errorf("findings.open %d (%v), the attention list holds %d", f.Total, f.Known, att.Total)
 	}
+}
 
-	// services.external (externals): the outside systems the External systems list pages through
+// services.external (externals): the outside systems the External systems list pages through
+func routesExternal(t *testing.T, get func(string, any)) {
+	t.Helper()
 	var ext struct {
 		Total int `json:"total"`
 	}
@@ -56,9 +71,12 @@ func TestFactsAgreeWithTheirRoutes(t *testing.T) {
 	if f := served(t, get, "services.external", nil); f.Total != ext.Total || f.Total == 0 {
 		t.Errorf("services.external %d, the entities list holds %d", f.Total, ext.Total)
 	}
+}
 
-	// cve.consumers: every service that depends on an affected revision, the count the advisory's summary states
-	// (never the first 50 dependents the summary lists)
+// cve.consumers: every service that depends on an affected revision, the count the advisory's summary states
+// (never the first 50 dependents the summary lists)
+func routesCVEConsumers(t *testing.T, get func(string, any)) {
+	t.Helper()
 	adv := served(t, get, "security.advisories", nil)
 	if len(adv.Rows) == 0 {
 		t.Fatal("the demo answers no open advisory")
@@ -83,10 +101,13 @@ func TestFactsAgreeWithTheirRoutes(t *testing.T) {
 			}
 		}
 	}
+}
 
-	// services.error, services.warning, services.byEnv (RC12, R11-01): every group the fleet map draws, in each grouping,
-	// marks the services its scope's facts count, number for number: Home's ✕ and ▲ pills, a ranked row and the team,
-	// domain or environment page read one rule (fleet.WorstSeverity), never an attention item tally beside a service count
+// services.error, services.warning, services.byEnv (RC12, R11-01): every group the fleet map draws, in each grouping,
+// marks the services its scope's facts count, number for number: Home's ✕ and ▲ pills, a ranked row and the team,
+// domain or environment page read one rule (fleet.WorstSeverity), never an attention item tally beside a service count
+func routesMapMarks(t *testing.T, get func(string, any)) {
+	t.Helper()
 	scopeOf := map[string]string{"team": "team", "domain": "domain", "environment": "env"}
 	for _, by := range []string{"domain", "team", "environment"} {
 		var m struct {
@@ -103,7 +124,7 @@ func TestFactsAgreeWithTheirRoutes(t *testing.T) {
 		get("/api/fleet/map?groupBy="+by, &m)
 		checked, marked := 0, 0
 		for _, g := range m.Groups {
-			if g.Key == "" || g.Key[0] == '(' || g.Kind != by && !(by == "environment" && g.Kind == "env") && !(by == "team" && g.Kind == "owner") {
+			if !scoped(by, g.Key, g.Kind) {
 				continue // (none), (unknown), (previews), the outside systems: no scope to name
 			}
 			sc := url.Values{scopeOf[by]: {g.Key}}
@@ -123,7 +144,16 @@ func TestFactsAgreeWithTheirRoutes(t *testing.T) {
 			t.Errorf("groupBy=%s: %d groups compared, %d services marked: the demo must draw marked groups", by, checked, marked)
 		}
 	}
-	// services.error and services.warning of a team are the fleet's rows kept (a subset, never a second count)
+}
+
+// scoped reports whether a map group of grouping by names a scope a fact takes.
+func scoped(by, key, kind string) bool {
+	return key != "" && key[0] != '(' && (kind == by || by == "environment" && kind == "env" || by == "team" && kind == "owner")
+}
+
+// services.error and services.warning of a team are the fleet's rows kept (a subset, never a second count)
+func routesSeverityTeams(t *testing.T, get func(string, any)) {
+	t.Helper()
 	var teams struct {
 		Entities []struct {
 			Key string `json:"key"`
@@ -140,9 +170,12 @@ func TestFactsAgreeWithTheirRoutes(t *testing.T) {
 			}
 		}
 	}
+}
 
-	// offerings.declared, offerings.found: the catalog's figures are the rows its entity lists hold (the declared
-	// offerings; the inferred ones nobody accepted), as Build's catalog and Offerings page them
+// offerings.declared, offerings.found: the catalog's figures are the rows its entity lists hold (the declared
+// offerings; the inferred ones nobody accepted), as Build's catalog and Offerings page them
+func routesOfferings(t *testing.T, get func(string, any)) {
+	t.Helper()
 	var decl struct {
 		Total int `json:"total"`
 	}
@@ -169,9 +202,18 @@ func TestFactsAgreeWithTheirRoutes(t *testing.T) {
 	if f := served(t, get, "offerings.found", nil); inf.Total > len(inf.Entities) || f.Total != found {
 		t.Errorf("offerings.found %d, the inferred offerings list holds %d nobody accepted (of %d)", f.Total, found, inf.Total)
 	}
+}
 
-	// todo.repositories: the fleet's are the Repositories list, and a team's a subset of them (the To do step names the
-	// repositories of the team's services, never the fleet's: R9-01)
+// todo.repositories: the fleet's are the Repositories list, and a team's a subset of them (the To do step names the
+// repositories of the team's services, never the fleet's: R9-01)
+func routesTodoRepositories(t *testing.T, get func(string, any)) {
+	t.Helper()
+	var teams struct {
+		Entities []struct {
+			Key string `json:"key"`
+		} `json:"entities"`
+	}
+	get("/api/fleet/entities?kinds=owner&limit=20", &teams)
 	var repos struct {
 		Total int `json:"total"`
 	}
@@ -188,8 +230,11 @@ func TestFactsAgreeWithTheirRoutes(t *testing.T) {
 			}
 		}
 	}
+}
 
-	// ladders: the ladders of the newest published platform map, as Build's map reads it (GET /api/block/list kind ladder)
+// ladders: the ladders of the newest published platform map, as Build's map reads it (GET /api/block/list kind ladder)
+func routesLadders(t *testing.T, get func(string, any)) {
+	t.Helper()
 	var lads struct {
 		Blocks []struct {
 			Name   string         `json:"name"`
@@ -210,8 +255,11 @@ func TestFactsAgreeWithTheirRoutes(t *testing.T) {
 	if f := served(t, get, "ladders", nil); f.Total != len(want) || f.Total == 0 {
 		t.Errorf("ladders %d, the published platform map holds %d", f.Total, len(want))
 	}
+}
 
-	// fleet.status: the items pacto fleet status reports, as GET /api/fleet/status answers them
+// fleet.status: the items pacto fleet status reports, as GET /api/fleet/status answers them
+func routesFleetStatus(t *testing.T, get func(string, any)) {
+	t.Helper()
 	var st struct {
 		Total int `json:"total"`
 	}
