@@ -107,3 +107,13 @@ it('classifies every registered write, and only a decision approves and no write
     if (/Preview|Draft(Ask|Withdraw)|Propose|Cancel|Ladder|Cluster/.test(op)) expect(parts, op).toEqual([]);
   }
 });
+
+import { claimPhaseTone } from './status.ts';
+describe('claimPhaseTone', () => {
+  it('reads every reported phase and says Can\'t tell for an unreported one', () => {
+    expect(claimPhaseTone('ready')).toEqual(['ok', 'OK']);
+    expect(claimPhaseTone('failed')).toEqual(['err', 'Problem']);
+    expect(claimPhaseTone('requested')).toEqual(['warn', 'Creating']);
+    expect(claimPhaseTone('unknown')).toEqual(['unknown', "Can't tell"]);
+  });
+});

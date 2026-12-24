@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { listSaid } from '../data/facts.registry.ts';
+  import { listSaid, fact, factSaid } from '../data/facts.registry.ts';
   // The fleet view (#600 M15t): Home and the full-screen map draw the whole fleet as the 2D map (the server's layout:
   // bounds and group positions from fleet-map, node pages from fleet-map-nodes, drawn by lib/fleetMap render on a
   // canvas with zoom, pan, the level ladder and the minimap). The isometric 3D view is the detail level of ONE service:
@@ -29,7 +29,6 @@
   import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
   import { LENS_SHOW, SCOPE, showCur, homeHref, lensHref, LENSES, LENS_LEVEL } from '../kit/scope.ts';
   import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone, detailHref, domainName, capture } from '../kit/kit.ts';
-  import { countOf } from '../../lib/format';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
   import type { GapKind } from '../../lib/fleetMap/modes';
   import type { ProductAttentionList } from '../../lib/api.ts';
@@ -411,7 +410,7 @@
   <div class="graph" data-tour="fleet-map" hidden={tableV}>
     {#if !svc}
       <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
-      <canvas id="cv" tabindex={S ? -1 : 0} role="img" aria-roledescription="dependency map" aria-hidden={S ? 'true' : undefined} data-sec={sec ? (carrierSet ? carrierSet.size : 'unknown') : undefined} aria-label="Fleet map grouped by {groupBy}.{sec ? (carrierSet ? ` Security lens: the ${countOf(carrierSet.size, 'service')} that carry an open advisory are drawn red.` : ' Security lens: no vulnerability evidence is read, so every service is Unknown.') : ''} The list beside the map holds the problems it draws. Select a service to see what is around it in 3D. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={upPtr} onpointerleave={() => { tip = null; if (hoverGroup) { hoverGroup = null; request(); } }} onwheel={wheel} onkeydown={key}></canvas>
+      <canvas id="cv" tabindex={S ? -1 : 0} role="img" aria-roledescription="dependency map" aria-hidden={S ? 'true' : undefined} data-sec={sec ? (carrierSet ? carrierSet.size : 'unknown') : undefined} aria-label="Fleet map grouped by {groupBy}.{sec ? (carrierSet ? ` Security lens: the ${factSaid(fact('security.carriers', [...carrierSet]))} that carry an open advisory are drawn red.` : ' Security lens: no vulnerability evidence is read, so every service is Unknown.') : ''} The list beside the map holds the problems it draws. Select a service to see what is around it in 3D. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={upPtr} onpointerleave={() => { tip = null; if (hoverGroup) { hoverGroup = null; request(); } }} onwheel={wheel} onkeydown={key}></canvas>
       {#if !S}
         <div class="hud">
           <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if crumbs.length || away || pick}<button type="button" onclick={() => { if (pick) go({ [group]: '' }); fit(true); }}>{rootLabel}</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><bdi aria-current="location">{c}</bdi>{/each}{:else}<bdi>{rootLabel}</bdi>{/if}</nav>
@@ -424,7 +423,7 @@
           <button type="button" id="zout" aria-label="Zoom out" disabled={atFloor} onclick={() => zoomBtn(1 / 1.5)}>&minus;</button>
           <button type="button" id="zfit" aria-label="Fit the whole fleet" style="--fs:var(--text-xs)" onclick={() => { fit(true); zoomSaid = 'the whole fleet in view'; }}>fit</button>
         </div>
-        <div id="tip" hidden={!tip} style={tip ? `left:${tip.l}px;top:${tip.t}px` : undefined}>{#if tip?.g}{@const g = tip.g}{@const m = groupMatch(g)}<b>{g.label || g.key}</b>{countOf(groupCount(g, lens), g.kind === 'external' ? 'external system' : 'service')}{#if g.attention.errors}{' · '}<span class="e">✕ {fmt(g.attention.errors)} with errors</span>{/if}{#if g.attention.warnings}{' · '}<span class="w">▲ {fmt(g.attention.warnings)} with warnings</span>{/if}<br>Declared ↔ observed: {g.match?.percent == null ? 'no evidence' : `${g.match.percent}% match`}<br>{fmt(m.matched)} matched · {fmt(m.eno)} expected, not observed · {fmt(m.one)} observed, not expected · {fmt(m.ins)} insufficient evidence<br>Click to zoom in{:else if tip?.n}{@const v = tip.n.node}<b>{nameOf(v)}</b>{v.external ? 'External system, no Pacto contract' : v.inferred ? 'Inferred: no contract declares it.' : `${statusText(v)}${v.version ? ` · v${v.version}` : ''} · ${v.owner || 'no owner'}`}<br>depends on {v.out ?? 0} · depended on by {v.in ?? 0}{#if v.worst}<br><span class={v.severity === 'error' ? 'e' : 'w'}>{v.severity === 'error' ? '✕' : '▲'} {v.worst}</span>{/if}<br>Select to see what is around it in 3D{/if}</div>
+        <div id="tip" hidden={!tip} style={tip ? `left:${tip.l}px;top:${tip.t}px` : undefined}>{#if tip?.g}{@const g = tip.g}{@const m = groupMatch(g)}<b>{g.label || g.key}</b>{plural(groupCount(g, lens), g.kind === 'external' ? 'external system' : 'service')}{#if g.attention.errors}{' · '}<span class="e">✕ {fmt(g.attention.errors)} with errors</span>{/if}{#if g.attention.warnings}{' · '}<span class="w">▲ {fmt(g.attention.warnings)} with warnings</span>{/if}<br>Declared ↔ observed: {g.match?.percent == null ? 'no evidence' : `${g.match.percent}% match`}<br>{fmt(m.matched)} matched · {fmt(m.eno)} expected, not observed · {fmt(m.one)} observed, not expected · {fmt(m.ins)} insufficient evidence<br>Click to zoom in{:else if tip?.n}{@const v = tip.n.node}<b>{nameOf(v)}</b>{v.external ? 'External system, no Pacto contract' : v.inferred ? 'Inferred: no contract declares it.' : `${statusText(v)}${v.version ? ` · v${v.version}` : ''} · ${v.owner || 'no owner'}`}<br>depends on {v.out ?? 0} · depended on by {v.in ?? 0}{#if v.worst}<br><span class={v.severity === 'error' ? 'e' : 'w'}>{v.severity === 'error' ? '✕' : '▲'} {v.worst}</span>{/if}<br>Select to see what is around it in 3D{/if}</div>
       {/if}
     {/if}
     {#if S}<IsoStage cls="iso-fleet by-state" label="Neighbourhood of {S.name}" up={svc ? 'Home' : 'Whole fleet'} crumb={crumb3} onUp={up} {build}>{#snippet tools()}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/snippet}</IsoStage>

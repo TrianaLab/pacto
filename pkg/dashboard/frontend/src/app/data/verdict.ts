@@ -413,5 +413,5 @@ export function complianceTally(items: Pick<AttItem, 'severity' | 'category'>[])
 // tallySaid: "2 problems, 1 warning, 6 Pacto can't tell"; an empty tally says nothing
 export function tallySaid(t: Tally): string {
   const n = (k: number, one: string, many: string) => (k ? `${k} ${k === 1 ? one : many}` : '');
-  return [n(t.err, 'problem', 'problems'), n(t.warn, 'warning', 'warnings'), t.unknown ? `${t.unknown} Pacto can't tell` : '', n(t.ok, 'OK', 'OK')].filter(Boolean).join(', ');
+  return [n(t.err, 'problem', 'problems'), n(t.warn, 'warning', 'warnings'), t.unknown ? `${t.unknown} Pacto can't tell` : '', n(t.ok, 'suggestion', 'suggestions')].filter(Boolean).join(', ');
 }

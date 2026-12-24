@@ -6,7 +6,7 @@
 import { ui, openDialog, closeDialog, toast } from '../ui.svelte.ts';
 import type { ActionPlan } from './prompts.ts';
 import { holding, cancelHold, HOLD_CANCELLED } from '../../lib/transport.ts';
-import { accessOf, actorOf, viewOnlyOf, session, PLATFORM, type Access } from '../../lib/session.svelte.ts';
+import { accessOf, actorOf, viewOnlyOf, session, PLATFORM, changeBlocked, type Access } from '../../lib/session.svelte.ts';
 import { scope } from './scopeState.svelte.ts';
 import { OP_VERB, actOf } from '../data/flows/ops.ts';
 import type { Session, DeliveryCaller } from '../../lib/api.ts';
@@ -105,7 +105,9 @@ export function installActing() {
 export function guardActs(root: ParentNode): number {
   let n = 0;
   for (const b of root.querySelectorAll<HTMLButtonElement>('button[data-act]')) {
-    const m = actMay(b.dataset.act!, b.dataset.actOwner ?? '');
+    // R10-14: data-act-phase and data-act-by name the object's state, so an operation that does not apply to it is hidden
+    const m = actMay(b.dataset.act!, b.dataset.actOwner ?? '', { phase: b.dataset.actPhase, by: b.dataset.actBy });
+    if (m.hidden !== b.hidden) b.hidden = !!m.hidden;
     if (!m.allowed) {
       if (!b.disabled) { b.disabled = true; n++; }
       b.dataset.actGuard = m.ask || 'denied';
@@ -129,7 +131,9 @@ export const VERBS = ['publish', 'edit', 'own', 'declare', 'create', 'decide', '
 export type Verb = (typeof VERBS)[number];
 // Want: an action on an object, by the team that owns it ('' when Pacto reads no owner: the server decides)
 export type Want = { owner: string; verb: Verb; what?: string } | 'local';
-export type May = { allowed: boolean; why: string; who: string; ask: '' | 'draft' | 'access-request' | 'contact' };
+// hidden (R10-14): the operation does not apply to the object's state (Re-approve on a cluster already available, Withdraw
+// on a change Pacto proposed): its control is not drawn at all, for everyone, rather than disabled
+export type May = { allowed: boolean; why: string; who: string; ask: '' | 'draft' | 'access-request' | 'contact'; hidden?: boolean };
 // a verb that a draft can carry: the owning team reviews it and publishes it
 const DRAFTS = new Set<Verb>(['publish', 'edit', 'own', 'declare', 'create', 'grant', 'remove']);
 export function mayOf(s: Session | null, c: DeliveryCaller | null, want: Want, loaded = true): May {
@@ -166,7 +170,7 @@ export function wantOf(id: string, plan: { owner?: string }): Want {
 }
 // actMay: the one permission result of a data-act control, before its dialog opens (owner: the team its plan will name,
 // when the page knows it). Acts and the acting guard render from it, so no confirm opens for a person it would refuse.
-export const actMay = (id: string, owner = ''): May => may(wantOf(id, { owner }));
+export const actMay = (id: string, owner = '', state: OpState = {}): May => { const off = appliesTo(id, state); return off ? { allowed: false, why: off, who: '', ask: '', hidden: true } : may(wantOf(id, { owner })); };
 
 // ── canAct(): the one permission per person, object and operation (unified audit round 6, R6-01, RC02) ──
 // OP_VERB names the verb of every write operation (data/write.ts WRITE) and every Stage operation (data/stageOps.ts DAY2);
@@ -180,8 +184,59 @@ export { OP_VERB };
 // off (R9-05): why the object's state turns the operation off for everyone ('' when it applies: emergency access while
 // the setting is off, Restore with no backup): the permission comes first, so a person who may not act still reads who
 // can; one who may reads the state, and the control is disabled either way
-export function canAct(owner: string, op: string, what = 'it', o: { reading?: boolean; off?: string } = {}): May {
+export function canAct(owner: string, op: string, what = 'it', o: { reading?: boolean; off?: string; state?: OpState } = {}): May {
+  // R10-14: applicability comes before the permission: an operation the object's state does not take is hidden for everyone
+  const na = appliesTo(op, o.state ?? {});
+  if (na) return { allowed: false, why: na, who: '', ask: '', hidden: true };
   if (o.reading) return { allowed: false, why: `Pacto is reading who can act on ${what}.`, who: '', ask: '' };
   const m = may({ owner, verb: OP_VERB[op] ?? 'operate', what });
   return m.allowed && o.off ? { allowed: false, why: o.off, who: m.who, ask: '' } : m;
 }
+
+// ── applicability (R10-14, RC02): whether an operation applies to its object's state at all ──
+// phase: the object's state word as the server reads it (a cluster's Available, an operation's Held); by: who proposed it
+// ('pacto' for a change Pacto proposed itself). An operation listed here that does not apply is hidden for everyone, so a
+// cluster already available offers no Re-approve and a change Pacto proposed offers no Withdraw. Keyed by operation id
+// (data/flows/ops.ts OPS) or confirm-dialog prefix (ACTS); acting.guard.property.test.ts iterates both registries.
+export type OpState = { phase?: string; by?: string };
+const DONE_CLUSTER = /^(available|joined|ready|connected)$/i;
+const DECIDED = /^(approved|rejected|running|succeeded|failed|done|cancelled|withdrawn)$/i;
+const notYours = (s: OpState) => (s.by === 'pacto' ? 'Pacto proposed this change itself, so there is no request of yours to withdraw.' : '');
+const decided = (s: OpState) => (s.phase && DECIDED.test(s.phase) ? `It is ${s.phase.toLowerCase()} already, so there is nothing left to decide.` : '');
+export const APPLIES: Record<string, (s: OpState) => string> = {
+  fleetClusterApprove: (s) => (s.phase && DONE_CLUSTER.test(s.phase) ? `The cluster is ${s.phase.toLowerCase()} already, so there is nothing to approve.` : ''),
+  deliveryCancel: (s) => notYours(s) || decided(s),
+  'withdraw:': (s) => notYours(s) || decided(s),
+  deliveryDecide: decided,
+  'approve:': decided,
+  'hold:': decided,
+  'reject:': decided,
+};
+export function appliesTo(op: string, s: OpState): string {
+  const f = APPLIES[op] ?? Object.entries(APPLIES).find(([k]) => k.endsWith(':') && op.startsWith(k))?.[1];
+  return f ? f(s) : '';
+}
+
+// ── the permission answers the builder and the flows ask (R10-14: folded here from data/builder/perm.ts and
+// data/flows/perm.ts, which only re-export them, so one module decides every permission) ──
+// '\u0000' names no team: a person on a shared dashboard changes it only with a team, a local one always may
+const NOBODY = '\u0000';
+export type Decision = { mode: 'publish' | 'draft' | 'denied'; who: string; why: string };
+// decision: what the person's change to an object owner owns becomes: published by them, a draft the owning team reviews,
+// or nothing (view-only, or Pacto is still reading who they are). owner '' leaves it to the server.
+export function decision(owner: string, what?: string, verb: Verb = 'publish'): Decision {
+  const m = may({ owner, verb, what });
+  if (!owner) return m.allowed ? { mode: 'publish', who: '', why: '' } : { mode: 'denied', who: '', why: m.why };
+  return { mode: m.allowed ? 'publish' : m.ask === 'draft' ? 'draft' : 'denied', who: m.who, why: m.why };
+}
+export const publishes = (d: Decision) => d.mode === 'publish';
+export const drafts = (d: Decision) => d.mode === 'draft';
+export const denied = (d: Decision) => d.mode === 'denied';
+// mayChange: the person changes an object owner owns themselves
+export const mayChange = (owner: string, verb: Verb = 'publish'): boolean => may({ owner: owner || NOBODY, verb }).allowed;
+// isViewOnly: the person changes nothing anywhere (no team, or the session has not answered yet)
+export const isViewOnly = (): boolean => { const m = may({ owner: NOBODY, verb: 'publish' }); return !m.allowed && m.ask !== 'draft'; };
+// mayPublish: the person publishes a change to what owner owns themselves (op: the write operation it would take)
+export const mayPublish = (owner: string, what = 'it', op = 'blockPublish'): boolean => canAct(owner || NOBODY, op, what).allowed;
+// blockedWhy: why the person may not change what owner owns, in words ('' when they may): every disabled editor says it
+export const blockedWhy = (owner: string, what = 'it'): string => (mayPublish(owner, what) ? '' : changeBlocked(owner, what) || canAct(owner, 'blockPublish', what).why);

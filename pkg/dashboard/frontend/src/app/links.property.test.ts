@@ -60,7 +60,7 @@ describe('every link the app builds passes its target page parser (H1, RC52)', (
   });
   it('catches a link that names a key its target does not read (the Join link\'s ?how=)', () => {
     expect(linkIssues('x', "withQ('#/sources/add-cluster', { how: 'found', cl: name, run: '' })")).toEqual(['x: #/sources/add-cluster ?how= (area ops)']);
-    expect(linkIssues('x', "'#/services?gap=any'")).toEqual(['x: #/services ?gap= (area home)']);
+    expect(linkIssues('x', "'#/services?nokey=any'")).toEqual(['x: #/services ?nokey= (area home)']);
     expect(linkIssues('app/views/ops/X.svelte', "href={wq(pathOf(), { how: 'found', cl: n })}")).toEqual(['app/views/ops/X.svelte: its own page ?how= (area ops)']);
   });
 });

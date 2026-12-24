@@ -67,8 +67,22 @@ export const NAMED: [RegExp, (m: RegExpMatchArray, q: URLSearchParams) => Named 
   // a golden path is a service whose contract declares a template, so one the fleet does not hold is the one NotFound,
   // never "Start from nope"
   [/^\/build\/service\/?$/, (_m, q) => { const gp = q.get('gp'); return gp ? { kind: 'golden-path', name: gp, noun: 'Golden path', back: ['Start a new service', '#/offerings?tab=start'] } : null; }],
-  [/^\/offerings\/requests\/([^/]+)\/?$/, (m) => { const id = decodeURIComponent(m[1]), i = id.lastIndexOf('.'); return i > 0 ? { kind: 'service', name: id.slice(0, i), noun: 'Service', back: ['Your requests', '#/offerings/requests'] } : null; }],
+  [/^\/offerings\/requests\/([^/]+)\/?$/, (m) => { const id = decodeURIComponent(m[1]), i = id.lastIndexOf('.'); return i > 0 ? { kind: 'service', name: id.slice(0, i), noun: 'Request', back: ['Your requests', '#/offerings/requests'] } : null; }],
 ];
+// R10-13 (RC52): the sub-routes an area declares (its second segment). Any other one is the typed not-found of that area's
+// kind of page, never the area's home drawn silently (#/build/nonexistent drew Build). An area not listed takes an object's
+// name there, which its own NAMED entry or Page.missing checks.
+import { hrefFor } from '../router.ts';
+export const SUBROUTES: Record<string, { noun: string; back: [string, `/${string}`]; subs: readonly string[] }> = {
+  build: { noun: 'Build page', back: ['Build', '/build'], subs: ['new', 'registry', 'service', 'path', 'offer', 'golden-paths', 'catalog', 'advanced'] },
+  delivery: { noun: 'Delivery page', back: ['Delivery', '/delivery'], subs: ['decisions', 'history', 'published'] },
+};
+export function unknownSub(path: string): { kind: string; name: string; back: [string, string] } | null {
+  const [a, s] = path.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
+  const d = a ? SUBROUTES[a] : undefined;
+  // the way back is built when asked (router.ts imports this module, so nothing of it runs at load)
+  return d && s && !d.subs.includes(s) ? { kind: d.noun, name: s, back: [d.back[0], hrefFor(d.back[1])] } : null;
+}
 // q: the address's query. A request result the builder opened right after its write (ref= the reference it wrote, draft=
 // it waits as a draft) names a service the fleet may not index yet, so its own read answers, never the name index
 export const namedBy = (path: string, q = new URLSearchParams()): Named | null => { if (q.get('ref') || q.get('draft')) return null; for (const [re, f] of NAMED) { const m = path.match(re); if (m) return f(m, q); } return null; };
@@ -82,6 +96,8 @@ export const fleetExists: Exists = async (kind, name) => {
 };
 // missingNamed: what RenderView draws instead of the page when the address names an object the fleet does not hold
 export async function missingNamed(path: string, q = new URLSearchParams(), exists: Exists = fleetExists): Promise<{ kind: string; name: string; back: [string, string] } | null> {
+  const sub = unknownSub(path);
+  if (sub) return sub;
   const n = namedBy(path, q);
   return n && !(await exists(n.kind, n.name)) ? { kind: n.noun, name: n.name, back: n.back } : null;
 }

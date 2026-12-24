@@ -144,7 +144,7 @@ a.tile { text-decoration: none; color: inherit; } a.tile:hover { border-color: v
 #tiles > .tile:nth-child(3), #tiles > .tile:nth-child(4) { display: none; }
 .chk:has(#show-inf) { display: none; }
 .below-sections { display: flex; flex-direction: column; gap: var(--sp-4); }
-.inferred-h { font-style: italic; color: var(--c-text-2); } .inferred-h:not(#\#):not(#\#):not(#\#) { border-bottom-style: dashed; }
+.inferred-h { font-style: italic; color: var(--c-text-2); }
 details.card > summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; gap: var(--sp-2) 10px; align-items: baseline; }
 details.card > summary::before { content: '▸'; color: var(--c-accent); } details.card[open] > summary::before { content: '▾'; }
 details.declare { border-color: var(--c-accent-border); }

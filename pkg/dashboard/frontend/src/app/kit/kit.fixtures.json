@@ -20,8 +20,9 @@
   "html": "<span class=\"prov \" title=\"Inferred from the workload\" role=\"img\" aria-label=\"inferred: Inferred from the workload\">I</span>"
  },
  "crumb": {
+  "hash": "#/services/a",
   "call": "crumb(['Services', '#/services'], ['a&b <c>'])",
-  "html": "<nav class=\"crumb\" aria-label=\"Breadcrumbs\"><a href=\"#/\">Home</a><span aria-hidden=\"true\">›</span><a href=\"#/services\">Services</a><span aria-hidden=\"true\">›</span><span aria-current=\"page\">a&amp;b &lt;c&gt;</span></nav>"
+  "html": "<nav class=\"crumb\" aria-label=\"Breadcrumbs\"><a href=\"#/\">Home</a><span aria-hidden=\"true\">›</span><a href=\"#/?group=domain\">Services</a><span aria-hidden=\"true\">›</span><span aria-current=\"page\">a&amp;b &lt;c&gt;</span></nav>"
  },
  "tabs": {
   "call": "tabs([['Overview', '#/a', null, 'o'], ['Changes', '#/b', 3, 'c'], ['Code', '#/c', 0, 'k']], 'c')",

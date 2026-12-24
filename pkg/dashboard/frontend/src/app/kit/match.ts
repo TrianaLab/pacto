@@ -24,3 +24,20 @@ export const atWord = (s: string, w: string) => { const t = noAddr(s); return fo
 export const inName = (s: string, w: string) => { const t = noAddr(s); return forms(w).some((f) => t.includes(f)); };
 // every word of the query starts a word of the text (multi-word, any order)
 export const matchesAll = (text: string, q: string) => queryWords(q).every((w) => atWord(text, w));
+// R10-19 (RC15): a name one slip away from what was typed ('orders-servise' for orders-service) is a near match: the edit
+// distance (insert, delete, change one character) of the two names, at most 1 for a short name and 2 from 8 characters on.
+// Every search box that finds nothing offers its near matches as "Did you mean", never an empty answer.
+export function editDistance(a: string, b: string, max = Infinity): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+export const nearName = (typed: string, name: string): boolean => {
+  const a = norm(typed), b = norm(name), max = Math.min(a.length, b.length) >= 8 ? 2 : 1;
+  return a.length > 2 && a !== b && editDistance(a, b, max) <= max;
+};

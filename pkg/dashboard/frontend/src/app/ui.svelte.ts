@@ -113,8 +113,12 @@ export type ToastOpt = { ms?: number; href?: string; act?: [label: string, run: 
 let toastT: ReturnType<typeof setTimeout> | undefined;
 let bornAt = 0;
 export function toast(msg: string, o: number | ToastOpt = {}) {
-  const tx = { ...(typeof o === 'number' ? { ms: o } : o), page: pathOf() };
-  bornAt = Date.now();
+  // R10-36 (RC-minor): every toast belongs to the page it is said on and clears when the person leaves it; a plain one takes
+  // its page once the navigation of the action that said it is done (400 ms), so "Published" said before the move to the
+  // published page still shows there, and never follows the person on to another route
+  const tx: ToastOpt = { ...(typeof o === 'number' ? { ms: o } : o), page: typeof o === 'object' && o.act ? pathOf() : '' };
+  const born = bornAt = Date.now();
+  if (!tx.page) setTimeout(() => { if (bornAt === born && ui.toast && !ui.tx.page) ui.tx.page = pathOf(); }, 400);
   ui.act = null;
   ui.toast = msg; ui.tx = tx;
   clearTimeout(toastT);
@@ -133,7 +137,7 @@ export function nextAction(target: EventTarget | null) {
 }
 export function clearToast() { clearTimeout(toastT); ui.toast = ''; ui.tx = {}; }
 // toastLive: the toast shows while its message stands and what it is about still holds
-export const toastLive = () => !!ui.toast && (ui.tx.about?.() ?? true) && (!ui.tx.act || !ui.tx.page || ui.tx.page === (nav.hash.replace(/^#/, '').split('?')[0] || '/'));
+export const toastLive = () => !!ui.toast && (ui.tx.about?.() ?? true) && (!ui.tx.page || ui.tx.page === (nav.hash.replace(/^#/, '').split('?')[0] || '/'));
 
 // The copy: the clipboard API, else (no permission, an insecure origin) a selected read-only textarea and the
 // copy command, so a copy works without clipboard permission.

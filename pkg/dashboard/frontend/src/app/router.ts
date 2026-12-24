@@ -18,7 +18,7 @@ const P = {
   delivery: ['act', 'focus', 'ladder', 'page'],
   entity: ['accept', 'ask', 'cff', 'cfq', 'chg', 'compare', 'configuration', 'cpage', 'dep', 'dpage', 'dpf', 'drafts', 'edit', 'env', 'envf', 'fpv', 'lcp', 'mdq', 'more', 'op', 'opi', 'opm', 'opq', 'page', 'sec', 'tab', 'tfg', 'tg', 'tgc', 'tgf', 'tq', 'ts'],
   // domain and team: the picked group (FleetMap reads p.get(group)); ctx: the linked selection (kit/selection.ts)
-  home: ['ctx', 'df', 'dk', 'domain', 'exc', 'fold', 'full', 'group', 'layer', 'only', 'owner', 'q', 'table', 'team'],
+  home: ['ctx', 'df', 'dk', 'domain', 'exc', 'fold', 'full', 'gap', 'group', 'layer', 'only', 'owner', 'q', 'table', 'team'],
   offerings: ['cat', 'draft', 'fam', 'for', 'ref', 'settings', 'svc', 'tab'],
   ops: ['approve', 'auth', 'by', 'cl', 'draft', 'edit', 'env', 'envs', 'ep', 'fig', 'focus', 'install', 'kind', 'metric', 'name', 'nm', 'obj', 'offering', 'problems', 'q', 'range', 'ref', 'rel', 'rf', 'rq', 'run', 'scl', 'scope', 'secret', 'sig', 'sns', 'step', 'svc', 'svcs', 'to', 'verdict', 'view', 'week', 'window'],
 } as const;
@@ -293,6 +293,20 @@ function offlineRoute(hash: string): Resolved {
 
 // movedTo: the page an old address lands on when the redirect moves it to another page (W29 W30, RC24: a redirect is
 // never silent; the frame says where an old address went), null for an address that is current or only re-reads its query
+// parentHref (R10-13, RC52): the address a breadcrumb or a back link opens, resolved through the one redirect table, so a
+// crumb never echoes a back= that redirects to the page it sits on (#/build?goal=service is New service, whose Build crumb
+// held it). An address that does not redirect is kept as written (a tab's way back to its Overview shares its path); one
+// that redirects lands where it redirects, unless that is here: then its own page with no query, '' when that is here too
+// (the part is drawn without a link).
+export function parentHref(h: string, here = location.hash): string {
+  if (!h || !h.startsWith('#')) return h;
+  const at = pathOf(redirectOf(here) ?? here);
+  const to = redirectOf(h);
+  if (!to) return h;
+  if (pathOf(to) !== at) return to;
+  const bare = '#' + pathOf(h), to2 = redirectOf(bare) ?? bare;
+  return pathOf(to2) !== at ? to2 : '';
+}
 export function movedTo(hash: string): string | null { const to = redirectOf(hash); return to && pathOf(to) !== pathOf(hash) ? to : null; }
 export function route(hash = location.hash): Resolved {
   if (isOffline()) return offlineRoute(hash);

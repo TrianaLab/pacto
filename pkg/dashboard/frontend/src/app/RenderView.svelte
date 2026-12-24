@@ -67,6 +67,7 @@
     newRead(r.key !== shown);
     const my = ++seq;
     busy(true);
+    live.page = 'busy';
     try {
       const { pages } = await r.load();
       await scopeReady;
@@ -90,6 +91,7 @@
       pageProps = p;
       gone = miss;
       error = null;
+      live.page = 'ok';
       shown = r.key;
       chunkOk();
     } catch (e) {
@@ -98,6 +100,7 @@
       if (my !== seq) return;
       if (!f) return; // the page reloads
       error = f;
+      live.page = 'error';
       shown = r.key;
     } finally {
       if (my === seq) {

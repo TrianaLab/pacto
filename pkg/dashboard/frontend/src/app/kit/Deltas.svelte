@@ -3,7 +3,7 @@
   // agent's draft opens on it. The first eight show; the rest fold, counted.
   // Cold test 14 B1: each line names its field and values in words (keyWords, valueWords), the dotted path kept in data-delta.
   // Cold test 15 M14: one span per line, so the row's flex gap never splits 'Version' from its colon.
-  import { countOf } from '../data/facts.registry.ts';
+  import { restFig } from '../data/shell/facts.ts';
   import { keyWords, valueWords } from '../data/deltaWords.ts';
   import type { Delta } from '../data/changeFlow.ts';
   let { d }: { d: Delta[] } = $props();
@@ -14,4 +14,4 @@
 </script>
 
 {#snippet line(x: Delta)}<li data-delta={x.key}><span><b>{keyWords(x.key)}</b>: {#if x.from}<del>{valueWords(x.from)}</del>{:else}<span class="more">not set</span>{/if} → {#if x.to}<ins>{valueWords(x.to)}</ins>{:else}<span class="more">removed</span>{/if}</span>{#if x.weakens}<strong class="weakens" data-weakens>{weakWords(x.weakens)}</strong>{/if}</li>{/snippet}
-{#if d.length}<ul class="rows deltas" aria-label="What changes, before and after">{#each d.slice(0, N) as x (x.key)}{@render line(x)}{/each}</ul>{#if d.length > N}<details class="md"><summary>{countOf(d) - N} more fields</summary><ul class="rows deltas">{#each d.slice(N) as x (x.key)}{@render line(x)}{/each}</ul></details>{/if}{/if}
+{#if d.length}<ul class="rows deltas" aria-label="What changes, before and after">{#each d.slice(0, N) as x (x.key)}{@render line(x)}{/each}</ul>{#if d.length > N}<details class="md"><summary>{restFig(d, N)} more fields</summary><ul class="rows deltas">{#each d.slice(N) as x (x.key)}{@render line(x)}{/each}</ul></details>{/if}{/if}

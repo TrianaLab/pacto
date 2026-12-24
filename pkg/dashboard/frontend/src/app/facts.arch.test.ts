@@ -128,7 +128,8 @@ export function offends(f: string, s: string): Rule[] {
   const viaStateFn = stateFns.some((h) => new RegExp(String.raw`\b${h}\(\s*[\w.?]+\.${ST}\s*[),]`).test(c));
   const derive = DERIVE.some((r) => r.test(c)) || lookup || viaStateFn || new RegExp(String.raw`(?:\{#if\s+|\{:else if\s+|\bif\s*\(\s*)!?[\w.?]+\.(?:status|phase|state|verdict|outcome|result)\s*(?:\}|\)|&&|\|\|)`).test(c);
   // the read-state parts draw a read's own state (loading, error, empty), never a model's
-  if (typedFromModels(c) && derive && !STATE_PARTS.has(f)) out.push('derive');
+  // (R10-14) kit/acting.ts is the one permission and applicability module: deciding a permission from a state is its job
+  if (typedFromModels(c) && derive && !STATE_PARTS.has(f) && f !== 'kit/acting.ts') out.push('derive');
   if (!STATE_PARTS.has(f) && /\{#await\s/.test(c)) out.push('await');
   // (R7-25, RC60) an empty notice written by hand ("No service yet", "Nothing to review.") instead of kit/Empty, which
   // requires the cause and the fixing action; kit/Calm is the one known-empty line ("Nothing to fix." with its check mark)

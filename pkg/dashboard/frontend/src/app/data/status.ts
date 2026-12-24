@@ -95,3 +95,8 @@ export const stageState = (rs: readonly StageFacts[]): 'unknown' | 'attention' |
 export const stageWaits = (rs: readonly StageFacts[]): string => rs.find((r) => r.held && r.wait)?.wait ?? '';
 // stageWaitsOn: a change waits at this Stage for a person to decide
 export const stageWaitsOn = (r: StageFacts): boolean => !!r.held;
+
+// claimPhaseTone: a claim's provisioning phase (data/api/entity.ts claimsOf) as a tone and its word; a phase the provider
+// did not report reads Can't tell.
+const CLAIM_PHASE: Record<string, [string, string]> = { ready: ['ok', 'OK'], failed: ['err', 'Problem'], provisioning: ['warn', 'Creating'], requested: ['warn', 'Creating'], deleting: ['warn', 'Deleting'] };
+export const claimPhaseTone = (phase: string): [string, string] => CLAIM_PHASE[phase] ?? ['unknown', "Can't tell"];

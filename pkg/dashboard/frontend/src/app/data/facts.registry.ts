@@ -17,6 +17,8 @@ import { offeringCounts, offeringCountSaid } from './figures.ts';
 import type { Catalog, Off } from './api/offerings.ts';
 import type { ServiceNames } from './api/entity.ts';
 import type { PlatformMap } from './api/arrives.ts';
+// the shell lane's page facts (data/shell/facts.ts), one registry with the fleet's
+import { SHELL_FACTS } from './shell/facts.ts';
 
 export type FactScope = 'person' | 'view' | 'fleet' | 'object';
 export type FactDef = { unit: string; many?: string; scope: FactScope; order?: number; what: string; read: string; parts?: readonly string[] };
@@ -96,6 +98,7 @@ export const REGISTRY = {
   'cost.total': { unit: 'amount', scope: 'view', read: 'fleet/cost', what: 'spend in the window, per currency' },
   // ── the CLI and MCP fleet summary (pacto fleet, pacto_fleet_status) ──
   'fleet.status': { unit: 'service', scope: 'fleet', read: 'fleet/status', what: 'the fleet summary counts the CLI, MCP and Home read from fleet.Query.Status' },
+  ...SHELL_FACTS,
 } as const satisfies Record<string, FactDef>;
 export type FactKey = keyof typeof REGISTRY;
 export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
@@ -104,15 +107,12 @@ export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
 // (data-fact or data-fig). facts.property.test.ts fails a key that is neither drawn nor listed here, and a listed key
 // that is drawn now: the list only shrinks.
 export const ADOPT: Partial<Record<FactKey, string>> = {
-  'team.services': 'shell: views/entity team header and TeamCard',
   'offerings.found': 'flows: views/offerings Found running',
   'offerings.declared': 'flows: views/offerings declared total beside requestable',
   'todo.repositories': 'shell: views/home To do step',
-  'services.error': 'shell: views/home and views/entity team header, Problems filter, plate',
   'services.warning': 'shell: views/home and views/entity team header, Problems filter, plate',
   'services.byEnv': 'shell: views/home Group by environment',
   'findings.open': 'shell: views/home Problems',
-  'domain.services': 'shell: views/entity/ViewDomain',
   ladders: 'builder: ServiceBuilder and BuildPath ladder counts; shell: SvcLadder',
   'delivery.stages': 'ax: views/delivery prod box and panel',
   'platform.environments': 'builder: Build',
@@ -223,7 +223,8 @@ type Sev = { severity?: string | null; category?: string };
 export type RowClass = 'err' | 'warn' | 'unknown' | 'ok';
 export const checkClass = (severity?: string | null): RowClass => (severity === 'error' ? 'err' : severity === 'warning' ? 'warn' : 'unknown');
 export const CHECK_WORD: Record<RowClass, string> = { err: 'Fails', warn: 'Warns', unknown: "Can't tell", ok: 'Passes' };
-export const FINDING_WORD: Record<RowClass, string> = { err: 'Problem', warn: 'Warning', unknown: "Can't tell", ok: 'OK' };
+// R10-05: a finding listed in a drill is never labelled OK; an info finding is a suggestion, in the tally and on its edge
+export const FINDING_WORD: Record<RowClass, string> = { err: 'Problem', warn: 'Warning', unknown: "Can't tell", ok: 'Suggestion' };
 const findingClass = (it: Sev): RowClass => { const x = it as Parameters<typeof sevOf>[0]; return findingTri(x) === 'OK' ? 'ok' : sevOf(x); };
 export function drillFig(items: readonly Sev[], checks: readonly Sev[], runtime: boolean): { n: number; said: string; rows: { cls: RowClass; word: string }[] } {
   if (runtime) {

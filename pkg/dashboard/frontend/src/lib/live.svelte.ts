@@ -22,6 +22,9 @@ export const live = $state({
   announced: '',
   /** cold test 17 C2: the newest record time the page shows (noteShown), so "as of" is never older than a record beside it. */
   shown: '',
+  /** R10-18 (RC60): the page's own read state (RenderView): the live region speaks from it, so it never says the page shows the
+   *  latest data while the page reads or shows an error. */
+  page: 'ok' as 'ok' | 'busy' | 'error',
 });
 /**
  * noteShown records a record time the page writes (localStamp), and noteAsOf a read's own as-of: the one as-of clock
@@ -79,7 +82,8 @@ export function observe(snapshotId: string, asOf: string, apply = false, now = D
   if (snapshotId) snapshot = snapshotId;
   if (asOf) live.asOf = asOf;
   if (apply || !editing(doc)) {
-    if (changed || live.pending) announce('The page shows the latest data.', now);
+    const said = live.page === 'error' ? 'Pacto could not read this page; it reads it again with the next update.' : live.page === 'busy' ? '' : 'The page shows the latest data.';
+    if ((changed || live.pending) && said) announce(said, now);
     applyUpdates();
     return;
   }

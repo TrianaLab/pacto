@@ -1,4 +1,4 @@
-import { countWhere } from '../../data/facts.registry.ts';
+import { tallyBy } from '../../data/shell/facts.ts';
 // The cause of one finding, as the drill explains it on open (#600 M15o): the cause in words, its evidence, the next
 // step and the action that fixes it. Every attention category maps to one finding family; the family decides which
 // evidence is drawn. Pure: the drill reads the attention item and the service's neighbourhood, nothing else, and the
@@ -105,14 +105,13 @@ export const sentenceOf = (s: string, names: string[] = []) => {
   const keep = names.some((n) => t.startsWith(n) && !/[A-Za-z0-9]/.test(t[n.length] ?? ' '));
   return (keep ? t : t[0].toUpperCase() + t.slice(1)) + (/[.!?]$/.test(t) ? '' : '.');
 };
-// worst first, so the cause the drill opens on is the one that matters most
-const RANK: Record<string, number> = { error: 0, warning: 1, info: 2 };
-export const worstFirst = (a: AttItem[]) => a.slice().sort((x, y) => (RANK[x.severity] ?? 3) - (RANK[y.severity] ?? 3));
+// worst first, so the cause the drill opens on is the one that matters most (one rule with the drill's finding set)
+export { worstFirst } from '../../data/shell/drill.ts';
 // the same finding on more than one resource (two resources a workload does not read) is one row: its first index and how
 // many it stands for (cold test 3, C9)
 export function distinctFindings<T extends { summary?: string; label?: string }>(items: T[]): { it: T; i: number; n: number }[] {
   const k = (x: T) => x.summary || x.label || '';
-  return items.flatMap((it, i) => (items.findIndex((y) => k(y) === k(it)) === i ? [{ it, i, n: countWhere(items, (y) => k(y) === k(it)) }] : []));
+  return tallyBy(items, k);
 }
 // R6-15 (RC63): a line beside the cause says something the cause has not said already. restates: every word of extra
 // (lowercased, without the small words) is in base, so a finding box never repeats its title as its subtitle

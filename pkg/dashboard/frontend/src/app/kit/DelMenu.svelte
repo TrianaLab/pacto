@@ -1,6 +1,6 @@
 <script lang="ts">
   import Calm from './Calm.svelte';
-  import { moreFig } from '../data/figures.ts';
+  import { moreFig, figAttrs } from '../data/figures.ts';
   // delMenu and delDialog (frontend-06): one lifecycle for everything a person can remove, beside the header
   // actions and never the primary. Opening the dialog plans the change through the kernel (data/blockFlow); its refusals
   // (VersionInUse, a person needed, a change the kind does not take) show with their code, and a plan with no refusal
@@ -115,7 +115,7 @@
 {:else if x}{@const h = x.heading ?? x.label}{@const r = refused()}
   <h2 tabindex="-1">{#if namesItself(x)}{h}{:else}{h} <span class="more">{x.name}</span>{/if}</h2><ol class="del-steps">{#each STEPS as s2, i (s2)}<li aria-current={i === stepAt() ? 'step' : undefined}>{s2}</li>{/each}</ol>
   {#if x.note}<p class="callout warn" data-del-note>{x.note}</p>{/if}
-  <h3 class="h4">{x.usesLabel}{#if checked(x)}{' '}<span class="more">{refused() && !x.uses.length && !counted ? 'unknown' : x.uses.length}</span>{/if}</h3>{#if x.uses.length}<ul class="rows del-uses">{#each x.uses.slice(0, 8) as u, i (i)}<li><span class="t1">{u}</span></li>{/each}{#if x.uses.length > 8}<li class="more">and {moreFig(x.uses, 8)} more</li>{/if}</ul>{:else if !refused()}{#if checked(x)}<Calm data-del-uses="checked">Nothing uses it.</Calm>{:else}<p class="more" data-del-uses="checking">Pacto is checking what uses it.</p>{/if}{/if}
+  <h3 class="h4">{x.usesLabel}{#if checked(x)}{' '}<span class="more" {...figAttrs('delete.uses', x.key)}>{refused() && !x.uses.length && !counted ? 'unknown' : x.uses.length}</span>{/if}</h3>{#if x.uses.length}<ul class="rows del-uses">{#each x.uses.slice(0, 8) as u, i (i)}<li><span class="t1">{u}</span></li>{/each}{#if x.uses.length > 8}<li class="more">and {moreFig(x.uses, 8)} more</li>{/if}</ul>{:else if !refused()}{#if checked(x)}<Calm data-del-uses="checked">Nothing uses it.</Calm>{:else}<p class="more" data-del-uses="checking">Pacto is checking what uses it.</p>{/if}{/if}
   {#if x.stateful}<p class="more"><span class="g g-ok" aria-hidden="true">✓</span> deletionPolicy Orphan: the data stays.</p>{/if}
   {#if r}<Refusal {r} />{:else if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done}</p>{:else if x.sensitive}<p class="more"><span class="g g-wait" aria-hidden="true">⧗</span> Sensitive: a second person approves before it applies.</p>{:else if flow.plan}<p class="more" role="status">Pacto found nothing that stops it.{personSaid(flow.plan, x) ? ` ${personSaid(flow.plan, x)}` : ''} You sign it as yourself.</p>{/if}
   <details class="md"><summary>Code</summary>{#if refused() && plan()?.intentDigest}<p class="more">The refused draft, intent digest <span class="mono">{plan()?.intentDigest}</span></p>{/if}<pre class="code">{plan()?.declarations || decl(x)}</pre></details>{#if x.cli}<details class="bmore"><summary>Or run it yourself</summary><dl class="kv"><dt>Command</dt><dd><Copyable full={x.cli} /></dd></dl></details>{/if}

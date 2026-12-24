@@ -4,6 +4,7 @@
   // services, teams and people. A part without a link is the current page. Every link carries the scope and Home's
   // grouping (kit/scope.ts scoped, flow audit B2), so the way back is the page the reader left.
   import { navKey, pathOf, nav, SECTION_LABEL } from '../ui.svelte.ts';
+  import { parentHref } from '../router.ts';
   import { scoped } from './scope.ts';
   import BuildLevel, { levelOfRoute, type LevelKind } from './BuildLevel.svelte';
   const SECTIONS = new Set(Object.values(SECTION_LABEL));
@@ -13,6 +14,8 @@
   const lv = $derived(((r) => (r === undefined ? level : r ?? undefined))(levelOfRoute(nav.hash)));
   const sec = $derived((void nav.hash, navKey(pathOf())));
   const root = $derived(SECTIONS.has(parts[0]?.[0] ?? '') ? null : [SECTION_LABEL[sec] ?? 'Home', sec in SECTION_LABEL && sec !== 'home' ? `#/${sec}` : '#/'] as const);
+  // R10-13 (RC52): every part opens its resolved parent (router.ts parentHref), never a back= that redirects to this page
+  const at = (h: string | undefined) => (void nav.hash, h ? parentHref(h) : '');
 </script>
 
-<nav class="crumb" aria-label="Breadcrumbs">{#if root}<a href={scoped(root[1])}>{root[0]}</a>{/if}{#each parts as [l, h], i (i)}{#if root || i > 0}<span aria-hidden="true">›</span>{/if}{#if h}<a href={scoped(h)}>{l}</a>{:else}<span aria-current="page">{l}</span>{/if}{/each}{#if lv !== undefined}<BuildLevel n={lv} />{/if}</nav>
+<nav class="crumb" aria-label="Breadcrumbs">{#if root}{#if at(root[1])}<a href={scoped(at(root[1]))}>{root[0]}</a>{:else}<span>{root[0]}</span>{/if}{/if}{#each parts as [l, h], i (i)}{#if root || i > 0}<span aria-hidden="true">›</span>{/if}{#if at(h)}<a href={scoped(at(h))}>{l}</a>{:else if h}<span>{l}</span>{:else}<span aria-current="page">{l}</span>{/if}{/each}{#if lv !== undefined}<BuildLevel n={lv} />{/if}</nav>

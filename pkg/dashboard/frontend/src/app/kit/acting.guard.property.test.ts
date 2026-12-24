@@ -94,3 +94,54 @@ describe('the acting guard is the one gate of every data-act control (R9-05)', (
     expect(src).toMatch(/guardActs\(document\)/);
   });
 });
+
+// R10-14 (RC02): applicability is part of the one result. For every operation of both registries x every person x the
+// states its object can be in, canAct (and actMay, which the acting guard and Acts read) hides an operation the state does
+// not take for EVERYONE (Re-approve on an Available cluster, Withdraw on a change Pacto proposed), before the permission,
+// and the acting guard hides its raw data-act control; any other operation is never hidden by a state.
+import { APPLIES, appliesTo, ownWant } from './acting.ts';
+const STATES = [{}, { phase: 'Available' }, { phase: 'Pending' }, { phase: 'Held' }, { phase: 'Approved' }, { by: 'pacto' }, { by: 'alice@example.com' }];
+describe('an operation that does not apply to its object is hidden for everyone (R10-14)', () => {
+  const ops = [...Object.keys(OPS), ...Object.keys(ACTS)];
+  for (const who of Object.keys(PEOPLE) as (keyof typeof PEOPLE)[]) {
+    it.each(ops)(`${who}: %s`, (op) => {
+      as(who);
+      for (const st of STATES) {
+        const na = appliesTo(op, st);
+        const id = op.endsWith(':') ? `${op}payments/orders-1` : op;
+        const m = op.endsWith(':') ? actMay(id, 'payments', st) : canAct('payments', op, 'x', { state: st });
+        expect(!!m.hidden, `${op} ${JSON.stringify(st)}`).toBe(!!na);
+        if (na) { expect(m.allowed).toBe(false); expect(m.why).toBe(na); }
+        if (op.endsWith(':')) {
+          const b = document.body.appendChild(document.createElement('button'));
+          b.dataset.act = id; b.dataset.actOwner = 'payments';
+          if (st.phase) b.dataset.actPhase = st.phase;
+          if (st.by) b.dataset.actBy = st.by;
+          guardActs(document);
+          expect(b.hidden, `${id} ${JSON.stringify(st)}`).toBe(!!na);
+          b.remove();
+        }
+      }
+    });
+  }
+  it('the cases the audit found are not applicable', () => {
+    expect(appliesTo('fleetClusterApprove', { phase: 'Available' })).toMatch(/nothing to approve/);
+    expect(appliesTo('fleetClusterApprove', { phase: 'Pending' })).toBe('');
+    expect(appliesTo('withdraw:payments/x', { by: 'pacto' })).toMatch(/Pacto proposed/);
+    expect(appliesTo('deliveryCancel', { by: 'pacto' })).toMatch(/Pacto proposed/);
+    expect(Object.keys(APPLIES).every((k) => k in OPS || k in ACTS), 'every applicability rule names a registered operation').toBe(true);
+  });
+  it('view-only Val gets no New service door; a person on a team does (the sidebar reads the same result)', () => {
+    as('val');
+    expect(canAct((ownWant('create', 'a new service') as { owner: string }).owner, 'fleetCreateServiceAccept').ask).toBe('access-request');
+    as('alice');
+    expect(canAct('payments', 'fleetCreateServiceAccept').allowed).toBe(true);
+    expect(readFileSync(join(__dirname, '..', 'Frame.svelte'), 'utf8')).toMatch(/\{#if newSvc\.ask !== 'access-request'\}<a data-tip="New service"/);
+  });
+  it('the builder and flows permission modules hold no logic of their own', () => {
+    for (const f of ['../data/builder/perm.ts', '../data/flows/perm.ts']) {
+      const src = readFileSync(join(__dirname, f), 'utf8').replace(/\/\/.*$/gm, '').trim();
+      expect(src.split('\n').every((l) => /^export (\{|type \{)[^}]*\} from '/.test(l.trim())), f).toBe(true);
+    }
+  });
+});
