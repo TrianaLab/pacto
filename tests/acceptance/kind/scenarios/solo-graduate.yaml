@@ -577,10 +577,7 @@ steps:
       # export-helm's check on each cluster's subchart: the same files and
       # the same content, outside Chart.yaml, values.yaml and the runtime
       # ConfigMaps. What names the cluster (its subchart, the kube-system uid
-      # the Evidence Server reports under) reads as the first cluster's; and
-      # helm install labels what it installs managed-by Helm, which the
-      # operator replaces only on what it applies again, so that label is no
-      # difference.
+      # the Evidence Server reports under) reads as the first cluster's.
       - get: {kind: namespace, name: kube-system}
         save: {var: UID_A, path: "{.metadata.uid}"}
       - get: {kind: namespace, name: kube-system}
@@ -598,7 +595,7 @@ steps:
                   _, "${CLUSTER_B}", "${CLUSTER}", "${UID_B}", "${UID_A}", "${WORK}/second"]
               - run: [diff, -rq, -x, "configmap-*", "${WORK}/first/charts/kind-${CLUSTER}", "${WORK}/second/charts/kind-${CLUSTER_B}"]
                 expect: {exit: any, notContains: [Only in]}
-              - run: [diff, -r, -x, Chart.yaml, -x, values.yaml, -x, "configmap-*", -I, "app.kubernetes.io/managed-by: ", -I, "^ *labels:$",
+              - run: [diff, -r, -x, Chart.yaml, -x, values.yaml, -x, "configmap-*",
                   "${WORK}/first/charts/kind-${CLUSTER}", "${WORK}/second/charts/kind-${CLUSTER_B}"]
       - pass: the installation moved to ${CLUSTER_B} with an empty diff
 
