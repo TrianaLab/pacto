@@ -15637,6 +15637,8 @@ export interface components {
             environment: string;
             /** @description The environment versions come from; empty on the ladder's first rung */
             from?: string;
+            /** @description A person froze the Stage, paused or not: Unfreeze applies and Freeze does not (the Stage operations read this) */
+            frozen: boolean;
             gates: components["schemas"]["StepGateResult"][] | null;
             /** @description The Stage's condition holds the step (paused, failed, frozen, on auto-hold or waiting for a person): next says the hold first */
             held: boolean;
@@ -15648,6 +15650,8 @@ export interface components {
             operation?: string;
             /** @description The environments of the Stage's ladder, in promotion order; just its own when it follows none */
             path: string[] | null;
+            /** @description Pacto cannot read the Stage now (its promoter is down or degraded): nothing applies, so Promote is not offered */
+            paused: boolean;
             /** @description The change judged already concluded: the gates are its record */
             recorded?: boolean;
             /** @description Why Approve is not offered while a decision is asked (a refusal code) */

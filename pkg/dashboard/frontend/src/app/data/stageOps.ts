@@ -32,10 +32,10 @@ export function stageOps(s: StageState | null | undefined, o: { bgMore?: boolean
   return DAY2.filter(([id]) => !ON_BOX.includes(id) && !(o.bgMore && id === 'break-glass')
     && (id !== 'pause' || s.frozen === false) && (id !== 'resume' || s.frozen === true) && (id !== 'rollback' || !!s.undo) && (id !== 'promote' || (!!s.promote && !s.paused)));
 }
-// a delivery environment row as stageOps reads it (the palette and any surface that read the board, not the Stage); a
-// row read leaves out frozen when it is not frozen, so a row Pacto read is frozen or not, never unknown
-export const stageStateOf = (r: { environment?: string; frozen?: boolean | null; paused?: unknown; offers?: { action?: string; available?: boolean }[] | null } | null | undefined): StageState | null =>
-  r ? { stage: true, frozen: !!r.frozen, paused: !!r.paused, undo: !!r.offers?.some((x) => x.action === 'undo' && x.available), promote: !!r.offers?.some((x) => x.action === 'promote' && x.available), ...(r.environment ? { env: r.environment } : {}) } : null;
+// a Stage as stageOps reads it: its freeze and pause from the server's step (GET /api/delivery/steps frozen, paused), the
+// undo and promote offers from its row; with no step read, its freeze is unknown, so neither Freeze nor Unfreeze is offered
+export const stageStateOf = (r: { environment?: string; offers?: { action?: string; available?: boolean }[] | null } | null | undefined, step: { frozen: boolean; paused: boolean } | null | undefined): StageState | null =>
+  r ? { stage: true, frozen: step ? step.frozen : null, paused: !!step?.paused, undo: !!r.offers?.some((x) => x.action === 'undo' && x.available), promote: !!r.offers?.some((x) => x.action === 'promote' && x.available), ...(r.environment ? { env: r.environment } : {}) } : null;
 // opHref: the address that opens one of a Stage's operations: its Stage page, the one page that operates it (OpsGroup ?op=);
 // '' while the environment is unknown, so no surface offers an operation it cannot open
 export const opHref = (svc: string, s: StageState | null | undefined, op: string) =>

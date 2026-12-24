@@ -299,21 +299,6 @@ export const keyWords = (t: string) => t.replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-
 // cannot tell, else every gate passes
 export const gatesTone = (cs: readonly Check[]): 'warn' | 'wait' | 'unknown' | 'ok' =>
   cs.some((c) => c.tri === 'Problem') ? 'warn' : cs.some((c) => c.wait) ? 'wait' : cs.some((c) => c.tri !== 'OK' || c.notRun) ? 'unknown' : 'ok'; // a gate not run yet is pending, never a pass mark (V19)
-// What a next promotion would wait for (unified audit round 2, V19, RC10): every hold with its reason, a freeze first,
-// then a person's approval a change waits for, then each gate that does not pass now. A gate on the step that has not run
-// yet is pending, never a pass: it is listed as "not run yet". A gate this change's own Stage does not run (not run here)
-// holds nothing. The Stage's line, its strip and every next-promotion sentence read this one list.
-export function waitsFor(cs: readonly Check[], o: { frozen?: boolean; decision?: boolean; paused?: string } = {}): string[] {
-  const gates = cs.filter((c) => c.notRun || (c.tri !== 'OK' && stateOf(c) !== 'none')).map((c) => (c.notRun ? `${c.label} (not run yet)` : c.label));
-  return [...new Set([
-    // round 3 W14 (RC10): a paused Stage holds every promotion until its promoter reads the Stage again, with why
-    ...(o.paused ? [`Pacto to read the Stage again (${o.paused.replace(/[.\s]+$/, '')})`] : []),
-    ...(o.frozen ? ['the freeze, until a person unfreezes the Stage'] : []),
-    // R9-03: the approval a decision waits for is named once: by its gate when one is listed, else in words
-    ...(o.decision && !cs.some((c) => c.wait || (c.gate === 'person' && gates.includes(c.label))) ? ["a person's approval"] : []),
-    ...gates,
-  ])];
-}
 // whoApprovesSaid (R4-11, RC10): what Who approves leaves to a person once the step's gates are read, from the same
 // checks the next-promotion line reads, so "Everything goes on its own" never sits beside a promotion that waits for an
 // Approval gate. '' when no gate on the way in asks a person.

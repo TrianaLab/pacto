@@ -32,7 +32,7 @@
   import { envName } from '../../data/envName.svelte.ts';
   import { whyText } from '../../data/errors.ts';
   import { NOTHING_TO_UNDO } from '../../kit/vocab.ts';
-  import { readEnvironments } from '../../data/delivery.ts';
+  import { readEnvironments, readSteps, stepOfStage, stepKey, stageStateOf } from '../../data/delivery.ts';
   // opsGroup and opDialog: the governed day-2 operations of a service in one environment, with its
   // fields (replicas, revert time, snapshot, point in time, duration, reason). Pause, Resume and Restore are delivery
   // operations: the dialog asks the server for the plan on the service's Stage (delivery-plan), shows its verdicts, and
@@ -244,7 +244,9 @@
     cand = r && pr ? { to: r.candidate ?? '', version: r.candidateVersion ?? '', ok: pr.available && !!r.candidate, why: pr.reason } : null;
     undo = u ? { op: u.operation ?? '', ok: u.available && !!u.operation, why: u.reason } : null;
     others = r ? [] : mine.map((x) => ({ namespace: x.namespace, stage: x.stage, environment: x.environment }));
-    row = { stage: !!r, others: others.length, frozen: r ? !!r.frozen : null, paused: !!r?.paused, undo: !!undo?.ok, promote: !!cand?.ok };
+    // the freeze and the pause are the server's step's (stageStateOf): unknown while the steps read has not answered
+    const st = r ? stageStateOf(r, stepOfStage(await readSteps(svc).catch(() => null), stepKey(r))) : null;
+    row = { stage: !!r, others: others.length, frozen: st?.frozen ?? null, paused: !!st?.paused, undo: !!undo?.ok, promote: !!cand?.ok };
     // who is signed in is read before the dialog plans anything: an agent's request needs the person it acts for first
     void readCaller().then((c) => { agent = c?.class === 'agent'; me = c?.user ?? ''; callerRead = true; });
     looked = true;

@@ -28,8 +28,11 @@ const frame = () => { const f = document.createElement('div'), g = document.crea
   flushSync(); return g; };
 // the row draws once the Stage is read (flow audit B5): only the operations that fit its state
 const ready = async () => { const g = frame(); await settle(); return g; };
+// the service's steps answer each Stage's freeze and pause, as the server's step does from the Stage (stageStateOf)
+const stepsOf = (rows: { namespace?: string; stage: string; environment?: string; frozen?: boolean; paused?: unknown }[]) =>
+  vi.spyOn(api, 'deliverySteps').mockResolvedValue({ steps: rows.map((r) => ({ namespace: r.namespace ?? 'payments', stage: r.stage, environment: r.environment ?? 'prod', service: 'payments', frozen: !!r.frozen, paused: !!r.paused })) } as never);
 const envs = (rows: { environment: string; stage: string; offers?: unknown[] }[], tiers: Record<string, string> = {}) =>
-  vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environmentTiers: tiers, environments: [...rows.map((r) => ({ service: 'payments', namespace: 'payments', offers: [], ...r })), { service: 'other', environment: 'production', namespace: 'o', stage: 'o-prod' }] } as never);
+  stepsOf(rows) && vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environmentTiers: tiers, environments: [...rows.map((r) => ({ service: 'payments', namespace: 'payments', offers: [], ...r })), { service: 'other', environment: 'production', namespace: 'o', stage: 'o-prod' }] } as never);
 
 describe('the day-2 operations dialog', () => {
   it('acts in the service\'s one Stage when it has none in production, and asks for an approval there', async () => {
@@ -343,6 +346,7 @@ describe('the day-2 operations dialog', () => {
 describe('the Operations row follows the Stage', () => {
   const row = async (rows: Record<string, unknown>[], props: Record<string, unknown> = {}) => {
     forget(); vi.restoreAllMocks(); vi.spyOn(api, 'deliveryOperation').mockResolvedValue({} as never); vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
+    stepsOf(rows.map((r) => ({ stage: 'payments-prod', ...r })) as never);
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environmentTiers: { prod: 'prod' }, environments: rows.map((r) => ({ service: 'payments', namespace: 'payments', environment: 'prod', stage: 'payments-prod', offers: [], ...r })) } as never);
     const g = document.createElement('div'); document.body.append(g);
     apps.push(mount(OpsGroup, { target: g, props: { svc: 'payments', env: 'prod', ...props } }));

@@ -18,7 +18,7 @@ export { NEW_RULE, approversOf, checkKinds, edCheck, edInsertStep, effectiveOf, 
 export { ageWords, vulnRuleWords } from './api/vulns.ts';
 // the Audit log's page of one object, the Stage operations and what each says
 export { AUD_PER, STAGE_OPS_SAID, auditQuery, readAuditPage } from './api/ops.ts';
-export { DAY2, ON_BOX, opApplies, stageOps, stageRelease, type StageState } from './stageOps.ts';
+export { DAY2, ON_BOX, opApplies, stageOps, stageRelease, stageStateOf, type StageState } from './stageOps.ts';
 // the object a page names, its detail, its drawing, and the fleet's teams, environments and clusters
 export { detail, loadIso, resolve } from './api/entity.ts';
 export { readClusters, readEnvironments, readTeams } from './api/fleet.ts';

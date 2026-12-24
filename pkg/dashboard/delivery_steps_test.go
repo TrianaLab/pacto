@@ -45,6 +45,7 @@ func TestDeliveryStepsRoute(t *testing.T) {
 	s := ss[0].(map[string]any)
 	// prod/payments is frozen and holds changes: the board counts it frozen, and the step leads with it
 	expect(t, s["condition"] == "frozen" && s["state"] == "frozen" && s["approve"] == false && s["refusal"] == "StageFrozen", "the frozen step: %v", s)
+	expect(t, s["frozen"] == true && s["paused"] == false, "the Stage operations read the freeze from the step: %v", s)
 	expect(t, strings.HasPrefix(s["next"].(string), "Frozen"), "it says the freeze first: %v", s["next"])
 	_, ss = stepsOfRead(t, base, "namespace=prod&operation=for-checkout")
 	expect(t, len(ss) == 1 && ss[0].(map[string]any)["operation"] == "for-checkout", "the step of the change: %v", ss)
