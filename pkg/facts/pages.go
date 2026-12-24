@@ -102,7 +102,10 @@ func init() {
 	})}
 	// the ladders that share one step (object: <from>><to>), as the platform map orders them
 	defs["step.ladders"] = Def{Unit: "ladder", Scopes: obj, rows: live(stepLadders)}
-	liveKeys["service.stages"], liveKeys["step.ladders"] = true, true
+	// the services with a Stage on any of some ladders (object: ladder names, comma-separated), each once: whom a change
+	// to those ladders reaches (the platform map review's "It applies to N services")
+	defs["ladders.services"] = Def{Unit: "service", Scopes: obj, rows: live(laddersServices)}
+	liveKeys["service.stages"], liveKeys["step.ladders"], liveKeys["ladders.services"] = true, true, true
 }
 
 // externalsUnclaimed is services.external's rows that no declared contract claims.
@@ -132,4 +135,32 @@ func stepLadders(in Input, s Scope) ([]string, bool, error) {
 		}
 	}
 	return rows, true, nil
+}
+
+// laddersServices is the services with a Stage in an environment on any of the named ladders, each once.
+func laddersServices(in Input, s Scope) ([]string, bool, error) {
+	pm, known, err := platformMap(in)
+	if pm == nil {
+		return nil, known, err
+	}
+	names, envs := strings.Split(s.Object, ","), map[string]bool{}
+	for _, l := range pm.Ladders {
+		if slices.Contains(names, l.Name) {
+			for _, e := range l.Path {
+				envs[e] = true
+			}
+		}
+	}
+	all, known, err := stagesOf(in)
+	if !known {
+		return nil, false, err
+	}
+	var rows []string
+	for _, st := range all {
+		if envs[st.Environment] {
+			rows = append(rows, st.Service)
+		}
+	}
+	slices.Sort(rows)
+	return slices.Compact(rows), true, nil
 }

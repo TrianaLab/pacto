@@ -20,7 +20,7 @@
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
   import { edLoad, edSave, edFrom, edGraph, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import type { ClusterLabels } from '../../data/builder/reads.ts';
-  import { servicesOn } from '../../data/facts.registry.ts';
+  import { fact, factSaid } from '../../data/facts.registry.ts';
   import { mapItems, mapCount, goneOf } from '../../data/builder/mapReview.ts';
   import { figAttrs } from '../../data/figures.ts';
 
@@ -87,8 +87,10 @@
   // a policy the draft edits, by the gate type its block draws (the platform map's blocks)
   const polTypes = $derived(new Set(Object.keys(d?.pol ?? {}).map((b) => (map?.blocks as Record<string, string> | undefined)?.[b] ?? b)));
   const touched = $derived(map && G && d ? G.ladders.filter((l) => { const o = map.ladders.find((x) => x.id === l.id); return !o || JSON.stringify(o.path) !== JSON.stringify(l.path) || JSON.stringify(o.gates) !== JSON.stringify(l.gates) || Object.values(l.gates).flat().some((g) => !!d.pol?.[g.block ?? ''] || polTypes.has(g.type)); }) : []);
-  const held = $derived(servicesOn(touched));
-  const holds = $derived(touched.length ? `It applies to ${plural(held, 'service')} on the ${touched.map((l) => l.name).join(', ')} ${touched.length === 1 ? 'ladder' : 'ladders'}: each of their Stages checks it.` : '');
+  // whom it reaches: the served services with a Stage on those ladders (pkg/facts ladders.services), each once, never a sum
+  // of each ladder's own count (a service on two ladders counted twice)
+  const held = $derived(touched.length ? fact('ladders.services', { object: touched.map((l) => l.name).join(',') }, 0) : null);
+  const holds = $derived(touched.length ? `It applies to ${factSaid(held)} on the ${touched.map((l) => l.name).join(', ')} ${touched.length === 1 ? 'ladder' : 'ladders'}: each of their Stages checks it.` : '');
   // R6-10 (RC46): Discard is the one removal of a draft (data/facts removeDraft): 10 s Undo puts the draft back whole, and
   // a proposal of it that still waits is named
   const show = (x: EdDraft) => { if (draft && onedit) onedit(x); else own = x; };

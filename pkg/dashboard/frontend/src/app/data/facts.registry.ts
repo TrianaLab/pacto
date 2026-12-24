@@ -96,7 +96,8 @@ export const REGISTRY = {
   'sbom.missing': { served: true, unit: 'service', scope: 'view', read: 'facts', what: 'services with no SBOM, whose exposure is unknown' },
   // ── the Audit log: one scope rule for the Audit page, a team, a domain and every Audit section ──
   'audit.events': { unit: 'event', scope: 'view', read: 'audit', what: 'events of the objects in scope (a team\'s services and their decisions), by digest' },
-  'audit.registries': { held: true, unit: 'registry', many: 'registries', scope: 'fleet', read: 'audit', what: 'registries the Audit log reads' },
+  'audit.registries': { served: true, unit: 'registry', many: 'registries', scope: 'fleet', read: 'facts', what: 'registries the Audit log reads' },
+  'audit.registriesRead': { served: true, unit: 'registry', many: 'registries', scope: 'fleet', read: 'facts', what: 'registries the Audit log read in full' },
   'audit.chains': { held: true, unit: 'chain', scope: 'view', read: 'audit', what: 'artifact chains in the filtered events' },
   // ── metrics: one windowed, scoped fact per metric over joined promote, decision, approval, rollback, publish and backup
   // records (/api/stats); tile, chart end label, drill total and every kit/Metrics section read it ──
@@ -107,6 +108,8 @@ export const REGISTRY = {
   'metric.held': { served: true, unit: 'operation', scope: 'view', read: 'facts', what: 'operations that waited on a person' },
   'metric.changes': { served: true, unit: 'change', scope: 'view', read: 'facts', what: 'contract changes checked in the window and scope' },
   'metric.blocked': { served: true, unit: 'change', scope: 'view', read: 'facts', what: 'changes a gate blocked in the window and scope' },
+  'metric.clear': { served: true, unit: 'change', scope: 'view', read: 'facts', what: 'changes whose newest gate verdict is clear, in the window and scope' },
+  'metric.unverified': { served: true, unit: 'change', scope: 'view', read: 'facts', what: 'changes whose newest gate verdict is unverified, in the window and scope' },
   'metric.records': { unit: 'record', scope: 'view', read: 'stats/records', what: 'run records behind one metric (its drill)' },
   'cost.total': { unit: 'amount', scope: 'view', read: 'fleet/cost', what: 'spend in the window, per currency' },
   // ── the CLI and MCP fleet summary (pacto fleet, pacto_fleet_status) ──
@@ -220,6 +223,7 @@ export const REGISTRY = {
   'source.instanceHits': { held: true, unit: 'instance', scope: 'view', read: 'sources', what: 'instances a Sources search keeps' },
   'source.limitations': { held: true, unit: 'limitation', scope: 'view', read: 'sources', what: 'limitations of one data source' },
   'stage.extraGates': { held: true, unit: 'extra gate', scope: 'view', read: 'delivery/environments', what: 'gates services add to a Stage' },
+  'ladders.services': { served: true, unit: 'service', scope: 'object', read: 'facts', what: 'services with a Stage on any of some ladders (whom a change to them reaches)' },
   'step.ladders': { served: true, unit: 'ladder', scope: 'object', read: 'facts', what: 'ladders that share one step' },
   'team.members': { held: true, unit: 'member', scope: 'view', read: 'fleet/team', what: 'members of one team' },
   'touched.shown': { held: true, unit: 'object', scope: 'view', read: 'block/list', what: 'objects a Touched search keeps' },
@@ -254,10 +258,6 @@ export function figSum(k: FactKey, v: Partial<Record<FactKey, number | null>>): 
 // ── the builder's and Build's figures (round 7, R7-02) ──
 type Rows<T> = readonly T[] | null | undefined;
 export type Counted<T> = { rows: readonly T[]; total: number; unit: string; scope: string };
-// varFigures: the environment variables a connection gives the app: what Pacto delivers and what the person adds
-export const varFigures = (gets: readonly unknown[], added: readonly unknown[]) => ({ total: gets.length + added.length, delivered: gets.length, added: added.length });
-// servicesOn: the services the ladders a change touches hold ("It applies to N services")
-export const servicesOn = (ladders: readonly { services?: number }[]) => ladders.reduce((n, l) => n + (l.services || 0), 0);
 
 // ── the flows' figures (round 6, R6-04) ──
 // listOf: rows and their count as one {rows, total}; total: the server's own count when the rows are one page of more
@@ -311,17 +311,12 @@ export function srcAgg(k: { pc?: boolean; I: readonly Inst[] }) {
   return { n: k.I.length, text: words.filter(([v]) => v).map(([v, w]) => `${v} ${w}`).join(' · '), worst, read: reads.at(-1) };
 }
 export const srcTitle = (k: { t: string; pc?: boolean; I: readonly Inst[] }) => (k.pc ? `${k.t} · on ${k.I.filter((x) => x.st !== 'none').length} of ${plural(k.I.length, 'cluster')}` : k.I.length > 1 ? `${k.t} · ${k.I.length}` : k.t);
-// registriesRead: the registries the Audit log read, of all it reads
-export const registriesRead = <T extends { state: string }>(regs: Rows<T>) => (regs ?? []).filter((r) => r.state === 'read').length;
 // byKey: how many rows hold each value of key (a lens's tabs)
 export const byKey = <T, K extends string>(rows: Rows<T>, keys: readonly K[], of: (x: T) => string): Record<K, number> => Object.fromEntries(keys.map((k) => [k, (rows ?? []).filter((x) => of(x) === k).length])) as Record<K, number>;
 // chainProblems: the events of an artifact chain drawn as a problem
 export const chainProblems = <T>(rows: Rows<T>, isProblem: (x: T) => boolean) => (rows ?? []).filter(isProblem).length;
 // newestSaid: an Audit section's ", newest K" when it shows K of its n events (fact audit.events), '' when it shows them all
 export const newestSaid = (n: number, shown: Rows<unknown>) => (shown?.length && n > shown.length ? `, newest ${shown.length}` : '');
-// verdictSums: the changes per newest gate verdict over a metric's buckets (clear, unverified, blocked) and their total, one
-// sum for the chart's legend and its answer
-export const verdictSums = (wk: Rows<{ c: number; u: number; b: number; t: number }>) => (wk ?? []).reduce((a, x) => ({ c: a.c + x.c, u: a.u + x.u, b: a.b + x.b, t: a.t + x.t }), { c: 0, u: 0, b: 0, t: 0 });
 // costIn: the amounts of one currency, summed (fact cost.total: the tile, the treemap and the rows read it)
 export const costIn = (xs: Rows<{ currency: string; amount: number }>, cur: string) => (xs ?? []).reduce((a, x) => a + (x.currency === cur ? x.amount : 0), 0);
 // totalOf: a money or figure column's sum over the rows a lens draws, by the one sum rule

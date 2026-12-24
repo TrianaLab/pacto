@@ -2,7 +2,7 @@
   import { figAttrs } from '../../data/figures.ts';
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
-  import { verdictSums, fact } from '../../data/facts.registry.ts';
+  import { fact } from '../../data/facts.registry.ts';
   import { homeScope } from '../../data/shell/home.ts';
   import { windowWords, windowOf, windowSince } from '../../data/ax/reads.ts';
   // viewMetrics() with its postRender reframe (delivery outcomes first, the coverage charts in #m-fold), on
@@ -51,7 +51,6 @@
 
   // the answer counts what the bars and the table draw: a change with no gate verdict draws no bar, and a change gated in
   // two buckets is a bar in each (metrics-15)
-  const wsum = $derived(verdictSums(wk));
   // the verdict chart: stacked bars per bucket, status colours, direct labels on the last bar naming each part only: the
   // legend's figures are the window's, the one count the answer reads (R8-02: Clear 62 in the legend beside Clear 42 on the
   // last bar); a bar's own count is in its title and its drill
@@ -103,6 +102,10 @@
   const served = $derived(!!FW && ttpEnvs.length <= 1);
   const FP = $derived(served ? fact('metric.promotions', msc, 0) : null), FLT = $derived(served ? fact('metric.leadTime', msc, 0) : null);
   const FC = $derived(served ? fact('metric.changeFailures', msc, 0) : null), FB = $derived(served ? fact('metric.blocked', msc, 0) : null);
+  // (R12, lane facts) the legend and the answer are the window's served metric facts (pkg/facts metric.clear, .unverified,
+  // .blocked, .changes: one change once, by its newest verdict); a month window reads the stats answer's own window totals
+  const FCL = $derived(served ? fact('metric.clear', msc, 0) : null), FUV = $derived(served ? fact('metric.unverified', msc, 0) : null), FCH = $derived(served ? fact('metric.changes', msc, 0) : null);
+  const wsum = $derived(served ? { c: FCL?.total ?? 0, u: FUV?.total ?? 0, b: FB?.total ?? 0, t: FCH?.total ?? 0 } : { c: T?.gates?.clear ?? 0, u: T?.gates?.unverified ?? 0, b: T?.gates?.blocked ?? 0, t: T?.changes ?? 0 });
   const dv = $derived(served ? { promotions: FP?.known ? FP.total : null, cfr: FP?.known && FC?.known ? { bad: FC.total, of: FP.total, rate: FP.total ? Math.round((100 * FC.total) / FP.total) : null } : { rate: null, bad: 0, of: 0 }, ttp: factSeconds(FLT) } : deliveredOf(T, ttpG?.leadTime.p50Seconds, ttpEnvs));
   const cfr = $derived(dv.cfr);
   const promoted = $derived(dv.promotions);

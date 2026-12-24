@@ -30,6 +30,8 @@ type Live struct {
 	Offers func(service string) ([]Stage, error)
 	// Referrers is the artifacts that refer to one digest (signatures, SBOMs, attestations).
 	Referrers func(digest string) ([]string, error)
+	// Registries is each registry the Audit log reads and whether every repository of it was read ("read").
+	Registries func() (map[string]string, error)
 	// Blocks is the published blocks of one kind, with their values.
 	Blocks func(kind string) ([]Block, error)
 	// Mine is the caller's owner keys (team:<name>): the person scope of todo.own.*.
@@ -109,13 +111,16 @@ func init() {
 		"todo.own":        {Unit: "to-do", Scopes: nil, rows: live(own(todoAll))},
 		// the registry and blocks
 		"registry.referrers": {Unit: "referrer", Scopes: obj, rows: live(referrers)},
-		"agent.identities":   {Unit: "identity", Many: "identities", Scopes: obj, rows: live(agentIdentities)},
+		// the registries the Audit log reads, and those it read in full (its "Reading N of M")
+		"audit.registries":     {Unit: "registry", Many: "registries", Scopes: nil, rows: live(registries(false))},
+		"audit.registriesRead": {Unit: "registry", Many: "registries", Scopes: nil, rows: live(registries(true))},
+		"agent.identities":     {Unit: "identity", Many: "identities", Scopes: obj, rows: live(agentIdentities)},
 	} {
 		defs[k] = d
 	}
 	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "step.gates", "environment.offerings", "service.environments", "delivery.stages", "owner.stages", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
 		"person.actions", "person.refused", "drafts.pending", "drafts.review", "todo.decide", "todo.review", "todo.view",
-		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "agent.identities"} {
+		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "agent.identities", "audit.registries", "audit.registriesRead"} {
 		liveKeys[k] = true
 	}
 }
@@ -454,3 +459,24 @@ func agentIdentities(in Input, s Scope) ([]string, bool, error) {
 // blocks or Audit log): its answer depends on the reader, not the snapshot
 // alone, so a surface with no Live reader answers it unknown.
 func ReadsLive(key string) bool { return liveKeys[key] }
+
+// registries is the registries the Audit log reads (read: only those every repository of which it read), by name.
+func registries(read bool) func(Input, Scope) ([]string, bool, error) {
+	return func(in Input, _ Scope) ([]string, bool, error) {
+		if in.Live == nil || in.Live.Registries == nil {
+			return nil, false, nil
+		}
+		all, err := in.Live.Registries()
+		if err != nil {
+			return nil, false, err
+		}
+		var rows []string
+		for name, state := range all {
+			if !read || state == "read" {
+				rows = append(rows, name)
+			}
+		}
+		slices.Sort(rows)
+		return rows, true, nil
+	}
+}

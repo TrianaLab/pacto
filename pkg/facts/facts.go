@@ -140,6 +140,8 @@ var defs = map[string]Def{
 	"metric.held":           {Unit: "operation", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("held")},
 	"metric.changes":        {Unit: "change", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("changes")},
 	"metric.blocked":        {Unit: "change", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("blocked")},
+	"metric.clear":          {Unit: "change", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("clear")},
+	"metric.unverified":     {Unit: "change", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("unverified")},
 }
 
 // Keys is every key, sorted.

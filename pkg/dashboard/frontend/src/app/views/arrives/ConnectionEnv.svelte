@@ -11,7 +11,7 @@
   import { copyText } from '../../ui.svelte.ts';
   import { inCluster, portOf } from '../../data/prereq.ts';
   import { tokensOf } from '../../iso/geo.ts';
-  import { varFigures, heldFigure } from '../../data/facts.registry.ts';
+  import { heldFigure } from '../../data/facts.registry.ts';
 
   // fam: the offering's interface family (relational, keyValue), which names the client setting a certificate turns on
   // domain: the consuming service's business domain, which the promoter's names carry (resourceName)
@@ -92,8 +92,9 @@
 {:else if !conn.keys?.length}<p class="more" data-cb-conn-none title={conn.none || undefined}>{offering} passes nothing to the app: no address, user name or password arrives in its environment variables. Its owner has not said what it hands over, so the app has to find it on its own; ask the owner of {offering} how to reach it.</p>
 {:else}
   <!-- cold test 15 C4: one count from the lists drawn below, split into what Pacto delivers and what the person changes -->
-  {@const fig = varFigures(gets, tlsVarsAll)}
-  <p data-cb-conn-gets>Your app reads {fig.total} environment {fig.total > 1 ? 'variables' : 'variable'}, named exactly as the container sees them{fig.added ? `: Pacto delivers ${fig.delivered} and you add ${fig.added}` : ''}.</p>
+  <!-- the open draft's variables, a list only this page holds (the held key connection.variables): what Pacto delivers and what you add -->
+  {@const all = heldFigure('connection.variables', [...gets, ...tlsVarsAll])}{@const del = heldFigure('connection.variables', gets)}{@const add = heldFigure('connection.variables', tlsVarsAll)}
+  <p data-cb-conn-gets>Your app reads {all.total} environment {all.total > 1 ? 'variables' : 'variable'}, named exactly as the container sees them{add.total ? `: Pacto delivers ${del.total} and you add ${add.total}` : ''}.</p>
   <p class="h4" data-cb-conn-pacto>Pacto delivers</p>
   <!-- cold test 8 C5: each row is the variable as the process reads it, its full example and the Secret key it comes from -->
   <ul class="rows cb-vars" data-cb-conn-vars aria-label="Environment variables Pacto delivers">{#each conn.keys as k, i (k.key)}{@const ex = example(k.key)}<li data-cb-var-replaced={repl(k.key) || undefined}><code class="mono" title="The environment variable exactly as the container sees it">{@render tok(`${gets[i]}=${ex || '…'}`)}</code><span class="more">from the Secret key <code class="mono">{k.key}</code>{#if repl(k.key)}; your app switches to <code class="mono">{repl(k.key)}</code>: see You change{/if}</span></li>{/each}</ul>

@@ -34,6 +34,17 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 	}
 	if s.opts.Audit != nil {
 		l.Referrers = func(digest string) ([]string, error) { return s.factReferrers(ctx, digest) }
+		l.Registries = func() (map[string]string, error) {
+			page, err := s.getAudit(ctx, &auditInput{Limit: 1})
+			if err != nil {
+				return nil, err
+			}
+			out := map[string]string{}
+			for _, r := range page.Body.Registries {
+				out[r.Registry] = r.State
+			}
+			return out, nil
+		}
 	}
 	if s.opts.Blocks != nil {
 		l.Blocks = func(kind string) ([]facts.Block, error) { return s.factBlocks(ctx, kind) }
