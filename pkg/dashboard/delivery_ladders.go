@@ -399,7 +399,7 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 			byType[g.Type] = &g
 		}
 		for _, o := range opsOf[delivery.StageKey(st.Metadata, st.Metadata.Name)] {
-			judge(states, o)
+			judge(states, stageGates(st, production, minScores), o)
 		}
 	}
 	for _, t := range gateTypeOrder {
@@ -435,29 +435,25 @@ func readinessRuleOf(lo, hi, undeclared int) string {
 	return rule
 }
 
-// judge marks in states, by gate type, what o's verdicts say: a Fail holds,
-// an Unknown is unknown; a held change none of whose verdicts failed or is
-// unknown waits on a person. Only a change that moves a version passes a
-// step's release gates: a held restore, backup or any other one-off request
-// is never counted as the step waiting (cold test 17 C9).
-func judge(states map[string]string, o *delivery.OperationObject) {
+// judge marks in states, by gate type, how the step's one gate judgement
+// (judgeGates, which the step evaluation reads) judges o on gates: a gate that
+// fails or waits for a person holds, one Pacto cannot tell is unknown; one a
+// person approved or accepted past is clear. Only a change that moves a
+// version passes a step's release gates: a held restore, backup or any other
+// one-off request is never counted as the step waiting (cold test 17 C9).
+func judge(states map[string]string, gates []SegmentGate, o *delivery.OperationObject) {
 	if _, release := promotionVerbs[o.Spec.Type]; !release {
 		return
 	}
-	attributed := false
-	for t, tv := range gateVerdicts(o.Status.Verdicts) {
-		switch {
-		case tv.fail != nil:
-			states[t], attributed = GateHolding, true
-		case tv.unknown != nil:
-			if states[t] != GateHolding {
-				states[t] = GateUnknown
+	for _, r := range judgeGates(gates, judgementOf(o, "", "")) {
+		switch r.Result {
+		case StepFail, StepWaiting:
+			states[r.Type] = GateHolding
+		case StepUnknown:
+			if states[r.Type] != GateHolding {
+				states[r.Type] = GateUnknown
 			}
-			attributed = true
 		}
-	}
-	if o.Status.Phase == delivery.PhaseHeld && !attributed {
-		states[GateTypePerson] = GateHolding
 	}
 }
 
@@ -467,7 +463,7 @@ type typedVerdicts struct{ fail, unknown, pass *delivery.Verdict }
 
 // gateVerdicts sorts vs by the gate type each shows as (gateTypeOfVerdict),
 // leaving out the pre-gates no step draws: the one classification the step
-// evaluation (evaluateStep) and the ladder's segment states (judge) read.
+// evaluation's gate judgement (judgeGates) reads.
 func gateVerdicts(vs []delivery.Verdict) map[string]typedVerdicts {
 	out := map[string]typedVerdicts{}
 	for i, v := range vs {

@@ -82,7 +82,8 @@ type StepEvaluation struct {
 	Candidate   string             `json:"candidate,omitempty" doc:"The version the change on this step moves to; the running version when the evaluation is the record of how it landed"`
 	Operation   string             `json:"operation,omitempty" doc:"The change judged: open, else the one that landed the running version"`
 	Recorded    bool               `json:"recorded,omitempty" doc:"The change judged already concluded: the gates are its record"`
-	State       string             `json:"state" enum:"paused,frozen,waiting,failing,unknown,moving,verifying,clear,idle" doc:"paused or frozen: what holds the step; waiting: a person decides now; failing: a gate fails; unknown: a gate's verdict is Unknown; moving or verifying: the change is on its way; clear: the running version landed through every gate; idle: nothing has moved here"`
+	Condition   string             `json:"condition" enum:"paused,failed,frozen,autohold,waiting,unverified,empty,verified" doc:"The one state the Stage is counted in on the board (counts.byEnvironment, the state filter, MCP): the same evaluation, so state leads with it"`
+	State       string             `json:"state" enum:"paused,failed,frozen,autohold,waiting,failing,unknown,moving,verifying,clear,idle" doc:"paused, failed, frozen, autohold or waiting: the Stage's condition, said first (failed: its running version failed; autohold: the promoter held it); waiting: a person decides now; failing: a gate fails; unknown: a gate's verdict is Unknown; moving or verifying: the change is on its way; clear: the running version landed through every gate; idle: nothing has moved here"`
 	Hold        *StepHold          `json:"hold,omitempty"`
 	Gates       []StepGateResult   `json:"gates"`
 	Counts      StepCounts         `json:"counts"`
@@ -169,7 +170,7 @@ func (s *Server) deliverySteps(ctx context.Context, in *stepsInput) (*stepsOutpu
 	// (deliveryLadders, the platform map's gate blocks named by namedGates): one gate list per step
 	ladders, _ := deliveryLadders(svcStages, nil, inst.view, readinessMinimums(ctx, f, svcStages, inst.view.Production()))
 	s.namedGates(ctx, ladders)
-	paused := pausesOf(ctx, api, &out.Body.Listing, mine)
+	paused, held := pausesOf(ctx, api, &out.Body.Listing, mine), heldByStage(ops)
 	access := f.access(mine)
 	opsOf := map[string][]*delivery.OperationObject{}
 	for i := range ops {
@@ -210,7 +211,8 @@ func (s *Server) deliverySteps(ctx context.Context, in *stepsInput) (*stepsOutpu
 		}
 		ev := evaluateStep(stepIn{st: st, op: op, plan: plan, hold: stepHold(st, paused[k]), ladders: ladders, upstream: upstreamEnv(st, byKey), read: read})
 		ev.Counts = countStep(ev.Gates)
-		ev.State, ev.Next = stepState(ev)
+		ev.Condition = stageState(*st, held, paused)
+		ev.State, ev.Next = stepState(ev, op != nil && op.Status.Phase == delivery.PhaseHeld)
 		if op != nil && op.Status.Phase == delivery.PhaseHeld && op.Status.Outcome == "" && op.Metadata.Cluster == "" {
 			it := inboxItem(*op)
 			acts, why := heldActions([]string{string(it.Decision)}, "", ev.Hold)
@@ -273,42 +275,80 @@ type stepIn struct {
 func evaluateStep(in stepIn) StepEvaluation {
 	st := in.st
 	ev := StepEvaluation{Cluster: st.Metadata.Cluster, Namespace: st.Metadata.Namespace, Stage: st.Metadata.Name, Service: st.Spec.Service.Name,
-		Environment: st.Spec.Environment, Running: in.read[st.Status.Pointer].Version, Hold: in.hold, Approvals: []StepApproval{}, Gates: []StepGateResult{}}
+		Environment: st.Spec.Environment, Running: in.read[st.Status.Pointer].Version, Hold: in.hold}
 	var gates []SegmentGate
 	ev.Path, ev.From, gates = stepOnLadder(in.ladders, st.Spec.Environment, in.upstream)
-	var verdicts []delivery.Verdict
-	var approvals []delivery.ApprovalRecord
-	var owners []string
-	asked := false
+	j := gateJudgement{env: st.Spec.Environment, approvals: []StepApproval{}}
 	if o := in.op; o != nil {
 		ev.Operation, ev.Recorded = o.Metadata.Name, o.Status.Phase == delivery.PhaseConcluded
 		ev.Candidate = cmp.Or(in.read[o.Spec.Params.To].Version, planVersion(o.Status.Plan))
-		verdicts, approvals = o.Status.Verdicts, o.Status.Approvals
+		j = judgementOf(o, st.Spec.Environment, ev.Candidate)
 		if p := o.Status.Plan; p != nil {
-			if len(verdicts) == 0 {
-				verdicts = p.Verdicts
-			}
-			owners, ev.Waves = p.Floor.Owners, p.Waves
+			ev.Waves = p.Waves
 		}
-		// held before it applied, the change waits for a person whatever its gates say; held after, its verify gates stayed Unknown
-		asked = o.Status.Phase == delivery.PhaseHeld && o.Status.Outcome == "" && !o.Status.Applied
 	} else if in.plan != nil {
-		ev.Candidate, verdicts, ev.Waves = cmp.Or(in.read[st.Status.Candidate].Version, in.plan.ToVersion), in.plan.Verdicts, in.plan.Waves
+		ev.Candidate, ev.Waves = cmp.Or(in.read[st.Status.Candidate].Version, in.plan.ToVersion), in.plan.Waves
+		j.verdicts, j.judged, j.candidate = in.plan.Verdicts, true, ev.Candidate
 	}
-	for _, a := range approvals {
-		ev.Approvals = append(ev.Approvals, StepApproval{By: a.By, Decision: a.Decision, At: cmp.Or(a.AccessAt, a.AuthTime), Note: a.Note})
+	ev.Gates, ev.Approvals = judgeGates(gates, j), j.approvals
+	return ev
+}
+
+// gateJudgement is what a step's gates are judged from: the change's verdicts
+// (or a plan's), the decisions recorded on it and whether a person is asked.
+type gateJudgement struct {
+	op        *delivery.OperationObject // the change judged; nil for a plan or nothing
+	verdicts  []delivery.Verdict
+	approvals []StepApproval
+	owners    []string
+	asked     bool // held before it applied: the change waits for a person whatever its gates say
+	judged    bool // a change or a plan is judged
+	env       string
+	candidate string
+}
+
+// judgementOf is what o's gates are judged from on the step into env.
+func judgementOf(o *delivery.OperationObject, env, candidate string) gateJudgement {
+	j := gateJudgement{op: o, verdicts: o.Status.Verdicts, approvals: []StepApproval{}, judged: true, env: env, candidate: candidate, asked: asksPerson(o)}
+	if p := o.Status.Plan; p != nil {
+		if len(j.verdicts) == 0 {
+			j.verdicts = p.Verdicts
+		}
+		j.owners = p.Floor.Owners
+	}
+	for _, a := range o.Status.Approvals {
+		j.approvals = append(j.approvals, StepApproval{By: a.By, Decision: a.Decision, At: cmp.Or(a.AccessAt, a.AuthTime), Note: a.Note})
+	}
+	return j
+}
+
+// asksPerson is whether o's person gate waits for an approval now: held
+// before it applied, with no outcome. A change held after it shipped asks a
+// person to accept its Unknown verify gates or reject it, never to approve:
+// its verify gate reads unknown. The step evaluation and the ladder's segment
+// states read it through judgeGates.
+func asksPerson(o *delivery.OperationObject) bool {
+	return o.Status.Phase == delivery.PhaseHeld && o.Status.Outcome == "" && !o.Status.Applied
+}
+
+// judgeGates is the one judgement of a step's gates for one change or plan:
+// each gate's result, then a check the step draws no gate for in its own name.
+// The step evaluation and the ladder's segment states both read it.
+func judgeGates(gates []SegmentGate, j gateJudgement) []StepGateResult {
+	out := []StepGateResult{}
+	if j.approvals == nil {
+		j.approvals = []StepApproval{}
 	}
 	decided := func(d delivery.Decision) *StepApproval {
-		i := slices.IndexFunc(ev.Approvals, func(a StepApproval) bool { return a.Decision == d })
+		i := slices.IndexFunc(j.approvals, func(a StepApproval) bool { return a.Decision == d })
 		if i < 0 {
 			return nil
 		}
-		return &ev.Approvals[i]
+		return &j.approvals[i]
 	}
 	approved, rejected, accepted := decided(delivery.Approve), decided(delivery.Reject), decided(delivery.AcceptUnknown)
-	judged := in.op != nil || in.plan != nil
-	byType := gateVerdicts(verdicts)
-	if (asked || approved != nil || rejected != nil) && !slices.ContainsFunc(gates, func(g SegmentGate) bool { return g.Type == GateTypePerson }) {
+	byType := gateVerdicts(j.verdicts)
+	if (j.asked || approved != nil || rejected != nil) && !slices.ContainsFunc(gates, func(g SegmentGate) bool { return g.Type == GateTypePerson }) {
 		// a change held for a person on a step whose level lets changes go on their own (a gate it failed made a person
 		// necessary), or one a person decided: the person's gate is listed, so a recorded approval is never left out
 		gates = append(slices.Clip(gates), SegmentGate{Type: GateTypePerson, Rule: "A person approves: this change needs one"})
@@ -316,6 +356,7 @@ func evaluateStep(in stepIn) StepEvaluation {
 			return cmp.Compare(slices.Index(mapGateOrder, a.Type), slices.Index(mapGateOrder, b.Type))
 		})
 	}
+	o := j.op
 	for _, g := range gates {
 		r := StepGateResult{Type: g.Type, Block: g.Block, Platform: g.Block != "", Rule: g.Rule, Result: StepNotRun, After: g.Type == GateTypeVerify || g.Type == GateTypeSoak}
 		tv := byType[g.Type]
@@ -328,8 +369,8 @@ func evaluateStep(in stepIn) StepEvaluation {
 			r.Result, r.By, r.At, r.Reason = StepPass, approved.By, approved.At, "Approved by "+approved.By
 		case g.Type == GateTypePerson && rejected != nil:
 			r.Result, r.By, r.At, r.Reason = StepFail, rejected.By, rejected.At, "Rejected by "+rejected.By+whySaid(rejected.Note)
-		case g.Type == GateTypePerson && asked:
-			r.Result, r.Reason = StepWaiting, "Waits for a person"+teamsSaid(owners)
+		case g.Type == GateTypePerson && j.asked:
+			r.Result, r.Reason = StepWaiting, "Waits for a person"+teamsSaid(j.owners)
 		case fail != nil && approved != nil:
 			past(approved, cmp.Or(fail.Message, "It did not pass"))
 		case fail != nil:
@@ -340,18 +381,18 @@ func evaluateStep(in stepIn) StepEvaluation {
 			r.Result, r.Reason = StepUnknown, cmp.Or(unknown.Message, "Pacto could not tell")
 		case pass != nil:
 			r.Result, r.Reason = StepPass, pass.Message
-		case g.Type == GateTypePerson && in.op != nil && in.op.Status.Phase == delivery.PhaseConcluded:
-			if in.op.Status.Outcome == delivery.Succeeded {
+		case g.Type == GateTypePerson && o != nil && o.Status.Phase == delivery.PhaseConcluded:
+			if o.Status.Outcome == delivery.Succeeded {
 				r.Result, r.Reason = StepPass, "No person was asked: the Stage's level let it go on its own"
 			} else {
-				r.Result, r.Reason = StepUnknown, "Nobody approved before it "+strings.ToLower(cmp.Or(string(in.op.Status.Outcome), "ended"))
+				r.Result, r.Reason = StepUnknown, "Nobody approved before it "+strings.ToLower(cmp.Or(string(o.Status.Outcome), "ended"))
 			}
-		case r.After && in.op != nil && in.op.Status.Outcome == delivery.Succeeded && in.op.Status.Verification == delivery.Verified:
+		case r.After && o != nil && o.Status.Outcome == delivery.Succeeded && o.Status.Verification == delivery.Verified:
 			r.Result, r.Reason = StepPass, "Verified after release"
-		case !judged:
-			r.Reason = "Nothing has moved into " + st.Spec.Environment + " yet"
+		case !j.judged:
+			r.Reason = "Nothing has moved into " + j.env + " yet"
 		default:
-			r.Reason = "Not run yet for " + cmp.Or(ev.Candidate, "this change")
+			r.Reason = "Not run yet for " + cmp.Or(j.candidate, "this change")
 		}
 		for _, v := range []*delivery.Verdict{fail, unknown} {
 			if v != nil && r.Cause == "" {
@@ -359,11 +400,11 @@ func evaluateStep(in stepIn) StepEvaluation {
 			}
 		}
 		r.Remedy = remedyOf(r)
-		ev.Gates = append(ev.Gates, r)
+		out = append(out, r)
 	}
 	// a check the step draws no gate for is listed after them in its own name: every one where the Stage is on no step (a
 	// flat organization), else only one that did not pass, so a failing provider check is never left out
-	for _, v := range verdicts {
+	for _, v := range j.verdicts {
 		t := gateTypeOfVerdict(v.Gate)
 		if t == "" || slices.ContainsFunc(gates, func(g SegmentGate) bool { return g.Type == t }) || len(gates) > 0 && v.Result == delivery.Pass {
 			continue
@@ -378,9 +419,9 @@ func evaluateStep(in stepIn) StepEvaluation {
 			r.Result, r.Reason = StepUnknown, cmp.Or(v.Message, "Pacto could not tell")
 		}
 		r.Remedy = remedyOf(r)
-		ev.Gates = append(ev.Gates, r)
+		out = append(out, r)
 	}
-	return ev
+	return out
 }
 
 // remedies are what makes a gate of a type pass, once it failed and once
@@ -489,9 +530,11 @@ func countStep(gs []StepGateResult) StepCounts {
 }
 
 // stepState is the step's one state word and the sentence saying what the
-// next promotion into its environment waits for. A hold is said first: while
-// paused or frozen nothing moves, whatever the gates say.
-func stepState(ev StepEvaluation) (string, string) {
+// next promotion into its environment waits for. It leads with the Stage's
+// condition (stageState, the state the board counts it in): while paused,
+// failed, frozen, on auto-hold or waiting for a person, that is said first,
+// whatever the gates say. held: the change judged is held for a decision.
+func stepState(ev StepEvaluation, held bool) (string, string) {
 	env, ver := ev.Environment, cmp.Or(ev.Candidate, "the next version")
 	named := func(result string) []string {
 		var out []string
@@ -503,17 +546,35 @@ func stepState(ev StepEvaluation) (string, string) {
 		return out
 	}
 	open := ev.Operation != "" && !ev.Recorded
-	switch {
-	case ev.Hold != nil && ev.Hold.Kind == "paused":
-		return "paused", "Paused" + whySaid(strings.TrimRight(ev.Hold.Why, ". ")) + ". Nothing moves into " + env + " until Pacto reads the Stage again; no person decides it."
-	case ev.Hold != nil:
-		said := "Frozen" + whySaid(strings.TrimRight(ev.Hold.Why, ". "))
-		if why, ok := strings.CutPrefix(strings.TrimRight(ev.Hold.Why, ". "), "frozen "); ok {
-			said = "Frozen " + why // the promoter's words already say it: "frozen by alice while …"
+	why := ""
+	if ev.Hold != nil {
+		why = strings.TrimRight(ev.Hold.Why, ". ")
+	}
+	switch ev.Condition {
+	case "paused":
+		return "paused", "Paused" + whySaid(why) + ". Nothing moves into " + env + " until Pacto reads the Stage again; no person decides it."
+	case "failed":
+		return "failed", cmp.Or(ev.Running, "Its running version") + " failed in " + env + ". Nothing moves into " + env + " until it is fixed or rolled back."
+	case "frozen":
+		said := "Frozen" + whySaid(why)
+		if w, ok := strings.CutPrefix(why, "frozen "); ok {
+			said = "Frozen " + w // the promoter's words already say it: "frozen by alice while …"
 		}
 		return "frozen", said + ". Nothing moves into " + env + " until a person unfreezes it."
-	case open && ev.Counts.Waiting > 0:
-		return "waiting", ver + " waits for a person to approve it into " + env + "."
+	case "autohold":
+		return "autohold", "On auto-hold. Nothing moves into " + env + " until a person unfreezes it."
+	case "waiting":
+		switch {
+		case open && held && ev.Counts.Waiting > 0:
+			return "waiting", ver + " waits for a person to approve it into " + env + "."
+		case open && held && ev.Counts.Unknown > 0:
+			return "waiting", ver + " landed in " + env + " but Pacto cannot tell " + strings.Join(named(StepUnknown), ", ") + ": it waits for a person to accept that or reject it."
+		case open && held:
+			return "waiting", ver + " waits for a person's decision at " + env + "."
+		}
+		return "waiting", "Another change waits for a person's decision at " + env + "; " + ver + " moves after it."
+	}
+	switch {
 	case (open || ev.Operation == "" && ev.Candidate != "") && ev.Counts.Fail > 0:
 		return "failing", ver + " is held at " + env + " by " + strings.Join(named(StepFail), ", ") + "."
 	case (open || ev.Operation == "" && ev.Candidate != "") && ev.Counts.Unknown > 0:

@@ -186,7 +186,7 @@ func TestStepsEveryDemoStep(t *testing.T) {
 			if c.Total != len(s.Gates) || c.Pass+c.Fail+c.Unknown+c.Waiting+c.Accepted+c.NotRun != c.Total {
 				t.Fatalf("%s/%s: counts %+v over %d gates", s.Service, s.Environment, c, len(s.Gates))
 			}
-			if !slices.Contains([]string{"paused", "frozen", "waiting", "failing", "unknown", "moving", "verifying", "clear", "idle"}, s.State) || s.Next == "" {
+			if !slices.Contains([]string{"paused", "failed", "frozen", "autohold", "waiting", "failing", "unknown", "moving", "verifying", "clear", "idle"}, s.State) || s.Next == "" {
 				t.Fatalf("%s/%s: state %q next %q", s.Service, s.Environment, s.State, s.Next)
 			}
 			if s.Operation == "" && s.Candidate == "" && c.Pass+c.Accepted > 0 {
@@ -196,6 +196,79 @@ func TestStepsEveryDemoStep(t *testing.T) {
 	}
 	if n < 20 {
 		t.Fatalf("only %d steps read", n)
+	}
+}
+
+// TestStepsAgreeWithTheBoard: the step evaluation and the board are one
+// evaluation (RC10). Every step's condition is the state the board counts its
+// Stage in, a held condition (paused, failed, frozen, auto-hold, waiting) is
+// the state the step leads with, and every gate a step judges failing or
+// waiting for a person reads holding on the board's ladder chip for that step,
+// one it judges unknown reads unknown or holding: never clear.
+func TestStepsAgreeWithTheBoard(t *testing.T) {
+	_, h := demoServer(t)
+	var all struct {
+		Environments []dashboard.EnvironmentRow `json:"environments"`
+		Ladders      []dashboard.DeliveryLadder `json:"ladders"`
+	}
+	call(t, h, http.MethodGet, "/api/delivery/environments?limit=100", "", &all)
+	board := map[string]string{}
+	for _, r := range all.Environments {
+		board[r.Cluster+"/"+r.Namespace+"/"+r.Stage] = r.State
+	}
+	chip := func(from, to, typ string) string {
+		for _, l := range all.Ladders {
+			for _, seg := range l.Segments {
+				if seg.From == from && seg.To == to {
+					for _, g := range seg.Gates {
+						if g.Type == typ {
+							return g.State
+						}
+					}
+				}
+			}
+		}
+		return ""
+	}
+	seen, held, judged := map[string]bool{}, 0, 0
+	for _, r := range all.Environments {
+		if seen[r.Service] {
+			continue
+		}
+		seen[r.Service] = true
+		for _, s := range steps(t, h, "service="+r.Service) {
+			want, ok := board[s.Cluster+"/"+s.Namespace+"/"+s.Stage]
+			if !ok {
+				continue
+			}
+			if s.Condition != want {
+				t.Fatalf("%s/%s: the step's condition %q, the board's state %q", s.Service, s.Environment, s.Condition, want)
+			}
+			if slices.Contains([]string{"paused", "failed", "frozen", "autohold", "waiting"}, want) {
+				held++
+				if s.State != want {
+					t.Fatalf("%s/%s: the board counts it %s, the step says %s: %s", s.Service, s.Environment, want, s.State, s.Next)
+				}
+			}
+			if s.Operation == "" || s.Recorded || s.From == "" {
+				continue
+			}
+			for _, g := range s.Gates {
+				c := chip(s.From, s.Environment, g.Type)
+				if c == "" {
+					continue
+				}
+				judged++
+				switch {
+				case (g.Result == dashboard.StepFail || g.Result == dashboard.StepWaiting) && c != dashboard.GateHolding,
+					g.Result == dashboard.StepUnknown && c == dashboard.GateClear:
+					t.Fatalf("%s/%s: the step judges %s %s, the board's chip reads %s", s.Service, s.Environment, g.Type, g.Result, c)
+				}
+			}
+		}
+	}
+	if held == 0 || judged == 0 {
+		t.Fatalf("the demo has no held Stage (%d) or judged gate (%d) to compare", held, judged)
 	}
 }
 

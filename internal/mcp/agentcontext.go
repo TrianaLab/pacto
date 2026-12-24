@@ -46,7 +46,7 @@ var toolFamilies = []toolFamily{
 			"pacto_delivery_operation_plan", "pacto_delivery_operation_propose", "pacto_delivery_get", "pacto_delivery_explain", "pacto_delivery_cancel",
 			"pacto_delivery_undo_plan", "pacto_delivery_history", "pacto_delivery_blame", "pacto_delivery_logs", "pacto_delivery_lifecycle", "pacto_delivery_record_get",
 			"pacto_delivery_record_verify", "pacto_delivery_caller", "pacto_delivery_inbox", "pacto_delivery_autonomy", "pacto_delivery_published",
-			"pacto_delivery_refusals", "pacto_delivery_trust"}},
+			"pacto_delivery_refusals", "pacto_delivery_steps", "pacto_delivery_trust"}},
 	{"Catalog", "read one revision of a discovered catalog by its full identity", []string{"pacto_catalog_revision"}},
 	{"This server", "what this server serves to you, a report on a tool or prompt that failed you and, on a bundle server, that bundle's own domain skills",
 		[]string{"pacto_capabilities", "pacto_feedback", "pacto_skill"}},

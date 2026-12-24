@@ -24,6 +24,7 @@ var deliveryViews = []struct{ route, short string }{
 	{"autonomy", "Show the path to autonomy: each Stage's level, the next level Pacto proposes and what blocks it"},
 	{"published", "Show the versions the Stages know per service and whether Flux or the registry watch verified their signature"},
 	{"refusals", "Show the publishes, promotes and provisions Pacto refused: the version bump a refused publish needs, the Stage of a refused promote and, with --registry on a hub, the requests its members refused"},
+	{"steps", "Show each step into a Stage of a service: every gate's result for the change on it, the Stage's state, what holds it and whether Approve is offered"},
 	{"trust", "Show which publishers each service accepts: the rule, the signed policy, the pinned identities and the signers waiting for a person"},
 }
 
@@ -35,7 +36,7 @@ var memberViews = map[string]string{
 }
 
 // positionalService are the views whose one optional argument is --service.
-var positionalService = map[string]bool{"trust": true}
+var positionalService = map[string]bool{"trust": true, "steps": true}
 
 func newDeliveryViewCommands(svc *app.Service, d deps) []*cobra.Command {
 	var out []*cobra.Command

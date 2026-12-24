@@ -119,8 +119,23 @@ func upstreamOf(ctx context.Context, api DeliveryAPI, st *delivery.StageObject, 
 	return u
 }
 
+// heldByStage counts, by delivery.StageKey, the changes held for a person's
+// decision (approve, accept an unknown or reject): the one count the board's
+// waiting state, its filters and the step evaluation (deliverySteps) read.
+func heldByStage(ops []delivery.OperationObject) map[string]int {
+	held := map[string]int{}
+	for _, o := range ops {
+		if o.Status.Phase == delivery.PhaseHeld {
+			held[delivery.StageKey(o.Metadata, o.Spec.Stage)]++
+		}
+	}
+	return held
+}
+
 // stageState is the one state st is counted in; held counts the held
-// operations and paused holds the pauses, both by delivery.StageKey.
+// operations (heldByStage) and paused holds the pauses, both by
+// delivery.StageKey. The board's counts, its state filter, MCP and the step
+// evaluation's leading state (stepState) all read it.
 func stageState(st delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused) string {
 	key := delivery.StageKey(st.Metadata, st.Metadata.Name)
 	return delivery.StageState(st, held[key], false, paused[key] != nil)

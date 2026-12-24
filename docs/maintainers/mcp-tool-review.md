@@ -19,7 +19,7 @@ not counted.
 | Count | Tools | Aliases |
 |---|---|---|
 | Before the review | 49 | 0 |
-| After the review | 59 | 1 |
+| After the review | 60 | 1 |
 
 ## Naming pattern
 
@@ -109,6 +109,7 @@ with the same handler and annotations, and its description reads
 | `pacto_delivery_record_verify` | keep | Verifies a whole record stream. |
 | `pacto_delivery_refusals` | keep | Lists recent refusals. |
 | `pacto_delivery_status` | keep | Says why each Stage of one service stands where it does. |
+| `pacto_delivery_steps` | keep | Each step's gates and their results, as the dashboard evaluates them. |
 | `pacto_delivery_trust` | keep | Says who may publish a service. |
 | `pacto_delivery_undo_plan` | keep | Plans undoing an operation. |
 | `pacto_edit` | keep | Changes a contract file. |

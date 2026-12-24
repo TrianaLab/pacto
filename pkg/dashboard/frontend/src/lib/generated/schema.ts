@@ -11372,7 +11372,10 @@ export interface components {
              * @description With changes: changes that ended without a result: cancelled, expired, superseded or witnessed
              */
             ended?: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Stages frozen, and not failed
+             */
             frozen: number;
             /**
              * Format: int64
@@ -11396,7 +11399,7 @@ export interface components {
             verified?: number;
             /**
              * Format: int64
-             * @description Stages with a change waiting for a person
+             * @description Stages with a change waiting for a person, and neither failed nor frozen (one state per Stage, as the board counts it)
              */
             waiting: number;
         };
@@ -14932,10 +14935,13 @@ export interface components {
             byEnvironment: components["schemas"]["EnvironmentCount"][] | null;
             /**
              * Format: int64
-             * @description Stages whose running digest failed
+             * @description Stages whose running digest failed, and not paused
              */
             failed: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Stages frozen, and neither paused nor failed
+             */
             frozen: number;
             /**
              * Format: int64
@@ -14944,7 +14950,7 @@ export interface components {
             paused: number;
             /**
              * Format: int64
-             * @description Stages with a change waiting for a person
+             * @description Stages with a change waiting for a person, and in no state above (one state per Stage, as counts.byEnvironment counts it)
              */
             waiting: number;
         };
@@ -15559,6 +15565,11 @@ export interface components {
             /** @description The version the change on this step moves to; the running version when the evaluation is the record of how it landed */
             candidate?: string;
             cluster?: string;
+            /**
+             * @description The one state the Stage is counted in on the board (counts.byEnvironment, the state filter, MCP): the same evaluation, so state leads with it
+             * @enum {string}
+             */
+            condition: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "unverified" | "empty" | "verified";
             counts: components["schemas"]["StepCounts"];
             environment: string;
             /** @description The environment versions come from; empty on the ladder's first rung */
@@ -15581,10 +15592,10 @@ export interface components {
             service: string;
             stage: string;
             /**
-             * @description paused or frozen: what holds the step; waiting: a person decides now; failing: a gate fails; unknown: a gate's verdict is Unknown; moving or verifying: the change is on its way; clear: the running version landed through every gate; idle: nothing has moved here
+             * @description paused, failed, frozen, autohold or waiting: the Stage's condition, said first (failed: its running version failed; autohold: the promoter held it); waiting: a person decides now; failing: a gate fails; unknown: a gate's verdict is Unknown; moving or verifying: the change is on its way; clear: the running version landed through every gate; idle: nothing has moved here
              * @enum {string}
              */
-            state: "paused" | "frozen" | "waiting" | "failing" | "unknown" | "moving" | "verifying" | "clear" | "idle";
+            state: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "failing" | "unknown" | "moving" | "verifying" | "clear" | "idle";
             waves?: components["schemas"]["Delivery.WavePlan"];
         };
         StepGateResult: {

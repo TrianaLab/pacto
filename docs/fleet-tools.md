@@ -312,6 +312,7 @@ dash marks a surface without the answer; the note says where it lives.
 | Which versions do the Stages know, and are they signed? | `pacto delivery published` | `pacto_delivery_published` | `GET /api/delivery/published` | |
 | Which publishes, promotes and provisions did Pacto refuse? | `pacto delivery refusals` | `pacto_delivery_refusals` | `GET /api/delivery/refusals` | Refused provisions are in `provision`, each with every code and `next` |
 | Which publishers does each service accept? | `pacto delivery trust` | `pacto_delivery_trust` | `GET /api/delivery/trust` | |
+| What does each gate on the way into a Stage say about the change on it? | `pacto delivery steps` | `pacto_delivery_steps` | `GET /api/delivery/steps` | |
 | Where is this service in delivery? | `pacto delivery status` | `pacto_delivery_status` | `GET /api/delivery/progress` | Progress is status with `--why` (`why` in MCP) |
 | What happened on this Stage? | `pacto delivery history` | `pacto_delivery_history` | `GET /api/delivery/history` | |
 | What does this service write in an environment? | | `pacto_delivery_logs` | `GET /api/delivery/logs` | |

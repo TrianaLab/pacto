@@ -53,7 +53,7 @@ delivery-propose: {tool: pacto_delivery_operation_propose}
 delivery-published: {tool: pacto_delivery_published}
 delivery-record: {tool: pacto_delivery_record_get}
 delivery-refusals: {tool: pacto_delivery_refusals}
-delivery-steps: {tool: pacto_delivery_status} # the status of each Stage says what holds its candidate (a gate, a freeze, a pause) and whether a person decides
+delivery-steps: {tool: pacto_delivery_steps}
 delivery-trust: {tool: pacto_delivery_trust}
 delivery-undo: {tool: pacto_delivery_undo_plan}
 export-audit: {tool: pacto_fleet_audit}
