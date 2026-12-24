@@ -6,6 +6,7 @@
 // scope: person (the reader's own work, whatever the page shows), view (what the page's scope, lens and filters keep),
 // fleet (everything Pacto reads) or object (one entity: its key goes in the scope key).
 import type { Attention } from './attention.svelte.ts';
+import type { Catalog } from './api/offerings.ts';
 
 // (round 10, S0) the figures are the count registry's facts (data/facts.registry.ts): one key, one unit, one scope, one read
 import { REGISTRY as FIGURES, figSum, type FactKey, type FactDef, type FactScope } from './facts.registry.ts';
