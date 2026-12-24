@@ -61,7 +61,9 @@ describe('the view-models agree with the resolver', () => {
       for (const e of failing) expect(w, JSON.stringify({ failing, unknown, envs })).toContain(e);
       if (unknown.length && !unknown.every((u) => failing.includes(u))) expect(w).toMatch(/conformance (is )?unknown/);
       // resources seen where the test failed: both facts are said
-      for (const e of failing) if (envs.includes(e)) expect(w).toContain(`${e} failed its conformance test, though resources run there`);
+      for (const e of failing) if (envs.includes(e)) expect(w).toMatch(new RegExp(`\\b${e} \\(resources still run there\\)|${e} failed its conformance test, though resources run there`));
+      // and each environment once (R11-04)
+      for (const e of failing) expect(w.split(new RegExp(`(?<!conformance )\\b${e}\\b`)).length - 1, w).toBe(1);
     }
   });
   it('the palette never says a service is undelivered from the fleet\'s target count', () => {

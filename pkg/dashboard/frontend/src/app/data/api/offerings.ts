@@ -300,13 +300,15 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
 export function worksIn(o: Pick<Off, 'bound' | 'envs' | 'envsPartial'>): string {
   // each environment's conformance is its adapter's, read through the resolved status (round 3 W06, RC06): a failed test
   // is said where resources still run there, and a test Pacto cannot read is said as unknown, never as proven
-  const fail = o.bound?.failing ?? [], named = fail.filter(Boolean), unk = (o.bound?.unknown ?? []).filter((e) => !fail.includes(e));
+  // each environment said once (R11-04: a failed test read "test failed its conformance test" twice in one sentence)
+  const fail = [...new Set(o.bound?.failing ?? [])], named = fail.filter(Boolean), unk = [...new Set(o.bound?.unknown ?? [])].filter((e) => !fail.includes(e));
   const seen = new Set(o.envs ?? []);
   // observed and conformant are two facts: a failed test where resources run says both
   const failSaid = (es: string[]) => es.map((e) => (seen.has(e) ? `${e} failed its conformance test, though resources run there` : `${e} failed its conformance test`)).join('; ');
   const unkSaid = !unk.length ? '' : unk.includes('') ? (o.bound?.every ? (named.length ? '; elsewhere its conformance is unknown' : ', its conformance unknown') : '; its default adapter\'s conformance is unknown') : `; ${unk.join(' · ')}: conformance unknown`;
   if (o.bound?.every && fail.includes('')) return 'no environment proven: its default adapter failed its conformance test';
-  if (o.bound?.every) return (named.length ? `every environment except ${named.join(' · ')}, where its adapter failed its conformance test${named.some((e) => seen.has(e)) ? ` (${failSaid(named.filter((e) => seen.has(e)))})` : ''}` : 'every environment') + unkSaid;
+  const except = named.map((e) => (seen.has(e) ? `${e} (resources still run there)` : e)).join(' · ');
+  if (o.bound?.every) return (named.length ? `every environment except ${except}, where its adapter failed its conformance test` : 'every environment') + unkSaid;
   if (o.bound?.envs.length) { const ok = o.bound.envs.filter((e) => !named.includes(e)); return (ok.length ? ok.join(' · ') + (named.length ? `; ${failSaid(named)}` : '') : 'no environment proven: every adapter failed its conformance test') + unkSaid; }
   if (!o.envs) return 'unknown';
   if (o.envs.length) return o.envs.join(' · ') + (o.envsPartial ? '; elsewhere unknown' : '');
