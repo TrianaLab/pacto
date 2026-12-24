@@ -152,7 +152,7 @@ export const LEXICON = {
   // R6-29 (RC42): the words Home's headings and lenses use, each defined once here
   readiness: ['readiness', 'How ready a service is for production: a score from the checks its contract declares, against its minimum.'],
   compliance: ['compliance', 'Whether what runs matches its contract: OK, a problem or Can\'t tell when Pacto cannot see enough.'],
-  externalSystem: ['external system', 'A service outside your organization that yours call, such as Stripe. It has no owner here; a team may claim it.'],
+  externalSystem: ['external system', 'A service outside your organization that yours call, such as Stripe. It has no owner here; a team may take ownership of it.'],
   dataSource: ['data source', 'A place Pacto reads facts from, such as a cluster, Argo CD or a registry. Connect one in Data sources.'],
 } as const satisfies Record<string, readonly [string, string]>;
 
@@ -188,6 +188,9 @@ export const BANNED: readonly (readonly [rule: string, re: RegExp])[] = [
   ['did-for-you', /\bwhat pacto did for you\b/i],
   ['autonomy', /\bautonomy levels?\b/i],
   ['explain-cause', /\bexplain cause\b/i],
+  // R8-19 (RC38): one verb for owning what nobody owns, the button's Take ownership; 'claim' is the word of a request for
+  // an offering, so an external system is never Unclaimed or claimed
+  ['take-ownership', /\bunclaimed\b|\bclaim (?:it|this|the external)\b|\bclaimed by nobody\b/i],
 ];
 // A gate's id (pacto.errorbudget, pacto.provisionTarget): a machine string the copy names in words. pacto.yaml, pacto.lock,
 // pacto.json, pacto.run and hosts such as pacto.trianalab.io or demo.pacto.local are no gate.

@@ -38,7 +38,8 @@ export const PAL_ACTIONS: PaletteItem[] = [
   // R8-10 (RC15): every Stage operation of the one registry (data/stageOps.ts DAY2) is a command under its own verb, so
   // 'restart orders' or 'roll back payments' offers the operation, never only objects (opAsks below)
   ...DAY2.filter(([id]) => !ON_BOX.includes(id)).map(([id, label]) => A(`${label} ${id === 'restart' ? 'a service' : 'a Stage'}`, `ask:${verbOf(label)} `, `${label.toLowerCase()} ${OP_WORDS[id] ?? ''} day 2 operation`)),
-  A('Take ownership of a service', 'ask:claim ', 'claim take ownership own adopt unowned'),
+  // R8-19 (RC38): one verb for taking ownership, the button's (W.takeOwnership); 'claim' is a word it answers to, never its name
+  A('Take ownership of a service', 'ask:take ownership of ', 'claim take ownership own adopt unowned'),
   // the to-do on Home under the words people use for it (R5-19: 'to do', 'attention', 'urgent' never only the glossary)
   A('Open your to do on Home', hrefFor('/'), 'to do todo attention needs attention urgent what needs me my queue waiting for me', 1),
   A('New agent access', G.agent[1], 'agent access mcp read only propose changes'),
@@ -191,7 +192,7 @@ export const TOP = 8;
 // R8-10: one ask per Stage operation of the registry, under the verb its command puts in the search
 export const ASKS: Record<string, string> = {
   ...Object.fromEntries(DAY2.filter(([id]) => !ON_BOX.includes(id)).map(([, label]) => [verbOf(label), `${label} on which service? Type its name and, if you like, its environment`])),
-  freeze: 'Freeze which Stage? Type the service and, if you like, its environment', restart: 'Restart which service? Type its name and, if you like, its environment', claim: 'Take ownership of which service? Type its name',
+  freeze: 'Freeze which Stage? Type the service and, if you like, its environment', restart: 'Restart which service? Type its name and, if you like, its environment', claim: 'Take ownership of which service? Type its name', 'take ownership of': 'Take ownership of which service? Type its name',
 };
 export const askOf = (input: string): { verb: string; said: string } | null => { const v = input.trim().toLowerCase().replace(/\s+/g, ' '); return /\s$/.test(input) && ASKS[v] ? { verb: v, said: ASKS[v] } : null; };
 export function paletteGroups(input: string, items: PaletteItem[], recent: string[], versions: (name: string, major: string) => PaletteItem[]): { groups: Group[]; words: string[]; more: PaletteItem[]; ask?: { verb: string; said: string } | null } {

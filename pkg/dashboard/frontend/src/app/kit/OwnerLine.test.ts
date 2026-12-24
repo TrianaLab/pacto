@@ -32,7 +32,7 @@ describe('the ask names its changes', () => {
 it('names the owner by one name under every spelling, as a link to its page', () => {
   session.data = { mode: 'shared', signedIn: true, user: 'bob@example.com', groups: ['team-payments'] } as never;
   const said: string[] = [];
-  for (const owner of ['commerce', 'commerce-team', 'team/commerce', 'Team Commerce']) {
+  for (const owner of ['commerce', 'commerce-team', 'team/commerce', 'Team Commerce', 'team:commerce', 'team-commerce']) {
     app = mount(OwnerLine, { target: document.body, props: { owner } }); flushSync();
     const a = document.querySelector('[data-owner-link]')!;
     said.push(a.textContent!);

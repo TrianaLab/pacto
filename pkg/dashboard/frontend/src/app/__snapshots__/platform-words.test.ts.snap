@@ -14,6 +14,7 @@ exports[`lexicon lint > bans exactly these terms 1`] = `
   "did-for-you /\\bwhat pacto did for you\\b/i",
   "autonomy /\\bautonomy levels?\\b/i",
   "explain-cause /\\bexplain cause\\b/i",
+  "take-ownership /\\bunclaimed\\b|\\bclaim (?:it|this|the external)\\b|\\bclaimed by nobody\\b/i",
   "digest /sha256:/",
   "service-account /system:serviceaccount:/",
   "cli /\\bpacto (?:agent|block|ci|cluster|completion|dashboard|delivery|diff|doc|evidence|explain|export|fleet|generate|graph|impact|init|key|lock|login|logout|mcp|migrate|otel|pack|publish|pull|push|run|skills|stats|update|validate|version)\\b/",

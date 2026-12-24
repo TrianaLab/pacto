@@ -473,7 +473,7 @@ describe('the entity pages', () => {
     app = mount(ViewExternal, { target: document.body, props: { m: m as never } });
     flushSync();
     expect(text('h1')).toBe('Stripe');
-    expect(text('.ph .tag.dash')).toBe('Unclaimed');
+    expect(text('.ph .tag.dash')).toBe('No owner');
     expect(text('figure .fa, figure details p.fa')).toContain('1 service call it. Nobody has claimed it');
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
