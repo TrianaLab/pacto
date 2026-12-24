@@ -19,7 +19,7 @@
   import HomeFigs from './HomeFigs.svelte';
   import type { FleetMapAnswer } from '../../../lib/api.ts';
   import { fmt, plural, withQ, pathOf, detailHref } from '../../kit/kit.ts';
-  import { leadGroupEnvs } from '../../data/metrics.ts';
+  import { leadGroupEnvs, coverageTrend, completePercent } from '../../data/metrics.ts';
   import type { Route } from '../../router.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
   import { hoursText } from '../../../lib/format.ts';
@@ -67,13 +67,10 @@
   const vevery = $derived(Math.max(3, Math.ceil(64 / Math.max(1, bw + 6))));
   const vtick = (i: number) => { const n = wk.length - 1; return i === n || (i % vevery === 0 && bx(n) - bx(i) >= 64); };
 
-  // the newest bucket holds now: without a coverage record of its own it takes the snapshot's coverage the tiles show
-  const nowAt = (i: number) => i === B.length - 1;
-  const mPts = $derived(B.map((b, i) => matchOfCoverage(b.coverage?.match)?.percent ?? (nowAt(i) ? M?.percent ?? null : null)));
-  // completeness is the share of judged services fully described, so the percent agrees with the fraction beside it
-  const full = (c?: { judged?: number; fullyDescribed?: number } | null) => (c?.judged ? Math.round((100 * (c.fullyDescribed ?? 0)) / c.judged) : null);
-  const cPts = $derived(B.map((b, i) => full(b.coverage?.contracts) ?? (nowAt(i) ? full(C) : null)));
-  const hasLine = $derived([...mPts, ...cPts].some((x) => x != null));
+  // (R11-02) the trend reads the run records' coverage only, the one selector Home's figures read (data/metrics.ts)
+  const CT = $derived(coverageTrend(B));
+  const mPts = $derived(CT.match), cPts = $derived(CT.complete), hasLine = $derived(CT.known);
+  const full = completePercent;
 
   const envs = $derived((T?.environments ?? []).filter((e) => e.leadTime.p50Seconds != null && e.leadTime.p90Seconds != null));
   // the lead time axis runs from 0 to a round number of hours above the slowest 90th percentile, so no dot sits on the end
@@ -122,7 +119,7 @@
     <div class="kpis met-kpis">
       <div class="kpi" id="m-ttp"><div class="l">Lead time to production</div><div class="v" data-ttp={dv.ttp ?? ''}>{promoted === 0 ? NO_DATA : dv.ttp != null ? hoursText(dv.ttp) : U}</div><div class="s">{#if promoted === 0}no promotion {windowWords(w)}{:else}median {windowWords(w)}{envWords} over <span {...figAttrs('metric.leadTime')} data-fig-value={ttpG?.leadTime.joined ?? ''}>{plural(ttpG?.leadTime.joined ?? 0, 'promotion')}</span> · <b data-trend={trend.tone}>{trend.word}</b>{#if ttpG?.leadTime.joined} · <a data-ttp-drill href={runsHref({ window: w, metric: 'leadTime', envs: leadGroupEnvs(stats?.environments, ttpG.key).join(','), svc: p.get('svc') || '' })}>see which</a>{/if}{/if}</div></div>
       <div class="kpi" id="m-cfr"><div class="l">Change failure rate</div><div class="v" data-cfr={cfr.rate ?? ''}>{!T ? U : rateSaid(cfr) ?? NO_DATA}</div><div class="s">{#if T && cfr.of}{fmt(cfr.bad)} of {plural(cfr.of, 'promotion')} failed or rolled back{envWords} · <a href={runsHref({ window: w, metric: 'changeFailures', envs: ttpEnvs.join(','), svc: p.get('svc') || '' })}>see which</a>{:else if T}no promotion {windowWords(w)}{:else}Pacto read no promotion{/if}</div></div>
-      <div class="kpi" id="m-stop"><div class="l">Changes stopped</div><div class="v">{T ? fmt(T.gates.blocked) : U}</div><div class="s">{T ? `before they reached ${plural(T.consumersProtected.count, 'consumer')}` : 'Pacto read no gate verdict'}</div></div>
+      <div class="kpi" id="m-stop"><div class="l">Changes stopped</div><div class="v">{#if T}<b {...figAttrs('metric.blocked')} data-fig-value={T.gates.blocked}>{fmt(T.gates.blocked)}</b>{:else}{U}{/if}</div><div class="s">{#if T}{windowWords(w)}, before they reached {plural(T.consumersProtected.count, 'consumer')}{#if T.gates.blocked} · <a data-stop-drill href={runsHref({ window: w, metric: 'blocked', svc: p.get('svc') || '' })}>see which</a>{/if}{:else}Pacto read no gate verdict{/if}</div></div>
       <div class="kpi" id="m-prom"><div class="l">Promotions</div><div class="v">{#if promoted != null}<b data-promoted={promoted} {...figAttrs('metric.promotions')} data-fig-value={promoted}>{fmt(promoted)}</b>{:else}{U}{/if}</div><div class="s">{#if promoted != null}{windowWords(w)}{envWords}{#if promoted} · <a href={runsHref({ window: w, metric: 'promotions', envs: ttpEnvs.join(','), svc: p.get('svc') || '' })}>see which</a>{/if}{:else}Pacto read no run record{/if}</div></div>
     </div>
     <div class="grid g2 mgrid">

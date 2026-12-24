@@ -1,5 +1,5 @@
 // round 3 W09 (RC13): one name and one unit per metric, the same list the server lists records for
-import { it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { METRIC, metricLabel } from './metrics.ts';
@@ -53,4 +53,16 @@ it('a non-zero rate never reads 0%, and no promotion reads no rate', () => {
 it('a chart says the unit its buckets cover', () => {
   expect(bucketUnit([{ days: 1 }, { days: 1 }])).toBe('day');
   expect(bucketUnit([{ days: 7 }])).toBe('week');
+});
+
+// R11-02 (RC13): one coverage trend for the Metrics chart and Home's figures, from the run records only: a window whose
+// records carry no coverage draws no line anywhere (the page once added the snapshot as its last point)
+import { coverageTrend, completePercent } from './metrics.ts';
+describe('coverageTrend (R11-02)', () => {
+  it('reads the records only, and says unknown when none carries coverage', () => {
+    expect(coverageTrend([{}, { coverage: null }]).known).toBe(false);
+    const t = coverageTrend([{}, { coverage: { contracts: { judged: 4, fullyDescribed: 3 } } }]);
+    expect([t.known, t.complete]).toEqual([true, [null, 75]]);
+    expect(completePercent({ judged: 0 })).toBeNull();
+  });
 });

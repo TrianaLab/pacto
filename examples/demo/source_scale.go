@@ -308,8 +308,8 @@ func (s demoScale) runRecords(now time.Time, services []string) ([]runrecord.Rec
 
 // ladders are the Stages of the profile's Delivery chains: ladder k runs
 // scale-svc-k through two of the profile's environments into production,
-// every pair of environments once before any repeats, and each Stage runs
-// every gate type.
+// every pair of environments once before any repeats, always lower-numbered
+// first (one promotion order, no cycle), and each Stage runs every gate type.
 func (s demoScale) ladders() []*delivery.StageObject {
 	n, m := s["ladders"], max(s["envs"], 3)
 	var out []*delivery.StageObject
@@ -317,6 +317,9 @@ func (s demoScale) ladders() []*delivery.StageObject {
 		a := k % m
 		b := (a + 1 + (k/m)%(m-1)) % m
 		svc := fmt.Sprintf("scale-svc-%03d", k+1)
+		// R11-02 (RC13): the pair always runs in one order, so no two ladders promote the opposite way and make a
+		// cycle that leaves prod with no depth (Metrics then said "no promotion" at scale while prod had 364)
+		a, b = min(a, b), max(a, b)
 		envs := []string{fmt.Sprintf("scale-env-%02d", a+1), fmt.Sprintf("scale-env-%02d", b+1), story.Prod}
 		for i, env := range envs {
 			st := newStage(svc, env)

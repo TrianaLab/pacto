@@ -5,7 +5,7 @@
   import Fig from '../../kit/Fig.svelte';
   import LineChart from './LineChart.svelte';
   import { FIG, HOME_FIGS, LIST, breakdown, type HomeFig } from '../../kit/homeFigs.ts';
-  import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
+  import { coverageTrend } from '../../data/metrics.ts';
   import type { FleetMapAnswer } from '../../../lib/api.ts';
   import type { Stats } from './ops.ts';
 
@@ -14,13 +14,10 @@
   const TITLE: Record<HomeFig, string> = { services: 'Services', match: 'Match', complete: 'Completeness' };
   const BYS = [['team', 'By team'], ['environment', 'By environment'], ['domain', 'By domain']] as const;
   const B = $derived(stats?.buckets ?? []);
-  const full = (c?: { judged?: number; fullyDescribed?: number } | null) => (c?.judged ? Math.round((100 * (c.fullyDescribed ?? 0)) / c.judged) : null);
-  // the trend of each figure from the run records' coverage; the service count is not in a coverage record, so it has none
-  const trend = $derived<Record<HomeFig, (number | null)[] | null>>({
-    services: null,
-    match: B.length ? B.map((b) => matchOfCoverage(b.coverage?.match)?.percent ?? null) : null,
-    complete: B.length ? B.map((b) => full(b.coverage?.contracts)) : null,
-  });
+  // the trend of each figure from the run records' coverage (data/metrics.ts coverageTrend, the one the Metrics chart reads);
+  // the service count is not in a coverage record, so it has none
+  const CT = $derived(coverageTrend(B));
+  const trend = $derived<Record<HomeFig, (number | null)[] | null>>({ services: null, match: B.length ? CT.match : null, complete: B.length ? CT.complete : null });
   $effect(() => { if (focus) document.getElementById(`fig-${focus}`)?.scrollIntoView({ block: 'start' }); });
 </script>
 

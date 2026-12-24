@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,8 +57,16 @@ func TestScaleLaddersAreDistinctChains(t *testing.T) {
 	for i := 0; i < len(few); i += 3 {
 		pairs[few[i].Spec.Environment+">"+few[i+1].Spec.Environment] = true
 	}
-	if len(pairs) != 6 {
-		t.Errorf("3 environments give 6 ordered pairs, got %d", len(pairs))
+	if len(pairs) != 3 {
+		t.Errorf("3 environments give 3 pairs, each in one order, got %d", len(pairs))
+	}
+	// R11-02 (RC13): no two ladders promote one pair in opposite orders: a cycle leaves prod with no depth, so Metrics lost
+	// prod's promotions at scale
+	for p := range seen {
+		a, b, _ := strings.Cut(p, ">")
+		if seen[b+">"+a] {
+			t.Errorf("ladders promote %s and %s both ways: a cycle", a, b)
+		}
 	}
 }
 

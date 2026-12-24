@@ -56,6 +56,12 @@ func TestScaleKeepsLeadTimeToProduction(t *testing.T) {
 		g := chainEnd(s)
 		if g == nil || g.LeadTime.P50Seconds == nil {
 			t.Errorf("scale %v: lead time to production is unknown (chain end %+v)", s, g)
+			continue
+		}
+		// R11-02 (RC13): the chain end still holds prod's promotions at scale (a ladder cycle once left prod with no depth,
+		// so the tiles said "no promotion" for prod-us alone beside a chart of 364)
+		if g.LeadTime.Joined < 100 {
+			t.Errorf("scale %v: the chain end joins %d promotions; prod's are missing", s, g.LeadTime.Joined)
 		}
 	}
 }

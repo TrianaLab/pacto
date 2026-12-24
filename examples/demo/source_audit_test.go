@@ -258,7 +258,8 @@ func TestDemoAuditServicesHaveAServicePage(t *testing.T) {
 
 // TestDemoAuditAgreesWithRunRecords (round 3 W10, RC33): every promotion the
 // run records hold is in the Audit log in its environment, with a person's
-// approval as its subject, and the newest prod promotion is the run records'.
+// approval as its subject when it waited on one (and only then), and the
+// newest prod promotion is the run records'.
 func TestDemoAuditAgreesWithRunRecords(t *testing.T) {
 	now := time.Now()
 	read, err := demoStats(now, nil)
@@ -286,6 +287,22 @@ func TestDemoAuditAgreesWithRunRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	latest := latestApprovedPromotion(t, p.Events)
+	// R11-02 (RC13): a person's approval in prod for each prod promotion that waited on a person, and for no other, so
+	// the Audit log's approvals and Metrics' "waited on a person" are one count
+	held, approved := 0, 0
+	for _, r := range recs {
+		if d, err := time.ParseDuration(r.HeldFor); err == nil && d > 0 && r.Kind == runrecord.KindOperation && r.Type == "promote" && r.Environment == story.Prod {
+			held++
+		}
+	}
+	for _, e := range p.Events {
+		if e.Action == "promoted" && e.Actor == "pacto-promoter" && e.Subject != "" {
+			approved++
+		}
+	}
+	if held == 0 || approved != held {
+		t.Errorf("prod: %d promotions name an approval in the Audit log, %d waited on a person", approved, held)
+	}
 	if !latest.Equal(newest.UTC().Truncate(time.Second)) {
 		t.Fatalf("newest prod promotion in the Audit log %s, in the run records %s", latest, newest)
 	}
@@ -318,8 +335,9 @@ func latestApprovedPromotion(t *testing.T, events []auditlog.Event) time.Time {
 		if e.Action != "promoted" || e.Actor != "pacto-promoter" {
 			continue
 		}
-		if !approvals[e.Subject] || e.Dangling {
-			t.Fatalf("promotion %s names no approval in prod", e.Digest)
+		// R11-02: a promotion that waited on no person names no approval; one that names one finds it
+		if e.Subject != "" && (!approvals[e.Subject] || e.Dangling) {
+			t.Fatalf("promotion %s names an approval the log does not hold in prod", e.Digest)
 		}
 		if e.Time.After(latest) {
 			latest = e.Time

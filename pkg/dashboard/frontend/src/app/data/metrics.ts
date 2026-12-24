@@ -10,6 +10,7 @@ import { fmt, plural } from '../kit/kit.ts';
 import { gateWords } from './verdict.ts';
 import { hoursOf, hoursText } from '../../lib/format.ts';
 import type { Metric, Window } from './api/ops.ts';
+import { matchOfCoverage } from '../../lib/fleetHeadline.ts';
 
 export type MetricDef = { name: string; unit: string; many?: string; duration?: boolean };
 export const METRIC: Record<NonNullable<Metric>, MetricDef> = {
@@ -178,3 +179,14 @@ export function deliveredOf(totals: { environments?: readonly { environment?: st
 export const rateSaid = (c: { rate: number | null; bad: number }): string | null => (c.rate == null ? null : c.bad && c.rate === 0 ? 'under 1%' : `${c.rate}%`);
 // bucketUnit: the unit one chart bucket covers, the axis's own ("per day" under daily buckets, never "per week")
 export const bucketUnit = (B: readonly { days: number }[] | null | undefined): 'week' | 'day' => ((B ?? []).some((b) => b.days >= 7) ? 'week' : 'day');
+
+// ── The coverage trend (R11-02, RC13): match and completeness per bucket, from the run records' coverage only. The Metrics
+// page's "Is the fleet getting easier to check?" chart and each Home figure's "Over time" read this one selector, so a chart
+// is never drawn where the figure's block says no record carries it (the page once added the snapshot as the last point). ──
+type CovBucket = { coverage?: { match?: Parameters<typeof matchOfCoverage>[0]; contracts?: { judged?: number; fullyDescribed?: number } | null } | null };
+// completeness is the share of judged services fully described, so the percent agrees with the fraction beside it
+export const completePercent = (c?: { judged?: number; fullyDescribed?: number } | null) => (c?.judged ? Math.round((100 * (c.fullyDescribed ?? 0)) / c.judged) : null);
+export function coverageTrend(B: readonly CovBucket[] | null | undefined): { match: (number | null)[]; complete: (number | null)[]; known: boolean } {
+  const match = (B ?? []).map((b) => matchOfCoverage(b.coverage?.match)?.percent ?? null), complete = (B ?? []).map((b) => completePercent(b.coverage?.contracts));
+  return { match, complete, known: [...match, ...complete].some((x) => x != null) };
+}
