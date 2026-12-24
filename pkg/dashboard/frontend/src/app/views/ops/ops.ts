@@ -221,6 +221,9 @@ export function connectOverlap(kind: string, cluster: string, ns: string, h: Hel
   if (!APPLIERS.includes(kind) || SRC_DOC[kind]?.scope !== 'ns') return null;
   return h.appliers.find((a) => a.n !== self && a.clusters.includes(cluster) && (a.ns === '*' || ns === '*' || a.ns.includes(ns))) ?? null;
 }
+// unplacedSaid: the appliers no read places on a cluster, said beside the scope so a person knows they were not counted
+// (what Pacto cannot observe is no overlap, never a refusal); '' when every applier is placed
+export const unplacedSaid = (h: Held, self = ''): string => h.appliers.filter((a) => a.n !== self && !a.clusters.length).map((a) => `${a.n}: cluster unknown, not counted as overlapping`).join('; ');
 // freeCluster: the first cluster where an applier connection would overlap no applier, so the form never opens on a
 // refusal it chose itself; the first cluster when every one overlaps
 export const freeCluster = (kind: string, clusters: readonly string[], ns: string, h: Held, self = ''): string => clusters.find((c) => !connectOverlap(kind, c, ns, h, self)) ?? clusters[0] ?? '';

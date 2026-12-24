@@ -290,9 +290,11 @@ test.describe('UC-APPROVE rebuilt', () => {
     await expect(page.locator('#toast')).toContainText(/Approve [^:]+: in \d+ s, even if you leave\. Nothing is signed until then\./);
     await expect(view(page), 'where it is now follows the decision inside the Undo window (flow audit C13)').toContainText(/(once|sends when) the Undo window closes/);
     await page.evaluate(() => { location.hash = '#/delivery'; }); await settled(page);
-    await expect(view(page).locator(`#todo-rail [data-att="${key}"]`), 'it leaves To decide at once').toHaveCount(0);
-    await page.locator('[data-undo]').click(); // 1
-    await expect(view(page).locator(`#todo-rail [data-att="${key}"]`), 'Undo puts it back').toHaveCount(1);
+    // round 10: the count and the rows are one selector: the row stays, Sending… with its Undo, until the write answers
+    await expect(view(page).locator(`#todo-rail [data-att="${key}"] [data-sending]`), 'it stays in To decide, on its way').toHaveCount(1);
+    await expect(view(page).locator(`#todo-rail [data-att="${key}"] [data-mq-review]`), 'with no Review while it is sent').toHaveCount(0);
+    await page.locator('#toast [data-undo]').click(); // 1
+    await expect(view(page).locator(`#todo-rail [data-att="${key}"] [data-mq-review]`), 'Undo puts its Review back').toHaveCount(1);
   });
   test('[UC-AUTONOMY] happy: "Let safe changes to payments-service go on their own" takes 3 clicks or fewer', async ({ page }) => {
     test.skip(LIVE, 'the demo\'s seeded Stage');

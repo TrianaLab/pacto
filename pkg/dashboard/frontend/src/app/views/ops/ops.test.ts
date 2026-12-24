@@ -468,4 +468,10 @@ describe('connectOverlap reads only what Pacto observes (round 9 Connect)', () =
     expect(freeCluster('flux', ['eu-prod', 'hub'], '*', h)).toBe('hub');
     expect(freeCluster('flux', ['eu-prod'], '*', h), 'every cluster held: the first').toBe('eu-prod');
   });
+  it('an applier with no cluster Pacto reads is said as not counted, beside the scope (unplacedSaid)', async () => {
+    const { unplacedSaid } = await import('./ops.ts');
+    const h = { names: [], appliers: [{ n: 'flux', kind: 'flux', clusters: [] as string[], ns: '*' as const }, { n: 'argocd', kind: 'argocd', clusters: ['eu-prod'], ns: '*' as const }] };
+    expect(unplacedSaid(h)).toBe('flux: cluster unknown, not counted as overlapping');
+    expect(unplacedSaid(h, 'flux'), 'the applier being edited is not said').toBe('');
+  });
 });

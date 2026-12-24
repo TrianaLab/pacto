@@ -4,7 +4,8 @@
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
 import { humanText } from '../../kit/human.ts';
 import { operationName } from '../../kit/human.ts';
-import { markActed, unmarkActed, canvasHref } from '../attention.svelte.ts';
+import { markActed, unmarkActed, markSending, unmarkSending, sendingSaid, canvasHref } from '../attention.svelte.ts';
+export { sendingSaid };
 import { gateDim, changeGates, gateWords, questionWords, type Check, type CheckCount } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryProgress, type AuditPage, type ClusterJoinList } from '../../../lib/api.ts';
@@ -537,9 +538,10 @@ function decide(p: { verb: string; ns: string; name: string }) {
   focusKey = key;
   if (p.verb === 'approve' || p.verb === 'accept') watched.set(key, { what, svc: h?.service ?? '', ver: h?.toVersion ?? '', env: to, ns: p.ns, name: p.name });
   decided.set(key, { key, verb: p.verb, text, svc: h?.service ?? '', env: to, at: localStamp(new Date().toISOString()) });
+  markSending(key, p.verb);
   lmRefresh();
 }
-function undecide(key: string) { decided.delete(key); watched.delete(key); unmarkActed(key); lmRefresh(); }
+function undecide(key: string) { decided.delete(key); unmarkSending(key); watched.delete(key); unmarkActed(key); lmRefresh(); }
 // cold test 11 C8: a change the person approved leaves the board once it finished; the board says where it went instead of
 // dropping it without a word: 'payments-webhooks 1.9.0 runs in prod', linking its record
 type Watched = { what: string; svc: string; ver: string; env: string; ns: string; name: string };
@@ -561,9 +563,7 @@ export function leftBoard(M: Pick<DlvModel, 'toks' | 'needs'>, rows: { service?:
   }
 }
 // once written (or refused), the server's answer replaces the window's: forget the cache and read again
-function settled(key: string) { decided.delete(key); forget(); void loadInbox(); lmRefresh(); }
-// what a decision inside the undo window says, everywhere it shows: on its way, nothing signed yet
-export const sendingSaid = (verb: string) => `Your ${({ hold: 'rejection', withdraw: 'withdrawal', accept: 'acceptance' } as Record<string, string>)[verb] ?? 'approval'} sends when the Undo window closes; nothing is signed yet`;
+function settled(key: string) { decided.delete(key); unmarkSending(key); forget(); void loadInbox(); lmRefresh(); }
 // needsYou(): what waits for this person, each decision they made inside the undo window marked as on its way: the
 // change stays where the server has it, and its row stays without buttons, so no count moves before the server stored it.
 export function needsYou(M: DlvModel): DlvModel {

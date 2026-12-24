@@ -44,6 +44,8 @@ export type AttItem = {
   move?: Move;
   // a Decide item's proposer and since when it waits, as the server read them (cold test 13 C8: the order To decide reads)
   by?: string; since?: string;
+  // a Decide item inside its Undo window: what it says instead of its buttons (sendingSaid)
+  sending?: string;
   // a Fix item's delivery consequence: 'Keeps <svc> <v> waiting at <env>' or 'Not keeping a release waiting'
   keeps?: string;
   // the finding a Fix item is about (its name and owner, from the verdict source), and the server's item it reads
@@ -82,6 +84,9 @@ export type AttInput = {
   known?: { decide: boolean; fix: boolean };
   // keys acted on in this tab and not read back yet: they leave every surface at once
   acted?: ReadonlySet<string>;
+  // decisions this tab confirmed that sit in their Undo window, key -> verb: their row stays, counted, saying it is on its
+  // way (sendingSaid) until the write answers; then acted takes it out of the rows and the count in the same render
+  sending?: Readonly<Record<string, string>>;
   // the versions this person published in this tab ("svc@ver", data/mine.ts): their decisions come first (r4 C1)
   mine?: ReadonlySet<string>;
   // the signed-in person: a change the server says they proposed comes first too, after a reload as well (cold test 13 C8)
@@ -135,7 +140,8 @@ export function attentionOf(i: AttInput): Attention | null {
   if (i.empty) return { label: i.label, items: [], decide: [], fix: [], review: [], total: 0, known: i.known ?? { decide: true, fix: true }, pending: [], empty: true };
   const acted = i.acted ?? new Set<string>();
   const out = new Map<string, AttItem>();
-  const add = (it: AttItem) => { if (!acted.has(it.key) && !out.has(it.key)) out.set(it.key, it); };
+  const sending = i.sending ?? {};
+  const add = (it: AttItem) => { if (acted.has(it.key) || out.has(it.key)) return; const v = sending[it.key]; out.set(it.key, v ? { ...it, acts: [], sending: sendingSaid(v) } : it); };
   // superseded and acted are judged on what was read, so acting on the newest version never brings an older one back
   // a destructive operation waiting for a person (a restore, cold test 7 B1) is decided in the same To decide list as a
   // promotion, and never superseded by one: only a newer promotion replaces an older promotion
@@ -359,7 +365,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
 // with no word); '' before the count first changes in a scope
 // own: the reader's own scope's answer when the page shows another (W11 RC32), so the badge never follows a page's filter
 // osk: the key of the reader's own scope, so the badge reads the page's answer only while it is that scope's
-export const att = $state<{ input: AttInput | null; acted: string[]; sk: string; change: string; own: AttInput | null; osk?: string }>({ input: null, acted: [], sk: '', change: '', own: null });
+export const att = $state<{ input: AttInput | null; acted: string[]; sending: Record<string, string>; sk: string; change: string; own: AttInput | null; osk?: string }>({ input: null, acted: [], sending: {}, sk: '', change: '', own: null });
 // countChange: what joined and what left the to-do count between two answers of one scope, by title
 export function countChange(was: readonly AttItem[], now: readonly AttItem[]): string {
   const add = now.filter((x) => !was.some((y) => y.key === x.key)), gone = was.filter((x) => !now.some((y) => y.key === x.key));
@@ -367,15 +373,20 @@ export function countChange(was: readonly AttItem[], now: readonly AttItem[]): s
   const said = (xs: AttItem[]) => xs.slice(0, 3).map((x) => x.title).join('; ') + (xs.length > 3 ? `; ${xs.length - 3} more` : '');
   return [add.length ? `${add.length} added: ${said(add)}` : '', gone.length ? `${gone.length} done or gone: ${said(gone)}` : ''].filter(Boolean).join('. ');
 }
-const itemsOf = (i: AttInput | null) => (i ? attentionOf({ ...i, acted: new Set(att.acted) })?.items ?? [] : []);
+const itemsOf = (i: AttInput | null) => (i ? attentionOf({ ...i, acted: new Set(att.acted), sending: att.sending })?.items ?? [] : []);
 export function markActed(key: string) { if (!att.acted.includes(key)) { const was = itemsOf(att.input); att.acted = [...att.acted, key]; att.change = countChange(was, itemsOf(att.input)) || att.change; } }
 export function unmarkActed(key: string) { att.acted = att.acted.filter((k) => k !== key); }
+// a decision in its Undo window (markSending) and once it answers, written, refused or undone (unmarkSending)
+export function markSending(key: string, verb: string) { att.sending = { ...att.sending, [key]: verb }; }
+export function unmarkSending(key: string) { if (key in att.sending) { const { [key]: _, ...rest } = att.sending; att.sending = rest; } }
+// what a decision inside the undo window says, everywhere it shows: on its way, nothing signed yet
+export const sendingSaid = (verb: string) => `Your ${({ hold: 'rejection', withdraw: 'withdrawal', accept: 'acceptance' } as Record<string, string>)[verb] ?? 'approval'} sends when the Undo window closes; nothing is signed yet`;
 // the current scope's attention; null while unread, and for agents
-export function attention(): Attention | null { return att.input && attentionOf({ ...att.input, acted: new Set(att.acted) }); }
+export function attention(): Attention | null { return att.input && attentionOf({ ...att.input, acted: new Set(att.acted), sending: att.sending }); }
 // badge: the reader's own to-dos, the one number the Home badge reads on every page whatever the page shows (W11 RC32)
 // the badge reads the reader's own answer, or the page's while the page shows that same scope; never another scope's answer,
 // not even for the moment the own read is on its way (W11 RC32: 27 read 58 on Everything until it landed)
-export function badge(): Attention | null { const i = att.own ?? (att.osk == null || att.sk === att.osk ? att.input : null); return i && attentionOf({ ...i, acted: new Set(att.acted) }); }
+export function badge(): Attention | null { const i = att.own ?? (att.osk == null || att.sk === att.osk ? att.input : null); return i && attentionOf({ ...i, acted: new Set(att.acted), sending: att.sending }); }
 // newTodoNote: what a preview to-do that joins the count says, wherever the person is (cold test 2, M13: the Home badge
 // went up by one with no word). Only a to-do this read created is announced: the first read of a scope announces nothing,
 // and one this browser already saw (shown, kept across page loads) never again (cold test 5, C7: it came back on every
@@ -411,7 +422,7 @@ export async function loadAttention(sq: Sq, label: string) {
   const live = new Set([...input.decisions.map((d) => d.key), ...input.drafts.map((d) => d.key)]);
   att.acted = att.acted.filter((k) => live.has(k));
   // the preview to-dos of the list Home reads (the same answer as the badge), before and after this read
-  const todos = (i: AttInput) => attentionOf({ ...i, acted: new Set(att.acted) })?.review.filter((x) => x.key.startsWith('preview:')) ?? [];
+  const todos = (i: AttInput) => attentionOf({ ...i, acted: new Set(att.acted), sending: att.sending })?.review.filter((x) => x.key.startsWith('preview:')) ?? [];
   const now = todos(input);
   const note = newTodoNote(att.input && att.sk === sk ? todos(att.input) : null, now, shownTodos());
   seeTodos(now.map((x) => x.key));

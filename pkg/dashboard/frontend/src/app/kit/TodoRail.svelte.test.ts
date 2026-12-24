@@ -148,6 +148,38 @@ describe('TodoRail', () => {
   });
 });
 
+// round 10 (dlv-act): the count and the rows of To decide come from the one selector, in every state a decision passes
+// through: idle, inside its Undo window (Sending… with its Undo), sending after the window, refused (back to idle) and
+// written (gone). Every assignment of those states to three decisions is drawn, and the count always equals the rows.
+describe('To decide: the count equals the rows it draws', () => {
+  it('in every state of every decision', async () => {
+    const { ui } = await import('../ui.svelte.ts');
+    const d = (k: string) => ({ key: `ns/${k}`, svc: k, ver: '1.0.0', env: 'prod', title: `${k} 1.0.0`, why: '', href: '#/', acts: [[`approve:ns/${k}`, 'Approve']] as [string, string][], type: '' });
+    const base = input([], { decisions: [d('a'), d('b'), d('c')] as never });
+    const STATES = ['idle', 'window', 'sending', 'failed', 'written'] as const;
+    const model = (st: readonly (typeof STATES)[number][]) => {
+      const keys = ['ns/a', 'ns/b', 'ns/c'];
+      const sending = Object.fromEntries(keys.flatMap((k, i) => (st[i] === 'window' || st[i] === 'sending' ? [[k, 'approve']] : [])));
+      return attentionOf({ ...base, acted: new Set(keys.filter((_, i) => st[i] === 'written')), sending })!;
+    };
+    const props = $state({ model: model(['idle', 'idle', 'idle']), decide: { items: model(['idle', 'idle', 'idle']).decide, ask: {} as never } });
+    const app = mount(TodoRail, { target: document.body, props });
+    for (const a of STATES) for (const b of STATES) for (const c of STATES) {
+      const st = [a, b, c], m = model(st), w = st.indexOf('window');
+      ui.act = w >= 0 ? { msg: 'Approve', id: `approve:ns/${'abc'[w]}` } : null;
+      props.model = m; props.decide = { items: m.decide, ask: {} as never };
+      flushSync();
+      const rows = document.querySelectorAll('#todo-rail .mq-l .mq-i').length;
+      const n = document.querySelector('#mq-n')?.textContent;
+      expect(n, st.join(',')).toBe(String(rows));
+      expect(rows, st.join(',')).toBe(st.filter((x) => x !== 'written').length);
+      expect(document.querySelectorAll('[data-sending]').length, st.join(',')).toBe(st.filter((x) => x === 'window' || x === 'sending').length);
+      expect(document.querySelectorAll('[data-sending] button').length, `${st.join(',')}: the Undo shows inside the window only`).toBe(w >= 0 ? 1 : 0);
+    }
+    ui.act = null; unmount(app); document.body.innerHTML = '';
+  });
+});
+
 const SRC = join(__dirname, '..', '..');
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : p.endsWith('.svelte') ? [p] : []; });
 // read once at import, so a loaded runner's file reads never count against one test's timeout
