@@ -39,3 +39,12 @@ it('R5-12: a form that keeps live values builds its links from them, never from 
   const ac = files.find((x) => x.rel === 'views/ops/ViewAddCluster.svelte')!.src;
   expect(ac, 'the install command is drawn only while the name holds').toMatch(/\{#if v\.ok\}<p class="more">Run this from your own terminal/);
 });
+
+// R11-30 (RC05), the stale-message class: a component that keeps its field messages in a $state map (shown once the person
+// tried the action) prunes them from the live input through stillFailing, so a message never outlives the input it was
+// about. A new form with such a map that skips it fails here.
+it('R11-30: a field-message map in $state is pruned by the live input (stillFailing)', () => {
+  const maps = files.filter((f) => /let (?:err|errs|errors|fieldErrs?|msgs) = \$state<Record<string, string>>\(\{\}\)/.test(f.src));
+  expect(maps.length, 'the class is found').toBeGreaterThan(0);
+  expect(maps.filter((f) => !/stillFailing\(/.test(f.src)).map((f) => f.rel), 'prune it with stillFailing(prev, live)').toEqual([]);
+});

@@ -170,9 +170,13 @@ describe('ChangeFlow', () => {
     expect(q('[data-cf-version]')!.textContent).toBe('pay 1.9.0 follows 1.8.0, the newest published. Test runs 1.8.0 and prod runs 1.7.0. Delivering 1.9.0 to prod also ships 1.8.0.');
   });
 
-  it('M11: Nothing to publish looks disabled, never like the primary action', () => {
+  // R11-30 (RC05) refines M11: the one way forward is the primary from the first screen, disabled until the input holds
+  // (shell.css draws a disabled primary neutral, so it never looks like an action that runs)
+  it('M11, R11-30: Nothing to publish is the disabled primary, with its reason beside it', () => {
     const { q } = put({ sentences: [] });
-    expect(q('[data-cf-review]')!.classList.contains('primary')).toBe(false);
+    const b = q<HTMLButtonElement>('[data-cf-review]')!;
+    expect(b.classList.contains('primary')).toBe(true);
+    expect(b.disabled || b.getAttribute('aria-disabled') === 'true', 'disabled').toBe(true);
     // cold test 4 C18: and says why beside it (kit/Act)
     expect(q('[data-act-why]')!.textContent).toBe('Add or change something first.');
   });

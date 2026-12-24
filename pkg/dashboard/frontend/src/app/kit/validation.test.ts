@@ -56,3 +56,12 @@ import { join as joinCss } from 'node:path';
 it('a form field message spans its row, so the field keeps its width on error', () => {
   expect(readCss(joinCss(__dirname, '../styles/kit.css'), 'utf8')).toMatch(/\.form > \.ferr \{ grid-column: 1 \/ -1; \}/);
 });
+
+import { stillFailing } from './validation.ts';
+describe('stillFailing (R11-30, RC05)', () => {
+  it('keeps only the messages the live input still fails, plus the kept keys', () => {
+    expect(stillFailing({ reason: 'Say why.', undoes: 'Nothing to undo.' }, { stage: 'Pick a Stage.' }, ['undoes'])).toEqual({ undoes: 'Nothing to undo.' });
+    expect(stillFailing({ reason: 'Say why.' }, { reason: 'Say why in a few words.' })).toEqual({ reason: 'Say why in a few words.' });
+    expect(stillFailing({}, { reason: 'Say why.' }), 'nothing tried yet shows nothing').toEqual({});
+  });
+});

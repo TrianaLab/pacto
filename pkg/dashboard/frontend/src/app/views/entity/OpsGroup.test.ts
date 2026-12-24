@@ -74,6 +74,13 @@ describe('the day-2 operations dialog', () => {
     dlg.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.click();
     await settle();
     expect(dlg.textContent).toContain('Say why it is frozen');
+    // R11-30 (RC05): the message and aria-invalid clear as soon as a valid reason is typed, never at the next submit
+    const r = dlg.querySelector<HTMLInputElement>('input[data-opf=reason]')!;
+    r.value = 'the incident in payments'; r.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    expect(dlg.textContent, 'no stale message').not.toContain('Say why it is frozen');
+    expect(r.getAttribute('aria-invalid'), 'no stale aria-invalid').toBeNull();
+    expect(r.closest('.fld')!.classList.contains('wide'), 'the reason keeps its full width beside a message').toBe(true);
   });
 
   it('clears ?op= once it opened its dialog, so the address is a one-time target (cold test 2, B4)', async () => {

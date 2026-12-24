@@ -63,6 +63,16 @@ export const shown = (why: string, f: { touched?: boolean; tried?: boolean }) =>
 // ('eu-stagingPayments Asia #1'); a form uses the value when the field is left empty
 export const valueOr = (typed: string, suggestion: string) => typed.trim() || suggestion;
 
+// R11-30 (RC05): a form that says its field messages once the person tried the action keeps only those its live input
+// still fails: the message and aria-invalid clear the moment the field holds, never at the next submit. prev: the messages
+// shown; live: the fields' result from the input as it is now; keep: keys the live check does not judge (a server's
+// refusal), kept until the next try. validation.detector.test.ts fails a component whose field messages live in a $state
+// map without passing through it.
+export function stillFailing(prev: Record<string, string>, live: Record<string, string>, keep: readonly string[] = []): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of Object.keys(prev)) if (keep.includes(k)) out[k] = prev[k]; else if (live[k]) out[k] = live[k];
+  return out;
+}
 // formResult (round 3 M3, RC05): the one result of a form, its required (and conditional) fields counted: a rule holds a
 // required field that is empty or a conditional one whose condition holds and whose value is empty.
 export const required = (field: string, value: unknown, what: string, when = true): Rule => [field, when && !String(value ?? '').trim(), `Give ${what}.`];
