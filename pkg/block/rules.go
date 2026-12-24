@@ -1,10 +1,17 @@
 package block
 
+import "github.com/trianalab/pacto/v5/pkg/refusal"
+
 // The rules every surface states once, in the same words: pacto block
 // --help, the MCP tool descriptions, prompts and instructions, and the
 // agent context (cold test r2 C13). A surface reuses the constant; it never
 // writes its own version of a rule.
 const (
+	// RuleFieldOwners is who sets which field: each level what it owns
+	// (unified audit R9-26, RC80). The ExtensionOwnerMismatch next step
+	// states the same refusal.FieldOwnersRule.
+	RuleFieldOwners = refusal.FieldOwnersRule
+
 	// RuleImpact is when to call pacto_impact.
 	RuleImpact = "pacto_block_plan answers who a change affects with the plan (impact, or detail.impact on a service edit), so no pacto_impact call follows a plan. " +
 		"After pacto_edit on a local folder, call pacto_impact on the edit before you publish it."

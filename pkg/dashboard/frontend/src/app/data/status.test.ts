@@ -87,13 +87,9 @@ it('no new raw read derives a revision\'s state outside the resolver', () => {
 });
 
 // R9-04 (RC06): the shell's views read these words here, never infer them (facts.allow.shell.ts is empty)
-import { knownTone, rungWaitSaid, previewSaid, fieldState, cannotSignWhy } from './status.ts';
+import { knownTone, previewSaid, fieldState, cannotSignWhy } from './status.ts';
 it('says a rung, a preview, a field and a signing in one set of words', () => {
   expect([knownTone(true), knownTone(false), knownTone(null)]).toEqual(['ok', 'unknown', 'unknown']);
-  expect(rungWaitSaid({ held: true, unknown: false, wait: '1.3.0', env: 'prod' })).toBe(' · 1.3.0 waits for a person to decide');
-  expect(rungWaitSaid({ held: true, unknown: false, wait: '', env: 'prod' }, { prod: 'a restore' })).toBe(' · a restore waits for a person to decide');
-  expect(rungWaitSaid({ held: false, unknown: true, wait: '', env: 'prod' })).toBe(' · whether a change waits is unknown');
-  expect(rungWaitSaid({ held: false, unknown: false, wait: '', env: 'prod' })).toBe('');
   expect([previewSaid({ ready: null }), previewSaid({ ready: true }), previewSaid({ ready: false }), previewSaid({ ready: true, phase: { word: 'publishing' } })]).toEqual(['state unknown', 'ready', 'starting', 'publishing']);
   expect([fieldState(true).word, fieldState(false).word]).toEqual(['proposed', 'kept unknown']);
   expect([cannotSignWhy({ mode: 'fresh-login', reason: 'x' }), cannotSignWhy({ mode: 'token', reason: 'no key' }), cannotSignWhy(null)]).toEqual(['', 'no key', '']);

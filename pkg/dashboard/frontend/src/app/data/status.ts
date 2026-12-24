@@ -61,13 +61,7 @@ export const pactoStageSaid = (s: { verified?: boolean; version?: string }) => {
 
 // (R9-04, RC06) the state words the shell's views used to infer in place, read here once:
 // knownTone: something Pacto read (ok) or could not read (unknown); one rule for a chip, a station and a field
-export const knownTone = (read?: boolean | null): 'ok' | 'unknown' => (read ? 'ok' : 'unknown');
-// rungWaitSaid: what waits for a person on one ladder rung, in the words every ladder says ('' when nothing waits);
-// wait: the decision the rung names, waits: what waits there when the Stage names no version (a restore)
-export function rungWaitSaid(r: { held: boolean; unknown: boolean; wait: string; env: string }, waits: Readonly<Record<string, string>> = {}): string {
-  if (r.held) return ` · ${r.wait ? `${r.wait} waits` : waits[r.env] ? `${waits[r.env]} waits` : 'a change waits'} for a person to decide`;
-  return r.unknown ? ' · whether a change waits is unknown' : '';
-}
+export const knownTone = (read?: unknown): 'ok' | 'unknown' => (read ? 'ok' : 'unknown');
 // previewSaid: a temporary environment's state as its button reads it: its phase's word, else ready or starting, or
 // unknown when Pacto has not read it (ready null)
 export const previewSaid = (p: { ready?: boolean | null; phase?: { word?: string } | null }): string => (p.ready === null ? 'state unknown' : p.phase?.word ?? (p.ready ? 'ready' : 'starting'));
@@ -101,4 +95,3 @@ export const stageState = (rs: readonly StageFacts[]): 'unknown' | 'attention' |
 export const stageWaits = (rs: readonly StageFacts[]): string => rs.find((r) => r.held && r.wait)?.wait ?? '';
 // stageWaitsOn: a change waits at this Stage for a person to decide
 export const stageWaitsOn = (r: StageFacts): boolean => !!r.held;
-export const readState = (x: unknown): 'ok' | 'unknown' => (x ? 'ok' : 'unknown');

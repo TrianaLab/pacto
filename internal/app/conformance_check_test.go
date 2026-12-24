@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -75,7 +76,7 @@ func TestUnpinnedRefExitCodes(t *testing.T) {
 	path := filepath.Join(conformanceDir, "conformance", "unpinned")
 	platform, err := conformanceService().Validate(t.Context(), ValidateOptions{Path: path, Profile: block.ProfilePlatform})
 	if err != nil || platform.Valid || len(platform.Errors) != 1 || platform.Errors[0].Code != string(refusal.OfferingRefNotPinned) ||
-		!strings.HasSuffix(platform.Errors[0].Message, "Next: pacto lock") || !strings.Contains(platform.Next, "pacto validate --profile platform") {
+		!strings.HasSuffix(platform.Errors[0].Message, "pacto lock pins every reference") || !strings.Contains(platform.Next, "pacto validate --profile platform") {
 		t.Fatalf("%+v %v", platform, err)
 	}
 	for profile, unread := range map[string]bool{"": true, "hardened": false} {
@@ -84,7 +85,7 @@ func TestUnpinnedRefExitCodes(t *testing.T) {
 			t.Fatalf("%q: %+v %v", profile, res, err)
 		}
 		i := slices.IndexFunc(res.Warnings, func(w contract.ValidationWarning) bool { return w.Code == string(refusal.OfferingRefNotPinned) })
-		if i < 0 || strings.Contains(res.Warnings[i].Message, "profile not read") != unread || !strings.HasSuffix(res.Warnings[i].Message, "Next: pacto lock") {
+		if i < 0 || strings.Contains(res.Warnings[i].Message, "profile not read") != unread || !strings.HasSuffix(res.Warnings[i].Message, "pacto lock pins every reference") {
 			t.Fatalf("%q: %+v", profile, res.Warnings)
 		}
 	}
@@ -327,5 +328,56 @@ func TestCheckAcceptsSecretReference(t *testing.T) {
 	res, err := svc.Validate(t.Context(), ValidateOptions{Path: writeTree(t, "orders", tree("{secretKeyRef: {name: pg-prod}}"))})
 	if err != nil || res.Valid {
 		t.Fatalf("err=%v errors=%+v", err, res.Errors)
+	}
+}
+
+// TestEmptyValuesJudgedAsBlockCheckJudgesThem: values {} on a configuration
+// bound to an offering is ParameterRequired for each required parameter in
+// pacto validate (and the plan, which validates the edited contract) exactly
+// as block.Check refuses the same values: one validator, one verdict
+// (unified audit R9-15).
+func TestEmptyValuesJudgedAsBlockCheckJudgesThem(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{"pacto.yaml", "schema.json"} {
+		data, err := os.ReadFile(filepath.Join(conformanceDir, "conformance", "pg", f))
+		if err == nil {
+			err = os.MkdirAll(filepath.Join(dir, "pg"), 0o755)
+		}
+		if err == nil {
+			err = os.WriteFile(filepath.Join(dir, "pg", f), data, 0o644)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "orders"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "orders", "pacto.yaml"), []byte("pactoVersion: \"2.5\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n"+
+		"  - {name: database, ref: ../pg, required: false, values: {}}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := NewService(&testutil.MockBundleStore{}, nil).Validate(t.Context(), ValidateOptions{Path: filepath.Join(dir, "orders")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var validated []string
+	for _, e := range res.Errors {
+		validated = append(validated, e.Code+" "+strings.TrimPrefix(e.Path, "configurations[database]."))
+	}
+	schema, err := os.ReadFile(filepath.Join(dir, "pg", "schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(schema, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var checked []string
+	for _, r := range block.Check(t.Context(), block.Input{Block: block.Block{Kind: block.KindOffering, Name: "postgresql", Params: doc}, Values: map[string]any{}}) {
+		checked = append(checked, string(r.Code)+" "+r.Path)
+	}
+	if len(checked) == 0 || !slices.Equal(validated, checked) {
+		t.Fatalf("validate %v, block check %v", validated, checked)
 	}
 }

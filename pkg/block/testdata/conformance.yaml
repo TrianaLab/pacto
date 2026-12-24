@@ -96,6 +96,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: ParameterRequired
+  - name: required parameter missing from empty values
+    kinds: [service, offering]
+    fixture: required-empty
+    input: "values {}: every parameter the offering requires is left out"
+    form: ParameterRequired
+    mcp: ParameterRequired
+    check: ParameterRequired
+    plan: ParameterRequired
+    admission: n/a
+    after_apply: n/a
+    kind: ParameterRequired
   - name: host not allowed
     kinds: [service, offering]
     fixture: host

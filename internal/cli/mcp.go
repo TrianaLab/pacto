@@ -349,11 +349,8 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps, f *pactomcp.FleetMo
 	base.Signing.FulcioURL, base.Signing.RekorURL = signing.PublicFulcio, signing.PublicRekor
 	// The same root pacto block plan --trusted-root verifies imports with.
 	base.Signing.TrustedRoot, _ = cmd.Flags().GetString("trusted-root")
-	// An agent's own key names no person, so it signs drafts only, recorded
-	// in no transparency log (a local key, as pacto block starter's).
-	if base.Signing.Key, _ = cmd.Flags().GetString("sign-key"); base.Signing.Key != "" {
-		base.Signing.RekorURL = ""
-	}
+	base.Signing.Key, _ = cmd.Flags().GetString("sign-key")
+	base.KeyTransparency(false)
 	accept := app.AcceptOptions{Trust: publisherTrust(cmd, fleetDeps(), ""), Getenv: os.Getenv, Agent: true}
 	accept.Signing = base.Signing
 	registry, _ := cmd.Flags().GetString("registry")

@@ -381,3 +381,28 @@ func TestBlockListNamesPendingDrafts(t *testing.T) {
 		t.Fatalf("%v %q", err, out)
 	}
 }
+
+// TestBlockDraftHeldForAPerson: an agent's publish (--draft, a key) of a plan
+// only a person publishes writes no tag: the kernel holds it, the CLI keeps
+// it pending exactly as pacto_block_publish does, and the next step is the
+// person's accept command, never the refused command again (unified audit
+// R9-14). The person's accept command then publishes it.
+func TestBlockDraftHeldForAPerson(t *testing.T) {
+	noKube(t)
+	t.Setenv("PACTO_AGENT", "")
+	reg, s := draftsRegistry(t, nil)
+	w := &blockWorld{needsPerson: true, keyOnly: true}
+	out, _, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--draft", "--on-behalf-of", "ana", "--registry", reg)
+	ds, lerr := s.List(t.Context())
+	expect(t, err == nil && lerr == nil && len(ds) == 1 && w.published.Name == "", "a held plan reached its planner: %v %v %+v %+v", err, lerr, ds, w.published)
+	accept := blockdraft.AcceptCommand(reg, ds[0])
+	expect(t, strings.HasPrefix(out, "held for a person: nothing is published") && strings.Contains(out, "  Next: a person runs "+accept+"\n") &&
+		!strings.Contains(out, refusal.PersonPublishCommand), "%q", out)
+	js, _, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--draft", "--on-behalf-of", "ana", "--registry", reg, "-o", "json")
+	expect(t, err == nil && strings.Contains(js, `"needsPerson": [`) && strings.Contains(js, `"written": true`), "%v %s", err, js)
+
+	// the next step: the person runs the accept command, which publishes
+	w.keyOnly = false
+	out, _, err = w.run(t, strings.Fields(strings.TrimPrefix(accept, "pacto block "))...)
+	expect(t, err == nil && out == "published oci://r/acme/pg:1.0.0@sha256:d\n", "%v %q", err, out)
+}

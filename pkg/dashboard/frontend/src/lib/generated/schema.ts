@@ -2618,6 +2618,7 @@ export interface components {
             required?: boolean;
             tier?: string;
             type?: string;
+            when?: string;
         };
         "Block.GVK": {
             group?: string;
@@ -2700,6 +2701,7 @@ export interface components {
             agent?: string;
             code: string;
             command?: string;
+            mcp?: string;
             message: string;
             next?: string;
             path?: string;

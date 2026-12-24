@@ -31,6 +31,7 @@ var conformancePaths = map[string][]string{
 	"contract field per environment":                           {"environments[production].values.engine"},
 	"sensitive value inline":                                   {"values.password"},
 	"required parameter missing":                               {"values.region"},
+	"required parameter missing from empty values":             {"values.region"},
 	"offering not accepted":                                    {"offerings[postgresql]"},
 	"offering acceptance unknown":                              {"offerings[postgresql]"},
 	"public route without TLS":                                 {"values.tls"},

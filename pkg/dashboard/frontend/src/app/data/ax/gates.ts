@@ -49,3 +49,15 @@ export const holdSaid = (h: StepHold, env: string, frozenWord: (why: string) => 
   h.kind === 'paused' ? `Paused: ${h.why}. Nothing applies here until Pacto reads the Stage again; no person decides it.`
   : h.kind === 'frozen' ? `${h.why ? frozenWord(h.why).replace(/^frozen/i, 'Frozen').replace(/[.\s]+$/, '') : 'Frozen'}. Nothing promotes into ${env} until a person unfreezes it.`
   : '';
+
+// What holds one environment row of a service (R9-03, RC10): a freeze, a failed change or a change waiting for a person's
+// decision, three states that never read as one another. A frozen row reads frozen, never "a change waits for a person to
+// decide": nothing waits for a decision there, and the To do lists none. rowHoldSaid is the one phrase every surface (the
+// service's ladder, the isometric Stage label) says it in: '' when nothing holds the row.
+export type RowHold = { hold?: 'frozen' | 'failed' | 'decision' | ''; holdWhy?: string; wait?: string; held?: boolean; unknown?: boolean };
+export function rowHoldSaid(r: RowHold, waits = ''): string {
+  if (r.hold === 'frozen') return `${r.holdWhy ? r.holdWhy.replace(/^frozen/i, 'Frozen') : 'Frozen'}; nothing promotes here until a person unfreezes it`;
+  if (r.hold === 'failed') return 'its last change failed; nothing promotes here until it is fixed or rolled back';
+  if (r.hold === 'decision' || (r.held && !r.hold)) return `${r.wait ? `${r.wait} waits` : waits ? `${waits} waits` : 'a change waits'} for a person to decide`;
+  return r.unknown ? 'whether a change waits is unknown' : '';
+}

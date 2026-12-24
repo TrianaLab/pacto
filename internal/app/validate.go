@@ -328,7 +328,11 @@ func blockInput(c *contract.Contract, cfg contract.Configuration, name string, d
 				Message: "environment " + env.Name + " replaces the values of configuration " + cfg.Name + " whole, and an environment changes only tunable fields"})
 		}
 	}
-	return in, files, len(cfg.Values) > 0 || len(in.Environments) > 0 || everyEnv
+	// An empty values ({}) is judged like any other (an optional
+	// configuration nothing sets is not): a required parameter
+	// it leaves out is ParameterRequired here as in pacto block check, plan
+	// and pacto_block_check, all one block.Check (unified audit R9-15).
+	return in, files, cfg.Values != nil || len(in.Environments) > 0 || everyEnv
 }
 
 // blockError is block.Check's refusal r of configuration cfgName (offering

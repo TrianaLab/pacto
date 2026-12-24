@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -1546,5 +1547,23 @@ func TestCorrectedCallNamesEveryField(t *testing.T) {
 		*refusal.New(refusal.ParameterRequired, "pacto_block_plan", "z"))
 	if r.MCP != `pacto_block_plan {"edit":{"region":"<region>"},"kind":"offering","values":{"size":"<values.size>"}}` || !strings.HasSuffix(r.Message, "; also values.size") {
 		t.Fatalf("%s | %s", r.MCP, r.Message)
+	}
+}
+
+// TestFieldOwnersRuleOnEveryAgentSurface (unified audit R9-26, RC80): the
+// one field-owner rule is in pacto_block_plan's tools/list description, the
+// offering task's caveat pacto_capabilities lists and the catalog's
+// ExtensionOwnerMismatch next step, word for word.
+func TestFieldOwnersRuleOnEveryAgentSurface(t *testing.T) {
+	tools := listTools(t, mustNew("test", Authoring{}, composedModes(t, true)))
+	if p := tools["pacto_block_plan"]; p == nil || !strings.Contains(p.Description, block.RuleFieldOwners) {
+		t.Fatal("pacto_block_plan does not state the field-owner rule")
+	}
+	i := slices.IndexFunc(block.Tasks(), func(tk block.Task) bool { return strings.Contains(tk.CLI, "adapterValues.") })
+	if i < 0 || !strings.Contains(block.Tasks()[i].CaveatFor(true), "platform-") || !strings.Contains(block.Tasks()[i].CaveatFor(false), "platform-owned") {
+		t.Fatal("the offering values task does not say who owns its fields")
+	}
+	if e, _ := refusal.Lookup(refusal.ExtensionOwnerMismatch); !strings.Contains(e.MCP, block.RuleFieldOwners) {
+		t.Fatalf("%+v", e)
 	}
 }

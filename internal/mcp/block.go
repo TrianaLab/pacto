@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"strconv"
@@ -444,7 +445,7 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"Example over the starter catalog (each <offering> ref is the ref pacto_block_list answers; " +
 			"ask the person for storageLocation and hosts): a database, a nightly backup on it and a route through the shared gateway edge-gateway is edit " +
 			block.ServiceEditNoTLSExample + ". " + block.RuleExampleTiers + " " + block.RuleSharedTLS + " " +
-			block.RuleBackup + " " + block.RuleAttach + " " + block.RuleGateway + " " +
+			block.RuleBackup + " " + block.RuleAttach + " " + block.RuleGateway + " " + block.RuleFieldOwners + " " +
 			"For infrastructure from an offering, follow the pacto_create_infrastructure prompt. " + block.RuleImpact + draftsNote(b),
 		InputSchema: inputSchema(map[string]property{
 			"kind":         {Type: "string", Description: "The block's kind, one of: " + kindsDoc(b)},
@@ -944,6 +945,7 @@ func blockCheck(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode,
 		return nil, nil, err
 	}
 	refused, notes := bm.Kernel.CheckValues(ctx, ref, a.Values, a.Environments)
+	notes = block.ForMCP(notes)
 	if len(refused) > 0 {
 		return refusalResult(&refused[0], map[string]any{"refusals": refused, "notes": notes}), nil, nil
 	}
@@ -968,6 +970,7 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	}
 	p, err := b.Kernel.PlanChange(ctx, c)
 	view := blockPlanView{BlockPlanDoc: app.BlockPlanView(p, app.BlockCallerOf(ctx).Seen)}
+	view.Notes = block.ForMCP(view.Notes) // MCP forms on an MCP call (unified audit R9-32)
 	if err != nil {
 		view.Next = nil // a refused plan's next step is its refusal's
 	}
@@ -1265,6 +1268,11 @@ func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 		return nil, nil, err
 	}
 	ref, err := b.Kernel.Publish(ctx, p, approval)
+	if held := (*block.HeldForPerson)(nil); errors.As(err, &held) {
+		// the fresh plan needs a person the stored one did not name: held as the CLI holds it (R9-14)
+		r, err := b.heldAnswer(ctx, req, held.Plan, false)
+		return r, nil, err
+	}
 	if r, ok := unsignedAgent(err, p); ok {
 		// The person publishes the plan this answer carries (flow audit B14).
 		doc := app.BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: p.Change, IntentDigest: p.IntentDigest}
