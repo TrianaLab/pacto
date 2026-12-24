@@ -35,7 +35,8 @@ export function patchDoc(doc: Doc, base: Doc, next: Doc): Doc {
     for (const [name, nx] of n) {
       const bx = b.get(name);
       const at = items.findIndex((x) => slug(x.name) === name);
-      if (at < 0) { if (!bx || !same(bx, nx)) items.push(Object.fromEntries(Object.entries(nx).map(([f, v]) => [f, back(f, v)]))); continue; }
+      // a ladder the document lacks (read from Stages) that the edit wrote: its environments' upstreams are its path now
+      if (at < 0) { if (!bx || !same(bx, nx)) { items.push(Object.fromEntries(Object.entries(nx).map(([f, v]) => [f, back(f, v)]))); if (k === 'ladders') for (const e of list(nx.path)) reordered.add(String(e)); } continue; }
       const it: Item = { ...items[at] };
       for (const f of new Set([...Object.keys(bx ?? {}), ...Object.keys(nx)])) {
         if (f === 'name' || same(bx?.[f], nx[f])) continue;

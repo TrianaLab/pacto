@@ -85,4 +85,7 @@ it('a ladder written brings the environments it steps through that the document 
   const next = { ...base, ladders: [{ name: 'dev-staging-prod', path: ['staging', 'dev', 'prod'] }] };
   const out = patchDoc({ name: 'platform-map', environments: [{ name: 'staging' }, { name: 'prod' }] }, base, next) as { environments: { name: string }[] };
   expect(out.environments.map((e) => e.name)).toEqual(['staging', 'prod', 'dev']);
+  // the published upstreams of an environment on that ladder would contradict its new order
+  const up = patchDoc({ environments: [{ name: 'staging' }, { name: 'prod', upstreams: ['test', 'staging'] }] }, base, next) as { environments: Record<string, unknown>[] };
+  expect(up.environments.find((e) => e.name === 'prod')).not.toHaveProperty('upstreams');
 });
