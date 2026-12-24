@@ -5,8 +5,8 @@
 // or a member (joined or pending approval) or one Pacto found and nobody joined yet. A silent source is always named.
 import { clusterRows, type ClusterRow } from './api/sources.ts';
 import { srcModel, type SrcData, type SrcInst, type SrcKind } from './api/ops.ts';
+import type { Figure } from './facts.ts';
 
-export type Figure<T> = { rows: T[]; total: number; unit: string; scope: 'fleet' | 'object' | 'view' | 'person' };
 
 // sourceFigs: every source instance Pacto reads, how many answer and the names of the ones that did not. affects: what
 // the silent ones read (each kind's words), so Home says what may be missing.

@@ -4,6 +4,14 @@
 import { pendingOf, pendingAll, pendingSaid, type Pending } from './write.ts';
 import { read as readDraft, type DraftRec } from './draftStore.ts';
 export { complianceTally, tallySaid, type Tally } from './verdict.ts';
+// ── a count (RC12, round 9 M-S3) ── the one shape every count selector answers: the rows a surface draws with their
+// total (the server's when the list pages at the 10k-service scale), what one row is (unit) and whose rows they are
+// (scope). Every heading, chip, badge, tab and to-do sum reads total from the same selector that gives the rows it opens,
+// so a heading never counts one predicate and its list another (data/sources.ts is the model; data/figures.ts registers
+// the figure). Conventions every lane follows: one exported selector per fact over one server read (data/core.ts
+// cached, memoized per revision); aggregates computed server-side; a lane adds its selectors under data/<lane>/ and
+// registers them (FACT/FACTS, discovered by data/factRegistry.ts); facts.arch.test.ts fails a view that counts or infers.
+export type Figure<T> = { rows: T[]; total: number; unit: string; scope: 'fleet' | 'object' | 'view' | 'person' };
 // ── owner (RC56) ── the one key a team name reads as, so a Showing chip, an owner line and the palette name one team alike
 export { teamKey } from './api/identity.ts';
 // ── permission (RC02) ── one answer per person, object and operation, for every write and Stage operation
