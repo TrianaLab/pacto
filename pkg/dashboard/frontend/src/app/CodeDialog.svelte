@@ -15,7 +15,7 @@
   // openCode: a page with an Audit log section names it and its agent line under the code
   const aud = document.querySelector<HTMLElement>('.aud-mini[data-aud-cmd]');
   // R9-27 (RC22): the dialog is named after the page it opens on (Path to production), never a read's key (delivery)
-  const named = document.querySelector<HTMLElement>('#main h1, main h1, .page h1')?.textContent?.trim() || code.title;
+  const named = document.querySelector<HTMLElement>('#main h1, main h1, .page h1')?.textContent?.trim() || untrack(() => code.title);
   function download(which: number | 'all') {
     const [name, text] = which === 'all'
       ? [`${code.title.replace(/\W+/g, '-')}-bundle.yaml`, `# kustomization.yaml\napiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n${code.files.map((x) => `  - ${x.name}`).join('\n')}\n` + code.files.map((x) => `---\n# ${x.name}\n${x.text}`).join('\n')]
