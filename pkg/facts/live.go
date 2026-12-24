@@ -453,7 +453,7 @@ func todoReview(in Input, s Scope) ([]string, bool, error) {
 		return rows, true, nil
 	}
 	// the repositories of the services in scope (todo.repositories' rows) that have a contract and no CI run
-	noCI, err := in.Q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindRepository}, NoCI: true})
+	noCI, err := entityKeys(in.Q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindRepository}, NoCI: true})
 	if err != nil {
 		return nil, false, err
 	}

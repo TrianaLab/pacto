@@ -13,7 +13,9 @@ package facts
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -21,6 +23,14 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
+)
+
+// The fleet reads a fact makes, one variable each so a test can make the n-th
+// read fail (every error path of a key is then run, seams_test.go).
+var (
+	entityKeys     = (*fleet.Query).EntityKeys
+	attentionItems = (*fleet.Query).AttentionItems
+	fleetMap       = (*fleet.Query).Map
 )
 
 // Scope narrows a fact. Team is one or more canonical owner keys
@@ -156,13 +166,7 @@ var defs = map[string]Def{
 
 // Keys is every key, sorted.
 func Keys() []string {
-	return slices.Sorted(func(yield func(string) bool) {
-		for k := range defs {
-			if !yield(k) {
-				return
-			}
-		}
-	})
+	return slices.Sorted(maps.Keys(defs))
 }
 
 // Lookup is key's definition.
@@ -196,6 +200,11 @@ func Compute(in Input, key string, s Scope) (Fact, error) {
 	}
 	compute := func() any {
 		rows, value, known, err := d.rows(in, s)
+		// an object or a filter the fleet refuses (an offering that is no slug) is the caller's request, never a fault
+		var iq *fleet.InvalidQueryError
+		if errors.As(err, &iq) {
+			err = &Error{iq.Error()}
+		}
 		if err != nil {
 			return answer{err: err}
 		}
@@ -277,7 +286,7 @@ func inScope(q *fleet.Query, s Scope, declaration string) ([]string, error) {
 }
 
 func inScope0(q *fleet.Query, s Scope, declaration string) ([]string, error) {
-	svcs, err := q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Audience: audience(s), BusinessDomain: s.Domain,
+	svcs, err := entityKeys(q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Audience: audience(s), BusinessDomain: s.Domain,
 		Cluster: s.Cluster, Template: fleet.TemplateExclude, Declaration: declaration})
 	if err == nil && s.Service != "" {
 		snap := q.SnapshotForSerialization()
@@ -290,7 +299,7 @@ func inScope0(q *fleet.Query, s Scope, declaration string) ([]string, error) {
 		return svcs, err
 	}
 	// a service is in an environment when one of its targets runs there
-	targets, err := q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindTarget}, Environment: s.Env})
+	targets, err := entityKeys(q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindTarget}, Environment: s.Env})
 	if err != nil {
 		return nil, err
 	}
@@ -336,7 +345,7 @@ func servicesAll(q *fleet.Query, s Scope) ([]string, error) {
 // servicesExternal is the outside systems the services in scope call; over
 // the fleet, every one Pacto knows.
 func servicesExternal(q *fleet.Query, s Scope) ([]string, error) {
-	all, err := q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindExternal}})
+	all, err := entityKeys(q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindExternal}})
 	if err != nil || s == (Scope{}) {
 		return all, err
 	}
@@ -366,7 +375,7 @@ func findings(q *fleet.Query, s Scope) ([]fleet.AttentionItem, error) {
 }
 
 func findingsOf0(q *fleet.Query, s Scope) ([]fleet.AttentionItem, error) {
-	items, err := q.AttentionItems(fleet.AttentionFilter{Audience: audience(s), BusinessDomain: s.Domain})
+	items, err := attentionItems(q, fleet.AttentionFilter{Audience: audience(s), BusinessDomain: s.Domain})
 	if err != nil || (s.Env == "" && s.Cluster == "" && s.Service == "") {
 		return items, err
 	}
@@ -447,17 +456,16 @@ func worstIs(sev string) func(*fleet.Query, Scope) ([]string, error) {
 // servicesProblem is the services in scope whose worst open finding is an
 // error or a warning: services.error plus services.warning, each once.
 func servicesProblem(q *fleet.Query, s Scope) ([]string, error) {
-	e, err := worstIs("error")(q, s)
-	if err != nil {
-		return nil, err
-	}
-	w, err := worstIs("warning")(q, s)
-	if err != nil {
-		return nil, err
-	}
-	out := slices.Concat(e, w)
-	slices.Sort(out)
-	return out, nil
+	marks, err := marksOf(q, s)
+	return slices.Sorted(maps.Keys(marks)), err
+}
+
+// marksOf is each service in scope marked by its worst open finding
+// ([fleet.WorstSeverity]): services.error, services.warning and
+// services.problem count from it alike.
+func marksOf(q *fleet.Query, s Scope) (map[string]string, error) {
+	items, err := findings(q, s)
+	return fleet.WorstSeverity(items), err
 }
 
 // servicesByEnv is the services running in the scope's environment, each once.
@@ -510,7 +518,7 @@ func security(which int) func(Input, Scope) ([]string, *float64, bool, error) {
 }
 
 func repositoriesAll(q *fleet.Query, _ Scope) ([]string, error) {
-	return q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindRepository}})
+	return entityKeys(q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindRepository}})
 }
 
 // repositoriesInScope is the repositories the services in scope are built
@@ -547,7 +555,7 @@ func clustersAll(q *fleet.Query, _ Scope) ([]string, error) {
 // map has none (no observable service, no judged contract).
 func percent(of func(*fleet.FleetMap) *int) func(Input, Scope) ([]string, *float64, bool, error) {
 	return func(in Input, s Scope) ([]string, *float64, bool, error) {
-		m, err := in.Q.Map(fleet.MapQuery{GroupBy: fleet.MapGroupByDomain, Audience: audience(s)})
+		m, err := fleetMap(in.Q, fleet.MapQuery{GroupBy: fleet.MapGroupByDomain, Audience: audience(s)})
 		if err != nil {
 			return nil, nil, false, err
 		}

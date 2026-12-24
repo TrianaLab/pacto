@@ -63,7 +63,8 @@ export const ownPage = (d: Pick<Draft, 'kind' | 'name'> & { origin?: string }) =
 export const draftHref = (d: Pick<Draft, 'kind' | 'name'> & { origin?: string }) => ownPage(d) || OWNER[d.kind] || '#/build';
 // the draft kinds a page with no object of its own lists (Settings, Data sources), from OWNER
 // BUILD_DRAFTS: the served drafts scope of Build's list, every kind but those another page lists (pkg/facts draftIn)
-export const BUILD_DRAFTS = '!' + [...Object.keys(PAGE).filter((k) => !draftHref({ kind: k, name: 'x' }).startsWith('#/build')), ...Object.keys(OWNER)].join(',');
+const BUILD_HOME = draftHref({ kind: '', name: '' });
+export const BUILD_DRAFTS = '!' + [...Object.keys(PAGE).filter((k) => !draftHref({ kind: k, name: 'x' }).startsWith(BUILD_HOME)), ...Object.keys(OWNER)].join(',');
 export const draftKindsAt = (page: string) => Object.keys(OWNER).filter((k) => OWNER[k].split('?')[0] === page);
 const hrefOf = draftHref;
 

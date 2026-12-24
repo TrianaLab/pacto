@@ -66,6 +66,11 @@ func serviceVersions(q *fleet.Query, s Scope) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return versionsOf(q, sv), nil
+}
+
+// versionsOf is sv's published versions, newest first.
+func versionsOf(q *fleet.Query, sv *fleet.ServiceRecord) []string {
 	snap := q.SnapshotForSerialization()
 	var revs []*fleet.ContractRevision
 	for _, k := range sv.Revisions {
@@ -73,14 +78,9 @@ func serviceVersions(q *fleet.Query, s Scope) ([]string, error) {
 			revs = append(revs, r)
 		}
 	}
-	slices.SortFunc(revs, func(a, b *fleet.ContractRevision) int {
-		if fleet.LessRevisionChrono(a, b) {
-			return 1
-		}
-		if fleet.LessRevisionChrono(b, a) {
-			return -1
-		}
-		return 0
+	// newest first: b before a when a is older
+	slices.SortStableFunc(revs, func(a, b *fleet.ContractRevision) int {
+		return b2i(fleet.LessRevisionChrono(a, b)) - b2i(fleet.LessRevisionChrono(b, a))
 	})
 	var rows []string
 	seen := map[string]bool{}
@@ -90,7 +90,7 @@ func serviceVersions(q *fleet.Query, s Scope) ([]string, error) {
 			rows = append(rows, r.Version)
 		}
 	}
-	return rows, nil
+	return rows
 }
 
 func init() {
@@ -181,10 +181,7 @@ func versionStates(in Input, s Scope) ([]string, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	published, err := serviceVersions(in.Q, s)
-	if err != nil {
-		return nil, false, err
-	}
+	published := versionsOf(in.Q, sv)
 	envs := runningEnvs(in, sv)
 	all := slices.Clone(published)
 	for v := range envs {
@@ -243,4 +240,12 @@ func runningEnvs(in Input, sv *fleet.ServiceRecord) map[string][]string {
 		}
 	}
 	return envs
+}
+
+// b2i is 1 for true and 0 for false.
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }

@@ -315,22 +315,14 @@ func groupsByAttention(team bool) func(*fleet.Query, Scope) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		errs, err := worstIs("error")(q, s)
+		marks, err := marksOf(q, s)
 		if err != nil {
 			return nil, err
 		}
-		warns, err := worstIs("warning")(q, s)
-		if err != nil {
-			return nil, err
-		}
-		e, w := set(errs), set(warns)
 		type g struct{ n, err, warn int }
 		groups, snap := map[string]*g{}, q.SnapshotForSerialization()
 		for _, k := range svcs {
-			sv := snap.Services[fleet.ServiceKey(k)]
-			if sv == nil {
-				continue
-			}
+			sv := snap.Services[fleet.ServiceKey(k)] // a key inScope answers is a snapshot service
 			name := sv.BusinessDomain
 			if team {
 				name = sv.Owner.Team
@@ -344,10 +336,10 @@ func groupsByAttention(team bool) func(*fleet.Query, Scope) ([]string, error) {
 				groups[name] = x
 			}
 			x.n++
-			if e[k] {
+			if marks[k] == "error" {
 				x.err++
 			}
-			if w[k] {
+			if marks[k] == "warning" {
 				x.warn++
 			}
 		}
@@ -371,11 +363,16 @@ func cveConsumers(q *fleet.Query, s Scope) ([]string, error) {
 	if err != nil {
 		return nil, &Error{err.Error()}
 	}
-	rows := make([]string, len(deps))
-	for i, k := range deps {
+	return strs(deps), nil
+}
+
+// strs is keys as strings.
+func strs[T ~string](keys []T) []string {
+	rows := make([]string, len(keys))
+	for i, k := range keys {
 		rows[i] = string(k)
 	}
-	return rows, nil
+	return rows
 }
 
 // sbomMissing is the services in scope whose current revision ships no SBOM:
@@ -424,13 +421,7 @@ func platformGates(in Input, _ Scope) ([]string, bool, error) {
 	}
 	var rows []string
 	for _, l := range pm.Ladders {
-		for _, step := range slices.Sorted(func(yield func(string) bool) {
-			for k := range l.Gates {
-				if !yield(k) {
-					return
-				}
-			}
-		}) {
+		for _, step := range slices.Sorted(maps.Keys(l.Gates)) {
 			for _, g := range l.Gates[step] {
 				rows = append(rows, l.Name+"/"+step+": "+g)
 			}

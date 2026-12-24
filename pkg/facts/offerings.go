@@ -39,7 +39,7 @@ func offeringFilter(s Scope) fleet.EntityFilter {
 func offeringsDeclared(q *fleet.Query, s Scope) ([]string, error) {
 	f := offeringFilter(s)
 	f.Declaration = fleet.DeclarationDeclared
-	return q.EntityKeys(f)
+	return entityKeys(q, f)
 }
 
 // offeringsRequestable is the declared offerings the reader may add to a
@@ -47,7 +47,7 @@ func offeringsDeclared(q *fleet.Query, s Scope) ([]string, error) {
 func offeringsRequestable(q *fleet.Query, s Scope) ([]string, error) {
 	f := offeringFilter(s)
 	f.Consumable = true
-	req, err := q.EntityKeys(f)
+	req, err := entityKeys(q, f)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +77,7 @@ func offeringsUnavailable(q *fleet.Query, s Scope) ([]string, error) {
 func offeringsFound(q *fleet.Query, s Scope) ([]string, error) {
 	f := offeringFilter(s)
 	f.Declaration = fleet.DeclarationInferred
-	keys, err := q.EntityKeys(f)
+	keys, err := entityKeys(q, f)
 	accepted := q.InferredAccepted()
 	return slices.DeleteFunc(keys, accepted), err
 }
@@ -85,16 +85,16 @@ func offeringsFound(q *fleet.Query, s Scope) ([]string, error) {
 // offeringConsumers is every service with a declared, resolved use of a
 // provider of the offering (object: its name), as its consumers list holds them.
 func offeringConsumers(q *fleet.Query, s Scope) ([]string, error) {
-	return q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Consumes: s.Object})
+	return entityKeys(q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Consumes: s.Object})
 }
 
 // goldenPaths is every declared golden path in view.
 func goldenPaths(q *fleet.Query, _ Scope) ([]string, error) {
-	return q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Template: fleet.TemplateOnly, Declaration: fleet.DeclarationDeclared})
+	return entityKeys(q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Template: fleet.TemplateOnly, Declaration: fleet.DeclarationDeclared})
 }
 
 // goldenServices is every service in view whose declared origin resolves to
 // the golden path named by object: the rows its page lists as created from it.
 func goldenServices(q *fleet.Query, s Scope) ([]string, error) {
-	return q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Template: fleet.TemplateExclude, CreatedFrom: string(fleet.NewServiceKey(s.Object))})
+	return entityKeys(q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Template: fleet.TemplateExclude, CreatedFrom: string(fleet.NewServiceKey(s.Object))})
 }
