@@ -20,7 +20,7 @@
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
   import { edLoad, edSave, edFrom, edGraph, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import type { ClusterLabels } from '../../data/builder/reads.ts';
-  import { servicesOn } from '../../data/facts.registry.ts';
+  import { servicesOn, listOf } from '../../data/facts.registry.ts';
   import { mapItems, mapCount, goneOf } from '../../data/builder/mapReview.ts';
   import { figAttrs } from '../../data/figures.ts';
 
@@ -86,9 +86,16 @@
   // says who the change reaches, never 'No other service is affected' for a gate every Stage on its ladder checks
   // a policy the draft edits, by the gate type its block draws (the platform map's blocks)
   const polTypes = $derived(new Set(Object.keys(d?.pol ?? {}).map((b) => (map?.blocks as Record<string, string> | undefined)?.[b] ?? b)));
-  const touched = $derived(map && G && d ? G.ladders.filter((l) => { const o = map.ladders.find((x) => x.id === l.id); return !o || JSON.stringify(o.path) !== JSON.stringify(l.path) || JSON.stringify(o.gates) !== JSON.stringify(l.gates) || Object.values(l.gates).flat().some((g) => !!d.pol?.[g.block ?? ''] || polTypes.has(g.type)); }) : []);
-  const held = $derived(servicesOn(touched));
-  const holds = $derived(touched.length ? `It applies to ${plural(held, 'service')} on the ${touched.map((l) => l.name).join(', ')} ${touched.length === 1 ? 'ladder' : 'ladders'}: each of their Stages checks it.` : '');
+  // R11-07 (RC46): a ladder whose path changed reaches every service on it; a gate on a step reaches only the services with
+  // a Stage in the environment the step moves into, the figure the gate's own panel says (GateDialog: "every promotion into
+  // prod of 14 services"), never the whole ladder's 27
+  const pathMoved = $derived(map && G ? G.ladders.filter((l) => { const o = map.ladders.find((x) => x.id === l.id); return !o || JSON.stringify(o.path) !== JSON.stringify(l.path); }) : []);
+  const steps = $derived(map && G && d ? G.ladders.filter((l) => !pathMoved.includes(l)).flatMap((l) => { const o = map.ladders.find((x) => x.id === l.id); return Object.entries(l.gates).filter(([st, gs]) => JSON.stringify(o?.gates[st] ?? []) !== JSON.stringify(gs) || gs.some((g) => !!d.pol?.[g.block ?? ''] || polTypes.has(g.type))).map(([st]) => st.split('>')[1]); }) : []);
+  const stepEnvs = $derived(G ? [...new Set(steps)].map((id) => G.rungs.find((r) => r.id === id)).filter((r): r is NonNullable<typeof r> => !!r) : []);
+  const stepHeld = $derived([...new Set(stepEnvs.flatMap((r) => r.svcs ?? []))]);
+  const held = $derived(servicesOn(pathMoved));
+  const holds = $derived(pathMoved.length ? `It applies to ${plural(held, 'service')} on the ${pathMoved.map((l) => l.name).join(', ')} ${pathMoved.length === 1 ? 'ladder' : 'ladders'}: each of their Stages checks it.`
+    : stepEnvs.length ? `It holds every promotion into ${stepEnvs.map((r) => r.name).join(', ')} of ${plural(listOf(stepHeld).total, 'service')}: each of their Stages checks it.` : '');
   // R6-10 (RC46): Discard is the one removal of a draft (data/facts removeDraft): 10 s Undo puts the draft back whole, and
   // a proposal of it that still waits is named
   const show = (x: EdDraft) => { if (draft && onedit) onedit(x); else own = x; };

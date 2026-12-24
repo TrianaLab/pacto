@@ -57,4 +57,23 @@ test.describe('unified audit round 11: builder drafts, the platform map and fill
     await view(page).locator('[data-cb-resume="payments-http-service"]').click();
     await expect(view(page).locator('[data-cb-offerback]')).toHaveCount(0);
   });
+
+  test('[UC-ENVIRONMENTS] edge: R11-07 one gate added is one change in the bar, the button and the drawer, and the drawer reaches the services the gate panel names', async ({ page }) => {
+    await open(page, '#/build/path?focus=new%3Agate');
+    await view(page).locator('[data-new-gate-step]').first().click();
+    const sel = page.locator('.mt-card select').first();
+    await sel.evaluate((e: HTMLSelectElement) => { e.selectedIndex = [...e.options].findIndex((o) => o.text === 'External check'); e.dispatchEvent(new Event('change', { bubbles: true })); });
+    await page.locator('.mt-card button', { hasText: /^Add a gate$/ }).first().click();
+    const held = (await page.locator('[data-gr-holds]').innerText()).match(/ of (\d+) service/)?.[1];
+    await page.locator('.mt-card input').last().fill('security-scan');
+    await page.locator('.mt-card button', { hasText: /^Add to draft$/ }).click();
+    const bar = page.locator('[data-bk-bar]');
+    await expect(bar).toHaveAttribute('data-bk-bar', '1');
+    await expect(bar.getByRole('button', { name: /Review and publish \(1\)/ })).toBeVisible();
+    await bar.getByRole('button', { name: /Review and publish/ }).click();
+    const drawer = page.locator('[data-cf-drawer]');
+    await expect(drawer).toContainText('adds the gate');
+    await expect(drawer).toContainText(`of ${held} service`);
+  });
 });
+
