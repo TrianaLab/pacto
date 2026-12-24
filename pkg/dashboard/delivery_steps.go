@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"net/http"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -88,6 +89,7 @@ type StepEvaluation struct {
 	Gates       []StepGateResult   `json:"gates"`
 	Counts      StepCounts         `json:"counts"`
 	Approvals   []StepApproval     `json:"approvals"`
+	Waits       string             `json:"waits,omitempty" doc:"What waits for a person's decision on this Stage: the version a held release brings, or the request and who asked (the restore asked by alice)"`
 	Approve     bool               `json:"approve" doc:"The caller is offered Approve now: a person's decision is asked, nothing holds the step and the caller's decision would count"`
 	Refusal     string             `json:"refusal,omitempty" doc:"Why Approve is not offered while a decision is asked (a refusal code)"`
 	Waves       *delivery.WavePlan `json:"waves,omitempty"`
@@ -172,8 +174,12 @@ func (s *Server) deliverySteps(ctx context.Context, in *stepsInput) (*stepsOutpu
 	s.namedGates(ctx, ladders)
 	paused, held := pausesOf(ctx, api, &out.Body.Listing, mine), heldByStage(ops)
 	access := f.access(mine)
-	opsOf := map[string][]*delivery.OperationObject{}
+	opsOf, heldOps := map[string][]*delivery.OperationObject{}, map[string][]*delivery.OperationObject{}
 	for i := range ops {
+		if ops[i].Status.Phase == delivery.PhaseHeld {
+			k := delivery.StageKey(ops[i].Metadata, ops[i].Spec.Stage)
+			heldOps[k] = append(heldOps[k], &ops[i])
+		}
 		if _, release := promotionVerbs[ops[i].Spec.Type]; release {
 			k := delivery.StageKey(ops[i].Metadata, ops[i].Spec.Stage)
 			opsOf[k] = append(opsOf[k], &ops[i])
@@ -212,6 +218,7 @@ func (s *Server) deliverySteps(ctx context.Context, in *stepsInput) (*stepsOutpu
 		ev := evaluateStep(stepIn{st: st, op: op, plan: plan, hold: stepHold(st, paused[k]), ladders: ladders, upstream: upstreamEnv(st, byKey), read: read})
 		ev.Counts = countStep(ev.Gates)
 		ev.Condition = stageState(*st, held, paused)
+		ev.Waits = waitsOf(ev, op, heldOps[k])
 		ev.State, ev.Next = stepState(ev, op != nil && op.Status.Phase == delivery.PhaseHeld)
 		if op != nil && op.Status.Phase == delivery.PhaseHeld && op.Status.Outcome == "" && op.Metadata.Cluster == "" {
 			it := inboxItem(*op)
@@ -572,7 +579,8 @@ func stepState(ev StepEvaluation, held bool) (string, string) {
 		case open && held:
 			return "waiting", ver + " waits for a person's decision at " + env + "."
 		}
-		return "waiting", "Another change waits for a person's decision at " + env + "; " + ver + " moves after it."
+		w := cmp.Or(ev.Waits, "another change")
+		return "waiting", strings.ToUpper(w[:1]) + w[1:] + " waits for a person's decision at " + env + "."
 	}
 	switch {
 	case (open || ev.Operation == "" && ev.Candidate != "") && ev.Counts.Fail > 0:
@@ -597,6 +605,24 @@ func stepState(ev StepEvaluation, held bool) (string, string) {
 		return "clear", "The next promotion into " + env + " waits for a person's approval."
 	}
 	return "clear", "The next promotion into " + env + " goes on its own once its gates pass."
+}
+
+// waitsOf names what waits for a person's decision on the step's Stage: the
+// candidate when the change judged is held, else the first held request by its
+// kind and who asked; "" when nothing is held.
+func waitsOf(ev StepEvaluation, op *delivery.OperationObject, held []*delivery.OperationObject) string {
+	if op != nil && op.Status.Phase == delivery.PhaseHeld {
+		return cmp.Or(ev.Candidate, "a change")
+	}
+	if len(held) == 0 {
+		return ""
+	}
+	o := held[0]
+	said := "the " + strings.ReplaceAll(path.Base(o.Spec.Type), "-", " ")
+	if o.Spec.Actor.User != "" {
+		said += " asked by " + o.Spec.Actor.User
+	}
+	return said
 }
 
 func whySaid(why string) string {

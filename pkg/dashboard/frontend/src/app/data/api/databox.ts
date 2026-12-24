@@ -500,10 +500,6 @@ export function statusLine(s: Pick<Store, 'status' | 'envs'>, order: readonly st
   const words = [...groups].map(([k, en]) => (k === '\0' ? `not in ${andList(en)} yet` : k === NO_REPORT ? `${NO_REPORT} from ${andList(en)}` : `${k} in ${andList(en)}`));
   return `${words.join(', ')}${nd ? ` (${arrivesWords(nd.arrives!, nd.added)})` : ''}`;
 }
-// cold test 15 M7: what waits in each environment for a person, named from the stores' records: a restore of a box asked
-// for there. The Stage's waiting line reads it when the Stage names no version that waits.
-export const waitsIn = (stores: readonly Store[] | null): Record<string, string> =>
-  Object.fromEntries((stores ?? []).flatMap((s) => (s.askedIn ?? []).map((e) => [e, `a restore of ${s.name}`] as const)));
 // The offerings the Data section lists (M11, cold test 3): each store's and everything attached to it. Uses lists the rest.
 // U08: the offerings among those a service claims that hold data, by the family rule storesOf reads, so the Data section
 // lists a claimed database the current revision names no configuration of, never "no database" beside it under Uses

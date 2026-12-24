@@ -1,7 +1,7 @@
 // The shell lane's entity-page facts (unified audit round 6, lane shell): each entity page's load, its data stores, history and
 // security reads, one selector per fact over the one server read, memoized there per revision (data/core.ts cached).
 export { readTeams, readClusters, readEnvironments } from '../api/fleet.ts';
-export { readDataBox, storesOf, boxHref, statusLine, backupFindings, type Store, dataOfferings, dataSummary, waitsIn, dataClaims, boxesOf, routesOf, attachmentsOf, gatewayFacts, prereqsFor, type GatewayFacts, type RouteFacts } from '../api/databox.ts';
+export { readDataBox, storesOf, boxHref, statusLine, backupFindings, type Store, dataOfferings, dataSummary, dataClaims, boxesOf, routesOf, attachmentsOf, gatewayFacts, prereqsFor, type GatewayFacts, type RouteFacts } from '../api/databox.ts';
 export { loadFocus, resolve, type Claim, loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster, type EntityModel, type Prov, type Security, evidenceOf, type ClusterModel, type ContractModel, type ContributedModel, type DomainModel, type DomSide, type ExternalModel, targetParts, declareHref, type InferredModel, type OwnerModel, type PersonModel, type ServiceModel, envCounts, useTone, callersOf, serviceNames, certWord, type TargetModel, type Win } from '../api/entity.ts';
 export { requestResultHref } from '../api/offerings.ts';
 export { compareOf, loadHistory, type HistoryRead, serviceVersions, type VerRow } from '../api/changes.ts';

@@ -16,6 +16,17 @@ export const readSteps = (svc: string): Promise<StepEvaluation[]> =>
 export const readStepOf = (ns: string, operation: string): Promise<StepEvaluation | null> =>
   cached(`dlv:steps:op:${ns}/${operation}`, () => api.deliverySteps({ namespace: ns, operation })).then((x) => x.steps?.[0] ?? null);
 
+// the Stage conditions that hold a step (the board's states said first): the step's next sentence is the hold's words
+const HELD = new Set(['paused', 'failed', 'frozen', 'autohold', 'waiting']);
+// stepKey: one Stage's key, the same for a step and a board row (cluster, namespace and name)
+export const stepKey = (x: { cluster?: string | null; namespace: string; stage: string }) => `${x.cluster ?? ''}|${x.namespace}/${x.stage}`;
+// the step of one Stage among a service's steps
+export const stepOfStage = (steps: readonly StepEvaluation[] | null | undefined, key: string): StepEvaluation | null => steps?.find((s) => stepKey(s) === key) ?? null;
+// stepHoldSaid: what holds one Stage, in the server's words (its step's next sentence); '' when nothing holds it
+export const stepHoldSaid = (s: StepEvaluation | null | undefined): string => (s && HELD.has(s.condition) ? s.next : '');
+// stepHeld: whether the Stage's condition holds its step (paused, failed, frozen, on auto-hold or waiting for a person)
+export const stepHeld = (s: StepEvaluation | null | undefined): boolean => !!s && HELD.has(s.condition);
+
 // the step into env among a service's steps: the first Stage there (a Stage per cluster shares the ladder's gates)
 export const stepInto = (steps: readonly StepEvaluation[] | null | undefined, env: string): StepEvaluation | null => steps?.find((s) => s.environment === env) ?? null;
 
@@ -39,6 +50,6 @@ export const stepCount = (s: StepEvaluation, said: string): CheckCount => { cons
 // the version a person decides (the hold's sentence and the next-promotion sentence are the server's StepEvaluation.next)
 export const stepSaid = (s: StepEvaluation | null | undefined) => ({
   frozen: s?.hold?.kind === 'frozen', paused: s?.hold?.kind === 'paused',
-  waits: s?.state === 'waiting' ? `${s.candidate || 'A change'} waits here for a person` : '',
+  waits: s?.condition === 'waiting' ? `${s.waits || 'A change'} waits here for a person` : '',
   open: !!s?.operation && !s.recorded,
 });

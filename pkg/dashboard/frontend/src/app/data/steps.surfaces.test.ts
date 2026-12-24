@@ -15,6 +15,7 @@ import { route } from '../router.ts';
 import ViewStage from '../views/delivery/ViewStage.svelte';
 import DlvDecision from '../views/delivery/DlvDecision.svelte';
 import SvcLadder from '../views/entity/SvcLadder.svelte';
+import { deliveryRungs } from '../iso/scenes.ts';
 
 type Fx = {
   inbox: DeliveryInbox; inflight: DeliveryInflight;
@@ -84,6 +85,15 @@ describe('one evaluation per step, drawn the same on every surface (RC10)', () =
       const chip = [...strip.querySelectorAll('[data-gate-into]')].find((x) => x.getAttribute('data-gate-into') === env)?.nextElementSibling;
       expect(chip?.getAttribute('data-checks'), 'the strip counts the step\'s gates').toBe(String(gatesIn.length));
       expect(chip?.getAttribute('data-gates')).toBe(gatesIn.map((g) => g.type).join(' '));
+      // what holds the Stage, on the strip's station and the isometric Stage label: the server's sentence, word for word
+      // (R10-03: a paused step with a held release read "waits for a person to decide" while the server said no person decides)
+      const station = strip.querySelector(`[data-rung="${env}"]`)!.textContent!;
+      const label = deliveryRungs({ name: svc, version: '', targets: [], dlv: { ...isoDlv(envRead, svc, []), steps } } as never)!.rungs.find((r) => r.env.name === env)!.stages!.map((x) => x.n.sub).join(' ');
+      if (['paused', 'failed', 'frozen', 'autohold', 'waiting'].includes(step.condition)) {
+        expect(station, 'the strip says the server\'s hold').toContain(step.next);
+        expect(label, 'the drawing says the server\'s hold').toContain(step.next);
+      }
+      if (step.condition === 'paused') for (const said of [station, label]) expect(said).not.toMatch(/waits for a person to decide/);
     });
   }
 

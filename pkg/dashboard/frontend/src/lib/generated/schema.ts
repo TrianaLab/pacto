@@ -15596,6 +15596,8 @@ export interface components {
              * @enum {string}
              */
             state: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "failing" | "unknown" | "moving" | "verifying" | "clear" | "idle";
+            /** @description What waits for a person's decision on this Stage: the version a held release brings, or the request and who asked (the restore asked by alice) */
+            waits?: string;
             waves?: components["schemas"]["Delivery.WavePlan"];
         };
         StepGateResult: {

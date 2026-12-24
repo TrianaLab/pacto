@@ -378,7 +378,7 @@ const OPO = {
   status: { phase: 'Held', question: 'approve the promotion', plan: { intentDigest: 'd', type: 't', toVersion: '1.5.0', predicted: 'Held', floor: { human: true, decision: 'approve', owners: ['payments'], consumers: ['orders-service'] }, verdicts: [{ gate: 'impact', phase: 'pre', result: 'Pass', message: 'no consumer breaks' }, { gate: 'readiness', phase: 'pre', result: 'Unknown' }] } },
 };
 // the step the server evaluates for OP (GET /api/delivery/steps): the decision page, its dialog and the Stage read it
-const STEP = { namespace: 'pay', stage: 'payments', service: 'payments-service', environment: 'prod', operation: 'payments-promote-2', candidate: '1.5.0', state: 'waiting', approve: true,
+const STEP = { namespace: 'pay', stage: 'payments', service: 'payments-service', environment: 'prod', operation: 'payments-promote-2', candidate: '1.5.0', condition: 'waiting', waits: '1.5.0', state: 'waiting', approve: true,
   next: '1.5.0 waits for a person to approve it into prod.', path: ['dev', 'staging', 'prod'], approvals: [], counts: { total: 3, pass: 0, fail: 0, unknown: 2, waiting: 1, accepted: 0, notRun: 0, platform: 0, after: 0 },
   gates: [{ type: 'impact', rule: 'No consumer breaks', result: 'unknown', reason: 'Pacto could not tell', platform: false }, { type: 'readiness', rule: 'The declared readiness meets its minimum score', result: 'unknown', reason: 'Pacto could not tell', platform: false }, { type: 'person', rule: 'A person approves', result: 'waiting', reason: 'Waits for a person from team payments', platform: false }] } as never;
 const OP = { operation: OPO, actions: ['approve', 'reject', 'cancel'], environment: 'prod', explanation: { summary: 'waits for a person', verdicts: OPO.status.plan.verdicts } } as unknown as DeliveryOperation;
@@ -814,7 +814,7 @@ describe('Delivery pages', () => {
       expect(document.querySelector('[data-st-waits]')!.textContent).toBe('1.5.0 waits here for a person: Waiting for a person.');
       expect(document.querySelector('[data-st-decide]')).not.toBeNull();
       unmount(app);
-      const paused = { ...(STEP as object), state: 'paused', approve: false, refusal: 'StagePaused', hold: { kind: 'paused', why: 'the watch keeps failing' }, next: 'Nothing moves into prod while the Stage is paused: the watch keeps failing.' } as never;
+      const paused = { ...(STEP as object), condition: 'paused', state: 'paused', approve: false, refusal: 'StagePaused', hold: { kind: 'paused', why: 'the watch keeps failing' }, next: 'Nothing moves into prod while the Stage is paused: the watch keeps failing.' } as never;
       app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, null), steps: [paused], route: route('/stages/payments-service/prod') } });
       await settle();
       expect(document.querySelector('[data-st-decide]'), 'a paused step offers no Approve').toBeNull();
@@ -986,29 +986,6 @@ describe('askedOf (demo people: who asked sees it waiting)', () => {
     ]);
     expect(rows[0].href).toBe('#/delivery/decisions/subscriptions/subscriptions-restore-4');
   });
-});
-
-// cold test 15 M7 (r14 C9): what waits on a Stage is named from its decision record: a promotion by its version, any other
-// request by what it is and who asked
-it('names what waits on a Stage from its decision record', async () => {
-  const { setHeld, waitSubject } = await import('../../data/api/delivery.ts');
-  setHeld([{ namespace: 'pay', name: 'r1', type: 'delivery.pacto.trianalab.io/restore', actor: 'system:serviceaccount:agents:pay-agent' }, { namespace: 'pay', name: 'p1', type: 'delivery.pacto.trianalab.io/promote', toVersion: '1.9.0' }] as never);
-  expect(waitSubject({ namespace: 'pay', heldOperation: 'r1', candidateVersion: '1.9.0' })).toBe('the restore asked by pay-agent (agent)');
-  expect(waitSubject({ namespace: 'pay', heldOperation: 'p1', candidateVersion: '1.9.0' })).toBe('1.9.0');
-  expect(waitSubject({ namespace: 'pay', heldOperation: 'gone' })).toBe('');
-  setHeld([]);
-});
-
-// cold test 17 C9: a restore that waits for a person has its own slot: the release gate before that environment neither
-// counts it nor reads as held, while a promotion that waits still does
-it('keeps a waiting restore out of the release gate of the Stage it waits on', async () => {
-  const { setHeld, isoDlv } = await import('../../data/api/delivery.ts');
-  setHeld([{ namespace: 'pay', name: 'r1', type: 'delivery.pacto.trianalab.io/restore' }, { namespace: 'pay', name: 'p1', type: 'delivery.pacto.trianalab.io/promote', toVersion: '1.9.0' }] as never);
-  const row = (op: string) => ({ namespace: 'pay', service: 'pay', environment: 'prod', stage: 'pay-prod', version: '1.9.0', held: 1, heldOperation: op });
-  const env = (op: string) => ({ environments: [row(op)], moving: [], ladders: [] }) as never;
-  expect(isoDlv(env('r1'), 'pay').rows[0]).toMatchObject({ held: false, wait: '' });
-  expect(isoDlv(env('p1'), 'pay').rows[0]).toMatchObject({ held: true, wait: '1.9.0' });
-  setHeld([]);
 });
 
 // unified audit round 2, V13 (RC11): the Stage route check: an environment the service never reaches is not found

@@ -9,7 +9,7 @@ export { DLV_PART, PUB_PER, historyOf, holdWhy, lastModel, outcomeTone, pactoLin
 export type { DecisionM, DeliveryPublished, DlvModel, Gate, Rung, Tok, Target, Ladder, Temp, StageM, NeedsYou, ClusterLabels } from './api/delivery.ts';
 export { readDecision, readStage } from './api/decision.ts';
 // the path to production as the server evaluates it, once per step and candidate (RC10)
-export { readSteps, readStepOf, stepInto, checksOf, stepCount, stepSaid } from './api/steps.ts';
+export { readSteps, readStepOf, stepInto, checksOf, stepCount, stepSaid, stepKey, stepOfStage, stepHoldSaid, stepHeld } from './api/steps.ts';
 export type { StepEvaluation } from './api/steps.ts';
 // the platform map and its editor (the one draft of the map a person edits before Review and publish)
 export { blockFor, edAddEnvFrom, edDeleteEnv, edDeleteLadder, edDiff, edDropGate, edGraph, edLadderPath, edLadderRule, edLimit, edLoad, edMaxLifetime, edPlace, edRenameEnv, edRenameLadder, edRetireEnv, edRetireLadder, edRunsOn, edSave, edTryPath, edUnplace, gateEdit, gateLift, limitOf, limitWords, plcName, readClusterLabels, readClusterNames, readEnvOfferings, readMap, selMatch, selOf, slugName } from './api/arrives.ts';

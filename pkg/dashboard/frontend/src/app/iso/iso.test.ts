@@ -139,7 +139,7 @@ describe('the scenes on real data', () => {
     expect(sc.nodes.find((n) => n.name === 'pg-operator')!.kind).toBe('producer');
   });
   const dlv: ServiceModel['dlv'] = { ladder: { id: 'l', name: 'default', path: ['dev', 'staging', 'prod'], gates: { 'staging>prod': [{ type: 'approval', label: 'approval', state: 'holding', rule: '', stages: 1 }], 'dev>staging': [{ type: 'readiness', label: 'readiness', state: 'clear', rule: '', stages: 1 }] } },
-    rows: [{ env: 'prod', cluster: 'eu', held: false, unknown: false, ver: '1.1.0' }, { env: 'dev', cluster: 'this cluster', held: false, unknown: false, ver: '' }, { env: 'staging', cluster: 'eu', held: true, unknown: false, ver: '1.2.0' }], from: 'stages', why: '',
+    rows: [{ env: 'prod', cluster: 'eu', ver: '1.1.0' }, { env: 'dev', cluster: 'this cluster', ver: '' }, { env: 'staging', cluster: 'eu', state: 'waiting', ver: '1.2.0' }], from: 'stages', why: '',
     // each step's gates as the server evaluates them (GET /api/delivery/steps): the drawing reads these, never the ladder's
     steps: [{ environment: 'staging', gates: [{ type: 'readiness', rule: '', result: 'pass', platform: true }], counts: { total: 1, platform: 1 } }, { environment: 'prod', gates: [{ type: 'person', rule: '', result: 'waiting', platform: true }], counts: { total: 1, platform: 1 } }] as never };
   it('orders the rungs by the ladder, gates each step from the read and stands now where the version runs', () => {
@@ -767,7 +767,7 @@ describe('one drawn object per model entity', () => {
   const hubSvc = (gates: Record<string, Gate[]>) => {
     const t = (env: string, version: string) => ({ key: `u/${env}/Deployment/payouts`, name: 'payouts', cluster: 'hub-eu-west', ns: env, state: 'ok', comp: 'Compliant', env, version, match: 'exact', findings: 0, first: '' });
     return svc({ name: 'payouts', version: '1.3.0', targets: [t('test', '1.3.0'), t('prod', '1.2.0')] as never,
-      dlv: { ladder: { id: 'main', name: 'main', path: ['test', 'prod'], gates }, steps: Object.keys(gates).length ? [PROD] : [], rows: [{ env: 'test', cluster: 'this cluster', held: false, unknown: false, ver: '1.2.0' }, { env: 'prod', cluster: 'this cluster', held: false, unknown: false, ver: '1.2.0' }], from: 'stages', why: '' } });
+      dlv: { ladder: { id: 'main', name: 'main', path: ['test', 'prod'], gates }, steps: Object.keys(gates).length ? [PROD] : [], rows: [{ env: 'test', cluster: 'this cluster', ver: '1.2.0' }, { env: 'prod', cluster: 'this cluster', ver: '1.2.0' }], from: 'stages', why: '' } });
   };
   const gs = [{ type: 'readiness', label: 'readiness', state: 'clear', rule: '', stages: 1 }, { type: 'approval', label: 'approval', state: 'clear', rule: '', stages: 1 }] as never;
   // the step into prod as the server evaluates it (GET /api/delivery/steps): the drawing reads its gates, never the ladder's

@@ -109,11 +109,6 @@ describe('a backed-up box with no provider report', () => {
 
 // cold test 15 M7: a waiting line names what waits (a restore) and the person, never a lowercase login
 describe('what waits', () => {
-  it('names a restore asked for in an environment', async () => {
-    const { waitsIn } = await import('./databox.ts');
-    expect(waitsIn([{ name: 'postgresql', offering: 'postgresql', status: '', tone: 'ok', backed: true, askedIn: ['test'] }])).toEqual({ test: 'a restore of postgresql' });
-    expect(waitsIn(null)).toEqual({});
-  });
   it('names a person as the header does', async () => {
     const { personWord } = await import('../../kit/kit.ts');
     const { session } = await import('../../../lib/session.svelte.ts');

@@ -7,7 +7,7 @@ import { operationName } from '../../kit/human.ts';
 import { markActed, unmarkActed, markSending, unmarkSending, sendingSaid, canvasHref } from '../attention.svelte.ts';
 export { sendingSaid };
 import { gateDim, gateWords, questionWords, type Check, type CheckCount } from '../verdict.ts';
-import { checksOf, readStepOf, type StepEvaluation } from './steps.ts';
+import { checksOf, readStepOf, stepKey, type StepEvaluation } from './steps.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryProgress, type AuditPage, type ClusterJoinList } from '../../../lib/api.ts';
 import { W, signedSaid } from '../../kit/words.ts';
@@ -28,7 +28,6 @@ import { promptOf, decSpec } from '../../kit/prompts.ts';
 import { GATE_WORDS, NOTHING_TO_UNDO } from '../../kit/vocab.ts';
 import { readDrafts, draftNeeds, draftAsked } from './drafts.ts';
 import { approvalLine } from '../approvalRule.ts';
-import type { RowHold } from '../ax/gates.ts';
 
 type Env = DeliveryEnvironments;
 type Row = NonNullable<Env['environments']>[number];
@@ -170,7 +169,7 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = ''): { rungs: R
 // no gate (no Stage applies one) and why, so the page says so. rolling: the environments a change of it moves into now
 // (planned, applying or verifying; a change waiting for a person is not rolling out).
 // wait: the version a change waiting there would bring, when the Stage names it (cold test 14 C9: a waiting line names it)
-export type IsoDlv = { ladder: Pick<Ladder, 'id' | 'name' | 'path' | 'gates'> | null; order?: string[]; steps?: StepEvaluation[] | null; rows: { env: string; cluster: string; held: boolean; hold?: RowHold['hold']; holdWhy?: string; unknown: boolean; ver: string; wait?: string; verified?: boolean }[]; from: 'stages' | 'targets'; why: string; rolling?: string[] };
+export type IsoDlv = { ladder: Pick<Ladder, 'id' | 'name' | 'path' | 'gates'> | null; order?: string[]; steps?: StepEvaluation[] | null; rows: { env: string; cluster: string; key?: string; state?: Row['state']; ver: string; verified?: boolean }[]; from: 'stages' | 'targets'; why: string; rolling?: string[] };
 export type Placed = { env: string; cluster: string; version: string };
 // platform: the platform's one environment order (envOrderOf on the unscoped read); a read scoped to one service names
 // only the ladders it follows, so its own order would put the rest last
@@ -188,10 +187,13 @@ export function isoDlv(env: Env | null, service: string, targets: Placed[] = [],
   const ladderOf = (rows: IsoDlv['rows']) => ladders.find((l) => rows.some((r) => l.path.includes(r.env))) ?? null;
   const rolling = [...new Set((env?.moving ?? []).filter((m) => m.service === service && m.state !== 'waiting').map((m) => m.environment))];
   // cold test 17 C9: a data operation that waits (a restore) has its own slot (the ladder's waits), never the release gate's
-  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => { const rel = r.held > 0 && heldIsRelease(r); return { env: r.environment, cluster: r.cluster || hub || 'the cluster Pacto runs in', held: r.failed || r.frozen || rel, hold: r.frozen ? 'frozen' as const : r.failed ? 'failed' as const : rel ? 'decision' as const : '' as const, holdWhy: r.frozen ? frozenWhy(r.frozenReason) : '', unknown: !!r.heldUnknown, ver: r.version ?? '', wait: rel ? waitSubject(r) : '', verified: !!r.verified }; });
+  // each row is one Stage: its key (the step evaluation's) and the state the board counts it in, both the server's; what holds
+  // it is said from its step (data/api/steps.ts stepHoldSaid), never worked out here (R10-03: a paused Stage read "waits for
+  // a person to decide" while the server said no person decides it)
+  const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => ({ env: r.environment, cluster: r.cluster || hub || 'the cluster Pacto runs in', key: stepKey(r), state: r.state, ver: r.version ?? '', verified: !!r.verified }));
   if (rows.length) { const lad = ladderOf(rows); return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: lad.gates }, rows, order, from: 'stages', why: '', rolling }; }
   const seen = new Set<string>();
-  const placed = targets.filter((t) => t.env && !seen.has(t.env + '|' + t.cluster) && !!seen.add(t.env + '|' + t.cluster)).map((t) => ({ env: t.env, cluster: t.cluster, held: false, unknown: false, ver: t.version }));
+  const placed = targets.filter((t) => t.env && !seen.has(t.env + '|' + t.cluster) && !!seen.add(t.env + '|' + t.cluster)).map((t) => ({ env: t.env, cluster: t.cluster, ver: t.version }));
   const lad = ladderOf(placed);
   return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: {} }, rows: placed, order, from: 'targets', rolling,
     why: env ? `No Stage delivers ${service}, so these are the environments its targets report.` : `Pacto reads no Stage of ${service} here, so these are the environments its targets report.` };
@@ -746,18 +748,6 @@ type Pending = Pick<Held, 'namespace' | 'name' | 'service' | 'stage'> & Partial<
 let held: Pending[] = [];
 // the decisions held in this session, for decision.ts
 export const heldNow = () => held;
-// what waits on a Stage, named from its decision record (cold test 14 C9, 15 M7): a promotion by the version it brings, any
-// other request by what it is and who asked ('the restore asked by Alice'); '' when the record is not read
-// whether what waits on a Stage is a release (a promotion, or nothing Pacto can name), not a one-off data operation
-export function heldIsRelease(r: { namespace?: string; heldOperation?: string }): boolean {
-  const h = held.find((x) => x.namespace === r.namespace && x.name === r.heldOperation);
-  return !h || !h.type || isPromote(h.type);
-}
-export function waitSubject(r: { namespace?: string; heldOperation?: string; candidateVersion?: string }): string {
-  const h = held.find((x) => x.namespace === r.namespace && x.name === r.heldOperation);
-  if (!h || !h.type || isPromote(h.type)) return r.candidateVersion ?? h?.toVersion ?? '';
-  return `the ${requestWord(h.type)}${h.actor ? ` asked by ${actorWord(h.actor)}` : ''}`;
-}
 // a new inbox read keeps the step gates and the Stage's error budget a decision page read for a change (cold test 10 B1:
 // dropping them sent the confirm dialog to a second reading of the gates)
 export const setHeld = (h: Pending[]) => { held = h; };
