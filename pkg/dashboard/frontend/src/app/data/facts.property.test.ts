@@ -155,3 +155,55 @@ describe('facts: a pending operation is part of its object (RC51)', () => {
     expect(runTally(null)).toEqual({ kept: 0, failed: 0, lastFailed: null });
   });
 });
+
+// R10 S0 (c), RC12 RC23: the count registry (data/facts.registry.ts). For every registered fact, at demo size and at the
+// 10k-service scale: the one selector answers its rows with their total (the server's when the rows are one page of more,
+// never fewer than drawn, never a cap), in its registered unit and scope; a sum fact equals its parts (a drill's rows sum to
+// its figure); and the fact is drawn by some surface through data-fact / data-fig (<Num fact>, figAttrs) or waits in ADOPT
+// for its owning lane, a list that only shrinks. stress.spec.ts factProblems holds every drawn surface of one key to one
+// number on the demo and the scale fixtures in the browser.
+import { REGISTRY, ADOPT, fact, factSaid, factMore, figSum, type FactKey } from './facts.registry.ts';
+import { clusterFigs, clustersSaid, k8sCard, clusterSearch } from './sources.ts';
+import { FIGS } from './ax/metrics.ts';
+describe('facts: one registry fact per figure (R10 S0)', () => {
+  const KEYS = Object.keys(REGISTRY) as FactKey[];
+  const SIZES = [['demo', 31], ['scale', 10_000]] as const;
+  const SRC2 = import.meta.glob(['../**/*.svelte', '../**/*.ts', '!../**/*.test.ts', '!../facts.allow.*', '!./**'] as never, { query: '?raw', import: 'default', eager: true } as never) as Record<string, string>;
+  const text2 = Object.values(SRC2).join('\n');
+  // a metric tile draws its key through metricFact (kit/Metrics), for every metric some object kind shows (FIGS); a sum's
+  // parts are drawn in its figure's words (kit/homeFigs, the to-do sum), so a part counts as drawn when its sum is
+  const tiled = new Set(Object.values(FIGS).flat().map((m) => `metric.${m}`));
+  const literal = (k: string) => [`fact="${k}"`, `data-fact="${k}"`, `data-fig="${k}"`, `figAttrs('${k}'`, `fact('${k}'`].some((x) => text2.includes(x)) || (k.includes('.') && text2.includes(`'${k}']`)) || (tiled.has(k) && text2.includes('metricFact('));
+  const drawn = (k: string): boolean => literal(k) || KEYS.some((s) => ((REGISTRY[s] as { parts?: readonly string[] }).parts ?? []).includes(k) && drawn(s));
+  it.each(KEYS)('%s: drawn by a surface, or waiting in ADOPT for its lane', (k) => {
+    if (ADOPT[k]) expect(drawn(k), `${k} is drawn now: delete it from ADOPT`).toBe(false);
+    else expect(drawn(k), `${k}: no surface draws it (data-fact or figAttrs), and ADOPT does not name its lane`).toBe(true);
+  });
+  it.each(KEYS.flatMap((k) => SIZES.map(([size, n]) => [k, size, n] as const)))('%s at %s: one selector answers rows, total, unit and scope', (k, _size, n) => {
+    const rows = Array.from({ length: Math.min(n, 500) }, (_, i) => i);
+    // a paged read: the server's total past the page is the figure; an unpaged one counts its rows
+    const paged = fact(k, rows, n), whole = fact(k, rows);
+    expect(paged.total).toBe(Math.max(n, rows.length));
+    expect(whole.total).toBe(rows.length);
+    expect(paged.unit).toBe(REGISTRY[k].unit);
+    expect(paged.scope).toBe(REGISTRY[k].scope);
+    expect(factMore(paged, rows.length), 'the rest is said, never capped').toBe(paged.total - rows.length);
+    expect(factSaid(paged)).toMatch(/\d/);
+    const parts = (REGISTRY[k] as { parts?: readonly FactKey[] }).parts;
+    if (parts) {
+      const v = Object.fromEntries(parts.map((p, i) => [p, (n * (i + 1)) % 997])) as Partial<Record<FactKey, number>>;
+      expect(figSum(k, v), `${k} = the sum of its parts`).toBe(parts.reduce((a, p) => a + (v[p] ?? 0), 0));
+    }
+  });
+  // the Clusters fact on its three surfaces (tab chip, heading, Kubernetes card) and its search, at both sizes
+  it.each(SIZES)('clusters.fleet at %s: the tab, the heading and the card show one number; a search is a subset', (_s, n) => {
+    const m = Math.max(1, Math.floor(n / 100));
+    const CL = { hub: { name: 'hub' }, clusters: [...Array.from({ length: m }, (_, i) => ({ uid: `m${i}`, name: `m${i}`, state: 'approved' })), { uid: 'p', name: 'p', state: 'pending' }], candidates: [{ name: 'f0', source: 'argocd', match: 'unmatched' }, { name: 'f1', source: 'argocd', match: 'unmatched' }] } as never;
+    const F = clusterFigs(CL, (x) => `#/clusters/${x}`)!;
+    expect(k8sCard(F)!.total).toBe(F.total);
+    expect(Number(clustersSaid(F).match(/^(\d+)/)![1])).toBe(F.total);
+    const S = clusterSearch(F, 'm1')!;
+    expect(S.total).toBe(S.rows.length);
+    expect(S.total).toBeLessThanOrEqual(F.total);
+  });
+});

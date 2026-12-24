@@ -63,6 +63,10 @@ export const REGISTRY = {
   // ── data sources and clusters ──
   'clusters.fleet': { unit: 'cluster', scope: 'fleet', order: 0, read: 'sources', what: 'clusters Pacto reads (the Clusters tab and its card alike)' },
   'sources.fleet': { unit: 'data source', scope: 'fleet', order: 0, read: 'sources', what: 'data sources connected' },
+  'clusters.search': { unit: 'cluster', scope: 'view', read: 'sources', what: 'clusters a Clusters search keeps, of clusters.fleet' },
+  'sources.instances': { unit: 'data source', scope: 'object', read: 'sources', what: 'instances of one kind of data source' },
+  producers: { unit: 'producer', scope: 'fleet', read: 'block/list', what: 'producers installed that you can see' },
+  'touched.byRelation': { unit: 'object', scope: 'view', read: 'block/list', what: 'objects Pacto touches, per relation (managed, adopted, wrapped, observed)' },
   'cluster.services': { unit: 'service', scope: 'object', read: 'fleet/entities/cluster', what: 'services observed running on one cluster' },
   // ── security ──
   'cve.consumers': { unit: 'consumer', scope: 'object', read: 'fleet/affected', what: 'services that consume an affected revision (every one drawn)' },
@@ -81,6 +85,8 @@ export const REGISTRY = {
   'metric.changeFailures': { unit: 'failed change', scope: 'view', read: 'stats', what: 'changes that failed or rolled back, of the promotions' },
   'metric.backups': { unit: 'backup', scope: 'view', read: 'stats', what: 'backup runs (scheduled and Back up now) in the window and scope, as the data box lists them' },
   'metric.held': { unit: 'operation', scope: 'view', read: 'stats', what: 'operations that waited on a person' },
+  'metric.changes': { unit: 'change', scope: 'view', read: 'stats', what: 'contract changes checked in the window and scope' },
+  'metric.blocked': { unit: 'change', scope: 'view', read: 'stats', what: 'changes a gate blocked in the window and scope' },
   'metric.records': { unit: 'record', scope: 'view', read: 'stats/records', what: 'run records behind one metric (its drill)' },
   'cost.total': { unit: 'amount', scope: 'view', read: 'cost', what: 'spend in the window, per currency' },
   // ── the CLI and MCP fleet summary (pacto fleet, pacto_fleet_status) ──
@@ -93,6 +99,9 @@ export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
 // (data-fact or data-fig). facts.property.test.ts fails a key that is neither drawn nor listed here, and a listed key
 // that is drawn now: the list only shrinks.
 export const ADOPT: Partial<Record<FactKey, string>> = {
+  'team.services': 'shell: views/entity team header and TeamCard',
+  'offerings.found': 'flows: views/offerings Found running',
+  'offerings.declared': 'flows: views/offerings declared total beside requestable',
   'todo.repositories': 'shell: views/home To do step',
   'services.error': 'shell: views/home and views/entity team header, Problems filter, plate',
   'services.warning': 'shell: views/home and views/entity team header, Problems filter, plate',
@@ -107,14 +116,14 @@ export const ADOPT: Partial<Record<FactKey, string>> = {
   'sbom.missing': 'builder: views/arrives/ViewVuln',
   'touched.observed': 'sources: views/ops/TouchedLens (server field pending)',
   externals: 'shell: views/home Externals lens',
-  'metric.leadTime': 'sources: kit/Metrics tile, ViewMetrics chart end label, ViewRuns header',
-  'metric.changeFailures': 'sources: kit/Metrics',
-  'metric.held': 'ax: views/delivery Stage',
   'metric.records': 'sources: views/ops/ViewRuns header',
   'cost.total': 'sources: views/ops/CostLens',
   'fleet.status': 'CLI and MCP lane: internal/cli fleet and internal/mcp pacto_fleet_status',
   'audit.chains': 'sources: views/ops/AudChain',
 };
+
+// metricFact: the registry key of a metric (/api/stats metric name), so every tile, chart and drill of it carries one key
+export const metricFact = (m: string): FactKey | undefined => (`metric.${m}` in REGISTRY ? (`metric.${m}` as FactKey) : undefined);
 
 // ── the one selector shape ──
 export type Figure<T> = { key?: FactKey; rows: T[]; total: number; unit: string; scope: string };
