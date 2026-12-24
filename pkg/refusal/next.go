@@ -46,14 +46,3 @@ func (n Next) Fill(s string) string {
 	s = strings.ReplaceAll(s, agent, AgentStep(n.PublishCommand()))
 	return strings.ReplaceAll(s, person, n.PublishCommand())
 }
-
-// Filled is r with its next steps filled with the caller's state (Fill);
-// nil stays nil.
-func (r *Refusal) Filled(n Next) *Refusal {
-	if r == nil {
-		return nil
-	}
-	out := *r
-	out.CLI, out.MCP, out.Agent = n.Fill(r.CLI), n.Fill(r.MCP), n.Fill(r.Agent)
-	return &out
-}

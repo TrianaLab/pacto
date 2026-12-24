@@ -32,13 +32,9 @@ func TestNextFillsEveryCode(t *testing.T) {
 	if n == 0 {
 		t.Fatal("no catalog code names the person's publish: the property holds nothing")
 	}
-	// the default state changes nothing, and Filled keeps a refusal's own fields
+	// the default state changes nothing
 	if got := (Next{}).Fill(PersonPublishCommand); got != PersonPublishCommand {
 		t.Errorf("the default state: %q", got)
-	}
-	r := New(SignerUnavailable, "intent_digest", "m").Filled(Next{PlanFile: "out/p.json"})
-	if !strings.Contains(r.CLI, "--plan out/p.json") || r.Code != SignerUnavailable || (*Refusal)(nil).Filled(Next{}) != nil {
-		t.Errorf("Filled: %+v", r)
 	}
 	if !(Next{Pending: pending}).Written() || (Next{}).Written() {
 		t.Error("Written")
