@@ -31,7 +31,7 @@ var factHelpers = []struct{ fact, primitive, helper string }{
 	{"a gate's verdict on a ladder step (the step's judgement, judgeGates)", "judge", "judgeAll"},
 	{"the changes held on a ladder step", "judgeAll", "segmentOf"},
 	// RC10: the path to production evaluated once per step and candidate (gates and results, hold, approvals, Approve)
-	{"a step's evaluation", "evaluateStep", "deliverySteps"},
+	{"a step's evaluation", "evaluateStep", "serviceSteps"},
 	{"the step a Stage sits on (its ladder, from and gates)", "stepOnLadder", "evaluateStep"},
 	// round 8 (M6): every other fact a handler could compute twice
 	{"a Stage's row per environment (its resolved status)", "delivery.RowOf", "environmentRowOf"},
