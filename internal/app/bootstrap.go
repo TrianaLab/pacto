@@ -6,6 +6,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -35,7 +36,7 @@ func (s *Service) BootstrapRecipe(ctx context.Context, ref string) (block.Block,
 		}
 	}
 	if r.Digest == "" {
-		return block.Block{}, refusal.New(refusal.BlockRefNotPinned, "--recipe", r.String()+" names no digest, so the recipe it runs may change: pin it as <repository>:<version>@sha256:...")
+		return block.Block{}, refusal.New(refusal.BlockRefNotPinned, "--recipe", r.String()+" names no digest, so the recipe it runs may change: pin it as --recipe "+pinnedRefHint("--recipe"))
 	}
 	if _, _, re := s.importSigner(ctx, r, block.KindAdapter); re != nil {
 		return block.Block{}, re
@@ -50,6 +51,16 @@ func (s *Service) starterRecipe(ctx context.Context) (block.Ref, error) {
 	return s.starterEntry(ctx, catalogpack.KindAdapter, StarterRecipe, "--recipe")
 }
 
+// pinnedRefHint is the pinned reference shape flag reads: --from takes a
+// golden path only as an oci:// reference (resolveTemplate reads anything
+// else as a folder), --recipe reads one with or without the scheme.
+func pinnedRefHint(flag string) string {
+	if flag == "--from" {
+		return contract.OCIScheme + "<repository>:<version>@sha256:..."
+	}
+	return "<repository>:<version>@sha256:..."
+}
+
 // starterEntry is the kind entry name of the starter catalog pack at this
 // binary's version, read once the pack's signature verifies; flag is the
 // flag that names another one instead.
@@ -57,7 +68,7 @@ func (s *Service) starterEntry(ctx context.Context, kind, name, flag string) (bl
 	pl := catalogPlanner{s}
 	at, err := pl.packRef(block.Ref{})
 	if err != nil {
-		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, flag, "this build of Pacto has no starter catalog of its own: name the "+kind+" with "+flag+" <repository>:<version>@sha256:...")
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, flag, "this build of Pacto has no starter catalog of its own: name the "+kind+" with "+flag+" "+pinnedRefHint(flag))
 	}
 	pack, _, _, err := pl.readPack(ctx, at)
 	if err != nil {
