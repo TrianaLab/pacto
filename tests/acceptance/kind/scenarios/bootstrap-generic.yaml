@@ -160,7 +160,7 @@ steps:
     do:
       - run: ["${PACTO}", bootstrap, --recipe, "${RECIPES}/acme/recipes/solo:1.0.0@${RECIPE_DIGEST}", --trust-key, "${KEYS}/recipe.pub", -o, json]
         env: {PACTO_INSECURE_REGISTRIES: "${RECIPES}"}
-        expect: {json: [{path: "{[0].doors[0].primary}", equals: "pacto init --from http-postgres"}, {path: "{[2].where}", equals: credits}, {path: "{[2].doors[0].rung}", equals: "2"}]}
+        expect: {json: [{path: "{[0].doors[0].primary}", equals: "pacto init my-service --from http-postgres --owner my-team"}, {path: "{[2].where}", equals: credits}, {path: "{[2].doors[0].rung}", equals: "2"}]}
         because: with no target the door reads the verified recipe; its one target prices nothing, an unknown cost, so a 0 USD budget offers rung 0 and graduating only
       - run: ["${PACTO}", bootstrap, generic, --recipe, "${RECIPES}/acme/recipes/solo:1.0.0@${RECIPE_DIGEST}", --trust-key, "${KEYS}/recipe.pub",
           --input, "chart=${PACTO_CHART}", --input, "namespace=${NS}", --input, "registry=${ZOT}/acme", --input, "workdir=${WORK}",

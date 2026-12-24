@@ -48,7 +48,7 @@ func priced(prices map[string]string) block.Block {
 func TestRecommendLaptopIsRungZero(t *testing.T) {
 	doors := Recommend(Laptop, 0, "USD", []block.Block{starterRecipe(t)}, today)
 	if len(doors) != 1 || doors[0].Rung != 0 || doors[0].Target != "" || doors[0].Recipe != "" ||
-		doors[0].Primary != "pacto init --from http-postgres" || doors[0].Estimate.Over(0) {
+		doors[0].Primary != "pacto init my-service --from http-postgres --owner my-team" || doors[0].Estimate.Over(0) {
 		t.Fatalf("%+v", doors)
 	}
 }

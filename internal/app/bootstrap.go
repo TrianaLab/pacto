@@ -47,18 +47,25 @@ func (s *Service) BootstrapRecipe(ctx context.Context, ref string) (block.Block,
 // starterRecipe is the StarterRecipe entry of the starter catalog pack at
 // this binary's version, read once the pack's signature verifies.
 func (s *Service) starterRecipe(ctx context.Context) (block.Ref, error) {
+	return s.starterEntry(ctx, catalogpack.KindAdapter, StarterRecipe, "--recipe")
+}
+
+// starterEntry is the kind entry name of the starter catalog pack at this
+// binary's version, read once the pack's signature verifies; flag is the
+// flag that names another one instead.
+func (s *Service) starterEntry(ctx context.Context, kind, name, flag string) (block.Ref, error) {
 	pl := catalogPlanner{s}
 	at, err := pl.packRef(block.Ref{})
 	if err != nil {
-		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "--recipe", "this build of Pacto has no starter catalog of its own: name the recipe with --recipe <repository>:<version>@sha256:...")
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, flag, "this build of Pacto has no starter catalog of its own: name the "+kind+" with "+flag+" <repository>:<version>@sha256:...")
 	}
 	pack, _, _, err := pl.readPack(ctx, at)
 	if err != nil {
 		return block.Ref{}, err
 	}
-	i := slices.IndexFunc(pack.Entries, func(e catalogpack.Entry) bool { return e.Kind == catalogpack.KindAdapter && e.Name == StarterRecipe })
+	i := slices.IndexFunc(pack.Entries, func(e catalogpack.Entry) bool { return e.Kind == kind && e.Name == name })
 	if i < 0 {
-		return block.Ref{}, refusal.New(refusal.NotFound, "--recipe", "the starter catalog "+at.String()+" holds no adapter "+StarterRecipe+": name the recipe with --recipe")
+		return block.Ref{}, refusal.New(refusal.NotFound, flag, "the starter catalog "+at.String()+" holds no "+kind+" "+name+": name the "+kind+" with "+flag)
 	}
 	e := pack.Entries[i]
 	return block.Ref{Repo: e.Repo(), Version: e.Version, Digest: e.Digest()}, nil

@@ -3270,8 +3270,10 @@ it stopped while listing workloads prints the command that resumes with
 --continue. Drafts are only
 written, never published, and a draft that is not valid fails the command.
 
-With --from the service is created from a golden path: an oci:// reference or
-a directory whose contract declares service.template. The path's contract is
+With --from the service is created from a golden path: an oci:// reference,
+a directory whose contract declares service.template, or the name of a
+starter catalog golden path (http-postgres) that names no folder here, read
+from the starter catalog at this version. The path's contract is
 copied with its identity reset: the name, version 0.1.0, --owner (required)
 and --domain, with --values and --set applied over any field and
 service.origin recording the path it came from. A path read from a registry
@@ -3332,7 +3334,7 @@ pacto init [dir...] [flags]
       --domain string                      business domain, such as payments
       --external-catalog string            organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST; a tag is refused (also PACTO_EXTERNAL_CATALOG)
       --fleet strings                      folders of other services' contracts to find the services that use this one
-      --from string                        a golden path to create the service from: an oci:// reference or a directory
+      --from string                        a golden path to create the service from: an oci:// reference, a directory or a starter catalog golden path's name, such as http-postgres
   -h, --help[=true|false]                  help for init
       --insecure-registry[=true|false]     with --delivery: the registry speaks plain HTTP, so the next steps say how the Pacto resource reads its contract over plain HTTP (a local registry only)
       --language string                    with --from: the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists (default: its only one)

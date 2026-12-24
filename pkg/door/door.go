@@ -61,7 +61,7 @@ type Answer struct {
 // as a plan would refuse it.
 func Recommend(where Where, monthly float64, currency string, recipes []block.Block, today time.Time) []Door {
 	if where == Laptop {
-		return []Door{{Estimate: block.Estimate{Currency: currency}, Primary: "pacto init --from http-postgres"}}
+		return []Door{{Estimate: block.Estimate{Currency: currency}, Primary: "pacto init my-service --from http-postgres --owner my-team"}}
 	}
 	if where != FreeCloud && where != Credits {
 		return nil

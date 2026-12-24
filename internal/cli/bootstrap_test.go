@@ -105,7 +105,7 @@ func TestBootstrapWithoutTargetListsTargets(t *testing.T) {
 		return out.String(), err
 	}
 	out, err := run()
-	for _, want := range []string{"laptop", "free-cloud", "credits", "pacto init --from http-postgres", "pacto bootstrap oracle --plan plan.json",
+	for _, want := range []string{"laptop", "free-cloud", "credits", "pacto init my-service --from http-postgres --owner my-team", "pacto bootstrap oracle --plan plan.json",
 		"oracle a1-gb-hours: 8760 of 9000 a month", "pacto export helm -o pacto-installation"} {
 		if err != nil || !strings.Contains(out, want) {
 			t.Errorf("%v: no %q in\n%s", err, want, out)

@@ -2,12 +2,16 @@ package app
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
+	"github.com/trianalab/pacto/v5/pkg/door"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -84,5 +88,38 @@ func TestStarterRecipeReadsTheReleasePack(t *testing.T) {
 	r, err := e.svc.starterRecipe(e.ctx(t))
 	if err != nil || r != (block.Ref{Repo: e.host + "/vendor/catalog/postgresql", Version: "1.0.0", Digest: e.pg}) {
 		t.Fatalf("%+v %v", r, err)
+	}
+}
+
+// TestLaptopPrimaryIsAWorkingInitFrom: the rung 0 primary the door hands a
+// person with nothing names an owner and a --from value init resolves to the
+// starter catalog's golden path at this binary's version, pinned by digest;
+// a folder of that name here is still read as the folder.
+func TestLaptopPrimaryIsAWorkingInitFrom(t *testing.T) {
+	primary := door.Recommend(door.Laptop, 0, door.Currency, nil, time.Now())[0].Primary
+	args := strings.Fields(primary)
+	from := args[slices.Index(args, "--from")+1]
+	if args[1] != "init" || !slices.Contains(args, "--owner") {
+		t.Fatalf("primary %q is no init --from with an owner", primary)
+	}
+	e := newCatEnv(t, false)
+	e.svc.Version = "v5.0.0"
+	e.svc.sys.publishRegistry = func() publish.Registry { return starterHome{e.reg, e.host + "/vendor/starter-catalog"} }
+	src := e.host + "/vendor/catalog/" + from + "@" + e.pg
+	e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "5.0.0", Entries: []catalogpack.Entry{
+		{Name: from, Kind: catalogpack.KindTemplate, Ref: src, Version: "1.2.0"}}}, e.vendor)
+	got, err := e.svc.starterTemplate(e.ctx(t), from)
+	if want := "oci://" + e.host + "/vendor/catalog/" + from + ":1.2.0@" + e.pg; err != nil || got != want {
+		t.Fatalf("--from %s: %q %v, want %q", from, got, err, want)
+	}
+	if got, err := e.svc.starterTemplate(e.ctx(t), "worker-queue"); codeOf(err) != refusal.NotFound {
+		t.Fatalf("a name the starter catalog lacks: %q %v", got, err)
+	}
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir(from, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.svc.starterTemplate(e.ctx(t), from); err != nil || got != from {
+		t.Fatalf("a folder named %s: %q %v", from, got, err)
 	}
 }

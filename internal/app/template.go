@@ -16,6 +16,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/pactify"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -35,7 +36,8 @@ import (
 // InitFrom is the golden path a service is created from and what the caller
 // gives it.
 type InitFrom struct {
-	// From is an oci:// reference or a directory.
+	// From is an oci:// reference, a directory or the name of a starter
+	// catalog golden path, such as http-postgres.
 	From string
 	// Trust holds the template keys the path's signature is verified with.
 	// Nil, or a config with no template key, leaves the signature unchecked.
@@ -78,6 +80,9 @@ func (s *Service) InitFrom(ctx context.Context, opts InitOptions, from InitFrom)
 	if err != nil {
 		return nil, err
 	}
+	if from.From, err = s.starterTemplate(ctx, from.From); err != nil {
+		return nil, err
+	}
 	t, err := s.resolveTemplate(ctx, from.From, absDir, from.Trust)
 	if err != nil {
 		return nil, err
@@ -113,6 +118,28 @@ func (s *Service) InitFrom(ctx context.Context, opts InitOptions, from InitFrom)
 		r.Unknown = append(r.Unknown, localOrigin)
 	}
 	return r, err
+}
+
+// starterTemplate is from as an oci:// reference when it is a bare name,
+// such as http-postgres, that names no folder here: the starter catalog's
+// golden path of that name at this binary's version. Any other from is
+// returned as is.
+func (s *Service) starterTemplate(ctx context.Context, from string) (string, error) {
+	if from == "" || strings.ContainsAny(from, `/\:.`) {
+		return from, nil
+	}
+	abs, err := s.env().absPath(from)
+	if err != nil {
+		return from, nil
+	}
+	if _, err := os.Stat(abs); !errors.Is(err, fs.ErrNotExist) {
+		return from, nil
+	}
+	r, err := s.starterEntry(ctx, catalogpack.KindTemplate, from, "--from")
+	if err != nil {
+		return "", err
+	}
+	return contract.OCIScheme + r.String(), nil
 }
 
 // resolveTemplate reads the golden path from, a directory or an oci://

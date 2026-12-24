@@ -19,7 +19,7 @@ func TestDoorRoute(t *testing.T) {
 	base := mapServer(t, Options{Recipes: func(context.Context) ([]block.Block, error) { reads++; return nil, nil }})
 	var all []door.Answer
 	getJSON(t, base+"/api/door", http.StatusOK, &all)
-	if len(all) != 3 || all[0].Where != door.Laptop || all[0].Doors[0].Primary != "pacto init --from http-postgres" || all[2].Budget != 0 || reads != 1 {
+	if len(all) != 3 || all[0].Where != door.Laptop || all[0].Doors[0].Primary != "pacto init my-service --from http-postgres --owner my-team" || all[2].Budget != 0 || reads != 1 {
 		t.Fatalf("%+v reads %d", all, reads)
 	}
 	var one []door.Answer
