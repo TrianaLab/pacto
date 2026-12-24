@@ -62,6 +62,9 @@ describe('a read names what it could not read (S4)', () => {
   it('coverage is unknown while a source is silent, never a percent of the ones that answered', () => {
     expect(coverageSaid(100, false, { total: 12, down: 3 })).toBe('observed coverage unknown: 3 of 12 data sources did not answer');
     expect(coverageSaid(100, false, { total: 12, down: 0 })).toBe('100% observed coverage');
+    // R9-12 (RC60): 0 of 0 is never partial, and never contradicts "all sources answer"
+    expect(coverageSaid(0, true, { total: 3, down: 0 }, 0)).toBe('nothing to observe yet: Pacto reads no service here');
+    expect(coverageSaid(0, true, { total: 3, down: 0 }, 0)).not.toMatch(/could not be read|partial/);
     expect(coverageSaid(80, true, null)).not.toMatch(/^80%/);
   });
 

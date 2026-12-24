@@ -5,7 +5,7 @@
   import Lbx from '../../kit/Lbx.svelte';
   import LbxChips from '../../kit/LbxChips.svelte';
   import { lbxSel, withQ, pathOf } from '../../kit/kit.ts';
-  import { scope, showCur, LENS_SHOW, FLEET_LENSES, homeHref } from '../../kit/scope.ts';
+  import { scope, showCur, LENS_SHOW, homeHref } from '../../kit/scope.ts';
   import { nav } from '../../ui.svelte.ts';
   import { teamKey } from '../../data/facts.ts';
   // row: on its own row (Home); false in a page header row, as showMount puts it on Delivery and Metrics
@@ -15,10 +15,12 @@
   const cur = $derived(sh.length ? sh : mine.slice(0, 1));
   // R4-20, R8-17 (RC32): the one exit back to your own scope changes only the scope through the one page state (homeHref on
   // Home): the lens stays, unless it is a fleet lens whose objects belong to no team; your own team alone is no place to go back from
-  const lensOn = $derived((nav.hash, new URLSearchParams(nav.hash.split('?')[1] ?? '').get('lens') ?? ''));
+  // the exit's address, re-read on every change of the address, so it never holds the state it was drawn on
+  const exitHref = $derived((nav.hash, pathOf() === '/' ? homeHref({ show: '' }) : withQ(pathOf(), { show: '' })));
   // R6-20 (RC32): a lens never changes the scope (kit/scope.ts lensHref), so only a scope that is not yours is a place to go
   // back from: the lens has its one exit on the lens banner, and "back to your team" never shows while on your team
-  const away = $derived(sh.length > 0 && !(sh.length === 1 && mine.includes(sh[0])) && !(sh.length === 1 && sh[0] === 'all' && FLEET_LENSES.has(lensOn)));
+  // R9-11 (RC32): leaving a scope works under every lens; under a fleet lens (No owner) it leaves that lens too (homeHref)
+  const away = $derived(sh.length > 0 && !(sh.length === 1 && mine.includes(sh[0])));
   // showRefocus: the clear link goes away, so focus lands on the filter it reset
   const refocus = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('.show-f .show-btn')?.focus());
   // R5-18: one team is one row under its one name (the identity record's key: checkout, never also checkout-team and
@@ -29,6 +31,6 @@
 
 {#snippet chip()}<Lbx id="show" key="show" label="Showing" multi allV="all" sel={cur} {groups} cls="show-f" btnCls="show-btn" popCls="show-pop" qCls="show-q" ph="Find a team">
   {#snippet sum()}Showing: <b>{(nav.hash, showCur())}</b>{/snippet}
-  {#snippet after()}{#if away}<span class="more" aria-hidden="true">{' · '}</span><a class="show-clear" href={pathOf() === '/' ? homeHref({ show: '' }) : withQ(pathOf(), { show: '' })} onclick={refocus} data-scope-exit>back to your team</a>{/if}{#if sh.length > 1}<LbxChips items={[['show', 'showing', (v: string) => v.replace(/^inst:/, '')]]} />{/if}{/snippet}
+  {#snippet after()}{#if away}<span class="more" aria-hidden="true">{' · '}</span><a class="show-clear" href={exitHref} onclick={refocus} data-scope-exit>back to your team</a>{/if}{#if sh.length > 1}<LbxChips items={[['show', 'showing', (v: string) => v.replace(/^inst:/, '')]]} />{/if}{/snippet}
 </Lbx>{/snippet}
 {#if row}<div class="show-row" id="show-row">{@render chip()}</div>{:else}{@render chip()}{/if}

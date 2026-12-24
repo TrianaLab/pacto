@@ -96,7 +96,10 @@ export function serviceFigs(T: { services: number; inferred: number; externals?:
 // coverageSaid (R4-09, RC60): observed coverage, the one rule for every place that says it. A source that did not answer
 // may hold what Pacto cannot observe, so with any source silent the coverage is unknown, said with how many are silent,
 // never a percent of the sources that answered (it read 100% beside 3 silent sources).
-export function coverageSaid(coverage: number | null | undefined, partial: boolean, sources: { total: number; down: number } | null | undefined): string {
+// (R9-12, RC60) read: how many services and links Pacto read for the match; 0 of 0 is never partial: an empty fleet has
+// nothing to observe yet, said so, never "part of the fleet could not be read (0% of what was read)"
+export function coverageSaid(coverage: number | null | undefined, partial: boolean, sources: { total: number; down: number } | null | undefined, read?: number): string {
+  if (read === 0 && !sources?.down) return 'nothing to observe yet: Pacto reads no service here';
   if (sources?.down) return `observed coverage unknown: ${sources.down} of ${sources.total} data ${sources.total === 1 ? 'source' : 'sources'} did not answer`;
   if (coverage == null) return 'observed coverage unknown';
   return partial ? `observed coverage unknown: part of the fleet could not be read (${coverage}% of what was read)` : `${coverage}% observed coverage`;
