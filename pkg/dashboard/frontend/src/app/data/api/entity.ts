@@ -333,13 +333,15 @@ export type Far = { callers: RingNode[]; callees: RingNode[]; callersTotal: numb
 // serviceNames is the fleet's services as every count and picker of them says it (cold test 5 C6): each name once,
 // with more when the read stopped before the end, so no screen counts entity rows as services. null: it did not answer.
 // total: the services the fleet holds, as the read's total states it (names when the read reached the end)
-export type ServiceNames = { names: string[]; owners: Record<string, string>; domains: Record<string, string>; more: boolean; total: number };
+// inferred (R9-24, RC37): the names the fleet only found running (no contract declares them), which a picker of services
+// that exist lists apart, under the door that describes them (From a running workload)
+export type ServiceNames = { names: string[]; owners: Record<string, string>; domains: Record<string, string>; more: boolean; total: number; inferred?: string[] };
 export async function serviceNames(): Promise<ServiceNames | null> {
   const r = await api.fleetEntities({ kinds: ['service'], limit: 500 }).catch(() => null);
   if (!r) return null;
   const ents = r.entities ?? [];
   return { names: [...new Set(ents.map((e) => e.label))].sort(), owners: Object.fromEntries(ents.filter((e) => e.owner).map((e) => [e.label, e.owner!])),
-    domains: Object.fromEntries(ents.filter((e) => e.businessDomain).map((e) => [e.label, e.businessDomain!])), more: (r.total ?? ents.length) > ents.length, total: Math.max(r.total ?? 0, ents.length) };
+    domains: Object.fromEntries(ents.filter((e) => e.businessDomain).map((e) => [e.label, e.businessDomain!])), inferred: [...new Set(ents.filter((e) => (e as { declaration?: string }).declaration === 'inferred').map((e) => e.label))], more: (r.total ?? ents.length) > ents.length, total: Math.max(r.total ?? 0, ents.length) };
 }
 // serviceWords (builder round 10 C18): the one count of services every door reads, saying what it counts: the ones the
 // person's teams own (what they can change) of the fleet's; a person on no team (a local dashboard) changes them all

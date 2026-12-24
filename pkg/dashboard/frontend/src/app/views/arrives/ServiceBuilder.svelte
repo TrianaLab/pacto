@@ -110,6 +110,9 @@
     for (const n of names.filter((x) => /gateway|gw\b|ingress/.test(x)).slice(0, 10)) void boxesOf(n).then((c) => { if (c?.some((x) => x.offering === 'gateway') && !gws.includes(n)) gws = [...gws, n]; });
   }))); });
   let gws = $state<string[]>([]);
+  // R9-24 (RC37): a picker of services that exist lists the declared ones; one Pacto only found running is described from
+  // its own door (From a running workload), listed once there, never mixed in here
+  const pickable = $derived.by(() => { const inf = new Set(fleetNames?.inferred ?? []); return names.filter((n) => !inf.has(n)); });
   // the fleet's services with their owners and domains: a new service's domain defaults from its team's (cold test 5 C12)
   let fleetNames = $state<ServiceNames | null>(null);
   // each offering with its consume entries (read from its detail once it is on the canvas), so a claim writes the
@@ -1511,7 +1514,7 @@
       <label class="cb-f">A service that exists{#if more}<span class="more"> (type to find one of {plural(fleetServices(fleetNames)?.total ?? 0, 'service')})</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (onlyName(e.currentTarget.value)) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>
       {#if can && !startFirst}<h3 class="h4">Or start a new service</h3>{@render starts()}{/if}{/if}
       <!-- R4-03 (RC46): a service with an open draft in this browser says so where it is picked -->
-      <datalist id="cb-svcs">{#each names as n (n)}{@const wd = waitingDraft(n, session.data?.user ?? '')}<option value={n} data-cb-hasdraft={wd ? '1' : undefined}>{[owners[n] ? `owned by ${owners[n]}` : '', wd ? `your draft: ${plural(wd.changes, 'change')}` : ''].filter(Boolean).join(' · ')}</option>{/each}</datalist>
+      <datalist id="cb-svcs">{#each pickable as n (n)}{@const wd = waitingDraft(n, session.data?.user ?? '')}<option value={n} data-cb-hasdraft={wd ? '1' : undefined}>{[owners[n] ? `owned by ${owners[n]}` : '', wd ? `your draft: ${plural(wd.changes, 'change')}` : ''].filter(Boolean).join(' · ')}</option>{/each}</datalist>
       {#snippet starts()}<!-- the starts wait for the catalog and the teams' domains, which a new service starts with -->
       {#if !read}<p class="more" role="status" data-cb-startwait>Reading the golden paths and your team's domain…</p>{:else}
       <ul class="cb-startl">{#each (cat?.golden ?? []).filter((g) => g.prov === 'declared') as g (g.key)}<li><button type="button" class="cb-pi" data-cb-start="golden-path" data-cb-gp={g.n} disabled={!!gpBusy} aria-busy={gpBusy === g.n ? 'true' : undefined} onclick={() => void startFrom(g)}><b>From the golden path {g.n}</b><span class="more">{g.summary || GP_IS}</span></button></li>{/each}

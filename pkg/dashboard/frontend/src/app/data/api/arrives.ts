@@ -57,6 +57,12 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
 export const CF_FLOWS = ['offer', 'golden-path', 'agent'];
 export const cfGoalHref = (k: string) => BUILD_GOALS[k]?.[1] ?? cfHref(k, 1);
 export const CF_STEPS = ['What', 'Choices', 'Where and who', 'Review and publish'];
+// R9-25 (RC67): each step is named by what it collects for the object built: a golden path's second step asks its version and its third only who owns
+// the services it starts (it is offered everywhere its template is), so it is never called "Where and who"
+export const cfSteps = (goal: string): string[] => (goal === 'golden-path' ? ['What', 'Version', 'Who owns it', 'Review and publish'] : CF_STEPS);
+// R9-25 (RC67): where the Found tab's starts were found, from the source of each kind: an offering's in the clusters (the
+// releases that run), a golden path's in the portals Pacto reads (a Backstage catalog), never "in your clusters"
+export const cfFoundWhere = (goal: string) => (goal === 'golden-path' ? 'in your portals' : 'in your clusters');
 // extra carries an edit's target and the page it returns to (?edit=<name>&back=#/...), never kept anywhere else
 export const cfHref = (goal: string, step: number | string, extra: Record<string, string> = {}) => '#/build/new?' + new URLSearchParams({ goal, step: String(step), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v)) }).toString();
 // The stored draft of a create flow, for the edit the address names: the same edit keeps it, another edit starts from

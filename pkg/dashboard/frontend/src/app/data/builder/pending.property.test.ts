@@ -110,3 +110,15 @@ describe('R9-10: drafts keyed to their source; one pending count (RC46)', () => 
     expect(localAt({ build: true }, 'alice@example.com').map((x) => x.key)).toContain('wizard:offer');
   });
 });
+
+// R9-25 (RC67): a create flow's step names and its Found tab read what each kind builds from
+import { cfSteps, cfFoundWhere } from '../api/arrives.ts';
+describe('R9-25: wizard labels read the kind they build (RC67)', () => {
+  it('each step is named by its heading\'s question for that kind, and Found says where it looked', () => {
+    expect(cfSteps('golden-path')[2]).toBe('Who owns it');
+    expect(cfSteps('golden-path')[1]).toBe('Version');
+    expect(cfSteps('offer')[2]).toBe('Where and who');
+    expect(cfFoundWhere('golden-path')).not.toMatch(/cluster/);
+    expect(cfFoundWhere('offer')).toMatch(/cluster/);
+  });
+});
