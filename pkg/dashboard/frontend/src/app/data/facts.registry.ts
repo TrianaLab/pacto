@@ -20,6 +20,7 @@ import type { PlatformMap } from './api/arrives.ts';
 // the shell lane's page facts (data/shell/facts.ts), one registry with the fleet's
 import { SHELL_FACTS } from './shell/facts.ts';
 import { BUILDER_FACTS } from './builder/facts.ts';
+import { FLOWS_FACTS } from './flows/facts.ts';
 
 export type FactScope = 'person' | 'view' | 'fleet' | 'object';
 export type FactDef = { unit: string; many?: string; scope: FactScope; order?: number; what: string; read: string; parts?: readonly string[] };
@@ -109,6 +110,8 @@ export const REGISTRY = {
   ...SHELL_FACTS,
   // ── the builder's, Build's and the pending drafts strip's (lane builder, data/builder/facts.ts) ──
   ...BUILDER_FACTS,
+  // ── the Audit sections', offerings', golden paths' and environment create's (lane flows, data/flows/facts.ts) ──
+  ...FLOWS_FACTS,
 } as const satisfies Record<string, FactDef>;
 export type FactKey = keyof typeof REGISTRY;
 export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;

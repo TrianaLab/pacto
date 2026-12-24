@@ -4,6 +4,7 @@
   import { FOUND_VERB } from '../../data/flows/found.ts';
   import { eventSignature } from '../../data/flows/states.ts';
   import { listOf } from '../../data/facts.registry.ts';
+  import { figAttrs } from '../../data/figures.ts';
   import NotFound from '../../kit/NotFound.svelte';
   import ModelRail from '../../kit/ModelRail.svelte';
   import type { Snippet } from 'svelte';
@@ -87,7 +88,7 @@
   {@render edit?.drafts?.()}
   <!-- audit r3 W18: one definition of a golden path, the one the builder's start list reads (GP_IS) -->
   <p class="purpose" data-gp-is>{GP_IS}{edit ? '' : ` Start from it to get a service with what it brings; the platform team keeps it up to date.`}</p>
-  {#snippet use()}<section class="gp-use" aria-labelledby="gpu-h"><h2 class="h4" id="gpu-h">How a developer uses it</h2><p class="more gp-ladder">{follows ?? 'Which ladder a new service follows is unknown: Pacto could not read the platform map.'}</p><!-- R8-23 (RC67): one way forward on the page, Start from it; the raw command stays behind Code (PageHeader) -->{#if !edit}<p class="more" data-gp-how>Start from it names the service and its team, then publishes its first contract; {cmd ? 'the same command is under Code, for a terminal' : 'Pacto read no command for a terminal'}.</p>{/if}<p class="more">After that, CI works on the service's contract: pacto-actions checks, publishes and gates every change.</p><p class="more">Who uses it: {plural(nKids, 'service')} created from it.</p><div class="actions">{#if ap}<AgentPrompt spec={ap} />{/if}</div></section>{/snippet}{#snippet fig()}
+  {#snippet use()}<section class="gp-use" aria-labelledby="gpu-h"><h2 class="h4" id="gpu-h">How a developer uses it</h2><p class="more gp-ladder">{follows ?? 'Which ladder a new service follows is unknown: Pacto could not read the platform map.'}</p><!-- R8-23 (RC67): one way forward on the page, Start from it; the raw command stays behind Code (PageHeader) -->{#if !edit}<p class="more" data-gp-how>Start from it names the service and its team, then publishes its first contract; {cmd ? 'the same command is under Code, for a terminal' : 'Pacto read no command for a terminal'}.</p>{/if}<p class="more">After that, CI works on the service's contract: pacto-actions checks, publishes and gates every change.</p><p class="more" {...figAttrs('golden.created', name)}>Who uses it: {plural(nKids, 'service')} created from it.</p><div class="actions">{#if ap}<AgentPrompt spec={ap} />{/if}</div></section>{/snippet}{#snippet fig()}
   <Fig question="What does {name} start from, and what did it create?" {answer}>
     <Focus spec={{ center: { label: name, sub: `${ver} · ${sig}`, tone: sig === 'signed' ? 'accent' : 'unknown' }, lt: 'Builds on', rt: 'Created', left, right }} />
   </Fig>
