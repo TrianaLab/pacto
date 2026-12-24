@@ -374,9 +374,10 @@ export function scene(sc: Scene, ls = 1): Layout {
     for (const above of flat(p) ? [true, false] : [false, true]) { // a step's name hangs in front of it, clear of what stands on it
       for (const [sx, sy] of at) { const q = rectQ(sx - W / 2, above ? sy - post - H : sy + post, W, H); if (!occ.hit(grow(q, 2))) { best = [sx, sy, q]; break; } } if (best) break; }
     // a crowded front: the plate stands in the nearest free space around the corner, in front of it, then beside it, its
-    // post a leader back to the corner
+    // post a leader back to the corner. R8-28 (RC39): it searches out to 20 cells before it gives up, so two signposts of a
+    // crowded neighbourhood (a domain and a cluster) never stand on one spot at 1280
     const [cx, cy] = at[0]; const RING = [[0, 1], [-1, 0], [1, 0], [-1, 1], [1, 1], [0, -1]];
-    for (let v = 1; !best && v <= 12; v++) for (const [dx, dy] of RING) { const o = v * 0.5 * U; const q = rectQ(dx ? (dx < 0 ? cx - W - o : cx + o) : cx - W / 2, dy > 0 ? cy + post + o : dy < 0 ? cy - post - H - o : cy - H / 2, W, H); if (!occ.hit(grow(q, 2))) { best = [cx, cy, q]; break; } }
+    for (let v = 1; !best && v <= 40; v++) for (const [dx, dy] of RING) { const o = v * 0.5 * U; const q = rectQ(dx ? (dx < 0 ? cx - W - o : cx + o) : cx - W / 2, dy > 0 ? cy + post + o : dy < 0 ? cy - post - H - o : cy - H / 2, W, H); if (!occ.hit(grow(q, 2))) { best = [cx, cy, q]; break; } }
     const [sx, sy, q] = best ?? [cx, cy, rectQ(cx - W / 2, cy - post - H, W, H)]; occ.add(q); vbq.push(q);
     const c = [P(p.x, p.y, z), P(p.x + p.w, p.y, z), P(p.x + p.w, p.y + p.d, z), P(p.x, p.y + p.d, z)], [a0, b0, a1, b1] = aabb([...c, ...(flat(p) ? [] : [P(p.x + p.w, p.y + p.d, z - p.h!)])]);
     const top = q[0][1], bot = q[2][1];

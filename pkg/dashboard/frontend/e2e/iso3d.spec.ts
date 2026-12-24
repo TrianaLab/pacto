@@ -7,6 +7,8 @@ import { overlapCheck } from './iso-overlap';
 // draws the whole fleet in 2D, a focused service in 3D (#600 M15t). Overviews, owner, impact, compare and history charts stay 2D.
 
 const WIDTHS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }];
+// R8-28 (RC39): the overlap and label-size check runs at every width the audit reads (390, 1280, 1440), light and dark
+const LAYOUTS = [...WIDTHS, { width: 1280, height: 800 }].flatMap((v) => (['light', 'dark'] as const).map((theme) => ({ ...v, theme })));
 // the focused entity pages whose focus figure is drawn in isometric, at their demo names (e2e-functional/route-map.yaml)
 const PAGES = [
   '#/services/payments-reconciler', '#/services/payments-service', '#/services/api-gateway', '#/services/orders-service', '#/services/payments-reconciler/contract', '#/services/payments-reconciler/v/2.0.0', '#/stages/payments/prod',
@@ -30,13 +32,12 @@ async function drawn(page: Page, where: string) {
   return st;
 }
 
-for (const vp of WIDTHS) {
-  test.describe(`at ${vp.width}`, () => {
-    test.use({ viewport: vp });
-
-    test('every isometric page draws its stage over a hidden 2D figure with nothing overlapping or clipped', async ({ page }) => {
+for (const vp of LAYOUTS) {
+  test.describe(`at ${vp.width} ${vp.theme}`, () => {
+    test.use({ viewport: { width: vp.width, height: vp.height } });
+    test('every isometric page draws its stage over a hidden 2D figure with nothing overlapping, clipped or too small to read', async ({ page }) => {
       test.setTimeout(180_000);
-      await appReady(page, '/index.html?live=0#/');
+      await appReady(page, `/index.html?live=0&theme=${vp.theme}#/`);
       const problems: string[] = [];
       const pages = [...PAGES];
       // Build's one-ladder drill, at the first ladder the demo's platform map names
@@ -61,6 +62,12 @@ for (const vp of WIDTHS) {
       expect(problems, problems.join('\n')).toEqual([]);
       for (const h of FLAT) { await open(page, h); await expect(page.locator(STAGE), `${h} stays 2D`).toHaveCount(0); }
     });
+  });
+}
+
+for (const vp of WIDTHS) {
+  test.describe(`at ${vp.width}`, () => {
+    test.use({ viewport: vp });
 
     test('the Legend scrolls by wheel and keys and never moves the scene', async ({ page }) => {
       // R5-23 (RC40): the legend lists only what the drawing draws, so a short window is what makes it scroll

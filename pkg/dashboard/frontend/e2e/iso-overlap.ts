@@ -9,8 +9,10 @@ import { inkOf, silhouette, SHAPE } from '../src/app/iso/geo';
 // The cardinality checks (#600 M15n2): no conduit label or platform name is shortened (an ellipsis or ".."), no text at all
 // ends in "..", the drawing's box is no more than 4:1 and its platforms and models ink at least 15% of it (never a thin
 // line), and nothing in the stage sends the reader to a table. The bounds and the sampler are geo.ts SHAPE and inkOf.
-export async function overlapCheck(page: Page, { tolerance = 0.5 } = {}): Promise<{ count: number; problems: string[] }> {
-  const r = await page.evaluate((tol: number) => {
+// the smallest label height a drawing opens with, in CSS pixels
+export const MIN_PX = 7;
+export async function overlapCheck(page: Page, { tolerance = 0.5, minPx = MIN_PX } = {}): Promise<{ count: number; problems: string[] }> {
+  const r = await page.evaluate(([tol, minPx]: [number, number]) => {
     const sat = (A, B) => { for (const Q of [A, B]) for (let i = 0; i < 4; i++) { const [x1, y1] = Q[i], [x2, y2] = Q[(i + 1) % 4]; const nx = y2 - y1, ny = x1 - x2; let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity; for (const [x, y] of A) { const p = x * nx + y * ny; a0 = Math.min(a0, p); a1 = Math.max(a1, p); } for (const [x, y] of B) { const p = x * nx + y * ny; b0 = Math.min(b0, p); b1 = Math.max(b1, p); } const n = Math.hypot(nx, ny) || 1; if (a1 - b0 <= tol * n || b1 - a0 <= tol * n) return false; } return true; };
     const quadSvg = (el) => { const b = el.getBBox(); const m = el.getScreenCTM(); const pt = (x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]; return [pt(b.x, b.y), pt(b.x + b.width, b.y), pt(b.x + b.width, b.y + b.height), pt(b.x, b.y + b.height)]; };
     const quadHtml = (el) => { const r = el.getBoundingClientRect(); return [[r.left, r.top], [r.right, r.top], [r.right, r.bottom], [r.left, r.bottom]]; };
@@ -48,10 +50,13 @@ export async function overlapCheck(page: Page, { tolerance = 0.5 } = {}): Promis
       const polys = [...svg.querySelectorAll('.iso-p polygon[class^="qt"]')].map((g) => [...(g as SVGPolygonElement).points].map((p) => [p.x, p.y]));
       const feet = [...svg.querySelectorAll('.iso-n > use')].map((u) => { const m = /translate\(([-\d.]+),([-\d.]+)\)(?: scale\(([\d.]+)\))?/.exec(u.getAttribute('transform') || ''); return m ? [+m[1], +m[2], +(m[3] || 1)] : null; }).filter(Boolean) as number[][];
       shapes.push({ id, polys, grounds: feet });
+      // R8-28 (RC39): a label is read at the framing the drawing opens in: no visible label text is drawn under MIN_PX tall
+      // (a temporary environment zoomed out to 5 px labels)
+      svg.querySelectorAll('.pl > text, .lb text, .iso-sign text:not(.chip)').forEach((t) => { if (!vis(t) || !(t.textContent || '').trim()) return; const h = t.getBoundingClientRect().height; if (h > 0 && h < minPx) problems.push(`${id}: label ${(t.textContent || '').trim().slice(0, 30)} is ${h.toFixed(1)} px tall, under ${minPx} px`); });
       for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (!(L[i].clip === false && L[j].clip === false) && sat(L[i].q, L[j].q)) problems.push(`${id}: ${L[i].what} overlaps ${L[j].what}`);
     }
     return { count, problems, shapes };
-  }, tolerance);
+  }, [tolerance, minPx] as [number, number]);
   const { count, problems, shapes } = r;
   for (const sh of shapes) {
     const { aspect, ink } = inkOf(sh.polys, sh.grounds.map(([x, y, k]) => silhouette(x, y, k)));
