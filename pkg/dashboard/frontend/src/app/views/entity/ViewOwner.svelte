@@ -20,7 +20,8 @@
   import TodoRail from '../../kit/TodoRail.svelte';
   import { keptFold } from '../../kit/keep.ts';
   import { plural, problemsSaid, detailHref, q, withQ, pathOf, STL, ORDER, pageParam, decisionHref } from '../../kit/kit.ts';
-  import type { OwnerModel } from '../../data/shell/entity.ts';
+  import { ownerServices, type OwnerModel } from '../../data/shell/entity.ts';
+  import Empty from '../../kit/Empty.svelte';
   import { att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
   import { ownerKey } from '../../kit/scope.ts';
   import { serviceSeverity } from '../../data/figures.ts';
@@ -44,12 +45,12 @@
   const foldSum = $derived((rest.length < m.problems.length ? `${plural(countOf(rest), 'problem')} beyond the to do list, worst first` : `${plural(countOf(rest), 'problem')}, worst first`) + (unlisted ? `; ${unlisted} more past the first ${countOf(m.problems)} are not listed` : ''));
   const p = $derived(q());
   const sq = $derived((p.get('tq') || '').toLowerCase()), sf = $derived(p.get('ts') || ''), grp = $derived(p.get('tg') || 'domain');
-  const list = $derived(m.services.filter((v) => (!sq || v.name.includes(sq)) && (!sf || (sf === 'problems' ? v.state === 'err' || v.state === 'warn' : v.state === sf))));
+  const list = $derived(ownerServices(m.services, sq, sf));
   const per = 24;
   const pages = $derived(Math.max(1, Math.ceil(list.length / per))), page = $derived(pageParam('wpage', pages, p));
   const groups = $derived.by(() => {
     const s = list.slice().sort((a, b) => (grp === 'state' ? ORDER.indexOf(a.state as never) - ORDER.indexOf(b.state as never) : a.domain.localeCompare(b.domain)));
-    const g = new Map<string, typeof list>(); for (const v of s.slice((page - 1) * per, page * per)) { const k = grp === 'state' ? STL[v.state] ?? 'Unknown' : v.domain || 'No domain declared'; (g.get(k) || g.set(k, []).get(k)!).push(v); } return [...g];
+    const g = new Map<string, typeof list>(); for (const v of s.slice((page - 1) * per, page * per)) { const k = grp === 'state' ? STL[v.state] ?? 'Unknown' : v.domain || 'Domain not declared'; (g.get(k) || g.set(k, []).get(k)!).push(v); } return [...g];
   });
   const rel = $derived(m.team?.relations);
   const tn = (l: { owner?: string; label?: string; dependencies?: number }) => {
@@ -85,13 +86,13 @@
   {#if m.servicesTotal > per}  <div class="bar"><input class="tsearch" type="search" placeholder="Find among {plural(m.servicesTotal, 'service')}" value={p.get('tq') || ''} data-f="tq" aria-label="Find a service of {m.name}" onchange={(e) => (location.hash = withQ(pathOf(), { tq: e.currentTarget.value, wpage: '' }))}>
     <span class="seg" role="group" aria-label="Show">{#each [['', 'All'], ['problems', 'Problems'], ['inferred', 'Inferred']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { ts: v2, wpage: '' })} aria-current={sf === v2 ? 'true' : undefined}>{l}</a>{/each}</span>
     <span class="seg" role="group" aria-label="Group by">{#each [['domain', 'By domain'], ['state', 'By state']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { tg: v2, wpage: '' })} aria-current={grp === v2 ? 'true' : undefined}>{l}</a>{/each}</span></div>{/if}
-  {#each groups as [k, a] (k)}<div class="sgroup"><h3>{k} <span class="more">{countOf(a)}{pages > 1 ? ' on this page' : ''}</span></h3><div class="scards">{#each a as v (v.name)}<SvcCard {v} />{/each}</div></div>{:else}<div class="empty"><b>No service matches</b>Clear the search or the filter.</div>{/each}
+  {#each groups as [k, a] (k)}<div class="sgroup"><h3>{k} <span class="more">{countOf(a)}{pages > 1 ? ' on this page' : ''}</span></h3><div class="scards">{#each a as v (v.name)}<SvcCard {v} />{/each}</div></div>{:else}<Empty title="No service matches" why="the search or the Show filter leaves none of its services." act={{ label: 'Clear the search and the filter', href: withQ(pathOf(), { tq: '', ts: '', wpage: '' }) }} />{/each}
   <Pager k="wpage" n={list.length} {per} p={page} label="services" unit="" />
   {#if m.servicesTotal > m.services.length}<p class="more">{m.servicesTotal - m.services.length} more services are not on this page of the answer.</p>{/if}</section>
 <details class="fold" id="o-more" use:keptFold={{ key: 'o-more', open: p.get('more') === '1' }}><summary><b>More details</b><span class="more">who relies on it, repositories, offerings, Stages and its Audit log</span></summary><div class="fold-b">
 <Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig>
 <div class="folds">
-  <Fold title="Problems" summary={foldSum} open><ProbRows list={rest} opts={{ label: 'Problems of ' + m.name, max: 7, empty: rest.length < m.problems.length ? 'No other problem: the to do list shows every one.' : 'Nothing this team owns has a problem.' }} /></Fold>
+  <Fold title="Problems" summary={foldSum} open><ProbRows list={rest} opts={{ label: 'Problems of ' + m.name, max: 7, empty: rest.length < m.problems.length ? 'The to do list shows every other problem.' : 'Every service this team owns is free of problems.' }} /></Fold>
   {#if m.repos}<Fold title="Repositories" summary={plural(countOf(m.repos), 'repository', 'repositories')}><div class="chips">{#each m.repos as k (k)}<a class="chipl" href="#/repositories/{k}">{k}</a>{/each}</div></Fold>{:else}<Fold title="Repositories" summary="unknown"><p class="more">Pacto could not read the repositories that publish this team's contracts, so they are unknown.</p></Fold>{/if}
   <Fold title="Offerings it uses" summary={(rel?.offerings ?? []).map((o) => `${o.offering} ${o.services}`).join(' · ') || 'none'}><div class="chips">{#each rel?.offerings ?? [] as o (o.offering)}<a class="chipl" href={detailHref('off', o.offering ?? '')} data-ent="off:{o.offering}">{o.offering} · {plural(o.services ?? 0, 'service')}</a>{/each}</div></Fold>
   <Fold title="Delivery" summary="{m.stages ? plural(countOf(m.stages), 'Stage') : 'Stages unknown'} · {countOf(pending)} waiting"><div class="chips">{#each pending as x, i (i)}<a class="chipl" href={decHref(x)} title="Stage {x.stage} in namespace {x.namespace}"><span class="g g-err">✕</span>{x.name} · {x.stage}</a>{/each}{#each (m.stages ?? []).slice(0, 24) as x (x.svc + '/' + x.env)}<a class="chipl" href="#/stages/{encodeURIComponent(x.svc)}/{encodeURIComponent(x.env)}">{x.svc} · {x.env}</a>{/each}{#if (m.stages?.length ?? 0) > 24}<a class="chipl" href="#/delivery">{m.stages!.length - 24} more Stages</a>{/if}{#if !pending.length && !m.stages?.length}<span class="more">{m.stages ? 'No Stage you may read delivers a service of this team.' : 'Pacto could not read the Stages, so what this team delivers is unknown.'}</span>{/if}</div></Fold>

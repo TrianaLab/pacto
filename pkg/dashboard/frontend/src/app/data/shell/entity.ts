@@ -27,3 +27,21 @@ export const goldenPathExists = (name: string): Promise<boolean> => cached(`gp:e
   if (hit(await api.fleetEntities({ name, template: 'only', limit: 5 }))) return true;
   return hit(await api.fleetEntities({ name, template: 'only', declaration: 'inferred', limit: 5 }));
 });
+
+// M-SH1 (facts 'derive'): the states the entity pages draw, each from one selector over the model, never compared in a view
+// domainStates: a domain's services with an error (the rows the page lists), how many warn, and the worst one a mark opens
+export function domainStates(services: readonly { name: string; state: string }[]) {
+  const err = services.filter((s) => s.state === 'err');
+  const warnRows = services.filter((s) => s.state === 'warn');
+  return { err, warn: warnRows.length, worst: err[0]?.name ?? warnRows[0]?.name };
+}
+// secState: what a service's vulnerability read says: scanned, no SBOM to scan, or unknown for another reason
+export const secState = (s: { status?: string; reason?: string } | null | undefined): 'scanned' | 'no-sbom' | 'unknown' =>
+  s?.status === 'scanned' ? 'scanned' : s?.status === 'unknown' && s.reason === 'noSbom' ? 'no-sbom' : 'unknown';
+// ownerServices: a team page's services the address's search (sq) and Show filter (sf: problems, inferred or a state) keep
+export const ownerServices = <T extends { name: string; state: string }>(services: readonly T[], sq: string, sf: string): T[] =>
+  services.filter((v) => (!sq || v.name.includes(sq)) && (!sf || (sf === 'problems' ? v.state === 'err' || v.state === 'warn' : v.state === sf)));
+// openPrereqs: the prerequisites still open, of one block when named (a service's header and its data cards read them)
+export const openPrereqs = <T extends { state?: string; block?: string }>(ps: readonly T[], block?: string): T[] => ps.filter((p) => p.state === 'open' && (block === undefined || p.block === block));
+// declared: a service page's model is a declared contract, not one Pacto only found running
+export const declared = (m: { state?: string }): boolean => m.state !== 'inferred';

@@ -20,6 +20,8 @@ export const W = {
   pendingDrafts: 'Pending drafts',
   // R4-24 (RC42): one name for making an environment (Build's button, the palette, a goal card and a create link)
   newEnvironment: 'New environment',
+  // R8-19 (RC38): what nobody owns is said one way on every page: the lens, a tag and a dot (never Unclaimed)
+  noOwner: 'No owner',
 } as const;
 
 // What a signed decision or acceptance says once it is written (r4 M5): who signed it, by the name the header shows, and
