@@ -60,7 +60,7 @@ test.describe('UC-AUDIT', () => {
     await page.evaluate(() => localStorage.setItem('pacto-audit-views', JSON.stringify([{ n: 'prod', h: '#/audit?env=prod' }])));
     await page.reload();
     await settled(page);
-    await expect(view(page).locator('a.chip[aria-current="page"]')).toHaveText('prod', { timeout: 15_000 });
+    await expect(view(page).locator('a.chip[aria-current="page"]')).toHaveText(/^✓\s*prod, shown now$/, { timeout: 15_000 }) /* round 11: the shown view says so in words and a mark */;
     await view(page).locator('[data-aud-name]').fill('x'.repeat(92));
     await expect(view(page).locator('#aud-sv-why')).toContainText('60 characters');
   });

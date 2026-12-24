@@ -2,7 +2,7 @@
 // write sends would change the published document (docChanges over mapDoc, the patch by id), plus what it writes outside
 // the document (edExtras). The unsaved bar, Review and publish's count and sentences, the ask and Code all read it, so a
 // bar never says 13 over a drawer of 4: the count is the objects it changes (changeCount over of), the fields a sub-figure.
-import { mapDoc, edGraph, edExtras, edAskedDraft, edPending, slugName, type EdDraft, type PlatformMap } from '../api/arrives.ts';
+import { mapDoc, edGraph, edExtras, edAskedDraft, edPending, edFrom, slugName, type EdDraft, type PlatformMap } from '../api/arrives.ts';
 import { docChanges, writtenMap } from '../flows/mapPatch.ts';
 import { changeCount } from '../changeFlow.ts';
 
@@ -14,9 +14,12 @@ export function mapItems(map: NonNullable<PlatformMap>, d: EdDraft, plans: reado
   // a platform map never published has no document to diff: each edit is said once, by the editor's own words
   if (!map.doc) return edPending(map, d).map((text, i) => ({ text, of: `edit:${i}` }));
   try {
-    const a = edAskedDraft();
-    const from = a ? mapDoc(edGraph(map, a), a) : map.doc;
-    const had = new Set(a ? edExtras(map, a).map((x) => x.text) : []);
+    // round 11 CI (path graph): the baseline is the map as the editor projects it unedited (or as last asked), never the
+    // raw published document: the drawn map also holds what no document declares yet (a proposed ladder, a Stage's own
+    // environment), so against the raw document an untouched map read as unsaved changes Discard could never clear
+    const a = edAskedDraft() ?? edFrom(map);
+    const from = mapDoc(edGraph(map, a), a);
+    const had = new Set(edExtras(map, a).map((x) => x.text));
     return [...docChanges(from, mapDoc(edGraph(map, d), d)), ...edExtras(map, d).filter((x) => !had.has(x.text))];
   } catch { return edPending(map, d).map((text, i) => ({ text, of: `edit:${i}` })); } // a map read in part: the editor's words
 
