@@ -1,10 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -94,5 +98,60 @@ func TestDemoMetricFactsScope(t *testing.T) {
 	}
 	if f := get("metric.promotions", url.Values{"window": {"90d"}}); f.Total == 0 {
 		t.Fatal("the demo records no promotion in 90 days: the property held over nothing")
+	}
+}
+
+// factsGoldenPath is the demo's served facts per team and domain, as the tab's GET /api/facts answers them: the
+// dashboard's cross-page test (data/facts.pages.test.ts) mounts Home's teams and domains list, a team page and a domain
+// page on it, so each reads the real handler's numbers.
+const factsGoldenPath = "../../pkg/dashboard/frontend/src/app/data/testdata/facts-demo.json"
+
+// TestFactsGolden keeps factsGoldenPath the demo's answer: PACTO_UPDATE_FACTS=1 writes it.
+func TestFactsGolden(t *testing.T) {
+	h, w := reachDemo(t)
+	q := w.fold.cur.Load()
+	sc := factstest.ScopesOf(t, q, 1000)
+	table := map[string]facts.Fact{}
+	put := func(keys []string, s facts.Scope) {
+		v := url.Values{"keys": {strings.Join(keys, ",")}, "rows": {"-1"}}
+		for name, x := range map[string]string{"team": s.Team, "domain": s.Domain, "object": s.Object} {
+			if x != "" {
+				v.Set(name, x)
+			}
+		}
+		var a facts.Answer
+		getJSON(t, h, "/api/facts?"+v.Encode(), &a)
+		for _, f := range a.Facts {
+			f.AsOf = time.Time{}
+			table[strings.Join([]string{f.Key, s.Team, s.Domain, s.Env, s.Cluster, s.Object}, "|")] = f
+		}
+	}
+	for _, s := range sc.View {
+		if s.Env == "" && s.Cluster == "" && (s.Team == "") != (s.Domain == "") {
+			put([]string{"services.error", "services.warning"}, s)
+		}
+	}
+	for _, o := range sc.Objects["team.services"] {
+		put([]string{"team.services"}, facts.Scope{Object: o})
+	}
+	for _, o := range sc.Objects["domain.services"] {
+		put([]string{"domain.services"}, facts.Scope{Object: o})
+	}
+	got, err := json.MarshalIndent(table, "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = append(got, '\n')
+	if os.Getenv("PACTO_UPDATE_FACTS") == "1" {
+		if err := os.MkdirAll(filepath.Dir(factsGoldenPath), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(factsGoldenPath, got, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(factsGoldenPath)
+	if err != nil || !bytes.Equal(want, got) {
+		t.Fatalf("%s is not the demo's answer (%v): run PACTO_UPDATE_FACTS=1 go test ./examples/demo -run TestFactsGolden", factsGoldenPath, err)
 	}
 }
