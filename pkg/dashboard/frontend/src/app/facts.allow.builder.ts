@@ -2,7 +2,5 @@
 // file moves onto the data/ selectors. Adding an entry fails the ratchet (facts.allow.count).
 import type { AllowEntry } from './facts.allow.ts';
 
-// R9 (M-S1): the widened derive rule caught iso/scenes.ts; lane builder deletes it by reading data/status.ts
-export const ALLOW_BUILDER: Record<string, AllowEntry> = {
-  'iso/scenes.ts': ['builder', 'infers one state from another; reads data/status.ts', ['derive']],
-};
+// R9 (M-S1): iso/scenes.ts reads its Stage and ladder states from data/status.ts (stageState, stageWaits, readState): no entry left
+export const ALLOW_BUILDER: Record<string, AllowEntry> = {};

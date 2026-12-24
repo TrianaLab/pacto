@@ -58,3 +58,13 @@ export const FACT: Fact = { id: 'status.perEnv', kind: 'status', selector: 'data
 
 // pactoStageSaid: one of Pacto's own Stages as its switch reads it: verified (ok) or not verified yet (unknown)
 export const pactoStageSaid = (s: { verified?: boolean; version?: string }) => { const ok = !!s.verified; return { status: ok ? 'ok' : 'unknown', word: `${s.version || 'version unknown'} ${ok ? 'verified' : 'not verified yet'}` }; };
+
+// R9 (builder, M-S1): a Stage's drawing state from its own facts, for the isometric scenes (iso/scenes.ts): a fact Pacto did
+// not read is unknown, a change waiting there for a person is attention, else ok; the version that waits, when read; and a
+// read object (a ladder) is ok once Pacto read it, unknown when it did not. One rule, never re-derived in a drawing.
+export type StageFacts = { held?: boolean; unknown?: boolean; wait?: string };
+export const stageState = (rs: readonly StageFacts[]): 'unknown' | 'attention' | 'ok' => (rs.some((r) => r.unknown) ? 'unknown' : rs.some((r) => r.held) ? 'attention' : 'ok');
+export const stageWaits = (rs: readonly StageFacts[]): string => rs.find((r) => r.held && r.wait)?.wait ?? '';
+// stageWaitsOn: a change waits at this Stage for a person to decide
+export const stageWaitsOn = (r: StageFacts): boolean => !!r.held;
+export const readState = (x: unknown): 'ok' | 'unknown' => (x ? 'ok' : 'unknown');

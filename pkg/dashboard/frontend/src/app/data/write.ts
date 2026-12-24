@@ -204,7 +204,9 @@ export const WRITE = {
   fleetDeclareAccept: {
     obj: ([b], r) => o(declKind(b), declName(b, r?.published)),
     readBack: async ([b], r) => !r.published || !!r.draft || declServed(b, r.published, r.tag),
-    pending: ([b], r) => (r.draft ? { who: `the owners of ${svc(b.serviceKey)}` } : null),
+    // R9-09: an offering or golden path accepted as a draft waits for the team that owns that kind (team platform), named
+    // as a team; a service's for the owners of the service, by its name, never by its inferred key
+    pending: ([b], r) => (r.draft ? { who: declKind(b) === 'service' ? `the owners of ${declName(b, r.published)}` : `team ${ownerOf(declKind(b))}` } : null),
   },
   fleetCreateServiceAccept: {
     obj: ([b]) => o('service', (b as { name?: string }).name ?? 'service'),

@@ -29,7 +29,7 @@ export function listsOn(d: Pick<PendingDraft, 'kind' | 'name'> & { origin?: stri
 // pendingAt: the page's drafts and their count, the one figure its heading says. more: the server holds a next page.
 // all (R8-06): every pending draft the read holds, so a page listing one of two says "1 of 2" and two tabs never each say
 // "Pending drafts 1" as if it were the whole count (the one draft-count selector, draftStore.draftCount)
-export type PendingAt = { rows: PendingDraft[]; total: number; all: number; more: boolean; unit: 'draft'; scope: string; elsewhere: Elsewhere[] };
+export type PendingAt = { rows: PendingDraft[]; total: number; all: number; more: boolean; unit: 'draft'; scope: string; elsewhere: Elsewhere[]; elsewhereN: number };
 // R9-10 (RC46): the one pending fact. Its count is the rows it returns: the server's proposals this page lists AND the
 // drafts in this browser it lists (local, the in-progress offer draft among them), so a heading never says 1 over two
 // rows; all is every proposal and every local draft, and elsewhere names each one this page does not list, with its page,
@@ -45,7 +45,7 @@ export function pendingAt(l: BlockDraftList | null, w: Where, local: LocalDraft[
     ...mineLocal.filter((x) => !here.has(x.key)),
   ];
   const n = store.draftCount(rows.length + local.length, (l.drafts ?? []).length + mineLocal.length, local.length);
-  return { rows, total: n.here, all: n.total, more: !!l.nextCursor, unit: 'draft', scope: w.build ? 'build' : w.page || `${w.kind}:${w.name}`, elsewhere };
+  return { rows, total: n.here, all: n.total, more: !!l.nextCursor, unit: 'draft', scope: w.build ? 'build' : w.page || `${w.kind}:${w.name}`, elsewhere, elsewhereN: elsewhere.length };
 }
 // R8-06 (RC46): the drafts in this browser not sent yet, listed on the page of the object they edit beside its proposals,
 // so leaving the builder (or a wizard) never hides one. EDIT_AT: where each registered draft kind is edited again; a new
