@@ -95,6 +95,10 @@ export function doorHref(href: string): string {
   const p = new URLSearchParams(m?.[1] ?? '');
   const l = p.get('lens');
   if (!m || !l || !(l in LENSES)) return scoped(href);
+  // R9-11 (RC32): on Home a link that keeps the lens the page has is no door into it but a change of the one page state
+  // (homeHref wrote it whole: back to your team, a grouping, a fold), so it opens as written; re-reading it as a lens door
+  // put the old scope back and the exit went nowhere
+  if (pageOf(location.hash) === '' && new URLSearchParams(location.hash.split('?')[1] ?? '').get('lens') === l) return href;
   // a link that names one object in the lens (?exc=, an exception of one service) keeps the scope it names
   if (p.has('exc') && p.has('show')) return href;
   p.delete('lens'); p.delete('show');

@@ -27,6 +27,7 @@
 </script>
 
 <script lang="ts">
+  import { possessive } from '../../kit/words.ts';
   import { durText } from '../../kit/kit.ts';
   import { envName } from '../../data/envName.svelte.ts';
   import { whyText } from '../../data/errors.ts';
@@ -193,7 +194,7 @@
     promote: `${svc} ${cand?.version || 'its candidate'} replaces what runs in ${at || env} once its gates pass; a consumer the change breaks is asked first.`,
     restore: restoreImpact({ box: cfgQ(o), svc, consumers: consumers === 0 ? 'none' : cons, ns: stage?.namespace ?? '', where: at || env, tns: f.tns.trim(), snapshot: f.from === 'snapshot' ? f.snap : '', at: f.from === 'pitr' && !pitLive ? isoAt(f.pitr) : '', pick: f.from === 'pitr' }),
     backup: `A backup of ${box || 'the database'} is taken now in ${at || env}, outside its schedule; ${svc} and ${cons} keep running as they are.`,
-    'break-glass': `One identity gets elevated access to ${svc}'s namespace in ${at || env} until the window ends; ${cons} ${one ? 'keeps' : 'keep'} being served unless that identity changes ${svc}; every call is recorded.`,
+    'break-glass': `One identity gets elevated access to ${possessive(svc)} namespace in ${at || env} until the window ends; ${cons} ${one ? 'keeps' : 'keep'} being served unless that identity changes ${svc}; every call is recorded.`,
   } as Record<string, string>)[o[0]];
   const extra = (o: Op) => ({
     restore: (f.from === 'pitr' ? ` --point-in-time ${isoAt(f.pitr) || '<time>'}` : f.snap ? ` --snapshot ${f.snap}` : '') + (f.tns.trim() ? ` --target-namespace ${f.tns.trim()}` : ''),
@@ -448,5 +449,5 @@
   {#if !may}<p class="more" data-ops-ro>{sec.why} {#if sec.who}<WhoCan owner={sec.who} what="operate {svc}" />{/if}</p>
   {:else if !row}<p class="more" data-ops-reading>Reading the Stage of {svc} in {env}.</p>
   {:else}{#if opMiss}<p class="callout" role="status" data-op-miss>{opMiss}</p>{/if}{#if opDenied}<p class="callout" role="status" data-op-denied>{opDenied.why} {#if opDenied.who}<WhoCan owner={opDenied.who} what="operate {svc}" />{/if}</p>{/if}<p class="more">Each operation is planned first, follows the operation policy and lands in the Audit log.</p>
-  <p class="more ops-facts">Contract scaling {REPLICAS[0]} to {REPLICAS[1]} replicas{#if facts?.replicas != null}, {facts.replicas} now{/if} · {#if facts?.quota && room != null}ResourceQuota {facts.quota}: pods {facts.podsUsed} of {facts.pods} used, room for {room} more{:else if facts && !facts.why}no ResourceQuota limits pods in {facts.namespace}{:else}Pacto reads no ResourceQuota of {svc}'s namespace{/if} · {#if claims.includes('postgresql')}postgresql <Term k="claim" text="claim" />{#if ptDays}: point-in-time window {plural(ptDays, 'day')} ({facts?.pointInTimeVia}){:else}: Pacto reads no point-in-time window in its namespace{/if}{:else}no <Term k="claim" text="claim" /> supports point-in-time recovery{/if}</p>
+  <p class="more ops-facts">Contract scaling {REPLICAS[0]} to {REPLICAS[1]} replicas{#if facts?.replicas != null}, {facts.replicas} now{/if} · {#if facts?.quota && room != null}ResourceQuota {facts.quota}: pods {facts.podsUsed} of {facts.pods} used, room for {room} more{:else if facts && !facts.why}no ResourceQuota limits pods in {facts.namespace}{:else}Pacto reads no ResourceQuota of {possessive(svc)} namespace{/if} · {#if claims.includes('postgresql')}postgresql <Term k="claim" text="claim" />{#if ptDays}: point-in-time window {plural(ptDays, 'day')} ({facts?.pointInTimeVia}){:else}: Pacto reads no point-in-time window in its namespace{/if}{:else}no <Term k="claim" text="claim" /> supports point-in-time recovery{/if}</p>
   <div class="actions">{#each shown(row) as o (o[0])}<button type="button" class="btn sm" data-op="{o[0]}|{svc}|{env}" onclick={() => open(o)}>{o[1]}</button>{/each}</div>{/if}</section>{/if}

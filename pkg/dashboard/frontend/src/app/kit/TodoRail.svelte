@@ -34,7 +34,7 @@
   import { live } from '../../lib/live.svelte.ts';
   import Waiting from './Waiting.svelte';
   import { attention, att, badge, refreshAttention, replacedSaid, counted, sumSaid, DECIDE_ORDER, type Attention, type AttItem } from '../data/attention.svelte.ts';
-  import { todoFigs, figAttrs, decideFig, moreFig } from '../data/figures.ts';
+  import { todoFigs, figAttrs, decideFig } from '../data/figures.ts';
   import { changing } from '../data/blockFlow.svelte.ts';
   import { findingKey } from '../data/facts.ts';
   // onhi: hovering or focusing an item lights its service on the map; the first Fix item is lit on arrival.
@@ -103,7 +103,7 @@
 {#snippet rail()}
 <!-- still reading: busy, and no count, since an unread list is unknown rather than empty -->
 <aside id={of || decide ? 'todo-rail' : 'me-queue'} class="mq" class:mq-of={!!of || !!decide} aria-labelledby="mq-h" data-todo-rail={of?.name ?? (decide ? 'decide' : '')} aria-busy={!M && !decide && !att.input?.agent} onpointerover={(e) => hiAt(e, false)} onfocusin={(e) => hiAt(e, true)}>
-  {#if decide}<h2 id="mq-h" class="mq-oh" data-ask>To decide <span class="more" id="mq-n">{decN}</span>{#if M}{' '}<span class="more">(the Decide part of {possessive(M.label)} {M.total ?? 'unknown total'})</span>{/if}{#if dec.length}<AgentPrompt spec={decide.ask} />{/if}</h2><Missing missing={decide.missing} what="the decisions and their count" />
+  {#if decide}<h2 id="mq-h" class="mq-oh" data-ask>To decide <span class="more" id="mq-n">{decN}</span>{#if M}{' '}<span class="more">{M.total != null ? `(of ${M.total} to-dos for ${M.label})` : `(of ${possessive(M.label)} to-dos, total unknown)`}</span>{/if}{#if dec.length}<AgentPrompt spec={decide.ask} />{/if}</h2><Missing missing={decide.missing} what="the decisions and their count" />
   {:else}<h2 id="mq-h" class="mq-oh" data-ask>To do</h2>{/if}
   {#if acts}<div class="mq-page" data-rail-acts>{@render acts()}</div>{/if}
   {#if picked}<div class="mq-pick" role="status" data-mq-pick={picked.name}><span class="mq-pick-t"><b><bdi>{picked.name}</bdi></b>{#if M} · {n} of the {M.total ?? "unknown total"}{/if}</span><a class="btn sm primary" href={svcLink(picked)} data-open>Open {picked.name}</a><button type="button" class="icon-btn" aria-label="Show the whole fleet" data-back onclick={picked.clear}>✕</button></div>{/if}
@@ -113,7 +113,7 @@
   {:else if !of || M}
   <section class="mq-g" aria-labelledby="mq-decide"><h3 id="mq-decide" class={decide ? 'visually-hidden' : undefined}>Decide {#if M || decide}<span class="more" data-decide-n={decN} {...figAttrs('todo.decide', of?.name ?? M?.label ?? '')} data-fig-value={decN}>{decN} waiting {of?.on ? `on ${of.on}` : 'for you'}</span>{/if}</h3>
     {#if dec.length > 1}<p class="more mq-order" data-decide-order>{DECIDE_ORDER}.</p>{/if}{#if dec.length}<ol class="mq-l">{#each decV as d, i (d.key)}<li class="mq-i mq-accent" class:mq-on={i === cur} class:mq-top={i === 0} data-mq={i} data-att={d.key}><a class="mq-main" href={d.href}><span class="g g-ok" aria-hidden="true">◆</span>{@render title(d)}{#if i === 0 && rows > 1}<span class="mq-why" data-mq-top>Most urgent</span>{/if}{#if d.why}<span class="mq-why">{d.why}</span>{/if}{#if d.move}<ChangeSum at={d.move} />{/if}{#if d.newer}<span class="mq-why" data-newer>{replacedSaid(d.newer)}</span>{/if}{#if d.since}<span class="mq-why" data-mq-since>Waiting since {localStamp(d.since)}{d.by ? `, asked by ${actorWord(d.by)}` : ''}</span>{/if}</a>{#if d.acts[0] && !d.newer}<div class="mq-acts"><a class="btn sm{i === 0 ? ' primary' : ''}" href={d.href} data-mq-review={d.key}>Review</a></div>{/if}</li>{/each}</ol>
-      {#if dec.length > SHOWN}<FoldBtn cls="mq-more" open={all.decide} more="Show {moreFig(dec, SHOWN)} more" onclick={() => (all.decide = !all.decide)} />{/if}
+      {#if dec.length > SHOWN}<FoldBtn cls="mq-more" open={all.decide} more="Show all {decN}" onclick={() => (all.decide = !all.decide)} />{/if}
     {:else if M && !M.known.decide}<p class="more">Pacto reads no delivery engine here, so the decisions are unknown.</p>{:else if M || decide}<Calm>Nothing to decide.</Calm>{/if}</section>
   {#if !decide}
   <section class="mq-g" aria-labelledby="mq-fix"><h3 id="mq-fix">Fix {#if M}<span class="more" {...figAttrs('todo.fix', of?.name ?? M.label)} data-fig-value={V['todo.fix'] ?? ''}>{V['todo.fix'] ?? 'unknown'}</span>{/if}</h3>
@@ -125,7 +125,7 @@
     {:else if M}<Calm>Nothing to review.</Calm>{/if}</section>
   {/if}{/if}
   {#if decide}{:else if M && (!of || n)}<p class="more mq-sum" id="mq-sum" {...figAttrs('todo.view', of?.name ?? M.label)} data-fig-value={n}>{sumSaid(M, V, ofOwn)}</p>{/if}
-  {#if done?.length}<details class="mq-done"><summary>Done today <span class="more">{done.total ?? done.length}{(done.total ?? 0) > doneShown ? `, newest ${doneShown}` : ''}</span></summary><ul>{#each done as d, i (i)}<li><span class="g g-ok" aria-hidden="true">✓</span> <span><s>{d.t}</s> <span class="more">· <time datetime={d.at}>{localStamp(d.at).slice(11, 16)}</time></span></span></li>{/each}</ul></details>{/if}
+  {#if done?.length}<details class="mq-done"><summary>Done today <span class="more">{done.total ?? done.length}{(done.total ?? 0) > doneShown ? `, the newest ${doneShown} listed` : ''}</span></summary><ul>{#each done as d, i (i)}<li><span class="g g-ok" aria-hidden="true">✓</span> <span><s>{d.t}</s> <span class="more">· <time datetime={d.at}>{localStamp(d.at).slice(11, 16)}</time></span></span></li>{/each}</ul></details>{/if}
   <p class="visually-hidden mq-keys">j and k move through the list</p>
 </aside>
 {/snippet}

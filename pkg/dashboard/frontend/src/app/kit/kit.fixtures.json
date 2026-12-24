@@ -178,8 +178,8 @@
   "html": "<span class=\"ap ap-all\"><button type=\"button\" class=\"btn sm apall\" data-ap-prev=\"ap21\" aria-haspopup=\"dialog\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><rect x=\"8\" y=\"8\" width=\"13\" height=\"13\" rx=\"2\"/><path d=\"M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3\"/><path d=\"m12 13 2 2-2 2M16 17h2\"/></svg><span>Ask an agent to fix all of these</span></button></span>"
  },
  "toastact": {
-  "call": "(toastAct('Approved <x>', 'approve:a&b'), document.getElementById('toast').innerHTML)",
-  "html": "<span class=\"toast-t\">Approved &lt;x&gt;: in 10 s, even if you leave. Nothing is signed until then.</span> <button type=\"button\" class=\"btn sm\" data-undo=\"approve:a&amp;b\">Undo</button>"
+  "call": "(toastAct('Approve <x>', 'approve:a&b'), document.getElementById('toast').innerHTML)",
+  "html": "<span class=\"toast-t\">Approve &lt;x&gt;: in 10 s, even if you leave. Nothing is signed until then.</span> <button type=\"button\" class=\"btn sm\" data-undo=\"approve:a&amp;b\">Undo</button>"
  },
  "contactlinks": {
   "call": "contactLinks('pay<ments')",

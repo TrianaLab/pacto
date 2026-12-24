@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { possessive } from '../../kit/words.ts';
   import { docsAt } from '../../kit/docs.ts';
   import { joinedClusterNames } from '../../data/sources.ts';
   import { proposalOf } from '../../kit/propose.ts';
@@ -163,7 +164,7 @@
 <ol class="pipe" aria-label="Steps">{#each STEPS as l, i (l)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}>{#if i + 1 > step && (!k || bad)}<span aria-disabled="true" title={!k ? 'Pick a kind first' : `Fix this before you continue: ${bad?.msg}`}><span class="pn">{i + 1}</span>{l}</span>{:else}<a href={wq(pathOf(), { step: i + 1 })} aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{l}</a>{/if}</li>{/each}</ol>
 {#if done && k}
   {@const to = p.get('to')}{@const ref = p.get('ref') || ''}{@const at = scopeOf(values)}
-  <section class="peak" role="status" data-cf-result={to ? 'Proposed' : p.get('draft') ? 'Needs a second signature' : 'Published'}><h2><span class="g g-ok" aria-hidden="true">✓</span> {to ? `Source ${name} waits in team ${to}'s Review` : p.get('draft') ? `Source ${name} waits for a person to accept it` : `Source ${name} is connected`}</h2>
+  <section class="peak" role="status" data-cf-result={to ? 'Proposed' : p.get('draft') ? 'Needs a second signature' : 'Published'}><h2><span class="g g-ok" aria-hidden="true">✓</span> {to ? `Source ${name} waits in team ${possessive(to)} Review` : p.get('draft') ? `Source ${name} waits for a person to accept it` : `Source ${name} is connected`}</h2>
     <p>{to ? `Sent to team ${to} for review: they publish it, and Pacto reads ${k.t} from then on.` : p.get('draft') ? draftSaid(ref || `source ${name}`) : `Pacto reads ${k.t} on its next snapshot.`}{at ? ` It reads ${at}.` : ''}</p>{#if ref}<p class="more">Revision <span class="mono aud-dig">{ref.replace(/@sha256:.*$/, '')}</span></p>{/if}
     <div class="actions"><a class="btn primary" href="#/sources">{to || p.get('draft') ? 'See the draft in Data sources' : 'Back to Data sources'}</a><a class="btn" href={withQ(DRAFT_HREF, { q: ref.match(/sha256:[0-9a-f]+/)?.[0] || name })} data-cf-audit="1">See in Audit log</a></div></section>
 {:else if step === 1 || !k}

@@ -3,11 +3,9 @@
 import type { AllowEntry } from './facts.allow.ts';
 
 export const ALLOW_SHELL: Record<string, AllowEntry> = {
-  'views/entity/SvcLadder.svelte': ['shell', 'infers one state from another; reads data/status.ts; R10 S0: calls a raw counting primitive (countOf/countWhere/sumOf); reads a named fact of data/facts.registry.ts', ['derive', 'helper']],
-  'views/entity/ViewInferred.svelte': ['shell', 'infers one state from another; reads data/status.ts; R10 S0: calls a raw counting primitive (countOf/countWhere/sumOf); reads a named fact of data/facts.registry.ts', ['derive', 'helper']],
-  'views/entity/ViewService.svelte': ['shell', 'infers one state from another; reads data/status.ts; R10 S0: calls a raw counting primitive (countOf/countWhere/sumOf); reads a named fact of data/facts.registry.ts', ['derive', 'helper']],
-  'views/home/FedSection.svelte': ['shell', 'infers one state from another; reads data/status.ts', ['derive']],
-  'views/home/RenderBelow.svelte': ['shell', 'infers one state from another; reads data/status.ts', ['derive']],
+  'views/entity/SvcLadder.svelte': ['shell', 'R10 S0: calls a raw counting primitive (countOf/countWhere/sumOf); reads a named fact of data/facts.registry.ts', ['helper']],
+  'views/entity/ViewInferred.svelte': ['shell', 'R10 S0: calls a raw counting primitive (countOf/countWhere/sumOf); reads a named fact of data/facts.registry.ts', ['helper']],
+  'views/entity/ViewService.svelte': ['shell', 'R10 S0: calls a raw counting primitive (countOf/countWhere/sumOf); reads a named fact of data/facts.registry.ts', ['helper']],
   'kit/Deltas.svelte': ['shell', 'R10 S0: calls a raw counting primitive (countOf/countWhere/sumOf); reads a named fact of data/facts.registry.ts', ['helper']],
   'kit/SchemaForm.svelte': ['shell', 'R10 S0: calls a raw counting primitive (countOf/countWhere/sumOf); reads a named fact of data/facts.registry.ts', ['helper']],
   'map/FleetMap.svelte': ['shell', 'R10 S0: calls a raw counting primitive (countOf/countWhere/sumOf); reads a named fact of data/facts.registry.ts', ['helper']],

@@ -102,7 +102,7 @@ const CASES: Record<string, Case> = {
   'probrows-more': [ProbRows, { list: probs, opts: { label: 'Needs <you>', max: 1, link: false, moreHref: '#/services?all=1' } }],
   'probrows-empty': [ProbRows, { list: [], opts: { empty: 'All <clear>.' } }],
   apall: [ApAll, { spec: { goal: 'Fix <all>', text: '' } }],
-  toastact: [ToastAct, { msg: 'Approved <x>', id: 'approve:a&b' }],
+  toastact: [ToastAct, { msg: 'Approve <x>', id: 'approve:a&b' }],
   contactlinks: [ContactLinks, { links: contacts('pay<ments') }],
   actconfirm: [ActionConfirm, { id: 'claim:ext-<a>', plan: plan('actionspec-claim'), action: 'local' }],
   'actconfirm-approve': [ActionConfirm, { id: 'approve:promote-billing', plan: plan('actionspec-approve'), action: 'local' }],

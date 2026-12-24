@@ -61,3 +61,16 @@ it('the toast never spans the full width over the page header', () => {
     if (/max-inline-size:\s*none/.test(body)) expect(/inset-block:\s*auto/.test(body), `${sel.trim()} spans the width at the top of the page`).toBe(true);
   }
 });
+
+// R9-39: an action already done in this browser never reads as held on a server ("Removed... in 4 s")
+import { mount as mountT, unmount as unmountT, flushSync as flushT } from 'svelte';
+import ToastActT from './kit/ToastAct.svelte';
+it('says a local action is done and how long Undo stays, and a held one when it is sent', () => {
+  const el = document.createElement('div'); document.body.append(el);
+  let a = mountT(ToastActT, { target: el, props: { msg: 'Removed the draft of pay.', id: 'x' } }); flushT();
+  expect(el.querySelector('.toast-t')!.textContent).toBe('Removed the draft of pay. Undo stays for 10 s.');
+  unmountT(a);
+  a = mountT(ToastActT, { target: el, props: { msg: 'Discard the preview', id: 'y' } }); flushT();
+  expect(el.querySelector('.toast-t')!.textContent).toBe('Discard the preview: in 10 s, even if you leave. Nothing is signed until then.');
+  unmountT(a); el.remove();
+});

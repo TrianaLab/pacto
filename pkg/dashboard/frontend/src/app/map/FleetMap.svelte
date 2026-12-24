@@ -95,7 +95,7 @@
   $effect(() => { focus.store = store; const c = p.get('ctx') ?? '', f = p.get('focus') || (c.startsWith('svc:') ? c.slice(4) : ''); if (f) void untrack(() => focusService(f)); });
   $effect(() => { const m = svc; if (m) untrack(() => setFocus(m)); });
   let focusLive = $state('');
-  $effect(() => { const s = focus.S; untrack(() => { tip = null; focusLive = s ? `Focus on ${s.name}: ${plural(callersOf(s).length, 'service')} call it, it calls ${listSaid(s.deps, 'dependency', 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
+  $effect(() => { const s = focus.S; untrack(() => { tip = null; focusLive = s ? `Focus on ${s.name}: ${plural(callersOf(s).length, 'service calls', 'services call')} it, it calls ${listSaid(s.deps, 'dependency', 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
   function leaveFocus() {
     exitFocus(); hiName = '';
     if (q().has('focus')) history.replaceState(null, '', withQ(location.hash, { focus: null }));

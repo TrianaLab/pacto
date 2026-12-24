@@ -327,7 +327,7 @@ describe('Home', () => {
     const links = Object.fromEntries([...document.querySelectorAll('#below a')].map((a) => [a.textContent, a.getAttribute('href')]));
     expect(links['Compare revisions']).toBe('#/services/orders/changes');
     expect(links['Impact of a change']).toBe('#/externals/stripe/changes');
-    expect(links['Open Inbox']).toBe('#/delivery');
+    expect(links['Decide in Delivery']).toBe('#/delivery');
     expect(links['Review']).toBe('#/build/catalog?open=bring-in');
     expect(links['Approve']).toBe('#/sources/add-cluster?cl=ap-dev');
     expect(document.querySelector('#below details.md > summary')?.textContent).toBe('More details');

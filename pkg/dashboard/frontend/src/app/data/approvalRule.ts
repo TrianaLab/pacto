@@ -2,6 +2,7 @@
 // The operation dialog, its toast, the decision page and its confirm dialog all say who approves through approvalLine, and
 // list who can through approversOf. The rule: a person in one of the teams asked approves, never the person who asked
 // (OwnChange) and, for an agent's request, never the agent or the person it acts for.
+import { possessive } from '../kit/words.ts';
 import { api } from '../../lib/api.ts';
 import { cached } from './core.ts';
 
@@ -46,7 +47,7 @@ export async function approversOf(teams: readonly string[], me = ''): Promise<Ap
 // decision is copied so it can be sent, and the toast says both. Never a mail client that may not open.
 // cold test 16 C8: the loop is closed before anyone clicks: the request already waits on each approver's Home, the toast
 // says how long it can wait, and the action names the people it asks (Ask Sam), else them
-export const askWaits = (people: readonly Approver[]) => `It already waits on ${people.length === 1 ? `${people[0].name}'s` : 'their'} Home, under To decide.`;
+export const askWaits = (people: readonly Approver[]) => `It already waits on ${people.length === 1 ? `${possessive(people[0].name)}` : 'their'} Home, under To decide.`;
 export const askSaid = (people: readonly Approver[], until = '') => `Link copied. The request waits in To decide for ${people.map((p) => p.name).join(' and ')}, on their Home${until ? `, until ${until}, when it expires if nobody decides` : ', until someone decides'}: send them the link.`;
 // cold test 17: the request is already on the approver's Home, so the button says the one thing it does: copy the link
 export const askLabel = (people: readonly Approver[]) => (people.length && people.length <= 2 ? `Copy the link for ${people.map((p) => p.name).join(' or ')}` : 'Copy the link for them');

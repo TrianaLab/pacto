@@ -1,6 +1,7 @@
 // The contract line a Fix changes (#600 M16 phase 6): a finding Pacto can fix in place names the dependency, the one line
 // of the contract it sets (dependencies.<name>.compatibility, a lifecycle edit path), what it reads now and the range that
 // fixes it. Any other finding has no line Pacto changes from here yet: the Fix says what to do and asks an agent. Pure.
+import { possessive } from '../kit/words.ts';
 import type { ProductAttentionList } from '../../lib/api.ts';
 import { svcOf, FAMILY } from './api/findings.ts';
 import { adoptHref, hrefFor } from '../router.ts';
@@ -45,7 +46,7 @@ const aboutOf = (it: Pick<AttRaw, 'provider' | 'caller'>) => it.provider?.label 
 function fixLabel(it: Pick<AttRaw, 'category' | 'provider' | 'caller' | 'field'>, svc: string): string {
   const p = aboutOf(it);
   if (it.category === 'out-of-range' && p) return `Fix the range of ${p} in ${svc}`;
-  if (it.category === 'lifecycle' && p) return `Move ${svc} off ${p}'s deprecated version`;
+  if (it.category === 'lifecycle' && p) return `Move ${svc} off ${possessive(p)} deprecated version`;
   if (it.category === 'undeclared' && p) return `Declare the call to ${p} in ${svc}`;
   if (it.field) return `Set ${it.field} in the contract of ${svc}`;
   return `Edit the contract of ${svc}`;

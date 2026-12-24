@@ -157,6 +157,33 @@ describe('Frame', () => {
     delete w.__pactoPeople; delete w.__pactoSetPersona;
   });
 
+  it('reads every toast through the one humanizer, so a refusal code never shows (R9-27, RC22)', async () => {
+    const { toast } = await import('./ui.svelte.ts');
+    app = mount(Frame, { target: document.body, props });
+    flushSync();
+    toast('NotPermitted: break-glass is off'); flushSync();
+    expect(document.querySelector('#toast')!.textContent).toContain('Break-glass is off');
+    expect(document.querySelector('#toast')!.textContent).not.toContain('NotPermitted');
+  });
+
+  it('marks the person the tab acts as, says the people come once the engine starts, and re-reads them after (R9-37, RC74)', () => {
+    const w = window as unknown as { __pactoPeople?: unknown; __pactoAs?: string; __pactoReady?: unknown; __pactoServe?: unknown };
+    w.__pactoReady = Promise.resolve();
+    app = mount(Frame, { target: document.body, props });
+    flushSync();
+    (document.querySelector('#user-btn') as HTMLButtonElement).click();
+    flushSync();
+    expect(document.querySelector('#user-menu .um-wait')?.textContent).toBe('The people appear once Pacto has started in your browser.');
+    // the engine starts while the menu is open: the list comes in place
+    w.__pactoServe = () => null; w.__pactoAs = 'val';
+    w.__pactoPeople = [['alice', 'Alice', 'team payments'], ['val', 'Val', 'view only']];
+    dispatchEvent(new Event('pacto:refresh'));
+    flushSync();
+    expect(document.querySelector('#user-menu .um-wait')).toBeNull();
+    expect([...document.querySelectorAll('#user-menu [data-person] .um-check')].map((x) => x.textContent)).toEqual(['', '✓']);
+    delete w.__pactoPeople; delete w.__pactoAs; delete w.__pactoReady; delete w.__pactoServe;
+  });
+
   it('shows each person\'s role and what they may do as a visible line, never only in a hover title (flow audit B7, U02)', () => {
     const w = window as unknown as { __pactoPeople?: unknown; __pactoSetPersona?: (n: string) => Promise<string> };
     w.__pactoPeople = [['alice', 'Alice', 'team payments; changes that break other teams go to those teams'], ['val', 'Val', 'team payments, view only']];
@@ -342,6 +369,11 @@ describe('Frame', () => {
     palette.pending = false; palette.failed = true; flushSync();
     expect(said()).toContain('did not answer');
     expect(said()).not.toContain('No match');
+    // R9-20 (RC15): a search that did not answer offers to search again, for the same words
+    const asked: string[] = []; const was = palette.query; palette.query = (x) => { asked.push(x); };
+    (document.querySelector('#sres [data-sp-retry]') as HTMLButtonElement).click(); flushSync();
+    expect(asked).toEqual(['zzz']); palette.query = was;
+    palette.pending = false; palette.failed = true; flushSync();
     palette.failed = false; flushSync();
     expect(said()).toContain('No match');
   });

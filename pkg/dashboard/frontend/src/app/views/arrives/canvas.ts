@@ -3,6 +3,7 @@
 // no model of its own: every node and edge compiles to the same block changes the other Build editors plan (a service's
 // start, its edit's add_configuration_refs, add_dependencies and attach), and Review and publish plans and publishes them
 // as one change set. What may attach to what is the kernel's answer (GET /api/block/attachments), never a list here.
+import { possessive } from '../../kit/words.ts';
 import { forms } from '../../kit/match.ts';
 import { cronWords } from '../../kit/cron.ts';
 import { requestEdit, type Off, type Gp, type Tune } from '../../data/builder/reads.ts';
@@ -243,7 +244,7 @@ export function connect(c: Canvas, from: string, to: string, pairs: readonly Att
     port ||= (a.ports.find((p) => p.port > 0) ?? a.ports[0]).name;
     const p = a.ports.find((x) => x.name === port);
     // a gateway sends traffic to a port: an interface that names none cannot be routed until it does
-    if (p && !p.port) return { why: `${a.name}'s interface ${p.name} declares no port, so ${b.name} cannot route it. Add port: <number> to interfaces.${p.name} in ${a.name}'s pacto.yaml (with pacto_edit or in its repository), publish it, then connect it again.`, fix: a.id };
+    if (p && !p.port) return { why: `${possessive(a.name)} interface ${p.name} declares no port, so ${b.name} cannot route it. Add port: <number> to interfaces.${p.name} in ${possessive(a.name)} pacto.yaml (with pacto_edit or in its repository), publish it, then connect it again.`, fix: a.id };
     kind = 'route';
   }
   else kind = 'dep';
@@ -1382,7 +1383,7 @@ export const upgradeSaid = (svc: string, pkg: string, ver?: string, cve?: string
 
 // R7-13: the package bump as the bar's target: where it is made and what publishes it, while nothing on the drawing changes
 export const upgradeTarget = (svc: string, pkg: string, ver?: string, cve?: string | null) =>
-  `Target: bump ${pkg}${ver ? ` to ${ver}` : ''} in ${svc}'s code${cve ? ` to fix ${cve}` : ''}. Nothing on this drawing changes for it: the next version of ${svc} your CI publishes carries it through the same gates.`;
+  `Target: bump ${pkg}${ver ? ` to ${ver}` : ''} in ${possessive(svc)} code${cve ? ` to fix ${cve}` : ''}. Nothing on this drawing changes for it: the next version of ${svc} your CI publishes carries it through the same gates.`;
 // RC09 (audit r3 W17, B2), the one declare expansion: a declare start (data/api/build.ts declareSeed, read once) becomes the
 // service draft every surface reads, the drawing, Code, the agent line, Review and publish: the workload it adopts with
 // the environments it was seen running in, the owner a source proposes, each service it was seen calling as a call, and

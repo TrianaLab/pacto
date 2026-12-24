@@ -44,7 +44,7 @@ describe('a request that is creating', () => {
     // cold test 12 C13: published and delivered nowhere yet, it waits at Approved, never at Creating
     expect(el.querySelector('.ph-verdict')?.textContent).toMatch(/payments-webhooks 1\.9\.0: .*approved into an environment and delivered/);
     expect(el.querySelector('[data-rq-at]')!.getAttribute('data-rq-at')).toBe('Approved');
-    expect(el.querySelector('.rq-facts')?.textContent).toContain("version 1.9.0 of payments-webhooks's contract");
+    expect(el.querySelector('.rq-facts')?.textContent).toContain("version 1.9.0 of payments-webhooks' contract");
     expect(el.querySelector('[data-rq-name]')!.classList.contains('mono')).toBe(false);
     expect(el.querySelector('[data-rq-secret]'), 'a backup produces no connection Secret').toBeNull();
     unmount(c); el.remove();

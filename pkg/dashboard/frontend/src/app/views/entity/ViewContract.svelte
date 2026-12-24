@@ -1,5 +1,6 @@
 <script lang="ts">
   import Empty from '../../kit/Empty.svelte';
+  import { refuseParam } from '../../data/urlParams.ts';
   import Calm from '../../kit/Calm.svelte';
   import { human, humanText } from '../../kit/human.ts';
   import { actorWord } from '../../../lib/format.ts';
@@ -71,6 +72,8 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
   const dpf = $derived(p.get('dpf') || '');
   // the dependency drawer (?dep=): what the contract declares for it, its pin and its requirements
   const dsel = $derived(m.deps.find((d) => d.name === p.get('dep')) ?? null);
+  // R9-34 (RC52): a ?dep= that names no dependency of this contract is said through the one notice (RenderView), never ignored
+  $effect(() => { const d = p.get('dep'); if (d && !dsel) refuseParam('dep', `${m.name} has no dependency called ${d}, so no dependency is selected`); });
   const dclose = $derived(withQ(pathOf(), { dep: '' }));
   const cnt = (f: (d: ContractModel['deps'][number]) => boolean) => countWhere(m.deps, f);
   const mq = $derived((p.get('mdq') || '').toLowerCase());

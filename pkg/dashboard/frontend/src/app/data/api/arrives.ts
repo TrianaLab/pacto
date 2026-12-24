@@ -2,6 +2,7 @@
 // and the environments), the first-run page, Settings, a vulnerability and a repository. Each page draws the
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
+import { possessive } from '../../kit/words.ts';
 import { W } from '../../kit/words.ts';
 import { refusalOf } from '../errors.ts';
 import { refusalLine } from '../refusal.ts';
@@ -78,7 +79,7 @@ export const stepOf = (q: URLSearchParams) => Math.max(1, Math.min(4, Number(q.g
 // From GitOps to OCIOps, the comparison: product copy, no data.
 export const OCIOPS: [what: string, git: string, oci: string][] = [
   ['Source of truth', 'a Git repository', 'your OCI registry'], ['Change', 'a commit or pull request', 'a signed publish through the gate'],
-  ['Review', 'pull request review', 'impact preview and approval in the Inbox'], ['History', 'git log', 'signed OCI history with referrers'],
+  ['Review', 'pull request review', 'impact preview and approval in Delivery'], ['History', 'git log', 'signed OCI history with referrers'],
   ['Rollback', 'git revert', 'promote a previous signed version'], ['Access', 'Git write tokens', 'registry read and signed records; Pacto never needs Git write'],
 ];
 
@@ -126,7 +127,7 @@ export const STARTER_LABEL = 'Pacto starter catalog';
 export const fromStarter = (o: Pick<Off, 'from'>) => !!o.from?.includes(STARTER_CATALOG);
 // (one from the starter catalog says so in its chip, PubChip, so it needs no note)
 export function starterNote(o: Pick<Off, 'n' | 'from' | 'prov'>): string {
-  return !fromStarter(o) && o.prov === 'declared' && STARTER.some((x) => x.kind === 'offering' && x.name === o.n) ? `Your platform's own ${o.n}: it replaces the ${STARTER_LABEL}'s ${o.n}.` : '';
+  return !fromStarter(o) && o.prov === 'declared' && STARTER.some((x) => x.kind === 'offering' && x.name === o.n) ? `Your platform's own ${o.n}: it replaces the ${possessive(STARTER_LABEL)} ${o.n}.` : '';
 }
 // What runs behind each starter offering, the STARTER src: the producer its Crossplane package composes
 // (catalog/starter/crossplane/<name>), product copy a palette tile's title names
@@ -910,7 +911,7 @@ export function installSettingsActs() {
   actions.plan = async (id) => {
     if (!id.startsWith(P)) return plan(id);
     const v = id.slice(P.length), title = `Roll back settings to version ${v}`;
-    const steps = [`Publish version ${v}'s values again as a new signed version`, 'The operator reconciles it; the history keeps every version'];
+    const steps = [`Publish version ${possessive(v)} values again as a new signed version`, 'The operator reconciles it; the history keeps every version'];
     const d = await readSettingsDecl();
     const h = d.history.find((x) => versionOf(x) === v);
     if (!h) return { title, plan: steps, impact: '', why: '', signed: false, done: title, refused: `Pacto reads no settings version ${v}: it may be outside the newest ten.` };

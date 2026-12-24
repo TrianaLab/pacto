@@ -34,3 +34,11 @@ it('NotFound searches for the name it did not find', () => {
   expect([ui.palette, palette.typed]).toEqual([true, 'D-301']);
   unmount(app); document.body.innerHTML = ''; ui.palette = false;
 });
+// R9-20 (RC15): an address no page answers searches for what it names, never an empty palette
+it('NotFound of an address searches for its last part', () => {
+  location.hash = '#/nowhere/payments-ledger?x=1';
+  const app = mount(NotFound, { target: document.body, props: { kind: 'Page' } });
+  document.querySelector<HTMLButtonElement>('[data-empty-act]')!.click(); flushSync();
+  expect([ui.palette, palette.typed]).toEqual([true, 'payments-ledger']);
+  unmount(app); document.body.innerHTML = ''; ui.palette = false; location.hash = '';
+});

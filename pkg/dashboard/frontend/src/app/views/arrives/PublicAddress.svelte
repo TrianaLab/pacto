@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { possessive } from '../../kit/words.ts';
   // The public address of a block that produces one (r5 B4): one editable line for each environment the service runs in,
   // built from the gateway's base domain there; a gateway with no base domain in an environment says so and whom to ask.
   // one: the offering sets the host once in the contract (canvas.ts tunable), so one line serves every environment.
@@ -18,7 +19,7 @@
   {#each lines as l (l.env)}
     {#if facts?.domains && !facts.domains[l.base] && !l.host}<p class="callout warn" data-cb-nodomain={l.env}>{gw} has no base domain in {l.env}: ask {ask} to set one.</p>
     {:else}<label class="cb-f" data-cb-addr={l.base}>In {l.env} <input value={l.host} placeholder={facts?.domains?.[l.base] ? `name.${facts.domains[l.base]}` : 'reading the base domain'} {disabled} onchange={(e) => onset(l.base, e.currentTarget.value.trim())} /></label>
-      {#if l.host}<p class="more pa-url">Once it is delivered, people open <code class="mono" data-cb-addr-url>https://{l.host}/</code>{facts?.domains?.[l.base] ? `, under ${gw}'s base domain ${facts.domains[l.base]}` : ''}{one && all.length > 1 ? ': the contract sets one address for every environment' : ''}.</p>{/if}{/if}
+      {#if l.host}<p class="more pa-url">Once it is delivered, people open <code class="mono" data-cb-addr-url>https://{l.host}/</code>{facts?.domains?.[l.base] ? `, under ${possessive(gw)} base domain ${facts.domains[l.base]}` : ''}{one && all.length > 1 ? ': the contract sets one address for every environment' : ''}.</p>{/if}{/if}
   {/each}
 </section>
 

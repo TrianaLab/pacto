@@ -1,6 +1,7 @@
 // The service builder's review findings (cold test 5, rule a): each is a Check the one readiness verdict (kit/readiness.ts)
 // reads, so a required field left empty, a version the service does not accept and what only happens after publishing
 // are said the same way for every block kind.
+import { possessive } from '../../kit/words.ts';
 import { andList } from '../../kit/kit.ts';
 import { restoreAllows, noBackupSaid, addBackupHref } from '../../data/builder/reads.ts';
 import { prereqResolved } from '../../data/builder/states.ts';
@@ -84,7 +85,7 @@ export function referenceChecks(c: Canvas, offs: readonly Off[]): Check[] {
     return (offs.find((x) => x.n === n.offering)?.tune ?? []).flatMap((t) => {
       const dep = t.p?.dependency, v = String(n.values?.[t.k] ?? '').trim();
       if (!dep || !v || c.nodes.some((x) => x.kind === 'offering' && x.name === v && x.offering === dep && (!ownerOf(c, x.id) || ownerOf(c, x.id) === own))) return [];
-      return [{ code: 'ParameterOutOfRange', block: true, text: `${n.name}'s ${said(t.k)} names ${v}, and no ${dep} called ${v} is in this service.`, fix: `Select ${n.name} and pick a ${dep} from the list, or add one.` }];
+      return [{ code: 'ParameterOutOfRange', block: true, text: `${possessive(n.name)} ${said(t.k)} names ${v}, and no ${dep} called ${v} is in this service.`, fix: `Select ${n.name} and pick a ${dep} from the list, or add one.` }];
     });
   });
 }
@@ -130,8 +131,8 @@ export function secretChecks(c: Canvas, offs: readonly Off[], svc: string, me?: 
     // only a block that holds data (a database, cache, queue or bucket: the catalog's model of it) gives the app a
     // connection Secret; a route, a certificate or a backup gives none of its own
     if (!n?.offering || n.tmpl || fam(n.offering) === 'backup' || !DATA_MODELS.has(modelOf(n, offs)) || c.edges.some((a) => a.kind === 'attach' && a.from === n.id)) return [];
-    return [{ code: 'PROVISIONING_NONCONFORMANT', text: `${svc}'s workload must read ${n.name}'s connection Secret. Until a version of ${svc} that reads it runs, Pacto flags "${SECRET_UNREAD}" on ${svc}.`,
-      fix: `Make ${svc} read the keys of ${n.name}'s Secret, or map them to the names it reads.`, act: 'Show what the app must read', ...(show ? { run: () => show(e.id) } : {}) }];
+    return [{ code: 'PROVISIONING_NONCONFORMANT', text: `${possessive(svc)} workload must read ${possessive(n.name)} connection Secret. Until a version of ${svc} that reads it runs, Pacto flags "${SECRET_UNREAD}" on ${svc}.`,
+      fix: `Make ${svc} read the keys of ${possessive(n.name)} Secret, or map them to the names it reads.`, act: 'Show what the app must read', ...(show ? { run: () => show(e.id) } : {}) }];
   });
 }
 

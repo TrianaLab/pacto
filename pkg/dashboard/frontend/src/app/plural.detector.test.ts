@@ -21,3 +21,12 @@ it('no count names its noun by hand beyond the debt list', () => {
   expect(all.filter(([f, n]) => n > (DEBT[f] ?? 0)).map(([f, n]) => `${f}: ${n}`), 'use plural(n, noun)').toEqual([]);
   expect(Object.entries(DEBT).filter(([f, n]) => (all.find(([x]) => x === f)?.[1] ?? 0) < n).map(([f]) => f), 'lower these in DEBT').toEqual([]);
 }, 30_000);
+
+// R9-39 (minor): a count's verb agrees with it: plural(n, 'service') followed by a bare verb read "1 service call it".
+// The verb goes inside plural (plural(n, 'service calls', 'services call')), so one count never reads two numbers.
+const VERB = /plural\([^()]*(?:\([^()]*\))?[^()]*,\s*'[a-z]+'\)\}?\s+(?:call|need|use|depend|run|wait|fail|pass|break)\b/g;
+it('no count is followed by a verb that cannot agree with it', () => {
+  const bad = files(SRC).flatMap((f) => (readFileSync(f, 'utf8').match(VERB) ?? []).map((m) => `${relative(SRC, f)}: ${m}`));
+  expect(bad, "put the verb in plural(n, 'service calls', 'services call')").toEqual([]);
+  expect("${plural(n, 'service')} call it".match(VERB)).not.toBeNull();
+}, 30_000);

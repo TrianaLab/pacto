@@ -24,8 +24,24 @@ it('is no exit on your own team alone, with or without a lens (the lens banner i
   unmount(app!); app = null;
   expect(at('#/?lens=security')).toBeNull();
   unmount(app!); app = null;
-  // a lens of objects no team owns reads the whole fleet by itself: that is the lens, never a scope to go back from
-  expect(at('#/?show=all&lens=inferred')).toBeNull();
+});
+// R9-11 (RC32): leaving a scope works under every lens: Showing reads Everything under a fleet lens too, so its exit is
+// offered and lands on your team, leaving the fleet lens (whose objects belong to no team); and the link is never
+// re-read as a door into the lens it keeps (kit/scope.ts doorHref), which put show=all back and went nowhere
+import { LENSES, FLEET_LENSES, doorHref } from '../../kit/scope.ts';
+it('offers back to your team under every lens, and the exit changes only the scope and is followed as written', () => {
+  scope.teams = ['payments'];
+  for (const l of Object.keys(LENSES)) for (const sh of ['all', 'orders']) {
+    const a = at(`#/?show=${sh}&lens=${l}`);
+    expect(a, `${l} under ${sh}`).not.toBeNull();
+    const h = a!.getAttribute('href')!, q = new URLSearchParams(h.split('?')[1] ?? '');
+    expect(q.get('show'), `${l} under ${sh}`).toBeNull();
+    expect(q.get('lens'), `${l} under ${sh}`).toBe(FLEET_LENSES.has(l) ? null : l);
+    // the frame re-reads only a link that names a lens through the door rule (Frame.svelte)
+    if (/[?&]lens=/.test(h)) expect(doorHref(h), `${l} under ${sh}: the door rule keeps the exit`).toBe(h);
+    expect(h).not.toBe(location.hash);
+    unmount(app!); app = null;
+  }
 });
 
 // R5-18 (RC32): ?show=<your team> reads exactly as the default, and one team is one row under its one name
