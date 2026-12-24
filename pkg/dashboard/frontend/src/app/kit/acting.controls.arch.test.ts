@@ -235,11 +235,6 @@ function opDoor(m: Mod, code: string, seen = new Set<string>()): string {
   return '';
 }
 type Door = { rel: string; line: number; why: string };
-// the service builder is the write flow its doors open: inside it, a move to another of its states (another environment,
-// the service picked, another service opened in it) stays in the flow, whose owner line answers publish or propose for the
-// service it holds; a door is a control that enters the builder from outside it
-const BUILDER_FLOW = 'app/views/arrives/ServiceBuilder.svelte';
-const builderDoor = (why: string) => /builderHref|#\/build\/service|edit=1/.test(why) && !/\?op=|#\/build\/new\?goal=|cfHref/.test(why);
 function doorsOf(rel: string, src: string, ast: ReturnType<typeof parse>, m: Mod) {
   const doors: Door[] = [], acts: Door[] = [];
   const visit = (n: unknown) => {
@@ -251,13 +246,15 @@ function doorsOf(rel: string, src: string, ast: ReturnType<typeof parse>, m: Mod
     if (e.type === 'RegularElement' && e.name === 'a') {
       const h = at('href'); const code = h ? attrSrc(src, h) ?? '' : '';
       const d = code ? opDoor(m, code) : '';
-      if (d && !(rel === BUILDER_FLOW && builderDoor(d))) doors.push({ rel, line, why: d });
+      if (d) doors.push({ rel, line, why: d });
     }
-    // (R9-05) a door that is no link: a button's click or a form's submit that navigates into a write flow
-    if (e.type === 'RegularElement') for (const a of (e.attributes ?? []).filter((x) => x.type === 'Attribute' && /^on[a-z]+$/.test(x.name))) {
+    // (R9-05) a door that is no link: a button's click or a form's submit that navigates into a write flow. A door is a
+    // control a person presses (the one action component draws a link or a button); a field's own change (a picker's
+    // select or typed name) moves the page the person is on and is judged where it lands, by that page's own Acts
+    if (e.type === 'RegularElement' && (e.name === 'button' || e.name === 'form')) for (const a of (e.attributes ?? []).filter((x) => x.type === 'Attribute' && /^on[a-z]+$/.test(x.name))) {
       const code = attrSrc(src, a) ?? '';
       const d = code && /location\.hash\s*=|\bnav\(|\bgo\(/.test(code + (exprIds(code).size ? [...exprIds(code)].map((x) => m.fns.get(x)?.getText() ?? '').join('\n') : '')) ? opDoor(m, code) : '';
-      if (d && !(rel === BUILDER_FLOW && builderDoor(d))) doors.push({ rel, line, why: `${e.name} ${a.name}: ${d}` });
+      if (d) doors.push({ rel, line, why: `${e.name} ${a.name}: ${d}` });
     }
     if (e.type === 'Component' && e.name === 'Act') {
       const action = at('action'), click = at('onclick'), why = at('why');
@@ -266,9 +263,9 @@ function doorsOf(rel: string, src: string, ast: ReturnType<typeof parse>, m: Mod
       if (/^\s*\w+\s*$/.test(a) && m.fns.has(a.trim())) a = m.fns.get(a.trim())!.getText();
       const form = /\bact\s*:/.test(a) ? 'act' : /\bop\s*:/.test(a) ? 'op' : /\bverb\s*:/.test(a) ? 'want' : '';
       if (form === 'act' && !/\bowner\b/.test(a)) acts.push({ rel, line, why: `a confirm Act with no owner: ${a}` });
-      // (R9-05) an Act of any form names its owner: a literal empty owner asks nobody (disabled for everyone on a shared
-      // dashboard, open to anyone on a local one); pass the object's team, which the server answers
-      if (form && /\bowner\s*:\s*(['"`])\1/.test(a)) acts.push({ rel, line, why: `an Act whose owner is empty: ${a}` });
+      // (R9-05) an Act of any form names its owner: an empty owner, literal or as a fallback (owner: x ?? ''), asks nobody;
+      // pass the object's team the server answers, and leave a missing one missing, which kit/acting noOwner answers
+      if (form && /\bowner\s*:\s*(?:(['"`])\1|[^,}]*(?:\?\?|\|\|)\s*(['"`])\2)/.test(a)) acts.push({ rel, line, why: `an Act whose owner is empty: ${a}` });
       // a reason of the permission or the object's state comes from the action's answer (off, refused), never a why= override
       if ((form === 'act' || form === 'op') && why) acts.push({ rel, line, why: `why= on an ${form} Act: pass it as the action's off or refused` });
       const ops = click ? opsReached(m, exprIds(attrSrc(src, click) ?? '')) : new Set<string>();
@@ -293,12 +290,46 @@ it('R11-16: an Act asks the action its handler writes, of a named owner, and its
   expect(doorsAll.flatMap((d) => d.acts).map((d) => `${d.rel}:${d.line} ${d.why}`)).toEqual([]);
 });
 it('the door and action checks see real code: a seeded link, a mismatched Act and an owner-less confirm fail', () => {
-  const src = `<script lang="ts">\n  import { send } from '../data/write.ts';\n  const go = () => send('blockPreview', {} as never);\n  const h = (s: string) => \`#/stages/\${s}/prod?op=rollback\`;\n  const t = builderHref({ svc: 'x', try: '1' });\n  import { builderHref } from './doors.ts';\n</script>\n<a href={h('x')}>R</a><a href="#/build/new?goal=offer">N</a><a href="#/x">ok</a><Act action={{ owner: 'p', verb: 'publish' }} onclick={go}>P</Act><Act action={{ op: 'blockPublish', owner: 'p' }} onclick={go}>Q</Act><Act action={{ act: 'approve:x' }}>A</Act><Act action={{ op: 'blockPreview', owner: 'p' }} why="no" onclick={go}>W</Act><Act action={{ owner: 'p', verb: 'create' }} onclick={go}>OK</Act><button onclick={() => (location.hash = t)}>T</button><form onsubmit={() => { location.hash = h('y'); }}></form><Act action={{ owner: '', verb: 'create', what: 'x' }} onclick={go}>D</Act>`;
+  const src = `<script lang="ts">\n  import { send } from '../data/write.ts';\n  const go = () => send('blockPreview', {} as never);\n  const h = (s: string) => \`#/stages/\${s}/prod?op=rollback\`;\n  const t = builderHref({ svc: 'x', try: '1' });\n  import { builderHref } from './doors.ts';\n</script>\n<a href={h('x')}>R</a><a href="#/build/new?goal=offer">N</a><a href="#/x">ok</a><Act action={{ owner: 'p', verb: 'publish' }} onclick={go}>P</Act><Act action={{ op: 'blockPublish', owner: 'p' }} onclick={go}>Q</Act><Act action={{ act: 'approve:x' }}>A</Act><Act action={{ op: 'blockPreview', owner: 'p' }} why="no" onclick={go}>W</Act><Act action={{ owner: 'p', verb: 'create' }} onclick={go}>OK</Act><button onclick={() => (location.hash = t)}>T</button><form onsubmit={() => { location.hash = h('y'); }}></form><Act action={{ owner: '', verb: 'create', what: 'x' }} onclick={go}>D</Act><Act action={{ owner: m?.team ?? '', verb: 'create', what: 'x' }} onclick={go}>E</Act>`;
   const rel = 'app/kit/SeedDoor.svelte';
   const m = load(rel, scriptOf('x.svelte', src).code);
   mods.set(rel, m);
   const r = doorsOf(rel, src, parse(src, { modern: true }), m);
   // two links, a button that navigates into the builder, a form that submits into an operation
   expect(r.doors.length).toBe(4);
-  expect(r.acts.map((a) => a.why.split(':')[0].split(' but')[0])).toEqual(['asks publish', 'asks blockPublish', 'a confirm Act with no owner', 'why= on an op Act', 'an Act whose owner is empty']);
+  expect(r.acts.map((a) => a.why.split(':')[0].split(' but')[0])).toEqual(['asks publish', 'asks blockPublish', 'a confirm Act with no owner', 'why= on an op Act', 'an Act whose owner is empty', 'an Act whose owner is empty']);
+});
+
+// ── R9-05 (RC02): no control is drawn, hidden or disabled by a permission boolean of its own ──
+// A control a person may not use is an Act, which reads the one result and draws who can act and the ask beside it. An
+// {#if} on a permission helper (canEdit, isViewOnly, mayChange, mayPublish, viewOnly) around a button, a link or an Act, or
+// a raw control disabled by one, hides or disables it with no reason and no ask (the map's Retire and Delete, Create).
+const PERM_CALL = /\b(?:canEdit|isViewOnly|mayChange|mayPublish|viewOnly)\s*\(/;
+export function permGated(rel: string, src: string, ast: ReturnType<typeof parse>): string[] {
+  const out: string[] = [];
+  const has = (n: unknown): boolean => {
+    if (!n || typeof n !== 'object') return false;
+    if (Array.isArray(n)) return n.some(has);
+    const e = n as Node;
+    if ((e.type === 'RegularElement' && (e.name === 'button' || e.name === 'a')) || (e.type === 'Component' && e.name === 'Act')) return true;
+    return Object.entries(e).some(([k, v]) => typeof v === 'object' && k !== 'parent' && has(v));
+  };
+  const visit = (n: unknown) => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { n.forEach(visit); return; }
+    const e = n as Node & { test?: { start: number; end: number }; consequent?: unknown; alternate?: unknown };
+    const line = () => src.slice(0, e.start).split('\n').length;
+    if (e.type === 'IfBlock' && e.test && PERM_CALL.test(src.slice(e.test.start, e.test.end)) && (has(e.consequent) || has(e.alternate))) out.push(`${rel}:${line()} {#if ${src.slice(e.test.start, e.test.end)}} draws a control`);
+    if (e.type === 'RegularElement' && (e.name === 'button' || e.name === 'a')) { const d = e.attributes?.find((a) => a.type === 'Attribute' && a.name === 'disabled'); const t = d ? attrSrc(src, d) ?? '' : ''; if (PERM_CALL.test(t)) out.push(`${rel}:${line()} <${e.name} disabled={${t}}>`); }
+    for (const [k, v] of Object.entries(e)) if (typeof v === 'object' && k !== 'parent') visit(v);
+  };
+  visit(ast.fragment);
+  return out;
+}
+it('R9-05: no control is drawn, hidden or disabled by a permission boolean outside Act', () => {
+  expect([...templates].flatMap(([rel, t]) => permGated(rel, t.src, t.ast)), 'render it as <Act action={...}>: it reads the one result and draws the reason and the ask').toEqual([]);
+});
+it('the permission-gate check sees real markup (seeded)', () => {
+  const src = `{#if canEdit(PLATFORM)}<button onclick={go}>Retire</button>{/if}{#if isViewOnly()}<button disabled>Create</button>{:else}<b>x</b>{/if}<button disabled={!mayChange(o)}>A</button>{#if canEdit(o)}<p>text only</p>{/if}{#if open}<button>B</button>{/if}`;
+  expect(permGated('app/kit/Seed.svelte', src, parse(src, { modern: true })).length).toBe(3);
 });

@@ -9984,6 +9984,8 @@ export interface components {
             ready: boolean;
             /** @description The preview revisions that declare the environment, by reference pinned to their digest: what an extend or a discard names */
             refs: string[];
+            /** @description The team that owns the service that declares it (no team- prefix): the one team whose members update, extend or discard it; empty when the contract names no owner team */
+            team?: string;
             /**
              * Format: int64
              * @description Seconds until expires, 0 once it passed or when it is unknown

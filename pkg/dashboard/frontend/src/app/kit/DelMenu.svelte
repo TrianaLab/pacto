@@ -14,7 +14,7 @@
   import OwnerLine from './OwnerLine.svelte';
   import MenuButton from './MenuButton.svelte';
   import { getContext } from 'svelte';
-  import { canEdit } from '../data/facts.ts';
+  import { may as mayAct } from './acting.ts';
   import { openDialog } from '../ui.svelte.ts';
   import { promptOf } from './prompts.ts';
   import { ApiError } from '../data/errors.ts';
@@ -35,9 +35,12 @@
   const own = $derived(ownerOf(items));
   // a header that shows the owner line (PageHeader owner) keeps it there: the menu then offers only the ask
   const headed = getContext<(() => boolean) | undefined>('pacto:ph-owner');
-  const may = $derived(!own || canEdit(own));
+  // the one permission result (kit/acting may) for removing what o owns: an owner Pacto does not read answers by its one
+  // rule (noOwner), never a local default
+  const removes = (o: string) => mayAct({ owner: o, verb: 'remove' }).allowed;
+  const may = $derived(removes(own));
   // a page's own trigger (open) of an item it may not remove opens the owner line and its ask, never the removal
-  const mayRemove = (i: DelItem) => { const o = ownerOf([i]); return !o || canEdit(o); };
+  const mayRemove = (i: DelItem) => removes(ownerOf([i]));
   const asks = $derived(asksOf(items));
   let x = $state<DelItem | null>(null);
   // the removal itself is offered only to whom the one decision lets publish it; anyone else asks through the owner line's

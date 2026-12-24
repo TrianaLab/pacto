@@ -152,3 +152,23 @@ describe('an operation that does not apply to its object is hidden for everyone 
     }
   });
 });
+
+// R9-05, R11-16 (RC02): one rule for an action whose owner Pacto does not read. may, actMay, canAct, decision, mayDraft and
+// a removal (DelMenu) answer the same for one person and object, whatever form says "no owner" ('', undefined, null).
+describe('an owner Pacto does not read answers by one rule on every surface (R9-05, R11-16)', () => {
+  const LOCAL = { mode: 'local', signedIn: true, user: 'me@example.com', groups: [] };
+  for (const who of [...Object.keys(PEOPLE), 'local'] as (keyof typeof PEOPLE | 'local')[]) for (const none of ['', undefined, null]) {
+    it(`${who}, owner ${JSON.stringify(none)}`, async () => {
+      session.data = (who === 'local' ? LOCAL : PEOPLE[who]) as never; session.loaded = true;
+      const { decision, mayDraft } = await import('./acting.ts');
+      const base = may({ owner: none, verb: 'publish', what: 'it' });
+      const answers = [may({ owner: none, verb: 'remove' }).allowed, actMay('approve:payments/orders-1', none).allowed, canAct(none, Object.keys(OPS)[0]).allowed, decision(none).mode === 'publish', base.allowed];
+      expect(new Set(answers).size, answers.join(',')).toBe(1);
+      if (who === 'local') expect(base.allowed).toBe(true);
+      else if (who === 'val') expect(base.ask).toBe('access-request');
+      else expect(base.why).toBe(NO_OWNER_WHY);
+      // the builder never draws for a person it denies the action itself
+      if (!base.allowed) expect(mayDraft(none).allowed).toBe(false);
+    });
+  }
+});

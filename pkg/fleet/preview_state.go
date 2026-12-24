@@ -58,6 +58,7 @@ type PreviewConnection struct {
 type PreviewState struct {
 	Environment string              `json:"environment" doc:"The preview's environment, preview-<id>"`
 	Owner       string              `json:"owner" doc:"Who asked for the preview: the first signer of the revision that declares it, else its publisher label"`
+	Team        string              `json:"team,omitempty" doc:"The team that owns the service that declares it (no team- prefix): the one team whose members update, extend or discard it; empty when the contract names no owner team"`
 	From        string              `json:"from,omitempty" doc:"The environment the previewed services otherwise run in; empty when none is known"`
 	Expires     string              `json:"expires,omitempty" doc:"When the promoter retires the environment, RFC 3339"`
 	TTLLeft     int                 `json:"ttlLeft" doc:"Seconds until expires, 0 once it passed or when it is unknown"`
@@ -129,6 +130,7 @@ func (q *Query) PreviewState(env string, now time.Time) (*PreviewState, error) {
 func (q *Query) previewDeclaration(st *PreviewState, dc envDeclaration, targets []*TargetRecord, env *ProvisioningStatus) {
 	name := dc.rev.Service
 	st.Owner = cmp.Or(st.Owner, requester(dc.rev))
+	st.Team = cmp.Or(st.Team, serviceTeam(dc.rev))
 	if r := previewRef(dc.rev); r != "" {
 		st.Refs = append(st.Refs, r)
 	}
@@ -173,6 +175,16 @@ func previewRef(rev *ContractRevision) string {
 
 // requester is who asked for revision rev: the first signer its signature
 // verified, else its publisher label.
+// serviceTeam is the team that owns the service rev declares, without its
+// team- prefix: the one team whose members update, extend or discard the
+// temporary environments it declares; empty when the contract names none.
+func serviceTeam(rev *ContractRevision) string {
+	if rev.Contract == nil {
+		return ""
+	}
+	return strings.TrimPrefix(rev.Contract.Service.Owner.Team, "team-")
+}
+
 func requester(rev *ContractRevision) string {
 	if p := rev.Provenance; p != nil && len(p.Signers) > 0 && p.Signers[0].Subject != "" {
 		return p.Signers[0].Subject

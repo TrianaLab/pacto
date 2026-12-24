@@ -201,7 +201,7 @@ func (q *Query) TemporaryEnvironments(asOf time.Time) []TemporaryEnvironment {
 				continue
 			}
 			seen[k] = true
-			t := TemporaryEnvironment{Name: e.Name, Service: r.Service, Expires: e.Expires, Expired: e.ExpiredAt(asOf), Owner: requester(r), Team: strings.TrimPrefix(r.Contract.Service.Owner.Team, "team-")}
+			t := TemporaryEnvironment{Name: e.Name, Service: r.Service, Expires: e.Expires, Expired: e.ExpiredAt(asOf), Owner: requester(r), Team: serviceTeam(r)}
 			if e.Owner != nil && e.Owner.Team != "" {
 				t.Owner = e.Owner.Team
 			}
