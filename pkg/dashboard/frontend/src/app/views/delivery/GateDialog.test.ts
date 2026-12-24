@@ -111,6 +111,8 @@ describe('a gate on a step', () => {
     const card = await open('');
     expect([...card.querySelectorAll('[data-gwhy]')].map((x) => x.getAttribute('data-gwhy'))).toEqual(['vulnerability', 'check']);
     expect(card.querySelector('[data-gwhy="check"]')?.textContent).toContain('Every promotion runs it already');
+    // R10-36: a kind the step cannot take reads its reason in the option once, with no stray full stop inside the brackets
+    expect(card.querySelector<HTMLOptionElement>('[data-gsel="web|dev>prod"] option[value="check"]')?.textContent).toBe('Contract check (every promotion runs it already)');
     const sel = card.querySelector<HTMLSelectElement>('[data-gsel="web|dev>prod"]')!;
     expect(sel.querySelector<HTMLOptionElement>('option[value="readiness"]')!.disabled).toBe(false);
     sel.value = 'approval'; sel.dispatchEvent(new Event('change', { bubbles: true })); flushSync();

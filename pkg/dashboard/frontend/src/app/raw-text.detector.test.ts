@@ -7,7 +7,7 @@ import { join, relative } from 'node:path';
 import { parse } from 'svelte/compiler';
 
 const APP = __dirname;
-const RAW = new Set(['kind', 'digest', 'code', 'uid', 'ref']);
+const RAW = new Set(['kind', 'digest', 'code', 'uid', 'ref', 'gate', 'subject', 'issuer']);
 // files of other lanes that still offend, each fixed by its lane against this list (it only shrinks), and the Code
 // dialog, whose job is the raw form
 const OK: Record<string, string> = {
