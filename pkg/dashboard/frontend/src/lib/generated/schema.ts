@@ -9012,10 +9012,20 @@ export interface components {
             type: string;
         };
         "Fleet.MapAttention": {
+            /**
+             * Format: int64
+             * @description Services of the group whose worst open finding is an error (each once)
+             */
+            errorServices: number;
             /** Format: int64 */
             errors: number;
             /** Format: int64 */
             info: number;
+            /**
+             * Format: int64
+             * @description Services of the group whose worst open finding is a warning (each once)
+             */
+            warningServices: number;
             /** Format: int64 */
             warnings: number;
             worst: components["schemas"]["Fleet.AttentionCategoryCount"][] | null;

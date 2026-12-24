@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"testing"
@@ -14,16 +15,39 @@ import (
 
 // factsFixture is where TestFactsUIFixture writes the server answers the
 // frontend's facts cross-surface test (data/facts.surfaces.test.ts) mounts the
-// real Home, team, domain and advisory views on.
+// real Home, team, domain and advisory views on; a domain and a team page load
+// through their own load paths from the reads pageReads records.
 const factsFixture = "../../pkg/dashboard/frontend/src/app/data/testdata/demo-facts.json"
 
 // fixtureAdvisory is the advisory the demo's running revisions carry most.
 const fixtureAdvisory = "CVE-2026-48213"
 
+// fixtureSubjects are the domains and teams whose pages the frontend test loads
+// through their real load paths (loadDomain, loadOwner and the team's attention
+// read): payments is R11-01's instance (its team header, its domain page and
+// Home's Domains row), checkout a second one.
+var fixtureSubjects = []string{"payments", "checkout"}
+
+// pageReads are the GET requests, exactly as the frontend's generated client
+// sends them, that a domain page and a team page load for subject s: the
+// frontend test answers each from what the handler answered here and answers
+// any other request 404, which those pages read as unknown.
+func pageReads(s string) []string {
+	team := url.QueryEscape("team:" + s)
+	return []string{
+		"/api/fleet/entities?name=" + s + "&limit=50&kinds=domain", "/api/fleet/entities?name=" + s + "&limit=50&kinds=owner",
+		"/api/fleet/entities/domain?key=" + s, "/api/fleet/entities/owner?key=" + team,
+		"/api/fleet/attention?businessDomain=" + s + "&limit=1", "/api/fleet/attention?ownerKey=" + team + "&limit=500",
+		"/api/fleet/attention?scope=teams&teams=" + team + "&limit=500", "/api/fleet/team?owner=" + team,
+	}
+}
+
 // TestFactsUIFixture reads, from the real handlers over the demo fleet, the
 // answers the registry's server-computed facts come from: the fleet's attention
-// (findings.open, services.error, services.warning), each business domain's
-// and each team's, and one advisory (cve.consumers, sbom.missing). It holds
+// (findings.open, services.error, services.warning), each business domain's,
+// one advisory (cve.consumers, sbom.missing), the fleet map grouped by domain
+// and by team (Home's lists) and every read a domain page and a team page of
+// fixtureSubjects load (pageReads). It holds
 // the server's own invariant here (each service has one domain, so the
 // domains' erring services sum to the fleet's), then, with
 // PACTO_UPDATE_GOLDEN=1, writes the file, else fails when the committed
@@ -71,6 +95,22 @@ func TestFactsUIFixture(t *testing.T) {
 	domains["(none)"] = map[string]any{"total": none.Total, "severities": none.Severities, "services": none.Services}
 	fx["domains"] = domains
 	fx["affected"] = get("/api/fleet/affected?query="+fixtureAdvisory+"&limit=20", nil)
+	// Home's Domains and Teams lists (MapList) read the fleet map grouped each way
+	var byDomain, byTeam fleet.FleetMap
+	fx["map"] = map[string]any{"domain": get("/api/fleet/map?groupBy=domain", &byDomain), "team": get("/api/fleet/map?groupBy=team", &byTeam)}
+	// a domain's Home row counts what its own page counts: its services at their worst finding
+	for _, g := range byDomain.Groups {
+		if d, ok := domains[g.Key].(map[string]any); ok && g.Attention.ErrorServices != d["services"].(fleet.ServiceSeverities).Errors {
+			t.Fatalf("domain %s: Home's row says %d erring services, its page %d", g.Key, g.Attention.ErrorServices, d["services"].(fleet.ServiceSeverities).Errors)
+		}
+	}
+	reads := map[string]json.RawMessage{}
+	for _, s := range fixtureSubjects {
+		for _, u := range pageReads(s) {
+			reads[u] = get(u, nil)
+		}
+	}
+	fx["http"] = reads
 	b, err := json.MarshalIndent(fx, "", " ")
 	if err != nil {
 		t.Fatal(err)
@@ -97,6 +137,7 @@ func factFigures(t *testing.T, b []byte) []int {
 		Attention fleet.AttentionList            `json:"attention"`
 		Domains   map[string]fleet.AttentionList `json:"domains"`
 		Affected  fleet.AffectedAnswer           `json:"affected"`
+		Map       map[string]fleet.FleetMap      `json:"map"`
 	}
 	if err := json.Unmarshal(b, &fx); err != nil {
 		t.Fatal(err)
@@ -110,6 +151,11 @@ func factFigures(t *testing.T, b []byte) []int {
 		}
 	}) {
 		out = append(out, fx.Domains[k].Services.Errors, fx.Domains[k].Services.Warnings)
+	}
+	for _, by := range []string{"domain", "team"} {
+		for _, g := range fx.Map[by].Groups {
+			out = append(out, g.Attention.ErrorServices, g.Attention.WarningServices)
+		}
 	}
 	return out
 }

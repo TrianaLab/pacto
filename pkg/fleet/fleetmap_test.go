@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -460,6 +461,22 @@ func TestMapGroupAttentionWorstFirst(t *testing.T) {
 	shop := groupOf(m, "shop")
 	if len(shop.Attention.Worst) == 0 || shop.Attention.Errors == 0 {
 		t.Fatalf("attention %+v", shop.Attention)
+	}
+	// a domain's row counts its services once at their worst finding: the figure the domain's own attention answers
+	for _, g := range m.Groups {
+		if g.Key == "" || strings.HasPrefix(g.Key, "(") {
+			continue
+		}
+		a, err := q.Attention(AttentionFilter{BusinessDomain: g.Key, Limit: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if g.Attention.ErrorServices != a.Services.Errors || g.Attention.WarningServices != a.Services.Warnings {
+			t.Errorf("%s: the map row says %d/%d services, the domain's attention %d/%d", g.Key, g.Attention.ErrorServices, g.Attention.WarningServices, a.Services.Errors, a.Services.Warnings)
+		}
+	}
+	if shop.Attention.ErrorServices == 0 || shop.Attention.ErrorServices > shop.Attention.Errors {
+		t.Errorf("services at their worst finding: %+v", shop.Attention)
 	}
 	got := worstCategories(map[string]int{categoryKnowledge: 5, categoryNonCompliant: 1, categoryUndeclared: 2, categoryHealth: 3},
 		map[string]string{categoryKnowledge: severityInfo, categoryNonCompliant: severityError, categoryUndeclared: severityWarning, categoryHealth: severityError})

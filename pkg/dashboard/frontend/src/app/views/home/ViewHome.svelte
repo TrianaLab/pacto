@@ -97,7 +97,7 @@
   const items = $derived(attention.items ?? []);
   const nErr = $derived(sev?.errors ?? 0);
   // the answer sentence in the Overview's own pattern; the groups with most errors from the map's own tallies
-  const top = $derived([...(map.groups ?? [])].filter((g) => g.attention?.errors).sort((a, b) => b.attention.errors - a.attention.errors).slice(0, 2).map((g) => g.label || g.key));
+  const top = $derived([...(map.groups ?? [])].filter((g) => g.attention?.errorServices).sort((a, b) => b.attention.errorServices - a.attention.errorServices).slice(0, 2).map((g) => g.label || g.key));
   const sources = $derived(frame.sources);
   // one line closes the page: what the gate stopped before prod in the last 24 hours, from the run records
   const stopped = $derived(extra.wins?.find((w) => w.k === 'breaking')?.n ?? 0);

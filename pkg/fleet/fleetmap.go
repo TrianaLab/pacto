@@ -170,6 +170,11 @@ type MapAttention struct {
 	Warnings int                      `json:"warnings"`
 	Info     int                      `json:"info"`
 	Worst    []AttentionCategoryCount `json:"worst"`
+	// ErrorServices and WarningServices count the group's services once each at their worst open finding (the
+	// services.error and services.warning facts, the rule serviceSeverities counts by), so the Home row of a domain or
+	// a team says the figure its own page says; Errors and Warnings count findings.
+	ErrorServices   int `json:"errorServices" doc:"Services of the group whose worst open finding is an error (each once)"`
+	WarningServices int `json:"warningServices" doc:"Services of the group whose worst open finding is a warning (each once)"`
 }
 
 // MapTotals counts what the map draws before any bound.
@@ -679,9 +684,18 @@ var attentionSeverityRank = map[string]int{severityError: 0, severityWarning: 1,
 // attention counts the attention items of each group in one pass over
 // collectAttention, and keeps each group's worst categories.
 func (b *mapBuild) attention() {
+	worst := map[string]map[string]int{} // group -> service -> its worst severity rank
 	for _, it := range b.q.collectAttention() {
 		for _, k := range b.itemGroups(it) {
 			g := b.groups[k]
+			if r, ok := attentionSeverityRank[it.Severity]; ok && r < 2 && it.Service != "" {
+				if worst[k] == nil {
+					worst[k] = map[string]int{}
+				}
+				if w, seen := worst[k][it.Service]; !seen || r < w {
+					worst[k][it.Service] = r
+				}
+			}
 			switch it.Severity {
 			case severityError:
 				g.g.Attention.Errors++
@@ -693,6 +707,15 @@ func (b *mapBuild) attention() {
 			g.cats[it.Category]++
 			if w, ok := g.sev[it.Category]; !ok || attentionSeverityRank[it.Severity] < attentionSeverityRank[w] {
 				g.sev[it.Category] = it.Severity
+			}
+		}
+	}
+	for k, svcs := range worst {
+		for _, r := range svcs {
+			if r == 0 {
+				b.groups[k].g.Attention.ErrorServices++
+			} else {
+				b.groups[k].g.Attention.WarningServices++
 			}
 		}
 	}

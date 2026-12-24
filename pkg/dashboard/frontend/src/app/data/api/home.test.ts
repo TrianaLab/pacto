@@ -322,7 +322,7 @@ describe('home data: Accept range', () => {
 
 describe('home data: the teams list and the List fold', () => {
   beforeEach(() => { resetCore(); scope.teams = []; scope.keys = []; location.hash = '#/?group=team'; vi.restoreAllMocks(); });
-  const g = (key: string, kind: string, services: number, errors = 0, warnings = 0, subs?: { key: string; services: number }[]) => ({ key, kind, services, attention: { errors, warnings, worst: [] }, subs }) as never;
+  const g = (key: string, kind: string, services: number, errors = 0, warnings = 0, subs?: { key: string; services: number }[]) => ({ key, kind, services, attention: { errors, warnings, errorServices: errors, warningServices: warnings, worst: [] }, subs }) as never;
 
   it('ranks teams by errors from the map tallies and counts the unowned services', () => {
     const map = { groups: [g('a', 'team', 3, 0, 1), g('b', 'team', 5, 2), g('(unowned)', 'unowned', 4)] } as never;

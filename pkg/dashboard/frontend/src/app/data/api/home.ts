@@ -193,7 +193,7 @@ export function teamRows(map: MapAns, label: (c: string) => string): TeamRow[] {
   const gs = (map.groups ?? []).filter((g) => !SPECIAL_KINDS.has(g.kind));
   const rows = map.nested
     ? gs.flatMap((g) => (g.subs ?? []).map((sb) => ({ k: sb.label || sb.key, n: sb.services, err: null, warn: null, dom: g.label || g.key, worst: '' })))
-    : gs.map((g) => ({ k: g.label || g.key, n: g.services, err: g.attention.errors, warn: g.attention.warnings, dom: '', worst: worstOf(g, label) }));
+    : gs.map((g) => ({ k: g.label || g.key, n: g.services, err: g.attention.errorServices, warn: g.attention.warningServices, dom: '', worst: worstOf(g, label) }));
   return rows.sort((a, b) => (b.err ?? -1) - (a.err ?? -1) || (b.warn ?? -1) - (a.warn ?? -1) || b.n - a.n);
 }
 export const unownedOf = (map: MapAns) => (map.groups ?? []).find((g) => g.kind === 'unowned')?.services ?? 0;
