@@ -95,7 +95,8 @@ describe('the arrives-with routes (M10)', () => {
     api.blockList.mockResolvedValue({ blocks: [{ kind: 'ladder', name: 'platform-map', ref: 'r', values: { environments: [{ name: 'prod', offerings: ['postgres'] }], ladders: [] } }], hidden: 0, pinned: false });
     const m = (await loadAt(pages, at('#/build'))).map as NonNullable<PlatformMap>;
     expect(m.avail).toEqual({ prod: ['postgres'] }); // dev is not listed: unknown, never none
-    expect(mapDoc(m).environments).toEqual([{ name: 'dev' }, { name: 'prod', offerings: ['postgres'] }]);
+    // R8-07 (RC73): the next document is the published one; dev, read from the Stages only, is not written into it
+    expect(mapDoc(m).environments).toEqual([{ name: 'prod', offerings: ['postgres'] }]);
     expect(availOf(null)).toBeUndefined();
     expect(rulesOf([{ name: 'platform-map', values: { assignments: [{ ladder: 'web', default: true }, { ladder: 'data', domain: 'data' }] } }])).toEqual({ web: { k: 'default' }, data: { k: 'domain', v: 'data' } });
     const r = { ...m, rules: { web: { k: 'default' as const } } };
