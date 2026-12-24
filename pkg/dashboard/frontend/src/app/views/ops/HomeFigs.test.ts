@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import HomeFigs from './HomeFigs.svelte';
 import { FIG, HOME_FIGS, breakdown, figSection } from '../../kit/homeFigs.ts';
+import { serveFacts, settle } from '../../data/facts.testkit.ts';
 
 const counts = (matched: number, expectedOnly = 0) => ({ matched, expectedOnly, observedOnly: 0, insufficient: 0 });
 const group = (kind: string, key: string, matched: number, eno: number, services: number, pc: number) => ({ kind, key, label: key, services, inferred: 0, percentComplete: pc, judged: 10, fullyDescribed: pc / 10, match: { completeness: 'complete', services: counts(matched, eno), dependencies: counts(0) }, attention: {}, r: 1, x: 0, y: 0 });
@@ -31,7 +32,10 @@ describe('HomeFigs', () => {
     unmount(c); t.remove();
   });
 
-  it('reads unknown, never a number, when the map is not read', () => {
+  it('reads unknown, never a number, when the map is not read', async () => {
+    serveFacts({}); // the server answers the services facts unknown
+    void FIG.services(null);
+    await settle();
     for (const id of HOME_FIGS) expect(FIG[id](null).value).toBe('Unknown');
     expect(breakdown('complete', 'team', by.team as never).map((r) => r.text)).toEqual(['70%', '50%']);
   });

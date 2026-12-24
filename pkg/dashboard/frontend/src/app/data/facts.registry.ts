@@ -53,6 +53,7 @@ export const REGISTRY = {
   'services.warning': { served: true, unit: 'service', scope: 'view', read: 'facts', what: 'services whose worst open finding is a warning' },
   // Group by environment: services per environment, each service once per environment it runs in (never its targets)
   'services.byEnv': { served: true, unit: 'service', scope: 'view', read: 'facts', what: 'services running in one environment' },
+  'findings.error': { served: true, unit: 'error', scope: 'view', read: 'facts', what: 'open findings in scope whose severity is error (a drill\'s fleet level)' },
   'findings.open': { served: true, unit: 'finding', scope: 'view', read: 'facts', what: 'open findings in scope, paged (first N of M, never a 500 cap)' },
   match: { unit: 'percent', scope: 'view', order: 1, read: 'fleet/overview', what: 'of what Pacto can observe matches its contract' },
   complete: { unit: 'percent', scope: 'view', order: 2, read: 'fleet/overview', what: 'of judged services fully described' },

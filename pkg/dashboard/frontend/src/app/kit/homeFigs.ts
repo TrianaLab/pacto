@@ -4,7 +4,8 @@
 // Unknown is never a number.
 import { teamHref } from '../data/shell/identity.ts';
 import type { FleetMapAnswer } from '../../lib/api.ts';
-import { serviceFigs } from '../data/figures.ts';
+import { fact } from '../data/facts.registry.ts';
+import { homeScope } from '../data/shell/home.ts';
 
 type Group = NonNullable<FleetMapAnswer['groups']>[number];
 type Fig = { value: string; label: string };
@@ -21,14 +22,16 @@ const matchOf = (m: Group['match'] | undefined) => {
   return obs ? Math.floor((ok * 100) / obs) : null;
 };
 
-export function figServices(map: Pick<FleetMapAnswer, 'totals'> | null | undefined): Fig {
-  const T = map?.totals;
-  if (!T) return { value: 'Unknown', label: 'services: Pacto read no fleet map' };
+// figServices: the served facts services and its parts (pkg/facts) of the address's Showing, never the map answer's own
+// tally: Home, its Metrics section, a team page and `pacto fleet facts --team` read one number (R11-01, RC12)
+export function figServices(_map?: unknown): Fig {
+  const sc = homeScope();
+  const [all, d, i, x] = (['services', 'services.declared', 'services.inferred', 'services.external'] as const).map((k) => fact(k, sc, 0));
+  if (!all || !d || !i || !x) return { value: '…', label: 'services: reading' };
+  if (!all.known) return { value: 'Unknown', label: 'services: Pacto read no fleet' };
   // W08 W12 RC12: the unit says what the number counts: services and the outside systems they call, so it never reads as the
   // service count a list beside it holds (11,095 against 11,059 services)
-  // the figure registry's service selector: the figure is the sum of its parts (data/figures.ts)
-  const v = serviceFigs(T);
-  return { value: fmt(v['services']!), label: `${T.externals ? 'services and outside systems' : 'services'}: ${fmt(v['services.declared']!)} declared, ${fmt(v['services.inferred']!)} inferred, ${fmt(v['services.external']!)} external` };
+  return { value: fmt(all.total), label: `${x.total ? 'services and outside systems' : 'services'}: ${fmt(d.total)} declared, ${fmt(i.total)} inferred, ${fmt(x.total)} external` };
 }
 
 export function figMatch(map: Pick<FleetMapAnswer, 'match'> | null | undefined): Fig {

@@ -17,21 +17,23 @@ const store: Record<string, Fact> = $state({});
 const asked = new Set<string>();
 let queue = new Map<string, { scope: FactScope; rows: number; keys: Set<string> }>();
 let flushing = false;
+// gen: the snapshot generation an answer belongs to; an answer asked before the last clear is dropped, never kept
+let gen = 0;
 
 const scopeId = (s: FactScope, rows: number) => JSON.stringify([s.team ?? '', s.domain ?? '', s.env ?? '', s.cluster ?? '', s.object ?? '', s.window ?? '', rows]);
 const idOf = (key: string, s: FactScope, rows: number) => `${key}|${scopeId(s, rows)}`;
 
-onClear(() => { asked.clear(); queue = new Map(); for (const k of Object.keys(store)) delete store[k]; });
+onClear(() => { gen++; asked.clear(); queue = new Map(); for (const k of Object.keys(store)) delete store[k]; });
 
 function flush() {
   flushing = false;
   const q = queue;
   queue = new Map();
   for (const { scope, rows, keys } of q.values()) {
-    const ks = [...keys];
+    const ks = [...keys], g = gen;
     api.facts({ keys: ks.join(','), rows, ...scope }).then(
-      (a) => { for (const f of a.facts ?? []) store[idOf(f.key, scope, rows)] = f; },
-      () => { for (const k of ks) store[idOf(k, scope, rows)] = { key: k, total: 0, known: false, failed: true, rows: [], unit: '', scope: {}, asOf: '' } as Fact; },
+      (a) => { if (g === gen) for (const f of a.facts ?? []) store[idOf(f.key, scope, rows)] = f; },
+      () => { if (g === gen) for (const k of ks) store[idOf(k, scope, rows)] = { key: k, total: 0, known: false, failed: true, rows: [], unit: '', scope: {}, asOf: '' } as Fact; },
     );
   }
 }

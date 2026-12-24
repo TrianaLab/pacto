@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { drillFig, listSaid } from '../../data/facts.registry.ts';
-  import { whereFig } from '../../data/shell/facts.ts';
+  import { drillFig, listSaid, fact, factSaid } from '../../data/facts.registry.ts';
   import { teamHref, teamKey } from '../../data/shell/identity.ts';
   import { human } from '../../kit/human.ts';
   // renderDrill()/drillModel(): ?drill=checks:<service>:<dimension> opens the drill over the page. Levels
@@ -15,7 +14,7 @@
   import { svcLink } from '../../kit/selection.ts';
   import { drillSet, subjectOf } from '../../data/shell/drill.ts';
   import { drillNeighborhood, drillAttention, drillEntAttention, drillFindings, drillDomains, drillStages } from '../../data/shell/home.ts';
-  import { findingKey, findingName, readinessScore, itemPk } from '../../data/shell/home.ts';
+  import { findingKey, findingName, readinessScore, itemPk, homeScope } from '../../data/shell/home.ts';
   import { attention } from '../../data/attention.svelte.ts';
   import DrillCause from './DrillCause.svelte';
   import { causeOf, distinctFindings, restates } from './cause.ts';
@@ -104,7 +103,7 @@
     if (!M) return null;
     const ENT: Record<string, string> = { external: 'ext', source: 'src', repository: 'src', offering: 'off' };
     const center = M.ent ? { label: M.svc, sub: `${M.ent.kind}: ${fig!.said}`, tone: worst, href: M.ent.kind === 'repository' ? '#/sources/repositories' : detailHref(ENT[M.ent.kind] ?? 'src', M.ent.key) } : { label: M.svc, sub: score ? `${M.label}: ${score[0]} of ${score[1]}` : M.items.length ? `${fig!.said} on ${M.label}` : `${M.label}: unknown`, tone: worst, href: svcLink({ name: M.svc }) };
-    if (cur === 'fleet') return { center: { label: 'Fleet', sub: fleet ? plural(whereFig(fleet, (i) => i.severity === 'error'), 'error') : 'Home shows every error', href: fleet ? undefined : '#/', tone: 'accent' }, rt: 'Where the problem is', right: [{ label: M.svc, sub: M.label, tone: worst, drill: 'svc', edge: { label: 'has a problem', tone: worst } }] };
+    if (cur === 'fleet') return { center: { label: 'Fleet', sub: fleet ? factSaid(fact('findings.error', homeScope(), 0)) : 'Home shows every error', href: fleet ? undefined : '#/', tone: 'accent' }, rt: 'Where the problem is', right: [{ label: M.svc, sub: M.label, tone: worst, drill: 'svc', edge: { label: 'has a problem', tone: worst } }] };
     // the checks story: Show impact is who calls it; the service level names its owner and the failing checks
     if (cur === 'reach') return { center: { ...center, sub: M.items[0]?.summary || center.sub }, rt: 'Reaches', left: [], right: (callers.length ? callers.slice(0, 7).map((c) => node(c, { label: 'calls it' })) : [{ label: nbErr ? 'callers unknown' : 'no caller', sub: nbErr ? 'Pacto could not read who calls it' : 'nothing Pacto sees calls it', tone: 'unknown' }] as FocusNode[]).concat(stErr ? [{ label: 'Stages unknown', sub: 'Pacto could not read its delivery', tone: 'unknown', edge: { label: 'unknown', style: 'dash' } }] : (stages ?? []).slice(0, 4).map((st) => ({ label: st.label, sub: st.sub, tone: 'none', href: st.href, edge: { label: 'delivers it' } }))) };
     const ownedBy: FocusNode = owner ? { label: teamKey(owner), sub: 'team', tone: 'none', href: teamHref(owner), edge: { label: 'owns' } } : { label: 'Owner not declared', sub: 'its contract names no owner to ask', tone: 'unknown', edge: { label: 'unowned', style: 'dash' } };

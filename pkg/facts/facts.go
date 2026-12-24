@@ -106,6 +106,7 @@ var defs = map[string]Def{
 	"services.warning":  {Unit: "service", Scopes: viewScopes, rows: count(worstIs("warning"))},
 	"services.byEnv":    {Unit: "service", Scopes: viewScopes, rows: count(servicesByEnv)},
 	"findings.open":     {Unit: "finding", Scopes: viewScopes, rows: count(findingsOpen)},
+	"findings.error":    {Unit: "error", Scopes: viewScopes, rows: count(findingsOf("error"))},
 	"team.services":     {Unit: "service", Scopes: []string{sObject}, rows: count(teamServices)},
 	"domain.services":   {Unit: "service", Scopes: []string{sObject}, rows: count(domainServices)},
 	"cluster.services":  {Unit: "service", Scopes: []string{sObject}, rows: count(clusterServices)},
@@ -324,16 +325,24 @@ func findings(q *fleet.Query, s Scope) ([]fleet.AttentionItem, error) {
 }
 
 // findingsOpen is each open attention item, in the order Problems lists them.
-func findingsOpen(q *fleet.Query, s Scope) ([]string, error) {
-	items, err := findings(q, s)
-	if err != nil {
-		return nil, err
+func findingsOpen(q *fleet.Query, s Scope) ([]string, error) { return findingsOf("")(q, s) }
+
+// findingsOf is each open attention item of severity sev ("" every one), in
+// the order Problems lists them.
+func findingsOf(sev string) func(*fleet.Query, Scope) ([]string, error) {
+	return func(q *fleet.Query, s Scope) ([]string, error) {
+		items, err := findings(q, s)
+		if err != nil {
+			return nil, err
+		}
+		var rows []string
+		for _, it := range items {
+			if sev == "" || it.Severity == sev {
+				rows = append(rows, fmt.Sprintf("%s:%s %s %s", it.Entity.Kind, it.Entity.Key, it.Code, it.Reason))
+			}
+		}
+		return rows, nil
 	}
-	rows := make([]string, len(items))
-	for i, it := range items {
-		rows[i] = fmt.Sprintf("%s:%s %s %s", it.Entity.Kind, it.Entity.Key, it.Code, it.Reason)
-	}
-	return rows, nil
 }
 
 // worstIs lists the services in scope whose worst open attention item has

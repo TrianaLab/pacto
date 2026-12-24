@@ -12,6 +12,7 @@ import { att, decisionsOf, readInput } from '../../data/attention.svelte.ts';
 import { TAGLINE } from '../../kit/kit.ts';
 import { api } from '../../../lib/api.ts';
 import { resetCore } from '../../data/core.ts';
+import { serveFacts, settle } from '../../data/facts.testkit.ts';
 
 // the queue beside the map draws the attention model; here the store holds what the test's answers say, and nothing
 // reads it again behind the test's back
@@ -100,9 +101,12 @@ describe('Home', () => {
     done(full); await later; await Promise.resolve(); flushSync();
     expect(document.querySelector('#home-stopped')?.textContent).toMatch(/2 breaking changes stopped/);
   });
-  it('fills the tiles, the answer and the rail from the server', () => {
+  it('fills the tiles, the answer and the rail from the server', async () => {
+    const svc = (total: number) => ({ total, known: true, rows: [], unit: 'service' });
+    serveFacts({ services: svc(15), 'services.declared': svc(10), 'services.inferred': svc(2), 'services.external': svc(3) });
     const items = [{ severity: 'error', category: 'non-compliant', summary: 'runtime check fails', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer('s1', { match: { percent: 87, coverage: 60, completeness: 'complete', services: { matched: 8, expectedOnly: 1, observedOnly: 0, insufficient: 1 } } as never, totals: { services: 12, inferred: 2, externals: 3, groups: 2, folded: 0, ribbons: 0, targets: 0 }, knowledge: { contractCompleteness: { judged: 10, fullyDescribed: 4, unknown: 0, mostMissing: [{ section: 'configuration', count: 3 }, { section: 'readiness', count: 2 }] } } as never }), attention({ items, severities: { errors: 1, warnings: 2, infos: 0, unknown: 0 }, categories: [{ category: 'non-compliant', count: 3 }] }));
+    await settle();
     // the key figures card (direction A): each figure with its words beside it, services first, then match and completeness
     const fig = (r: Element) => [r.querySelector('.kf-n')?.textContent, r.querySelector('.kf-l')?.textContent];
     expect([...document.querySelectorAll('#tiles > .kf-r')].map(fig)).toEqual([

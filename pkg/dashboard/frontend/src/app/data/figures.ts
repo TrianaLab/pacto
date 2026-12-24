@@ -54,14 +54,6 @@ export function offeringFigs(c: { offerings: readonly { prov: string; requestabl
   return { 'offerings.requestable': req, 'offerings.unavailable': all - req, 'offerings.declared': all, 'offerings.found': found };
 }
 
-// the fleet map's service selector: parts from the server's totals, the figure their sum
-export function serviceFigs(T: { services: number; inferred: number; externals?: number } | null | undefined): Partial<Record<FigId, number | null>> {
-  if (!T) return { 'services': null };
-  const v: Partial<Record<FigId, number | null>> = { 'services.declared': T.services - T.inferred, 'services.inferred': T.inferred, 'services.external': T.externals ?? 0 };
-  v['services'] = figSum('services', v);
-  return v;
-}
-
 // coverageSaid (R4-09, RC60): observed coverage, the one rule for every place that says it. A source that did not answer
 // may hold what Pacto cannot observe, so with any source silent the coverage is unknown, said with how many are silent,
 // never a percent of the sources that answered (it read 100% beside 3 silent sources).

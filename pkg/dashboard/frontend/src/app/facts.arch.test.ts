@@ -292,3 +292,30 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)',
     expect(Object.values(want).flat().filter((f) => !src.has(f))).toEqual([]);
   });
 });
+
+// Round 12 (lane facts, R11-01, RC12): a figure of services by their worst severity or state (services.error,
+// services.warning), of a list's total past its page, or of the fleet's services is a SERVED fact (pkg/facts), read with
+// fact(key, scope). This walks every source under src/app, data/ included (the duplicates of rounds 6 to 11 moved there:
+// domainStates, serviceSeverity, clusterServices, ownerModel's err/warn), and fails one that tallies by severity or state
+// itself or counts a served key from rows; there is no allowlist.
+const TALLY: readonly RegExp[] = [
+  // a filtered length by a state or severity word: rows.filter((s) => s.state === 'err').length
+  /\.filter\(\(?\w+\)?\s*=>\s*[\w.?]+\.(?:state|severity)\s*===\s*'(?:err|warn|error|warning)'\s*\)\s*\.length/,
+  // a counting helper by one: countWhere(rows, (x) => x.severity === 'error')
+  /(?:countWhere|whereFig)\([^;\n]*\.(?:state|severity)\s*===\s*'(?:err|warn|error|warning)'/,
+  // a worst-severity rank kept per key: worst.set(k, Math.max(..., r)) over 'error' and 'warning'
+  /severity\s*===\s*'error'\s*\?\s*2\s*:[^;\n]*'warning'\s*\?\s*1/,
+];
+export const tallies = (s: string) => TALLY.some((r) => r.test(s.replace(/\/\/.*$/gm, '')));
+describe('served facts: no surface counts what the server counts (round 12, lane facts)', () => {
+  const every = files(APP).map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const).filter(([f]) => f !== 'data/fact.svelte.ts' && !/^facts\.allow\./.test(f));
+  it('nothing under src/app, data/ included, tallies services by severity or state', () => {
+    expect(every.filter(([, s]) => tallies(s)).map(([f]) => f)).toEqual([]);
+  });
+  it('the detector catches each class (seeded cases)', () => {
+    expect(tallies("const err = services.filter((s) => s.state === 'err').length;")).toBe(true);
+    expect(tallies("const n = countWhere(items, (x) => x.severity === 'error');")).toBe(true);
+    expect(tallies("const r = f.severity === 'error' ? 2 : f.severity === 'warning' ? 1 : 0;")).toBe(true);
+    expect(tallies("const E = fact('services.error', { domain: m.name }, 12);")).toBe(false);
+  });
+});

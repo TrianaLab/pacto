@@ -1,5 +1,5 @@
 // The facts client's test seam: serveFacts answers GET /api/facts (api.facts) from a table of the server's answers keyed by
-// key and scope, as the Go handler answers them (data/testdata/facts-demo.json is the demo's, written by examples/demo
+// key and scope (or by the bare key, for every scope), as the Go handler answers them (data/testdata/facts-demo.json is the demo's, written by examples/demo
 // TestFactsGolden from the real handler). settle waits until every fact a mounted component asked for has answered.
 import { vi } from 'vitest';
 import { flushSync } from 'svelte';
@@ -15,7 +15,7 @@ export function serveFacts(table: Served) {
   forget();
   return vi.spyOn(api, 'facts').mockImplementation(async (q) => ({
     facts: (q.keys ?? '').split(',').filter(Boolean).map((k) => {
-      const f = table[scopeKey(k, q)];
+      const f = table[scopeKey(k, q)] ?? table[k]; // a bare key answers every scope
       const rows = f ? (q.rows != null && q.rows >= 0 ? (f.rows ?? []).slice(0, q.rows) : f.rows ?? []) : [];
       return f ? { ...f, key: k, rows, more: rows.length < f.total, scope: {}, asOf: '' } : { key: k, total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' };
     }),

@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { FIGURES, figDef, sumOf, todoFigs, offeringFigs, serviceFigs, type FigId } from './figures.ts';
+import { FIGURES, figDef, sumOf, todoFigs, offeringFigs, type FigId } from './figures.ts';
 import { attentionOf, sumSaid, type AttInput } from './attention.svelte.ts';
 
 const ids = Object.keys(FIGURES) as FigId[];
@@ -66,14 +66,6 @@ describe('the figure registry (W12 RC12)', () => {
       expect(v['offerings.declared']).toBe(sumOf('offerings.declared', v));
     }
   });
-  it('the services figure is its parts, at scale too', () => {
-    for (const T of [{ services: 31, inferred: 4, externals: 2 }, { services: 11059, inferred: 120, externals: 36 }]) {
-      const v = serviceFigs(T);
-      expect(v.services).toBe(sumOf('services', v));
-      expect(v.services).toBe(T.services + T.externals);
-    }
-  });
-
   // class detector: an element names only registered figures, so the cross-route detector can compare them
   it('no element names an unregistered figure id', () => {
     const root = join(__dirname, '..');
