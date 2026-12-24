@@ -4,10 +4,12 @@
   // (kit/acting.ts windowed), counting down so the toast never reads a number the window has already passed. Cold test 14
   // M8: one verb for every held action, a discard or a backup as much as an approval: it takes effect when the window ends.
   import { undoAct } from './acting.ts';
-  let { msg, id }: { msg: string; id: string } = $props();
+  import { humanText } from './human.ts';
+  let { msg: raw, id }: { msg: string; id: string } = $props();
+  const msg = $derived(humanText(raw));
   let left = $state(10);
   $effect(() => {
-    void msg;
+    void raw;
     left = 10;
     const t = setInterval(() => (left = Math.max(0, left - 1)), 1000);
     return () => clearInterval(t);

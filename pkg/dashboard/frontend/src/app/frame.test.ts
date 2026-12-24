@@ -157,6 +157,15 @@ describe('Frame', () => {
     delete w.__pactoPeople; delete w.__pactoSetPersona;
   });
 
+  it('reads every toast through the one humanizer, so a refusal code never shows (R9-27, RC22)', async () => {
+    const { toast } = await import('./ui.svelte.ts');
+    app = mount(Frame, { target: document.body, props });
+    flushSync();
+    toast('NotPermitted: break-glass is off'); flushSync();
+    expect(document.querySelector('#toast')!.textContent).toContain('Break-glass is off');
+    expect(document.querySelector('#toast')!.textContent).not.toContain('NotPermitted');
+  });
+
   it('marks the person the tab acts as, says the people come once the engine starts, and re-reads them after (R9-37, RC74)', () => {
     const w = window as unknown as { __pactoPeople?: unknown; __pactoAs?: string; __pactoReady?: unknown; __pactoServe?: unknown };
     w.__pactoReady = Promise.resolve();

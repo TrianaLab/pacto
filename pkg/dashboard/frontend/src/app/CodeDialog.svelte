@@ -14,6 +14,8 @@
   const note = $derived(`the same YAML; terminal: ${code.cmd}`);
   // openCode: a page with an Audit log section names it and its agent line under the code
   const aud = document.querySelector<HTMLElement>('.aud-mini[data-aud-cmd]');
+  // R9-27 (RC22): the dialog is named after the page it opens on (Path to production), never a read's key (delivery)
+  const named = document.querySelector<HTMLElement>('#main h1, main h1, .page h1')?.textContent?.trim() || code.title;
   function download(which: number | 'all') {
     const [name, text] = which === 'all'
       ? [`${code.title.replace(/\W+/g, '-')}-bundle.yaml`, `# kustomization.yaml\napiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n${code.files.map((x) => `  - ${x.name}`).join('\n')}\n` + code.files.map((x) => `---\n# ${x.name}\n${x.text}`).join('\n')]
@@ -28,7 +30,7 @@
   }
 </script>
 
-<Dialog label="Code" slide><!-- svelte-ignore a11y_no_noninteractive_tabindex --><h2 tabindex="-1">Code: {code.title}</h2><p class="more">{code.read ? 'What Pacto read, as YAML: nothing here is applied from this view.' : 'The exact declarations Pacto generates and applies.'}{#if code.ref || code.digest}{' '}{#if code.ref}{code.ref.startsWith('oci://') ? 'Published as' : 'Taken from'} <span class="mono">{code.ref}</span>{/if}{#if code.digest}{code.ref ? ' · ' : ''}<dfn class="term" tabindex="0" data-term="digest">digest</dfn>{' '}<span class="mono">{code.digest}</span>{/if}.{/if} Times in the code are UTC, as the cluster stores them; the page shows them on your clock ({tzLabel()}).</p>
+<Dialog label="Code" slide><!-- svelte-ignore a11y_no_noninteractive_tabindex --><h2 tabindex="-1">Code: {named}</h2><p class="more">{code.read ? 'What Pacto read, as YAML: nothing here is applied from this view.' : 'The exact declarations Pacto generates and applies.'}{#if code.ref || code.digest}{' '}{#if code.ref}{code.ref.startsWith('oci://') ? 'Published as' : 'Taken from'} <span class="mono">{code.ref}</span>{/if}{#if code.digest}{code.ref ? ' · ' : ''}<dfn class="term" tabindex="0" data-term="digest">digest</dfn>{' '}<span class="mono">{code.digest}</span>{/if}.{/if} Times in the code are UTC, as the cluster stores them; the page shows them on your clock ({tzLabel()}).</p>
     {#if code.files.length > 1}<div class="seg codefiles" role="group" aria-label="Files">{#each code.files as x, i (x.name)}<button type="button" data-codefile={i} aria-pressed={i === fi} onclick={() => (fi = i)}>{x.name}</button>{/each}</div>{/if}
     <p class="more"><b>{f.name}</b> · {f.kind}</p><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code codeview" tabindex="0" aria-label={f.name}>{#each f.text.split('\n') as line, li}{#if li}{'\n'}{/if}{#each yamlLine(line) as s}{#if s.c}<span class={s.c}>{s.t}</span>{:else}{s.t}{/if}{/each}{/each}</pre>
     <div class="actions"><button type="button" class="btn" data-codecopy={fi} onclick={() => copyText(f.text, 'YAML copied')}>Copy</button><button type="button" class="btn" data-codedl={fi} onclick={() => download(fi)}>Download {f.name}</button>{#if code.files.length > 1}<button type="button" class="btn" data-codedl="all" onclick={() => download('all')}>Download the bundle (Kustomize)</button>{/if}</div>
