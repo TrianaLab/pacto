@@ -413,8 +413,12 @@ export function scene(sc: Scene, ls = 1): Layout {
     // a plate a volume would cover (another model) moves off it, with a leader line back to its model, in every drawing
     // (feedback 7); one only another label holds moves in the edit mode and otherwise waits for hover
     const hit = occ.hit(grow(q, 2), 'n' + n.id); let hide = !!hit, ld: string | undefined;
-    if (hit && (sc.keep || hit.id)) { const at = NUDGE.map(([dx, dy]) => [px + dx * (w * ls + 4), top + dy * (ph * ls + 4)]).find(([x, y]) => !occ.hit(grow(rectQ(x, y, w * ls, ph * ls), 2), sc.keep ? 'n' + n.id : undefined));
-      if (at) { const [ox, oy] = [px, top]; [px, top] = at; q = rectQ(px, top, w * ls, ph * ls); hide = false; if (hit.id) ld = `M${f1(w / 2)},${f1(ph)}L${f1((ox - px) / ls + w / 2)},${f1((oy - top) / ls + ph)}`; } else if (sc.keep) hide = false; }
+    if (hit && (sc.keep || hit.id)) { const free = ([x, y]: number[]) => !occ.hit(grow(rectQ(x, y, w * ls, ph * ls), 2), sc.keep ? 'n' + n.id : undefined);
+      // R9-29 (RC39): past the near places the plate searches rings around its model, half a plate a step, out to 8 rings,
+      // before it gives up, so a plate never draws over another one a crowded drawing (a CVE's affected services) holds
+      const ring = () => { for (let r = 1; r <= 8; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const c = [px + dx * (w * ls + 4) * 0.5, top + dy * (ph * ls + 4) * 0.5]; if (free(c)) return c; } return undefined; };
+      const near = NUDGE.map(([dx, dy]) => [px + dx * (w * ls + 4), top + dy * (ph * ls + 4)]).find(free), at = near ?? ring();
+      if (at) { const [ox, oy] = [px, top]; [px, top] = at; q = rectQ(px, top, w * ls, ph * ls); hide = false; if (hit.id || !near) ld = `M${f1(w / 2)},${f1(ph)}L${f1((ox - px) / ls + w / 2)},${f1((oy - top) / ls + ph)}`; } else if (sc.keep) hide = false; }
     if (!hide) { occ.add(q); vbq.push(q); plq.push(q); }
     plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(px)},${f1(top)})${ls !== 1 ? ` scale(${+ls.toFixed(3)})` : ''}`, w: f1(w), ph, text: NL[0], ...(NL[1] ? { text2: NL[1] } : {}), kl: n.kl || undefined, ...(n.kl ? { ky: 27 + (NL.length - 1) * 13 } : {}), g: n.glyph ?? ST_G[n.state], gx: f1(w - 11), ...(ld ? { ld } : {}) }; }
   // 4. edge labels slide along their conduit to the first free spot
