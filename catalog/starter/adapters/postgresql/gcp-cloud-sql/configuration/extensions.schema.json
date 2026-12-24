@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PostgreSQL on Cloud SQL",
+  "description": "The gcpCloudSql extensions. A consumer may set tier, which only works where the gcpCloudSql adapter is bound; unset, the class gives it. The offering's binding sets the region and the network.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "tier": {
+      "type": "string",
+      "description": "The Cloud SQL machine type, such as db-custom-8-30720. The class gives db-f1-micro, db-custom-2-7680 or db-custom-4-15360.",
+      "pattern": "^db-[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 40,
+      "x-pacto-tier": "tunable"
+    },
+    "region": {
+      "type": "string",
+      "description": "The Google Cloud region the instance runs in, such as europe-west1.",
+      "pattern": "^[a-z]+-[a-z]+[0-9]+$",
+      "maxLength": 32,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "network": {
+      "type": "string",
+      "description": "The VPC network the instance takes its private address in, as projects/<project>/global/networks/<network>. The network has private services access.",
+      "pattern": "^projects/[a-z][-a-z0-9]{4,28}[a-z0-9]/global/networks/[a-z]([-a-z0-9]{0,61}[a-z0-9])?$",
+      "maxLength": 160,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    }
+  }
+}
