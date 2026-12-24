@@ -229,6 +229,8 @@ func TestAdmitPrincipal(t *testing.T) {
 		{"agent names the controller", as(&Principal{User: policy.ControllerUser}), ClassAgent, "NotAPerson:"},
 		{"agent with person", as(&Principal{User: "dana"}), ClassAgent, ""},
 		{"agent blank user", as(&Principal{User: "  "}), ClassAgent, "NoPrincipal:"},
+		{"agent names a placeholder", as(&Principal{User: "<ask the person>"}), ClassAgent, "NoPrincipal:"},
+		{"agent names an angle placeholder", as(&Principal{User: "<their username>"}), ClassAgent, "NoPrincipal:"},
 		{"agent self in another case", as(&Principal{User: " BOT"}), ClassAgent, "SelfPrincipal:"},
 		{"agent names a system user", as(&Principal{User: "system:kube-scheduler"}), ClassAgent, "NotAPerson:"},
 		{"agent names anonymous", as(&Principal{User: " system:anonymous"}), ClassAgent, "NotAPerson:"},

@@ -1259,7 +1259,7 @@ func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	case len(p.NeedsPerson) > 0:
 		r, err := b.heldAnswer(ctx, req, p, false)
 		return r, nil, err
-	case a.OnBehalfOf == "":
+	case !refusal.PersonNamed(a.OnBehalfOf):
 		return refusalResult(onBehalfOfRequired(), nil), nil, nil
 	}
 	approval := block.Approval{Agent: true, OnBehalfOf: a.OnBehalfOf, ChangeSet: a.ChangeSet}
@@ -1364,7 +1364,7 @@ func acceptCommand(ctx context.Context) string {
 // plan is read first, and an unknown one, or one that needs a person,
 // writes nothing.
 func blockPublishSet(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, plans *blockPlans, a blockPublishArgs) (*mcpsdk.CallToolResult, any, error) {
-	if a.OnBehalfOf == "" {
+	if !refusal.PersonNamed(a.OnBehalfOf) {
 		return refusalResult(onBehalfOfRequired(), nil), nil, nil
 	}
 	set := cmp.Or(a.ChangeSet, block.NewChangeSet()) // the schema's pattern checked a.ChangeSet
@@ -1671,6 +1671,6 @@ func (b *BlockMode) withCaller(ctx context.Context, c block.Change, a block.Appr
 
 // onBehalfOfRequired refuses a draft that names nobody it is written for.
 func onBehalfOfRequired() *refusal.Refusal {
-	return refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of is required to write a draft: name the person you act for "+
+	return refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of is required to write a draft: ask the person you act for their name and pass it, never a placeholder "+
 		"(asserted, never verified, and never a service account)")
 }

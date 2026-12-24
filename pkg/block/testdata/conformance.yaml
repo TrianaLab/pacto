@@ -452,6 +452,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: schema file missing
+    kinds: [producer]
+    fixture: ""
+    input: "the producer's package holds no file for the schema its kind reads (R10-30)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: SchemaFileMissing
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: name taken
     kinds: [service, offering, golden-path]
     fixture: ""

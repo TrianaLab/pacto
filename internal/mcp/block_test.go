@@ -390,6 +390,12 @@ func TestBlockPublishPersonCodeReturnsPrompt(t *testing.T) {
 	if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": ""})); r == nil || r.Path != "on_behalf_of" {
 		t.Fatalf("no on_behalf_of: %+v", r)
 	}
+	// R10-30: the placeholder a next step shows is no person
+	for _, ph := range []string{refusal.AskPerson, "<their Kubernetes username>", "ask the person"} {
+		if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": ph})); r == nil || r.Path != "on_behalf_of" {
+			t.Fatalf("on_behalf_of %q accepted: %+v", ph, r)
+		}
+	}
 	m = blockAnswer(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": "ana"}))
 	if m["written"] != true || m["ref"] != "oci://reg.io/acme/orders:draft-1" || !seen.Agent || seen.OnBehalfOf != "ana" || len(pl.published) != 1 {
 		t.Fatalf("%v %+v", m, seen)
@@ -1267,6 +1273,7 @@ func publishSetRefuses(t *testing.T, publish func(map[string]any) *mcpsdk.CallTo
 		{map[string]any{"intent_digest": "sha256:web", "intent_digests": []any{"sha256:web"}, "on_behalf_of": "ana"}, "intent_digest"},
 		{map[string]any{"intent_digests": []any{"sha256:web"}}, "on_behalf_of"},
 		{map[string]any{"intent_digests": []any{"sha256:web"}, "on_behalf_of": ""}, "on_behalf_of"},
+		{map[string]any{"intent_digests": []any{"sha256:web"}, "on_behalf_of": "<ask the person>"}, "on_behalf_of"},
 		{map[string]any{"intent_digests": []any{"sha256:web", "sha256:none"}, "on_behalf_of": "ana"}, "intent_digests[1]"},
 		{map[string]any{"intent_digests": []any{"sha256:web"}, "resume_from": 1, "on_behalf_of": "ana"}, "resumeFrom"},
 	} {

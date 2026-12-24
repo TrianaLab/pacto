@@ -152,6 +152,7 @@ BlockPublisherNotTrusted
 OfferingWithoutProducer
 ProducerNotFound
 ProducerVersionMissing
+SchemaFileMissing
 SlotRequired
 SlotTypeMismatch
 DefaultOutOfRange

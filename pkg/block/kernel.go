@@ -1194,6 +1194,11 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if p.IntentDigest == "" {
 		return Ref{}, refusal.New(refusal.IntentRequired, "plan", "publishing takes the plan a person reviewed, with its intent digest: plan the change first")
 	}
+	// An agent's draft names the person it is for: a placeholder names nobody
+	// (R10-30), on every surface that publishes through here.
+	if a.Agent && a.OnBehalfOf != "" && !refusal.PersonNamed(a.OnBehalfOf) {
+		return Ref{}, refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of holds a placeholder, "+a.OnBehalfOf+": ask the person you act for their name and pass it")
+	}
 	// The change is planned again and every check runs on what would be
 	// written: a plan file carries no refusals of its own, so a refused
 	// plan saved and passed back still writes nothing (cold test r13 B2).

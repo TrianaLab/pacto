@@ -258,13 +258,13 @@ func (c *valueCheck) refuse(prefix string, refused map[string]bool, code finding
 		r.Message = r.Field + " is not a parameter of this offering"
 	case code == finding.CodeClassNotOffered:
 		r.Allowed = k.(*kind.Enum).Want
-		r.Closest = r.Allowed[0]
+		r.Closest = nearestOf(k.(*kind.Enum).Got, r.Allowed)
 		r.Message = r.Field + " names a class this offering does not offer: use one of " + joinValues(r.Allowed)
 	case isKey(k):
 		r.Message = r.Field + " is not a key this offering's parameters take: use a key " + keyBound(c.doc, at[:len(at)-1])
 	case targetList(c.doc, at, k):
 		r.Code, r.Allowed = finding.Code(refusal.TargetNotAllowed), k.(*kind.Enum).Want
-		r.Closest = r.Allowed[0]
+		r.Closest = nearestOf(k.(*kind.Enum).Got, r.Allowed)
 		r.Message = r.Field + " names a target this offering does not list: use one of " + joinValues(r.Allowed)
 	default:
 		r.Closest, r.Allowed = closest(schemax.NodeAt(c.doc, at), k)
@@ -307,11 +307,35 @@ func closest(node map[string]any, k jsonschema.ErrorKind) (any, []any) {
 	case *kind.Maximum:
 		return node["maximum"], nil
 	case *kind.Enum:
-		return e.Want[0], e.Want
+		return nearestOf(e.Got, e.Want), e.Want
 	case *kind.Const:
 		return node["const"], nil
 	}
 	return nil, nil
+}
+
+// nearestOf is the allowed value nearest got (R10-30): the one equal to it
+// but for case ("Tue" is tue), else the closest name, else the first.
+func nearestOf(got any, want []any) any {
+	g, ok := got.(string)
+	if !ok {
+		return want[0]
+	}
+	var names []string
+	for _, w := range want {
+		s, ok := w.(string)
+		if !ok {
+			return want[0]
+		}
+		if strings.EqualFold(s, g) {
+			return w
+		}
+		names = append(names, s)
+	}
+	if n := nearestName(g, names); n != nil {
+		return n
+	}
+	return want[0]
 }
 
 // nearestName is the declared name closest to got (see
