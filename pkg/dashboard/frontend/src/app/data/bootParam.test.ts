@@ -60,6 +60,7 @@ describe('demoState', () => {
     [{ search: '?state=fail', hash: '#/' }, 'error'],
     [{ search: '?fixture=long', hash: '#/' }, 'long'],
     [{ search: '?demo=error', hash: '#/' }, 'error'],
+    [{ search: '?state=expired', hash: '#/' }, 'stopped'],
     [{ search: '', hash: '#/' }, ''],
   ];
   it.each(STATES)('%o is %s', (loc, want) => {
@@ -68,7 +69,7 @@ describe('demoState', () => {
   });
   it('boot.js plays each state: the fleet of large and long, the reads of empty, loading and error, val for restricted, the stopped decision', () => {
     expect(BOOT).toMatch(/FIXTURES = \{ long: "services:40,names:120", large: "1000" \}/);
-    expect(BOOT).toMatch(/\["empty", "loading", "error"\]\.indexOf\(DEMO_STATE\)/);
+    expect(BOOT).toMatch(/\["empty", "loading", "error", "partial"\]\.indexOf\(DEMO_STATE\)/);
     expect(BOOT).toMatch(/DEMO_STATE === "restricted" \? "val"/);
     expect(BOOT).toMatch(/DEMO_STATE === "stopped"/);
   });
@@ -79,6 +80,11 @@ describe('demoState', () => {
     const story = (search: string) => runInNewContext(`${fn}; ${sm}; storyMode`, { window: { location: { search, hash: '' }, sessionStorage: { getItem: () => '{"frame":"see"}' } }, URLSearchParams });
     expect(story(''), 'a bare address resumes the story').toBe(true);
     for (const q of ['?empty=1', '?fixture=long', '?demo=error', '?state=empty', '?scale=10']) expect(story(q), q).toBe(false);
+  });
+  // R8-31 (RC72): a state typed into a running tab boots it again in that state, and moves into the query so links keep it
+  it('a state typed after boot reloads the tab, and the switch moves into the query', () => {
+    expect(BOOT).toMatch(/demoState\(\) !== DEMO_STATE\) \{ window\.location\.reload\(\); \}/);
+    expect(BOOT).toMatch(/\["scale", "fixture", "state", "demo", "empty", "fail"\]\.forEach/);
   });
   it('the README documents every state', () => {
     const readme = readFileSync(join(__dirname, '../../../../../../examples/demo/README.md'), 'utf8');

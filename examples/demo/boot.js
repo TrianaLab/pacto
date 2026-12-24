@@ -206,6 +206,7 @@
   function demoState() {
     var s = bootParam("state") || bootParam("demo");
     if (s === "fail") { return "error"; }
+    if (s === "expired") { return "stopped"; }
     if (s) { return s; }
     if (bootParam("empty") !== null) { return "empty"; }
     if (bootParam("fail") !== null) { return "error"; }
@@ -230,7 +231,8 @@
     var h = window.location.hash, i = h.indexOf("?");
     if (i < 0) { return; }
     var hq = new URLSearchParams(h.slice(i + 1)), q = new URLSearchParams(window.location.search), moved = false;
-    ["scale", "fixture"].forEach(function (k) { if (hq.has(k)) { if (!q.has(k)) { q.set(k, hq.get(k)); } hq.delete(k); moved = true; } });
+    // R8-31 (RC72): a state switch moves too, so the page's own links keep it and every route honours it
+    ["scale", "fixture", "state", "demo", "empty", "fail"].forEach(function (k) { if (hq.has(k)) { if (!q.has(k)) { q.set(k, hq.get(k)); } hq.delete(k); moved = true; } });
     if (!moved) { return; }
     var rest = hq.toString();
     window.history.replaceState(window.history.state, "", window.location.pathname + "?" + q.toString() + h.slice(0, i) + (rest ? "?" + rest : ""));
@@ -240,7 +242,9 @@
   // usual fleet the same way, so a plain address never keeps the large one (R4-12).
   window.addEventListener("hashchange", function () {
     var now = bootParam("scale") || FIXTURES[demoState()] || "";
-    if (now !== window.__pactoScale) { window.location.reload(); }
+    // R8-31 (RC72): a state typed into a running tab (#/delivery?state=empty) opens that state the same way: the read
+    // path reads it at boot, so the tab boots again with it
+    if (now !== window.__pactoScale || demoState() !== DEMO_STATE) { window.location.reload(); }
   });
   // The story boots the engine before the agent's requests (engine.js, __pactoStoryStart); it starts over by design, so
   // only the dashboard hands over the kept start (engine.js, __pactoStart).
@@ -386,7 +390,7 @@
   // A narrower ?statepath= (a regular expression over the API path) plays the state on the reads it matches only.
   // ?state=empty answers every read as an organization with nothing in it yet: each list in the answer empty and each
   // count zero, so every route draws its empty state; who is looking, the session and the engine's health stay as they are.
-  var playState = ["empty", "loading", "error"].indexOf(DEMO_STATE) >= 0 ? DEMO_STATE : "";
+  var playState = ["empty", "loading", "error", "partial"].indexOf(DEMO_STATE) >= 0 ? DEMO_STATE : "";
   var statePath = new RegExp(bootParam("statepath") || (playState === "empty" ? "^/api/(?!me$|session|auth|capabilities|health)" : "^/api/"));
   function emptied(v) {
     if (Array.isArray(v)) { return []; }
@@ -395,9 +399,22 @@
     if (v && typeof v === "object") { var o = {}; Object.keys(v).forEach(function (k) { o[k] = typeof v[k] === "number" && /percent|ratio|rate/i.test(k) ? null : emptied(v[k]); }); return o; }
     return v;
   }
+  function partialed(v) {
+    if (Array.isArray(v)) { return v.map(partialed); }
+    if (v && typeof v === "object") { var o = {}; Object.keys(v).forEach(function (k) { o[k] = k === "completeness" && typeof v[k] === "string" ? "partial" : partialed(v[k]); }); return o; }
+    return v;
+  }
   function played(path, serve, method) {
-    if (!playState || !statePath.test(path) || (playState === "empty" && method !== "GET")) { return Promise.resolve(serve()); }
+    if (!playState || !statePath.test(path) || ((playState === "empty" || playState === "partial") && method !== "GET")) { return Promise.resolve(serve()); }
     if (playState === "error") { return Promise.reject(new TypeError("Failed to fetch")); }
+    // ?state=partial answers every read as one some data sources did not answer: its completeness partial, so every
+    // page says a missing row is unknown
+    if (playState === "partial") {
+      return Promise.resolve(serve()).then(function (res) {
+        if (!res || !/json/.test(res.contentType || "application/json")) { return res; }
+        try { return Object.assign({}, res, { body: JSON.stringify(partialed(JSON.parse(res.body))) }); } catch (e) { return res; }
+      });
+    }
     if (playState === "empty") {
       return Promise.resolve(serve()).then(function (res) {
         if (!res || !/json/.test(res.contentType || "application/json")) { return res; }
