@@ -20,7 +20,7 @@
     const when = !t ? '' : `${localStamp(b.taken)}, ${days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`}`;
     return [when, env ? `in ${env}` : '', `(${backupKind(b.kind)})`].filter(Boolean).join(' ') || b.name;
   };
-  import { backupKind, planHeld, planFailed, runOk } from '../../data/delivery.ts';
+  import { backupKind, planFailed, runOk } from '../../data/delivery.ts';
   import { localStamp, tzLabel } from '../../kit/kit.ts';
   const HOURS: Record<string, number> = { '1h': 1, '4h': 4, '24h': 24 };
   export const expiresAt = (e: string, now = Date.now()) => new Date(now + (HOURS[e] ?? 4) * 36e5).toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -181,7 +181,6 @@
   const what = (o: Op) => (box ? `${o[0] === 'backup' ? 'Backup' : o[1]} of ${o[0] === 'backup' ? box : cfgQ(o) || box}` : `${o[1]} of ${svc}`);
   // a refused verdict in full: what Pacto found, then the fix the gate names
   const fixOf = (v: { message?: string; citation?: Record<string, string> | null }) => `${v.message ?? ''}${v.citation?.next ? `. To fix: ${v.citation.next}` : ''}`;
-
   // what happens to the consumers, named by how many the graph lists (D-08.2); with no count read, "its consumers"
   const cons = $derived(consumers == null ? 'its consumers' : plural(consumers, 'consumer'));
   const one = $derived(consumers === 1);
@@ -217,7 +216,7 @@
   const ap = $derived(plan ?? (approval?.key === apKey ? approval : null));
   const teams = $derived(ap ? teamsOf(ap.floor?.owners, ap.question) : opOwner ? [opOwner] : []);
   // cold test 14 C8: a check only a person can clear (a restore that replaces data) asks a person too, as the toast says
-  const asks = (o: Op) => (ap ? !!(ap.floor?.human || ap.question || planHeld(plan)) : agent || o[0] === 'break-glass');
+  const asks = (o: Op) => (ap ? !!(ap.floor?.human || ap.question || plan?.predicted === 'Held') : agent || o[0] === 'break-glass');
   // why the approval could not be read yet, in words: never "checking" forever (cold test 14 C8)
   let apWhy = $state('');
   // R8-11 (RC02): a request nobody else may approve would wait for ever: the send is off, with the reason beside it, read
@@ -401,7 +400,8 @@
       // it proposes nothing, Undo after it withdraws the request (delivery-cancel)
       const asked = { ...body, intentDigest: plan.intentDigest } as never, ns = stage!.namespace, st = stage!.stage, where = at;
       // what only a person can clear (a destructive restore) is said in words as it is proposed, never as its code
-      const held = planHeld(plan);
+      // the server's prediction says whether a person is asked (a destructive restore, a floor that needs one)
+      const held = plan.predicted === 'Held';
       closeDialog();
       toastAct(`${what(o)} in ${where}${held ? ', then someone else approves it' : ''}`, `op:${o[0]}:${svc}`, windowed(() => send('deliveryPropose', asked), {
         undoWritten: async (r) => { const n = r.operation?.metadata?.name; if (n) await send('deliveryCancel', ns, n); },

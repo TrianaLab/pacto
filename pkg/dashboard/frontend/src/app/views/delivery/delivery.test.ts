@@ -22,6 +22,8 @@ const gate = (type: string, rule: string, state = 'clear') => ({ type, rule, sta
 // Two ladders over one graph: dev → staging → prod and dev → data → prod, the same step gated differently per ladder.
 const ENV = {
   asOf: '2026-11-30T10:00:00Z', completeness: 'complete', movingTotal: 3, hiddenClusters: 0,
+  // the server's Stage count per environment (counts.byEnvironment): the environment panel says it, never its rows counted
+  counts: { paused: 0, failed: 0, frozen: 0, waiting: 0, byEnvironment: [{ environment: 'prod', stages: 2 }] },
   ladders: [
     { id: 'dev>staging>prod', name: 'dev → staging → prod', colour: 0, stations: ['dev', 'staging', 'prod'], provenance: 'declared', source: 'the installation ladder', services: 4,
       segments: [{ from: 'dev', to: 'staging', stages: 2, gates: [gate('check', 'the contract check passes'), gate('impact', 'no consumer breaks', 'holding')] },
@@ -758,7 +760,7 @@ describe('Delivery pages', () => {
     app = mount(DlvDecision, { target: document.body, props: { D: decisionOf(OP, modelOf(ENV, INBOX), ENV, null, { step: STEP }), id: 'payments-promote-2' } });
     await settle();
     expect(document.querySelector('h1')!.textContent).toBe('payments-service 1.5.0 to prod');
-    expect(document.querySelector('.ph-verdict, .verdict, [data-verdict]')?.textContent ?? document.body.textContent).toContain('Waiting for you because prod needs a person from team payments to approve.');
+    expect(document.querySelector('.ph-verdict, .verdict, [data-verdict]')?.textContent ?? document.body.textContent).toContain('1.5.0 waits for a person to approve it into prod.'); // the server's step sentence (STEP.next), the one the Stage page says (R11-03)
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Gates for this change the same list appears in the confirm step', 'Where is it now?', 'After Approve']);
     expect([...document.querySelectorAll('.ph [data-act]:not([data-del])')].map((b) => b.textContent)).toEqual(['Reject', 'Approve']);
     // machine strings (the operation's own words, the signer) sit under Details
