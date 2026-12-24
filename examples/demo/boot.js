@@ -270,7 +270,12 @@
     window.__pactoReady.catch(function () {});
     rejectReady(new Error(STOPPED));
   }
+  // R8-34 (RC74): a started-again engine holds the person again once it is ready; the page re-reads its session record
+  // (who, teams, the header) instead of drawing the engine's answers as nobody (data/live.svelte.ts pacto:recovered)
+  var starts = 0;
+  function recovered() { if (starts > 1) { window.dispatchEvent(new Event("pacto:recovered")); } }
   function startEngine() {
+    starts++;
     down = false;
     worker = new Worker(engineURL);
     worker.onmessage = function (e) {
@@ -349,9 +354,9 @@
           call("persona", [as, false]).then(function (err) {
             if (err && as !== "alice") { window.__pactoAs = "alice"; return call("persona", ["alice", false]).then(function () { return "alice"; }); }
             return as;
-          }).then(function (who) { return replay(who); }).then(resolveReady, resolveReady);
+          }).then(function (who) { return replay(who); }).then(resolveReady, resolveReady).then(recovered);
         } else {
-          replay("").then(resolveReady, resolveReady);
+          replay("").then(resolveReady, resolveReady).then(recovered);
         }
       } else if (m.type === "progress") {
         // the engine's download as it arrives (engine.js counted): the loading notice reads it (kit/Waiting.svelte)

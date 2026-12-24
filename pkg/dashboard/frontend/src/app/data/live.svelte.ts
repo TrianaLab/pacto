@@ -62,6 +62,9 @@ export function startLive() {
   // pacto:identity is a switch of person (the browser demo's Switch person): who the frame names, their teams and the
   // decisions waiting for them are read again with the new identity, then the page.
   window.addEventListener('pacto:identity', () => { void loadFrame().then(() => forceTick(true)); });
+  // R8-34 (RC74): an engine that stopped and started again (the browser demo's Try again) holds the same person, so the
+  // frame re-reads the one session record (who, their teams, the header) and the page, keeping the scope the reader chose
+  window.addEventListener('pacto:recovered', () => { void loadFrame().then(() => forceTick(true)); });
   // pacto:moved is a move nobody on the page asked for (the browser demo's search-indexer and organization promoter, every
   // step): it lands only while Live is on, and only where the moves are drawn: Delivery and Home's Now.
   // ponytail: a route prefix, not a per-view subscription; widen it when another view draws the moves.

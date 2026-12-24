@@ -146,7 +146,9 @@
 {:else if res.kind === 'area' && shown === res.key}
   {#if error}
     <!-- R4-26 (RC24): a page that could not load keeps its trail and its title, so the person still knows where they are -->
-    <Chunk load={Crumb}>{#snippet children(C)}<C.default parts={errParts(res.route)} />{/snippet}</Chunk><Chunk load={Header}>{#snippet children(H)}<H.default title={errTitle(res.route)} stamp={false} ask={null} />{/snippet}</Chunk>
+    <!-- R8-34 (RC74): the same header as the page draws when it loads: Home has no trail, so its failure draws none ("Home"
+         above "Home"); any other page keeps its trail -->
+    {#if res.route.seg.length}<Chunk load={Crumb}>{#snippet children(C)}<C.default parts={errParts(res.route)} />{/snippet}</Chunk>{/if}<Chunk load={Header}>{#snippet children(H)}<H.default title={errTitle(res.route)} stamp={false} ask={null} />{/snippet}</Chunk>
     <div class="empty" data-page-error><b>This page could not load.</b><LoadError f={error} {retry} /></div>
   {:else if gone}
     <Chunk load={NotFound}>{#snippet children(N)}<N.default kind={gone!.kind} name={gone!.name} back={gone!.back} add={gone!.add} />{/snippet}</Chunk>
