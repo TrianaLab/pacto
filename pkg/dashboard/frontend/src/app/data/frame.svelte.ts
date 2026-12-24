@@ -100,6 +100,23 @@ export async function restorePerson() {
 }
 addEventListener('pacto:identity', () => { const as = (window as unknown as PersonHost).__pactoAs; if (as && !pinned()) localStorage.setItem(PERSON_KEY, as); });
 
+// R11-35 (RC74): the person in the top bar is kept in every state: a session read that fails (an error page, the engine
+// dropping) shows the person the tab last read, or the one the host signs in (the browser demo's Switch person), never
+// "Menu" as if nobody were signed in. A session that answers replaces it, and one that names nobody clears it.
+const USER_KEY = 'pacto-user';
+type User = { email: string; name: string };
+function keptUser(): User | null {
+  try { const u = JSON.parse(sessionStorage.getItem(USER_KEY) ?? 'null') as User | null; if (u?.name) return u; } catch { /* opaque */ }
+  const w = window as unknown as { __pactoPeople?: string[][]; __pactoAs?: string };
+  const p = w.__pactoPeople?.find((x) => x[0] === w.__pactoAs);
+  return p ? { name: p[1], email: p[3] ?? '' } : null;
+}
+export function keepUser(read: unknown, u: User | null | undefined): User | null | undefined {
+  if (read == null) return keptUser();
+  try { if (u) sessionStorage.setItem(USER_KEY, JSON.stringify(u)); else sessionStorage.removeItem(USER_KEY); } catch { /* opaque */ }
+  return u;
+}
+
 // loadFrame reads the frame's figures once at boot; a failed read leaves its figure out.
 export async function loadFrame() {
   await restorePerson();
@@ -113,7 +130,7 @@ export async function loadFrame() {
   });
   // the person shows in the top bar as soon as the session names them, before the slower reads (cold test 5 M9)
   const sessionRead = api.session().catch(() => null);
-  void sessionRead.then((s) => { auth.data = s; auth.loaded = true; const u = userOf(s, null); if (u || !s?.signedIn) frame.user = u; });
+  void sessionRead.then((s) => { auth.data = s; auth.loaded = true; const u = userOf(s, null); if (u || !s?.signedIn) frame.user = keepUser(s, u); });
   const [health, session, me, caps] = await Promise.all([
     api.health().catch(() => null),
     sessionRead,
@@ -123,7 +140,7 @@ export async function loadFrame() {
   frame.version = versionOf(health?.version);
   // the sign-in gate (Root) and the Sign out control read the shared session store
   auth.data = session; auth.loaded = true;
-  frame.user = userOf(session, me);
+  frame.user = keepUser(session, userOf(session, me));
   frame.caps = caps;
   frame.level = levelOf(caps);
   frame.portal = portalOf(caps);

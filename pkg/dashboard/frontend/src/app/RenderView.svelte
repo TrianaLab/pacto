@@ -27,8 +27,12 @@
   // the page's title and trail while its read failed (R4-26): the object the address names ('Stage payments-service prod'),
   // else its section
   const NOUN: Record<string, string> = { services: 'Service', stages: 'Stage', teams: 'Team', people: 'Person', domains: 'Domain', externals: 'External system', clusters: 'Cluster', offerings: 'Offering', 'golden-paths': 'Golden path', vulnerabilities: 'Vulnerability', targets: 'Target', sources: 'Data source', repositories: 'Repository' };
-  const errTitle = (r: Route) => { const [a, ...rest] = r.seg; return a && NOUN[a] && rest.length ? `${NOUN[a]} ${rest.join(' ')}` : SECTION_LABEL[navKey(r.path)] ?? 'This page'; };
-  const errParts = (r: Route): [string, string?][] => (r.seg.length > 1 && NOUN[r.seg[0]] ? [[r.seg.slice(1).join(' ')]] : []);
+  // R11-35 (RC74): a nested object (#/delivery/decisions/<ns>/<name>) is named by the deepest noun its address holds, so a
+  // decision's error page reads "Decision <name>" under its section, never "Delivery" twice
+  const NESTED: Record<string, string> = { decisions: 'Decision' };
+  const nounAt = (r: Route) => { const i = r.seg.findIndex((x, k) => k > 0 && NESTED[x]); return i > 0 && r.seg.length > i + 1 ? { noun: NESTED[r.seg[i]], name: r.seg[r.seg.length - 1], section: i } : null; };
+  const errTitle = (r: Route) => { const n = nounAt(r); if (n) return `${n.noun} ${n.name}`; const [a, ...rest] = r.seg; return a && NOUN[a] && rest.length ? `${NOUN[a]} ${rest.join(' ')}` : SECTION_LABEL[navKey(r.path)] ?? 'This page'; };
+  const errParts = (r: Route): [string, string?][] => { const n = nounAt(r); if (n) return [[n.name]]; return r.seg.length > 1 && NOUN[r.seg[0]] ? [[r.seg.slice(1).join(' ')]] : []; };
 
   let { res }: { res: Resolved } = $props();
   // the address's parameters this page did not read, said once it has drawn and settled (U26, RC24): never applied silently
