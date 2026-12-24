@@ -135,3 +135,19 @@ describe('R9-09: a proposal leaves every list once its object publishes or it is
     expect(pendingAt(await readDrafts(), { kind: 'offering', name: 'rds-postgres' })?.total).toBe(0);
   });
 });
+
+// R11-07 (RC46): the builder's Add list and Build's catalog count what waits for review through the one rule (waitingRows):
+// a found offering a proposal waits on is one waiting row in both, never 1 in the palette beside 2 on Offerings
+import { waitingRows } from './catalog.ts';
+import { paletteOf } from '../../views/arrives/canvas.ts';
+describe('one waiting-for-review count (R11-07)', () => {
+  it('palette and catalog agree on every waiting proposal', () => {
+    const offs = [{ n: 'postgresql', prov: 'declared' }, { n: 'rds-postgres', prov: 'inferred' }] as never[];
+    const wait = new Map([['rds-postgres', 'waits for team platform to review it'], ['llm-model', 'waits for your review'], ['postgresql', 'waits for your review']]);
+    const pal = paletteOf(offs, [], wait).filter((p) => p.group === 'Waiting for review').map((p) => p.label);
+    const parts = catalogParts({ offerings: offs, golden: [], offTotal: 2 } as never, { drafts: [...wait].map(([name]) => ({ kind: 'offering', name })) } as never)!;
+    expect(pal.sort()).toEqual(parts.pending.rows.map((r) => r.n).sort());
+    expect(pal.sort()).toEqual(waitingRows(wait, offs).map((r) => r.n).sort());
+    expect(paletteOf(offs, [], wait).filter((p) => p.label === 'rds-postgres')).toHaveLength(1);
+  });
+});
