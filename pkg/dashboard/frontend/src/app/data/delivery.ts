@@ -65,8 +65,6 @@ export const runProblem = (r: { phase?: string }) => r.phase === 'Problem';
 // a data box's run Pacto has no provider report of yet, and one whose service arrives there later
 export const runUnreported = (r: { phase?: string }) => r.phase === 'unreported';
 export const runArrives = (r: { phase?: string }) => r.phase === 'arrives';
-// a plan's failing verdicts, as the server judged them (the refusal toast names each with its fix)
-export const planFailed = <V extends { result?: string }>(p: { verdicts?: readonly V[] | null } | null | undefined): V[] => (p?.verdicts ?? []).filter((v) => v.result === 'Fail');
 // the changes waiting at the gate of step a → b on ladder lid (k: b's index): a change of a ladder that does not take the
 // step counts on the first ladder (own[0]) that does; waitingOnStep is every change waiting there, whatever its ladder
 export const waitingAt = (toks: readonly { k?: number; at?: string; from?: string | null; lad?: string | null }[], k: number | undefined, own: readonly { id: string }[], lid: string, a: string) =>

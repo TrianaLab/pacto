@@ -20,7 +20,7 @@
     const when = !t ? '' : `${localStamp(b.taken)}, ${days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`}`;
     return [when, env ? `in ${env}` : '', `(${backupKind(b.kind)})`].filter(Boolean).join(' ') || b.name;
   };
-  import { backupKind, planFailed, runOk } from '../../data/delivery.ts';
+  import { backupKind, runOk } from '../../data/delivery.ts';
   import { localStamp, tzLabel } from '../../kit/kit.ts';
   const HOURS: Record<string, number> = { '1h': 1, '4h': 4, '24h': 24 };
   export const expiresAt = (e: string, now = Date.now()) => new Date(now + (HOURS[e] ?? 4) * 36e5).toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -180,7 +180,6 @@
   // payments"), never "Back up now of payments-webhooks"
   const what = (o: Op) => (box ? `${o[0] === 'backup' ? 'Backup' : o[1]} of ${o[0] === 'backup' ? box : cfgQ(o) || box}` : `${o[1]} of ${svc}`);
   // a refused verdict in full: what Pacto found, then the fix the gate names
-  const fixOf = (v: { message?: string; citation?: Record<string, string> | null }) => `${v.message ?? ''}${v.citation?.next ? `. To fix: ${v.citation.next}` : ''}`;
   // what happens to the consumers, named by how many the graph lists (D-08.2); with no count read, "its consumers"
   const cons = $derived(consumers == null ? 'its consumers' : plural(consumers, 'consumer'));
   const one = $derived(consumers === 1);
@@ -394,7 +393,8 @@
         body = { namespace: ns, stage: stage!.stage, type: u.plan.type, to: u.plan.to, undoes: name, reason: f.reason.trim() || `undo ${name}` };
       } else { body = req(o); plan = await readOnce('deliveryPlan', body as never); }
       // a refused plan stays in the dialog with its verdicts, and the toast names the refusal (the delivery line's fix)
-      if (plan.predicted === 'Rejected') { toast(`Not possible: ${plan.conflicts?.join('; ') || planFailed(plan).map(fixOf).join('; ') || 'the plan refuses it; its verdicts are listed in the dialog'}`, 10000); return; }
+      // the server's plan names the conflict and each failing verdict with its fix (delivery.PlanNext)
+      if (plan.predicted === 'Rejected') { toast(`Not possible: ${(plan.next ?? []).slice(1).join(' ') || 'the plan refuses it; its verdicts are listed in the dialog'}`, 10000); return; }
       if (!plan.intentDigest) return;
       // the plan you reviewed is proposed after the acting kit's undo window, as every decision of the app is: Undo inside
       // it proposes nothing, Undo after it withdraws the request (delivery-cancel)

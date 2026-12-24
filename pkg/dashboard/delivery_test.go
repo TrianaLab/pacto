@@ -33,6 +33,8 @@ const (
 
 // fakeDelivery is a cluster as one caller sees it.
 type fakeDelivery struct {
+	// planVerdicts are added to every plan's verdicts (a plan that refuses).
+	planVerdicts []delivery.Verdict
 	// readiness is what the contract of dRun declares.
 	readiness *contract.Readiness
 	// members is what Members answers; membersAsked records each ask.
@@ -229,7 +231,9 @@ func fullPlan(to string) delivery.Plan {
 
 func (f *fakeDelivery) Plan(_ context.Context, req delivery.Request) (delivery.PlanAnswer, error) {
 	f.planned = append(f.planned, req)
-	return delivery.PlanAnswer{Plan: fullPlan(req.To), Next: []string{"a person approves it"}}, f.actErr
+	p := fullPlan(req.To)
+	p.Verdicts = append(p.Verdicts, f.planVerdicts...)
+	return delivery.PlanAnswer{Plan: p, Next: []string{"a person approves it"}}, f.actErr
 }
 
 func (f *fakeDelivery) Propose(_ context.Context, req delivery.Request) (*delivery.OperationObject, delivery.PlanAnswer, error) {

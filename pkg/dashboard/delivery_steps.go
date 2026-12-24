@@ -101,6 +101,7 @@ type stepsInput struct {
 	Environment string `query:"environment" doc:"Only the step into this environment"`
 	Namespace   string `query:"namespace" doc:"With operation: the namespace of the change to judge"`
 	Operation   string `query:"operation" doc:"Judge the step of this change, whatever its state (a decision page)"`
+	Blocked     bool   `query:"blocked" doc:"With no service and no operation: every step into a prod Stage whose newest candidate nothing proposed yet and whose gates fail now (the promoter's plan refuses it), over every service you may read"`
 }
 
 type stepsOutput struct {
@@ -120,8 +121,8 @@ func (s *Server) registerSteps(api huma.API) {
 }
 
 func (s *Server) deliverySteps(ctx context.Context, in *stepsInput) (*stepsOutput, error) {
-	if in.Service == "" && in.Operation == "" {
-		return nil, huma.Error400BadRequest("service or operation is required")
+	if in.Service == "" && in.Operation == "" && !in.Blocked {
+		return nil, huma.Error400BadRequest("service, operation or blocked is required")
 	}
 	api, err := s.deliveryFor(ctx)
 	if err != nil {
@@ -135,27 +136,79 @@ func (s *Server) deliverySteps(ctx context.Context, in *stepsInput) (*stepsOutpu
 	if err != nil {
 		return nil, err
 	}
-	byKey := delivery.StagesByName(stages)
-	judged, service, err := stepsScope(in, ops, byKey)
+	out := &stepsOutput{}
+	out.Body.Listing, out.Body.Steps = l, []StepEvaluation{}
+	sc := stepsCtx{api: api, caller: caller, stages: stages, ops: ops, f: f, byKey: delivery.StagesByName(stages), listing: &out.Body.Listing}
+	if in.Service == "" && in.Operation == "" {
+		for _, service := range blockedServices(stages, ops) {
+			for _, ev := range s.serviceSteps(ctx, sc, nil, service, "") {
+				if ev.Operation == "" && ev.State == "failing" && envTier(ev.Environment) == "prod" {
+					out.Body.Steps = append(out.Body.Steps, ev)
+				}
+			}
+		}
+		return out, nil
+	}
+	judged, service, err := stepsScope(in, ops, sc.byKey)
 	if err != nil {
 		return nil, err
 	}
-	svcStages, _ := ofService(stages, nil, service, "")
-	mine := stepsOf(svcStages, judged, in.Environment)
-	out := &stepsOutput{}
-	out.Body.Listing, out.Body.Steps = l, []StepEvaluation{}
-	if len(mine) == 0 {
-		return out, nil
+	out.Body.Steps = s.serviceSteps(ctx, sc, judged, service, in.Environment)
+	return out, nil
+}
+
+// stepsCtx is what every service's steps are evaluated from: one read of the
+// Stages and changes for the whole answer.
+type stepsCtx struct {
+	api     DeliveryAPI
+	caller  delivery.Caller
+	stages  []delivery.StageObject
+	ops     []delivery.OperationObject
+	f       fanned
+	byKey   map[string]*delivery.StageObject
+	listing *Listing
+}
+
+// blockedServices are the services with a Stage in a prod environment whose
+// newest candidate nothing proposed yet, paused and frozen Stages left out:
+// the Stages a plan may refuse now (the blocked read).
+func blockedServices(stages []delivery.StageObject, ops []delivery.OperationObject) []string {
+	open := map[string]bool{}
+	for _, o := range ops {
+		if o.Status.Phase != delivery.PhaseConcluded {
+			open[delivery.StageKey(o.Metadata, o.Spec.Stage)] = true
+		}
 	}
-	inst := installationOf(ctx, api, &out.Body.Listing)
+	var out []string
+	for _, st := range stages {
+		c := st.Status.Candidate
+		if c != "" && c != st.Status.Pointer && !st.Status.Frozen && envTier(st.Spec.Environment) == "prod" && !open[delivery.StageKey(st.Metadata, st.Metadata.Name)] {
+			out = append(out, st.Spec.Service.Name)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// serviceSteps evaluates the steps of service (in env, "" for every one), or
+// of the judged change's Stage, in path order.
+func (s *Server) serviceSteps(ctx context.Context, sc stepsCtx, judged *delivery.OperationObject, service, env string) []StepEvaluation {
+	svcStages, _ := ofService(sc.stages, nil, service, "")
+	mine := stepsOf(svcStages, judged, env)
+	steps := []StepEvaluation{}
+	if len(mine) == 0 {
+		return steps
+	}
+	f, caller := sc.f, sc.caller
+	inst := installationOf(ctx, sc.api, sc.listing)
 	// the service's ladders and the gates on each step, as the map and the service's ladder strip read them
 	// (deliveryLadders, the platform map's gate blocks named by namedGates): one gate list per step
 	ladders, _ := deliveryLadders(svcStages, nil, inst.view, readinessMinimums(ctx, f, svcStages, inst.view.Production()))
 	s.namedGates(ctx, ladders)
-	paused, held := pausesOf(ctx, api, &out.Body.Listing, mine), heldByStage(ops)
+	paused, held := pausesOf(ctx, sc.api, sc.listing, mine), heldByStage(sc.ops)
 	access := f.access(mine)
-	opsOf, heldOps := stepOps(ops)
-	read := describedAll(ctx, f, nil, stepDigests(mine, opsOf, byKey)...)
+	opsOf, heldOps := stepOps(sc.ops)
+	read := describedAll(ctx, f, nil, stepDigests(mine, opsOf, sc.byKey)...)
 	for i := range mine {
 		st := &mine[i]
 		k := delivery.StageKey(st.Metadata, st.Metadata.Name)
@@ -167,19 +220,19 @@ func (s *Server) deliverySteps(ctx context.Context, in *stepsInput) (*stepsOutpu
 		if op == nil {
 			plan = candidatePlan(ctx, f, st)
 		}
-		ev := evaluateStep(stepIn{st: st, op: op, plan: plan, hold: stepHold(st, paused[k]), ladders: ladders, upstream: upstreamEnv(st, byKey), read: read})
+		ev := evaluateStep(stepIn{st: st, op: op, plan: plan, hold: stepHold(st, paused[k]), ladders: ladders, upstream: upstreamEnv(st, sc.byKey), read: read})
 		ev.Counts = countStep(ev.Gates)
 		ev.Condition = stageState(*st, held, paused)
 		ev.Waits = waitsOf(ev, op, heldOps[k])
 		ev.State, ev.Next = stepState(ev, op != nil && op.Status.Phase == delivery.PhaseHeld)
 		approveOn(ctx, &ev, op, caller, access(""))
-		out.Body.Steps = append(out.Body.Steps, ev)
+		steps = append(steps, ev)
 	}
-	slices.SortFunc(out.Body.Steps, func(a, b StepEvaluation) int {
+	slices.SortFunc(steps, func(a, b StepEvaluation) int {
 		return cmp.Or(cmp.Compare(slices.Index(a.Path, a.Environment), slices.Index(b.Path, b.Environment)), cmp.Compare(a.Environment, b.Environment),
 			cmp.Compare(a.Cluster, b.Cluster), cmp.Compare(a.Namespace, b.Namespace))
 	})
-	return out, nil
+	return steps
 }
 
 // stepsScope is the change in asks to judge (nil when it names none) and the

@@ -7,7 +7,7 @@ import { operationName } from '../../kit/human.ts';
 import { markActed, unmarkActed, markSending, unmarkSending, sendingSaid, canvasHref } from '../attention.svelte.ts';
 export { sendingSaid };
 import { gateDim, gateWords, questionWords, type Check, type CheckCount } from '../verdict.ts';
-import { checksOf, readStepOf, stepKey, type StepEvaluation } from './steps.ts';
+import { checksOf, readStepOf, stepKey, blockedFail, blockedDim, type StepEvaluation } from './steps.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryProgress, type AuditPage, type ClusterJoinList } from '../../../lib/api.ts';
 import { W, signedSaid } from '../../kit/words.ts';
@@ -374,23 +374,22 @@ export function pausedToks(rows: Row[], rungs: Rung[], ladders: Ladder[], propos
   });
 }
 
-// A Stage whose newest candidate the promoter's plan refuses (the progress read's PlanRejected: a readiness below the
-// minimum, a version rule): the change waits there until its cause is fixed, so the map draws it held, with why, the impact
-// the plan read and the fix.
-export type Blocked = { row: Row; p: DeliveryProgress };
+// A Stage whose newest candidate the promoter's plan refuses now (a readiness below the minimum, a version rule): the server's
+// step evaluation over every service (GET /api/delivery/steps?blocked=true: State failing, judged on the plan), so the map
+// draws it held with the failing gate's reason, the impact gate's result and its remedy, all in the server's words.
+export type Blocked = StepEvaluation;
+const IMPACT = new Set(['impact']);
 export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, Proposal>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
-  return blocked.flatMap(({ row: r, p }): Tok[] => {
-    const why = p.reasons?.find((x) => x.code === 'PlanRejected'); const k = idx.get(r.environment); if (!why || k == null) return [];
-    const lad = ladders.find((l) => l.path.includes(r.environment)); const pi = lad ? lad.path.indexOf(r.environment) : -1;
-    const v = p.plan?.verdicts?.find((x) => x.result === 'Fail'); const imp = p.plan?.verdicts?.find((x) => x.gate === 'pacto.impact');
-    const ver = r.candidateVersion || (p.candidate ? p.versions?.[p.candidate] : '') || '';
-    const dim = gateDim(v?.gate ?? '');
-    const cause = v?.gate === 'pacto.readiness' && v.citation?.score ? `readiness ${v.citation.score} below ${v.citation.minScore}` : (v?.message || why.message);
-    return [{ id: `${r.service}@${ver || r.stage}:blocked`, svc: r.service, ver, st: 'held', why: `waits: ${cause}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
-      you: false, key: `blocked:${r.namespace}/${r.stage}`, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`, ...(dim ? { drill: `checks:${r.service}:${dim}` } : {}),
-      pv: [['Why', v?.message || why.message], ['Impact', imp ? `${imp.result === 'Pass' ? '✓' : '?'} ${imp.message}` : 'not read: the plan judged no impact'], ['Fix', v?.gate === 'pacto.readiness' ? `finish the readiness claims${v.citation?.missing ? ` (${v.citation.missing})` : ''}, then it promotes` : why.fix || 'fix the cause, then it promotes']], ns: r.namespace, name: r.stage,
-      ...(lad ? reachOf(r.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
+  return blocked.flatMap((b): Tok[] => {
+    const v = blockedFail(b), k = idx.get(b.environment); if (!v || k == null) return [];
+    const lad = ladders.find((l) => l.path.includes(b.environment)); const pi = lad ? lad.path.indexOf(b.environment) : -1;
+    const imp = (b.gates ?? []).find((g) => IMPACT.has(g.type));
+    const ver = b.candidate ?? '', dim = blockedDim(b), why = v.reason || v.rule;
+    return [{ id: `${b.service}@${ver || b.stage}:blocked`, svc: b.service, ver, st: 'held', why: `waits: ${why}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
+      you: false, key: `blocked:${b.namespace}/${b.stage}`, href: `#/stages/${encodeURIComponent(b.service)}/${encodeURIComponent(b.environment)}`, ...(dim ? { drill: `checks:${b.service}:${dim}` } : {}),
+      pv: [['Why', why], ['Impact', imp ? `${imp.result === 'pass' ? '✓' : '?'} ${imp.reason || imp.rule}` : 'not read: the plan judged no impact'], ['Fix', v.remedy || 'fix the cause, then it promotes']], ns: b.namespace, name: b.stage,
+      ...(lad ? reachOf(b.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
 }
 
@@ -506,20 +505,18 @@ export const readRaw = (sq: ReturnType<typeof scopeQuery>) => { return cached(`d
   const here = await (await import('../previews.ts')).startedHere((read.temporary ?? []).map((t) => t.name));
   const env = here.length ? { ...read, temporary: [...(read.temporary ?? []), ...here] } : read;
   // the board pages its services, so the paused Stages and the production Stages are read over every service: a paused
-  // Stage is drawn wherever it is, and a production Stage whose newest candidate waits is read for why (the progress read
-  // plans each one)
-  // ponytail: the first page of each (25 services) and 12 progress reads; page them if a fleet holds more at once. A
-  // progress read is cached per Stage, so the scoped and the whole model of one page never ask one Stage twice
-  const [pausedR, prodR] = await Promise.all([settle(DLV_PART.paused, api.deliveryEnvironments({ ...sq, state: 'paused' }), missing), settle(DLV_PART.prod, api.deliveryEnvironments({ ...sq, tier: 'prod' }), missing)]);
+  // Stage is drawn wherever it is. The production Stages whose candidate the plan refuses now are the server's one step
+  // evaluation over every service (blocked), kept to the services this scope shows
+  const [pausedR, prodR, blockedR] = await Promise.all([settle(DLV_PART.paused, api.deliveryEnvironments({ ...sq, state: 'paused' }), missing), settle(DLV_PART.prod, api.deliveryEnvironments({ ...sq, tier: 'prod' }), missing), settle(DLV_PART.blocked, cached('dlv:steps:blocked', () => api.deliverySteps({ blocked: true })), missing)]);
   const seen = new Set((env.environments ?? []).map((r) => `${r.cluster ?? ''}/${r.namespace}/${r.stage}`));
   const extra = [...(pausedR?.environments ?? []), ...(prodR?.environments ?? [])].filter((r) => { const k = `${r.cluster ?? ''}/${r.namespace}/${r.stage}`; return !seen.has(k) && (seen.add(k), true); });
   const all = [...(env.environments ?? []), ...extra];
-  const waiting = all.filter((r) => r.candidate && r.candidate !== r.pointer && !r.paused && !r.frozen && /prod/i.test(r.environment)).slice(0, 12);
-  const blocked = (await Promise.all(waiting.map((r) => cached(`dlv:progress:${r.cluster ?? ''}/${r.namespace}/${r.stage}`, () => api.deliveryProgress(r.namespace, r.stage, r.cluster || undefined)).then((p) => ({ row: r, p }), () => null)))).filter((b): b is Blocked => !!b && !!b.p.reasons?.some((x) => x.code === 'PlanRejected'));
+  const inScope = new Set(all.map((r) => r.service));
+  const blocked: Blocked[] = (blockedR?.steps ?? []).filter((b) => inScope.has(b.service));
   return { env, inbox, inflight, autonomy, clusters, decl, blocked, all, drafts, missing, complete: !missing.length };
 }); };
 // the parts of Delivery's read, as a notice names them
-export const DLV_PART = { inbox: 'the decisions waiting for a person', inflight: 'the changes on their way', autonomy: 'who may move changes on their own', clusters: 'the clusters', paused: 'the paused Stages', prod: 'the production Stages' } as const;
+export const DLV_PART = { inbox: 'the decisions waiting for a person', inflight: 'the changes on their way', autonomy: 'who may move changes on their own', clusters: 'the clusters', paused: 'the paused Stages', prod: 'the production Stages', blocked: 'the production Stages a plan refuses' } as const;
 export const readModel = async (scoped = false) => {
   const { env, inbox, inflight, autonomy, clusters, decl, blocked, all, drafts, missing } = await readRaw(scoped ? scopeQuery() : {});
   setHeld(inbox?.held ?? []);

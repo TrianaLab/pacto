@@ -662,7 +662,9 @@ describe('a data box\'s restore and backup dialogs', () => {
 
   it('says a refusal in full with its plain sentence and its fix, in the dialog and the toast (B3)', async () => {
     const { open } = await box([], { predicted: 'Rejected', verdicts: [{ gate: 'pacto.backup', result: 'Fail', message: 'configuration database is not in payments 1.7.0, the version running in prod',
-      citation: { code: 'BackupNotAllowed', meaning: 'Pacto checked the backup against the version running in the environment and that version has no such database', next: 'deliver the version that adds database to prod first, then back it up' } }] });
+      citation: { code: 'BackupNotAllowed', meaning: 'Pacto checked the backup against the version running in the environment and that version has no such database', next: 'deliver the version that adds database to prod first, then back it up' } }],
+      // the server's answer names the failing verdict with its fix (delivery.PlanNext, TestPlanNext)
+      next: ['Proposing this is refused and nothing changes: do what the failing verdict or the conflict says, then plan again.', 'The failing verdict: configuration database is not in payments 1.7.0, the version running in prod. To fix: deliver the version that adds database to prod first, then back it up'] });
     const d = await open('backup');
     expect(d.querySelector('.kv')!.textContent, 'Back up now names its impact, in the word database (M10)').toMatch(/impact\s*A backup of database is taken now in prod/);
     expect(d.textContent).not.toContain('data box');
@@ -671,7 +673,7 @@ describe('a data box\'s restore and backup dialogs', () => {
     await settle();
     const t = d.textContent!;
     expect(t).toContain('To fix: deliver the version that adds database to prod first, then back it up');
-    expect(ui.toast).toBe('Not possible: configuration database is not in payments 1.7.0, the version running in prod. To fix: deliver the version that adds database to prod first, then back it up');
+    expect(ui.toast).toBe('Not possible: The failing verdict: configuration database is not in payments 1.7.0, the version running in prod. To fix: deliver the version that adds database to prod first, then back it up');
   });
 });
 

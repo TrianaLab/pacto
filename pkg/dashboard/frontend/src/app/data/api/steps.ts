@@ -53,3 +53,9 @@ export const stepSaid = (s: StepEvaluation | null | undefined) => ({
   waits: s?.condition === 'waiting' ? `${s.waits || 'A change'} waits here for a person` : '',
   open: !!s?.operation && !s.recorded,
 });
+
+// a blocked step (GET /api/delivery/steps?blocked=true): the gate that fails it, and the finding dimension that gate reads
+// as (the Why? drawer's checks:<svc>:<dim>)
+const GATE_DIM: Record<string, string> = { readiness: 'readiness', check: 'contract', health: 'health', verify: 'runtime' };
+export const blockedFail = (b: StepEvaluation) => (b.gates ?? []).find((g) => g.result === 'fail') ?? null;
+export const blockedDim = (b: StepEvaluation) => GATE_DIM[blockedFail(b)?.type ?? ''] ?? '';

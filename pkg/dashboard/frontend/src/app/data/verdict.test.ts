@@ -65,7 +65,7 @@ describe('the verdict source', () => {
       if (d && f.pk.startsWith('checks:')) expect(d.label).toBe((Object.values(DIM).find(([x]) => x === f.dim) ?? [f.dim, f.dim])[1]);
     }
     // the Stage names a failing readiness check by the same dimension the readiness finding has
-    const w = waitsOf([{ row: { service: 'svc-r', environment: 'prod', candidateVersion: '1.3.0' }, p: { plan: { verdicts: [{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 80 } }] } } }]);
+    const w = waitsOf([{ service: 'svc-r', environment: 'prod', namespace: 'prod', stage: 'svc-r', candidate: '1.3.0', state: 'failing', gates: [{ type: 'readiness', result: 'fail', rule: 'readiness at least 80', reason: 'readiness 50 below its minimum 80' }] } as never]);
     expect(w[0].dim).toBe(findingOf(it0('svc-r', 'readiness', 'error')).dim);
     expect(findingOf(it0('svc-r', 'readiness', 'error')).name).toBe(verdict({ kind: 'stage', name: 'svc-r prod', checks: [{ gate: 'pacto.readiness', result: 'Fail' }] }).dims[0].name);
   });

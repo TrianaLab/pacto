@@ -34,7 +34,8 @@ function world(seed: number) {
   // waiting changes: some promotions, a sign-off, an older version of one, assigned to someone by name or not
   const ops = Array.from({ length: 8 }, (_, i) => { const s = pick(svcs); return { namespace: 'prod', name: `op-${i}`, service: s.name, team: s.team, stage: s.name, to: 'prod', toVersion: `2.${i % 3}.0`, type: r() < 0.8 ? PROMOTE : 'delivery.pacto.trianalab.io/freeze', assignee: pick([...PERSONAS.map((p) => p.name), '']) }; });
   const drafts = Array.from({ length: Math.floor(r() * 3) }, (_, i) => ({ id: `d-${seed}-${i}`, kind: 'service', name: pick(svcs).name, author: 'claude', authorSource: 'reviewed', actorClass: r() < 0.5 ? 'agent' : 'person', intentDigest: 'sha256:a', createdAt: '', expiresAt: '' }));
-  const blocked = svcs.filter(() => r() < 0.2).map((s) => ({ row: { service: s.name, environment: 'prod', candidateVersion: '1.3.0' }, p: { plan: { verdicts: [{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 80 } }] } } }));
+  // a blocked step as the server's step evaluation answers it (GET /api/delivery/steps?blocked=true)
+  const blocked = svcs.filter(() => r() < 0.2).map((s) => ({ service: s.name, environment: 'prod', namespace: 'prod', stage: s.name, candidate: '1.3.0', state: 'failing', gates: [{ type: 'readiness', result: 'fail', rule: 'readiness at least 80', reason: 'readiness 50 below its minimum 80' }] }) as never as import('./api/steps.ts').StepEvaluation);
   return { svcs, findings, ops, drafts, blocked, ci: Math.floor(r() * 3) };
 }
 // what the server answers for one scope (null: every team), as readInput reads it
@@ -45,7 +46,7 @@ async function inputOf(w: World, person: (typeof PERSONAS)[number], teams: strin
   return {
     agent: person.agent, label: teams ? teamLabel(teams) : 'all teams',
     findings: w.findings.filter((f) => inScope(f.entity.owner)) as never,
-    waits: waitsOf(w.blocked.filter((b) => inScope(svcTeam.get(b.row.service)!))),
+    waits: waitsOf(w.blocked.filter((b) => inScope(svcTeam.get(b.service)!))),
     decisions: decisionsOf({ decisions: w.ops.filter((o) => inScope(o.team)).map((o) => ({ ...o, mayDecide: o.assignee === person.name })) as never }, { held: w.ops.filter((o) => o.assignee === person.name) as never }),
     drafts: draftsOf({ drafts: w.drafts } as never, draftHref),
     ciGap: { n: w.ci, names: [] },

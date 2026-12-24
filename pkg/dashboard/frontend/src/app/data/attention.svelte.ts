@@ -14,7 +14,8 @@ import type { FigId } from './figures.ts';
 import { builderHref } from '../kit/doors.ts';
 import { hrefFor } from '../router.ts';
 import { mineSet } from './mine.ts';
-import { findingOf, checkOf, gateDim, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
+import { findingOf, checkOf, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
+import { blockedFail, blockedDim, type StepEvaluation as Blocked } from './api/steps.ts';
 import { itemHref, findingName } from './api/findings.ts';
 import { plural, decisionHref, andList, askedToFix } from '../kit/kit.ts';
 import { toast } from '../ui.svelte.ts';
@@ -313,13 +314,11 @@ export function draftsOf(l: BlockDraftList | null, hrefOf: (d: Draft) => string)
   }));
 }
 
-// a blocked Stage's wait: the failing check names the dimension and the words ("Readiness 50, minimum 80: Problem")
-export type BlockedRead = { row: { service: string; environment: string; candidateVersion?: string }; p: { candidate?: string; versions?: Record<string, string>; plan?: { verdicts?: GateVerdict[] | null } | null } };
-export function waitsOf(blocked: BlockedRead[]): AttInput['waits'] {
-  return blocked.flatMap(({ row: r, p }) => {
-    const v = p.plan?.verdicts?.find((x) => x.result === 'Fail'); if (!v) return [];
-    const c = checkOf(v);
-    return [{ svc: r.service, ver: r.candidateVersion || (p.candidate ? p.versions?.[p.candidate] : '') || '', env: r.environment, dim: gateDim(v.gate), why: c.text, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}` }];
+// a blocked Stage's wait: the server's step evaluation names the failing gate and its reason ("readiness 50 below 80")
+export function waitsOf(blocked: readonly Blocked[]): AttInput['waits'] {
+  return blocked.flatMap((b) => {
+    const v = blockedFail(b); if (!v) return [];
+    return [{ svc: b.service, ver: b.candidate ?? '', env: b.environment, dim: blockedDim(b), why: v.reason || v.rule, href: `#/stages/${encodeURIComponent(b.service)}/${encodeURIComponent(b.environment)}` }];
   });
 }
 
@@ -349,7 +348,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     agent: caller?.class === 'agent', label, viewOnly: viewOnly(),
     findings: att?.items ?? [],
     services: att?.services ?? null,
-    waits: waitsOf((raw?.blocked ?? []) as BlockedRead[]),
+    waits: waitsOf(raw?.blocked ?? []),
     empty: !!held && !held.total,
     decisions: decisionsOf(raw?.inflight ?? null, own ? raw?.inbox ?? null : null, (ns, st) => raw?.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? ''),
     drafts: draftsOf(drafts, draftHref),

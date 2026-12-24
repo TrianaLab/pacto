@@ -931,14 +931,15 @@ describe('a Stage whose promoter is down', () => {
 });
 
 describe('a Stage whose newest candidate the plan refuses', () => {
-  it('draws the change held with why, its impact and the fix', () => {
+  it('draws the change held with why, its impact and the fix, in the server step\'s words', () => {
     const { rungs, ladders } = graphOf(ENV);
-    const row = { environment: 'prod', namespace: 'ord', stage: 'ord-prod', service: 'orders-service', candidate: 'sha256:c', candidateVersion: '1.4.1' };
-    const p = { reasons: [{ code: 'PlanRejected', message: 'the plan rejects it', fix: 'x' }], plan: { verdicts: [{ gate: 'pacto.readiness', result: 'Fail', message: 'readiness 70 is below minScore 90 (missing: load-test)', citation: { score: '70', minScore: '90', missing: 'load-test' } }, { gate: 'pacto.impact', result: 'Pass', message: '0 consumers, none incompatible' }] } };
-    const [t] = blockedToks([{ row, p } as never], rungs, ladders);
-    expect(t).toMatchObject({ svc: 'orders-service', ver: '1.4.1', st: 'held', why: 'waits: readiness 70 below 90', drill: 'checks:orders-service:readiness' });
+    // the step as GET /api/delivery/steps?blocked=true answers it: judged on the candidate's plan, a gate failing
+    const step = { environment: 'prod', namespace: 'ord', stage: 'ord-prod', service: 'orders-service', candidate: '1.4.1', state: 'failing',
+      gates: [{ type: 'readiness', result: 'fail', rule: 'readiness at least 90', reason: 'readiness 70 is below minScore 90 (missing: load-test)', remedy: 'finish the readiness claims (load-test), then it promotes' }, { type: 'impact', result: 'pass', rule: 'impact', reason: '0 consumers, none incompatible' }] };
+    const [t] = blockedToks([step as never], rungs, ladders);
+    expect(t).toMatchObject({ svc: 'orders-service', ver: '1.4.1', st: 'held', why: 'waits: readiness 70 is below minScore 90 (missing: load-test)', drill: 'checks:orders-service:readiness' });
     expect(t.pv).toEqual([['Why', 'readiness 70 is below minScore 90 (missing: load-test)'], ['Impact', '✓ 0 consumers, none incompatible'], ['Fix', 'finish the readiness claims (load-test), then it promotes']]);
-    expect(blockedToks([{ row, p: { reasons: [{ code: 'Held', message: 'm' }] } } as never], rungs, ladders)).toEqual([]);
+    expect(blockedToks([{ ...step, gates: [] } as never], rungs, ladders)).toEqual([]);
   });
 });
 

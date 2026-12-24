@@ -18742,6 +18742,8 @@ export interface operations {
                 namespace?: string;
                 /** @description Judge the step of this change, whatever its state (a decision page) */
                 operation?: string;
+                /** @description With no service and no operation: every step into a prod Stage whose newest candidate nothing proposed yet and whose gates fail now (the promoter's plan refuses it), over every service you may read */
+                blocked?: boolean;
             };
             header?: never;
             path?: never;

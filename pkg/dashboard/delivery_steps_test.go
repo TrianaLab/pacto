@@ -32,7 +32,7 @@ func TestDeliveryStepsRoute(t *testing.T) {
 	f.ops = append(f.ops, operation("prod", "lost", "nowhere", delivery.OperationStatus{Phase: delivery.PhaseHeld}))
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	if code, _ := call(t, http.MethodGet, base+"/api/delivery/steps", nil); code != http.StatusBadRequest {
-		t.Fatalf("neither service nor operation: %d", code)
+		t.Fatalf("neither service, operation nor blocked: %d", code)
 	}
 	if code, _ := stepsOfRead(t, base, "operation=nope"); code != http.StatusNotFound {
 		t.Fatalf("an unknown change: %d", code)
@@ -54,6 +54,14 @@ func TestDeliveryStepsRoute(t *testing.T) {
 	expect(t, len(ss) == 1 && ss[0].(map[string]any)["condition"] == "failed" || ss[0].(map[string]any)["condition"] == "frozen", "ledger: %v", ss)
 	_, ss = stepsOfRead(t, base, "service=cand-svc")
 	expect(t, len(ss) == 2 && ss[0].(map[string]any)["environment"] == "prod" && ss[0].(map[string]any)["candidate"] != nil, "a candidate nothing proposed is judged on its plan, the steps in order: %v", ss)
+	// blocked: no step fails yet; once the plan refuses cand-svc's candidate, its prod step is the one blocked step, judged
+	// on that plan (staging, with no candidate, is not)
+	_, ss = stepsOfRead(t, base, "blocked=true")
+	expect(t, len(ss) == 0, "nothing refused yet: %v", ss)
+	f.planVerdicts = []delivery.Verdict{{Gate: delivery.GateReadiness, Result: delivery.Fail, Message: "readiness 50 below 80"}}
+	_, ss = stepsOfRead(t, base, "blocked=true")
+	expect(t, len(ss) == 1 && ss[0].(map[string]any)["service"] == "cand-svc" && ss[0].(map[string]any)["state"] == "failing" && ss[0].(map[string]any)["operation"] == nil, "the refused candidate: %v", ss)
+	f.planVerdicts = nil
 	thawed(f)
 	_, ss = stepsOfRead(t, base, "service=payments")
 	s = ss[0].(map[string]any)

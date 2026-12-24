@@ -68,6 +68,17 @@ func PlanNext(p Plan, class ActorClass, stage StageSpec) []string {
 		if len(p.Conflicts) > 0 {
 			next = append(next, "The conflict: "+p.Conflicts[0])
 		}
+		// each failing verdict with its fix, so every surface names the refusal from the plan alone
+		for _, v := range p.Verdicts {
+			if v.Result != Fail {
+				continue
+			}
+			line := "The failing verdict: " + cmp.Or(v.Message, v.Gate)
+			if fix := v.Citation["next"]; fix != "" {
+				line += ". To fix: " + fix
+			}
+			next = append(next, line)
+		}
 		return next
 	case PredictProceeds:
 		return []string{"Nobody else needs to approve it: once you send it, Pacto makes this change."}
