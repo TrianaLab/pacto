@@ -28,7 +28,7 @@ const routes = MAP.routes.map((r) => r.id);
 const actions = [...new Set(MAP.routes.flatMap((r) => r.actions || []))];
 const sections = yaml.load(rd(path.join(HERE, 'sections.yaml'))).sections;
 const OAS = JSON.parse(rd(path.join(FE, 'src', 'lib', 'generated', 'openapi.json')));
-const srcText = fs.readdirSync(path.join(FE, 'src'), { recursive: true }).filter((f) => /\.(ts|js|svelte)$/.test(f) && !/\.test\.|generated|testkit|fixture/.test(f)).map((f) => rd(path.join(FE, 'src', f))).join('\n');
+const srcText = fs.readdirSync(path.join(FE, 'src'), { recursive: true }).filter((f) => /\.(ts|js|svelte)$/.test(f) && !/\.test\.|generated|testkit|fixture/.test(f)).map((f) => rd(path.join(FE, 'src', f))).join('\n').replace(/hrefFor\(['"`][^'"`]*['"`]/g, 'hrefFor('); // an app route built by the router's href builder (hrefFor('/metrics')) is no backend operation
 const ops = Object.entries(OAS.paths).flatMap(([p, o]) => Object.values(o).map((v) => ({ id: v.operationId, p }))).filter((o) => srcText.includes(`'${o.p}'`) || srcText.includes(`"${o.p}"`)).map((o) => o.id);
 const cliDoc = rd(path.join(ROOT, 'docs', 'cli-reference.md'));
 const cli = [...new Set([...cliDoc.matchAll(/^#+ `(pacto [a-z -]+)`/gm)].map((m) => m[1].trim()))];
