@@ -101,7 +101,7 @@
 
   // the temporary environments, one list by expiry: each names its owner (the service that declares it) and its expiry
   const now = Date.now();
-  const T = $derived(temp.map((t): Target => ({ name: t.name, st: t.expired ? 'held' : 'current', why: t.expires ? `${t.expired ? 'expired' : 'expires'} ${localStamp(t.expires)}` : 'no expiry read', group: t.expired ? 'expired' : t.expires && Date.parse(t.expires) - now <= 864e5 ? 'expire soon' : 'later' })));
+  const T = $derived(temp.map((t): Target => ({ name: t.name, st: t.expired ? 'held' : 'current', why: t.expires ? `${t.expired ? 'expired' : 'expires'} ${localStamp(t.expires)}` : 'no expiry read', group: t.expired ? 'expired' : t.expires && Date.parse(t.expires) - now <= 864e5 ? 'expiring soon' : 'later' })));
   const maxLife = $derived(D ? (D.maxLifetime ?? (M?.doc?.maxLifetime as string | undefined) ?? '') : '');
   const renew = (t: Temp) => promptOf({ kind: 'environment', name: `${t.service} · ${t.name}`, goal: `Renew or expire the temporary environment ${t.name} of ${t.service}`, ev: [`${t.expired ? 'expired' : 'expires'} ${t.expires || 'unknown'}`], codes: t.expired ? ['ENVIRONMENT_EXPIRED'] : [], cmd: `pacto block plan service/${t.service} --set set_environment_expires='[{"name":"${t.name}","expires":"<time>"}]'`, mcp: 'pacto_fleet_get, then pacto_block_plan', person: true, personAct: `publish the new expiry of ${t.name}`,
     steps: ['Ask whether anything still runs in it.', 'If it is still used, plan a later expiry with pacto_block_plan (edit set_environment_expires); if not, plan remove_environments so Pacto removes what runs in it.', 'Stop before publishing: a person publishes the plan.'] });
