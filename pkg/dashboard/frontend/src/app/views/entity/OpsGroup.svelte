@@ -47,6 +47,7 @@
   import { frame } from '../../data/frame.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { plural, short, withQ, decisionHref, andList } from '../../kit/kit.ts';
+  import { objectAuditHref } from '../../data/ax/events.ts';
   import { refreshAttention } from '../../data/attention.svelte.ts';
   import { cached, forget } from '../../data/core.ts';
   import { readOnce, isServiceDetail, type DeliveryPlan, type Day2Facts } from '../../data/delivery.ts';
@@ -341,7 +342,7 @@
     if (o[0] === 'rollback') {
       if (!undo?.ok) { untrack(() => (apWhy = undo?.why || NOTHING_TO_UNDO)); return; }
       const [uns, name] = undo.op.includes('/') ? undo.op.split('/') : [stage.namespace, undo.op];
-      void readOnce('deliveryUndo', uns, name, stage.stage).then((u) => { if (op !== o || plan) return; if (u.plan) plan = u.plan as DeliveryPlan; else apWhy = u.note || NOTHING_TO_UNDO; }, (e: unknown) => { if (op === o) apWhy = `unknown: Pacto could not plan the rollback to read who approves (${whyText(e)})`; });
+      void readOnce('deliveryUndo', uns, name, stage.stage).then((u) => { if (op !== o || plan) return; if (u.plan) plan = { ...u.plan, toVersion: (u.plan as { toVersion?: string }).toVersion || u.versions?.[u.plan.to ?? ''] || (/^sha256:/.test(u.plan.to ?? '') ? '' : u.plan.to) } as DeliveryPlan; else apWhy = u.note || NOTHING_TO_UNDO; }, (e: unknown) => { if (op === o) apWhy = `unknown: Pacto could not plan the rollback to read who approves (${whyText(e)})`; });
       return;
     }
     const errs = Object.keys(errorsOf(o));
@@ -415,7 +416,7 @@
           window.dispatchEvent(new CustomEvent(OP_WRITTEN, { detail: { name: n, type: o[0] } }));
           // who asked never decides it (OwnChange): it waits in the To decide of someone else in the team asked
           const asked = teamsOf(r.operation?.status?.plan?.floor?.owners, r.operation?.status?.question ?? '');
-          toast(`${what(o)} in ${where} ${ph === 'Held' ? `waits until ${approvalLine(asked, { agent })}` : ph === 'Concluded' || ph === 'Running' || ph === 'Verifying' ? 'is running' : 'is requested'}. Open its record.`, { href: decisionHref(r.operation?.metadata?.namespace ?? ns, n), ms: 8000 });
+          toast(`${what(o)} in ${where} ${ph === 'Held' ? `waits until ${approvalLine(asked, { agent })}` : ph === 'Concluded' || ph === 'Running' || ph === 'Verifying' ? 'is running' : 'is requested'}. Open its record.`, { href: ph === 'Held' ? decisionHref(r.operation?.metadata?.namespace ?? ns, n) : objectAuditHref(svc, { env: at || env }), ms: 8000 }); // R10-09: an operation that runs is read in the Audit log, by its object and environment
         },
         // R8-15 (RC51): a request the same as one still waiting links to it, never a dead end
         fail: (e) => { const href = (e as { href?: string }).href; toast(`Not proposed: ${whyText(e)}`, href ? { href, ms: 10_000 } : 6000); },
