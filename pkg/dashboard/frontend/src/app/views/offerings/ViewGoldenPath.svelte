@@ -67,7 +67,9 @@
     // R7-36: a slot the template leaves open is no problem (Review finds none): it is drawn plain, said as the choice it is
     ...gaps.map((r) => ({ label: r.ref, sub: 'you choose it when you start from it', tone: 'ok', edge: { label: 'left open, chosen at start', style: 'dash' as const } })),
   ]);
-  const right = $derived<FocusNode[]>(kids.slice(0, 7).map((v) => ({ label: v.label, sub: complianceWord(v.status), tone: complianceTone(v.status), ent: 'svc:' + v.label, href: detailHref('svc', v.label), edge: { label: 'created from it' } })));
+  // R11-13 (RC67): every service it created the read holds, and the rest folded as a counted more node, so the drawing
+  // (iso focusScene) draws a +N more box beside its first six, never 7 of 30 with nothing said
+  const right = $derived<FocusNode[]>([...kids.map((v) => ({ label: v.label, sub: complianceWord(v.status), tone: complianceTone(v.status), ent: 'svc:' + v.label, href: detailHref('svc', v.label), edge: { label: 'created from it' } })), ...(nKids > kids.length ? [{ label: `+${nKids - kids.length} more`, more: true }] : [])]);
   const answer = $derived(`${plural(nKids, 'service')} ${nKids === 1 ? 'was' : 'were'} created from it${t?.hiddenCreatedServices ? `, and ${plural(t.hiddenCreatedServices, 'more')} you cannot see` : ''}.${gaps.length ? ` Its gaps travel with them: ${plural(listOf(gaps).total, 'requirement')} the template leaves unresolved.` : ''}`);
   const ap = $derived(t?.instantiate ? promptOf({ kind: 'new service', name: 'my-service', goal: `Start a new service from the golden path ${name} ${ver}`, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, ev: [t.instantiate.cli], steps: ['Ask for the service name and owning team.', 'Run pacto init with the golden path reference.', 'Push to a new repository; CI publishes the first contract.'] }) : null);
 </script>

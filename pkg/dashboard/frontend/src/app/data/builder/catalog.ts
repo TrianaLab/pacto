@@ -40,4 +40,14 @@ export function catalogParts(cat: Catalog | null, drafts: BlockDraftList | null)
   };
 }
 
+// R11-13 (RC67): the slots a golden path leaves open that the draft has not filled yet, the one rule the start's line,
+// its Choose button and every drawing of the golden path read. A slot is filled by a block the draft holds for the service
+// under that name, offering or policy (a data box the golden path brings, a policy it promises, an offering added). A slot
+// is named by its reference's last segment, without registry, tag or digest.
+export const slotName = (r: string) => r.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '').split('/').pop()!.replace(/:[^:]*$/, '');
+export function openSlots(open: readonly string[], filled: readonly { name?: string; offering?: string; policy?: string }[]): string[] {
+  const have = new Set(filled.flatMap((n) => [n.name, n.offering, n.policy]).filter((x): x is string => !!x).map(slotName));
+  return [...new Set(open.map(slotName))].filter((r) => !have.has(r));
+}
+
 export const FACT: Fact = { id: 'builder-catalog', kind: 'count', selector: 'data/builder/catalog.ts#catalogParts', read: 'fleetEntities', surfaces: ['data-bk-off', 'data-bk-found'] };

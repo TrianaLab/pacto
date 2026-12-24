@@ -23,7 +23,7 @@
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark } from '../../data/builder/states.ts';
   import { counted, fleetServices, fact, factSaid } from '../../data/facts.registry.ts';
   import { readPending } from '../../data/builder/drafts.ts';
-  import { waitingOfferings } from '../../data/builder/catalog.ts';
+  import { waitingOfferings, openSlots } from '../../data/builder/catalog.ts';
   import { VIEW_ONLY_WHY } from '../../data/changeFlow.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import Act from '../../kit/Act.svelte';
@@ -990,7 +990,6 @@
     if (gpPolicies(c, n.id, g.n, x.doc).length) keep();
     // R10-22 (RC67): the slots the golden path leaves open are asked at start, from its own read: the Add list opens
     // searched for the first, and the line names every one
-    if (x.open.length) { const first = x.open[0]; say(`${g.n} leaves ${andList(x.open)} open: choose ${x.open[1] ? 'each' : 'it'} for ${n.name} from the Add list.`); msgAct = { key: 'gp-open', label: `Choose ${first}`, run: () => { pq = first; palOpen = true; void tick().then(() => pqEl?.focus()); } }; }
     // its interfaces are the golden path's, so a gateway can route it before it is published
     void portsOf(g.n).then((ps) => { const x = node(c, n.id), routable = (ps ?? []).filter((p) => p.port > 0); if (x && routable.length && !x.ports?.length) { x.ports = routable; keep(); } });
     void boxesOf(g.n).then((cfgs) => {
@@ -1001,6 +1000,11 @@
         c.edges.push({ id: `tmplc:${n.id}:${cfg.name}`, kind: 'claim', from: n.id, to: nid, pub: true });
       }
       keep();
+    }).catch(() => {}).then(() => {
+      // R11-13 (RC67): once the data boxes the golden path brings are drawn, the line names only the slots the draft still
+      // leaves open (openSlots), never one the drawing, Code and Review already hold
+      const open = openSlots(x.open, c.nodes.filter((b) => c.edges.some((e) => e.from === n.id && e.to === b.id)));
+      if (open.length) { const first = open[0]; say(`${g.n} leaves ${andList(open)} open: choose ${open[1] ? 'each' : 'it'} for ${n.name} from the Add list.`); msgAct = { key: 'gp-open', label: `Choose ${first}`, run: () => { pq = first; palOpen = true; void tick().then(() => pqEl?.focus()); } }; }
     });
   }
   // the running workloads Pacto found with no contract, by name, read once (R4-30)

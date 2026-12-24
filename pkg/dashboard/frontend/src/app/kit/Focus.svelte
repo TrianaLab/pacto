@@ -33,7 +33,13 @@
   const SAY: Record<string, string> = { err: 'problem', warn: 'warning', unknown: 'unknown', ok: 'fine', inferred: 'inferred', reference: 'not judged' };
   // a side longer than seven shows six and a "+N more" node that opens the rest in the drawing's own panel (#600 M15r):
   // never a silent cap and never a table
-  const cap = (a: FocusNode[]): FocusNode[] => (a.length > 7 ? a.slice(0, 6).concat([{ label: `+${a.length - 6} more`, sub: 'open the list', tone: 'none', more: true }]) : a);
+  // R11-13: a "more" node the spec passes (rows the read did not send) is counted into the one +N more, as the isometric
+  // drawing counts it (iso/scenes.ts side), so both drawings say the same number
+  const cap = (a: FocusNode[]): FocusNode[] => {
+    const all = a.filter((n) => !n.more), folded = a.filter((n) => n.more).reduce((s, n) => s + (parseInt(n.label.replace(/[^\d]/g, ''), 10) || 0), 0);
+    const shown = all.length > 7 ? all.slice(0, 6) : all, n = all.length - shown.length + folded;
+    return n ? shown.concat([{ label: `+${n} more`, sub: 'open the list', tone: 'none', more: true }]) : shown;
+  };
   let panel = $state<'l' | 'r' | null>(null);
   const rest = $derived(panel ? ((panel === 'l' ? spec.left : spec.right) ?? []).slice(6) : []);
   const togglePanel = (side: 'l' | 'r') => (panel = panel === side ? null : side);
