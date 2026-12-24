@@ -7,6 +7,7 @@ import { refusalOf, type Refusal } from './errors.ts';
 import { draftSaid, publishedSaid as said } from '../kit/vocab.ts';
 import { markMine } from './mine.ts';
 import { write } from './write.ts';
+import { plain } from './plain.ts';
 import { ui, clearToast } from '../ui.svelte.ts';
 import { decide, ownerOfKind } from '../../lib/session.svelte.ts';
 import { madeKind, flowOutcome, outcomeSaid, type FlowOutcome } from './changeFlow.ts';
@@ -134,7 +135,8 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
       try { cs = changes(); } catch (e) { cs = refusalOf(e); }
       if (!Array.isArray(cs)) { s.refused = cs; return; }
       s.busy = true;
-      const snap = cs.map((c) => structuredClone($state.snapshot(c)) as BlockChangeBody);
+      // R9-06 (RC75): the changes planned are plain data (data/plain.ts), never the page's reactive state
+      const snap = cs.map((c) => plain($state.snapshot(c)) as BlockChangeBody);
       // a proposal plans as its ask stores it, on top of the person's open draft (cold test 14 B1, kit/propose.ts planAs)
       const proposing = !!proposeTo(snap), { planAs } = proposing ? await import('../kit/propose.ts') : { planAs: null };
       const plans = await Promise.all(snap.map(async (c): Promise<Planned> => { try { return { c, plan: await (planAs ? planAs(c, true) : api.blockPlan(c)), refused: null }; } catch (e) { return { c, plan: null, refused: refusalOf(e), error: e }; } }));

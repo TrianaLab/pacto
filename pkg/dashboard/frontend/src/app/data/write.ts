@@ -13,6 +13,7 @@ import { api, ApiError } from '../../lib/api.ts';
 import { forget, ask } from './core.ts';
 import { untilServed } from './blockFlow.svelte.ts';
 import { PLATFORM, session, viewOnlyOf } from '../../lib/session.svelte.ts';
+import { plain } from './plain.ts';
 
 type Api = typeof api;
 type Args<K extends keyof Api> = Api[K] extends (...a: infer A) => unknown ? A : never;
@@ -284,8 +285,10 @@ export const alreadySaid = (p: Pending) => `The same request already waits: ${pe
 export const waitingLike = (op: string, args: unknown[]): Pending | null => { const sig = sigOf(op, args); return list.find((p) => p.sig === sig && (p.state === 'waits' || p.state === 'running' || p.state === 'sending')) ?? null; };
 // write: the one way to call a write operation (see the top of this file). It throws what the operation throws, and the
 // pending entry of a refused write is removed, so a refusal never shows as waiting.
-export async function write<K extends WriteOp>(op: K, ...args: Args<K>): Promise<Outcome<Res<K>>> {
+export async function write<K extends WriteOp>(op: K, ...raw: Args<K>): Promise<Outcome<Res<K>>> {
   const spec = WRITE[op] as unknown as Spec<K>;
+  // R9-06 (RC75): what is written is plain data, copied here, so no reactive proxy a page holds reaches a clone or a post
+  const args = raw.map(plain) as Args<K>;
   // R6-01 (RC02): a person who may change nothing (view-only) sends nothing, whichever surface asked: the refusal is
   // thrown before any request, so no operation of the registry can leak a write past a control that forgot to check
   if (session.loaded && viewOnlyOf(session.data, session.caller)) throw new ApiError(403, VIEW_ONLY_SAID, 'AccessDenied');

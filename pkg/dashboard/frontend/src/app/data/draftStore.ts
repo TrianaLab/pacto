@@ -7,6 +7,7 @@
 // sessionStorage (draftStore.test.ts fails a file that does).
 import { onWritten, type WriteOp } from './write.ts';
 import { bootParam } from './bootParam.ts';
+import { plain } from './plain.ts';
 
 // target: the object a publish of the draft writes (the platform map is ladder/platform-map), which onWritten matches
 export type Target = { kind: string; name: string };
@@ -48,13 +49,15 @@ const put = <T>(r: DraftRec<T> | null, kind: string, name: string) => { queueMic
 // the proposal an earlier ask of the draft produced, and when, which every later edit of it keeps
 const linkOf = (r: DraftRec<unknown> | null) => (r?.proposal ? { proposal: r.proposal, ...(r.proposedAt ? { proposedAt: r.proposedAt } : {}) } : {});
 // save: an edit. The first edit records the base it was made on; later edits keep it (and what was asked).
-export function save<T>(kind: string, name: string, value: T, base: { rev: string; value?: T | null } = { rev: '' }, target: Target = DRAFT_KINDS[kind]?.(name, value) ?? { kind, name }): DraftRec<T> {
+export function save<T>(kind: string, name: string, edit: T, base: { rev: string; value?: T | null } = { rev: '' }, target: Target = DRAFT_KINDS[kind]?.(name, edit) ?? { kind, name }): DraftRec<T> {
+  // R9-06 (RC75): a draft is plain data from the moment it is kept (data/plain.ts), never the page's reactive state
+  const value = plain(edit);
   const was = read<T>(kind, name);
   // R7-09 (RC46): a page still holding what was just sent (a wizard's state, a builder's canvas) saving it again does not
   // bring it back: the proposal holds it, so no bar or wizard offers to send it a second time. An edit after it is new.
   const s = sentOf(target);
   if (!was && s && s.kind === kind && s.name === name && s.hash === revOf(value)) return { kind, name, target, rev: base.rev, base: null, value, asked: value, at: Date.now(), proposal: s.proposal, proposedAt: s.at };
-  const r: DraftRec<T> = { kind, name, target, rev: was?.rev ?? base.rev, base: was ? was.base : base.value ?? null, value, asked: was?.asked ?? null, at: Date.now(), ...linkOf(was) };
+  const r: DraftRec<T> = { kind, name, target, rev: was?.rev ?? base.rev, base: was ? was.base : plain(base.value) ?? null, value, asked: was?.asked ?? null, at: Date.now(), ...linkOf(was) };
   put(r, kind, name);
   return r;
 }
@@ -176,7 +179,7 @@ onWritten((op, obj, res) => heard(op, obj, String((res as { id?: string } | null
 export function replace<T>(kind: string, name: string, r: { rev: string; value: T; base: T | null; asked: T | null } | null): void {
   if (!r) return clear(kind, name);
   const was = read<T>(kind, name);
-  put({ kind, name, target: DRAFT_KINDS[kind]?.(name, r.value) ?? was?.target ?? { kind, name }, ...linkOf(was), ...r, at: Date.now() }, kind, name);
+  put({ kind, name, target: DRAFT_KINDS[kind]?.(name, r.value) ?? was?.target ?? { kind, name }, ...linkOf(was), ...plain(r), at: Date.now() }, kind, name);
 }
 // revOf: a short, stable name for a published value a draft is made on (the platform map has no revision of its own)
 export function revOf(v: unknown): string { let h = 5381; const s = JSON.stringify(v) ?? ''; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }

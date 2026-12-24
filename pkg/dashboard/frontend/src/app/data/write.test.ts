@@ -304,3 +304,20 @@ describe('a duplicate points to the one that waits (R5-17, RC51)', () => {
     expect(await previewGone('preview-ab1', ['reg/orders:1.1.0-preview.ab1@sha256:9'], 0)).toBe(false);
   });
 });
+
+// R9-06 (RC75): every registered write sends plain data. Each fixture's arguments are handed in as reactive-like proxies
+// (structuredClone refuses a Proxy, as it refuses Svelte's $state), and what the operation receives must clone.
+const proxied = (v: unknown): unknown => (v && typeof v === 'object' ? new Proxy(Array.isArray(v) ? v.map(proxied) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, proxied(x)])), {}) : v);
+describe('R9-06: what is written is plain data (RC75)', () => {
+  beforeEach(() => { vi.restoreAllMocks(); resetPending(); localStorage.clear(); });
+  it('the proxy fixture really is refused by structuredClone', () => { expect(() => structuredClone(proxied({ a: 1 }))).toThrow(); });
+  it.each(WRITES)('%s sends arguments structuredClone takes, whatever the page held', async (op) => {
+    readsShowIt();
+    const f = FIXTURE[op];
+    let got: unknown[] = [];
+    (vi.spyOn as (o: object, k: string) => { mockImplementation: (f: (...a: unknown[]) => unknown) => void })(api, op).mockImplementation(async (...a: unknown[]) => { got = a; return f.result; });
+    await (write as (o: string, ...a: unknown[]) => ReturnType<typeof write>)(op, ...f.args.map(proxied));
+    expect(() => structuredClone(got)).not.toThrow();
+    expect(got).toEqual(f.args);
+  });
+});

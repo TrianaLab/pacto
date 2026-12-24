@@ -18,7 +18,7 @@
   import Waiting from './kit/Waiting.svelte';
   import { pageFailure, chunkOk } from './kit/chunkLoad.ts';
   import LoadError from './kit/LoadError.svelte';
-  import type { Failure } from './data/errors.ts';
+  import { failureOf, type Failure } from './data/errors.ts';
   import { scopeReady } from './data/frame.svelte.ts';
   import { unknownParams, without, newRead, refusedParams, refuseParam, missingNamed } from './data/urlParams.ts';
   import { badValues, badFocus } from './router.ts';
@@ -160,6 +160,8 @@
     <!-- R8-26 (RC22): the address's own keys stay out of the sentence (data-unknown-params keeps them for a reader that needs them) -->
     {#if ignored.length}<p class="callout info" role="note" data-unknown-params={ignored.join(',')}>This link carries {ignored.length === 1 ? 'a setting' : 'settings'} this page does not use, so Pacto left {ignored.length === 1 ? 'it' : 'them'} out. <a href={without(location.hash, ignored)}>Open the page without {ignored.length === 1 ? 'it' : 'them'}</a></p>{/if}
     {#each refused as [k, why] (k)}<p class="callout info" role="note" data-refused-param={k}>This link asks for the {human(k)} “{new URLSearchParams(location.hash.split('?')[1] ?? '').get(k) ?? ''}”, which this page does not know: {why}. <a href={without(location.hash, [k])}>Open the page without it</a></p>{/each}
-    {#key res.key}<View {...pageProps} route={res.route} />{/key}
+    <!-- R9-06 (RC75): a page that throws while it draws (a draft no clone takes) reaches the one failed state, never an
+         endless Loading: the boundary draws LoadError with the human sentence (errors.ts failureOf) -->
+    {#key res.key}<svelte:boundary onerror={(e) => console.error(e)}><View {...pageProps} route={res.route} />{#snippet failed(e, reset)}<div class="empty" data-page-error><b>This page could not load.</b><LoadError f={failureOf(e)} retry={() => { reset(); retry(); }} /></div>{/snippet}</svelte:boundary>{/key}
   {/if}
 {/if}
