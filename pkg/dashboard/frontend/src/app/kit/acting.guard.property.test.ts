@@ -81,3 +81,16 @@ describe('the object state turns an operation off for everyone, after the permis
     expect(canAct('payments', op, 'x', { off: 'Emergency access is off in Settings.' })).toMatchObject({ allowed: false, ask: 'access-request' });
   });
 });
+
+// the mechanism stays installed: the app installs the acting guard at start, and it watches every data-act control of the
+// page, so a raw data-act button any lane adds is decided before it is pressed
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+describe('the acting guard is the one gate of every data-act control (R9-05)', () => {
+  it('main.ts installs it, and it observes data-act and data-act-owner', () => {
+    expect(readFileSync(join(__dirname, '..', 'main.ts'), 'utf8')).toMatch(/installActing\(\)/);
+    const src = readFileSync(join(__dirname, 'acting.ts'), 'utf8');
+    expect(src).toMatch(/attributeFilter: \['data-act', 'data-act-owner'\]/);
+    expect(src).toMatch(/guardActs\(document\)/);
+  });
+});
