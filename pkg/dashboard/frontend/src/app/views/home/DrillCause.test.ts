@@ -18,6 +18,8 @@ describe('the drill names a next step that exists', () => {
       const txt = t.textContent ?? '';
       const fixDrawn = !!t.querySelector('[data-fix], [data-dc-fix], [data-act^="accept:"]');
       if (/Fix below/.test(txt)) expect(fixDrawn, txt).toBe(true);
+      // R10-05 (RC21): one fix control per finding, never "Fix" beside "Fix the range of …"
+      expect(t.querySelectorAll('[data-fix], [data-dc-fix], [data-act^="accept:"]').length, txt).toBeLessThanOrEqual(1);
       for (const a of t.querySelectorAll<HTMLAnchorElement>('[data-dc-next]')) expect(a.getAttribute('href'), 'no self-link').not.toBe('#/services/payments-service');
       expect(txt).not.toMatch(/pacto ci/);
       // the drill's own subject's owner, never another entity's label
@@ -54,5 +56,28 @@ describe('conformance checks open their own fix', () => {
     expect(new URLSearchParams(kids[0].getAttribute('href')!.split('?')[1]).get('drill')).toBe('checks:orders:runtime');
     expect(t.textContent).toMatch(/Serve the http interface from orders/);
     unmount(c);
+  });
+});
+
+// R10-05 (RC21): a range finding the contract line can fix, with an editor link too, draws ONE fix: the in-place one, whose
+// label says what it changes; every finding family over every fix source resolves to at most one action (fixActionOf)
+import { fixActionOf } from '../../data/fix.ts';
+describe('one fix action per finding (R10-05)', () => {
+  afterEach(() => { document.body.innerHTML = ''; location.hash = ''; });
+  const range = { category: 'out-of-range', code: 'RANGE_UNSATISFIED', severity: 'error', service: 'orders', label: 'orders', summary: 'Range does not fit', reason: 'orders accepts ^16 of postgresql', provider: { label: 'postgresql', key: 'postgresql' }, providerVersions: ['17.0.0'], accepts: '^16.0.0', nextAction: { verb: 'edit-contract' } } as never;
+  it('a fixable range draws only its contract-line fix', () => {
+    location.hash = '#/services/orders';
+    const t = document.body.appendChild(document.createElement('div'));
+    const c = mount(DrillCause, { target: t, props: { it: range, impactHref: '#/' } });
+    flushSync();
+    expect(t.querySelectorAll('[data-fix], [data-dc-fix], [data-act^="accept:"]').length).toBe(1);
+    expect(t.querySelector('[data-fix]')?.textContent).toMatch(/Fix the range of postgresql/);
+    unmount(c);
+  });
+  it.each(Object.keys(FAMILY))('%s: one action whatever the fix sources', (cat) => {
+    for (const verb of ['', 'accept', 'edit-contract']) for (const fixTo of ['', '#/services/x?edit=1']) for (const onEntity of [false, true]) {
+      const a = fixActionOf({ category: cat, service: 'x', provider: { label: 'p' }, providerVersions: ['2.0.0'] } as never, { verb, pk: 'range:x', fixTo, onEntity });
+      expect(['accept', 'line', 'editor', '']).toContain(a);
+    }
   });
 });

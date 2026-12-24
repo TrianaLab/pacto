@@ -22,6 +22,17 @@ export function fixLineOf(it: AttRaw): FixLine | null {
   return { svc, dep, path: `dependencies.${dep}.compatibility`, from, to: widen(from, v) };
 }
 
+// R10-05 (RC21): the ONE fix action a finding's cause offers, so a drill never shows two Fix controls with no stated
+// difference ("Fix" beside "Fix the range of postgresql"): an Accept range where the server names one, else the in-place
+// fix of its contract line (FixFlow, which says what it changes), else the editor on the field the finding is about, else
+// none (the next step and Ask an agent say what to do). onEntity: a drill on something that is no service fixes nothing here.
+export type FixAction = 'accept' | 'line' | 'editor' | '';
+export function fixActionOf(it: AttRaw, o: { verb?: string; pk?: string; fixTo?: string; onEntity?: boolean }): FixAction {
+  if (o.verb === 'accept' && (o.pk ?? '').startsWith('range')) return 'accept';
+  if (!o.onEntity && fixLineOf(it)) return 'line';
+  return o.fixTo ? 'editor' : '';
+}
+
 // the line as the contract holds it, under its dependency
 export const lineText = (f: Pick<FixLine, 'dep' | 'from'>) => `dependencies:\n  - name: ${f.dep}\n    compatibility: ${f.from || '(none)'}`;
 

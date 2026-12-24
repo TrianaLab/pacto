@@ -15,7 +15,7 @@
   import { probSpec, promptOf } from '../../kit/prompts.ts';
   import { problemsOf, itemPk, type DrillFinding } from '../../data/shell/home.ts';
   import { causeOf, sentenceOf, addsNumbers, type AttItem } from './cause.ts';
-  import { fixLineOf, nextStepOf, checkStepOf } from '../../data/fix.ts';
+  import { nextStepOf, checkStepOf, fixActionOf } from '../../data/fix.ts';
   import { svcOf, findingName } from '../../data/shell/home.ts';
   import { teamKey } from '../../data/shell/identity.ts';
   import { withQ } from '../../kit/kit.ts';
@@ -43,8 +43,10 @@
   const who = $derived(teamKey(owner || it.owner || it.entity?.owner || '') || undefined);
   // the fix this drill offers in place, if any (W13 RC21): the editor on the field, an Accept range or the Fix flow. A next
   // step never points at a Fix the dialog does not draw; with none, it opens the service's editor (never this page again)
-  const accept = $derived(c.verb === 'accept' && pk.startsWith('range'));
-  const fixHere = $derived(!!c.fixTo || accept || (!kind && !!fixLineOf(it)));
+  // R10-05 (RC21): one fix action per finding (data/fix.ts fixActionOf), never two Fix controls side by side
+  const act = $derived(fixActionOf(it, { verb: c.verb, pk, fixTo: c.fixTo, onEntity: !!kind }));
+  const accept = $derived(act === 'accept');
+  const fixHere = $derived(act !== '');
   // the one next-step rule (data/fix.ts nextStepOf), which every finding code and category resolves to a control that exists
   // R5-15: a selected conformance check opens its own fix (checkStepOf), a drift item its checks; never the generic step
   const step = $derived(f0 ? checkStepOf(f0, svcOf(it)) : nextStepOf(it, location.hash || '#' + pathOf()));
@@ -71,9 +73,9 @@
   {#if drawEvidence && c.evidence}<Focus spec={c.evidence} fit />{/if}
   {#if f0}<dl class="kvg"><dt>Where</dt><dd>{f0.env || 'an unnamed environment'}</dd>{#if f0.path}<dt>Contract path</dt><dd class="mono">{f0.path}</dd>{/if}{#if f0.by || f0.at}<dt>Observed</dt><dd>{f0.by ? `by ${identity(f0.by)}` : 'by a check that does not name itself'}{#if f0.at}, as of {asOfText(f0.at)}{/if}</dd>{/if}<dt>Check</dt><dd class="dc-code">{human(f0.code)}</dd></dl>{/if}
   <div class="dc-acts">
-    {#if c.fixTo}<a class="btn sm primary" href={c.fixTo} data-dc-fix="1">Fix</a>{/if}
-    {#if accept}<button type="button" class="btn sm primary" data-act="accept:{pk}">Accept range</button>
-    {:else if !kind}<FixFlow {it} />{/if}
+    {#if act === 'accept'}<button type="button" class="btn sm primary" data-act="accept:{pk}">Accept range</button>
+    {:else if act === 'line'}<FixFlow {it} />
+    {:else if act === 'editor'}<a class="btn sm primary" href={c.fixTo} data-dc-fix="1">Fix it in the contract editor</a>{/if}
     <AgentPrompt {spec} />
   </div>
   {#if !kind || kind === 'external'}<p class="more">Affects: {#if nbErr}unknown, Pacto could not read who calls {svc}{:else if callers.length}{listSaid(callers, 'caller')}{:else}no caller Pacto sees{/if}{#if c.provider}; the dependency on {c.provider}{/if}.</p>{/if}

@@ -10,6 +10,8 @@ import { scope } from '../../kit/scope.ts';
 import type { HomeExtra } from '../../data/api/home.ts';
 import { att, decisionsOf, readInput } from '../../data/attention.svelte.ts';
 import { TAGLINE } from '../../kit/kit.ts';
+import { api } from '../../../lib/api.ts';
+import { resetCore } from '../../data/core.ts';
 
 // the queue beside the map draws the attention model; here the store holds what the test's answers say, and nothing
 // reads it again behind the test's back
@@ -42,6 +44,16 @@ describe('Home', () => {
     seed(att, extra);
     const r = route(hash);
     app = mount(ViewHome, { target: document.body, props: { map, attention: att, extra, route: (r as Extract<typeof r, { kind: 'area' }>).route } });
+    flushSync();
+  };
+  // R10-05 (RC21): a drill explains its subject's own finding set (data/shell/drill.ts), read per subject in every
+  // environment, never the page's list: the subject read answers the same items here, and the drill waits for it
+  const showDrill = async (map: FleetMapAnswer, att0: ProductAttentionList, hash: string, extra = none) => {
+    resetCore();
+    vi.spyOn(api, 'fleetAttention').mockResolvedValue(att0 as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('no detail') as never);
+    show(map, att0, hash, extra);
+    await vi.waitFor(() => { if (!document.querySelector('.drill .dcause')) throw new Error('the drill still reads'); });
     flushSync();
   };
 
@@ -189,9 +201,9 @@ describe('Home', () => {
     expect(document.querySelector('#ml-h')?.textContent).toMatch(/^Domains by attention/);
   });
 
-  it('opens the drill on ?drill= with the finding as its cause', () => {
+  it('opens the drill on ?drill= with the finding as its cause', async () => {
     const items = [{ severity: 'error', category: 'non-compliant', code: 'PORT_NOT_DECLARED', summary: 'runtime check fails', reason: 'port 8080 is not declared', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
-    show(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Aruntime&dp=fleet%2Csvc%2Cfinding', full);
+    await showDrill(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Aruntime&dp=fleet%2Csvc%2Cfinding', full);
     expect(document.querySelector('.drill .dq')?.textContent).toBe('Why does orders have an error on Runtime conforms?');
     expect(document.querySelector('.drill .dcause .dc-why')?.textContent).toBe('Port 8080 is not declared.');
     expect(document.querySelector('.drill .dcause .dc-code')?.textContent).toBe('Port not declared'); // R5-22: the code reads in words; the raw form is behind Code
@@ -199,13 +211,13 @@ describe('Home', () => {
 
   // #600 M15o: the drill answers on open. The service level opens the worst finding's cause in words beside the drawing,
   // with its next step and command, its fix and Agent prompt; the code is secondary; the drill is a panel, full screen on request
-  it('opens on the worst finding with its cause, next step and actions expanded, no click needed', () => {
+  it('opens on the worst finding with its cause, next step and actions expanded, no click needed', async () => {
     const ent = { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' };
     const items = [
       { severity: 'warning', category: 'lifecycle', code: 'DEPENDENCY_SERVICE_DEPRECATED', label: 'orders uses pg', summary: 'Uses a deprecated provider', reason: 'pg@16.1.0 is deprecated since 2026-11-01', service: 'orders', entity: ent },
       { severity: 'error', category: 'lifecycle', code: 'SUCCESSOR_OUT_OF_RANGE', label: 'orders uses postgresql', summary: "Its range excludes the provider's successor", reason: 'orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0', nextStep: "Widen the range in the contract of orders to accept 17.0.0", nextAction: { verb: 'edit-contract', cli: 'pacto ci' }, service: 'orders', entity: ent, provider: { key: 'service:postgresql', kind: 'service', label: 'postgresql', href: '' }, successor: '17.0.0', accepts: '^16.0.0' },
     ] as never;
-    show(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Alifecycle', full);
+    await showDrill(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Alifecycle', full);
     const c = document.querySelector('.drill .dcause')!;
     expect(c.querySelector('.dc-why')?.textContent).toBe('orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0.');
     expect(c.querySelector('.dc-next')?.textContent).toBe("Next step: Widen the range in the contract of orders to accept 17.0.0 (Ask an agent carries the command).");
@@ -228,7 +240,7 @@ describe('Home', () => {
     const { itemPk } = await import('../../data/api/home.ts');
     const ent = { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' };
     const it = { severity: 'error', category: 'unresolved', code: 'UNRESOLVED_DEPENDENCY', label: 'orders uses ledger', summary: 'declared dependency is unresolved', reason: 'the declared dependency ledger is not resolved in the fleet', nextStep: 'Publish ledger, or fix the reference in the contract of orders', service: 'orders', entity: ent };
-    show(mapAnswer(), attention({ items: [it] as never }), `#/?drill=${encodeURIComponent(itemPk(it as never))}`, full);
+    await showDrill(mapAnswer(), attention({ items: [it] as never }), `#/?drill=${encodeURIComponent(itemPk(it as never))}`, full);
     const c = document.querySelector('.drill .dcause')!;
     expect(c.querySelector('.dc-acts [data-fix]')).toBeNull();
     expect(c.querySelector('.dc-acts .apb')).not.toBeNull();
@@ -241,7 +253,7 @@ describe('Home', () => {
       { severity: 'error', category: 'out-of-range', code: 'DEPENDENCY_RANGE_UNSATISFIED', label: 'orders uses worker', summary: 'Dependency version is outside the accepted range', reason: 'orders accepts worker ^2.0.0', provider: { label: 'worker' }, service: 'orders', entity: ent },
       { severity: 'warning', category: 'out-of-range', code: 'UNRESOLVED_DEPENDENCY', label: 'orders uses certificate', summary: 'Declared dependency is unresolved', reason: 'the declared dependency certificate is not resolved', provider: { label: 'certificate' }, service: 'orders', entity: ent },
     ] as never;
-    show(mapAnswer(), attention({ items }), `#/?drill=checks%3Aorders%3Adeps&dk=${encodeURIComponent(findingKey((items as unknown[])[1] as never))}`, full);
+    await showDrill(mapAnswer(), attention({ items }), `#/?drill=checks%3Aorders%3Adeps&dk=${encodeURIComponent(findingKey((items as unknown[])[1] as never))}`, full);
     expect(document.querySelector('.drill .dcause .dc-why')?.textContent).toBe('The declared dependency certificate is not resolved.');
   });
 
@@ -254,7 +266,7 @@ describe('Home', () => {
     expect(cats.filter((c) => !(c in FAMILY))).toEqual([]);
     for (const category of cats) {
       const it = { severity: 'error', category, code: 'CODE_' + category, label: 'svc-a uses p', summary: `summary of ${category}`, reason: `the reason of ${category}`, nextStep: `do ${category}`, service: 'svc-a', entity: { key: 'service:svc-a', kind: 'service', label: 'svc-a', href: '' } };
-      show(mapAnswer(), attention({ items: [it] as never }), `#/?drill=${encodeURIComponent(itemPk(it as never))}`, full);
+      await showDrill(mapAnswer(), attention({ items: [it] as never }), `#/?drill=${encodeURIComponent(itemPk(it as never))}`, full);
       const c = document.querySelector('.drill .dcause');
       expect(c?.querySelector('.dc-why')?.textContent, category).toBe(`The reason of ${category}.`);
       // R5-15: a target's drift names no step of its own: it opens its conformance checks, each with its own fix

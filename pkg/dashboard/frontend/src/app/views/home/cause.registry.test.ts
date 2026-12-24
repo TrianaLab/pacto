@@ -150,7 +150,7 @@ describe('the drill text and its drawing agree on every row (R8-12)', () => {
     }
   });
   it('a findings drill: the tally words match the drawn labels for every category and severity', () => {
-    const W: Record<string, RegExp> = { [FINDING_WORD.err]: /(\d+) problems?/, [FINDING_WORD.warn]: /(\d+) warnings?/, [FINDING_WORD.unknown]: /(\d+) Pacto can't tell/, [FINDING_WORD.ok]: /(\d+) OK/ };
+    const W: Record<string, RegExp> = { [FINDING_WORD.err]: /(\d+) problems?/, [FINDING_WORD.warn]: /(\d+) warnings?/, [FINDING_WORD.unknown]: /(\d+) Pacto can't tell/, [FINDING_WORD.ok]: /(\d+) suggestions?/ };
     for (const category of categories) for (const severity of ['error', 'warning', 'info']) {
       const items = [{ severity, category }, { severity: 'error', category: 'non-compliant' }];
       const f = drillFig(items, [], false);

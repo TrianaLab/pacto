@@ -13,11 +13,12 @@
   import Focus, { type FocusNode, type FocusSpec } from '../../kit/Focus.svelte';
   import { withQ, pathOf, plural, compact, detailHref } from '../../kit/kit.ts';
   import { svcLink } from '../../kit/selection.ts';
-  import { drillItems, drillNeighborhood, drillAttention, drillEntAttention, drillFindings, drillDomains, drillStages } from '../../data/shell/home.ts';
+  import { drillSet, subjectOf } from '../../data/shell/drill.ts';
+  import { drillNeighborhood, drillAttention, drillEntAttention, drillFindings, drillDomains, drillStages } from '../../data/shell/home.ts';
   import { findingKey, findingName, readinessScore, itemPk } from '../../data/shell/home.ts';
   import { attention } from '../../data/attention.svelte.ts';
   import DrillCause from './DrillCause.svelte';
-  import { causeOf, worstFirst, distinctFindings, restates } from './cause.ts';
+  import { causeOf, distinctFindings, restates } from './cause.ts';
   import { nav, ui, navKey, SECTION_LABEL } from '../../ui.svelte.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import type { ProductAttentionList } from '../../data/shell/types.ts';
@@ -30,8 +31,8 @@
   const key = $derived(p.get('drill') || '');
   // the service's own findings once read; until then (or if the read fails) the page's
   // an entity that is no service (ent:<kind>:<key>) reads its own findings by kind and key
-  const ent0 = $derived(key.startsWith('ent:') ? key : '');
-  const svc0 = $derived(ent0 ? '' : key.split(':')[1] || '');
+  const ent0 = $derived(subjectOf(key).ent);
+  const svc0 = $derived(subjectOf(key).svc);
   const ownL = latest(() => { if (ent0) { const [, k, x] = ent0.split(':'); return x ? drillEntAttention(k, decodeURIComponent(x)) : null; } return svc0 ? drillAttention(svc0) : null; }, () => ent0 || svc0);
   const own = $derived(ownL.value ? ownL.value.items ?? [] : null);
   const findsR = latest(() => (own ? drillFindings(own) : null), () => own);
@@ -41,10 +42,9 @@
   const busy = $derived(ownL.loading || findsR.loading || (!!own && findsR.value === undefined && findsR.error === undefined));
   // a negative claim waits for the reads (flow audit B3): "no open finding" once showed over a known failing check
   const reading = $derived(busy || (!!key && !ent0 && !!svc0 && ownL.value === undefined && ownL.error === undefined));
-  // the service's own read when it names a finding, else the page's list (an external system's findings are not under a service key)
-  const items = $derived(own?.length ? own : (fleet ?? own ?? []));
-  const M0 = $derived(key ? drillItems(key, items) : null);
-  const M = $derived(M0 ? { ...M0, items: worstFirst(M0.items) } : null);
+  // R10-05 (RC21): the one finding set of the drill's subject (data/shell/drill.ts drillSet), whichever door opened it: the
+  // page's own list never stands in for the subject's read, so Home and the service page explain one finding alike
+  const M = $derived(drillSet(key, own, fleet));
   const asOf = $derived(ownL.value?.meta?.asOf ?? '');
   const partial = $derived(ownL.value?.meta?.completeness === 'partial' || !!ownL.value?.truncated);
   // the finding whose cause is open: ?df=, else the worst
@@ -104,11 +104,11 @@
     if (!M) return null;
     const ENT: Record<string, string> = { external: 'ext', source: 'src', repository: 'src', offering: 'off' };
     const center = M.ent ? { label: M.svc, sub: `${M.ent.kind}: ${fig!.said}`, tone: worst, href: M.ent.kind === 'repository' ? '#/sources/repositories' : detailHref(ENT[M.ent.kind] ?? 'src', M.ent.key) } : { label: M.svc, sub: score ? `${M.label}: ${score[0]} of ${score[1]}` : M.items.length ? `${fig!.said} on ${M.label}` : `${M.label}: unknown`, tone: worst, href: svcLink({ name: M.svc }) };
-    if (cur === 'fleet') return { center: { label: 'Fleet', sub: fleet ? plural(whereFig(items, (i) => i.severity === 'error'), 'error') : 'Home shows every error', href: fleet ? undefined : '#/', tone: 'accent' }, rt: 'Where the problem is', right: [{ label: M.svc, sub: M.label, tone: worst, drill: 'svc', edge: { label: 'has a problem', tone: worst } }] };
+    if (cur === 'fleet') return { center: { label: 'Fleet', sub: fleet ? plural(whereFig(fleet, (i) => i.severity === 'error'), 'error') : 'Home shows every error', href: fleet ? undefined : '#/', tone: 'accent' }, rt: 'Where the problem is', right: [{ label: M.svc, sub: M.label, tone: worst, drill: 'svc', edge: { label: 'has a problem', tone: worst } }] };
     // the checks story: Show impact is who calls it; the service level names its owner and the failing checks
     if (cur === 'reach') return { center: { ...center, sub: M.items[0]?.summary || center.sub }, rt: 'Reaches', left: [], right: (callers.length ? callers.slice(0, 7).map((c) => node(c, { label: 'calls it' })) : [{ label: nbErr ? 'callers unknown' : 'no caller', sub: nbErr ? 'Pacto could not read who calls it' : 'nothing Pacto sees calls it', tone: 'unknown' }] as FocusNode[]).concat(stErr ? [{ label: 'Stages unknown', sub: 'Pacto could not read its delivery', tone: 'unknown', edge: { label: 'unknown', style: 'dash' } }] : (stages ?? []).slice(0, 4).map((st) => ({ label: st.label, sub: st.sub, tone: 'none', href: st.href, edge: { label: 'delivers it' } }))) };
     const ownedBy: FocusNode = owner ? { label: teamKey(owner), sub: 'team', tone: 'none', href: teamHref(owner), edge: { label: 'owns' } } : { label: 'Owner not declared', sub: 'its contract names no owner to ask', tone: 'unknown', edge: { label: 'unowned', style: 'dash' } };
-    return { center, lt: 'Owned by', rt: M.dim === 'runtime' ? 'Failing checks' : 'Findings', left: [ownedBy], right: runtime ? finds.map((f, i) => ({ label: f.message || human(f.code), sub: `${human(f.code)} in ${f.env}`, tone: fig!.rows[i].cls, href: dfHref(i), mark: true, muted: i !== Math.min(df, finds.length - 1), edge: { label: fig!.rows[i].word, tone: fig!.rows[i].cls } })) : distinctFindings(M.items).map(({ it, i, n }, j) => { const r = fig!.rows[j]; return { label: findingName(it), sub: [n > 1 ? `${n} resources` : restates(findingName(it), human(it.code || it.check || '')) ? '' : human(it.code || it.check || ''), it.entity?.environment ? `in ${it.entity.environment}` : ''].filter(Boolean).join(' · ') || undefined, tone: r.cls === 'ok' ? 'none' : r.cls, href: dfHref(i), mark: true, muted: M.items.length > 1 && i !== Math.min(df, M.items.length - 1), edge: { label: held && r.cls === 'warn' ? `${r.word}, release held` : r.word, tone: r.cls === 'ok' ? 'none' : r.cls } }; }) }; // the same finding on two resources is one box (cold test 3, C9)
+    return { center, lt: 'Owned by', rt: M.dim === 'runtime' ? 'Failing checks' : 'Findings', left: [ownedBy], right: runtime ? finds.map((f, i) => ({ label: f.message || human(f.code), sub: `${human(f.code)} in ${f.env}`, tone: fig!.rows[i].cls, href: dfHref(i), mark: true, muted: i !== Math.min(df, finds.length - 1), edge: { label: fig!.rows[i].word, tone: fig!.rows[i].cls } })) : distinctFindings(M.items).map(({ it, i, n }, j) => { const r = fig!.rows[j]; return { label: findingName(it), sub: [n > 1 ? `${n} resources` : restates(findingName(it), human(it.code || it.check || '')) ? '' : human(it.code || it.check || ''), it.entity?.environment ? `in ${it.entity.environment}` : ''].filter(Boolean).join(' · ') || undefined, tone: r.cls === 'ok' ? 'none' : r.cls, href: dfHref(i), mark: true, muted: M.items.length > 1 && i !== Math.min(df, M.items.length - 1), edge: { label: held && r.cls === 'warn' ? 'Holds a release' : r.word, tone: r.cls === 'ok' ? 'none' : r.cls } }; }) }; // the same finding on two resources is one box (cold test 3, C9)
   });
   const hub = $derived(dp.includes('svc') ? dp.slice(0, dp.indexOf('svc') + 1) : ['fleet', 'svc']);
   const zin = $derived(cur === 'fleet' ? dp.concat('svc') : cur === 'svc' ? dp.concat('finding') : dp);

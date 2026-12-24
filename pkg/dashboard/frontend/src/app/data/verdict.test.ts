@@ -486,7 +486,7 @@ itT('the tally keeps problems, warnings, can\'t tell and OK apart', () => {
     ...Array.from({ length: 6 }, () => ({ severity: 'error', category: 'unknown' })), { severity: 'info', category: 'compliance' }] as never[];
   const t = complianceTally(items);
   exT(t).toEqual({ err: 2, warn: 1, unknown: 6, ok: 1 });
-  exT(tallySaid(t)).toBe("2 problems, 1 warning, 6 Pacto can't tell, 1 OK");
+  exT(tallySaid(t)).toBe("2 problems, 1 warning, 6 Pacto can't tell, 1 suggestion");
 });
 
 // R6-05 (RC10): on a Stage's own page a gate no Stage runs yet names that Stage, never "no Stage on this step runs it"

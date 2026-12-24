@@ -105,9 +105,8 @@ export const sentenceOf = (s: string, names: string[] = []) => {
   const keep = names.some((n) => t.startsWith(n) && !/[A-Za-z0-9]/.test(t[n.length] ?? ' '));
   return (keep ? t : t[0].toUpperCase() + t.slice(1)) + (/[.!?]$/.test(t) ? '' : '.');
 };
-// worst first, so the cause the drill opens on is the one that matters most
-const RANK: Record<string, number> = { error: 0, warning: 1, info: 2 };
-export const worstFirst = (a: AttItem[]) => a.slice().sort((x, y) => (RANK[x.severity] ?? 3) - (RANK[y.severity] ?? 3));
+// worst first, so the cause the drill opens on is the one that matters most (one rule with the drill's finding set)
+export { worstFirst } from '../../data/shell/drill.ts';
 // the same finding on more than one resource (two resources a workload does not read) is one row: its first index and how
 // many it stands for (cold test 3, C9)
 export function distinctFindings<T extends { summary?: string; label?: string }>(items: T[]): { it: T; i: number; n: number }[] {

@@ -51,7 +51,7 @@ describe('causeOf', () => {
   });
   it('maps every family the drill knows and orders the worst first', () => {
     expect(new Set(Object.values(FAMILY))).toEqual(new Set(['lifecycle', 'range', 'ownership', 'compliance', 'readiness', 'health', 'evidence', 'knowledge', 'cluster', 'delivery', 'security']));
-    expect(worstFirst([{ severity: 'info' }, { severity: 'error' }, { severity: 'warning' }] as never).map((i: { severity: string }) => i.severity)).toEqual(['error', 'warning', 'info']);
+    expect(worstFirst([{ severity: 'info' }, { severity: 'error' }, { severity: 'warning' }]).map((i) => i.severity)).toEqual(['error', 'warning', 'info']);
   });
   it('names a successor reference as a reader says it', () => {
     expect(refName('oci://ghcr.io/x/postgresql:17.0.0')).toBe('postgresql 17.0.0');
