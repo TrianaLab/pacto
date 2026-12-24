@@ -42782,45 +42782,6 @@
    "eff": "value",
    "editable": true,
    "suggest": 0
-  },
-  "button:Discard": {
-   "kind": "button",
-   "eff": "text+scroll+toast"
-  },
-  "button:Review and publish (#) > button:Show the change (YAML)": {
-   "kind": "button",
-   "eff": "text"
-  },
-  "button:Review and publish (#) > button:Send to team platform for review # changes": {
-   "kind": "button",
-   "eff": "text+ctl+focus"
-  },
-  "button:Review and publish (#) > button:Keep editing": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Review and publish (#) > button:Close": {
-   "kind": "button",
-   "eff": "none"
-  },
-  "button:Review and publish (#)": {
-   "kind": "button",
-   "eff": "open+text+ctl+scroll",
-   "opens": {
-    "title": "Review and publish ✕",
-    "buttons": [
-     "Close",
-     "Keep editing",
-     "Send to team platform for review # changes"
-    ],
-    "headings": [
-     "Before you publish",
-     "Next step",
-     "Review and publish",
-     "What changes",
-     "Who publishes"
-    ]
-   }
   }
  },
  "x-build-step@390": {
