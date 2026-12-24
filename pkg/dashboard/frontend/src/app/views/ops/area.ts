@@ -98,12 +98,12 @@ export const pages = [
       const query = auditQuery(p);
       const chain = p.get('view') === 'chain';
       const focus = (p.get('focus') || '').replace(/^ev:/, '');
-      const [{ page }, wide0, teams] = await Promise.all([readAuditPage(query, chain ? 1 : pageParam('ap', Infinity, p)), chain || focus ? readAuditWide(focus ? { ...query, scope: undefined, teams: undefined } : query) : null, readTeams()]);
+      const [{ page }, wide0, teams] = await Promise.all([readAuditPage(query, chain ? 1 : pageParam('ap', Infinity, p)), chain || focus ? readAuditWide(query) : null, readTeams()]);
       // round 3 W10 (RC33): a chain filtered by action or kind still draws each referrer's subject: the subjects of the
       // objects it names are read too, so the chain never hides every subject
       const wide = chain && wide0 && (query.action?.length || query.kind?.length) ? await withSubjects(wide0) : wide0;
-      // a zoomed event reads its whole chain, whatever Showing narrows the list to (U37: a link to an event of another
-      // team names its newer and older records); a zoomed event outside the filtered view is looked up by its digest
+      // a zoomed event outside the filtered view is looked up by its digest; the chain keeps the list's scope and filters
+      // (R8-14: a focus narrows and never widens; events.test.ts holds every audit read to it)
       const ev = focus ? (wide?.events?.find((e) => e.digest === focus) ?? (await readAudit({ match: focus })).events?.find((e) => e.digest === focus) ?? null) : null;
       return { page, wide, ev, teams: teams ?? [], nearest: page.total ? null : await nearestOf(query) };
     },

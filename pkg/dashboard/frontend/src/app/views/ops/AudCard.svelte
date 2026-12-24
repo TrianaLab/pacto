@@ -34,7 +34,10 @@
   }
   const sig = $derived(checked ?? audSigOf(e));
   const retire = $derived(audRetireOf(e));
-  const newer = $derived(audSupersededBy(e, wide));
+  // the newer record about the same subject, from the object's own whole log (below): the chain keeps the page's scope and
+  // filters (R8-14), the card still names what superseded this record
+  let own = $state<AuditEvent[] | null>(null);
+  const newer = $derived(audSupersededBy(e, own ?? wide));
   // the zoom opens where the reader is: the card's heading takes focus and comes into view
   // only a new event moves the reader: a live refresh hands the same event in a new object, and the page stays where it is
   let h: HTMLElement;
@@ -52,9 +55,9 @@
   // the approval behind a promotion (U38)
   let decided = $state<AuditEvent[]>([]);
   $effect(() => {
-    const x = e; decided = sameDecision(x, wide);
-    if (!x.subject || !x.object || !/vnd\.pacto\.decision/.test(x.kind)) return;
-    readAuditWide({ object: [x.object] }).then((p) => { if (x === e) decided = sameDecision(x, p.events ?? []); }, () => { /* the filtered page's records stay */ });
+    const x = e; decided = sameDecision(x, wide); own = null;
+    if (!x.object) return;
+    readAuditWide({ object: [x.object] }).then((p) => { if (x !== e) return; own = p.events ?? []; if (x.subject && /vnd\.pacto\.decision/.test(x.kind)) decided = sameDecision(x, own); }, () => { /* the filtered page's records stay */ });
   });
   const zoom = (x: AuditEvent) => withQ('#/audit', { view: 'chain', focus: x.digest });
 </script>
