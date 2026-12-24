@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v5/pkg/externalid"
 )
 
@@ -95,6 +96,37 @@ func linkExternalVendors(snap *FleetSnapshot) {
 		id, ok := strings.CutPrefix(team, externalOwnerPrefix)
 		if rec := byID[id]; ok && rec != nil && (rec.Vendor == nil || r.ServiceKey < rec.Vendor.Service) {
 			rec.Vendor = &ExternalVendor{Owner: team, Service: r.ServiceKey}
+		}
+	}
+	joinVendorCallers(snap)
+}
+
+// joinVendorCallers makes an outside system one entity (R11-17, RC84): the
+// services that declare a dependency on its vendor's contract (payments-service
+// calls stripe-api, whose owner is external/stripe) are its declared callers
+// too, beside those that call it observed or declare it by name, so "who calls
+// Stripe" has one answer on the external page and in every list that reads it.
+func joinVendorCallers(snap *FleetSnapshot) {
+	vendorOf := map[ServiceKey]ExternalKey{}
+	for k, rec := range snap.Externals {
+		if rec.Vendor != nil {
+			vendorOf[rec.Vendor.Service] = k
+		}
+	}
+	if len(vendorOf) == 0 {
+		return
+	}
+	for _, rel := range snap.Relationships {
+		key, ok := vendorOf[rel.ToService]
+		rev := snap.Revisions[rel.FromRevision]
+		if !ok || rel.Provenance != ProvenanceDeclared || rel.Type != RelationshipDependency || rev == nil {
+			continue
+		}
+		for i, dep := range rev.Contract.Dependencies {
+			if dep.Name == rel.To {
+				recordExternalDeclaration(snap, snap.catalog, rel.FromRevision, rev, i, dep, key, externalcatalog.MatchIdentity)
+				break
+			}
 		}
 	}
 }

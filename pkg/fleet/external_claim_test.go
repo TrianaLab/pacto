@@ -667,3 +667,29 @@ func TestVendorOwnerLinksExternal(t *testing.T) {
 		t.Errorf("a team owner names no vendor: %+v", v)
 	}
 }
+
+// R11-17 (RC84): an outside system is one entity. A service that declares its vendor's contract (payments calls
+// stripe-api, owned by external/stripe) is a declared caller of the external beside those that name it directly, so
+// "who calls Stripe" has one answer.
+func TestVendorCallersJoinExternal(t *testing.T) {
+	vendor := claimRev(claimOf{service: "stripe-api", owner: "external/stripe"})
+	payments := svc("payments", "shop", contract.Dependency{Name: "stripe-api", Ref: "oci://ghcr.io/acme/stripe-api"})
+	q := claimFleet(t, []RawRevision{vendor}, checkoutStripe(), payments)
+	rec := q.snap.Externals["stripe"]
+	got := []string{}
+	for _, c := range rec.Consumers {
+		got = append(got, string(c))
+	}
+	if !slices.Contains(got, string(NewServiceKey("payments"))) || !slices.Contains(got, string(NewServiceKey("checkout"))) {
+		t.Fatalf("consumers = %v, want checkout (by name) and payments (through stripe-api)", got)
+	}
+	d, err := q.externalDetail("stripe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range d.External.Consumers {
+		if c.Provenance != ProvenanceDeclared {
+			t.Errorf("consumer %s reads %q, want declared", c.Service.Key, c.Provenance)
+		}
+	}
+}
