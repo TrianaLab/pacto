@@ -432,5 +432,11 @@ describe('pathWords', () => {
     // flow audit B6: a contract key never reads as a label
     expect(pathWords('pactoVersion')).toBe('contract format');
     expect(pathWords('configurations.db.values.backupBucket')).toBe('configurations.db.values.backup bucket');
+    // an AsyncAPI payload reads as its channel's message, and the field name is a value a page draws apart
+    expect(pathWords('asyncapi.channels[payment.refunded].publish.message.payload.required[charge_id]')).toBe('the payment.refunded message required field charge_id');
+    expect(pathWords('asyncapi.channels[payment.refunded].publish.message.payload.properties.charge_id')).toBe('the payment.refunded message field charge_id');
+    const { fieldSplit } = await import('./changes.ts');
+    expect(fieldSplit('POST /refunds field charge_id')).toEqual(['POST /refunds field ', 'charge_id']);
+    expect(fieldSplit('the /status endpoint')).toEqual(['the /status endpoint', '']);
   });
 });

@@ -40,7 +40,7 @@ routes:
   - { id: x-sources-cluster, uc: UC-ADD-CLUSTER, dashboard: '#/sources?focus=src:cl:eu-prod' }
   - { id: x-sources-touched, uc: UC-ADD-CLUSTER, dashboard: '#/sources?lens=touched' }
   - { id: x-add-cluster, uc: UC-ADD-CLUSTER, dashboard: '#/sources/add-cluster' }
-  - { id: x-add-cluster-found, uc: UC-ADD-CLUSTER, dashboard: '#/sources/add-cluster?how=found&cl=ap-dev&js=4' }
+  - { id: x-add-cluster-found, uc: UC-ADD-CLUSTER, dashboard: '#/sources/add-cluster?cl=ap-dev' }
   # Metrics, Delivery, contract and settings anchors the map never opens
   - { id: x-metrics-runs, uc: UC-METRICS, dashboard: '#/metrics/runs' }
   - { id: x-metrics-cost, uc: UC-METRICS, dashboard: '#/metrics?lens=cost' }

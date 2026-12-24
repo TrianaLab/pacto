@@ -488,7 +488,7 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     const dr = page.locator('.drill');
     await expect(dr.locator('.focusd a.fn[href*="df="]').first()).toBeVisible({ timeout: 10000 });
     // the rows land as the drill reads them: compare once the count and the rows agree, or after 10 s
-    const said = async () => num((await dr.innerText()).match(/(\d+) (?:findings?|conformance checks?) fails?/)?.[1]);
+    const said = async () => num((await dr.innerText()).match(/(\d+) (?:findings?|conformance checks?)(?: fails?|:)/)?.[1]);
     const rows = () => dr.locator('.focusd a.fn[href*="df="]').count();
     await expect.poll(async () => (await said()) === (await rows()), { timeout: 10_000 }).toBe(true).catch(() => {});
     const t = await dr.innerText();

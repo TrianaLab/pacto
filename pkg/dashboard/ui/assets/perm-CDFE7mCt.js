@@ -1,1 +1,0 @@
-import{$i as e,br as t}from"./index-D_ELICOK.js";import"./propose-CSowul2A.js";var n=`\0`,r=(e,r=`it`,i=`blockPublish`)=>t(e||n,i,r).allowed,i=(n,i=`it`)=>r(n,i)?``:e(n,i)||t(n,`blockPublish`,i).why;export{r as n,i as t};

@@ -24253,10 +24253,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Open the page without them": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:Approve": {
    "kind": "button",
    "eff": "disabled"

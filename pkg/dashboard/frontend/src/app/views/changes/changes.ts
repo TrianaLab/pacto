@@ -16,6 +16,9 @@ type Change = NonNullable<ProductImpact['changes']['items']>[number];
 // pathWords names an OpenAPI change the way a reader says it ("GET /payments/{id} response 200 field currency"); any
 // other path stays as the diff names it
 export const pathWords = (p: string) => {
+  // an AsyncAPI message's payload reads as the channel's message and the field it names, as an endpoint's body does
+  const a = /channels\[([^\]]+)\]\.(?:publish|subscribe)\.message\.payload(.*)$/.exec(p);
+  if (a) { const req = /required\[([^\]]+)\]/.exec(a[2])?.[1], f = req ?? [...a[2].matchAll(/properties\.([^.[]+)/g)].map((x) => x[1]).join('.'); return `the ${a[1]} message${f ? ` ${req ? 'required field' : 'field'} ${f}` : ''}`; }
   const m = /paths\[([^\]]+)\]\.methods\[(\w+)\](.*)$/.exec(p);
   // a contract path names its keys in words (flow audit B6): pactoVersion reads "contract format", minScore "min score"
   if (!m) return endpointWords(p).replace(/\bpactoVersion\b/g, 'contract format').replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, (k) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase());
@@ -25,6 +28,8 @@ export const pathWords = (p: string) => {
   const param = /parameters\[([^\]]+)\]/.exec(rest)?.[1];
   return `${method} ${path}${resp ? ` response ${resp}` : body ? ' request body' : param ? ` parameter ${param}` : ''}${field ? ` field ${field}` : ''}`;
 };
+// fieldSplit: path words and the field name they end on, which a page draws as a value (.mono), never as prose
+export const fieldSplit = (s: string): [string, string] => { const m = /^(.*\bfield )(\S+)$/.exec(s); return m ? [m[1], m[2]] : [s, '']; };
 export const changeText = (c: Change) => { const p = pathWords(c.path); return c.type === 'added' ? `adds ${p}` : c.type === 'removed' ? `removes ${p}` : c.oldValue || c.newValue ? `${p} ${c.oldValue || '∅'} → ${c.newValue || '∅'}` : `changes ${p}`; };
 // One line for a set of changes: the first, and how many more.
 export const changesLine = (cs: Change[], total = cs.length) => (cs[0] ? changeText(cs[0]) + (total > 1 ? ` and ${total - 1} more` : '') : '');
