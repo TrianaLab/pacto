@@ -307,6 +307,7 @@ func evaluateStep(in stepIn) StepEvaluation {
 	}
 	approved, rejected, accepted := decided(delivery.Approve), decided(delivery.Reject), decided(delivery.AcceptUnknown)
 	judged := in.op != nil || in.plan != nil
+	byType := gateVerdicts(verdicts)
 	if (asked || approved != nil || rejected != nil) && !slices.ContainsFunc(gates, func(g SegmentGate) bool { return g.Type == GateTypePerson }) {
 		// a change held for a person on a step whose level lets changes go on their own (a gate it failed made a person
 		// necessary), or one a person decided: the person's gate is listed, so a recorded approval is never left out
@@ -317,20 +318,8 @@ func evaluateStep(in stepIn) StepEvaluation {
 	}
 	for _, g := range gates {
 		r := StepGateResult{Type: g.Type, Block: g.Block, Platform: g.Block != "", Rule: g.Rule, Result: StepNotRun, After: g.Type == GateTypeVerify || g.Type == GateTypeSoak}
-		var fail, unknown, pass *delivery.Verdict
-		for i, v := range verdicts {
-			if gateTypeOfVerdict(v.Gate) != g.Type {
-				continue
-			}
-			switch v.Result {
-			case delivery.Fail:
-				fail = &verdicts[i]
-			case delivery.Pass:
-				pass = &verdicts[i]
-			default:
-				unknown = &verdicts[i]
-			}
-		}
+		tv := byType[g.Type]
+		fail, unknown, pass := tv.fail, tv.unknown, tv.pass
 		past := func(by *StepApproval, why string) {
 			r.Result, r.By, r.At, r.Reason = StepAccepted, by.By, by.At, why+", accepted by "+by.By
 		}

@@ -445,19 +445,48 @@ func judge(states map[string]string, o *delivery.OperationObject) {
 		return
 	}
 	attributed := false
-	for _, v := range o.Status.Verdicts {
-		t := gateTypeOfVerdict(v.Gate)
+	for t, tv := range gateVerdicts(o.Status.Verdicts) {
 		switch {
-		case t == "" || v.Result == delivery.Pass:
-		case v.Result == delivery.Fail:
+		case tv.fail != nil:
 			states[t], attributed = GateHolding, true
-		case states[t] != GateHolding:
-			states[t], attributed = GateUnknown, true
+		case tv.unknown != nil:
+			if states[t] != GateHolding {
+				states[t] = GateUnknown
+			}
+			attributed = true
 		}
 	}
 	if o.Status.Phase == delivery.PhaseHeld && !attributed {
 		states[GateTypePerson] = GateHolding
 	}
+}
+
+// typedVerdicts are a change's verdicts on one gate type: a failing, an
+// unknown and a passing one (nil when none).
+type typedVerdicts struct{ fail, unknown, pass *delivery.Verdict }
+
+// gateVerdicts sorts vs by the gate type each shows as (gateTypeOfVerdict),
+// leaving out the pre-gates no step draws: the one classification the step
+// evaluation (evaluateStep) and the ladder's segment states (judge) read.
+func gateVerdicts(vs []delivery.Verdict) map[string]typedVerdicts {
+	out := map[string]typedVerdicts{}
+	for i, v := range vs {
+		t := gateTypeOfVerdict(v.Gate)
+		if t == "" {
+			continue
+		}
+		tv := out[t]
+		switch v.Result {
+		case delivery.Fail:
+			tv.fail = &vs[i]
+		case delivery.Pass:
+			tv.pass = &vs[i]
+		default:
+			tv.unknown = &vs[i]
+		}
+		out[t] = tv
+	}
+	return out
 }
 
 // gateTypeOfVerdict is the gate type a verdict's gate shows as; "" for the
