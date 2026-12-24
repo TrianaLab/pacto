@@ -62,6 +62,31 @@ func TestRestoreComposesBesideTheRunningResource(t *testing.T) {
 	if len(instances) != 2 || instances["orders-db-prod"] == nil {
 		t.Fatalf("rds instances %v", instances)
 	}
+	// Cloud SQL clones the instance at the point in time; Azure restores the
+	// flexible server to it.
+	restoresBeside(t, render(t, renderCase{pkg: cloudSQLPkg, composition: "postgresql-gcp-cloud-sql-small",
+		xr: withRestore("postgresql-gcp-cloud-sql-small", "{gcpCloudSql: "+cloudSQLNetwork+"}")}), "DatabaseInstance", "clone")
+	restoresBeside(t, render(t, renderCase{pkg: flexPkg, composition: "postgresql-azure-flexible-server-small",
+		xr: withRestore("postgresql-azure-flexible-server-small", "{azureFlexibleServer: "+flexNetwork+"}")}), "FlexibleServer", "pointInTimeRestoreTimeInUtc")
+}
+
+// restoresBeside checks that r composes two objects of kind, the running
+// one and a restored one whose forProvider field names the point in time,
+// and names the restored one in status.restored.
+func restoresBeside(t *testing.T, r rendered, kind, field string) {
+	t.Helper()
+	var restored map[string]any
+	for name, o := range r.named(kind) {
+		if strings.HasPrefix(name, "orders-db-prod-restore-") {
+			restored = o["spec"].(map[string]any)["forProvider"].(map[string]any)
+		}
+	}
+	if len(r.named(kind)) != 2 || !strings.Contains(fmt.Sprint(restored[field]), "2026-11-30T10:00:00Z") {
+		t.Errorf("%s restore: %v", kind, r.named(kind))
+	}
+	if st, _ := r.xr["status"].(map[string]any); !strings.HasPrefix(fmt.Sprint(st["restored"]), "orders-db-prod-restore-") {
+		t.Errorf("%s status.restored %v", kind, st["restored"])
+	}
 }
 
 // TestBackupMethodsAndSnapshotClass (27k): each of the backup offering's

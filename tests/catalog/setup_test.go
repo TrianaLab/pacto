@@ -34,7 +34,13 @@ func TestStarterSetupDocsPresent(t *testing.T) {
 		"agent-sandbox-gvisor": "agent-sandbox-controller", "agent-sandbox-kata": "agent-sandbox-controller",
 		"cache-valkey": "flux", "observability-otel-collector": "opentelemetry-operator", "backup-velero": "velero", "pacto-helm": "flux",
 		"model-kserve": "ai-gateway", "model-envoy-ai-gateway": "ai-gateway",
-		"postgresql-cloudnativepg": "cloudnativepg", "postgresql-aws-rds": "aws-account", "bucket-cloudflare-r2": "cloudflare-account"}
+		"postgresql-cloudnativepg": "cloudnativepg", "postgresql-aws-rds": "aws-account", "bucket-cloudflare-r2": "cloudflare-account",
+		"postgresql-gcp-cloud-sql": "gcp-project", "postgresql-azure-flexible-server": "azure-subscription", "cache-upstash": "upstash-account"}
+	// The offerings that ship steps for a backend the platform does not
+	// provision: an external PostgreSQL, and Oracle Cloud Vault, for which
+	// the catalog has no adapter. A person follows them, so they carry no
+	// agent prompt.
+	offerings := map[string][]string{"postgresql": {block.SetupGeneric}, "secrets-store": {"oracle"}}
 	seen := map[string]bool{}
 	for _, e := range s.Bundles() {
 		b, err := s.Bundle(t.Context(), e)
@@ -62,9 +68,13 @@ func TestStarterSetupDocsPresent(t *testing.T) {
 			}
 			providers = clouds[e.Name]
 		}
+		if e.Kind == catalogpack.KindOffering {
+			providers = append(providers, offerings[e.Name]...)
+			seen["offering/"+e.Name] = len(offerings[e.Name]) > 0
+		}
 		for _, p := range providers {
 			doc, err := block.Setup(blk, p)
-			if err != nil || !strings.HasPrefix(doc.Steps, "# Set up "+e.Name+" on ") || doc.AgentPrompt == "" || !strings.Contains(doc.Steps, "## Check the setup") {
+			if err != nil || !strings.HasPrefix(doc.Steps, "# Set up "+e.Name+" on ") || (doc.AgentPrompt == "" && e.Kind != catalogpack.KindOffering) || !strings.Contains(doc.Steps, "## Check the setup") {
 				t.Errorf("%s %s: %v %.60q", e.Name, p, err, doc.Steps)
 			}
 		}
@@ -72,6 +82,11 @@ func TestStarterSetupDocsPresent(t *testing.T) {
 	for n := range producers {
 		if !seen[n] {
 			t.Errorf("the catalog has no adapter %s", n)
+		}
+	}
+	for n := range offerings {
+		if !seen["offering/"+n] {
+			t.Errorf("the catalog has no offering %s", n)
 		}
 	}
 }

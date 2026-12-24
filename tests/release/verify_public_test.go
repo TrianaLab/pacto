@@ -153,6 +153,12 @@ func TestVerifyPublicSelectsEveryGHCRRepository(t *testing.T) {
 		"starter-catalog trianalab/pacto/catalog/crossplane/grpc-route-gateway-api",
 		"starter-catalog trianalab/pacto/catalog/crossplane/bucket-cloudflare-r2",
 		"starter-catalog trianalab/pacto/catalog/adapters/bucket/cloudflare-r2",
+		"starter-catalog trianalab/pacto/catalog/crossplane/postgresql-gcp-cloud-sql",
+		"starter-catalog trianalab/pacto/catalog/adapters/postgresql/gcp-cloud-sql",
+		"starter-catalog trianalab/pacto/catalog/crossplane/postgresql-azure-flexible-server",
+		"starter-catalog trianalab/pacto/catalog/adapters/postgresql/azure-flexible-server",
+		"starter-catalog trianalab/pacto/catalog/crossplane/cache-upstash",
+		"starter-catalog trianalab/pacto/catalog/adapters/cache/upstash",
 		// The upstream charts the release mirrors (release/mirror).
 		"starter-catalog trianalab/pacto/mirror/vcluster-chart",
 	}, "\n")

@@ -2,10 +2,12 @@
 # of the Crossplane Terraform provider that creates, with Cloudflare's own
 # Terraform provider, an R2 bucket named <namespace>-<name> in the account
 # the offering's binding sets (platform-owned extensions) and an API token
-# that may only read and write that bucket. The workspace writes the
-# connection Secret <name>-s3 from its outputs: the account's S3 endpoint,
-# the bucket, the token's id as the access key and the SHA-256 of its value
-# as the secret key, which is how R2 derives S3 credentials from a token.
+# that may only read and write that bucket. The workspace reads the
+# provider's token from the file cloudflare-api-token, which the
+# ClusterProviderConfig default writes, and writes the connection Secret
+# <name>-s3 from its outputs: the account's S3 endpoint, the bucket, the
+# token's id as the access key and the SHA-256 of its value as the secret
+# key, which is how R2 derives S3 credentials from a token.
 # Consumer input reaches Terraform only as variables, never as module text.
 # R2 cannot cap a bucket's size, so quotaGi is not enforced.
 apiVersion: apiextensions.crossplane.io/v1
@@ -57,6 +59,9 @@ spec:
                         version = "4.52.12"
                       }
                     }
+                  }
+                  provider "cloudflare" {
+                    api_token = trimspace(file("cloudflare-api-token"))
                   }
                   variable "account_id" {
                     type = string

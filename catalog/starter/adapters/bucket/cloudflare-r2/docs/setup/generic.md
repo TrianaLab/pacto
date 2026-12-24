@@ -33,8 +33,10 @@ their own terminal. An agent never handles it.
    on the `bucket` package, which installs the interface's XRD.
 
 5. Create the ClusterProviderConfig `default`, which the workspaces use. It
-   writes the token into each workspace and keeps the Terraform state in a
-   Secret of the cluster, one per workspace:
+   writes the token into each workspace as the file
+   `cloudflare-api-token`, which the workspace's Cloudflare provider reads,
+   and keeps the Terraform state in a Secret of the cluster, one per
+   workspace:
 
    ```bash
    kubectl apply -f - <<EOF
@@ -47,9 +49,6 @@ their own terminal. An agent never handles it.
          source: Secret
          secretRef: {namespace: crossplane-system, name: cloudflare-api-token, key: token}
      configuration: |
-       provider "cloudflare" {
-         api_token = trimspace(file("cloudflare-api-token"))
-       }
        terraform {
          backend "kubernetes" {
            secret_suffix     = "cloudflare"
@@ -88,8 +87,10 @@ second bucket in the same account shows it past the allowance.
   delete a bucket that still holds objects, so the workspace reports the
   error until the bucket is empty.
 - The ClusterProviderConfig `default` serves every workspace of the
-  Crossplane Terraform provider. If the cluster already has one, add the
-  credential and the provider block to it instead of replacing it.
+  Crossplane Terraform provider, such as the cache-upstash adapter's. If the
+  cluster already has one, add the credential to it instead of replacing
+  it. Keep provider blocks out of its configuration: each workspace
+  configures its own provider.
 - The provider's token may create API tokens for its user. Keep it in
   `crossplane-system` only, and revoke it in the dashboard when you remove
   the adapter.

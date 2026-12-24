@@ -348,11 +348,11 @@ setup:
           key: ${KEYS}/upstream.key
           mirror: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
         save: PACK
-      # The awsRds adapter's package installs the Crossplane AWS RDS
-      # provider, which no starter offering binds by default and a kind
-      # cluster has no cloud for.
+      # The packages of the awsRds, gcpCloudSql and azureFlexibleServer
+      # adapters install a cloud's Crossplane provider, which no starter
+      # offering binds by default and a kind cluster has no cloud for.
       - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key",
-          skipPackages: [postgresql-aws-rds]}
+          skipPackages: [postgresql-aws-rds, postgresql-gcp-cloud-sql, postgresql-azure-flexible-server]}
       - pass: the starter catalog ${PACK} is available in ${REG_HOST}/acme and its Configurations are Healthy
       - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/buckets.${GROUP}", --timeout=180s]
         because: the XRD buckets.${GROUP} reads Established

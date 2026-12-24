@@ -74,8 +74,9 @@ func bindingOf(t *testing.T, s *catalogsrc.Source, e catalogsrc.Entry) *producer
 // compositionsWriteSecret checks each Composition of the adapter named name
 // in dir against its connection Secret secret holding keys. A Composition
 // that composes the Secret writes it with its keys; one whose controller
-// writes it (CloudNativePG's <name>-app) reports that Secret, by name, on
-// the composite's status. creates never lists the Secret (outputs.keys
+// writes it (CloudNativePG's <name>-app, a Terraform workspace's) reports
+// that Secret, by name, on the composite's status (secretName, or the
+// interface's passwordSecretName). creates never lists the Secret (outputs.keys
 // gives it), so the Composition says.
 func compositionsWriteSecret(t *testing.T, name, dir, secret string, keys []string) {
 	t.Helper()
@@ -92,7 +93,7 @@ func compositionsWriteSecret(t *testing.T, name, dir, secret string, keys []stri
 		case composes && (!strings.Contains(text, suffix) ||
 			slices.ContainsFunc(keys, func(k string) bool { return !strings.Contains(text, k) })):
 			t.Errorf("adapter %s: %s writes no Secret %s holding %v", name, f, secret, keys)
-		case !composes && !strings.Contains(text, "secretName: {{ $name }}"+suffix):
+		case !composes && !strings.Contains(strings.ToLower(text), strings.ToLower("secretName: {{ $name }}"+suffix)):
 			t.Errorf("adapter %s: %s reports no Secret %s on the composite's status", name, f, secret)
 		}
 	}

@@ -1,0 +1,126 @@
+# Class small of the postgresql interface on the azureFlexibleServer
+# adapter: an Azure Database for PostgreSQL flexible server with no standby
+# (B_Standard_B1ms unless the azureFlexibleServer extension skuName says
+# otherwise) through the Crossplane Azure DBforPostgreSQL provider.
+# The server lands in the location, resource group, delegated subnet and
+# private DNS zone the offering's binding sets (platform-owned extensions),
+# with no public access. storageGi rounds up to the next size Azure offers,
+# and backups are kept for backupRetentionDays, 7 at least, for
+# point-in-time recovery. The database app lands beside it; the
+# administrator app's password is generated once and kept from the observed
+# Secret, and the connection details land in the Secret <name>-app. The
+# server's Azure name is <namespace>-<name>, since a flexible server name is
+# unique across Azure. A governed restore (spec.restore, written by the
+# Pacto provider adapter) with a point in time creates a new server beside
+# this one, restored to it; status.restored names it. Azure restores a
+# flexible server only to a point in time, so a restore that names only a
+# snapshot composes nothing.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: postgresql-azure-flexible-server-small
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $ext := dig "extensions" "azureFlexibleServer" (dict) $spec }}
+            {{- $sku := default "B_Standard_B1ms" (get $ext "skuName") }}
+            {{- /* the smallest storage size Azure offers that holds storageGi */}}
+            {{- $storageMb := 524288 }}
+            {{- range (list 524288 262144 131072 65536 32768) }}{{ if ge . (mul (int $spec.storageGi) 1024) }}{{ $storageMb = . }}{{ end }}{{ end }}
+            {{- $server := dict "location" $ext.location "resourceGroupName" $ext.resourceGroup "delegatedSubnetId" $ext.delegatedSubnetId "privateDnsZoneId" $ext.privateDnsZoneId "publicNetworkAccessEnabled" false "skuName" $sku "storageMb" $storageMb "backupRetentionDays" (max 7 (int $spec.backupRetentionDays)) }}
+            {{- /* The administrator password is generated once and kept from the observed Secret. */}}
+            {{- $secret := dig "secret" "resource" "data" (dict) $observed }}
+            {{- $pw := default (randAlphaNum 32 | b64enc) (get $secret "password") }}
+            {{- $at := dig "server" "resource" "status" "atProvider" (dict) $observed }}
+            {{- $host := default "" (get $at "fqdn") }}
+            {{- $serverReady := "False" }}
+            {{- range (dig "server" "resource" "status" "conditions" list $observed) }}
+            {{- if and (eq .type "Ready") (eq .status "True") }}{{ $serverReady = "True" }}{{ end }}
+            {{- end }}
+            ---
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: {{ $name }}-app
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: secret
+                gotemplating.fn.crossplane.io/ready: "True"
+            data:
+              user: {{ "app" | b64enc }}
+              dbname: {{ "app" | b64enc }}
+              password: {{ $pw }}
+              host: {{ $host | b64enc }}
+              port: {{ "5432" | b64enc }}
+              {{- /* the userinfo is printed apart, so the bundle holds no URL template with a password in it */}}
+              uri: {{ printf "postgresql://%s@%s:5432/app" (printf "app:%s" (b64dec $pw | urlquery)) $host | b64enc }}
+            ---
+            apiVersion: dbforpostgresql.azure.m.upbound.io/v1beta1
+            kind: FlexibleServer
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: server
+                gotemplating.fn.crossplane.io/ready: {{ $serverReady | quote }}
+                crossplane.io/external-name: {{ printf "%s-%s" $xr.metadata.namespace $name | trunc 63 | trimSuffix "-" }}
+            spec:
+              forProvider: {{ merge (dict "version" (toString $spec.version) "administratorLogin" "app" "administratorPasswordSecretRef" (dict "name" (printf "%s-app" $name) "key" "password") "authentication" (dict "passwordAuthEnabled" true "activeDirectoryAuthEnabled" false)) $server | toJson }}
+            ---
+            apiVersion: dbforpostgresql.azure.m.upbound.io/v1beta1
+            kind: FlexibleServerDatabase
+            metadata:
+              name: {{ $name }}-app
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: database
+                crossplane.io/external-name: app
+            spec:
+              forProvider:
+                serverIdRef: {name: {{ $name }}}
+                charset: UTF8
+                collation: en_US.utf8
+            {{- with $spec.restore }}
+            {{- if .pointInTime }}
+            {{- /* A governed restore: a new server beside the running one, restored
+                 from its backups to pointInTime. */}}
+            ---
+            apiVersion: dbforpostgresql.azure.m.upbound.io/v1beta1
+            kind: FlexibleServer
+            metadata:
+              name: {{ $name }}-restore-{{ sha256sum (toJson .) | trunc 8 }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: restored
+                crossplane.io/external-name: {{ printf "%s-%s-restore-%s" $xr.metadata.namespace $name (sha256sum (toJson .) | trunc 8) | trunc 63 | trimSuffix "-" }}
+            spec:
+              forProvider: {{ merge (dict "createMode" "PointInTimeRestore" "sourceServerIdRef" (dict "name" $name) "pointInTimeRestoreTimeInUtc" .pointInTime) $server | toJson }}
+            {{- end }}
+            {{- end }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: PostgreSQL
+            status:
+              secretName: {{ $name }}-app
+              {{- with $spec.restore }}
+              {{- if .pointInTime }}
+              restored: {{ $name }}-restore-{{ sha256sum (toJson .) | trunc 8 }}
+              {{- end }}
+              {{- end }}
+    - step: ready
+      functionRef: {name: crossplane-contrib-function-auto-ready}
