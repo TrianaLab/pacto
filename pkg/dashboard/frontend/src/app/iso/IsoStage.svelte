@@ -43,7 +43,7 @@
   // EDIT_LABEL_PX: the builder's own label floor. A scope framed whole so small its names would draw under the legibility
   // floor (7px, the stress check's; a phone) draws its labels larger instead, as the read view does with LABEL_PX, so the
   // collision pass lays them out apart and the whole scope still shows; framed at scale 1 or larger they keep their size
-  const EDIT_LABEL_PX = 8;
+  const EDIT_LABEL_PX = 10; // 10: the plate's smaller kind line (service) still reads 7px on CI's fonts
   const LABEL_PX = 12, LS_MAX = 2, LS_FEW = 5, FEW = 16; // FEW: models a scene may hold and still keep its names framed small; // 2: at the lod-far edge (0.5 px per unit) a 12-unit name still reads 12px
   let ls = $state(1);
   // a label is measured in whatever face is loaded: once a web font arrives, every label is measured and laid out again
@@ -155,7 +155,7 @@
   // would swap every frame (the golden path at 390, CI crawl: no control ever stable). Bounded by LS_FEW, so it settles.
   let relSc: unknown, relW = -1;
   function relabel() {
-    const s1 = scaleOf(vb), want = s1 < farAt() ? 1 : Math.min(few ? LS_FEW : LS_MAX, Math.max(1, (edit ? EDIT_LABEL_PX : LABEL_PX) / (12 * s1)));
+    const s1 = scaleOf(vb), want = s1 < farAt() && !edit ? 1 : Math.min(few ? LS_FEW : LS_MAX, Math.max(1, (edit ? EDIT_LABEL_PX : LABEL_PX) / (12 * s1)));
     const w = Math.round(svgEl!.getBoundingClientRect().width), same = relSc === sc && relW === w; relSc = sc; relW = w;
     if (want > ls + 0.01 || (!same && want < ls - 0.15)) ls = want;
   }
