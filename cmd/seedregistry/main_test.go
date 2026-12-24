@@ -403,9 +403,13 @@ func checkTaskExamples(t *testing.T, registry string) map[string]string {
 		}
 		line := fill.Replace(task.CLI)
 		if strings.Contains(line, "<platform field>") {
-			// aws-rds, whose network fields the platform owns, by default; cloudnativepg in staging
-			line = strings.NewReplacer("--set adapter=<adapter ref>", "--set adapter="+ref("adapter", "postgresql-aws-rds"),
-				"--set adapterValues.<platform field>=<value>", `--set adapterValues.region=eu-west-1 --set adapterValues.subnetGroup=db-subnets --set 'adapterValues.securityGroups=["sg-0123456789abcdef0"]'`).Replace(line)
+			// aws-rds, whose network fields the platform owns, by default and
+			// in staging, there in another region
+			rds := ref("adapter", "postgresql-aws-rds")
+			line = strings.NewReplacer("--set adapter=<adapter ref>", "--set adapter="+rds,
+				"--set adapterValues.<platform field>=<value>", `--set adapterValues.region=eu-west-1 --set adapterValues.subnetGroup=db-subnets --set 'adapterValues.securityGroups=["sg-0123456789abcdef0"]'`,
+				"--set adapters.staging.ref=<adapter ref>", "--set adapters.staging.ref="+rds,
+				"--set adapters.staging.values.<platform field>=<value>", `--set adapters.staging.values.region=eu-central-1 --set adapters.staging.values.subnetGroup=db-subnets --set 'adapters.staging.values.securityGroups=["sg-0123456789abcdef0"]'`).Replace(line)
 		}
 		// a task of two steps runs its first as written; the second plans
 		// what the published first declares (unified audit R6-38)

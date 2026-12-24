@@ -228,8 +228,8 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
     pacto block plan offering/&lt;name&gt; --implements <interface ref> --set adapter=<adapter ref> --registry &lt;registry&gt;
 
   Change an offering's default adapter or platform values, per class or environment (level 2, offering):
-    pacto block plan offering/&lt;name&gt; --set adapter=<adapter ref> --set adapterValues.<platform field>=&lt;value&gt; --set adapters.&lt;env&gt;.ref=<adapter ref> --set adapters.&lt;env&gt;.values.<platform field>=&lt;value&gt; (per class: adapterByClass.&lt;class&gt;, adapters.&lt;env&gt;.classes.&lt;class&gt;) --registry &lt;registry&gt;
-    Note: adapterValues set only the adapter's platform-owned fields, a default and limit for every service using the offering; its input schema lists them.
+    pacto block plan offering/&lt;name&gt; --set adapter=<adapter ref> --set adapterValues.<platform field>=&lt;value&gt; --set adapters.&lt;env&gt;.ref=<adapter ref> --set adapters.&lt;env&gt;.values.<platform field>=&lt;value&gt; --registry &lt;registry&gt;
+    Note: adapterValues set only the adapter's platform-owned fields, a default and limit for every service using the offering; its input schema lists them; per class, adapterByClass.&lt;class&gt; and adapters.&lt;env&gt;.classes.&lt;class&gt; name the adapter.
 
   Compose several offerings in one service (level 1, service):
     pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"db","ref":"&lt;offering&gt;","values":{...}}]' --registry &lt;registry&gt;

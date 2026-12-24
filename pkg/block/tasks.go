@@ -123,7 +123,7 @@ func Tasks() []Task {
 			MCP:  "pacto_block_plan {kind: offering, name, edit: {implements: <interface ref>, adapter: <adapter ref>}}",
 			Tool: "pacto_block_plan"},
 		{Name: "Change an offering's default adapter or platform values, per class or environment", Level: 2,
-			CLI:  "pacto block plan offering/<name> --set adapter=<adapter ref> --set adapterValues.<platform field>=<value> --set adapters.<env>.ref=<adapter ref> --set adapters.<env>.values.<platform field>=<value> (per class: adapterByClass.<class>, adapters.<env>.classes.<class>) --registry <registry>",
+			CLI:  "pacto block plan offering/<name> --set adapter=<adapter ref> --set adapterValues.<platform field>=<value> --set adapters.<env>.ref=<adapter ref> --set adapters.<env>.values.<platform field>=<value> --registry <registry>",
 			MCP:  "pacto_block_plan {kind: offering, name, edit: {<path>: <value>}}: adapter, adapterValues.<field>, adapters.<env>.ref, adapters.<env>.values.<field>, adapterByClass.<c>, adapters.<env>.classes.<c>",
 			Tool: "pacto_block_plan", Caveat: AdapterValuesCaveat, CaveatMCP: AdapterValuesCaveatMCP},
 		{Name: "Compose several offerings in one service", Level: 1,
@@ -224,7 +224,7 @@ const GateListCaveat = "the list replaces the step's: name each gate it keeps"
 // adapterValues field could be found from help): the adapter's platform
 // fields, which its input schema lists.
 const (
-	AdapterValuesCaveat    = "adapterValues set only the adapter's platform-owned fields, a default and limit for every service using the offering; its input schema lists them"
+	AdapterValuesCaveat    = "adapterValues set only the adapter's platform-owned fields, a default and limit for every service using the offering; its input schema lists them; per class, adapterByClass.<class> and adapters.<env>.classes.<class> name the adapter"
 	AdapterValuesCaveatMCP = "platform-set: pacto_block_get {ref: <adapter>, detail: input_schema}"
 )
 
