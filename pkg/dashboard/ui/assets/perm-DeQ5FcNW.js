@@ -1,0 +1,1 @@
+import{Ci as e,io as t}from"./index-DEy7H1hE.js";import"./propose-CZBFRH5V.js";var n=`\0`,r=(t,r=`it`,i=`blockPublish`)=>e(t||n,i,r).allowed,i=(n,i=`it`)=>r(n,i)?``:t(n,i)||e(n,`blockPublish`,i).why;export{r as n,i as t};

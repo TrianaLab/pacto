@@ -38,8 +38,10 @@ export const fieldSplit = (s: string): [string, string] => { const m = /^(.*\bfi
 export const changeText = (c: Change) => {
   const p = pathWords(c.path);
   if (c.path === 'pactoVersion') return `moves to contract format ${c.newValue || 'unknown'}${c.oldValue ? ` from ${c.oldValue}` : ''}`;
-  if (c.type === 'added') return `adds ${p}${c.newValue ? `: ${c.newValue}` : ''}`;
-  if (c.type === 'removed') return `removes ${p}${c.oldValue ? `: ${c.oldValue}` : ''}`;
+  // an entry's value is named; a schema object's raw JSON never is (round 10 CI copy-lint: '{ "additionalProperties":…')
+  const said = (v?: string) => (v && !v.trimStart().startsWith('{') ? `: ${v}` : '');
+  if (c.type === 'added') return `adds ${p}${said(c.newValue)}`;
+  if (c.type === 'removed') return `removes ${p}${said(c.oldValue)}`;
   return c.oldValue || c.newValue ? `${p} ${c.oldValue || '∅'} → ${c.newValue || '∅'}` : `changes ${p}`;
 };
 // One line for a set of changes: the first, and how many more.

@@ -3,7 +3,6 @@
 // declaration=inferred); golden paths are fleet-entities template=only (the inferred ones a catalog holds come with the
 // same answer). A golden path's detail is fleet-entity-detail. Nothing is seeded: what the API does not answer stays
 // absent, and the page says so.
-import { offeringFigs } from '../figures.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
 import { contactsOf } from './entity.ts';
@@ -53,14 +52,8 @@ export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferr
 // offering the platform offers (all) and the ones this reader may add to a service (mine), said with its unit and scope
 // the counts read the figure registry's offering selector (W12 RC12): what you can add plus what you cannot is every
 // declared offering, and what Pacto found running is counted apart, so the sentence and the fold always sum
-export function offeringCounts(c: Pick<Catalog, 'offerings' | 'offTotal' | 'req'> & { inferredOff?: number }): { all: number; mine: number; found: number } {
-  const v = offeringFigs(c);
-  return { all: v['offerings.declared']!, mine: v['offerings.requestable']!, found: v['offerings.found']! };
-}
-// (here: the page draws the Not available to you fold; cold test 17 M9: Build > The catalog named a section it lacks, so
-// elsewhere the sentence says where that section is)
-export const offeringCountSaid = (n: { all: number; mine: number }, here = true) => !n.all ? 'The platform offers nothing to add to a service yet.' :
-  `You can add ${n.mine === n.all ? (n.all === 1 ? 'the one offering' : `all ${n.all} offerings`) : `${n.mine} of the ${n.all} offerings`} the platform offers to your services${n.mine < n.all ? `; the rest are under Not available to you${here ? '' : ' on Offerings'}` : ''}.`;
+// offeringCounts and offeringCountSaid live in figures.ts (the count registry reads them without loading this module)
+export { offeringCounts, offeringCountSaid } from '../figures.ts';
 // cold test 15 C14: what an adapter change moves, counted: "64 services move, in test and prod"; a count Pacto did not read
 // never shows
 // cold test 17 C16: the count is over the scope the dialog states: with every environment in scope, every user moves; with

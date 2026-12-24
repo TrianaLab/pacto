@@ -1397,6 +1397,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-follow { margin: 0; font-size: var(--text-sm); }
 .cb-startl .cb-pi .more { max-inline-size: none; white-space: normal; }
 .cb-side .btn { white-space: normal; text-align: start; block-size: auto; } /* cold test 4 M4: a control grows with its text */
+.set-agents .btn { white-space: normal; overflow-wrap: anywhere; max-inline-size: 100%; text-align: start; block-size: auto; } .set-agents .src-i, .set-agents .src-i > * { min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; } /* round 10 stress at 390: a grant's long label and level wrap inside the card */
 .cb-side .linkb { text-align: start; } /* cold test 13 M2: a link that wraps (a connection, an item of Your changes) reads from the start, never centred */
 .cb-connw { display: block; } /* cold test 5 M16: every connection row reads the same: what it is, then what selecting it shows */
 /* the full-screen map is the screen tall whatever the bar above it takes: beside the to do rail the bar wraps to two rows

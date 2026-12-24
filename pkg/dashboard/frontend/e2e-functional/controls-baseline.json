@@ -2208,7 +2208,7 @@
   },
   "button:Zoom in": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text"
   },
   "button:Zoom out": {
    "kind": "button",
@@ -2218,7 +2218,7 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Code: cluster *",
+    "title": "Code: *",
     "buttons": [
      "Close",
      "Copy",
@@ -2226,7 +2226,7 @@
     ],
     "headings": [
      "Audit log of cluster/*",
-     "Code: cluster *"
+     "Code: *"
     ]
    }
   },
@@ -6610,7 +6610,7 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Code: delivery",
+    "title": "Code: Delivery",
     "buttons": [
      "*",
      "*-#yaml",
@@ -6620,7 +6620,7 @@
      "Download the bundle (Kustomize)"
     ],
     "headings": [
-     "Code: delivery"
+     "Code: Delivery"
     ]
    }
   },
@@ -7962,10 +7962,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Show # more": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Showing: payments (your team) ▾": {
    "kind": "button",
    "eff": "text+ctl+focus"
@@ -7982,8 +7978,8 @@
     "headings": [
      "By expiry",
      "Temporary environments #",
-     "expire soon #",
      "expired #",
+     "expiring soon #",
      "later #"
     ]
    }
@@ -8043,7 +8039,7 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Code: delivery",
+    "title": "Code: Delivery",
     "buttons": [
      "*",
      "*-#yaml",
@@ -8053,7 +8049,7 @@
      "Download the bundle (Kustomize)"
     ],
     "headings": [
-     "Code: delivery"
+     "Code: Delivery"
     ]
    }
   },
@@ -8106,10 +8102,6 @@
    "eff": "current"
   },
   "link:Published": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Show *": {
    "kind": "link",
    "eff": "nav"
   },
@@ -8199,6 +8191,14 @@
    "eff": "nav"
   },
   "link:◆Approve * # to prodMost urgentWaiting fo": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Show * #": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "link:* the whole fleet": {
    "kind": "link",
    "eff": "nav"
   }
@@ -17866,7 +17866,7 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Code: *",
+    "title": "Code: * *",
     "buttons": [
      "*",
      "Close",
@@ -17876,7 +17876,7 @@
     ],
     "headings": [
      "Audit log of service/*",
-     "Code: *",
+     "Code: * *",
      "Diff against what runs desired * the declaration"
     ]
    }
@@ -24089,32 +24089,32 @@
  "x-add-cluster-found@390": {
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
-   "eff": "text+ctl+scroll"
+   "eff": "text+scroll"
   },
   "button:Or declare it with Argo CD or Flux": {
    "kind": "button",
-   "eff": "text+ctl+scroll"
+   "eff": "text+ctl"
   },
   "button:Schema": {
    "kind": "button",
-   "eff": "text+ctl+tip"
+   "eff": "tip"
   },
   "button:digest": {
    "kind": "button",
-   "eff": "text+ctl+tip"
+   "eff": "tip"
   },
   "button:{ } Code": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Code: cluster member",
+    "title": "Code: Add a cluster",
     "buttons": [
      "Close",
      "Copy",
      "Download *"
     ],
     "headings": [
-     "Code: cluster member"
+     "Code: Add a cluster"
     ]
    }
   },
@@ -24216,6 +24216,14 @@
   "link:Open * to approve it": {
    "kind": "link",
    "eff": "self"
+  },
+  "link:Ask * of team * to add the cluster *": {
+   "kind": "link",
+   "eff": "external"
+  },
+  "link:open the team, team *, to add the cluster *": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-add-cluster@1440": {
@@ -26411,7 +26419,7 @@
   },
   "button:Compare": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
+   "eff": "nav+text+ctl+scroll"
   },
   "button:Configuration and policies# blocks · # keys · # ": {
    "kind": "button",
@@ -26442,10 +26450,6 @@
    "eff": "text+ctl+scroll+toast"
   },
   "button:Copy oci://*:#": {
-   "kind": "button",
-   "eff": "text+ctl+scroll+toast"
-  },
-  "button:Copy spiffe://*/*": {
    "kind": "button",
    "eff": "text+ctl+scroll+toast"
   },
@@ -26581,7 +26585,7 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Code: *",
+    "title": "Code: * *",
     "buttons": [
      "*",
      "Close",
@@ -26591,7 +26595,7 @@
     ],
     "headings": [
      "Audit log of service/*",
-     "Code: *",
+     "Code: * *",
      "Diff against what runs desired * the declaration"
     ]
    }
@@ -26977,10 +26981,6 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:messaging": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:Narrow the page to services with no owner": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -26996,6 +26996,10 @@
   "button:Narrow the page to what runs with no Pacto objec": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
+  },
+  "button:Copy spiffe://*/*/sa/*": {
+   "kind": "button",
+   "eff": "text+ctl+scroll+toast"
   }
  },
  "x-contract-dep@1440": {
@@ -27849,7 +27853,7 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Code: *",
+    "title": "Code: * *",
     "buttons": [
      "*",
      "Close",
@@ -27859,7 +27863,7 @@
     ],
     "headings": [
      "Audit log of service/*",
-     "Code: *",
+     "Code: * *",
      "Diff against what runs desired * the declaration"
     ]
    }
@@ -29978,10 +29982,6 @@
    "kind": "button",
    "eff": "none"
   },
-  "button:Continue to choices": {
-   "kind": "button",
-   "eff": "disabled"
-  },
   "button:golden path · # to do": {
    "kind": "button",
    "eff": "open+text+ctl+focus",
@@ -30011,14 +30011,14 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Code: golden path draft",
+    "title": "Code: Save as a golden path",
     "buttons": [
      "Close",
      "Copy",
      "Download *"
     ],
     "headings": [
-     "Code: golden path draft"
+     "Code: Save as a golden path"
     ]
    }
   },
@@ -30037,10 +30037,6 @@
   "link:Build": {
    "kind": "link",
    "eff": "nav"
-  },
-  "tab:Found in your clusters #": {
-   "kind": "tab",
-   "eff": "current"
   },
   "tab:Your own": {
    "kind": "tab",
@@ -30094,6 +30090,14 @@
   "link:Learn moreabout golden paths in the docs (opens ": {
    "kind": "link",
    "eff": "external"
+  },
+  "tab:Found in your portals #": {
+   "kind": "tab",
+   "eff": "current"
+  },
+  "button:Continue to version": {
+   "kind": "button",
+   "eff": "disabled"
   }
  },
  "x-gp-step4@1440": {
@@ -40910,11 +40914,11 @@
   },
   "button:Cluster * in test: select to open it": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
+   "eff": "nav+text+scroll+focus"
   },
   "button:Cluster * in prod: select to open it": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
+   "eff": "nav+text+scroll+focus"
   },
   "button:{ } Code > button:Copy": {
    "kind": "button",
@@ -40932,14 +40936,14 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Code: delivery",
+    "title": "Code: Path to production",
     "buttons": [
      "Close",
      "Copy",
      "Download *"
     ],
     "headings": [
-     "Code: delivery"
+     "Code: Path to production"
     ]
    }
   }
@@ -42625,11 +42629,6 @@
    "kind": "link",
    "eff": "external"
   },
-  "toggle:envc-life": {
-   "kind": "toggle",
-   "eff": "selected",
-   "editable": false
-  },
   "button:Ask an * > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
@@ -42691,14 +42690,14 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Code: delivery",
+    "title": "Code: Path to production",
     "buttons": [
      "Close",
      "Copy",
      "Download *"
     ],
     "headings": [
-     "Code: delivery"
+     "Code: Path to production"
     ]
    }
   },
@@ -42707,7 +42706,11 @@
    "eff": "value",
    "editable": true
   },
-  "text:Or every cluster with a labelThe edit panel's Ru": {
+  "link:make it from New environment": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "text:Or every cluster with a labelEvery joined cluste": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -48167,7 +48170,7 @@
      "Upgrade * * v#"
     ],
     "headings": [
-     "Impact #",
+     "Impact # block",
      "Upgrade * * v# *"
     ]
    }
@@ -48210,7 +48213,7 @@
   },
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
-   "eff": "text+ctl+scroll"
+   "eff": "text+ctl"
   },
   "button:Plan the *": {
    "kind": "button",

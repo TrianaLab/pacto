@@ -13,7 +13,8 @@
 // data/builder/counts.ts, data/flows/counts.ts, views/ops/ops.ts countWhere/srcAgg/srcTitle) collapsed into this file.
 import { plural } from '../kit/kit.ts';
 import { complianceTally, tallySaid, sevOf, findingTri } from './verdict.ts';
-import { offeringCounts, offeringCountSaid, type Catalog, type Off } from './api/offerings.ts';
+import { offeringCounts, offeringCountSaid } from './figures.ts';
+import type { Catalog, Off } from './api/offerings.ts';
 import type { ServiceNames } from './api/entity.ts';
 import type { PlatformMap } from './api/arrives.ts';
 

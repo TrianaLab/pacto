@@ -1,1 +1,0 @@
-import{Uc as e,ps as t}from"./index-Cpwnsjq5.js";import"./propose-DZ_QL_1N.js";var n=`\0`,r=(e,r=`it`,i=`blockPublish`)=>t(e||n,i,r).allowed,i=(n,i=`it`)=>r(n,i)?``:e(n,i)||t(n,`blockPublish`,i).why;export{r as n,i as t};

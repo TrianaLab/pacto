@@ -34,15 +34,16 @@
   let sideEl = $state<HTMLElement>();
   const sideList = $derived(side ? sc.more?.[side] ?? null : null);
   // cold test 3 M12: a drawing framed small draws its labels larger, so a name reads at least LABEL_PX on screen (a plate's
-  // name is 12 units); past LS_MAX, or once labels hide (lod-far), they stay their own size. The edit mode keeps its floor
-  // (EDIT_MIN) instead.
+  // name is 12 units); past LS_MAX, or once labels hide (lod-far), they stay their own size. The edit mode reads EDIT_LABEL_PX.
   // a touch screen draws each signpost 4 units taller, so a finger target is at least 24px (a 20-unit plate at scale 1)
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   // ...and, framed below scale 1 (a tablet's fit), an unpainted tap area around it as tall as 24px at the current scale
   // (webkit-tablet at 810px: 24 units drew 19px), re-read on every zoom
   const tapH = $derived.by(() => { const v = vb, el = svgEl; if (!coarse || !el) return 0; const s = scaleIn(el.getBoundingClientRect().width, el.getBoundingClientRect().height, v); return s > 0 ? 24 / s + 1 : 0; });
-  // LEGIBLE_PX: the smallest a 12-unit name may draw on screen (the stress check's floor); the builder opens no smaller
-  const LEGIBLE_PX = 7;
+  // EDIT_LABEL_PX: the builder's own label floor. A scope framed whole so small its names would draw under the legibility
+  // floor (7px, the stress check's; a phone) draws its labels larger instead, as the read view does with LABEL_PX, so the
+  // collision pass lays them out apart and the whole scope still shows; framed at scale 1 or larger they keep their size
+  const EDIT_LABEL_PX = 8;
   const LABEL_PX = 12, LS_MAX = 2, LS_FEW = 5, FEW = 16; // FEW: models a scene may hold and still keep its names framed small; // 2: at the lod-far edge (0.5 px per unit) a 12-unit name still reads 12px
   let ls = $state(1);
   // a label is measured in whatever face is loaded: once a web font arrives, every label is measured and laid out again
@@ -136,14 +137,10 @@
         if (!svgEl) return;
         const sr = svgEl.getBoundingClientRect(); const s0 = Math.min(sr.width / v[2], sr.height / v[3]);
         if (s0 > 1.1) { const w = sr.width / 1.1, h = sr.height / 1.1; vb = [v[0] + v[2] / 2 - w / 2, v[1] + v[3] / 2 - h / 2, w, h]; }
-        // round 10 (stress 390): the builder never opens with its names under the legibility floor (LEGIBLE_PX on screen):
-        // a scope that would frame them smaller (a phone) opens at the edit zoom floor (EDIT_MIN) on its focus instead,
-        // and Fit or zooming out shows it whole when the person asks. A scene whose labels hide (lod-far) frames whole.
-        else if (edit && s0 * 12 < LEGIBLE_PX && s0 >= farAt()) { const hh = Math.max(1, sr.height - top), cam = editCamera(sr.width, hh, v), s = scaleIn(sr.width, hh, cam); vb = [cam[0], cam[1] - top / s, cam[2], cam[3] + top / s]; keepFocus(); }
         // framed, then the camera the reader left on this page, if any (a reload, or a live refresh of the same scene)
         const c = keptCam(ck()); fit(); if (c) { ({ k, tx, ty } = c); apply(); }
         if (edit) scale = scaleOf(vb);
-        else relabel();
+        relabel();
         requestAnimationFrame(() => clearZoom());
       });
     });
@@ -158,7 +155,7 @@
   // would swap every frame (the golden path at 390, CI crawl: no control ever stable). Bounded by LS_FEW, so it settles.
   let relSc: unknown, relW = -1;
   function relabel() {
-    const s1 = scaleOf(vb), want = s1 < farAt() ? 1 : Math.min(few ? LS_FEW : LS_MAX, Math.max(1, LABEL_PX / (12 * s1)));
+    const s1 = scaleOf(vb), want = s1 < farAt() ? 1 : Math.min(few ? LS_FEW : LS_MAX, Math.max(1, (edit ? EDIT_LABEL_PX : LABEL_PX) / (12 * s1)));
     const w = Math.round(svgEl!.getBoundingClientRect().width), same = relSc === sc && relW === w; relSc = sc; relW = w;
     if (want > ls + 0.01 || (!same && want < ls - 0.15)) ls = want;
   }

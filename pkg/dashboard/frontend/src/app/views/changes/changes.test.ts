@@ -450,5 +450,6 @@ describe('changeText names what changed', () => {
     expect(c({ type: 'changed', path: 'pactoVersion', oldValue: '2.4', newValue: '2.6' })).toBe('moves to contract format 2.6 from 2.4');
     expect(c({ type: 'changed', path: 'schema.description' })).toBe("changes the schema's description");
     for (const type of ['added', 'removed', 'changed']) expect(c({ type, path: 'service.version' })).not.toMatch(/\bundefined\b| : /);
+    expect(c({ type: 'removed', path: 'schema.properties.backups', oldValue: '{"additionalProperties":false}' }), 'a schema object is named, never dumped').toBe('removes field backups');
   });
 });

@@ -43,8 +43,8 @@ var factHelpers = []struct{ fact, primitive, helper string }{
 	// round 10 (S0 g): the count registry's server side, one aggregate per fact
 	{"the events a scope holds (fact audit.events)", "auditScopeWithin", "auditScope"},
 	{"the fleet summary (fact fleet.status: Home, pacto fleet, pacto_fleet_status)", "q.Status", "fleetStatus"},
-	{"the records a metric's window and scope hold (facts metric.*)", "narrowRecords", "readStats"},
-	{"the backup runs joined into a metric's records (fact metric.backups)", "s.joinBackupRuns", "readStats"},
+	{"the records a metric's window and scope hold (facts metric.*)", "narrowRecords", "narrowStats"},
+	{"the backup runs joined into a metric's records (fact metric.backups)", "s.joinBackupRuns", "narrowStats"},
 }
 
 // funcsCalling maps each primitive to the functions (in non-test files of dir)
