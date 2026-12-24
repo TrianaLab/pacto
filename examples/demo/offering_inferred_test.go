@@ -151,7 +151,7 @@ func TestDemoAcceptOfferingPlan(t *testing.T) {
 		!strings.Contains(p.Contract.Text, "offering: s3-bucket") || !strings.Contains(p.Record.Text, want) {
 		t.Errorf("plan = %+v", p)
 	}
-	if a.Signing.Mode != "none" || a.NoDraft == "" || !strings.HasPrefix(a.Command, "pacto block publish offering/s3-bucket --start inferred:"+demoOfferingRepository+"@") ||
+	if a.Signing.Mode != "none" || a.NoDraft != "" || !strings.HasPrefix(a.Command, "pacto block publish offering/s3-bucket --start inferred:"+demoOfferingRepository+"@") ||
 		!strings.HasSuffix(a.Command, "--intent "+p.IntentDigest) {
 		t.Errorf("answer = %+v", a)
 	}
@@ -279,21 +279,30 @@ func TestDemoAcceptOfferingFoldsForAPerson(t *testing.T) {
 	}
 }
 
-// TestDemoOfferingDraftRefusalIsTrue (R7-12, RC02): the demo saves no offering draft, and says so with the code the
-// pre-check names (DraftNotOffered, the plan's noDraft) and a reason that is true here: the demo signs for a person, so
-// the refusal never claims that nobody signs in the demo nor that the person's role forbids it.
-func TestDemoOfferingDraftRefusalIsTrue(t *testing.T) {
+// TestDemoOfferingDraftIsSaved (R8-11, RC02): the pre-check and the send are one answer. The plan offers a draft (no
+// noDraft), so a person off the owning team sends the acceptance as a draft its team reviews, and the demo saves it: a
+// stale plan is refused with PlanStale, the plan reviewed is saved once, and sending it again names the same draft.
+func TestDemoOfferingDraftIsSaved(t *testing.T) {
 	who := "alice@example.com"
 	h := declareDemo(t, &who)
 	in := dashboard.OfferingInput{Version: "1.0.0", Owner: "team-storage"}
 	var p dashboard.DeclareAnswer
 	post(t, h, "/api/fleet/declare", dashboard.DeclareInput{ServiceKey: string(demoXBucketKey), OfferingAcceptance: &in}, &p)
-	var a dashboard.DeclareAcceptAnswer
-	post(t, h, "/api/fleet/declare/accept", dashboard.DeclareAcceptInput{ServiceKey: string(demoXBucketKey), Mode: "draft", IntentDigest: "sha256:x", OfferingAcceptance: &in}, &a)
-	if code(a.Refusal) != "DraftNotOffered" || strings.Contains(a.Refusal.Message, "nobody signs") {
-		t.Fatalf("draft = %+v", a.Refusal)
+	if p.NoDraft != "" || p.Plan == nil {
+		t.Fatalf("the plan refuses a draft the send would save: %+v", p)
 	}
-	if p.NoDraft == "" || !strings.Contains(a.Refusal.Message, p.NoDraft) {
-		t.Errorf("the accept's reason %q is not the plan's noDraft %q", a.Refusal.Message, p.NoDraft)
+	var stale dashboard.DeclareAcceptAnswer
+	post(t, h, "/api/fleet/declare/accept", dashboard.DeclareAcceptInput{ServiceKey: string(demoXBucketKey), Mode: "draft", IntentDigest: "sha256:x", OfferingAcceptance: &in}, &stale)
+	if code(stale.Refusal) != "PlanStale" {
+		t.Fatalf("stale draft = %+v", stale.Refusal)
+	}
+	var a, again dashboard.DeclareAcceptAnswer
+	post(t, h, "/api/fleet/declare/accept", dashboard.DeclareAcceptInput{ServiceKey: string(demoXBucketKey), Mode: "draft", IntentDigest: p.Plan.IntentDigest, OfferingAcceptance: &in}, &a)
+	if a.Refusal != nil || !a.Draft || a.Tag == "" {
+		t.Fatalf("draft = %+v", a)
+	}
+	post(t, h, "/api/fleet/declare/accept", dashboard.DeclareAcceptInput{ServiceKey: string(demoXBucketKey), Mode: "draft", IntentDigest: p.Plan.IntentDigest, OfferingAcceptance: &in}, &again)
+	if again.Tag != a.Tag {
+		t.Errorf("the same draft sent twice saved two: %s, %s", a.Tag, again.Tag)
 	}
 }
