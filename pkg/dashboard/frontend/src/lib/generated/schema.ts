@@ -15604,6 +15604,8 @@ export interface components {
             platform: boolean;
             /** @description Why it has that result, in words */
             reason?: string;
+            /** @description What makes a gate that failed or that Pacto could not tell pass, in words */
+            remedy?: string;
             /** @enum {string} */
             result: "pass" | "fail" | "unknown" | "waiting" | "accepted" | "notrun";
             /** @description The rule, in words */

@@ -25,7 +25,7 @@ export const checksOf = (s: StepEvaluation | null | undefined): Check[] =>
   (s?.gates ?? []).map((g) => {
     const label = g.name ? gateLabel(g.name) : gateName(g.type);
     const state = g.result === 'notrun' ? 'unknown' : g.result;
-    return { gate: g.name || g.type, label, tri: TRI[g.result], state, text: `${label}: ${g.reason || g.rule}`, why: g.reason || undefined, by: g.by || undefined, ...(g.cause ? { cause: g.cause } : {}), ...(g.result === 'waiting' ? { wait: true } : {}), ...(g.result === 'notrun' ? { notRun: true } : {}) };
+    return { gate: g.name || g.type, label, tri: TRI[g.result], state, text: `${label}: ${g.reason || g.rule}`, why: g.reason || undefined, by: g.by || undefined, ...(g.cause ? { cause: g.cause } : {}), ...(g.remedy ? { remedy: g.remedy } : {}), ...(g.result === 'waiting' ? { wait: true } : {}), ...(g.result === 'notrun' ? { notRun: true } : {}) };
   });
 
 // a step's gates counted as the ladder strip's chip says them: the platform's and the service's, from the server's counts

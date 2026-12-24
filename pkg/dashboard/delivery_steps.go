@@ -41,6 +41,7 @@ type StepGateResult struct {
 	Result   string `json:"result" enum:"pass,fail,unknown,waiting,accepted,notrun"`
 	Reason   string `json:"reason,omitempty" doc:"Why it has that result, in words"`
 	Cause    string `json:"cause,omitempty" doc:"Why the check could not complete a call, kept beside its reason"`
+	Remedy   string `json:"remedy,omitempty" doc:"What makes a gate that failed or that Pacto could not tell pass, in words"`
 	By       string `json:"by,omitempty" doc:"Who approved, rejected or accepted it"`
 	At       string `json:"at,omitempty" doc:"When they decided (RFC 3339)"`
 	After    bool   `json:"after,omitempty" doc:"It judges the release after it lands (verify, soak), never before"`
@@ -368,6 +369,7 @@ func evaluateStep(in stepIn) StepEvaluation {
 				r.Cause = v.Cause
 			}
 		}
+		r.Remedy = remedyOf(r)
 		ev.Gates = append(ev.Gates, r)
 	}
 	// a check the step draws no gate for is listed after them in its own name: every one where the Stage is on no step (a
@@ -386,9 +388,34 @@ func evaluateStep(in stepIn) StepEvaluation {
 		default:
 			r.Result, r.Reason = StepUnknown, cmp.Or(v.Message, "Pacto could not tell")
 		}
+		r.Remedy = remedyOf(r)
 		ev.Gates = append(ev.Gates, r)
 	}
 	return ev
+}
+
+// remedies are what makes a gate of a type pass, once it failed and once
+// Pacto could not tell; any other type takes the "" row.
+var remedies = map[string][2]string{
+	GateTypeBudget: {"It passes on its own once enough of the error budget remains again: Pacto reads it again at every re-check. To move now, a person approves past it",
+		"It passes once a source answers with the budget; until then a person can accept the unknown"},
+	GateTypeReadiness: {"It passes once the service declares what raises its readiness score: open its Readiness section", ""},
+	GateTypeVuln: {"It passes once a version without them is published, or a signed VEX statement or exception covers them",
+		"It passes once a fresh signed scan of this version is attached; until then a person can accept the unknown"},
+	"": {"It passes once its cause is fixed: the promoter checks the change again", ""},
+}
+
+// remedyOf is what makes r pass, "" when it passed, waits for a person or has not run.
+func remedyOf(r StepGateResult) string {
+	i := map[string]int{StepFail: 0, StepUnknown: 1}
+	k, ok := i[r.Result]
+	if !ok || r.Type == GateTypePerson {
+		return ""
+	}
+	if m, known := remedies[r.Type]; known && m[k] != "" {
+		return m[k]
+	}
+	return cmp.Or(remedies[""][k], "A person can accept the unknown in the Approve dialog")
 }
 
 // planVersion is the version a plan names, "" with no plan.
@@ -489,9 +516,13 @@ func stepState(ev StepEvaluation) (string, string) {
 	open := ev.Operation != "" && !ev.Recorded
 	switch {
 	case ev.Hold != nil && ev.Hold.Kind == "paused":
-		return "paused", "Nothing moves into " + env + " while the Stage is paused" + whySaid(ev.Hold.Why) + "."
+		return "paused", "Paused" + whySaid(strings.TrimRight(ev.Hold.Why, ". ")) + ". Nothing moves into " + env + " until Pacto reads the Stage again; no person decides it."
 	case ev.Hold != nil:
-		return "frozen", "Nothing moves into " + env + " until a person unfreezes it" + whySaid(ev.Hold.Why) + "."
+		said := "Frozen" + whySaid(strings.TrimRight(ev.Hold.Why, ". "))
+		if why, ok := strings.CutPrefix(strings.TrimRight(ev.Hold.Why, ". "), "frozen "); ok {
+			said = "Frozen " + why // the promoter's words already say it: "frozen by alice while …"
+		}
+		return "frozen", said + ". Nothing moves into " + env + " until a person unfreezes it."
 	case open && ev.Counts.Waiting > 0:
 		return "waiting", ver + " waits for a person to approve it into " + env + "."
 	case (open || ev.Operation == "" && ev.Candidate != "") && ev.Counts.Fail > 0:
