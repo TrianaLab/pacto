@@ -7,6 +7,7 @@
   // A figure drawn in isometric (#600 M15e) passes iso, or its focus() drawing offers one on a focused
   // entity page: the isometric stage then stands after the caption and the 2D body stays in the page, hidden.
   import { setContext } from 'svelte';
+  import { joinParts } from '../../lib/format.ts';
   import { figShort } from './kit.ts';
   import IsoStage from '../iso/IsoStage.svelte';
   import Legend from './Legend.svelte';
@@ -19,7 +20,7 @@
   const drawn = $derived(iso ?? offered);
   // an answer states the figure, never a bare "Yes." or "No." before it (W29 RC42): the question's own words carry it
   // R7-36: a bare "Yes." is no answer at all, and a separator left by an empty part ("consumers unknown · ") is cut
-  const tidy = (s: string) => s.replace(/^(?:\s*·\s*)+|(?:\s*·\s*)+$/g, '').replace(/(?:\s*·\s*){2,}/g, ' · ');
+  const tidy = (s: string) => joinParts(s);
   const said = $derived(typeof answer === 'string' ? tidy(answer).replace(/^(?:Yes|No)[.,](?:\s+(?=\S)|\s*$)/, '') : answer);
   const isLong = $derived(!!said && (typeof said === 'string' ? !figShort(said) : !!long));
   // the reading key: the state marks, then the three line styles

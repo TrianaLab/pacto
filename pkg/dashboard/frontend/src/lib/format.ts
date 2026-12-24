@@ -93,3 +93,11 @@ export function agoText(iso?: string, now = Date.now()): string {
 }
 /** A chart bucket's age, newest last: weeks for weekly buckets, days for daily ones. */
 export const bucketAgo = (back: number, weekly: boolean): string => (weekly ? (back === 0 ? 'This week' : `${back}w ago`) : back === 0 ? 'Today' : `${back}d ago`);
+
+/** joinParts (R10-36): parts joined by one separator; an empty part drops with its separator, and a bare "unknown" part
+ *  after a part that already says unknown drops too ("version unknown · unknown" reads "version unknown"). A string that
+ *  was joined by hand is tidied the same way. */
+export function joinParts(parts: readonly (string | null | undefined | false)[] | string, sep = ' · '): string {
+  const xs = (typeof parts === 'string' ? parts.split(/\s*·\s*/) : parts).map((p) => (p || '').trim()).filter(Boolean);
+  return xs.filter((p, i) => !(p.toLowerCase() === 'unknown' && xs.slice(0, i).some((q) => /\bunknown\b/i.test(q)))).join(sep);
+}

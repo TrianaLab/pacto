@@ -72,3 +72,26 @@ describe('personName and actorWord', () => {
     finally { delete (globalThis as unknown as { __pactoPeople?: unknown }).__pactoPeople; }
   });
 });
+
+// R10-36 and R10-34: the one joiner and the one duration formatter
+import { joinParts, hoursText, bucketAgo, agoText } from './format.ts';
+describe('joinParts drops an empty or repeated-unknown part with its separator (R10-36)', () => {
+  it.each([
+    [['version unknown', 'unknown'], 'version unknown'],
+    [['consumers unknown', ''], 'consumers unknown'],
+    [['', 'a', null, 'b', false], 'a · b'],
+    ['consumers unknown · ', 'consumers unknown'],
+    [' · a ·  · b · ', 'a · b'],
+    [['unknown', 'held 2 h'], 'unknown · held 2 h'],
+  ] as const)('%j reads %j', (parts, want) => expect(joinParts(parts as never)).toBe(want));
+});
+describe('the one duration formatter (R10-34)', () => {
+  it('writes hours, ages and bucket ages', () => {
+    expect(hoursText(3.7 * 3600)).toBe('3.7 h');
+    expect(hoursText(12.4 * 3600)).toBe('12 h');
+    expect(bucketAgo(0, true)).toBe('This week');
+    expect(bucketAgo(2, false)).toBe('2d ago');
+    expect(agoText(undefined)).toBe('never');
+    expect(agoText(new Date(Date.now() - 7200e3).toISOString())).toBe('2 h ago');
+  });
+});
