@@ -18,6 +18,7 @@
   import DoorArt from './DoorArt.svelte';
   import { readPending, mineOf, draftHref, draftTitle } from '../../data/builder/drafts.ts';
   import { mapFigures, notOffered, fact, factSaid } from '../../data/facts.registry.ts';
+  import { figAttrs } from '../../data/figures.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import { plural } from '../../kit/kit.ts';
   import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS, doorOf } from '../../kit/vocab.ts';
@@ -87,7 +88,7 @@
   {#each BUILD_DOORS as d (d.id)}<li class="bk-door"><a class="card bk-job" href={d.h} data-bk-door={d.id}><DoorArt door={d.id} /><b>{d.t}</b>{#if d.id === 'platform' && !published}<span class="tag acc">Start here</span>{/if}<span class="more">{d.says}</span>{#if d.lv}<ul class="more bk-lvs" data-bk-lv={d.id}>{#each BUILD_LEVELS.slice(d.lv[0] - 1, d.lv[1]) as [n, ch] (n)}<li><b>The {n}:</b> {ch}</li>{/each}</ul>{/if}<span class="bk-n" data-bk-count={d.id}>{counts[d.id]}</span><span class="btn sm bk-go" data-bk-go={d.id}>Open</span></a>
     <ul class="bk-qs" aria-label="Quick starts: {d.t}" data-bk-qs={d.id}>{#each QUICK[d.id] ?? [] as [t, h] (t)}<li><a href={h}>{t}</a></li>{/each}</ul></li>{/each}
   {#if !published && !hidden}<li class="card bk-start" aria-labelledby="bk-st-h"><h2 class="h4" id="bk-st-h">Getting started <button type="button" class="linkb more" data-bk-hide="1" onclick={hide}>hide</button></h2>
-    <ol class="bk-steps">{#each steps as [t, ok, h] (t)}<li data-bk-step={t} data-done={ok ? '1' : undefined}><span class="g {ok ? 'g-ok' : 'g-wait'}" aria-hidden="true">{ok ? '✓' : ok === null ? '?' : '○'}</span> <a href={h}>{t}</a>{#if ok === null}<span class="more"> unknown</span>{/if}</li>{/each}</ol><p class="more">Shown until the first publish.</p></li>{/if}
+    <ol class="bk-steps">{#each steps as [t, ok, h] (t)}<li data-bk-step={t} data-done={ok ? '1' : undefined}><span class="g {ok ? 'g-ok' : 'g-wait'}" aria-hidden="true">{ok ? '✓' : ok === null ? '?' : '○'}</span> <a href={h}>{t}</a>{#if t === 'Gates' && fig}<span class="more"> <span {...figAttrs('platform.gates')} data-fig-value={fig.gates.total}>{factSaid(fact('platform.gates', fig.gates.rows))}</span></span>{/if}{#if ok === null}<span class="more"> unknown</span>{/if}</li>{/each}</ol><p class="more">Shown until the first publish.</p></li>{/if}
 </ul>
 <p class="more bk-adv"><a href="#/build/advanced" data-bk-adv="1">Advanced: all blocks, code</a> · <a href="#/build/registry?share=1" data-bk-share="1">Share a catalog</a></p>
 <!-- the page's quiet Metrics and Audit log (flow audit C11, M11): what the platform's gates did to changes, and the events

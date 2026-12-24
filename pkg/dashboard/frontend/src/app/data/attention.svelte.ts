@@ -34,6 +34,8 @@ type Draft = NonNullable<BlockDraftList['drafts']>[number];
 export type Group = 'decide' | 'fix' | 'review';
 export type AttItem = {
   key: string; group: Group; svc: string; title: string; why: string; href: string;
+  // the CI step's reach: the server's count of the repositories in scope with no CI step (fact todo.repositories)
+  repos?: number;
   // a Decide item that is a day-2 operation, not a promotion: its kind ('restore', 'backup'); the data page lists it
   op?: string;
   // the item's buttons: data-act id and label, the primary first; none when this person may not act on it
@@ -71,6 +73,8 @@ export type AttInput = {
   label: string;
   // the scope's open findings (the server's attention list, scoped)
   findings: AttRaw[];
+  // the scope's services at their worst open finding, counted by the server (facts services.error, services.warning)
+  services?: { errors: number; warnings: number; erring: string[] | null } | null;
   ownerOf?: (svc: string) => string;
   // the changes the promoter will not move on in scope, each with the check that keeps it
   waits: (Waits & { why: string; href: string })[];
@@ -185,7 +189,7 @@ export function attentionOf(i: AttInput): Attention | null {
   for (const x of i.previews ?? []) add(x);
   // R8-09 (RC52): the href is built by the target's parser (hrefFor): one repository opens its page, where Ask an agent
   // has the CI step; several open Data sources > Repositories filtered to those with no CI run
-  if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: i.ciGap.n === 1 && i.ciGap.names[0] ? hrefFor(`/repositories/${i.ciGap.names[0].split("/").map(encodeURIComponent).join("/")}`) : hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] });
+  if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', repos: i.ciGap.n, title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: i.ciGap.n === 1 && i.ciGap.names[0] ? hrefFor(`/repositories/${i.ciGap.names[0].split("/").map(encodeURIComponent).join("/")}`) : hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] });
   // a view-only person is never told a decision or a review waits for them (U02): what they read is the Fix list
   const items = [...out.values()].filter((x) => !i.viewOnly || x.group === 'fix');
   // a Fix that keeps a release waiting comes first: it is what stops a change on its way to prod
@@ -344,6 +348,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
   return {
     agent: caller?.class === 'agent', label, viewOnly: viewOnly(),
     findings: att?.items ?? [],
+    services: att?.services ?? null,
     waits: waitsOf((raw?.blocked ?? []) as BlockedRead[]),
     empty: !!held && !held.total,
     decisions: decisionsOf(raw?.inflight ?? null, own ? raw?.inbox ?? null : null, (ns, st) => raw?.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? ''),

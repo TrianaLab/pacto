@@ -536,11 +536,12 @@ describe('the entity pages', () => {
     vi.restoreAllMocks();
   });
 
-  it('domain: the header error count is the chips the body draws', () => {
+  it('domain: the header error count is the server\'s, and the chips the services it names', () => {
     const d = { meta, entityStatus: es, entity: { kind: 'domain', key: 'domain:payments', label: 'payments' }, domain: { services: { total: 2, items: [{ kind: 'service', key: 'orders-service', label: 'orders-service', status: 'NonCompliant' }, { kind: 'service', key: 'payments-service', label: 'payments-service', status: 'Compliant' }] }, owners: { items: [] } } };
-    app = mount(ViewDomain, { target: document.body, props: { m: domainModel(d as never) } });
+    // the attention answer's services tally (fleet.ServiceSeverities), never a count of the page's compliance states
+    app = mount(ViewDomain, { target: document.body, props: { m: domainModel(d as never, undefined, { errors: 1, warnings: 0, erring: ['orders-service'] }) } });
     flushSync();
-    expect(text('.ph .asof')).toContain('2 services · ✕ 1');
+    expect(text('.ph .asof')).toContain('2 services · ✕ 1 ▲ 0');
     expect([...document.querySelectorAll('.folds .chipl')].map((a) => a.textContent)).toEqual(['✕orders-service']);
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });

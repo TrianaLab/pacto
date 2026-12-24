@@ -167,7 +167,7 @@
   {#if lensOn}{@render around()}{/if}
   <!-- full screen is the map alone, the screen tall: the answer under it stays on Home -->
   {#if !fs}<MapList {map} {group} clusters={extra.clusters} {hash} />{/if}
-  {#if !fs}<OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} total={attention.total} carriers={extra.sec?.carriers} />{/if}
+  {#if !fs}<OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} total={attention.total} carriers={extra.sec?.carriers} services={attention.services} />{/if}
   {#if fleet && !fs}<RenderBelow {map} {attention} {extra} />{/if}
   {#if !fs}<p class="home-stopped" id="home-stopped"><span>{#if extra.wins}Last 24 h: {stopped ? `${plural(stopped, 'breaking change')} stopped before prod.` : 'no breaking change stopped before prod.'}{:else}Pacto reads no run records here, so what it stopped before prod is unknown.{/if}</span> <a class="btn sm" href="#/delivery">Open Delivery</a></p>{/if}
 </div>

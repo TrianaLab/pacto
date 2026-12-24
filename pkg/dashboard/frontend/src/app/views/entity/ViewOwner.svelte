@@ -26,8 +26,6 @@
   import Empty from '../../kit/Empty.svelte';
   import { att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
   import { ownerKey } from '../../kit/scope.ts';
-  import { serviceSeverity } from '../../data/figures.ts';
-  import { svcOf } from '../../data/shell/home.ts';
   import { live } from '../../../lib/live.svelte.ts';
   let { m }: { m: OwnerModel } = $props();
   // the outside system an owner external/<identity> is the vendor of (fleet ExternalVendor, U43)
@@ -37,8 +35,9 @@
   const tk = $derived(m.key.includes(':') ? m.key : ownerKey(m.name));
   $effect(() => { void live.tick; const k = tk; let gone = false; readInput({ scope: 'teams', teams: k }, teamLabel([m.name])).then((i) => { if (!gone) tin = i; }, () => {}); return () => { gone = true; }; });
   const T = $derived(tin && attentionOf({ ...tin, acted: new Set(attStore.acted) }));
-  // R4-08 (RC12): the verdict and the drawing's centre count services by their worst open finding, as the map marks them
-  const sev = $derived(serviceSeverity(tin?.known?.fix === false ? null : tin?.findings, svcOf));
+  // R4-08 (RC12): the verdict and the drawing's centre count services by their worst open finding, as the map marks them:
+  // the server's count over the team's whole attention list (facts services.error, services.warning)
+  const sev = $derived(tin?.known?.fix === false ? null : tin?.services ?? null);
   // the Problems fold never repeats a problem the to do rail shows
   const rest = $derived.by(() => { const shown = new Set((T?.fix ?? []).flatMap((x) => (x.finding ? [x.finding.pk] : []))); return m.problems.filter((x) => !shown.has(x.pk)); });
   // the fold's count is the problems beyond the to do list, of the team's total the server answered (never a page's length)
@@ -64,7 +63,7 @@
   // one unknown bucket per side (#600 M16 phase 11): every caller or callee with no owner is one 'Owner unknown' node
   type Rl = { owner?: string; label?: string; dependencies?: number };
   const merged = (L: Rl[]) => { const unk = L.filter((l) => !l.owner), n = totalFig(unk, (l) => l.dependencies); return [...L.filter((l) => l.owner).map(tn), ...(unk.length ? [{ label: 'Owner unknown', sub: 'no owner declared', tone: 'unknown', edge: { label: plural(n, 'call') } }] : [])]; };
-  const spec = $derived({ center: { label: m.name, sub: sev ? `${plural(m.servicesTotal, 'service')} · ✕ ${sev.err} ▲ ${sev.warn}` : `${plural(m.servicesTotal, 'service')}`, tone: sev?.err ? 'err' : 'accent', ent: 'team:' + m.name }, lt: 'Teams that call it', rt: 'It depends on', left: merged(rel?.callers ?? []).slice(0, 6), right: merged(rel?.callees ?? []).slice(0, 6) });
+  const spec = $derived({ center: { label: m.name, sub: sev ? `${plural(m.servicesTotal, 'service')} · ✕ ${sev.errors} ▲ ${sev.warnings}` : `${plural(m.servicesTotal, 'service')}`, tone: sev?.errors ? 'err' : 'accent', ent: 'team:' + m.name }, lt: 'Teams that call it', rt: 'It depends on', left: merged(rel?.callers ?? []).slice(0, 6), right: merged(rel?.callees ?? []).slice(0, 6) });
   // the inbox order: a raise of autonomy first, then a placement to confirm, then every other held change
   const RANKT = (t: string) => (/\/autonomy(-ramp)?$/.test(t) ? 0 : /\/promote$/.test(t) ? 1 : 2);
   const pending = $derived((m.team?.pending ?? []).slice().sort((a, b) => RANKT(a.type) - RANKT(b.type)));
@@ -74,7 +73,7 @@
 <Crumb parts={[[m.name]]} />
 <!-- an owner team external/<identity> is the vendor of an outside system, no team here (U43): it names the system and is no
      owner a change goes to -->
-<PageHeader title={vendorOf ? m.name : `Team ${m.name}`} asOf={m.meta.asOf} code={m.code} verdict={sev ? problemsSaid(sev.err, sev.warn) : 'Reading its open problems…'}>{#snippet sub()}<span {...figAttrs('team.services', m.name)}>{factSaid(fact('team.services', m.services, m.servicesTotal))}</span>{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
+<PageHeader title={vendorOf ? m.name : `Team ${m.name}`} asOf={m.meta.asOf} code={m.code} verdict={sev ? problemsSaid(sev.errors, sev.warnings) : 'Reading its open problems…'}>{#snippet sub()}<span {...figAttrs('team.services', m.name)}>{factSaid(fact('team.services', m.services, m.servicesTotal))}</span>{#if sev} · ✕ <span {...figAttrs('services.error', 'team:' + m.name)}>{sev.errors}</span> ▲ <span {...figAttrs('services.warning', 'team:' + m.name)}>{sev.warnings}</span>{/if}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
 <!-- round 3 W03 (RC02): "Ask for access" lands here naming what was asked for and how to ask -->
 {#if p.get('ask')}<p class="callout info" role="status" data-team-ask={p.get('ask')}>To use {p.get('ask')}, ask team {m.name} for access: Pacto has sent nothing yet. Its members and contact line are below.</p>{/if}
 

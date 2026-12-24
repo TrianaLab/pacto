@@ -159,10 +159,9 @@ describe('facts: a pending operation is part of its object (RC51)', () => {
 // R10 S0 (c), RC12 RC23: the count registry (data/facts.registry.ts). For every registered fact, at demo size and at the
 // 10k-service scale: the one selector answers its rows with their total (the server's when the rows are one page of more,
 // never fewer than drawn, never a cap), in its registered unit and scope; a sum fact equals its parts (a drill's rows sum to
-// its figure); and the fact is drawn by some surface through data-fact / data-fig (<Num fact>, figAttrs) or waits in ADOPT
-// for its owning lane, a list that only shrinks. stress.spec.ts factProblems holds every drawn surface of one key to one
+// its figure); and the fact is drawn by some surface through data-fact / data-fig (<Num fact>, figAttrs): no list exempts one. stress.spec.ts factProblems holds every drawn surface of one key to one
 // number on the demo and the scale fixtures in the browser.
-import { REGISTRY, ADOPT, fact, factSaid, factMore, figSum, type FactKey } from './facts.registry.ts';
+import { REGISTRY, fact, factSaid, factMore, figSum, type FactKey } from './facts.registry.ts';
 import { clusterFigs, clustersSaid, k8sCard, clusterSearch } from './sources.ts';
 import { FIGS } from './metrics.ts';
 describe('facts: one registry fact per figure (R10 S0)', () => {
@@ -175,9 +174,8 @@ describe('facts: one registry fact per figure (R10 S0)', () => {
   const tiled = new Set(Object.values(FIGS).flat().map((m) => `metric.${m}`));
   const literal = (k: string) => [`fact="${k}"`, `data-fact="${k}"`, `data-fig="${k}"`, `figAttrs('${k}'`, `fact('${k}'`, `?? '${k}', `].some((x) => text2.includes(x)) || (k.includes('.') && text2.includes(`'${k}']`)) || (tiled.has(k) && text2.includes('metricFact('));
   const drawn = (k: string): boolean => literal(k) || KEYS.some((s) => ((REGISTRY[s] as { parts?: readonly string[] }).parts ?? []).includes(k) && drawn(s));
-  it.each(KEYS)('%s: drawn by a surface, or waiting in ADOPT for its lane', (k) => {
-    if (ADOPT[k]) expect(drawn(k), `${k} is drawn now: delete it from ADOPT`).toBe(false);
-    else expect(drawn(k), `${k}: no surface draws it (data-fact or figAttrs), and ADOPT does not name its lane`).toBe(true);
+  it.each(KEYS)('%s: drawn by a surface', (k) => {
+    expect(drawn(k), `${k}: no surface draws it (data-fact or figAttrs)`).toBe(true);
   });
   it.each(KEYS.flatMap((k) => SIZES.map(([size, n]) => [k, size, n] as const)))('%s at %s: one selector answers rows, total, unit and scope', (k, _size, n) => {
     const rows = Array.from({ length: Math.min(n, 500) }, (_, i) => i);

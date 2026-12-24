@@ -85,12 +85,5 @@ describe('the figure registry (W12 RC12)', () => {
     for (const [f, id] of used) expect(FIGURES[id as FigId], `${f} names ${id}`).toBeTruthy();
   });
 });
-
-// R4-08 (RC12): a page's verdict counts services by their worst open finding, as the map marks each service
-import { serviceSeverity } from './figures.ts';
-import { it as itS, expect as exS } from 'vitest';
-itS('serviceSeverity counts each service once, at its worst finding; unread is unknown', () => {
-  const f = [{ severity: 'warning', service: 'a' }, { severity: 'error', service: 'a' }, { severity: 'warning', service: 'b' }, { severity: 'info', service: 'c' }, { severity: 'error', service: 'd' }];
-  exS(serviceSeverity(f, (x: { service: string }) => x.service)).toEqual({ err: 2, warn: 1 });
-  exS(serviceSeverity(null, String)).toBeNull();
-});
+// R4-08 (RC12): a page's verdict counts services by their worst open finding: the server counts them
+// (fleet.ServiceSeverities, pkg/fleet TestServiceSeveritiesCountsEachServiceAtItsWorst), no client function does

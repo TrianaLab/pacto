@@ -914,15 +914,17 @@ type DomainDetail = DomainEntityDetail;
 // names which), so there is no domain page to link
 export type DomSide = { name: string; key: string; n: number; bad: number };
 // teams: the teams that carry it, most services first; key is empty for its services with no identified or an unknown owner
-export type DomainModel = { kind: 'domain'; name: string; meta: Meta; status: Status | null; services: { name: string; state: string }[]; servicesTotal: number; calledBy: DomSide[]; calls: DomSide[]; teams: { name: string; key: string; n: number }[]; code: CodeSpec; aud: Aud };
-export function domainModel(d: DomainDetail, aud: Aud = { page: null, objs: [], label: d.entity.label }): DomainModel {
+// sev: the domain's services at their worst open finding, counted by the server over the domain's whole attention list
+// (facts services.error, services.warning; erring names the services with an error), null when it did not answer
+export type DomainModel = { kind: 'domain'; name: string; meta: Meta; status: Status | null; sev: { errors: number; warnings: number; erring: string[] | null } | null; services: { name: string; state: string }[]; servicesTotal: number; calledBy: DomSide[]; calls: DomSide[]; teams: { name: string; key: string; n: number }[]; code: CodeSpec; aud: Aud };
+export function domainModel(d: DomainDetail, aud: Aud = { page: null, objs: [], label: d.entity.label }, sev: DomainModel['sev'] = null): DomainModel {
   const dm = d.domain;
   type Link = { domain?: string; label?: string; dependencies?: number; problems?: number };
   const rel = dm.relations as { callers?: Link[]; callees?: Link[]; teams?: { owner?: string; label?: string; services?: number }[] } | undefined;
   const side = (a?: Link[]) => (a ?? []).map((x) => ({ name: x.label || x.domain || '', key: x.domain ?? '', n: x.dependencies ?? 0, bad: x.problems ?? 0 }));
   const sv = (dm.services?.items ?? []).map((s) => ({ name: refName(s), state: complianceTone(s.status) }));
   return {
-    kind: 'domain', name: d.entity.label, meta: metaOf(d.meta), status: statusOf(d.entityStatus), services: sv, servicesTotal: dm.services?.total ?? sv.length,
+    kind: 'domain', name: d.entity.label, meta: metaOf(d.meta), status: statusOf(d.entityStatus), sev, services: sv, servicesTotal: dm.services?.total ?? sv.length,
     calledBy: side(rel?.callers), calls: side(rel?.callees), teams: (rel?.teams ?? []).map((t) => ({ name: t.owner ? t.label ?? '' : t.label === 'Owner unknown' ? 'Owner unknown' : 'No owner declared', key: t.owner ?? '', n: t.services ?? 0 })), code: entityCode('domain', d.entity.label, `pacto fleet get domain:${d.entity.key}`, [['kind', 'Domain'], ['name', d.entity.label], ['services', dm.services?.total ?? sv.length], ['teams', (dm.owners?.items ?? []).map(refName)]]), aud,
   };
 }
@@ -931,7 +933,8 @@ export async function loadDomain(name: string) {
   if (!r || 'candidates' in r) return { name, candidates: r && 'candidates' in r ? r.candidates : [] };
   const d = await detail('domain', r.key);
   if (!d || !isDomainDetail(d)) return { name, candidates: [] };
-  return { model: domainModel(d, await audAbout((d.domain.services?.items ?? []).map(refName), d.entity.label)) };
+  const [aud, att] = await Promise.all([audAbout((d.domain.services?.items ?? []).map(refName), d.entity.label), cached(`attention1:dom:${r.key}`, () => api.fleetAttention({ businessDomain: r.key, limit: 1 })).catch(() => null)]);
+  return { model: domainModel(d, aud, att?.services ?? null) };
 }
 
 // The "Coverage by kind of evidence": what a cluster's sources report, in the words of the evidence (workloads,

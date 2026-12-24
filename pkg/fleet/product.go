@@ -1579,6 +1579,51 @@ type AttentionList struct {
 	// They are what a triage chart must be drawn from: Items is one page.
 	Severities SeverityTally            `json:"severities"`
 	Categories []AttentionCategoryCount `json:"categories"`
+	// Services counts the services of every matched item once each, at their
+	// worst item, as the map marks a node: the one services.error and
+	// services.warning figure of a page, a team, a domain and Home.
+	Services ServiceSeverities `json:"services"`
+}
+
+// ServiceSeverities is how many services have an error and how many a
+// warning at worst, with the services that have an error by name.
+type ServiceSeverities struct {
+	Errors   int      `json:"errors"`
+	Warnings int      `json:"warnings"`
+	Erring   []string `json:"erring" doc:"The services with an error at worst, by name, at most 50 of errors"`
+}
+
+// maxErringServices bounds ServiceSeverities.Erring.
+const maxErringServices = 50
+
+// serviceSeverities counts the services of items at their worst item's
+// severity (info counts for neither).
+func (q *Query) serviceSeverities(items []AttentionItem) ServiceSeverities {
+	worst := map[string]int{}
+	for i := range items {
+		r, ok := attentionSeverityRank[items[i].Severity]
+		if k := items[i].Service; ok && k != "" && r < 2 {
+			if w, seen := worst[k]; !seen || r < w {
+				worst[k] = r
+			}
+		}
+	}
+	out := ServiceSeverities{Erring: []string{}}
+	for k, r := range worst {
+		if r == 1 {
+			out.Warnings++
+			continue
+		}
+		out.Errors++
+		name := k
+		if s := q.snap.Services[ServiceKey(k)]; s != nil {
+			name = s.Name
+		}
+		out.Erring = append(out.Erring, name)
+	}
+	sort.Strings(out.Erring)
+	out.Erring = out.Erring[:min(len(out.Erring), maxErringServices)]
+	return out
 }
 
 // validateAttentionFilter rejects a malformed attention filter (a negative limit
@@ -1649,7 +1694,7 @@ func (q *Query) attentionList(items []AttentionItem, f AttentionFilter) *Attenti
 	return &AttentionList{
 		Meta: q.productMeta(), Total: len(filtered), Count: len(pg.Items),
 		Limit: pg.Limit, Offset: pg.Offset, Truncated: pg.Truncated, NextOffset: pg.NextOffset, Items: pg.Items,
-		Severities: attentionSeverities(filtered), Categories: attentionCategories(filtered),
+		Severities: attentionSeverities(filtered), Categories: attentionCategories(filtered), Services: q.serviceSeverities(filtered),
 	}
 }
 

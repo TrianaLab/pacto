@@ -1,6 +1,7 @@
 <script lang="ts">
   import Empty from '../../kit/Empty.svelte';
-  import { costIn, totalOf, listSaid } from '../../data/facts.registry.ts';
+  import { costIn, listSaid } from '../../data/facts.registry.ts';
+  import { figAttrs } from '../../data/figures.ts';
 import { costSourceRead } from '../../data/facts.ts';
   import { COST_BY, costBy, costMonthSaid, type Cost, keyName } from '../../data/ax/reads.ts';
   // costLens(): who spends what, one group per currency, from the OpenCost sources (fleet-cost). Pacto never
@@ -28,7 +29,8 @@ import { costSourceRead } from '../../data/facts.ts';
   // per currency: the rows in that currency, the allocated total and the idle and unallocated shares of everything read
   const G = $derived(curs.map((cur) => {
     const rows = (cost?.items ?? []).map((r) => ({ key: r.key, unknown: !!r.unknown, x: sum(r.amounts, cur) })).filter((r) => r.x > 0).sort((a, b) => b.x - a.x);
-    const tot = totalOf(rows, (r) => r.x), idle = sum(cost?.idle, cur), unal = by === 'team' || by === 'service' ? sum(cost?.unattributed, cur) : 0;
+    // the allocated total is the server's over every row, not this page's (fleet.CostResult.allocated: fact cost.total)
+    const tot = cost?.allocated?.find((a) => a.currency === cur)?.amount ?? 0, idle = sum(cost?.idle, cur), unal = by === 'team' || by === 'service' ? sum(cost?.unattributed, cur) : 0;
     const all = tot + idle + unal;
     return { cur, tot, idle, unal, all, top: rows.slice(0, 10), mx: rows[0]?.x || 1, src: srcOf(cur) };
   }));
@@ -48,7 +50,7 @@ import { costSourceRead } from '../../data/facts.ts';
   <Empty title="No spend reported for" name={own.join(', ') || 'what you show'} why="The OpenCost sources Pacto reads ({(cost.sources ?? []).map((s) => s.id.replace(/^opencost:/, '')).join(' and ')}) report no spend for {own.join(', ') || 'it'} over the last {win}." act={{ label: 'Show everything', href: withQ(pathOf(), { show: 'all' }) }} />
 {:else}
   <div class="kpis">
-    <div class="kpi"><div class="l">Allocated in the clusters</div><div class="v cost-v">{#each G as g, i (g.cur)}{#if i}<br />{/if}<span data-cur={g.cur}>{money(g.tot, g.cur)}</span>{/each}</div><div class="s">last {win} · {G.length > 1 ? 'one figure per currency, never summed · ' : ''}from OpenCost · as of {asOf}</div></div>
+    <div class="kpi"><div class="l">Allocated in the clusters</div><div class="v cost-v">{#each G as g, i (g.cur)}{#if i}<br />{/if}<span data-cur={g.cur} {...figAttrs('cost.total', g.cur)} data-fig-value={Math.round(g.tot)}>{money(g.tot, g.cur)}</span>{/each}</div><div class="s">last {win} · {G.length > 1 ? 'one figure per currency, never summed · ' : ''}from OpenCost · as of {asOf}</div></div>
     <div class="kpi"><div class="l">Idle</div><div class="v">{each((g) => pct(g.idle, g.all))}</div><div class="s">{each((g) => money(g.idle, g.cur))} requested, not used · from OpenCost{asOf ? ` · as of ${asOf}` : ''}</div></div>
     <div class="kpi"><div class="l">Unallocated</div><div class="v">{by === 'team' || by === 'service' ? each((g) => pct(g.unal, g.all)) : 'Unknown'}</div><div class="s">{by === 'team' || by === 'service' ? `${each((g) => money(g.unal, g.cur))} on workloads without a Pacto service label · from OpenCost${asOf ? ` · as of ${asOf}` : ''}` : 'grouped by team or service only'}</div></div>
     <div class="kpi"><div class="l">Managed services</div><div class="v">{cost.managed === 'unknown' ? 'Unknown' : cost.managed}</div><div class="s">{#if cost.managed === 'unknown'}no cloud billing export is read; <a href="#/settings">configure Cloud costs</a>{:else}from the cloud bill{/if}</div></div>

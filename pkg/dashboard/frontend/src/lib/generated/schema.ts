@@ -2392,6 +2392,11 @@ export interface components {
             /** Format: date-time */
             asOf?: string;
             buckets: components["schemas"]["Auditlog.Bucket"][] | null;
+            /**
+             * Format: int64
+             * @description Artifact chains of the events passing every filter, over every page
+             */
+            chains: number;
             /** @enum {string} */
             completeness: "complete" | "partial";
             events: components["schemas"]["Auditlog.Event"][] | null;
@@ -6315,6 +6320,8 @@ export interface components {
         "Fleet.AffectedConsumer": {
             owner?: string;
             service: string;
+            /** @description On a dependent: the first affected service, by name, it depends on */
+            via?: string;
         };
         "Fleet.AffectedConsumers": {
             items: components["schemas"]["Fleet.AffectedConsumer"][] | null;
@@ -6374,6 +6381,11 @@ export interface components {
             consumers: number;
             /** @description The distinct services that depend on an affected or under-investigation revision, by key, at most 50: the services consumers counts */
             dependents: components["schemas"]["Fleet.AffectedConsumer"][] | null;
+            /**
+             * Format: int64
+             * @description The distinct services with a revision unknown for want of an SBOM
+             */
+            missingSbom: number;
             /** Format: int64 */
             notAffected: number;
             /** Format: int64 */
@@ -7059,6 +7071,7 @@ export interface components {
             currency: string;
         };
         "Fleet.CostResult": {
+            allocated: components["schemas"]["Fleet.CostAmount"][] | null;
             by: string;
             completeness: string;
             idle?: components["schemas"]["Fleet.CostAmount"][] | null;
@@ -10827,6 +10840,14 @@ export interface components {
             /** Format: int64 */
             runningTotal: number;
         };
+        "Fleet.ServiceSeverities": {
+            /** @description The services with an error at worst, by name, at most 50 of errors */
+            erring: string[] | null;
+            /** Format: int64 */
+            errors: number;
+            /** Format: int64 */
+            warnings: number;
+        };
         "Fleet.ServiceSummary": {
             compliance: components["schemas"]["Fleet.ComplianceTally"];
             /** Format: int64 */
@@ -12685,6 +12706,7 @@ export interface components {
             nextOffset?: number;
             /** Format: int64 */
             offset: number;
+            services: components["schemas"]["Fleet.ServiceSeverities"];
             severities: components["schemas"]["Fleet.SeverityTally"];
             /** Format: int64 */
             total: number;

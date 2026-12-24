@@ -163,6 +163,9 @@ type CostResult struct {
 	Total     int       `json:"total"`
 	Truncated bool      `json:"truncated,omitempty"`
 	Items     []CostRow `json:"items"`
+	// Allocated is the spend of every row, not one page, by currency: the
+	// one cost.total figure, never summed across currencies.
+	Allocated []CostAmount `json:"allocated"`
 	// Unattributed is spend whose service label names no service of the
 	// fleet, or none: Pacto cannot attribute it.
 	Unattributed []CostAmount `json:"unattributed,omitempty"`
@@ -213,7 +216,11 @@ func (q *Query) Cost(cq CostQuery) (*CostResult, error) {
 		}
 	}
 	items := make([]CostRow, 0, len(rows))
+	var allocated map[string]float64
 	for k, m := range rows {
+		for cur, amt := range m {
+			allocated = add(allocated, SpendRecord{Currency: cur, Amount: amt})
+		}
 		items = append(items, CostRow{Key: k, Unknown: unknown[k], Amounts: costAmounts(m)})
 	}
 	slices.SortFunc(items, func(a, b CostRow) int {
@@ -225,7 +232,7 @@ func (q *Query) Cost(cq CostQuery) (*CostResult, error) {
 	}
 	start := min(max(cq.Offset, 0), len(items))
 	end := min(start+limit, len(items))
-	out := &CostResult{Meta: q.meta(), By: by, Window: window, Total: len(items), Truncated: end < len(items), Items: items[start:end],
+	out := &CostResult{Meta: q.meta(), By: by, Window: window, Total: len(items), Truncated: end < len(items), Items: items[start:end], Allocated: append([]CostAmount{}, costAmounts(allocated)...),
 		Unattributed: costAmounts(unattributed), Idle: costAmounts(idle), Managed: ManagedCostUnknown, Sources: []CostSource{}, Completeness: completeness}
 	for _, id := range slices.Sorted(maps.Keys(srcs)) {
 		slices.Sort(srcs[id].Currencies)

@@ -112,6 +112,8 @@ describe('Metrics', () => {
   it('draws the OpenCost spend one currency at a time and never adds two currencies', () => {
     const cost = { meta: { asOf: '2026-11-30T10:00:00Z' }, by: 'owner', window: '7d', total: 2, managed: 'unknown', completeness: 'complete',
       items: [{ key: 'team:payments', amounts: [{ currency: 'EUR', amount: 400 }, { currency: 'USD', amount: 30 }] }, { key: 'team:orders', amounts: [{ currency: 'EUR', amount: 100 }] }],
+      // allocated: the server's total over every row (fleet.CostResult.Allocated), per currency
+      allocated: [{ currency: 'EUR', amount: 500 }, { currency: 'USD', amount: 30 }],
       idle: [{ currency: 'EUR', amount: 100 }], unattributed: [{ currency: 'EUR', amount: 0 }],
       sources: [{ id: 'opencost:eu-prod', status: 'available', currencies: ['EUR'], window: '7d', asOf: '2026-11-30T10:00:00Z' }, { id: 'opencost:us-staging', status: 'available', currencies: ['USD'], window: '7d' }] };
     app = mount(ViewMetrics, { target: document.body, props: { stats: null, cost: cost as never, route: at('#/metrics?lens=cost') } });

@@ -29,12 +29,6 @@ export const goldenPathExists = (name: string): Promise<boolean> => cached(`gp:e
 });
 
 // M-SH1 (facts 'derive'): the states the entity pages draw, each from one selector over the model, never compared in a view
-// domainStates: a domain's services with an error (the rows the page lists), how many warn, and the worst one a mark opens
-export function domainStates(services: readonly { name: string; state: string }[]) {
-  const err = services.filter((s) => s.state === 'err');
-  const warnRows = services.filter((s) => s.state === 'warn');
-  return { err, warn: warnRows.length, worst: err[0]?.name ?? warnRows[0]?.name };
-}
 // secState: what a service's vulnerability read says: scanned, no SBOM to scan, or unknown for another reason
 export const secState = (s: { status?: string; reason?: string } | null | undefined): 'scanned' | 'no-sbom' | 'unknown' =>
   s?.status === 'scanned' ? 'scanned' : s?.status === 'unknown' && s.reason === 'noSbom' ? 'no-sbom' : 'unknown';

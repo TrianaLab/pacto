@@ -50,10 +50,11 @@ export function vulnFacts(adv: ProductAffected | null): VulnFacts {
   const L = (adv?.items ?? []).filter((it) => it.status !== 'notFound');
   const hits = L.filter((it) => it.status !== 'unknown'), unk = L.filter((it) => it.status === 'unknown');
   const S = perService(hits), A = S.filter((it) => vState(it).open), V = S.filter((it) => it.status === 'notAffected');
-  const cm = new Map<string, Consumer>();
-  for (const it of A) if ((it.runsIn ?? []).length) for (const x of it.consumers.items ?? []) { const n = x.service.replace(/^service:/, ''); if (!cm.has(n)) cm.set(n, { name: n, owner: x.owner ?? '', via: it.service }); }
+  // the consumers are the server's (summary.dependents, counted by summary.consumers: fact cve.consumers), never re-derived
+  // from one page of revisions
+  const deps: Consumer[] = (adv?.summary.dependents ?? []).map((x) => ({ name: x.service.slice(x.service.lastIndexOf('/') + 1), owner: x.owner ?? '', via: x.via ?? '' }));
   const owners = [...new Set(A.map((it) => it.owner).filter((o): o is string => !!o))];
-  return { all: rows(L), hits, services: rows(S), affected: rows(A), vex: rows(V), unknown: rows(unk, Math.max(adv?.summary.unknown ?? 0, unk.length)), consumers: rows([...cm.values()]), owners: rows(owners), groups: groupsOf(S, unk), running: perService(L.filter((it) => !!it.runsIn?.length)), more: Math.max(0, (adv?.total ?? 0) - L.length) };
+  return { all: rows(L), hits, services: rows(S), affected: rows(A), vex: rows(V), unknown: rows(unk, Math.max(adv?.summary.unknown ?? 0, unk.length)), consumers: rows(deps, Math.max(adv?.summary.consumers ?? 0, deps.length)), owners: rows(owners), groups: groupsOf(S, unk), running: perService(L.filter((it) => !!it.runsIn?.length)), more: Math.max(0, (adv?.total ?? 0) - L.length) };
 }
 
 // what one owner is told: their affected revisions and where each runs

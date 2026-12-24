@@ -44,8 +44,8 @@ export const REGISTRY = {
   'services.inferred': { unit: 'service', scope: 'view', order: 2, read: 'fleet/overview', what: 'services Pacto found running with no contract' },
   'services.external': { unit: 'outside system', scope: 'view', order: 3, read: 'fleet/overview', what: 'outside systems the services call' },
   // a service counts once at its worst open finding (the map's node mark), so a header, a filter and a plate agree
-  'services.error': { unit: 'service', scope: 'view', read: 'fleet/overview', what: 'services whose worst open finding is an error' },
-  'services.warning': { unit: 'service', scope: 'view', read: 'fleet/overview', what: 'services whose worst open finding is a warning' },
+  'services.error': { unit: 'service', scope: 'view', read: 'fleet/attention', what: 'services whose worst open finding is an error (services.errors, its rows services.erring)' },
+  'services.warning': { unit: 'service', scope: 'view', read: 'fleet/attention', what: 'services whose worst open finding is a warning (services.warnings)' },
   // Group by environment: services per environment, each service once per environment it runs in (never its targets)
   'services.byEnv': { unit: 'service', scope: 'view', read: 'fleet/overview', what: 'services running in one environment' },
   'findings.open': { unit: 'finding', scope: 'view', read: 'fleet/attention', what: 'open findings in scope, paged (first N of M, never a 500 cap)' },
@@ -72,7 +72,7 @@ export const REGISTRY = {
   'delivery.waiting': { unit: 'change', scope: 'view', read: 'delivery/inbox', what: 'changes waiting for a person, and those you asked for that wait on someone else (Delivery Now)' },
   'delivery.published': { unit: 'version', scope: 'view', read: 'delivery/published', what: 'newest published versions Delivery lists, paged (the server total when it pages)' },
   'platform.environments': { unit: 'environment', scope: 'fleet', read: 'block/list', what: 'environments the platform map declares' },
-  'platform.gates': { unit: 'gate', scope: 'fleet', read: 'block/list', what: 'gates the platform map\'s blocks declare' },
+  'platform.gates': { unit: 'gate', scope: 'fleet', read: 'delivery/environments', what: 'gates the platform map\'s ladders declare through a gate block' },
   // ── data sources and clusters ──
   'clusters.fleet': { unit: 'cluster', scope: 'fleet', order: 0, read: 'sources', what: 'clusters Pacto reads (the Clusters tab and its card alike)' },
   'sources.fleet': { unit: 'data source', scope: 'fleet', order: 0, read: 'sources', what: 'data sources connected' },
@@ -85,15 +85,14 @@ export const REGISTRY = {
   'source.namespaces': { unit: 'namespace', scope: 'object', read: 'sources', what: 'namespaces one data source reads, those in your view listed' },
   'cluster.services': { unit: 'service', scope: 'object', read: 'fleet/entities/cluster', what: 'services observed running on one cluster' },
   // ── security ──
-  'cve.consumers': { unit: 'consumer', scope: 'object', read: 'fleet/affected', what: 'services that consume an affected revision (every one drawn)' },
-  'sbom.missing': { unit: 'service', scope: 'view', read: 'fleet/entities?kinds=service', what: 'services with no SBOM, whose exposure is unknown' },
-  // ── Touched and Externals lenses ──
-  'touched.observed': { unit: 'service', scope: 'object', read: 'fleet/entities/cluster', what: 'services observed running where an object lives' },
+  'cve.consumers': { unit: 'consumer', scope: 'object', read: 'fleet/affected', what: 'services that depend on an affected or under-investigation revision (summary.consumers, its rows summary.dependents)' },
+  'sbom.missing': { unit: 'service', scope: 'object', read: 'fleet/affected', what: 'services with a revision unknown for want of an SBOM, whose exposure no scan can tell (summary.missingSbom)' },
+  // ── the Externals lens ──
   externals: { unit: 'outside system', scope: 'view', read: 'fleet/overview', what: 'outside systems the services in scope call (every one drawn)' },
   // ── the Audit log: one scope rule for the Audit page, a team, a domain and every Audit section ──
   'audit.events': { unit: 'event', scope: 'view', read: 'audit', what: 'events of the objects in scope (a team\'s services and their decisions), by digest' },
   'audit.registries': { unit: 'registry', many: 'registries', scope: 'fleet', read: 'audit', what: 'registries the Audit log reads' },
-  'audit.chains': { unit: 'chain', scope: 'view', read: 'audit', what: 'artifact chains in the filtered events' },
+  'audit.chains': { unit: 'chain', scope: 'view', read: 'audit', what: 'artifact chains of every event the filters pass (chains), never one page\'s' },
   // ── metrics: one windowed, scoped fact per metric over joined promote, decision, approval, rollback, publish and backup
   // records (/api/stats); tile, chart end label, drill total and every kit/Metrics section read it ──
   'metric.promotions': { unit: 'promotion', scope: 'view', read: 'stats', what: 'promotions in the window and scope' },
@@ -104,33 +103,15 @@ export const REGISTRY = {
   'metric.changes': { unit: 'change', scope: 'view', read: 'stats', what: 'contract changes checked in the window and scope' },
   'metric.blocked': { unit: 'change', scope: 'view', read: 'stats', what: 'changes a gate blocked in the window and scope' },
   'metric.records': { unit: 'record', scope: 'view', read: 'stats/records', what: 'run records behind one metric (its drill)' },
-  'cost.total': { unit: 'amount', scope: 'view', read: 'fleet/cost', what: 'spend in the window, per currency' },
+  'cost.total': { unit: 'amount', scope: 'view', read: 'fleet/cost', what: 'spend of every row in the window, per currency (allocated), never one page\'s' },
   // ── the CLI and MCP fleet summary (pacto fleet, pacto_fleet_status) ──
-  'fleet.status': { unit: 'service', scope: 'fleet', read: 'fleet/status', what: 'the fleet summary counts the CLI, MCP and Home read from fleet.Query.Status' },
+  'fleet.status': { unit: 'service', scope: 'fleet', read: 'fleet/status', what: 'the services each installation holds, from fleet.Query.Status: Home\'s Installations, pacto fleet status and pacto_fleet_status read it' },
   ...SHELL_FACTS,
   // ── the builder's, Build's and the pending drafts strip's (lane builder, data/builder/facts.ts) ──
   ...BUILDER_FACTS,
 } as const satisfies Record<string, FactDef>;
 export type FactKey = keyof typeof REGISTRY;
 export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
-
-// ADOPT: registry facts whose surfaces still count on their own, each with the lane that moves the surface onto the fact
-// (data-fact or data-fig). facts.property.test.ts fails a key that is neither drawn nor listed here, and a listed key
-// that is drawn now: the list only shrinks.
-export const ADOPT: Partial<Record<FactKey, string>> = {
-  'todo.repositories': 'shell: views/home To do step',
-  'services.warning': 'shell: views/home and views/entity team header, Problems filter, plate',
-  'services.byEnv': 'shell: views/home Group by environment',
-  'findings.open': 'shell: views/home Problems',
-  'platform.gates': 'builder: Build',
-  'cve.consumers': 'builder: views/arrives/ViewVuln',
-  'sbom.missing': 'builder: views/arrives/ViewVuln',
-  'touched.observed': 'sources: views/ops/TouchedLens (server field pending)',
-  externals: 'shell: views/home Externals lens',
-  'cost.total': 'sources: views/ops/CostLens',
-  'fleet.status': 'CLI and MCP lane: internal/cli fleet and internal/mcp pacto_fleet_status',
-  'audit.chains': 'sources: views/ops/AudChain',
-};
 
 // metricFact: the registry key of a metric (/api/stats metric name), so every tile, chart and drill of it carries one key
 export const metricFact = (m: string): FactKey | undefined => (`metric.${m}` in REGISTRY ? (`metric.${m}` as FactKey) : undefined);
@@ -267,8 +248,6 @@ export const newestSaid = (n: number, shown: Rows<unknown>) => (countOf(shown) &
 export const verdictSums = (wk: Rows<{ c: number; u: number; b: number; t: number }>) => ({ c: sumOf(wk, (x) => x.c), u: sumOf(wk, (x) => x.u), b: sumOf(wk, (x) => x.b), t: sumOf(wk, (x) => x.t) });
 // costIn: the amounts of one currency, summed (fact cost.total: the tile, the treemap and the rows read it)
 export const costIn = (xs: Rows<{ currency: string; amount: number }>, cur: string) => sumOf(xs, (x) => (x.currency === cur ? x.amount : 0));
-// totalOf: a money or figure column's sum over the rows a lens draws, by the one sum rule
-export const totalOf = <T>(rows: Rows<T>, f: (x: T) => number | null | undefined) => sumOf(rows, f);
 
 // the registered facts (factRegistry.ts): every registry key is a count fact, drawn wherever data-fact or data-fig names it
 import type { Fact } from './factRegistry.ts';
