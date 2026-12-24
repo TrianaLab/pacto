@@ -33,6 +33,8 @@
   let { res }: { res: Resolved } = $props();
   // the address's parameters this page did not read, said once it has drawn and settled (U26, RC24): never applied silently
   let ignored = $state<string[]>([]);
+  // the object a refused key names, in words (?dep= names a dependency)
+  const PARAM_SAID: Record<string, string> = { dep: 'dependency', env: 'environment', svc: 'service', cl: 'cluster' };
   // and the values it read but could not use (refuseParam: ?metric=bogus), each with what the page did instead
   let refused = $state<[string, string][]>([]);
   $effect(() => { void shown; void res; ignored = []; refused = []; const h = location.hash; const t = setTimeout(() => { if (location.hash === h) { ignored = unknownParams(h); refused = refusedParams(); } }, 1500); return () => clearTimeout(t); });
@@ -159,7 +161,7 @@
     {#if res.route.query.has('from')}<Chunk load={Back}>{#snippet children(D)}<D.default query={res.route.query} />{/snippet}</Chunk>{/if}
     <!-- R8-26 (RC22): the address's own keys stay out of the sentence (data-unknown-params keeps them for a reader that needs them) -->
     {#if ignored.length}<p class="callout info" role="note" data-unknown-params={ignored.join(',')}>This link carries {ignored.length === 1 ? 'a setting' : 'settings'} this page does not use, so Pacto left {ignored.length === 1 ? 'it' : 'them'} out. <a href={without(location.hash, ignored)}>Open the page without {ignored.length === 1 ? 'it' : 'them'}</a></p>{/if}
-    {#each refused as [k, why] (k)}<p class="callout info" role="note" data-refused-param={k}>This link asks for the {human(k)} “{new URLSearchParams(location.hash.split('?')[1] ?? '').get(k) ?? ''}”, which this page does not know: {why}. <a href={without(location.hash, [k])}>Open the page without it</a></p>{/each}
+    {#each refused as [k, why] (k)}<p class="callout info" role="note" data-refused-param={k}>This link asks for the {PARAM_SAID[k] ?? human(k)} “{new URLSearchParams(location.hash.split('?')[1] ?? '').get(k) ?? ''}”, which this page does not know: {why}. <a href={without(location.hash, [k])}>Open the page without it</a></p>{/each}
     {#key res.key}<View {...pageProps} route={res.route} />{/key}
   {/if}
 {/if}

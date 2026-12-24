@@ -13,7 +13,7 @@ import ViewExternal from '../../views/entity/ViewExternal.svelte';
 import ViewPerson from '../../views/entity/ViewPerson.svelte';
 import ViewDomain from '../../views/entity/ViewDomain.svelte';
 import ViewCluster from '../../views/entity/ViewCluster.svelte';
-import { ui } from '../../ui.svelte.ts';
+import { ui, nav } from '../../ui.svelte.ts';
 import ViewService from '../../views/entity/ViewService.svelte';
 import ViewTarget from '../../views/entity/ViewTarget.svelte';
 import ViewOwner from '../../views/entity/ViewOwner.svelte';
@@ -320,6 +320,17 @@ describe('the entity pages', () => {
     expect(text('figure h2.fq')).toBe('What does payments-service 2.1.0 offer, and what does it need?');
     expect(m.code.files[0].text).toBe(yaml); // the Code view shows the server's document byte for byte
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+  });
+
+  it('contract: a ?dep= that names no dependency is said through the one notice (R9-34, RC52)', async () => {
+    const { refusedParams, newRead } = await import('../urlParams.ts');
+    newRead(true);
+    location.hash = '#/services/payments-service/contract?dep=payments-ledger'; nav.hash = location.hash;
+    const d = { meta, entityStatus: es, entity: { kind: 'revision', key: 'k', label: 'payments-service 2.1.0' }, revision: { version: '2.1.0', current: true, valid: true, identity: { digest: 'sha256:acc9' }, interfaces: { items: [] }, dependencies: { items: [] } } };
+    app = mount(ViewContract, { target: document.body, props: { m: contractModel(d as never, 'payments-service', null, { ...code, files: [] }) } });
+    flushSync();
+    expect(refusedParams().map(([k]) => k)).toEqual(['dep']);
+    location.hash = ''; nav.hash = '';
   });
 
   it('contract: accepted ranges and breaks count the signed records read; unread breaks say unknown, never 0', () => {
