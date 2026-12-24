@@ -5,7 +5,7 @@
   import Lbx from '../../kit/Lbx.svelte';
   import LbxChips from '../../kit/LbxChips.svelte';
   import { lbxSel, withQ, pathOf } from '../../kit/kit.ts';
-  import { scope, showCur, LENS_SHOW, FLEET_LENSES } from '../../kit/scope.ts';
+  import { scope, showCur, LENS_SHOW, FLEET_LENSES, homeHref } from '../../kit/scope.ts';
   import { nav } from '../../ui.svelte.ts';
   import { teamKey } from '../../data/facts.ts';
   // row: on its own row (Home); false in a page header row, as showMount puts it on Delivery and Metrics
@@ -13,8 +13,8 @@
   const sh = $derived((nav.hash, lbxSel('show').filter((v) => !LENS_SHOW.has(v))));
   const mine = $derived(scope.teams);
   const cur = $derived(sh.length ? sh : mine.slice(0, 1));
-  // R4-20 (RC32): the one exit back to your own scope clears the Showing and the lens together, and your own team alone
-  // is no place to go back from
+  // R4-20, R8-17 (RC32): the one exit back to your own scope changes only the scope through the one page state (homeHref on
+  // Home): the lens stays, unless it is a fleet lens whose objects belong to no team; your own team alone is no place to go back from
   const lensOn = $derived((nav.hash, new URLSearchParams(nav.hash.split('?')[1] ?? '').get('lens') ?? ''));
   // R6-20 (RC32): a lens never changes the scope (kit/scope.ts lensHref), so only a scope that is not yours is a place to go
   // back from: the lens has its one exit on the lens banner, and "back to your team" never shows while on your team
@@ -29,6 +29,6 @@
 
 {#snippet chip()}<Lbx id="show" key="show" label="Showing" multi allV="all" sel={cur} {groups} cls="show-f" btnCls="show-btn" popCls="show-pop" qCls="show-q" ph="Find a team">
   {#snippet sum()}Showing: <b>{(nav.hash, showCur())}</b>{/snippet}
-  {#snippet after()}{#if away}<span class="more" aria-hidden="true">{' · '}</span><a class="show-clear" href={withQ(pathOf(), { show: '', lens: '' })} onclick={refocus} data-scope-exit>back to your team</a>{/if}{#if sh.length > 1}<LbxChips items={[['show', 'showing', (v: string) => v.replace(/^inst:/, '')]]} />{/if}{/snippet}
+  {#snippet after()}{#if away}<span class="more" aria-hidden="true">{' · '}</span><a class="show-clear" href={pathOf() === '/' ? homeHref({ show: '' }) : withQ(pathOf(), { show: '' })} onclick={refocus} data-scope-exit>back to your team</a>{/if}{#if sh.length > 1}<LbxChips items={[['show', 'showing', (v: string) => v.replace(/^inst:/, '')]]} />{/if}{/snippet}
 </Lbx>{/snippet}
 {#if row}<div class="show-row" id="show-row">{@render chip()}</div>{:else}{@render chip()}{/if}

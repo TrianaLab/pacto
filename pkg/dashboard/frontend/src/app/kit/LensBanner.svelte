@@ -9,10 +9,11 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { lensHref } from './scope.ts';
+  import { lensHref, lensScope } from './scope.ts';
+  import { nav } from '../ui.svelte.ts';
   // lens: the ?lens= value; detail: the lens's own sentence (Security names its worst advisory), from the page's selectors
   let { lens, detail }: { lens: string; detail?: Snippet } = $props();
   const L = $derived(LENSES[lens] ?? (lens ? [lens, lens] : null));
 </script>
 
-{#if L}<div class="modebar" id="modebar" role="status" data-lens={lens}><b>{L[0]} lens.</b> Showing {L[1]}.{#if detail}{' '}{@render detail()}{/if} <a class="btn" href={lensHref('', { exc: '' })} data-lens-leave={lens}>Leave the {L[0]} lens</a></div>{/if}
+{#if L}<div class="modebar" id="modebar" role="status" data-lens={lens}><b>{L[0]} lens.</b> Showing {L[1]} {(void nav.hash, lensScope(lens))}.{#if detail}{' '}{@render detail()}{/if} <a class="btn" href={lensHref('', { exc: '' })} data-lens-leave={lens}>Leave the {L[0]} lens</a></div>{/if}

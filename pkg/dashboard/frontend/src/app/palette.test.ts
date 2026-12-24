@@ -163,7 +163,7 @@ describe('svcCommands and restoreTarget', () => {
 // U16 (RC15): one index holds every entity, command, operation and setting, each found by its label, key and aliases
 describe('unified audit round 1, U16: the palette answers every word a tester tried', () => {
   it.each([
-    ['vulnerab', 'Security: vulnerabilities across the fleet'], ['security', 'Security: vulnerabilities across the fleet'],
+    ['vulnerab', 'Security lens: services with open vulnerabilities'], ['security', 'Security lens: services with open vulnerabilities'],
     ['switch person', 'Switch person'], ['change failure rate', 'Change failure rate: the changes that failed'], ['deploy frequency', 'Deploy frequency: the promotions'], ['release check', 'Add a gate on a step'], ['undeclared', 'Services found running with no contract'],
     ['break glass', 'Emergency access'], ['restart orders', 'Restart orders in prod'], ['orders runtime', 'Runtime of orders'], ['add cache orders', 'Add a cache to orders'],
     // W20: a hyphen joins words either way, a kind word finds that kind, and a bare cache word leads with adding one

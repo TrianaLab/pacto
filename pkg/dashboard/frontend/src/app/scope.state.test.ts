@@ -60,3 +60,44 @@ describe('R7-01: one page state for Home', () => {
     expect(bad).toEqual([]);
   });
 });
+
+// R8-17 (RC32) property: every door into a Home lens lands on the page state it names. The palette's lens commands, the
+// lens banner's exit, the Showing chip's "back to your team" and a lens chip: each is walked through the one door rule
+// (doorHref / lensHref / homeHref) from your team and from Everything, and the state it lands on is the one its words say.
+import { doorHref, lensHref, lensScope, LENS_LEVEL, scope as sc } from './kit/scope.ts';
+import { PAL_ACTIONS } from './palette.ts';
+import { nav } from './ui.svelte.ts';
+describe('R8-17: every door lands on the state it names', () => {
+  const at = (h: string) => { location.hash = h; nav.hash = h; };
+  const st = (h: string) => new URLSearchParams(h.split('?')[1] ?? '');
+  it('a palette lens command names no scope it does not land on, from any scope', () => {
+    sc.teams = ['payments'];
+    for (const from of ['#/', '#/?show=payments', '#/?show=all', '#/delivery?show=orders']) {
+      at(from);
+      for (const a of PAL_ACTIONS.filter((x) => x.h.startsWith('#/?') && st(x.h).has('lens'))) {
+        const to = st(doorHref(a.h));
+        expect(to.get('lens'), `${a.t} from ${from}`).toBe(st(a.h).get('lens'));
+        if (to.get('show') !== 'all') expect(a.t, `${a.t} from ${from} keeps the scope, so it names none`).not.toMatch(/across the fleet|everything|everywhere|whole fleet/i);
+        if (FLEET_LENSES.has(st(a.h).get('lens')!)) expect(to.get('show'), `${a.t} from ${from}`).toBe('all');
+      }
+    }
+    sc.teams = [];
+  });
+  it('the banner says where the lens looks, and the banner exit leaves only the lens', () => {
+    sc.teams = ['payments'];
+    at('#/?lens=security'); expect(lensScope('security')).toBe('in payments (your team)');
+    at('#/?lens=security&show=all'); expect(lensScope('security')).toBe('across everything');
+    expect(st(lensHref('', { exc: '' })).get('show')).toBe('all');
+    expect(st(lensHref('', { exc: '' })).get('lens')).toBeNull();
+    at('#/?lens=unowned&show=all'); expect(lensScope('unowned')).toBe('across everything');
+    sc.teams = [];
+  });
+  it('back to your team keeps a team lens and leaves a fleet lens', () => {
+    expect(st(homeHref({ show: '' }, '#/?show=orders&lens=security')).get('lens')).toBe('security');
+    for (const l of FLEET_LENSES) expect(st(homeHref({ show: '' }, `#/?show=all&lens=${l}`)).get('lens')).toBeNull();
+  });
+  it('a lens that marks services opens the drawing at the Services level', () => {
+    expect(LENS_LEVEL.security).toBe(1);
+    expect(readFileSync(join(APP, 'map/FleetMap.svelte'), 'utf8')).toMatch(/LENS_LEVEL\[l\][^]*ladder\(want\)/);
+  });
+});

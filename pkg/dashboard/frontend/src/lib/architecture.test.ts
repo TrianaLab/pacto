@@ -72,7 +72,8 @@ describe('frontend backend-access architecture', () => {
   // are anchored to a full path segment (a trailing char that is neither a word char
   // nor a hyphen) so a client route or asset like `/metrics-overview`, `/health-report`
   // or `/metricsIcon` is NOT a false positive in a fleet health/metrics dashboard.
-  const BACKEND_PATH = /['"`]\/(?:api\/|(?:health|metrics)(?![\w-]))/;
+  // (an app route built by the router's href builder, hrefFor('/metrics'), is no backend path)
+  const BACKEND_PATH = /(?<!hrefFor\()['"`]\/(?:api\/|(?:health|metrics)(?![\w-]))/;
 
   it('performs raw backend network access only in the transport seam', () => {
     const offenders = files

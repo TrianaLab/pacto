@@ -20,7 +20,7 @@ test('[UC-SECURITY-LENS] happy: the Home lens link and the palette entry open Se
   await settled(page);
   await page.keyboard.press('Control+k');
   await page.locator('#sq').fill('security vulnerabilities');
-  await page.locator('#sres [role=option]', { hasText: 'Security: vulnerabilities across the fleet' }).first().click();
+  await page.locator('#sres [role=option]', { hasText: 'Security lens: services with open vulnerabilities' }).first().click();
   await settled(page);
   expect(await stateOf(page)).toEqual(viaHome);
   await expect(page.locator('[data-scope-exit]')).toHaveCount(0);
@@ -34,4 +34,19 @@ test('[UC-SECURITY-LENS] edge: leaving the lens keeps the scope the reader chose
   await settled(page);
   expect(new URLSearchParams(page.url().split('?').pop()!.split('#')[1]?.split('?')[1] ?? '').get('lens')).toBeNull();
   await expect(page.locator('#modebar[data-lens]')).toHaveCount(0);
+});
+
+// R8-17 (RC32): the banner says where the lens looks, "back to your team" changes only the scope, and the Security lens
+// opens the drawing at the level that draws its red carriers
+test('[UC-SECURITY-LENS] edge: the banner names its scope and back to your team keeps the lens (R8-17)', async ({ page }) => {
+  await page.goto('?live=0#/?show=all&lens=security');
+  await settled(page);
+  await expect(page.locator('#modebar[data-lens="security"]')).toContainText('across everything');
+  await page.goto('?live=0#/?show=orders&lens=security');
+  await settled(page);
+  await expect(page.locator('#modebar[data-lens="security"]')).toContainText('in orders');
+  await page.locator('[data-scope-exit]').click();
+  await settled(page);
+  await expect(page.locator('#modebar[data-lens="security"]')).toContainText('(your team)');
+  await expect(page.locator('#live')).toContainText('Services level');
 });

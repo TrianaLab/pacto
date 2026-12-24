@@ -10,13 +10,13 @@ let app: ReturnType<typeof mount> | null = null;
 afterEach(() => { if (app) unmount(app); app = null; document.body.innerHTML = ''; location.hash = ''; nav.hash = ''; scope.teams = []; });
 const at = (h: string) => { location.hash = h; nav.hash = h; app = mount(ShowChip, { target: document.body, props: { teams: ['payments', 'orders'] } }); flushSync(); return document.querySelector<HTMLAnchorElement>('[data-scope-exit]'); };
 
-it('clears the Showing and the lens together', () => {
+it('changes only the scope: the Security lens stays, so the page state is the one the link names (R8-17)', () => {
   scope.teams = ['payments'];
   const a = at('#/?show=orders&lens=security');
   expect(a?.textContent).toBe('back to your team');
   const q = new URLSearchParams(a!.getAttribute('href')!.split('?')[1] ?? '');
   expect(q.get('show')).toBeNull();
-  expect(q.get('lens')).toBeNull();
+  expect(q.get('lens')).toBe('security');
 });
 it('is no exit on your own team alone, with or without a lens (the lens banner is the lens\'s one exit, R6-20)', () => {
   scope.teams = ['payments'];
