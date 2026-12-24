@@ -96,6 +96,8 @@ button.tile[aria-pressed="true"] { border-color: var(--c-accent); box-shadow: va
 .combo-list .foot { display: block; min-block-size: 0; padding: var(--sp-1) var(--sp-3); color: var(--c-text-3); font-size: var(--text-xs); cursor: default; }
 .combo-list .foot:hover { background: none; }
 .find-msg { font-size: var(--text-xs); color: var(--c-warn); }
+.find-none { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); } /* R8-25: the no-match line and its Clear */
+.find-none [data-nomatch] { margin: 0; }
 .seg { display: inline-flex; border: 1px solid var(--c-field-line); border-radius: var(--radius-sm); overflow: hidden; }
 .seg button { min-height: 32px; padding: 0 var(--sp-3); border: 0; background: var(--c-surface-raised); color: var(--c-text-2); font: var(--weight-medium) var(--text-sm)/var(--btn-lh) var(--font-ui); white-space: nowrap; cursor: pointer; }
 .seg button + button { border-left: 1px solid var(--c-field-line); } .seg > button { flex-shrink: 0; } /* a narrow row wraps instead of squeezing labels off centre */
