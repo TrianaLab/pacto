@@ -180,7 +180,18 @@ type StatsAnswer struct {
 	CoverageNow      *runrecord.Coverage  `json:"coverageNow,omitempty" doc:"Coverage of the caller's current fleet snapshot; absent without a fleet"`
 	EnvironmentsBy   StatsEnvironmentsBy  `json:"environmentsBy" doc:"Delivery numbers per environment of each owner and each domain, counting only that group's services"`
 	LeadTimeGroups   []StatsLeadTimeGroup `json:"leadTimeGroups" doc:"Lead time pooled over the chain-end environments and over each depth, or over every environment when none is a chain end; empty without environments"`
+	Delivery         StatsDelivery        `json:"delivery" doc:"The promotions, change failures and lead time of the window over the chain-end group's environments, as GET /api/stats/records counts them with group=chain-end"`
 	Scope            *fleet.ViewScope     `json:"scope,omitempty" doc:"The scope the numbers cover, when one was asked"`
+}
+
+// StatsDelivery is the delivery figures of one environment set: the ones
+// deliveryOver counts for get-stats and a records read alike (R11-02, RC13).
+type StatsDelivery struct {
+	Environments   []string       `json:"environments" doc:"The environments the figures count; empty is every environment"`
+	Promotions     int            `json:"promotions" doc:"First promotions in the window over the environments"`
+	ChangeFailures int            `json:"changeFailures" doc:"Change failures over the same environments, services and window"`
+	RatePercent    *int           `json:"ratePercent,omitempty" doc:"changeFailures of promotions, a rounded percent; absent when promotions is 0"`
+	LeadTime       stats.LeadTime `json:"leadTime" doc:"The lead time of those promotions, one percentile over them"`
 }
 
 // StatsEnvironmentGroup is one owner's or domain's delivery numbers per
@@ -563,6 +574,9 @@ func (s *Server) getStats(ctx context.Context, in *statsInput) (*statsOutput, er
 		st.Limitations = append(st.Limitations, fleet.Limitation{Code: LimitationEnvironmentOrderUnknown, Message: why})
 	}
 	out.Body.LeadTimeGroups = leadTimeGroups(r, out.Body.Environments, out.Body.Buckets)
+	if out.Body.Delivery, err = deliveryOver(r.prep, stats.Query{Window: r.window}, groupEnvironments(out.Body.Environments, "chain-end"), environmentNames(envs)); err != nil {
+		return nil, huma.Error500InternalServerError(err.Error())
+	}
 	if r.view != nil {
 		c := stats.CoverageOf(r.view)
 		out.Body.CoverageNow = &c
@@ -605,59 +619,33 @@ func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*s
 			em = whole.Totals.Environments
 		}
 		rows, _, _ := s.orderEnvironments(ctx, em)
-		promoted := map[string]bool{}
-		for _, e := range em {
-			promoted[e.Environment] = e.Failed.Of > 0
-		}
-		// the group names only environments a promote reached: a data box's backup runs (joined for a services read,
-		// never for a scope read) name an environment, but no promotion of it, so a team strip and Metrics Showing
-		// the team name one set
-		envs = slices.DeleteFunc(groupEnvironments(rows, in.Group), func(e string) bool { return !promoted[e] })
-		b.Environments = envs
+		envs = groupEnvironments(rows, in.Group)
+		b.Environments = slices.DeleteFunc(slices.Clone(envs), func(e string) bool { return e == "" })
 	}
-	behind := func(metric string) ([]runrecord.Record, map[string]int64, error) {
-		recs, leads, err := recordsIn(r.prep, q, metric, envs)
-		if err != nil {
-			return nil, nil, huma.Error422UnprocessableEntity(err.Error())
-		}
-		if in.Service != "" {
-			recs = slices.DeleteFunc(recs, func(rec runrecord.Record) bool { return rec.Service != in.Service })
-		}
-		if in.Services != "" {
-			keep := strings.Split(in.Services, ",")
-			recs = slices.DeleteFunc(recs, func(rec runrecord.Record) bool { return !slices.Contains(keep, rec.Service) })
-		}
-		return recs, leads, nil
-	}
-	recs, leads, err := behind(in.Metric)
+	// the read holds only the services asked (readStats narrows to them), so the records need no second filter
+	recs, leads, err := recordsIn(r.prep, q, in.Metric, envs)
 	if err != nil {
-		return nil, err
+		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
-	if in.Metric == "changeFailures" { // the rate's denominator: the promotions of the very same filters
-		proms, _, err := behind("promotions")
+	var all []string
+	if st.Totals != nil {
+		all = environmentNames(st.Totals.Environments)
+	}
+	switch in.Metric {
+	case "changeFailures": // the rate's denominator: the promotions of the very same filters, as deliveryOver counts them
+		proms, _, err := recordsIn(r.prep, q, "promotions", envs)
 		if err != nil {
-			return nil, err
+			return nil, huma.Error422UnprocessableEntity(err.Error())
 		}
 		of := len(proms)
-		b.Of = &of
-		if of > 0 {
-			pct := int(math.Round(100 * float64(len(recs)) / float64(of)))
-			b.RatePercent = &pct
-		}
+		b.Of, b.RatePercent = &of, rateOf(len(recs), of)
+	case "leadTime":
+		lt := leadOver(r.prep, q, envs, all)
+		b.LeadTime = &lt
 	}
 	b.AsOf, b.Window, b.Registry, b.Provenance = st.AsOf, st.Window, s.opts.StatsRegistry, st.Provenance
 	b.RecordsRead, b.Skipped, b.Truncated, b.Hidden = st.RecordsRead, st.Skipped, st.Truncated, st.Hidden
 	b.Completeness, b.Limitations, b.Scope = st.Completeness, r.withScope(st.Limitations), r.vs
-	if in.Metric == "leadTime" {
-		var all []int64
-		for _, rec := range recs {
-			if l, ok := leads[rec.ID]; ok {
-				all = append(all, l)
-			}
-		}
-		lt := stats.LeadTimeOf(all, 0)
-		b.LeadTime = &lt
-	}
 	rows, rp := pageWithin(recs, in.Offset, in.Limit, statsPage, maxStatsPage)
 	b.Total, b.Items = rp.Total, []StatsRecordRow{}
 	links := newStatsLinks(r.view)
@@ -703,6 +691,15 @@ func recordsIn(p *stats.Prepared, q stats.Query, metric string, envs []string) (
 		leads = nil
 	}
 	return recs, leads, nil
+}
+
+// environmentNames is the names of envs, in order.
+func environmentNames(envs []stats.EnvironmentMetrics) []string {
+	out := make([]string, 0, len(envs))
+	for _, e := range envs {
+		out = append(out, e.Environment)
+	}
+	return out
 }
 
 // narrowWindow is w cut to since and until, each when set; a cut never
@@ -860,14 +857,66 @@ func depthLabel(d int) string {
 }
 
 // groupEnvironments is the environments of the lead-time group key over
-// envs, the very set leadTimeGroups pools: chain-end falls back to every
-// environment when none is a chain end (Metrics' lead time does the same).
+// envs, the very set leadTimeGroups pools (deliveryMembers): chain-end falls
+// back to every environment when none is a chain end (Metrics' lead time
+// does the same). A group that holds no environment is every environment
+// ([""]), so its figures count every record and name none (R11-02: an empty
+// set read 0 promotions under "every environment").
 func groupEnvironments(envs []StatsEnvironment, key string) []string {
-	out, members := leadTimeMembers(envs)
+	out, members := deliveryMembers(envs)
 	if key == "chain-end" && members[key] == nil && len(out) > 0 {
 		key = "all"
 	}
+	if len(members[key]) == 0 {
+		return []string{""}
+	}
 	return members[key]
+}
+
+// deliveryMembers is leadTimeMembers over the environments a promotion
+// reached: a data box's backup runs (joined for a services read, never for a
+// scope read) name an environment but promote nothing, so a team's strip and
+// Metrics Showing the team group one set (R11-02, RC13).
+func deliveryMembers(envs []StatsEnvironment) ([]StatsLeadTimeGroup, map[string][]string) {
+	return leadTimeMembers(slices.DeleteFunc(slices.Clone(envs), func(e StatsEnvironment) bool { return e.Failed.Of == 0 }))
+}
+
+// deliveryOver is the delivery figures of q over envs ([""] is every
+// environment, whose lead time pools every one of all): the one count
+// get-stats' delivery and a records read's figure and denominator make.
+func deliveryOver(p *stats.Prepared, q stats.Query, envs, all []string) (StatsDelivery, error) {
+	d := StatsDelivery{Environments: slices.DeleteFunc(slices.Clone(envs), func(e string) bool { return e == "" })}
+	proms, _, err := recordsIn(p, q, "promotions", envs)
+	if err != nil {
+		return d, err
+	}
+	fails, _, err := recordsIn(p, q, "changeFailures", envs)
+	if err != nil {
+		return d, err
+	}
+	d.Promotions, d.ChangeFailures, d.RatePercent = len(proms), len(fails), rateOf(len(fails), len(proms))
+	d.LeadTime = leadOver(p, q, envs, all)
+	return d, nil
+}
+
+// leadOver is the lead time of q's promotions over envs ([""]: every one of
+// all), one percentile over them: Prepared.LeadTimesIn, the very function
+// leadTimeGroups pools the chart's groups and buckets with.
+func leadOver(p *stats.Prepared, q stats.Query, envs, all []string) stats.LeadTime {
+	if slices.Contains(envs, "") {
+		envs = all
+	}
+	return p.LeadTimesIn(q, map[string][]string{"": envs})[""]
+}
+
+// rateOf is n of of as a rounded percent; nil when of is 0 (no promotion,
+// never 0%).
+func rateOf(n, of int) *int {
+	if of == 0 {
+		return nil
+	}
+	pct := int(math.Round(100 * float64(n) / float64(of)))
+	return &pct
 }
 
 // leadTimeMembers is every lead-time group of envs, in answer order, with the
@@ -905,7 +954,7 @@ func leadTimeMembers(envs []StatsEnvironment) ([]StatsLeadTimeGroup, map[string]
 // leadTimeGroups pools lead time over the groups of leadTimeMembers, with one
 // LeadTimesIn pass for the window and one per bucket (Decision 3).
 func leadTimeGroups(r *statsRead, envs []StatsEnvironment, buckets []StatsBucket) []StatsLeadTimeGroup {
-	out, members := leadTimeMembers(envs)
+	out, members := deliveryMembers(envs)
 	if len(out) == 0 {
 		return out
 	}

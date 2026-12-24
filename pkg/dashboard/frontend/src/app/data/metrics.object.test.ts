@@ -88,7 +88,8 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
     expect(runAuditHref(r)).toMatch(/^#\/audit\?obj=payments-api/);
   });
   it('the section and the records page read their figures from this module only', () => {
-    for (const f of ['../kit/Metrics.svelte', '../views/ops/ViewRuns.svelte', '../views/ops/ViewMetrics.svelte']) {
+    // the Metrics page reads get-stats' delivery instead, counted by the server function the records read counts with
+    for (const f of ['../kit/Metrics.svelte', '../views/ops/ViewRuns.svelte']) {
       const s = readFileSync(join(__dirname, f), 'utf8');
       expect(s, f).toMatch(/data\/metrics\.ts'/);
       expect(s, f).not.toMatch(/data\/ax\/metrics/);
@@ -107,23 +108,3 @@ describe('a data box counts its own backups', () => {
   });
 });
 
-// R11-02 (RC13): a team's Metrics section and the Metrics page Showing that team send the very same delivery reads
-// (group=chain-end, the server's one environment set and denominator), so their figures are one answer; the Go side
-// (examples/demo TestMetricsSurfacesReadOneSelector) runs those reads on the demo and scale fleets and holds them equal.
-describe('the strip and the Metrics page read one delivery selector (R11-02)', () => {
-  beforeEach(() => { resetCore(); api.statsRecords.mockReset().mockResolvedValue({ items: [], total: 0 }); });
-  it('the same queries, with the chain end group, for every delivery metric', async () => {
-    const { deliveryOf, DELIVERY } = await import('./metrics.ts');
-    const svcs = ['payments-api', 'ledger'];
-    await figuresOf({ services: svcs });
-    const strip = api.statsRecords.mock.calls.map(([q]) => q).filter((q) => DELIVERY.includes(q.metric));
-    resetCore(); api.statsRecords.mockClear();
-    await deliveryOf({ services: svcs });
-    const page = api.statsRecords.mock.calls.map(([q]) => q);
-    for (const q of strip) expect(page).toContainEqual(q);
-    expect(strip.every((q) => q.group === 'chain-end')).toBe(true);
-    expect(drillHref('promotions', { services: svcs })).toContain('group=chain-end');
-    expect(drillHref('changes', { services: svcs })).not.toContain('group=');
-    expect(drillHref('promotions', { service: 'payments-api', env: 'prod' })).not.toContain('group=');
-  });
-});

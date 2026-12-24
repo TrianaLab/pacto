@@ -74,7 +74,8 @@ const filters = (o: Obj, m?: NonNullable<Metric>) => ({ service: o.service || un
 // drillHref: the run records one figure opens, with the same window and object, so the drill's total is the figure
 export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
   const f = filters(o, m);
-  const q = new URLSearchParams({ metric: m, window: w, show: 'all' });
+  // a team's figure keeps its team as the drill's Showing, so the records are the scope read the figure counted
+  const q = new URLSearchParams({ metric: m, window: w, show: o.scope?.teams || 'all' });
   if (f.service) q.set('svc', f.service);
   if (f.services) q.set('svcs', f.services);
   if (f.environment) q.set('env', f.environment);
@@ -103,20 +104,6 @@ export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promis
 // figuresOf: every figure that fits the object, each with its label, the drill it opens and the environments it counts
 export const figuresOf = (o: Obj, w = '90'): Promise<Figure[]> =>
   Promise.all(FIGS[kindOf(o)].map(async (metric) => { const r = await answerOf(metric, o, w), n = valueOf(metric, r); return { metric, n, label: figureLabel(metric, n), href: drillHref(metric, o, w), envs: r?.environments ?? [] }; }));
-
-// deliveryOf (R11-02, RC13): the Metrics page's delivery tiles, from the very reads a page's section makes (figureOf), so
-// a team's strip and Metrics Showing the team are one answer: the promotions, the lead time over them, and the change
-// failures with the server's denominator and rate, over the environments the server names. A failed read is null.
-export type Delivered = { promotions: number | null; leadTime: { p50Seconds: number | null; joined: number } | null; cfr: { rate: number | null; bad: number; of: number } | null; envs: string[] };
-export async function deliveryOf(o: Obj, w = '90'): Promise<Delivered> {
-  const [p, l, c] = await Promise.all(DELIVERY.map((m) => answerOf(m, o, w)));
-  return {
-    promotions: valueOf('promotions', p),
-    leadTime: l ? { p50Seconds: l.leadTime?.p50Seconds ?? null, joined: l.leadTime?.joined ?? 0 } : null,
-    cfr: c ? { rate: c.ratePercent ?? null, bad: c.total ?? 0, of: c.of ?? 0 } : null,
-    envs: p?.environments ?? [],
-  };
-}
 
 // the chips a figure and its records carry: the window and the object, so a figure never reads as the fleet's
 // R11-02 (RC13): the environment is always named, so a page's strip (every environment) and Metrics' tiles (the chain-end

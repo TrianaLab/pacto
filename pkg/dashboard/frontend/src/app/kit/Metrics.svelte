@@ -17,12 +17,14 @@
   // (a team, domain, cluster or offering page counts its own, flow audit C11); label: the object's name; kind: data for a
   // data store, whose figures are its service's changes
   // ponytail: a group page passes the services it read (its first page); the figures of a larger group read that page only
-  let { service = '', env = '', services = null, label, kind = '', box = '' }: { service?: string; env?: string; services?: string[] | null; label: string; kind?: '' | 'data'; box?: string } = $props();
+  // team: a team page's team key (R11-02): its figures are the scope read Metrics Showing the team makes, every service of
+  // the team, never the page of services the team page lists
+  let { service = '', env = '', services = null, team = '', label, kind = '', box = '' }: { service?: string; env?: string; services?: string[] | null; team?: string; label: string; kind?: '' | 'data'; box?: string } = $props();
   const WEEKS = 90 / 7;
-  const obj = $derived<Obj>({ service, env, services, kind, box });
+  const obj = $derived<Obj>({ service, env, services, kind, box, ...(team ? { scope: { scope: 'teams' as const, teams: team } } : {}) });
   // a group with no services has no records of its own: no section, rather than the whole fleet's figures
   const on = $derived(frame.caps?.stats !== false && (services == null || services.length > 0));
-  const read = latest(() => (on ? figuresOf(obj) : null), () => `${service}\n${env}\n${services?.join(',') ?? ''}\n${kind}\n${box}`);
+  const read = latest(() => (on ? figuresOf(obj) : null), () => `${service}\n${env}\n${services?.join(',') ?? ''}\n${team}\n${kind}\n${box}`);
   // R11-02 (RC13): the environment chip is the set the server counted the delivery figures over (their chain end)
   const chips = $derived(chipsOf(obj, '90', label, read.value?.find((f) => f.envs.length)?.envs ?? []));
   const promoted = $derived(read.value?.find((f) => f.metric === 'promotions')?.n);

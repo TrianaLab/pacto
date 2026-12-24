@@ -15245,6 +15245,8 @@ export interface components {
             coverage?: components["schemas"]["Runrecord.Coverage"];
             /** @description Coverage of the caller's current fleet snapshot; absent without a fleet */
             coverageNow?: components["schemas"]["Runrecord.Coverage"];
+            /** @description The promotions, change failures and lead time of the window over the chain-end group's environments, as GET /api/stats/records counts them with group=chain-end */
+            delivery: components["schemas"]["StatsDelivery"];
             /**
              * Format: int64
              * @description Distinct changes (service, old revision, new revision) among diff and impact runs in the window; publish runs name versions, so they are counted in runs only
@@ -15323,6 +15325,27 @@ export interface components {
              * @description End of the bucket, exclusive, UTC
              */
             until: string;
+        };
+        StatsDelivery: {
+            /**
+             * Format: int64
+             * @description Change failures over the same environments, services and window
+             */
+            changeFailures: number;
+            /** @description The environments the figures count; empty is every environment */
+            environments: string[] | null;
+            /** @description The lead time of those promotions, one percentile over them */
+            leadTime: components["schemas"]["Stats.LeadTime"];
+            /**
+             * Format: int64
+             * @description First promotions in the window over the environments
+             */
+            promotions: number;
+            /**
+             * Format: int64
+             * @description changeFailures of promotions, a rounded percent; absent when promotions is 0
+             */
+            ratePercent?: number;
         };
         StatsEnvironment: {
             /**

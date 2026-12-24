@@ -25,7 +25,7 @@ export { hoursOf as hours } from '../../data/metrics.ts';
 export { agoText as ago } from '../../../lib/format.ts';
 
 // The change failure rate, the delivered figures and the bucket unit live in the one metric registry (data/metrics.ts)
-export { rateSaid, bucketUnit, type Delivered } from '../../data/metrics.ts';
+export { rateSaid, bucketUnit } from '../../data/metrics.ts';
 export const NO_DATA = 'No data in this window';
 // One set per figure (round 3 W09, RC13): the promotions, the change failures and time to prod all count the run records
 // of the window and scope the stats answer reads (svc=, show=), so the tiles, the charts and the drills
