@@ -93,8 +93,9 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
   // planned (cs: the changes a preview is about to plan, before any plan exists)
   const proposeTo = (cs: readonly BlockChangeBody[] = s.plans.map((p) => p.c)): string => {
     if (o.propose) return o.propose();
-    // a service a golden path starts is the person's own service, never a golden path team platform owns (madeKind)
-    const owners = [o.owner?.() ?? '', ...cs.map((c) => ownerOfKind(madeKind(c)))].filter(Boolean);
+    // a service a golden path starts is the person's own service, never a golden path team platform owns (madeKind); the
+    // owner a change names comes first, as the server's draftOwner reads it
+    const owners = [o.owner?.() ?? '', ...cs.map((c) => ownerOfKind(madeKind(c), (c as { owner?: string }).owner))].filter(Boolean);
     return owners.map((w) => decision(w)).find((d) => d.mode === 'draft')?.who ?? '';
   };
   const reset = () => { seq++; s.plans = []; s.refused = null; s.error = undefined; s.busy = false; s.published = []; s.steps = null; s.unconfirmed = []; };

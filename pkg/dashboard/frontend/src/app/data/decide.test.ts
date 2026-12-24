@@ -1,9 +1,13 @@
 // P4 (R4-04, RC02): one decision per person, object and change, decided before a flow starts. For every registered write
-// operation's object kind x every persona x owner: the session's decide(), the action registry's may(), Review's Who
+// operation's object kind x every persona x owner: the one decision (kit/acting decision), the action registry's may(), Review's Who
 // publishes, the publish verb and the flow's proposal (Send to team X, never Publish) all agree.
 import { describe, it, expect, afterEach } from 'vitest';
-import { session, decide, ownerOfKind, PLATFORM } from '../../lib/session.svelte.ts';
-import { mayOf } from '../kit/acting.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { session, ownerOfKind, PLATFORM } from '../../lib/session.svelte.ts';
+import { mayOf, decision as decide } from '../kit/acting.ts';
+// the kind owners the server's session serves (pkg/dashboard TestSessionKindOwners writes the fixture from it)
+const { kindOwners } = JSON.parse(readFileSync(join(__dirname, '../../../../testdata/kind-owners.json'), 'utf8')) as { kindOwners: Record<string, string> };
 import { whoPublishes, verbOf, VIEW_ONLY_WHY } from './changeFlow.ts';
 import { proposeVerb } from '../kit/propose.ts';
 import { createBlockFlow } from './blockFlow.svelte.ts';
@@ -27,17 +31,18 @@ describe('P4: every surface renders from the one decision', () => {
   it('every registered write operation names an object whose owner the decision can read', () => {
     // a write of a kind with no owner rule publishes as the server decides; the registry's platform kinds all have one
     for (const op of Object.keys(WRITE) as WriteOp[]) expect(typeof WRITE[op].obj).toBe('function');
+    session.data = { ...PERSONAS.alice, kindOwners } as never;
     for (const k of ['offering', 'golden-path', 'ladder', 'environment', 'gate', 'settings', 'catalog', 'agent-access']) expect(ownerOfKind(k)).toBe(PLATFORM);
     expect(ownerOfKind('service')).toBe('');
   });
 
   for (const [who, p] of Object.entries(PERSONAS)) for (const o of OBJECTS) {
     it(`${who} changing ${o.kind}${o.owner ? ` of team ${o.owner}` : ''}`, () => {
-      session.data = p as never; session.loaded = true;
+      session.data = { ...p, kindOwners } as never; session.loaded = true;
       const owner = ownerOfKind(o.kind, o.owner);
       const d = decide(owner);
       // the action registry answers the same
-      const m = mayOf(p as never, null, { owner, verb: 'publish' });
+      const m = mayOf(session.data, null, { owner, verb: 'publish' });
       expect(m.allowed, 'may() and decide() agree on publish').toBe(d.mode === 'publish');
       if (d.mode === 'draft') expect(m.ask).toBe('draft');
       if (d.mode === 'denied') expect(m.ask).toBe('access-request');
@@ -70,7 +75,7 @@ describe('P4: every surface renders from the one decision', () => {
   it('a service a golden path starts publishes as a new service, while a change to the golden path goes to team platform', async () => {
     const { api } = await import('../../lib/api.ts');
     const { vi } = await import('vitest');
-    session.data = PERSONAS.alice as never; session.loaded = true;
+    session.data = { ...PERSONAS.alice, kindOwners } as never; session.loaded = true;
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ intentDigest: 'd', refusals: [] } as never);
     vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ intentDigest: 'd', refusals: [] } as never);
     const start = createBlockFlow(() => [{ kind: 'golden-path', name: 'refunds', owner: 'payments', start: { golden_path: 'oci://reg/http-service@sha256:1' } }] as never);
@@ -85,7 +90,7 @@ describe('P4: every surface renders from the one decision', () => {
   it('a flow of a platform object proposes to team platform from its planned changes alone, for a person off the team', async () => {
     const { api } = await import('../../lib/api.ts');
     const { vi } = await import('vitest');
-    session.data = PERSONAS.alice as never; session.loaded = true;
+    session.data = { ...PERSONAS.alice, kindOwners } as never; session.loaded = true;
     vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ intentDigest: 'd', refusals: [] } as never);
     const f = createBlockFlow(() => [{ kind: 'source', name: 'argo' }]);
     await f.preview();

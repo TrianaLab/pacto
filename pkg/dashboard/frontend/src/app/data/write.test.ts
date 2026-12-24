@@ -1,7 +1,9 @@
 // M1 (unified audit round 3, RC03 and RC51): the one write path. The registry is checked against lib/api.ts itself, so a new
 // POST cannot skip it; every registered operation is driven once and must register pending, read back and emit onWritten;
 // and no file but data/write.ts calls a write operation.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { session } from '../../lib/session.svelte.ts';
+afterEach(() => { session.data = null; });
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { api } from '../../lib/api.ts';
@@ -195,6 +197,8 @@ describe('the one write path (M1, RC03 RC51)', () => {
   });
 
   it('a draft waits for the owning team, by name, until it leaves the drafts list', async () => {
+    // the owner of a kind is the server's (the session's kindOwners, as pkg/dashboard TestSessionKindOwners writes them)
+    session.data = { mode: 'local', signedIn: true, user: 'a@example.com', kindOwners: JSON.parse(readFileSync(join(__dirname, '../../../../testdata/kind-owners.json'), 'utf8')).kindOwners } as never;
     vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd9', kind: 'offering', name: 'queue' }] } as never);
     vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({ id: 'd9', kind: 'offering', name: 'queue' } as never);
     const out = await write('blockDraftAsk', { kind: 'offering', name: 'queue' } as never);

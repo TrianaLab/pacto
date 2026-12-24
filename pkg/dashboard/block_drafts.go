@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -166,6 +167,17 @@ func draftOwner(c block.Change, kind block.Kind) string {
 	}
 	return "platform"
 }
+
+// kindOwners is draftOwner's answer for a change of each registered block
+// kind that names no owner of its own: the one owner-by-kind rule, served on
+// the session so the dashboard keeps no kind list of its own.
+var kindOwners = sync.OnceValue(func() map[string]string {
+	out := map[string]string{}
+	for _, k := range block.Kinds() {
+		out[string(k.Kind)] = draftOwner(block.Change{}, k.Kind)
+	}
+	return out
+})
 
 // setOf is the values change c sets by dotted path, nil when it sets none.
 func setOf(c block.Change) map[string]any {

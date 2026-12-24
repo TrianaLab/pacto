@@ -14853,6 +14853,10 @@ export interface components {
             csrf?: string;
             /** @description The signed-in person's groups as the API server names them */
             groups?: string[] | null;
+            /** @description The team that owns what a change of each block kind makes when the change names no owner (no team- prefix): platform for every platform kind, empty for a service, whose team the fleet reads */
+            kindOwners: {
+                [key: string]: string;
+            };
             /** @description People sign in with the identity provider */
             login: boolean;
             /** @description The identity provider's name on the sign-in button; empty says OIDC */

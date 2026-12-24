@@ -103,26 +103,13 @@ export function accessOf(s: Session | null, c: DeliveryCaller | null, owner: str
   return { may: 'propose', why: a.agent ? 'Agents propose changes; a person publishes them.' : `Only team ${who} changes it: your change goes to them as a draft they review.`, who };
 }
 export const access = (owner: string): Access => accessOf(session.data, session.caller, owner, session.loaded);
-/**
- * decide (unified audit round 4, R4-04, RC02): the one answer per person, object and change, decided before a flow
- * starts, that every page sentence, Add list, Review 'Who publishes', verb and done state renders from:
- *   publish  the person publishes it themselves
- *   draft    it goes to team who as a draft they review (a person on another team, or an agent)
- *   denied   the person changes nothing (view-only, or Pacto is still reading who they are): who can act, and the ask
- * owner: the team that owns the object ('' when Pacto reads none: the server decides, publish). A platform object's
- * owner is team platform (ownerOfKind).
- */
-export type Decision = { mode: 'publish' | 'draft' | 'denied'; who: string; why: string };
-// every block kind but service is team platform's, as the server's draftOwner (pkg/dashboard/block_drafts.go) answers; the
-// dashboard's own words for a few (environment, gate, cluster, golden path, xrd) too. owner.kinds.test.ts reads pkg/block/block.go
-export const PLATFORM_KINDS = ['offering', 'golden-path', 'golden path', 'environment-offering', 'ladder', 'environment', 'gate', 'policy', 'producer', 'cluster', 'cluster-member', 'source', 'catalog', 'settings', 'adapter', 'interface', 'agent-access', 'adoption', 'placement', 'stage', 'xrd'] as const;
-export const ownerOfKind = (kind: string, owner = '') => owner || ((PLATFORM_KINDS as readonly string[]).includes(kind) ? PLATFORM : '');
-export function decideOf(s: Session | null, c: DeliveryCaller | null, owner: string, loaded = true): Decision {
-  if (!owner) return { mode: 'publish', who: '', why: '' };
-  const a = accessOf(s, c, owner, loaded);
-  return { mode: a.may === 'change' ? 'publish' : a.may === 'propose' ? 'draft' : 'denied', who: a.who, why: a.why };
-}
-export const decide = (owner: string): Decision => decideOf(session.data, session.caller, owner, session.loaded);
+// the dashboard's words for what a flow publishes, as the block kind it publishes (words only: who owns a kind is the server's)
+const BLOCK_KIND: Record<string, string> = { 'golden path': 'golden-path', environment: 'ladder', gate: 'policy', cluster: 'cluster-member', xrd: 'offering', canvas: 'service', 'external system': 'service' };
+// ownerOfKind (R11-16, RC02): the team that owns what a change of kind makes, the server's one rule (pkg/dashboard
+// block_drafts.go draftOwner, served as the session's kindOwners): the owner the change names, else the kind's; '' when the
+// session has not answered, which kit/acting answers by its no-owner rule. owner.kinds.test.ts runs it on the fixture
+// TestSessionKindOwners writes from the session and the drafts listing.
+export const ownerOfKind = (kind: string, owner = ''): string => (owner || session.data?.kindOwners?.[BLOCK_KIND[kind] ?? kind] || '').replace(/^team-/, '');
 /** viewOnly: who acts may change nothing anywhere (the shell's one "You have view-only access" line, the to-do counts). */
 export const viewOnlyOf = (s: Session | null, c: DeliveryCaller | null, loaded = true): boolean => accessOf(s, c, '\u0000', loaded).may === 'view';
 export const viewOnly = (): boolean => viewOnlyOf(session.data, session.caller, session.loaded);

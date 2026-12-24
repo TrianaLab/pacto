@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { api } from '../../lib/api.ts';
 import { createBlockFlow, changing, isChanging } from './blockFlow.svelte.ts';
 import { session } from '../../lib/session.svelte.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+// the owner of a kind is the server's (the session's kindOwners, as pkg/dashboard TestSessionKindOwners writes them)
+const kindOwners = (JSON.parse(readFileSync(join(__dirname, '../../../../testdata/kind-owners.json'), 'utf8')) as { kindOwners: Record<string, string> }).kindOwners;
 
 const plan = (d: string) => ({ intentDigest: d, declarations: d, refusals: [] }) as never;
 describe('the block flow (frontend-07)', () => {
@@ -24,7 +28,7 @@ describe('the block flow (frontend-07)', () => {
   });
 
   it('a service started from a golden path is the team\'s new service, never a change to team platform\'s golden path (r13 UC-GP-CREATE)', async () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never; session.loaded = true;
+    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'], kindOwners } as never; session.loaded = true;
     vi.spyOn(api, 'blockPlan').mockResolvedValue(plan('sha256:x'));
     vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue(plan('sha256:p'));
     try {
