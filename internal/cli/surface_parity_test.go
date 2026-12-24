@@ -119,7 +119,7 @@ var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), de
 // it raises the agent's answer cap, which the other surfaces do not have.
 func detailRows() []surfaceRow {
 	var out []surfaceRow
-	for _, tool := range []string{"pacto_fleet_search", "pacto_fleet_get", "pacto_fleet_graph", "pacto_fleet_status",
+	for _, tool := range []string{"pacto_fleet_search", "pacto_fleet_get", "pacto_fleet_graph", "pacto_fleet_status", "pacto_fleet_facts",
 		"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_attention", "pacto_fleet_neighborhood", "pacto_fleet_map", "pacto_fleet_versions", "pacto_fleet_affected", "pacto_fleet_cost",
 		"pacto_fleet_overview", "pacto_fleet_revision_document", "pacto_delivery_caller", "pacto_delivery_inbox", "pacto_delivery_environments",
 		"pacto_delivery_autonomy", "pacto_delivery_published", "pacto_delivery_refusals", "pacto_delivery_trust", "pacto_block_plan",
@@ -196,7 +196,11 @@ func fleetRows() []surfaceRow {
 			"non-compliant", "stale", "undeclared", "unknown", "unowned", "unresolved-deps", "unsatisfied-ranges"),
 		alike("fleet status", "", "", "a coverage run record is a statistic a scheduled CLI job writes; MCP and the dashboard record nothing",
 			"stats-file", "stats-registry"),
+		// the served figures (pkg/facts): one function per key behind all three
+		alike("fleet facts", "pacto_fleet_facts", "GET /api/facts", "", "cluster", "domain", "env", "object", "rows", "team", "window"),
 		[]surfaceRow{
+			{"fleet facts", "pacto_fleet_facts", "GET /api/facts", ""},
+			{"fleet facts --key", "pacto_fleet_facts.keys", "GET /api/facts?keys", "the CLI repeats --key; MCP and the route take the list"},
 			{"fleet status", "pacto_fleet_status", "GET /api/fleet/status", ""},
 			{"fleet overview", "pacto_fleet_overview", "GET /api/fleet/overview", ""},
 			{"fleet providers", "", "GET /api/fleet/providers", "covered by pacto_fleet_status: MCP answers it as pacto_fleet_status.providers (no new tool, map X4)"},
@@ -1717,6 +1721,7 @@ var jsonRuns = map[string][]string{
 	"fleet search":            {},
 	"fleet snapshot":          {},
 	"fleet status":            {},
+	"fleet facts":             {},
 	"fleet versions":          {"payments"},
 	"fleet affected":          {"CVE-2026-0001"},
 	"impact":                  {"does-not-exist", "does-not-exist-either"},

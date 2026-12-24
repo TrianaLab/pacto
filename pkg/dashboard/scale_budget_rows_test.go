@@ -35,6 +35,14 @@ var httpBudgets = []httpBudget{
 	{"me", 50_000, 300, 900, func(scaleKeys) string { return "/api/me" }},
 	{"fleet-overview", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/overview" }},
 	{"fleet-status", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/status" }},
+	// the served figures (pkg/facts): Home's summary, a team page's and the Metrics tiles', each memoized per snapshot
+	{"get-facts", 20_000, 300, 900, func(scaleKeys) string { return "/api/facts?rows=0" }},
+	{"get-facts", 50_000, 300, 900, func(k scaleKeys) string {
+		return "/api/facts?keys=services.error,services.warning,findings.open,security.carriers&rows=12&team=" + url.QueryEscape(k.owner)
+	}},
+	{"get-facts", 50_000, 300, 900, func(scaleKeys) string {
+		return "/api/facts?keys=metric.promotions,metric.leadTime,metric.changeFailures,metric.backups,metric.held&rows=0&window=30d"
+	}},
 	{"fleet-entities", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/entities?kinds=service&limit=50" }},
 	// The name lookup (lib/entityResolve.ts NAME_LOOKUP_LIMIT) the delivery pages send.
 	{"fleet-entities", 1_000_000, 300, 900, func(scaleKeys) string { return "/api/fleet/entities?kinds=service&limit=500" }},
