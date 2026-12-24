@@ -440,3 +440,15 @@ describe('pathWords', () => {
     expect(fieldSplit('the /status endpoint')).toEqual(['the /status endpoint', '']);
   });
 });
+
+// R9-23 (RC56): every change a compare draws names what it changes, for each change type the diff answers
+describe('changeText names what changed', () => {
+  it('names the added entries, the contract format moved to and a description', async () => {
+    const { changeText } = await import('./changes.ts');
+    const c = (x: Record<string, string>) => changeText({ classification: 'NON_BREAKING', ...x } as never);
+    expect(c({ type: 'added', path: 'dependencies', newValue: 'ledger, billing' })).toBe('adds dependencies: ledger, billing');
+    expect(c({ type: 'changed', path: 'pactoVersion', oldValue: '2.4', newValue: '2.6' })).toBe('moves to contract format 2.6 from 2.4');
+    expect(c({ type: 'changed', path: 'schema.description' })).toBe("changes the schema's description");
+    for (const type of ['added', 'removed', 'changed']) expect(c({ type, path: 'service.version' })).not.toMatch(/\bundefined\b| : /);
+  });
+});

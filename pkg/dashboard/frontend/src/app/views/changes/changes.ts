@@ -23,7 +23,7 @@ export const pathWords = (p: string) => {
   // a contract path names its keys in words (flow audit B6): pactoVersion reads "contract format", minScore "min score"
   // (R8-18) a contract key reads as the field it names: service.version is version, schema.properties.backupBucket the
   // field backup bucket, never the raw path
-  if (!m) return endpointWords(p.replace(/^service\./, '').replace(/^(?:schema|core)\.properties\./, 'field ').replace(/\.properties\./g, '.')).replace(/\bpactoVersion\b/g, 'contract format').replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, (k) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase());
+  if (!m) return endpointWords(p.replace(/^service\./, '').replace(/^(?:(schema|core)\.)?(description|title|summary)$/, (_, o: string | undefined, k: string) => `the ${o ? `${o}'s ` : ''}${k}`).replace(/^(?:schema|core)\.properties\./, 'field ').replace(/\.properties\./g, '.')).replace(/\bpactoVersion\b/g, 'contract format').replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, (k) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase());
   const [, path, method, rest] = m;
   const resp = /responses\[(\w+)\]/.exec(rest)?.[1], body = /requestBody/.test(rest);
   const field = [...rest.matchAll(/properties\.([^.[]+)/g)].map((x) => x[1]).join('.');
@@ -32,7 +32,15 @@ export const pathWords = (p: string) => {
 };
 // fieldSplit: path words and the field name they end on, which a page draws as a value (.mono), never as prose
 export const fieldSplit = (s: string): [string, string] => { const m = /^(.*\bfield )(\S+)$/.exec(s); return m ? [m[1], m[2]] : [s, '']; };
-export const changeText = (c: Change) => { const p = pathWords(c.path); return c.type === 'added' ? `adds ${p}` : c.type === 'removed' ? `removes ${p}` : c.oldValue || c.newValue ? `${p} ${c.oldValue || '∅'} → ${c.newValue || '∅'}` : `changes ${p}`; };
+// R9-23 (RC56): a change names what it changes: an added or removed list names its entries when the diff carries them, and
+// the contract format reads as the format it moves to, never "contract format : 2.4 → 2.6"
+export const changeText = (c: Change) => {
+  const p = pathWords(c.path);
+  if (c.path === 'pactoVersion') return `moves to contract format ${c.newValue || 'unknown'}${c.oldValue ? ` from ${c.oldValue}` : ''}`;
+  if (c.type === 'added') return `adds ${p}${c.newValue ? `: ${c.newValue}` : ''}`;
+  if (c.type === 'removed') return `removes ${p}${c.oldValue ? `: ${c.oldValue}` : ''}`;
+  return c.oldValue || c.newValue ? `${p} ${c.oldValue || '∅'} → ${c.newValue || '∅'}` : `changes ${p}`;
+};
 // One line for a set of changes: the first, and how many more.
 export const changesLine = (cs: Change[], total = cs.length) => (cs[0] ? changeText(cs[0]) + (total > 1 ? ` and ${total - 1} more` : '') : '');
 export const isBreaking = (c: Change) => /^(breaking|potential)/i.test(c.classification);
