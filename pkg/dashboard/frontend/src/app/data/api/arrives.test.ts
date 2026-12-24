@@ -249,8 +249,8 @@ describe('the arrives-with routes (M10)', () => {
     const agents = [{ kind: 'agent-access', name: 'reviewers', ref: 'reg/pacto-agent-access:reviewers-1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:reviewer'], tools: ['pacto_block_list', 'pacto_block_plan'], namespaces: ['*'], environments: ['dev'] } }];
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } } }); flushSync();
     document.body.querySelector<HTMLButtonElement>('[data-agedit="reviewers"]')!.click();
-    expect(drafts.read<Record<string, unknown>>('wizard', 'agent')!.value).toEqual({ name: 'reviewers', edit: 'reviewers', mode: 'propose', ids: 'sa:agents:reviewer', envs: ['dev'] });
-    // the address names what is edited and where it returns (#600 M15l P8)
+    // RC46 (R11-07): opening the edit keeps no draft; the address names what is edited and where it returns (#600 M15l P8)
+    expect(drafts.read('wizard', 'agent')).toBeNull();
     expect(location.hash).toBe('#/build/new?goal=agent&step=1&edit=reviewers&back=%23%2Fsettings%2Fagents');
     // the row is a sentence derived from its tools and where it acts (#600 M16 phase 11)
     const row = document.body.querySelector('#set-agents .src-i')!;
@@ -260,10 +260,15 @@ describe('the arrives-with routes (M10)', () => {
     unmount(app);
     document.body.innerHTML = '';
     api.blockPlan.mockResolvedValue({ kind: 'agent-access', name: 'reviewers', declarations: 'identities: []', intentDigest: 'sha256:a', changed: ['tools'], refusals: [] });
-    const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=4'), map: null, clusters: null } });
+    // the form opens on the grant as published, read by the edit its address names
+    api.blockList.mockResolvedValue({ blocks: agents });
+    location.hash = '#/build/new?goal=agent&step=4&edit=reviewers';
+    const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=4&edit=reviewers'), map: null, clusters: null } });
     await vi.waitFor(() => expect(document.body.querySelector('[data-cfchanged]')?.textContent).toBe('Changes tools'));
     expect(api.blockPlan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'agent-access', name: 'reviewers', values: expect.objectContaining({ identities: ['sa:agents:reviewer'], environments: ['dev'] }) }));
     expect(document.body.textContent).toContain('Editing agent access reviewers');
+    // a prefilled form is not a draft: nothing is kept until the person changes something
+    expect(drafts.read('wizard', 'agent')).toBeNull();
     unmount(four);
     // the form asks only what the document carries: no expiry and no role it would never write (P7)
     const two = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=2&edit=reviewers'), map: null, clusters: null } });

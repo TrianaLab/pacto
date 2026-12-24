@@ -56,10 +56,18 @@ const put = <T>(r: DraftRec<T> | null, kind: string, name: string) => { queueMic
 const linkOf = (r: DraftRec<unknown> | null) => (r?.proposal ? { proposal: r.proposal, ...(r.proposedAt ? { proposedAt: r.proposedAt } : {}) } : {});
 // save: an edit. The first edit records the base it was made on; later edits keep it (and what was asked).
 // source: what the draft builds from; a save naming another source than the stored draft's starts a new draft (R9-10)
-export function save<T>(kind: string, name: string, edit: T, base: { rev: string; value?: T | null } = { rev: '' }, target: Target = DRAFT_KINDS[kind]?.(name, edit) ?? { kind, name }, source?: string): DraftRec<T> {
+// blank (RC46, R11-07): what the form holds before any input (a create flow's empty start). A draft is created only by a
+// real input: a first save whose value is its start (blank, else the published value it edits) writes nothing, so opening
+// a wizard, a step's address or an editor prefilled with what is published keeps no draft.
+// twin (RC46, R10-07): a save under another name for the same object and source writes the draft that already holds them,
+// so one object and source is one draft, never two
+export function save<T>(kind: string, name0: string, edit: T, base: { rev: string; value?: T | null } = { rev: '' }, target: Target = DRAFT_KINDS[kind]?.(name0, edit) ?? { kind, name: name0 }, source?: string, blank?: T): DraftRec<T> {
   // R9-06 (RC75): a draft is plain data from the moment it is kept (data/plain.ts), never the page's reactive state
   const value = plain(edit);
+  // the source the draft keeps: a save naming none keeps the stored one's, so the twin is looked for under that source
+  const name = twinOf(kind, name0, target, source ?? read(kind, name0)?.source, value)?.name ?? name0;
   const stored = read<T>(kind, name);
+  if (!stored && revOf(value) === revOf(plain(base.value ?? blank ?? null))) return { kind, name, target, rev: base.rev, base: plain(base.value) ?? null, value, asked: null, at: Date.now() };
   // R9-10 (RC46): a draft is keyed to object, source and base revision: another source is another draft
   const was = stored && (source === undefined || (stored.source ?? '') === source) ? stored : null;
   // R7-09 (RC46): a page still holding what was just sent (a wizard's state, a builder's canvas) saving it again does not
@@ -181,12 +189,25 @@ export const lastSent = (obj: Target): string => sentOf(obj)?.proposal ?? '';
 export function forgetSent(obj: Target): void { const m = sentMap(); if (!m[tk(obj)]) return; delete m[tk(obj)]; try { store()?.setItem(sentKey(), JSON.stringify(m)); } catch { /* storage off */ } }
 // keyOf: a draft's one identity, the object it edits and the published revision it was made on (kind:name@rev). A builder
 // shows a draft only when its key names the builder's own object (mine).
-export const keyOf = (r: Pick<DraftRec<unknown>, 'target' | 'rev'>) => `${r.target.kind}:${r.target.name}@${r.rev}`;
+export const keyOf = (r: Pick<DraftRec<unknown>, 'target' | 'rev' | 'source'>) => `${identityOf(r)}@${r.rev}`;
+// identityOf (RC46): the object a draft edits and the source it builds from: one draft per identity (the revision it was
+// made on moves with a rebase, so it is the key's suffix, never a second draft)
+export const identityOf = (r: Pick<DraftRec<unknown>, 'target' | 'source'>) => `${r.target.kind}:${r.target.name}${r.source ? `#${r.source}` : ''}`;
+// twinOf: the stored draft of kind, under another name, that already edits target from source for the same person (a
+// draft is its author's: another person in this browser keeps their own, cold test 8 C3; an unnamed new object has no
+// identity yet, so it has no twin)
+const byOf = (v: unknown) => String((v as { by?: unknown } | null)?.by ?? '');
+function twinOf(kind: string, name: string, target: Target, source: string | undefined, value: unknown): DraftRec<unknown> | null {
+  if (!target.name) return null;
+  const id = identityOf({ target, source }), by = byOf(value);
+  return all().find((r) => r.kind === kind && r.name !== name && identityOf(r) === id && byOf(r.value) === by) ?? null;
+}
 export const mine = (r: Pick<DraftRec<unknown>, 'target'>, obj: Target) => r.target.kind === obj.kind && r.target.name === obj.name;
 onWritten((op, obj, res) => heard(op, obj, String((res as { id?: string } | null)?.id ?? '')));
 // replace: a draft written whole (its base and ask as well), for a store that edits all three at once (the platform map)
-export function replace<T>(kind: string, name: string, r: { rev: string; value: T; base: T | null; asked: T | null } | null): void {
-  if (!r) return clear(kind, name);
+export function replace<T>(kind: string, name0: string, r: { rev: string; value: T; base: T | null; asked: T | null } | null): void {
+  if (!r) return clear(kind, name0);
+  const name = twinOf(kind, name0, DRAFT_KINDS[kind]?.(name0, r.value) ?? { kind, name: name0 }, read(kind, name0)?.source, r.value)?.name ?? name0;
   const was = read<T>(kind, name);
   put({ kind, name, target: DRAFT_KINDS[kind]?.(name, r.value) ?? was?.target ?? { kind, name }, ...linkOf(was), ...plain(r), at: Date.now() }, kind, name);
 }

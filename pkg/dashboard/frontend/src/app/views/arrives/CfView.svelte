@@ -12,7 +12,7 @@
   import SchemaForm, { plainRefusal, labelOf, inSentence, leaves, limitsSaid, valuesOf, flat, type JsonSchema } from '../../kit/SchemaForm.svelte';
   import { withoutAgentHints } from '../../data/refusal.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
-  import { platformFields, readBlock, isDeclared, type FoundCatalog, readInterfaces, interfaceStart, type Iface, type AdapterChoice, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, cfTabs, cfStepOf, cfIfaces, starterGroups, cfOwnPick, cfChartPick, offerAcceptHref, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/flows/reads.ts';
+  import { platformFields, readBlock, isDeclared, type FoundCatalog, readInterfaces, interfaceStart, type Iface, type AdapterChoice, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfKept, cfNew, cfFound, cfStarters, cfTabs, cfStepOf, cfIfaces, starterGroups, cfOwnPick, cfChartPick, offerAcceptHref, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/flows/reads.ts';
   import { cfCollected, collectedSaid } from './arrives.ts';
   import { planFiles } from '../../data/changeFlow.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
@@ -53,8 +53,13 @@
   // the draft lives in the session, one goal at a time, so a reload or a step back keeps every choice
   // svelte-ignore state_referenced_locally
   let d = $state(cfLoad(goal[0]));
-  $effect(() => { if (d.goal !== k) d = cfLoad(k); });
-  $effect(() => cfSave($state.snapshot(d)));
+  $effect(() => { if (d.goal !== k) { d = cfLoad(k); typed = cfKept(k); } });
+  // RC46 (R11-07): the draft is kept from the person's first input (a typed or changed field, a pick), never on a visit:
+  // what the page sets by itself as it opens (the first tab, a step's address) writes nothing
+  // svelte-ignore state_referenced_locally
+  let typed = $state(cfKept(goal[0]));
+  const input = () => { typed = true; };
+  $effect(() => { const s = $state.snapshot(d); if (typed) cfSave(s); });
   let touched = $state<Record<string, boolean>>({});
   // the steps a Continue was tried on live in the draft, so a reload keeps the errors it showed
   const tried = $derived(d.tried ?? {});
@@ -171,7 +176,7 @@
   // values, environments, name hint) carries over; the draft it replaced is offered back once, with Undo
   function pick(it: CfPick) {
     const r = cfRepick($state.snapshot(d) as typeof d, it, touched.name && !!d.name);
-    d = r.d; flow.reset();
+    d = r.d; flow.reset(); input();
     if (r.was?.pick) { const was = r.was; toast(`Started a new draft from ${it.title}. Your draft from ${was.pick!.title} was replaced.`, { act: ['Undo', () => { d = was; }] }); }
   }
   // a step change (Continue, Back, a step link) starts the new step at its heading: the page at
@@ -274,7 +279,8 @@
      every other flow's crumb is the door it sits behind, with its level -->
 <Crumb parts={k === 'agent' ? [['Settings', '#/settings'], ['Agents', '#/settings/agents'], [label]] : [['Build', '#/build'], [door.t, door.h], [label]]} level={k === 'agent' ? undefined : k === 'offer' ? 'offering' : k === 'golden-path' ? 'golden-path' : 'platform'} /><PageHeader title={label} code={code ?? other?.code ?? null} ask={other?.spec ?? spec} />
 <p class="visually-hidden" aria-live="polite" id="cf-live">{published ? writtenSaid(flow) : `Step ${at} of 4, ${STEPS[at - 1]}`}</p>
-<div class="cf-wrap"><div class="cf cf-form" data-cfstep={published ? 5 : at} data-cfdeclared={taken == null ? undefined : String(taken)}>
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="cf-wrap" oninput={input} onchange={input} onclick={(e) => { if ((e.target as Element).closest('button')) input(); }}><div class="cf cf-form" data-cfstep={published ? 5 : at} data-cfdeclared={taken == null ? undefined : String(taken)}>
 <!-- R5-04 (RC50): once published, the result is ChangeFlow's (step4 below), named from the planned change -->
 {#if published}<h2 id="cf-h" tabindex="-1">Result</h2>{/if}
 {#if !published}

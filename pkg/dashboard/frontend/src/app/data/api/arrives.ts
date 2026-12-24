@@ -113,7 +113,10 @@ export function cfLoad(goal: string): CfDraft {
 // R9-10 (RC46): the create flow's draft is keyed to its source, the start it builds from (run:postgresql): a pick of another
 // source starts a new draft (cfRepick), and the store never carries the old one's ask or proposal onto it
 export const cfSource = (d: Pick<CfDraft, 'pick'>) => (d.pick ? `${d.pick.src}:${d.pick.id}` : '');
-export const cfSave = (d: CfDraft) => { drafts.save('wizard', d.goal, d, undefined, undefined, cfSource(d)); };
+// RC46 (R11-07): the empty start is the draft's blank, so a first save of the form as it opened (a step's address visited,
+// nothing typed) keeps no draft; cfKept says whether one is kept, so a page saves its edits only once the person input one
+export const cfSave = (d: CfDraft) => { drafts.save('wizard', d.goal, d, undefined, undefined, cfSource(d), cfNew(d.goal)); };
+export const cfKept = (goal: string) => !!drafts.read('wizard', goal);
 // cfRepick: the draft once it is picked. The same source keeps every choice; another source is a new draft that keeps only
 // what the person chose apart from the source (the tab they picked in, the owner team): never the old source's adapter,
 // version, values, environments or name hint. was: the draft it replaced, offered back (Undo) when it held choices.

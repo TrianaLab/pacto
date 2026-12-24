@@ -53,7 +53,7 @@ describe('R10-07: drafts keyed to object and source (RC46)', () => {
   it('no draft-creating call site outside data/ keeps a draft without its source (object + source + base)', () => {
     const APP = join(__dirname, '..', '..');
     const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (['data', '__snapshots__', 'testdata'].includes(f) ? [] : walk(p)) : /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []; });
-    const bad = walk(APP).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/\b(?:store|drafts|draftStore)\.save\(([^;\n]*)\)/g)].filter((m) => !/\{ rev: [^}]*\}, [^,]+, [^,]+$/.test(m[1].trim())).map((m) => `${f.slice(APP.length)}: ${m[0].slice(0, 80)}`));
+    const bad = walk(APP).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/\b(?:store|drafts|draftStore)\.save\(([^;\n]*)\)/g)].filter((m) => !/\{ rev: [^}]*\}, [^,]+, [^,]+(, [^,]+)?$/.test(m[1].trim())).map((m) => `${f.slice(APP.length)}: ${m[0].slice(0, 80)}`));
     expect(bad).toEqual([]);
   });
 });

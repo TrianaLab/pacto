@@ -7,7 +7,6 @@
   import { waitsOn } from '../../data/write.ts';
   import { proposedSettings, proposedEdits } from '../../data/flows/proposed.ts';
   import { listOf, restCount, settingMatches, pendingIn, fact, factSaid } from '../../data/facts.registry.ts';
-  import * as drafts from '../../data/draftStore.ts';
   import { may } from '../../kit/acting.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
@@ -192,10 +191,9 @@
   // Let it propose (#600 M16 phase 11): the same edit at the propose level, opened on its review, so publishing it is one click
   // at: the step it opens on (3, Who may connect: a new agent joins the grant of its level, R6-34)
   const editAgent = (g: BlockView, mode = '', at = mode ? 4 : 1) => {
-    const v = g.values ?? {};
-    // the agent access form's draft, in the one draft store (data/draftStore.ts), prefilled with the grant as published
-    drafts.save('wizard', 'agent', { name: g.name, edit: g.name, mode: mode || agentLevelOf(v.tools), ids: idsOf(g).join(', '), envs: Array.isArray(v.environments) ? (v.environments as unknown[]).map(String) : [] }, { rev: '' }, undefined, `edit:${g.name}`);
-    location.hash = cfHref('agent', at, { edit: g.name, back: AGENTS_HREF });
+    // RC46 (R11-07): opening an edit keeps no draft: the form opens on the grant as published (CfOther reads it by the
+    // address's edit and mode), and a draft is kept from the person's first change
+    location.hash = cfHref('agent', at, { edit: g.name, back: AGENTS_HREF, mode });
   };
   const idsOf = (g: BlockView) => (Array.isArray(g.values?.identities) ? (g.values.identities as unknown[]).map(String) : []);
   // #/settings#breakglass lands here as ?open=breakglass: the part it names scrolls into view

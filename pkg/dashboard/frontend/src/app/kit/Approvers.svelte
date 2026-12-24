@@ -12,12 +12,12 @@
   // waitKey (R11-16, RC02): the decision's key in the attention query; the request is said to wait on their Home, and the
   // link offered, only while that query lists it in To decide
   let { teams, me = '', href = '', until = '', waitKey = '' }: { teams: string[]; me?: string; href?: string; until?: string; waitKey?: string } = $props();
+  let people = $state<Approver[] | null>(null);
   let waits = $state(false);
   $effect(() => { const k = waitKey; waits = false; if (!k) return; let live = true; void waitsInToDecide(k).then((w) => { if (live) waits = w; }, () => {}); return () => { live = false; }; });
   // the link is for the others: the reader is never offered a link to send to themselves
   const reader = $derived(session.data?.user ?? '');
   const others = $derived((people ?? []).filter((p) => !reader || (p.id !== reader && p.email !== reader && p.name !== reader)));
-  let people = $state<Approver[] | null>(null);
   $effect(() => { const t = teams, m = me; people = null; let live = true; void approversOf(t, m).then((p) => { if (live) people = p; }); return () => { live = false; }; });
   const link = $derived(href ? new URL(href, location.href).href : '');
 </script>
