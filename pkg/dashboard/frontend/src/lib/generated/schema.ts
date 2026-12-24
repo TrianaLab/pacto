@@ -888,6 +888,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/door": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start from nothing
+         * @description Where you want to run and a monthly budget give the rung, the recipe, the monthly estimate, the risks and one primary action for each way in, the primary first. An unknown cost is a cost: a target whose estimate passes the budget, or is unknown, is left out.
+         */
+        get: operations["door"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fleet/accept": {
         parameters: {
             query?: never;
@@ -2358,6 +2378,16 @@ export interface components {
             /** @description Why it reaches it and what happens to it */
             why: string;
         };
+        "Block.AllowanceUse": {
+            checked: string;
+            /** Format: double */
+            limit: number;
+            metric: string;
+            provider: string;
+            source: string;
+            /** Format: double */
+            used: number;
+        };
         "Block.ClaimPlace": {
             /** @description For a workload offering, the member the environment is placed on; absent for control-plane, or when the placements or the environment are not read */
             cluster?: string;
@@ -2447,6 +2477,13 @@ export interface components {
                 [key: string]: unknown;
             };
             resourceQuota?: components["schemas"]["EnvLimitsResourceQuotaStruct"];
+        };
+        "Block.Estimate": {
+            allowances?: components["schemas"]["Block.AllowanceUse"][] | null;
+            currency: string;
+            /** Format: double */
+            monthly: number;
+            unknown?: string[] | null;
         };
         "Block.FieldDetail": {
             binding?: string;
@@ -5643,6 +5680,22 @@ export interface components {
             path: string;
             title: string;
             truncated?: boolean;
+        };
+        "Door.Answer": {
+            /** Format: double */
+            budget: number;
+            currency: string;
+            doors: components["schemas"]["Door.Door"][] | null;
+            where: string;
+        };
+        "Door.Door": {
+            estimate: components["schemas"]["Block.Estimate"];
+            primary: string;
+            recipe?: string;
+            risks?: string[] | null;
+            /** Format: int64 */
+            rung: number;
+            target?: string;
         };
         DraftRef: {
             /** @description The digest of the draft the plan showed */
@@ -17903,6 +17956,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiffResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    door: {
+        parameters: {
+            query?: {
+                /** @description Where you want to run: laptop, free-cloud or credits; empty answers every one */
+                where?: string;
+                /** @description The monthly budget in USD, 0 or more; 0 when left out */
+                budget?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Door.Answer"][] | null;
                 };
             };
             /** @description Error */

@@ -2,12 +2,19 @@ package app
 
 import (
 	"context"
+	"errors"
+	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/door"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -84,5 +91,101 @@ func TestStarterRecipeReadsTheReleasePack(t *testing.T) {
 	r, err := e.svc.starterRecipe(e.ctx(t))
 	if err != nil || r != (block.Ref{Repo: e.host + "/vendor/catalog/postgresql", Version: "1.0.0", Digest: e.pg}) {
 		t.Fatalf("%+v %v", r, err)
+	}
+}
+
+// TestLaptopPrimaryIsAWorkingInitFrom: the rung 0 primary the door hands a
+// person with nothing names an owner and a --from value init resolves to the
+// starter catalog's golden path at this binary's version, pinned by digest;
+// a folder of that name here is still read as the folder.
+func TestLaptopPrimaryIsAWorkingInitFrom(t *testing.T) {
+	primary := door.Recommend(door.Laptop, 0, door.Currency, nil, time.Now())[0].Primary
+	args := strings.Fields(primary)
+	from := args[slices.Index(args, "--from")+1]
+	if args[1] != "init" || !slices.Contains(args, "--owner") {
+		t.Fatalf("primary %q is no init --from with an owner", primary)
+	}
+	e := newCatEnv(t, false)
+	e.svc.Version = "v5.0.0"
+	e.svc.sys.publishRegistry = func() publish.Registry { return starterHome{e.reg, e.host + "/vendor/starter-catalog"} }
+	src := e.host + "/vendor/catalog/" + from + "@" + e.pg
+	e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "5.0.0", Entries: []catalogpack.Entry{
+		{Name: from, Kind: catalogpack.KindTemplate, Ref: src, Version: "1.2.0"}}}, e.vendor)
+	got, err := e.svc.starterTemplate(e.ctx(t), from)
+	if want := "oci://" + e.host + "/vendor/catalog/" + from + ":1.2.0@" + e.pg; err != nil || got != want {
+		t.Fatalf("--from %s: %q %v, want %q", from, got, err, want)
+	}
+	if got, err := e.svc.starterTemplate(e.ctx(t), "worker-queue"); codeOf(err) != refusal.NotFound {
+		t.Fatalf("a name the starter catalog lacks: %q %v", got, err)
+	}
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir(from, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.svc.starterTemplate(e.ctx(t), from); err != nil || got != from {
+		t.Fatalf("a folder named %s: %q %v", from, got, err)
+	}
+}
+
+// TestStarterEntryDevBuildHintPerFlag: a build with no starter catalog
+// suggests, for each flag, a reference that flag reads; --from reads only
+// oci:// references.
+func TestStarterEntryDevBuildHintPerFlag(t *testing.T) {
+	for flag, want := range map[string]string{
+		"--from":   "--from oci://<repository>:<version>@sha256:...",
+		"--recipe": "--recipe <repository>:<version>@sha256:...",
+	} {
+		_, err := NewService(nil, nil).starterEntry(t.Context(), catalogpack.KindTemplate, "x", flag)
+		var r *refusal.Refusal
+		if !errors.As(err, &r) || r.Code != refusal.ArgumentInvalid || !strings.HasSuffix(r.Message, want) {
+			t.Fatalf("%s: %v, want suffix %q", flag, err, want)
+		}
+	}
+}
+
+// TestBootstrapHintsParseUnderTheirFlag is the class check: every flag this
+// file or a starterEntry caller suggests a reference for has a parser here,
+// the suggested reference (placeholders filled) is read by it as a pinned
+// reference, and no hint spells the shape out by hand.
+func TestBootstrapHintsParseUnderTheirFlag(t *testing.T) {
+	accepts := map[string]func(string) bool{
+		// resolveTemplate reads a golden path from a registry only under oci://.
+		"--from": func(s string) bool {
+			return strings.HasPrefix(s, contract.OCIScheme) && block.ParseRef(s).Digest != ""
+		},
+		// BootstrapRecipe reads the ref with block.ParseRef and refuses no digest.
+		"--recipe": func(s string) bool { return block.ParseRef(s).Digest != "" },
+	}
+	fill := strings.NewReplacer("<repository>", "ghcr.io/o/r", "<version>", "1.0.0", "sha256:...", "sha256:"+strings.Repeat("a", 64))
+	src, err := os.ReadFile("bootstrap.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(src), "<repository>"); n != 2 {
+		t.Fatalf("bootstrap.go spells <repository> %d times outside pinnedRefHint's two returns: route the hint through pinnedRefHint", n)
+	}
+	flags := regexp.MustCompile(`"(--[a-z-]+)"`).FindAllStringSubmatch(string(src), -1)
+	tmpl, err := os.ReadFile("template.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	flags = append(flags, regexp.MustCompile(`starterEntry\([^)]*"(--[a-z-]+)"\)`).FindAllStringSubmatch(string(tmpl), -1)...)
+	seen := map[string]bool{}
+	for _, m := range flags {
+		f := m[1]
+		if seen[f] {
+			continue
+		}
+		seen[f] = true
+		ok, known := accepts[f]
+		if !known {
+			t.Fatalf("%s is suggested but has no parser in this check", f)
+		}
+		if hint := fill.Replace(pinnedRefHint(f)); !ok(hint) {
+			t.Errorf("%s does not read its own hint %q", f, hint)
+		}
+	}
+	if !seen["--from"] || !seen["--recipe"] {
+		t.Fatalf("flags found %v", seen)
 	}
 }

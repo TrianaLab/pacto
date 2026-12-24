@@ -277,13 +277,8 @@ func (p Plan) Render(w io.Writer) {
 		}
 	}
 	if e := p.Estimate; e != nil {
-		pf("\nEstimate: %s %s a month\n", num(e.Monthly), e.Currency)
-		for _, a := range e.Allowances {
-			pf("  %s %s: %s of %s a month (%s, checked %s)\n", a.Provider, a.Metric, num(a.Used), num(a.Limit), a.Source, a.Checked)
-		}
-		for _, u := range e.Unknown {
-			pf("  unknown cost: %s\n", u)
-		}
+		pf("\n")
+		RenderEstimate(w, "", *e)
 	}
 	for _, sec := range []struct {
 		title string
@@ -295,6 +290,19 @@ func (p Plan) Render(w io.Writer) {
 		for _, l := range sec.lines {
 			pf("  %s\n", l)
 		}
+	}
+}
+
+// RenderEstimate writes e as a person reads it, each line after indent:
+// the known monthly total, each allowance's share and every unknown cost.
+func RenderEstimate(w io.Writer, indent string, e block.Estimate) {
+	pf := printer(w)
+	pf("%sEstimate: %s %s a month\n", indent, num(e.Monthly), e.Currency)
+	for _, a := range e.Allowances {
+		pf("%s  %s %s: %s of %s a month (%s, checked %s)\n", indent, a.Provider, a.Metric, num(a.Used), num(a.Limit), a.Source, a.Checked)
+	}
+	for _, u := range e.Unknown {
+		pf("%s  unknown cost: %s\n", indent, u)
 	}
 }
 

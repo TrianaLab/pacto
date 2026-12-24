@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/block"
-	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/door"
 	"github.com/trianalab/pacto/v5/pkg/recipe"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -33,16 +34,11 @@ type bootstrapPlan struct {
 	Given map[string]string `json:"given,omitempty"`
 }
 
-// bootstrapTarget is one target pacto bootstrap lists with no target: a
-// setup file of the recipe and its risks.
-type bootstrapTarget struct {
-	Target string   `json:"target"`
-	Risks  []string `json:"risks,omitempty"`
-}
-
 // bootstrapArgs are the flags of pacto bootstrap.
 type bootstrapArgs struct {
 	plan, apply, ref, output string
+	where                    string
+	budget                   float64
 	from                     int
 	inputs                   []string
 	run                      app.RunTrust
@@ -60,7 +56,11 @@ kube context). The steps come from a signed recipe block in the catalog,
 which runs each provider's own command line tool: Pacto holds no provider
 code.
 
-With no target, lists the recipe's targets and their risks. With a target and
+With no target, answers "I have nothing yet": for each place to run (laptop,
+free-cloud or credits, or the one --where names) under a monthly --budget in
+USD (0 when left out), the rung, the recipe, the monthly estimate, the risks
+and the one command to start with. An unknown cost is a cost, so a target
+whose estimate passes the budget, or is unknown, is left out. With a target and
 --plan, writes the plan (JSON) and runs nothing: an agent stops here. --apply
 prints the plan, verifies the recipe again, and asks "Create these resources?
 [y/N]" at a terminal before it runs a step; with no terminal it is refused
@@ -69,8 +69,11 @@ stops the run, names the steps already done and the --from that resumes it.
 
 Secrets are never inputs: a recipe reads them from the environment when it
 runs.`,
-		Example: `  # Where can Pacto run, and what are the risks of each target?
+		Example: `  # Where can Pacto run for 0 USD a month, and what are the risks?
   pacto bootstrap
+
+  # The ways in on cloud credits, up to 50 USD a month
+  pacto bootstrap --where credits --budget 50
 
   # Plan an installation on a Linux host you already have
   pacto bootstrap generic --input domain=pacto.example.com --plan plan.json
@@ -97,7 +100,7 @@ runs.`,
 			case a.apply != "":
 				return applyBootstrap(cmd, ctx, d, read, a)
 			case target == "":
-				return listBootstrapTargets(cmd, v, read, a)
+				return printDoor(cmd, v, read, a)
 			}
 			p, err := planBootstrap(read, a.ref, target, a.given())
 			if err != nil {
@@ -109,6 +112,8 @@ runs.`,
 	f := cmd.Flags()
 	f.StringVar(&a.plan, "plan", "", "write the plan to this file (JSON) and exit; nothing runs")
 	f.StringVar(&a.apply, "apply", "", "run the plan in this file, once you confirm at a terminal")
+	f.StringVar(&a.where, "where", "", "with no target, where you want to run: laptop, free-cloud or credits (default: each one)")
+	f.Float64Var(&a.budget, "budget", 0, "with no target, the monthly budget in USD the ways in must fit")
 	f.IntVar(&a.from, "from", 1, "with --apply, the step to start from, to resume a run that stopped")
 	f.StringArrayVar(&a.inputs, "input", nil, "a recipe input, as name=value (repeatable)")
 	f.StringVar(&a.ref, "recipe", "", "the recipe block, as <repository>:<version>@sha256:... (default: the starter catalog's "+app.StarterRecipe+" adapter at this version)")
@@ -122,6 +127,14 @@ runs.`,
 
 // check refuses flags that do not go together.
 func (a bootstrapArgs) check(target string) error {
+	if (a.where != "" || a.budget != 0) && (target != "" || a.apply != "") {
+		return refusal.New(refusal.ArgumentInvalid, "--where", "--where and --budget pick a way in: pass them with no target and no --apply")
+	}
+	return a.checkRun(target)
+}
+
+// checkRun refuses plan and apply flags that do not go together.
+func (a bootstrapArgs) checkRun(target string) error {
 	switch {
 	case a.apply != "" && (target != "" || a.plan != "" || len(a.inputs) > 0 || a.ref != ""):
 		return refusal.New(refusal.ArgumentInvalid, "--apply", "--apply runs the plan file as it was written: pass no target, --plan, --input or --recipe beside it")
@@ -166,24 +179,9 @@ func planBootstrap(read func(string) (block.Block, error), ref, target string, g
 	pinned := b.Ref
 	pinned.Digest = ""
 	p.Block, p.Digest = pinned.String(), b.Ref.Digest
-	p.Estimate = targetEstimate(b, target, time.Now())
+	e := door.TargetEstimate(b, target, door.Currency, time.Now())
+	p.Estimate = &e
 	return bootstrapPlan{Plan: p, Given: given}, nil
-}
-
-// bootstrapCurrency is the currency of the solo profile's budget, the one
-// a fresh installation's ceiling is in.
-const bootstrapCurrency = "USD"
-
-// targetEstimate is what the host target creates costs a month, by the
-// recipe's cost.targets: a recipe that prices nothing, or not target, is
-// an unknown cost, never 0.
-func targetEstimate(b block.Block, target string, today time.Time) *block.Estimate {
-	var cost producer.Cost
-	if bind, err := producer.ParseBinding(b.Files[producer.OfferingFile]); err == nil {
-		cost.Classes = bind.Cost.Targets
-	}
-	e := block.EstimateClaims([]block.Claim{{Adapter: b.Name, Class: target, Cost: cost}}, bootstrapCurrency, today)
-	return &e
 }
 
 // writeBootstrapPlan prints the plan, and writes it to --plan when named.
@@ -207,36 +205,39 @@ func writeBootstrapPlan(cmd *cobra.Command, v *viper.Viper, p bootstrapPlan, a b
 	return nil
 }
 
-// listBootstrapTargets prints the recipe's targets and their risks.
-func listBootstrapTargets(cmd *cobra.Command, v *viper.Viper, read func(string) (block.Block, error), a bootstrapArgs) error {
-	b, err := read(a.ref)
+// printDoor prints door.Answers for --where and --budget: the ways in,
+// the primary first, each with its estimate, risks and command.
+func printDoor(cmd *cobra.Command, v *viper.Viper, read func(string) (block.Block, error), a bootstrapArgs) error {
+	answers, err := door.Answers(door.Where(a.where), a.budget, door.Currency, func() ([]block.Block, error) {
+		b, err := read(a.ref)
+		return []block.Block{b}, err
+	}, time.Now())
 	if err != nil {
 		return err
 	}
-	var targets []bootstrapTarget
-	for _, provider := range block.SetupProviders {
-		doc, err := block.Setup(b, provider)
-		if err != nil {
-			continue // the recipe ships no steps for this target
-		}
-		risks, err := recipe.Risks(doc)
-		if err != nil {
-			return err
-		}
-		targets = append(targets, bootstrapTarget{Target: provider, Risks: risks})
-	}
 	if blockJSON(v, a.output) {
-		return printJSON(cmd, targets)
+		return printJSON(cmd, answers)
 	}
-	pf := printer(cmd.OutOrStdout())
-	pf("Targets of %s:\n", b.Ref.String())
-	for _, t := range targets {
-		pf("  %s\n", t.Target)
-		for _, r := range t.Risks {
-			pf("      %s\n", r)
+	w := cmd.OutOrStdout()
+	pf := printer(w)
+	for _, an := range answers {
+		pf("%s, up to %s %s a month:\n", an.Where, strconv.FormatFloat(an.Budget, 'f', -1, 64), an.Currency)
+		if len(an.Doors) == 0 {
+			pf("  no way in fits this budget: raise --budget\n")
 		}
+		for _, d := range an.Doors {
+			pf("  rung %d: %s\n", d.Rung, d.Primary)
+			if d.Recipe != "" {
+				pf("    recipe %s\n", d.Recipe)
+			}
+			recipe.RenderEstimate(w, "    ", d.Estimate)
+			for _, r := range d.Risks {
+				pf("    %s\n", r)
+			}
+		}
+		pf("\n")
 	}
-	pf("\nPlan one with: pacto bootstrap <target> --plan plan.json\n")
+	pf("The first way in under each is the one to start with.\n")
 	return nil
 }
 
@@ -294,4 +295,18 @@ func runShell(ctx context.Context, shell string, out, errOut io.Writer) error {
 	c := exec.CommandContext(ctx, "bash", "-euo", "pipefail", "-c", shell) //nolint:gosec // the step of a signed recipe a person confirmed
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, out, errOut
 	return c.Run()
+}
+
+// doorRecipes reads the recipe pacto bootstrap runs by default, the one
+// the door recommends from on MCP and the dashboard.
+// ponytail: read and verified on every call (the bundle store caches the
+// blob); keep the verified block for the process if the door gets hot.
+func doorRecipes(svc *app.Service, d deps) func(context.Context) ([]block.Block, error) {
+	return func(ctx context.Context) ([]block.Block, error) {
+		b, err := d.bootstrapRecipe(svc, ctx, "")
+		if err != nil {
+			return nil, err
+		}
+		return []block.Block{b}, nil
+	}
 }

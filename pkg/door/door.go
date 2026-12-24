@@ -1,0 +1,135 @@
+// Package door answers "I have nothing yet": where you want to run and a
+// monthly budget give the rung, the recipe, the estimate, the risks and one
+// primary action. The CLI (pacto bootstrap), MCP (pacto_capabilities) and
+// the dashboard API (GET /api/door) all serve this one answer.
+package door
+
+import (
+	"cmp"
+	"slices"
+	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/recipe"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+)
+
+// Where is where a person wants to run.
+type Where string
+
+const (
+	// Laptop runs Pacto from the CLI and CI only: rung 0.
+	Laptop Where = "laptop"
+	// FreeCloud runs an installation on a cloud's free allowance: rung 1.
+	FreeCloud Where = "free-cloud"
+	// Credits runs an installation paid from cloud credits, with rung 2
+	// (graduating to a managed cluster) in reach.
+	Credits Where = "credits"
+)
+
+// Wheres is every Where, in the order a person reads them.
+var Wheres = []Where{Laptop, FreeCloud, Credits}
+
+// Currency is the currency of a fresh installation's budget.
+const Currency = "USD"
+
+// Door is one way in: the rung, the recipe and target it runs, what it costs
+// a month, its risks and the one command that starts it.
+type Door struct {
+	Rung     int            `json:"rung"`             // 0, 1 or 2
+	Target   string         `json:"target,omitempty"` // a setup provider of the recipe; "" for rungs 0 and 2
+	Recipe   string         `json:"recipe,omitempty"` // the recipe's OCI ref with digest; "" for rungs 0 and 2
+	Estimate block.Estimate `json:"estimate"`         // what it costs a month
+	Risks    []string       `json:"risks,omitempty"`  // the recipe's risks for the target
+	Primary  string         `json:"primary"`          // the one command that starts it
+}
+
+// Answer is the doors for one Where under one budget.
+type Answer struct {
+	Where    Where   `json:"where"`
+	Budget   float64 `json:"budget"`
+	Currency string  `json:"currency"`
+	Doors    []Door  `json:"doors"` // the first is the primary
+}
+
+// Recommend is the doors for where under a monthly ceiling in currency, the
+// primary first. Laptop is rung 0; FreeCloud is every rung 1 target of
+// recipes whose estimate is not Over the ceiling; Credits is the same plus
+// rung 2, graduating. No provider is favoured by name: targets order by
+// estimate, then by name. A target whose steps do not read is left out,
+// as a plan would refuse it.
+func Recommend(where Where, monthly float64, currency string, recipes []block.Block, today time.Time) []Door {
+	if where == Laptop {
+		return []Door{{Estimate: block.Estimate{Currency: currency}, Primary: "pacto init my-service --from http-postgres --owner my-team"}}
+	}
+	if where != FreeCloud && where != Credits {
+		return nil
+	}
+	doors := []Door{}
+	for _, b := range recipes {
+		for _, target := range block.SetupProviders {
+			doc, err := block.Setup(b, target)
+			if err != nil {
+				continue
+			}
+			risks, err := recipe.Risks(doc)
+			if err != nil {
+				continue
+			}
+			e := TargetEstimate(b, target, currency, today)
+			if e.Over(monthly) {
+				continue
+			}
+			doors = append(doors, Door{Rung: 1, Target: target, Recipe: b.Ref.String(), Estimate: e, Risks: risks,
+				Primary: "pacto bootstrap " + target + " --plan plan.json"})
+		}
+	}
+	slices.SortStableFunc(doors, func(a, b Door) int {
+		return cmp.Or(cmp.Compare(a.Estimate.Monthly, b.Estimate.Monthly), cmp.Compare(a.Target, b.Target))
+	})
+	if where == Credits {
+		doors = append(doors, Door{Rung: 2, Primary: "pacto export helm -o pacto-installation",
+			Estimate: block.Estimate{Currency: currency, Unknown: []string{"the managed cluster you graduate to: its provider prices it"}}})
+	}
+	return doors
+}
+
+// TargetEstimate is what the host a recipe's target creates costs a month,
+// by the recipe's cost.targets: a recipe that prices nothing, or not
+// target, is an unknown cost, never 0.
+func TargetEstimate(b block.Block, target, currency string, today time.Time) block.Estimate {
+	var cost producer.Cost
+	if bind, err := producer.ParseBinding(b.Files[producer.OfferingFile]); err == nil {
+		cost.Classes = bind.Cost.Targets
+	}
+	return block.EstimateClaims([]block.Claim{{Adapter: b.Name, Class: target, Cost: cost}}, currency, today)
+}
+
+// Answers is Recommend for where ("" is every Where) under a monthly
+// budget. recipes is read only when a Where needs a recipe; a Where it does
+// not know or a negative budget is ArgumentInvalid.
+func Answers(where Where, monthly float64, currency string, recipes func() ([]block.Block, error), today time.Time) ([]Answer, error) {
+	wheres := Wheres
+	if where != "" {
+		if !slices.Contains(Wheres, where) {
+			return nil, refusal.New(refusal.ArgumentInvalid, "where", "where is laptop, free-cloud or credits, not "+string(where))
+		}
+		wheres = []Where{where}
+	}
+	if monthly < 0 {
+		return nil, refusal.New(refusal.ArgumentInvalid, "budget", "a monthly budget is 0 or more")
+	}
+	var bs []block.Block
+	if !slices.Equal(wheres, []Where{Laptop}) {
+		var err error
+		if bs, err = recipes(); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]Answer, 0, len(wheres))
+	for _, w := range wheres {
+		out = append(out, Answer{Where: w, Budget: monthly, Currency: currency, Doors: Recommend(w, monthly, currency, bs, today)})
+	}
+	return out, nil
+}

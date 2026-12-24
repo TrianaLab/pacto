@@ -965,7 +965,11 @@ kube context). The steps come from a signed recipe block in the catalog,
 which runs each provider's own command line tool: Pacto holds no provider
 code.
 
-With no target, lists the recipe's targets and their risks. With a target and
+With no target, answers "I have nothing yet": for each place to run (laptop,
+free-cloud or credits, or the one --where names) under a monthly --budget in
+USD (0 when left out), the rung, the recipe, the monthly estimate, the risks
+and the one command to start with. An unknown cost is a cost, so a target
+whose estimate passes the budget, or is unknown, is left out. With a target and
 --plan, writes the plan (JSON) and runs nothing: an agent stops here. --apply
 prints the plan, verifies the recipe again, and asks "Create these resources?
 [y/N]" at a terminal before it runs a step; with no terminal it is refused
@@ -982,8 +986,11 @@ pacto bootstrap [target] [flags]
 **Examples:**
 
 ```
-  # Where can Pacto run, and what are the risks of each target?
+  # Where can Pacto run for 0 USD a month, and what are the risks?
   pacto bootstrap
+
+  # The ways in on cloud credits, up to 50 USD a month
+  pacto bootstrap --where credits --budget 50
 
   # Plan an installation on a Linux host you already have
   pacto bootstrap generic --input domain=pacto.example.com --plan plan.json
@@ -999,6 +1006,7 @@ pacto bootstrap [target] [flags]
 
 ```
       --apply string             run the plan in this file, once you confirm at a terminal
+      --budget float             with no target, the monthly budget in USD the ways in must fit
       --from int                 with --apply, the step to start from, to resume a run that stopped (default 1)
   -h, --help[=true|false]        help for bootstrap
       --input stringArray        a recipe input, as name=value (repeatable)
@@ -1009,6 +1017,7 @@ pacto bootstrap [target] [flags]
       --trust-key string         a PEM public key or trust config the recipe is signed with, in place of the Pacto release workflow
       --trust-publisher string   a keyless identity the recipe is signed by (default the Pacto release workflow)
       --trusted-root string      Sigstore trusted root JSON the recipe's keyless signature is verified with (default: public-good Sigstore)
+      --where string             with no target, where you want to run: laptop, free-cloud or credits (default: each one)
 ```
 
 ---
@@ -3261,8 +3270,10 @@ it stopped while listing workloads prints the command that resumes with
 --continue. Drafts are only
 written, never published, and a draft that is not valid fails the command.
 
-With --from the service is created from a golden path: an oci:// reference or
-a directory whose contract declares service.template. The path's contract is
+With --from the service is created from a golden path: an oci:// reference,
+a directory whose contract declares service.template, or the name of a
+starter catalog golden path (http-postgres) that names no folder here, read
+from the starter catalog at this version. The path's contract is
 copied with its identity reset: the name, version 0.1.0, --owner (required)
 and --domain, with --values and --set applied over any field and
 service.origin recording the path it came from. A path read from a registry
@@ -3323,7 +3334,7 @@ pacto init [dir...] [flags]
       --domain string                      business domain, such as payments
       --external-catalog string            organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST; a tag is refused (also PACTO_EXTERNAL_CATALOG)
       --fleet strings                      folders of other services' contracts to find the services that use this one
-      --from string                        a golden path to create the service from: an oci:// reference or a directory
+      --from string                        a golden path to create the service from: an oci:// reference, a directory or a starter catalog golden path's name, such as http-postgres
   -h, --help[=true|false]                  help for init
       --insecure-registry[=true|false]     with --delivery: the registry speaks plain HTTP, so the next steps say how the Pacto resource reads its contract over plain HTTP (a local registry only)
       --language string                    with --from: the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists (default: its only one)

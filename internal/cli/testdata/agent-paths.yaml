@@ -49,6 +49,7 @@ delivery-record: {tool: pacto_delivery_record_get}
 delivery-refusals: {tool: pacto_delivery_refusals}
 delivery-trust: {tool: pacto_delivery_trust}
 delivery-undo: {tool: pacto_delivery_undo_plan}
+door: {tool: pacto_capabilities} # its door, on a server that reaches no installation; an agent then only plans with pacto bootstrap <target> --plan
 export-audit: {tool: pacto_fleet_audit}
 fleet-accept: {tool: pacto_block_plan}
 fleet-accept-execute: {tool: pacto_block_publish}

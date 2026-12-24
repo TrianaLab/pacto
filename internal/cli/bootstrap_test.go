@@ -17,6 +17,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/door"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/recipe"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -93,15 +94,35 @@ func tty(answer string) io.Reader { return terminalInput{strings.NewReader(answe
 
 func TestBootstrapWithoutTargetListsTargets(t *testing.T) {
 	e := &bootstrapEnv{}
-	out, err := e.bootstrap(t, strings.NewReader(""))
-	if err != nil || !strings.Contains(out, "generic") || !strings.Contains(out, "oracle") || !strings.Contains(out, "Reclaimed when idle.") ||
-		!strings.Contains(out, "pacto bootstrap <target> --plan plan.json") || len(e.ran) > 0 {
-		t.Fatalf("%v\n%s", err, out)
+	d := e.deps()
+	d.bootstrapRecipe = func(*app.Service, context.Context, string) (block.Block, error) { return pactoK3s(t), nil }
+	run := func(args ...string) (string, error) {
+		root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "dev"}, d)
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(&out)
+		err := Execute(context.Background(), root, append([]string{"bootstrap"}, args...))
+		return out.String(), err
 	}
-	out, err = e.bootstrap(t, strings.NewReader(""), "-o", "json")
-	var targets []bootstrapTarget
-	if err != nil || json.Unmarshal([]byte(out), &targets) != nil || len(targets) != 2 || targets[1].Target != "oracle" || targets[1].Risks[0] != "- Reclaimed when idle." {
+	out, err := run()
+	for _, want := range []string{"laptop", "free-cloud", "credits", "pacto init my-service --from http-postgres --owner my-team", "pacto bootstrap oracle --plan plan.json",
+		"oracle a1-gb-hours: 8760 of 9000 a month", "pacto export helm -o pacto-installation"} {
+		if err != nil || !strings.Contains(out, want) {
+			t.Errorf("%v: no %q in\n%s", err, want, out)
+		}
+	}
+	if strings.Contains(out, "pacto bootstrap hetzner") || len(e.ran) > 0 {
+		t.Fatalf("a target past a 0 USD budget was offered, or a step ran %q\n%s", e.ran, out)
+	}
+	out, err = run("--where", "free-cloud", "--budget", "20", "-o", "json")
+	var answers []door.Answer
+	if err != nil || json.Unmarshal([]byte(out), &answers) != nil || len(answers) != 1 || answers[0].Where != door.FreeCloud || len(answers[0].Doors) != 1 {
 		t.Fatalf("json: %v\n%s", err, out)
+	}
+	for _, args := range [][]string{{"--where", "moon"}, {"--budget", "-1"}, {"generic", "--where", "laptop"}, {"--apply", "p.json", "--budget", "5"}} {
+		if _, err := run(args...); refusalCode(err) != refusal.ArgumentInvalid {
+			t.Errorf("%q: %v", args, err)
+		}
 	}
 }
 
@@ -319,12 +340,11 @@ func TestBootstrapOraclePlanShowsTheEstimate(t *testing.T) {
 func TestBootstrapRefusals(t *testing.T) {
 	e := &bootstrapEnv{broken: true, recipes: map[string]error{"bad": refusal.New(refusal.BlockSignatureUnverified, "bad", "no signature verifies")}}
 	for name, args := range map[string][]string{
-		"no steps for aws":     {"aws"},
-		"a sh fence":           {"hetzner"},
-		"list with a sh fence": {},
-		"list unverified":      {"--recipe", "bad"},
-		"plan dir missing":     {"generic", "--plan", filepath.Join(t.TempDir(), "absent", "plan.json")},
-		"plan file missing":    {"--apply", filepath.Join(t.TempDir(), "absent.json")},
+		"no steps for aws":  {"aws"},
+		"a sh fence":        {"hetzner"},
+		"list unverified":   {"--recipe", "bad"},
+		"plan dir missing":  {"generic", "--plan", filepath.Join(t.TempDir(), "absent", "plan.json")},
+		"plan file missing": {"--apply", filepath.Join(t.TempDir(), "absent.json")},
 	} {
 		if _, err := e.bootstrap(t, tty("y\n"), args...); err == nil {
 			t.Errorf("%s: no error", name)
@@ -343,5 +363,24 @@ func TestRunShellStopsAtTheFirstFailingCommand(t *testing.T) {
 	var out, errOut bytes.Buffer
 	if err := runShell(t.Context(), "echo one; false; echo two", &out, &errOut); err == nil || out.String() != "one\n" {
 		t.Fatalf("%v %q", err, out.String())
+	}
+}
+
+// TestRootHelpStartsFromNothing: bare pacto with no installation found
+// points at pacto bootstrap; with one found it does not.
+func TestRootHelpStartsFromNothing(t *testing.T) {
+	for _, found := range []bool{false, true} {
+		d := defaultDeps()
+		d.installationFound = func() bool { return found }
+		root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "dev"}, d)
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(&out)
+		if err := Execute(context.Background(), root, []string{}); err != nil {
+			t.Fatal(err)
+		}
+		if has := strings.Contains(out.String(), "No installation found. Start from nothing: pacto bootstrap"); has == found {
+			t.Errorf("found %v, the door line shown %v:\n%s", found, has, out.String())
+		}
 	}
 }

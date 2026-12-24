@@ -271,7 +271,7 @@ func buildMCPServer(cmd *cobra.Command, svc *app.Service, version string, args [
 func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []string, d deps) (pactomcp.Modes, error) {
 	transport, _ := cmd.Flags().GetString("transport")
 	fleetMode, _ := cmd.Flags().GetBool("fleet")
-	m := pactomcp.Modes{Transport: transport}
+	m := pactomcp.Modes{Transport: transport, Door: doorRecipes(svc, d)}
 	var err error
 	if fleetMode {
 		if m.Fleet, err = buildFleetMode(cmd, svc, d); err != nil {
