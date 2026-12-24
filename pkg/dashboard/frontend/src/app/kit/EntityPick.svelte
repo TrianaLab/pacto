@@ -31,4 +31,4 @@
 
 <label class="fld" data-entity-fld={kind}><span>{label}</span><input list="{uid}-l" data-entity-pick={kind} {...attrs} bind:value oninput={() => oninput?.()} onblur={() => (touched = true)} {placeholder} {disabled} autocomplete="off" spellcheck="false" aria-invalid={said && !disabled ? 'true' : undefined} aria-describedby="{uid}-e">{#if hint}<small>{hint}</small>{/if}</label>
 <datalist id="{uid}-l">{#each vals ?? [] as v (v)}<option value={v}></option>{/each}</datalist>
-<p class="ferr" id="{uid}-e" hidden={!said || disabled} data-code={said ? 'ArgumentInvalid' : undefined}>{said}{#if said && create}{' '}<Act action={{ owner: PLATFORM, verb: 'create', what: `a new ${ENTITY[kind].noun}` }} href={create[0]}>{create[1]}</Act>{/if}</p>
+<p class="ferr" id="{uid}-e" hidden={!said || disabled} data-code={said ? 'ArgumentInvalid' : undefined}>{said}{#if said && create}{' '}<Act action={{ owner: PLATFORM, verb: 'request', what: `a new ${ENTITY[kind].noun}` }} href={create[0]}>{create[1]}</Act>{/if}</p>
