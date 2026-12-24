@@ -396,16 +396,6 @@ describe('Data sources gap sentence (M16 phase 11)', async () => {
   });
 });
 
-// unified audit round 1, U14 (RC13): one change failure rate over the window; an empty window reads no data, never 0%
-import { changeFailure } from './ops.ts';
-describe('change failure rate', () => {
-  it('sums failed and rolled back promotions over every environment, and says nothing for an empty window', () => {
-    expect(changeFailure([{ failed: { count: 1, of: 10 }, changeFailures: { count: 2, of: 10 } }, { failed: { count: 0, of: 10 }, changeFailures: { count: 1, of: 10 } }])).toEqual({ rate: 15, bad: 3, of: 20 });
-    expect(changeFailure([{ failed: { count: 0, of: 0 }, changeFailures: { count: 2, of: 0 } }]).rate).toBeNull();
-    expect(changeFailure(null).rate).toBeNull();
-  });
-});
-
 // round 3 W04 (RC05): Connect's one validation counts every required field, the conditional Secret reference included
 import { connectRules } from './ops.ts';
 import { validation } from '../../kit/validation.ts';
@@ -423,23 +413,20 @@ it('W04: connectRules names each missing required field', () => {
 
 // round 3 W09 (RC13): one set per figure. Promotions, the change failure rate and time to prod count the window's run
 // records; no promotion reads No data for all of them, never 0 beside "2 of 115" or "No data" beside a chart
-import { deliveredOf } from './ops.ts';
 describe('W09 one set per delivery figure', () => {
   const T = (of: number, bad: number) => ({ environments: [{ environment: 'prod', leadTime: {}, failed: { count: bad, of }, rolledBack: { count: 0, of }, changeFailures: { count: bad, of } }] });
-  it('derives every delivery figure from the same records', () => {
-    expect(deliveredOf(T(115, 2), 13320)).toEqual({ promotions: 115, cfr: { rate: 2, bad: 2, of: 115 }, ttp: 13320 });
-    expect(deliveredOf(T(0, 0), 13320), 'no promotion: no time to prod either').toMatchObject({ promotions: 0, ttp: null });
-  });
+  // the server's answer (data/metrics.ts deliveryOf): the view draws it, it computes nothing
+  const dl = (of: number, bad: number) => ({ promotions: of, leadTime: { p50Seconds: of ? 13320 : null, joined: of }, cfr: { rate: of ? Math.round((100 * bad) / of) : null, bad, of }, envs: ['prod'] });
   it('draws the tiles and the time-to-prod chart from that set, and drills into exactly it', () => {
     let app2: ReturnType<typeof mount> | undefined;
     const st = (of: number, bad: number) => ({ asOf: '2026-11-30T10:00:00Z', buckets: [], services: [], completeness: 'complete', totals: { changes: 0, breakingCaught: { distinct: 0, runs: 0 }, consumersProtected: { count: 0, unknown: 0 }, gates: { clear: 0, blocked: 0, unverified: 0 }, environments: T(of, bad).environments }, leadTimeGroups: [{ key: 'chain-end', leadTime: { p50Seconds: 13320, p90Seconds: 13320 }, buckets: [{ p50Seconds: 13320 }] }] });
-    app2 = mount(ViewMetrics, { target: document.body, props: { stats: st(115, 2) as never, route: at('#/metrics?window=month&svc=pay') } });
+    app2 = mount(ViewMetrics, { target: document.body, props: { stats: st(115, 2) as never, delivered: dl(115, 2), route: at('#/metrics?window=month&svc=pay') } });
     flushSync();
     expect(document.querySelector('[data-promoted]')!.textContent).toBe('115');
-    expect(document.querySelector('#m-cfr a')!.getAttribute('href')).toBe('#/metrics/runs?window=month&metric=changeFailures&svc=pay');
-    expect(document.querySelector('#m-prom a')!.getAttribute('href')).toBe('#/metrics/runs?window=month&metric=promotions&svc=pay');
+    expect(document.querySelector('#m-cfr a')!.getAttribute('href')).toBe('#/metrics/runs?window=month&metric=changeFailures&group=chain-end&svc=pay');
+    expect(document.querySelector('#m-prom a')!.getAttribute('href')).toBe('#/metrics/runs?window=month&metric=promotions&group=chain-end&svc=pay');
     unmount(app2); document.body.innerHTML = '';
-    app2 = mount(ViewMetrics, { target: document.body, props: { stats: st(0, 0) as never, route: at('#/metrics?window=month') } });
+    app2 = mount(ViewMetrics, { target: document.body, props: { stats: st(0, 0) as never, delivered: dl(0, 0), route: at('#/metrics?window=month') } });
     flushSync();
     expect(document.querySelector('#m-ttp .v')!.textContent).toBe('No data in this window');
     expect(document.querySelector('#m-cfr .v')!.textContent).toBe('No data in this window');

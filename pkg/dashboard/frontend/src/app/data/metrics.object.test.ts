@@ -106,3 +106,24 @@ describe('a data box counts its own backups', () => {
     expect(chipsOf({ service: 'orders' }, '30')).toEqual(['last 30 days', 'orders', 'every environment']);
   });
 });
+
+// R11-02 (RC13): a team's Metrics section and the Metrics page Showing that team send the very same delivery reads
+// (group=chain-end, the server's one environment set and denominator), so their figures are one answer; the Go side
+// (examples/demo TestMetricsSurfacesReadOneSelector) runs those reads on the demo and scale fleets and holds them equal.
+describe('the strip and the Metrics page read one delivery selector (R11-02)', () => {
+  beforeEach(() => { resetCore(); api.statsRecords.mockReset().mockResolvedValue({ items: [], total: 0 }); });
+  it('the same queries, with the chain end group, for every delivery metric', async () => {
+    const { deliveryOf, DELIVERY } = await import('./metrics.ts');
+    const svcs = ['payments-api', 'ledger'];
+    await figuresOf({ services: svcs });
+    const strip = api.statsRecords.mock.calls.map(([q]) => q).filter((q) => DELIVERY.includes(q.metric));
+    resetCore(); api.statsRecords.mockClear();
+    await deliveryOf({ services: svcs });
+    const page = api.statsRecords.mock.calls.map(([q]) => q);
+    for (const q of strip) expect(page).toContainEqual(q);
+    expect(strip.every((q) => q.group === 'chain-end')).toBe(true);
+    expect(drillHref('promotions', { services: svcs })).toContain('group=chain-end');
+    expect(drillHref('changes', { services: svcs })).not.toContain('group=');
+    expect(drillHref('promotions', { service: 'payments-api', env: 'prod' })).not.toContain('group=');
+  });
+});

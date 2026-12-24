@@ -44,7 +44,7 @@
   // the same count the figure's tile says (data/metrics.ts)
   const win = $derived(p.get('window') || '90');
   const obj = $derived({ service: p.get('svc') || '', env: p.get('env') || '', services: p.get('svcs')?.split(',').filter(Boolean) ?? null, box: p.get('box') || '' });
-  const chips = $derived([...chipsOf(obj, win, p.get('show') === 'all' || !p.get('show') ? '' : p.get('show')!, p.get('envs') ? p.get('envs')!.split(',') : []), ...(obj.service || obj.services?.length ? [] : ['every service you see'])]);
+  const chips = $derived([...chipsOf(obj, win, p.get('show') === 'all' || !p.get('show') ? '' : p.get('show')!, p.get('envs') ? p.get('envs')!.split(',') : runs?.environments ?? []), ...(obj.service || obj.services?.length ? [] : ['every service you see'])]);
   const header = $derived(runs && METRICS.includes(metric as never) ? recordsHeader(metric as never, total, chips, runs.leadTime) : '');
   const page = $derived(pageParam('rrp', Infinity, p));
   const cols: Col<RunRecord & { _muted?: boolean }>[] = [{ l: 'Run', w: '30%', v: runName }, { l: 'Verdict', w: '15%', v: (r) => (r.gate ? verdict(r) || 'Unknown' : runGateWord(r)) }, { l: 'Outcome', w: '15%', v: (r) => runOutcomeWord(r, metric) }, { l: 'When', w: '20%', v: (r) => localStamp(r.recordedAt) }, { l: 'Consumers', w: '10%', num: true, v: (r) => consumers(r) ?? 'Unknown' }];

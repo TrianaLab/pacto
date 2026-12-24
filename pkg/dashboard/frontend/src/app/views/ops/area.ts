@@ -1,6 +1,7 @@
 // The ops area (#600, phase M9): Metrics with its run records, the Audit log, Data sources and the cluster pages, as the
 // router picks viewMetrics, viewRuns, viewAudit, the Data sources pages and viewCluster. Each page's load reads
 // what it shows before it renders.
+import { deliveryOf } from '../../data/metrics.ts';
 import { readStats, readRuns, readCost, costBy, costWindow, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readEvidence, readClusterInstall, type Metric, type AuditPage, readAuditAbout, type AuditEvent, readTeams, fleetMapRead, scopeQuery } from '../../data/ax/reads.ts';
 import ViewMetrics from './ViewMetrics.svelte';
 import ViewRuns from './ViewRuns.svelte';
@@ -62,7 +63,7 @@ export const pages = [
       const wk = p.get('week');
       const week = wk != null && wk !== '' && Number.isInteger(+wk) ? +wk : undefined;
       if (!statsOn()) return { runs: null, metric, weekLabel: '', unknown };
-      const [runs, stats] = await Promise.all([readRuns({ window, metric, week, page: pageParam('rrp', Infinity, p), service: p.get('svc') || undefined, services: p.get('svcs') || undefined, environment: p.get('env') || undefined, environments: p.get('envs') || undefined, configuration: p.get('box') || undefined }), week != null ? readStats(window) : null]);
+      const [runs, stats] = await Promise.all([readRuns({ window, metric, week, page: pageParam('rrp', Infinity, p), service: p.get('svc') || undefined, services: p.get('svcs') || undefined, environment: p.get('env') || undefined, environments: p.get('envs') || undefined, configuration: p.get('box') || undefined, group: p.get('group') || undefined }), week != null ? readStats(window) : null]);
       return { runs, metric, unknown, weekLabel: week != null && stats?.buckets?.[week] ? bucketLabels(stats.buckets)[week] : '' };
     },
   }),
@@ -85,8 +86,10 @@ export const pages = [
       const figsP = Promise.all([grp('team'), grp('environment'), grp('domain')]).then(([team, environment, domain]) => ({ map: domain ?? team ?? environment, by: { team: team?.groups ?? null, environment: environment?.groups ?? null, domain: domain?.groups ?? null } }));
       if (!statsOn()) return { stats: null, figs: await figsP };
       // every delivery figure counts the run records of this window and scope (round 3 W09: never an Audit log count beside them)
-      const [stats, teams] = await Promise.all([readStats(windowOf(p.get('window')), p.get('svc') || ''), readTeams()]);
-      return { stats, teams: teams ?? [], figs: await figsP };
+      // R11-02 (RC13): the delivery tiles read deliveryOf, the very reads a page's Metrics section makes, in this Showing
+      const w = ['7', '30', '90', 'month'].includes(p.get('window') || '') ? p.get('window')! : '90';
+      const [stats, teams, delivered] = await Promise.all([readStats(windowOf(p.get('window')), p.get('svc') || ''), readTeams(), deliveryOf({ service: p.get('svc') || '', scope: sq }, w)]);
+      return { stats, teams: teams ?? [], figs: await figsP, delivered };
     },
   }),
   page({

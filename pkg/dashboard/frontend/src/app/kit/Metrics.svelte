@@ -23,7 +23,8 @@
   // a group with no services has no records of its own: no section, rather than the whole fleet's figures
   const on = $derived(frame.caps?.stats !== false && (services == null || services.length > 0));
   const read = latest(() => (on ? figuresOf(obj) : null), () => `${service}\n${env}\n${services?.join(',') ?? ''}\n${kind}\n${box}`);
-  const chips = $derived(chipsOf(obj, '90', label));
+  // R11-02 (RC13): the environment chip is the set the server counted the delivery figures over (their chain end)
+  const chips = $derived(chipsOf(obj, '90', label, read.value?.find((f) => f.envs.length)?.envs ?? []));
   const promoted = $derived(read.value?.find((f) => f.metric === 'promotions')?.n);
   const hid = $derived('metm-' + `${service}-${env}-${label}`.replace(/[^A-Za-z0-9_-]+/g, '-'));
 </script>
