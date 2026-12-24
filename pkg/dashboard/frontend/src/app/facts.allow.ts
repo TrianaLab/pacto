@@ -8,7 +8,7 @@ import { ALLOW_FLOWS } from './facts.allow.flows.ts';
 import { ALLOW_AX } from './facts.allow.ax.ts';
 
 export type Lane = 'sources' | 'builder' | 'flows' | 'shell' | 'ax';
-export type Rule = 'raw' | 'perm' | 'draft' | 'tally' | 'count' | 'derive' | 'await' | 'empty' | 'helper';
+export type Rule = 'raw' | 'perm' | 'draft' | 'tally' | 'count' | 'derive' | 'await' | 'empty' | 'helper' | 'auditq';
 // [owner lane, reason, rules].
 export type AllowEntry = [lane: Lane, why: string, rules: Rule[]];
 

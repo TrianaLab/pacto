@@ -56,6 +56,12 @@ export const eventsAbout = (events: readonly AuditEvent[], s: Subject, objs: str
 // whatever the Showing), carrying the way back to the object it was opened from
 export const recordHref = (e: AuditEvent, from: { label: string; href?: string }) => drill(`#/audit?${new URLSearchParams({ focus: e.digest, ...(e.object ? { obj: e.object } : {}), show: 'all' })}`, from);
 
+// objectAuditHref (R9-17, RC33): an object's events in the Audit log, by the exact object (obj=) and, when the page knows
+// the record, its digest (focus=), never a free-text search (q=payments matched 129 events of every object naming it).
+// Every "See in Audit log" link reads this, so a record opens itself and an object opens its own events only.
+export const objectAuditHref = (object: string, o: { digest?: string; env?: string } = {}) =>
+  `#/audit?${new URLSearchParams({ obj: object, ...(o.digest ? { focus: o.digest } : {}), ...(o.env ? { env: o.env } : {}), show: 'all' })}`;
+
 // scopeChip: the one chip a group's log carries (a domain's 33 services are "domain payments", never 33 chips)
 export const scopeChip = (s: Subject, label: string) => (s.group ? `${s.kind} ${label}` : label);
 

@@ -14,6 +14,8 @@
 //            verdict word. A revision's per-environment state is read from data/status.ts, never inferred in a view;
 //   helper   (R10, S0, RC12) calls a raw counting primitive (countOf, countWhere, sumOf) outside data/: a figure comes from a
 //            named fact of the count registry (data/facts.registry.ts) that also answers the rows it heads;
+//   auditq   (R10, R9-17, RC33) links an object's Audit log by a free-text search (withQ('#/audit', { q: name })) instead of
+//            the exact object and digest (data/ax/events.ts objectAuditHref, recordHref);
 //   await    (R6-08, RC60) renders a read's value with a raw {#await} in markup instead of the one read-state component
 //            (kit/Waiting, kit/LoadError, kit/Empty through kit/resource.svelte.ts), so loading never claims a figure.
 // ALLOW names every file that still offends, with its owner lane (the lane that owns its directory, laneOf) and why. A
@@ -87,6 +89,7 @@ export function offends(f: string, s: string): Rule[] {
   const viaAlias = aliases.some((n) => new RegExp(String.raw`(?:plural\(\s*|(?<![=$\w.])\{\s*|\$\{\s*)${n}\s*[}),]`).test(c));
   if (typedFromModels(c) && (filtered || keyed || (f.endsWith('.svelte') && (shown || named || viaHelper || viaAlias)))) out.push('count');
   if (/\b(?:countOf|countWhere|sumOf)\(/.test(c)) out.push('helper');
+  if (/withQ\(\s*'#\/audit'\s*,\s*\{\s*q:\s*[\w.?]+\s*\}\s*\)/.test(c)) out.push('auditq');
   // (R7-05, M3) a state inferred from a state: a condition on a model's status, phase, state, verdict, outcome or result
   // word, a switch over one, an includes() over state words, two model states compared, or a ternary on a model's mode
   // (R10, S0) widened: a model's state word read for its truth in a condition ({#if x.status}, if (x.phase &&)) infers a
@@ -237,6 +240,10 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)',
     expect(offends('views/x/A.svelte', M + '{#if r.status}<b>Ready</b>{/if}'), 'a state word read for its truth').toContain('derive');
     expect(offends('views/x/a.ts', M + 'if (op.phase && go) run();'), 'a phase in a condition').toContain('derive');
     expect(offends('views/x/A.svelte', M + '{#if r.statusText}<b></b>{/if}'), 'another field').not.toContain('derive');
+    // (R10, R9-17) auditq: an object's Audit log linked by free text, never by the exact object
+    expect(offends('views/x/A.svelte', "<a href={withQ('#/audit', { q: svc })}>See in Audit log</a>"), 'a free-text audit link').toContain('auditq');
+    expect(offends('views/x/A.svelte', "<a href={objectAuditHref(svc, { digest: d })}>See in Audit log</a>"), 'the exact-object link').not.toContain('auditq');
+    expect(offends('views/x/A.svelte', "<a href={withQ('#/audit', { q: res.digest, focus: res.digest })}>x</a>"), 'a record by its digest').not.toContain('auditq');
     // await: a raw read in markup, outside the read-state components
     expect(offends('views/x/A.svelte', '{#await readX() then v}{v.n}{/await}')).toContain('await');
     expect(offends('kit/Waiting.svelte', '{#await p}{/await}')).not.toContain('await');
