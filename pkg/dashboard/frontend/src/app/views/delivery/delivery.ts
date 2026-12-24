@@ -4,16 +4,13 @@ import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts
 import { withQ, localStamp, envHref } from '../../kit/kit.ts';
 import { pathOf } from '../../ui.svelte.ts';
 import { toYaml, type DlvModel } from '../../data/delivery.ts';
+import { verifiedOn } from '../../data/ax/figures.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { Occupancy, overlapArea, type Rect } from '../../../lib/collide.ts';
 
 // passed: per environment, the changes History lists as verified into it on the map's day
 export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean; passed?: Record<string, number> };
-export const passedOn = (h: { env: string; outcome: string; at: string }[], asOf: string): Record<string, number> => {
-  const day = localStamp(asOf).slice(0, 10); const out: Record<string, number> = {};
-  for (const e of h) if (e.outcome === 'verified' && e.at.slice(0, 10) === day) out[e.env] = (out[e.env] || 0) + 1;
-  return out;
-};
+export const passedOn = (h: { env: string; outcome: string; at: string }[], asOf: string): Record<string, number> => verifiedOn(h, localStamp(asOf).slice(0, 10));
 
 // a target's glyph by its state
 export const ENV_G: Record<string, [string, string]> = { current: ['ok', '✓'], rolling: ['run', '→'], held: ['warn', '▲'], unknown: ['unknown', '?'], running: ['run', '→'], passed: ['ok', '✓'], expired: ['warn', '▲'] };

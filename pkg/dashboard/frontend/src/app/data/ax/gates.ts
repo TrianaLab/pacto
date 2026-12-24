@@ -19,3 +19,18 @@ export function stepChecks(into: readonly StepGate[], wait: StepWait | null | un
 
 // waitOf: the hold on a candidate of svc into env among the To do's waits, the first that names both
 export const waitOf = (waits: readonly StepWait[] | null | undefined, svc: string, env: string): StepWait | null => (waits ?? []).find((w) => w.svc === svc && w.env === env) ?? null;
+
+// heldBy: what one gate type holds now over every step it guards (the services it keeps waiting, as each ladder's held
+// counts say), 'unknown' when one of its verdicts there is unknown. The gate dialog, the drawing's gate label and the
+// Delivery strip read this one count (R8-03, RC10).
+type LadderGates = { gates: Record<string, readonly { type: string; state?: string }[]>; held?: Record<string, number> | null };
+export function heldBy(ladders: readonly LadderGates[], type: string): number | 'unknown' {
+  let n = 0;
+  for (const l of ladders) for (const [sg, gs] of Object.entries(l.gates)) {
+    const x = gs.find((y) => y.type === type);
+    if (!x) continue;
+    if (x.state === 'unknown') return 'unknown';
+    if (x.state === 'holding') n += l.held?.[sg] ?? 0;
+  }
+  return n;
+}

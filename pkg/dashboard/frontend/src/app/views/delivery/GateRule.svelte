@@ -26,6 +26,6 @@
   {:else if r.t === 'policy'}<label class="fld"><span>Policy bundle</span><input bind:value={r.bundle} autocomplete="off" spellcheck="false"><small>An oci:// address pinned by its digest</small></label>
   {:else if r.t === 'progressive'}<label class="fld"><span>Waves, in percent</span><input bind:value={r.waves} autocomplete="off"><small>Rising, ending at 100, such as 10,50,100</small></label><label class="fld"><span>Wait between waves (optional)</span><input bind:value={r.wait} autocomplete="off" spellcheck="false"><small>Such as 10m</small></label><label class="fld"><span>Error budget that must remain, percent (optional)</span><input type="number" bind:value={r.budget}></label>
   {:else if r.t === 'external'}<label class="fld"><span>Who signs the verdict</span><input bind:value={r.prov} autocomplete="off" spellcheck="false"><small>A provider of Settings, such as security-scan</small></label>
-  {:else}<p class="more">Nothing to set: it runs on every promotion through this step.</p>{/if}
+  {:else}<p class="more">This gate takes no setting: it runs on every promotion through this step.</p>{/if}
   {#if bad}<p class="more" role="status" data-grule-need={id}>{bad}</p>{/if}
 </div>

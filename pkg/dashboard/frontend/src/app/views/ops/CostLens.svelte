@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { sumOf, listSaid } from '../../data/ax/figures.ts';
+  import { sumOf, listSaid, costSourceRead } from '../../data/ax/figures.ts';
   import { COST_BY, costBy, type Cost, keyName } from '../../data/ax/reads.ts';
   // costLens(): who spends what, one group per currency, from the OpenCost sources (fleet-cost). Pacto never
   // converts or adds two currencies, and a figure no source reports is Unknown, never 0. The window is the address's (7,
@@ -17,7 +17,7 @@
   let { cost, route }: { cost: Cost | null; route: Route } = $props();
   const own = $derived((void route, showTeams()));
   const by = $derived(costBy(route.query.get('by'), scope.teams.length)[0]);
-  const read = $derived((cost?.sources ?? []).filter((s) => s.status === 'available' || s.asOf));
+  const read = $derived((cost?.sources ?? []).filter(costSourceRead));
   const curs = $derived([...new Set((cost?.sources ?? []).flatMap((s) => s.currencies ?? []))]);
   const win = $derived([...new Set([cost?.window, ...read.map((s) => s.window)].map((w) => (w || '').replace(/^(\d+)d$/, (_, n) => (n === '1' ? 'day' : `${n} days`))).filter(Boolean))].join(' and ') || 'window the sources report');
   const asOf = $derived(asOfText(cost?.meta?.asOf));
