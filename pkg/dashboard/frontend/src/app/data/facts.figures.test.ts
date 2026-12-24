@@ -6,7 +6,9 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { FIGURE_DEBT } from './facts.figures.debt.ts';
+import { execFileSync } from 'node:child_process';
+import { FIGURE_DEBT, FIGURE_DEBT_BY_LANE } from './facts.figures.debt.ts';
+import { LANES, laneOf } from '../facts.allow.ts';
 
 const APP = join(__dirname, '..');
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (['__snapshots__', 'testdata'].includes(f) ? [] : files(p)) : f.endsWith('.svelte') ? [p] : []; });
@@ -25,6 +27,14 @@ export function keyless(src: string): number {
   return n;
 }
 
+// a lane's debt sum at a ref; null when the ref has no split debt file yet
+function debtAt(ref: string, l: string): number | null {
+  try {
+    const s = execFileSync('git', ['show', `${ref}:pkg/dashboard/frontend/src/app/data/facts.figures.debt.${l}.ts`], { cwd: __dirname, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return [...s.matchAll(/^ {2}'[^']+': (\d+),/gm)].reduce((n, m) => n + Number(m[1]), 0);
+  } catch { return null; }
+}
+
 describe('every figure surface names its registry fact (R10 S0 d)', () => {
   const counts = Object.fromEntries(files(APP).map((f) => [relative(APP, f), keyless(readFileSync(f, 'utf8'))] as const).filter(([, n]) => n > 0));
   it('no component draws more keyless figures than its debt', () => {
@@ -32,6 +42,21 @@ describe('every figure surface names its registry fact (R10 S0 d)', () => {
   });
   it('the debt only shrinks: lower an entry once its file draws fewer', () => {
     expect(Object.entries(FIGURE_DEBT).filter(([f, n]) => (counts[f] ?? 0) < n).map(([f, n]) => `${f}: debt ${n}, now ${counts[f] ?? 0}`)).toEqual([]);
+  });
+  // the per-lane ratchet (round 11 S0/S2): each entry sits in its owner lane's file, and a lane's sum never grows past the
+  // committed cap (facts.figures.debt.count) nor past origin/main's once it carries the split
+  it('every entry sits in its owner lane\'s file, once', () => {
+    for (const l of LANES) for (const f of Object.keys(FIGURE_DEBT_BY_LANE[l])) expect(laneOf(f), `${f} sits in facts.figures.debt.${l}.ts`).toBe(l);
+    expect(Object.keys(FIGURE_DEBT).length).toBe(LANES.reduce((n, l) => n + Object.keys(FIGURE_DEBT_BY_LANE[l]).length, 0));
+  });
+  it('the ratchet: no lane\'s figure debt grows (facts.figures.debt.count, and origin/main once it carries the split)', () => {
+    const cap = JSON.parse(readFileSync(join(__dirname, 'facts.figures.debt.count'), 'utf8')) as Record<string, number>;
+    const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
+    for (const l of LANES) {
+      expect(sum(FIGURE_DEBT_BY_LANE[l]), `lane ${l}: adding debt fails, key the figure instead`).toBeLessThanOrEqual(cap[l] ?? 0);
+      const main = debtAt('origin/main', l);
+      if (main !== null) expect(sum(FIGURE_DEBT_BY_LANE[l]), `lane ${l}: more debt than origin/main`).toBeLessThanOrEqual(main);
+    }
   });
   it('the detector catches each class (seeded cases)', () => {
     expect(keyless('<h2 class="h4">Clusters <span class="more">{plural(n, \'cluster\')}</span></h2>')).toBe(1);

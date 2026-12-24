@@ -25,7 +25,7 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { ALLOW_BY_LANE, type AllowEntry, type Lane, type Rule } from './facts.allow.ts';
+import { ALLOW_BY_LANE, LANES, laneOf, type AllowEntry, type Lane, type Rule } from './facts.allow.ts';
 
 const APP = __dirname;
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === '__snapshots__' || f === 'testdata' ? [] : files(p)) : /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []; });
@@ -104,28 +104,10 @@ export function offends(f: string, s: string): Rule[] {
   return out;
 }
 
-// The lane that owns a file (unified audit round 10 split, S0). sources: the facts lane (this file's owner, the count
-// registry's figure and record parts: Fig, Num, Metrics, Spark, Waffle, Treemap, the pagers, Timeline and the Audit parts),
-// views/ops/** but the connect forms, and the cluster page; flows: the connect and add-cluster forms, offerings, the
-// delivery decision, environment create, the external page and the flow parts of kit/; ax: views/delivery, views/changes,
-// the target and contract pages and the agent prompts; builder: views/arrives (the builder, Build and the Build pages),
-// iso/ and the pending drafts strip; shell: every other file (the frame, palette, Home, entity pages, map, kit/).
-// A lane adds new selectors only under data/<lane>/; data/ itself is outside this check.
+// laneOf and LANES live in facts.allow.ts (the lane ownership of the round 11 split), so facts.figures.test.ts reads the
+// same rule without importing this test.
+export { laneOf, LANES } from './facts.allow.ts';
 export type { Lane };
-export const LANES: readonly Lane[] = ['sources', 'shell', 'builder', 'flows', 'ax'];
-const SOURCES_KIT = /^kit\/(Fig|Num|Metrics|homeFigs|Spark|Waffle|Treemap|PagedList|Pager|CursorPager|Timeline|TimelineFilters|AuditSection|AudRow|ChainOne)\./;
-const FLOWS_OPS = /^views\/ops\/(ViewAddCluster|ViewConnect|SrcSetup)\./;
-const FLOWS_ONE = new Set(['views/delivery/DlvDecision.svelte', 'views/delivery/EnvCreate.svelte', 'views/entity/ViewExternal.svelte', 'kit/validation.ts']);
-const FLOWS_KIT = /^kit\/(ChangeFlow|Declare|FixFlow|SetupPanel|propose|declareFlow)\./;
-const AX_ONE = new Set(['views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts', 'kit/LogView.svelte']);
-export function laneOf(f: string): Lane {
-  if (FLOWS_OPS.test(f)) return 'flows';
-  if (SOURCES_KIT.test(f) || f.startsWith('views/ops/') || f === 'views/entity/ViewCluster.svelte') return 'sources';
-  if (FLOWS_ONE.has(f) || f.startsWith('views/offerings/') || FLOWS_KIT.test(f)) return 'flows';
-  if (AX_ONE.has(f) || f.startsWith('views/delivery/') || f.startsWith('views/changes/')) return 'ax';
-  if (f.startsWith('views/arrives/') || f.startsWith('iso/') || f === 'kit/PendingDrafts.svelte') return 'builder';
-  return 'shell';
-}
 
 // the union of the per-lane files (facts.allow.<lane>.ts); a file named by two lanes fails below
 export const ALLOW: Record<string, AllowEntry> = Object.assign({}, ...LANES.map((l) => ALLOW_BY_LANE[l]));
@@ -248,11 +230,17 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)',
     expect(offends('views/x/A.svelte', '{#await readX() then v}{v.n}{/await}')).toContain('await');
     expect(offends('kit/Waiting.svelte', '{#await p}{/await}')).not.toContain('await');
   });
-  it('laneOf names the lane of each directory (round 10 split)', () => {
-    expect(['kit/Fig.svelte', 'kit/Num.svelte', 'kit/Metrics.svelte', 'kit/homeFigs.ts', 'kit/Spark.svelte', 'kit/Waffle.svelte', 'kit/Treemap.svelte', 'kit/PagedList.svelte', 'kit/Pager.svelte', 'kit/CursorPager.svelte', 'kit/Timeline.svelte', 'kit/TimelineFilters.svelte', 'kit/AuditSection.svelte', 'kit/AudRow.svelte', 'kit/ChainOne.svelte', 'views/ops/ViewAudit.svelte', 'views/ops/SrcHub.svelte', 'views/ops/ops.ts', 'views/ops/ViewRuns.svelte', 'views/entity/ViewCluster.svelte'].map(laneOf)).toEqual(Array(20).fill('sources'));
-    expect(['main.ts', 'Frame.svelte', 'Root.svelte', 'kit/acting.ts', 'kit/Empty.svelte', 'views/home/ViewHome.svelte', 'views/entity/ViewService.svelte', 'views/entity/ViewDataBox.svelte', 'PageHeader.svelte', 'map/FleetMap.svelte', 'map/focus.svelte.ts'].map(laneOf)).toEqual(Array(11).fill('shell'));
-    expect(['views/changes/ViewChanges.svelte', 'views/delivery/ViewStage.svelte', 'views/delivery/DlvHistoryView.svelte', 'views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts', 'kit/LogView.svelte'].map(laneOf)).toEqual(Array(7).fill('ax'));
-    expect(['views/offerings/ViewOffering.svelte', 'views/ops/ViewAddCluster.svelte', 'views/ops/ViewConnect.svelte', 'views/ops/SrcSetup.svelte', 'views/delivery/DlvDecision.svelte', 'views/delivery/EnvCreate.svelte', 'views/entity/ViewExternal.svelte', 'kit/validation.ts', 'kit/ChangeFlow.svelte'].map(laneOf)).toEqual(Array(9).fill('flows'));
-    expect(['views/arrives/ServiceBuilder.svelte', 'views/arrives/BuildPath.svelte', 'views/arrives/ViewVuln.svelte', 'iso/scenes.ts', 'kit/PendingDrafts.svelte'].map(laneOf)).toEqual(Array(5).fill('builder'));
+  it('laneOf names the lane of each directory (round 11 split)', () => {
+    const want: Record<Lane, string[]> = {
+      sources: ['kit/Fig.svelte', 'kit/Num.svelte', 'kit/Metrics.svelte', 'kit/homeFigs.ts', 'kit/Spark.svelte', 'kit/Waffle.svelte', 'kit/Treemap.svelte', 'kit/PagedList.svelte', 'kit/Pager.svelte', 'kit/CursorPager.svelte', 'kit/Legend.svelte', 'views/ops/ViewMetrics.svelte', 'views/ops/SrcHub.svelte', 'views/ops/SrcRepos.svelte', 'views/ops/ops.ts', 'views/ops/area.ts', 'views/ops/ViewRuns.svelte', 'views/ops/CostLens.svelte', 'views/entity/ViewCluster.svelte'],
+      flows: ['kit/Timeline.svelte', 'kit/TimelineFilters.svelte', 'kit/AuditSection.svelte', 'kit/AudRow.svelte', 'kit/ChainOne.svelte', 'kit/ActionConfirm.svelte', 'kit/agentEntry.svelte.ts', 'kit/agentGuard.ts', 'AgentsDialog.svelte', 'views/ops/ViewAudit.svelte', 'views/ops/AudCard.svelte', 'views/ops/AudChain.svelte', 'views/ops/AudSaved.svelte', 'views/ops/AudStrip.svelte', 'views/offerings/ViewOffering.svelte', 'views/ops/ViewAddCluster.svelte', 'views/ops/ViewConnect.svelte', 'views/ops/SrcSetup.svelte', 'views/delivery/DlvDecision.svelte', 'views/delivery/EnvCreate.svelte', 'views/entity/ViewExternal.svelte', 'kit/validation.ts', 'kit/ChangeFlow.svelte'],
+      ax: ['kit/human.ts', 'kit/vocab.ts', 'kit/words.ts', 'kit/labels.ts', 'kit/Term.svelte', 'kit/GlossTip.svelte', 'kit/LearnMore.svelte', 'GlossaryDialog.svelte', 'AgentPrompt.svelte', 'views/changes/ViewChanges.svelte', 'views/delivery/ViewStage.svelte', 'views/delivery/DlvHistoryView.svelte', 'views/entity/ViewTarget.svelte', 'views/entity/ViewContract.svelte', 'kit/prompts.ts', 'kit/LogView.svelte'],
+      builder: ['kit/keep.ts', 'kit/doors.ts', 'kit/BuildLevel.svelte', 'views/arrives/ServiceBuilder.svelte', 'views/arrives/BuildPath.svelte', 'views/arrives/ViewVuln.svelte', 'iso/scenes.ts', 'kit/PendingDrafts.svelte'],
+      shell: ['main.ts', 'Frame.svelte', 'Root.svelte', 'kit/acting.ts', 'kit/Empty.svelte', 'views/home/ViewHome.svelte', 'views/entity/ViewService.svelte', 'views/entity/ViewDataBox.svelte', 'views/entity/ViewPerson.svelte', 'PageHeader.svelte', 'map/FleetMap.svelte', 'map/focus.svelte.ts'],
+    };
+    for (const l of LANES) expect(want[l].filter((f) => laneOf(f) !== l), l).toEqual([]);
+    // every named file exists, so a rename cannot leave the rule pointing at nothing
+    const src = new Set(all.map(([f]) => f));
+    expect(Object.values(want).flat().filter((f) => !src.has(f))).toEqual([]);
   });
 });

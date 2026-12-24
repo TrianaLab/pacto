@@ -506,6 +506,27 @@ func TestEveryViewIsOnARoute(t *testing.T) {
 	}
 }
 
+// TestFactsRatchetsAlwaysRun: the facts ratchets (facts.allow.count and each lane's figure debt) read the sources from
+// disk, so `vitest related` never selects them; ci-ui runs them on every pass and ci-dashboard aggregates into required.
+func TestFactsRatchetsAlwaysRun(t *testing.T) {
+	mk, err := os.ReadFile(filepath.Join(root, "ci.mk"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"FACTS_RATCHETS = src/app/facts.arch.test.ts src/app/data/facts.figures.test.ts", "$(VITEST_RUN) && npx vitest run $(FACTS_RATCHETS)"} {
+		if !strings.Contains(string(mk), want) {
+			t.Errorf("ci.mk lost %q", want)
+		}
+	}
+	wf, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(wf), "- run: make ci-dashboard") || !strings.Contains(string(wf), "      - ci-dashboard\n") {
+		t.Error("ci-dashboard no longer runs make ci-dashboard inside the required aggregate")
+	}
+}
+
 // TestDeclarativeScenariosAreSelected: every ci.mk kind target that runs the
 // declarative runner (SCENARIO_RUN) is selected by a change to the runner,
 // by a change to its own scenario file and by a change to its profile, in a
