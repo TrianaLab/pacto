@@ -20,6 +20,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -44,6 +45,7 @@ type Plan struct {
 	Provider  string            `json:"provider"`
 	Inputs    map[string]string `json:"inputs"`
 	Steps     []Step            `json:"steps"`
+	Estimate  *block.Estimate   `json:"estimate,omitempty"` // what the target costs a month, nil when the caller priced nothing
 	Risks     []string          `json:"risks,omitempty"`
 	Readiness []string          `json:"readiness,omitempty"`
 }
@@ -274,6 +276,15 @@ func (p Plan) Render(w io.Writer) {
 			}
 		}
 	}
+	if e := p.Estimate; e != nil {
+		pf("\nEstimate: %s %s a month\n", num(e.Monthly), e.Currency)
+		for _, a := range e.Allowances {
+			pf("  %s %s: %s of %s a month (%s, checked %s)\n", a.Provider, a.Metric, num(a.Used), num(a.Limit), a.Source, a.Checked)
+		}
+		for _, u := range e.Unknown {
+			pf("  unknown cost: %s\n", u)
+		}
+	}
 	for _, sec := range []struct {
 		title string
 		lines []string
@@ -286,6 +297,8 @@ func (p Plan) Render(w io.Writer) {
 		}
 	}
 }
+
+func num(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
 
 // printer writes formatted text to w. A failed write to the person's
 // terminal has no one left to tell, so it is dropped.

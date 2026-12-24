@@ -108,3 +108,11 @@ func TestOverIsTrueWithUnknownEvenAtZeroMonthly(t *testing.T) {
 		t.Fatal("nothing claimed is within a 0 ceiling")
 	}
 }
+
+func TestPriceCheckedOverAYearAgoIsUnknown(t *testing.T) {
+	stale := producer.Cost{Classes: map[string]producer.ClassPrice{"small": {Monthly: 5, Currency: "USD", Source: "https://x.test/pricing", Checked: "2025-12-19"}}}
+	e := EstimateClaims([]Claim{{Adapter: "vm", Class: "small", Cost: stale}}, "USD", budgetToday)
+	if e.Monthly != 0 || len(e.Unknown) != 1 || !strings.Contains(e.Unknown[0], "https://x.test/pricing") {
+		t.Fatalf("estimate = %+v, want the stale price unknown with its source", e)
+	}
+}

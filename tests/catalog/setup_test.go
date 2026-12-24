@@ -32,7 +32,7 @@ func TestStarterSetupDocsPresent(t *testing.T) {
 	producers := map[string]string{"secrets-store-openbao": "external-secrets", "secrets-store-aws-secrets-manager": "external-secrets",
 		"secrets-store-azure-key-vault": "external-secrets", "secrets-store-gcp-secret-manager": "external-secrets",
 		"agent-sandbox-gvisor": "agent-sandbox-controller", "agent-sandbox-kata": "agent-sandbox-controller",
-		"cache-valkey": "flux", "observability-otel-collector": "opentelemetry-operator", "backup-velero": "velero", "pacto-helm": "flux",
+		"cache-valkey": "flux", "observability-otel-collector": "opentelemetry-operator", "backup-velero": "velero", "pacto-helm": "flux", "pacto-k3s": "host",
 		"model-kserve": "ai-gateway", "model-envoy-ai-gateway": "ai-gateway",
 		"postgresql-cloudnativepg": "cloudnativepg", "postgresql-aws-rds": "aws-account", "bucket-cloudflare-r2": "cloudflare-account"}
 	seen := map[string]bool{}

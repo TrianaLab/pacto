@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pacto installation on k3s",
+  "description": "The k3s extensions: the inputs pacto bootstrap fills into the setup steps (--input name=value). A secret is never an input: the steps read it from the environment variable of its name when they run. The Composition reads none of them.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "domain": {
+      "type": "string",
+      "description": "The host name people reach the dashboard at, in a Cloudflare zone you own, such as pacto.example.com.",
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$",
+      "maxLength": 253,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "region": {
+      "type": "string",
+      "description": "Where the host runs: the Oracle Cloud home region with A1 capacity (such as eu-frankfurt-1) or the Hetzner location (such as hel1).",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 32,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "compartment": {
+      "type": "string",
+      "description": "The Oracle Cloud compartment the host and its network land in, by OCID (the tenancy OCID for the root compartment).",
+      "pattern": "^ocid1\\.(compartment|tenancy)\\.[a-z0-9]+\\.[a-z0-9-]*\\.[a-z0-9]+$",
+      "maxLength": 255,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "sshPublicKey": {
+      "type": "string",
+      "description": "The OpenSSH public key the host takes for its default user, such as the content of ~/.ssh/id_ed25519.pub.",
+      "pattern": "^ssh-(ed25519|rsa) [A-Za-z0-9+/=]+( [A-Za-z0-9._@-]+)?$",
+      "maxLength": 1024,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "tunnelToken": {
+      "type": "string",
+      "writeOnly": true,
+      "description": "The token of the Cloudflare tunnel that routes the domain to the dashboard, read from the environment variable tunnelToken.",
+      "maxLength": 4096,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "backupS3Endpoint": {
+      "type": "string",
+      "description": "The S3 endpoint of the off-host bucket the nightly backup writes to, such as a Cloudflare R2 account endpoint.",
+      "pattern": "^https://[a-z0-9]([-.a-z0-9]*[a-z0-9])?(:[0-9]{1,5})?$",
+      "maxLength": 255,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "backupBucket": {
+      "type": "string",
+      "description": "The bucket the nightly backup writes to.",
+      "pattern": "^[a-z0-9][-.a-z0-9]{1,61}[a-z0-9]$",
+      "maxLength": 63,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "backupAccessKeyID": {
+      "type": "string",
+      "writeOnly": true,
+      "description": "The access key id that writes to the backup bucket, read from the environment variable backupAccessKeyID.",
+      "maxLength": 128,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
+    "backupSecretAccessKey": {
+      "type": "string",
+      "writeOnly": true,
+      "description": "The secret access key that writes to the backup bucket, read from the environment variable backupSecretAccessKey.",
+      "maxLength": 128,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    }
+  }
+}

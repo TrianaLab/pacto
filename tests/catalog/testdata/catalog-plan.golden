@@ -39,6 +39,7 @@ copy package crossplane/pacto-helm:1.0.0
 copy package crossplane/gateway-gateway-api:1.0.0
 copy package crossplane/grpc-route-gateway-api:1.0.0
 copy package crossplane/bucket-cloudflare-r2:1.0.0
+copy package crossplane/pacto-k3s:1.0.0
 copy interface interfaces/postgresql:1.1.0
 copy interface interfaces/vcluster:1.0.0
 copy interface interfaces/model:1.0.0
@@ -80,6 +81,7 @@ rewrite adapter adapters/pacto/helm:1.0.0
 rewrite adapter adapters/gateway/gateway-api:1.0.0
 rewrite adapter adapters/grpc-route/gateway-api:1.0.0
 rewrite adapter adapters/bucket/cloudflare-r2:1.0.0
+rewrite adapter adapters/pacto/k3s:1.0.0
 rewrite offering postgresql:1.2.0
 rewrite offering bucket:2.1.0
 rewrite offering queue:2.1.0
@@ -143,3 +145,4 @@ Configuration pacto-helm crossplane/pacto-helm
 Configuration gateway-gateway-api crossplane/gateway-gateway-api
 Configuration grpc-route-gateway-api crossplane/grpc-route-gateway-api
 Configuration bucket-cloudflare-r2 crossplane/bucket-cloudflare-r2
+Configuration pacto-k3s crossplane/pacto-k3s

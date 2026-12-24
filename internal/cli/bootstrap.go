@@ -10,12 +10,14 @@ import (
 	"os/exec"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/recipe"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -164,7 +166,24 @@ func planBootstrap(read func(string) (block.Block, error), ref, target string, g
 	pinned := b.Ref
 	pinned.Digest = ""
 	p.Block, p.Digest = pinned.String(), b.Ref.Digest
+	p.Estimate = targetEstimate(b, target, time.Now())
 	return bootstrapPlan{Plan: p, Given: given}, nil
+}
+
+// bootstrapCurrency is the currency of the solo profile's budget, the one
+// a fresh installation's ceiling is in.
+const bootstrapCurrency = "USD"
+
+// targetEstimate is what the host target creates costs a month, by the
+// recipe's cost.targets: a recipe that prices nothing, or not target, is
+// an unknown cost, never 0.
+func targetEstimate(b block.Block, target string, today time.Time) *block.Estimate {
+	var cost producer.Cost
+	if bind, err := producer.ParseBinding(b.Files[producer.OfferingFile]); err == nil {
+		cost.Classes = bind.Cost.Targets
+	}
+	e := block.EstimateClaims([]block.Claim{{Adapter: b.Name, Class: target, Cost: cost}}, bootstrapCurrency, today)
+	return &e
 }
 
 // writeBootstrapPlan prints the plan, and writes it to --plan when named.

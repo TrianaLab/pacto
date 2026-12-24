@@ -134,3 +134,29 @@ func TestCostMappingEdges(t *testing.T) {
 		t.Fatalf("too many classes: %v", r)
 	}
 }
+
+// TestCostTargetsPriceARecipePerTarget: a recipe prices each bootstrap
+// target under cost.targets, with the price's own source and date, which
+// a non-https source or an undated checked refuses.
+func TestCostTargetsPriceARecipePerTarget(t *testing.T) {
+	const targets = "classes: {default: k3s}\ncost:\n  targets:\n    hetzner: {monthly: 16.99, currency: EUR, source: \"https://www.hetzner.com/cloud/\", checked: \"2026-12-20\"}\n"
+	b := binding(t, targets)
+	p := b.Cost.Targets["hetzner"]
+	if p.Monthly != 16.99 || p.Source != "https://www.hetzner.com/cloud/" || p.Checked != "2026-12-20" || len(b.Cost.Classes) != 0 {
+		t.Fatalf("%+v", b.Cost)
+	}
+	if got := roundTrip(t, b); !reflect.DeepEqual(got.Cost.Targets, b.Cost.Targets) {
+		t.Fatalf("%+v", got.Cost)
+	}
+	refusedAt(t, strings.Replace(targets, "https://", "http://", 1), "cost.targets.hetzner.source")
+	refusedAt(t, strings.Replace(targets, `"2026-12-20"`, `"today"`, 1), "cost.targets.hetzner.checked")
+	refusedAt(t, strings.Replace(targets, "16.99", "-1", 1), "cost.targets.hetzner.monthly")
+	refusedAt(t, strings.Replace(targets, "hetzner:", "Hetzner Cloud:", 1), "cost.targets.Hetzner Cloud")
+	many := Cost{Targets: map[string]ClassPrice{}}
+	for i := range maxBindingEntries + 1 {
+		many.Targets["t"+string(rune('a'+i%26))+string(rune('a'+i/26))] = ClassPrice{Currency: "USD"}
+	}
+	if r, ok := refusal.As(many.valid(nil)); !ok || r.Code != refusal.ContractInvalid || r.Path != "cost.targets" {
+		t.Fatalf("too many targets: %v", r)
+	}
+}

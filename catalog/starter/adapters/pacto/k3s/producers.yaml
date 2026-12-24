@@ -1,0 +1,35 @@
+# How the k3s adapter implements the pacto interface: the package that
+# installs its Composition, the interface's composite kind it writes, the
+# Composition every provision picks (the interface has no class, so
+# default) and what it composes. Core fields land at spec.<field>.
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/pacto-k3s:1.0.0
+target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PactoInstallation}
+classes:
+  default: pacto-k3s
+creates:
+  - {group: "", kind: ConfigMap}
+  - {group: source.toolkit.fluxcd.io, kind: OCIRepository}
+  - {group: helm.toolkit.fluxcd.io, kind: HelmRelease}
+# What the host each bootstrap target creates costs a month, read on
+# 2026-12-20. oracle: one VM.Standard.A1.Flex with 2 OCPUs and 12 GB runs
+# 730 hours a month on 12 GB, 8,760 of the 9,000 A1 GB-hours Always Free
+# gives a month. hetzner: one CPX22 in HEL1, billed in EUR, so a USD budget
+# counts it as an unknown cost. generic runs on a host you already have,
+# which no page prices: an unknown cost.
+cost:
+  targets:
+    oracle:
+      monthly: 0
+      currency: USD
+      allowance:
+        provider: oracle
+        metric: a1-gb-hours
+        limit: 9000
+        uses: 8760
+        source: https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm
+        checked: "2026-12-20"
+    hetzner:
+      monthly: 16.99
+      currency: EUR
+      source: https://www.hetzner.com/cloud/regular-performance/
+      checked: "2026-12-20"
