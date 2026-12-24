@@ -19,3 +19,11 @@ it('a side of 7 drawn with 23 more unsent reads +24 more beside six', () => {
   expect(more.map((n) => n.name)).toEqual(['+24 more']);
   expect(s.nodes.filter((n) => n.name.startsWith('svc-'))).toHaveLength(6);
 });
+
+// R11-36: a plate's short line cut to fit says so with an ellipsis
+import { klOf } from '../../iso/scenes.ts';
+it('a cut plate line ends with an ellipsis; a short one is whole', () => {
+  expect(klOf('exception · never safe to deploy before the vendor patch lands')).toMatch(/…$/);
+  expect(klOf('exception · never safe to deploy before the vendor patch lands').length).toBeLessThanOrEqual(30);
+  expect(klOf('team payments')).toBe('team payments');
+});

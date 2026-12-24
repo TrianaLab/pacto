@@ -7,6 +7,7 @@
   // so a chip the Build map can change is never disabled here (#600 M15p). cat: the host's catalog, else read here.
   import { edAvail, edDiff, edLoad, edSave, edFrom, availIn, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import { catalogWithFacts, type Catalog } from '../../data/builder/reads.ts';
+  import { andList } from '../../kit/kit.ts';
   // picked: the environments the draft makes it available in, by name, so the page that collects it (the create flow) says
   // them in its summary and its review, with where they are kept (R5-03, RC64)
   // edits (R7-09, RC46): a host that sends the availability in its own Review (the create flow) binds it: the edits stay in
@@ -33,5 +34,6 @@
 {:else}<ul class="pe-chips" aria-label="Where {name} is available">{#each map.rungs as r (r.id)}{@const h = have(r.id, r.name)}{@const on = !!h?.includes(name)}<li class="pe-chip"><button type="button" class="apv" data-avail-on="{r.id}" aria-pressed={on} disabled={!h} title={h ? undefined : `Which offerings ${r.name} has is unknown: adding one would drop the ones Pacto could not see`} onclick={() => toggle(r.id, r.name, !on)}>{on ? '✓ ' : ''}{r.name}</button></li>{:else}<li class="more">The platform map has no environment yet.</li>{/each}</ul>
   <!-- R8-16: the reason a chip cannot be changed sits beside the chips, never in a hover tooltip alone -->
   {@const unknown = map.rungs.filter((r) => !have(r.id, r.name)).map((r) => r.name)}{#if unknown.length}<p class="more" data-avail-why>{unknown.join(', ')}: which offerings {unknown.length === 1 ? 'it has' : 'they have'} is unknown, so {unknown.length === 1 ? 'it' : 'they'} cannot be changed here (adding one would drop the ones Pacto could not see). A person on team platform lists {unknown.length === 1 ? 'its' : 'their'} offerings in the platform map first.</p>{/if}
-  {#if own}<p class="more">{drafted ? 'Published with it, in this Review.' : 'Pick the environments where teams can use it.'}</p>
+  <!-- R11-36: the line says what the picks do, in words, never a bare "Published with it" -->
+  {#if own}<p class="more" data-avail-said>{edits && Object.keys(edits).length && picked.length ? `Teams can use ${name} in ${andList(picked)} once this Review is published.` : 'Pick the environments where teams can use it.'}</p>
   {:else}<p class="more">{drafted ? 'In your platform map draft.' : 'Pick the environments where teams can use it.'} <a href="#/build/path" data-avail-review="1">Review and publish the platform map</a></p>{/if}{/if}
