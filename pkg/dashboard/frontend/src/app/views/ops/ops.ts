@@ -4,6 +4,7 @@ import type { components } from '../../../lib/generated/schema';
 import { removal, type DelItem } from '../../kit/del.ts';
 import { SOURCE_MCP } from '../../kit/vocab.ts';
 import { localStamp } from '../../kit/kit.ts';
+import { bucketAgo } from '../../../lib/format.ts';
 import { showTeams } from '../../kit/scope.ts';
 
 export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/ax/reads.ts';
@@ -14,19 +15,14 @@ type Bucket = components['schemas']['StatsBucket'];
 export function bucketLabels(B: Bucket[]): string[] {
   const n = B.length;
   const weekly = B.some((b) => b.days >= 7);
-  return B.map((_, i) => (weekly ? (i === n - 1 ? 'This week' : `${n - 1 - i}w ago`) : i === n - 1 ? 'Today' : `${n - 1 - i}d ago`));
+  return B.map((_, i) => bucketAgo(n - 1 - i, weekly));
 }
 
 // Seconds as hours, one decimal under ten.
 export { hoursOf as hours } from '../../data/metrics.ts';
 
-// ago(): how long since an ISO time, in the largest whole unit.
-export function ago(iso?: string, now = Date.now()): string {
-  if (!iso) return 'never';
-  const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
-  // ago(): minutes, then hours (and days beyond)
-  return s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`;
-}
+// ago(): how long since an ISO time, from the one duration formatter (lib/format.ts)
+export { agoText as ago } from '../../../lib/format.ts';
 
 // The change failure rate, the delivered figures and the bucket unit live in the one metric registry (data/metrics.ts)
 export { changeFailure, deliveredOf, rateSaid, bucketUnit, type Delivered } from '../../data/metrics.ts';

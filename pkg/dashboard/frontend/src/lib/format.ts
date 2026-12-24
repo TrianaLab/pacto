@@ -78,3 +78,18 @@ export const actorWord = (who: string): string => who
 export const zoneName = (at = new Date()): string => {
   try { return new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(at).find((x) => x.type === 'timeZoneName')?.value ?? 'UTC'; } catch { return 'UTC'; }
 };
+
+// ── durations (R10-34, RC34): every hour count, age and bucket age a page shows is written here (kit/kit.ts durText reads Go
+// durations and seconds in units), so "168h" beside "7 days" or "3.4 h" beside "3.7 hours" cannot happen ──
+/** Seconds as hours, one decimal under ten (every lead time rounds this way). */
+export const hoursOf = (s: number): number => { const h = s / 3600; return h < 10 ? Math.round(h * 10) / 10 : Math.round(h); };
+/** Seconds as an hour figure in words ("3.7 h"). */
+export const hoursText = (s: number): string => `${hoursOf(s)} h`;
+/** How long since an ISO time, in the largest whole unit ("12 min ago", "3 h ago", "2 d ago"); "never" with none. */
+export function agoText(iso?: string, now = Date.now()): string {
+  if (!iso) return 'never';
+  const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
+  return s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`;
+}
+/** A chart bucket's age, newest last: weeks for weekly buckets, days for daily ones. */
+export const bucketAgo = (back: number, weekly: boolean): string => (weekly ? (back === 0 ? 'This week' : `${back}w ago`) : back === 0 ? 'Today' : `${back}d ago`);

@@ -45,6 +45,20 @@ describe('the one draft store (M4)', () => {
     expect(drafts.read(kind, name), 'a publish of its target clears it').toBeNull();
   });
 
+  // R10-34 (RC34): every draft kind keeps the time it was started through later edits, so "Started" and "Kept since" never
+  // move with an edit
+  it.each(Object.keys(drafts.DRAFT_KINDS))('%s: the start time never moves with a later edit', (kind) => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-24T13:01:00Z') });
+    try {
+      drafts.save<V>(kind, 'started', { items: ['a'] } as V, { rev: 'r1', value: { items: [] } as V });
+      const first = drafts.startedAt(drafts.read(kind, 'started')!);
+      vi.setSystemTime(Date.parse('2026-12-24T13:03:00Z'));
+      drafts.save<V>(kind, 'started', { items: ['a', 'b'] } as V);
+      const r = drafts.read(kind, 'started')!;
+      expect(drafts.startedAt(r)).toBe(first);
+      expect(r.at).toBeGreaterThan(first);
+    } finally { vi.useRealTimers(); }
+  });
   it('a draft over a newer published base is re-based keeping every edit, or refused when it cannot be', () => {
     drafts.save<V>('platform-map', 'platform', { items: ['a', 'b'] }, { rev: 'r1', value: { items: ['a'] } });
     const keep = (from: V, d: V, to: V): V => ({ items: [...new Set([...to.items, ...d.items.filter((x) => !from.items.includes(x))])] });

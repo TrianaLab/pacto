@@ -8,6 +8,7 @@ import { api } from '../../lib/api.ts';
 import { cached } from './core.ts';
 import { fmt, plural } from '../kit/kit.ts';
 import { gateWords } from './verdict.ts';
+import { hoursOf, hoursText } from '../../lib/format.ts';
 import type { Metric, Window } from './api/ops.ts';
 
 export type MetricDef = { name: string; unit: string; many?: string; duration?: boolean };
@@ -107,7 +108,7 @@ export type LeadFigure = { p50Seconds?: number | null; joined?: number } | null 
 export function recordsHeader(m: NonNullable<Metric>, total: number, chips: string[], lead?: LeadFigure) {
   if (!METRIC[m].duration) return `${total} ${figureLabel(m, total)}, ${chips.join(', ')}`;
   const n = lead?.joined ?? 0;
-  return `${lead?.p50Seconds == null ? 'Unknown' : `${hoursOf(lead.p50Seconds)} h`} ${metricLabel(m, true)} over ${plural(n, 'promotion')}, ${chips.join(', ')}`;
+  return `${lead?.p50Seconds == null ? 'Unknown' : hoursText(lead.p50Seconds)} ${metricLabel(m, true)} over ${plural(n, 'promotion')}, ${chips.join(', ')}`;
 }
 
 // leadGroupEnvs (R9-02, RC13, fact metric.leadTime): the environments a lead-time group pools (the chain end, or every
@@ -117,8 +118,8 @@ export function leadGroupEnvs(envs: readonly { environment: string; chainEnd?: b
   return (key === 'chain-end' ? all.filter((e) => e.chainEnd) : all).map((e) => e.environment);
 }
 // hours as every lead time rounds them: one decimal under 10
-export const hoursOf = (s: number) => { const h = s / 3600; return h < 10 ? Math.round(h * 10) / 10 : Math.round(h); };
-export const figureShown = (m: NonNullable<Metric>, n: number | null) => (n == null ? 'Unknown' : METRIC[m].duration ? `${hoursOf(n)} h` : fmt(n));
+export { hoursOf };
+export const figureShown = (m: NonNullable<Metric>, n: number | null) => (n == null ? 'Unknown' : METRIC[m].duration ? hoursText(n) : fmt(n));
 
 // A run record as its row reads it (R6-06, R7-03): an operation reads the gates the promoter recorded on it (the approval
 // among them), so a promote that passed Approval says so; a rollback or a restart runs no gate, said as such; a promote
@@ -142,7 +143,7 @@ export function runOutcomeWord(r: Run, metric = '') {
   return o;
 }
 // the value a drill row adds to its figure (R7-03): behind lead time, the promotion's own lead time
-export const runValueWord = (row: { leadSeconds?: number | null }, m: string) => (m === 'leadTime' && row.leadSeconds != null ? `lead time ${hoursOf(row.leadSeconds)} h` : '');
+export const runValueWord = (row: { leadSeconds?: number | null }, m: string) => (m === 'leadTime' && row.leadSeconds != null ? `lead time ${hoursText(row.leadSeconds)}` : '');
 export function runAuditHref(r: Run) {
   const t = r.recordedAt ? Date.parse(r.recordedAt) : NaN;
   const q = new URLSearchParams({ obj: r.service || '', show: 'all' });

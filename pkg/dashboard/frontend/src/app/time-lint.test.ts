@@ -40,6 +40,16 @@ describe('one clock and one duration formatter (W38, RC34)', () => {
     }
     expect(bad).toEqual([]);
   });
+  // R10-34 (RC34): an hour count, an age or a bucket age is written by the one duration formatter (lib/format.ts hoursText,
+  // agoText, bucketAgo; kit/kit.ts durText), never by a template beside a unit (`${n} h`, `${n}d ago`). HAND_DURATIONS is
+  // what each file still writes when the rule landed, and it only shrinks (geo.ts draws an SVG path, data/api/ops.ts sends
+  // a window as data).
+  it('no source writes a duration by hand outside the formatters (the list only shrinks)', () => {
+    const HAND_DURATIONS: Record<string, number> = { 'app/views/arrives/ServiceBuilder.svelte': 6, 'app/iso/geo.ts': 1, 'app/data/api/ops.ts': 1 };
+    const now = Object.fromEntries(all.filter(([f]) => !FORMATTERS.has(f)).map(([f, s]) => [f, (s.replace(/^\s*\/\/.*$/gm, '').match(/\$\{[^}]*\} ?(?:h|d|min)\b(?![a-z])/g) ?? []).length] as const).filter(([, n]) => n > 0));
+    expect(Object.entries(now).filter(([f, n]) => n > (HAND_DURATIONS[f] ?? 0)).map(([f, n]) => `${f}: ${n}: write it with hoursText, agoText or durText`)).toEqual([]);
+    expect(Object.entries(HAND_DURATIONS).filter(([f, n]) => (now[f] ?? 0) < n).map(([f, n]) => `${f}: listed ${n}, now ${now[f] ?? 0}: lower it`)).toEqual([]);
+  });
   // R6-33 (RC34): a date, a time or a zone is formatted only in the formatters; reading the reader's zone id to send it as
   // data (resolvedOptions().timeZone) is no formatting
   it('no source formats a date, a time or a zone through Intl outside the formatters', () => {

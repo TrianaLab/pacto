@@ -70,7 +70,7 @@ const localTitle = (r: Rec) => (r.kind === 'canvas' ? (!isNew(r) ? `Your changes
 // on Build, an agent access on Settings
 const asDraft = (r: Rec) => (isNew(r) ? { kind: 'service', name: nameOf(r), origin: 'new' } : { kind: r.target.kind, name: r.target.name });
 const listable = (r: Rec, me: string) => !!EDIT_AT[r.kind] && theirs(r, me) && (!!r.target?.name || r.kind === 'wizard');
-const toLocal = (r: Rec): LocalDraft => ({ key: `${r.kind}:${r.name}`, title: localTitle(r), href: EDIT_AT[r.kind](r), at: r.at });
+const toLocal = (r: Rec): LocalDraft => ({ key: `${r.kind}:${r.name}`, title: localTitle(r), href: EDIT_AT[r.kind](r), at: store.startedAt(r) });
 const allLocal = (me: string): LocalDraft[] => store.all().filter((r) => listable(r, me)).sort((a, b) => b.at - a.at).map(toLocal);
 export function localAt(w: Where, me = session.data?.user ?? ''): LocalDraft[] {
   return store.all().filter((r) => listable(r, me) && listsOn(asDraft(r), w)).sort((a, b) => b.at - a.at).map(toLocal);
