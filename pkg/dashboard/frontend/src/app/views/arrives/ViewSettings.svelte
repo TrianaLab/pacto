@@ -1,6 +1,7 @@
 <script lang="ts">
   import { docsAt } from '../../kit/docs.ts';
   import { figAttrs } from '../../data/figures.ts';
+  import { keyWords, valueSaid } from '../../data/deltaWords.ts';
   import { writtenSaid, waitsFor } from '../../data/changeFlow.ts';
   import { waitsOn } from '../../data/write.ts';
   import { listOf, restCount, settingMatches, pendingIn, fact, factSaid } from '../../data/facts.registry.ts';
@@ -82,6 +83,9 @@
   const rest = $derived(restOf(D.schema));
   const restN = $derived(restCount(rest));
   const item = (f: Field): SetItem => ({ key: f.key, label: f.key, help: f.help });
+  // R10-06 (RC64): a setting's change in words: its label (never the raw key) and its values by valueSaid (never JSON)
+  const keyLabel = (k: string) => SETI.find((it) => it.key === k)?.label ?? keyWords(k);
+  const said = (v: unknown) => (v && typeof v === 'object' ? valueSaid(v) : show(v));
   const shownItems = $derived(SETI.filter((it) => !D.schema || fields.has(it.key)));
   const SRC = 'Where the current value comes from';
   // R9-38 (RC81): a setting with no value says what applies instead (its default), never an empty box
@@ -214,8 +218,8 @@
 {#if (!D.write && !proposing) || q.get('view') === 'reader'}<p class="callout warn" data-view-only>View only: you can read every setting and its code. {!D.write ? 'Changing them happens on a local dashboard, or with the command under Ask an agent.' : ''}{#if D.write}{' '}<a href={withQ(here, { view: '' })}>Back to the platform-admin view</a>{/if}</p>{/if}
 {#if (pending.length || setFlow.published.length) && !setViewer}
   <section class="card set-pend" id="set-pend" aria-labelledby="sp-h"><h2 id="sp-h" {...figAttrs('settings.changed')}>{setFlow.published.length ? 'Settings change' : `${factSaid(fact('settings.changed', pending))} changed`}</h2>{#if personKeys.length}<p class="more">Includes a sensitive setting: a second person approves it before it takes effect.</p>{/if}
-    <ChangeFlow flow={setFlow} kind="settings" name="pacto" home="#/settings" sentences={pending.map(([k, was, now]) => ({ text: `${k}: ${show(was)} → ${show(now)}`, remove: () => unset(k) }))} notes={setNotes} done={`The settings are published: the operator reconciles them.`}>
-      {#snippet edit()}<ul class="rows">{#each pending as [k, was, now] (k)}<li><span class="t1"><span class="mono">{k}</span>: {show(was)} → <b>{show(now)}</b></span></li>{/each}</ul><div class="actions"><button type="button" class="btn" data-setdiscard="1" onclick={discard}>Discard the change</button><AgentPrompt spec={applyPrompt} /></div>{/snippet}
+    <ChangeFlow flow={setFlow} kind="settings" name="pacto" home="#/settings" sentences={pending.map(([k, was, now]) => ({ text: `${keyLabel(k)}: ${said(was)} → ${said(now)}`, remove: () => unset(k) }))} notes={setNotes} done={`The settings are published: the operator reconciles them.`}>
+      {#snippet edit()}<ul class="rows">{#each pending as [k, was, now] (k)}<li><span class="t1">{keyLabel(k)}: {said(was)} → <b>{said(now)}</b></span></li>{/each}</ul><div class="actions"><button type="button" class="btn" data-setdiscard="1" onclick={discard}>Discard the change</button><AgentPrompt spec={applyPrompt} /></div>{/snippet}
     </ChangeFlow>
     <AgentLine tools={['pacto_block_plan', 'pacto_block_publish']} note="the same diff and impact; sensitive changes need a person" /></section>
 {/if}

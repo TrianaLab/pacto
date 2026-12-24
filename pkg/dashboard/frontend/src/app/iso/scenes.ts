@@ -12,6 +12,8 @@ import { breaks } from '../data/builder/states.ts';
 import { stageState, stageWaits, stageWaitsOn, knownTone } from '../data/status.ts';
 import { checkCount, changeGates, gatesTone, gatesSaid, type Check, type CheckCount } from '../data/verdict.ts';
 import { rowHoldSaid, type RowHold } from '../data/ax/gates.ts';
+// R10-36: a hint names the gesture the reader has: Tap on a touch screen (a coarse pointer, no hover), else Hover
+export const pointWord = () => (typeof matchMedia === 'function' && matchMedia('(hover: none)').matches ? 'Tap' : 'Hover');
 
 const enc = encodeURIComponent;
 
@@ -362,5 +364,5 @@ export function focusScene(sp: FocusSpec, centerKind?: string | null): Scene {
   R.forEach((n, i) => { const b = rn[i]; const lane = xR - GAP / 2; edges.push({ path: [[c.x!, c.y!], [lane, c.y!], [lane, b.y!], [b.x!, b.y!]], cls: ecls(n) || (/^offering/.test(b.kind) ? 'consumes' : 'calls'), label: i && !ecls(n) ? '' : (n.edge?.label || '').slice(0, 26), ids: `${c.id} ${b.id}` }); });
   both.forEach((n) => { const i = L.findIndex((x) => key(x) === key(n)); const a = ln[i]; if (!a) return; const lane = xL + wL + GAP / 2 + 0.4; edges.push({ path: [[c.x!, c.y! + 0.4], [lane, c.y! + 0.4], [lane, a.y! + 0.4], [a.x!, a.y! + 0.4]], cls: ecls(n) || 'calls', label: '', ids: `${c.id} ${a.id}` }); });
   const said = marksSaid({ nodes, edges });
-  return { nodes, plats, edges, more, label: `${sp.center.label} in context, drawn in isometric`, note: `${centerSaid(sp.center.label, L.length ? sp.lt || 'what points at it' : '', R.length ? sp.rt || 'what it points at' : '')}${plateSaid(sp.lt, L)}${plateSaid(sp.rt, R)}${said}${Object.keys(more).length ? ' Select a +N more box to list the rest.' : ''} Hover a box for details, select it to open it.` };
+  return { nodes, plats, edges, more, label: `${sp.center.label} in context, drawn in isometric`, note: `${centerSaid(sp.center.label, L.length ? sp.lt || 'what points at it' : '', R.length ? sp.rt || 'what it points at' : '')}${plateSaid(sp.lt, L)}${plateSaid(sp.rt, R)}${said}${Object.keys(more).length ? ' Select a +N more box to list the rest.' : ''} ${pointWord()} a box for details, select it to open it.` };
 }

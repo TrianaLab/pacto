@@ -120,6 +120,9 @@ export async function interfaceStart(n: string): Promise<{ ref: string; adapters
     const ref = d?.entity.implementation?.interface.ref ?? '';
     if (ref.includes('@sha256:')) return { ref, adapters: await adapterChoices(n) };
   }
+  // R10-06 (RC64): an interface no offering implements yet is still published: its own block, pinned by digest
+  const b = (await api.blockList({ kind: 'interface' }).catch(() => null))?.blocks?.find((x) => x.name === n);
+  if (b?.ref?.includes('@sha256:')) return { ref: b.ref.startsWith('oci://') ? b.ref : `oci://${b.ref}`, adapters: await adapterChoices(n) };
   return null;
 }
 
