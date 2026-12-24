@@ -106,6 +106,21 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.empty b')?.textContent).toBe('No offering implements queue');
   });
 
+  it('R10-21: a found offering an agent proposed is listed once, under Waiting to be offered, never again as found running', async () => {
+    const { api } = await import('../../../lib/api.ts');
+    const { forget } = await import('../../data/core.ts');
+    forget();
+    const a = api as unknown as Record<string, unknown>;
+    a.blockDrafts = async () => ({ drafts: [{ id: 'd1', kind: 'offering', name: 'xbucket', author: 'system:serviceaccount:agents:pay-agent' }] });
+    show('#/offerings', { catalog: cat });
+    for (let i = 0; i < 8; i++) { await tick(); await Promise.resolve(); }
+    flushSync();
+    expect(document.querySelector('[data-pending-list="offering"]')?.textContent).toContain('xbucket');
+    const na = [...document.querySelectorAll('[data-not-available] a.t1')].map((a) => a.textContent);
+    expect(na, 'listed once').not.toContain('xbucket');
+    delete a.blockDrafts; forget();
+  });
+
   it('pages a catalog of 200 offerings: one page of cards, each with its model, and the pager for the rest (13c)', () => {
     const many = Array.from({ length: 100 }, (_, i) => off({ n: `off-${i}`, key: `off-${i}` }));
     show('#/offerings', { catalog: { ...cat, offerings: many, req: { offerings: many, total: 200 } } });

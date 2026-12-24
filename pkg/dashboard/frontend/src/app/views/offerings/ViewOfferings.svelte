@@ -49,7 +49,10 @@
   const fcat = $derived(route.query.get('cat') ?? ''), ffam = $derived(route.query.get('fam') ?? '');
   // the category and family the page filters by apply to Not available too (U37, RC32: one filter state for the page)
   const inFilter = (o: Off) => (!fcat || o.cat === fcat) && (!ffam || o.fam === ffam);
-  const cannot = $derived(O.filter((o) => !isReq(o) && inFilter(o)));
+  // R10-21 (RC37): a found offering already proposed (an agent's draft, a person's ask) is listed once, under Waiting to be
+  // offered with its one status (data/flows/found.ts foundSaid's precedence), never again as found running here
+  const proposedNames = $derived(new Set(waitOff.map((w) => w.name)));
+  const cannot = $derived(O.filter((o) => !isReq(o) && inFilter(o) && !(o.prov === 'inferred' && proposedNames.has(o.n))));
   // every declared offering you cannot request, past the one page read here, and what Pacto found: the fold counts them
   // all; under a filter the fold counts what the filter keeps
   // the fold counts the declared offerings you cannot add (the registry's offerings.unavailable, so the sentence above and
