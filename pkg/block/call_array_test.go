@@ -43,3 +43,15 @@ func TestMissingSchemaFileIsNoOutage(t *testing.T) {
 		t.Fatalf("an outage: %s", r.Code)
 	}
 }
+
+// TestSetIndexedRemovesAndRecurses: removing an array item drops it, and a
+// path into an array of arrays sets the inner item, on a copy.
+func TestSetIndexedRemovesAndRecurses(t *testing.T) {
+	if got := setIndexed([]any{"a", "b", "c"}, "1", removeField{}); !reflect.DeepEqual(got, []any{"a", "c"}) {
+		t.Fatalf("remove: %#v", got)
+	}
+	inner := []any{"x", "y"}
+	if got := setIndexed([]any{inner}, "0.1", "z"); !reflect.DeepEqual(got, []any{[]any{"x", "z"}}) || inner[1] != "y" {
+		t.Fatalf("nested array: %#v, caller's untouched: %#v", got, inner)
+	}
+}

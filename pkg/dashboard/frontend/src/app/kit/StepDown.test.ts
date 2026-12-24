@@ -49,14 +49,6 @@ it('the trail runs from the service stepped down from, through the offering, to 
   expect(stepDownCrumb(new URLSearchParams(''))).toEqual([['The catalog', '#/build/catalog']]);
 });
 
-// R5-26 (RC26): a level stepped down to from the builder keeps the builder's folded sidebar
-import { builderFolds } from './doors.ts';
-it('a level stepped down to from the builder keeps its layout, a level reached from the catalog does not', () => {
-  expect(builderFolds(stepDownHref('pg', '#/services/pay?edit=1', 'pay', 3), 1280)).toBe(true);
-  expect(builderFolds(stepDownHref('pg', '#/build/service', 'pay'), 1280)).toBe(true);
-  expect(builderFolds('#/build/offer/pg?tab=built', 1280)).toBe(false);
-});
-
 it('a block a service uses says what this screen sets, never that it is the service', () => {
   app = mount(StepDown, { target: document.body, props: { n: 1, what: 'postgresql', href: '#/x', lead: 'Here you set how pay uses postgresql.' } }); flushSync();
   expect(document.querySelector('[data-cb-stepdown]')!.textContent).toBe(`Here you set how pay uses postgresql. One level down, the offering: ${BUILD_LEVELS[1][1]}. Open the offering`);

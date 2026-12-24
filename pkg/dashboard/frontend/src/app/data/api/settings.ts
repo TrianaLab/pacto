@@ -136,4 +136,3 @@ export function shareable(docs: CatalogDoc[], version: string): CatalogDoc[] {
   if (docs.some((d) => d.name === STARTER_CATALOG) || !version) return docs;
   return [...docs, { name: STARTER_CATALOG, ref: `ghcr.io/trianalab/pacto/${STARTER_CATALOG}:${version}`, identity: 'https://github.com/trianalab/pacto/.github/workflows/release.yml@refs/heads/main', issuer: 'https://token.actions.githubusercontent.com' }];
 }
-

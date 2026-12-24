@@ -37,6 +37,7 @@ var planElsewhere = map[string]string{
 	"offering without producer":                                "pkg/block TestOfferingWithoutProducerAtPublish",
 	"producer not found":                                       "pkg/block TestProducerNotFound",
 	"producer version missing":                                 "pkg/block TestProducerVersionMissing",
+	"schema file missing":                                      "pkg/block TestMissingSchemaFileIsNoOutage",
 	"name taken":                                               "pkg/block TestNameTakenByAnotherBlock",
 	"name invalid":                                             "pkg/block TestNameInvalidReplacesTemplateName",
 	"slot required":                                            "pkg/block TestResolveSlots",

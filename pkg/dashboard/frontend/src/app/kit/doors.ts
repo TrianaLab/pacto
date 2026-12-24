@@ -91,14 +91,8 @@ export function builderOrigin(from: string | null | undefined, svc = '', back = 
   return back && /^#\/[\w/?=&%.:+,-]*$/.test(back) && pathPart(back) === pathPart(o[1]) ? [o[0], back] : o;
 }
 const pathPart = (h: string) => h.replace(/^#\/?/, '').split('?')[0];
-// builderFolds: the one sidebar rule of the builder (audit r3 W33, W31): below FOLD_W every builder address, a new
-// service's and a service's Edit alike, folds the sidebar to icons so the drawing keeps its width; no other page folds it
-export const FOLD_W = 1600;
+// isBuilderHash: a new service's builder address or a service's Edit
 export const isBuilderHash = (hash: string): boolean => /^#\/build\/service\/?(\?|$)/.test(hash) || /^#\/services\/[^/?]+\?(.*&)?edit=1(&|$)/.test(hash);
-// R5-26 (RC26): a level stepped down to from the builder (stepDownHref: back= the builder's address) keeps the builder's
-// layout, so going one level down never unfolds the sidebar
-const steppedDown = (hash: string) => /^#\/build\/offer\/[^/?]+\?/.test(hash) && isBuilderHash(new URLSearchParams(hash.split('?')[1]).get('back') ?? '');
-export const builderFolds = (hash: string, width: number): boolean => width < FOLD_W && (isBuilderHash(hash) || steppedDown(hash));
 // the page a builder address's sidebar section is read from: its origin's, '' for the New service door itself
 // R4-29/R4-34 (RC25): a create flow (#/build/new) opened from another section (back=#/settings/agents: the agent access
 // wizard, whose one home is Settings › Agents) keeps that section marked, as its trail names it; else Build

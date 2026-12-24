@@ -19,7 +19,6 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/validation"
-	"github.com/trianalab/pacto/v5/pkg/xpkg"
 )
 
 // checkBindings judges each parameter of b against the field it binds to
@@ -152,7 +151,7 @@ func canonicalCore(spec KindSpec, b Block) bool {
 func unreadableSchema(spec KindSpec, kind Kind, err error) refusal.Refusal {
 	code := refusal.RegistryUnreadable
 	switch {
-	case errors.Is(err, xpkg.ErrNoSuchFile) || errors.Is(err, fs.ErrNotExist):
+	case errors.Is(err, fs.ErrNotExist): // xpkg.ErrNoSuchFile is one
 		code = refusal.SchemaFileMissing // the package lacks the file: nothing to retry (R10-30)
 	case spec.SchemaSource == SchemaProducerCRD || spec.SchemaSource == SchemaClusterOpenAPI:
 		code = refusal.ClusterUnreachable

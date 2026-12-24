@@ -856,6 +856,10 @@ func TestBlockTestAttach(t *testing.T) {
 	if _, _, err := runRoot(t, d, nil, "block", "test", fakeRef, "--attach"); err == nil || err.Error() != "no signer" {
 		t.Fatal(err)
 	}
+	// R10-31: a kind/name with no published version is refused before any test runs
+	if _, _, err := runRoot(t, d, nil, "block", "test", "offering/nothing-published"); err == nil {
+		t.Fatal("a kind/name with no published version tested")
+	}
 	if _, _, err := w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--attach"); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}

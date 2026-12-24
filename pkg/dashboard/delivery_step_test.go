@@ -1,6 +1,8 @@
 package dashboard
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -93,4 +95,24 @@ func TestEveryDecisionReadPassesTheHold(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestOperationHoldOfAMemberAndAnUnreadHeartbeat: a member cluster's Stage
+// says only its freeze on one operation read (its pause is judged from the
+// board's heartbeats), and a heartbeat that cannot be read is named once per
+// listing however many reads ask.
+func TestOperationHoldOfAMemberAndAnUnreadHeartbeat(t *testing.T) {
+	ctx := context.Background()
+	member := stage("prod", "payments", "payments", delivery.StageStatus{Frozen: true, FrozenReason: "Errored"})
+	member.Metadata.Cluster = "eu-1"
+	h := operationHold(ctx, &fakeDelivery{}, &member)
+	expect(t, h != nil && h.Kind == "frozen", "a member's freeze is said: %+v", h)
+	expect(t, operationHold(ctx, &fakeDelivery{}, nil) == nil, "no Stage read, no hold")
+
+	f := &fakeDelivery{heartbeatErr: errors.New("lease unreadable")}
+	l := &Listing{}
+	st := []delivery.StageObject{stage("prod", "payments", "payments", delivery.StageStatus{})}
+	pausesOf(ctx, f, l, st)
+	pausesOf(ctx, f, l, st)
+	expect(t, len(l.Unreadable) == 1 && l.Completeness == "partial", "the heartbeat is named once: %v", l.Unreadable)
 }

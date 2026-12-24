@@ -71,13 +71,9 @@ func (h *StepHold) blocks(_ delivery.Decision) bool {
 	return h != nil && h.Kind == "paused"
 }
 
-// decisionRefusalOf is the refusal a held step gives a decision it blocks.
-func decisionRefusalOf(h *StepHold) string {
-	if h.blocks("") {
-		return string(refusal.StagePaused)
-	}
-	return ""
-}
+// decisionRefusalOf is the refusal a held step gives a decision it blocks
+// (heldActions calls it only once h blocked one).
+func decisionRefusalOf() string { return string(refusal.StagePaused) }
 
 // heldActions drops the decision h blocks from acts and names why: the one rule the operation read, the inbox,
 // Home and the Stage page offer Approve by. Reject stays: turning a change
@@ -89,7 +85,7 @@ func heldActions(acts []string, refusal string, h *StepHold) ([]string, string) 
 	if len(out) == len(acts) {
 		return acts, refusal
 	}
-	return out, decisionRefusalOf(h)
+	return out, decisionRefusalOf()
 }
 
 // operationHold is the step hold of the Stage an operation read: its pause

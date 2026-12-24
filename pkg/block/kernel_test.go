@@ -231,6 +231,11 @@ func TestKernelPublishSignsOrDrafts(t *testing.T) {
 	if r, err := k.Publish(t.Context(), p, Approval{Agent: true, OnBehalfOf: "ana"}); err != nil || r.Version != "draft-1" || pl.approvals[1].OnBehalfOf != "ana" {
 		t.Fatalf("%+v %v", r, err)
 	}
+	if _, err := k.Publish(t.Context(), p, Approval{Agent: true, OnBehalfOf: refusal.AskPerson}); err == nil {
+		t.Fatal("an agent's draft for a placeholder person published")
+	} else if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid {
+		t.Fatalf("placeholder: %v", err)
+	}
 	if _, err := k.Publish(t.Context(), Plan{Kind: KindService}, Approval{}); err == nil {
 		t.Fatal("a plan with no intent published")
 	}

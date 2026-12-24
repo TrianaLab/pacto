@@ -1127,7 +1127,7 @@ crud:
       api: "n/a: a saved view lives in this browser's storage"
       mcp: "n/a: an agent passes the same filters to pacto_fleet_audit"
       cli: "n/a: the same filters are fleet audit's flags"
-      dashboard: {route: "#/audit", file: views/ops/AudSaved.svelte, marker: "aria-label=\"Saved views\""}
+      dashboard: {route: "#/audit", file: views/ops/AudSaved.svelte, marker: "aria-labelledby=\"aud-saved-l\""}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-AUDIT] happy: a saved view opens the log with its filters"
     update:
       # Rename in place (a name another view holds is refused); saving the same filters again says it replaced the view

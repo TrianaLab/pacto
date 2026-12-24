@@ -496,6 +496,9 @@ func TestBlockTestReadsKindSlashName(t *testing.T) {
 	if ref, _ := m["ref"].(map[string]any); ref["digest"] != "sha256:pg" {
 		t.Fatalf("offering/postgresql tests the pinned newest: %v", m)
 	}
+	if res := blockCall(t, s, "pacto_block_test", map[string]any{"ref": "offering/nothing"}); !res.IsError {
+		t.Fatal("a kind/name with no published version is refused")
+	}
 }
 
 // TestBlockPlansAreBounded: the plan store keeps the newest maxBlockPlans.
