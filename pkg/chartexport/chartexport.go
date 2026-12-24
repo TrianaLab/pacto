@@ -74,9 +74,13 @@ var strippedAnnotations = []string{"kubectl.kubernetes.io/last-applied-configura
 
 // Strip is obj without what its cluster assigned: status, server-set
 // metadata, the annotations tools write about one install, a Service's
-// allocated cluster IPs and a Job's generated selector and labels. obj is changed in place and returned.
+// allocated cluster IPs, a Job's generated selector and labels and the rules
+// the aggregation controller fills in an aggregated ClusterRole. obj is changed in place and returned.
 func Strip(obj map[string]any) map[string]any {
 	delete(obj, "status")
+	if obj["kind"] == "ClusterRole" && obj["aggregationRule"] != nil {
+		delete(obj, "rules")
+	}
 	if md, ok := obj["metadata"].(map[string]any); ok {
 		for _, f := range strippedMetadata {
 			delete(md, f)

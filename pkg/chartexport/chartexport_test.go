@@ -186,6 +186,17 @@ func TestStripJobSelector(t *testing.T) {
 	}
 }
 
+// TestStripAggregatedRules: the aggregation controller fills the rules of a
+// ClusterRole with an aggregationRule from the cluster's other roles, so
+// they are the cluster's; a plain ClusterRole keeps its own.
+func TestStripAggregatedRules(t *testing.T) {
+	agg := Strip(map[string]any{"kind": "ClusterRole", "aggregationRule": map[string]any{}, "rules": []any{"filled"}})
+	plain := Strip(map[string]any{"kind": "ClusterRole", "rules": []any{"own"}})
+	if _, ok := agg["rules"]; ok || plain["rules"] == nil {
+		t.Errorf("aggregated %v plain %v", agg, plain)
+	}
+}
+
 func TestStripObjectWithoutMetadata(t *testing.T) {
 	o := Strip(map[string]any{"kind": "ConfigMap", "status": map[string]any{}})
 	if _, ok := o["status"]; ok {

@@ -564,12 +564,18 @@ steps:
       - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=180s]
         cluster: b
         because: the operator rolls out on ${CLUSTER_B}
-      # export-helm's check on each cluster's subchart: the same files, and
-      # the same content outside Chart.yaml, values.yaml and the runtime
-      # ConfigMaps. The subchart is named after its cluster, so the second
-      # names the first's; and helm install labels what it installs
-      # managed-by Helm, which the operator replaces only on what it applies
-      # again, so that label is no difference.
+      # export-helm's check on each cluster's subchart: the same files and
+      # the same content, outside Chart.yaml, values.yaml and the runtime
+      # ConfigMaps. What names the cluster (its subchart, the kube-system uid
+      # the Evidence Server reports under) reads as the first cluster's; and
+      # helm install labels what it installs managed-by Helm, which the
+      # operator replaces only on what it applies again, so that label is no
+      # difference.
+      - get: {kind: namespace, name: kube-system}
+        save: {var: UID_A, path: "{.metadata.uid}"}
+      - get: {kind: namespace, name: kube-system}
+        cluster: b
+        save: {var: UID_B, path: "{.metadata.uid}"}
       - wait:
           timeout: 300s
           check:
@@ -578,8 +584,9 @@ steps:
               - run: [rm, -rf, "${WORK}/second"]
               - pacto: [export, helm, -o, "${WORK}/second", --output-format, json]
                 cluster: b
-              - run: [bash, -c, 'grep -rlZ "kind-$$1" "$$2" | xargs -0 -r sed -i "s/kind-$$1/kind-$$3/g"', _, "${CLUSTER_B}", "${WORK}/second", "${CLUSTER}"]
-              - run: [diff, -rq, "${WORK}/first/charts/kind-${CLUSTER}", "${WORK}/second/charts/kind-${CLUSTER_B}"]
+              - run: [bash, -c, 'grep -rlZ -e "kind-$$1" -e "$$3" "$$5" | xargs -0 -r sed -i -e "s/kind-$$1/kind-$$2/g" -e "s/$$3/$$4/g"',
+                  _, "${CLUSTER_B}", "${CLUSTER}", "${UID_B}", "${UID_A}", "${WORK}/second"]
+              - run: [diff, -rq, -x, "configmap-*", "${WORK}/first/charts/kind-${CLUSTER}", "${WORK}/second/charts/kind-${CLUSTER_B}"]
                 expect: {exit: any, notContains: [Only in]}
               - run: [diff, -r, -x, Chart.yaml, -x, values.yaml, -x, "configmap-*", -I, "app.kubernetes.io/managed-by: ", -I, "^ *labels:$",
                   "${WORK}/first/charts/kind-${CLUSTER}", "${WORK}/second/charts/kind-${CLUSTER_B}"]
