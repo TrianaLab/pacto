@@ -1,5 +1,6 @@
 <script lang="ts">
   import { kindWord, actWord, AUD_SIGS, type AuditEvent, type AuditPage, AUD_RANGES } from '../data/ax/reads.ts';
+  import { regsDown } from '../data/ax/figures.ts';
   import type { Snippet } from 'svelte';
   // timelineFilters() (#600 M16 phase 5): the Timeline's filter row. Who | Where | When (with Yesterday) and Search, with
   // registry, signature, object and action folded under More filters. Every filter writes the address, as the server reads
@@ -19,7 +20,7 @@
   // Where (round 3 W10, RC33): the environments every event that passes the other filters names, as the server counts them
   // (facets.environments), with their counts; the events read and the address's choice fill in when the host counts none
   const where = $derived.by((): Opt[] => { const sel = (q.get('env') || '').split(',').filter(Boolean); const f = opts(F?.environments); return [...f, ...[...new Set([...events.map((e) => e.environment ?? '').filter(Boolean), ...sel])].filter((v) => !f.some((x) => x[0] === v)).map((v): Opt => [v, v, ''])]; });
-  const down = $derived((page.registries ?? []).filter((r) => r.state === 'unknown'));
+  const down = $derived(regsDown(page.registries));
   const regOpts = $derived<Opt[]>([...opts(F?.registries), ...down.filter((d) => !F?.registries?.some((x) => x.value === d.registry)).map((d): Opt => [d.registry, d.registry, 'Unknown'])]);
   const sigOpts = $derived(AUD_SIGS.map(([v, l]): Opt => [v, l, v === 'unknown' && down.length ? 'Unknown' : fmt(F?.verdicts?.find((x) => x.value === v)?.count ?? 0)]));
   const range = $derived(q.get('range') || '');

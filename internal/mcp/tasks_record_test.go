@@ -115,3 +115,59 @@ func TestTaskExamplesNameRequiredArguments(t *testing.T) {
 		}
 	}
 }
+
+// TestTaskFlagsAreToolArguments (unified audit R8-33, RC19): one record per
+// task and field. Every flag a delivery task's command or caveat names is
+// its tool's argument with - for _, so --restore-configuration on the CLI is
+// restore_configuration on MCP (it was --configuration); a task whose last
+// plan edits a service is level 1, whatever it composes (Compose read level
+// 2 over a service edit); and every tool a goal of the dashboard's catalog
+// names is one a server registers, never a deprecated alias.
+func TestTaskFlagsAreToolArguments(t *testing.T) {
+	tools := listTools(t, mustNew("test", Authoring{}, composedModes(t, true)))
+	flag := regexp.MustCompile(`--([a-z][a-z-]*)`)
+	plan := regexp.MustCompile(`pacto block plan ([a-z-]+)/`)
+	for _, task := range block.Tasks() {
+		if p := plan.FindAllStringSubmatch(task.CLI, -1); len(p) > 0 && p[len(p)-1][1] == "service" && task.Level != 1 {
+			t.Errorf("task %q plans a service edit but reads level %d", task.Name, task.Level)
+		}
+		if task.Mode != "--delivery" {
+			continue
+		}
+		tl := tools[task.Tool]
+		if tl == nil {
+			t.Fatalf("task %q: no server registers %s", task.Name, task.Tool)
+		}
+		var schema struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		}
+		raw, _ := json.Marshal(tl.InputSchema)
+		_ = json.Unmarshal(raw, &schema)
+		for _, m := range flag.FindAllStringSubmatch(task.CLI+" "+task.CaveatFor(false), -1) {
+			if _, ok := schema.Properties[strings.ReplaceAll(m[1], "-", "_")]; !ok {
+				t.Errorf("task %q: --%s is no argument of %s", task.Name, m[1], task.Tool)
+			}
+		}
+	}
+	// a deprecated alias, as the composed server describes it and as the MCP reference's alias table marks it
+	ref, _ := os.ReadFile("../../docs/mcp-reference.md")
+	deprecated := map[string]bool{}
+	for _, m := range regexp.MustCompile("(?m)^\\| `(pacto_[a-z_]+)` \\|.*\\| Deprecated alias").FindAllStringSubmatch(string(ref), -1) {
+		deprecated[m[1]] = true
+	}
+	for name, tl := range tools {
+		if strings.HasPrefix(tl.Description, "Deprecated alias") && !deprecated[name] {
+			t.Errorf("%s is a deprecated alias the MCP reference's alias table does not mark", name)
+		}
+	}
+	if len(deprecated) == 0 {
+		t.Fatal("the MCP reference marks no deprecated alias: the check reads nothing")
+	}
+	for _, u := range readUseCases(t) {
+		for _, m := range u.MCP {
+			if deprecated[m] {
+				t.Errorf("%s: a goal names the deprecated alias %s, not the tool it stands for", u.ID, m)
+			}
+		}
+	}
+}

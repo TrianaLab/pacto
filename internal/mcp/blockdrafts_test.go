@@ -241,8 +241,12 @@ func TestHeldWriteOutlivesTheSession(t *testing.T) {
 	}
 	m := blockAnswer(t, blockCall(t, session(st), "pacto_block_publish", map[string]any{"intent_digest": "sha256:held", "on_behalf_of": "ana"}))
 	p, _ := m["pending"].(map[string]any)
-	if m["written"] != false || p == nil || !strings.Contains(p["publish"].(string), "pacto block publish --pending "+p["id"].(string)) {
+	if m["written"] != true || m["published"] != false || p == nil || !strings.Contains(p["publish"].(string), "pacto block publish --pending "+p["id"].(string)) {
 		t.Fatalf("%v", m)
+	}
+	// R8-32 (RC18): the decision prepared for the person names the command pending.publish names, never plan.json
+	if d := m["prepareDecision"].(string); !strings.Contains(d, p["publish"].(string)) || strings.Contains(d, "plan.json") {
+		t.Fatalf("prepareDecision %q names another next than pending.publish %q", d, p["publish"])
 	}
 	// The session is gone; the person still finds the draft.
 	all, err := st.List(t.Context())

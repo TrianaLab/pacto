@@ -15,6 +15,7 @@
 </script>
 
 <script lang="ts">
+  import Empty from '../../kit/Empty.svelte';
   import { decLabel } from '../../kit/words.ts';
   import Sw from '../../kit/Sw.svelte';
   import NotFound from '../../kit/NotFound.svelte';
@@ -46,7 +47,7 @@
   import { envHref, PATH_HREF } from './delivery.ts';
   import { gateName } from '../../kit/vocab.ts';
   import { attention, att } from '../../data/attention.svelte.ts';
-  import { stepChecks, waitOf } from '../../data/ax/gates.ts';
+  import { stepChecks, waitOf, stepHold, holdSaid } from '../../data/ax/gates.ts';
   import { canAct } from '../../data/facts.ts';
   import WhoCan from '../../kit/WhoCan.svelte';
   import type { ServiceModel } from '../../data/api/entity.ts';
@@ -93,6 +94,7 @@
   // a change waiting here for a person always waits for that person, whatever the gates say (flow audit B4)
   // a freeze holds every promotion until a person unfreezes the Stage (unified audit round 1, U11, RC10: holds count as
   // blocking), and a gate nothing runs yet holds nothing
+  const H = $derived(stepHold(S));
   const rel = $derived(stageRelease({ stage: !!S.found, frozen: S.frozen, paused: !!S.paused }));
   const nextSaid = $derived(nextPromotionSaid(gates, { frozen: !!S.frozen, decision: !!dec, paused: S.paused }));
   const whoSaid = $derived(whoApprovesSaid(gates, S.env));
@@ -111,11 +113,11 @@
 {#if held.length}<p class="more" data-stexc>Waiting on {#each held as id, i (id)}{i ? ', ' : ''}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception">{id}</a>{/each}: open the advisory to add an exception or plan the upgrade.</p>{/if}
 <!-- round 3 W14/W21 (RC10, RC11): a hold names what holds the Stage and its release from stageRelease, the rule the
      dialog's operation row reads (stageOps), never "waits for a person" -->
-{#if rel}<p class="callout warn" role="status" data-st-hold={S.paused ? 'paused' : 'frozen'}>{#if S.paused}Paused: {S.paused.replace(/[.\s]+$/, '')}. Nothing applies here until Pacto reads the Stage again; no person decides it.{:else}{S.frozenWhy ? holdWhy(S.frozenWhy).replace(/^frozen/i, 'Frozen').replace(/[.\s]+$/, '') : 'Frozen'}. Nothing promotes into {S.env} until a person unfreezes it.{/if} {#if rel.op && unfreeze.allowed}<button type="button" class="linkb" data-st-unfreeze onclick={() => ops?.openOp(rel.op!)}>{rel.label}</button>{:else if rel.href && !rel.op}<a href={rel.href} data-st-release>{rel.label}</a>{/if}</p>
+{#if rel}<p class="callout warn" role="status" data-st-hold={H.kind}>{holdSaid(H, S.env, holdWhy)} {#if rel.op && unfreeze.allowed}<button type="button" class="linkb" data-st-unfreeze onclick={() => ops?.openOp(rel.op!)}>{rel.label}</button>{:else if rel.href && !rel.op}<a href={rel.href} data-st-release>{rel.label}</a>{/if}</p>
 <!-- R6-01 (RC02): who may not unfreeze reads who can, once, outside the hold's sentence, with a working ask -->
 {#if rel.op && !unfreeze.allowed}<p class="more" data-st-unfreeze-denied>{unfreeze.why} {#if unfreeze.who}<WhoCan owner={unfreeze.who} what="unfreeze {S.svc}" />{/if}</p>{/if}{/if}
 
-{#if dec && !S.paused && !S.frozen}<p class="more" data-st-waits>{dec.ver} waits here for a person{dec.why ? `: ${dec.why}` : ''}</p>{/if}
+{#if dec && !H.kind}<p class="more" data-st-waits>{dec.ver} waits here for a person{dec.why ? `: ${dec.why}` : ''}</p>{/if}
 {#if svc}<SvcLadder m={svc} here={S.env} />{/if}
 <p class="more" data-next>{nextSaid}</p>
 {#if S.completeness && S.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {S.completeness}. A target missing here is unknown, not absent.</p>{/if}
@@ -126,7 +128,7 @@
 {/snippet}{#snippet drawing()}<Fig iso={svc ? { label: `${svc.name} along its Stages`, build: () => stagesScene(svc) } : null} question="What flows into {S.env}, and where does it go?" answer={`${S.running ? `Running ${S.running}; each placed target shows its own state.` : 'Each placed target shows its own state.'}${S.progress ? ' ' + S.progress : ''}`}><Focus spec={focus} /></Fig>{/snippet}</TodoRail>
 <div class="folds"><Fold id="st-rules" title="Rules for this Stage">{#snippet summary()}{[S.budget ? `error budget ${S.budget}` : '', services.length ? `${plural(rowsFig(services), 'extra gate')} added by the service` : 'no extra gate added by the service'].filter(Boolean).join(' · ')}{/snippet}<ul class="rows">{#each services as g (g.type)}<li><span class="t1">{gateName(g.type)}</span><span class="s">{g.rule}</span></li>{/each}{#each after as g (g.type)}<li><span class="t1">{gateName(g.type)}</span><span class="s">After release: {g.rule}</span></li>{/each}{#if S.values}<li><span class="t1">Values</span><span class="s"><span class="cp"><span class="mono" title="{S.values} {S.pointer}">{S.values}</span><button type="button" class="cpb" data-copy="{S.values} {S.pointer}" aria-label="Copy {S.values} {S.pointer}" onclick={() => copyText(`${S.values} ${S.pointer}`, 'Copied')}>⧉</button></span></span></li>{/if}</ul></Fold></div>
 {#if gates.length}<section class="sec" aria-labelledby="st-pg-h"><h2 id="st-pg-h" class="h4">Gates on the way into {S.env} <span class="more">each with its result now, as a change's decision lists them</span></h2><Checklist checks={gates} count={checkCount(into)} /><p class="more"><a href={PATH_HREF}>Edit the platform's gates in Path to production</a></p></section>{/if}
-<div class="folds"><Fold id="st-hist" title="Promotions">{#snippet summary()}{plural(hf.total, 'change')} the cluster still lists{S.running ? `, up to ${S.running}` : ''} · {notOk} failed or refused{/snippet}{#if S.hist.length}<ul class="plist" aria-label="promotions">{#each S.hist.slice((pg - 1) * per, pg * per) as h, i (i)}<li><span class="k">{h.rollback ? 'rolled back to ' : ''}<a href="{detailHref('svc', S.svc)}">{h.ver}</a></span><span><Sw status={outcomeTone(h.outcome)} word={h.outcome || 'in progress'} /></span><span>{h.by === 'automatic' ? 'automatic' : `by ${actorWord(h.by)}`}</span><span class="more">{h.date}</span></li>{/each}</ul><Pager k="shp" n={S.hist.length} {per} p={pg} label="promotions" />{:else}<p class="more">No promotion recorded here yet.</p>{/if}</Fold></div>
+<div class="folds"><Fold id="st-hist" title="Promotions">{#snippet summary()}{plural(hf.total, 'change')} the cluster still lists{S.running ? `, up to ${S.running}` : ''} · {notOk} failed or refused{/snippet}{#if S.hist.length}<ul class="plist" aria-label="promotions">{#each S.hist.slice((pg - 1) * per, pg * per) as h, i (i)}<li><span class="k">{h.rollback ? 'rolled back to ' : ''}<a href="{detailHref('svc', S.svc)}">{h.ver}</a></span><span><Sw status={outcomeTone(h.outcome)} word={h.outcome || 'in progress'} /></span><span>{h.by === 'automatic' ? 'automatic' : `by ${actorWord(h.by)}`}</span><span class="more">{h.date}</span></li>{/each}</ul><Pager k="shp" n={S.hist.length} {per} p={pg} label="promotions" />{:else}<Empty title="No promotion recorded here yet" why="This Stage has moved no version into {S.env} since the cluster started listing them." act={{ label: 'Open the Audit log', href: `#/audit?obj=${encodeURIComponent(S.svc)}&env=${encodeURIComponent(S.env)}&show=all` }} />{/if}</Fold></div>
 <Metrics service={S.svc} env={S.env} label="{S.svc} in {S.env}" />
 <AuditSection read objs={[S.svc]} ref="stage/{S.svc}/{S.env}" label="{S.svc} in {S.env}" env={S.env} />
 <Cli s="pacto delivery status --service {S.svc}" mcp="pacto_delivery_status, pacto_delivery_history" />

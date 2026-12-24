@@ -103,7 +103,7 @@ func Tasks() []Task {
 			MCP:  "pacto_delivery_operation_propose {namespace, stage, type: restart, reason, on_behalf_of}",
 			Tool: "pacto_delivery_operation_propose", Mode: "--delivery", Goals: []string{"UC-DAY2-OP"}},
 		{Name: "Back up a data box now, or restore it from a backup", Level: 1,
-			CLI:  "pacto delivery propose --type backup --stage <stage> --configuration <configuration> --reason <why>",
+			CLI:  "pacto delivery propose --type backup --stage <stage> --restore-configuration <configuration> --reason <why>",
 			MCP:  "pacto_delivery_operation_propose {namespace, stage, type: backup or restore, restore_configuration, restore_snapshot, reason, on_behalf_of}",
 			Tool: "pacto_delivery_operation_propose", Mode: "--delivery", Goals: []string{"UC-BACKUP"}, Caveat: RestoreCaveat, CaveatMCP: RestoreCaveatMCP},
 		{Name: "Emergency access: elevate on a Stage, time-boxed", Level: 1,
@@ -122,11 +122,11 @@ func Tasks() []Task {
 			CLI:  "pacto block plan offering/<name> --implements <interface ref> --set adapter=<adapter ref> --registry <registry>",
 			MCP:  "pacto_block_plan {kind: offering, name, edit: {implements: <interface ref>, adapter: <adapter ref>}}",
 			Tool: "pacto_block_plan"},
-		{Name: "Change the adapter or platform values an offering's consumers get, by default or per environment", Level: 2,
+		{Name: "Change an offering's adapter or platform values, by default or per environment", Level: 2,
 			CLI:  "pacto block plan offering/<name> --set adapter=<adapter ref> --set adapterValues.<platform field>=<value> --set adapters.<env>.ref=<adapter ref> --registry <registry>",
-			MCP:  "pacto_block_plan {kind: offering, name, edit: {adapter: <adapter ref>, \"adapterValues.<field>\": <value>, \"adapters.<env>.ref\": <adapter ref>}}; adapters.<env> overrides the default in one environment",
-			Tool: "pacto_block_plan"},
-		{Name: "Compose several offerings into one", Level: 2,
+			MCP:  "pacto_block_plan {kind: offering, name, edit: {adapter: <adapter ref>, \"adapterValues.<field>\": <value>, \"adapters.<env>.ref\": <adapter ref>}}",
+			Tool: "pacto_block_plan", Caveat: AdapterValuesCaveat, CaveatMCP: AdapterValuesCaveatMCP},
+		{Name: "Compose several offerings in one service", Level: 1,
 			CLI:    "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"db\",\"ref\":\"<offering>\",\"values\":{...}}]' --registry <registry>",
 			MCP:    findOffering + "then pacto_block_plan {kind: service, name, edit: {add_configuration_refs: [one entry per offering]}}",
 			Tool:   "pacto_block_plan",
@@ -143,7 +143,7 @@ func Tasks() []Task {
 			CLI:  "pacto block plan interface/<name> --start scratch --set interface.category=<category> --set interface.family=<family> --set 'interface.outputs={\"keys\":[\"<key>\"]}' --set 'interface.conditions=[\"Ready\"]' --set 'interface.creates=[{\"group\":\"<api group>\"}]' --registry <registry>",
 			MCP:  "pacto_block_plan {kind: interface, name, start: {scratch: {}}, edit: {\"interface.category\", \"interface.family\", \"interface.outputs\": {keys}, \"interface.conditions\": [Ready], \"interface.creates\": [{group}]}}; a new interface needs each of them",
 			Tool: "pacto_block_plan"},
-		{Name: "Add a field the teams fill to an interface, with the default a consumer gets", Level: 3,
+		{Name: "Add a field teams fill to an interface, with its default", Level: 3,
 			CLI:  "pacto block plan interface/<name> --set 'core.properties.<field>={\"type\":\"integer\",\"default\":<value>,\"x-pacto-tier\":\"tunable\"}' --registry <registry>",
 			MCP:  "pacto_block_plan {kind: interface, name, edit: {\"core.properties.<field>\": {type, default, \"x-pacto-tier\": tunable or contract}}}; a field needs a default or a core.required entry",
 			Tool: "pacto_block_plan"},
@@ -165,10 +165,14 @@ func Tasks() []Task {
 			MCP:  "pacto_block_plan {kind: service, name: <service>, edit: {add_environments: [{name, offering: {ref, compatibility, values: " + PreviewValuesJSON + "}}]}}, publish it, then pacto_block_plan {kind: environment-offering, name}",
 			Tool: "pacto_block_plan", Caveat: EnvironmentCaveat},
 		{Name: "Change a Stage, its gates or its approvals", Level: 0,
-			CLI:  "pacto block plan stage/<name> --set 'spec.gates.vulnerabilities.minSeverity=critical' --registry <registry>",
-			MCP:  "pacto_block_plan {kind: stage, name, edit: {\"spec.gates.vulnerabilities.minSeverity\": critical}}; a new Stage takes its whole document as values",
+			CLI:  "pacto block plan stage/<name> --set spec.gates.errorBudget.min=10 --registry <registry>",
+			MCP:  "pacto_block_plan {kind: stage, name, edit: {\"spec.gates.errorBudget.min\": 10}}; a new Stage takes its whole document as values",
 			Tool: "pacto_block_plan"},
-		{Name: "Read the schema of a Stage, a policy or the platform map before you write one", Level: 0,
+		{Name: "Add a gate to a promotion step", Level: 0,
+			CLI:  "pacto block plan ladder/<name> --set 'ladders.<ladder>.gates.<from>><to>=[\"<gate block>\"]' --registry <registry>",
+			MCP:  "pacto_block_plan {kind: ladder, name, edit: {\"ladders.<ladder>.gates.<from>><to>\": [<gate>]}}",
+			Tool: "pacto_block_plan", Caveat: GateListCaveat},
+		{Name: "Read a Stage's, a policy's or the platform map's schema first", Level: 0,
 			CLI:  "pacto block get stage --detail input_schema",
 			MCP:  "pacto_block_get {ref: stage, detail: input_schema} (or ref policy, ladder)",
 			Tool: "pacto_block_get"},
@@ -194,7 +198,7 @@ const (
 // RestoreCaveat and RestoreCaveatMCP are the backup task's caveat: a
 // restore overwrites what the data box holds now, so a person approves it.
 const (
-	RestoreCaveat    = "a restore is --type restore with --snapshot <snapshot>; a person approves it, and --target-namespace <namespace> restores beside the data"
+	RestoreCaveat    = "a restore is --type restore with --restore-snapshot <snapshot>; a person approves it, and --restore-target-namespace <namespace> restores beside the data"
 	RestoreCaveatMCP = "a restore is type: restore with restore_snapshot; a person approves it, and restore_target_namespace restores beside the data"
 )
 
@@ -205,16 +209,29 @@ const BreakGlassCaveat = "never an RBAC edit; another person approves it"
 // ComposeCaveat says composition is not in this release (unified audit
 // V22): an offering made of other offerings cannot be published yet, so a
 // service names each offering it uses, one configuration each.
-const ComposeCaveat = "an offering made of other offerings is not in this release yet; until it is, add each offering to the service, one configuration entry each"
+const ComposeCaveat = "one configuration entry per offering; an offering of offerings is not in this release yet"
 
 // ListCaveat is the caveat of a task that sets a list (unified audit
 // W24): the value replaces the list, and the plan lists what it removes.
-const ListCaveat = "the value is the environment's whole list: name every offering it keeps, as the plan lists each one it adds or removes"
+const ListCaveat = "the list replaces the environment's: name each offering it keeps"
+
+// GateListCaveat is the gate task's caveat (unified audit R8-33): the value
+// is the step's whole list, so naming every gate it keeps only adds one.
+const GateListCaveat = "the list replaces the step's: name each gate it keeps"
+
+// AdapterValuesCaveat and AdapterValuesCaveatMCP say where an offering's
+// default platform values come from (unified audit R8-33: no valid
+// adapterValues field could be found from help): the adapter's platform
+// fields, which its input schema lists.
+const (
+	AdapterValuesCaveat    = "adapterValues are defaults for the adapter's platform fields, its input schema lists them"
+	AdapterValuesCaveatMCP = "fields: pacto_block_get {ref: <adapter ref>, detail: input_schema}"
+)
 
 // EnvironmentCaveat is the environment task's caveat (unified audit W24):
 // an environment is planned only once a service declares it, else the
 // plan is refused EnvironmentNotDeclared.
-const EnvironmentCaveat = "a service declares the environment first; until one does, its plan is refused EnvironmentNotDeclared"
+const EnvironmentCaveat = "a service declares it first, else the plan is refused EnvironmentNotDeclared"
 
 // TLSCaveat is the certificate task's caveat (cold test r18 R18-2): a
 // route through a shared gateway is served the gateway's certificate.

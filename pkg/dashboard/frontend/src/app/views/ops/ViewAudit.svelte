@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { registryRead, registriesRead, listSaid } from '../../data/ax/figures.ts';
+  import Empty from '../../kit/Empty.svelte';
+  import { registryRead, registriesRead, listSaid, regsDown, regRead } from '../../data/ax/figures.ts';
   import { AUD_PER, AUD_RANGES, AUD_KEYS, exportAudit, auditQuery, scopeLifted } from '../../data/ax/reads.ts';
   // viewAudit(): every artifact and referrer Pacto stored, from get-audit. The server filters, counts the
   // facets and the days and pages the stream; the chain view and a zoomed event read one wide page of the same filters.
@@ -36,7 +37,7 @@
   const chainZ = $derived(chainV && !!ev);
 
   const regs = $derived(page.registries ?? []);
-  const down = $derived(regs.filter((r) => r.state === 'unknown'));
+  const down = $derived(regsDown(regs));
   const unk = $derived(sel('reg').length > 0 && sel('reg').every((r) => down.some((d) => d.registry === r)) ? down.find((d) => d.registry === sel('reg')[0]) : undefined);
 
   // the time window the filters ask for, else the span of the log's days
@@ -75,11 +76,11 @@
   const keep = (v: typeof saved) => { saved = v; try { localStorage.setItem(SAVE, JSON.stringify(v)); } catch { /* storage off: the views live for this page */ } };
   const rename = (from: string, to: string) => { keep(saved.map((v) => (v.n === from ? { ...v, n: to } : v))); toast(`Renamed the saved view to "${to}"`); };
   const unsave = (n: string) => keep(saved.filter((v) => v.n !== n));
-  const restore = (v: { n: string; h: string }, at: number) => { const l = saved.filter((x) => x.n !== v.n); l.splice(Math.max(0, at), 0, v); keep(l.slice(0, 6)); };
+  const restore = (v: { n: string; h: string }, at: number) => { if (saved.some((x) => x.n === v.n)) { toast(`"${v.n}" is a saved view again: nothing to undo`); return; } const l = saved.filter((x) => x.n !== v.n); l.splice(Math.max(0, at), 0, v); keep(l.slice(0, 6)); };
   async function exp(e: MouseEvent, format: 'ndjson' | 'csv') {
     e.preventDefault();
     // an empty view exports nothing: the menu says so instead of writing an empty file
-    if (!unk && !page.total) { toast('Nothing to export: no event in this view.'); return; }
+    if (!unk && !page.total) { toast('This view holds zero events: there is nothing to export.'); return; }
     try {
       const { text, rows } = await exportAudit(q2, format);
       const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([text], { type: format === 'csv' ? 'text/csv' : 'application/x-ndjson' })), download: audFile(p, format) });
@@ -94,7 +95,7 @@
   const code = $derived.by(() => {
     const e = ev ?? page.events?.[0];
     // no event in this view: the query is the same, over the first registry Pacto reads
-    if (!e) { const r = regs.find((x) => x.state === 'read'); return r ? { title: 'audit referrers query', ref: r.registry, cmd: 'pacto fleet audit --format ndjson', mcp: 'pacto_fleet_audit', files: [{ name: 'referrers-query.http', kind: 'query', text: `# The audit log is a referrers query over every connected registry (OCI 1.1 referrers API)\n# 1. list the repositories Pacto writes\nGET https://${r.registry}/v2/_catalog\n# 2. for each artifact, list what refers to it\nGET https://${r.registry}/v2/<repository>/referrers/<digest>\n\n# the same with Pacto (all registries, filters as on the page)\n${cmd}` }] } : null; }
+    if (!e) { const r = regRead(regs); return r ? { title: 'audit referrers query', ref: r.registry, cmd: 'pacto fleet audit --format ndjson', mcp: 'pacto_fleet_audit', files: [{ name: 'referrers-query.http', kind: 'query', text: `# The audit log is a referrers query over every connected registry (OCI 1.1 referrers API)\n# 1. list the repositories Pacto writes\nGET https://${r.registry}/v2/_catalog\n# 2. for each artifact, list what refers to it\nGET https://${r.registry}/v2/<repository>/referrers/<digest>\n\n# the same with Pacto (all registries, filters as on the page)\n${cmd}` }] } : null; }
     const ref = `${e.registry}/${e.repository}@${e.digest}`;
     const text = `# The audit log is a referrers query over every connected registry (OCI 1.1 referrers API)\n# 1. list the repositories Pacto writes\nGET https://${e.registry}/v2/_catalog\n# 2. for each artifact, list what refers to it\nGET https://${e.registry}/v2/${e.repository}/referrers/${e.digest}\n\n# the same with oras\noras discover --format json ${ref}\n\n# the same with Pacto (all registries, filters as on the page)\n${cmd}`;
     return { title: 'audit referrers query', ref, digest: e.digest, cmd: 'pacto fleet audit --format ndjson', mcp: 'pacto_fleet_audit', files: [{ name: 'referrers-query.http', kind: 'query', text }] };
@@ -110,8 +111,8 @@
     {#if unk}<p class="callout warn" role="status"><b>Unknown</b> {sel('reg').join(', ')} has been unreachable{unk.asOf ? ` since ${localStamp(unk.asOf).slice(11, 16)}` : ''}; its events cannot be listed. Missing here means unknown, not none. <a href="#/sources">See its data source</a></p>
     {:else if page.events?.length}<Timeline events={page.events} total={page.total} per={AUD_PER} pageKey="ap" />
     <!-- R5-13 (RC60): with no filter set, an empty log says the log is empty and why, never that filters match nothing -->
-    {:else if !filtered}<div class="empty" data-aud-empty="log"><b>No event in the Audit log yet</b> The connected registries hold no Pacto record you may read yet: a publish, an approval or an operation adds the first. <a class="btn" href="#/sources">See the connected registries</a></div>
-    {:else}<div class="empty" data-aud-empty="1"><b>No event matches these filters</b><a class="btn" href="#/audit" data-aud-clear="1">Clear filters</a>{#if nearest}<span class="more" data-aud-nearest="1">Nearest: {nearest.what} {ago(nearest.e.time)} <a href={withQ('#/audit', { focus: nearest.e.digest, range: '', from: '', to: '', ap: '' })}>show</a></span>{/if}</div>{/if}
+    {:else if !filtered}<Empty data-aud-empty="log" title="No event in the Audit log yet" why="The connected registries hold no Pacto record you may read yet: a publish, an approval or an operation adds the first." act={{ label: 'See the connected registries', href: '#/sources' }} />
+    {:else}<Empty data-aud-empty="1" title="No event matches these filters" why="The filters leave none of the events the registries hold."><a class="btn primary" href="#/audit" data-aud-clear="1">Clear filters</a>{#if nearest}<span class="more" data-aud-nearest="1">Nearest: {nearest.what} {ago(nearest.e.time)} <a href={withQ('#/audit', { focus: nearest.e.digest, range: '', from: '', to: '', ap: '' })}>show</a></span>{/if}</Empty>{/if}
   </section>
 {/snippet}
 {#snippet shown()}{#if chainV && !unk}<AudChain events={wide?.events ?? []} more={!!wide?.next} {route} />{:else}{@render stream()}{/if}{/snippet}
@@ -119,9 +120,11 @@
 <svelte:window onresize={zoomUnder} onkeydown={(e) => zoomOutKey(e, !!ev)} />
 <!-- R6-16 (RC33): a group's log (a domain's 33 services) is one chip naming the group, never one per member -->
 {#snippet mid()}{#if p.get('scope')}<span class="fchip" data-aud-scope>{p.get('scope')}</span>{:else if scopeLifted(p)}<span class="more" data-aud-scope-lifted>Every team's events about {(p.get('obj') ?? '').split(',').join(', ')}</span>{:else}<ShowChip {teams} row={false} />{/if}{/snippet}
-<PageHeader title="Audit log" n="Who changed what, where and when." asOf={page.asOf} {code} {actions} {mid} ask={spec} /><AudSaved views={saved} cur={curView} auto={autoName} filtered={autoName !== 'Everything' || !!p.get('q') || !!p.get('env') || !!p.get('sig')} onsave={save} onrename={rename} onremove={unsave} onrestore={restore} />
+<PageHeader title="Audit log" n="Who changed what, where and when." asOf={page.asOf} {code} {actions} {mid} ask={spec} />
 <AudStrip {page} {lo} {hi} {rangeTxt} />
-<TimelineFilters {page} q={p} events={page.events ?? []}>{#snippet extra()}<p class="more aud-chainl"><a href={wq('#/audit', { view: chainV ? '' : 'chain', focus: '', ap: '', cp: '' })} data-aud-chain="1">{chainV ? 'Back to the list' : 'Chain view'}</a> {chainV ? '' : 'the signature chain of every object, for auditors'}</p>{/snippet}</TimelineFilters>{#if range === 'custom'}<div class="aud-f"><span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span></div>{/if}
+<TimelineFilters {page} q={p} events={page.events ?? []}>{#snippet extra()}<p class="more aud-chainl"><a href={wq('#/audit', { view: chainV ? '' : 'chain', focus: '', ap: '', cp: '' })} data-aud-chain="1">{chainV ? 'Back to the list' : 'Chain view'}</a> {chainV ? '' : 'the signature chain of every object, for auditors'}</p>{/snippet}</TimelineFilters>
+<!-- R8-36: Save this view sits below the filters it saves -->
+<AudSaved views={saved} cur={curView} auto={autoName} filtered={autoName !== 'Everything' || !!p.get('q') || !!p.get('env') || !!p.get('sig')} onsave={save} onrename={rename} onremove={unsave} onrestore={restore} />{#if range === 'custom'}<div class="aud-f"><span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span></div>{/if}
 <p class="more aud-comp" title={regs.map(registryRead).join('\n')}>Reading {registriesRead(regs)} of {listSaid(regs, 'registry', 'registries')}{#each down as d (d.registry)}{' · '}<span>{d.registry} · Unknown{d.asOf ? `: unreachable since ${localStamp(d.asOf).slice(11, 16)}` : ''}; its events are not counted</span>{/each}</p>
 <!-- Back to the list is the filters' one chain toggle (aud-chainl) -->{#if ev}<div class="mt-wrap zoomed aud-zoom"><div class="mt-zoomc"><div class="aud-under" aria-hidden="true" data-vqa-overlay="1" inert>{@render shown()}</div><AudCard e={ev} wide={wide?.events ?? []} {chainZ} /></div></div>{:else}{@render shown()}{/if}
 <Cli s={cmd} mcp="pacto_fleet_audit" />

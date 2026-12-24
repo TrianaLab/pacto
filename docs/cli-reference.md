@@ -211,8 +211,8 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
     pacto delivery propose --type restart --stage &lt;stage&gt; --reason &lt;why&gt;
 
   Back up a data box now, or restore it from a backup (level 1, service):
-    pacto delivery propose --type backup --stage &lt;stage&gt; --configuration &lt;configuration&gt; --reason &lt;why&gt;
-    Note: a restore is --type restore with --snapshot &lt;snapshot&gt;; a person approves it, and --target-namespace &lt;namespace&gt; restores beside the data.
+    pacto delivery propose --type backup --stage &lt;stage&gt; --restore-configuration &lt;configuration&gt; --reason &lt;why&gt;
+    Note: a restore is --type restore with --restore-snapshot &lt;snapshot&gt;; a person approves it, and --restore-target-namespace &lt;namespace&gt; restores beside the data.
 
   Emergency access: elevate on a Stage, time-boxed (level 1, service):
     pacto delivery propose --type break-glass --stage &lt;stage&gt; --role edit --minutes 30 --reason &lt;why&gt;
@@ -227,16 +227,17 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
   Offer infrastructure to teams as an offering (level 2, offering):
     pacto block plan offering/&lt;name&gt; --implements <interface ref> --set adapter=<adapter ref> --registry &lt;registry&gt;
 
-  Change the adapter or platform values an offering's consumers get, by default or per environment (level 2, offering):
+  Change an offering's adapter or platform values, by default or per environment (level 2, offering):
     pacto block plan offering/&lt;name&gt; --set adapter=<adapter ref> --set adapterValues.<platform field>=&lt;value&gt; --set adapters.&lt;env&gt;.ref=<adapter ref> --registry &lt;registry&gt;
+    Note: adapterValues are defaults for the adapter's platform fields, its input schema lists them.
 
-  Compose several offerings into one (level 2, offering):
+  Compose several offerings in one service (level 1, service):
     pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"db","ref":"&lt;offering&gt;","values":{...}}]' --registry &lt;registry&gt;
-    Note: an offering made of other offerings is not in this release yet; until it is, add each offering to the service, one configuration entry each.
+    Note: one configuration entry per offering; an offering of offerings is not in this release yet.
 
   Make an offering available in an environment, or take it away (level 2, offering):
     pacto block plan ladder/&lt;name&gt; --set 'environments.&lt;env&gt;.offerings=["<offering name>"]' --registry &lt;registry&gt;
-    Note: the value is the environment's whole list: name every offering it keeps, as the plan lists each one it adds or removes.
+    Note: the list replaces the environment's: name each offering it keeps.
 
   Browse the catalog by interface and test an adapter's conformance (level 3, interface):
     pacto block list --kind interface --registry &lt;registry&gt;
@@ -245,7 +246,7 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
   Define an interface (level 3, interface):
     pacto block plan interface/&lt;name&gt; --start scratch --set interface.category=&lt;category&gt; --set interface.family=&lt;family&gt; --set 'interface.outputs={"keys":["&lt;key&gt;"]}' --set 'interface.conditions=["Ready"]' --set 'interface.creates=[{"group":"<api group>"}]' --registry &lt;registry&gt;
 
-  Add a field the teams fill to an interface, with the default a consumer gets (level 3, interface):
+  Add a field teams fill to an interface, with its default (level 3, interface):
     pacto block plan interface/&lt;name&gt; --set 'core.properties.&lt;field&gt;={"type":"integer","default":&lt;value&gt;,"x-pacto-tier":"tunable"}' --registry &lt;registry&gt;
 
   Change or add an adapter (level 4, adapter):
@@ -259,12 +260,16 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
 
   Add an environment from an offering (platform plane):
     pacto block plan service/&lt;service&gt; --set 'add_environments=[{"name":"&lt;name&gt;","offering":{"ref":"<environment offering>","compatibility":"&lt;range&gt;","values":{"class":"vcluster-small"}}}]' --registry &lt;registry&gt;, publish it, then pacto block plan environment-offering/&lt;name&gt; --registry &lt;registry&gt;
-    Note: a service declares the environment first; until one does, its plan is refused EnvironmentNotDeclared.
+    Note: a service declares it first, else the plan is refused EnvironmentNotDeclared.
 
   Change a Stage, its gates or its approvals (platform plane):
-    pacto block plan stage/&lt;name&gt; --set 'spec.gates.vulnerabilities.minSeverity=critical' --registry &lt;registry&gt;
+    pacto block plan stage/&lt;name&gt; --set spec.gates.errorBudget.min=10 --registry &lt;registry&gt;
 
-  Read the schema of a Stage, a policy or the platform map before you write one (platform plane):
+  Add a gate to a promotion step (platform plane):
+    pacto block plan ladder/&lt;name&gt; --set 'ladders.&lt;ladder&gt;.gates.&lt;from&gt;>&lt;to&gt;=["<gate block>"]' --registry &lt;registry&gt;
+    Note: the list replaces the step's: name each gate it keeps.
+
+  Read a Stage's, a policy's or the platform map's schema first (platform plane):
     pacto block get stage --detail input_schema
 
 ```
@@ -453,7 +458,7 @@ pacto block list [flags]
       --kind string               list only blocks of this kind: service, offering, golden-path, environment-offering, ladder, policy, agent-access, settings, adoption, source, producer, cluster-member, catalog, placement, interface, adapter or stage (source lists the data source instances of --registry, placement where each environment of --registry runs, with its target)
       --limit int                 the most blocks on one page (at most 50)
   -o, --output string             output: text or json (default "text")
-      --q string                  keep only the blocks or objects whose name holds this text, ignoring case
+      --q string                  keep only the blocks or objects whose name holds this text, ignoring case; with --registry, the pending drafts whose name holds it are listed too
       --registry string           the registry whose organization index is listed, as host/path
       --relation string           with --touched, list only this relation: managed, adopted, wrapped or observed
       --source string             list only blocks from this source: installation (the organization index) or catalogs (the catalogs the installation reads)
@@ -2087,32 +2092,33 @@ pacto delivery plan [flags]
 **Flags:**
 
 ```
-      --cause-verdict verdict     a verdict (JSON, as pacto delivery explain --output-format json prints it) you cite as the cause; the promoter runs it again and refuses a cause that does not hold
-      --claim string              for rotate-secret: the secrets-store offering claim; omit to rotate every secrets-store claim of the service
-      --configuration string      for delivery.pacto.trianalab.io/restore and delivery.pacto.trianalab.io/backup: the configuration whose offering keeps the backup (backup or postgresql); for delivery.pacto.trianalab.io/delete-data: the retired configuration whose kept data to delete
-      --correlation-id string     an id that ties this change to an incident or another change, such as a ticket; kept with the change and its record, filtered by pacto delivery history --correlation-id
-      --environment string        member mode: the environment to promote it in
-      --expires-at string         for scale-override: when it is reverted (RFC 3339, at most 7 days ahead)
-      --from string               where the Stage is now: a digest, a level for delivery.pacto.trianalab.io/autonomy or a contract reference for delivery.pacto.trianalab.io/provision (defaults to its pointer, its current level or the revision the last provision handed off)
-  -h, --help[=true|false]         help for plan
-      --idempotency-key string    for day-2 types: a retry with the same key on the same Stage does nothing
-      --key string                for rotate-secret: the key of the claim to rotate, never a value; omit to rotate every key of the claim
-      --member stringArray        member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
-      --minutes int32             for break-glass: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window
-      --on-behalf-of string       the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change
-      --point-in-time string      for delivery.pacto.trianalab.io/restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log
-      --reason string             why, for the record
-      --record string             for delivery.pacto.trianalab.io/acknowledge: the record id (sha256:...) of the upstream stand-in, as the Stage's Ready message names it
-      --registry string           member mode: the registry the members publish to, or its pacto-targets repository
-      --replicas int32            for scale-override: the temporary replica count (0 to 1000) (default -1)
-      --role string               for break-glass, the only way to elevate (never edit RBAC directly): the fixed role (view, edit) in the Stage's namespace
-      --service string            member mode: the service to promote on the members of this hub, with --environment and a sha256: --to
-      --snapshot string           for delivery.pacto.trianalab.io/restore: the backup or snapshot to restore (default the newest)
-      --stage string              the Stage to change; or name --service and --environment to request a promote on the hub's members
-      --target-namespace string   for delivery.pacto.trianalab.io/restore: where to restore; default the namespace the backup came from, or a new namespace a person names
-      --to string                 where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous); for delivery.pacto.trianalab.io/provision a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)
-      --type string               operation type (promote, rollback, override, unfreeze, freeze, autonomy, autonomy-ramp, acknowledge, trust, provision, restore, backup, delete-data, adopt, release, restart, scale-override, rotate-secret, pause, resume, break-glass, unplanned-change; see pacto delivery types); provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off; restore brings back a configuration's backup (--configuration, --snapshot or --point-in-time, --target-namespace); backup takes one now (--configuration); delete-data deletes what a retire of a configuration kept on purpose (--configuration), once a person approves it (default "delivery.pacto.trianalab.io/promote")
-      --undoes string             for a rollback: the name of the operation it undoes
+      --cause-verdict verdict              a verdict (JSON, as pacto delivery explain --output-format json prints it) you cite as the cause; the promoter runs it again and refuses a cause that does not hold
+      --claim string                       for rotate-secret: the secrets-store offering claim; omit to rotate every secrets-store claim of the service
+      --correlation-id string              an id that ties this change to an incident or another change, such as a ticket; kept with the change and its record, filtered by pacto delivery history --correlation-id
+      --delete-data-configuration string   for delivery.pacto.trianalab.io/delete-data: the retired configuration whose kept data to delete
+      --environment string                 member mode: the environment to promote it in
+      --expires-at string                  for scale-override: when it is reverted (RFC 3339, at most 7 days ahead)
+      --from string                        where the Stage is now: a digest, a level for delivery.pacto.trianalab.io/autonomy or a contract reference for delivery.pacto.trianalab.io/provision (defaults to its pointer, its current level or the revision the last provision handed off)
+  -h, --help[=true|false]                  help for plan
+      --idempotency-key string             for day-2 types: a retry with the same key on the same Stage does nothing
+      --key string                         for rotate-secret: the key of the claim to rotate, never a value; omit to rotate every key of the claim
+      --member stringArray                 member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
+      --minutes int32                      for break-glass: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window
+      --on-behalf-of string                the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change
+      --reason string                      why, for the record
+      --record string                      for delivery.pacto.trianalab.io/acknowledge: the record id (sha256:...) of the upstream stand-in, as the Stage's Ready message names it
+      --registry string                    member mode: the registry the members publish to, or its pacto-targets repository
+      --replicas int32                     for scale-override: the temporary replica count (0 to 1000) (default -1)
+      --restore-configuration string       for delivery.pacto.trianalab.io/restore and delivery.pacto.trianalab.io/backup: the configuration whose offering keeps the backup (backup or postgresql)
+      --restore-point-in-time string       for delivery.pacto.trianalab.io/restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log
+      --restore-snapshot string            for delivery.pacto.trianalab.io/restore: the backup or snapshot to restore (default the newest)
+      --restore-target-namespace string    for delivery.pacto.trianalab.io/restore: where to restore; default the namespace the backup came from, or a new namespace a person names
+      --role string                        for break-glass, the only way to elevate (never edit RBAC directly): the fixed role (view, edit) in the Stage's namespace
+      --service string                     member mode: the service to promote on the members of this hub, with --environment and a sha256: --to
+      --stage string                       the Stage to change; or name --service and --environment to request a promote on the hub's members
+      --to string                          where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous); for delivery.pacto.trianalab.io/provision a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)
+      --type string                        operation type (promote, rollback, override, unfreeze, freeze, autonomy, autonomy-ramp, acknowledge, trust, provision, restore, backup, delete-data, adopt, release, restart, scale-override, rotate-secret, pause, resume, break-glass, unplanned-change; see pacto delivery types); provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off; restore brings back a configuration's backup (--restore-configuration, --restore-snapshot or --restore-point-in-time, --restore-target-namespace); backup takes one now (--restore-configuration); delete-data deletes what a retire of a configuration kept on purpose (--delete-data-configuration), once a person approves it (default "delivery.pacto.trianalab.io/promote")
+      --undoes string                      for a rollback: the name of the operation it undoes
 ```
 
 ### `pacto delivery propose`
@@ -2126,38 +2132,39 @@ pacto delivery propose [flags]
 **Flags:**
 
 ```
-      --cause-verdict verdict     a verdict (JSON, as pacto delivery explain --output-format json prints it) you cite as the cause; the promoter runs it again and refuses a cause that does not hold
-      --claim string              for rotate-secret: the secrets-store offering claim; omit to rotate every secrets-store claim of the service
-      --configuration string      for delivery.pacto.trianalab.io/restore and delivery.pacto.trianalab.io/backup: the configuration whose offering keeps the backup (backup or postgresql); for delivery.pacto.trianalab.io/delete-data: the retired configuration whose kept data to delete
-      --confirm[=true|false]      member mode: sign one request per member as you, after a fresh login in your browser
-      --correlation-id string     an id that ties this change to an incident or another change, such as a ticket; kept with the change and its record, filtered by pacto delivery history --correlation-id
-      --environment string        member mode: the environment to promote it in
-      --expires-at string         for scale-override: when it is reverted (RFC 3339, at most 7 days ahead)
-      --from string               where the Stage is now: a digest, a level for delivery.pacto.trianalab.io/autonomy or a contract reference for delivery.pacto.trianalab.io/provision (defaults to its pointer, its current level or the revision the last provision handed off)
-      --fulcio-url string         member mode: Fulcio to get the signing certificate from, when the hub's signer names none
-  -h, --help[=true|false]         help for propose
-      --idempotency-key string    for day-2 types: a retry with the same key on the same Stage does nothing
-      --intent-digest string      the intent digest from your plan; propose refuses if it no longer matches, so pass the same --to, --reason and --on-behalf-of
-      --issuer string             member mode: the approver signer's OIDC issuer, when the hub lists several
-      --key string                for rotate-secret: the key of the claim to rotate, never a value; omit to rotate every key of the claim
-      --member stringArray        member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
-      --minutes int32             for break-glass: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window
-      --name string               the Operation name (generated when empty)
-      --on-behalf-of string       the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change
-      --point-in-time string      for delivery.pacto.trianalab.io/restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log
-      --reason string             why, for the record
-      --record string             for delivery.pacto.trianalab.io/acknowledge: the record id (sha256:...) of the upstream stand-in, as the Stage's Ready message names it
-      --registry string           member mode: the registry the members publish to, or its pacto-targets repository
-      --replicas int32            for scale-override: the temporary replica count (0 to 1000) (default -1)
-      --role string               for break-glass, the only way to elevate (never edit RBAC directly): the fixed role (view, edit) in the Stage's namespace
-      --service string            member mode: the service to promote on the members of this hub, with --environment and a sha256: --to
-      --snapshot string           for delivery.pacto.trianalab.io/restore: the backup or snapshot to restore (default the newest)
-      --stage string              the Stage to change; or name --service and --environment to request a promote on the hub's members
-      --target-namespace string   for delivery.pacto.trianalab.io/restore: where to restore; default the namespace the backup came from, or a new namespace a person names
-      --timestamp-url string      member mode: timestamp authority to date the signature with, when the hub's signer names none
-      --to string                 where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous); for delivery.pacto.trianalab.io/provision a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)
-      --type string               operation type (promote, rollback, override, unfreeze, freeze, autonomy, autonomy-ramp, acknowledge, trust, provision, restore, backup, delete-data, adopt, release, restart, scale-override, rotate-secret, pause, resume, break-glass, unplanned-change; see pacto delivery types); provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off; restore brings back a configuration's backup (--configuration, --snapshot or --point-in-time, --target-namespace); backup takes one now (--configuration); delete-data deletes what a retire of a configuration kept on purpose (--configuration), once a person approves it (default "delivery.pacto.trianalab.io/promote")
-      --undoes string             for a rollback: the name of the operation it undoes
+      --cause-verdict verdict              a verdict (JSON, as pacto delivery explain --output-format json prints it) you cite as the cause; the promoter runs it again and refuses a cause that does not hold
+      --claim string                       for rotate-secret: the secrets-store offering claim; omit to rotate every secrets-store claim of the service
+      --confirm[=true|false]               member mode: sign one request per member as you, after a fresh login in your browser
+      --correlation-id string              an id that ties this change to an incident or another change, such as a ticket; kept with the change and its record, filtered by pacto delivery history --correlation-id
+      --delete-data-configuration string   for delivery.pacto.trianalab.io/delete-data: the retired configuration whose kept data to delete
+      --environment string                 member mode: the environment to promote it in
+      --expires-at string                  for scale-override: when it is reverted (RFC 3339, at most 7 days ahead)
+      --from string                        where the Stage is now: a digest, a level for delivery.pacto.trianalab.io/autonomy or a contract reference for delivery.pacto.trianalab.io/provision (defaults to its pointer, its current level or the revision the last provision handed off)
+      --fulcio-url string                  member mode: Fulcio to get the signing certificate from, when the hub's signer names none
+  -h, --help[=true|false]                  help for propose
+      --idempotency-key string             for day-2 types: a retry with the same key on the same Stage does nothing
+      --intent-digest string               the intent digest from your plan; propose refuses if it no longer matches, so pass the same --to, --reason and --on-behalf-of
+      --issuer string                      member mode: the approver signer's OIDC issuer, when the hub lists several
+      --key string                         for rotate-secret: the key of the claim to rotate, never a value; omit to rotate every key of the claim
+      --member stringArray                 member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
+      --minutes int32                      for break-glass: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window
+      --name string                        the Operation name (generated when empty)
+      --on-behalf-of string                the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change
+      --reason string                      why, for the record
+      --record string                      for delivery.pacto.trianalab.io/acknowledge: the record id (sha256:...) of the upstream stand-in, as the Stage's Ready message names it
+      --registry string                    member mode: the registry the members publish to, or its pacto-targets repository
+      --replicas int32                     for scale-override: the temporary replica count (0 to 1000) (default -1)
+      --restore-configuration string       for delivery.pacto.trianalab.io/restore and delivery.pacto.trianalab.io/backup: the configuration whose offering keeps the backup (backup or postgresql)
+      --restore-point-in-time string       for delivery.pacto.trianalab.io/restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log
+      --restore-snapshot string            for delivery.pacto.trianalab.io/restore: the backup or snapshot to restore (default the newest)
+      --restore-target-namespace string    for delivery.pacto.trianalab.io/restore: where to restore; default the namespace the backup came from, or a new namespace a person names
+      --role string                        for break-glass, the only way to elevate (never edit RBAC directly): the fixed role (view, edit) in the Stage's namespace
+      --service string                     member mode: the service to promote on the members of this hub, with --environment and a sha256: --to
+      --stage string                       the Stage to change; or name --service and --environment to request a promote on the hub's members
+      --timestamp-url string               member mode: timestamp authority to date the signature with, when the hub's signer names none
+      --to string                          where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous); for delivery.pacto.trianalab.io/provision a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)
+      --type string                        operation type (promote, rollback, override, unfreeze, freeze, autonomy, autonomy-ramp, acknowledge, trust, provision, restore, backup, delete-data, adopt, release, restart, scale-override, rotate-secret, pause, resume, break-glass, unplanned-change; see pacto delivery types); provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off; restore brings back a configuration's backup (--restore-configuration, --restore-snapshot or --restore-point-in-time, --restore-target-namespace); backup takes one now (--restore-configuration); delete-data deletes what a retire of a configuration kept on purpose (--delete-data-configuration), once a person approves it (default "delivery.pacto.trianalab.io/promote")
+      --undoes string                      for a rollback: the name of the operation it undoes
 ```
 
 ### `pacto delivery published`

@@ -164,3 +164,15 @@ func TestAcceptCommandOf(t *testing.T) {
 		}
 	}
 }
+
+// TestMatching (unified audit R8-32): a listing's q keeps the drafts whose
+// name holds it, ignoring case; an empty q keeps none.
+func TestMatching(t *testing.T) {
+	ds := []Draft{{ID: "1", Name: "team-postgres"}, {ID: "2", Name: "orders"}}
+	if got := Matching(ds, "POSTGRES"); len(got) != 1 || got[0].ID != "1" {
+		t.Fatalf("%+v", got)
+	}
+	if Matching(ds, "") != nil || Matching(ds, "zz") != nil {
+		t.Fatal("an empty or unmatched q keeps none")
+	}
+}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { trustedPublisher, countOf } from '../../data/ax/figures.ts';
+  import { trustedPublisher, countOf, signerSaid } from '../../data/ax/figures.ts';
   import { verifyAudit, readAuditWide, sameDecision } from '../../data/ax/reads.ts';
   // audCard() with audNeighbours() and audZoomRefs(): one event zoomed in, its signature, what it refers to
   // and what refers to it, read from the log. Verify again asks the server to check the signature now.
@@ -34,7 +34,10 @@
   }
   const sig = $derived(checked ?? audSigOf(e));
   const retire = $derived(audRetireOf(e));
-  const newer = $derived(audSupersededBy(e, wide));
+  // the newer record about the same subject, from the object's own whole log (below): the chain keeps the page's scope and
+  // filters (R8-14), the card still names what superseded this record
+  let own = $state<AuditEvent[] | null>(null);
+  const newer = $derived(audSupersededBy(e, own ?? wide));
   // the zoom opens where the reader is: the card's heading takes focus and comes into view
   // only a new event moves the reader: a live refresh hands the same event in a new object, and the page stays where it is
   let h: HTMLElement;
@@ -52,9 +55,9 @@
   // the approval behind a promotion (U38)
   let decided = $state<AuditEvent[]>([]);
   $effect(() => {
-    const x = e; decided = sameDecision(x, wide);
-    if (!x.subject || !x.object || !/vnd\.pacto\.decision/.test(x.kind)) return;
-    readAuditWide({ object: [x.object] }).then((p) => { if (x === e) decided = sameDecision(x, p.events ?? []); }, () => { /* the filtered page's records stay */ });
+    const x = e; decided = sameDecision(x, wide); own = null;
+    if (!x.object) return;
+    readAuditWide({ object: [x.object] }).then((p) => { if (x !== e) return; own = p.events ?? []; if (x.subject && /vnd\.pacto\.decision/.test(x.kind)) decided = sameDecision(x, own); }, () => { /* the filtered page's records stay */ });
   });
   const zoom = (x: AuditEvent) => withQ('#/audit', { view: 'chain', focus: x.digest });
 </script>
@@ -62,6 +65,6 @@
 <section class="mt-card" aria-labelledby="mtc-h">{#if backTo}<a class="btn sm mt-close" href={backTo.href} data-mup="1" data-aud-back>Back to {backTo.label}</a>{:else}<a class="btn sm mt-close" href={withQ('#/audit', { focus: '' })} data-mup="1" aria-label="Back to the {chainZ ? 'chain' : 'log'}">← {chainZ ? 'Chain' : 'Log'}</a>{/if}{#if chainZ}<div class="ch-nbs">{#if at > 0}<button type="button" class="ch-nb prev" data-chz={(revs[at - 1]).digest} onclick={() => (location.hash = zoom(revs[at - 1]))} aria-label="Earlier revision {name(revs[at - 1])}@{ver(revs[at - 1])}">← {ver(revs[at - 1])}</button>{/if}{#if subj}<button type="button" class="ch-nb up" data-chz={subj.digest} onclick={() => (location.hash = zoom(subj!))}>↑ {name(subj)}@{ver(subj)}</button>{/if}{#if at >= 0 && at < revs.length - 1}<button type="button" class="ch-nb next" data-chz={(revs[at + 1]).digest} onclick={() => (location.hash = zoom(revs[at + 1]))} aria-label="Later revision {name(revs[at + 1])}@{ver(revs[at + 1])}">{ver(revs[at + 1])} →</button>{/if}</div>{/if}<h2 bind:this={h} class="h4 mt-ch" id="mtc-h" tabindex="-1">{name(e)}@{ver(e)} <span class="more">{actWord(e.action)} · {audWhen(e.time)}</span></h2>
   <p class="aud-vs" id="aud-vs" role="status"><Sw status={sig[0]} word={sig[1]} /></p>
   <ol class="aud-chain" aria-label="Referrer chain"><li><b>{audKind(e)}</b> <span class="more">{name(e)}@{ver(e)}</span><span class="mono more">{e.kind}</span><span class="mono aud-dig">{e.digest}</span></li>{#each refs as r (r.digest)}<li><b>{audKind(r)}</b> <span class="more">{actWord(r.action)} by {actorShort(r.actor)}</span><span class="mono more">{r.kind}</span><span class="mono aud-dig">{r.digest}</span></li>{/each}</ol>
-  {#if chainZ && refs.length}<h3 class="h4">Referrers <span class="more">{countOf(refs)}</span></h3><ul class="ch-refs ch-zrefs">{#each refs.slice(0, 8) as r (r.digest)}<li><button type="button" class="ch-ref" data-chz={(r).digest} onclick={() => (location.hash = zoom(r))}><span class="tag">{actWord(r.action)}</span><span class="more">{actorShort(r.actor)}</span><code class="mono more">{short(r.digest)}</code></button></li>{/each}</ul>{/if}<dl class="kv aud-kv"><dt><Term k="digest" text="digest" /></dt><dd class="mono aud-dig">{e.digest}</dd>{#if newer}<dt>superseded by</dt><dd><a class="mono aud-dig" data-audnewer={newer.digest} href={zoom(newer)}>{newer.digest}</a> <span class="more">newer {kindWord(newer.kind)} about the same subject, {audWhen(newer.time)}; both stay in the registry</span></dd>{/if}{#if e.subject}<dt>refers to</dt><dd class="mono aud-dig">{e.subject}{#if e.dangling}{' '}<span class="ch-br">missing: not in this registry</span>{/if}</dd>{/if}<dt>actor</dt><dd>{e.actor || 'Unknown'}</dd><dt>time</dt><dd>{audWhen(e.time)}</dd><dt>signer</dt><dd>{#if e.verdict === 'unsigned'}none: no signature referrer{:else if e.verdict === 'verified' || e.verdict === 'untrusted'}<span class="mono">{actorShort(e.actor).replace(/^agent:/, '')}</span>{:else}Unknown{/if}</dd><dt>trusted publisher</dt><dd>{trustedPublisher(e.verdict)}</dd><dt>registry</dt><dd>{e.registry}/{e.repository}</dd></dl>
+  {#if chainZ && refs.length}<h3 class="h4">Referrers <span class="more">{countOf(refs)}</span></h3><ul class="ch-refs ch-zrefs">{#each refs.slice(0, 8) as r (r.digest)}<li><button type="button" class="ch-ref" data-chz={(r).digest} onclick={() => (location.hash = zoom(r))}><span class="tag">{actWord(r.action)}</span><span class="more">{actorShort(r.actor)}</span><code class="mono more">{short(r.digest)}</code></button></li>{/each}</ul>{/if}<dl class="kv aud-kv"><dt><Term k="digest" text="digest" /></dt><dd class="mono aud-dig">{e.digest}</dd>{#if newer}<dt>superseded by</dt><dd><a class="mono aud-dig" data-audnewer={newer.digest} href={zoom(newer)}>{newer.digest}</a> <span class="more">newer {kindWord(newer.kind)} about the same subject, {audWhen(newer.time)}; both stay in the registry</span></dd>{/if}{#if e.subject}<dt>refers to</dt><dd class="mono aud-dig">{e.subject}{#if e.dangling}{' '}<span class="ch-br">missing: not in this registry</span>{/if}</dd>{/if}<dt>actor</dt><dd>{e.actor || 'Unknown'}</dd><dt>time</dt><dd>{audWhen(e.time)}</dd><dt>signer</dt><dd>{#if signerSaid(e.verdict) === 'none'}none: no signature referrer{:else if signerSaid(e.verdict) === 'named'}<span class="mono">{actorShort(e.actor).replace(/^agent:/, '')}</span>{:else}Unknown{/if}</dd><dt>trusted publisher</dt><dd>{trustedPublisher(e.verdict)}</dd><dt>registry</dt><dd>{e.registry}/{e.repository}</dd></dl>
   {#if decided.length}<h3 class="h4">The same decision <span class="more">on {name(e)} {audVer(subj ?? e) || 'this version'}</span></h3><ul class="rows aud-dec">{#each decided as d (d.digest)}<li data-aud-dec={d.action}><a class="t1" href={eventHref(d.digest)}><b>{actorShort(d.actor)}</b> {actWord(d.action)}{d.environment ? ` into ${d.environment}` : ''}</a><span class="s">{audWhen(d.time)}</span></li>{/each}</ul>{/if}
   <div class="actions"><button type="button" class="btn primary" data-aud-verify={e.digest} disabled={busy} onclick={verify}>Verify again</button><a class="btn" href={audObjHref(e)}>Open {name(e)}</a>{#if retire}<a class="btn" data-audretire={e.digest} href={retire[1]}>{retire[0]}</a>{/if}</div></section>

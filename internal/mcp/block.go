@@ -560,7 +560,8 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 		Description: "Publish the plan pacto_block_plan answered, by its intent digest. Every MCP caller is an agent, so it writes a draft " +
 			"a person accepts, on behalf of the person you name; acceptCommand, when the draft has one, is the exact command that person runs. " +
 			block.RuleTwoPeople + " pacto publish never follows an edit by reference. " + block.RuleDeliver + " For infrastructure, follow the pacto_create_infrastructure prompt. " +
-			"A plan holding codes that need a person writes nothing: the answer is the decision to prepare for that person; once they approve it, plan again. " +
+			"A plan needing a person publishes nothing (a kept pending draft: written true); " +
+			"the answer is the decision to prepare for them; once approved, plan again. " +
 			"Without a signer an agent may use here, publish, preview, extend and discard refuse SignerUnavailable and write nothing (planning never does): " +
 			"the refusal's cli is the exact command the person runs, over the plans the answer carries; what it would have created sits under wouldCreate. " +
 			"intent_digests publishes several in dependency order under one change_set; the first failure stops the rest, and resume_from at the failed step retries from there. " +
@@ -632,6 +633,9 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 		// names none, never a null (unified audit V23). Its presence makes
 		// the answer a list page budgeted can shrink.
 		TotalKnown bool `json:"totalKnown"`
+		// Pending, when q searches, are the pending drafts whose name holds
+		// it, each waiting for a person (unified audit R8-32).
+		Pending []draftSummary `json:"pending,omitempty"`
 	}{Blocks: []blockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations, Hidden: page.Hidden,
 		PlannableKinds: plannableKinds(bm, a)}
 	for _, b := range page.Blocks {
@@ -642,6 +646,17 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 	}
 	if out.Hidden > 0 {
 		out.HiddenReason = hiddenReason
+	}
+	if bm.Pending != nil && a.Q != "" && a.Cursor == "" {
+		ds, err := bm.Pending.List(ctx)
+		visible, verr := bm.draftVisible(ctx, req)
+		if err == nil && verr == nil { // the drafts pacto_block_drafts shows this caller, never another's hidden one
+			for _, d := range blockdraft.Matching(ds, a.Q) {
+				if visible(d) {
+					out.Pending = append(out.Pending, summaryOf(bm.Pending.Registry, d, ds))
+				}
+			}
+		}
 	}
 	r, err := jsonResult(out)
 	return r, nil, err
@@ -1509,15 +1524,20 @@ func unsignedAgent(err error, p block.Plan) (*refusal.Refusal, bool) {
 // prepareDecision is the text an agent hands the person a plan needs: what
 // the change is, the codes that need them and the command they run. It
 // never performs the step.
-func prepareDecision(p block.Plan, preview bool) string {
+func prepareDecision(p block.Plan, preview bool, n refusal.Next) string {
 	codes := make([]string, len(p.NeedsPerson))
 	for i, c := range p.NeedsPerson {
 		codes[i] = string(c)
 	}
 	// the one command a person publishes a held plan with, never a name and
-	// --intent alone, which plans a different change (unified audit R5-35)
-	run := refusal.PersonPublishCommand + " over plans[0] of this answer saved as plan.json"
-	if preview { // the person tries what the agent asked to try (cold test r14)
+	// --intent alone, which plans a different change (unified audit R5-35);
+	// a pending draft that holds the plan names its own command, the one
+	// pending.publish names (R8-32)
+	run := n.PublishCommand()
+	if n.Pending == "" {
+		run += " over plans[0] of this answer saved as plan.json"
+	}
+	if preview && n.Pending == "" { // the person tries what the agent asked to try (cold test r14)
 		run = "pacto block preview --plan plan.json over plans[0] of this answer saved as plan.json"
 	}
 	return "Prepare this decision for a person; do not perform it. The " + string(p.Kind) + " change " + p.Name + " (intent " + p.IntentDigest +
@@ -1525,21 +1545,56 @@ func prepareDecision(p block.Plan, preview bool) string {
 }
 
 // heldAnswer is the answer to a publish or preview of plan p that needs a
-// person: nothing is written, and the person's decision is prepared with
+// person: nothing is published, and the person's decision is prepared with
 // the plan they run it over. On a server that stores pending drafts the
 // plan is also kept as one (cold test r14), so the held write outlives the
 // agent's session, as a dashboard proposal does: the person publishes it
-// with pacto block publish --pending.
+// with pacto block publish --pending. A drafts server found the draft its
+// plan answer stored. The answer says written true whenever a pending draft
+// holds the plan (unified audit R8-32: it said written false beside the
+// draft pacto_block_drafts lists), and prepareDecision names the same
+// command pending.publish does.
 func (b *BlockMode) heldAnswer(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan, preview bool) (*mcpsdk.CallToolResult, error) {
-	ans := map[string]any{"written": false, "needsPerson": p.NeedsPerson, "prepareDecision": prepareDecision(p, preview), "plans": planDocs([]block.Plan{p})}
-	if b.Pending != nil && !b.Drafts { // a draft server stored the plan when it answered it
+	ans := map[string]any{"written": false, "published": false, "needsPerson": p.NeedsPerson, "plans": planDocs([]block.Plan{p})}
+	var n refusal.Next
+	switch {
+	case b.Pending != nil && !b.Drafts:
 		if kept, err := b.keepPending(ctx, req, p); err != nil {
 			ans["pendingUnstored"] = "the plan was not kept as a pending draft (" + err.Error() + "): it lasts as long as this session"
 		} else {
-			ans["pending"] = kept
+			ans["pending"], n.Pending = kept, kept["publish"].(string)
+		}
+	case b.Pending != nil: // a drafts server stored the plan when it answered it
+		if kept := b.storedPending(ctx, req, p); kept != nil {
+			ans["pending"], n.Pending = kept, kept["publish"].(string)
 		}
 	}
+	ans["written"] = n.Written()
+	if n.Written() {
+		ans["writes"] = "a pending draft (pacto_block_drafts lists it); nothing is published until a person runs pending.publish"
+	}
+	ans["prepareDecision"] = prepareDecision(p, preview, n)
 	return jsonResult(ans)
+}
+
+// storedPending is the pending draft of the caller that holds plan p, as
+// keepPending names one, nil when the store lists none (or cannot be read).
+func (b *BlockMode) storedPending(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan) map[string]any {
+	all, _ := b.Pending.List(ctx) // an unread store names no draft
+	author, _ := callerOf(ctx, req)
+	for _, d := range all {
+		if d.IntentDigest == p.IntentDigest && d.Author == author {
+			return b.keptOf(d)
+		}
+	}
+	return nil
+}
+
+// keptOf is pending draft d as an answer names it: its id, repository,
+// expiry and the command that publishes it.
+func (b *BlockMode) keptOf(d blockdraft.Draft) map[string]any {
+	return map[string]any{"id": d.ID, "repository": b.Pending.Repository, "expiresAt": d.ExpiresAt,
+		"publish": blockdraft.AcceptCommand(b.Pending.Registry, d)}
 }
 
 // keepPending keeps plan p as a pending draft of the caller, the record
@@ -1549,8 +1604,7 @@ func (b *BlockMode) keepPending(ctx context.Context, req *mcpsdk.CallToolRequest
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"id": d.ID, "repository": b.Pending.Repository, "expiresAt": d.ExpiresAt,
-		"publish": blockdraft.AcceptCommand(b.Pending.Registry, d)}, nil
+	return b.keptOf(d), nil
 }
 
 // putPending stores plan p as a pending draft of the caller, a reviewed

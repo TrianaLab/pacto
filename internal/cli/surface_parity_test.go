@@ -429,16 +429,16 @@ func deliveryWriteRows() []surfaceRow {
 			{"delivery propose --correlation-id", "pacto_delivery_operation_propose.correlation_id", propose + " body.correlationID", ""},
 			{"delivery plan --cause-verdict", "pacto_delivery_operation_plan.cause_verdict", plan + " body.cause", ""},
 			{"delivery propose --cause-verdict", "pacto_delivery_operation_propose.cause_verdict", propose + " body.cause", ""},
-			{"delivery plan --configuration", "pacto_delivery_operation_plan.restore_configuration", plan + " body.restore", ""},
-			{"delivery propose --configuration", "pacto_delivery_operation_propose.restore_configuration", propose + " body.restore", ""},
-			{"delivery plan --snapshot", "pacto_delivery_operation_plan.restore_snapshot", "", whyRestoreObject},
-			{"delivery propose --snapshot", "pacto_delivery_operation_propose.restore_snapshot", "", whyRestoreObject},
-			{"delivery plan --point-in-time", "pacto_delivery_operation_plan.restore_point_in_time", "", whyRestoreObject},
-			{"delivery propose --point-in-time", "pacto_delivery_operation_propose.restore_point_in_time", "", whyRestoreObject},
-			{"delivery plan --target-namespace", "pacto_delivery_operation_plan.restore_target_namespace", "", whyRestoreObject},
-			{"delivery propose --target-namespace", "pacto_delivery_operation_propose.restore_target_namespace", "", whyRestoreObject},
-			{"", "pacto_delivery_operation_plan.delete_data_configuration", plan + " body.deleteData", whyDeleteData},
-			{"", "pacto_delivery_operation_propose.delete_data_configuration", propose + " body.deleteData", whyDeleteData},
+			{"delivery plan --restore-configuration", "pacto_delivery_operation_plan.restore_configuration", plan + " body.restore", ""},
+			{"delivery propose --restore-configuration", "pacto_delivery_operation_propose.restore_configuration", propose + " body.restore", ""},
+			{"delivery plan --restore-snapshot", "pacto_delivery_operation_plan.restore_snapshot", "", whyRestoreObject},
+			{"delivery propose --restore-snapshot", "pacto_delivery_operation_propose.restore_snapshot", "", whyRestoreObject},
+			{"delivery plan --restore-point-in-time", "pacto_delivery_operation_plan.restore_point_in_time", "", whyRestoreObject},
+			{"delivery propose --restore-point-in-time", "pacto_delivery_operation_propose.restore_point_in_time", "", whyRestoreObject},
+			{"delivery plan --restore-target-namespace", "pacto_delivery_operation_plan.restore_target_namespace", "", whyRestoreObject},
+			{"delivery propose --restore-target-namespace", "pacto_delivery_operation_propose.restore_target_namespace", "", whyRestoreObject},
+			{"delivery plan --delete-data-configuration", "pacto_delivery_operation_plan.delete_data_configuration", plan + " body.deleteData", whyDeleteData},
+			{"delivery propose --delete-data-configuration", "pacto_delivery_operation_propose.delete_data_configuration", propose + " body.deleteData", whyDeleteData},
 			{"delivery plan --record", "", plan + " body.record", "person only: acknowledge operations take a record id, which agents never propose"},
 			{"delivery propose --record", "", propose + " body.record", "person only: acknowledge operations take a record id, which agents never propose"},
 			{"", "pacto_delivery_operation_plan.namespace", plan + " body.namespace", whyNamespace},
@@ -1106,7 +1106,9 @@ func ownFlags(c *cobra.Command) []string {
 	addFleetSourceFlags(shared)
 	var out []string
 	c.NonInheritedFlags().VisitAll(func(f *pflag.Flag) {
-		if sf := shared.Lookup(f.Name); f.Name != "help" && (sf == nil || sf.Usage != f.Usage) {
+		// a hidden flag is an alias of a listed one (R8-33: --configuration of --restore-configuration), as a deprecated
+		// MCP alias is skipped below
+		if sf := shared.Lookup(f.Name); f.Name != "help" && !(f.Hidden && strings.HasPrefix(f.Usage, "an alias of ")) && (sf == nil || sf.Usage != f.Usage) {
 			out = append(out, f.Name)
 		}
 	})

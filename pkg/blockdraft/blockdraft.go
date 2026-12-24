@@ -325,3 +325,21 @@ func cmpPtr[T any](a, b *T) *T {
 	}
 	return b
 }
+
+// Matching is the drafts of ds whose name holds q, ignoring case, as a
+// block listing's q keeps blocks (unified audit R8-32: pacto block list --q
+// team-postgres said no match beside the pending draft of team-postgres).
+// An empty q matches none: a listing names pending drafts only when it
+// searches.
+func Matching(ds []Draft, q string) []Draft {
+	if q == "" {
+		return nil
+	}
+	var out []Draft
+	for _, d := range ds {
+		if strings.Contains(strings.ToLower(d.Name), strings.ToLower(q)) {
+			out = append(out, d)
+		}
+	}
+	return out
+}

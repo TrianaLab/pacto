@@ -37,7 +37,7 @@
       // worst finding's tone, that opens the list
       m.findings.length ? [{ label: plural(countOf(m.findings), 'finding'), sub: andList(byCode.map(([c]) => said(c).toLowerCase())), tone: worst === 'error' ? 'err' : worst === 'warning' ? 'warn' : 'unknown', href: '#t-find', edge: { label: 'contradicts' } }] : []),
   });
-  const answer = $derived(`${m.version ? `Revision ${m.version} ` : 'The revision '}${exact ? 'matched exactly: the running image digest is the published one' : 'matched by its contract annotation, not by digest'}. ${m.findings.length ? `${plural(countOf(m.findings), 'finding')}; each names the contract path it contradicts.` : 'No finding.'}`);
+  const answer = $derived(`${m.version ? `Revision ${m.version} ` : 'The revision '}${exact ? 'matched exactly: the running image digest is the published one' : 'matched by its contract annotation, not by digest'}. ${m.findings.length ? `${plural(countOf(m.findings), 'finding')}; each names the contract path it contradicts.` : 'Zero findings.'}`);
 </script>
 
 <Crumb parts={m.service ? [[m.service, detailHref('svc', m.service)], [`${m.cluster} / ${m.name}`]] : [[`${m.cluster} / ${m.name}`]]} />

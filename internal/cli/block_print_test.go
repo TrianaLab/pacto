@@ -12,6 +12,7 @@ import (
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestBlockPrintsGradeReasonsAndCheckoutDraft: a grade prints its reasons
@@ -23,7 +24,7 @@ func TestBlockPrintsGradeReasonsAndCheckoutDraft(t *testing.T) {
 	cmd.SetOut(&buf)
 	p := block.Plan{Kind: block.KindService, Name: "pay", Diff: diff.Result{Classification: diff.Breaking,
 		Changes: []diff.Change{{Path: "interfaces.api", Reason: "removed", Classification: diff.Breaking}}}}
-	if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, nil); err != nil ||
+	if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, refusal.Next{}, nil); err != nil ||
 		!strings.Contains(buf.String(), "grade: BREAKING\n  because interfaces.api: removed\n") {
 		t.Fatal(err, buf.String())
 	}
@@ -81,7 +82,7 @@ func TestBlockPrintsEditImpact(t *testing.T) {
 		cmd := &cobra.Command{}
 		cmd.SetOut(&buf)
 		p := block.Plan{Kind: block.KindService, Name: "pay", Detail: tc.rev}
-		if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, nil); err != nil || !strings.Contains(buf.String(), tc.want) ||
+		if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, refusal.Next{}, nil); err != nil || !strings.Contains(buf.String(), tc.want) ||
 			(tc.want == "" && strings.Contains(buf.String(), "impact")) {
 			t.Errorf("%s: %v %q", name, err, buf.String())
 		}

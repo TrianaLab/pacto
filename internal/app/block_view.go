@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -89,6 +90,21 @@ func BlockPlanNext(p block.Plan) []BlockPlanStep {
 			Why: "or try it first in a temporary environment (preview takes offering, values and ttl_minutes); publishing still follows"})
 	}
 	return steps
+}
+
+// FillNext is steps with the caller's state (refusal.Next.Fill, unified
+// audit R8-32): the plan file it saved and the pending draft that holds the
+// plan, so the next step a CLI footer, a saved plan file and an MCP answer
+// name is one command the caller can run now.
+func FillNext(steps []BlockPlanStep, n refusal.Next) []BlockPlanStep {
+	out := slices.Clone(steps)
+	for i, s := range out {
+		out[i].Command, out[i].Why = n.Fill(s.Command), n.Fill(s.Why)
+		if s.Agent != "" {
+			out[i].Agent = refusal.AgentStep(out[i].Command)
+		}
+	}
+	return out
 }
 
 // codeStrings is codes as strings.

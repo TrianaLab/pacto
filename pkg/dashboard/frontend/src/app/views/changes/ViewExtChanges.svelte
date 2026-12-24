@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Empty from '../../kit/Empty.svelte';
   // viewChanges() for an external system: who a change to it reaches. The change is the newest step of its
   // inferred contract that fleet-impact reads (event changed); each consumer needs attention or stays unknown, never fine.
   import Crumb from '../../kit/Crumb.svelte';
@@ -40,5 +41,5 @@
   </Fig>
   <Tv n={imp.consumers.total}><Table {cols} rows={items.map((c) => ({ ...c, _muted: muted(c) }))} {page} total={imp.consumers.matching ?? imp.consumers.total} label="Affected consumers" /></Tv>
 {:else}
-  <div class="empty"><b>No external system named {name}</b>Open the external systems on Home and pick one.</div>
+  <Empty title="No external system named" {name} why="Open the external systems on Home and pick one." act={{ label: 'Open Home', href: '#/' }} />
 {/if}

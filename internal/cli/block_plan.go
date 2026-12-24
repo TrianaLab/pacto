@@ -742,7 +742,7 @@ block get --detail schema --path does.
 			if dp := bc.Seen.DeclarePlan; err == nil && bc.Declare.PR && dp != nil {
 				err = (&exportPR{d: d, req: bc.Declare, gitHost: bc.Declare.GitHost}).resolve(cmd.Context(), dp)
 			}
-			return a.adopt.write(cmd, p, bc.Seen, printBlockPlan(cmd, v, a.output, p, bc.Seen, err))
+			return a.adopt.write(cmd, p, bc.Seen, printBlockPlan(cmd, v, a.output, p, bc.Seen, refusal.Next{PlanFile: a.adopt.out}, err))
 		},
 	}
 	a.register(cmd.Flags())
@@ -808,12 +808,13 @@ func explainBlock(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, 
 // printBlockPlan prints p: its declarations alone (-o yaml), the plan as
 // one document (json) or as text, the engine's own plan when it drafted
 // one, ending with the publish step.
-func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.Plan, seen *app.BlockSeen, err error) error {
+func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.Plan, seen *app.BlockSeen, n refusal.Next, err error) error {
 	w := cmd.OutOrStdout()
 	switch {
 	case blockJSON(v, output):
 		view := app.BlockPlanView(p, seen)
 		view.Refusal, _ = refusal.As(err)
+		view.Next = app.FillNext(view.Next, n)
 		if err != nil {
 			view.Next = nil // a refused plan's next step is its refusal's
 		}
@@ -831,7 +832,7 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 	printEnginePlan(w, p, seen)
 	printRender(w, p.Render)
 	if err == nil && p.IntentDigest != "" && (seen.DeclarePlan == nil || seen.DeclarePlan.Unchanged == "") {
-		printPlanNext(w, p)
+		printPlanNext(w, p, n)
 	}
 	return err
 }
@@ -841,9 +842,13 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 // agent's beside it, never a command that opens a person's login for an
 // agent, and a plan only a person publishes ends handing it to a person
 // (unified audit R6-17).
-func printPlanNext(w io.Writer, p block.Plan) {
-	steps := app.BlockPlanNext(p)
-	_, _ = fmt.Fprintf(w, "nothing was written: save the plan with --out plan.json (the same arguments), then a person runs %s\n", steps[0].Command)
+func printPlanNext(w io.Writer, p block.Plan, n refusal.Next) {
+	steps := app.FillNext(app.BlockPlanNext(p), n)
+	if n.PlanFile != "" { // the caller saved it with --out: name that file (unified audit R8-32)
+		_, _ = fmt.Fprintf(w, "nothing was published: the plan is saved to %s, and a person runs %s\n", n.PlanFile, steps[0].Command)
+	} else {
+		_, _ = fmt.Fprintf(w, "nothing was written: save the plan with --out plan.json (the same arguments), then a person runs %s\n", steps[0].Command)
+	}
 	_, _ = fmt.Fprintf(w, "  an agent runs %s, which writes a draft the person accepts\n", steps[0].Agent)
 	for _, s := range steps[1:] {
 		_, _ = fmt.Fprintf(w, "or try it first in a temporary environment: run %s\n", s.Command)
@@ -1121,7 +1126,7 @@ func (a *blockArgs) publish(cmd *cobra.Command, svc *app.Service, v *viper.Viper
 	ctx, k := app.WithBlockCaller(cmd.Context(), bc), d.blockKernel(svc)
 	if p.IntentDigest == "" {
 		if p, err = k.PlanChange(ctx, p.Change); err != nil {
-			return printBlockPlan(cmd, v, a.output, p, bc.Seen, err)
+			return printBlockPlan(cmd, v, a.output, p, bc.Seen, refusal.Next{}, err)
 		}
 		if dp := bc.Seen.DeclarePlan; !blockJSON(v, a.output) && (dp == nil || dp.Unchanged == "") {
 			printEnginePlan(cmd.OutOrStdout(), p, bc.Seen)

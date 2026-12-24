@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { countWhere, listSaid } from '../../data/ax/figures.ts';
+  import Empty from '../../kit/Empty.svelte';
+  import { countWhere, listSaid, chainProblem } from '../../data/ax/figures.ts';
   import { AUD_KEYS } from '../../data/ax/reads.ts';
   // audChain(): one ChainOne per object, newest first, Only problems and j and k to jump between breaks.
   import PagedList from '../../kit/PagedList.svelte';
@@ -10,7 +11,7 @@
   import type { Route } from '../../router.ts';
   let { events, more, route }: { events: AuditEvent[]; more: boolean; route: Route } = $props();
   const onlyP = $derived(route.query.get('problems') === '1');
-  const isP = (e: AuditEvent) => !!e.dangling || e.verdict === 'invalid' || e.verdict === 'untrusted' || (!e.subject && e.verdict === 'unsigned');
+  const isP = (e: AuditEvent) => chainProblem(e);
   const objs = $derived(chainObjs(events).filter((o) => !onlyP || [...o.subj, ...o.refs].some(isP)));
   const filtered = $derived(AUD_KEYS.some(([k]) => !!route.query.get(k)) || !!route.query.get('q'));
   const nP = $derived(countWhere(events, isP));
@@ -27,4 +28,4 @@
 
 <svelte:document onkeydown={onkey} />
 {#snippet one(o: ChainObj)}<ChainOne {o} window={more} {filtered} />{/snippet}
-<section class="sec ch" aria-labelledby="ch-h"><h2 class="h4" id="ch-h">{listSaid(objs, 'chain')}</h2><p class="more">Each block is addressed by its <Term k="digest" text="digest" /> and points to the <Term k="digest" text="digest" /> it refers to; referrers hang below their subject, and a break says why.{#if more} The log holds more events than this view reads; the oldest are not drawn.{/if}</p><p class="more ch-keys"><a class="btn sm" role="button" aria-pressed={onlyP} href={withQ('#/audit', { problems: onlyP ? '' : '1', cp: '', focus: '' })}>Only problems</a> <button type="button" class="btn sm" data-chjump="j" disabled={!nP} aria-describedby="ch-np" onclick={() => jump('j')}>Next problem (j)</button> <button type="button" class="btn sm" data-chjump="k" disabled={!nP} aria-describedby="ch-np" onclick={() => jump('k')}>Previous (k)</button> <span id="ch-np">{nP ? `${plural(nP, 'problem')}: dangling referrers, invalid or untrusted signatures, unsigned artifacts` : `No problem: every ${events.length ? 'block in this view is verified' : 'chain is empty'}, with no dangling referrer, invalid or untrusted signature or unsigned artifact`}</span></p>{#if objs.length}<PagedList items={objs} row={one} key="cp" per={8} label="chains" tag="div" cls="ch-l" />{:else}<p class="empty">No event matches these filters.</p>{/if}</section>
+<section class="sec ch" aria-labelledby="ch-h"><h2 class="h4" id="ch-h">{listSaid(objs, 'chain')}</h2><p class="more">Each block is addressed by its <Term k="digest" text="digest" /> and points to the <Term k="digest" text="digest" /> it refers to; referrers hang below their subject, and a break says why.{#if more} The log holds more events than this view reads; the oldest are not drawn.{/if}</p><p class="more ch-keys"><a class="btn sm" role="button" aria-pressed={onlyP} href={withQ('#/audit', { problems: onlyP ? '' : '1', cp: '', focus: '' })}>Only problems</a> <button type="button" class="btn sm" data-chjump="j" disabled={!nP} aria-describedby="ch-np" onclick={() => jump('j')}>Next problem (j)</button> <button type="button" class="btn sm" data-chjump="k" disabled={!nP} aria-describedby="ch-np" onclick={() => jump('k')}>Previous (k)</button> <span id="ch-np">{nP ? `${plural(nP, 'problem')}: dangling referrers, invalid or untrusted signatures, unsigned artifacts` : `No problem: every ${events.length ? 'block in this view is verified' : 'chain is empty'}, with no dangling referrer, invalid or untrusted signature or unsigned artifact`}</span></p>{#if objs.length}<PagedList items={objs} row={one} key="cp" per={8} label="chains" tag="div" cls="ch-l" />{:else}<Empty title="No event matches these filters" why="The filters leave no signed record to draw a chain from." act={{ label: 'Clear filters', href: '#/audit?view=chain' }} />{/if}</section>

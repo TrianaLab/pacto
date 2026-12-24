@@ -50,3 +50,42 @@ export const envCheckWord = (status: string, findings: number) => (status === 'o
 export const acceptanceTone = (state: string, breakOnly = false) => (state === 'counted' || (!breakOnly && state === 'verified') ? 'ok' : 'err');
 // checkStage: a validation stage's word and tone
 export const checkStage = (status: string) => (status === 'pass' ? { word: 'passed', tone: 'ok' } : status === 'skip' ? { word: 'skipped', tone: 'unknown' } : { word: 'failed', tone: 'err' });
+
+// The Audit log's and Timeline's state words (round 9, M-A1, migrated off the facts allowlist): each from the one map of
+// its state, never a condition in the view.
+// regsDown: the registries Pacto could not read, whose events are unknown; regRead: the first one it read
+export const regsDown = <T extends { state: string }>(regs: Rows<T>): T[] => (regs ?? []).filter((r) => r.state === 'unknown');
+export const regRead = <T extends { state: string }>(regs: Rows<T>): T | undefined => (regs ?? []).find((r) => r.state === 'read');
+// untrustedSigner: an event signed by a key that is not a trusted publisher
+export const untrustedSigner = (v?: string) => v === 'untrusted';
+// badSignature: a chain block whose signature fails (invalid) or whose signer is not trusted
+export const badSignature = (v?: string) => v === 'invalid' || v === 'untrusted';
+// chainProblem: an event the chain draws as a problem: a dangling referrer, a bad signature, or an unsigned subject
+export const chainProblem = (e: { dangling?: boolean | null; verdict?: string; subject?: string | null }) => !!e.dangling || badSignature(e.verdict) || (!e.subject && unsignedBlock(e.verdict));
+// signerSaid: who signed an event, as the record card says it: none (unsigned), the signer (verified or untrusted), or unknown
+export const signerSaid = (v?: string): 'none' | 'named' | 'unknown' => (v === 'unsigned' ? 'none' : v === 'verified' || v === 'untrusted' ? 'named' : 'unknown');
+// costSourceRead: a cost source that answered (available now, or a figure with its date)
+export const costSourceRead = (s: { status?: string; asOf?: string | null }) => s.status === 'available' || !!s.asOf;
+// verifiedOn: per environment, the promotions History lists as verified into it on one day (yyyy-mm-dd)
+export const verifiedOn = (h: readonly { env: string; outcome: string; at: string }[], day: string): Record<string, number> => {
+  const out: Record<string, number> = {};
+  for (const e of h) if (e.outcome === 'verified' && e.at.slice(0, 10) === day) out[e.env] = (out[e.env] || 0) + 1;
+  return out;
+};
+// chainBadge: a chain block's signature in words: a tag (verified, unsigned) and a break (a bad signature), one map
+export type ChainBadge = { tag?: { tone: 'ok' | 'warn'; word: string; verified?: true }; brk?: { tone: 'err' | 'warn'; glyph: string; word: string } };
+export function chainBadge(v?: string): ChainBadge {
+  switch (v) {
+    case 'verified': return { tag: { tone: 'ok', word: 'verified', verified: true } };
+    case 'unsigned': return { tag: { tone: 'warn', word: 'unsigned: no signature referrer' } };
+    case 'invalid': return { brk: { tone: 'err', glyph: '✕', word: 'broken link: the signature does not match the content' } };
+    case 'untrusted': return { brk: { tone: 'warn', glyph: '▲', word: 'signed by a signer that is not a trusted publisher' } };
+    default: return {};
+  }
+}
+
+// changeTone: a compared change's chip, by its own classification (R8-18, RC56): red only for a breaking change, amber for
+// one that may break, the section's own mark (an addition, an unknown) or none for the rest, so 10 breaking rows of 27
+// never read as 27
+export const changeTone = (c: { classification?: string }, section: string) =>
+  c.classification === 'BREAKING' ? 'del' : c.classification === 'POTENTIAL_BREAKING' ? 'warn' : section === 'add' || section === 'unk' ? section : 'same';

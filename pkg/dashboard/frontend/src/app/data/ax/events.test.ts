@@ -78,3 +78,18 @@ describe('sectionSubject', () => {
   it('one object stays one object', () => expect(sectionSubject('offering/pg', '', ['pg']).group).toBe(false));
   it('a vulnerability keeps its own match: its count is its rows', () => expect(sectionSubject('vulnerability/CVE-x', '', ['a', 'b']).group).toBe(false));
 });
+
+// R8-14 (RC33): the class detector of a focus or a chain that drops the page's scope. Every Audit log read in the views
+// and the kit (the list, the chain view, a zoomed event) passes the page's query on whole: none clears its scope or teams,
+// so the chain with a focus never counts more than the list without it (210 chains over a list of 58).
+describe('a focus narrows the Audit log, never widens it (R8-14)', () => {
+  const APP = join(__dirname, '../..');
+  const all = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? all(p) : /\.(ts|svelte)$/.test(f) && !f.endsWith('.test.ts') ? [p] : []; });
+  it('no audit read clears the scope or the teams of its query', () => {
+    const bad = [...all(join(APP, 'views')), ...all(join(APP, 'kit'))].flatMap((f) => {
+      const s = readFileSync(f, 'utf8');
+      return [...s.matchAll(/readAudit(?:Wide|Page)?\(([^;\n]*)/g)].filter((m) => /\b(scope|teams)\s*:\s*undefined\b/.test(m[1])).map((m) => `${f}: ${m[0].slice(0, 120)}`);
+    });
+    expect(bad).toEqual([]);
+  });
+});
