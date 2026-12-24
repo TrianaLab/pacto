@@ -39,11 +39,21 @@ export const changeText = (c: Change) => {
   const p = pathWords(c.path);
   if (c.path === 'pactoVersion') return `moves to contract format ${c.newValue || 'unknown'}${c.oldValue ? ` from ${c.oldValue}` : ''}`;
   // an entry's value is named; a schema object's raw JSON never is (round 10 CI copy-lint: '{ "additionalProperties":…')
-  const said = (v?: string) => (v && !v.trimStart().startsWith('{') ? `: ${v}` : '');
+  // R11-31 (RC56): a list or map of entries (added dependencies) names each entry by its name, never "adds dependencies"
+  const said = (v?: string) => { if (!v) return ''; const n = entryNames(v); return n ? `: ${n}` : /^\s*[[{]/.test(v) ? '' : `: ${v}`; };
   if (c.type === 'added') return `adds ${p}${said(c.newValue)}`;
   if (c.type === 'removed') return `removes ${p}${said(c.oldValue)}`;
   return c.oldValue || c.newValue ? `${p} ${c.oldValue || '∅'} → ${c.newValue || '∅'}` : `changes ${p}`;
 };
+// entryNames: the names a JSON list or map of entries carries (a list's name/ref fields, a map's keys), '' for none or a
+// schema object (its keys are keywords, never entries)
+export function entryNames(v: string): string {
+  let x: unknown; try { x = JSON.parse(v); } catch { return ''; }
+  const nm = (e: unknown) => (typeof e === 'string' ? e : e && typeof e === 'object' ? String((e as Record<string, unknown>).name ?? (e as Record<string, unknown>).ref ?? '') : '');
+  if (Array.isArray(x)) return x.map(nm).filter(Boolean).join(', ');
+  if (x && typeof x === 'object') { const ks = Object.keys(x); return ks.some((k) => /^(type|properties|additionalProperties|required|items|\$ref|description)$/.test(k)) ? '' : ks.join(', '); }
+  return '';
+}
 // One line for a set of changes: the first, and how many more.
 export const changesLine = (cs: Change[], total = cs.length) => (cs[0] ? changeText(cs[0]) + (total > 1 ? ` and ${total - 1} more` : '') : '');
 export const isBreaking = (c: Change) => /^(breaking|potential)/i.test(c.classification);

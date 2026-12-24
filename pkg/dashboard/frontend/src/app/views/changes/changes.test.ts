@@ -447,6 +447,9 @@ describe('changeText names what changed', () => {
     const { changeText } = await import('./changes.ts');
     const c = (x: Record<string, string>) => changeText({ classification: 'NON_BREAKING', ...x } as never);
     expect(c({ type: 'added', path: 'dependencies', newValue: 'ledger, billing' })).toBe('adds dependencies: ledger, billing');
+    // R11-31: a JSON list or map of entries names each one
+    expect(c({ type: 'added', path: 'dependencies', newValue: '[{"name":"payments-service","ref":"oci://x","compatibility":"^2.0.0"}]' })).toBe('adds dependencies: payments-service');
+    expect(c({ type: 'added', path: 'dependencies', newValue: '{"payments-service":{"compatibility":"^2.0.0"}}' })).toBe('adds dependencies: payments-service');
     expect(c({ type: 'changed', path: 'pactoVersion', oldValue: '2.4', newValue: '2.6' })).toBe('moves to contract format 2.6 from 2.4');
     expect(c({ type: 'changed', path: 'schema.description' })).toBe("changes the schema's description");
     for (const type of ['added', 'removed', 'changed']) expect(c({ type, path: 'service.version' })).not.toMatch(/\bundefined\b| : /);

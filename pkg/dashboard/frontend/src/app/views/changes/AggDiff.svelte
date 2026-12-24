@@ -8,7 +8,7 @@ import { changeTone } from '../../data/facts.ts';
   import Tv from '../../kit/Tv.svelte';
   import Table, { type Col } from '../../kit/Table.svelte';
   import { plural } from '../../kit/kit.ts';
-  import { pathWords, fieldSplit } from './changes.ts';
+  import { pathWords, fieldSplit, entryNames } from './changes.ts';
   import type { RevisionCompare } from '../../../lib/api.ts';
 
   let { name, cmp, page = 1 }: { name: string; cmp: RevisionCompare; page?: number } = $props();
@@ -22,6 +22,8 @@ import { changeTone } from '../../data/facts.ts';
   const all = $derived(cmp.changes ?? []);
   // a section shows eight changes; +N more opens the rest of the section in place, never a table
   let wide = $state<Record<string, boolean>>({});
+  // R11-31 (RC56): an added or removed entry is named (the dependency the compare adds), never "adds dependencies" alone
+  const entrySaid = (c: C) => { const v = c.type === 'added' ? c.to : c.type === 'removed' ? c.from : ''; return v ? entryNames(v) || (/^\s*[[{]/.test(v) ? '' : v) : ''; };
   const known = $derived(all.filter((c) => c.introducedBy));
   const of = (cat: string, type?: string) => known.filter((c) => c.category === cat && (!type || c.type === type));
   // [heading, changes, chip class, glyph, drill]: the eleven sections, then policies and other when they hold any
@@ -55,7 +57,7 @@ import { changeTone } from '../../data/facts.ts';
 
 <!-- a change's path reads in words, its contract key kept in the title; its values are the contract's own, shown as code -->
 {#snippet pathSaid(path: string)}{@const [w, f] = fieldSplit(pw(path))}{w}{#if f}<span class="mono">{f}</span>{/if}{/snippet}
-{#snippet said(c: C)}{#if c.type === 'modified' && (c.from || c.to)}<span title={c.path} data-path={c.path}>{@render pathSaid(c.path)}</span>: {#if c.from}<span class="mono">{c.from}</span>{:else}not set{/if} → {#if c.to}<span class="mono">{c.to}</span>{:else}removed{/if}{:else}{c.type === 'added' ? 'adds' : c.type === 'removed' ? 'removes' : 'changes'} <span title={c.path} data-path={c.path}>{@render pathSaid(c.path)}</span>{/if}{/snippet}
+{#snippet said(c: C)}{#if c.type === 'modified' && (c.from || c.to)}<span title={c.path} data-path={c.path}>{@render pathSaid(c.path)}</span>: {#if c.from}<span class="mono">{c.from}</span>{:else}not set{/if} → {#if c.to}<span class="mono">{c.to}</span>{:else}removed{/if}{:else}{c.type === 'added' ? 'adds' : c.type === 'removed' ? 'removes' : 'changes'} <span title={c.path} data-path={c.path}>{@render pathSaid(c.path)}</span>{#if entrySaid(c)}: <span class="mono" data-entry>{entrySaid(c)}</span>{/if}{/if}{/snippet}
 {#snippet answer()}<b>{plural(cmp.steps, 'revision')}</b> between them; overall <b>{verdict}</b>: {listSaid(of('operations', 'removed'), 'removed operation')}, {rowCount(of('operations', 'added'))} added, {listSaid(of('dependencies', 'modified'), 'range change')}, {moreSaid(all, rowCount(known), 'section') || '0 sections'} Pacto could not compare{cmp.completenessReason ? ` (${cmp.completenessReason})` : ''}. Each change names the revision that introduced it.{/snippet}
 <Fig question="What changed from {a} to {b}?" {answer} long>
   <div class="vdiff">{#each shown as [h, arr, cls, glyph, drill] (h)}<section><h3>{h}</h3>{#each arr.slice(0, wide[h] ? undefined : 8) as c, i (i)}<span class="dchip {changeTone(c, cls)}" data-tone={c.classification}>{#if glyph}<span class="g g-{cls === 'del' ? 'err' : 'unknown'}" data-drill={drill || undefined}>{glyph}</span>{:else if cls === 'add'}+ {/if}{@render said(c)}{#if c.introducedBy?.version}<a class="more" href={vHref(c.introducedBy.version)}>introduced in {c.introducedBy.version}</a>{/if}</span>{/each}{#if arr.length > 8}<button type="button" class="linkb" aria-expanded={!!wide[h]} onclick={() => (wide[h] = !wide[h])}>{wide[h] ? 'Show fewer' : `+${arr.length - 8} more`}</button>{/if}</section>{/each}</div>
