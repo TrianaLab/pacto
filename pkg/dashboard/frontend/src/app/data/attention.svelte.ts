@@ -22,7 +22,8 @@ import { GATE_ID } from '../kit/vocab.ts';
 import { draftTitle, draftOwner } from './draftWords.ts';
 import { opAsk } from '../kit/human.ts';
 import { possessive } from '../kit/words.ts';
-import { viewOnly, PLATFORM } from '../../lib/session.svelte.ts';
+import { PLATFORM } from '../../lib/session.svelte.ts';
+import { isViewOnly } from './flows/perm.ts';
 import { scope, ownerKey } from '../kit/scope.ts';
 import { teamSaid } from './api/identity.ts';
 
@@ -344,12 +345,13 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
   // the preview to-dos load only once a preview runs, so the first load carries none of them
   const temp = raw?.env?.temporary ?? [];
   const previews = temp.some((t) => t.name.startsWith('preview-')) ? await import('./previewTodo.ts').then((m) => m.previewTodos(temp, caller?.user ?? '')) : [];
+  const part = decisionPart(raw, own, DLV_PART);
   return {
-    agent: caller?.class === 'agent', label, viewOnly: viewOnly(),
+    agent: caller?.class === 'agent', label, viewOnly: isViewOnly(),
     findings: att?.items ?? [],
     waits: waitsOf((raw?.blocked ?? []) as BlockedRead[]),
     empty: !!held && !held.total,
-    decisions: decisionsOf(raw?.inflight ?? null, own ? raw?.inbox ?? null : null, (ns, st) => raw?.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? ''),
+    decisions: part.decisions,
     drafts: draftsOf(drafts, draftHref),
     extra: raw?.inbox?.ladder?.canConfirm && raw.inbox.ladder.proposal?.length && !raw.inbox.ladder.unread
       ? [{ key: `ladder:${raw.inbox.ladder.proposalDigest}`, group: 'review', svc: '', title: `Confirm the new environment ${raw.inbox.ladder.proposal.map((r) => r.name).join(', ')}`, why: 'One signed confirmation adds it', href: '#/delivery', acts: [[`ladder:${raw.inbox.ladder.proposalDigest}`, 'Confirm']], owner: PLATFORM }] : [],
@@ -357,8 +359,20 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     ciGap: gap ? { n: gap.total ?? 0, names: (gap.entities ?? []).map((e) => e.label || e.key) } : null,
     // R4-09 (RC60): the decisions are known only when the inbox and the changes on their way both answered
     // (an installation that runs no delivery engine has no decisions, which is none, not unknown)
-    known: { decide: raw ? !raw.missing.some((m) => m === DLV_PART.inbox || m === DLV_PART.inflight) : frame.caps?.delivery !== true, fix: !!att },
+    known: { decide: part.known ?? frame.caps?.delivery !== true, fix: !!att },
     mine: mineSet(), me: caller?.user ?? '',
+    newest: part.newest,
+  };
+}
+
+// decisionPart (R11-16, RC02): the decisions of one attention input from one delivery read, the one assembly every Home's
+// To decide and the approvers' check read: the changes on their way, the reader's inbox only when inbox, each decision's
+// environment, whether the decisions are known (null: no read) and the newest record
+type RawRead = Awaited<ReturnType<typeof import('./api/delivery.ts').readRaw>>;
+function decisionPart(raw: RawRead | null, inbox: boolean, part: { inbox: string; inflight: string }) {
+  return {
+    decisions: decisionsOf(raw?.inflight ?? null, inbox ? raw?.inbox ?? null : null, (ns, st) => raw?.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? ''),
+    known: raw ? !raw.missing.some((m) => m === part.inbox || m === part.inflight) : null,
     newest: newestOf(raw?.all ?? []),
   };
 }
@@ -373,9 +387,10 @@ export async function decideOfTeam(team: string): Promise<AttItem[]> {
   const { readRaw, DLV_PART } = await import('./api/delivery.ts');
   const raw = await soft(readRaw({ scope: 'teams', teams: ownerKey(team) }));
   if (!raw) return [];
-  const known = { decide: !raw.missing.some((m) => m === DLV_PART.inbox || m === DLV_PART.inflight), fix: true };
-  const decisions = decisionsOf(raw.inflight ?? null, null, (ns, st) => raw.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? '');
-  const a = attentionOf({ agent: false, viewOnly: false, label: team, findings: [], waits: [], decisions, drafts: [], ciGap: null, known, acted: new Set(att.acted), sending: att.sending, newest: newestOf(raw.all ?? []) });
+  // the same decision part readInput assembles for that team's Home (decisionPart), with no reader's inbox; what this tab
+  // acted on or is sending is this reader's, never the approvers' Home, so none of it enters
+  const part = decisionPart(raw, false, DLV_PART);
+  const a = attentionOf({ agent: false, viewOnly: false, label: team, findings: [], waits: [], decisions: part.decisions, drafts: [], ciGap: null, known: { decide: part.known ?? false, fix: true }, acted: new Set(), sending: {}, newest: part.newest });
   return (a?.decide ?? []).filter(counted);
 }
 export async function waitsInToDecide(key: string, teams: readonly string[]): Promise<boolean> {

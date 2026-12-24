@@ -5,7 +5,8 @@ import { api, type ApiError, type ProductAttentionList, type ProductOverview } f
 import { actions, openAct, canAct } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
-import { canChange, actor } from '../../../lib/session.svelte.ts';
+import { actor } from '../../../lib/session.svelte.ts';
+import { canEdit } from '../flows/perm.ts';
 import { signedSaid } from '../../kit/words.ts';
 import { cached, soft } from '../core.ts';
 import { fact } from '../facts.registry.ts';
@@ -427,7 +428,7 @@ export function installPalette(wait = 200) {
         // only a service the person may change brings Change and Add (cold test 4 M11): its owner as the search read it
         const owners = new Map(raw.filter((e) => e.kind === 'service').map((e) => [e.label, e.owner ?? ''] as const));
         const ownerOf = async (n: string) => owners.get(n) ?? (await api.fleetEntities({ kinds: ['service'], name: n, limit: 1 }).catch(() => null))?.entities?.[0]?.owner ?? '';
-        const may = new Map(await Promise.all(named.map(async (n) => [n, canChange(await ownerOf(n))] as const)));
+        const may = new Map(await Promise.all(named.map(async (n) => [n, canEdit(await ownerOf(n))] as const)));
         // R7-11: an environment the search names ('freeze payments prod') picks that Stage
         const want = envWord(s);
         // each named service's Stage as stageOps reads it, so only the operations that apply now are offered (W21 RC11):

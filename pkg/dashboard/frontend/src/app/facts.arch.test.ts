@@ -30,7 +30,12 @@ import { ALLOW_BY_LANE, LANES, laneOf, type AllowEntry, type Lane, type Rule } f
 const APP = __dirname;
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === '__snapshots__' || f === 'testdata' ? [] : files(p)) : /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []; });
 // the allowlist files hold the rule names as text, so they are no source to judge
-const all = files(APP).map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const).filter(([f]) => !f.startsWith('data/') && !/^facts\.allow\./.test(f));
+const all = files(APP).map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const).filter(([f]) => !/^facts\.allow\./.test(f));
+// data/ is the layer the raw, count, derive and helper rules send a view to: it reads the server, counts its rows and maps
+// its states, once. Every other rule holds there too: data/ keeps no draft outside the draft store, decides no permission
+// outside kit/acting.ts (data/flows/perm.ts re-exports it), sums no Can't tell into failing and links no Audit log by free text.
+const DATA_LAYER: readonly Rule[] = ['raw', 'count', 'derive', 'helper'];
+const judged = (f: string, s: string): Rule[] => offends(f, s).filter((r) => !(f.startsWith('data/') && DATA_LAYER.includes(r)));
 
 const PERM = ['canChange', 'viewOnly', 'decide', 'access', 'changeBlocked', 'ownerOfKind', 'accessOf', 'typeAccess'];
 // a type-only import is erased at build time, so it reads nothing: it never counts as reading the raw client
@@ -73,7 +78,9 @@ function defs(c: string): { name: string; body: string }[] {
   return out;
 }
 // a figure drawn from a name: {n}, ${n}, plural(n, ..), or a call of it, {n(..)}, ${n(..)}, plural(n(..), ..)
-const drawn = (c: string, n: string, call = false) => new RegExp(String.raw`(?:plural\(\s*|(?<![=$\w.])\{\s*|\$\{\s*)${n}${call ? String.raw`\(` : String.raw`\s*[}),]`}`).test(c);
+// a markup figure ({n}) is read in the markup only: in a script a brace opens a block ({ edit(() => ..) }), never a figure
+const markupOf = (c: string) => c.replace(/<script[\s\S]*?<\/script>/g, '');
+const drawn = (c: string, n: string, call = false) => { const tail = call ? String.raw`\(` : String.raw`\s*[}),]`; return new RegExp(String.raw`(?:plural\(\s*|\$\{\s*)${n}${tail}`).test(c) || new RegExp(String.raw`(?<![=$\w.])\{\s*${n}${tail}`).test(/<script[\s>]/.test(c) ? markupOf(c) : c); };
 export function offends(f: string, s: string): Rule[] {
   const out: Rule[] = [];
   const im = imports(s);
@@ -107,7 +114,8 @@ export function offends(f: string, s: string): Rule[] {
   const tern = /\.reduce\(\s*\(\s*(\w+)\s*,\s*\w+\s*\)\s*=>\s*\(?[^;\n]*?\?\s*\1\s*\+\s*1\s*:\s*\1\b/.test(c);
   const counters = defs(c).filter((d) => COUNTS.test(d.body)).map((d) => d.name);
   const viaCounter = counters.some((h) => drawn(c, h, true));
-  const loops = [...c.matchAll(/let\s+(\w+)\s*=\s*0\s*[;\n]/g)].map((m) => m[1]).filter((n) => new RegExp(String.raw`\b${n}\s*(?:\+\+|\+=\s*1\b)`).test(c));
+  // a for header's index (for (let i = 0; ...)) steps through rows; it counts nothing a figure draws
+  const loops = [...c.matchAll(/(?<!for\s*\(\s*)let\s+(\w+)\s*=\s*0\s*[;\n]/g)].map((m) => m[1]).filter((n) => new RegExp(String.raw`\b${n}\s*(?:\+\+|\+=\s*1\b)`).test(c));
   const viaLoop = loops.some((n) => drawn(c, n));
   if (typedFromModels(c) && (filtered || keyed || tern || (f.endsWith('.svelte') && (shown || named || viaHelper || viaAlias || fromLen || viaCounter || viaLoop)))) out.push('count');
   if (/\b(?:countOf|countWhere|sumOf)\(/.test(c)) out.push('helper');
@@ -153,8 +161,9 @@ function countAt(ref: string): number | null {
 }
 
 describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)', () => {
-  it('no view or component outside data/ re-derives a fact, unless it is on the allowlist', () => {
-    const bad = all.flatMap(([f, s]) => { const r = offends(f, s).filter((x) => !(ALLOW[f]?.[2] ?? []).includes(x)); return r.length ? [`${f}: ${r.join(',')}`] : []; });
+  it('no view or component outside data/ re-derives a fact, and data/ breaks no rule outside its own job, unless on the allowlist', () => {
+    expect(all.some(([f]) => f.startsWith('data/')), 'data/ is judged').toBe(true);
+    const bad = all.flatMap(([f, s]) => { const r = judged(f, s).filter((x) => !(ALLOW[f]?.[2] ?? []).includes(x)); return r.length ? [`${f}: ${r.join(',')}`] : []; });
     expect(bad).toEqual([]);
   });
   it('every allowlist entry still offends (the list only shrinks)', () => {
@@ -266,6 +275,7 @@ describe('the facts layer: one selector per fact (lane sources, rounds 5 to 8)',
     expect(offends('views/x/A.svelte', M + 'const bad = (xs: Row[]) => xs.map((x) => x.n).filter(Boolean).length;\n<p>{plural(bad(m.rows), \'row\')}</p>'), 'a .map().filter() chain in a helper').toContain('count');
     expect(offends('views/x/A.svelte', M + 'let n = 0;\nfor (const r of rows) if (r.bad) n++;\n<b>{n}</b>'), 'a loop counter shown').toContain('count');
     expect(offends('views/x/A.svelte', M + 'let n = 0;\nfor (const r of rows) n++;\n{#if n > 1}<ul></ul>{/if}'), 'a loop counter as a guard').not.toContain('count');
+    expect(offends('views/x/A.svelte', M + 'for (let i = 0; i < 9; i++) await tick();\nconst k = `${i}`;'), 'a for header\'s index is no counter').not.toContain('count');
     expect(offends('views/x/A.svelte', M + 'function w(xs: Row[]) { return xs.map((x) => x.name).join(); }\n<b>{w(m.rows)}</b>'), 'a helper that counts nothing').not.toContain('count');
     // (R11, S1) derive, widened: a lookup table keyed by a raw state word, a local helper returning a state word
     expect(offends('views/x/a.ts', M + "const s = { running: 'ok', failed: 'error' }[m.phase];"), 'an inline lookup table').toContain('derive');

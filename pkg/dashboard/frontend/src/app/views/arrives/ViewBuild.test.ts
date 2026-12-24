@@ -30,7 +30,9 @@ it('counts the services there are to change on Build a service', async () => {
   app = mount(ViewBuild, { target: document.body, props: { route: r.route as Route, map: { doc: { x: 1 }, rungs: [{}, {}], ladders: [{ path: [], gates: {} }] } as never } });
   flushSync(); await tick(); await new Promise((f) => setTimeout(f, 0)); flushSync();
   expect(document.querySelector('[data-bk-count="service"]')?.textContent).toBe('2 services to change');
-  expect(document.querySelector('[data-bk-count="platform"]')?.textContent).toBe('2 environments · 1 ladder');
+  expect(document.querySelector('[data-bk-count="platform"]')?.textContent).toBe('2 environments · 1 ladder · 0 gates');
+  // each figure is the platform map's fact, drawn under its key with the value it counts (platform.environments, ladders, platform.gates)
+  expect(['platform.environments', 'ladders', 'platform.gates'].map((k) => document.querySelector(`[data-bk-count="platform"] [data-fact="${k}"]`)?.getAttribute('data-fig-value'))).toEqual(['2', '1', '0']);
   spy.mockRestore();
 });
 

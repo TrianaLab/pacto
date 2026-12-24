@@ -12,7 +12,8 @@ import { createSubscriber } from 'svelte/reactivity';
 import { api, ApiError } from '../../lib/api.ts';
 import { forget, ask } from './core.ts';
 import { untilServed } from './blockFlow.svelte.ts';
-import { session, viewOnlyOf, ownerOfKind } from '../../lib/session.svelte.ts';
+import { session, viewOnlyOf } from '../../lib/session.svelte.ts';
+import { ownerOfKind } from './flows/perm.ts';
 import { plain } from './plain.ts';
 
 type Api = typeof api;

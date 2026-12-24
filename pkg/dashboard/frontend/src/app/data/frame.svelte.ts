@@ -6,7 +6,8 @@ import type { components } from '../../lib/generated/schema';
 import { scope } from '../kit/scope.ts';
 import { bootParam } from './bootParam.ts';
 import { promptCtx } from '../kit/prompts.ts';
-import { session as auth, viewOnly } from '../../lib/session.svelte.ts';
+import { session as auth } from '../../lib/session.svelte.ts';
+import { isViewOnly } from './flows/perm.ts';
 
 type Caps = components['schemas']['CapabilitiesOutputBody'];
 
@@ -137,7 +138,7 @@ export async function loadFrame() {
 // The Delivery count: decisions waiting for this person, over every page. Not served, or not readable: no count.
 export async function loadInbox() {
   // a view-only person decides nothing, so nothing waits for them (U02)
-  if (frame.caps?.delivery !== true || viewOnly()) {
+  if (frame.caps?.delivery !== true || isViewOnly()) {
     frame.inbox = null;
     return;
   }

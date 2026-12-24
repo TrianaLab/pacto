@@ -1,7 +1,6 @@
 // A delivery decision's page and a Stage's page (#600 M8), apart from delivery.ts so the first load carries neither: only
 // the Delivery views that draw them import this module.
 import { holdSaid, stepHold } from '../ax/gates.ts';
-import { canChange } from '../../../lib/session.svelte.ts';
 import { compareHref } from '../../kit/doors.ts';
 import { actorWord } from '../../../lib/format.ts';
 import { recordedOutcome } from '../flows/outcome.ts';
