@@ -3,7 +3,6 @@
 import type { BlockChangeBody, BlockPlan, BlockPublished } from '../../lib/api.ts';
 import { publishedSaid } from '../kit/vocab.ts';
 import { toYaml } from './flows/yaml.ts';
-import { objectAuditHref } from './ax/events.ts';
 
 // madeKind (R5-02, RC08): the kind of object a change makes. The kernel plans a new service from a golden path as kind
 // golden-path with start golden_path, but it makes a service: who publishes it (blockFlow's decision) and how every surface
@@ -65,16 +64,16 @@ export const publishLabel = (verb: string, o: { n: number; what?: string; name?:
 // digest: the published artifact's, when the reference names it: the Audit log event the result links to
 // Not confirmed (unified audit round 1, U03): the write answered but the store every view reads did not serve it back in
 // time, so the result never says Published: it says what Pacto knows and where the change shows once it is served.
-// R10-09 (RC33): every result carries its own record's link, the exact object and the digest the write answered, so "See in
-// Audit log" opens the record the server wrote for it (the one event store), never a free-text search
-export type Result = { state: 'Published' | 'Needs a second signature' | 'Not confirmed'; text: string; ref: string; digest: string; audit: string };
+// R10-09 (RC33): every result names the exact object and the digest the write answered, so "See in Audit log" opens the
+// record the server wrote for it (objectAuditHref(object, digest), the one event store), never a free-text search
+export type Result = { state: 'Published' | 'Needs a second signature' | 'Not confirmed'; text: string; ref: string; digest: string; object: string };
 export function resultOf(p: Pick<BlockPublished, 'ref' | 'draft'>, unconfirmed = false): Result {
   const rev = p.ref.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '');
   const digest = p.ref.match(/sha256:[0-9a-f]+$/)?.[0] ?? '';
-  const audit = objectAuditHref((rev.split('/').pop() ?? rev).split(':')[0], digest ? { digest } : {});
-  if (p.draft) return { state: 'Needs a second signature', text: `Saved ${rev} as a draft: a second person signs it before it changes anything.`, ref: rev, digest, audit };
-  if (unconfirmed) return { state: 'Not confirmed', text: `Pacto sent ${rev}, but does not read it back yet, so it may not have published. Open its page in a moment: if the change is not there, publish it again.`, ref: rev, digest, audit };
-  return { state: 'Published', text: publishedSaid(rev), ref: rev, digest, audit };
+  const object = (rev.split('/').pop() ?? rev).split(':')[0];
+  if (p.draft) return { state: 'Needs a second signature', text: `Saved ${rev} as a draft: a second person signs it before it changes anything.`, ref: rev, digest, object };
+  if (unconfirmed) return { state: 'Not confirmed', text: `Pacto sent ${rev}, but does not read it back yet, so it may not have published. Open its page in a moment: if the change is not there, publish it again.`, ref: rev, digest, object };
+  return { state: 'Published', text: publishedSaid(rev), ref: rev, digest, object };
 }
 
 // changeCount (R7-21, RC64): how many planned changes a review holds: sentences that name the change they describe (of)

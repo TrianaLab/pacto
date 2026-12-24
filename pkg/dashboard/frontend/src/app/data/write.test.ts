@@ -108,6 +108,10 @@ describe('the one write path (M1, RC03 RC51)', () => {
     // nothing is left 'sending'; what stays pending says who must accept it
     expect(pendingAll().filter((p) => p.state === 'sending')).toEqual([]);
     for (const p of pendingAll()) if (p.state === 'waits') expect(p.who).toBeTruthy();
+    // R10-33 (RC03): a change that waits for another team keeps what was sent with its entry, across a reload (the stored
+    // list), so every view overlays the proposed values on the published state, never a banner about marks that are gone
+    const stored = JSON.parse(localStorage.getItem('pacto.pending') || '[]') as { state: string; oper?: string; body?: unknown }[];
+    for (const p of stored) if (p.state === 'waits' && !p.oper) expect(p.body, `${op}: the waiting change is kept with its entry`).toEqual(JSON.parse(JSON.stringify(f.args[0])));
   });
 
   // P1 (R4-01, RC03): for every registered operation, a store that does not show the change yet is never read as visible:
@@ -319,5 +323,26 @@ describe('R9-06: what is written is plain data (RC75)', () => {
     await (write as (o: string, ...a: unknown[]) => ReturnType<typeof write>)(op, ...f.args.map(proxied));
     expect(() => structuredClone(got)).not.toThrow();
     expect(got).toEqual(f.args);
+  });
+});
+
+// R10-33 (RC03): proposed default approvers survive a reload: the settings page reads them from the pending store and
+// lists bob@example.com, marked waiting, as the banner says
+import { proposedEdits, proposedSettings } from './flows/proposed.ts';
+describe('a proposal overlays the published state across reloads (R10-33)', () => {
+  beforeEach(() => { vi.restoreAllMocks(); resetPending(); localStorage.clear(); });
+  it('the sent settings are the overlay after the store is read again', async () => {
+    const bob = { name: 'bob', issuer: 'https://idp', subject: '^bob@example\\.com$' };
+    const values = { declare: { defaultApprovers: { bootstrap: [bob] } } };
+    vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({ id: 'd7', kind: 'settings', name: 'settings' } as never);
+    vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd7', kind: 'settings', name: 'settings' }] } as never);
+    await write('blockDraftAsk', { kind: 'settings', values } as never);
+    // a reload reads the stored list again
+    vi.resetModules();
+    const again = await import('./flows/proposed.ts');
+    const pv = again.proposedSettings();
+    expect(pv).toEqual(values);
+    expect(proposedEdits(['declare.defaultApprovers.bootstrap', 'declare.other'], { declare: { defaultApprovers: { bootstrap: [] } } } as never, pv as never)).toEqual({ 'declare.defaultApprovers.bootstrap': [bob] });
+    expect(proposedSettings()).toEqual(values);
   });
 });

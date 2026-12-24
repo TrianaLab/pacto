@@ -2,6 +2,7 @@
   import { docsAt } from '../../kit/docs.ts';
   import { writtenSaid, waitsFor } from '../../data/changeFlow.ts';
   import { waitsOn } from '../../data/write.ts';
+  import { proposedSettings, proposedEdits } from '../../data/flows/proposed.ts';
   import { listOf, restCount, settingMatches, pendingIn } from '../../data/facts.registry.ts';
   import * as drafts from '../../data/draftStore.ts';
   import { may } from '../../kit/acting.ts';
@@ -99,6 +100,11 @@
   // R7-08 (RC03): a change sent to a team waits for it, from the one write store (data/write.ts pendingOf), so the page
   // never shows the values it holds as if they applied: the header keeps the version in force and each value says who it waits for
   const waiting = $derived(setFlow.proposed || waitsOn('settings:settings'));
+  // R10-33 (RC03): after a reload the change sent to team platform is laid over the version in force again, from the one
+  // pending store (data/write.ts pendingBody): each proposed value is listed and marked waiting, as the banner says
+  let overlaid = false;
+  const marked = $derived(pending.length > 0);
+  $effect(() => { if (overlaid || !cur || !waiting || Object.keys(edits).length) return; overlaid = true; edits = proposedEdits([...fields.keys()], current, proposedSettings()); });
   const reset = () => setFlow.reset();
   const set = (f: Field, raw: string | boolean) => { edits = { ...edits, [f.key]: parseInput(f, raw) }; reset(); };
   // Default approvers are owner-signer rules {name, issuer, subject}: a chip is the person the rule matches, and Add makes
@@ -207,7 +213,7 @@
 {/snippet}
 
 <PageHeader title="Settings" owner={D.write && q.get('view') !== 'reader' ? PLATFORM : undefined} n="Who can do what, and how Pacto connects." code={codeSpec} ask={spec} {dels} tabs={{ items: TABS.map(([k, l]): [string, string, null, string] => [l, '#/settings/' + k, null, k]), cur: find.trim() ? '' : tab }}>{#snippet mid()}<SelfBanner version={cur ? ver : ''} {gitops} history={D.history.map((h) => ({ v: versionOf(h), signer: h.signer ?? '' }))} />{/snippet}</PageHeader>
-{#if waiting}<p class="callout warn" role="status" data-set-waits>{writtenSaid({ published: [{ ref: 'settings', draft: true }], unconfirmed: [], proposed: waiting })}. Until then version {ver} stays in force, and a value marked “{waitsFor(waiting)}” below is not applied yet.</p>{/if}
+{#if waiting}<p class="callout warn" role="status" data-set-waits>{writtenSaid({ published: [{ ref: 'settings', draft: true }], unconfirmed: [], proposed: waiting })}. Until then version {ver} stays in force{#if marked}, and a value marked “{waitsFor(waiting)}” below is not applied yet{/if}.</p>{/if}
 <!-- R6-40: a draft is listed on the tab it belongs to (data/api/drafts.ts OWNER): agent access on Agents, settings on the rest -->
 <PendingDrafts page={tab === 'agents' ? '#/settings/agents' : '#/settings'} />
 {#if (!D.write && !proposing) || q.get('view') === 'reader'}<p class="callout warn" data-view-only>View only: you can read every setting and its code. {!D.write ? 'Changing them happens on a local dashboard, or with the command under Ask an agent.' : ''}{#if D.write}{' '}<a href={withQ(here, { view: '' })}>Back to the platform-admin view</a>{/if}</p>{/if}

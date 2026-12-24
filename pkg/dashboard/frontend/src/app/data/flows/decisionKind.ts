@@ -4,6 +4,7 @@
 // to a kind (decisionKind.test.ts reads that file), and the switch below is exhaustive: no kind falls back to the
 // promotion's words (a trust decision confirmed as "Approve: audit-log to prod", 6 gates and "audit-log moves into prod").
 import { dayTwo, identity } from '../../kit/human.ts';
+import { possessive } from '../../kit/words.ts';
 
 export const OP_TYPE = 'delivery.pacto.trianalab.io/';
 export type DecisionKind = 'promote' | 'rollback' | 'override' | 'raise' | 'trust' | 'acknowledge' | 'provision' | 'restore' | 'backup' | 'delete-data' | 'adopt' | 'release' | 'day2' | 'unplanned';
@@ -31,7 +32,7 @@ export function decisionRecord(c: DecisionCtx): DecisionRecord {
   const what = `${c.svc}${c.ver ? ' ' + c.ver : ''}`;
   const k = kindOf(c.type);
   const none = { subject: null, moves: false } as const;
-  const stays = `no version moves, so ${c.svc}'s consumers keep calling the version that runs.`;
+  const stays = `no version moves, so ${possessive(c.svc)} consumers keep calling the version that runs.`;
   const r = (title: string, more: Partial<DecisionRecord> & Pick<DecisionRecord, 'plan' | 'impact'>): DecisionRecord => ({ kind: k, title, action: title.charAt(0).toLowerCase() + title.slice(1), ...none, ...more });
   switch (k) {
     case 'promote':
