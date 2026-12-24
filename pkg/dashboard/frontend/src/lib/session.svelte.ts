@@ -113,7 +113,9 @@ export const access = (owner: string): Access => accessOf(session.data, session.
  * owner is team platform (ownerOfKind).
  */
 export type Decision = { mode: 'publish' | 'draft' | 'denied'; who: string; why: string };
-export const PLATFORM_KINDS = ['offering', 'golden-path', 'golden path', 'ladder', 'environment', 'gate', 'policy', 'producer', 'cluster', 'source', 'catalog', 'settings', 'adapter', 'interface', 'agent-access', 'placement', 'xrd'] as const;
+// every block kind but service is team platform's, as the server's draftOwner (pkg/dashboard/block_drafts.go) answers; the
+// dashboard's own words for a few (environment, gate, cluster, golden path, xrd) too. owner.kinds.test.ts reads pkg/block/block.go
+export const PLATFORM_KINDS = ['offering', 'golden-path', 'golden path', 'environment-offering', 'ladder', 'environment', 'gate', 'policy', 'producer', 'cluster', 'cluster-member', 'source', 'catalog', 'settings', 'adapter', 'interface', 'agent-access', 'adoption', 'placement', 'stage', 'xrd'] as const;
 export const ownerOfKind = (kind: string, owner = '') => owner || ((PLATFORM_KINDS as readonly string[]).includes(kind) ? PLATFORM : '');
 export function decideOf(s: Session | null, c: DeliveryCaller | null, owner: string, loaded = true): Decision {
   if (!owner) return { mode: 'publish', who: '', why: '' };

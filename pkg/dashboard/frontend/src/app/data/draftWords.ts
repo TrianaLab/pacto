@@ -2,16 +2,18 @@
 import type { BlockDraftList } from '../../lib/api.ts';
 import { andList } from '../kit/kit.ts';
 import { labelOf, inSentence } from '../kit/labels.ts';
-import { whoSaid, session, ownerOfKind } from '../../lib/session.svelte.ts';
+import { whoSaid, session } from '../../lib/session.svelte.ts';
 
 type Draft = NonNullable<BlockDraftList['drafts']>[number];
 const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.name : ''}`;
 // A draft's title says what it changes, from the fields the server lists (cold test 12 C18: two drafts read the same);
 // its credit names who planned it, and says agent only when an agent did.
 const fieldWord = (f: string) => inSentence(labelOf(f.replace(/^service\./, '').split('.')[0]));
-// draftOwner (R11-16, RC02): the team that owns what a draft changes, as the server lists it (a service's team, platform for
-// every platform kind), else the kind's rule: Review and publish and Withdraw ask the one permission result of it
-export const draftOwner = (d: Pick<Draft, 'kind'> & { owner?: string }): string => d.owner || ownerOfKind(d.kind);
+// draftOwner (R11-16, RC02): the team that owns what a draft changes, exactly as the server lists it (pkg/dashboard
+// block_drafts.go draftOwner: the change's named owner, platform for every kind but service, a service's team from the
+// fleet): the one rule, never guessed again here. '' when the server reads no owner, so Review and publish and Withdraw
+// say Pacto has not read which team owns it rather than ask another team
+export const draftOwner = (d: { owner?: string }): string => d.owner ?? '';
 // A draft planned on no published revision (no baseDigest) starts its block: it is named new, per instance (audit r2 V05, RC47).
 // R5-02 (RC08): a new service started from a golden path lists as the service it makes (the server's kind and origin)
 export function draftTitle(d: Pick<Draft, 'kind' | 'name' | 'fields' | 'baseDigest'> & { origin?: string }): string {

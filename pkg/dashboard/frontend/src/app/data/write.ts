@@ -12,7 +12,7 @@ import { createSubscriber } from 'svelte/reactivity';
 import { api, ApiError } from '../../lib/api.ts';
 import { forget, ask } from './core.ts';
 import { untilServed } from './blockFlow.svelte.ts';
-import { PLATFORM, session, viewOnlyOf } from '../../lib/session.svelte.ts';
+import { session, viewOnlyOf, ownerOfKind } from '../../lib/session.svelte.ts';
 import { plain } from './plain.ts';
 
 type Api = typeof api;
@@ -39,8 +39,8 @@ type Spec<K extends keyof Api> = {
   verb?: (a: Args<K>) => string;
 };
 
-const PLATFORM_KINDS = new Set(['offering', 'golden-path', 'ladder', 'environment', 'gate', 'producer', 'cluster', 'source', 'catalog', 'settings', 'adapter', 'interface']);
-const ownerOf = (kind: string, owner?: string) => owner || (PLATFORM_KINDS.has(kind) ? PLATFORM : '');
+// the team a change of kind waits for: the one kind rule (lib/session ownerOfKind)
+const ownerOf = (kind: string, owner?: string) => ownerOfKind(kind, owner);
 const o = (kind: string, name: string, ...more: string[]): Obj => ({ kind, name, keys: [`${kind}:${name}`, ...more] });
 const refObj = (ref = ''): Obj => { const m = ref.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '').match(/([^/:]+)(?::[^/:]+)?$/); return o('block', m?.[1] ?? ref); };
 const svc = (key = '') => key.replace(/^service:/, '');
