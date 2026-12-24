@@ -13,7 +13,7 @@
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
   import EntityPick from '../../kit/EntityPick.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
-  import { readClusterNames, edAddEnvFrom, edSave, edRunsOn, type EdDraft, type PlatformMap } from '../../data/delivery.ts';
+  import { readClusterNames, edAddEnvFrom, edSave, edRunsOn, selOf, type EdDraft, type PlatformMap } from '../../data/delivery.ts';
   import { envNameCheck, edInsertStep } from '../../data/delivery.ts';
   import { mFHref } from './delivery.ts';
   import Act from '../../kit/Act.svelte';
@@ -66,7 +66,7 @@
   // one validation result (round 3 W04, RC05): the name first, then a temporary environment's fields, each reason naming
   // its field; it drives Add to draft and the temporary flow's Review (ChangeFlow blocked), so the label never flips
   // R8-24: once Use it here picked the existing environment, its taken name is the point, never a refusal of Put it here
-  const v = $derived(validation([['name', !edit && !name.trim(), 'Give the environment a name.'], ['name', !edit && !using && !!chk.err, chk.err ? `Name: ${chk.err[1]}` : ''], ['tmp', !!tmpErr, tmpErr?.[1] ?? '']]));
+  const v = $derived(validation([['name', !edit && !name.trim(), 'Give the environment a name.'], ['name', !edit && !using && !!chk.err, chk.err ? `Name: ${chk.err[1]}` : ''], ['sel', !using && !cluster && !off.trim() && !!sel.trim() && !selOf(sel), 'Use label=value, e.g. region=eu.'], ['tmp', !!tmpErr, tmpErr?.[1] ?? '']]));
   const problems = $derived(v.reasons);
   let bad = $state<[string, string] | null>(null);
   function commit(x: EdDraft, focus: string) { edSave(x); onedit?.(x); location.hash = mFHref(focus); }

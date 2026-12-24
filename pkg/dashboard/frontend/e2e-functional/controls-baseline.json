@@ -27715,7 +27715,7 @@
   },
   "button:Compare": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll+focus"
+   "eff": "nav+text+ctl+scroll"
   },
   "button:Configuration and policies# blocks · # keys · # ": {
    "kind": "button",
@@ -42742,6 +42742,12 @@
    "kind": "select",
    "eff": "value",
    "editable": true
+  },
+  "text:Or every cluster with a labelThe edit panel's Ru": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": 0
   }
  },
  "x-build-step@390": {

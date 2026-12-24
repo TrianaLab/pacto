@@ -68,7 +68,7 @@ test.describe('cold test round 5, lane A', () => {
     await go(page, EDIT); await ready(page);
     await addCache(page);
     await tryIt(page);
-    await view(page).locator('[data-cb-discard]').click();
+    await view(page).locator('[data-cb-discard]').click(); await page.locator('[data-confirm^="discard:"]').click(); // R8-08: Discard confirms first
     await expect(view(page).locator('[data-cb-msg]')).toContainText('discarded', { timeout: 20_000 });
     await page.waitForTimeout(6_000);
     await expect(bar(page), 'the draft keeps the cache after the discard').toHaveAttribute('data-cb-bar', '1');
@@ -196,7 +196,7 @@ test.describe('cold test round 5, lane A', () => {
     }
     // discarded, it asks nothing: no to-do toast on any later page load
     await reload(EDIT); await ready(page);
-    await view(page).locator('[data-cb-discard]').click();
+    await view(page).locator('[data-cb-discard]').click(); await page.locator('[data-confirm^="discard:"]').click(); // R8-08: Discard confirms first
     await expect(view(page).locator('[data-cb-msg]')).toContainText('discarded', { timeout: 20_000 });
     const was = (await todos()).length;
     for (const h of ['#/', EDIT]) await reload(h);
@@ -281,7 +281,7 @@ test.describe('cold test round 5, lane A', () => {
     expect(Math.min(...lines), 'no line of the row is a squeezed column').toBeGreaterThan(row * 0.9);
     expect(await view(page).locator('.cb-pvhead').evaluate((e) => getComputedStyle(e).position), 'the status and its actions stay in view').toBe('sticky');
     await expect(view(page).locator('.cb-pvhead [data-cb-discard]')).toBeEnabled();
-    await view(page).locator('[data-cb-discard]').click();
+    await view(page).locator('[data-cb-discard]').click(); await page.locator('[data-confirm^="discard:"]').click(); // R8-08: Discard confirms first
     await expect(pv, 'the first Discard ends it').toHaveCount(0, { timeout: 20_000 });
   });
 });

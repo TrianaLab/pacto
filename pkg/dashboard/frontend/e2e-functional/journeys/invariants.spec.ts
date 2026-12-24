@@ -182,7 +182,7 @@ test.describe('UC-HOME', () => {
     await open(page, '#/?show=all'); const base = strip(await text(page));
     await open(page, '#/?show=all&lens=inferred');
     // R5-18 (RC32): the one lens banner names the lens, what it narrows and its one exit
-    await expect(view(page).locator('[data-lens="inferred"]')).toContainText('Found running lens. Showing services found running with no contract.');
+    await expect(view(page).locator('[data-lens="inferred"]')).toContainText('Found running lens. Showing services found running with no contract');
     expect(strip(await text(page)), 'the lens changes what Home lists').not.toBe(base);
   });
 });

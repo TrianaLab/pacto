@@ -56,6 +56,8 @@ body.me-mode #mini { } body.me-mode #mini:not(#\#):not(#\#):not(#\#) { display: 
 #mock-switcher .s { inline-size: 1px; block-size: 14px; background: var(--c-raw-h334155); }
 @media (prefers-reduced-motion: reduce) { * { } *:not(#\#):not(#\#):not(#\#) { transition: none; } }
 .who i { font-style: normal; display: inline-grid; place-items: center; inline-size: 24px; block-size: 24px; border-radius: var(--radius-round); background: var(--c-accent-bg); color: var(--c-accent); font-weight: var(--weight-bold); font-size: var(--text-xs); }
+/* the initial is drawn, never text: the button's visible text is then the name its label says (axe label-content-name-mismatch) */
+.who i[data-initial]::before { content: attr(data-initial); }
 body.fs .graph { block-size: max(320px, calc(100dvh - 262px)); }
 #mock-bar button { border: 1px solid var(--c-raw-h4338ca); background: none; color: var(--c-raw-hc7d2fe); border-radius: var(--radius-sm); padding: 1px 7px; cursor: pointer; font: inherit; }
 .st i { inline-size: 8px; block-size: 8px; border-radius: var(--radius-round); background: currentColor; flex: none; }

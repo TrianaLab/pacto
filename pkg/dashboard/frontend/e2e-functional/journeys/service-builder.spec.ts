@@ -397,7 +397,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await page.evaluate((h) => { location.hash = h; }, `#/build/service?env=${ENV}&preview=${name}`); await settled(page);
     await expect(view(page).locator('[data-cb-pv]')).toContainText(name, { timeout: 20_000 });
     await expect(view(page).locator('[data-cb-extend]')).toBeVisible();
-    await view(page).locator('[data-cb-discard]').click();
+    await view(page).locator('[data-cb-discard]').click(); await page.locator('[data-confirm^="discard:"]').click(); // R8-08: Discard confirms first
     await expect(view(page).locator('[data-cb-msg]')).toContainText('discarded: nothing runs there now', { timeout: 20_000 });
   });
 

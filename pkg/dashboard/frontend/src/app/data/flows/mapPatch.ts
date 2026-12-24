@@ -46,6 +46,14 @@ export function patchDoc(doc: Doc, base: Doc, next: Doc): Doc {
     }
     if (items.length || out[k] !== undefined) out[k] = items;
   }
+  // a ladder names only environments the document holds: one the model read from Stages (dev on a ladder read from
+  // them) joins the document with the ladder that steps through it, or the kernel refuses the ladder
+  const have = new Set(list(out.environments).map((e) => slug(e.name)));
+  const model = new Map(list(next.environments).map((e) => [slug(e.name), e]));
+  for (const e of new Set(list(out.ladders).flatMap((l) => list(l.path).map((x) => slug(x))))) {
+    const m = model.get(e);
+    if (!have.has(e) && m) { out.environments = [...list(out.environments), m]; have.add(e); }
+  }
   // a ladder whose order changed: its environments' published upstreams would contradict it (LadderNotLinear)
   if (reordered.size) out.environments = list(out.environments).map((e) => { if (!reordered.has(slug(e.name)) || !('upstreams' in e)) return e; const { upstreams: _u, ...rest } = e; void _u; return rest; });
   // assignments: the rules of the ladders the edit sets replace that ladder's published rules; the rest stay

@@ -121,7 +121,9 @@ export const approve = () => q<HTMLElement>('#app .ph [data-act^="approve:"]');
 // operation runs, verifies and is done
 // operation runs, verifies and is done; approved from the service header, the toast says it (Approved by, then Signed)
 export const approved = () => /^(Approved by|Your approval sends|Running|Verifying|Done)/.test(verdict()?.textContent?.trim() ?? '') ||
-  /^(Approved by|Signed)/.test(q('#toast')?.textContent?.trim() ?? '');
+  // a Signed toast is the approval's only once its confirm closed and the header's Approve left: the step before (Reach
+  // prod) signs too, and its toast still stood when this step began
+  (/^(Approved by|Signed)/.test(q('#toast')?.textContent?.trim() ?? '') && !q('[data-confirm]') && !approve());
 // the side bar's Audit log where the window shows the side bar (a phone hides it)
 // (a closed drawer keeps it laid out off the screen, so the test is that it stands inside the window)
 const sideAudit = () => { const a = q<HTMLElement>('a[data-route="audit"]'), r = a?.getBoundingClientRect(); return a && r && r.width > 0 && r.left >= 0 && r.right <= innerWidth ? a : null; };

@@ -9,7 +9,7 @@ export { DLV_PART, PUB_PER, decisionChecklist, historyOf, holdWhy, lastModel, ou
 export type { DecisionM, DeliveryPublished, DlvModel, Gate, Rung, Tok, Target, Ladder, Temp, StageM, NeedsYou, ClusterLabels } from './api/delivery.ts';
 export { readDecision, readStage } from './api/decision.ts';
 // the platform map and its editor (the one draft of the map a person edits before Review and publish)
-export { blockFor, edAddEnvFrom, edDeleteEnv, edDeleteLadder, edDiff, edDropGate, edGraph, edLadderPath, edLadderRule, edLimit, edLoad, edMaxLifetime, edPlace, edRenameEnv, edRenameLadder, edRetireEnv, edRetireLadder, edRunsOn, edSave, edTryPath, edUnplace, gateEdit, gateLift, limitOf, limitWords, plcName, readClusterLabels, readClusterNames, readEnvOfferings, readMap, selMatch, slugName } from './api/arrives.ts';
+export { blockFor, edAddEnvFrom, edDeleteEnv, edDeleteLadder, edDiff, edDropGate, edGraph, edLadderPath, edLadderRule, edLimit, edLoad, edMaxLifetime, edPlace, edRenameEnv, edRenameLadder, edRetireEnv, edRetireLadder, edRunsOn, edSave, edTryPath, edUnplace, gateEdit, gateLift, limitOf, limitWords, plcName, readClusterLabels, readClusterNames, readEnvOfferings, readMap, selMatch, selOf, slugName } from './api/arrives.ts';
 export type { EdDraft, EdErr, EdRule, EditRule, LimKey, PlatformMap } from './api/arrives.ts';
 export { NEW_RULE, approversOf, checkKinds, edCheck, edInsertStep, effectiveOf, envNameCheck, followsLine, ruleErr } from './api/build.ts';
 export { ageWords, vulnRuleWords } from './api/vulns.ts';

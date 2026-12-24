@@ -79,3 +79,10 @@ it('patches a document that arrives as a reactive proxy', () => {
   const doc = new Proxy({ name: 'platform-map', environments: [{ name: 'test' }] }, {});
   expect(patchDoc(doc, { a: 1 }, { a: 2 })).toMatchObject({ name: 'platform-map', a: 2 });
 });
+
+it('a ladder written brings the environments it steps through that the document lacks', () => {
+  const base = { environments: [{ name: 'dev' }, { name: 'staging' }, { name: 'prod' }], ladders: [{ name: 'dev-staging-prod', path: ['dev', 'staging', 'prod'] }] };
+  const next = { ...base, ladders: [{ name: 'dev-staging-prod', path: ['staging', 'dev', 'prod'] }] };
+  const out = patchDoc({ name: 'platform-map', environments: [{ name: 'staging' }, { name: 'prod' }] }, base, next) as { environments: { name: string }[] };
+  expect(out.environments.map((e) => e.name)).toEqual(['staging', 'prod', 'dev']);
+});

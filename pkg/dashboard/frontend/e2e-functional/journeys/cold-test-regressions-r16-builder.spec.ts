@@ -46,7 +46,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-bk-new="service"]')).toBeVisible({ timeout: 30_000 });
     await expect(view(page).locator('[data-bk-howorg] [data-bk-levels-intro]')).toBeHidden();
     await view(page).locator('[data-bk-new="service"]').click(); await settled(page);
-    await expect(view(page).locator('.cb-app.cb-picking .cb-side')).toContainText('Which service?', { timeout: 30_000 });
+    await expect(view(page).locator('.cb-app.cb-picking .cb-side')).toContainText(/Which service\?|Start a new service/, { timeout: 30_000 }); // round 9: a builder with no service yet leads with the start
     await expect(view(page).locator('[data-cb-envsel]'), 'no environment to show before a service is picked').toHaveCount(0);
   });
 
@@ -57,7 +57,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const name = (await view(page).locator('[data-cb-paneltitle]').innerText()).split(/\s/)[0];
     await page.evaluate(() => { location.hash = '#/'; }); await settled(page);
     await page.evaluate(() => { location.hash = '#/build/service'; }); await settled(page);
-    await expect(view(page).locator('.cb-side')).toContainText('Which service?', { timeout: 20_000 });
+    await expect(view(page).locator('.cb-side')).toContainText(/Which service\?|Start a new service/, { timeout: 20_000 });
     await view(page).locator(`[data-cb-resume="${name}"]`).click();
     await expect(named(page, name)).toBeVisible({ timeout: 20_000 });
   });

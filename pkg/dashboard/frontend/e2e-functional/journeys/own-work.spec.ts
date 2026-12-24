@@ -93,7 +93,7 @@ test.describe('UC-OWN-WORK', () => {
     // the same change in both reads as one, the preview's run published (cold test 6, M11); a different one offers the choice
     await expect(page.locator('[data-cf-drawer] [data-cf-from], [data-cf-drawer] [data-cf-same]').first(), 'Publish works again: its plans were kept').toContainText(/What the temporary environment .+ runs|keeps running until you discard it/);
     await page.locator('[data-cf-drawer] [data-cf-keep]').click();
-    await view(page).locator('[data-cb-discard]').click();
+    await view(page).locator('[data-cb-discard]').click(); await page.locator('[data-confirm^="discard:"]').click(); // R8-08: Discard confirms first
     await expect(view(page).locator('[data-cb-msg]')).toContainText('discarded: nothing runs there now', { timeout: 20_000 });
     await go(page, `#/services/${SVC}`);
     await go(page, BUILD);

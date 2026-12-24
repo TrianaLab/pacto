@@ -613,9 +613,11 @@
     if (qp.get('declare') !== '1' || qp.get('adopt') || me || scope || !read || !cat || !can || once.has('declare')) return;
     untrack(() => { once.add('declare'); drop('declare'); newStart('workload'); });
   });
+  // the adopt door is the declare flow itself: dropping adopt from the address must not let ?declare=1 start an empty
+  // workload start while the seed is read (the found workload's door opened a blank new service)
   $effect(() => {
     const a = qp.get('adopt'); if (!a || me || scope || !read || !cat || once.has('adopt:' + a)) return;
-    untrack(() => { once.add('adopt:' + a); drop('adopt'); drop('name'); void declareSeed(a, qp.get('name') ?? '').then(startDeclare); });
+    untrack(() => { once.add('adopt:' + a); once.add('declare'); drop('adopt'); drop('name'); void declareSeed(a, qp.get('name') ?? '').then(startDeclare); });
   });
 
   // ── panels: the palette and the details collapse; the canvas takes the page's height below its header ──
