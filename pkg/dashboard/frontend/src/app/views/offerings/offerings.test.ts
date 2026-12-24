@@ -456,7 +456,8 @@ describe('the catalog pages', () => {
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['See it as teams see it', 'Ask an agent', 'More', '{ } Code']);
     expect([...document.querySelectorAll('.ph-more .ovm-i')].map((b) => b.textContent?.trim())).toEqual(['Change owner', 'Retire golden path', 'Delete golden path']);
-    expect(document.querySelector('.gp-use pre')?.textContent).toBe('pacto init <name> --from oci://r/http-service');
+    // R8-23 (RC67): one way forward, Start from it; the raw command is behind Code, never beside it
+    expect(document.querySelector('.gp-use pre'), 'no raw command beside Start from it').toBeNull();
     expect(document.querySelector('.fig2 .fa')?.textContent).toContain('1 service was created from it');
     expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toMatch(new RegExp('^' + GP_IS.replace(/[.]/g, '[.]'))); // audit r3 W18: the one definition
   });
