@@ -55,6 +55,9 @@ spec:
                 }
               }
             }
+            provider "cloudflare" {
+              api_token = trimspace(file("cloudflare-api-token"))
+            }
             variable "account_id" {
               type = string
             }

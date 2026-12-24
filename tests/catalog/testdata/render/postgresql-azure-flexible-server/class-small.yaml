@@ -1,0 +1,121 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: PostgreSQL
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: dbforpostgresql.azure.m.upbound.io/v1beta1
+              kind: FlexibleServerDatabase
+              name: fixture-app
+            - apiVersion: dbforpostgresql.azure.m.upbound.io/v1beta1
+              kind: FlexibleServer
+              name: fixture
+            - apiVersion: v1
+              kind: Secret
+              name: fixture-app
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: database, server'
+          reason: Creating
+          status: "False"
+          type: Ready
+    secretName: fixture-app
+---
+apiVersion: dbforpostgresql.azure.m.upbound.io/v1beta1
+kind: FlexibleServerDatabase
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: database
+        crossplane.io/external-name: app
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-app
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: PostgreSQL
+          name: fixture
+          uid: 65aa7178-049c-5f51-af13-0f3a9e2329f5
+spec:
+    forProvider:
+        charset: UTF8
+        collation: en_US.utf8
+        serverIdRef:
+            name: fixture
+---
+apiVersion: v1
+data:
+    dbname: <generated>
+    host: <generated>
+    password: <generated>
+    port: <generated>
+    uri: <generated>
+    user: <generated>
+kind: Secret
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: secret
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-app
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: PostgreSQL
+          name: fixture
+          uid: 65aa7178-049c-5f51-af13-0f3a9e2329f5
+---
+apiVersion: dbforpostgresql.azure.m.upbound.io/v1beta1
+kind: FlexibleServer
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: server
+        crossplane.io/external-name: fixture-fixture
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: PostgreSQL
+          name: fixture
+          uid: 65aa7178-049c-5f51-af13-0f3a9e2329f5
+spec:
+    forProvider:
+        administratorLogin: app
+        administratorPasswordSecretRef:
+            key: password
+            name: fixture-app
+        authentication:
+            activeDirectoryAuthEnabled: false
+            passwordAuthEnabled: true
+        backupRetentionDays: 7
+        delegatedSubnetId: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/conformance-data/providers/Microsoft.Network/virtualNetworks/data/subnets/postgresql
+        location: westeurope
+        privateDnsZoneId: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/conformance-data/providers/Microsoft.Network/privateDnsZones/conformance.postgres.database.azure.com
+        publicNetworkAccessEnabled: false
+        resourceGroupName: conformance-data
+        skuName: B_Standard_B1ms
+        storageMb: 32768
+        version: "17"
