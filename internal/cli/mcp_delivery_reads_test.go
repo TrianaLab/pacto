@@ -156,6 +156,20 @@ func TestDeliveryReadToolsMatchRoutes(t *testing.T) {
 		expect(t, !isErr, "%s: %s", route, text)
 		sameAnswer(t, route, text, routeBody(t, h, context.Background(), "/api/delivery/"+route), "asOf", "authTime")
 	}
+	// RC10: pacto_delivery_steps answers the dashboard's one step evaluation, of a service and of every blocked step,
+	// and pacto delivery steps prints the same (TestDeliveryViewCommandsMatchRoutes)
+	for args, route := range map[string]string{"service": "steps?service=payments", "blocked": "steps?blocked=true"} {
+		a := map[string]any{"service": "payments"}
+		if args == "blocked" {
+			a = map[string]any{"blocked": true}
+		}
+		text, isErr := callText(t, session, "pacto_delivery_steps", a)
+		expect(t, !isErr, "%s: %s", route, text)
+		sameAnswer(t, route, text, routeBody(t, h, context.Background(), "/api/delivery/"+route), "asOf", "authTime")
+		if args == "service" {
+			expect(t, strings.Contains(text, `"gates"`), "the service's steps carry their gates: %s", text)
+		}
+	}
 	// Arguments reach the route as its query.
 	text, _ := callText(t, session, "pacto_delivery_environments", map[string]any{"environment": "staging"})
 	sameAnswer(t, "environments?environment=staging", text, routeBody(t, h, context.Background(), "/api/delivery/environments?environment=staging"), "asOf")

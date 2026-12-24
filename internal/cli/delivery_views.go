@@ -99,6 +99,8 @@ func newDeliveryViewCommand(svc *app.Service, d deps, route, short string) *cobr
 			cmd.Flags().Int(p.Name, 0, help)
 		case "array":
 			cmd.Flags().StringArray(p.Name, nil, help)
+		case "boolean":
+			cmd.Flags().Bool(p.Name, false, help)
 		default:
 			cmd.Flags().String(p.Name, "", help)
 		}
@@ -134,6 +136,9 @@ func viewQuery(cmd *cobra.Command, params []pactomcp.DeliveryReadParam) url.Valu
 			q.Set(p.Name, strconv.Itoa(n))
 		case "array":
 			q[p.Name], _ = cmd.Flags().GetStringArray(p.Name)
+		case "boolean":
+			b, _ := cmd.Flags().GetBool(p.Name)
+			q.Set(p.Name, strconv.FormatBool(b))
 		default:
 			s, _ := cmd.Flags().GetString(p.Name)
 			q.Set(p.Name, s)

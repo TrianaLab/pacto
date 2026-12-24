@@ -286,6 +286,8 @@ func queryOf(a map[string]any) url.Values {
 			q.Set(k, v)
 		case float64:
 			q.Set(k, strconv.FormatFloat(v, 'f', -1, 64))
+		case bool:
+			q.Set(k, strconv.FormatBool(v))
 		case []any:
 			for _, e := range v {
 				q.Add(k, fmt.Sprint(e))
@@ -296,7 +298,7 @@ func queryOf(a map[string]any) url.Values {
 }
 
 // DeliveryReadParam is one query parameter of a delivery read route: its
-// name, JSON type (string, integer or array of strings), allowed values and
+// name, JSON type (string, integer, boolean or array of strings), allowed values and
 // description, as the route declares them.
 type DeliveryReadParam struct {
 	Name, Type, Description string

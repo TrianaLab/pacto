@@ -2298,12 +2298,12 @@ pacto delivery steps [service] [flags]
 **Flags:**
 
 ```
-      --blocked string       With no service: every prod step a plan refuses now
-      --environment string   Only this environment
-  -h, --help[=true|false]    help for steps
-      --namespace string     The operation's namespace
-      --operation string     Only this change's step
-      --service string       The service
+      --blocked[=true|false]   With no service: every prod step a plan refuses now
+      --environment string     Only this environment
+  -h, --help[=true|false]      help for steps
+      --namespace string       The operation's namespace
+      --operation string       Only this change's step
+      --service string         The service
 ```
 
 ### `pacto delivery targets`
