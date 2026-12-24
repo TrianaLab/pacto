@@ -986,6 +986,9 @@
     const n = addService({ k: 'golden-path', ref: x.ref, gp: g.n, doc: x.doc }, templateName(c, g.n, actor().teams[0] ?? '', [...newDrafts(me0), ...names]), g.n.includes('gateway'));
     // R5-02: the policies the golden path promises are drawn with the service, from the contract the start read
     if (gpPolicies(c, n.id, g.n, x.doc).length) keep();
+    // R10-22 (RC67): the slots the golden path leaves open are asked at start, from its own read: the Add list opens
+    // searched for the first, and the line names every one
+    if (x.open.length) { const first = x.open[0]; say(`${g.n} leaves ${andList(x.open)} open: choose ${x.open.length === 1 ? 'it' : 'each'} for ${n.name} from the Add list.`); msgAct = { key: 'gp-open', label: `Choose ${first}`, run: () => { pq = first; palOpen = true; void tick().then(() => pqEl?.focus()); } }; }
     // its interfaces are the golden path's, so a gateway can route it before it is published
     void portsOf(g.n).then((ps) => { const x = node(c, n.id), routable = (ps ?? []).filter((p) => p.port > 0); if (x && routable.length && !x.ports?.length) { x.ports = routable; keep(); } });
     void boxesOf(g.n).then((cfgs) => {
