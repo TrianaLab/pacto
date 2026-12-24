@@ -9029,11 +9029,17 @@ export interface components {
             type: string;
         };
         "Fleet.MapAttention": {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Services of the group whose worst open finding is an error, each once (the fact services.error over the group)
+             */
             errors: number;
             /** Format: int64 */
             info: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Services of the group whose worst open finding is a warning, each once (the fact services.warning over the group)
+             */
             warnings: number;
             worst: components["schemas"]["Fleet.AttentionCategoryCount"][] | null;
         };
@@ -9117,7 +9123,7 @@ export interface components {
             r: number;
             /**
              * Format: int64
-             * @description Nodes in the group: services, or targets in the environment grouping, inferred ones included
+             * @description Services in the group, each once (an environment group draws their targets, never counts them), inferred ones included: the fact services.byEnv over an environment group
              */
             services: number;
             subs?: components["schemas"]["Fleet.MapSub"][] | null;
