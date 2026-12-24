@@ -239,11 +239,10 @@
   })();
   // V33: a scale asked after the page booted (#/?show=payments&scale=1000 typed into a running tab) rebuilds the engine at
   // that scale, on every scope: the engine only reads it at boot. A scale dropped from the address goes back to the
-  // usual fleet the same way, so a plain address never keeps the large one (R4-12).
+  // usual fleet the same way, so a plain address never keeps the large one (R4-12). R8-31 (RC72): a state typed into a
+  // running tab (#/delivery?state=empty) opens that state the same way: the read path reads it at boot.
   window.addEventListener("hashchange", function () {
     var now = bootParam("scale") || FIXTURES[demoState()] || "";
-    // R8-31 (RC72): a state typed into a running tab (#/delivery?state=empty) opens that state the same way: the read
-    // path reads it at boot, so the tab boots again with it
     if (now !== window.__pactoScale || demoState() !== DEMO_STATE) { window.location.reload(); }
   });
   // The story boots the engine before the agent's requests (engine.js, __pactoStoryStart); it starts over by design, so
