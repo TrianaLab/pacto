@@ -3,8 +3,8 @@ package mcp
 import (
 	"cmp"
 	"context"
-	"errors"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"strconv"
