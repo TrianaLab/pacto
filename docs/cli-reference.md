@@ -3034,6 +3034,30 @@ pacto fleet explain <subject> [flags]
       --page-size int               items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
 ```
 
+### `pacto fleet facts`
+
+Prints each named figure (a fact): how many rows it counts, what one row is and the scope, window and environment it was taken over, from the same function the dashboard and pacto_fleet_facts read. With no --key it prints the fleet summary. --rows lists the rows each counts. Keys: agent.identities, audit.registries, audit.registriesRead, cluster.services, clusters.fleet, cve.consumers, delivery.candidates, delivery.envChanges, delivery.stages, delivery.targets, delivery.temporary, delivery.waiting, domain.calledBy, domain.calls, domain.services, domain.teams, domains.attention, drafts.pending, drafts.review, environment.offerings, environment.services, environment.stages, externals.unclaimed, findings.error, findings.open, fleet.status, gate.holdsNow, gate.stages, golden.bundled, ladders, ladders.services, metric.backups, metric.blocked, metric.changeFailures, metric.changes, metric.clear, metric.held, metric.leadTime, metric.promotions, metric.unverified, offering.consumers, offerings.declared, offerings.found, offerings.requestable, offerings.unavailable, owner.stages, person.actions, person.refused, platform.environments, platform.gates, registry.referrers, repositories, sbom.licences, sbom.missing, security.advisories, security.carriers, security.exceptions, security.expiringSoon, service.callers, service.environments, service.stages, service.uses, service.versionStates, service.versions, services, services.byEnv, services.declared, services.error, services.external, services.inferred, services.problem, services.warning, settings.gated, stages.frozen, stages.paused, stages.waiting, starter.groups, starter.offerings, status.perEnv, step.gates, step.held, step.ladders, team.services, teams.attention, todo.decide, todo.fix, todo.own, todo.own.decide, todo.own.fix, todo.own.review, todo.repositories, todo.review, todo.view. A metric reads run records; with none read it prints unknown, never 0.
+
+```
+pacto fleet facts [flags]
+```
+
+**Flags:**
+
+```
+      --cluster string      only the services observed running on this cluster
+      --domain string       only the services of this business domain
+      --env string          only what runs, or counts, in this environment
+  -h, --help[=true|false]   help for facts
+      --key strings         a fact key, repeatable (default: the fleet summary)
+      --object string       the one entity an object fact is about (team.services, domain.services, cluster.services)
+      --registry string     the stats repository whose run records the metric.* facts count (default $PACTO_STATS_REGISTRY); none read answers them unknown
+      --rows int            rows each fact lists, -1 for every row
+      --service string      one service's slice of a To do (todo.*)
+      --team string         only the services of this owner key (team:<name>)
+      --window string       a metric's window: 7d, 30d or 90d (default 30d)
+```
+
 ### `pacto fleet get`
 
 Inspect a logical service by name, an external system by external:&lt;identity&gt; (a vendor, managed service or legacy host no Pacto contract describes) or an operational target with --target.
