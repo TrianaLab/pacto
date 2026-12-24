@@ -1,6 +1,7 @@
 import { session } from '../../../lib/session.svelte.ts';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { forget } from '../../data/core.ts';
+import { serveFacts } from '../../data/facts.testkit.ts';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import { askedOf, blockedToks, needTitle, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, leftBoard, toYaml, pactoLine, reachOf, readAutonomy, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { ladderDecision, locate, decisionOf, stageOf, lifeOf, refusedOn, handoverOf, withHandover } from '../../data/api/decision.ts';
@@ -571,6 +572,8 @@ describe('Delivery pages', () => {
     const d = (svc: string, ver: string, env: string) => ({ key: `${env}/${svc}-${ver}`, svc, ver, env, type: 'delivery.pacto.trianalab.io/promote', title: `${svc} ${ver}`, why: 'Waiting for a person.', href: '#/x', acts: [['approve:x', 'Approve']] as [string, string][] });
     att.input = { agent: false, label: 'x', findings: [], waits: [], decisions: [d('payments-webhooks', '1.8.0', 'prod'), d('payments-service', '2.2.0', 'prod'), d('payments-webhooks', '1.9.0', 'test')], drafts: [], ciGap: null, mine: new Set(['payments-webhooks@1.9.0']) };
     try {
+      // the count is the served todo.decide (pkg/facts: a replaced promotion counts nothing), as GET /api/facts answers it
+      serveFacts({ 'todo.decide': { total: 2, known: true, rows: ['prod/payments-service-2.2.0', 'test/payments-webhooks-1.9.0'], unit: 'decision' } });
       app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
       await settle();
       expect([...document.querySelectorAll('#todo-rail .mq-t')].map((a) => a.textContent)).toEqual(['payments-webhooks 1.9.0', 'payments-service 2.2.0', 'payments-webhooks 1.8.0']);
@@ -581,6 +584,7 @@ describe('Delivery pages', () => {
   });
 
   it('draws Now in order: To decide beside the ladders live, then Moving now, gates on their steps and chips', async () => {
+    serveFacts({ 'todo.decide': { total: 1, known: true, rows: ['x'], unit: 'decision' } });
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
     await settle();
     expect([...document.querySelectorAll('main h2, body > h2, section > h2, aside > h2, .lm-top h2')].map((h) => h.id).filter(Boolean)).toEqual(['mq-h', 'lm-h', 'nm-h']);
@@ -643,6 +647,8 @@ describe('Delivery pages', () => {
   });
 
   it('zooms to one environment with its Audit log section folded in the card', async () => {
+    // the card's Stage count is the served delivery.stages of prod (pkg/facts over the delivery read)
+    serveFacts({ 'delivery.stages': { total: 2, known: true, rows: ['a prod (ns/a)', 'b prod (ns/b)'], unit: 'Stage' } });
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery?focus=env:prod') } });
     await settle();
     // the card counts what the map counts, its Stages, and lists them in sight, each linked to its service (cold test 3, C13)

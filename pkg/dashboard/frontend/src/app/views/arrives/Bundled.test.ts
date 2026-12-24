@@ -3,7 +3,6 @@
 import { it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
-vi.mock('../../data/api/arrives.ts', async (orig) => ({ ...(await orig<object>()), readBundles: async () => [{ offering: 'postgresql', dep: 'postgresql' }] }));
 vi.mock('../../data/api/offerings.ts', async (orig) => ({ ...(await orig<object>()), catalog: async () => ({ offerings: [
   { n: 'postgresql', key: 'postgresql', v: '17.0.0', requestable: true, snippet: { yaml: '', ref: 'oci://r/postgresql' } },
   { n: 'redis', key: 'redis', v: '7.2.0', requestable: true, snippet: { yaml: '', ref: 'oci://r/redis' } },
@@ -11,9 +10,14 @@ vi.mock('../../data/api/offerings.ts', async (orig) => ({ ...(await orig<object>
 ] }) }));
 const { api } = await import('../../../lib/api.ts');
 const { default: Bundled } = await import('./Bundled.svelte');
+const { serveFacts } = await import('../../data/facts.testkit.ts');
+// what it bundles: the served golden.bundled (pkg/facts: the offerings its dependencies request), as GET /api/facts answers it
+const bundled = () => serveFacts({ 'golden.bundled': { total: 1, known: true, rows: ['postgresql via postgresql'], unit: 'offering' } });
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; vi.restoreAllMocks(); });
+import { beforeEach } from 'vitest';
+beforeEach(() => { bundled(); });
 const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 it('adds a requestable offering it does not bundle yet and removes one it does, each planned then published', async () => {

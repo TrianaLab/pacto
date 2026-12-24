@@ -38,8 +38,11 @@ it('R5-30: a grant of the same name is added to: its identities kept, the review
   localStorage.clear();
   const { save } = await import('../../data/draftStore.ts');
   save('wizard', 'agent', { name: '', mode: 'read', envs: [], ids: 'sa:agents:new', edit: '' });
+  // how many identities the published grant names: the served agent.identities (pkg/facts over the agent-access blocks)
+  const { serveFacts } = await import('../../data/facts.testkit.ts');
   await put(4, [ro]);
-  await settle();
+  serveFacts({ 'agent.identities|||||agents-read-only': { total: 1, known: true, rows: ['sa:agents:old'], unit: 'identity' } });
+  await settle(); await settle();
   expect(plan).toHaveBeenCalledWith(expect.objectContaining({ name: 'agents-read-only', values: expect.objectContaining({ identities: ['sa:agents:old', 'sa:agents:new'] }) }));
   expect(document.querySelector('.cf-sents')!.textContent).toContain('Add sa:agents:new to the agent access agents-read-only, which already names 1 identity');
 });

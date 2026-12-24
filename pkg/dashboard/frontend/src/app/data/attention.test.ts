@@ -92,7 +92,8 @@ describe('the one attention count', () => {
           }
           const A = s.A!;
           expect(s.badge, `seed ${seed}`).toBe(total(A));
-          expect(s.headline, `seed ${seed}`).toBe(total(A));
+          // R12: Home's headline draws the served todo.view (pkg/facts); unserved here, it draws no number of its own
+          expect(s.headline, `seed ${seed}`).toBe(0);
           // a replaced decision stays listed, marked, and counts nothing (cold test 12 C5, 15 C3)
           expect(A.decide.filter((x) => !x.newer).length + A.fix.length + A.review.length).toBe(total(A));
           expect(s.team, `seed ${seed}: the team page`).toBe(total(A));
@@ -119,7 +120,7 @@ describe('the one attention count', () => {
             expect(s.rows).not.toContain(acted.key);
             expect(partOf([{ key: acted.key }], s.A)).toEqual([]);
             expect(todoOf(s.A, acted.svc).some((x) => x.key === acted.key)).toBe(false);
-            expect([s.badge, s.headline, s.team]).toEqual([before - 1, before - 1, before - 1]);
+            expect([s.badge, s.team]).toEqual([before - 1, before - 1]);
           }
         } finally { S.done(); }
       }
@@ -135,9 +136,11 @@ describe('the one attention count', () => {
       try {
         const t = document.querySelector('#mq-sum')?.textContent ?? '';
         expect(t, `seed ${seed}`).not.toBe('');
+        // R12: the parts and the sum are the served todo.* (pkg/facts todoAll holds sum == parts); unserved, every part and
+        // the total read unknown, never a sum of what answered
         const m = t.match(/^Decide (\d+) \+ Fix (\d+) \+ Review (\d+) = (\d+)/);
-        if (viewOnly) expect(m, `seed ${seed}: ${t}`).toBeNull();
-        else expect(+m![1] + +m![2] + +m![3], `seed ${seed}: ${t}`).toBe(+m![4]);
+        expect(m, `seed ${seed}: ${t}`).toBeNull();
+        if (!viewOnly) expect(t, `seed ${seed}`).toMatch(/unknown/);
       } finally { S.done(); }
     }
   });

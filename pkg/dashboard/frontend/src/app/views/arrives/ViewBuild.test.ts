@@ -23,12 +23,16 @@ it('stays on the hub once the platform map is published', async () => {
 it('counts the services there are to change on Build a service', async () => {
   const { api } = await import('../../../lib/api.ts');
   const { vi } = await import('vitest');
+  // the platform map's environments and ladders: the served facts (pkg/facts over the published platform map)
+  const { serveFacts } = await import('../../data/facts.testkit.ts');
+  serveFacts({ 'platform.environments': { total: 2, known: true, rows: ['test', 'prod'], unit: 'environment' }, ladders: { total: 1, known: true, rows: ['main'], unit: 'ladder' }, 'platform.gates': { total: 0, known: true, rows: [], unit: 'gate' } });
   const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ label: 'a' }, { label: 'b' }, { label: 'a' }], total: 3 } as never);
   location.hash = '#/build';
   const r = parse('#/build');
   if (r.kind !== 'area') throw new Error('no area');
   app = mount(ViewBuild, { target: document.body, props: { route: r.route as Route, map: { doc: { x: 1 }, rungs: [{}, {}], ladders: [{ path: [], gates: {} }] } as never } });
   flushSync(); await tick(); await new Promise((f) => setTimeout(f, 0)); flushSync();
+  for (let i = 0; i < 4; i++) { await tick(); await new Promise((f) => setTimeout(f, 0)); flushSync(); }
   expect(document.querySelector('[data-bk-count="service"]')?.textContent).toBe('2 services to change');
   expect(document.querySelector('[data-bk-count="platform"]')?.textContent).toBe('2 environments · 1 ladder');
   spy.mockRestore();

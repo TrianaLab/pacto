@@ -129,13 +129,13 @@ var defs = map[string]Def{
 	"clusters.fleet":      {Unit: "cluster", Scopes: nil, rows: count(clustersAll)},
 	"fleet.status":        {Unit: "item", Scopes: nil, rows: count(statusItems)},
 	// metrics (RC13): one windowed, scoped definition each over the run records
-	"metric.promotions":     {Unit: "promotion", Scopes: append(slices.Clone(viewScopes), sWindow), rows: metric("promotions")},
-	"metric.leadTime":       {Unit: "promotion", Scopes: append(slices.Clone(viewScopes), sWindow), rows: metric("leadTime")},
-	"metric.changeFailures": {Unit: "failed change", Scopes: append(slices.Clone(viewScopes), sWindow), rows: metric("changeFailures")},
-	"metric.backups":        {Unit: "backup", Scopes: append(slices.Clone(viewScopes), sWindow), rows: metric("backups")},
-	"metric.held":           {Unit: "operation", Scopes: append(slices.Clone(viewScopes), sWindow), rows: metric("held")},
-	"metric.changes":        {Unit: "change", Scopes: append(slices.Clone(viewScopes), sWindow), rows: metric("changes")},
-	"metric.blocked":        {Unit: "change", Scopes: append(slices.Clone(viewScopes), sWindow), rows: metric("blocked")},
+	"metric.promotions":     {Unit: "promotion", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("promotions")},
+	"metric.leadTime":       {Unit: "promotion", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("leadTime")},
+	"metric.changeFailures": {Unit: "failed change", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("changeFailures")},
+	"metric.backups":        {Unit: "backup", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("backups")},
+	"metric.held":           {Unit: "operation", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("held")},
+	"metric.changes":        {Unit: "change", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("changes")},
+	"metric.blocked":        {Unit: "change", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("blocked")},
 }
 
 // Keys is every key, sorted.
@@ -503,8 +503,8 @@ func metric(name string) func(Input, Scope) ([]string, *float64, bool, error) {
 			return nil, nil, false, &Error{err.Error()}
 		}
 		set := in.Records.Set
-		if s.Team != "" || s.Domain != "" || s.Cluster != "" {
-			svcs, err := inScope(in.Q, Scope{Team: s.Team, Domain: s.Domain, Cluster: s.Cluster}, "")
+		if s.Team != "" || s.Domain != "" || s.Cluster != "" || s.Service != "" {
+			svcs, err := inScope(in.Q, Scope{Team: s.Team, Domain: s.Domain, Cluster: s.Cluster, Service: s.Service}, "")
 			if err != nil {
 				return nil, nil, false, err
 			}
@@ -514,9 +514,7 @@ func metric(name string) func(Input, Scope) ([]string, *float64, bool, error) {
 					names[sv.Name] = true
 				}
 			}
-			if s.Team != "" || s.Domain != "" || s.Cluster != "" {
-				set.Entries = slices.DeleteFunc(slices.Clone(set.Entries), func(e stats.Entry) bool { return !names[e.Record.Service] })
-			}
+			set.Entries = slices.DeleteFunc(slices.Clone(set.Entries), func(e stats.Entry) bool { return !names[e.Record.Service] })
 		}
 		p := stats.Prepare(set, in.Records.Scope, in.Records.Now)
 		recs, err := p.Behind(stats.Query{Window: w}, name, s.Env)

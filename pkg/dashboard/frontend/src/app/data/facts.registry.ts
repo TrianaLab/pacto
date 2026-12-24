@@ -155,7 +155,7 @@ export const REGISTRY = {
   'change.unlisted': { unit: 'consumer', scope: 'object', read: 'fleet/impact', what: 'consumers a change affects that the answer does not list' },
   'environment.stages': { unit: 'Stage', scope: 'object', read: 'delivery/environments', what: 'Stages of the environment a new one starts like' },
   'gate.stages': { unit: 'Stage', scope: 'object', read: 'delivery/environments', what: 'Stages that set one gate into an environment' },
-  'ladder.steps': { unit: 'step', scope: 'object', read: 'block/list', what: 'steps of one ladder' },
+  'ladder.steps': { held: true, unit: 'step', scope: 'object', read: 'block/list', what: 'steps of one ladder' },
   'backup.moments': { unit: 'moment', scope: 'object', read: 'fleet/backups', what: 'moments a database can return to' },
   'contract.sections': { unit: 'section', scope: 'object', read: 'fleet/revisions', what: 'sections of a contract revision' },
   'contract.environments': { unit: 'environment', scope: 'object', read: 'fleet/revisions', what: 'environments a contract declares past this answer' },

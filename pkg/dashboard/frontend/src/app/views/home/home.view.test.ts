@@ -140,11 +140,14 @@ describe('Home', () => {
   });
 
   it('leads with the headline, the to do list and the key figures above the drawing and the installations, and closes on one line', async () => {
+    // the headline is the served todo.view of the scope (pkg/facts: Decide + Fix + Review), as GET /api/facts answers it
+    serveFacts({ 'todo.view': { total: 1, known: true, rows: ['pacto-delivery/payments-promote-2'], unit: 'to-do' } });
     show(mapAnswer(), attention(), '#/', full);
     const h2 = () => [...document.querySelectorAll('main h2, h2')].map((h) => h.textContent);
     // the platform blocks are read after the page draws: unknown once their reads fail, never zero
     await vi.waitFor(() => expect(h2().slice(0, 3)).toEqual(['Installations', 'Your platform blocks unknown', 'To do']));
     // one total on the page: the headline; no Now strip, no second count, no stats strip
+    await settle();
     expect(document.querySelector('#home-lead')?.textContent).toBe('1 thing to do for the payments team.');
     for (const gone of ['#home-now', '#me-bar', '.meline', '#summary', '.wins']) expect(document.querySelector(gone), gone).toBeNull();
     expect(document.querySelector('#me-queue a[href="#/delivery/decisions/pacto-delivery/payments-promote-2"]'), 'the address names the namespace too (cold test 4 C2)').not.toBeNull();

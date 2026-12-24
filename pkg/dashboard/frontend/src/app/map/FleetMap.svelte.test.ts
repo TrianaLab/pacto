@@ -126,7 +126,8 @@ describe('the fleet view', () => {
     expect(target.querySelector('#mapwrap')?.getAttribute('data-focus')).toBe('payments-0');
     expect(target.querySelector('.graph > .iso-stage')).not.toBeNull();
     const pick = target.querySelector('[data-mq-pick]')!;
-    expect(pick.textContent).toContain('payments-0 · 1 of the 2');
+    // R12: the picked node's count and Home's total are the served todo.* (pkg/facts), unserved here: never a client count
+    expect(pick.textContent).toContain('payments-0 · unknown of the unknown total');
     expect(pick.querySelector('a[data-open]')?.textContent).toBe('Open payments-0');
     expect(pick.querySelector('a[data-open]')?.getAttribute('href')).toBe('#/services/payments-0');
     (pick.querySelector('[data-back]') as HTMLElement).click();

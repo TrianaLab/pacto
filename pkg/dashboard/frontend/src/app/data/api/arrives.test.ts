@@ -466,7 +466,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(repo).toContain('&lt;b&gt;x&lt;/b&gt;');
     expect(repo).not.toContain('data-arrives');
     expect(draw('#/build/new?goal=agent&step=2', { map: null })).not.toContain('data-arrives');
-    const h = draw('#/build/advanced', { map: mapOf({ ...ENV, ladders: [{ ...ENV.ladders[0], name: '<img src=x>' }], ...meta } as never), cat: null });
+    // an environment's name from the published map is text (the ladders' names come from the served ladders fact)
+    const h = draw('#/build/advanced', { map: mapOf({ ...ENV, ...meta } as never, '', { environments: [{ name: '<img src=x>' }] }), cat: null });
     expect(h).toContain('&lt;img src=x&gt;');
     expect(h).not.toContain('<img src=x>');
   });
@@ -829,6 +830,10 @@ describe('the arrives-with routes (M10)', () => {
 
   it('marks a starter already in the catalog before the pick and opens its page instead (path coverage, root cause 3)', async () => {
     cfSave({ ...cfNew('offer'), tab: 'starter', tried: { 1: true } } as never);
+    // the starter groups are served (pkg/facts starter.groups, starter.offerings over catalog/starter)
+    const { serveFacts } = await import('../facts.testkit.ts');
+    (api as unknown as { facts: unknown }).facts = vi.fn();
+    serveFacts({ 'starter.groups': { total: 1, known: true, rows: ['data Data'], unit: 'group' }, 'starter.offerings|||||data': { total: 4, known: true, rows: ['postgresql', 'cache', 'bucket', 'queue'], unit: 'offering' } });
     api.fleetEntities.mockImplementation(async (q: { text?: string; consumable?: boolean; declaration?: string }) => ({ entities: q.text === 'cache' && !q.consumable && !q.declaration ? [{ label: 'cache', key: 'offering:cache' }] : [], count: 0, total: 0, meta }));
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: [] } });
     flushSync();

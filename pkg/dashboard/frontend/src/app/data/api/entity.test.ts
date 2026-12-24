@@ -247,15 +247,17 @@ describe('the entity pages', () => {
     const rows = [{ env: 'test', vers: ['1.8.0'], comp: 'Compliant', clusters: [], href: '' }, { env: 'prod', vers: ['1.7.0'], comp: 'Compliant', clusters: [], href: '', gate: { checks: [...'abcdefg'].map((g) => ({ gate: g, label: g, tri: 'OK', text: `${g}: OK` })), count: { platform: 6, services: 1, text: '7', said: '6 platform gates + 1 added by services' }, tone: 'ok' } }];
     const scenes = await import('../../iso/scenes.ts');
     const spy = vi.spyOn(scenes, 'ladderRows').mockReturnValue({ ladder: 'main', from: 'stages', why: '', rows } as never);
+    // the count is the served service.environments of pay (pkg/facts: its Stages', else where its targets run)
+    serveFacts({ 'service.environments': { total: 2, known: true, rows: ['test', 'prod'], unit: 'environment' } });
     app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
-    flushSync();
+    await settle();
     // plain words on the service page (cold test 2, M14): the order a version moves in, and how many checks pass
     expect(text('#s-lad')).toBe('Where it runs 2 environments, in the order a new version moves through them');
     expect(text('.lad-gate')).toBe('✓ 7 checks pass');
     expect(document.querySelector('.lad-gate')!.getAttribute('title')).toBe('Gates before prod: 6 platform gates + 1 added by services. a: OK; b: OK; c: OK; d: OK; e: OK; f: OK; g: OK');
     spy.mockReturnValue({ ladder: '', from: 'targets', why: '', rows } as never);
     unmount(app); app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
-    flushSync();
+    await settle();
     expect(text('#s-lad')).toBe('Where it runs 2 environments; Pacto reads no order for them');
     spy.mockRestore();
   });
@@ -293,8 +295,10 @@ describe('the entity pages', () => {
     const repos = () => [...document.querySelectorAll('details')].find((x) => x.querySelector('summary')?.textContent?.startsWith('Repositories'));
     expect(repos()?.querySelector('summary')?.textContent).toContain('unknown');
     unmount(app!);
-    app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }, undefined, [], null, ['github.com/acme/fraud', 'github.com/acme/payments']) } });
-    flushSync();
+    // the team's repositories are the served todo.repositories of its scope (pkg/facts: the repositories its services build from)
+    serveFacts({ 'team.services|||||team:payments-team': { total: 2, known: true, rows: ['fraud-service', 'payments-service'], unit: 'service' }, 'todo.repositories|team:payments-team||||': { total: 2, known: true, rows: ['github.com/acme/fraud', 'github.com/acme/payments'], unit: 'repository' } });
+    app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }) } });
+    await settle();
     expect(repos()?.querySelector('summary')?.textContent).toContain('2 repositories');
     expect([...repos()!.querySelectorAll('a.chipl')].map((a) => a.getAttribute('href'))).toEqual(['#/repositories/github.com/acme/fraud', '#/repositories/github.com/acme/payments']);
   });
@@ -618,6 +622,8 @@ describe('the frame on every entity page', () => {
       aud: aud(0, 'payments-service') as never, wins: [{ t: 'Requested postgresql, objectstore through offerings', s: 's', h: '#/offerings/postgresql' }],
       observed: { key: `${UID}/prod/Deployment/w0`, name: 'w0', tkind: 'Deployment', runtime: [{ key: 'replicas', value: '3' }], evidenceAt: AS_OF, source: 'k8s' } as never, stages: ['production', 'staging'],
     });
+    // Uses and Is called by count the served service.uses and service.callers (pkg/facts)
+    serveFacts({ 'service.uses': { total: 3, known: true, rows: ['postgresql', 'minio', 'fraud-service'], unit: 'dependency' }, 'service.callers': { total: 1, known: true, rows: ['checkout'], unit: 'caller' } });
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     // Overview: To do beside the drawing, Uses (claims and dependencies in one list) and Is called by, then the rest under More details
@@ -625,6 +631,7 @@ describe('the frame on every entity page', () => {
     // cold test 13 B6: Uses waits for the one read that sorts the blocks; Data sits above, in the one place every load draws it
     expect(document.querySelector('[data-svc-uses-reading]')?.textContent).toBe('Reading what payments-service uses…');
     await vi.waitFor(() => expect(document.querySelector('[data-svc-uses-reading]')).toBeNull());
+    await settle();
     expect(heads().slice(0, 5)).toEqual(['Data Add a data store', 'To do', 'What is around payments-service, and does every version fit?', 'Uses 3 Add a dependency', 'Is called by 1']);
     // r4 M18: the callers and the link to the drawing never sit side by side in one line
     expect(document.querySelector('.svc-by a[href="#svc-map"]')).toBeNull();
@@ -674,11 +681,13 @@ describe('the frame on every entity page', () => {
     expect(text('.aud-mini')).toContain('events about payments-service are unknown');
   });
 
-  it('owner: a waiting change waits on the team in the Delivery fold, which opens each Stage; the Audit log counts its services\' events', () => {
+  it('owner: a waiting change waits on the team in the Delivery fold, which opens each Stage; the Audit log counts its services\' events', async () => {
+    // the Delivery fold counts the served owner.stages and todo.decide of the team (pkg/facts over the delivery read)
+    serveFacts({ 'owner.stages': { total: 1, known: true, rows: ['payments-service production (payments/payments-production)'], unit: 'Stage' }, 'todo.decide': { total: 2, known: true, rows: ['a', 'b'], unit: 'decision' } });
     const d = { meta, entityStatus: es, entity: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, owner: { services: { total: 1, items: [{ kind: 'service', key: 'payments-service', label: 'payments-service', status: 'Compliant', businessDomain: 'payments' }] } } };
     const team = { members: [], contacts: [], approvals: [], hidden: { members: 0, services: 0 }, relations: { callers: [], callees: [], offerings: [] }, pending: [{ name: 'payments 2.2.0', namespace: 'payments', stage: 'staging', type: 'delivery.pacto.trianalab.io/trust', decision: 'approve' }, { name: 'payments 2.2.0', namespace: 'payments', stage: 'prod', type: 'delivery.pacto.trianalab.io/promote', decision: 'approve' }] };
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, team as never, { list: [], total: 0 }, aud(1, 'payments-team') as never, [], [{ svc: 'payments-service', env: 'production' }]) } });
-    flushSync();
+    await settle();
     // Delivery counts the team's Stages beside what is held, and opens each Stage
     expect([...document.querySelectorAll('.fold summary')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toContain('Delivery1 Stage · 2 waiting');
     expect(document.querySelector('a[href="#/stages/payments-service/production"]')).not.toBeNull();

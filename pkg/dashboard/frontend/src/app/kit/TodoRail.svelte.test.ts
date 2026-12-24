@@ -20,7 +20,8 @@ describe('TodoRail', () => {
     const app = mount(TodoRail, { target: document.body, props: { model, decide: { items: model!.decide, ask: {} as never } } });
     flushSync();
     expect([...document.querySelectorAll('[data-mq-review]')].map((e) => (e as HTMLElement).dataset.mqReview)).toEqual(['d1.1.0']);
-    expect(document.querySelector('[data-decide-n]')!.textContent).toMatch(/^1 /);
+    // R12: the figure is the served todo.decide (pkg/facts); with no answer served it reads unknown, never a client count
+    expect(document.querySelector('[data-decide-n]')!.textContent).toMatch(/^unknown /);
     unmount(app); document.body.innerHTML = '';
   });
   it('is busy and counts nothing while the list is unread, then counts what it read', () => {
@@ -34,7 +35,8 @@ describe('TodoRail', () => {
     props.model = attentionOf(input(['catalog']));
     flushSync();
     expect(document.querySelector('#me-queue')!.getAttribute('aria-busy')).toBe('false');
-    expect(document.querySelector('#mq-fix')!.textContent).toBe('Fix 1');
+    expect(document.querySelector('#mq-fix')!.textContent).toBe('Fix unknown');
+    expect(document.querySelectorAll('#mq-fix ~ ol .mq-i').length, 'the row is drawn while its figure is read').toBe(1);
     unmount(app);
   });
 
@@ -61,8 +63,8 @@ describe('TodoRail', () => {
     expect(li.querySelector('a')!.getAttribute('href')).toBe('#/settings');
     expect(li.querySelector('.mq-t')!.textContent).toBe("Review claude@acme's draft: settings pacto-settings");
     expect([...li.querySelectorAll('button')].map((b) => b.dataset.act)).toEqual(['draft-publish:d-1']);
-    expect(document.querySelector('#mq-review')!.textContent).toBe('Review 1');
-    expect(document.querySelector('#mq-sum')!.textContent).toBe('Decide 0 + Fix 0 + Review 1 = 1 for the payments team');
+    expect(document.querySelector('#mq-review')!.textContent).toBe('Review unknown');
+    expect(document.querySelector('#mq-sum')!.textContent).toBe('Decide unknown + Fix unknown + Review unknown: the total for the payments team is unknown');
     unmount(app);
   });
 
@@ -114,13 +116,14 @@ describe('TodoRail', () => {
     expect(document.querySelector('#todo-rail #mq-h')!.textContent).toBe('To do');
     expect([...document.querySelectorAll('#todo-rail .mq-i .mq-t b')].map((b) => b.textContent)).toEqual(['pay']);
     expect(document.querySelector('#todo-rail .mq-i')!.classList.contains('mq-warn')).toBe(true);
-    expect(document.querySelector('#mq-sum')!.textContent).toBe('Decide 0 + Fix 1 + Review 0 = 1 of your 2');
+    expect(document.querySelector('#mq-sum')!.textContent).toBe('Decide unknown + Fix unknown + Review unknown: the total for the payments team is unknown');
     att.own = null;
     unmount(app);
     app = mount(TodoRail, { target: document.body, props: { model, of: { name: 'ledger', keep: (x: { svc: string }) => x.svc === 'ledger' } } });
     flushSync();
-    expect(document.querySelector('[data-todo-none]')!.textContent).toBe('✓ Nothing to do on ledger for the payments team.');
-    expect(document.querySelectorAll('#todo-rail .mq-g').length).toBe(0);
+    // R12: an empty slice whose served figure is unread says no calm "nothing" (unknown is never none) and draws no row
+    expect(document.querySelector('[data-todo-none]')).toBeNull();
+    expect(document.querySelectorAll('#todo-rail .mq-i').length).toBe(0);
     unmount(app);
   });
 
@@ -170,8 +173,8 @@ describe('To decide: the count equals the rows it draws', () => {
       props.model = m; props.decide = { items: m.decide, ask: {} as never };
       flushSync();
       const rows = document.querySelectorAll('#todo-rail .mq-l .mq-i').length;
-      const n = document.querySelector('#mq-n')?.textContent;
-      expect(n, st.join(',')).toBe(String(rows));
+      // R12: the count is the served todo.decide; unserved, it reads unknown in every state, never the rows' length
+      expect(document.querySelector('#mq-n')?.textContent, st.join(',')).toBe('unknown');
       expect(rows, st.join(',')).toBe(st.filter((x) => x !== 'written').length);
       expect(document.querySelectorAll('[data-sending]').length, st.join(',')).toBe(st.filter((x) => x === 'window' || x === 'sending').length);
       expect(document.querySelectorAll('[data-sending] button').length, `${st.join(',')}: the Undo shows inside the window only`).toBe(w >= 0 ? 1 : 0);
