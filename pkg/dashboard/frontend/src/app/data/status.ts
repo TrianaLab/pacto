@@ -9,9 +9,9 @@ import type { Tri } from './verdict.ts';
 
 // What Pacto read about one revision in one environment. undefined or null: not read. delivered and observed are the
 // version the Stage applied and the version a target reports ('' when Pacto read that none is there).
-// opHeld, opConcluded: an operation's phase as the server answers it (held for a person, concluded): read here once
-export const opHeld = (s: { phase?: string }) => s.phase === 'Held';
-export const opConcluded = (s: { phase?: string }) => s.phase === 'Concluded';
+// fails, passes: a gate verdict's result as the server answers it (every verdict list reads it here)
+export const fails = (v: { result?: string }) => v.result === 'Fail';
+export const passes = (v: { result?: string }) => v.result === 'Pass';
 export type EnvFacts = {
   env: string;
   published?: boolean | null;

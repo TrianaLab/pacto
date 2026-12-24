@@ -2,7 +2,7 @@
 // offering's availability, a golden path's newest signature, a cluster waiting for approval, a publish result) is read here
 // from the model's own state word, once, so no view infers one state from another (facts.arch.test.ts 'derive').
 import type { Result } from '../changeFlow.ts';
-import { listOf, type RowsOf } from '../facts.registry.ts';
+import { listOf, type RowsOf } from '../count.ts';
 
 // a registry Pacto read whole is the source of truth; one it could not read is unknown
 export const registryState = (r: { state?: string }) => (registryRead(r) ? { sub: 'source of truth', tone: 'ok' } : { sub: 'unknown: Pacto could not read every repository', tone: 'unknown' });

@@ -3,6 +3,8 @@
 // everywhere (Home, the service, the Why? drawer, the Stage) and a decision's checklist is the confirm step's checklist.
 // Pure: the data layer hands it what it read.
 import { humanText } from '../kit/human.ts';
+import { fails, passes } from './status.ts';
+export { fails, passes };
 import type { ProductAttentionList } from '../../lib/api.ts';
 import { DIM, FAMILY, itemPk, svcOf, findingName } from './api/findings.ts';
 import { GATE_ID, gateName } from '../kit/vocab.ts';
@@ -10,9 +12,6 @@ import { GATE_ID, gateName } from '../kit/vocab.ts';
 type AttItem = NonNullable<ProductAttentionList['items']>[number];
 
 // The three results a person reads: OK, Problem or Can't tell. Unknown is never positive and never a problem.
-// fails, passes: a gate verdict's result as the server answers it (every verdict list reads it here)
-export const fails = (v: { result?: string }) => v.result === 'Fail';
-export const passes = (v: { result?: string }) => v.result === 'Pass';
 export type Tri = 'OK' | 'Problem' | "Can't tell";
 // A mark's word (ok, warn, err, unknown) in the same three results, so a tile that draws ▲ or ✕ says Problem like the
 // list beside it (cold test 5 C6), never "warnings" or "no".

@@ -4,7 +4,7 @@
 // raw client (facts.arch.test.ts, rule raw). A read the server answers for one call (a plan, an undo plan, an operation)
 // goes through readOnce, the cached ask, so a dialog and the page behind it read one answer.
 import { ask } from './core.ts';
-import { fails } from './verdict.ts';
+import { fails } from './status.ts';
 // the ladders, the changes moving on them, today's work, the newest versions and the refusals
 export { DLV_PART, PUB_PER, decisionChecklist, historyOf, holdWhy, lastModel, outcomeTone, pactoLine, pullRef, readCaller, readModel, readPublished, readRefusals, readToday, rejectNotes, runWord, stageExists, takeFocus, toYaml } from './api/delivery.ts';
 export type { DecisionM, DeliveryPublished, DlvModel, Gate, Rung, Tok, Target, Ladder, Temp, StageM, NeedsYou, ClusterLabels } from './api/delivery.ts';

@@ -9,7 +9,6 @@
 // The registry below is the list of write operations; READ_ONLY names every POST of lib/api.ts that writes nothing. A
 // POST in neither fails write.test.ts, so a new operation cannot skip the pipeline.
 import { createSubscriber } from 'svelte/reactivity';
-import { opHeld, opConcluded } from './status.ts';
 import { api, ApiError } from '../../lib/api.ts';
 import { forget, ask } from './core.ts';
 import { untilServed } from './blockFlow.svelte.ts';
@@ -23,6 +22,9 @@ type Res<K extends keyof Api> = Api[K] extends (...a: never[]) => Promise<infer 
 
 // Obj: what a write changes. keys are every address its views read it under (service:orders, databox:orders/db,
 // stage:prod/orders, draft:<id>), so a data box and its service both show a pending restore.
+// opHeld, opConcluded: an operation's phase as the server answers it (held for a person, concluded): read here once
+export const opHeld = (s: { phase?: string }) => s.phase === 'Held';
+export const opConcluded = (s: { phase?: string }) => s.phase === 'Concluded';
 // waits, sending: a pending write's state (waiting for the owners, still being sent): every pending list reads it here
 export const waits = (p: { state: string }) => p.state === 'waits';
 export const sending = (p: { state: string }) => p.state === 'sending';
