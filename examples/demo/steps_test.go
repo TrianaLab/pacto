@@ -199,6 +199,52 @@ func TestStepsEveryDemoStep(t *testing.T) {
 	}
 }
 
+// boardRead is the environments board as the demo serves it.
+type boardRead struct {
+	Environments []dashboard.EnvironmentRow `json:"environments"`
+	Ladders      []dashboard.DeliveryLadder `json:"ladders"`
+	GateHolds    []dashboard.GateHold       `json:"gateHolds"`
+}
+
+func readBoard(t *testing.T, h http.Handler) boardRead {
+	t.Helper()
+	var b boardRead
+	call(t, h, http.MethodGet, "/api/delivery/environments?limit=100", "", &b)
+	return b
+}
+
+// everyStep is each step of every service on the board, read from the steps route.
+func everyStep(t *testing.T, h http.Handler, b boardRead) []dashboard.StepEvaluation {
+	t.Helper()
+	var out []dashboard.StepEvaluation
+	seen := map[string]bool{}
+	for _, r := range b.Environments {
+		if !seen[r.Service] {
+			seen[r.Service] = true
+			out = append(out, steps(t, h, "service="+r.Service)...)
+		}
+	}
+	return out
+}
+
+// chip is the state the board's ladder chip on from > to says for typ, "" when no chip.
+func (b boardRead) chip(from, to, typ string) string {
+	for _, l := range b.Ladders {
+		for _, seg := range l.Segments {
+			if seg.From != from || seg.To != to {
+				continue
+			}
+			if i := slices.IndexFunc(seg.Gates, func(g dashboard.SegmentGate) bool { return g.Type == typ }); i >= 0 {
+				return seg.Gates[i].State
+			}
+		}
+	}
+	return ""
+}
+
+// open is whether s judges a change on its way along a ladder step.
+func open(s dashboard.StepEvaluation) bool { return s.Operation != "" && !s.Recorded && s.From != "" }
+
 // TestStepsAgreeWithTheBoard: the step evaluation and the board are one
 // evaluation (RC10). Every step's condition is the state the board counts its
 // Stage in, a held condition (paused, failed, frozen, auto-hold, waiting) is
@@ -207,69 +253,51 @@ func TestStepsEveryDemoStep(t *testing.T) {
 // one it judges unknown reads unknown or holding: never clear.
 func TestStepsAgreeWithTheBoard(t *testing.T) {
 	_, h := demoServer(t)
-	var all struct {
-		Environments []dashboard.EnvironmentRow `json:"environments"`
-		Ladders      []dashboard.DeliveryLadder `json:"ladders"`
-	}
-	call(t, h, http.MethodGet, "/api/delivery/environments?limit=100", "", &all)
+	b := readBoard(t, h)
 	board := map[string]string{}
-	for _, r := range all.Environments {
+	for _, r := range b.Environments {
 		board[r.Cluster+"/"+r.Namespace+"/"+r.Stage] = r.State
 	}
-	chip := func(from, to, typ string) string {
-		for _, l := range all.Ladders {
-			for _, seg := range l.Segments {
-				if seg.From == from && seg.To == to {
-					for _, g := range seg.Gates {
-						if g.Type == typ {
-							return g.State
-						}
-					}
-				}
-			}
-		}
-		return ""
-	}
-	seen, held, judged := map[string]bool{}, 0, 0
-	for _, r := range all.Environments {
-		if seen[r.Service] {
+	held, judged := 0, 0
+	for _, s := range everyStep(t, h, b) {
+		want, ok := board[s.Cluster+"/"+s.Namespace+"/"+s.Stage]
+		if !ok {
 			continue
 		}
-		seen[r.Service] = true
-		for _, s := range steps(t, h, "service="+r.Service) {
-			want, ok := board[s.Cluster+"/"+s.Namespace+"/"+s.Stage]
-			if !ok {
-				continue
+		if s.Condition != want {
+			t.Fatalf("%s/%s: the step's condition %q, the board's state %q", s.Service, s.Environment, s.Condition, want)
+		}
+		if slices.Contains([]string{"paused", "failed", "frozen", "autohold", "waiting"}, want) {
+			held++
+			if s.State != want {
+				t.Fatalf("%s/%s: the board counts it %s, the step says %s: %s", s.Service, s.Environment, want, s.State, s.Next)
 			}
-			if s.Condition != want {
-				t.Fatalf("%s/%s: the step's condition %q, the board's state %q", s.Service, s.Environment, s.Condition, want)
-			}
-			if slices.Contains([]string{"paused", "failed", "frozen", "autohold", "waiting"}, want) {
-				held++
-				if s.State != want {
-					t.Fatalf("%s/%s: the board counts it %s, the step says %s: %s", s.Service, s.Environment, want, s.State, s.Next)
-				}
-			}
-			if s.Operation == "" || s.Recorded || s.From == "" {
-				continue
-			}
-			for _, g := range s.Gates {
-				c := chip(s.From, s.Environment, g.Type)
-				if c == "" {
-					continue
-				}
-				judged++
-				switch {
-				case (g.Result == dashboard.StepFail || g.Result == dashboard.StepWaiting) && c != dashboard.GateHolding,
-					g.Result == dashboard.StepUnknown && c == dashboard.GateClear:
-					t.Fatalf("%s/%s: the step judges %s %s, the board's chip reads %s", s.Service, s.Environment, g.Type, g.Result, c)
-				}
-			}
+		}
+		if open(s) {
+			judged += chipsAgree(t, b, s)
 		}
 	}
 	if held == 0 || judged == 0 {
 		t.Fatalf("the demo has no held Stage (%d) or judged gate (%d) to compare", held, judged)
 	}
+}
+
+// chipsAgree fails a gate s judges failing, waiting or unknown that the
+// board's chip reads clear (or not holding); it answers how many it compared.
+func chipsAgree(t *testing.T, b boardRead, s dashboard.StepEvaluation) int {
+	t.Helper()
+	n := 0
+	for _, g := range s.Gates {
+		c := b.chip(s.From, s.Environment, g.Type)
+		if c == "" {
+			continue
+		}
+		n++
+		if (g.Result == dashboard.StepFail || g.Result == dashboard.StepWaiting) && c != dashboard.GateHolding || g.Result == dashboard.StepUnknown && c == dashboard.GateClear {
+			t.Fatalf("%s/%s: the step judges %s %s, the board's chip reads %s", s.Service, s.Environment, g.Type, g.Result, c)
+		}
+	}
+	return n
 }
 
 // TestGateHoldsCountTheSteps: what a gate holds on a step (SegmentGate.Holds)
@@ -279,45 +307,29 @@ func TestStepsAgreeWithTheBoard(t *testing.T) {
 // "holds 14" beside "holds 27").
 func TestGateHoldsCountTheSteps(t *testing.T) {
 	_, h := demoServer(t)
-	var all struct {
-		Environments []dashboard.EnvironmentRow `json:"environments"`
-		Ladders      []dashboard.DeliveryLadder `json:"ladders"`
-		GateHolds    []dashboard.GateHold       `json:"gateHolds"`
-	}
-	call(t, h, http.MethodGet, "/api/delivery/environments?limit=100", "", &all)
-	holds, seen := map[string]int{}, map[string]bool{}
-	for _, r := range all.Environments {
-		if seen[r.Service] {
-			continue
-		}
-		seen[r.Service] = true
-		for _, s := range steps(t, h, "service="+r.Service) {
-			if s.Operation == "" || s.Recorded || s.From == "" {
-				continue
-			}
-			for _, g := range s.Gates {
-				if g.Result == dashboard.StepFail || g.Result == dashboard.StepWaiting {
-					holds[s.From+">"+s.Environment+"|"+g.Type]++
-				}
+	b := readBoard(t, h)
+	holds := map[string]int{}
+	for _, s := range everyStep(t, h, b) {
+		for _, g := range s.Gates {
+			if open(s) && (g.Result == dashboard.StepFail || g.Result == dashboard.StepWaiting) {
+				holds[s.From+">"+s.Environment+"|"+g.Type]++
 			}
 		}
 	}
-	total, steps := map[string]int{}, map[string]bool{}
-	for _, l := range all.Ladders {
+	total, seen := map[string]int{}, map[string]bool{}
+	for _, l := range b.Ladders {
 		for _, seg := range l.Segments {
 			for _, g := range seg.Gates {
 				if want := holds[seg.From+">"+seg.To+"|"+g.Type]; g.Holds != want {
 					t.Fatalf("%s>%s %s holds %d, its steps' evaluations hold %d", seg.From, seg.To, g.Type, g.Holds, want)
 				}
-				if !steps[seg.From+">"+seg.To] {
-					total[g.Type] += g.Holds
-				}
+				total[g.Type] += map[bool]int{false: g.Holds}[seen[seg.From+">"+seg.To]]
 			}
-			steps[seg.From+">"+seg.To] = true
+			seen[seg.From+">"+seg.To] = true
 		}
 	}
 	any := 0
-	for _, gh := range all.GateHolds {
+	for _, gh := range b.GateHolds {
 		if gh.Holds != total[gh.Type] {
 			t.Fatalf("gateHolds says %s holds %d, its steps sum to %d", gh.Type, gh.Holds, total[gh.Type])
 		}
