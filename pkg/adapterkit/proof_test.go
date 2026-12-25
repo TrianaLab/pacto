@@ -83,3 +83,25 @@ func TestStaticReadsWhatItHas(t *testing.T) {
 		t.Error("no contract has a core digest")
 	}
 }
+
+// TestProofOf: the proof carries the static report and each leg's result;
+// a guarantee reads verified only when a passed live leg verified it by its
+// head name, the others keep the static leg's status, a failed live leg
+// verifies none, and the report is left as it was.
+func TestProofOf(t *testing.T) {
+	rep := Report{Adapter: "sha256:a", Core: "sha256:c", Guarantees: []Guarantee{{Name: "restore.pitr", Status: GuaranteeAttested}, {Name: "readiness", Status: GuaranteeAttested}}}
+	p := ProofOf(rep, &RenderReport{Result: ResultPassed, Seed: 7, Platform: "r"}, &LiveReport{Result: ResultPassed, Platform: "l", Verified: []string{"restore"}})
+	if p.Guarantees[0].Status != GuaranteeVerified || p.Guarantees[1].Status != GuaranteeAttested || rep.Guarantees[0].Status != GuaranteeAttested {
+		t.Fatalf("%+v (report %+v)", p.Guarantees, rep.Guarantees)
+	}
+	if p.Render != ResultPassed || p.Live != ResultPassed || p.Seed != 7 || p.Platform != "l" || p.Kit != KitVersion || p.Adapter != "sha256:a" {
+		t.Fatalf("%+v", p)
+	}
+	f := ProofOf(rep, nil, &LiveReport{Result: ResultFailed, Verified: []string{"restore"}})
+	if f.Guarantees[0].Status != GuaranteeAttested || f.Live != ResultFailed || f.Render != "" || f.Stale(rep) == "" {
+		t.Fatalf("failed live: %+v", f)
+	}
+	if s := ProofOf(rep, nil, nil); s.Live != "" || s.Guarantees[0].Status != GuaranteeAttested {
+		t.Fatalf("static only: %+v", s)
+	}
+}

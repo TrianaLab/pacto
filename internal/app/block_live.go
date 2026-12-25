@@ -274,20 +274,5 @@ func (s *Service) AttachConformance(ctx context.Context, rep block.Report) error
 	if err != nil {
 		return err
 	}
-	return publish.AttachConformance(ctx, s.store(BlockCallerOf(ctx).Declare), signer.Signer, rep.Ref.Repo, rep.Ref.Digest, adapterkit.Proof{
-		Interface: st.Interface, Core: st.Core, Adapter: st.Adapter, Kit: adapterkit.KitVersion, Serves: st.Serves, Narrows: st.Narrows,
-		Guarantees: verifiedGuarantees(st.Guarantees, live.Verified), Live: live.Result, Platform: live.Platform, Brownfield: live.Brownfield})
-}
-
-// verifiedGuarantees is gs with each one the live leg verified (a
-// restore.<source> guarantee when it verified the restore echo) verified.
-func verifiedGuarantees(gs []adapterkit.Guarantee, verified []string) []adapterkit.Guarantee {
-	out := slices.Clone(gs)
-	for i, g := range out {
-		head, _, _ := strings.Cut(g.Name, ".")
-		if slices.Contains(verified, head) {
-			out[i].Status = adapterkit.GuaranteeVerified
-		}
-	}
-	return out
+	return publish.AttachConformance(ctx, s.store(BlockCallerOf(ctx).Declare), signer.Signer, rep.Ref.Repo, rep.Ref.Digest, adapterkit.ProofOf(st, nil, live))
 }
