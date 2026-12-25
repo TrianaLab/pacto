@@ -892,7 +892,7 @@ export function onSteps<G>(gates: Record<string, G[]>, path: string[], key: (g: 
 export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft): NonNullable<PlatformMap> {
   const by = new Map(m.rungs.map((r) => [r.id, r])); const ok = new Set(d.envs.map((e) => e.id));
   const ladders = d.ladders.map((l, i) => { const o = m.ladders.find((x) => x.id === l.id); const gates = { ...(o?.gates ?? {}) };
-    Object.entries(l.gates ?? {}).forEach(([sg, bs]) => { const ts = bs.map((b) => { const pt = d.pol?.[b]?.type; return [m.blocks?.[b] ?? (typeof pt === 'string' ? DRAWN_AS[pt] ?? pt : b), b] as const; }); gates[sg] = [...(gates[sg] ?? []), ...ts.filter(([t]) => !gates[sg]?.some((g) => g.type === t)).map(([t, b]) => ({ type: t, label: t, state: 'draft, not published yet', rule: '', stages: 0, platform: true, ...(b !== t ? { block: b } : {}) }))]; });
+    Object.entries(l.gates ?? {}).forEach(([sg, bs]) => { const ts = bs.map((b) => { const pt = d.pol?.[b]?.type; return [m.blocks?.[b] ?? (typeof pt === 'string' ? DRAWN_AS[pt] ?? pt : b), b] as const; }); gates[sg] = [...(gates[sg] ?? []), ...ts.filter(([t]) => !gates[sg]?.some((g) => g.type === t)).map(([t, b]) => ({ type: t, label: t, state: 'draft, not published yet', rule: '', stages: 0, platform: true, group: 'proposed', ...(b !== t ? { block: b } : {}) }))]; });
     Object.entries(l.drop ?? {}).forEach(([sg, ts]) => { if (gates[sg]) gates[sg] = gates[sg].filter((g) => !ts.includes(g.type)); });
     const path = l.path.filter((x) => ok.has(x));
     return { ...(o ?? { colour: i, services: 0, provenance: 'new, not published yet', source: 'this draft' }), gates: onSteps(gates, path), id: l.id, name: l.name, path }; });

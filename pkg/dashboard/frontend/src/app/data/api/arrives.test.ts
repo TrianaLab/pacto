@@ -45,7 +45,7 @@ const at = (hash: string) => { const r = resolve(hash); if (r.kind !== 'area') t
 const meta = { asOf: '2026-11-30T10:00:00Z', completeness: 'complete' };
 const ENV = {
   environmentNames: ['dev', 'prod'], environmentTiers: { prod: 'prod' }, environments: [],
-  ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['dev', 'prod'], services: 2, provenance: 'declared', source: 'stages', segments: [{ from: 'dev', to: 'prod', gates: [{ type: 'approval', rule: '1 approval', state: 'pass', stages: 1 }] }] }],
+  ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['dev', 'prod'], services: 2, provenance: 'declared', source: 'stages', segments: [{ from: 'dev', to: 'prod', gates: [{ type: 'approval', rule: '1 approval', state: 'pass', stages: 1, group: 'services' }] }] }],
 };
 
 describe('the arrives-with routes (M10)', () => {
@@ -196,7 +196,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(api.audit).toHaveBeenLastCalledWith({ kind: ['contract'], limit: 6 });
     api.fleetAffected.mockResolvedValue({ query: 'CVE-1', items: [], summary: {} });
     resetCore(); // the environments read is shared by every page within a snapshot: new ladders are a new snapshot
-    api.deliveryEnvironments.mockResolvedValue({ ladders: [{ segments: [{ from: 'test', to: 'prod', gates: [{ type: 'vuln', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h', state: 'clear', stages: 1 }] }] }] });
+    api.deliveryEnvironments.mockResolvedValue({ ladders: [{ segments: [{ from: 'test', to: 'prod', gates: [{ type: 'vuln', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h', state: 'clear', stages: 1, group: 'services' }] }] }] });
     expect(await loadAt(pages, at('#/vulnerabilities/CVE-1'))).toMatchObject({ adv: { query: 'CVE-1', items: [], summary: {} }, gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h' }] });
     expect(api.fleetAffected).toHaveBeenCalledWith('CVE-1', 500, ['affected', 'underInvestigation', 'notAffected']);
     expect(api.fleetAffected).toHaveBeenCalledWith('CVE-1', 50, ['unknown']);
@@ -654,7 +654,7 @@ describe('the arrives-with routes (M10)', () => {
 
   it('opens the one gate panel from Build: the step with its gates, Remove into the draft and the gate block\'s delete (#600 M15i, M15l)', async () => {
     (sessionStorage.clear(), localStorage.clear());
-    const EB = { ...ENV, ladders: [{ ...ENV.ladders[0], segments: [{ from: 'dev', to: 'prod', gates: [{ type: 'person', rule: '1 approval', state: 'pass', stages: 1, block: 'two-approvers' }] }] }] };
+    const EB = { ...ENV, ladders: [{ ...ENV.ladders[0], segments: [{ from: 'dev', to: 'prod', gates: [{ type: 'person', rule: '1 approval', state: 'pass', stages: 1, block: 'two-approvers', group: 'platform' }] }] }] };
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     api.deliveryEnvironments.mockResolvedValue({ ...EB, ...meta });
     api.blockList.mockResolvedValue({ blocks: [], hidden: 0, pinned: false });
@@ -679,7 +679,7 @@ describe('the arrives-with routes (M10)', () => {
 
   it('deleting an environment removes where it ran once the platform map publishes (M13c2)', async () => {
     (sessionStorage.clear(), localStorage.clear());
-    const m = mapOf({ ...ENV, environmentNames: ['dev', 'qa', 'prod'], ladders: [ENV.ladders[0], { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, stations: ['dev', 'qa'], segments: [{ from: 'dev', to: 'qa', gates: [{ type: 'check', rule: 'x', state: 'clear', stages: 3 }] }] }], ...meta } as never);
+    const m = mapOf({ ...ENV, environmentNames: ['dev', 'qa', 'prod'], ladders: [ENV.ladders[0], { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, stations: ['dev', 'qa'], segments: [{ from: 'dev', to: 'qa', gates: [{ type: 'check', rule: 'x', state: 'clear', stages: 3, group: 'services' }] }] }], ...meta } as never);
     const d0 = edFrom(m);
     drafts.save('platform-map', 'platform', { envs: d0.envs.filter((e) => e.id !== 'qa'), ladders: d0.ladders.filter((l) => l.id !== 'data') }, { base: { rev: '' }, source: '' });
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
@@ -971,7 +971,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(onSteps({ 'dev>prod': ['release'] }, ['dev', 'perf', 'prod'])).toEqual({ 'perf>prod': ['release'] });
   });
   it('keeps the name of each gate block the platform map names when it plans the map again', () => {
-    const m = mapOf({ ...ENV, gateBlocksRead: true, ladders: [{ ...ENV.ladders[0], segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'person', rule: 'A person approves', state: 'clear', stages: 1, block: 'two-approvers' }, { type: 'verify', rule: 'Verified', state: 'clear', stages: 1 }] }] }], ...meta } as never);
+    const m = mapOf({ ...ENV, gateBlocksRead: true, ladders: [{ ...ENV.ladders[0], segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'person', rule: 'A person approves', state: 'clear', stages: 1, block: 'two-approvers', group: 'platform' }, { type: 'verify', rule: 'Verified', state: 'clear', stages: 1, group: 'after' }] }] }], ...meta } as never);
     expect((mapDoc(m).ladders as { gates?: Record<string, string[]> }[])[0].gates).toEqual({ 'dev>prod': ['two-approvers'] });
   });
   it('edits the ladders as a draft that refuses a broken path at the field and plans the rest', async () => {

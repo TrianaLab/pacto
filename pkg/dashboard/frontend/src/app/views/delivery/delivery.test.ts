@@ -12,17 +12,18 @@ import ViewStage from './ViewStage.svelte';
 import { ui, toast, clearToast } from '../../ui.svelte.ts';
 import { att } from '../../data/attention.svelte.ts';
 import { api, type DeliveryOperation } from '../../../lib/api.ts';
-import { mFocus, lgCols, gatesOf, shortWhy, flipPlay, ladderCode, passedOn, ladSrc, whereRuns, targetGroups, TG_KEY, movesOn } from './delivery.ts';
+import { mFocus, lgCols, gatesOf, shortWhy, flipPlay, ladderCode, ladSrc, whereRuns, targetGroups, TG_KEY, movesOn } from './delivery.ts';
 import DlvNow from './DlvNow.svelte';
 import EnvGrid from './EnvGrid.svelte';
 import DlvHistoryView, { PROMOTIONS, PROMOTION_ACTS } from './DlvHistoryView.svelte';
 import type { DeliveryEnvironments, DeliveryInbox } from '../../../lib/api.ts';
 import type { Route } from '../../router.ts';
 
-const gate = (type: string, rule: string, state = 'clear') => ({ type, rule, state, stages: 2 });
+// a gate as the environments read serves it, with the list it is drawn in (SegmentGate.group): no block, so the services'
+const gate = (type: string, rule: string, state = 'clear') => ({ type, rule, state, stages: 2, group: ['soak', 'verify'].includes(type) ? 'after' : 'services' });
 // Two ladders over one graph: dev → staging → prod and dev → data → prod, the same step gated differently per ladder.
 const ENV = {
-  asOf: '2026-11-30T10:00:00Z', completeness: 'complete', movingTotal: 3, hiddenClusters: 0,
+  asOf: '2026-11-30T10:00:00Z', completeness: 'complete', hiddenClusters: 0,
   // the server's Stage count per environment (counts.byEnvironment): the environment panel says it, never its rows counted
   counts: { paused: 0, failed: 0, frozen: 0, waiting: 0, byEnvironment: [{ environment: 'prod', stages: 2 }] },
   ladders: [
@@ -80,9 +81,7 @@ describe('the Delivery data layer', () => {
     expect(D.code?.files[0].text).toContain('perf');
   });
 
-  it('counts what passed into each environment on the map day, and names a chart value source in words (delivery-17, delivery-18)', () => {
-    const at = localStamp('2026-11-30T10:00:00Z');
-    expect(passedOn([{ env: 'prod', outcome: 'verified', at }, { env: 'prod', outcome: 'refused', at }, { env: 'prod', outcome: 'verified', at: '2026-11-01 10:00' }], '2026-11-30T10:00:00Z')).toEqual({ prod: 1 });
+  it('names a chart value source in words (delivery-18)', () => {
     expect(ladSrc('the chart value delivery.environments.ladder')).toBe('declared in the installation settings');
     expect(ladSrc('the installation ladder')).toBe('the installation ladder');
   });
@@ -106,7 +105,6 @@ describe('the Delivery data layer', () => {
       ['payments-service@1.5.0', 'waiting', 'c', 'prod', 'staging', true],
       ['orders-service@2.0.0', 'running', 'n', 'staging', 'dev', false],
     ]);
-    expect(M.movingTotal).toBe(3); // the change the map cannot place still counts
   });
 
   it('lists only the decisions this person may answer, with Approve and Reject', () => {
@@ -596,7 +594,9 @@ describe('Delivery pages', () => {
 
   it('draws Now in order: To decide beside the ladders live, then Moving now, gates on their steps and chips', async () => {
     // the served row is the decision's operation (namespace/name, then its service, version and environment)
-    serveFacts({ 'todo.decide': { total: 1, known: true, rows: ['pay/payments-promote-2 payments-service 1.5.0 prod'], unit: 'decision' }, 'delivery.temporary': { total: 2, known: true, rows: ['preview-a', 'preview-b'], unit: 'temporary environment' } });
+    // Moving now's heading and list are delivery.moving (its rows, <namespace>/<operation> first); Ladders the ladders fact
+    serveFacts({ 'todo.decide': { total: 1, known: true, rows: ['pay/payments-promote-2 payments-service 1.5.0 prod'], unit: 'decision' }, 'delivery.temporary': { total: 2, known: true, rows: ['preview-a', 'preview-b'], unit: 'temporary environment' },
+      'delivery.moving': { total: 1, known: true, rows: ['ord/orders-promote-1 orders-service 2.0.0 staging'], unit: 'change' }, ladders: { total: 2, known: true, rows: ['a', 'b'], unit: 'ladder' } });
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
     await settle();
     expect([...document.querySelectorAll('main h2, body > h2, section > h2, aside > h2, .lm-top h2')].map((h) => h.id).filter(Boolean)).toEqual(['mq-h', 'lm-h', 'nm-h']);

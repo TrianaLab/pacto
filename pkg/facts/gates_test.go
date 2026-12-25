@@ -58,3 +58,20 @@ func TestStepFacts(t *testing.T) {
 		t.Errorf("an unread step is unknown: %+v", f)
 	}
 }
+
+// TestGateGroups: each gate of a step is drawn in one list, each gate name once, the platform's first; waves and an error
+// budget are one progressive rollout; soak and verify judge a release after it lands.
+func TestGateGroups(t *testing.T) {
+	g := func(typ string, platform bool) facts.LadderGate {
+		return facts.LadderGate{Type: typ, Platform: platform}
+	}
+	got := facts.GateGroups([]facts.LadderGate{g("check", false), g("impact", false), g("readiness", true), g("vuln", false), g("person", true), g("waves", false), g("budget", false), g("soak", false), g("verify", true)})
+	want := []string{"services", "services", "platform", "services", "platform", "services", "", "after", "after"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("GateGroups = %q, want %q", got, want)
+	}
+	// a name both carry is the platform's
+	if got := facts.GateGroups([]facts.LadderGate{g("budget", false), g("waves", true)}); !slices.Equal(got, []string{"", "platform"}) {
+		t.Fatalf("platform first: %q", got)
+	}
+}

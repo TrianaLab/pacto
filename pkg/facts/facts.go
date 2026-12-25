@@ -102,7 +102,9 @@ type Def struct {
 	Scopes []string
 	// AnyObject: object narrows the fact when named and is not required (the catalog's interface category|family).
 	AnyObject bool
-	rows      func(in Input, s Scope) (rows []string, value *float64, known bool, err error)
+	// Window is the one window a fact is always taken over (day: since midnight UTC), served with it.
+	Window string
+	rows   func(in Input, s Scope) (rows []string, value *float64, known bool, err error)
 }
 
 const (
@@ -226,6 +228,9 @@ func Compute(in Input, key string, s Scope) (Fact, error) {
 		f := Fact{Key: key, Total: len(rows), Known: known, Rows: rows, Value: value, Unit: d.Unit, Many: d.Many, Scope: s, Env: s.Env, AsOf: in.Q.ProductMeta().AsOf}
 		if slices.Contains(d.Scopes, sWindow) {
 			f.Window = s.Window
+		}
+		if d.Window != "" {
+			f.Window = d.Window
 		}
 		return answer{f: f}
 	}

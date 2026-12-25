@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -57,7 +58,17 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		l.Approvals = func() ([]facts.Approval, error) { d, err := read(); return d.approvals, err }
 		l.Offers = func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) }
 		l.Steps = s.factSteps(ctx)
-		l.Ladders = sync.OnceValues(func() ([]facts.Ladder, error) { return s.factLadders(ctx) })
+		l.Ladders = sync.OnceValues(func() ([]facts.Ladder, error) { return s.factLadders(ctx, "") })
+		l.TeamLadders = func(teams string) ([]facts.Ladder, error) { return s.factLadders(ctx, teams) }
+		l.Verified = func(env string) ([]string, error) { return s.factVerified(ctx, env) }
+		held := sync.OnceValues(func() ([]facts.Step, error) { return s.factStopped(ctx, false) })
+		blocked := sync.OnceValues(func() ([]facts.Step, error) { return s.factStopped(ctx, true) })
+		l.Stopped = func(b bool) ([]facts.Step, error) {
+			if b {
+				return blocked()
+			}
+			return held()
+		}
 		// one Stage's changes, read by the route the Stage page reads (GET /api/delivery/history)
 		l.History = func(namespace, stage, cluster string) ([]facts.Change, error) {
 			out, err := factHistory(s, ctx, &historyInput{Namespace: namespace, Stage: stage, Cluster: cluster})
@@ -227,7 +238,7 @@ func (s *Server) factDelivery(ctx context.Context) (deliveryFacts, error) {
 	}
 	byStage := delivery.StagesByName(stages)
 	for _, m := range allMovingChanges(ops, byStage, nil, nil) {
-		out.moving = append(out.moving, facts.Decision{Namespace: m.Namespace, Name: m.Name, Service: m.Service, Environment: m.Environment, Type: m.Type})
+		out.moving = append(out.moving, facts.Decision{Namespace: m.Namespace, Name: m.Name, Service: m.Service, Environment: m.Environment, Type: m.Type, State: m.State})
 	}
 	for _, o := range ops {
 		st := byStage[delivery.StageKey(o.Metadata, o.Spec.Stage)]
@@ -277,6 +288,45 @@ func (s *Server) factSteps(ctx context.Context) func(string) ([]facts.Step, erro
 	}
 }
 
+// factVerified is the changes GET /api/delivery/history lists as succeeded and verified into env since midnight UTC,
+// every page of them, as <namespace>/<operation>.
+func (s *Server) factVerified(ctx context.Context, env string) ([]string, error) {
+	in := &historyInput{Environment: env, Since: s.now().UTC().Truncate(24 * time.Hour).Format(time.RFC3339), Timed: true, Changes: true}
+	in.Limit = min(200, factsPage)
+	var rows []string
+	for {
+		out, err := factHistory(s, ctx, in)
+		if err != nil {
+			return nil, err
+		}
+		for _, h := range out.Body.Histories {
+			for _, e := range h.Entries {
+				if e.Outcome == delivery.Succeeded && e.Verification == delivery.Verified {
+					rows = append(rows, h.Namespace+"/"+e.Operation)
+				}
+			}
+		}
+		if out.Body.Page.NextOffset == nil {
+			return rows, nil
+		}
+		in.Offset = *out.Body.Page.NextOffset
+	}
+}
+
+// factStopped is every step a change is stopped at, as GET /api/delivery/steps answers ?held=true (blocked false) or
+// ?blocked=true: the steps Delivery Now's Waiting list draws.
+func (s *Server) factStopped(ctx context.Context, blocked bool) ([]facts.Step, error) {
+	out, err := factStepsRead(s, ctx, &stepsInput{Held: !blocked, Blocked: blocked})
+	if err != nil {
+		return nil, err
+	}
+	steps := make([]facts.Step, len(out.Body.Steps))
+	for i, ev := range out.Body.Steps {
+		steps[i] = factStep(ev)
+	}
+	return steps, nil
+}
+
 // factStep is one evaluated step as pkg/facts reads it.
 func factStep(ev StepEvaluation) facts.Step {
 	st := facts.Step{Service: ev.Service, Environment: ev.Environment, Namespace: ev.Namespace, Name: ev.Stage, Candidate: ev.Candidate, Running: ev.Running,
@@ -290,9 +340,12 @@ func factStep(ev StepEvaluation) facts.Step {
 
 // factLadders is the ladders GET /api/delivery/environments answers, each
 // step with its gates (the platform map's marked), as pkg/facts reads them.
-func (s *Server) factLadders(ctx context.Context) ([]facts.Ladder, error) {
+func (s *Server) factLadders(ctx context.Context, teams string) ([]facts.Ladder, error) {
 	in := &environmentsInput{}
 	in.Limit = 1 // the ladders are taken over every Stage, whatever the page
+	if teams != "" {
+		in.Scope, in.Teams = "teams", teams
+	}
 	page, err := factEnvironments(s, ctx, in)
 	if err != nil {
 		return nil, err

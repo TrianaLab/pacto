@@ -1,4 +1,29 @@
 {
+  "acceptance.state": {
+    "": {
+      "tone": "err"
+    },
+    "*": {
+      "tone": "err"
+    },
+    "counted": {
+      "tone": "ok"
+    },
+    "verified": {
+      "tone": "ok"
+    }
+  },
+  "acceptedBreak.state": {
+    "": {
+      "tone": "err"
+    },
+    "*": {
+      "tone": "err"
+    },
+    "counted": {
+      "tone": "ok"
+    }
+  },
   "affected.status": {
     "affected": {
       "tone": "err",
@@ -37,6 +62,63 @@
       "is": [
         "succeeded"
       ]
+    }
+  },
+  "chain.badge": {
+    "invalid": {
+      "tone": "err",
+      "word": "broken link: the signature does not match the content",
+      "is": [
+        "break"
+      ]
+    },
+    "unsigned": {
+      "tone": "warn",
+      "word": "unsigned: no signature referrer",
+      "is": [
+        "tag"
+      ]
+    },
+    "untrusted": {
+      "tone": "warn",
+      "word": "signed by a signer that is not a trusted publisher",
+      "is": [
+        "break"
+      ]
+    },
+    "verified": {
+      "tone": "ok",
+      "word": "verified",
+      "is": [
+        "tag",
+        "signedOk"
+      ]
+    }
+  },
+  "change.classification": {
+    "BREAKING": {
+      "tone": "del"
+    },
+    "POTENTIAL_BREAKING": {
+      "tone": "warn"
+    }
+  },
+  "checkStage.status": {
+    "": {
+      "tone": "err",
+      "word": "failed"
+    },
+    "*": {
+      "tone": "err",
+      "word": "failed"
+    },
+    "pass": {
+      "tone": "ok",
+      "word": "passed"
+    },
+    "skip": {
+      "tone": "unknown",
+      "word": "skipped"
     }
   },
   "ciPlan.state": {
@@ -102,6 +184,25 @@
       "tone": "warn"
     }
   },
+  "envValues.status": {
+    "": {
+      "word": "skipped"
+    },
+    "*": {
+      "word": "skipped"
+    },
+    "err": {
+      "is": [
+        "findings"
+      ]
+    },
+    "ok": {
+      "word": "valid"
+    },
+    "warn": {
+      "word": "unverified"
+    }
+  },
   "gate.result": {
     "accepted": {
       "tone": "ok",
@@ -153,6 +254,52 @@
       ]
     }
   },
+  "ladderGate.state": {
+    "": {
+      "word": "unknown"
+    },
+    "*": {
+      "word": "unknown"
+    },
+    "clear": {
+      "word": "pass"
+    },
+    "holding": {
+      "word": "fail"
+    }
+  },
+  "member.state": {
+    "": {
+      "tone": "unknown",
+      "word": "not read"
+    },
+    "*": {
+      "tone": "unknown",
+      "word": "not read"
+    },
+    "installed": {
+      "tone": "ok",
+      "word": "installed"
+    },
+    "missing": {
+      "tone": "warn",
+      "word": "missing, needed"
+    }
+  },
+  "memberHealth.state": {
+    "": {
+      "word": "not read"
+    },
+    "*": {
+      "word": "not read"
+    },
+    "installed": {
+      "word": "healthy"
+    },
+    "missing": {
+      "word": "missing, needed"
+    }
+  },
   "moving.state": {
     "waiting": {
       "is": [
@@ -194,6 +341,27 @@
       ]
     }
   },
+  "pactoStage.verified": {
+    "false": {
+      "tone": "unknown",
+      "word": "not verified yet"
+    },
+    "true": {
+      "tone": "ok",
+      "word": "verified"
+    }
+  },
+  "preview.ready": {
+    "": {
+      "word": "state unknown"
+    },
+    "false": {
+      "word": "starting"
+    },
+    "true": {
+      "word": "ready"
+    }
+  },
   "previewBox.state": {
     "failed": {
       "tone": "err",
@@ -205,6 +373,14 @@
       "tone": "ok",
       "is": [
         "ready"
+      ]
+    }
+  },
+  "promotion.outcome": {
+    "verified": {
+      "tone": "ok",
+      "is": [
+        "verified"
       ]
     }
   },
@@ -221,7 +397,8 @@
     "Failed": {
       "tone": "err",
       "is": [
-        "problem"
+        "problem",
+        "failed"
       ]
     },
     "Problem": {
@@ -263,12 +440,40 @@
       ]
     }
   },
+  "range.status": {
+    "in-range": {
+      "is": [
+        "inside"
+      ]
+    },
+    "out-of-range": {
+      "is": [
+        "outside"
+      ]
+    }
+  },
   "registry.state": {
     "read": {
       "tone": "ok",
       "is": [
         "read"
       ]
+    },
+    "unknown": {
+      "is": [
+        "unknown"
+      ]
+    }
+  },
+  "scan.status": {
+    "": {
+      "tone": "warn"
+    },
+    "*": {
+      "tone": "warn"
+    },
+    "scanned": {
+      "tone": "ok"
     }
   },
   "security.status": {
@@ -282,6 +487,17 @@
       "is": [
         "unknown"
       ]
+    }
+  },
+  "seen.status": {
+    "": {
+      "tone": "inferred"
+    },
+    "*": {
+      "tone": "inferred"
+    },
+    "available": {
+      "tone": "ok"
     }
   },
   "service.state": {
@@ -310,6 +526,54 @@
       ]
     }
   },
+  "signature.status": {
+    "unverified": {
+      "tone": "err"
+    },
+    "verified": {
+      "tone": "ok"
+    }
+  },
+  "signer.verdict": {
+    "": {
+      "word": "Unknown"
+    },
+    "*": {
+      "word": "Unknown"
+    },
+    "invalid": {
+      "tone": "err",
+      "word": "Unknown",
+      "is": [
+        "bad"
+      ]
+    },
+    "unsigned": {
+      "tone": "warn",
+      "word": "not applicable",
+      "is": [
+        "none",
+        "unsigned"
+      ]
+    },
+    "untrusted": {
+      "tone": "warn",
+      "word": "no: this signer is not in the trusted publishers (Settings)",
+      "is": [
+        "named",
+        "untrusted",
+        "bad"
+      ]
+    },
+    "verified": {
+      "tone": "ok",
+      "word": "yes",
+      "is": [
+        "named",
+        "signedOk"
+      ]
+    }
+  },
   "signing.mode": {
     "fresh-login": {
       "is": [
@@ -334,6 +598,20 @@
       ]
     }
   },
+  "sourceTone.status": {
+    "": {
+      "tone": "unknown"
+    },
+    "*": {
+      "tone": "warn"
+    },
+    "available": {
+      "tone": "ok"
+    },
+    "unavailable": {
+      "tone": "unknown"
+    }
+  },
   "stage.state": {
     "frozen": {
       "is": [
@@ -349,11 +627,17 @@
   "verdict.result": {
     "Fail": {
       "tone": "err",
-      "word": "✕ failed"
+      "word": "✕ failed",
+      "is": [
+        "fails"
+      ]
     },
     "Pass": {
       "tone": "ok",
-      "word": "✓ passed"
+      "word": "✓ passed",
+      "is": [
+        "passes"
+      ]
     },
     "Unknown": {
       "word": "? unknown"

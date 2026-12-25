@@ -36,7 +36,8 @@ func init() {
 		"cve.consumers": {Unit: "consumer", Scopes: obj, rows: count(cveConsumers)},
 		"sbom.missing":  {Unit: "service", Scopes: viewScopes, rows: count(sbomMissing)},
 		// RC10: the platform map's ladders, environments, gates and one step's gates
-		"ladders":               {Unit: "ladder", Scopes: nil, rows: live(laddersAll)},
+		// the ladders the platform map publishes; with a team, the ladders Delivery draws for that team (Showing)
+		"ladders":               {Unit: "ladder", Scopes: []string{sTeam}, rows: live(laddersAll)},
 		"platform.environments": {Unit: "environment", Scopes: nil, rows: live(platformEnvironments)},
 		"platform.gates":        {Unit: "gate", Scopes: nil, rows: live(platformGates)},
 		"step.gates":            {Unit: "gate", Scopes: obj, rows: live(stepGates)},
@@ -408,14 +409,33 @@ func sbomMissing(q *fleet.Query, s Scope) ([]string, error) {
 	}), nil
 }
 
-func laddersAll(in Input, _ Scope) ([]string, bool, error) {
+// laddersAll is the ladders the platform map publishes; with a team, those of them Delivery draws for the team (its
+// Showing narrowed to the team's services), so a team's ladders are always some of the fleet's.
+func laddersAll(in Input, s Scope) ([]string, bool, error) {
 	pm, known, err := platformMap(in)
 	if pm == nil {
 		return nil, known, err
 	}
-	rows := make([]string, len(pm.Ladders))
-	for i, l := range pm.Ladders {
-		rows[i] = l.Name
+	keep := func(string) bool { return true }
+	if s.Team != "" {
+		if in.Live == nil || in.Live.TeamLadders == nil {
+			return nil, false, nil
+		}
+		ls, err := in.Live.TeamLadders(s.Team)
+		if err != nil {
+			return nil, false, err
+		}
+		drawn := map[string]bool{}
+		for _, l := range ls {
+			drawn[l.Name] = true
+		}
+		keep = func(name string) bool { return drawn[name] }
+	}
+	var rows []string
+	for _, l := range pm.Ladders {
+		if keep(l.Name) {
+			rows = append(rows, l.Name)
+		}
 	}
 	return rows, true, nil
 }

@@ -75,14 +75,16 @@ export const REGISTRY = {
   'team.services': { served: true, unit: 'service', scope: 'object', order: 0, read: 'facts', what: 'services the team owns' },
   'domain.services': { served: true, unit: 'service', scope: 'object', read: 'facts', what: 'services the domain holds' },
   // ── platform: ladders, Stages, environments (Build, the platform map, Delivery) ──
-  ladders: { served: true, unit: 'ladder', scope: 'fleet', read: 'facts', what: 'ladders the platform map publishes (Show all, Build and the ladder list alike)' },
+  ladders: { served: true, unit: 'ladder', scope: 'fleet', read: 'facts', what: 'ladders the platform map publishes (Show all, Build and the ladder list alike); with a team, the ladders Delivery draws for it' },
   'delivery.stages': { served: true, unit: 'Stage', scope: 'view', read: 'facts', what: 'Stages delivering into one environment (the Delivery box and its panel alike)' },
   // (R11, lane ax) Delivery's own figures: a station's places, the temporary environments, the changes in one environment,
   // the changes waiting on Delivery Now and the newest versions listed
   'delivery.targets': { served: true, unit: 'target', scope: 'object', read: 'facts', what: 'places (a member cluster, else a namespace here) the Stages of one environment run on (the station, its panel and its node alike)' },
   'delivery.temporary': { served: true, unit: 'temporary environment', scope: 'fleet', read: 'facts', what: 'temporary environments the Stages run in (the side node and the temporary panel alike)' },
   'delivery.envChanges': { served: true, unit: 'change', scope: 'object', read: 'facts', what: 'version changes on their way into one environment' },
-  'delivery.waiting': { served: true, unit: 'Stage', scope: 'view', read: 'facts', what: 'Stages a change is stopped at: paused, failed, frozen, on auto-hold or waiting for a person (the one Stage state)' },
+  'delivery.waiting': { served: true, unit: 'change', scope: 'view', read: 'facts', what: 'changes stopped on their way, one per Stage: paused, failed, frozen, on auto-hold or a candidate the plan refuses (Delivery Now\'s Waiting heading and its list alike)' },
+  'delivery.moving': { served: true, unit: 'change', scope: 'view', read: 'facts', what: 'changes on their way that no person holds: planned, applying or verifying (Delivery Now\'s Moving now heading and its list alike)' },
+  'environment.verifiedToday': { served: true, unit: 'change', scope: 'object', read: 'facts', what: 'changes verified into one environment today (the map\'s station)' },
   'delivery.candidates': { served: true, unit: 'Stage', scope: 'view', read: 'facts', what: 'production Stages with a newer candidate and nothing holding them' },
   'platform.environments': { served: true, unit: 'environment', scope: 'fleet', read: 'facts', what: 'environments the platform map declares' },
   'platform.gates': { served: true, unit: 'gate', scope: 'fleet', read: 'facts', what: 'gates the platform map\'s blocks declare' },

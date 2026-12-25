@@ -16,8 +16,13 @@ func init() {
 	obj := []string{sObject}
 	team := []string{sTeam, sDomain, sEnv}
 	for k, d := range map[string]Def{
-		// a change stopped on its way: a Stage paused, failed, frozen, on auto-hold or waiting for a person (Delivery Now's Waiting)
-		"delivery.waiting": {Unit: "Stage", Scopes: team, rows: live(stagesWhere(func(s Stage) bool { return stopped[s.State] }))},
+		// a change stopped on its way (Delivery Now's Waiting, one row per Stage it is stopped at): the next change into a Stage
+		// paused, failed, frozen or on auto-hold, or a candidate the promoter's plan refuses (GET /api/delivery/steps?held=true and
+		// ?blocked=true, the very steps the Waiting list draws)
+		"delivery.waiting": {Unit: "change", Scopes: team, rows: live(stoppedChanges)},
+		// a change on its way and not held for a person: planned, applying or verifying (Delivery Now's Moving now); the same
+		// changes the environments read's moving list pages (pkg/dashboard allMovingChanges)
+		"delivery.moving": {Unit: "change", Scopes: team, rows: live(movingNow)},
 		// a newer candidate a production Stage could run and nothing on the Stage holds (no pause, freeze or failure)
 		"delivery.candidates": {Unit: "Stage", Scopes: team, rows: live(stagesWhere(func(s Stage) bool {
 			return s.Tier == "prod" && s.Candidate != "" && s.Candidate != s.Pointer && !stopped[s.State]
@@ -29,6 +34,8 @@ func init() {
 		"delivery.targets":     {Unit: "target", Scopes: obj, rows: live(envTargets)},
 		"gate.holdsNow":        {Unit: "change", Scopes: obj, rows: live(envHeld)},
 		"delivery.envChanges":  {Unit: "change", Scopes: obj, rows: live(envMoving)},
+		// the changes verified into one environment today (the map's station: "✓ 3 today")
+		"environment.verifiedToday": {Unit: "change", Scopes: obj, Window: "day", rows: live(envVerified)},
 		// the Stages into one environment that declare one gate kind (object: <environment>/<kind>)
 		"gate.stages": {Unit: "Stage", Scopes: obj, rows: live(gateStages)},
 	} {
@@ -36,6 +43,57 @@ func init() {
 		liveKeys[k] = true
 	}
 }
+
+// envVerified is the changes History lists as verified into the environment today.
+func envVerified(in Input, s Scope) ([]string, bool, error) {
+	if in.Live == nil || in.Live.Verified == nil {
+		return nil, false, nil
+	}
+	rows, err := in.Live.Verified(s.Object)
+	return rows, err == nil, err
+}
+
+// movingNow is the changes on their way in scope that no person holds.
+var movingNow = inStages(func(in Input, in2 func(service, env string) bool) ([]string, bool, error) {
+	if in.Live == nil || in.Live.Moving == nil {
+		return nil, false, nil
+	}
+	all, err := in.Live.Moving()
+	if err != nil {
+		return nil, false, err
+	}
+	var rows []string
+	for _, d := range all {
+		if d.State != "waiting" && in2(d.Service, d.Environment) {
+			rows = append(rows, decisionRow(d))
+		}
+	}
+	return rows, true, nil
+})
+
+// stoppedChanges is one row per Stage in scope a change is stopped at
+// (<namespace>/<stage> <service> <environment>): held, then blocked, each Stage once.
+var stoppedChanges = inStages(func(in Input, in2 func(service, env string) bool) ([]string, bool, error) {
+	if in.Live == nil || in.Live.Stopped == nil {
+		return nil, false, nil
+	}
+	var rows []string
+	seen := map[string]bool{}
+	for _, blocked := range []bool{false, true} {
+		sts, err := in.Live.Stopped(blocked)
+		if err != nil {
+			return nil, false, err
+		}
+		for _, st := range sts {
+			k := st.Namespace + "/" + st.Name
+			if !seen[k] && in2(st.Service, st.Environment) {
+				seen[k] = true
+				rows = append(rows, k+" "+st.Service+" "+st.Environment)
+			}
+		}
+	}
+	return rows, true, nil
+})
 
 // stopped are the states a Stage holds a change in.
 var stopped = map[string]bool{"paused": true, "failed": true, "frozen": true, "autohold": true, "waiting": true}

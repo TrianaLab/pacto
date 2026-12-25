@@ -248,3 +248,15 @@ export function revOf(v: unknown): string { let h = 5381; const s = JSON.stringi
 // startedAt: the one time a draft was started (R10-34): the value's own start stamp (a canvas keeps when it started as at),
 // else createdAt, else at for a draft stored before createdAt existed
 export const startedAt = (r: { at: number; createdAt?: number; value?: unknown }): number => startOf(r.value) ?? r.createdAt ?? r.at;
+
+// draftObjects, draftChanges (R7-21 RC64, R11-07 RC46): the one count of what a draft changes, its objects each once. A
+// change item names the object it is about (of: a block, a connection, a wizard's one planned change); an item that names
+// none is an object of its own. Review and publish's button and drawer, the unsaved bar, the canvas page's draft line and the
+// palette all read this, so a panel never says 1 beside a bar of 3. draftObjects is the list, one entry per object, its
+// items under it.
+export function draftObjects<T extends { of?: string }>(items: readonly T[]): { s: T; i: number }[][] {
+  const m = new Map<string, { s: T; i: number }[]>();
+  items.forEach((s, i) => { const k = s.of ?? `\u0000${i}`; m.set(k, [...(m.get(k) ?? []), { s, i }]); });
+  return [...m.values()];
+}
+export const draftChanges = (items: readonly { of?: string }[]): number => draftObjects(items).length;

@@ -1227,7 +1227,8 @@ describe('RC46 draft keyed to its base revision (V02)', () => {
     c.edges.push({ id: 'e1', kind: 'claim', from: s.id, to: o.id });
     expect(pendingOf(c)).toBe(true);
     saveCanvas(c);
-    expect(waitingDraft('pay', 'a'), 'the service page sees it').toMatchObject({ changes: 3 });
+    // one change, as Review and publish lists it: the claim on cache (the offering it brings is the same item)
+    expect(waitingDraft('pay', 'a'), 'the service page sees it').toMatchObject({ changes: 1 });
     markPublished(c, []);
     expect(pendingOf(c), 'everything published').toBe(false);
     saveCanvas(c);

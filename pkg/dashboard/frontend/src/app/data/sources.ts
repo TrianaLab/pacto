@@ -4,6 +4,7 @@
 // ways: a data source is one instance Pacto reads (connected, partial or silent), never a kind, and a cluster is the hub
 // or a member (joined or pending approval) or one Pacto found and nobody joined yet. A silent source is always named.
 import { srcModel, type SrcData, type SrcKind } from './api/ops.ts';
+import { is } from './states.ts';
 // clusterRows: every cluster once, the hub, each member and each found one (the Clusters page holds the one read whole and
 // draws its held figures, clusters.listed and its parts, from these rows)
 export { clusterRows, type ClusterRow } from './api/sources.ts';
@@ -22,7 +23,7 @@ export function sourcesDown(K: readonly SrcKind[]): { down: string[]; affects: s
 export const sourcesDownOf = (d: SrcData) => sourcesDown(srcModel(d));
 
 // a source's status as answering or not (a source page's pill and its Retry)
-export const sourceAnswers = (s?: { status?: string } | null) => s?.status === 'available';
+export const sourceAnswers = (s?: { status?: string } | null) => is('source.status', s?.status, 'available');
 // what a source feeds, as a tone: some revisions read, or none (unknown, never a problem)
 export const feedsTone = (n?: number | null) => (n ? 'ok' : 'unknown');
 // a member that waits for a person to approve it

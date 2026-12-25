@@ -78,10 +78,6 @@ export function resultOf(p: Pick<BlockPublished, 'ref' | 'draft'>, unconfirmed =
   return { state: 'Published', text: publishedSaid(rev), ref: rev, digest, object };
 }
 
-// changeCount (R7-21, RC64): how many planned changes a review holds: sentences that name the change they describe (of)
-// count once per change, every other sentence is a change of its own. The Review button, the side card and the publish
-// label all count this, so one change said in four sentences reads Review and publish (1)
-export const changeCount = (ss: readonly { of?: string }[]) => new Set(ss.map((x, i) => x.of ?? `\u0000${i}`)).size;
 
 // R7-08 (RC03): a publish's outcome, the only source of the word a live region, a heading or a toast says: published
 // only when the store served every reference back and nothing went to a team or became a draft. writtenSaid is the same

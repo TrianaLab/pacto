@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -84,6 +85,23 @@ type SegmentGate struct {
 	// Platform is counted over the whole step, so a read narrowed to one
 	// service or team says the same count as the fleet's (one count rule).
 	Platform bool `json:"platform" doc:"The platform's check on this step: the published platform map names its gate block; false is a check only the Stages' delivery declarations add (added by the services), however many Stages run it"`
+	// Group is pkg/facts GateGroups, the one grouping ladder.checks* count.
+	Group string `json:"group" enum:"platform,services,after," doc:"The list the step draws this gate in: platform, services (added by the services' Stages) or after (judged once a release lands, never a check before the move); empty for a gate another gate of the same name on the step stands for (waves and an error budget are one progressive rollout)"`
+}
+
+// groupGates sets every gate's Group, over each step's gates as the facts read them.
+func groupGates(ladders []DeliveryLadder) {
+	for _, l := range ladders {
+		for _, seg := range l.Segments {
+			gs := make([]facts.LadderGate, len(seg.Gates))
+			for i, g := range seg.Gates {
+				gs[i] = facts.LadderGate{Type: g.Type, Platform: g.Platform}
+			}
+			for i, grp := range facts.GateGroups(gs) {
+				seg.Gates[i].Group = grp
+			}
+		}
+	}
 }
 
 // MovingChange is one change that has not concluded, where it is on its ladder.
@@ -622,9 +640,9 @@ func stageGates(st *delivery.StageObject, production []string, minScores map[str
 // movingChanges are the version changes (the pointer facet) of ops that have not concluded on
 // a Stage of byKey, held ones first, then by environment and service, at
 // most maxMoving, and how many there are. read names the versions.
-func movingChanges(ops []delivery.OperationObject, byKey map[string]*delivery.StageObject, onLadder map[string]string, read map[string]delivery.Described) ([]MovingChange, int) {
+func movingChanges(ops []delivery.OperationObject, byKey map[string]*delivery.StageObject, onLadder map[string]string, read map[string]delivery.Described) []MovingChange {
 	out := allMovingChanges(ops, byKey, onLadder, read)
-	return out[:min(len(out), maxMoving)], len(out)
+	return out[:min(len(out), maxMoving)]
 }
 
 // allMovingChanges is every moving change, never cut: the rows the fact
@@ -683,7 +701,7 @@ func movingState(o delivery.OperationObject, st *delivery.StageObject) (string, 
 // liveMap is the metro map's part of the environments answer: the ladders
 // of stages and v and the changes moving on stages, with the versions they
 // move to read through api.
-func liveMap(ctx context.Context, api DeliveryAPI, stages []delivery.StageObject, ops []delivery.OperationObject, v *delivery.EnvironmentsView) ([]DeliveryLadder, []MovingChange, int) {
+func liveMap(ctx context.Context, api DeliveryAPI, stages []delivery.StageObject, ops []delivery.OperationObject, v *delivery.EnvironmentsView) ([]DeliveryLadder, []MovingChange) {
 	ladders, onLadder := deliveryLadders(stages, ops, v, readinessMinimums(ctx, api, stages, v.Production()))
 	byKey := map[string]*delivery.StageObject{}
 	for i := range stages {
@@ -695,8 +713,7 @@ func liveMap(ctx context.Context, api DeliveryAPI, stages []delivery.StageObject
 			on = append(on, digestsOn{st, []string{o.Spec.Params.To}})
 		}
 	}
-	moving, total := movingChanges(ops, byKey, onLadder, describedAll(ctx, api, nil, on...))
-	return ladders, moving, total
+	return ladders, movingChanges(ops, byKey, onLadder, describedAll(ctx, api, nil, on...))
 }
 
 // readinessMinimums are, by Stage key, the readiness minimum the contract each

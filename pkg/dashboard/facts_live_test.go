@@ -247,9 +247,34 @@ func TestFactsReadTheStepAndHistoryReads(t *testing.T) {
 	if len(a.Facts) != 2 || a.Facts[0].Total != 2 || a.Facts[1].Total != 1 {
 		t.Errorf("promotions = %+v", a.Facts)
 	}
+	// the changes verified into an environment today: History's succeeded and verified changes there, every page of them
+	factHistory = func(_ *Server, _ context.Context, in *historyInput) (*historyOutput, error) {
+		out := &historyOutput{}
+		if in.Environment != "staging" || !in.Changes || !in.Timed || !strings.HasSuffix(in.Since, "T00:00:00Z") {
+			t.Errorf("verifiedToday read %+v", in)
+		}
+		entries := []delivery.HistoryEntry{{Operation: "v1", Outcome: delivery.Succeeded, Verification: delivery.Verified}, {Operation: "u", Outcome: delivery.Succeeded}, {Operation: "f", Outcome: delivery.Failed}}
+		if in.Offset == 0 {
+			next := 1
+			out.Body.Page.NextOffset = &next
+			entries = entries[:2]
+		} else {
+			entries = []delivery.HistoryEntry{{Operation: "v2", Outcome: delivery.Succeeded, Verification: delivery.Verified}}
+		}
+		out.Body.Histories = []StageHistory{{Namespace: "ns", History: delivery.History{Entries: entries}}}
+		return out, nil
+	}
+	var vt facts.Answer
+	getJSON(t, base+"/api/facts?keys=environment.verifiedToday&object=staging", http.StatusOK, &vt)
+	if f := vt.Facts[0]; f.Total != 2 || f.Rows[0] != "ns/v1" || f.Rows[1] != "ns/v2" || f.Window != "day" || f.Unit != "change" {
+		t.Errorf("environment.verifiedToday = %+v", f)
+	}
 	boom := errors.New("down")
 	// a history that cannot be read, over Stages that can: an error, never a figure
 	factHistory = func(*Server, context.Context, *historyInput) (*historyOutput, error) { return nil, boom }
+	if code, _ := call(t, http.MethodGet, base+"/api/facts?keys=environment.verifiedToday&object=staging", nil); code < 400 {
+		t.Errorf("verifiedToday over a failing history answered %d", code)
+	}
 	if code, _ := call(t, http.MethodGet, base+"/api/facts?keys=stage.promotions&object=payments/staging", nil); code < 400 {
 		t.Errorf("promotions over a failing history answered %d", code)
 	}
@@ -265,6 +290,24 @@ func TestFactsReadTheStepAndHistoryReads(t *testing.T) {
 		out.Body.Ladders = []DeliveryLadder{{Name: "main", Segments: []LadderSegment{{From: "staging", To: "production", Gates: []SegmentGate{{Type: "person", State: GateHolding, Platform: true}}}}}}
 		return out, nil
 	}
+	// Delivery Now's Waiting: the held steps and the blocked ones (?held=true, ?blocked=true), one row per Stage; the ladders a
+	// team's Showing draws are the environments read narrowed to those teams
+	var w facts.Answer
+	getJSON(t, base+"/api/facts?keys=delivery.waiting", http.StatusOK, &w)
+	if w.Facts[0].Total != 1 || w.Facts[0].Rows[0] != "ns/st payments staging" {
+		t.Errorf("waiting = %+v", w.Facts)
+	}
+	ge2 := factEnvironments
+	factEnvironments = func(s *Server, ctx context.Context, in *environmentsInput) (*environmentsOutput, error) {
+		if in.Scope != "teams" || in.Teams != "team:payments" {
+			t.Errorf("a team's ladders read Showing %q %q", in.Scope, in.Teams)
+		}
+		return ge2(s, ctx, in)
+	}
+	if ls, err := (&Server{}).factLadders(context.Background(), "team:payments"); err != nil || len(ls) != 1 || ls[0].Name != "main" {
+		t.Errorf("team ladders = %+v, %v", ls, err)
+	}
+	factEnvironments = ge2
 	var g facts.Answer
 	getJSON(t, base+"/api/facts?keys=step.checks&object=payments/staging", http.StatusOK, &g)
 	if g.Facts[0].Total != 1 {
@@ -277,7 +320,7 @@ func TestFactsReadTheStepAndHistoryReads(t *testing.T) {
 	}
 	factStepsRead = func(*Server, context.Context, *stepsInput) (*stepsOutput, error) { return nil, boom }
 	factEnvironments = func(*Server, context.Context, *environmentsInput) (*environmentsOutput, error) { return nil, boom }
-	for _, q := range []string{"step.checks&object=payments/staging", "ladder.checks&object=main/staging>production"} {
+	for _, q := range []string{"step.checks&object=payments/staging", "ladder.checks&object=main/staging>production", "delivery.waiting"} {
 		if code, _ := call(t, http.MethodGet, base+"/api/facts?keys="+q, nil); code < 400 {
 			t.Errorf("%s over a failing read answered %d", q, code)
 		}

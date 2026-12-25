@@ -12,7 +12,8 @@ import { checksOf, stepInto, stepOfStage, stepHoldSaid } from '../data/delivery.
 import { fact, type Fact } from '../data/fact.svelte.ts';
 import { breaks } from '../data/builder/states.ts';
 import { knownTone } from '../data/status.ts';
-import { stepChecks, stepTone, gatesWords, checkCountOf, type Check, type CheckCount } from '../data/verdict.ts';
+import { stepChecks, stepTone, gatesWords, checkCountOf, type Check, type CheckCount, type GateState } from '../data/verdict.ts';
+import { wordOf } from '../data/states.ts';
 // R10-36: a hint names the gesture the reader has: Tap on a touch screen (a coarse pointer, no hover), else Hover
 export const pointWord = () => (typeof matchMedia === 'function' && matchMedia('(hover: none)').matches ? 'Tap' : 'Hover');
 
@@ -34,7 +35,7 @@ const gateNode = (cs: Check[], env: string, from = '', lad = '', tone = 'unknown
   href: lad && from ? withQ('#/build/path', { focus: `env:${env}/gate:${lad}:${from}>${env}` }) : '#/build/path', act: lad && from ? 'Select to open this gate' : 'Select to open the gates of this ladder' } as INode : null; };
 // the platform's ladder on Build (no candidate): each gate on a step in the server's segment state, clear, holding or unknown
 const SEG: Record<string, Check['tri']> = { clear: 'OK', holding: 'Problem' };
-const segChecks = (gs: readonly Gate[]): Check[] => gs.map((g) => ({ gate: g.type, label: g.label, tri: SEG[g.state] ?? "Can't tell", text: `${g.label}: ${g.rule}` }));
+const segChecks = (gs: readonly Gate[]): Check[] => gs.map((g) => ({ gate: g.type, label: g.label, tri: SEG[g.state] ?? "Can't tell", state: wordOf('ladderGate.state', g.state, 'unknown') as GateState, text: `${g.label}: ${g.rule}` }));
 const tHref = (key: string) => `#/targets/${key.split('/').map(enc).join('/')}`;
 type Builder = () => { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; add: (o: INode) => INode };
 const builder: Builder = () => { const nodes: INode[] = [], plats: IPlat[] = [], edges: IEdge[] = []; return { nodes, plats, edges, add: (o) => { o.id = nodes.length; nodes.push(o); return o; } }; };

@@ -69,7 +69,8 @@ func everyKeyFleet(t *testing.T) (facts.Input, factstest.Scopes, []string) {
 	var decisions []facts.Decision
 	for i, st := range steps[:min(12, len(steps))] {
 		svc, env, _ := strings.Cut(st, "/")
-		decisions = append(decisions, facts.Decision{Namespace: env, Name: fmt.Sprintf("op-%d", i), Service: svc, Environment: env, Version: fmt.Sprintf("1.%d.0", i%3), Type: []string{"promote", "restore"}[i%2]})
+		decisions = append(decisions, facts.Decision{Namespace: env, Name: fmt.Sprintf("op-%d", i), Service: svc, Environment: env, Version: fmt.Sprintf("1.%d.0", i%3), Type: []string{"promote", "restore"}[i%2],
+			State: []string{"waiting", "moving", "verifying"}[i%3]})
 	}
 	if len(decisions) > 0 {
 		// a newer promotion of the same service and environment replaces the older one in a To do
@@ -98,6 +99,17 @@ func everyKeyFleet(t *testing.T) (facts.Input, factstest.Scopes, []string) {
 			return []facts.Block{{Name: "agent-a", Values: map[string]any{"identities": []any{"sa:a", "sa:b"}}}}, nil
 		},
 		Touched: func() ([]facts.Touched, error) { return touched, nil },
+		// the steps a change is stopped at (held, then blocked; a Stage both are is one row), the ladders a team's Showing
+		// draws and the changes verified into an environment today
+		Stopped: func(blocked bool) ([]facts.Step, error) {
+			st := stages[0]
+			if blocked {
+				return []facts.Step{{Service: st.Service, Environment: st.Environment, Namespace: st.Namespace, Name: st.Name}, {Service: stages[1].Service, Environment: stages[1].Environment, Namespace: "b", Name: "blocked"}}, nil
+			}
+			return []facts.Step{{Service: st.Service, Environment: st.Environment, Namespace: st.Namespace, Name: st.Name}}, nil
+		},
+		TeamLadders: func(string) ([]facts.Ladder, error) { return []facts.Ladder{{Name: "main"}}, nil },
+		Verified:    func(env string) ([]string, error) { return []string{env + "/op-1"}, nil },
 		Clusters: func() ([]facts.Cluster, error) {
 			return []facts.Cluster{{Name: "hub", Kind: "hub"}, {Name: "eu-1", Kind: "member"}, {Name: "us-1", Kind: "member", Pending: true}, {Name: "edge", Kind: "found"}}, nil
 		},
@@ -230,8 +242,14 @@ func TestEveryKeyOverEveryScope(t *testing.T) {
 		Registries: func() (map[string]string, error) { return nil, boom }, Blocks: func(string) ([]facts.Block, error) { return nil, boom },
 		Touched: func() ([]facts.Touched, error) { return nil, boom }, Clusters: func() ([]facts.Cluster, error) { return nil, boom },
 		Members: func(string) ([]string, error) { return nil, boom }, Mine: []string{sc.View[1].Team},
+		Stopped: func(bool) ([]facts.Step, error) { return nil, boom }, TeamLadders: func(string) ([]facts.Ladder, error) { return nil, boom },
+		Verified: func(string) ([]string, error) { return nil, boom },
 	}
-	for _, live := range []*facts.Live{nil, {}, fail} {
+	// a platform map read with no reader of the ladders a team's Showing draws: a team's ladders are unknown
+	// and one that fails: an error, never the fleet's ladders
+	mapOnly := &facts.Live{Blocks: in.Live.Blocks}
+	mapTeamDown := &facts.Live{Blocks: in.Live.Blocks, TeamLadders: func(string) ([]facts.Ladder, error) { return nil, boom }}
+	for _, live := range []*facts.Live{nil, {}, fail, mapOnly, mapTeamDown} {
 		in2 := facts.Input{Q: in.Q, Live: live}
 		for _, k := range facts.Keys() {
 			for _, s := range scopes {
