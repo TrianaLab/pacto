@@ -298,3 +298,77 @@ func TestFactsReadTheStepAndHistoryReads(t *testing.T) {
 		t.Errorf("person.may = %+v", q.Facts)
 	}
 }
+
+// TestFactsDeliveryNowReadTheRoutes is R11-01 (RC12): Moving now counts the
+// changes the environments answer moves and does not hold, and Waiting the
+// changes the inbox (every page of its errored changes and what the caller
+// asked for) and the held and blocked step evaluations list, a Stage an
+// errored change already stands for once; a read that fails answers an error.
+func TestFactsDeliveryNowReadTheRoutes(t *testing.T) {
+	base := liveFactsHost(t, false, 1)
+	var env struct {
+		Moving []MovingChange `json:"moving"`
+	}
+	getJSON(t, base+"/api/delivery/environments", http.StatusOK, &env)
+	moving := 0
+	for _, m := range env.Moving {
+		if m.State != "waiting" {
+			moving++
+		}
+	}
+	var a facts.Answer
+	getJSON(t, base+"/api/facts?keys=delivery.moving", http.StatusOK, &a)
+	if moving == 0 || a.Facts[0].Total != moving || a.Facts[0].Unit != "change" {
+		t.Errorf("delivery.moving = %+v over %d moving changes", a.Facts[0], moving)
+	}
+	gi, gs := factInbox, factStepsRead
+	defer func() { factInbox, factStepsRead = gi, gs }()
+	factInbox = func(_ *Server, _ context.Context, in *inboxInput) (*inboxOutput, error) {
+		out := &inboxOutput{}
+		if in.Errored == 0 {
+			next := 1
+			out.Body.Errored, out.Body.ErroredPage.NextOffset = []InboxItem{{Namespace: "payments-staging", Name: "e-1", Stage: "payments-staging", Service: "payments"}}, &next
+			out.Body.Asked = []InboxItem{{Namespace: "ns", Name: "asked", Stage: "st"}}
+		} else {
+			out.Body.Errored = []InboxItem{{Namespace: "ns", Name: "e-2", Stage: "other"}}
+			out.Body.Asked = []InboxItem{{Namespace: "ns", Name: "asked"}} // the same list on every page: read once
+		}
+		return out, nil
+	}
+	factStepsRead = func(_ *Server, _ context.Context, in *stepsInput) (*stepsOutput, error) {
+		out := &stepsOutput{}
+		if in.Held {
+			out.Body.Steps = []StepEvaluation{{Namespace: "payments-staging", Stage: "payments-staging", Service: "payments", Environment: "staging", Condition: "frozen"},
+				{Namespace: "ns", Stage: "paused-one", Service: "orders", Environment: "staging", Condition: "paused"}}
+		} else {
+			out.Body.Steps = []StepEvaluation{{Namespace: "ns", Stage: "refused", Service: "orders", Environment: "production"}}
+		}
+		return out, nil
+	}
+	var w facts.Answer
+	getJSON(t, base+"/api/facts?keys=delivery.waiting", http.StatusOK, &w)
+	var keys []string
+	for _, r := range w.Facts[0].Rows {
+		k, _, _ := strings.Cut(r, " ")
+		keys = append(keys, k)
+	}
+	if want := "blocked:ns/refused ns/asked ns/e-2 paused:ns/paused-one payments-staging/e-1"; strings.Join(keys, " ") != want || w.Facts[0].Unit != "change" {
+		t.Errorf("delivery.waiting = %v, want %s", w.Facts[0].Rows, want)
+	}
+	if !strings.Contains(w.Facts[0].Rows[4], "payments staging") {
+		t.Errorf("an errored change is placed in its Stage's environment: %q", w.Facts[0].Rows[4])
+	}
+	boom := errors.New("down")
+	factStepsRead = func(*Server, context.Context, *stepsInput) (*stepsOutput, error) { return nil, boom }
+	if code, _ := call(t, http.MethodGet, base+"/api/facts?keys=delivery.waiting", nil); code < 400 {
+		t.Errorf("waiting over failing steps answered %d", code)
+	}
+	factInbox = func(*Server, context.Context, *inboxInput) (*inboxOutput, error) { return nil, boom }
+	if code, _ := call(t, http.MethodGet, base+"/api/facts?keys=delivery.waiting", nil); code < 400 {
+		t.Errorf("waiting over a failing inbox answered %d", code)
+	}
+	broken := liveFactsHost(t, true, 1)
+	if code, _ := call(t, http.MethodGet, broken+"/api/facts?keys=delivery.waiting", nil); code < 400 {
+		t.Errorf("waiting over a failing delivery answered %d", code)
+	}
+}

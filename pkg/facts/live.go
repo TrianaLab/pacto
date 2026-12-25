@@ -26,6 +26,9 @@ type Live struct {
 	Decisions func() ([]Decision, error)
 	// Moving is every version change on its way (planned, applying, verifying or held), not concluded yet.
 	Moving func() ([]Decision, error)
+	// Waiting is every change Delivery Now's Waiting lists for the caller (GET /api/delivery/inbox errored and asked,
+	// GET /api/delivery/steps?held=true and ?blocked=true): delivery.waiting counts them.
+	Waiting func() ([]Waiting, error)
 	// Approvals is every decision a person recorded on a change the caller sees (an operation's approvals).
 	Approvals func() ([]Approval, error)
 	// Steps is one service's path to production evaluated: one record per step into each of its Stages and the
@@ -103,9 +106,18 @@ type Offer struct {
 	Reason    string
 }
 
-// Decision is one held operation waiting for a person.
+// Decision is one held operation waiting for a person. On Live.Moving, State is
+// where the change is (waiting, verifying or moving, as the environments
+// answer's moving list says it).
 type Decision struct {
-	Namespace, Name, Service, Environment, Version, Type string
+	Namespace, Name, Service, Environment, Version, Type, State string
+}
+
+// Waiting is one change stopped on its way: Key is the change's key as the
+// map's chip carries it (<namespace>/<operation> for a change, <condition>:
+// or blocked:<namespace>/<stage> for a Stage that holds what comes next).
+type Waiting struct {
+	Key, Service, Environment string
 }
 
 // Draft is one pending draft.
@@ -233,13 +245,13 @@ func stagesWhere(keep func(Stage) bool) func(Input, Scope) ([]string, bool, erro
 		if !known {
 			return nil, false, err
 		}
-		names, err := stageServices(in.Q, s)
+		in0, err := stageScope(in, s)
 		if err != nil {
 			return nil, false, err
 		}
 		var rows []string
 		for _, st := range all {
-			if (names == nil || names[st.Service]) && (s.Env == "" || st.Environment == s.Env) && keep(st) {
+			if in0(st.Service, st.Environment) && keep(st) {
 				rows = append(rows, stageRow(st))
 			}
 		}

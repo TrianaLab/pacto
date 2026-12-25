@@ -84,9 +84,12 @@ func everyKeyFleet(t *testing.T) (facts.Input, factstest.Scopes, []string) {
 	pm := map[string]any{"environments": []any{map[string]any{"name": envs[0], "offerings": []any{"pg"}}, map[string]any{"name": "nowhere"}},
 		"ladders": []any{map[string]any{"name": "main", "path": envs, "gates": map[string]any{envs[len(envs)-1]: []any{"impact"}}}}}
 	live := &facts.Live{
-		Stages:     func() ([]facts.Stage, error) { return stages, nil },
-		Decisions:  func() ([]facts.Decision, error) { return decisions, nil },
-		Moving:     func() ([]facts.Decision, error) { return decisions, nil },
+		Stages:    func() ([]facts.Stage, error) { return stages, nil },
+		Decisions: func() ([]facts.Decision, error) { return decisions, nil },
+		Moving:    func() ([]facts.Decision, error) { return decisions, nil },
+		Waiting: func() ([]facts.Waiting, error) {
+			return []facts.Waiting{{Key: envs[0] + "/op-0", Service: names[0], Environment: envs[0]}, {Key: "frozen:a/b", Service: names[0], Environment: envs[0]}}, nil
+		},
 		Drafts:     func() ([]facts.Draft, error) { return drafts, nil },
 		Offers:     func(string) ([]facts.Stage, error) { return stages, nil },
 		Referrers:  func(d string) ([]string, error) { return []string{"signature " + d}, nil },
@@ -225,7 +228,7 @@ func TestEveryKeyOverEveryScope(t *testing.T) {
 	boom := errors.New("down")
 	fail := &facts.Live{
 		Stages: func() ([]facts.Stage, error) { return nil, boom }, Decisions: func() ([]facts.Decision, error) { return nil, boom },
-		Moving: func() ([]facts.Decision, error) { return nil, boom }, Drafts: func() ([]facts.Draft, error) { return nil, boom },
+		Moving: func() ([]facts.Decision, error) { return nil, boom }, Waiting: func() ([]facts.Waiting, error) { return nil, boom }, Drafts: func() ([]facts.Draft, error) { return nil, boom },
 		Offers: func(string) ([]facts.Stage, error) { return nil, boom }, Referrers: func(string) ([]string, error) { return nil, boom },
 		Registries: func() (map[string]string, error) { return nil, boom }, Blocks: func(string) ([]facts.Block, error) { return nil, boom },
 		Touched: func() ([]facts.Touched, error) { return nil, boom }, Clusters: func() ([]facts.Cluster, error) { return nil, boom },

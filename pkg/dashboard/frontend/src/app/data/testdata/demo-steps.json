@@ -4468,7 +4468,6 @@
     "phase": "Pending"
    }
   ],
-  "movingTotal": 5,
   "temporary": [],
   "pacto": {
    "namespace": "pacto-system",
@@ -7459,7 +7458,6 @@
       "decision": "approve"
      }
     ],
-    "movingTotal": 1,
     "temporary": [],
     "members": [
      {
@@ -8943,7 +8941,6 @@
       "decision": "approve"
      }
     ],
-    "movingTotal": 1,
     "temporary": [],
     "members": [
      {
@@ -10396,7 +10393,6 @@
      }
     ],
     "moving": [],
-    "movingTotal": 0,
     "temporary": [],
     "members": [
      {
@@ -11761,7 +11757,6 @@
       "decision": "approve"
      }
     ],
-    "movingTotal": 2,
     "temporary": [],
     "members": [
      {

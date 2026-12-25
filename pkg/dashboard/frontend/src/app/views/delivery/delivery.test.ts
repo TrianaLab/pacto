@@ -22,7 +22,7 @@ import type { Route } from '../../router.ts';
 const gate = (type: string, rule: string, state = 'clear') => ({ type, rule, state, stages: 2 });
 // Two ladders over one graph: dev → staging → prod and dev → data → prod, the same step gated differently per ladder.
 const ENV = {
-  asOf: '2026-11-30T10:00:00Z', completeness: 'complete', movingTotal: 3, hiddenClusters: 0,
+  asOf: '2026-11-30T10:00:00Z', completeness: 'complete', hiddenClusters: 0,
   // the server's Stage count per environment (counts.byEnvironment): the environment panel says it, never its rows counted
   counts: { paused: 0, failed: 0, frozen: 0, waiting: 0, byEnvironment: [{ environment: 'prod', stages: 2 }] },
   ladders: [
@@ -106,7 +106,6 @@ describe('the Delivery data layer', () => {
       ['payments-service@1.5.0', 'waiting', 'c', 'prod', 'staging', true],
       ['orders-service@2.0.0', 'running', 'n', 'staging', 'dev', false],
     ]);
-    expect(M.movingTotal).toBe(3); // the change the map cannot place still counts
   });
 
   it('lists only the decisions this person may answer, with Approve and Reject', () => {

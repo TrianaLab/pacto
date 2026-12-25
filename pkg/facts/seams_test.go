@@ -71,6 +71,8 @@ func TestEveryFleetReadFails(t *testing.T) {
 	}
 	live := &Live{Stages: func() ([]Stage, error) { return []Stage{{Service: svc, Environment: "dev"}}, nil },
 		Decisions: func() ([]Decision, error) { return []Decision{{Service: svc, Environment: "dev"}}, nil },
+		Moving:    func() ([]Decision, error) { return []Decision{{Service: svc, Environment: "dev"}}, nil },
+		Waiting:   func() ([]Waiting, error) { return []Waiting{{Service: svc, Environment: "dev"}}, nil },
 		Drafts:    func() ([]Draft, error) { return nil, nil }, Mine: []string{team}}
 	failed := 0
 	for failAt = 1; failAt <= 6; failAt++ {
