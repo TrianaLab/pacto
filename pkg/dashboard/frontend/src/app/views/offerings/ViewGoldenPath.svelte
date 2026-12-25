@@ -1,5 +1,7 @@
 <script lang="ts">
   import { figAttrs } from '../../data/figures.ts';
+  import { fact, factSaid, type Fact } from '../../data/fact.svelte.ts';
+  import FactFig from '../../kit/FactFig.svelte';
   import { gpSignature } from '../../data/flows/states.ts';
   import Act from '../../kit/Act.svelte';
   import { ownWant } from '../../kit/acting.ts';
@@ -38,7 +40,7 @@
   import { GP_IS } from '../arrives/arrives.ts';
 
   // Build's editors, drawn in this shell's places (absent on the Offerings page); dels gets the services created from it
-  type Edit = { dels: (kids: string[], total: number, version: string) => DelItem[]; more?: Snippet; drafts?: Snippet; bundled?: Snippet<[string]> };
+  type Edit = { dels: (kids: string[], created: Fact | null, version: string) => DelItem[]; more?: Snippet; drafts?: Snippet; bundled?: Snippet<[string]> };
   let { gp: page, name, map = null, edit = null }: { gp: GoldenPathPage | InferredGoldenPath | null; name: string; map?: PlatformMap; edit?: Edit | null } = $props();
   const seeHref = $derived(`#/golden-paths/${encodeURIComponent(name)}`), editHref = $derived(`#/build/golden-paths/${encodeURIComponent(name)}`);
   const crumb = $derived<[string, string?][]>(edit ? [['Build', '#/build'], ['The catalog', '#/build/catalog?open=golden'], [name]] : [['Offerings', '#/offerings'], ['Start a new service', withQ('#/offerings', { tab: 'start' })], [name]]);
@@ -59,7 +61,9 @@
   const owner = $derived(gp?.d.service.ownership?.owner ?? '');
   const mayEdit = $derived(mayChange(owner || PLATFORM));
   const kids = $derived(t?.createdServices?.items ?? []);
-  const nKids = $derived(t?.createdServices?.total ?? kids.length);
+  // how many services were created from it: the served golden.services (pkg/facts), the one figure the header, the answer,
+  // the fold and Delete say; kids is only the preview the drawing and the waffle list
+  const GS = $derived(fact('golden.services', { object: name }));
   const gaps = $derived(t?.unresolvedRequirements?.items ?? []);
   const cmd = $derived(t?.instantiate?.cli ?? '');
   const code = $derived<CodeSpec | null>(gp?.contract && t?.instantiate ? { title: name, ref: t.instantiate.ref, digest: gp.digest, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, files: [{ name: 'pacto.yaml', kind: 'golden path contract', text: gp.contract }, ...(gp.files ?? [])] } : null);
@@ -70,7 +74,7 @@
     ...gaps.map((r) => ({ label: r.ref, sub: 'you choose it when you start from it', tone: 'ok', edge: { label: 'left open, chosen at start', style: 'dash' as const } })),
   ]);
   const right = $derived<FocusNode[]>(kids.slice(0, 7).map((v) => ({ label: v.label, sub: complianceWord(v.status), tone: complianceTone(v.status), ent: 'svc:' + v.label, href: detailHref('svc', v.label), edge: { label: 'created from it' } })));
-  const answer = $derived(`${plural(nKids, 'service')} ${nKids === 1 ? 'was' : 'were'} created from it${t?.hiddenCreatedServices ? `, and ${plural(t.hiddenCreatedServices, 'more')} you cannot see` : ''}.${gaps.length ? ` Its gaps travel with them: the requirements the template leaves unresolved.` : ''}`);
+  const answer = $derived(`Created from it: ${factSaid(GS)}.${gaps.length ? ` Its gaps travel with them: the requirements the template leaves unresolved.` : ''}`);
   const ap = $derived(t?.instantiate ? promptOf({ kind: 'new service', name: 'my-service', goal: `Start a new service from the golden path ${name} ${ver}`, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, ev: [t.instantiate.cli], steps: ['Ask for the service name and owning team.', 'Run pacto init with the golden path reference.', 'Push to a new repository; CI publishes the first contract.'] }) : null);
 </script>
 
@@ -84,19 +88,19 @@
   <NotFound kind="Golden path" {name} back={edit ? ['The catalog', '#/build/catalog?open=golden'] : ['Offerings', withQ('#/offerings', { tab: 'start' })]} />
 {:else}
   <Crumb parts={crumb} level="golden-path" />
-  <PageHeader title={name} owner={edit ? owner || PLATFORM : undefined} verdict="{plural(nKids, 'service')} {nKids === 1 ? 'was' : 'were'} created from it." {code} dels={edit?.dels(kids.map((v) => v.label), nKids, ver) ?? []} more={edit?.more}>{#snippet sub()}{ver}{owner ? ` · owner ${owner}` : ''} · {sig}{/snippet}{#snippet primary()}{#if !edit}<Act action={ownWant('request', `a new service from ${name}`)} class="btn primary" href={startHref(name)} title="Start a service from {name}; its contract records the golden path" data-gp-start={name}>Start from it</Act>{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>Edit in Build</a>{/if}{/snippet}</PageHeader>
+  <PageHeader title={name} owner={edit ? owner || PLATFORM : undefined} verdict="Created from it: {factSaid(GS)}." {code} dels={edit?.dels(kids.map((v) => v.label), GS, ver) ?? []} more={edit?.more}>{#snippet sub()}{ver}{owner ? ` · owner ${owner}` : ''} · {sig}{/snippet}{#snippet primary()}{#if !edit}<Act action={ownWant('request', `a new service from ${name}`)} class="btn primary" href={startHref(name)} title="Start a service from {name}; its contract records the golden path" data-gp-start={name}>Start from it</Act>{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>Edit in Build</a>{/if}{/snippet}</PageHeader>
   <BuiltBy />
   {@render edit?.drafts?.()}
   <!-- audit r3 W18: one definition of a golden path, the one the builder's start list reads (GP_IS) -->
   <p class="purpose" data-gp-is>{GP_IS}{edit ? '' : ` Start from it to get a service with what it brings; the platform team keeps it up to date.`}</p>
-  {#snippet use()}<section class="gp-use" aria-labelledby="gpu-h"><h2 class="h4" id="gpu-h">How a developer uses it</h2><p class="more gp-ladder">{follows ?? 'Which ladder a new service follows is unknown: Pacto could not read the platform map.'}</p><!-- R8-23 (RC67): one way forward on the page, Start from it; the raw command stays behind Code (PageHeader) -->{#if !edit}<p class="more" data-gp-how>Start from it names the service and its team, then publishes its first contract; {cmd ? 'the same command is under Code, for a terminal' : 'Pacto read no command for a terminal'}.</p>{/if}<p class="more">After that, CI works on the service's contract: pacto-actions checks, publishes and gates every change.</p><p {...figAttrs('golden.services', name)} class="more">Who uses it: {plural(nKids, 'service')} created from it.</p><div class="actions">{#if ap}<AgentPrompt spec={ap} />{/if}</div></section>{/snippet}{#snippet fig()}
+  {#snippet use()}<section class="gp-use" aria-labelledby="gpu-h"><h2 class="h4" id="gpu-h">How a developer uses it</h2><p class="more gp-ladder">{follows ?? 'Which ladder a new service follows is unknown: Pacto could not read the platform map.'}</p><!-- R8-23 (RC67): one way forward on the page, Start from it; the raw command stays behind Code (PageHeader) -->{#if !edit}<p class="more" data-gp-how>Start from it names the service and its team, then publishes its first contract; {cmd ? 'the same command is under Code, for a terminal' : 'Pacto read no command for a terminal'}.</p>{/if}<p class="more">After that, CI works on the service's contract: pacto-actions checks, publishes and gates every change.</p><p {...figAttrs('golden.services', name)} class="more">Who uses it: <FactFig f={GS} /> created from it.</p><div class="actions">{#if ap}<AgentPrompt spec={ap} />{/if}</div></section>{/snippet}{#snippet fig()}
   <Fig question="What does {name} start from, and what did it create?" {answer}>
     <Focus spec={{ center: { label: name, sub: `${ver} · ${sig}`, tone: sig === 'signed' ? 'accent' : 'unknown' }, lt: 'Builds on', rt: 'Created', left, right }} />
   </Fig>
   {/snippet}
   <ModelRail label="How a developer uses {name}" acts={cmd ? use : null} drawing={fig} />
   {@render edit?.bundled?.(gp.d.entity.key)}
-  <div class="folds"><Fold title="Every service it created">{#snippet summary()}{plural(nKids, 'service')}, one square each{/snippet}{#if kids.length}<Waffle list={kids.map((v) => ({ name: v.label, state: complianceTone(v.status), items: 1 }))} page={pageParam('wpage')} />{:else}<p class="more">{EMPTY_LINE.created}</p>{/if}</Fold></div>
+  <div class="folds"><Fold title="Every service it created">{#snippet summary()}<FactFig f={GS} />, one square each{/snippet}{#if kids.length}<Waffle list={kids.map((v) => ({ name: v.label, state: complianceTone(v.status), items: 1 }))} page={pageParam('wpage')} />{:else}<p class="more">{EMPTY_LINE.created}</p>{/if}</Fold></div>
   <AuditSection page={gp.audit} objs={[name]} ref="golden-path/{name}" />
   <KdHist kind="golden-path" id={name} source={t.instantiate?.ref.split('@')[0]} />
 {/if}

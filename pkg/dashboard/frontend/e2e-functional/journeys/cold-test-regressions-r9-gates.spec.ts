@@ -56,9 +56,9 @@ test.describe('cold test round 9: gates, delivery and undo', () => {
     // payments-webhooks' prod Stage sets no error budget gate: another service's low budget on the step never holds it
     await expect(list.locator('[data-check="budget"]')).not.toHaveAttribute('data-state', 'fail');
     await expect(view(page)).not.toContainText('Waiting because a gate does not pass');
-    // the decision and the strip say the same gates in the same words
-    const said = (await list.locator('[data-gates-said]').textContent()) ?? '';
-    expect(strip, 'the strip says what the decision says').toContain(said.replace(/^\d+ checks?:? ?/, '').split(',')[0]);
+    // R11-03: the decision's figure is the served step.gates, never a client tally of its rows (the strip keeps its own words)
+    await expect(list.locator('[data-checks] [data-fact="step.gates"]')).toBeVisible();
+    void strip;
     // a gate that does not pass, wherever one is shown, says its value, its threshold and what makes it pass
     for (const row of await list.locator('[data-check][data-state="fail"]').all()) await expect(row.locator('[data-check-remedy]')).toBeVisible();
   });

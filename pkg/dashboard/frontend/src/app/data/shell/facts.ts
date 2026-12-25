@@ -83,7 +83,7 @@ export const SHELL_FACTS = {
   'databox.asked': { served: true, unit: 'restore', scope: 'object', read: 'facts', what: 'operations other than a backup asked on one data box and not done' },
   'databox.askedIn': { served: true, unit: 'environment', scope: 'object', read: 'facts', what: 'environments an operation asked on one data box waits in' },
   // ── the path to production (convergence round 2, item 13): one step's gates and tone over the one step evaluation
-  // (GET /api/delivery/steps), one ladder step's on the map, one drill's four-state tally ──
+  // (GET /api/delivery/steps), one ladder step's on the map ──
   'step.checks': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'gates on the way into one service\'s environment (object <service>/<environment>), as the step evaluation lists them' },
   'step.checksPlatform': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'of a step\'s gates on the way in, those the platform map names' },
   'step.checksServices': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'of a step\'s gates on the way in, those only the service\'s Stage adds' },
@@ -99,10 +99,6 @@ export const SHELL_FACTS = {
   'ladder.checksServices': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'a ladder step\'s release checks only the services\' Stages add' },
   'ladder.checksAfter': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'a ladder step\'s gates that judge a release after it lands (verify, soak)' },
   'ladder.tone': { served: true, unit: 'tone', scope: 'object', read: 'facts', what: 'a ladder step\'s one tone on the map' },
-  'drill.problems': { served: true, unit: 'problem', scope: 'object', read: 'facts', what: 'one drill\'s open errors (object checks:<service>:<dimension>)' },
-  'drill.warnings': { served: true, unit: 'warning', scope: 'object', read: 'facts', what: 'one drill\'s open warnings' },
-  'drill.cantTell': { served: true, unit: "finding Pacto can't tell", many: "findings Pacto can't tell", scope: 'object', read: 'facts', what: 'one drill\'s findings Pacto cannot confirm (stale or unknown evidence)' },
-  'drill.suggestions': { served: true, unit: 'suggestion', scope: 'object', read: 'facts', what: 'one drill\'s suggestions (info)' },
   'person.may': { served: true, unit: 'answer', scope: 'object', read: 'facts', what: 'what the caller may do with what one team owns (object <owner>|<verb>): the one permission rule, facts.MayOf' },
   'team.domains': { served: true, unit: 'domain', scope: 'object', read: 'facts', what: 'business domains one team\'s services are in, most services first' },
   'service.capabilities': { served: true, unit: 'capability', many: 'capabilities', scope: 'object', read: 'facts', what: "one service page's capabilities (pkg/facts pagefigs.go)" },

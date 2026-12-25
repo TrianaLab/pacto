@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/facts"
-	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // TestStepFacts: a step's checks, their results and its tone project the one
@@ -57,53 +56,5 @@ func TestStepFacts(t *testing.T) {
 	// with no reader every step figure is unknown, never 0
 	if f, _ := facts.Compute(facts.Input{Q: in.Q}, "step.checks", facts.Scope{Object: "a/prod"}); f.Known {
 		t.Errorf("an unread step is unknown: %+v", f)
-	}
-}
-
-// TestDrillTally: one drill's four results partition its service's open
-// findings of that dimension, as the fleet's attention list holds them.
-func TestDrillTally(t *testing.T) {
-	in, _, _ := everyKeyFleet(t)
-	items, err := in.Q.AttentionItems(fleet.AttentionFilter{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	checked := 0
-	snap := in.Q.SnapshotForSerialization()
-	for _, it := range items[:min(60, len(items))] {
-		sv := snap.Services[fleet.ServiceKey(it.Service)]
-		if sv == nil {
-			continue
-		}
-		dim := map[string]string{"stale": "evidence", "unknown": "evidence", "non-compliant": "runtime", "invalid": "contract", "out-of-range": "deps", "undeclared": "deps", "unresolved": "deps", "unowned": "owner", "golden-path": "template", "cross-environment": "environments", "vulnerability": "security"}[it.Category]
-		if dim == "" {
-			dim = it.Category
-		}
-		obj := "checks:" + sv.Name + ":" + dim
-		sum := 0
-		for _, k := range []string{"drill.problems", "drill.warnings", "drill.cantTell", "drill.suggestions"} {
-			f, err := facts.Compute(in, k, facts.Scope{Object: obj})
-			if err != nil {
-				t.Fatalf("%s %s: %v", k, obj, err)
-			}
-			sum += f.Total
-		}
-		want := 0
-		for _, x := range items {
-			xd := map[string]string{"stale": "evidence", "unknown": "evidence", "non-compliant": "runtime", "invalid": "contract", "out-of-range": "deps", "undeclared": "deps", "unresolved": "deps", "unowned": "owner", "golden-path": "template", "cross-environment": "environments", "vulnerability": "security"}[x.Category]
-			if xd == "" {
-				xd = x.Category
-			}
-			if x.Service == it.Service && xd == dim {
-				want++
-			}
-		}
-		if sum != want {
-			t.Errorf("%s: the four results hold %d findings, the attention list %d", obj, sum, want)
-		}
-		checked++
-	}
-	if checked == 0 {
-		t.Fatal("no finding checked")
 	}
 }

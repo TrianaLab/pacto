@@ -36,8 +36,6 @@ export function statusSaid(r: Resolved, what: string): string {
   return conf ? `${run}; ${conf}` : run;
 }
 
-// verifiedIn: every Stage row of a rung verified its running version (none read is never verified)
-export const verifiedIn = (rs: readonly { verified?: boolean | null }[]) => rs.length > 0 && rs.every((r) => !!r.verified);
 // NOT_REPORTED: where a revision runs when no record answers for it yet (a version published and delivered nowhere)
 export const NOT_REPORTED = 'no target reports where it runs yet';
 

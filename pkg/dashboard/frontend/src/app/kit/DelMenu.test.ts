@@ -12,6 +12,8 @@ import { gpDel, offeringDelItems, svcDelItems, removal, cliOf, tempEnvItems, ask
 import { W } from './words.ts';
 import { memberDel } from '../views/ops/ops.ts';
 import { session } from '../../lib/session.svelte.ts';
+import type { Fact } from '../data/fact.svelte.ts';
+const GS2 = { key: 'golden.services', total: 2, known: true, unit: 'service', rows: [], scope: {}, asOf: '' } as Fact;
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); });
@@ -31,7 +33,7 @@ describe('kit DelMenu', () => {
     // the store serves it at once: untilServed reads the block list, which an unmocked fetch answers only when jsdom gives up
     vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ name: 'go-http', ref: 'oci://r/gp:2' }] } as never);
     const read = vi.fn(); window.addEventListener('pacto:refresh', read);
-    const g = await show(gpDel('go-http', ['a', 'b'], 2, '1.2.0'));
+    const g = await show(gpDel('go-http', ['a', 'b'], GS2, '1.2.0'));
     g.querySelector<HTMLButtonElement>('[data-del="retire-mgp:go-http"]')!.click();
     await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('[data-act-del="retire-mgp:go-http"]')?.disabled).toBe(false));
     expect(plan).toHaveBeenCalledWith({ kind: 'golden-path', name: 'go-http', action: 'retire', version: '1.2.0' });
@@ -50,7 +52,7 @@ describe('kit DelMenu', () => {
   it('a draft says where it is recorded, in the one wording every page uses (#600 M15l P16)', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'golden-path', intentDigest: 'sha256:i', declarations: 'x', refusals: [] } as never);
     vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/gp:2', draft: true } as never);
-    const g = await show(gpDel('go-http', ['a', 'b'], 2, '1.2.0'));
+    const g = await show(gpDel('go-http', ['a', 'b'], GS2, '1.2.0'));
     g.querySelector<HTMLButtonElement>('[data-del="retire-mgp:go-http"]')!.click();
     await settle();
     document.querySelector<HTMLButtonElement>('[data-act-del="retire-mgp:go-http"]')!.click();
@@ -100,7 +102,7 @@ describe('kit DelMenu', () => {
 
   it('the builders plan the kernel change pacto block plan takes', () => {
     expect(removal('cluster member', 'eu-1', 'Delete')).toEqual({ kind: 'cluster-member', name: 'eu-1', action: 'delete' });
-    expect(cliOf(gpDel('gp', [], 0, '2.0.0')[0].change!)).toBe('pacto block plan golden-path/gp --action retire --version 2.0.0');
+    expect(cliOf(gpDel('gp', [], null, '2.0.0')[0].change!)).toBe('pacto block plan golden-path/gp --action retire --version 2.0.0');
     // one offering requested twice (a configuration and a dependency) is two items with their own keys and labels
     const two = svcDelItems('refunds', '0.2.0', 0, [{ offering: 'pg', dep: 'database' }, { offering: 'pg', dep: 'postgresql' }, { offering: 'pg', dep: 'postgresql' }]).filter((i) => i.key.startsWith('claim:'));
     expect(two.map((i) => [i.key, i.label])).toEqual([['claim:refunds:pg:database', `${W.removeRequest} pg (database)`], ['claim:refunds:pg:postgresql', `${W.removeRequest} pg (postgresql)`]]);

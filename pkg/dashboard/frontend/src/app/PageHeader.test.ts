@@ -7,6 +7,8 @@ import HeaderWithDel from './testdata/HeaderWithDel.svelte';
 import { gpDel } from './kit/del.ts';
 import { AGENTS_PROPOSE } from './kit/agentGuard.ts';
 import { session } from '../lib/session.svelte.ts';
+import type { Fact } from './data/fact.svelte.ts';
+const GS2 = { key: 'golden.services', total: 2, known: true, unit: 'service', rows: [], scope: {}, asOf: '' } as Fact;
 
 const html = (s: string) => createRawSnippet(() => ({ render: () => s }));
 
@@ -115,7 +117,7 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
 
   it('says the verdict and the owner line once; a DelMenu in the header keeps only its ask', () => {
     session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
-    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0'), owner: 'platform' } });
+    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], GS2, '1.2.0'), owner: 'platform' } });
     flushSync();
     expect(document.querySelector('.ph-verdict')?.textContent).toBe('Two services use it.');
     expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
@@ -151,7 +153,7 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
 
   it('without an owner the DelMenu keeps its own line', () => {
     session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
-    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0') } });
+    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], GS2, '1.2.0') } });
     flushSync();
     expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
   });
@@ -184,7 +186,7 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
 
   it('lists the removals as the last rows of More, in red (data-del), never as a menu inside the menu', async () => {
     session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
-    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0'), owner: 'platform', inMore: true } });
+    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], GS2, '1.2.0'), owner: 'platform', inMore: true } });
     flushSync();
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     const rows = [...document.querySelectorAll('.ph-more .ovm-l > *')];
@@ -195,7 +197,7 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
 
   it('shows a person without the right only the ask, never a removal', () => {
     session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
-    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0'), owner: 'platform', inMore: true } });
+    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], GS2, '1.2.0'), owner: 'platform', inMore: true } });
     flushSync();
     expect(document.querySelector('[data-del]')).toBeNull();
     expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
@@ -204,7 +206,7 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
 
   it('draws no More when the removals are all it would hold and the person may not remove them', () => {
     session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
-    app = mount(PageHeader, { target: document.body, props: { title: 'flux', dels: gpDel('go-http', [], 0, '1.2.0') } });
+    app = mount(PageHeader, { target: document.body, props: { title: 'flux', dels: gpDel('go-http', [], null, '1.2.0') } });
     flushSync();
     expect(document.querySelector('.ph-more')).toBeNull();
     expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);

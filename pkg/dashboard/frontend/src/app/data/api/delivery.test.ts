@@ -3,9 +3,9 @@ import { describe, it, expect } from 'vitest';
 import { runWord } from './delivery.ts';
 describe('runWord', () => {
   it('reads a reported compliance, else whether the Stage verified it, never verified for nothing reported as compliant', () => {
-    expect(runWord({ comp: 'NonCompliant', verified: true })).toBe('not compliant');
-    expect(runWord({ comp: 'Unknown', verified: true })).toBe('verified by its Stage');
-    expect(runWord({ comp: 'Unknown', verified: false })).toBe('unknown');
+    expect(runWord({ comp: 'NonCompliant', stageTone: 'ok' })).toBe('not compliant');
+    expect(runWord({ comp: 'Unknown', stageTone: 'ok' })).toBe('verified by its Stage');
+    expect(runWord({ comp: 'Unknown', stageTone: 'warn' })).toBe('unknown');
   });
 });
 

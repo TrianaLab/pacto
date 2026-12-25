@@ -1,19 +1,21 @@
 <script lang="ts" module>
   import { type RowClass } from '../../data/facts.registry.ts';
-  import { tallyWords, drillTally, type DrillTally } from '../../data/verdict.ts';
-  import { plural as pl } from '../../kit/kit.ts';
-  // drillSaid: the drill's one figure: a runtime drill's conformance checks worded by class from the rows it draws (drillRows,
-  // the same classification its labels read, no count), any other drill's findings by the served four-state tally
-  // (pkg/facts drill.*, R11 item 6/13)
-  export function drillSaid(tally: DrillTally | null, rows: readonly { cls: RowClass }[], runtime: boolean): string {
-    if (!runtime) return (tally && tallyWords(tally)) || 'no open finding';
+  import { factSaid, type Fact } from '../../data/fact.svelte.ts';
+  // the drill's four-state tally, served per drill key (pkg/facts drill.error, drill.warning, drill.unknown, drill.ok: the
+  // distinct findings of the drill's subject by the state each draws), never a tally of the rows drawn here
+  export const DRILL_TALLY = ['drill.error', 'drill.warning', 'drill.unknown', 'drill.ok'] as const;
+  // drillSaid: the drill's one figure, held here: a runtime drill's conformance checks worded by class from the rows it
+  // draws (drillRows, the same classification its labels read), any other drill's findings by its served tally: each part
+  // Pacto counts some of, or cannot tell, in its unit; '…' while a part is read
+  export function drillSaid(tally: readonly (Fact | null)[], rows: readonly { cls: RowClass }[], runtime: boolean): string {
+    if (!runtime) return tally.some((f) => !f) ? '…' : tally.filter((f) => !f!.known || f!.total).map((f) => factSaid(f)).join(', ') || 'no open finding';
     const k = (c: RowClass) => rows.some((r) => r.cls === c);
     return `conformance checks: ${[k('err') ? 'some fail' : '', k('warn') ? 'some warn' : '', k('unknown') ? "Pacto can't tell for some" : ''].filter(Boolean).join(', ')}`.replace(/: $/, '');
   }
 </script>
 
 <script lang="ts">
-  import { drillRows, fact, factSaid } from '../../data/facts.registry.ts';
+  import { drillRows, fact } from '../../data/facts.registry.ts';
   import { teamHref, teamKey } from '../../data/shell/identity.ts';
   import { human } from '../../kit/human.ts';
   // renderDrill()/drillModel(): ?drill=checks:<service>:<dimension> opens the drill over the page. Levels
@@ -109,10 +111,11 @@
   // R8-12: it counts the rows the drawing draws (one per distinct finding), and each row's label is the word it counted
   // the drill's one figure is held here: the rows it draws (one per distinct finding, or per conformance check), counted
   // by class from the same classification the drawing labels them with
+  const tally = $derived(DRILL_TALLY.map((k) => (key ? fact(k, { object: key }) : null)));
   const fig = $derived.by(() => {
     if (!M) return null;
     const items = runtime ? M.items : distinctFindings(M.items).map((x) => x.it), rows = drillRows(items, finds, runtime);
-    return { rows, said: drillSaid(M.svc && M.dim ? drillTally(`checks:${M.svc}:${M.dim}`) : null, rows, runtime) };
+    return { rows, said: drillSaid(tally, rows, runtime) };
   });
   const sel = $derived(M?.items.length ? M.items[runtime ? 0 : Math.min(df, M.items.length - 1)] : null);
   // a runtime drill's selected check is the cause the card explains

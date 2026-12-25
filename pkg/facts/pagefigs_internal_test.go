@@ -267,17 +267,15 @@ func TestDetailAndDrillReadsFail(t *testing.T) {
 	attentionItems = func(*fleet.Query, fleet.AttentionFilter) ([]fleet.AttentionItem, error) {
 		return nil, errors.New("down")
 	}
-	if _, err := drillTally("err")(fleet.NewQuery(snap), Scope{Object: "checks:" + name + ":runtime"}); err == nil {
+	if _, err := drillOf("error")(fleet.NewQuery(snap), Scope{Object: "checks:" + name + ":runtime"}); err == nil {
 		t.Error("a drill whose findings cannot be read is an error")
 	}
 	attentionItems = func(*fleet.Query, fleet.AttentionFilter) ([]fleet.AttentionItem, error) {
-		return []fleet.AttentionItem{{Service: key, Category: "stale", Severity: "warning"}, {Service: key, Category: "unknown", Severity: "error"}}, nil
+		return []fleet.AttentionItem{{Service: key, Category: "stale", Severity: "warning", Summary: "a"}, {Service: key, Category: "unknown", Severity: "error", Summary: "b"},
+			{Service: key, Category: "stale", Severity: "notice", Summary: "c"}}, nil
 	}
-	rows, err := drillTally("unknown")(fleet.NewQuery(snap), Scope{Object: "checks:" + name + ":evidence"})
-	if err != nil || len(rows) != 2 {
+	rows, err := drillOf("unknown")(fleet.NewQuery(snap), Scope{Object: "checks:" + name + ":evidence"})
+	if err != nil || len(rows) != 3 {
 		t.Errorf("stale and unknown evidence are findings Pacto cannot tell: %v %v", rows, err)
-	}
-	if drillDim("stale") != "evidence" || drillDim("health") != "health" {
-		t.Error("evidence is the stale and unknown findings' dimension")
 	}
 }

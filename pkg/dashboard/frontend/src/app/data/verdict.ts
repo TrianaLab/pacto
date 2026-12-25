@@ -207,13 +207,3 @@ export function gatesWords(f: StepFacts, short = false): string {
   if (!parts.length) return `${all} ${all === 1 ? 'check passes' : 'checks pass'}`;
   return `${all} ${all === 1 ? 'check' : 'checks'}: ${[...parts, ...(pass ? [pass === 1 ? 'one passes' : `${pass} pass`] : [])].join(', ')}`;
 }
-
-// R5-08 (RC65): the one four-state tally, served (pkg/facts drill.problems, .warnings, .cantTell, .suggestions over one
-// drill, object checks:<service>:<dimension>), so Can't tell is never counted as failing or as OK; tallyWords says it:
-// "2 problems, 1 warning, 6 Pacto can't tell"; an empty tally says nothing
-export type DrillTally = Record<'problems' | 'warnings' | 'cantTell' | 'suggestions', Fact | null>;
-export const drillTally = (object: string): DrillTally => ({ problems: fact('drill.problems', { object }), warnings: fact('drill.warnings', { object }), cantTell: fact('drill.cantTell', { object }), suggestions: fact('drill.suggestions', { object }) });
-export function tallyWords(t: DrillTally): string {
-  const n = (f: Fact | null, one: string, many: string) => (f?.known && f.total ? `${f.total} ${f.total === 1 ? one : many}` : '');
-  return [n(t.problems, 'problem', 'problems'), n(t.warnings, 'warning', 'warnings'), t.cantTell?.known && t.cantTell.total ? `${t.cantTell.total} Pacto can't tell` : '', n(t.suggestions, 'suggestion', 'suggestions')].filter(Boolean).join(', ');
-}

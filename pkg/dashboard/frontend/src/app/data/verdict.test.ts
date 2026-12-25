@@ -2,7 +2,7 @@
 // a failing check never reads Can't tell, and a decision's checklist is its confirm step's checklist.
 import { describe, it, expect, vi } from 'vitest';
 import { api } from '../../lib/api.ts';
-import { findingTri, findingOf, sevOf, keepsText, gatesWords, tallyWords, checkCountOf, type StepFacts } from './verdict.ts';
+import { findingTri, findingOf, sevOf, keepsText, gatesWords, checkCountOf, type StepFacts } from './verdict.ts';
 import { acceptLine } from '../kit/prompts.ts';
 import { ladderRows } from '../iso/scenes.ts';
 import { problemsOf, drillItems } from './api/home.ts';
@@ -109,8 +109,5 @@ describe('a gate nothing runs', () => {
     expect(checkCountOf(F(1), F(0), F(1), ['Approval']).said).toBe('1 gate added by services; proposed and not published yet: Approval');
     expect(checkCountOf(null, null, null).text).toBe('…');
   });
-  it('words a drill\'s served four-state tally, never counting Can\'t tell as failing', () => {
-    expect(tallyWords({ problems: F(2), warnings: F(1), cantTell: F(6), suggestions: F(0) })).toBe("2 problems, 1 warning, 6 Pacto can't tell");
-    expect(tallyWords({ problems: F(0), warnings: F(0), cantTell: F(0), suggestions: F(0) })).toBe('');
-  });
+
 });
