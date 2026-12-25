@@ -11,7 +11,7 @@
 //   - there is no second tier (convergence round 1, item 2): a list only one page holds (the person's draft, a search box's
 //     matches, a plan just asked for) is listed with no figure, or its figure is a served key; nothing counts it here.
 // A surface shows a fact through <Num fact="key"> (data-fact=key) or figAttrs(key) (data-fig=key); the static detector
-// (facts.figures.test.ts) fails a figure drawn without a key, facts.property.test.ts holds every surface of one fact to one
+// (facts.figures.test.ts) fails a figure drawn without a key, tests/factstest (Go, over the real handlers) holds every surface of one fact to one
 // number on the demo and the scale fixtures, and facts.arch.test.ts bans every generic counting helper (countOf, countWhere,
 // sumOf, listSaid, counted, rowsFig, whereFig, todoFigs, decideFig and the like) everywhere, data/ included, with no allowlist. The duplicate selector modules of rounds 6 to 9 (data/shell/figures.ts, data/ax/figures.ts,
 // data/builder/counts.ts, data/flows/counts.ts, views/ops/ops.ts countWhere/srcAgg/srcTitle) collapsed into this file.
@@ -139,6 +139,8 @@ export const REGISTRY = {
   'stage.evaluation': { served: true, unit: 'evaluation', scope: 'object', read: 'facts', what: 'the one record of a service in one environment: found, tone, the target that sets it, freeze, pause, versions it runs' },
   'stage.targets': { served: true, unit: 'target', scope: 'object', read: 'facts', what: 'each Stage of a service in one environment with its tone and why' },
   'ladders.services': { served: true, unit: 'service', scope: 'object', read: 'facts', what: 'services with a Stage on any of some ladders (whom a change to them reaches)' },
+  'team.unknownDependencies': { served: true, unit: 'dependency', many: 'dependencies', scope: 'object', read: 'facts', what: 'dependencies between a team\'s services and services no team owns (object: <owner key>|callers or |callees)' },
+  'team.members': { served: true, unit: 'member', scope: 'object', read: 'facts', what: 'members of one team (object: its owner key), as its page lists them' },
   'step.ladders': { served: true, unit: 'ladder', scope: 'object', read: 'facts', what: 'ladders that share one step' },
   ...SHELL_FACTS,
   // ── the builder's, Build's and the pending drafts strip's (lane builder, data/builder/facts.ts) ──
@@ -151,7 +153,7 @@ export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
 export const metricFact = (m: string): FactKey | undefined => (`metric.${m}` in REGISTRY ? (`metric.${m}` as FactKey) : undefined);
 
 // ── the one reader ── fact(key, scope) for every key (data/fact.svelte.ts)
-export { fact, factSaid, factN, factMore, type Fact, type FactScope as FactAt } from './fact.svelte.ts';
+export { fact, factSaid, factMore, type Fact, type FactScope as FactAt } from './fact.svelte.ts';
 export type ServedKey = { [K in FactKey]: (typeof REGISTRY)[K] extends { served: true } ? K : never }[FactKey];
 
 // ── the builder's and Build's figures (round 7, R7-02) ──

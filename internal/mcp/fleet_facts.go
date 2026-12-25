@@ -18,32 +18,34 @@ import (
 func fleetFactsTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: "pacto_fleet_facts",
-		Description: "The dashboard's figures by key and scope: each total, the rows it counts, unit, scope and asOf. No keys: the fleet " +
-			"summary; an unknown key's refusal lists every key. known false is unknown, never 0. Read-only.",
+		Description: "Dashboard figures by key and scope: total, rows, unit, scope and asOf. No keys: the fleet " +
+			"summary; an unknown key's refusal lists them. known false is unknown, never 0. Read-only.",
 		InputSchema: inputSchema(map[string]property{
-			"keys":    {Type: "array", Items: "string", Description: "Fact keys"},
-			"team":    {Type: "string", Description: "Owner key"},
-			"domain":  {Type: "string", Description: "Business domain"},
-			"env":     {Type: "string", Description: "Environment"},
-			"cluster": {Type: "string", Description: "Cluster"},
-			"object":  {Type: "string", Description: "Object"},
-			"window":  {Type: "string", Enum: []string{"7d", "30d", "90d"}, Description: "Metric window"},
-			"service": {Type: "string", Description: "Service"},
-			"rows":    {Type: "integer", Description: "Rows listed, -1 all"},
+			"keys":          {Type: "array", Items: "string", Description: "Fact keys"},
+			"team":          {Type: "string", Description: "Owner key"},
+			"domain":        {Type: "string", Description: "Business domain"},
+			"env":           {Type: "string", Description: "Environment"},
+			"cluster":       {Type: "string", Description: "Cluster"},
+			"object":        {Type: "string", Description: "Object"},
+			"window":        {Type: "string", Enum: []string{"7d", "30d", "90d"}, Description: "Window"},
+			"service":       {Type: "string", Description: "Service"},
+			"configuration": {Type: "string", Description: "A service's data box"},
+			"rows":          {Type: "integer", Description: "Rows, -1 all"},
 		}, nil),
 	}
 }
 
 type fleetFactsArgs struct {
-	Keys    []string `json:"keys"`
-	Team    string   `json:"team"`
-	Domain  string   `json:"domain"`
-	Env     string   `json:"env"`
-	Cluster string   `json:"cluster"`
-	Object  string   `json:"object"`
-	Window  string   `json:"window"`
-	Service string   `json:"service"`
-	Rows    int      `json:"rows"`
+	Keys          []string `json:"keys"`
+	Team          string   `json:"team"`
+	Domain        string   `json:"domain"`
+	Env           string   `json:"env"`
+	Cluster       string   `json:"cluster"`
+	Object        string   `json:"object"`
+	Window        string   `json:"window"`
+	Service       string   `json:"service"`
+	Configuration string   `json:"configuration"`
+	Rows          int      `json:"rows"`
 }
 
 func fleetFactsHandler(q *fleet.Query, records func(context.Context, *fleet.Query) (*facts.Records, error), live func(context.Context, *fleet.Query) *facts.Live) mcpsdk.ToolHandlerFor[fleetFactsArgs, any] {
@@ -65,7 +67,7 @@ func fleetFactsHandler(q *fleet.Query, records func(context.Context, *fleet.Quer
 			}
 			in.Records = r
 		}
-		out, err := facts.Many(in, keys, facts.Scope{Team: a.Team, Domain: a.Domain, Env: a.Env, Cluster: a.Cluster, Object: a.Object, Window: a.Window, Service: a.Service}, a.Rows)
+		out, err := facts.Many(in, keys, facts.Scope{Team: a.Team, Domain: a.Domain, Env: a.Env, Cluster: a.Cluster, Object: a.Object, Window: a.Window, Service: a.Service, Configuration: a.Configuration}, a.Rows)
 		// every error facts.Many answers is the request's (a *facts.Error: an unknown key, a scope the key does not take or a
 		// filter the fleet refuses), so it is a refused argument
 		if err != nil {

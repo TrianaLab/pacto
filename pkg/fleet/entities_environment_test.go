@@ -149,3 +149,23 @@ func TestEntitiesEnvironmentAllKindsNoPhase(t *testing.T) {
 		}
 	}
 }
+
+// ClaimPhase is a service's claim of an offering as its provider reports it,
+// in any environment; a consumer nothing reports on is unknown.
+func TestClaimPhase(t *testing.T) {
+	q := phaseEnvQuery(t)
+	key := func(name string) ServiceKey {
+		for k, s := range q.snap.Services {
+			if s.Name == name {
+				return k
+			}
+		}
+		t.Fatalf("no service %s", name)
+		return ""
+	}
+	for name, want := range map[string]string{"orders": PhaseBucketFailed, "billing": PhaseBucketFailed, "audit": PhaseBucketUnknown} {
+		if got := q.ClaimPhase(key(name), "postgresql"); got != want {
+			t.Errorf("ClaimPhase(%s) = %q, want %q", name, got, want)
+		}
+	}
+}

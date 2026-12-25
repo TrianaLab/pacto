@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { fact, factSaid, factN } from '../../data/facts.registry.ts';
+  import FactFig from '../../kit/FactFig.svelte';
+  import { fact, factSaid } from '../../data/facts.registry.ts';
   import { figAttrs } from '../../data/figures.ts';
   // viewDomain: which domains a domain serves and relies on, its services with errors, the teams that carry it.
   import Crumb from '../../kit/Crumb.svelte';
@@ -25,12 +26,12 @@
   const dn = (x: DomSide) => ({ label: x.name, sub: plural(x.n, 'dependency', 'dependencies'), tone: x.bad ? 'err' : 'none', ent: x.key ? 'dom:' + x.key : undefined, href: x.key ? detailHref('dom', x.key) : undefined, pk: x.bad && worst ? 'checks:' + worst : undefined, edge: { label: `${plural(x.n, 'call')}${x.bad ? ` · ✕ ${x.bad} broken` : ''}`, tone: x.bad ? 'err' : 'none' } });
   // the teams treemap: one tile per team by the domain's services it owns, the unowned ones hatched
   const tiles = $derived(m.teams.map((t) => ({ v: t.n, name: t.name, sub: plural(t.n, 'service'), cls: t.key ? '' : 'unowned', href: t.key ? detailHref('team', t.name) : t.name === 'Owner unknown' ? '#/?group=team' : detailHref('team', ''), ent: t.key ? 'team:' + t.name : undefined, tip: `${t.name}: ${plural(t.n, 'service')} in ${m.name}` })));
-  const spec = $derived({ center: { label: m.name, sub: `${factSaid(D)} · ✕ ${factN(E)} ▲ ${factN(W)}`, tone: E?.total ? 'err' : 'accent', ent: 'dom:' + m.name }, lt: 'Called by', rt: 'Calls', left: m.calledBy.map(dn), right: m.calls.map(dn) });
+  const spec = $derived({ center: { label: m.name, sub: `${factSaid(D)} · ✕ ${factSaid(E)} ▲ ${factSaid(W)}`, tone: E?.total ? 'err' : 'accent', ent: 'dom:' + m.name }, lt: 'Called by', rt: 'Calls', left: m.calledBy.map(dn), right: m.calls.map(dn) });
 </script>
 
 <Crumb parts={[[m.name]]} />
-<PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} verdict={E?.known && W?.known ? problemsSaid(E.total, W.total) : 'Reading its open problems…'}>{#snippet sub()}<span {...figAttrs('domain.services', m.name)}>{factSaid(D)}</span> · ✕ <span {...figAttrs('services.error', 'dom:' + m.name)}>{factN(E)}</span> ▲ <span {...figAttrs('services.warning', 'dom:' + m.name)}>{factN(W)}</span>{/snippet}{#snippet primary()}<a class="btn primary" href="#/?domain={encodeURIComponent(m.name)}">See each service</a>{/snippet}</PageHeader>
+<PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} verdict={E?.known && W?.known ? problemsSaid(E.total, W.total) : 'Reading its open problems…'}>{#snippet sub()}<span {...figAttrs('domain.services', m.name)}><FactFig f={D} /></span> · ✕ <span {...figAttrs('services.error', 'dom:' + m.name)}><FactFig f={E} bare /></span> ▲ <span {...figAttrs('services.warning', 'dom:' + m.name)}><FactFig f={W} bare /></span>{/snippet}{#snippet primary()}<a class="btn primary" href="#/?domain={encodeURIComponent(m.name)}">See each service</a>{/snippet}</PageHeader>
 <Fig question="Which domains does {m.name} serve and rely on?" answer="{factSaid(fact('domain.calledBy', { object: m.name }))} call into {m.name}; it calls {factSaid(fact('domain.calls', { object: m.name }))}."><Focus {spec} /></Fig>
-<div class="folds"><Fold title="Services with errors" summary="{Math.min(12, E?.total ?? 0)} shown of {factN(E)}" open><div class="chips">{#each err as v (v)}<a class="chipl" href={detailHref('svc', v)} data-ent="svc:{v}"><span class="g g-err" data-drill="gap:{v}">{G.err}</span>{v}</a>{/each}</div></Fold>
+<div class="folds"><Fold title="Services with errors" summary="{Math.min(12, E?.total ?? 0)} shown of {factSaid(E)}" open><div class="chips">{#each err as v (v)}<a class="chipl" href={detailHref('svc', v)} data-ent="svc:{v}"><span class="g g-err" data-drill="gap:{v}">{G.err}</span>{v}</a>{/each}</div></Fold>
 <Fold title="Teams that carry it" summary={factSaid(fact('domain.teams', { object: m.name }))}>{#if tiles.length}<Treemap items={tiles} label="Teams in {m.name}" H={340} />{/if}</Fold></div>
 <Metrics domain={m.name} services={m.services.map((x) => x.name)} label={m.name} /><AuditSection {...m.aud} ref="domain/{m.name}" />

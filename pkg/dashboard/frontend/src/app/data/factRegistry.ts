@@ -5,7 +5,7 @@
 //   - aggregates (counts, tallies, per-environment status, gate lists) are computed server-side (pkg/dashboard) and paged
 //     at the 10k-service scale: the selector returns {rows, total, unit, scope} and total is the server's figure;
 //   - views read the selector; facts.arch.test.ts fails a view that re-derives a fact (raw, perm, count, derive, await).
-// facts.property.test.ts iterates facts() and holds every registered fact to the invariant of its kind, so a new fact
+// facts.registry.test.ts iterates facts() and holds every registered fact to the invariant of its kind, so a new fact
 // cannot skip it. Only tests import this module (it loads every data/ module eagerly).
 export type FactKind = 'count' | 'permission' | 'status' | 'pending' | 'read' | 'name' | 'gates';
 export type Fact = {

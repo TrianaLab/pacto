@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FactFig from '../../kit/FactFig.svelte';
   import { human } from '../../kit/human.ts';
   import Fold from '../../kit/Fold.svelte';
   import { unread } from '../../kit/vocab.ts';
@@ -16,7 +17,7 @@
   import { envHref } from '../../kit/kit.ts';
   import EntCause from '../../kit/EntCause.svelte';
   import { plural, problemsSaid, fmt, asOfText, detailHref, STL } from '../../kit/kit.ts';
-  import { fact, factSaid, factMore, factN } from '../../data/facts.registry.ts';
+  import { fact, factSaid, factMore } from '../../data/facts.registry.ts';
   import { figAttrs } from '../../data/figures.ts';
 import { sourceTone, liveChannel, clusterPending } from '../../data/facts.ts';
   import { evidenceOf, type ClusterModel } from '../../data/shell/entity.ts';
@@ -42,7 +43,7 @@ import { sourceTone, liveChannel, clusterPending } from '../../data/facts.ts';
     left: [{ label: m.role === 'hub' ? 'kubernetes reader' : 'member channel', sub: m.asOf ? `as of ${asOfText(m.asOf)}` : 'no snapshot yet', tone, edge: { label: live ? 'live' : 'no live channel', style: (live ? 'solid' : 'dot') as 'solid' | 'dot' } },
       ...(m.srcs ?? []).map((x) => ({ label: x.label, sub: x.kind, tone: sourceTone(x.status), ent: 'src:' + x.id, href: '#/sources/' + encodeURIComponent(x.id), edge: { label: 'reads', style: 'dash' as const } }))],
     // the hosted services' mark opens the worst of them
-    right: [{ label: factSaid(F), sub: `✕ ${factN(FE)} ▲ ${factN(FW)}`, tone: err ? 'err' : warn ? 'warn' : 'ok', pk: worst ? 'checks:' + worst : undefined, href: '#cl-svcs', edge: { label: 'runs' } }],
+    right: [{ label: factSaid(F), sub: `✕ ${factSaid(FE)} ▲ ${factSaid(FW)}`, tone: err ? 'err' : warn ? 'warn' : 'ok', pk: worst ? 'checks:' + worst : undefined, href: '#cl-svcs', edge: { label: 'runs' } }],
   });
 </script>
 
@@ -52,7 +53,7 @@ import { sourceTone, liveChannel, clusterPending } from '../../data/facts.ts';
 <div data-live="cluster-lead"><Fig question="What does Pacto see in {m.name}?" answer={runs}><Focus {spec} />{#if m.environments.length}<p class="more cl-envs">Environments: {#each m.environments as e, i (e)}{#if i}, {/if}<a href={envHref(e)}>{e}</a>{/each}</p>{/if}</Fig></div>
 <div class="folds"><Fold title="Coverage by kind of evidence">{#snippet summary()}{m.srcs == null ? 'unknown' : m.srcs.length ? evidenceOf(m.srcs.map((x) => x.kind)).join(', ') : 'no source reports it'}{/snippet}<div data-live="coverage">{#if m.srcs?.length}<ul class="rows">{#each m.srcs as x (x.id)}<li><span class="t1"><a href={'#/sources/' + encodeURIComponent(x.id)}>{x.label}</a></span><span class="s">{evidenceOf([x.kind])[0] ?? human(x.kind)} · <St s={sourceTone(x.status)} label={x.status} /> · last successful sync {x.lastSuccessfulSync ? asOfText(x.lastSuccessfulSync) : 'never'}</span></li>{/each}</ul>{:else}<p class="more">{m.srcs == null ? unread(`which sources report ${m.name}`) : `No source reports ${m.name} yet, so what runs there is unknown.`}</p>{/if}</div></Fold></div>
 <!-- the services the count names, listed here (flow audit B8: "12 services run here" once listed none) -->
-<section class="sec" id="cl-svcs" aria-labelledby="cl-svcs-h"><h2 class="h4" id="cl-svcs-h">Services that run here {#if F?.total}<span class="more" {...figAttrs('cluster.services', m.name)} data-fig-value={F.total}>{factSaid(F)}</span>{/if}</h2>{#if m.services.length}<ul class="rows" data-cl-services={m.services.length}>{#each m.services as v (v.name)}<li><a class="t1" href={detailHref('svc', v.name)}>{v.name}</a><span class="r"><St s={v.state} label={STL[v.state] ?? 'Unknown'} /></span></li>{/each}</ul>{#if factMore(F, m.services.length)}<p class="more" {...figAttrs('cluster.services', m.name)}>{plural(factMore(F, m.services.length), 'more service')} run here that this answer does not list.</p>{/if}{:else}<p class="more" {...figAttrs('cluster.services', m.name)} data-fig-value={F?.total || undefined}>{F?.total ? `Pacto counts ${factSaid(F)} here but could not list them.` : `Nothing Pacto knows of runs in ${m.name}.`}</p>{/if}</section>
+<section class="sec" id="cl-svcs" aria-labelledby="cl-svcs-h"><h2 class="h4" id="cl-svcs-h">Services that run here {#if F?.total}<span class="more" {...figAttrs('cluster.services', m.name)} data-fig-value={F.total}><FactFig f={F} /></span>{/if}</h2>{#if m.services.length}<ul class="rows" data-cl-services={m.services.length}>{#each m.services as v (v.name)}<li><a class="t1" href={detailHref('svc', v.name)}>{v.name}</a><span class="r"><St s={v.state} label={STL[v.state] ?? 'Unknown'} /></span></li>{/each}</ul>{#if factMore(F, m.services.length)}<p class="more" {...figAttrs('cluster.services', m.name)}>{plural(factMore(F, m.services.length), 'more service')} run here that this answer does not list.</p>{/if}{:else}<p class="more" {...figAttrs('cluster.services', m.name)} data-fig-value={F?.total || undefined}>{F?.total ? `Pacto counts ${factSaid(F)} here but could not list them.` : `Nothing Pacto knows of runs in ${m.name}.`}</p>{/if}</section>
 <!-- every place that knows of found workloads lists them with the one declare door (U10, RC09) -->
 <section class="sec" id="cl-found" aria-labelledby="cl-found-h"><h2 class="h4" id="cl-found-h">Found running here, no contract </h2>{#if m.found == null}<p class="more">{unread(`what runs in ${m.name} that no contract describes`)}</p>{:else if m.found.length}<ul class="rows" data-cl-found={m.found.length}>{#each m.found as f (f.name + f.what)}<li><a class="t1" href={detailHref('svc', f.name)}>{f.name}</a><span class="s more">{f.what}</span><a class="r" href={detailHref('svc', f.name)} aria-label="Describe {f.name} in a contract">Describe it in a contract</a></li>{/each}</ul>{#if m.foundTotal > m.found.length}<p class="more">More workloads found here are not in this answer.</p>{/if}{:else}<p class="more">Pacto found nothing in {m.name} that no contract describes.</p>{/if}</section>
 <Metrics cluster={m.name} services={m.services.map((x) => x.name)} label={m.name} /><AuditSection {...m.aud} ref="cluster/{m.name}" />

@@ -772,7 +772,7 @@ export function edRetireLadder(x: EdDraft, lid: string): EdErr | null {
 }
 // Delete: refused while services follow it (services, from the read); give them another ladder first
 export function edDeleteLadder(x: EdDraft, lid: string, services: number): EdErr | null {
-  if (services) return ['LadderInUse', `${services === 1 ? '1 service follows' : `${services} services follow`} it; give them another ladder first.`];
+  if (services) return ['LadderInUse', `${plural(services, 'service follows', 'services follow')} it; give them another ladder first.`];
   x.ladders = x.ladders.filter((l) => l.id !== lid); return null;
 }
 // the gate block a gate type is: the published block that draws as it, else the type's name

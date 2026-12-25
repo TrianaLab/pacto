@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FactFig from '../../kit/FactFig.svelte';
   import { untrack } from 'svelte';
   import { docsAt } from '../../kit/docs.ts';
   import { figAttrs } from '../../data/figures.ts';
@@ -172,7 +173,7 @@
     <h2 id="cf-h" tabindex="-1">Who may connect</h2><label class="fld"><span>Agent identities</span><input data-cff="ids" bind:value={d.ids} oninput={() => (touched.ids = true)} placeholder="system:serviceaccount:agents:reviewer" autocomplete="off" spellcheck="false" aria-describedby="cf-e-ids"><small>The name an agent signs in as, exactly as your sign-in provider (the OIDC issuer Pacto trusts) writes it in the token's subject: a Kubernetes service account reads system:serviceaccount:&lt;namespace&gt;:&lt;name&gt;. Separate several with commas. An agent acting for a person still gets only these tools. <a href={docsAt('mcp-integration.md', 'pick-what-the-agent-may-do')} target="_blank" rel="noopener" data-cf-agent-docs>How agent access works</a></small></label>{@render ferr('ids')}
     <!-- R4-34 (RC58): an identity another agent access already names is flagged here, before Review -->
     {#each granted as g (g.id + g.grant)}<p class="callout warn" role="status" data-cf-granted={g.id}>{g.id} already has the agent access {g.grant}{g.tools ? ` (${g.tools})` : ''}. <a href="#/settings/agents">See it in Settings › Agents</a>: edit that one instead, or this grant adds to it.</p>{/each}
-    {#if same}<p class="callout info" role="status" data-cf-adds={same.name} {...figAttrs('agent.identities', same.name)}>The agent access {same.name} exists already: publishing adds these identities to it, and keeps the {factSaid(fact('agent.identities', { object: same.name }), 'identities')} it names.</p>{/if}
+    {#if same}<p class="callout info" role="status" data-cf-adds={same.name} {...figAttrs('agent.identities', same.name)}>The agent access {same.name} exists already: publishing adds these identities to it, and keeps the <FactFig f={fact('agent.identities', { object: same.name })} many={'identities'} /> it names.</p>{/if}
 {:else}
   <h2 id="cf-h" tabindex="-1">Review and publish</h2>
   {@render review()}

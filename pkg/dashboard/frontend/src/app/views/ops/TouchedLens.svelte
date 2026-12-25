@@ -1,8 +1,9 @@
 <script lang="ts">
+  import FactFig from '../../kit/FactFig.svelte';
   import { figAttrs } from '../../data/figures.ts';
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
-  import { fact, factN } from '../../data/facts.registry.ts';
+  import { fact } from '../../data/facts.registry.ts';
   import { listBlocks } from '../../data/ax/reads.ts';
   // touchedBody(): how Pacto relates to each object it touches (managed, adopted, wrapped, observed), read
   // from GET /api/block/list?touched=true, one page. The search and the relation filter narrow the page in place. A read
@@ -38,7 +39,7 @@
 {:else}
   <Fig question="How does Pacto relate to each object?" answer="Pacto writes labels only on what it manages or owns." key={false}>
     <div class="tb-bar" role="img" aria-label={REL.map(([k, l]) => `${l} ${n[k]}`).join(', ')}>{#each REL as [k, l] (k)}<span class="tb-s r-{k}" style="flex:{Math.max(n[k], O.length / 60)}" title="{l}: {fmt(n[k])}"></span>{/each}</div>
-    <ul class="tb-tiles">{#each REL as [k, l, why] (k)}<li class="tb-t r-{k}"><button type="button" data-tbrel={k} aria-pressed={rel === k} onclick={() => (location.hash = withQ(pathOf(), { rel: rel === k ? '' : k }))}><b {...figAttrs('touched.byRelation', k)}>{factN(NF[k])}</b> {l}<span class="more">{why}</span></button></li>{/each}</ul>
+    <ul class="tb-tiles">{#each REL as [k, l, why] (k)}<li class="tb-t r-{k}"><button type="button" data-tbrel={k} aria-pressed={rel === k} onclick={() => (location.hash = withQ(pathOf(), { rel: rel === k ? '' : k }))}><b {...figAttrs('touched.byRelation', k)}><FactFig f={NF[k]} bare /></b> {l}<span class="more">{why}</span></button></li>{/each}</ul>
   </Fig>
   {#if page.partial}<p class="more" data-partial="1">{page.partial}: an object missing here is unknown.</p>{/if}
   <section class="sec" aria-labelledby="tb-h"><h2 class="h4" id="tb-h">Find an object</h2><label class="fld tb-q"><span>Search by kind, name, cluster or block</span><input type="search" data-tbq="1" bind:value={qv} autocomplete="off" spellcheck="false" aria-describedby="tb-n"></label><p class="more" id="tb-n" role="status">{shown.length ? 'Objects' : 'Pacto finds no object'}{qv.trim() ? ` that match "${qv.trim()}"` : ''}{rel ? `, ${rel} only` : ''}</p>

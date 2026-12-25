@@ -1,11 +1,12 @@
 <script lang="ts">
+  import FactFig from '../../kit/FactFig.svelte';
   import { docsAt } from '../../kit/docs.ts';
   import { hrefFor } from '../../router.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { bringInRest } from '../../data/flows/found.ts';
   import { writtenSaid } from '../../data/changeFlow.ts';
   import { failing } from '../../data/flows/states.ts';
-  import { fact, factN } from '../../data/facts.registry.ts';
+  import { fact } from '../../data/facts.registry.ts';
   import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { untrack } from 'svelte';
   import Act from '../../kit/Act.svelte';
@@ -323,7 +324,7 @@
         <ul class="cf-cards">{#each ifacePicks as it (it.id)}{@render scard(it)}{:else}<li class="more">{ifaces ? 'Pacto holds no interface with an adapter yet.' : 'Pacto could not read the interfaces: unknown, not none.'}</li>{/each}</ul>
         <p class="more"><a href="#/build/catalog?import=interface" data-cfremote="1">Import an interface</a> another installation publishes.</p>
       {:else if d.tab === 'starter'}
-        {#if k === 'offer' && starters.length}{#each stGroups as [gk, gl, items, SF] (gk)}<section class="st-grp" aria-labelledby="cfg-{gk}"><h3 class="h4" id="cfg-{gk}">{gl} <span class="more" {...figAttrs('starter.offerings', gk)}>{factN(SF)}</span></h3><ul class="cf-cards">{#each items as it (it.id)}{@render scard(it)}{/each}</ul></section>{/each}
+        {#if k === 'offer' && starters.length}{#each stGroups as [gk, gl, items, SF] (gk)}<section class="st-grp" aria-labelledby="cfg-{gk}"><h3 class="h4" id="cfg-{gk}">{gl} <span class="more" {...figAttrs('starter.offerings', gk)}><FactFig f={SF} bare /></span></h3><ul class="cf-cards">{#each items as it (it.id)}{@render scard(it)}{/each}</ul></section>{/each}
         {:else}<ul class="cf-cards">{#each starters as it (it.id)}{@render scard(it)}{:else}<li class="more">This Pacto ships no starter of this kind.</li>{/each}</ul>{/if}
         <p class="more">Starters come from the catalog Pacto ships. <a href="#/build/catalog?import=catalog" data-cfremote="1">Import a remote catalog</a> to add another installation's signed catalog.</p>
       {:else}

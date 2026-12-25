@@ -44,8 +44,10 @@ type Live struct {
 	// run one of have already records counts once. metric.backups counts
 	// them beside the run records, so its figure is what those sections show.
 	Backups func(services []string, configuration string, have []stats.Entry) ([]stats.Entry, error)
-	// Clusters is the hub, its member clusters and the clusters its managers name that no member is (GET /api/fleet/clusters).
+	// Clusters is the clusters of the hub's join list (GET /api/fleet/clusters), each once.
 	Clusters func() ([]Cluster, error)
+	// Members is the people on one team (an owner key), as GET /api/fleet/team lists them.
+	Members func(owner string) ([]string, error)
 	// Mine is the caller's owner keys (team:<name>): the person scope of todo.own.*.
 	Mine []string
 }

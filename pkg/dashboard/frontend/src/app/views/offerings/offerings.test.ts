@@ -258,7 +258,7 @@ describe('the catalog pages', () => {
   const detail = { meta: { asOf: '2026-11-30T09:40:00Z' }, entity: { kind: 'offering', key: 'postgresql' }, offering: {
     consumers: { total: 2, items: [{ compatibility: '^16.0.0', consumer: { label: 'billing', status: 'Compliant' } }, { consumer: { label: 'orders', status: 'NotEvaluated' } }] }, hiddenConsumers: 0,
     availability: { state: 'available', asOf: '2026-11-30T09:40:00Z', byEnvironment: [{ environment: 'production', state: 'available', reporting: 1, targets: 1 }] },
-    providers: { items: [{ consume: { ref: 'oci://r/postgresql', yaml: 'dependencies: []\n' }, currentRevision: { version: '17.0.0' } }] } } };
+    providers: { items: [{ service: { kind: 'service', key: 'postgresql', label: 'postgresql' }, consume: { ref: 'oci://r/postgresql', yaml: 'dependencies: []\n' }, currentRevision: { version: '17.0.0' } }] } } };
   const page = (o: Partial<Off> = {}, d: unknown = detail, record?: string) => ({ o: off(o), d, record, engines: [{ name: 'Crossplane', cluster: 'production', status: 'available', inferred: true }], audit, catalog: cat });
 
   it('an offering page prices its resources from the OpenCost row that names it, in its source currency', () => {
@@ -294,7 +294,10 @@ describe('the catalog pages', () => {
   });
 
   it('draws an offering page in three tabs: Overview for a consumer, How it is built and History (M16 phase 10)', async () => {
+    // the engine's versions are its provider service's, served (pkg/facts service.versionStates): none published yet
+    const sf = serveFacts({ 'service.versionStates': { total: 0, known: true, rows: [], unit: 'version' } });
     show('#/offerings/postgresql', { page: { ...page(), facts: { cs: [{ n: 'billing', st: 'ok' }, { n: 'orders', st: 'unknown' }], envs: ['production'], envsPartial: false, total: 2, hidden: 0 } }, mine: new Set(['billing']) });
+    await settle();
     expect(document.querySelector('h1')?.textContent).toBe('postgresql');
     expect([...document.querySelectorAll('.tabs a')].map((a) => a.textContent)).toEqual(['Overview', 'How it is built', 'History']);
     expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Request');
@@ -305,7 +308,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-edit-build]')?.getAttribute('href')).toBe('#/build/offer/postgresql');
     expect(document.querySelector('[data-del], [data-owedit], [data-bind-edit]')).toBeNull();
     expect(document.querySelector('[data-avail]')?.textContent).toBe('production');
-    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['postgresql versions', 'Who uses postgresql, and where do its resources run?', expect.stringMatching(/^Cost last 30 days/)]);
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['postgresql versions 0 versions', 'Who uses postgresql, and where do its resources run?', expect.stringMatching(/^Cost last 30 days/)]);
     // V07: the one versions list sits on the Overview
     expect(document.querySelector('.chg-vers')).not.toBeNull();
     expect(document.querySelector('.cost-sec .r')?.textContent).toContain('Unknown');
@@ -317,6 +320,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.off-gone')?.getAttribute('data-arrives')).toBe('510-S10');
     expect(document.querySelector('.off-who')?.textContent).toContain("Crossplane's producer");
     expect(document.querySelector('[data-impl-none]')?.textContent).toContain('implements no interface');
+    sf.mockRestore();
   });
 
   it('pages the consumers table past 50 consumers (the parity map\'s Previous page and Next page)', () => {

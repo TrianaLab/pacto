@@ -1,7 +1,7 @@
 <script lang="ts">
   // waffle(): a unit chart grouped by state, one square per service, labelled groups, paged past 400.
   // A square opens its service; the squares are hidden from assistive tech (the table view carries the list).
-  import { ORDER, G, STL, fmt, detailHref, navTo, withQ, pathOf } from './kit.ts';
+  import { ORDER, G, STL, fmt, plural, detailHref, navTo, withQ, pathOf } from './kit.ts';
   type Unit = { name: string; state: string; items: number };
   let { list, page = 1, per = 400 }: { list: Unit[]; page?: number; per?: number } = $props();
   const sorted = $derived(list.slice().sort((a, b) => ORDER.indexOf(a.state as never) - ORDER.indexOf(b.state as never) || b.items - a.items));
@@ -12,4 +12,4 @@
 </script>
 
 <div class="waffle">{#each groups as [k, a] (k)}<div class="wg"><span class="wl"><span class="g g-{k}">{G[k]}</span>{STL[k]} <b>{fmt(a.length)}</b></span><span class="wsq">{#each a as v, i (i)}<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions --><span class="sq s-{k}" data-href={detailHref('svc', v.name)} data-ent="svc:{v.name}" title="{v.name}: {STL[k]}" aria-hidden="true" onclick={() => navTo(detailHref('svc', v.name))}></span>{/each}</span></div>{/each}</div>
-{#if pages > 1}<div class="pager" data-key="wpage"><span>{fmt((p - 1) * per + 1)}–{fmt(Math.min(sorted.length, p * per))} of {fmt(sorted.length)} services, worst first</span><span class="sp"><button type="button" data-page={p - 1} disabled={p === 1} aria-label="Previous page" onclick={() => go(p - 1)}>‹</button><span>{p} of {pages}</span><button type="button" data-page={p + 1} disabled={p === pages} aria-label="Next page" onclick={() => go(p + 1)}>›</button></span></div>{/if}
+{#if pages > 1}<div class="pager" data-key="wpage"><span>{fmt((p - 1) * per + 1)}–{fmt(Math.min(sorted.length, p * per))} of {plural(sorted.length, 'service')}, worst first</span><span class="sp"><button type="button" data-page={p - 1} disabled={p === 1} aria-label="Previous page" onclick={() => go(p - 1)}>‹</button><span>{p} of {pages}</span><button type="button" data-page={p + 1} disabled={p === pages} aria-label="Next page" onclick={() => go(p + 1)}>›</button></span></div>{/if}

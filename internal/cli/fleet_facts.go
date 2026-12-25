@@ -79,6 +79,7 @@ func factsCommand(query func(*cobra.Command) (*fleet.Query, error), records func
 			s.Object, _ = cmd.Flags().GetString("object")
 			s.Window, _ = cmd.Flags().GetString("window")
 			s.Service, _ = cmd.Flags().GetString("service")
+			s.Configuration, _ = cmd.Flags().GetString("configuration")
 			rows, _ := cmd.Flags().GetInt("rows")
 			in := facts.Input{Q: q}
 			if records != nil && slices.ContainsFunc(keys, func(k string) bool { return strings.HasPrefix(k, "metric.") }) {
@@ -123,6 +124,7 @@ func factsCommand(query func(*cobra.Command) (*fleet.Query, error), records func
 	cmd.Flags().String("cluster", "", "only the services observed running on this cluster")
 	cmd.Flags().String("object", "", "the one entity an object fact is about (team.services, domain.services, cluster.services)")
 	cmd.Flags().String("service", "", "one service's slice of a To do (todo.*)")
+	cmd.Flags().String("configuration", "", "with --service: one data box of it, a metric over that box's own runs")
 	cmd.Flags().String("window", "", "a metric's window: 7d, 30d or 90d (default 30d)")
 	cmd.Flags().Int("rows", 0, "rows each fact lists, -1 for every row")
 	return cmd

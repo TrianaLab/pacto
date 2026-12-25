@@ -10,7 +10,7 @@ afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTM
 it('marks the reader you, once, by user or by email', () => {
   session.data = { user: 'oidc:alice@example.com', name: 'Alice' } as never;
   const ans = { members: [{ identity: 'james.wilson', role: 'dri' }, { identity: 'alice@example.com', role: 'member' }, { identity: 'al', email: 'ALICE@example.com', role: 'member' }] } as never;
-  app = mount(TeamCard, { target: document.body, props: { team: 'payments', ans } });
+  app = mount(TeamCard, { target: document.body, props: { team: 'payments', owner: 'team:payments', ans } });
   flushSync();
   expect([...document.querySelectorAll('.mrow2')].map((r) => !!r.querySelector('[data-you]'))).toEqual([false, true, true]);
 });

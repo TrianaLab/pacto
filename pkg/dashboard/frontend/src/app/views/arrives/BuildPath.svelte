@@ -1,9 +1,9 @@
 <script lang="ts">
+  import FactFig from '../../kit/FactFig.svelte';
   import Empty from '../../kit/Empty.svelte';
   import Act from '../../kit/Act.svelte';
-  import { figAttrs } from '../../data/figures.ts';
   import { EMPTY, availNone } from '../../data/flows/words.ts';
-  import { fact, factN, factSaid } from '../../data/facts.registry.ts';
+  import { fact, factSaid } from '../../data/facts.registry.ts';
   import { ladderCode } from '../delivery/delivery.ts';
   // #/build/path, Path to production (#600 M16 phase 9): the platform map as the metro drawing (MetroCore): stations are
   // environments in shared columns and each ladder is one line through them. On every step a '+' inserts an environment
@@ -89,7 +89,7 @@
   };
 </script>
 
-{#snippet avail(r: Rung)}{@const own = d?.avail?.[r.id]}{@const AF = fact('environment.offerings', { object: r.name })}{@const av = own ?? (AF?.known ? AF.rows : availIn(r))}<h3 class="h4">Available here {#if own}<span class="more">in your draft</span>{:else}<span class="more" {...figAttrs('environment.offerings', r.name)}>{factSaid(AF)}</span>{/if}</h3><ul class="pe-chips">{#each av ?? [] as n2 (n2)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a><Act action={{ owner: PLATFORM, verb: 'remove', what: `${n2} from ${r.name}` }} aria-label="Remove {n2} from {r.name}" data-avail-rm="{r.id}|{n2}" onclick={() => setAvail(r, n2, false)}>×</Act></li>{:else}<li class="more">{av ? availNone(r.name, mayChange(PLATFORM)) : `Which offerings ${r.name} has is unknown: no target reports them and no platform map lists them.`}</li>{/each}</ul>
+{#snippet avail(r: Rung)}{@const own = d?.avail?.[r.id]}{@const AF = fact('environment.offerings', { object: r.name })}{@const av = own ?? (AF?.known ? AF.rows : null)}<h3 class="h4">Available here {#if own}<span class="more">in this draft</span>{:else}<span class="more"><FactFig f={AF} bare /></span>{/if}</h3><ul class="pe-chips">{#each av ?? [] as n2 (n2)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a><Act action={{ owner: PLATFORM, verb: 'remove', what: `${n2} from ${r.name}` }} aria-label="Remove {n2} from {r.name}" data-avail-rm="{r.id}|{n2}" onclick={() => setAvail(r, n2, false)}>×</Act></li>{:else}<li class="more">{av ? availNone(r.name, mayChange(PLATFORM)) : `Which offerings ${r.name} has is unknown: no target reports them and no platform map lists them.`}</li>{/each}</ul>
   {@const P = offered.filter((o) => !av?.includes(o.n))}{#if !actor().agent}<details class="mp-addto"><summary>Add…</summary><p class="more" role="status">{addMsg}</p><ul class="cv-cl">{#each P as o (o.n)}<li><button type="button" class="apv" aria-disabled={av ? undefined : 'true'} onclick={() => (av ? setAvail(r, o.n, true) : (addMsg = `Not added: which offerings ${r.name} has is unknown.`))}>{o.n}</button></li>{:else}<li class="more">Every offering is already here.</li>{/each}</ul></details>{/if}{/snippet}
 
 <Crumb parts={[['Build', '#/build'], [doorOf('platform').t]]} level="platform" />
@@ -105,7 +105,7 @@
 {#if !map || !M}<div class="empty"><b>Pacto could not read the environments</b>The map is unknown, not empty.</div>
 {:else if !M.rungs.length}<Empty title={EMPTY.envs.title} why={EMPTY.envs.why} act={{ label: 'New environment', href: mFHref('new:env') }} />
 {:else}
-  {#snippet station(r: Rung, ls: Ladder[])}<button type="button" class="mt-sb" data-mst={r.id}><b>{r.name}</b><span class="more">{ls.map((l) => l.name).slice(0, 2).join(', ')}{ls.length > 2 ? ' and more' : ''} · <span data-fact="environment.stages" data-fact-of={r.id}>{factSaid(fact('environment.stages', { object: r.id }))}</span></span></button>{/snippet}
+  {#snippet station(r: Rung, ls: Ladder[])}<button type="button" class="mt-sb" data-mst={r.id}><b>{r.name}</b><span class="more">{ls.map((l) => l.name).join(', ') || 'on no ladder'} · <span data-fact="environment.stages" data-fact-of={r.id}><FactFig f={fact('environment.stages', { object: r.id })} /></span></span></button>{/snippet}
   {#snippet marker(l: Ladder, k: number, a: string, b: string, pos: string, first: boolean, mseg: string)}{@const gs = gatesAt(l, a, b)}{@const cc = checkCount(gs)}{@const i = l.path.indexOf(b)}<span class="mt-gate mt-pair l{k % 6}" data-mseg={mseg} data-edge="{a}>{b}" style={pos}>{#if !actor().agent}<a class="ld-plus" href={mFHref(`ins:${l.id}:${i}`)} data-mins="{l.id}|{i}" title="Add an environment between {nmOf(a)} and {nmOf(b)} on {l.name}"><span aria-hidden="true">+</span><span class="visually-hidden">Add an environment between {nmOf(a)} and {nmOf(b)} on {l.name}</span></a>{/if}<a class="mt-dia" href={mFHref(`env:${b}/gate:${l.id}:${a}>${b}`)} data-mgate="{l.id}:{a}>{b}" title="{l.name}: {cc.said} from {nmOf(a)} to {nmOf(b)}"><span aria-hidden="true" data-mplat={cc.platform} data-msvc={cc.services}>{diamonds(cc)}</span><span class="visually-hidden">{cc.said} on {l.name}, {nmOf(a)} to {nmOf(b)}</span></a></span>{/snippet}
   {#snippet card(f: NonNullable<typeof F>)}{@const r = f.env ? M!.rungs.find((x) => x.id === f.env) : null}{@const l = f.ladder ? M!.ladders.find((x) => x.id === f.ladder) : null}{@const gseg = f.gate ? gateSeg(f.gate) : null}{@const gb = f.a.startsWith('gb:') ? map!.gates.find((x) => x.type === f.a.slice(3)) : null}
     <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(f))} data-mup="1" aria-label="Back to the map">← Map</a>
@@ -121,6 +121,6 @@
   <h2 class="visually-hidden">Environments and ladders</h2>
   <p class="more bk-leg">'+' inserts an environment there. ◆ N counts the gates the platform map declares on that step, ◇ N the gates services add on their own Stages there. Open a ladder to reorder its steps.</p>
   <MetroCore G={{ rungs: M.rungs, lads: M.ladders }} {F} mode="edit" root="Path to production" {station} {marker} {card} legendMeta={(l) => plural(l.services, 'service')} iso={(lid) => { const l = M?.ladders.find((x) => x.id === lid); return l && M ? { label: `Ladder ${lid}`, build: () => ladderScene(l, M.rungs, offered) } : null; }} listMeta={(r, ls) => ls.map((l) => l.name).join(', ') || 'no ladder'} />
-  {#if M.ladders.length}<details class="card lm-card" data-bk-lg="1" ontoggle={(e) => (lgOpen = e.currentTarget.open)}><summary class="h4">Every ladder as one graph <span class="more"><span {...figAttrs('ladders')}>{factSaid(fact('ladders'))}</span> · <span {...figAttrs('platform.environments')}>{factSaid(fact('platform.environments'))}</span></span></summary>{#if lgOpen}<div class="lm"><LgMap X={X!} lad={null} ladder="" ongate={lgGate} ontok={() => {}} onenv={lgEnv} /></div>{/if}</details>{/if}
+  {#if M.ladders.length}<details class="card lm-card" data-bk-lg="1" ontoggle={(e) => (lgOpen = e.currentTarget.open)}><summary class="h4">Every ladder as one graph <span class="more"><FactFig f={fact('ladders')} /> · <FactFig f={fact('platform.environments')} /> published</span></summary>{#if lgOpen}<div class="lm"><LgMap X={X!} lad={null} ladder="" ongate={lgGate} ontok={() => {}} onenv={lgEnv} /></div>{/if}</details>{/if}
 {/if}
 <MapReview {map} draft={d} {onedit} />
