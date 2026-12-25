@@ -347,8 +347,18 @@ func TestFactsDeliveryNowReadTheRoutes(t *testing.T) {
 	if moving == 0 || a.Facts[0].Total != moving || a.Facts[0].Unit != "change" {
 		t.Errorf("delivery.moving = %+v over %d moving changes", a.Facts[0], moving)
 	}
-	gi, gs := factInbox, factStepsRead
-	defer func() { factInbox, factStepsRead = gi, gs }()
+	gi, gs, gd := factInbox, factStepsRead, factDrafts
+	defer func() { factInbox, factStepsRead, factDrafts = gi, gs, gd }()
+	// the caller's drafts someone else must review, every page of them: one by ana that ana may not publish counts
+	factDrafts = func(_ *Server, _ context.Context, _ BlockDrafts, in *blockDraftsInput) (*blockDraftsOutput, error) {
+		out := &blockDraftsOutput{}
+		if in.Cursor == "" {
+			out.Body.Drafts, out.Body.NextCursor = []BlockDraftView{{ID: "d1", Author: "ana", NotPublishable: "you planned it yourself"}, {ID: "d2", Author: "bo", NotPublishable: "x"}}, "c"
+		} else {
+			out.Body.Drafts = []BlockDraftView{{ID: "d3", Author: "ana"}}
+		}
+		return out, nil
+	}
 	factInbox = func(_ *Server, _ context.Context, in *inboxInput) (*inboxOutput, error) {
 		out := &inboxOutput{}
 		if in.Errored == 0 {
@@ -356,7 +366,8 @@ func TestFactsDeliveryNowReadTheRoutes(t *testing.T) {
 			out.Body.Errored, out.Body.ErroredPage.NextOffset = []InboxItem{{Namespace: "payments-staging", Name: "e-1", Stage: "payments-staging", Service: "payments"}}, &next
 			out.Body.Asked = []InboxItem{{Namespace: "ns", Name: "asked", Stage: "st"}}
 		} else {
-			out.Body.Errored = []InboxItem{{Namespace: "ns", Name: "e-2", Stage: "other"}}
+			// a failed change the caller only reads is the To do's of whoever may act on it, never this caller's Waiting
+			out.Body.Errored = []InboxItem{{Namespace: "ns", Name: "e-2", Stage: "other"}, {Namespace: "ns", Name: "ro", Stage: "ro", ReadOnly: true}}
 			out.Body.Asked = []InboxItem{{Namespace: "ns", Name: "asked"}} // the same list on every page: read once
 		}
 		return out, nil
@@ -373,7 +384,7 @@ func TestFactsDeliveryNowReadTheRoutes(t *testing.T) {
 	}
 	var w facts.Answer
 	getJSON(t, base+"/api/facts?keys=delivery.waiting", http.StatusOK, &w)
-	if want := "ns/asked payments-staging/e-1 ns/e-2 paused:ns/paused-one blocked:ns/refused"; strings.Join(w.Facts[0].Rows, " ") != want || w.Facts[0].Unit != "change" {
+	if want := "ns/asked payments-staging/e-1 ns/e-2 paused:ns/paused-one blocked:ns/refused draft:d1"; strings.Join(w.Facts[0].Rows, " ") != want || w.Facts[0].Unit != "change" {
 		t.Errorf("delivery.waiting = %v, want %s", w.Facts[0].Rows, want)
 	}
 	getJSON(t, base+"/api/facts?keys=delivery.waiting&env=production", http.StatusOK, &w)
@@ -381,6 +392,12 @@ func TestFactsDeliveryNowReadTheRoutes(t *testing.T) {
 		t.Errorf("an errored change is placed in its Stage's environment, never in every one: %v", w.Facts[0].Rows)
 	}
 	boom := errors.New("down")
+	factDrafts = func(*Server, context.Context, BlockDrafts, *blockDraftsInput) (*blockDraftsOutput, error) {
+		return nil, boom
+	}
+	if code, _ := call(t, http.MethodGet, base+"/api/facts?keys=delivery.waiting", nil); code < 400 {
+		t.Errorf("waiting over failing drafts answered %d", code)
+	}
 	factStepsRead = func(*Server, context.Context, *stepsInput) (*stepsOutput, error) { return nil, boom }
 	if code, _ := call(t, http.MethodGet, base+"/api/facts?keys=delivery.waiting", nil); code < 400 {
 		t.Errorf("waiting over failing steps answered %d", code)

@@ -82,8 +82,6 @@ export type Tok = {
   drill?: string;
   // a held change that failed (an errored operation) draws ✕; any other hold draws ▲
   g?: 'err';
-  // a stopped chip's Stage (<namespace>/<stage>): the row of delivery.waiting it stands for
-  stopAt?: string;
 };
 // owner: who it is for (its declared owner team, else who signed it); team: the team that owns its service, the one whose
 // members extend or discard it; canvas: a preview's way back to the canvas, '' for any other
@@ -133,9 +131,9 @@ export function stepGates(ladder: string, from: string, to: string): Gate[] | nu
   return !f ? null : f.known ? (f.rows ?? []).map(gateOfRow) : [];
 }
 const gateOfRow = (row: string): Gate => {
-  const v = Object.fromEntries(new URLSearchParams(row)) as Partial<Record<'type' | 'rule' | 'block' | 'state' | 'stages' | 'holds' | 'platform', string>>;
+  const v = Object.fromEntries(new URLSearchParams(row)) as Partial<Record<'type' | 'rule' | 'block' | 'state' | 'stages' | 'holds' | 'platform' | 'group', string>>;
   const type = v.type ?? '', rule = v.rule ?? '';
-  return { type, label: gateLabel(type, rule), state: v.state ?? '', rule, stages: Number(v.stages ?? 0), holds: Number(v.holds ?? 0), platform: v.platform === 'true', ...(v.block ? { block: v.block } : {}) };
+  return { type, label: gateLabel(type, rule), state: v.state ?? '', rule, stages: Number(v.stages ?? 0), holds: Number(v.holds ?? 0), platform: v.platform === 'true', group: v.group ?? '', ...(v.block ? { block: v.block } : {}) };
 };
 
 // The gate's short label: the words (check, impact, readiness 70, soak 2h, person, budget, waves), read from
@@ -368,7 +366,7 @@ export function heldToks(errored: Held[], rungs: Rung[], ladders: Ladder[], rows
     const env = envOfHeld(h); const k = idx.get(env); if (k == null) return [];
     const lad = ladders.find((l) => l.path.includes(env)); const pi = lad ? lad.path.indexOf(env) : -1;
     return [{ id: `${h.service || h.stage}@${h.toVersion || h.name}`, svc: h.service || h.stage, ver: h.toVersion ?? '', st: 'held', g: 'err', why: `failed: ${h.reason || 'its operation errored'}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
-      you: false, owner: (h.owners?.[0] ?? '').replace(/^team-/, ''), key: opKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name), pv: [['Why', h.reason || 'its operation errored, so the Stage stays frozen'], ['Stage', h.stage], ['Environment', env]], ns: h.namespace, name: h.name, stopAt: `${h.namespace}/${h.stage}`,
+      you: false, owner: (h.owners?.[0] ?? '').replace(/^team-/, ''), key: opKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name), pv: [['Why', h.reason || 'its operation errored, so the Stage stays frozen'], ['Stage', h.stage], ['Environment', env]], ns: h.namespace, name: h.name,
       ...(lad && h.service ? reachOf(h.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
 }
@@ -390,7 +388,7 @@ export function holdToks(steps: readonly StepEvaluation[], rungs: Rung[], ladder
     const k = idx.get(s.environment); if (k == null || !s.held || taken.has(`${s.namespace}/${s.stage}`)) return [];
     const lad = ladders.find((l) => l.path.includes(s.environment));
     return [{ id: `${s.service}@${s.running || s.stage}`, svc: s.service, ver: s.running ?? '', st: 'held', why: s.next, k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(s.environment) : -1,
-      you: false, key: `${s.condition}:${s.namespace}/${s.stage}`, href: `#/stages/${encodeURIComponent(s.service)}/${encodeURIComponent(s.environment)}`, pv: [['Why', s.next], ['Stage', s.stage], ['Environment', s.environment]], ns: s.namespace, name: s.stage, stopAt: `${s.namespace}/${s.stage}`,
+      you: false, key: `${s.condition}:${s.namespace}/${s.stage}`, href: `#/stages/${encodeURIComponent(s.service)}/${encodeURIComponent(s.environment)}`, pv: [['Why', s.next], ['Stage', s.stage], ['Environment', s.environment]], ns: s.namespace, name: s.stage,
       ...(lad ? reachOf(s.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
 }

@@ -237,9 +237,9 @@ func ladderStep(in Input, s Scope) (*LadderStep, bool, error) {
 	return nil, false, nil
 }
 
-func ladderGateRow(g LadderGate) string {
+func ladderGateRow(g LadderGate, group string) string {
 	v := url.Values{"type": {g.Type}, "platform": {strconv.FormatBool(g.Platform)}, "state": {g.State}, "rule": {g.Rule},
-		"stages": {strconv.Itoa(g.Stages)}, "holds": {strconv.Itoa(g.Holds)}}
+		"stages": {strconv.Itoa(g.Stages)}, "holds": {strconv.Itoa(g.Holds)}, "group": {group}}
 	if g.Block != "" {
 		v.Set("block", g.Block)
 	}
@@ -258,14 +258,17 @@ func ladderStepGates(keep func(LadderGate) bool) func(Input, Scope) ([]string, b
 		gs := slices.DeleteFunc(slices.Clone(st.Gates), func(g LadderGate) bool { return afterRelease[g.Type] })
 		slices.SortStableFunc(gs, func(a, b LadderGate) int { return boolRank(b.Platform) - boolRank(a.Platform) })
 		seen := map[string]bool{}
-		var rows []string
-		for _, g := range gs {
-			if seen[stepGroup(g.Type)] {
-				continue
-			}
+		gs = slices.DeleteFunc(gs, func(g LadderGate) bool {
+			dup := seen[stepGroup(g.Type)]
 			seen[stepGroup(g.Type)] = true
+			return dup
+		})
+		// each row carries the list the step draws it in (GateGroups), the one grouping every surface reads
+		groups := GateGroups(gs)
+		var rows []string
+		for i, g := range gs {
 			if keep(g) {
-				rows = append(rows, ladderGateRow(g))
+				rows = append(rows, ladderGateRow(g, groups[i]))
 			}
 		}
 		return rows, true, nil

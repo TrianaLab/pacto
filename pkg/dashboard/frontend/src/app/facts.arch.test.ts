@@ -34,12 +34,13 @@ const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p =
 // a figure drawn from lib is judged as one drawn from a view. No folder and no file is left out (generated and test data included).
 // The data layer is the selectors (src/app/data) and the client they read through (lib/api.ts, its transport and the
 // session store): what every other file must not import or re-derive, judged by the selector rules below.
-const CLIENT = new Set(['../lib/api.ts', '../lib/transport.ts', '../lib/session.svelte.ts']);
 const every = [...files(APP), ...files(LIB)].map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const);
-// the client and its selectors: what the raw rule's boundary is (every other rule judges them like any file)
-const inData = (f: string) => f.startsWith('data/') || CLIENT.has(f);
+// the client and its selectors: what the raw rule's boundary is (every other rule judges them like any file). The client is
+// judged by what its code does: a lib module that reaches the server (fetch, the generated client, or the transport it builds)
+const reachesServer = (s: string) => /(^|[^.\w])fetch\(|\bcreateClient\(|from\s+'\.\/transport'/.test(s.replace(/\/\/.*$/gm, ''));
+const inData = (f: string, s: string) => f.startsWith('data/') || (f.startsWith('../lib/') && reachesServer(s));
 const all = every;
-const dataFiles = every.filter(([f]) => inData(f));
+const dataFiles = every.filter(([f, s]) => inData(f, s));
 
 const PERM = ['canChange', 'viewOnly', 'decide', 'access', 'changeBlocked', 'ownerOfKind', 'accessOf', 'typeAccess'];
 // a type-only import is erased at build time, so it reads nothing: it never counts as reading the raw client
@@ -108,7 +109,7 @@ export function offends(f: string, s: string): Rule[] {
   const out: Rule[] = [];
   const im = imports(s);
   const c = uncommented(s);
-  if (!inData(f) && (im.some((i) => !i.typeOnly && ((/(^|\/)data\/api\/|(^|\/)api\/[A-Za-z]+\.ts$/.test(i.from) && !/\/kit\//.test(i.from)) || /(^|\/)lib\/api(\.ts)?$/.test(i.from))) || /(^|[^.\w])fetch\(/.test(s.replace(/\/\/.*$/gm, '')))) out.push('raw');
+  if (!inData(f, s) && (im.some((i) => !i.typeOnly && ((/(^|\/)data\/api\/|(^|\/)api\/[A-Za-z]+\.ts$/.test(i.from) && !/\/kit\//.test(i.from)) || /(^|\/)lib\/api(\.ts)?$/.test(i.from))) || /(^|[^.\w])fetch\(/.test(s.replace(/\/\/.*$/gm, '')))) out.push('raw');
   if (im.some((i) => /lib\/session/.test(i.from) && i.names.some((n) => PERM.includes(n)))) out.push('perm');
   if (/(localStorage|sessionStorage)\.(get|set|remove)Item\([^)]*draft/i.test(s) || (/(localStorage|sessionStorage)\.setItem\(/.test(s) && /const \w+ = '[^']*draft[^']*';/i.test(s))) out.push('draft');
   if (/'finding'\)\}\s*fail/.test(s)) out.push('tally');
@@ -141,7 +142,7 @@ export function offends(f: string, s: string): Rule[] {
   const loops = [...c.matchAll(/(?<!for\s*\(\s*)let\s+(\w+)\s*=\s*0\s*[;\n]/g)].map((m) => m[1]).filter((n) => new RegExp(String.raw`\b${n}\s*(?:\+\+|\+=\s*1\b)`).test(c));
   const viaLoop = loops.some((n) => drawn(c, n));
   if (judged(f, c) && (filtered || keyed || tern || (f.endsWith('.svelte') && (shown || named || viaHelper || viaAlias || fromLen || viaCounter || viaLoop)))) out.push('count');
-  if (inData(f) && HELPER.test(s)) out.push('helper');
+  if (inData(f, s) && HELPER.test(s)) out.push('helper');
   if (/withQ\(\s*'#\/audit'\s*,\s*\{\s*q:\s*[\w.?]+\s*\}\s*\)/.test(c)) out.push('auditq');
   // (R7-05, M3) a state inferred from a state: a condition on a model's status, phase, state, verdict, outcome or result
   // word, a switch over one, an includes() over state words, two model states compared, or a ternary on a model's mode

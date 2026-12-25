@@ -3,7 +3,6 @@
 // never re-derive it (facts.arch.test.ts). The lanes that consume a fact import it from this file.
 import { pendingOf, pendingAll, pendingSaid, waits, sending, type Pending } from './write.ts';
 import { registryRead as isRead } from './flows/states.ts';
-import { is } from './states.ts';
 import { read as readDraft, type DraftRec } from './draftStore.ts';
 // ── a count (RC12, round 9 M-S3) ── the one shape every count selector answers: the rows a surface draws with their
 // total (the server's when the list pages at the 10k-service scale), what one row is (unit) and whose rows they are

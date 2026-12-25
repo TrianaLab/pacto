@@ -383,6 +383,14 @@
       ]
     }
   },
+  "promotion.outcome": {
+    "verified": {
+      "tone": "ok",
+      "is": [
+        "verified"
+      ]
+    }
+  },
   "provisioning.phase": {
     "Creating": {
       "tone": "wait"
@@ -462,6 +470,17 @@
       "is": [
         "unknown"
       ]
+    }
+  },
+  "scan.status": {
+    "": {
+      "tone": "warn"
+    },
+    "*": {
+      "tone": "warn"
+    },
+    "scanned": {
+      "tone": "ok"
     }
   },
   "security.status": {

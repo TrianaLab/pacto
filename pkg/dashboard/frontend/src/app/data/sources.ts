@@ -9,7 +9,6 @@ import { is } from './states.ts';
 // draws its held figures, clusters.listed and its parts, from these rows)
 export { clusterRows, type ClusterRow } from './api/sources.ts';
 import { clusterJoined } from './api/fleet.ts';
-import { is } from './states.ts';
 
 
 // sourcesDown: the source instances Pacto reads that did not answer, by name with what they read (each kind's words), so

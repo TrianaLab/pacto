@@ -106,7 +106,7 @@ export const gateLabel = (g: string) => { const w = gateWords(g); return w[0].to
 // (the platform's, added by the services, after release) is the server's (SegmentGate.group, pkg/facts GateGroups) and so
 // are their counts (ladder.checks*, step.checks*); data/api/delivery.ts byGroup only reads the served group.
 // R6-02 (RC03): a gate the reader's draft of the platform map adds (edGraph marks it 'draft, not published yet') is
-// proposed, never live: it is listed apart, named, and never counted as a gate on the way in until it is published
+// proposed, never live: it is listed apart and named and never counted as a gate on the way in until it is published
 export const PROPOSED_STATE = 'draft, not published yet';
 // a step's served check counts in words: '6 platform gates + 1 added by services', with the proposed gates of the reader's
 // own draft named (a draft is this browser's, never counted): p and v are the served platform and services facts

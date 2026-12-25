@@ -31,8 +31,9 @@ var (
 	// factHistory and factStepsRead are the Stage history and step evaluation reads a live fact makes (a test fails them).
 	factHistory   = (*Server).deliveryHistory
 	factStepsRead = (*Server).deliverySteps
-	// factInbox is the inbox read the waiting changes make (a test fails it).
-	factInbox = (*Server).deliveryInbox
+	// factInbox and factDrafts are the inbox and drafts reads the waiting changes make (a test pages or fails them).
+	factInbox  = (*Server).deliveryInbox
+	factDrafts = (*Server).blockDrafts
 )
 
 // factsLive is what GET /api/facts reads beyond the snapshot, for the
@@ -533,7 +534,7 @@ func (s *Server) factWaiting(ctx context.Context, stages []facts.Stage) ([]facts
 	if me := s.authState(ctx).User; me != "" && s.opts.Drafts != nil {
 		in := &blockDraftsInput{PageSize: min(500, factsPage)}
 		for {
-			page, err := s.blockDrafts(ctx, s.opts.Drafts, in)
+			page, err := factDrafts(s, ctx, s.opts.Drafts, in)
 			if err != nil {
 				return nil, err
 			}

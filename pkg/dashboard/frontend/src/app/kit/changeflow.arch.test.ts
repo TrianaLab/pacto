@@ -51,10 +51,14 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
     expect(Object.keys(TO_MOVE).filter((r) => !hits.includes(r) || src(r).includes('<ChangeFlow'))).toEqual([]);
   });
   // one Review and publish: a view that renders ChangeFlow never draws a publish button of its own beside it
-  // FROM: a publish ChangeFlow's own button runs for a second thing chosen inside the same review (From.publish)
-  const FROM: Record<string, string> = { 'views/arrives/ServiceBuilder.svelte': 'builder: the running preview, ChangeFlow\'s What to publish' };
+  // a publish ChangeFlow's own button runs for a second thing chosen inside the same review: the function holding the
+  // view's publishSigned is handed to ChangeFlow as a From's publish (publish: fn), so ChangeFlow's button runs it
+  const viaFrom = (t: string) => [...t.matchAll(/publishSigned\(/g)].every((m) => {
+    const fn = [...t.slice(0, m.index).matchAll(/function\s+(\w+)\s*\(/g)].at(-1)?.[1];
+    return !!fn && new RegExp(`\\bpublish:\\s*${fn}\\b`).test(t);
+  });
   it('a view that renders ChangeFlow publishes only through it (one drawer, one verb set)', () => {
-    const own = hits.filter((r) => !(r in FROM) && src(r).includes('<ChangeFlow') && /\bflow\.publish\(|data-cfpublish|publishSigned\(/.test(src(r).replace(/\/\/.*$/gm, '')));
+    const own = hits.filter((r) => { const t = src(r).replace(/\/\/.*$/gm, ''); return t.includes('<ChangeFlow') && (/\bflow\.publish\(|data-cfpublish/.test(t) || (/publishSigned\(/.test(t) && !viaFrom(t))); });
     expect(own, 'the publish button is ChangeFlow\'s (data-cf-publish), never the page\'s').toEqual([]);
   });
   // a fresh sign-in signs every publish: the flow asks it (blockFlow publish), and a direct write of a publishing operation

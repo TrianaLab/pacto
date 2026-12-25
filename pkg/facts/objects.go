@@ -492,9 +492,13 @@ func stepGates(in Input, s Scope) ([]string, bool, error) {
 	}
 	for _, l := range pm.Ladders {
 		if l.Name == lad {
-			rows := make([]string, len(l.Gates[step]))
+			gs := make([]LadderGate, len(l.Gates[step]))
 			for i, b := range l.Gates[step] {
-				rows[i] = ladderGateRow(LadderGate{Type: b, Block: b, Platform: true, State: "unknown"})
+				gs[i] = LadderGate{Type: b, Block: b, Platform: true, State: "unknown"}
+			}
+			rows := make([]string, len(gs))
+			for i, grp := range GateGroups(gs) {
+				rows[i] = ladderGateRow(gs[i], grp)
 			}
 			return rows, true, nil
 		}
