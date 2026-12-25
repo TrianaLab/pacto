@@ -304,6 +304,15 @@ func TestDemoCreatedServiceLandsInItsTeamsDomain(t *testing.T) {
 	}
 }
 
+// releaseDemoAsked is releaseDemo with prod of payments-webhooks asking a
+// person to approve every promote.
+func releaseDemoAsked(t *testing.T) (http.Handler, *storyWorld) {
+	t.Helper()
+	h, w := releaseDemo(t, delivery.LevelAutonomous)
+	w.delivery.stage(story.Prod, "payments-webhooks").Spec.Approval.Always = true
+	return h, w
+}
+
 // releaseDemo is reachDemo with the organization's Stages, alice signed in
 // to the promoter, and prod of payments-webhooks at level (its test Stage
 // takes everything on its own).
@@ -386,13 +395,12 @@ func takesOf(d *demoDelivery, svc string) map[string]string {
 }
 
 // TestDemoPublishWaitsForAPersonWhereAsked (cold test 3 B2): on a Stage
-// whose level has a person propose each promote, the published version waits
-// there with the question giving the promoter's own reason
-// (delivery.AutoPromoteHold, the Stage's "why not yet"), asked of the service's team; one approval
-// delivers it.
+// that asks a person to approve every promote, the promoter raises the
+// published version's promote and its plan (delivery.PlanFor) holds it, asked
+// of the service's team; one approval delivers it.
 func TestDemoPublishWaitsForAPersonWhereAsked(t *testing.T) {
 	const svc = "payments-webhooks"
-	h, w := releaseDemo(t, delivery.LevelAdvise)
+	h, w := releaseDemoAsked(t)
 	d := w.delivery
 	if got := takesOf(d, svc); got[story.Test] != "own" || got[story.Prod] != "person" {
 		t.Fatalf("the Stages report %v, want own in test and person in prod, as the promoter acts below", got)
@@ -402,7 +410,7 @@ func TestDemoPublishWaitsForAPersonWhereAsked(t *testing.T) {
 		t.Errorf("test runs %s, want the published %s", got, v)
 	}
 	held := heldFor(d, story.Prod, svc)
-	if len(held) != 1 || !strings.Contains(held[0].Status.Question, v) || !strings.Contains(held[0].Status.Question, delivery.AutoPromoteHold(d.stage(story.Prod, svc).Spec, delivery.StageStatus{Level: delivery.LevelAdvise, Candidate: "x"})) ||
+	if len(held) != 1 || held[0].Spec.Params.To != d.stage(story.Test, svc).Status.Pointer ||
 		held[0].Status.Plan == nil || !slices.Equal(held[0].Status.Plan.Floor.Owners, []string{"payments"}) {
 		t.Fatalf("prod holds %+v, want one promote of %s asked of payments", held, v)
 	}
@@ -443,14 +451,14 @@ func TestDemoApprovalSurvivesTheReplay(t *testing.T) {
 	const svc = "payments-webhooks"
 	var queued []func()
 	run := func(replay bool) (string, string) {
-		h, w := releaseDemo(t, delivery.LevelAdvise)
+		h, w := releaseDemoAsked(t)
 		d := w.delivery
 		d.later = func(f func()) { queued = append(queued, f) } // the tab: each step waits for its timer
 		d.Replaying(replay)
 		v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
 		d.Replaying(false)
 		for _, o := range heldFor(d, story.Prod, svc) {
-			if strings.Contains(o.Status.Question, v) { // the published version's, never the older one seeded there
+			if o.Spec.Params.To == d.stage(story.Test, svc).Status.Pointer && runs(t, d, story.Test, svc) == v { // the published version's
 				return v, o.Metadata.Name
 			}
 		}
@@ -487,7 +495,7 @@ func readyEnvs(w *storyWorld, svc string) []string {
 // runs it, prod once a person delivered it to prod.
 func TestDemoRequestReadyFollowsDelivery(t *testing.T) {
 	const svc = "payments-webhooks"
-	h, w := releaseDemo(t, delivery.LevelAdvise)
+	h, w := releaseDemoAsked(t)
 	d := w.delivery
 	var queued []func()
 	d.later = func(f func()) { queued = append(queued, f) }
@@ -508,7 +516,7 @@ func TestDemoRequestReadyFollowsDelivery(t *testing.T) {
 	}
 	var held string
 	for _, o := range heldFor(d, story.Prod, svc) {
-		if strings.Contains(o.Status.Question, v) {
+		if o.Spec.Params.To == d.stage(story.Test, svc).Status.Pointer {
 			held = o.Metadata.Name
 		}
 	}
