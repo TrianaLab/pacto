@@ -36,14 +36,11 @@ func init() {
 	// the breaks accepted on the bundle: unknown when no source read its acceptance records
 	defs["contract.acceptedBreaks"] = Def{Unit: "break", Scopes: obj, rows: func(in Input, s Scope) ([]string, *float64, bool, error) {
 		d, err := detailOf(in.Q, fleet.KindRevision, s.Object)
-		if err != nil || d.Revision == nil || d.Revision.Provenance.Bundle == nil || d.Revision.Provenance.Bundle.Acceptances == nil {
+		if err != nil {
 			return nil, nil, false, err
 		}
-		var rows []string
-		for _, a := range d.Revision.Provenance.Bundle.Acceptances.Breaks {
-			rows = append(rows, string(a.Provider)+"@"+a.Version)
-		}
-		return rows, nil, true, nil
+		rows, known := acceptedBreaks(d.Revision)
+		return rows, nil, known, nil
 	}}
 	// the lines of the revision's pacto.yaml, as its Source section pages them: unknown when Pacto holds no source text
 	defs["contract.lines"] = Def{Unit: "line", Scopes: obj, rows: func(in Input, s Scope) ([]string, *float64, bool, error) {
@@ -58,38 +55,14 @@ func init() {
 		return lines, nil, true, nil
 	}}
 	// one running target (object: its target key)
-	add("target.findings", "finding", "", targetRows(func(d *fleet.TargetDetailData) []string { return findingRows(d.Findings.Items, "") }))
-	add("target.errors", "error", "", targetRows(func(d *fleet.TargetDetailData) []string { return findingRows(d.Findings.Items, "error") }))
-	add("target.warnings", "warning", "", targetRows(func(d *fleet.TargetDetailData) []string { return findingRows(d.Findings.Items, "warning") }))
-	add("target.findingKinds", "kind", "", targetRows(func(d *fleet.TargetDetailData) []string {
-		var rows []string
-		for _, f := range d.Findings.Items {
-			if !slices.Contains(rows, f.Code) {
-				rows = append(rows, f.Code)
-			}
-		}
-		return rows
-	}))
+	for k, p := range targetParts {
+		add("target."+k, p.unit, p.many, targetRows(p.rows))
+	}
 	// one finding code's findings on the target (object: <target key>|<code>)
 	defs["target.findingsCode"] = Def{Unit: "finding", Scopes: obj, rows: count(func(q *fleet.Query, s Scope) ([]string, error) {
 		key, code, _ := strings.Cut(s.Object, "|")
-		return targetRows(func(d *fleet.TargetDetailData) []string {
-			var rows []string
-			for _, f := range d.Findings.Items {
-				if f.Code == code {
-					rows = append(rows, string(f.Severity)+" "+f.Code+" "+f.Message)
-				}
-			}
-			return rows
-		})(q, Scope{Object: key})
+		return targetRows(func(d *fleet.TargetDetailData) []string { return findingsOfCode(d, code) })(q, Scope{Object: key})
 	})}
-	add("target.limitations", "limitation", "", targetRows(func(d *fleet.TargetDetailData) []string {
-		rows := make([]string, len(d.Limitations.Items))
-		for i, l := range d.Limitations.Items {
-			rows[i] = l.Code + " " + l.Message
-		}
-		return rows
-	}))
 	// one service page (object: its name; targetsOn: <name>@<cluster>)
 	for k, p := range serviceParts {
 		add("service."+k, p.unit, p.many, serviceRows(p.rows))
@@ -103,30 +76,13 @@ func init() {
 	add("history.groupUnknown", "revision", "", historyGroupRows(fleet.HistoryUnknown, fleet.HistoryPotential))
 	add("history.groupRevisions", "revision", "", historyGroupRows())
 	// one advisory (object: its id): the services it affects, one row each in the answer's order
-	add("cve.affected", "service", "", cveRows(func(it fleet.AffectedItem) bool { return openStatus(it) }))
-	add("cve.running", "service", "", cveRows(func(it fleet.AffectedItem) bool { return openStatus(it) && len(it.RunsIn) > 0 }))
-	// running anywhere but production (every running one when no target names its environment): the bar's middle segment
-	add("cve.runningElsewhere", "service", "", cveRows(func(it fleet.AffectedItem) bool {
-		if !openStatus(it) || len(it.RunsIn) == 0 {
-			return false
-		}
-		return !slices.ContainsFunc(it.RunsIn, func(r fleet.AffectedTarget) bool { return strings.Contains(strings.ToLower(r.Environment), "prod") })
-	}))
-	add("cve.idle", "service", "", cveRows(func(it fleet.AffectedItem) bool { return openStatus(it) && len(it.RunsIn) == 0 }))
-	add("cve.vex", "service", "", cveRows(func(it fleet.AffectedItem) bool { return it.Status == "notAffected" }))
+	for k, keep := range cveParts {
+		add("cve."+k, "service", "", cveRows(keep))
+	}
 	// the owners of the affected services, each once (whom Notify the owners reaches)
 	defs["cve.owners"] = Def{Unit: "owner", Scopes: obj, rows: count(func(q *fleet.Query, s Scope) ([]string, error) {
 		a, err := affected(q, s.Object)
-		if err != nil {
-			return nil, err
-		}
-		var rows []string
-		for _, it := range perService(a.Items) {
-			if openStatus(it) && it.Owner != "" && !slices.Contains(rows, it.Owner) {
-				rows = append(rows, it.Owner)
-			}
-		}
-		return rows, nil
+		return ownersOf(a.Items), err
 	})}
 	defs["cve.production"] = Def{Unit: "service", Scopes: obj, rows: cveProduction}
 	defs["cve.unknown"] = Def{Unit: "revision", Scopes: obj, rows: count(cveUnknown)}
@@ -148,29 +104,24 @@ func init() {
 	// one offering (object: its key): the environments its resources run in (a named environment reporting them available
 	// or degraded), the rows that make that answer partial (no environment named, unknown, partial or hidden targets) and
 	// the places Pacto cannot tie to an environment
-	add("offering.runsIn", "environment", "", offeringAvail(func(e fleet.EnvironmentAvailability) bool {
-		return e.Environment != "" && (e.State == fleet.AvailabilityAvailable || e.State == fleet.AvailabilityDegraded)
-	}))
-	add("offering.uncertain", "environment", "", offeringAvail(func(e fleet.EnvironmentAvailability) bool {
-		return e.Environment == "" || e.State == fleet.AvailabilityUnknown || e.Partial || e.TargetsHidden
-	}))
-	add("offering.unplaced", "place", "", offeringAvail(func(e fleet.EnvironmentAvailability) bool { return e.Environment == "" }))
+	for k, keep := range offeringParts {
+		unit := "environment"
+		if k == "unplaced" {
+			unit = "place"
+		}
+		add("offering."+k, unit, "", offeringAvail(keep))
+	}
 	// the business domains one team's services are in, most services first (object: its owner key, team:<name>): the
 	// domain a new service of the team starts in is the first
 	add("team.domains", "domain", "", func(q *fleet.Query, s Scope) ([]string, error) {
 		svcs, err := inScope(q, Scope{Team: s.Object}, "")
-		if err != nil {
-			return nil, err
-		}
 		n, snap := map[string]int{}, q.SnapshotForSerialization()
 		for _, k := range svcs {
 			if sv := snap.Services[fleet.ServiceKey(k)]; sv != nil && sv.BusinessDomain != "" {
 				n[sv.BusinessDomain]++
 			}
 		}
-		rows := slices.Collect(maps.Keys(n))
-		slices.SortFunc(rows, func(a, b string) int { return cmp.Or(n[b]-n[a], strings.Compare(a, b)) })
-		return rows, nil
+		return byCount(n), err
 	})
 	// one data box (object: <service>/<configuration>[@<environment>]): its backups kept (the runs that succeeded) and the
 	// failures since its newest success, newest first (each row the run's reason): a later success supersedes them
@@ -214,13 +165,16 @@ type part[T any] struct {
 	rows       func(*T) []string
 }
 
+// entityDetail is the detail read a page fact makes (a test makes it fail).
+var entityDetail = (*fleet.Query).EntityDetail
+
 // detailOf is one entity's detail as its page reads it, memoized per snapshot.
 func detailOf(q *fleet.Query, kind fleet.EntityKind, key string) (*fleet.EntityDetail, error) {
 	type answer struct {
 		d   *fleet.EntityDetail
 		err error
 	}
-	a := q.Memo("detail\x00"+string(kind)+"\x00"+key, func() any { d, err := q.EntityDetail(kind, key); return answer{d, err} }).(answer)
+	a := q.Memo("detail\x00"+string(kind)+"\x00"+key, func() any { d, err := entityDetail(q, kind, key); return answer{d, err} }).(answer)
 	if a.err != nil {
 		return nil, &Error{"no " + string(kind) + " " + key + " in this view"}
 	}
@@ -415,19 +369,28 @@ func contractFieldRows(prov string) func(*fleet.Query, Scope) ([]string, error) 
 		if err != nil || d.Revision == nil {
 			return nil, err
 		}
-		r := d.Revision
-		if sd, err := detailOf(q, fleet.KindService, r.Service.Key); err == nil && sd.Service != nil && sd.Service.Fields != nil &&
-			sd.Service.CurrentRevision != nil && sd.Service.CurrentRevision.Key == s.Object {
-			var rows []string
-			for _, f := range sd.Service.Fields.Items {
-				if prov == "" || f.Provenance == prov {
-					rows = append(rows, f.Field)
-				}
-			}
-			return rows, nil
+		sd, _ := detailOf(q, fleet.KindService, d.Revision.Service.Key)
+		var svc *fleet.ServiceDetailData
+		if sd != nil {
+			svc = sd.Service
 		}
-		return contractFields(r, prov), nil
+		return fieldRows(svc, s.Object, d.Revision, prov), nil
 	}
+}
+
+// fieldRows is the provenance the service reports for its current revision when revKey is it and it reports one, else
+// the fields the revision's own pacto.yaml carries.
+func fieldRows(sd *fleet.ServiceDetailData, revKey string, r *fleet.RevisionDetailData, prov string) []string {
+	if sd == nil || sd.Fields == nil || sd.CurrentRevision == nil || sd.CurrentRevision.Key != revKey {
+		return contractFields(r, prov)
+	}
+	var rows []string
+	for _, f := range sd.Fields.Items {
+		if prov == "" || f.Provenance == prov {
+			rows = append(rows, f.Field)
+		}
+	}
+	return rows
 }
 
 // contractFields is where each field of the revision comes from: the provenance the service reports for its current
@@ -702,17 +665,19 @@ func openStatus(it fleet.AffectedItem) bool {
 func cveRows(keep func(fleet.AffectedItem) bool) func(*fleet.Query, Scope) ([]string, error) {
 	return func(q *fleet.Query, s Scope) ([]string, error) {
 		a, err := affected(q, s.Object)
-		if err != nil {
-			return nil, err
-		}
-		var rows []string
-		for _, it := range perService(a.Items) {
-			if keep(it) {
-				rows = append(rows, it.Service)
-			}
-		}
-		return rows, nil
+		return cvePick(a.Items, keep), err
 	}
+}
+
+// cvePick is the services, one row each in the answer's order, whose first judged revision keep holds for.
+func cvePick(items []fleet.AffectedItem, keep func(fleet.AffectedItem) bool) []string {
+	var rows []string
+	for _, it := range perService(items) {
+		if keep(it) {
+			rows = append(rows, it.Service)
+		}
+	}
+	return rows
 }
 
 // cveProduction is the affected services running in a production environment; unknown when no target of an affected
@@ -722,25 +687,11 @@ func cveProduction(in Input, s Scope) ([]string, *float64, bool, error) {
 	if err != nil {
 		return nil, nil, false, err
 	}
-	var rows []string
-	known := false
-	for _, it := range perService(a.Items) {
-		if !openStatus(it) {
-			continue
-		}
-		prod := false
-		for _, r := range it.RunsIn {
-			known = known || r.Environment != ""
-			prod = prod || strings.Contains(strings.ToLower(r.Environment), "prod")
-		}
-		if prod {
-			rows = append(rows, it.Service)
-		}
-	}
+	rows, known := productionOf(a.Items)
 	if !known {
-		return nil, nil, false, nil
+		rows = nil
 	}
-	return rows, nil, true, nil
+	return rows, nil, known, nil
 }
 
 // cveUnknown is the revisions Pacto cannot judge for the advisory (no SBOM or no fresh signed scan).
@@ -903,15 +854,125 @@ func boxAsked(envs bool) func(Input, Scope) ([]string, bool, error) {
 func offeringAvail(keep func(fleet.EnvironmentAvailability) bool) func(*fleet.Query, Scope) ([]string, error) {
 	return func(q *fleet.Query, s Scope) ([]string, error) {
 		d, err := detailOf(q, fleet.KindOffering, s.Object)
-		if err != nil || d.Offering == nil {
-			return nil, err
-		}
+		return availRows(d, keep), err
+	}
+}
+
+// acceptedBreaks is the breaks accepted on r's bundle; known false when no source read its acceptance records.
+func acceptedBreaks(r *fleet.RevisionDetailData) ([]string, bool) {
+	if r == nil || r.Provenance.Bundle == nil || r.Provenance.Bundle.Acceptances == nil {
+		return nil, false
+	}
+	rows := []string{}
+	for _, a := range r.Provenance.Bundle.Acceptances.Breaks {
+		rows = append(rows, string(a.Provider)+"@"+a.Version)
+	}
+	return rows, true
+}
+
+// targetParts are one running target's page figures.
+var targetParts = map[string]part[fleet.TargetDetailData]{
+	"findings": {"finding", "", func(d *fleet.TargetDetailData) []string { return findingRows(d.Findings.Items, "") }},
+	"errors":   {"error", "", func(d *fleet.TargetDetailData) []string { return findingRows(d.Findings.Items, "error") }},
+	"warnings": {"warning", "", func(d *fleet.TargetDetailData) []string { return findingRows(d.Findings.Items, "warning") }},
+	"findingKinds": {"kind", "", func(d *fleet.TargetDetailData) []string {
 		var rows []string
-		for i, e := range d.Offering.Availability.ByEnvironment {
-			if keep(e) {
-				rows = append(rows, cmp.Or(e.Environment, fmt.Sprintf("unnamed #%d", i+1)))
+		for _, f := range d.Findings.Items {
+			if !slices.Contains(rows, f.Code) {
+				rows = append(rows, f.Code)
 			}
 		}
-		return rows, nil
+		return rows
+	}},
+	"limitations": {"limitation", "", func(d *fleet.TargetDetailData) []string {
+		return names(d.Limitations.Items, func(l fleet.Limitation) string { return l.Code + " " + l.Message })
+	}},
+}
+
+// findingsOfCode is the target's findings of one code.
+func findingsOfCode(d *fleet.TargetDetailData, code string) []string {
+	var rows []string
+	for _, f := range d.Findings.Items {
+		if f.Code == code {
+			rows = append(rows, string(f.Severity)+" "+f.Code+" "+f.Message)
+		}
 	}
+	return rows
+}
+
+// cveParts are the advisory's service populations: affected (open), running, running anywhere but production (every
+// running one when no target names its environment), not running, and cleared by a VEX statement.
+var cveParts = map[string]func(fleet.AffectedItem) bool{
+	"affected": openStatus,
+	"running":  func(it fleet.AffectedItem) bool { return openStatus(it) && len(it.RunsIn) > 0 },
+	"runningElsewhere": func(it fleet.AffectedItem) bool {
+		return openStatus(it) && len(it.RunsIn) > 0 && !slices.ContainsFunc(it.RunsIn, func(r fleet.AffectedTarget) bool { return isProd(r.Environment) })
+	},
+	"idle": func(it fleet.AffectedItem) bool { return openStatus(it) && len(it.RunsIn) == 0 },
+	"vex":  func(it fleet.AffectedItem) bool { return it.Status == "notAffected" },
+}
+
+func isProd(env string) bool { return strings.Contains(strings.ToLower(env), "prod") }
+
+// ownersOf is the owners of the open affected services, each once.
+func ownersOf(items []fleet.AffectedItem) []string {
+	var rows []string
+	for _, it := range perService(items) {
+		if openStatus(it) && it.Owner != "" && !slices.Contains(rows, it.Owner) {
+			rows = append(rows, it.Owner)
+		}
+	}
+	return rows
+}
+
+// productionOf is the open affected services running in a production environment; known false when no target of an
+// affected revision names its environment.
+func productionOf(items []fleet.AffectedItem) ([]string, bool) {
+	var rows []string
+	known := false
+	for _, it := range perService(items) {
+		if !openStatus(it) {
+			continue
+		}
+		if slices.ContainsFunc(it.RunsIn, func(r fleet.AffectedTarget) bool { return r.Environment != "" }) {
+			known = true
+		}
+		if slices.ContainsFunc(it.RunsIn, func(r fleet.AffectedTarget) bool { return isProd(r.Environment) }) {
+			rows = append(rows, it.Service)
+		}
+	}
+	return rows, known
+}
+
+// offeringParts are where one offering runs: a named environment reporting its resources available or degraded, the
+// rows that make that answer partial and the places no environment names.
+var offeringParts = map[string]func(fleet.EnvironmentAvailability) bool{
+	"runsIn": func(e fleet.EnvironmentAvailability) bool {
+		return e.Environment != "" && (e.State == fleet.AvailabilityAvailable || e.State == fleet.AvailabilityDegraded)
+	},
+	"uncertain": func(e fleet.EnvironmentAvailability) bool {
+		return e.Environment == "" || e.State == fleet.AvailabilityUnknown || e.Partial || e.TargetsHidden
+	},
+	"unplaced": func(e fleet.EnvironmentAvailability) bool { return e.Environment == "" },
+}
+
+// availRows is the offering's environments keep holds for (an unnamed one by its place); none for no offering detail.
+func availRows(d *fleet.EntityDetail, keep func(fleet.EnvironmentAvailability) bool) []string {
+	if d == nil || d.Offering == nil {
+		return nil
+	}
+	var rows []string
+	for i, e := range d.Offering.Availability.ByEnvironment {
+		if keep(e) {
+			rows = append(rows, cmp.Or(e.Environment, fmt.Sprintf("unnamed #%d", i+1)))
+		}
+	}
+	return rows
+}
+
+// byCount is n's keys, the largest count first, then by name.
+func byCount(n map[string]int) []string {
+	rows := slices.Collect(maps.Keys(n))
+	slices.SortFunc(rows, func(a, b string) int { return cmp.Or(n[b]-n[a], strings.Compare(a, b)) })
+	return rows
 }

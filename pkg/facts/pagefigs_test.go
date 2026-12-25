@@ -117,7 +117,7 @@ func TestPageFigures(t *testing.T) {
 	if f := get("contract.lines", "nope@1"); f.Known {
 		t.Errorf("contract.lines of no revision is known: %+v", f)
 	}
-	if f := get("databox.backupsKept", "svc/db"); f.Known {
+	if f := get("databox.backupsKept", "svc/unread"); f.Known {
 		t.Errorf("databox.backupsKept with no reader is known: %+v", f)
 	}
 }

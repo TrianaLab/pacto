@@ -27,6 +27,9 @@ var factsPage = 1000
 var (
 	factAudit        = (*Server).getAudit
 	factEnvironments = (*Server).deliveryEnvironments
+	// factHistory and factStepsRead are the Stage history and step evaluation reads a live fact makes (a test fails them).
+	factHistory   = (*Server).deliveryHistory
+	factStepsRead = (*Server).deliverySteps
 )
 
 // factsLive is what GET /api/facts reads beyond the snapshot, for the
@@ -57,7 +60,7 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		l.Ladders = sync.OnceValues(func() ([]facts.LadderStep, error) { return s.factLadders(ctx) })
 		// one Stage's changes, read by the route the Stage page reads (GET /api/delivery/history)
 		l.History = func(namespace, stage, cluster string) ([]facts.Change, error) {
-			out, err := s.deliveryHistory(ctx, &historyInput{Namespace: namespace, Stage: stage, Cluster: cluster})
+			out, err := factHistory(s, ctx, &historyInput{Namespace: namespace, Stage: stage, Cluster: cluster})
 			if err != nil {
 				return nil, err
 			}
@@ -150,7 +153,7 @@ func (s *Server) factCaller(ctx context.Context) *facts.Caller {
 
 // factSteps is one service's steps as GET /api/delivery/steps evaluates them.
 func (s *Server) factSteps(ctx context.Context, service string) ([]facts.StepEval, error) {
-	out, err := s.deliverySteps(ctx, &stepsInput{Service: service})
+	out, err := factStepsRead(s, ctx, &stepsInput{Service: service})
 	if err != nil {
 		return nil, err
 	}
