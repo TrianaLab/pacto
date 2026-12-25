@@ -6184,13 +6184,8 @@ export interface components {
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             /** @description With service, on a hub with approved members: per environment of the service (its Stages' in promotion order, then those a member takes requests for), the members a promote there is placed on, where that placement came from and the newest request a person signed for each member with what the member answered; only environments placed on a member. Absent on a hub with no members */
             members?: components["schemas"]["Delivery.MemberPlan"][] | null;
-            /** @description The version changes that have not concluded on those services' Stages, over every page: held ones first, then by environment and service, at most 200 */
+            /** @description The version changes that have not concluded on those services' Stages, over every page: held ones first, then by environment and service, at most 200 (the facts delivery.moving and delivery.envChanges count them all) */
             moving: components["schemas"]["MovingChange"][] | null;
-            /**
-             * Format: int64
-             * @description How many changes have not concluded, of which moving lists at most 200
-             */
-            movingTotal: number;
             /** @description Without service: Pacto's own services, the Stages in the namespace Pacto itself runs in on this cluster, which the board, the counts and the ladders leave out; absent when this host does not know that namespace or no Stage you can read is there */
             pacto?: components["schemas"]["PactoSelf"];
             /** @description Which services this page holds; offset and limit count services */

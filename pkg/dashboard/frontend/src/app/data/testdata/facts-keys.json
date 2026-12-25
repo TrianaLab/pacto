@@ -61,6 +61,7 @@
  "databox.failedSinceSuccess",
  "delivery.candidates",
  "delivery.envChanges",
+ "delivery.moving",
  "delivery.stages",
  "delivery.targets",
  "delivery.temporary",

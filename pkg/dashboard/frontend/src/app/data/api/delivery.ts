@@ -86,7 +86,7 @@ export type DlvModel = {
   proposed: { name: string; source: string }[];
   // while no platform map is published: the platform map the installation settings' ladder seeds, the first one to publish
   seed: Record<string, unknown> | null;
-  movingTotal: number; needs: NeedsYou[];
+  needs: NeedsYou[];
   // what the person asked for that somebody else decides (who asked never decides it): Waiting lists it
   asked: AskedRow[]; pacto: { namespace: string; hub: string; stages: { service: string; environment: string; version: string; verified: boolean }[] } | null;
   hidden: number; unreadable: string[];
@@ -433,7 +433,7 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?
     gateHolds: gateHoldsOf(env),
     proposed: inbox?.ladder && !inbox.ladder.unread ? (inbox.ladder.proposal ?? []).map((r) => ({ name: r.name, source: r.source })) : [],
     seed: env.ladderSeed ?? null,
-    toks: [...withAsk(toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), inbox?.held ?? [], ladders), ...heldToks(inbox?.errored ?? [], rungs, ladders, env.environments ?? [], proposals), ...holdToks(more.held ?? [], rungs, ladders, env.environments ?? [], proposals, new Set((inbox?.errored ?? []).map((h) => `${h.namespace}/${h.stage}`))), ...blockedToks(more.blocked ?? [], rungs, ladders, env.environments ?? [], proposals)], movingTotal: env.movingTotal ?? 0, needs,
+    toks: [...withAsk(toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), inbox?.held ?? [], ladders), ...heldToks(inbox?.errored ?? [], rungs, ladders, env.environments ?? [], proposals), ...holdToks(more.held ?? [], rungs, ladders, env.environments ?? [], proposals, new Set((inbox?.errored ?? []).map((h) => `${h.namespace}/${h.stage}`))), ...blockedToks(more.blocked ?? [], rungs, ladders, env.environments ?? [], proposals)], needs,
     pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, hub: env.pacto.hub ?? '', stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
     hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [], asked: askedOf(inbox?.asked ?? []),
     counts: fl ? { moving: fl.moving, atGate: fl.atGate, held: fl.held, needYou: fl.needYou } : null, decl: more.decl ?? '',

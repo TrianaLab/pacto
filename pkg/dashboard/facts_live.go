@@ -30,6 +30,8 @@ var (
 	// factHistory and factStepsRead are the Stage history and step evaluation reads a live fact makes (a test fails them).
 	factHistory   = (*Server).deliveryHistory
 	factStepsRead = (*Server).deliverySteps
+	// factInbox is the inbox read the waiting changes make (a test fails it).
+	factInbox = (*Server).deliveryInbox
 )
 
 // factsLive is what GET /api/facts reads beyond the snapshot, for the
@@ -54,6 +56,13 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		l.Stages = func() ([]facts.Stage, error) { d, err := read(); return d.stages, err }
 		l.Decisions = func() ([]facts.Decision, error) { d, err := read(); return d.decisions, err }
 		l.Moving = func() ([]facts.Decision, error) { d, err := read(); return d.moving, err }
+		l.Waiting = sync.OnceValues(func() ([]facts.Waiting, error) {
+			d, err := read()
+			if err != nil {
+				return nil, err
+			}
+			return s.factWaiting(ctx, d.stages)
+		})
 		l.Approvals = func() ([]facts.Approval, error) { d, err := read(); return d.approvals, err }
 		l.Offers = func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) }
 		l.Steps = s.factSteps(ctx)
@@ -227,7 +236,7 @@ func (s *Server) factDelivery(ctx context.Context) (deliveryFacts, error) {
 	}
 	byStage := delivery.StagesByName(stages)
 	for _, m := range allMovingChanges(ops, byStage, nil, nil) {
-		out.moving = append(out.moving, facts.Decision{Namespace: m.Namespace, Name: m.Name, Service: m.Service, Environment: m.Environment, Type: m.Type})
+		out.moving = append(out.moving, facts.Decision{Namespace: m.Namespace, Name: m.Name, Service: m.Service, Environment: m.Environment, Type: m.Type, State: m.State})
 	}
 	for _, o := range ops {
 		st := byStage[delivery.StageKey(o.Metadata, o.Spec.Stage)]
@@ -245,6 +254,60 @@ func (s *Server) factDelivery(ctx context.Context) (deliveryFacts, error) {
 			d.Version = p.ToVersion
 		}
 		out.decisions = append(out.decisions, d)
+	}
+	return out, nil
+}
+
+// factWaiting is every change Delivery Now's Waiting lists, each keyed as
+// the map's chip is, read by the routes the page reads: the inbox's errored
+// changes and what the caller asked for (GET /api/delivery/inbox), every Stage
+// whose condition holds its step and no errored change already stands for
+// (GET /api/delivery/steps?held=true) and every prod Stage whose plan refuses
+// its newest candidate (?blocked=true). stages place an inbox item in its
+// environment.
+func (s *Server) factWaiting(ctx context.Context, stages []facts.Stage) ([]facts.Waiting, error) {
+	envOf := map[string]string{}
+	for _, st := range stages {
+		envOf[st.Cluster+"/"+st.Namespace+"/"+st.Name] = st.Environment
+	}
+	var out []facts.Waiting
+	item := func(it InboxItem) facts.Waiting {
+		return facts.Waiting{Key: it.Namespace + "/" + it.Name, Service: cmp.Or(it.Service, it.Stage), Environment: envOf[it.Cluster+"/"+it.Namespace+"/"+it.Stage]}
+	}
+	taken := map[string]bool{}
+	in := &inboxInput{Limit: min(200, factsPage)} // the most one page holds
+	for first := true; ; first = false {
+		page, err := factInbox(s, ctx, in)
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range page.Body.Errored {
+			out, taken[it.Namespace+"/"+it.Stage] = append(out, item(it)), true
+		}
+		if first {
+			for _, it := range page.Body.Asked {
+				out = append(out, item(it))
+			}
+		}
+		if page.Body.ErroredPage.NextOffset == nil {
+			break
+		}
+		in.Errored = *page.Body.ErroredPage.NextOffset
+	}
+	for _, q := range []*stepsInput{{Held: true}, {Blocked: true}} {
+		steps, err := factStepsRead(s, ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		for _, ev := range steps.Body.Steps {
+			at := ev.Namespace + "/" + ev.Stage
+			switch {
+			case q.Held && !taken[at]:
+				out = append(out, facts.Waiting{Key: ev.Condition + ":" + at, Service: ev.Service, Environment: ev.Environment})
+			case q.Blocked:
+				out = append(out, facts.Waiting{Key: "blocked:" + at, Service: ev.Service, Environment: ev.Environment})
+			}
+		}
 	}
 	return out, nil
 }
