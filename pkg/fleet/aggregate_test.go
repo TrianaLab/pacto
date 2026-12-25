@@ -521,3 +521,17 @@ func TestServiceSummaryReadiness(t *testing.T) {
 		t.Errorf("readiness = %+v, want %+v", sum.Readiness, want)
 	}
 }
+
+// TestServiceSeveritiesCountsEachServiceAtItsWorst: a service with an error
+// and a warning counts once, as an error; info counts for neither.
+func TestServiceSeveritiesCountsEachServiceAtItsWorst(t *testing.T) {
+	q := &Query{snap: &FleetSnapshot{Services: map[ServiceKey]*ServiceRecord{}}}
+	got := q.serviceSeverities([]AttentionItem{
+		{Service: "b", Severity: severityWarning}, {Service: "b", Severity: severityError},
+		{Service: "a", Severity: severityError}, {Service: "c", Severity: severityWarning},
+		{Service: "d", Severity: severityInfo}, {Severity: severityError},
+	})
+	if got.Errors != 2 || got.Warnings != 1 || !slices.Equal(got.Erring, []string{"a", "b"}) {
+		t.Fatalf("got %+v", got)
+	}
+}

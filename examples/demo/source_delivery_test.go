@@ -39,6 +39,7 @@ func demoServerWith(t *testing.T, with func(*dashboard.Options)) (*demoDelivery,
 	if with != nil {
 		with(&opts)
 	}
+	d.wireRuns(&opts)
 	return d, demoHandler(opts)
 }
 

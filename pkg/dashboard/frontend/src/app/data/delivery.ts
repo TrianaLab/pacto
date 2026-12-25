@@ -5,9 +5,12 @@
 // goes through readOnce, the cached ask, so a dialog and the page behind it read one answer.
 import { ask } from './core.ts';
 // the ladders, the changes moving on them, today's work, the newest versions and the refusals
-export { DLV_PART, PUB_PER, decisionChecklist, historyOf, holdWhy, lastModel, outcomeTone, pactoLine, pullRef, readCaller, readModel, readPublished, readRefusals, readToday, rejectNotes, runWord, stageExists, takeFocus, toYaml } from './api/delivery.ts';
+export { DLV_PART, PUB_PER, historyOf, lastModel, outcomeTone, pactoLine, pullRef, readCaller, readModel, readPublished, readRefusals, readToday, rejectNotes, runWord, stageExists, takeFocus, toYaml } from './api/delivery.ts';
 export type { DecisionM, DeliveryPublished, DlvModel, Gate, Rung, Tok, Target, Ladder, Temp, StageM, NeedsYou, ClusterLabels } from './api/delivery.ts';
 export { readDecision, readStage } from './api/decision.ts';
+// the path to production as the server evaluates it, once per step and candidate (RC10)
+export { readSteps, readStepOf, stepInto, checksOf, stepCount, stepSaid, stepKey, stepOfStage, stepHoldSaid, stepHeld } from './api/steps.ts';
+export type { StepEvaluation } from './api/steps.ts';
 // the platform map and its editor (the one draft of the map a person edits before Review and publish)
 export { blockFor, edAddEnvFrom, edDeleteEnv, edDeleteLadder, edDiff, edDropGate, edGraph, edLadderPath, edLadderRule, edLimit, edLoad, edMaxLifetime, edPlace, edRenameEnv, edRenameLadder, edRetireEnv, edRetireLadder, edRunsOn, edSave, edTryPath, edUnplace, gateEdit, gateLift, limitOf, limitWords, plcName, readClusterLabels, readClusterNames, readEnvOfferings, readMap, selMatch, selOf, slugName } from './api/arrives.ts';
 export type { EdDraft, EdErr, EdRule, EditRule, LimKey, PlatformMap } from './api/arrives.ts';
@@ -15,7 +18,7 @@ export { NEW_RULE, approversOf, checkKinds, edCheck, edInsertStep, effectiveOf, 
 export { ageWords, vulnRuleWords } from './api/vulns.ts';
 // the Audit log's page of one object, the Stage operations and what each says
 export { AUD_PER, STAGE_OPS_SAID, auditQuery, readAuditPage } from './api/ops.ts';
-export { DAY2, ON_BOX, opApplies, stageOps, stageRelease, type StageState } from './stageOps.ts';
+export { DAY2, ON_BOX, opApplies, stageOps, stageRelease, stageStateOf, type StageState } from './stageOps.ts';
 // the object a page names, its detail, its drawing, and the fleet's teams, environments and clusters
 export { detail, loadIso, resolve } from './api/entity.ts';
 export { readClusters, readEnvironments, readTeams } from './api/fleet.ts';
@@ -58,10 +61,6 @@ export const runProblem = (r: { phase?: string }) => r.phase === 'Problem';
 // a data box's run Pacto has no provider report of yet, and one whose service arrives there later
 export const runUnreported = (r: { phase?: string }) => r.phase === 'unreported';
 export const runArrives = (r: { phase?: string }) => r.phase === 'arrives';
-// a plan's verdicts: one a person must answer (Unknown with a cited rule holds the operation), and the failing ones
-type Verdicts = { verdicts?: readonly { result?: string; citation?: { code?: string } | null }[] | null } | null | undefined;
-export const planHeld = (p: Verdicts) => (p?.verdicts ?? []).some((v) => v.result === 'Unknown' && !!v.citation?.code);
-export const planFailed = <V extends { result?: string }>(p: { verdicts?: readonly V[] | null } | null | undefined): V[] => (p?.verdicts ?? []).filter((v) => v.result === 'Fail');
 // the changes waiting at the gate of step a → b on ladder lid (k: b's index): a change of a ladder that does not take the
 // step counts on the first ladder (own[0]) that does; waitingOnStep is every change waiting there, whatever its ladder
 export const waitingAt = (toks: readonly { k?: number; at?: string; from?: string | null; lad?: string | null }[], k: number | undefined, own: readonly { id: string }[], lid: string, a: string) =>

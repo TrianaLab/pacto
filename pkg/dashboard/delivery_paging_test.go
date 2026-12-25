@@ -108,10 +108,10 @@ func TestDeliveryEnvironmentsPage(t *testing.T) {
 	rows := envs["environments"].([]any)
 	expect(t, len(rows) == 1 && page(rows[0])["service"] == "orphan", "only the page's Stages: %v", rows)
 	expect(t, strings.Join(toStrings(envs["environmentNames"]), ",") == "books,other,prod", "every column on every page, by name when no Stage declares an upstream: %v", envs["environmentNames"])
-	expect(t, needs(envs) == "0 3 1", "the counts are over every page: %v", envs["counts"])
+	expect(t, needs(envs) == "0 3 0", "the counts are over every page, one state per Stage (a frozen Stage with a held change counts frozen, as byEnvironment does): %v", envs["counts"])
 	f.stages[1].Status.Pointer = dNext // ledger runs the digest that failed there
 	_, envs = call(t, http.MethodGet, base+"/api/delivery/environments?limit=1", nil)
-	expect(t, needs(envs) == "1 3 1", "a Stage running a failed digest counts as failed: %v", envs["counts"])
+	expect(t, needs(envs) == "1 2 0", "a Stage running a failed digest counts as failed, and only failed: %v", envs["counts"])
 	f.stages[1].Status.Pointer = ""
 	_, envs = call(t, http.MethodGet, base+"/api/delivery/environments?q=LED", nil)
 	expect(t, len(envs["environments"].([]any)) == 1 && strings.Join(toStrings(envs["environmentNames"]), ",") == "books", "q filters services: %v", envs)
@@ -139,7 +139,7 @@ func TestDeliveryEnvironmentsPage(t *testing.T) {
 // Every other long delivery list pages on the server, keeps the newest change
 // first and filters with q.
 func TestDeliveryListsPage(t *testing.T) {
-	f := sampleCluster("acme:team-checkout")
+	f := thawed(sampleCluster("acme:team-checkout"))
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	_, pub := call(t, http.MethodGet, base+"/api/delivery/published?limit=2", nil)
 	expect(t, len(pub["services"].([]any)) == 2 && page(pub["page"])["total"] == float64(3), "published services are paged: %v", pub["page"])
@@ -177,7 +177,7 @@ func TestDeliveryHistoryPages(t *testing.T) {
 	expect(t, page(hs[0])["problems"] == nil && page(hs[0])["unreadable"] == nil &&
 		page(hs[0])["problemCount"] == float64(2) && page(hs[0])["unreadableCount"] == float64(1), "summary counts only: %v", hs[0])
 	expect(t, len(hs) == 2 && page(h["page"])["total"] == float64(3) && page(hs[0])["namespace"] == "books", "Stages in order, paged: %v", h["page"])
-	expect(t, fmt.Sprint(h["counts"]) == "map[frozen:3 waiting:1]", "the counts are over every page: %v", h["counts"])
+	expect(t, fmt.Sprint(h["counts"]) == "map[frozen:3 waiting:0]", "the counts are over every page: %v", h["counts"])
 	_, h = call(t, http.MethodGet, base+"/api/delivery/history?q=PAY", nil)
 	expect(t, page(h["page"])["total"] == float64(1), "q filters Stages: %v", h["page"])
 	first := page(hs[1])
@@ -220,7 +220,7 @@ func TestDeliveryHistoryPagesByChange(t *testing.T) {
 	expect(t, page(h["page"])["total"] == float64(15) && len(got) == 4, "a page holds as many changes as its range: %v %v", h["page"], got)
 	slices.Sort(got) // each history holds its own changes; the page as a whole is the newest four
 	expect(t, fmt.Sprint(got) == "[op-3 op-4 op-4 op-4]", "newest first across the Stages: %v", got)
-	expect(t, fmt.Sprint(h["counts"]) == "map[frozen:3 refused:3 unfinished:6 unverified:3 verified:3 waiting:1]", "outcomes are counted over every page: %v", h["counts"])
+	expect(t, fmt.Sprint(h["counts"]) == "map[frozen:3 refused:3 unfinished:6 unverified:3 verified:3 waiting:0]", "outcomes are counted over every page: %v", h["counts"])
 	sh := page(h["histories"].([]any)[0])
 	expect(t, page(sh["entriesPage"])["total"] == float64(5) && page(sh["entriesPage"])["limit"] == float64(2), "entriesPage says how many of the Stage's changes are here: %v", sh["entriesPage"])
 	_, h = call(t, http.MethodGet, base+"/api/delivery/history?changes=true&limit=4&offset=12", nil)

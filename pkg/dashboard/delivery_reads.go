@@ -858,6 +858,7 @@ type environmentsOutput struct {
 		// Members are read only with service, on a hub with members.
 		// Ladders and Moving are the live metro map's (#600 P37d), over every page.
 		GateBlocksRead bool                         `json:"gateBlocksRead" doc:"True when the published platform map and its gate blocks were read, so each gate's block names the gate block the map lists; false leaves every block unknown, so a plan of the map cannot keep them"`
+		GateHolds      []GateHold                   `json:"gateHolds" doc:"What each gate type holds now over every step of ladders, a step counted once: the figure the gate dialog and Build say"`
 		Ladders        []DeliveryLadder             `json:"ladders" doc:"The ladders the services that match q, service and domain follow, over every page: the installation ladder first, then the chains their Stages' upstream links declare, most services first; each step with its gates"`
 		Moving         []MovingChange               `json:"moving" doc:"The version changes that have not concluded on those services' Stages, over every page: held ones first, then by environment and service, at most 200"`
 		MovingTotal    int                          `json:"movingTotal" doc:"How many changes have not concluded, of which moving lists at most 200"`
@@ -878,9 +879,9 @@ type PactoSelf struct {
 // StageCounts is how many Stages are in each state that needs a person.
 type StageCounts struct {
 	Paused  int `json:"paused" doc:"Stages paused (the promoter is down or degraded, so what they show may be stale); a paused Stage is counted in no other state"`
-	Failed  int `json:"failed" doc:"Stages whose running digest failed"`
-	Frozen  int `json:"frozen"`
-	Waiting int `json:"waiting" doc:"Stages with a change waiting for a person"`
+	Failed  int `json:"failed" doc:"Stages whose running digest failed, and not paused"`
+	Frozen  int `json:"frozen" doc:"Stages frozen, and neither paused nor failed"`
+	Waiting int `json:"waiting" doc:"Stages with a change waiting for a person, and in no state above (one state per Stage, as counts.byEnvironment counts it)"`
 	// ByEnvironment is the fleet figure's tally (B2): environment and tier
 	// pick from it, so they never narrow it.
 	ByEnvironment []EnvironmentCount `json:"byEnvironment" doc:"Every environment of the services that match q and service, over every page, with its Stages counted by state; in the promotion order the Stages declare, then by name"`
@@ -914,12 +915,10 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 		return nil, err
 	}
 	inst := installationOf(ctx, api, &l)
-	held, heldName := map[string]int{}, map[string]string{}
+	held, heldName := heldByStage(ops), map[string]string{}
 	for _, o := range ops {
 		if o.Status.Phase == delivery.PhaseHeld {
-			k := delivery.StageKey(o.Metadata, o.Spec.Stage)
-			held[k]++
-			heldName[k] = o.Metadata.Name
+			heldName[delivery.StageKey(o.Metadata, o.Spec.Stage)] = o.Metadata.Name
 		}
 	}
 	byStage := delivery.StagesByName(stages)
@@ -933,6 +932,7 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	out.Body.Ladders, out.Body.Moving, out.Body.MovingTotal = liveMap(ctx, f, stages, ops, inst.view)
 	out.Body.GateBlocksRead = s.namedGates(ctx, out.Body.Ladders)
 	s.markSteps(out.Body.Ladders, all, len(stages)+len(self) < len(all), inst.view)
+	out.Body.GateHolds = gateHolds(out.Body.Ladders)
 	out.Body.Temporary = s.temporaryEnvironments(ctx, in, &out.Body.Listing)
 	if in.Service != "" {
 		out.Body.Promotion = promotionGraph(stages, byStage, l)
@@ -1043,24 +1043,21 @@ func (s *Server) hubName(ctx context.Context) string {
 }
 
 // countStages is the sorted services of stages and how many of the stages
-// are paused, failed, frozen or waiting for a person. A paused Stage counts
-// only as paused, the way counts.byEnvironment counts it: every other field
-// of it may be stale.
+// are paused, failed, frozen or waiting for a person, each in its one
+// stageState, the way counts.byEnvironment counts it: a frozen Stage with a
+// held change counts frozen, never waiting too.
 func countStages(stages []delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused) ([]string, StageCounts) {
 	services, c := []string{}, StageCounts{}
 	for _, st := range stages {
 		services = append(services, st.Spec.Service.Name)
-		if paused[delivery.StageKey(st.Metadata, st.Metadata.Name)] != nil {
+		switch stageState(st, held, paused) {
+		case "paused":
 			c.Paused++
-			continue
-		}
-		if slices.Contains(st.Status.FailedDigests, st.Status.Pointer) {
+		case "failed":
 			c.Failed++
-		}
-		if st.Status.Frozen {
+		case "frozen":
 			c.Frozen++
-		}
-		if held[delivery.StageKey(st.Metadata, st.Metadata.Name)] > 0 {
+		case "waiting":
 			c.Waiting++
 		}
 	}
@@ -1464,8 +1461,8 @@ type historyOutput struct {
 // HistoryCounts is how many Stages, over every page, need a person. Record
 // problems are left out: counting them reads every Stage's records.
 type HistoryCounts struct {
-	Waiting int `json:"waiting" doc:"Stages with a change waiting for a person"`
-	Frozen  int `json:"frozen"`
+	Waiting int `json:"waiting" doc:"Stages with a change waiting for a person, and neither failed nor frozen (one state per Stage, as the board counts it)"`
+	Frozen  int `json:"frozen" doc:"Stages frozen, and not failed"`
 	// With changes, how every change that matches ended, over every page.
 	Verified   int `json:"verified,omitempty" doc:"With changes: changes that succeeded and were verified, over every page"`
 	Unverified int `json:"unverified,omitempty" doc:"With changes: changes that succeeded and were not verified"`
@@ -1819,18 +1816,13 @@ func queryTime(name, v string) (time.Time, error) {
 
 // historyCounts counts the Stages that wait for a person and the frozen ones.
 func historyCounts(stages []delivery.StageObject, ops []delivery.OperationObject) *HistoryCounts {
-	held := map[string]bool{}
-	for _, o := range ops {
-		if o.Status.Phase == delivery.PhaseHeld {
-			held[delivery.StageKey(o.Metadata, o.Spec.Stage)] = true
-		}
-	}
+	held := heldByStage(ops)
 	c := &HistoryCounts{}
 	for _, st := range stages {
-		if held[delivery.StageKey(st.Metadata, st.Metadata.Name)] {
+		switch stageState(st, held, nil) {
+		case "waiting":
 			c.Waiting++
-		}
-		if st.Status.Frozen {
+		case "frozen":
 			c.Frozen++
 		}
 	}

@@ -948,6 +948,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/delivery/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The path to production, evaluated
+         * @description Per Stage of a service (or the Stage of one change): the gates on the step into it with each one's result for the change on it, what holds the step (paused or frozen), the approvals recorded, its waves, its place on the ladder and whether Approve is offered. A paused or frozen step never offers Approve; a recorded approval reads passed.
+         */
+        get: operations["delivery-steps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/delivery/trust": {
         parameters: {
             query?: never;
@@ -2392,6 +2412,11 @@ export interface components {
             /** Format: date-time */
             asOf?: string;
             buckets: components["schemas"]["Auditlog.Bucket"][] | null;
+            /**
+             * Format: int64
+             * @description Artifact chains of the events passing every filter, over every page
+             */
+            chains: number;
             /** @enum {string} */
             completeness: "complete" | "partial";
             events: components["schemas"]["Auditlog.Event"][] | null;
@@ -5474,6 +5499,13 @@ export interface components {
             /** @description Where the data is restored: empty is the namespace the backup came from, or a new namespace a person names */
             targetNamespace?: string;
         };
+        "Delivery.RunStatus": {
+            /** @enum {string} */
+            delivered: "ok" | "problem" | "unknown";
+            /** @enum {string} */
+            observed: "ok" | "problem" | "unknown";
+            said: string;
+        };
         "Delivery.SandboxParams": {
             /** @description The name the instance's resource is named from, as a consumer configuration's is */
             configuration: string;
@@ -6046,6 +6078,8 @@ export interface components {
             heldOperation?: string;
             /** @description The Stage's operations could not be read, so held is not known */
             heldUnknown?: boolean;
+            /** @description The state holds what comes next into the Stage (paused, failed, frozen, on auto-hold or waiting for a person): drawn as needing attention */
+            holding: boolean;
             /** @description The newest re-check of the running version after it shipped (status.lastCheck) */
             lastCheck?: components["schemas"]["Delivery.CheckSummary"];
             /** @description observe, advise, auto-nonbreaking or autonomous; empty when the Stage does not report one */
@@ -6069,6 +6103,8 @@ export interface components {
             readyMessage?: string;
             /** @description The fleet revision whose contract the running artifact names, when this dashboard's fleet holds it */
             revision?: string;
+            /** @description The running version's resolved status here: delivered and observed, each from its own fact, and the one sentence every surface says */
+            runStatus: components["schemas"]["Delivery.RunStatus"];
             service: string;
             /** @description On an observe Stage: what Pacto would have done with each candidate and what GitOps did, newest first. Advisory, not signed */
             shadow?: components["schemas"]["ShadowDecision"][] | null;
@@ -6114,6 +6150,8 @@ export interface components {
             environments: components["schemas"]["EnvironmentRow"][] | null;
             /** @description True when the published platform map and its gate blocks were read, so each gate's block names the gate block the map lists; false leaves every block unknown, so a plan of the map cannot keep them */
             gateBlocksRead: boolean;
+            /** @description What each gate type holds now over every step of ladders, a step counted once: the figure the gate dialog and Build say */
+            gateHolds: components["schemas"]["GateHold"][] | null;
             /**
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
@@ -6354,6 +6392,8 @@ export interface components {
         "Fleet.AffectedConsumer": {
             owner?: string;
             service: string;
+            /** @description On a dependent: the first affected service, by name, it depends on */
+            via?: string;
         };
         "Fleet.AffectedConsumers": {
             items: components["schemas"]["Fleet.AffectedConsumer"][] | null;
@@ -6413,6 +6453,11 @@ export interface components {
             consumers: number;
             /** @description The distinct services that depend on an affected or under-investigation revision, by key, at most 50: the services consumers counts */
             dependents: components["schemas"]["Fleet.AffectedConsumer"][] | null;
+            /**
+             * Format: int64
+             * @description The distinct services with a revision unknown for want of an SBOM
+             */
+            missingSbom: number;
             /** Format: int64 */
             notAffected: number;
             /** Format: int64 */
@@ -7098,7 +7143,7 @@ export interface components {
             currency: string;
         };
         "Fleet.CostResult": {
-            allocated?: components["schemas"]["Fleet.CostAmount"][] | null;
+            allocated: components["schemas"]["Fleet.CostAmount"][] | null;
             by: string;
             completeness: string;
             idle?: components["schemas"]["Fleet.CostAmount"][] | null;
@@ -10873,6 +10918,14 @@ export interface components {
             /** Format: int64 */
             runningTotal: number;
         };
+        "Fleet.ServiceSeverities": {
+            /** @description The services with an error at worst, by name, at most 50 of errors */
+            erring: string[] | null;
+            /** Format: int64 */
+            errors: number;
+            /** Format: int64 */
+            warnings: number;
+        };
         "Fleet.ServiceSummary": {
             compliance: components["schemas"]["Fleet.ComplianceTally"];
             /** Format: int64 */
@@ -11373,6 +11426,16 @@ export interface components {
             /** @description The service whose proposed ranges to accept */
             serviceKey: string;
         };
+        GateHold: {
+            /**
+             * Format: int64
+             * @description Changes it holds over every step, each step counted once however many ladders draw it
+             */
+            holds: number;
+            type: string;
+            /** @description A change's verdict on it is Unknown on some step: what it holds there is unknown, never counted as passed */
+            unknown?: boolean;
+        };
         GetSourcesOutputBody: {
             /** @description True while the first snapshot is still being built */
             discovering: boolean;
@@ -11420,7 +11483,10 @@ export interface components {
              * @description With changes: changes that ended without a result: cancelled, expired, superseded or witnessed
              */
             ended?: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Stages frozen, and not failed
+             */
             frozen: number;
             /**
              * Format: int64
@@ -11444,7 +11510,7 @@ export interface components {
             verified?: number;
             /**
              * Format: int64
-             * @description Stages with a change waiting for a person
+             * @description Stages with a change waiting for a person, and neither failed nor frozen (one state per Stage, as the board counts it)
              */
             waiting: number;
         };
@@ -12247,6 +12313,11 @@ export interface components {
             gates: components["schemas"]["SegmentGate"][] | null;
             /**
              * Format: int64
+             * @description Changes on this step's Stages held for a person's decision now, over every Stage (never the moving list's page)
+             */
+            held: number;
+            /**
+             * Format: int64
              * @description How many Stages promote along this step; 0 means its gates are unknown
              */
             stages: number;
@@ -12713,6 +12784,7 @@ export interface components {
             nextOffset?: number;
             /** Format: int64 */
             offset: number;
+            services: components["schemas"]["Fleet.ServiceSeverities"];
             severities: components["schemas"]["Fleet.SeverityTally"];
             /** Format: int64 */
             total: number;
@@ -14803,6 +14875,11 @@ export interface components {
         SegmentGate: {
             /** @description The gate block the published platform map names for this gate on this step; empty for a gate only the Stages' delivery declarations set */
             block?: string;
+            /**
+             * Format: int64
+             * @description Changes on this step this gate holds now: each open release change whose step judgement (the step evaluation's) fails this gate or waits on it for a person
+             */
+            holds: number;
             /** @description The platform's check on this step: the published platform map names its gate block; false is a check only the Stages' delivery declarations add (added by the services), however many Stages run it */
             platform: boolean;
             /** @description The rule, in words */
@@ -14980,10 +15057,13 @@ export interface components {
             byEnvironment: components["schemas"]["EnvironmentCount"][] | null;
             /**
              * Format: int64
-             * @description Stages whose running digest failed
+             * @description Stages whose running digest failed, and not paused
              */
             failed: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Stages frozen, and neither paused nor failed
+             */
             frozen: number;
             /**
              * Format: int64
@@ -14992,7 +15072,7 @@ export interface components {
             paused: number;
             /**
              * Format: int64
-             * @description Stages with a change waiting for a person
+             * @description Stages with a change waiting for a person, and in no state above (one state per Stage, as counts.byEnvironment counts it)
              */
             waiting: number;
         };
@@ -15568,6 +15648,124 @@ export interface components {
             /** @description Stage namespace */
             namespace: string;
         };
+        StepApproval: {
+            at?: string;
+            by: string;
+            decision: string;
+            note?: string;
+        };
+        StepCounts: {
+            /** Format: int64 */
+            accepted: number;
+            /**
+             * Format: int64
+             * @description Of Total, the gates judged after release
+             */
+            after: number;
+            /** Format: int64 */
+            fail: number;
+            /**
+             * Format: int64
+             * @description Of Total, the gates a list on the way in shows (each gate's in): the figure a step's gate chip says
+             */
+            in: number;
+            /**
+             * Format: int64
+             * @description Of In, the gates the platform map names
+             */
+            inPlatform: number;
+            /** Format: int64 */
+            notRun: number;
+            /** Format: int64 */
+            pass: number;
+            /**
+             * Format: int64
+             * @description Of Total, the gates the platform map names
+             */
+            platform: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            unknown: number;
+            /** Format: int64 */
+            waiting: number;
+        };
+        StepEvaluation: {
+            approvals: components["schemas"]["StepApproval"][] | null;
+            /** @description The caller is offered Approve now: a person's decision is asked, nothing holds the step and the caller's decision would count */
+            approve: boolean;
+            /** @description The version the change on this step moves to; the running version when the evaluation is the record of how it landed */
+            candidate?: string;
+            cluster?: string;
+            /**
+             * @description The one state the Stage is counted in on the board (counts.byEnvironment, the state filter, MCP): the same evaluation, so state leads with it
+             * @enum {string}
+             */
+            condition: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "unverified" | "empty" | "verified";
+            counts: components["schemas"]["StepCounts"];
+            environment: string;
+            /** @description The environment versions come from; empty on the ladder's first rung */
+            from?: string;
+            /** @description A person froze the Stage, paused or not: Unfreeze applies and Freeze does not (the Stage operations read this) */
+            frozen: boolean;
+            gates: components["schemas"]["StepGateResult"][] | null;
+            /** @description The Stage's condition holds the step (paused, failed, frozen, on auto-hold or waiting for a person): next says the hold first */
+            held: boolean;
+            hold?: components["schemas"]["StepHold"];
+            namespace: string;
+            /** @description What the next promotion into the environment waits for, in one sentence */
+            next: string;
+            /** @description The change judged: open, else the one that landed the running version */
+            operation?: string;
+            /** @description The environments of the Stage's ladder, in promotion order; just its own when it follows none */
+            path: string[] | null;
+            /** @description Pacto cannot read the Stage now (its promoter is down or degraded): nothing applies, so Promote is not offered */
+            paused: boolean;
+            /** @description The change judged already concluded: the gates are its record */
+            recorded?: boolean;
+            /** @description Why Approve is not offered while a decision is asked (a refusal code) */
+            refusal?: string;
+            /** @description The version the Stage runs */
+            running?: string;
+            service: string;
+            stage: string;
+            /**
+             * @description paused, failed, frozen, autohold or waiting: the Stage's condition, said first (failed: its running version failed; autohold: the promoter held it); waiting: a person decides now; failing: a gate fails; unknown: a gate's verdict is Unknown; moving or verifying: the change is on its way; clear: the running version landed through every gate; idle: nothing has moved here
+             * @enum {string}
+             */
+            state: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "failing" | "unknown" | "moving" | "verifying" | "clear" | "idle";
+            /** @description What waits for a person's decision on this Stage: the version a held release brings, or the request and who asked (the restore asked by alice) */
+            waits?: string;
+            waves?: components["schemas"]["Delivery.WavePlan"];
+        };
+        StepGateResult: {
+            /** @description It judges the release after it lands (the step's verify and soak gates): a gate list on the way in leaves it out unless it failed, could not tell or was accepted */
+            after?: boolean;
+            /** @description When they decided (RFC 3339) */
+            at?: string;
+            /** @description The platform map's gate block, when the published map names one for this step */
+            block?: string;
+            /** @description Who approved, rejected or accepted it */
+            by?: string;
+            /** @description Why the check could not complete a call, kept beside its reason */
+            cause?: string;
+            /** @description A gate list on the way in shows it: every gate but one judged after release that passed or has not run (counts.in counts these) */
+            in: boolean;
+            /** @description The verdict's own gate, for a check the step draws no gate for (a provider the Stage names) */
+            name?: string;
+            /** @description The platform map names it; false is a gate only the Stage's own delivery declaration adds */
+            platform: boolean;
+            /** @description Why it has that result, in words */
+            reason?: string;
+            /** @description What makes a gate that failed or that Pacto could not tell pass, in words */
+            remedy?: string;
+            /** @enum {string} */
+            result: "pass" | "fail" | "unknown" | "waiting" | "accepted" | "notrun";
+            /** @description The rule, in words */
+            rule: string;
+            /** @description The gate type, as LadderSegment gates name it */
+            type: string;
+        };
         StepHold: {
             /**
              * @description paused: the promoter is down or degraded for the Stage; frozen: a person or an incident froze it
@@ -15576,6 +15774,21 @@ export interface components {
             kind: "paused" | "frozen";
             /** @description Why, in the promoter's words */
             why?: string;
+        };
+        StepsOutputBody: {
+            asOf: string;
+            /** @description How completely each cluster was read, when the answer reads more than one; absent for one cluster */
+            clusters?: components["schemas"]["Delivery.ClusterListing"][] | null;
+            /** @enum {string} */
+            completeness: "complete" | "partial";
+            /**
+             * Format: int64
+             * @description How many clusters the reader may not see, or that have no live channel: counted, never named
+             */
+            hiddenClusters?: number;
+            steps: components["schemas"]["StepEvaluation"][] | null;
+            /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
+            unreadable?: string[] | null;
         };
         TeamAnswer: {
             /** @description What the owner policy lets signers do for the team, in words: who counts as its members and who may set the owner of any service */
@@ -18596,6 +18809,84 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "delivery-steps": {
+        parameters: {
+            query?: {
+                /** @description Every step of this service */
+                service?: string;
+                /** @description Only the step into this environment */
+                environment?: string;
+                /** @description With operation: the namespace of the change to judge */
+                namespace?: string;
+                /** @description Judge the step of this change, whatever its state (a decision page) */
+                operation?: string;
+                /** @description With no service and no operation: every step into a prod Stage whose newest candidate nothing proposed yet and whose gates fail now (the promoter's plan refuses it), over every service you may read */
+                blocked?: boolean;
+                /** @description With no service and no operation: every step whose Stage is paused, failed, frozen or on auto-hold, over every service you may read (the Delivery board's held chips, in next's words) */
+                held?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepsOutputBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

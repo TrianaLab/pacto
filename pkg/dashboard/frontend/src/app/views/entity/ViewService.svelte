@@ -12,7 +12,7 @@ import { sourceTone } from '../../data/facts.ts';
   import { answersIn, openSaid, routeSaid, waitsOn, type Prereq } from '../../data/prereq.ts';
   import Prereqs from '../../kit/Prereqs.svelte';
   import LogView from '../../kit/LogView.svelte';
-  import { storesOf, dataOfferings, dataSummary, waitsIn, dataClaims, type Store } from '../../data/shell/entity.ts';
+  import { storesOf, dataOfferings, dataSummary, dataClaims, type Store } from '../../data/shell/entity.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import { gateName } from '../../kit/vocab.ts';
   // viewService (#600 M16 phase 7): the EntityPage shell with the tabs Overview | Changes | History | Cost. Overview answers
@@ -249,7 +249,7 @@ import { sourceTone } from '../../data/facts.ts';
 {#if tab === 'overview'}
 <Strip4 name={m.name} status={status4} headline={false} />
 <PendingDrafts kind="service" name={m.name} />
-<SvcLadder {m} title="Where it runs" waits={waitsIn(Array.isArray(stores) ? stores : null)} todos={Object.fromEntries(versionRunsIn(m, m.version).flatMap((e) => { const o = openSaid(prereqs.filter((p) => !p.env || p.env.split(',').includes(e))); return o ? [[e, o]] : []; }))} />
+<SvcLadder {m} title="Where it runs" todos={Object.fromEntries(versionRunsIn(m, m.version).flatMap((e) => { const o = openSaid(prereqs.filter((p) => !p.env || p.env.split(',').includes(e))); return o ? [[e, o]] : []; }))} />
 <!-- cold test 12 C12, 13 B6: the Data section always sits here, near the top beside where it runs, whatever it holds and
      however the reads land, so it never moves between loads -->
 <!-- cold test 14 C10: a shared gateway holding no data shows no data empty state -->

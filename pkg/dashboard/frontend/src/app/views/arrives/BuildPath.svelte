@@ -73,7 +73,7 @@
   const gateSeg = (g: string) => { const i = g.lastIndexOf(':'); const lid = g.slice(0, i); const [a, b] = g.slice(i + 1).split('>'); return { lid, a, b, r: M?.rungs.find((x) => x.id === b) }; };
   const spec = promptOf({ kind: 'platform', name: 'your platform', goal: 'Change the path to production with me: environments, ladders and their gates', cmd: 'pacto block plan ladder/platform-map', mcp: 'pacto_block_plan',
     steps: ['Read the environments and ladders with pacto_delivery_environments.', 'Plan the change with pacto_block_plan and fix every refusal code.', 'Preview the impact; a person publishes.'] });
-  const X = $derived(M ? { rungs: M.rungs, ladders: M.ladders, toks: [], flat: false } : null);
+  const X = $derived(M ? { rungs: M.rungs, ladders: M.ladders, gateHolds: M.gateHolds, toks: [], flat: false } : null);
   // the layered graph (LgMap) opens the same panels as the metro drawing: an environment, or a step's checks on the
   // first ladder that takes that step
   let lgOpen = $state(false);
@@ -93,7 +93,7 @@
 
 <Crumb parts={[['Build', '#/build'], [doorOf('platform').t]]} level="platform" />
 <!-- V41 (RC31): the generated declarations, with the open draft, behind Code in the header -->
-<PageHeader title="Path to production" code={M ? ladderCode(M) : null} ask={spec}>
+<PageHeader title="Path to production" code={map ? ladderCode(map) : null} ask={spec}>
   {#snippet actions()}{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}{/snippet}
 </PageHeader>
 {#if proposed}<p class="callout info" data-bk-proposed="1">The installation ladder {proposed.names} is proposed. <a href={proposed.href}>Open its decision</a></p>{/if}

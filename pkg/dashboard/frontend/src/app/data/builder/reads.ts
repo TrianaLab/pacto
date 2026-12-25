@@ -22,7 +22,7 @@ export const readBackups = (...a: Parameters<typeof api.fleetBackups>) => api.fl
 export const readEntities = (...a: Parameters<typeof api.fleetEntities>) => api.fleetEntities(...a);
 
 export { type BlockChangeBody, type BlockPlan, type BlockPreview } from '../../../lib/api.ts';
-export { byEnvOrder, gateRecordOf, type Gate, type ClusterLabels } from '../api/delivery.ts';
+export { byEnvOrder, type Gate, type ClusterLabels } from '../api/delivery.ts';
 export { edAvail, edDiff, edLoad, edSave, availIn, mapYaml, ladderChange, cfAcceptHref, cfGoalHref, edGraph, edCode, edSaveCode, cfHref, STARTER, STARTER_SRC, STARTER_LABEL, fromStarter, readMap, edFrom, edPending, edAsked, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, OCIOPS, type EdDraft, type PlatformMap } from '../api/arrives.ts';
 export { catalogWithFacts, offeringFacts, offeringCountSaid, withFacts, offeringOwner, catalog, movesSaid, inputSchemaOf, withEntries, usersOf, configsOf, checkValues, requestResultHref, requestEdit, type Catalog, type Off, type OfferingPage, type Gp, type Tune } from '../api/offerings.ts';
 export { readCanonical, adapterChoices, bindingEdit, bindingValues, platformFields, providedBy, scopeWords, choiceWord, confWords, type CanonicalPage, type Iface, type AdapterChoice, type Binding, type Implementation } from '../api/canonical.ts';

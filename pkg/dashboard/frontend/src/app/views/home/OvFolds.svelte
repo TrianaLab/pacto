@@ -28,8 +28,9 @@
   import { problemsOf, teamRows, listPage, type HomeExtra, type ListPage, type ListRow, type TeamRow, homeScope } from '../../data/shell/home.ts';
   import type { FleetMapAnswer, ProductAttentionList } from '../../data/shell/types.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
-  type Props = { items: Item[]; externals: HomeExtra['externals']; group: string; hash: string; map: FleetMapAnswer; truncated?: boolean; total?: number; carriers?: string[] | null };
-  let { items, externals, group, hash, map, truncated = false, total = 0, carriers = null }: Props = $props();
+  // services: the server's count of the scope's services at their worst open finding (facts services.error, services.warning)
+  type Props = { items: Item[]; externals: HomeExtra['externals']; group: string; hash: string; map: FleetMapAnswer; truncated?: boolean; total?: number; carriers?: string[] | null; services?: ProductAttentionList['services'] | null };
+  let { items, externals, group, hash, map, truncated = false, total = 0, carriers = null, services = null }: Props = $props();
   const p = $derived((void hash, new URLSearchParams(location.hash.split('?')[1] || '')));
   const fo = $derived(p.get('fold'));
   // who needs someone: each service once, by its worst problem, errors first; the lens narrows

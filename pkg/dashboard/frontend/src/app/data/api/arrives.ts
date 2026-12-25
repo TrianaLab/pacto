@@ -15,7 +15,7 @@ import { sameName, exists, nameKey } from '../names.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { parseYaml } from '../../yaml.ts';
 import { plural } from '../../kit/kit.ts';
-import { graphOf, clusterLabels, toYaml, type ClusterLabels, type Rung, type Ladder, type Gate } from './delivery.ts';
+import { graphOf, gateHoldsOf, clusterLabels, toYaml, type ClusterLabels, type Rung, type Ladder, type Gate } from './delivery.ts';
 import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog, type Off } from './offerings.ts';
 import type { Route } from '../../router.ts';
 import { famLabel, type Iface } from './canonical.ts';
@@ -360,7 +360,7 @@ export function gateWords(g: { type: string; label: string; rule: string }): str
 // rules: which services follow each ladder, by its slug, as the published map's assignments say (one rule per ladder)
 // doc is the published platform map's own document (its limits, interfaces and maxLifetime stay as published unless the
 // draft changes them); bvals the values of each gate block by name, the rule its Edit gate opens with
-export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; asOf: string; completeness: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule>; blocks?: Record<string, string>; doc?: Record<string, unknown>; bvals?: Record<string, Record<string, unknown>>; was?: NonNullable<PlatformMap> } | null;
+export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; gateHolds?: Record<string, number | 'unknown'>; asOf: string; completeness: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule>; blocks?: Record<string, string>; doc?: Record<string, unknown>; bvals?: Record<string, Record<string, unknown>>; was?: NonNullable<PlatformMap> } | null;
 // doc is the newest published platform map: a ladder or an environment it declares that no Stage follows yet is drawn too
 // (its gates the map's, none run yet), so Path to production draws the map a person published and a publish never drops
 // one; blocks types its gate blocks (gateBlocksOf).
@@ -381,7 +381,7 @@ export function mapOf(env: Parameters<typeof graphOf>[0], hub = '', doc?: Record
     m.steps++;
     gates.set(g.type, m);
   }
-  return { rungs, ladders, gates: [...gates.values()], asOf: env.asOf, completeness: env.completeness };
+  return { rungs, ladders, gates: [...gates.values()], gateHolds: gateHoldsOf(env), asOf: env.asOf, completeness: env.completeness };
 }
 const readEnv = () => readEnvironments({});
 // soft outside the cache: a read that failed is asked again next time, never remembered as unknown
@@ -734,20 +734,13 @@ export function edPlacements(d: EdDraft, runsOn: (sel: string) => string[]): Plc
     ...(e.place ?? []).map((p): PlcChange => ({ kind: 'placement', name: p.name, values: { environment, target: { cluster: p.cluster, ...(p.ns ? { namespace: p.ns } : {}) } } })),
   ]; });
 }
-const edCycle = (ls: EdDraft['ladders']) => {
-  const adj = new Map<string, Set<string>>();
-  ls.forEach((l) => l.path.forEach((x, i) => { if (i) (adj.get(l.path[i - 1]) ?? adj.set(l.path[i - 1], new Set()).get(l.path[i - 1])!).add(x); }));
-  const st: Record<string, number> = {};
-  const dfs = (u: string): boolean => { st[u] = 1; for (const v of adj.get(u) ?? []) { if (st[v] === 1 || (!st[v] && dfs(v))) return true; } st[u] = 2; return false; };
-  return [...adj.keys()].some((u) => !st[u] && dfs(u));
-};
-// Prevent, do not report: a path that would break the graph is refused at the field with its code and never enters the draft.
-export function edTryPath(d: EdDraft, lid: string, path: string[]): EdErr | null {
+// A path that repeats an environment is refused at the field and never enters the draft. Whether the ladders together
+// make a loop is the server's judgement of the planned platform map (pkg/block PlatformMap.Check, LadderCycle at the field it
+// names), which the editor's plan shows: no second cycle check here.
+export function edTryPath(d: EdDraft, _lid: string, path: string[]): EdErr | null {
   const nm = (id: string) => d.envs.find((e) => e.id === id)?.name ?? id;
   const dup = path.find((x, i) => path.indexOf(x) !== i);
-  if (dup) return ['LadderNotLinear', `${nm(dup)} is already on this ladder; a ladder is one straight path.`];
-  if (edCycle(d.ladders.map((l) => (l.id === lid ? { ...l, path } : l)))) return ['LadderCycle', 'This order makes a loop with another ladder (an environment would promote back into its own upstream).'];
-  return null;
+  return dup ? ['LadderNotLinear', `${nm(dup)} is already on this ladder; a ladder is one straight path.`] : null;
 }
 // One ladder's edits in the draft (#600 M15i), the only ones the dashboard makes: the ladder panel calls them from Build,
 // Path to production and Delivery alike. Each answers the refusal it hits at the field, and then the draft is unchanged.

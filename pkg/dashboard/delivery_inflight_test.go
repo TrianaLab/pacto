@@ -15,7 +15,7 @@ import (
 // stopped and waits on me across every Stage, and names a few of the newest
 // moves and held changes only on Stages I can read.
 func TestDeliveryInflight(t *testing.T) {
-	f := sampleCluster("acme:team-checkout")
+	f := thawed(sampleCluster("acme:team-checkout"))
 	f.known = map[string]string{dNext: "2.0.0"}
 	ago := func(d time.Duration) string { return time.Now().Add(-d).UTC().Format(time.RFC3339) }
 	running := operation("prod", "now-running", "payments", delivery.OperationStatus{Phase: delivery.PhaseRunning, Times: delivery.Times{Started: ago(time.Minute)}})
@@ -26,8 +26,8 @@ func TestDeliveryInflight(t *testing.T) {
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	code, b := call(t, http.MethodGet, base+"/api/delivery/inflight", nil)
 	expect(t, code == http.StatusOK && b["completeness"] == "complete", "inflight %d %v", code, b)
-	expect(t, b["moving"] == float64(2) && b["atGate"] == float64(3) && b["held"] == float64(3) && b["needYou"] == float64(2),
-		"counts: two moving (one on a Stage I cannot read), three held at a gate, three Stages stopped, two mine: %v", b)
+	expect(t, b["moving"] == float64(2) && b["atGate"] == float64(3) && b["held"] == float64(2) && b["needYou"] == float64(2),
+		"counts: two moving (one on a Stage I cannot read), three held at a gate, two Stages stopped, two mine: %v", b)
 	var moves []string
 	for _, m := range b["moves"].([]any) {
 		mv := m.(map[string]any)

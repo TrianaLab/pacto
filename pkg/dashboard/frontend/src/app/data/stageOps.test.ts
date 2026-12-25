@@ -37,9 +37,23 @@ describe('stageOps: the one Stage operation list (W21 RC11)', () => {
   it('offers nothing for a Stage it has not read, and reads a board row', () => {
     expect(ids(null)).toEqual([]);
     expect(svcCommands('svc', true).some((x) => /\?op=/.test(x.h))).toBe(false);
-    expect(stageStateOf({ state: 'frozen', offers: [{ action: 'undo', available: true }] })).toEqual({ stage: true, frozen: true, paused: false, undo: true, promote: false });
-    expect(stageStateOf({ environment: 'prod', state: 'verified' })?.env, 'the row names the Stage page its operations open on').toBe('prod');
-    expect(stageStateOf(null)).toBeNull();
+    expect(stageStateOf({ environment: 'prod' }, null), 'no step read: the freeze is unknown').toMatchObject({ frozen: null, env: 'prod' });
+    expect(stageStateOf(null, null)).toBeNull();
+  });
+  // RC10: the freeze and the pause come from the server's step, on the demo server's own answers (the held read)
+  it('reads the freeze and the pause from the server\'s step', () => {
+    const FX = JSON.parse(readFileSync('src/app/data/testdata/demo-steps.json', 'utf8'));
+    const rows = FX.board.environments as { cluster?: string; namespace: string; stage: string; environment: string }[];
+    for (const step of FX.held.steps) {
+      const row = rows.find((r) => r.namespace === step.namespace && r.stage === step.stage && (r.cluster ?? '') === (step.cluster ?? ''));
+      const st = stageStateOf(row ?? { environment: step.environment }, step)!;
+      const got = stageOps(st).map(([id]) => id);
+      expect(st.frozen, step.stage).toBe(step.frozen);
+      expect(got.includes('resume'), `${step.stage}: Unfreeze`).toBe(step.frozen);
+      expect(got.includes('pause'), `${step.stage}: Freeze`).toBe(!step.frozen);
+      if (step.paused) expect(got, `${step.stage}: no Promote while paused`).not.toContain('promote');
+    }
+    expect(FX.held.steps.some((s: { frozen: boolean }) => s.frozen) && FX.held.steps.some((s: { paused: boolean }) => s.paused)).toBe(true);
   });
   // class detector: an address that opens an operation (?op=) is built from stageOps, a release or a data box's page only
   it('no surface hard-codes a list of day-2 operations', () => {

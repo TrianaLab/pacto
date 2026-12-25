@@ -30,6 +30,7 @@ pacto_delivery_record_get
 pacto_delivery_record_verify
 pacto_delivery_refusals
 pacto_delivery_status
+pacto_delivery_steps
 pacto_delivery_trust
 pacto_delivery_undo_plan
 pacto_edit

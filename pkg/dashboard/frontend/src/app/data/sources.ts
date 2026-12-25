@@ -9,7 +9,7 @@ import { srcModel, type SrcData, type SrcKind } from './api/ops.ts';
 export { clusterRows, type ClusterRow } from './api/sources.ts';
 
 
-// sourcesDown: the source instances Pacto reads that did not answer, named, and what they read (each kind's words), so
+// sourcesDown: the source instances Pacto reads that did not answer, by name with what they read (each kind's words), so
 // Home and the sidebar say what may be missing. It counts nothing: how many sources Pacto reads and how many answered are
 // the served sources.fleet and sources.connected (pkg/facts, the snapshot's sourceCounts).
 export function sourcesDown(K: readonly SrcKind[]): { down: string[]; affects: string[] } {

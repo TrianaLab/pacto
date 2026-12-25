@@ -58,6 +58,7 @@ var toolUse = map[string]string{
 	"pacto_delivery_refusals":      "Use it when you need what Pacto refused recently and why. Use pacto_delivery_explain instead when you need one operation's gates.",
 	"pacto_delivery_status": "Use it when you need why each Stage of one service stands where it does and what fixes it. " +
 		"Use pacto_delivery_environments instead when you need only what runs where.",
+	"pacto_delivery_steps":     "Use it when you need each gate's result. Use pacto_delivery_status instead when you need what runs.",
 	"pacto_delivery_trust":     "Use it when you need who may publish a service and which signers wait for a person. Use pacto_delivery_published instead when you need which versions verified.",
 	"pacto_delivery_undo_plan": "Use it when an operation must be undone. Use pacto_delivery_cancel instead when the operation has not moved the pointer yet.",
 	"pacto_edit": "Use it when a contract on disk exists and one of its sections must change. Use pacto_block_plan instead when there is no contract yet, " +

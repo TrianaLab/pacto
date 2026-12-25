@@ -7,7 +7,7 @@
   // links between them that have problems and the strongest ones, teams or environments (their clusters inside). Every figure is the
   // fleet map's own tally for the address's scope.
   import { fmt, plural, detailHref, withQ, pathOf } from '../../kit/kit.ts';
-  import { SCOPE, lensHref } from '../../kit/scope.ts';
+  import { SCOPE, lensHref, scopeLabel } from '../../kit/scope.ts';
   import { teamRows, unownedOf, homeScope } from '../../data/shell/home.ts';
   import { attentionCategoryLabel } from '../../../lib/entityLabels';
   import { isSpecial } from '../../../lib/fleetMap/lens';
@@ -25,6 +25,8 @@
   const disputes = $derived(group === 'team' ? (map.meta?.limitations ?? []).filter((l) => l.code === 'OWNER_CONFLICT').map((l) => l.message.charAt(0).toUpperCase() + l.message.slice(1)) : []);
   const all = $derived(map.groups ?? []);
   const G = $derived([...all].filter((g) => !isSpecial(g)).sort((a, b) => b.attention.errors - a.attention.errors || b.attention.warnings - a.attention.warnings || b.services - a.services));
+  // the services.error and services.warning facts of a domain or a team row, under the scope key its own page draws them with
+  const SK: Record<string, string> = { domain: 'dom:', team: 'team:' };
   const K: Record<string, string> = { domain: 'dom', team: 'team', env: 'stage' };
   // R11-01 (RC12): a row's ✕ and ▲ are the served facts services.error and services.warning of its team, domain or
   // environment (pkg/facts), the numbers its own page shows, never the map group's attention item tally
@@ -41,7 +43,7 @@
 {#snippet sevOf(sc: FactAt)}{@const e = fact('services.error', sc, 0)}{@const w = fact('services.warning', sc, 0)}<span data-fact="services.error" data-fact-of={sc.team ?? sc.domain ?? ''} data-fact-value={e?.total}>{#if !e || !w}…{:else if !e.known || !w.known}<span class="more">unknown</span>{:else}{@render sev(e.total, w.total)}{/if}</span>{/snippet}
 {#snippet row(g: (typeof all)[number])}<li><a class="t1" href={detailHref(K[group], nm(g))} data-ent="{K[group]}:{nm(g)}">{nm(g)}</a><span class="r">{@render sevOf(scopeOf(g.key))}</span><span class="s" title={worst(g)}>{worst(g)}</span></li>{/snippet}
 <section id="map-list" aria-labelledby="ml-h" class="card">
-  {#if group === 'env'}<h2 class="h2" id="ml-h">Environments <span class="more">in promotion order · their clusters: {#if clusters}1 hub, {clusters.members} <Term k="member" text={clusters.members === 1 ? 'member' : 'members'} />{:else}unknown{/if} · <a href="#/sources/add-cluster">Add a cluster</a></span></h2><ol class="rows">{#each all.filter((g) => !isSpecial(g)) as g (g.key)}<li><a class="t1" href={envHref(nm(g))} data-env-link={nm(g)} title="Open {nm(g)} on the Delivery map: its panel, gates and placements">{nm(g)}</a><span class="s">{fmt(g.services)} running</span></li>{/each}</ol><p class="more"><a href="#/delivery">Where each change is, on the Delivery map</a></p>
+  {#if group === 'env'}<h2 class="h2" id="ml-h">Environments <span class="more">in promotion order · their clusters: {#if clusters}1 hub, {clusters.members} <Term k="member" text={clusters.members === 1 ? 'member' : 'members'} />{:else}unknown{/if} · <a href="#/sources/add-cluster">Add a cluster</a></span></h2><ol class="rows">{#each all.filter((g) => !isSpecial(g)) as g (g.key)}<li><a class="t1" href={envHref(nm(g))} data-env-link={nm(g)} title="Open {nm(g)} on the Delivery map: its panel, gates and placements">{nm(g)}</a><span class="s"><span {...figAttrs('services.byEnv', `${(void hash, scopeLabel())} · ${nm(g)}`)} data-fig-value={g.services}>{fmt(g.services)}</span> running</span></li>{/each}</ol><p class="more"><a href="#/delivery">Where each change is, on the Delivery map</a></p>
   {:else if group === 'team'}<h2 class="h2" id="ml-h">Teams by attention <span class="more" {...figAttrs('teams.attention')}>{factSaid(fact('teams.attention', homeScope(), 0))}</span></h2>
     {#if none}<p class="ov-unowned"><span class="g g-warn" aria-hidden="true">▲</span> <a href={lensHref('unowned')}>{plural(none, 'service')} declare no owner</a></p>{/if}
     {#each disputes as d (d)}<p class="ov-unowned ov-conflict"><span class="g g-warn" aria-hidden="true">▲</span> {d}</p>{/each}

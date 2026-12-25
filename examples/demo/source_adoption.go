@@ -188,9 +188,6 @@ func (d *demoDelivery) wireFor(cluster string, opts *dashboard.Options) {
 	} else {
 		d.wire(opts)
 	}
-	if opts.Stats != nil { // the run records join what the tab's promoter concludes (runrecord.FromOperation)
-		opts.Stats = d.runs.over(opts.Stats)
-	}
 }
 
 // switchSource is what the promoter does once a person approved an adopt:

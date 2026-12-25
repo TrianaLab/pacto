@@ -74,20 +74,3 @@ describe('withAsk consumers', () => {
     expect(row(null)[1]).toMatch(/^unknown/);
   });
 });
-
-// R9-03 (RC10): a frozen environment reads frozen on the service's ladder, never "a change waits for a person to decide":
-// nothing waits for a decision there and the To do lists none. Every hold kind reads in its own words, through rowHoldSaid.
-describe('a row hold reads as what it is', () => {
-  it('says frozen, failed and a pending decision apart', async () => {
-    const { isoDlv } = await import('./delivery.ts');
-    const { rowHoldSaid } = await import('../ax/gates.ts');
-    const row = (r: Record<string, unknown>) => ({ service: 'gw', environment: 'prod', namespace: 'prod', stage: 'gw', held: 0, ...r });
-    const said = (r: Record<string, unknown>) => { const d = isoDlv({ ladders: [{ id: 'main', name: 'main', stations: ['test', 'prod'] }], environments: [row(r)] } as never, 'gw');
-      const L = ladderRows({ name: 'gw', targets: [], dlv: d } as never)!.rows[0]; return rowHoldSaid(L); };
-    const frozen = said({ frozen: true, state: 'frozen', frozenReason: 'gw-freeze-1: frozen by ana: incident' });
-    expect(frozen).toMatch(/^Frozen by ana: incident; nothing promotes here until a person unfreezes it$/);
-    expect(frozen).not.toMatch(/decide/);
-    expect(said({ failed: true, state: 'failed' })).toMatch(/last change failed/);
-    expect(said({})).toBe('');
-  });
-});

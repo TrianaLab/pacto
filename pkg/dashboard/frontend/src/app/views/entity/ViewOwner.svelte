@@ -81,7 +81,7 @@
 <Crumb parts={[[m.name]]} />
 <!-- an owner team external/<identity> is the vendor of an outside system, no team here (U43): it names the system and is no
      owner a change goes to -->
-<PageHeader title={vendorOf ? m.name : `Team ${m.name}`} asOf={m.meta.asOf} code={m.code} verdict={sev ? problemsSaid(sev.err, sev.warn) : 'Reading its open problems…'}>{#snippet sub()}<span {...figAttrs('team.services', m.name)}>{factSaid(S)}</span>{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
+<PageHeader title={vendorOf ? m.name : `Team ${m.name}`} asOf={m.meta.asOf} code={m.code} verdict={sev ? problemsSaid(sev.err, sev.warn) : 'Reading its open problems…'}>{#snippet sub()}<span {...figAttrs('team.services', m.name)}>{factSaid(S)}</span>{#if sev} · ✕ <span {...figAttrs('services.error', 'team:' + m.name)}>{sev.err}</span> ▲ <span {...figAttrs('services.warning', 'team:' + m.name)}>{sev.warn}</span>{/if}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
 <!-- round 3 W03 (RC02): "Ask for access" lands here naming what was asked for and how to ask -->
 {#if p.get('ask')}<p class="callout info" role="status" data-team-ask={p.get('ask')}>To use {p.get('ask')}, ask team {m.name} for access: Pacto has sent nothing yet. Its members and contact line are below.</p>{/if}
 

@@ -37,8 +37,9 @@ describe('the insert on a ladder', () => {
     const d = edFrom(m); expect(edInsertStep(m, d, 'main', 1, 'staging')).toBeNull(); expect(d.ladders[0].path).toEqual(['test', 'staging', 'prod']);
     const e = edFrom(m); expect(edInsertStep(m, e, 'main', 0, 'staging')).toBeNull(); expect(e.ladders[0].path).toEqual(['staging', 'test', 'prod']);
     const f = edFrom(m); expect(edInsertStep(m, f, 'edge', 0, 'test')).toBeNull(); expect(f.ladders[1].path).toEqual(['test', 'staging', 'prod']);
-    // after prod on main, staging would promote back into prod's own upstream on edge
-    expect(edInsertStep(m, edFrom(m), 'main', 2, 'staging')?.[0]).toBe('LadderCycle');
+    // after prod on main, staging would promote back into prod's own upstream on edge: the draft takes it and the server's
+    // plan of the platform map refuses it with LadderCycle (pkg/block platformmap_test), no client loop check
+    expect(edInsertStep(m, edFrom(m), 'main', 2, 'staging')).toBeNull();
     expect(edInsertStep(m, edFrom(m), 'main', 5, 'staging')?.[0]).toBe('ParameterOutOfRange');
     expect(edInsertStep(m, edFrom(m), 'main', 1, 'test')?.[0]).toBe('LadderNotLinear');
   });

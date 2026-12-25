@@ -5,11 +5,12 @@ import { withQ, localStamp, envHref } from '../../kit/kit.ts';
 import { pathOf } from '../../ui.svelte.ts';
 import { toYaml, type DlvModel } from '../../data/delivery.ts';
 import { verifiedOn } from '../../data/facts.ts';
+import { stepGates } from '../../data/verdict.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { Occupancy, overlapArea, type Rect } from '../../../lib/collide.ts';
 
 // passed: per environment, the changes History lists as verified into it on the map's day
-export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean; passed?: Record<string, number> };
+export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean; passed?: Record<string, number>; gateHolds?: Record<string, number | 'unknown'> };
 export const passedOn = (h: { env: string; outcome: string; at: string }[], asOf: string): Record<string, number> => verifiedOn(h, localStamp(asOf).slice(0, 10));
 
 // a target's glyph by its state
@@ -27,7 +28,7 @@ const ST_WORD: Record<string, string> = { held: 'waiting' };
 export const envSummary = (envs: { st: string }[]) => { const c: Record<string, number> = {}; envs.forEach((e) => (c[e.st] = (c[e.st] || 0) + 1)); return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${ST_WORD[k] ?? k}`).join(', '); };
 
 // the reason a held change shows on its chip, in one or two words
-export const shortWhy = (t: Pick<Tok, 'why'>) => { const w = t.why || ''; const m = w.match(/readiness (\d+)/); if (m) return `readiness ${m[1]}`; if (/breaks/.test(w)) return 'breaks consumers'; if (/^paused/.test(w)) return 'paused'; if (/frozen/.test(w)) return 'frozen'; if (/^refused/.test(w)) return 'refused'; if (/rolled back/.test(w)) return 'rolled back'; if (/rejected by you/.test(w)) return 'rejected by you'; if (/expired/.test(w)) return 'expired'; return w.split(/[:·]/)[0].trim().slice(0, 18); };
+export const shortWhy = (t: Pick<Tok, 'why'>) => { const w = t.why || ''; const m = w.match(/readiness (\d+)/); if (m) return `readiness ${m[1]}`; if (/breaks/.test(w)) return 'breaks consumers'; if (/^paused/i.test(w)) return 'paused'; if (/frozen/i.test(w)) return 'frozen'; if (/^refused/.test(w)) return 'refused'; if (/rolled back/.test(w)) return 'rolled back'; if (/rejected by you/.test(w)) return 'rejected by you'; if (/expired/.test(w)) return 'expired'; return w.split(/[:·]/)[0].trim().slice(0, 18); };
 
 // Where the ladders, environments and gates are edited (#600 M16 phase 8): Delivery only reads them
 export const PATH_HREF = '#/build/path';
@@ -114,7 +115,9 @@ export const lmTick = () => { const first = flipFirst(); return () => flipPlay(f
 export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Partial<Pick<DlvModel, 'decl' | 'toks' | 'seed'>>): CodeSpec {
   const doc = {
     environments: M.rungs.map((r) => ({ name: r.name, upstreams: r.ups, provenance: r.source, source: r.prov })),
-    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).filter(([, g]) => g.length).map(([k, g]) => [k.replaceAll('>', ' -> '), g.map((x) => x.type)])) })),
+    // each step's gates as the step's one evaluation lists them (stepGates: the release gates once per name, then those
+    // judged after release), never a draft's proposed gate: the panel and Code read one list
+    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).map(([k, g]) => { const s = stepGates(g); return [k.replaceAll('>', ' -> '), [...s.rows, ...s.after].map((x) => x.type)] as const; }).filter(([, g]) => g.length)) })),
   };
   // a ladder the chart declares (delivery.environments.ladder) is published in the installation's signed settings declaration:
   // pull it from there; a ladder the Stages' upstream links declare has no artifact of its own, so the read is the source

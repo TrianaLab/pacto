@@ -174,6 +174,8 @@ export type DeliveryUndo = GetResponse<'/api/delivery/undo'>;
 export type DeliveryRefusals = GetResponse<'/api/delivery/refusals'>;
 /** Where one Stage stands against its newest candidate and what holds it back. */
 export type DeliveryProgress = GetResponse<'/api/delivery/progress'>;
+export type DeliverySteps = GetResponse<'/api/delivery/steps'>;
+export type StepEvaluation = NonNullable<DeliverySteps['steps']>[number];
 /** One artifact's way through a service's Stages: published, signed, then per Stage. */
 export type DeliveryLifecycle = GetResponse<'/api/delivery/lifecycle'>;
 /** One record of a Stage's stream, with its verdicts and whether its signature was checked. */
@@ -829,6 +831,8 @@ export const api = {
     unwrap(client.GET('/api/delivery/blame', { params: { query: { namespace, stage, digest: digest || undefined, cluster: cluster || undefined } } })),
   deliveryUndo: (namespace: string, name: string, stage = ''): Promise<DeliveryUndo> =>
     unwrap(client.GET('/api/delivery/undo', { params: { query: { namespace, name, stage: stage || undefined } } })),
+  deliverySteps: (query: DeliveryQuery<'/api/delivery/steps'>): Promise<DeliverySteps> =>
+    unwrap(client.GET('/api/delivery/steps', { params: { query } })),
   deliveryProgress: (namespace: string, stage: string, cluster?: string): Promise<DeliveryProgress> =>
     unwrap(client.GET('/api/delivery/progress', { params: { query: { namespace, stage, cluster: cluster || undefined } } })),
   deliveryLifecycle: (query: DeliveryQuery<'/api/delivery/lifecycle'>): Promise<DeliveryLifecycle> =>

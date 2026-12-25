@@ -68,24 +68,6 @@ export async function effectsOf(service: string, to?: string, from?: string, env
   for (const [n, x] of a) x.host = routes?.find((r) => r.route === n)?.byEnv[env] || x.host;
   return [...[...a].filter(([n]) => !b.has(n)).map(([n, x]) => blockLine(service, 'add', n, x)), ...[...b].filter(([n]) => !a.has(n)).map(([n, x]) => blockLine(service, 'remove', n, x))];
 }
-// cold test 16 C4: what one gate renderer (verdict.ts changeGates) needs to say a gate's value against its threshold: the
-// readiness the version declares and the minimum it sets (its revision). cold test 17 B1: the vulnerability facts are those
-// of the version being promoted (its revision's signed evidence), never the service's running version, which is named apart
-// (other) only when it is a different version. Each is absent when unread.
-export type GateFacts = { min?: number | null; has?: number | null; vuln?: VulnFacts | null };
-type RevSec = { version?: string; readiness?: { score?: number; minScore?: number }; security?: { status?: string; reason?: string; open?: SevCounts } };
-export async function gateFactsOf(service: string, to?: string): Promise<GateFacts> {
-  const [r, d] = await Promise.all([
-    to?.startsWith('sha256:') ? revDetail(`${service}@${to}`).then((x) => (x?.entity.kind === 'revision' ? (x as unknown as { revision: RevSec }).revision : null), () => null) : null,
-    serviceOf(service).catch(() => null),
-  ]);
-  const sec = d?.entity.kind === 'service' ? securityOf((d as unknown as { service: Parameters<typeof securityOf>[0] }).service) : null;
-  const other = sec && sec.version && sec.version !== r?.version ? { version: sec.version, open: { ...sec.open } } : null;
-  const vuln: VulnFacts | null = r ? { version: r.version, status: r.security?.status, reason: r.security?.reason, open: r.security?.open ?? null, other } : null;
-  return { min: r?.readiness?.minScore ?? null, has: r?.readiness?.score ?? null, vuln };
-}
-export const withFacts = <G extends { type: string }>(gs: readonly G[], f: GateFacts | null | undefined): G[] =>
-  !f ? [...gs] : gs.map((g) => (g.type === 'readiness' ? { ...g, min: f.min ?? (g as { min?: number | null }).min ?? null, has: f.has } : g.type === 'vuln' ? { ...g, vuln: f.vuln } : g));
 // cold test 16 C2: the ONE change summary of a promotion, read by the confirm dialog, the decision page (before and after
 // Approve) and Home. It diffs what the TARGET environment runs now against the version being promoted, never against the
 // previous version: what it creates or removes there, every published version in between that ships with it, and the
@@ -518,10 +500,6 @@ export function statusLine(s: Pick<Store, 'status' | 'envs'>, order: readonly st
   const words = [...groups].map(([k, en]) => (k === '\0' ? `not in ${andList(en)} yet` : k === NO_REPORT ? `${NO_REPORT} from ${andList(en)}` : `${k} in ${andList(en)}`));
   return `${words.join(', ')}${nd ? ` (${arrivesWords(nd.arrives!, nd.added)})` : ''}`;
 }
-// cold test 15 M7: what waits in each environment for a person, named from the stores' records: a restore of a box asked
-// for there. The Stage's waiting line reads it when the Stage names no version that waits.
-export const waitsIn = (stores: readonly Store[] | null): Record<string, string> =>
-  Object.fromEntries((stores ?? []).flatMap((s) => (s.askedIn ?? []).map((e) => [e, `a restore of ${s.name}`] as const)));
 // The offerings the Data section lists (M11, cold test 3): each store's and everything attached to it. Uses lists the rest.
 // U08: the offerings among those a service claims that hold data, by the family rule storesOf reads, so the Data section
 // lists a claimed database the current revision names no configuration of, never "no database" beside it under Uses

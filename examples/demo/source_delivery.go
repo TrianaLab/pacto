@@ -32,7 +32,6 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
-	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
@@ -84,8 +83,8 @@ type stream struct {
 }
 
 type demoDelivery struct {
-	// runs are the run records the promoter wrote for the operations it concluded
-	runs  opLog
+	// runs are the run records the tab's own operations and publishes wrote (source_runs.go)
+	runs  tabRuns
 	mu    sync.Mutex
 	now   func() time.Time
 	later func(func()) // runs the promoter's next step
@@ -1413,11 +1412,6 @@ func (d *demoDelivery) conclude(o *delivery.OperationObject, outcome delivery.Ou
 	o.Status.Phase, o.Status.Outcome, o.Status.Verification = delivery.PhaseConcluded, outcome, verification
 	at := d.clock()
 	o.Status.Seq, o.Status.StageUID, o.Status.Times.Finished, o.Status.Policy = seq, st.Metadata.UID, stamp(at), &st.Spec
-	// the promoter writes the operation's run record as it concludes it (runrecord.FromOperation, as its emitter does)
-	if rec, ok := runrecord.FromOperation(runrecord.OperationInput{UID: o.Metadata.UID, Namespace: o.Metadata.Namespace, Spec: o.Spec, Status: o.Status,
-		PactoVersion: "demo", RecordedAt: at.UTC().Truncate(time.Second)}); ok {
-		d.runs.add(rec)
-	}
 	done := delivery.Concluded{UID: o.Metadata.UID, Seq: seq, Outcome: outcome, Verification: verification, Reason: o.Status.Reason,
 		Type: o.Spec.Type, Person: len(o.Status.Approvals) > 0 || o.Status.ActorClass == delivery.ClassHuman,
 		ClearedBreaking: delivery.ClearedBreaking(o.Status.Plan)}
@@ -1457,6 +1451,14 @@ func (d *demoDelivery) conclude(o *delivery.OperationObject, outcome delivery.Ou
 		action = "withdrawn"
 	}
 	d.record(o, action)
+	// a change a person or an agent asked for in the tab leaves its run record, as the promoter's recorder writes it
+	// (the promoter's own moves stay out, as the Audit log leaves them out; the history replayed at load is seeded, so
+	// records start once wireRuns turns them on, as the Audit log's do)
+	if o.Status.ActorClass != delivery.ClassController {
+		if r, ok := operationRun(o, at); ok {
+			d.runs.add(r)
+		}
+	}
 	d.replanHeld()
 }
 

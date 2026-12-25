@@ -133,7 +133,8 @@ func TestAffectedVulnerabilityQuery(t *testing.T) {
 		}
 	}
 	wantSummary := AffectedSummary{Affected: 1, NotFound: 2, Unknown: 3, UnknownByReason: map[string]int{vuln.ReasonNoSbom: 3}, Services: 1, Owners: 1, Consumers: 2,
-		Dependents: []AffectedConsumer{{Service: "ghcr.io%2Facme/reports", Owner: "team:finance"}, {Service: "ghcr.io%2Facme/web", Owner: "team:frontend"}}}
+		Dependents:  []AffectedConsumer{{Service: "ghcr.io%2Facme/reports", Owner: "team:finance", Via: "payments"}, {Service: "ghcr.io%2Facme/web", Owner: "team:frontend", Via: "payments"}},
+		MissingSBOM: 3}
 	if !reflect.DeepEqual(a.Summary, wantSummary) {
 		t.Errorf("summary = %+v", a.Summary)
 	}

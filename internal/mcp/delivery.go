@@ -47,7 +47,7 @@ type DeliveryAPI interface {
 
 // noApprove is in every delivery tool description, so an agent never goes
 // looking for a way around it.
-const noApprove = " There is no approve tool: when a person must decide, the plan names who, and they approve themselves."
+const noApprove = " There is no approve tool: the plan names the person who decides."
 
 // checkedPass explains an evidence gate's Pass, which the dashboard and the
 // CLI label Checked (delivery.VerdictLabel): Verdict.Result stays Pass.
@@ -338,10 +338,7 @@ func registerDeliveryStatus(server *mcpsdk.Server, api DeliveryAPI, writes bool)
 			"Stages you cannot list may exist. Rows are in promotion order, from each Stage's spec.candidates, and each names its " +
 			"upstream; cycles are named in note. Each row's state is the one the dashboard board counts it in, or unknown when the " +
 			"Stage's operations could not be read. A Stage reads paused first when the promoter is down or degraded, with paused naming why " +
-			"and asOf: PromoterNotSeen (its heartbeat Lease is stale, or missing because the promoter is down, predates the heartbeat or " +
-			"runs in another namespace than the one read), PromoterUnknown (the heartbeat cannot be read or is in the future), " +
-			"RegistryUnreachable or WatchFailed (the promoter runs but cannot see the registry or a watch, so it may act on stale state). " +
-			"Its other fields may be stale, and a heartbeat that cannot be read is never running. Read-only." + checkedPass + noApprove,
+			"(PromoterNotSeen, PromoterUnknown, RegistryUnreachable or WatchFailed) and asOf; its other fields may be stale, and a heartbeat that cannot be read is never running. Read-only." + checkedPass + noApprove,
 		InputSchema: inputSchema(map[string]property{
 			"service":   {Type: "string", Description: "The service whose Stages to show"},
 			"domain":    {Type: "string", Description: "Its registry domain; with none, its Stages in every domain match"},

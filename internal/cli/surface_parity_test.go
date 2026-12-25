@@ -122,7 +122,7 @@ func detailRows() []surfaceRow {
 	for _, tool := range []string{"pacto_fleet_search", "pacto_fleet_get", "pacto_fleet_graph", "pacto_fleet_status", "pacto_fleet_facts",
 		"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_attention", "pacto_fleet_neighborhood", "pacto_fleet_map", "pacto_fleet_versions", "pacto_fleet_affected", "pacto_fleet_cost",
 		"pacto_fleet_overview", "pacto_fleet_revision_document", "pacto_delivery_caller", "pacto_delivery_inbox", "pacto_delivery_environments",
-		"pacto_delivery_autonomy", "pacto_delivery_published", "pacto_delivery_refusals", "pacto_delivery_trust", "pacto_block_plan",
+		"pacto_delivery_autonomy", "pacto_delivery_published", "pacto_delivery_refusals", "pacto_delivery_steps", "pacto_delivery_trust", "pacto_block_plan",
 		"pacto_schema"} {
 		out = append(out, surfaceRow{MCP: tool + ".detail", Reason: whyDetail})
 	}
@@ -495,6 +495,7 @@ func deliveryViewRows() []surfaceRow {
 		view("autonomy", "blockers", "domain", "level", "limit", "offset", "q", "service", "scope", "teams"),
 		view("published", "domain", "limit", "offset", "q", "service", "signed", "scope", "teams"),
 		view("trust", "domain", "limit", "offset", "q", "service"),
+		view("steps", "blocked", "environment", "held", "namespace", "operation", "service"),
 		alike("delivery environments", "pacto_delivery_environments", "", whyLiveCursor, "cursor", "page-size"),
 		alike("delivery autonomy", "pacto_delivery_autonomy", "", whyLiveCursor, "cursor", "page-size"),
 		alike("delivery published", "pacto_delivery_published", "", whyLiveCursor, "cursor", "page-size"),
@@ -1701,6 +1702,7 @@ var jsonRuns = map[string][]string{
 	"delivery record verify":  {"--stage", "prod"},
 	"delivery refusals":       {},
 	"delivery status":         {"--service", "payments"},
+	"delivery steps":          {"--service", "payments"},
 	"delivery trust":          {},
 	"delivery types":          {},
 	"delivery undo":           {"-n", "prod", "op"},

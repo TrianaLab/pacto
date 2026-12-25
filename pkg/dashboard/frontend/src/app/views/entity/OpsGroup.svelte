@@ -20,7 +20,7 @@
     const when = !t ? '' : `${localStamp(b.taken)}, ${days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`}`;
     return [when, env ? `in ${env}` : '', `(${backupKind(b.kind)})`].filter(Boolean).join(' ') || b.name;
   };
-  import { backupKind, planHeld, planFailed, runOk } from '../../data/delivery.ts';
+  import { backupKind, runOk } from '../../data/delivery.ts';
   import { localStamp, tzLabel } from '../../kit/kit.ts';
   const HOURS: Record<string, number> = { '1h': 1, '4h': 4, '24h': 24 };
   export const expiresAt = (e: string, now = Date.now()) => new Date(now + (HOURS[e] ?? 4) * 36e5).toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -33,7 +33,7 @@
   import { envName } from '../../data/envName.svelte.ts';
   import { whyText } from '../../data/errors.ts';
   import { NOTHING_TO_UNDO } from '../../kit/vocab.ts';
-  import { readEnvironments } from '../../data/delivery.ts';
+  import { readEnvironments, readSteps, stepOfStage, stepKey, stageStateOf } from '../../data/delivery.ts';
   // opsGroup and opDialog: the governed day-2 operations of a service in one environment, with its
   // fields (replicas, revert time, snapshot, point in time, duration, reason). Pause, Resume and Restore are delivery
   // operations: the dialog asks the server for the plan on the service's Stage (delivery-plan), shows its verdicts, and
@@ -181,8 +181,6 @@
   // payments"), never "Back up now of payments-webhooks"
   const what = (o: Op) => (box ? `${o[0] === 'backup' ? 'Backup' : o[1]} of ${o[0] === 'backup' ? box : cfgQ(o) || box}` : `${o[1]} of ${svc}`);
   // a refused verdict in full: what Pacto found, then the fix the gate names
-  const fixOf = (v: { message?: string; citation?: Record<string, string> | null }) => `${v.message ?? ''}${v.citation?.next ? `. To fix: ${v.citation.next}` : ''}`;
-
   // what happens to the consumers, named by how many the graph lists (D-08.2); with no count read, "its consumers"
   const cons = $derived(consumers == null ? 'its consumers' : plural(consumers, 'consumer'));
   const one = $derived(consumers === 1);
@@ -218,7 +216,7 @@
   const ap = $derived(plan ?? (approval?.key === apKey ? approval : null));
   const teams = $derived(ap ? teamsOf(ap.floor?.owners, ap.question) : opOwner ? [opOwner] : []);
   // cold test 14 C8: a check only a person can clear (a restore that replaces data) asks a person too, as the toast says
-  const asks = (o: Op) => (ap ? !!(ap.floor?.human || ap.question || planHeld(plan)) : agent || o[0] === 'break-glass');
+  const asks = (o: Op) => (ap ? !!(ap.floor?.human || ap.question || plan?.predicted === 'Held') : agent || o[0] === 'break-glass');
   // why the approval could not be read yet, in words: never "checking" forever (cold test 14 C8)
   let apWhy = $state('');
   // R8-11 (RC02): a request nobody else may approve would wait for ever: the send is off, with the reason beside it, read
@@ -247,7 +245,9 @@
     cand = r && pr ? { to: r.candidate ?? '', version: r.candidateVersion ?? '', ok: pr.available && !!r.candidate, why: pr.reason } : null;
     undo = u ? { op: u.operation ?? '', ok: u.available && !!u.operation, why: u.reason } : null;
     others = r ? [] : mine.map((x) => ({ namespace: x.namespace, stage: x.stage, environment: x.environment }));
-    row = { stage: !!r, others: others.length, frozen: r ? !!r.frozen : null, paused: !!r?.paused, undo: !!undo?.ok, promote: !!cand?.ok };
+    // the freeze and the pause are the server's step's (stageStateOf): unknown while the steps read has not answered
+    const st = r ? stageStateOf(r, stepOfStage(await readSteps(svc).catch(() => null), stepKey(r))) : null;
+    row = { stage: !!r, others: others.length, frozen: st?.frozen ?? null, paused: !!st?.paused, undo: !!undo?.ok, promote: !!cand?.ok };
     // who is signed in is read before the dialog plans anything: an agent's request needs the person it acts for first
     void readCaller().then((c) => { agent = c?.class === 'agent'; me = c?.user ?? ''; callerRead = true; });
     looked = true;
@@ -396,13 +396,15 @@
         body = { namespace: ns, stage: stage!.stage, type: u.plan.type, to: u.plan.to, undoes: name, reason: f.reason.trim() || `undo ${name}` };
       } else { body = req(o); plan = await readOnce('deliveryPlan', body as never); }
       // a refused plan stays in the dialog with its verdicts, and the toast names the refusal (the delivery line's fix)
-      if (plan.predicted === 'Rejected') { toast(`Not possible: ${plan.conflicts?.join('; ') || planFailed(plan).map(fixOf).join('; ') || 'the plan refuses it; its verdicts are listed in the dialog'}`, 10000); return; }
+      // the server's plan names the conflict and each failing verdict with its fix (delivery.PlanNext)
+      if (plan.predicted === 'Rejected') { toast(`Not possible: ${(plan.next ?? []).slice(1).join(' ') || 'the plan refuses it; its verdicts are listed in the dialog'}`, 10000); return; }
       if (!plan.intentDigest) return;
       // the plan you reviewed is proposed after the acting kit's undo window, as every decision of the app is: Undo inside
       // it proposes nothing, Undo after it withdraws the request (delivery-cancel)
       const asked = { ...body, intentDigest: plan.intentDigest } as never, ns = stage!.namespace, st = stage!.stage, where = at;
       // what only a person can clear (a destructive restore) is said in words as it is proposed, never as its code
-      const held = planHeld(plan);
+      // the server's prediction says whether a person is asked (a destructive restore, a floor that needs one)
+      const held = plan.predicted === 'Held';
       closeDialog();
       toastAct(`${what(o)} in ${where}${held ? ', then someone else approves it' : ''}`, `op:${o[0]}:${svc}`, windowed(() => send('deliveryPropose', asked), {
         undoWritten: async (r) => { const n = r.operation?.metadata?.name; if (n) await send('deliveryCancel', ns, n); },

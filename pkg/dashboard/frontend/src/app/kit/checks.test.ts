@@ -6,9 +6,7 @@ import { mount, unmount, flushSync } from 'svelte';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkCount, splitChecks, diamonds } from '../data/verdict.ts';
-import { ladderRows } from '../iso/scenes.ts';
 import SvcLadder from '../views/entity/SvcLadder.svelte';
-import Checklist from './Checklist.svelte';
 
 const g = (type: string, stages: number, block?: string) => ({ type, label: type, state: 'clear', rule: type, stages, ...(block ? { block } : {}) });
 // six checks every Stage on the step runs (two named by the platform map), one only one of the step's three Stages adds,
@@ -45,24 +43,8 @@ describe('the check count rule', () => {
     expect(checkCount(one).text).toBe('3');
   });
 
-  it('the service, the Stage and the checklist say the same count for the step', () => {
-    expect(ladderRows(svc)!.rows[1].gate!.count.text).toBe('6');
-    const page = put(SvcLadder as unknown, { m: svc });
-    const stage = put(SvcLadder as unknown, { m: svc, here: 'prod' });
-    const list = put(Checklist as unknown, { checks: [], count: checkCount(STEP) });
-    for (const d of [page, stage]) expect(d.querySelector('[data-checks]')!.getAttribute('data-checks')).toBe('6');
-    expect(list.querySelector('[data-checks]')!.textContent).toBe('2 platform gates + 4 added by services');
-    expect(stage.querySelector('[aria-current=location]')!.getAttribute('data-rung')).toBe('prod');
-  });
-
-  // cold test 14 C9: a waiting line and the gate chip before it name the version that waits, from the Stage's record
-  it('names the version that waits on the waiting line and the gate chip', () => {
-    const waiting = { ...svc, dlv: { ...svc.dlv, rows: [svc.dlv.rows[0], { ...svc.dlv.rows[1], wait: '2.2.0' }] } };
-    const d = put(SvcLadder as unknown, { m: waiting });
-    expect(d.querySelector('[data-rung="prod"]')!.textContent).toContain('2.2.0 waits for a person to decide');
-    expect(d.querySelector('[data-gate-for]')!.textContent!.trim()).toBe('for 2.2.0');
-    expect(put(SvcLadder as unknown, { m: svc }).querySelector('[data-rung="prod"]')!.textContent).toContain('a change waits for a person to decide');
-  });
+  // the service, the Stage and the decision say the same count for a step: data/steps.surfaces.test.ts renders them on the
+  // demo server's own answers (RC10)
 
   it('the strip, its popover and Build\'s diamond count through the same rule', () => {
     // the Delivery strip's step chip and its fold (the popover) and Build's diamond draw checkCount's text, never a length

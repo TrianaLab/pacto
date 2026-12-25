@@ -2285,6 +2285,27 @@ pacto delivery status [flags]
       --why[=true|false]    also plan the promote of each Stage's candidate (proposing nothing) and say what holds it back
 ```
 
+### `pacto delivery steps`
+
+Each step into a Stage of a service as the dashboard evaluates it: each gate's result, the board state, what holds it, the approvals and whether you may Approve.
+
+It runs the dashboard's own steps view with your kubeconfig identity, so the apiserver decides what you see. Without -n it reads the namespaces you may list Stages in and leaves out, without naming them, those outside your permissions; a namespace that refuses the list makes the answer partial and is named in unreadable. The answer is the dashboard's JSON in every output format.
+
+```
+pacto delivery steps [service] [flags]
+```
+
+**Flags:**
+
+```
+      --blocked[=true|false]   With no service: every prod step a plan refuses now
+      --environment string     Only this environment
+  -h, --help[=true|false]      help for steps
+      --namespace string       The operation's namespace
+      --operation string       Only this change's step
+      --service string         The service
+```
+
 ### `pacto delivery targets`
 
 Work with the signed target snapshots CI reads without cluster credentials

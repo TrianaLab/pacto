@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { resolvedOf, servedStatus, statusSaid, runsIn, runsSaid, NOT_REPORTED, type Resolved } from './status.ts';
 import { worksIn } from './api/offerings.ts';
 import { paletteItem } from './api/home.ts';
+import { stageOf } from './api/decision.ts';
 
 // the served record (pkg/facts status.perEnv) in every combination of its parts, read and worded here
 const T = ['OK', 'Problem', 'Unknown'] as const;

@@ -116,6 +116,14 @@ func TestReadPagesNewestFirstWithFacetsBucketsAndCompleteness(t *testing.T) {
 		t.Fatalf("page = %v next %q total %d", got, p.Next, p.Total)
 	}
 	checkRegistries(t, p)
+	// every page counts the chains of every event passing the filter: payments (its referrers and the dangling one
+	// under it), secret and the offering
+	if p.Chains != 3 {
+		t.Fatalf("chains = %d over a page of %d, want 3", p.Chains, len(p.Events))
+	}
+	if one, _ := rd.Read(Filter{Kinds: []string{"decision"}}, nil); one.Chains != 1 {
+		t.Fatalf("decision chains = %d, want 1", one.Chains)
+	}
 	if !p.Events[0].Dangling || p.Events[1].Dangling {
 		t.Fatalf("dangling = %+v", p.Events[:2])
 	}

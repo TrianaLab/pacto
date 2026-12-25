@@ -64,7 +64,7 @@
   // read-only, the published map itself (never the tab's draft)
   const G = $derived(M && D ? edGraph(M, D) : ro && M ? { rungs: M.rungs, ladders: M.ladders } : null);
   // the live part reads Delivery's map; with none, the changes in the environment are unknown, never none
-  const L = $derived<MapX | null>(X ?? (G ? { rungs: G.rungs, ladders: G.ladders, toks: [], flat: false } : null));
+  const L = $derived<MapX | null>(X ?? (G ? { rungs: G.rungs, ladders: G.ladders, gateHolds: M?.gateHolds, toks: [], flat: false } : null));
   const r = $derived(L?.rungs.find((x) => x.id === id || x.name === id) ?? G?.rungs.find((x) => x.id === id || x.name === id));
   const pub = $derived(r ? M?.rungs.find((x) => x.id === r.id) : undefined);
   const e = $derived(r ? D?.envs.find((x) => x.id === r.id) : undefined);
@@ -120,7 +120,7 @@
   const openAt = (node: HTMLDetailsElement, v: boolean) => { node.open = v; };
 </script>
 
-{#snippet head(t: string, sub: string)}{#if card}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">{t} <span class="more">{sub}</span></h3>{:else}<h2 tabindex="-1">{t} <span class="more">{sub}</span></h2>{/if}{/snippet}
+{#snippet head(t: string, sub: string, fig: Record<string, string> = {})}{#if card}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">{t} <span class="more" {...fig}>{sub}</span></h3>{:else}<h2 tabindex="-1">{t} <span class="more" {...fig}>{sub}</span></h2>{/if}{/snippet}
 <div class="envp" data-envp={id} aria-busy={(reading > 0 || (!M && !X)) && id !== 'temporary' ? 'true' : undefined}>
 <!-- one heading for every state, so the dialog's focus stays on it while the platform map is read -->
 {@render head(id === 'temporary' ? 'Temporary environments' : r ? (e?.name ?? r.name) : id, id === 'temporary' ? factSaid(fact('delivery.temporary', {}, 0)) : r ? `Environment · ${factSaid(fact('delivery.stages', { env: r.name }, 0))}` : 'Environment')}

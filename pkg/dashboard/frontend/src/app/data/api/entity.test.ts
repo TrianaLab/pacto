@@ -543,7 +543,7 @@ describe('the entity pages', () => {
     vi.restoreAllMocks();
   });
 
-  it('domain: the header error count is the chips the body draws', async () => {
+  it('domain: the header error count is the server\'s, and the chips the services it names', async () => {
     // the served facts of domain payments: the header and the chips both read services.error's rows
     serveFacts({ 'services.error||payments|||': { total: 1, known: true, rows: ['orders-service'], unit: 'service' }, 'services.warning||payments|||': { total: 0, known: true, rows: [], unit: 'service' }, 'domain.services|||||payments': { total: 2, known: true, rows: ['orders-service', 'billing'], unit: 'service' } });
     const d = { meta, entityStatus: es, entity: { kind: 'domain', key: 'domain:payments', label: 'payments' }, domain: { services: { total: 2, items: [{ kind: 'service', key: 'orders-service', label: 'orders-service', status: 'NonCompliant' }, { kind: 'service', key: 'payments-service', label: 'payments-service', status: 'Compliant' }] }, owners: { items: [] } } };

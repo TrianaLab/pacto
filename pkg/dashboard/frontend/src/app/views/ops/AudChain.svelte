@@ -8,10 +8,12 @@ import { chainProblem } from '../../data/facts.ts';
   import PagedList from '../../kit/PagedList.svelte';
   import Term from '../../kit/Term.svelte';
   import { plural, withQ } from '../../kit/kit.ts';
+  import { figAttrs } from '../../data/figures.ts';
   import ChainOne from '../../kit/ChainOne.svelte';
   import { chainObjs, type AuditEvent, type ChainObj } from './ops.ts';
   import type { Route } from '../../router.ts';
-  let { events, more, route }: { events: AuditEvent[]; more: boolean; route: Route } = $props();
+  // chains: the server's count of the chains of every event the filter passes, not this window's (fact audit.chains)
+  let { events, more, route, chains = null }: { events: AuditEvent[]; more: boolean; route: Route; chains?: number | null } = $props();
   const onlyP = $derived(route.query.get('problems') === '1');
   const isP = (e: AuditEvent) => chainProblem(e);
   const objs = $derived(chainObjs(events).filter((o) => !onlyP || [...o.subj, ...o.refs].some(isP)));

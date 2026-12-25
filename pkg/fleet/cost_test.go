@@ -54,10 +54,9 @@ func TestCostNeverSumsAcrossCurrencies(t *testing.T) {
 	if len(res.Unattributed) != 1 || res.Unattributed[0] != (CostAmount{"EUR", 7}) || len(res.Idle) != 1 || res.Idle[0].Amount != 9 {
 		t.Errorf("unattributed %+v idle %+v", res.Unattributed, res.Idle)
 	}
-	// Allocated sums every row, a page of one included, per currency: the lens's figure is never a page's sum
-	paged, _ := NewQuery(snap).Cost(CostQuery{Limit: 1})
-	if len(paged.Items) != 1 || len(paged.Allocated) != 2 || paged.Allocated[0] != (CostAmount{"EUR", 47}) || paged.Allocated[1] != (CostAmount{"USD", 40}) {
-		t.Errorf("allocated %+v over a page of %d", paged.Allocated, len(paged.Items))
+	// the allocated total covers every row, never one page, one figure per currency
+	if one, _ := NewQuery(snap).Cost(CostQuery{Limit: 1}); len(one.Items) != 1 || len(one.Allocated) != 2 || one.Allocated[0] != (CostAmount{"EUR", 47}) || one.Allocated[1] != (CostAmount{"USD", 40}) {
+		t.Errorf("allocated %+v over a page of %d", one.Allocated, len(one.Items))
 	}
 }
 

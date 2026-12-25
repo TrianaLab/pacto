@@ -44,8 +44,8 @@ func TestRowOfMatchesEnvironmentRow(t *testing.T) {
 	row := RowOf(st, RowInput{Held: 2, Caller: rowCaller(ClassHuman), Read: read})
 	want := StageRow{Namespace: "prod", Stage: "payments", Service: "payments", Domain: "acme.io", Environment: "production",
 		Pointer: rowRun, Version: "1.0.0", Verified: true, Frozen: true, FrozenReason: "Errored", Held: 2, Candidate: rowNext,
-		CandidateVersion: "1.1.0", Ready: "True: Guarded", Actions: []string{"promote", "unfreeze"}, Level: "advise", State: "frozen",
-		ContractRef: "oci://r/p@sha256:c"}
+		CandidateVersion: "1.1.0", Ready: "True: Guarded", Actions: []string{"promote", "unfreeze"}, Level: "advise", State: "frozen", Holding: true,
+		ContractRef: "oci://r/p@sha256:c", RunStatus: RunStatus{StatusOK, StatusOK, "1.0.0 runs in production"}}
 	got := row
 	got.Offers, got.Watched = nil, nil
 	if !reflect.DeepEqual(got, want) {
@@ -638,6 +638,25 @@ func TestNarrowUnfreeze(t *testing.T) {
 		NarrowUnfreeze(context.Background(), []*StageRow{r}, class, access)
 		if !r.Offers[1].Available {
 			t.Errorf("%s narrowed", class)
+		}
+	}
+}
+
+// TestRunStatusOf: delivered is the Stage's pointer, observed its verify gates
+// on that digest; neither is inferred from the other, an unread fact is
+// unknown, and the sentence follows the parts.
+func TestRunStatusOf(t *testing.T) {
+	for _, c := range []struct {
+		row  StageRow
+		want RunStatus
+	}{
+		{StageRow{Environment: "prod"}, RunStatus{StatusProblem, StatusUnknown, "nothing is delivered to prod yet"}},
+		{StageRow{Environment: "prod", Pointer: "sha256:a"}, RunStatus{StatusUnknown, StatusUnknown, "whether a version Pacto cannot name is delivered to prod is unknown"}},
+		{StageRow{Environment: "prod", Pointer: "sha256:a", Version: "1.2.0"}, RunStatus{StatusOK, StatusUnknown, "1.2.0 is delivered to prod, and no target reports it yet"}},
+		{StageRow{Environment: "prod", Pointer: "sha256:a", Version: "1.2.0", Verified: true}, RunStatus{StatusOK, StatusOK, "1.2.0 runs in prod"}},
+	} {
+		if got := runStatusOf(c.row); got != c.want {
+			t.Errorf("%+v: got %+v, want %+v", c.row, got, c.want)
 		}
 	}
 }

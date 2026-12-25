@@ -9,15 +9,30 @@ describe('runWord', () => {
   });
 });
 
-// round 3 W10/W14 (RC33, RC10): a hold's reason reads as a sentence on every surface, never a record name
-import { holdWhy } from './delivery.ts';
-import { it as itH, expect as exH } from 'vitest';
-itH('W10: holdWhy reads the promoter\'s reason as words', () => {
-  exH(holdWhy('payments-freeze-41: frozen: ')).toBe('frozen by Freeze of payments, no reason given');
-  exH(holdWhy('payments-freeze-41: frozen: batch window')).toBe('frozen by Freeze of payments: batch window');
-  // R6-05 (RC10): a freeze names the person who asked for it, never the operation, as its actor
-  exH(holdWhy('payments-freeze-41: frozen by alice@example.com: batch window')).toBe('frozen by alice@example.com: batch window');
-  exH(holdWhy('pay-agent-pause-3: maintenance', 'paused')).toBe('paused by Freeze of pay-agent: maintenance');
-  exH(holdWhy('frozen by alice@example.com while the batch runs')).toBe('frozen by alice@example.com while the batch runs');
-  exH(holdWhy('')).toBe('frozen, no reason given');
+// RC10 (R11-03): the Delivery board's held chips are the server's held steps (GET /api/delivery/steps?held=true), from the
+// demo server's own answers: one chip per held Stage, saying the step's next sentence, and no Stage drawn twice
+import { modelOf } from './delivery.ts';
+import { readFileSync } from 'node:fs';
+describe('the board draws the server\'s held steps', () => {
+  const FX = JSON.parse(readFileSync('src/app/data/testdata/demo-steps.json', 'utf8'));
+  const M = modelOf(FX.board, FX.inbox, { held: FX.held.steps, blocked: FX.blocked.steps });
+  it('one chip per held step, in the step\'s words', () => {
+    expect(FX.held.steps.length).toBeGreaterThan(0);
+    for (const s of FX.held.steps) {
+      const on = M.toks.filter((t) => t.ns === s.namespace && t.name === s.stage && t.st === 'held');
+      expect(on.map((t) => t.why), `${s.service} ${s.environment}`).toEqual([s.next]);
+    }
+  });
+  it('no Stage carries two held chips', () => {
+    const keys = M.toks.filter((t) => t.st === 'held').map((t) => `${t.ns}/${t.name}`);
+    expect(keys.length).toBe(new Set(keys).size);
+  });
+  it('a target of a held Stage says the same words as its chip', () => {
+    // a place holding several Stages shows its worst one: its words are one of the held steps' of that environment
+    const said = new Set(FX.held.steps.map((s: { next: string }) => s.next));
+    const heldEnvs = new Set(FX.held.steps.map((s: { environment: string }) => s.environment));
+    const targets = M.rungs.filter((r) => heldEnvs.has(r.id)).flatMap((r) => r.envs.filter((e) => e.st === 'held' && e.why !== 'its last change failed'));
+    expect(targets.length).toBeGreaterThan(0);
+    for (const e of targets) expect(said.has(e.why), e.why).toBe(true);
+  });
 });

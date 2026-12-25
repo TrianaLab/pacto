@@ -1,5 +1,5 @@
 // The resolved status of a revision per environment (round 3 W06, RC06): published, approved, delivered, observed and
-// conformant, each OK, Problem or Can't tell, each from its own fact. Nothing here infers one state from another: a Stage
+// conformant, each from its own fact. Nothing here infers one state from another: a Stage
 // that applied a version says delivered, never running; a target that reports it says observed; an adapter's conformance
 // test says conformant; a fact Pacto did not read is Can't tell, never "no". Every view, card, drawing and review preflight
 // that states one of these facts reads it here (status.test.ts holds the view-models to it, and its ratchet fails a new
@@ -83,14 +83,12 @@ export const ADVANCES: Readonly<Record<WriteOp, readonly StatusPart[]>> = {
 // the parts only the promoter and a provider's report advance
 export const REPORTED: readonly StatusPart[] = ['delivered', 'observed', 'conformant'];
 
-// R9 (builder, M-S1): a Stage's drawing state from its own facts, for the isometric scenes (iso/scenes.ts): a fact Pacto did
-// not read is unknown, a change waiting there for a person is attention, else ok; the version that waits, when read; and a
-// read object (a ladder) is ok once Pacto read it, unknown when it did not. One rule, never re-derived in a drawing.
-export type StageFacts = { held?: boolean; unknown?: boolean; wait?: string };
-export const stageState = (rs: readonly StageFacts[]): 'unknown' | 'attention' | 'ok' => (rs.some((r) => r.unknown) ? 'unknown' : rs.some((r) => r.held) ? 'attention' : 'ok');
-export const stageWaits = (rs: readonly StageFacts[]): string => rs.find((r) => r.held && r.wait)?.wait ?? '';
-// stageWaitsOn: a change waits at this Stage for a person to decide
-export const stageWaitsOn = (r: StageFacts): boolean => !!r.held;
+// R9 (builder, M-S1): a Stage's drawing state from the state the server counts it in (EnvironmentRow.state, the board's and
+// the step evaluation's condition), for the isometric scenes (iso/scenes.ts): a state Pacto could not read is unknown, a Stage
+// whose state holds what comes next (the server's holding, delivery.StateHolds) is attention, else ok. One rule, never
+// re-derived in a drawing.
+export type StageFacts = { state?: string; holding?: boolean };
+export const stageState = (rs: readonly StageFacts[]): 'unknown' | 'attention' | 'ok' => (rs.some((r) => r.state === 'unknown') ? 'unknown' : rs.some((r) => r.holding) ? 'attention' : 'ok');
 
 // claimPhaseTone: a claim's provisioning phase (data/api/entity.ts claimsOf) as a tone and its word; a phase the provider
 // did not report reads Can't tell.

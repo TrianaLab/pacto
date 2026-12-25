@@ -964,7 +964,8 @@ describe('the arrives-with routes (M10)', () => {
     const m = mapOf({ ...ENV, environmentNames: ['dev', 'staging', 'prod'], ladders: [{ ...ENV.ladders[0], stations: ['dev', 'staging', 'prod'] }, { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, stations: ['dev', 'prod'] }], ...meta } as never);
     const d = edFrom(m);
     expect(edTryPath(d, 'web', ['dev', 'prod', 'dev'])?.[0]).toBe('LadderNotLinear');
-    expect(edTryPath(d, 'data', ['prod', 'dev'])?.[0]).toBe('LadderCycle');
+    // a loop between ladders is the server plan's to refuse (pkg/block platformmap_test LadderCycle), never a client check
+    expect(edTryPath(d, 'data', ['prod', 'dev'])).toBeNull();
     expect(edErrors(d, m)).toEqual([]);
     const x = { envs: [...d.envs, { id: 'new-1', name: 'Bad Name' }], ladders: [{ ...d.ladders[0], path: ['dev'] }, d.ladders[1]] };
     expect(edErrors(x, m).map((e) => e[0])).toEqual(['NameInvalid', 'ParameterOutOfRange']);

@@ -152,7 +152,11 @@ type Page struct {
 	Total int `json:"total"`
 	// Hidden counts the events passing every filter that name a service the
 	// reader may not see.
-	Hidden       int             `json:"hidden"`
+	Hidden int `json:"hidden"`
+	// Chains counts the artifact chains of the events passing every filter
+	// inside the window, not one page: an artifact's chain is its repository
+	// and object, and a referrer joins the chain of the artifact it refers to.
+	Chains       int             `json:"chains" doc:"Artifact chains of the events passing every filter, over every page"`
 	Facets       Facets          `json:"facets"`
 	Buckets      []Bucket        `json:"buckets"`
 	Registries   []RegistryState `json:"registries"`
@@ -222,6 +226,10 @@ type tally struct {
 	days    map[int64]map[string]int
 	top     []Event
 	p       Page
+	// owns is the chain of each artifact digest the filter passes, refs the
+	// subject and own chain of each referrer it passes (Page.Chains)
+	owns map[string]string
+	refs [][2]string
 }
 
 // registry reads one registry host's window and records its state.
@@ -258,10 +266,40 @@ func (t *tally) add(e *ociindex.Entry, dangling bool) {
 	}
 	if mask == 0 {
 		t.p.Total++
+		t.addChain(e)
 		if t.after.admits(e) {
 			t.top = keep(t.top, e, dangling, t.limit+1)
 		}
 	}
+}
+
+// addChain records the chain e belongs to.
+func (t *tally) addChain(e *ociindex.Entry) {
+	own := e.Registry + "/" + e.Repository + "|" + e.Object
+	if e.Subject != "" {
+		t.refs = append(t.refs, [2]string{e.Subject, own})
+		return
+	}
+	if t.owns == nil {
+		t.owns = map[string]string{}
+	}
+	t.owns[e.Digest] = own
+}
+
+// chains counts the distinct chains addChain recorded.
+func (t *tally) chains() int {
+	seen := map[string]bool{}
+	for _, own := range t.owns {
+		seen[own] = true
+	}
+	for _, r := range t.refs {
+		if own, ok := t.owns[r[0]]; ok {
+			seen[own] = true
+		} else {
+			seen[r[1]] = true
+		}
+	}
+	return len(seen)
 }
 
 // addFacets counts e in every facet whose own filter is the only one mask fails.
@@ -294,6 +332,7 @@ func (t *tally) page() Page {
 		top = top[:t.limit]
 		p.Next = cursorOf(top[t.limit-1])
 	}
+	p.Chains = t.chains()
 	if p.Events = top; top == nil {
 		p.Events = []Event{}
 	}

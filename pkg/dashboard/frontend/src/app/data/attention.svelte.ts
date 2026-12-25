@@ -15,7 +15,8 @@ import type { FigId } from './figures.ts';
 import { builderHref } from '../kit/doors.ts';
 import { hrefFor } from '../router.ts';
 import { mineSet } from './mine.ts';
-import { findingOf, checkOf, gateDim, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
+import { findingOf, checkOf, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
+import { blockedFail, blockedDim, type StepEvaluation as Blocked } from './api/steps.ts';
 import { itemHref, findingName } from './api/findings.ts';
 import { plural, decisionHref, andList, askedToFix } from '../kit/kit.ts';
 import { toast } from '../ui.svelte.ts';
@@ -35,6 +36,8 @@ type Draft = NonNullable<BlockDraftList['drafts']>[number];
 export type Group = 'decide' | 'fix' | 'review';
 export type AttItem = {
   key: string; group: Group; svc: string; title: string; why: string; href: string;
+  // the CI step's reach: the server's count of the repositories in scope with no CI step (fact todo.repositories)
+  repos?: number;
   // a Decide item that is a day-2 operation, not a promotion: its kind ('restore', 'backup'); the data page lists it
   op?: string;
   // the item's buttons: data-act id and label, the primary first; none when this person may not act on it
@@ -72,6 +75,8 @@ export type AttInput = {
   label: string;
   // the scope's open findings (the server's attention list, scoped)
   findings: AttRaw[];
+  // the scope's services at their worst open finding, counted by the server (facts services.error, services.warning)
+  services?: { errors: number; warnings: number; erring: string[] | null } | null;
   ownerOf?: (svc: string) => string;
   // the changes the promoter will not move on in scope, each with the check that keeps it
   waits: (Waits & { why: string; href: string })[];
@@ -186,7 +191,7 @@ export function attentionOf(i: AttInput): Attention | null {
   for (const x of i.previews ?? []) add(x);
   // R8-09 (RC52): the href is built by the target's parser (hrefFor): one repository opens its page, where Ask an agent
   // has the CI step; several open Data sources > Repositories filtered to those with no CI run
-  if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: i.ciGap.n === 1 && i.ciGap.names[0] ? hrefFor(`/repositories/${i.ciGap.names[0].split("/").map(encodeURIComponent).join("/")}`) : hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] });
+  if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', repos: i.ciGap.n, title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: i.ciGap.n === 1 && i.ciGap.names[0] ? hrefFor(`/repositories/${i.ciGap.names[0].split("/").map(encodeURIComponent).join("/")}`) : hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] });
   // a view-only person is never told a decision or a review waits for them (U02): what they read is the Fix list
   const items = [...out.values()].filter((x) => !i.viewOnly || x.group === 'fix');
   // a Fix that keeps a release waiting comes first: it is what stops a change on its way to prod
@@ -310,13 +315,11 @@ export function draftsOf(l: BlockDraftList | null, hrefOf: (d: Draft) => string)
   }));
 }
 
-// a blocked Stage's wait: the failing check names the dimension and the words ("Readiness 50, minimum 80: Problem")
-export type BlockedRead = { row: { service: string; environment: string; candidateVersion?: string }; p: { candidate?: string; versions?: Record<string, string>; plan?: { verdicts?: GateVerdict[] | null } | null } };
-export function waitsOf(blocked: BlockedRead[]): AttInput['waits'] {
-  return blocked.flatMap(({ row: r, p }) => {
-    const v = p.plan?.verdicts?.find((x) => x.result === 'Fail'); if (!v) return [];
-    const c = checkOf(v);
-    return [{ svc: r.service, ver: r.candidateVersion || (p.candidate ? p.versions?.[p.candidate] : '') || '', env: r.environment, dim: gateDim(v.gate), why: c.text, href: `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}` }];
+// a blocked Stage's wait: the server's step evaluation names the failing gate and its reason ("readiness 50 below 80")
+export function waitsOf(blocked: readonly Blocked[]): AttInput['waits'] {
+  return blocked.flatMap((b) => {
+    const v = blockedFail(b); if (!v) return [];
+    return [{ svc: b.service, ver: b.candidate ?? '', env: b.environment, dim: blockedDim(b), why: v.reason || v.rule, href: `#/stages/${encodeURIComponent(b.service)}/${encodeURIComponent(b.environment)}` }];
   });
 }
 
@@ -345,7 +348,8 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
   return {
     agent: caller?.class === 'agent', label, viewOnly: viewOnly(),
     findings: att?.items ?? [],
-    waits: waitsOf((raw?.blocked ?? []) as BlockedRead[]),
+    services: att?.services ?? null,
+    waits: waitsOf(raw?.blocked ?? []),
     empty: !!held && !held.total,
     decisions: decisionsOf(raw?.inflight ?? null, own ? raw?.inbox ?? null : null, (ns, st) => raw?.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? ''),
     drafts: draftsOf(drafts, draftHref),

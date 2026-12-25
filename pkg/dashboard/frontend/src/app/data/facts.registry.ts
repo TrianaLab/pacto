@@ -111,7 +111,7 @@ export const REGISTRY = {
   // ── the Audit log: one scope rule for the Audit page, a team, a domain and every Audit section ──
   'audit.registries': { served: true, unit: 'registry', many: 'registries', scope: 'fleet', read: 'facts', what: 'registries the Audit log reads' },
   'audit.registriesRead': { served: true, unit: 'registry', many: 'registries', scope: 'fleet', read: 'facts', what: 'registries the Audit log read in full' },
-  'audit.chains': { held: true, unit: 'chain', scope: 'view', read: 'audit', what: 'artifact chains in the filtered events' },
+  'audit.chains': { held: true, unit: 'chain', scope: 'view', read: 'audit', what: 'artifact chains of every event the filters pass (chains), never one page\'s' },
   // ── metrics: one windowed, scoped fact per metric over joined promote, decision, approval, rollback, publish and backup
   // records (/api/stats); tile, chart end label, drill total and every kit/Metrics section read it ──
   'metric.promotions': { served: true, unit: 'promotion', scope: 'view', read: 'facts', what: 'promotions in the window and scope' },
@@ -124,7 +124,7 @@ export const REGISTRY = {
   'metric.clear': { served: true, unit: 'change', scope: 'view', read: 'facts', what: 'changes whose newest gate verdict is clear, in the window and scope' },
   'metric.unverified': { served: true, unit: 'change', scope: 'view', read: 'facts', what: 'changes whose newest gate verdict is unverified, in the window and scope' },
   // ── the CLI and MCP fleet summary (pacto fleet, pacto_fleet_status) ──
-  'fleet.status': { served: true, unit: 'service', scope: 'fleet', read: 'facts', what: 'the fleet summary counts the CLI, MCP and Home read from fleet.Query.Status' },
+  'fleet.status': { served: true, unit: 'service', scope: 'fleet', read: 'facts', what: 'the services each installation holds, from fleet.Query.Status: Home\'s Installations, pacto fleet status and pacto_fleet_status read it' },
   // ── round 12 (lane facts): the served facts of the RC10, RC06, RC02 and RC46 records (pkg/facts) ──
   'starter.groups': { served: true, unit: 'group', scope: 'fleet', read: 'facts', what: 'groups of the starter catalog that hold an offering' },
   'environment.draftOfferings': { held: true, unit: 'offering', scope: 'object', read: 'block/drafts', what: 'offerings the open platform-map draft makes available in one environment, before it is published' },

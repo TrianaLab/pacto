@@ -21,6 +21,12 @@ func TestPlanNext(t *testing.T) {
 			t.Fatalf("%s: %v", p, got)
 		}
 	}
+	// a refused plan names each failing verdict with its fix, and only the failing ones
+	refused := PlanNext(Plan{Predicted: PredictRejected, Verdicts: []Verdict{{Gate: "pacto.readiness", Result: Fail, Message: "readiness 50 below 80", Citation: map[string]string{"next": "declare its probes"}},
+		{Gate: "pacto.impact", Result: Pass, Message: "breaks nobody"}}}, ClassHuman, stage)
+	if len(refused) != 2 || refused[1] != "The failing verdict: readiness 50 below 80. To fix: declare its probes" {
+		t.Fatalf("refused: %v", refused)
+	}
 	held := Plan{Type: TypePromote, Predicted: PredictHeld, Floor: Floor{Human: true, Decision: Approve, Owners: []string{"orders"}}}
 	got := strings.Join(PlanNext(held, ClassAgent, stage), "\n")
 	for _, want := range []string{

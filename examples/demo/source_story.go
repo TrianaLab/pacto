@@ -625,6 +625,8 @@ func (w *storyWorld) publish(ctx context.Context, service, version, actor string
 		return rev, err
 	}
 	_, err := w.recordAs(actor, service, version+"-signed", auditSignature, "signed", digest, "", w.stamp(now), verdict)
+	// the publish leaves its run record, as pacto publish writes it (Metrics count it from the next read)
+	w.delivery.runs.add(publishRun(service, w.baseline(service, version), version, digest, now))
 	return rev, err
 }
 
