@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { heldFigure, heldSaid } from '../../data/facts.registry.ts';
   import Act from '../../kit/Act.svelte';
   import { figAttrs } from '../../data/figures.ts';
   import { hrefFor } from '../../router.ts';
@@ -177,7 +176,7 @@ import { memberState } from '../../data/facts.ts';
 
 {#snippet dlg()}{#if cur}
   {#if cur.upgrade}{@const lbl = `Upgrade ${cur.name} from v${verOf(cur.name)}`}{@const uses = det[cur.name]?.usedBy ?? []}<h2 tabindex="-1">{lbl} <span class="more">{cur.name}</span></h2>
-    <h3 class="h4">Impact <span class="more">{heldSaid(heldFigure('producer.uses', uses))}</span></h3>{#if uses.length}<ul class="rows del-uses">{#each uses as u (u)}<li><span class="t1">{u}</span><span class="more">renders through it</span></li>{/each}</ul>{:else}<Empty title="No offering renders through it" why="so the upgrade changes no running offering." act={null}><a class="btn" href={hrefFor('/build/catalog', { open: 'offerings' })}>Open the offerings</a></Empty>{/if}
+    <h3 class="h4">Impact</h3>{#if uses.length}<ul class="rows del-uses">{#each uses as u (u)}<li><span class="t1">{u}</span><span class="more">renders through it</span></li>{/each}</ul>{:else}<Empty title="No offering renders through it" why="so the upgrade changes no running offering." act={null}><a class="btn" href={hrefFor('/build/catalog', { open: 'offerings' })}>Open the offerings</a></Empty>{/if}
     <div class="form"><label class="fld"><span>New package, by reference</span><input data-prf="package" bind:value={pkg} oninput={replan} autocomplete="off" spellcheck="false"><small>pinned by its digest; the kernel refuses a version that drops a field an offering binds or strands a stored version</small></label></div>
     {#if ed.refused}<Refusal r={ed.refused} />{/if}
     {#if ed.done}<p class="callout ok" role="status"><Sw status="ok" word={ed.done.draft ? 'saved as a draft' : 'published'} /> {ed.done.ref}</p>{:else if ed.busy}<p class="more" role="status">Pacto is planning the upgrade…</p>{/if}
@@ -198,7 +197,7 @@ import { memberState } from '../../data/facts.ts';
   <div class="actions">{#if isMissing(m.c)}<button type="button" class="btn primary" data-dclose="1" onclick={() => missingInstall(m.name)}>Install it</button>{/if}<AgentPrompt spec={promptOf({ kind: 'producer install', name: `${m.name} on ${m.c.member}`, goal: m.c.prompt, cmd: m.c.next, mcp: 'pacto_block_get {detail: install}', person: true, personAct: 'install the producer', steps: [m.c.prompt] })} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/if}{/snippet}
 
-<h3 class="h4">Producers <span class="more" {...figAttrs('producers')} data-fig-value={page ? heldFigure('producers', page.blocks ?? []).total : ''}>{page ? `${heldFigure('producers', page.blocks ?? []).total} installed` + (page.hidden ? ', and some you cannot see' : '') : ''}</span></h3>
+<h3 class="h4">Producers <span class="more">{page ? 'installed' + (page.hidden ? ', and some you cannot see' : '') : ''}</span></h3>
 {#if page === undefined}<p class="more" role="status" aria-busy="true">Pacto is reading the producers it installs…</p>
 {:else if page === null}<p class="more" role="status">The producers Pacto installs are unknown: {err}.</p>
 {:else if page.blocks?.length}<ul class="rows prod-l2">{#each page.blocks as b (b.ref)}{@const d = det[b.name]}{@const miss = missing(d)}<li>

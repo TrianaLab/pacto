@@ -20,7 +20,7 @@ import { deliveryRungs } from '../iso/scenes.ts';
 
 type Fx = {
   inbox: DeliveryInbox; inflight: DeliveryInflight;
-  services: Record<string, { steps: { steps: StepEvaluation[] }; environments: DeliveryEnvironments }>;
+  services: Record<string, { steps: { steps: StepEvaluation[] }; environments: DeliveryEnvironments; stage: Record<string, { facts: { key: string; known: boolean; rows: string[] }[] }> }>;
   operations: Record<string, DeliveryOperation>; byOp: Record<string, { steps: StepEvaluation[] }>;
 };
 const FX: Fx = JSON.parse(readFileSync('src/app/data/testdata/demo-steps.json', 'utf8'));
@@ -61,7 +61,9 @@ describe('one evaluation per step, drawn the same on every surface (RC10)', () =
       expect(homeApprove, 'Home offers Approve where the step does').toBe(step.approve);
 
       // the Stage page
-      const stage = put(ViewStage, { S: stageOf(svc, env, envRead, null), steps, route: route(`/stages/${svc}/${env}`) });
+      // the Stage's served evaluation, from the same demo handlers (GET /api/facts stage.evaluation and stage.targets)
+      const sf = FX.services[svc].stage[env].facts, ev = sf.find((f) => f.key === 'stage.evaluation'), tg = sf.find((f) => f.key === 'stage.targets');
+      const stage = put(ViewStage, { S: stageOf(svc, env, envRead, null, { ev, tg }), steps, route: route(`/stages/${svc}/${env}`) });
       await settle();
       expect(rows(stage), 'the Stage lists the step\'s gates with their results').toEqual(want);
       expect(!!stage.querySelector('[data-st-decide]'), 'the Stage offers Approve where the step does').toBe(step.approve);

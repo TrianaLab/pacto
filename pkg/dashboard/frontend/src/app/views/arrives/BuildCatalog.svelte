@@ -21,7 +21,7 @@
   import { catalogParts, waitingOf } from '../../data/builder/catalog.ts';
   import { foundSaid } from '../../data/flows/found.ts';
   import { readPending } from '../../data/builder/drafts.ts';
-  import { fact, heldFigure, factN, factSaid } from '../../data/facts.registry.ts';
+  import { fact, factN, factSaid } from '../../data/facts.registry.ts';
   import Empty from '../../kit/Empty.svelte';
   import type { Component } from 'svelte';
   import { offeringFacts, offeringCountSaid, type Catalog } from '../../data/builder/reads.ts';
@@ -40,13 +40,11 @@
   const golden = $derived(parts?.golden ?? []);
   const foundGp = $derived(parts?.foundGp ?? []);
   const starters = $derived(parts?.starters ?? []);
-  const ST = $derived(heldFigure('catalog.starters', starters));
   // RC46: what waits for review is the served drafts.pending of the kind: its rows are the list, its total the figure
   const DOff = $derived(fact('drafts.pending', { object: 'offering' })), DGp = $derived(fact('drafts.pending', { object: 'golden-path' }));
   const GF = $derived(fact('catalog.golden'));
   const waits = (F: typeof DOff, kind: 'offering' | 'golden-path') => { const why = waitingOf(drafts, kind); return F?.known ? (F.rows ?? []).map((r) => { const n = r.split(' ').slice(2).join(' '); return { n, why: why.get(n) ?? 'waits for review' }; }) : []; };
   const pending = $derived(waits(DOff, 'offering')), pendingGp = $derived(waits(DGp, 'golden-path'));
-  const ifs = $derived(heldFigure('catalog.interfaces', ifaces ?? []));
   // the producers section loads with the page's first paint, drawn once its code arrived (no raw {#await} in markup)
   let Producers = $state<Component | null>(null);
   void import('../ops/Producers.svelte').then((m) => (Producers = m.default));
@@ -88,14 +86,14 @@
   <section class="sec" id="bring-in" aria-labelledby="bk-bi"><h2 id="bk-bi" class="h4">Bring in what you already run</h2>
     <h3 class="h4 more">Not offered yet</h3><ul class="rows">{#each found as o (o.key)}<li class="inf" data-bk-found={o.n}><span class="t1">{o.n}</span><span class="s more">{foundSaid(o)}</span><span class="r"><a class="btn sm" href={cfAcceptHref('offer', o.n)} data-bk-accept={o.n}>{FOUND_VERB.offering}</a></span></li>{/each}{#each foundGp as g (g.key)}<li class="inf" data-bk-gp-found={g.n}><span class="t1"><a href={`#/build/golden-paths/${encodeURIComponent(g.n)}`}>{g.n}</a></span><span class="s more">a template found in {g.pub || 'a catalog'}</span>{#if g.acceptable}<span class="r"><a class="btn sm" href={cfAcceptHref('golden-path', g.n)}>{FOUND_VERB['golden path']}</a></span>{/if}</li>{/each}{#if !found.length && !foundGp.length}<li class="more">Pacto found nothing running that nobody offers.</li>{/if}</ul>
     <!-- cold test 17 M9: no empty fold; a starter catalog with nothing left to offer says so in one line -->
-    {#if !ST.total}<p class="more" data-bk-starters-done>Every offering in the {STARTER_LABEL} is offered already.</p>{:else}<details class="md"><summary>Starter catalog <span {...figAttrs('catalog.starters')} class="more">{ST.total}</span></summary><ul class="rows">{#each starters as x (x.name)}<li data-bk-starter={x.name}><span class="t1">{x.name} {x.version}</span><span class="s more">{STARTER_SRC[x.name] ?? 'in the starter catalog Pacto ships'}</span><span class="r"><Act action={{ owner: PLATFORM, verb: 'request', what: `an offering from ${x.name}` }} class="btn sm" href="{cfHref('offer', 1)}&use={encodeURIComponent(x.name)}">Start from it</Act></span></li>{:else}{/each}</ul></details>{/if}</section>
+    {#if !starters.length}<p class="more" data-bk-starters-done>Every offering in the {STARTER_LABEL} is offered already.</p>{:else}<details class="md"><summary>Starter catalog</summary><ul class="rows">{#each starters as x (x.name)}<li data-bk-starter={x.name}><span class="t1">{x.name} {x.version}</span><span class="s more">{STARTER_SRC[x.name] ?? 'in the starter catalog Pacto ships'}</span><span class="r"><Act action={{ owner: PLATFORM, verb: 'request', what: `an offering from ${x.name}` }} class="btn sm" href="{cfHref('offer', 1)}&use={encodeURIComponent(x.name)}">Start from it</Act></span></li>{:else}{/each}</ul></details>{/if}</section>
   <section class="sec" id="add-ref" aria-labelledby="bk-ar"><h2 id="bk-ar" class="h4">Add to the catalog from a reference</h2>
     <p class="more">Paste where another installation published it. Pacto copies it into your registry by digest and checks who signed it.</p>
       <ul class="rows">{#each REFS as [k, t, w] (k)}<li data-bk-ref-kind={k} data-bk-focus={imp === k ? '1' : undefined}><span class="t1">{t}</span><span class="s more">{w}</span><span class="r" data-bk-import={k}>{#if k === 'catalog'}<ImportCatalog />{:else if k === 'producer'}<a class="btn" href={INSTALL_PRODUCER}>Install a producer</a>{:else}<ImportCanonical kind={k as 'interface' | 'adapter'} />{/if}</span></li>{/each}</ul></section>
   <!-- R4-32 (RC26): the producer and scope level has one home, here; Data sources links to it -->
   <section class="sec" id="producers" aria-labelledby="bk-pr"><h2 id="bk-pr" class="h4">Producers and their scope</h2>{#if Producers}<Producers />{/if}</section>
   <!-- cold test 11 C24: every interface with the adapters that build it, the list Build > Advanced opens (never a loop back) -->
-  <section class="sec" id="adapters" aria-labelledby="bk-ad"><h2 id="bk-ad" class="h4">Interfaces and adapters <span class="more" {...figAttrs('catalog.interfaces')}>{ifaces ? ifs.total : 'unknown'}</span></h2>
+  <section class="sec" id="adapters" aria-labelledby="bk-ad"><h2 id="bk-ad" class="h4">Interfaces and adapters{#if !ifaces}{' '}<span class="more">unknown</span>{/if}</h2>
     <p class="more">An interface is the fields a team fills; an adapter is how this platform builds it.</p>
     <ul class="rows">{#each ifaces ?? [] as i (i.key)}<li data-bk-iface={i.n}><span class="t1">{i.n} {i.v}</span><span class="s more">{i.adapters.length ? `built by ${i.adapters.map((a) => a.slice(a.lastIndexOf('/') + 1)).join(', ')}` : 'no adapter builds it yet'}{i.offerings.length ? ` · used by ${i.offerings.join(', ')}` : ' · used by no offering yet'}</span><span class="r"><CanonEdit kind="interface" name={i.n} /></span></li>{:else}<li class="more">{ifaces ? 'The catalog holds no interface yet: import one from a reference above.' : 'Pacto could not read the interfaces: unknown, not none.'}</li>{/each}</ul></section>
 {/if}

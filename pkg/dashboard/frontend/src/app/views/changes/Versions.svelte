@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fact, factSaid, factMore, heldFigure, heldSaid } from '../../data/facts.registry.ts';
+  import { fact, factSaid, factMore } from '../../data/facts.registry.ts';
   // Versions (unified audit round 1, U07, RC06): the one versions list of a service or an offering, sorted by semantic
   // version, newest first, each saying where it runs and its state (data/api/changes.ts versionsOf). href opens a version;
   // what names what the versions are of ('engine' for an offering's engine, so they never read as interface versions).
@@ -31,9 +31,9 @@
 </script>
 
 <!-- a service's versions draw once the server answered them; while read or unknown the section waits, as the service page's other reads do -->
-{#if of && !seen}<div class="chg-vers-at" use:inView aria-hidden="true"></div>{:else if !of || VF?.known}<section class="sec chg-vers" aria-labelledby="vers-h"><h2 id="vers-h" class="h4">{what} <span class="more">{VF ? factSaid(VF) : heldSaid(heldFigure('versions.listed', rows))}</span></h2>{#if note}<p class="more">{note}</p>{/if}
+{#if of && !seen}<div class="chg-vers-at" use:inView aria-hidden="true"></div>{:else if !of || VF?.known}<section class="sec chg-vers" aria-labelledby="vers-h"><h2 id="vers-h" class="h4">{what} <span class="more">{VF ? factSaid(VF) : ''}</span></h2>{#if note}<p class="more">{note}</p>{/if}
   {#if rows.length}<ul class="rows">{#each rows.slice(0, max) as r (r.v)}<li data-ver={r.state} data-v={r.v}><span class="t1">{#if r.key}<a href={href(r.v)}>{r.v}</a>{:else}{r.v}{/if}</span><span class="s"><span class="g g-{TONE[r.state]}" aria-hidden="true">●</span> {SAID[r.state](r)}</span></li>{/each}</ul>
-  {#if VF ? VF.more : rows.length > max}<p class="more">{plural(VF ? factMore(VF, max) : heldFigure('versions.listed', rows.slice(max)).total, 'older version')}{#if more}: <a href={more}>see the history</a>{/if}</p>{/if}
+  {#if VF ? VF.more : rows.length > max}<p class="more">{VF ? plural(factMore(VF, max), 'older version') : 'Older versions'}{#if more}: <a href={more}>see the history</a>{/if}</p>{/if}
   {:else}<p class="more">Pacto knows no version of it yet: nothing is published and no target reports one.</p>{/if}
 </section>
 {/if}

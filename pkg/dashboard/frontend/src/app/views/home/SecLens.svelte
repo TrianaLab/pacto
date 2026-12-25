@@ -1,6 +1,6 @@
 <script lang="ts">
   import Calm from '../../kit/Calm.svelte';
-  import { fact, factSaid, factMore, heldFigure } from '../../data/facts.registry.ts';
+  import { fact, factSaid, factMore } from '../../data/facts.registry.ts';
   import { homeScope } from '../../data/shell/home.ts';
   import { figAttrs } from '../../data/figures.ts';
   // secLens() (#600 M15l): what the Security lens lists under its mode bar, the one block it adds to Home. Every open

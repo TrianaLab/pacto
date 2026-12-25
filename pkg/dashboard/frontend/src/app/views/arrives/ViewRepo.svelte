@@ -1,6 +1,5 @@
 <script lang="ts">
   import { figAttrs } from '../../data/figures.ts';
-  import { heldSaid, heldFigure } from '../../data/facts.registry.ts';
   import Cli from '../../kit/Cli.svelte';
   // viewRepo() (#600, M10c) on the repository answer (508-S9): what a repository publishes and for whom,
   // whether its CI calls Pacto, its publish and CI runs, its README badges and how to connect its CI. Run records are
@@ -54,7 +53,7 @@
     <Fold id="r-runs" title="Publish and CI runs" summary={rows.length ? 'oldest to newest' : 'none read'} open>
       <!-- R5-23 (RC40, dashboard: no tables by default): the runs are drawn first, one mark per run oldest to newest, each
            naming itself; the rows are behind Show as a list -->
-      {#if rows.length}<ol class="run-strip" aria-label="Runs, oldest first" data-run-strip>{#each rows.slice(0, 60).reverse() as x, i (i)}<li><a href={x.href} class="g g-{x.tone}" title="{x.kind} {x.svc} {x.rev}: {x.word}{x.at ? ', ' + asOfText(x.at) : ''}" aria-label="{x.kind} {x.svc} {x.rev}: {x.word}">{toneGlyph(x.tone)}</a></li>{/each}</ol><p class="more" data-run-said>{runStripSaid(rows)}</p>{#if rows.length > 60}<p {...figAttrs('repo.runs')} class="more">The newest 60 of {heldSaid(heldFigure('repo.runs', rows))}; the list holds them all.</p>{/if}
+      {#if rows.length}<ol class="run-strip" aria-label="Runs, oldest first" data-run-strip>{#each rows.slice(0, 60).reverse() as x, i (i)}<li><a href={x.href} class="g g-{x.tone}" title="{x.kind} {x.svc} {x.rev}: {x.word}{x.at ? ', ' + asOfText(x.at) : ''}" aria-label="{x.kind} {x.svc} {x.rev}: {x.word}">{toneGlyph(x.tone)}</a></li>{/each}</ol><p class="more" data-run-said>{runStripSaid(rows)}</p>{#if rows.length > 60}<p class="more">The newest 60 runs; the list holds them all.</p>{/if}
         <details class="md" data-run-list><summary>Show as a list</summary><PagedList items={rows} key="rrn" per={20} label="runs">{#snippet row(x)}<li><span class="k"><a href={x.href}>{x.kind} {x.svc} {x.rev}</a></span><span><Sw status={x.tone} word={x.word} /></span><span>{x.outcome}{#if x.url}{x.outcome ? ' · ' : ''}<a class="more" href={x.url} rel="noopener noreferrer" target="_blank">CI run</a>{/if}</span><span class="more">{x.at ? asOfText(x.at) : ''}</span></li>{/snippet}</PagedList></details>
         {#if (r.runs ?? []).length}<p class="more">CI runs come from unsigned run records: anyone who can write to the stats repository can change them.</p>{/if}
       {:else if plan === 'none'}<p class="more">Pacto read every run record and none names this repository.</p>

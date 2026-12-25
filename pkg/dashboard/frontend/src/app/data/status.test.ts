@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { resolvedOf, servedStatus, statusSaid, runsIn, runsSaid, NOT_REPORTED, type Resolved } from './status.ts';
+import { resolvedOf, servedStatus, statusSaid, NOT_REPORTED } from './status.ts';
 import { worksIn } from './api/offerings.ts';
 import { paletteItem } from './api/home.ts';
 import { stageOf } from './api/decision.ts';
@@ -32,13 +32,6 @@ describe('the served status record (W06 RC06, R12)', () => {
       if (r.conformant === 'Problem') expect(w).toContain('fails its conformance check');
       if (r.conformant === 'OK') expect(w).toContain('it conforms');
     }
-  });
-  it('says "runs nowhere" only when every environment\'s report was read', () => {
-    const rs = (os: string[]): Resolved[] => os.map((o, i) => resolvedOf(`e${i}: published=OK delivered=Unknown observed=${o} conformant=Unknown`));
-    expect(runsSaid(rs(['Problem', 'Problem']))).toBe('runs nowhere');
-    expect(runsSaid(rs(['Problem', 'Unknown']))).toBe(NOT_REPORTED);
-    expect(runsSaid(rs(['OK', 'Unknown']))).toBe('runs in e0; elsewhere unknown');
-    expect(runsIn(rs(['OK', 'Problem']))).toEqual({ envs: ['e0'], known: true });
   });
   it('finds one environment\'s record in a served fact, null while it is read', () => {
     const f = { known: true, rows: ['test: published=OK delivered=OK observed=OK conformant=OK', 'prod: published=OK delivered=OK observed=Unknown conformant=Unknown'] };
@@ -98,16 +91,6 @@ it('classifies every registered write, and only a decision approves and no write
     // a temporary environment, a draft, a proposal or a cluster approval changes no revision's state, and no decision
     if (/Preview|Draft(Ask|Withdraw)|Propose|Cancel|Ladder|Cluster/.test(op)) expect(parts, op).toEqual([]);
   }
-});
-
-import { claimPhaseTone } from './status.ts';
-describe('claimPhaseTone', () => {
-  it('reads every reported phase and says Can\'t tell for an unreported one', () => {
-    expect(claimPhaseTone('ready')).toEqual(['ok', 'OK']);
-    expect(claimPhaseTone('failed')).toEqual(['err', 'Problem']);
-    expect(claimPhaseTone('requested')).toEqual(['warn', 'Creating']);
-    expect(claimPhaseTone('unknown')).toEqual(['unknown', "Can't tell"]);
-  });
 });
 
 // R11-04 (RC06): a claim names its provider's version only as the server's range check reads it

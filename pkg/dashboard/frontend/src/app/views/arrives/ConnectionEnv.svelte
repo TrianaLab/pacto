@@ -11,7 +11,6 @@
   import { copyText } from '../../ui.svelte.ts';
   import { inCluster, portOf } from '../../data/prereq.ts';
   import { tokensOf } from '../../iso/geo.ts';
-  import { heldFigure } from '../../data/facts.registry.ts';
 
   // fam: the offering's interface family (relational, keyValue), which names the client setting a certificate turns on
   // domain: the consuming service's business domain, which the promoter's names carry (resourceName)
@@ -93,8 +92,8 @@
 {:else}
   <!-- cold test 15 C4: one count from the lists drawn below, split into what Pacto delivers and what the person changes -->
   <!-- the open draft's variables, a list only this page holds (the held key connection.variables): what Pacto delivers and what you add -->
-  {@const all = heldFigure('connection.variables', [...gets, ...tlsVarsAll])}{@const del = heldFigure('connection.variables', gets)}{@const add = heldFigure('connection.variables', tlsVarsAll)}
-  <p data-cb-conn-gets>Your app reads {all.total} environment {all.total > 1 ? 'variables' : 'variable'}, named exactly as the container sees them{add.total ? `: Pacto delivers ${del.total} and you add ${add.total}` : ''}.</p>
+  
+  <p data-cb-conn-gets>Your app reads the environment variables below, named exactly as the container sees them{tlsVarsAll.length ? ': Pacto delivers some and you add the rest' : ''}.</p>
   <p class="h4" data-cb-conn-pacto>Pacto delivers</p>
   <!-- cold test 8 C5: each row is the variable as the process reads it, its full example and the Secret key it comes from -->
   <ul class="rows cb-vars" data-cb-conn-vars aria-label="Environment variables Pacto delivers">{#each conn.keys as k, i (k.key)}{@const ex = example(k.key)}<li data-cb-var-replaced={repl(k.key) || undefined}><code class="mono" title="The environment variable exactly as the container sees it">{@render tok(`${gets[i]}=${ex || '…'}`)}</code><span class="more">from the Secret key <code class="mono">{k.key}</code>{#if repl(k.key)}; your app switches to <code class="mono">{repl(k.key)}</code>: see You change{/if}</span></li>{/each}</ul>
@@ -103,14 +102,14 @@
        the person changes in the workload, each with its snippet -->
   <!-- cold test 8 C6, 12 C2 and C3: what the certificate changes, from the one TLS record: what Pacto does, the variables
        the connection gains, where the host resolves, and the workload change as a snippet to copy -->
-  {#each tls as t (t.cert)}{@const vs = heldFigure('connection.variables', varsOf(t))}{@const sec = secrets[t.cert] ?? `${possessive(t.cert)} Secret`}{@const ss = snips[t.cert] ?? []}{@const cur = ss.find((x) => x.env === (snipEnv || env)) ?? ss[0]}<div class="callout info" data-cb-conn-tls><p>{t.cert} protects this connection for <code class="mono">{t.host}</code>. {inCluster(t.host) ? 'Once you deliver, the connection is encrypted.' : 'The connection is encrypted only once its DNS record exists: see below.'}</p>
+  {#each tls as t (t.cert)}{@const vs = varsOf(t)}{@const sec = secrets[t.cert] ?? `${possessive(t.cert)} Secret`}{@const ss = snips[t.cert] ?? []}{@const cur = ss.find((x) => x.env === (snipEnv || env)) ?? ss[0]}<div class="callout info" data-cb-conn-tls><p>{t.cert} protects this connection for <code class="mono">{t.host}</code>. {inCluster(t.host) ? 'Once you deliver, the connection is encrypted.' : 'The connection is encrypted only once its DNS record exists: see below.'}</p>
     <p class="more" data-cb-tls-dns>The host is the name the certificate is valid for. {inCluster(t.host) ? `${t.host} resolves inside the cluster, so it needs no DNS record.` : dnsWords(t.host, t.target)}</p>
     <p class="h4" data-cb-tls-pacto>Pacto delivers</p><ul>
       <li>The certificate for <code class="mono">{t.host}</code>{t.issuer ? `, signed by ${t.issuer}` : ''}, in the Secret <code class="mono" data-cb-tls-secret>{sec}</code> in {env}. Its key <code class="mono">ca.crt</code> is the CA file the app trusts.</li></ul>
     <p class="h4" data-cb-tls-you>You change</p>
     {#if switches.length}<p data-cb-tls-switch>Switch your app from {#each switches as x, i (x.from)}{i ? ' and ' : ''}<code class="mono">{x.from}</code> to <code class="mono">{x.to}</code>{/each}: the plain {switches.length > 1 ? 'variables connect' : 'variable connects'} without TLS.</p>{/if}
-    <p class="more" data-cb-tls-vars>Pacto does not edit your workload: add these {vs.total} {vs.total > 1 ? 'variables' : 'variable'} and the <code class="mono">ca.crt</code> mount at <code class="mono">{@render tok(t.mount)}</code> with the snippet below.{ss.length > 1 ? ' Each environment has its own Secret, so copy the snippet of each environment into its workload.' : ''} The password stays in its own variable.</p>
-    <ul class="rows cb-vars" aria-label="TLS variables you add">{#each vs.rows as v (v.name)}<li><code class="mono">{@render tok(`${v.name}=${v.value}`)}</code></li>{/each}</ul>
+    <p class="more" data-cb-tls-vars>Pacto does not edit your workload: add {vs.length > 1 ? 'these variables' : 'this variable'} and the <code class="mono">ca.crt</code> mount at <code class="mono">{@render tok(t.mount)}</code> with the snippet below.{ss.length > 1 ? ' Each environment has its own Secret, so copy the snippet of each environment into its workload.' : ''} The password stays in its own variable.</p>
+    <ul class="rows cb-vars" aria-label="TLS variables you add">{#each vs as v (v.name)}<li><code class="mono">{@render tok(`${v.name}=${v.value}`)}</code></li>{/each}</ul>
     {#if ss.length > 1}<div class="seg" role="tablist" aria-label="Snippet for each environment" data-cb-tls-envs>{#each ss as x (x.env)}<button type="button" role="tab" aria-selected={x === cur} data-cb-tls-env={x.env} onclick={() => (snipEnv = x.env)}>{x.env}</button>{/each}</div>{/if}
     {#if cur}<pre class="code cb-snip" role={ss.length > 1 ? 'tabpanel' : undefined} data-cb-tls-snippet={cur.env}>{cur.text}</pre><p><button type="button" class="btn sm" data-cb-tls-copy onclick={() => copyText(cur.text, `Copied the workload snippet for ${cur.env}`)}>Copy the snippet{ss.length > 1 ? ` for ${cur.env}` : ''}</button></p>{/if}</div>{/each}
   <details class="cb-rename" data-cb-rename open={!!Object.keys(edge.env ?? {}).length}><summary>Use other variable names</summary>

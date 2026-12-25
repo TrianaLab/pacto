@@ -10,7 +10,7 @@ import type { ServiceModel, RingNode } from '../data/api/entity.ts';
 import { byEnvOrder, type Gate } from '../data/builder/reads.ts';
 import { checksOf, stepCount, stepInto, stepOfStage, stepHoldSaid } from '../data/delivery.ts';
 import { breaks } from '../data/builder/states.ts';
-import { stageState, knownTone, claimPhaseTone, verifiedIn } from '../data/status.ts';
+import { knownTone, verifiedIn } from '../data/status.ts';
 import { gatesTone, gatesSaid, type Check, type CheckCount } from '../data/verdict.ts';
 // R10-36: a hint names the gesture the reader has: Tap on a touch screen (a coarse pointer, no hover), else Hover
 export const pointWord = () => (typeof matchMedia === 'function' && matchMedia('(hover: none)').matches ? 'Tap' : 'Hover');
@@ -105,12 +105,13 @@ export function deliveryRungs(m: DlvSvc, opt: { ver?: string; targets?: ServiceM
   const rungs: Rung[] = envs.map((env, i) => {
     const rows = placed.filter((r) => r.env === env); const gs = checksInto(i); const lr = L[i];
     const cls = [...new Set(rows.map((r) => r.cluster))]; const vs = [...new Set(cls.map((c) => verOn(env, c)).filter(Boolean))]; const v = vs.length ? `runs ${vs.join(', ')} · ` : '';
-    const st: St = viaT ? TC[lr.comp] ?? 'unknown' : stageState(rows);
+    // the environment's and each Stage's tone are the server's (counts.byEnvironment tone, StageRow tone), never re-derived
+    const st: St = viaT ? TC[lr.comp] ?? 'unknown' : ((d.tones?.[env] ?? 'unknown') as St);
     return {
       env: viaT ? { kind: 'environment', name: env, state: st, sub: `${v}environment its targets report; no Stage delivers it`, href: lr.href || null, act: 'Select to open its target', kl: 'environment' }
         : { kind: 'environment', name: env, state: st, sub: `${v}environment on the platform map`, href: '#/build/path', kl: 'environment' },
       gate: gateNode(gs, env, i ? fromOf(i) : '', d.ladder?.id ?? ''), runs: vs.length ? vs.join(', ') : 'nothing read running',
-      stages: viaT ? [] : rows.map((r) => ({ n: { kind: 'service', name: verOn(env, r.cluster) || 'nothing read running', ent: stand(env, r.cluster), state: stageState([r]), sub: `${m.name} in ${env} on ${r.cluster} · ${stepHoldSaid(stepOfStage(d.steps, r.key ?? '')) ? `Stage: ${stepHoldSaid(stepOfStage(d.steps, r.key ?? ''))}` : 'Stage'}`, href: `#/stages/${enc(m.name)}/${enc(env)}`, act: 'Select to open this Stage', kl: 'Stage' } as INode, cluster: r.cluster })),
+      stages: viaT ? [] : rows.map((r) => ({ n: { kind: 'service', name: verOn(env, r.cluster) || 'nothing read running', ent: stand(env, r.cluster), state: ((r.tone ?? 'unknown') as St), sub: `${m.name} in ${env} on ${r.cluster} · ${stepHoldSaid(stepOfStage(d.steps, r.key ?? '')) ? `Stage: ${stepHoldSaid(stepOfStage(d.steps, r.key ?? ''))}` : 'Stage'}`, href: `#/stages/${enc(m.name)}/${enc(env)}`, act: 'Select to open this Stage', kl: 'Stage' } as INode, cluster: r.cluster })),
       clusters: cls.map(clNode), targets: [], moreHref: lr.href || undefined,
     };
   });
@@ -231,7 +232,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   const offNames = [...new Set(m.claims.map((c) => c.offering))];
   if (offNames.length) {
     // the offerings and providers rows: a conduit enters each model through the platform's front face, so the name runs past the last
-    const offs = offNames.map((o) => { const c = m.claims.find((x) => x.offering === o)!; return add({ kind: kindOfOffering(o), name: o, state: toneSt(claimPhaseTone(c.phase)[0]), sub: `offering · claim ${c.phase}`, href: detailHref('off', o), kl: 'offering' }); });
+    const offs = offNames.map((o) => { const c = m.claims.find((x) => x.offering === o)!; return add({ kind: kindOfOffering(o), name: o, state: toneSt(c.tone), sub: `offering · claim ${c.phase}`, href: detailHref('off', o), kl: 'offering' }); });
     const po = pack(offs, C1, 0, offs.length); po.y = yBus1 - 1.4 - po.d; offs.forEach((n) => (n.y = po.y + PAD)); plats.push({ ...po, w: po.w - PAD + 0.5 + nameUnits('Offerings it consumes'), label: 'Offerings it consumes' });
     offs.forEach((n) => edges.push({ path: [[me.x!, me.y!], [me.x!, yBus1], [n.x!, yBus1], [n.x!, n.y!]], cls: 'consumes', label: 'consumes', ids: `${me.id} ${n.id}` }));
     const pn = [...new Set(m.claims.map((c) => c.provider).filter(Boolean))];

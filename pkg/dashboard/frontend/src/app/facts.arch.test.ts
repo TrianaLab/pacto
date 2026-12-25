@@ -84,8 +84,9 @@ function defs(c: string): { name: string; body: string }[] {
 // (R12) a statement block's brace (after `)`, `=>`, else or try) opens code, never a figure in markup
 const drawn = (c: string, n: string, call = false) => new RegExp(String.raw`(?:plural\(\s*|(?<![=$\w.]|\)\s*|=>\s*|else\s*|try\s*)\{\s*|\$\{\s*)${n}${call ? String.raw`\(` : String.raw`\s*[}),]`}`).test(c);
 // (R12, lane facts) helper, widened: a generic counting helper, called or defined, anywhere under src/app (data/ included):
-// a figure is a served fact (fact(key, scope)) or the one held figure of a list only the page holds (heldFigure)
-const HELPERS = 'countOf|countWhere|sumOf|listSaid|counted|rowsFig|whereFig|restFig|totalFig|todoFigs|decideFig|moreSaid|matching|mapFigures|byKey|chainProblems|totalOf|costIn|pendingIn2?|srcAgg|srcTitle|drillFig|restCount|settingMatches|requestable|fixSaid|checksSaid|pageHoldsAll|newestSaid|readFrom|clusterFigs|sourceFigs|clusterSearch|draftCount';
+// a figure is a served fact (fact(key, scope)); convergence round 1 (item 2): the held tier (heldFigure, heldSaid), the
+// client sum (figSum), the row-count fallbacks (listOf, moreFig) are banned too
+const HELPERS = 'countOf|countWhere|sumOf|listSaid|counted|rowsFig|whereFig|restFig|totalFig|todoFigs|decideFig|moreSaid|matching|mapFigures|byKey|chainProblems|totalOf|costIn|pendingIn2?|srcAgg|srcTitle|drillFig|restCount|settingMatches|requestable|fixSaid|checksSaid|pageHoldsAll|newestSaid|readFrom|clusterFigs|sourceFigs|clusterSearch|draftCount|heldFigure|heldSaid|figSum|listOf|moreFig';
 export const HELPER = new RegExp(String.raw`\b(?:${HELPERS})(?:<[^>()]*>)?\(|(?:const|function)\s+(?:${HELPERS})\b`);
 // a data/ module: only the helper rule (it is where the reads and the selectors live)
 export const offendsData = (s: string): Rule[] => (HELPER.test(s.replace(/\/\/.*$/gm, '')) ? ['helper'] : []);

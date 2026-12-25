@@ -6,8 +6,8 @@ export type ResState = 'loading' | 'partial' | 'error' | 'empty' | 'ready';
 // empty); partial: whether an answer says some of its sources did not answer (default: completeness 'partial')
 export type ResOpts<T> = { empty?: (v: T) => boolean; partial?: (v: T) => boolean };
 type Any = Record<string, unknown> | null | undefined;
-const listOf = (v: Any) => (Array.isArray(v) ? v : (v?.items ?? v?.events ?? v?.list ?? v?.services) as unknown[] | undefined);
-export const emptyOf = (v: unknown) => v == null || (Array.isArray(listOf(v as Any)) && listOf(v as Any)!.length === 0);
+const arrayIn = (v: Any) => (Array.isArray(v) ? v : (v?.items ?? v?.events ?? v?.list ?? v?.services) as unknown[] | undefined);
+export const emptyOf = (v: unknown) => v == null || (Array.isArray(arrayIn(v as Any)) && arrayIn(v as Any)!.length === 0);
 export const partialOf = (v: unknown) => { const o = v as Any & { meta?: Any }; return (o?.completeness ?? o?.meta?.completeness) === 'partial'; };
 
 // stateOf is the rule, apart from the read: an error outranks everything, nothing answered yet is loading.

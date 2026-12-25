@@ -158,6 +158,7 @@ type EnvironmentCount struct {
 	Upstream    []string `json:"upstream" doc:"Environments whose Stages feed a Stage here, directly or through others, as candidates.upstreamStage declares"`
 	Cycle       bool     `json:"cycle,omitempty" doc:"A Stage here is on a cycle of candidates.upstreamStage links, so the environment is placed by name"`
 	Unordered   bool     `json:"unordered,omitempty" doc:"Different services order this environment both before and after another, with no Stage cycle: no one order fits them all, so it is placed by name"`
+	Tone        string   `json:"tone" enum:"ok,attention" doc:"How the environment is drawn: attention when any of its Stages holds what comes next (paused, failed, frozen, on auto-hold or waiting), else ok"`
 }
 
 // countByEnvironment counts stages by environment and state, in the
@@ -199,6 +200,10 @@ func countByEnvironment(stages []delivery.StageObject, held map[string]int, paus
 			c.Upstream = up
 		}
 		c.Cycle, c.Unordered = cycle[env], unordered[env]
+		c.Tone = "ok"
+		if c.Paused+c.Failed+c.Frozen+c.AutoHold+c.Waiting > 0 {
+			c.Tone = "attention"
+		}
 		out = append(out, *c)
 	}
 	return out

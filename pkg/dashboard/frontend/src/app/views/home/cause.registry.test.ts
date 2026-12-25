@@ -112,16 +112,15 @@ import { drillSaid } from './RenderDrill.svelte';
 const drillFig = (items: { severity?: string | null; category?: string }[], checks: { severity?: string | null }[], runtime: boolean) => { const rows = drillRows(items, checks, runtime); return { rows, n: rows.length, said: drillSaid(items, rows, runtime) }; };
 describe('the drill shows one count of what it lists (R7-13)', () => {
   const SEVS = ['error', 'warning', 'info'];
-  it('a runtime drill counts its checks by result, and the parts sum to the total', () => {
+  it('a runtime drill words its checks by result and counts none of them (item 2)', () => {
     for (let n = 0; n <= 5; n++) for (let seed = 0; seed < 9; seed++) {
       const checks = Array.from({ length: n }, (_, i) => ({ severity: SEVS[(i * 7 + seed) % 3] }));
       const f = drillFig([{ severity: 'error', category: 'non-compliant' }], checks, true);
       expect(f.n).toBe(n);
-      const parts = [...f.said.matchAll(/(\d+) (fail|warn|Pacto can't tell)/g)].reduce((a, m) => a + Number(m[1]), 0);
-      expect(parts, f.said).toBe(n);
-      expect(f.said).toMatch(new RegExp(`^${n} conformance check`));
+      expect(f.said).toMatch(/^conformance checks/);
+      expect(f.said, 'no figure in the words').not.toMatch(/\d/);
     }
-    expect(drillFig([], [{ severity: 'error' }, { severity: 'error' }, { severity: 'warning' }, { severity: 'warning' }], true).said).toBe('4 conformance checks: 2 fail, 2 warn');
+    expect(drillFig([], [{ severity: 'error' }, { severity: 'error' }, { severity: 'warning' }, { severity: 'warning' }], true).said).toBe('conformance checks: some fail, some warn');
   });
   it('any other drill counts its findings by the four-state tally', () => {
     expect(drillFig([{ severity: 'error', category: 'non-compliant' }, { severity: 'warning', category: 'non-compliant' }], [], false)).toMatchObject({ n: 2, said: '1 problem, 1 warning' });
@@ -130,7 +129,7 @@ describe('the drill shows one count of what it lists (R7-13)', () => {
     const src = readFileSync(join(__dirname, 'RenderDrill.svelte'), 'utf8');
     expect(src).not.toMatch(/plural\([^;]*, '(finding|conformance check)'\)/);
     expect((src.match(/fig!\.said/g) ?? []).length).toBeGreaterThanOrEqual(4);
-    expect(src, 'the drill counts its rows as its held figure').toMatch(/heldFigure\('drill\.rows'/);
+    expect(src, 'the drill counts none of its rows (item 2)').not.toMatch(/heldFigure|\.filter\([^)]*cls[^)]*\)\.length/);
   });
 });
 
@@ -140,18 +139,16 @@ describe('the drill shows one count of what it lists (R7-13)', () => {
 import { CHECK_WORD, FINDING_WORD } from '../../data/facts.registry.ts';
 describe('the drill text and its drawing agree on every row (R8-12)', () => {
   const SEVS = ['error', 'warning', 'info', 'unknown', undefined];
-  it('a runtime drill: each class count in the lede is the number of rows drawn with its word', () => {
+  it('a runtime drill: each class the lede names is a class of a row drawn with its word', () => {
     for (let n = 1; n <= 6; n++) for (let seed = 0; seed < 10; seed++) {
       const checks = Array.from({ length: n }, (_, i) => ({ severity: SEVS[(i * 3 + seed) % SEVS.length] }));
       const f = drillFig([], checks, true);
       expect(f.rows.length).toBe(n);
-      for (const [word, said] of [[CHECK_WORD.err, 'fail'], [CHECK_WORD.warn, 'warn'], [CHECK_WORD.unknown, "Pacto can't tell"]] as const) {
-        const drawn = f.rows.filter((r) => r.word === word).length;
-        const m = f.said.match(new RegExp(`(\\d+) ${said}`));
-        expect(m ? Number(m[1]) : 0, `${f.said} vs ${drawn} ${word}`).toBe(drawn);
-      }
+      for (const [word, said] of [[CHECK_WORD.err, 'some fail'], [CHECK_WORD.warn, 'some warn'], [CHECK_WORD.unknown, "Pacto can't tell for some"]] as const)
+        expect(f.said.includes(said), `${f.said} vs ${word}`).toBe(f.rows.some((r) => r.word === word));
     }
   });
+
   it('a findings drill: the tally words match the drawn labels for every category and severity', () => {
     const W: Record<string, RegExp> = { [FINDING_WORD.err]: /(\d+) problems?/, [FINDING_WORD.warn]: /(\d+) warnings?/, [FINDING_WORD.unknown]: /(\d+) Pacto can't tell/, [FINDING_WORD.ok]: /(\d+) suggestions?/ };
     for (const category of categories) for (const severity of ['error', 'warning', 'info']) {

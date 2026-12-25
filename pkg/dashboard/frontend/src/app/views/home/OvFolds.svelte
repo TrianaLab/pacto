@@ -1,6 +1,6 @@
 <script lang="ts">
   import { figAttrs } from '../../data/figures.ts';
-  import { heldFigure, fact, factSaid, factN, factMore } from '../../data/facts.registry.ts';
+  import { fact, factSaid, factN, factMore } from '../../data/facts.registry.ts';
   import { W } from '../../kit/words.ts';
   import Calm from '../../kit/Calm.svelte';
 
@@ -68,7 +68,7 @@
     return () => { gone = true; };
   });
   // attention per service from the attention list; with the list cut short a service it does not name is unknown
-  const attOf = (name: string) => { const n = heldFigure('external.attention', items.filter((it) => (it.service || it.entity?.label) === name)).total; return n || !truncated ? fmt(n) : 'unknown'; };
+  const attOf = (name: string) => (items.some((it) => (it.service || it.entity?.label) === name) ? 'needs attention' : truncated ? 'unknown' : 'none');
   type ExtRow = NonNullable<HomeExtra['externals']>['rows'][number] & { _muted?: boolean };
   const extCols: Col<ExtRow>[] = [{ l: 'External system', w: '40%', v: (e) => e.label }, { l: 'Consumers', w: '8rem', num: true, v: (e) => fmt(e.consumers) }, { l: 'Owner', w: '30%', v: (e) => (e.unclaimed ? 'unclaimed' : e.owner) }];
   const svcCols: Col<ListRow>[] = [
@@ -76,7 +76,7 @@
     { l: 'Status', w: '10rem', cell: stCell },
     { l: 'Team', w: '20%', cell: teamCell, t: (v) => v.team },
     { l: 'Domain', w: '14%', cell: domCell, t: (v) => v.domain },
-    { l: 'Attention', w: '7rem', num: true, v: (v) => attOf(v.name) },
+    { l: 'Attention', w: '9rem', v: (v) => attOf(v.name) },
   ];
   const lq = $derived(qt.toLowerCase());
   const teams = $derived(group === 'team' ? teamRows(map, attentionCategoryLabel).filter((r) => !lq || r.k.toLowerCase().includes(lq)) : []);

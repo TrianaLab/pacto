@@ -77,7 +77,7 @@ describe('DataStores empty', () => {
 describe('DataStores claimed (U08)', () => {
   it('a claimed database the current revision names no configuration of is listed under Data, never "no database"', () => {
     const t = document.createElement('div'); document.body.append(t);
-    apps.push(mount(DataStores, { target: t, props: { svc: 'fee', add: true, given: [], claimed: [{ offering: 'postgresql', provider: 'postgresql', phase: 'unknown', required: true, compatibility: '', version: '17.2.0', range: 'in-range' }] } }));
+    apps.push(mount(DataStores, { target: t, props: { svc: 'fee', add: true, given: [], claimed: [{ offering: 'postgresql', provider: 'postgresql', phase: 'unknown', tone: 'unknown', word: "Can't tell", required: true, compatibility: '', version: '17.2.0', range: 'in-range' }] } }));
     flushSync();
     expect(t.querySelector('[data-svc-nodata]')).toBeNull();
     expect(t.querySelector('[data-svc-data]')!.getAttribute('data-svc-data')).toBe('1');
@@ -89,7 +89,7 @@ describe('DataStores claimed (U08)', () => {
 describe('DataStores claimed twice', () => {
   it('two claims of one offering both list, never a duplicate key that stops the page', () => {
     const t = document.createElement('div'); document.body.append(t);
-    const c = { offering: 'postgresql', provider: 'postgresql', phase: 'unknown', required: true, compatibility: '' };
+    const c = { offering: 'postgresql', provider: 'postgresql', phase: 'unknown', tone: 'unknown', word: "Can't tell", required: true, compatibility: '' };
     apps.push(mount(DataStores, { target: t, props: { svc: 'tix', given: [], claimed: [{ ...c, version: '17.2.0' }, { ...c, version: '16.4.0' }] } }));
     flushSync();
     expect(t.querySelector('[data-svc-data]')!.getAttribute('data-svc-data')).toBe('2');

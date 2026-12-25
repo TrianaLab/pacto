@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { heldFigure } from '../../data/facts.registry.ts';
   // teamCard (#600 M16 phase 11): who is on the team, who leads it and the team's one contact line ('Chat: #payments',
   // label and value apart). A member's role reads in words; where the membership comes from is the tooltip, never a badge.
   import { personHref, ROLE_SAID } from '../../data/shell/identity.ts';
@@ -21,7 +20,7 @@
   const isMe = (m: { identity: string; email?: string }) => me.includes(m.identity.toLowerCase()) || (!!m.email && me.includes(m.email.toLowerCase()));
 </script>
 
-<section class="card teamcard" aria-labelledby="team-h"><h2 id="team-h">Members <span class="more">{heldFigure('team.members', ms).total}</span></h2>
+<section class="card teamcard" aria-labelledby="team-h"><h2 id="team-h">Members</h2>
   {#if ans}<ul class="members2" aria-label="Members of {team}">{#each ms as m (m.identity)}<li class="mrow2"><Avatar id={m.identity} /><div class="mtext"><div class="mline1"><a class="mname" href={personHref(m.identity)} title="{m.identity}: {via(m.sources)}">{m.identity}</a>{#if isMe(m)}<span class="tag acc" data-you>you</span>{/if}{#if ROLE[m.role]}<span class="more" data-role={m.role}>{ROLE[m.role]}</span>{/if}</div></div><div class="mside">{#if m.email}<a class="icon-btn mailb" href="mailto:{m.email}" aria-label="Email {m.identity}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></a>{/if}</div></li>{/each}</ul>
   <p class="tc-contact" data-contact="1">{#if line}<span class="more">{line.label}:</span> {#if line.href}<a href={line.href} rel={line.href.startsWith('mailto:') ? undefined : 'noopener'}>{line.value}</a>{:else}<span>{line.value}</span>{/if}{:else}<span class="more">Contact:</span> none declared{/if}</p>
   <p class="more">From {[...new Set(ms.flatMap((m) => (m.sources ?? []).map((x) => VIA[x] ?? x)))].join(', ') || 'no source'}{asOf ? ` · as of ${asOfText(asOf)}` : ''}{ans.hidden?.members ? ` · ${ans.hidden.members} more hidden by your permissions` : ''}</p>

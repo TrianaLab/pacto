@@ -40,7 +40,7 @@ it('How it is built: one node per adapter with where it serves and what it write
   expect(rows[1]).toContain('aws-rdsHow it is provided: Override for prod');
   expect(t.querySelector('[data-impl-adapters] li:nth-child(2) .stn:nth-child(3)')!.className, 'an unjudged adapter is never conformant').toContain('st-unknown');
   expect(rows[1]).toContain('no proof read');
-  expect(t.querySelector('#impl-h')!.textContent).toContain('1 interface · 2 adapters');
+  expect(t.querySelector('#impl-h')!.textContent).toContain('1 interface · the adapters below');
   const cs = [...t.querySelectorAll('[data-portability] li')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
   expect(cs[0]).toContain('portable');
   expect(cs[1]).toContain('tied to cloudnativepg');
@@ -97,7 +97,7 @@ it('opens the one offering that implements an interface, never a page with one l
 it('lists the rebinds over live resources and the consumer lines of a change', () => {
   const t = at(PortLines as never, { p: { offering: 'postgresql', rebinds: [{ at: 'adapters.prod.ref', from: 'aws-rds', to: 'cloudnativepg', live: [{}] }], lines: [{ code: 'EXTENSION_NOT_APPLIED', consumer: 'billing', configuration: 'db', message: 'instances is not applied', breaking: false }] } });
   expect(t.querySelector('details')!.open).toBe(true);
-  expect(t.querySelector('[data-rebinds] li')!.textContent).toContain('1 live resource keep the old adapter');
+  expect(t.querySelector('[data-rebinds] li')!.textContent).toContain('live resources keep the old adapter');
   expect(t.querySelector('[data-port-lines] li')!.textContent).toContain('warning');
   expect(t.querySelector('[data-port-lines] li')!.getAttribute('data-code'), 'the code stays for tools, never as text (flow audit B6)').toBe('EXTENSION_NOT_APPLIED');
 });
@@ -235,7 +235,7 @@ it('lists each check the plan could not pass alone on its own line, with its fie
   // R18-11: a check with the server's person sentence reads that sentence, and no second Next beside it
   expect(rows[2].querySelector('.t1')!.textContent).toBe('A person checks that the certificate is attached to a gateway.');
   expect(rows[2].querySelector('.s')!.textContent).toBe('');
-  expect(document.querySelector('[role=dialog] [data-plan-checks] + [role=status]')!.textContent).toMatch(/^Pacto could not pass these 3 checks alone: a person decides them\./);
+  expect(document.querySelector('[role=dialog] [data-plan-checks] + [role=status]')!.textContent).toMatch(/^Pacto could not pass these checks alone: a person decides them\./);
 });
 
 // builder round 10 B7: Allowed cloud accounts beside Change adapter, a list editor planned at allowedAccounts

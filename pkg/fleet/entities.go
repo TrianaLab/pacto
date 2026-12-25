@@ -1306,6 +1306,29 @@ func (q *Query) offeringConsumersInPhase(offering, phase, env string) map[Servic
 	return out
 }
 
+// ClaimPhase is the provisioning phase bucket of the service's claim of the
+// offering, in any environment, as the entity phase filter counts it: the
+// first of ready, provisioning, requested, failed and deleting its provider
+// reports for it, else unknown (nothing reported). The service page's claim,
+// its words and its tone read it (facts service.claims).
+func (q *Query) ClaimPhase(svc ServiceKey, offering string) string {
+	have := map[string]bool{}
+	for _, u := range q.usesOfOffering(offering) {
+		if ServiceKey(u.Consumer.Key) != svc {
+			continue
+		}
+		for _, st := range u.Provisioning {
+			have[phaseBucket(st.Phase)] = true
+		}
+	}
+	for _, p := range []string{PhaseBucketReady, PhaseBucketProvisioning, PhaseBucketRequested, PhaseBucketFailed, PhaseBucketDeleting} {
+		if have[p] {
+			return p
+		}
+	}
+	return PhaseBucketUnknown
+}
+
 // usesOfOffering is every use of the offering named offering, read once per
 // query (the snapshot never changes under it); callers must not modify it.
 func (q *Query) usesOfOffering(offering string) []OfferingUse {

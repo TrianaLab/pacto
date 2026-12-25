@@ -162,7 +162,7 @@ describe('a service\'s Changes', () => {
     const body = draw(ViewChanges, { ...props, imp: impact({ limitations: { total: 4, count: 4, truncated: false, items } }) });
     const box = body.querySelector('[aria-labelledby="chg-lim-h"]')!;
     expect([...box.querySelectorAll(':scope > ul .mono')].map((x) => x.textContent)).toEqual(['A', 'B']);
-    expect(box.querySelector(':scope > details > summary')!.textContent).toBe('More details (2)');
+    expect(box.querySelector(':scope > details > summary')!.textContent).toBe('More details');
   });
 
   it('flow audit B6: a limitation names its keys in words outside its Details fold', () => {
@@ -369,7 +369,7 @@ describe('the history section', () => {
     expect(body.textContent).toContain('Undated: no source says when it read these revisions');
     expect(body.textContent).not.toMatch(/Window\s+–/);
     expect(body.querySelector('[data-hd=from]')).toBeNull();
-    expect(body.querySelector('.vgh .more')!.textContent).toBe('1 revision · undated');
+    expect(body.querySelector('.vgh .more')!.textContent).toBe('undated');
   });
 
   it('picks A then B and opens their compare', () => {

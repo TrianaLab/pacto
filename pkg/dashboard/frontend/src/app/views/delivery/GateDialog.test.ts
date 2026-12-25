@@ -65,7 +65,7 @@ describe('a gate on a step', () => {
     await settle();
     expect(draft().ladders[0].drop).toEqual({ 'dev>prod': ['readiness'] });
     expect(plan).not.toHaveBeenCalled(); expect(publish).not.toHaveBeenCalled();
-    expect(document.querySelector('[data-bk-bar]')?.textContent).toContain('1 unsaved change');
+    expect(document.querySelector('[data-bk-bar]')?.textContent).toContain('Unsaved changes');
   });
 
   it('opens Edit gate for every gate a block sets, with the block\'s own rule (#600 M15l)', async () => {

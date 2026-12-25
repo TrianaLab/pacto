@@ -526,11 +526,11 @@ describe('the entity pages', () => {
   });
 
   it('person: teams and decisions only from the answer', () => {
-    const ans = { meta, identity: 'james.wilson@example.com', teams: [{ owner: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, role: 'dri' }], decisions: [] };
+    const ans = { meta, identity: 'james.wilson@example.com', teams: [{ owner: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, label: 'payments-team', role: 'dri' }], decisions: [] };
     app = mount(ViewPerson, { target: document.body, props: { m: { kind: 'person', id: 'james.wilson', ans, code } as never } });
     flushSync();
     expect(text('h1')).toBe('james.wilson');
-    expect(text('figure .fa, figure details p.fa')).toContain('1 team');
+    expect(text('figure .fa, figure details p.fa')).toContain('Teams payments-team');
     expect(document.querySelector('.cards')).toBeNull();
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
@@ -561,7 +561,7 @@ describe('the entity pages', () => {
     flushSync();
     expect(text('h1')).toBe('eu-prod');
     expect(text('.ph .st')).toContain('Unreachable');
-    expect(text('.aud-mini h2')).toBe('Audit log 2 events about eu-prod');
+    expect(text('.aud-mini h2')).toBe('Audit log events about eu-prod');
     expect(document.body.textContent).not.toContain(UID);
     // the newest object's chain under its rows: each block opens its record; a referrer whose subject the filters hide is a ghost
     expect(text('.aud-mchain .ch-blk:not(.ch-ghost) b')).toBe('payments-service@1.2.0');
@@ -625,7 +625,7 @@ describe('the frame on every entity page', () => {
     const d = { ...svcDetail, service: { ...svcDetail.service, deployments: { total: 30, count: 30, items: targets } } };
     const run = { v: { name: 'payments-service', team: 'payments-team' }, pk: 'checks:payments-service:runtime', text: 'payments-service PROBE_MISSING', sev: 'warn', dim: 'runtime' };
     const m = serviceModel(d as never, undefined, { list: [run], total: 1 }, code, null, {
-      claims: [{ offering: 'postgresql', provider: 'postgresql', phase: 'ready', required: true, compatibility: '^16.0.0' }, { offering: 'objectstore', provider: 'minio', phase: 'unknown', required: true, compatibility: '' }],
+      claims: [{ offering: 'postgresql', provider: 'postgresql', phase: 'ready', tone: 'ok', word: 'OK', required: true, compatibility: '^16.0.0' }, { offering: 'objectstore', provider: 'minio', phase: 'unknown', tone: 'unknown', word: "Can't tell", required: true, compatibility: '' }],
       aud: aud(0, 'payments-service') as never, wins: [{ t: 'Requested postgresql, objectstore through offerings', s: 's', h: '#/offerings/postgresql' }],
       observed: { key: `${UID}/prod/Deployment/w0`, name: 'w0', tkind: 'Deployment', runtime: [{ key: 'replicas', value: '3' }], evidenceAt: AS_OF, source: 'k8s' } as never, stages: ['production', 'staging'],
     });
@@ -698,7 +698,7 @@ describe('the frame on every entity page', () => {
     // Delivery counts the team's Stages beside what is held, and opens each Stage
     expect([...document.querySelectorAll('.fold summary')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toContain('Delivery1 Stage · 2 waiting');
     expect(document.querySelector('a[href="#/stages/payments-service/production"]')).not.toBeNull();
-    expect(heads()).toContain('Audit log 1 event about payments-team');
+    expect(heads()).toContain('Audit log events about payments-team');
   });
 
   it("contract of an inferred service: says it has no contract yet and offers Describe it in a contract, never not found", () => {

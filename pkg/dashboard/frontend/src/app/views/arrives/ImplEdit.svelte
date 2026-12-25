@@ -23,7 +23,6 @@
   import { readBlock, type BlockPlan } from '../../data/builder/reads.ts';
   import { session } from '../../../lib/session.svelte.ts';
   import { blockedWhy, PLATFORM } from '../../data/builder/perm.ts';
-  import { heldFigure, heldSaid } from '../../data/facts.registry.ts';
   import { draftHref, draftTitle, readDrafts } from '../../data/builder/drafts.ts';
   import { cached } from '../../data/core.ts';
   import { live } from '../../../lib/live.svelte.ts';
@@ -98,9 +97,8 @@
   // cold test 12 C22 and 13 C24: one line per check the plan could not pass alone, with its field and next step (the
   // server's plan.checks, once each), never one paragraph of every reason; a removed value has its own list below
   const checks = $derived((plan?.checks ?? []).filter((c) => c.code !== 'ParameterNotDeclared'));
-  const nChecks = $derived(heldFigure('plan.checks', checks).total);
   // the accounts Pacto knows from its producers that the list does not hold yet, each one Add away
-  const unlisted = $derived(heldFigure('impl.unlistedAccounts', known.filter((a) => !listed.includes(a.id))));
+  const unlisted = $derived(known.filter((a) => !listed.includes(a.id)));
   // a binding path in words: 'Adapter in prod' for adapters.prod.ref, a value's label with its environment otherwise
   // cold test 15 C13: a check's raw path and a CLI next step stay behind Code; the line says the field in words
   const isCli = (t: string) => /^pacto\s/.test(t.trim());
@@ -185,7 +183,7 @@
 {#snippet dlg()}
   {#if mode === 'accounts'}<h2 tabindex="-1">Allowed cloud accounts <span class="more">{name}</span></h2>{#if myDraft && !done}<p class="more" data-draft-start>It starts from your open draft ({draftTitle(myDraft)}), which waits for review.</p>{/if}
     {#if !done}<p class="more">List the cloud accounts where {name} may create resources. Leave it empty to allow every account its producers run in.</p>
-    {#if unlisted.total}<p class="more" data-known-accounts>Accounts Pacto knows from its producers: {#each unlisted.rows as a (a.id)}<button type="button" class="btn sm" data-add-account={a.id} onclick={() => addAccount(a.id)}>Add {a.id} <span class="more">({a.of})</span></button>{' '}{/each}</p>{/if}{/if}
+    {#if unlisted.length}<p class="more" data-known-accounts>Accounts Pacto knows from its producers: {#each unlisted as a (a.id)}<button type="button" class="btn sm" data-add-account={a.id} onclick={() => addAccount(a.id)}>Add {a.id} <span class="more">({a.of})</span></button>{' '}{/each}</p>{/if}{/if}
   {:else}<h2 tabindex="-1">Change the adapter of {name}</h2>{#if myDraft && !done}<p class="more" data-draft-start>It starts from your open draft ({draftTitle(myDraft)}), which waits for review.</p>{/if}<p class="more" data-bind-scope>{scopeWords(impl, env)}.</p>{#if !done}
     <div class="form"><label class="fld"><span>Adapter</span><select data-bind-pick={env || 'default'} value={choices.some((c) => c.ref === ref) ? ref : ''} data-path={env ? `adapters.${env}.ref` : 'adapter'} onchange={(e) => { ref = e.currentTarget.value; reset(); }}>{#if env}<option value="">{defLabel}</option>{:else}<option value="" disabled>Pick an adapter</option>{/if}{#each choices as c (c.ref)}<option value={c.ref}>{optLabel(c)}</option>{/each}</select></label></div>
     {#if picked && unchanged}<p class="more" data-bind-picked>{confWords(picked.conf)}. {name} binds {picked.label} here now.</p>{:else if picked}<p class="more" data-bind-picked>{confWords(picked.conf)}. Every service that uses {name} {env ? `in ${env}` : 'where the default adapter applies'} moves to {picked.label} once this is published{prop ? ' and team ' + prop.team + ' approves it' : ''}.{#if users != null}{' '}<span data-bind-moves>{movesSaid(users, appliesIn(env), envs)}</span>{/if}</p>{/if}
@@ -199,7 +197,7 @@
   {#if prop && !done}<p class="callout" data-propose-why>{prop.why}</p>{/if}
   {#if done}<p class="callout ok" role="status" data-bind-done><span class="g g-ok" aria-hidden="true">✓</span> {prop ? proposedSaid(prop, done.joined) : done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)}{#if prop}{' '}<a href={draftHref({ kind: 'offering', name })} data-dclose="1" data-see-draft>See it under Pending drafts</a>{/if}</p>
   {:else if plan}{#if checks.length}<ul class="rows" data-plan-checks aria-label="What a person checks">{#each checks as c (c.code + (c.path ?? ''))}{@const nx = !c.person && c.next && !isCli(c.next) ? c.next : ''}<li data-plan-check={c.code}><span class="g g-warn" aria-hidden="true">▲</span> <!-- R18-11 lane x hand-off: the server's person sentence (refusal.PersonSentence) already says what to do, so it replaces the message and its Next --><span class="t1">{(c.person || c.message).replace(/\.?$/, '.')}</span><span class="s">{c.path ? fieldWords(c.path) : ''}{c.path && nx ? ' · ' : ''}{nx ? `Next: ${nx}` : ''}</span></li>{/each}</ul>{/if}
-    <p class="more" role="status" {...figAttrs('change.impact', name)}>{nChecks ? `Pacto could not pass ${nChecks === 1 ? 'this check' : `these ${nChecks} checks`} alone: a person decides ${nChecks === 1 ? 'it' : 'them'}.` : 'Pacto found no problem with it.'}{plan.impact?.length ? ` ${heldSaid(heldFigure('change.impact', plan.impact))} ${plan.impact.length === 1 ? 'moves' : 'move'}${picked ? ` to ${picked.label}` : ''}.` : ''} {prop ? (mine ? `Sending it adds it to your open draft (${mine}), so one draft holds every change you proposed here and publishing it never undoes another; it waits in team ${possessive(prop.team)} Review.` : `Sending it puts it in team ${possessive(prop.team)} Review; they publish it.`) : 'Publishing signs it as you.'}</p>
+    <p class="more" role="status">{checks.length ? `Pacto could not pass ${checks.length === 1 ? 'this check' : 'these checks'} alone: a person decides ${checks.length === 1 ? 'it' : 'them'}.` : 'Pacto found no problem with it.'}{plan.impact?.length ? ` ${plan.impact.length === 1 ? 'One service moves' : 'The services it names move'}${picked ? ` to ${picked.label}` : ''}.` : ''} {prop ? (mine ? `Sending it adds it to your open draft (${mine}), so one draft holds every change you proposed here and publishing it never undoes another; it waits in team ${possessive(prop.team)} Review.` : `Sending it puts it in team ${possessive(prop.team)} Review; they publish it.`) : 'Publishing signs it as you.'}</p>
     {#if deltas.length}<h3 class="h4">{mine ? 'What your draft changes' : 'What changes'}</h3><Deltas d={deltas} />{/if}
     {#if removed.length}<ul class="rows" data-removed aria-label="Values the plan removes">{#each removed as n (n.path)}{@const e = /^adapters\.([^.]+)\./.exec(n.path ?? '')?.[1]}<li data-removed-path={n.path}><span class="t1">{labelOf(n.path ?? '')}{e ? ` in ${e}` : ''} will be removed</span><span class="s">the adapter bound there does not take it</span></li>{/each}</ul>{/if}
     {#if plan.impact?.length}<ul class="rows">{#each plan.impact as a (a.service)}<li><span class="t1">{a.service}</span><span class="s">{a.why}</span></li>{/each}</ul>{/if}

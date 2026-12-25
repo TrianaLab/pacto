@@ -1,6 +1,5 @@
 <script lang="ts">
   import { figAttrs } from '../data/figures.ts';
-  import { heldFigure, heldSaid } from '../data/facts.registry.ts';
 import { regsDown } from '../data/facts.ts';
   import { chainObjs, readAuditAbout, type AuditPage } from '../data/ax/reads.ts';
   // audSection() (frontend-01): a page's compact Audit log section about its objects only, an embedded Timeline (#600 M16): the newest three
@@ -29,10 +28,9 @@ import { regsDown } from '../data/facts.ts';
   const subj = $derived(sectionSubject(ref, env, objs));
   const vis = $derived(eventsAbout(page?.events ?? [], subj, objs));
   // the events this section holds about its object, its one held figure (the Audit log counts the whole log)
-  const n = $derived(heldFigure('audit.section', vis));
   const L = $derived(vis.slice(0, 3));
   const down = $derived(regsDown(page?.registries).map((r) => r.registry));
-  const sub = $derived(n.total ? `${heldSaid(n)} about ${label}${vis.length > L.length ? ', the newest three shown' : ''}` : `about ${label}`);
+  const sub = $derived(vis.length ? `events about ${label}${vis.length > L.length ? ', the newest three shown' : ''}` : `about ${label}`);
   const cmd = $derived(`pacto fleet audit --object ${ref}`);
   const hid = $derived('audm-' + ref.replace(/[^A-Za-z0-9_-]+/g, '-'));
   // Open in Audit log is the drill of the one pattern: the log opens on this filter and offers the way back here

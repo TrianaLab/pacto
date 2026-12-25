@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { heldFigure } from '../data/facts.registry.ts';
   import Act from './Act.svelte';
   import Missing from './Missing.svelte';
   import FoldBtn from './FoldBtn.svelte';
@@ -139,7 +138,7 @@
     {:else if M}<Calm>Nothing to review.</Calm>{/if}</section>
   {/if}{/if}
   {#if decide}{:else if M && (!of || n)}<p class="more mq-sum" id="mq-sum" {...figAttrs('todo.view', picked ? `${M.label}|${picked.name}` : of?.name ?? M.label)} data-fig-value={n}>{sumSaid(M, V, ofOwn)}</p>{/if}
-  {#if done?.length}<details class="mq-done"><summary>Done today <span {...figAttrs('todo.done')} class="more">{heldFigure('todo.done', done).total} listed</span></summary><ul>{#each done as d, i (i)}<li><span class="g g-ok" aria-hidden="true">✓</span> <span><s>{d.t}</s> <span class="more">· <time datetime={d.at}>{localStamp(d.at).slice(11, 16)}</time></span></span></li>{/each}</ul></details>{/if}
+  {#if done?.length}<details class="mq-done"><summary>Done today</summary><ul>{#each done as d, i (i)}<li><span class="g g-ok" aria-hidden="true">✓</span> <span><s>{d.t}</s> <span class="more">· <time datetime={d.at}>{localStamp(d.at).slice(11, 16)}</time></span></span></li>{/each}</ul></details>{/if}
   <p class="visually-hidden mq-keys">j and k move through the list</p>
 </aside>
 {/snippet}
