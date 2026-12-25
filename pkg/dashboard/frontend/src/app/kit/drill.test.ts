@@ -63,12 +63,14 @@ describe('kit Metrics', () => {
     expect(Object.fromEntries(q)).toEqual({ metric: 'held', window: '90', show: 'all', svc: 'pay', env: 'prod', from: '#/stages/pay/prod', fl: 'pay in prod' });
   });
 
-  it('counts a group\'s records over its own services, and draws nothing for a group with none (flow audit C11)', async () => {
+  it('counts a group\'s figures as the served metric over its team, drills into its own services, and draws nothing for a group with none (flow audit C11)', async () => {
     location.hash = '#/teams/payments';
-    const spy = vi.spyOn(api, 'statsRecords').mockResolvedValue({ total: 2 } as never);
-    const d = put(Metrics as never, { services: ['orders', 'ledger'], label: 'payments' });
+    const spy = vi.spyOn(api, 'facts').mockResolvedValue({ facts: [{ key: 'metric.promotions', total: 2, known: true, rows: [], unit: 'promotion', scope: {}, asOf: '' }] } as never);
+    const recs = vi.spyOn(api, 'statsRecords');
+    const d = put(Metrics as never, { team: 'team:payments', services: ['orders', 'ledger'], label: 'payments' });
     await settle();
-    expect(spy.mock.calls.every(([q]) => q.services === 'orders,ledger' && !q.service)).toBe(true);
+    expect(spy.mock.calls.length > 0 && spy.mock.calls.every(([q]) => q.team === 'team:payments' && !q.service)).toBe(true);
+    expect(recs, 'never a second server path for the figure').not.toHaveBeenCalled();
     const q = new URLSearchParams(d.querySelector('.met-strip a')!.getAttribute('href')!.split('?')[1]);
     expect(q.get('svcs')).toBe('orders,ledger');
     expect(put(Metrics as never, { services: [], label: 'empty' }).querySelector('.met-mini')).toBeNull();
