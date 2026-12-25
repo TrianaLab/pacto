@@ -146,7 +146,8 @@ async function publish(id: string): Promise<Done> {
   plans.delete(id); markActed(`draft:${id}`); refresh();
   // a draft that waits for a second signature is never said Published
   const res = r.ref ? resultOf({ ref: r.ref, draft: !!r.draft }, !visible) : null;
-  return { said: res?.state === 'Needs a second signature' ? res.text : undefined, receipt: res?.state === 'Published' ? res.ref : undefined };
+  // the server's answer says it waits for a second signature (draft); it reads Published only once it is read back
+  return { said: r.draft ? res?.text : undefined, receipt: res && !r.draft && visible ? res.ref : undefined };
 }
 
 async function confirmPublish(id: string): Promise<Done> {

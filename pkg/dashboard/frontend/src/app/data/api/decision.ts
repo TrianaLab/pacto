@@ -10,6 +10,7 @@ import { dayTwo } from '../../kit/human.ts';
 import { fails } from '../verdict.ts';
 import { statusSaid, servedStatus, type Resolved } from '../status.ts';
 import { opHeld, opConcluded } from '../write.ts';
+import { is, wordOf } from '../states.ts';
 import { approvalLine, teamsOf } from '../approvalRule.ts';
 import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
@@ -66,8 +67,8 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const may = new Set(A.actions ?? []);
   const waiting = opHeld(s) && !s.outcome;
   // cold test 10 B3: a withdrawn request concludes Cancelled and keeps its record, read as Withdrawn
-  const gone = s.outcome === 'Cancelled';
-  const st: DecisionM['st'] = waiting ? 'waiting' : s.outcome === 'Succeeded' ? 'done' : s.outcome ? 'failed' : 'moving';
+  const gone = is('operation.outcome', s.outcome, 'withdrawn');
+  const st = (waiting ? 'waiting' : wordOf('operation.outcome', s.outcome, 'moving')) as DecisionM['st'];
   const accept = may.has('accept-unknown') && !may.has('approve');
   const type = op.spec.type, raise = isRaise(type);
   // a day-2 operation (a restart, a freeze, a scale) is its own record: no promotion title, gates or Roll back (U12, RC11)
@@ -82,7 +83,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // (the person, never the promoter that proposed it), and while it moves "Moving test to 1.9.0, approved by Alice"
   // who approved, as the server's step evaluation records it (its person gate passed or accepted, by whom); the change's own
   // approvals only when no step is read (a decision that moves no version)
-  const approver = [...new Set((more.step ? (more.step.gates ?? []).filter((g) => (g.result === 'pass' || g.result === 'accepted') && g.by).map((g) => g.by!) : (s.approvals ?? []).filter((a) => a.decision === 'approve' || a.decision === 'accept-unknown').map((a) => a.by)).map(actorWord))].join(', ');
+  const approver = [...new Set((more.step ? (more.step.gates ?? []).filter((g) => is('gate.result', g.result, 'passed') && g.by).map((g) => g.by!) : (s.approvals ?? []).filter((a) => a.decision === 'approve' || a.decision === 'accept-unknown').map((a) => a.by)).map(actorWord))].join(', ');
   const movingSaid = `Moving ${where0} to ${ver || svc}${approver ? `, approved by ${approver}` : ''}`;
   const status = waiting ? (mayDecide ? 'Waiting for you.' : 'Waiting for a person.')
     : st === 'done' && d2 ? `Done${s.times?.finished ? ' at ' + localStamp(s.times.finished) : ''}: ${actorWord(op.spec.actor.user)} ${d2.past} ${svc} in ${where0}.`
@@ -265,9 +266,9 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
     named ? Promise.resolve(undefined) : fleetCallers(svc0).catch(() => null),
     refusedOn(op, svc0),
     // cold test 15 C1: a delivered change says what it still needs outside Pacto beside "verified", from the one rule
-    sp.outcome === 'Succeeded' ? prereqsAt(svc0, to, [A.environment || env.environments?.find(mine)?.environment || at.ns], true).catch(() => []) : Promise.resolve([]),
+    is('operation.outcome', sp.outcome, 'done') ? prereqsAt(svc0, to, [A.environment || env.environments?.find(mine)?.environment || at.ns], true).catch(() => []) : Promise.resolve([]),
     // cold test 17 C2: what it created that has not reported Ready there yet, so "verified" waits for it
-    sp.outcome === 'Succeeded' && /\/(promote|override)$/.test(op.spec.type ?? '') ? waitingIn(svc0, A.environment || env.environments?.find(mine)?.environment || '').catch(() => []) : Promise.resolve([]),
+    is('operation.outcome', sp.outcome, 'done') && /\/(promote|override)$/.test(op.spec.type ?? '') ? waitingIn(svc0, A.environment || env.environments?.find(mine)?.environment || '').catch(() => []) : Promise.resolve([]),
   ]);
   if (own && !env.environments?.some(mine)) env = { ...env, environments: [...(env.environments ?? []), own] };
   const D = decisionOf(A, model, env, blame, { ...(callers !== undefined ? { callers } : {}), caller: callerNow(), trust, item, step });

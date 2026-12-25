@@ -262,17 +262,6 @@ d6('a request for an undelivered version', () => {
   }
 });
 
-// cold test 15 M15 and 16 M13: Offerings and the catalog count from one selector and say the unit and the scope
-describe('offering counts', () => {
-  it('counts every offering and the ones the reader may add, in one sentence both pages show', async () => {
-    const { offeringCountSaid } = await import('./offerings.ts');
-    const n = { all: 25, mine: 18 };
-    expect(offeringCountSaid(n)).toBe('You can add 18 of the 25 offerings the platform offers to your services; the rest are under Not available to you.');
-    expect(offeringCountSaid(n, false), 'a page without the fold says where it is').toBe('You can add 18 of the 25 offerings the platform offers to your services; the rest are under Not available to you on Offerings.');
-    expect(offeringCountSaid({ all: 2, mine: 2 })).toBe('You can add all 2 offerings the platform offers to your services.');
-  });
-});
-
 // W19 (RC49): "your services" is the reader's own team on every surface: My requests and an offering's "yours" read the team
 // Home's badge counts (kit/scope.ts ownTeam), never only the services that name the person, which left My requests empty
 import { scope as scopeState } from '../../kit/scopeState.svelte.ts';

@@ -5,6 +5,7 @@
 // goes through readOnce, the cached ask, so a dialog and the page behind it read one answer.
 import { ask } from './core.ts';
 import { fails } from './status.ts';
+import { is } from './states.ts';
 // the ladders, the changes moving on them, today's work, the newest versions and the refusals
 export { DLV_PART, PUB_PER, historyOf, lastModel, outcomeTone, pactoLine, pullRef, readCaller, readModel, readPublished, readRefusals, readToday, rejectNotes, runWord, stageExists, takeFocus, toYaml } from './api/delivery.ts';
 export type { DecisionM, DeliveryPublished, DlvModel, Gate, Rung, Tok, Target, Ladder, Temp, StageM, NeedsYou, ClusterLabels } from './api/delivery.ts';
@@ -42,16 +43,16 @@ export type Day2Facts = Awaited<ReturnType<typeof import('../../lib/api.ts').api
 
 // ── The state words of a delivery record (R6-03, RC06): what a phase or a status means, decided here once, so no view
 // infers one state from another
-export const opHeld = (x: { phase?: string }) => x.phase === 'Held';
+export { opHeld } from './write.ts';
 export { runOk, runArrives } from './builder/states.ts';
-export const gateHolding = (x: { state?: string }) => x.state === 'holding';
-export const gateUnknown = (x: { state?: string }) => x.state === 'unknown';
+export const gateHolding = (x: { state?: string }) => is('gate.state', x.state, 'holding');
+export const gateUnknown = (x: { state?: string }) => is('gate.state', x.state, 'unknown');
 // a request on a data box still on its way (provisioning, requested, deleting)
-export const requestMoving = (p: { phase?: string }) => p.phase === 'Provisioning' || p.phase === 'Requested' || p.phase === 'Deleting';
+export const requestMoving = (p: { phase?: string }) => is('provisioning.phase', p.phase, 'moving');
 // the clusters an environment runs on in a draft: the published placements it keeps, plus those the draft adds
 // a data box's run in one environment reads as a problem
-export const runProblem = (r: { phase?: string }) => r.phase === 'Problem';
+export const runProblem = (r: { phase?: string }) => is('provisioning.phase', r.phase, 'problem');
 // a data box's run Pacto has no provider report of yet, and one whose service arrives there later
-export const runUnreported = (r: { phase?: string }) => r.phase === 'unreported';
+export const runUnreported = (r: { phase?: string }) => is('provisioning.phase', r.phase, 'unreported');
 // R9-05: whether Emergency access is off in the newest settings version (its send's off)
 export { breakGlassOff } from './api/arrives.ts';

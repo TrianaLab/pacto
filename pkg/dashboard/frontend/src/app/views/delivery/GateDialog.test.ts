@@ -33,7 +33,7 @@ const open = async (type: string, env: typeof ENV = ENV, pol: unknown[] = []) =>
   vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'owner', key: 'platform', label: 'platform', services: 3 }, { kind: 'owner', key: 'payments', label: 'payments', services: 2 }], ...meta } as never);
   vi.spyOn(api, 'blockList').mockImplementation(async (q) => ({ blocks: (q as { kind?: string }).kind === 'policy' ? pol : [], ...meta }) as never);
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   location.hash = '#/build/path?focus=' + step;
   apps.push(mount(AreaPage, { target: g, props: { pages, route: at(location.hash), map: mapOf(env as never), cat: null } }));
   await settle();

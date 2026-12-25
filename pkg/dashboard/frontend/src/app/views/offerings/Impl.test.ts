@@ -56,7 +56,7 @@ it('plans the binding of one environment with its edit path and publishes the re
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ name: 'postgresql', ref: 'r/postgresql:17.2.0@sha256:c' }] } as never); // the list reads it back
   const real = api.fleetEntityDetail;
   vi.spyOn(api, 'fleetEntityDetail').mockImplementation(((k: string, n: string) => (k === 'offering' && n === 'postgresql' ? Promise.resolve({ entity: { kind: 'offering' } }) : real(k as never, n))) as never); // and the catalog's page
-  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
   const t = at(ImplEdit as never, { impl, name: 'postgresql' });
   t.querySelector<HTMLButtonElement>('[data-bind-edit="prod"]')!.click(); await settle();
   const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`)!;
@@ -106,7 +106,7 @@ it('opens the one binding editor from a binding row elsewhere, with the interfac
   vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'interface', key: 'postgresql', label: 'postgresql', canonical: { adapters: ['acme/aws-rds'], offerings: [] } }] } as never);
   vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('unread'));
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'adapter', name: 'aws-rds', ref: 'oci://r/aws-rds:2.0.0@sha256:z' }] } as never);
-  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
   at(ImplEdit as never, { impl, name: 'postgresql', bind: 'prod' }); await settle();
   // cold test 14 C16: the dialog names the row's own scope, through the one scope formatter
   expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Change the adapter of postgresql: Override for prod' });
@@ -118,7 +118,7 @@ it('opens the one binding editor from a binding row elsewhere, with the interfac
 for (const code of ['ParameterNotDeclared', 'ParameterOutOfRange', 'TierNotTunable', 'ParameterPrivileged', 'ProducerResourceNotAllowed', 'OfferingWithoutProducer', 'BindingNeedsPerson', 'ExtensionOwnerMismatch']) {
   it(`shows the offering plan's ${code} refusal in the binding edit`, async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: '', refusals: [{ code, path: 'adapters.prod', message: `refused ${code}` }] } as never);
-    at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+    at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
     const t = at(ImplEdit as never, { impl, name: 'postgresql' });
     t.querySelector<HTMLButtonElement>('[data-bind-edit="prod"]')!.click(); await settle();
     const ref = document.querySelector<HTMLInputElement>('[role=dialog] [data-bind-ref="prod"]')!;
@@ -150,7 +150,7 @@ it('draws the picked adapter\'s platform fields, sends them at the binding paths
     securityGroups: { type: 'array', minItems: 1, maxItems: 5, items: { type: 'string' }, 'x-pacto-owner': 'platform' } } } } as never);
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: '', intentDigest: 'sha256:b', refusals: [], files: {},
     notes: [{ code: 'ParameterNotDeclared', path: 'adapters.prod.values.subnetGroup', message: 'subnetGroup will be removed: no adapter bound there takes it' }] } as never);
-  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
   const t = at(ImplEdit as never, { impl: { ...impl, adapters: [impl.adapters[0], rds] }, name: 'postgresql' });
   t.querySelector<HTMLButtonElement>('[data-bind-edit="prod"]')!.click(); await settle(); await settle();
   const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`);
@@ -180,7 +180,7 @@ it('counts the services an adapter change moves', async () => {
   vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('unread'));
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'adapter', name: 'aws-rds', ref: 'oci://r/aws-rds:2.0.0@sha256:z' }] } as never);
   vi.spyOn(api, 'blockGet').mockResolvedValue({ kind: 'adapter', name: 'aws-rds', ref: 'x', inputSchema: { type: 'object', properties: {} } } as never);
-  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
   at(ImplEdit as never, { impl, name: 'postgresql', bind: 'prod', users: 64, envs: ['test', 'prod'] }); await settle();
   await vi.waitFor(() => expect(document.querySelectorAll('[role=dialog] [data-bind-pick] option').length).toBe(2));
   const pick = document.querySelector<HTMLSelectElement>('[role=dialog] [data-bind-pick]')!;
@@ -200,7 +200,7 @@ it('keeps Plan off and names the empty required fields of the picked adapter', a
   vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('unread'));
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'adapter', name: 'aws-rds', ref: 'oci://r/aws-rds:2.0.0@sha256:z' }] } as never);
   vi.spyOn(api, 'blockGet').mockResolvedValue({ kind: 'adapter', name: 'aws-rds', ref: 'x', inputSchema: { type: 'object', required: ['region', 'subnetGroup'], properties: { region: { type: 'string', 'x-pacto-owner': 'platform' }, subnetGroup: { type: 'string', 'x-pacto-owner': 'platform' } } } } as never);
-  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
   at(ImplEdit as never, { impl, name: 'postgresql', bind: 'prod', users: 64, envs: ['test', 'prod'] }); await settle();
   await vi.waitFor(() => expect(document.querySelectorAll('[role=dialog] [data-bind-pick] option').length).toBe(2));
   const pick = document.querySelector<HTMLSelectElement>('[role=dialog] [data-bind-pick]')!;
@@ -215,7 +215,7 @@ it('lists each check the plan could not pass alone on its own line, with its fie
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: '', intentDigest: 'sha256:b', refusals: [], files: {},
     checks: [{ code: 'AdapterNotConformant', path: 'adapters.prod.ref', message: 'Pacto could not prove aws-rds conforms', next: 'pacto adapter prove aws-rds' }, { code: 'SensitiveEdit', message: 'only a person changes how an offering is built' }, { code: 'CertificateUnattached', message: 'CERTIFICATE_UNATTACHED raw', next: 'attach it', person: 'A person checks that the certificate is attached to a gateway' }],
     notes: [{ code: 'ParameterNotDeclared', path: 'adapters.prod.values.subnetGroup', message: 'm' }] } as never);
-  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
   const t = at(ImplEdit as never, { impl, name: 'postgresql' });
   t.querySelector<HTMLButtonElement>('[data-bind-edit="prod"]')!.click(); await settle(); await settle();
   // cold test 16 C17 and 17 C18: the dialog opens on what prod binds now, so Plan is off until a value differs
@@ -241,7 +241,7 @@ it('lists each check the plan could not pass alone on its own line, with its fie
 // builder round 10 B7: Allowed cloud accounts beside Change adapter, a list editor planned at allowedAccounts
 it('plans the cloud accounts the offering\'s claims may reach, beside Change adapter', async () => {
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', declarations: '', refusals: [{ code: 'ParameterOutOfRange', path: 'allowedAccounts[0]', message: '"x" is no cloud account' }] } as never);
-  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
   const t = at(ImplEdit as never, { impl: { ...impl, allowedAccounts: ['123456789012'] }, name: 'postgresql' });
   expect(t.querySelector('[data-accounts]')!.textContent).toContain('Producer and scope: cloud accounts its claims may reach: 123456789012.');
   t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); await settle();
@@ -266,7 +266,7 @@ it('turns every How it is built editor into a proposal, its action named, with t
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [] } as never);
   const pub = vi.spyOn(api, 'blockPublish');
   try {
-    at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+    at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
     const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
     const bs = [...t.querySelectorAll<HTMLButtonElement>('[data-bind-edit], [data-accounts-edit]')];
     expect(bs.length).toBeGreaterThan(1);
@@ -305,7 +305,7 @@ it('previews a second proposal with the first change of the open draft, field by
     changes: [{ key: 'adapter', from: 'oci://r/acme/cloudnativepg:1.1.0@sha256:aa', to: 'oci://r/acme/awsRds:1.1.0@sha256:bb' }, { key: 'adapterValues.region', from: '', to: 'eu-west-1' }, { key: 'allowedAccounts', from: '', to: '123456789012' }],
     joins: { id: '1-ask-1', kind: 'offering', name: 'postgresql', fields: ['adapter', 'adapterValues.region'], baseDigest: 'sha256:1' } } as never);
   try {
-    at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+    at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
     const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
     t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); flushSync();
     const dlg = document.querySelector('[role=dialog]')!;
@@ -328,7 +328,7 @@ it('reads the open draft: pending badges and a dialog that starts from its value
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd1', kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed', actorClass: 'person', intentDigest: 'sha256:a', createdAt: '', expiresAt: '',
     fields: ['adapter', 'allowedAccounts'], baseDigest: 'sha256:1', set: { allowedAccounts: ['123456789012'], adapter: 'oci://r/aws-rds:2.0.0@sha256:z' }, notPublishable: 'you planned this draft yourself' }], hidden: 0, asOf: '' } as never);
   try {
-    at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+    at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
     const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
     for (let i = 0; i < 4; i++) await settle();
     expect(t.querySelector('#off-accounts [data-pending-draft]')).not.toBeNull();
@@ -372,7 +372,7 @@ it('labels each binding row default or override and shows an adapter\'s own acti
 it('offers the cloud accounts Pacto knows from its producers', async () => {
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'producer', name: 'aws', ref: 'oci://r/aws:1.0.0' }] } as never);
   vi.spyOn(api, 'blockGet').mockResolvedValue({ install: { clusters: [{ member: 'hub', identity: { principal: 'arn:aws:iam::210987654321:role/x' } }, { member: 'm', identity: { account: '123456789012' } }] } } as never);
-  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } });
+  at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
   const t = at(ImplEdit as never, { impl, name: 'postgresql' });
   t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); await settle();
   const dlg = document.querySelector('[role=dialog]')!;

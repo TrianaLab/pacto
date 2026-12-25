@@ -37,12 +37,3 @@ export function offeringFacts(cat = '', fam = '') {
   const o = cat || fam ? { object: `${cat}|${fam}` } : {};
   return { declared: fact('offerings.declared', o), requestable: fact('offerings.requestable', o), unavailable: fact('offerings.unavailable', o), found: fact('offerings.found', o) };
 }
-// offeringsInSaid: the count sentence of a catalog filter, in words over the served figures
-export function offeringsInSaid(all: number, mine: number, label: string): string {
-  const which = mine === all ? (all === 1 ? 'the one offering' : `all ${all} offerings`) : `${mine} of the ${all} offerings`;
-  return !all ? `The platform offers nothing in ${label} yet.` : `In ${label}, you can add ${which} the platform offers${mine < all ? '; the rest are under Not available to you' : ''}.`;
-}
-// (here: the page draws the Not available to you fold; cold test 17 M9: Build > The catalog named a section it lacks, so
-// elsewhere the sentence says where that section is)
-export const offeringCountSaid = (n: { all: number; mine: number }, here = true) => !n.all ? 'The platform offers nothing to add to a service yet.' :
-  `You can add ${n.mine === n.all ? (n.all === 1 ? 'the one offering' : `all ${n.all} offerings`) : `${n.mine} of the ${n.all} offerings`} the platform offers to your services${n.mine < n.all ? `; the rest are under Not available to you${here ? '' : ' on Offerings'}` : ''}.`;

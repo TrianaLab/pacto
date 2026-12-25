@@ -19,6 +19,8 @@
   // the dialogs load when they open, each through the one chunk read (kit/Chunk.svelte), so a file that does not arrive says so
   const LAZY = { help: () => import('./ShortcutsDialog.svelte'), connect: () => import('./ConnectDialog.svelte'), agents: () => import('./AgentsDialog.svelte'), code: () => import('./CodeDialog.svelte'), act: () => import('./kit/ActionConfirm.svelte'), signin: () => import('./SignInDialog.svelte') };
   import Chunk from './kit/Chunk.svelte';
+  import FactFig from './kit/FactFig.svelte';
+  import type { Fact } from './data/fact.svelte.ts';
   import GlossaryDialog from './GlossaryDialog.svelte';
   import PromptDialog from './PromptDialog.svelte';
   import ToastAct from './kit/ToastAct.svelte';
@@ -38,7 +40,7 @@
     // undefined while the session has not answered: the top bar shows a neutral placeholder, never Menu or ? (cold test 5 M9)
     user?: { email: string; name: string } | null;
     level?: string;
-    attention?: number | null;
+    attention?: Fact | null;
     // the scope the attention count is for, in words ('the payments team')
     attLabel?: string;
     // what the count's last change added and removed, in words (cold test 16 C14), on the badge's title and its label
@@ -376,7 +378,7 @@
   <nav class="side" id="side" aria-label="Dashboard">
     <button type="button" class="side-col side-top" id="nav-col" aria-controls="side" aria-expanded={!navC} title="{navC ? 'Expand' : 'Collapse'} the sidebar ( [ )" data-tip={navC ? 'Expand the sidebar' : ''} onclick={() => setNavC(!navC)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg><span class="nl">{navC ? 'Expand the sidebar' : 'Collapse'}</span></button>
     <div role="group" aria-labelledby="nav-g-work"><p class="side-h" id="nav-g-work">Your work</p>
-    <a data-tip="Home" href="#/" data-route="home" aria-label={attention != null ? `Home, ${attention} ${attention === 1 ? 'thing' : 'things'} to do${attLabel ? ` for ${attLabel}` : ''}${attChange ? `. Last change: ${attChange}` : ''}` : undefined} title={attention != null && attChange ? `${attention} to do. Last change: ${attChange}` : undefined} aria-current={cur('home')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/></svg><span class="nl">Home</span>{#if attention != null}{' '}<span class="count" id="nav-att" aria-hidden="true" data-fig="todo.own" data-fig-scope="person" data-fig-value={attention}>{attention}</span>{/if}</a>
+    <a data-tip="Home" href="#/" data-route="home" aria-label={attention ? `Home, ${attention.total} ${attention.total === 1 ? 'thing' : 'things'} to do${attLabel ? ` for ${attLabel}` : ''}${attChange ? `. Last change: ${attChange}` : ''}` : undefined} title={attention && attChange ? `${attention.total} to do. Last change: ${attChange}` : undefined} aria-current={cur('home')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/></svg><span class="nl">Home</span>{#if attention}{' '}<span class="count" id="nav-att" aria-hidden="true" data-fig="todo.own" data-fig-scope="person" data-fig-value={attention.total}><FactFig f={attention} bare /></span>{/if}</a>
     <a data-tip="Delivery" href="#/delivery" data-route="delivery" aria-current={cur('delivery')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18V4h-4v5h-5v5H7v4H3z"/></svg><span class="nl">Delivery</span></a>
     <a data-tip="Offerings" href="#/offerings" data-route="offerings" aria-current={cur('offerings')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><span class="nl">Offerings</span></a>
     <!-- cold test 17 C13: a person starts a service from Your work, never only from Build under Platform; the same builder Build's New service opens -->

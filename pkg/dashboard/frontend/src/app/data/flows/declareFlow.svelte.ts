@@ -6,7 +6,8 @@
 import { api, type BlockChangeBody, type BlockPlan, type BlockPublished } from '../../../lib/api.ts';
 import { refusalOf, type Refusal } from '../errors.ts';
 import { write } from '../write.ts';
-import { decision, ownerOfKind } from './perm.ts';
+import { decision, drafts, ownerOfKind } from './perm.ts';
+import { is } from '../states.ts';
 import type { Planned } from '../blockFlow.svelte.ts';
 
 type Body = Parameters<typeof api.fleetDeclare>[0];
@@ -31,7 +32,7 @@ export function createDeclareFlow(o: { kind: string; name: string; body: () => B
   let ticket = '', signs = false;
   // the one permission decision (data/flows/perm.ts decision) over the owner of what it declares: a person off the owning team saves
   // a draft for that team, and the review says so before Publish
-  const proposeTo = () => { const w = ownerOfKind(kind, o.owner?.() ?? ''); const d = w ? decision(w, o.name, 'declare') : null; return d?.mode === 'draft' ? d.who : ''; };
+  const proposeTo = () => { const w = ownerOfKind(kind, o.owner?.() ?? ''); const d = w ? decision(w, o.name, 'declare') : null; return d && drafts(d) ? d.who : ''; };
   const reset = () => { seq++; s.plans = []; s.refused = null; s.busy = false; s.published = []; s.unconfirmed = []; s.note = ''; s.off = ''; planned = null; };
   return {
     get plans() { return s.plans; },
@@ -63,7 +64,7 @@ export function createDeclareFlow(o: { kind: string; name: string; body: () => B
       try {
         const a = await api.fleetDeclare(body);
         const pl = a.plan;
-        ticket = a.signTicket ?? ''; signs = a.signing?.mode === 'fresh-login'; s.why = (a.signing?.reason ?? '').replace(/\.$/, '');
+        ticket = a.signTicket ?? ''; signs = is('signing.mode', a.signing?.mode, 'signs'); s.why = (a.signing?.reason ?? '').replace(/\.$/, '');
         // the host cannot write, or this person can neither sign nor leave a draft: Publish says why, never a dead button
         // R7-12 (RC02): a change that goes to another team as a draft, on a host that saves no draft, is decided here, before
         // the fresh sign-in, in the words the accept would refuse with: the pre-check and the accept never disagree

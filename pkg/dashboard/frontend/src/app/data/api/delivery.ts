@@ -4,7 +4,8 @@
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
 import { humanText } from '../../kit/human.ts';
 import { fails } from '../status.ts';
-import { opConcluded } from '../write.ts';
+import { opConcluded, opHeld } from '../write.ts';
+import { is, wordOf } from '../states.ts';
 import { operationName } from '../../kit/human.ts';
 import { markActed, unmarkActed, markSending, unmarkSending, sendingSaid, canvasHref } from '../attention.svelte.ts';
 export { sendingSaid };
@@ -72,7 +73,7 @@ export type Tok = {
 };
 // owner: who it is for (its declared owner team, else who signed it); team: the team that owns its service, the one whose
 // members extend or discard it; canvas: a preview's way back to the canvas, '' for any other
-export type Temp = { name: string; service: string; expires: string; expired: boolean; st: 'running' | 'expired'; owner: string; team: string; canvas: string };
+export type Temp = { name: string; service: string; expires: string; expired: boolean; owner: string; team: string; canvas: string };
 // stage: the Stage page of a decision's service in the environment it moves into, when the environments read places it
 export type NeedsYou = { key: string; title: string; ev: string; acts: [string, string][]; href: string; held: boolean; svc?: string; stage?: string; owner?: string };
 const isPromote = (type?: string) => type === 'delivery.pacto.trianalab.io/promote';
@@ -142,7 +143,7 @@ const TARGET_ST: Record<string, { st: Target['st']; why: (r: Row) => string }> =
 export function targetOf(r: Row, L: ClusterLabels = null, hub = '', held: readonly StepEvaluation[] = []): Target {
   const t = TARGET_ST[r.state];
   // a paused or frozen hold says itself in the server's words (its step's next sentence, the held read) when one is read
-  const said = r.state === 'paused' || r.state === 'frozen' ? stepHoldSaid(stepOfStage(held, stepKey(r))) : '';
+  const said = is('stage.state', r.state, 'holds') ? stepHoldSaid(stepOfStage(held, stepKey(r))) : '';
   const st: Target['st'] = t?.st ?? 'current', why = said || (t?.why(r) ?? '');
   const pl = r.placement; const cl = r.cluster || hub; const labels = cl ? L?.get(cl) : undefined;
   return { name: cl || r.namespace, group: cl ? `cluster ${cl}` : `namespace ${r.namespace}`, st, why, ...(labels ? { labels } : {}), ...(pl ? { place: { provenance: pl.provenance, source: pl.source ?? '', evidence: pl.evidence ?? '', confirmedBy: pl.confirmedBy ?? '' } } : {}) };
@@ -208,7 +209,7 @@ export function isoDlv(env: Env | null, service: string, targets: Placed[] = [],
   const ladders = env ? graphOf(env).ladders : [];
   const order = platform ?? envOrderOf(env);
   const ladderOf = (rows: IsoDlv['rows']) => ladders.find((l) => rows.some((r) => l.path.includes(r.env))) ?? null;
-  const rolling = [...new Set((env?.moving ?? []).filter((m) => m.service === service && m.state !== 'waiting').map((m) => m.environment))];
+  const rolling = [...new Set((env?.moving ?? []).filter((m) => m.service === service && !is('moving.state', m.state, 'waiting')).map((m) => m.environment))];
   // cold test 17 C9: a data operation that waits (a restore) has its own slot (the ladder's waits), never the release gate's
   // each row is one Stage: its key (the step evaluation's) and the state the board counts it in, both the server's; what holds
   // it is said from its step (data/api/steps.ts stepHoldSaid), never worked out here (R10-03: a paused Stage read "waits for
@@ -380,7 +381,7 @@ export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[]
     const ver = b.candidate ?? '', dim = blockedDim(b), why = v.reason || v.rule;
     return [{ id: `${b.service}@${ver || b.stage}:blocked`, svc: b.service, ver, st: 'held', why: `waits: ${why}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
       you: false, key: `blocked:${b.namespace}/${b.stage}`, href: `#/stages/${encodeURIComponent(b.service)}/${encodeURIComponent(b.environment)}`, ...(dim ? { drill: `checks:${b.service}:${dim}` } : {}),
-      pv: [['Why', why], ['Impact', imp ? `${imp.result === 'pass' ? '✓' : '?'} ${imp.reason || imp.rule}` : 'not read: the plan judged no impact'], ['Fix', v.remedy || 'fix the cause, then it promotes']], ns: b.namespace, name: b.stage,
+      pv: [['Why', why], ['Impact', imp ? `${is('gate.result', imp.result, 'pass') ? '✓' : '?'} ${imp.reason || imp.rule}` : 'not read: the plan judged no impact'], ['Fix', v.remedy || 'fix the cause, then it promotes']], ns: b.namespace, name: b.stage,
       ...(lad ? reachOf(b.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
 }
@@ -388,7 +389,7 @@ export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[]
 // One per temporary environment: several services can run in the same one (a shared preview), so a name is listed once,
 // with its earliest declared end.
 export function tempOf(env: Env): Temp[] {
-  const all = (env.temporary ?? []).map((t) => ({ name: t.name, service: t.service, expires: t.expires ?? '', expired: !!t.expired, st: (t.expired ? 'expired' : 'running') as Temp['st'],
+  const all = (env.temporary ?? []).map((t) => ({ name: t.name, service: t.service, expires: t.expires ?? '', expired: !!t.expired,
     owner: t.owner ?? '', team: t.team ?? '', canvas: t.name.startsWith('preview-') ? canvasHref(t.name, t.service, t.from) : '' })).sort((a, b) => a.expires.localeCompare(b.expires));
   return all.filter((t, i) => all.findIndex((x) => x.name === t.name) === i);
 }
@@ -625,7 +626,6 @@ export type DecisionM = {
   move?: import('../attention.svelte.ts').Move;
 };
 export type Refused = { who: string; at: string; code: string };
-const RESULT: Record<string, string> = { Pass: '✓ passed', Fail: '✕ failed', Unknown: '? unknown' };
 
 
 // Who calls the service a decision moves, as every fact, impact and count of it says it (cold test 5 C6): the consumers
@@ -736,7 +736,7 @@ export async function raisePlan(id: string, plan = api.deliveryPlan): Promise<Ac
   const p = parseP(id); if (!p) return null;
   const pl = await plan(reqOf(p));
   const refusedTo = pl.predicted === 'Rejected' ? `Pacto predicts a refusal${pl.question ? `: ${pl.question}` : pl.conflicts?.length ? `: ${pl.conflicts.join('; ')}` : ''}. Nothing is asked.` : '';
-  return { refused: refusedTo || undefined, title: `Ask that ${p.stage} ${doesWords(p.level)}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `How far it may go on its own is limited by ${pl.floor.consumers.join(', ')}.` : 'No consumer limits how far it may go on its own.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the cluster API decides.', signed: true, done: `Asked that ${p.stage} ${doesWords(p.level)}`, facts: [...(pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + humanText(v.message) : ''}`] as [string, string]), ...waveFacts(pl)] };
+  return { refused: refusedTo || undefined, title: `Ask that ${p.stage} ${doesWords(p.level)}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `How far it may go on its own is limited by ${pl.floor.consumers.join(', ')}.` : 'No consumer limits how far it may go on its own.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the cluster API decides.', signed: true, done: `Asked that ${p.stage} ${doesWords(p.level)}`, facts: [...(pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${wordOf('verdict.result', v.result, v.result)}${v.message ? ': ' + humanText(v.message) : ''}`] as [string, string]), ...waveFacts(pl)] };
 }
 // Undo inside the window writes nothing; once proposed, the request is withdrawn (delivery-cancel)
 export const raiseConfirm = (id: string, propose: typeof api.deliveryPropose = (b) => send('deliveryPropose', b)): Done => {
@@ -812,7 +812,7 @@ export function summaryOfHeld(h: Pick<Pending, 'namespace' | 'name' | 'service' 
     const { changeSummary, summaryLines } = await import('./databox.ts');
     const env = envOfHeld(h);
     const H = await ask('deliveryHistory', h.namespace, h.stage).catch(() => null); // one read per Stage, however many requests wait there
-    const superseded = (H?.histories ?? []).flatMap((x) => x.entries ?? []).filter((e) => e.outcome === 'Superseded' && e.to).map((e) => H?.versions?.[e.to!] ?? '').filter(Boolean);
+    const superseded = (H?.histories ?? []).flatMap((x) => x.entries ?? []).filter((e) => is('history.outcome', e.outcome, 'superseded') && e.to).map((e) => H?.versions?.[e.to!] ?? '').filter(Boolean);
     const s = await changeSummary(h.service ?? h.stage, { to: h.to, toVersion: h.toVersion, from: h.from, fromVersion: h.fromVersion, env, superseded });
     return summaryLines(s, env);
   })().catch(() => { sumCache.delete(k); return []; }));
@@ -887,7 +887,7 @@ export function confirmOf(id: string, w: Writes = WRITES): Done {
   return windowed<unknown>(write, {
     undoHeld: () => undecide(key),
     // what the server stored, in words: a change that still waits for another team says who (cold test 11 C1)
-    done: () => { markActed(key); settled(key); void w.read(p.ns, p.name).then((o) => { const s = o?.operation?.status; toast(`${signedSaid(actor().name)}${s?.phase === 'Held' && s.message ? ` ${s.message.replace(/\.?$/, '.')}` : ''}`, 6000); }, () => toast(signedSaid(actor().name), 6000)); },
+    done: () => { markActed(key); settled(key); void w.read(p.ns, p.name).then((o) => { const s = o?.operation?.status; toast(`${signedSaid(actor().name)}${s && opHeld(s) && s.message ? ` ${s.message.replace(/\.?$/, '.')}` : ''}`, 6000); }, () => toast(signedSaid(actor().name), 6000)); },
     fail: (e) => { settled(key); refused(e, id); },
     undoWritten: async (r) => {
       if (p.verb === 'undo') { const n = (r as { metadata?: { name?: string } } | undefined)?.metadata?.name; if (n) await w.cancel(p.ns, n); return; }

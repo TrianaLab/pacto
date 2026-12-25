@@ -69,40 +69,9 @@ export const whoSaid = (id: string): string => whoSaidOf(id, session.data?.user 
  * catalog and settings): a person on team platform changes them. */
 export const PLATFORM = 'platform';
 
-/**
- * Whether who acts may change or remove what owner owns. An agent never may: it proposes and a person publishes. A
- * person may when their groups name the owner team. Only a shared dashboard tells people apart: a local dashboard (and a
- * session not read yet) acts as the one person running it, who may change everything, and the server refuses the rest.
- */
-export function canChangeOf(s: Session | null, c: DeliveryCaller | null, owner: string): boolean {
-  const a = actorOf(s, c);
-  if (a.agent) return false;
-  if (s?.mode !== 'shared') return true;
-  return a.teams.includes(owner.replace(/^team-/, ''));
-}
-// Until the session answers, who acts is unknown and counts as restricted (unified audit round 1, U02): a page never
-// offers a change, a draft or a decision it may take back once the identity loads.
-export const canChange = (owner: string): boolean => session.loaded && canChangeOf(session.data, session.caller, owner);
-
-/**
- * The one permission check (unified audit round 1, U02, RC02): what who acts may do with what owner owns, and why, read
- * by every permission-dependent sentence, action and to-do count.
- *   change   they change it themselves
- *   propose  their change goes to the owner as a draft the owner reviews (an agent, or a person on another team)
- *   view     they read it and change nothing: a signed-in person on no team of a shared dashboard, or anyone while the
- *            session has not answered yet
- * why is '' for change; else one sentence a disabled control shows beside it. who names the team that may.
- */
+/** What who acts may do with what one team owns, in words: the server's answer (pkg/facts MayOf, person.may), which
+ * kit/acting.ts accessNow reads. why is '' for change; who names the team that may. */
 export type Access = { may: 'change' | 'propose' | 'view'; why: string; who: string };
-export function accessOf(s: Session | null, c: DeliveryCaller | null, owner: string, loaded = true): Access {
-  const who = owner.replace(/^team-/, '');
-  if (!loaded) return { may: 'view', why: 'Pacto is still reading who you are.', who };
-  if (canChangeOf(s, c, owner)) return { may: 'change', why: '', who };
-  const a = actorOf(s, c);
-  if (!a.agent && !a.teams.length) return { may: 'view', why: `You have view-only access. Team ${who} changes it: ask them.`, who };
-  return { may: 'propose', why: a.agent ? 'Agents propose changes; a person publishes them.' : `Only team ${who} changes it: your change goes to them as a draft they review.`, who };
-}
-export const access = (owner: string): Access => accessOf(session.data, session.caller, owner, session.loaded);
 // the dashboard's words for what a flow publishes, as the block kind it publishes (words only: who owns a kind is the server's)
 const BLOCK_KIND: Record<string, string> = { 'golden path': 'golden-path', environment: 'ladder', gate: 'policy', cluster: 'cluster-member', xrd: 'offering', canvas: 'service', 'external system': 'service' };
 // ownerOfKind (R11-16, RC02): the team that owns what a change of kind makes, the server's one rule (pkg/dashboard
@@ -110,18 +79,3 @@ const BLOCK_KIND: Record<string, string> = { 'golden path': 'golden-path', envir
 // session has not answered, which kit/acting answers by its no-owner rule. owner.kinds.test.ts runs it on the fixture
 // TestSessionKindOwners writes from the session and the drafts listing.
 export const ownerOfKind = (kind: string, owner = ''): string => (owner || session.data?.kindOwners?.[BLOCK_KIND[kind] ?? kind] || '').replace(/^team-/, '');
-/** viewOnly: who acts may change nothing anywhere (the shell's one "You have view-only access" line, the to-do counts). */
-export const viewOnlyOf = (s: Session | null, c: DeliveryCaller | null, loaded = true): boolean => accessOf(s, c, '\u0000', loaded).may === 'view';
-export const viewOnly = (): boolean => viewOnlyOf(session.data, session.caller, session.loaded);
-/**
- * Why who acts may not change what owner owns, in words, '' when they may (builder round 10 C23): the one ownership rule
- * every control reads, so a control the person cannot use is disabled with this reason or becomes a request.
- */
-export function changeBlockedOf(s: Session | null, c: DeliveryCaller | null, owner: string, what = 'it', loaded = true): string {
-  const a = accessOf(s, c, owner, loaded);
-  if (a.may === 'change') return '';
-  if (a.may === 'view') return a.why.replace(/changes it: ask them/, `changes ${what}: ask them`);
-  if (actorOf(s, c).agent) return `Agents propose ${what === 'it' ? 'changes' : `changes to ${what}`}; a person publishes them.`;
-  return `Only team ${a.who} changes ${what}.`;
-}
-export const changeBlocked = (owner: string, what?: string): string => changeBlockedOf(session.data, session.caller, owner, what, session.loaded);

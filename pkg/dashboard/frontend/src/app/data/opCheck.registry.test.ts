@@ -7,7 +7,7 @@ import { join, relative } from 'node:path';
 import { OPS, ACTS, OP_VERB, actOf, confirmSaid } from './opCheck.ts';
 import { WRITE, READ_ONLY } from './write.ts';
 import { DAY2 } from './stageOps.ts';
-import { canAct, wantOf, mayOf } from '../kit/acting.ts';
+import { canAct, wantOf, may } from '../kit/acting.ts';
 import { session } from '../../lib/session.svelte.ts';
 
 const APP = join(__dirname, '..');
@@ -74,7 +74,7 @@ describe('one permission per person, object and operation (M-F2, R8-11)', () => 
   it.each(Object.keys(PEOPLE))('%s: every operation on every owner is decided before the flow opens, and a denied one names who and offers an ask', (who) => {
     session.loaded = true; session.data = PEOPLE[who as keyof typeof PEOPLE] as never;
     for (const owner of ['platform', 'payments']) for (const id of ids) {
-      const m = id in OPS ? canAct(owner, id, 'x') : mayOf(session.data, null, wantOf(id, { owner }));
+      const m = id in OPS ? canAct(owner, id, 'x') : may(wantOf(id, { owner }));
       if (m.allowed) { expect(m.why, `${who} ${id} ${owner}`).toBe(''); continue; }
       expect(m.who, `${who} ${id} ${owner}: who can act`).toBe(owner);
       expect(m.why, `${who} ${id} ${owner}: why`).not.toBe('');

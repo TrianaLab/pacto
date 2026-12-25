@@ -5,7 +5,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { session, ownerOfKind, PLATFORM } from '../../lib/session.svelte.ts';
-import { mayOf, decision as decide } from '../kit/acting.ts';
+import { may, decision as decide, publishes, drafts, denied } from '../kit/acting.ts';
 // the kind owners the server's session serves (pkg/dashboard TestSessionKindOwners writes the fixture from it)
 const { kindOwners } = JSON.parse(readFileSync(join(__dirname, '../../../../testdata/kind-owners.json'), 'utf8')) as { kindOwners: Record<string, string> };
 import { whoPublishes, verbOf, VIEW_ONLY_WHY } from './changeFlow.ts';
@@ -42,22 +42,22 @@ describe('P4: every surface renders from the one decision', () => {
       const owner = ownerOfKind(o.kind, o.owner);
       const d = decide(owner);
       // the action registry answers the same
-      const m = mayOf(session.data, null, { owner, verb: 'publish' });
-      expect(m.allowed, 'may() and decide() agree on publish').toBe(d.mode === 'publish');
-      if (d.mode === 'draft') expect(m.ask).toBe('draft');
-      if (d.mode === 'denied') expect(m.ask).toBe('access-request');
+      const m = may({ owner, verb: 'publish' });
+      expect(m.allowed, 'may() and decide() agree on publish').toBe(publishes(d));
+      if (drafts(d)) expect(m.ask).toBe('draft');
+      if (denied(d)) expect(m.ask).toBe('access-request');
       // Review's Who publishes and the verb
-      const agent = who === 'agent', view = d.mode === 'denied';
+      const agent = who === 'agent', view = denied(d);
       const said = whoPublishes({ agent, view });
-      if (d.mode === 'publish') expect(said.startsWith('You.')).toBe(true);
+      if (publishes(d)) expect(said.startsWith('You.')).toBe(true);
       if (view) expect(said).toMatch(/^Not you/);
       // the flow proposes exactly when the decision says draft, to the team it names, and its verb says so
       // (proposeTo reads the owner given and the kind of every planned change)
       const planned = createBlockFlow(() => [{ kind: o.kind, name: 'x' }], { owner: () => owner });
-      expect(planned.proposeTo || '', `${who} on ${o.kind}: the flow sends a draft to`).toBe(d.mode === 'draft' ? d.who : '');
+      expect(planned.proposeTo || '', `${who} on ${o.kind}: the flow sends a draft to`).toBe(drafts(d) ? d.who : '');
       const verb = planned.proposeTo ? proposeVerb({ team: planned.proposeTo, why: '' }) : verbOf({ agent });
-      if (d.mode === 'draft') expect(verb).toBe(`Send to team ${d.who} for review`);
-      if (d.mode === 'publish') expect(verb).toBe('Publish');
+      if (drafts(d)) expect(verb).toBe(`Send to team ${d.who} for review`);
+      if (publishes(d)) expect(verb).toBe('Publish');
       if (view) expect(VIEW_ONLY_WHY).toMatch(/view-only/);
     });
   }

@@ -1,0 +1,22 @@
+// The server's state words (convergence round 2, coordinator decision: domain state comes from the server). What a state
+// word of a server record means (an operation's Held, a gate result's accepted, a data box's Ready) is decided once, in Go
+// (pkg/facts States), and mirrored here as lib/generated/states.json (pkg/dashboard TestStatesMirror fails a copy that
+// drifts). No data/ module or view compares a record's state word to a literal (facts.arch.test.ts, rule derive): it asks
+// this module what the server says the word means. A word the server does not list means nothing: tone unknown, no flag.
+import STATES from '../../lib/generated/states.json';
+
+type Meaning = { tone?: string; word?: string; is?: string[] };
+const T = STATES as Record<string, Record<string, Meaning>>;
+export type StateField = keyof typeof STATES;
+
+// meaningOf: what value of field means; '' is the record that names no value, '*' any value the server does not list
+const meaningOf = (field: StateField, value: string | null | undefined): Meaning => {
+  const f = T[field] ?? {};
+  return f[value ?? ''] ?? (value ? f['*'] : undefined) ?? {};
+};
+// is: whether value of field means flag (held, done, ready...), as the server says
+export const is = (field: StateField, value: string | null | undefined, flag: string): boolean => !!meaningOf(field, value).is?.includes(flag);
+// toneOf: the dashboard tone the server gives value of field (ok, warn, err, wait), 'unknown' when it gives none
+export const toneOf = (field: StateField, value: string | null | undefined): string => meaningOf(field, value).tone ?? 'unknown';
+// wordOf: the word the server says value of field reads as, fallback when it says none
+export const wordOf = (field: StateField, value: string | null | undefined, fallback = ''): string => meaningOf(field, value).word ?? fallback;

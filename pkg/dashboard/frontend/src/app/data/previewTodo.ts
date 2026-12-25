@@ -11,10 +11,11 @@ export type PreviewTodo = { name: string; service: string; from: string; ready: 
 // previewItem: a ready preview asks its requester to try it, then publish or discard it; under an hour left, it reminds
 // them it ends. A preview neither ready nor ending soon asks nothing yet.
 export function previewItem(p: PreviewTodo): AttItem | null {
-  const soon = p.ttlLeft > 0 && p.ttlLeft < 3600;
-  if (!p.ready && !soon) return null;
+  // ready is the server's (fleet.PreviewState.ready): the environment and every box are ready
+  const { ready } = p, soon = p.ttlLeft > 0 && p.ttlLeft < 3600;
+  if (!ready && !soon) return null;
   const why = soon ? `It ends in ${durText(Math.max(60, Math.round(p.ttlLeft / 60) * 60))}: publish or discard it before Pacto removes it` : `${p.name} runs the changes you reviewed`;
-  return { key: `preview:${p.name}`, group: 'review', svc: '', title: p.ready ? 'Your temporary environment is ready: try it, then publish or discard' : `Your temporary environment ${p.name} ends soon`, why, href: canvasHref(p.name, p.service, p.from), acts: [] };
+  return { key: `preview:${p.name}`, group: 'review', svc: '', title: ready ? 'Your temporary environment is ready: try it, then publish or discard' : `Your temporary environment ${p.name} ends soon`, why, href: canvasHref(p.name, p.service, p.from), acts: [] };
 }
 // previewsOf reads the state of each preview who asked for (a temporary environment preview-<id> they own), at most five
 export async function previewsOf(temp: { name: string; service?: string; owner?: string; from?: string }[], who: string): Promise<PreviewTodo[]> {

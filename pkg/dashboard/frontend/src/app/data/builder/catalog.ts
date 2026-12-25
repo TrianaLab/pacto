@@ -8,6 +8,7 @@ import type { Catalog, Off, Gp } from '../api/offerings.ts';
 import type { BlockDraftList } from '../../../lib/api.ts';
 import type { Fact } from '../factRegistry.ts';
 import { pendingAll, waits, sending, type Pending } from '../write.ts';
+import { running } from '../interaction.ts';
 
 // waiting (RC46, R11-07): the one list of what waits for review of kind, by name, with who it waits for: a proposal in the
 // server's drafts (every person and tab reads it; R9-09) and a change this tab sent that waits for a person or is not read
@@ -16,7 +17,7 @@ import { pendingAll, waits, sending, type Pending } from '../write.ts';
 const why = (d: { notPublishable?: string }) => (d.notPublishable ? (d.notPublishable.startsWith('it waits') ? d.notPublishable.slice(3) : 'waits for team platform to review it') : 'waits for your review');
 const localWhy = (p: Pending) => (waits(p) ? `waits for ${p.who} to accept it` : 'sent, not visible yet; Pacto reads it again on the next snapshot');
 export function waitingOf(l: BlockDraftList | null, kind: 'offering' | 'golden-path'): Map<string, string> {
-  const m = new Map(pendingAll().filter((p) => p.kind === kind && p.name && !sending(p) && p.state !== 'running').map((p) => [p.name, localWhy(p)]));
+  const m = new Map(pendingAll().filter((p) => p.kind === kind && p.name && !sending(p) && !running(p)).map((p) => [p.name, localWhy(p)]));
   for (const d of l?.drafts ?? []) if (d.kind === kind && d.name) m.set(d.name, why(d));
   return m;
 }

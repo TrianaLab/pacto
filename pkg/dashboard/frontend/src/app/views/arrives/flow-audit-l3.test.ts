@@ -17,8 +17,8 @@ const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; session.data = null; ui.dialog = null; forget(); vi.restoreAllMocks(); });
 const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const at = (h: string) => { const r = parse(h); if (r.kind !== 'area') throw new Error('no area'); return r.route as Route; };
-const pat = () => { session.data = { mode: 'shared', user: 'pat', name: 'Pat', groups: ['team-orders'] } as never; };
-const frame = () => { const f = document.createElement('div'); document.body.append(f); apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } })); };
+const pat = () => { session.data = { mode: 'shared', signedIn: true, user: 'pat', name: 'Pat', groups: ['team-orders'] } as never; };
+const frame = () => { const f = document.createElement('div'); document.body.append(f); apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } })); };
 
 describe('Build home', () => {
   const build = async () => { vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [], total: 0 } as never); location.hash = '#/build'; apps.push(mount(ViewBuild, { target: document.body, props: { route: at('#/build'), map: { doc: { x: 1 }, rungs: [], ladders: [] } as never } })); await settle(); };

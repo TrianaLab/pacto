@@ -13,13 +13,13 @@ const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks(); });
 // a macrotask too: a publish loads the fresh sign-in (data/freshSignIn.ts) lazily first
 const settle = async () => { await new Promise((ok) => setTimeout(ok)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
-const frame = (f: HTMLElement) => mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } });
+const frame = (f: HTMLElement) => mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } });
 const set = (el: HTMLInputElement | HTMLSelectElement, v: string) => { el.value = v; el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); };
 
 it('reassigns the owner and changes its contact routes as a plan of the next version', async () => {
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', declarations: 'service:\n  owner:\n    team: billing\n', intentDigest: 'sha256:o', refusals: [] } as never);
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   apps.push(mount(OwnerEdit, { target: g, props: { name: 'pay', team: 'payments', contacts: [{ type: 'email', value: 'pay@acme.io', purpose: '' }] } }));
   flushSync();
   g.querySelector<HTMLButtonElement>('[data-owedit]')!.click(); await settle();

@@ -387,7 +387,7 @@ describe('the catalog pages', () => {
     show('#/build/offer/xbucket?accept=1', { page: page(inf, null, 'service:\n  offering: xbucket\n') });
     // the one Declare dialog (M15l services P3) opens from a shared ?accept=1 address, drawn in the Frame
     const fr = document.createElement('div'); document.body.append(fr);
-    const frame = mount(Frame, { target: fr, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } });
+    const frame = mount(Frame, { target: fr, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } });
     await settle();
     expect(document.querySelector('.ph-actions [data-declare]')?.textContent, 'R7-16: a found offering is brought in under its one verb').toBe('Offer it');
     expect(document.querySelector('.ph-actions .code-btn')).not.toBeNull();

@@ -20,7 +20,7 @@ afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; d
 const settle = async () => { for (let i = 0; i < 8; i++) { await tick(); await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); } flushSync(); };
 const show = async (items: ReturnType<typeof gpDel>) => {
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   apps.push(mount(DelMenu, { target: g, props: { items } }));
   await settle();
   return g;

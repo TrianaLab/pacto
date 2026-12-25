@@ -17,7 +17,7 @@ it('plans with the owner you choose in the one Review and publish, then saves a 
   const plan = vi.spyOn(api, 'fleetDeclare').mockResolvedValue({ ...draftHost, plan: { service: 'stripe', version: '0.1.0', bundleRepo: 'oci://r/stripe', owner: 'billing', intentDigest: 'sha256:i', notes: ['claims stripe'], contract: { text: 'service:\n  name: stripe\n' } } } as never);
   const acc = vi.spyOn(api, 'fleetDeclareAccept').mockResolvedValue({ draft: true, tag: 'draft-1', published: 'oci://r/stripe@sha256:d' } as never);
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   apps.push(mount(Declare, { target: g, props: { serviceKey: 'external:stripe', name: 'stripe', kind: 'external system', label: 'Take ownership' } }));
   flushSync();
   g.querySelector<HTMLButtonElement>('[data-declare="external:stripe"]')!.click(); await settle();
@@ -42,7 +42,7 @@ it('plans with the owner you choose in the one Review and publish, then saves a 
 it('accepts an inferred offering with its version and owner, and words a refusal', async () => {
   const plan = vi.spyOn(api, 'fleetDeclare').mockResolvedValue({ ...draftHost, refusal: { code: 'OfferingInvalid', message: 'no such offering' } } as never);
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   apps.push(mount(Declare, { target: g, props: { serviceKey: 'offering:s3', name: 's3', kind: 'offering', auto: true } }));
   await settle();
   const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`);
@@ -59,7 +59,7 @@ it('an edited draft saves a new draft and withdraws the one it supersedes, with 
   vi.spyOn(api, 'fleetDeclare').mockResolvedValue({ write: { available: true }, signing: { mode: 'fresh-login' }, plan: { service: 'legacy-billing', version: '0.1.0', bundleRepo: 'oci://r/lb', intentDigest: 'sha256:i' } } as never);
   const acc = vi.spyOn(api, 'fleetDeclareAccept').mockImplementation(async (b) => ((b as { mode: string }).mode === 'draft' ? { draft: true, tag: 'draft-4', published: 'oci://r/lb@sha256:e' } : {}) as never);
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   apps.push(mount(Declare, { target: g, props: { serviceKey: 'k8s:lb', name: 'legacy-billing', kind: 'service', accept: ['service.owner'], supersedes: { tag: 'draft-3', digest: 'sha256:d' }, auto: true } }));
   await settle();
   const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`);

@@ -4,7 +4,7 @@
   // data-fact-*), all read from the fact result itself: nothing here counts or names a unit of its own. '…' while read,
   // 'unknown' when Pacto cannot tell (never 0). bare draws the number alone where the words beside it say what it counts;
   // the unit is still in its label. facts.figures.test.ts fails a served figure drawn any other way (factN, a bare total).
-  import { plural, asOfText } from './kit.ts';
+  import { plural, asOfText, fmt } from './kit.ts';
   import type { Fact } from '../data/fact.svelte.ts';
   let { f, bare = false, many, cls = '' }: { f: Fact | null | undefined; bare?: boolean; many?: string; cls?: string } = $props();
   const unit = $derived(f ? plural(f.total, f.unit, many ?? f.many) : '');
@@ -12,4 +12,4 @@
   const label = $derived(!f ? 'reading…' : !f.known ? `${f.unit}: unknown, Pacto cannot tell` : [unit, where, f.window ? `over ${f.window}` : '', f.env ? `in ${f.env}` : '', f.asOf ? `as of ${asOfText(f.asOf)}` : ''].filter(Boolean).join(' · '));
 </script>
 
-<span class="fact {cls}" data-fact={f?.key} data-fact-value={f?.known ? f.total : undefined} data-fact-unit={f?.unit} data-fact-scope={where || undefined} data-fact-window={f?.window || undefined} data-fact-asof={f?.asOf || undefined} title={label}>{!f ? '…' : !f.known ? 'unknown' : bare ? String(f.total) : unit}</span>
+<span class="fact {cls}" data-fact={f?.key} data-fact-value={f?.known ? f.total : undefined} data-fact-unit={f?.unit} data-fact-scope={where || undefined} data-fact-window={f?.window || undefined} data-fact-asof={f?.asOf || undefined} title={label}>{!f ? '…' : !f.known ? 'unknown' : bare ? fmt(f.total) : unit}</span>

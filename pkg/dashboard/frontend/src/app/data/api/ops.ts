@@ -6,6 +6,7 @@ import { readClusters, clusterJoined } from './fleet.ts';
 import { api, type AuditQuery } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
+import { is, toneOf } from '../states.ts';
 import { scopeQuery } from './home.ts';
 import { isoStamp } from '../../kit/kit.ts';
 
@@ -142,7 +143,7 @@ export const readEvidence = () => cached('sources:evidence', () => api.fleetOver
 // Data sources banner and Add a cluster read this one selector, so they never name different clusters.
 type ClustersAnswer = NonNullable<SrcData['clusters']>;
 export const clusterName = (c: { name?: string; uid: string }) => c.name || c.uid;
-export const clusterMembers = (CL: ClustersAnswer | null | undefined) => (CL?.clusters ?? []).filter((c) => c.state !== 'removed');
+export const clusterMembers = (CL: ClustersAnswer | null | undefined) => (CL?.clusters ?? []).filter((c) => !is('cluster.state', c.state, 'removed'));
 export const foundClusters = (CL: ClustersAnswer | null | undefined) => {
   const ms = clusterMembers(CL).map(clusterName);
   return (CL?.candidates ?? []).filter((c) => c.match === 'unmatched' && !ms.includes(c.displayName || c.name) && !ms.includes(c.name));
@@ -173,14 +174,13 @@ export const KIND_OF: Record<string, string> = { kubernetes: 'k8s', 'kubernetes-
 // The tools installed per cluster.
 const PERCL = ['opencost'];
 const SRC_META: Record<string, [string, string]> = { k8s: ['Kubernetes cluster', 'workloads, mesh edges and egress'], oci: ['Registry (OCI)', 'contracts, blocks and evidence'], ci: ['CI publisher trust', 'the CI identity whose publishes Pacto trusts'], argocd: ['Argo CD', 'what it applies, and candidate clusters'], flux: ['Flux', 'what a Stage applies'], backstage: ['Backstage', 'catalog links and inferred owners'], crossplane: ['Crossplane', 'offerings created as cloud resources'], tfstate: ['Terraform state', 'managed cloud resources and their owners'], cloud: ['Cloud inventory', 'resources no contract declares'], traces: ['Grafana', 'observed calls between services'], opencost: ['OpenCost', 'cost per namespace, workload and label'], pacto: ['Pacto installation', 'other installations read into this one'] };
-const stOf = (s: string): SrcInst['st'] => (s === 'available' ? 'ok' : s === 'partial' || s === 'stale' ? 'partial' : 'unknown');
 export function srcModel(d: SrcData): SrcKind[] {
   const caps = d.caps as Caps | null;
   const I: Record<string, SrcInst[]> = {};
   const add = (id: string, x: SrcInst) => (I[id] ??= []).push(x);
   for (const s of d.providers.meta.sources ?? []) {
     const id = KIND_OF[s.kind];
-    if (id) add(id, { n: s.id, src: s.id, ep: s.ref || '', scope: [s.kind + (s.namespaces?.length ? ` in ${s.namespaces.join(', ')}` : '')], st: stOf(s.status), miss: s.error?.message || (s.status === 'stale' ? 'stale' : undefined), read: s.lastSuccessfulSync, cl: s.cluster?.name || (PERCL.includes(id) ? s.id.split(':')[1] : undefined) });
+    if (id) add(id, { n: s.id, src: s.id, ep: s.ref || '', scope: [s.kind + (s.namespaces?.length ? ` in ${s.namespaces.join(', ')}` : '')], st: toneOf('source.status', s.status) as SrcInst['st'], miss: s.error?.message || (is('source.status', s.status, 'stale') ? 'stale' : undefined), read: s.lastSuccessfulSync, cl: s.cluster?.name || (PERCL.includes(id) ? s.id.split(':')[1] : undefined) });
   }
   // an applier or engine covers the clusters it was detected in; how Pacto detected it is the detail, never the line
   // (catalog-26)

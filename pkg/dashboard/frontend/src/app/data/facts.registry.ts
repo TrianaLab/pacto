@@ -94,6 +94,7 @@ export const REGISTRY = {
   'cluster.services': { served: true, unit: 'service', scope: 'object', read: 'facts', what: 'services observed running on one cluster' },
   // ── security ──
   'cve.consumers': { served: true, unit: 'consumer', scope: 'object', read: 'facts', what: 'services that consume an affected revision (every one drawn)' },
+  'cve.missingSbom': { served: true, unit: 'service', scope: 'object', read: 'facts', what: 'services an advisory cannot be judged on for want of an SBOM, each once' },
   'sbom.missing': { served: true, unit: 'service', scope: 'view', read: 'facts', what: 'services with no SBOM, whose exposure is unknown' },
   // ── the Audit log: one scope rule for the Audit page, a team, a domain and every Audit section ──
   'audit.registries': { served: true, unit: 'registry', many: 'registries', scope: 'fleet', read: 'facts', what: 'registries the Audit log reads' },

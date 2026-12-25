@@ -162,6 +162,36 @@ export function offends(f: string, s: string): Rule[] {
   return out;
 }
 
+// (convergence round 2, coordinator decision) domain state comes from the server; the client's own interaction state (a
+// write in flight, its Undo hold as the HTTP layer polls it, a paused poll) is no domain fact. It lives in ONE declared
+// module, data/interaction.ts, judged by every rule above like any file, and held to its boundary here: it imports nothing
+// (no model, no client, no state word table), and every function it exports reads only the interaction states it declares
+// (export type <Name>State), so it cannot read or combine a domain field. A domain state word is read from the server's
+// state words (data/states.ts, pkg/facts States) or the server's own record, never decided here.
+export const INTERACTION = 'data/interaction.ts';
+export function interactionBreaks(s: string): string[] {
+  const c = uncommented(s), out: string[] = [];
+  if (/^\s*import\b/m.test(c)) out.push('import');
+  const states = [...c.matchAll(/export type (\w+State)\b/g)].map((m) => m[1]);
+  for (const m of c.matchAll(/export const (\w+)\s*=\s*\(([^)]*)\)\s*(?::[^=]+)?=>/g)) if (m[2].trim() && !states.some((t) => new RegExp(String.raw`:\s*(?:\{[^}]*\b${t}\b[^}]*\}|${t})\s*$`).test(m[2].trim()))) out.push(m[1]);
+  for (const m of c.matchAll(/export (?:function|let|var|class)\s+(\w+)/g)) out.push(m[1]);
+  return out;
+}
+describe('interaction state: one declared module that reads no domain field (convergence round 2)', () => {
+  it('data/interaction.ts exists, imports nothing and exports only readers of its own interaction states', () => {
+    const src = every.find(([f]) => f === INTERACTION)?.[1];
+    expect(src, INTERACTION).toBeDefined();
+    expect(interactionBreaks(src!)).toEqual([]);
+  });
+  it('the boundary catches a module that reads a model or a domain field (seeded)', () => {
+    const ok = "export type PendingState = 'waits' | 'sending';\nexport const waits = (p: { state: PendingState }) => p.state === 'waits';";
+    expect(interactionBreaks(ok)).toEqual([]);
+    expect(interactionBreaks("import type { Op } from '../../lib/api.ts';\n" + ok), 'a model import').toEqual(['import']);
+    expect(interactionBreaks(ok + "\nexport const held = (s: { phase?: string }) => s.phase === 'Held';"), 'a domain field').toEqual(['held']);
+    expect(interactionBreaks(ok + "\nexport function held(s: { phase?: string }) { return s.phase === 'Held'; }"), 'a function export').toEqual(['held']);
+  });
+});
+
 describe('the facts layer: one selector per fact, nothing excused (rounds 5 to 12)', () => {
   it('no view, component or lib module outside the data layer re-derives a fact', () => {
     const bad = all.flatMap(([f, s]) => { const r = offends(f, s); return r.length ? [`${f}: ${r.join(',')}`] : []; });

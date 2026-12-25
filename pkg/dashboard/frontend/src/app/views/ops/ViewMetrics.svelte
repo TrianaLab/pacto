@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FactFig from '../../kit/FactFig.svelte';
   import { figAttrs } from '../../data/figures.ts';
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
@@ -110,6 +111,7 @@
   const denv = $derived(D?.environments ?? []);
   const msc = $derived({ ...homeScope(), ...(p.get('svc') ? { service: p.get('svc')! } : {}), ...(denv.length === 1 ? { env: denv[0] } : {}), window: FW });
   const served = $derived(!!FW && denv.length <= 1);
+  const FLT = $derived(served ? fact('metric.leadTime', msc) : null), FP = $derived(served ? fact('metric.promotions', msc) : null);
   const FB = $derived(served ? fact('metric.blocked', msc) : null), FCL = $derived(served ? fact('metric.clear', msc) : null);
   const FUV = $derived(served ? fact('metric.unverified', msc) : null), FCH = $derived(served ? fact('metric.changes', msc) : null);
   const wsum = $derived(served ? { c: FCL?.total ?? 0, u: FUV?.total ?? 0, b: FB?.total ?? 0, t: FCH?.total ?? 0 } : { c: 0, u: 0, b: 0, t: 0 });
@@ -136,10 +138,10 @@
   {:else}
     <!-- Speed and safety (maintainer, 2026-12-14): three key figures, then every chart in a two-column grid, none folded -->
     <div class="kpis met-kpis">
-      <div class="kpi" id="m-ttp"><div class="l">Lead time to production</div><div class="v" data-ttp={dv.ttp ?? ''}>{promoted === 0 ? NO_DATA : dv.ttp != null ? hoursText(dv.ttp) : U}</div><div class="s">{#if promoted === 0}no promotion {windowWords(w)}{:else}median {windowWords(w)}{envWords} over <span {...figAttrs('metric.leadTime')} data-fig-value={dv.joined}>{plural(dv.joined, 'promotion')}</span> · <b data-trend={trend.tone}>{trend.word}</b>{#if dv.joined} · <a data-ttp-drill href={runsHref({ window: w, metric: 'leadTime', group: 'chain-end', svc: p.get('svc') || '' })}>see which</a>{/if}{/if}</div></div>
+      <div class="kpi" id="m-ttp"><div class="l">Lead time to production</div><div class="v" data-ttp={dv.ttp ?? ''}>{promoted === 0 ? NO_DATA : dv.ttp != null ? hoursText(dv.ttp) : U}</div><div class="s">{#if promoted === 0}no promotion {windowWords(w)}{:else}median {windowWords(w)}{envWords} over {#if FLT}<span {...figAttrs('metric.leadTime')} data-fig-value={FLT.total}><FactFig f={FLT} /></span>{:else}{plural(dv.joined, 'promotion')}{/if} · <b data-trend={trend.tone}>{trend.word}</b>{#if dv.joined} · <a data-ttp-drill href={runsHref({ window: w, metric: 'leadTime', group: 'chain-end', svc: p.get('svc') || '' })}>see which</a>{/if}{/if}</div></div>
       <div class="kpi" id="m-cfr"><div class="l">Change failure rate</div><div class="v" data-cfr={cfr.rate ?? ''}>{!D ? U : rateSaid(cfr) ?? NO_DATA}</div><div class="s">{#if D && cfr.of}{fmt(cfr.bad)} of {plural(cfr.of, 'promotion')} failed or rolled back{envWords} · <a href={runsHref({ window: w, metric: 'changeFailures', group: 'chain-end', svc: p.get('svc') || '' })}>see which</a>{:else if D}no promotion {windowWords(w)}{:else}Pacto read no promotion{/if}</div></div>
-      <div class="kpi" id="m-stop"><div class="l">Changes stopped</div><div class="v" {...figAttrs('metric.blocked')}>{served ? (FB?.known ? fmt(FB.total) : U) : T ? fmt(T.gates.blocked) : U}</div><div class="s">{#if T}before they reached {plural(T.consumersProtected.count, 'consumer')}{#if T.gates.blocked} · <a data-stop-drill href={runsHref({ window: w, metric: 'blocked', svc: p.get('svc') || '' })}>see which</a>{/if}{:else}Pacto read no gate verdict{/if}</div></div>
-      <div class="kpi" id="m-prom"><div class="l">Promotions</div><div class="v">{#if promoted != null}<b data-promoted={promoted} {...figAttrs('metric.promotions')} data-fig-value={promoted}>{fmt(promoted)}</b>{:else}{U}{/if}</div><div class="s">{#if promoted != null}{windowWords(w)}{envWords}{#if promoted} · <a href={runsHref({ window: w, metric: 'promotions', group: 'chain-end', svc: p.get('svc') || '' })}>see which</a>{/if}{:else}Pacto read no run record{/if}</div></div>
+      <div class="kpi" id="m-stop"><div class="l">Changes stopped</div><div class="v">{#if FB}<span {...figAttrs('metric.blocked')} data-fig-value={FB.total}><FactFig f={FB} bare /></span>{:else}{T ? fmt(T.gates.blocked) : U}{/if}</div><div class="s">{#if T}before they reached {plural(T.consumersProtected.count, 'consumer')}{#if T.gates.blocked} · <a data-stop-drill href={runsHref({ window: w, metric: 'blocked', svc: p.get('svc') || '' })}>see which</a>{/if}{:else}Pacto read no gate verdict{/if}</div></div>
+      <div class="kpi" id="m-prom"><div class="l">Promotions</div><div class="v">{#if FP}<b data-promoted={promoted} {...figAttrs('metric.promotions')} data-fig-value={FP.total}><FactFig f={FP} bare /></b>{:else if promoted != null}<b data-promoted={promoted}>{fmt(promoted)}</b>{:else}{U}{/if}</div><div class="s">{#if promoted != null}{windowWords(w)}{envWords}{#if promoted} · <a href={runsHref({ window: w, metric: 'promotions', group: 'chain-end', svc: p.get('svc') || '' })}>see which</a>{/if}{:else}Pacto read no run record{/if}</div></div>
     </div>
     <div class="grid g2 mgrid">
       <Fig question="How long does a change take to reach prod?" answer={ttpAns}>

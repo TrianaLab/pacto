@@ -6,10 +6,10 @@
 import { ui, openDialog, closeDialog, toast } from '../ui.svelte.ts';
 import type { ActionPlan } from './prompts.ts';
 import { holding, cancelHold, HOLD_CANCELLED } from '../../lib/transport.ts';
-import { accessOf, actorOf, viewOnlyOf, session, PLATFORM, changeBlocked, type Access } from '../../lib/session.svelte.ts';
+import { PLATFORM, type Access } from '../../lib/session.svelte.ts';
+import { fact, onLand } from '../data/fact.svelte.ts';
 import { scope } from './scopeState.svelte.ts';
 import { OP_VERB, actOf } from '../data/flows/ops.ts';
-import type { Session, DeliveryCaller } from '../../lib/api.ts';
 
 // said: what the action became when that differs from the plan's done (a publish that waits for a second signature)
 export type Done = { receipt?: string; undo?: () => Promise<unknown>; said?: string };
@@ -93,7 +93,9 @@ export function installActing() {
   const o = new MutationObserver(() => { if (queued) return; queued = true; queueMicrotask(() => { queued = false; guardActs(document); }); });
   o.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-act', 'data-act-owner'] });
   guardActs(document);
-  return () => { document.removeEventListener('click', onclick); o.disconnect(); };
+  // a permission answer that lands (person.may) decides the controls again, as a DOM change does
+  const off = onLand(() => { if (queued) return; queued = true; queueMicrotask(() => { queued = false; guardActs(document); }); });
+  return () => { document.removeEventListener('click', onclick); o.disconnect(); off(); };
 }
 
 // guardActs (R10 R9-05, RC02): a data-act control a person may not use is disabled before it is pressed, its reason as its
@@ -123,7 +125,8 @@ export function guardActs(root: ParentNode): number {
 //   draft           the person's change goes to the owning team as a draft they review (a person on another team, or an agent)
 //   access-request  the person may not change it at all (view-only): WhoCan's ask names a member and drafts the request
 //   contact         the action takes no draft (a decision, an operation): the owning team is contacted
-// who: the team that may act; WhoCan names its members. The rule underneath is lib/session.svelte.ts accessOf.
+// who: the team that may act; WhoCan names its members. The rule is the server's: pkg/facts MayOf, served as the fact
+// person.may (object <owner>|<verb>), which this module only reads and words; it decides nothing from the session.
 // Verb: what an action does to its object. 'local' acts on the page alone (a form step, a plan, a copy): no permission.
 // request: ask the owning team to run an operation they decide (a restore or a backup of another team's data box: the
 // operation is held for its owners, cold test r7 B1), which anyone who may act may ask and a view-only person or an agent may not
@@ -134,38 +137,51 @@ export type Want = { owner: string | null | undefined; verb: Verb; what?: string
 // hidden (R10-14): the operation does not apply to the object's state (Re-approve on a cluster already available, Withdraw
 // on a change Pacto proposed): its control is not drawn at all, for everyone, rather than disabled
 export type May = { allowed: boolean; why: string; who: string; ask: '' | 'draft' | 'access-request' | 'contact'; hidden?: boolean };
-// a verb that a draft can carry: the owning team reviews it and publishes it
-const DRAFTS = new Set<Verb>(['publish', 'edit', 'own', 'declare', 'create', 'grant', 'remove']);
 export const NO_OWNER_WHY = 'Pacto has not read which team owns it, so who may act on it is unknown: nothing is offered until it does.';
-// noOwner (R9-05, R11-16, RC02): the one rule for an action whose owner Pacto does not read, for every surface (may, actMay,
-// canAct, decision): a view-only person reads their own denial and ask; on a shared dashboard, where access differs by team,
-// nobody else is offered it (a restricted person is never handed a control the server would refuse); a local dashboard acts
-// as the one person running it, who may change everything
-function noOwner(s: Session | null, c: DeliveryCaller | null, want: Exclude<Want, 'local'>, loaded: boolean): May {
-  if (viewOnlyOf(s, c, loaded)) return { allowed: false, why: `You have view-only access: a person on the owning team can ${want.verb} ${want.what || 'it'}.`, who: '', ask: 'access-request' };
-  return s?.mode === 'shared' ? { allowed: false, why: NO_OWNER_WHY, who: '', ask: '' } : { allowed: true, why: '', who: '', ask: '' };
+const READING = 'Pacto is still reading who you are.';
+// Served: the server's answer for one owner and verb (facts.May): allowed, the ask, the team that may act and the reason's
+// kind (change, view, propose, agent, noowner or request); null while it is read, unknown when Pacto cannot tell
+type Served = { allowed: boolean; ask: May['ask']; who: string; why: string } | null | 'unknown';
+// __pactoTestMay: the unit run's stand-in for the server (src/test-may.ts, held to pkg/facts MayOf by the golden
+// TestPersonMayGolden writes); the app never sets it, so it always reads the served fact
+type MayHook = (owner: string, verb: string) => string | null | undefined;
+function served(owner: string, verb: Verb): Served {
+  const hook = (globalThis as { __pactoTestMay?: MayHook }).__pactoTestMay;
+  let row: string | null | undefined;
+  if (hook) row = hook(owner, verb);
+  else { const f = fact('person.may', { object: `${owner}|${verb}` }); row = !f ? null : f.known ? f.rows?.[0] : undefined; }
+  if (row === null) return null;
+  if (row === undefined) return 'unknown';
+  const q = new URLSearchParams(row);
+  return { allowed: q.get('allowed') === 'true', ask: (q.get('ask') ?? '') as May['ask'], who: q.get('who') ?? '', why: q.get('why') ?? '' };
 }
-export function mayOf(s: Session | null, c: DeliveryCaller | null, want: Want, loaded = true): May {
-  if (want === 'local') return { allowed: true, why: '', who: '', ask: '' };
-  const owner = want.owner ?? '';
-  // RC02: no answer, no enabled action: until the session answers who acts, every action waits, owned or not
-  if (!loaded) return { allowed: false, why: 'Pacto is still reading who you are.', who: owner.replace(/^team-/, ''), ask: '' };
-  if (!owner) return noOwner(s, c, want, loaded);
-  const a: Access = accessOf(s, c, owner, loaded);
-  const what = want.what || 'it';
-  if (a.may === 'change') return { allowed: true, why: '', who: a.who, ask: '' };
-  if (a.may === 'view') return { allowed: false, why: a.why.startsWith('Pacto is still') ? a.why : `You have view-only access: team ${a.who} can ${want.verb === 'local' ? 'act' : want.verb} ${what}.`, who: a.who, ask: a.why.startsWith('Pacto is still') ? '' : 'access-request' };
-  const agent = actorOf(s, c).agent;
-  if (want.verb === 'request' && !agent) return { allowed: true, why: '', who: a.who, ask: '' };
-  if (DRAFTS.has(want.verb)) return { allowed: false, why: agent ? a.why : `Only team ${a.who} can ${want.verb} ${what}: your change goes to them as a draft they review.`, who: a.who, ask: 'draft' };
-  return { allowed: false, why: agent ? 'Agents propose; a person decides.' : `Only team ${a.who} can ${want.verb === 'decide' ? 'decide' : 'operate'} ${what}.`, who: a.who, ask: 'contact' };
+// mayOf: a served answer in words, for the action want names (what: the object, in words)
+export function mayOf(a: Served, want: Exclude<Want, 'local'>): May {
+  const who = (want.owner ?? '').replace(/^team-/, ''), what = want.what || 'it';
+  if (a === null) return { allowed: false, why: READING, who, ask: '' };
+  if (a === 'unknown') return { allowed: false, why: 'Pacto cannot tell who may act on it, so nothing is offered until it can.', who, ask: '' };
+  const m = { allowed: a.allowed, who: a.who, ask: a.ask };
+  switch (a.why) {
+    case 'change': case 'request': return { ...m, why: '' };
+    case 'noowner': return { ...m, why: NO_OWNER_WHY };
+    case 'view': return { ...m, why: a.who ? `You have view-only access: team ${a.who} can ${want.verb} ${what}.` : `You have view-only access: a person on the owning team can ${want.verb} ${what}.` };
+  }
+  const agent = a.why === 'agent';
+  if (a.ask === 'draft') return { ...m, why: agent ? 'Agents propose changes; a person publishes them.' : `Only team ${a.who} can ${want.verb} ${what}: your change goes to them as a draft they review.` };
+  return { ...m, why: agent ? 'Agents propose; a person decides.' : `Only team ${a.who} can ${want.verb === 'decide' ? 'decide' : 'operate'} ${what}.` };
 }
 // ownWant: an action on the reader's own team's objects (a new service, a request on one of their services, a declaration
 // they own), asked of their team, else of team platform: a view-only person is denied it like any write (r4-act-viewonly)
 export const ownWant = (verb: Verb, what: string): Want => ({ owner: scope.teams[0] || PLATFORM, verb, what });
-export const may = (want: Want): May => mayOf(session.data, session.caller, want, session.loaded);
+export const may = (want: Want): May => (want === 'local' ? { allowed: true, why: '', who: '', ask: '' } : mayOf(served(want.owner ?? '', want.verb), want));
 // accessNow: the reader's access to what owner owns (change, view or none, with who may and why), for WhoCan's ask
-export const accessNow = (owner: string): Access => accessOf(session.data, session.caller, owner, session.loaded);
+export function accessNow(owner: string): Access {
+  const who = owner.replace(/^team-/, ''), a = served(owner, 'publish');
+  if (a === null || a === 'unknown') return { may: 'view', why: a === null ? READING : 'Pacto cannot tell who may change it.', who };
+  if (a.allowed) return { may: 'change', why: '', who };
+  if (a.why === 'view') return { may: 'view', why: `You have view-only access. Team ${who} changes it: ask them.`, who };
+  return { may: 'propose', why: a.why === 'agent' ? 'Agents propose changes; a person publishes them.' : `Only team ${who} changes it: your change goes to them as a draft they review.`, who };
+}
 // canEdit: whether the reader may change what owner owns, the one answer every edit control reads
 export const canEdit = (owner: string, what = 'it'): boolean => may({ owner, verb: 'edit', what }).allowed;
 // wantOf: the action a confirm dialog's id names (approve:<ns>/<name> decides, draft-publish:<id> publishes, op:<verb>:<svc>
@@ -242,29 +258,31 @@ export function appliesTo(op: string, s: OpState): string {
 // '\u0000' names no team: a person on a shared dashboard changes it only with a team, a local one always may
 const NOBODY = '\u0000';
 // ask: the may() result's ask, so a surface reads a view-only person's access request from the same answer
-export type Decision = { mode: 'publish' | 'draft' | 'denied'; who: string; why: string; ask: May['ask'] };
+export type Decision = { allowed: boolean; who: string; why: string; ask: May['ask'] };
 // decision: what the person's change to an object owner owns becomes: published by them, a draft the owning team reviews,
 // or nothing (view-only, or Pacto is still reading who they are). An owner Pacto does not read answers by noOwner.
 export function decision(owner: string | null | undefined, what?: string, verb: Verb = 'publish'): Decision {
   const m = may({ owner, verb, what });
-  return { mode: m.allowed ? 'publish' : m.ask === 'draft' ? 'draft' : 'denied', who: m.who, why: m.why, ask: m.ask };
+  return { allowed: m.allowed, who: m.who, why: m.why, ask: m.ask };
 }
-export const publishes = (d: Decision) => d.mode === 'publish';
-export const drafts = (d: Decision) => d.mode === 'draft';
-export const denied = (d: Decision) => d.mode === 'denied';
+// publishes: the person publishes it; drafts: it goes to the owning team as a draft; denied: neither
+export const publishes = (d: Decision) => d.allowed;
+export const drafts = (d: Decision) => !d.allowed && d.ask === 'draft';
+export const denied = (d: Decision) => !publishes(d) && !drafts(d);
 // mayDraft: whether the person may draw changes to what owner owns at all (the service builder): one who publishes, or one
 // whose change goes to the owning team as a draft; never an agent (agents propose through their own tools; a person draws
 // here) nor a view-only person, who reads the access request
 export function mayDraft(owner: string | null | undefined, what = 'it'): May {
   const m = may({ owner, verb: 'edit', what });
-  if (actorOf(session.data, session.caller).agent) return { allowed: false, why: `Agents propose changes; a person changes ${what}.`, who: m.who, ask: '' };
+  const a = served(owner ?? '', 'edit');
+  if (a && a !== 'unknown' && a.why === 'agent') return { allowed: false, why: `Agents propose changes; a person changes ${what}.`, who: m.who, ask: '' };
   return m.ask === 'draft' ? { ...m, allowed: true, why: '' } : m;
 }
 // mayChange: the person changes an object owner owns themselves
 export const mayChange = (owner: string, verb: Verb = 'publish'): boolean => may({ owner: owner || NOBODY, verb }).allowed;
 // isViewOnly: the person changes nothing anywhere (no team, or the session has not answered yet)
-export const isViewOnly = (): boolean => { const m = may({ owner: NOBODY, verb: 'publish' }); return !m.allowed && m.ask !== 'draft'; };
+export const isViewOnly = (): boolean => { const a = served(NOBODY, 'publish'); return a === null || a === 'unknown' || a.why === 'view'; };
 // mayPublish: the person publishes a change to what owner owns themselves (op: the write operation it would take)
 export const mayPublish = (owner: string, what = 'it', op = 'blockPublish'): boolean => canAct(owner || NOBODY, op, what).allowed;
 // blockedWhy: why the person may not change what owner owns, in words ('' when they may): every disabled editor says it
-export const blockedWhy = (owner: string, what = 'it'): string => (mayPublish(owner, what) ? '' : changeBlocked(owner, what) || canAct(owner, 'blockPublish', what).why);
+export const blockedWhy = (owner: string, what = 'it'): string => (mayPublish(owner, what) ? '' : canAct(owner || NOBODY, 'blockPublish', what).why);

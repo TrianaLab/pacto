@@ -6,6 +6,7 @@
 import { api, type BlockChangeBody } from '../../lib/api.ts';
 import { refusalOf } from './errors.ts';
 import { send } from './write.ts';
+import { is } from './states.ts';
 import { windowed, actions, openAct } from '../kit/acting.ts';
 
 export type KeptPreview = {
@@ -67,7 +68,7 @@ export async function previewsOf(service: string, now = Date.now(), newest?: str
     const st = await api.blockPreviewState(p.environment);
     if (!st) { dropPreview(p.environment); return []; }
     const status = previewStatus(st);
-    return [{ ...p, expires: st.expires || p.expires, ready: status.state === 'ready', phase: previewPhase(p.environment, status, previewPublished(st, service, newest)) }];
+    return [{ ...p, expires: st.expires || p.expires, ready: st.ready, phase: previewPhase(p.environment, status, previewPublished(st, service, newest)) }];
   } catch (e) {
     const code = refusalOf(e).code;
     if (code === 'NotFound' || code === 'NoRegistry' || code === '404') { dropPreview(p.environment); return []; }
@@ -136,8 +137,9 @@ export const resourceWord = (s: PreviewResource['state']) => RES_WORD[s];
 export function previewStatus(st: PState | null): PreviewStatus {
   const resources: PreviewResource[] = (st?.boxes ?? []).map((b) => ({ name: b.kind === 'offering' ? `${b.configuration ?? ''}` : b.service, kind: b.kind as PreviewResource['kind'], state: (b.state ?? 'unknown') as PreviewResource['state'], why: b.why ?? '', ...(b.namespace ? { namespace: b.namespace } : {}) }));
   // what is still starting is named, never counted (convergence round 2, item 17)
-  const waiting = resources.filter((r) => r.state !== 'ready'), failed = resources.filter((r) => r.state === 'failed');
-  const state: PreviewStatus['state'] = failed.length ? 'failed' : st?.ready && !waiting.length ? 'ready' : 'starting';
+  const waiting = resources.filter((r) => !is('previewBox.state', r.state, 'ready')), failed = resources.filter((r) => is('previewBox.state', r.state, 'failed'));
+  // the preview's state is the server's (fleet.PreviewState.state): failed when a box failed, ready when every box is
+  const state: PreviewStatus['state'] = st?.state ?? 'starting';
   const line = state === 'failed' ? `${failed.map((r) => r.name).join(', ')} failed${failed[0].why ? `: ${failed[0].why}` : ''}`
     : state === 'ready' ? 'ready' : resources.length ? `starting: waiting for ${waiting.map((r) => r.name).join(', ')}` : 'starting: no resource reported yet';
   const url = st?.boxes?.find((b) => b.url)?.url ?? '';
@@ -162,7 +164,9 @@ export type PreviewPhase = { state: 'requested' | 'starting' | 'ready' | 'failed
 export function previewPhase(environment: string, status: PreviewStatus | null, published: string): PreviewPhase {
   if (published) return { state: 'published', word: `published as ${published}`, hint: `Published as ${published}. The temporary environment ${environment} is no longer needed: discard it when you are done.` };
   if (!status) return { state: 'requested', word: 'requested', hint: `The temporary environment ${environment} is requested.` };
-  if (status.state === 'ready') return { state: 'ready', word: 'ready', hint: `The temporary environment ${environment} is ready: try it, then publish or discard it.` };
-  if (status.state === 'failed') return { state: 'failed', word: 'did not start', hint: `The temporary environment ${environment} did not start: ${status.line}.` };
-  return { state: 'starting', word: 'starting', hint: `The temporary environment ${environment} is ${status.line}.` };
+  return {
+    ready: { state: 'ready', word: 'ready', hint: `The temporary environment ${environment} is ready: try it, then publish or discard it.` },
+    failed: { state: 'failed', word: 'did not start', hint: `The temporary environment ${environment} did not start: ${status.line}.` },
+    starting: { state: 'starting', word: 'starting', hint: `The temporary environment ${environment} is ${status.line}.` },
+  }[status.state] as PreviewPhase;
 }

@@ -20,6 +20,7 @@ import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCata
 import type { Route } from '../../router.ts';
 import { famLabel, type Iface } from './canonical.ts';
 import { resolve, detail, audAbout, sourceAvailable } from './entity.ts';
+import { is, toneOf } from '../states.ts';
 import { readAffected, readVGates, vulnRuleWords, vexOf } from './vulns.ts';
 import type { RepositoryEntityDetail, RevisionEntityDetail } from '../../../lib/api.ts';
 import { versionOf, type SetDecl } from './settings.ts';
@@ -978,7 +979,7 @@ export type RepoRow = { kind: string; svc: string; rev: string; href: string; to
 // published from the repository (opening the revision), newest first.
 export function repoRows(r: RepoDetail): RepoRow[] {
   const runs = (r.runs ?? []).map((x): RepoRow => ({ kind: x.kind ?? 'run', svc: x.service ?? '', rev: x.ref ?? '', href: x.service ? `#/metrics/runs?svc=${encodeURIComponent(x.service)}` : '#/metrics/runs',
-    tone: x.state === 'clear' ? 'ok' : x.state === 'blocked' ? 'err' : 'unknown', word: planWord(x.state), outcome: x.joinedBy === 'service' ? "placed by its service's repository" : '', url: x.runUrl, at: x.at }));
+    tone: toneOf('ciPlan.state', x.state), word: planWord(x.state), outcome: x.joinedBy === 'service' ? "placed by its service's repository" : '', url: x.runUrl, at: x.at }));
   const pubs = (r.publishes ?? []).map((p): RepoRow => ({ kind: 'published', svc: p.service, rev: p.version ?? p.revision.label, href: p.version ? `#/services/${encodeURIComponent(p.service)}/v/${encodeURIComponent(p.version)}` : `#/services/${encodeURIComponent(p.service)}`,
     tone: sigOf(p.signature)[0], word: sigOf(p.signature)[1], outcome: p.ref ?? '', at: p.at }));
   return [...runs, ...pubs].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
@@ -1022,7 +1023,7 @@ export async function readCreatePage(r: Route) {
   // Where can teams use it? edits the offering's environments on the platform map draft (AvailEdit)
   const map = offer ? await readMap() : null;
   // the registry the block publishes to: the one the Audit log reads
-  const registry = reg?.registries.find((x) => x.state === 'read')?.registry ?? '';
+  const registry = reg?.registries.find((x) => is('registry.state', x.state, 'read'))?.registry ?? '';
   return { ...base, cat, releases, teams, registry, map };
 }
 export async function readRegistryPage(r: Route) {

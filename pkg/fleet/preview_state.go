@@ -63,6 +63,7 @@ type PreviewState struct {
 	Expires     string              `json:"expires,omitempty" doc:"When the promoter retires the environment, RFC 3339"`
 	TTLLeft     int                 `json:"ttlLeft" doc:"Seconds until expires, 0 once it passed or when it is unknown"`
 	Ready       bool                `json:"ready" doc:"The environment is ready for deliveries and every box is ready"`
+	State       string              `json:"state" enum:"ready,failed,starting" doc:"The preview as one word: failed when a box failed, ready when it is ready, else starting"`
 	Boxes       []PreviewBox        `json:"boxes" nullable:"false"`
 	Connections []PreviewConnection `json:"connections" nullable:"false"`
 	Refs        []string            `json:"refs" nullable:"false" doc:"The preview revisions that declare the environment, by reference pinned to their digest: what an extend or a discard names"`
@@ -119,10 +120,23 @@ func (q *Query) PreviewState(env string, now time.Time) (*PreviewState, error) {
 	st.Connections = append(st.Connections, q.previewCalls(env, decls)...)
 	st.TTLLeft = previewTTL(st.Expires, now)
 	st.Ready = d.Ready == EnvironmentReady && !slices.ContainsFunc(st.Boxes, func(b PreviewBox) bool { return b.State != BoxReady })
+	st.State = previewWord(st)
 	if meta.Completeness != CompletenessComplete {
 		st.Unread = "some sources are partial, stale or unavailable, so a state Pacto cannot read reads unknown"
 	}
 	return st, nil
+}
+
+// previewWord is st as one word: failed when one of its boxes failed, ready
+// when it is ready, else starting.
+func previewWord(st *PreviewState) string {
+	switch {
+	case slices.ContainsFunc(st.Boxes, func(b PreviewBox) bool { return b.State == BoxFailed }):
+		return BoxFailed
+	case st.Ready:
+		return BoxReady
+	}
+	return "starting"
 }
 
 // previewDeclaration adds the service dc declares the preview in to st,

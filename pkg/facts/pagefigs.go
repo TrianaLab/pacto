@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
 // The page figures (convergence round 2, frontend-data items 14 to 17, RC12):
@@ -83,6 +84,11 @@ func init() {
 	defs["cve.owners"] = Def{Unit: "owner", Scopes: obj, rows: count(func(q *fleet.Query, s Scope) ([]string, error) {
 		a, err := affected(q, s.Object)
 		return ownersOf(a.Items), err
+	})}
+	// the services an advisory cannot be judged on for want of an SBOM, each once (AffectedSummary.MissingSBOM)
+	defs["cve.missingSbom"] = Def{Unit: "service", Scopes: obj, rows: count(func(q *fleet.Query, s Scope) ([]string, error) {
+		a, err := affected(q, s.Object)
+		return noSBOMOf(a.Items), err
 	})}
 	defs["cve.production"] = Def{Unit: "service", Scopes: obj, rows: cveProduction}
 	defs["cve.unknown"] = Def{Unit: "revision", Scopes: obj, rows: count(cveUnknown)}
@@ -913,6 +919,17 @@ var cveParts = map[string]func(fleet.AffectedItem) bool{
 }
 
 func isProd(env string) bool { return strings.Contains(strings.ToLower(env), "prod") }
+
+// noSBOMOf is the services with an item unknown for want of an SBOM, each once, sorted.
+func noSBOMOf(items []fleet.AffectedItem) []string {
+	seen := map[string]bool{}
+	for _, it := range items {
+		if it.Reason == vuln.ReasonNoSbom {
+			seen[string(it.ServiceKey)] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
+}
 
 // ownersOf is the owners of the open affected services, each once.
 func ownersOf(items []fleet.AffectedItem) []string {

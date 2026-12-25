@@ -15,7 +15,7 @@ const set = (el: HTMLInputElement, v: string) => { el.value = v; el.dispatchEven
 const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`)!;
 const mountIt = () => {
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   apps.push(mount(ImportCanonical, { target: g, props: { kind: 'adapter', iface: 'postgresql' } }));
   flushSync();
   g.querySelector<HTMLButtonElement>('[data-icopen]')!.click();

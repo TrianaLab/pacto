@@ -56,9 +56,9 @@ describe('flow audit L2: entity pages', () => {
   });
 
   it('C1: Change owner changes for who may change the owner, and proposes for anyone else (builder round 10 C23)', () => {
-    session.data = { mode: 'shared', user: 'pat', name: 'Pat', groups: ['platform'] } as never;
+    session.data = { mode: 'shared', signedIn: true, user: 'pat', name: 'Pat', groups: ['platform'] } as never;
     expect(draw(OwnerEdit as never, { name: 'sms-gateway', team: 'messaging' }).querySelector('[data-owedit]')?.getAttribute('data-propose')).toBe('1');
-    session.data = { mode: 'shared', user: 'mia', name: 'Mia', groups: ['messaging'] } as never;
+    session.data = { mode: 'shared', signedIn: true, user: 'mia', name: 'Mia', groups: ['messaging'] } as never;
     expect(draw(OwnerEdit as never, { name: 'sms-gateway', team: 'messaging' }).querySelector('[data-owedit]')?.getAttribute('data-propose')).toBeNull();
   });
 

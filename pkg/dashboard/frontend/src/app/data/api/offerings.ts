@@ -9,6 +9,7 @@ import { contactsOf } from './entity.ts';
 import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type RevisionEntityDetail, type ServiceEntityDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { ask, cached, kept } from '../core.ts';
+import { is, toneOf } from '../states.ts';
 import { factNow, type Fact } from '../fact.svelte.ts';
 import type { CodeFile, CodeSpec } from '../../ui.svelte.ts';
 import { srcKind, complianceTone, fmt, andList, plural } from '../../kit/kit.ts';
@@ -53,8 +54,8 @@ export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferr
 // offering the platform offers (all) and the ones this reader may add to a service (mine), said with its unit and scope
 // the counts read the figure registry's offering selector (W12 RC12): what you can add plus what you cannot is every
 // declared offering, and what Pacto found running is counted apart, so the sentence and the fold always sum
-// the catalog figures are the served facts offerings.* (figures.ts offeringFacts), and offeringCountSaid their sentence
-export { offeringCountSaid, offeringFacts } from '../figures.ts';
+// the catalog figures are the served facts offerings.* (figures.ts offeringFacts); kit/OfferingCount says their sentence
+export { offeringFacts } from '../figures.ts';
 // cold test 15 C14: what an adapter change moves, counted: "64 services move, in test and prod"; a count Pacto did not read
 // never shows
 // cold test 17 C16: the count is over the scope the dialog states: with every environment in scope, every user moves; with
@@ -263,7 +264,7 @@ export function requestAt(draft: boolean, published: boolean, st: RequestStatus 
   // a resource that is Ready reads Ready only for a version that is delivered: while the version asking for it waits for
   // delivery, a Ready resource belongs to an earlier version (unified audit round 1, U06: never Ready to use for an
   // undelivered, unapproved version)
-  if (!undelivered && st?.provisioning.some((p) => p.phase === 'Ready')) return 3;
+  if (!undelivered && st?.provisioning.some((p) => is('provisioning.phase', p.phase, 'ready'))) return 3;
   if (draft && !st?.uses) return 0;
   if (!(published || st?.uses)) return 0;
   return undelivered && !st?.provisioning.length ? 1 : 2;
@@ -289,7 +290,7 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
     snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined, from: r.importedFrom ?? undefined,
     summary: r.summary || undefined, owner: (!r.ownerClaims?.length && r.owner) || undefined, owners: r.ownerClaims?.length ? r.ownerClaims : undefined,
     iface: r.implementation?.interface.name || undefined, cat: r.category || undefined, fam: r.family || undefined,
-    bound: r.implementation ? { every: r.implementation.adapters.some((b) => !b.environment), envs: [...new Set(r.implementation.adapters.map((b) => b.environment ?? '').filter(Boolean))], failing: [...new Set(r.implementation.adapters.filter((b) => !b.class && b.conformance?.state === 'notConformant').map((b) => b.environment ?? ''))], unknown: [...new Set(r.implementation.adapters.filter((b) => !b.class && b.conformance?.state !== 'notConformant' && b.conformance?.state !== 'conformant').map((b) => b.environment ?? ''))] } : undefined,
+    bound: r.implementation ? { every: r.implementation.adapters.some((b) => !b.environment), envs: [...new Set(r.implementation.adapters.map((b) => b.environment ?? '').filter(Boolean))], failing: [...new Set(r.implementation.adapters.filter((b) => !b.class && is('conformance.state', b.conformance?.state, 'fails')).map((b) => b.environment ?? ''))], unknown: [...new Set(r.implementation.adapters.filter((b) => !b.class && toneOf('conformance.state', b.conformance?.state) === 'unknown').map((b) => b.environment ?? ''))] } : undefined,
   };
 }
 

@@ -5,7 +5,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet, tick } from 'svelte';
 import Act from './Act.svelte';
 import ActionConfirm from './ActionConfirm.svelte';
-import { VERBS, mayOf, type Want } from './acting.ts';
+import { VERBS, may, type Want } from './acting.ts';
 import { session } from '../../lib/session.svelte.ts';
 import { api } from '../../lib/api.ts';
 import { ui } from '../ui.svelte.ts';
@@ -30,7 +30,7 @@ describe('may() answers every persona for every action (M2)', () => {
       vi.spyOn(api, 'fleetTeam').mockResolvedValue({ members: [{ identity: 'pat@example.com', email: 'pat@example.com', role: 'member' }] } as never);
       session.data = s as never; session.loaded = true;
       const want: Want = { owner, verb, what: `${verb} orders` };
-      const m = mayOf(s as never, null, want);
+      const m = may(want);
       // the one result is consistent: allowed carries no reason; a denial names who and how to ask
       if (m.allowed) expect([m.why, m.ask]).toEqual(['', '']);
       else { expect(m.why).toBeTruthy(); expect(m.who).toBe(owner); expect(['draft', 'access-request', 'contact']).toContain(m.ask); }
@@ -60,6 +60,7 @@ describe('may() answers every persona for every action (M2)', () => {
     });
   }
   it('an action on the page alone is never asked', () => {
-    expect(mayOf(PERSONAS.val as never, null, 'local').allowed).toBe(true);
+    session.data = PERSONAS.val as never;
+    expect(may('local').allowed).toBe(true);
   });
 });

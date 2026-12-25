@@ -48,6 +48,7 @@
  "cve.affected",
  "cve.consumers",
  "cve.idle",
+ "cve.missingSbom",
  "cve.owners",
  "cve.production",
  "cve.running",

@@ -41,10 +41,10 @@ describe('the previews this browser started (cold test 1 B10, cold test 5 B3)', 
 
   it("lists a service's preview for Where it runs, read again from the fleet; one that ended elsewhere leaves", async () => {
     keepPreview(pv('payments', 'preview-a'));
-    state.mockResolvedValue({ expires: '2026-12-14T19:00:00Z', ready: true });
+    state.mockResolvedValue({ expires: '2026-12-14T19:00:00Z', ready: true, state: 'ready' });
     expect(await previewsOf('payments', NOW)).toMatchObject([{ environment: 'preview-a', expires: '2026-12-14T19:00:00Z', ready: true }]);
     // cold test 13 C19: once its changes are published as the newest version, the service page says so, never ready
-    state.mockResolvedValue({ expires: '2026-12-14T19:00:00Z', ready: true, boxes: [{ kind: 'service', service: 'payments', state: 'ready', version: '1.9.0-preview.a' }] });
+    state.mockResolvedValue({ expires: '2026-12-14T19:00:00Z', ready: true, state: 'ready', boxes: [{ kind: 'service', service: 'payments', state: 'ready', version: '1.9.0-preview.a' }] });
     expect((await previewsOf('payments', NOW, '1.9.0'))[0].phase?.word).toBe('published as 1.9.0');
     expect((await previewsOf('payments', NOW, '1.8.0'))[0].phase?.word).toBe('ready');
     state.mockRejectedValue(new Error('down'));
@@ -89,14 +89,14 @@ describe('cold test 9 B2: the one preview status, from the readiness of its reso
     expect(s.logs).toEqual(['kubectl -n preview-a-payments logs -l app.kubernetes.io/name=payments --tail=100']);
   });
   it('is ready only when the environment and every resource are, and opens the route when the change has one', () => {
-    const s = previewStatus({ environment: 'preview-a', ready: true, boxes: [box({}), box({ kind: 'offering', configuration: 'web', url: 'https://payments.preview-a.example/' })], connections: [], refs: [], owner: '', ttlLeft: 0 } as never);
+    const s = previewStatus({ environment: 'preview-a', ready: true, state: 'ready', boxes: [box({}), box({ kind: 'offering', configuration: 'web', url: 'https://payments.preview-a.example/' })], connections: [], refs: [], owner: '', ttlLeft: 0 } as never);
     expect(s.state).toBe('ready');
     expect(s.open).toEqual({ kind: 'route', href: 'https://payments.preview-a.example/', label: 'Open app' });
     // every box ready but the environment not yet: still starting, never ready because it was just asked
     expect(previewStatus({ environment: 'preview-a', ready: false, boxes: [box({})], connections: [], refs: [], owner: '', ttlLeft: 0 } as never).state).toBe('starting');
   });
   it('names a failed resource and why', () => {
-    const s = previewStatus({ environment: 'preview-a', ready: false, boxes: [box({ state: 'failed', why: 'the target does not conform to its contract' })], connections: [], refs: [], owner: '', ttlLeft: 0 } as never);
+    const s = previewStatus({ environment: 'preview-a', ready: false, state: 'failed', boxes: [box({ state: 'failed', why: 'the target does not conform to its contract' })], connections: [], refs: [], owner: '', ttlLeft: 0 } as never);
     expect(s.state).toBe('failed');
     expect(s.line).toBe('payments failed: the target does not conform to its contract');
   });

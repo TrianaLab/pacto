@@ -8,10 +8,15 @@
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
   import type { FleetMapAnswer } from '../../../lib/api.ts';
   import type { Stats } from './ops.ts';
+  import FactFig from '../../kit/FactFig.svelte';
+  import { fact } from '../../data/facts.registry.ts';
+  import { homeScope } from '../../data/shell/home.ts';
 
   type Groups = NonNullable<FleetMapAnswer['groups']>;
   let { map, by, stats, labels, focus = '' }: { map: FleetMapAnswer | null; by: { team: Groups | null; environment: Groups | null; domain: Groups | null }; stats: Stats | null; labels: string[]; focus?: string } = $props();
   const TITLE: Record<HomeFig, string> = { services: 'Services', match: 'Match', complete: 'Completeness' };
+  // the services headline, drawn through FactFig from the served fact Home reads (pkg/facts services)
+  const FSv = $derived(fact('services', homeScope()));
   const BYS = [['team', 'By team'], ['environment', 'By environment'], ['domain', 'By domain']] as const;
   const B = $derived(stats?.buckets ?? []);
   const full = (c?: { judged?: number; fullyDescribed?: number } | null) => (c?.judged ? Math.round((100 * (c.fullyDescribed ?? 0)) / c.judged) : null);
@@ -26,9 +31,9 @@
 
 <section class="mfigs" aria-label="Home figures">
   {#each HOME_FIGS as id (id)}{@const f = FIG[id](map)}{@const tr = trend[id]}
-    <section class="card mfig" id="fig-{id}" data-fig={id} aria-labelledby="fig-{id}-h">
+    <section class="card mfig" id="fig-{id}" aria-labelledby="fig-{id}-h">
       <h2 class="h4" id="fig-{id}-h">{TITLE[id]}</h2>
-      <p class="mfig-head"><b class="kf-n" data-fig-headline={id} data-fig={id} data-fig-scope="view" data-fig-value={f.value}>{f.value}</b> <span class="kf-l">{f.label}</span></p>
+      <p class="mfig-head"><b class="kf-n" data-fig-headline={id} data-fig={id} data-fig-scope="view" data-fig-value={id === 'services' ? FSv?.total : undefined}>{#if id === 'services' && FSv?.known}<FactFig f={FSv} bare />{:else}{f.value}{/if}</b> <span class="kf-l">{f.label}</span></p>
       <div class="grid g2">
         {#each BYS as [k, l] (k)}{@const rows = breakdown(id, k, by[k])}
           <Fig question={l} answer={by[k] == null ? 'Unknown: Pacto could not read this grouping.' : rows.length ? undefined : 'Zero groups of this kind in your view.'}>

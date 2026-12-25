@@ -78,3 +78,7 @@ beforeEach(() => { session.loaded = true; });
 beforeEach(() => {
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('pacto.draft:') || k === 'pacto.pending') localStorage.removeItem(k); } catch { /* no storage */ }
 });
+
+// kit/acting.ts reads person.may from the server; the unit run answers it for the test's session (src/test-may.ts)
+import { testMay } from './test-may.ts';
+(globalThis as { __pactoTestMay?: typeof testMay }).__pactoTestMay = testMay;

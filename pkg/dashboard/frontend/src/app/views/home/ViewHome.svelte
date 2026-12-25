@@ -82,6 +82,8 @@
   const HOME = { label: 'Home' };
   // the key figures, from the selectors their Metrics sections read (kit/homeFigs.ts), so both say one number
   const fS = $derived(figServices(map)), fM = $derived(figMatch(map)), fC = $derived(figComplete(map));
+  // the services figure, drawn through FactFig from the served fact (pkg/facts services) of the Showing
+  const FSv = $derived(fact('services', homeScope()));
   // the sparklines: the match and the completeness per bucket of the last 90 days, from the run records' coverage, for the
   // scope Home shows; read after the page draws, and none at all without run records (a figure with no history has no line)
   const hist = latest(() => (fs || frame.caps?.stats === false ? null : readStats('90d').catch(() => null)), () => JSON.stringify(sq));
@@ -123,11 +125,11 @@
   <section class="card kf" id="tiles" aria-label="Key figures">
     {#if fleet}<p class="answer" id="answer">{#if nErr}<strong>{plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} are open</strong>{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>Every error is closed: all clear.</strong>{:else}<strong>Pacto knows of no open error.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>{/if}
     <div class="kf-r">
-      <div class="kf-h"><a class="kf-f" href={drill(figSection('services'), HOME)} data-fig="services" data-fig-scope="view" data-fig-value={fS.value}><b class="kf-n" id="svc-v">{fS.value}</b> <span class="kf-l" id="svc-sub">{fS.label}</span></a></div>
+      <div class="kf-h"><a class="kf-f" href={drill(figSection('services'), HOME)} data-fig="services" data-fig-scope="view" data-fig-value={FSv?.total}><b class="kf-n" id="svc-v">{#if FSv?.known}<FactFig f={FSv} bare />{:else}{fS.value}{/if}</b> <span class="kf-l" id="svc-sub">{fS.label}</span></a></div>
       <span class="segbar" aria-hidden="true">{#each SSEG as [k, c] (k)}<span style="--bg:{c};flex:{svcN[k]}"></span>{/each}</span>
     </div>
     <div class="kf-r">
-      <div class="kf-h"><a class="kf-f" id="kpi" href={drill(figSection('match'), HOME)} aria-describedby="kpi-sub"><b class="kf-n" id="kpi-v" data-fig="match" data-fig-scope="view" data-fig-value={fM.value}>{fM.value}</b> <span class="kf-l">{fM.label}</span></a>{#if mPts}<a class="kf-spark" href={drill(figSection('match'), HOME)} aria-label="The match over the last 90 days, in Metrics"><Spark pts={mPts} tone="var(--c-flow-2)" /></a>{/if}</div>
+      <div class="kf-h"><a class="kf-f" id="kpi" href={drill(figSection('match'), HOME)} aria-describedby="kpi-sub"><b class="kf-n" id="kpi-v" data-fig="match" data-fig-scope="view">{fM.value}</b> <span class="kf-l">{fM.label}</span></a>{#if mPts}<a class="kf-spark" href={drill(figSection('match'), HOME)} aria-label="The match over the last 90 days, in Metrics"><Spark pts={mPts} tone="var(--c-flow-2)" /></a>{/if}</div>
       <span class="segbar" id="kpi-bar" aria-hidden="true">{#each KSEG as [k, c] (k)}{#if c}<span style="--bg:{c};flex:{f[k]}"></span>{:else}<span class="h" style="flex:{f[k]}"></span>{/if}{/each}</span>
       <Legend cls="keys" items={KSEG} key={(x) => x[0]}>{#snippet sample(x)}{#if x[1]}<i style="--bg:{x[1]}"></i>{:else}<i class="h"></i>{/if}{/snippet}{#snippet label(x)}{x[2]} <b>{fmt(f[x[0]])}</b>{/snippet}</Legend>
       <!-- a figure over partial sources says so (U13, RC12): never 100% observed beside sources that did not answer, never 0 for unknown -->

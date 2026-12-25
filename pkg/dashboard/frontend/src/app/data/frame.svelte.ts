@@ -5,6 +5,7 @@ import { api, type ProductOverview, type Session, type MeAnswer } from '../../li
 import type { components } from '../../lib/generated/schema';
 import { scope } from '../kit/scope.ts';
 import { bootParam } from './bootParam.ts';
+import { is } from './states.ts';
 import { promptCtx } from '../kit/prompts.ts';
 import { session as auth } from '../../lib/session.svelte.ts';
 import { isViewOnly } from './flows/perm.ts';
@@ -60,7 +61,7 @@ export function levelOf(c: Caps | null) {
 
 // sharedMode (R9 M-S1): a host where several people sign in (Switch person and Sign out show there); one rule for the frame
 // and the sign-in gate
-export const sharedMode = (d?: { mode?: string } | null) => d?.mode === 'shared';
+export const sharedMode = (d?: { mode?: string } | null) => is('session.mode', d?.mode, 'shared');
 
 // Home's tally of the data sources: how many did not answer and what Pacto may miss because of it (r4 M1)
 export const srcTally = (s: { total: number; down: number; affects?: string[]; names?: string[] }) =>

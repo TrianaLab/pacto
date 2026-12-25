@@ -316,7 +316,7 @@ describe('the arrives-with routes (M10)', () => {
   // access flow reads as a page of Settings > Agents, the one agent-access path
   it('shows a view-only person no Add agent, Edit or Revoke, and keeps the agent flow under Settings', async () => {
     const agents = [{ kind: 'agent-access', name: 'reviewers', ref: 'reg/pacto-agent-access:reviewers-1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:reviewer'], tools: ['pacto_block_list'], namespaces: ['*'], environments: ['dev'] } }];
-    for (const [decl, who] of [[declOf(false), null], [declOf(true), { mode: 'shared', user: 'pat', name: 'Pat', groups: ['team-orders'] }]] as const) {
+    for (const [decl, who] of [[declOf(false), null], [declOf(true), { mode: 'shared', signedIn: true, user: 'pat', name: 'Pat', groups: ['team-orders'] }]] as const) {
       session.data = who as never;
       const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...decl, agents } } }); flushSync();
       // W34 RC58: a person outside team platform drafts the grant (the form says so); with no write, the access request

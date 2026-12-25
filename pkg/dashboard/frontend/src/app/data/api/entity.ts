@@ -13,6 +13,7 @@ import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
 import type { IsoDlv } from './delivery.ts';
 import { readSteps } from './steps.ts';
+import { is, toneOf } from '../states.ts';
 import { envOrderOf, byEnvOrder } from './envOrder.ts';
 import { envName, knowPlatform } from '../envName.svelte.ts';
 // the delivery reads load with the page that draws a service's Stages, never with the first page load (TestFirstLoadBudget)
@@ -25,7 +26,7 @@ import { fact, factNow, type Fact } from '../fact.svelte.ts';
 // whether or not anything runs it yet; what runs is read from its targets beside it. A server that predates it answers the
 // current revision.
 // sourceAvailable: a source (or provider) Pacto reads now, as the server answers its status
-export const sourceAvailable = (x: { status?: string }) => x.status === 'available';
+export const sourceAvailable = (x: { status?: string }) => is('source.status', x.status, 'available');
 export type Revs = { publishedRevision?: { key?: string; version?: string }; currentRevision?: { key?: string; version?: string } };
 export const pageRevision = (s: Revs) => s.publishedRevision ?? s.currentRevision;
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
@@ -617,7 +618,7 @@ function withPactoCR(code: CodeSpec, name: string, ref: string, target?: string)
 async function withDrift(code: CodeSpec, deployments: { key: string; label?: string; status?: string }[]): Promise<CodeSpec> {
   const f0 = code.files[0];
   if (!f0 || f0.kind !== 'contract') return code;
-  const t = deployments.find((x) => x.status === 'NonCompliant' || x.status === 'Warning');
+  const t = deployments.find((x) => is('compliance.status', x.status, 'drifts'));
   if (!t) return deployments.length ? { ...code, files: [{ ...f0, nodiff: true }, ...code.files.slice(1)] } : code;
   const d = await detail('target', t.key).catch(() => null);
   const m = d && isTargetDetail(d) ? targetModel(d) : null;
@@ -672,7 +673,6 @@ export type CfgKey = { key: string; block: string; value: string; secretRef: boo
 const SBOM_FORMAT: Record<string, string> = { spdx: 'SPDX', cyclonedx: 'CycloneDX' };
 export type Prov = { source: string; sig: components['schemas']['Fleet.BundleSignature'] | null; ownerRight: { allowed: boolean; message: string } | null; signers: string[]; referrers: { type: string; digest: string }[] | null; referrersWhy: string; checkedAt: string; sbom: { format: string; packages: number; licenses: { id: string; n: number }[]; other: number } | null };
 export type Field = { path: string; prov: 'declared' | 'accepted' | 'attested' | 'inferred'; by: string; asOf: string; value: string };
-const ENV_ST: Record<string, string> = { pass: 'ok', fail: 'err', unverified: 'warn', skip: 'unknown' };
 export const isSecretRef = (v: string) => /^(\$\{[^}]+\}|vault:\/\/\S+)$/.test(v);
 // A configuration key as the configuration's schema describes it: its type, schema default,
 // whether it is required and what it is for, with the secret reference its value names (metadata only, never resolved).
@@ -742,7 +742,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
 export function envCounts(declared: number | null, obs: number, none: number, expired: number): string {
   return [obs ? `${obs} observed` : '', none ? `${none} ${none === 1 ? 'target reports' : 'targets report'} no environment` : '', declared == null ? 'declared unknown' : `${declared} declared`, expired ? `${expired} expired` : ''].filter(Boolean).join(' · ');
 }
-export const envsOf = (r: RevisionDetail['revision']): Env[] => (r.environments?.items ?? []).map((e) => ({ name: e.name, file: e.file, lifetime: e.lifetime, expires: e.expires ?? '', expired: !!e.expired, status: ENV_ST[e.status] ?? 'unknown', findings: e.findings?.total ?? 0, owner: { team: e.owner?.team ?? '', dri: e.owner?.dri ?? '' }, sets: (e.sets ?? []).map((x) => `${x.configuration}/${x.path}`) }));
+export const envsOf = (r: RevisionDetail['revision']): Env[] => (r.environments?.items ?? []).map((e) => ({ name: e.name, file: e.file, lifetime: e.lifetime, expires: e.expires ?? '', expired: !!e.expired, status: toneOf('envCheck.status', e.status), findings: e.findings?.total ?? 0, owner: { team: e.owner?.team ?? '', dri: e.owner?.dri ?? '' }, sets: (e.sets ?? []).map((x) => `${x.configuration}/${x.path}`) }));
 function provOf(r: RevisionDetail['revision']): Prov {
   const b = r.provenance?.bundle, sb = r.sbom;
   return {

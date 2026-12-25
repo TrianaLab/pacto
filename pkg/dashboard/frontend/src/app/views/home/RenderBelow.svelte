@@ -25,6 +25,8 @@
   const oor = $derived(attention.items?.find((it) => it.category === 'out-of-range')?.service ?? '');
   const ext = $derived(extra.externals?.rows[0]);
   const cl = $derived(extra.clusters);
+  // the member clusters, as the server counts them (pkg/facts clusters.members)
+  const CM = $derived(fact('clusters.members'));
   // the name of a member cluster that waits for approval ('' with none): a name, no state
   const pendingCluster = $derived(cl?.pending ?? '');
 </script>
@@ -43,7 +45,7 @@
   </section>
   <details class="md"><summary>More details</summary>
     <div class="grid">
-      <div class="card"><h3>Where</h3><p {...figAttrs('clusters.fleet')} class="more">{#if cl}{cl.hub ? `Hub ${cl.hub}` : 'No hub'}{cl.members ? ` and ${plural(cl.members, 'member cluster')}` : ''}.{:else}Pacto reads no cluster list here, so where it runs is unknown.{/if}</p></div>
+      <div class="card"><h3>Where</h3><p {...figAttrs('clusters.members')} data-fig-value={CM?.total} class="more">{#if cl}{cl.hub ? `Hub ${cl.hub}` : 'No hub'}{#if CM?.known && CM.total}{' '}and <FactFig f={CM} bare /> member {CM.total === 1 ? 'cluster' : 'clusters'}{/if}.{:else}Pacto reads no cluster list here, so where it runs is unknown.{/if}</p></div>
       <div class="card"><h3>Domains</h3><p class="more"><a href="#/?group=domain">See every domain on Home</a></p></div>
       <div class="card"><h3>Operational health</h3><p {...figAttrs('findings.health')} class="more"><FactFig f={FHe} />.</p></div>
       <div class="card"><h3>Ownership and readiness</h3><p class="more"><a href="#/?group=team">Browse teams on Home</a></p></div>

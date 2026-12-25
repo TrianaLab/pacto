@@ -67,7 +67,7 @@
   const vgroups = $derived(F.groups);
   // who depends on them: the served cve.consumers (pkg/facts: every service that depends on a revision the advisory affects,
   // never the first 50), drawn from its rows; a consumer the advisory's page read keeps its owner and the service it calls
-  const CF = $derived(fact('cve.consumers', { object: id }));
+  const CF = $derived(fact('cve.consumers', { object: id })), MS = $derived(fact('cve.missingSbom', { object: id }));
   const cons = $derived((CF?.rows ?? []).map((k) => { const name = keyName(k); return F.consumers.rows.find((x) => x.name === name) ?? { name, owner: '', via: '' }; }));
   const spec = $derived({
     center: { label: pkg, sub: `${id} · ${sev}${fix ? ` · fixed in ${fix}` : ''}`, tone: TONE[sev] ?? 'unknown', href: vHref({ focus: 'pkg' }) },
@@ -133,7 +133,7 @@
     <VRing {id} {line} {pkg} {fix} {sev} sevTone={TONE[sev] ?? 'unknown'} hits={ring} {cons} href={(focus) => vHref({ focus })} /><div class="vfocus-w"><Focus {spec} /></div>
   </Fig>
   <!-- the counts stand under the figure, so the isometric drawing (which hides the 2D body) keeps them on screen -->
-  <div class="vc-strip"><span class="vl-bar" role="img" aria-label={line}>{#each segs.filter((s) => s.n) as s (s.cls)}<i class="vl-s {s.cls}" style="inline-size:calc({((s.w / segMax) * 100).toFixed(2)}% - 2px)" title="{s.t}: {s.n}"></i>{/each}</span><Legend cls="vl-key" items={[c.prod?.known === false ? ['stg', `${nOf(c.run)} running, environment unknown`] : ['prod', `${nOf(c.prod)} in production`], ['none', `${nOf(c.none)} not running`], ['vex', `${nOf(c.vex)} not affected (VEX)`], ['unk', `${nOf(c.unk)} Unknown`]]} key={(x) => x[0]}>{#snippet sample(x)}<i class="vl-s vl-{x[0]}"></i>{/snippet}{#snippet label(x)}{x[1]}{/snippet}</Legend><span class="vl-n"><b {...figAttrs('cve.consumers', id)} data-fig-value={F.consumers.total}>{F.consumers.total}</b> consumers{#if adv?.summary.missingSbom} · <b {...figAttrs('sbom.missing', id)} data-fig-value={adv.summary.missingSbom}>{plural(adv.summary.missingSbom, 'service')}</b> with no SBOM{/if}</span></div>
+  <div class="vc-strip"><span class="vl-bar" role="img" aria-label={line}>{#each segs.filter((s) => s.n) as s (s.cls)}<i class="vl-s {s.cls}" style="inline-size:calc({((s.w / segMax) * 100).toFixed(2)}% - 2px)" title="{s.t}: {s.n}"></i>{/each}</span><Legend cls="vl-key" items={[c.prod?.known === false ? ['stg', `${nOf(c.run)} running, environment unknown`] : ['prod', `${nOf(c.prod)} in production`], ['none', `${nOf(c.none)} not running`], ['vex', `${nOf(c.vex)} not affected (VEX)`], ['unk', `${nOf(c.unk)} Unknown`]]} key={(x) => x[0]}>{#snippet sample(x)}<i class="vl-s vl-{x[0]}"></i>{/snippet}{#snippet label(x)}{x[1]}{/snippet}</Legend><span class="vl-n"><b {...figAttrs('cve.consumers', id)} data-fig-value={CF?.total}><FactFig f={CF} bare /></b> consumers{#if adv?.summary.missingSbom} · <b {...figAttrs('cve.missingSbom', id)} data-fig-value={MS?.total}><FactFig f={MS} /></b> with no SBOM{/if}</span></div>
   {/snippet}</TodoRail>
   <section class="sec" aria-labelledby="v-rows"><h2 class="h4" id="v-rows">Revisions that carry it <span class="more" data-vheading>{vulnHeading(F)}</span></h2>
     <!-- the grouping (#639): where each revision runs, then VEX, then what Pacto could not read, never safe -->

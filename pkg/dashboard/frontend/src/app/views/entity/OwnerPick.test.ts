@@ -32,7 +32,7 @@ it('the rule: known teams only, and a pick that leaves the person without the ri
 it('Change owner offers the known teams through the shared picker, and warns before the plan', async () => {
   vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: ['payments', 'platform', 'billing'].map((label) => ({ label, services: 1 })) } as never);
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   apps.push(mount(OwnerEdit, { target: g, props: { name: 'pay', team: 'payments' } }));
   flushSync(); await settle();
   g.querySelector<HTMLButtonElement>('[data-owedit]')!.click(); await settle();

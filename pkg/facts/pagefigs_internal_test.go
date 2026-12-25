@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
 // TestPagePartsOverDetails runs every page part over a detail that carries
@@ -125,6 +126,9 @@ func TestAdvisoryAndOfferingParts(t *testing.T) {
 		if got := cvePick(items, keep); !slices.Equal(got, want[k]) {
 			t.Errorf("cve.%s = %v, want %v", k, got, want[k])
 		}
+	}
+	if got := noSBOMOf(append(items, fleet.AffectedItem{ServiceKey: "g", Status: "unknown", Reason: vuln.ReasonNoSbom}, fleet.AffectedItem{ServiceKey: "g", Status: "unknown", Reason: vuln.ReasonNoSbom})); !slices.Equal(got, []string{"g"}) {
+		t.Errorf("missing SBOM = %v", got)
 	}
 	if got := ownersOf(items); !slices.Equal(got, []string{"pay"}) {
 		t.Errorf("owners = %v", got)

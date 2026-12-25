@@ -53,7 +53,7 @@ it('opens what a draft changes, field by field, for the person who proposed it',
   const { ui } = await import('../ui.svelte.ts');
   const Frame = (await import('../Frame.svelte')).default;
   const f = document.createElement('div'); document.body.append(f);
-  apps.push(mount(Frame as never, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Frame as never, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   const a = document.createElement('div'); document.body.append(a);
   apps.push(mount(PendingDrafts, { target: a, props: { kind: 'offering', name: 'postgresql' } }));
   await settle();

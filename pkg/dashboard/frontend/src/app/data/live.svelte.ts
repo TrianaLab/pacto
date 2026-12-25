@@ -10,12 +10,13 @@ import { frame, fromOverview, loadFrame } from './frame.svelte.ts';
 import { refreshFacts } from './fact.svelte.ts';
 import { isOffline } from '../router.ts';
 import { bootParam } from './bootParam.ts';
+import { pollPaused, type PollState } from './interaction.ts';
 
 export { live, editing };
 export const POLL_FAST = 2000;
 export const POLL_NORMAL = 10000;
 
-export const poll = $state({ paused: bootParam('live') === '0', discovering: false });
+export const poll: PollState = $state({ paused: bootParam('live') === '0', discovering: false });
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let busy = false;
@@ -26,7 +27,7 @@ let forced = 0;
 
 function schedule() {
   clearTimeout(timer);
-  timer = poll.paused ? undefined : setTimeout(() => void liveTick(), poll.discovering ? POLL_FAST : POLL_NORMAL);
+  timer = pollPaused(poll) ? undefined : setTimeout(() => void liveTick(), poll.discovering ? POLL_FAST : POLL_NORMAL);
 }
 
 // liveTick is one pass of the poll. asked: the reader pressed Apply or Refresh, so what is new lands wherever they read.
@@ -69,7 +70,7 @@ export function startLive() {
   // pacto:moved is a move nobody on the page asked for (the browser demo's search-indexer and organization promoter, every
   // step): it lands only while Live is on, and only where the moves are drawn: Delivery and Home's Now.
   // ponytail: a route prefix, not a per-view subscription; widen it when another view draws the moves.
-  window.addEventListener('pacto:moved', () => { if (!poll.paused && drawsMoves(location.hash)) { forceTick(true); refreshFacts('todo.'); } });
+  window.addEventListener('pacto:moved', () => { if (!pollPaused(poll) && drawsMoves(location.hash)) { forceTick(true); refreshFacts('todo.'); } });
   void liveTick();
   streamLive();
 }
@@ -80,7 +81,7 @@ export function startLive() {
 export function streamLive(ES: typeof EventSource | undefined = globalThis.EventSource): EventSource | null {
   // the browser demo answers the API in the tab and serves no stream: asking would only log a 404. Its boot.js sets
   // __pactoReady before the app loads (__pactoServe comes only once the engine is up, after the first pass)
-  if (poll.paused || !ES || isOffline() || (window as unknown as { __pactoReady?: unknown }).__pactoReady) return null;
+  if (pollPaused(poll) || !ES || isOffline() || (window as unknown as { __pactoReady?: unknown }).__pactoReady) return null;
   const es = new ES(api.liveStreamURL());
   es.addEventListener('change', () => void liveTick());
   es.onerror = () => { if (es.readyState === 2) es.close(); };
@@ -107,7 +108,7 @@ export const stopLive = () => clearTimeout(timer);
 export const FOLLOW_EVERY = 5000, FOLLOW_FOR = 120000;
 let followEnd = 0, followT: ReturnType<typeof setInterval> | undefined;
 export function follow(now = Date.now()) {
-  if (poll.paused) return;
+  if (pollPaused(poll)) return;
   followEnd = now + FOLLOW_FOR;
   followT ??= setInterval(() => {
     if (Date.now() > followEnd) { clearInterval(followT); followT = undefined; return; }

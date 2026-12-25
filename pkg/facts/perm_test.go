@@ -1,6 +1,9 @@
 package facts_test
 
 import (
+	"bytes"
+	"encoding/json"
+	"os"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/facts"
@@ -50,5 +53,48 @@ func TestMayOf(t *testing.T) {
 	in.Live.Caller = nil
 	if f, _ := facts.Compute(in, "person.may", facts.Scope{Object: "payments|publish"}); f.Known {
 		t.Errorf("an unidentified caller's permission is unknown: %+v", f)
+	}
+}
+
+// personMayGolden is the dashboard's copy of MayOf over a fixed set of callers, owners and verbs: its unit run answers
+// person.may with a port of MayOf (src/test-may.ts), and data/may.golden.test.ts holds the port to this table.
+const personMayGolden = "../dashboard/frontend/src/app/data/testdata/person-may.json"
+
+// TestPersonMayGolden fails when MayOf changes and the dashboard's table does not; UPDATE_PERSON_MAY=1 writes it again.
+func TestPersonMayGolden(t *testing.T) {
+	type row struct {
+		Caller facts.Caller `json:"caller"`
+		Owner  string       `json:"owner"`
+		Verb   string       `json:"verb"`
+		Row    string       `json:"row"`
+	}
+	callers := []facts.Caller{
+		{Mode: "local"}, {Mode: "local", Agent: true}, {Mode: "shared", Teams: []string{"payments"}}, {Mode: "shared"},
+		{Mode: "shared", Agent: true}, {Mode: "shared", Teams: []string{"platform", "orders"}},
+	}
+	var rows []row
+	for _, c := range callers {
+		for _, owner := range []string{"payments", "team-payments", "platform", "", "\x00"} {
+			for _, verb := range []string{"publish", "edit", "own", "declare", "create", "decide", "operate", "request", "grant", "remove", "local"} {
+				rows = append(rows, row{c, owner, verb, facts.MayOf(c, owner, verb).Encode()})
+			}
+		}
+	}
+	b, err := json.MarshalIndent(rows, "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = append(b, '\n')
+	if os.Getenv("UPDATE_PERSON_MAY") == "1" {
+		if err := os.WriteFile(personMayGolden, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := os.ReadFile(personMayGolden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, b) {
+		t.Fatalf("%s is not MayOf: run UPDATE_PERSON_MAY=1 go test ./pkg/facts -run TestPersonMayGolden", personMayGolden)
 	}
 }

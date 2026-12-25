@@ -5,6 +5,7 @@
 import { api } from '../../../lib/api.ts';
 import type { ProductAffected, AffectedItem, DeliveryEnvironments } from '../../../lib/api.ts';
 import { cached, soft } from '../core.ts';
+import { is } from '../states.ts';
 import { readEnvironments } from './fleet.ts';
 import { plural, durText, durSecs } from '../../kit/kit.ts';
 import { fact, factSaid, type Fact } from '../fact.svelte.ts';
@@ -52,7 +53,8 @@ export function vGatesOf(env: DeliveryEnvironments): VGate[] {
 }
 
 // vexOf: one revision's state for the advisory, read once from its status word (every surface of an advisory reads it here)
-export const vexOf = (it: AffectedItem) => ({ found: it.status !== 'notFound', unknown: it.status === 'unknown', vex: it.status === 'notAffected', investigating: it.status === 'underInvestigation', open: it.status === 'affected' || it.status === 'underInvestigation', affected: it.status === 'affected' });
+const vex = (it: AffectedItem, flag: string) => is('affected.status', it.status, flag);
+export const vexOf = (it: AffectedItem) => ({ found: !vex(it, 'notfound'), unknown: vex(it, 'unknown'), vex: vex(it, 'vex'), investigating: vex(it, 'investigating'), open: vex(it, 'open'), affected: vex(it, 'affected') });
 const SEV = ['critical', 'high', 'medium', 'low'];
 // atLeast: a finding of unknown severity meets every threshold, as the promotion gate reads it
 const atLeast = (s: string | undefined, min: string) => !s || s === 'unknown' || SEV.indexOf(s) <= SEV.indexOf(min);

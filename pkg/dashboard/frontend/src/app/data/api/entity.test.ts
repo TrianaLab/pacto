@@ -741,7 +741,7 @@ describe('the frame on every entity page', () => {
     const declared = vi.spyOn(api, 'fleetDeclare').mockResolvedValue({ plan: declare.plan, signing: { mode: 'draft' }, write: { available: true } } as never);
     const accepted = vi.spyOn(api, 'fleetDeclareAccept').mockImplementation(async (body) => ((body as { mode: string }).mode === 'draft' ? { draft: true, tag: 'draft-4' } : {}) as never);
     const fr = document.createElement('div'), pg = document.createElement('div'); document.body.append(fr, pg);
-    const frame = mount(Frame, { target: fr, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } });
+    const frame = mount(Frame, { target: fr, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } });
     app = mount(ViewInferred, { target: pg, props: { m: inferredModel(d as never, 'legacy-billing', undefined, declare as never, code, aud(0, 'legacy-billing') as never) } });
     flushSync();
     expect(document.querySelector('[data-cf-publish]'), 'nothing signs or saves on the page itself').toBeNull();

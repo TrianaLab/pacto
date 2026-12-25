@@ -616,15 +616,6 @@ export function otherServicesOf(names: readonly string[], offs: readonly Off[], 
   const offered = new Set(offs.map((o) => o.n));
   return names.filter((n) => n !== scope && !placed.includes(n) && !offered.has(n) && !/[:/]/.test(n)).map((n) => ({ n, gw: gws.includes(n) })).sort((a, b) => +b.gw - +a.gw || a.n.localeCompare(b.n));
 }
-// cold test 12 C4: the Other services count says what it counts against the fleet's, the one total Build and Home read
-// (serviceNames): the services listed, of the fleet's, and what is left out
-// q: the search typed (R7-02): a filtered list says how many match it, never the unfiltered "3 of 11,061" it showed before
-// total: the fleet's service count as the server answers it (the names read's total); what the list shows is listed, never counted
-export function otherSvcNote(total: number, scope: string, more: boolean, q = ''): string {
-  const t = total.toLocaleString('en-US');
-  if (q) return `The services that match “${q}” are listed${more ? `; type more of a name to find one of the fleet's ${t}` : ''}.`;
-  return more ? `Some of the fleet's ${t}: type a name to find the rest.` : `The fleet's ${plural(total, 'service')}: ${scope ? `${scope}, ` : ''}the shared gateways and the services already drawn are not listed again.`;
-}
 // a route's gateway field picks from the fleet's shared gateways (a free text field let a person type one that is none)
 type Sch = { properties?: Record<string, Sch>; enum?: unknown[]; [k: string]: unknown };
 export function withGateways(s: Sch, gws: readonly string[]): Sch {

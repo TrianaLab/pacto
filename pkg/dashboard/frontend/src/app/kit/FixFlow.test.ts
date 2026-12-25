@@ -19,7 +19,7 @@ it('a person off the owning team sends the fix to that team, in the drawer', asy
   vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ kind: 'service', name: 'orders-service', declarations: 'x', refusals: [], intentDigest: 'sha256:i' } as never);
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'orders-service', declarations: 'x', refusals: [], intentDigest: 'sha256:i' } as never);
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'val@example.com', name: 'val' }, level: 'team', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'val@example.com', name: 'val' }, level: 'team', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   apps.push(mount(FixFlow, { target: g, props: { it: item as never } }));
   flushSync();
   g.querySelector<HTMLButtonElement>('[data-fix]')!.click(); await settle();

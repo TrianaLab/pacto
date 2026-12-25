@@ -23,7 +23,7 @@ beforeEach(() => { vi.spyOn(api, 'deliveryOperation').mockResolvedValue({} as ne
 const settle = async () => { for (let i = 0; i < 12; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 const frame = () => { const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   apps.push(mount(OpsGroup, { target: g, props: { svc: 'payments' } }));
   flushSync(); return g; };
 // the row draws once the Stage is read (flow audit B5): only the operations that fit its state
@@ -97,7 +97,7 @@ describe('the day-2 operations dialog', () => {
       { name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }] } as never);
     const plan = vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ predicted: 'Rejected', conflicts: ['x'] } as never);
     const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
     const app = mount(OpsGroup, { target: g, props: { svc: 'payments', env: 'prod', box: 'database', backup: 'nightly' } }); apps.push(app);
     flushSync(); await settle();
     expect(g.querySelector('.ops'), 'a data box page shows only its own two operations').toBeNull();
@@ -381,7 +381,7 @@ describe('the Operations row follows the Stage', () => {
   });
 
   it('shows a view-only person one sentence and no operation', async () => {
-    session.data = { mode: 'shared', user: 'pat', name: 'Pat', groups: ['team-orders'] } as never;
+    session.data = { mode: 'shared', signedIn: true, user: 'pat', name: 'Pat', groups: ['team-orders'] } as never;
     const r = await row([{ frozen: false }], { owner: 'payments' });
     expect(r.ops()).toEqual([]);
     expect(r.g.querySelector('[data-ops-ro]')!.textContent).toMatch(/^Only team payments can operate payments\. Who can do this: team payments\. Ask them$/);
@@ -391,7 +391,7 @@ describe('the Operations row follows the Stage', () => {
 
   it('links the proposal\'s toast to the operation record it wrote', async () => {
     const f = document.createElement('div'); document.body.append(f);
-    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
     const r = await row([{ frozen: false }]);
     vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ intentDigest: 'sha256:i', predicted: 'Approve' } as never);
     const propose = vi.spyOn(api, 'deliveryPropose').mockResolvedValue({ operation: { metadata: { name: 'op-9', namespace: 'payments' }, status: { phase: 'Held' } } } as never);
@@ -428,7 +428,7 @@ describe('a data box\'s restore and backup dialogs', () => {
     vi.spyOn(api, 'fleetBackups').mockResolvedValue({ restore: ['snapshot', 'pointInTime'], runs, range: { from: '2026-12-01T00:00:00Z', to: '2026-12-08T00:00:00Z', continuous: true, since: 'retention', days: 7 } } as never);
     const p = vi.spyOn(api, 'deliveryPlan').mockResolvedValue(plan as never);
     const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
     const app = mount(OpsGroup, { target: g, props: { svc: 'payments', env: 'prod', box: 'database', backup: 'nightly', ...more } }); apps.push(app);
     flushSync(); await settle();
     return { open: async (id: string) => { (app as unknown as { openOp: (id: string) => void }).openOp(id); await settle(); return document.querySelector('[role=dialog]')!; }, plan: p };
@@ -636,7 +636,7 @@ describe('a data box\'s restore and backup dialogs', () => {
     vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments' } as never);
     const read = vi.spyOn(api, 'fleetBackups').mockResolvedValue({ restore: ['snapshot'], environment: 'prod', notDelivered: { version: '1.9.0', running: '1.8.0' }, runs: [] } as never);
     const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
     const app = mount(OpsGroup, { target: g, props: { svc: 'payments', env: '', box: 'postgresql', backup: 'backup' } }); apps.push(app);
     flushSync(); await settle();
     (app as unknown as { openOp: (id: string) => void }).openOp('restore'); await settle();

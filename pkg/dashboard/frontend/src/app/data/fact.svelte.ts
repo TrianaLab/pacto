@@ -6,7 +6,7 @@
 // (never 0). Reads of one tick and one scope go in one request; answers are kept per snapshot (data/core.ts).
 import { api, type FactsAnswer } from '../../lib/api.ts';
 import { onClear } from './core.ts';
-import { plural } from '../kit/kit.ts';
+import { plural } from '../../lib/format.ts';
 import { untrack } from 'svelte';
 
 export type Fact = NonNullable<FactsAnswer['facts']>[number] & { failed?: boolean };
@@ -22,7 +22,10 @@ let flushing = false;
 let gen = 0;
 // waiting: the async readers (factNow) of an answer on its way, settled when it lands
 const waiting = new Map<string, { key: string; scope: FactScope; ws: ((f: Fact) => void)[] }>();
-const land = (id: string, f: Fact) => { store[id] = f; for (const w of waiting.get(id)?.ws ?? []) w(f); waiting.delete(id); };
+// landers: what runs once any answer lands outside Svelte's reactivity (kit/acting.ts decides its data-act controls again)
+const landers = new Set<() => void>();
+export const onLand = (f: () => void) => { landers.add(f); return () => { landers.delete(f); }; };
+const land = (id: string, f: Fact) => { store[id] = f; for (const w of waiting.get(id)?.ws ?? []) w(f); waiting.delete(id); for (const l of landers) l(); };
 
 const scopeId = (s: FactScope) => JSON.stringify([s.team ?? '', s.domain ?? '', s.env ?? '', s.cluster ?? '', s.object ?? '', s.service ?? '', s.window ?? '', s.configuration ?? '']);
 const idOf = (key: string, s: FactScope) => `${key}|${scopeId(s)}`;

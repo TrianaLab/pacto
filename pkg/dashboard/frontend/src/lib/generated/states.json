@@ -1,0 +1,362 @@
+{
+  "affected.status": {
+    "affected": {
+      "tone": "err",
+      "is": [
+        "open",
+        "affected"
+      ]
+    },
+    "notAffected": {
+      "tone": "ok",
+      "is": [
+        "vex"
+      ]
+    },
+    "notFound": {
+      "is": [
+        "notfound"
+      ]
+    },
+    "underInvestigation": {
+      "tone": "warn",
+      "is": [
+        "investigating",
+        "open"
+      ]
+    },
+    "unknown": {
+      "is": [
+        "unknown"
+      ]
+    }
+  },
+  "backupRun.status": {
+    "succeeded": {
+      "tone": "ok",
+      "is": [
+        "succeeded"
+      ]
+    }
+  },
+  "ciPlan.state": {
+    "blocked": {
+      "tone": "err"
+    },
+    "clear": {
+      "tone": "ok"
+    }
+  },
+  "cluster.state": {
+    "approved": {
+      "tone": "ok",
+      "is": [
+        "joined"
+      ]
+    },
+    "removed": {
+      "is": [
+        "removed"
+      ]
+    }
+  },
+  "compliance.status": {
+    "NonCompliant": {
+      "tone": "err",
+      "is": [
+        "drifts"
+      ]
+    },
+    "Warning": {
+      "tone": "warn",
+      "is": [
+        "drifts"
+      ]
+    }
+  },
+  "conformance.state": {
+    "conformant": {
+      "tone": "ok",
+      "is": [
+        "passes"
+      ]
+    },
+    "notConformant": {
+      "tone": "err",
+      "is": [
+        "fails"
+      ]
+    }
+  },
+  "envCheck.status": {
+    "fail": {
+      "tone": "err"
+    },
+    "pass": {
+      "tone": "ok"
+    },
+    "skip": {
+      "tone": "unknown"
+    },
+    "unverified": {
+      "tone": "warn"
+    }
+  },
+  "gate.result": {
+    "accepted": {
+      "tone": "ok",
+      "is": [
+        "passed"
+      ]
+    },
+    "fail": {
+      "tone": "err",
+      "is": [
+        "failed"
+      ]
+    },
+    "notrun": {
+      "word": "unknown",
+      "is": [
+        "notrun"
+      ]
+    },
+    "pass": {
+      "tone": "ok",
+      "is": [
+        "passed",
+        "pass"
+      ]
+    },
+    "waiting": {
+      "is": [
+        "waiting"
+      ]
+    }
+  },
+  "gate.state": {
+    "holding": {
+      "is": [
+        "holding"
+      ]
+    },
+    "unknown": {
+      "is": [
+        "unknown"
+      ]
+    }
+  },
+  "history.outcome": {
+    "Superseded": {
+      "is": [
+        "superseded"
+      ]
+    }
+  },
+  "moving.state": {
+    "waiting": {
+      "is": [
+        "waiting"
+      ]
+    }
+  },
+  "operation.outcome": {
+    "": {
+      "word": "moving"
+    },
+    "*": {
+      "tone": "err",
+      "word": "failed"
+    },
+    "Cancelled": {
+      "word": "failed",
+      "is": [
+        "withdrawn"
+      ]
+    },
+    "Succeeded": {
+      "tone": "ok",
+      "word": "done",
+      "is": [
+        "done"
+      ]
+    }
+  },
+  "operation.phase": {
+    "Concluded": {
+      "is": [
+        "concluded"
+      ]
+    },
+    "Held": {
+      "is": [
+        "held"
+      ]
+    }
+  },
+  "previewBox.state": {
+    "failed": {
+      "tone": "err",
+      "is": [
+        "failed"
+      ]
+    },
+    "ready": {
+      "tone": "ok",
+      "is": [
+        "ready"
+      ]
+    }
+  },
+  "provisioning.phase": {
+    "Creating": {
+      "tone": "wait"
+    },
+    "Deleting": {
+      "tone": "wait",
+      "is": [
+        "moving"
+      ]
+    },
+    "Failed": {
+      "tone": "err",
+      "is": [
+        "problem"
+      ]
+    },
+    "Problem": {
+      "tone": "err",
+      "is": [
+        "problem"
+      ]
+    },
+    "Provisioning": {
+      "tone": "wait",
+      "is": [
+        "moving"
+      ]
+    },
+    "Ready": {
+      "tone": "ok",
+      "is": [
+        "ready"
+      ]
+    },
+    "Requested": {
+      "tone": "wait",
+      "is": [
+        "moving"
+      ]
+    },
+    "unreported": {
+      "tone": "wait",
+      "is": [
+        "unreported"
+      ]
+    }
+  },
+  "publishStep.status": {
+    "published": {
+      "tone": "ok",
+      "is": [
+        "published"
+      ]
+    }
+  },
+  "registry.state": {
+    "read": {
+      "tone": "ok",
+      "is": [
+        "read"
+      ]
+    }
+  },
+  "security.status": {
+    "scanned": {
+      "tone": "ok",
+      "is": [
+        "scanned"
+      ]
+    },
+    "unknown": {
+      "is": [
+        "unknown"
+      ]
+    }
+  },
+  "service.state": {
+    "err": {
+      "tone": "err",
+      "is": [
+        "problem"
+      ]
+    },
+    "inferred": {
+      "is": [
+        "inferred"
+      ]
+    },
+    "warn": {
+      "tone": "warn",
+      "is": [
+        "problem"
+      ]
+    }
+  },
+  "session.mode": {
+    "shared": {
+      "is": [
+        "shared"
+      ]
+    }
+  },
+  "signing.mode": {
+    "fresh-login": {
+      "is": [
+        "signs"
+      ]
+    }
+  },
+  "source.status": {
+    "available": {
+      "tone": "ok",
+      "is": [
+        "available"
+      ]
+    },
+    "partial": {
+      "tone": "partial"
+    },
+    "stale": {
+      "tone": "partial",
+      "is": [
+        "stale"
+      ]
+    }
+  },
+  "stage.state": {
+    "frozen": {
+      "is": [
+        "holds"
+      ]
+    },
+    "paused": {
+      "is": [
+        "holds"
+      ]
+    }
+  },
+  "verdict.result": {
+    "Fail": {
+      "tone": "err",
+      "word": "✕ failed"
+    },
+    "Pass": {
+      "tone": "ok",
+      "word": "✓ passed"
+    },
+    "Unknown": {
+      "word": "? unknown"
+    }
+  }
+}

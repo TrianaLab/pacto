@@ -28,7 +28,7 @@ function booted() {
   return canonAll(f);
 }
 
-const props = { version: '5.0.0', user: { email: 'alice@acme.io', name: 'alice' }, level: 'platform', attention: 0, sources: { current: 11, total: 12, down: 1 }, overview: true };
+const props = { version: '5.0.0', user: { email: 'alice@acme.io', name: 'alice' }, level: 'platform', attention: { key: 'todo.own', total: 0, known: true, rows: [], unit: 'to-do', scope: {}, asOf: '' }, sources: { current: 11, total: 12, down: 1 }, overview: true };
 
 describe('Frame', () => {
   let app: ReturnType<typeof mount> | undefined;
@@ -112,7 +112,7 @@ describe('Frame', () => {
   });
 
   it('holds who you are in the User menu: profile, theme, Pacto mode and Connect an agent; Help sits in the top bar (#600 M16 phase 3, flow audit C12)', () => {
-    app = mount(Frame, { target: document.body, props: { ...props, attLabel: 'the payments team', attention: 21 } });
+    app = mount(Frame, { target: document.body, props: { ...props, attLabel: 'the payments team', attention: { key: 'todo.own', total: 21, known: true, rows: [], unit: 'to-do', scope: {}, asOf: '' } } });
     flushSync();
     expect(document.querySelector('a[data-route="home"]')!.getAttribute('aria-label')).toBe('Home, 21 things to do for the payments team');
     // the words on screen are words of that name, in order (WCAG 2.5.3 label in name): the count is its own word

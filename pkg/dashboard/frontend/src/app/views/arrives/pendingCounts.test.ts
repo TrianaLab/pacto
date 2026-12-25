@@ -45,7 +45,7 @@ it('the platform map draft: the bar, the drawer\'s heading and rows and Send say
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [], hidden: 0, ...meta } as never);
   vi.spyOn(api, 'blockPlan').mockImplementation(() => new Promise(() => {}));
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   location.hash = '#/build/path';
   const r = resolve(location.hash); if (r.kind !== 'area') throw new Error('area');
   apps.push(mount(AreaPage, { target: g, props: { pages, route: r.route as Route, map, cat: null } }));
@@ -126,7 +126,7 @@ it('the platform map draft: the bar, the gate panel and the availability chips s
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [], hidden: 0, ...meta } as never);
   vi.spyOn(api, 'blockPlan').mockImplementation(() => new Promise(() => {}));
   const f = document.createElement('div'), g = document.createElement('div'), h = document.createElement('div'); document.body.append(f, g, h);
-  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   location.hash = '#/build/path?focus=' + encodeURIComponent('env:prod/gate:web:dev>prod');
   const r = resolve(location.hash); if (r.kind !== 'area') throw new Error('area');
   apps.push(mount(AreaPage, { target: g, props: { pages, route: r.route as Route, map, cat: null } }));

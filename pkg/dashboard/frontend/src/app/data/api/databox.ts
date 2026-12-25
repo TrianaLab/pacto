@@ -5,6 +5,7 @@
 import { api } from '../../../lib/api.ts';
 import { runOk, runArrives } from '../builder/states.ts';
 import { cached } from '../core.ts';
+import { is } from '../states.ts';
 import { builderHref } from '../../kit/doors.ts';
 import { releaseOf } from '../previews.ts';
 import { readEnvironments } from './fleet.ts';
@@ -127,7 +128,7 @@ export const prereqsAt = (service: string, to: string | undefined, envs: readonl
 // empty, so "verified" never sits beside "no report yet"; [] when nothing waits (or Pacto read none of it)
 export async function waitingIn(service: string, env: string): Promise<{ name: string; why: string }[]> {
   const [stores, boxes, m] = await Promise.all([storesOf(service).catch(() => null), boxesOf(service).catch(() => null), loadIso(service).catch(() => null)]);
-  const data = (stores ?? []).flatMap((x) => { const r = x.envs?.find((e) => e.env === env); return r && r.run?.phase !== 'Ready' && r.tone !== 'ok' ? [{ name: x.name, why: r.run?.words || r.status || NO_REPORT }] : []; }); // a backup that succeeded there proves it runs (R18-54)
+  const data = (stores ?? []).flatMap((x) => { const r = x.envs?.find((e) => e.env === env); return r && !is('provisioning.phase', r.run?.phase, 'ready') && r.tone !== 'ok' ? [{ name: x.name, why: r.run?.words || r.status || NO_REPORT }] : []; }); // a backup that succeeded there proves it runs (R18-54)
   const certs = (boxes ?? []).filter((b) => b.values.host && b.values.issuer).flatMap((b) => { const ph = m?.claims.find((c) => c.offering === b.offering)?.phase ?? ''; return ph === 'ready' ? [] : [{ name: b.name, why: ph === 'failed' ? 'not issued: a problem' : ph ? 'being issued' : 'not issued yet' }]; });
   return [...data, ...certs];
 }
@@ -233,7 +234,7 @@ export async function readDataBox(service: string, name: string, env = ''): Prom
 // cold test 15 C2: each environment a box is delivered to, standing as the one rule says (boxRun), with the Secret and
 // reason its provider's report there names; [] while what its provider reports is unread
 export function runsOf(box: Pick<DataBox, 'name' | 'envs' | 'status' | 'nd' | 'backups'>): { env: string; run: BoxRun; secret: string; reason: string }[] {
-  if (!box.status) return [];
+  if (box.status == null) return [];
   const prov = box.status.provisioning;
   return box.envs.map((e) => {
     const mine = prov.filter((p) => (!p.entry || p.entry === box.name) && (!p.environment || p.environment === e)), r = mine.at(-1);
@@ -453,8 +454,8 @@ export async function storesOf(service: string): Promise<Store[] | null> {
       const s = storeStatus(per[i]);
       // cold test 18 R18-54/55 (RC06): with no provider report, a box under a backup policy reads by its backup, one short
       // phrase ("backed up 13:09", "no backup yet"), never "no report yet" chained beside it
-      const backedUp = run.phase === 'unreported' && !!per[i]?.policy && !!s.status;
-      return { env: e, status: backedUp ? s.status : [run.words, s.status].filter(Boolean).join(', '), tone: toneOf(run.phase === 'unreported' ? '' : run.phase, s), run };
+      const backedUp = is('provisioning.phase', run.phase, 'unreported') && !!per[i]?.policy && !!s.status;
+      return { env: e, status: backedUp ? s.status : [run.words, s.status].filter(Boolean).join(', '), tone: toneOf(is('provisioning.phase', run.phase, 'unreported') ? '' : run.phase, s), run };
     });
     const worst = byEnv.length ? byEnv.reduce<Store['tone']>((w, e) => (TONE_RANK[e.tone] < TONE_RANK[w] ? e.tone : w), 'ok') : toneOf(live, bs);
     return { name: c.name, offering: c.offering, kind: kindWord(fams.get(c.offering) ?? ''), backed: per.some(showsBackups), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null,
@@ -557,7 +558,7 @@ export function boxRun(env: string, phases: readonly string[], nd?: { version: s
 // its kind line ('' once Ready, as a service that runs says nothing) and the live word its panel says, all from the one rule
 export function runPlate(r: BoxRun): { state: 'ok' | 'attention' | 'unknown'; glyph?: string; stw: string; kl: string; live: string } {
   const said = r.words.charAt(0).toUpperCase() + r.words.slice(1);
-  return { state: r.tone === 'ok' ? 'ok' : r.tone === 'err' ? 'attention' : 'unknown', glyph: r.tone === 'wait' ? '⧗' : undefined, stw: said, kl: r.phase === 'Ready' ? '' : r.words, live: runArrives(r) ? '' : r.words };
+  return { state: r.tone === 'ok' ? 'ok' : r.tone === 'err' ? 'attention' : 'unknown', glyph: r.tone === 'wait' ? '⧗' : undefined, stw: said, kl: is('provisioning.phase', r.phase, 'ready') ? '' : r.words, live: runArrives(r) ? '' : r.words };
 }
 // a data block that runs where its provider has not reported it yet
 export const NO_REPORT = 'no report yet';
@@ -568,7 +569,7 @@ export const NO_REPORT = 'no report yet';
 // backup that failed proves nothing, as storeStatus says 'last backup failed' for it (cold test 15 C2)
 const PHASE_WORD: Record<string, [string, string]> = { Ready: ['ok', 'Ready'], Provisioning: ['wait', 'Creating'], Requested: ['wait', 'Creating'], Failed: ['err', 'Problem'], Deleting: ['wait', 'Deleting'] };
 export function boxWord(phase: string, b: Backups | null): [tone: string, word: string] {
-  return PHASE_WORD[phase] ?? (b?.runs?.[0]?.status === 'succeeded' ? ['ok', 'Running: its backups succeed'] : ['unknown', "Can't tell"]);
+  return PHASE_WORD[phase] ?? (is('backupRun.status', b?.runs?.[0]?.status, 'succeeded') ? ['ok', 'Running: its backups succeed'] : ['unknown', "Can't tell"]);
 }
 export function storeStatus(b: Backups | null, now = new Date()): Pick<Store, 'status' | 'tone'> {
   if (!b) return { status: '', tone: 'wait' }; // unread: unknown, never "no backup"
