@@ -13,7 +13,7 @@
   import AudCard from './AudCard.svelte';
   import AudChain from './AudChain.svelte';
   import AudSaved from './AudSaved.svelte';
-  import { fmt, plural, withQ } from '../../kit/kit.ts';
+  import { fmt, plural, withQ, localTime, localStamp, localDay } from '../../kit/kit.ts';
   import { ago } from './ops.ts';
   import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
@@ -41,8 +41,9 @@
   const q2 = $derived(auditQuery(p));
   const lo = $derived(q2.since ? Date.parse(q2.since) : span[0]);
   const hi = $derived(q2.until ? Date.parse(q2.until) : span[1]);
-  const day = (t: number) => new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-  const rangeTxt = $derived(!lo ? 'all time' : hi - lo < 864e5 ? `${day(lo)} ${new Date(lo).toISOString().slice(11, 16)} – ${q2.until ? new Date(hi).toISOString().slice(11, 16) : 'now'}` : `${day(lo)} – ${day(q2.until ? hi : Date.now())}`);
+  // every time on the page is on the reader's clock, as each row's (cold test 11 C9)
+  const day = localDay; // the one date format (cold test 15 M3)
+  const rangeTxt = $derived(!lo ? 'all time' : hi - lo < 864e5 ? `${day(lo)} ${localTime(lo)} – ${q2.until ? localTime(hi) : 'now'}` : `${day(lo)} – ${day(q2.until ? hi : Date.now())}`);
 
   const ags = (k: string, flag: string) => (sel(k).length ? ` --${flag} ${sel(k).join(',')}` : '');
   const sinceArg = $derived(q2.since ? ` --since ${q2.since.slice(0, 16)}` : '');
@@ -96,7 +97,7 @@
 {#snippet overDlg()}{#if over}{@const o = over}<h2 tabindex="-1">Replace the saved view <span class="more">{o.n}</span></h2><p class="more">A saved view with this name keeps other filters. Replacing it keeps these filters instead.</p><div class="actions"><button type="button" class="btn primary" data-savedover="1" onclick={() => { o.put(); closeDialog(); }}>Replace</button><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/if}{/snippet}
 {#snippet stream()}
   <section class="sec" aria-labelledby="aud-h"><h2 class="h4" id="aud-h">{unk ? 'Unknown' : plural(page.total, 'event')} <span class="more">newest first{#if page.hidden}{' · '}{plural(page.hidden, 'event')} outside your view{/if}</span></h2>
-    {#if unk}<p class="callout warn" role="status"><b>Unknown</b> {sel('reg').join(', ')} has been unreachable{unk.asOf ? ` since ${unk.asOf.slice(11, 16)}` : ''}; its events cannot be listed. Missing here means unknown, not none.</p>
+    {#if unk}<p class="callout warn" role="status"><b>Unknown</b> {sel('reg').join(', ')} has been unreachable{unk.asOf ? ` since ${localStamp(unk.asOf).slice(11, 16)}` : ''}; its events cannot be listed. Missing here means unknown, not none.</p>
     {:else if page.events?.length}<Timeline events={page.events} total={page.total} per={AUD_PER} pageKey="ap" />
     {:else}<div class="empty" data-aud-empty="1"><b>No event matches these filters</b><a class="btn" href="#/audit" data-aud-clear="1">Clear filters</a>{#if nearest}<span class="more" data-aud-nearest="1">Nearest: {nearest.what} {ago(nearest.e.time)} <a href={withQ('#/audit', { focus: nearest.e.digest, range: '', from: '', to: '', ap: '' })}>show</a></span>{/if}</div>{/if}
   </section>
@@ -107,6 +108,6 @@
 <PageHeader title="Audit log" n="Who changed what, where and when." asOf={page.asOf} {code} {actions} /><AudSaved views={saved} onrename={rename} onremove={unsave} />
 <AudStrip {page} {lo} {hi} {rangeTxt} />
 <TimelineFilters {page} q={p} events={page.events ?? []}>{#snippet extra()}<p class="more aud-chainl"><a href={wq('#/audit', { view: chainV ? '' : 'chain', focus: '', ap: '', cp: '' })} data-aud-chain="1">{chainV ? 'Back to the list' : 'Chain view'}</a> {chainV ? '' : 'the signature chain of every object, for auditors'}</p>{/snippet}</TimelineFilters><div class="aud-f">{#if range === 'custom'}<span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span>{/if}</div>
-<p class="more aud-comp" title={regs.map((r) => `${r.registry}: ${r.state === 'read' ? `${fmt(r.events)} events` : 'Unknown'}`).join('\n')}>Reading {regs.length - down.length} of {plural(regs.length, 'registry', 'registries')}{#each down as d (d.registry)}{' · '}<span>{d.registry} · Unknown{d.asOf ? `: unreachable since ${d.asOf.slice(11, 16)}` : ''}; its events are not counted</span>{/each}</p>
+<p class="more aud-comp" title={regs.map((r) => `${r.registry}: ${r.state === 'read' ? `${fmt(r.events)} events` : 'Unknown'}`).join('\n')}>Reading {regs.length - down.length} of {plural(regs.length, 'registry', 'registries')}{#each down as d (d.registry)}{' · '}<span>{d.registry} · Unknown{d.asOf ? `: unreachable since ${localStamp(d.asOf).slice(11, 16)}` : ''}; its events are not counted</span>{/each}</p>
 {#if chainV}<p class="more"><a href={wq('#/audit', { view: '', focus: '', cp: '' })}>Back to the list</a></p>{/if}{#if ev}<div class="mt-wrap zoomed aud-zoom"><div class="mt-zoomc"><div class="aud-under" aria-hidden="true" data-vqa-overlay="1" inert>{@render shown()}</div><AudCard e={ev} wide={wide?.events ?? []} {chainZ} /></div></div>{:else}{@render shown()}{/if}
 <Cli s={cmd} mcp="pacto_fleet_audit" />

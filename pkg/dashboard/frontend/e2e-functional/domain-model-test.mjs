@@ -88,10 +88,17 @@ async function at(goal, step, patch = {}) {
     await p.evaluate(() => sessionStorage.clear());
     await go(`/build/new?goal=${goal}&step=1`);
     const pick = patch.pickItem || patch.pick ? { tab: (patch.pickItem || patch.pick).tab || (patch.pick || {}).src || 'starter', id: (patch.pickItem || patch.pick).id } : goal === 'offer' ? { tab: 'starter', id: 'postgresql' } : { tab: 'starter', id: null };
-    await p.click(`[data-cftab="${pick.tab}"]`).catch(() => {});
-    const card = pick.id ? p.locator(`[data-cfpick$="|${pick.id}"]`).first() : p.locator('[data-cfpick]').first();
-    if (!(await card.count())) return `no ${pick.tab} item ${pick.id || ''} to start from`;
-    await card.click(); await p.waitForTimeout(150);
+    if (goal === 'golden-path' && !patch.pickItem && !patch.pick) {
+      // a golden path takes no starter (round 9 B4) and what Pacto found opens the Declare dialog: a person points to a
+      // template their portal holds
+      await p.click('[data-cftab="own"]'); await p.fill('[data-cfownref]', 'default/springboot-service'); await p.click('[data-cfuseown]');
+    } else {
+      await p.click(`[data-cftab="${pick.tab}"]`).catch(() => {});
+      const card = pick.id ? p.locator(`[data-cfpick$="|${pick.id}"]`).first() : p.locator('[data-cfpick]').first();
+      if (!(await card.count())) return `no ${pick.tab} item ${pick.id || ''} to start from`;
+      await card.click();
+    }
+    await p.waitForTimeout(150);
     if (pt.name) await p.fill('[data-cff="name"]', pt.name);
   } else {
     await p.evaluate(([g, d]) => { sessionStorage.clear(); sessionStorage.setItem('pacto-cf-' + g, JSON.stringify(d)); }, [goal, pt]);
@@ -193,7 +200,7 @@ const CHECK = {
     return [!bad.length && Object.keys(G.avail).length > 0, bad.length ? `available but not declared: ${bad.join(', ')}` : `${Object.keys(G.avail).length} environments offer only declared offerings`]; },
 
   async gp_use_form(k, c) { await go(c.route); const t = await text('#app'); const labs = await p.$$eval('#app label.fld', (L) => L.map((l) => [l.querySelector('span')?.textContent.trim(), l.querySelector('input, select')?.tagName]));
-    const bad = []; if (labs.some(([l, tg]) => /namespace/i.test(l || '') && tg === 'INPUT')) bad.push('free-text Namespace (the namespace comes from the environment placement)'); if (!/ladder|environment/i.test(t)) bad.push('the ladder new services follow is not shown');
+    const bad = []; if (labs.some(([l, tg]) => /namespace/i.test(l || '') && tg === 'INPUT')) bad.push('free-text Namespace (the namespace comes from the environment placement)'); if (!/ladder|environment|move through/i.test(t)) bad.push('the ladder new services follow is not shown');
     return [!bad.length, `golden path "Use in a service": ${bad.join('; ') || 'ok'} [fields: ${labs.map((x) => x[0]).join(', ')}]`]; },
 
   // a claim's environments are where the offering is available, never a free list
@@ -252,7 +259,7 @@ const CHECK = {
 
   async code_kind_consistent(k, c) { const kinds = await p.evaluate(async () => ((await (await fetch('/api/block/list?kind=policy&pageSize=10')).json()).blocks || []).map((b) => b.kind)); const a = kinds[0];
     const G = await graph(); const gate = G.gates[0]; await go(`/build/path?focus=gb:${gate}`); const zt = await text('.mt-card');
-    const z = /\bgate\b/.test(zt) && !/Nothing called/.test(zt);
+    const z = /\bgate\b/.test(zt) && !/No environment or ladder called|No step into/.test(zt);
     return [sameKind(a, c.expect) && z, `gate blocks are kind ${a}; the ${gate} zoom ${z ? 'opens the same gate block' : 'does not open a gate block'}; model says ${c.expect}`]; },
 
   // agent access is scoped by environments picked from the platform map, never a namespace nobody picked

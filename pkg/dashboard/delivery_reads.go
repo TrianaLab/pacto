@@ -219,12 +219,17 @@ type InboxItem struct {
 	// what the caller can read.
 	Stages       []string `json:"stages,omitempty" doc:"For a service-wide autonomy raise: the namespace/name of each Stage it lifts that the caller can read"`
 	HiddenStages int      `json:"hiddenStages,omitempty" doc:"For a service-wide autonomy raise: how many Stages it lifts that the caller cannot read"`
+	// Actor and Since order a person's list (cold test 13 C8): their own
+	// changes first, then the newest.
+	Actor string `json:"actor,omitempty" doc:"Who proposed the operation, as the apiserver named them"`
+	Since string `json:"since,omitempty" doc:"When the operation started waiting: held, else admitted, else created (RFC 3339)"`
 }
 
 func inboxItem(o delivery.OperationObject) InboxItem {
 	it := InboxItem{Cluster: o.Metadata.Cluster, Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Stage: o.Spec.Stage, Type: o.Spec.Type,
 		From: o.Spec.Params.From, To: o.Spec.Params.To, Phase: o.Status.Phase, Outcome: o.Status.Outcome, Reason: o.Status.Reason,
-		Question: o.Status.Question, Publisher: o.Spec.Params.Publisher, Stages: o.Spec.Params.Stages}
+		Question: o.Status.Question, Publisher: o.Spec.Params.Publisher, Stages: o.Spec.Params.Stages,
+		Actor: o.Spec.Actor.User, Since: cmp.Or(o.Status.Times.Held, o.Status.Times.Admitted, o.Metadata.CreationTimestamp)}
 	if p := o.Status.Plan; p != nil {
 		it.Decision, it.Owners, it.Consumers = p.Floor.Decision, p.Floor.Owners, p.Floor.Consumers
 		if !o.Status.Applied { // once it shipped, what had to move first is history
@@ -264,6 +269,7 @@ type inboxOutput struct {
 		Showing
 		Held        []InboxItem      `json:"held" doc:"Held operations whose decision by the caller the promoter would count: the caller is a person who may update the Stage's workload and, when owner teams narrow who may answer, is in a team the question names; for break-glass also those that name no team. A change whose update rights could not be checked is left out and marks the answer partial"`
 		HeldPage    Page             `json:"heldPage"`
+		Asked       []InboxItem      `json:"asked" doc:"Held operations the caller asked for, which somebody else decides (who asked never decides it, OwnChange): what the caller waits for"`
 		HeldShared  int              `json:"heldShared" doc:"How many held changes, over every page, more than one team may answer"`
 		Frozen      []EnvironmentRow `json:"frozen" doc:"Frozen Stages of the caller's services; when owner teams do not narrow who may answer, every frozen Stage the caller can read"`
 		FrozenPage  Page             `json:"frozenPage"`
@@ -325,6 +331,7 @@ func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutpu
 	f.readOnlyItems(errored)
 	out := &inboxOutput{}
 	b := &out.Body
+	b.Asked = askedOf(ops, caller.User, in.Q)
 	b.Listing, b.Showing = uncheckedPartial(l, caller, unchecked), sh
 	b.Ladder = inboxLadder(ctx, api, caller, &b.Listing)
 	b.ByEnvironment = inboxByEnvironment(stages, held, errored, frozenStages)
@@ -365,6 +372,18 @@ func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutpu
 	b.Errored, b.ErroredPage = pageOf(errored, in.Errored, in.Limit, inboxPage)
 	visibleStages(b.Errored, byStage)
 	return out, nil
+}
+
+// askedOf lists what user asked for that waits on somebody else: the held
+// operations user proposed that match q.
+func askedOf(ops []delivery.OperationObject, user, q string) []InboxItem {
+	out := []InboxItem{}
+	for _, o := range ops {
+		if it := inboxItem(o); it.Phase == delivery.PhaseHeld && delivery.AskedBy(o.Spec, user) && matches(q, it.Namespace, it.Stage, it.Name) {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 // visibleStages keeps, on each of a service-wide raise's items, only the
@@ -1155,6 +1174,9 @@ func (s *Server) deliveryPublished(ctx context.Context, in *publishedInput) (*pu
 	out := &publishedOutput{}
 	if stages, _, out.Body.Showing, err = s.showing(ctx, in.ShowingInput, stages, nil); err != nil {
 		return nil, err
+	}
+	if self := s.opts.SelfNamespace; self != "" && in.Scope != "" && in.Scope != fleet.ScopeFleet { // a team's versions only: Pacto's own Stages stay on Now's fold
+		stages = filter(stages, func(st delivery.StageObject) bool { return st.Metadata.Cluster != "" || st.Metadata.Namespace != self })
 	}
 	// First where each digest stands, which costs nothing; then only the
 	// page's artifacts are read.

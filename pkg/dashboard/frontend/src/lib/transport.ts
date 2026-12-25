@@ -181,6 +181,72 @@ function sharedGet(input: Request): Promise<Response> {
   });
 }
 
+/** assetReachable: whether the server still answers for one of the page's own assets (any status, a redeploy's 404
+ * too); false only when the connection itself fails. The chunk-load rule asks it before it reloads the page. */
+export async function assetReachable(url: string): Promise<boolean> {
+  if (staticExport()) return true;
+  try { await fetch(url, { method: 'HEAD', cache: 'no-store' }); return true; } catch { return false; }
+}
+
+/**
+ * SentRequest is the Request every generated call builds: the same Request, carrying its body as the text it was built
+ * from (sentBody), so the WASM demo keeps a write the moment it is sent instead of after an asynchronous read (cold test
+ * 12 C14).
+ */
+export class SentRequest extends Request {
+  readonly sentBody: string | null;
+  constructor(input: RequestInfo | URL, init?: RequestInit) {
+    super(input, init);
+    this.sentBody = typeof init?.body === 'string' ? init.body : null;
+  }
+}
+
+// the browser's own mark on a write Undo cancelled while the server held it: never a server refusal code
+export const HOLD_CANCELLED = 'HoldCancelled';
+
+/**
+ * The one undo window (cold test 13 B1): every write that offers Undo is sent at once and the server holds it for its
+ * window (dashboard.Holding), so leaving the page has nothing left to send. kit/acting.ts windowed sets holding.next
+ * before it starts the write; the first write request after that carries X-Pacto-Hold and hands its hold id to next.
+ * The server answers 202 at once; this seam then reads the hold until it is sent and answers the caller with what the
+ * write itself answered, so a caller never sees the hold. A hold cancelled by Undo rejects with code HoldCancelled.
+ */
+export const holding: { next: ((id: string) => void) | null } = { next: null };
+const holdCsrf = new Map<string, string>();
+const holdUrl = (id: string) => new URL(`/api/holds/${encodeURIComponent(id)}`, baseUrl()).toString();
+type Hold = { state: 'held' | 'sending' | 'sent' | 'cancelled'; until: number; status?: number; body?: string; contentType?: string };
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function readHold(id: string): Promise<Response> {
+  for (;;) {
+    const res = await fetch(holdUrl(id), { cache: 'no-store' });
+    if (!res.ok) throw Object.assign(new Error(`the held write is lost: ${await res.text()}`), { code: 'HoldLost' });
+    const h = (await res.json()) as Hold;
+    if (h.state === 'cancelled') { holdCsrf.delete(id); throw Object.assign(new Error('undone: nothing was sent'), { code: HOLD_CANCELLED }); }
+    if (h.state === 'sent') { holdCsrf.delete(id); return new Response(h.body || null, { status: h.status, headers: { 'Content-Type': h.contentType || 'application/json' } }); }
+    await pause(Math.max(250, Math.min(1000, h.until - Date.now())));
+  }
+}
+/** cancelHold is Undo inside the window: true when the server cancelled it, false when it was sent already. */
+export async function cancelHold(id: string): Promise<boolean> {
+  const csrf = holdCsrf.get(id);
+  const res = await fetch(holdUrl(id), { method: 'DELETE', headers: csrf ? { 'X-Pacto-CSRF': csrf } : {} });
+  if (res.status === 409) return false;
+  if (!res.ok) throw new Error(await res.text());
+  holdCsrf.delete(id);
+  return true;
+}
+async function heldWrite(input: Request, onId: (id: string) => void): Promise<Response> {
+  input.headers.set('X-Pacto-Hold', '1');
+  // keepalive: a person who leaves the moment they click still sends it
+  const res = await fetch(input, { keepalive: true });
+  if (res.status !== 202) return res;
+  const id = ((await res.clone().json().catch(() => null)) as { hold?: { id?: string } } | null)?.hold?.id;
+  if (!id) return res;
+  holdCsrf.set(id, input.headers.get('X-Pacto-CSRF') ?? '');
+  onId(id);
+  return readHold(id);
+}
+
 /** dashboardFetch is the single transport seam (see file header). */
 export async function dashboardFetch(input: Request): Promise<Response> {
   const data = staticExport();
@@ -189,7 +255,12 @@ export async function dashboardFetch(input: Request): Promise<Response> {
     const body = method === 'GET' || method === 'HEAD' ? '' : await input.clone().text();
     return staticResponse(data, input, body);
   }
-  if (input.method.toUpperCase() !== 'GET') return fetch(input);
+  if (input.method.toUpperCase() !== 'GET') {
+    const onId = holding.next;
+    if (!onId) return fetch(input);
+    holding.next = null;
+    return heldWrite(input, onId);
+  }
   return sharedGet(input);
 }
 
@@ -216,5 +287,6 @@ function baseUrl(): string {
 export const client = createClient<paths>({
   baseUrl: baseUrl(),
   fetch: dashboardFetch,
+  Request: SentRequest,
   querySerializer: { array: { style: 'form', explode: false } },
 });

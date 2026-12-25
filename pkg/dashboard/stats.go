@@ -38,7 +38,7 @@ const (
 	maxStatsPage = 100
 )
 
-// now is the clock behind the stats window and its buckets.
+// now is the server's clock (Options.Now).
 func (s *Server) now() time.Time {
 	if s.opts.Now != nil {
 		return s.opts.Now()

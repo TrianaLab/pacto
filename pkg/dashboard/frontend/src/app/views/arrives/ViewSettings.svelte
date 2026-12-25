@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { publishSigned } from '../../data/freshSignIn.ts';
   import Term from '../../kit/Term.svelte';
   import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   import { W } from '../../kit/words.ts';
@@ -98,8 +99,9 @@
   async function publish() {
     pubErr = '';
     try {
-      published = await api.blockPublish({ kind: 'settings', values: values(), intentDigest: plan?.intentDigest ?? '' });
-      edits = {}; reset();
+      const p = plan, r = await publishSigned([p], () => api.blockPublish({ kind: 'settings', values: values(), intentDigest: p?.intentDigest ?? '' }));
+      if (!r) return;
+      published = r; edits = {}; reset();
       fresh = await readSettingsDecl();
     } catch (e) { pubErr = errOf(e); }
   }
@@ -174,7 +176,7 @@
   {:else}<span class="set-ro" id={id} aria-describedby="{id}-h">{setShow(it, x)}</span><small>change it in the code: <span class="mono">pacto block plan settings --values settings.yaml</span></small>{/if}
 {/snippet}
 {#snippet row(it: SetItem)}{@const f = fields.get(it.key)}{@const x = valueAt(it.key, f, cur, host)}{@const id = 'set-' + it.key.replace(/\W+/g, '-')}{@const ch = pending.find(([k]) => k === it.key)}{@const lv = cur && !ch ? host[it.key] : undefined}
-  <div class="set-row" class:changed={!!ch} data-skey={it.key} hidden={!hit(it)}><div class="set-l"><b>{it.label}</b>{#if needsPerson(sensitive, it.key)}{' '}<span class="tag dash" title="An agent that proposes this setting gets SettingNeedsPerson, and a second person approves it">a person approves it</span>{/if}{#if it.secret}{' '}<span class="tag">Secret reference</span>{/if}{#if ch}{' '}<span class="tag acc">changed</span>{/if}<span class="set-help" id="{id}-h">{it.help}</span><span class="set-meta"><span class="mono">{it.key}</span> · <span title={x ? x.tip : SRC}>{x ? x.src : 'not read'}</span>{#if x?.prov}{' '}<Pv kind={x.prov} tip={x.tip} />{/if}{#if ch}{' · '}was {show(ch[1])}{/if}</span></div>
+  <div class="set-row" class:changed={!!ch} data-skey={it.key} hidden={!hit(it)}><div class="set-l"><b>{it.label}</b>{#if needsPerson(sensitive, it.key)}{' '}<span class="tag dash" title="An agent cannot change this setting alone: a second person approves it">a person approves it</span>{/if}{#if it.secret}{' '}<span class="tag">Secret reference</span>{/if}{#if ch}{' '}<span class="tag acc">changed</span>{/if}<span class="set-help" id="{id}-h">{it.help}</span><span class="set-meta"><span class="mono">{it.key}</span> · <span title={x ? x.tip : SRC}>{x ? x.src : 'not read'}</span>{#if x?.prov}{' '}<Pv kind={x.prov} tip={x.tip} />{/if}{#if ch}{' · '}was {show(ch[1])}{/if}</span></div>
     <div class="set-c">{@render ctl(it, f, x, id)}{#if lv && x?.src === 'declared' && show(lv.v) !== show(x.v)}<p class="set-live" data-live-k={it.key}><span class="lv-dot" aria-hidden="true"></span><span>live <b>{show(lv.v)}</b></span><span class="more" title={lv.tip}>read from the installation</span><span class="set-drift"><span class="g g-warn" aria-hidden="true">▲</span> drift: declared {show(x.v)}, live {show(lv.v)}</span>{#if !viewer}<span class="set-fix"><button type="button" class="btn sm" onclick={() => fixDrift()}>Fix: re-apply {show(x.v)}</button><button type="button" class="btn sm" onclick={() => f && setRaw(f, lv.v)}>Adopt live</button></span>{/if}</p>{/if}</div></div>
 {/snippet}
 

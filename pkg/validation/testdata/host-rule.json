@@ -1,0 +1,19 @@
+{
+  "_": "The one host rule (cold test r15 B1), read by pkg/validation HostAllowedFor and the dashboard's hostError: both must agree on every case.",
+  "domains": ["apps.example.io", "shop.example.com"],
+  "cases": [
+    {"host": "postgresql", "issuer": "internal-ca", "ok": true},
+    {"host": "postgresql.payments.svc", "issuer": "internal-ca", "ok": true},
+    {"host": "postgresql.payments.svc.cluster.local", "issuer": "private-issuer", "ok": true},
+    {"host": "postgresql.payments-webhooks.apps.example.io", "issuer": "internal-ca", "ok": true},
+    {"host": "postgresql", "issuer": "public-ca", "ok": false},
+    {"host": "postgresql", "issuer": "", "ok": false},
+    {"host": "postgresql.payments.svc", "issuer": "letsencrypt", "ok": false},
+    {"host": "api.shop.example.com", "issuer": "public-ca", "ok": true},
+    {"host": "Api.Shop.Example.com.", "issuer": "public-ca", "ok": true},
+    {"host": "evil.example.com", "issuer": "public-ca", "ok": false},
+    {"host": "evil.example.com", "issuer": "internal-ca", "ok": false},
+    {"host": "*.apps.example.io", "issuer": "internal-ca", "ok": false},
+    {"host": "*", "issuer": "internal-ca", "ok": false}
+  ]
+}

@@ -259,8 +259,9 @@ spec:
                     minimum: 0
                     type: integer
                   restore:
-                    description: Restore is what a restore operation brings back and
-                      where.
+                    description: |-
+                      Restore is what a restore operation brings back and where; on a
+                      backup, only the configuration it backs up.
                     properties:
                       configuration:
                         description: |-
@@ -466,6 +467,7 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
                 - delivery.pacto.trianalab.io/restore
+                - delivery.pacto.trianalab.io/backup
                 - delivery.pacto.trianalab.io/delete-data
                 - delivery.pacto.trianalab.io/adopt
                 - delivery.pacto.trianalab.io/release
@@ -998,6 +1000,7 @@ spec:
                               - replace
                               - delete
                               - restore
+                              - backup
                               - delete-data
                               type: string
                             adapter:
@@ -1036,12 +1039,13 @@ spec:
                                     description: |-
                                       ConnectionKey is one key the workload reads, named as the offering's
                                       outputs.keys names it, the key of the Secret it is read from and the
-                                      environment variable it lands in.
+                                      environment variable it lands in: as the configuration's env names it,
+                                      else EnvName.
                                     properties:
                                       env:
                                         description: |-
-                                          Env is the environment variable the key lands in: EnvName of the
-                                          configuration and Name. Optional only so an Operation recorded before
+                                          Env is the environment variable the key lands in: the configuration's
+                                          env for Name, else EnvName of the configuration and Name. Optional only so an Operation recorded before
                                           it was named still validates.
                                         type: string
                                       key:
@@ -2168,8 +2172,9 @@ spec:
                     minimum: 0
                     type: integer
                   restore:
-                    description: Restore is what a restore operation brings back and
-                      where.
+                    description: |-
+                      Restore is what a restore operation brings back and where; on a
+                      backup, only the configuration it backs up.
                     properties:
                       configuration:
                         description: |-
@@ -2375,6 +2380,7 @@ spec:
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
                 - delivery.pacto.trianalab.io/restore
+                - delivery.pacto.trianalab.io/backup
                 - delivery.pacto.trianalab.io/delete-data
                 - delivery.pacto.trianalab.io/adopt
                 - delivery.pacto.trianalab.io/release
@@ -2907,6 +2913,7 @@ spec:
                               - replace
                               - delete
                               - restore
+                              - backup
                               - delete-data
                               type: string
                             adapter:
@@ -2945,12 +2952,13 @@ spec:
                                     description: |-
                                       ConnectionKey is one key the workload reads, named as the offering's
                                       outputs.keys names it, the key of the Secret it is read from and the
-                                      environment variable it lands in.
+                                      environment variable it lands in: as the configuration's env names it,
+                                      else EnvName.
                                     properties:
                                       env:
                                         description: |-
-                                          Env is the environment variable the key lands in: EnvName of the
-                                          configuration and Name. Optional only so an Operation recorded before
+                                          Env is the environment variable the key lands in: the configuration's
+                                          env for Name, else EnvName of the configuration and Name. Optional only so an Operation recorded before
                                           it was named still validates.
                                         type: string
                                       key:

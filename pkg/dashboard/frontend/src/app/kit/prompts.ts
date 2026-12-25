@@ -10,6 +10,7 @@ import { showParam, scope, SCOPE } from './scope.ts';
 import type { AgentTool, PromptSpec } from '../ui.svelte.ts';
 import type { Check } from '../data/verdict.ts';
 import type { Delta } from '../data/changeFlow.ts';
+import type { Prereq } from '../data/prereq.ts';
 
 export type Svc = { name: string; team?: string; version?: string; consumers?: number; repo?: string };
 export type Payoff = { text: string; origin?: string; score: number };
@@ -28,8 +29,9 @@ export type Decision = { title: string; ev: string; why: string; act?: string; o
 // What the server says an action will do, before you confirm it.
 // refused: the server's plan predicts a refusal, in words; the confirm button is disabled and the refusal shows instead
 // checks: the release checks the action rests on (kit/Checklist), the same list the page it was opened from draws.
-// deltas: what the change sets, before and after (an agent's draft), drawn first.
-export type ActionPlan = { title: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][]; refused?: string; checks?: Check[]; deltas?: Delta[] };
+// deltas: what the change sets, before and after (an agent's draft), drawn first; code: the YAML behind it, behind Code.
+// go: the confirm button's word when the title is a question ('Withdraw this restore request?' confirms with Withdraw)
+export type ActionPlan = { title: string; go?: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][]; refused?: string; checks?: Check[]; deltas?: Delta[]; code?: string; warns?: { text: string; href: string }[]; prereqs?: Prereq[] };
 export type Readiness = { score: number; minScore: number; expires: string; expired?: boolean };
 export type Env = { name: string; lifetime: string; expires?: string; expired?: boolean; owner: { team?: string; dri?: string } };
 
@@ -144,7 +146,10 @@ export function btnSpec(b: HTMLElement, o: { act?: (id: string) => Spec | null }
   const label = (b.textContent || '').trim().replace(/\s+/g, ' '); if (b.dataset.act) { const s = o.act?.(b.dataset.act); if (s) return s; }
   const seg = pathOf().split('/').filter(Boolean).map(decodeURIComponent); const r = routeEntity();
   const host = b.closest('.dcard, .banner, .empty, .drawer, .fold, figure, .card, section, li') || b.parentElement;
-  const ctxT = (host?.textContent || '').replace(/\s+/g, ' ').replace(label, '').trim().slice(0, 240);
+  // cold test 11 C18: the evidence is data the page put on the button (data-ev, data-codes, its title), never the text
+  // scraped around it (a breadcrumb, buttons and a headline ran together into one line)
+  const ev = [b.dataset.ev || b.title].filter((x): x is string => !!x), codes = (b.dataset.codes ?? '').split(',').filter(Boolean);
+  const ctxT = ev.join(' ');
   // on a list page a card's button names the card's item, never the page (catalog-38)
   const card = host?.matches('.dcard') ? (host.querySelector('h3')?.textContent || '').trim().split(/\s+/)[0] : '';
   const name = r ? r.n : seg[1] || card || (document.querySelector('#app h1')?.textContent || '').trim(); const kind = r ? KIND[r.k] || r.k : seg[0] === 'golden-paths' ? 'golden path' : seg[0] === 'interfaces' ? 'interface' : seg[0] === 'adapters' ? 'adapter' : seg[0] === 'repositories' ? 'repository' : seg[0] || 'page';
@@ -160,14 +165,14 @@ export function btnSpec(b: HTMLElement, o: { act?: (id: string) => Spec | null }
   else if (/golden path/i.test(label) && /Accept|accept/.test(label)) { decide(); const g = (host?.querySelector('h3')?.textContent || name).trim().split(' ')[0]; cmd = `pacto block plan golden-path/${g} --start inferred`; mcp = 'pacto_block_plan {start: {inferred}}, then pacto_block_publish'; goal = `Prepare the decision: accept ${g} as a golden path`; }
   else if (/Create service/.test(label)) { fix(); const [g, gv] = (seg[0] === 'golden-paths' ? seg[1] : (host?.querySelector('h3')?.textContent || '').trim()).split(' '); cmd = `pacto init --from <oci reference of ${g}${gv ? ' ' + gv : ''}> <new-service>`; mcp = 'pacto_block_plan {kind: golden-path, start: {golden_path}}'; goal = `Create a new service from the golden path ${g}`; }
   else if (/Create infrastructure|^(Set parameters|Plan|Check impact|Apply|See evidence|Use in a service)$/.test(label)) { fix(); const off = seg[1] || '<offering>'; cmd = `pacto block plan service/<service> --environment-values <environment>=${off}.yaml`; mcp = 'pacto_block_plan {kind: service, edit}, then pacto_block_publish'; goal = `Request the offering ${off} for a service, plan first`; }
-  else if (/Review and accept|Accept/.test(label) && (seg[0] === 'offerings' || /offering/i.test(ctxT))) { decide(); cmd = `pacto block plan offering/${name} --start inferred`; mcp = 'pacto_block_plan {start: {inferred}}, then pacto_block_publish'; goal = `Review the inferred offering ${name} and draft its acceptance`; }
+  else if (/Review and accept|Accept/.test(label) && (seg[0] === 'offerings' || /offering/i.test(host?.textContent ?? ''))) { decide(); cmd = `pacto block plan offering/${name} --start inferred`; mcp = 'pacto_block_plan {start: {inferred}}, then pacto_block_publish'; goal = `Review the inferred offering ${name} and draft its acceptance`; }
   else if (/Claim|Take ownership/.test(label)) { fix(); cmd = `pacto block plan service/${name} --start external`; mcp = 'pacto_block_plan {kind: service, start: {external}}, then pacto_block_publish'; goal = `Claim the external system ${name} for ${myTeam()}`; }
   else if (/Declare/.test(label)) { fix(); cmd = `pacto block plan service/${name} --start workload`; mcp = 'pacto_block_plan {start: {workload}}, then pacto_check'; goal = `Declare ${name} 0.1.0 from what Pacto observed`; }
   else if (/^Connect a data source/.test(label)) { fix(); cmd = 'pacto fleet status'; mcp = 'pacto_fleet_status'; goal = 'Connect a data source so Pacto reads what runs'; steps = ['Read which sources answer now and what each one covers with pacto_fleet_status.', 'Pick the tool the platform already runs (Flux, Argo CD, Backstage, a cluster) and add it to the installation as the Connect panel shows.', 'Verify with pacto_fleet_status: the new source answers with an asOf time.']; }
   else if (/badges on/i.test(label)) { fix(); cmd = `pacto fleet get repository:${seg.slice(1).join('/')}`; goal = `Enable the Pacto badges in the README of ${seg.slice(1).join('/')}`; steps = ['Copy the badge Markdown shown on the repository page into README.md.', 'Open a pull request; badges read the same answers as the dashboard and unknown is never green.']; }
   else if (/Confirm placement|Confirm/.test(label)) { decide(); cmd = 'pacto delivery inbox'; mcp = 'pacto_delivery_inbox, then pacto_delivery_operation_propose'; goal = `Prepare the decision: ${label.toLowerCase()} for ${name}`; }
   if (!tpl) return null;
-  return { person, personAct: label, kind, name, goal, ev: [ctxT], codes: apCodes(ctxT), cmd, mcp, steps: steps || (person ? ['Gather the evidence and check it is current.', 'Run the plan and the impact.', `Draft the reason for ${actor()}, who takes the action.`] : ['Run the next command as a draft or plan first and read what it would change.', 'Verify with pacto_check or the matching read.', 'Stop and ask a person before any signing or approval.']) };
+  return { person, personAct: label, kind, name, goal, ev: ev.length ? ev : [`Read it through MCP first: ${cmd}`], codes: codes.length ? codes : apCodes(ctxT), cmd, mcp, steps: steps || (person ? ['Gather the evidence and check it is current.', 'Run the plan and the impact.', `Draft the reason for ${actor()}, who takes the action.`] : ['Run the next command as a draft or plan first and read what it would change.', 'Verify with pacto_check or the matching read.', 'Stop and ask a person before any signing or approval.']) };
 }
 
 export function emptySpec(el: { textContent: string | null }): Spec | null {
@@ -221,3 +226,12 @@ export const agentTools: Record<string, AgentTool[]> = {
   settings: [['pacto_block_get', 'every installation setting, its value, provenance and drift (detail live)', 'read-only'], ['pacto_block_plan', 'a settings change as a diff with its impact (kind settings)', 'authoring'], ['pacto_block_publish', 'publish the signed settings declaration; sensitive settings wait for a person', 'authoring']],
 };
 export const agtFor = (seg: string[]) => agentTools[({ '': 'overview', 'golden-paths': 'offerings', interfaces: 'offerings', adapters: 'offerings', stages: 'delivery', clusters: 'sources', externals: 'services', repositories: 'services', targets: 'services', domains: 'owners', teams: 'owners', people: 'owners' } as Record<string, string>)[seg[0] || ''] || seg[0]] || agentTools.overview || [];
+// cold test 8 C2: the line a person ticks to accept a gate Pacto cannot tell or that fails, which never reads as if the
+// threshold were known to hold: "Unknown: Pacto can't tell whether at least 25% of the error budget remains. Tick to accept the risk."
+export function acceptLine(c: Check): string {
+  // a measured gate says its value against its threshold, the record's one wording (cold test 9 B1)
+  if (c.said) return `${c.tri === 'Problem' ? 'Problem' : 'Unknown'}: ${c.said}. Tick to accept the risk.`;
+  const why = c.why?.replace(/\.$/, '');
+  const said = c.tri === 'Problem' ? `Problem: ${why ?? 'the check failed'}` : why ? `Unknown: Pacto can't tell whether ${why}` : "Unknown: Pacto can't tell, and the check gave no reason";
+  return `${said}. Tick to accept the risk.`;
+}

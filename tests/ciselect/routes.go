@@ -22,6 +22,7 @@ var routeViews = map[string][]string{
 	"":                    {"home"},
 	"changes":             {"changes"},
 	"services/*/changes":  {"changes"},
+	"services/*/data":     {"entity"},
 	"externals/*/changes": {"changes"},
 	"build":               {"arrives"},
 	"settings":            {"arrives"},

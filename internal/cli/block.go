@@ -32,7 +32,10 @@ func newBlockCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 one kernel: pacto block lists and reads published blocks, checks a block's
 document, plans a change from a start or an edit, publishes the plan a person
 reviewed and runs a block's conformance suite. pacto validate and pacto init
---from call the same kernel.`,
+--from call the same kernel.
+
+What you can build:
+` + block.TaskIndexCLI(),
 	}
 	cmd.AddCommand(newBlockListCommand(svc, v, d), newBlockGetCommand(svc, v, d), newBlockCheckCommand(svc, v),
 		newBlockPlanCommand(svc, v, d), newBlockPublishCommand(svc, v, d), newBlockPreviewCommand(svc, v, d), newBlockTestCommand(svc, v, d), newBlockDraftsCommand(v, d), newBlockStarterCommand(svc, v, d))
@@ -83,6 +86,7 @@ func newBlockListCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 		Use:   "list",
 		Short: "List the blocks a registry's organization index or the installation's catalogs hold, one page at a time",
 		Long: `Lists the blocks a registry's organization index holds, one page at a time.
+` + wrapHelp(block.ListPaging) + `
 --source catalogs lists instead the offerings and golden paths of every
 catalog the installation reads (blocks.catalogs), each catalog read only once
 its signature verifies, and each entry with its publisher and whether
@@ -155,6 +159,13 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 			}
 			if page.Partial != "" {
 				_, _ = fmt.Fprintf(w, "partial: %s\n", page.Partial)
+			}
+			switch {
+			case len(views) == 0 && page.Next != "":
+				// A page reads a bounded number of entries, matching or not (cold test r13 M18).
+				_, _ = fmt.Fprintln(w, "no block matched on this page; the index holds more entries, which the next page reads")
+			case len(views) == 0:
+				_, _ = fmt.Fprintln(w, "no block matches")
 			}
 			if page.Next != "" {
 				_, _ = fmt.Fprintf(w, "next page: --cursor %s\n", page.Next)
@@ -257,9 +268,9 @@ func (g *blockGetFlags) readDetail(cmd *cobra.Command, v *viper.Viper, svc *app.
 			return true, err
 		}
 		return true, printBlockSchema(cmd, v, g.output, page, "--cursor ")
-	case g.detail != blockDetailBlock:
+	case !slices.Contains([]string{blockDetailBlock, blockDetailInput}, g.detail):
 		return true, refusal.New(refusal.ArgumentInvalid, "--detail", "no detail "+g.detail+": use "+strings.Join([]string{blockDetailBlock, blockDetailSchema,
-			blockDetailInstall, blockDetailConsumers}, ", ")+" or "+blockDetailHistory)
+			blockDetailInput, blockDetailInstall, blockDetailConsumers}, ", ")+" or "+blockDetailHistory)
 	case g.field != "" || g.cursor != "" || g.limit != 0:
 		return true, refusal.New(refusal.ArgumentInvalid, "--path", "--path, --cursor and --limit page --detail "+blockDetailSchema+", "+blockDetailConsumers+" and "+blockDetailHistory)
 	}
@@ -302,7 +313,7 @@ kind's own document, with no registry.`,
 				return err
 			}
 			k := d.blockKernel(svc)
-			r, err := blockRefArg(cmd.Context(), k, registry, args[0])
+			r, err := k.RefOf(cmd.Context(), registry, args[0])
 			if err != nil {
 				return err
 			}
@@ -312,6 +323,10 @@ kind's own document, with no registry.`,
 			}
 			if provider != "" {
 				return printSetup(cmd, v, g.output, b, provider)
+			}
+			if g.detail == blockDetailInput { // the JSON Schema pacto_block_get detail input_schema answers
+				_, err := fmt.Fprintln(cmd.OutOrStdout(), string(block.InputSchema(b)))
+				return err
 			}
 			view := viewOf(b)
 			view.Setup = idx.Providers
@@ -327,7 +342,7 @@ kind's own document, with no registry.`,
 	}
 	f := cmd.Flags()
 	f.StringVarP(&g.output, "output", "o", "text", "output: text or json; with --detail schema or install also yaml")
-	f.StringVar(&g.detail, "detail", blockDetailBlock, "what to read: "+blockDetailBlock+" (the block), "+blockDetailSchema+" (its fields, explained), "+
+	f.StringVar(&g.detail, "detail", blockDetailBlock, "what to read: "+blockDetailBlock+" (the block), "+blockDetailSchema+" (its fields, explained), "+blockDetailInput+" (the JSON Schema of the values a consumer sends), "+
 		blockDetailInstall+" (for a producer, what installing it takes per member), "+blockDetailConsumers+" (who uses any revision of it) or "+
 		blockDetailHistory+" (its published versions)")
 	f.StringVar(&g.cluster, "cluster", "", "with --detail install, the one member to read")
@@ -343,6 +358,7 @@ kind's own document, with no registry.`,
 const (
 	blockDetailBlock     = "block"
 	blockDetailSchema    = "schema"
+	blockDetailInput     = "input_schema"
 	blockDetailInstall   = "install"
 	blockDetailConsumers = "consumers"
 	blockDetailHistory   = "history"
@@ -445,35 +461,6 @@ func printBlockSchema(cmd *cobra.Command, v *viper.Viper, output string, page bl
 		_, _ = fmt.Fprintf(w, "next page: %s%s\n", next, page.Next)
 	}
 	return nil
-}
-
-// blockRefArg is the block arg names: a pinned reference as given, or
-// kind/name looked up page by page in the registry's organization index.
-func blockRefArg(ctx context.Context, k *block.Kernel, registry, arg string) (block.Ref, error) {
-	kind, name, ok := strings.Cut(arg, "/")
-	if !ok || !slices.ContainsFunc(block.Kinds(), func(s block.KindSpec) bool { return string(s.Kind) == kind }) {
-		return block.ParseRef(arg), nil
-	}
-	q := block.ListQuery{Kind: block.Kind(kind), Registry: registry}
-	for {
-		page, err := k.List(ctx, q)
-		if err != nil {
-			return block.Ref{}, err
-		}
-		for _, b := range page.Blocks {
-			if b.Name == name {
-				return b.Ref, nil
-			}
-		}
-		if page.Next == "" {
-			msg := "no " + kind + " named " + name + " is in the organization index of " + cmp.Or(registry, "the configured registry")
-			if page.Partial != "" {
-				msg += " (read in part: " + page.Partial + ")"
-			}
-			return block.Ref{}, refusal.New(refusal.NotFound, arg, msg)
-		}
-		q.Cursor = page.Next
-	}
 }
 
 // printSetup prints b's setup steps for provider: the steps as the bundle
@@ -683,7 +670,7 @@ expires.`,
 	a.register(cmd.Flags())
 	f := cmd.Flags()
 	f.Lookup("output").Usage = "output: text or json"
-	f.StringVar(&planFile, "plan", "", "the plan pacto block plan -o json printed, to test its draft")
+	f.StringVar(&planFile, "plan", "", planFileUsage+", to test its draft")
 	f.StringVar(&a.req.IntentDigest, "intent", "", "the intent digest of the plan you reviewed, to test its draft: a plan that moved is refused")
 	f.BoolVar(&opts.Sandbox, "sandbox", false, "also start a test instance of the offering that expires on its own, on the Stage --stage names")
 	f.StringVar(&stage, "stage", "", "with --sandbox, the Stage <namespace>/<name> the test instance runs on; never a production one")

@@ -38,6 +38,7 @@ spec:
             {{- $installer := "pacto-composition-installer" }}
             {{- $auth := printf "%s-valkey-auth" $name }}
             {{- $key := "password" }}
+            {{- $tls := dig "extensions" "valkey" "tls" "certificate" "" $spec }}
             {{- /* Valkey 9.1.3, the appVersion of chart 1.0.0. */}}
             {{- $image := "docker.io/valkey/valkey:9.1.3@sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7" }}
             {{- $repo := regexFind "^[^:]+" $image }}
@@ -138,6 +139,15 @@ spec:
                   {{- if $spec.persistence }}
                   size: {{ printf "%dMi" (mul (int $spec.memoryMiB) 2) | quote }}
                   {{- end }}
+                {{- with $tls }}
+                # The key pair the certificate configuration of that name writes.
+                tls:
+                  enabled: true
+                  existingSecret: {{ . }}-tls
+                  serverPublicKey: tls.crt
+                  serverKey: tls.key
+                  caPublicKey: ca.crt
+                {{- end }}
                 networkPolicy:
                   enabled: true
                   allowExternal: false

@@ -220,6 +220,9 @@ export function render(ctx: CanvasRenderingContext2D, s: Scene): RenderResult {
   };
   const shown = a1 > 0.5 ? s.nodes.filter((p) => p.vis && inView(p.x, p.y)) : [];
   const rpx = dotRadius(k);
+  // A group's caption claims its room before cards, dots and names (r4 M15): a domain is never left unnamed
+  const order = s.groups.filter((gr) => inView(gr.x, gr.y, gr.r)).sort((a, b) => b.services - a.services);
+  if (a1 > 0) for (const gr of order) groupCaption(ctx, s, gr, a1, occ, halo);
   // Cards first: each needs room around its own service only.
   const carded = new Set<PlacedNode>();
   if (a3 > 0 && shown.length) {
@@ -245,10 +248,8 @@ export function render(ctx: CanvasRenderingContext2D, s: Scene): RenderResult {
       if (labelNode(ctx, s, p, a2, rpx, occ, halo)) n++;
     }
   }
-  const order = s.groups.filter((gr) => inView(gr.x, gr.y, gr.r)).sort((a, b) => b.services - a.services);
   for (const gr of order) {
     if (a1 < 1) groupLabel(ctx, s, gr, 1 - a1, occ, halo, s.groups.length > 40);
-    if (a1 > 0) groupCaption(ctx, s, gr, a1, occ, halo);
     if (a1 > 0.5) subLabels(ctx, s, gr, a1, occ, halo);
   }
   ctx.globalAlpha = 1;
@@ -727,6 +728,9 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
   if (R > 14 && occ.tryAdd([sx - sw / 2 - 3, sy - cs * 0.7, sx + sw / 2 + 3, sy + cs * 0.7])) halo(short, sx, sy, cs, cf, P.text2, al, 'center');
 }
 
+/** cold test 13 C10: a group caption says what its count counts ('payments · 30 services'); the external group's name says it. */
+export const captionText = (gr: Pick<MapGroup, 'label' | 'kind'>, n: number) => `${gr.label} · ${formatCount(n)}${gr.kind === 'external' ? '' : n === 1 ? ' service' : ' services'}`;
+
 /** At the Services level a group keeps a caption over its rim: name, count and attention. */
 function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1: number, occ: Occupancy, halo: Halo) {
   const P = s.palette;
@@ -735,12 +739,13 @@ function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1:
   const tf = `600 ${MIN_FONT}px ${P.display}`, ef = `600 ${MIN_FONT}px ${P.sans}`;
   const err = gr.attention.errors, warn = gr.attention.warnings;
   const errTxt = err ? `${SEVERITY_GLYPH.error} ${compact(err)}` : '', warnTxt = warn ? `${SEVERITY_GLYPH.warning} ${compact(warn)}` : '';
-  const txt = `${gr.label} · ${formatCount(groupCount(gr, s.lens))}`;
+  const txt = captionText(gr, groupCount(gr, s.lens));
   const w = textW(ctx, txt, tf);
   const we = (errTxt ? textW(ctx, errTxt, ef) + 10 : 0) + (warnTxt ? textW(ctx, warnTxt, ef) + 10 : 0);
-  const y = sy - R - 12;
-  const box: Rect = [sx - (w + we) / 2 - 3, y - 10, sx + (w + we) / 2 + 3, y + 10];
-  if (onDisc(s, box, gr) || !occ.tryAdd(box)) return;
+  // over its rim, else (the HUD or a neighbour holds that room) under it
+  const at = (y: number): Rect => [sx - (w + we) / 2 - 3, y - 10, sx + (w + we) / 2 + 3, y + 10];
+  const y = [sy - R - 12, sy + R + 12].find((v) => !onDisc(s, at(v), gr) && occ.tryAdd(at(v)));
+  if (y === undefined) return;
   let x = sx - (w + we) / 2;
   halo(txt, x, y, MIN_FONT, tf, P.text2, a1, 'left');
   x += w + 10;

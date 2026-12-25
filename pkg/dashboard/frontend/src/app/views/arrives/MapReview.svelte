@@ -6,14 +6,15 @@
   // A person without the platform right asks for the draft instead: each change it plans is kept as a pending draft in the
   // platform team's Review (POST /api/block/drafts/ask), as the owner line asks elsewhere. An agent reads that agents propose.
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
+  import { plainRefusal, labelOf } from '../../kit/SchemaForm.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../../data/errors.ts';
-  import { api } from '../../../lib/api.ts';
+  import { api, type BlockChangeBody } from '../../../lib/api.ts';
   import { plural } from '../../kit/kit.ts';
   import { UNSAVED } from '../../kit/vocab.ts';
   import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
   import OwnerLine from '../../kit/OwnerLine.svelte';
-  import { edLoad, edSave, edFrom, edGraph, edDiff, edErrors, edPlacements, edCode, mapYaml, ladderChange, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
+  import { edLoad, edSave, edFrom, edGraph, edDiff, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
   import type { ClusterLabels } from '../../data/api/delivery.ts';
 
   // code: the platform map as typed in Advanced > Code, which replaces the form's document until the next form edit
@@ -24,7 +25,6 @@
   const d = $derived(draft ?? own);
   const G = $derived(map && d ? edGraph(map, d) : null);
   const diff = $derived(map && d ? edDiff(map, d) : []);
-  const errs = $derived(map && d ? edErrors(d, map) : []);
 
   let clusters = $state<string[]>([]);
   let labels = $state<ClusterLabels>(null);
@@ -39,11 +39,8 @@
     places: [...new Set([slugName(r.name), ...r.envs.map((t) => slugName(`${r.name}-${t.name}`))])] })) : []);
   const gone = $derived(goneEnvs.flatMap((x) => x.places));
   const change = () => {
-    if (!G || !d) throw { code: 'NotFound', message: 'Pacto could not read the platform map.' };
-    if (errs.length) throw { code: errs[0][0], message: errs[0][1] };
-    const c = ladderChange(G, d, code ?? mapYaml(G, d)); if ('code' in c) throw c;
-    const pol = Object.entries(d.pol ?? {}).map(([name, values]) => ({ kind: 'policy', name, values }));
-    return [...pol, c, ...edPlacements(d, (s) => selMatch(s, clusters, labels))];
+    if (!map || !G || !d) throw { code: 'NotFound', message: 'Pacto could not read the platform map.' };
+    return mapChanges(map, G, d, (s) => selMatch(s, clusters, labels), code ?? mapYaml(G, d)) as BlockChangeBody[];
   };
   const flow = createBlockFlow(change, { named: true });
   let unErr = $state<Refusal | null>(null);
@@ -58,6 +55,7 @@
         const r = pl.refusals?.[0];
         if (r?.code === 'NotFound') continue;
         if (r) throw { code: r.code, message: `placement ${p}: ${r.message}` };
+        // part of the Review and publish that just asked for the fresh sign-in (blockFlow), so it asks nothing again
         await api.blockPublish({ ...c, intentDigest: pl.intentDigest ?? '' });
       }
     } catch (e) { unErr = refusalOf(e); }
@@ -75,8 +73,8 @@
   <div class="bk-bar" role="region" aria-label={UNSAVED} data-bk-bar={sentences.length}>
     {#snippet edit()}<p class="bk-n"><b>{plural(sentences.length, 'unsaved change')}</b> <button type="button" class="btn sm" data-bk-discard="1" onclick={discard}>Discard</button></p>{/snippet}
     {#if canChange(PLATFORM)}<ChangeFlow {flow} kind="ladder" name="platform-map" home="#/build/path" {sentences} drawer {edit} />
-    {:else}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: plural(sentences.length, 'unsaved change'), change }]} primary onasked={asked} /></p>{/if}
+    {:else}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: `Publish ${plural(sentences.length, 'unsaved change')}`, change }]} primary onasked={asked} /></p>{/if}
     {#if said && sentences.length}<p class="more" role="status">{said}</p>{/if}
-    {#if unErr}<p class="callout err" role="alert"><b class="mono">{unErr.code}</b> {unErr.message}</p>{/if}
+    {#if unErr}<p class="callout err" role="alert" data-code={unErr.code}>{plainRefusal({ code: unErr.code, path: '', message: unErr.message }, labelOf)}</p>{/if}
   </div>
 {/if}

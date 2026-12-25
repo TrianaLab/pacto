@@ -2,7 +2,7 @@
 // the same fact read in two places, counts that must add up, orders that must hold and flows walked to their end. Each
 // check names the DEFECTS.md row of the audit finding it catches; titled per use case so gate.mjs counts them.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, api, known, act } from './lib';
+import { test, expect, open, view, api, known, act, signInAgain } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const text = (page: Page) => view(page).innerText();
@@ -82,7 +82,7 @@ test.describe('UC-FEED', () => {
       const d = dialog(page);
       await expect(d).toBeVisible();
       const t = await d.innerText();
-      const miss = ['Impact', 'Readiness', 'Waiting for'].filter((s) => !t.includes(s));
+      const miss = ['Consumers', 'Readiness', 'Waiting for'].filter((s) => !t.includes(s));
       if (miss.length) bad.push(`${k} lacks ${miss.join(', ')}`);
       if (/As far as it goes/.test(t)) bad.push(`${k} waits yet says "As far as it goes"`);
     }
@@ -160,6 +160,8 @@ test.describe('UC-CONTRACT', () => {
   });
   test('[UC-CONTRACT] happy: each infrastructure claim is pinned by digest (contracts-30)', async ({ page }) => {
     await open(page, '#/services/payments-reconciler');
+    // cold test 13 B6: Uses lists once the one read that sorts the blocks answered, and says it is reading until then
+    await expect(view(page).locator('[data-svc-uses-reading]')).toHaveCount(0, { timeout: 30_000 });
     await unfold(page);
     const t = await view(page).locator('#svc-infra').innerText();
     const claims = await view(page).locator('#svc-infra li[data-claim]').count();
@@ -259,8 +261,7 @@ test.describe('UC-BUILD-WRITE', () => {
     await d.locator('[data-declf="owner"]').fill('payments');
     await d.locator('[data-declare-plan]').click();
     await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
-    const s = page.locator('#pacto-signin');
-    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
+    await signInAgain(page);
     await expect(page.getByRole('dialog').locator('[data-declare-done]'), 'written by digest').toContainText(/Published \S+@sha256:[0-9a-f]{12}/, { timeout: 10_000 });
   });
 });

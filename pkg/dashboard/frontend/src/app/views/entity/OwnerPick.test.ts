@@ -1,0 +1,40 @@
+// U04 (unified audit round 1): every owner field picks from the teams Pacto knows and warns when the pick takes away the
+// person's own right to change it, through the one rule (kit ownerChoices, ownerLossWords).
+import { it, expect, afterEach, vi } from 'vitest';
+import '../../data/freshSignIn.ts';
+import { mount, unmount, flushSync, tick } from 'svelte';
+import Frame from '../../Frame.svelte';
+import OwnerEdit from './OwnerEdit.svelte';
+import { ui } from '../../ui.svelte.ts';
+import { api } from '../../../lib/api.ts';
+import { ownerChoices, ownerLossWords } from '../../kit/kit.ts';
+import { serviceSchema } from '../arrives/canvas.ts';
+
+const apps: ReturnType<typeof mount>[] = [];
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks(); });
+const settle = async () => { await new Promise((ok) => setTimeout(ok)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+
+it('the rule: known teams only, and a pick that leaves the person without the right says so', () => {
+  expect(ownerChoices(['b', 'a'], 'c')).toEqual(['a', 'b', 'c']);
+  expect(ownerChoices(null)).toBeNull();
+  const mine = (t: string) => t === 'payments';
+  expect(ownerLossWords('pay', 'payments', 'billing', mine)).toBe('Handing pay to billing takes away your right to change it: once it is published, only people of billing change it, and you can only propose changes to them.');
+  expect(ownerLossWords('pay', 'payments', 'payments', mine)).toBe('');
+  expect(ownerLossWords('pay', '', 'billing', mine), 'a new service handed away').not.toBe('');
+  expect(ownerLossWords('pay', 'billing', 'platform', mine), 'nothing of mine to lose').toBe('');
+  // the builder's service form reads the same choices: an unknown team cannot be picked
+  expect(serviceSchema(false, true, ['payments', 'billing']).properties!.owner.enum).toEqual(['payments', 'billing']);
+  expect(serviceSchema(false).properties!.owner.pattern).toBeTruthy();
+});
+
+it('Change owner offers the known teams, never free text, and warns before the plan', async () => {
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: ['payments', 'platform', 'billing'].map((label) => ({ label, services: 1 })) } as never);
+  const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(OwnerEdit, { target: g, props: { name: 'pay', team: 'payments' } }));
+  flushSync(); await settle();
+  g.querySelector<HTMLButtonElement>('[data-owedit]')!.click(); await settle();
+  const sel = document.querySelector<HTMLSelectElement>('[role=dialog] select[data-owf="team"]')!;
+  expect([...sel.options].map((o) => o.value)).toEqual(['billing', 'payments', 'platform']);
+  expect(sel.value).toBe('payments');
+});

@@ -31,6 +31,20 @@ func TestNew_VerboseAllowsInfo(t *testing.T) {
 	}
 }
 
+// TestNewText: a text command's audit record is always on and one text
+// line, never JSON; New keeps JSON (cold test r16 M18).
+func TestNewText(t *testing.T) {
+	var text, js bytes.Buffer
+	Audit(WithLogger(context.Background(), NewText(&text, false)), "declaration written", slog.String("changeSet", "cs-1"))
+	Audit(WithLogger(context.Background(), New(&js, false)), "declaration written", slog.String("changeSet", "cs-1"))
+	if got := text.String(); strings.HasPrefix(got, "{") || !strings.Contains(got, `level=AUDIT msg="declaration written" changeSet=cs-1`) {
+		t.Errorf("text audit: %q", got)
+	}
+	if !strings.HasPrefix(js.String(), "{") || !strings.Contains(js.String(), `"level":"AUDIT"`) {
+		t.Errorf("json audit: %q", js.String())
+	}
+}
+
 func TestNew_Quiet(t *testing.T) {
 	var buf bytes.Buffer
 	lg := New(&buf, false)

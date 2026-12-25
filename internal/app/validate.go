@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -114,6 +115,7 @@ func (s *Service) Validate(ctx context.Context, opts ValidateOptions) (*Validate
 	layers, refs := validation.ValidateStagesOfferingValuesApartAt(ctx, bundle.Contract, rawYAML, bundle.FS, resolver, s.env().now())
 	stages = append(stages, withOfferingSchemaRules(withBlockChecks(ctx, layers, bundle.Contract, bundle.FS, refs), bundle.Contract, bundle.FS)...)
 	withUnpinnedOfferings(stages, bundle.Contract, refs, opts.Profile)
+	s.withRouteGateways(ctx, stages, bundle.Contract, rawYAML, refs)
 	stages = withExpiredEnvironments(stages, bundle.Contract, s.env().now())
 	stages = append(stages, s.guaranteeStage(ctx, ref, bundle.Contract))
 
@@ -256,6 +258,32 @@ func withUnpinnedOfferings(stages []validation.Stage, c *contract.Contract, refs
 		default:
 			st.Warnings = append(st.Warnings, contract.ValidationWarning{Path: r.Path, Code: string(r.Code), Message: msg})
 		}
+	}
+}
+
+// withRouteGateways adds to the configuration-refs stage every refusal the
+// plan's gateway check answers for c (block.Kernel.RouteRefusals), such as
+// a route through a gateway the registry does not hold: validate and plan
+// judge a route by the one rule. The registry is the one the route's
+// offering is published under, where its gateway services live. nil refs
+// (an earlier stage failed) add nothing.
+func (s *Service) withRouteGateways(ctx context.Context, stages []validation.Stage, c *contract.Contract, raw []byte, refs validation.ConfigRefs) {
+	if refs == nil || s.BundleStore == nil {
+		return
+	}
+	registry := ""
+	for _, cfg := range c.Configurations {
+		if _, ok := cfg.Values[schemax.GatewayProperty].(string); ok && cfg.Ref != "" {
+			registry = path.Dir(block.ParseRef(contract.TrimOCIScheme(cfg.Ref)).Repo)
+			break
+		}
+	}
+	if registry == "" {
+		return
+	}
+	st := &stages[slices.IndexFunc(stages, func(s validation.Stage) bool { return s.Name == "configuration-refs" })]
+	for _, r := range s.BlockKernel().RouteRefusals(ctx, c.Service.Name, registry, raw) {
+		addError(st, contract.ValidationError{Path: r.Path, Code: string(r.Code), Message: r.Message + ". Next: " + cmp.Or(r.CLI, r.MCP)})
 	}
 }
 

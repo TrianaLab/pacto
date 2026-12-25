@@ -272,6 +272,7 @@ jobs:
       - offerings
       - services
     starters:
+      story: the starter catalog
       names:
         - http-route
         - certificate

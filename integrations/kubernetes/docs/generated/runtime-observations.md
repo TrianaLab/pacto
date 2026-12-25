@@ -113,6 +113,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `CONFIG_REF_VERSION_OUTSIDE_RANGE` | `InvalidReference` |
 | `CONFIG_VALUES_VALIDATION_FAILED` | `ConfigurationViolation` |
 | `ClassNotOffered` | `ConfigurationViolation` |
+| `ConnectionEnvInvalid` | `ConfigurationViolation` |
 | `DECLARATION_ACCEPTED_MISMATCH` | `InvalidFile` |
 | `DECLARATION_EXTERNAL_MISMATCH` | `InvalidFile` |
 | `DECLARATION_OFFERING_MISMATCH` | `InvalidFile` |
@@ -205,6 +206,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `SCHEMA_VIOLATION` | `SchemaViolation` |
 | `SERVICE_SUCCESSOR_INVALID` | `InvalidReference` |
 | `STATELESS_PERSISTENT_CONFLICT` | `StateMismatch` |
+| `StorageLocationNotAllowed` | `ConfigurationViolation` |
 | `TierNotTunable` | `ConfigurationViolation` |
 | `UIExposedWithoutLogin` | `ConfigurationViolation` |
 | `UNSUPPORTED_PACTO_VERSION` | `InvalidVersion` |

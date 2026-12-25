@@ -10,8 +10,9 @@
   import { withQ, pathOf, G, plural, compact, detailHref } from '../../kit/kit.ts';
   import { svcLink } from '../../kit/selection.ts';
   import { drillItems, drillNeighborhood, drillAttention, drillEntAttention, drillFindings, drillDomains, drillStages } from '../../data/api/home.ts';
+  import { findingKey } from '../../data/api/findings.ts';
   import DrillCause from './DrillCause.svelte';
-  import { causeOf, worstFirst } from './cause.ts';
+  import { causeOf, worstFirst, distinctFindings } from './cause.ts';
   import { nav, ui } from '../../ui.svelte.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import type { ProductAttentionList } from '../../../lib/api.ts';
@@ -40,7 +41,9 @@
   const asOf = $derived(ownL.value?.meta?.asOf ?? '');
   const partial = $derived(ownL.value?.meta?.completeness === 'partial' || !!ownL.value?.truncated);
   // the finding whose cause is open: ?df=, else the worst
-  const df = $derived(Math.max(0, +(p.get('df') || 0) || 0));
+  // a Why? that names its finding (?dk=, findingKey) opens that one until another is selected
+  const dk = $derived(p.get('dk') || '');
+  const df = $derived(p.get('df') != null || !dk ? Math.max(0, +(p.get('df') || 0) || 0) : Math.max(0, (M?.items ?? []).findIndex((it) => findingKey(it) === dk)));
   let full = $state(false);
   const FT: Record<string, string> = { error: 'err', warning: 'warn' };
   // an external system's callers come from its neighbourhood; a source has none to read
@@ -71,7 +74,7 @@
   const crumbOf = (id: string) => (id === 'svc' ? M?.svc ?? '' : LEVELS[id].crumb);
   const dpHref = (arr: string[]) => withQ(pathOf(), { dp: arr.join(','), df: '' });
   const dfHref = (i: number) => withQ(pathOf(), { df: String(i) });
-  const close = $derived(withQ(pathOf(), { drill: '', dp: '', df: '' }));
+  const close = $derived(withQ(pathOf(), { drill: '', dp: '', df: '', dk: '' }));
   const runtime = $derived(M?.dim === 'runtime' && finds.length > 0);
   const sel = $derived(M?.items.length ? M.items[runtime ? 0 : Math.min(df, M.items.length - 1)] : null);
   // a runtime drill's selected check is the cause the card explains
@@ -86,7 +89,7 @@
     // the checks story: Show impact is who calls it; the service level names its owner and the failing checks
     if (cur === 'reach') return { center: { ...center, sub: M.items[0]?.summary || center.sub }, rt: 'Reaches', left: [], right: (callers.length ? callers.slice(0, 7).map((c) => node(c, { label: 'calls it' })) : [{ label: nbErr ? 'callers unknown' : 'no caller', sub: nbErr ? 'Pacto could not read who calls it' : 'nothing Pacto sees calls it', tone: 'unknown' }] as FocusNode[]).concat(stErr ? [{ label: 'Stages unknown', sub: 'Pacto could not read its delivery', tone: 'unknown', edge: { label: 'unknown', style: 'dash' } }] : (stages ?? []).slice(0, 4).map((st) => ({ label: st.label, sub: st.sub, tone: 'none', href: st.href, edge: { label: 'delivers it' } }))) };
     const ownedBy: FocusNode = owner ? { label: owner, sub: 'team', tone: 'none', href: `#/teams/${encodeURIComponent(owner)}`, edge: { label: 'owns' } } : { label: 'Owner not declared', sub: 'its contract names no owner to ask', tone: 'unknown', edge: { label: 'unowned', style: 'dash' } };
-    return { center, lt: 'Owned by', rt: M.dim === 'runtime' ? 'Failing checks' : 'Failing', left: [ownedBy], right: runtime ? finds.map((f, i) => ({ label: f.message || f.code, sub: `${f.code} in ${f.env}`, tone: FT[f.severity] ?? 'warn', href: dfHref(i), mark: true, muted: i !== Math.min(df, finds.length - 1), edge: { label: f.path || f.severity, tone: FT[f.severity] ?? 'warn' } })) : M.items.map((it, i) => ({ label: it.summary || it.label, sub: it.code || it.check, tone: sevOf(it), href: dfHref(i), mark: true, muted: M.items.length > 1 && i !== Math.min(df, M.items.length - 1), edge: { label: it.entity?.environment ? `in ${it.entity.environment}` : it.severity, tone: sevOf(it) } })) };
+    return { center, lt: 'Owned by', rt: M.dim === 'runtime' ? 'Failing checks' : 'Failing', left: [ownedBy], right: runtime ? finds.map((f, i) => ({ label: f.message || f.code, sub: `${f.code} in ${f.env}`, tone: FT[f.severity] ?? 'warn', href: dfHref(i), mark: true, muted: i !== Math.min(df, finds.length - 1), edge: { label: f.path || f.severity, tone: FT[f.severity] ?? 'warn' } })) : distinctFindings(M.items).map(({ it, i, n }) => { return { label: it.summary || it.label, sub: n > 1 ? `${n} resources` : it.code || it.check, tone: sevOf(it), href: dfHref(i), mark: true, muted: M.items.length > 1 && i !== Math.min(df, M.items.length - 1), edge: { label: it.entity?.environment ? `in ${it.entity.environment}` : it.severity, tone: sevOf(it) } }; }) }; // the same finding on two resources is one box (cold test 3, C9)
   });
   const hub = $derived(dp.includes('svc') ? dp.slice(0, dp.indexOf('svc') + 1) : ['fleet', 'svc']);
   const zin = $derived(cur === 'fleet' ? dp.concat('svc') : cur === 'svc' ? dp.concat('finding') : dp);

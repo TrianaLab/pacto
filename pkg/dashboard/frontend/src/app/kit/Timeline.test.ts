@@ -6,6 +6,7 @@ import { mount, unmount, flushSync, tick } from 'svelte';
 import Timeline from './Timeline.svelte';
 import TimelineFilters from './TimelineFilters.svelte';
 import AuditSection from './AuditSection.svelte';
+import AudStrip from '../views/ops/AudStrip.svelte';
 import { api } from '../../lib/api.ts';
 import { forget } from '../data/core.ts';
 import { auditQuery, readAuditPage } from '../data/api/ops.ts';
@@ -80,5 +81,25 @@ describe('Timeline', () => {
     for (const id of ['af-reg', 'af-sig', 'af-type', 'af-act']) expect(more.querySelector(`#${id}, [id^="${id}"]`), id).not.toBeNull();
     for (const id of ['af-actor', 'af-env', 'af-time']) expect(more.querySelector(`#${id}, [id^="${id}"]`), id).toBeNull();
     expect(d.querySelector('input[data-f="q"]')).not.toBeNull();
+  });
+
+  it('searches as you type, once the typing pauses (cold test 2, C9)', () => {
+    vi.useFakeTimers();
+    try {
+      location.hash = '#/audit?ap=3';
+      const page = { facets: { actions: [], actors: [], kinds: [], objects: [], registries: [], verdicts: [] }, registries: [] } as never;
+      const d = put(TimelineFilters, { page, q: new URLSearchParams(''), events: ALL });
+      const i = d.querySelector<HTMLInputElement>('input[data-f="q"]')!;
+      for (const v of ['pay', 'payments-web']) { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); vi.advanceTimersByTime(100); }
+      expect(location.hash, 'not on every key').toBe('#/audit?ap=3');
+      vi.advanceTimersByTime(400);
+      expect(location.hash).toBe('#/audit?q=payments-web');
+    } finally { vi.useRealTimers(); }
+  });
+  it('draws one day of events as a bar of capped width, never one that fills the chart (cold test 2, C9)', () => {
+    const page = { total: 1, buckets: [{ day: '2026-11-23T00:00:00Z', count: 1, actions: [{ value: 'published', count: 1 }] }] } as never;
+    const d = put(AudStrip, { page, lo: 0, hi: Date.now(), rangeTxt: 'any time' });
+    const bar = d.querySelector<SVGRectElement>('.aud-d rect:not(.aud-hit)')!;
+    expect(+bar.getAttribute('width')!).toBeLessThanOrEqual(40);
   });
 });

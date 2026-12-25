@@ -159,7 +159,8 @@ func TestEnvironmentValuesTypedNeverArgumentInvalid(t *testing.T) {
 func TestUnknownEnvironmentIsNotDeclared(t *testing.T) {
 	s, k := envKernel(t)
 	_, err := k.PlanChange(envCtx(t, envSnapshot(nil, farFuture), &BlockSeen{}, nil), block.Change{Kind: block.KindEnvironmentOffering, Name: "pr-9"})
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.EnvironmentNotDeclared {
+	// its next step is a service plan any server serves, never the local-only pacto_edit (unified audit U21)
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.EnvironmentNotDeclared || !strings.HasPrefix(r.MCP, `pacto_block_plan {"kind":"service"`) || strings.Contains(r.Message, "pacto_edit") {
 		t.Fatalf("%v", err)
 	}
 	if _, err := s.planEnvironment(t.Context(), block.Change{Kind: block.KindEnvironmentOffering, Name: "pr-9"}); err == nil || !strings.Contains(err.Error(), "--registry") {

@@ -1,7 +1,13 @@
 package cli_test
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -9,6 +15,8 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -62,4 +70,95 @@ func checkNextCommand(root *cobra.Command, text string) string {
 		}
 	}
 	return ""
+}
+
+// TestWithCLICommandsExist resolves every `pacto` command a refusal's own
+// next step names (a WithCLI argument, its string literals joined) against
+// the command tree, as TestCatalogNextCommandsExist does for the catalog:
+// one rule for every next step, wherever it is built (cold test r11 M12).
+func TestWithCLICommandsExist(t *testing.T) {
+	root := cli.NewRootCommand(app.NewService(nil, nil), cli.VersionInfo{Version: "test"})
+	n := 0
+	for _, dir := range []string{"../../pkg", "../../internal"} {
+		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+			if err != nil {
+				return err
+			}
+			ast.Inspect(f, func(node ast.Node) bool {
+				call, ok := node.(*ast.CallExpr)
+				if sel, isSel := callSel(call, ok); !isSel || sel != "WithCLI" || len(call.Args) != 1 {
+					return true
+				}
+				n++
+				for _, m := range nextCommand.FindAllString(literals(call.Args[0]), -1) {
+					for _, cmdText := range regexp.MustCompile(` (?:then|or|and) `).Split(m, -1) {
+						if strings.HasPrefix(cmdText, "pacto ") {
+							if msg := checkNextCommand(root, cmdText); msg != "" {
+								t.Errorf("%s: WithCLI %q: %s", path, cmdText, msg)
+							}
+						}
+					}
+				}
+				return true
+			})
+			return nil
+		})
+	}
+	if n < 50 {
+		t.Fatalf("read %d WithCLI calls: the walk missed the tree", n)
+	}
+}
+
+// callSel is the selector name call calls, false when it is no x.Sel call.
+func callSel(call *ast.CallExpr, ok bool) (string, bool) {
+	if !ok {
+		return "", false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return "", false
+	}
+	return sel.Sel.Name, true
+}
+
+// literals is e's string literals joined, a computed part read as a space.
+func literals(e ast.Expr) string {
+	switch x := e.(type) {
+	case *ast.BasicLit:
+		if s, err := strconv.Unquote(x.Value); err == nil {
+			return s
+		}
+	case *ast.BinaryExpr:
+		return literals(x.X) + literals(x.Y)
+	}
+	return " "
+}
+
+// TestAgentPersonCommandsExist: the commands pacto_block_publish names for
+// the person when it holds no signer (internal/mcp unsignedSet) and the
+// next steps of a plan (app.BlockPlanNext) exist with every flag they pass
+// (cold test r11 B6, M12).
+func TestAgentPersonCommandsExist(t *testing.T) {
+	root := cli.NewRootCommand(app.NewService(nil, nil), cli.VersionInfo{Version: "test"})
+	cmds := []string{
+		"pacto block preview --plan plan-1.json --registry r --offering o --compatibility '^1' --values '{}' --ttl 60m --change-set cs",
+		"pacto block preview --discard oci://r/a:1@sha256:9 --change-set cs",
+		"pacto block preview --extend oci://r/a:1@sha256:9 --ttl 60m --change-set cs",
+		"pacto block publish --plan plan-1.json --change-set cs",
+		"pacto block preview --pending 1-a --registry r --change-set cs",
+	}
+	cmds = append(cmds, strings.Split(block.UnpinnedNextCLI, " or ")...)
+	cmds = append(cmds, fleet.PreviewNotStartedCLI)
+	for _, s := range app.BlockPlanNext(block.Plan{Kind: block.KindService, IntentDigest: "sha256:a", Change: block.Change{Kind: block.KindService, Start: &block.Start{Scratch: &block.Scratch{}}}}) {
+		cmds = append(cmds, s.Command)
+	}
+	for _, c := range cmds {
+		if msg := checkNextCommand(root, c); msg != "" {
+			t.Errorf("%s: %s", c, msg)
+		}
+	}
 }

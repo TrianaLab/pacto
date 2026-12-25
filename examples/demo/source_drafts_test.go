@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -61,5 +62,57 @@ func TestDemoWriterRefusesAForgedRemoval(t *testing.T) {
 	}
 	if err := as("team-payments").mayRemove(nil, block.Change{Kind: block.KindService, Name: "payments", Action: block.ActionRetire}); err != nil {
 		t.Fatalf("a service removal was refused here: %v", err)
+	}
+}
+
+// TestDemoWriterMayPublish: the one check of who publishes (cold test 12
+// B8): a person off team platform publishes no offering, a person on it
+// does, a service stays its own team's and an agent's change stays a draft.
+func TestDemoWriterMayPublish(t *testing.T) {
+	as := func(who string, groups ...string) demoBlockWriter {
+		return demoBlockWriter{k: demoBlocks(nil), who: func(*http.Request) string { return who }, groups: func(*http.Request) []string { return groups }}
+	}
+	edit := block.Change{Kind: block.KindOffering, Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"allowedAccounts": []any{"123456789012"}}}}
+	if r, ok := refusal.As(as("alice@example.com", "team-payments").MayPublish(nil, edit)); !ok || r.Code != refusal.NotAllowed {
+		t.Fatalf("alice may publish platform's offering: %v", r)
+	} else if !strings.Contains(r.Message, "publishes an offering:") {
+		t.Fatalf("refusal = %q", r.Message)
+	}
+	if r, ok := refusal.As(as("alice@example.com", "team-payments").MayPublish(nil, block.Change{Kind: block.KindAgentAccess, Name: "x"})); !ok || !strings.Contains(r.Message, "publishes an agent access:") {
+		t.Fatalf("agent access refusal = %v", r)
+	}
+	for name, err := range map[string]error{
+		"pat":     as("pat@example.com", "team-platform").MayPublish(nil, edit),
+		"service": as("alice@example.com", "team-payments").MayPublish(nil, block.Change{Kind: block.KindService, Name: "payments"}),
+		// cold test 12 B8: a new service from a golden path is a service, whoever owns the golden path
+		"golden path start": as("alice@example.com", "team-payments").MayPublish(nil, block.Change{Kind: block.KindGoldenPath, Name: "new-svc", Start: &block.Start{GoldenPath: &block.Ref{Repo: "r/gp"}}}),
+		"agent":             as(demoDraftAgent).MayPublish(nil, edit),
+		"test":              demoBlockWriter{k: demoBlocks(nil)}.MayPublish(nil, edit),
+	} {
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// TestDemoDraftsReplaceInPlace (cold test 14 B2): a joined change keeps the
+// draft's id, author, creation and expiry, an id is never reused after a
+// close, and a draft no longer pending cannot be replaced.
+func TestDemoDraftsReplaceInPlace(t *testing.T) {
+	s, ctx := &demoDrafts{}, context.Background()
+	a, _ := s.Put(ctx, blockdraft.Draft{Kind: block.KindOffering, Name: "postgresql", Author: "alice"})
+	b, err := s.Replace(ctx, a.ID, blockdraft.Draft{Kind: block.KindOffering, Name: "postgresql", Author: "mallory", IntentDigest: "sha256:2"})
+	if err != nil || b.ID != a.ID || b.Author != "alice" || !b.ExpiresAt.Equal(a.ExpiresAt) {
+		t.Fatalf("replace = %+v %v", b, err)
+	}
+	if ds, _ := s.List(ctx); len(ds) != 1 || ds[0].IntentDigest != "sha256:2" {
+		t.Fatalf("drafts = %+v", ds)
+	}
+	_ = s.Close(ctx, a.ID, "withdrawn", "alice", "")
+	if c, _ := s.Put(ctx, blockdraft.Draft{Author: "alice"}); c.ID == a.ID {
+		t.Fatalf("an id was reused: %s", c.ID)
+	}
+	if _, err := s.Replace(ctx, a.ID, blockdraft.Draft{}); err == nil {
+		t.Fatal("a closed draft was replaced")
 	}
 }

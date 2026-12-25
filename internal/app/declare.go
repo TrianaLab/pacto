@@ -1281,7 +1281,7 @@ func (pl *declarePlanner) finish(ctx context.Context, raw []byte, rec *contract.
 	// ponytail: raw parsed as a contract, so it decodes and service is a mapping.
 	raw, _ = contract.SetServiceVersion(raw, version)
 	if pl.req.Preview != "" {
-		raw, version = previewContract(raw, pl.req.Preview, pl.req.PreviewEnvironments), block.PreviewVersion(version, "", pl.req.Preview)
+		raw, version = previewContract(raw, pl.req.Preview, pl.req.PreviewEnvironments), block.PreviewVersion(version, "", pl.req.Preview, false)
 	}
 	d, err := pl.pack(raw, rec)
 	if err != nil {

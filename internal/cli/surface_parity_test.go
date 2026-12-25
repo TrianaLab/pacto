@@ -77,6 +77,7 @@ func camel(kebab string) string {
 const (
 	whyMemberModePerson = "only a person signs a member request, through the CLI: the MCP propose tool refuses it with MemberRequestNeedsPerson and the command, and the dashboard hands off that command"
 	whyMemberSigning    = "the CLI reads the hub's members from the registry and signs member requests keyless with the person's fresh login; the dashboard hands off that command"
+	whyLogsCLI          = "a person at a terminal reads a pod's logs with kubectl logs, which the dashboard prints beside each temporary environment; the dashboard and an agent read them as the caller"
 	whyNamespace        = "every delivery command takes the namespace from the delivery group's -n (delivery --namespace)"
 	whyRestoreObject    = "the dashboard body carries a restore as one object, body.restore, which the --configuration row names"
 	whyDeleteData       = "the CLI names a delete-data's configuration with --configuration, the flag of the restore_configuration row"
@@ -92,6 +93,7 @@ const (
 	whyCreateOnly       = "the dashboard writes and checks no contract files, and an MCP server over HTTP serves only pacto_schema of the contract tools"
 	whyImpactRefs       = "over HTTP and on a shared dashboard, both resolve only refs of revisions in the caller's view, pinned to their digest"
 	whyKeyedImpact      = "covered by pacto_impact: the dashboard's impact page compares two revisions of its published snapshot by key; the CLI and MCP name refs (GET /api/fleet/impact)"
+	whyBackupsRead      = "covered by pacto_fleet_get: an agent names the service and the data box's configuration with backups; the CLI plans back up now and restore with pacto delivery plan --type backup or --type restore"
 	whyAtServerStart    = "the MCP server and the dashboard take it once at startup (pacto mcp and pacto dashboard flags)"
 	whyRecordRef        = "a registry reference reads with the local machine's registry credentials, so only the CLI and the local MCP server take one; " +
 		"the remote MCP server and the dashboard read records through a Stage the caller can see"
@@ -158,6 +160,7 @@ func fleetRows() []surfaceRow {
 		},
 		alike("fleet neighborhood", "pacto_fleet_neighborhood", "GET /api/fleet/neighborhood", "", "depth", "direction", "max-edges", "max-nodes", "views"),
 		alike("fleet map", "pacto_fleet_map", "GET /api/fleet/map", "", "group-by"),
+		alike("fleet", "", "", "pacto fleet --registry names the organization index the snapshot reads, as pacto mcp --registry does at server start; the dashboard reads its installation's", "registry"),
 		[]surfaceRow{
 			{"fleet map --group", "pacto_fleet_map.group", "GET /api/fleet/map/nodes?group", ""},
 			{"fleet map --offset", "pacto_fleet_map.offset", "GET /api/fleet/map/nodes?offset", ""},
@@ -227,6 +230,10 @@ func fleetDetailRows() []surfaceRow {
 				"the CLI and MCP also take external:<identity>; the dashboard opens an external on its entity page (GET /api/fleet/entities/{kind}?key)"},
 			{"fleet get --target", "pacto_fleet_get.target", "GET /api/fleet/target?key", ""},
 			{"fleet get --error-budget", "pacto_fleet_get.errorBudget", "GET /api/fleet/service?errorBudget", ""},
+			{"", "pacto_fleet_get.backups", "GET /api/fleet/backups?configuration", whyBackupsRead},
+			{"", "", "GET /api/fleet/backups?service", whyBackupsRead},
+			{"", "", "GET /api/fleet/backups?environment", "browser only: the data box page reads the runs of the environment it shows; pacto_fleet_get reads those of the environment the service runs in"},
+			{"fleet get --environment", "pacto_fleet_get.environment", "GET /api/block/preview/state?environment", ""},
 			{"fleet graph <service>", "pacto_fleet_graph.service", "GET /api/fleet/services/{name}/graph?name",
 				"the CLI and MCP also root at external:<identity>; the dashboard focuses an external in its neighborhood graph"},
 			{"fleet graph --max-depth", "pacto_fleet_graph.max_depth", "GET /api/fleet/services/{name}/graph?maxDepth", ""},
@@ -280,6 +287,8 @@ func agentFlowRows() []surfaceRow {
 		{"delivery environments", "resource pacto://flows/stages", "GET /api/delivery/environments", "the Stages up to the answer cap, where pacto_promote starts"},
 		{"fleet entities", "resource pacto://flows/offerings", "GET /api/fleet/entities", "the consumable offerings up to the answer cap, where pacto_create_infrastructure starts"},
 		{"skills --for", "resource pacto://agent-context", "", "the docs site hosts the same text as llms.txt; the resource serves the variant for its own server"},
+		{"skills --fleet", "", "", "pacto://agent-context serves the context of the modes its own server runs"},
+		{"skills --delivery", "", "", "pacto://agent-context serves the context of the modes its own server runs"},
 		{"fleet status --agent-prompt", "prompt fix_problem", "GET /api/agent-prompt?name", "the shared agent prompts: one per attention item the command reports"},
 		{"fleet explain --agent-prompt", "prompt fix_all_in_scope", "", "the shared agent prompts: every problem of a service, owner or domain, else one per coded reason"},
 		{"mcp config", "", "GET /api/connect", "person only: a person adds it to the agent's client before the agent connects, so MCP serves no twin"},
@@ -359,6 +368,9 @@ func deliveryRows() []surfaceRow {
 			{"delivery history --all", "", "", "pacto_delivery_history and the history route walk every Stage when stage is empty"},
 			{"", "pacto_delivery_history.namespace", "GET /api/delivery/history?namespace", whyNamespace},
 			{"", "pacto_delivery_blame.namespace", "GET /api/delivery/blame?namespace", whyNamespace},
+			{"", "pacto_delivery_logs.namespace", "GET /api/delivery/logs?namespace", whyLogsCLI},
+			{"", "pacto_delivery_logs.service", "GET /api/delivery/logs?service", whyLogsCLI},
+			{"", "pacto_delivery_logs.tail", "GET /api/delivery/logs?tail", whyLogsCLI},
 			{"", "pacto_delivery_candidates.namespace", "", whyNamespace + "; the dashboard lists candidates in its propose panel through plan"},
 			{"delivery record get <id-or-ref>", "pacto_delivery_record_get.record", "GET /api/delivery/record?id", ""},
 			{"", "pacto_delivery_record_get.ref", "", whyRecordRef},
@@ -518,7 +530,7 @@ func deliveryClusterRows() []surfaceRow {
 func authoringRows() []surfaceRow {
 	return slices.Concat(
 		alike("init", "", "", whyCreateOnly, "call-window", "cluster", "continue", "delivery", "describe-only", "domain", "from", "insecure-registry", "max-items", "name",
-			"no-transparency-log", "owner", "registry", "registry-secret", "run-plugins", "set", "values", "variables", "language"),
+			"no-transparency-log", "owner", "registry", "registry-secret", "run-plugins", "set", "values", "variables", "language", "without"),
 		[]surfaceRow{{"init --confirm-sensitive", "", "", "a person confirms the sensitive files a golden path writes; an agent never does, so pacto_block_plan holds them for a person (TemplateFileSensitive)"}},
 		[]surfaceRow{
 			{"init [dir...]", "", "", whyCreateOnly},
@@ -546,7 +558,7 @@ func authoringRows() []surfaceRow {
 		alike("", "pacto_edit", "", whyNoEdit, "add-config-properties", "add-configuration-refs", "add-dependencies", "add-environments", "add-interfaces",
 			"add-policy-refs", "data-loss-impact", "data-shared-across-instances", "data-survives-restart", "domain", "dry-run", "lifecycle", "name",
 			"offering", "owner", "path", "remove-configuration-refs", "remove-dependencies", "remove-environments", "remove-interfaces", "remove-metadata",
-			"set-bindings", "set-environment-expires", "set-environment-values", "set-metadata", "stores-data", "summary", "template", "version", "workload"),
+			"set-bindings", "set-environment-expires", "set-environment-values", "set-metadata", "set-publish", "stores-data", "summary", "template", "version", "workload"),
 	)
 }
 
@@ -749,7 +761,8 @@ func blockRows() []surfaceRow {
 	return slices.Concat(
 		[]surfaceRow{
 			{"block list", "pacto_block_list", list, ""},
-			{"block get <oci://repo:version@digest | kind/name>", "pacto_block_get.ref", get + "?ref", "a kind/name is looked up in the CLI's registry index; MCP and the dashboard take a pinned ref"},
+			{"block get <oci://repo:version@digest | kind/name>", "pacto_block_get.ref", get + "?ref", "a kind/name is looked up in the registry's index by the CLI and MCP; the dashboard takes a pinned ref"},
+			{"block get --registry", "pacto_block_get.registry", "", "the dashboard reads its own installation's registry"},
 			{"block check [dir", "pacto_block_check.ref", "POST /api/block/check body.ref", whyCheckDoc},
 			{"block plan <kind>[/<name>]", "pacto_block_plan.kind", plan + " body.kind", why},
 			{"", "pacto_block_plan.name", plan + " body.name", why},
@@ -765,6 +778,14 @@ func blockRows() []surfaceRow {
 			{"block plan --set", "pacto_block_plan.edit", plan + " body.edit", whyEdit},
 			{"block plan --reset", "", "", whyEdit},
 			{"block plan --implements", "", "", "the CLI spells edit.implements --implements <ref>: pacto_block_plan and the dashboard set it in edit"},
+			{"block plan --attach", "", "", "the CLI spells edit.attach --attach <attachable>=<target>: pacto_block_plan and the dashboard set it in edit"},
+			{"", "", "GET /api/block/attachments", "covered by pacto_block_plan: edit.attach applies the same rule and its refusal names the targets that take the attachable; the canvas reads every pair at once to highlight the targets while dragging"},
+			{"", "", "GET /api/block/connection", "covered by pacto_delivery_operation_plan: each provision change carries its connection, the Secret and the name the workload reads each key as; the canvas reads it before a plan exists"},
+			{"", "", "GET /api/block/connection?offering", "covered by pacto_delivery_operation_plan: each provision change carries its connection, the Secret and the name the workload reads each key as; the canvas reads it before a plan exists"},
+			{"", "", "GET /api/block/connection?environment", "covered by pacto_delivery_operation_plan: each provision change carries its connection, the Secret and the name the workload reads each key as; the canvas reads it before a plan exists"},
+			{"", "", "GET /api/block/connection?service", "covered by pacto_delivery_operation_plan: each provision change names the Secret its claim gets; the canvas names it before a plan exists"},
+			{"", "", "GET /api/block/connection?configuration", "covered by pacto_delivery_operation_plan: each provision change names the Secret its claim gets; the canvas names it before a plan exists"},
+			{"block publish --attach", "", "", whyPub},
 			{"block publish --implements", "", "", whyPub},
 			{"block test --implements", "", "", whyTestPlan},
 			{"block publish --set", "", pub + " body.edit", whyPub},
@@ -804,7 +825,12 @@ func blockRows() []surfaceRow {
 			{"block preview --change-set", "", pv + " body.changeSet", whyPreview},
 			{"block preview --discard", "pacto_block_publish.discard_preview", pv + "/discard body.refs", ""},
 			{"", "", pv + "/discard body.changeSet", whySet},
+			{"block preview --extend", "pacto_block_publish.extend_preview", pv + "/extend body.refs", ""},
+			{"", "pacto_block_publish.extend_minutes", pv + "/extend body.minutes", "the CLI's --ttl gives an extend its new lifetime"},
+			{"", "", pv + "/extend body.changeSet", whySet},
 			{"block preview --registry", "", "", "the CLI names the registry it reads the offering's fleet from; MCP and the dashboard read the caller's view"},
+			{"block preview --on-behalf-of", "", "", "a --draft preview names the person it is written for, as MCP's on_behalf_of does for every publish (pacto_block_publish.on_behalf_of has its row)"},
+			{"block preview --pending", "", "", "person only: a person starts a pending preview draft an agent wrote, signed as them; MCP callers are agents, and the dashboard starts a preview from its own plan"},
 			{"block preview --output", "", "", whyOutput},
 			{"block preview --trust-file", "", "", whyTrustFile},
 			{"block plan --interface", "", "", whyInterface},
@@ -831,6 +857,9 @@ func blockRows() []surfaceRow {
 			"attached-policy", "cluster"),
 		alike("block publish", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
 			"rekor-url", "trusted-root"),
+		alike("block preview", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
+			"rekor-url", "trusted-root", "delivery-trust"),
+		alike("block preview", "", "", "every MCP caller is an agent, so pacto_block_publish's preview always writes drafts; the CLI asks with --draft", "draft"),
 		alike("block plan", "", "", whyRunTrust, "trust-publisher", "trust-issuer", "trust-key"),
 		alike("block plan", "", "", whyRequirePQ, "require-post-quantum"),
 		alike("block publish", "", "", whyRequirePQ, "require-post-quantum"),
@@ -840,11 +869,11 @@ func blockRows() []surfaceRow {
 		alike("block test", "", "", whyTestPlan, "accept-unsigned"),
 		alike("block list", "", "", "a Sigstore trusted root on the person's machine that the catalogs' keyless signatures verify under: MCP and the dashboard verify under the root their installation names", "trusted-root"),
 		alike("block get", "", "", "pacto_block_get.provider and GET /api/block/get?provider answer the same setup steps", "setup"),
-		alike("block get", "", "", "a kind/name is looked up in the registry's organization index from the CLI; MCP and the dashboard take a pinned ref", "registry"),
 		alike("block list", "pacto_block_list", "GET /api/block/list", "", "touched", "relation", "q", "environment", "installation"),
 		alike("block plan", "", "", whySchema+"; on the block the start pins", "explain"),
 		alike("block check", "", "", whyProfile, "profile"),
-		alike("block list", "", "", "the CLI filters the listing by state and consumable; MCP and the dashboard list published blocks by kind", "state", "consumable"),
+		alike("block list", "", "", "the CLI filters the listing by state; MCP and the dashboard list published blocks by kind", "state"),
+		alike("block list", "pacto_block_list", "", "the dashboard's offerings view lists what a person may consume", "consumable"),
 		alike("block test", "", "", whyTestPlan, "accept", "action", "backstage-url", "block", "break", "call-window", "contribution-trust", "delivery-trust", "detected", "device", "dir", "environment-values", "folder", "from", "from-draft", "fulcio-url", "git-host", "max-items", "namespace", "offering", "oidc-client-id", "oidc-issuer-url", "owner", "plan", "pr", "proposed", "registry", "rekor-url", "repo-map", "repository", "sign-key", "start", "timestamp-url", "trusted-root", "values", "values-json", "version", "overlay", "trust-publisher", "trust-issuer", "trust-key"),
 		alike("block publish", "", "", why, "overlay"),
 		alike("block publish", "", "", whyRunTrust, "trust-publisher", "trust-issuer", "trust-key"),
@@ -856,12 +885,16 @@ func blockRows() []surfaceRow {
 		alike("block plan", "", "", why+"; pacto_block_plan.start.upgrade_origin with no ref", "upgrade-origin"),
 		draftRows(whyOutput, whyKey),
 		body("", "", "POST /api/block/drafts/ask", "covered by pacto_block_plan: an agent's plan is kept as a pending draft; a person on the dashboard asks with the same change body as POST /api/block/plan",
-			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "service-key", "origin"),
+			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin"),
+		body("", "", "POST /api/block/drafts/ask/plan", "covered by pacto_block_plan: the dashboard previews an ask on top of the open draft with the same change body as POST /api/block/plan, and writes nothing",
+			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin"),
+		[]surfaceRow{{"block plan --without", "pacto_block_plan.without", plan + " body.without", why},
+			{"block publish --without", "", pub + " body.without", whyPub}},
 		[]surfaceRow{{"block plan --language", "pacto_block_plan.language", plan + " body.language", why},
 			{"block plan --variables", "pacto_block_plan.variables", plan + " body.variables", why + "; the CLI reads the variables from a YAML or JSON file"},
 			{"block publish --variables", "", pub + " body.variables", whyPub}},
 		[]surfaceRow{{"block publish --language", "", pub + " body.language", whyPub}},
-		alike("block test", "", "", why+"; a test checks a block, it creates no service", "language", "variables"),
+		alike("block test", "", "", why+"; a test checks a block, it creates no service", "language", "variables", "without"),
 		alike("block publish", "", "", why+"; pacto_block_publish writes an upgrade's working tree only from the CLI", "upgrade-origin"),
 		alike("block test", "", "", why+"; an upgrade writes a working tree, never a block to test", "upgrade-origin"),
 		alike("block plan", "", "", "pacto_block_plan and POST /api/block/plan name an adoption's kind and step in body.values {kind, namespace, step}", "kind", "step"),
@@ -947,7 +980,7 @@ func createServiceRows() []surfaceRow {
 	const whyCluster = "covered by pacto_block_plan: MCP reviews the caller in the cluster it signed them in against; the dashboard names the cluster of the namespace"
 	const whyDraft = "person only: MCP callers are agents and never accept a draft; a person signs a created draft in the dashboard"
 	const plan, accept = "POST /api/fleet/services", "POST /api/fleet/services/accept"
-	inputs := []string{"path", "name", "owner", "namespace", "repository", "revision", "language", "offerings", "variables"}
+	inputs := []string{"path", "name", "owner", "namespace", "repository", "revision", "language", "offerings", "variables", "without"}
 	return slices.Concat(
 		body("", "", plan, "covered by pacto_block_plan: "+why, inputs...),
 		body("", "", accept, whyAccept, inputs...),
@@ -1149,7 +1182,7 @@ func surfaceMCPServer(t *testing.T) *mcpsdk.Server {
 	t.Helper()
 	q := fleet.NewQuery(&fleet.FleetSnapshot{})
 	svc := app.NewService(nil, nil)
-	blocks := mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps())
+	blocks := mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps(), nil)
 	// The drafts tools an HTTP server that stores drafts serves; opening the
 	// store dials nothing.
 	blocks.Pending, _ = draftstore.Open("reg.invalid/acme", nil, nil)

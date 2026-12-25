@@ -24,8 +24,8 @@ export function rememberRecent(key: string, label: string, store: Pick<Storage, 
   } catch { /* a private window: nothing is remembered */ }
 }
 
-/** The feed's newest publishes, each with the revision it names and when. */
-export function landedOf(f: FeedAnswer): { key: string; label: string; href: string; at: string }[] {
+/** The feed's newest publishes, each with the revision it names, the service it is of and when. */
+export function landedOf(f: FeedAnswer): { key: string; label: string; svc: string; href: string; at: string }[] {
   return (f.events ?? []).filter((e) => e.type === 'publish' && e.entity)
-    .map((e) => ({ key: `${e.entity.key}@${e.at}`, label: e.entity.label || e.entity.key, href: e.entity.href ?? '', at: e.at }));
+    .map((e) => { const label = e.entity.label || e.entity.key; return { key: `${e.entity.key}@${e.at}`, label, svc: e.entity.parentService || label.replace(/ v?\d+\.\d+\.\d+\S*$/, ''), href: e.entity.href ?? '', at: e.at }; });
 }

@@ -343,6 +343,9 @@ func TestBlockStartParity(t *testing.T) {
 		// Skeleton is no start of its own: language picks it on a golden-path start.
 		"Skeleton": {[]string{"golden-path:reg.io/acme/paths/http:1.0.0@sha256:p", "--language", "go"}, map[string]any{"golden_path": "reg.io/acme/paths/http:1.0.0@sha256:p"},
 			map[string]any{"language": "go"}},
+		// Without is no start of its own: it leaves offerings out of a golden-path start.
+		"Without": {[]string{"golden-path:reg.io/acme/paths/http:1.0.0@sha256:p", "--without", "postgresql"}, map[string]any{"golden_path": "reg.io/acme/paths/http:1.0.0@sha256:p"},
+			map[string]any{"without": []any{"postgresql"}}},
 	}
 	for f := range reflect.TypeFor[block.Start]().Fields() {
 		if _, ok := starts[f.Name]; !ok {
@@ -534,7 +537,7 @@ func TestExceptionParity(t *testing.T) {
 	}
 	// With ranges too, the CLI sends both, and the accept engine refuses the pair.
 	both := s.cli(t, "service/reg.io/acme/reports", "--registry", "reg.io/acme", "--accept-vulnerability", "CVE-2026-0001", "--proposed")
-	if !strings.Contains(both.Declarations, `"Accept":[{`) || !strings.Contains(both.Declarations, `"id":"CVE-2026-0001"`) {
+	if !strings.Contains(both.Declarations, `"accept":[{`) || !strings.Contains(both.Declarations, `"id":"CVE-2026-0001"`) {
 		t.Fatalf("%+v", both)
 	}
 }
@@ -730,7 +733,7 @@ func TestSourcePlanParity(t *testing.T) {
 	cli := s.cli(t, "source/prom", "--registry", "reg.io/acme", "--values-json", string(raw))
 	args := map[string]any{"kind": "source", "name": "prom", "registry": "reg.io/acme", "values": doc}
 	same(t, "source", cli, s.mcp(t, args), s.route(t, args))
-	if len(cli.Refusals) != 0 || !strings.Contains(string(cli.Declarations), `"Values":{"datasource":"prom","type":"grafana"`) {
+	if len(cli.Refusals) != 0 || !strings.Contains(string(cli.Declarations), `"values":{"datasource":"prom","type":"grafana"`) {
 		t.Fatalf("%+v", cli)
 	}
 }
@@ -1226,7 +1229,7 @@ func TestCatalogKindParity(t *testing.T) {
 	cli := s.cli(t, "catalog/starter", "--registry", "reg.io/acme", "--values", file)
 	args := map[string]any{"kind": "catalog", "name": "starter", "registry": "reg.io/acme", "values": v}
 	same(t, "catalog", cli, s.mcp(t, args), s.route(t, args))
-	if !strings.Contains(cli.Declarations, `"Kind":"catalog"`) {
+	if !strings.Contains(cli.Declarations, `"kind":"catalog"`) {
 		t.Fatalf("%+v", cli)
 	}
 }

@@ -17,15 +17,15 @@ status:
           status: "True"
           type: Responsive
         - lastTransitionTime: "2024-01-01T00:00:00Z"
-          reason: Composed
-          status: "True"
+          message: the route waits for dns-record resource aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, composed with the route's host rpc.conformance.test as its name
+          reason: DNSRecordMissing
+          status: "False"
           type: Composed
         - lastTransitionTime: "2024-01-01T00:00:00Z"
           reason: ReconcileSuccess
           status: "True"
           type: Synced
         - lastTransitionTime: "2024-01-01T00:00:00Z"
-          message: 'Unready resources: route'
           reason: Creating
           status: "False"
           type: Ready
@@ -36,7 +36,6 @@ kind: GRPCRoute
 metadata:
     annotations:
         crossplane.io/composition-resource-name: route
-        external-dns.alpha.kubernetes.io/hostname: rpc.conformance.test
     labels:
         crossplane.io/composite: fixture
         pacto.trianalab.io/service: fixture

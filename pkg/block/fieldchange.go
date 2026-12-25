@@ -1,0 +1,82 @@
+package block
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// FieldChange is one field a change sets, by dotted path: what it was and
+// what it becomes, in plain text ("" before: the field is new; "" after: it
+// is removed).
+type FieldChange struct {
+	Key  string `json:"key" doc:"The field's dotted path"`
+	From string `json:"from" doc:"Its published value, empty when the field is new"`
+	To   string `json:"to" doc:"Its value after the change, empty when the change removes it"`
+}
+
+// FieldChanges are the fields that differ between the published document
+// was and the changed document now (YAML or JSON), sorted by path: the one
+// field-level diff every surface that shows a change reads (cold test 15
+// B2), so a page, a dialog, the CLI and MCP never disagree on what a draft
+// changes. A document that is no mapping is compared whole, under the key
+// name.
+func FieldChanges(name string, was, now []byte) []FieldChange {
+	var a, b map[string]any
+	if yaml.Unmarshal(was, &a) != nil || yaml.Unmarshal(now, &b) != nil {
+		if string(was) == string(now) {
+			return nil
+		}
+		return []FieldChange{{Key: name, From: textOr(was, "the published text"), To: textOr(now, "a new text")}}
+	}
+	fa, fb := map[string]any{}, map[string]any{}
+	leaves(a, "", fa)
+	leaves(b, "", fb)
+	var out []FieldChange
+	for _, k := range ChangedKeys(a, b) {
+		out = append(out, FieldChange{Key: k, From: valueWord(fa[k]), To: valueWord(fb[k])})
+	}
+	return out
+}
+
+// textOr is said for a whole document that is no mapping, so a diff of
+// prose says that it changed and never prints it; empty when there is none.
+func textOr(doc []byte, said string) string {
+	if len(doc) == 0 {
+		return ""
+	}
+	return said
+}
+
+// valueWord is a leaf in plain text: a list of scalars joined with ", ",
+// any other object as JSON.
+func valueWord(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return x
+	case []any:
+		parts := make([]string, len(x))
+		for i, e := range x {
+			if _, obj := e.(map[string]any); obj {
+				return jsonWord(v)
+			}
+			if _, list := e.([]any); list {
+				return jsonWord(v)
+			}
+			parts[i] = valueWord(e)
+		}
+		return strings.Join(parts, ", ")
+	case map[string]any:
+		return jsonWord(v)
+	}
+	return fmt.Sprint(v)
+}
+
+func jsonWord(v any) string {
+	b, _ := json.Marshal(v) // decoded YAML always marshals
+	return string(b)
+}

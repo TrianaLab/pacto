@@ -1,6 +1,7 @@
 package block
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -104,7 +105,7 @@ func (f *fakePlanner) Plan(_ context.Context, c Change) (Plan, error) {
 	if f.err != nil {
 		return Plan{}, f.err
 	}
-	return Plan{Declarations: []byte("service: " + c.Name), Files: f.files, Params: f.params, IntentDigest: "sha256:intent"}, nil
+	return Plan{Declarations: []byte("service: " + cmp.Or(c.Name, "unnamed")), Files: f.files, Params: f.params, IntentDigest: "sha256:intent"}, nil
 }
 
 func (f *fakePlanner) Publish(_ context.Context, p Plan, a Approval) (Ref, error) {
@@ -520,5 +521,68 @@ func TestPlanGrade(t *testing.T) {
 	p := Plan{Diff: diff.Result{Classification: diff.Breaking, Changes: []diff.Change{{Path: "service.version"}}}}
 	if g := p.Grade(); g != "BREAKING" {
 		t.Errorf("grade %q", g)
+	}
+	// Every grade names why (cold test r13 M15): the changes of its class, at most three.
+	p.Diff.Changes = []diff.Change{{Path: "a", Classification: diff.Breaking, Reason: "removed"}, {Path: "a", Classification: diff.Breaking, Reason: "removed"}, {Path: "b", Classification: diff.NonBreaking},
+		{Path: "c", Classification: diff.Breaking, Type: diff.Removed}, {Path: "d", Classification: diff.Breaking}, {Path: "e", Classification: diff.Breaking}}
+	if why := p.GradeWhy(); len(why) != 3 || why[0] != "a: removed" || why[1] != "c: "+diff.Removed.String() {
+		t.Errorf("%q", why)
+	}
+}
+
+// TestWithOCIRefs: a registry reference with no scheme, as pacto block
+// list answers one, gains oci:// in every ref an edit names; a local path,
+// a name, an oci:// ref and the change given are left as they are (cold
+// test r11 C25).
+func TestWithOCIRefs(t *testing.T) {
+	set := map[string]any{
+		"add_configuration_refs": []any{map[string]any{"name": "nightly", "ref": "ghcr.io/acme/backup:1.0.0@sha256:ab"}, map[string]any{"ref": "./local"}, "x"},
+		"add_dependencies":       []any{map[string]any{"ref": "localhost/acme/pay:1"}, map[string]any{"ref": "oci://r.io/a/b:1"}, map[string]any{"name": "orders"}},
+		"add_environments":       []any{map[string]any{"name": "pr", "offering": map[string]any{"ref": "localhost:5000/acme/vcluster@sha256:cd"}}, map[string]any{"name": "dev", "offering": map[string]any{}}},
+		"add_policy_refs":        "not a list",
+		"summary":                "s",
+	}
+	c := Change{Kind: KindService, Edit: &Edit{Set: set}}
+	got := withOCIRefs(c).Edit.Set
+	cfg := got["add_configuration_refs"].([]any)
+	deps := got["add_dependencies"].([]any)
+	env := got["add_environments"].([]any)[0].(map[string]any)["offering"].(map[string]any)
+	if cfg[0].(map[string]any)["ref"] != "oci://ghcr.io/acme/backup:1.0.0@sha256:ab" || cfg[1].(map[string]any)["ref"] != "./local" || cfg[2] != "x" ||
+		deps[0].(map[string]any)["ref"] != "oci://localhost/acme/pay:1" || deps[1].(map[string]any)["ref"] != "oci://r.io/a/b:1" || len(deps[2].(map[string]any)) != 1 ||
+		env["ref"] != "oci://localhost:5000/acme/vcluster@sha256:cd" || got["add_policy_refs"] != "not a list" || got["summary"] != "s" {
+		t.Fatalf("%v", got)
+	}
+	if set["add_configuration_refs"].([]any)[0].(map[string]any)["ref"] != "ghcr.io/acme/backup:1.0.0@sha256:ab" {
+		t.Fatal("the change given was changed")
+	}
+	if withOCIRefs(Change{}).Edit != nil {
+		t.Fatal("a change with no edit gained one")
+	}
+}
+
+// refusingPlanner plans a draft with an intent digest that carries a
+// refusal of its own, as a planner whose check refuses the draft does.
+type refusingPlanner struct{ fakePlanner }
+
+func (f *refusingPlanner) Plan(ctx context.Context, c Change) (Plan, error) {
+	p, err := f.fakePlanner.Plan(ctx, c)
+	p.Refusals = []refusal.Refusal{*refusal.New(refusal.ParameterOutOfRange, "configurations.web.values.gateway", "no such gateway")}
+	return p, err
+}
+
+// TestRefusedPlanCarriesNoIntent (cold test r13 B2): a refused plan holds
+// no intent digest, and a publish of a plan file that drops the refusals
+// plans again and writes nothing.
+func TestRefusedPlanCarriesNoIntent(t *testing.T) {
+	pl := &refusingPlanner{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: pl}})
+	c := Change{Kind: KindService, Name: "pay"}
+	p, err := k.PlanChange(t.Context(), c)
+	if codeOf(err) != refusal.ParameterOutOfRange || p.IntentDigest != "" || len(p.Refusals) != 1 {
+		t.Fatalf("%+v %v", p, err)
+	}
+	file := Plan{Kind: KindService, Name: "pay", Change: c, IntentDigest: "sha256:intent"}
+	if _, err := k.Publish(t.Context(), file, Approval{}); codeOf(err) != refusal.ParameterOutOfRange || len(pl.approvals) != 0 {
+		t.Fatalf("published a refused plan: %v", err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
 	"github.com/trianalab/pacto/v5/internal/app"
@@ -276,5 +277,14 @@ func TestDashDeliveryDay2FactsReadsAsTheCaller(t *testing.T) {
 	a := dashDelivery{d: &app.Delivery{Dynamic: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}}
 	if _, err := a.Day2Facts(t.Context(), "prod", "ghost"); err == nil {
 		t.Fatal("a Stage that does not exist read facts")
+	}
+}
+
+// TestDashDeliveryLogsReadsAsTheCaller (cold test 13 C16): the dashboard's
+// log read is the caller's delivery read.
+func TestDashDeliveryLogsReadsAsTheCaller(t *testing.T) {
+	a := dashDelivery{d: &app.Delivery{Dynamic: dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{{Version: "v1", Resource: "pods"}: "PodList"})}}
+	if got, err := a.Logs(t.Context(), "preview-1", "web", 10); err != nil || len(got) != 0 {
+		t.Fatalf("Logs = %+v, %v", got, err)
 	}
 }

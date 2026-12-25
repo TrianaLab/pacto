@@ -63,6 +63,63 @@ func TestBindingPlansANewImplementingOffering(t *testing.T) {
 	}
 }
 
+// TestBindingNoOpPlansNoVersion: a binding that sets only what the
+// published version already holds plans nothing: it is refused
+// NothingToChange and never raises the version (cold test 16 C17).
+func TestBindingNoOpPlansNoVersion(t *testing.T) {
+	e := newCanonEnv(t)
+	ctx := e.bindingCtx(t, nil)
+	pl := offeringPlanner{e.svc}
+	c := bindingChange("pg", map[string]any{implementsPath: ociPinned(e.iface), "adapter": ociPinned(e.adapter)})
+	p, err := pl.Plan(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Change = c
+	if _, err := pl.Publish(ctx, p, block.Approval{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pl.Plan(ctx, bindingChange("pg", map[string]any{"adapter": ociPinned(e.adapter)})); !isRefusal(err, refusal.NothingToChange) || !strings.Contains(err.Error(), "the version stays 1.0.0") {
+		t.Fatalf("a no-op binding: %v", err)
+	}
+	if !sameYAML([]byte("a: 1\nb: 2\n"), []byte("{b: 2, a: 1}")) || sameYAML([]byte("a: 1"), []byte("a: 2")) || sameYAML([]byte("a: ["), []byte("a: [")) {
+		t.Fatal("sameYAML compares documents, and a document that does not parse is never the same")
+	}
+}
+
+// TestBindingSwitchDropsUndeclaredValues: an adapter switch removes the
+// platform values no adapter bound there takes and lists each as a note
+// (builder round 10 B6); a value the edit sets itself stays for the check.
+func TestBindingSwitchDropsUndeclaredValues(t *testing.T) {
+	e := newCanonEnv(t)
+	ctx := e.bindingCtx(t, nil)
+	pl := offeringPlanner{e.svc}
+	c := bindingChange("pg", map[string]any{implementsPath: ociPinned(e.iface), "adapter": ociPinned(e.adapter), "adapters.staging.values.zone": "a"})
+	p, err := pl.Plan(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(p.Notes, func(n block.Note) bool { return n.Code != refusal.BindingNeedsPerson }) || !strings.Contains(string(p.Files[producer.OfferingFile]), "zone") {
+		t.Fatalf("a value the edit sets stays: %+v", p.Notes)
+	}
+	p.Change = c
+	if _, err := pl.Publish(ctx, p, block.Approval{}); err != nil {
+		t.Fatal(err)
+	}
+	next, err := pl.Plan(ctx, bindingChange("pg", map[string]any{"adapters.staging.ref": ociPinned(e.adapter)}))
+	if err != nil || strings.Contains(string(next.Files[producer.OfferingFile]), "zone") {
+		t.Fatalf("%v\n%s", err, next.Files[producer.OfferingFile])
+	}
+	if len(next.Notes) != 1 || next.Notes[0].Path != "adapters.staging.values.zone" || !strings.HasPrefix(next.Notes[0].Message, "zone will be removed") {
+		t.Fatalf("%+v", next.Notes)
+	}
+	// a value edit is no switch: nothing is dropped
+	same, err := pl.Plan(ctx, bindingChange("pg", map[string]any{"adapterValues.zone": "b"}))
+	if err != nil || slices.ContainsFunc(same.Notes, func(n block.Note) bool { return n.Code != refusal.BindingNeedsPerson }) {
+		t.Fatalf("%v %+v", err, same.Notes)
+	}
+}
+
 // TestNewImplementingOfferingListsInTheFleet: the new implementing
 // offering a binding publishes is a valid contract, so a fleet read of it
 // lists the offering with the interface it implements (a draft whose
@@ -152,7 +209,7 @@ func TestBindingPublishRefusals(t *testing.T) {
 	if _, err := pl.Publish(ctx, p, block.Approval{}); err != nil {
 		t.Fatal(err)
 	}
-	again := bindingChange("pg", map[string]any{"adapter": ociPinned(e.adapter)})
+	again := bindingChange("pg", map[string]any{"adapters.staging.ref": ociPinned(e.adapter)})
 	again.Version = "1.0.0"
 	p, err = pl.Plan(ctx, again)
 	if err != nil {

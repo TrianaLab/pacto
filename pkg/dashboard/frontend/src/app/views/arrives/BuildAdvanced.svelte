@@ -32,7 +32,7 @@
     { n: 'Temporary environments', gt: 'Environments and ladders', gives: 'per pull request environments that expire on their own', h: '#/build/path?focus=env:temporary' },
     ...(cat?.offerings ?? []).map((o) => (o.prov === 'inferred' ? { n: o.n, gt: 'Offerings', gives: o.src || 'not offered yet', h: cfAcceptHref('offer', o.n), found: true } : { n: o.n, gt: 'Offerings', gives: o.src || `published by ${o.pub || 'your platform team'}`, h: '#/offerings/' + encodeURIComponent(o.n) })),
     ...golden.map((g) => ({ n: g.n, gt: 'Golden paths', gives: g.prov === 'inferred' ? `found in ${g.pub || 'a catalog'}` : 'a template new services start from', h: g.prov === 'inferred' && g.acceptable ? cfAcceptHref('golden-path', g.n) : '#/golden-paths/' + encodeURIComponent(g.n), found: g.prov === 'inferred' })),
-    { n: 'Interfaces and adapters', gt: 'Interfaces and adapters', gives: 'what services ask for and how this platform builds it', h: '#/build/offer#unused' },
+    { n: 'Interfaces and adapters', gt: 'Interfaces and adapters', gives: 'what services ask for and how this platform builds it', h: '#/build/catalog?open=adapters' },
     { n: 'Producers', gt: 'Producers', gives: 'the packages that create the resources behind offerings', h: '#/sources?focus=src:crossplane' },
     { n: 'Imported catalogs', gt: 'Catalogs', gives: "other installations' signed catalogs of offerings and golden paths", h: cfGoalHref('catalog') },
     ...map.gates.map((g) => ({ n: gateName(g.type), gt: 'Gates', gives: `on ${plural(g.steps, 'step')}`, h: '#/build/path?' + new URLSearchParams({ focus: 'gb:' + g.type }) })),
@@ -51,7 +51,7 @@
     steps: ['Read the environments and ladders with pacto_delivery_environments.', 'Plan the change with pacto_block_plan and fix every refusal code.', 'Preview the impact; a person publishes.'] });
 </script>
 
-<Crumb parts={[['Build', '#/build?home=1'], ['Advanced']]} />
+<Crumb parts={[['Build', '#/build'], ['Advanced']]} />
 <PageHeader title="Advanced">{#snippet actions()}<AgentPrompt {spec} />{/snippet}</PageHeader>
 <p class="purpose">Every block, the platform map as code, and the same work for an agent.</p>
 <section class="sec" aria-labelledby="ba-l"><h2 id="ba-l" class="h4">All blocks</h2>{#if !map}<p class="more">Unknown: Pacto could not read the environments.</p>{/if}

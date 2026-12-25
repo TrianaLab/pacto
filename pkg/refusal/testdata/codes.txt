@@ -6,6 +6,7 @@ AlreadyDeclared
 RangeNotProposed
 NoRegistry
 RegistryUnreadable
+IndexMissing
 VersionConflict
 SignerNotAllowed
 SignerUnverified
@@ -23,6 +24,7 @@ PullRequestNeedsLocalToken
 NotAllowed
 ReviewFailed
 AcceptNothingProposed
+NothingToChange
 FieldNotAcceptable
 BreakNotAnnounced
 NotPublished
@@ -43,6 +45,7 @@ TemplateCatalogUnavailable
 TemplateSourceUnverified
 ServiceExists
 GoldenPathNotDeclared
+GoldenPathRefNotPinned
 GoldenPathUnknown
 RepositoryOutsideRegistry
 DraftNotOffered
@@ -129,6 +132,7 @@ BindingNeedsPerson
 ProducerNotInstalled
 SandboxInProduction
 RestoreNotAllowed
+BackupNotAllowed
 ProviderConfigMissing
 StaticCredentialsRefused
 EnvironmentDeleteNeedsPerson
@@ -155,11 +159,13 @@ ParameterPrivileged
 HostNotAllowed
 IssuerNotAllowed
 IdentityProviderNotAllowed
+StorageLocationNotAllowed
 PublicRouteWithoutTLS
 SchemaTooLarge
 OfferingRefNotPinned
 UIExposedWithoutLogin
 ParameterNotBelow
+ConnectionEnvInvalid
 ENVIRONMENT_OFFERING_NOT_CLUSTER
 TargetNotAllowed
 OverlayWidens
@@ -167,6 +173,8 @@ ApplierOverlap
 ReplicasNeedPersistence
 PublicGatewayWithoutTLS
 RoutePortNotAnInterface
+AttachmentNotAccepted
+GatewayUnknown
 NoPrincipal
 SelfPrincipal
 NotAPerson
@@ -312,4 +320,15 @@ COMPOSITES_UNCHECKED
 STAGE_UNREAD
 STAGE_HAND_WRITTEN
 PLACEMENT_HAND_WRITTEN
+RouteServesNoEnvironment
+VersionOutOfRange
+GatewayHasNoBaseDomain
+PlannedOnCheckout
 DATA_KEPT
+CERTIFICATE_NEVER_SERVED
+STATE_STILL_STATELESS
+HostNeedsDnsRecord
+GatewayNotRunning
+WorkloadNeedsTls
+GatewayCertMissing
+NoBackup

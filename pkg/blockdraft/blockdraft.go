@@ -10,13 +10,19 @@
 package blockdraft
 
 import (
+	"cmp"
+	"encoding/json"
+	"maps"
 	"path"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/shellquote"
 )
 
 // DefaultTTL is how long a draft stays pending when nobody says.
@@ -36,6 +42,19 @@ type Draft struct {
 	Name         string       `json:"name,omitempty"`
 	Change       block.Change `json:"change"`
 	IntentDigest string       `json:"intentDigest"`
+	// Preview is the environment of the preview the draft is a reviewed plan
+	// of (preview-<id>), "" for a draft a person publishes: a person starts
+	// it with pacto block preview --pending <id> (cold test r16 C22).
+	Preview string `json:"preview,omitempty"`
+	// PreviewFlags are the flags beyond --pending and --registry the
+	// person's pacto block preview takes for a preview draft (its offering,
+	// values, lifetime and change set, PreviewFlags), so the draft names its
+	// one start command (AcceptCommand, cold test r17 M14).
+	PreviewFlags string `json:"previewFlags,omitempty"`
+	// BaseDigest is the head of the block's repository the draft was
+	// planned on ("" for a new block): the revision its review diffs
+	// against, and a draft whose block moved since is stale.
+	BaseDigest string `json:"baseDigest,omitempty"`
 	// Author is the caller as the server knew them, AuthorSource how
 	// (reviewed by the apiserver, a verified token subject or local).
 	Author       string    `json:"author"`
@@ -52,6 +71,54 @@ type Closed struct {
 	By    string    `json:"by"`
 	At    time.Time `json:"at"`
 	Ref   string    `json:"ref,omitempty"`
+}
+
+// AcceptCommand is the one command a person runs to accept the pending
+// drafts ds stored under registry, the same on every surface that wrote or
+// lists them (the CLI, MCP and pacto block drafts, cold test r17 C21 and
+// M14): the drafts of one preview start together with pacto block preview
+// and the flags the preview took; each other draft publishes with pacto
+// block publish --pending.
+func AcceptCommand(registry string, ds ...Draft) string {
+	if len(ds) == 0 {
+		return ""
+	}
+	if ds[0].Preview != "" {
+		cmd := "pacto block preview"
+		for _, d := range ds {
+			cmd += " --pending " + d.ID
+		}
+		return cmd + " --registry " + registry + ds[0].PreviewFlags
+	}
+	cmds := make([]string, len(ds))
+	for i, d := range ds {
+		cmds[i] = "pacto block publish --pending " + d.ID + " --registry " + registry
+	}
+	return strings.Join(cmds, " && ")
+}
+
+// PreviewFlags are the flags of a preview's start beyond --pending and
+// --registry, as pacto block preview takes them: the environment offering
+// and its compatibility, the values it sets, its lifetime and its change set.
+func PreviewFlags(offering, compatibility string, values map[string]any, ttl time.Duration, changeSet string) string {
+	var out string
+	if offering != "" {
+		out += " --offering " + shellquote.Quote(offering)
+	}
+	if compatibility != "" {
+		out += " --compatibility " + shellquote.Quote(compatibility)
+	}
+	if len(values) > 0 {
+		v, _ := json.Marshal(values) // decoded from JSON, so it encodes
+		out += " --values " + shellquote.Quote(string(v))
+	}
+	if ttl > 0 {
+		out += " --ttl " + strconv.Itoa(int(ttl/time.Minute)) + "m"
+	}
+	if changeSet != "" {
+		out += " --change-set " + changeSet
+	}
+	return out
 }
 
 // NotPending is the refusal of a draft id that is not pending.
@@ -126,4 +193,120 @@ func subjectRepo(c block.Change) string {
 		return block.ParseRef(name).Repo
 	}
 	return path.Join(c.Registry, c.Name)
+}
+
+// Open is the pending draft of ds that author holds on the block kind and
+// name name, nil when they hold none: the one draft a person keeps per
+// object, which every new change of theirs joins (Join).
+func Open(ds []Draft, author string, kind block.Kind, name string) *Draft {
+	for i := range ds {
+		if d := &ds[i]; d.Author == author && d.Kind == kind && d.Name == name && name != "" {
+			return d
+		}
+	}
+	return nil
+}
+
+// Join is change next planned on top of open, the change of a person's open
+// draft on the same block: one edit holding both, next winning where both set
+// the same field. It reports false when the two cannot be one change: either
+// starts or removes the block, they name different blocks or previews, or
+// both set a different overlay, values block or vulnerability exception.
+func Join(open, next block.Change) (block.Change, bool) {
+	edits := func(c block.Change) bool { return c.Start == nil && (c.Action == "" || c.Action == block.ActionEdit) }
+	if !edits(open) || !edits(next) || open.Kind != next.Kind || open.Name != next.Name || open.Registry != next.Registry || open.Preview != next.Preview {
+		return next, false
+	}
+	j := open
+	j.Version, j.Owner = cmp.Or(next.Version, open.Version), cmp.Or(next.Owner, open.Owner)
+	j.Origin, j.OnBehalfOf = cmp.Or(next.Origin, open.Origin), cmp.Or(next.OnBehalfOf, open.OnBehalfOf)
+	a, b := open.Edit, next.Edit
+	if a == nil || b == nil {
+		j.Edit = cmpPtr(b, a)
+		return j, true
+	}
+	e, ok := joinEdits(a, b)
+	if !ok {
+		return next, false
+	}
+	j.Edit = e
+	return j, true
+}
+
+// joinEdits is edit b planned on top of edit a, false when both set a
+// different overlay, values block or vulnerability exception.
+func joinEdits(a, b *block.Edit) (*block.Edit, bool) {
+	for _, pair := range [][2]any{{a.Overlay, b.Overlay}, {a.Block, b.Block}, {a.Vulnerability, b.Vulnerability}} {
+		if !empty(pair[0]) && !empty(pair[1]) && !reflect.DeepEqual(pair[0], pair[1]) {
+			return nil, false
+		}
+	}
+	e := &block.Edit{}
+	e.Overlay = cmpBytes(b.Overlay, a.Overlay)
+	e.Block, e.Vulnerability = cmpPtr(b.Block, a.Block), cmpPtr(b.Vulnerability, a.Vulnerability)
+	e.Set = joined(a.Set, b.Set)
+	e.Values = joined(a.Values, b.Values)
+	e.Environments = joinedEnvironments(a.Environments, b.Environments)
+	for _, r := range a.Accept {
+		if !slices.ContainsFunc(b.Accept, func(x block.AcceptRange) bool { return x.Field == r.Field }) {
+			e.Accept = append(e.Accept, r)
+		}
+	}
+	e.Accept = append(e.Accept, b.Accept...)
+	// a key b sets is no longer reset, and a key b resets is no longer set
+	for _, k := range a.Reset {
+		if _, set := b.Set[k]; !set && !slices.Contains(b.Reset, k) {
+			e.Reset = append(e.Reset, k)
+		}
+	}
+	e.Reset = append(e.Reset, b.Reset...)
+	for _, k := range b.Reset {
+		delete(e.Set, k)
+	}
+	return e, true
+}
+
+func joinedEnvironments(a, b map[string]map[string]any) map[string]map[string]any {
+	if a == nil && b == nil {
+		return nil
+	}
+	out := map[string]map[string]any{}
+	for env, v := range a {
+		out[env] = maps.Clone(v)
+	}
+	for env, v := range b {
+		out[env] = joined(out[env], v)
+	}
+	return out
+}
+
+func joined(a, b map[string]any) map[string]any {
+	if a == nil && b == nil {
+		return nil
+	}
+	out := maps.Clone(a)
+	if out == nil {
+		out = map[string]any{}
+	}
+	maps.Copy(out, b)
+	return out
+}
+
+func empty(v any) bool {
+	r := reflect.ValueOf(v)
+	return !r.IsValid() || r.IsZero() || (r.Kind() == reflect.Slice && r.Len() == 0)
+}
+
+func cmpBytes(a, b []byte) []byte {
+	if len(a) > 0 {
+		return a
+	}
+	return b
+}
+
+func cmpPtr[T any](a, b *T) *T {
+	if a != nil {
+		return a
+	}
+	return b
 }

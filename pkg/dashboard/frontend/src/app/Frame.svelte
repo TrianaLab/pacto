@@ -2,9 +2,11 @@
   // The shell; frame.test.ts holds its markup, character for character apart from Svelte syntax, to frame.fixture.html. The frame's own behaviour (the
   // grouped sidebar, the User menu, theme, sidebar collapse, the phone drawer, the keyboard shortcuts, the dialog focus trap) lives here. Figures arrive
   // as props from the data layer; a figure it cannot answer is left out.
-  import type { Snippet } from 'svelte';
-  import { ui, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, type AgentTool, type PromptSpec } from './ui.svelte.ts';
+  import { tick, type Snippet } from 'svelte';
+  import { hostPeople } from './data/approvalRule.ts';
+  import { ui, palette, nav, prompts, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
+  import { leaveAsk } from './router.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
   import ShortcutsDialog from './ShortcutsDialog.svelte';
@@ -12,9 +14,9 @@
   import ConnectDialog from './ConnectDialog.svelte';
   import AgentsDialog from './AgentsDialog.svelte';
   import PromptDialog from './PromptDialog.svelte';
-  import ActionConfirm from './kit/ActionConfirm.svelte';
   import ToastAct from './kit/ToastAct.svelte';
   import UpdBar from './UpdBar.svelte';
+  import { typingIn } from '../lib/live.svelte.ts';
   import { api } from '../lib/api.ts';
   import { session, hostSignsIn, signIn, actor } from '../lib/session.svelte.ts';
   import { installAgentGuard, AGENTS_PROPOSE } from './kit/agentGuard.ts';
@@ -23,11 +25,14 @@
 
   type Props = {
     version?: string;
+    // undefined while the session has not answered: the top bar shows a neutral placeholder, never Menu or ? (cold test 5 M9)
     user?: { email: string; name: string } | null;
     level?: string;
     attention?: number | null;
     // the scope the attention count is for, in words ('the payments team')
     attLabel?: string;
+    // what the count's last change added and removed, in words (cold test 16 C14), on the badge's title and its label
+    attChange?: string;
     sources?: { current: number; total: number; down?: number } | null;
     overview?: boolean;
     agents?: () => { tools: AgentTool[]; page?: PromptSpec };
@@ -35,7 +40,7 @@
     children?: Snippet;
   };
   let {
-    version = '', user = null, level = '', attention = null, attLabel = '', sources = null, overview = false,
+    version = '', user, level = '', attention = null, attLabel = '', attChange = '', sources = null, overview = false,
     agents = () => ({ tools: agtFor(pathOf().split('/').filter(Boolean)), page: promptOf(pageSpec()) }), home, children,
   }: Props = $props();
 
@@ -44,6 +49,10 @@
   const agent = $derived(actor().agent);
   $effect(() => { if (agent) return installAgentGuard(document.body); });
   const current = $derived(overview ? 'home' : navKey(path));
+  // the sidebar marks the section a page sits in (cold test 2, M8): page on the section's own page, true on a page inside
+  // it (a service under Home, a Stage under Delivery), drawn apart so Home never reads as the page you are on
+  const atRoot = $derived(overview || (() => { const g = path.split('/').filter(Boolean); return !g.length || (g.length === 1 && g[0] === current); })());
+  const cur = (k: string) => (current !== k ? undefined : atRoot ? 'page' : 'true');
 
   // Theme: dark unless the reader chose light (public/theme.js applies it before first paint); ?theme= overrides it.
   let theme = $state(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
@@ -60,8 +69,11 @@
   }
 
   // Sidebar collapses to icons: remembered, collapsed by default below 1180px, "[" toggles it.
-  const saved = localStorage.getItem('pacto-nav');
-  let navC = $state(saved ? saved === 'c' : innerWidth < 1180);
+  const navPref = () => { const s = localStorage.getItem('pacto-nav'); return s ? s === 'c' : innerWidth < 1180; };
+  let navC = $state(navPref());
+  // the builder is the whole page: below 1600px it folds the sidebar to icons so the drawing keeps its width (cold test 6,
+  // C12); leaving it restores the person's own choice. "[" still toggles it while editing.
+  $effect(() => { navC = /^#\/(services\/[^?]+\?(.*&)?edit=1(&|$)|build\/service(\/|\?|$))/.test(nav.hash) && innerWidth < 1600 ? true : navPref(); });
   function setNavC(c: boolean) {
     navC = c;
     localStorage.setItem('pacto-nav', c ? 'c' : 'e');
@@ -69,29 +81,56 @@
   let navOpen = $state(false);
   // the User menu: who you are, Switch person, Theme, Pacto mode, Connect an agent, Glossary and Sign out
   let menuOpen = $state(false);
+  // the toast's band in the top bar, between the search and the menu on the right; below the bar where it has no room
+  let topEl = $state<HTMLElement>(), band = $state(''), below = $state(false), searchL = 0;
+  $effect(() => {
+    const t = topEl; if (!t) return;
+    const fit = () => { const s = t.querySelector('#top-search')?.getBoundingClientRect(), r = t.querySelector('.top-r')?.getBoundingClientRect(); if (!s || !r) return; searchL = Math.round(s.left); below = r.left - s.right - 24 < 300; band = `--toast-l: ${Math.round(s.right + 12)}px; --toast-r: ${Math.round(innerWidth - r.left + 12)}px`; };
+    const ro = new ResizeObserver(fit); ro.observe(t); for (const x of t.children) ro.observe(x); fit();
+    return () => ro.disconnect();
+  });
+  const toastOn = $derived(toastLive() || !!ui.act);
+  // cold test 15 M2: a toast that wraps taller than the top bar would cover the person's menu, so it stands below the bar;
+  // one that fits on the bar stays there, clear of the builder's drawing (cold test 5 C8). Measured in the band each time
+  // its words change; one that wraps in the band first takes the search's place too, for as long as it shows, so a narrow
+  // window keeps it on the bar instead of over the page
+  let toastEl = $state<HTMLElement>(), tall = $state(false), toastTop = $state(''), toastWide = $state('');
+  $effect(() => {
+    void ui.toast; void ui.act; void band; const el = toastEl, t = topEl;
+    if (!el || !t || !toastOn) return;
+    tall = false; toastTop = ''; toastWide = '';
+    // one line (about 50 px) fits the 56 px bar when centred in it, so its foot never crosses the bar's edge onto the page
+    // below; a second line does not fit and stands below the bar
+    void tick().then(async () => {
+      let room = t.offsetHeight - el.offsetHeight;
+      if (room < 0 && searchL) { toastWide = `--toast-l: ${searchL}px`; await tick(); room = t.offsetHeight - el.offsetHeight; }
+      tall = room < 0; if (tall) toastWide = '';
+      toastTop = tall ? '' : `--toast-t: ${Math.floor(room / 2)}px`;
+    });
+  });
+  // a toast closes as soon as what it is about changes
+  $effect(() => { if (ui.toast && !toastLive()) clearToast(); });
   // the people a host that signs people in itself (the browser demo) offers to switch to: [id, name, who they are]
-  const people = () => (window as unknown as { __pactoPeople?: [string, string, string][] }).__pactoPeople ?? [];
+  // (the one people directory: the approvers a request names come from it too, data/approvalRule.ts)
+  const people = hostPeople;
   const actingAs = () => (window as unknown as { __pactoAs?: string }).__pactoAs ?? '';
   function setPerson(id: string) {
     menuOpen = false;
     const set = (window as unknown as { __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> }).__pactoSetPersona;
     if (set) void set(id, false).then((err) => err && toast(`Switching person failed: ${err}`));
   }
-  // the simulated sign-in of a host that signs people in itself (the browser demo's pacto:signin): sign in again as the same
-  // person, or switch to another, in the shared dialog; then the page goes on at the address that asked
-  let signinReq = $state<{ hash: string; fresh: boolean } | null>(null);
+  // the simulated sign-in of a host that signs people in itself (the browser demo's pacto:signin): a publish asked from a
+  // dialog or drawer signs in inside it (cold test 5 C10); any other, in the shared dialog (SignInDialog)
   $effect(() => {
-    const f = (e: Event) => { signinReq = (e as CustomEvent<{ hash: string; fresh: boolean }>).detail; openDialog({ kind: 'custom', label: signinReq.fresh ? 'Simulated sign-in' : 'Switch person', body: signinDlg }); };
+    const f = (e: Event) => {
+      const req = (e as CustomEvent<SignInReq>).detail;
+      // the dialog or drawer of the control that asked; a control a busy publish disabled lost focus, so the open one on top
+      const host = req.done ? req.from?.closest<HTMLElement>('[role=dialog]') ?? [...document.querySelectorAll<HTMLElement>('[role=dialog][aria-modal=true]')].at(-1) : null;
+      if (host) ui.signin = { req, host }; else openDialog({ kind: 'signin', req, under: ui.dialog });
+    };
     window.addEventListener('pacto:signin', f);
     return () => window.removeEventListener('pacto:signin', f);
   });
-  function signinPick(id: string) {
-    const r = signinReq;
-    closeDialog();
-    const go = () => { if (r?.hash && location.hash !== r.hash) location.hash = r.hash; };
-    const set = (window as unknown as { __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> }).__pactoSetPersona;
-    if (id && set) void set(id, !!r?.fresh).then(go, go); else go();
-  }
   const openAgents = () => { menuOpen = false; openDialog({ kind: 'agents', ...agents() }); };
   const openGlossary = (term = '') => { menuOpen = false; openDialog({ kind: 'glossary', term }); };
   // #/?glossary=<term> (the old #/glossary lands there) opens the Glossary over the page and leaves the address clean
@@ -138,13 +177,21 @@
     glossaryFromAddress();
   }
 
-  const typing = () => {
-    const a = document.activeElement as HTMLElement | null;
-    return !!a && (/INPUT|TEXTAREA|SELECT/.test(a.tagName) || a.isContentEditable);
-  };
+  // a single-key shortcut never fires from a field: what the key was typed into, or what holds focus, takes text
+  const typing = (e: KeyboardEvent) => typingIn(e.composedPath?.()[0] as Element | undefined) || typingIn(e.target as Element | null) || typingIn(document.activeElement);
   let gPrefix = 0;
   function onkeydown(e: KeyboardEvent) {
     if (menuOpen && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); menuOpen = false; document.getElementById('user-btn')?.focus(); return; }
+    // the palette opened and has not drawn yet (its first open loads it): what is typed goes into its query, never to a page
+    // shortcut behind it, and an Enter waits for its results (cold test 11 B1)
+    if (ui.palette && !document.getElementById('sq') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.key === 'Escape') closeSearch();
+      else if (e.key === 'Enter') palette.enter = true;
+      else if (e.key === 'Backspace') palette.typed = palette.typed.slice(0, -1);
+      else if (e.key.length === 1) palette.typed += e.key;
+      else return;
+      e.preventDefault(); e.stopImmediatePropagation(); return;
+    }
     // focus stays inside an open dialog, palette, drill or drawer; Escape closes the dialog or the palette
     const d = document.querySelector('#dlg-root .dlg, #search .spal, .drill, .drawer');
     if (d) {
@@ -166,7 +213,7 @@
       const a = document.querySelector<HTMLAnchorElement>('.drawer header a');
       if (a) { location.hash = a.getAttribute('href') ?? '#/'; return; }
     }
-    if (typing()) return;
+    if (typing(e)) return;
     if (e.key === '/') { e.preventDefault(); e.stopImmediatePropagation(); openSearch(); return; }
     if (e.key === '?') { e.preventDefault(); openDialog({ kind: 'help' }); return; }
     if (e.key === '[' && !e.metaKey && !e.ctrlKey && !e.altKey && innerWidth >= 1024) { e.preventDefault(); setNavC(!navC); return; }
@@ -197,8 +244,18 @@
       rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === 'j' ? 1 : -1)))].focus();
     }
   }
+  // a link away from a page with work that is not published asks first (router.ts guardLeave, cold test 5 M14)
+  let leave = $state({ why: '', to: '' });
+  // a reload or closing the tab asks the same guard, in the browser's own words (cold test 5 B1)
+  // a submitted action in its Undo window is held on the server already: leaving asks nothing for it (cold test 13 B1)
+  const unloading = (e: BeforeUnloadEvent) => { if (leaveAsk('')) e.preventDefault(); };
   function onclick(e: MouseEvent) {
     const t = e.target as HTMLElement;
+    const a = t.closest<HTMLAnchorElement>('a[href^="#/"]');
+    if (a && !e.defaultPrevented && !e.button && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && a.target !== '_blank') {
+      const to = a.getAttribute('href')!, why = leaveAsk(to);
+      if (why) { e.preventDefault(); e.stopPropagation(); leave = { why, to }; openDialog({ kind: 'custom', label: 'Leave without publishing?', body: leaveDlg }); return; }
+    }
     if (t.closest('[data-dclose]')) closeDialog();
     if (t.closest('[data-sclose]')) closeSearch();
     if (t.closest('[data-connect]')) { e.preventDefault(); openDialog({ kind: 'connect' }); return; }
@@ -215,19 +272,22 @@
   }
 </script>
 
-{#snippet signinDlg()}{#if signinReq}{@const r = signinReq}<div id="pacto-signin" data-testid="demo-signin"><h2 tabindex="-1">{r.fresh ? 'Simulated sign-in' : 'Switch person'}</h2><p class="more">{r.fresh ? 'A real install sends you to your company login, and Pacto signs with the identity it returns.' : 'Each person here is already signed in, and a person on the asked team decides with that sign-in.'}</p><div class="actions">{#if r.fresh}<button type="button" class="btn primary" value={actingAs()} data-testid="demo-signin-submit" onclick={() => signinPick(actingAs())}>Sign in again as {actingAs()}</button>{:else}{#each people() as [id, name, who] (id)}<button type="button" class="btn" value={id} data-testid="demo-persona-{id}" aria-current={id === actingAs() ? 'true' : undefined} title={who} onclick={() => signinPick(id)}>{name}</button>{/each}{/if}<button type="button" class="btn" data-testid="demo-signin-cancel" onclick={() => signinPick('')}>Cancel</button></div></div>{/if}{/snippet}
 
-<svelte:window onhashchange={onhash} onkeydowncapture={onkeydown} onclickcapture={onclick} />
+{#snippet leaveDlg()}<p data-leave-why>{leave.why}</p>
+  <p class="actions"><button type="button" class="btn" data-dclose data-leave-stay>Stay</button><button type="button" class="btn primary" data-leave-go onclick={() => { closeDialog(); location.hash = leave.to; }}>Leave</button></p>{/snippet}
+
+<svelte:window onhashchange={onhash} onkeydowncapture={onkeydown} onclickcapture={onclick} onbeforeunload={unloading} />
 
 <a class="skip" href="#main">Skip to content</a>
 <div id="shell-wrap" inert={ui.dialog != null || ui.palette || ui.drill}>
-<header class="topbar">
+<header class="topbar" bind:this={topEl}>
   <button class="icon-btn menu-btn" id="menu-btn" aria-label="Open navigation" aria-controls="side" aria-expanded={navOpen} onclick={() => (navOpen = !navOpen)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <a class="logo" href="#/"><svg class="logo-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6 5 12l5 6"/><path d="M14 6l5 6-5 6"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>Pacto {#if version}<span class="ver">v{version}</span>{/if}</a>
   <button class="top-search" id="top-search" type="button" title="Search or run a command (Ctrl K)" onclick={openSearch}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or run a command…</span><kbd>Ctrl K</kbd></button>
   <div class="top-r">
+    <UpdBar />
     {#if agent}<span class="pill w" id="acting-as" role="status" title={AGENTS_PROPOSE}>Acting as {actor().name} (agent)</span>{/if}
-    <button class="who" id="user-btn" type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls="user-menu" title={user ? `Signed in as ${user.email}` : 'Your menu'} onclick={() => (menuOpen = !menuOpen)}><i aria-hidden="true">{(user?.name || '?').slice(0, 1).toUpperCase()}</i><span>{user ? user.name : 'Menu'}</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    <button class="who" id="user-btn" type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls="user-menu" aria-busy={user === undefined ? 'true' : undefined} aria-label={user === undefined ? 'Your menu: reading who you are' : undefined} title={user ? `Signed in as ${user.email}` : 'Your menu'} onclick={() => (menuOpen = !menuOpen)}>{#if user === undefined}<i aria-hidden="true" class="who-sk"></i><span aria-hidden="true" class="who-sk"></span>{:else}<i aria-hidden="true">{(user?.name || '?').slice(0, 1).toUpperCase()}</i><span>{user ? user.name : 'Menu'}</span>{/if}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     {#if menuOpen}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><div class="umenu" id="user-menu" role="menu" aria-label="Your menu" tabindex="-1" onkeydown={onmenukey}>
       {#if user}<a role="menuitem" href="#/people/{encodeURIComponent(user.email)}" onclick={() => (menuOpen = false)}>Your profile <span class="more">{user.email}</span></a>{/if}
       {#if people().length}<p class="umenu-h" id="um-sw">Switch person</p>{#each people() as [id, name, who] (id)}<button type="button" role="menuitem" data-person={id} aria-current={id === actingAs() ? 'true' : undefined} title={who} onclick={() => setPerson(id)}>{name}</button>{/each}
@@ -245,24 +305,25 @@
   <nav class="side" id="side" aria-label="Dashboard">
     <button type="button" class="side-col side-top" id="nav-col" aria-controls="side" aria-expanded={!navC} title="{navC ? 'Expand' : 'Collapse'} the sidebar ( [ )" data-tip={navC ? 'Expand the sidebar' : ''} onclick={() => setNavC(!navC)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg><span class="nl">{navC ? 'Expand the sidebar' : 'Collapse'}</span></button>
     <div role="group" aria-labelledby="nav-g-work"><p class="side-h" id="nav-g-work">Your work</p>
-    <a data-tip="Home" href="#/" data-route="home" aria-label={attention != null ? `Home, ${attention} ${attention === 1 ? 'thing' : 'things'} to do${attLabel ? ` for ${attLabel}` : ''}` : undefined} aria-current={current === 'home' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/></svg><span class="nl">Home</span>{#if attention != null}{' '}<span class="count" id="nav-att" aria-hidden="true">{attention}</span>{/if}</a>
-    <a data-tip="Delivery" href="#/delivery" data-route="delivery" aria-current={current === 'delivery' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18V4h-4v5h-5v5H7v4H3z"/></svg><span class="nl">Delivery</span></a>
-    <a data-tip="Offerings" href="#/offerings" data-route="offerings" aria-current={current === 'offerings' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><span class="nl">Offerings</span></a>
+    <a data-tip="Home" href="#/" data-route="home" aria-label={attention != null ? `Home, ${attention} ${attention === 1 ? 'thing' : 'things'} to do${attLabel ? ` for ${attLabel}` : ''}${attChange ? `. Last change: ${attChange}` : ''}` : undefined} title={attention != null && attChange ? `${attention} to do. Last change: ${attChange}` : undefined} aria-current={cur('home')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/></svg><span class="nl">Home</span>{#if attention != null}{' '}<span class="count" id="nav-att" aria-hidden="true">{attention}</span>{/if}</a>
+    <a data-tip="Delivery" href="#/delivery" data-route="delivery" aria-current={cur('delivery')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18V4h-4v5h-5v5H7v4H3z"/></svg><span class="nl">Delivery</span></a>
+    <a data-tip="Offerings" href="#/offerings" data-route="offerings" aria-current={cur('offerings')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><span class="nl">Offerings</span></a>
+    <!-- cold test 17 C13: a person starts a service from Your work, never only from Build under Platform; the same builder Build's New service opens -->
+    <a data-tip="New service" href="#/build/service" data-nav-new="service"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nl">New service</span></a>
     </div>
     <div role="group" aria-labelledby="nav-g-plat"><p class="side-h" id="nav-g-plat">Platform</p>
-    <a data-tip="Build" href="#/build" data-route="build" aria-current={current === 'build' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/></svg><span class="nl">Build</span></a>
-    <a data-tip="Metrics" href="#/metrics" data-route="metrics" aria-current={current === 'metrics' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="nl">Metrics</span></a>
+    <a data-tip="Build" href="#/build" data-route="build" aria-current={cur('build')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/></svg><span class="nl">Build</span></a>
+    <a data-tip="Metrics" href="#/metrics" data-route="metrics" aria-current={cur('metrics')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="nl">Metrics</span></a>
     </div>
     <div role="group" aria-labelledby="nav-g-admin"><p class="side-h" id="nav-g-admin">Admin</p>
-    <a data-tip="Data sources" href="#/sources" data-route="sources" aria-current={current === 'sources' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="nl">Data sources</span>{#if sources?.down}<span class="dot" id="nav-src-down" title="{sources.down === 1 ? 'A data source' : `${sources.down} data sources`} did not answer"><span class="visually-hidden">{', a source is down'}</span></span>{/if}</a>
-    <a data-tip="Audit log" href="#/audit" data-route="audit" aria-current={current === 'audit' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12h3M3 18h3"/></svg><span class="nl">Audit log</span></a>
-    <a data-tip="Settings" href="#/settings" data-route="settings" aria-current={current === 'settings' ? 'page' : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span class="nl">Settings</span></a>
+    <a data-tip="Data sources" href="#/sources" data-route="sources" aria-current={cur('sources')} aria-label={sources?.down ? `Data sources: ${sources.down === 1 ? 'a source' : `${sources.down} sources`} did not answer` : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="nl">Data sources</span>{#if sources?.down}<span class="dot" id="nav-src-down" title="{sources.down === 1 ? 'A data source' : `${sources.down} data sources`} did not answer"></span>{/if}</a>
+    <a data-tip="Audit log" href="#/audit" data-route="audit" aria-current={cur('audit')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12h3M3 18h3"/></svg><span class="nl">Audit log</span></a>
+    <a data-tip="Settings" href="#/settings" data-route="settings" aria-current={cur('settings')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span class="nl">Settings</span></a>
     </div>
   </nav>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scrim" id="scrim" hidden={!navOpen} onclick={() => (navOpen = false)}></div>
   <main id="main" tabindex="-1">
-  <UpdBar />
     <section class="view" class:on={overview} id="v-overview" data-view="overview">{@render home?.()}</section>
     <section class="view" class:on={!overview} id="v-app" data-view="app"><div class="page" id="app">{@render children?.()}</div></section>
 
@@ -276,8 +337,9 @@
   {:else if d.kind === 'agents'}<AgentsDialog tools={d.tools} page={d.page} />
   {:else if d.kind === 'prompt'}<PromptDialog spec={d.spec} />
   {:else if d.kind === 'code'}{#await import('./CodeDialog.svelte') then M}<M.default code={d.code} file={d.file ?? 0} />{/await}
-  {:else if d.kind === 'act'}<ActionConfirm id={d.id} plan={d.plan} />
+  {:else if d.kind === 'act'}{#await import('./kit/ActionConfirm.svelte') then M}<M.default id={d.id} plan={d.plan} />{/await}
+  {:else if d.kind === 'signin'}{#await import('./SignInDialog.svelte') then M}<M.default req={d.req} under={d.under} />{/await}
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
-{/if}</div><div id="search">{#if ui.palette}{#await Palette() then P}<P.default />{/await}{/if}</div>
-<div role="region" aria-label="Notifications"><div id="toast" hidden={!ui.toast && !ui.act} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else}{ui.toast}{/if}</div></div>
+{/if}{#if ui.signin}{@const s = ui.signin}{#await import('./SignInDialog.svelte') then M}<M.default req={s.req} under={null} host={s.host} />{/await}{/if}</div><div id="search">{#if ui.palette}{#await Palette() then P}<P.default />{/await}{/if}</div>
+<div role="region" aria-label="Notifications"><div id="toast" bind:this={toastEl} hidden={!toastOn} data-below={(toastOn && (below || tall)) || undefined} style={toastOn ? [band, toastWide, toastTop].filter(Boolean).join('; ') : undefined} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else if toastLive()}{#if ui.tx.href}<a href={ui.tx.href} data-toast-link onclick={clearToast}>{ui.toast}</a>{:else}{ui.toast}{/if}{#if ui.tx.act}<button type="button" class="btn sm" data-toast-act onclick={() => { const run = ui.tx.act?.[1]; clearToast(); run?.(); }}>{ui.tx.act[0]}</button><button type="button" class="btn sm" data-toast-close aria-label="Dismiss" title="Dismiss" onclick={clearToast}>×</button>{/if}{/if}</div></div>
 <div id="live-sum" class="visually-hidden" aria-live="polite" role="status">{live.announced}</div>

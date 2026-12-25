@@ -42,6 +42,7 @@ var toolUse = map[string]string{
 		"Use pacto_delivery_status instead when you need why a Stage stands where it does.",
 	"pacto_delivery_explain":   "Use it when you need why an operation is where it is, gate by gate with citations. Use pacto_delivery_get instead when its phase and outcome are enough.",
 	"pacto_delivery_get":       "Use it when you read back an operation's phase, outcome or the question a person is asked. Use pacto_delivery_explain instead when you need every gate verdict.",
+	"pacto_delivery_logs":      "Use it when you try a temporary environment or an environment and need what the service writes. Use pacto_delivery_status instead when you need where each Stage stands.",
 	"pacto_delivery_history":   "Use it when you need everything that happened on one Stage. Use pacto_delivery_lifecycle instead when you follow one version across every Stage.",
 	"pacto_delivery_inbox":     "Use it when you list the held operations a person you act for may decide. Use pacto_delivery_get instead when you know the operation.",
 	"pacto_delivery_lifecycle": "Use it when you follow one version of a service through every Stage. Use pacto_delivery_history instead when you need everything on one Stage.",

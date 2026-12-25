@@ -35,12 +35,13 @@ type draftSummary struct {
 	Author       string     `json:"author"`
 	ActorClass   string     `json:"actorClass"`
 	IntentDigest string     `json:"intentDigest"`
+	Preview      string     `json:"preview,omitempty"`
 	CreatedAt    time.Time  `json:"createdAt"`
 	ExpiresAt    time.Time  `json:"expiresAt"`
 }
 
 func summaryOf(d blockdraft.Draft) draftSummary {
-	return draftSummary{ID: d.ID, Kind: d.Kind, Name: d.Name, Author: d.Author, ActorClass: d.ActorClass, IntentDigest: d.IntentDigest, CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt}
+	return draftSummary{ID: d.ID, Kind: d.Kind, Name: d.Name, Author: d.Author, ActorClass: d.ActorClass, IntentDigest: d.IntentDigest, Preview: d.Preview, CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt}
 }
 
 // storeDraft stores plan p, answered as view's draft, as a pending agent
@@ -53,7 +54,7 @@ func (b *BlockMode) storeDraft(ctx context.Context, p block.Plan, view *blockPla
 	}
 	view.Draft.ID, view.Draft.ExpiresAt = d.ID, &d.ExpiresAt
 	view.Draft.Accept = "the draft is pending in " + b.Pending.Repository + " until " + d.ExpiresAt.Format(time.RFC3339) + ", unsigned and never applied: " +
-		"a person reviews it and runs pacto block publish --pending " + d.ID + " --registry " + b.Pending.Registry + ", which plans it again and signs it as them, " +
+		"a person reviews it and runs " + blockdraft.AcceptCommand(b.Pending.Registry, d) + ", which plans it again and signs it as them, " +
 		"or withdraws it with pacto block drafts --withdraw " + d.ID + "; you withdraw it with pacto_block_withdraw"
 	return nil
 }

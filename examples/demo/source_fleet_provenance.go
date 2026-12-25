@@ -101,11 +101,12 @@ const catalogPublisher = "https://github.com/trianalab/pacto/.github/workflows/r
 const catalogAttester = "https://github.com/trianalab/pacto/.github/workflows/conformance.yml@refs/heads/main"
 
 // failedLive are the adapter revisions whose conformance proof records a
-// failed live leg: cloudnativepg 1.0.1, which the offering trials in test,
-// lost a restore on its live run, so no proof holds and it is not
-// conformant. Every other adapter but awsRds carries a passing proof;
-// awsRds carries none, so its conformance is unknown.
-var failedLive = map[string]bool{"postgresql-cloudnativepg@1.0.1": true}
+// failed live leg: cloudnativepg 1.0.1 and 1.1.1, which the offering trials
+// in test (postgresql 17.1.0 and 17.2.0), lost a restore on their live run,
+// so no proof holds and they are not conformant. Every other adapter but
+// awsRds carries a passing proof; awsRds carries none, so its conformance
+// is unknown.
+var failedLive = map[string]bool{"postgresql-cloudnativepg@1.0.1": true, "postgresql-cloudnativepg@1.1.1": true}
 
 // withConformance signs every catalog revision with the release workflow
 // and attaches to each cloudnativepg digest the conformance proof the kit's

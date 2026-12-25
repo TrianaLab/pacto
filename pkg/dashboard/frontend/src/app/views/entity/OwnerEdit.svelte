@@ -8,10 +8,13 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { openDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { plural, isTeamLabel } from '../../kit/kit.ts';
+  import { plural, isTeamLabel, ownerChoices, ownerLossWords } from '../../kit/kit.ts';
+  import { readTeams } from '../../data/api/fleet.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
   import { W } from '../../kit/words.ts';
+  import { changeBlocked, canChange } from '../../../lib/session.svelte.ts';
+  import { proposalOf } from '../../kit/propose.ts';
   type Contact = { type: string; value: string; purpose: string };
   type Kind = 'service' | 'offering' | 'golden-path' | 'interface' | 'adapter';
   // contacts: the routes the contract declares; none passed (a page that does not read them) leaves them unchanged here
@@ -22,7 +25,15 @@
   // the owner a list labels (fleet ownerLabel): a sentence, never a team, when several claim it or only contacts name it
   const owner = $derived(isTeamLabel(team) ? team : '');
   const listed = $derived(!!contacts && !truncated);
+  // the one ownership rule (builder round 10 C23, cold test 11 B5): who may not change it proposes the change to the
+  // owning team (kit/propose.ts), the reason in visible text; only an agent sees it disabled
+  const prop = $derived(owner ? proposalOf(owner, `this ${what}`) : null);
+  const blocked = $derived(owner && !prop ? changeBlocked(owner, `this ${what}`) : '');
   let t = $state(''), dri = $state(''), s = $state('');
+  let teams = $state<string[] | null>(null);
+  $effect(() => void readTeams().then((x) => (teams = x), () => {}));
+  const choices = $derived(ownerChoices(teams, owner));
+  const lost = $derived(ownerLossWords(`this ${what}`, owner, t.trim(), canChange));
   let cs = $state<Contact[]>([]);
   const clean = (l: Contact[]) => l.filter((c) => c.value.trim()).map((c) => ({ type: c.type, value: c.value.trim(), ...(c.purpose ? { purpose: c.purpose } : {}) }));
   // only what changed is set: a team or dri typed, the contact list when it differs (empty drops it), an emptied summary drops it
@@ -34,7 +45,7 @@
     if (listed && JSON.stringify(clean(cs)) !== JSON.stringify(clean(contacts!))) e['service.owner.contacts'] = clean(cs).length ? clean(cs) : null;
     return e;
   });
-  const flow = createBlockFlow(() => [{ kind, name, edit: $state.snapshot(edit) }]);
+  const flow = createBlockFlow(() => [{ kind, name, edit: $state.snapshot(edit) }], { propose: () => prop?.team ?? '' });
   const changed = () => flow.reset();
   const cli = $derived(`pacto block plan ${kind}/${name}${Object.entries(edit).map(([k, v]) => ` --set '${k}=${JSON.stringify(v)}'`).join('')}`);
   function open() {
@@ -56,7 +67,11 @@
 
 {#snippet form()}
   <div class="form">{#if summary !== undefined}<label class="fld"><span>Summary</span><input data-owf="summary" bind:value={s} oninput={changed} placeholder="one line that says what it is for" autocomplete="off"></label>{/if}
-    <label class="fld"><span>Team</span><input data-owf="team" bind:value={t} oninput={changed} placeholder="unchanged" autocomplete="off" spellcheck="false"></label>
+    <!-- U04: the team is picked from the teams Pacto knows (typed by its name only while they are unread), and a pick that
+         takes away the person's own right says so before the plan -->
+    {#if choices}<label class="fld"><span>Team</span><select data-owf="team" bind:value={t} onchange={changed}>{#each choices as x (x)}<option value={x}>{x}</option>{/each}</select></label>
+    {:else}<label class="fld"><span>Team</span><input data-owf="team" bind:value={t} oninput={changed} placeholder="unchanged" autocomplete="off" spellcheck="false"></label>{/if}
+    {#if lost}<p class="callout warn" role="note" data-owf-lost>{lost}</p>{/if}
     <label class="fld"><span>Directly responsible person (optional)</span><input data-owf="dri" bind:value={dri} oninput={changed} placeholder="unchanged" autocomplete="off" spellcheck="false"></label></div>
   <h3 class="h4">Contact routes <span class="more">{listed ? cs.length : 'Pacto does not list them all here: they stay as the contract declares them'}</span></h3>
   {#if listed}<ul class="rows" aria-label="Contact routes">{#each cs as c, i (i)}<li><select data-owc="type:{i}" aria-label="Contact {i + 1} kind" bind:value={c.type} onchange={changed}>{#each TYPES as x (x)}<option value={x}>{x}</option>{/each}</select><input data-owc="value:{i}" aria-label="Contact {i + 1} value" bind:value={c.value} oninput={changed} autocomplete="off" spellcheck="false"><select data-owc="purpose:{i}" aria-label="Contact {i + 1} purpose" bind:value={c.purpose} onchange={changed}>{#each PURPOSES as x (x)}<option value={x}>{x || 'any purpose'}</option>{/each}</select><button type="button" class="btn sm" data-owrm={i} aria-label="Remove contact {i + 1}" onclick={() => { cs.splice(i, 1); changed(); }}>Remove</button></li>{/each}</ul>
@@ -64,9 +79,10 @@
 {/snippet}
 {#snippet dlg()}
   <h2 tabindex="-1">{W.changeOwner} <span class="more">{name}</span></h2>
+  {#if prop}<p class="callout" data-propose-why>{prop.why}</p>{/if}
   <ChangeFlow {flow} {kind} {name} {home} {sentences} edit={form} />
   <details class="md"><summary>Code</summary><p class="more mono">{cli}</p></details>
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
-<button type="button" class={menu ? 'ovm-i' : sm ? 'linkb' : 'btn'} data-owedit="{kind}:{name}" onclick={open}>{W.changeOwner}</button>
+<button type="button" class={menu ? 'ovm-i' : sm ? 'btn sm' : 'btn'} data-owedit="{kind}:{name}" data-propose={prop ? '1' : undefined} disabled={!!blocked} title={blocked || undefined} data-blocked={blocked || undefined} onclick={open}>{W.changeOwner}{#if (blocked || prop) && menu}<span class="more">{' · '}{blocked || prop?.why}</span>{/if}</button>{#if prop && !menu}<span class="more" data-propose-why>{prop.why}</span>{/if}

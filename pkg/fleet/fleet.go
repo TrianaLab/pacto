@@ -342,6 +342,11 @@ func escapeKeyPart(s string) string {
 	return strings.ReplaceAll(s, "/", "%2F")
 }
 
+// KeyText is key as a person reads it, its escaping undone (a registry
+// domain's "/" is %2F in a key): text output prints it, never the key
+// itself, and a name typed back from it still matches (matchEntityName).
+func KeyText(key string) string { return unescapeKeyPart(key) }
+
 // unescapeKeyPart reverses escapeKeyPart. "/" is decoded before "%" so that an
 // escaped literal "%2F" (encoded as "%252F") round-trips correctly.
 func unescapeKeyPart(s string) string {
@@ -1600,6 +1605,10 @@ type Relationship struct {
 	// hiddenTo is the hidden provider's key, kept off the wire so the declared
 	// count collapses a hidden provider exactly like a visible one.
 	hiddenTo ServiceKey
+	// tried marks an edge of a revision a preview published while its service
+	// has a version of its own (see [triedOnly]): the revision's own page
+	// shows it, the service's dependencies, dependents and uses never do.
+	tried bool
 	// envPairs are the (caller target, callee target) pairs of the raw
 	// observed calls this relationship folds, each end a workload that maps to
 	// exactly one target with an environment; never serialized. A restricted

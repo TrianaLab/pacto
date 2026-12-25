@@ -23,8 +23,8 @@ The namespace of each placement of `staging` then carries two policies:
 `pacto-staging` denies all ingress and egress, and `pacto-staging-dns` lets
 every pod reach kube-dns on port 53 over UDP and TCP.
 
-An environment the dashboard's canvas creates denies by default: the canvas
-plans the ladder change with `origin: canvas`, and each environment the
+An environment the dashboard's service builder adds denies by default: the
+builder plans the ladder change with `origin: canvas`, and each environment the
 change adds gets `limits.defaultDeny: true`. An environment that already
 runs keeps its value, so turning default deny on is always a reviewed
 change of its own.
@@ -116,7 +116,7 @@ See the [refusal reference](refusal-reference.md) for the next step of each.
 ## Find what a node or edge renders
 
 Every object a plan renders carries the annotation
-`pacto.trianalab.io/from`, which names the canvas node or edge the object
+`pacto.trianalab.io/from`, which names the builder node or edge the object
 comes from:
 
 | Value | Names |

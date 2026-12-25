@@ -3,7 +3,7 @@
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
 import { refusalOf } from '../errors.ts';
-import { sigOf, DRAWN_AS, NEW_LADDER, gateName } from '../../kit/vocab.ts';
+import { sigOf, DRAWN_AS, NEW_LADDER, gateName, publishedSaid, BUILD_GOALS } from '../../kit/vocab.ts';
 import { api, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
@@ -23,18 +23,20 @@ import { actions } from '../../kit/acting.ts';
 // ponytail: the starter catalog index ships with the UI at Pacto's version; a read replaces it once catalogs are blocks (515-S14)
 // @ts-expect-error — a raw import has no declaration file
 import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
+import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
 
 // The Argo CD Applications and Flux objects that declare a step (the impact gate or delivery from the signed OCI bundle).
 export type Adopt = components['schemas']['AdoptionPage'] | null;
 
-// The create goals and steps: the same words, each goal a kind of block.
+// The create goals and steps: the same words, each goal a kind of block. Each goal starts behind one of Build's three
+// doors (BUILD_GOALS): the words stay so the palette and old links find them, and every one lands on its door.
 export const CF_GOALS: [goal: string, label: string, what: string, kind: string][] = [
-  ['service', 'Create a service', 'a new service from a golden path, with its contract from the start', 'service'],
-  ['offer', 'Offer something to teams', 'a database, bucket, queue or route teams can request', 'offering'],
+  ['service', 'Create a service', 'a new service from a golden path or from scratch, with its contract from the start', 'service'],
+  ['offer', 'Offer to teams', 'a database, bucket, queue or route teams can request', 'offering'],
   ['environment', 'Add an environment', 'a place services run, like staging, with its place in the order', 'environment'],
   ['ladder', 'Add a ladder', 'an order environments promote through, and which services follow it', 'ladder'],
   ['gate', 'Control promotions', 'rules a change must pass before it reaches an environment', 'policy'],
-  ['golden-path', 'Start new services from a template', 'a ready repository with the offerings it needs', 'golden-path'],
+  ['golden-path', 'Save as a golden path', 'a ready service new ones start from, with the offerings it needs', 'golden-path'],
   ['agent', 'Let agents act', 'what agents may read or do, and who approves', 'agent-access'],
   ['source', 'Connect a data source', 'a cluster, registry, CI or delivery system Pacto reads', 'source'],
   // every other kind of the catalog has its one entry here too (#600 M15l D3); each starts by importing it
@@ -43,14 +45,9 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
   ['producer', 'Install a producer', 'a Crossplane package that creates the resources behind offerings', 'producer'],
   ['catalog', 'Import a catalog', "another installation's signed catalog of offerings and golden paths", 'catalog'],
 ];
-// Where a goal starts (#600 M16 phase 9): a service from a golden path (the golden paths tab, then Create a service), an
-// environment, a ladder or a gate in Build > Path to production (its panels are their only editors), an interface, an
-// adapter or a catalog by importing it in Build > Offer something, a data source and a producer in Data sources; an
-// offering, a golden path and agent access walk the four steps (CF_FLOWS)
-const GOAL_HOME: Record<string, string> = { service: '#/offerings?tab=start', ladder: NEW_LADDER, environment: '#/build/path?focus=new:env', gate: '#/build/path',
-  source: '#/sources/connect?step=1', producer: '#/sources?focus=src:crossplane&install=1', interface: '#/build/offer?import=interface', adapter: '#/build/offer?import=adapter', catalog: '#/build/offer?import=catalog' };
+// Where a goal starts: its door's page with the goal's state, or the four steps (CF_FLOWS) behind the catalog and the platform
 export const CF_FLOWS = ['offer', 'golden-path', 'agent'];
-export const cfGoalHref = (k: string) => GOAL_HOME[k] ?? cfHref(k, 1);
+export const cfGoalHref = (k: string) => BUILD_GOALS[k]?.[1] ?? cfHref(k, 1);
 export const CF_STEPS = ['What', 'Choices', 'Where and who', 'Review and publish'];
 // extra carries an edit's target and the page it returns to (?edit=<name>&back=#/...), never kept anywhere else
 export const cfHref = (goal: string, step: number | string, extra: Record<string, string> = {}) => '#/build/new?' + new URLSearchParams({ goal, step: String(step), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v)) }).toString();
@@ -133,7 +130,18 @@ export const STARTER_SRC: Record<string, string> = {
 export const cfIfaces = (ifaces: readonly Iface[] | null): CfPick[] => (ifaces ?? []).filter((i) => i.adapters.length).map((i) => ({
   src: 'iface', id: i.n, title: `${i.n}${i.v ? ' ' + i.v : ''}`, says: `the same ${i.n} on every platform; you pick the adapter each environment uses`, tag: [i.cat, famLabel(i.fam)].filter(Boolean).join(' · ') || 'interface', start: {}, params: [],
 }));
-export const cfStarters = (goal: string): CfPick[] => STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'template')).map((x) => ({
+// A create wizard lists only the choices its own review accepts (builder round 9, B4): each tab of step 1 is the start
+// its pick plans, and a tab whose start the kind's planner does not take (block.KindSpec.Starts, mirrored in
+// block-starts.json by pkg/dashboard TestBlockStartsMirror) is never offered. '' is an edit of the kind's own fields
+// (From an interface: implements and its adapters), which every planner of the kind takes.
+export type CfTab = CfDraft['tab'];
+const CF_TAB_START: Record<string, Partial<Record<CfTab, string>>> = {
+  offer: { found: 'inferred', starter: 'catalog', iface: '', own: 'wrap' },
+  'golden-path': { found: 'inferred', starter: 'catalog', own: 'inferred' },
+};
+const takes = (goal: string, start: string) => ((BLOCK_STARTS as Record<string, string[]>)[cfKind(goal)] ?? []).includes(start);
+export const cfTabs = (goal: string): CfTab[] => (['found', 'starter', 'iface', 'own'] as const).filter((t) => { const s = CF_TAB_START[goal]?.[t]; return s === '' || (!!s && takes(goal, s)); });
+export const cfStarters = (goal: string): CfPick[] => !cfTabs(goal).includes('starter') ? [] : STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'template')).map((x) => ({
   src: 'starter', id: x.name, title: x.name, says: `in the starter catalog Pacto ships (${x.name} ${x.version}); planning copies the catalog into your registry`, tag: 'starter catalog', start: { catalog: '' }, params: [],
 }));
 // A template you point to, as <namespace>/<name> (the golden-path Your own tab; an offering's Your own is cfChartPick).
@@ -194,6 +202,18 @@ export function cfErrs(d: CfDraft, first = false, taken = false): CfErr[] {
   if (d.pick?.src === 'iface' && !d.adapters?.['']) out.push({ step: 3, f: 'adapter', code: 'SlotRequired', msg: `Pick the adapter that builds ${d.pick.id} in every environment.` });
   if (first && !d.owner.trim()) out.push({ step: 3, f: 'owner', code: 'OwnerRequired', msg: `${d.name || 'It'} is published for the first time: name the team that owns it.` });
   return out;
+}
+
+// cfStepOf: the step and the field a plan refusal's path names, so the review links the refusal to the control that
+// fixes it by reference, never by its words (round 9 B4: "pick one under Found in your catalog" named a tab that does not
+// exist). A path no step sets stays on the review, with no link.
+export function cfStepOf(path = ''): { step: number; f: string } {
+  if (!path || /^(start|template|inferred|wrap|catalog)\b/.test(path)) return { step: 1, f: 'pick' };
+  if (path === 'name') return { step: 1, f: 'name' };
+  if (path === 'version') return { step: 2, f: 'version' };
+  if (/^owner\b/.test(path)) return { step: 3, f: 'owner' };
+  if (/^(implements|adapter|adapters)\b/.test(path)) return { step: 3, f: 'adapter' };
+  return { step: 4, f: '' };
 }
 
 // The change POST /api/block/plan and /api/block/publish take for the draft.
@@ -335,9 +355,12 @@ export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async 
 // many rules assign a team, a domain or a label another one; null when no map was read (unknown, never a guess)
 export function followsWords(m: PlatformMap): string | null {
   if (!m?.rules) return null;
+  // plain words (cold test 2, C11): the environments the default order lists, never the order's id alone
   const rs = Object.entries(m.rules); const def = rs.find(([, r]) => r.k === 'default')?.[0]; const other = rs.length - (def ? 1 : 0);
-  const rest = other ? `, unless ${other === 1 ? 'a rule' : `one of ${plural(other, 'rule')}`} on the platform map assigns its team, domain or label another` : '';
-  return def ? `A new service follows ladder ${def}${rest}.` : `The platform map assigns no default ladder: a new service follows the ladder ${plural(other, 'rule')} assign${other === 1 ? 's' : ''} its team, domain or label, and none otherwise.`;
+  if (!def) return 'No order of environments is set for every new service: it follows the one its team, domain or label has, and none otherwise.';
+  const l = m.ladders.find((x) => x.id === def || x.name === def);
+  const envs = (l?.path ?? []).map((id) => m.rungs.find((r) => r.id === id)?.name ?? id);
+  return `After you publish, its versions move through ${envs.length ? envs.join(', then ') : `the environments in the order named ${def}`}.${other ? ' A team, domain or label can have an order of its own.' : ''}`;
 }
 // The published gate blocks a ladder step names, by block name, as the gate type the Stages draw them as (a progressive
 // block is drawn as waves, a vulnerability block as vuln, an approval as person): a step that names a block opens its gate
@@ -391,7 +414,7 @@ export function readBundles(key: string): Promise<Bundle[] | null> {
     // the detail reads entity.ts detail() keeps (det:<kind>:<key>): a page that shows both reads each once
     const d = await cached(`det:service:${key}`, () => api.fleetEntityDetail('service', key));
     const rev = isServiceDetail(d) ? d.service.currentRevision?.key : undefined;
-    const r = rev ? await cached(`det:revision:${rev}`, () => api.fleetEntityDetail('revision', rev)) : null;
+    const r = rev ? await detail('revision', rev) : null;
     if (r?.entity.kind !== 'revision') return null;
     return ((r as RevisionEntityDetail).revision.dependencies?.items ?? []).flatMap((x) => (x.to?.offering ? [{ offering: x.to.offering, dep: x.to.label ?? x.to.key }] : []));
   })()));
@@ -439,6 +462,17 @@ export function ladderChange(m: NonNullable<PlatformMap>, d: EdDraft, src: strin
   if (!values) try { values = parseYaml(src); } catch (e) { return { code: 'ArgumentInvalid', message: `The edited Code view is not YAML Pacto can read, ${e instanceof Error ? e.message : String(e)}. Fix that line, or Discard the edit to plan the form.` }; }
   if (!values || typeof values !== 'object' || Array.isArray(values)) return { code: 'ArgumentInvalid', message: 'The edited Code view is not a platform map: write environments and ladders as keys, or Discard the edit to plan the form.' };
   return { kind: 'ladder', name: 'platform-map', values: values as Record<string, unknown> };
+}
+
+// The platform map draft as the block changes one Review and publish plans (MapReview and the canvas): the draft's gate
+// blocks, the platform map (ladder/platform-map) and every placement its environments write. A draft that does not plan
+// throws its refusal. origin: canvas on a change the canvas draws, so an environment it adds denies by default.
+export function mapChanges(m: NonNullable<PlatformMap>, G: NonNullable<PlatformMap>, d: EdDraft, runsOn: (sel: string) => string[], src: string, origin = ''): Record<string, unknown>[] {
+  const errs = edErrors(d, m);
+  if (errs.length) throw { code: errs[0][0], message: errs[0][1] };
+  const c = ladderChange(G, d, src); if ('code' in c) throw c;
+  const pol = Object.entries(d.pol ?? {}).map(([name, values]) => ({ kind: 'policy', name, values }));
+  return [...pol, origin ? { ...c, origin } : c, ...edPlacements(d, runsOn)];
 }
 
 // A Runs on selector as [label, value], null when it is not label=value; and the clusters whose labels match it.
@@ -696,7 +730,7 @@ export function gateEdit(g: { type: string; rule: string; block?: string }, v?: 
     case 'progressive': {
       if (v && typeof v.waves === 'number') { const n = v.waves; const sizes = Array.isArray(v.sizes) ? (v.sizes as string[]).map((x) => x.replace('%', '')) : Array.from({ length: n - 1 }, (_, i) => String(Math.round(((i + 1) * 100) / n)));
         return { name, rule: { t, waves: [...sizes, '100'].join(','), wait: typeof v.wait === 'string' ? v.wait : '', budget: typeof v.budget === 'number' ? v.budget : null } }; }
-      // wavesRule's words (pkg/dashboard delivery_mapgates.go): "Moves in 3 waves of 10%, 50%, 100%, waiting 10m ..., holding while less than 20% ..."
+      // wavesRule's words (pkg/dashboard delivery_mapgates.go): "Moves in 3 waves of 10%, 50%, 100%, waiting 10m ..., waiting while less than 20% ..."
       const n = Number(rule.match(/Moves in (\d+) waves/)?.[1] ?? 3); const of = rule.match(/waves of ([\d%, ]+)/)?.[1];
       const waves = of ? of.split(/,\s*/).map((x) => x.replace('%', '')).filter(Boolean).join(',') : Array.from({ length: n }, (_, i) => Math.round(((i + 1) * 100) / n)).join(',');
       return { name, rule: { t, waves, wait: rule.match(/waiting (\S+) between/)?.[1] ?? '', budget: rule.match(/less than (\d+)% of the error budget/) ? Number(rule.match(/less than (\d+)%/)![1]) : null } };
@@ -797,7 +831,7 @@ export function installSettingsActs() {
   if (setActs) return;
   setActs = true;
   const plan = actions.plan, confirm = actions.confirm;
-  const planned = new Map<string, { values: Record<string, unknown>; intent: string }>();
+  const planned = new Map<string, { values: Record<string, unknown>; intent: string; ticket?: string }>();
   const P = 'settings-rollback:';
   actions.plan = async (id) => {
     if (!id.startsWith(P)) return plan(id);
@@ -810,7 +844,7 @@ export function installSettingsActs() {
     let refused: string | undefined;
     try {
       const p = await api.blockPlan({ kind: 'settings', values });
-      planned.set(id, { values, intent: p.intentDigest ?? '' });
+      planned.set(id, { values, intent: p.intentDigest ?? '', ticket: p.signTicket });
       if (p.refusals?.length) refused = p.refusals.map((r) => `${r.code}: ${r.message}`).join('; ');
     } catch (e) { const r = refusalOf(e); refused = `${r.code}: ${r.message}`; }
     return { title, plan: steps, impact: 'Settings return to what they were in that version; a sensitive setting waits for a second person.', why: d.write ? 'You may change the settings of this installation.' : 'Pacto plans it; publishing needs the settings write permission.', signed: true, done: `Rolled back settings to version ${v}`, refused };
@@ -819,9 +853,12 @@ export function installSettingsActs() {
     if (!id.startsWith(P)) return confirm(id);
     const x = planned.get(id);
     if (!x?.intent) throw new Error('Pacto has no plan of this version to publish');
-    const r = await api.blockPublish({ kind: 'settings', values: x.values, intentDigest: x.intent });
+    // every publish asks for a fresh sign-in first (data/freshSignIn.ts)
+    const m = await import('../freshSignIn.ts');
+    const r = await m.publishSigned([{ intentDigest: x.intent, signTicket: x.ticket }], () => api.blockPublish({ kind: 'settings', values: x.values, intentDigest: x.intent }));
+    if (!r) return { said: m.NOT_SIGNED };
     window.dispatchEvent(new Event('pacto:refresh'));
-    return { receipt: r.draft ? `Requested: waits for a second person · ${r.ref}` : `Published ${r.ref}` };
+    return { receipt: r.draft ? `Requested: waits for a second person · ${r.ref}` : publishedSaid(r.ref) };
   };
 }
 

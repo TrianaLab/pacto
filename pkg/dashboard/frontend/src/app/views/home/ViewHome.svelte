@@ -23,11 +23,17 @@
   import { groupOf } from '../../data/api/map.ts';
   import { fmt, plural, withQ } from '../../kit/kit.ts';
   import { attentionCategoryLabel } from '../../../lib/entityLabels';
-  import { frame } from '../../data/frame.svelte.ts';
+  import { frame, srcTally } from '../../data/frame.svelte.ts';
   import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
   import type { Route } from '../../router.ts';
-  type Props = { map: FleetMapAnswer; attention: ProductAttentionList; extra: HomeExtra; route: Route };
-  let { map, attention, extra, route }: Props = $props();
+  // extra: the lead, folds and closing line's reads; a promise paints the page first and fills them in once it answers (r4 M1)
+  type Props = { map: FleetMapAnswer; attention: ProductAttentionList; extra: HomeExtra | Promise<HomeExtra>; route: Route };
+  let { map, attention, extra: extraIn, route }: Props = $props();
+  const UNREAD: HomeExtra = { inflight: null, wins: null, externals: null, teams: [], clusters: null };
+  let read = $state<HomeExtra | null>(null);
+  // a re-read (a live tick, a query change) keeps the last answer drawn until the new one lands: the folds patch in place
+  $effect(() => { const e = extraIn; if (e instanceof Promise) void e.then((x) => { if (extraIn === e) read = x; }, () => {}); });
+  const extra = $derived(extraIn instanceof Promise ? read ?? UNREAD : extraIn);
 
   const fs = $derived(route.query.get('full') === '1');
   const p = $derived(route.query);
@@ -91,7 +97,8 @@
 
 <div class="page">
   <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf}>
-    {#snippet tail()}{#if sources}{' · '}{sources.current} of {sources.total} sources{/if}{/snippet}
+    <!-- full screen keeps the header one line, so the map is the screen tall: what the down sources may miss stays on Home -->
+    {#snippet tail()}{#if sources}{' · '}<a href="#/sources" data-src-tally>{srcTally(fs ? { total: sources.total, down: sources.down } : sources)}</a>{/if}{/snippet}
     {#snippet actions()}{#if !fs}<ShowChip teams={extra.teams} row={false} />{/if}{/snippet}
   </PageHeader>
   {#if !fs}<HomeLead />{/if}

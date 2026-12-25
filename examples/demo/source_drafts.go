@@ -26,9 +26,14 @@ const demoDraftAgent = "system:serviceaccount:agents:pay-agent"
 type demoDrafts struct {
 	mu     sync.Mutex
 	drafts []blockdraft.Draft
+	// asks counts the asks ever kept, so an id is never reused.
+	asks int
 }
 
-var _ dashboard.BlockDrafts = (*demoDrafts)(nil)
+var (
+	_ dashboard.BlockDrafts        = (*demoDrafts)(nil)
+	_ dashboard.BlockDraftReplacer = (*demoDrafts)(nil)
+)
 
 // newDemoDrafts seeds the store with the acceptance draft, its intent
 // digest the one w plans now, so publishing it plans the same change.
@@ -82,7 +87,24 @@ func (s *demoDrafts) Put(_ context.Context, d blockdraft.Draft) (blockdraft.Draf
 	defer s.mu.Unlock()
 	d.CreatedAt = demoNow().UTC().Truncate(time.Second)
 	d.ExpiresAt = d.CreatedAt.Add(7 * 24 * time.Hour)
-	d.ID = fmt.Sprintf("%d-ask-%d", d.ExpiresAt.Unix(), len(s.drafts))
+	s.asks++
+	d.ID = fmt.Sprintf("%d-ask-%d", d.ExpiresAt.Unix(), s.asks)
 	s.drafts = append([]blockdraft.Draft{d}, s.drafts...)
+	return d, nil
+}
+
+// Replace keeps d as the pending draft id's new content, its id, author,
+// creation and expiry unchanged (cold test 14 B2: one stored draft whose id
+// is created once).
+func (s *demoDrafts) Replace(_ context.Context, id string, d blockdraft.Draft) (blockdraft.Draft, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.drafts, func(x blockdraft.Draft) bool { return x.ID == id })
+	if i < 0 {
+		return d, blockdraft.NotPending(id)
+	}
+	old := s.drafts[i]
+	d.ID, d.Author, d.CreatedAt, d.ExpiresAt = id, old.Author, old.CreatedAt, old.ExpiresAt
+	s.drafts[i] = d
 	return d, nil
 }

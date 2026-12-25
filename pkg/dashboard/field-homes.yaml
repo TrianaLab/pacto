@@ -90,6 +90,7 @@ schema:
   "configurations[].configuration": {today: "RevisionEntity / Configuration", home: {page: revision, section: configuration}}
   "configurations[].values": {today: "RevisionEntity / Configuration", home: {page: revision, section: configuration}}
   "configurations[].required": {today: "RevisionEntity / Configuration", home: {page: revision, section: configuration}}
+  "configurations[].env": {today: none, home: {page: revision, section: configuration}}
   "environments": {container: its fields have their own entries}
   "environments[]": {container: its fields have their own entries}
   "environments[].name": {today: "RevisionEntity / Environments", home: {page: revision, section: environments}}
@@ -129,7 +130,7 @@ schema:
   "dependencies[].requires[].timeout": {today: "RevisionEntity / Declared dependencies", home: {page: revision, section: dependencies}}
   "dependencies[].version": {today: "ServiceEntity / Resources from offerings", home: {page: revision, section: dependencies}}
   "dependencies[].identity": {today: "none", home: {page: revision, section: dependencies}}
-  "dependencies[].cidrs": {today: "none", home: {page: revision, section: dependencies}}
+  "dependencies[].cidrs": {container: its fields have their own entries}
   "dependencies[].cidrs[]": {today: "none", home: {page: revision, section: dependencies}}
   "breaks": {container: its fields have their own entries}
   "breaks[]": {container: its fields have their own entries}
@@ -215,9 +216,6 @@ schema:
   "interface.xrd": {today: "none", home: {page: revision, section: interface}}
   "interface.category": {today: "none", home: {page: revision, section: interface}}
   "interface.family": {today: "none", home: {page: revision, section: interface}}
-  "interface.network": {today: "none", home: {page: revision, section: interface}}
-  "interface.network.port": {today: "none", home: {page: revision, section: interface}}
-  "interface.network.protocol": {today: "none", home: {page: revision, section: interface}}
   "interface.outputs": {container: its fields have their own entries}
   "interface.outputs.keys": {container: its fields have their own entries}
   "interface.outputs.keys[]": {today: "none", home: {page: revision, section: interface}}
@@ -228,6 +226,13 @@ schema:
   "interface.outputs.status[].echoes": {today: "none", home: {page: revision, section: interface}}
   "interface.conditions": {container: its fields have their own entries}
   "interface.conditions[]": {today: "none", home: {page: revision, section: interface}}
+  "interface.network": {container: its fields have their own entries}
+  "interface.network.port": {today: "none", home: {page: revision, section: interface}}
+  "interface.network.protocol": {today: "none", home: {page: revision, section: interface}}
+  "interface.attaches": {container: its fields have their own entries}
+  "interface.attaches.to": {today: "none", home: {page: revision, section: interface}}
+  "interface.attaches.to[]": {today: "none", home: {page: revision, section: interface}}
+  "interface.attaches.hint": {today: "none", home: {page: revision, section: interface}}
   "interface.creates": {container: its fields have their own entries}
   "interface.creates[]": {container: its fields have their own entries}
   "interface.creates[].group": {today: "none", home: {page: revision, section: interface}}
@@ -627,6 +632,71 @@ api:
     "ownerRevision.importedFrom": {today: "none", home: {page: service, section: header}}
     "ownerRevision.ownerClaims": {today: "none", home: {page: service, section: header}}
     "ownerRevision.repositoryFacts": {today: "none", home: {page: service, section: header}}
+    "publishedRevision.canonical": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.category": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.family": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.implementation": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision": {container: its fields have their own entries}
+    "publishedRevision.availability": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.availabilityProvenance": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.businessDomain": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.businessDomainUnknown": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.catalogEntry": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.skeleton": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.consumable": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.unclaimed": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.consumers": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.contributedBy": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.created": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.declaration": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.declarationUnverified": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.domain": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.environment": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.running": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.explanation": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.failedRequests": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.failingHealth": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.fetchedAt": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.group": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.hiddenConsumers": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.hiddenProviders": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.image": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.inferredOffering": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.joinedBy": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.key": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.kind": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.label": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.lifecycle": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.nameInferred": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.nonCompliant": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.offering": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.offeringProvenance": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.owned": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.owner": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.parentService": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.repository": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.scope": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.secondary": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.services": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.signature": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.noReadiness": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.publishers": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.publishersMore": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.stale": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.status": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.summary": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.targets": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.targetsUnknown": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.template": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.unknown": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.version": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.withGaps": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.importedFrom": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.ownerClaims": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.repositoryFacts": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "routesBehind": {today: "ServiceEntity / Is called by", home: {page: service, section: focus}}
+    "routesBehind[].route": {today: "ServiceEntity / Is called by", home: {page: service, section: focus}}
+    "routesBehind[].service": {today: "ServiceEntity / Is called by", home: {page: service, section: focus}}
   ProductRevisionDetail:
     "breaks": {container: its fields have their own entries}
     "breaks.count": {today: "RevisionEntity / Announced breaks", home: {page: revision, section: breaks}}
@@ -1469,6 +1539,7 @@ api:
     "unresolvedUses.count": {today: "OfferingEntity", home: {page: offering, section: consumers}}
     "unresolvedUses.provenance": {today: "parent: OfferingEntity", home: {page: offering, section: consumers}}
     "unresolvedUses.reason": {today: "OfferingEntity / Consumers", home: {page: offering, section: consumers}}
+    "usedBy": {today: "none", home: {page: offering, section: header}}
     "targets": {container: its fields have their own entries}
     "targets.asOf": {today: "OfferingEntity / Targets", home: {page: offering, section: providers}}
     "targets.completeness": {today: "OfferingEntity / Targets", home: {page: offering, section: providers}}
@@ -1730,6 +1801,7 @@ api:
     "entity.unknown": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.version": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.withGaps": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
+    "field": {today: "parent: DrillCause", home: {page: my-work, section: attention}}
     "label": {today: "FleetOverview", home: {page: my-work, section: attention}}
     "nextAction": {container: its fields have their own entries}
     "nextAction.args": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -2173,6 +2245,7 @@ api:
     "parts[].checks": {today: "none", home: {page: service, section: status}}
     "parts[].code": {today: "none", home: {page: service, section: status}}
     "parts[].count": {today: "none", home: {page: owner, section: status}}
+    "parts[].field": {today: "parent: DrillCause", home: {page: service, section: status}}
     "parts[].drill": {today: "none", home: {page: service, section: status}}
     "parts[].name": {today: "none", home: {page: service, section: status}}
     "parts[].reason": {today: "none", home: {page: service, section: status}}

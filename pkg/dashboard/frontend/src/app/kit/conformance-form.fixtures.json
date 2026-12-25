@@ -134,6 +134,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -379,6 +384,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -610,6 +620,11 @@
           "minimum": 10,
           "type": "integer",
           "x-pacto-tier": "tunable"
+        },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
         },
         "target": {
           "enum": [
@@ -843,6 +858,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -1075,6 +1095,11 @@
           "minimum": 10,
           "type": "integer",
           "x-pacto-tier": "tunable"
+        },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
         },
         "target": {
           "enum": [
@@ -1311,6 +1336,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -1542,6 +1572,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -1771,6 +1806,11 @@
           "minimum": 10,
           "type": "integer",
           "x-pacto-tier": "tunable"
+        },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
         },
         "target": {
           "enum": [
@@ -2006,6 +2046,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -2237,6 +2282,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -2327,8 +2377,8 @@
         "code": "OfferingNotAccepted",
         "path": "offerings[postgresql]",
         "message": "postgresql is not an offering you may consume here: pacto fleet offerings --consumable lists those you may",
-        "cli": "pacto fleet offerings",
-        "mcp": "pacto_fleet_search"
+        "cli": "pacto block list --kind offering",
+        "mcp": "pacto_block_list {\"kind\":\"offering\"}"
       }
     ]
   },
@@ -2466,6 +2516,11 @@
           "minimum": 10,
           "type": "integer",
           "x-pacto-tier": "tunable"
+        },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
         },
         "target": {
           "enum": [
@@ -2696,6 +2751,11 @@
           "minimum": 10,
           "type": "integer",
           "x-pacto-tier": "tunable"
+        },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
         },
         "target": {
           "enum": [
@@ -2928,6 +2988,11 @@
           "minimum": 10,
           "type": "integer",
           "x-pacto-tier": "tunable"
+        },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
         },
         "target": {
           "enum": [

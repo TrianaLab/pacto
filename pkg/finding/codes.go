@@ -124,6 +124,7 @@ const (
 	CodeHostNotAllowed              Code = Code(refusal.HostNotAllowed)              // a host outside the installation's allowed domains
 	CodeIssuerNotAllowed            Code = Code(refusal.IssuerNotAllowed)            // an issuer outside the installation's allowed issuers
 	CodeIdentityProviderNotAllowed  Code = Code(refusal.IdentityProviderNotAllowed)  // an identity provider outside the installation's list
+	CodeStorageLocationNotAllowed   Code = Code(refusal.StorageLocationNotAllowed)   // a backup storage location outside the installation's list
 	CodePublicRouteWithoutTLS       Code = Code(refusal.PublicRouteWithoutTLS)       // a public route with no TLS
 	CodeUIExposedWithoutLogin       Code = Code(refusal.UIExposedWithoutLogin)       // a web UI exposed with no login slot
 	CodePublicGatewayWithoutTLS     Code = Code(refusal.PublicGatewayWithoutTLS)     // a public gateway with no TLS
@@ -140,6 +141,7 @@ const (
 	// An offering a configuration names that declares nothing it gives the
 	// workload: no connection is wired.
 	CodeConnectionOutputsUndeclared Code = Code(refusal.ConnectionOutputsUndeclared)
+	CodeConnectionEnvInvalid        Code = Code(refusal.ConnectionEnvInvalid)   // a configuration's env maps a key its offering does not give, or two keys to one name
 	CodeExtensionNotPortable        Code = Code(refusal.ExtensionNotPortable)   // a consumer sets an adapter extension, so it only works where that adapter is bound
 	CodeAdapterPartialCoverage      Code = Code(refusal.AdapterPartialCoverage) // an adapter serves only some of the interface's classes
 	CodeExtensionNotApplied         Code = Code(refusal.ExtensionNotApplied)    // extension values for an adapter bound only in other environments are dropped
@@ -274,6 +276,7 @@ var registry = map[Code]codeMeta{
 	CodeHostNotAllowed:                 {CategoryConfigurationViolation, SeverityError},
 	CodeIssuerNotAllowed:               {CategoryConfigurationViolation, SeverityError},
 	CodeIdentityProviderNotAllowed:     {CategoryConfigurationViolation, SeverityError},
+	CodeStorageLocationNotAllowed:      {CategoryConfigurationViolation, SeverityError},
 	CodePublicRouteWithoutTLS:          {CategoryConfigurationViolation, SeverityError},
 	CodeUIExposedWithoutLogin:          {CategoryConfigurationViolation, SeverityError},
 	CodePublicGatewayWithoutTLS:        {CategoryConfigurationViolation, SeverityError},
@@ -288,6 +291,7 @@ var registry = map[Code]codeMeta{
 	CodeDependencyOfferingUnchecked:    {CategoryInconclusive, SeverityInfo},
 	CodeSecretValueUnchecked:           {CategoryInconclusive, SeverityInfo},
 	CodeConnectionOutputsUndeclared:    {CategoryInconclusive, SeverityInfo},
+	CodeConnectionEnvInvalid:           {CategoryConfigurationViolation, SeverityError},
 	CodeExtensionNotPortable:           {CategoryConfigurationViolation, SeverityWarning},
 	CodeAdapterPartialCoverage:         {CategoryConfigurationViolation, SeverityWarning},
 	CodeExtensionNotApplied:            {CategoryConfigurationViolation, SeverityWarning},
@@ -425,6 +429,7 @@ type CodeInfo struct {
 	Category Category `json:"category"`
 	Severity Severity `json:"severity"`
 	Optional bool     `json:"optional,omitempty"`
+	Words
 }
 
 // Registry returns every registry row, sorted by code with the required row
@@ -432,10 +437,12 @@ type CodeInfo struct {
 func Registry() []CodeInfo {
 	out := make([]CodeInfo, 0, len(registry)+len(optionalSeverity))
 	for c, m := range registry {
-		out = append(out, CodeInfo{Code: c, Category: m.category, Severity: m.severity})
+		w, _ := WordsOf(c)
+		out = append(out, CodeInfo{Code: c, Category: m.category, Severity: m.severity, Words: w})
 	}
 	for c, m := range optionalSeverity {
-		out = append(out, CodeInfo{Code: c, Category: m.category, Severity: m.severity, Optional: true})
+		w, _ := WordsOf(c)
+		out = append(out, CodeInfo{Code: c, Category: m.category, Severity: m.severity, Optional: true, Words: w})
 	}
 	// Stable, so the required row (appended first) stays ahead of the optional one.
 	slices.SortStableFunc(out, func(a, b CodeInfo) int { return strings.Compare(string(a.Code), string(b.Code)) })

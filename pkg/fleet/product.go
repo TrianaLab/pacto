@@ -179,7 +179,8 @@ type EntityRef struct {
 	// Offering is the platform offering a SERVICE reference provides, the
 	// name of an offering reference and, in an environment listing, the
 	// offering that produces an ENVIRONMENT's cluster; Summary is a service
-	// reference's one-line purpose.
+	// reference's one-line purpose, and in the offering list an offering's
+	// (its first declaring provider's).
 	Offering string `json:"offering,omitempty"`
 	Summary  string `json:"summary,omitempty"`
 	// OfferingProvenance says where an offering reference's membership comes
@@ -1322,6 +1323,7 @@ type AttentionItem struct {
 	// Service stay on the service it calls.
 	Caller *EntityRef `json:"caller,omitempty" doc:"The inferred service of an uncontracted caller, when Pacto sees its workload"`
 	// Check is the readiness check a readiness item's drill opens.
+	Field string `json:"field,omitempty" doc:"An invalid contract: the block and field of its first error, <configuration>.<key>, that a person's editor opens"`
 	Check string `json:"check,omitempty" doc:"The id of the readiness check a readiness item's drill opens: the first one that earns no full credit"`
 	// Provider, Accepts, ProviderVersions and Successor are the structured
 	// evidence of a dependency item (out-of-range, lifecycle, undeclared), so a
@@ -1744,6 +1746,7 @@ func (q *Query) gatherAttention() []AttentionItem {
 	items = append(items, q.unresolvedAttention()...)
 	items = append(items, q.lifecycleAttention()...)
 	items = append(items, q.provisioningAttention()...)
+	items = append(items, q.backupAttention()...)
 	items = append(items, q.knowledgeAttention()...)
 	items = append(items, q.inferredProviderAttention()...)
 	items = append(items, q.externalChangedAttention()...)
@@ -1856,10 +1859,11 @@ func (q *Query) revisionAttention(r *ContractRevision) []AttentionItem {
 	ref := revisionEntityRef(r)
 	var out []AttentionItem
 	if r.validated && !r.Valid {
+		reason, field := invalidReason(r, ref.Label)
 		out = append(out, AttentionItem{
 			Entity: ref, Service: string(r.ServiceKey), Label: ref.Label,
 			Severity: severityError, Code: "INVALID_CONTRACT", Category: categoryInvalid, NextAction: editContract(),
-			Summary: "Revision contract is invalid", Reason: "the contract is structurally invalid",
+			Summary: "Revision contract is invalid", Reason: reason, Field: field,
 			Source: r.Source, NextStep: "Open the revision and fix the contract",
 		})
 	}

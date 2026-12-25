@@ -1,7 +1,7 @@
 <script lang="ts">
   // One interface's or adapter's own actions (#600 M16 phase 9), where it is used: Change owner, Retire and Delete (each
   // a kernel plan; the kernel refuses a removal while anything uses it, BlockInUse) and, on an interface, Import an
-  // adapter. The offering's How it is built and Build > Offer something carry it; its facts are read when it mounts.
+  // adapter. The offering's How it is built and Build > The catalog carry it; its facts are read when it mounts.
   import OwnerEdit from '../entity/OwnerEdit.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';

@@ -36,6 +36,22 @@
         }
       }
     },
+    "dns": {
+      "type": "object",
+      "description": "The DNS name that points at the route.",
+      "additionalProperties": false,
+      "required": ["record"],
+      "x-pacto-tier": "contract",
+      "properties": {
+        "record": {
+          "type": "string",
+          "description": "The name of another configuration of this service that provisions a dns-record with the route's host as its name and no target: the adapter points it at the address of the route's gateway.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "dns-record"
+        }
+      }
+    },
     "gateway": {
       "type": "string",
       "description": "The shared gateway the route attaches to: the name of another service of the registry that owns a gateway configuration, pinned by digest when the change is planned. A public route then takes the gateway's certificate. Unset, the route runs a gateway of its own.",

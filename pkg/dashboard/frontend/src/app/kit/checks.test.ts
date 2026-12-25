@@ -22,7 +22,9 @@ const put = (C: unknown, props: Record<string, unknown>) => { const d = document
 
 describe('the check count rule', () => {
   it('counts the platform checks, then those a service added', () => {
-    expect(checkCount(STEP)).toMatchObject({ platform: 6, services: 1, text: '6 +1', said: '6 platform checks + 1 added by services' });
+    // waves and the error budget one Stage adds are one gate, Progressive rollout, as the rows draw it (cold test 7 C1)
+    expect(checkCount(STEP)).toMatchObject({ platform: 6, services: 0, text: '6', said: '6 platform checks' });
+    expect(checkCount(STEP.filter((x) => x.type !== 'waves'))).toMatchObject({ platform: 5, services: 1, text: '6', said: '5 platform checks + 1 added by services' });
     expect(checkCount([g('check', 2)])).toMatchObject({ text: '1', said: '1 platform check' });
     expect(checkCount([])).toMatchObject({ text: '0', services: 0 });
     // a check the platform map names is the platform's even where only some Stages run it
@@ -33,17 +35,26 @@ describe('the check count rule', () => {
     // the read's mark counts over the whole step: a page narrowed to one service (every gate on its one Stage) says the
     // step's count, never its own
     const one = [g('check', 1), g('impact', 1), g('budget', 1)].map((x) => ({ ...x, platform: x.type !== 'budget' }));
-    expect(checkCount(one).text).toBe('2 +1');
+    expect(checkCount(one).text).toBe('3');
   });
 
   it('the service, the Stage and the checklist say the same count for the step', () => {
-    expect(ladderRows(svc)!.rows[1].gate!.count.text).toBe('6 +1');
+    expect(ladderRows(svc)!.rows[1].gate!.count.text).toBe('6');
     const page = put(SvcLadder as unknown, { m: svc });
     const stage = put(SvcLadder as unknown, { m: svc, here: 'prod' });
     const list = put(Checklist as unknown, { checks: [], count: checkCount(STEP) });
-    for (const d of [page, stage]) expect(d.querySelector('[data-checks]')!.getAttribute('data-checks')).toBe('6 +1');
-    expect(list.querySelector('[data-checks]')!.textContent).toBe('6 platform checks + 1 added by services');
+    for (const d of [page, stage]) expect(d.querySelector('[data-checks]')!.getAttribute('data-checks')).toBe('6');
+    expect(list.querySelector('[data-checks]')!.textContent).toBe('6 platform checks');
     expect(stage.querySelector('[aria-current=location]')!.getAttribute('data-rung')).toBe('prod');
+  });
+
+  // cold test 14 C9: a waiting line and the gate chip before it name the version that waits, from the Stage's record
+  it('names the version that waits on the waiting line and the gate chip', () => {
+    const waiting = { ...svc, dlv: { ...svc.dlv, rows: [svc.dlv.rows[0], { ...svc.dlv.rows[1], wait: '2.2.0' }] } };
+    const d = put(SvcLadder as unknown, { m: waiting });
+    expect(d.querySelector('[data-rung="prod"]')!.textContent).toContain('2.2.0 waits for a person to decide');
+    expect(d.querySelector('[data-gate-for]')!.textContent!.trim()).toBe('for 2.2.0');
+    expect(put(SvcLadder as unknown, { m: svc }).querySelector('[data-rung="prod"]')!.textContent).toContain('a change waits for a person to decide');
   });
 
   it('the strip, its popover and Build\'s diamond count through the same rule', () => {

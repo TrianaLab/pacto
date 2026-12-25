@@ -138,6 +138,13 @@ describe('fleet map render', () => {
     expect(placeNodes(g, page, 'both').map((p) => [p.x, p.y])).toEqual([[196.5, 12.1], [200, 0]]);
   });
 
+  it('r4 M15: a group always keeps its caption at the Services level: under its rim when the HUD holds the room above, before any name', () => {
+    const k = 1.5, R = 40 * k, top = 250 - R - 12;
+    const nodes = Array.from({ length: 12 }, (_, i) => ({ x: (i % 4) * 8 - 12, y: 36 - Math.floor(i / 4) * 3, version: '1.2.3' }));
+    const ctx = recordingContext();
+    const res = render(ctx, withNodes(k, nodes, { reserved: [[0, top - 14, 800, top + 14]] }));
+    expect(res.labels.map((l) => l.text).some((t) => t.startsWith('Payments · '))).toBe(true);
+  });
   it('draws no label under the HUD or over the canvas edge', () => {
     const ctx = recordingContext();
     const res = render(ctx, scene(0.8, { reserved: [[0, 0, 800, 500]] }));

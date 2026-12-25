@@ -148,7 +148,7 @@ spec:
             kind: Gateway
             metadata:
               annotations:
-                gotemplating.fn.crossplane.io/ready: {{ ternary "False" "Unspecified" (or (not $address) (and $spec.dns (not $record))) | quote }}
+                gotemplating.fn.crossplane.io/ready: {{ ternary "False" "Unspecified" (or (not $address) (and (not (empty $spec.dns)) (not $record))) | quote }}
             {{- with $address }}
             status:
               address: {{ . | quote }}

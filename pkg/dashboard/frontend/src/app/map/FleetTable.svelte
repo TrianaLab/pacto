@@ -5,7 +5,7 @@
   import Table, { type Col } from '../kit/Table.svelte';
   import { cached } from '../data/core.ts';
   import { api, type ProductEntityList } from '../../lib/api.ts';
-  import { pageParam, withQ, pathOf, detailHref, fmt } from '../kit/kit.ts';
+  import { pageParam, withQ, pathOf, detailHref, fmt, domainName } from '../kit/kit.ts';
   import type { MapScope } from '../data/api/map.ts';
   type Row = { name: string; kind: string; team: string; domain: string; status: string; version: string; href: string; _muted?: boolean };
   // near: the focused service's neighbourhood (the 3D view), listed as it is; else the fleet, read a page at a time
@@ -24,7 +24,7 @@
   const rowOf = (e: NonNullable<ProductEntityList['entities']>[number]): Row => ({ name: e.label, kind: e.kind === 'external' ? 'External system' : 'Service', team: e.owner ?? '', domain: e.domain ?? '', status: e.status ?? 'Unknown', version: e.version ?? '', href: detailHref(e.kind === 'external' ? 'ext' : 'svc', e.label), _muted: e.declaration === 'inferred' });
   const shown = $derived(near ? near.filter((r) => !text || r.name.toLowerCase().includes(text.toLowerCase())) : (ans?.entities ?? []).map(rowOf));
   const total = $derived(near ? undefined : ans?.total);
-  const cols: Col<Row>[] = [{ l: 'Name', w: '30%', cell: nameCell, t: (r) => r.name }, { l: 'Kind', w: '14%', v: (r) => r.kind, hideS: true }, { l: 'Team', w: '18%', v: (r) => r.team || 'unknown' }, { l: 'Domain', w: '16%', v: (r) => r.domain || 'unknown', hideS: true }, { l: 'Status', w: '12%', v: (r) => r.status }, { l: 'Version', w: '10%', v: (r) => r.version || 'unknown', hideS: true }];
+  const cols: Col<Row>[] = [{ l: 'Name', w: '30%', cell: nameCell, t: (r) => r.name }, { l: 'Kind', w: '14%', v: (r) => r.kind, hideS: true }, { l: 'Team', w: '18%', v: (r) => r.team || 'unknown' }, { l: 'Domain', w: '16%', v: (r) => domainName(r.domain), hideS: true }, { l: 'Status', w: '12%', v: (r) => r.status }, { l: 'Version', w: '10%', v: (r) => r.version || 'unknown', hideS: true }];
   const search = (v: string) => (location.hash = withQ('#' + pathOf(), { tq: v.trim(), tp: '' }));
 </script>
 

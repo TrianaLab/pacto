@@ -220,7 +220,16 @@ func TestSourcePerson(t *testing.T) {
 // TestHostRefusalExported: the exported check refuses a host the
 // installation does not allow, as CheckSource does.
 func TestHostRefusalExported(t *testing.T) {
-	if r := HostRefusal(src("x", `{"type":"backstage","url":"https://evil.example"}`), Facts{}); r == nil || r.Code != refusal.HostNotAllowed {
+	if r := HostRefusal(src("x", `{"type":"backstage","url":"https://evil.example"}`), Facts{}); r == nil || r.Code != refusal.HostNotAllowed || strings.Contains(r.Message, "sources.allowedHosts") {
+		t.Fatalf("%+v", r)
+	}
+	// a host outside the list names the allowed hosts in words and in closest, never a bare config key (unified audit U17)
+	read := Facts{Read: true, Trust: &Trust{Sources: SourceSettings{AllowedHosts: []string{"*.acme.io", "argo.tools.net:8443"}}}}
+	r := HostRefusal(src("x", `{"type":"argocd","url":"https://evil.example"}`), read)
+	if r == nil || r.Closest != "*.acme.io, argo.tools.net:8443" || !strings.Contains(r.Message, "it allows *.acme.io, argo.tools.net:8443") || strings.Contains(r.Message, "sources.allowedHosts") {
+		t.Fatalf("%+v", r)
+	}
+	if r = HostRefusal(src("x", `{"type":"argocd","url":"https://evil.example"}`), Facts{Read: true, Trust: &Trust{}}); r == nil || !strings.Contains(r.Message, "it allows none yet") {
 		t.Fatalf("%+v", r)
 	}
 }

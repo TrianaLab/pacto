@@ -134,6 +134,29 @@ func TestBindingValueFindings(t *testing.T) {
 	}
 }
 
+// TestUndeclaredBindingValues: an adapter switch drops the values no
+// adapter bound where they apply declares (builder round 10 B6).
+func TestUndeclaredBindingValues(t *testing.T) {
+	// production moved from aws-rds back to cloudnativepg: region stays behind
+	a := pgAdapters(map[string]any{"region": "eu-west-1"})
+	a.Binding.Adapters["production"] = producer.AdapterBinding{Ref: cnpgRef, Values: map[string]any{"region": "eu-west-1", "instances": 2}}
+	if got := UndeclaredBindingValues(a); !slices.Equal(got, []string{"adapters.production.values.region"}) {
+		t.Fatal(got)
+	}
+	// production dropped its override: its values now merge over the default adapter's
+	a.Binding.Adapters["production"] = producer.AdapterBinding{Values: map[string]any{"region": "eu-west-1"}}
+	a.Binding.AdapterValues = map[string]any{"tier": "gold", "instances": 2}
+	if got := UndeclaredBindingValues(a); !slices.Equal(got, []string{"adapterValues.tier", "adapters.production.values.region"}) {
+		t.Fatal(got)
+	}
+	// an adapter not read: what it declares is unknown, so nothing is dropped there
+	b := pgAdapters(map[string]any{"color": "x"})
+	delete(b.ByRef, rdsRef)
+	if got := UndeclaredBindingValues(b); len(got) != 0 {
+		t.Fatal(got)
+	}
+}
+
 // TestCoreOnlyValuesValidEverywhere is the property: core-only values (each
 // interface fixture, then every class at the bounds of every numeric core
 // field) are valid in every environment of an offering whose adapters

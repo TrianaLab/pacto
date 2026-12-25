@@ -66,25 +66,30 @@ type ConsumableSnippet struct {
 // OfferingParameter is one field a consumer sets in a required configuration
 // of a consumable provider. A sensitive field carries no default and no enum.
 type OfferingParameter struct {
-	Configuration    string   `json:"configuration" doc:"The provider's configuration the field belongs to"`
-	Path             string   `json:"path" doc:"The field's path in dot notation"`
-	Type             string   `json:"type,omitempty"`
-	Tier             string   `json:"tier" enum:"contract,tunable" doc:"contract: set once, the same in every environment; tunable: may change per environment within the bounds"`
-	Required         bool     `json:"required,omitempty"`
-	Enum             []any    `json:"enum,omitempty" doc:"The allowed values, at most 50"`
-	EnumTotal        int      `json:"enumTotal,omitempty" doc:"How many values the schema allows"`
-	Minimum          *float64 `json:"minimum,omitempty"`
-	Maximum          *float64 `json:"maximum,omitempty"`
-	ExclusiveMinimum *float64 `json:"exclusiveMinimum,omitempty"`
-	ExclusiveMaximum *float64 `json:"exclusiveMaximum,omitempty"`
-	MinLength        *int     `json:"minLength,omitempty"`
-	MaxLength        *int     `json:"maxLength,omitempty"`
-	Pattern          string   `json:"pattern,omitempty"`
-	Default          any      `json:"default,omitempty"`
-	Sensitive        bool     `json:"sensitive,omitempty" doc:"The field is writeOnly, holds a writeOnly field or sits under a writeOnly object"`
+	Configuration    string            `json:"configuration" doc:"The provider's configuration the field belongs to"`
+	Path             string            `json:"path" doc:"The field's path in dot notation"`
+	Type             string            `json:"type,omitempty"`
+	Tier             string            `json:"tier" enum:"contract,tunable" doc:"contract: set once, the same in every environment; tunable: may change per environment within the bounds"`
+	Required         bool              `json:"required,omitempty"`
+	Enum             []any             `json:"enum,omitempty" doc:"The allowed values, at most 50"`
+	EnumTotal        int               `json:"enumTotal,omitempty" doc:"How many values the schema allows"`
+	Minimum          *float64          `json:"minimum,omitempty"`
+	Maximum          *float64          `json:"maximum,omitempty"`
+	ExclusiveMinimum *float64          `json:"exclusiveMinimum,omitempty"`
+	ExclusiveMaximum *float64          `json:"exclusiveMaximum,omitempty"`
+	MinLength        *int              `json:"minLength,omitempty"`
+	MaxLength        *int              `json:"maxLength,omitempty"`
+	Pattern          string            `json:"pattern,omitempty"`
+	Default          any               `json:"default,omitempty"`
+	Sensitive        bool              `json:"sensitive,omitempty" doc:"The field is writeOnly, holds a writeOnly field or sits under a writeOnly object"`
+	Description      string            `json:"description,omitempty" doc:"The field's description in its schema"`
+	Example          any               `json:"example,omitempty" doc:"The first of the field's schema examples"`
+	Format           string            `json:"format,omitempty" doc:"The field's schema format, such as duration or hostname"`
+	Dependency       string            `json:"dependency,omitempty" doc:"The offering another configuration of the same service must provide: the field's value is that configuration's name"`
+	Labels           map[string]string `json:"labels,omitempty" doc:"The words a person reads for each allowed value (x-pacto-labels)"`
 	// AllowedList, Allowed and AllowedUnknown are set only on a field closed
 	// against an installation list (x-pacto-allowed).
-	AllowedList    string                   `json:"allowedList,omitempty" enum:"domains,issuers,identity-providers,models" doc:"The installation list the field's value must be in"`
+	AllowedList    string                   `json:"allowedList,omitempty" enum:"domains,issuers,identity-providers,models,storage-locations" doc:"The installation list the field's value must be in"`
 	Allowed        []AllowedPerInstallation `json:"allowed,omitempty" doc:"The values each installation in your view allows, one entry per installation and never an intersection, at most 8"`
 	AllowedUnknown bool                     `json:"allowedUnknown,omitempty" doc:"Some installation's list is not read here: its row is missing or hidden from you, or it advertises none. A value outside allowed may still be refused there"`
 }
@@ -385,6 +390,9 @@ func (q *Query) parameterSpace(p *ConsumableProvider, rev *ContractRevision) exc
 		}
 		p.SchemaPaths = append(p.SchemaPaths, sc.path)
 		for _, sp := range schemax.Parameters(sc.doc) {
+			if sp.Deprecated {
+				continue // kept for what sets it, offered to nobody new (cold test r2 C10)
+			}
 			params = append(params, offeringParameter(sc.cfg, sp))
 			if sp.Path == schemax.ClassProperty && p.ClassesTotal == 0 {
 				p.Classes, p.ClassesTotal, p.ClassesTruncated = classesOf(sp.Enum)
@@ -442,6 +450,7 @@ func offeringParameter(cfg string, sp schemax.Parameter) OfferingParameter {
 		Enum: enum, EnumTotal: total, Minimum: sp.Minimum, Maximum: sp.Maximum,
 		ExclusiveMinimum: sp.ExclusiveMinimum, ExclusiveMaximum: sp.ExclusiveMaximum,
 		MinLength: sp.MinLength, MaxLength: sp.MaxLength, Pattern: sp.Pattern, Default: sp.Default, Sensitive: sp.Sensitive, AllowedList: sp.Allowed,
+		Description: sp.Description, Example: sp.Example, Format: sp.Format, Dependency: sp.Dependency, Labels: sp.Labels,
 	}
 }
 
@@ -509,7 +518,8 @@ var consumableExclusions = []struct{ reason, why, fix, code string }{
 	{ConsumableExcludedNotPublished, "no registry repository to reference", "publish the provider to a registry", ""},
 	{ConsumableExcludedNothingToConsume, "its newest revision declares nothing a consumer references (no workload, interface, required configuration or policy)",
 		"declare a workload, an interface, a required configuration or a policy", ""},
-	{ConsumableExcludedNotAccepted, "not accepted", "a person declares the offering with a verified signature the installation signer policy allows, or an installation publisher rule covers its signer", ""},
+	{ConsumableExcludedNotAccepted, "not accepted", "a person declares the offering with a verified signature the installation signer policy allows, or an installation publisher rule covers its signer; " +
+		"pacto block list --kind offering (pacto_block_list {\"kind\":\"offering\"}) lists the catalog whatever its acceptance, and a provision of one not accepted is refused " + string(refusal.OfferingNotAccepted), ""},
 	{ConsumableExcludedSchemaOpen, "an open parameter schema", "a person closes it and accepts again", ""},
 	{ConsumableExcludedSchemaComposed, "a parameter schema composed with allOf, anyOf or oneOf",
 		"list its fields under properties, and each oneOf or anyOf choice as a const or an enum", ""},
@@ -518,6 +528,15 @@ var consumableExclusions = []struct{ reason, why, fix, code string }{
 	{ConsumableExcludedStaticCredentialsRefused, "its targets map to ProviderConfigs that are missing or hold static keys profile platform refuses",
 		"switch them to federated identity, or list them in platform.environments.allowStaticCredentials", string(refusal.StaticCredentialsRefused)},
 }
+
+// NoneConsumable is what every surface says of a consumable list that holds
+// nothing, with the listing that does show the catalog (cold test r16 C23).
+const NoneConsumable = "No offering is consumable in this view: pacto block list --kind offering (" + NoneConsumableNextMCP +
+	") lists every offering the catalog holds, whatever its acceptance, and a block plan checks the one you pick"
+
+// NoneConsumableNextMCP is the call an agent makes after an empty
+// consumable list.
+const NoneConsumableNextMCP = `pacto_block_list {"kind":"offering"}`
 
 // maxConsumableNames bounds the offerings a consumable limitation names.
 const maxConsumableNames = 3

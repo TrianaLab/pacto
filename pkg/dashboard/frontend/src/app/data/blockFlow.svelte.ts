@@ -2,10 +2,15 @@
 // and keeps each change beside its plan; publish() sends exactly the changes that were planned, each with its own intent
 // digest, so an edit after the preview can never publish new declarations under an old digest. A preview that answers
 // after a newer one started is dropped. After a publish the cache empties and the page reads again.
-import { api, type BlockChangeBody, type BlockPlan, type BlockPublished } from '../../lib/api.ts';
+import { api, type BlockChangeBody, type BlockPlan, type BlockPublished, type BlockPublishedSet } from '../../lib/api.ts';
 import { forget } from './core.ts';
 import { refusalOf, type Refusal } from './errors.ts';
-import { draftSaid } from '../kit/vocab.ts';
+import { draftSaid, publishedSaid as said } from '../kit/vocab.ts';
+import { markMine } from './mine.ts';
+import { ui, clearToast } from '../ui.svelte.ts';
+
+// what a person published counts as theirs, so To decide lists its decisions first (r4 C1); a draft changes nothing yet
+const mine = (l: BlockPublished[]) => markMine(l.filter((r) => !r.draft).map((r) => r.ref));
 
 // Store consistency (#600 M16 phase 1): after a publish the store has to serve the new revision before any page says
 // Published, and until it does every zone marks the object Changing. changing holds the kind:name keys in that window.
@@ -30,16 +35,24 @@ export async function untilServed(kind: string, name: string, ref: string, read 
 }
 
 // What a publish became, in the words every block dialog says: published, or a draft a person accepts.
-export const publishedSaid = (p: BlockPublished) => (p.draft ? draftSaid(p.ref) : `Published ${p.ref}.`);
+export const publishedSaid = (p: BlockPublished) => (p.draft ? draftSaid(p.ref) : said(p.ref));
 
+// what a flow holds; blockSet.ts writes it for an ordered publish
+export type FlowState = { plans: Planned[]; refused: Refusal | null; error: unknown; busy: boolean; published: BlockPublished[]; steps: BlockPublishedSet | null; joined?: string };
 // error: what the plan call threw (an ApiError carries the refused draft and what uses the block)
 export type Planned = { c: BlockChangeBody; plan: BlockPlan | null; refused: Refusal | null; error?: unknown };
 // changes returns the page's changes now, or the refusal that keeps it from planning (a draft that does not parse).
 // named: prefix each plan's refusals with its block even when there is one (a page whose blocks vary by goal).
-export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: { named?: boolean } = {}) {
+// set: publish every plan as one ordered publish (POST /api/block/publish/set) under one change set id, so the Audit log
+// names one action; a failed step keeps the set, and publish() again resumes from it.
+// then: with set, the changes that wait for the set's blocks (a new service's edges): planned once the set published, against
+// what it published, and published in the same change set right after, in the one Review and publish.
+// propose: the owning team when the person may not change it (kit/propose.ts): publish sends each planned change to that
+// team as a draft they review instead, and proposed says which team (cold test 11 B5)
+export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: { named?: boolean; set?: boolean; then?: (done: BlockPublishedSet) => BlockChangeBody[]; propose?: () => string } = {}) {
   let seq = 0;
-  const s = $state({ plans: [] as Planned[], refused: null as Refusal | null, error: undefined as unknown, busy: false, published: [] as BlockPublished[] });
-  const reset = () => { seq++; s.plans = []; s.refused = null; s.error = undefined; s.busy = false; s.published = []; };
+  const s: FlowState = $state({ plans: [] as Planned[], refused: null as Refusal | null, error: undefined as unknown, busy: false, published: [] as BlockPublished[], steps: null as BlockPublishedSet | null });
+  const reset = () => { seq++; s.plans = []; s.refused = null; s.error = undefined; s.busy = false; s.published = []; s.steps = null; };
   return {
     get plans() { return s.plans; },
     // the first change's plan, for a page that writes one block
@@ -49,12 +62,20 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
     get error() { return s.error; },
     get busy() { return s.busy; },
     get published() { return s.published; },
+    // an ordered publish's answer: the change set and each step's outcome
+    get steps() { return s.steps; },
+    // the team the change goes to as a proposal ('' when the person publishes it), and once sent, that it went there
+    get proposeTo() { return o.propose?.() ?? ''; },
+    // the team a publish sent the change to as a proposal ('' before, or when it published)
+    get proposed() { return s.published.length && o.propose?.() ? o.propose() : ''; },
+    // the person's open draft the proposal joined ('' for a new draft): one draft per person and object (cold test 12 B4)
+    get joined() { return s.joined ?? ''; },
     // every refusal: the call's own, then each plan's, named by its block when the page writes several
     get errs(): Refusal[] {
       const many = o.named || s.plans.length > 1;
-      return [...(s.refused ? [s.refused] : []), ...s.plans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])].map((r) => ({ code: r.code, message: many ? `${p.c.kind} ${p.c.name}: ${r.message}` : r.message, ...(r.cli ? { cli: r.cli } : {}) })))];
+      return [...(s.refused ? [s.refused] : []), ...s.plans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])].map((r) => ({ code: r.code, message: many ? `${p.c.kind} ${p.c.name}: ${r.message}` : r.message, ...(r.cli ? { cli: r.cli } : {}), ...(r.path ? { path: r.path } : {}) })))];
     },
-    get ready() { return s.plans.length > 0 && s.plans.every((p) => !!p.plan?.intentDigest && !p.refused && !p.plan.refusals?.length) && !s.refused && !s.busy && !s.published.length; },
+    get ready() { return s.plans.length > 0 && s.plans.every((p) => !!p.plan?.intentDigest && !p.refused && !p.plan.refusals?.length) && (!s.refused || !!s.steps) && !s.busy && !s.published.length; },
     reset,
     async preview() {
       reset();
@@ -64,20 +85,33 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
       if (!Array.isArray(cs)) { s.refused = cs; return; }
       s.busy = true;
       const snap = cs.map((c) => structuredClone($state.snapshot(c)) as BlockChangeBody);
-      const plans = await Promise.all(snap.map(async (c): Promise<Planned> => { try { return { c, plan: await api.blockPlan(c), refused: null }; } catch (e) { return { c, plan: null, refused: refusalOf(e), error: e }; } }));
+      // a proposal plans as its ask stores it, on top of the person's open draft (cold test 14 B1, kit/propose.ts planAs)
+      const proposing = !!o.propose?.(), { planAs } = proposing ? await import('../kit/propose.ts') : { planAs: null };
+      const plans = await Promise.all(snap.map(async (c): Promise<Planned> => { try { return { c, plan: await (planAs ? planAs(c, true) : api.blockPlan(c)), refused: null }; } catch (e) { return { c, plan: null, refused: refusalOf(e), error: e }; } }));
       if (my !== seq) return; // a newer preview or a reset came after this one: its answer is the one the page shows
       s.plans = plans; s.busy = false;
     },
-    async publish(): Promise<boolean> {
+    // signedIn: the person signed in again for this action already (the step a deletion publishes right after it)
+    async publish(signedIn = false): Promise<boolean> {
       const ps = s.plans;
       if (!ps.length || ps.some((p) => !p.plan?.intentDigest)) return false;
       s.busy = true; const out: BlockPublished[] = [];
+      if (o.propose?.()) {
+        try { s.joined = await (await import('../kit/propose.ts')).propose(ps.map((p) => p.c)); s.published = ps.map((p) => ({ ref: p.c.name ?? p.c.kind, draft: true }) as BlockPublished); return true; }
+        catch (e) { s.refused = refusalOf(e); s.error = e; return false; } finally { s.busy = false; }
+      }
+      // every publish asks for a fresh sign-in first (data/freshSignIn.ts); without it nothing is sent
+      if (!signedIn && !(await import('./freshSignIn.ts').then((m) => m.freshSignIn(ps.map((p) => p.plan), ps.every((p) => p.c.action === 'delete' || p.c.action === 'retire') ? 'this removal' : 'this revision'), () => false))) return (s.busy = false);
+      // the ordered publish loads with the one page that uses it (the service builder), never on first load
+      if (o.set) return import('./blockSet.ts').then((m) => m.publishSet(s, ps, o.then), (e) => { s.refused = refusalOf(e); s.error = e; s.busy = false; return false; }).then((ok) => { if (ok) { mine(s.published); if (ui.tx.act) clearToast(); } return ok; });
       try {
         for (const p of ps) out.push(await api.blockPublish({ ...p.c, intentDigest: p.plan!.intentDigest! }));
         // a draft changes nothing yet; a publish is said once the store serves it
         await Promise.all(out.map((r, i) => (r.draft || !ps[i].c.name ? true : untilServed(ps[i].c.kind, ps[i].c.name!, r.ref))));
         forget(); window.dispatchEvent(new Event('pacto:refresh'));
-        s.published = out;
+        s.published = out; mine(out);
+        // an edit's toast and its Undo (Undo connect) close once the change is published (cold test 11 m3)
+        if (ui.tx.act) clearToast();
         return true;
       } catch (e) { s.refused = refusalOf(e); s.error = e; s.published = out; return false; } finally { s.busy = false; }
     },

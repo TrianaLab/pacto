@@ -1,5 +1,10 @@
 <script lang="ts">
-  // Home's loading skeleton (#600 M16 phase 6): rows in the to do column and the drawing's place, while the first answers read
+  // Home's loading skeleton (#600 M16 phase 6): rows in the to do column and the drawing's place, while the first answers
+  // read; its title and one line saying what it waits for paint at once (cold test 2, M9: grey rows alone for seconds).
+  // The browser demo first starts its engine (boot.js: __pactoReady, then __pactoServe), the seconds of the wait: the line
+  // says so (r4 M1); Home draws about a fifth of a second after the engine answers
+  const w = window as unknown as { __pactoReady?: unknown; __pactoServe?: unknown };
+  const booting = !!w.__pactoReady && typeof w.__pactoServe !== 'function';
 </script>
 
-<div class="page home-skel" aria-hidden="true"><div><i></i><i></i><i></i><i></i><i></i></div><div><i></i><i class="skel-map"></i></div></div>
+<div class="page home-skel"><h1>Home</h1><p class="more" role="status">{booting ? 'Starting Pacto in your browser: the first visit takes a few seconds…' : 'Reading what needs you…'}</p><div aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><div aria-hidden="true"><i></i><i class="skel-map"></i></div></div>

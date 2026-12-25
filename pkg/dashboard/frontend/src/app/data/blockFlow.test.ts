@@ -6,6 +6,22 @@ const plan = (d: string) => ({ intentDigest: d, declarations: d, refusals: [] })
 describe('the block flow (frontend-07)', () => {
   beforeEach(() => vi.restoreAllMocks());
 
+  it('a flow that proposes sends each planned change to the owning team as a draft and never publishes it (cold test 11 B5)', async () => {
+    // cold test 14 B1: a proposal plans as its ask stores it, never as a plain plan
+    const plain = vi.spyOn(api, 'blockPlan').mockResolvedValue(plan('sha256:x'));
+    vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue(plan('sha256:p'));
+    const pub = vi.spyOn(api, 'blockPublish');
+    const ask = vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({} as never);
+    const f = createBlockFlow(() => [{ kind: 'offering', name: 'postgresql', edit: { 'service.owner.team': 'payments' } }] as never, { propose: () => 'platform' });
+    expect(f.proposeTo).toBe('platform');
+    await f.preview();
+    expect(await f.publish()).toBe(true);
+    expect(ask).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'service.owner.team': 'payments' } });
+    expect(pub).not.toHaveBeenCalled();
+    expect(plain).not.toHaveBeenCalled();
+    expect(f.proposed).toBe('platform');
+  });
+
   it('a preview for the old input that answers after an edit is dropped, and publish sends the changes it planned', async () => {
     let name = 'a';
     let release!: (v: unknown) => void;
@@ -73,5 +89,49 @@ describe('the block flow (frontend-07)', () => {
     expect(changing.keys).toEqual([]);
     await new Promise((r) => setTimeout(r, 0));
     expect(atRefresh[0]).toEqual({ published: 0, ref: 'reg/gates/prod-approval:2@sha256:new' });
+  });
+
+  it('a set publishes every plan as one ordered publish under one change set, and Publish again resumes from the failed step', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValueOnce(plan('sha256:a')).mockResolvedValueOnce(plan('sha256:b'));
+    const set = vi.spyOn(api, 'blockPublishSet')
+      .mockResolvedValueOnce({ changeSet: 'cs-1', steps: [{ kind: 'service', name: 'a', status: 'published', ref: 'oci://r/a:1' }, { kind: 'service', name: 'b', status: 'failed', code: 'PlanStale', error: 'moved' }] } as never)
+      .mockResolvedValueOnce({ changeSet: 'cs-1', steps: [{ kind: 'service', name: 'a', status: 'skipped' }, { kind: 'service', name: 'b', status: 'published', ref: 'oci://r/b:1' }] } as never)
+      .mockRejectedValueOnce(new Error('down'));
+    const f = createBlockFlow(() => [{ kind: 'service', name: 'a' }, { kind: 'service', name: 'b' }] as never, { set: true });
+    await f.preview();
+    expect(await f.publish()).toBe(false);
+    expect(set).toHaveBeenLastCalledWith({ changes: [{ kind: 'service', name: 'a', intentDigest: 'sha256:a' }, { kind: 'service', name: 'b', intentDigest: 'sha256:b' }] });
+    expect(f.errs[0]).toMatchObject({ code: 'PlanStale', message: 'service b: moved; Publish again resumes from it' });
+    expect(f.ready).toBe(true);
+    expect(await f.publish()).toBe(true);
+    expect(set).toHaveBeenLastCalledWith(expect.objectContaining({ changeSet: 'cs-1', resumeFrom: 1 }));
+    expect(f.published.map((p) => p.ref)).toEqual(['oci://r/b:1']);
+    expect(f.steps?.changeSet).toBe('cs-1');
+    f.reset();
+    vi.spyOn(api, 'blockPlan').mockResolvedValue(plan('sha256:c'));
+    await f.preview();
+    expect(await f.publish()).toBe(false);
+    expect(f.errs[0].message).toContain('down');
+  });
+
+  it('a set publishes what waited for it right after, planned against what it published, in the same change set', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValueOnce(plan('sha256:new')).mockResolvedValueOnce(plan('sha256:edit')).mockResolvedValueOnce(plan('sha256:n2')).mockResolvedValueOnce({ refusals: [{ code: 'AttachmentNotAccepted', message: 'no' }] } as never);
+    const set = vi.spyOn(api, 'blockPublishSet')
+      .mockResolvedValueOnce({ changeSet: 'cs-9', steps: [{ kind: 'service', name: 'svc', status: 'published', ref: 'oci://r/svc:0.1.0' }] } as never)
+      .mockResolvedValueOnce({ changeSet: 'cs-9', steps: [{ kind: 'service', name: 'svc', status: 'published', ref: 'oci://r/svc:0.2.0' }] } as never)
+      .mockResolvedValueOnce({ changeSet: 'cs-10', steps: [{ kind: 'service', name: 'svc', status: 'published', ref: 'oci://r/svc:0.1.0' }] } as never);
+    const seen: string[] = [];
+    const f = createBlockFlow(() => [{ kind: 'service', name: 'svc', start: { scratch: {} } }] as never, { set: true, then: (d) => { seen.push(d.changeSet); return [{ kind: 'service', name: 'svc', edit: { attach: [] } }] as never; } });
+    await f.preview();
+    expect(await f.publish()).toBe(true);
+    expect(set).toHaveBeenLastCalledWith({ changes: [{ kind: 'service', name: 'svc', edit: { attach: [] }, intentDigest: 'sha256:edit' }], changeSet: 'cs-9' });
+    expect(f.steps?.steps?.map((x) => x.ref)).toEqual(['oci://r/svc:0.1.0', 'oci://r/svc:0.2.0']);
+    expect(seen).toEqual(['cs-9']);
+    // what runs right after is refused: the first blocks stay published and the refusal says so
+    f.reset();
+    await f.preview();
+    expect(await f.publish()).toBe(false);
+    expect(f.published.map((p) => p.ref)).toEqual(['oci://r/svc:0.1.0']);
+    expect(f.errs[0]).toMatchObject({ code: 'AttachmentNotAccepted', message: 'service svc: no; it was to run right after the blocks above, which published' });
   });
 });

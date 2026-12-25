@@ -10,6 +10,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestBlockPlanView: the view carries what the engine saw (the declare
@@ -18,8 +19,15 @@ import (
 func TestBlockPlanView(t *testing.T) {
 	p := block.Plan{Kind: block.KindService, Name: "orders", Files: map[string][]byte{"pacto.yaml": []byte("x")}}
 	pr := &PRPlan{}
-	v := BlockPlanView(p, &BlockSeen{DeclarePlan: &DeclarePlan{PullRequest: pr}})
+	v := BlockPlanView(p, &BlockSeen{DeclarePlan: &DeclarePlan{Version: "1.0.0", PullRequest: pr}})
 	if v.Declare == nil || v.PullRequest != pr || v.Files["pacto.yaml"] != "x" {
+		t.Fatalf("%+v", v)
+	}
+	// An engine plan refused before it planned a version is left out, and a
+	// refused plan names no intent and no next step (cold test r12, r13 B2).
+	refused := block.Plan{Kind: block.KindService, Name: "orders", IntentDigest: "sha256:i", Refusals: []refusal.Refusal{*refusal.New(refusal.ServiceExists, "orders", "taken")}}
+	v = BlockPlanView(refused, &BlockSeen{DeclarePlan: &DeclarePlan{Service: "orders", PullRequest: pr}, AcceptPlan: &AcceptPlan{}})
+	if v.Declare != nil || v.Accept != nil || v.PullRequest != nil || v.IntentDigest != "" || v.Next != nil {
 		t.Fatalf("%+v", v)
 	}
 	if v := BlockPlanView(block.Plan{Name: "orders"}, nil); v.Declare != nil || v.PullRequest != nil || v.Files != nil {

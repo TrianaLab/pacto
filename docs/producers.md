@@ -127,6 +127,13 @@ adapters:
   platform-owned extension fields. A field with no default left out is
   `ParameterRequired`, and a consumer-owned field set here is
   `ExtensionOwnerMismatch`.
+- Switching an adapter removes the values that no adapter bound there
+  declares. The plan lists each one, such as "region will be removed".
+- `allowedAccounts` lists the cloud accounts the offering's claims can
+  reach: AWS account IDs, GCP project IDs or Azure subscription IDs. A
+  producer's generated cloud policy leaves the offering out on a member
+  whose identity is in another account. An empty list allows every
+  account.
 - Every ref is pinned (`OfferingRefNotPinned`), and one adapter key names
   one adapter repository in every environment (`AdapterKeyConflict`).
 

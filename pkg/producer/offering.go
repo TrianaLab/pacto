@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"maps"
 	"net"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -53,6 +54,12 @@ type Binding struct {
 	RendersOn string  `json:"rendersOn,omitempty" yaml:"rendersOn,omitempty" doc:"workload (the default) or control-plane"`
 	Creates   []GVK   `json:"creates,omitempty" yaml:"creates,omitempty" doc:"The object kinds the producer may create for a claim, by group and kind"`
 	Outputs   Outputs `json:"outputs,omitzero" yaml:"outputs,omitempty" doc:"What a claim gives the consuming workload"`
+	// AllowedAccounts is the cloud accounts (an AWS account, a GCP project,
+	// an Azure subscription) the offering's claims may reach: a producer's
+	// generated cloud policy on a member whose identity is in another
+	// account leaves the offering out (builder round 10 B7). Empty is every
+	// account a producer's identity names.
+	AllowedAccounts []string `json:"allowedAccounts,omitempty" yaml:"allowedAccounts,omitempty" doc:"The cloud accounts (AWS account, GCP project, Azure subscription) the offering's claims may reach; empty is every account a producer's identity names"`
 
 	// An implementing offering binds adapters of its interface (D9): the
 	// default adapter and its platform values, a default per class, and
@@ -260,6 +267,23 @@ func (b *Binding) WorkloadSecret(resource string) (string, bool) {
 	return strings.Replace(b.Outputs.Secret, SecretNamePlaceholder, resource, 1), true
 }
 
+// WorkloadKeys is every connection key b gives the workload: outputs.keys,
+// then each key outputs.keyMap renames that they leave out (an adapter's
+// keyMap may rename a key of its interface its own keys omit), sorted. A
+// nil binding gives none.
+func (b *Binding) WorkloadKeys() []string {
+	if b == nil {
+		return nil
+	}
+	keys := slices.Clone(b.Outputs.Keys)
+	for _, k := range slices.Sorted(maps.Keys(b.Outputs.KeyMap)) {
+		if !slices.Contains(keys, k) {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
 // ComposedSecretAllowed is the one rule for a core Secret a producer
 // composes, which Allowed (before apply), the conformance kit's render and
 // live legs and the provider adapter (after apply) all apply: the Secret
@@ -387,6 +411,8 @@ func (b Binding) valid() error {
 	switch {
 	case b.RendersOn != RendersOnWorkload && b.RendersOn != RendersOnControlPlane:
 		return fmt.Errorf("%s: rendersOn is %q, either %s or %s", OfferingFile, b.RendersOn, RendersOnWorkload, RendersOnControlPlane)
+	case len(b.AllowedAccounts) > maxBindingEntries:
+		return fmt.Errorf("%s allows %d cloud accounts, at most %d", OfferingFile, len(b.AllowedAccounts), maxBindingEntries)
 	case len(b.Producers) > maxBindingEntries || len(b.Creates) > maxBindingEntries:
 		return fmt.Errorf("%s names %d producers and %d kinds it creates, at most %d each", OfferingFile, len(b.Producers), len(b.Creates), maxBindingEntries)
 	case len(b.AdapterRefs()) > maxBindingEntries || len(b.Classes) > maxBindingEntries || len(b.Fields) > maxBindingEntries*4:
@@ -476,10 +502,10 @@ func (b Binding) validEntries() error {
 // none reads as the classes b binds per class, else DefaultClass) in every environment in available; its adapters'
 // rules together are [CheckAdapters].
 func CheckBinding(b Binding, available, classes []string) []refusal.Refusal {
+	out := checkAccounts(b)
 	if b.Implementing() {
-		return checkImplementing(b, available, classes)
+		return append(out, checkImplementing(b, available, classes)...)
 	}
-	var out []refusal.Refusal
 	for _, env := range available {
 		if b.Producers[env] == "" {
 			out = append(out, *refusal.New(refusal.OfferingWithoutProducer, "producers."+env,
@@ -495,6 +521,28 @@ func CheckBinding(b Binding, available, classes []string) []refusal.Refusal {
 		out = append(out, secretStoreRequired())
 	}
 	return out
+}
+
+// account is an AWS account ID, a GCP project ID or an Azure subscription ID.
+var account = regexp.MustCompile(`^[a-z0-9][-a-z0-9]{4,61}[a-z0-9]$`)
+
+// checkAccounts refuses an allowed cloud account that names none, at its
+// index.
+func checkAccounts(b Binding) []refusal.Refusal {
+	var out []refusal.Refusal
+	for i, a := range b.AllowedAccounts {
+		if !account.MatchString(a) {
+			out = append(out, *refusal.New(refusal.ParameterOutOfRange, fmt.Sprintf("allowedAccounts[%d]", i),
+				fmt.Sprintf("%q is no cloud account: use an AWS account ID such as 123456789012, a GCP project ID or an Azure subscription ID", a)))
+		}
+	}
+	return out
+}
+
+// Allows reports whether b lets its claims reach the cloud account: every
+// account when it names none.
+func (b Binding) Allows(account string) bool {
+	return len(b.AllowedAccounts) == 0 || slices.Contains(b.AllowedAccounts, account)
 }
 
 func secretStoreRequired() refusal.Refusal {

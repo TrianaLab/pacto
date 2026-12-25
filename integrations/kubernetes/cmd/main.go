@@ -1532,7 +1532,7 @@ func allowedAd(l *pvalidation.AllowedLists) *detect.AllowedAd {
 		return nil
 	}
 	return &detect.AllowedAd{Domains: l.Domains, Issuers: l.Issuers, IdentityProviders: l.IdentityProviders,
-		Models: l.Models}
+		Models: l.Models, StorageLocations: l.StorageLocations}
 }
 
 // addIntake takes member requests when --member-requests is set: it opens <registry>/pacto-targets through

@@ -2,7 +2,7 @@
 // are a way in, a prompt beside every unwired action, and a data-act button that confirms with the server's plan.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { enhanceSelects, enhanceDatalists, markProblems, problemFor, problems, isoEnts, decorateAP, decorate, eqActions, installPost } from './post.ts';
+import { enhanceSelects, enhanceDatalists, markProblems, problemFor, problems, isoEnts, decorateAP, decorate, eqActions, installPost, focusField } from './post.ts';
 import { actions, openAct, toastAct, undoAct, installActing } from './acting.ts';
 import { ui, prompts, closeDialog } from '../ui.svelte.ts';
 import Frame from '../Frame.svelte';
@@ -30,6 +30,35 @@ describe('enhanceSelects', () => {
     key(cb, 'ArrowDown'); key(cb, 'Enter');
     expect(sel.value).toBe('b'); expect(changed).toBe(1); expect(lb.hidden).toBe(true); expect(cb.textContent).toBe('B<eta');
     sel.value = 'a'; expect(cb.textContent).toBe('Alpha');
+  });
+
+  it('cold test 12 B2: the trigger always shows the selected option, whatever changed it', async () => {
+    document.body.innerHTML = '<fieldset><label>Backup <select id="s"><option value="">reading its backups…</option></select></label></fieldset>';
+    const sel = $<HTMLSelectElement>('#s');
+    enhanceSelects();
+    const cb = $('.dd-for-s .dd-btn');
+    expect(cb.textContent).toBe('reading its backups…');
+    // the list finishes loading: the page replaces the options and selects one in code, as a bound value does
+    sel.replaceChildren(new Option('today 13:02 (backup a)', 'a'), new Option('yesterday 06:00 (backup b)', 'b'));
+    await Promise.resolve();
+    expect(cb.textContent).toBe('today 13:02 (backup a)');
+    sel.options[1].selected = true;
+    expect(cb.textContent).toBe('yesterday 06:00 (backup b)');
+    sel.selectedIndex = 0;
+    expect(cb.textContent).toBe('today 13:02 (backup a)');
+    // a person picks one: the trigger names it
+    cb.click(); key(cb, 'ArrowDown'); key(cb, 'Enter');
+    expect(sel.value).toBe('b'); expect(cb.textContent).toBe('yesterday 06:00 (backup b)');
+    // cold test 12 M14: an option's data-more says what it is, under its name in the list
+    sel.options[0].dataset.more = 'the newest backup';
+    cb.click();
+    expect(document.querySelector(`#${cb.getAttribute('aria-controls')} .dd-o .more`)!.textContent).toBe('the newest backup');
+    key(cb, 'Escape');
+    // a disabled field reads disabled, and enabled again once it is not
+    sel.closest('fieldset')!.disabled = true; await Promise.resolve();
+    expect(cb.getAttribute('aria-disabled')).toBe('true');
+    sel.closest('fieldset')!.disabled = false; await Promise.resolve();
+    expect(cb.hasAttribute('aria-disabled')).toBe(false);
   });
 
   it('gives a text field with suggestions the same popup, filtering as you type', () => {
@@ -115,7 +144,7 @@ describe('decorateAP', () => {
     decorateAP(); decorateAP(); flushSync();
     const ap = $('#p').nextElementSibling!;
     expect(ap.matches('.ap.ap-text')).toBe(true);
-    expect(ap.querySelector('button')!.getAttribute('aria-label')).toBe('Agent prompt: Get postgresql ready to publish 0.1.0');
+    expect(ap.querySelector('button')!.getAttribute('aria-label')).toBe('Agent prompt');
     expect(document.querySelectorAll('.ap').length).toBe(2);
     expect($('.empty > .ap-row .apb')).toBeTruthy();
     const id = $<HTMLElement>('.empty .apb').dataset.apPrev!;
@@ -125,7 +154,7 @@ describe('decorateAP', () => {
     document.body.innerHTML = '<div id="app"><h1>Offerings</h1><article class="dcard"><h3>xbucket <span class="more">1.0.0</span></h3><p class="actions"><button class="btn primary" id="r">Review and accept</button></p></article></div>';
     history.replaceState(null, '', '#/offerings');
     decorateAP(); flushSync();
-    expect($('#r').nextElementSibling!.querySelector('button')!.getAttribute('aria-label')).toBe('Agent prompt: Review the inferred offering xbucket and draft its acceptance');
+    expect($('#r').nextElementSibling!.querySelector('button')!.getAttribute('aria-label')).toBe('Agent prompt');
   });
   it('puts no Agent prompt after an action no prompt template covers', () => {
     document.body.innerHTML = '<div id="app"><p class="actions"><button class="btn primary" id="f">Frobnicate</button><button class="btn primary" id="d">Delete</button></p></div>';
@@ -143,7 +172,8 @@ describe('decorateAP', () => {
     document.body.innerHTML = '<div id="app"><p><button class="btn" data-act="claim:x">Claim x</button></p></div>';
     decorate.act = (id) => ({ kind: 'external system', name: id, goal: 'From the plan', cmd: 'c' });
     decorateAP(); flushSync();
-    expect($('.apb').getAttribute('aria-label')).toBe('Agent prompt: From the plan');
+    expect($('.apb').getAttribute('aria-label')).toBe('Agent prompt');
+    expect($('.apb').getAttribute('title')).toBe('A prompt for your coding agent: From the plan');
     decorate.act = () => null;
   });
 });
@@ -157,32 +187,33 @@ describe('acting safely', () => {
     actions.confirm = async (id) => { done.push(id); return { undo: async () => { done.push('undo:' + id); }, receipt: 'Signed · record op-1' }; };
     document.body.insertAdjacentHTML('beforeend', '<button data-act="approve:x" id="b">Approve</button>');
     $('#b').click();
-    await new Promise((r) => setTimeout(r, 0)); flushSync();
+    // the confirm dialog is its own chunk: it shows once that import resolves
+    await vi.waitFor(() => { flushSync(); expect($('#dlg-root h2')).not.toBeNull(); });
     expect($('#dlg-root h2').textContent).toBe('Approve: approve:x');
     expect($('#dlg-root .rows').textContent).toBe('Step <one>');
     $<HTMLButtonElement>('[data-confirm="approve:x"]').click();
     await new Promise((r) => setTimeout(r, 0)); flushSync();
     expect(done).toEqual(['approve:x']);
     expect($('#toast').hidden).toBe(false);
-    expect($('#toast').textContent).toContain('Approved. Signing in 10 s.');
+    expect($('#toast').textContent).toContain('Approved. Takes effect in 10 s, even if you leave.');
     $<HTMLButtonElement>('[data-undo="approve:x"]').click();
     await new Promise((r) => setTimeout(r, 0)); flushSync();
     expect(done).toEqual(['approve:x', 'undo:approve:x']);
     expect($('#toast').textContent).toBe('Undone: nothing was signed');
     off(); unmount(app);
   });
-  it('a decision toast counts down to its start, never a number the window has passed', async () => {
+  it('cold test 10 C14: every held action says when it sends, counting down, and that leaving sends it', async () => {
     vi.useFakeTimers();
     try {
       const t = document.createElement('div');
       document.body.appendChild(t);
-      const c = mount(ToastAct, { target: t, props: { msg: 'Approved by Alice, starting in 10 s', id: 'x' } });
+      const c = mount(ToastAct, { target: t, props: { msg: 'Approved by Alice', id: 'x' } });
       flushSync();
-      expect(t.textContent).toContain('starting in 10 s');
+      expect(t.textContent).toContain('Approved by Alice. Takes effect in 10 s, even if you leave.');
       await vi.advanceTimersByTimeAsync(3000); flushSync();
-      expect(t.textContent).toContain('starting in 7 s');
+      expect(t.textContent).toContain('Takes effect in 7 s, even if you leave.');
       await vi.advanceTimersByTimeAsync(8000); flushSync();
-      expect(t.textContent).toContain('starting now');
+      expect(t.textContent).toContain('Approved by Alice. Taking effect now.');
       unmount(c); t.remove();
     } finally { vi.useRealTimers(); }
   });
@@ -203,5 +234,32 @@ describe('side-by-side cards', () => {
     for (const a of document.querySelectorAll<HTMLElement>('.actions')) Object.defineProperty(a, 'offsetHeight', { value: +a.dataset.h! });
     eqActions();
     expect([...document.querySelectorAll<HTMLElement>('.actions')].map((a) => a.style.minBlockSize)).toEqual(['80px', '80px']);
+  });
+});
+
+// cold test 15 C6: a deep link focuses its field: a folded field opens, a dropdown is reached through its combobox, and a
+// field drawn later is waited for
+describe('focusField', () => {
+  afterEach(() => { document.body.innerHTML = ''; });
+  it('opens the fold and focuses the dropdown a select is drawn as', async () => {
+    document.body.innerHTML = '<details><summary>More</summary><label>Bucket <select name="p.b"><option>Not set</option></select></label></details>';
+    enhanceSelects(document.body);
+    const got = await focusField(() => document.querySelector<HTMLElement>('[name="p.b"]'));
+    expect(document.querySelector('details')!.open).toBe(true);
+    expect(got).toBe(document.activeElement);
+    expect(got!.matches('.dd-btn')).toBe(true);
+  });
+  it('waits for a field drawn later, and gives up on one never drawn', async () => {
+    vi.useFakeTimers();
+    try {
+      const p = focusField(() => document.querySelector<HTMLElement>('input[name=late]'));
+      vi.advanceTimersByTime(200);
+      document.body.innerHTML = '<input name="late">';
+      vi.advanceTimersByTime(100);
+      expect(await p).toBe(document.querySelector('input[name=late]'));
+      const none = focusField(() => null, 2);
+      vi.advanceTimersByTime(300);
+      expect(await none).toBeNull();
+    } finally { vi.useRealTimers(); }
   });
 });

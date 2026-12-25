@@ -379,7 +379,7 @@ func TestWrapStartPassesT1ToT4(t *testing.T) {
 		t.Fatalf("%s %v %v", p.Declarations, p.Refusals, err)
 	}
 	p, err = k.PlanChange(t.Context(), objectsWrapChange(9))
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.ParameterOutOfRange || p.IntentDigest == "" {
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ParameterOutOfRange || p.IntentDigest != "" { // a refused plan carries no intent (cold test r13 B2)
 		t.Fatalf("%v %v", p.Refusals, err)
 	}
 	// A helm wrap's Release only observes, so its chart is not inventoried.
@@ -607,11 +607,12 @@ func TestBlockRegistryList(t *testing.T) {
 	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Kind: block.KindOffering}); len(page.Blocks) != 0 || page.Partial != "" {
 		t.Fatalf("%+v", page)
 	}
-	// A kind filter reads at most Limit entries a page, matched or not: a
-	// short page with Next, never the whole index in one call.
-	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Kind: block.KindOffering, Limit: 1}); len(page.Blocks) != 0 || page.Next != "1" {
-		t.Fatalf("bounded: %+v", page)
+	// A kind filter fills its page from later entries: an empty page is the
+	// last, with no cursor (cold test r11 C27).
+	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Kind: block.KindOffering, Limit: 1}); len(page.Blocks) != 0 || page.Next != "" {
+		t.Fatalf("filled: %+v", page)
 	}
+	testBlockRegistryListScanCap(t, e, k)
 	testBlockRegistryListFailures(t, e, k)
 }
 
@@ -650,22 +651,49 @@ func TestBlockRegistryListEnvironmentOfferings(t *testing.T) {
 // the caller may consume in its fleet, partial when that fleet was read in
 // part; the index holds no draft or inferred block, so those listings are
 // partial and empty, never whole.
-func TestBlockRegistryListFilters(t *testing.T) {
-	e := newIdxEnv(t)
-	e.push(t, "billing", "1.0.0", interfaceYAML, "")
-	k, repo := e.svc.BlockKernel(), e.ir.host+"/acme/x"
-	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{}))
-	if err != nil {
-		t.Fatal(err)
+// testBlockRegistryListScanCap: a page stops reading at maxListScan
+// entries and says so.
+func testBlockRegistryListScanCap(t *testing.T, e *idxEnv, k *block.Kernel) {
+	t.Helper()
+	n := maxListScan
+	maxListScan = 1
+	page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Kind: block.KindOffering})
+	maxListScan = n
+	if len(page.Blocks) != 0 || page.Next != "1" || !strings.Contains(page.Partial, "read 1 index entries and none is listed yet") {
+		t.Fatalf("scan cap: %+v", page)
 	}
-	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
-	if page, err := k.List(ctx, block.ListQuery{Registry: repo, Consumable: true}); err != nil || len(page.Blocks) != 0 {
-		t.Fatalf("%+v %v", page, err)
+	// a cancelled command stops reading, and the name filter runs before a
+	// block is read (unified audit U51)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if page, _ := k.List(ctx, block.ListQuery{Registry: e.ir.host + "/acme/x"}); len(page.Blocks) != 0 || page.Next != "0" || !strings.Contains(page.Partial, "cancelled") {
+		t.Fatalf("cancelled: %+v", page)
 	}
+	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Q: "ledg"}); len(page.Blocks) != 1 || page.Blocks[0].Name != "ledger" {
+		t.Fatalf("named: %+v", page)
+	}
+}
+
+// testBlockRegistryIndexMissing: an absent index is refused with how to
+// fill the registry (cold test r12 B6).
+func testBlockRegistryIndexMissing(t *testing.T, e *idxEnv, k *block.Kernel) {
+	t.Helper()
+	_, err := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/other/x"})
+	if r, _ := refusal.As(err); r == nil || r.Code != refusal.IndexMissing || !strings.Contains(r.CLI, "pacto block starter --registry "+e.ir.host+"/other/x --sign-key") ||
+		!strings.Contains(r.CLI, "ask the platform team") || !strings.Contains(r.Message, "go run ./cmd/seedregistry") || !strings.Contains(r.MCP, "pacto_block_list") {
+		t.Fatalf("absent index: %+v", r)
+	}
+}
+
+// testConsumableNames: the offerings a caller may consume are named from
+// the fleet, and a fleet read in part says so.
+func testConsumableNames(t *testing.T, e *idxEnv) {
+	t.Helper()
 	b, digest := consumablePG()
 	rev := fleet.RawRevision{Bundle: b, Domain: "ghcr.io/acme", RequestedRef: "oci://ghcr.io/acme/postgresql:16.1.0", Digest: digest,
 		Provenance: &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main"}}}
-	if snap, err = fleet.Build(t.Context(), fleet.BuildOptions{}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{rev}})); err != nil {
+	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{rev}}))
+	if err != nil {
 		t.Fatal(err)
 	}
 	names, partial, err := blockRegistry{e.svc}.consumable(WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}}), "")
@@ -676,6 +704,26 @@ func TestBlockRegistryListFilters(t *testing.T) {
 	if _, partial, _ := (blockRegistry{e.svc}).consumable(WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}}), ""); !strings.Contains(partial, "read in part") {
 		t.Fatal(partial)
 	}
+}
+
+func TestBlockRegistryListFilters(t *testing.T) {
+	e := newIdxEnv(t)
+	e.push(t, "billing", "1.0.0", interfaceYAML, "")
+	k, repo := e.svc.BlockKernel(), e.ir.host+"/acme/x"
+	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
+	// nothing consumable: the page says why and how to go on, and holds no cursor (cold test r11 C27)
+	if page, err := k.List(ctx, block.ListQuery{Registry: repo, Consumable: true, Limit: 1}); err != nil || len(page.Blocks) != 0 || page.Next != "" ||
+		!strings.Contains(strings.Join(page.Limitations, " "), "names no offering you may consume") {
+		t.Fatalf("%+v %v", page, err)
+	}
+	if got := noneConsumable("r", 2); !strings.Contains(got, "the 2 offerings you may consume are not published under r") {
+		t.Fatal(got)
+	}
+	testConsumableNames(t, e)
 	for _, s := range []block.State{block.StateDraft, block.StateInferred} {
 		if page, err := k.List(t.Context(), block.ListQuery{Registry: repo, State: s}); err != nil || !strings.Contains(page.Partial, "published blocks only") {
 			t.Fatalf("%s: %+v %v", s, page, err)
@@ -690,7 +738,7 @@ func TestBlockRegistryListFilters(t *testing.T) {
 }
 
 // testBlockRegistryListFailures: a bad cursor is refused, an unreadable
-// bundle or an absent index makes the page partial.
+// bundle makes the page partial, and an absent index is IndexMissing.
 func testBlockRegistryListFailures(t *testing.T, e *idxEnv, k *block.Kernel) {
 	t.Helper()
 	// A cursor that is no position in the index is refused at cursor.
@@ -717,9 +765,7 @@ func testBlockRegistryListFailures(t *testing.T, e *idxEnv, k *block.Kernel) {
 	}
 	pulls = nil
 	testBlockRegistryListUnreadHidden(t, e, k, seen, &pulls)
-	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/other/x"}); page.Partial == "" {
-		t.Fatalf("absent index: %+v", page)
-	}
+	testBlockRegistryIndexMissing(t, e, k)
 }
 
 // testBlockRegistryListUnreadHidden: a caller with a view never makes the
@@ -941,5 +987,22 @@ func TestServiceScratchStartFromFolder(t *testing.T) {
 	c.Start.Scratch.Dir = dir + "/Dockerfile"
 	if _, err := k.PlanChange(t.Context(), c); err == nil {
 		t.Fatal("a file planned as a folder")
+	}
+}
+
+// TestBlockRegistryListRefusesWhatItCannotRead: a listing with no registry
+// is NoRegistry, and one whose registry does not answer is
+// RegistryUnreadable, never an empty page (cold test 5, C21).
+func TestBlockRegistryListRefusesWhatItCannotRead(t *testing.T) {
+	k := NewService(nil, nil).BlockKernel()
+	if _, err := k.List(t.Context(), block.ListQuery{Kind: block.KindOffering}); refusalOf(t, err).Code != refusal.NoRegistry || refusalOf(t, err).Path != "registry" {
+		t.Fatalf("no registry: %v", err)
+	}
+	// the next command keeps the caller's filters and the one registry placeholder (unified audit U20)
+	if _, err := k.List(t.Context(), block.ListQuery{Kind: block.KindOffering, Q: "postgres"}); refusalOf(t, err).CLI != "pacto block list --registry <host/path> --kind offering --q postgres" {
+		t.Fatalf("no registry: %+v", refusalOf(t, err))
+	}
+	if _, err := k.List(t.Context(), block.ListQuery{Registry: "127.0.0.1:1/acme"}); refusalOf(t, err).Code != refusal.RegistryUnreadable {
+		t.Fatalf("an unreachable registry: %v", err)
 	}
 }

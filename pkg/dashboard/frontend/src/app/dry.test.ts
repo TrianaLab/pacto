@@ -32,7 +32,7 @@ describe('the owner of a contract (P1, P2, P9, P10, P20)', () => {
 describe('a held decision (P7)', () => {
   it('opens its decision page from the team page, never the Stage list that ignores it', () => {
     const o = src('views/entity/ViewOwner.svelte');
-    expect(o).toMatch(/#\/delivery\/decisions\/\$\{encodeURIComponent\(x\.name\)\}/);
+    expect(o).toMatch(/decisionHref\(x\.namespace, x\.name\)/);
     expect(o).not.toMatch(/#\/delivery\/stages/);
   });
 });
@@ -68,7 +68,7 @@ describe('declaring what Pacto inferred (P3)', () => {
 });
 
 describe('going back and deciding (P4, P5, P17)', () => {
-  it('proposes an operation only after the acting kit\'s undo window, and keeps one promote flow', () => {
+  it('proposes an operation through the acting kit\'s undo window, and keeps one promote flow', () => {
     const ops = src('views/entity/OpsGroup.svelte');
     expect(ops).toMatch(/windowed\(\(\) => api\.deliveryPropose\(/);
     expect(ops.match(/api\.deliveryPropose\(/g)?.length, 'every proposal goes through the window').toBe(1);
@@ -109,8 +109,11 @@ describe('one rendering per concept', () => {
     expect(files.filter((f) => f.rel !== 'kit/WhyLink.svelte' && /<a [^>]*>Why\?<\/a>/.test(f.src)).map((f) => f.rel)).toEqual([]);
     expect(files.filter((f) => f.rel !== 'kit/Acts.svelte' && /\{#each [^}]*\bacts\b[^}]* as \[a, l\]/.test(f.src)).map((f) => f.rel)).toEqual([]);
   });
-  it('asks for a change only through kit/OwnerLine.svelte, which says who reviews it', () => {
-    expect(files.filter((f) => f.rel !== 'kit/OwnerLine.svelte' && /api\.blockDraftAsk\(/.test(f.src)).map((f) => f.rel)).toEqual([]);
+  it('asks for a change only through kit/propose.ts, the one Propose this change rule (cold test 11 B5)', () => {
+    expect(files.filter((f) => f.rel !== 'kit/propose.ts' && /api\.blockDraftAsk\(/.test(f.src)).map((f) => f.rel)).toEqual([]);
+  });
+  it('writes a time only on the reader\'s clock (kit.ts localStamp), never a UTC timestamp cut as if local (cold test 12 M4)', () => {
+    expect(files.filter((f) => /(At|at|asOf|At\)|\.at)\.slice\((11, 16|0, 16)\)/.test(f.src)).map((f) => f.rel)).toEqual([]);
   });
 });
 
@@ -123,7 +126,9 @@ describe('a page with a model keeps its actions in the rail beside it', () => {
   const ACTION = /<OpsGroup\b|<AgentPrompt\b|<ApAll\b|<Acts\b|class="[^"]*\b(?:btn|actions)\b[^"]*"|data-act=/g;
   // the overlays that are no page: the drill draws its cause with the actions in a card of its own beside the drawing, and
   // Home's last line links to Delivery (Home's own actions sit in the map's rail)
-  const NOT_A_PAGE = new Set(['views/home/DrillCause.svelte', 'views/home/RenderDrill.svelte', 'views/home/ViewHome.svelte']);
+  // the service builder is the edit mode of the service page: its controls are an editor's palette, toolbar and panels,
+  // never a page's action row
+  const NOT_A_PAGE = new Set(['views/home/DrillCause.svelte', 'views/home/RenderDrill.svelte', 'views/home/ViewHome.svelte', 'views/arrives/ServiceBuilder.svelte']);
   // cut(s, tag): s without each balanced <tag ...>...</tag> block (nested ones included) and each <tag .../>
   const cut = (s: string, tag: string) => {
     let out = '', i = 0; const open = new RegExp(`<${tag}\\b`, 'g');

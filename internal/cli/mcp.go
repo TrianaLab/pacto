@@ -64,7 +64,10 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			"--evidence-url, --traces, --mira-source, --backstage-url, --oci, --cache, --k8s, --namespace and --freshness) compose " +
 			"that snapshot and are read in --fleet mode only, except --backstage-url: pacto_block_plan also reads it in any mode to accept a software template that catalog lists " +
 			"as a golden path (kind golden-path, start inferred <namespace>/<name>). Over stdio pacto_block_plan, pacto_block_publish and pacto_block_test also verify " +
-			"the signatures of block imports and catalogs with --trusted-root, as pacto block plan --trusted-root does, so a private Sigstore root gives the same digest on both.\n\n" +
+			"the signatures of block imports and catalogs with --trusted-root, as pacto block plan --trusted-root does, so a private Sigstore root gives the same digest on both. " +
+			"Over stdio pacto_block_publish (with or without preview, extend or discard) writes the agent's draft signed keyless with the OIDC token in the server's environment: " +
+			"SIGSTORE_ID_TOKEN, or GitHub Actions with id-token: write, or with the key file --sign-key names. Without one it writes nothing and refuses SignerUnavailable, naming the exact pacto block publish or " +
+			"pacto block preview command the person runs over the plans its answer carries.\n\n" +
 			"With --delivery, the server exposes the Pacto delivery tools (pacto_delivery_*) over the " +
 			"ambient cluster: operation types, plan, get, explain, history, blame, undo plans and record checks, the dashboard's delivery views " +
 			"(caller, inbox, environments, autonomy, published and refusals, scoped by --namespace like the dashboard's), plus propose and cancel only when the " +
@@ -88,7 +91,10 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			"kind service and edit set to pacto_edit's fields, a draft a person publishes with pacto block publish --pending. pacto_edit, pacto_check and a " +
 			"start that reads the server's folders or another registry run beside the agent over stdio.\n\n" +
 			"A bundle reference, --fleet and --delivery combine in one server; --root and --publish select servers of their own. " +
-			"Call pacto_capabilities to learn what a server serves.",
+			"Call pacto_capabilities to learn what a server serves.\n\n" +
+			"One server does a whole change (fleet reads, delivery and block writes): " + pactomcp.RestartCommand("<registry>") + ", where <registry> is " +
+			"the registry your services are published to (host/path, such as ghcr.io/acme). An agent on a server without it reads the same command, " +
+			"with the registry filled in when the server knows it, as restartAs from pacto_capabilities.",
 		Example: `  # Start MCP server over stdio (default)
   pacto mcp
 
@@ -112,9 +118,10 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			if err := checkMCPTransport(s.transport); err != nil {
 				return err
 			}
+			publishMode, _ := cmd.Flags().GetBool("publish")
+			impliedFleet(cmd, publishMode)
 			fleetMode, _ := cmd.Flags().GetBool("fleet")
 			deliveryMode, _ := cmd.Flags().GetBool("delivery")
-			publishMode, _ := cmd.Flags().GetBool("publish")
 			// The mode is selected by --root being present, not by the values surviving:
 			// pflag round-trips a repeated flag through CSV, so a lone `--root ""` comes
 			// back as no roots at all. That has to fail, not turn into a different server.
@@ -174,7 +181,8 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 	cmd.Flags().String("feedback-registry", "", "publish each pacto_feedback report as an unsigned run record to this stats repository, holding the message's length and a keyed digest, never the message; "+
 		"no environment variable sets it. Without it or --feedback-file a report lands in the server's audit log only")
 	cmd.Flags().String("feedback-file", "", "write each pacto_feedback report as a run record to this file, for pacto stats publish, replacing the report it holds")
-	cmd.Flags().String("drafts-registry", "", "over HTTP with --fleet: store each draft pacto_block_plan answers as pending in <registry>/pacto-drafts, unsigned, "+
+	cmd.Flags().String("drafts-registry", "", "over stdio: keep each draft an agent writes, and each publish or preview that needs a person, as a pending draft in <registry>/pacto-drafts (default --registry), so it outlives the session, and serve pacto_block_drafts and pacto_block_withdraw; "+
+		"over HTTP with --fleet: store each draft pacto_block_plan answers as pending in <registry>/pacto-drafts, unsigned, "+
 		"written with this machine's registry credentials, and serve pacto_block_drafts and pacto_block_withdraw; a person publishes one with pacto block publish --pending")
 	cmd.Flags().Duration("drafts-ttl", blockdraft.DefaultTTL, "with --drafts-registry: how long a draft stays pending before it expires, at most 744h")
 	cmd.Flags().Bool("feedback-keep-message", false, "with --feedback-file and no --feedback-registry: keep the report's message in the record, with secrets replaced by [redacted]; the message is untrusted input")
@@ -183,6 +191,10 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 		"refused over stdio, which reads it from the signed target snapshots")
 	cmd.Flags().String("agent-access", "", "over HTTP: the mounted agent-access grant the operator applied from OCI (values.yaml of <release>-agent-access); an identity it names calls only the tools it lists")
 	cmd.Flags().Bool("publish", false, "expose pacto_publish_plan and pacto_publish beside the authoring tools")
+	cmd.Flags().String("sign-key", "", "over stdio: the key file pacto_block_publish signs the agent's drafts, previews, extends and discards with, recorded in no transparency log; "+
+		"a key names no person, so it writes drafts a person accepts and never publishes")
+	cmd.Flags().String("registry", "", "the installation's registry, as host/path such as ghcr.io/acme: pacto_block_list, pacto_block_get and pacto_block_plan read it when a call names none, "+
+		"and pacto_capabilities reports it; over HTTP a plan reads only it. Without --fleet it turns the fleet reads on, reading <registry>/pacto-index unless --index names another, as pacto_capabilities fleetSource says")
 	cmd.Flags().String("delivery-namespace", delivery.PolicyNamespace, "in --delivery mode: "+"namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer")
 	cmd.Flags().String("delivery-trust", "", "the trust config delivery records (in --delivery mode), the golden paths pacto_block_plan creates from and the target snapshots (the owner policy declaration plans read included) "+
 		"pacto_impact and --target-snapshot read are verified with (a PEM public key or a YAML trust config: the recorder's key for records, the operator's advertised installation key "+
@@ -284,10 +296,10 @@ func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []strin
 	m.Feedback = mcpFeedbackSink(cmd, d)
 	switch {
 	case transport == "stdio":
-		m.Blocks = mcpBlocks(cmd, svc, d)
+		m.Blocks = mcpBlocks(cmd, svc, d, m.Fleet)
 	case m.Fleet != nil && m.Fleet.Opts.View != nil:
-		drafts, derr := mcpDrafts(cmd)
-		m.Blocks, err = remoteBlocks(svc, d.blockKernel(svc), m.Fleet, flagString(cmd)("detected"), "", flagString(cmd)("delivery-trust"), drafts), errors.Join(err, derr)
+		drafts, derr := mcpDrafts(cmd, "")
+		m.Blocks, err = remoteBlocks(svc, d.blockKernel(svc), m.Fleet, flagString(cmd)("detected"), flagString(cmd)("registry"), flagString(cmd)("delivery-trust"), drafts), errors.Join(err, derr)
 	}
 	return m, err
 }
@@ -296,8 +308,11 @@ func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []strin
 // planners read this machine's cluster and folders, and every write is an
 // agent's draft signed only by an ambient OIDC token, as pacto block
 // publish --draft writes it. Over HTTP a caller would borrow those, so
-// there only the reads serve, narrowed by each caller's fleet view.
-func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode {
+// there only the reads serve, narrowed by each caller's fleet view. With
+// the fleet f a plan reads f's snapshot, as over HTTP, so an edit's impact
+// and the plan's impact come from the one snapshot capabilities reports as
+// fleet (cold test r15 C19).
+func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps, f *pactomcp.FleetMode) *pactomcp.BlockMode {
 	trust, _ := cmd.Flags().GetString("delivery-trust")
 	detected, _ := cmd.Flags().GetString("detected")
 	backstageURL, _ := cmd.Flags().GetString("backstage-url")
@@ -305,11 +320,25 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 	base.Signing.FulcioURL, base.Signing.RekorURL = signing.PublicFulcio, signing.PublicRekor
 	// The same root pacto block plan --trusted-root verifies imports with.
 	base.Signing.TrustedRoot, _ = cmd.Flags().GetString("trusted-root")
+	// An agent's own key names no person, so it signs drafts only, recorded
+	// in no transparency log (a local key, as pacto block starter's).
+	if base.Signing.Key, _ = cmd.Flags().GetString("sign-key"); base.Signing.Key != "" {
+		base.Signing.RekorURL = ""
+	}
 	accept := app.AcceptOptions{Trust: publisherTrust(cmd, fleetDeps(), ""), Getenv: os.Getenv, Agent: true}
 	accept.Signing = base.Signing
-	return &pactomcp.BlockMode{Kernel: d.blockKernel(svc), Writes: true, Caller: func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
+	registry, _ := cmd.Flags().GetString("registry")
+	// A held write outlives the session as a pending draft, as a dashboard
+	// proposal does (cold test r14); with no registry it lasts the session.
+	pending, _ := mcpDrafts(cmd, registry)
+	return &pactomcp.BlockMode{Kernel: d.blockKernel(svc), Writes: true, Registry: registry, Pending: pending, PreviewOffering: svc.PreviewOffering, Caller: func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
 		req := base
 		req.Registry, req.Version, req.Owner, req.Draft = c.Registry, c.Version, c.Owner, a.Agent
+		if f != nil {
+			if q, qerr := f.Src(ctx); qerr == nil {
+				req.Fleet = q.Snapshot() // a fleet that fails to read leaves the impact unknown, never none
+			}
+		}
 		bc, err := blockCallerFor(ctx, svc, req, c, app.RunTrust{}, cmd.ErrOrStderr())
 		bc.Accept = accept
 		if err == nil && c.Kind == block.KindAdoption {
@@ -336,7 +365,7 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 // each caller's fleet view, and pacto_block_plan for every kind, answered
 // as the caller's draft that waits for a person (remoteBlockCaller). No
 // publish, no approve. registry is the installation's (the dashboard's
-// --registry), "" for pacto mcp, which has none: a plan reads only it, and
+// --registry, as pacto mcp --registry names it; "" for none): a plan reads only it, and
 // a change that names none plans against it; trust is the trust config
 // file the server was started with (--delivery-trust).
 func remoteBlocks(svc *app.Service, k *block.Kernel, f *pactomcp.FleetMode, detected, registry, trust string, drafts *draftstore.Store) *pactomcp.BlockMode {
@@ -349,11 +378,11 @@ func remoteBlocks(svc *app.Service, k *block.Kernel, f *pactomcp.FleetMode, dete
 	return b
 }
 
-// mcpDrafts is the store --drafts-registry names, written with this
-// machine's registry credentials; nil without it.
-func mcpDrafts(cmd *cobra.Command) (*draftstore.Store, error) {
+// mcpDrafts is the store --drafts-registry names, else fallback, written
+// with this machine's registry credentials; nil without either.
+func mcpDrafts(cmd *cobra.Command, fallback string) (*draftstore.Store, error) {
 	registry, _ := cmd.Flags().GetString("drafts-registry")
-	if registry == "" {
+	if registry = cmp.Or(registry, fallback); registry == "" {
 		return nil, nil
 	}
 	ttl, _ := cmd.Flags().GetDuration("drafts-ttl")
@@ -455,6 +484,21 @@ func stdioErrorBudgets(d deps, transport string) pactomcp.ErrorBudgetReader {
 	return stageErrorBudgets(d)
 }
 
+// stdioBackups reads the backups of a namespace as this process's own user,
+// over stdio only, as stdioReached reads delivery.
+func stdioBackups(d deps, transport string) fleet.BackupReader {
+	if transport != "stdio" {
+		return nil
+	}
+	return func(ctx context.Context, ns string) ([]fleet.BackupRun, []fleet.ContinuousLog, error) {
+		dyn, err := d.newDynamic()
+		if err != nil {
+			return nil, nil, errors.New("no cluster to read the backups from: " + err.Error())
+		}
+		return delivery.BackupReader((&app.Delivery{Dynamic: dyn}).Day2Facts)(ctx, ns)
+	}
+}
+
 // buildFleetMode serves the fleet tools over a snapshot that rebuilds after
 // the dashboard's refresh interval. The first build fails startup; later ones
 // run on the command's lifetime context, never a request's, so a cancelled call
@@ -480,13 +524,14 @@ func buildFleetMode(cmd *cobra.Command, svc *app.Service, d deps) (*pactomcp.Fle
 	transport, _ := cmd.Flags().GetString("transport")
 	// The Audit log reads the repositories --oci names, as pacto fleet audit does.
 	audit, _ := dashboardAudit(cmd.Context(), fopts.OCIRefs, "", provenanceVerdict(fopts.Provenance), nil)
-	return &pactomcp.FleetMode{Src: src, Live: liveFleet(fopts), Refresh: fleetRefreshInterval, Opts: pactomcp.FleetOptions{
+	return &pactomcp.FleetMode{Src: src, Live: liveFleet(fopts), Refresh: fleetRefreshInterval, TurnedOnBy: cmd.Annotations[fleetTurnedOnBy], Index: fopts.ReadIndex, Opts: pactomcp.FleetOptions{
 		Audit: audit,
 		// Under a view the new revision is never added: the rebuild would read
 		// the unrestricted sources.
 		Impact: mcpImpactProvider(cmd, svc, d, view == nil, transport == "stdio"), View: view, DashboardURL: url,
 		Reached:            stdioReached(cmd, d, transport),
 		ErrorBudgets:       stdioErrorBudgets(d, transport),
+		Backups:            stdioBackups(d, transport),
 		Stats:              mcpStatsProvider(cmd, svc, transport == "stdio", home),
 		Runs:               mcpRepositoryRuns(cmd, svc, transport == "stdio"),
 		InstallationConfig: svc.InstallationConfig(fopts.Detected),
@@ -563,13 +608,48 @@ var errStatsRegistryNeedsFleet = errors.New("--stats-read-registry needs --fleet
 // errReviewNeedsFleet: only the fleet tools review a caller's namespaces.
 var errReviewNeedsFleet = errors.New("--review needs --fleet: only the fleet tools review which namespaces a caller may read")
 
-// errDetectedNeedsFleet: only the fleet mode reads the detection, so the
-// installation answer would otherwise blame a missing --detected.
-var errDetectedNeedsFleet = errors.New("--detected needs --fleet: only the fleet mode reads the detection")
-
 // checkFleetOnlyFlags refuses a flag only the fleet tools read when the
 // server has none, so it is never silently ignored, and checks --review
 // before any source is built.
+// fleetSourceFlags are the flags that name where a fleet is read from: any of
+// them, or --registry, serves the fleet reads without --fleet.
+var fleetSourceFlags = []string{"target-state", "tf-state", "evidence-url", "mira-source", "backstage-url", "opencost", "traces", "oci", "cache", "k8s", "context", "detected", "target-snapshot", "discover", "index"}
+
+// fleetTurnedOnBy is the annotation impliedFleet records the flag that
+// turned on --fleet under.
+const fleetTurnedOnBy = "pacto.fleet.turnedOnBy"
+
+// impliedFleet turns on --fleet when the server is told where a fleet is
+// (cold test 6, B5): a registry or a fleet source means the agent's flow reads
+// it, so a server given one never answers that pacto_fleet_get is not served.
+// The catalog (--root) and the publish server keep their own tool sets.
+// The registry also feeds the fleet (cold test r14 C19): with no --index,
+// the fleet reads <registry>/pacto-index, the organization index every
+// pacto push there writes, so pacto_fleet_get finds what the registry
+// publishes.
+func impliedFleet(cmd *cobra.Command, publishMode bool) {
+	f := cmd.Flags()
+	if publishMode || f.Changed("root") {
+		return
+	}
+	r, _ := f.GetString("registry")
+	if !f.Changed("fleet") && (r != "" || slices.ContainsFunc(fleetSourceFlags, f.Changed)) {
+		by := "--registry"
+		if i := slices.IndexFunc(fleetSourceFlags, f.Changed); i >= 0 {
+			by = "--" + fleetSourceFlags[i]
+		}
+		_ = f.Set("fleet", "true") // a bool flag always takes "true"
+		// pacto_capabilities says which flag turned it on (cold test r15 M21)
+		if cmd.Annotations == nil {
+			cmd.Annotations = map[string]string{}
+		}
+		cmd.Annotations[fleetTurnedOnBy] = by
+	}
+	if on, _ := f.GetBool("fleet"); on && r != "" && !f.Changed("index") {
+		_ = f.Set("index", pactomcp.IndexOf(r)) // a bad registry fails where the block tools read it
+	}
+}
+
 func checkFleetOnlyFlags(cmd *cobra.Command, fleetMode bool) error {
 	switch {
 	case fleetMode:
@@ -581,8 +661,6 @@ func checkFleetOnlyFlags(cmd *cobra.Command, fleetMode bool) error {
 		return errDashboardURLNeedsFleet
 	case cmd.Flags().Changed("stats-read-registry"):
 		return errStatsRegistryNeedsFleet
-	case cmd.Flags().Changed("detected"):
-		return errDetectedNeedsFleet
 	}
 	return nil
 }
@@ -698,10 +776,16 @@ func checkTransportOnly(cmd *cobra.Command, svc *app.Service, transport string, 
 		return errPublishOverHTTP
 	case path != "" && transport == "stdio":
 		return errOwnerPolicyOverStdio
+	case cmd.Flags().Changed("sign-key") && transport != "stdio":
+		return errSignKeyOverHTTP
 	}
 	svc.OwnerPolicyPath = cmp.Or(path, svc.OwnerPolicyPath)
 	return nil
 }
+
+// errSignKeyOverHTTP refuses an agent key over HTTP, where no tool
+// publishes: every caller would sign with this process's key.
+var errSignKeyOverHTTP = errors.New("--sign-key serves stdio only: over HTTP a plan is a draft that waits for a person, and every caller would sign with this process's key")
 
 // errOwnerPolicyOverStdio refuses a local owner policy file beside the agent:
 // whoever runs the agent could name themselves an approver, so stdio reads

@@ -187,7 +187,7 @@ func refusalResult(r *refusal.Refusal, extra map[string]any, text ...string) *mc
 		sc = map[string]any{}
 	}
 	sc["refusal"] = r
-	res := textResult(r.Text())
+	res := textResult(r.MCPText())
 	for _, t := range text {
 		res.Content = append(res.Content, &mcpsdk.TextContent{Text: t})
 	}
@@ -249,7 +249,7 @@ func servedRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 			return res, err
 		}
 		served := r.Served()
-		was, now := r.Text(), served.Text()
+		was, now := r.MCPText(), served.MCPText()
 		sc["refusal"] = &served
 		for _, c := range out.Content {
 			if t, ok := c.(*mcpsdk.TextContent); ok && t.Text == was {

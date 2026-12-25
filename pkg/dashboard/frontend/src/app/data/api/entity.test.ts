@@ -3,7 +3,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { envCounts, statusOf, withFindings, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
+import { teamDomain, serviceWords, envCounts, statusOf, withFindings, useTone, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
+import { gatewayNote } from '../../views/arrives/canvas.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import Frame from '../../Frame.svelte';
 import EntityPage from '../../views/entity/EntityPage.svelte';
@@ -21,6 +22,10 @@ import { asOfText } from '../../kit/kit.ts';
 import { removeCommand } from '../../../lib/clusters.ts';
 import { memberDel } from '../../views/ops/ops.ts';
 import { isoDlv } from './delivery.ts';
+import { codeFor } from './entity.ts';
+import { readDataBox } from './databox.ts';
+import { readEnvironments } from './fleet.ts';
+import { ask, forget } from '../core.ts';
 
 const UID = '5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11';
 const AS_OF = '2026-11-30T15:18:18Z';
@@ -67,6 +72,9 @@ describe('the entity data', () => {
     expect(s.headline).toBe(s.dims.contract.r);
     // a dimension the server does not report is unknown, never fine
     expect(statusOf({ parts: [{ name: 'contract', state: 'ok', reason: 'valid' }] } as never)!.dims.health.s).toBe('unknown');
+    // a contract with no readiness section passed its check: it is valid, never unknown (cold test 3, C3)
+    expect(statusOf({ parts: [{ name: 'contract', state: 'ok', reason: 'the contract is valid' }, { name: 'readiness', state: 'unknown', code: 'MISSING_READINESS', reason: 'the contract declares no readiness' }] } as never)!.dims.contract)
+      .toEqual({ s: 'ok', r: 'the contract is valid' });
   });
   it('a dependency error turns Dependencies red: a finding the page lists never reads Can\'t tell or fine on the strip', () => {
     const s = withFindings(statusOf(es as never), [{ dim: 'deps', sev: 'err', text: 'payments-service accepts postgresql ^16.0.0, which excludes 17.0.0', pk: 'range:payments-service' }])!;
@@ -78,6 +86,16 @@ describe('the entity data', () => {
     // a lifecycle finding that names a provider is about the dependency
     const succ = { service: 'payments-service', category: 'lifecycle', severity: 'error', code: 'SUCCESSOR_OUT_OF_RANGE', reason: 'payments-service accepts postgresql ^16.0.0, which excludes its successor 17.0.0', provider: { kind: 'service', key: 'postgresql', label: 'postgresql' }, entity: { kind: 'service', key: 'payments-service', label: 'payments-service' } };
     expect(toProblem(succ as never).dim).toBe('deps');
+  });
+  it('r5 C6: a dependency reads on Uses with the severity of the finding the strip reads, never a Problem beside warnings', () => {
+    const ps = [{ dim: 'deps', sev: 'warn' as const, text: 'accept the payments-worker version that runs', pk: 'p', ref: { name: 'payments-worker' } }];
+    const s = withFindings(statusOf(es as never), ps)!;
+    expect(s.dims.deps.s).toBe('warn');
+    expect(useTone(ps, 'payments-worker', 'out-of-range'), 'the finding decides, whatever the range reads').toEqual(['warn', 'Warning']);
+    expect(useTone([{ ...ps[0], sev: 'err' }], 'payments-worker', 'in-range')).toEqual(['err', 'Problem']);
+    expect(useTone([], 'payments-worker', 'out-of-range'), 'no finding: the range').toEqual(['err', 'Problem']);
+    expect(useTone([], 'payments-worker', 'in-range')).toEqual(['ok', 'OK']);
+    expect(useTone([{ ...ps[0], sev: 'unknown' }], 'payments-worker', 'unknown'), 'a finding that cannot tell is not a problem').toBeNull();
   });
 
   it('resolves a name in the address by label, by key or by an inferred workload key\'s last step', () => {
@@ -92,6 +110,23 @@ describe('the entity data', () => {
     expect(p).toMatchObject({ sev: 'err', dim: 'runtime', src: 'k8s-production', text: 'orders-service the target has confirmed compliance drift against its contract' });
     // two targets reporting the same reason read apart
     expect(toProblem({ service: 'orders-service', severity: 'error', category: 'non-compliant', reason: 'drifted', entity: { kind: 'target', key: 'k', label: 'production / prod / orders-service' } } as never).text).toBe('orders-service drifted (production / prod / orders-service)');
+  });
+});
+
+// A page asks the same read once (e2e/stress.spec.ts): the service page and the builder it embeds read the newest
+// published revision's pacto.yaml, and a data box's page and the service page read its Stages, through one cached read.
+describe('one read per page', () => {
+  afterEach(() => { vi.restoreAllMocks(); forget(); });
+  it("the Code view and the builder's review base share the revision's pacto.yaml", async () => {
+    const spy = vi.spyOn(api, 'fleetRevisionDocument').mockResolvedValue({ revision: { label: 'payments-service 2.1.0' }, document: { path: 'pacto.yaml', content: 'service: {}' } } as never);
+    await Promise.all([codeFor('payments-service', 'payments-service@sha256:aa', 'cmd'), ask('fleetRevisionDocument', 'payments-service@sha256:aa', 'pacto.yaml')]);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+  it("a data box's page reads the service's Stages through the read every page shares", async () => {
+    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
+    const spy = vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [] } as never);
+    await Promise.all([readDataBox('subscriptions', 'database'), readEnvironments({ service: 'subscriptions' })]);
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -137,6 +172,13 @@ describe('the entity pages', () => {
     expect(serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code).contactsTruncated).toBe(true);
   });
 
+  // cold test 11 C14: a published version that runs is delivered, whatever revision key the newest one in use carries
+  it('service: a published version is undelivered only while the version in use is another one', () => {
+    const at = (pub: string, cur: string, pk = 'a', ck = 'b') => serviceModel({ ...svcDetail, service: { ...svcDetail.service, publishedRevision: { kind: 'revision', key: pk, label: '', version: pub }, currentRevision: { kind: 'revision', key: ck, label: '', version: cur } } } as never, undefined, { list: [], total: 0 }, code).undelivered;
+    expect(at('1.0.0', '1.0.0')).toBe('');
+    expect(at('1.1.0', '1.0.0')).toBe('1.1.0');
+  });
+
   it('service: Where it runs groups by Stage and cluster, each target says what it runs; the ladder line names its ladder', () => {
     const run = { ...target, environment: 'production', running: { version: '2.1.0', match: 'exact', findings: 2, firstFinding: 'IMAGE_DIGEST_MISMATCH' } };
     const tag = { ...target, key: `${UID}/qa/Deployment/payments-service`, label: 'production / qa / payments-service', scope: 'qa', environment: 'qa', running: { version: '2.0.0', match: 'inferred', findings: 0 } };
@@ -167,6 +209,9 @@ describe('the entity pages', () => {
     const rung = document.querySelector<HTMLAnchorElement>('.svc-lad [data-rung="production"] a')!;
     expect(rung.getAttribute('href')).toBe('#/stages/payments-service/production');
     expect(text('.svc-lad [data-rung="production"]')).toContain('v2.1.0 · compliant');
+    // r5 M4: one control per environment card opens that environment (its Stage), never a second one beside it
+    expect([...document.querySelectorAll('.svc-lad [data-rung="production"] :is(a, button)')].filter((x) => /production/.test(x.textContent ?? '') && !x.closest('.sub'))).toHaveLength(1);
+    expect(document.querySelector('.svc-lad [data-rung-env]')).toBeNull();
     // Where it runs comes before the drawing and More details: near the top
     expect(document.querySelector('.svc-lad')!.compareDocumentPosition(document.querySelector('#svc-map')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(text('#s-lad')).toContain('Where it runs');
@@ -186,6 +231,23 @@ describe('the entity pages', () => {
     flushSync();
     expect(text('.svc-lad')).toContain('No Stage delivers payments-service, so these are the environments its targets report.');
     expect(document.querySelector('.svc-lad [data-rung="production"] a')!.getAttribute('href')).toBe(`#/targets/${UID}/prod/Deployment/payments-service`);
+  });
+  it('service: Where it runs says its order and its checks in words, never ladder jargon or bare symbols (cold test minor 6)', async () => {
+    const { default: SvcLadder } = await import('../../views/entity/SvcLadder.svelte');
+    const rows = [{ env: 'test', vers: ['1.8.0'], comp: 'Compliant', clusters: [], href: '' }, { env: 'prod', vers: ['1.7.0'], comp: 'Compliant', clusters: [], href: '', gate: { checks: [...'abcdefg'].map((g) => ({ gate: g, label: g, tri: 'OK', text: `${g}: OK` })), count: { platform: 6, services: 1, text: '7', said: '6 platform checks + 1 added by services' }, tone: 'ok' } }];
+    const scenes = await import('../../iso/scenes.ts');
+    const spy = vi.spyOn(scenes, 'ladderRows').mockReturnValue({ ladder: 'main', from: 'stages', why: '', rows } as never);
+    app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
+    flushSync();
+    // plain words on the service page (cold test 2, M14): the order a version moves in, and how many checks pass
+    expect(text('#s-lad')).toBe('Where it runs 2 environments, in the order a new version moves through them');
+    expect(text('.lad-gate')).toBe('✓ 7 checks pass');
+    expect(document.querySelector('.lad-gate')!.getAttribute('title')).toBe('Checks before prod: 6 platform checks + 1 added by services. a: OK; b: OK; c: OK; d: OK; e: OK; f: OK; g: OK');
+    spy.mockReturnValue({ ladder: '', from: 'targets', why: '', rows } as never);
+    unmount(app); app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
+    flushSync();
+    expect(text('#s-lad')).toBe('Where it runs 2 environments; Pacto reads no order for them');
+    spy.mockRestore();
   });
   it('envCounts: the Environments count never reads 0 while the service runs somewhere', () => {
     expect(envCounts(0, [{ env: 'production' }, { env: 'staging' }, { env: 'staging' }], 0)).toBe('2 observed · 0 declared');
@@ -374,7 +436,7 @@ describe('the entity pages', () => {
     expect(text('h1')).toBe('legacy-billing');
     expect(document.body.textContent).not.toContain(UID);
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
-    expect(document.querySelectorAll('.ops [data-op]')).toHaveLength(9);
+    expect(document.querySelectorAll('.ops [data-op]')).toHaveLength(8); // Restore and Back up now live on a data box's page
     // Found running is titled by its workload name and its one primary is Describe it in a contract (#600 M16 phase 7); a
     // range kept unknown is a problem mark that opens the gap; the sign reason is text, never the button's name
     const prim = document.querySelector<HTMLAnchorElement>('.ph-actions a.btn.primary')!;
@@ -512,16 +574,34 @@ describe('the frame on every entity page', () => {
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     // Overview: To do beside the drawing, Uses (claims and dependencies in one list) and Is called by, then the rest under More details
-    expect(heads().slice(0, 4)).toEqual(['To do', 'What is around payments-service, and does every version fit?', 'Uses 3', 'Is called by 1']);
+    // Uses carries Add resource, and Data always shows (cold test 1, B4); Change opens the builder, where Preview lives
+    // cold test 13 B6: Uses waits for the one read that sorts the blocks; Data sits above, in the one place every load draws it
+    expect(document.querySelector('[data-svc-uses-reading]')?.textContent).toBe('Reading what payments-service uses…');
+    await vi.waitFor(() => expect(document.querySelector('[data-svc-uses-reading]')).toBeNull());
+    expect(heads().slice(0, 5)).toEqual(['Data Add data', 'To do', 'What is around payments-service, and does every version fit?', 'Uses 3 Add resource', 'Is called by 1']);
+    // r4 M18: the callers and the link to the drawing never sit side by side in one line
+    expect(document.querySelector('.svc-by a[href="#svc-map"]')).toBeNull();
+    expect(document.querySelector('[data-svc-seemap]')?.textContent).toBe('See them in the drawing');
+    // r5 M4: Change switches this page into its edit mode: a button, like More and Code beside it
+    expect(document.querySelector('[data-svc-change]')?.tagName).toBe('BUTTON');
+    expect(document.querySelector('[data-svc-change]')?.getAttribute('data-href')).toBe('#/services/payments-service?edit=1');
+    expect(document.querySelector('[data-svc-addres]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1');
+    expect(document.querySelector('[data-svc-data-add]')?.getAttribute('href')).toBe('#/services/payments-service?edit=1&find=database');
+    expect(document.body.textContent, 'one Change at the top, no second entry point under the drawing').not.toContain('Edit what payments-service uses');
     expect(heads()).toEqual(expect.arrayContaining(['What Pacto did last 24 hours', 'All findings 1']));
-    expect([...document.querySelectorAll('#svc-infra li')].map((l) => l.textContent)).toEqual(['postgresql✓OKpostgresql · accepts ^16.0.0', "objectstore?Can't tellminio", "fraud-service?Can't tellaccepts ^1.0.0"]);
+    expect([...document.querySelectorAll('#svc-infra li')].map((l) => l.textContent), "Can't tell always says why (cold test 2, B1)").toEqual(['postgresql✓OKpostgresql · accepts ^16.0.0', "objectstore?Can't tellminio · its provider reports nothing on it yet", "fraud-service?Can't tellaccepts ^1.0.0 · Pacto reads no version of fraud-service to check the range against"]);
     // what runs, read from one target, and the Stage history of each environment it is delivered to
     expect(text('#s-rt summary .more')).toBe('no workload declared · Deployment observed');
     expect(text('#s-rt')).toContain('replicas3');
     expect([...document.querySelectorAll<HTMLAnchorElement>('#s-where a[href^="#/stages/"]')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['production Stage history: what ran when', '#/stages/payments-service/production'], ['staging', '#/stages/payments-service/staging']]);
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     const b = btns();
-    for (const a of ['Request a resource', 'View file', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
+    // cold test 3 C10: one name for adding a resource (Add resource), and Try in a temporary environment beside Change
+    expect(b).not.toContain('Request a resource');
+    expect(document.querySelector('.ph-actions [data-svc-change] + [data-svc-try]')?.textContent, 'cold test 15 C10: a change comes first').toBe('Change and try…');
+    expect(document.querySelector('[data-svc-try]')?.tagName).toBe('BUTTON');
+    expect(document.querySelector('[data-svc-try]')?.getAttribute('data-href')).toBe('#/services/payments-service?edit=1&try=1');
+    for (const a of ['View file', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
     expect([...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!.getAttribute('href')).toBe('#/teams/payments-team');
     // History: the Audit log about it
     unmount(app!); app = undefined; document.body.innerHTML = '';
@@ -533,12 +613,12 @@ describe('the frame on every entity page', () => {
     expect(text('.aud-mini')).toContain('No event about payments-service in the connected registries yet.');
   });
 
-  it('service: with nothing on record, What Pacto did keeps its frame and says so; a failed Audit log read is unknown', () => {
+  it('service: with nothing on record, What Pacto did keeps its frame and says so; a failed Audit log read is unknown', async () => {
     const m = serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code, null, { claims: [], aud: { page: null, objs: ['payments-service'], label: 'payments-service' }, wins: [] });
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     expect(text('.wins')).toContain('Nothing Pacto did for payments-service in the last 24 hours is on record.');
-    expect(text('#svc-infra')).toContain("fraud-service?Can't tell");
+    await vi.waitFor(() => expect(text('#svc-infra')).toContain("fraud-service?Can't tell"));
     unmount(app!); app = undefined; document.body.innerHTML = '';
     history.replaceState(null, '', '#/services/payments-service?tab=history');
     app = mount(ViewService, { target: document.body, props: { m } });
@@ -673,5 +753,38 @@ describe('toProblem', () => {
     expect(items.map((it) => toProblem(it).href)).toEqual(['#/services/orders', '#/services/billing', '#/services/ledger', '#/clusters/prod', '#/externals/stripe']);
     const { problemsOf } = await import('./home.ts');
     expect(problemsOf([{ severity: 'warning', category: 'stale', summary: 'stopped', entity: { key: 'source:opencost', kind: 'source', label: 'OpenCost', href: '' } }] as never)[0].href).toBe('#/sources/opencost');
+  });
+});
+
+// cold test 2, C8: a route through another team's gateway says who owns the gateway, that its owner does not accept the
+// route (Pacto pins the gateway's published version), and when the two run in no environment in common
+describe('gatewayNote', () => {
+  it('names the owner and the environments neither shares', () => {
+    expect(gatewayNote({ name: 'edge-gateway', owner: 'team-bookings', envs: ['dev', 'staging'] }, { name: 'payments-webhooks', envs: ['test', 'prod'] }))
+      .toBe('edge-gateway belongs to team bookings, who do not need to sign: a route is owned by the service the gateway sends traffic to, and team bookings keeps the shared gateway running for every service that routes through it. edge-gateway runs only in dev and staging and payments-webhooks in test and prod: the route serves no environment both run in');
+  });
+  it('says nothing of environments they share, or that Pacto does not know', () => {
+    expect(gatewayNote({ name: 'gw', owner: 'payments', envs: ['test'] }, { name: 'a', envs: ['test', 'prod'] })).toBe('gw belongs to team payments, who do not need to sign: a route is owned by the service the gateway sends traffic to, and team payments keeps the shared gateway running for every service that routes through it');
+    expect(gatewayNote({ name: 'gw', owner: '', envs: [] }, { name: 'a', envs: ['test'] })).toBe('gw has no owner Pacto can read; nobody needs to sign the route');
+  });
+});
+
+// cold test 5 C12: a new service's domain defaults to the one its owning team's services are in
+describe('teamDomain', () => {
+  const sn = { names: ['a', 'b', 'c', 'd'], owners: { a: 'payments', b: 'payments', c: 'payments', d: 'ops' }, domains: { a: 'payments', b: 'payments', c: 'billing', d: 'platform' }, more: false, total: 4 };
+  it('is the domain most of the team\'s services are in, else none', () => {
+    expect(teamDomain(sn, 'payments')).toBe('payments');
+    expect(teamDomain(sn, 'ops')).toBe('platform');
+    expect(teamDomain(sn, 'nobody')).toBe('');
+    expect(teamDomain(null, 'payments')).toBe('');
+  });
+});
+
+describe('serviceWords (builder round 10 C18)', () => {
+  const sn = { names: ['a', 'b', 'c'], owners: { a: 'payments', b: 'team-payments', c: 'growth' }, domains: {}, more: false, total: 3 };
+  it('counts what the person\'s teams can change of the fleet, and says so', () => {
+    expect(serviceWords(sn, ['team-payments'])).toBe('2 your team can change · 3 in the fleet');
+    expect(serviceWords(sn, [])).toBe('3 services to change');
+    expect(serviceWords({ ...sn, more: true, total: 11061 }, [])).toBe('11,061 services to change');
   });
 });

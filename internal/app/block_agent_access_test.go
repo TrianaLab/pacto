@@ -164,7 +164,7 @@ func TestAgentAccessRevokeEdges(t *testing.T) {
 	}
 	reads, n := calls, 0
 	e.svc.sys.refusalRepo = func(path string) (*remote.Repository, error) {
-		if n++; n > reads {
+		if n++; n > 2*reads { // the kernel plans again, then the planner, then the grant it publishes is read
 			return nil, errors.New("no credentials")
 		}
 		return anonRepo(path)

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"runtime"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall/js"
@@ -57,6 +58,8 @@ var version = "dev"
 
 func main() {
 	reportPanic = func(msg string) { js.Global().Get("console").Call("error", msg) }
+	// when this browser first opened the demo, kept by boot.js (engine.js hands it over as __pactoStart)
+	demoStart = startOf(js.Global().Get("__pactoStart").String(), demoStart)
 	root, err := fs.Sub(embeddedBundles, "bundles")
 	if err != nil {
 		panic(err)
@@ -76,7 +79,8 @@ func main() {
 
 	// nil UI fs: the static host serves the UI, and every answer comes from the
 	// fleet snapshot built below out of the embedded contracts — no OCI, no server.
-	opts := dashboard.Options{Version: version, Badges: demoBadges, Portal: &demoPortal} // version is surfaced via /health → shown in the navbar
+	// Now: a write's stamps read the time it was made, the same when boot.js replays it (writeNow)
+	opts := dashboard.Options{Version: version, Badges: demoBadges, Portal: &demoPortal, Now: writeNow} // version is surfaced via /health → shown in the navbar
 
 	// Wire the operational graph (fleet) and impact provider from the embedded
 	// bundles + deterministic targets, so the Operational Graph and Impact pages
@@ -108,7 +112,7 @@ func main() {
 		}
 		// The Audit log: a seeded history of the services it shows, which
 		// the story's requests append to.
-		audit = newDemoAudit(time.Now(), auditServices(q), auditVersions(q), append(orgAudit(q), scale.auditObjects(scaledServices(q))...)...)
+		audit = newDemoAudit(demoStart, auditServices(q), auditVersions(q), append(orgAudit(q), scale.auditObjects(scaledServices(q))...)...)
 		opts.Audit, opts.AuditCheck = audit.reader, audit.check
 		// The observed capability is derived from the snapshot's observed edges;
 		// the demo carries them, so no flag is needed.
@@ -120,7 +124,7 @@ func main() {
 	// After each step the views are asked to read again (pacto:refresh), so
 	// the change page moves with the promoter instead of at the next poll.
 	refresh := func() { dispatch("pacto:refresh") }
-	d, err := newDemoDelivery(time.Now, func(f func()) {
+	d, err := newDemoDelivery(writeNow, func(f func()) {
 		time.AfterFunc(1500*time.Millisecond, guarded("the delivery promoter", func() { f(); refresh() }))
 	})
 	if err != nil {
@@ -142,6 +146,7 @@ func main() {
 		}))
 	})
 	d.provisioning(src, snap) // gift-cards' provisioning (source_provisioning.go)
+	d.dataStages(src, byRef)  // the Stages a backup and a restore plan on (source_canvas_stacks.go)
 	d.adoption()              // a declared gate and an OCI switch waiting for a person (source_adoption.go)
 	// From here on, every operation a person or an agent asks for leaves a record in the Audit log (B5); the seeded
 	// history above already holds what happened before the tab loaded.
@@ -162,7 +167,8 @@ func main() {
 	// requests run at boot, or, in the demo story, once the reader leaves it
 	// (__pactoStory(k)), so the story's first chapter waits on none of them.
 	folder := &demoFolder{src: src, partners: partners, byRef: byRef, cur: &cur, refresh: refresh}
-	world := wireStory(folder, audit, d, declarer)
+	var world *storyWorld
+	atWrite(demoStart.UnixMilli(), func() { world = wireStory(folder, audit, d, declarer) }) // the story's records at the kept start
 	js.Global().Set("__pactoStory", js.FuncOf(storyFunc(world)))
 	// Plan and publish building blocks from Build (source_offering.go) over
 	// an in-tab registry of two producers, one missing on eu-prod where
@@ -170,21 +176,29 @@ func main() {
 	// plans in the tab; a publish is refused, nobody signs.
 	// A person's publish of the platform map or a gate block is kept in the tab and the promoter turns the map into
 	// Stages (applyMap, source_delivery_map.go), so every page after it reads the new map.
-	// A person's Fix of a dependency's range is the service's next revision: the Audit log records the publish and the
-	// promoter carries it up the service's Stages (the demo story, chapters 2 and 3).
-	tab := &tabPublished{onMap: d.applyMap, onRevision: folder.publish, taken: d.versionsOf, onRelease: world.releaseTo(d, func(err error) {
-		js.Global().Get("console").Call("error", "the Audit log did not record the publish: "+err.Error())
-	})}
+	// A person's Fix of a dependency's range, or a request from the builder, is the service's next revision: the Audit
+	// log records the publish and the promoter carries it up the service's Stages as each Stage's policy says (the demo
+	// story, chapters 2 and 3; cold test 3 B2).
+	tab := newTab(folder, world, d, func(err error) {
+		js.Global().Get("console").Call("error", "the tab did not record the publish: "+err.Error())
+	})
 	// A person's request from Offerings: the adapter creates what it asked for a few seconds later (source_request_ready.go).
 	tab.onRequest = folder.readyLater
+	// A person's preview from the canvas: its vcluster and every box read ready a few seconds later (source_preview.go).
+	tab.onPreview = folder.previewLater
+	folder.replaying = d.isReplaying
 	opts.Blocks = demoTabKernel(byRef, cur.Load, tab)
 	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }, func(r *http.Request) []string { return d.State(r).Groups }, tab}
 	opts.BlockWrites = writer
 	opts.Drafts = newDemoDrafts(writer)
+	// a person's ask is planned under the registry the writer plans in, so it records the revision it changes (cold test 12 B4, B5)
+	opts.BlockRegistry = demoDeclareRegistry
 	opts.AcceptPlan = demoAcceptPlan // plans only: nothing is proposed to accept in the demo
 	// Create a service from the golden path's page (source_create_service.go):
 	// nobody signs, so Save draft keeps a draft-<n> in the tab.
-	opts.CreateService = newDemoCreator(func(r *http.Request) string { return d.State(r).User })
+	creator := newDemoCreator(func(r *http.Request) string { return d.State(r).User })
+	creator.tab = tab // what a person signs folds into the fleet, as every publish does
+	opts.CreateService = creator
 	// The production cluster is a hub with two members and one pending cluster.
 	opts.ClusterJoins = func(context.Context) (delivery.ClusterJoinList, error) { return demoClusterJoins(), nil }
 	// Its Argo CD and Cluster API know three candidate clusters; the Argo CD
@@ -195,7 +209,9 @@ func main() {
 	}
 	js.Global().Set("__pactoDeliveryKey", d.KeyHint())
 	// __pactoPersona(name, fresh) switches who the tab acts as: pay-agent,
-	// alice, carol or the story's alice; fresh is a simulated sign-in made now.
+	// alice, sam, lena, carol, pat or the story's alice; fresh is a simulated sign-in made now.
+	// __pactoReplaying(on) tells the promoter boot.js replays the browser's writes: it steps at once meanwhile.
+	js.Global().Set("__pactoReplaying", js.FuncOf(replayingFunc(d)))
 	js.Global().Set("__pactoPersona", js.FuncOf(func(_ js.Value, args []js.Value) any {
 		if len(args) < 1 {
 			return "name a persona"
@@ -245,21 +261,43 @@ func holdGC(story bool) (restore func()) {
 	}
 }
 
-// demoReadyAfter is how long the platform's adapter takes, in the tab, to
-// create what a person's request asked for (#600 M16 phase 12b: the
-// "Request infrastructure" demo watches its request go Creating, then Ready).
-const demoReadyAfter = 4 * time.Second
-
 // readyLater is the adapter's turn after a person's request c published
-// rev: demoReadyAfter later it reports what the request added Ready and the
-// tab refolds.
+// rev: for a service with no Stage, demoReadyAfter later it reports what the
+// request added Ready and the tab refolds; a service with Stages turns Ready
+// in each environment as the promoter delivers it there.
 func (f *demoFolder) readyLater(rev fleet.RawRevision, c block.Change) {
+	if f.ask(rev, c) { // a service with Stages: Ready follows delivery (readyIn), never the publish
+		return
+	}
 	go func() {
 		time.Sleep(demoReadyAfter)
-		f.ready = append(f.ready, requestReady(rev, c)...)
+		f.ready = requestTurn(f.ready, requestReady(f.cur.Load(), rev, c, time.Now().UTC()))
 		if err := f.fold(); err != nil {
 			js.Global().Get("console").Call("error", "the request's resources did not fold: "+err.Error())
 		}
+	}()
+}
+
+// previewLater is the adapter's turn after a person published preview
+// revision rev (previewTurn): demoReadyAfter later it reports the preview's
+// environment and each configuration Ready and the tab refolds, its cluster
+// joined; a discard retires the environment at once; an extend keeps it
+// ready, its turn run before the publish answers (previewKept).
+func (f *demoFolder) previewLater(rev fleet.RawRevision) {
+	turn := func() {
+		f.ready = previewTurn(f.ready, rev, demoNow())
+		if err := f.fold(); err != nil {
+			js.Global().Get("console").Call("error", "the preview did not fold: "+err.Error())
+		}
+	}
+	if previewKept(f.ready, rev) {
+		turn()
+		return
+	}
+	wait := previewWait(rev, f.replayed())
+	go func() {
+		time.Sleep(wait)
+		turn()
 	}()
 }
 
@@ -281,7 +319,7 @@ func wireStory(folder *demoFolder, audit *demoAuditStore, d *demoDelivery, decla
 	if err != nil {
 		panic(err)
 	}
-	world := newStoryWorld(time.Now(), folder.src, inputs, folder, audit, d)
+	world := newStoryWorld(demoStart, folder.src, inputs, folder, audit, d)
 	if err := world.Run(storyStart(js.Global().Get("__pactoStoryStart").String())); err != nil {
 		panic(err)
 	}
@@ -307,8 +345,10 @@ func storyFunc(world *storyWorld) func(js.Value, []js.Value) any {
 
 // serve answers a single API request in memory. JS calls it as
 // __pactoServe(method, path, body?, headers?) and receives { status, body,
-// contentType }. The headers are not read here: the simulated sign-in is the
-// tab's current persona.
+// contentType }. Of the headers only x-pacto-at, the time the write was made
+// (atWrite), x-pacto-name, the name its operation got first (writeName), and
+// x-pacto-hold, a write the Undo window holds, are read: the simulated sign-in
+// is the tab's current persona.
 func serve(_ js.Value, args []js.Value) any {
 	method := args[0].String()
 	path := args[1].String()
@@ -323,7 +363,22 @@ func serve(_ js.Value, args []js.Value) any {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
+	// x-pacto-at: when the person made the write (boot.js), the time its stamps read, the same when it is replayed
+	var at int64
+	if len(args) > 3 && args[3].Type() == js.TypeObject {
+		at, _ = strconv.ParseInt(args[3].Get("x-pacto-at").String(), 10, 64)
+		// x-pacto-hold: a write the Undo window holds (dashboard.Holding); its window counts from x-pacto-at
+		if h := args[3].Get("x-pacto-hold"); h.Type() == js.TypeString {
+			req.Header.Set("X-Pacto-Hold", h.String())
+			req.Header.Set("X-Pacto-At", strconv.FormatInt(at, 10))
+		}
+		// x-pacto-name: on a replay, the name the operation this write proposed got the first time
+		if n := args[3].Get("x-pacto-name"); n.Type() == js.TypeString {
+			writeName = n.String()
+			defer func() { writeName = "" }()
+		}
+	}
+	atWrite(heldAt(at, req.Header.Get("X-Pacto-Hold") != ""), func() { handler.ServeHTTP(rec, req) })
 
 	res := rec.Result()
 	out, _ := io.ReadAll(res.Body)
@@ -352,4 +407,13 @@ func (w *orgWorld) live(period time.Duration, moved func()) {
 		})()
 		w.live(period, moved)
 	})
+}
+
+// replayingFunc is __pactoReplaying(on): boot.js brackets its replay of the
+// browser's writes with it, and the promoter steps at once in between.
+func replayingFunc(d *demoDelivery) func(js.Value, []js.Value) any {
+	return func(_ js.Value, args []js.Value) any {
+		d.Replaying(len(args) > 0 && args[0].Bool())
+		return nil
+	}
 }

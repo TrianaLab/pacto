@@ -224,6 +224,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 		return resultOrError(explanationIn(ctx, api, reads, a))
 	})
 	registerHistoryReads(server, api, reads)
+	registerDeliveryLogs(server, api)
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_delivery_record_verify",
 		Annotations: readOnly(true),
@@ -444,7 +445,8 @@ type requestArgs struct {
 	Name          string `json:"name"`
 	// CauseVerdict is a verdict the caller cites as its cause, as JSON.
 	CauseVerdict string `json:"cause_verdict"`
-	// The restore of a delivery.pacto.trianalab.io/restore.
+	// The restore of a delivery.pacto.trianalab.io/restore; a backup
+	// names only its configuration.
 	RestoreConfiguration   string `json:"restore_configuration"`
 	RestoreSnapshot        string `json:"restore_snapshot"`
 	RestorePointInTime     string `json:"restore_point_in_time"`
@@ -477,9 +479,18 @@ func (a requestArgs) day2Params() *delivery.Params {
 	return &delivery.Params{Replicas: a.Replicas, ExpiresAt: a.ExpiresAt, Claim: a.Claim, Key: a.Key, Role: a.Role, Minutes: a.Minutes}
 }
 
+// qualifiedType is t with a short name (provision) read as its full id,
+// as pacto delivery plan --type reads it.
+func qualifiedType(t string) string {
+	if t == "" || strings.Contains(t, "/") {
+		return t
+	}
+	return "delivery.pacto.trianalab.io/" + t
+}
+
 func (a requestArgs) request() (delivery.Request, error) {
 	req := delivery.Request{Namespace: a.Namespace, Stage: a.Stage, Service: a.Service, Environment: a.Environment, Members: a.Members,
-		Type: a.Type, To: a.To, From: a.From, Undoes: a.Undoes,
+		Type: qualifiedType(a.Type), To: a.To, From: a.From, Undoes: a.Undoes,
 		Reason: a.Reason, CorrelationID: a.CorrelationID, OnBehalfOf: a.OnBehalfOf, IntentDigest: a.IntentDigest, Name: a.Name,
 		IdempotencyKey: a.IdempotencyKey, Params: a.day2Params()}
 	if (a.Stage == "") != req.MemberMode() || a.Stage != "" && (a.Service != "" || a.Environment != "" || len(a.Members) > 0) {
@@ -529,7 +540,7 @@ func requestSchema(extra ...string) map[string]any {
 		"environment": {Type: "string", Description: "Member mode: the environment to promote the service in; the answer's members says which members it is " +
 			"placed on, where that placement came from (policy, advertised or unconfirmed) and what each member did with the newest request"},
 		"members": {Type: "array", Items: "string", Description: "Member mode: the member uids to plan for; empty is every placed member"},
-		"type":    {Type: "string", Description: "Operation type (default delivery.pacto.trianalab.io/promote); delivery.pacto.trianalab.io/provision plans the resources the running revision asks of its offerings; delivery.pacto.trianalab.io/restore brings back a configuration's backup (restore_* fields); delete-data deletes what a retire kept (delete_data_configuration)"},
+		"type":    {Type: "string", Description: "Operation type, its id or short name such as provision (default delivery.pacto.trianalab.io/promote); delivery.pacto.trianalab.io/provision plans the resources the running revision asks of its offerings; delivery.pacto.trianalab.io/restore brings back a configuration's backup (restore_* fields); delivery.pacto.trianalab.io/backup takes one now (restore_configuration); delete-data deletes what a retire kept (delete_data_configuration)"},
 		"to": {Type: "string", Description: "The version to move to: a version (3.0.0), a tag or an artifact digest (sha256:...). " +
 			"A version or tag must name exactly one version pacto publish published that this Stage may take, or it is refused; " +
 			"pacto_delivery_candidates lists them. For an autonomy operation, the level; for a provision, a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)"},
@@ -541,7 +552,7 @@ func requestSchema(extra ...string) map[string]any {
 			"(at most 128 printable ASCII characters). Not part of the intent digest; pacto_delivery_history filters by it"},
 		"cause_verdict": {Type: "string", Description: "A verdict you cite as the cause, as JSON (a verdict from pacto_delivery_explain); " +
 			"the promoter runs it again and refuses a cause that does not hold"},
-		"restore_configuration": {Type: "string", Description: "For delivery.pacto.trianalab.io/restore: the configuration whose offering keeps the backup (backup or postgresql)"},
+		"restore_configuration": {Type: "string", Description: "For a restore or a backup: the configuration whose offering keeps the backup (backup or postgresql)"},
 		"restore_snapshot":      {Type: "string", Description: "For a restore: the backup or snapshot to restore; with neither it nor restore_point_in_time, the newest"},
 		"restore_point_in_time": {Type: "string", Description: "For a restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log"},
 		"restore_target_namespace": {Type: "string", Description: "For a restore: where to restore; empty is the namespace the backup came from. " +

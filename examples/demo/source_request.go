@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
+	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"testing/fstest"
 
@@ -24,7 +27,8 @@ import (
 // (block.ServiceEditPaths), the ones the dashboard's request sets. The
 // app plans them with pacto_edit's engine; the tab drafts the same
 // contract here, since that engine does not run in the browser.
-var requestKeys = []string{"add_dependencies", "remove_configuration_refs", "add_configuration_refs", "add_environments", "set_environment_values"}
+var requestKeys = []string{"add_dependencies", "remove_configuration_refs", "add_configuration_refs", "add_environments", "set_environment_values", "attach",
+	"owner", "domain", "add_interfaces", "remove_interfaces"}
 
 // isRequest says c is a request: it sets only requestKeys, and adds a
 // configuration or a dependency.
@@ -37,20 +41,21 @@ func isRequest(c block.Change) bool {
 			return false
 		}
 	}
-	return c.Edit.Set["add_configuration_refs"] != nil || c.Edit.Set["add_dependencies"] != nil
+	return c.Edit.Set["add_configuration_refs"] != nil || c.Edit.Set["add_dependencies"] != nil || c.Edit.Set["attach"] != nil || ownFields(c)
+}
+
+// ownFields says c sets a service's own fields, as the builder's details
+// panel does (cold test 5 C12): its owner, domain or interfaces.
+func ownFields(c block.Change) bool {
+	return slices.ContainsFunc([]string{"owner", "domain", "add_interfaces", "remove_interfaces"}, func(k string) bool { return c.Edit.Set[k] != nil })
 }
 
 // requestArgs are the request's arguments, decoded as pacto_edit decodes
 // them (internal/mcp's DependencyInput, ConfigurationRefInput,
 // EnvironmentInput and EnvironmentValuesInput).
 type requestArgs struct {
-	AddDependencies []struct {
-		Name          string `json:"name" yaml:"name"`
-		Ref           string `json:"ref,omitempty" yaml:"ref,omitempty"`
-		Required      bool   `json:"required,omitempty" yaml:"required,omitempty"`
-		Compatibility string `json:"compatibility,omitempty" yaml:"compatibility,omitempty"`
-	} `json:"add_dependencies"`
-	RemoveConfigurationRefs []string `json:"remove_configuration_refs"`
+	AddDependencies         []requestDependency `json:"add_dependencies"`
+	RemoveConfigurationRefs []string            `json:"remove_configuration_refs"`
 	AddConfigurationRefs    []struct {
 		Name          string         `json:"name,omitempty" yaml:"name,omitempty"`
 		Ref           string         `json:"ref" yaml:"ref"`
@@ -67,6 +72,30 @@ type requestArgs struct {
 		Configuration string         `json:"configuration"`
 		Values        map[string]any `json:"values"`
 	} `json:"set_environment_values"`
+	// Attach puts each attachable configuration on its target configuration
+	// (empty: the service itself), as the kernel's attach edit does.
+	Attach []struct {
+		Attachable string `json:"attachable"`
+		Target     string `json:"target"`
+	} `json:"attach"`
+	// Owner, Domain and the interfaces are the service's own fields.
+	Owner            *string  `json:"owner"`
+	Domain           *string  `json:"domain"`
+	RemoveInterfaces []string `json:"remove_interfaces"`
+	AddInterfaces    []struct {
+		Name string `json:"name" yaml:"name"`
+		Type string `json:"type" yaml:"type"`
+		Ref  string `json:"-" yaml:"ref"`
+		Port int    `json:"port,omitempty" yaml:"port,omitempty"`
+	} `json:"add_interfaces"`
+}
+
+// requestDependency is one dependency a request adds.
+type requestDependency struct {
+	Name          string `json:"name" yaml:"name"`
+	Ref           string `json:"ref,omitempty" yaml:"ref,omitempty"`
+	Required      bool   `json:"required,omitempty" yaml:"required,omitempty"`
+	Compatibility string `json:"compatibility,omitempty" yaml:"compatibility,omitempty"`
 }
 
 // requestDraft is the next version of the service whose files are files
@@ -76,7 +105,7 @@ type requestArgs struct {
 // it names added and each environment's values written to the file its
 // entry names. The minor version is raised, and a 2.x pactoVersion below
 // 2.4 to 2.4, where configuration values arrived.
-func requestDraft(files map[string][]byte, c block.Change) (block.Plan, error) {
+func requestDraft(files map[string][]byte, c block.Change, pairs []fleet.AttachPair) (block.Plan, error) {
 	bad := func(why string) (block.Plan, error) {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", why)
 	}
@@ -96,13 +125,17 @@ func requestDraft(files map[string][]byte, c block.Change) (block.Plan, error) {
 	if why := applyEntries(root, c.Name, a); why != "" {
 		return bad(why)
 	}
+	if err := applyAttach(seqOf(root, "configurations"), a, pairs); err != nil {
+		return block.Plan{}, err
+	}
 	out, why := environmentValues(root, files, c.Name, a)
 	if why != "" {
 		return bad(why)
 	}
+	floor := applyOwn(root, a, out)
 	if pv := contract.MapValue(root, "pactoVersion"); pv != nil {
-		if v, err := semver.NewVersion(pv.Value); err == nil && v.Major() == 2 && v.Minor() < 4 {
-			pv.Value = "2.4"
+		if v, err := semver.NewVersion(pv.Value); err == nil && v.Major() == 2 && v.Minor() < floor {
+			pv.Value = "2." + strconv.FormatUint(floor, 10)
 		}
 	}
 	var buf bytes.Buffer
@@ -138,6 +171,108 @@ func applyEntries(root *yaml.Node, name string, a requestArgs) string {
 		}
 	}
 	return ""
+}
+
+// applyOwn sets a's owner, domain and interfaces on the contract root, as
+// pacto_edit sets them: the owner team, the business domain, each removed
+// interface dropped and each added one written with a blank spec in out.
+// It answers the minor pactoVersion the contract then needs (a port, 2.5).
+func applyOwn(root *yaml.Node, a requestArgs, out map[string][]byte) uint64 {
+	floor := uint64(4)
+	svc := contract.MapValue(root, "service")
+	if a.Owner != nil && svc != nil {
+		setKey(svc, "owner", &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{scalar("team"), scalar(*a.Owner)}})
+	}
+	if a.Domain != nil && svc != nil {
+		setKey(svc, "domain", scalar(*a.Domain))
+	}
+	ifs := seqOf(root, "interfaces")
+	for _, n := range a.RemoveInterfaces {
+		ifs.Content = slices.DeleteFunc(ifs.Content, func(x *yaml.Node) bool { return valueOf(x, "name") == n })
+	}
+	for _, i := range a.AddInterfaces {
+		i.Ref = "interfaces/" + i.Name + ".yaml"
+		appendNode(ifs, i)
+		out[i.Ref] = []byte("# the spec of " + i.Name + ", written once the service describes it\n")
+		if i.Port > 0 {
+			floor = 5
+		}
+	}
+	return floor
+}
+
+func scalar(v string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v} }
+
+// setKey sets key to v in mapping m, adding it when absent.
+func setKey(m *yaml.Node, key string, v *yaml.Node) {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			m.Content[i+1] = v
+			return
+		}
+	}
+	m.Content = append(m.Content, scalar(key), v)
+}
+
+// applyAttach sets each attachable configuration's name at the input its
+// target configuration takes, by the view's attach pairs (the kernel's one
+// rule, block.Attach, folded by fleet.Query.Attachments): a pair the view
+// does not hold is AttachmentNotAccepted, naming what the attachable does
+// attach to, as the kernel refuses it.
+func applyAttach(cfgs *yaml.Node, a requestArgs, pairs []fleet.AttachPair) error {
+	offering := func(n *yaml.Node) string {
+		repo, _, _ := strings.Cut(strings.TrimPrefix(valueOf(n, "ref"), "oci://"), "@")
+		repo, _, _ = strings.Cut(path.Base(repo), ":")
+		return repo
+	}
+	for i, at := range a.Attach {
+		an, tn := named(cfgs, at.Attachable), named(cfgs, at.Target)
+		where := "edit.attach[" + strconv.Itoa(i) + "]"
+		if an == nil || (at.Target != "" && tn == nil) {
+			return refusal.New(refusal.ArgumentInvalid, where, "attach names configurations of the service: "+at.Attachable+" and "+cmp.Or(at.Target, "the service itself"))
+		}
+		target := "service"
+		if tn != nil {
+			target = offering(tn)
+		}
+		k := slices.IndexFunc(pairs, func(p fleet.AttachPair) bool { return p.Attachable == offering(an) && p.Target == target })
+		if k < 0 {
+			var to []string
+			for _, p := range pairs {
+				if p.Attachable == offering(an) {
+					to = append(to, p.Target)
+				}
+			}
+			return refusal.New(refusal.AttachmentNotAccepted, where, offering(an)+" does not attach to "+target).WithCLI("attach it to one of: " + strings.Join(to, ", "))
+		}
+		if tn != nil {
+			setValue(mapOf(tn, "values"), strings.Split(pairs[k].Input, "."), at.Attachable)
+		}
+	}
+	return nil
+}
+
+// mapOf is the mapping under key in m, added empty when absent.
+func mapOf(m *yaml.Node, key string) *yaml.Node {
+	if v := contract.MapValue(m, key); v != nil && v.Kind == yaml.MappingNode {
+		return v
+	}
+	v := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, v)
+	return v
+}
+
+// setValue sets the scalar v at the dotted path segs below mapping m.
+func setValue(m *yaml.Node, segs []string, v string) {
+	for _, s := range segs[:len(segs)-1] {
+		m = mapOf(m, s)
+	}
+	last := segs[len(segs)-1]
+	if n := contract.MapValue(m, last); n != nil {
+		*n = yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v}
+		return
+	}
+	m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: last}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v})
 }
 
 // environmentValues is files with each environment's values a sets written
@@ -236,8 +371,9 @@ func requestRevision(p block.Plan, who string) (fleet.RawRevision, error) {
 	}, nil
 }
 
-// refOf is the block reference a published revision answers.
+// refOf is the block reference a published revision answers: its
+// repository without the oci:// scheme, which a step's reference adds once.
 func refOf(r fleet.RawRevision) block.Ref {
 	repo, _, _ := strings.Cut(r.ResolvedRef, "@")
-	return block.Ref{Repo: repo, Version: r.Bundle.Contract.Service.Version, Digest: r.Digest}
+	return block.Ref{Repo: strings.TrimPrefix(repo, "oci://"), Version: r.Bundle.Contract.Service.Version, Digest: r.Digest}
 }

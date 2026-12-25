@@ -49,6 +49,8 @@ func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) (*refusal.R
 	if c.Kind == KindCatalog {
 		why = "comes from " + r.String()
 		msg = places(uses) + " come from " + r.String() + " and are in use; re-sign them as your own first"
+	} else if routes := routesStillUse(uses, path.Base(r.Repo)); routes != "" {
+		msg = routes + " (" + places(uses) + "): move them to another gateway or remove them first"
 	}
 	if c.Kind == KindService && c.Action == ActionRetire {
 		// the consumers whose range accepts no other running version (fleet.BlockUses), counted as the plan lists them
@@ -101,7 +103,18 @@ func unreadUses(code refusal.Code, r Ref, err error) *refusal.Refusal {
 	if errors.As(err, &pu) && len(pu.Uses) > 0 {
 		return refusal.New(code, r.String(), r.String()+" is in use by "+places(pu.Uses)+", and the rest of what uses it could not be read ("+pu.Reason+"): move or retire them first")
 	}
-	return refusal.New(code, r.String(), "what uses "+r.String()+" could not be read, so it is not deleted or retired").WithCause(err)
+	return refusal.New(unreadCode(err, code), r.String(), "what uses "+r.String()+" could not be read, so it is not deleted or retired").WithCause(err)
+}
+
+// unreadCode is the code of a read that failed with err: the refusal err
+// carries (a cluster that does not answer is ClusterUnreachable), never a
+// finding about what was not read; fallback when err names none (cold
+// test r11 M13).
+func unreadCode(err error, fallback refusal.Code) refusal.Code {
+	if r, ok := refusal.Of(err); ok {
+		return r.Code
+	}
+	return fallback
 }
 
 // removedRef is the block a removal names.
@@ -185,6 +198,20 @@ func (k *Kernel) head(ctx context.Context, c Change) (string, *refusal.Refusal) 
 	return head, nil
 }
 
+// Base is the published block plan p was planned on, its repository at
+// p.BaseDigest: what a review of p diffs against. A plan that read no head
+// (a new block, or a change named under no registry) has none, NotPublished.
+func (k *Kernel) Base(ctx context.Context, p Plan) (Block, error) {
+	if p.BaseDigest == "" {
+		return Block{}, refusal.New(refusal.NotPublished, "base", "the plan of "+string(p.Kind)+" "+p.Name+" read no published revision, so there is nothing to compare it with")
+	}
+	b, r := k.resolve(ctx, Ref{Repo: repoOf(p.Change.Kind, p.Change.Registry, p.Change.Name), Digest: p.BaseDigest})
+	if r != nil {
+		return Block{}, r
+	}
+	return b, nil
+}
+
 // folded is the kernel's intent digest: the planner's own, bound to the
 // head the plan read and the digest of the facts it was decided from; the
 // planner's alone when it read neither (a new block that checked no facts).
@@ -222,11 +249,9 @@ func (k *Kernel) factsOf(ctx context.Context, spec KindSpec, p Plan) (string, *r
 		f := k.facts(ctx)
 		read.Facts = &f
 	}
-	gw := k.gateways(ctx, p)
-	if len(gw.refusals) > 0 {
-		return "", &gw.refusals[0]
-	}
-	if len(gw.pins) > 0 {
+	// a gateway the change cannot use refused the plan before it is sealed
+	// (PlanChange); only the gateways it pins are facts
+	if gw := k.gateways(ctx, p); len(gw.pins) > 0 {
 		read.Gateways = gw.pins
 	}
 	if read.Uses == nil && read.Facts == nil && read.Gateways == nil {
@@ -256,43 +281,41 @@ func (k *Kernel) seal(ctx context.Context, spec KindSpec, p *Plan) error {
 	return nil
 }
 
-// swap is the compare half of publishing p: the head and the facts read
-// again must be the ones p was planned from, else PlanStale. It answers the
-// plan with the planner's own intent digest, which the planner checks. A
-// plan that does not carry the planner's intent (read back from its digest
-// or a file) is planned again to learn it, unless nothing was folded in.
-func (k *Kernel) swap(ctx context.Context, pl Planner, spec KindSpec, p Plan) (Plan, error) {
-	base, r := k.head(ctx, p.Change)
-	if r != nil {
-		return p, r
-	}
-	facts, r := k.factsOf(ctx, spec, p)
-	if r != nil {
-		return p, r
-	}
-	raw := p.plannerIntent
-	if raw == "" && base == "" && facts == "" {
-		return p, nil
-	}
-	if raw == "" {
-		fresh, err := pl.Plan(ctx, p.Change)
-		if err != nil {
-			return p, err
-		}
-		raw = fresh.IntentDigest
-	}
+// swap is the compare half of publishing p: fresh, the change planned
+// again, must have read the head and the facts p was planned from, else
+// PlanStale. It answers p with the planner's own intent digest, which the
+// planner checks. A plan that does not carry the planner's intent (read
+// back from its digest or a file) is compared by its digest alone, and
+// one whose fresh plan folded nothing in goes to its planner as it is.
+func swap(p, fresh Plan) (Plan, error) {
 	carried := p.plannerIntent != ""
 	switch {
-	case carried && p.BaseDigest != base:
+	case !carried && fresh.BaseDigest == "" && fresh.FactsDigest == "":
+		return p, nil // nothing was folded in: the planner checks its own digest
+	case carried && p.BaseDigest != fresh.BaseDigest:
 		return p, stale(fmt.Sprintf("the head of %s moved from %s to %s since the plan", repoOf(p.Change.Kind, p.Change.Registry, p.Change.Name),
-			cmp.Or(p.BaseDigest, "none"), cmp.Or(base, "none")))
-	case carried && p.FactsDigest != facts:
+			cmp.Or(p.BaseDigest, "none"), cmp.Or(fresh.BaseDigest, "none")))
+	case carried && p.FactsDigest != fresh.FactsDigest:
 		return p, stale("the facts the plan was decided from (what uses the block, the installation facts) moved since the plan")
-	case folded(raw, base, facts) != p.IntentDigest:
+	}
+	// A carried plan is judged by its own planner intent, which its planner
+	// checks against what it writes; any other by the fresh plan's.
+	raw := cmp.Or(fresh.plannerIntent, fresh.IntentDigest)
+	if carried {
+		raw = p.plannerIntent
+	}
+	if folded(raw, fresh.BaseDigest, fresh.FactsDigest) != p.IntentDigest {
 		return p, stale("the block, its head or the facts it was decided from moved since the plan you passed")
 	}
-	p.IntentDigest = raw
+	p.IntentDigest, p.BaseDigest, p.FactsDigest = raw, fresh.BaseDigest, fresh.FactsDigest
 	return p, nil
+}
+
+// ReviewedIntent is the intent digest a person reviewed for p, a plan
+// Publish hands its planner (whose IntentDigest is the planner's own): what
+// a draft of p carries so a person publishes the same plan.
+func ReviewedIntent(p Plan) string {
+	return folded(p.IntentDigest, p.BaseDigest, p.FactsDigest)
 }
 
 // stale is PlanStale: why the plan moved, and to plan again.
