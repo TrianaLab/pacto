@@ -554,6 +554,8 @@ let edBase: EdDraft | null = null; // the published map the page last loaded, wh
 // edits as its base and the state already asked: a publish of ladder/platform-map clears it, an ask marks it asked
 const ED = ['platform-map', 'platform'] as const;
 const edRead = (): EdRec | null => { const r = drafts.read<EdDraft>(...ED); return r && Array.isArray(r.value?.envs) && Array.isArray(r.value?.ladders) ? { draft: r.value, ...(r.base ? { from: r.base } : {}), ...(r.asked ? { asked: r.asked } : {}) } : null; };
+// edKey (RC46): the platform map draft's stored record (object, source map, base): the one Discard removes
+export const edKey = (): string => { const r = drafts.read<EdDraft>(...ED, 'map'); return r ? drafts.recId(r) : ''; };
 const edWrite = (r: EdRec | null) => drafts.replace<EdDraft>(...ED, r ? { rev: r.from ? drafts.revOf(r.from) : '', value: r.draft, base: r.from ?? null, asked: r.asked ?? null, source: 'map' } : null);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 // Every edit draft d made on base from, carried onto base to: an environment or ladder it added, changed or deleted keeps

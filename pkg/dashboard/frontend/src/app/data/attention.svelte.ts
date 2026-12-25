@@ -10,7 +10,7 @@
 import { actorWord } from '../../lib/format.ts';
 import { api, type ProductAttentionList, type DeliveryInbox, type DeliveryInflight, type BlockDraftList } from '../../lib/api.ts';
 import { cached, soft } from './core.ts';
-import { refreshFacts } from './fact.svelte.ts';
+import { refreshFacts, factNow } from './fact.svelte.ts';
 import type { FigId } from './figures.ts';
 import { builderHref } from '../kit/doors.ts';
 import { hrefFor } from '../router.ts';
@@ -356,7 +356,9 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     soft(service ? cached(`attention:svc:${service}`, () => api.fleetAttention({ service, limit: 500 })) : cached(`attention:${sk}`, () => api.fleetAttention({ ...sq, limit: 500 }))),
     soft(readRaw(sq)),
     soft(cached('attention:drafts', () => api.blockDrafts({}))),
-    service ? null : soft(cached(`attention:ci:${sk}`, () => api.fleetEntities({ kinds: ['repository'], viewScope: sq.scope, teams: sq.teams, noCi: true, limit: 8 }))),
+    // R11 item 18: the CI gap is the served todo.repositories (pkg/facts: the repositories in scope with no CI run), the one
+    // figure the CLI and MCP summaries print, never a raw entity read's total
+    service ? null : soft(factNow('todo.repositories', sq.teams ? { team: sq.teams } : sq.scope === 'teams' ? { team: scope.teams.map(ownerKey).join(',') } : {})),
     team && !own ? soft(cached(`attention:held:${sk}`, () => api.fleetEntities({ kinds: ['service'], viewScope: sq.scope, teams: sq.teams, limit: 1 }))) : null,
   ]);
   // the preview to-dos load only once a preview runs, so the first load carries none of them
@@ -374,7 +376,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     extra: raw?.inbox?.ladder?.canConfirm && raw.inbox.ladder.proposal?.length && !raw.inbox.ladder.unread
       ? [{ key: `ladder:${raw.inbox.ladder.proposalDigest}`, group: 'review', svc: '', title: `Confirm the new environment ${raw.inbox.ladder.proposal.map((r) => r.name).join(', ')}`, why: 'One signed confirmation adds it', href: '#/delivery', acts: [[`ladder:${raw.inbox.ladder.proposalDigest}`, 'Confirm']], owner: PLATFORM }] : [],
     previews,
-    ciGap: gap ? { n: gap.total ?? 0, names: (gap.entities ?? []).map((e) => e.label || e.key) } : null,
+    ciGap: gap?.known ? { n: gap.total, names: gap.rows ?? [] } : null,
     // R4-09 (RC60): the decisions are known only when the inbox and the changes on their way both answered
     // (an installation that runs no delivery engine has no decisions, which is none, not unknown)
     known: { decide: part.known ?? frame.caps?.delivery !== true, fix: !!att },

@@ -735,6 +735,9 @@ export const saveCanvas = (c: Canvas | null, undo: readonly string[] = []): stri
   // storage off: the draft lives in the page, with no stamp
   return seqOf(cid) === seq ? seq : '';
 };
+// canvasKey (RC46): the stored record of drawing c, by its object, source and base (draftStore.recId): the one record a
+// Discard of this drawing removes, never another source's draft of the same service
+export const canvasKey = (c: Canvas): string => store.recId({ kind: 'canvas', name: c.id ?? `${c.env}\n${c.scope ?? ''}`, source: sourceOf(c.nodes.find((n) => n.name === c.scope)?.start), rev: c.rev ?? '' });
 // the stamp of the stored draft id ('' when none is stored)
 export const seqOf = (id = '') => drafts()[id]?.seq ?? '';
 // V02: a stale tab never publishes a draft another tab published or changed since this tab last kept it: the stored copy

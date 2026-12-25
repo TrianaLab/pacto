@@ -18,7 +18,7 @@
   import { proposedSaid } from '../../kit/propose.ts';
   import OwnerLine from '../../kit/OwnerLine.svelte';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
-  import { edLoad, edSave, edFrom, edGraph, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, edSaveCode, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
+  import { edLoad, edSave, edFrom, edGraph, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, edSaveCode, edKey, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import type { ClusterLabels } from '../../data/builder/reads.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { mapPlan, goneEnvs as goneOfMap, setMapPlans } from '../../data/builder/mapReview.ts';
@@ -93,7 +93,7 @@
   // R6-10 (RC46): Discard is the one removal of a draft (data/facts removeDraft): 10 s Undo puts the draft back whole, and
   // a proposal of it that still waits is named
   const show = (x: EdDraft) => { if (draft && onedit) onedit(x); else own = x; };
-  const discard = () => { if (!map) return; const m = map; removeDraft('platform-map', 'platform', 'the platform map', () => show(edLoad(m))); edSave(null); code = null; show(edFrom(map)); flow.reset(); };
+  const discard = () => { if (!map) return; const m = map; removeDraft(edKey(), 'the platform map', () => show(edLoad(m))); edSave(null); code = null; show(edFrom(map)); flow.reset(); };
   // R8-07 (RC73): once planned, Review says what the bytes it sends change (writtenMapSaid), never the edits it meant
   const sentences = $derived.by(() => { void askedN; void gen; return map && d ? mapPlan(map, d, offs) : []; });
   // the bar's figure is Review and publish's (ChangeFlow counts changeCount(sentences) alike): objects, fields under them

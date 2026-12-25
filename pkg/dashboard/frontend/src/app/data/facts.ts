@@ -53,17 +53,19 @@ export async function draftsAsked(kind: string, name = ''): Promise<AskedDraft[]
 // ── removing a draft (RC46) ── the one way a draft is thrown away: it goes at once with a 10 s Undo (the one undo window
 // every removal offers, kit/acting.ts), and a proposal it produced that still waits is named, never left waiting unsaid.
 // Answers what the toast said, so a caller shows nothing of its own.
-import { clear as clearDraft, restore as restoreDraft, DRAFT_KINDS } from './draftStore.ts';
+import { byKey, clearKey, restore as restoreDraft, DRAFT_KINDS } from './draftStore.ts';
 import { toastAct } from '../kit/acting.ts';
+// key: the one record's identity (object, source, base: draftStore.recId), so Discard removes exactly the draft its row
+// shows, never another source's draft of the same object
 // undone: what the caller draws again once Undo put the draft back (a builder holding it in the page, R6-10)
-export function removeDraft(kind: string, name: string, label = name, undone?: () => void): string {
-  const r = readDraft(kind, name);
+export function removeDraft(key: string, label?: string, undone?: () => void): string {
+  const r = byKey(key);
   if (!r) return '';
-  const target = r.target ?? DRAFT_KINDS[kind]?.(name, r.value) ?? { kind, name };
+  const target = r.target ?? DRAFT_KINDS[r.kind]?.(r.name, r.value) ?? { kind: r.kind, name: r.name };
   const waiting = pendingOf(`${target.kind}:${target.name}`).find(waits);
-  clearDraft(kind, name, r.source ?? '');
-  const said = `Removed the draft of ${label}.${waiting ? ` Its proposal still waits: ${pendingSaid(waiting)}; withdraw it where it waits.` : r.proposal ? ' Its proposal still waits under Pending drafts; withdraw it there.' : ''}`;
-  toastAct(said, `draft-remove:${kind}:${name}`, { undo: async () => { restoreDraft(r); undone?.(); } });
+  clearKey(key);
+  const said = `Removed the draft of ${label ?? r.name}.${waiting ? ` Its proposal still waits: ${pendingSaid(waiting)}; withdraw it where it waits.` : r.proposal ? ' Its proposal still waits under Pending drafts; withdraw it there.' : ''}`;
+  toastAct(said, `draft-remove:${key}`, { undo: async () => { restoreDraft(r); undone?.(); } });
   return said;
 }
 

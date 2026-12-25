@@ -118,6 +118,11 @@ export function open<T>(kind: string, name: string, now: { rev: string; value: T
 // (source: that source's draft; none names every source's)
 export function asked(kind: string, name: string, source?: string): void { for (const r of drafts(kind, name, source)) put({ ...r, asked: r.value }, r); }
 export function clear(kind: string, name: string, source?: string): void { for (const r of drafts(kind, name, source)) drop(r); }
+// recId: one record's identity (its object, source and base revision): the key a list of drafts keys its rows by, so two
+// drafts of one object from two sources are two rows; byKey: the record under that key; clearKey: exactly that record gone
+export const recId = (r: Keyed): string => JSON.stringify([r.kind, r.name, r.source ?? '', r.rev ?? '']);
+export const byKey = (key: string): DraftRec<unknown> | null => all().find((r) => recId(r) === key) ?? null;
+export function clearKey(key: string): void { const r = byKey(key); if (r) drop(r); }
 // restore: a removed draft put back whole (the Undo of removeDraft, data/facts.ts)
 export function restore<T>(r: DraftRec<T>): void { put(r, r); }
 // unsaved: the edits not yet asked, as diff names them, each once: the draft against the ask, else against the base

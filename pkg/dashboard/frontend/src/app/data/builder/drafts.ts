@@ -48,7 +48,8 @@ export const draftObject = (w: Where): string => (w.build ? BUILD_DRAFTS : w.pag
 // R8-06 (RC46): the drafts in this browser not sent yet, listed on the page of the object they edit beside its proposals,
 // so leaving the builder (or a wizard) never hides one. EDIT_AT: where each registered draft kind is edited again; a new
 // object (made on no revision, no page yet) is listed on Build. drafts.test.ts fails a registered kind missing here.
-// kind and name: the store key Discard removes (data/facts removeDraft); at: when the draft started (draftStore.startedAt)
+// key: the record's identity (object, source, base: draftStore.recId), the one Discard removes (data/facts removeDraft);
+// at: when the draft started (draftStore.startedAt)
 export type LocalDraft = { key: string; kind: string; name: string; title: string; href: string; at: number };
 type Rec = store.DraftRec<unknown>;
 const nameOf = (r: Rec) => r.target.name || r.name;
@@ -69,7 +70,7 @@ const localTitle = (r: Rec) => (r.kind === 'canvas' ? (!isNew(r) ? `Your changes
 // on Build, an agent access on Settings
 const asDraft = (r: Rec) => (isNew(r) ? { kind: 'service', name: nameOf(r), origin: 'new' } : { kind: r.target.kind, name: r.target.name });
 const listable = (r: Rec, me: string) => !!EDIT_AT[r.kind] && theirs(r, me) && (!!r.target?.name || r.kind === 'wizard');
-const toLocal = (r: Rec): LocalDraft => ({ key: `${r.kind}:${r.name}`, kind: r.kind, name: r.name, title: localTitle(r), href: EDIT_AT[r.kind](r), at: store.startedAt(r) });
+const toLocal = (r: Rec): LocalDraft => ({ key: store.recId(r), kind: r.kind, name: r.name, title: localTitle(r), href: EDIT_AT[r.kind](r), at: store.startedAt(r) });
 const allLocal = (me: string): LocalDraft[] => store.all().filter((r) => listable(r, me)).sort((a, b) => b.at - a.at).map(toLocal);
 export function localAt(w: Where, me = session.data?.user ?? ''): LocalDraft[] {
   return store.all().filter((r) => listable(r, me) && listsOn(asDraft(r), w)).sort((a, b) => b.at - a.at).map(toLocal);
