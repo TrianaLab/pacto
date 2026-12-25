@@ -92,7 +92,6 @@
 {:else}
   <!-- cold test 15 C4: one count from the lists drawn below, split into what Pacto delivers and what the person changes -->
   <!-- the open draft's variables, a list only this page holds (the held key connection.variables): what Pacto delivers and what you add -->
-  
   <p data-cb-conn-gets>Your app reads the environment variables below, named exactly as the container sees them{tlsVarsAll.length ? ': Pacto delivers some and you add the rest' : ''}.</p>
   <p class="h4" data-cb-conn-pacto>Pacto delivers</p>
   <!-- cold test 8 C5: each row is the variable as the process reads it, its full example and the Secret key it comes from -->
