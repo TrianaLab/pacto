@@ -83,7 +83,8 @@ func stageTargets(in Input, s Scope) ([]string, bool, error) {
 // it), its tone (no Stage: unknown; else the first warn target, else the
 // first unknown, else ok) and the target that sets it (bad: ns/stage), frozen
 // and why, the pause's message, the versions it runs and the decisions
-// waiting on it.
+// waiting on it; with the path to production read, the step into it
+// (stepRecord): candidate, step state, next, its gates by result and tone.
 func stageEvaluation(in Input, s Scope) ([]string, bool, error) {
 	sts, known, err := envStagesOf(in, s)
 	if !known {
@@ -126,5 +127,12 @@ func stageEvaluation(in Input, s Scope) ([]string, bool, error) {
 	v.Set("frozen", strconv.FormatBool(frozen))
 	v.Set("running", strings.Join(running, ", "))
 	v.Set("held", strconv.Itoa(held))
+	// the step into the environment, evaluated once on the server (Live.Steps): its candidate, state, gates by result
+	// and their tone; absent when the path to production was not read, never a count of the client's
+	if steps, ok, err := envSteps(in, s); err != nil {
+		return nil, false, err
+	} else if ok && len(steps) > 0 {
+		stepRecord(v, steps[0])
+	}
 	return []string{v.Encode()}, true, nil
 }

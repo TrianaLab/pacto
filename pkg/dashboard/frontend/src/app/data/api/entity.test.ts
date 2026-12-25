@@ -296,8 +296,8 @@ describe('the entity pages', () => {
     const repos = () => [...document.querySelectorAll('details')].find((x) => x.querySelector('summary')?.textContent?.startsWith('Repositories'));
     expect(repos()?.querySelector('summary')?.textContent).toContain('unknown');
     unmount(app!);
-    // the team's repositories are the served todo.repositories of its scope (pkg/facts: the repositories its services build from)
-    serveFacts({ 'team.services|||||team:payments-team': { total: 2, known: true, rows: ['fraud-service', 'payments-service'], unit: 'service' }, 'todo.repositories|team:payments-team||||': { total: 2, known: true, rows: ['github.com/acme/fraud', 'github.com/acme/payments'], unit: 'repository' } });
+    // the team's repositories are the served repositories.inScope of its scope (pkg/facts: the repositories its services build from)
+    serveFacts({ 'team.services|||||team:payments-team': { total: 2, known: true, rows: ['fraud-service', 'payments-service'], unit: 'service' }, 'repositories.inScope|team:payments-team||||': { total: 2, known: true, rows: ['github.com/acme/fraud', 'github.com/acme/payments'], unit: 'repository' } });
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }) } });
     await settle();
     expect(repos()?.querySelector('summary')?.textContent).toContain('2 repositories');

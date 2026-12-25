@@ -45,7 +45,10 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		l.Stages = func() ([]facts.Stage, error) { d, err := read(); return d.stages, err }
 		l.Decisions = func() ([]facts.Decision, error) { d, err := read(); return d.decisions, err }
 		l.Moving = func() ([]facts.Decision, error) { d, err := read(); return d.moving, err }
+		l.Approvals = func() ([]facts.Approval, error) { d, err := read(); return d.approvals, err }
 		l.Offers = func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) }
+		l.Steps = s.factSteps(ctx)
+		l.Ladders = sync.OnceValues(func() ([]facts.Ladder, error) { return s.factLadders(ctx) })
 		// the backup runs each data page's Backups section lists, read as the caller (backupsFor): metric.backups
 		// counts them as GET /api/stats does
 		l.Backups = func(services []string, configuration string, have []stats.Entry) ([]stats.Entry, error) {
@@ -142,6 +145,8 @@ type deliveryFacts struct {
 	decisions []facts.Decision
 	// moving is every version change not concluded yet, as the environments answer's moving list holds them.
 	moving []facts.Decision
+	// approvals is every decision a person recorded on a change (the operation's approvals the promoter consumed).
+	approvals []facts.Approval
 }
 
 // factDelivery is every Stage the caller may read, Pacto's own left out,
@@ -183,6 +188,12 @@ func (s *Server) factDelivery(ctx context.Context) (deliveryFacts, error) {
 	}
 	for _, o := range ops {
 		st := byStage[delivery.StageKey(o.Metadata, o.Spec.Stage)]
+		if st != nil {
+			for _, a := range o.Status.Approvals {
+				out.approvals = append(out.approvals, facts.Approval{Service: st.Spec.Service.Name, Environment: st.Spec.Environment,
+					Version: planVersion(o.Status.Plan), Digest: o.Spec.Params.To, By: a.By, Decision: string(a.Decision)})
+			}
+		}
 		if o.Status.Phase != delivery.PhaseHeld || st == nil || o.Metadata.Cluster != "" { // another cluster's change is read-only here
 			continue
 		}
@@ -191,6 +202,71 @@ func (s *Server) factDelivery(ctx context.Context) (deliveryFacts, error) {
 			d.Version = p.ToVersion
 		}
 		out.decisions = append(out.decisions, d)
+	}
+	return out, nil
+}
+
+// factSteps reads one service's path to production as GET
+// /api/delivery/steps answers it (deliverySteps, the one evaluation per step
+// and candidate), once per service per request.
+func (s *Server) factSteps(ctx context.Context) func(string) ([]facts.Step, error) {
+	var mu sync.Mutex
+	done := map[string]func() ([]facts.Step, error){}
+	return func(service string) ([]facts.Step, error) {
+		mu.Lock()
+		read, ok := done[service]
+		if !ok {
+			read = sync.OnceValues(func() ([]facts.Step, error) {
+				out, err := factDeliverySteps(s, ctx, &stepsInput{Service: service})
+				if err != nil {
+					return nil, err
+				}
+				steps := make([]facts.Step, len(out.Body.Steps))
+				for i, ev := range out.Body.Steps {
+					steps[i] = factStep(ev)
+				}
+				return steps, nil
+			})
+			done[service] = read
+		}
+		mu.Unlock()
+		return read()
+	}
+}
+
+// factDeliverySteps is the steps read a live fact makes (a test fails it).
+var factDeliverySteps = (*Server).deliverySteps
+
+// factStep is one evaluated step as pkg/facts reads it.
+func factStep(ev StepEvaluation) facts.Step {
+	st := facts.Step{Service: ev.Service, Environment: ev.Environment, Namespace: ev.Namespace, Name: ev.Stage, Candidate: ev.Candidate, Running: ev.Running,
+		Operation: ev.Operation, Recorded: ev.Recorded, State: ev.State, Next: ev.Next, Frozen: ev.Frozen, Paused: ev.Paused, Held: ev.Held, Approve: ev.Approve}
+	for _, g := range ev.Gates {
+		st.Gates = append(st.Gates, facts.StepGate{Type: g.Type, Name: g.Name, Block: g.Block, Rule: g.Rule, Result: g.Result, Reason: g.Reason, Remedy: g.Remedy,
+			By: g.By, At: g.At, Measured: g.Measured, Threshold: g.Threshold, Platform: g.Platform, After: g.After, In: g.In, Blocking: g.Blocking})
+	}
+	return st
+}
+
+// factLadders is the ladders GET /api/delivery/environments answers, each
+// step with its gates (the platform map's marked), as pkg/facts reads them.
+func (s *Server) factLadders(ctx context.Context) ([]facts.Ladder, error) {
+	in := &environmentsInput{}
+	in.Limit = 1 // the ladders are taken over every Stage, whatever the page
+	page, err := factEnvironments(s, ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]facts.Ladder, len(page.Body.Ladders))
+	for i, l := range page.Body.Ladders {
+		out[i] = facts.Ladder{ID: l.ID, Name: l.Name}
+		for _, seg := range l.Segments {
+			step := facts.LadderStep{From: seg.From, To: seg.To}
+			for _, g := range seg.Gates {
+				step.Gates = append(step.Gates, facts.LadderGate{Type: g.Type, Block: g.Block, State: g.State, Rule: g.Rule, Platform: g.Platform, Stages: g.Stages, Holds: g.Holds})
+			}
+			out[i].Steps = append(out[i].Steps, step)
+		}
 	}
 	return out, nil
 }

@@ -136,14 +136,13 @@ func TestAdoptionGapVisibleToEveryOwningTeam(t *testing.T) {
 
 func TestGapCountsAgree(t *testing.T) {
 	q := twoTeamGapFleet(t)
-	l := repoList(t, q, EntityFilter{})
 	gaps := repoList(t, q, EntityFilter{NoCI: true})
 	entities := map[string]bool{}
 	for _, it := range gapItems(t, q, AttentionFilter{}) {
 		entities[it.Entity.Key] = true
 	}
-	if l.Aggregate.Repositories.Gaps != 2 || gaps.Total != 2 || len(entities) != 2 {
-		t.Fatalf("aggregate %d, filtered %d, attention entities %d", l.Aggregate.Repositories.Gaps, gaps.Total, len(entities))
+	if gaps.Total != 2 || len(entities) != 2 {
+		t.Fatalf("filtered %d, attention entities %d", gaps.Total, len(entities))
 	}
 }
 

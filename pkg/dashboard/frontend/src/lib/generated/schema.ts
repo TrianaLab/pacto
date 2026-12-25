@@ -10586,11 +10586,6 @@ export interface components {
             attested: number;
             byCaller: components["schemas"]["Fleet.CallerTally"];
             byPlan: components["schemas"]["Fleet.PlanTally"];
-            /**
-             * Format: int64
-             * @description Repositories a declared service names as its source with no verified CI publish
-             */
-            gaps: number;
             /** Format: int64 */
             inferred: number;
             /**
@@ -15806,12 +15801,16 @@ export interface components {
             at?: string;
             /** @description The platform map's gate block, when the published map names one for this step */
             block?: string;
+            /** @description The measured value meets the gate's blocking threshold: the gate never reads pass unless a person accepted it */
+            blocking?: boolean;
             /** @description Who approved, rejected or accepted it */
             by?: string;
             /** @description Why the check could not complete a call, kept beside its reason */
             cause?: string;
             /** @description A gate list on the way in shows it: every gate but one judged after release that passed or has not run (counts.in counts these) */
             in: boolean;
+            /** @description The value the gate read for the candidate, in words (12%, 50, 2 at or above high); absent when it read none */
+            measured?: string;
             /** @description The verdict's own gate, for a check the step draws no gate for (a provider the Stage names) */
             name?: string;
             /** @description The platform map names it; false is a gate only the Stage's own delivery declaration adds */
@@ -15824,6 +15823,8 @@ export interface components {
             result: "pass" | "fail" | "unknown" | "waiting" | "accepted" | "notrun";
             /** @description The rule, in words */
             rule: string;
+            /** @description What the gate needs, in words (at least 25%, at least 80, none at or above high) */
+            threshold?: string;
             /** @description The gate type, as LadderSegment gates name it */
             type: string;
         };

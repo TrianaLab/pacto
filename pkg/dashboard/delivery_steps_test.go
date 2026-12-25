@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 )
 
 // stepsOfRead is the steps route's answer for q.
@@ -335,4 +338,91 @@ func TestCandidatePlanAndApprove(t *testing.T) {
 	ev = StepEvaluation{}
 	approveOn(ctx, &ev, &own, caller, access)
 	expect(t, !ev.Approve && ev.Refusal != "", "the caller's own change: %+v", ev)
+}
+
+// TestMeasureSealsTheGate (R11-03): each measured gate carries the value it
+// read and its threshold from the verdict's citation, and a value that meets
+// the blocking threshold never reads pass, whatever the verdict said, unless
+// a person accepted it past the gate.
+func TestMeasureSealsTheGate(t *testing.T) {
+	cite := func(g string, r delivery.Result, c map[string]string) delivery.Verdict {
+		return delivery.Verdict{Gate: g, Result: r, Citation: c}
+	}
+	for _, c := range []struct {
+		v                           delivery.Verdict
+		result, measured, threshold string
+		blocking                    bool
+	}{
+		{cite(delivery.GateErrorBudget, delivery.Pass, map[string]string{"min": "25", "remaining": "12"}), StepFail, "12%", "at least 25%", true},
+		{cite(delivery.GateErrorBudget, delivery.Pass, map[string]string{"min": "25", "remaining": "40"}), StepPass, "40%", "at least 25%", false},
+		{cite(delivery.GateErrorBudget, delivery.Unknown, map[string]string{"min": "25"}), StepUnknown, "", "at least 25%", false},
+		{cite(delivery.GateReadiness, delivery.Pass, map[string]string{"score": "50", "minScore": "80"}), StepFail, "50", "at least 80", true},
+		{cite(delivery.GateVulnerabilities, delivery.Fail, map[string]string{"minSeverity": "high", "ids": "CVE-1,CVE-2"}), StepFail, "2 at or above high", "none at or above high", true},
+		{cite(delivery.GateVulnerabilities, delivery.Fail, map[string]string{"minSeverity": "high"}), StepFail, "some at or above high", "none at or above high", true},
+		{cite(delivery.GateVulnerabilities, delivery.Pass, nil), StepPass, "0 at or above critical", "none at or above critical", false},
+	} {
+		r := verdictGate(gateTypeOfVerdict(c.v.Gate), c.v)
+		if r.Result != c.result || r.Measured != c.measured || r.Threshold != c.threshold || r.Blocking != c.blocking {
+			t.Errorf("%s %s %v: %+v", c.v.Gate, c.v.Result, c.v.Citation, r)
+		}
+	}
+	// on a step: the budget the promoter passed below its minimum fails; a person's approval past it reads accepted
+	low := cite(delivery.GateErrorBudget, delivery.Fail, map[string]string{"min": "25", "remaining": "12"})
+	o := &delivery.OperationObject{Status: delivery.OperationStatus{Phase: delivery.PhaseHeld, Verdicts: []delivery.Verdict{low}}}
+	got := judgeGates([]SegmentGate{gate(GateTypeBudget)}, judgementOf(o, "prod", "1.2.0"))[0]
+	expect(t, got.Result == StepFail && got.Measured == "12%" && got.Blocking, "%+v", got)
+	o.Status.Approvals = []delivery.ApprovalRecord{{By: "alice", Decision: delivery.Approve}}
+	got = judgeGates([]SegmentGate{gate(GateTypeBudget)}, judgementOf(o, "prod", "1.2.0"))[0]
+	expect(t, got.Result == StepAccepted && got.Measured == "12%", "%+v", got)
+}
+
+// TestStepFactsAreTheStepsRoute: step.evaluation and stage.evaluation serve
+// the steps route's own evaluation of each step (Live.Steps reads
+// deliverySteps), and step.gates the ladders GET /api/delivery/environments
+// answers, so a gate list, its count and the route never disagree.
+func TestStepFactsAreTheStepsRoute(t *testing.T) {
+	f := sampleCluster("acme:team-checkout")
+	f.stages = append(f.stages, ladderStage("payments", "test", ""), ladderStage("payments", "edge", "test"))
+	f.ops = append(f.ops, operation("edge", "edge-op", "payments", delivery.OperationStatus{Phase: delivery.PhaseHeld,
+		Verdicts: []delivery.Verdict{{Gate: delivery.GateErrorBudget, Result: delivery.Pass, Citation: map[string]string{"min": "25", "remaining": "10"}}}}))
+	base := startDeliveryWith(t, f, Options{Fleet: ownedFleet(t)}, true, nil)
+	_, ss := stepsOfRead(t, base, "service=payments")
+	expect(t, len(ss) > 0, "no step: %v", ss)
+	for _, x := range ss {
+		s := x.(map[string]any)
+		obj := "payments/" + s["environment"].(string)
+		var a facts.Answer
+		getJSON(t, base+"/api/facts?rows=-1&keys=step.evaluation,step.after,stage.evaluation&object="+url.QueryEscape(obj), http.StatusOK, &a)
+		in, after := 0, 0
+		for _, g := range s["gates"].([]any) {
+			if g.(map[string]any)["in"] == true {
+				in++
+			} else {
+				after++
+			}
+		}
+		expect(t, len(a.Facts) == 3 && a.Facts[0].Known && a.Facts[0].Total == in && a.Facts[1].Total == after, "%s: facts %+v, route gates in %d after %d", obj, a.Facts, in, after)
+		v, _ := url.ParseQuery(a.Facts[2].Rows[0])
+		expect(t, v.Get("step") == s["state"] && v.Get("gates") == strconv.Itoa(in) && v.Get("approve") == strconv.FormatBool(s["approve"].(bool)), "%s: stage.evaluation %v, route %v", obj, v, s)
+	}
+	var env struct {
+		Ladders []DeliveryLadder `json:"ladders"`
+	}
+	getJSON(t, base+"/api/delivery/environments", http.StatusOK, &env)
+	segs := 0
+	for _, l := range env.Ladders {
+		for _, seg := range l.Segments {
+			segs++
+			var a facts.Answer
+			getJSON(t, base+"/api/facts?rows=-1&keys=step.gates,step.afterGates&object="+url.QueryEscape(l.Name+"/"+seg.From+">"+seg.To), http.StatusOK, &a)
+			after := 0
+			for _, g := range seg.Gates {
+				if g.Type == GateTypeVerify || g.Type == GateTypeSoak {
+					after++
+				}
+			}
+			expect(t, a.Facts[0].Known && a.Facts[0].Total <= len(seg.Gates)-after && a.Facts[1].Total == after, "%s %s>%s: %+v over %+v", l.Name, seg.From, seg.To, a.Facts, seg.Gates)
+		}
+	}
+	expect(t, segs > 0, "the sample cluster draws no ladder step")
 }

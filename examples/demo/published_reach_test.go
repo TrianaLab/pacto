@@ -419,9 +419,11 @@ func TestDemoPublishWaitsForAPersonWhereAsked(t *testing.T) {
 		Delivery: func(*http.Request) (dashboard.DeliveryAPI, error) { return d, nil }})
 	get := func(path string, out any) { t.Helper(); getJSON(t, read, path, out) }
 	st := served(t, get, "status.perEnv", url.Values{"object": {svc + "@" + v}})
-	want := map[string]bool{}
-	for _, env := range []string{story.Test, story.Prod} {
-		want[env+": published=OK approved=OK delivered=OK observed=OK"] = true
+	// approved is from approval records only (R11-04): prod's promote a person approved reads OK, test's, which the
+	// Stage's level let go on its own with nobody asked, reads Unknown (delivered never stands in for approved)
+	want := map[string]bool{
+		story.Test + ": published=OK approved=Unknown delivered=OK observed=OK": true,
+		story.Prod + ": published=OK approved=OK delivered=OK observed=OK":      true,
 	}
 	for _, r := range st.Rows {
 		k, _, _ := strings.Cut(r, " conformant=")

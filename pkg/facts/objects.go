@@ -162,8 +162,9 @@ func serviceEnvironments(in Input, s Scope) ([]string, bool, error) {
 // "<env>: published=<t> delivered=<t> observed=<t> conformant=<t>", every
 // part OK, Problem or Unknown, each from its own fact: published from the
 // revisions the registry holds, delivered from the Stage's applied version,
-// observed from the version a target there reports, conformant from that
-// target's compliance. A fact Pacto did not read is Unknown, never no; one
+// observed from the version a target there reports, approved from the
+// decisions people recorded on its changes, conformant from that target's
+// compliance. A fact Pacto did not read is Unknown, never no; one
 // state is never inferred from another.
 func statusPerEnv(in Input, s Scope) ([]string, bool, error) {
 	name, ver, _ := strings.Cut(s.Object, "@")
@@ -184,7 +185,7 @@ func statusPerEnv(in Input, s Scope) ([]string, bool, error) {
 	st := statusRecs{}
 	st.delivered(in, sv.Name, ver)
 	st.observed(snap, sv, ver)
-	st.approved(in, sv.Name, ver)
+	st.approved(in, snap, sv, ver)
 	published := "Unknown"
 	if ver != "" {
 		published = tri(versions[ver])
@@ -251,12 +252,31 @@ func (st statusRecs) observed(snap *fleet.FleetSnapshot, sv *fleet.ServiceRecord
 	}
 }
 
-// approved: a Stage applied the version (its promotion passed every approval it asked) is OK; a decision that waits
-// for a person to move it there is Problem (not approved yet); with neither Pacto cannot tell.
-func (st statusRecs) approved(in Input, svc, ver string) {
-	for _, r := range st {
-		if r.delivered == "OK" {
-			r.approved = "OK"
+// approved is from approval records only (R11-04): a person's approval of the version into the environment is OK,
+// a rejection Problem, and a decision that waits for a person to move it there Problem (not approved yet). A version
+// delivered with no approval recorded is Unknown: delivered never stands in for approved.
+// A change whose plan did not read its version is placed by the digest it moves to, among the service's revisions.
+func (st statusRecs) approved(in Input, snap *fleet.FleetSnapshot, sv *fleet.ServiceRecord, ver string) {
+	svc := sv.Name
+	byDigest := map[string]string{}
+	for _, k := range sv.Revisions {
+		if r := snap.Revisions[k]; r != nil && r.Digest != "" {
+			byDigest[r.Digest] = r.Version
+		}
+	}
+	if in.Live != nil && in.Live.Approvals != nil {
+		if as, err := in.Live.Approvals(); err == nil {
+			for _, a := range as {
+				if a.Service != svc || ver != "" && cmp.Or(a.Version, byDigest[a.Digest]) != ver {
+					continue
+				}
+				switch r := st.get(a.Environment); {
+				case a.Decision == "approve" || a.Decision == "accept-unknown":
+					r.approved = "OK"
+				case a.Decision == "reject" && r.approved != "OK":
+					r.approved = "Problem"
+				}
+			}
 		}
 	}
 	ds, known, _ := decisionsOf(in)
@@ -430,13 +450,19 @@ func platformGates(in Input, _ Scope) ([]string, bool, error) {
 	return rows, true, nil
 }
 
-// stepGates is the gate blocks on one ladder step, s.Object as
-// <ladder>/<from>><to>: the one evaluation the ladder, the decision page,
-// Delivery and Code read for that step.
+// stepGates is the release gates on one ladder step, s.Object as
+// <ladder>/<from>><to>: the one count the ladder, the decision page,
+// Delivery and Code say for that step. With the delivery's ladders read it
+// is their step's gates, the platform map's and those the Stages add, once
+// per gate (ladderStepGates); otherwise the gate blocks the platform map
+// names there, each the platform's.
 func stepGates(in Input, s Scope) ([]string, bool, error) {
 	lad, step, ok := strings.Cut(s.Object, "/")
 	if !ok || !strings.Contains(step, ">") {
 		return nil, false, &Error{"step.gates names one step as <ladder>/<from>><to>"}
+	}
+	if in.Live != nil && in.Live.Ladders != nil {
+		return ladderStepGates(func(LadderGate) bool { return true })(in, s)
 	}
 	pm, known, err := platformMap(in)
 	if pm == nil {
@@ -444,7 +470,11 @@ func stepGates(in Input, s Scope) ([]string, bool, error) {
 	}
 	for _, l := range pm.Ladders {
 		if l.Name == lad {
-			return slices.Clone(l.Gates[step]), true, nil
+			rows := make([]string, len(l.Gates[step]))
+			for i, b := range l.Gates[step] {
+				rows[i] = ladderGateRow(LadderGate{Type: b, Block: b, Platform: true, State: "unknown"})
+			}
+			return rows, true, nil
 		}
 	}
 	return nil, false, &Error{"no ladder " + lad + " in the platform map"}

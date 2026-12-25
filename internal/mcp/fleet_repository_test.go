@@ -98,11 +98,11 @@ func TestMCPEntitiesRepositoryArgs(t *testing.T) {
 	if errText != "" || !slices.Equal(repoKeys(m), []string{"github.com/acme/pay"}) {
 		t.Fatalf("caller old: %s %v", errText, m)
 	}
-	if sum, _ := m["summary"].(string); !strings.HasPrefix(sum, "0 of 1 matched repositories have no CI connected") {
+	if sum, _ := m["summary"].(string); sum != "no CI connected: 1 of the repositories in view (fact todo.repositories), each named by a declared service as its source with no verified CI publish; this list matched 1" {
 		t.Errorf("summary = %q", sum)
 	}
 	m, _ = entitiesCall(t, s, map[string]any{"no_ci": true})
-	if !slices.Equal(repoKeys(m), []string{"github.com/acme/shop"}) || !strings.HasPrefix(m["summary"].(string), "1 of 1 matched") {
+	if !slices.Equal(repoKeys(m), []string{"github.com/acme/shop"}) || !strings.HasPrefix(m["summary"].(string), "no CI connected: 1 of") {
 		t.Errorf("no_ci: %v", m)
 	}
 	m, _ = entitiesCall(t, s, map[string]any{"kind": "service", "repository": "github.com/acme/pay"})
@@ -173,9 +173,9 @@ func TestExplainRepository(t *testing.T) {
 }
 
 func TestRepositorySummaryNamesServicesWithoutRepository(t *testing.T) {
-	res := &fleet.EntityList{Total: 3, Aggregate: fleet.EntityAggregate{Repositories: &fleet.RepositoryTally{Gaps: 1, ServicesWithoutRepository: 2}}}
-	got := repositorySummary(res)
-	if !strings.HasPrefix(got, "1 of 3 matched repositories have no CI connected") || !strings.HasSuffix(got, "; 2 declared services have no known repository, so whether they have CI is unknown") {
+	res := &fleet.EntityList{Total: 3, Aggregate: fleet.EntityAggregate{Repositories: &fleet.RepositoryTally{ServicesWithoutRepository: 2}}}
+	got := repositorySummary(repoFleet(t), res)
+	if !strings.HasPrefix(got, "no CI connected: 1 of the repositories in view (fact todo.repositories)") || !strings.Contains(got, "this list matched 3") || !strings.HasSuffix(got, "; 2 declared services have no known repository, so whether they have CI is unknown") {
 		t.Errorf("summary = %q", got)
 	}
 }

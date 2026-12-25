@@ -26,6 +26,14 @@ type Live struct {
 	Decisions func() ([]Decision, error)
 	// Moving is every version change on its way (planned, applying, verifying or held), not concluded yet.
 	Moving func() ([]Decision, error)
+	// Approvals is every decision a person recorded on a change the caller sees (an operation's approvals).
+	Approvals func() ([]Approval, error)
+	// Steps is one service's path to production evaluated: one record per step into each of its Stages and the
+	// candidate there (GET /api/delivery/steps?service=, pkg/dashboard evaluateStep).
+	Steps func(service string) ([]Step, error)
+	// Ladders is the ladders Stages promote along, each step with the gates a promotion passes on it (GET
+	// /api/delivery/environments ladders).
+	Ladders func() ([]Ladder, error)
 	// Drafts is every pending draft the caller sees.
 	Drafts func() ([]Draft, error)
 	// Offers is each Stage of one service with what the caller may ask for there.
@@ -466,17 +474,12 @@ func todoReview(in Input, s Scope) ([]string, bool, error) {
 	if s.Service != "" { // one service's slice: the CI step is its repository's, on its own page
 		return rows, true, nil
 	}
-	// the repositories of the services in scope (todo.repositories' rows) that have a contract and no CI run
-	noCI, err := entityKeys(in.Q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindRepository}, NoCI: true})
+	// the CI step is listed when a repository in scope has no CI connected (todo.repositories)
+	noCI, err := repositoriesNoCI(in.Q, Scope{Team: s.Team, Domain: s.Domain, Env: s.Env, Cluster: s.Cluster})
 	if err != nil {
 		return nil, false, err
 	}
-	scoped, err := repositoriesInScope(in.Q, Scope{Team: s.Team, Domain: s.Domain, Env: s.Env, Cluster: s.Cluster})
-	if err != nil {
-		return nil, false, err
-	}
-	in2 := set(scoped)
-	if slices.ContainsFunc(noCI, func(r string) bool { return in2[r] }) {
+	if len(noCI) > 0 {
 		rows = append(rows, "review:ci")
 	}
 	return rows, true, nil

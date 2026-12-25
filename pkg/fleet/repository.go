@@ -475,10 +475,8 @@ func (q *Query) repositoryOwnedBy(r EntityRef, match func(*ServiceRecord) bool) 
 type RepositoryTally struct {
 	ByCaller CallerTally `json:"byCaller"`
 	ByPlan   PlanTally   `json:"byPlan"`
-	// Gaps counts the distinct repositories with an adoption gap.
-	Gaps     int `json:"gaps" doc:"Repositories a declared service names as its source with no verified CI publish"`
-	Attested int `json:"attested"`
-	Inferred int `json:"inferred"`
+	Attested int         `json:"attested"`
+	Inferred int         `json:"inferred"`
 	// ServicesWithoutRepository counts the declared visible services no
 	// repository names, whatever the filter.
 	ServicesWithoutRepository int `json:"servicesWithoutRepository" doc:"Declared services no source names a repository for, so whether they have CI is unknown"`
@@ -513,7 +511,6 @@ func (q *Query) repositoryTally(refs []EntityRef) *RepositoryTally {
 		}
 		*callers[f.Caller]++
 		*plans[f.Plan.State]++
-		t.Gaps += b2i(f.Gap)
 		t.Attested += b2i(f.Provenance == ProvenanceAttested)
 		t.Inferred += b2i(f.Provenance == ProvenanceInferred)
 	}

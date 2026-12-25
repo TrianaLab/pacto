@@ -1157,7 +1157,7 @@ func fleetEntitiesHandler(q *fleet.Query, link bool, installation func(context.C
 // reads only folders and found nothing, the restart that reads a registry.
 func listExtras(r *mcpsdk.CallToolResult, q *fleet.Query, kinds []fleet.EntityKind, consumable bool, res *fleet.EntityList) *mcpsdk.CallToolResult {
 	if slices.Contains(kinds, fleet.KindRepository) {
-		r = withKey(r, "summary", repositorySummary(res))
+		r = withKey(r, "summary", repositorySummary(q, res))
 	}
 	switch {
 	case res.Total == 0 && q.ReadsOnlyFolders():
@@ -1169,11 +1169,15 @@ func listExtras(r *mcpsdk.CallToolResult, q *fleet.Query, kinds []fleet.EntityKi
 }
 
 // repositorySummary is a repository list's summary line, the adoption
-// gaps first.
-func repositorySummary(res *fleet.EntityList) string {
-	t := res.Aggregate.Repositories
-	out := fmt.Sprintf("%d of %d matched repositories have no CI connected: a declared service names them as its source and no CI publish from them was verified", t.Gaps, res.Total)
-	if t.ServicesWithoutRepository > 0 {
+// gaps first: how many repositories in view have no CI connected is the fact
+// todo.repositories (pkg/facts), the figure the dashboard's To do and pacto
+// fleet facts say, never a count of its own.
+func repositorySummary(q *fleet.Query, res *fleet.EntityList) string {
+	out := fmt.Sprintf("this list matched %d", res.Total)
+	if f, err := facts.Compute(facts.Input{Q: q}, "todo.repositories", facts.Scope{}); err == nil {
+		out = fmt.Sprintf("no CI connected: %d of the repositories in view (fact todo.repositories), each named by a declared service as its source with no verified CI publish; %s", f.Total, out)
+	}
+	if t := res.Aggregate.Repositories; t != nil && t.ServicesWithoutRepository > 0 {
 		out += fmt.Sprintf("; %d declared services have no known repository, so whether they have CI is unknown", t.ServicesWithoutRepository)
 	}
 	return out

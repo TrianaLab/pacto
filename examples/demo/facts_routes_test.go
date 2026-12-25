@@ -279,8 +279,9 @@ func routesOfferings(t *testing.T, get func(string, any)) {
 	}
 }
 
-// todo.repositories: the fleet's are the Repositories list, and a team's a subset of them (the To do step names the
-// repositories of the team's services, never the fleet's: R9-01)
+// repositories.inScope: the fleet's are the Repositories list, and a team's a subset of them (R9-01: a team's page
+// names the repositories of its own services, never the fleet's); todo.repositories is the Repositories list's no-CI
+// filter (the fleet's adoption gap, one predicate), and a team's a subset of both
 func routesTodoRepositories(t *testing.T, get func(string, any)) {
 	t.Helper()
 	var teams struct {
@@ -293,15 +294,28 @@ func routesTodoRepositories(t *testing.T, get func(string, any)) {
 		Total int `json:"total"`
 	}
 	get("/api/fleet/entities?kinds=repository&limit=1", &repos)
-	whole := served(t, get, "todo.repositories", nil)
+	var noCI struct {
+		Total int `json:"total"`
+	}
+	get("/api/fleet/entities?kinds=repository&noCi=true&limit=1", &noCI)
+	whole := served(t, get, "repositories.inScope", nil)
 	if whole.Total != repos.Total || whole.Total == 0 {
-		t.Errorf("todo.repositories %d, the Repositories list holds %d", whole.Total, repos.Total)
+		t.Errorf("repositories.inScope %d, the Repositories list holds %d", whole.Total, repos.Total)
+	}
+	gaps := served(t, get, "todo.repositories", nil)
+	if gaps.Total != noCI.Total || gaps.Total == 0 || gaps.Total >= whole.Total {
+		t.Errorf("todo.repositories %d, the Repositories list's no-CI filter holds %d of %d", gaps.Total, noCI.Total, whole.Total)
 	}
 	for _, o := range teams.Entities[:min(5, len(teams.Entities))] {
-		f := served(t, get, "todo.repositories", url.Values{"team": {o.Key}})
+		f := served(t, get, "repositories.inScope", url.Values{"team": {o.Key}})
 		for _, r := range f.Rows {
 			if !slices.Contains(whole.Rows, r) {
-				t.Errorf("%s: todo.repositories names %s, which the Repositories list does not", o.Key, r)
+				t.Errorf("%s: repositories.inScope names %s, which the Repositories list does not", o.Key, r)
+			}
+		}
+		for _, r := range served(t, get, "todo.repositories", url.Values{"team": {o.Key}}).Rows {
+			if !slices.Contains(gaps.Rows, r) || !slices.Contains(f.Rows, r) {
+				t.Errorf("%s: todo.repositories names %s, outside the fleet's no-CI repositories or the team's own", o.Key, r)
 			}
 		}
 	}

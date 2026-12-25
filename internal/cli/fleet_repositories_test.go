@@ -131,7 +131,7 @@ func TestFleetRepositoriesJSONIsEntityList(t *testing.T) {
 		}
 		keys = append(keys, e.Key)
 	}
-	if !slices.Equal(keys, []string{"github.com/acme/invoices", "github.com/acme/payments"}) || l.Total != 2 || l.Aggregate.Repositories == nil || l.Aggregate.Repositories.Gaps != 1 {
+	if !slices.Equal(keys, []string{"github.com/acme/invoices", "github.com/acme/payments"}) || l.Total != 2 || l.Aggregate.Repositories == nil {
 		t.Fatalf("list %+v", l)
 	}
 	out, _, err = runRoot(t, defaultDeps(), nil, "fleet", "repositories", "--no-ci", "--owner-key", "team:billing", "--output-format", "json")

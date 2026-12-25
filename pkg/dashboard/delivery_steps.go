@@ -34,19 +34,22 @@ const (
 
 // StepGateResult is one gate on a step and its result for the candidate.
 type StepGateResult struct {
-	Type     string `json:"type" doc:"The gate type, as LadderSegment gates name it"`
-	Name     string `json:"name,omitempty" doc:"The verdict's own gate, for a check the step draws no gate for (a provider the Stage names)"`
-	Block    string `json:"block,omitempty" doc:"The platform map's gate block, when the published map names one for this step"`
-	Platform bool   `json:"platform" doc:"The platform map names it; false is a gate only the Stage's own delivery declaration adds"`
-	Rule     string `json:"rule" doc:"The rule, in words"`
-	Result   string `json:"result" enum:"pass,fail,unknown,waiting,accepted,notrun"`
-	Reason   string `json:"reason,omitempty" doc:"Why it has that result, in words"`
-	Cause    string `json:"cause,omitempty" doc:"Why the check could not complete a call, kept beside its reason"`
-	Remedy   string `json:"remedy,omitempty" doc:"What makes a gate that failed or that Pacto could not tell pass, in words"`
-	By       string `json:"by,omitempty" doc:"Who approved, rejected or accepted it"`
-	At       string `json:"at,omitempty" doc:"When they decided (RFC 3339)"`
-	After    bool   `json:"after,omitempty" doc:"It judges the release after it lands (the step's verify and soak gates): a gate list on the way in leaves it out unless it failed, could not tell or was accepted"`
-	In       bool   `json:"in" doc:"A gate list on the way in shows it: every gate but one judged after release that passed or has not run (counts.in counts these)"`
+	Type      string `json:"type" doc:"The gate type, as LadderSegment gates name it"`
+	Name      string `json:"name,omitempty" doc:"The verdict's own gate, for a check the step draws no gate for (a provider the Stage names)"`
+	Block     string `json:"block,omitempty" doc:"The platform map's gate block, when the published map names one for this step"`
+	Platform  bool   `json:"platform" doc:"The platform map names it; false is a gate only the Stage's own delivery declaration adds"`
+	Rule      string `json:"rule" doc:"The rule, in words"`
+	Result    string `json:"result" enum:"pass,fail,unknown,waiting,accepted,notrun"`
+	Reason    string `json:"reason,omitempty" doc:"Why it has that result, in words"`
+	Cause     string `json:"cause,omitempty" doc:"Why the check could not complete a call, kept beside its reason"`
+	Remedy    string `json:"remedy,omitempty" doc:"What makes a gate that failed or that Pacto could not tell pass, in words"`
+	By        string `json:"by,omitempty" doc:"Who approved, rejected or accepted it"`
+	At        string `json:"at,omitempty" doc:"When they decided (RFC 3339)"`
+	Measured  string `json:"measured,omitempty" doc:"The value the gate read for the candidate, in words (12%, 50, 2 at or above high); absent when it read none"`
+	Threshold string `json:"threshold,omitempty" doc:"What the gate needs, in words (at least 25%, at least 80, none at or above high)"`
+	Blocking  bool   `json:"blocking,omitempty" doc:"The measured value meets the gate's blocking threshold: the gate never reads pass unless a person accepted it"`
+	After     bool   `json:"after,omitempty" doc:"It judges the release after it lands (the step's verify and soak gates): a gate list on the way in leaves it out unless it failed, could not tell or was accepted"`
+	In        bool   `json:"in" doc:"A gate list on the way in shows it: every gate but one judged after release that passed or has not run (counts.in counts these)"`
 }
 
 // StepApproval is one decision recorded on the candidate's change.
@@ -530,8 +533,51 @@ func gateResult(g SegmentGate, tv typedVerdicts, d decided, j gateJudgement) Ste
 			r.Cause = v.Cause
 		}
 	}
+	if v := cmp.Or(tv.fail, tv.unknown, tv.pass); v != nil {
+		measure(&r, *v)
+	}
 	r.Remedy = remedyOf(r)
 	return r
+}
+
+// measure sets the value r's verdict read against the gate's threshold, from
+// its citation (the error budget left, the readiness score, the open
+// vulnerabilities at or above the severity), and seals it: a measured value
+// that meets the blocking threshold never reads pass, whatever produced the
+// verdict, unless a person accepted it past the gate.
+func measure(r *StepGateResult, v delivery.Verdict) {
+	c := v.Citation
+	atoi := func(k string) (int, bool) { n, err := strconv.Atoi(c[k]); return n, err == nil }
+	switch v.Gate {
+	case delivery.GateErrorBudget:
+		if least, ok := atoi("min"); ok {
+			r.Threshold = "at least " + strconv.Itoa(least) + "%"
+			if left, ok := atoi("remaining"); ok && v.Result != delivery.Unknown {
+				r.Measured, r.Blocking = strconv.Itoa(left)+"%", left < least
+			}
+		}
+	case delivery.GateReadiness:
+		score, ok := atoi("score")
+		if least, ok2 := atoi("minScore"); ok && ok2 {
+			r.Measured, r.Threshold, r.Blocking = strconv.Itoa(score), "at least "+strconv.Itoa(least), score < least
+		}
+	case delivery.GateVulnerabilities:
+		sev := cmp.Or(c["minSeverity"], "critical")
+		r.Threshold = "none at or above " + sev
+		switch v.Result {
+		case delivery.Fail:
+			n := "some" // a failing verdict that cites no ids still names open findings, never a count Pacto did not read
+			if ids := slices.DeleteFunc(strings.Split(c["ids"], ","), func(s string) bool { return s == "" }); len(ids) > 0 {
+				n = strconv.Itoa(len(ids))
+			}
+			r.Measured, r.Blocking = n+" at or above "+sev, true
+		case delivery.Pass:
+			r.Measured = "0 at or above " + sev
+		}
+	}
+	if r.Blocking && r.Result == StepPass {
+		r.Result, r.Reason = StepFail, r.Measured+" meets the gate's blocking threshold: it needs "+r.Threshold
+	}
 }
 
 // personResult judges a person's gate from the decisions recorded and whether
@@ -616,6 +662,7 @@ func verdictGate(t string, v delivery.Verdict) StepGateResult {
 	default:
 		r.Result, r.Reason = StepUnknown, cmp.Or(v.Message, "Pacto could not tell")
 	}
+	measure(&r, v)
 	r.Remedy = remedyOf(r)
 	return r
 }

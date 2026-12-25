@@ -48,7 +48,8 @@ export const REGISTRY = {
   'todo.fix': { served: true, unit: 'problem', scope: 'view', order: 2, read: 'facts', what: 'problems to fix' },
   'todo.review': { served: true, unit: 'review', scope: 'view', order: 3, read: 'facts', what: 'drafts and sign-offs to review' },
   // a To do step's reach: the repositories a CI step goes in, in the page's scope (R9-01: never the whole fleet's)
-  'todo.repositories': { served: true, unit: 'repository', many: 'repositories', scope: 'view', read: 'facts', what: 'repositories of the services in scope a To do step names' },
+  'repositories.inScope': { served: true, unit: 'repository', many: 'repositories', scope: 'view', read: 'facts', what: 'repositories the services in scope are built from' },
+  'todo.repositories': { served: true, unit: 'repository', many: 'repositories', scope: 'view', read: 'facts', what: 'repositories in scope with no CI connected: the To do\'s CI step' },
   // ── the fleet map's services (Home, the graph, a team, a domain, Group by) ──
   'services': { served: true, unit: 'service', scope: 'view', order: 0, read: 'facts', what: 'services and the outside systems they call', parts: ['services.declared', 'services.inferred', 'services.external'] },
   'services.declared': { served: true, unit: 'service', scope: 'view', order: 1, read: 'facts', what: 'services with a contract' },
@@ -111,7 +112,11 @@ export const REGISTRY = {
   'fleet.status': { served: true, unit: 'service', scope: 'fleet', read: 'facts', what: 'the services each installation holds, from fleet.Query.Status: Home\'s Installations, pacto fleet status and pacto_fleet_status read it' },
   // ── round 12 (lane facts): the served facts of the RC10, RC06, RC02 and RC46 records (pkg/facts) ──
   'starter.groups': { served: true, unit: 'group', scope: 'fleet', read: 'facts', what: 'groups of the starter catalog that hold an offering' },
-  'step.gates': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'gate blocks on one ladder step (<ladder>/<from>><to>): the ladder, the decision page, Delivery and Code read one evaluation' },
+  'step.gates': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'release gates on one ladder step (<ladder>/<from>><to>), once per gate, the platform map\'s first: what the step\'s mark counts' },
+  'step.platformGates': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'release gates on one ladder step the platform map names' },
+  'step.afterGates': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'gates on one ladder step that judge a release after it lands (verify, soak), never counted' },
+  'step.evaluation': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'gates on the way into one service\'s environment (<service>/<environment>), each with its result for the candidate, measured value, threshold and the step\'s hold' },
+  'step.after': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'gates into one service\'s environment judged after release, listed apart' },
   'step.held': { served: true, unit: 'decision', scope: 'object', read: 'facts', what: 'decisions waiting on one service\'s step into one environment (<service>/<environment>)' },
   'stages.paused': { served: true, unit: 'Stage', scope: 'view', read: 'facts', what: 'Stages whose promoter is paused' },
   'stages.frozen': { served: true, unit: 'Stage', scope: 'view', read: 'facts', what: 'Stages that are frozen' },

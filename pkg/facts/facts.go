@@ -147,8 +147,11 @@ var defs = map[string]Def{
 	"security.exceptions": {Unit: "exception", Scopes: viewScopes, rows: security(2)},
 	// the exceptions in force that expire within fleet.ExceptionExpiresSoon (the security lens's Expiring soon)
 	"security.expiringSoon": {Unit: "exception", Scopes: viewScopes, rows: security(3)},
-	"todo.repositories":     {Unit: "repository", Scopes: viewScopes, rows: count(repositoriesInScope)},
-	"clusters.fleet":        {Unit: "cluster", Scopes: nil, rows: count(clustersAll)},
+	// the repositories the services in scope are built from, and those of them with no CI connected (the To do's CI
+	// step, MCP's repository summary and the CLI read todo.repositories: fleet's adoption gap, one predicate)
+	"repositories.inScope": {Unit: "repository", Scopes: viewScopes, rows: count(repositoriesInScope)},
+	"todo.repositories":    {Unit: "repository", Scopes: viewScopes, rows: count(repositoriesNoCI)},
+	"clusters.fleet":       {Unit: "cluster", Scopes: nil, rows: count(clustersAll)},
 	// Home's key figures over a team's Showing: what Pacto observes that matches its contract and the judged services
 	// fully described, each a percent (value) of the fleet map's tallies, the figure Metrics breaks down
 	"match":    {Unit: "percent", Scopes: []string{sTeam}, rows: percent(func(m *fleet.FleetMap) *int { return m.Match.Percent })},
@@ -537,6 +540,19 @@ func repositoriesInScope(q *fleet.Query, s Scope) ([]string, error) {
 	}
 	all, err := repositoriesAll(q, Scope{})
 	return slices.DeleteFunc(all, func(r string) bool { return !seen[r] }), err
+}
+
+// repositoriesNoCI is the repositories in scope with an adoption gap: a
+// declared service names them as its source and no CI publish from them was
+// verified (fleet's RepositoryFacts.Gap, the noCI filter).
+func repositoriesNoCI(q *fleet.Query, s Scope) ([]string, error) {
+	noCI, err := entityKeys(q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindRepository}, NoCI: true})
+	if err != nil || s == (Scope{}) {
+		return noCI, err
+	}
+	scoped, err := repositoriesInScope(q, s)
+	in := set(scoped)
+	return slices.DeleteFunc(noCI, func(r string) bool { return !in[r] }), err
 }
 
 // clustersAll is every cluster the snapshot knows, by name.

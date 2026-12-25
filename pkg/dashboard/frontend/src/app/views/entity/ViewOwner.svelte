@@ -44,7 +44,7 @@
   // the Delivery and Repositories folds: the team's Stages, the changes waiting on them and its repositories, served (pkg/facts)
   const OS = $derived(fact('owner.stages', { object: tk }));
   const OW = $derived(fact('todo.decide', { team: tk }));
-  const OR = $derived(fact('todo.repositories', { team: tk }));
+  const OR = $derived(fact('repositories.inScope', { team: tk }));
   const stageChips = $derived((OS?.rows ?? []).slice(0, 24).map((r) => { const [svc, env] = r.split(' '); return { svc, env }; }));
   const sev = $derived(E?.known && W?.known ? { err: E.total, warn: W.total } : null);
   // the Problems fold never repeats a problem the to do rail shows
