@@ -2300,6 +2300,7 @@ pacto delivery steps [service] [flags]
 ```
       --blocked[=true|false]   With no service: every prod step a plan refuses now
       --environment string     Only this environment
+      --held[=true|false]      With no service: every step whose Stage is paused, failed, frozen or on auto-hold, each saying the hold first (next)
   -h, --help[=true|false]      help for steps
       --namespace string       The operation's namespace
       --operation string       Only this change's step
