@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -338,25 +339,21 @@ func TestFactsDeliveryNowReadTheRoutes(t *testing.T) {
 	factStepsRead = func(_ *Server, _ context.Context, in *stepsInput) (*stepsOutput, error) {
 		out := &stepsOutput{}
 		if in.Held {
-			out.Body.Steps = []StepEvaluation{{Namespace: "payments-staging", Stage: "payments-staging", Service: "payments", Environment: "staging", Condition: "frozen"},
-				{Namespace: "ns", Stage: "paused-one", Service: "orders", Environment: "staging", Condition: "paused"}}
+			out.Body.Steps = []StepEvaluation{{Namespace: "payments-staging", Stage: "payments-staging", Service: "payments", Environment: "staging", Condition: "frozen", Held: true},
+				{Namespace: "ns", Stage: "paused-one", Service: "orders", Environment: "staging", Condition: "paused", Held: true}}
 		} else {
-			out.Body.Steps = []StepEvaluation{{Namespace: "ns", Stage: "refused", Service: "orders", Environment: "production"}}
+			out.Body.Steps = []StepEvaluation{{Namespace: "ns", Stage: "refused", Service: "orders", Environment: "production", Gates: []StepGateResult{{Type: "impact", Result: "fail"}}}}
 		}
 		return out, nil
 	}
 	var w facts.Answer
 	getJSON(t, base+"/api/facts?keys=delivery.waiting", http.StatusOK, &w)
-	var keys []string
-	for _, r := range w.Facts[0].Rows {
-		k, _, _ := strings.Cut(r, " ")
-		keys = append(keys, k)
-	}
-	if want := "blocked:ns/refused ns/asked ns/e-2 paused:ns/paused-one payments-staging/e-1"; strings.Join(keys, " ") != want || w.Facts[0].Unit != "change" {
+	if want := "ns/asked payments-staging/e-1 ns/e-2 paused:ns/paused-one blocked:ns/refused"; strings.Join(w.Facts[0].Rows, " ") != want || w.Facts[0].Unit != "change" {
 		t.Errorf("delivery.waiting = %v, want %s", w.Facts[0].Rows, want)
 	}
-	if !strings.Contains(w.Facts[0].Rows[4], "payments staging") {
-		t.Errorf("an errored change is placed in its Stage's environment: %q", w.Facts[0].Rows[4])
+	getJSON(t, base+"/api/facts?keys=delivery.waiting&env=production", http.StatusOK, &w)
+	if slices.Contains(w.Facts[0].Rows, "payments-staging/e-1") {
+		t.Errorf("an errored change is placed in its Stage's environment, never in every one: %v", w.Facts[0].Rows)
 	}
 	boom := errors.New("down")
 	factStepsRead = func(*Server, context.Context, *stepsInput) (*stepsOutput, error) { return nil, boom }

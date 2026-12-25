@@ -15811,6 +15811,11 @@ export interface components {
             in: boolean;
             /** @description The value the gate read for the candidate, in words (12%, 50, 2 at or above high); absent when it read none */
             measured?: string;
+            /**
+             * Format: int64
+             * @description A readiness gate: the score the gate needs; absent when the gate read none
+             */
+            minScore?: number;
             /** @description The verdict's own gate, for a check the step draws no gate for (a provider the Stage names) */
             name?: string;
             /** @description The platform map names it; false is a gate only the Stage's own delivery declaration adds */
@@ -15823,6 +15828,11 @@ export interface components {
             result: "pass" | "fail" | "unknown" | "waiting" | "accepted" | "notrun";
             /** @description The rule, in words */
             rule: string;
+            /**
+             * Format: int64
+             * @description A readiness gate: the readiness score the candidate declares; absent when the gate read none
+             */
+            score?: number;
             /** @description What the gate needs, in words (at least 25%, at least 80, none at or above high) */
             threshold?: string;
             /** @description The gate type, as LadderSegment gates name it */

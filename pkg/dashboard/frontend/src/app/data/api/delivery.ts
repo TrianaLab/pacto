@@ -20,7 +20,7 @@ import { toast, toastLive, ui, openDialog, type CodeSpec } from '../../ui.svelte
 import { scopeQuery, homeScope } from './home.ts';
 import { ask, cached, forget, settle } from '../core.ts';
 import { send } from '../write.ts';
-import { refreshFacts } from '../fact.svelte.ts';
+import { refreshFacts, fact } from '../fact.svelte.ts';
 import { envOrder, envOrderOf } from './envOrder.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { session, actor } from '../../../lib/session.svelte.ts';
@@ -59,6 +59,9 @@ export type Tok = {
   id: string; svc: string; ver: string; st: 'moving' | 'running' | 'waiting' | 'held'; why: string; k: number; at: 'n' | 'c';
   from: string | null; lad: string; pi: number; prog?: { done: number; total: number }; you: boolean; key: string; href: string;
   pv: [string, string][]; ns: string; name: string;
+  // readiness (convergence round 3, item 10): a candidate a readiness gate refuses, with the score it declares and the one
+  // the gate needs, as the step evaluation serves them (StepGateResult score, minScore); never read from the reason's words
+  readiness?: { score: number; min: number };
   // on its own: how far along its ladder it goes with no person (-1: not even the first), and the next step up to ask
   reach: number; step: { id: string; label: string } | null;
   // owner (R11-16, RC02): the team the service belongs to, as the read names it ('' when none does): its acts ask the one
@@ -109,6 +112,20 @@ export function outcomeOf(e: { outcome?: string; verification?: string }): Outco
 // the status tone of an outcome: ok verified, warn not verified, err failed or refused, unknown otherwise
 export const outcomeTone = (o: Outcome): string => (o === 'verified' ? 'ok' : o === 'unverified' ? 'warn' : o === 'failed' || o === 'refused' ? 'err' : 'unknown');
 export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; env: string; outcome: Outcome; by: string; auto: boolean; ref: string; digest: string; cls: string; href: string; op?: string };
+
+// stepGates (convergence round 3, item 9, RC10): the gates on one ladder step, as the server serves them (pkg/facts
+// step.gates over <ladder>/<from>><to>: the step's gates once per gate a change reads, the platform map's first, those
+// judged after release apart), the one list the map's markers, a node's ports, the ladder and environment panels and a
+// gate's dialog draw; null while read, none when Pacto cannot tell. Nothing here picks a step's gates from another ladder.
+export function stepGates(ladder: string, from: string, to: string): Gate[] | null {
+  const f = fact('step.gates', { object: `${ladder}/${from}>${to}` });
+  return !f ? null : f.known ? (f.rows ?? []).map(gateOfRow) : [];
+}
+const gateOfRow = (row: string): Gate => {
+  const v = Object.fromEntries(new URLSearchParams(row)) as Partial<Record<'type' | 'rule' | 'block' | 'state' | 'stages' | 'holds' | 'platform', string>>;
+  const type = v.type ?? '', rule = v.rule ?? '';
+  return { type, label: gateLabel(type, rule), state: v.state ?? '', rule, stages: Number(v.stages ?? 0), holds: Number(v.holds ?? 0), platform: v.platform === 'true', ...(v.block ? { block: v.block } : {}) };
+};
 
 // The gate's short label: the words (check, impact, readiness 70, soak 2h, person, budget, waves), read from
 // its rule; the budget's minimum and the number of waves stay in the rule the gate's dialog shows.
@@ -379,8 +396,9 @@ export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[]
     const lad = ladders.find((l) => l.path.includes(b.environment)); const pi = lad ? lad.path.indexOf(b.environment) : -1;
     const imp = (b.gates ?? []).find((g) => IMPACT.has(g.type));
     const ver = b.candidate ?? '', dim = blockedDim(b), why = v.reason || v.rule;
+    const rd = v.score != null && v.minScore != null ? { score: v.score, min: v.minScore } : undefined;
     return [{ id: `${b.service}@${ver || b.stage}:blocked`, svc: b.service, ver, st: 'held', why: `waits: ${why}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
-      you: false, key: `blocked:${b.namespace}/${b.stage}`, href: `#/stages/${encodeURIComponent(b.service)}/${encodeURIComponent(b.environment)}`, ...(dim ? { drill: `checks:${b.service}:${dim}` } : {}),
+      you: false, key: `blocked:${b.namespace}/${b.stage}`, href: `#/stages/${encodeURIComponent(b.service)}/${encodeURIComponent(b.environment)}`, ...(dim ? { drill: `checks:${b.service}:${dim}` } : {}), ...(rd ? { readiness: rd } : {}),
       pv: [['Why', why], ['Impact', imp ? `${is('gate.result', imp.result, 'pass') ? '✓' : '?'} ${imp.reason || imp.rule}` : 'not read: the plan judged no impact'], ['Fix', v.remedy || 'fix the cause, then it promotes']], ns: b.namespace, name: b.stage,
       ...(lad ? reachOf(b.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });

@@ -348,6 +348,7 @@ func TestMeasureSealsTheGate(t *testing.T) {
 	cite := func(g string, r delivery.Result, c map[string]string) delivery.Verdict {
 		return delivery.Verdict{Gate: g, Result: r, Citation: c}
 	}
+	low0 := cite(delivery.GateErrorBudget, delivery.Fail, map[string]string{"min": "25", "remaining": "12"})
 	for _, c := range []struct {
 		v                           delivery.Verdict
 		result, measured, threshold string
@@ -365,6 +366,12 @@ func TestMeasureSealsTheGate(t *testing.T) {
 		if r.Result != c.result || r.Measured != c.measured || r.Threshold != c.threshold || r.Blocking != c.blocking {
 			t.Errorf("%s %s %v: %+v", c.v.Gate, c.v.Result, c.v.Citation, r)
 		}
+	}
+	// a readiness gate serves its score and minimum as figures (item 10): nothing takes them from the reason's words
+	rd := verdictGate(gateTypeOfVerdict(delivery.GateReadiness), cite(delivery.GateReadiness, delivery.Fail, map[string]string{"score": "62", "minScore": "70"}))
+	expect(t, rd.Score != nil && *rd.Score == 62 && rd.MinScore != nil && *rd.MinScore == 70, "readiness figures: %+v", rd)
+	if bg := verdictGate(gateTypeOfVerdict(delivery.GateErrorBudget), low0); bg.Score != nil || bg.MinScore != nil {
+		t.Errorf("an error budget carries no readiness figures: %+v", bg)
 	}
 	// on a step: the budget the promoter passed below its minimum fails; a person's approval past it reads accepted
 	low := cite(delivery.GateErrorBudget, delivery.Fail, map[string]string{"min": "25", "remaining": "12"})

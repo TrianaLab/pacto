@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -130,7 +131,7 @@ func TestStepsOneEvaluationPerChange(t *testing.T) {
 			t.Fatalf("%v: by change: %+v", c, got)
 		}
 		byChange := got[0]
-		if byChange.State != byService.State || byChange.Counts != byService.Counts || byChange.Approve != byService.Approve || !slices.Equal(byChange.Gates, byService.Gates) {
+		if byChange.State != byService.State || byChange.Counts != byService.Counts || byChange.Approve != byService.Approve || !reflect.DeepEqual(byChange.Gates, byService.Gates) {
 			t.Fatalf("%v: the decision's step differs from the Stage's:\n%+v\n%+v", c, byChange, byService)
 		}
 	}
@@ -398,6 +399,29 @@ func TestStepsUIFixture(t *testing.T) {
 		}
 	}
 	fx["services"], fx["operations"], fx["byOp"] = services, ops, byOp
+	// the served gates of every ladder step the board draws (pkg/facts step.gates over <ladder>/<from>><to>): the one list
+	// the live map's markers, a node's ports, the ladder and environment panels and a gate's dialog read (round 3, item 15),
+	// and Delivery Now's served Waiting and Moving now (delivery.waiting, delivery.moving)
+	var board struct {
+		Ladders []struct {
+			Name     string                      `json:"name"`
+			Segments []struct{ From, To string } `json:"segments"`
+		} `json:"ladders"`
+	}
+	if err := json.Unmarshal(fx["board"].(json.RawMessage), &board); err != nil {
+		t.Fatal(err)
+	}
+	ladderGates := map[string]any{}
+	for _, l := range board.Ladders {
+		for _, seg := range l.Segments {
+			o := l.Name + "/" + seg.From + ">" + seg.To
+			ladderGates[o] = get("/api/facts?keys=step.gates&object=" + url.QueryEscape(o))
+		}
+	}
+	if len(ladderGates) == 0 {
+		t.Fatal("the demo board draws no ladder step: nothing for the map to agree on")
+	}
+	fx["ladderGates"], fx["now"] = ladderGates, get("/api/facts?keys=delivery.waiting,delivery.moving,ladders")
 	b, err := json.MarshalIndent(fx, "", " ")
 	if err != nil {
 		t.Fatal(err)

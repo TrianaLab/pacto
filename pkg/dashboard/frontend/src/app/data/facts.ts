@@ -3,6 +3,7 @@
 // never re-derive it (facts.arch.test.ts). The lanes that consume a fact import it from this file.
 import { pendingOf, pendingAll, pendingSaid, waits, sending, type Pending } from './write.ts';
 import { registryRead as isRead } from './flows/states.ts';
+import { is } from './states.ts';
 import { read as readDraft, type DraftRec } from './draftStore.ts';
 // ── a count (RC12, round 9 M-S3) ── the one shape every count selector answers: the rows a surface draws with their
 // total (the server's when the list pages at the 10k-service scale), what one row is (unit) and whose rows they are
@@ -119,7 +120,7 @@ export const checkStage = (status: string) => (status === 'pass' ? { word: 'pass
 // The Audit log's and Timeline's state words (round 9, M-A1, migrated off the facts allowlist): each from the one map of
 // its state, never a condition in the view.
 // regsDown: the registries Pacto could not read, whose events are unknown; regRead: the first one it read
-export const regsDown = <T extends { state: string }>(regs: readonly T[] | null | undefined): T[] => (regs ?? []).filter((r) => r.state === 'unknown');
+export const regsDown = <T extends { state: string }>(regs: readonly T[] | null | undefined): T[] => (regs ?? []).filter((r) => is('registry.state', r.state, 'unknown'));
 export const regRead = <T extends { state: string }>(regs: readonly T[] | null | undefined): T | undefined => (regs ?? []).find(isRead);
 // untrustedSigner: an event signed by a key that is not a trusted publisher
 export const untrustedSigner = (v?: string) => v === 'untrusted';
@@ -130,13 +131,8 @@ export const chainProblem = (e: { dangling?: boolean | null; verdict?: string; s
 // signerSaid: who signed an event, as the record card says it: none (unsigned), the signer (verified or untrusted), or unknown
 export const signerSaid = (v?: string): 'none' | 'named' | 'unknown' => (v === 'unsigned' ? 'none' : v === 'verified' || v === 'untrusted' ? 'named' : 'unknown');
 // costSourceRead: a cost source that answered (available now, or a figure with its date)
-export const costSourceRead = (s: { status?: string; asOf?: string | null }) => s.status === 'available' || !!s.asOf;
-// verifiedOn: per environment, the promotions History lists as verified into it on one day (yyyy-mm-dd)
-export const verifiedOn = (h: readonly { env: string; outcome: string; at: string }[], day: string): Record<string, number> => {
-  const out: Record<string, number> = {};
-  for (const e of h) if (e.outcome === 'verified' && e.at.slice(0, 10) === day) out[e.env] = (out[e.env] || 0) + 1;
-  return out;
-};
+export const costSourceRead = (s: { status?: string; asOf?: string | null }) => is('source.status', s.status, 'available') || !!s.asOf;
+// (the promotions verified into an environment today are the served environment.verifiedToday, pkg/facts)
 // chainBadge: a chain block's signature in words: a tag (verified, unsigned) and a break (a bad signature), one map
 export type ChainBadge = { tag?: { tone: 'ok' | 'warn'; word: string; signedOk?: true }; brk?: { tone: 'err' | 'warn'; glyph: string; word: string } };
 export function chainBadge(v?: string): ChainBadge {

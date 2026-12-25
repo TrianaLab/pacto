@@ -64,10 +64,11 @@
   const sc = $derived<FactAt>(of?.scope ?? (near?.size === 1 ? { ...homeScope(), service: [...near][0] } : homeScope()));
   const FD = $derived(fact('todo.decide', sc)), FF = $derived(fact('todo.fix', sc)), FR = $derived(fact('todo.review', sc)), FV = $derived(fact('todo.view', sc));
   // rowItem: a served row the attention model does not hold yet, drawn in its own words (todo.decide: '<ns>/<name> <service>
-  // <version> <environment>'; todo.fix: the finding's drill key; todo.review: '<draft id> <kind> <name>' or review:ci)
+  // <version> <environment>', a decision the server says the caller may answer, so it offers its Review (round 3, item 8);
+  // todo.fix: the finding's drill key; todo.review: '<draft id> <kind> <name>' or review:ci)
   function rowItem(r: string, group: AttItem['group']): AttItem {
     const [k, ...w] = r.split(' ');
-    if (group === 'decide') { const [svc = '', ver = '', env = ''] = w, [ns, name] = k.split('/'); return { key: k, group, svc, ver, env, title: `${svc} ${ver} waits for a person at ${env}`, why: '', href: decisionHref(ns, name ?? ns), acts: [] }; }
+    if (group === 'decide') { const [svc = '', ver = '', env = ''] = w, [ns, name] = k.split('/'); return { key: k, group, svc, ver, env, title: `${svc} ${ver} waits for a person at ${env}`, why: '', href: decisionHref(ns, name ?? ns), acts: [[`approve:${k}`, 'Approve']] }; }
     if (group === 'fix') { const [kind, a = '', b = ''] = k.split(':'), svc = kind === 'ent' ? decodeURIComponent(b) : a; return { key: `fix:${k}`, group, svc, title: `${svc}: open its findings`, why: '', href: withQ(pathOf(), { drill: k, dp: '', df: '', dk: '' }), acts: [], keeps: WAITS }; }
     if (k === 'review:ci') return { key: k, group, svc: '', title: 'Add the CI step to the repositories with a contract', why: 'Pacto checks every push once the repository runs it', href: hrefFor('/sources/repositories'), acts: [] };
     const [kind = '', ...nm] = w;

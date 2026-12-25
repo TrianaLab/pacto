@@ -24,7 +24,7 @@ func m(tone, word string, is ...string) Meaning { return Meaning{Tone: tone, Wor
 var States = map[string]map[string]Meaning{
 	// a data box's request and run, by its provider's phase
 	"provisioning.phase": {
-		"Ready": m("ok", "", "ready"), "Problem": m("err", "", "problem"), "Failed": m("err", "", "problem"),
+		"Ready": m("ok", "", "ready"), "Problem": m("err", "", "problem"), "Failed": m("err", "", "problem", "failed"),
 		"Provisioning": m("wait", "", "moving"), "Requested": m("wait", "", "moving"), "Deleting": m("wait", "", "moving"),
 		"Creating": m("wait", ""), "unreported": m("wait", "", "unreported"),
 	},
@@ -48,8 +48,10 @@ var States = map[string]map[string]Meaning{
 	"publishStep.status": {"published": m("ok", "", "published")},
 	// the sources Pacto reads, the registries of the Audit log, a repository's CI plan
 	"source.status":  {"available": m("ok", "", "available"), "partial": m("partial", ""), "stale": m("partial", "", "stale")},
-	"registry.state": {"read": m("ok", "", "read")},
+	"registry.state": {"read": m("ok", "", "read"), "unknown": m("", "", "unknown")},
 	"ciPlan.state":   {"clear": m("ok", ""), "blocked": m("err", "")},
+	// a producer's state on one member cluster (a source's producers)
+	"producerCluster.state": {"missing": m("", "", "missing")},
 	// clusters, services, their compliance, conformance and vulnerabilities
 	"cluster.state":     {"approved": m("ok", "", "joined"), "removed": m("", "", "removed")},
 	"service.state":     {"err": m("err", "", "problem"), "warn": m("warn", "", "problem"), "inferred": m("", "", "inferred")},

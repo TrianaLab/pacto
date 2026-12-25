@@ -228,7 +228,8 @@ func TestEnvironmentsServeLaddersAndMoving(t *testing.T) {
 	l := ls[0].(map[string]any)
 	expect(t, l["id"] == "staging>production" && l["provenance"] == "declared" && l["source"] == "chart" && l["services"] == float64(1), "ladder: %v", l)
 	mv, _ := body["moving"].([]any)
-	expect(t, len(mv) == 1 && body["movingTotal"] == nil, "moving: %v", body["moving"])
+	_, counted := body["movingTotal"]
+	expect(t, len(mv) == 1 && !counted, "moving, and no count of its own beside the facts (delivery.moving): %v", body)
 	m := mv[0].(map[string]any)
 	expect(t, m["state"] == "waiting" && m["environment"] == "production" && m["from"] == "staging" && m["ladder"] == "staging>production", "moving change: %v", m)
 }

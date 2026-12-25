@@ -83,6 +83,7 @@
  "environment.offerings",
  "environment.services",
  "environment.stages",
+ "environment.verifiedToday",
  "externals.unclaimed",
  "findings.error",
  "findings.health",

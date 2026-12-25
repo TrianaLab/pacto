@@ -36,7 +36,7 @@ func init() {
 		"cve.consumers": {Unit: "consumer", Scopes: obj, rows: count(cveConsumers)},
 		"sbom.missing":  {Unit: "service", Scopes: viewScopes, rows: count(sbomMissing)},
 		// RC10: the platform map's ladders, environments, gates and one step's gates
-		"ladders":               {Unit: "ladder", Scopes: nil, rows: live(laddersAll)},
+		"ladders":               {Unit: "ladder", Scopes: []string{sTeam, sDomain, sEnv}, rows: live(laddersAll)},
 		"platform.environments": {Unit: "environment", Scopes: nil, rows: live(platformEnvironments)},
 		"platform.gates":        {Unit: "gate", Scopes: nil, rows: live(platformGates)},
 		"step.gates":            {Unit: "gate", Scopes: obj, rows: live(stepGates)},
@@ -408,14 +408,36 @@ func sbomMissing(q *fleet.Query, s Scope) ([]string, error) {
 	}), nil
 }
 
-func laddersAll(in Input, _ Scope) ([]string, bool, error) {
+// laddersAll is the ladders the platform map publishes; under a team, domain or environment scope only the ones that
+// scope follows: a ladder whose path holds an environment a Stage of one of its services runs in (Delivery Now's
+// "Ladders 3 of 7, the ones your team follows" reads both, convergence round 3 item 7).
+func laddersAll(in Input, s Scope) ([]string, bool, error) {
 	pm, known, err := platformMap(in)
 	if pm == nil {
 		return nil, known, err
 	}
-	rows := make([]string, len(pm.Ladders))
-	for i, l := range pm.Ladders {
-		rows[i] = l.Name
+	var on map[string]bool
+	if s.Team != "" || s.Domain != "" || s.Env != "" {
+		all, known, err := stagesOf(in)
+		if !known {
+			return nil, false, err
+		}
+		names, err := stageServices(in.Q, s)
+		if err != nil {
+			return nil, false, err
+		}
+		on = map[string]bool{}
+		for _, st := range all {
+			if (names == nil || names[st.Service]) && (s.Env == "" || st.Environment == s.Env) {
+				on[st.Environment] = true
+			}
+		}
+	}
+	var rows []string
+	for _, l := range pm.Ladders {
+		if on == nil || slices.ContainsFunc(l.Path, func(e string) bool { return on[e] }) {
+			rows = append(rows, l.Name)
+		}
 	}
 	return rows, true, nil
 }

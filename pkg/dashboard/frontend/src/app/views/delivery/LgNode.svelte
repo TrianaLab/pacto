@@ -8,7 +8,8 @@
   import TokChip from './TokChip.svelte';
   import EnvDots from './EnvDots.svelte';
   import Gico from './Gico.svelte';
-  import { edgeGate, type MapX } from './delivery.ts';
+  import type { MapX } from './delivery.ts';
+  import { stepGates } from '../../data/delivery.ts';
   import { plural, q } from '../../kit/kit.ts';
   import type { Gate, Ladder, Rung, Tok } from '../../data/api/delivery.ts';
   type Props = { r: Rung; k: number; X: MapX; lad: Ladder | null; ladder: string; ongate: (g: Gate, r: Rung, from: string) => void; ontok: (t: Tok) => void; onenv: (id: string, why: boolean) => void };
@@ -24,7 +25,10 @@
   const ports = $derived(r.ups.map((u) => {
     const onE = !lad || lad.path.some((x, i) => i && lad.path[i - 1] === u && x === r.id);
     const here = X.toks.filter((t) => t.k === k && t.at === 'c' && t.from === u);
-    return { u, onE, gates: edgeGate(X, r, u, lad && onE ? lad : null), mv: here.filter((t) => t.st === 'moving'), park: here.filter((t) => t.st !== 'moving') };
+    // (round 3, item 9) the step's gates are the served step.gates of the ladder that takes it (the one asked, else the
+    // first that does)
+    const on = lad && onE ? lad : X.ladders.find((l) => l.path.some((x, i) => i && l.path[i - 1] === u && x === r.id));
+    return { u, onE, gates: on ? stepGates(on.name, u, r.id) ?? [] : [], mv: here.filter((t) => t.st === 'moving'), park: here.filter((t) => t.st !== 'moving') };
   }));
 </script>
 

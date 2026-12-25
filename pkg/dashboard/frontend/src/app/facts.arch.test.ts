@@ -47,7 +47,11 @@ const imports = (s: string) => [...s.matchAll(/import\s+(type\s+)?\{([^}]*)\}\s+
 // a file typed from the server's models: a value or a type from data/ (every selector answers model rows), lib/api or the
 // generated schema. Reading the rows through a selector module does not make counting them in a view right.
 // a lib module reads the models by a relative path: ./api, ../api, ./generated/…, or the fleet map's lens types (./lens)
-const typedFromModels = (s: string) => /from\s+'[^']*(\/data\/|lib\/api(\.ts)?'|lib\/generated)/.test(s) || /from\s+'(?:\.\.?\/)+(?:api|generated\/[^']+|fleetMap\/lens|lens)(?:\.ts)?'/.test(s);
+const typedFromModels = (s: string) => /from\s+'[^']*(\/data\/|lib\/api(\.ts)?'|lib\/generated)/.test(s) || /from\s+'(?:\.\.?\/)+(?:api|generated)\/[^']+'/.test(s) || /from\s+'(?:\.\.?\/)+(?:api|fleetMap\/lens|lens)(?:\.ts)?'/.test(s);
+// (convergence round 3, item 13) a module that imports the models by a relative path into api/ or generated/ ('../api/
+// delivery.ts', './api/foo.ts', './generated/schema.ts') is typed from them: that form was read as untyped before and let
+// most of data/ through the count and derive rules
+const judged = (_f: string, s: string) => typedFromModels(s);
 // a comment is cut until none is left, so a nested or broken <!-- never survives one pass (CodeQL js/incomplete-multi-character-sanitization)
 const uncommented = (s: string) => { let t = s.replace(/\/\/.*$/gm, ''), u = ''; while (u !== t) { u = t; t = t.replace(/<!--[\s\S]*?-->/g, ''); } return t; };
 // (R7-05, M3) a state inferred from a state: a condition on a model's status, phase, state, verdict, outcome or result
@@ -136,7 +140,7 @@ export function offends(f: string, s: string): Rule[] {
   // a for header's index (for (let i = 0; ...)) steps through rows; it counts nothing a figure draws
   const loops = [...c.matchAll(/(?<!for\s*\(\s*)let\s+(\w+)\s*=\s*0\s*[;\n]/g)].map((m) => m[1]).filter((n) => new RegExp(String.raw`\b${n}\s*(?:\+\+|\+=\s*1\b)`).test(c));
   const viaLoop = loops.some((n) => drawn(c, n));
-  if (typedFromModels(c) && (filtered || keyed || tern || (f.endsWith('.svelte') && (shown || named || viaHelper || viaAlias || fromLen || viaCounter || viaLoop)))) out.push('count');
+  if (judged(f, c) && (filtered || keyed || tern || (f.endsWith('.svelte') && (shown || named || viaHelper || viaAlias || fromLen || viaCounter || viaLoop)))) out.push('count');
   if (inData(f) && HELPER.test(s)) out.push('helper');
   if (/withQ\(\s*'#\/audit'\s*,\s*\{\s*q:\s*[\w.?]+\s*\}\s*\)/.test(c)) out.push('auditq');
   // (R7-05, M3) a state inferred from a state: a condition on a model's status, phase, state, verdict, outcome or result
@@ -154,7 +158,7 @@ export function offends(f: string, s: string): Rule[] {
   const stateFns = defs(c).filter((d) => new RegExp(String.raw`(?:return\s+|=>\s*|:\s*)'(?:${S})'`, 'i').test(d.body) && /\b(?:switch|if|\?)/.test(d.body)).map((d) => d.name);
   const viaStateFn = stateFns.some((h) => new RegExp(String.raw`\b${h}\(\s*[\w.?]+\.${ST}\s*[),]`).test(c));
   const derive = DERIVE.some((r) => r.test(c)) || lookup || viaStateFn || new RegExp(String.raw`(?:\{#if\s+|\{:else if\s+|\bif\s*\(\s*)!?[\w.?]+\.(?:status|phase|state|verdict|outcome|result)\s*(?:\}|\)|&&|\|\|)`).test(c);
-  if (typedFromModels(c) && derive) out.push('derive');
+  if (judged(f, c) && derive) out.push('derive');
   if (/\{#await\s/.test(c)) out.push('await');
   // (R7-25, RC60) an empty notice written by hand ("No service yet", "Nothing to review.") instead of kit/Empty, which
   // requires the cause and the fixing action; kit/Calm is the one known-empty line ("Nothing to fix." with its check mark)
@@ -211,6 +215,11 @@ describe('the facts layer: one selector per fact, nothing excused (rounds 5 to 1
     expect(movedCounts(data, [['views/A.svelte', "import { tally } from '../data/x.ts';\n<b>{tally(rows)}</b>"]])).toEqual(['views/A.svelte: tally (data/x.ts)']);
     expect(movedCounts(data, [['views/A.svelte', "import { name } from '../data/x.ts';\n<b>{name(r)}</b>"]])).toEqual([]);
     expect(movedCounts(data, [['views/A.svelte', "import { tally } from '../data/x.ts';\n{#if tally(rows)}<b></b>{/if}"]]), 'a guard').toEqual([]);
+  });
+  it('a relative import into api/ or generated/ makes a module typed from the models (round 3, item 13)', () => {
+    for (const from of ['../api/delivery.ts', './api/foo.ts', '../../data/api/x.ts', './generated/schema.ts', '../api/x'])
+      expect(offends('data/x.ts', `import type { M } from '${from}';\nconst s = r.phase === 'Held' ? 'a' : 'b';`), from).toContain('derive');
+    expect(offends('data/ax/delivery.ts', "import type { DlvModel } from '../api/delivery.ts';\nconst n = M.toks.filter((t) => t.held).length;"), 'the R11 hole').toContain('count');
   });
   it('walks src/lib too, with the lib modules\' own model imports', () => {
     expect(every.some(([f]) => f === '../lib/fleetMap/render.ts') && every.some(([f]) => f === '../lib/fleetMap/modes.ts')).toBe(true);

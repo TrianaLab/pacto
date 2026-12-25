@@ -87,13 +87,14 @@ func everyKeyFleet(t *testing.T) (facts.Input, factstest.Scopes, []string) {
 		Stages:    func() ([]facts.Stage, error) { return stages, nil },
 		Decisions: func() ([]facts.Decision, error) { return decisions, nil },
 		Moving:    func() ([]facts.Decision, error) { return decisions, nil },
-		Waiting: func() ([]facts.Waiting, error) {
-			return []facts.Waiting{{Key: envs[0] + "/op-0", Service: names[0], Environment: envs[0]}, {Key: "frozen:a/b", Service: names[0], Environment: envs[0]}}, nil
+		Waiting: func() ([]facts.Stopped, error) {
+			return []facts.Stopped{{Key: "frozen:" + envs[0] + "/" + names[0], Service: names[0], Environment: envs[0]}, {Key: "draft:d4"}}, nil
 		},
-		Drafts:     func() ([]facts.Draft, error) { return drafts, nil },
-		Offers:     func(string) ([]facts.Stage, error) { return stages, nil },
-		Referrers:  func(d string) ([]string, error) { return []string{"signature " + d}, nil },
-		Registries: func() (map[string]string, error) { return map[string]string{"r1": "read", "r2": "partial"}, nil },
+		Drafts:        func() ([]facts.Draft, error) { return drafts, nil },
+		VerifiedToday: func(env string) ([]string, error) { return []string{env + "/op-1"}, nil },
+		Offers:        func(string) ([]facts.Stage, error) { return stages, nil },
+		Referrers:     func(d string) ([]string, error) { return []string{"signature " + d}, nil },
+		Registries:    func() (map[string]string, error) { return map[string]string{"r1": "read", "r2": "partial"}, nil },
 		Blocks: func(kind string) ([]facts.Block, error) {
 			if kind == "ladder" {
 				return []facts.Block{{Name: "other"}, {Name: "platform-map", Values: pm}}, nil
@@ -228,8 +229,10 @@ func TestEveryKeyOverEveryScope(t *testing.T) {
 	boom := errors.New("down")
 	fail := &facts.Live{
 		Stages: func() ([]facts.Stage, error) { return nil, boom }, Decisions: func() ([]facts.Decision, error) { return nil, boom },
-		Moving: func() ([]facts.Decision, error) { return nil, boom }, Waiting: func() ([]facts.Waiting, error) { return nil, boom }, Drafts: func() ([]facts.Draft, error) { return nil, boom },
-		Offers: func(string) ([]facts.Stage, error) { return nil, boom }, Referrers: func(string) ([]string, error) { return nil, boom },
+		Moving: func() ([]facts.Decision, error) { return nil, boom }, Drafts: func() ([]facts.Draft, error) { return nil, boom },
+		Waiting:       func() ([]facts.Stopped, error) { return nil, boom },
+		VerifiedToday: func(string) ([]string, error) { return nil, boom },
+		Offers:        func(string) ([]facts.Stage, error) { return nil, boom }, Referrers: func(string) ([]string, error) { return nil, boom },
 		Registries: func() (map[string]string, error) { return nil, boom }, Blocks: func(string) ([]facts.Block, error) { return nil, boom },
 		Touched: func() ([]facts.Touched, error) { return nil, boom }, Clusters: func() ([]facts.Cluster, error) { return nil, boom },
 		Members: func(string) ([]string, error) { return nil, boom }, Mine: []string{sc.View[1].Team},

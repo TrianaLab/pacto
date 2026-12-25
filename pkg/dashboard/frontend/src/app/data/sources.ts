@@ -8,6 +8,7 @@ import { srcModel, type SrcData, type SrcKind } from './api/ops.ts';
 // draws its held figures, clusters.listed and its parts, from these rows)
 export { clusterRows, type ClusterRow } from './api/sources.ts';
 import { clusterJoined } from './api/fleet.ts';
+import { is } from './states.ts';
 
 
 // sourcesDown: the source instances Pacto reads that did not answer, by name with what they read (each kind's words), so
@@ -22,7 +23,7 @@ export function sourcesDown(K: readonly SrcKind[]): { down: string[]; affects: s
 export const sourcesDownOf = (d: SrcData) => sourcesDown(srcModel(d));
 
 // a source's status as answering or not (a source page's pill and its Retry)
-export const sourceAnswers = (s?: { status?: string } | null) => s?.status === 'available';
+export const sourceAnswers = (s?: { status?: string } | null) => is('source.status', s?.status, 'available');
 // what a source feeds, as a tone: some revisions read, or none (unknown, never a problem)
 export const feedsTone = (n?: number | null) => (n ? 'ok' : 'unknown');
 // a member that waits for a person to approve it
@@ -33,8 +34,8 @@ export function joinedClusterNames(l: { hub?: { name?: string }; clusters?: { na
   return [...new Set([l.hub?.name, ...(l.clusters ?? []).filter(clusterJoined).map((c) => c.name || c.uid)].filter((x): x is string => !!x))];
 }
 // the members a producer is missing on
-export const missingOn = (d: { clusters?: { member: string; state: string }[] | null } | null | undefined) => (d?.clusters ?? []).filter((c) => c.state === 'missing').map((c) => c.member);
+export const missingOn = (d: { clusters?: { member: string; state: string }[] | null } | null | undefined) => (d?.clusters ?? []).filter(isMissing).map((c) => c.member);
 // a producer's state on one member is missing
-export const isMissing = (c: { state: string }) => c.state === 'missing';
+export const isMissing = (c: { state: string }) => is('producerCluster.state', c.state, 'missing');
 
 // the registered facts: count.sources.fleet and count.clusters.fleet (data/figures.ts FIGURES) are these selectors' figures

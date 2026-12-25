@@ -15,8 +15,8 @@ func TestDeliveryNowCountsChanges(t *testing.T) {
 		{Namespace: "prod", Name: "b", Service: "pay", Environment: "prod", State: "verifying"},
 		{Namespace: "prod", Name: "c", Service: "pay", Environment: "prod", State: "waiting"},
 		{Namespace: "dev", Name: "d", Service: "pay", Environment: "dev", State: "moving"}}
-	waiting := []facts.Waiting{{Key: "prod/e", Service: "pay", Environment: "prod"}, {Key: "frozen:dev/pay", Service: "pay", Environment: "dev"}}
-	in := facts.Input{Q: q, Live: &facts.Live{Moving: func() ([]facts.Decision, error) { return moving, nil }, Waiting: func() ([]facts.Waiting, error) { return waiting, nil }}}
+	waiting := []facts.Stopped{{Key: "prod/e", Service: "pay", Environment: "prod"}, {Key: "frozen:dev/pay", Service: "pay", Environment: "dev"}}
+	in := facts.Input{Q: q, Live: &facts.Live{Moving: func() ([]facts.Decision, error) { return moving, nil }, Waiting: func() ([]facts.Stopped, error) { return waiting, nil }}}
 	for _, c := range []struct {
 		key  string
 		s    facts.Scope
@@ -24,7 +24,7 @@ func TestDeliveryNowCountsChanges(t *testing.T) {
 	}{
 		{"delivery.moving", facts.Scope{}, []string{"prod/a", "prod/b", "dev/d"}},
 		{"delivery.moving", facts.Scope{Env: "prod"}, []string{"prod/a", "prod/b"}},
-		{"delivery.waiting", facts.Scope{}, []string{"frozen:dev/pay", "prod/e"}},
+		{"delivery.waiting", facts.Scope{}, []string{"prod/e", "frozen:dev/pay"}},
 		{"delivery.waiting", facts.Scope{Env: "dev"}, []string{"frozen:dev/pay"}},
 	} {
 		f, err := facts.Compute(in, c.key, c.s)

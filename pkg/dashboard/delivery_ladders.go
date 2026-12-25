@@ -621,16 +621,16 @@ func stageGates(st *delivery.StageObject, production []string, minScores map[str
 
 // movingChanges are the version changes (the pointer facet) of ops that have not concluded on
 // a Stage of byKey, held ones first, then by environment and service, at
-// most maxMoving: how many there are is the facts' (delivery.moving and
-// delivery.envChanges over allMovingChanges), never counted here. read names
-// the versions.
+// most maxMoving. read names the versions. How many there are is the facts'
+// (delivery.moving and delivery.envChanges count allMovingChanges), never a
+// second count here.
 func movingChanges(ops []delivery.OperationObject, byKey map[string]*delivery.StageObject, onLadder map[string]string, read map[string]delivery.Described) []MovingChange {
 	out := allMovingChanges(ops, byKey, onLadder, read)
 	return out[:min(len(out), maxMoving)]
 }
 
 // allMovingChanges is every moving change, never cut: the rows the fact
-// delivery.moving and delivery.envChanges count (pkg/facts) and movingChanges pages.
+// delivery.envChanges counts (pkg/facts) and movingChanges pages.
 func allMovingChanges(ops []delivery.OperationObject, byKey map[string]*delivery.StageObject, onLadder map[string]string, read map[string]delivery.Described) []MovingChange {
 	out := []MovingChange{}
 	for _, o := range ops {
