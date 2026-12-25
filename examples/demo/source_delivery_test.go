@@ -1078,9 +1078,10 @@ func TestDemoLadderProposal(t *testing.T) {
 func TestDemoReadinessBeatPlays(t *testing.T) {
 	d, h := demoServer(t)
 	// 2.4.4 verified in test, so prod may take it and only its readiness decides.
-	test, dg := d.stage(story.Test, "payments"), digest("payments", "2.4.4")
-	test.Status.Verified = delivery.AddDigest(test.Status.Verified, dg, delivery.MaxVerified)
-	test.Status.Offered = delivery.AddDigest(test.Status.Offered, dg, delivery.MaxOffered)
+	dg := digest("payments", "2.4.4")
+	d.mu.Lock()
+	d.delivered(d.stage(story.Test, "payments"), dg, time.Now()) // published, promoted and verified in test
+	d.mu.Unlock()
 	req := `{"namespace":"` + story.Prod + `","stage":"payments","onBehalfOf":"dana@example.com","to":"` + dg + `"}`
 	var p delivery.PlanAnswer
 	if code := call(t, h, "POST", "/api/delivery/plan", req, &p); code != 200 {
@@ -1093,32 +1094,30 @@ func TestDemoReadinessBeatPlays(t *testing.T) {
 	}
 }
 
-// TestDemoRampItem: receipts' service-wide raise waits in the inbox as one
-// item that asks the plan question and lists the Stage it lifts; team
-// payments approves it, test stops asking a person and prod keeps asking.
+// TestDemoRampItem: the promoter raises a service-wide raise only once
+// delivery.ProposeRamp finds it earned. receipts has no contract running in
+// production and no verified promotes, so it earns none: nothing waits in
+// alice's inbox, and the proposal says why.
 func TestDemoRampItem(t *testing.T) {
 	d, h := demoServer(t)
 	if err := d.SetPersona(story.Alice.Name, true); err != nil {
 		t.Fatal(err)
 	}
-	items := inbox(t, h)
-	i := slices.IndexFunc(items, func(it dashboard.InboxItem) bool { return it.Type == delivery.TypeAutonomyRamp })
-	if i < 0 {
-		t.Fatalf("no service-wide raise in alice's inbox: %+v", items)
+	if i := slices.IndexFunc(inbox(t, h), func(it dashboard.InboxItem) bool { return it.Type == delivery.TypeAutonomyRamp }); i >= 0 {
+		t.Fatal("a service-wide raise nobody earned waits in alice's inbox")
 	}
-	it := items[i]
-	if it.Question != "Raise receipts to automatic test and approval-gated production (12 verified test promotions, 0 rollbacks)?" ||
-		!slices.Equal(it.Stages, []string{"test/receipts"}) || it.HiddenStages != 0 {
-		t.Fatalf("ramp item %+v", it)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var stages []delivery.StageObject
+	for _, s := range d.stages {
+		stages = append(stages, *s)
 	}
-	if _, err := d.Approve(t.Context(), it.Namespace, it.Name, delivery.Approve, ""); err != nil {
-		t.Fatal(err)
+	owned := func(s delivery.StageObject) bool {
+		return s.Metadata.Labels[delivery.ManagedLabel] == delivery.ManagedBy
 	}
-	o, _ := d.Get(t.Context(), it.Namespace, it.Name)
-	test, prod := d.stage(story.Test, rampService), d.stage(story.Prod, rampService)
-	if o.Status.Outcome != delivery.Succeeded || !strings.HasPrefix(o.Status.Reason, "AutonomyRaised: receipts automatic on test/receipts") ||
-		test.Spec.Approval.Always || !prod.Spec.Approval.Always {
-		t.Fatalf("after approval: %s %q, test always %v, prod always %v", o.Status.Outcome, o.Status.Reason, test.Spec.Approval.Always, prod.Spec.Approval.Always)
+	prop := delivery.ProposeRamp(delivery.ServiceRef{Name: rampService}, stages, owned, []string{story.Prod}, nil, d.now())
+	if !slices.ContainsFunc(prop.Blockers, func(b delivery.Blocker) bool { return b.Kind == delivery.BlockerReadiness }) {
+		t.Fatalf("receipts' raise blockers %+v, want its production readiness among them", prop.Blockers)
 	}
 }
 
@@ -1364,7 +1363,9 @@ func TestDemoOrgReadinessHold(t *testing.T) {
 	}) {
 		t.Fatalf("reasons %+v", p.Reasons)
 	}
-	if st, _ := d.Stage(t.Context(), story.Prod, "payments-batch"); st.Status.Proposal == nil || st.Status.Proposal.Level != delivery.LevelAutoNonBreaking {
+	// the readiness gate refused every promote into prod, so the Stage earned no raise: the proposal names why
+	if st, _ := d.Stage(t.Context(), story.Prod, "payments-batch"); st.Status.Proposal == nil || st.Status.Proposal.Level != "" ||
+		!slices.ContainsFunc(st.Status.Proposal.Blockers, func(b delivery.Blocker) bool { return b.Kind == delivery.BlockerNeedsVerified }) {
 		t.Fatalf("proposal %+v", st.Status.Proposal)
 	}
 }
@@ -1455,15 +1456,16 @@ func TestDemoBreakingPaymentsHeldForItsConsumers(t *testing.T) {
 }
 
 // TestDemoFlagshipStages: payments-service runs through Stages in test and
-// prod: prod runs 2.1.3 from the narrative's bundle and test the 2.2.0 that
-// waits at prod (the seed spec), and prod's Stage judges each release, so the
-// service's ladder has a gate into production.
+// prod: test runs the 2.2.0 that waits at prod (the seed spec); prod's
+// readiness gate refused 2.1.3 (70 of 80), so its Stage runs nothing yet, and
+// prod's Stage judges each release, so the service's ladder has a gate into
+// production.
 func TestDemoFlagshipStages(t *testing.T) {
 	src, _ := demoNarrativeFleet(t)
 	d, h := demoServer(t)
 	d.flagship(src, time.Now())
 	rows := environments(t, h, "payments-service")
-	for env, want := range map[string]string{story.Test: flagshipNextVersion, story.Prod: "2.1.3"} {
+	for env, want := range map[string]string{story.Test: flagshipNextVersion, story.Prod: ""} {
 		if r := rowOf(t, rows, env, "payments-service"); r.Version != want {
 			t.Errorf("%s version = %q, want %s", env, r.Version, want)
 		}

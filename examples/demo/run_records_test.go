@@ -150,9 +150,9 @@ func TestDemoFailedBackUpNowCountsOnItsBox(t *testing.T) {
 	d.mu.Lock()
 	st := d.stage(backupsNamespace, backupsService)
 	plan := d.promoterPlan(delivery.OperationSpec{Type: delivery.TypeBackup, Stage: backupsService, Facet: delivery.FacetRestore, Params: delivery.Params{Restore: &delivery.RestoreParams{Configuration: "database"}}}, st, story.Dana)
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: backupsNamespace, Name: backupsService + "-backup-1", UID: backupsService + "-backup-1"}, Spec: delivery.OperationSpec{Type: delivery.TypeBackup, Stage: backupsService}}
-	o.Status.Plan, o.Status.Reason = &plan, "BackupFailed"
-	d.ops = append(d.ops, o)
+	o := d.admitOnly(st, delivery.OperationSpec{Type: delivery.TypeBackup, Stage: backupsService, Actor: delivery.Actor{User: story.Dana.User}}, plan,
+		delivery.ObjectMeta{Namespace: backupsNamespace, Name: backupsService + "-backup-1", UID: backupsService + "-backup-1"}, time.Now())
+	o.Status.Reason = "BackupFailed" // the adapter's report
 	d.conclude(o, delivery.Failed, "")
 	d.mu.Unlock()
 	if r := operationRecord(t, records(), "backup"); r.Outcome != string(delivery.Failed) {

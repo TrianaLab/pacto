@@ -56,9 +56,9 @@ func TestDemoRestoreDialogAndGateReadOneInventory(t *testing.T) {
 	d.mu.Lock()
 	st := d.stage("dev", "bookings-api")
 	plan := d.promoterPlan(delivery.OperationSpec{Type: delivery.TypeBackup, Stage: "bookings-api", Facet: delivery.FacetRestore, Params: delivery.Params{Restore: &delivery.RestoreParams{Configuration: "database"}}}, st, story.Dana)
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: "dev", Name: "bookings-api-backup"}, Spec: delivery.OperationSpec{Type: delivery.TypeBackup, Stage: "bookings-api"}}
-	o.Status.Plan, o.Status.Outcome, o.Status.Times.Finished = &plan, delivery.Succeeded, stamp(time.Now().Add(-time.Minute))
-	d.ops = append(d.ops, o)
+	o := d.admitOnly(st, delivery.OperationSpec{Type: delivery.TypeBackup, Stage: "bookings-api", Actor: delivery.Actor{User: story.Dana.User}}, plan,
+		delivery.ObjectMeta{Namespace: "dev", Name: "bookings-api-backup", UID: "bookings-api-backup"}, time.Now().Add(-2*time.Minute))
+	d.conclude(o, delivery.Succeeded, "") // the adapter reports the backup done
 	d.mu.Unlock()
 	if bs, _ := d.Backups(t.Context(), "dev"); len(bs) == 0 || !strings.HasPrefix(bs[0].Name, "bookings-api-database-dev") {
 		t.Fatalf("backups after Back up now: %+v", bs)
@@ -191,16 +191,26 @@ func TestDemoRecoveryRecordAgreesWithTheGate(t *testing.T) {
 // in too, so the data page shows it once it is done and the restore dialog
 // offers it.
 func TestDemoBackUpNowListsWhereTheBoxRuns(t *testing.T) {
-	d, err := newDemoDelivery(time.Now, func(func()) {})
+	const svc = "payments-webhooks"
+	h, w := releaseDemo(t, delivery.LevelAutonomous)
+	d := w.delivery
+	d.mu.Lock()
+	d.refs = refResolver{w.fold.src, w.fold.byRef} // the tab resolves a published revision's configuration refs (dataStages)
+	d.mu.Unlock()
+	// alice publishes the PostgreSQL request, which the promoter delivers to test and prod
+	publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
+	o, _, err := d.Propose(t.Context(), delivery.Request{Namespace: story.Prod, Stage: svc, Type: delivery.TypeBackup, Restore: &delivery.RestoreParams{Configuration: "postgresql"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "pw-backup"}, Spec: delivery.OperationSpec{Type: delivery.TypeBackup, Stage: "payments-webhooks"}}
-	o.Status.Plan = &delivery.Plan{Provision: &delivery.ProvisionPlan{Changes: []delivery.ProvisionChange{{Name: "payments-webhooks-postgresql-prod"}}}}
-	o.Status.Outcome, o.Status.Times.Finished = delivery.Succeeded, stamp(time.Now().Add(-time.Minute))
-	d.mu.Lock()
-	d.ops = append(d.ops, o)
-	d.mu.Unlock()
+	if o.Status.Phase == delivery.PhaseHeld {
+		if _, err := d.Approve(t.Context(), story.Prod, o.Metadata.Name, delivery.Approve, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := d.Get(t.Context(), story.Prod, o.Metadata.Name); got.Status.Outcome != delivery.Succeeded {
+		t.Fatalf("the Back up now ended %+v", got.Status)
+	}
 	bs, _ := d.Backups(t.Context(), "payments")
 	runs := make([]fleet.BackupRun, len(bs))
 	for i, b := range bs {

@@ -168,9 +168,6 @@ func (d *demoDelivery) heldEnvironmentDelete() {
 	spec.Reason = p.Provision.Changes[0].Action + " environment " + demoRetiredEnv + ": " + p.Provision.Changes[0].Reason
 	spec.IntentDigest = delivery.IntentDigest(spec, delivery.StageSpec{})
 	p.IntentDigest = spec.IntentDigest
-	at := stamp(d.clock())
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: demoDeliveryNamespace, Name: demoRetiredEnv + "-provision-7f3c1",
-		UID: "op-env-" + demoRetiredEnv, CreationTimestamp: at, Labels: map[string]string{delivery.EnvironmentOperationLabel: demoRetiredEnv}}, Spec: spec}
-	o.Status.Plan, o.Status.Verdicts, o.Status.Times.Admitted, o.Status.Phase, o.Status.Question = &p, p.Verdicts, at, delivery.PhaseHeld, p.Question
-	d.ops = append(d.ops, o)
+	d.admit(nil, spec, p, delivery.ObjectMeta{Namespace: demoDeliveryNamespace, Name: demoRetiredEnv + "-provision-7f3c1",
+		UID: "op-env-" + demoRetiredEnv, Labels: map[string]string{delivery.EnvironmentOperationLabel: demoRetiredEnv}}, d.clock())
 }

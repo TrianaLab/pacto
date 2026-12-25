@@ -127,8 +127,8 @@ const demoRolloutTag = "rollout-1"
 // and holds it while less than 20% of the error budget remains. The Delivery
 // map draws it as the waves gate the map sets, which Edit gate and Remove
 // gate change.
-// The approval gate block person asks a person of team payments-leads, as
-// the payments-service decision waiting at prod does (flagshipApprovers).
+// The approval gate block person asks a person of team payments-leads
+// (gateApprovers).
 func demoGateBlocks() []block.Block {
 	doc := "type: progressive\nwaves: 3\nsizes: [\"10%\", \"50%\"]\nwait: 10m\nbudget: 20\n"
 	gate := func(name, tag, doc string) block.Block {
@@ -136,8 +136,11 @@ func demoGateBlocks() []block.Block {
 			Kind: block.KindPolicy, Name: name, Version: tag, Files: map[string][]byte{"policy.yaml": []byte(doc)},
 			Provenance: block.Provenance{Signer: "oidc:alice@example.com"}}
 	}
-	return []block.Block{gate("rollout", demoRolloutTag, doc), gate("person", demoApprovalTag, "type: approval\napprovers: [\"team:"+flagshipApprovers+"\"]\n")}
+	return []block.Block{gate("rollout", demoRolloutTag, doc), gate("person", demoApprovalTag, "type: approval\napprovers: [\"team:"+gateApprovers+"\"]\n")}
 }
+
+// gateApprovers is the team the approval gate block person asks.
+const gateApprovers = "payments-leads"
 
 // demoApprovalTag is the approval gate block's version.
 const demoApprovalTag = "person-1"

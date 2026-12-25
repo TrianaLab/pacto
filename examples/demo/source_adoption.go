@@ -95,12 +95,8 @@ func (d *demoDelivery) adoption() {
 	spec.IntentDigest = delivery.IntentDigest(spec, s.Spec)
 	plan := delivery.PlanFor(context.Background(), delivery.PlanInput{Spec: spec, Stage: s.Spec, Status: s.Status, Namespace: story.Test,
 		Class: delivery.ClassController, AdoptionObjects: p.Objects, Production: []string{story.Prod}})
-	at := stamp(now.Add(-3 * time.Minute))
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: story.Test, UID: "op-adopt-" + demoAdoptService, CreationTimestamp: at,
-		Name: s.Metadata.Name + "-adopt-" + strings.TrimPrefix(spec.IntentDigest, "sha256:")[:10]}, Spec: spec}
-	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
-	o.Status.Plan, o.Status.Times.Admitted, o.Status.Phase, o.Status.Question = &plan, at, delivery.PhaseHeld, plan.Question
-	d.ops = append(d.ops, o)
+	d.admitOnly(s, spec, plan, delivery.ObjectMeta{Namespace: story.Test, UID: "op-adopt-" + demoAdoptService,
+		Name: s.Metadata.Name + "-adopt-" + strings.TrimPrefix(spec.IntentDigest, "sha256:")[:10]}, now.Add(-3*time.Minute))
 	d.changed()
 }
 
@@ -194,7 +190,7 @@ func (d *demoDelivery) wireFor(cluster string, opts *dashboard.Options) {
 // it switches the Application's source to the bundle digest, and Argo CD
 // keeps applying.
 func (d *demoDelivery) switchSource(o *delivery.OperationObject) {
-	o.Status.Question, o.Status.Phase, o.Status.Times.Started = "", delivery.PhaseRunning, stamp(d.clock())
-	o.Status.Applied, o.Status.Times.Applied = true, o.Status.Times.Started
+	d.begin(o)
+	delivery.ApplyInPlace(o)
 	d.conclude(o, delivery.Succeeded, "")
 }

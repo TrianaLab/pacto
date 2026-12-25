@@ -69,8 +69,10 @@ func (d *demoDelivery) insertStages(from, env, to string) {
 		in.Status.Conditions = []delivery.Condition{ready}
 		in.Status.Applier = adoptedApplier(in, d.now())
 		in.Status.Level = st.Status.Level
-		in.Status.Pointer, in.Status.Verified, in.Status.Offered = st.Status.Pointer, slices.Clone(st.Status.Verified), slices.Clone(st.Status.Offered)
 		d.stages = append(d.stages, in)
+		if st.Status.Pointer != "" {
+			d.delivered(in, st.Status.Pointer, d.now())
+		}
 		st.Spec.Candidates.UpstreamStage = &delivery.StageRef{Name: in.Metadata.Name, Namespace: env}
 	}
 }
