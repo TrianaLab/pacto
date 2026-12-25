@@ -1,0 +1,202 @@
+package dashboard
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
+	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
+)
+
+// liveFactsHost serves the facts over every source a live fact reads, each
+// the dashboard's own route's: the delivery cluster (Stages, held and moving
+// operations, what the caller may ask for), the drafts store, the Audit log,
+// the block kernel (blocks, the ladder block) and its inventory of touched
+// objects. broken makes every one of them fail.
+func liveFactsHost(t *testing.T, broken bool, many int) string {
+	t.Helper()
+	f := ladderCluster()
+	f.ops = []delivery.OperationObject{operation("payments-staging", "op-1", "payments-staging", held("team-payments")),
+		operation("payments-staging", "op-2", "payments-staging", delivery.OperationStatus{Phase: delivery.PhaseRunning})}
+	// payments runs in two environments: what the caller may ask for on it reads every page of its Stages
+	prod := stage("payments-prod", "payments-prod", "payments", delivery.StageStatus{})
+	prod.Spec.Environment = "production"
+	prod.Metadata.Labels = delivery.ManagedLabels(delivery.ServiceRef{Name: "payments"}, "production")
+	f.stages = append(f.stages, prod)
+	// a Stage that declares every gate kind
+	f.stages[0].Spec.Gates = delivery.Gates{Vulnerabilities: &delivery.VulnerabilityGate{}, Waves: &delivery.WavesGate{}, ErrorBudget: &delivery.ErrorBudgetGate{},
+		Verify: delivery.VerifyGates{Checks: []delivery.GateCheck{{}}}}
+	// more drafts, blocks and touched objects than one page of each read holds: a fact reads every page
+	st := &fakeDrafts{closed: map[string]blockdraft.Closed{}}
+	for i := range many {
+		st.pending = append(st.pending, draftOn(fmt.Sprint(i), "seen"))
+	}
+	inv := pagedTouched{{Name: "edge", Relation: block.RelationObserved}}
+	for i := range many {
+		inv = append(inv, block.TouchedObject{Name: fmt.Sprintf("orders-db-%d", i), Relation: block.RelationManaged, Cluster: "c1"})
+	}
+	blocks := []block.Block{}
+	for i := range min(many, 51) {
+		blocks = append(blocks, testBlock(t, fmt.Sprintf("reg.io/acme/seen-%d", i)))
+	}
+	var touched block.Inventory = inv
+	if broken {
+		f.listErr, f.opsErr, st.err, touched = errors.New("cluster down"), errors.New("cluster down"), errors.New("drafts down"), touchedDown{}
+	}
+	o := Options{Fleet: ownedFleet(t), Auth: (&authed{state: AuthState{SignedIn: true, User: "ana", Groups: []string{"team-payments", "acme:team-payments"}}}).auth(false, true), Drafts: st, Audit: auditReader(t),
+		Blocks: block.NewKernel(block.Options{Registry: &testBlocks{blocks: blocks}, Inventory: touched})}
+	var factoryErr error
+	if broken {
+		factoryErr = errors.New("no client")
+		o.Audit = &auditlog.Reader{Paths: []string{"ghcr.io/acme/svc"}, Index: ociindex.New(auditRegistry{}, ociindex.Options{})}
+		o.Blocks = block.NewKernel(block.Options{Registry: &testBlocks{err: errors.New("registry down")}, Inventory: touched})
+	}
+	return startDeliveryWith(t, f, o, true, factoryErr)
+}
+
+// TestFactsReadEveryLiveSource: every live fact, over the reads the
+// dashboard's own routes answer, is its rows; with every source failing a
+// live fact is an error or unknown, never a figure.
+func TestFactsReadEveryLiveSource(t *testing.T) {
+	was := factsPage
+	factsPage = 1 // every read pages
+	defer func() { factsPage = was }()
+	objects := []string{"", "sha256:" + strings.Repeat("a", 64), "payments", "payments/staging", "payments/production", "staging", "staging/impact", "team:team-payments", "offering", "offering/seen",
+		"!service", "managed", "written@c1,", "sha256:d", "agent", "main/staging>production", "staging>production"}
+	for _, broken := range []bool{false, true} {
+		base := liveFactsHost(t, broken, 1)
+		known := 0
+		for _, k := range facts.Keys() {
+			if !facts.ReadsLive(k) {
+				continue
+			}
+			for _, o := range objects {
+				var a facts.Answer
+				code, _ := call(t, http.MethodGet, base+"/api/facts?rows=-1&keys="+url.QueryEscape(k)+"&object="+url.QueryEscape(o), nil)
+				if code != http.StatusOK {
+					continue
+				}
+				getJSON(t, base+"/api/facts?rows=-1&keys="+url.QueryEscape(k)+"&object="+url.QueryEscape(o), http.StatusOK, &a)
+				for _, x := range a.Facts {
+					if x.Total != len(x.Rows) {
+						t.Errorf("%s %q: total %d over %d rows", k, o, x.Total, len(x.Rows))
+					}
+					if x.Known {
+						known++
+					}
+				}
+			}
+		}
+		if !broken && known == 0 {
+			t.Error("no live fact answered over the live sources")
+		}
+	}
+	// more drafts, touched objects and blocks than one page holds: each fact reads every page
+	var a0 facts.Answer
+	getJSON(t, liveFactsHost(t, false, 3)+"/api/facts?keys=drafts.pending,touched.byRelation,settings.gated,platform.environments", http.StatusOK, &a0)
+	for _, x := range a0.Facts {
+		if x.Key == "touched.byRelation" && x.Total < 3 {
+			t.Errorf("%s over every page: %d", x.Key, x.Total)
+		}
+	}
+	// a delivery that cannot say who calls, or cannot list, and an Audit log that cannot be read: an error, never a figure
+	for _, f := range []*fakeDelivery{{callerErr: errors.New("who?")}, {caller: person("acme:team-payments"), listErr: errors.New("list down")}} {
+		b := startDeliveryWith(t, f, Options{Fleet: ownedFleet(t)}, true, nil)
+		if code, _ := call(t, http.MethodGet, b+"/api/facts?keys=delivery.stages", nil); code < 400 {
+			t.Errorf("a broken delivery answered %d", code)
+		}
+	}
+	ga := factAudit
+	factAudit = func(*Server, context.Context, *auditInput) (*auditOutput, error) {
+		return nil, errors.New("audit down")
+	}
+	b := mapServer(t, Options{Fleet: ownedFleet(t), Audit: auditReader(t)})
+	for _, k := range []string{"audit.registries", "registry.referrers&object=sha256:x"} {
+		if code, _ := call(t, http.MethodGet, b+"/api/facts?keys="+k, nil); code < 400 {
+			t.Errorf("%s over a broken Audit log answered %d", k, code)
+		}
+	}
+	factAudit = ga
+	// a referrer of a digest is counted from every page of the Audit log that names it as its subject
+	d := "sha256:" + strings.Repeat("a", 64)
+	factAudit = func(_ *Server, _ context.Context, in *auditInput) (*auditOutput, error) {
+		if in.Cursor == "" {
+			return &auditOutput{Body: auditlog.Page{Events: []auditlog.Event{{Subject: d, Kind: "signature", Digest: "sha256:e"}, {Subject: "other"}}, Next: "2"}}, nil
+		}
+		return &auditOutput{Body: auditlog.Page{Events: []auditlog.Event{{Subject: d, Kind: "sbom", Digest: "sha256:f"}}}}, nil
+	}
+	var ra facts.Answer
+	getJSON(t, b+"/api/facts?keys=registry.referrers&object="+d, http.StatusOK, &ra)
+	factAudit = ga
+	if len(ra.Facts) != 1 || ra.Facts[0].Total != 2 {
+		t.Errorf("referrers over two pages = %+v", ra.Facts)
+	}
+	// what the caller may ask for on a service reads every page of its Stages
+	ge := factEnvironments
+	factEnvironments = func(_ *Server, _ context.Context, in *environmentsInput) (*environmentsOutput, error) {
+		out := &environmentsOutput{}
+		out.Body.Environments = []EnvironmentRow{{Service: "payments", Environment: []string{"staging", "production"}[min(in.Offset, 1)], Offers: []delivery.Offer{{Action: "promote", Available: true}}}}
+		if in.Offset == 0 {
+			out.Body.Page.NextOffset = new(1)
+		}
+		return out, nil
+	}
+	var pa facts.Answer
+	getJSON(t, liveFactsHost(t, false, 1)+"/api/facts?keys=person.actions&object=payments/production", http.StatusOK, &pa)
+	factEnvironments = ge
+	if len(pa.Facts) != 1 || pa.Facts[0].Total != 1 {
+		t.Errorf("actions on the second page = %+v", pa.Facts)
+	}
+	// every summary fact when none is named
+	expectStatus(t, liveFactsHost(t, false, 1)+"/api/facts", http.StatusOK)
+	// a team's metric reads the run records of the services in its scope (none in scope counts no record), a record
+	// read that fails fails the answer, and a scope the fleet refuses is a refusal
+	base := mapServer(t, Options{Fleet: ownedFleet(t), Stats: fixedSet(stats.RecordSet{})})
+	expectStatus(t, base+"/api/facts?keys=metric.promotions&team=team:team-payments&service=payments", http.StatusOK)
+	expectStatus(t, base+"/api/facts?keys=metric.promotions&service=nobody", http.StatusOK)
+	expectStatus(t, base+"/api/facts?keys=offering.consumers&object=Not%20A%20Slug", http.StatusUnprocessableEntity)
+	down := mapServer(t, Options{Fleet: ownedFleet(t), Stats: func(context.Context, []string) (stats.RecordSet, error) {
+		return stats.RecordSet{}, errors.New("records down")
+	}})
+	if code, _ := call(t, http.MethodGet, down+"/api/facts?keys=metric.promotions", nil); code < 400 {
+		t.Errorf("a failed record read answered %d", code)
+	}
+	// a dashboard with no delivery and no drafts store counts no decision and no draft (known, never unknown)
+	var a facts.Answer
+	getJSON(t, mapServer(t, Options{Fleet: ownedFleet(t)})+"/api/facts?keys=todo.decide,drafts.pending", http.StatusOK, &a)
+	for _, x := range a.Facts {
+		if !x.Known || x.Total != 0 {
+			t.Errorf("%s with no source: %+v", x.Key, x)
+		}
+	}
+	// a fleet that cannot be read is no answer
+	broken := mapServer(t, Options{Fleet: func(context.Context) (*fleet.Query, error) { return nil, errors.New("fleet down") }})
+	if code, _ := call(t, http.MethodGet, broken+"/api/facts?keys=services", nil); code < 400 {
+		t.Errorf("an unread fleet answered %d", code)
+	}
+}
+
+// pagedTouched answers its objects a page at a time, the cursor the offset of the next.
+type pagedTouched []block.TouchedObject
+
+func (o pagedTouched) Touched(_ context.Context, q block.ListQuery) (block.TouchedPage, error) {
+	at := 0
+	fmt.Sscan(q.Cursor, &at)
+	end := min(at+q.Limit, len(o))
+	page := block.TouchedPage{Objects: append([]block.TouchedObject{}, o[at:end]...)}
+	if end < len(o) {
+		page.Next = fmt.Sprint(end)
+	}
+	return page, nil
+}

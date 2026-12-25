@@ -10,6 +10,17 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
+// factsPage bounds every page a live fact reads below each route's own
+// largest (a test makes it 1, so every read pages).
+var factsPage = 1000
+
+// factAudit and factEnvironments are the Audit log and Stages reads a live
+// fact makes (a test pages or fails them).
+var (
+	factAudit        = (*Server).getAudit
+	factEnvironments = (*Server).deliveryEnvironments
+)
+
 // factsLive is what GET /api/facts reads beyond the snapshot, for the
 // caller: each reader runs the same function the dashboard's own route
 // answers, once per request (sync.OnceValues), so a figure and the page it
@@ -44,7 +55,7 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 	if s.opts.Audit != nil {
 		l.Referrers = func(digest string) ([]string, error) { return s.factReferrers(ctx, digest) }
 		l.Registries = func() (map[string]string, error) {
-			page, err := s.getAudit(ctx, &auditInput{Limit: 1})
+			page, err := factAudit(s, ctx, &auditInput{Limit: 1})
 			if err != nil {
 				return nil, err
 			}
@@ -68,9 +79,9 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 func (s *Server) factStages(ctx context.Context, service string) ([]facts.Stage, error) {
 	var out []facts.Stage
 	in := &environmentsInput{Service: service}
-	in.Limit = 200 // the most one page holds
+	in.Limit = min(200, factsPage) // the most one page holds
 	for {
-		page, err := s.deliveryEnvironments(ctx, in)
+		page, err := factEnvironments(s, ctx, in)
 		if err != nil {
 			return nil, err
 		}
@@ -153,7 +164,7 @@ func (s *Server) factDelivery(ctx context.Context) (deliveryFacts, error) {
 // /api/block/drafts pages them, each with whether the caller may publish it.
 func (s *Server) factDrafts(ctx context.Context) ([]facts.Draft, error) {
 	var out []facts.Draft
-	in := &blockDraftsInput{PageSize: 500}
+	in := &blockDraftsInput{PageSize: min(500, factsPage)}
 	for {
 		page, err := s.blockDrafts(ctx, s.opts.Drafts, in)
 		if err != nil {
@@ -171,11 +182,11 @@ func (s *Server) factDrafts(ctx context.Context) ([]facts.Draft, error) {
 
 // factReferrers is the artifacts the Audit log holds that refer to digest.
 func (s *Server) factReferrers(ctx context.Context, digest string) ([]string, error) {
-	in := &auditInput{Limit: 1000}
+	in := &auditInput{Limit: min(1000, factsPage)}
 	in.Match = digest
 	var rows []string
 	for {
-		page, err := s.getAudit(ctx, in)
+		page, err := factAudit(s, ctx, in)
 		if err != nil {
 			return nil, err
 		}
@@ -195,7 +206,7 @@ func (s *Server) factReferrers(ctx context.Context, digest string) ([]string, er
 // /api/block/list pages them.
 func (s *Server) factBlocks(ctx context.Context, kind string) ([]facts.Block, error) {
 	var out []facts.Block
-	in := &blockListInput{Kind: kind, PageSize: 50}
+	in := &blockListInput{Kind: kind, PageSize: min(50, factsPage)}
 	for {
 		page, err := s.blockList(ctx, s.opts.Blocks, in)
 		if err != nil {
@@ -215,7 +226,7 @@ func (s *Server) factBlocks(ctx context.Context, kind string) ([]facts.Block, er
 // GET /api/block/list?touched=true, every page.
 func (s *Server) factTouched(ctx context.Context) ([]facts.Touched, error) {
 	var out []facts.Touched
-	in := &blockListInput{Touched: true, PageSize: 500}
+	in := &blockListInput{Touched: true, PageSize: min(500, factsPage)}
 	for {
 		page, err := s.blockList(ctx, s.opts.Blocks, in)
 		if err != nil {

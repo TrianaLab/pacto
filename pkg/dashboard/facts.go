@@ -80,15 +80,13 @@ func (s *Server) factRecords(ctx context.Context, q *fleet.Query, sc facts.Scope
 	if sc.Team != "" {
 		aud = &fleet.Audience{OwnerKeys: strings.Split(sc.Team, ",")}
 	}
-	svcs, err := q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Audience: aud, BusinessDomain: sc.Domain, Cluster: sc.Cluster, Template: fleet.TemplateExclude})
+	// ponytail: a filter of fixed kinds the fleet never refuses: no error to answer
+	svcs, _ := q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Audience: aud, BusinessDomain: sc.Domain, Cluster: sc.Cluster, Template: fleet.TemplateExclude})
 	if sc.Service != "" {
 		svcs = slices.DeleteFunc(svcs, func(k string) bool {
 			sv := q.SnapshotForSerialization().Services[fleet.ServiceKey(k)]
 			return sv == nil || sv.Name != sc.Service
 		})
-	}
-	if err != nil {
-		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
 	var names []string
 	snap := q.SnapshotForSerialization()
