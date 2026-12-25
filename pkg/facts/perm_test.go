@@ -52,4 +52,3 @@ func TestMayOf(t *testing.T) {
 		t.Errorf("an unidentified caller's permission is unknown: %+v", f)
 	}
 }
-
