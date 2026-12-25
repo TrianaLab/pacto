@@ -10593,11 +10593,6 @@ export interface components {
             byPlan: components["schemas"]["Fleet.PlanTally"];
             /** Format: int64 */
             inferred: number;
-            /**
-             * Format: int64
-             * @description Declared services no source names a repository for, so whether they have CI is unknown
-             */
-            servicesWithoutRepository: number;
         };
         "Fleet.ResourceConsumption": {
             /** Format: date-time */

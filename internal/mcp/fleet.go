@@ -1177,8 +1177,8 @@ func repositorySummary(q *fleet.Query, res *fleet.EntityList) string {
 	if f, err := facts.Compute(facts.Input{Q: q}, "todo.repositories", facts.Scope{}); err == nil {
 		out = fmt.Sprintf("no CI connected: %d of the repositories in view (fact todo.repositories), each named by a declared service as its source with no verified CI publish; %s", f.Total, out)
 	}
-	if t := res.Aggregate.Repositories; t != nil && t.ServicesWithoutRepository > 0 {
-		out += fmt.Sprintf("; %d declared services have no known repository, so whether they have CI is unknown", t.ServicesWithoutRepository)
+	if f, err := facts.Compute(facts.Input{Q: q}, "services.noRepository", facts.Scope{}); err == nil && f.Total > 0 {
+		out += fmt.Sprintf("; %d declared services have no known repository (fact services.noRepository), so whether they have CI is unknown", f.Total)
 	}
 	return out
 }

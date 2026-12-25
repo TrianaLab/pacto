@@ -154,7 +154,10 @@ var defs = map[string]Def{
 	// step, MCP's repository summary and the CLI read todo.repositories: fleet's adoption gap, one predicate)
 	"repositories.inScope": {Unit: "repository", Scopes: viewScopes, rows: count(repositoriesInScope)},
 	"todo.repositories":    {Unit: "repository", Scopes: viewScopes, rows: count(repositoriesNoCI)},
-	"clusters.fleet":       {Unit: "cluster", Scopes: nil, rows: count(clustersAll)},
+	// the declared services in scope no repository names, so whether they have CI is unknown (MCP's and the CLI's
+	// repository summary)
+	"services.noRepository": {Unit: "service", Scopes: viewScopes, rows: count(servicesNoRepository)},
+	"clusters.fleet":        {Unit: "cluster", Scopes: nil, rows: count(clustersAll)},
 	// Home's key figures over a team's Showing: what Pacto observes that matches its contract and the judged services
 	// fully described, each a percent (value) of the fleet map's tallies, the figure Metrics breaks down
 	"match":    {Unit: "percent", Scopes: []string{sTeam}, rows: percent(func(m *fleet.FleetMap) *int { return m.Match.Percent })},
@@ -556,6 +559,17 @@ func repositoriesNoCI(q *fleet.Query, s Scope) ([]string, error) {
 	scoped, err := repositoriesInScope(q, s)
 	in := set(scoped)
 	return slices.DeleteFunc(noCI, func(r string) bool { return !in[r] }), err
+}
+
+// servicesNoRepository is the declared services in scope fleet's
+// ServicesWithoutRepository names.
+func servicesNoRepository(q *fleet.Query, s Scope) ([]string, error) {
+	declared, err := servicesDeclared(q, s)
+	none := map[string]bool{}
+	for _, k := range q.ServicesWithoutRepository() {
+		none[string(k)] = true
+	}
+	return slices.DeleteFunc(declared, func(k string) bool { return !none[k] }), err
 }
 
 // clustersAll is every cluster the snapshot knows, by name.
