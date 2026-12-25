@@ -591,4 +591,3 @@ export async function backedServices(max = 10): Promise<string[]> {
   const users = await Promise.all((l?.entities ?? []).map((o) => usersOf(o.key).catch(() => undefined)));
   return [...new Set(users.flatMap((u) => (u ?? []).map((x) => x.n)))].slice(0, max);
 }
-

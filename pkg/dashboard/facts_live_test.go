@@ -256,7 +256,7 @@ func TestFactsReadTheStepAndHistoryReads(t *testing.T) {
 	// a step evaluation's gates and the environments read's ladders, each read through the route's own answer
 	factStepsRead = func(*Server, context.Context, *stepsInput) (*stepsOutput, error) {
 		out := &stepsOutput{}
-		out.Body.Steps = []StepEvaluation{{Namespace: "ns", Stage: "st", Environment: "staging", Gates: []StepGateResult{{Type: "check", Result: StepPass, Platform: true, In: true}, {Type: "verify", Result: StepPass, After: true}}}}
+		out.Body.Steps = []StepEvaluation{{Service: "payments", Namespace: "ns", Stage: "st", Environment: "staging", Gates: []StepGateResult{{Type: "check", Result: StepPass, Platform: true, In: true}, {Type: "verify", Result: StepPass, After: true}}}}
 		return out, nil
 	}
 	factEnvironments = func(*Server, context.Context, *environmentsInput) (*environmentsOutput, error) {
