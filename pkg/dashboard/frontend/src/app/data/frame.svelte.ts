@@ -132,4 +132,3 @@ export async function loadFrame() {
   auth.caller = null;
   if (caps?.delivery === true) void api.deliveryCaller().then((c) => { auth.caller = c; }, () => {});
 }
-

@@ -3,7 +3,7 @@
   import { heldFigure, fact, factSaid, factN, factMore } from '../../data/facts.registry.ts';
   import { W } from '../../kit/words.ts';
   import Calm from '../../kit/Calm.svelte';
-  
+
   import Fold from '../../kit/Fold.svelte';
   import { keptFold } from '../../kit/keep.ts';
   // ovFolds(): everything the list pages showed, one click away and closed by default: who needs someone

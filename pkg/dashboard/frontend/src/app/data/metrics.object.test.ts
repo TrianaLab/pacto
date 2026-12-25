@@ -122,4 +122,3 @@ describe('a data box counts its own backups', () => {
     expect(chipsOf({ service: 'orders' }, '30')).toEqual(['last 30 days', 'orders', 'every environment']);
   });
 });
-

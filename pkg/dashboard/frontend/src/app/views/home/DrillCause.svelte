@@ -2,7 +2,7 @@
   import Act from '../../kit/Act.svelte';
   import { figAttrs } from '../../data/figures.ts';
   import { fact, factSaid, factMore } from '../../data/facts.registry.ts';
-  
+
   import { human, identity } from '../../kit/human.ts';
   // The cause of one finding, open on arrival (#600 M15o): what is wrong in words, the evidence, the next step with the
   // command and the action that fixes it, the Agent prompt and the services it affects. The code is secondary text.

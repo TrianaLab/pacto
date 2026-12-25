@@ -172,4 +172,3 @@ describe('a gate nothing runs', () => {
     expect(gatesSaid([nr, { ...nr, gate: 'impact' }])).toBe('2 checks: 2 have not run yet');
   });
 });
-
