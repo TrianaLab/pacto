@@ -42,7 +42,7 @@ function impact(over: Partial<ProductImpact> = {}): ProductImpact {
     changes: { total: 2, count: 2, truncated: false, breaking: 1, potential: 0, nonBreaking: 1, items: [{ path: 'interfaces.api.PUT /orders/{id}/cancel', type: 'removed', classification: 'BREAKING' }, { path: 'configuration.retryBudget', type: 'added', classification: 'NON_BREAKING' }] },
     consumers: {
       items: [consumer('checkout', 'incompatible', 'contractual'), consumer('ledger', 'unknown', 'inferred', { unseen: true }), consumer('reports', 'compatible', 'declared')],
-      highlights: [], total: 3, matching: 3, count: 3, limit: 50, offset: 0, truncated: false, refused: 0, direct: 3, beyondRanking: 0, noOwner: 0, owners: 3,
+      highlights: [], total: 3, matching: 3, count: 3, limit: 50, offset: 0, truncated: false, refused: 0, direct: 3, directIncompatible: 1, beyondRanking: 0, noOwner: 0, owners: 3,
       byVerdict: [], byConfidence: [], byOwner: [], byOutcome: [{ key: 'incompatible', count: 1 }, { key: 'unknown', count: 1 }, { key: 'compatible', count: 1 }, { key: 'unclassified', count: 0 }], unseen: 1,
     },
     ...over,
@@ -116,7 +116,7 @@ describe('a service\'s Changes', () => {
   it('flow audit B1: the callers sentence reads the server\'s direct consumers by outcome, never one page of them', () => {
     // TODO PR #680: ProductImpact.consumers.directByOutcome[] comes from the server; this answer lists 3 and counts 19 of 58
     const base = impact();
-    const body = draw(ViewChanges, { ...props, imp: { ...base, consumers: { ...base.consumers, direct: 58, total: 58, directByOutcome: [{ key: 'incompatible', count: 19 }, { key: 'unknown', count: 39 }] } } });
+    const body = draw(ViewChanges, { ...props, imp: { ...base, consumers: { ...base.consumers, direct: 58, total: 58, directIncompatible: 19, directByOutcome: [{ key: 'incompatible', count: 19 }, { key: 'unknown', count: 39 }] } } });
     expect(body.querySelector('.gate b')!.textContent).toContain('19 of 58 callers are incompatible');
   });
 
@@ -322,13 +322,17 @@ const hist = (over: Partial<HistoryWindow> = {}): HistoryWindow => ({
 }) as HistoryWindow;
 
 describe('the history section', () => {
-  it('groups the window\'s revisions by major and minor and folds a run of compatible patches', () => {
+  it('groups the window\'s revisions by major and minor and folds a run of compatible patches', async () => {
     history.replaceState(null, '', '#/services/billing/contract?gx=1.0,2.0');
+    // a group's breaking count is served (pkg/facts history.groupBreaking over every revision of the group)
+    const { serveFacts, settle } = await import('../../data/facts.testkit.ts');
+    serveFacts({ 'history.groupBreaking|||||billing@2.0': { total: 1, known: true, rows: ['2.0.0'], unit: 'breaking change' } });
     const body = draw(HistorySection, { name: 'billing', read: { full: hist(), win: hist(), a: 0, b: 1 }, curVer: '2.0.1' });
+    await settle();
     expect([...body.querySelectorAll('.vgt')].map((e) => e.textContent)).toEqual(['3.x › 3.0', '2.x › 2.0', '1.x › 1.0']);
     expect(body.querySelector('.vfold b')!.textContent).toBe('3 compatible patches');
     expect(body.querySelector('.vs2.on .vstep2')!.getAttribute('href')).toBe('#/services/billing/v/2.0.1');
-    expect(body.querySelector('.vg.open .pill.e')!.textContent).toBe('✕ 1');
+    expect(body.querySelector('.vg.open .pill.e')!.textContent?.replace(/\s+/g, ' ')).toBe('✕ 1');
     expect(body.querySelector('h2')!.textContent).toBe('How has this contract changed over time?');
   });
 

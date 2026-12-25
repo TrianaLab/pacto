@@ -443,7 +443,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(goalOf(new URLSearchParams('goal=nope'))).toBeUndefined();
   });
 
-  it('draws each route with the arrives-with block naming its story, and API strings as text', () => {
+  it('draws each route with the arrives-with block naming its story, and API strings as text', async () => {
     const draw = (hash: string, data: object = {}) => { const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at(hash), ...data } }); flushSync(); const h = document.body.innerHTML; unmount(app); document.body.innerHTML = ''; return h; };
     expect(draw('#/settings/safety')).toContain('which gates judge vulnerabilities is unknown');
     expect(draw('#/settings/safety', { gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'r' }] })).toContain('Into prod');
@@ -452,11 +452,16 @@ describe('the arrives-with routes (M10)', () => {
     const adv = { query: 'CVE-1', asOf: '2026-12-01T00:00:00Z', completeness: 'complete', total: 2, summary: { affected: 1, notAffected: 1, underInvestigation: 0, unknown: 0, notFound: 0, services: 1, owners: 1, consumers: 0 }, items: [
       { service: '<b>r</b>', serviceKey: 'service:r', revision: { key: 'r@1', version: '1.0.0' }, status: 'affected', severity: 'critical', fixedIn: '1.9.4', packages: [{ name: 'jsonkit', version: '1.9.1' }], runsIn: [{ target: 't', environment: 'prod' }], runsInTotal: 1, owner: 'pay', consumers: { items: [], total: 0 } },
       { service: 'l', serviceKey: 'service:l', revision: { key: 'l@1', version: '2.0.0' }, status: 'notAffected', packages: [{ name: 'jsonkit', version: '1.9.1' }], runsIn: [], runsInTotal: 0, consumers: { items: [], total: 0 } }] };
-    const v = draw('#/vulnerabilities/CVE-1', { adv, gates: [{ into: 'prod', min: 'critical', age: '168h', rule: '' }] });
+    // the advisory's counts are served (pkg/facts cve.*): the page draws what the facts answer, once they land
+    const served: Record<string, [number, string]> = { 'cve.affected': [1, 'service'], 'cve.production': [1, 'service'], 'cve.vex': [1, 'service'], 'cve.owners': [1, 'owner'], 'cve.running': [1, 'service'] };
+    api.facts.mockImplementation(async (q: { keys?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => ({ key, total: served[key]?.[0] ?? 0, known: true, rows: [], unit: served[key]?.[1] ?? 'service', scope: {}, asOf: '' })) }));
+    const app0 = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/vulnerabilities/CVE-1'), adv, gates: [{ into: 'prod', min: 'critical', age: '168h', rule: '' }] } });
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    flushSync(); const v = document.body.innerHTML, vt = document.body.textContent ?? ''; unmount(app0); document.body.innerHTML = '';
     expect(v).toContain('1 service affected, 1 in production; 1 not affected (VEX)');
     expect(v).toContain('VulnerabilityBlocksPromotion');
     expect(v).toContain('Plan the upgrade');
-    expect(v).toContain('Notify 1 owner');
+    expect(vt).toContain('Notify 1 owner');
     expect(v).toContain('&lt;b&gt;r&lt;/b&gt;');
     expect(v).not.toContain('data-arrives');
     const repo = draw('#/repositories/github.com/o/r', { repo: { entity: { kind: 'repository', key: 'github.com/o/r', label: 'github.com/o/r' }, meta, repository: { facts: { caller: 'old', callerReason: '<b>x</b>', provenance: 'attested', plan: { state: 'blocked' }, services: [], servicesTotal: 1 }, services: [{ kind: 'service', key: 's', label: 'pay', status: 'NonCompliant' }], servicesTotal: 1, owners: [{ key: 'o', label: 'payments' }], publishes: [], publishesTotal: 0, runs: [], badges: [] } } });

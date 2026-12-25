@@ -413,7 +413,7 @@ const DATA = ['relational', 'keyValue', 'object', 'queue', 'volume', 'block'];
 // arrives: the version it first arrives in, set where that version does not run yet; asked: the restores asked for and not
 // done yet in any environment (cold test 13 M4)
 // noBackupIn: the environments where it keeps no backup (keepsNoBackup), the one record its warnings read (cold test 14 C5)
-export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'warn' | 'err' | 'wait'; noBackupIn?: string[]; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string; kind?: string; envs?: { env: string; status: string; tone: Store['tone']; arrives?: string; added?: string; run?: BoxRun }[]; asked?: number; askedIn?: string[] };
+export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'warn' | 'err' | 'wait'; noBackupIn?: string[]; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string; kind?: string; envs?: { env: string; status: string; tone: Store['tone']; arrives?: string; added?: string; run?: BoxRun }[] };
 // the word a data offering's family reads as
 const KIND_WORD: Record<string, string> = { relational: 'database', keyValue: 'cache', object: 'bucket', queue: 'queue', volume: 'volume', block: 'volume' };
 export const kindWord = (family: string) => KIND_WORD[family] ?? 'data store';
@@ -458,8 +458,7 @@ export async function storesOf(service: string): Promise<Store[] | null> {
     });
     const worst = byEnv.length ? byEnv.reduce<Store['tone']>((w, e) => (TONE_RANK[e.tone] < TONE_RANK[w] ? e.tone : w), 'ok') : toneOf(live, bs);
     return { name: c.name, offering: c.offering, kind: kindWord(fams.get(c.offering) ?? ''), backed: per.some(showsBackups), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null,
-      attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), live, status: [live, bs.status].filter(Boolean).join(' · ') || 'no report yet', tone: worst, envs: byEnv,
-      asked: per.flatMap((x) => x?.pending ?? []).filter((x) => x.type !== 'backup').length, askedIn: envs.filter((_, i) => (per[i]?.pending ?? []).some((x) => x.type !== 'backup')), noBackupIn: envs.filter((_, i) => keepsNoBackup(per[i])) };
+      attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), live, status: [live, bs.status].filter(Boolean).join(' · ') || 'no report yet', tone: worst, envs: byEnv, noBackupIn: envs.filter((_, i) => keepsNoBackup(per[i])) };
   }));
 }
 // The backup status of a box across the environments it runs in (cold test 12 C8): the newest backup any of them took
@@ -593,12 +592,3 @@ export async function backedServices(max = 10): Promise<string[]> {
   return [...new Set(users.flatMap((u) => (u ?? []).map((x) => x.n)))].slice(0, max);
 }
 
-// runTally (R6-11, RC51): a data box's backup runs as every surface counts them: the backups kept (the runs that succeeded)
-// and the failures since the newest success, the newest first, so a later success supersedes the failure notes before it
-// (a failed run, then a successful backup, reads no failure). Runs are listed newest first.
-export function runTally(runs: readonly { status?: string; reason?: string; at?: string; taken?: string }[] | null | undefined): { kept: number; failed: number; lastFailed: { reason?: string } | null } {
-  const rs = runs ?? [];
-  const ok = rs.findIndex(runOk);
-  const since = (ok < 0 ? rs : rs.slice(0, ok)).filter((r) => r.status === 'failed');
-  return { kept: rs.filter(runOk).length, failed: since.length, lastFailed: since[0] ?? null };
-}

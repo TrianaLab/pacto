@@ -371,7 +371,7 @@ describe('Home', () => {
     try {
       const ents = vi.spyOn(api, 'fleetEntities');
       // R11 item 18: the gap is the served todo.repositories for the team, never a raw noCi entity read
-      const facts = vi.spyOn(api, 'facts').mockImplementation(async (q: { keys: string }) => ({ facts: q.keys.split(',').map((key) => ({ key, total: key === 'todo.repositories' ? 1 : 0, known: true, rows: key === 'todo.repositories' ? ['github.com/o/b'] : [], unit: 'repository', scope: {}, asOf: '' })) }) as never);
+      const facts = vi.spyOn(api, 'facts').mockImplementation(async (q: { keys?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => ({ key, total: key === 'todo.repositories' ? 1 : 0, known: true, rows: key === 'todo.repositories' ? ['github.com/o/b'] : [], unit: 'repository', scope: {}, asOf: '' })) }) as never);
       const i = await readInput({ scope: 'teams', teams: 'team:payments' }, 'the payments team');
       expect(facts).toHaveBeenCalledWith(expect.objectContaining({ keys: expect.stringContaining('todo.repositories'), team: 'team:payments' }));
       expect(ents).not.toHaveBeenCalledWith(expect.objectContaining({ noCi: true }));

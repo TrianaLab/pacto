@@ -1,6 +1,5 @@
 <script lang="ts">
   import { fact, factSaid } from '../../data/facts.registry.ts';
-  import { rungFigs } from '../../data/delivery.ts';
   // envDots(): an environment's targets as dots grouped by the org's label; more than 4 groups fold into
   // "+n groups". A change rolling out marks the targets that have it.
   import { envSummary, targetGroups } from './delivery.ts';

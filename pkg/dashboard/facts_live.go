@@ -40,12 +40,30 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 			l.Mine = append(l.Mine, t.OwnerKey)
 		}
 	}
+	// one data box's backups view, read by the route its page reads (GET /api/fleet/backups)
+	l.Box = func(service, configuration, environment string) (*fleet.BackupsView, error) {
+		return s.fleetBackups(ctx, q, &fleetBackupsInput{Service: service, Configuration: configuration, Environment: environment})
+	}
 	if s.opts.Delivery != nil {
 		read := sync.OnceValues(func() (deliveryFacts, error) { return s.factDelivery(ctx) })
 		l.Stages = func() ([]facts.Stage, error) { d, err := read(); return d.stages, err }
 		l.Decisions = func() ([]facts.Decision, error) { d, err := read(); return d.decisions, err }
 		l.Moving = func() ([]facts.Decision, error) { d, err := read(); return d.moving, err }
 		l.Offers = func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) }
+		// one Stage's changes, read by the route the Stage page reads (GET /api/delivery/history)
+		l.History = func(namespace, stage, cluster string) ([]facts.Change, error) {
+			out, err := s.deliveryHistory(ctx, &historyInput{Namespace: namespace, Stage: stage, Cluster: cluster})
+			if err != nil {
+				return nil, err
+			}
+			var cs []facts.Change
+			for _, h := range out.Body.Histories {
+				for _, e := range h.Entries {
+					cs = append(cs, facts.Change{Operation: e.Operation, Type: e.Type, Refused: historyRefused(e)})
+				}
+			}
+			return cs, nil
+		}
 		// the backup runs each data page's Backups section lists, read as the caller (backupsFor): metric.backups
 		// counts them as GET /api/stats does
 		l.Backups = func(services []string, configuration string, have []stats.Entry) ([]stats.Entry, error) {

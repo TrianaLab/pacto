@@ -50,7 +50,7 @@ describe('R10-07: drafts keyed to object and source (RC46)', () => {
     store.save('wizard', 'offer', { goal: 'offer', name: 'b' }, { base: { rev: '' }, source: 'run:b' });
     const rows = localAt({ build: true }, 'alice').filter((x) => x.kind === 'wizard');
     expect(new Set(rows.map((r) => r.key)).size, 'each row keyed by object, source and base').toBe(2);
-    const older = rows.find((r) => store.byKey(r.key)?.source === 'run:a')!;
+    const older = rows.find((r) => store.recordOf(r.key)?.source === 'run:a')!;
     removeDraft(older.key);
     expect(store.all().filter((r) => r.kind === 'wizard').map((r) => r.source)).toEqual(['run:b']);
   });

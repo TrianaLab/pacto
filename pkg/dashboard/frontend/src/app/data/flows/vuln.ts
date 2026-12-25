@@ -3,6 +3,7 @@
 // counts a VEX "not affected" service as affected, and every Unknown figure is the answer's one count of revisions with no
 // SBOM or no fresh scan (summary.unknown), never the 3 a group shows or the rows of one page. A revision's state word,
 // tone and group are read here (vState), never inferred in the view.
+import type { Fact } from '../fact.svelte.ts';
 import { perService, isProd, reasonWords, whereOf, revOf, vexOf, type AffectedItem } from '../api/vulns.ts';
 import type { ProductAffected } from '../../../lib/api.ts';
 
@@ -67,10 +68,12 @@ export function vulnHeading(f: VulnFacts): string {
 
 // the counts bar under the figure: each segment's count (n) and drawn width (w: Unknown at most 3 wide), over max
 export type Seg = { n: number; w: number; cls: string; t: string };
-export function vulnBar(c: { prod: number | null; run: number; none: number; vex: number; unk: number } | null): { segs: Seg[]; max: number } {
+// c: the advisory's served counts (pkg/facts cve.*); the widths only lay them out
+export function vulnBar(c: Record<'prod' | 'elsewhere' | 'none' | 'vex' | 'unk', Fact | null> | null): { segs: Seg[]; max: number } {
   if (!c) return { segs: [], max: 1 };
-  const seg = (n: number, cls: string, t: string, w = n): Seg => ({ n, w, cls, t });
-  const segs = [seg(c.prod ?? 0, 'vl-prod', 'in production'), seg(c.run - (c.prod ?? 0), 'vl-stg', c.prod == null ? 'running, environment unknown' : 'running elsewhere'), seg(c.none, 'vl-none', 'not running'), seg(c.vex, 'vl-vex', 'not affected (VEX)'), seg(c.unk, 'vl-unk', 'Unknown', Math.min(c.unk, 3))];
+  const n = (f: Fact | null) => (f?.known ? f.total : 0);
+  const seg = (k: number, cls: string, t: string, w = k): Seg => ({ n: k, w, cls, t });
+  const segs = [seg(n(c.prod), 'vl-prod', 'in production'), seg(n(c.elsewhere), 'vl-stg', c.prod?.known === false ? 'running, environment unknown' : 'running elsewhere'), seg(n(c.none), 'vl-none', 'not running'), seg(n(c.vex), 'vl-vex', 'not affected (VEX)'), seg(n(c.unk), 'vl-unk', 'Unknown', Math.min(n(c.unk), 3))];
   return { segs, max: Math.max(1, segs.reduce((a, x) => a + x.w, 0)) };
 }
 

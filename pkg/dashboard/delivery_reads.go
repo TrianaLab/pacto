@@ -1475,9 +1475,11 @@ type HistoryCounts struct {
 // outcome (historyBucket in the dashboard's delivery data), so the buckets add
 // up to every change.
 func (c *HistoryCounts) count(e delivery.HistoryEntry) {
-	switch e.Outcome {
-	case delivery.Failed, delivery.Rejected, delivery.Errored:
+	if historyRefused(e) {
 		c.Refused++
+		return
+	}
+	switch e.Outcome {
 	case delivery.Succeeded:
 		if e.Verification == delivery.Verified {
 			c.Verified++
@@ -1489,6 +1491,12 @@ func (c *HistoryCounts) count(e delivery.HistoryEntry) {
 	default:
 		c.Ended++
 	}
+}
+
+// historyRefused reports whether a change was refused (failed, rejected or
+// errored): the History page's refused bucket and the Stage's stage.promotionsRefused.
+func historyRefused(e delivery.HistoryEntry) bool {
+	return e.Outcome == delivery.Failed || e.Outcome == delivery.Rejected || e.Outcome == delivery.Errored
 }
 
 // Labels say in words what the identifiers in an answer stand for.

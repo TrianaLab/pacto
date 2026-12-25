@@ -53,13 +53,13 @@ export async function draftsAsked(kind: string, name = ''): Promise<AskedDraft[]
 // ── removing a draft (RC46) ── the one way a draft is thrown away: it goes at once with a 10 s Undo (the one undo window
 // every removal offers, kit/acting.ts), and a proposal it produced that still waits is named, never left waiting unsaid.
 // Answers what the toast said, so a caller shows nothing of its own.
-import { byKey, clearKey, restore as restoreDraft, DRAFT_KINDS } from './draftStore.ts';
+import { recordOf, clearKey, restore as restoreDraft, DRAFT_KINDS } from './draftStore.ts';
 import { toastAct } from '../kit/acting.ts';
 // key: the one record's identity (object, source, base: draftStore.recId), so Discard removes exactly the draft its row
 // shows, never another source's draft of the same object
 // undone: what the caller draws again once Undo put the draft back (a builder holding it in the page, R6-10)
 export function removeDraft(key: string, label?: string, undone?: () => void): string {
-  const r = byKey(key);
+  const r = recordOf(key);
   if (!r) return '';
   const target = r.target ?? DRAFT_KINDS[r.kind]?.(r.name, r.value) ?? { kind: r.kind, name: r.name };
   const waiting = pendingOf(`${target.kind}:${target.name}`).find(waits);

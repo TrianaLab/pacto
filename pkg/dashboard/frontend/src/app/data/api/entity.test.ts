@@ -208,7 +208,10 @@ describe('the entity pages', () => {
     expect(text('.lad-line')).toBe("Follows the staging → production ladder (the Stages' upstream links)");
   });
 
-  it('service: its ladder sits near the top, each rung opens its Stage; every place it runs links to its Stage or target', () => {
+  const F = (total: number, unit: string, rows: string[] = []) => ({ total, known: true, rows, unit });
+  it('service: its ladder sits near the top, each rung opens its Stage; every place it runs links to its Stage or target', async () => {
+    // the page's counts are served (pkg/facts service.*): the environments its targets report and those that report none
+    serveFacts({ 'service.environmentsObserved': F(2, 'observed environment', ['qa', 'production']), 'service.targetsNoEnvironment': F(0, 'target reports no environment') });
     const run = { ...target, environment: 'production', running: { version: '2.1.0', match: 'exact', findings: 0 } };
     const qa = { ...target, key: `${UID}/qa/Deployment/payments-service`, label: 'production / qa / payments-service', scope: 'qa', environment: 'qa', status: 'NonCompliant', running: { version: '2.0.0', match: 'exact', findings: 1 } };
     const d = { ...svcDetail, service: { ...svcDetail.service, deployments: { total: 2, count: 2, items: [qa, run] } } };
@@ -229,6 +232,7 @@ describe('the entity pages', () => {
     const where = [...document.querySelectorAll<HTMLAnchorElement>('#s-where a.aggb:is([href^="#/targets"], [href^="#/stages"])')].map((a) => [a.textContent!.replace(/\s+/g, ' ').trim().split(' 1')[0], a.getAttribute('href')]);
     expect(where).toEqual([['Environment qa on cluster production', `#/targets/${UID}/qa/Deployment/payments-service`], ['Stage production on cluster production', '#/stages/payments-service/production']]);
     expect(document.querySelector('.plist a[href="#/stages/payments-service/production"]')).not.toBeNull();
+    await settle();
     // Environments is one section: what it runs in, then what the contract declares
     expect(text('#s-envs summary')).toContain('2 observed · declared unknown');
     expect([...document.querySelectorAll('#s-envs .chips a')].map((a) => a.getAttribute('href'))).toEqual(['#/stages/payments-service/production', `#/targets/${UID}/qa/Deployment/payments-service`]);
@@ -263,13 +267,14 @@ describe('the entity pages', () => {
     spy.mockRestore();
   });
   it('envCounts: the Environments count never reads 0 while the service runs somewhere', () => {
-    expect(envCounts(0, [{ env: 'production' }, { env: 'staging' }, { env: 'staging' }], 0)).toBe('2 observed · 0 declared');
-    expect(envCounts(3, [{ env: '' }], 1)).toBe('1 target reports no environment · 3 declared · 1 expired');
-    expect(envCounts(null, [], 0)).toBe('declared unknown');
-    for (const ts of [[{ env: 'a' }], [{ env: '' }], [{ env: '' }, { env: 'b' }]]) expect(envCounts(0, ts, 0)).not.toMatch(/^0\b/);
+    expect(envCounts(0, 2, 0, 0)).toBe('2 observed · 0 declared');
+    expect(envCounts(3, 0, 1, 1)).toBe('1 target reports no environment · 3 declared · 1 expired');
+    expect(envCounts(null, 0, 0, 0)).toBe('declared unknown');
+    for (const [o, n] of [[1, 0], [0, 1], [1, 1]]) expect(envCounts(0, o, n, 0)).not.toMatch(/^0\b/);
   });
 
-  it('target: the header word is the compliance the body reads, the cluster by its name', () => {
+  it('target: the header word is the compliance the body reads, the cluster by its name', async () => {
+    serveFacts({ 'target.findings': F(1, 'finding'), 'target.findingKinds': F(1, 'kind', ['IMAGE_DIGEST_MISMATCH']) });
     const d = { meta, entityStatus: es, entity: target, target: { kind: 'Deployment', compliance: 'NonCompliant', scope: 'prod', cluster: { id: UID, name: 'production' }, linkState: 'exact', service: { kind: 'service', key: 'payments-service', label: 'payments-service' }, revision: { kind: 'revision', key: 'r', label: 'payments-service 2.1.0', version: '2.1.0' }, findings: { items: [{ severity: 'error', code: 'PORT_NOT_DECLARED', contractPath: 'interfaces[0].port', message: 'Port 9464 is open' }] }, observedRuntime: { items: [{ key: 'replicas', value: '6' }] }, labels: { items: [] }, evidenceAt: AS_OF } };
     app = mount(ViewTarget, { target: document.body, props: { m: targetModel(d as never) } });
     flushSync();
@@ -278,6 +283,7 @@ describe('the entity pages', () => {
     expect(document.querySelector('.ph [data-ent="svc:payments-service"] .g-err')).not.toBeNull();
     expect(document.querySelector('.ph .code-btn')).toBeNull();
     expect(text('#t-rt summary .more')).toContain('Deployment · 6 replicas · as of');
+    await settle();
     expect(text('#t-find summary .more'), 'the summary counts in words; the codes are in the rows').toBe('1 finding of 1 kind');
     expect(text('.ph .asof')).toContain('Deployment in production/prod');
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
@@ -341,28 +347,32 @@ describe('the entity pages', () => {
     location.hash = ''; nav.hash = '';
   });
 
-  it('contract: accepted ranges and breaks count the signed records read; unread breaks say unknown, never 0', () => {
+  it('contract: accepted ranges and breaks count the signed records read; unread breaks say unknown, never 0', async () => {
     const base = { version: '2.1.0', current: true, valid: true, identity: { digest: 'sha256:acc9' }, interfaces: { items: [] }, dependencies: { items: [] } };
     const draw = (provenance: unknown) => {
       if (app) unmount(app);
       const m = contractModel({ meta, entityStatus: es, entity: { kind: 'revision', key: 'k', label: 'reports 2.1.0' }, revision: { ...base, provenance } } as never, 'reports', null, { ...code, files: [] });
       app = mount(ViewContract, { target: document.body, props: { m } });
       flushSync();
-      return text('#c-acc');
+      return settle().then(() => text('#c-acc'));
     };
     const acc = { ranges: [{ record: 'r', state: 'counted', signer: 'ana@acme.com', fields: ['dependencies[ledger].compatibility'] }],
       breaks: [{ record: 'b', state: 'expired', signer: 'ana@acme.com', provider: 'ghcr.io/acme/ledger', version: '3.0.0', reason: 'expiry unknown' }], hiddenBreaks: 2 };
-    const read = draw({ source: 'oci', bundle: { signature: { status: 'verified' }, referrers: { items: [] }, acceptances: acc } });
+    // the counts are served (pkg/facts contract.accepted, .acceptedBreaks: unknown when no source read the records)
+    serveFacts({ 'contract.accepted': F(1, 'range'), 'contract.acceptedBreaks': F(1, 'break') });
+    const read = await draw({ source: 'oci', bundle: { signature: { status: 'verified' }, referrers: { items: [] }, acceptances: acc } });
     expect(read).toContain('1 range · 1 break');
     expect(read).toContain('Accepted breaks');
     expect(read).toContain('ledger 3.0.0');
     expect(read).toContain('2 more accepted breaks are hidden');
-    const unread = draw({ source: 'oci', bundle: { signature: { status: 'verified' }, referrers: { items: [] } } });
+    serveFacts({ 'contract.accepted': F(0, 'range'), 'contract.acceptedBreaks': { total: 0, known: false, rows: [], unit: 'break' } });
+    const unread = await draw({ source: 'oci', bundle: { signature: { status: 'verified' }, referrers: { items: [] } } });
     expect(unread).toContain('0 ranges · breaks unknown');
     expect(unread).not.toContain('Accepted breaks');
   });
 
-  it('contract: the values matrix shows which file sets a key, never a secret\'s value; the Source fold is the server\'s document', () => {
+  it('contract: the values matrix shows which file sets a key, never a secret\'s value; the Source fold is the server\'s document', async () => {
+    serveFacts({ 'contract.fields': F(0, 'field'), 'contract.fieldsDeclared': F(0, 'field'), 'contract.fieldsAccepted': F(0, 'field'), 'contract.fieldsAttested': F(0, 'field'), 'contract.fieldsInferred': F(0, 'field') });
     const rev = { version: '2.1.0', current: true, valid: true, identity: { digest: 'sha256:acc9' }, interfaces: { items: [] }, dependencies: { items: [] },
       configurations: { items: [{ name: 'app', required: true, values: { items: [{ key: 'LOG_LEVEL', value: 'info' }, { key: 'STRIPE_SECRET_KEY', value: '${STRIPE_SECRET_KEY}' }] } }] },
       environments: { total: 1, items: [{ name: 'staging', file: 'values-staging.yaml', lifetime: 'persistent', status: 'pass', findings: { total: 0 }, sets: [{ configuration: 'app', path: 'LOG_LEVEL' }] }] },
@@ -379,6 +389,7 @@ describe('the entity pages', () => {
     // a revision read without its bundle: the signature and the referrers are unknown, never fine
     expect(text('#c-prov summary .more')).toBe('unknown · referrers unavailable · no SBOM');
     // with no provenance reported, the fields its pacto.yaml carries are declared there (it names no owner and no dependency)
+    await settle();
     expect(text('#c-fields summary .more')).toBe('0 fields · 0 declared · 0 accepted · 0 attested · 0 inferred');
   });
 
@@ -846,11 +857,13 @@ describe('teamDomain', () => {
 });
 
 describe('serviceWords (builder round 10 C18)', () => {
-  const sn = { names: ['a', 'b', 'c'], owners: { a: 'payments', b: 'team-payments', c: 'growth' }, domains: {}, more: false, total: 3 };
-  it('counts what the person\'s teams can change of the fleet, and says so', () => {
-    expect(serviceWords(sn, ['team-payments'])).toBe('2 your team can change · 3 in the fleet');
-    expect(serviceWords(sn, [])).toBe('3 services to change');
-    expect(serviceWords({ ...sn, more: true, total: 11061 }, [])).toBe('11,061 services to change');
+  // the counts are served (services.declared over the fleet and over the person's teams); this only words them
+  const F = (total: number) => ({ key: 'services.declared', total, known: true, rows: [], unit: 'service', scope: {}, asOf: '' });
+  it('says what the person\'s teams can change of the fleet', () => {
+    expect(serviceWords(F(3), F(2))).toBe('2 your team can change · 3 in the fleet');
+    expect(serviceWords(F(3), null)).toBe('3 services to change');
+    expect(serviceWords(F(11061), null)).toBe('11,061 services to change');
+    expect(serviceWords(null, null)).toBe('… services to change');
   });
 });
 

@@ -6,7 +6,7 @@
   import Calm from '../../kit/Calm.svelte';
   import Act from '../../kit/Act.svelte';
   // the Stage's operations in words, from the one Stage operation list (V13, RC11)
-  import { STAGE_OPS_SAID as STAGE_OPS, tempFigs, rungFigs } from '../../data/delivery.ts';
+  import { STAGE_OPS_SAID as STAGE_OPS } from '../../data/delivery.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
   // One environment, seen and edited in one place (#600 M15i). Path to production's stations, Delivery's map,
   // its temporary-environments chip and a service's ladder rungs all open this panel; first only picks which part opens

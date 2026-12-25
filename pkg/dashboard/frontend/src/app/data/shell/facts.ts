@@ -2,12 +2,8 @@
 // the entity pages, the map and the shared kit) shows that is not a fleet fact of data/facts.registry.ts is registered here,
 // spread into REGISTRY, so it has one key, unit and scope like every other fact: a heading draws it through figAttrs(key)
 // or <Num fact=key>, facts.figures.test.ts fails a keyless one, and facts.registry.test.ts holds the key to a surface.
-// The page selectors below compute every count a page shows once, from the rows it heads, so a view never counts.
 import type { FactDef } from '../facts.registry.ts';
 // (no value import from the registry: it imports SHELL_FACTS, so a value import back would be a load cycle)
-type Rows<T> = readonly T[] | null | undefined;
-// the rows of one service page's model a predicate keeps: that page's own figures, over the one detail read it draws
-const nWhere = <T>(rows: Rows<T>, p: (x: T) => unknown) => (rows ?? []).filter(p).length;
 
 export const SHELL_FACTS = {
   // ── a service page ──
@@ -23,22 +19,90 @@ export const SHELL_FACTS = {
   'security.advisories': { served: true, unit: 'advisory', many: 'advisories', scope: 'view', read: 'facts', what: 'open advisories in the running revisions in scope' },
   'security.carriers': { served: true, unit: 'service', scope: 'view', read: 'facts', what: 'services in scope that carry an open advisory (the Security lens draws them red)' },
   'security.exceptions': { served: true, unit: 'exception', scope: 'view', read: 'facts', what: 'security exceptions in force in scope' },
-} as const satisfies Record<string, FactDef>;
+  // ── the page figures (convergence round 2, items 14 to 17): a contract, target, service, history and advisory page's
+  // counts, each one Go function over the detail the page renders; svcFigs, tallyBy and data/ax/counts.ts are gone ──
+  'contract.acceptedBreaks': { served: true, unit: 'break', scope: 'object', read: 'facts', what: "one contract revision's accepted breaks; unknown when no source read its acceptance records" },
+  'contract.lines': { served: true, unit: 'line', scope: 'object', read: 'facts', what: "the lines of one contract revision's pacto.yaml; unknown when Pacto holds no source text" },
+  'contract.fieldsAttested': { served: true, unit: 'field', scope: 'object', read: 'facts', what: "one contract revision's attested fields" },
+  'contract.fieldsInferred': { served: true, unit: 'field', scope: 'object', read: 'facts', what: "one contract revision's inferred fields" },
+  'contract.accepted': { served: true, unit: 'range', scope: 'object', read: 'facts', what: "one contract revision's accepted (pkg/facts pagefigs.go)" },
+  'contract.checks': { served: true, unit: 'check', scope: 'object', read: 'facts', what: "one contract revision's checks (pkg/facts pagefigs.go)" },
+  'contract.configurations': { served: true, unit: 'block', scope: 'object', read: 'facts', what: "one contract revision's configurations (pkg/facts pagefigs.go)" },
+  'contract.dependencies': { served: true, unit: 'dependency', many: 'dependencies', scope: 'object', read: 'facts', what: "one contract revision's dependencies (pkg/facts pagefigs.go)" },
+  'contract.dependenciesInRange': { served: true, unit: 'dependency', many: 'dependencies', scope: 'object', read: 'facts', what: "one contract revision's dependenciesInRange (pkg/facts pagefigs.go)" },
+  'contract.dependenciesOptional': { served: true, unit: 'optional dependency', many: 'optional dependencies', scope: 'object', read: 'facts', what: "one contract revision's dependenciesOptional (pkg/facts pagefigs.go)" },
+  'contract.dependenciesOutOfRange': { served: true, unit: 'dependency', many: 'dependencies', scope: 'object', read: 'facts', what: "one contract revision's dependenciesOutOfRange (pkg/facts pagefigs.go)" },
+  'contract.dependenciesRangeUnknown': { served: true, unit: 'dependency', many: 'dependencies', scope: 'object', read: 'facts', what: "one contract revision's dependenciesRangeUnknown (pkg/facts pagefigs.go)" },
+  'contract.dependenciesUnresolved': { served: true, unit: 'unresolved dependency', many: 'unresolved dependencies', scope: 'object', read: 'facts', what: "one contract revision's dependenciesUnresolved (pkg/facts pagefigs.go)" },
+  'contract.environments': { served: true, unit: 'environment', scope: 'object', read: 'facts', what: "one contract revision's environments (pkg/facts pagefigs.go)" },
+  'contract.environmentsExpired': { served: true, unit: 'expired environment', scope: 'object', read: 'facts', what: "one contract revision's environmentsExpired (pkg/facts pagefigs.go)" },
+  'contract.environmentsPersistent': { served: true, unit: 'persistent environment', scope: 'object', read: 'facts', what: "one contract revision's environmentsPersistent (pkg/facts pagefigs.go)" },
+  'contract.environmentsTemporary': { served: true, unit: 'temporary environment', scope: 'object', read: 'facts', what: "one contract revision's environmentsTemporary (pkg/facts pagefigs.go)" },
+  'contract.errors': { served: true, unit: 'error', scope: 'object', read: 'facts', what: "one contract revision's errors (pkg/facts pagefigs.go)" },
+  'contract.fields': { served: true, unit: 'field', scope: 'object', read: 'facts', what: "one contract revision's fields (pkg/facts pagefigs.go)" },
+  'contract.fieldsAccepted': { served: true, unit: 'field', scope: 'object', read: 'facts', what: "one contract revision's fieldsAccepted (pkg/facts pagefigs.go)" },
+  'contract.fieldsDeclared': { served: true, unit: 'field', scope: 'object', read: 'facts', what: "one contract revision's fieldsDeclared (pkg/facts pagefigs.go)" },
+  'contract.findings': { served: true, unit: 'finding', scope: 'object', read: 'facts', what: "one contract revision's findings (pkg/facts pagefigs.go)" },
+  'contract.interfaces': { served: true, unit: 'interface', scope: 'object', read: 'facts', what: "one contract revision's interfaces (pkg/facts pagefigs.go)" },
+  'contract.keys': { served: true, unit: 'key', scope: 'object', read: 'facts', what: "one contract revision's keys (pkg/facts pagefigs.go)" },
+  'contract.metadata': { served: true, unit: 'key', scope: 'object', read: 'facts', what: "one contract revision's metadata (pkg/facts pagefigs.go)" },
+  'contract.needs': { served: true, unit: 'dependency', many: 'dependencies', scope: 'object', read: 'facts', what: "one contract revision's needs (pkg/facts pagefigs.go)" },
+  'contract.needsOptional': { served: true, unit: 'optional dependency', many: 'optional dependencies', scope: 'object', read: 'facts', what: "one contract revision's needsOptional (pkg/facts pagefigs.go)" },
+  'contract.operations': { served: true, unit: 'operation', scope: 'object', read: 'facts', what: "one contract revision's operations (pkg/facts pagefigs.go)" },
+  'contract.policies': { served: true, unit: 'policy', many: 'policies', scope: 'object', read: 'facts', what: "one contract revision's policies (pkg/facts pagefigs.go)" },
+  'contract.propsRequired': { served: true, unit: 'required key', scope: 'object', read: 'facts', what: "one contract revision's propsRequired (pkg/facts pagefigs.go)" },
+  'contract.propsSecret': { served: true, unit: 'key', scope: 'object', read: 'facts', what: "one contract revision's propsSecret (pkg/facts pagefigs.go)" },
+  'contract.secrets': { served: true, unit: 'secret ref', scope: 'object', read: 'facts', what: "one contract revision's secrets (pkg/facts pagefigs.go)" },
+  'contract.sections': { served: true, unit: 'section', scope: 'object', read: 'facts', what: "one contract revision's sections (pkg/facts pagefigs.go)" },
+  'contract.sectionsDeclared': { served: true, unit: 'declared section', scope: 'object', read: 'facts', what: "one contract revision's sectionsDeclared (pkg/facts pagefigs.go)" },
+  'cve.affected': { served: true, unit: 'service', scope: 'object', read: 'facts', what: "one advisory's affected (pkg/facts pagefigs.go)" },
+  'cve.idle': { served: true, unit: 'service', scope: 'object', read: 'facts', what: "one advisory's idle (pkg/facts pagefigs.go)" },
+  'cve.production': { served: true, unit: 'service', scope: 'object', read: 'facts', what: "one advisory's production (pkg/facts pagefigs.go)" },
+  'cve.running': { served: true, unit: 'service', scope: 'object', read: 'facts', what: "one advisory's running (pkg/facts pagefigs.go)" },
+  'cve.unknown': { served: true, unit: 'revision', scope: 'object', read: 'facts', what: "one advisory's unknown (pkg/facts pagefigs.go)" },
+  'cve.vex': { served: true, unit: 'service', scope: 'object', read: 'facts', what: "one advisory's vex (pkg/facts pagefigs.go)" },
+  'delivery.temporaryExpired': { served: true, unit: 'temporary environment', scope: 'fleet', read: 'facts', what: "Delivery's temporaryExpired (pkg/facts pagefigs.go)" },
+  'delivery.temporarySoon': { served: true, unit: 'temporary environment', scope: 'fleet', read: 'facts', what: "Delivery's temporarySoon (pkg/facts pagefigs.go)" },
+  'environment.attention': { served: true, unit: 'Stage', scope: 'object', read: 'facts', what: "one environment's attention (pkg/facts pagefigs.go)" },
+  'history.breaking': { served: true, unit: 'breaking change', scope: 'object', read: 'facts', what: "one service's revision history: breaking (pkg/facts pagefigs.go)" },
+  'history.groupBreaking': { served: true, unit: 'breaking change', scope: 'object', read: 'facts', what: "one service's revision history: groupBreaking (pkg/facts pagefigs.go)" },
+  'history.groupRevisions': { served: true, unit: 'revision', scope: 'object', read: 'facts', what: "one service's revision history: groupRevisions (pkg/facts pagefigs.go)" },
+  'history.groupUnknown': { served: true, unit: 'revision', scope: 'object', read: 'facts', what: "one service's revision history: groupUnknown (pkg/facts pagefigs.go)" },
+  'history.held': { served: true, unit: 'held revision', scope: 'object', read: 'facts', what: "one service's revision history: held (pkg/facts pagefigs.go)" },
+  'history.unknown': { served: true, unit: 'revision', scope: 'object', read: 'facts', what: "one service's revision history: unknown (pkg/facts pagefigs.go)" },
+  'service.environmentsObserved': { served: true, unit: 'observed environment', scope: 'object', read: 'facts', what: 'environments one service\'s targets report, each once' },
+  'service.targetsNoEnvironment': { served: true, unit: 'target reports no environment', many: 'targets report no environment', scope: 'object', read: 'facts', what: 'one service\'s targets that report no environment' },
+  'service.targetsWarning': { served: true, unit: 'target with warnings', many: 'targets with warnings', scope: 'object', read: 'facts', what: 'one service\'s targets with warnings' },
+  'cve.runningElsewhere': { served: true, unit: 'service', scope: 'object', read: 'facts', what: 'services one advisory affects running outside production' },
+  'cve.owners': { served: true, unit: 'owner', scope: 'object', read: 'facts', what: 'owners of the services one advisory affects, each once' },
+  'offering.runsIn': { served: true, unit: 'environment', scope: 'object', read: 'facts', what: 'environments one offering\'s resources run in (available or degraded)' },
+  'offering.uncertain': { served: true, unit: 'environment', scope: 'object', read: 'facts', what: 'rows that make where one offering runs partial' },
+  'offering.unplaced': { served: true, unit: 'place', scope: 'object', read: 'facts', what: 'places one offering runs that no environment names' },
+  'databox.backupsKept': { served: true, unit: 'backup', scope: 'object', read: 'facts', what: 'one data box\'s backups kept (object <service>/<configuration>[@<environment>])' },
+  'databox.failedSinceSuccess': { served: true, unit: 'run', scope: 'object', read: 'facts', what: 'one data box\'s failed runs since its newest success' },
+  'databox.asked': { served: true, unit: 'restore', scope: 'object', read: 'facts', what: 'operations other than a backup asked on one data box and not done' },
+  'databox.askedIn': { served: true, unit: 'environment', scope: 'object', read: 'facts', what: 'environments an operation asked on one data box waits in' },
+  'service.capabilities': { served: true, unit: 'capability', many: 'capabilities', scope: 'object', read: 'facts', what: "one service page's capabilities (pkg/facts pagefigs.go)" },
+  'service.dependencies': { served: true, unit: 'dependency', many: 'dependencies', scope: 'object', read: 'facts', what: "one service page's dependencies (pkg/facts pagefigs.go)" },
+  'service.environmentsExpired': { served: true, unit: 'expired environment', scope: 'object', read: 'facts', what: "one service page's environmentsExpired (pkg/facts pagefigs.go)" },
+  'service.environmentsPersistent': { served: true, unit: 'persistent environment', scope: 'object', read: 'facts', what: "one service page's environmentsPersistent (pkg/facts pagefigs.go)" },
+  'service.environmentsTemporary': { served: true, unit: 'temporary environment', scope: 'object', read: 'facts', what: "one service page's environmentsTemporary (pkg/facts pagefigs.go)" },
+  'service.limitations': { served: true, unit: 'limitation', scope: 'object', read: 'facts', what: "one service page's limitations (pkg/facts pagefigs.go)" },
+  'service.sections': { served: true, unit: 'section', scope: 'object', read: 'facts', what: "one service page's sections (pkg/facts pagefigs.go)" },
+  'service.sectionsDeclared': { served: true, unit: 'section', scope: 'object', read: 'facts', what: "one service page's sectionsDeclared (pkg/facts pagefigs.go)" },
+  'service.sources': { served: true, unit: 'source', scope: 'object', read: 'facts', what: "one service page's sources (pkg/facts pagefigs.go)" },
+  'service.targets': { served: true, unit: 'target', scope: 'object', read: 'facts', what: "one service page's targets (pkg/facts pagefigs.go)" },
+  'service.targetsNonCompliant': { served: true, unit: 'target not compliant', many: 'targets not compliant', scope: 'object', read: 'facts', what: "one service page's targetsNonCompliant (pkg/facts pagefigs.go)" },
+  'service.targetsOn': { served: true, unit: 'target', scope: 'object', read: 'facts', what: "one service page's targetsOn (pkg/facts pagefigs.go)" },
+  'service.targetsUnknown': { served: true, unit: 'target unknown', many: 'targets unknown', scope: 'object', read: 'facts', what: "one service page's targetsUnknown (pkg/facts pagefigs.go)" },
+  'stage.promotions': { served: true, unit: 'change', scope: 'object', read: 'facts', what: "one Stage's promotions, rollbacks and overrides the cluster still lists (object <service>/<environment>)" },
+  'stage.promotionsRefused': { served: true, unit: 'change', scope: 'object', read: 'facts', what: "one Stage's promotions that failed or were refused (object <service>/<environment>)" },
+  'step.waiting': { served: true, unit: 'change', scope: 'object', read: 'facts', what: "one ladder step's waiting (pkg/facts pagefigs.go)" },
+  'target.errors': { served: true, unit: 'error', scope: 'object', read: 'facts', what: "one running target's errors (pkg/facts pagefigs.go)" },
+  'target.findingKinds': { served: true, unit: 'kind', scope: 'object', read: 'facts', what: "one running target's findingKinds (pkg/facts pagefigs.go)" },
+  'target.findingsCode': { served: true, unit: 'finding', scope: 'object', read: 'facts', what: "one running target's findings of one code (object <target key>|<code>)" },
+  'target.findings': { served: true, unit: 'finding', scope: 'object', read: 'facts', what: "one running target's findings (pkg/facts pagefigs.go)" },
+  'target.limitations': { served: true, unit: 'limitation', scope: 'object', read: 'facts', what: "one running target's limitations (pkg/facts pagefigs.go)" },
+  'target.warnings': { served: true, unit: 'warning', scope: 'object', read: 'facts', what: "one running target's warnings (pkg/facts pagefigs.go)" },
 
-// svcFigs: every count a service page shows, from the model rows it heads
-export function svcFigs(m: { targets: readonly { comp: string; cluster: string }[]; completeness: readonly (readonly [string, string])[]; sources: Rows<unknown>; capabilities: Rows<unknown>; limitations: Rows<unknown>; deps: Rows<unknown>; envs?: Rows<{ lifetime?: string; expired?: boolean }> | null }) {
-  const E = m.envs ?? [];
-  return {
-    targets: (m.targets?.length ?? 0), comp: (c: string) => nWhere(m.targets, (t) => t.comp === c), onCluster: (c: string) => nWhere(m.targets, (t) => t.cluster === c),
-    sections: (m.completeness?.length ?? 0), declared: nWhere(m.completeness, ([, s]) => s === 'declared'),
-    sources: (m.sources?.length ?? 0), capabilities: (m.capabilities?.length ?? 0), limitations: (m.limitations?.length ?? 0), deps: (m.deps?.length ?? 0),
-    persistent: nWhere(E, (e) => e.lifetime === 'persistent'), temporary: nWhere(E, (e) => e.lifetime === 'temporary'), expired: nWhere(E, (e) => !!e.expired),
-  };
-}
-// tallyBy: how many rows share each key, with each first row once (a cause list grouped by finding)
-export function tallyBy<T>(rows: readonly T[], k: (x: T) => string): { it: T; i: number; n: number }[] {
-  const n = new Map<string, number>();
-  for (const x of rows) n.set(k(x), (n.get(k(x)) ?? 0) + 1);
-  const seen = new Set<string>();
-  return rows.flatMap((it, i) => (seen.has(k(it)) ? [] : (seen.add(k(it)), [{ it, i, n: n.get(k(it))! }])));
-}
+} as const satisfies Record<string, FactDef>;

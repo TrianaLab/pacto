@@ -39,13 +39,7 @@ describe('facts: every registered fact answers through one selector (conventions
   });
 });
 
-// a later backup supersedes the failure notes before it (a pure tally of the run rows the data box page reads)
-import { runTally } from './api/databox.ts';
-it('a later backup supersedes the failure notes before it', () => {
-  expect(runTally([{ status: 'succeeded' }, { status: 'failed', reason: 'the WAL archive did not answer' }])).toEqual({ kept: 1, failed: 0, lastFailed: null });
-  expect(runTally([{ status: 'failed', reason: 'b' }, { status: 'succeeded' }, { status: 'failed', reason: 'a' }])).toMatchObject({ kept: 1, failed: 1, lastFailed: { reason: 'b' } });
-  expect(runTally(null)).toEqual({ kept: 0, failed: 0, lastFailed: null });
-});
+// a later backup supersedes the failure notes before it: served (pkg/facts databox.failedSinceSuccess, TestBoxFacts)
 
 // R10 S0 (c), R11-01, RC12: the count registry (data/facts.registry.ts). A SERVED key is computed by one Go function
 // (pkg/facts, held to its properties over the demo and the scale fleet by tests/factstest through the dashboard, the

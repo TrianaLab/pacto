@@ -18,6 +18,7 @@
   import DoorArt from './DoorArt.svelte';
   import { readPending, mineOf, draftHref, draftTitle, draftOwner, isFiled } from '../../data/builder/drafts.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
+  import { ownerKey } from '../../kit/scope.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import { plural } from '../../kit/kit.ts';
@@ -52,7 +53,7 @@
   ]);
   // each door's live count: unknown when its read failed, never a guessed zero
   const counts = $derived<Record<string, string>>({
-    service: svcs ? serviceWords(svcs, actor().teams) : svcs === null ? `services ${unk}` : '',
+    service: serviceWords(fact('services.declared'), actor().teams.length ? fact('services.declared', { team: actor().teams.map(ownerKey).join(',') }) : null),
     platform: fig ? `${factSaid(fig.envs)} · ${factSaid(fig.ladders)}` : `environments ${unk}`,
     catalog: cat ? `${factSaid(FD)} declared · ${plural(cat.gpTotal, 'golden path')}${found ? ` · ${found} not offered yet` : ''}` : `offerings ${unk}`,
   });

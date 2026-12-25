@@ -3,7 +3,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import { vulnFacts, vulnHeading, vState, vulnBar } from './vuln.ts';
-import { vCount } from '../api/vulns.ts';
 import ViewVuln from '../../views/arrives/ViewVuln.svelte';
 
 const item = (service: string, status: string, env = 'prod', reason?: string) => ({ service, serviceKey: 'service:' + service, status, reason, revision: { key: `${service}@1.0.0`, version: '1.0.0' }, runsIn: env ? [{ environment: env, target: `c/${env}/Deployment/${service}`, cluster: 'c' }] : [], runsInTotal: env ? 1 : 0, owner: 'team-' + service, consumers: { items: [], total: 0 }, packages: [{ name: 'openssl', version: '3.0.1' }], severity: 'high' });
@@ -19,13 +18,12 @@ describe('vulnFacts', () => {
     const f = vulnFacts(a);
     expect(f.affected.total).toBe(items.filter((i) => i.status === 'affected').length);
     expect(f.affected.rows.some((it) => vState(it).vex)).toBe(false);
-    expect(f.affected.total).toBe(vCount(a).aff);
     expect(f.unknown.total).toBe(Math.max(unknown, items.filter((i) => i.status === 'unknown').length));
-    expect(f.unknown.total).toBe(vCount(a).unk || f.unknown.total);
     expect(vulnHeading(f)).toMatch(new RegExp(`^${f.affected.total} services? affected`));
     for (const g of f.groups.filter((x) => x.label.startsWith('Unknown'))) expect(g.items.length).toBeLessThanOrEqual(3);
-    const b = vulnBar(vCount(a));
-    expect(b.segs.find((s) => s.cls === 'vl-unk')!.n).toBe(vCount(a).unk);
+    const F = (total: number) => ({ key: '', total, known: true, rows: [], unit: 'service', scope: {}, asOf: '' });
+    const b = vulnBar({ prod: F(1), elsewhere: F(1), none: F(1), vex: F(1), unk: F(unknown) });
+    expect(b.segs.find((s) => s.cls === 'vl-unk')!.n, 'the bar lays out the served Unknown figure').toBe(unknown);
   });
   it('the page says one Affected figure and one Unknown figure', () => {
     location.hash = '#/vulnerabilities/CVE-2026-48213';

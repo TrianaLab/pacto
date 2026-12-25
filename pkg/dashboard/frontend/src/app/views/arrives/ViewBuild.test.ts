@@ -25,7 +25,7 @@ it('counts the services there are to change on Build a service', async () => {
   const { vi } = await import('vitest');
   // the platform map's environments and ladders: the served facts (pkg/facts over the published platform map)
   const { serveFacts } = await import('../../data/facts.testkit.ts');
-  serveFacts({ 'platform.environments': { total: 2, known: true, rows: ['test', 'prod'], unit: 'environment' }, ladders: { total: 1, known: true, rows: ['main'], unit: 'ladder' }, 'platform.gates': { total: 0, known: true, rows: [], unit: 'gate' } });
+  serveFacts({ 'services.declared': { total: 2, known: true, rows: ['a', 'b'], unit: 'service' }, 'platform.environments': { total: 2, known: true, rows: ['test', 'prod'], unit: 'environment' }, ladders: { total: 1, known: true, rows: ['main'], unit: 'ladder' }, 'platform.gates': { total: 0, known: true, rows: [], unit: 'gate' } });
   const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ label: 'a' }, { label: 'b' }, { label: 'a' }], total: 3 } as never);
   location.hash = '#/build';
   const r = parse('#/build');
@@ -45,11 +45,14 @@ it('states the fleet\'s total services when the read stopped before the end', as
   const { api } = await import('../../../lib/api.ts');
   const { vi } = await import('vitest');
   const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ label: 'a' }, { label: 'b' }], total: 11061 } as never);
+  // the fleet's services are the served services.declared (pkg/facts), every one, never the read's page
+  const { serveFacts } = await import('../../data/facts.testkit.ts');
+  serveFacts({ 'services.declared': { total: 11061, known: true, rows: ['a', 'b'], unit: 'service' } });
   location.hash = '#/build';
   const r = parse('#/build');
   if (r.kind !== 'area') throw new Error('no area');
   app = mount(ViewBuild, { target: document.body, props: { route: r.route as Route, map: { doc: { x: 1 }, rungs: [], ladders: [] } as never } });
-  flushSync(); await tick(); await new Promise((f) => setTimeout(f, 0)); flushSync();
+  for (let i = 0; i < 4; i++) { await tick(); await new Promise((f) => setTimeout(f, 0)); flushSync(); }
   expect(document.querySelector('[data-bk-count="service"]')?.textContent).toBe('11,061 services to change');
   spy.mockRestore();
 });

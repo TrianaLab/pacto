@@ -2,7 +2,6 @@
   import FactFig from '../../kit/FactFig.svelte';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { figAttrs } from '../../data/figures.ts';
-  import { rungFigs } from '../../data/delivery.ts';
   // lgNode(): one environment of the layered graph. Each upstream step arrives as a port with its gates and
   // the changes moving along it or parked at it; inside, the targets as dots and the changes verifying there.
   import StepGates from './StepGates.svelte';
@@ -19,8 +18,8 @@
   const cur = $derived(q().get('focus') === 'env:' + r.id);
   const on = $derived(!lad || lad.path.includes(r.id));
   const inN = $derived(X.toks.filter((t) => t.k === k && t.at === 'n'));
-  const rf = $derived(rungFigs(r));
-  const attn = $derived(rf.attention);
+  // the Stages to look at in this environment, served (pkg/facts environment.attention)
+  const attn = $derived(fact('environment.attention', { object: r.name }));
   const nm = (id: string) => X.rungs.find((x) => x.id === id)?.name || id;
   const ports = $derived(r.ups.map((u) => {
     const onE = !lad || lad.path.some((x, i) => i && lad.path[i - 1] === u && x === r.id);
@@ -29,4 +28,4 @@
   }));
 </script>
 
-<section class="lm-n{r.source === 'inferred' ? ' inf' : ''}{on ? '' : ' dim'}" data-env={r.id} aria-labelledby="lmn-{r.id}">{#each ports as p (p.u)}<div class="lm-port{p.onE ? '' : ' dim'}" data-edge="{p.u}>{r.id}" role="group" aria-label="{nm(p.u)} promotes to {r.name}"><span class="lm-pf"><span class="lm-auto" aria-hidden="true"><Gico k="auto" /></span>from {nm(p.u)}</span><span class="lm-gs"><StepGates gs={p.gates} {r} from={p.u} onopen={ongate} /></span>{#if p.mv.length}<span class="lm-lane">{#each p.mv as t (t.id)}<TokChip {t} {ladder} onopen={ontok} />{/each}</span>{/if}{#if p.park.length}<div class="lm-park">{#each p.park as t (t.id)}<TokChip {t} {ladder} onopen={ontok} />{/each}</div>{/if}</div>{/each}<h3 class="lm-nh"><button type="button" class="lm-nb" id="lmn-{r.id}" data-envd={r.id} title={r.name} aria-current={cur ? 'true' : undefined} onclick={() => onenv(r.id, false)}>{r.name}</button><span class="lm-nc" {...figAttrs('delivery.targets', r.id)}><FactFig f={fact('delivery.targets', { object: r.id })} /></span></h3><EnvDots {r} toks={inN} />{#if inN.length}<div class="lm-tks">{#each inN as t (t.id)}<TokChip {t} {ladder} onopen={ontok} />{/each}</div>{/if}<p class="lm-nf">{#if attn}<span><span class="g g-warn" aria-hidden="true">▲</span>{attn} off</span>{/if}<button type="button" class="linkb" data-envd={r.id} data-why="1" aria-current={cur ? 'true' : undefined} onclick={() => onenv(r.id, true)}>Why {r.name}?</button></p></section>
+<section class="lm-n{r.source === 'inferred' ? ' inf' : ''}{on ? '' : ' dim'}" data-env={r.id} aria-labelledby="lmn-{r.id}">{#each ports as p (p.u)}<div class="lm-port{p.onE ? '' : ' dim'}" data-edge="{p.u}>{r.id}" role="group" aria-label="{nm(p.u)} promotes to {r.name}"><span class="lm-pf"><span class="lm-auto" aria-hidden="true"><Gico k="auto" /></span>from {nm(p.u)}</span><span class="lm-gs"><StepGates gs={p.gates} {r} from={p.u} onopen={ongate} /></span>{#if p.mv.length}<span class="lm-lane">{#each p.mv as t (t.id)}<TokChip {t} {ladder} onopen={ontok} />{/each}</span>{/if}{#if p.park.length}<div class="lm-park">{#each p.park as t (t.id)}<TokChip {t} {ladder} onopen={ontok} />{/each}</div>{/if}</div>{/each}<h3 class="lm-nh"><button type="button" class="lm-nb" id="lmn-{r.id}" data-envd={r.id} title={r.name} aria-current={cur ? 'true' : undefined} onclick={() => onenv(r.id, false)}>{r.name}</button><span class="lm-nc" {...figAttrs('delivery.targets', r.id)}><FactFig f={fact('delivery.targets', { object: r.id })} /></span></h3><EnvDots {r} toks={inN} />{#if inN.length}<div class="lm-tks">{#each inN as t (t.id)}<TokChip {t} {ladder} onopen={ontok} />{/each}</div>{/if}<p class="lm-nf">{#if attn?.total}<span><span class="g g-warn" aria-hidden="true">▲</span><FactFig f={attn} bare /> off</span>{/if}<button type="button" class="linkb" data-envd={r.id} data-why="1" aria-current={cur ? 'true' : undefined} onclick={() => onenv(r.id, true)}>Why {r.name}?</button></p></section>

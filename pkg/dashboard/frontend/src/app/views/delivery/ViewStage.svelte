@@ -4,7 +4,7 @@
   // adds, the gates on the way in with their results (the list a decision draws; the platform's edited in Path to
   // production), the operations (their only home, each valid by state: Freeze and
   // Unfreeze never both), Emergency access under More and the Timeline. The page's data loads before it renders.
-  import { readStage, histFigs, readSteps } from '../../data/delivery.ts';
+  import { readStage, readSteps } from '../../data/delivery.ts';
   import { loadIso } from '../../data/delivery.ts';
   import PageHeader from '../../PageHeader.svelte';
   import type { Route } from '../../router.ts';
@@ -100,8 +100,8 @@
   const H = $derived(step?.hold ?? null);
   const rel = $derived(stageRelease({ stage: !!S.found, frozen: said.frozen, paused: said.paused }));
   const whoSaid = $derived(whoApprovesSaid(gates, S.env));
-  const hf = $derived(histFigs(S.hist, outcomeTone));
-  const notOk = $derived(hf.failed);
+  // the Stage's promotions and those refused, served (pkg/facts stage.promotions, .promotionsRefused, over the history read)
+  const PM = $derived(fact('stage.promotions', { object: `${S.svc}/${S.env}` })), PX = $derived(fact('stage.promotionsRefused', { object: `${S.svc}/${S.env}` }));
 </script>
 
 {#if !stageExists(S, svc)}<NotFound kind="Stage" name="{S.svc} / {S.env}" back={['Delivery', '#/delivery']} />{:else}
@@ -133,7 +133,7 @@
 <div class="folds"><Fold id="st-rules" title="Rules for this Stage">{#snippet summary()}{[S.budget ? `error budget ${S.budget}` : '', services.length ? 'extra gates added by the service' : 'no extra gate added by the service'].filter(Boolean).join(' · ')}{/snippet}<ul class="rows">{#each services as g (g.type)}<li><span class="t1">{gateName(g.type)}</span><span class="s">{g.rule}</span></li>{/each}{#each after as g (g.type)}<li><span class="t1">{gateName(g.type)}</span><span class="s">After release: {g.rule}</span></li>{/each}{#if S.values}<li><span class="t1">Values</span><span class="s"><span class="cp"><span class="mono" title="{S.values} {S.pointer}">{S.values}</span><button type="button" class="cpb" data-copy="{S.values} {S.pointer}" aria-label="Copy {S.values} {S.pointer}" onclick={() => copyText(`${S.values} ${S.pointer}`, 'Copied')}>⧉</button></span></span></li>{/if}</ul></Fold></div>
 {#if gates.length}<section class="sec" aria-labelledby="st-pg-h"><h2 id="st-pg-h" class="h4">Gates on the way into {S.env} <span class="more">each with its result now, as a change's decision lists them</span></h2><Checklist checks={gates} />{#if SG?.known}<p class="more" {...figAttrs('step.gates', stepKey)}>The platform map sets <FactFig f={SG} /> on this step{SG.total ? `: ${(SG.rows ?? []).join(', ')}` : ''}.</p>{/if}<p class="more"><a href={PATH_HREF}>Edit the platform's gates in Path to production</a></p></section>{/if}
 {#if PA?.known}<p class="more" data-stage-may {...figAttrs('person.actions', `${S.svc}/${S.env}`)}>You may ask for {PA.total ? (PA.rows ?? []).join(', ') : 'nothing here'}{PR?.known && PR.total ? `; not ${(PR.rows ?? []).join('; ')}` : ''}.</p>{/if}
-<div class="folds"><Fold id="st-hist" title="Promotions">{#snippet summary()}{plural(hf.total, 'change')} the cluster still lists{S.running ? `, up to ${S.running}` : ''} · {notOk} failed or refused{/snippet}{#if S.hist.length}<ul class="plist" aria-label="promotions">{#each S.hist.slice((pg - 1) * per, pg * per) as h, i (i)}<li><span class="k">{h.rollback ? 'rolled back to ' : ''}<a href="{detailHref('svc', S.svc)}">{h.ver}</a></span><span><Sw status={outcomeTone(h.outcome)} word={h.outcome || 'in progress'} /></span><span>{h.by === 'automatic' ? 'automatic' : `by ${actorWord(h.by)}`}</span><span class="more">{h.date}</span></li>{/each}</ul><Pager k="shp" n={S.hist.length} {per} p={pg} label="promotions" />{:else}<Empty title="No promotion recorded here yet" why="This Stage has moved no version into {S.env} since the cluster started listing them." act={{ label: 'Open the Audit log', href: hrefFor('/audit', { obj: S.svc, env: S.env, show: 'all' }) }} />{/if}</Fold></div>
+<div class="folds"><Fold id="st-hist" title="Promotions">{#snippet summary()}<FactFig f={PM} /> the cluster still lists{S.running ? `, up to ${S.running}` : ''} · <FactFig f={PX} bare /> failed or refused{/snippet}{#if S.hist.length}<ul class="plist" aria-label="promotions">{#each S.hist.slice((pg - 1) * per, pg * per) as h, i (i)}<li><span class="k">{h.rollback ? 'rolled back to ' : ''}<a href="{detailHref('svc', S.svc)}">{h.ver}</a></span><span><Sw status={outcomeTone(h.outcome)} word={h.outcome || 'in progress'} /></span><span>{h.by === 'automatic' ? 'automatic' : `by ${actorWord(h.by)}`}</span><span class="more">{h.date}</span></li>{/each}</ul><Pager k="shp" n={S.hist.length} {per} p={pg} label="promotions" />{:else}<Empty title="No promotion recorded here yet" why="This Stage has moved no version into {S.env} since the cluster started listing them." act={{ label: 'Open the Audit log', href: hrefFor('/audit', { obj: S.svc, env: S.env, show: 'all' }) }} />{/if}</Fold></div>
 <Metrics service={S.svc} env={S.env} label="{S.svc} in {S.env}" />
 <AuditSection read objs={[S.svc]} ref="stage/{S.svc}/{S.env}" label="{S.svc} in {S.env}" env={S.env} />
 <Cli s="pacto delivery status --service {S.svc}" mcp="pacto_delivery_status, pacto_delivery_history" />

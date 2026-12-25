@@ -594,7 +594,7 @@ describe('Delivery pages', () => {
   });
 
   it('draws Now in order: To decide beside the ladders live, then Moving now, gates on their steps and chips', async () => {
-    serveFacts({ 'todo.decide': { total: 1, known: true, rows: ['x'], unit: 'decision' } });
+    serveFacts({ 'todo.decide': { total: 1, known: true, rows: ['x'], unit: 'decision' }, 'delivery.temporary': { total: 2, known: true, rows: ['preview-a', 'preview-b'], unit: 'temporary environment' } });
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
     await settle();
     expect([...document.querySelectorAll('main h2, body > h2, section > h2, aside > h2, .lm-top h2')].map((h) => h.id).filter(Boolean)).toEqual(['mq-h', 'lm-h', 'nm-h']);
@@ -795,6 +795,8 @@ describe('Delivery pages', () => {
   });
 
   it('draws the Stage page', async () => {
+    // the Stage's promotions are served (pkg/facts stage.promotions, .promotionsRefused, over its history)
+    serveFacts({ 'stage.promotions': { total: 0, known: true, rows: [], unit: 'change' }, 'stage.promotionsRefused': { total: 0, known: true, rows: [], unit: 'change' } });
     app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, null, PAY_PROD), steps: [STEP], route: route('/stages/payments-service/prod') } });
     await settle();
     expect(document.querySelector('h1')!.textContent).toBe('payments-service in prod');
@@ -856,6 +858,7 @@ describe('Delivery pages', () => {
       { type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:a', outcome: 'Failed', verification: 'Unverified', actor: 'pay-agent', actorClass: 'agent', finished: '2026-11-28T09:00:00Z' },
       { type: 'delivery.pacto.trianalab.io/rollback', to: 'sha256:b', outcome: 'Succeeded', verification: 'Verified', actor: 'pacto-promoter', actorClass: 'controller', finished: '2026-11-29T09:05:00Z' },
     ] }] } as unknown as DeliveryHistory;
+    serveFacts({ 'stage.promotions': { total: 2, known: true, rows: ['a', 'b'], unit: 'change' }, 'stage.promotionsRefused': { total: 1, known: true, rows: ['a'], unit: 'change' } });
     app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, H, PAY_PROD), route: route('/stages/payments-service/prod') } });
     await settle();
     expect([...document.querySelectorAll('#st-hist .plist li')].map((li) => [...li.children].slice(0, 3).map((c) => c.textContent))).toEqual([
