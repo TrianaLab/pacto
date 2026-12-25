@@ -76,10 +76,6 @@ func init() {
 		// its result for the candidate there; step.after the gates judged after release, listed apart
 		"step.evaluation": {Unit: "gate", Scopes: obj, rows: live(stepEvaluation(true))},
 		"step.after":      {Unit: "gate", Scopes: obj, rows: live(stepEvaluation(false))},
-		// a ladder step's gates (object <ladder>/<from>><to>), once per gate, the platform map's first: what its mark
-		// counts; step.platformGates those the platform map names, step.afterGates those judged after release
-		"step.platformGates": {Unit: "gate", Scopes: obj, rows: live(ladderStepGates(func(g LadderGate) bool { return g.Platform }))},
-		"step.afterGates":    {Unit: "gate", Scopes: obj, rows: live(ladderAfterGates)},
 	} {
 		defs[k] = d
 		liveKeys[k] = true
@@ -269,21 +265,6 @@ func ladderStepGates(keep func(LadderGate) bool) func(Input, Scope) ([]string, b
 		}
 		return rows, true, nil
 	}
-}
-
-// ladderAfterGates is a ladder step's gates judged after release.
-func ladderAfterGates(in Input, s Scope) ([]string, bool, error) {
-	st, known, err := ladderStep(in, s)
-	if st == nil {
-		return nil, known, err
-	}
-	var rows []string
-	for _, g := range st.Gates {
-		if afterRelease[g.Type] {
-			rows = append(rows, ladderGateRow(g))
-		}
-	}
-	return rows, true, nil
 }
 
 func boolRank(b bool) int {

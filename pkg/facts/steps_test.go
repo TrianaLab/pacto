@@ -184,11 +184,11 @@ func TestStepEvaluationServed(t *testing.T) {
 	if !slices.Equal(types, []string{"budget", "person", "check"}) {
 		t.Errorf("step.gates = %v, want the platform's budget (waves counted with it) and person, then the services' check", types)
 	}
-	if p, _ := facts.Compute(in, "step.platformGates", facts.Scope{Object: "main/dev>prod"}); p.Total != 2 {
-		t.Errorf("step.platformGates = %v", p.Rows)
+	if p, _ := facts.Compute(in, "ladder.checksPlatform", facts.Scope{Object: "main/dev>prod"}); p.Total != 2 {
+		t.Errorf("ladder.checksPlatform = %v", p.Rows)
 	}
-	if a, _ := facts.Compute(in, "step.afterGates", facts.Scope{Object: "dev>prod/dev>prod"}); a.Total != 2 {
-		t.Errorf("step.afterGates by ladder id = %v", a.Rows)
+	if a, _ := facts.Compute(in, "ladder.checksAfter", facts.Scope{Object: "dev>prod/dev>prod"}); a.Total != 2 {
+		t.Errorf("ladder.checksAfter by ladder id = %v", a.Rows)
 	}
 	if u, _ := facts.Compute(facts.Input{Q: q}, "step.evaluation", facts.Scope{Object: "pay/prod"}); u.Known {
 		t.Error("with no path to production read, step.evaluation is unknown")
@@ -204,10 +204,10 @@ func TestStepEvaluationServed(t *testing.T) {
 	if n, _ := facts.Compute(in, "step.gates", facts.Scope{Object: "main/prod>dev"}); !n.Known || n.Total != 0 {
 		t.Errorf("a step the ladder does not draw = %+v", n)
 	}
-	if n, _ := facts.Compute(in, "step.afterGates", facts.Scope{Object: "nope/dev>prod"}); n.Known {
+	if n, _ := facts.Compute(in, "ladder.checksAfter", facts.Scope{Object: "nope/dev>prod"}); n.Known {
 		t.Errorf("an unknown ladder = %+v", n)
 	}
-	if _, err := facts.Compute(in, "step.afterGates", facts.Scope{Object: "main/dev"}); err == nil {
+	if _, err := facts.Compute(in, "ladder.checksAfter", facts.Scope{Object: "main/dev"}); err == nil {
 		t.Error("a ladder step with no > is refused")
 	}
 	// a read that fails is an error, never a figure
@@ -219,7 +219,7 @@ func TestStepEvaluationServed(t *testing.T) {
 			t.Errorf("%s over a failed steps read answered", k)
 		}
 	}
-	if _, err := facts.Compute(down, "step.afterGates", facts.Scope{Object: "main/dev>prod"}); err == nil {
-		t.Error("step.afterGates over a failed ladders read answered")
+	if _, err := facts.Compute(down, "ladder.checksAfter", facts.Scope{Object: "main/dev>prod"}); err == nil {
+		t.Error("ladder.checksAfter over a failed ladders read answered")
 	}
 }

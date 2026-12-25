@@ -20,7 +20,7 @@ const dlvMod = () => import('./delivery.ts');
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare, type DeliveryEnvironments, type FleetMapFocusAnswer } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { ask, cached } from '../core.ts';
-import { factNow } from '../fact.svelte.ts';
+import { fact, factNow, type Fact } from '../fact.svelte.ts';
 // The revision a service page builds every section from: the newest published (fleet ServiceDetailData.PublishedRevision),
 // whether or not anything runs it yet; what runs is read from its targets beside it. A server that predates it answers the
 // current revision.
@@ -198,12 +198,13 @@ export async function feedAbout(names: string[]): Promise<FeedEvent[] | null> {
 }
 export function winsOf(ev: FeedEvent[] | null, o: { origin?: { path: string; revision: string }; claims?: string[]; offerings?: { offering: string; services: number }[] }): Win[] {
   const W: Win[] = [];
-  const pro = (ev ?? []).filter((e) => e.type === 'promotion'); if (pro.length) W.push({ t: `${plural(pro.length, 'promotion')} went through the gate`, s: `Newest: ${pro[0].text}`, h: '#/audit' });
-  const acc = (ev ?? []).filter((e) => e.type === 'approval'); if (acc.length) W.push({ t: `${plural(acc.length, 'approval')} recorded with a signed record`, s: `Newest: ${acc[0].text}`, h: '#/audit' });
+  // a win names what happened, never a count of one page of the feed (convergence round 2: the figures are served)
+  const pro = (ev ?? []).find((e) => e.type === 'promotion'); if (pro) W.push({ t: 'Promotions went through the gate', s: `Newest: ${pro.text}`, h: '#/audit' });
+  const acc = (ev ?? []).find((e) => e.type === 'approval'); if (acc) W.push({ t: 'Approvals recorded with a signed record', s: `Newest: ${acc.text}`, h: '#/audit' });
   if (o.origin) W.push({ t: `Created from the golden path ${o.origin.path} ${o.origin.revision}`.trim(), s: 'It started with a valid contract, CI and the offerings the path requests', h: `#/golden-paths/${encodeURIComponent(o.origin.path)}` });
   if (o.claims?.length) W.push({ t: `Requested ${o.claims.join(', ')} through offerings`, s: 'Each claim is a contract change with an impact check; no ticket', h: `#/offerings/${encodeURIComponent(o.claims[0])}` });
   const top = (o.offerings ?? []).filter((x) => x.services).sort((a, b) => b.services - a.services)[0];
-  if (top) W.push({ t: `${plural(top.services, 'service')} requested ${top.offering} through its offering`, s: 'Infrastructure through a request with closed parameters; no ticket', h: `#/offerings/${encodeURIComponent(top.offering)}` });
+  if (top) W.push({ t: `Services requested ${top.offering} through its offering`, s: 'Infrastructure through a request with closed parameters; no ticket', h: `#/offerings/${encodeURIComponent(top.offering)}` });
   return W;
 }
 
@@ -350,21 +351,17 @@ export async function serviceNames(): Promise<ServiceNames | null> {
   return { names: [...new Set(ents.map((e) => e.label))].sort(), owners: Object.fromEntries(ents.filter((e) => e.owner).map((e) => [e.label, e.owner!])),
     domains: Object.fromEntries(ents.filter((e) => e.businessDomain).map((e) => [e.label, e.businessDomain!])), inferred: [...new Set(ents.filter((e) => (e as { declaration?: string }).declaration === 'inferred').map((e) => e.label))], more: (r.total ?? ents.length) > ents.length, total: Math.max(r.total ?? 0, ents.length) };
 }
-// serviceWords (builder round 10 C18): the one count of services every door reads, saying what it counts: the ones the
-// person's teams own (what they can change) of the fleet's; a person on no team (a local dashboard) changes them all
-export function serviceWords(sn: ServiceNames, teams: readonly string[]): string {
-  const fleet = sn.more ? sn.total : sn.names.length, mine = new Set(teams.map((t) => t.replace(/^team-/, '')));
-  if (!mine.size) return `${fleet.toLocaleString('en-US')} ${fleet === 1 ? 'service' : 'services'} to change`;
-  const yours = Object.values(sn.owners).filter((o) => mine.has(o.replace(/^team-/, ''))).length;
-  return `${yours.toLocaleString('en-US')} your team can change · ${fleet.toLocaleString('en-US')} in the fleet`;
+// serviceWords (builder round 10 C18): the one count of services every door reads, saying what it counts, in words over
+// served facts (convergence round 2, item 17): the services the person's teams own (services.declared over their teams,
+// what they can change) of the fleet's (services.declared); a person on no team (a local dashboard) changes them all
+export function serviceWords(fleet: Fact | null, yours: Fact | null): string {
+  const n = (f: Fact | null) => (!f ? '…' : !f.known ? 'unknown' : f.total.toLocaleString('en-US'));
+  if (!yours) return `${n(fleet)} ${fleet?.total === 1 ? 'service' : 'services'} to change`;
+  return `${n(yours)} your team can change · ${n(fleet)} in the fleet`;
 }
 // teamDomain is the business domain a new service of team starts in (cold test 5 C12): the one most of the team's
 // services are in, '' when none of them names one
-export function teamDomain(sn: ServiceNames | null | undefined, team: string): string {
-  const n = new Map<string, number>();
-  for (const [s, o] of Object.entries(sn?.owners ?? {})) { const d = sn?.domains[s]; if (o === team && d) n.set(d, (n.get(d) ?? 0) + 1); }
-  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
-}
+export const teamDomain = (team: string): string => (team ? fact('team.domains', { object: `team:${team.replace(/^team-/, '')}` })?.rows?.[0] ?? '' : '');
 // callersOf is who calls a service, as every count and list of its callers says it (cold test 5 C6): the services that
 // declare it, then the ones that route through it when it is a gateway, each once
 export const callersOf = (m: Pick<ServiceModel, 'consumers'> & { routedBy?: ServiceModel['routedBy'] }): { name: string; how: string }[] =>
@@ -738,11 +735,11 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     publish: r.publish ? { bundle: r.publish.bundle, deploy: r.publish.deploy ?? '' } : null,
   };
 }
-// envCounts: the Environments fold's summary (#600 M15h), one section for both: the environments its targets report
-// (observed), the targets that report none, then the ones the contract declares (null: the revision was not read, so
-// unknown) and how many expired. It never reads 0 while the service runs somewhere.
-export function envCounts(declared: number | null, targets: { env: string }[], expired: number): string {
-  const obs = new Set(targets.map((t) => t.env).filter(Boolean)).size, none = targets.filter((t) => !t.env).length;
+// envCounts: the Environments fold's summary (#600 M15h), one section for both, in words over served counts (pkg/facts
+// service.environmentsObserved, service.targetsNoEnvironment, contract.environments, service.environmentsExpired): the
+// environments its targets report, the targets that report none, then the ones the contract declares (null: the revision
+// was not read, so unknown) and how many expired. It never reads 0 while the service runs somewhere.
+export function envCounts(declared: number | null, obs: number, none: number, expired: number): string {
   return [obs ? `${obs} observed` : '', none ? `${none} ${none === 1 ? 'target reports' : 'targets report'} no environment` : '', declared == null ? 'declared unknown' : `${declared} declared`, expired ? `${expired} expired` : ''].filter(Boolean).join(' · ');
 }
 export const envsOf = (r: RevisionDetail['revision']): Env[] => (r.environments?.items ?? []).map((e) => ({ name: e.name, file: e.file, lifetime: e.lifetime, expires: e.expires ?? '', expired: !!e.expired, status: ENV_ST[e.status] ?? 'unknown', findings: e.findings?.total ?? 0, owner: { team: e.owner?.team ?? '', dri: e.owner?.dri ?? '' }, sets: (e.sets ?? []).map((x) => `${x.configuration}/${x.path}`) }));

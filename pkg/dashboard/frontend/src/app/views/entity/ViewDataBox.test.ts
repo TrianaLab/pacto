@@ -22,10 +22,14 @@ const page = (backups: Record<string, unknown>, envs = ['prod'], more: Record<st
 
 describe('a data box\'s page', () => {
   // round 3 W13 (RC21): a failed run names why and the step that follows
-  it('says why a backup run failed and offers the step that follows', () => {
+  it('says why a backup run failed and offers the step that follows', async () => {
+    // the failures since the newest success are served (pkg/facts databox.failedSinceSuccess, newest first: each its reason)
+    const { serveFacts, settle } = await import('../../data/facts.testkit.ts');
+    serveFacts({ 'databox.failedSinceSuccess': { total: 1, known: true, rows: ['the bucket refused the write.'], unit: 'run' }, 'databox.backupsKept': { total: 0, known: true, rows: [], unit: 'backup' } });
     const t = page({ runs: [{ name: 'r1', status: 'failed', at: '2026-11-01T02:00:00Z', kind: 'databaseNative', reason: 'the bucket refused the write.' }] }, ['prod'], {}, 'env=prod');
+    await settle();
     const c = t.querySelector('[data-db-failed]')!;
-    expect(c.textContent).toContain('1 run failed; the last: the bucket refused the write.');
+    expect(c.textContent?.replace(/\s+/g, ' ')).toContain('1 run failed; the last: the bucket refused the write.');
     expect(c.querySelector('[data-db-failed-next]')).not.toBeNull();
   });
   it('says the schedule in words before anything else, and the retention in days', () => {
@@ -120,14 +124,19 @@ describe('a data box\'s page', () => {
     expect(li.textContent).toMatch(/^– Restore asked for by alice@example\.com at .+ replaced at .+: a newer restore replaces it$/);
     expect(li.querySelector('a')!.getAttribute('href')).toContain('pw-restore-3');
   });
-  it('cold test 12 C8: says what a restore can start from as the record has it, and links a point in time it cannot do to its fix', () => {
+  it('cold test 12 C8: says what a restore can start from as the record has it, and links a point in time it cannot do to its fix', async () => {
+    const { serveFacts, settle } = await import('../../data/facts.testkit.ts');
+    serveFacts({ 'databox.backupsKept': { total: 1, known: true, rows: ['db-1302'], unit: 'backup' }, 'databox.failedSinceSuccess': { total: 0, known: true, rows: [], unit: 'run' } });
     let t = page({ restore: ['snapshot', 'pointInTime'], runs: [{ name: 'db-1302', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-14T12:02:00Z', status: 'succeeded' }] }, ['prod']);
+    await settle();
     const said = t.querySelector('[data-db-restore-from]')!;
     expect(said.textContent).toBe('Restores from a backup (1 backup kept). Scheduled backups need no bucket. Point-in-time restore needs a backup bucket. Set a backup bucket on database.');
     expect(said.querySelector('a[data-db-pit-fix]')!.getAttribute('href')).toContain('focus=database');
     expect(t.querySelector('[data-db-run="succeeded"]')!.textContent, 'kinds in words').toContain('database backup db-1302');
     apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = '';
+    serveFacts({ 'databox.backupsKept': { total: 0, known: true, rows: [], unit: 'backup' }, 'databox.failedSinceSuccess': { total: 0, known: true, rows: [], unit: 'run' } });
     t = page({ restore: ['snapshot', 'pointInTime'], range: { from: '2026-12-01T00:00:00Z', to: '2026-12-08T00:00:00Z', continuous: true, since: 'retention', days: 7 } }, ['prod']);
+    await settle();
     expect(t.querySelector('[data-db-restore-from]')!.textContent).toBe('Restores from a backup (none has finished yet) or a point in time.');
   });
   it('cold test 11 C10: a backup asked for is a run until it is done, and the page reads itself again while it moves', () => {

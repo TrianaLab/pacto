@@ -414,7 +414,7 @@ func TestStepFactsAreTheStepsRoute(t *testing.T) {
 		for _, seg := range l.Segments {
 			segs++
 			var a facts.Answer
-			getJSON(t, base+"/api/facts?rows=-1&keys=step.gates,step.afterGates&object="+url.QueryEscape(l.Name+"/"+seg.From+">"+seg.To), http.StatusOK, &a)
+			getJSON(t, base+"/api/facts?rows=-1&keys=step.gates,ladder.checksAfter&object="+url.QueryEscape(l.Name+"/"+seg.From+">"+seg.To), http.StatusOK, &a)
 			after := 0
 			for _, g := range seg.Gates {
 				if g.Type == GateTypeVerify || g.Type == GateTypeSoak {

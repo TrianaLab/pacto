@@ -1,7 +1,6 @@
 <script lang="ts">
   import { figAttrs } from '../../data/figures.ts';
   import Empty from '../../kit/Empty.svelte';
-  import { rowCount, incompatibleCallers } from '../../data/ax/counts.ts';
   import { evidenceAbout } from '../../data/ax/events.ts';
   import { tallyOf, verdictOf, compareHref, COMPARE_VIEW, type Svc, type Rev, type Consumer, type EventKind } from '../../data/ax/reads.ts';
   import Refusal from '../../kit/Refusal.svelte';
@@ -52,20 +51,16 @@
   let wide = $state<Record<string, boolean>>({});
   // what each consumer holds on a removed service: the named resources it asked for (an unnamed, unknown one names nothing)
   const named = (c: Consumer) => (c.resources ?? []).filter((x) => x.entry || x.externalRef);
-  const held = $derived(mode === 'removed' ? items.filter((c) => rowCount(named(c))) : []);
+  const held = $derived(mode === 'removed' ? items.filter((c) => (c.resources ?? []).some((x) => x.entry || x.externalRef)) : []);
   const clusterName = $derived(Object.fromEntries((imp?.meta.clusters ?? []).map((c) => [c.id, c.name])));
   const clusterOf = (c: Consumer) => (c.clusters?.[0] ? clusterName[c.clusters[0]] || '' : '');
   const changes = $derived(imp?.changes.items ?? []);
   const brk = $derived(changes.filter(isBreaking)), add = $derived(changes.filter((c) => !isBreaking(c)));
   const gate = $derived(gateOf(imp?.gate ?? '', n));
-  // callers counted for real: the services that call it directly (the answer's direct count); the services that only reach
-  // it through them are counted apart, never added to its callers. The incompatible ones are exact when the page lists
-  // every incompatible consumer (the answer ranks them first)
-  const incs = $derived(items.filter((c) => verdictOf(c, false) === 'inc'));
-  // the server's direct consumers by outcome, over every page, is the count the sentence reads (flow audit B1: "19 of 58
-  // callers" once named 16); TODO PR #680: ProductImpact.consumers.directByOutcome[], read defensively until it lands
-  const dbo = $derived((imp?.consumers as { directByOutcome?: { key: string; count: number }[] | null } | undefined)?.directByOutcome);
-  const callers = $derived(imp && !ev && imp.consumers.direct ? incompatibleCallers(imp.consumers.direct, dbo, incs, n.inc) : null);
+  // callers counted for real: the services that call it directly and those the change breaks, both counted by the server
+  // over every page (pkg/impact: consumers.direct, consumers.directIncompatible); the services that only reach it through
+  // them are counted apart, never added to its callers
+  const callers = $derived(imp && !ev && imp.consumers.direct ? { inc: imp.consumers.directIncompatible, n: imp.consumers.direct } : null);
   // a service's Changes tab (#600 M16 phase 7): what runs now, the next version (one not running yet), the older ones and
   // the compare; an offering's or an event's page keeps its own header
   const tabbed = $derived(!offering);

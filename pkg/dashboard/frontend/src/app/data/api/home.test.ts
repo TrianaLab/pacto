@@ -217,6 +217,8 @@ describe('home data: the palette\'s backup commands (cold test 2, B4)', () => {
     vi.spyOn(api, 'fleetBackups').mockResolvedValue({ policy: { configuration: 'nightly' }, restore: ['snapshot', 'pointInTime'], runs: [] } as never);
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [] } as never);
     vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+    // the offering's users are served (pkg/facts offering.consumers)
+    vi.spyOn(api, 'facts').mockImplementation(async (q: { keys?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => ({ key, total: key === 'offering.consumers' ? 1 : 0, known: true, rows: key === 'offering.consumers' ? ['subscriptions'] : [], unit: 'service', scope: {}, asOf: '' })) }) as never);
   };
   const search = async (q: string) => { installPalette(10); palette.query(q); await vi.advanceTimersByTimeAsync(50); return palette.items.filter((x) => /Restore|Backups|Add a backup/.test(x.t)).map((x) => [x.t, x.h]); };
   afterEach(() => vi.useRealTimers());

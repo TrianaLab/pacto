@@ -227,3 +227,74 @@ func TestDraftsFactIsTheDraftsRoute(t *testing.T) {
 		}
 	}
 }
+
+// TestFactsReadTheStepAndHistoryReads: a Stage's promotions are its history
+// route's changes (refused: failed, rejected or errored), a step's checks the
+// step evaluation's, a ladder step's the environments read's, and a read that
+// fails answers an error, never a figure; an unidentified caller's
+// permission is unknown.
+func TestFactsReadTheStepAndHistoryReads(t *testing.T) {
+	base := liveFactsHost(t, false, 1)
+	gh, gs, ge := factHistory, factStepsRead, factEnvironments
+	defer func() { factHistory, factStepsRead, factEnvironments = gh, gs, ge }()
+	factHistory = func(*Server, context.Context, *historyInput) (*historyOutput, error) {
+		out := &historyOutput{}
+		out.Body.Histories = []StageHistory{{History: delivery.History{Entries: []delivery.HistoryEntry{{Operation: "a", Type: "promote", Outcome: delivery.Failed}, {Operation: "b", Type: "promote", Outcome: delivery.Succeeded}, {Operation: "c", Type: "freeze"}}}}}
+		return out, nil
+	}
+	var a facts.Answer
+	getJSON(t, base+"/api/facts?keys=stage.promotions,stage.promotionsRefused&object=payments/staging", http.StatusOK, &a)
+	if len(a.Facts) != 2 || a.Facts[0].Total != 2 || a.Facts[1].Total != 1 {
+		t.Errorf("promotions = %+v", a.Facts)
+	}
+	boom := errors.New("down")
+	// a history that cannot be read, over Stages that can: an error, never a figure
+	factHistory = func(*Server, context.Context, *historyInput) (*historyOutput, error) { return nil, boom }
+	if code, _ := call(t, http.MethodGet, base+"/api/facts?keys=stage.promotions&object=payments/staging", nil); code < 400 {
+		t.Errorf("promotions over a failing history answered %d", code)
+	}
+	// a step evaluation's gates and the environments read's ladders, each read through the route's own answer
+	factStepsRead = func(*Server, context.Context, *stepsInput) (*stepsOutput, error) {
+		out := &stepsOutput{}
+		out.Body.Steps = []StepEvaluation{{Namespace: "ns", Stage: "st", Environment: "staging", Gates: []StepGateResult{{Type: "check", Result: StepPass, Platform: true, In: true}, {Type: "verify", Result: StepPass, After: true}}}}
+		return out, nil
+	}
+	factEnvironments = func(*Server, context.Context, *environmentsInput) (*environmentsOutput, error) {
+		out := &environmentsOutput{}
+		out.Body.Environments = []EnvironmentRow{{StageRow: delivery.StageRow{Service: "payments", Environment: "staging", Namespace: "ns", Stage: "st", Paused: &delivery.Paused{Message: "promoter down"}}}}
+		out.Body.Ladders = []DeliveryLadder{{Name: "main", Segments: []LadderSegment{{From: "staging", To: "production", Gates: []SegmentGate{{Type: "person", State: GateHolding, Platform: true}}}}}}
+		return out, nil
+	}
+	var g facts.Answer
+	getJSON(t, base+"/api/facts?keys=step.checks&object=payments/staging", http.StatusOK, &g)
+	if g.Facts[0].Total != 1 {
+		t.Errorf("step.checks = %+v", g.Facts[0])
+	}
+	var l facts.Answer
+	getJSON(t, base+"/api/facts?keys=ladder.checks,ladder.tone&object=main/staging>production", http.StatusOK, &l)
+	if l.Facts[0].Total != 1 || l.Facts[1].Rows[0] != "warn" {
+		t.Errorf("ladder facts = %+v", l.Facts)
+	}
+	factStepsRead = func(*Server, context.Context, *stepsInput) (*stepsOutput, error) { return nil, boom }
+	factEnvironments = func(*Server, context.Context, *environmentsInput) (*environmentsOutput, error) { return nil, boom }
+	for _, q := range []string{"step.checks&object=payments/staging", "ladder.checks&object=main/staging>production"} {
+		if code, _ := call(t, http.MethodGet, base+"/api/facts?keys="+q, nil); code < 400 {
+			t.Errorf("%s over a failing read answered %d", q, code)
+		}
+	}
+	// a shared dashboard nobody signed in to: who reads is unknown, so is every permission
+	b := mapServer(t, Options{Fleet: ownedFleet(t), Auth: (&authed{state: AuthState{}}).auth(false, true)})
+	var p facts.Answer
+	if code, _ := call(t, http.MethodGet, b+"/api/facts?keys=person.may&object=payments|publish", nil); code == http.StatusOK {
+		getJSON(t, b+"/api/facts?keys=person.may&object=payments|publish", http.StatusOK, &p)
+		if len(p.Facts) == 1 && p.Facts[0].Known {
+			t.Errorf("an unidentified caller's permission is known: %+v", p.Facts[0])
+		}
+	}
+	// a signed-in person on a shared dashboard: the rule answers for their teams
+	var q facts.Answer
+	getJSON(t, base+"/api/facts?keys=person.may&object=payments|publish", http.StatusOK, &q)
+	if len(q.Facts) != 1 || !q.Facts[0].Known || q.Facts[0].Rows[0] != facts.MayOf(facts.Caller{Mode: "shared", Teams: []string{"payments"}}, "payments", "publish").Encode() {
+		t.Errorf("person.may = %+v", q.Facts)
+	}
+}

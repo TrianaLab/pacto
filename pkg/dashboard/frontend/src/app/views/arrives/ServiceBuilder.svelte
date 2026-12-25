@@ -73,7 +73,7 @@
   import { toastAct } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn } from './addItem.ts';
-  import { expandDeclare, routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { expandDeclare, routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, otherSvcNote, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -214,9 +214,9 @@
   // door that would start a second draft from the same source (?gp=, the start list, Build's golden path cards)
   const gpHad = $derived.by(() => { void edits; void dgen; return gpOffer ? draftFrom(`gp:${gpOffer}`, session.data?.user ?? '', names) : ''; });
   // discardNew: an unfinished new service thrown away from the picker through the one removal (10 s Undo)
-  const discardNew = (d: string) => { const id = loadCanvas(env, d, session.data?.user ?? '').id ?? ''; removeDraft('canvas', id, d); };
+  const discardNew = (d: string) => { removeDraft(canvasKey(loadCanvas(env, d, session.data?.user ?? '')), d); };
   // Discard it and start again: the draft this golden path started goes through the one removal, then the start runs anew
-  function restartGp() { const g = cat?.golden.find((x) => x.n === gpOffer), id = loadCanvas(env, gpHad, session.data?.user ?? '').id ?? ''; removeDraft('canvas', id, gpHad); if (g) void startFrom(g, true); }
+  function restartGp() { const g = cat?.golden.find((x) => x.n === gpOffer); removeDraft(canvasKey(loadCanvas(env, gpHad, session.data?.user ?? '')), gpHad); if (g) void startFrom(g, true); }
   // the service's draft, opened once per service: an environment read late (or picked) only changes what the drawing
   // shows, never which draft it is (cold test 5 B1)
   // its undo steps come back with it (cold test 6, C4)
@@ -320,7 +320,7 @@
   // Discard draft: the drawing goes back to what is published, through the one removal of a draft (R6-10, RC46: data/facts
   // removeDraft), whose 10 s Undo puts it back whole and which names a proposal of it that still waits
   function discardDraft() {
-    const s = scope, said = removeDraft('canvas', c.id ?? '', s || 'this drawing', () => { if (scope === s) reopen(env, s, undefined, true); else scope = s; });
+    const s = scope, said = removeDraft(canvasKey(c), s || 'this drawing', () => { if (scope === s) reopen(env, s, undefined, true); else scope = s; });
     undo.push(JSON.stringify($state.snapshot(c))); edits++; // the builder's own Undo brings it back too (cold test 6, C4)
     c = { id: c.id, env: c.env, scope: c.scope, nodes: [], edges: [] };
     if (model) seedScope(model, env);
@@ -975,7 +975,7 @@
   function addService(start: Start, name: string, gateway = false) {
     let n: CNode | undefined;
     const team = actor().teams[0] ?? '';
-    edit(() => { n = addNode(c, { kind: 'service', name, start, gateway, owner: team, domain: start.k === 'scratch' ? teamDomain(fleetNames, team) || undefined : undefined, ports: start.k === 'scratch' || start.k === 'external' ? [{ name: 'api', port: 8080, protocol: 'http' }] : [] }); });
+    edit(() => { n = addNode(c, { kind: 'service', name, start, gateway, owner: team, domain: start.k === 'scratch' ? teamDomain(team) || undefined : undefined, ports: start.k === 'scratch' || start.k === 'external' ? [{ name: 'api', port: 8080, protocol: 'http' }] : [] }); });
     // the first service started here is the one this builder edits
     if (!me) { scope = n!.name; c.scope = n!.name; keep(); }
     sel = n!.id; tab = 'settings'; startMenu = false; say(`Started ${n!.name}${n!.owner ? `, owned by ${n!.owner}` : ''}${n!.domain ? ` in the domain ${n!.domain}` : ''}. Name it in its panel, then add what it needs from the Add list.`);
@@ -1131,7 +1131,7 @@
   // Undo, a waiting proposal named); any other block goes with the same 10 s Undo, which puts the drawing back as it was
   function removeBlock(n: CNode) {
     if (n.pub || n.tmpl) { say(`${n.name} is published, so it stays: select one of its connections and remove it with Remove connection.`); return; }
-    if (n.id === me?.id) { const s = scope; removeDraft('canvas', c.id ?? '', s, () => { scope = s; reopen(env, s); const back = c.nodes.find((x) => x.kind === 'service' && x.name === s); if (back) sel = back.id; }); sel = ''; probe.reset(); scope = ''; reopen(env, ''); return; }
+    if (n.id === me?.id) { const s = scope; removeDraft(canvasKey(c), s, () => { scope = s; reopen(env, s); const back = c.nodes.find((x) => x.kind === 'service' && x.name === s); if (back) sel = back.id; }); sel = ''; probe.reset(); scope = ''; reopen(env, ''); return; }
     const to = [...new Set(c.edges.filter((e) => e.from === n.id || e.to === n.id).map((e) => (e.from === n.id ? e.to : e.from)).map((id) => (id === 'env' ? env : node(c, id)?.name ?? '')).filter(Boolean))];
     const before = JSON.stringify($state.snapshot(c));
     // the last check's answer about the block that is gone is stale at once: it clears, and the next check answers anew
@@ -1392,7 +1392,7 @@
     const v = raw.trim();
     if (k === 'name') return rename(n, v);
     // a new service whose domain is still its team's default follows its new team's
-    if (k === 'owner') edit(() => { if (n.start?.k === 'scratch' && (n.domain ?? '') === teamDomain(fleetNames, n.owner ?? '')) { n.domain = teamDomain(fleetNames, v) || undefined; svcV.domain = n.domain ?? ''; } n.owner = v; });
+    if (k === 'owner') edit(() => { if (n.start?.k === 'scratch' && (n.domain ?? '') === teamDomain(n.owner ?? '')) { n.domain = teamDomain(v) || undefined; svcV.domain = n.domain ?? ''; } n.owner = v; });
     if (k === 'domain') edit(() => { n.domain = v || undefined; });
   }
   // backups: an attachable whose interface family is backup, attached to a block that holds state; a block with none offers

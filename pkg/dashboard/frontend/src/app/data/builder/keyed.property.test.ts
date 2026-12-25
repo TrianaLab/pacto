@@ -44,6 +44,16 @@ describe('R10-07: drafts keyed to object and source (RC46)', () => {
     expect(at.rows).toHaveLength(1);
     expect(at.elsewhere.map((x) => x.title).join()).toMatch(/s3-bucket/);
   });
+  it('two drafts of one object from two sources are two rows; Discard of one removes exactly that record (R11 item 19)', async () => {
+    const { removeDraft } = await import('../facts.ts');
+    store.save('wizard', 'offer', { goal: 'offer', name: 'a' }, { base: { rev: '' }, source: 'run:a' });
+    store.save('wizard', 'offer', { goal: 'offer', name: 'b' }, { base: { rev: '' }, source: 'run:b' });
+    const rows = localAt({ build: true }, 'alice').filter((x) => x.kind === 'wizard');
+    expect(new Set(rows.map((r) => r.key)).size, 'each row keyed by object, source and base').toBe(2);
+    const older = rows.find((r) => store.recordOf(r.key)?.source === 'run:a')!;
+    removeDraft(older.key);
+    expect(store.all().filter((r) => r.kind === 'wizard').map((r) => r.source)).toEqual(['run:b']);
+  });
   it('every list of drafts in this browser offers Discard through the one removal, and its heading figure is keyed', () => {
     const src = readFileSync(join(__dirname, '..', '..', 'kit', 'PendingDrafts.svelte'), 'utf8');
     expect(src).toMatch(/data-draft-discard=\{l\.key\}[^>]*onclick=\{\(\) => removeDraft\(/);

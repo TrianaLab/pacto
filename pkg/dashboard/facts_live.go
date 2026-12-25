@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -26,6 +27,9 @@ var factsPage = 1000
 var (
 	factAudit        = (*Server).getAudit
 	factEnvironments = (*Server).deliveryEnvironments
+	// factHistory and factStepsRead are the Stage history and step evaluation reads a live fact makes (a test fails them).
+	factHistory   = (*Server).deliveryHistory
+	factStepsRead = (*Server).deliverySteps
 )
 
 // factsLive is what GET /api/facts reads beyond the snapshot, for the
@@ -35,10 +39,15 @@ var (
 // its facts answer unknown.
 func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 	l := &facts.Live{}
+	l.Caller = s.factCaller(ctx)
 	if me, _ := s.whoIsLooking(ctx, q); me != nil {
 		for _, t := range me.Teams {
 			l.Mine = append(l.Mine, t.OwnerKey)
 		}
+	}
+	// one data box's backups view, read by the route its page reads (GET /api/fleet/backups)
+	l.Box = func(service, configuration, environment string) (*fleet.BackupsView, error) {
+		return s.fleetBackups(ctx, q, &fleetBackupsInput{Service: service, Configuration: configuration, Environment: environment})
 	}
 	if s.opts.Delivery != nil {
 		read := sync.OnceValues(func() (deliveryFacts, error) { return s.factDelivery(ctx) })
@@ -49,6 +58,20 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		l.Offers = func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) }
 		l.Steps = s.factSteps(ctx)
 		l.Ladders = sync.OnceValues(func() ([]facts.Ladder, error) { return s.factLadders(ctx) })
+		// one Stage's changes, read by the route the Stage page reads (GET /api/delivery/history)
+		l.History = func(namespace, stage, cluster string) ([]facts.Change, error) {
+			out, err := factHistory(s, ctx, &historyInput{Namespace: namespace, Stage: stage, Cluster: cluster})
+			if err != nil {
+				return nil, err
+			}
+			var cs []facts.Change
+			for _, h := range out.Body.Histories {
+				for _, e := range h.Entries {
+					cs = append(cs, facts.Change{Operation: e.Operation, Type: e.Type, Refused: historyRefused(e)})
+				}
+			}
+			return cs, nil
+		}
 		// the backup runs each data page's Backups section lists, read as the caller (backupsFor): metric.backups
 		// counts them as GET /api/stats does
 		l.Backups = func(services []string, configuration string, have []stats.Entry) ([]stats.Entry, error) {
@@ -106,6 +129,26 @@ func (s *Server) FactsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		ctx = context.WithValue(ctx, requestKey{}, r)
 	}
 	return s.factsLive(ctx, q)
+}
+
+// factCaller is who reads as GET /api/session answers them: the identity mode, whether they are an agent (a service
+// account or the pacto:agents group, as the drafts store reads an author) and their teams (each group that names no role,
+// no team- prefix); nil while nobody is signed in on a shared dashboard.
+func (s *Server) factCaller(ctx context.Context) *facts.Caller {
+	a := s.authSummary(ctx)
+	st := a.State
+	if a.Mode == "shared" && !st.SignedIn {
+		return nil
+	}
+	c := &facts.Caller{Mode: a.Mode, Agent: strings.HasPrefix(st.User, "system:serviceaccount:") || slices.Contains(st.Groups, "pacto:agents")}
+	for _, g := range st.Groups {
+		if !strings.Contains(g, ":") && !strings.HasPrefix(g, "pacto-") {
+			if t := strings.TrimPrefix(g, "team-"); !slices.Contains(c.Teams, t) {
+				c.Teams = append(c.Teams, t)
+			}
+		}
+	}
+	return c
 }
 
 // factStages is one service's Stages as GET /api/delivery/environments
@@ -217,7 +260,7 @@ func (s *Server) factSteps(ctx context.Context) func(string) ([]facts.Step, erro
 		read, ok := done[service]
 		if !ok {
 			read = sync.OnceValues(func() ([]facts.Step, error) {
-				out, err := factDeliverySteps(s, ctx, &stepsInput{Service: service})
+				out, err := factStepsRead(s, ctx, &stepsInput{Service: service})
 				if err != nil {
 					return nil, err
 				}
@@ -233,9 +276,6 @@ func (s *Server) factSteps(ctx context.Context) func(string) ([]facts.Step, erro
 		return read()
 	}
 }
-
-// factDeliverySteps is the steps read a live fact makes (a test fails it).
-var factDeliverySteps = (*Server).deliverySteps
 
 // factStep is one evaluated step as pkg/facts reads it.
 func factStep(ev StepEvaluation) facts.Step {

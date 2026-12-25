@@ -1,5 +1,6 @@
 <script lang="ts">
   import { possessive } from '../../kit/words.ts';
+  import { fact, factSaid } from '../../data/fact.svelte.ts';
   import WhoCan from '../../kit/WhoCan.svelte';
   import { FOUND_VERB } from '../../data/flows/found.ts';
   import { availNote, availStyle } from '../../data/flows/states.ts';
@@ -33,7 +34,7 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import KdHist from './KdHist.svelte';
   import Versions from '../changes/Versions.svelte';
-  import { settingsWords, providedBy, type Implementation, offeringCode, offeringOwner, offeringDecides, requestHref, requestResultHref, usedByText, withFacts, worksIn, worksInText, runsInEnvs, type OfferingPage, starterNote } from '../../data/flows/reads.ts';
+  import { settingsWords, providedBy, type Implementation, offeringCode, offeringOwner, offeringDecides, requestHref, requestResultHref, usedByText, withFacts, worksIn, worksInText, type OfferingPage, starterNote } from '../../data/flows/reads.ts';
   import SetupPanel from '../../kit/SetupPanel.svelte';
   import Impl from './Impl.svelte';
   import { labelOf } from '../../kit/SchemaForm.svelte';
@@ -76,14 +77,16 @@
   // an inferred offering runs nowhere yet: its one node is where Pacto read it from (the producer and its source object);
   // R7-05 (RC06): a row that names no environment is no environment (runsInEnvs): it only makes the answer partial, never a box
   const right = $derived<FocusNode[]>(inferred ? [{ label: o!.pub || 'a producer', sub: o!.xrd ? `XRD ${o!.src}` : o!.src, tone: 'inferred', href: o!.xrd ? '#/sources?focus=src:crossplane' : undefined, edge: { label: 'read from', style: 'dash' } }] : envs.filter((e) => !!e.environment).map((e) => ({ label: envName(e.environment ?? ''), sub: `${e.reporting} of ${e.targets} reporting${availNote(e.state)}`, tone: ENV_TONE[e.state] ?? 'unknown', edge: { label: 'provisions', style: availStyle(e.state) } })));
+  // the environments and the places no environment names are served (pkg/facts offering.runsIn, .unplaced)
+  const RI = $derived(fact('offering.runsIn', { object: name })), UP = $derived(fact('offering.unplaced', { object: name }));
+  const runsSaid = $derived.by(() => {
+    const at = RI?.total ? `resources run in ${(RI.rows ?? []).map((e) => envName(e) || e).join(', ')}` : 'no environment reports its resources running';
+    return UP?.total ? `${at}; ${factSaid(UP)} Pacto cannot tie to an environment also ${UP.total === 1 ? 'reports' : 'report'} them` : at;
+  });
   const answer = $derived(!d ? (inferred ? `Nobody requests ${name} yet: it is not consumable until a person accepts it.` : `Pacto could not read who requests ${name}, so its consumers are unknown.`)
     // the services that request it, once each: the count Used by reads (cold test 2, C10)
-    : `${plural(o!.consumers, 'service')} ${o!.consumers === 1 ? 'requests' : 'request'} it${o!.hidden ? ` and ${plural(o!.hidden, 'more')} you cannot see` : ''}; ${runsSaidOf(runsInEnvs(envs))}${availNote(d.availability.state, ', availability ')}.`);
+    : `${plural(o!.consumers, 'service')} ${o!.consumers === 1 ? 'requests' : 'request'} it${o!.hidden ? ` and ${plural(o!.hidden, 'more')} you cannot see` : ''}; ${runsSaid}${availNote(d.availability.state, ', availability ')}.`);
   // R4-05 (RC06): where its resources run, from the one rule the card reads, environments named from the platform map
-  function runsSaidOf(r: ReturnType<typeof runsInEnvs>): string {
-    const at = r.envs.length ? `resources run in ${r.envs.map((e) => envName(e) || e).join(', ')}` : 'no environment reports its resources running';
-    return r.unnamed ? `${at}; ${plural(r.unnamed, 'place')} Pacto cannot tie to an environment also ${r.unnamed === 1 ? 'reports' : 'report'} them` : at;
-  }
   // who may change it gets one link to Build's page of it; an inferred one is offered by the platform team
   const mayEdit = $derived(!!o && mayChange(offeringOwner(o)));
   const starter = $derived(o ? starterNote(o) : '');

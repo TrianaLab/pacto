@@ -58,6 +58,21 @@ type Live struct {
 	Members func(owner string) ([]string, error)
 	// Mine is the caller's owner keys (team:<name>): the person scope of todo.own.*.
 	Mine []string
+	// History is one Stage's changes as GET /api/delivery/history lists them (namespace, Stage name and its cluster, ""
+	// this dashboard's own): stage.promotions counts them.
+	History func(namespace, stage, cluster string) ([]Change, error)
+	// Box is one data box's backups view in one environment ("" the one it runs in), as GET /api/fleet/backups answers it:
+	// its runs, newest first, and the operations asked on it and not done (databox.* count them).
+	Box func(service, configuration, environment string) (*fleet.BackupsView, error)
+	// Caller is who reads, as the session answers them (nil: not identified yet, every permission unknown).
+	Caller *Caller
+}
+
+// Change is one change in a Stage's history: its operation, its type (promote, rollback, override, ...) and whether it
+// was refused (failed, rejected or errored: the History page's refused bucket).
+type Change struct {
+	Operation, Type string
+	Refused         bool
 }
 
 // Stage is one delivery Stage as the delivery read answers it.

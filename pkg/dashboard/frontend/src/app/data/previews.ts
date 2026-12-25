@@ -124,7 +124,7 @@ type PState = Awaited<ReturnType<typeof api.blockPreviewState>>;
 export type PreviewResource = { name: string; kind: 'service' | 'offering'; state: 'ready' | 'provisioning' | 'failed' | 'unknown'; why: string; namespace?: string };
 export type PreviewStatus = {
   state: 'ready' | 'starting' | 'failed';
-  // the status line, in words: 'ready', '2 of 3 resources ready' or which one failed
+  // the status line, in words: 'ready', 'starting: waiting for cache' or which one failed
   line: string;
   resources: PreviewResource[];
   open: { kind: 'route'; href: string; label: string } | { kind: 'status'; label: string };
@@ -135,10 +135,11 @@ const RES_WORD: Record<PreviewResource['state'], string> = { ready: 'ready', pro
 export const resourceWord = (s: PreviewResource['state']) => RES_WORD[s];
 export function previewStatus(st: PState | null): PreviewStatus {
   const resources: PreviewResource[] = (st?.boxes ?? []).map((b) => ({ name: b.kind === 'offering' ? `${b.configuration ?? ''}` : b.service, kind: b.kind as PreviewResource['kind'], state: (b.state ?? 'unknown') as PreviewResource['state'], why: b.why ?? '', ...(b.namespace ? { namespace: b.namespace } : {}) }));
-  const ready = resources.filter((r) => r.state === 'ready').length, failed = resources.filter((r) => r.state === 'failed');
-  const state: PreviewStatus['state'] = failed.length ? 'failed' : st?.ready && ready === resources.length ? 'ready' : 'starting';
+  // what is still starting is named, never counted (convergence round 2, item 17)
+  const waiting = resources.filter((r) => r.state !== 'ready'), failed = resources.filter((r) => r.state === 'failed');
+  const state: PreviewStatus['state'] = failed.length ? 'failed' : st?.ready && !waiting.length ? 'ready' : 'starting';
   const line = state === 'failed' ? `${failed.map((r) => r.name).join(', ')} failed${failed[0].why ? `: ${failed[0].why}` : ''}`
-    : state === 'ready' ? 'ready' : resources.length ? `starting: ${ready} of ${resources.length} ${resources.length === 1 ? 'resource' : 'resources'} ready` : 'starting: no resource reported yet';
+    : state === 'ready' ? 'ready' : resources.length ? `starting: waiting for ${waiting.map((r) => r.name).join(', ')}` : 'starting: no resource reported yet';
   const url = st?.boxes?.find((b) => b.url)?.url ?? '';
   const logs = resources.filter((r) => r.kind === 'service' && r.namespace).map((r) => `kubectl -n ${r.namespace} logs -l app.kubernetes.io/name=${r.name} --tail=100`);
   return { state, line, resources, open: url ? { kind: 'route', href: url, label: 'Open app' } : { kind: 'status', label: 'Open status and logs' }, logs };

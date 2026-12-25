@@ -29,7 +29,7 @@
   import { showParam } from '../../kit/scope.ts';
   import { openDialog } from '../../ui.svelte.ts';
   import { attention, partOf, type AttItem } from '../../data/attention.svelte.ts';
-  import { takeFocus, pactoLine, DLV_PART, type DlvModel, type Gate, type Rung, type Tok, tempFigs, rungFigs } from '../../data/delivery.ts';
+  import { takeFocus, pactoLine, DLV_PART, type DlvModel, type Gate, type Rung, type Tok } from '../../data/delivery.ts';
   import type { Route } from '../../router.ts';
   import { nowCounts, countSaid, laddersSaid, decidable, pactoStageSaid } from '../../data/ax/delivery.ts';
   // total: how many ladders the published platform map has (the page reads it with the model), null when unread
@@ -98,7 +98,7 @@
     if (!el) return;
     if (el.dataset.tok) { const env = el.closest<HTMLElement>('[data-env]')?.dataset.env; const t = M.toks.find((x) => x.id === el.dataset.tok && (!env || M.rungs[x.k]?.id === env)) ?? M.toks.find((x) => x.id === el.dataset.tok); if (t) pv = `${t.svc} ${t.ver} · ${t.why}${t.pv.slice(0, 2).map(([a, b]) => ` · ${a}: ${b}`).join('')}`; return; }
     if (el.dataset.gate) { const [rid, g, from] = el.dataset.gate.split('|'); const r = M.rungs.find((x) => x.id === rid); const gt = r && M.ladders.flatMap((l) => l.gates[`${from}>${rid}`] ?? []).find((x) => x.type === g); pv = `${g} · ${gt?.rule ?? ''}`; return; }
-    const id = el.dataset.envd; if (id === 'temporary') { pv = `Temporary · ${plural(tempFigs(M.temp).total, 'environment')}`; return; }
+    const id = el.dataset.envd; if (id === 'temporary') { pv = `Temporary · ${factSaid(fact('delivery.temporary'))}`; return; }
     const r = M.rungs.find((x) => x.id === id); if (r) pv = `${r.name} · ${factSaid(fact('delivery.targets', { object: r.id }))} · ${r.source}`;
   }
   const leave = (e: Event) => { const el = (e.target as Element).closest?.('[data-tok], [data-gate], .lm-nb[data-envd]'); if (el && !el.contains((e as MouseEvent).relatedTarget as Node)) pv = ''; };

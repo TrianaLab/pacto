@@ -113,8 +113,6 @@ export const REGISTRY = {
   // ── round 12 (lane facts): the served facts of the RC10, RC06, RC02 and RC46 records (pkg/facts) ──
   'starter.groups': { served: true, unit: 'group', scope: 'fleet', read: 'facts', what: 'groups of the starter catalog that hold an offering' },
   'step.gates': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'release gates on one ladder step (<ladder>/<from>><to>), once per gate, the platform map\'s first: what the step\'s mark counts' },
-  'step.platformGates': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'release gates on one ladder step the platform map names' },
-  'step.afterGates': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'gates on one ladder step that judge a release after it lands (verify, soak), never counted' },
   'step.evaluation': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'gates on the way into one service\'s environment (<service>/<environment>), each with its result for the candidate, measured value, threshold and the step\'s hold' },
   'step.after': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'gates into one service\'s environment judged after release, listed apart' },
   'step.held': { served: true, unit: 'decision', scope: 'object', read: 'facts', what: 'decisions waiting on one service\'s step into one environment (<service>/<environment>)' },

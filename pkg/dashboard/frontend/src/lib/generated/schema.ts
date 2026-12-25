@@ -13296,6 +13296,11 @@ export interface components {
             direct: number;
             /** @description The direct consumers (the callers) by outcome, over every page; its counts sum to direct */
             directByOutcome: components["schemas"]["Impact.TallyBucket"][] | null;
+            /**
+             * Format: int64
+             * @description The direct consumers (the callers) the change breaks, outcome breaks or incompatible, over every page
+             */
+            directIncompatible: number;
             /** Format: int64 */
             hidden?: number;
             highlights: components["schemas"]["ProductImpactConsumer"][] | null;

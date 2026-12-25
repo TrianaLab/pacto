@@ -22,11 +22,15 @@ const draw = (C: never, props: Record<string, unknown>) => {
 const meta = { asOf: '2026-11-09T12:00:00Z', completeness: 'complete' };
 
 describe('flow audit L2: entity pages', () => {
-  it('B4, B6: a target that is not compliant draws its findings and names each code in words', () => {
+  it('B4, B6: a target that is not compliant draws its findings and names each code in words', async () => {
+    // the target's counts are served (pkg/facts target.*)
+    const { serveFacts, settle } = await import('../../data/facts.testkit.ts');
+    serveFacts({ 'target.findings': { total: 1, known: true, rows: ['error INTERFACE_PROTOCOL_MISMATCH'], unit: 'finding' }, 'target.findingKinds': { total: 1, known: true, rows: ['INTERFACE_PROTOCOL_MISMATCH'], unit: 'kind' }, 'target.errors': { total: 1, known: true, rows: [], unit: 'error' } });
     const t = draw(ViewTarget as never, { m: { name: 'orders-service', key: 'k/prod/Deployment/orders-service', tkind: 'Deployment', comp: 'NonCompliant', cluster: 'hub', ns: 'prod', service: 'orders-service', version: '1.2.0', revisionMatch: 'exact', meta,
       runtime: [{ key: 'replicas', value: '4' }], labels: [], evidenceAt: meta.asOf, source: '', coverage: null, stale: false, quarantined: false,
       limitations: [{ code: 'EVIDENCE_MISSING', message: 'no trace source' }],
       findings: [{ code: 'INTERFACE_PROTOCOL_MISMATCH', severity: 'error', path: 'interfaces.http', message: 'the http interface answers with another protocol' }] } });
+    await settle();
     const text = t.textContent!;
     expect(text).not.toMatch(/NonCompliant|INTERFACE_PROTOCOL_MISMATCH|EVIDENCE_MISSING/);
     expect(text).toContain('Interface protocol mismatch');

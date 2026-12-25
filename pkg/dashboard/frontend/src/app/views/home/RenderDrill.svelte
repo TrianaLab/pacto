@@ -1,11 +1,12 @@
 <script lang="ts" module>
   import { type RowClass } from '../../data/facts.registry.ts';
-  import { complianceTally, tallySaid } from '../../data/verdict.ts';
+  import { tallyWords, drillTally, type DrillTally } from '../../data/verdict.ts';
   import { plural as pl } from '../../kit/kit.ts';
-  // drillSaid: the drill's one figure, held here: a runtime drill's conformance checks counted by class from the rows it
-  // draws (drillRows, the same classification its labels read), any other drill's findings by the four-state tally
-  export function drillSaid(items: readonly { severity?: string | null; category?: string }[], rows: readonly { cls: RowClass }[], runtime: boolean): string {
-    if (!runtime) return tallySaid(complianceTally(items as Parameters<typeof complianceTally>[0])) || 'no open finding';
+  // drillSaid: the drill's one figure: a runtime drill's conformance checks worded by class from the rows it draws (drillRows,
+  // the same classification its labels read, no count), any other drill's findings by the served four-state tally
+  // (pkg/facts drill.*, R11 item 6/13)
+  export function drillSaid(tally: DrillTally | null, rows: readonly { cls: RowClass }[], runtime: boolean): string {
+    if (!runtime) return (tally && tallyWords(tally)) || 'no open finding';
     const k = (c: RowClass) => rows.some((r) => r.cls === c);
     return `conformance checks: ${[k('err') ? 'some fail' : '', k('warn') ? 'some warn' : '', k('unknown') ? "Pacto can't tell for some" : ''].filter(Boolean).join(', ')}`.replace(/: $/, '');
   }
@@ -111,7 +112,7 @@
   const fig = $derived.by(() => {
     if (!M) return null;
     const items = runtime ? M.items : distinctFindings(M.items).map((x) => x.it), rows = drillRows(items, finds, runtime);
-    return { rows, said: drillSaid(items, rows, runtime) };
+    return { rows, said: drillSaid(M.svc && M.dim ? drillTally(`checks:${M.svc}:${M.dim}`) : null, rows, runtime) };
   });
   const sel = $derived(M?.items.length ? M.items[runtime ? 0 : Math.min(df, M.items.length - 1)] : null);
   // a runtime drill's selected check is the cause the card explains
@@ -126,7 +127,7 @@
     // the checks story: Show impact is who calls it; the service level names its owner and the failing checks
     if (cur === 'reach') return { center: { ...center, sub: M.items[0]?.summary || center.sub }, rt: 'Reaches', left: [], right: (callers.length ? callers.slice(0, 7).map((c) => node(c, { label: 'calls it' })) : [{ label: nbErr ? 'callers unknown' : 'no caller', sub: nbErr ? 'Pacto could not read who calls it' : 'nothing Pacto sees calls it', tone: 'unknown' }] as FocusNode[]).concat(stErr ? [{ label: 'Stages unknown', sub: 'Pacto could not read its delivery', tone: 'unknown', edge: { label: 'unknown', style: 'dash' } }] : (stages ?? []).slice(0, 4).map((st) => ({ label: st.label, sub: st.sub, tone: 'none', href: st.href, edge: { label: 'delivers it' } }))) };
     const ownedBy: FocusNode = owner ? { label: teamKey(owner), sub: 'team', tone: 'none', href: teamHref(owner), edge: { label: 'owns' } } : { label: 'Owner not declared', sub: 'its contract names no owner to ask', tone: 'unknown', edge: { label: 'unowned', style: 'dash' } };
-    return { center, lt: 'Owned by', rt: M.dim === 'runtime' ? 'Failing checks' : 'Findings', left: [ownedBy], right: runtime ? finds.map((f, i) => ({ label: f.message || human(f.code), sub: `${human(f.code)} in ${f.env}`, tone: fig!.rows[i].cls, href: dfHref(i), mark: true, muted: i !== Math.min(df, finds.length - 1), edge: { label: fig!.rows[i].word, tone: fig!.rows[i].cls } })) : distinctFindings(M.items).map(({ it, i, n }, j) => { const r = fig!.rows[j]; return { label: findingName(it), sub: [n > 1 ? `${n} resources` : restates(findingName(it), human(it.code || it.check || '')) ? '' : human(it.code || it.check || ''), it.entity?.environment ? `in ${it.entity.environment}` : ''].filter(Boolean).join(' · ') || undefined, tone: r.cls === 'ok' ? 'none' : r.cls, href: dfHref(i), mark: true, muted: M.items.length > 1 && i !== Math.min(df, M.items.length - 1), edge: { label: held && r.cls === 'warn' ? 'Holds a release' : r.word, tone: r.cls === 'ok' ? 'none' : r.cls } }; }) }; // the same finding on two resources is one box (cold test 3, C9)
+    return { center, lt: 'Owned by', rt: M.dim === 'runtime' ? 'Failing checks' : 'Findings', left: [ownedBy], right: runtime ? finds.map((f, i) => ({ label: f.message || human(f.code), sub: `${human(f.code)} in ${f.env}`, tone: fig!.rows[i].cls, href: dfHref(i), mark: true, muted: i !== Math.min(df, finds.length - 1), edge: { label: fig!.rows[i].word, tone: fig!.rows[i].cls } })) : distinctFindings(M.items).map(({ it, i }, j) => { const r = fig!.rows[j]; return { label: findingName(it), sub: [restates(findingName(it), human(it.code || it.check || '')) ? '' : human(it.code || it.check || ''), it.entity?.environment ? `in ${it.entity.environment}` : ''].filter(Boolean).join(' · ') || undefined, tone: r.cls === 'ok' ? 'none' : r.cls, href: dfHref(i), mark: true, muted: M.items.length > 1 && i !== Math.min(df, M.items.length - 1), edge: { label: held && r.cls === 'warn' ? 'Holds a release' : r.word, tone: r.cls === 'ok' ? 'none' : r.cls } }; }) }; // the same finding on two resources is one box (cold test 3, C9)
   });
   const hub = $derived(dp.includes('svc') ? dp.slice(0, dp.indexOf('svc') + 1) : ['fleet', 'svc']);
   const zin = $derived(cur === 'fleet' ? dp.concat('svc') : cur === 'svc' ? dp.concat('finding') : dp);

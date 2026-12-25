@@ -371,10 +371,12 @@ describe('Home', () => {
     const { resetCore } = await import('../../data/core.ts');
     resetCore(); scope.teams = ['payments'];
     try {
-      const row = (label: string) => ({ kind: 'repository', key: label, label, href: '', repositoryFacts: { caller: 'none', plan: { state: 'none' }, servicesTotal: 1, owners: [], services: [], provenance: 'attested', callerReason: '' } });
-      const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 1, entities: [row('github.com/o/b')], meta: meta('complete') } as never);
+      const ents = vi.spyOn(api, 'fleetEntities');
+      // R11 item 18: the gap is the served todo.repositories for the team, never a raw noCi entity read
+      const facts = vi.spyOn(api, 'facts').mockImplementation(async (q: { keys?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => ({ key, total: key === 'todo.repositories' ? 1 : 0, known: true, rows: key === 'todo.repositories' ? ['github.com/o/b'] : [], unit: 'repository', scope: {}, asOf: '' })) }) as never);
       const i = await readInput({ scope: 'teams', teams: 'team:payments' }, 'the payments team');
-      expect(spy).toHaveBeenCalledWith(expect.objectContaining({ noCi: true }));
+      expect(facts).toHaveBeenCalledWith(expect.objectContaining({ keys: expect.stringContaining('todo.repositories'), team: 'team:payments' }));
+      expect(ents).not.toHaveBeenCalledWith(expect.objectContaining({ noCi: true }));
       show(mapAnswer(), attention(), '#/', full);
       att.input = i; flushSync();
       const r = document.querySelector('#me-queue #mq-review')?.closest('section');
@@ -388,11 +390,11 @@ describe('Home', () => {
     const { resetCore } = await import('../../data/core.ts');
     resetCore();
     try {
-      const ents = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 0, entities: [], meta: meta('complete') } as never);
+      const facts = vi.spyOn(api, 'facts');
       const att = vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [], total: 0 } as never);
       const i = await readInput({ scope: 'teams', teams: 'team:payments' }, 'the payments team', 'service:payments-service');
       expect(att).toHaveBeenCalledWith({ service: 'service:payments-service', limit: 500 });
-      expect(ents).not.toHaveBeenCalledWith(expect.objectContaining({ noCi: true }));
+      expect(facts).not.toHaveBeenCalledWith(expect.objectContaining({ keys: expect.stringContaining('todo.repositories') }));
       expect(i.ciGap).toBeNull();
     } finally { resetCore(); vi.restoreAllMocks(); }
   });

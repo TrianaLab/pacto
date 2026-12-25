@@ -27,11 +27,11 @@ test('a draft is offered back, shown on its object and never replayed onto anoth
   // Build lists the new service's draft too
   await page.evaluate(() => { location.hash = '#/build'; });
   await loaded(page);
-  await expect(page.locator('[data-draft-local="canvas:cv-r806-new"]')).toContainText('refund-api');
+  await expect(page.locator('[data-draft-local*="\"cv-r806-new\""]')).toContainText('refund-api');
   // the service page lists its builder draft, with Continue back into the builder
   await page.evaluate(() => { location.hash = '#/services/payments-webhooks'; });
   await loaded(page);
-  const row = page.locator('[data-draft-local="canvas:cv-r806-pw"]');
+  const row = page.locator('[data-draft-local*="\"cv-r806-pw\""]');
   await expect(row).toContainText('Your changes to payments-webhooks, not sent yet');
   await expect(row.locator('[data-draft-continue]')).toHaveAttribute('href', '#/services/payments-webhooks?edit=1');
   // the scale fleet never reads this fleet's drafts

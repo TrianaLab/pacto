@@ -87,7 +87,7 @@ describe('the arrives-with routes (M10)', () => {
     api.audit.mockImplementation(async (q: { object?: string[] }) => (q.object ? { events: [], total: q.object[0] === 'bucket' ? 3 : 2 } : { events: [{ object: 'queue' }, { object: 'postgresql' }, { object: 'bucket' }], total: 9 }));
     const out = await splitOfferings([{ k: 'contract', t: 'Contracts', kinds: ['c'], count: 1, q: '' }, { k: 'offering', t: 'Offerings', kinds, count: 9, q: 'closed parameters, fixed or tunable' }], ['postgresql', 'redis']);
     // postgresql is the one the catalog declares; bucket and queue stay in the offerings' own repository
-    expect(out.map((r) => [r.t, r.count, r.obj ?? r.rest])).toEqual([['Contracts', 1, undefined], ['Offering postgresql', 2, 'postgresql'], ['Offerings', 7, ['postgresql']]]);
+    expect(out.map((r) => [r.t, r.count, r.obj ?? r.rest])).toEqual([['Contracts', 1, undefined], ['Offering postgresql', 2, 'postgresql'], ['Offerings, every one', 9, ['postgresql']]]);
   });
 
   it('reads what each environment offers from the newest published platform map, and keeps it in the next document', async () => {
@@ -443,7 +443,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(goalOf(new URLSearchParams('goal=nope'))).toBeUndefined();
   });
 
-  it('draws each route with the arrives-with block naming its story, and API strings as text', () => {
+  it('draws each route with the arrives-with block naming its story, and API strings as text', async () => {
     const draw = (hash: string, data: object = {}) => { const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at(hash), ...data } }); flushSync(); const h = document.body.innerHTML; unmount(app); document.body.innerHTML = ''; return h; };
     expect(draw('#/settings/safety')).toContain('which gates judge vulnerabilities is unknown');
     expect(draw('#/settings/safety', { gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'r' }] })).toContain('Into prod');
@@ -452,11 +452,16 @@ describe('the arrives-with routes (M10)', () => {
     const adv = { query: 'CVE-1', asOf: '2026-12-01T00:00:00Z', completeness: 'complete', total: 2, summary: { affected: 1, notAffected: 1, underInvestigation: 0, unknown: 0, notFound: 0, services: 1, owners: 1, consumers: 0 }, items: [
       { service: '<b>r</b>', serviceKey: 'service:r', revision: { key: 'r@1', version: '1.0.0' }, status: 'affected', severity: 'critical', fixedIn: '1.9.4', packages: [{ name: 'jsonkit', version: '1.9.1' }], runsIn: [{ target: 't', environment: 'prod' }], runsInTotal: 1, owner: 'pay', consumers: { items: [], total: 0 } },
       { service: 'l', serviceKey: 'service:l', revision: { key: 'l@1', version: '2.0.0' }, status: 'notAffected', packages: [{ name: 'jsonkit', version: '1.9.1' }], runsIn: [], runsInTotal: 0, consumers: { items: [], total: 0 } }] };
-    const v = draw('#/vulnerabilities/CVE-1', { adv, gates: [{ into: 'prod', min: 'critical', age: '168h', rule: '' }] });
+    // the advisory's counts are served (pkg/facts cve.*): the page draws what the facts answer, once they land
+    const served: Record<string, [number, string]> = { 'cve.affected': [1, 'service'], 'cve.production': [1, 'service'], 'cve.vex': [1, 'service'], 'cve.owners': [1, 'owner'], 'cve.running': [1, 'service'] };
+    api.facts.mockImplementation(async (q: { keys?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => ({ key, total: served[key]?.[0] ?? 0, known: true, rows: [], unit: served[key]?.[1] ?? 'service', scope: {}, asOf: '' })) }));
+    const app0 = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/vulnerabilities/CVE-1'), adv, gates: [{ into: 'prod', min: 'critical', age: '168h', rule: '' }] } });
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    flushSync(); const v = document.body.innerHTML, vt = document.body.textContent ?? ''; unmount(app0); document.body.innerHTML = '';
     expect(v).toContain('1 service affected, 1 in production; 1 not affected (VEX)');
     expect(v).toContain('VulnerabilityBlocksPromotion');
     expect(v).toContain('Plan the upgrade');
-    expect(v).toContain('Notify 1 owner');
+    expect(vt).toContain('Notify 1 owner');
     expect(v).toContain('&lt;b&gt;r&lt;/b&gt;');
     expect(v).not.toContain('data-arrives');
     const repo = draw('#/repositories/github.com/o/r', { repo: { entity: { kind: 'repository', key: 'github.com/o/r', label: 'github.com/o/r' }, meta, repository: { facts: { caller: 'old', callerReason: '<b>x</b>', provenance: 'attested', plan: { state: 'blocked' }, services: [], servicesTotal: 1 }, services: [{ kind: 'service', key: 's', label: 'pay', status: 'NonCompliant' }], servicesTotal: 1, owners: [{ key: 'o', label: 'payments' }], publishes: [], publishesTotal: 0, runs: [], badges: [] } } });
@@ -872,7 +877,7 @@ describe('the arrives-with routes (M10)', () => {
     const picks = cfIfaces([{ n: 'queue', key: 'queue', v: '1.0.0', cat: 'messaging', fam: 'queue', adapters: ['catalog/queue-nats-jetstream'], offerings: ['queue'] }, { n: 'lonely', key: 'l', v: '', cat: '', fam: '', adapters: [], offerings: [] }]);
     expect(picks.map((p) => [p.src, p.id, p.tag])).toEqual([['iface', 'queue', 'messaging · queue']]);
     // audit r3 W39 detector: interface cards never repeat one description with only the name changed
-    expect(picks[0].says).toBe('1 adapter here (queue-nats-jetstream); offered as queue');
+    expect(picks[0].says).toBe('adapters here: queue-nats-jetstream; offered as queue');
     const many = cfIfaces(Array.from({ length: 17 }, (_, i) => ({ n: `i${i}`, key: `i${i}`, v: '', cat: '', fam: '', adapters: [`a/x${i}`], offerings: [] })));
     expect(new Set(many.map((p) => p.says.replaceAll(p.id, ''))).size, 'each says what sets it apart').toBe(17);
     const d = { ...cfNew('offer'), pick: picks[0], name: 'orders-queue', owner: 'platform', ifaceRef: 'oci://r/interfaces/queue@sha256:a' };

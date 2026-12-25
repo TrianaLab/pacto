@@ -361,6 +361,10 @@ func checkDirectByOutcome(t *testing.T, offset int, page ConsumersPage) {
 	if sum != page.Direct || page.DirectByOutcome[0].Key != OutcomeIncompatible || page.DirectByOutcome[0].Count == 0 {
 		t.Errorf("offset %d: directByOutcome = %+v, want %d direct", offset, page.DirectByOutcome, page.Direct)
 	}
+	// the incompatible callers are the incompatible bucket on every page, never a page's rows
+	if page.DirectIncompatible != page.DirectByOutcome[0].Count {
+		t.Errorf("offset %d: directIncompatible = %d, the incompatible bucket holds %d", offset, page.DirectIncompatible, page.DirectByOutcome[0].Count)
+	}
 }
 
 // highlightFixtureConsumer is consumer i of the 150 the highlight test pages over: one

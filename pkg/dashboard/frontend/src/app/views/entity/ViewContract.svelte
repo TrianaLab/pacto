@@ -14,6 +14,7 @@
   import Pager from '../../kit/Pager.svelte';
   import Strip4 from '../../kit/Strip4.svelte';
   import Fig from '../../kit/Fig.svelte';
+  import FactFig from '../../kit/FactFig.svelte';
   import Focus, { type FocusNode } from '../../kit/Focus.svelte';
   import Tv from '../../kit/Tv.svelte';
   import Table from '../../kit/Table.svelte';
@@ -37,7 +38,8 @@
   import { plural, fmt, detailHref, q, withQ, pathOf, asOfText, pageParam, short } from '../../kit/kit.ts';
   import { kindWord } from '../../data/shell/entity.ts';
   import { promptOf, readinessSpec, envSpec } from '../../kit/prompts.ts';
-  import { contractFigs, rowCount, persistenceSaid } from '../../data/ax/counts.ts';
+  import { persistenceSaid } from '../../data/ax/counts.ts';
+  import { fact, factSaid } from '../../data/fact.svelte.ts';
 import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../data/facts.ts';
   import type { ContractModel } from '../../data/shell/entity.ts';
   import { toneSt } from '../../iso/scenes.ts';
@@ -61,16 +63,22 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
   // the lead names the services it needs; an offering it claims is infrastructure, not a provider to select
   const svcDeps = $derived(m.deps.filter((d) => !d.offering));
   const PROVS = ['declared', 'accepted', 'attested', 'inferred'] as const;
-  const F = $derived(contractFigs(m, svcDeps, PROVS));
-  const declared = $derived(F.declared), nOps = $derived(F.ops);
+  const PROV_KEY = { declared: 'fieldsDeclared', accepted: 'fieldsAccepted', attested: 'fieldsAttested', inferred: 'fieldsInferred' } as const;
+  // every count of this page is served (pkg/facts contract.*, over the revision detail it renders): C(part) is its fact
+  const o = $derived({ object: m.revKey });
+  const C = (k: string) => fact(`contract.${k}`, o);
+  // a served total as a bare number in words around it ('unknown' while Pacto cannot tell, '…' while read)
+  const N = (k: string) => { const f = C(k); return !f ? '…' : !f.known ? 'unknown' : String(f.total); };
+  const n = (k: string) => C(k)?.total ?? 0;
+  const OPS = $derived(C('operations'));
   const spec = $derived({
-    center: { label: `${m.name} ${m.version}`, sub: `${declared} of ${plural(F.sections, 'section')} · ${m.valid ? 'valid' : 'invalid'}`, tone: m.status?.wd ? 'warn' : 'accent' },
+    center: { label: `${m.name} ${m.version}`, sub: `${N('sectionsDeclared')} of ${factSaid(C('sections'))} · ${m.valid ? 'valid' : 'invalid'}`, tone: m.status?.wd ? 'warn' : 'accent' },
     lt: 'Offers', rt: 'Needs',
     // Focus caps each side itself: +N more opens the rest in the drawing's own panel
     left: m.ifaces.map((i) => ({ label: i.name, sub: `${i.type} · ${i.ops == null ? 'operations unknown' : plural(i.ops, 'operation')}`, tone: i.ops == null ? 'unknown' : 'ok', edge: { label: i.visibility } })),
     right: svcDeps.map((d): FocusNode => d.ext ? { label: d.name, sub: 'external system', tone: 'reference', ent: 'ext:' + d.name, edge: { label: `${d.required ? 'required' : 'optional'} · external`, style: d.required ? 'solid' : 'dash' } } : { label: d.name, sub: d.rangeStatus.replace(/-/g, ' '), tone: d.rangeStatus === 'out-of-range' ? 'warn' : d.rangeStatus === 'in-range' ? 'ok' : 'unknown', ent: 'svc:' + d.name, href: detailHref('svc', d.name), edge: { label: `${d.required ? '' : 'optional · '}${d.compatibility ? 'accepts ' + d.compatibility : 'declared'}`, style: d.required ? 'solid' : 'dash', tone: d.rangeStatus === 'out-of-range' ? 'warn' : d.rangeStatus === 'unknown' ? 'unknown' : 'none', pk: d.rangeStatus === 'out-of-range' ? `range:${m.name}:${d.name}` : undefined } }),
   });
-  const answer = $derived(`${plural(F.ifaces, 'interface')}${m.ifaces.length ? ` (${[...new Set(m.ifaces.map((i) => i.type))].join(', ')})` : ''} with ${fmt(nOps)} known ${nOps === 1 ? 'operation' : 'operations'}; ${plural(F.svcDeps, 'dependency', 'dependencies')}, ${F.svcOptional} optional${m.hiddenDeps ? `, ${m.hiddenDeps} hidden by your permissions` : ''}.`);
+  const answer = $derived(`${factSaid(C('interfaces'))}${m.ifaces.length ? ` (${[...new Set(m.ifaces.map((i) => i.type))].join(', ')})` : ''} with ${N('operations')} known ${n('operations') === 1 ? 'operation' : 'operations'}; ${factSaid(C('needs'))}, ${factSaid(C('needsOptional'))}${m.hiddenDeps ? `, ${m.hiddenDeps} hidden by your permissions` : ''}.`);
   const dpf = $derived(p.get('dpf') || '');
   // the dependency drawer (?dep=): what the contract declares for it, its pin and its requirements
   const dsel = $derived(m.deps.find((d) => d.name === p.get('dep')) ?? null);
@@ -86,7 +94,6 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
   const SEC: Record<string, string> = { readiness: 'c-readiness', interfaces: 'c-ifaces', dependencies: 'c-deps', configuration: 'c-config' };
   const secName = (k: string) => (k === 'runtime' ? 'workload' : k);
   const sigTone = $derived(signatureTone(m.prov.sig?.status));
-  const nSecret = $derived(F.secrets);
   // the keys list: a search over the key names and the required or secret-ref filter
   const cfq = $derived((p.get('cfq') || '').toLowerCase()), cff = $derived(p.get('cff') || '');
   const keysF = $derived(m.props.filter((k) => (!cfq || k.key.toLowerCase().includes(cfq)) && (!cff || (cff === 'required' ? k.required : cff === 'secret' ? !!k.secretRef : true))));
@@ -114,7 +121,7 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
 </PageHeader>
 <Strip4 name={m.name} status={m.status} />
 {#if m.digest || m.prov.sig?.signer || m.pactoVersion}<Fold title="Details" summary={m.prov.sig?.signer ? `signed by ${actorWord(m.prov.sig.signer)}` : m.digest ? 'digest' : 'contract format'}><dl class="kvg">{#if m.pactoVersion}<dt>contract format</dt><dd>Pacto {m.pactoVersion}</dd>{/if}{#if m.digest}<dt>digest</dt><dd><Copyable full={m.digest} /></dd>{/if}{#if m.prov.sig?.signer}<dt>signer</dt><dd><Copyable full={m.prov.sig.signer} /></dd>{/if}</dl></Fold>{/if}
-{#if !m.valid && errs.length}<div class="banner err"><Sw status="err" word="invalid" /> {plural(rowCount(errs), 'error')}. <a href="{withQ(pathOf(), { vfp: '' })}#c-validation">First finding: {errs[0].message}</a></div>{/if}
+{#if !m.valid && errs.length}<div class="banner err"><Sw status="err" word="invalid" /> <FactFig f={C('errors')} />. <a href="{withQ(pathOf(), { vfp: '' })}#c-validation">First finding: {errs[0].message}</a></div>{/if}
 {#if m.cmp}<AggDiff name={m.name} cmp={m.cmp} page={pageParam('page', Infinity, p)} />{:else if m.cmpErr}<Empty title="Pacto could not compare {m.cmpErr.a} with {m.cmpErr.b}" why="{humanText(m.cmpErr.why)}. Pick two versions from the history below, or type one in Compare two revisions." act={null} />{/if}
 <Fig question="What does {m.name} {m.version} offer, and what does it need?" {answer}>
   <Focus {spec} />
@@ -123,32 +130,32 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
 {#if m.svc && rev}<Fig cls="fig-fleet" question="What is around {m.name} {m.version}?" answer="The services that call it and the ones it calls, with this revision at the centre."><FleetMap svc={m.svc} revision={rev} scope={scopeQuery()} /></Fig>{/if}
 {#if m.hread}<HistorySection name={m.name} read={m.hread} curVer={m.version} focus={m.current ? [] : [m.version]} />{/if}
 <div class="folds">
-  <Fold id="c-ifaces" title="Interfaces and operations" summary="{plural(F.ifaces, 'interface')} · {plural(nOps, 'operation')}" open={anyQ('opi', 'opq', 'opm', 'opp')}>
+  <Fold id="c-ifaces" title="Interfaces and operations" summary="{factSaid(C('interfaces'))} · {factSaid(OPS)}" open={anyQ('opi', 'opq', 'opm', 'opp')}>
     <div class="cards">{#each m.ifaces as i (i.name)}<div class="dcard"><h3><a href={withQ(pathOf(), { opi: opi === i.name ? '' : i.name, opp: '' })}>{i.name}</a> <Pmk prov="declared" /></h3><dl class="kvg"><dt>type</dt><dd>{i.type}</dd><dt>ref</dt><dd><Copyable full={i.ref} /></dd><dt>visibility</dt><dd>{i.visibility}</dd><dt>operations</dt><dd>{#if i.ops == null}<span class="g g-unknown">?</span> document unreadable{:else}{fmt(i.ops)}{/if}</dd></dl></div>{/each}</div>
-    <div class="bar"><Filt key="opq" ph="Search {fmt(nOps)} operations" /><Fsegs key="opm" opts={[['GET', 'GET'], ['POST', 'POST'], ['PUT', 'PUT'], ['DELETE', 'DELETE'], ['mutating', '✎ mutating']]} />{#if opi}<a class="fchip" href={withQ(pathOf(), { opi: '' })}>{opi} ×</a>{/if}</div>
+    <div class="bar"><Filt key="opq" ph="Search {N('operations')} operations" /><Fsegs key="opm" opts={[['GET', 'GET'], ['POST', 'POST'], ['PUT', 'PUT'], ['DELETE', 'DELETE'], ['mutating', '✎ mutating']]} />{#if opi}<a class="fchip" href={withQ(pathOf(), { opi: '' })}>{opi} ×</a>{/if}</div>
     <PagedList items={opsF} key="opp" per={40} label="operations">{#snippet row(o)}<li><span class="k" title={o.path}><span class="mth">{o.method}</span> {o.path}</span><span title={o.summary}>{o.summary}</span><span>{o.mutating ? '✎ mutating' : 'read only'}</span><span class="more" title={o.iface}>{o.iface}</span></li>{/snippet}</PagedList>
-    {#if m.operations.length < nOps}<p class="more">{fmt(nOps - m.operations.length)} more operations are not in this answer: <span class="mono">pacto fleet get revision:{m.name}@{m.version}</span> lists them all.</p>{/if}
+    {#if m.operations.length < n('operations')}<p class="more">{fmt(n('operations') - m.operations.length)} more operations are not in this answer: <span class="mono">pacto fleet get revision:{m.name}@{m.version}</span> lists them all.</p>{/if}
   </Fold>
-  <Fold id="c-deps" title="Dependencies" summary="{F.deps} · {F.optional} optional · {F.unresolved} unresolved{m.hiddenDeps ? ` · ${m.hiddenDeps} hidden` : ''}" open={anyQ('dpf', 'dpfp', 'dep')}>
-    <Fsegs key="dpf" opts={[['in-range', '✓ in range', F.inRange], ['out-of-range', '✕ out of range', F.outOfRange], ['unknown', '? unknown', F.rangeUnknown], ['unresolved', '✕ unresolved', F.unresolved], ['optional', 'optional', F.optional]]} />
+  <Fold id="c-deps" title="Dependencies" summary="{factSaid(C('dependencies'))} · {factSaid(C('dependenciesOptional'))} · {factSaid(C('dependenciesUnresolved'))}{m.hiddenDeps ? ` · ${m.hiddenDeps} hidden` : ''}" open={anyQ('dpf', 'dpfp', 'dep')}>
+    <Fsegs key="dpf" opts={[['in-range', '✓ in range', n('dependenciesInRange')], ['out-of-range', '✕ out of range', n('dependenciesOutOfRange')], ['unknown', '? unknown', n('dependenciesRangeUnknown')], ['unresolved', '✕ unresolved', n('dependenciesUnresolved')], ['optional', 'optional', n('dependenciesOptional')]]} />
     {#if m.hiddenDeps}<p class="more">{m.hiddenDeps} more dependencies are hidden by your permissions.</p>{/if}
     <PagedList items={m.deps.filter((d) => !dpf || (dpf === 'optional' ? !d.required : dpf === 'unresolved' ? d.unresolved : d.rangeStatus === dpf))} key="dpfp" per={12} label="dependencies">{#snippet row(d)}<li class="dep {d.name === p.get('dep') ? 'hl' : ''}" data-dep={d.name} aria-current={d.name === p.get('dep') ? 'true' : undefined}><span class="k"><a href={detailHref(d.ext ? 'ext' : 'svc', d.name)} data-ent="{d.ext ? 'ext' : 'svc'}:{d.name}">{d.name}</a> <Pmk prov={d.recon === 'observed' ? 'observed' : 'declared'} tip={d.recon === 'observed' ? 'Observed, not declared' : d.recon === 'both' ? 'Declared and observed' : 'Declared, not observed'} /></span><span>{d.compatibility ? `accepts ${d.compatibility}` : ''}</span><span><Sw status={d.rangeStatus} word={d.rangeStatus.replace(/-/g, ' ')} /></span><span>{d.required ? 'required' : 'optional'}</span><span class="sub">{#if d.claim?.identity}identity <Copyable full={d.claim.identity} shown={d.claim.identity.length > 40 ? d.claim.identity.slice(0, 38) + '…' : d.claim.identity} />{' · '}{/if}<a href={withQ(pathOf(), { dep: d.name })}>Details</a></span></li>{/snippet}</PagedList>
   </Fold>
-  <Fold id="c-config" title="Configuration and policies" summary="{plural(F.configs, 'block')} · {plural(F.keys, 'key')} · {plural(nSecret, 'secret ref')} · {plural(F.policies, 'policy', 'policies')}" open={anyQ('cfp', 'cfq', 'cff')}>
+  <Fold id="c-config" title="Configuration and policies" summary="{factSaid(C('configurations'))} · {factSaid(C('keys'))} · {factSaid(C('secrets'))} · {factSaid(C('policies'))}" open={anyQ('cfp', 'cfq', 'cff')}>
     <div class="cards">{#each m.configs as c (c.name)}<div class="dcard"><h3>{c.name} <Pmk prov="declared" /></h3><dl class="kvg"><dt>required</dt><dd>{c.required ? 'required' : 'optional'}</dd>{#if c.schema}<dt>schema</dt><dd><Copyable full={c.schema} /></dd>{/if}{#if c.ref}<dt>ref</dt><dd><Copyable full={c.ref} /></dd>{/if}</dl></div>{/each}</div>
-    {#if m.props.length}<div class="bar"><Filt key="cfq" ph="Search {fmt(m.props.length)} keys" /><Fsegs key="cff" opts={[['required', 'required', F.propsRequired], ['secret', '🔒 secret refs', F.propsSecret]]} /></div>
+    {#if m.props.length}<div class="bar"><Filt key="cfq" ph="Search {fmt(m.props.length)} keys" /><Fsegs key="cff" opts={[['required', 'required', n('propsRequired')], ['secret', '🔒 secret refs', n('propsSecret')]]} /></div>
     <PagedList items={keysF} key="cfp" per={50} label="configuration keys">{#snippet row(k)}<li><span class="k"><Copyable full={k.key} shown={k.key.length > 48 ? k.key.slice(0, 46) + '…' : k.key} /></span><span>{k.type || 'untyped'}{k.def ? ` · default ${k.def}` : ''}</span><span>{k.required ? 'required' : 'optional'}</span><span class="more">{k.block}</span>{#if k.secretRef || k.description}<span class="sub">{#if k.secretRef}🔒 secret ref (metadata only) <Copyable full={k.secretRef} shown={k.secretRef.length > 50 ? k.secretRef.slice(0, 48) + '…' : k.secretRef} />{/if}{k.description ? ' ' + k.description : ''}</span>{/if}</li>{/snippet}</PagedList>{/if}
     {#if !m.configs.length && !m.policies.length}<p class="more">The contract declares no configuration and no policy.</p>{/if}
-    {#if m.policies.length}<h3 class="h4">Policies <span class="more">{F.policies}</span></h3><ul class="rows">{#each m.policies as x (x.name)}<li><span class="t1">{x.name} <Pmk prov="declared" /></span><span class="r">{#if x.ref}<Copyable full={x.ref} />{/if}</span></li>{/each}</ul>{/if}
+    {#if m.policies.length}<h3 class="h4">Policies <span class="more"><FactFig f={C('policies')} bare /></span></h3><ul class="rows">{#each m.policies as x (x.name)}<li><span class="t1">{x.name} <Pmk prov="declared" /></span><span class="r">{#if x.ref}<Copyable full={x.ref} />{/if}</span></li>{/each}</ul>{/if}
   </Fold>
-  <Fold id="c-envs" title="Environments and values" summary="{plural(m.envTotal, 'environment')} · {F.temporary} temporary · {F.expired} expired" open={anyQ('envp', 'envf', 'mkp', 'mep')}>
-    <Fsegs key="envf" opts={[['persistent', 'persistent', F.persistent], ['temporary', 'temporary', F.temporary], ['expired', '▲ expired', F.expired]]} />
+  <Fold id="c-envs" title="Environments and values" summary="{plural(m.envTotal, 'environment')} · {factSaid(C('environmentsTemporary'))} · {factSaid(C('environmentsExpired'))}" open={anyQ('envp', 'envf', 'mkp', 'mep')}>
+    <Fsegs key="envf" opts={[['persistent', 'persistent', n('environmentsPersistent')], ['temporary', 'temporary', n('environmentsTemporary')], ['expired', '▲ expired', n('environmentsExpired')]]} />
     <PagedList items={envsF} key="envp" per={20} label="environments">{#snippet row(e)}<li><span class="k" title={e.name}><a href={withQ(pathOf(), { env: e.name })}>{e.name}</a></span><span>{#if e.file}<Copyable full={e.file} />{:else}no values file{/if}</span><span>{e.lifetime}{#if e.expires}{' · '}{#if e.expired}<span class="g g-warn">▲</span> expired {:else}expires {/if}{e.expires}{/if}{#if e.expired}{' '}<AgentPrompt spec={promptOf(envSpec({ name: m.name, team: m.team }, e))} />{/if}</span><span><Sw status={e.status} word={envCheckWord(e.status, e.findings)} /></span><span class="sub">owner {#if e.owner.team}<a href={detailHref('team', e.owner.team)}>{e.owner.team}</a>{:else}none{/if}{e.owner.dri ? ` · dri ${e.owner.dri}` : ''}</span></li>{/snippet}</PagedList>
     {#if m.envTotal > m.envs.length}<p class="more">More environments are not in this answer.</p>{/if}
     <h3 class="h4">Values by key and environment</h3>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scroll region takes focus so the keyboard can scroll it) -->
     <div class="mtx" tabindex="0" role="region" aria-label="Values by key and environment"><table><thead><tr><th>key</th>{#each env10 as e (e.name)}<th title={e.name}>{e.name.length > 18 ? e.name.slice(0, 16) + '…' : e.name}</th>{/each}</tr></thead><tbody>{#each keys20 as k (k.block + '/' + k.key)}<tr><th title={k.key}>{k.key.length > 30 ? k.key.slice(0, 28) + '…' : k.key}</th>{#each env10 as e (e.name)}{@const set = e.sets.includes(`${k.block}/${k.key}`)}<td title={k.secretRef ? 'secret ref: the value is never shown' : !e.file ? 'no values file: default' : set ? 'set by ' + e.file : 'default'}>{#if k.secretRef}🔒 ref{:else if set}F set{:else}<span class="more">default</span>{/if}</td>{/each}</tr>{/each}</tbody></table></div>
-    <div class="pager"><span>keys {(mk - 1) * 20 + 1}–{Math.min(m.keys.length, mk * 20)} of {F.keys} · environments {(me - 1) * 10 + 1}–{Math.min(m.envs.length, me * 10)} of {F.envs}</span><span class="sp"><a class="btn" href={withQ(pathOf(), { mkp: Math.max(1, mk - 1) })}>‹ keys</a><a class="btn" href={withQ(pathOf(), { mkp: Math.min(Math.max(1, Math.ceil(m.keys.length / 20)), mk + 1) })}>keys ›</a><a class="btn" href={withQ(pathOf(), { mep: Math.max(1, me - 1) })}>‹ environments</a><a class="btn" href={withQ(pathOf(), { mep: Math.min(Math.max(1, Math.ceil(m.envs.length / 10)), me + 1) })}>environments ›</a></span></div><p class="more">F: value set by the environment's file · default: the schema default · 🔒 ref: a secret reference; its value is never read or shown.</p>
+    <div class="pager"><span>keys {(mk - 1) * 20 + 1}–{Math.min(m.keys.length, mk * 20)} of {N('keys')} · environments {(me - 1) * 10 + 1}–{Math.min(m.envs.length, me * 10)} of {N('environments')}</span><span class="sp"><a class="btn" href={withQ(pathOf(), { mkp: Math.max(1, mk - 1) })}>‹ keys</a><a class="btn" href={withQ(pathOf(), { mkp: Math.min(Math.max(1, Math.ceil(m.keys.length / 20)), mk + 1) })}>keys ›</a><a class="btn" href={withQ(pathOf(), { mep: Math.max(1, me - 1) })}>‹ environments</a><a class="btn" href={withQ(pathOf(), { mep: Math.min(Math.max(1, Math.ceil(m.envs.length / 10)), me + 1) })}>environments ›</a></span></div><p class="more">F: value set by the environment's file · default: the schema default · 🔒 ref: a secret reference; its value is never read or shown.</p>
   </Fold>
   <Fold id="c-readiness" title="Readiness" summary={m.readiness ? `score ${m.readiness.score} of min ${m.readiness.minScore} · ${m.readiness.score >= m.readiness.minScore ? 'passing' : 'below minimum'}` : 'not declared'}>
     {#if m.readiness}{@const R = m.readiness}<div class="rbar"><div class="meter" role="img" aria-label="Score {R.score} against minimum {R.minScore}"><i class={R.score >= R.minScore ? '' : 'low'} style="inline-size:{R.score}%"></i><b style="left:{R.minScore}%" data-l="min {R.minScore}"></b></div><span><Sw status={R.score >= R.minScore ? 'ok' : 'err'} word={R.score >= R.minScore ? 'passing' : 'below minimum'} /> score <b>{R.score}</b> of 100 · min {R.minScore} · {#if R.expired}<span class="g g-warn">▲</span> expired {R.expires}{:else}expires {R.expires}{/if}</span>{#if R.score < R.minScore || R.expired}<AgentPrompt spec={promptOf(readinessSpec({ name: m.name, team: m.team }, R))} />{/if}</div>
@@ -159,7 +166,7 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
     <dt>state <Pmk prov="declared" /></dt><dd>{persistenceSaid(m.state)}</dd></dl>
     <h3 class="h4">Capabilities</h3>{#if m.capabilities.length}<ul class="rows">{#each m.capabilities as c, i (i)}<li><span class="t1">{c.type}{c.ref ? ' ' + c.ref : ''}</span><span class="more">{c.binding ? `binding ${c.binding}` : c.producer ? 'checked by ' + c.producer : 'no producer reports it'}</span><span class="r"><Sw status={c.check === 'covered' ? 'ok' : c.check === 'failing' ? 'err' : 'unknown'} word={c.check === 'covered' ? 'covered' : c.check === 'failing' ? 'reported absent' : 'unknown'} /></span></li>{/each}</ul>{:else}<p class="more">The contract declares no capability.</p>{/if}
   </Fold>
-  <Fold id="c-prov" title="Provenance, signature and SBOM" summary="{P.sig?.status ?? 'unknown'} · {P.referrers ? plural(rowCount(P.referrers), 'referrer') : 'referrers unavailable'} · {P.sbom ? `SBOM ${fmt(P.sbom.packages)} packages` : 'no SBOM'}">
+  <Fold id="c-prov" title="Provenance, signature and SBOM" summary="{P.sig?.status ?? 'unknown'} · {P.referrers ? factSaid(fact('registry.referrers', { object: m.digest })) : 'referrers unavailable'} · {P.sbom ? `SBOM ${fmt(P.sbom.packages)} packages` : 'no SBOM'}">
     <div class="flow"><Station name="signature" sub="{P.sig?.status ?? 'unknown'}{P.sig?.source ? ' · source ' + P.sig.source : ''}" state={signatureTone(P.sig?.status)} /><span class="arrow"></span><Station name="owner right" sub={P.ownerRight ? (P.ownerRight.allowed ? 'the signer may publish for this owner' : P.ownerRight.message || 'signer lacks the owner right') : 'not checked'} state={P.ownerRight ? (P.ownerRight.allowed ? 'ok' : 'err') : 'unknown'} /></div>
     <!-- the digest and the signer are copied from Details (one Copy per value on the page) -->
     <dl class="kvg">{#if m.digest}<dt>digest</dt><dd><span class="mono" title={m.digest}>{short(m.digest)}</span> <span class="more">copy it under Details</span></dd>{/if}<dt>status</dt><dd><Sw status={P.sig?.status ?? 'unknown'} /></dd>{#if P.sig?.signer}<dt>signer</dt><dd>{#if P.sig.signer === m.prov.sig?.signer}<span class="mono">{actorWord(P.sig.signer)}</span>{:else}<Copyable full={P.sig.signer} />{/if}</dd>{/if}{#if P.sig?.issuer}<dt>issuer</dt><dd><Copyable full={P.sig.issuer} /></dd>{/if}{#if P.sig?.signerRepository}<dt>repository</dt><dd>{P.sig.signerRepository}</dd>{/if}{#if P.sig?.signerCommit}<dt>commit</dt><dd><Copyable full={P.sig.signerCommit} shown={P.sig.signerCommit.slice(0, 12)} /></dd>{/if}{#if P.sig?.expectedSigner}<dt>expected signer</dt><dd><Sw status="err" word="mismatch" /> <Copyable full={P.sig.expectedSigner} /></dd>{/if}{#if P.sig?.reason}<dt>reason</dt><dd>{P.sig.reason}</dd>{/if}{#if m.publish}<dt>publish.bundle</dt><dd><Copyable full={m.publish.bundle} /></dd>{#if m.publish.deploy}<dt>publish.deploy</dt><dd><Copyable full={m.publish.deploy} /></dd>{/if}{/if}<dt>read from</dt><dd>{P.source || 'unknown'}{P.checkedAt ? ' · checked ' + asOfText(P.checkedAt) : ''}</dd></dl>
@@ -171,29 +178,29 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
     {#if m.breaks.length}<PagedList items={m.breaks} key="bkp" per={20} label="announced breaks">{#snippet row(b)}<li><span class="k" title={b.reason}>{b.reason}</span><span><a href={detailHref('svc', b.consumer)}>{b.consumer}</a></span><span>{b.expires ? 'expires ' + b.expires : 'no expiry'}</span><span></span></li>{/snippet}</PagedList>{:else}<Calm>This contract announces no break.</Calm>{/if}
     {#if m.breaksHidden}<p class="more">{m.breaksHidden} more breaks are hidden by your permissions.</p>{/if}
   </Fold>
-  <Fold id="c-acc" title="Accepted ranges and breaks" summary="{plural(F.accepted, 'range')} · {F.breaks != null ? `${plural(F.breaks, 'break')}` : 'breaks unknown'}" open={anyQ('acp')}>
+  <Fold id="c-acc" title="Accepted ranges and breaks" summary="{factSaid(C('accepted'))} · {C('acceptedBreaks')?.known === false ? 'breaks unknown' : factSaid(C('acceptedBreaks'))}" open={anyQ('acp')}>
     {#if m.accepted.length}<PagedList items={m.accepted} key="acp" per={20} label="acceptance records">{#snippet row(a)}<li><span class="k" title={a.field}>{a.field}</span><span><Pmk prov="accepted" tip="Accepted by {a.signer}" worded={false} />{a.signer}</span><span><Sw status={acceptanceTone(a.state)} word={a.state} /></span><span></span></li>{/snippet}</PagedList>{:else}<p class="more">Nobody accepted an inferred field into this revision.</p>{/if}
     {#if m.acceptedBreaks?.length}<h3 class="h4">Accepted breaks</h3><ul class="rows">{#each m.acceptedBreaks as b, i (i)}<li><span class="t1">{b.provider} {b.version}</span><span class="r" title={b.reason}><Sw status={acceptanceTone(b.state, true)} word={b.state} /> by {b.signer}</span></li>{/each}</ul>{/if}
     {#if !m.acceptedBreaks}<p class="more">No source read the acceptance records attached to this revision, so its accepted breaks are unknown.</p>{:else if m.acceptedWhy}<p class="more">{m.acceptedWhy}</p>{/if}
     {#if m.acceptedBreaksHidden}<p class="more">{m.acceptedBreaksHidden} more accepted breaks are hidden by your permissions.</p>{/if}
   </Fold>
-  <Fold id="c-validation" title="Validation and checks" summary="{m.valid ? 'valid' : 'invalid'} · {plural(F.checks, 'check')} · {plural(F.findings, 'finding')}" open={anyQ('vfp') || !m.valid}>
+  <Fold id="c-validation" title="Validation and checks" summary="{m.valid ? 'valid' : 'invalid'} · {factSaid(C('checks'))} · {factSaid(C('findings'))}" open={anyQ('vfp') || !m.valid}>
     <div class="flow">{#each m.stages as s, i (s.name)}{#if i}<span class="arrow"></span>{/if}<Station name={s.name} sub={checkStage(s.status).word} state={checkStage(s.status).tone} />{/each}</div>
     <h3 class="h4">Custom checks</h3>{#if m.checks.length}<ul class="rows">{#each m.checks as c (c.name)}<li><span class="t1">{c.name}</span><span class="r"><Copyable full={c.file} /></span></li>{/each}</ul>{:else}<p class="more">The contract declares no custom check.</p>{/if}
-    <h3 class="h4">Findings <span class="more">{F.findings}</span></h3>{#if m.findings.length}<PagedList items={m.findings} key="vfp" per={10} label="findings">{#snippet row(f, k)}<li id="vf-{k}"><span class="k"><Sw status={f.severity} word={f.severity} /> {human(f.code)}</span><span title={f.path}>{f.path}</span><span></span><span></span><span class="sub">{f.message}</span></li>{/snippet}</PagedList>{:else}<Calm>Validation found nothing to fix.</Calm>{/if}
+    <h3 class="h4">Findings <span class="more"><FactFig f={C('findings')} bare /></span></h3>{#if m.findings.length}<PagedList items={m.findings} key="vfp" per={10} label="findings">{#snippet row(f, k)}<li id="vf-{k}"><span class="k"><Sw status={f.severity} word={f.severity} /> {human(f.code)}</span><span title={f.path}>{f.path}</span><span></span><span></span><span class="sub">{f.message}</span></li>{/snippet}</PagedList>{:else}<Calm>Validation found nothing to fix.</Calm>{/if}
   </Fold>
-  <Fold id="c-fields" title="Field provenance" summary={m.fields ? `${plural(F.fields ?? 0, 'field')} · ${PROVS.map((k) => `${F.byProv[k]} ${k}`).join(' · ')}` : 'unknown for this revision'} open={anyQ('fpv', 'fdp')}>
-    {#if m.fields}<Fsegs key="fpv" opts={PROVS.map((k): [string, string, number] => [k, k, F.byProv[k]])} />{#if m.fieldsHidden}<p class="more">{m.fieldsHidden} fields are hidden by your permissions.</p>{/if}
+  <Fold id="c-fields" title="Field provenance" summary={m.fields ? `${factSaid(C('fields'))} · ${PROVS.map((k) => `${N(PROV_KEY[k])} ${k}`).join(' · ')}` : 'unknown for this revision'} open={anyQ('fpv', 'fdp')}>
+    {#if m.fields}<Fsegs key="fpv" opts={PROVS.map((k): [string, string, number] => [k, k, n(PROV_KEY[k])])} />{#if m.fieldsHidden}<p class="more">{m.fieldsHidden} fields are hidden by your permissions.</p>{/if}
       <PagedList items={m.fields.filter((f) => !fpv || f.prov === fpv)} key="fdp" per={50} label="fields">{#snippet row(f)}<li><span class="k" title={f.path}>{f.path}</span><span><Pmk prov={f.prov} />{f.prov}</span><span title={f.by}>{f.by}</span><span>{f.asOf ? asOfText(f.asOf) : ''}</span></li>{/snippet}</PagedList>
     {:else}<p class="more">Pacto reports where each field comes from for a service's current revision only.</p>{/if}
   </Fold>
-  <Fold id="c-meta" title="Metadata and extensions" summary={plural(F.metadata, 'key')} open={anyQ('mdq', 'mdp')}>
-    <div class="bar"><Filt key="mdq" ph="Search {plural(F.metadata, 'key')}" /></div><PagedList items={metaF} key="mdp" per={50} label="metadata keys">{#snippet row(x)}<li><span class="k" title={x.key}>{x.key}</span><span style="grid-column:span 3"><Copyable full={x.value || '""'} shown={(x.value || '""').length > 64 ? x.value.slice(0, 62) + '…' : x.value || '""'} /></span></li>{/snippet}</PagedList>
+  <Fold id="c-meta" title="Metadata and extensions" summary={factSaid(C('metadata'))} open={anyQ('mdq', 'mdp')}>
+    <div class="bar"><Filt key="mdq" ph="Search {factSaid(C('metadata'))}" /></div><PagedList items={metaF} key="mdp" per={50} label="metadata keys">{#snippet row(x)}<li><span class="k" title={x.key}>{x.key}</span><span style="grid-column:span 3"><Copyable full={x.value || '""'} shown={(x.value || '""').length > 64 ? x.value.slice(0, 62) + '…' : x.value || '""'} /></span></li>{/snippet}</PagedList>
   </Fold>
   <Fold id="c-lim" title="What Pacto cannot see" summary={plural(m.limitationsTotal, 'limitation')}>
     {#if m.limitations.length}<ul class="rows">{#each m.limitations as l, i (i)}<li><span class="t1 mono">{l.code}</span><span class="more">{l.source}</span><span class="s">{l.message}</span></li>{/each}</ul>{#if m.limitationsTotal > m.limitations.length}<p class="more">More limitations are not in this answer.</p>{/if}{:else}<p class="more">Pacto reports no limitation for this revision.</p>{/if}
   </Fold>
-  <Fold id="c-src" title="Source" summary="{srcFile?.name ?? 'pacto.yaml'} · {plural(rowCount(lines), 'line')}" open={anyQ('slp')}>
+  <Fold id="c-src" title="Source" summary="{srcFile?.name ?? 'pacto.yaml'} · {factSaid(C('lines'))}" open={anyQ('slp')}>
     <pre class="code srcv">{#each lines.slice((slp - 1) * SL, slp * SL) as l, i (i)}{#if i}{'\n'}{/if}<span class="ln">{(slp - 1) * SL + i + 1}</span>{l}{/each}</pre><Pager k="slp" n={lines.length} per={SL} p={slp} label="lines" /><p class="more">The {srcFile?.name ?? 'pacto.yaml'} of this revision, read from the bundle.</p>
   </Fold>
 </div>

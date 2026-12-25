@@ -10,7 +10,7 @@ export { DLV_PART, PUB_PER, historyOf, lastModel, outcomeTone, pactoLine, pullRe
 export type { DecisionM, DeliveryPublished, DlvModel, Gate, Rung, Tok, Target, Ladder, Temp, StageM, NeedsYou, ClusterLabels } from './api/delivery.ts';
 export { readDecision, readStage } from './api/decision.ts';
 // the path to production as the server evaluates it, once per step and candidate (RC10)
-export { readSteps, readStepOf, stepInto, checksOf, stepCount, stepSaid, stepKey, stepOfStage, stepHoldSaid, stepHeld } from './api/steps.ts';
+export { readSteps, readStepOf, stepInto, checksOf, stepSaid, stepKey, stepOfStage, stepHoldSaid, stepHeld } from './api/steps.ts';
 export type { StepEvaluation } from './api/steps.ts';
 // the platform map and its editor (the one draft of the map a person edits before Review and publish)
 export { blockFor, edAddEnvFrom, edDeleteEnv, edDeleteLadder, edDiff, edDropGate, edGraph, edLadderPath, edLadderRule, edLimit, edLoad, edMaxLifetime, edPlace, edRenameEnv, edRenameLadder, edRetireEnv, edRetireLadder, edRunsOn, edSave, edTryPath, edUnplace, gateEdit, gateLift, limitOf, limitWords, plcName, readClusterLabels, readClusterNames, readEnvOfferings, readMap, selMatch, selOf, slugName } from './api/arrives.ts';
@@ -27,7 +27,7 @@ export { readClusters, readEnvironments, readTeams } from './api/fleet.ts';
 // with the entity read it pulls) would land in the first load (TestFirstLoadBudget)
 export { problemsOf } from './api/home.ts';
 // a data box: its backups, restores and what a restore would start from
-export { NO_PIT, addBackupHref, backupKind, boxWord, bucketHref, opBlocked, perEnvironment, pitDefault, recoveryOf, restoreChoices, restoreImpact, restoreRuns, runsIn, runsOf, runTally, showsBackups, storeStatus, type Backups, type DataBox, type Recovery } from './api/databox.ts';
+export { NO_PIT, addBackupHref, backupKind, boxWord, bucketHref, opBlocked, perEnvironment, pitDefault, recoveryOf, restoreChoices, restoreImpact, restoreRuns, runsIn, runsOf, showsBackups, storeStatus, type Backups, type DataBox, type Recovery } from './api/databox.ts';
 export { isServiceDetail, type DeliveryPlan } from '../../lib/api.ts';
 
 // readOnce: a one-call server read (a plan, an undo plan, an operation, a team, a data box's backups), cached per
@@ -36,17 +36,9 @@ export const readOnce = ask;
 // what a Stage's operations read about it (replicas, quota, point-in-time window)
 export type Day2Facts = Awaited<ReturnType<typeof import('../../lib/api.ts').api.deliveryDay2Facts>>;
 
-// ── The delivery figures (R6-04, RC12): every count a delivery surface shows, computed here from the one read, each with its
-// unit, so a station, its list row, its panel and its hover count one thing the same way. Views never count rows themselves.
-type EnvLike = { st?: string };
-type RungLike = { envs?: readonly EnvLike[] | null };
-// a station: its targets, those to look at (held or unknown) and its Stages
-export const rungFigs = (r: RungLike) => ({ attention: (r.envs ?? []).filter((e) => e.st === 'held' || e.st === 'unknown').length });
-// the temporary environments: all, expiring within a day, expired
-export const tempFigs = (temp: readonly { expired?: boolean; expires?: string }[], now = Date.now()) => ({ total: temp.length, soon: temp.filter((e) => !e.expired && !!e.expires && Date.parse(e.expires) - now <= 864e5).length, gone: temp.filter((e) => e.expired).length });
-// the changes of one ladder on the map
-// a Stage's promotions: all, and those that failed or were refused
-export const histFigs = <O>(hist: readonly { outcome: O }[], tone: (o: O) => string) => ({ total: hist.length, failed: hist.filter((h) => tone(h.outcome) === 'err').length });
+// ── The delivery figures (R6-04, RC12; convergence round 2, item 16): every count a delivery surface shows is served by
+// pkg/facts (environment.attention, delivery.temporary*, stage.promotions*, step.waiting, gate.holdsNow) and read with
+// fact(); nothing here counts the delivery read's rows.
 
 // ── The state words of a delivery record (R6-03, RC06): what a phase or a status means, decided here once, so no view
 // infers one state from another
@@ -61,10 +53,5 @@ export const requestMoving = (p: { phase?: string }) => p.phase === 'Provisionin
 export const runProblem = (r: { phase?: string }) => r.phase === 'Problem';
 // a data box's run Pacto has no provider report of yet, and one whose service arrives there later
 export const runUnreported = (r: { phase?: string }) => r.phase === 'unreported';
-// the changes waiting at the gate of step a → b on ladder lid (k: b's index): a change of a ladder that does not take the
-// step counts on the first ladder (own[0]) that does; waitingOnStep is every change waiting there, whatever its ladder
-export const waitingAt = (toks: readonly { k?: number; at?: string; from?: string | null; lad?: string | null }[], k: number | undefined, own: readonly { id: string }[], lid: string, a: string) =>
-  toks.filter((t) => t.k === k && t.at === 'c' && t.from === a && (t.lad === lid || (lid === own[0]?.id && !own.some((o) => o.id === t.lad)))).length;
-export const waitingOnStep = (toks: readonly { k?: number; at?: string; from?: string | null }[], k: number | undefined, a: string) => toks.filter((t) => t.k === k && t.at === 'c' && t.from === a).length;
 // R9-05: whether Emergency access is off in the newest settings version (its send's off)
 export { breakGlassOff } from './api/arrives.ts';

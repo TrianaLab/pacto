@@ -7,6 +7,7 @@ import type { ProductAffected, AffectedItem, DeliveryEnvironments } from '../../
 import { cached, soft } from '../core.ts';
 import { readEnvironments } from './fleet.ts';
 import { plural, durText, durSecs } from '../../kit/kit.ts';
+import { fact, factSaid, type Fact } from '../fact.svelte.ts';
 
 // Why an advisory's status is unknown, in words: the API's reason identifier read as a phrase (noSbom is "no SBOM"); a
 // reason this list does not know keeps its identifier, so a new one is never hidden
@@ -84,17 +85,17 @@ const open = (it: AffectedItem) => vexOf(it).open;
 // perService: the first row of each service in the server's order (running first, then newest), so a service is one box
 export const perService = (L: AffectedItem[]) => L.filter((it, i) => L.findIndex((x) => x.serviceKey === it.serviceKey) === i);
 
-// prod is null when no target of an affected revision names its environment: production is then unknown, never 0
-export type Counts = { aff: number; run: number; prod: number | null; none: number; vex: number; unk: number; owners: string[] };
-export function vCount(a: ProductAffected): Counts {
-  const L = perService((a.items ?? []).filter((it) => vexOf(it).found));
-  const A = L.filter(open);
-  const known = A.some((it) => (it.runsIn ?? []).some((r) => r.environment));
-  return { aff: A.length, run: A.filter((it) => (it.runsIn ?? []).length).length, prod: known ? A.filter((it) => (it.runsIn ?? []).some((r) => isProd(r.environment))).length : null, none: A.filter((it) => !(it.runsIn ?? []).length).length,
-    vex: L.filter((it) => vexOf(it).vex).length, unk: a.summary.unknown, owners: [...new Set(A.map((it) => it.owner).filter((o): o is string => !!o))] };
-}
-// vLine: the summary line over the answer
-export function vLine(a: ProductAffected): string {
-  const c = vCount(a);
-  return `${plural(c.aff, 'service')} affected, ${c.prod == null ? `${c.run} running` : `${c.prod} in production`}${c.vex ? `; ${c.vex} not affected (VEX)` : ''}${c.unk ? `; ${plural(c.unk, 'revision')} Unknown (no SBOM or no fresh scan)` : ''}`;
+// vFacts (convergence round 2, item 17): an advisory's counts, every one served (pkg/facts cve.*: the services it affects,
+// running, in production, not running, cleared by VEX, the owners to notify and the revisions Pacto cannot judge); cve.production
+// is unknown when no target of an affected revision names its environment, never 0
+export type VFacts = Record<'aff' | 'run' | 'prod' | 'elsewhere' | 'none' | 'vex' | 'unk' | 'owners', Fact | null>;
+export const vFacts = (id: string): VFacts => {
+  const o = { object: id };
+  return { aff: fact('cve.affected', o), run: fact('cve.running', o), prod: fact('cve.production', o), elsewhere: fact('cve.runningElsewhere', o), none: fact('cve.idle', o), vex: fact('cve.vex', o), unk: fact('cve.unknown', o), owners: fact('cve.owners', o) };
+};
+// a served total in words beside its own unit word ('…' while read, 'unknown' when Pacto cannot tell)
+export const nOf = (f: Fact | null | undefined): string => (!f ? '…' : !f.known ? 'unknown' : String(f.total));
+// vLine: the summary line over the served counts, in words
+export function vLine(c: VFacts): string {
+  return `${factSaid(c.aff)} affected, ${c.prod?.known === false ? `${nOf(c.run)} running` : `${nOf(c.prod)} in production`}${c.vex?.total ? `; ${nOf(c.vex)} not affected (VEX)` : ''}${c.unk?.total ? `; ${factSaid(c.unk)} Unknown (no SBOM or no fresh scan)` : ''}`;
 }

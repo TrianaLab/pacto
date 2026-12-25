@@ -184,7 +184,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     teams: owners ?? [],
     clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length, pending: cl.canApprove ? (cl.clusters ?? []).filter(clusterPending).map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
     // the newest 20 of the day, and the day's true total the fold states (a busy day has more than it lists)
-    done: aud && Object.assign((aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })), { total: aud.total ?? (aud.events ?? []).length }),
+    done: aud && Object.assign((aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })), { total: aud.total ?? null }),
     sec: ov?.security ?? null,
     installations: st && (st.installations ?? []).map((g) => ({ name: g.name, ok: !g.error && g.completeness !== 'unknown', total: g.total, asOf: g.asOf ?? '', doms: (g.domains ?? []).map((d) => [d.domain, (d.services ?? []).length] as [string, number]) })),
   };
@@ -459,7 +459,7 @@ export function installPalette(wait = 200) {
           ? { k: 'Action', t: `Restore ${n}: add a backup to its data first`, h: boxHref(n, st[0].name), s: 'restore backup' }
           : { k: 'Action', t: may.get(n) ? `Restore ${n}: add data first` : `Restore ${n}: it has no database yet`, h: may.get(n) ? addDataHref(n) : detailHref('svc', n), s: 'restore needs a database that is published and delivered' })) : [];
         // an offering the search names exactly, or the one it finds, brings its Change the adapter (cold test 11 m10)
-        const offHits = ents.filter((e) => e.k === 'Offering').map((e) => e.t), offNamed = offHits.filter((t) => t === ft).length ? offHits.filter((t) => t === ft) : offHits.length === 1 ? offHits : [];
+        const offHits = ents.filter((e) => e.k === 'Offering').map((e) => e.t), offNamed = offHits.includes(ft) ? offHits.filter((t) => t === ft) : offHits.length === 1 ? offHits : [];
         // every Stage operation is offered only when the one permission check allows it (canAct)
         const owns = new Map(await Promise.all(named.map(async (n) => [n, await ownerOf(n)] as const)));
         const can = (n: string) => (op: string) => canAct(owns.get(n) ?? '', op, n).allowed;

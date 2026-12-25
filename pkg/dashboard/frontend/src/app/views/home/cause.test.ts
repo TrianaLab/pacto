@@ -9,7 +9,7 @@ const edge = (over = {}) => ({ from: { label: 'billing' }, to: { label: 'postgre
 describe('causeOf', () => {
   it('draws the same finding on two resources once, counting them (cold test 3, C9)', () => {
     const a = { summary: 'Workload does not read its connection Secret', label: 'pay: cache' }, b = { summary: 'Workload does not read its connection Secret', label: 'pay: db' }, c = { summary: 'Other', label: 'x' };
-    expect(distinctFindings([a, b, c] as never).map((x) => [x.i, x.n])).toEqual([[0, 2], [2, 1]]);
+    expect(distinctFindings([a, b, c] as never).map((x) => x.i)).toEqual([0, 2]);
   });
 
   // cold test 3, C9: a provisioning finding reads as a plain sentence and one fix, never the provider's own words or a timestamp

@@ -40,7 +40,8 @@ function flush() {
     const ks = [...keys], g = gen;
     // a read that throws (a test's mock that lacks it) is a failed read: unknown, never 0
     Promise.resolve().then(() => api.facts({ keys: ks.join(','), ...scope })).then(
-      (a) => { if (g === gen) for (const f of a?.facts ?? []) land(idOf(f.key, scope), f); },
+      // a key the answer leaves out is unknown, never left waiting (a reader that awaits it settles)
+      (a) => { if (g !== gen) return; const got = new Set<string>(); for (const f of a?.facts ?? []) { got.add(f.key); land(idOf(f.key, scope), f); } for (const k of ks) if (!got.has(k)) land(idOf(k, scope), { key: k, total: 0, known: false, failed: true, rows: [], unit: '', scope: {}, asOf: '' } as Fact); },
       () => { if (g === gen) for (const k of ks) land(idOf(k, scope), { key: k, total: 0, known: false, failed: true, rows: [], unit: '', scope: {}, asOf: '' } as Fact); },
     );
   }

@@ -117,7 +117,8 @@ export function chipsOf(o: Obj, w = '90', label = '', envs: readonly string[] = 
   const c = [windowSaid(w)];
   if (o.service) c.push(o.service);
   else if (label) c.push(label);
-  else if (o.services?.length) c.push(plural(o.services.length, 'service'));
+  // the services a scope names, by name (never a client count of them: the figure's own scope is the server's)
+  else if (o.services?.length) c.push(`${o.services.slice(0, 3).join(', ')}${o.services.length > 3 ? ' and more' : ''}`);
   if (o.box) c.push(`data box ${o.box}`);
   if (o.kind !== 'data') c.push(o.env || (envs.length ? envs.join(' and ') : 'every environment'));
   return c;

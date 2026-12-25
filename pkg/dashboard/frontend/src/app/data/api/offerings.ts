@@ -9,6 +9,7 @@ import { contactsOf } from './entity.ts';
 import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type RevisionEntityDetail, type ServiceEntityDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { ask, cached, kept } from '../core.ts';
+import { factNow, type Fact } from '../fact.svelte.ts';
 import type { CodeFile, CodeSpec } from '../../ui.svelte.ts';
 import { srcKind, complianceTone, fmt, andList, plural } from '../../kit/kit.ts';
 import { PLATFORM } from '../../../lib/session.svelte.ts';
@@ -88,7 +89,13 @@ export async function usersOf(key: string): Promise<{ n: string; st: string }[] 
 // availability by environment label, available or degraded). Not read: null, so both stay unknown.
 // total: how many services use it, as its page counts them, so the card and the page say the same Used by
 export type Facts = { cs: { n: string; st: string }[]; envs: string[]; envsPartial: boolean; total: number; hidden: number };
-const readFacts = (key: string): Promise<Facts | null> => Promise.resolve().then(() => api.fleetEntityDetail('offering', key)).then(factsFrom, () => null);
+// the counts and the environments are served (pkg/facts offering.consumers, .runsIn, .uncertain), read beside the detail
+const readFacts = (key: string): Promise<Facts | null> => Promise.resolve().then(() => api.fleetEntityDetail('offering', key)).then((d) => servedFacts(key, d), () => null);
+const servedFacts = async (key: string, d: Awaited<ReturnType<typeof api.fleetEntityDetail>>): Promise<Facts | null> => {
+  const o = { object: key };
+  const [U, E, P] = await Promise.all([factNow('offering.consumers', o), factNow('offering.runsIn', o), factNow('offering.uncertain', o)]);
+  return factsFrom(d, U, E, P);
+};
 // The facts of some offerings by key, each read once per snapshot: a page asks only for the cards it draws (the catalog
 // list carries none, so a catalog of hundreds never costs a detail read per offering).
 export async function factsOf(keys: readonly string[]): Promise<Map<string, Facts | null>> {
@@ -96,25 +103,14 @@ export async function factsOf(keys: readonly string[]): Promise<Map<string, Fact
 }
 // An offering with its facts: its users only when it has some, so a card draws no squares for an unread preview.
 export const withFacts = (o: Off, f: Facts | null | undefined): Off => (f ? { ...o, consumers: f.total, hidden: f.hidden, cs: f.total ? f.cs : undefined, envs: f.envs, envsPartial: f.envsPartial } : o);
-// runsInEnvs (R4-05, RC06): the environments an offering's resources run in, the one rule its card, its page and its
-// answer read: a named environment reporting them available or degraded. A row with no environment named is no
-// environment (it read "runs in 1 environment" named "no environment named"): it only makes the answer partial.
-type ByEnv = { environment?: string | null; state?: string | null; partial?: boolean | null; targetsHidden?: number | boolean | null };
-export function runsInEnvs(by: readonly ByEnv[] | null | undefined): { envs: string[]; partial: boolean; unnamed: number } {
-  const rows = by ?? [];
-  return { envs: rows.filter((e) => e.environment && (e.state === 'available' || e.state === 'degraded')).map((e) => e.environment!),
-    partial: rows.some((e) => !e.environment || e.state === 'unknown' || !!e.partial || !!e.targetsHidden), unnamed: rows.filter((e) => !e.environment).length };
-}
-function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>): Facts | null {
+function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>, U: Fact, E: Fact, P: Fact): Facts | null {
   if (d?.entity.kind !== 'offering') return null;
   const o = (d as OfferingEntityDetail).offering;
   const seen = new Map<string, string>();
   for (const u of o.consumers?.items ?? []) if (!seen.has(u.consumer.label)) seen.set(u.consumer.label, complianceTone(u.consumer.status));
-  const { envs, partial: envsPartial } = runsInEnvs(o.availability?.byEnvironment);
-  // one count, read after the fold: a whole list counts the services it names, once each (the server's total can lag a
-  // request just made); a paged list keeps the server's total
-  const items = o.consumers?.items ?? [], total = o.consumers?.total;
-  return { cs: [...seen].slice(0, USERS_SHOWN).map(([n, st]) => ({ n, st })), envs, envsPartial, total: total == null || items.length >= total ? seen.size : total, hidden: (d as OfferingEntityDetail).offering.hiddenConsumers ?? 0 };
+  // its users (offering.consumers, served: every one, each service once), the environments its resources run in and whether
+  // that answer is partial; an unread fact leaves them unknown
+  return { cs: [...seen].slice(0, USERS_SHOWN).map(([n, st]) => ({ n, st })), envs: E.known ? E.rows ?? [] : [], envsPartial: !E.known || !P.known || P.total > 0, total: U.known ? U.total : 0, hidden: (d as OfferingEntityDetail).offering.hiddenConsumers ?? 0 };
 }
 
 // The shape of an offering: every field of its providers' closed configuration schemas is a parameter a consumer may
@@ -202,12 +198,14 @@ export function requestEdit(o: Pick<Off, 'tune' | 'snippet'>, vals: Record<strin
     if (already) out.remove_configuration_refs = cfgs.map((c) => c.name);
     out.add_configuration_refs = cfgs.map((c) => { const values = valuesFor(o, c, vals, cfgs.length > 1); return { name: c.name, ref: c.ref, required: !!c.required, ...(c.configuration ? { configuration: c.configuration } : {}), ...(Object.keys(values).length ? { values } : {}) }; });
   }
-  const added = envs.filter((x) => x.added && Object.keys(x.values).length);
+  const added = envs.filter((x) => x.added && hasValues(x.values));
   if (added.length) out.add_environments = added.map((x) => ({ name: x.name, file: x.file }));
-  const set = envs.flatMap((x) => Object.entries(x.values).filter(([, v]) => Object.keys(v).length).map(([configuration, values]) => ({ environment: x.name, configuration, values })));
+  const set = envs.flatMap((x) => Object.entries(x.values).filter(([, v]) => hasValues(v)).map(([configuration, values]) => ({ environment: x.name, configuration, values })));
   if (set.length) out.set_environment_values = set;
   return out;
 }
+// hasValues: whether a values map sets anything (a predicate, never a figure)
+const hasValues = (v: object) => Object.keys(v).length > 0;
 // The values one configuration of the snippet takes: its proposed values, then each tunable value the request sets
 // (a sensitive one never: its value comes from a secret the platform supplies)
 type CfgEntry = components['schemas']['Fleet.ConsumeConfiguration'];
@@ -511,7 +509,7 @@ export async function withEntries(o: Off | null): Promise<Off | null> {
   const ps = od.offering.providers?.items ?? [];
   const c = o.snippet && ps.find((p) => p.consume?.ref === o.snippet!.ref)?.consume;
   const decl = await offeringDecl(od);
-  const f = withFacts(o, factsFrom(d));
+  const f = withFacts(o, await servedFacts(o.key, d));
   return { ...f, ...(c ? { snippet: { ...f.snippet!, entries: c.entries } } : {}), ...(decl ? { decl } : {}) };
 }
 
@@ -570,7 +568,7 @@ export function offeringPage(name: string): Promise<OfferingPage | null> {
     // what its resources cost over 30 days (fleet-cost by offering; a failed read is unknown, never zero)
     const cost = o.prov === 'declared' ? await readCost('offering', '30d').catch(() => null) : null;
     const [decl, owner] = await Promise.all([offeringDecl(d), offeringContacts(d)]);
-    return { o, d, record, decl, owner, engines: en, audit, cost, facts: d ? factsFrom(d) : null };
+    return { o, d, record, decl, owner, engines: en, audit, cost, facts: d ? await servedFacts(o.key, d) : null };
   });
 }
 

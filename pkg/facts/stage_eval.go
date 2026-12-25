@@ -59,7 +59,7 @@ func envStagesOf(in Input, s Scope) ([]Stage, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	return slices.DeleteFunc(all, func(st Stage) bool { return st.Service != svc || st.Environment != env }), true, nil
+	return slices.DeleteFunc(slices.Clone(all), func(st Stage) bool { return st.Service != svc || st.Environment != env }), true, nil
 }
 
 // stageTargets is one row per Stage into the environment, in the order the

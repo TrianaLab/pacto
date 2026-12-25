@@ -5,7 +5,10 @@ const detail = vi.fn();
 const audit = vi.fn();
 const providers = vi.fn();
 const doc = vi.fn();
-vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path), fleetCost: () => Promise.resolve({ by: 'offering', window: '30d', items: [], sources: [], meta: {} }) } }));
+// the offering facts the server answers (pkg/facts offering.*), by key and object
+let served: Record<string, { total: number; rows?: string[]; known?: boolean }> = {};
+const facts = async (q: { keys?: string; object?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => { const f = served[`${key}|${q.object ?? ''}`] ?? served[key]; return { key, total: f?.total ?? 0, known: f ? f.known ?? true : false, rows: f?.rows ?? [], unit: '', scope: {}, asOf: '' }; }) });
+vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path), fleetCost: () => Promise.resolve({ by: 'offering', window: '30d', items: [], sources: [], meta: {} }), facts: (q: never) => facts(q) } }));
 const { shapeOf, sigOf, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, requestablePage, worksIn, worksInText, familyOf } = await import('./offerings.ts');
 const { resetCore, forget } = await import('../core.ts');
 
@@ -25,7 +28,7 @@ describe('an ownership conflict', () => {
 });
 
 describe('the catalog read', () => {
-  beforeEach(() => { resetCore(); for (const f of [entities, detail, audit, providers, doc]) f.mockReset(); });
+  beforeEach(() => { resetCore(); served = {}; for (const f of [entities, detail, audit, providers, doc]) f.mockReset(); });
 
   it('turns closed parameters into what a consumer may set, never into fixed parts', () => {
     const ps = [
@@ -74,6 +77,8 @@ describe('the catalog read', () => {
     });
     const use = (label: string, status: string) => ({ consumer: { key: label, label, status } });
     detail.mockImplementation(async (_k: string, key: string) => (key === 'postgresql' ? { entity: { kind: 'offering' }, offering: { consumers: { items: [use('a', 'Compliant'), use('a', 'Compliant'), use('b', 'NonCompliant')] }, availability: { byEnvironment: [{ environment: 'staging', state: 'available' }, { environment: 'production', state: 'degraded' }, { environment: 'dev', state: 'unknown' }, { environment: '', state: 'available' }] } } } : Promise.reject(new Error('404'))));
+    // its users and where it runs are served (pkg/facts offering.consumers, .runsIn, .uncertain)
+    served = { 'offering.consumers|postgresql': { total: 2 }, 'offering.runsIn|postgresql': { total: 2, rows: ['staging', 'production'] }, 'offering.uncertain|postgresql': { total: 2 } };
     const c = await catalog();
     // the catalog reads no detail: a page asks for the facts of the cards it draws
     expect(detail).not.toHaveBeenCalled();
@@ -96,13 +101,10 @@ describe('the catalog read', () => {
     expect(c.partial).toBe(false);
   });
 
-  it('Used by is one count, read after the fold: the services the list names, once each, when the list is whole', async () => {
+  it('Used by is the served count (offering.consumers), every consumer once over every page, never the page\'s fold', async () => {
     const use = (label: string) => ({ consumer: { key: label, label, status: 'Compliant' } });
-    // right after a request the server's total lags the list by the new service
-    detail.mockImplementation(async () => ({ entity: { kind: 'offering' }, offering: { consumers: { total: 2, items: [use('a'), use('b'), use('c'), use('c')] }, availability: { byEnvironment: [] } } }));
-    expect((await factsOf(['pg-lag'])).get('pg-lag')?.total).toBe(3);
-    // a paged list (fewer items than the total) keeps the server's total
     detail.mockImplementation(async () => ({ entity: { kind: 'offering' }, offering: { consumers: { total: 40, items: [use('a'), use('b')] }, availability: { byEnvironment: [] } } }));
+    served = { 'offering.consumers|pg-paged': { total: 40 } };
     expect((await factsOf(['pg-paged'])).get('pg-paged')?.total).toBe(40);
   });
 
@@ -142,6 +144,7 @@ describe('the catalog read', () => {
   it('reads every offering\'s facts only when the catalog\'s one page holds them all', async () => {
     const use = { consumer: { key: 'a', label: 'a', status: 'Compliant' } };
     detail.mockResolvedValue({ entity: { kind: 'offering' }, offering: { consumers: { items: [use] }, availability: { byEnvironment: [{ environment: 'prod', state: 'available' }] } } });
+    served = { 'offering.consumers': { total: 1 }, 'offering.runsIn': { total: 1, rows: ['prod'] } };
     entities.mockImplementation(async (p: Record<string, unknown>) => (p.template || p.declaration || p.consumable ? list([]) : list([pg])));
     expect((await catalogWithFacts()).offerings[0]).toMatchObject({ cs: [{ n: 'a', st: 'ok' }], envs: ['prod'] });
     resetCore(); detail.mockClear();
@@ -289,15 +292,7 @@ describe('myServices reads the reader\'s own team', () => {
   });
 });
 
-// R4-05 (RC06): an offering runs where a named environment reports it, on the card and the page alike; a row with no
-// environment named is no environment
-import { runsInEnvs } from './offerings.ts';
-import { it as itR, expect as exR } from 'vitest';
-itR('runsInEnvs counts named environments only and says the rest is partial', () => {
-  exR(runsInEnvs([{ environment: '', state: 'available' }])).toEqual({ envs: [], partial: true, unnamed: 1 });
-  exR(runsInEnvs([{ environment: 'prod', state: 'available' }, { environment: 'test', state: 'unavailable' }])).toEqual({ envs: ['prod'], partial: false, unnamed: 0 });
-  exR(runsInEnvs(null)).toEqual({ envs: [], partial: false, unnamed: 0 });
-});
+// R4-05 (RC06): where an offering runs is served (pkg/facts offering.runsIn, .uncertain, .unplaced: TestPageFigures)
 
 // R5-13 (RC60): a request's status read that failed throws (the page says could not load, Try again); only an answer that
 // names no such offering is not found

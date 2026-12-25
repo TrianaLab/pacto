@@ -60,6 +60,40 @@ export function unlabelled(src: string, at?: string[]): number {
   return bad.length + (/\bfactN\(/.test(s) ? 1 : 0);
 }
 
+// (convergence round 2, item 12) an element labelled with a registry key (figAttrs(key), data-fig) draws that key's served
+// value: through <FactFig>, factSaid or factMore of a fact(...) result. One that carries the key over a number the client
+// counted (a .length, a client sum, plural() or fmt() of anything else, a count variable) is a figure dressed as served, and
+// fails; so does a data-fig-value bound to anything but a fact's total.
+const FIG_EL = /<(\w+)\b([^>]*(?:\{\.\.\.figAttrs\(|data-fig=)[^>]*)>([\s\S]*?)<\/\1>/g;
+const SERVED = /<FactFig\b|\b(?:factSaid|factMore)\(/;
+const DRAWN_NUMBER = /\{[^{}]*(?:\bplural\(|\bfmt\(|\.length\b|\.size\b|\.total\b|\bcount\b|\b[a-z]\w*N\b)[^{}]*\}/;
+export function figNotServed(src: string, at?: string[]): number {
+  let n = 0;
+  const s = uncommented(src);
+  for (const m of s.matchAll(FIG_EL)) {
+    const attrs = m[2], body = m[3].replace(/<FactFig\b[^>]*\/>/g, '');
+    const value = attrs.match(/data-fig-value=\{([^}]*)\}/)?.[1];
+    const bad = (DRAWN_NUMBER.test(unguarded(body)) && !SERVED.test(m[3])) || (value != null && !/\.total\b/.test(value)) || (value != null && /\.length\b|\.size\b/.test(value));
+    if (bad) { n++; at?.push(m[0].slice(0, 200)); }
+  }
+  return n;
+}
+describe('a figure labelled with a registry key draws the served value (convergence round 2, item 12)', () => {
+  it('no element carries figAttrs or data-fig over a number the client counted', () => {
+    const bad = files(APP).flatMap((f) => { const at: string[] = []; return figNotServed(readFileSync(f, 'utf8'), at) ? [`${relative(APP, f)}: ${at.join(' | ')}`] : []; });
+    expect(bad, 'draw the served fact: <FactFig f={fact(key, scope)} />').toEqual([]);
+  });
+  it('the detector catches each class (seeded cases)', () => {
+    expect(figNotServed("<p {...figAttrs('step.gates')} class=\"more\">{checks.length ? gatesSaid(checks) : count?.said}</p>"), 'a key over a list length').toBe(1);
+    expect(figNotServed("<b {...figAttrs('offerings.unavailable')}>{plural(cannotN, 'offering')}</b>"), 'a key over a client sum').toBe(1);
+    expect(figNotServed("<span {...figAttrs('todo.repositories')} data-fig-value={x.repos}>x</span>"), 'a value bound to no fact').toBe(1);
+    expect(figNotServed("<span {...figAttrs('todo.decide')} data-fig-value={rows.length}>x</span>"), 'a value bound to a length').toBe(1);
+    expect(figNotServed("<b {...figAttrs('services')}><FactFig f={F} /></b>"), 'through FactFig').toBe(0);
+    expect(figNotServed("<b {...figAttrs('services')} data-fig-value={F.total}>{factSaid(F)}</b>"), 'factSaid of the fact').toBe(0);
+    expect(figNotServed("<h2 {...figAttrs('todo.view')}>To do</h2>"), 'no number drawn').toBe(0);
+  });
+});
+
 describe('every served figure renders its unit, scope and as-of (convergence round 1, B)', () => {
   it('no component draws a served fact outside <FactFig>', () => {
     const bad = files(APP).flatMap((f) => { const at: string[] = []; return unlabelled(readFileSync(f, 'utf8'), at) ? [`${relative(APP, f)}: ${at.join(' | ') || 'factN'}`] : []; });

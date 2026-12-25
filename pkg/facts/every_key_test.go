@@ -103,11 +103,42 @@ func everyKeyFleet(t *testing.T) (facts.Input, factstest.Scopes, []string) {
 		},
 		Members: func(owner string) ([]string, error) { return []string{owner + "/ana", owner + "/bo"}, nil },
 		Mine:    []string{sc.View[1].Team},
+		// the step evaluation, the ladders read, a Stage's history and a data box's backups view, as their routes answer
+		Steps: func(svc string) ([]facts.Step, error) {
+			return []facts.Step{{Service: svc, Environment: envs[0], Gates: []facts.StepGate{{Type: "check", Result: "pass", Platform: true, In: true}, {Type: "person", Result: "waiting", In: true},
+				{Type: "vuln", Result: "fail", In: true}, {Type: "readiness", Result: "notrun", In: true}, {Type: "impact", Result: "accepted", In: true}, {Type: "verify", Result: "unknown", After: true}}}}, nil
+		},
+		Ladders: func() ([]facts.Ladder, error) {
+			return []facts.Ladder{{Name: "main", Steps: []facts.LadderStep{{From: "dev", To: "staging", Gates: []facts.LadderGate{{Type: "check", Platform: true, State: "clear"}, {Type: "budget", State: "unknown"}, {Type: "waves", Platform: true}, {Type: "soak", State: "holding"}}}}}}, nil
+		},
+		History: func(ns, st, cl string) ([]facts.Change, error) {
+			return []facts.Change{{Operation: "a", Type: "promote", Refused: true}, {Operation: "b", Type: "rollback"}, {Operation: "c", Type: "freeze"}, {Operation: "d"}}, nil
+		},
+		Box: func(svc, cfg, env string) (*fleet.BackupsView, error) {
+			if cfg == "unread" {
+				return &fleet.BackupsView{Unread: "no reader"}, nil
+			}
+			return &fleet.BackupsView{Runs: []fleet.BackupRun{{Name: "1", Status: "failed", Reason: "x"}, {Name: "2", Status: "succeeded"}}, Pending: []fleet.PendingOperation{{Name: "r", Type: "restore"}, {Name: "b", Type: "backup"}}}, nil
+		},
+		Caller: &facts.Caller{Mode: "shared", Teams: []string{strings.TrimPrefix(sc.View[1].Team, "team:")}},
 	}
 	in := facts.Input{Q: q, Live: live, Records: &facts.Records{Set: runRecords(q, now), Scope: stats.Scope{Place: stats.FleetPlacement(q, nil)}, Now: now}}
 	// every value an object scope may name, of every form a key reads: names, steps, kinds, relations, gates and digests
 	objs := slices.Concat(names[:min(6, len(names))], steps[:min(6, len(steps))], envs, []string{"offering", "golden-path,offering", "!service,settings", "offering/pg", "gate/",
 		"managed", "written@c1,", "observed@", envs[0] + "/impact", envs[0] + "," + envs[len(envs)-1], "agent-a", "agent-b", "main", "sha256:x", "dev>staging", "staging>prod-eu", "main/staging>prod-eu", "main/dev>staging", "nope/dev>staging", "main/dev", "database|", "|relational", "network", "nope", "a/b/c", sc.View[1].Team + "|callers", sc.View[1].Team + "|callees", sc.View[1].Team + "|sideways", ""})
+	// the page facts' objects: revision and target keys, a service on a cluster and in a version group, an advisory, an
+	// offering, a data box, a drill and an owner and verb
+	for _, k := range slices.Sorted(maps.Keys(ss.Revisions))[:min(4, len(ss.Revisions))] {
+		objs = append(objs, string(k))
+	}
+	for _, k := range slices.Sorted(maps.Keys(ss.Targets))[:min(4, len(ss.Targets))] {
+		t := ss.Targets[k]
+		objs = append(objs, string(k), string(k)+"|IMAGE_DIGEST_MISMATCH")
+		if sv := ss.Services[t.ServiceKey]; sv != nil {
+			objs = append(objs, sv.Name+"@"+t.ClusterName, sv.Name+"@1.0", sv.Name+"/db", sv.Name+"/unread@"+t.Environment, "checks:"+sv.Name+":runtime", "checks:"+sv.Name+":evidence")
+		}
+	}
+	objs = append(objs, "CVE-2026-1", "postgres", "payments|publish", "|publish", "orders|decide", "checks:nope", "nope@1")
 	for _, o := range sc.Objects {
 		objs = append(objs, o...)
 	}
