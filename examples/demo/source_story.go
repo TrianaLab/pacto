@@ -439,7 +439,7 @@ func (w *storyWorld) request2(ctx context.Context) error {
 	to := delivery.Revision{Digest: rev.Digest, ContractRef: rev.ResolvedRef, Bundle: rev.Bundle}
 	st := d.stage(storyLadder[0], "payments-api")
 	// The registry watch reads the new version and judges its publisher.
-	st.Status.Published = append(st.Status.Published, rev.Digest)
+	delivery.Publish(&st.Status, rev.Digest)
 	d.judge(st, stamp(d.clock()))
 	spec := delivery.OperationSpec{Type: delivery.TypePromote, Stage: "payments-api", Facet: delivery.FacetPointer,
 		Reason: "payments-api 4.3.0 was published", Params: delivery.Params{From: st.Status.Pointer, To: rev.Digest}, Actor: delivery.Actor{User: story.Promoter.User}}
@@ -632,13 +632,13 @@ func (w *storyWorld) publish(ctx context.Context, service, version, actor string
 
 // raise admits spec on st as the promoter admits an operation: the actor's
 // class, the principal an agent names (behalf), the plan delivery.PlanFor
-// makes over in, then held, refused or carried out. A carried out change
-// concludes at once. The caller holds the lock.
+// makes over in, then held, refused or carried out (admit). The caller holds
+// the lock.
 func (d *demoDelivery) raise(st *delivery.StageObject, spec delivery.OperationSpec, behalf string, in delivery.PlanInput) (*delivery.OperationObject, error) {
 	if behalf != "" {
 		spec.OnBehalfOf = &delivery.Principal{User: behalf}
 	}
-	class, by := story.Policy.ClassifyBy(delivery.Identity{User: spec.Actor.User})
+	class, _ := story.Policy.ClassifyBy(delivery.Identity{User: spec.Actor.User})
 	if code, why := delivery.AdmitPrincipal(spec, class, story.Policy); code != "" {
 		return nil, fmt.Errorf("%s: %s", code, why)
 	}
@@ -646,24 +646,10 @@ func (d *demoDelivery) raise(st *delivery.StageObject, spec delivery.OperationSp
 	in.Spec, in.Stage, in.Status, in.Namespace, in.Class = spec, st.Spec, st.Status, st.Metadata.Namespace, class
 	p := delivery.PlanFor(context.Background(), in)
 	d.n++
-	t := d.clock()
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: st.Metadata.Namespace, UID: fmt.Sprintf("op-%d", d.n),
-		Name: fmt.Sprintf("%s-%s-%d", spec.Stage, strings.TrimPrefix(spec.Type, "delivery.pacto.trianalab.io/"), d.n), CreationTimestamp: stamp(t)}, Spec: spec}
-	o.Status.ActorClass, o.Status.ActorClassifiedBy = class, by
-	o.Status.Plan, o.Status.Verdicts, o.Status.Times.Admitted = &p, p.Verdicts, stamp(t)
-	d.ops = append(d.ops, o)
-	switch p.Predicted {
-	case delivery.PredictRejected:
+	o := d.admit(st, spec, p, delivery.ObjectMeta{Namespace: st.Metadata.Namespace, UID: fmt.Sprintf("op-%d", d.n),
+		Name: fmt.Sprintf("%s-%s-%d", spec.Stage, strings.TrimPrefix(spec.Type, "delivery.pacto.trianalab.io/"), d.n)}, d.clock())
+	if p.Predicted == delivery.PredictRejected {
 		return nil, fmt.Errorf("%s in %s was rejected: %s", spec.Type, st.Metadata.Namespace, strings.Join(p.Conflicts, "; "))
-	case delivery.PredictHeld, delivery.PredictWaits:
-		o.Status.Phase, o.Status.Question, o.Status.Times.Held = delivery.PhaseHeld, p.Question, stamp(t)
-	default:
-		o.Status.Phase, o.Status.Times.Started, o.Status.Applied, o.Status.Times.Applied = delivery.PhaseRunning, stamp(t), true, stamp(t)
-		if spec.Facet == delivery.FacetPointer {
-			o.Status.Pointer = delivery.PointerChange{Before: st.Status.Pointer, After: spec.Params.To}
-			st.Status.Pointer, st.Status.LastOp = spec.Params.To, o.Metadata.UID
-		}
-		d.conclude(o, delivery.Succeeded, delivery.Verified)
 	}
 	return o, nil
 }

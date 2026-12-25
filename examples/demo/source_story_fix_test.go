@@ -17,8 +17,11 @@ import (
 // phase 12), wired as main_wasm.go wires them: alice's Fix of payments-
 // service's postgresql range publishes 2.2.1 (2.2.0 is already on its way,
 // so the draft takes the next patch), the fleet reads it at once, the Audit
-// log records her publish, test takes it and the promote into prod that
-// waited for 2.2.0 gives way to 2.2.1's, which waits for payments-leads.
+// log records her publish, and the promoter's plan holds 2.2.1 in test: the
+// widened range is POTENTIAL_BREAKING on a patch bump, so the impact gate
+// cannot judge it and asks team payments to accept the unknown. Once alice
+// accepts it, test takes it and the promote into prod that waited for 2.2.0
+// gives way to 2.2.1's, which waits for team payments.
 func TestStoryFixReachesProd(t *testing.T) {
 	if storyPerson != story.Alice.User {
 		t.Fatalf("the agent works for %s, the demo's Alice is %s: one person, one name", storyPerson, story.Alice.User)
@@ -27,6 +30,18 @@ func TestStoryFixReachesProd(t *testing.T) {
 	d := w.delivery
 	d.flagship(w.src, time.Now())
 	rev := publishStoryFix(t, w)
+	var held *delivery.OperationObject
+	for _, o := range d.ops {
+		if o.Metadata.Namespace == story.Test && o.Spec.Stage == "payments-service" && o.Spec.Params.To == rev.Digest && o.Status.Phase == delivery.PhaseHeld {
+			held = o
+		}
+	}
+	if held == nil || held.Status.Plan.Floor.Decision != delivery.AcceptUnknown {
+		t.Fatalf("2.2.1 in test: %+v", held)
+	}
+	d.mu.Lock()
+	d.decide(held, d.callerOf(story.Alice), delivery.AcceptUnknown, "the wider range only adds PostgreSQL 17", "recorder")
+	d.mu.Unlock()
 	assertProdWaitsFor(t, d, "2.2.1")
 	if got := d.stage(story.Test, "payments-service").Status.Pointer; got != rev.Digest {
 		t.Errorf("test runs %s, want 2.2.1 (%s)", got, rev.Digest)
@@ -69,7 +84,7 @@ func publishStoryFix(t *testing.T, w *storyWorld) fleet.RawRevision {
 }
 
 // assertProdWaitsFor checks that payments-service's only held promote into
-// prod is version's, waiting for payments-leads.
+// prod is version's, waiting for team payments.
 func assertProdWaitsFor(t *testing.T, d *demoDelivery, version string) {
 	t.Helper()
 	var waits []string
@@ -78,7 +93,7 @@ func assertProdWaitsFor(t *testing.T, d *demoDelivery, version string) {
 			continue
 		}
 		waits = append(waits, d.Describe(t.Context(), d.stage(story.Prod, "payments-service"), o.Spec.Params.To).Bundle.Contract.Service.Version)
-		if o.Status.Plan == nil || len(o.Status.Plan.Floor.Owners) != 1 || o.Status.Plan.Floor.Owners[0] != flagshipApprovers {
+		if o.Status.Plan == nil || len(o.Status.Plan.Floor.Owners) != 1 || o.Status.Plan.Floor.Owners[0] != "payments" {
 			t.Errorf("%s waits for %+v", version, o.Status.Plan)
 		}
 	}

@@ -384,9 +384,13 @@ func requestRevision(p block.Plan, who string) (fleet.RawRevision, error) {
 	if err != nil {
 		return fleet.RawRevision{}, err
 	}
+	registry := demoRegistry
+	if _, org := orgByName(p.Name); org { // an organization service publishes to its own registry, as every version before
+		registry = orgRegistry
+	}
 	return fleet.RawRevision{
 		Bundle: &contract.Bundle{Contract: ct, RawYAML: p.Files[contractFile], FS: fsys}, Document: doc,
-		RequestedRef: requestedRef(demoRegistry, p.Name, ct.Service.Version), ResolvedRef: demoRegistry + p.Name + "@" + h, Digest: h,
+		RequestedRef: requestedRef(registry, p.Name, ct.Service.Version), ResolvedRef: registry + p.Name + "@" + h, Digest: h,
 		Provenance: &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnverified},
 			Signers: []fleet.VerifiedSigner{{Subject: who, Issuer: demoSignIssuer, Class: contract.SignerClassHuman}},
 			Source:  "local", CheckedAt: demoNow()},
