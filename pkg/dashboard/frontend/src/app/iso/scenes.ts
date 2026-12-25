@@ -10,7 +10,8 @@ import type { ServiceModel, RingNode } from '../data/api/entity.ts';
 import { byEnvOrder, type Gate } from '../data/builder/reads.ts';
 import { checksOf, stepCount, stepInto, stepOfStage, stepHoldSaid } from '../data/delivery.ts';
 import { breaks } from '../data/builder/states.ts';
-import { knownTone, verifiedIn } from '../data/status.ts';
+import { knownTone } from '../data/status.ts';
+import { fact, type Fact } from '../data/fact.svelte.ts';
 import { gatesTone, gatesSaid, type Check, type CheckCount } from '../data/verdict.ts';
 // R10-36: a hint names the gesture the reader has: Tap on a touch screen (a coarse pointer, no hover), else Hover
 export const pointWord = () => (typeof matchMedia === 'function' && matchMedia('(hover: none)').matches ? 'Tap' : 'Hover');
@@ -66,7 +67,9 @@ function rungEnvs(d: NonNullable<DlvSvc['dlv']>) {
    its target when no Stage of the service is read. The same delivery read the isometric rungs and the Stage page draw. ── */
 // gate: the step's gates with their results as the server evaluated them (checksOf), their one mark and the server's count
 // wait: the version that waits there for a decision, when read (cold test 14 C9)
-export type LadRow = { env: string; href: string; stage: boolean; vers: string[]; comp: string; verified: boolean; hold: string; wait: string; gate: { checks: Check[]; tone: string; count: CheckCount } | null; clusters: { name: string; href: string }[] };
+export type LadRow = { env: string; href: string; stage: boolean; vers: string[]; comp: string; stageTone: string; hold: string; wait: string; gate: { checks: Check[]; tone: string; count: CheckCount } | null; clusters: { name: string; href: string }[] };
+// stageToneOf: the tone of a served stage.evaluation record; unknown while read or when Pacto cannot tell
+const stageToneOf = (f: Fact | null) => (f?.known ? new URLSearchParams(f.rows?.[0] ?? '').get('tone') ?? 'unknown' : 'unknown');
 export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string; ladder: string; rows: LadRow[] } | null {
   const d = m.dlv; if (!d?.rows.length) return null;
   const { envs, stepAt } = rungEnvs(d); const viaT = d.from === 'targets'; const placed = placedRows(m);
@@ -74,7 +77,10 @@ export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string
     const rs = placed.filter((r) => r.env === env), ts = m.targets.filter((t) => t.env === env), sp = stepAt(i);
     // the worst compliance of what runs there; no target read there is unknown, never compliant
     const comp = ts.length ? ts.map((t) => t.comp).sort((a, b) => (CW[a] ?? 2) - (CW[b] ?? 2))[0] : 'Unknown';
-    return { env, stage: !viaT, href: !viaT ? `#/stages/${enc(m.name)}/${enc(env)}` : ts[0] ? tHref(ts[0].key) : '', vers: [...new Set([...rs.map((r) => r.ver), ...ts.map((t) => t.version)].filter(Boolean))], comp, verified: verifiedIn(rs),
+    return { env, stage: !viaT, href: !viaT ? `#/stages/${enc(m.name)}/${enc(env)}` : ts[0] ? tHref(ts[0].key) : '', vers: [...new Set([...rs.map((r) => r.ver), ...ts.map((t) => t.version)].filter(Boolean))], comp,
+      // R11-04: verified is the served stage.evaluation of the service's Stages into env (pkg/facts: its tone, 'ok' once
+      // they verified what runs and nothing holds them), never decided here from the Stage rows
+      stageTone: viaT ? 'unknown' : stageToneOf(fact('stage.evaluation', { object: `${m.name}/${env}` })),
       // what holds the rung and what waits there for a person, in the server's words: its Stages' steps (RC10)
       hold: rs.map((r) => stepHoldSaid(stepOfStage(d.steps, r.key ?? ''))).find(Boolean) ?? '', wait: rs.map((r) => stepOfStage(d.steps, r.key ?? '')?.waits).find(Boolean) ?? '',
       // RC10: the step's gates with their results for its candidate (or the record of how what runs landed), as the server

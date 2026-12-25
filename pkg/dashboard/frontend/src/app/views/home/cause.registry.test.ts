@@ -109,7 +109,9 @@ describe('every next step opens on a verb (R6-15, RC21)', () => {
 // results, and its parts sum to its total.
 import { drillRows } from '../../data/facts.registry.ts';
 import { drillSaid } from './RenderDrill.svelte';
-const drillFig = (items: { severity?: string | null; category?: string }[], checks: { severity?: string | null }[], runtime: boolean) => { const rows = drillRows(items, checks, runtime); return { rows, n: rows.length, said: drillSaid(items, rows, runtime) }; };
+const served = (key: string, total: number, unit: string, known = true) => ({ key, total, known, unit, rows: [], scope: {}, asOf: '' });
+const NONE = [served('drill.error', 0, 'problem'), served('drill.warning', 0, 'warning'), served('drill.unknown', 0, "finding Pacto can't tell"), served('drill.ok', 0, 'suggestion')];
+const drillFig = (items: { severity?: string | null; category?: string }[], checks: { severity?: string | null }[], runtime: boolean, tally: (ReturnType<typeof served> | null)[] = NONE) => { const rows = drillRows(items, checks, runtime); return { rows, n: rows.length, said: drillSaid(tally, rows, runtime) }; };
 describe('the drill shows one count of what it lists (R7-13)', () => {
   const SEVS = ['error', 'warning', 'info'];
   it('a runtime drill words its checks by result and counts none of them (item 2)', () => {
@@ -122,8 +124,12 @@ describe('the drill shows one count of what it lists (R7-13)', () => {
     }
     expect(drillFig([], [{ severity: 'error' }, { severity: 'error' }, { severity: 'warning' }, { severity: 'warning' }], true).said).toBe('conformance checks: some fail, some warn');
   });
-  it('any other drill counts its findings by the four-state tally', () => {
-    expect(drillFig([{ severity: 'error', category: 'non-compliant' }, { severity: 'warning', category: 'non-compliant' }], [], false)).toMatchObject({ n: 2, said: '1 problem, 1 warning' });
+  it('any other drill says its served four-state tally (pkg/facts drill.*), never a tally of its rows', () => {
+    const tally = [served('drill.error', 1, 'problem'), served('drill.warning', 1, 'warning'), served('drill.unknown', 0, "finding Pacto can't tell", false), served('drill.ok', 0, 'suggestion')];
+    // the rows hold three findings; the words are the served parts: a part Pacto cannot tell says unknown, a zero part is left out
+    expect(drillFig([{ severity: 'error', category: 'invalid' }, { severity: 'error', category: 'invalid' }, { severity: 'warning', category: 'health' }], [], false, tally)).toMatchObject({ n: 3, said: "1 problem, 1 warning, unknown" });
+    expect(drillFig([], [], false).said).toBe('no open finding');
+    expect(drillFig([], [], false, [null, ...NONE.slice(1)]).said, 'a part still read').toBe('…');
   });
   it('the drill draws no count of its own beside drillFig', () => {
     const src = readFileSync(join(__dirname, 'RenderDrill.svelte'), 'utf8');
@@ -149,11 +155,15 @@ describe('the drill text and its drawing agree on every row (R8-12)', () => {
     }
   });
 
-  it('a findings drill: the tally words match the drawn labels for every category and severity', () => {
-    const W: Record<string, RegExp> = { [FINDING_WORD.err]: /(\d+) problems?/, [FINDING_WORD.warn]: /(\d+) warnings?/, [FINDING_WORD.unknown]: /(\d+) Pacto can't tell/, [FINDING_WORD.ok]: /(\d+) suggestions?/ };
+  it('a findings drill: the served tally words match the drawn labels for every category and severity', () => {
+    const W: Record<string, RegExp> = { [FINDING_WORD.err]: /(\d+) problems?/, [FINDING_WORD.warn]: /(\d+) warnings?/, [FINDING_WORD.unknown]: /(\d+) findings? Pacto can't tell/, [FINDING_WORD.ok]: /(\d+) suggestions?/ };
+    // the server's classification (pkg/facts drill.go drillClass), restated by hand: info is a suggestion, an evidence
+    // finding one Pacto cannot tell, else its severity. The drawing's labels (drillRows) must agree with what it counts.
+    const served = (it: { severity: string; category: string }) => (it.severity === 'info' ? 'drill.ok' : it.category === 'stale' || it.category === 'unknown' ? 'drill.unknown' : it.severity === 'error' ? 'drill.error' : 'drill.warning');
     for (const category of categories) for (const severity of ['error', 'warning', 'info']) {
       const items = [{ severity, category }, { severity: 'error', category: 'non-compliant' }];
-      const f = drillFig(items, [], false);
+      const tally = NONE.map((t) => ({ ...t, total: items.filter((it) => served(it) === t.key).length }));
+      const f = drillFig(items, [], false, tally);
       for (const [word, re] of Object.entries(W)) { const m = f.said.match(re); expect(m ? Number(m[1]) : 0, `${category}/${severity}: ${f.said}`).toBe(f.rows.filter((r) => r.word === word).length); }
     }
   });

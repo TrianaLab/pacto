@@ -136,11 +136,14 @@ var defs = map[string]Def{
 	"findings.open":    {Unit: "finding", Scopes: todoScopes, rows: count(findingsOpen)},
 	"findings.error":   {Unit: "error", Scopes: todoScopes, rows: count(findingsOf("error"))},
 	// the open findings of one category (Home's Operational health card)
-	"findings.health":  {Unit: "health finding", Scopes: viewScopes, rows: count(findingsIn("health"))},
-	"team.services":    {Unit: "service", Scopes: []string{sObject}, rows: count(teamServices)},
-	"domain.services":  {Unit: "service", Scopes: []string{sObject}, rows: count(domainServices)},
-	"cluster.services": {Unit: "service", Scopes: []string{sObject}, rows: count(clusterServices)},
-	"repositories":     {Unit: "repository", Scopes: nil, rows: count(repositoriesAll)},
+	"findings.health": {Unit: "health finding", Scopes: viewScopes, rows: count(findingsIn("health"))},
+	// Home's context and impact pillars: the findings of no owner and the dependencies out of their declared range
+	"findings.unowned":    {Unit: "finding", Scopes: viewScopes, rows: count(findingsIn("unowned"))},
+	"findings.outOfRange": {Unit: "dependency", Many: "dependencies", Scopes: viewScopes, rows: count(findingsIn("out-of-range"))},
+	"team.services":       {Unit: "service", Scopes: []string{sObject}, rows: count(teamServices)},
+	"domain.services":     {Unit: "service", Scopes: []string{sObject}, rows: count(domainServices)},
+	"cluster.services":    {Unit: "service", Scopes: []string{sObject}, rows: count(clusterServices)},
+	"repositories":        {Unit: "repository", Scopes: nil, rows: count(repositoriesAll)},
 	// security: the open advisories, the services carrying one and the exceptions in force, over the running revisions
 	"security.advisories": {Unit: "advisory", Scopes: viewScopes, rows: security(0)},
 	"security.carriers":   {Unit: "service", Scopes: viewScopes, rows: security(1)},

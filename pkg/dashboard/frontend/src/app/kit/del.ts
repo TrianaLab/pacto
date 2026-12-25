@@ -1,9 +1,10 @@
 // What a person can remove or retire (frontend-06): one DelItem for every page, and the builders of the service, golden
 // path and offering lifecycles. kit/DelMenu.svelte opens and plans them.
 import type { BlockChangeBody } from '../../lib/api.ts';
-import { plural, localStamp } from './kit.ts';
+import { localStamp } from './kit.ts';
 import { VERB, W } from './words.ts';
 import { PLATFORM } from '../../lib/session.svelte.ts';
+import { factSaid, type Fact } from '../data/fact.svelte.ts';
 
 // change is the kernel change the dialog plans (POST /api/block/plan, the same call pacto_block_plan makes); an item with
 // none removes through its own call (act). then is planned and published once change is published, for a removal the
@@ -60,9 +61,10 @@ export function svcDelItems(name: string, version: string, consumers: number, cl
 }
 
 // A golden path's Retire and Delete (its page and Create service), with the services created from it as the impact.
-export const gpDel = (name: string, kids: string[], total = kids.length, version = ''): DelItem[] => [
+// created: the served golden.services of it (pkg/facts), never a count of the preview list kids
+export const gpDel = (name: string, kids: string[], created: Fact | null | undefined, version = ''): DelItem[] => [
   { key: 'retire-mgp:' + name, label: 'Retire golden path', verb: 'Retire', kind: 'golden path', name, uses: kids.slice(0, 40), usesLabel: 'Services created from it (they keep running)', change: removal('golden path', name, 'Retire', version) },
-  { key: 'mgp:' + name, label: 'Delete golden path', verb: 'Delete', kind: 'golden path', name, uses: total ? [`${plural(total, 'service')} were created from it`] : [], usesLabel: 'Services created from it', change: removal('golden path', name, 'Delete') },
+  { key: 'mgp:' + name, label: 'Delete golden path', verb: 'Delete', kind: 'golden path', name, uses: created?.known && created.total ? [`${factSaid(created)} created from it`] : [], usesLabel: 'Services created from it', change: removal('golden path', name, 'Delete') },
 ];
 
 // An offering's Retire and Delete: a retired offering takes no new request, and a delete names the services that request it.

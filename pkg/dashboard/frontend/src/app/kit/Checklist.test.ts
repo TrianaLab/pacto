@@ -1,6 +1,7 @@
 // cold test 9 B1: the checklist draws each gate's record: a failing gate with what makes it pass, an accepted gate as
 // accepted (never ✓), and a summary line that never counts either as a pass.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { serveFacts, settle } from '../data/facts.testkit.ts';
 import { mount, unmount, flushSync } from 'svelte';
 import Checklist from './Checklist.svelte';
 import { budgetRecord, type Check } from '../data/verdict.ts';
@@ -22,7 +23,17 @@ describe('Checklist', () => {
     expect(rows.map((r) => r.getAttribute('data-state'))).toEqual(['fail', 'accepted', 'pass']);
     expect(rows[0].querySelector('[data-check-remedy]')!.textContent).toMatch(/passes on its own once at least 25%/);
     expect(rows[1].querySelector('.g')!.textContent).not.toBe('✓');
-    expect(document.querySelector('[data-gates-said]')!.textContent).toBe('3 checks: one does not pass (Progressive rollout), 1 accepted by Alice (Vulnerability check), one passes');
+    // R11-03: with no step named, the list claims no figure of its own (nothing counts its rows)
+    expect(document.querySelector('[data-checks]')).toBeNull();
+  });
+  it('says the step\'s served step.gates above the rows, never a count of them (R11-03)', async () => {
+    serveFacts({ 'step.gates|||||main/staging>prod': { total: 4, known: true, unit: 'gate', rows: ['a', 'b', 'c', 'd'] } });
+    app = mount(Checklist, { target: document.body, props: { checks: [{ gate: 'check', label: 'Contract check', tri: 'OK', text: 'Contract check: OK' }], step: 'main/staging>prod' } });
+    await settle();
+    const p = document.querySelector('[data-checks]')!;
+    expect(p.getAttribute('data-checks')).toBe('4');
+    expect(p.querySelector('[data-fact="step.gates"]')!.textContent).toBe('4 gates');
+    vi.restoreAllMocks();
   });
   it('keeps a check\'s failed call out of its words, in data-cause and the title (cold test 10 B4)', () => {
     app = mount(Checklist, { target: document.body, props: { checks: [{ gate: 'pacto.backup', label: 'Backup', tri: "Can't tell", text: "Backup: Can't tell, Pacto could not read the backup offering of configuration backup", cause: 'no embedded bundle' }] } });

@@ -40,6 +40,7 @@ func init() {
 		"platform.environments": {Unit: "environment", Scopes: nil, rows: live(platformEnvironments)},
 		"platform.gates":        {Unit: "gate", Scopes: nil, rows: live(platformGates)},
 		"step.gates":            {Unit: "gate", Scopes: obj, rows: live(stepGates)},
+		"step.allGates":         {Unit: "gate", Scopes: obj, rows: live(stepAllGates)},
 		"environment.offerings": {Unit: "offering", Scopes: obj, rows: live(environmentOfferings)},
 	} {
 		defs[k] = d
@@ -448,6 +449,26 @@ func stepGates(in Input, s Scope) ([]string, bool, error) {
 		}
 	}
 	return nil, false, &Error{"no ladder " + lad + " in the platform map"}
+}
+
+// stepAllGates is the gate blocks on one step, s.Object as <from>><to>, over
+// every ladder that takes it ("<ladder>: <block>"): the one chip a step that
+// several ladders share draws on the map.
+func stepAllGates(in Input, s Scope) ([]string, bool, error) {
+	if !strings.Contains(s.Object, ">") || strings.Contains(s.Object, "/") {
+		return nil, false, &Error{"step.allGates names one step as <from>><to>"}
+	}
+	pm, known, err := platformMap(in)
+	if pm == nil {
+		return nil, known, err
+	}
+	var rows []string
+	for _, l := range pm.Ladders {
+		for _, g := range l.Gates[s.Object] {
+			rows = append(rows, l.Name+": "+g)
+		}
+	}
+	return rows, true, nil
 }
 
 // environmentOfferings is the offerings the platform map makes available in

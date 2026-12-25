@@ -21,7 +21,9 @@ func init() {
 		"offerings.requestable": {Unit: "offering", Scopes: obj, AnyObject: true, rows: count(offeringsRequestable)},
 		"offerings.unavailable": {Unit: "offering", Scopes: obj, AnyObject: true, rows: count(offeringsUnavailable)},
 		"offerings.found":       {Unit: "offering", Scopes: obj, AnyObject: true, rows: count(offeringsFound)},
-		"offering.consumers":    {Unit: "service", Scopes: obj, rows: count(offeringConsumers)},
+		// Offerings' Not available to you fold: the declared offerings you may not add, then what Pacto found running
+		"offerings.notAvailable": {Unit: "offering", Scopes: obj, AnyObject: true, rows: count(offeringsNotAvailable)},
+		"offering.consumers":     {Unit: "service", Scopes: obj, rows: count(offeringConsumers)},
 		// the golden paths the platform declares, and the services created from one (object: its name)
 		"catalog.golden":  {Unit: "golden path", rows: count(goldenPaths)},
 		"golden.services": {Unit: "service", Scopes: obj, rows: count(goldenServices)},
@@ -80,6 +82,17 @@ func offeringsFound(q *fleet.Query, s Scope) ([]string, error) {
 	keys, err := entityKeys(q, f)
 	accepted := q.InferredAccepted()
 	return slices.DeleteFunc(keys, accepted), err
+}
+
+// offeringsNotAvailable is offerings.unavailable then offerings.found: every
+// offering the reader cannot add, as the Not available to you fold lists them.
+func offeringsNotAvailable(q *fleet.Query, s Scope) ([]string, error) {
+	un, err := offeringsUnavailable(q, s)
+	if err != nil {
+		return nil, err
+	}
+	found, err := offeringsFound(q, s)
+	return append(un, found...), err
 }
 
 // offeringConsumers is every service with a declared, resolved use of a

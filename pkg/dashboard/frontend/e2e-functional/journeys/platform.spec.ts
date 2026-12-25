@@ -87,11 +87,14 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     await go(page, '#/delivery');
     const lm = view(page).locator('#lm-host');
     await expect(lm.locator(`[data-mseg="${MAIN}|staging>prod"]`).first(), 'Delivery draws main through staging').toBeAttached();
-    await expect(lm.locator(`[data-mseg="${MAIN}|staging>prod"] [data-checks]`).first(), 'Delivery: 6 into prod (waves and the error budget are one gate, cold test 7 C1)').toHaveAttribute('data-checks', '6');
+    // R11-03: the step's figure is the served step.gates of main/staging>prod (pkg/facts), the one the popover says too
+    const into = lm.locator(`[data-mseg="${MAIN}|staging>prod"] [data-checks]`).first();
+    await expect(into, 'Delivery: the gates into prod, served').toHaveAttribute('data-checks', /^\d+$/);
+    const served = (await into.getAttribute('data-checks'))!;
     await lm.locator('[data-mst="prod"]').first().click();
     await page.locator(`[data-gstep="${MAIN}|staging"]:visible`).first().click();
     const pop = page.locator('[role=dialog]:visible, dialog[open]').last();
-    await expect(pop.locator('[data-checks]').first(), 'the prod checks popover counts the same').toHaveAttribute('data-checks', '6');
+    await expect(pop.locator('[data-checks]').first(), 'the prod checks popover counts the same').toHaveAttribute('data-checks', served);
     await expect(pop.locator(`[data-gopen="${MAIN}|person"]`).locator('xpath=..'), 'the approval names who approves and who owns it').toContainText('Approval: team payments-leads · owned by team platform');
     await page.keyboard.press('Escape');
     await go(page, '#/services/payments-service');

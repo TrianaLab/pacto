@@ -69,6 +69,7 @@ export const REGISTRY = {
   'offerings.requestable': { served: true, unit: 'offering', scope: 'person', order: 1, read: 'facts', what: 'offerings you can add to your services' },
   'offerings.unavailable': { served: true, unit: 'offering', scope: 'person', order: 2, read: 'facts', what: 'declared offerings you cannot add' },
   'offerings.found': { served: true, unit: 'offering', scope: 'person', order: 3, read: 'facts', what: 'offerings Pacto found running with no declaration' },
+  'offerings.notAvailable': { served: true, unit: 'offering', scope: 'person', read: 'facts', what: 'offerings you cannot add: the declared ones you may not add, then what Pacto found running (the Not available to you fold)' },
   // ── teams and domains ──
   'team.services': { served: true, unit: 'service', scope: 'object', order: 0, read: 'facts', what: 'services the team owns' },
   'domain.services': { served: true, unit: 'service', scope: 'object', read: 'facts', what: 'services the domain holds' },
@@ -112,6 +113,7 @@ export const REGISTRY = {
   // ── round 12 (lane facts): the served facts of the RC10, RC06, RC02 and RC46 records (pkg/facts) ──
   'starter.groups': { served: true, unit: 'group', scope: 'fleet', read: 'facts', what: 'groups of the starter catalog that hold an offering' },
   'step.gates': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'gate blocks on one ladder step (<ladder>/<from>><to>): the ladder, the decision page, Delivery and Code read one evaluation' },
+  'step.allGates': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'gate blocks on one step (<from>><to>) over every ladder that takes it: the one chip a shared step draws on the map' },
   'step.held': { served: true, unit: 'decision', scope: 'object', read: 'facts', what: 'decisions waiting on one service\'s step into one environment (<service>/<environment>)' },
   'stages.paused': { served: true, unit: 'Stage', scope: 'view', read: 'facts', what: 'Stages whose promoter is paused' },
   'stages.frozen': { served: true, unit: 'Stage', scope: 'view', read: 'facts', what: 'Stages that are frozen' },
@@ -130,6 +132,13 @@ export const REGISTRY = {
   'environment.services': { served: true, unit: 'service', scope: 'object', read: 'facts', what: 'services with a Stage in one environment (what a gate into it would hold)' },
   'gate.stages': { served: true, unit: 'Stage', scope: 'object', read: 'facts', what: 'Stages into one environment that declare one gate kind' },
   'findings.health': { served: true, unit: 'finding', scope: 'view', read: 'facts', what: 'health findings in scope' },
+  'findings.unowned': { served: true, unit: 'finding', scope: 'view', read: 'facts', what: 'findings of no owner in scope (Home\'s context pillar)' },
+  'findings.outOfRange': { served: true, unit: 'dependency', many: 'dependencies', scope: 'view', read: 'facts', what: 'dependencies out of their declared range in scope (Home\'s impact pillar)' },
+  // a drill's four-state tally (object: the drill key): the distinct findings of its subject by the state each draws
+  'drill.error': { served: true, unit: 'problem', scope: 'object', read: 'facts', what: 'distinct findings of a drill\'s subject that draw as a problem' },
+  'drill.warning': { served: true, unit: 'warning', scope: 'object', read: 'facts', what: 'distinct findings of a drill\'s subject that draw as a warning' },
+  'drill.unknown': { served: true, unit: "finding Pacto can't tell", many: "findings Pacto can't tell", scope: 'object', read: 'facts', what: 'distinct findings of a drill\'s subject Pacto cannot tell (their evidence)' },
+  'drill.ok': { served: true, unit: 'suggestion', scope: 'object', read: 'facts', what: 'distinct findings of a drill\'s subject that are suggestions' },
   'golden.services': { served: true, unit: 'service', scope: 'object', read: 'facts', what: 'services created from one golden path' },
   'gate.holdsNow': { served: true, unit: 'change', scope: 'object', read: 'facts', what: 'decisions waiting for a person to move a change into one environment (a gate into it keeps them waiting now)' },
   'service.versionStates': { served: true, unit: 'version', scope: 'object', read: 'facts', what: 'versions of one service, each with its one state (running, next, older, unpublished) and where it runs' },

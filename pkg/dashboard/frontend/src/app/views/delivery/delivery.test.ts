@@ -578,7 +578,7 @@ describe('Delivery pages', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 
-  it('r4 C1: To decide lists the person\'s own newest change first and marks the decision a newer version replaced', async () => {
+  it('r4 C1, R11-01: To decide lists the served rows in the server\'s order and marks the decision a newer version replaced', async () => {
     const d = (svc: string, ver: string, env: string) => ({ key: `${env}/${svc}-${ver}`, svc, ver, env, type: 'delivery.pacto.trianalab.io/promote', title: `${svc} ${ver}`, why: 'Waiting for a person.', href: '#/x', acts: [['approve:x', 'Approve']] as [string, string][] });
     att.input = { agent: false, label: 'x', findings: [], waits: [], decisions: [d('payments-webhooks', '1.8.0', 'prod'), d('payments-service', '2.2.0', 'prod'), d('payments-webhooks', '1.9.0', 'test')], drafts: [], ciGap: null, mine: new Set(['payments-webhooks@1.9.0']) };
     try {
@@ -586,7 +586,8 @@ describe('Delivery pages', () => {
       serveFacts({ 'todo.decide': { total: 2, known: true, rows: ['prod/payments-service-2.2.0', 'test/payments-webhooks-1.9.0'], unit: 'decision' } });
       app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
       await settle();
-      expect([...document.querySelectorAll('#todo-rail .mq-t')].map((a) => a.textContent)).toEqual(['payments-webhooks 1.9.0', 'payments-service 2.2.0', 'payments-webhooks 1.8.0']);
+      // R11-01: the list is todo.decide's rows in the server's order; the replaced decision follows the newer one it names
+      expect([...document.querySelectorAll('#todo-rail .mq-t')].map((a) => a.textContent)).toEqual(['payments-service 2.2.0', 'payments-webhooks 1.9.0', 'payments-webhooks 1.8.0']);
       expect(document.querySelector('#todo-rail [data-newer]')!.textContent).toBe('Replaced by 1.9.0, which ships its changes too: no separate approval needed');
       // cold test 17 C16: the replaced decision is listed and never counted, so the count agrees with the badge
       expect(document.querySelector('#todo-rail #mq-n')!.textContent).toBe('2');
@@ -594,7 +595,8 @@ describe('Delivery pages', () => {
   });
 
   it('draws Now in order: To decide beside the ladders live, then Moving now, gates on their steps and chips', async () => {
-    serveFacts({ 'todo.decide': { total: 1, known: true, rows: ['x'], unit: 'decision' } });
+    // the served row is the decision's operation (namespace/name, then its service, version and environment)
+    serveFacts({ 'todo.decide': { total: 1, known: true, rows: ['pay/payments-promote-2 payments-service 1.5.0 prod'], unit: 'decision' } });
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
     await settle();
     expect([...document.querySelectorAll('main h2, body > h2, section > h2, aside > h2, .lm-top h2')].map((h) => h.id).filter(Boolean)).toEqual(['mq-h', 'lm-h', 'nm-h']);

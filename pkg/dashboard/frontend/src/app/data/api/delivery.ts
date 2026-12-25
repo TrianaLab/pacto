@@ -8,7 +8,7 @@ import { opConcluded } from '../write.ts';
 import { operationName } from '../../kit/human.ts';
 import { markActed, unmarkActed, markSending, unmarkSending, sendingSaid, canvasHref } from '../attention.svelte.ts';
 export { sendingSaid };
-import { gateDim, gateWords, questionWords, type Check, type CheckCount } from '../verdict.ts';
+import { gateDim, gateWords, questionWords, type Check } from '../verdict.ts';
 import { checksOf, readStepOf, stepKey, stepOfStage, stepHoldSaid, blockedFail, blockedDim, type StepEvaluation } from './steps.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryProgress, type AuditPage, type ClusterJoinList } from '../../../lib/api.ts';
@@ -196,9 +196,10 @@ export type Placed = { env: string; cluster: string; version: string };
 // runWord: what runs in one environment, in one word set every view reads (unified audit round 1, U06, RC06): its
 // compliance as a target reports it, else whether its Stage verified it, never "unknown" beside a header that says the
 // Stage verified it, and never "verified" for a version no target reports
-export function runWord(o: { comp: string; verified: boolean }): string {
+// stageTone: the served stage.evaluation's tone of the Stages into that environment (pkg/facts), 'ok' once they verified it
+export function runWord(o: { comp: string; stageTone: string }): string {
   if (o.comp && o.comp !== 'Unknown') return complianceWord(o.comp);
-  return o.verified ? 'verified by its Stage' : 'unknown';
+  return o.stageTone === 'ok' ? 'verified by its Stage' : 'unknown';
 }
 // a Stage's hold on the drawing, by its one state (a decision waits only on a Stage no freeze or failure holds)
 const ROW_HOLD: Record<string, 'frozen' | 'failed'> = { frozen: 'frozen', failed: 'failed' };
@@ -607,7 +608,7 @@ export type DecisionM = {
   st: 'waiting' | 'done' | 'failed' | 'moving'; status: string; why: string; waits?: string; where: Station[]; plan: string[]; impact: string;
   // asked: who approves a change this reader may not decide, from the approval rule (approvalRule.ts), for its Approvers line
   asked?: { teams: string[]; line: string; me: string };
-  facts: [string, string][]; checks?: Check[]; count?: CheckCount; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; withdrawn: boolean;
+  facts: [string, string][]; checks?: Check[]; step?: string; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; withdrawn: boolean;
   // phase: the operation's state as the server reads it; by: 'pacto' when Pacto proposed it itself (R11-16: the applicability
   // rule of Withdraw, kit/acting.ts APPLIES, reads both where Withdraw is drawn)
   phase?: string; by?: string; op: NonNullable<DeliveryOperation['operation']> | null;

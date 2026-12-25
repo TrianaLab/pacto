@@ -18,7 +18,7 @@
   // Set on the platform map edit the rule here (GateRule: an approval's approvers picked from the real teams and
   // prefilled from the published block), into the shared ladder draft the unsaved changes bar publishes.
   import Gico from './Gico.svelte';
-  import { edgeGate, mFHref, PATH_HREF, type MapX } from './delivery.ts';
+  import { edgeGate, mFHref, PATH_HREF, stepFact, type MapX } from './delivery.ts';
   import { plural } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { gateName, MAP_WORDS, advIds } from '../../kit/vocab.ts';
@@ -31,7 +31,8 @@
   import { mapPlan, mapCount } from '../../data/builder/mapReview.ts';
   import { readMap, edLoad, edSave, gateEdit, gateLift, slugName, type EditRule } from '../../data/delivery.ts';
   import { checkKinds, effectiveOf, approversOf, edCheck, NEW_RULE, ruleErr } from '../../data/delivery.ts';
-  import { splitChecks, checkCount, proposedGate } from '../../data/verdict.ts';
+  import { AFTER_RELEASE, proposedGate } from '../../data/verdict.ts';
+  import FactFig from '../../kit/FactFig.svelte';
   import GateRule from './GateRule.svelte';
   // ro: read-only (Delivery, a service or a Stage page): who owns the gate, what waits there now and Edit in Path to production
   type Props = { X: MapX; g?: Gate | null; r?: Rung | null; from?: string; lad?: string; place?: 'dialog' | 'card'; draft?: EdDraft | null; onedit?: (x: EdDraft) => void; ro?: boolean };
@@ -127,6 +128,11 @@
   // the services a gate into r would hold: those with a Stage there (pkg/facts environment.services)
   const svcsHere = $derived(r ? fact('environment.services', { object: r.id }) : null);
   const stages = $derived(svcsHere?.rows ?? []);
+  // a step's gates as the dialog lists them (the platform's, those services add on their Stages, those judged after
+  // release), each type once; a draft's proposed gate is listed apart. Nothing here counts them: the step's figure is
+  // its served step.gates (stepFact)
+  const once = <T extends { type: string }>(xs: T[]) => [...new Map(xs.map((x) => [x.type, x])).values()];
+  const shape = (gs: readonly Gate[]) => { const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type) && !proposedGate(g)), plat = (g: Gate) => g.platform ?? !!g.block; return { platform: once(pre.filter(plat)), services: once(pre.filter((g) => !plat(g))), after: gs.filter((g) => AFTER_RELEASE.includes(g.type)) }; };
   const per = $derived(from && r ? X.ladders.filter((l) => l.path.some((x, i) => i && l.path[i - 1] === from && x === r.id)) : []);
 </script>
 
@@ -140,13 +146,13 @@
   <GateRule bind:r={editing.rule} {id} />{#if err && errAt === id}<Refusal r={{ code: err[0], message: err[1] }} />{/if}<div class="actions"><Act action="local" class="btn primary" data-gr-save={id} why={lacks} onclick={save}>Add to draft</Act><button type="button" class="btn" onclick={() => { editing = null; err = null; errAt = ''; }}>Cancel</button></div></div>{/if}{/snippet}
 {#if place === 'card'}<h3 class="h4 mt-ch lm-dh" id="mtc-h" tabindex="-1">{@render head()}</h3>{:else}<h2 tabindex="-1" class="lm-dh">{@render head()}</h2>{/if}
 {#if !G && r}
-  {#each stepLads as l (l.id)}{@const gs = gatesOn(l)}{@const key = `${l.id}|${seg}`}{@const sp = splitChecks(gs)}{@const kinds = checkKinds(gs)}{@const cc = checkCount(gs)}
-    <svelte:element this={subH} class="h4">{l.name} <span class="more" data-checks={cc.text}>{cc.said}{sp.after.length ? ', and more after release' : ''}. {G ? '' : 'Owned by team platform.'}</span></svelte:element>
+  {#each stepLads as l (l.id)}{@const gs = gatesOn(l)}{@const key = `${l.id}|${seg}`}{@const sp = shape(gs)}{@const kinds = checkKinds(gs)}{@const sf = stepFact(l, from, r.id, X.rungs)}
+    <svelte:element this={subH} class="h4">{l.name} <span class="more" data-checks={sf?.known ? String(sf.total) : undefined}><FactFig f={sf} /> on the platform map{sp.after.length ? ', and more after release' : ''}. {G ? '' : 'Owned by team platform.'}</span></svelte:element>
     <svelte:element this={subH2} class="h4 more">Platform gates</svelte:element>
     <ul class="rows mt-cgates" data-gplat={l.id}>{#each sp.platform as x (x.type)}<li><span class="t1"><button type="button" class="linkb" data-gopen="{l.id}|{x.type}" onclick={() => (cur = x)}><Gico k={x.type} /> {gateName(x.type)}</button>{#if ro}<span data-geff="{l.id}|{x.type}">: {effectiveOf(x, x.block ? full?.bvals?.[x.block] : undefined)} · owned by team platform</span>{:else}{' '}<span class="more" data-geff="{l.id}|{x.type}">effective: {effectiveOf(x, x.block ? full?.bvals?.[x.block] : undefined)}</span>{/if}</span><span class="s"><span class="more">waits here {heldOf(x)}</span></span>{#if D && mapSet(x)}<span class="r"><Act action={{ owner: PLATFORM, verb: 'remove', what: `${gateName(x.type)} from ${l.name}` }} class="btn sm" data-grm="{l.id}|{x.type}" aria-label="Remove {gateName(x.type)} from {l.name}: {nm(from)} → {r.name}" onclick={() => edit((y) => edDropGate(y, l.id, seg, x.type, x.block), `${gateName(x.type)} is off this step in this draft.`)}>Remove</Act></span>{/if}</li>{:else}<li><Empty title="No platform gate yet" why="Changes pass straight through this step: add a gate to hold them for a check or a person." act={null} /></li>{/each}</ul>
     <!-- R6-02 (RC03): a gate only this draft adds is proposed: listed apart, with who publishes it, never as a gate in force -->
     {#if gs.some(proposedGate)}<svelte:element this={subH2} class="h4 more">Proposed, not published yet</svelte:element><ul class="rows mt-cprop" data-gprop={l.id}>{#each gs.filter(proposedGate) as x (x.type)}<li data-gproposed="{l.id}|{x.type}"><span class="t1"><Gico k={x.type} /> {gateName(x.type)}</span><span class="s"><span class="more">in your draft of the platform map; it takes effect once team platform publishes it</span></span></li>{/each}</ul>{/if}
-    {#if sp.services.length}<svelte:element this={subH2} class="h4 more">Added by services</svelte:element><ul class="rows mt-csvc" data-gsvc={l.id}>{#each sp.services as x (x.type)}<li><span class="t1"><button type="button" class="linkb" data-gopen="{l.id}|{x.type}" onclick={() => (cur = x)}><Gico k={x.type} /> {gateName(x.type)}</button> <span class="more">effective: {effectiveOf(x)}</span></span><span class="s">{#each stages.slice(0, 3) as sv, i (sv)}{#if i}, {/if}<a href="#/stages/{encodeURIComponent(sv)}/{encodeURIComponent(r.id)}" data-gstage={sv}>{sv}</a>{/each}{#if (svcsHere?.total ?? 0) > 3}{' '}and {factMore(svcsHere, 3)} more{/if}{#if !stages.length}<span {...figAttrs('gate.stages')} class="more">set by {plural(x.stages ?? 0, 'Stage')} into {r.name}</span>{/if}</span></li>{/each}</ul>{/if}
+    {#if sp.services.length}<svelte:element this={subH2} class="h4 more">Added by services</svelte:element><ul class="rows mt-csvc" data-gsvc={l.id}>{#each sp.services as x (x.type)}<li><span class="t1"><button type="button" class="linkb" data-gopen="{l.id}|{x.type}" onclick={() => (cur = x)}><Gico k={x.type} /> {gateName(x.type)}</button> <span class="more">effective: {effectiveOf(x)}</span></span><span class="s">{#each stages.slice(0, 3) as sv, i (sv)}{#if i}, {/if}<a href="#/stages/{encodeURIComponent(sv)}/{encodeURIComponent(r.id)}" data-gstage={sv}>{sv}</a>{/each}{#if (svcsHere?.total ?? 0) > 3}{' '}and {factMore(svcsHere, 3)} more{/if}{#if !stages.length}<span {...figAttrs('gate.stages', `${r.id}/${x.type}`)} class="more">set by <FactFig f={fact('gate.stages', { object: `${r.id}/${x.type}` })} /> into {r.name}</span>{/if}</span></li>{/each}</ul>{/if}
     {#if sp.after.length}<svelte:element this={subH2} class="h4 more">After release</svelte:element><ul class="rows" data-gafter={l.id}>{#each sp.after as x (x.type)}<li><span class="t1"><Gico k={x.type} /> {gateName(x.type)} <span class="more">effective: {effectiveOf(x)}</span></span><span class="s more">judges a release once it lands, so it is no check before the move</span></li>{/each}</ul>{/if}
     {#if D && full && !actor().agent}{#if editing && !editing.name && editing.lid === l.id}{@render ruleEd(key)}{:else}<div class="mt-add"><label class="fld"><span>Kind of gate</span><select data-gsel={key} value={pick[key] ?? ''} onchange={(e) => (pick[key] = e.currentTarget.value)}><option value="">Pick a kind</option>{#each kinds as k (k.kind)}<option value={k.kind} disabled={!!k.why}>{k.label}{k.why ? ` (${k.why.split(':')[0].replace(/\.$/, '').toLowerCase()})` : ''}</option>{/each}</select></label><Act action="local" class="btn sm" data-gadd={key} why={addWhy(key, kinds)} onclick={() => { const k = pick[key]; if (k) { editing = { lid: l.id, seg, rule: { ...(NEW_RULE[k] ?? { t: k }) } }; pick[key] = ''; } }}>Add a gate</Act></div><ul class="more mt-onstep" aria-label="Kinds this step cannot take">{#each kinds.filter((k) => k.why) as k (k.kind)}<li data-gwhy={k.kind}>{k.label}: {k.why}</li>{/each}</ul>{/if}{/if}
   {:else}<p class="more">No ladder takes the step from {nm(from)} into {r.name}.</p>{/each}

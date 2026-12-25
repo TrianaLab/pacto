@@ -5,6 +5,7 @@
   import Empty from '../../kit/Empty.svelte';
   import { mayChange } from '../../data/flows/perm.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
+  import { factMore } from '../../data/fact.svelte.ts';
   import { offeringFacts, offeringsInSaid, offeringCountSaid } from '../../data/figures.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { ownWant } from '../../kit/acting.ts';
@@ -75,14 +76,15 @@
   const shown = $derived(OF.declared?.known && OF.requestable?.known
     ? { mine: OF.requestable.total, said: fcat || ffam ? offeringsInSaid(OF.declared.total, OF.requestable.total, fcat || famLabel(ffam)) : offeringCountSaid({ all: OF.declared.total, mine: OF.requestable.total }) }
     : { mine: null, said: '…' });
-  const cannotDecl = $derived(OF.unavailable?.total ?? 0), cannotFound = $derived(OF.found?.total ?? 0), cannotN = $derived(cannotDecl + cannotFound);
+  // Not available to you: the served offerings.notAvailable (pkg/facts: the declared ones you cannot add, then what Pacto
+  // found running) over the filter, drawn with its two parts; Show more is factMore of it over the rows drawn
+  const NA = $derived(fact('offerings.notAvailable', fcat || ffam ? { object: `${fcat}|${ffam}` } : {}));
   const waitGpAll = $derived(merge(pendingOfKind('golden-path').map((p) => ({ id: p.id, name: p.name, said: pendingSaid(p) })), asked.gp, (n) => G.some((g) => g.n === n)));
   // RC46: what waits to be offered is the server's pending drafts of the kind (drafts.pending, the one answer Settings,
   // Build, the bar, the drawer and the palette read): its rows are the list and its total the figure. A publish of this
   // browser the server holds no draft for yet is named apart, with no figure.
   const DGp = $derived(fact('drafts.pending', { object: 'golden-path' })), DOff = $derived(fact('drafts.pending', { object: 'offering' }));
   const DAll = $derived(fact('drafts.pending', { object: 'golden-path,offering' }));
-  const waitN = $derived(DAll?.known ? DAll.total : 0);
   const served = (F: typeof DGp, all: W[]) => (F?.known ? (F.rows ?? []).map((r) => { const [id, , ...n] = r.split(' '), name = n.join(' '); return all.find((w) => w.name === name) ?? { id, name, said: 'waits for review' }; }) : []);
   const waitGp = $derived(served(DGp, waitGpAll)), waitOff = $derived(served(DOff, waitAll));
   const onWay = (all: W[], F: typeof DGp) => all.filter((w) => !(F?.rows ?? []).some((r) => r.split(' ').slice(2).join(' ') === w.name)).map((w) => w.name);
@@ -120,7 +122,7 @@
 {#if tab === 'start'}
   <!-- R6-20 (RC32): one filter state for the page: what waits to be offered names no category yet, so under a filter it is
        counted with the way back, never listed as if the filter kept it -->
-  {#if (fcat || ffam) && waitN}<p class="more" data-pending-hidden {...figAttrs('drafts.pending', 'golden-path,offering')}>{plural(waitN, 'change')} {waitN === 1 ? 'waits' : 'wait'} to be offered and {waitN === 1 ? 'is' : 'are'} not in a category yet. <a href={withQ(hrefFor('/offerings'), { cat: '', fam: '' })}>Clear the filter to see {waitN === 1 ? 'it' : 'them'}</a></p>{/if}
+  {#if (fcat || ffam) && DAll && (!DAll.known || DAll.total)}<p class="more" data-pending-hidden {...figAttrs('drafts.pending', 'golden-path,offering')}>Waiting to be offered and not in a category yet: <FactFig f={DAll} />. <a href={withQ(hrefFor('/offerings'), { cat: '', fam: '' })}>Clear the filter to see them</a></p>{/if}
   {#if waitGp.length && !fcat && !ffam}<section class="card" data-pending-list="golden-path" aria-labelledby="pend-golden-path"><h2 class="h4" id="pend-golden-path">Waiting to be offered <span class="more" {...figAttrs('drafts.pending', 'golden-path')} data-fig-value={DGp?.total}><FactFig f={DGp} many={'golden paths'} /></span></h2><ul class="rows">{#each waitGp as p (p.id)}<li data-pending={p.name}><a class="t1" href={detailHref('gp', p.name)}>{p.name}</a> <span class="tag">pending</span><span class="s">{p.said}</span></li>{/each}</ul></section>{/if}
   {#if onWay(waitGpAll, DGp).length && !fcat && !ffam}<p class="more" data-on-way="golden-path">On its way, not read back yet: {onWay(waitGpAll, DGp).join(', ')}</p>{/if}
   <header class="gp-h"><h2 class="vh">Golden paths</h2><p class="more" data-gp-is>{GP_IS}</p></header>
@@ -135,5 +137,5 @@
   {:else if can.length === 0}<Empty title="Nothing to request yet" why="Your platform team offers databases, caches and queues in Build." act={{ label: 'Offer something in Build', href: hrefFor('/build/catalog') }} />
   {:else}<h2 class="vh">Offerings you can add</h2><div class="cards offcards">{#each groupsOf(can).flatMap((g) => g.items) as o (o.key)}{@render card(o)}{/each}</div>{/if}
   <Pager k="pk" n={OF.requestable?.total ?? 0} per={LIMIT} p={pk} label="Offerings" unit="offerings you can request" />
-  {#if cannot.length}<details class="md" data-not-available={cannotN}><summary>Not available to you <span data-fig="offerings.unavailable" data-fig-scope="person" data-fig-value={cannotDecl}>({fmt(cannotDecl)})</span>{#if cannotFound}<span class="more" {...figAttrs('offerings.found')} data-fig-value={cannotFound}>, and {fmt(cannotFound)} Pacto found running</span>{/if}</summary><!-- audit r3 W31 (RC39): a long fold is paged (kit/PagedList), never hundreds of rows at once --><PagedList items={cannot} key="nap" per={25} label="offerings not available to you" cls="rows">{#snippet row(o)}<li class={o.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', o.n)}>{o.n}</a><span class="s">{why(o)}</span></li>{/snippet}</PagedList>{#if cannotN > cannot.length}<p class="more" data-not-available-more>and <a href="#/build/catalog">{fmt(cannotN - cannot.length)} more of the <span {...figAttrs('offerings.declared')} data-fig-value={catalog.offTotal}>{fmt(catalog.offTotal)}</span> offerings declared</a></p>{/if}</details>{/if}
+  {#if cannot.length}<details class="md" data-not-available={NA?.known ? NA.total : ''}><summary>Not available to you: <span {...figAttrs('offerings.notAvailable')}><FactFig f={NA} /> (<FactFig f={OF.unavailable} bare /> declared{#if !OF.found?.known || OF.found.total}, <FactFig f={OF.found} bare /> Pacto found running{/if})</span></summary><!-- audit r3 W31 (RC39): a long fold is paged (kit/PagedList), never hundreds of rows at once --><PagedList items={cannot} key="nap" per={25} label="offerings not available to you" cls="rows">{#snippet row(o)}<li class={o.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', o.n)}>{o.n}</a><span class="s">{why(o)}</span></li>{/snippet}</PagedList>{#if factMore(NA, cannot.length)}<p class="more" data-not-available-more>and <a href="#/build/catalog">{fmt(factMore(NA, cannot.length))} more of the <span {...figAttrs('offerings.declared')}><FactFig f={OF.declared} /></span> declared</a></p>{/if}</details>{/if}
 {/if}

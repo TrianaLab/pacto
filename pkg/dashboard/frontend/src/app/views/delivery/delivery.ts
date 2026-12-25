@@ -3,9 +3,10 @@
 import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
 import { withQ, localStamp, envHref } from '../../kit/kit.ts';
 import { pathOf } from '../../ui.svelte.ts';
-import { toYaml, type DlvModel } from '../../data/delivery.ts';
+import { toYaml, slugName, type DlvModel } from '../../data/delivery.ts';
 import { verifiedOn } from '../../data/facts.ts';
-import { stepGates } from '../../data/verdict.ts';
+import { AFTER_RELEASE, proposedGate } from '../../data/verdict.ts';
+import { fact } from '../../data/fact.svelte.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { Occupancy, overlapArea, type Rect } from '../../../lib/collide.ts';
 
@@ -110,14 +111,27 @@ export const flipPlay = (m: Flip | null) => { if (RM() || !m) return; document.q
 // before the update lands; the function it returns, after it, glides each moved chip from where it was.
 export const lmTick = () => { const first = flipFirst(); return () => flipPlay(first); };
 
+// R11-03: how many gates a ladder step holds is the served step.gates of that step (pkg/facts: the one evaluation the
+// ladder, the decision page, Delivery and Code read), never a count of the gate chips drawn. stepObject names the step
+// as the platform map does: <ladder>/<from>><to>, each by its slug; a and b are rung ids.
+// gateTypes: the gate types on the way in a step's chips name, each once (never a draft's proposed gate, never one judged
+// after release); a list in words, never a figure
+export const gateTypes = (gs: readonly { type: string; state?: string }[]) => [...new Set(gs.filter((g) => !AFTER_RELEASE.includes(g.type) && !proposedGate(g)).map((g) => g.type))];
+// segObject is the step alone, <from>><to>, the object of step.allGates (the gates on it over every ladder that takes it).
+export const segObject = (a: string, b: string, rungs: readonly { id: string; name: string }[]) => {
+  const n = (id: string) => slugName(rungs.find((r) => r.id === id)?.name ?? id);
+  return `${n(a)}>${n(b)}`;
+};
+export const stepObject = (l: { name: string }, a: string, b: string, rungs: readonly { id: string; name: string }[]) => `${slugName(l.name)}/${segObject(a, b, rungs)}`;
+export const stepFact = (l: { name: string }, a: string, b: string, rungs: readonly { id: string; name: string }[]) => fact('step.gates', { object: stepObject(l, a, b, rungs) });
+
 // The Code view on Delivery: the environment graph and its ladders as the environments read answers them, with each
 // step's gates and where the order was read from. Read, never written here: the ladder itself lives where its source says.
 export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Partial<Pick<DlvModel, 'decl' | 'toks' | 'seed'>>): CodeSpec {
   const doc = {
     environments: M.rungs.map((r) => ({ name: r.name, upstreams: r.ups, provenance: r.source, source: r.prov })),
-    // each step's gates as the step's one evaluation lists them (stepGates: the release gates once per name, then those
-    // judged after release), never a draft's proposed gate: the panel and Code read one list
-    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).map(([k, g]) => { const s = stepGates(g); return [k.replaceAll('>', ' -> '), [...s.rows, ...s.after].map((x) => x.type)] as const; }).filter(([, g]) => g.length)) })),
+    // each step's gate types once, never a draft's proposed gate: the panel and Code read one list
+    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).map(([k, g]) => [k.replaceAll('>', ' -> '), [...new Set(g.filter((x) => !proposedGate(x)).map((x) => x.type))]] as const).filter(([, g]) => g.length)) })),
   };
   // a ladder the chart declares (delivery.environments.ladder) is published in the installation's signed settings declaration:
   // pull it from there; a ladder the Stages' upstream links declare has no artifact of its own, so the read is the source

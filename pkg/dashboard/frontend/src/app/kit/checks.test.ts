@@ -46,13 +46,14 @@ describe('the check count rule', () => {
   // the service, the Stage and the decision say the same count for a step: data/steps.surfaces.test.ts renders them on the
   // demo server's own answers (RC10)
 
-  it('the strip, its popover and Build\'s diamond count through the same rule', () => {
-    // the Delivery strip's step chip and its fold (the popover) and Build's diamond draw checkCount's text, never a length
+  it('the strip, its popover and Build\'s diamond draw the served step.gates, never a count of their chips (R11-03)', () => {
+    // the Delivery strip's step chip and its fold (the popover) and Build's diamond draw the step's served fact
     const lm = readFileSync(join(__dirname, '../views/delivery/LmMap.svelte'), 'utf8');
     const build = readFileSync(join(__dirname, '../views/arrives/BuildPath.svelte'), 'utf8');
-    expect(lm).toMatch(/fold\(checkCount\(gs\)/);
-    expect(lm).toMatch(/@const cc = checkCount\(own\.flatMap/);
-    expect(build).toMatch(/\{diamonds\(cc\)\}/);
-    expect(lm + build).not.toMatch(/\$\{n\} gates|◆\{gs\.length|◆\{tg\}/);
+    const dlg = readFileSync(join(__dirname, '../views/delivery/GateDialog.svelte'), 'utf8');
+    expect(lm).toMatch(/fold\(stepFact\(l, a, b, X\.rungs\)/);
+    expect(lm).toMatch(/fact\('step\.allGates'/);
+    expect(build).toMatch(/◆ <FactFig f=\{sf\} bare \/>/);
+    for (const src of [lm, build, dlg]) expect(src).not.toMatch(/checkCount|diamonds|splitChecks|stepGates\(|\$\{n\} gates|◆\{gs\.length|◆\{tg\}/);
   });
 });

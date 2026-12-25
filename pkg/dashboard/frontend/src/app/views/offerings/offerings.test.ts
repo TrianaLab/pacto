@@ -53,7 +53,7 @@ describe('the catalog pages', () => {
 
   it('Add to a service: a card only where Request works, the rest folded under Not available to you with whom to ask (M16 phase 10)', async () => {
     // the fold's figures are the served catalog facts (pkg/facts offerings.*), as the Go handler answers the demo
-    serveFacts({ 'offerings.declared': { total: 2, known: true, rows: ['postgresql', 'kafka'], unit: 'offering' }, 'offerings.requestable': { total: 1, known: true, rows: ['postgresql'], unit: 'offering' }, 'offerings.unavailable': { total: 1, known: true, rows: ['kafka'], unit: 'offering' }, 'offerings.found': { total: 1, known: true, rows: ['found'], unit: 'offering' } });
+    serveFacts({ 'offerings.declared': { total: 2, known: true, rows: ['postgresql', 'kafka'], unit: 'offering' }, 'offerings.requestable': { total: 1, known: true, rows: ['postgresql'], unit: 'offering' }, 'offerings.unavailable': { total: 1, known: true, rows: ['kafka'], unit: 'offering' }, 'offerings.found': { total: 1, known: true, rows: ['found'], unit: 'offering' }, 'offerings.notAvailable': { total: 2, known: true, rows: ['kafka', 'found'], unit: 'offering' } });
     show('#/offerings', { catalog: { ...cat, offerings: [...cat.offerings, off({ n: 'kafka', key: 'kafka', owner: 'streaming', requestable: false })] }, mine: new Set(['gifts']) });
     const cards = [...document.querySelectorAll('.offcards article')];
     expect(cards.map((a) => a.querySelector('h3 a')?.textContent)).toEqual(['postgresql']);
@@ -62,7 +62,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.shape .opt.def')?.textContent).toBe('small');
     await settle();
     const fold = document.querySelector('[data-not-available]')!;
-    expect(fold.querySelector('summary')?.textContent).toBe('Not available to you (1), and 1 Pacto found running');
+    expect(fold.querySelector('summary')?.textContent).toBe('Not available to you: 2 offerings (1 declared, 1 Pacto found running)');
     expect([...fold.querySelectorAll('li .s')].map((x) => x.textContent)).toEqual(['found running, not offered yet: ask team platform to offer it', 'ask team streaming for access']);
     expect(document.querySelector('[data-partial]')?.textContent).toContain('an item missing here is unknown');
     // consumer only: making offerings is Build's, one link under the purpose (cold test 9, C18); no table, no Audit log, no New offering
@@ -143,12 +143,12 @@ describe('the catalog pages', () => {
     unmount(app!); app = undefined; document.body.innerHTML = '';
     // 300 declared, 2 you can request: two cards and no pager; the fold counts all the rest and names how to list them
     const no = Array.from({ length: 100 }, (_, i) => off({ n: `no-${i}`, key: `no-${i}`, requestable: false }));
-    serveFacts({ 'offerings.declared': { total: 300, known: true, rows: [], unit: 'offering' }, 'offerings.requestable': { total: 2, known: true, rows: [], unit: 'offering' }, 'offerings.unavailable': { total: 298, known: true, rows: [], unit: 'offering' }, 'offerings.found': { total: 1, known: true, rows: [], unit: 'offering' } });
+    serveFacts({ 'offerings.declared': { total: 300, known: true, rows: [], unit: 'offering' }, 'offerings.requestable': { total: 2, known: true, rows: [], unit: 'offering' }, 'offerings.unavailable': { total: 298, known: true, rows: [], unit: 'offering' }, 'offerings.found': { total: 1, known: true, rows: [], unit: 'offering' }, 'offerings.notAvailable': { total: 299, known: true, rows: [], unit: 'offering' } });
     show('#/offerings', { catalog: { ...cat, offerings: [...no, cat.offerings[1]], offTotal: 300, inferredOff: 1, req: { offerings: [off({}), off({ n: 'redis', key: 'redis' })], total: 2 } } });
     await settle();
     expect(document.querySelectorAll('.offcards > article')).toHaveLength(2);
     expect(document.querySelector('.pager:not([data-key="nap"])'), 'no pager of cards; the fold pages its own rows (audit r3 W31)').toBeNull();
-    expect(document.querySelector('[data-not-available] summary')?.textContent).toBe('Not available to you (298), and 1 Pacto found running');
+    expect(document.querySelector('[data-not-available] summary')?.textContent).toBe('Not available to you: 299 offerings (298 declared, 1 Pacto found running)');
     expect(document.querySelector('[data-not-available-more]')?.textContent).toBe('and 198 more of the 300 offerings declared');
     // the rest opens a list, never a command (flow audit B8)
     expect(document.querySelector('[data-not-available-more] a')?.getAttribute('href')).toBe('#/build/catalog');
@@ -473,6 +473,8 @@ describe('the catalog pages', () => {
     const t = { ...gp.d.service.template, createdServices: { total: 1, items: [{ label: 'gift-cards', status: 'Unknown' }] }, unresolvedRequirements: { items: [{ ref: 'database' }] } };
     const g = { ...gp, d: { ...gp.d, service: { ...gp.d.service, template: t } }, audit: { events: [], total: 0 } };
     // the Offerings page reads: Start from it, Edit in Build, no removal and no Bundled editor (13b-2)
+    // how many services it created is the served golden.services (pkg/facts), never the preview list's length
+    const gsf = serveFacts({ 'golden.services': { total: 1, known: true, rows: ['svc'], unit: 'service' } });
     show('#/golden-paths/http-service', { gp: g });
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       'How a developer uses it', 'What does http-service start from, and what did it create?', 'Audit log about http-service', 'What Pacto writes on every object it creates for golden-path/http-service']);
@@ -490,7 +492,9 @@ describe('the catalog pages', () => {
     expect([...document.querySelectorAll('.ph-more .ovm-i')].map((b) => b.textContent?.trim())).toEqual(['Change owner', 'Retire golden path', 'Delete golden path']);
     // R8-23 (RC67): one way forward, Start from it; the raw command is behind Code, never beside it
     expect(document.querySelector('.gp-use pre'), 'no raw command beside Start from it').toBeNull();
-    expect(document.querySelector('.fig2 .fa')?.textContent).toContain('1 service was created from it');
+    await settle();
+    expect(document.querySelector('.fig2 .fa')?.textContent).toContain('Created from it: 1 service');
+    gsf.mockRestore();
     expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toMatch(new RegExp('^' + GP_IS.replace(/[.]/g, '[.]'))); // audit r3 W18: the one definition
   });
 
