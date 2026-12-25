@@ -200,3 +200,30 @@ func (o pagedTouched) Touched(_ context.Context, q block.ListQuery) (block.Touch
 	}
 	return page, nil
 }
+
+// TestDraftsFactIsTheDraftsRoute: drafts.pending is the drafts GET
+// /api/block/drafts lists the caller, every page, per kind and for one object.
+func TestDraftsFactIsTheDraftsRoute(t *testing.T) {
+	base, _, _, _ := draftHost(t)
+	var l BlockDraftList
+	getJSON(t, base+"/api/block/drafts?pageSize=500", http.StatusOK, &l)
+	count := func(object string) int {
+		var a facts.Answer
+		getJSON(t, base+"/api/facts?rows=-1&keys=drafts.pending&object="+url.QueryEscape(object), http.StatusOK, &a)
+		return a.Facts[0].Total
+	}
+	if n := count(""); n != len(l.Drafts) || n == 0 {
+		t.Errorf("drafts.pending %d, the drafts route %d", n, len(l.Drafts))
+	}
+	for _, d := range l.Drafts {
+		want := 0
+		for _, x := range l.Drafts {
+			if x.Kind == d.Kind && x.Name == d.Name {
+				want++
+			}
+		}
+		if n := count(d.Kind + "/" + d.Name); n != want {
+			t.Errorf("drafts.pending of %s/%s: %d, the route %d", d.Kind, d.Name, n, want)
+		}
+	}
+}

@@ -47,6 +47,81 @@ func TestFactsAgreeWithTheirRoutes(t *testing.T) {
 	t.Run("TodoRepositories", func(t *testing.T) { routesTodoRepositories(t, get) })
 	t.Run("Ladders", func(t *testing.T) { routesLadders(t, get) })
 	t.Run("FleetStatus", func(t *testing.T) { routesFleetStatus(t, get) })
+	t.Run("Requestable", func(t *testing.T) { routesRequestable(t, get) })
+	t.Run("SourcesAndClusters", func(t *testing.T) { routesSources(t, get) })
+	t.Run("GoldenPaths", func(t *testing.T) { routesGolden(t, get) })
+}
+
+// offerings.requestable: the consumable declared offerings the catalog's requestable page lists, by key
+func routesRequestable(t *testing.T, get func(string, any)) {
+	t.Helper()
+	var cons, decl struct {
+		Entities []struct {
+			Key string `json:"key"`
+		} `json:"entities"`
+	}
+	get("/api/fleet/entities?kinds=offering&consumable=true&limit=500", &cons)
+	get("/api/fleet/entities?kinds=offering&declaration=declared&limit=500", &decl)
+	declared := map[string]bool{}
+	for _, e := range decl.Entities {
+		declared[e.Key] = true
+	}
+	var want []string
+	for _, e := range cons.Entities {
+		if declared[e.Key] {
+			want = append(want, e.Key)
+		}
+	}
+	if f := served(t, get, "offerings.requestable", nil); f.Total != len(want) || f.Total == 0 || !slices.Equal(slices.Sorted(slices.Values(f.Rows)), slices.Sorted(slices.Values(want))) {
+		t.Errorf("offerings.requestable %v, the consumable declared offerings %v", f.Rows, want)
+	}
+}
+
+// sources.fleet and sources.connected: the snapshot's sourceCounts the overview answers; clusters.fleet: the clusters
+// the fleet's cluster list answers
+func routesSources(t *testing.T, get func(string, any)) {
+	t.Helper()
+	var ov struct {
+		Meta struct {
+			SourceCounts struct {
+				Total     int `json:"total"`
+				Available int `json:"available"`
+			} `json:"sourceCounts"`
+		} `json:"meta"`
+	}
+	get("/api/fleet/overview", &ov)
+	if f := served(t, get, "sources.fleet", nil); f.Total != ov.Meta.SourceCounts.Total || f.Total == 0 {
+		t.Errorf("sources.fleet %d, the overview's sourceCounts %d", f.Total, ov.Meta.SourceCounts.Total)
+	}
+	if f := served(t, get, "sources.connected", nil); f.Total != ov.Meta.SourceCounts.Available {
+		t.Errorf("sources.connected %d, the overview's available %d", f.Total, ov.Meta.SourceCounts.Available)
+	}
+}
+
+// catalog.golden and golden.services: the declared golden paths the entities list holds, and the services created from
+// one as its page lists them
+func routesGolden(t *testing.T, get func(string, any)) {
+	t.Helper()
+	var gp struct {
+		Total    int `json:"total"`
+		Entities []struct {
+			Key   string `json:"key"`
+			Label string `json:"label"`
+		} `json:"entities"`
+	}
+	get("/api/fleet/entities?kinds=service&template=only&declaration=declared&limit=500", &gp)
+	if f := served(t, get, "catalog.golden", nil); f.Total != gp.Total || f.Total == 0 {
+		t.Errorf("catalog.golden %d, the golden paths list %d", f.Total, gp.Total)
+	}
+	for _, g := range gp.Entities {
+		var created struct {
+			Total int `json:"total"`
+		}
+		get("/api/fleet/entities?kinds=service&template=exclude&createdFrom="+url.QueryEscape(g.Key)+"&limit=1", &created)
+		if f := served(t, get, "golden.services", url.Values{"object": {g.Label}}); f.Total != created.Total {
+			t.Errorf("golden.services of %s: %d, the created-from list %d", g.Label, f.Total, created.Total)
+		}
+	}
 }
 
 // findings.open: the open findings Problems pages through
