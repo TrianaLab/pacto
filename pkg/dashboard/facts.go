@@ -23,7 +23,7 @@ type factsInput struct {
 	Cluster string `query:"cluster" doc:"A cluster's name: the figures over the services observed running on it"`
 	Object  string `query:"object" doc:"The entity an object fact is about: a team's owner key, a domain, a cluster"`
 	Service string `query:"service" doc:"A service's name: its slice of a To do (todo.*)"`
-	Window  string `query:"window" enum:"7d,30d,90d" doc:"A metric's window (default 30d)"`
+	Window  string `query:"window" enum:"7d,30d,90d,month" doc:"A metric's window (default 30d); month is the calendar month to date, from its first day in UTC"`
 	Rows    int    `query:"rows" minimum:"-1" default:"100" doc:"Rows each fact lists, -1 for every row; total always counts them all"`
 }
 

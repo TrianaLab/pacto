@@ -20,7 +20,7 @@ const totalOf = (q: Record<string, unknown>) => { const k = JSON.stringify([q.wi
 const OBJS: Record<ObjKind, Obj> = {
   service: { service: 'payments-api' },
   env: { service: 'payments-api', env: 'prod' },
-  group: { services: ['payments-api', 'ledger'] },
+  group: { team: 'team:payments', services: ['payments-api', 'ledger'] },
   data: { service: 'payments-api', env: 'dev', kind: 'data' },
 };
 const WINDOWS = ['7', '30', '90', 'month'];
@@ -36,7 +36,14 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
     api.facts.mockReset().mockImplementation(async (q: Record<string, unknown>) => ({ facts: String(q.keys).split(',').map((key) => { const metric = key.replace(/^metric\./, ''); const total = totalOf({ window: q.window, metric, service: q.service, environment: q.env }); return { key, total, known: true, rows: [], unit: '', scope: {}, asOf: '', ...(metric === 'leadTime' ? { value: (360 * total) / 3600 } : {}) }; }) }));
     api.stats.mockReset().mockResolvedValue({ totals: { environments: [{ environment: 'prod', leadTime: { p50Seconds: 7200 } }] }, leadTimeGroups: [{ key: 'chain-end', leadTime: { p50Seconds: 3600 } }] });
   });
-  for (const [kind, obj] of Object.entries(OBJS) as [ObjKind, Obj][]) for (const w of WINDOWS) for (const m of FIGS[kind]) {
+  // a group's figure is the served metric over its team (the facts handler's own scope); its drill lists the records of
+  // the services the group page read, so only a service, an environment and a data store hold tile == records header here
+  it.each(WINDOWS.flatMap((w) => FIGS.group.map((m) => [m, w] as const)))('group %s over %s: the served metric over the team, never a records read', async (m, w) => {
+    await figureOf(m, OBJS.group, w);
+    expect(api.facts.mock.calls.at(-1)![0]).toMatchObject({ keys: `metric.${m}`, team: 'team:payments' });
+    expect(api.statsRecords).not.toHaveBeenCalled();
+  });
+  for (const [kind, obj] of Object.entries(OBJS).filter(([k]) => k !== 'group') as [ObjKind, Obj][]) for (const w of WINDOWS) for (const m of FIGS[kind]) {
     it(`${kind} ${m} over ${w}: tile == drill figure == records header`, async () => {
       const n = await figureOf(m, obj, w);
       const href = drillHref(m, obj, w);

@@ -18837,8 +18837,8 @@ export interface operations {
                 object?: string;
                 /** @description A service's name: its slice of a To do (todo.*) */
                 service?: string;
-                /** @description A metric's window (default 30d) */
-                window?: "7d" | "30d" | "90d";
+                /** @description A metric's window (default 30d); month is the calendar month to date, from its first day in UTC */
+                window?: "7d" | "30d" | "90d" | "month";
                 /** @description Rows each fact lists, -1 for every row; total always counts them all */
                 rows?: number;
             };

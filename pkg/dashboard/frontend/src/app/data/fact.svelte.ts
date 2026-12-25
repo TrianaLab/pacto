@@ -12,7 +12,7 @@ import { untrack } from 'svelte';
 export type Fact = NonNullable<FactsAnswer['facts']>[number] & { failed?: boolean };
 // a fact's scope: Home's Showing teams (owner keys, comma-separated), a business domain, an environment, a cluster, the one object an
 // object fact is about (a team's owner key, a domain, a cluster) and a metric's window
-export type FactScope = { team?: string; domain?: string; env?: string; cluster?: string; object?: string; service?: string; window?: '7d' | '30d' | '90d' };
+export type FactScope = { team?: string; domain?: string; env?: string; cluster?: string; object?: string; service?: string; window?: '7d' | '30d' | '90d' | 'month' };
 
 const store: Record<string, Fact> = $state({});
 const asked = new Set<string>();

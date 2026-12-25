@@ -107,5 +107,5 @@
   <Fold title="Delivery" summary="{factSaid(OS)} · {factN(OW)} waiting"><div class="chips">{#each pending as x, i (i)}<a class="chipl" href={decHref(x)} title="Stage {x.stage} in namespace {x.namespace}"><span class="g g-err">✕</span>{x.name} · {x.stage}</a>{/each}{#each stageChips as x (x.svc + '/' + x.env)}<a class="chipl" href="#/stages/{encodeURIComponent(x.svc)}/{encodeURIComponent(x.env)}">{x.svc} · {x.env}</a>{/each}{#if factMore(OS, 24)}<a class="chipl" href="#/delivery" {...figAttrs('owner.stages', m.name)}>{factMore(OS, 24)} more Stages</a>{/if}{#if OS && !pending.length && !OS.total}<span class="more">{OS.known ? 'No Stage you may read delivers a service of this team.' : 'Pacto could not read the Stages, so what this team delivers is unknown.'}</span>{/if}</div></Fold>
 </div>
 <Tv><Table cols={[{ l: 'Service', w: '40%', v: (v) => v.name }, { l: 'State', w: '30%', v: (v) => STL[v.state] ?? 'Unknown' }, { l: 'Domain', w: '30%', v: (v) => v.domain }]} rows={m.services} label="Services of {m.name}" page={+(p.get('page') || 1)} /></Tv>
-<Metrics services={m.services.map((x) => x.name)} label={m.name} /><AuditSection {...m.aud} ref="team/{m.name}" />
+<Metrics team={tk} services={m.services.map((x) => x.name)} label={m.name} /><AuditSection {...m.aud} ref="team/{m.name}" />
 </div></details>

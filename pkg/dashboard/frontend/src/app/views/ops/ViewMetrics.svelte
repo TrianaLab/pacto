@@ -24,7 +24,7 @@
   import type { Route } from '../../router.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
   import { hoursText } from '../../../lib/format.ts';
-  import { bucketLabels, hours, trendOf, deliveredOf, rateSaid, bucketUnit, NO_DATA, type Stats } from './ops.ts';
+  import { bucketLabels, hours, trendOf, rateSaid, bucketUnit, NO_DATA, type Stats } from './ops.ts';
   import type { Cost } from '../../data/api/ops.ts';
   import Lbx from '../../kit/Lbx.svelte';
 
@@ -97,7 +97,7 @@
   // (R12, lane facts, RC13) the key figures are the served metric facts (pkg/facts metric.*: the one function per metric
   // `pacto fleet facts` and pacto_fleet_facts read over the same run records), in the page's scope, window and environment;
   // the per-bucket charts draw the stats read. This month and a several-environment lead group read the stats as before.
-  const FW = $derived(w === 'month' ? undefined : (WINDOW_OF[w] as '7d' | '30d' | '90d' | undefined));
+  const FW = $derived(WINDOW_OF[w] as '7d' | '30d' | '90d' | 'month' | undefined);
   const msc = $derived({ ...homeScope(), ...(p.get('svc') ? { service: p.get('svc')! } : {}), ...(ttpEnvs.length === 1 ? { env: ttpEnvs[0] } : {}), window: FW });
   const served = $derived(!!FW && ttpEnvs.length <= 1);
   const FP = $derived(served ? fact('metric.promotions', msc, 0) : null), FLT = $derived(served ? fact('metric.leadTime', msc, 0) : null);
@@ -105,8 +105,10 @@
   // (R12, lane facts) the legend and the answer are the window's served metric facts (pkg/facts metric.clear, .unverified,
   // .blocked, .changes: one change once, by its newest verdict); a month window reads the stats answer's own window totals
   const FCL = $derived(served ? fact('metric.clear', msc, 0) : null), FUV = $derived(served ? fact('metric.unverified', msc, 0) : null), FCH = $derived(served ? fact('metric.changes', msc, 0) : null);
-  const wsum = $derived(served ? { c: FCL?.total ?? 0, u: FUV?.total ?? 0, b: FB?.total ?? 0, t: FCH?.total ?? 0 } : { c: T?.gates?.clear ?? 0, u: T?.gates?.unverified ?? 0, b: T?.gates?.blocked ?? 0, t: T?.changes ?? 0 });
-  const dv = $derived(served ? { promotions: FP?.known ? FP.total : null, cfr: FP?.known && FC?.known ? { bad: FC.total, of: FP.total, rate: FP.total ? Math.round((100 * FC.total) / FP.total) : null } : { rate: null, bad: 0, of: 0 }, ttp: factSeconds(FLT) } : deliveredOf(T, ttpG?.leadTime.p50Seconds, ttpEnvs));
+  // (R12, RC13) every figure here is a served metric; several environments at once have no one served figure, so they read
+  // unknown (pick one environment), never a sum the client works out
+  const wsum = $derived(served ? { c: FCL?.total ?? 0, u: FUV?.total ?? 0, b: FB?.total ?? 0, t: FCH?.total ?? 0 } : { c: 0, u: 0, b: 0, t: 0 });
+  const dv = $derived(served ? { promotions: FP?.known ? FP.total : null, cfr: FP?.known && FC?.known ? { bad: FC.total, of: FP.total, rate: FP.total ? Math.round((100 * FC.total) / FP.total) : null } : { rate: null, bad: 0, of: 0 }, ttp: factSeconds(FLT) } : { promotions: null, cfr: { rate: null, bad: 0, of: 0 }, ttp: null });
   const cfr = $derived(dv.cfr);
   const promoted = $derived(dv.promotions);
   const TABS = $derived<[string, string, null, string][]>([['Speed and safety', wq(pathOf(), { lens: '' }), null, 'speed'], ['Cost', wq(pathOf(), { lens: 'cost' }), null, 'cost']]);

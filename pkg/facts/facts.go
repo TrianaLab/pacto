@@ -47,7 +47,7 @@ type Scope struct {
 	Object  string `json:"object,omitempty"`
 	// Service is one service's name: its slice of a To do (an entity page's rail).
 	Service string `json:"service,omitempty"`
-	// Window is a metric's window: 7d, 30d (the default) or 90d.
+	// Window is a metric's window: 7d, 30d (the default), 90d or month (the calendar month to date).
 	Window string `json:"window,omitempty"`
 }
 
@@ -611,7 +611,11 @@ func metric(name string) func(Input, Scope) ([]string, *float64, bool, error) {
 		if in.Records == nil {
 			return nil, nil, false, nil
 		}
-		w, err := stats.ParseWindow(s.Window, "", in.Records.Now)
+		since := s.Window
+		if since == "month" { // the calendar month to date, from its first day in UTC (the stats answer's month)
+			since = time.Date(in.Records.Now.UTC().Year(), in.Records.Now.UTC().Month(), 1, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+		}
+		w, err := stats.ParseWindow(since, "", in.Records.Now)
 		if err != nil {
 			return nil, nil, false, &Error{err.Error()}
 		}

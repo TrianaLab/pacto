@@ -17,12 +17,13 @@
   // (a team, domain, cluster or offering page counts its own, flow audit C11); label: the object's name; kind: data for a
   // data store, whose figures are its service's changes
   // ponytail: a group page passes the services it read (its first page); the figures of a larger group read that page only
-  let { service = '', env = '', services = null, label, kind = '' }: { service?: string; env?: string; services?: string[] | null; label: string; kind?: '' | 'data' } = $props();
+  let { service = '', env = '', services = null, team = '', domain = '', cluster = '', label, kind = '' }: { service?: string; env?: string; services?: string[] | null; team?: string; domain?: string; cluster?: string; label: string; kind?: '' | 'data' } = $props();
   const WEEKS = 90 / 7;
-  const obj = $derived<Obj>({ service, env, services, kind });
+  // a group's figures are the served metrics over its team, domain or cluster scope; services only narrow its drill
+  const obj = $derived<Obj>({ service, env, services, team, domain, cluster, kind });
   // a group with no services has no records of its own: no section, rather than the whole fleet's figures
   const on = $derived(frame.caps?.stats !== false && (services == null || services.length > 0));
-  const read = latest(() => (on ? figuresOf(obj) : null), () => `${service}\n${env}\n${services?.join(',') ?? ''}\n${kind}`);
+  const read = latest(() => (on ? figuresOf(obj) : null), () => `${service}\n${env}\n${team}\n${domain}\n${cluster}\n${kind}`);
   const chips = $derived(chipsOf(obj, '90', label));
   const promoted = $derived(read.value?.find((f) => f.metric === 'promotions')?.n);
   const hid = $derived('metm-' + `${service}-${env}-${label}`.replace(/[^A-Za-z0-9_-]+/g, '-'));

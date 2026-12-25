@@ -35,14 +35,12 @@ itS('says a count of one in the singular', () => {
 
 // R10-02 (RC13): the delivered figures count one environment set (the lead time's), a non-zero rate never reads 0%, and a
 // chart's bucket unit is its axis's
-import { deliveredOf, rateSaid, bucketUnit, leadGroupEnvs } from './metrics.ts';
+import { rateSaid, bucketUnit, leadGroupEnvs } from './metrics.ts';
 it('the promotions, the change failure rate and the lead time count one environment set', () => {
   const env = (environment: string, of: number, bad: number, chainEnd = false) => ({ environment, chainEnd, failed: { count: bad, of }, changeFailures: { count: bad, of } });
   const envs = [env('test', 63, 1), env('prod', 52, 0, true)];
   const set = leadGroupEnvs(envs, 'chain-end');
   expect(set).toEqual(['prod']);
-  expect(deliveredOf({ environments: envs }, 3600, set)).toEqual({ promotions: 52, cfr: { rate: 0, bad: 0, of: 52 }, ttp: 3600 });
-  expect(deliveredOf({ environments: envs }, 3600).promotions, 'no set: every environment').toBe(115);
 });
 it('a non-zero rate never reads 0%, and no promotion reads no rate', () => {
   expect(rateSaid({ rate: 0, bad: 4 })).toBe('under 1%');

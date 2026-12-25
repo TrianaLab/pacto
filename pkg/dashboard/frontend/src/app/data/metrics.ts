@@ -40,7 +40,7 @@ export const metricSaid = (m: NonNullable<Metric>, n: number | null | undefined,
 // figure only through here, so the tile, its label and the records it opens are one count of one set: the object's own run
 // records for the chosen window, with a known zero said as 0 and a figure Pacto could not read said Unknown. ──
 export type ObjKind = 'service' | 'env' | 'group' | 'data';
-export type Obj = { service?: string; env?: string; services?: string[] | null; kind?: '' | 'data' };
+export type Obj = { service?: string; env?: string; services?: string[] | null; team?: string; domain?: string; cluster?: string; kind?: '' | 'data' };
 export type Figure = { metric: NonNullable<Metric>; n: number | null; label: string; href: string };
 
 // the figures that fit each object kind: a data store's are its backups and its service's changes (no gate or delivery
@@ -84,19 +84,16 @@ export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
 export const factSeconds = (f: { known: boolean; value?: number | null } | null | undefined): number | null => (f?.known && f.value != null ? Math.round(f.value * 3600) : null);
 export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promise<number | null> {
   const window = WINDOW_OF[w] ?? '90d';
-  const f = filters(o);
-  // (R12, lane facts, RC13) a metric the facts registry serves is read from GET /api/facts: the one Go function per metric
-  // `pacto fleet facts` and pacto_fleet_facts answer too, over the same window, environment and service
   const key = metricFact(m);
-  if (key && factDef(key).served && window !== 'month' && !f.services) {
-    const a = await cached(`axfact:${m}:${window}:${JSON.stringify(f)}`, () => api.facts({ keys: `metric.${m}`, window: window as '7d' | '30d' | '90d', service: f.service, env: f.environment, rows: 0 })).catch(() => null);
-    const x = a?.facts?.[0];
-    if (!x?.known) return null;
-    return METRIC[m].duration ? factSeconds(x) : x.total;
-  }
-  const r = await cached(`axfig:${m}:${window}:${JSON.stringify(f)}`, () => api.statsRecords({ window, metric: m, ...f, limit: 1 })).catch(() => null);
-  if (!r) return null;
-  return METRIC[m].duration ? r.leadTime?.p50Seconds ?? null : r.total ?? 0;
+  if (!key) return null;
+  // (R12, lane facts, RC13) every figure is the served metric (GET /api/facts, the one Go function per metric `pacto fleet
+  // facts` and pacto_fleet_facts answer too) over the object's scope: its service and environment, or its team, domain or
+  // cluster, and the window (month included); a read that fails or does not know is null, Unknown, never 0
+  const sc = Object.fromEntries(Object.entries({ service: o.service, env: o.kind === 'data' ? '' : o.env, team: o.team, domain: o.domain, cluster: o.cluster }).filter(([, v]) => v)) as { service?: string; env?: string; team?: string; domain?: string; cluster?: string };
+  const a = await cached(`axfact:${m}:${window}:${JSON.stringify(sc)}`, () => api.facts({ keys: key, window: window as '7d' | '30d' | '90d' | 'month', ...sc, rows: 0 })).catch(() => null);
+  const x = a?.facts?.[0];
+  if (!x?.known) return null;
+  return METRIC[m].duration ? factSeconds(x) : x.total;
 }
 
 // figuresOf: every figure that fits the object, each with its label and the drill it opens
@@ -170,22 +167,6 @@ export function runAuditHref(r: Run) {
 // The change failure rate over a window (unified audit round 1, U14, RC13): promotions that failed or were rolled back, of
 // the promotions in the window, summed over every environment; rate null when the window holds no promotion, so the
 // figure reads "no data in this window", never 0% or a figure from outside it.
-type Ratio = { count: number; of: number };
-// R7-03 (RC13): the change failures are the server's one count (stats changeFailures: a failed promote and the rollback
-// that undid it are one failure), the same set its drill lists; never failed + rolled back summed here, which counted
-// one incident twice
-export function changeFailure(envs: readonly { failed?: Ratio; changeFailures?: Ratio }[] | null | undefined): { rate: number | null; bad: number; of: number } {
-  const of = (envs ?? []).reduce((n, e) => n + (e.failed?.of ?? 0), 0), bad = (envs ?? []).reduce((n, e) => n + (e.changeFailures?.count ?? 0), 0);
-  return { rate: of ? Math.round((100 * bad) / of) : null, bad, of };
-}
-export type Delivered = { promotions: number | null; cfr: ReturnType<typeof changeFailure>; ttp: number | null };
-// (R10-02, RC13) envs: the environments the lead time is taken over (leadGroupEnvs: the chain end, or every environment),
-// so the promotions, the change failure rate and the lead time count one environment set, and each drill passes it on
-export function deliveredOf(totals: { environments?: readonly { environment?: string; failed?: Ratio; changeFailures?: Ratio }[] | null } | null | undefined, ttpP50: number | null | undefined, envs?: readonly string[] | null): Delivered {
-  if (!totals) return { promotions: null, cfr: { rate: null, bad: 0, of: 0 }, ttp: ttpP50 ?? null };
-  const cfr = changeFailure(envs?.length ? (totals.environments ?? []).filter((e) => envs.includes(e.environment ?? '')) : totals.environments);
-  return { promotions: cfr.of, cfr, ttp: cfr.of ? ttpP50 ?? null : null };
-}
 // rateSaid: a rate in words; a non-zero rate never reads 0% (4 of 8,878 is "under 1%"), no promotion reads null
 export const rateSaid = (c: { rate: number | null; bad: number }): string | null => (c.rate == null ? null : c.bad && c.rate === 0 ? 'under 1%' : `${c.rate}%`);
 // bucketUnit: the unit one chart bucket covers, the axis's own ("per day" under daily buckets, never "per week")

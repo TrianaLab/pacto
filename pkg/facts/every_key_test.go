@@ -175,7 +175,7 @@ func TestEveryKeyOverEveryScope(t *testing.T) {
 	for _, o := range objs {
 		scopes = append(scopes, facts.Scope{Object: o})
 	}
-	scopes = append(scopes, facts.Scope{Service: "nope"}, facts.Scope{Window: "7d"}, facts.Scope{Window: "90d", Team: sc.View[1].Team}, facts.Scope{Window: "bogus"},
+	scopes = append(scopes, facts.Scope{Service: "nope"}, facts.Scope{Window: "7d"}, facts.Scope{Window: "90d", Team: sc.View[1].Team}, facts.Scope{Window: "bogus"}, facts.Scope{Window: "month"},
 		// a scope the fleet refuses (no owner key, no domain slug) is a refusal from every key that reads it
 		facts.Scope{Team: "nobody"}, facts.Scope{Domain: "Not A Domain!"}, facts.Scope{Env: "dev", Cluster: "eu-1"}, facts.Scope{Service: names0(in)})
 	for _, k := range facts.Keys() {
