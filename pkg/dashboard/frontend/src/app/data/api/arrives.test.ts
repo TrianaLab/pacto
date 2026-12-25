@@ -659,8 +659,13 @@ describe('the arrives-with routes (M10)', () => {
     api.deliveryEnvironments.mockResolvedValue({ ...EB, ...meta });
     api.blockList.mockResolvedValue({ blocks: [], hidden: 0, pinned: false });
     api.audit.mockRejectedValue(new ApiError(503, 'no registry', 'NoRegistry'));
+    // (round 3, item 9) the step's gates are the served step.gates of the ladder's step, as GET /api/facts answers it
+    api.facts.mockImplementation(async (q: { keys?: string; object?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => key === 'step.gates' && q.object === 'web/dev>prod'
+      ? { key, total: 1, known: true, rows: [new URLSearchParams({ type: 'person', rule: '1 approval', state: 'pass', stages: '1', holds: '0', platform: 'true', block: 'two-approvers' }).toString()], unit: 'gate', scope: {}, asOf: '' }
+      : { key, total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' }) }));
     const step = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path?focus=' + encodeURIComponent('env:prod/gate:web:dev>prod')), map: mapOf({ ...EB, ...meta } as never), cat: null } });
     flushSync();
+    await vi.waitFor(() => expect(document.body.querySelector('.mt-cgates [data-gopen="web|person"]')).not.toBeNull());
     // the step card is the one step view: its checks in the vocabulary's words, Remove and Add a check into the draft
     expect(document.body.querySelector('.mt-cgates [data-gopen="web|person"]')?.textContent).toContain('Approval');
     await vi.waitFor(() => expect(document.body.querySelector('[data-grm="web|person"]')).not.toBeNull());

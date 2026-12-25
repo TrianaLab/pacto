@@ -12,7 +12,7 @@ import ViewStage from './ViewStage.svelte';
 import { ui, toast, clearToast } from '../../ui.svelte.ts';
 import { att } from '../../data/attention.svelte.ts';
 import { api, type DeliveryOperation } from '../../../lib/api.ts';
-import { mFocus, lgCols, gatesOf, shortWhy, flipPlay, ladderCode, passedOn, ladSrc, whereRuns, targetGroups, TG_KEY, movesOn } from './delivery.ts';
+import { mFocus, lgCols, shortWhy, flipPlay, ladderCode, ladSrc, whereRuns, targetGroups, TG_KEY, movesOn } from './delivery.ts';
 import DlvNow from './DlvNow.svelte';
 import EnvGrid from './EnvGrid.svelte';
 import DlvHistoryView, { PROMOTIONS, PROMOTION_ACTS } from './DlvHistoryView.svelte';
@@ -22,7 +22,7 @@ import type { Route } from '../../router.ts';
 const gate = (type: string, rule: string, state = 'clear') => ({ type, rule, state, stages: 2 });
 // Two ladders over one graph: dev → staging → prod and dev → data → prod, the same step gated differently per ladder.
 const ENV = {
-  asOf: '2026-11-30T10:00:00Z', completeness: 'complete', movingTotal: 3, hiddenClusters: 0,
+  asOf: '2026-11-30T10:00:00Z', completeness: 'complete', hiddenClusters: 0,
   // the server's Stage count per environment (counts.byEnvironment): the environment panel says it, never its rows counted
   counts: { paused: 0, failed: 0, frozen: 0, waiting: 0, byEnvironment: [{ environment: 'prod', stages: 2 }] },
   ladders: [
@@ -80,9 +80,8 @@ describe('the Delivery data layer', () => {
     expect(D.code?.files[0].text).toContain('perf');
   });
 
-  it('counts what passed into each environment on the map day, and names a chart value source in words (delivery-17, delivery-18)', () => {
-    const at = localStamp('2026-11-30T10:00:00Z');
-    expect(passedOn([{ env: 'prod', outcome: 'verified', at }, { env: 'prod', outcome: 'refused', at }, { env: 'prod', outcome: 'verified', at: '2026-11-01 10:00' }], '2026-11-30T10:00:00Z')).toEqual({ prod: 1 });
+  // (round 3, item 3) what passed into each environment today is the served environment.verifiedToday (pkg/facts)
+  it('names a chart value source in words (delivery-18)', () => {
     expect(ladSrc('the chart value delivery.environments.ladder')).toBe('declared in the installation settings');
     expect(ladSrc('the installation ladder')).toBe('the installation ladder');
   });
@@ -106,7 +105,8 @@ describe('the Delivery data layer', () => {
       ['payments-service@1.5.0', 'waiting', 'c', 'prod', 'staging', true],
       ['orders-service@2.0.0', 'running', 'n', 'staging', 'dev', false],
     ]);
-    expect(M.movingTotal).toBe(3); // the change the map cannot place still counts
+    // how many changes move is the served delivery.moving (pkg/facts), never a count the model keeps beside its chips
+    expect(M).not.toHaveProperty('movingTotal');
   });
 
   it('lists only the decisions this person may answer, with Approve and Reject', () => {
@@ -207,11 +207,9 @@ describe('the Delivery data layer', () => {
   });
 
 
-  it('orders the graph in columns by depth, one gate per type into each environment', () => {
+  it('orders the graph in columns by depth', () => {
     const M = modelOf(ENV, INBOX);
     expect(lgCols(M.rungs).map((c) => c.map((i) => M.rungs[i].id))).toEqual([['dev', 'lab'], ['staging', 'data'], ['prod']]);
-    const X = { rungs: M.rungs, ladders: M.ladders, toks: M.toks, flat: M.flat };
-    expect(gatesOf(X, M.rungs.find((r) => r.id === 'prod')!).map((g) => g.type)).toEqual(['readiness', 'person']);
     expect(shortWhy({ why: 'held: readiness 61 below 70' })).toBe('readiness 61');
   });
 
@@ -596,7 +594,12 @@ describe('Delivery pages', () => {
 
   it('draws Now in order: To decide beside the ladders live, then Moving now, gates on their steps and chips', async () => {
     // the served row is the decision's operation (namespace/name, then its service, version and environment)
-    serveFacts({ 'todo.decide': { total: 1, known: true, rows: ['pay/payments-promote-2 payments-service 1.5.0 prod'], unit: 'decision' }, 'delivery.temporary': { total: 2, known: true, rows: ['preview-a', 'preview-b'], unit: 'temporary environment' } });
+    // (round 3, items 7 and 9) Moving now is the served delivery.moving and its rows; the ladders heading the served ladders;
+    // a step's gates the served step.gates
+    const gr = (type: string, state: string) => new URLSearchParams({ type, state, rule: type, platform: 'true', stages: '2', holds: '0' }).toString();
+    serveFacts({ 'todo.decide': { total: 1, known: true, rows: ['pay/payments-promote-2 payments-service 1.5.0 prod'], unit: 'decision' }, 'delivery.temporary': { total: 2, known: true, rows: ['preview-a', 'preview-b'], unit: 'temporary environment' },
+      'delivery.moving': { total: 1, known: true, rows: ['ord/orders-promote-1'], unit: 'change' }, ladders: { total: 2, known: true, rows: ['dev → staging → prod', 'dev → data → prod'], unit: 'ladder' },
+      'step.gates|||||dev → staging → prod/staging>prod': { total: 2, known: true, rows: [gr('readiness', 'clear'), gr('person', 'unknown')], unit: 'gate' } });
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
     await settle();
     expect([...document.querySelectorAll('main h2, body > h2, section > h2, aside > h2, .lm-top h2')].map((h) => h.id).filter(Boolean)).toEqual(['mq-h', 'lm-h', 'nm-h']);
@@ -976,8 +979,13 @@ describe('undoWrite', () => {
 
 describe('movesOn', () => {
   it('labels the readiness link by what it does: it opens why the change waits (flow audit C7)', () => {
-    const r = movesOn({ key: 'blocked:x', why: 'waits: readiness 62 below 70', href: '#/stages/p/prod', svc: 'payments', drill: '' });
+    const r = movesOn({ key: 'blocked:x', why: 'waits: readiness 62 below 70', href: '#/stages/p/prod', svc: 'payments', drill: '', readiness: { score: 62, min: 70 } });
     expect(r.act).toEqual(['Why waiting?', '#/services/payments']);
+    expect(r.text).toBe('Moves on when readiness reaches 70 (now 62 of 70)');
+  });
+  it('reads the readiness figures the step evaluation serves, never numbers in the reason (round 3, item 10)', () => {
+    const r = movesOn({ key: 'blocked:x', why: 'waits: readiness 62 below 70', href: '#/stages/p/prod', svc: 'payments', drill: '' });
+    expect(r.text).not.toMatch(/now 62/);
   });
 });
 
@@ -1031,4 +1039,27 @@ it('History asks for the action the recorder writes for a promotion', async () =
   const goTypes = readFileSync(join(__dirname, '../../../../../../delivery/types.go'), 'utf8');
   const promote = goTypes.match(/TypePromote\s*=\s*"[^"]*\/([^"/]+)"/)![1];
   expect(PROMOTION_ACTS).toContain(promote);
+});
+
+// (convergence round 3, item 9, RC10) a step's gates are the served step.gates rows, decoded as the server wrote them: the
+// map, a node's ports and the panels draw this one list, never a step's gates picked from another ladder or deduped here
+import { stepGates } from '../../data/delivery.ts';
+import { settle as settleFacts } from '../../data/facts.testkit.ts';
+describe('stepGates reads the served step.gates', () => {
+  it('decodes each row the server serves for the step, in its order; unknown is none and unread is null', async () => {
+    const row = (v: Record<string, string>) => new URLSearchParams(v).toString();
+    const spy = serveFacts({
+      'step.gates|||||main/staging>prod': { total: 2, known: true, unit: 'gate', rows: [row({ type: 'readiness', platform: 'true', state: 'holding', rule: 'readiness of at least 70', stages: '2', holds: '1', block: 'rd' }), row({ type: 'person', platform: 'false', state: 'clear', rule: 'A person approves', stages: '1', holds: '0' })] },
+    });
+    expect(stepGates('main', 'staging', 'prod')).toBeNull();
+    await settleFacts();
+    expect(stepGates('main', 'staging', 'prod')).toEqual([
+      { type: 'readiness', label: 'readiness 70', state: 'holding', rule: 'readiness of at least 70', stages: 2, holds: 1, platform: true, block: 'rd' },
+      { type: 'person', label: expect.any(String), state: 'clear', rule: 'A person approves', stages: 1, holds: 0, platform: false },
+    ]);
+    stepGates('other', 'dev', 'prod');
+    await settleFacts();
+    expect(stepGates('other', 'dev', 'prod'), 'a step Pacto cannot tell holds no gate it invents').toEqual([]);
+    spy.mockRestore();
+  });
 });

@@ -207,8 +207,8 @@ func TestMovingChanges(t *testing.T) {
 			Status: delivery.OperationStatus{Phase: delivery.PhaseHeld}},
 		op("elsewhere", "gone", delivery.PhaseRunning, "sha256:a"),
 	}
-	got, total := movingChanges(ops, byKey, map[string]string{delivery.StageKey(prod.Metadata, "payments"): "test>prod"}, map[string]delivery.Described{"sha256:a": {Version: "2.0.0"}})
-	expect(t, total == 3 && len(got) == 3, "three open changes: %+v", got)
+	got := movingChanges(ops, byKey, map[string]string{delivery.StageKey(prod.Metadata, "payments"): "test>prod"}, map[string]delivery.Described{"sha256:a": {Version: "2.0.0"}})
+	expect(t, len(got) == 3, "three open changes: %+v", got)
 	w, v, m := got[0], got[1], got[2]
 	expect(t, w.Name == "w" && w.State == "waiting" && w.Reason == "Approve?" && w.Decision == delivery.Approve && w.From == "test" && w.Ladder == "test>prod" && w.Progress == nil, "waiting: %+v", w)
 	expect(t, v.State == "verifying" && v.Version == "2.0.0" && v.Progress.Done == 1 && v.Progress.Total == 3, "verifying: %+v", v.Progress)
@@ -228,7 +228,8 @@ func TestEnvironmentsServeLaddersAndMoving(t *testing.T) {
 	l := ls[0].(map[string]any)
 	expect(t, l["id"] == "staging>production" && l["provenance"] == "declared" && l["source"] == "chart" && l["services"] == float64(1), "ladder: %v", l)
 	mv, _ := body["moving"].([]any)
-	expect(t, len(mv) == 1 && body["movingTotal"] == float64(1), "moving: %v", body["moving"])
+	_, counted := body["movingTotal"]
+	expect(t, len(mv) == 1 && !counted, "moving, and no count of its own beside the facts (delivery.moving): %v", body)
 	m := mv[0].(map[string]any)
 	expect(t, m["state"] == "waiting" && m["environment"] == "production" && m["from"] == "staging" && m["ladder"] == "staging>production", "moving change: %v", m)
 }

@@ -131,3 +131,41 @@ describe('one evaluation per step, drawn the same on every surface (RC10)', () =
     }
   });
 });
+
+// (convergence round 3, item 15, R11-03) the live map draws each ladder step's gates from the one served list (pkg/facts
+// step.gates, the list the ladder, the decision page, Delivery and Code count): on the demo's own answers every marker
+// lists exactly the served gates of its ladder's step, so the map never says 9 gates where the panel says 6.
+import LmMap from '../views/delivery/LmMap.svelte';
+import { scopeKey } from './facts.testkit.ts';
+type FxMore = { board: DeliveryEnvironments; held: { steps: StepEvaluation[] }; blocked: { steps: StepEvaluation[] }; ladderGates: Record<string, { facts: { key: string; known: boolean; total: number; rows: string[] }[] }>; now: { facts: { key: string; known: boolean; total: number; rows: string[] }[] } };
+const FM = FX as unknown as FxMore;
+describe('the live map draws the served step.gates of every ladder step (RC10, round 3)', () => {
+  const M = modelOf(FM.board, FX.inbox, { held: FM.held.steps, blocked: FM.blocked.steps });
+  const served = (o: string) => FM.ladderGates[o]?.facts[0];
+  const typeOf = (row: string) => new URLSearchParams(row).get('type') ?? '';
+  for (const l of M.ladders) {
+    it(`${l.name}: each step's marker lists the served gates`, async () => {
+      vi.spyOn(api, 'facts').mockImplementation(async (q) => ({ facts: (q.keys ?? '').split(',').map((key) => {
+        const f = key === 'step.gates' ? served(q.object ?? '') : FM.now.facts.find((x) => x.key === key && !q.object);
+        return f ? { ...f, key, scope: {}, asOf: '' } : { key, total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' };
+      }) }) as never);
+      const d = put(LmMap, { X: { rungs: M.rungs, ladders: [l], toks: M.toks, flat: false }, F: null, ongate: () => {} });
+      await settle();
+      let compared = 0;
+      for (let i = 1; i < l.path.length; i++) {
+        const [a, b] = [l.path[i - 1], l.path[i]], f = served(`${l.name}/${a}>${b}`);
+        expect(f?.known, `${l.name} ${a}>${b} is served`).toBe(true);
+        const want = (f?.rows ?? []).map(typeOf).sort();
+        const got = [...d.querySelectorAll(`[data-edge="${a}>${b}"]:not(.mt-sfold) .lm-g`)].map((g) => (g as HTMLElement).dataset.gate!.split('|')[1]).sort();
+        expect(got, `${l.name} ${a}>${b}: the marker's gates are the served ones`).toEqual(want);
+        expect(got.length, 'and as many').toBe(f!.total);
+        compared += want.length;
+      }
+      expect(compared, 'the ladder carries gates, so the agreement is never vacuous').toBeGreaterThan(0);
+    });
+  }
+  it('every ladder the board draws has its steps served', () => {
+    expect(M.ladders.length).toBeGreaterThan(0);
+    for (const l of M.ladders) for (let i = 1; i < l.path.length; i++) expect(served(`${l.name}/${l.path[i - 1]}>${l.path[i]}`), `${l.name}`).toBeTruthy();
+  });
+});

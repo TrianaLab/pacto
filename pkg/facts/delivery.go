@@ -16,8 +16,14 @@ func init() {
 	obj := []string{sObject}
 	team := []string{sTeam, sDomain, sEnv}
 	for k, d := range map[string]Def{
-		// a change stopped on its way: a Stage paused, failed, frozen, on auto-hold or waiting for a person (Delivery Now's Waiting)
-		"delivery.waiting": {Unit: "Stage", Scopes: team, rows: live(stagesWhere(func(s Stage) bool { return stopped[s.State] }))},
+		// the changes stopped on their way, as Delivery Now's Waiting lists them (convergence round 3, items 7 and 12): a
+		// failed change whose Stage stays frozen, a Stage a pause, a failure, a freeze or an auto-hold holds, a production
+		// candidate a plan refuses now and what the caller asked for that somebody else decides; one row per change, by the
+		// key the list draws it under
+		"delivery.waiting": {Unit: "change", Scopes: team, rows: live(waitingChanges)},
+		// the changes on their way and not waiting for a person: planned, applying or verifying (Delivery Now's Moving now),
+		// the very list the environments answer's moving holds (pkg/dashboard allMovingChanges), by operation
+		"delivery.moving": {Unit: "change", Scopes: team, rows: live(movingChanges)},
 		// a newer candidate a production Stage could run and nothing on the Stage holds (no pause, freeze or failure)
 		"delivery.candidates": {Unit: "Stage", Scopes: team, rows: live(stagesWhere(func(s Stage) bool {
 			return s.Tier == "prod" && s.Candidate != "" && s.Candidate != s.Pointer && !stopped[s.State]
@@ -29,6 +35,9 @@ func init() {
 		"delivery.targets":     {Unit: "target", Scopes: obj, rows: live(envTargets)},
 		"gate.holdsNow":        {Unit: "change", Scopes: obj, rows: live(envHeld)},
 		"delivery.envChanges":  {Unit: "change", Scopes: obj, rows: live(envMoving)},
+		// the promotions verified into one environment since the start of today (object: its name), as History lists them:
+		// the live map's "✓ N verified into <environment> today" (convergence round 3, item 3)
+		"environment.verifiedToday": {Unit: "change", Scopes: obj, rows: live(verifiedToday)},
 		// the Stages into one environment that declare one gate kind (object: <environment>/<kind>)
 		"gate.stages": {Unit: "Stage", Scopes: obj, rows: live(gateStages)},
 	} {
@@ -121,4 +130,65 @@ func envMoving(in Input, s Scope) ([]string, bool, error) {
 		}
 	}
 	return rows, true, nil
+}
+
+// Stopped is one change stopped on its way: its key as Delivery's Waiting list draws it (namespace/operation for a
+// change, <condition>:namespace/stage for a Stage that holds the next one, blocked:namespace/stage for a refused
+// candidate, draft:<id> for a draft), the service and the environment it waits to enter ("" when unread).
+type Stopped struct {
+	Key, Service, Environment string
+}
+
+// scopedKeys is the keys of the rows whose service and environment s keeps, each once, in their order; a row that
+// names no service (a draft) or no environment is in every such scope.
+func scopedKeys[T any](in Input, s Scope, all []T, of func(T) (key, service, env string)) ([]string, bool, error) {
+	names, err := stageServices(in.Q, s)
+	if err != nil {
+		return nil, false, err
+	}
+	seen := map[string]bool{}
+	var rows []string
+	for _, x := range all {
+		k, svc, env := of(x)
+		if seen[k] || (names != nil && svc != "" && !names[svc]) || (s.Env != "" && env != "" && env != s.Env) {
+			continue
+		}
+		seen[k] = true
+		rows = append(rows, k)
+	}
+	return rows, true, nil
+}
+
+// waitingChanges is every change stopped on its way in scope (Live.Waiting).
+func waitingChanges(in Input, s Scope) ([]string, bool, error) {
+	if in.Live == nil || in.Live.Waiting == nil {
+		return nil, false, nil
+	}
+	all, err := in.Live.Waiting()
+	if err != nil {
+		return nil, false, err
+	}
+	return scopedKeys(in, s, all, func(w Stopped) (string, string, string) { return w.Key, w.Service, w.Environment })
+}
+
+// movingChanges is every change on its way in scope that does not wait for a person, by namespace/operation.
+func movingChanges(in Input, s Scope) ([]string, bool, error) {
+	if in.Live == nil || in.Live.Moving == nil {
+		return nil, false, nil
+	}
+	all, err := in.Live.Moving()
+	if err != nil {
+		return nil, false, err
+	}
+	on := slices.DeleteFunc(slices.Clone(all), func(d Decision) bool { return d.State == "waiting" })
+	return scopedKeys(in, s, on, func(d Decision) (string, string, string) { return d.Namespace + "/" + d.Name, d.Service, d.Environment })
+}
+
+// verifiedToday is the operations verified into the environment s.Object today (Live.VerifiedToday).
+func verifiedToday(in Input, s Scope) ([]string, bool, error) {
+	if in.Live == nil || in.Live.VerifiedToday == nil {
+		return nil, false, nil
+	}
+	rows, err := in.Live.VerifiedToday(s.Object)
+	return rows, err == nil, err
 }

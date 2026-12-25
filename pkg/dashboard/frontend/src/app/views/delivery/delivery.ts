@@ -4,14 +4,12 @@ import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts
 import { withQ, localStamp, envHref } from '../../kit/kit.ts';
 import { pathOf } from '../../ui.svelte.ts';
 import { toYaml, type DlvModel } from '../../data/delivery.ts';
-import { verifiedOn } from '../../data/facts.ts';
 import { splitChecks } from '../../data/verdict.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { Occupancy, overlapArea, type Rect } from '../../../lib/collide.ts';
 
-// passed: per environment, the changes History lists as verified into it on the map's day
-export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean; passed?: Record<string, number>; gateHolds?: Record<string, number | 'unknown'> };
-export const passedOn = (h: { env: string; outcome: string; at: string }[], asOf: string): Record<string, number> => verifiedOn(h, localStamp(asOf).slice(0, 10));
+// (the changes verified into an environment today are the served environment.verifiedToday, read by the station)
+export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean; gateHolds?: Record<string, number | 'unknown'> };
 
 // a target's glyph by its state
 export const ENV_G: Record<string, [string, string]> = { current: ['ok', '✓'], rolling: ['run', '→'], held: ['warn', '▲'], unknown: ['unknown', '?'], running: ['run', '→'], passed: ['ok', '✓'], expired: ['warn', '▲'] };
@@ -34,37 +32,26 @@ export const shortWhy = (t: Pick<Tok, 'why'>) => { const w = t.why || ''; const 
 export const PATH_HREF = '#/build/path';
 // movesOn: what a stopped change on the map waits for, in one sentence, and the one link that moves it on. A frozen Stage
 // says who froze it and offers Unfreeze (on its Stage page); a failing readiness check says the score it needs.
-export function movesOn(t: Pick<Tok, 'key' | 'why' | 'href' | 'svc' | 'drill'>): { text: string; act?: [label: string, href: string] } {
+// (convergence round 3, item 10) the readiness figures are the step evaluation's (Tok.readiness: its score and minScore),
+// never numbers parsed out of the reason's words.
+export function movesOn(t: Pick<Tok, 'key' | 'why' | 'href' | 'svc' | 'drill' | 'readiness'>): { text: string; act?: [label: string, href: string] } {
   const w = t.why.replace(/^(waits|failed): /, '');
   const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
   if (t.key.startsWith('frozen:')) return { text: cap(w), act: ['Unfreeze', `${t.href}?op=resume`] };
-  const m = w.match(/readiness (\d+) below (\d+)/);
   const fix = t.drill ? withQ(pathOf(), { drill: t.drill, dp: '' }) : `#/services/${encodeURIComponent(t.svc)}`;
-  if (m) return { text: `Moves on when readiness reaches ${m[2]} (now ${m[1]} of ${m[2]})`, act: ['Why waiting?', fix] };
+  if (t.readiness) return { text: `Moves on when readiness reaches ${t.readiness.min} (now ${t.readiness.score} of ${t.readiness.min})`, act: ['Why waiting?', fix] };
   if (t.key.startsWith('paused:')) return { text: 'Moves on when Pacto in its cluster reports again' };
   if (/^rejected by you/.test(t.why)) return { text: cap(t.why) };
   return { text: `Moves on when this is fixed: ${w}`, act: ['Open', t.href] };
 }
 
-// the gates on the step from `from` into r: the ladder's own when one is asked, else the first ladder's with that step
-export function edgeGate(L: MapX, r: Rung, from: string, lad?: Ladder | null): Gate[] {
-  const k = `${from}>${r.id}`;
-  return (lad?.gates[k] ?? L.ladders.find((l) => l.gates[k])?.gates[k]) ?? [];
-}
-// a station's drawn height on the live map: its target groups (up to four rows of ten), its changes and, for a first
-// station, its gate row (a layout estimate, no figure)
-export function stationHeight(r: Rung, changes: number, gated: boolean): number {
+// a station's drawn height on the live map: its target groups (up to four rows of ten) and its changes (a layout
+// estimate, no figure: changes is the served delivery.envChanges total, read by the map)
+export function stationHeight(r: Rung, changes: number): number {
   const g = new Map<string, number>(); r.envs.forEach((e) => g.set(e.group, (g.get(e.group) || 0) + 1));
   const rows = [...g.values()].sort((x, y) => y - x).slice(0, 4).reduce((n, c) => n + Math.ceil(c / 10), 0);
-  return 80 + rows * 20 + changes * 50 + (gated && !r.ups.length ? 34 : 0);
+  return 80 + rows * 20 + changes * 50;
 }
-// every gate into r, one per type, over every step into it
-export function gatesOf(L: MapX, r: Rung): Gate[] {
-  const seen = new Map<string, Gate>();
-  for (const u of r.ups) for (const g of edgeGate(L, r, u)) if (!seen.has(g.type)) seen.set(g.type, g);
-  return [...seen.values()];
-}
-
 // The environment graph's layers: an environment's depth is one more than its deepest upstream (a cycle stops at 0).
 export function lgLayers(rungs: Rung[]): Record<string, number> {
   const lay: Record<string, number> = {}; const by = new Map(rungs.map((r) => [r.id, r]));

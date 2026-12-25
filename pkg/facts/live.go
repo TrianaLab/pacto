@@ -26,6 +26,11 @@ type Live struct {
 	Decisions func() ([]Decision, error)
 	// Moving is every version change on its way (planned, applying, verifying or held), not concluded yet.
 	Moving func() ([]Decision, error)
+	// Waiting is every change stopped on its way, as Delivery's Waiting lists them (delivery.waiting).
+	Waiting func() ([]Stopped, error)
+	// VerifiedToday is the operations verified into one environment since the start of today, as History lists them
+	// (environment.verifiedToday).
+	VerifiedToday func(env string) ([]string, error)
 	// Approvals is every decision a person recorded on a change the caller sees (an operation's approvals).
 	Approvals func() ([]Approval, error)
 	// Steps is one service's path to production evaluated: one record per step into each of its Stages and the
@@ -106,6 +111,8 @@ type Offer struct {
 // Decision is one held operation waiting for a person.
 type Decision struct {
 	Namespace, Name, Service, Environment, Version, Type string
+	// State is where a moving change is (Live.Moving only): moving, verifying or waiting (held for a person).
+	State string
 }
 
 // Draft is one pending draft.

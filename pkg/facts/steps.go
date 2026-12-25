@@ -206,9 +206,7 @@ func stepRecord(v url.Values, st Step) {
 // ladders Live reads, by the ladder's name or id; known false with no
 // ladders read.
 func ladderStep(in Input, s Scope) (*LadderStep, bool, error) {
-	lad, step, ok := strings.Cut(s.Object, "/")
-	from, to, isStep := strings.Cut(step, ">")
-	if !ok || !isStep {
+	if !strings.Contains(s.Object, "/") || !strings.Contains(s.Object, ">") {
 		return nil, false, &Error{"a ladder step is named as <ladder>/<from>><to>"}
 	}
 	if in.Live == nil || in.Live.Ladders == nil {
@@ -218,16 +216,23 @@ func ladderStep(in Input, s Scope) (*LadderStep, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
+	// a ladder's name and an environment may hold a "/" themselves (edge-cluster/staging → prod): the ladder is the one
+	// whose name (or id) and a "/" begin the object, and the rest is its step
 	for _, l := range ls {
-		if l.Name != lad && l.ID != lad {
-			continue
+		step, okName := strings.CutPrefix(s.Object, l.Name+"/")
+		if !okName {
+			if step, okName = strings.CutPrefix(s.Object, l.ID+"/"); !okName {
+				continue
+			}
 		}
 		for i := range l.Steps {
-			if l.Steps[i].From == from && l.Steps[i].To == to {
+			if l.Steps[i].From+">"+l.Steps[i].To == step {
 				return &l.Steps[i], true, nil
 			}
 		}
-		return &LadderStep{From: from, To: to}, true, nil
+		if from, to, isStep := strings.Cut(step, ">"); isStep {
+			return &LadderStep{From: from, To: to}, true, nil
+		}
 	}
 	return nil, false, nil
 }

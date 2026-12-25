@@ -14,7 +14,8 @@
   import TokChip from './TokChip.svelte';
   import EnvDots from './EnvDots.svelte';
   import type { Snippet } from 'svelte';
-  import { edgeGate, gatesOf, stationHeight, MT_GFIT, type MapX, type MFocus } from './delivery.ts';
+  import { stationHeight, MT_GFIT, type MapX, type MFocus } from './delivery.ts';
+  import { stepGates } from '../../data/delivery.ts';
   import { plural } from '../../kit/kit.ts';
   import { ladderChecks, type CheckCount } from '../../data/verdict.ts';
   import type { Gate, Ladder, Rung, Tok } from '../../data/api/delivery.ts';
@@ -25,16 +26,18 @@
   // the ladders that take the step a → b, its gates on one ladder, and the changes of that ladder waiting there (a change of
   // a ladder that does not take this step counts on the first one that does)
   const ownOf = (a: string, b: string) => X.ladders.filter((x) => x.path.some((y, i) => i && x.path[i - 1] === a && y === b));
-  const gatesAt = (l: Ladder, a: string, b: string) => { const r = X.rungs[idx.get(b)!]; return r ? edgeGate(X, r, a, l) : []; };
+  // (convergence round 3, item 9) a step's gates on one ladder are the served step.gates (data/delivery.ts stepGates)
+  const gatesAt = (l: Ladder, a: string, b: string) => stepGates(l.name, a, b) ?? [];
   // the changes waiting for a person at a step, served (pkg/facts step.waiting: the decisions into b of the ladder's services;
   // gate.holdsNow: every decision into b), never counted from the map's tokens
   const waitAt = (l: Ladder, a: string, b: string) => fact('step.waiting', { object: `${l.name}/${a}>${b}` });
   const attnOf = (r: Rung) => fact('environment.attention', { object: r.name });
   const midOf = (own: Ladder[]) => own[Math.floor((own.length - 1) / 2)];
-  const estH = (r: Rung) => stationHeight(r, nodeT(r).length + parkT(r).length, gatesOf(X, r).length > 0);
+  // a station's height (layout only) from the served count of the changes into it, never the map's own chips counted
+  const estH = (r: Rung) => stationHeight(r, fact('delivery.envChanges', { object: r.id })?.total ?? 0);
 </script>
 
-{#snippet station(r: Rung)}{@const inN = nodeT(r)}{@const park = parkT(r)}{@const attn = attnOf(r)}{@const g0 = r.ups.length ? [] : gatesOf(X, r)}<h3 class="lm-nh"><button type="button" class="lm-nb mt-sb" id="lmn-{r.id}" data-mst={r.id} title={r.name}>{r.name}</button><span class="lm-nc" {...figAttrs('delivery.targets', r.id)}><FactFig f={fact('delivery.targets', { object: r.id })} /></span></h3>{#if g0.length}<StepGates gs={g0} {r} onopen={ongate} />{/if}<EnvDots {r} toks={inN} />{#if inN.length}<div class="lm-tks">{#each inN as t (t.id)}<TokChip {t} onopen={ontok} />{/each}</div>{/if}{#if park.length}<div class="lm-park" aria-label="At the gate into {r.name}">{#each park as t (t.id)}<TokChip {t} from onopen={ontok} />{/each}</div>{/if}{@const ok = X.passed?.[r.id] ?? 0}<p class="lm-nf">{#if ok}<span title="verified into {r.name} today"><span class="g g-ok" aria-hidden="true">✓</span>{ok} passed</span>{/if}{#if attn?.total}<span><span class="g g-warn" aria-hidden="true">▲</span><FactFig f={attn} bare /> to look at</span>{/if}</p>{/snippet}
+{#snippet station(r: Rung)}{@const inN = nodeT(r)}{@const park = parkT(r)}{@const attn = attnOf(r)}<h3 class="lm-nh"><button type="button" class="lm-nb mt-sb" id="lmn-{r.id}" data-mst={r.id} title={r.name}>{r.name}</button><span class="lm-nc" {...figAttrs('delivery.targets', r.id)}><FactFig f={fact('delivery.targets', { object: r.id })} /></span></h3><EnvDots {r} toks={inN} />{#if inN.length}<div class="lm-tks">{#each inN as t (t.id)}<TokChip {t} onopen={ontok} />{/each}</div>{/if}{#if park.length}<div class="lm-park" aria-label="At the gate into {r.name}">{#each park as t (t.id)}<TokChip {t} from onopen={ontok} />{/each}</div>{/if}{@const ok = fact('environment.verifiedToday', { object: r.id })}<p class="lm-nf">{#if ok?.total}<span title="verified into {r.name} today" {...figAttrs('environment.verifiedToday', r.id)}><span class="g g-ok" aria-hidden="true">✓</span><FactFig f={ok} bare /> passed today</span>{/if}{#if attn?.total}<span><span class="g g-warn" aria-hidden="true">▲</span><FactFig f={attn} bare /> to look at</span>{/if}</p>{/snippet}
 {#snippet wt(w: Fact | null)}{#if w?.total}<span class="mt-wait" title="{factSaid(w)} waiting">⧗ <FactFig f={w} bare /></span>{/if}{/snippet}
 {#snippet fold(cc: CheckCount, r: Rung, body: Snippet, label = cc.text, w = 0)}<details class="mt-gfold"><summary data-checks={cc.text}>{label}<span class="visually-hidden">: {cc.said} into {r.name}{w ? `, ${plural(w, 'change')} waiting` : ''}</span></summary><div class="mt-gl">{@render body()}</div></details>{/snippet}
 {#snippet marker(l: Ladder, k: number, a: string, b: string, pos: string, first: boolean, mseg: string)}{#if idx.has(b)}{@const r = X.rungs[idx.get(b)!]}{@const own = ownOf(a, b)}{@const gs = gatesAt(l, a, b)}{@const wait = waitAt(l, a, b)}

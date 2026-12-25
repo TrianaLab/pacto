@@ -71,7 +71,11 @@ func TestEveryFleetReadFails(t *testing.T) {
 	}
 	live := &Live{Stages: func() ([]Stage, error) { return []Stage{{Service: svc, Environment: "dev"}}, nil },
 		Decisions: func() ([]Decision, error) { return []Decision{{Service: svc, Environment: "dev"}}, nil },
-		Drafts:    func() ([]Draft, error) { return nil, nil }, Mine: []string{team}}
+		Drafts:    func() ([]Draft, error) { return nil, nil }, Mine: []string{team},
+		Waiting: func() ([]Stopped, error) { return []Stopped{{Key: "k", Service: svc, Environment: "dev"}}, nil },
+		Blocks: func(string) ([]Block, error) {
+			return []Block{{Name: "platform-map", Values: map[string]any{"ladders": []any{map[string]any{"name": "main", "path": []any{"dev"}}}}}}, nil
+		}}
 	failed := 0
 	for failAt = 1; failAt <= 6; failAt++ {
 		for _, k := range Keys() {

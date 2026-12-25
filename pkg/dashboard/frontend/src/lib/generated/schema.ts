@@ -6186,11 +6186,6 @@ export interface components {
             members?: components["schemas"]["Delivery.MemberPlan"][] | null;
             /** @description The version changes that have not concluded on those services' Stages, over every page: held ones first, then by environment and service, at most 200 */
             moving: components["schemas"]["MovingChange"][] | null;
-            /**
-             * Format: int64
-             * @description How many changes have not concluded, of which moving lists at most 200
-             */
-            movingTotal: number;
             /** @description Without service: Pacto's own services, the Stages in the namespace Pacto itself runs in on this cluster, which the board, the counts and the ladders leave out; absent when this host does not know that namespace or no Stage you can read is there */
             pacto?: components["schemas"]["PactoSelf"];
             /** @description Which services this page holds; offset and limit count services */
@@ -15821,6 +15816,11 @@ export interface components {
             in: boolean;
             /** @description The value the gate read for the candidate, in words (12%, 50, 2 at or above high); absent when it read none */
             measured?: string;
+            /**
+             * Format: int64
+             * @description A readiness gate: the score the gate needs; absent when the gate read none
+             */
+            minScore?: number;
             /** @description The verdict's own gate, for a check the step draws no gate for (a provider the Stage names) */
             name?: string;
             /** @description The platform map names it; false is a gate only the Stage's own delivery declaration adds */
@@ -15833,6 +15833,11 @@ export interface components {
             result: "pass" | "fail" | "unknown" | "waiting" | "accepted" | "notrun";
             /** @description The rule, in words */
             rule: string;
+            /**
+             * Format: int64
+             * @description A readiness gate: the readiness score the candidate declares; absent when the gate read none
+             */
+            score?: number;
             /** @description What the gate needs, in words (at least 25%, at least 80, none at or above high) */
             threshold?: string;
             /** @description The gate type, as LadderSegment gates name it */

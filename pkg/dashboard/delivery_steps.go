@@ -48,8 +48,12 @@ type StepGateResult struct {
 	Measured  string `json:"measured,omitempty" doc:"The value the gate read for the candidate, in words (12%, 50, 2 at or above high); absent when it read none"`
 	Threshold string `json:"threshold,omitempty" doc:"What the gate needs, in words (at least 25%, at least 80, none at or above high)"`
 	Blocking  bool   `json:"blocking,omitempty" doc:"The measured value meets the gate's blocking threshold: the gate never reads pass unless a person accepted it"`
-	After     bool   `json:"after,omitempty" doc:"It judges the release after it lands (the step's verify and soak gates): a gate list on the way in leaves it out unless it failed, could not tell or was accepted"`
-	In        bool   `json:"in" doc:"A gate list on the way in shows it: every gate but one judged after release that passed or has not run (counts.in counts these)"`
+	// Score and MinScore are a readiness gate's figures (convergence round 3, item 10): what a page says the candidate
+	// needs ("now 62 of 80") reads them, never a number taken from the reason's words.
+	Score    *int `json:"score,omitempty" doc:"A readiness gate: the readiness score the candidate declares; absent when the gate read none"`
+	MinScore *int `json:"minScore,omitempty" doc:"A readiness gate: the score the gate needs; absent when the gate read none"`
+	After    bool `json:"after,omitempty" doc:"It judges the release after it lands (the step's verify and soak gates): a gate list on the way in leaves it out unless it failed, could not tell or was accepted"`
+	In       bool `json:"in" doc:"A gate list on the way in shows it: every gate but one judged after release that passed or has not run (counts.in counts these)"`
 }
 
 // StepApproval is one decision recorded on the candidate's change.
@@ -560,6 +564,7 @@ func measure(r *StepGateResult, v delivery.Verdict) {
 		score, ok := atoi("score")
 		if least, ok2 := atoi("minScore"); ok && ok2 {
 			r.Measured, r.Threshold, r.Blocking = strconv.Itoa(score), "at least "+strconv.Itoa(least), score < least
+			r.Score, r.MinScore = &score, &least
 		}
 	case delivery.GateVulnerabilities:
 		sev := cmp.Or(c["minSeverity"], "critical")

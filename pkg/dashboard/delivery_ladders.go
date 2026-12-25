@@ -621,10 +621,12 @@ func stageGates(st *delivery.StageObject, production []string, minScores map[str
 
 // movingChanges are the version changes (the pointer facet) of ops that have not concluded on
 // a Stage of byKey, held ones first, then by environment and service, at
-// most maxMoving, and how many there are. read names the versions.
-func movingChanges(ops []delivery.OperationObject, byKey map[string]*delivery.StageObject, onLadder map[string]string, read map[string]delivery.Described) ([]MovingChange, int) {
+// most maxMoving. read names the versions. How many there are is the facts'
+// (delivery.moving and delivery.envChanges count allMovingChanges), never a
+// second count here.
+func movingChanges(ops []delivery.OperationObject, byKey map[string]*delivery.StageObject, onLadder map[string]string, read map[string]delivery.Described) []MovingChange {
 	out := allMovingChanges(ops, byKey, onLadder, read)
-	return out[:min(len(out), maxMoving)], len(out)
+	return out[:min(len(out), maxMoving)]
 }
 
 // allMovingChanges is every moving change, never cut: the rows the fact
@@ -683,7 +685,7 @@ func movingState(o delivery.OperationObject, st *delivery.StageObject) (string, 
 // liveMap is the metro map's part of the environments answer: the ladders
 // of stages and v and the changes moving on stages, with the versions they
 // move to read through api.
-func liveMap(ctx context.Context, api DeliveryAPI, stages []delivery.StageObject, ops []delivery.OperationObject, v *delivery.EnvironmentsView) ([]DeliveryLadder, []MovingChange, int) {
+func liveMap(ctx context.Context, api DeliveryAPI, stages []delivery.StageObject, ops []delivery.OperationObject, v *delivery.EnvironmentsView) ([]DeliveryLadder, []MovingChange) {
 	ladders, onLadder := deliveryLadders(stages, ops, v, readinessMinimums(ctx, api, stages, v.Production()))
 	byKey := map[string]*delivery.StageObject{}
 	for i := range stages {
@@ -695,8 +697,7 @@ func liveMap(ctx context.Context, api DeliveryAPI, stages []delivery.StageObject
 			on = append(on, digestsOn{st, []string{o.Spec.Params.To}})
 		}
 	}
-	moving, total := movingChanges(ops, byKey, onLadder, describedAll(ctx, api, nil, on...))
-	return ladders, moving, total
+	return ladders, movingChanges(ops, byKey, onLadder, describedAll(ctx, api, nil, on...))
 }
 
 // readinessMinimums are, by Stage key, the readiness minimum the contract each

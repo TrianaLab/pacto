@@ -15,7 +15,8 @@
   import { openDialog } from '../../ui.svelte.ts';
   import { GATE_WORDS, MAP_WORDS } from '../../kit/vocab.ts';
   import TokChip from './TokChip.svelte';
-  import { edgeGate, mFHref, PATH_HREF, type MapX } from './delivery.ts';
+  import { mFHref, PATH_HREF, type MapX } from './delivery.ts';
+  import { stepGates } from '../../data/delivery.ts';
   import { plural } from '../../kit/kit.ts';
   import { followsLine } from '../../data/delivery.ts';
   import { readMap, edLoad, edSave, edGraph, edRenameLadder, edLadderPath, edTryPath, edLadderRule, edRetireLadder, edDeleteLadder, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/delivery.ts';
@@ -71,7 +72,9 @@
   let stepAt = $state<{ r: Rung; from: string } | null>(null);
   const LX = $derived<MapX | null>(X ?? (G ? { rungs: G.rungs, ladders: G.ladders, gateHolds: M?.gateHolds, toks: [], flat: false } : null));
   const openStep = (r: Rung, from: string) => { stepAt = { r, from }; openDialog({ kind: 'custom', label: `Gates on the way into ${r.name}`, body: stepPanel }); };
-  const gatesIn = (i: number): Gate[] => { if (!i || !l) return []; const r = rungs.find((x) => x.id === path[i]); return X && r ? edgeGate(X, r, path[i - 1], l) : l.gates[`${path[i - 1]}>${path[i]}`] ?? []; };
+  // (round 3, item 9) a step's gates are the served step.gates of this ladder (data/delivery.ts stepGates)
+  // (a draft of the map, edited here with no live map, draws its own gates)
+  const gatesIn = (i: number): Gate[] => (!i || !l ? [] : X ? stepGates(l.name, path[i - 1], path[i]) ?? [] : l.gates[`${path[i - 1]}>${path[i]}`] ?? []);
   // a fold opens as the panel first draws and then keeps what the person chose: a re-render never closes the one they opened
   const openAt = (node: HTMLDetailsElement, v: boolean) => { node.open = v; };
 </script>
