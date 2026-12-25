@@ -19,6 +19,9 @@ export type Target = { kind: string; name: string };
 // createdAt (R10-34, RC34): when the draft was started, set by its first edit and never rewritten by a later one, a rebase
 // or a re-save; every "Started" and "Kept since" reads it (startedAt), while at is the newest edit
 export type DraftRec<T> = { kind: string; name: string; target: Target; rev: string; base: T | null; value: T; asked: T | null; stale?: boolean; at: number; createdAt?: number; proposal?: string; proposedAt?: number; fleet?: string; source?: string };
+// R13 (convergence round 1, item 11, RC46): a draft is stored under its object, its source and the base revision it was made
+// on (recKey: the record's JSON identity after the fleet part), so a draft from another source is a second draft beside the
+// first, never written over it. A draft kept under kind:name alone (a key whose identity is no JSON array) is moved in once.
 const PFX = 'pacto.draft:';
 // R8-06 (RC46): the fleet this page reads, from the boot switches that change which fleet the dashboard opens (the browser
 // demo's scale, cluster, org, fixture, state and story; live=0 only pauses the same fleet). The default fleet is ''. Every
@@ -30,18 +33,24 @@ export function fleetId(loc: { search: string; hash: string } | undefined = glob
   return FLEET_KEYS.flatMap((k) => { const v = bootParam(k, loc); return v == null ? [] : [`${k}=${v}`]; }).join('&');
 }
 const fleetPart = () => { const f = fleetId(); return f ? `${encodeURIComponent(f)}|` : ''; };
-const key = (kind: string, name: string) => `${PFX}${fleetPart()}${kind}:${name}`;
-// the fleet and the kind:name a stored key files, or null for another fleet's
-const ownKey = (k: string): string | null => {
-  const rest = k.slice(PFX.length), bar = rest.indexOf('|'), colon = rest.indexOf(':');
-  const f = bar >= 0 && bar < colon ? decodeURIComponent(rest.slice(0, bar)) : '';
-  return f === fleetId() ? (bar >= 0 && bar < colon ? rest.slice(bar + 1) : rest) : null;
+type Keyed = { kind: string; name: string; source?: string; rev: string };
+const recKey = (r: Keyed) => `${PFX}${fleetPart()}${JSON.stringify([r.kind, r.name, r.source ?? '', r.rev ?? ''])}`;
+// whether a stored key is this fleet's (its fleet part, before the record's JSON, names it)
+// idOf: a stored key's identity, past the fleet part ('' for another fleet's key)
+const idOf = (k: string): string => {
+  const rest = k.slice(PFX.length), bar = rest.indexOf('|'), open = rest.search(/[[:]/);
+  const fleeted = bar >= 0 && (open < 0 || bar < open);
+  return (fleeted ? decodeURIComponent(rest.slice(0, bar)) : '') === fleetId() ? (fleeted ? rest.slice(bar + 1) : rest) : '';
 };
 const store = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
+const parse = <T>(raw: string | null): DraftRec<T> | null => { try { const r = JSON.parse(raw || 'null') as DraftRec<T> | null; return r && typeof r.kind === 'string' && typeof r.name === 'string' && 'value' in r ? r : null; } catch { return null; } };
 
-export function read<T>(kind: string, name: string): DraftRec<T> | null {
-  try { const r = JSON.parse(store()?.getItem(key(kind, name)) || 'null') as DraftRec<T> | null; return r && r.kind === kind && r.name === name && 'value' in r ? r : null; } catch { return null; }
+// drafts: every stored draft of kind and name (and source, when named), newest first
+function drafts<T>(kind: string, name: string, source?: string): DraftRec<T>[] {
+  return (all() as DraftRec<T>[]).filter((r) => r.kind === kind && r.name === name && (source === undefined || (r.source ?? '') === source)).sort((a, b) => b.at - a.at);
 }
+// read: the newest draft of kind and name, of that source when one is named
+export function read<T>(kind: string, name: string, source?: string): DraftRec<T> | null { return drafts<T>(kind, name, source)[0] ?? null; }
 // watch: a page that shows a draft's count (an unsaved bar, Pending drafts) is told of every change to the store, so what
 // the one write path did to a draft (an ask marked it asked, a publish cleared it) shows at once (R8-06: "2 unsaved
 // changes" stood after Send). Answers the release.
@@ -50,7 +59,17 @@ export function watch(f: () => void): () => void { watchers.add(f); return () =>
 const told = () => { for (const f of watchers) f(); };
 // a value's own start stamp (a canvas keeps when it started as at, an ISO time), else undefined
 const startOf = (v: unknown): number | undefined => { const t = (v as { at?: unknown } | null)?.at; const n = typeof t === 'string' ? Date.parse(t) : NaN; return Number.isFinite(n) ? n : undefined; };
-const put = <T>(r: DraftRec<T> | null, kind: string, name: string) => { queueMicrotask(told); try { if (r) { const was = read<T>(kind, name); store()?.setItem(key(kind, name), JSON.stringify({ ...r, createdAt: startOf(r.value) ?? (was && was.source === r.source ? was.createdAt ?? was.at : undefined) ?? r.createdAt ?? r.at, fleet: fleetId() })); } else store()?.removeItem(key(kind, name)); } catch { /* storage off: the draft lives for this page */ } };
+// put: r written under its own key (object, source, base); prev, the record it replaces, leaves its key when that moved (a
+// rebase names a new base). drop: r removed.
+const put = <T>(r: DraftRec<T>, prev?: Keyed | null) => {
+  queueMicrotask(told);
+  try {
+    const was = prev ?? read<T>(r.kind, r.name, r.source ?? '');
+    if (prev && recKey(prev) !== recKey(r)) store()?.removeItem(recKey(prev));
+    store()?.setItem(recKey(r), JSON.stringify({ ...r, createdAt: startOf(r.value) ?? (was && (was as DraftRec<T>).source === r.source ? (was as DraftRec<T>).createdAt ?? (was as DraftRec<T>).at : undefined) ?? r.createdAt ?? r.at, fleet: fleetId() }));
+  } catch { /* storage off: the draft lives for this page */ }
+};
+const drop = (r: Keyed) => { queueMicrotask(told); try { store()?.removeItem(recKey(r)); } catch { /* storage off */ } };
 
 // the proposal an earlier ask of the draft produced, and when, which every later edit of it keeps
 const linkOf = (r: DraftRec<unknown> | null) => (r?.proposal ? { proposal: r.proposal, ...(r.proposedAt ? { proposedAt: r.proposedAt } : {}) } : {});
@@ -70,16 +89,17 @@ export function save<T>(kind: string, name0: string, edit: T, o: SaveOpts<T>): D
   // R9-06 (RC75): a draft is plain data from the moment it is kept (data/plain.ts), never the page's reactive state
   const value = plain(edit);
   const name = twinOf(kind, name0, target, source, value)?.name ?? name0;
-  const stored = read<T>(kind, name);
+  // R13 (item 11): the stored draft of this object and SOURCE; a draft from another source stays beside it, untouched
+  const stored = read<T>(kind, name, source);
   if (!stored && revOf(value) === revOf(plain(base.value ?? blank ?? null))) return { kind, name, target, rev: base.rev, base: plain(base.value) ?? null, value, asked: null, at: Date.now() };
   // R9-10 (RC46): a draft is keyed to object, source and base revision: another source is another draft
-  const was = stored && (stored.source ?? '') === source ? stored : null;
+  const was = stored;
   // R7-09 (RC46): a page still holding what was just sent (a wizard's state, a builder's canvas) saving it again does not
   // bring it back: the proposal holds it, so no bar or wizard offers to send it a second time. An edit after it is new.
   const s = sentOf(target);
   if (!was && s && s.kind === kind && s.name === name && s.hash === revOf(value)) return { kind, name, target, rev: base.rev, base: null, value, asked: value, at: Date.now(), createdAt: s.at, proposal: s.proposal, proposedAt: s.at };
   const r: DraftRec<T> = { kind, name, target, rev: was?.rev ?? base.rev, base: was ? was.base : plain(base.value) ?? null, value, asked: was?.asked ?? null, at: Date.now(), createdAt: was?.createdAt ?? was?.at ?? Date.now(), ...linkOf(was), source };
-  put(r, kind, name);
+  put(r, was);
   return r;
 }
 // open: the draft to show over what is published now (rev, value). A draft made on that revision is returned as is; one
@@ -88,20 +108,21 @@ export function save<T>(kind: string, name0: string, edit: T, o: SaveOpts<T>): D
 export function open<T>(kind: string, name: string, now: { rev: string; value: T }, rebase?: (from: T, draft: T, to: T) => T | null): { value: T; state: 'published' | 'draft' | 'rebased' | 'refused' } {
   const r = read<T>(kind, name);
   if (!r) return { value: now.value, state: 'published' };
-  if (!r.rev || r.rev === now.rev) { if (!r.rev) put({ ...r, rev: now.rev, base: r.base ?? now.value }, kind, name); return { value: r.value, state: 'draft' }; }
+  if (!r.rev || r.rev === now.rev) { if (!r.rev) put({ ...r, rev: now.rev, base: r.base ?? now.value }, r); return { value: r.value, state: 'draft' }; }
   const next = rebase && r.base != null ? rebase(r.base, r.value, now.value) : null;
-  if (next == null) { put({ ...r, stale: true }, kind, name); return { value: r.value, state: 'refused' }; }
-  put({ ...r, rev: now.rev, base: now.value, value: next, asked: null, stale: false, at: Date.now(), createdAt: r.createdAt ?? r.at }, kind, name);
+  if (next == null) { put({ ...r, stale: true }, r); return { value: r.value, state: 'refused' }; }
+  put({ ...r, rev: now.rev, base: now.value, value: next, asked: null, stale: false, at: Date.now(), createdAt: r.createdAt ?? r.at }, r);
   return { value: next, state: 'rebased' };
 }
 // asked: an ask holds the draft as it is now; it stays the draft the next edit and ask build on, with nothing unsaved
-export function asked(kind: string, name: string): void { const r = read(kind, name); if (r) put({ ...r, asked: r.value }, kind, name); }
-export function clear(kind: string, name: string): void { put(null, kind, name); }
+// (source: that source's draft; none names every source's)
+export function asked(kind: string, name: string, source?: string): void { for (const r of drafts(kind, name, source)) put({ ...r, asked: r.value }, r); }
+export function clear(kind: string, name: string, source?: string): void { for (const r of drafts(kind, name, source)) drop(r); }
 // restore: a removed draft put back whole (the Undo of removeDraft, data/facts.ts)
-export function restore<T>(r: DraftRec<T>): void { put(r, r.kind, r.name); }
+export function restore<T>(r: DraftRec<T>): void { put(r, r); }
 // unsaved: the edits not yet asked, as diff names them, each once: the draft against the ask, else against the base
-export function unsaved<T>(kind: string, name: string, diff: (from: T | null, to: T) => string[]): string[] {
-  const r = read<T>(kind, name);
+export function unsaved<T>(kind: string, name: string, diff: (from: T | null, to: T) => string[], source?: string): string[] {
+  const r = read<T>(kind, name, source);
   return r ? diff(r.asked ?? r.base, r.value) : [];
 }
 // the canvas drafts kept before the store, every canvas under one key by its id (R5-14), are moved in once
@@ -109,13 +130,19 @@ const LEGACY_CANVAS = 'pacto-canvas-draft';
 function adoptLegacy(s: Storage) {
   const raw = s.getItem(LEGACY_CANVAS); if (raw == null) return;
   s.removeItem(LEGACY_CANVAS);
-  try { for (const [id, v] of Object.entries(JSON.parse(raw) as Record<string, { nodes?: unknown; rev?: string }>)) if (v && Array.isArray(v.nodes)) put({ kind: 'canvas', name: id, target: DRAFT_KINDS.canvas(id, v), rev: v.rev ?? '', base: null, value: v, asked: null, at: Date.now() }, 'canvas', id); } catch { /* a store that does not parse starts over */ }
+  try { for (const [id, v] of Object.entries(JSON.parse(raw) as Record<string, { nodes?: unknown; rev?: string }>)) if (v && Array.isArray(v.nodes)) put({ kind: 'canvas', name: id, target: DRAFT_KINDS.canvas(id, v), rev: v.rev ?? '', base: null, value: v, asked: null, at: Date.now() }); } catch { /* a store that does not parse starts over */ }
+}
+// the drafts kept under kind:name alone (before item 11) are moved in once, each under its object, source and base
+function adoptOld(s: Storage) {
+  const old: string[] = [];
+  for (let i = 0; i < s.length; i++) { const k = s.key(i); if (k?.startsWith(PFX) && idOf(k) && !idOf(k).startsWith('[')) old.push(k); }
+  for (const k of old) { const r = parse(s.getItem(k)); s.removeItem(k); if (r) s.setItem(recKey(r), JSON.stringify(r)); }
 }
 export function all(): DraftRec<unknown>[] {
   const s = store(); if (!s) return [];
-  try { adoptLegacy(s); } catch { /* storage off */ }
+  try { adoptLegacy(s); adoptOld(s); } catch { /* storage off */ }
   const out: DraftRec<unknown>[] = [];
-  for (let i = 0; i < s.length; i++) { const k = s.key(i), own = k?.startsWith(PFX) ? ownKey(k) : null; if (own) { const [kind, ...n] = own.split(':'); const r = read(kind, n.join(':')); if (r) out.push(r); } }
+  for (let i = 0; i < s.length; i++) { const k = s.key(i); if (k?.startsWith(PFX) && idOf(k).startsWith('[')) { const r = parse(s.getItem(k)); if (r) out.push(r); } }
   return out;
 }
 // R8-06 (RC46): a start that would hide or replace a draft answers it first. shadowed: the open drafts a new start of kind
@@ -160,13 +187,13 @@ export function heard(op: string, obj: { kind: string; name: string }, proposal 
   const fx = DRAFT_EFFECT[op as WriteOp] ?? 'none';
   for (const r of all()) {
     if (r.target?.kind !== obj.kind || r.target.name !== obj.name) continue;
-    if (fx === 'asked') { if (ASK_EFFECT[r.kind] === 'sent') sent(r.kind, r.name, proposal); else { asked(r.kind, r.name); if (proposal) link(r.kind, r.name, proposal); } }
-    else if (fx === 'clear') clear(r.kind, r.name);
+    if (fx === 'asked') { if (ASK_EFFECT[r.kind] === 'sent') sent(r.kind, r.name, proposal, Date.now(), r.source ?? ''); else { asked(r.kind, r.name, r.source ?? ''); if (proposal) link(r.kind, r.name, proposal, r.source ?? ''); } }
+    else if (fx === 'clear') drop(r);
   }
   if (fx === 'clear' || op === 'blockDraftWithdraw') forgetSent(obj);
 }
 // link: the proposal an ask of the draft produced, kept on it so its removal names or withdraws that proposal
-export function link(kind: string, name: string, proposal: string): void { const r = read(kind, name); if (r) put({ ...r, proposal, proposedAt: r.proposal === proposal && r.proposedAt ? r.proposedAt : Date.now() }, kind, name); }
+export function link(kind: string, name: string, proposal: string, source?: string): void { const r = read(kind, name, source); if (r) put({ ...r, proposal, proposedAt: r.proposal === proposal && r.proposedAt ? r.proposedAt : Date.now() }, r); }
 // sent: the draft went out as proposal id; the proposal holds it now, so it leaves this browser (and every unsaved bar and
 // wizard). The last one sent is remembered per object across reloads, with when it was sent (proposedAt), the proposal it
 // produced and what it held, so a builder that still draws it says where it went (lastSent) and a page saving the same
@@ -178,10 +205,9 @@ const sentKey = () => SENT + (fleetId() ? `|${fleetId()}` : '');
 const sentMap = (): Record<string, Sent> => { try { return JSON.parse(store()?.getItem(sentKey()) || '{}') as Record<string, Sent>; } catch { return {}; } };
 const tk = (obj: Target) => `${obj.kind}:${obj.name}`;
 export const sentOf = (obj: Target): Sent | null => sentMap()[tk(obj)] ?? null;
-export function sent(kind: string, name: string, proposal = '', at = Date.now()): void {
-  const r = read(kind, name);
-  if (r) { const m = sentMap(); m[tk(r.target)] = { kind, name, proposal: proposal || 'sent', at, hash: revOf(r.value) }; try { store()?.setItem(sentKey(), JSON.stringify(m)); } catch { /* storage off */ } }
-  clear(kind, name);
+export function sent(kind: string, name: string, proposal = '', at = Date.now(), source?: string): void {
+  const r = read(kind, name, source);
+  if (r) { const m = sentMap(); m[tk(r.target)] = { kind, name, proposal: proposal || 'sent', at, hash: revOf(r.value) }; try { store()?.setItem(sentKey(), JSON.stringify(m)); } catch { /* storage off */ } drop(r); }
 }
 export const lastSent = (obj: Target): string => sentOf(obj)?.proposal ?? '';
 // forgetSent: the proposal of obj was published or withdrawn, so the same state may be drafted again
@@ -208,8 +234,8 @@ onWritten((op, obj, res) => heard(op, obj, String((res as { id?: string } | null
 export function replace<T>(kind: string, name0: string, r: { rev: string; value: T; base: T | null; asked: T | null; source: string } | null): void {
   if (!r) return clear(kind, name0);
   const name = twinOf(kind, name0, DRAFT_KINDS[kind]?.(name0, r.value) ?? { kind, name: name0 }, r.source, r.value)?.name ?? name0;
-  const was = read<T>(kind, name);
-  put({ kind, name, target: DRAFT_KINDS[kind]?.(name, r.value) ?? was?.target ?? { kind, name }, ...linkOf(was), ...plain(r), at: Date.now() }, kind, name);
+  const was = read<T>(kind, name, r.source);
+  put({ kind, name, target: DRAFT_KINDS[kind]?.(name, r.value) ?? was?.target ?? { kind, name }, ...linkOf(was), ...plain(r), at: Date.now() }, was);
 }
 // revOf: a short, stable name for a published value a draft is made on (the platform map has no revision of its own)
 export function revOf(v: unknown): string { let h = 5381; const s = JSON.stringify(v) ?? ''; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }

@@ -65,7 +65,7 @@
   const vgroups = $derived(F.groups);
   // who depends on them: the served cve.consumers (pkg/facts: every service that depends on a revision the advisory affects,
   // never the first 50), drawn from its rows; a consumer the advisory's page read keeps its owner and the service it calls
-  const CF = $derived(fact('cve.consumers', { object: id }, 200));
+  const CF = $derived(fact('cve.consumers', { object: id }));
   const cons = $derived((CF?.rows ?? []).map((k) => { const name = keyName(k); return F.consumers.rows.find((x) => x.name === name) ?? { name, owner: '', via: '' }; }));
   const spec = $derived({
     center: { label: pkg, sub: `${id} · ${sev}${fix ? ` · fixed in ${fix}` : ''}`, tone: TONE[sev] ?? 'unknown', href: vHref({ focus: 'pkg' }) },

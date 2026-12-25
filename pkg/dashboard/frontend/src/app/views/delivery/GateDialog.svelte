@@ -123,9 +123,9 @@
   // the environments this gate guards the way into (its steps on every ladder): the scope of the served decisions it keeps
   // waiting now (pkg/facts gate.holdsNow), each decision once, never a sum of per-step counts drawn here
   const guarded = $derived(G ? [...new Set(X.ladders.flatMap((l) => Object.entries(l.gates).filter(([, gs]) => gs.some((y) => y.type === G.type)).map(([sg]) => sg.split('>')[1])))].sort().join(',') : '');
-  const holdsNow = $derived(guarded ? fact('gate.holdsNow', { object: guarded }, 0) : null);
+  const holdsNow = $derived(guarded ? fact('gate.holdsNow', { object: guarded }) : null);
   // the services a gate into r would hold: those with a Stage there (pkg/facts environment.services)
-  const svcsHere = $derived(r ? fact('environment.services', { object: r.id }, 6) : null);
+  const svcsHere = $derived(r ? fact('environment.services', { object: r.id }) : null);
   const stages = $derived(svcsHere?.rows ?? []);
   const per = $derived(from && r ? X.ladders.filter((l) => l.path.some((x, i) => i && l.path[i - 1] === from && x === r.id)) : []);
 </script>

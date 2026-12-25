@@ -55,7 +55,7 @@
   const only = $derived(p.get('only') === '1');
   const sec = $derived(p.get('lens') === 'security');
   // the security lens's figure: the served fact of the address's scope, never the drawn set's size
-  const carriersF = $derived(sec ? fact('security.carriers', homeScope(), 0) : null);
+  const carriersF = $derived(sec ? fact('security.carriers', homeScope()) : null);
   const inf = $derived(p.get('inf') !== '0');
   // a team or domain picked in the find box (?domain=<name>, ?team=<name>) zooms the map into its group
   const pick = $derived(group === 'env' ? '' : p.get(group) ?? '');
@@ -97,7 +97,7 @@
   $effect(() => { focus.store = store; const c = p.get('ctx') ?? '', f = p.get('focus') || (c.startsWith('svc:') ? c.slice(4) : ''); if (f) void untrack(() => focusService(f)); });
   $effect(() => { const m = svc; if (m) untrack(() => setFocus(m)); });
   let focusLive = $state('');
-  $effect(() => { const s = focus.S; untrack(() => { tip = null; focusLive = s ? `Focus on ${s.name}: ${factSaid(fact('service.callers', { object: s.name }, 0))} call it, it calls ${factSaid(fact('service.uses', { object: s.name }, 0), 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
+  $effect(() => { const s = focus.S; untrack(() => { tip = null; focusLive = s ? `Focus on ${s.name}: ${factSaid(fact('service.callers', { object: s.name }))} call it, it calls ${factSaid(fact('service.uses', { object: s.name }), 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
   function leaveFocus() {
     exitFocus(); hiName = '';
     if (q().has('focus')) history.replaceState(null, '', withQ(location.hash, { focus: null }));

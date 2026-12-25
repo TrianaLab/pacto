@@ -222,8 +222,8 @@ import { sourceTone } from '../../data/facts.ts';
   let logAt = $state('');
   // who calls it and what it uses are the served facts (pkg/facts service.callers, service.uses): the heading, the answer
   // and the list below draw the same rows ("name" or "name route <route>")
-  const CF = $derived(fact('service.callers', { object: m.name }, 100));
-  const UF = $derived(fact('service.uses', { object: m.name }, 0));
+  const CF = $derived(fact('service.callers', { object: m.name }));
+  const UF = $derived(fact('service.uses', { object: m.name }));
   const callers = $derived((CF?.rows ?? []).map((r) => { const [name, route] = r.split(' route '); return { name, how: route ? `route ${route}` : '' }; }));
   // cold test 14 C11: Route a service through this gateway picks the service in a dialog, then opens that service's own
   // builder (its page in edit mode, where it runs) with the route already added: never an empty builder of no service
@@ -270,7 +270,7 @@ import { sourceTone } from '../../data/facts.ts';
 <Fold id="s-more" title="More details" summary="findings, targets, environments, security, runtime, completeness, evidence and limits">
   {#if m.summary}<p class="lede">{m.summary}</p>{/if}
   <Wins W={m.wins} id="svc" max={3} of={m.name} />
-  <section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs" class="h4">All findings <span class="more"><span {...figAttrs('findings.open', m.name)}>{factN(fact('findings.open', { service: m.name }, 0))}</span></span></h2>{#if rest.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, rest))} /></div>{/if}<ProbRows list={rest} opts={{ link: false, label: 'Findings of ' + m.name, empty: rest.length < m.problems.length ? 'The to do list shows every other finding.' : 'Every dimension checks out: no finding.' }} /></section>
+  <section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs" class="h4">All findings <span class="more"><span {...figAttrs('findings.open', m.name)}>{factN(fact('findings.open', { service: m.name }))}</span></span></h2>{#if rest.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, rest))} /></div>{/if}<ProbRows list={rest} opts={{ link: false, label: 'Findings of ' + m.name, empty: rest.length < m.problems.length ? 'The to do list shows every other finding.' : 'Every dimension checks out: no finding.' }} /></section>
   <div class="hchips">{#if m.origin}<a class="chipl" href="#/golden-paths/{encodeURIComponent(m.origin.path)}" title={m.origin.digest ? `Pinned to ${m.origin.digest}` : undefined}>created from {m.origin.path} {m.origin.revision}</a>{/if}{#if m.offering}<a class="chipl" href={detailHref('off', m.offering)}>provides offering {m.offering}</a>{/if}{#if m.obsUrl}<a class="chipl" href={m.obsUrl} rel="noopener" title="Runtime details live in your observability tool; Pacto checks conformance to the contract">Runtime details in {new URL(m.obsUrl).host}</a>{/if}</div>
   {#if m.origin?.behind}<div class="callout info gp-behind"><p>Behind its golden path {m.origin.path} ({m.origin.revision} → {m.origin.behind.newest}). Upgrading is your choice: nothing fails while it waits.</p><Cli s={m.origin.behind.upgrade} /></div>{/if}
   <div class="folds">

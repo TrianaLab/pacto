@@ -2,7 +2,7 @@
   export type FocusEdge = { label?: string; style?: 'solid' | 'dash' | 'dot'; tone?: string; pk?: string; href?: string };
   export type FocusNode = { label: string; sub?: string; tone?: string; ent?: string; href?: string; drill?: string; pk?: string; mark?: boolean; muted?: boolean; more?: boolean; grp?: string; edge?: FocusEdge };
   export type FocusSpec = { center: { label: string; sub?: string; tone?: string; ent?: string; href?: string }; left?: FocusNode[]; right?: FocusNode[]; lt?: string; rt?: string; rtFig?: { key?: string; total: number } };
-  // rtFig: the registry fact the right side's heading counts (fact(key, rows, total)), drawn as its data-fact
+  // rtFig: the registry fact the right side's heading counts (its fact key and total), drawn as its data-fact
   let focusSeq = 0;
 </script>
 

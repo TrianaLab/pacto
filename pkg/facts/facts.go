@@ -49,11 +49,13 @@ type Scope struct {
 	Service string `json:"service,omitempty"`
 	// Window is a metric's window: 7d, 30d (the default), 90d or month (the calendar month to date).
 	Window string `json:"window,omitempty"`
+	// Configuration is one data box (a configuration of Service): a metric over its own runs, as its Backups section lists them.
+	Configuration string `json:"configuration,omitempty"`
 }
 
 // key is s as a memo key.
 func (s Scope) key() string {
-	return strings.Join([]string{s.Team, s.Domain, s.Env, s.Cluster, s.Object, s.Window, s.Service}, "\x00")
+	return strings.Join([]string{s.Team, s.Domain, s.Env, s.Cluster, s.Object, s.Window, s.Service, s.Configuration}, "\x00")
 }
 
 // Fact is one figure: the rows it counts, their total, what one row is and
@@ -89,6 +91,8 @@ type Records struct {
 	Set   stats.RecordSet
 	Scope stats.Scope
 	Now   time.Time
+	// Configuration is the one data box whose backup runs Set joined ("" none): a metric scoped to another box is unknown.
+	Configuration string
 }
 
 // Def is one key: its unit, the scope fields it takes and the function that
@@ -111,9 +115,13 @@ const (
 	sObject  = "object"
 	sService = "service"
 	sWindow  = "window"
+	sConfig  = "configuration"
 )
 
 var viewScopes = []string{sTeam, sDomain, sEnv, sCluster}
+
+// metricScopes: a view's scopes, the window, one service and one of its data boxes (configuration).
+var metricScopes = append(slices.Clone(viewScopes), sWindow, sService, sConfig)
 
 // defs is the registry: one function per key. The dashboard's
 // facts.registry.ts names the same keys (TestRegistryKeysAreServed).
@@ -153,15 +161,15 @@ var defs = map[string]Def{
 	"sources.connected": {Unit: "data source", Scopes: nil, rows: count(sourcesWhere(true))},
 	"fleet.status":      {Unit: "item", Scopes: nil, rows: count(statusItems)},
 	// metrics (RC13): one windowed, scoped definition each over the run records
-	"metric.promotions":     {Unit: "promotion", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("promotions")},
-	"metric.leadTime":       {Unit: "promotion", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("leadTime")},
-	"metric.changeFailures": {Unit: "failed change", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("changeFailures")},
-	"metric.backups":        {Unit: "backup", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("backups")},
-	"metric.held":           {Unit: "operation", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("held")},
-	"metric.changes":        {Unit: "change", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("changes")},
-	"metric.blocked":        {Unit: "change", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("blocked")},
-	"metric.clear":          {Unit: "change", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("clear")},
-	"metric.unverified":     {Unit: "change", Scopes: append(slices.Clone(viewScopes), sWindow, sService), rows: metric("unverified")},
+	"metric.promotions":     {Unit: "promotion", Scopes: metricScopes, rows: metric("promotions")},
+	"metric.leadTime":       {Unit: "promotion", Scopes: metricScopes, rows: metric("leadTime")},
+	"metric.changeFailures": {Unit: "failed change", Scopes: metricScopes, rows: metric("changeFailures")},
+	"metric.backups":        {Unit: "backup", Scopes: metricScopes, rows: metric("backups")},
+	"metric.held":           {Unit: "operation", Scopes: metricScopes, rows: metric("held")},
+	"metric.changes":        {Unit: "change", Scopes: metricScopes, rows: metric("changes")},
+	"metric.blocked":        {Unit: "change", Scopes: metricScopes, rows: metric("blocked")},
+	"metric.clear":          {Unit: "change", Scopes: metricScopes, rows: metric("clear")},
+	"metric.unverified":     {Unit: "change", Scopes: metricScopes, rows: metric("unverified")},
 }
 
 // Keys is every key, sorted.
@@ -253,7 +261,7 @@ func Many(in Input, keys []string, s Scope, rows int) ([]Fact, error) {
 }
 
 func checkScope(d Def, s Scope) error {
-	set := map[string]string{sTeam: s.Team, sDomain: s.Domain, sEnv: s.Env, sCluster: s.Cluster, sObject: s.Object, sWindow: s.Window, sService: s.Service}
+	set := map[string]string{sTeam: s.Team, sDomain: s.Domain, sEnv: s.Env, sCluster: s.Cluster, sObject: s.Object, sWindow: s.Window, sService: s.Service, sConfig: s.Configuration}
 	for name, v := range set {
 		if v != "" && !slices.Contains(d.Scopes, name) {
 			return &Error{fmt.Sprintf("this fact takes no %s scope (it takes %s)", name, cmp.Or(strings.Join(d.Scopes, ", "), "none"))}
@@ -608,8 +616,11 @@ func statusItems(q *fleet.Query, _ Scope) ([]string, error) {
 // services in scope. With no records read it is unknown.
 func metric(name string) func(Input, Scope) ([]string, *float64, bool, error) {
 	return func(in Input, s Scope) ([]string, *float64, bool, error) {
-		if in.Records == nil {
-			return nil, nil, false, nil
+		if s.Configuration != "" && s.Service == "" {
+			return nil, nil, false, &Error{"configuration names one data box of a service: name the service too"}
+		}
+		if in.Records == nil || in.Records.Configuration != s.Configuration {
+			return nil, nil, false, nil // records not read for this box: unknown, never another box's count
 		}
 		since := s.Window
 		if since == "month" { // the calendar month to date, from its first day in UTC (the stats answer's month)

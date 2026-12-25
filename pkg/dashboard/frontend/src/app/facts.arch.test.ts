@@ -265,7 +265,7 @@ describe('the facts layer: one selector per fact, nothing excused (rounds 5 to 1
     expect(offendsData("export const listSaid = <T>(rows: T[], one: string) => plural(rows.length, one);"), 'a helper defined in data/').toEqual(['helper']);
     expect(offendsData("const n = rowsFig(m.rows);"), 'a helper called in data/').toEqual(['helper']);
     expect(offendsData("const n = todoFigs(M, false);"), 'the old to-do selector').toEqual(['helper']);
-    expect(offendsData("const F = fact('todo.view', sc, 0);"), 'a served fact').toEqual([]);
+    expect(offendsData("const F = fact('todo.view', sc);"), 'a served fact').toEqual([]);
     expect(offends('views/x/A.svelte', M + 'const n = $derived(bad.length);\n<b>{n}</b>'), 'a $derived length alias shown').toContain('count');
     expect(offends('views/x/A.svelte', M + "const n = rows.length;\n<p>{plural(n, 'row')}</p>"), 'a const length alias in plural').toContain('count');
     expect(offends('views/x/A.svelte', M + 'const n = rows.length;\n{#if n > 2}<ul></ul>{/if}'), 'an alias used as a guard').not.toContain('count');
@@ -321,6 +321,37 @@ describe('served facts: no surface counts what the server counts (round 12, lane
     expect(tallies("const err = services.filter((s) => s.state === 'err').length;")).toBe(true);
     expect(tallies("const n = countWhere(items, (x) => x.severity === 'error');")).toBe(true);
     expect(tallies("const r = f.severity === 'error' ? 2 : f.severity === 'warning' ? 1 : 0;")).toBe(true);
-    expect(tallies("const E = fact('services.error', { domain: m.name }, 12);")).toBe(false);
+    expect(tallies("const E = fact('services.error', { domain: m.name });")).toBe(false);
+  });
+});
+
+// (convergence round 1, frontend-data, item 1) fact(key, scope) takes no rows: one key and scope is one answer on every
+// surface, and the server's default page of rows comes back in each. This walks every source under src/app and src/lib,
+// data/ and the facts client included, and fails any call of fact( with a third argument.
+export function factCalls3(s: string): string[] {
+  const out: string[] = [];
+  const re = /(?<![\w.$])fact\(/g;
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    let i = m.index + 5, d = 0, commas = 0;
+    for (; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === "'" || ch === '"' || ch === '`') { const q = ch; for (i++; i < s.length && s[i] !== q; i++) if (s[i] === '\\') i++; continue; }
+      if ('([{'.includes(ch)) d++;
+      else if (')]}'.includes(ch)) { if (!d) break; d--; } else if (ch === ',' && !d) commas++;
+    }
+    if (commas >= 2) out.push(s.slice(m.index, i + 1));
+  }
+  return out;
+}
+const sources = [...files(APP), ...files(LIB)].map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const);
+describe('fact(key, scope): no rows argument (convergence round 1)', () => {
+  it('no file under src/app or src/lib calls fact( with three arguments', () => {
+    expect(sources.flatMap(([f, s]) => factCalls3(uncommented(s)).map((c) => `${f}: ${c}`))).toEqual([]);
+  });
+  it('the detector catches a third argument (seeded)', () => {
+    expect(factCalls3("const F = fact('todo.view', sc, 0);")).toHaveLength(1);
+    expect(factCalls3("const F = fact('x', { object: `${a}, ${b}` }, rows);")).toHaveLength(1);
+    expect(factCalls3("const F = fact('x', { object: f(a, b) });")).toHaveLength(0);
+    expect(factCalls3("const F = fact(k ? 'a' : 'b', homeScope());")).toHaveLength(0);
   });
 });

@@ -7,7 +7,7 @@
 // fleet (everything Pacto reads) or object (one entity: its key goes in the scope key).
 
 // (round 10, S0) the figures are the count registry's facts (data/facts.registry.ts): one key, one unit, one scope, one read
-import { REGISTRY as FIGURES, figSum, type FactKey, type FactDef, type FactScope } from './facts.registry.ts';
+import { REGISTRY as FIGURES, type FactKey, type FactDef, type FactScope } from './facts.registry.ts';
 export { FIGURES };
 export type FigScope = FactScope;
 export type FigDef = FactDef;
@@ -18,9 +18,6 @@ export type FigId = FactKey;
 export const moreFig = (rows: readonly unknown[], shown: number, total?: number | null): number => Math.max(0, (total ?? rows.length) - shown);
 export const figAttrs = (id: FigId, key = '') => ({ 'data-fig': id, 'data-fact': id, 'data-fig-scope': FIGURES[id].scope + (key ? `:${key}` : '') });
 export const figDef = (id: FigId): FigDef => FIGURES[id] as FigDef;
-
-// a sum from its parts' values: the only way a registered sum is computed
-export { figSum as sumOf };
 
 
 // coverageSaid (R4-09, RC60): observed coverage, the one rule for every place that says it. A source that did not answer
@@ -40,7 +37,7 @@ export function coverageSaid(coverage: number | null | undefined, partial: boole
 import { fact } from './fact.svelte.ts';
 export function offeringFacts(cat = '', fam = '') {
   const o = cat || fam ? { object: `${cat}|${fam}` } : {};
-  return { declared: fact('offerings.declared', o, 0), requestable: fact('offerings.requestable', o, 0), unavailable: fact('offerings.unavailable', o, 0), found: fact('offerings.found', o, 0) };
+  return { declared: fact('offerings.declared', o), requestable: fact('offerings.requestable', o), unavailable: fact('offerings.unavailable', o), found: fact('offerings.found', o) };
 }
 // offeringsInSaid: the count sentence of a catalog filter, in words over the served figures
 export function offeringsInSaid(all: number, mine: number, label: string): string {

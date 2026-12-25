@@ -37,13 +37,13 @@
   // R4-08, R11-01 (RC12): the verdict and the drawing's centre count services by their worst open finding, as the map marks
   // them: the served facts services.error and services.warning of this team (pkg/facts), the very numbers Home, the domain
   // page, `pacto fleet facts --team` and pacto_fleet_facts read for it
-  const E = $derived(fact('services.error', { team: tk }, 0));
-  const W = $derived(fact('services.warning', { team: tk }, 0));
-  const S = $derived(fact('team.services', { object: tk }, 0));
+  const E = $derived(fact('services.error', { team: tk }));
+  const W = $derived(fact('services.warning', { team: tk }));
+  const S = $derived(fact('team.services', { object: tk }));
   // the Delivery and Repositories folds: the team's Stages, the changes waiting on them and its repositories, served (pkg/facts)
-  const OS = $derived(fact('owner.stages', { object: tk }, 25));
-  const OW = $derived(fact('todo.decide', { team: tk }, 0));
-  const OR = $derived(fact('todo.repositories', { team: tk }, 100));
+  const OS = $derived(fact('owner.stages', { object: tk }));
+  const OW = $derived(fact('todo.decide', { team: tk }));
+  const OR = $derived(fact('todo.repositories', { team: tk }));
   const stageChips = $derived((OS?.rows ?? []).slice(0, 24).map((r) => { const [svc, env] = r.split(' '); return { svc, env }; }));
   const sev = $derived(E?.known && W?.known ? { err: E.total, warn: W.total } : null);
   // the Problems fold never repeats a problem the to do rail shows

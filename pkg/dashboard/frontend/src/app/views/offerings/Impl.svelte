@@ -1,7 +1,7 @@
 <script lang="ts">
   import { readTone } from '../../data/flows/states.ts';
   import { EMPTY_LINE } from '../../data/flows/words.ts';
-  import { listOf, heldFigure } from '../../data/facts.registry.ts';
+  import { heldFigure } from '../../data/facts.registry.ts';
   import { figAttrs } from '../../data/figures.ts';
   import Sw from '../../kit/Sw.svelte';
   import Fold from '../../kit/Fold.svelte';

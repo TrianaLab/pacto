@@ -87,8 +87,8 @@
   // the decision page and Delivery read; RC02: what you may ask for on this Stage and why not, the server's one permission
   // answer (pkg/facts person.actions, person.refused over the Stage's offers)
   const stepKey = $derived.by(() => { const l = svc?.dlv?.ladder; const i = l ? l.path.indexOf(S.env) : -1; return l && i > 0 ? `${l.name}/${l.path[i - 1]}>${S.env}` : ''; });
-  const SG = $derived(stepKey ? fact('step.gates', { object: stepKey }, 50) : null);
-  const PA = $derived(fact('person.actions', { object: `${S.svc}/${S.env}` }, 20)), PR = $derived(fact('person.refused', { object: `${S.svc}/${S.env}` }, 20));
+  const SG = $derived(stepKey ? fact('step.gates', { object: stepKey }) : null);
+  const PA = $derived(fact('person.actions', { object: `${S.svc}/${S.env}` })), PR = $derived(fact('person.refused', { object: `${S.svc}/${S.env}` }));
   // a promotion into this Stage waiting for a person: its one path is the decision, as on the service page and Delivery
   const dec = $derived(attention()?.decide.find((d) => d.svc === S.svc && d.env === S.env));
   // the gates on the way in, each with its result now, the platform's and those the service adds (its Rules)

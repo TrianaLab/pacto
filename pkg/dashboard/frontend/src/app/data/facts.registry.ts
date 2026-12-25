@@ -29,7 +29,7 @@ export type FactScope = 'person' | 'view' | 'fleet' | 'object';
 export type FactDef = { unit: string; many?: string; scope: FactScope; order?: number; what: string; read: string; parts?: readonly string[]; served?: true; held?: true };
 
 // The registry. read names the server operation (GET path) the fact is computed from; the same path serves the CLI and MCP
-// for the fleet facts. A fact with parts is their sum, computed by figSum only.
+// for the fleet facts. A fact with parts is their sum, served whole by pkg/facts (todo.own, todo.view) and read with fact().
 export const REGISTRY = {
   // ── round 13 (lane facts): the Data sources and Clusters figures, the Settings search, the chain and drill rows ──
   'sources.connected': { served: true, unit: 'data source', scope: 'fleet', read: 'facts', what: 'data sources that answered (the snapshot\'s sourceCounts available)' },
@@ -243,22 +243,12 @@ export type HeldKey = { [K in FactKey]: (typeof REGISTRY)[K] extends { held: tru
 export const heldFigure = <T>(key: HeldKey, rows: readonly T[]): { key: HeldKey; rows: readonly T[]; total: number; unit: string; known: true } => ({ key, rows, total: rows.length, unit: factDef(key).unit, known: true });
 // heldSaid: a held figure in words, by its registered unit
 export const heldSaid = (f: { key: HeldKey; total: number }): string => plural(f.total, factDef(f.key).unit, factDef(f.key).many);
-// figSum: a registered sum from its parts' values: the only way a sum fact is computed (unknown when a part is)
-export function figSum(k: FactKey, v: Partial<Record<FactKey, number | null>>): number | null {
-  const parts = factDef(k).parts as readonly FactKey[] | undefined;
-  if (!parts) return v[k] ?? null;
-  const xs = parts.map((p) => v[p]);
-  return xs.some((x) => x == null) ? null : xs.reduce<number>((a, x) => a + (x as number), 0);
-}
 
 // ── the builder's and Build's figures (round 7, R7-02) ──
 type Rows<T> = readonly T[] | null | undefined;
 export type Counted<T> = { rows: readonly T[]; total: number; unit: string; scope: string };
 
 // ── the flows' figures (round 6, R6-04) ──
-// listOf: rows and their count as one {rows, total}; total: the server's own count when the rows are one page of more
-import { listOf, type RowsOf } from './listOf.ts';
-export { listOf, type RowsOf };
 // ── a drill's figure (R7-13, R8-12, RC21): the one count a drill shows of what it lists, from one classification per row,
 // so the text and the drawing's row labels cannot disagree ──
 type Sev = { severity?: string | null; category?: string };

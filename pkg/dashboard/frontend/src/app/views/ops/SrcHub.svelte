@@ -46,7 +46,7 @@ import { clusterPending } from '../../data/facts.ts';
   // R8-01 (RC12): the Sources tab, the core node and Home count source instances from one selector; the Clusters tab,
   // its heading, its list, the Kubernetes card and the found banner count clusters from another
   // the data sources Pacto reads and those that answered: the served sources.fleet and sources.connected
-  const SF = $derived(fact('sources.fleet', {}, 0)), SC = $derived(fact('sources.connected', {}, 0));
+  const SF = $derived(fact('sources.fleet', {})), SC = $derived(fact('sources.connected', {}));
   const CL = $derived(src.clusters);
   const members = $derived(clusterMembers(CL));
   const clName = (c: { name?: string; uid: string }) => c.name || c.uid;
@@ -89,9 +89,9 @@ import { clusterPending } from '../../data/facts.ts';
   // the touched lens (and its tab) and each cluster card's managed and observed: the served touched.byRelation (pkg/facts,
   // over the same touched read), by relation and cluster id; the hub's card adds the objects whose cluster was not read
   type TN = { m: ReturnType<typeof fact>; o: ReturnType<typeof fact> };
-  const TA = $derived(fact('touched.byRelation', {}, 0));
+  const TA = $derived(fact('touched.byRelation', {}));
   const counting = $derived(TA === null);
-  const tnOf = (uid: string, hub = false): TN => { const at = hub ? `${uid},` : uid; return { m: fact('touched.byRelation', { object: `written@${at}` }, 0), o: fact('touched.byRelation', { object: `observed@${at}` }, 0) }; };
+  const tnOf = (uid: string, hub = false): TN => { const at = hub ? `${uid},` : uid; return { m: fact('touched.byRelation', { object: `written@${at}` }), o: fact('touched.byRelation', { object: `observed@${at}` }) }; };
   // a zoomed cluster's Audit log: the events about the services it runs, as its page reads them
   let clAud = $state<Aud | null>(null);
   let clReading = $state(false);

@@ -12,52 +12,65 @@ import { untrack } from 'svelte';
 export type Fact = NonNullable<FactsAnswer['facts']>[number] & { failed?: boolean };
 // a fact's scope: Home's Showing teams (owner keys, comma-separated), a business domain, an environment, a cluster, the one object an
 // object fact is about (a team's owner key, a domain, a cluster) and a metric's window
-export type FactScope = { team?: string; domain?: string; env?: string; cluster?: string; object?: string; service?: string; window?: '7d' | '30d' | '90d' | 'month' };
+export type FactScope = { team?: string; domain?: string; env?: string; cluster?: string; object?: string; service?: string; configuration?: string; window?: '7d' | '30d' | '90d' | 'month' };
 
 const store: Record<string, Fact> = $state({});
 const asked = new Set<string>();
-let queue = new Map<string, { scope: FactScope; rows: number; keys: Set<string> }>();
+let queue = new Map<string, { scope: FactScope; keys: Set<string> }>();
 let flushing = false;
 // gen: the snapshot generation an answer belongs to; an answer asked before the last clear is dropped, never kept
 let gen = 0;
+// waiting: the async readers (factNow) of an answer on its way, settled when it lands
+const waiting = new Map<string, { key: string; scope: FactScope; ws: ((f: Fact) => void)[] }>();
+const land = (id: string, f: Fact) => { store[id] = f; for (const w of waiting.get(id)?.ws ?? []) w(f); waiting.delete(id); };
 
-const scopeId = (s: FactScope, rows: number) => JSON.stringify([s.team ?? '', s.domain ?? '', s.env ?? '', s.cluster ?? '', s.object ?? '', s.service ?? '', s.window ?? '', rows]);
-const idOf = (key: string, s: FactScope, rows: number) => `${key}|${scopeId(s, rows)}`;
+const scopeId = (s: FactScope) => JSON.stringify([s.team ?? '', s.domain ?? '', s.env ?? '', s.cluster ?? '', s.object ?? '', s.service ?? '', s.window ?? '', s.configuration ?? '']);
+const idOf = (key: string, s: FactScope) => `${key}|${scopeId(s)}`;
 
 // epoch: a clear every reader depends on, so a fact asked before the clear and dropped with it is asked again
 const clears = $state({ epoch: 0 });
 // untracked: a clear an effect asks for (a publish that forgets the cache) never makes that effect read the store it empties
-onClear(() => untrack(() => { gen++; asked.clear(); queue = new Map(); for (const k of Object.keys(store)) delete store[k]; clears.epoch++; }));
+onClear(() => untrack(() => { gen++; asked.clear(); queue = new Map(); queueMicrotask(() => { for (const w of waiting.values()) fact(w.key, w.scope); }); for (const k of Object.keys(store)) delete store[k]; clears.epoch++; }));
 
 function flush() {
   flushing = false;
   const q = queue;
   queue = new Map();
-  for (const { scope, rows, keys } of q.values()) {
+  for (const { scope, keys } of q.values()) {
     const ks = [...keys], g = gen;
     // a read that throws (a test's mock that lacks it) is a failed read: unknown, never 0
-    Promise.resolve().then(() => api.facts({ keys: ks.join(','), rows, ...scope })).then(
-      (a) => { if (g === gen) for (const f of a?.facts ?? []) store[idOf(f.key, scope, rows)] = f; },
-      () => { if (g === gen) for (const k of ks) store[idOf(k, scope, rows)] = { key: k, total: 0, known: false, failed: true, rows: [], unit: '', scope: {}, asOf: '' } as Fact; },
+    Promise.resolve().then(() => api.facts({ keys: ks.join(','), ...scope })).then(
+      (a) => { if (g === gen) for (const f of a?.facts ?? []) land(idOf(f.key, scope), f); },
+      () => { if (g === gen) for (const k of ks) land(idOf(k, scope), { key: k, total: 0, known: false, failed: true, rows: [], unit: '', scope: {}, asOf: '' } as Fact); },
     );
   }
 }
 
-// fact: key's figure in scope, with at most rows of the rows it counts (the drill lists them; total counts every one)
-export function fact(key: string, scope: FactScope = {}, rows = 100): Fact | null {
+// fact: key's figure in scope, with the server's default page of the rows it counts (more says a drill has more to page;
+// total counts every one). It takes no rows argument: one key and scope is one answer on every surface.
+export function fact(key: string, scope: FactScope = {}): Fact | null {
   void clears.epoch;
-  const id = idOf(key, scope, rows);
+  const id = idOf(key, scope);
   const f = store[id];
   if (f) return f;
   if (!asked.has(id)) {
     asked.add(id);
-    const sid = scopeId(scope, rows);
-    const b = queue.get(sid) ?? { scope, rows, keys: new Set<string>() };
+    const sid = scopeId(scope);
+    const b = queue.get(sid) ?? { scope, keys: new Set<string>() };
     b.keys.add(key);
     queue.set(sid, b);
     if (!flushing) { flushing = true; queueMicrotask(flush); }
   }
   return null;
+}
+
+// factNow: fact(key, scope) for a reader that awaits it (a section's tiles, a page's loader): the same store, the same
+// request batch and the same snapshot cache, settled when the answer lands
+export function factNow(key: string, scope: FactScope = {}): Promise<Fact> {
+  const f = untrack(() => fact(key, scope));
+  if (f) return Promise.resolve(f);
+  const id = idOf(key, scope);
+  return new Promise((ok) => { const w = waiting.get(id) ?? { key, scope, ws: [] }; w.ws.push(ok); waiting.set(id, w); });
 }
 
 // refreshFacts: ask again for every fact whose key starts with prefix (a To do after the reader acted on one of its items):
@@ -67,11 +80,11 @@ export function refreshFacts(prefix: string) {
     if (!id.startsWith(prefix)) continue;
     asked.delete(id);
     const [key, sid] = [id.slice(0, id.indexOf('|')), id.slice(id.indexOf('|') + 1)];
-    const [team, domain, env, cluster, object, service, window, rows] = JSON.parse(sid) as [string, string, string, string, string, string, FactScope['window'] | '', number];
-    const scope: FactScope = Object.fromEntries(Object.entries({ team, domain, env, cluster, object, service, window }).filter(([, v]) => v));
+    const [team, domain, env, cluster, object, service, window, configuration] = JSON.parse(sid) as [string, string, string, string, string, string, FactScope['window'] | '', string];
+    const scope: FactScope = Object.fromEntries(Object.entries({ team, domain, env, cluster, object, service, window, configuration }).filter(([, v]) => v));
     const f = store[id];
     delete store[id];
-    fact(key, scope, rows);
+    fact(key, scope);
     if (f) store[id] = f;
   }
 }

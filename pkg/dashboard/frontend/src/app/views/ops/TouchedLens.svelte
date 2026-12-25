@@ -28,7 +28,7 @@
   const O = $derived((page?.objects ?? []).map((o) => ({ rel: o.relation, kind: o.gvk.kind, name: o.name, ns: o.namespace ?? '', where: [o.namespace, o.environment].filter(Boolean).join(' · '), via: o.block || o.service || '' })));
   // each relation's tile: the served touched.byRelation over every page of the touched read (the tab and the cluster
   // cards read it too); the list below is the page this read holds, searched in place (its held figure, touched.shown)
-  const NF = $derived(Object.fromEntries(REL.map(([k]) => [k, fact('touched.byRelation', { object: k }, 0)])));
+  const NF = $derived(Object.fromEntries(REL.map(([k]) => [k, fact('touched.byRelation', { object: k })])));
   const n = $derived(Object.fromEntries(REL.map(([k]) => [k, NF[k]?.known ? NF[k]!.total : 0])) as Record<string, number>);
   const shown = $derived(O.filter((o) => (!rel || o.rel === rel) && (!qv.trim() || `${o.kind} ${o.name} ${o.where} ${o.via}`.toLowerCase().includes(qv.trim().toLowerCase()))));
 </script>

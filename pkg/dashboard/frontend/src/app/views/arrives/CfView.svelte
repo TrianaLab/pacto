@@ -5,7 +5,7 @@
   import { bringInRest } from '../../data/flows/found.ts';
   import { writtenSaid } from '../../data/changeFlow.ts';
   import { failing } from '../../data/flows/states.ts';
-  import { listOf, fact, factN, heldFigure } from '../../data/facts.registry.ts';
+  import { fact, factN, heldFigure } from '../../data/facts.registry.ts';
   import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { untrack } from 'svelte';
   import Act from '../../kit/Act.svelte';
@@ -82,8 +82,8 @@
   const starters = $derived(cfStarters(k));
   // the starter offerings by group: the served facts (pkg/facts starter.groups, starter.offerings over catalog/starter), so
   // a group's heading and its cards are one answer
-  const SG = $derived(fact('starter.groups', {}, 20));
-  const stGroups = $derived((SG?.rows ?? []).map((r) => { const [gk, ...l] = r.split(' '); const SF = fact('starter.offerings', { object: gk }, 50); return [gk, l.join(' '), (SF?.rows ?? []).map((id) => starters.find((x) => x.id === id)).filter((x) => !!x), SF] as const; }).filter((g) => g[2].length));
+  const SG = $derived(fact('starter.groups', {}));
+  const stGroups = $derived((SG?.rows ?? []).map((r) => { const [gk, ...l] = r.split(' '); const SF = fact('starter.offerings', { object: gk }); return [gk, l.join(' '), (SF?.rows ?? []).map((id) => starters.find((x) => x.id === id)).filter((x) => !!x), SF] as const; }).filter((g) => g[2].length));
   // a starter already declared in the catalog cannot be published again from here (NameTaken): its card says so before the
   // pick and opens its page, where Edit changes it (path coverage, root cause 3). Read per starter name, once each.
   // null while Pacto reads whether the catalog has it: the card waits, so nobody picks a starter already in the catalog
@@ -337,7 +337,7 @@
     </div>{@render ferr('pick')}
   {:else if at === 2}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'What can teams choose?' : 'Which version do you publish?'}</h2>
-    {#if choices.length}<section aria-labelledby="cf-ch" data-cf-choices={listOf(choices).total}><h3 class="h4" id="cf-ch">Teams choose</h3><ul class="cf-res">{#each choices as c (c.k)}<li data-cf-choice={c.k}><b>{inSentence(labelOf(c.k))}</b>{#if c.says}{' '}<span class="more">{c.says}</span>{/if}</li>{/each}</ul><p class="more">From {d.pick?.title}, as Pacto read it.{#if d.pick?.src === 'iface'}{' '}Every offering of the interface asks teams for these fields: a default or a limit is set on the interface itself, one level down. <a href={ifaceLevelHref(d.pick.id)} data-cf-iface-go>Change a default or a limit in {d.pick.id}</a>{:else} The plan closes each one with its values.{/if}</p></section>
+    {#if choices.length}<section aria-labelledby="cf-ch" data-cf-choices={choices.length}><h3 class="h4" id="cf-ch">Teams choose</h3><ul class="cf-res">{#each choices as c (c.k)}<li data-cf-choice={c.k}><b>{inSentence(labelOf(c.k))}</b>{#if c.says}{' '}<span class="more">{c.says}</span>{/if}</li>{/each}</ul><p class="more">From {d.pick?.title}, as Pacto read it.{#if d.pick?.src === 'iface'}{' '}Every offering of the interface asks teams for these fields: a default or a limit is set on the interface itself, one level down. <a href={ifaceLevelHref(d.pick.id)} data-cf-iface-go>Change a default or a limit in {d.pick.id}</a>{:else} The plan closes each one with its values.{/if}</p></section>
     {:else if d.pick?.src === 'iface' && srcSchema === undefined && d.ifaceRef}<p class="more" role="status">Pacto is reading what {d.pick.id} asks teams for…</p>
     {:else if d.pick?.src === 'iface' && srcSchema === null}<p class="more" data-cf-choices-unknown>Pacto could not read what {d.pick.id} asks teams for: unknown, not none. <a href="#/interfaces/{encodeURIComponent(d.pick.id)}">Open {d.pick.id}</a></p>
     {:else}<div class="cf-empty cf-skip"><span class="g g-ok" aria-hidden="true">✓</span><div><b>{d.pick?.src === 'iface' ? `${d.pick.id} asks teams for nothing` : k === 'golden-path' ? 'This step asks only the version' : 'Choices come with the plan'}</b><p class="more">{k === 'golden-path' ? `${d.pick?.title ?? 'The template'} asks a team its own values when they start a service from it; Pacto did not read them from the template, so they are unknown here, not none.` : d.pick?.src === 'run' ? 'Pacto wraps the release with today\'s values as the defaults; the plan lists every value it exposes.' : d.pick?.src === 'iface' ? 'Its schema holds no field a team fills.' : 'The plan reads the choices from what you picked, and Review and publish lists them.'}</p></div></div>{/if}
@@ -361,7 +361,7 @@
 {#if published && builds}{@render step4()}{/if}
 </div>
 {#if builds && !published}
-  <button type="button" class="cf-sheet-btn" data-cfsheet="1" aria-expanded={sheet} aria-controls="cf-rail" onclick={() => setSheet(true)}>{d.name || kw} · {bad.length ? `${listOf(bad).total} to do` : `✓ ${plural(listOf(checks).total, 'check')}`}</button>
+  <button type="button" class="cf-sheet-btn" data-cfsheet="1" aria-expanded={sheet} aria-controls="cf-rail" onclick={() => setSheet(true)}>{d.name || kw} · {bad.length ? 'to do' : '✓ every check passes'}</button>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions --><aside class="cf-rail" class:open={sheet} id="cf-rail" aria-label="What you are creating" role={sheet ? 'dialog' : undefined} aria-modal={sheet ? 'true' : undefined} bind:this={rail} onkeydown={sheetKey}><button type="button" class="btn sm cf-sheet-x" data-cfsheet="0" onclick={() => setSheet(false)}>Close the summary</button>
     <section class="cf-p"><h2 class="h4">Teams will see</h2><div class="cf-cat"><b>{d.name || (k === 'offer' ? 'Your offering' : 'Your template')}</b> <span class="more">{d.version}</span><p>{d.pick?.src === 'iface' ? `Teams request ${d.name || 'it'} through the ${d.pick.title || d.pick.id} interface.` : d.pick ? d.pick.says : k === 'offer' ? 'Pick what to offer.' : 'Pick a template.'}</p>{#if d.pick?.params.length}<p class="more">Teams choose: {d.pick.params.join(', ')}</p>{/if}</div></section>
     <section class="cf-p"><h2 class="h4">{k === 'offer' ? 'One request creates' : 'A new service gets'}</h2><p class="more">{plan ? 'Pacto builds it when a team requests it; the declarations the plan publishes are under Code.' : d.pick ? 'The plan says it on Review and publish.' : k === 'offer' ? 'Pick what to offer first.' : 'Pick a template first.'}</p></section>
@@ -371,7 +371,7 @@
     <!-- Ask an agent draws in a dialog (flow audit C4): the sheet is one only while open; beside the steps the page header's is the page's one -->
     {#if sheet}<div class="cf-rail-a"><AgentPrompt {spec} /><span class="more">The whole draft, for an agent. The same YAML is under Code at the top.</span></div>{/if}
   </aside>
-{:else if other && !published}{@const ob = failing(other.checks).rows}
+{:else if other && !published}{@const ob = failing(other.checks)}
   <button type="button" class="cf-sheet-btn" data-cfsheet="1" aria-expanded={sheet} aria-controls="cf-rail" onclick={() => setSheet(true)}>{other.sum}</button>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions --><aside class="cf-rail" class:open={sheet} id="cf-rail" aria-label="What you are creating" role={sheet ? 'dialog' : undefined} aria-modal={sheet ? 'true' : undefined} bind:this={rail} onkeydown={sheetKey}><button type="button" class="btn sm cf-sheet-x" data-cfsheet="0" onclick={() => setSheet(false)}>Close the summary</button>
     <section class="cf-p"><h2 class="h4">Teams will see</h2><p>{other.sees}</p></section>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { figAttrs } from '../../data/figures.ts';
-  import { listOf, heldSaid, heldFigure } from '../../data/facts.registry.ts';
+  import { heldSaid, heldFigure } from '../../data/facts.registry.ts';
   import Cli from '../../kit/Cli.svelte';
   // viewRepo() (#600, M10c) on the repository answer (508-S9): what a repository publishes and for whom,
   // whether its CI calls Pacto, its publish and CI runs, its README badges and how to connect its CI. Run records are
@@ -51,7 +51,7 @@
   {:else if f.caller === 'old'}<div class="banner"><Sw status="warn" word="CI on an old version" /> Its newest verified publish was signed by the retired pacto-actions. {CALLER_NEXT}: the steps are under CI connection below.</div>{/if}
   <Fig question="What does {name} publish, and for whom?" answer="{plural(r.servicesTotal, 'service')} owned by {plural((r.owners ?? []).length, 'team')}; {callerWord(f.caller).toLowerCase()}, last plan {pw}{f.plan.ref ? ' on ' + f.plan.ref : ''}{f.plan.at ? ', ' + asOfText(f.plan.at) : ''}."><Focus spec={spec!} /></Fig>
   <div class="folds">
-    <Fold id="r-runs" title="Publish and CI runs" summary={plural(listOf(rows).total, 'run')} open>
+    <Fold id="r-runs" title="Publish and CI runs" summary={rows.length ? 'oldest to newest' : 'none read'} open>
       <!-- R5-23 (RC40, dashboard: no tables by default): the runs are drawn first, one mark per run oldest to newest, each
            naming itself; the rows are behind Show as a list -->
       {#if rows.length}<ol class="run-strip" aria-label="Runs, oldest first" data-run-strip>{#each rows.slice(0, 60).reverse() as x, i (i)}<li><a href={x.href} class="g g-{x.tone}" title="{x.kind} {x.svc} {x.rev}: {x.word}{x.at ? ', ' + asOfText(x.at) : ''}" aria-label="{x.kind} {x.svc} {x.rev}: {x.word}">{toneGlyph(x.tone)}</a></li>{/each}</ol><p class="more" data-run-said>{runStripSaid(rows)}</p>{#if rows.length > 60}<p {...figAttrs('repo.runs')} class="more">The newest 60 of {heldSaid(heldFigure('repo.runs', rows))}; the list holds them all.</p>{/if}
@@ -61,7 +61,7 @@
       {:else}<p class="more">Pacto read no publish or CI run of this repository, so its last plan is unknown. To record runs, the plan job runs <code>pacto ci --stats-file runs.json --stats-context repository,run-url,ref</code> and a job with push rights runs <code>pacto stats publish runs.json</code>.</p>{/if}
     </Fold>
     <!-- who may show a badge is the installation's dashboard.badges setting: this fold gives the snippet and links there (#600 M15l) -->
-    <Fold id="r-badges" title="Badges" summary={badges.length ? plural(listOf(badges).total, 'service') + ' may show a badge' : 'no badge served'} open={q().has('badges')}>
+    <Fold id="r-badges" title="Badges" summary={badges.length ? 'services that may show a badge' : 'no badge served'} open={q().has('badges')}>
       <p class="more">Which services may show a badge without sign-in is the installation's <code>dashboard.badges</code> setting. <a href="#/settings?q=dashboard.badges" data-badgeset="1">Change who may show badges</a></p>
       {#if badges.length}{#each badges as svc (svc)}<div class="hchips"><span class="bdg"><span class="bl">Pacto plan</span><span class="bv bv-{plan === 'clear' ? 'ok' : plan === 'blocked' ? 'err' : 'unk'}">{pw}</span></span><span class="more">{svc}</span></div><Copyable full={badgeLine(base, svc, key, badges.length === 1)} shown="{svc}: README Markdown" />{/each}<p class="more">Badges read the same answers as this page; unknown is never green.</p>
       {:else}<p class="more">The installation serves no badges for its services.</p>{/if}

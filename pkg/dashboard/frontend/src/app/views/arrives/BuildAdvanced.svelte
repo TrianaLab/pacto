@@ -36,8 +36,8 @@
   let waits = $state(new Map<string, string>());
   void readPending().then((l) => (waits = waitingOfferings(l)));
   // the platform map's ladders and environments: the served facts (pkg/facts ladders, platform.environments)
-  const FL = $derived(fact('ladders', {}, 50));
-  const FE = $derived(fact('platform.environments', {}, 0));
+  const FL = $derived(fact('ladders', {}));
+  const FE = $derived(fact('platform.environments', {}));
   const blocks = $derived<Blk[]>(map ? [
     { n: 'Path to production', gt: 'Environments and ladders', gives: FL?.total ? `${factSaid(FL)} (${(FL.rows ?? []).join(', ')}) over ${factSaid(FE)}` : 'a path with no ladder yet', h: '#/build/path' }, // R6-40: the rows below name each environment; this row names each ladder once, never every ladder's steps again
     ...map.rungs.map((r) => ({ n: r.name, gt: 'Environments and ladders', gives: 'an environment', h: '#/build/path?' + new URLSearchParams({ focus: 'env:' + r.id }) })),

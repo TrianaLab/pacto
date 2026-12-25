@@ -15,6 +15,7 @@ import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
 import { W } from '../../kit/words.ts';
 import { ask, cached } from '../core.ts';
+import { factNow } from '../fact.svelte.ts';
 import { prereqsAt, waitingIn, waitingSaid } from './databox.ts';
 import { openSaid } from '../prereq.ts';
 import { actor } from '../../../lib/session.svelte.ts';
@@ -330,7 +331,7 @@ export async function readStage(svc: string, envName: string): Promise<StageM> {
     ver ? api.deliveryLifecycle({ service: svc, version: ver }).catch(() => null) : null,
     api.deliveryProgress(r0.namespace, r0.stage).catch(() => null),
     // the resolved status record of this version here: the server's (pkg/facts status.perEnv), never assembled here
-    api.facts({ keys: 'status.perEnv', object: ver ? `${svc}@${ver}` : svc, rows: -1 }).then((a) => a.facts?.[0] ?? null, () => null),
+    factNow('status.perEnv', { object: ver ? `${svc}@${ver}` : svc }),
   ]) : [null, null, null, null];
   const budget = rows.find((r) => r.errorBudget)?.errorBudget;
   return { ...stageOf(svc, envName, env, H, { life, progress, status: servedStatus(st, envName) }), ...(budget ? { budget: budgetText(budget) } : {}) };

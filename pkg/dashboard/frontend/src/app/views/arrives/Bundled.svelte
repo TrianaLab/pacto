@@ -27,7 +27,7 @@
   const focusAsked = (el: HTMLElement) => { if (new URLSearchParams(location.hash.split('?')[1] ?? '').get('focus') === 'bundled') requestAnimationFrame(() => { el.scrollIntoView?.({ block: 'start' }); el.focus(); }); };
   // what it bundles: the served fact (pkg/facts golden.bundled, "<offering> via <dependency>"), the heading and the chips alike
   type Bundle = { offering: string; dep: string };
-  const BF = $derived(fact('golden.bundled', { object: name }, 100));
+  const BF = $derived(fact('golden.bundled', { object: name }));
   const B = $derived<Bundle[] | null | undefined>(!BF ? undefined : !BF.known ? null : (BF.rows ?? []).map((r) => { const [offering, dep] = r.split(' via '); return { offering, dep }; }));
   let offs = $state<Off[] | null>(null);
   $effect(() => { void gpKey; void catalog().then((c) => (offs = c.offerings.filter((o) => o.requestable && o.snippet?.ref)), () => (offs = null)); });

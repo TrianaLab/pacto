@@ -4,8 +4,7 @@
 // section (kit/Metrics) name a metric only through here, so "Time to prod" and "lead time" can never name one figure
 // twice. The server's MetricNames (pkg/runrecord/stats) is the same list; its TestEveryMetricTileEqualsItsDrill holds every
 // metric x window x scope to tile == drill length, and metrics.test.ts holds this list to the server's.
-import { api } from '../../lib/api.ts';
-import { cached } from './core.ts';
+import { factNow, type FactScope as FactAt } from './fact.svelte.ts';
 import { metricFact, factDef } from './facts.registry.ts';
 import { fmt, plural } from '../kit/kit.ts';
 import { gateWords } from './verdict.ts';
@@ -92,34 +91,24 @@ export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
 // never 0.
 // factSeconds: a served duration fact's figure (its value, in hours) in seconds; null when it has none
 export const factSeconds = (f: { known: boolean; value?: number | null } | null | undefined): number | null => (f?.known && f.value != null ? Math.round(f.value * 3600) : null);
-type Answer = Awaited<ReturnType<typeof api.statsRecords>>;
-// answerOf: the records read behind a figure (null when it fails), the drill's own read
-const answerOf = (m: NonNullable<Metric>, o: Obj, w = '90'): Promise<Answer | null> => {
-  const window = WINDOW_OF[w] ?? '90d';
-  const f = { ...filters(o, m), ...(o.scope ?? {}) };
-  return cached(`axfig:${m}:${window}:${JSON.stringify(f)}`, () => api.statsRecords({ window, metric: m, ...f, limit: 1 })).catch(() => null);
-};
-const valueOf = (m: NonNullable<Metric>, r: Answer | null): number | null => (!r ? null : METRIC[m].duration ? r.leadTime?.p50Seconds ?? null : r.total ?? 0);
 export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promise<number | null> {
-  // (R11-02) a data box's figures count its own box's runs, a scope only the records read takes (configuration): that read
-  // answers them, the one its drill makes
-  if (o.box) return valueOf(m, await answerOf(m, o, w));
   const window = WINDOW_OF[w] ?? '90d';
   const key = metricFact(m);
   if (!key) return null;
   // (R12, lane facts, RC13) every figure is the served metric (GET /api/facts, the one Go function per metric `pacto fleet
-  // facts` and pacto_fleet_facts answer too) over the object's scope: its service and environment, or its team, domain or
-  // cluster, and the window (month included); a read that fails or does not know is null, Unknown, never 0
-  const sc = Object.fromEntries(Object.entries({ service: o.service, env: o.kind === 'data' ? '' : o.env, team: o.team, domain: o.domain, cluster: o.cluster }).filter(([, v]) => v)) as { service?: string; env?: string; team?: string; domain?: string; cluster?: string };
-  const a = await cached(`axfact:${m}:${window}:${JSON.stringify(sc)}`, () => api.facts({ keys: key, window: window as '7d' | '30d' | '90d' | 'month', ...sc, rows: 0 })).catch(() => null);
-  const x = a?.facts?.[0];
-  if (!x?.known) return null;
+  // facts` and pacto_fleet_facts answer too) over the object's scope: its service and environment, its data box
+  // (configuration, R11-02: the box's own backup runs), or its team, domain or cluster, and the window (month included),
+  // read through the facts client (fact.svelte.ts); a read that fails or does not know is null, Unknown, never 0
+  const sc = Object.fromEntries(Object.entries({ service: o.service, env: o.kind === 'data' ? '' : o.env, configuration: o.kind === 'data' ? o.box : '', team: o.team, domain: o.domain, cluster: o.cluster }).filter(([, v]) => v));
+  const x = await factNow(key, { ...sc, window: window as FactAt['window'] });
+  if (!x.known) return null;
   return METRIC[m].duration ? factSeconds(x) : x.total;
 }
 
 // figuresOf: every figure that fits the object, each with its label, the drill it opens and the environments it counts
+// (a fact names the one environment it was taken over; none is every environment)
 export const figuresOf = (o: Obj, w = '90'): Promise<Figure[]> =>
-  Promise.all(FIGS[kindOf(o)].map(async (metric) => { const n = await figureOf(metric, o, w), envs = o.box ? (await answerOf(metric, o, w))?.environments ?? [] : []; return { metric, n, label: figureLabel(metric, n), href: drillHref(metric, o, w), envs }; }));
+  Promise.all(FIGS[kindOf(o)].map(async (metric) => { const n = await figureOf(metric, o, w); return { metric, n, label: figureLabel(metric, n), href: drillHref(metric, o, w), envs: [] }; }));
 
 // the chips a figure and its records carry: the window and the object, so a figure never reads as the fleet's
 // R11-02 (RC13): the environment is always named, so a page's strip (every environment) and Metrics' tiles (the chain-end

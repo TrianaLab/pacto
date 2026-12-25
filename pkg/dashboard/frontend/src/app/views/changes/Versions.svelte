@@ -19,7 +19,7 @@
     io.observe(el);
     return { destroy: () => io.disconnect() };
   }
-  const VF = $derived(of && seen ? fact('service.versionStates', { object: of }, max) : null);
+  const VF = $derived(of && seen ? fact('service.versionStates', { object: of }) : null);
   const rows = $derived<VerRow[]>(of ? (VF?.rows ?? []).map((x) => { const [v, state, envs] = x.split('\t'); return { v, key: state === 'unpublished' ? '' : v, envs: envs ? envs.split(',') : [], state: state as VerRow['state'] }; }) : given);
   const SAID: Record<VerRow['state'], (r: VerRow) => string> = {
     running: (r) => (r.envs.length ? `runs in ${r.envs.join(', ')}` : used),

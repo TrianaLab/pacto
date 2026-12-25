@@ -110,8 +110,8 @@
   const denv = $derived(D?.environments ?? []);
   const msc = $derived({ ...homeScope(), ...(p.get('svc') ? { service: p.get('svc')! } : {}), ...(denv.length === 1 ? { env: denv[0] } : {}), window: FW });
   const served = $derived(!!FW && denv.length <= 1);
-  const FB = $derived(served ? fact('metric.blocked', msc, 0) : null), FCL = $derived(served ? fact('metric.clear', msc, 0) : null);
-  const FUV = $derived(served ? fact('metric.unverified', msc, 0) : null), FCH = $derived(served ? fact('metric.changes', msc, 0) : null);
+  const FB = $derived(served ? fact('metric.blocked', msc) : null), FCL = $derived(served ? fact('metric.clear', msc) : null);
+  const FUV = $derived(served ? fact('metric.unverified', msc) : null), FCH = $derived(served ? fact('metric.changes', msc) : null);
   const wsum = $derived(served ? { c: FCL?.total ?? 0, u: FUV?.total ?? 0, b: FB?.total ?? 0, t: FCH?.total ?? 0 } : { c: 0, u: 0, b: 0, t: 0 });
   const TABS = $derived<[string, string, null, string][]>([['Speed and safety', wq(pathOf(), { lens: '' }), null, 'speed'], ['Cost', wq(pathOf(), { lens: 'cost' }), null, 'cost']]);
   // the services Metrics can narrow to: those the window counts, and the one the address names (U14)

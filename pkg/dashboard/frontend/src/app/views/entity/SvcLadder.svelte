@@ -17,7 +17,7 @@
   let { m, here = '', title = 'Ladder', note = '', todos = {} }: { m: DlvSvc; here?: string; title?: string; note?: string; todos?: Record<string, string> } = $props();
   const L = $derived(ladderRows(m));
   // how many environments: the served fact (pkg/facts service.environments: its Stages', else where its targets run)
-  const EF = $derived(fact('service.environments', { object: m.name }, 0));
+  const EF = $derived(fact('service.environments', { object: m.name }));
   // the checks on the step into an environment, in words beside their mark, named by the environment they guard (cold test
   // 12 C4: the 6 checks between test and prod are prod's, never read as test's) (cold test minor 6; cold test 9 B1: from each
   // gate's record, gatesSaid, so a failing or accepted gate is named and never counted as a pass): how many pass, with the

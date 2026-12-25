@@ -60,8 +60,8 @@
   // (of.scope), the node picked on the map (one service), else Home's. The rows drawn are the served rows: a Decide row is
   // its operation (namespace/name), a Fix row its finding's drill key, so the heading and its list are one answer.
   const sc = $derived<FactAt>(of?.scope ?? (near?.size === 1 ? { ...homeScope(), service: [...near][0] } : homeScope()));
-  const FD = $derived(fact('todo.decide', sc, 500)), FF = $derived(fact('todo.fix', sc, 500)), FR = $derived(fact('todo.review', sc, 500)), FV = $derived(fact('todo.view', sc, 0));
-  const served = (F: Fact | null, x: AttItem, row: (x: AttItem) => string) => !F?.known || (F.rows ?? []).some((r) => r === row(x) || r.startsWith(row(x) + ' '));
+  const FD = $derived(fact('todo.decide', sc)), FF = $derived(fact('todo.fix', sc)), FR = $derived(fact('todo.review', sc)), FV = $derived(fact('todo.view', sc));
+  const served = (F: Fact | null, x: AttItem, row: (x: AttItem) => string) => !F?.known || !!F.more || (F.rows ?? []).some((r) => r === row(x) || r.startsWith(row(x) + ' '));
   const keep = (x: AttItem) => (!near || near.has(x.svc)) && (!of || of.keep(x));
   const dec = $derived(decide ? decide.items : (M?.decide ?? []).filter((x) => keep(x) && (!!x.newer || served(FD, x, (y) => y.key))));
   const fix = $derived(decide ? [] : (M?.fix ?? []).filter((x) => keep(x) && served(FF, x, (y) => y.finding?.pk ?? y.key.replace(/^fix:/, ''))));
@@ -74,7 +74,7 @@
   // an entity page's slice is part of the reader's own work when every item it lists is: then it reads against the badge
   const own = $derived(badge());
   // the reader's own To do (the badge's served figure), which a slice reads against ('1 of your 27')
-  const OWN = $derived(fact('todo.view', scope.teams.length ? { team: scope.teams.map(ownerKey).join(',') } : {}, 0));
+  const OWN = $derived(fact('todo.view', scope.teams.length ? { team: scope.teams.map(ownerKey).join(',') } : {}));
   const ofOwn = $derived(of && own && [...dec, ...fix, ...rev].every((x) => own.items.some((y) => y.key === x.key)) ? { own: num(OWN) } : null);
   // the severity of each Fix: the problems the page read, else the ones its items carry
   const P = $derived(probs ?? problemsOf((M?.fix ?? []).flatMap((x) => (x.raw ? [x.raw] : []))));
