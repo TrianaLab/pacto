@@ -257,8 +257,8 @@ export type Counted<T> = { rows: readonly T[]; total: number; unit: string; scop
 
 // ── the flows' figures (round 6, R6-04) ──
 // listOf: rows and their count as one {rows, total}; total: the server's own count when the rows are one page of more
-export type RowsOf<T> = { rows: T[]; total: number };
-export const listOf = <T>(r: readonly T[] | null | undefined, total?: number): RowsOf<T> => ({ rows: [...(r ?? [])], total: total ?? r?.length ?? 0 });
+import { listOf, type RowsOf } from './listOf.ts';
+export { listOf, type RowsOf };
 // ── a drill's figure (R7-13, R8-12, RC21): the one count a drill shows of what it lists, from one classification per row,
 // so the text and the drawing's row labels cannot disagree ──
 type Sev = { severity?: string | null; category?: string };
