@@ -128,9 +128,6 @@ type demoDelivery struct {
 	// onDelivered is told, under the lock, that the Stage of service in env
 	// now runs the published revision ref names; nil tells nobody.
 	onDelivered func(env, service, ref string)
-	// onApproved is told, under the lock, that a person approved the promote
-	// of service's version into env (the status record's approval report)
-	onApproved func(env, service, version, by string)
 	// invalid are the errors the fleet's validator recorded on the revision
 	// a contract ref names, the ones its status shows (cold test 11 B2): the
 	// Pacto evaluation the contract gate reads then says Invalid, so the gate
@@ -1225,7 +1222,7 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 // start runs an admitted operation: it moves the pointer, then checks the
 // version in its verify window, then concludes.
 func (d *demoDelivery) start(o *delivery.OperationObject) {
-	o.Status.Phase, o.Status.Times.Started = delivery.PhaseRunning, stamp(d.clock())
+	d.begin(o)
 	if delivery.IsDay2(o.Spec.Type) || o.Spec.Facet == delivery.FacetWorkload || o.Spec.Facet == delivery.FacetFreeze || o.Spec.Facet == delivery.FacetRestore {
 		// as the promoter does: a day-2 operation, a freeze or a restore moves no pointer (delivery.ApplyEffects freezes and
 		// unfreezes); the demo has no workload to restart or backup to read, so it concludes as the adapter reports it done, unverified
@@ -1241,16 +1238,27 @@ func (d *demoDelivery) start(o *delivery.OperationObject) {
 		return
 	}
 	d.step(func() {
-		st := d.stage(o.Metadata.Namespace, o.Spec.Stage)
-		o.Status.Pointer = delivery.PointerChange{Before: st.Status.Pointer, After: o.Spec.Params.To}
-		o.Status.Applied, o.Status.Phase, o.Status.Times.Applied = true, delivery.PhaseVerifying, stamp(d.clock())
-		st.Status.Pointer, st.Status.LastOp = o.Spec.Params.To, o.Metadata.UID
-		d.startLogs(st, d.Describe(context.Background(), st, o.Spec.Params.To), o.Status.Times.Applied)
-		if delivery.SetsAutoHold(o.Spec, o.Status.ActorClass, st.Status) {
-			st.Status.AutoHold = true
-		}
+		d.apply(o)
 		d.steps(verifyWindow, func() { d.verify(o) })
 	})
+}
+
+// begin is the promoter's first move on an admitted operation: it runs.
+func (d *demoDelivery) begin(o *delivery.OperationObject) {
+	o.Status.Phase, o.Status.Times.Started = delivery.PhaseRunning, stamp(d.clock())
+}
+
+// apply is the promoter moving the Stage's pointer to the version o asks
+// for; the version then verifies.
+func (d *demoDelivery) apply(o *delivery.OperationObject) {
+	st := d.stage(o.Metadata.Namespace, o.Spec.Stage)
+	o.Status.Pointer = delivery.PointerChange{Before: st.Status.Pointer, After: o.Spec.Params.To}
+	o.Status.Applied, o.Status.Phase, o.Status.Times.Applied = true, delivery.PhaseVerifying, stamp(d.clock())
+	st.Status.Pointer, st.Status.LastOp = o.Spec.Params.To, o.Metadata.UID
+	d.startLogs(st, d.Describe(context.Background(), st, o.Spec.Params.To), o.Status.Times.Applied)
+	if delivery.SetsAutoHold(o.Spec, o.Status.ActorClass, st.Status) {
+		st.Status.AutoHold = true
+	}
 }
 
 // step runs f as the promoter's next move, under the lock.
@@ -1345,8 +1353,14 @@ func (d *demoDelivery) checks(env, svc, digest string, in delivery.GateInput, at
 
 // verify runs the checks after release, then concludes or rolls back.
 func (d *demoDelivery) verify(o *delivery.OperationObject) {
+	d.settle(o, d.clock())
+}
+
+// settle reads the checks after release of o at at and concludes it, holds it
+// on an unknown or rolls it back on a failure.
+func (d *demoDelivery) settle(o *delivery.OperationObject, at time.Time) {
 	verdicts := d.checks(o.Metadata.Namespace, o.Spec.Stage, o.Spec.Params.To,
-		delivery.GateInput{OperationUID: o.Metadata.UID, Facet: o.Spec.Facet}, d.clock())
+		delivery.GateInput{OperationUID: o.Metadata.UID, Facet: o.Spec.Facet}, at)
 	o.Status.Verdicts = append(o.Status.Verdicts, verdicts...)
 	switch delivery.Worst(verdicts) {
 	case delivery.Fail:
@@ -1782,26 +1796,12 @@ func (d *demoDelivery) decide(o *delivery.OperationObject, c delivery.Caller, de
 	case o.Spec.Type == delivery.TypeAdopt:
 		d.switchSource(o)
 	case d.delivers[o.Metadata.UID] != nil:
-		d.approvedPromote(o, c.User)
 		d.delivers[o.Metadata.UID]()
 	default:
 		o.Status.Question = ""
 		d.start(o)
 	}
 	return approval
-}
-
-// approvedPromote reports a person's approval of the promote o to the status
-// record (onApproved): the version it moves to, in its Stage's environment.
-// The caller holds the lock.
-func (d *demoDelivery) approvedPromote(o *delivery.OperationObject, by string) {
-	st := d.stage(o.Metadata.Namespace, o.Spec.Stage)
-	if d.onApproved == nil || st == nil || o.Spec.Type != delivery.TypePromote {
-		return
-	}
-	if r := d.Describe(context.Background(), st, o.Spec.Params.To); r.Bundle != nil && r.Bundle.Contract != nil {
-		d.onApproved(st.Metadata.Namespace, st.Spec.Service.Name, r.Bundle.Contract.Service.Version, by)
-	}
 }
 
 func (d *demoDelivery) Cancel(_ context.Context, ns, name string) error {

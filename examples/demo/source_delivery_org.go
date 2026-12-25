@@ -456,26 +456,25 @@ func (w *orgWorld) admitAs(id string, s orgSvc, env string, m int, at time.Time)
 	return o
 }
 
-// advance moves o one step at at: pending → running → verifying → concluded.
-// It reports whether o concluded.
+// advance moves o one step at at: pending → running → verifying → concluded,
+// each step the promoter's own (demoDelivery.begin, apply, settle), on the
+// clock at names. It reports whether o concluded.
 func (w *orgWorld) advance(o *delivery.OperationObject, at time.Time) bool {
-	st := w.d.stage(o.Metadata.Namespace, o.Spec.Stage)
+	d := w.d
+	prev := d.at
+	defer func() { d.at = prev }()
+	d.at = at.Add(-7 * time.Minute) // the promoter's clock steps 7 minutes a read, so its first read is at
 	switch o.Status.Phase {
 	case delivery.PhasePending:
-		o.Status.Phase, o.Status.Times.Started = delivery.PhaseRunning, stamp(at)
+		d.begin(o)
 	case delivery.PhaseRunning:
-		o.Status.Pointer = delivery.PointerChange{Before: st.Status.Pointer, After: o.Spec.Params.To}
-		o.Status.Applied, o.Status.Phase, o.Status.Times.Applied = true, delivery.PhaseVerifying, stamp(at)
-		st.Status.Pointer, st.Status.LastOp = o.Spec.Params.To, o.Metadata.UID
+		d.apply(o)
 	case delivery.PhaseVerifying:
-		o.Status.Verdicts = append(o.Status.Verdicts, delivery.Verdict{Gate: "health", Phase: "verify", Result: delivery.Pass,
-			Citation: map[string]string{"provider": "mira"}, Message: "the error ratio stayed under 1% in the verify window"})
-		prev := w.d.at
-		w.d.at = at.Add(-7 * time.Minute) // conclude stamps the clock, which steps 7 minutes
-		w.d.conclude(o, delivery.Succeeded, delivery.Verified)
-		w.d.at = prev
-		w.at[o.Metadata.Namespace+"/"+o.Spec.Stage] = w.versionOf(o)
-		return true
+		d.settle(o, at) // its checks read at at, and conclude's clock read is at too
+		if o.Status.Outcome == delivery.Succeeded {
+			w.at[o.Metadata.Namespace+"/"+o.Spec.Stage] = w.versionOf(o)
+		}
+		return o.Status.Phase == delivery.PhaseConcluded
 	}
 	return false
 }
