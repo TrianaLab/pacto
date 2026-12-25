@@ -108,7 +108,7 @@ type Offer struct {
 	Reason    string
 }
 
-// Decision is one held operation waiting for a person.
+// Decision is one held operation waiting for a person, or (Live.Moving) one change on its way.
 type Decision struct {
 	Namespace, Name, Service, Environment, Version, Type string
 	// State is where a moving change is (Live.Moving only): moving, verifying or waiting (held for a person).
@@ -177,7 +177,7 @@ func init() {
 	} {
 		defs[k] = d
 	}
-	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "step.gates", "environment.offerings", "service.environments", "delivery.stages", "owner.stages", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
+	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "step.gates", "environment.offerings", "service.environments", "delivery.stages", "delivery.moving", "owner.stages", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
 		"person.actions", "person.refused", "drafts.pending", "drafts.review", "todo.decide", "todo.review", "todo.view",
 		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "agent.identities", "audit.registries", "audit.registriesRead", "touched.byRelation",
 		"metric.backups"} { // metric.backups joins the data boxes' backup runs (Live.Backups)
@@ -232,27 +232,35 @@ func stageRow(st Stage) string {
 	return st.Service + " " + st.Environment + " (" + st.Namespace + "/" + st.Name + ")"
 }
 
-// stagesWhere is the Stages of the services in scope, in the environment
-// when one is named, that keep holds: one row per Stage.
-func stagesWhere(keep func(Stage) bool) func(Input, Scope) ([]string, bool, error) {
+// inStages is f over the services and environment of s: in2 says whether a service's Stage in an environment is in s.
+// Every delivery fact a view scopes (its Stages, the changes moving and stopped) reads its population here.
+func inStages(f func(in Input, in2 func(service, env string) bool) ([]string, bool, error)) func(Input, Scope) ([]string, bool, error) {
 	return func(in Input, s Scope) ([]string, bool, error) {
-		all, known, err := stagesOf(in)
-		if !known {
-			return nil, false, err
-		}
 		names, err := stageServices(in.Q, s)
 		if err != nil {
 			return nil, false, err
 		}
+		return f(in, func(svc, env string) bool { return (names == nil || names[svc]) && (s.Env == "" || env == s.Env) })
+	}
+}
+
+// stagesWhere is the Stages of the services in scope, in the environment
+// when one is named, that keep holds: one row per Stage.
+func stagesWhere(keep func(Stage) bool) func(Input, Scope) ([]string, bool, error) {
+	return inStages(func(in Input, in2 func(service, env string) bool) ([]string, bool, error) {
+		all, known, err := stagesOf(in)
+		if !known {
+			return nil, false, err
+		}
 		var rows []string
 		for _, st := range all {
-			if (names == nil || names[st.Service]) && (s.Env == "" || st.Environment == s.Env) && keep(st) {
+			if in2(st.Service, st.Environment) && keep(st) {
 				rows = append(rows, stageRow(st))
 			}
 		}
 		slices.Sort(rows)
 		return rows, true, nil
-	}
+	})
 }
 
 // ownerStages is the Stages of the services one team owns (object: its owner

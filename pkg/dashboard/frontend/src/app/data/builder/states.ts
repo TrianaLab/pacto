@@ -2,10 +2,11 @@
 // environment's box, a backup run, a preview phase or a prerequisite is, read here once from the word the server or the
 // one preview phase answered, so no builder view infers one state from another (facts.arch.test.ts 'derive').
 import type { Fact } from '../factRegistry.ts';
+import { is } from '../states.ts';
 
 type Step = { status?: string; name?: string; ref?: string };
 // a publish set's step that published (with the name it published) or failed
-export const stepDone = (x: Step): boolean => x.status === 'published';
+export const stepDone = (x: Step): boolean => is('publishStep.status', x.status, 'published');
 export const stepPublished = (x: Step): boolean => stepDone(x) && !!x.name;
 export const stepFailed = (x: Step): boolean => x.status === 'failed';
 // published: every step that published, by name, with its reference

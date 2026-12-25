@@ -27,7 +27,7 @@ const settle = async () => { for (let i = 0; i < 8; i++) { await tick(); await P
 const meta = { asOf: '2026-12-05T10:00:00Z', completeness: 'complete' };
 const ENV = { environmentNames: ['dev', 'prod'], environmentTiers: { prod: 'prod' }, environments: [], ...meta,
   ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['dev', 'prod'], services: 2, provenance: 'declared', source: 'stages',
-    segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'check', rule: 'The contract check passes', state: 'clear', stages: 1 }] }] }] };
+    segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'check', rule: 'The contract check passes', state: 'clear', stages: 1, group: 'services' }] }] }] };
 const num = (s: string | null | undefined) => Number(/\d+/.exec(s ?? '')?.[0] ?? NaN);
 
 it('the platform map draft: the bar, the drawer\'s heading and rows and Send say one figure (R11-07)', async () => {

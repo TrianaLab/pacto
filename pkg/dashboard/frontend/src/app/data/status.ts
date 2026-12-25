@@ -6,10 +6,11 @@
 // raw read of a Stage's or a target's fields outside this module). Environment names come from the platform map
 // (data/envName). Pure.
 import type { Tri } from './verdict.ts';
+import { is, toneOf, wordOf } from './states.ts';
 
 // fails, passes: a gate verdict's result as the server answers it (every verdict list reads it here)
-export const fails = (v: { result?: string }) => v.result === 'Fail';
-export const passes = (v: { result?: string }) => v.result === 'Pass';
+export const fails = (v: { result?: string }) => is('verdict.result', v.result, 'fails');
+export const passes = (v: { result?: string }) => is('verdict.result', v.result, 'passes');
 export type Resolved = { env: string; published: Tri; approved: Tri; delivered: Tri; observed: Tri; conformant: Tri };
 export const STATUS_PARTS = ['published', 'approved', 'delivered', 'observed', 'conformant'] as const;
 
@@ -44,18 +45,18 @@ import type { Fact } from './factRegistry.ts';
 export const FACT: Fact = { id: 'status.perEnv', kind: 'status', selector: 'data/status.ts#resolvedOf', read: 'facts', surfaces: ['data-st-env', 'data-runs'] };
 
 // pactoStageSaid: one of Pacto's own Stages as its switch reads it: verified (ok) or not verified yet (unknown)
-export const pactoStageSaid = (s: { verified?: boolean; version?: string }) => { const ok = !!s.verified; return { status: ok ? 'ok' : 'unknown', word: `${s.version || 'version unknown'} ${ok ? 'verified' : 'not verified yet'}` }; };
+export const pactoStageSaid = (s: { verified?: boolean; version?: string }) => { const v = String(!!s.verified); return { status: toneOf('pactoStage.verified', v), word: `${s.version || 'version unknown'} ${wordOf('pactoStage.verified', v)}` }; };
 
 // (R9-04, RC06) the state words the shell's views used to infer in place, read here once:
 // knownTone: something Pacto read (ok) or could not read (unknown); one rule for a chip, a station and a field
 export const knownTone = (read?: unknown): 'ok' | 'unknown' => (read ? 'ok' : 'unknown');
 // previewSaid: a temporary environment's state as its button reads it: its phase's word, else ready or starting, or
 // unknown when Pacto has not read it (ready null)
-export const previewSaid = (p: { ready?: boolean | null; phase?: { word?: string } | null }): string => (p.ready === null ? 'state unknown' : p.phase?.word ?? (p.ready ? 'ready' : 'starting'));
+export const previewSaid = (p: { ready?: boolean | null; phase?: { word?: string } | null }): string => (p.ready === null ? wordOf('preview.ready', '') : p.phase?.word ?? wordOf('preview.ready', String(!!p.ready)));
 // fieldState: an inferred field as the gap view draws it: proposed (accepted) or kept unknown
 export const fieldState = (accepted: boolean) => (accepted ? { word: 'proposed', tone: 'ok' as const, edge: 'proposes', style: 'solid' as const } : { word: 'kept unknown', tone: 'unknown' as const, edge: 'unknown', style: 'dash' as const });
 // signsHere: whether the person signs a declaration in this browser (a fresh login signs; anything else names why not)
-export const cannotSignWhy = (s?: { mode?: string; reason?: string } | null): string => (s && s.mode !== 'fresh-login' ? s.reason ?? '' : '');
+export const cannotSignWhy = (s?: { mode?: string; reason?: string } | null): string => (s && !is('signing.mode', s.mode, 'signs') ? s.reason ?? '' : '');
 
 // R9-04 (RC06): which per-environment status parts each registered write may advance. A publish records a version as
 // published and nothing more; a person's decision is the only approval; a delivery, an observation and a conformance
@@ -80,4 +81,4 @@ export const REPORTED: readonly StatusPart[] = ['delivered', 'observed', 'confor
 // Dep.rangeStatus): the version it resolves to when the range holds it, never a version outside the range the service
 // accepts as if it were its own ("claims postgresql 17.2.0" while it accepts ^16), and no version when the check is unknown
 export const claimSaid = (c: { provider: string; version?: string; compatibility: string; range?: string }): string =>
-  !c.version ? c.provider : c.range === 'out-of-range' ? `${c.provider} ${c.version}, outside the ${c.compatibility || 'range'} it accepts` : c.range === 'in-range' ? `${c.provider} ${c.version}` : c.provider;
+  !c.version ? c.provider : is('range.status', c.range, 'outside') ? `${c.provider} ${c.version}, outside the ${c.compatibility || 'range'} it accepts` : is('range.status', c.range, 'inside') ? `${c.provider} ${c.version}` : c.provider;

@@ -758,12 +758,8 @@ export function rebase(c: Canvas, svc: string, rev: string, now: { owner?: strin
 // connections it changes; null when none waits
 export function waitingDraft(svc: string, by = ''): { at?: string; changes: number } | null {
   const d = Object.values(drafts()).find((x) => ok(x) && (x.by ?? by) === by && x.scope === svc && pendingOf(x));
-  return d ? { at: d.at, changes: changeCount(d) } : null;
-}
-// changeCount: the blocks and connections a canvas draft changes, each once: the one figure its page and its bar say
-const ones = <T>(xs: readonly T[], p: (x: T) => boolean) => xs.reduce((k, x) => k + (p(x) ? 1 : 0), 0);
-export function changeCount(d: Pick<Canvas, 'nodes' | 'edges' | 'gone' | 'avail'>): number {
-  return ones(d.nodes, (n) => !n.pub || !!n.changed || fieldsMoved(n)) + ones(d.edges, (e) => !e.pub) + (d.gone?.length ?? 0) + Object.keys(d.avail ?? {}).length;
+  // the objects its change items name, each once: the count Review and publish says for the same draft (draftChanges)
+  return d ? { at: d.at, changes: store.draftChanges(changeItemsOf(d).map((x) => ({ of: x.node }))) } : null;
 }
 
 // the palette: every catalog offering (declared ones placeable, found ones shown as not offered yet), every golden path as

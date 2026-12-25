@@ -15,7 +15,7 @@ describe('Checklist', () => {
     const checks: Check[] = [
       { gate: 'budget', label: 'Progressive rollout', tri: 'Problem', state: 'fail', text: 'Progressive rollout: Only 12% of the error budget remains; this gate needs at least 25%', remedy: 'It passes on its own once at least 25% of the budget remains again' },
       { gate: 'vuln', label: 'Vulnerability check', tri: 'OK', state: 'accepted', by: 'Alice', text: 'Vulnerability check: Pacto could not tell, accepted by Alice' },
-      { gate: 'check', label: 'Contract check', tri: 'OK', text: 'Contract check: OK' },
+      { gate: 'check', label: 'Contract check', tri: 'OK', state: 'pass', text: 'Contract check: OK' },
     ];
     const fact = (total: number, rows: string[] = []) => ({ total, known: true, rows, unit: 'gate' });
     serveFacts({ 'step.checks': fact(3), 'step.checksFailing': fact(1, ['budget']), 'step.checksAccepted': fact(1, ['vuln']), 'step.checksPassing': fact(1), 'step.checksWaiting': fact(0), 'step.checksUnknown': fact(0), 'step.checksNotRun': fact(0) });

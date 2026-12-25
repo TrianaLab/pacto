@@ -69,7 +69,8 @@ func everyKeyFleet(t *testing.T) (facts.Input, factstest.Scopes, []string) {
 	var decisions []facts.Decision
 	for i, st := range steps[:min(12, len(steps))] {
 		svc, env, _ := strings.Cut(st, "/")
-		decisions = append(decisions, facts.Decision{Namespace: env, Name: fmt.Sprintf("op-%d", i), Service: svc, Environment: env, Version: fmt.Sprintf("1.%d.0", i%3), Type: []string{"promote", "restore"}[i%2]})
+		decisions = append(decisions, facts.Decision{Namespace: env, Name: fmt.Sprintf("op-%d", i), Service: svc, Environment: env, Version: fmt.Sprintf("1.%d.0", i%3), Type: []string{"promote", "restore"}[i%2],
+			State: []string{"waiting", "moving", "verifying"}[i%3]})
 	}
 	if len(decisions) > 0 {
 		// a newer promotion of the same service and environment replaces the older one in a To do

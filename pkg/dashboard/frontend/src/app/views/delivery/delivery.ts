@@ -1,10 +1,10 @@
 // Delivery's page logic (#600, phase M8): the helpers for the live map, verbatim where they only read the model.
 // The model itself (environments, ladders, gates, changes) is the data layer's (data/api/delivery.ts).
 import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
-import { withQ, localStamp, envHref } from '../../kit/kit.ts';
+import { withQ, envHref } from '../../kit/kit.ts';
 import { pathOf } from '../../ui.svelte.ts';
 import { toYaml, type DlvModel } from '../../data/delivery.ts';
-import { splitChecks } from '../../data/verdict.ts';
+import { byGroup } from '../../data/delivery.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { Occupancy, overlapArea, type Rect } from '../../../lib/collide.ts';
 
@@ -104,7 +104,7 @@ export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Par
     environments: M.rungs.map((r) => ({ name: r.name, upstreams: r.ups, provenance: r.source, source: r.prov })),
     // each step's gates as the step's one evaluation lists them (stepGates: the release gates once per name, then those
     // judged after release), never a draft's proposed gate: the panel and Code read one list
-    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).map(([k, g]) => { const s = splitChecks(g); return [k.replaceAll('>', ' -> '), [...s.platform, ...s.services, ...s.after].map((x) => x.type)] as const; }).filter(([, g]) => g.length)) })),
+    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).map(([k, g]) => { const s = byGroup(g); return [k.replaceAll('>', ' -> '), [...s.platform, ...s.services, ...s.after].map((x) => x.type)] as const; }).filter(([, g]) => g.length)) })),
   };
   // a ladder the chart declares (delivery.environments.ladder) is published in the installation's signed settings declaration:
   // pull it from there; a ladder the Stages' upstream links declare has no artifact of its own, so the read is the source

@@ -21,10 +21,10 @@ const at = (hash: string) => { const r = resolve(hash); if (r.kind !== 'area') t
 const meta = { asOf: '2026-12-05T10:00:00Z', completeness: 'complete' };
 const ENV = { environmentNames: ['dev', 'prod'], environmentTiers: { prod: 'prod' }, environments: [], ...meta,
   ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['dev', 'prod'], services: 2, provenance: 'declared', source: 'stages',
-    segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'readiness', rule: 'Declared readiness at least 80', state: 'clear', stages: 1 }, { type: 'check', rule: 'The contract check passes', state: 'clear', stages: 1 }] }] }] };
+    segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'readiness', rule: 'Declared readiness at least 80', state: 'clear', stages: 1, group: 'services' }, { type: 'check', rule: 'The contract check passes', state: 'clear', stages: 1, group: 'services' }] }] }] };
 const map = mapOf(ENV as never) as NonNullable<PlatformMap>;
 // the same map with the readiness gate set by a gate block of the published platform map
-const ENVB = { ...ENV, ladders: [{ ...ENV.ladders[0], segments: [{ ...ENV.ladders[0].segments[0], gates: [{ ...ENV.ladders[0].segments[0].gates[0], block: 'min-80' }, ENV.ladders[0].segments[0].gates[1]] }] }] };
+const ENVB = { ...ENV, ladders: [{ ...ENV.ladders[0], segments: [{ ...ENV.ladders[0].segments[0], gates: [{ ...ENV.ladders[0].segments[0].gates[0], block: 'min-80', platform: true, group: 'platform' }, ENV.ladders[0].segments[0].gates[1]] }] }] };
 
 const step = encodeURIComponent('env:prod/gate:web:dev>prod');
 const open = async (type: string, env: typeof ENV = ENV, pol: unknown[] = []) => {
@@ -69,7 +69,7 @@ describe('a gate on a step', () => {
   });
 
   it('opens Edit gate for every gate a block sets, with the block\'s own rule (#600 M15l)', async () => {
-    const W = { ...ENV, ladders: [{ ...ENV.ladders[0], segments: [{ ...ENV.ladders[0].segments[0], gates: [{ type: 'window', rule: 'Set by the gate block office-hours', state: 'clear', stages: 0, block: 'office-hours' }] }] }] };
+    const W = { ...ENV, ladders: [{ ...ENV.ladders[0], segments: [{ ...ENV.ladders[0].segments[0], gates: [{ type: 'window', rule: 'Set by the gate block office-hours', state: 'clear', stages: 0, block: 'office-hours', group: 'platform' }] }] }] };
     const card = await open('window', W, [{ kind: 'policy', name: 'office-hours', values: { type: 'window', timezone: 'UTC', days: ['sat', 'sun'], hours: '09:00-17:00' } }]);
     await vi.waitFor(() => expect(card.querySelector('[data-gedit]')).not.toBeNull());
     card.querySelector<HTMLButtonElement>('[data-gedit]')!.click(); await settle();
@@ -87,7 +87,7 @@ describe('a gate on a step', () => {
 
   it('sends the vulnerability gate to the threshold every Stage may only tighten, in Settings (#600 M15p)', async () => {
     const env = structuredClone(ENV);
-    env.ladders[0].segments[0].gates.push({ type: 'vuln', rule: 'Refuses a finding at or above high; scans no older than 168h', state: 'clear', stages: 1 });
+    env.ladders[0].segments[0].gates.push({ type: 'vuln', rule: 'Refuses a finding at or above high; scans no older than 168h', state: 'clear', stages: 1, group: 'services' });
     const card = await open('vuln', env);
     expect(card.querySelector('[data-gvset]')?.getAttribute('href')).toBe('#/settings?q=vulnerabilities');
     expect(SETI.map((i) => i.key)).toEqual(expect.arrayContaining(['vulnerabilities.severityThreshold', 'vulnerabilities.scanMaxAge']));
@@ -97,7 +97,7 @@ describe('a gate on a step', () => {
 
   it('sets a waves or error budget gate only the Stages set on the platform map, in place (#600 M15p)', async () => {
     const env = structuredClone(ENV);
-    env.ladders[0].segments[0].gates.push({ type: 'budget', rule: 'At least 25% of the error budget remains', state: 'clear', stages: 1 });
+    env.ladders[0].segments[0].gates.push({ type: 'budget', rule: 'At least 25% of the error budget remains', state: 'clear', stages: 1, group: 'services' });
     const card = await open('budget', env);
     card.querySelector<HTMLButtonElement>('[data-glift]')!.click(); await settle();
     card.querySelector<HTMLButtonElement>('[data-gr-save="g"]')!.click(); await settle();

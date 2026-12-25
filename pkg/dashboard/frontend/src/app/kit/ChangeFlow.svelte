@@ -17,7 +17,8 @@
   import Act from './Act.svelte';
   import { lineDiff } from './lineDiff.ts';
   import { isChanging, type createBlockFlow } from '../data/blockFlow.svelte.ts';
-  import { resultOf, verbOf, whoPublishes, publishLabel, planFiles, VIEW_ONLY_WHY, changeCount } from '../data/changeFlow.ts';
+  import { resultOf, verbOf, whoPublishes, publishLabel, planFiles, VIEW_ONLY_WHY } from '../data/changeFlow.ts';
+  import { draftChanges, draftObjects } from '../data/draftStore.ts';
   import { refusalLine } from '../data/refusal.ts';
   import { envParts } from '../data/prereq.ts';
   import { actor } from '../../lib/session.svelte.ts';
@@ -125,10 +126,10 @@
   // what the host says beside a publish about where it keeps the change: the browser demo has no server, so boot.js keeps
   // the writes in this browser and says so (cold test 3 B1); nothing on a real installation
   const kept = (window as unknown as { __pactoKeepsWrites?: string }).__pactoKeepsWrites || '';
-  const n = $derived(changeCount(sentences));
+  const n = $derived(draftChanges(sentences));
   // R11-07 (RC46): the list is one row per object changed, its field changes under it, so the drawer, its heading, the bar
-  // and Send all say n (changeCount's objects), never 4 rows under a figure of 3
-  const objs = $derived.by(() => { const m = new Map<string, { s: Sentence; i: number }[]>(); sentences.forEach((s, i) => { const k = s.of ?? `\u0000${i}`; m.set(k, [...(m.get(k) ?? []), { s, i }]); }); return [...m.values()]; });
+  // and Send all say n (draftChanges' objects), never 4 rows under a figure of 3
+  const objs = $derived(draftObjects(sentences));
   const rev = $derived(commit ? 'Review' : 'Review and publish');
   // removing a sentence edits the draft: the plan is read again for what is left
   const TRI = { blocked: 'Problem', warn: 'Warning', ok: 'OK' } as const, GLYPH = { blocked: ['err', '✕'], warn: ['warn', '▲'], ok: ['ok', '✓'] } as const;

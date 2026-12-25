@@ -418,7 +418,7 @@ func TestPublishedCountsAndSignedFilter(t *testing.T) {
 	f := sampleCluster("acme:team-checkout")
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	_, pub := call(t, http.MethodGet, base+"/api/delivery/published?limit=1", nil)
-	want := "map[firstUnsigned:[] running:1 services:2 signed:2 unknown:1 unknownServices:1 unsigned:0 unsignedServices:0 versions:3]"
+	want := "map[firstUnsigned:[] running:1 services:2 signed:2 tone:unknown unknown:1 unknownServices:1 unsigned:0 unsignedServices:0 versions:3]"
 	expect(t, fmt.Sprint(pub["counts"]) == want, "payments' two published digests are signed; ledger's Stage has no candidate source, so its failed one is unknown: %v", pub["counts"])
 	_, pub = call(t, http.MethodGet, base+"/api/delivery/published?signed=unknown", nil)
 	svcs := pub["services"].([]any)

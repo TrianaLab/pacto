@@ -19,7 +19,8 @@ import DlvHistoryView, { PROMOTIONS, PROMOTION_ACTS } from './DlvHistoryView.sve
 import type { DeliveryEnvironments, DeliveryInbox } from '../../../lib/api.ts';
 import type { Route } from '../../router.ts';
 
-const gate = (type: string, rule: string, state = 'clear') => ({ type, rule, state, stages: 2 });
+// a gate as the environments read serves it, with the list it is drawn in (SegmentGate.group): no block, so the services'
+const gate = (type: string, rule: string, state = 'clear') => ({ type, rule, state, stages: 2, group: ['soak', 'verify'].includes(type) ? 'after' : 'services' });
 // Two ladders over one graph: dev → staging → prod and dev → data → prod, the same step gated differently per ladder.
 const ENV = {
   asOf: '2026-11-30T10:00:00Z', completeness: 'complete', hiddenClusters: 0,

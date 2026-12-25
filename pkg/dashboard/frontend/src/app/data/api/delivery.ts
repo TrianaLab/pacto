@@ -39,9 +39,18 @@ type Held = NonNullable<DeliveryInbox['held']>[number];
 
 // One gate on a step, as the map draws it: its type (the icon), its short label, its state and its rule in words.
 // block: the gate block the published platform map names for the gate on its step; unset for a gate only Stages set
-// platform: the read counted it the platform's over the whole step (splitChecks); absent on a gate the read did not mark
+// platform: the read counted it the platform's over the whole step (SegmentGate.platform); absent on a gate the read did not mark
 // measured: on a decision, the value its own Stage read for the gate (the error budget left)
-export type Gate = { type: string; label: string; state: string; rule: string; stages: number; holds?: number; block?: string; platform?: boolean; measured?: number; here?: boolean };
+// group: the list the step draws it in, as the server groups a step's gates (SegmentGate.group, pkg/facts GateGroups):
+// platform, services, after, '' when another gate of the same name stands for it; proposed: a gate the reader's own draft
+// of the platform map adds (edGraph), never live and never counted
+export type Gate = { type: string; label: string; state: string; rule: string; stages: number; holds?: number; block?: string; platform?: boolean; measured?: number; here?: boolean; group?: string };
+// byGroup: a step's gates in the lists the server put them in (each gate's served group), read only: nothing here
+// judges, dedupes or counts a gate
+export const byGroup = <G extends { group?: string }>(gs: readonly G[]) => {
+  const of = (k: string) => gs.filter((g) => g.group === k);
+  return { platform: of('platform'), services: of('services'), after: of('after'), proposed: of('proposed') };
+};
 // One place an environment runs (a cluster, or a namespace on a host with none), worst state first.
 // place: where the read says the service runs there and why (absent where the promoter publishes no installation ladder).
 // labels: the cluster's labels as the hub's GitOps or cluster manager states them (inferred); absent when Pacto read none for it.
@@ -73,6 +82,8 @@ export type Tok = {
   drill?: string;
   // a held change that failed (an errored operation) draws ✕; any other hold draws ▲
   g?: 'err';
+  // a stopped chip's Stage (<namespace>/<stage>): the row of delivery.waiting it stands for
+  stopAt?: string;
 };
 // owner: who it is for (its declared owner team, else who signed it); team: the team that owns its service, the one whose
 // members extend or discard it; canvas: a preview's way back to the canvas, '' for any other
@@ -174,7 +185,7 @@ export const gateHoldsOf = (env: Pick<Env, 'gateHolds'>): Record<string, number 
 export function graphOf(env: Env, L: ClusterLabels = null, hub = '', held: readonly StepEvaluation[] = []): { rungs: Rung[]; ladders: Ladder[] } {
   const ladders: Ladder[] = (env.ladders ?? []).map((l) => ({
     id: l.id, name: l.name, colour: l.colour, path: l.stations ?? [], services: l.services, provenance: l.provenance, source: l.source, gatesRead: !!env.gateBlocksRead,
-    gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.rule), state: g.state, rule: g.rule, stages: g.stages, holds: g.holds, ...(g.block ? { block: g.block } : {}), ...(typeof g.platform === 'boolean' ? { platform: g.platform } : {}) }))])),
+    gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.rule), state: g.state, rule: g.rule, stages: g.stages, holds: g.holds, ...(g.block ? { block: g.block } : {}), ...(typeof g.platform === 'boolean' ? { platform: g.platform } : {}), group: g.group }))])),
     // the changes held at each step's gate now, as the server counts them over every Stage (never the moving list's page)
     held: Object.fromEntries((l.segments ?? []).filter((s) => s.held > 0).map((s) => [`${s.from}>${s.to}`, s.held])),
   }));
@@ -357,7 +368,7 @@ export function heldToks(errored: Held[], rungs: Rung[], ladders: Ladder[], rows
     const env = envOfHeld(h); const k = idx.get(env); if (k == null) return [];
     const lad = ladders.find((l) => l.path.includes(env)); const pi = lad ? lad.path.indexOf(env) : -1;
     return [{ id: `${h.service || h.stage}@${h.toVersion || h.name}`, svc: h.service || h.stage, ver: h.toVersion ?? '', st: 'held', g: 'err', why: `failed: ${h.reason || 'its operation errored'}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
-      you: false, owner: (h.owners?.[0] ?? '').replace(/^team-/, ''), key: opKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name), pv: [['Why', h.reason || 'its operation errored, so the Stage stays frozen'], ['Stage', h.stage], ['Environment', env]], ns: h.namespace, name: h.name,
+      you: false, owner: (h.owners?.[0] ?? '').replace(/^team-/, ''), key: opKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name), pv: [['Why', h.reason || 'its operation errored, so the Stage stays frozen'], ['Stage', h.stage], ['Environment', env]], ns: h.namespace, name: h.name, stopAt: `${h.namespace}/${h.stage}`,
       ...(lad && h.service ? reachOf(h.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
 }
@@ -379,7 +390,7 @@ export function holdToks(steps: readonly StepEvaluation[], rungs: Rung[], ladder
     const k = idx.get(s.environment); if (k == null || !s.held || taken.has(`${s.namespace}/${s.stage}`)) return [];
     const lad = ladders.find((l) => l.path.includes(s.environment));
     return [{ id: `${s.service}@${s.running || s.stage}`, svc: s.service, ver: s.running ?? '', st: 'held', why: s.next, k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(s.environment) : -1,
-      you: false, key: `${s.condition}:${s.namespace}/${s.stage}`, href: `#/stages/${encodeURIComponent(s.service)}/${encodeURIComponent(s.environment)}`, pv: [['Why', s.next], ['Stage', s.stage], ['Environment', s.environment]], ns: s.namespace, name: s.stage,
+      you: false, key: `${s.condition}:${s.namespace}/${s.stage}`, href: `#/stages/${encodeURIComponent(s.service)}/${encodeURIComponent(s.environment)}`, pv: [['Why', s.next], ['Stage', s.stage], ['Environment', s.environment]], ns: s.namespace, name: s.stage, stopAt: `${s.namespace}/${s.stage}`,
       ...(lad ? reachOf(s.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
 }

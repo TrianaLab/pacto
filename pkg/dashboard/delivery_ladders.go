@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -84,6 +85,23 @@ type SegmentGate struct {
 	// Platform is counted over the whole step, so a read narrowed to one
 	// service or team says the same count as the fleet's (one count rule).
 	Platform bool `json:"platform" doc:"The platform's check on this step: the published platform map names its gate block; false is a check only the Stages' delivery declarations add (added by the services), however many Stages run it"`
+	// Group is pkg/facts GateGroups, the one grouping ladder.checks* count.
+	Group string `json:"group" enum:"platform,services,after," doc:"The list the step draws this gate in: platform, services (added by the services' Stages) or after (judged once a release lands, never a check before the move); empty for a gate another gate of the same name on the step stands for (waves and an error budget are one progressive rollout)"`
+}
+
+// groupGates sets every gate's Group, over each step's gates as the facts read them.
+func groupGates(ladders []DeliveryLadder) {
+	for _, l := range ladders {
+		for _, seg := range l.Segments {
+			gs := make([]facts.LadderGate, len(seg.Gates))
+			for i, g := range seg.Gates {
+				gs[i] = facts.LadderGate{Type: g.Type, Platform: g.Platform}
+			}
+			for i, grp := range facts.GateGroups(gs) {
+				seg.Gates[i].Group = grp
+			}
+		}
+	}
 }
 
 // MovingChange is one change that has not concluded, where it is on its ladder.

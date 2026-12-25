@@ -43,8 +43,8 @@ it('a plan that publishes the adapter in producers.yaml carries it in the text t
 });
 
 // R7-21 (RC64), the property over every create wizard start: the review's sentences describe the one change the flow
-// plans ([cfChange(d)]), so Review counts 1 whatever number of fields it says (data/changeFlow.ts changeCount)
-import { changeCount } from '../../data/changeFlow.ts';
+// plans ([cfChange(d)]), so Review counts 1 whatever number of fields it says (data/draftStore.ts draftChanges)
+import { draftChanges as changeCount } from '../../data/draftStore.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 for (const g of ['offer', 'golden-path']) for (const pick of picks(g)) {

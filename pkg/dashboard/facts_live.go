@@ -551,12 +551,13 @@ func (s *Server) factWaiting(ctx context.Context, stages []facts.Stage) ([]facts
 	return out, nil
 }
 
-// factVerifiedToday is the changes History lists as verified into env since this dashboard's midnight (GET
-// /api/delivery/history?changes=true&environment=&since=): a change that succeeded and whose verification verified.
+// factVerifiedToday is the changes History lists as verified into env since midnight UTC (GET
+// /api/delivery/history?changes=true&timed=true&environment=&since=): a change that succeeded and whose verification
+// verified, as <namespace>/<operation>, every page of them.
 func (s *Server) factVerifiedToday(ctx context.Context, env string) ([]string, error) {
-	now := s.now()
-	in := &historyInput{Environment: env, Changes: true, Since: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).Format(time.RFC3339)}
-	in.Limit = 200
+	now := s.now().UTC() // the fact's window: since midnight UTC
+	in := &historyInput{Environment: env, Changes: true, Timed: true, Since: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC).Format(time.RFC3339)}
+	in.Limit = min(200, factsPage)
 	var rows []string
 	for {
 		page, err := factHistory(s, ctx, in)
@@ -566,7 +567,7 @@ func (s *Server) factVerifiedToday(ctx context.Context, env string) ([]string, e
 		for _, h := range page.Body.Histories {
 			for _, e := range h.Entries {
 				if e.Outcome == delivery.Succeeded && e.Verification == delivery.Verified {
-					rows = append(rows, e.Operation)
+					rows = append(rows, h.Namespace+"/"+e.Operation)
 				}
 			}
 		}

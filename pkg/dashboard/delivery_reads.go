@@ -931,6 +931,7 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	out.Body.Ladders, out.Body.Moving = liveMap(ctx, f, stages, ops, inst.view)
 	out.Body.GateBlocksRead = s.namedGates(ctx, out.Body.Ladders)
 	s.markSteps(out.Body.Ladders, all, len(stages)+len(self) < len(all), inst.view)
+	groupGates(out.Body.Ladders)
 	out.Body.GateHolds = gateHolds(out.Body.Ladders)
 	out.Body.Temporary = s.temporaryEnvironments(ctx, in, &out.Body.Listing)
 	if in.Service != "" {
@@ -1159,6 +1160,7 @@ type PublishedCounts struct {
 	UnknownServices  int      `json:"unknownServices" doc:"Services with no unsigned version and at least one version whose signature Pacto cannot tell"`
 	FirstUnsigned    []string `json:"firstUnsigned" doc:"Up to 4 of the services with an unsigned version, by name"`
 	Running          int      `json:"running" doc:"Services with a version (any, not only the newest) that a Stage runs, as Delivery's map draws them"`
+	Tone             string   `json:"tone" enum:"ok,warn,unknown" doc:"The signed-bundle station's tone: warn when a version is unsigned, else unknown when a signature cannot be told, else ok"`
 }
 
 // deliveryPublished reads the versions from what the Stages remember:
@@ -1307,6 +1309,12 @@ func countPublished(byService map[publishedKey]map[string]*PublishedVersion) Pub
 		}
 	}
 	c.Signed = c.Versions - c.Unsigned - c.Unknown
+	c.Tone = "ok"
+	if c.Unsigned > 0 {
+		c.Tone = "warn"
+	} else if c.Unknown > 0 {
+		c.Tone = "unknown"
+	}
 	return c
 }
 

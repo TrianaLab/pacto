@@ -99,20 +99,42 @@ func ladderChecks(keep func(LadderGate) bool) func(Input, Scope) ([]string, bool
 			return nil, known, err
 		}
 		var rows []string
-		seen := map[string]bool{}
-		for _, platformFirst := range []bool{true, false} {
-			for _, g := range st.Gates {
-				if g.Platform != platformFirst || seen[gateName(g.Type)] {
-					continue
-				}
-				seen[gateName(g.Type)] = true
-				if keep(g) {
-					rows = append(rows, gateName(g.Type))
-				}
+		for i, grp := range GateGroups(st.Gates) {
+			if grp != "" && keep(st.Gates[i]) {
+				rows = append(rows, gateName(st.Gates[i].Type))
 			}
 		}
 		return rows, true, nil
 	}
+}
+
+// GateGroups is the list each gate of one ladder step is drawn in, by index:
+// after (it judges a release once it lands), platform (the platform map names
+// its block) or services (only the Stages add it), each gate name once, the
+// platform's first; "" for a gate another row of the same name stands for
+// (waves and an error budget are one progressive rollout). The environments
+// read serves it on every gate (SegmentGate.Group), so no surface groups a
+// step's gates itself.
+func GateGroups(gs []LadderGate) []string {
+	out := make([]string, len(gs))
+	seen := map[string]bool{}
+	for _, platformFirst := range []bool{true, false} {
+		for i, g := range gs {
+			if g.Platform != platformFirst || seen[gateName(g.Type)] {
+				continue
+			}
+			seen[gateName(g.Type)] = true
+			switch {
+			case afterRelease[g.Type]:
+				out[i] = "after"
+			case g.Platform:
+				out[i] = "platform"
+			default:
+				out[i] = "services"
+			}
+		}
+	}
+	return out
 }
 
 func ladderTone(in Input, s Scope) ([]string, bool, error) {

@@ -83,9 +83,6 @@ export type GateState = 'pass' | 'fail' | 'unknown' | 'waiting' | 'accepted' | '
 // blocking: the record's own observed value meets the gate's blocking threshold (cold test 17 B1); sealed() makes such a
 // check fail unless a person accepted it, so no surface can draw it OK
 export type Check = { gate: string; label: string; tri: Tri; text: string; cause?: string; wait?: boolean; held?: boolean; step?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string; notRun?: boolean; blocking?: boolean };
-// the state of a check that predates the record: its tri and wait mark
-export const stateOf = (c: Pick<Check, 'state' | 'tri' | 'wait'>): GateState => c.state ?? (c.wait ? 'waiting' : c.tri === 'OK' ? 'pass' : c.tri === 'Problem' ? 'fail' : 'unknown');
-const TRI_STATE: Record<Tri, GateState> = { OK: 'pass', Problem: 'fail', "Can't tell": 'unknown' };
 const num = (x: unknown) => (x == null || x === '' ? null : Number.isFinite(Number(x)) ? Number(x) : null);
 // (convergence round 2, item 13) a gate's evaluation (its result, measured value, threshold, whether it blocks) is the
 // server's one evaluation per step and candidate (GET /api/delivery/steps, pkg/facts step.*); this module words it only.
@@ -105,25 +102,12 @@ export const gateWords = (g: string) => g.replace(/^pacto\./, '').replace(/^erro
 export const questionWords = (q: string, ver = '') => q.replace(/sha256:[0-9a-f]{6,}/g, ver || 'this artifact')
   .replace(new RegExp(GATE_ID, 'g'), (_, g: string, at: number) => { const w = gateWords(g); return at === 0 || /[.?!]\s*$/.test(q.slice(0, at)) ? w[0].toUpperCase() + w.slice(1) : w; });
 export const gateLabel = (g: string) => { const w = gateWords(g); return w[0].toUpperCase() + w.slice(1); };
-// The release checks on a step (#600 M16 phase 5, convergence round 2 item 13): a check is the platform's when the platform
-// map's YAML declares its gate block on the step; any other is one the services' Stages added (Gate.platform). Soak and
-// verify judge a release after it lands, so they are no release check: they are listed apart (after). Their counts are
-// served (pkg/facts ladder.checks*, step.checks*); splitChecks only partitions the rows a step draws, one gate per name.
-export const AFTER_RELEASE = ['soak', 'verify'];
+// The release checks on a step (#600 M16 phase 5, convergence round 2 item 13, R11 item 5): which list a gate is drawn in
+// (the platform's, added by the services, after release) is the server's (SegmentGate.group, pkg/facts GateGroups) and so
+// are their counts (ladder.checks*, step.checks*); data/api/delivery.ts byGroup only reads the served group.
 // R6-02 (RC03): a gate the reader's draft of the platform map adds (edGraph marks it 'draft, not published yet') is
 // proposed, never live: it is listed apart, named, and never counted as a gate on the way in until it is published
 export const PROPOSED_STATE = 'draft, not published yet';
-export const proposedGate = (g: { state?: string }) => g.state === PROPOSED_STATE;
-export function splitChecks<G extends { type?: string; block?: string; stages?: number; platform?: boolean; state?: string }>(gs: readonly G[]): { platform: G[]; services: G[]; after: G[]; proposed: G[] } {
-  const pre = gs.filter((g) => !AFTER_RELEASE.includes(g.type ?? '') && !proposedGate(g));
-  const svc = (g: G) => !(g.platform ?? !!g.block);
-  // one gate per name, as changeGates draws its rows: two gate types a change reads as one gate (waves and an error budget,
-  // both Progressive rollout) are one row, the platform's first
-  const seen = new Set<string>();
-  const once = (g: G) => { const n = gateName(g.type ?? ''); if (seen.has(n)) return false; seen.add(n); return true; };
-  const platform = pre.filter((g) => !svc(g)).filter(once);
-  return { platform, services: pre.filter(svc).filter(once), after: gs.filter((g) => AFTER_RELEASE.includes(g.type ?? '')), proposed: gs.filter(proposedGate) };
-}
 // a step's served check counts in words: '6 platform gates + 1 added by services', with the proposed gates of the reader's
 // own draft named (a draft is this browser's, never counted): p and v are the served platform and services facts
 export type CheckCount = { all: Fact | null; platform: Fact | null; services: Fact | null; text: string; said: string };
@@ -162,10 +146,6 @@ export const stepTone = (f: StepFacts): 'warn' | 'wait' | 'unknown' | 'ok' => ((
 // Stage does not run the gate (another Stage on the step does), its rule then saying so; stages: how many of the step's
 // Stages run it (0: not run yet)
 export type StepGate = { type: string; state: string; rule?: string; measured?: number; min?: number | null; stages?: number; has?: number | null; vuln?: VulnFacts | null; here?: boolean };
-// the gate type a release check's gate draws as on a step: the server's gateTypeOfVerdict (pkg/dashboard delivery_ladders.go)
-const VERDICT_TYPE: Record<string, string> = { 'pacto.contract': 'check', 'pacto.impact': 'impact', 'pacto.diff': 'impact', 'pacto.readiness': 'readiness', 'pacto.vulnerabilities': 'vuln',
-  'pacto.errorbudget': 'budget', 'pacto.waves': 'waves', 'pacto.autonomy': 'person', 'pacto.runtime': 'verify', 'pacto.suites': 'verify' };
-const verdictType = (g: string) => VERDICT_TYPE[g] ?? (g.startsWith('pacto.') ? '' : 'verify');
 const lower = (x: string) => x[0].toLowerCase() + x.slice(1);
 const andWords = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 // A step's gate rule is the fleet's ("(on 4 of 28 Stages)", "unknown on the 10 whose contract declares no readiness"): a
@@ -183,7 +163,7 @@ export const keyWords = (t: string) => t.replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-
 // checks the next-promotion line reads, so "Everything goes on its own" never sits beside a promotion that waits for an
 // Approval gate. '' when no gate on the way in asks a person.
 export function whoApprovesSaid(cs: readonly Check[], env: string): string {
-  const person = cs.filter((c) => c.gate === 'person' && stateOf(c) !== 'none');
+  const person = cs.filter((c) => c.gate === 'person');
   return person.length ? `The ${person.map((c) => c.label).join(' and ')} gate on the way into ${env} still asks a person: Who approves decides what moves on its own past the gates, never past that one.` : '';
 }
 // The gates of a change in words, from the served step facts (cold test 9 B1, convergence round 2 item 13): a gate that

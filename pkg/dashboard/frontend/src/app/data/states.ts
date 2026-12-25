@@ -17,6 +17,6 @@ const meaningOf = (field: StateField, value: string | null | undefined): Meaning
 // is: whether value of field means flag (held, done, ready...), as the server says
 export const is = (field: StateField, value: string | null | undefined, flag: string): boolean => !!meaningOf(field, value).is?.includes(flag);
 // toneOf: the dashboard tone the server gives value of field (ok, warn, err, wait), 'unknown' when it gives none
-export const toneOf = (field: StateField, value: string | null | undefined): string => meaningOf(field, value).tone ?? 'unknown';
+export const toneOf = (field: StateField, value: string | null | undefined, fallback = 'unknown'): string => meaningOf(field, value).tone ?? fallback;
 // wordOf: the word the server says value of field reads as, fallback when it says none
 export const wordOf = (field: StateField, value: string | null | undefined, fallback = ''): string => meaningOf(field, value).word ?? fallback;

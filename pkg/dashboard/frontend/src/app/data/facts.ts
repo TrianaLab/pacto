@@ -78,44 +78,41 @@ export { installDrafts } from './api/drafts.ts';
 // ── state words (unified audit round 10, S0: data/ax/figures.ts and data/shell/figures.ts collapsed here) ── a state word or
 // tone a view draws comes from the one map of its state, never a condition in the view (facts.arch.test.ts 'derive').
 import { plural } from '../kit/kit.ts';
+import { is, toneOf, wordOf } from './states.ts';
 import { teamSaid } from './api/identity.ts';
 // scanTone: a vulnerability scan that answered is fine; any other state (too old, failed) warns
-export const scanTone = (status?: string): 'ok' | 'warn' => (status === 'scanned' ? 'ok' : 'warn');
+export const scanTone = (status?: string) => toneOf('scan.status', status) as 'ok' | 'warn';
 // seenTone: a data source that answered observed it; any other reads as inferred
-export const seenTone = (status?: string): 'ok' | 'inferred' => (status === 'available' ? 'ok' : 'inferred');
+export const seenTone = (status?: string) => toneOf('seen.status', status) as 'ok' | 'inferred';
 // memberState: a producer's state on one member, as its word, its tone and its long sentence
-export type MemberState = 'installed' | 'missing' | 'unread' | string;
-export const memberState = (s: MemberState) =>
-  s === 'installed' ? { word: 'installed', health: 'healthy', tone: 'ok', long: 'installed' }
-  : s === 'missing' ? { word: 'missing, needed', health: 'missing, needed', tone: 'warn', long: 'missing: an offering here needs it' }
-  : { word: 'not read', health: 'not read', tone: 'unknown', long: 'unknown: Pacto could not read what the member holds' };
+export const memberState = (s?: string) => ({ word: wordOf('member.state', s), health: wordOf('memberHealth.state', s), tone: toneOf('member.state', s) });
 
 // trustedPublisher: whether an event's signer is a trusted publisher, from its signature verdict
-export const trustedPublisher = (v?: string) => (v === 'verified' ? 'yes' : v === 'untrusted' ? 'no: this signer is not in the trusted publishers (Settings)' : v === 'unsigned' ? 'not applicable' : 'Unknown');
+export const trustedPublisher = (v?: string) => wordOf('signer.verdict', v, 'Unknown');
 // unsignedBlock: a chain block that reads as a problem: its signature is missing
-export const unsignedBlock = (v?: string) => v === 'unsigned';
+export const unsignedBlock = (v?: string) => is('signer.verdict', v, 'unsigned');
 
 // sourceTone: a data source's status as its tone, the one rule (rounds 6 and 7 kept two: stale read unknown on the shell
 // pages and warn on the ax pages): available is fine, partial or stale warns, unavailable is unknown
-export const sourceTone = (status?: string): 'ok' | 'warn' | 'unknown' => (status === 'available' ? 'ok' : status === 'unavailable' || !status ? 'unknown' : 'warn');
+export const sourceTone = (status?: string) => toneOf('sourceTone.status', status) as 'ok' | 'warn' | 'unknown';
 // registryRead: one registry of the Audit log, in words: how many events it holds, or Unknown
 export const registryRead = (r: { registry: string; state: string; events: number }) => `${r.registry}: ${isRead(r) ? plural(r.events, 'event') : 'Unknown'}`;
 
 // clusterPending: a member cluster that waits for a person to approve it
 export { clusterPending } from './flows/states.ts';
 // liveChannel: a cluster or source that answers now
-export const liveChannel = (status?: string) => status === 'available';
+export const liveChannel = (status?: string) => is('source.status', status, 'available');
 
 // The contract page's state words (R6-03 RC06, migrated off the facts allowlist in round 8): each from the one map of its
 // state, never a ternary in the view.
 // signatureTone: a signature verdict as its tone
-export const signatureTone = (status?: string) => (status === 'verified' ? 'ok' : status === 'unverified' ? 'err' : 'unknown');
+export const signatureTone = (status?: string) => toneOf('signature.status', status);
 // envCheckWord: an environment's values check as its word
-export const envCheckWord = (status: string, findings: number) => (status === 'ok' ? 'valid' : status === 'err' ? plural(findings, 'finding') : status === 'warn' ? 'unverified' : 'skipped');
+export const envCheckWord = (status: string, findings: number) => (is('envValues.status', status, 'findings') ? plural(findings, 'finding') : wordOf('envValues.status', status));
 // acceptanceTone: an acceptance record counts when verified or counted; an accepted break only when counted
-export const acceptanceTone = (state: string, breakOnly = false) => (state === 'counted' || (!breakOnly && state === 'verified') ? 'ok' : 'err');
+export const acceptanceTone = (state: string, breakOnly = false) => toneOf(breakOnly ? 'acceptedBreak.state' : 'acceptance.state', state);
 // checkStage: a validation stage's word and tone
-export const checkStage = (status: string) => (status === 'pass' ? { word: 'passed', tone: 'ok' } : status === 'skip' ? { word: 'skipped', tone: 'unknown' } : { word: 'failed', tone: 'err' });
+export const checkStage = (status: string) => ({ word: wordOf('checkStage.status', status), tone: toneOf('checkStage.status', status) });
 
 // The Audit log's and Timeline's state words (round 9, M-A1, migrated off the facts allowlist): each from the one map of
 // its state, never a condition in the view.
@@ -123,30 +120,29 @@ export const checkStage = (status: string) => (status === 'pass' ? { word: 'pass
 export const regsDown = <T extends { state: string }>(regs: readonly T[] | null | undefined): T[] => (regs ?? []).filter((r) => is('registry.state', r.state, 'unknown'));
 export const regRead = <T extends { state: string }>(regs: readonly T[] | null | undefined): T | undefined => (regs ?? []).find(isRead);
 // untrustedSigner: an event signed by a key that is not a trusted publisher
-export const untrustedSigner = (v?: string) => v === 'untrusted';
+export const untrustedSigner = (v?: string) => is('signer.verdict', v, 'untrusted');
 // badSignature: a chain block whose signature fails (invalid) or whose signer is not trusted
-export const badSignature = (v?: string) => v === 'invalid' || v === 'untrusted';
+export const badSignature = (v?: string) => is('signer.verdict', v, 'bad');
 // chainProblem: an event the chain draws as a problem: a dangling referrer, a bad signature, or an unsigned subject
 export const chainProblem = (e: { dangling?: boolean | null; verdict?: string; subject?: string | null }) => !!e.dangling || badSignature(e.verdict) || (!e.subject && unsignedBlock(e.verdict));
 // signerSaid: who signed an event, as the record card says it: none (unsigned), the signer (verified or untrusted), or unknown
-export const signerSaid = (v?: string): 'none' | 'named' | 'unknown' => (v === 'unsigned' ? 'none' : v === 'verified' || v === 'untrusted' ? 'named' : 'unknown');
+export const signerSaid = (v?: string): 'none' | 'named' | 'unknown' => (['none', 'named'] as const).find((w) => is('signer.verdict', v, w)) ?? 'unknown';
 // costSourceRead: a cost source that answered (available now, or a figure with its date)
 export const costSourceRead = (s: { status?: string; asOf?: string | null }) => is('source.status', s.status, 'available') || !!s.asOf;
 // (the promotions verified into an environment today are the served environment.verifiedToday, pkg/facts)
 // chainBadge: a chain block's signature in words: a tag (verified, unsigned) and a break (a bad signature), one map
 export type ChainBadge = { tag?: { tone: 'ok' | 'warn'; word: string; signedOk?: true }; brk?: { tone: 'err' | 'warn'; glyph: string; word: string } };
 export function chainBadge(v?: string): ChainBadge {
-  switch (v) {
-    case 'verified': return { tag: { tone: 'ok', word: 'verified', signedOk: true } };
-    case 'unsigned': return { tag: { tone: 'warn', word: 'unsigned: no signature referrer' } };
-    case 'invalid': return { brk: { tone: 'err', glyph: '✕', word: 'broken link: the signature does not match the content' } };
-    case 'untrusted': return { brk: { tone: 'warn', glyph: '▲', word: 'signed by a signer that is not a trusted publisher' } };
-    default: return {};
-  }
+  const tone = toneOf('chain.badge', v), word = wordOf('chain.badge', v);
+  if (is('chain.badge', v, 'tag')) return { tag: { tone: tone as 'ok' | 'warn', word, ...(is('chain.badge', v, 'signedOk') ? { signedOk: true as const } : {}) } };
+  if (is('chain.badge', v, 'break')) return { brk: { tone: tone as 'err' | 'warn', glyph: GLYPH[tone] ?? '▲', word } };
+  return {};
 }
+// the glyph a break's tone draws (presentation only)
+const GLYPH: Record<string, string> = { err: '✕', warn: '▲' };
 
 // changeTone: a compared change's chip, by its own classification (R8-18, RC56): red only for a breaking change, amber for
 // one that may break, the section's own mark (an addition, an unknown) or none for the rest, so 10 breaking rows of 27
 // never read as 27
 export const changeTone = (c: { classification?: string }, section: string) =>
-  c.classification === 'BREAKING' ? 'del' : c.classification === 'POTENTIAL_BREAKING' ? 'warn' : section === 'add' || section === 'unk' ? section : 'same';
+  toneOf('change.classification', c.classification, ['add', 'unk'].includes(section) ? section : 'same');

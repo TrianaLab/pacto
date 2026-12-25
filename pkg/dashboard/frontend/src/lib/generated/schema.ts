@@ -14480,6 +14480,11 @@ export interface components {
             /** Format: int64 */
             signed: number;
             /**
+             * @description The signed-bundle station's tone: warn when a version is unsigned, else unknown when a signature cannot be told, else ok
+             * @enum {string}
+             */
+            tone: "ok" | "warn" | "unknown";
+            /**
              * Format: int64
              * @description Versions whose signature Pacto cannot tell from the Stages the caller lists
              */
@@ -14892,6 +14897,11 @@ export interface components {
         SegmentGate: {
             /** @description The gate block the published platform map names for this gate on this step; empty for a gate only the Stages' delivery declarations set */
             block?: string;
+            /**
+             * @description The list the step draws this gate in: platform, services (added by the services' Stages) or after (judged once a release lands, never a check before the move); empty for a gate another gate of the same name on the step stands for (waves and an error budget are one progressive rollout)
+             * @enum {string}
+             */
+            group: "platform" | "services" | "after" | "";
             /**
              * Format: int64
              * @description Changes on this step this gate holds now: each open release change whose step judgement (the step evaluation's) fails this gate or waits on it for a person

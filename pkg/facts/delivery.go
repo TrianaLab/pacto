@@ -37,7 +37,7 @@ func init() {
 		"delivery.envChanges":  {Unit: "change", Scopes: obj, rows: live(envMoving)},
 		// the promotions verified into one environment since the start of today (object: its name), as History lists them:
 		// the live map's "✓ N verified into <environment> today" (convergence round 3, item 3)
-		"environment.verifiedToday": {Unit: "change", Scopes: obj, rows: live(verifiedToday)},
+		"environment.verifiedToday": {Unit: "change", Scopes: obj, Window: "day", rows: live(verifiedToday)},
 		// the Stages into one environment that declare one gate kind (object: <environment>/<kind>)
 		"gate.stages": {Unit: "Stage", Scopes: obj, rows: live(gateStages)},
 	} {
