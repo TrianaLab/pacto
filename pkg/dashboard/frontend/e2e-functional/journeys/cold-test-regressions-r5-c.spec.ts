@@ -250,12 +250,11 @@ test.describe('UC-SERVICE-BUILD', () => {
     const list = (p: Page) => view(p).locator('.checklist');
     await expect(list(page).locator('[data-check]').first()).toBeVisible({ timeout: 20_000 });
     expect(await list(page).locator('[data-check]').evaluateAll((L) => L.map((x) => x.getAttribute('data-check'))), 'the decision lists the gates the strip counts').toEqual(gates);
-    // R11-03: the list's figure is the served step.gates of the step (pkg/facts), drawn through FactFig
-    await expect(list(page).locator('[data-checks] [data-fact="step.gates"]'), 'under the served count').toBeVisible();
+    await expect(list(page).locator('[data-checks]'), 'under the same count').toHaveAttribute('data-checks', count);
     await go(page, `#/stages/${SVC}/prod`);
     await expect(list(page).locator('[data-check]').first()).toBeVisible({ timeout: 20_000 });
     expect(await list(page).locator('[data-check]').evaluateAll((L) => L.map((x) => x.getAttribute('data-check'))), 'the Stage lists the same gates').toEqual(gates);
-    void count;
+    await expect(list(page).locator('[data-checks]')).toHaveAttribute('data-checks', count);
     await expect(list(page).locator('[data-tri]').first(), 'each with its result').toHaveAttribute('data-tri', /OK|Problem|Can't tell/);
   });
 });
