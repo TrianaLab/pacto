@@ -1,6 +1,7 @@
 <script lang="ts">
+  import FactFig from '../../kit/FactFig.svelte';
   import { figAttrs } from '../../data/figures.ts';
-  import { fact, factSaid, factN, factMore, heldFigure } from '../../data/facts.registry.ts';
+  import { fact, factSaid, factMore, heldFigure } from '../../data/facts.registry.ts';
   import { possessive } from '../../kit/words.ts';
   import { moreFig } from '../../data/figures.ts';
   import Calm from '../../kit/Calm.svelte';
@@ -145,8 +146,8 @@
     {:else if !M && !ro}<p class="more">Pacto could not read the platform map: this environment cannot be edited here now.</p>{/if}
   </details>
   <details class="md envp-live" use:openAt={first === 'live'}><summary>Live state</summary>
-    <h3 class="h4">Changes here <span class="more" {...figAttrs('delivery.envChanges', id)}>{factN(fact('delivery.envChanges', { object: r.id }, 0))}</span></h3>{#if !X}<p class="more">Open Delivery to see the changes moving through it.</p>{:else if toks.length}{#if ontok}<div class="lm-tks">{#each toks as t (t.id)}<TokChip {t} onopen={ontok} />{/each}</div>{:else}<ul class="dl">{#each toks as i (i.id)}<DlvItem {i} />{/each}</ul>{/if}{:else}<p class="more">Quiet.</p>{/if}
-    <h3 class="h4"><span {...figAttrs('delivery.targets', r.id)}>{factSaid(fact('delivery.targets', { object: r.id }, 0))}</span> <span class="more">{envSummary(r.envs)}</span></h3><EnvGrid id={r.id} envs={r.envs} env={{ name: r.name, prov: r.prov }} />
+    <h3 class="h4">Changes here <span class="more" {...figAttrs('delivery.envChanges', id)}><FactFig f={fact('delivery.envChanges', { object: r.id }, 0)} bare /></span></h3>{#if !X}<p class="more">Open Delivery to see the changes moving through it.</p>{:else if toks.length}{#if ontok}<div class="lm-tks">{#each toks as t (t.id)}<TokChip {t} onopen={ontok} />{/each}</div>{:else}<ul class="dl">{#each toks as i (i.id)}<DlvItem {i} />{/each}</ul>{/if}{:else}<p class="more">Quiet.</p>{/if}
+    <h3 class="h4"><span {...figAttrs('delivery.targets', r.id)}><FactFig f={fact('delivery.targets', { object: r.id }, 0)} /></span> <span class="more">{envSummary(r.envs)}</span></h3><EnvGrid id={r.id} envs={r.envs} env={{ name: r.name, prov: r.prov }} />
     <AuditSection read objs={[]} ref="environment/{name}" label={name} env={name} fold />
   </details>
 {:else}<p class="more">{M || X ? `Pacto reads no environment ${id} on the platform map.` : 'Pacto is reading the platform map.'}</p>{/if}

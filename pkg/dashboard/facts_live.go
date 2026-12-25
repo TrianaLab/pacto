@@ -1,9 +1,14 @@
 package dashboard
 
 import (
+	"cmp"
 	"context"
+	"errors"
+	"net/http"
 	"slices"
 	"sync"
+
+	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/facts"
@@ -65,6 +70,12 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 			}
 			return out, nil
 		}
+	}
+	if s.opts.Fleet != nil {
+		l.Members = func(owner string) ([]string, error) { return s.factMembers(ctx, owner) }
+	}
+	if s.opts.ClusterJoins != nil {
+		l.Clusters = sync.OnceValues(func() ([]facts.Cluster, error) { return s.factClusters(ctx) })
 	}
 	if s.opts.Blocks != nil {
 		l.Blocks = func(kind string) ([]facts.Block, error) { return s.factBlocks(ctx, kind) }
@@ -258,4 +269,58 @@ func gateKinds(g delivery.Gates) []string {
 		out = append(out, "verify")
 	}
 	return slices.Clip(out)
+}
+
+// factMembers is the people on the team owner as GET /api/fleet/team lists
+// them; a team no contract or owner-policy rule names has none.
+func (s *Server) factMembers(ctx context.Context, owner string) ([]string, error) {
+	out, err := s.fleetTeam(ctx, &fleetTeamInput{Owner: owner})
+	if err != nil {
+		var se huma.StatusError
+		if errors.As(err, &se) && se.GetStatus() == http.StatusNotFound {
+			return []string{}, nil
+		}
+		return nil, err
+	}
+	rows := make([]string, 0, len(out.Body.Members))
+	for _, m := range out.Body.Members {
+		rows = append(rows, m.Identity)
+	}
+	return rows, nil
+}
+
+// factClusters is the clusters of GET /api/fleet/clusters, each once: the
+// hub, each member not removed (pending when it waits for approval) and each
+// candidate no member is, by its UID match or its name.
+func (s *Server) factClusters(ctx context.Context) ([]facts.Cluster, error) {
+	l, err := s.opts.ClusterJoins(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return clusterFacts(l), nil
+}
+
+// clusterFacts is l's clusters, each once.
+func clusterFacts(l delivery.ClusterJoinList) []facts.Cluster {
+	hub := cmp.Or(l.Hub.Name, "hub")
+	out := []facts.Cluster{{Name: hub, Kind: "hub"}}
+	members := map[string]bool{}
+	for _, c := range l.Clusters {
+		if c.State == delivery.JoinRemoved {
+			continue
+		}
+		name := cmp.Or(c.Name, c.UID)
+		members[name] = true
+		out = append(out, facts.Cluster{Name: name, Kind: "member", Pending: c.State == delivery.JoinPending})
+	}
+	seen := map[string]bool{}
+	for _, c := range l.Candidates {
+		name := cmp.Or(c.DisplayName, c.Name)
+		if c.Match != "unmatched" || members[name] || members[c.Name] || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, facts.Cluster{Name: name, Kind: "found"})
+	}
+	return out
 }

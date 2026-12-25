@@ -8,7 +8,7 @@ import { forms } from '../../kit/match.ts';
 import { cronWords } from '../../kit/cron.ts';
 import { requestEdit, type Off, type Gp, type Tune } from '../../data/builder/reads.ts';
 import type { Refusal } from '../../data/errors.ts';
-import { andList } from '../../kit/kit.ts';
+import { andList, plural } from '../../kit/kit.ts';
 import * as store from '../../data/draftStore.ts';
 import { pendingRows } from '../../data/builder/catalog.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
@@ -622,7 +622,7 @@ export function otherServicesOf(names: readonly string[], offs: readonly Off[], 
 export function otherSvcNote(shown: number, total: number, scope: string, more: boolean, q = ''): string {
   const t = total.toLocaleString('en-US');
   if (q) return `${shown} ${shown === 1 ? 'service matches' : 'services match'} “${q}”${more ? `; type more of a name to find one of the fleet's ${t}` : ''}.`;
-  return more ? `${shown} of ${t}: type a name to find the rest.` : `${shown} of the fleet's ${t} services: ${scope ? `${scope}, ` : ''}the shared gateways and the services already drawn are not listed again.`;
+  return more ? `${shown} of ${t}: type a name to find the rest.` : `${shown} of the fleet's ${plural(total, 'service')}: ${scope ? `${scope}, ` : ''}the shared gateways and the services already drawn are not listed again.`;
 }
 // a route's gateway field picks from the fleet's shared gateways (a free text field let a person type one that is none)
 type Sch = { properties?: Record<string, Sch>; enum?: unknown[]; [k: string]: unknown };

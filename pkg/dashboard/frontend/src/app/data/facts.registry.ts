@@ -12,7 +12,7 @@
 //     unsaved draft, a search box's matches, a plan just asked for): heldFigure(key, rows) on exactly one component
 //     (facts.held.test.ts), so no second surface can count it another way.
 // A surface shows a fact through <Num fact="key"> (data-fact=key) or figAttrs(key) (data-fig=key); the static detector
-// (facts.figures.test.ts) fails a figure drawn without a key, facts.property.test.ts holds every surface of one fact to one
+// (facts.figures.test.ts) fails a figure drawn without a key, tests/factstest (Go, over the real handlers) holds every surface of one fact to one
 // number on the demo and the scale fixtures, and facts.arch.test.ts bans every generic counting helper (countOf, countWhere,
 // sumOf, listSaid, counted, rowsFig, whereFig, todoFigs, decideFig and the like) everywhere, data/ included, with no allowlist. The duplicate selector modules of rounds 6 to 9 (data/shell/figures.ts, data/ax/figures.ts,
 // data/builder/counts.ts, data/flows/counts.ts, views/ops/ops.ts countWhere/srcAgg/srcTitle) collapsed into this file.
@@ -33,11 +33,11 @@ export type FactDef = { unit: string; many?: string; scope: FactScope; order?: n
 export const REGISTRY = {
   // ── round 13 (lane facts): the Data sources and Clusters figures, the Settings search, the chain and drill rows ──
   'sources.connected': { served: true, unit: 'data source', scope: 'fleet', read: 'facts', what: 'data sources that answered (the snapshot\'s sourceCounts available)' },
-  'clusters.listed': { held: true, unit: 'cluster', scope: 'fleet', read: 'fleet/clusters', what: 'clusters the Clusters page lists from the one clusters read: the hub, each member and each found one' },
-  'clusters.pending': { held: true, unit: 'cluster', scope: 'fleet', read: 'fleet/clusters', what: 'members of the clusters read that wait for a person to approve them' },
-  'clusters.found': { held: true, unit: 'cluster', scope: 'fleet', read: 'fleet/clusters', what: 'clusters the hub\'s managers name that no member is' },
-  'clusters.members': { held: true, unit: 'cluster', scope: 'fleet', read: 'fleet/clusters', what: 'member clusters of the clusters read, joined or pending' },
-  'clusters.joined': { held: true, unit: 'cluster', scope: 'fleet', read: 'fleet/clusters', what: 'the hub and the approved members of the clusters read' },
+  'clusters.listed': { served: true, unit: 'cluster', scope: 'fleet', read: 'facts', what: 'clusters the Clusters page lists from the one clusters read: the hub, each member and each found one' },
+  'clusters.pending': { served: true, unit: 'cluster', scope: 'fleet', read: 'facts', what: 'members of the clusters read that wait for a person to approve them' },
+  'clusters.found': { served: true, unit: 'cluster', scope: 'fleet', read: 'facts', what: 'clusters the hub\'s managers name that no member is' },
+  'clusters.members': { served: true, unit: 'cluster', scope: 'fleet', read: 'facts', what: 'member clusters of the clusters read, joined or pending' },
+  'clusters.joined': { served: true, unit: 'cluster', scope: 'fleet', read: 'facts', what: 'the hub and the approved members of the clusters read' },
   'settings.matches': { held: true, unit: 'setting', scope: 'view', read: 'block/list', what: 'settings the Find box matches on every tab' },
   'settings.groups': { held: true, unit: 'group', scope: 'view', read: 'block/list', what: 'groups the Settings page shows' },
   'audit.chainProblems': { held: true, unit: 'problem', scope: 'view', read: 'audit', what: 'events of the drawn artifact chain shown as a problem' },
@@ -99,7 +99,6 @@ export const REGISTRY = {
   // ── data sources and clusters ──
   'clusters.fleet': { served: true, unit: 'cluster', scope: 'fleet', order: 0, read: 'facts', what: 'clusters Pacto reads (the Clusters tab and its card alike)' },
   'sources.fleet': { served: true, unit: 'data source', scope: 'fleet', order: 0, read: 'facts', what: 'data sources connected' },
-  'clusters.search': { held: true, unit: 'cluster', scope: 'view', read: 'sources', what: 'clusters a Clusters search keeps, of clusters.fleet' },
   'sources.instances': { held: true, unit: 'data source', scope: 'object', read: 'sources', what: 'instances of one kind of data source' },
   producers: { held: true, unit: 'producer', scope: 'fleet', read: 'block/list', what: 'producers installed that you can see' },
   'touched.byRelation': { served: true, unit: 'object', scope: 'view', read: 'facts', what: 'objects Pacto touches, per relation (managed, adopted, wrapped, observed)' },
@@ -127,7 +126,6 @@ export const REGISTRY = {
   'fleet.status': { served: true, unit: 'service', scope: 'fleet', read: 'facts', what: 'the services each installation holds, from fleet.Query.Status: Home\'s Installations, pacto fleet status and pacto_fleet_status read it' },
   // ── round 12 (lane facts): the served facts of the RC10, RC06, RC02 and RC46 records (pkg/facts) ──
   'starter.groups': { served: true, unit: 'group', scope: 'fleet', read: 'facts', what: 'groups of the starter catalog that hold an offering' },
-  'environment.draftOfferings': { held: true, unit: 'offering', scope: 'object', read: 'block/drafts', what: 'offerings the open platform-map draft makes available in one environment, before it is published' },
   'step.gates': { served: true, unit: 'gate', scope: 'object', read: 'facts', what: 'gate blocks on one ladder step (<ladder>/<from>><to>): the ladder, the decision page, Delivery and Code read one evaluation' },
   'step.held': { served: true, unit: 'decision', scope: 'object', read: 'facts', what: 'decisions waiting on one service\'s step into one environment (<service>/<environment>)' },
   'stages.paused': { served: true, unit: 'Stage', scope: 'view', read: 'facts', what: 'Stages whose promoter is paused' },
@@ -148,7 +146,6 @@ export const REGISTRY = {
   'map.rows': { held: true, unit: 'row', scope: 'view', read: 'fleet/map', what: 'rows the fleet table lists, the server\'s total when it pages' },
   'offering.consumers': { served: true, unit: 'service', scope: 'object', read: 'facts', what: 'services that use one offering' },
   'catalog.starters': { held: true, unit: 'offering', scope: 'fleet', read: 'block/list?source=catalogs', what: 'starter offerings The catalog has not added yet' },
-  'path.ladders': { held: true, unit: 'ladder', scope: 'object', read: 'block/drafts', what: 'ladders the open platform-map draft holds, and its Stages' },
   'create.found': { held: true, unit: 'unit', scope: 'view', read: 'fleet/entities', what: 'running units Pacto found that the create flow offers' },
   'create.starters': { held: true, unit: 'starter', scope: 'view', read: 'block/list?source=catalogs', what: 'starters the create flow offers' },
   'create.interfaces': { held: true, unit: 'interface', scope: 'view', read: 'block/list', what: 'interfaces with an adapter the create flow offers' },
@@ -199,11 +196,8 @@ export const REGISTRY = {
   'inferred.agentDrafts': { held: true, unit: 'draft', scope: 'view', read: 'fleet/entities/service', what: 'unsigned declaration drafts an agent planned' },
   'inferred.parts': { held: true, unit: 'part', scope: 'view', read: 'fleet/entities/service', what: 'parts an inferred service drawing shows' },
   'offering.environments': { held: true, unit: 'environment', scope: 'view', read: 'fleet/entities/offering', what: 'environments an offering page lists' },
-  'owner.problems': { held: true, unit: 'problem', scope: 'view', read: 'fleet/team', what: 'problems a team page lists beyond its to do list' },
-  'owner.problemsRead': { held: true, unit: 'problem', scope: 'view', read: 'fleet/team', what: 'problems a team page read' },
-  'owner.serviceGroup': { held: true, unit: 'service', scope: 'view', read: 'fleet/team', what: 'services of one group on a team page' },
   'owner.teamChoices': { held: true, unit: 'team', scope: 'view', read: 'fleet/team', what: 'teams an owner form offers past the first' },
-  'owner.unknownDependencies': { held: true, unit: 'dependency', many: 'dependencies', scope: 'view', read: 'fleet/team', what: 'dependencies on services with no owner' },
+  'team.unknownDependencies': { served: true, unit: 'dependency', many: 'dependencies', scope: 'object', read: 'facts', what: 'dependencies between a team\'s services and services no team owns (object: <owner key>|callers or |callees)' },
   'person.teams': { held: true, unit: 'team', scope: 'view', read: 'fleet/people/x', what: 'teams that name a person' },
   'plan.checks': { held: true, unit: 'check', scope: 'view', read: 'block/get', what: 'checks a plan could not pass alone' },
   'plan.deltas': { held: true, unit: 'change', scope: 'view', read: 'block/get', what: 'changes a plan lists past the first' },
@@ -215,15 +209,13 @@ export const REGISTRY = {
   'producer.uses': { held: true, unit: 'block', scope: 'view', read: 'block/list', what: 'blocks one producer renders' },
   'security.expiringSoon': { served: true, unit: 'exception', scope: 'view', read: 'facts', what: 'exceptions in force that expire within 7 days' },
   'service.fixes': { held: true, unit: 'fix', scope: 'view', read: 'fleet/attention', what: 'fixes a service page offers' },
-  'source.foundClusters': { held: true, unit: 'cluster', scope: 'view', read: 'sources', what: 'clusters a source setup found' },
   'source.instanceHits': { held: true, unit: 'instance', scope: 'view', read: 'sources', what: 'instances a Sources search keeps' },
   'source.limitations': { held: true, unit: 'limitation', scope: 'view', read: 'sources', what: 'limitations of one data source' },
   'stage.extraGates': { held: true, unit: 'extra gate', scope: 'view', read: 'delivery/environments', what: 'gates services add to a Stage' },
   'ladders.services': { served: true, unit: 'service', scope: 'object', read: 'facts', what: 'services with a Stage on any of some ladders (whom a change to them reaches)' },
   'step.ladders': { served: true, unit: 'ladder', scope: 'object', read: 'facts', what: 'ladders that share one step' },
-  'team.members': { held: true, unit: 'member', scope: 'view', read: 'fleet/team', what: 'members of one team' },
+  'team.members': { served: true, unit: 'member', scope: 'object', read: 'facts', what: 'members of one team (object: its owner key), as its page lists them' },
   'touched.shown': { held: true, unit: 'object', scope: 'view', read: 'block/list', what: 'objects a Touched search keeps' },
-  'versions.listed': { held: true, unit: 'version', scope: 'view', read: 'fleet/versions', what: 'versions one list draws (an offering\'s engine)' },
   ...SHELL_FACTS,
   // ── the builder's, Build's and the pending drafts strip's (lane builder, data/builder/facts.ts) ──
   ...BUILDER_FACTS,
@@ -235,7 +227,7 @@ export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
 export const metricFact = (m: string): FactKey | undefined => (`metric.${m}` in REGISTRY ? (`metric.${m}` as FactKey) : undefined);
 
 // ── the one reader ── fact(key, scope) for a served key (data/fact.svelte.ts); heldFigure for a held key
-export { fact, factSaid, factN, factMore, type Fact, type FactScope as FactAt } from './fact.svelte.ts';
+export { fact, factSaid, factMore, type Fact, type FactScope as FactAt } from './fact.svelte.ts';
 export type ServedKey = { [K in FactKey]: (typeof REGISTRY)[K] extends { served: true } ? K : never }[FactKey];
 export type HeldKey = { [K in FactKey]: (typeof REGISTRY)[K] extends { held: true } ? K : never }[FactKey];
 // heldFigure: the figure of a list one page holds and draws whole (a held key: the person's draft, a search's matches, a

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FactFig from '../../kit/FactFig.svelte';
   import { figAttrs } from '../../data/figures.ts';
   import { homeScope } from '../../data/shell/home.ts';
   import { fact, factSaid } from '../../data/fact.svelte.ts';
@@ -14,4 +15,4 @@
   const myTeam = $derived(scope.teams[0] ?? '');
 </script>
 
-{#if A?.empty}<Empty title="Nothing here for" name={A.label} why=" No service belongs to this scope, so nothing waits for it." act={{ label: 'Show your team', href: homeHref({ show: '', lens: '', team: '' }) }} data-scope-empty="1" />{:else}<p class="home-lead" id="home-lead">{#if A?.viewOnly}You have view-only access, so nothing waits for you.{#if A.fix.length} {A.fix.length === 1 ? 'One problem' : factSaid(fact('todo.fix', homeScope(), 0))} in {A.label}, which their owners fix.{/if}{:else if A}{@const TV = fact('todo.view', homeScope(), 0)}{#if TV?.total}<b id="home-n" {...figAttrs('todo.view', A.label)}>{TV.total}</b> {TV.total === 1 ? 'thing' : 'things'} to do for {A.label}.{:else if TV && !TV.known}<span {...figAttrs('todo.view', A.label)}>How much waits for {A.label} is unknown.</span>{:else}Nothing to do for {A.label}.{/if}{:else if att.input?.agent}Agents propose; a person decides.{/if}{#if myTeam}{' '}<a href={teamHref(myTeam)} data-home-team>Your team page</a>{/if}</p>{/if}
+{#if A?.empty}<Empty title="Nothing here for" name={A.label} why=" No service belongs to this scope, so nothing waits for it." act={{ label: 'Show your team', href: homeHref({ show: '', lens: '', team: '' }) }} data-scope-empty="1" />{:else}<p class="home-lead" id="home-lead">{#if A?.viewOnly}You have view-only access, so nothing waits for you.{#if A.fix.length} {A.fix.length === 1 ? 'One problem' : factSaid(fact('todo.fix', homeScope(), 0))} in {A.label}, which their owners fix.{/if}{:else if A}{@const TV = fact('todo.view', homeScope(), 0)}{#if TV?.total}<b id="home-n" {...figAttrs('todo.view', A.label)}><FactFig f={TV} bare /></b> {TV.total === 1 ? 'thing' : 'things'} to do for {A.label}.{:else if TV && !TV.known}<span {...figAttrs('todo.view', A.label)}>How much waits for {A.label} is unknown.</span>{:else}Nothing to do for {A.label}.{/if}{:else if att.input?.agent}Agents propose; a person decides.{/if}{#if myTeam}{' '}<a href={teamHref(myTeam)} data-home-team>Your team page</a>{/if}</p>{/if}

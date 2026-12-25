@@ -98,12 +98,16 @@ func everyKeyFleet(t *testing.T) (facts.Input, factstest.Scopes, []string) {
 			return []facts.Block{{Name: "agent-a", Values: map[string]any{"identities": []any{"sa:a", "sa:b"}}}}, nil
 		},
 		Touched: func() ([]facts.Touched, error) { return touched, nil },
+		Clusters: func() ([]facts.Cluster, error) {
+			return []facts.Cluster{{Name: "hub", Kind: "hub"}, {Name: "eu-1", Kind: "member"}, {Name: "us-1", Kind: "member", Pending: true}, {Name: "edge", Kind: "found"}}, nil
+		},
+		Members: func(owner string) ([]string, error) { return []string{owner + "/ana", owner + "/bo"}, nil },
 		Mine:    []string{sc.View[1].Team},
 	}
 	in := facts.Input{Q: q, Live: live, Records: &facts.Records{Set: runRecords(q, now), Scope: stats.Scope{Place: stats.FleetPlacement(q, nil)}, Now: now}}
 	// every value an object scope may name, of every form a key reads: names, steps, kinds, relations, gates and digests
 	objs := slices.Concat(names[:min(6, len(names))], steps[:min(6, len(steps))], envs, []string{"offering", "golden-path,offering", "!service,settings", "offering/pg", "gate/",
-		"managed", "written@c1,", "observed@", envs[0] + "/impact", envs[0] + "," + envs[len(envs)-1], "agent-a", "agent-b", "main", "sha256:x", "dev>staging", "staging>prod-eu", "main/staging>prod-eu", "main/dev>staging", "nope/dev>staging", "main/dev", "database|", "|relational", "network", "nope", "a/b/c", ""})
+		"managed", "written@c1,", "observed@", envs[0] + "/impact", envs[0] + "," + envs[len(envs)-1], "agent-a", "agent-b", "main", "sha256:x", "dev>staging", "staging>prod-eu", "main/staging>prod-eu", "main/dev>staging", "nope/dev>staging", "main/dev", "database|", "|relational", "network", "nope", "a/b/c", sc.View[1].Team + "|callers", sc.View[1].Team + "|callees", sc.View[1].Team + "|sideways", ""})
 	for _, o := range sc.Objects {
 		objs = append(objs, o...)
 	}
@@ -193,7 +197,8 @@ func TestEveryKeyOverEveryScope(t *testing.T) {
 		Moving: func() ([]facts.Decision, error) { return nil, boom }, Drafts: func() ([]facts.Draft, error) { return nil, boom },
 		Offers: func(string) ([]facts.Stage, error) { return nil, boom }, Referrers: func(string) ([]string, error) { return nil, boom },
 		Registries: func() (map[string]string, error) { return nil, boom }, Blocks: func(string) ([]facts.Block, error) { return nil, boom },
-		Touched: func() ([]facts.Touched, error) { return nil, boom }, Mine: []string{sc.View[1].Team},
+		Touched: func() ([]facts.Touched, error) { return nil, boom }, Clusters: func() ([]facts.Cluster, error) { return nil, boom },
+		Members: func(string) ([]string, error) { return nil, boom }, Mine: []string{sc.View[1].Team},
 	}
 	for _, live := range []*facts.Live{nil, {}, fail} {
 		in2 := facts.Input{Q: in.Q, Live: live}

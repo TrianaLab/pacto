@@ -61,9 +61,9 @@ export { offeringCountSaid, offeringFacts } from '../figures.ts';
 // (it counts the services in those environments), never a fleet-wide count beside a narrower scope
 export const movesSaid = (users: number, envs: readonly string[], all: readonly string[] = envs) => {
   if (!users) return 'No service uses it yet, so nothing moves now.';
-  const n = users === 1 ? '1 service uses it' : `${fmt(users)} services use it`;
+  const n = plural(users, 'service uses it', 'services use it');
   if (envs.length && all.some((e) => !envs.includes(e))) return `${n}; those that run in ${andList([...envs])} move, and the plan lists each.`; // never promise a count the plan does not show (R18-13)
-  return `${users === 1 ? '1 service moves' : `${fmt(users)} services move`}${envs.length ? `, in ${andList([...envs])}` : ''}.`;
+  return `${plural(users, 'service moves', 'services move')}${envs.length ? `, in ${andList([...envs])}` : ''}.`;
 };
 export type Catalog = {
   offerings: Off[]; offTotal: number; inferredOff: number;

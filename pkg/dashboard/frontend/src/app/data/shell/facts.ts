@@ -1,7 +1,7 @@
 // The shell lane's count facts (unified audit round 11, lane shell; RC12 RC13). Every figure a shell page (the frame, Home,
 // the entity pages, the map and the shared kit) shows that is not a fleet fact of data/facts.registry.ts is registered here,
 // spread into REGISTRY, so it has one key, unit and scope like every other fact: a heading draws it through figAttrs(key)
-// or <Num fact=key>, facts.figures.test.ts fails a keyless one, and facts.property.test.ts holds the key to a surface.
+// or <Num fact=key>, facts.figures.test.ts fails a keyless one, and facts.registry.test.ts holds the key to a surface.
 // The page selectors below compute every count a page shows once, from the rows it heads, so a view never counts.
 import type { FactDef } from '../facts.registry.ts';
 // (no value import from the registry: it imports SHELL_FACTS, so a value import back would be a load cycle)

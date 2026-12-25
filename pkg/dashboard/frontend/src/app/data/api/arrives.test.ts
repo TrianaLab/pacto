@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 
 const api = vi.hoisted(() => ({
+  facts: vi.fn().mockRejectedValue(new Error('unread')),
   deliveryEnvironments: vi.fn(),
   fleetEntities: vi.fn(),
   audit: vi.fn(),
@@ -561,8 +562,11 @@ describe('the arrives-with routes (M10)', () => {
     (sessionStorage.clear(), localStorage.clear());
     // Add… (build-14): an environment's panel lists the declared offerings it does not have, and one click drafts one there
     const dev = { ...decl, envs: ['dev'], envsPartial: false };
+    // the environment's offerings are the server's (pkg/facts environment.offerings): prod has none yet
+    resetCore();
+    api.facts.mockImplementation(async (q: { keys: string }) => ({ facts: String(q.keys).split(',').map((key) => ({ key, total: 0, known: key === 'environment.offerings', rows: [], unit: 'offering', scope: {}, asOf: '' })) }));
     const b = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path?focus=env:prod'), map: mapOf({ ...ENV, ...meta } as never), cat: { ...CAT, offerings: [dev], offTotal: 1 } } });
-    flushSync();
+    for (let i = 0; i < 3; i++) { await new Promise((r) => setTimeout(r, 0)); flushSync(); }
     const add = [...document.body.querySelectorAll<HTMLButtonElement>('.mp-addto .cv-cl button')].find((x) => x.textContent === 'postgresql')!;
     add.click(); flushSync();
     expect(document.body.querySelector('.mp-addto p[role="status"]')?.textContent).toContain('postgresql is available in prod in this draft.');

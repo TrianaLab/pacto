@@ -28,7 +28,6 @@ export { kindWord } from '../api/audit.ts';
 export { SETG, SETI, setMatch, setValuesOf, setShow, setYaml, fieldMap, restOf, versionOf, valueAt, diffOf, type SetItem, type SetDecl, type BlockView } from '../api/settings.ts';
 export { type Aud, loadIso, platformOrder } from '../api/entity.ts';
 export { knownAccounts, accountWords, type KnownAccount } from '../api/identity.ts';
-export { versionsOf } from '../api/changes.ts';
 export { boxesOf, routesOf } from '../api/databox.ts';
 export { foundClusters, clusterMembers, clusterName, type readSources } from '../api/ops.ts';
 export { draftHref } from '../api/drafts.ts';

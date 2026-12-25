@@ -78,7 +78,5 @@ export function refreshFacts(prefix: string) {
 
 // factSaid: a fact in words by its unit ("3 services"), "unknown" when Pacto cannot tell, "…" while it is read
 export const factSaid = (f: Fact | null | undefined, many?: string): string => (!f ? '…' : !f.known ? 'unknown' : plural(f.total, f.unit, many));
-// factN: a fact's total as a figure, '…' while read, 'unknown' when Pacto cannot tell
-export const factN = (f: Fact | null | undefined): string => (!f ? '…' : !f.known ? 'unknown' : String(f.total));
 // factMore: how many rows a list folded after shown leaves under Show more, of the fact's total
 export const factMore = (f: Fact | null | undefined, shown: number): number => Math.max(0, (f?.total ?? 0) - shown);

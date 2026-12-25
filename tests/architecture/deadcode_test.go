@@ -59,9 +59,6 @@ var deadCodeAllowlist = map[string]string{
 	"internal/cli.MCPServer": "the seed registry's every-surface test seam (cmd/seedregistry surfaces_test.go): it builds the " +
 		"server pacto mcp <args> serves and calls the tools an agent calls, against the registry the CLI reads",
 
-	"pkg/dashboard.GetStatus": "huma's StatusError: huma reads the HTTP status of a refusal a handler returns " +
-		"through that interface, never by name",
-
 	"pkg/contract.PolicyTargetContract":     schemaVocabulary,
 	"pkg/contract.CategoryArchitecture":     schemaVocabulary,
 	"pkg/contract.CategoryBackupRecovery":   schemaVocabulary,

@@ -1,5 +1,5 @@
 // Unified audit round 9 fixed in round 10, lane flows: one regression journey per finding, each walking the next step a
-// person takes after the fix. The class rules behind them are unit-tested: kit/acting.guard.property.test.ts (RC02, every
+// person takes after the fix. The class rules behind them are unit-tested: kit/acting.test.ts (RC02, every
 // registered operation x person), data/flows/connect.test.ts (RC05, the server's applier overlap), views/delivery/
 // envModes.test.ts (RC69, every mode x option), kit/time.test.ts (RC34), kit/OwnerLine.test.ts (RC63) and
 // data/api/identity.shape.test.ts (RC38).

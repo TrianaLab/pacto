@@ -217,7 +217,7 @@ export function canAct(owner: string | null | undefined, op: string, what = 'it'
 // phase: the object's state word as the server reads it (a cluster's Available, an operation's Held); by: who proposed it
 // ('pacto' for a change Pacto proposed itself). An operation listed here that does not apply is hidden for everyone, so a
 // cluster already available offers no Re-approve and a change Pacto proposed offers no Withdraw. Keyed by operation id
-// (data/flows/ops.ts OPS) or confirm-dialog prefix (ACTS); acting.guard.property.test.ts iterates both registries.
+// (data/flows/ops.ts OPS) or confirm-dialog prefix (ACTS).
 export type OpState = { phase?: string; by?: string };
 const DONE_CLUSTER = /^(available|joined|ready|connected)$/i;
 const DECIDED = /^(approved|rejected|running|succeeded|failed|done|cancelled|withdrawn)$/i;

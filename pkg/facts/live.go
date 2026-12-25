@@ -37,6 +37,10 @@ type Live struct {
 	Blocks func(kind string) ([]Block, error)
 	// Touched is every object Pacto touches, with its relation and cluster (GET /api/block/list?touched=true).
 	Touched func() ([]Touched, error)
+	// Clusters is the clusters of the hub's join list (GET /api/fleet/clusters), each once.
+	Clusters func() ([]Cluster, error)
+	// Members is the people on one team (an owner key), as GET /api/fleet/team lists them.
+	Members func(owner string) ([]string, error)
 	// Mine is the caller's owner keys (team:<name>): the person scope of todo.own.*.
 	Mine []string
 }

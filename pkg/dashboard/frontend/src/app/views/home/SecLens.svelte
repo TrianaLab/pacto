@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FactFig from '../../kit/FactFig.svelte';
   import Calm from '../../kit/Calm.svelte';
   import { fact, factSaid, factMore, heldFigure } from '../../data/facts.registry.ts';
   import { homeScope } from '../../data/shell/home.ts';
@@ -27,10 +28,10 @@
 </script>
 
 <section class="sec sec-lens" id="sec-list" aria-labelledby="sec-adv-h">
-  <h2 class="h4" id="sec-adv-h">Open advisories <span class="more"><span {...figAttrs('security.advisories')}>{factSaid(FA, 'advisories')}</span> in the running revisions</span></h2>
+  <h2 class="h4" id="sec-adv-h">Open advisories <span class="more"><span {...figAttrs('security.advisories')}><FactFig f={FA} many={'advisories'} /></span> in the running revisions</span></h2>
   <ul class="rows" aria-label="Open advisories">{#each A as a (a.id)}<li data-secadv={a.id}><span class="t1"><a href={vHref(a.id)}>{a.id}</a>{a.package ? ` in ${a.package}` : ''}</span><span class="r"><span class="sev-b sev-{a.severity}">{a.severity}</span></span><span class="s">{plural(a.services, 'service')}{a.productionKnown ? `, ${a.production} in production` : ', production unknown'}</span></li>{:else}<li><Calm>No running revision carries an open advisory Pacto can read.</Calm></li>{/each}</ul>
   {#if factMore(FA, A.length)}<p class="more">{plural(factMore(FA, A.length), 'more advisory', 'more advisories')} past this list: search an id or a package to open one.</p>{/if}
-  <h2 class="h4" id="sec-exc-h">Exceptions in force <span class="more"><span {...figAttrs('security.exceptions')}>{factSaid(FE)}</span>{nSoon ? ` · ${nSoon} ${SECW.expires} within ${SOON} days` : ''}</span></h2>
+  <h2 class="h4" id="sec-exc-h">Exceptions in force <span class="more"><span {...figAttrs('security.exceptions')}><FactFig f={FE} /></span>{nSoon ? ` · ${nSoon} ${SECW.expires} within ${SOON} days` : ''}</span></h2>
   <!-- R10-26 (RC63): a filter chip is a toggle button (aria-pressed) that writes the page state, never a link marked current -->
   <p class="chips" role="group" aria-label="Filter the exceptions"><button type="button" class="chip" aria-pressed={!exc} onclick={() => (location.hash = fHref(''))}>All</button><button type="button" class="chip" aria-pressed={exc === 'soon'} onclick={() => (location.hash = fHref('soon'))} data-excsoon>Expires within {SOON} days</button>{#if exc && exc !== 'soon'}<button type="button" class="chip" aria-pressed="true" aria-label="Stop showing only {exc}" onclick={() => (location.hash = fHref(''))}>{exc} ×</button>{/if}</p>
   <ul class="rows" aria-label="Exceptions in force">{#each E as e (e.service + e.id)}<li data-secexc={e.service}><span class="t1"><a href={vHref(e.id, { do: 'exception', exc: 'update:' + e.service })}>{e.id}</a> on {e.service}{e.version ? ` ${e.version}` : ''}</span><span class="r">{SECW.expires} {e.expires.slice(0, 10)}{days(e.expires) <= SOON ? ` (in ${plural(Math.max(0, days(e.expires)), 'day')})` : ''}</span><span class="s">signed by {e.signer}{e.reason ? ` · ${e.reason}` : ''}</span></li>{:else}<li><Calm>{exc ? 'No exception in force matches this filter.' : 'No exception is in force on a running revision.'}</Calm></li>{/each}</ul>

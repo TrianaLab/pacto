@@ -52,19 +52,9 @@ export async function revisionsOf(svc: Svc): Promise<Rev[]> {
   return out.map((r, i) => ({ ...r, tag: runs.has(r.v) || r.v === svc.version ? 'running' : i === 0 ? 'newest' : undefined }));
 }
 
-// The one versions list (unified audit round 1, U07, RC06): every version of a service or an offering, sorted by semantic
-// version, newest first, including a version seen only on a target; each says where it runs and its state from the same
-// facts. running: a target runs it; next: published, newer than anything running; older: published, runs nowhere, older
-// than something running (or nothing runs); unpublished: a target runs it but no revision of it is published.
+// One version of the versions list (unified audit round 1, U07, RC06), as the server's service.versionStates rows say it
+// (pkg/facts: running, next, older or unpublished, and where it runs); views/changes/Versions.svelte draws them.
 export type VerRow = { v: string; key: string; envs: string[]; state: 'running' | 'next' | 'older' | 'unpublished' };
-export function versionsOf(revs: Rev[], running: { v: string; env: string }[]): VerRow[] {
-  const envs = new Map<string, string[]>();
-  for (const x of running) envs.set(x.v, [...new Set([...(envs.get(x.v) ?? []), x.env].filter(Boolean))]);
-  const known = new Map(revs.map((r) => [r.v, r.key]));
-  const all = [...new Set([...revs.map((r) => r.v), ...envs.keys()])].map((v) => ({ v, key: known.get(v) ?? '' })).sort((a, b) => b.v.localeCompare(a.v, undefined, { numeric: true }));
-  const top = all.find((x) => envs.has(x.v))?.v;
-  return all.map(({ v, key }) => ({ v, key, envs: envs.get(v) ?? [], state: envs.has(v) ? (key ? 'running' : 'unpublished') : top && v.localeCompare(top, undefined, { numeric: true }) > 0 ? 'next' : 'older' }));
-}
 
 // The pair a Changes page compares: the address's compare=a..b (versions), else what runs against the newest. A service
 // with one revision has nothing to compare (null).

@@ -28,13 +28,13 @@ export type Rule = 'raw' | 'perm' | 'draft' | 'tally' | 'count' | 'derive' | 'aw
 
 const APP = __dirname;
 const LIB = join(APP, '..', 'lib');
-const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === '__snapshots__' || f === 'testdata' || f === 'generated' ? [] : files(p)) : /\.(ts|svelte)$/.test(f) && !/\.(test|typetest)\.ts$/.test(f) && !/(^|\/)testkit\.ts$/.test(f) ? [p] : []; });
+const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : /\.(ts|svelte)$/.test(f) && !/\.(test|typetest)\.ts$/.test(f) && !/(^|\/)testkit\.ts$/.test(f) ? [p] : []; });
 // (R12, lane facts) every source under src/app AND src/lib (the fleet map's drawing and modes, the formatters, the headline):
-// a figure drawn from lib is judged as one drawn from a view. fact.svelte.ts is the one reader of the served facts.
+// a figure drawn from lib is judged as one drawn from a view. No folder and no file is left out (generated and test data included).
 // The data layer is the selectors (src/app/data) and the client they read through (lib/api.ts, its transport and the
 // session store): what every other file must not import or re-derive, judged by the selector rules below.
 const CLIENT = new Set(['../lib/api.ts', '../lib/transport.ts', '../lib/session.svelte.ts']);
-const every = [...files(APP), ...files(LIB)].map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const).filter(([f]) => f !== 'data/fact.svelte.ts');
+const every = [...files(APP), ...files(LIB)].map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const);
 const inData = (f: string) => f.startsWith('data/') || CLIENT.has(f);
 const all = every.filter(([f]) => !inData(f));
 const dataFiles = every.filter(([f]) => inData(f));
@@ -48,8 +48,6 @@ const imports = (s: string) => [...s.matchAll(/import\s+(type\s+)?\{([^}]*)\}\s+
 const typedFromModels = (s: string) => /from\s+'[^']*(\/data\/|lib\/api(\.ts)?'|lib\/generated)/.test(s) || /from\s+'(?:\.\.?\/)+(?:api|generated\/[^']+|fleetMap\/lens|lens)(?:\.ts)?'/.test(s);
 // a comment is cut until none is left, so a nested or broken <!-- never survives one pass (CodeQL js/incomplete-multi-character-sanitization)
 const uncommented = (s: string) => { let t = s.replace(/\/\/.*$/gm, ''), u = ''; while (u !== t) { u = t; t = t.replace(/<!--[\s\S]*?-->/g, ''); } return t; };
-// the read-state components draw the states themselves
-const STATE_PARTS = new Set(['kit/Waiting.svelte', 'kit/LoadError.svelte', 'kit/Empty.svelte', 'kit/Res.svelte', 'kit/Missing.svelte', 'kit/Calm.svelte', 'kit/NotFound.svelte', 'kit/Chunk.svelte']);
 // (R7-05, M3) a state inferred from a state: a condition on a model's status, phase, state, verdict, outcome or result
 // word, a switch over one, an includes() over state words, two model states compared, or a comparison on a model's mode.
 // (R8-04, M-S1) widened: a state word read for its truth (a ternary, &&, ||, !, {#if}, if), a ready/held/paused/frozen/
@@ -150,13 +148,12 @@ export function offends(f: string, s: string): Rule[] {
   const stateFns = defs(c).filter((d) => new RegExp(String.raw`(?:return\s+|=>\s*|:\s*)'(?:${S})'`, 'i').test(d.body) && /\b(?:switch|if|\?)/.test(d.body)).map((d) => d.name);
   const viaStateFn = stateFns.some((h) => new RegExp(String.raw`\b${h}\(\s*[\w.?]+\.${ST}\s*[),]`).test(c));
   const derive = DERIVE.some((r) => r.test(c)) || lookup || viaStateFn || new RegExp(String.raw`(?:\{#if\s+|\{:else if\s+|\bif\s*\(\s*)!?[\w.?]+\.(?:status|phase|state|verdict|outcome|result)\s*(?:\}|\)|&&|\|\|)`).test(c);
-  // the read-state parts draw a read's own state (loading, error, empty), never a model's
   // (R10-14) kit/acting.ts is the one permission and applicability module: deciding a permission from a state is its job
-  if (typedFromModels(c) && derive && !STATE_PARTS.has(f) && f !== 'kit/acting.ts') out.push('derive');
-  if (!STATE_PARTS.has(f) && /\{#await\s/.test(c)) out.push('await');
+  if (typedFromModels(c) && derive && f !== 'kit/acting.ts') out.push('derive');
+  if (/\{#await\s/.test(c)) out.push('await');
   // (R7-25, RC60) an empty notice written by hand ("No service yet", "Nothing to review.") instead of kit/Empty, which
   // requires the cause and the fixing action; kit/Calm is the one known-empty line ("Nothing to fix." with its check mark)
-  if (f.endsWith('.svelte') && !STATE_PARTS.has(f) && /(>|')\s*(No|Nothing) [a-z][^<'{]{3,60}(<|')/.test(c.replace(/<Calm[^>]*>[\s\S]*?<\/Calm>/g, ''))) out.push('empty');
+  if (f.endsWith('.svelte') && /(>|')\s*(No|Nothing) [a-z][^<'{]{3,60}(<|')/.test(c.replace(/<Calm[^>]*>[\s\S]*?<\/Calm>/g, ''))) out.push('empty');
   return out;
 }
 
@@ -256,7 +253,7 @@ describe('the facts layer: one selector per fact, nothing excused (rounds 5 to 1
     expect(offends('views/x/A.svelte', "<p>{n ? '' : 'Nothing to review.'}</p>")).toContain('empty');
     expect(offends('views/x/A.svelte', '<Calm data-x="">Nothing to fix.</Calm>'), 'the known-empty line').not.toContain('empty');
     expect(offends('views/x/A.svelte', '<Empty title="No database yet" why="it keeps none" />'), 'kit/Empty carries it').not.toContain('empty');
-    expect(offends('kit/Empty.svelte', '<p>No title given</p>'), 'the state part itself').not.toContain('empty');
+    expect(offends('kit/Empty.svelte', '<p>No title given</p>'), 'no file is excused, kit/Empty included').toContain('empty');
     // (R10, S0) helper: a raw counting primitive outside data/; count via a local alias; a state word read for its truth
     expect(offends('views/x/A.svelte', M + 'const n = countWhere(m.rows, (r) => r.bad);'), 'countWhere in a view').toContain('helper');
     expect(offends('views/x/a.ts', 'const n = sumOf(rows, (r) => r.n);'), 'sumOf in a module').toContain('helper');
@@ -295,7 +292,7 @@ describe('the facts layer: one selector per fact, nothing excused (rounds 5 to 1
     expect(offends('views/x/a.ts', M + "function word(p: string) { return p.toUpperCase(); }\nconst w = word(m.phase);"), 'a helper that returns no state word').not.toContain('derive');
     // await: a raw read in markup, outside the read-state components
     expect(offends('views/x/A.svelte', '{#await readX() then v}{v.n}{/await}')).toContain('await');
-    expect(offends('kit/Waiting.svelte', '{#await p}{/await}')).not.toContain('await');
+    expect(offends('kit/Waiting.svelte', '{#await p}{/await}'), 'no file is excused, the read-state parts included').toContain('await');
   });
 });
 

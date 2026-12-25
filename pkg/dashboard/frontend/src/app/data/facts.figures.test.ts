@@ -1,6 +1,6 @@
 // R10 S0 (d), RC12: a number in a heading, chip, badge, tab, tile, toast or live region comes from a registry fact: a <Num
 // fact=..> or an element carrying data-fact / data-fig (figAttrs), so the static check knows which fact it shows and
-// stress.spec.ts and facts.property.test.ts hold every surface of the fact to one number. This walks every component and
+// stress.spec.ts and the Go parity tests (tests/factstest) hold every surface of the fact to one number. This walks every component and
 // fails a figure surface that draws a number (plural(), fmt(), a .total, .length or .size, a bare count) without a key.
 // There is no figure debt (round 12, lane facts): every component is judged and none is excused.
 import { describe, it, expect } from 'vitest';
@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const APP = join(__dirname, '..');
-const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (['__snapshots__', 'testdata'].includes(f) ? [] : files(p)) : f.endsWith('.svelte') ? [p] : []; });
+const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : f.endsWith('.svelte') ? [p] : []; });
 const uncommented = (s: string) => { let t = s, u = ''; while (u !== t) { u = t; t = t.replace(/<!--[\s\S]*?-->/g, ''); } return t; };
 // a figure surface: a heading, a toast or live region, or an element whose class names a chip, badge, tab, tile or key figure
 // (R11 S3) widened: a big number, a key-figure row (kpis, num), a metric, a drill heading, a lens sentence, a lead, a toast,
@@ -18,8 +18,8 @@ const SURFACE = /<(h[1-6]|caption|legend|figcaption)\b([^>]*)>([\s\S]*?)<\/\1>|<
 const TOAST = /\b(?:toast|toastLive|toastAct|say)\(\s*(`(?:[^`\\]|\\.)*`)/g;
 // a number drawn in it
 const NUMBER = /\{[^{}]*(?:\bplural\(|\bfmt\(|\.total\b|\.length\b|\.size\b|\bcount\b)[^{}]*\}/;
-// a served fact read in place (factSaid, factN, factMore) and a held figure (heldFigure, heldSaid) name their registry key too
-const KEYED = /data-fact|data-fig|figAttrs\(|<Num\b[^>]*\bfact=|\b(?:factSaid|factN|factMore|heldFigure|heldSaid)\(/;
+// a served fact read in place (factSaid, factMore) and a held figure (heldFigure, heldSaid) name their registry key too
+const KEYED = /data-fact|data-fig|figAttrs\(|<Num\b[^>]*\bfact=|<FactFig\b|\b(?:factSaid|factMore|heldFigure|heldSaid)\(/;
 // a length read only to pick a word or a branch (`xs.length > 1 ? 'allow' : 'allows'`, `xs.length ? a : b`) draws no number
 // (R12) a call's length picks a word as much as a name's does (runIn(d).length ? 'in …' : …)
 const unguarded = (b: string) => b.replace(/[\w.?]+(?:\([^()]*\))?\.(?:length|size)\s*(?:(?:[<>]=?|[!=]==?)\s*\d+\s*)?\?/g, '?');
@@ -33,6 +33,49 @@ export function keyless(src: string, at?: string[]): number {
   for (const m of src.matchAll(TOAST)) if (/\$\{[^}]*(?:\bplural\(|\.total\b|\.length\b|\.size\b|\bcount\b)/.test(unguarded(m[1])) && !KEYED.test(m[1])) { n++; at?.push(m[0].slice(0, 260)); }
   return n;
 }
+
+// (convergence round 1, target B) a served fact drawn in markup renders its unit, its scope and its window or as-of: through
+// <FactFig f={fact}> (kit/FactFig.svelte), which reads them from the fact result. A fact's words ({factSaid(F)}) or its bare
+// total ({F.total}, plural(F.total, ..)) in a text node draw the number without its scope and as-of, and fail. (Inside an
+// attribute or a script string, where no component goes, factSaid names the unit.)
+const textOf = (markup: string): string => {
+  let out = '', i = 0;
+  while (i < markup.length) {
+    const c = markup[i];
+    if (c === '<' && /[A-Za-z/!]/.test(markup[i + 1] ?? '')) {
+      let d = 0, q = '';
+      for (i++; i < markup.length; i++) { const x = markup[i]; if (q) { if (x === q) q = ''; } else if (x === '"' || x === "'") { if (!d) q = x; } else if (x === '{') d++; else if (x === '}') d--; else if (x === '>' && !d) break; }
+      i++; out += ' ';
+    } else { out += c; i++; }
+  }
+  return out;
+};
+export function unlabelled(src: string, at?: string[]): number {
+  const s = uncommented(src), cut = s.lastIndexOf('</script>'), script = cut < 0 ? '' : s.slice(0, cut), text = textOf(cut < 0 ? s : s.slice(cut + 9));
+  const vars = [...s.matchAll(/(?:const|let)\s+(\w+)\s*=\s*\$derived\(\s*fact\(|\{@const\s+(\w+)\s*=\s*fact\(/g)].map((m) => m[1] ?? m[2]);
+  void script;
+  const bad = [...text.matchAll(/(?<!\$)\{\s*(?:factSaid|factN)\(/g)].map((m) => m[0]);
+  for (const v of vars) for (const m of text.matchAll(new RegExp(String.raw`(?<!\$)\{\s*${v}\??\.total\s*\}|plural\(\s*${v}\??\.total\b`, 'g'))) bad.push(m[0]);
+  at?.push(...bad);
+  return bad.length + (/\bfactN\(/.test(s) ? 1 : 0);
+}
+
+describe('every served figure renders its unit, scope and as-of (convergence round 1, B)', () => {
+  it('no component draws a served fact outside <FactFig>', () => {
+    const bad = files(APP).flatMap((f) => { const at: string[] = []; return unlabelled(readFileSync(f, 'utf8'), at) ? [`${relative(APP, f)}: ${at.join(' | ') || 'factN'}`] : []; });
+    expect(bad, 'draw it with <FactFig f={fact} />').toEqual([]);
+  });
+  it('the detector catches each class (seeded cases)', () => {
+    expect(unlabelled('<script>const F = $derived(fact(\'x\'));</script><h2>Items <span>{factSaid(F)}</span></h2>'), 'words in a text node').toBe(1);
+    expect(unlabelled('<script>const F = $derived(fact(\'x\'));</script><b>{F.total}</b>'), 'a bare total').toBe(1);
+    expect(unlabelled('<script>const F = $derived(fact(\'x\'));</script><b>{plural(F?.total, \'x\')}</b>'), 'a plural of the total').toBe(1);
+    expect(unlabelled('{#each xs as r}{@const A = fact(\'x\', { object: r })}<b>{A.total}</b>{/each}'), 'a {@const} fact').toBe(1);
+    expect(unlabelled('<script>const s = factN(F);</script>'), 'factN anywhere').toBe(1);
+    expect(unlabelled('<script>const F = $derived(fact(\'x\'));</script><h2>Items <FactFig f={F} /></h2>'), 'through FactFig').toBe(0);
+    expect(unlabelled('<script>const F = $derived(fact(\'x\'));</script><Fold summary="{factSaid(F)} waiting" />'), 'an attribute').toBe(0);
+    expect(unlabelled('<script>const F = $derived(fact(\'x\'));</script>{#if F.total > 2}<p>many</p>{/if}'), 'a condition').toBe(0);
+  });
+});
 
 describe('every figure surface names its registry fact (R10 S0 d)', () => {
   const counts = Object.fromEntries(files(APP).map((f) => [relative(APP, f), keyless(readFileSync(f, 'utf8'))] as const).filter(([, n]) => n > 0));

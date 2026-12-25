@@ -34,7 +34,7 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import KdHist from './KdHist.svelte';
   import Versions from '../changes/Versions.svelte';
-  import { versionsOf, settingsWords, providedBy, type Implementation, offeringCode, offeringOwner, offeringDecides, requestHref, requestResultHref, usedByText, withFacts, worksIn, worksInText, runsInEnvs, type OfferingPage, starterNote } from '../../data/flows/reads.ts';
+  import { settingsWords, providedBy, type Implementation, offeringCode, offeringOwner, offeringDecides, requestHref, requestResultHref, usedByText, withFacts, worksIn, worksInText, runsInEnvs, type OfferingPage, starterNote } from '../../data/flows/reads.ts';
   import SetupPanel from '../../kit/SetupPanel.svelte';
   import Impl from './Impl.svelte';
   import { labelOf } from '../../kit/SchemaForm.svelte';
@@ -124,7 +124,7 @@
     {#if o.summary}<p class="purpose" data-owner-text>{o.summary}</p>{/if}
     <dl class="kv off-over"><dt>What you can choose</dt><dd>{o.tune.length ? o.tune.map((t) => labelOf(t.k)).join(' · ') : 'nothing: the platform fixes every value'}</dd>{#if !inferred}<dt>Works in</dt><dd data-avail>{works}</dd>{/if}</dl>
     <!-- V07 (RC06): the one versions list sits on the Overview, as on a service's -->
-    {#if prov}<Versions what="{name} versions" used="in use" note="The version of what runs. The interface it implements keeps its own version, on How it is built." rows={versionsOf((prov.versions?.items ?? []).map((x) => ({ key: x.revision.key, v: x.version || x.revision.version || x.revision.label })), (prov.versions?.items ?? []).filter((x) => x.inUse).map((x) => ({ v: x.version || x.revision.version || x.revision.label, env: '' })))} href={() => versionHref('offering', name)} />{/if}
+    {#if prov?.service}<Versions what="{name} versions" used="in use" note="The version of what runs. The interface it implements keeps its own version, on How it is built." of={prov.service.label} href={() => versionHref('offering', name)} />{/if}
     {#snippet fig()}<Fig question="Who uses {name}, and where do its resources run?" {answer}>
       <Focus spec={{ center: { label: name, sub: [o.v || (inferred ? 'not accepted' : ''), settingsWords(o.fixed.length, o.tune.length)].filter(Boolean).join(' · '), tone: inferred ? 'inferred' : 'accent', ent: 'off:' + name }, lt: 'Requested by', rt: inferred ? 'Read from' : 'Resources', left, right }} />
     </Fig>{/snippet}

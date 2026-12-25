@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FactFig from './FactFig.svelte';
   import Act from './Act.svelte';
   // Pending drafts (#600 M15l, services P8): the drafts an agent planned for this object, beside it, with the same Review
   // and publish and Withdraw that Delivery's Needs you offers (the acting kit's draft-publish: and draft-withdraw:). A draft
@@ -15,7 +16,7 @@
   import { localStamp, localStampAt, plural } from './kit.ts';
   import { W } from './words.ts';
   import { figAttrs } from '../data/figures.ts';
-  import { fact, factN } from '../data/facts.registry.ts';
+  import { fact } from '../data/facts.registry.ts';
   import { removeDraft } from '../data/facts.ts';
   // cold test 13 C26: a draft is named by its title alone, never by its id, which the person has no use for
   // cold test 15 M13: a draft the person may not publish offers no Review and publish at all, never a disabled one: the line
@@ -46,12 +47,12 @@
   }
 </script>
 
-{#if mine.length || local.length}<section class="card pend-drafts" aria-label="{W.pendingDrafts}: {kind} {name}"><!-- named after its object: a list of several (the catalog's interfaces) holds one landmark each, never two alike --><h2 class="h4" id="pd-h-{hid}">{W.pendingDrafts} <span class="more" data-pd-count={SF?.known ? SF.total : ''} {...figAttrs('drafts.pending', at?.scope ?? hid)}>{factN(SF)}</span></h2>
+{#if mine.length || local.length}<section class="card pend-drafts" aria-label="{W.pendingDrafts}: {kind} {name}"><!-- named after its object: a list of several (the catalog's interfaces) holds one landmark each, never two alike --><h2 class="h4" id="pd-h-{hid}">{W.pendingDrafts} <span class="more" data-pd-count={SF?.known ? SF.total : ''} {...figAttrs('drafts.pending', at?.scope ?? hid)}><FactFig f={SF} bare /></span></h2>
   <!-- R10-07 (RC46): the count is this page's drafts only; a draft of another object is named and linked, never counted here -->
   {#if at?.elsewhere.length}<p class="more" data-pd-elsewhere>Elsewhere: {#each at.elsewhere.slice(0, 5) as x, i (x.key)}{i ? ', ' : ''}<a href={x.href}>{x.title}</a>{/each}{#if at.elsewhere.length > 5}, and more on their own pages{/if}.</p>{/if}
   {#if local.length}<ul class="rows" data-pd-local>{#each local as l (l.key)}<li data-draft-local={l.key}><span class="t1">{l.title}</span><span class="r"><a class="btn sm primary" href={l.href} data-draft-continue={l.key}>Continue</a> <button type="button" class="btn sm" data-draft-discard={l.key} onclick={() => removeDraft(l.kind, l.name, l.title.replace(/, not (sent|published) yet$/, ''))}>Discard</button></span><span class="s">Kept in this browser since {localStampAt(l.at)}: nobody else sees it until you send it</span></li>{/each}</ul>{/if}
   <ul class="rows">{#each mine as d (d.id)}<li data-draft={d.id}><span class="t1">{draftTitle(d)}</span>{#if isFiled(d)}<span class="s" data-draft-filed>Sent {localStampAt(Date.parse(d.createdAt))}: a proposal, never applied until it is accepted</span>{:else}<span class="r"><button type="button" class="btn sm" data-draft-see={d.id} onclick={() => see(d)}>See the changes</button> {#if !d.notPublishable}<Act action={{ act: `draft-publish:${d.id}`, owner: draftOwner(d) }} class="btn sm primary" whyId="pd-act-{d.id}">Review and publish</Act> {/if}<!-- R11-16: one reason and one ask per draft row, never "Ask for access" twice --><Act action={{ act: `draft-withdraw:${d.id}`, owner: draftOwner(d) }} class="btn sm" whyId="pd-act-{d.id}" whyShared={!d.notPublishable}>Withdraw</Act></span><span class="s"><span title={d.author}>{up(actorWord(draftCredit(d)))}</span> and never applied; a person signs it before {localStamp(d.expiresAt)}</span>{/if}{#if d.notPublishable}<span class="s" id="pd-why-{d.id}" data-not-publishable>{up(d.notPublishable)}.</span>{/if}</li>{/each}</ul>
-  {#if build && SF?.known && SF.total > 8}<p {...figAttrs('drafts.pending', at?.scope ?? hid)} class="more">{plural(SF.total, 'draft waits', 'drafts wait')} here; Needs you lists them too.</p>{/if}</section>{/if}
+  {#if build && SF?.known && SF.total > 8}<p {...figAttrs('drafts.pending', at?.scope ?? hid)} class="more"><FactFig f={SF} /> waiting here; Needs you lists them too.</p>{/if}</section>{/if}
 
 {#snippet changes()}<h2 tabindex="-1">{open.title}</h2>
   {#if open.deltas === null && !open.refused}<p class="more" role="status">Pacto is planning the draft against what is published…</p>

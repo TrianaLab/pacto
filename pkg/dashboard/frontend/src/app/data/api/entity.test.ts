@@ -696,7 +696,7 @@ describe('the frame on every entity page', () => {
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, team as never, { list: [], total: 0 }, aud(1, 'payments-team') as never, [], [{ svc: 'payments-service', env: 'production' }]) } });
     await settle();
     // Delivery counts the team's Stages beside what is held, and opens each Stage
-    expect([...document.querySelectorAll('.fold summary')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toContain('Delivery1 Stage · 2 waiting');
+    expect([...document.querySelectorAll('.fold summary')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toContain('Delivery1 Stage · 2 decisions waiting');
     expect(document.querySelector('a[href="#/stages/payments-service/production"]')).not.toBeNull();
     expect(heads()).toContain('Audit log 1 event about payments-team');
   });
