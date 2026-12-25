@@ -44,7 +44,7 @@ func TestRowOfMatchesEnvironmentRow(t *testing.T) {
 	row := RowOf(st, RowInput{Held: 2, Caller: rowCaller(ClassHuman), Read: read})
 	want := StageRow{Namespace: "prod", Stage: "payments", Service: "payments", Domain: "acme.io", Environment: "production",
 		Pointer: rowRun, Version: "1.0.0", Verified: true, Frozen: true, FrozenReason: "Errored", Held: 2, Candidate: rowNext,
-		CandidateVersion: "1.1.0", Ready: "True: Guarded", Actions: []string{"promote", "unfreeze"}, Level: "advise", State: "frozen", Holding: true,
+		CandidateVersion: "1.1.0", Ready: "True: Guarded", Actions: []string{"promote", "unfreeze"}, Level: "advise", Takes: "person", State: "frozen", Holding: true,
 		ContractRef: "oci://r/p@sha256:c", RunStatus: RunStatus{StatusOK, StatusOK, "1.0.0 runs in production"}}
 	got := row
 	got.Offers, got.Watched = nil, nil

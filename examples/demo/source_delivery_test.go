@@ -39,7 +39,10 @@ func demoServerWith(t *testing.T, with func(*dashboard.Options)) (*demoDelivery,
 	if with != nil {
 		with(&opts)
 	}
-	d.wireRuns(&opts)
+	d.emitting = true // the tab's own operations and publishes leave run records Metrics read (emitRun, keepPublish)
+	if opts.Stats != nil {
+		opts.Stats = d.withRuns(opts.Stats)
+	}
 	return d, demoHandler(opts)
 }
 

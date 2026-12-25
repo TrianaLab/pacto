@@ -32,6 +32,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
@@ -83,8 +84,6 @@ type stream struct {
 }
 
 type demoDelivery struct {
-	// runs are the run records the tab's own operations and publishes wrote (source_runs.go)
-	runs  tabRuns
 	mu    sync.Mutex
 	now   func() time.Time
 	later func(func()) // runs the promoter's next step
@@ -129,6 +128,9 @@ type demoDelivery struct {
 	// onDelivered is told, under the lock, that the Stage of service in env
 	// now runs the published revision ref names; nil tells nobody.
 	onDelivered func(env, service, ref string)
+	// onApproved is told, under the lock, that a person approved the promote
+	// of service's version into env (the status record's approval report)
+	onApproved func(env, service, version, by string)
 	// invalid are the errors the fleet's validator recorded on the revision
 	// a contract ref names, the ones its status shows (cold test 11 B2): the
 	// Pacto evaluation the contract gate reads then says Invalid, so the gate
@@ -156,6 +158,12 @@ type demoDelivery struct {
 	// concludes (its type, or refused); the Audit log records it
 	// (demoAuditStore.operation), so every operation leaves a record.
 	recorded func(o *delivery.OperationObject, svc, action string, at time.Time) error
+	// emitting says every operation the promoter concludes writes its run
+	// record into runs (emitRun), as the cluster's runstats emitter does; off
+	// while the seeded history is built, whose records the story's run
+	// records already hold.
+	emitting bool
+	runs     []stats.Entry
 
 	// ladderBy and ladderAt are who confirmed the open ladder proposal in
 	// the dashboard and when; empty until someone does.
@@ -1451,14 +1459,7 @@ func (d *demoDelivery) conclude(o *delivery.OperationObject, outcome delivery.Ou
 		action = "withdrawn"
 	}
 	d.record(o, action)
-	// a change a person or an agent asked for in the tab leaves its run record, as the promoter's recorder writes it
-	// (the promoter's own moves stay out, as the Audit log leaves them out; the history replayed at load is seeded, so
-	// records start once wireRuns turns them on, as the Audit log's do)
-	if o.Status.ActorClass != delivery.ClassController {
-		if r, ok := operationRun(o, at); ok {
-			d.runs.add(r)
-		}
-	}
+	d.emitRun(o, at)
 	d.replanHeld()
 }
 
@@ -1781,12 +1782,26 @@ func (d *demoDelivery) decide(o *delivery.OperationObject, c delivery.Caller, de
 	case o.Spec.Type == delivery.TypeAdopt:
 		d.switchSource(o)
 	case d.delivers[o.Metadata.UID] != nil:
+		d.approvedPromote(o, c.User)
 		d.delivers[o.Metadata.UID]()
 	default:
 		o.Status.Question = ""
 		d.start(o)
 	}
 	return approval
+}
+
+// approvedPromote reports a person's approval of the promote o to the status
+// record (onApproved): the version it moves to, in its Stage's environment.
+// The caller holds the lock.
+func (d *demoDelivery) approvedPromote(o *delivery.OperationObject, by string) {
+	st := d.stage(o.Metadata.Namespace, o.Spec.Stage)
+	if d.onApproved == nil || st == nil || o.Spec.Type != delivery.TypePromote {
+		return
+	}
+	if r := d.Describe(context.Background(), st, o.Spec.Params.To); r.Bundle != nil && r.Bundle.Contract != nil {
+		d.onApproved(st.Metadata.Namespace, st.Spec.Service.Name, r.Bundle.Contract.Service.Version, by)
+	}
 }
 
 func (d *demoDelivery) Cancel(_ context.Context, ns, name string) error {
@@ -2055,14 +2070,20 @@ func (d *demoDelivery) backupsIn(ns string) []delivery.Backup {
 	var taken []delivery.Backup
 	// a Back up now is recorded on the service's Stage, whose namespace is often not the one the box runs in (Stage
 	// prod/payments-webhooks, box in payments), so every namespace lists it: it is named by its claim, which is how a
-	// box finds its own runs (fleet.BoxRuns), and the data page shows it once it is done (cold test 11 C10)
+	// box finds its own runs (fleet.BoxRuns), and the data page shows it once it is done (cold test 11 C10). R11-02: every
+	// one that ended is listed, a failed or rejected one as a failed run with its reason, as its run record counts it on
+	// the service's figure, so a box's backups figure never drops a run its service's counts
 	for _, o := range d.ops {
-		if o.Spec.Type != delivery.TypeBackup || o.Status.Outcome != delivery.Succeeded || o.Status.Plan == nil || o.Status.Plan.Provision == nil {
+		if o.Spec.Type != delivery.TypeBackup || o.Status.Outcome == "" || o.Status.Plan == nil || o.Status.Plan.Provision == nil {
 			continue
 		}
 		for _, c := range o.Status.Plan.Provision.Changes {
 			at, _ := time.Parse(time.RFC3339, o.Status.Times.Finished)
-			taken = append([]delivery.Backup{{Name: c.Name + "-" + at.UTC().Format("0102-1504"), Kind: "Backup.postgresql.cnpg.io", Taken: o.Status.Times.Finished}}, taken...)
+			b := delivery.Backup{Name: c.Name + "-" + at.UTC().Format("0102-1504"), Kind: "Backup.postgresql.cnpg.io", Taken: o.Status.Times.Finished}
+			if o.Status.Outcome != delivery.Succeeded {
+				b.Failed = cmp.Or(o.Status.Reason, o.Status.Message, string(o.Status.Outcome))
+			}
+			taken = append([]delivery.Backup{b}, taken...)
 		}
 	}
 	day := d.now().UTC().Truncate(24 * time.Hour).Add(6 * time.Hour)

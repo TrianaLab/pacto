@@ -55,7 +55,9 @@ describe('the view-models agree with the resolver', () => {
       for (const e of failing) expect(w, JSON.stringify({ failing, unknown, envs })).toContain(e);
       if (unknown.length && !unknown.every((u) => failing.includes(u))) expect(w).toMatch(/conformance (is )?unknown/);
       // resources seen where the test failed: both facts are said
-      for (const e of failing) if (envs.includes(e)) expect(w).toContain(`${e} failed its conformance test, though resources run there`);
+      for (const e of failing) if (envs.includes(e)) expect(w).toMatch(new RegExp(`\\b${e} \\(resources still run there\\)|${e} failed its conformance test, though resources run there`));
+      // and each environment once (R11-04)
+      for (const e of failing) expect(w.split(new RegExp(`(?<!conformance )\\b${e}\\b`)).length - 1, w).toBe(1);
     }
   });
   it('the palette never says a service is undelivered from the fleet\'s target count', () => {
@@ -106,4 +108,13 @@ describe('claimPhaseTone', () => {
     expect(claimPhaseTone('requested')).toEqual(['warn', 'Creating']);
     expect(claimPhaseTone('unknown')).toEqual(['unknown', "Can't tell"]);
   });
+});
+
+// R11-04 (RC06): a claim names its provider's version only as the server's range check reads it
+import { claimSaid } from './status.ts';
+it('claimSaid never states a version outside the range as the claimed one', () => {
+  expect(claimSaid({ provider: 'postgresql', version: '17.2.0', compatibility: '^16.0.0', range: 'out-of-range' })).toBe('postgresql 17.2.0, outside the ^16.0.0 it accepts');
+  expect(claimSaid({ provider: 'postgresql', version: '17.2.0', compatibility: '>=16.0.0 <18.0.0', range: 'in-range' })).toBe('postgresql 17.2.0');
+  expect(claimSaid({ provider: 'postgresql', version: '17.2.0', compatibility: '^16.0.0', range: 'unknown' }), 'the demo\'s fee-calculator: the server could not check it').toBe('postgresql');
+  expect(claimSaid({ provider: 'postgresql', compatibility: '^16.0.0' })).toBe('postgresql');
 });

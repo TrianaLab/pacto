@@ -4,6 +4,7 @@
   import Empty from '../../kit/Empty.svelte';
   import { fact } from '../../data/facts.registry.ts';
   import { homeScope } from '../../data/shell/home.ts';
+  import { WINDOW_OF } from '../../data/metrics.ts';
   import { windowWords, windowOf, windowSince } from '../../data/ax/reads.ts';
   // viewMetrics() with its postRender reframe (delivery outcomes first, the coverage charts in #m-fold), on
   // get-stats. Every figure is the server's: a bucket without records draws nothing, a figure the answer leaves out reads
@@ -20,7 +21,6 @@
   import HomeFigs from './HomeFigs.svelte';
   import type { FleetMapAnswer } from '../../../lib/api.ts';
   import { fmt, plural, withQ, pathOf, detailHref } from '../../kit/kit.ts';
-  import { leadGroupEnvs, factSeconds, WINDOW_OF } from '../../data/metrics.ts';
   import type { Route } from '../../router.ts';
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
   import { hoursText } from '../../../lib/format.ts';
@@ -87,30 +87,32 @@
   const trend = $derived(trendOf(ttpPts));
   // R6-06: the line's end label names its week, so its figure never reads as the tile's, the median of the whole window
   // the typical and slowest figures, the slowest only when it differs (one figure read twice says nothing)
-  const ttpAns = $derived.by(() => { const p50 = ttpG?.leadTime.p50Seconds, p90 = ttpG?.leadTime.p90Seconds; if (promoted === 0) return `${NO_DATA}: no promotion ${windowWords(w)}.`; if (p50 == null) return 'Unknown: no promotion reached prod with a publish record.'; const a = hoursText(p50), b = p90 != null ? hoursText(p90) : null; return b != null && b !== a ? `Typical ${a}, slowest 10% ${b}, per ${bucketUnit(B)}.` : `Typical ${a}, per ${bucketUnit(B)}.`; });
+  const ttpAns = $derived.by(() => { const p50 = D?.leadTime.p50Seconds, p90 = D?.leadTime.p90Seconds; if (promoted === 0) return `${NO_DATA}: no promotion ${windowWords(w)}.`; if (p50 == null) return 'Unknown: no promotion reached prod with a publish record.'; const a = hoursText(p50), b = p90 != null ? hoursText(p90) : null; return b != null && b !== a ? `Typical ${a}, slowest 10% ${b}, per ${bucketUnit(B)}.` : `Typical ${a}, per ${bucketUnit(B)}.`; });
   // match and completeness now, each with what it reads (completeness with its fraction, so the two agree)
-  const covAns = $derived(`Match ${M?.percent != null ? M.percent + '%' : U} · completeness ${full(C) != null ? full(C) + '%' : U}${C ? `, ${fmt(C.fullyDescribed)} of ${fmt(C.judged)} fully described` : ''}.`);
+  // R11-02 (RC13): the answer reads the points the chart draws, so a line is never drawn under "Unknown": with no figure
+  // now it names the newest point drawn and its bucket, and says unknown only of a series with no point at all
+  const newest = (pts: (number | null)[]) => { for (let i = pts.length - 1; i >= 0; i--) if (pts[i] != null) return { v: pts[i]!, at: labels[i] ?? '' }; return null; };
+  const covSaid = (now: number | null | undefined, pts: (number | null)[]) => { if (now != null) return now + '%'; const n = newest(pts); return n ? `${n.v}% as of ${n.at}, unknown now` : U; };
+  const covAns = $derived(`Match ${covSaid(M?.percent, mPts)} · completeness ${covSaid(full(C), cPts)}${C ? `, ${fmt(C.fullyDescribed)} of ${fmt(C.judged)} fully described` : ''}.`);
   // one set for the delivery figures (W09): the tiles, the charts and their drills read the run records of this window and scope
   // (R10-02) one environment set for the lead time, the promotions and the change failure rate, named on each tile
-  const ttpEnvs = $derived(ttpG ? leadGroupEnvs(stats?.environments, ttpG.key) : []);
-  const envWords = $derived(ttpEnvs.length ? ` in ${ttpEnvs.join(', ')}` : '');
-  // (R12, lane facts, RC13) the key figures are the served metric facts (pkg/facts metric.*: the one function per metric
-  // `pacto fleet facts` and pacto_fleet_facts read over the same run records), in the page's scope, window and environment;
-  // the per-bucket charts draw the stats read. This month and a several-environment lead group read the stats as before.
+  // R11-02 (RC13): the promotions, the lead time and the change failure rate are the answer's delivery, counted by the
+  // server function a page's Metrics section's records read counts with, over the environments the chart pools
+  const D = $derived(stats?.delivery);
+  const envWords = $derived(D?.environments?.length ? ` in ${D.environments.join(', ')}` : '');
+  const dv = $derived({ ttp: D?.leadTime.p50Seconds ?? null, joined: D?.leadTime.joined ?? 0 });
+  const cfr = $derived({ rate: D?.ratePercent ?? null, bad: D?.changeFailures ?? 0, of: D?.promotions ?? 0 });
+  const promoted = $derived(D?.promotions ?? null);
+  // (R12, lane facts, RC13) the legend, its answer and Changes stopped are the window's served metric facts (pkg/facts
+  // metric.clear, .unverified, .blocked, .changes: one change once, by its newest verdict) over the page's scope and the one
+  // environment the delivery figures pool; several environments at once have no one served figure, so they read unknown
   const FW = $derived(WINDOW_OF[w] as '7d' | '30d' | '90d' | 'month' | undefined);
-  const msc = $derived({ ...homeScope(), ...(p.get('svc') ? { service: p.get('svc')! } : {}), ...(ttpEnvs.length === 1 ? { env: ttpEnvs[0] } : {}), window: FW });
-  const served = $derived(!!FW && ttpEnvs.length <= 1);
-  const FP = $derived(served ? fact('metric.promotions', msc, 0) : null), FLT = $derived(served ? fact('metric.leadTime', msc, 0) : null);
-  const FC = $derived(served ? fact('metric.changeFailures', msc, 0) : null), FB = $derived(served ? fact('metric.blocked', msc, 0) : null);
-  // (R12, lane facts) the legend and the answer are the window's served metric facts (pkg/facts metric.clear, .unverified,
-  // .blocked, .changes: one change once, by its newest verdict); a month window reads the stats answer's own window totals
-  const FCL = $derived(served ? fact('metric.clear', msc, 0) : null), FUV = $derived(served ? fact('metric.unverified', msc, 0) : null), FCH = $derived(served ? fact('metric.changes', msc, 0) : null);
-  // (R12, RC13) every figure here is a served metric; several environments at once have no one served figure, so they read
-  // unknown (pick one environment), never a sum the client works out
+  const denv = $derived(D?.environments ?? []);
+  const msc = $derived({ ...homeScope(), ...(p.get('svc') ? { service: p.get('svc')! } : {}), ...(denv.length === 1 ? { env: denv[0] } : {}), window: FW });
+  const served = $derived(!!FW && denv.length <= 1);
+  const FB = $derived(served ? fact('metric.blocked', msc, 0) : null), FCL = $derived(served ? fact('metric.clear', msc, 0) : null);
+  const FUV = $derived(served ? fact('metric.unverified', msc, 0) : null), FCH = $derived(served ? fact('metric.changes', msc, 0) : null);
   const wsum = $derived(served ? { c: FCL?.total ?? 0, u: FUV?.total ?? 0, b: FB?.total ?? 0, t: FCH?.total ?? 0 } : { c: 0, u: 0, b: 0, t: 0 });
-  const dv = $derived(served ? { promotions: FP?.known ? FP.total : null, cfr: FP?.known && FC?.known ? { bad: FC.total, of: FP.total, rate: FP.total ? Math.round((100 * FC.total) / FP.total) : null } : { rate: null, bad: 0, of: 0 }, ttp: factSeconds(FLT) } : { promotions: null, cfr: { rate: null, bad: 0, of: 0 }, ttp: null });
-  const cfr = $derived(dv.cfr);
-  const promoted = $derived(dv.promotions);
   const TABS = $derived<[string, string, null, string][]>([['Speed and safety', wq(pathOf(), { lens: '' }), null, 'speed'], ['Cost', wq(pathOf(), { lens: 'cost' }), null, 'cost']]);
   // the services Metrics can narrow to: those the window counts, and the one the address names (U14)
   const svcOpts = $derived([...new Set([...(stats?.services ?? []).map((x) => x.label), ...(p.get('svc') ? [p.get('svc')!] : [])])].sort().map((v): [string, string] => [v, v]));
@@ -134,10 +136,10 @@
   {:else}
     <!-- Speed and safety (maintainer, 2026-12-14): three key figures, then every chart in a two-column grid, none folded -->
     <div class="kpis met-kpis">
-      <div class="kpi" id="m-ttp"><div class="l">Lead time to production</div><div class="v" data-ttp={dv.ttp ?? ''}>{promoted === 0 ? NO_DATA : dv.ttp != null ? hoursText(dv.ttp) : U}</div><div class="s">{#if promoted === 0}no promotion {windowWords(w)}{:else}median {windowWords(w)}{envWords} over <span {...figAttrs('metric.leadTime')} data-fig-value={ttpG?.leadTime.joined ?? ''}>{plural(ttpG?.leadTime.joined ?? 0, 'promotion')}</span> · <b data-trend={trend.tone}>{trend.word}</b>{#if ttpG?.leadTime.joined} · <a data-ttp-drill href={runsHref({ window: w, metric: 'leadTime', envs: leadGroupEnvs(stats?.environments, ttpG.key).join(','), svc: p.get('svc') || '' })}>see which</a>{/if}{/if}</div></div>
-      <div class="kpi" id="m-cfr"><div class="l">Change failure rate</div><div class="v" data-cfr={cfr.rate ?? ''}>{!T ? U : rateSaid(cfr) ?? NO_DATA}</div><div class="s">{#if T && cfr.of}{fmt(cfr.bad)} of {plural(cfr.of, 'promotion')} failed or rolled back{envWords} · <a href={runsHref({ window: w, metric: 'changeFailures', envs: ttpEnvs.join(','), svc: p.get('svc') || '' })}>see which</a>{:else if T}no promotion {windowWords(w)}{:else}Pacto read no promotion{/if}</div></div>
-      <div class="kpi" id="m-stop"><div class="l">Changes stopped</div><div class="v" {...figAttrs('metric.blocked')}>{served ? (FB?.known ? fmt(FB.total) : U) : T ? fmt(T.gates.blocked) : U}</div><div class="s">{T ? `before they reached ${plural(T.consumersProtected.count, 'consumer')}` : 'Pacto read no gate verdict'}</div></div>
-      <div class="kpi" id="m-prom"><div class="l">Promotions</div><div class="v">{#if promoted != null}<b data-promoted={promoted} {...figAttrs('metric.promotions')} data-fig-value={promoted}>{fmt(promoted)}</b>{:else}{U}{/if}</div><div class="s">{#if promoted != null}{windowWords(w)}{envWords}{#if promoted} · <a href={runsHref({ window: w, metric: 'promotions', envs: ttpEnvs.join(','), svc: p.get('svc') || '' })}>see which</a>{/if}{:else}Pacto read no run record{/if}</div></div>
+      <div class="kpi" id="m-ttp"><div class="l">Lead time to production</div><div class="v" data-ttp={dv.ttp ?? ''}>{promoted === 0 ? NO_DATA : dv.ttp != null ? hoursText(dv.ttp) : U}</div><div class="s">{#if promoted === 0}no promotion {windowWords(w)}{:else}median {windowWords(w)}{envWords} over <span {...figAttrs('metric.leadTime')} data-fig-value={dv.joined}>{plural(dv.joined, 'promotion')}</span> · <b data-trend={trend.tone}>{trend.word}</b>{#if dv.joined} · <a data-ttp-drill href={runsHref({ window: w, metric: 'leadTime', group: 'chain-end', svc: p.get('svc') || '' })}>see which</a>{/if}{/if}</div></div>
+      <div class="kpi" id="m-cfr"><div class="l">Change failure rate</div><div class="v" data-cfr={cfr.rate ?? ''}>{!D ? U : rateSaid(cfr) ?? NO_DATA}</div><div class="s">{#if D && cfr.of}{fmt(cfr.bad)} of {plural(cfr.of, 'promotion')} failed or rolled back{envWords} · <a href={runsHref({ window: w, metric: 'changeFailures', group: 'chain-end', svc: p.get('svc') || '' })}>see which</a>{:else if D}no promotion {windowWords(w)}{:else}Pacto read no promotion{/if}</div></div>
+      <div class="kpi" id="m-stop"><div class="l">Changes stopped</div><div class="v" {...figAttrs('metric.blocked')}>{served ? (FB?.known ? fmt(FB.total) : U) : T ? fmt(T.gates.blocked) : U}</div><div class="s">{#if T}before they reached {plural(T.consumersProtected.count, 'consumer')}{#if T.gates.blocked} · <a data-stop-drill href={runsHref({ window: w, metric: 'blocked', svc: p.get('svc') || '' })}>see which</a>{/if}{:else}Pacto read no gate verdict{/if}</div></div>
+      <div class="kpi" id="m-prom"><div class="l">Promotions</div><div class="v">{#if promoted != null}<b data-promoted={promoted} {...figAttrs('metric.promotions')} data-fig-value={promoted}>{fmt(promoted)}</b>{:else}{U}{/if}</div><div class="s">{#if promoted != null}{windowWords(w)}{envWords}{#if promoted} · <a href={runsHref({ window: w, metric: 'promotions', group: 'chain-end', svc: p.get('svc') || '' })}>see which</a>{/if}{:else}Pacto read no run record{/if}</div></div>
     </div>
     <div class="grid g2 mgrid">
       <Fig question="How long does a change take to reach prod?" answer={ttpAns}>

@@ -114,7 +114,9 @@ describe('the catalog read', () => {
     expect(worksInText(row([{ ...ok }, { environment: 'prod', ...ok }]))).toBe('Works in every environment');
     expect(worksInText(row([{ environment: 'test', ...ok }, { environment: 'prod', ...ok }, { environment: 'prod', ...ok }]))).toBe('Works in test · prod');
     // observed and conformant are two facts: a failed test where resources run says both (postgresql in test)
-    expect(worksIn({ envs: ['test'], bound: { every: true, envs: ['test'], failing: ['test'], unknown: [''] } })).toBe('every environment except test, where its adapter failed its conformance test (test failed its conformance test, though resources run there); elsewhere its conformance is unknown');
+    expect(worksIn({ envs: ['test'], bound: { every: true, envs: ['test'], failing: ['test'], unknown: [''] } })).toBe('every environment except test (resources still run there), where its adapter failed its conformance test; elsewhere its conformance is unknown');
+    // each environment once, however many adapters report it
+    expect(worksIn({ envs: ['test'], bound: { every: true, envs: ['test'], failing: ['test', 'test', 'prod'] } })).toBe('every environment except test (resources still run there) · prod, where its adapter failed its conformance test');
     expect(worksIn({ envs: ['prod'], envsPartial: true })).toBe('prod; elsewhere unknown');
     expect(worksIn({ envs: [], envsPartial: false })).toBe('no environment yet');
     // U06: a binding that failed its conformance test is no environment it works in

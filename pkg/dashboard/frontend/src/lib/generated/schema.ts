@@ -6123,6 +6123,11 @@ export interface components {
              * @enum {string}
              */
             state: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "empty" | "unverified" | "verified" | "unknown";
+            /**
+             * @description How the Stage takes a newly published version (delivery.Takes): own, the promoter moves every change whose gates pass; nonbreaking, only a change that breaks no consumer, a person approves any other; person, a person approves each one; gitops, GitOps delivers and Pacto only plans
+             * @enum {string}
+             */
+            takes: "own" | "nonbreaking" | "person" | "gitops";
             /** @description The newest change without a plan: a live edit of the Stage's workload no operation or promotion made (status.unplannedChange). A finding: it blocks nothing, and its record is in the Audit log */
             unplannedChange?: components["schemas"]["Delivery.UnplannedChange"];
             /** @description Where the Stage's candidates come from, as its spec declares; on board rows and status rows */
@@ -15398,6 +15403,8 @@ export interface components {
             coverage?: components["schemas"]["Runrecord.Coverage"];
             /** @description Coverage of the caller's current fleet snapshot; absent without a fleet */
             coverageNow?: components["schemas"]["Runrecord.Coverage"];
+            /** @description The promotions, change failures and lead time of the window over the chain-end group's environments, as GET /api/stats/records counts them with group=chain-end */
+            delivery: components["schemas"]["StatsDelivery"];
             /**
              * Format: int64
              * @description Distinct changes (service, old revision, new revision) among diff and impact runs in the window; publish runs name versions, so they are counted in runs only
@@ -15476,6 +15483,27 @@ export interface components {
              * @description End of the bucket, exclusive, UTC
              */
             until: string;
+        };
+        StatsDelivery: {
+            /**
+             * Format: int64
+             * @description Change failures over the same environments, services and window
+             */
+            changeFailures: number;
+            /** @description The environments the figures count; empty is every environment */
+            environments: string[] | null;
+            /** @description The lead time of those promotions, one percentile over them */
+            leadTime: components["schemas"]["Stats.LeadTime"];
+            /**
+             * Format: int64
+             * @description First promotions in the window over the environments
+             */
+            promotions: number;
+            /**
+             * Format: int64
+             * @description changeFailures of promotions, a rounded percent; absent when promotions is 0
+             */
+            ratePercent?: number;
         };
         StatsEnvironment: {
             /**
@@ -15609,6 +15637,8 @@ export interface components {
              * @enum {string}
              */
             completeness: "complete" | "partial" | "empty";
+            /** @description With group: the environments the group resolved to, the ones the figure names */
+            environments?: string[] | null;
             /** @description Whether records outside the caller's view exist */
             hidden: components["schemas"]["Stats.Hidden"];
             /** @description One page of records, newest first */
@@ -15617,8 +15647,18 @@ export interface components {
             leadTime?: components["schemas"]["Stats.LeadTime"];
             /** @description Why the answer is incomplete */
             limitations: components["schemas"]["Fleet.Limitation"][] | null;
+            /**
+             * Format: int64
+             * @description Behind changeFailures: the promotions the change failures are a share of, over the same environments, services and window
+             */
+            of?: number;
             /** @description Always unsigned statistics: run records are never evidence */
             provenance: string;
+            /**
+             * Format: int64
+             * @description Behind changeFailures: total of of, as a rounded percent; absent when of is 0 (no promotion, never 0%)
+             */
+            ratePercent?: number;
             /**
              * Format: int64
              * @description Records read from the repository
@@ -21218,10 +21258,14 @@ export interface operations {
                 environment?: string;
                 /** @description Only the records of the service with exactly this name, as a service page lists its recent runs; coverage records name no service and are left out */
                 service?: string;
+                /** @description With service: the backups metric counts only the backup runs of this one data box (a configuration of the service), as its data box page lists them; every other metric ignores it */
+                configuration?: string;
                 /** @description Only the records of these services, comma-separated exact names: a team, domain or cluster page counts the records of its own services; coverage records name no service and are left out */
                 services?: string;
                 /** @description Only the records that count under one of these environments, comma-separated: a lead-time group's environments (leadTimeGroups), so the drill counts the very promotions the group's figure pools; with environment, both apply */
                 environments?: string;
+                /** @description Only the records that count under the environments of this lead-time group (a leadTimeGroups key: chain-end, depth-<n> or all), resolved over the same records and Stages get-stats reads, so a page's Metrics section and the Metrics page count one environment set; chain-end falls back to every environment when none is a chain end, as Metrics' lead time does. Ignored with environment or environments */
+                group?: string;
                 /** @description First record to return */
                 offset?: number;
                 /** @description Records to return */

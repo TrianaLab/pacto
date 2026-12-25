@@ -105,7 +105,7 @@ func main() {
 		// numbers hold still; the newest coverage point is the query the
 		// Overview reads.
 		coverage := stats.CoverageOf(q)
-		grown, err := scale.runRecords(demoStart, scaledServices(q)) // ?scale= reaches the run records too (R4-12)
+		grown, err := scale.runRecords(demoStart, scale.chains(q)) // ?scale= reaches the run records too (R4-12)
 		if err != nil {
 			panic(err)
 		}
@@ -170,12 +170,16 @@ func main() {
 	// From here on, every operation a person or an agent asks for leaves a record in the Audit log (B5); the seeded
 	// history above already holds what happened before the tab loaded.
 	d.recorded = audit.operation
+	// and every operation it concludes writes its run record, which Metrics read (emitRun)
+	d.mu.Lock()
+	d.emitting = true
+	d.mu.Unlock()
+	opts.Stats = d.withRuns(opts.Stats)
 	// ?cluster=observe (engine.js hands it over as __pactoCluster) opens the
 	// second demo cluster, which runs profile observe: no delivery, and the
 	// Overview's First value card.
 	cluster := js.Global().Get("__pactoCluster").String()
 	d.wireFor(cluster, &opts)
-	d.wireRuns(&opts) // the tab's own operations and publishes leave run records Metrics read (source_runs.go)
 	opts.OwnerPolicy = demoOwnerPolicy
 	// Declare an inferred service from its page (source_declare.go): nobody
 	// signs in the demo, so Save draft keeps a draft-<n> in the tab.

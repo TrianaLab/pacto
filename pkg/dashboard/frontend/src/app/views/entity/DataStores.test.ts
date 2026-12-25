@@ -77,7 +77,7 @@ describe('DataStores empty', () => {
 describe('DataStores claimed (U08)', () => {
   it('a claimed database the current revision names no configuration of is listed under Data, never "no database"', () => {
     const t = document.createElement('div'); document.body.append(t);
-    apps.push(mount(DataStores, { target: t, props: { svc: 'fee', add: true, given: [], claimed: [{ offering: 'postgresql', provider: 'postgresql', phase: 'unknown', required: true, compatibility: '', version: '17.2.0' }] } }));
+    apps.push(mount(DataStores, { target: t, props: { svc: 'fee', add: true, given: [], claimed: [{ offering: 'postgresql', provider: 'postgresql', phase: 'unknown', required: true, compatibility: '', version: '17.2.0', range: 'in-range' }] } }));
     flushSync();
     expect(t.querySelector('[data-svc-nodata]')).toBeNull();
     expect(t.querySelector('[data-svc-data]')!.getAttribute('data-svc-data')).toBe('1');

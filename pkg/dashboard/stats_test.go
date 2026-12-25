@@ -151,6 +151,7 @@ type statsBody struct {
 	CoverageNow      *runrecord.Coverage  `json:"coverageNow"`
 	EnvironmentsBy   StatsEnvironmentsBy  `json:"environmentsBy"`
 	LeadTimeGroups   []StatsLeadTimeGroup `json:"leadTimeGroups"`
+	Delivery         StatsDelivery        `json:"delivery"`
 }
 
 func getStatsBody(t *testing.T, srv *httptest.Server, query string) (statsBody, string) {
@@ -1443,5 +1444,37 @@ func TestStatsRecordsLeadTimeIsTheFigureOfItsRows(t *testing.T) {
 	}
 	if r, _ = getRecords(t, srv, "?metric=promotions"); r.LeadTime != nil {
 		t.Fatalf("a count carries no lead time: %+v", r.LeadTime)
+	}
+}
+
+// R11-02 (RC13): a group's environments are those a promotion reached. A
+// chain end only a backup run names (production here) drops out, so the
+// chain-end group falls back to every promoted environment (staging) and
+// names it, never an empty set read as "0 promotions, every environment";
+// with no promotion anywhere the group is every environment, its figures
+// count every record, and get-stats' delivery counts the same.
+func TestStatsDeliveryGroupNamesThePromotedEnvironments(t *testing.T) {
+	stages := []delivery.StageObject{stageTo("staging", "staging", ""), stageTo("production", "production", "staging")}
+	backup := opRec("orders", "shop", "production", "production", ago(3))
+	backup.Type = "backup"
+	for _, tc := range []struct {
+		name string
+		set  stats.RecordSet
+		envs []string
+		n    int
+	}{
+		{"staging only", joined(promoted("orders", "shop", "staging", '1', ago(2), time.Hour), []runrecord.Record{backup}), []string{"staging"}, 1},
+		{"no promotion", recordSet(backup), nil, 0},
+	} {
+		srv := statsServer(t, ladderOpts(stages, tc.set))
+		var recs StatsRecordsAnswer
+		_, raw := fetch(t, srv, "/api/stats/records?metric=promotions&group=chain-end&service=orders")
+		if err := json.Unmarshal([]byte(raw), &recs); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := getStatsBody(t, srv, "?service=orders")
+		if !slices.Equal(recs.Environments, tc.envs) || recs.Total != tc.n || !slices.Equal(b.Delivery.Environments, recs.Environments) || b.Delivery.Promotions != recs.Total {
+			t.Errorf("%s: records %d in %v, get-stats %d in %v, want %d in %v", tc.name, recs.Total, recs.Environments, b.Delivery.Promotions, b.Delivery.Environments, tc.n, tc.envs)
+		}
 	}
 }

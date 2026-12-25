@@ -136,16 +136,37 @@ func orgStats(now time.Time) ([]runrecord.Record, error) { return statsOf(now, o
 // unless its impact was blocked. The organization and the scale fixture's generated fleet (source_scale.go) both read
 // it, so a grown fleet's Metrics count its own promotions (R4-12, RC23).
 func statsOf(now time.Time, svcs []orgSvc) ([]runrecord.Record, error) {
+	return statsOn(now, svcs, func(orgSvc) []string { return []string{story.Test, story.Prod} })
+}
+
+// orgAsksPerson says the organization's Stage of service in env asks a person
+// for every change (level advise), the one rule orgDelivery sets the Stages'
+// levels from and the run records' waits follow: payments-webhooks in test and
+// prod, and payments-batch's prod.
+func orgAsksPerson(service, env string) bool {
+	return service == "payments-webhooks" && (env == story.Test || env == story.Prod) || service == "payments-batch" && env == story.Prod
+}
+
+// statsOn is statsOf over the environments envsOf names for each service, in
+// promotion order: each change is promoted up that chain, the first reading
+// the artifact and each next one the Stage before it.
+func statsOn(now time.Time, svcs []orgSvc, envsOf func(orgSvc) []string) ([]runrecord.Record, error) {
 	var services []story.StatsService
 	var events []story.StatsEvent
 	for _, s := range svcs {
-		if !s.Deployed() {
+		envs := envsOf(s)
+		if !s.Deployed() || len(envs) == 0 {
 			continue
 		}
-		services = append(services, story.StatsService{Name: s.Name, Stages: []story.StatsStage{
-			{Namespace: story.Test, Name: s.Name, Environment: story.Test, Upstream: "artifact"},
-			{Namespace: story.Prod, Name: s.Name, Environment: story.Prod, Upstream: "stage:" + story.Test + "/" + s.Name},
-		}})
+		stages := make([]story.StatsStage, len(envs))
+		for k, env := range envs {
+			up := "artifact"
+			if k > 0 {
+				up = "stage:" + envs[k-1] + "/" + s.Name
+			}
+			stages[k] = story.StatsStage{Namespace: env, Name: s.Name, Environment: env, Upstream: up}
+		}
+		services = append(services, story.StatsService{Name: s.Name, Stages: stages})
 		running := map[string]int{}
 		for c := 1; c <= 4; c++ {
 			// change c of service s, the newest (c = 4) in the last day
@@ -164,14 +185,22 @@ func statsOf(now time.Time, svcs []orgSvc) ([]runrecord.Record, error) {
 			ev(10*time.Minute, story.StatsEvent{Kind: runrecord.KindImpact, From: c - 1, To: c, Classification: "NON_BREAKING",
 				Verdict: runrecord.VerdictClear, Reason: "NOT_BREAKING", Compatible: 1 + s.I%3})
 			ev(20*time.Minute, story.StatsEvent{Kind: runrecord.KindPublish, From: c - 1, To: c, Classification: "NON_BREAKING"})
-			for k, env := range []string{story.Test, story.Prod} {
-				if c == 4 && k == 1 && s.I%2 == 1 {
-					break // the newest change of every second service has not reached prod yet
+			for k, env := range envs {
+				if c == 4 && k > 0 && k == len(envs)-1 && s.I%2 == 1 {
+					break // the newest change of every second service has not reached its last environment yet
 				}
-				// R4-10: prod follows test after 2 h to 3 h 45 min, by service and change, so lead time has a spread (its
-				// median and p90 differ) instead of one value everywhere; the newest change (5 h ago at least) stays past
-				ev(time.Hour+time.Duration(k)*(2*time.Hour+time.Duration((s.I*7+c*5)%8)*15*time.Minute), story.StatsEvent{Kind: runrecord.KindOperation, Type: delivery.TypePromote, Stage: env,
-					From: running[env], To: c, Outcome: string(delivery.Succeeded), Verification: string(delivery.Verified), Actor: story.Promoter})
+				// R4-10: the last environment follows the first after 2 h to 3 h 45 min, by service and change, so lead
+				// time has a spread (its median and p90 differ) instead of one value everywhere; a longer chain splits
+				// that span, so the newest change (5 h ago at least) stays past
+				span := 2*time.Hour + time.Duration((s.I*7+c*5)%8)*15*time.Minute
+				e := story.StatsEvent{Kind: runrecord.KindOperation, Type: delivery.TypePromote, Stage: env,
+					From: running[env], To: c, Outcome: string(delivery.Succeeded), Verification: string(delivery.Verified), Actor: story.Promoter}
+				if orgAsksPerson(s.Name, env) {
+					// a Stage that asks a person for every change: its promote waited on team payments, 20 to 60 min (R11-02,
+					// RC13: the wait is in the record, so Metrics count it held and the Audit log's approval joins it)
+					e.Held, e.Actor = time.Duration(20+(s.I*7+c*3)%5*10)*time.Minute, story.Alice
+				}
+				ev(time.Hour+time.Duration(k)*span/time.Duration(max(1, len(envs)-1)), e)
 				running[env] = c
 			}
 		}

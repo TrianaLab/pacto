@@ -626,7 +626,7 @@ func (w *storyWorld) publish(ctx context.Context, service, version, actor string
 	}
 	_, err := w.recordAs(actor, service, version+"-signed", auditSignature, "signed", digest, "", w.stamp(now), verdict)
 	// the publish leaves its run record, as pacto publish writes it (Metrics count it from the next read)
-	w.delivery.runs.add(publishRun(service, w.baseline(service, version), version, digest, now))
+	w.delivery.keepPublish(publishRun(service, w.baseline(service, version), version, digest, now))
 	return rev, err
 }
 
@@ -680,9 +680,10 @@ type demoFolder struct {
 	// ready is what the provider reported since the tab loaded: the
 	// resources a person's request created (provisioned)
 	ready []fleet.RawProvisioning
-	// runs is the revision a Stage delivered a published version to, by
-	// "<environment>/<service>": its workloads run it (delivered)
-	runs map[string]string
+	// status is the one status record per service, version and environment
+	// (status_record.go): publish, approval and the provider's report advance
+	// it, and what the targets run is read from it (delivered)
+	status statusBook
 	// asked are the requests a person published, by service (ask); staged
 	// says a service ships through Stages, so its requests turn Ready as the
 	// promoter delivers them (readyIn); nil stages nothing
@@ -696,7 +697,7 @@ type demoFolder struct {
 }
 
 func (f *demoFolder) fold() error {
-	s, refs, err := buildDemoFleetWith(f.src, f.partners, f.ready, f.runs, f.excepted, append(slices.Clone(f.story), f.claims...)...)
+	s, refs, err := buildDemoFleetWith(f.src, f.partners, f.ready, f.status.running(), f.excepted, append(slices.Clone(f.story), f.claims...)...)
 	if err != nil {
 		return err
 	}
@@ -715,12 +716,26 @@ func (f *demoFolder) claimed(claims []fleet.RawRevision) error {
 // delivered refolds with the Stage of service in env running the revision
 // ref names, which the promoter just moved it to.
 func (f *demoFolder) delivered(env, service, ref string) error {
-	if f.runs == nil {
-		f.runs = map[string]string{}
-	}
-	f.runs[env+"/"+service] = ref
-	f.readyIn(env, service, ref, time.Now().UTC())
+	at := time.Now().UTC()
+	f.status.advance(statusKey{service, f.versionAt(ref), env}, statusEvent{Phase: statusRunning, By: "provider", Ref: ref, At: at})
+	f.readyIn(env, service, ref, at)
 	return f.fold()
+}
+
+// approved is a person's approval of service's version into env: its status
+// record advances, and what runs there does not move until the provider
+// reports it (delivered).
+func (f *demoFolder) approved(env, service, version, by string) {
+	f.status.advance(statusKey{service, version, env}, statusEvent{Phase: statusApproved, By: by, At: time.Now().UTC()})
+}
+
+// versionAt is the version the contract ref names, as the fleet read it; ""
+// when the fleet holds no such ref.
+func (f *demoFolder) versionAt(ref string) string {
+	if b := f.byRef[ref]; b != nil && b.Contract != nil {
+		return b.Contract.Service.Version
+	}
+	return ""
 }
 
 // retire drops the revision of service at version the tab published (a
@@ -733,12 +748,20 @@ func (f *demoFolder) retire(service, version string) bool {
 		c := r.Bundle.Contract
 		return c.Service.Name == service && c.Service.Version == version
 	})
-	return len(f.story) < n
+	if len(f.story) == n {
+		return false
+	}
+	f.status.drop(service, version) // a retired revision's records go with it, so no target still runs it
+	return true
 }
 
 // publish refolds with one more published revision.
 func (f *demoFolder) publish(r fleet.RawRevision) error {
 	f.story = append(f.story, r)
+	if r.Bundle != nil && r.Bundle.Contract != nil {
+		c := r.Bundle.Contract.Service
+		f.status.advance(statusKey{Service: c.Name, Version: c.Version}, statusEvent{Phase: statusPublished, Ref: r.Digest, At: time.Now().UTC()})
+	}
 	return f.fold()
 }
 

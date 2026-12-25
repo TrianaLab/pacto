@@ -76,6 +76,7 @@ type StageRow struct {
 	ReadyMessage     string   `json:"readyMessage,omitempty" doc:"Why the Stage cannot promote, in words, when Ready is not True"`
 	Actions          []string `json:"actions" doc:"What the caller's class may ask for here: promote, unfreeze"`
 	Level            string   `json:"level,omitempty" doc:"observe, advise, auto-nonbreaking or autonomous; empty when the Stage does not report one"`
+	Takes            string   `json:"takes" enum:"own,nonbreaking,person,gitops" doc:"How the Stage takes a newly published version (delivery.Takes): own, the promoter moves every change whose gates pass; nonbreaking, only a change that breaks no consumer, a person approves any other; person, a person approves each one; gitops, GitOps delivers and Pacto only plans"`
 
 	State       string        `json:"state" enum:"paused,failed,frozen,autohold,waiting,empty,unverified,verified,unknown" doc:"The one state the Stage is counted in, as the board's state filter and counts.byEnvironment count it. paused comes first: the promoter is down or degraded, so every other field may be stale. unknown appears only on status rows whose operations could not be read; the board never emits it"`
 	Holding     bool          `json:"holding" doc:"The state holds what comes next into the Stage (paused, failed, frozen, on auto-hold or waiting for a person): drawn as needing attention"`
@@ -228,7 +229,7 @@ func RowOf(st StageObject, in RowInput) StageRow {
 	row := StageRow{Cluster: st.Metadata.Cluster, Namespace: st.Metadata.Namespace, Stage: st.Metadata.Name, Service: st.Spec.Service.Name, Domain: st.Spec.Service.Domain,
 		Environment: st.Spec.Environment, Pointer: ss.Pointer, Verified: slices.Contains(ss.Verified, ss.Pointer),
 		Failed: slices.Contains(ss.FailedDigests, ss.Pointer), Frozen: ss.Frozen, FrozenReason: ss.FrozenReason, AutoHold: ss.AutoHold,
-		Held: in.Held, HeldUnknown: in.HeldUnknown, Candidate: ss.Candidate, Level: string(ss.Level), Actions: []string{},
+		Held: in.Held, HeldUnknown: in.HeldUnknown, Candidate: ss.Candidate, Level: string(ss.Level), Takes: Takes(st.Spec, ss), Actions: []string{},
 		State: StageState(st, in.Held, in.HeldUnknown, in.Paused != nil), Paused: in.Paused, Applier: ss.Applier, UnplannedChange: ss.UnplannedChange,
 		ErrorBudget: ss.ErrorBudget}
 	row.Holding = StateHolds(row.State)

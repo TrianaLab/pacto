@@ -35,14 +35,14 @@ export const readStats = (window: Window, service = '') => { const sq = scopeQue
 export const RUN_PER = 25;
 export type Metric = NonNullable<Parameters<typeof api.statsRecords>[0]>['metric'];
 export const METRICS: Metric[] = ['breaking', 'protected', 'changes', 'clear', 'blocked', 'unverified', 'held', 'failed', 'rolledBack', 'verificationFailed', 'changeFailures', 'promotions', 'leadTime', 'coverage', 'backups'];
-export async function readRuns(o: { window: Window; metric: Metric; week?: number; page: number; service?: string; services?: string; environment?: string; environments?: string }) {
+export async function readRuns(o: { window: Window; metric: Metric; week?: number; page: number; service?: string; services?: string; environment?: string; environments?: string; configuration?: string; group?: string }) {
   let since: string | undefined, until: string | undefined;
   if (o.week != null) {
     const b = (await readStats(o.window)).buckets?.[o.week];
     if (b) ({ since, until } = b);
   }
   // the records keep the address's Showing, as the figure they make up does
-  const query = { window: o.window, metric: o.metric, since, until, service: o.service || undefined, services: o.services || undefined, environment: o.environment || undefined, environments: o.environments || undefined, offset: (o.page - 1) * RUN_PER, limit: RUN_PER, ...scopeQuery() };
+  const query = { window: o.window, metric: o.metric, since, until, service: o.service || undefined, services: o.services || undefined, environment: o.environment || undefined, environments: o.environments || undefined, configuration: o.configuration || undefined, group: o.group || undefined, offset: (o.page - 1) * RUN_PER, limit: RUN_PER, ...scopeQuery() };
   return cached(`runs:${JSON.stringify(query)}`, () => api.statsRecords(query));
 }
 

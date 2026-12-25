@@ -340,6 +340,10 @@ func TestDemoPublishMovesOnItsOwn(t *testing.T) {
 	const svc = "payments-webhooks"
 	h, w := releaseDemo(t, delivery.LevelAutonomous)
 	d := w.delivery
+	// what the Stages report is what the promoter does: both take a new version on their own
+	if got := takesOf(d, svc); got[story.Test] != "own" || got[story.Prod] != "own" {
+		t.Fatalf("the Stages report %v, want own in test and prod (they move it on their own)", got)
+	}
 	v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
 	if got := runs(t, d, story.Test, svc); got != v {
 		t.Errorf("test runs %s, want the published %s", got, v)
@@ -359,20 +363,35 @@ func TestDemoPublishMovesOnItsOwn(t *testing.T) {
 	}
 }
 
+// takesOf is what each Stage of svc reports it does with a new version,
+// by environment: StageRow.takes, through delivery.RowOf, the row every
+// Delivery read serves and the builder's Review words (deliverWords).
+func takesOf(d *demoDelivery, svc string) map[string]string {
+	out := map[string]string{}
+	for _, env := range []string{story.Test, story.Prod} {
+		out[env] = delivery.RowOf(*d.stage(env, svc), delivery.RowInput{}).Takes
+	}
+	return out
+}
+
 // TestDemoPublishWaitsForAPersonWhereAsked (cold test 3 B2): on a Stage
-// where a person approves every change, the published version waits there
-// with the question saying why, asked of the service's team; one approval
+// whose level has a person propose each promote, the published version waits
+// there with the question giving the promoter's own reason
+// (delivery.AutoPromoteHold, the Stage's "why not yet"), asked of the service's team; one approval
 // delivers it.
 func TestDemoPublishWaitsForAPersonWhereAsked(t *testing.T) {
 	const svc = "payments-webhooks"
 	h, w := releaseDemo(t, delivery.LevelAdvise)
 	d := w.delivery
+	if got := takesOf(d, svc); got[story.Test] != "own" || got[story.Prod] != "person" {
+		t.Fatalf("the Stages report %v, want own in test and person in prod, as the promoter acts below", got)
+	}
 	v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
 	if got := runs(t, d, story.Test, svc); got != v {
 		t.Errorf("test runs %s, want the published %s", got, v)
 	}
 	held := heldFor(d, story.Prod, svc)
-	if len(held) != 1 || !strings.Contains(held[0].Status.Question, v) || !strings.Contains(held[0].Status.Question, "a person approves every change") ||
+	if len(held) != 1 || !strings.Contains(held[0].Status.Question, v) || !strings.Contains(held[0].Status.Question, delivery.AutoPromoteHold(d.stage(story.Prod, svc).Spec, delivery.StageStatus{Level: delivery.LevelAdvise, Candidate: "x"})) ||
 		held[0].Status.Plan == nil || !slices.Equal(held[0].Status.Plan.Floor.Owners, []string{"payments"}) {
 		t.Fatalf("prod holds %+v, want one promote of %s asked of payments", held, v)
 	}
@@ -381,6 +400,22 @@ func TestDemoPublishWaitsForAPersonWhereAsked(t *testing.T) {
 	}
 	if got := runs(t, d, story.Prod, svc); got != v {
 		t.Errorf("prod runs %s after the approval, want %s", got, v)
+	}
+	// R11-04 (RC06): one status record per version and environment, advanced by the publish, alice's approval and the
+	// provider's report, and the service page's targets read what runs from it
+	f := w.fold
+	if r, ok := f.status.of(svc, v, ""); !ok || r.Phase != statusPublished {
+		t.Errorf("the publish record of %s is %+v", v, r)
+	}
+	if r, ok := f.status.of(svc, v, story.Test); !ok || r.Phase != statusRunning || slices.ContainsFunc(r.Events, func(e statusEvent) bool { return e.Phase == statusApproved }) {
+		t.Errorf("test, which takes it on its own, holds %+v: want running with no approval", r)
+	}
+	r, ok := f.status.of(svc, v, story.Prod)
+	if !ok || r.Phase != statusRunning || len(r.Events) != 2 || r.Events[0].Phase != statusApproved || r.Events[0].By != "alice@example.com" || r.Events[1].By != "provider" {
+		t.Errorf("prod holds %+v: want alice's approval, then the provider's report", r)
+	}
+	if got := f.status.running()[story.Prod+"/"+svc]; got != r.Ref || got == "" {
+		t.Errorf("prod's targets run %q, its record %q", got, r.Ref)
 	}
 }
 

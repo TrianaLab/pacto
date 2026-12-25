@@ -20,7 +20,7 @@ const P = {
   // domain and team: the picked group (FleetMap reads p.get(group)); ctx: the linked selection (kit/selection.ts)
   home: ['ctx', 'df', 'dk', 'domain', 'exc', 'fold', 'full', 'gap', 'group', 'layer', 'only', 'owner', 'q', 'table', 'team'],
   offerings: ['cat', 'draft', 'fam', 'for', 'ref', 'settings', 'svc', 'tab'],
-  ops: ['approve', 'auth', 'by', 'cl', 'draft', 'edit', 'env', 'envs', 'ep', 'fig', 'focus', 'install', 'kind', 'metric', 'name', 'nm', 'obj', 'offering', 'problems', 'q', 'range', 'ref', 'rel', 'rf', 'rq', 'run', 'scl', 'scope', 'secret', 'sig', 'sns', 'step', 'svc', 'svcs', 'to', 'verdict', 'view', 'week', 'window'],
+  ops: ['approve', 'auth', 'box', 'by', 'cl', 'draft', 'edit', 'env', 'envs', 'ep', 'fig', 'focus', 'group', 'install', 'kind', 'metric', 'name', 'nm', 'obj', 'offering', 'problems', 'q', 'range', 'ref', 'rel', 'rf', 'rq', 'run', 'scl', 'scope', 'secret', 'sig', 'sns', 'step', 'svc', 'svcs', 'to', 'verdict', 'view', 'week', 'window'],
 } as const;
 export const PARAMS: Record<string, readonly string[]> = P;
 // R8-09 (RC52, the one href builder): the area whose page keys a path's first segment reads (services/<n>/changes and

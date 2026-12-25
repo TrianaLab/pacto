@@ -34,7 +34,12 @@ func TestTabChangesLeaveRunRecords(t *testing.T) {
 	if code := call(t, h, "POST", "/api/delivery/operations", body, nil); code != 201 {
 		t.Fatalf("propose: %d", code)
 	}
-	runs := d.runs.all()
+	d.mu.Lock()
+	runs := make([]runrecord.Record, 0, len(d.runs))
+	for _, e := range d.runs {
+		runs = append(runs, e.Record)
+	}
+	d.mu.Unlock()
 	if len(runs) != 1 || runs[0].Kind != runrecord.KindOperation || runs[0].Type != "promote" || runs[0].Service != "checkout" || runs[0].Environment != "prod" {
 		t.Fatalf("the concluded change wrote %+v", runs)
 	}
@@ -63,17 +68,20 @@ func TestPublishRun(t *testing.T) {
 // TestTabRunsBeforeTheyStart (RC13): a record written before the tab's own
 // changes are recorded (the history replayed at load, a story publish among
 // it) is not kept, so a replayed publish or change is never counted twice
-// beside its seeded record; once started, every writer's record is kept.
+// beside its seeded record; once emitting, every writer's record is kept.
 func TestTabRunsBeforeTheyStart(t *testing.T) {
-	var runs tabRuns
+	d, err := newDemoDelivery(writeNow, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	at := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
-	runs.add(publishRun("payments", "2.3.0", "2.4.0", "sha256:aa", at))
-	if n := len(runs.all()); n != 0 {
+	d.keepPublish(publishRun("payments", "2.3.0", "2.4.0", "sha256:aa", at))
+	if n := len(d.runs); n != 0 {
 		t.Fatalf("a replayed publish was kept: %d records", n)
 	}
-	runs.start()
-	runs.add(publishRun("payments", "2.4.0", "2.5.0", "sha256:bb", at))
-	if got := runs.all(); len(got) != 1 || got[0].NewRevision == "" {
-		t.Fatalf("a publish after start: %+v", got)
+	d.emitting = true
+	d.keepPublish(publishRun("payments", "2.4.0", "2.5.0", "sha256:bb", at))
+	if len(d.runs) != 1 || d.runs[0].Record.NewRevision == "" {
+		t.Fatalf("a publish after start: %+v", d.runs)
 	}
 }

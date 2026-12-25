@@ -62,7 +62,7 @@ export const pages = [
       const wk = p.get('week');
       const week = wk != null && wk !== '' && Number.isInteger(+wk) ? +wk : undefined;
       if (!statsOn()) return { runs: null, metric, weekLabel: '', unknown };
-      const [runs, stats] = await Promise.all([readRuns({ window, metric, week, page: pageParam('rrp', Infinity, p), service: p.get('svc') || undefined, services: p.get('svcs') || undefined, environment: p.get('env') || undefined, environments: p.get('envs') || undefined }), week != null ? readStats(window) : null]);
+      const [runs, stats] = await Promise.all([readRuns({ window, metric, week, page: pageParam('rrp', Infinity, p), service: p.get('svc') || undefined, services: p.get('svcs') || undefined, environment: p.get('env') || undefined, environments: p.get('envs') || undefined, configuration: p.get('box') || undefined, group: p.get('group') || undefined }), week != null ? readStats(window) : null]);
       return { runs, metric, unknown, weekLabel: week != null && stats?.buckets?.[week] ? bucketLabels(stats.buckets)[week] : '' };
     },
   }),
@@ -85,6 +85,8 @@ export const pages = [
       const figsP = Promise.all([grp('team'), grp('environment'), grp('domain')]).then(([team, environment, domain]) => ({ map: domain ?? team ?? environment, by: { team: team?.groups ?? null, environment: environment?.groups ?? null, domain: domain?.groups ?? null } }));
       if (!statsOn()) return { stats: null, figs: await figsP };
       // every delivery figure counts the run records of this window and scope (round 3 W09: never an Audit log count beside them)
+      // R11-02 (RC13): the delivery tiles read the answer's delivery, counted by the server function a page's Metrics
+      // section's records read counts with (deliveryOver), over the environments the lead-time chart pools
       const [stats, teams] = await Promise.all([readStats(windowOf(p.get('window')), p.get('svc') || ''), readTeams()]);
       return { stats, teams: teams ?? [], figs: await figsP };
     },

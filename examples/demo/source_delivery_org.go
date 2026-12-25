@@ -140,18 +140,21 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 	// A Stage that stopped promoting.
 	frozen := d.stage(story.Prod, "settlement-reports")
 	frozen.Status.Frozen, frozen.Status.FrozenReason = true, "frozen by alice@example.com while the settlement batch window runs"
+	// payments-webhooks asks a person for every change in test and prod, as its waiting 1.8.0 says: a version published
+	// from the builder waits for team payments there, and its database turns Ready only where it is delivered (cold
+	// test 3 B2 C3); payments-router's Stages take everything on their own
+	// (orgAsksPerson, the rule the run records' waits follow too)
+	for _, st := range d.stages {
+		if orgAsksPerson(st.Spec.Service.Name, st.Spec.Environment) {
+			st.Status.Level = delivery.LevelAdvise
+		}
+	}
 	// A change the readiness gate holds: payments-batch's next version verified in test, and prod refuses it until its
 	// runbook claim is done. Its prod Stage still advises, and its two verified promotes earned the next step up (it asks
 	// for two, not the default ten), so the mark offers it ("held: readiness below").
 	batch := d.stage(story.Prod, "payments-batch")
-	batch.Status.Level, batch.Spec.Autonomy.ProposeAfter = delivery.LevelAdvise, 2
+	batch.Spec.Autonomy.ProposeAfter = 2
 	batch.Status.Proposal = d.proposal(batch)
-	// payments-webhooks asks a person for every change in test and prod, as its waiting 1.8.0 says: a version published
-	// from the builder waits for team payments there, and its database turns Ready only where it is delivered (cold
-	// test 3 B2 C3); payments-router's Stages take everything on their own
-	for _, env := range []string{story.Test, story.Prod} {
-		d.stage(env, "payments-webhooks").Status.Level = delivery.LevelAdvise
-	}
 	// Moving at load, one in each phase, so the first paint already shows the promoter at work.
 	for i, n := range []string{"refunds-service", "notification-router", "mobile-bff"} {
 		s, _ := orgByName(n)
@@ -310,10 +313,14 @@ func (d *demoDelivery) runsIn(service string) []string {
 }
 
 // carry is the promoter offering next to st: a promote held there for an
-// older version gives way to it; a Stage whose policy takes changes on its
-// own moves to it at once, any other holds it for a person of the service's
-// team, with the question saying why. payments-service's prod waits for a
-// person of flagshipApprovers, as the story tells. The caller holds the lock.
+// older version gives way to it. As the cluster's promoter does
+// (integrations/kubernetes autoPromote), a Stage that delivery.AutoPromoteHold
+// lets move on its own, and that does not ask a person for every change,
+// moves to it at once; any other holds it for a person of the service's team,
+// with the question naming AutoPromoteHold's reason, so the Stage's level, its
+// "why not yet" and the held question say one thing (R11-04, RC06).
+// payments-service's prod waits for a person of flagshipApprovers, as the
+// story tells. The caller holds the lock.
 func (d *demoDelivery) carry(st *delivery.StageObject, next delivery.Revision, reason string) {
 	svc, env, v := st.Spec.Service.Name, st.Metadata.Namespace, next.Bundle.Contract.Service.Version
 	for _, w := range d.ops {
@@ -328,15 +335,21 @@ func (d *demoDelivery) carry(st *delivery.StageObject, next delivery.Revision, r
 		return
 	}
 	o := d.promoteOp(st, next, reason, at)
-	if delivery.CurrentLevel(st.Spec, st.Status).Automatic() && !st.Spec.Approval.Always {
+	cand := st.Status
+	cand.Candidate = next.Digest
+	why := delivery.AutoPromoteHold(st.Spec, cand)
+	if why == "" && !st.Spec.Approval.Always {
 		d.move(st, o, next)
 		return
+	}
+	if why == "" {
+		why = "the Stage asks a person to approve every change"
 	}
 	team := next.Bundle.Contract.Service.Owner.Team
 	if s, ok := orgByName(svc); ok {
 		team = s.Team
 	}
-	q := fmt.Sprintf("%s %s is published, and in %s a person approves every change. Deliver it to %s?", svc, v, env, env)
+	q := fmt.Sprintf("%s %s is published, and in %s %s. Deliver it to %s?", svc, v, env, why, env)
 	p := delivery.Plan{Predicted: delivery.PredictHeld, Question: q, IntentDigest: o.Spec.IntentDigest,
 		Floor: delivery.Floor{Human: true, Decision: delivery.Approve, Owners: []string{team}}, Verdicts: o.Status.Verdicts}
 	o.Status.Plan, o.Status.Phase, o.Status.Question, o.Status.Times.Held = &p, delivery.PhaseHeld, q, stamp(at)

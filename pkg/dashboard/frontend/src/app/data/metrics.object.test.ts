@@ -10,7 +10,7 @@ import { join } from 'node:path';
 const api = vi.hoisted(() => ({ statsRecords: vi.fn(), stats: vi.fn(), facts: vi.fn() }));
 vi.mock('../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/api.ts')>()), api }));
 
-import { FIGS, figureOf, figuresOf, drillHref, recordsHeader, chipsOf, figureShown, figureLabel, kindOf, DEPLOY_FREQUENCY, runOutcomeWord, runAuditHref, runGateWord, type Obj, type ObjKind } from './metrics.ts';
+import { FIGS, figureOf, figuresOf, drillHref, recordsHeader, chipsOf, figureShown, figureLabel, kindOf, DEPLOY_FREQUENCY, runOutcomeWord, runAuditHref, runEnvWord, runGateWord, type Obj, type ObjKind } from './metrics.ts';
 import { resetCore } from './core.ts';
 import { pages } from '../views/ops/area.ts';
 import type { Route } from '../router.ts';
@@ -97,8 +97,14 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
     expect(runGateWord(r)).not.toMatch(/no gate verdict/);
     expect(runAuditHref(r)).toMatch(/^#\/audit\?obj=payments-api/);
   });
+  it('a run row and its drawer name the environment the run counted in (R11-02)', () => {
+    expect(runEnvWord({ kind: 'operation', type: 'promote', environment: 'production' })).toBe('production');
+    expect(runEnvWord({ kind: 'operation', type: 'promote' })).toBe('not recorded');
+    expect(runEnvWord({ kind: 'impact' })).toBe('none: a CI record (impact) runs before any environment');
+  });
   it('the section and the records page read their figures from this module only', () => {
-    for (const f of ['../kit/Metrics.svelte', '../views/ops/ViewRuns.svelte', '../views/ops/ViewMetrics.svelte']) {
+    // the Metrics page reads get-stats' delivery instead, counted by the server function the records read counts with
+    for (const f of ['../kit/Metrics.svelte', '../views/ops/ViewRuns.svelte']) {
       const s = readFileSync(join(__dirname, f), 'utf8');
       expect(s, f).toMatch(/data\/metrics\.ts'/);
       expect(s, f).not.toMatch(/data\/ax\/metrics/);
@@ -106,3 +112,14 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
     }
   });
 });
+
+// R11-02 (RC13): a data box's figures read its own box's backups, and its drill and chips name the box
+describe('a data box counts its own backups', () => {
+  it('sends the box with the read, the drill and the chips', () => {
+    const o = { service: 'orders', kind: 'data' as const, box: 'reports' };
+    expect(drillHref('backups', o)).toContain('box=reports');
+    expect(chipsOf(o, '90')).toEqual(['last 90 days', 'orders', 'data box reports']);
+    expect(chipsOf({ service: 'orders' }, '30')).toEqual(['last 30 days', 'orders', 'every environment']);
+  });
+});
+

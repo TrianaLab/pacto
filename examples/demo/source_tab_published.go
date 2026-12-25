@@ -81,12 +81,13 @@ type tabPublished struct {
 func newTab(folder *demoFolder, world *storyWorld, d *demoDelivery, report func(error)) *tabPublished {
 	folder.staged = d.hasStages
 	d.invalid = func(ref string) []delivery.FindingView { return invalidAt(folder.cur.Load(), ref) }
+	d.onApproved = folder.approved                   // a person's approval advances the version's status record there
 	d.onDelivered = func(env, service, ref string) { // the workloads run what the promoter moved the Stage to
 		if err := folder.delivered(env, service, ref); err != nil {
 			report(err)
 		}
 	}
-	return &tabPublished{onMap: d.applyMap, onRevision: folder.publish, taken: d.versionsOf, runs: d.runsIn, onRelease: d.release, onWrote: world.wroteBlock, onDraft: world.wroteDraft,
+	return &tabPublished{onMap: d.applyMap, onRevision: publishedTo(folder, d), taken: d.versionsOf, runs: d.runsIn, onRelease: d.release, onWrote: world.wroteBlock, onDraft: world.wroteDraft,
 		onPublished: func(rev fleet.RawRevision, who string) {
 			if err := world.personPublished(who, rev); err != nil {
 				report(err)
@@ -106,6 +107,19 @@ func newTab(folder *demoFolder, world *storyWorld, d *demoDelivery, report func(
 			}
 			return nil // the writer records it (onWrote), on the revision it excepts
 		}}
+}
+
+// publishedTo is the tab's onRevision: rev folds into folder's fleet and
+// writes its publish record (emitPublish), a preview's extend and discard
+// too, so each publish is a run record Metrics count.
+func publishedTo(folder *demoFolder, d *demoDelivery) func(fleet.RawRevision) error {
+	return func(r fleet.RawRevision) error {
+		if err := folder.publish(r); err != nil {
+			return err
+		}
+		d.emitPublish(r)
+		return nil
+	}
 }
 
 // fold folds rev, a revision who published, into the fleet the tab reads,

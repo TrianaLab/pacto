@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
 )
 
 // previewService is the service the demo preview changes.
@@ -24,12 +25,13 @@ const previewService = "loyalty-service"
 // writer and the adapter main_wasm.go wires, signed in as alice; adapter
 // runs the adapter's turn at once. An extend's turn runs as it publishes,
 // as main_wasm.go runs it (previewKept).
-func previewDemo(t *testing.T) (h http.Handler, adapter func(), f *demoFolder) {
+func previewDemo(t *testing.T) (h http.Handler, adapter func(), f *demoFolder, d *demoDelivery) {
 	t.Helper()
 	w := testStoryWorld(t)
-	f = w.fold
+	f, d = w.fold, w.delivery
+	d.emitting = true
 	var pending []fleet.RawRevision
-	tab := &tabPublished{taken: w.delivery.versionsOf, onRevision: f.publish, onPreview: func(r fleet.RawRevision) {
+	tab := &tabPublished{taken: w.delivery.versionsOf, onRevision: publishedTo(f, d), onPreview: func(r fleet.RawRevision) {
 		if !previewKept(f.ready, r) {
 			pending = append(pending, r)
 			return
@@ -53,7 +55,7 @@ func previewDemo(t *testing.T) (h http.Handler, adapter func(), f *demoFolder) {
 		if err := f.fold(); err != nil {
 			t.Fatal(err)
 		}
-	}, f
+	}, f, d
 }
 
 // previewState is GET /api/block/preview/state of env through h: its
@@ -75,7 +77,7 @@ func previewState(t *testing.T, h http.Handler, env string) (int, fleet.PreviewS
 // the version that answers; an extend keeps every box ready and the
 // countdown longer; a discard leaves nothing declaring the environment.
 func TestDemoPreview(t *testing.T) {
-	h, adapter, f := previewDemo(t)
+	h, adapter, f, d := previewDemo(t)
 	add := map[string]any{"add_configuration_refs": []any{
 		map[string]any{"name": "web", "ref": routeRef(t, f.cur.Load()), "configuration": "provisioning", "required": true,
 			"values": map[string]any{"host": "loyalty.apps.example.io", "visibility": "internal"}},
@@ -114,6 +116,16 @@ func TestDemoPreview(t *testing.T) {
 	adapter()
 	if code, _ := previewState(t, h, pv.Environment); len(out.Steps) != 1 || code != http.StatusNotFound {
 		t.Fatalf("discard %+v, then %d", out, code)
+	}
+	// the preview, its extend and its discard each wrote a publish record (R11-02, RC13)
+	var published []string
+	for _, e := range d.runs {
+		if r := e.Record; r.Kind == runrecord.KindPublish && r.Service == previewService && r.Outcome == runrecord.OutcomePublished {
+			published = append(published, r.NewRevision)
+		}
+	}
+	if len(published) != 3 || !strings.Contains(published[1], "-preview."+pv.ID+".1") {
+		t.Errorf("publish records %v, want the preview, its extend and its discard", published)
 	}
 }
 
@@ -171,7 +183,7 @@ func TestDemoPreviewRefusals(t *testing.T) {
 	if _, err := p.planPreview(context.Background(), block.Change{Kind: block.KindService, Name: "x", Preview: "ab", Start: &block.Start{Revision: &pinned}}); err == nil {
 		t.Fatal("a discard of nothing")
 	}
-	h, _, _ := previewDemo(t)
+	h, _, _, _ := previewDemo(t)
 	if code, _ := previewState(t, h, "preview-none"); code != http.StatusNotFound {
 		t.Fatalf("%d", code)
 	}
@@ -195,7 +207,7 @@ func routeRef(t *testing.T, q *fleet.Query) string {
 // "points" data store, and the current revision is no preview's
 // (cold test 1 C7).
 func TestDemoPreviewStaysOffTheServicePage(t *testing.T) {
-	h, adapter, f := previewDemo(t)
+	h, adapter, f, _ := previewDemo(t)
 	add := map[string]any{"add_configuration_refs": []any{map[string]any{"name": "points", "ref": "oci://ghcr.io/trianalab/pacto/postgresql:16.1.0@" + demoDigest(f.src, "postgresql", "16.1.0"),
 		"required": true, "configuration": "provisioning", "values": map[string]any{"size": "small", "storageGi": 20}}}}
 	change := dashboard.BlockChangeInput{Kind: "service", Name: previewService, Edit: add}
@@ -228,7 +240,7 @@ func TestDemoPreviewStaysOffTheServicePage(t *testing.T) {
 // starts the tab's clock at the epoch again, so a wait measured against the
 // write's time grew with every reload and the preview stayed starting.
 func TestDemoPreviewWaitReadsNoClock(t *testing.T) {
-	h, _, f := previewDemo(t)
+	h, _, f, _ := previewDemo(t)
 	change := offeringChange(t, f.cur.Load(), "payments-webhooks", "cache")
 	var plan struct {
 		IntentDigest string `json:"intentDigest"`

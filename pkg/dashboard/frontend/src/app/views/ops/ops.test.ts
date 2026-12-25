@@ -79,7 +79,7 @@ describe('Metrics', () => {
   });
 
   it('lays every chart out in the grid with no More details fold, and says the slowest 10% only when it differs from the typical', () => {
-    const lt = (p50: number, p90: number) => ({ asOf: '2026-11-30T10:00:00Z', buckets: [bucket(7)], services: [], completeness: 'complete', leadTimeGroups: [{ key: 'chain-end', leadTime: { p50Seconds: p50, p90Seconds: p90 }, buckets: [{ p50Seconds: p50 }] }] });
+    const lt = (p50: number, p90: number) => ({ asOf: '2026-11-30T10:00:00Z', buckets: [bucket(7)], services: [], completeness: 'complete', delivery: { environments: ['prod'], promotions: 1, changeFailures: 0, leadTime: { p50Seconds: p50, p90Seconds: p90, joined: 1, unjoined: 0 } }, leadTimeGroups: [{ key: 'chain-end', leadTime: { p50Seconds: p50, p90Seconds: p90 }, buckets: [{ p50Seconds: p50 }] }] });
     const ans = () => [...document.querySelectorAll('figure')].find((f) => f.querySelector('.fq')?.textContent === 'How long does a change take to reach prod?')?.querySelector('.fa')?.textContent;
     app = mount(ViewMetrics, { target: document.body, props: { stats: lt(3600, 3600) as never, route: at('#/metrics') } });
     flushSync();
@@ -413,21 +413,19 @@ it('W04: connectRules names each missing required field', () => {
 // records; no promotion reads No data for all of them, never 0 beside "2 of 115" or "No data" beside a chart
 describe('W09 one set per delivery figure', () => {
   const T = (of: number, bad: number) => ({ environments: [{ environment: 'prod', leadTime: {}, failed: { count: bad, of }, rolledBack: { count: 0, of }, changeFailures: { count: bad, of } }] });
-  it('draws the tiles and the time-to-prod chart from that set, and drills into exactly it', async () => {
+  // the server's answer (get-stats delivery): the view draws it, it computes nothing
+  const dl = (of: number, bad: number) => ({ environments: ['prod'], promotions: of, changeFailures: bad, ...(of ? { ratePercent: Math.round((100 * bad) / of) } : {}), leadTime: { ...(of ? { p50Seconds: 13320 } : {}), joined: of, unjoined: 0 } });
+  it('draws the tiles and the time-to-prod chart from that set, and drills into exactly it', () => {
     let app2: ReturnType<typeof mount> | undefined;
-    // the month's figures are the served metrics (pkg/facts over the calendar month to date)
-    const m = (total: number) => ({ total, known: true, rows: [], unit: 'promotion' });
-    serveFacts({ 'metric.promotions': m(115), 'metric.changeFailures': m(2), 'metric.leadTime': { ...m(0), value: undefined } });
-    const st = (of: number, bad: number) => ({ asOf: '2026-11-30T10:00:00Z', buckets: [], services: [], completeness: 'complete', totals: { changes: 0, breakingCaught: { distinct: 0, runs: 0 }, consumersProtected: { count: 0, unknown: 0 }, gates: { clear: 0, blocked: 0, unverified: 0 }, environments: T(of, bad).environments }, leadTimeGroups: [{ key: 'chain-end', leadTime: { p50Seconds: 13320, p90Seconds: 13320 }, buckets: [{ p50Seconds: 13320 }] }] });
+    const st = (of: number, bad: number) => ({ asOf: '2026-11-30T10:00:00Z', buckets: [], services: [], completeness: 'complete', totals: { changes: 0, breakingCaught: { distinct: 0, runs: 0 }, consumersProtected: { count: 0, unknown: 0 }, gates: { clear: 0, blocked: 0, unverified: 0 }, environments: T(of, bad).environments }, delivery: dl(of, bad), leadTimeGroups: [{ key: 'chain-end', leadTime: { p50Seconds: 13320, p90Seconds: 13320 }, buckets: [{ p50Seconds: 13320 }] }] });
     app2 = mount(ViewMetrics, { target: document.body, props: { stats: st(115, 2) as never, route: at('#/metrics?window=month&svc=pay') } });
-    await settle();
+    flushSync();
     expect(document.querySelector('[data-promoted]')!.textContent).toBe('115');
-    expect(document.querySelector('#m-cfr a')!.getAttribute('href')).toBe('#/metrics/runs?window=month&metric=changeFailures&svc=pay');
-    expect(document.querySelector('#m-prom a')!.getAttribute('href')).toBe('#/metrics/runs?window=month&metric=promotions&svc=pay');
+    expect(document.querySelector('#m-cfr a')!.getAttribute('href')).toBe('#/metrics/runs?window=month&metric=changeFailures&group=chain-end&svc=pay');
+    expect(document.querySelector('#m-prom a')!.getAttribute('href')).toBe('#/metrics/runs?window=month&metric=promotions&group=chain-end&svc=pay');
     unmount(app2); document.body.innerHTML = '';
-    serveFacts({ 'metric.promotions': m(0), 'metric.changeFailures': m(0), 'metric.leadTime': m(0) });
     app2 = mount(ViewMetrics, { target: document.body, props: { stats: st(0, 0) as never, route: at('#/metrics?window=month') } });
-    await settle();
+    flushSync();
     expect(document.querySelector('#m-ttp .v')!.textContent).toBe('No data in this window');
     expect(document.querySelector('#m-cfr .v')!.textContent).toBe('No data in this window');
     expect(document.querySelector('svg#ttp, [data-lc="ttp"]'), 'no chart beside No data').toBeNull();

@@ -40,8 +40,11 @@ export const metricSaid = (m: NonNullable<Metric>, n: number | null | undefined,
 // figure only through here, so the tile, its label and the records it opens are one count of one set: the object's own run
 // records for the chosen window, with a known zero said as 0 and a figure Pacto could not read said Unknown. ──
 export type ObjKind = 'service' | 'env' | 'group' | 'data';
-export type Obj = { service?: string; env?: string; services?: string[] | null; team?: string; domain?: string; cluster?: string; kind?: '' | 'data' };
-export type Figure = { metric: NonNullable<Metric>; n: number | null; label: string; href: string };
+// box: a data store's configuration (its data box), whose own backup runs its figures count (R11-02)
+// scope: the Showing scope the Metrics page reads (a page's own section reads its object, whoever's team it is)
+export type Obj = { service?: string; env?: string; services?: string[] | null; team?: string; domain?: string; cluster?: string; kind?: '' | 'data'; box?: string; scope?: { scope?: 'me' | 'teams' | 'fleet'; teams?: string } };
+// envs: the environments the server resolved the figure over (its chain end), the ones its chip names
+export type Figure = { metric: NonNullable<Metric>; n: number | null; label: string; href: string; envs: string[] };
 
 // the figures that fit each object kind: a data store's are its backups and its service's changes (no gate or delivery
 // figure; R7-03: it read "0 changes checked" with no backup figure), a
@@ -62,16 +65,23 @@ export const windowSaid = (w: string) => (w === 'month' ? 'this month' : `last $
 export const DEPLOY_FREQUENCY = 'deploy frequency';
 export const figureLabel = (m: NonNullable<Metric>, n: number | null) => (n == null ? metricLabel(m, true) : metricSaid(m, n, true)) + (m === 'promotions' ? ` (${DEPLOY_FREQUENCY})` : '');
 
+// R11-02 (RC13): the delivery figures of an object with no one environment read the chain end, the one environment set
+// the server resolves for get-stats' lead-time chart too (group=chain-end), so a page's section, the Metrics page and
+// their drills count one set of promotions with one denominator, and say which environments
+export const DELIVERY: readonly NonNullable<Metric>[] = ['promotions', 'leadTime', 'changeFailures'];
 // the object's own filters as the records read takes them; a data store's figures are its service's, in every environment
-const filters = (o: Obj) => ({ service: o.service || undefined, services: o.services?.length ? o.services.join(',') : undefined, environment: o.kind === 'data' ? undefined : o.env || undefined });
+const filters = (o: Obj, m?: NonNullable<Metric>) => ({ service: o.service || undefined, services: o.services?.length ? o.services.join(',') : undefined, environment: o.kind === 'data' ? undefined : o.env || undefined, configuration: o.kind === 'data' && o.box ? o.box : undefined, group: m && DELIVERY.includes(m) && !o.env && o.kind !== 'data' ? 'chain-end' : undefined });
 
 // drillHref: the run records one figure opens, with the same window and object, so the drill's total is the figure
 export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
-  const f = filters(o);
-  const q = new URLSearchParams({ metric: m, window: w, show: 'all' });
+  const f = filters(o, m);
+  // a team's figure keeps its team as the drill's Showing, so the records are the scope read the figure counted
+  const q = new URLSearchParams({ metric: m, window: w, show: o.scope?.teams || 'all' });
   if (f.service) q.set('svc', f.service);
   if (f.services) q.set('svcs', f.services);
   if (f.environment) q.set('env', f.environment);
+  if (f.configuration) q.set('box', f.configuration);
+  if (f.group) q.set('group', f.group);
   return `#/metrics/runs?${q}`;
 }
 
@@ -82,7 +92,18 @@ export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
 // never 0.
 // factSeconds: a served duration fact's figure (its value, in hours) in seconds; null when it has none
 export const factSeconds = (f: { known: boolean; value?: number | null } | null | undefined): number | null => (f?.known && f.value != null ? Math.round(f.value * 3600) : null);
+type Answer = Awaited<ReturnType<typeof api.statsRecords>>;
+// answerOf: the records read behind a figure (null when it fails), the drill's own read
+const answerOf = (m: NonNullable<Metric>, o: Obj, w = '90'): Promise<Answer | null> => {
+  const window = WINDOW_OF[w] ?? '90d';
+  const f = { ...filters(o, m), ...(o.scope ?? {}) };
+  return cached(`axfig:${m}:${window}:${JSON.stringify(f)}`, () => api.statsRecords({ window, metric: m, ...f, limit: 1 })).catch(() => null);
+};
+const valueOf = (m: NonNullable<Metric>, r: Answer | null): number | null => (!r ? null : METRIC[m].duration ? r.leadTime?.p50Seconds ?? null : r.total ?? 0);
 export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promise<number | null> {
+  // (R11-02) a data box's figures count its own box's runs, a scope only the records read takes (configuration): that read
+  // answers them, the one its drill makes
+  if (o.box) return valueOf(m, await answerOf(m, o, w));
   const window = WINDOW_OF[w] ?? '90d';
   const key = metricFact(m);
   if (!key) return null;
@@ -96,17 +117,20 @@ export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promis
   return METRIC[m].duration ? factSeconds(x) : x.total;
 }
 
-// figuresOf: every figure that fits the object, each with its label and the drill it opens
+// figuresOf: every figure that fits the object, each with its label, the drill it opens and the environments it counts
 export const figuresOf = (o: Obj, w = '90'): Promise<Figure[]> =>
-  Promise.all(FIGS[kindOf(o)].map(async (metric) => { const n = await figureOf(metric, o, w); return { metric, n, label: figureLabel(metric, n), href: drillHref(metric, o, w) }; }));
+  Promise.all(FIGS[kindOf(o)].map(async (metric) => { const n = await figureOf(metric, o, w), envs = o.box ? (await answerOf(metric, o, w))?.environments ?? [] : []; return { metric, n, label: figureLabel(metric, n), href: drillHref(metric, o, w), envs }; }));
 
 // the chips a figure and its records carry: the window and the object, so a figure never reads as the fleet's
-export function chipsOf(o: Obj, w = '90', label = ''): string[] {
+// R11-02 (RC13): the environment is always named, so a page's strip (every environment) and Metrics' tiles (the chain-end
+// environments they name) never read as two counts of one thing; envs: the environments a drill keeps, when it keeps some
+export function chipsOf(o: Obj, w = '90', label = '', envs: readonly string[] = []): string[] {
   const c = [windowSaid(w)];
   if (o.service) c.push(o.service);
   else if (label) c.push(label);
   else if (o.services?.length) c.push(plural(o.services.length, 'service'));
-  if (o.env && o.kind !== 'data') c.push(o.env);
+  if (o.box) c.push(`data box ${o.box}`);
+  if (o.kind !== 'data') c.push(o.env || (envs.length ? envs.join(' and ') : 'every environment'));
   return c;
 }
 
@@ -120,12 +144,6 @@ export function recordsHeader(m: NonNullable<Metric>, total: number, chips: stri
   return `${lead?.p50Seconds == null ? 'Unknown' : hoursText(lead.p50Seconds)} ${metricLabel(m, true)} over ${plural(n, 'promotion')}, ${chips.join(', ')}`;
 }
 
-// leadGroupEnvs (R9-02, RC13, fact metric.leadTime): the environments a lead-time group pools (the chain end, or every
-// environment when none is one), the very set its drill reads (?envs=), so the tile and the records it opens are one figure
-export function leadGroupEnvs(envs: readonly { environment: string; chainEnd?: boolean }[] | null | undefined, key: string): string[] {
-  const all = envs ?? [];
-  return (key === 'chain-end' ? all.filter((e) => e.chainEnd) : all).map((e) => e.environment);
-}
 // hours as every lead time rounds them: one decimal under 10
 export { hoursOf };
 export const figureShown = (m: NonNullable<Metric>, n: number | null) => (n == null ? 'Unknown' : METRIC[m].duration ? hoursText(n) : fmt(n));
@@ -134,7 +152,10 @@ export const figureShown = (m: NonNullable<Metric>, n: number | null) => (n == n
 // among them), so a promote that passed Approval says so; a rollback or a restart runs no gate, said as such; a promote
 // with none recorded says that, never "a promote is not gated". A rollback that succeeded counts as a change failure only
 // when it undid no failed promote (the server's one count), and the row says why; each row opens its own Audit record.
-type Run = { type?: string; kind?: string; outcome?: string; service?: string; recordedAt?: string; id?: string; newRevision?: string; gates?: { gate: string; result: string }[] | null; heldFor?: string };
+type Run = { type?: string; kind?: string; outcome?: string; service?: string; environment?: string; recordedAt?: string; id?: string; newRevision?: string; gates?: { gate: string; result: string }[] | null; heldFor?: string };
+// runEnvWord (R11-02, RC13): the environment a run ran in, so a row and its drawer say where the figure's run counted: an
+// operation names its environment (or says it recorded none); a CI check (diff, impact, publish) runs before any
+export const runEnvWord = (r: Run) => r.environment || (r.kind === 'operation' ? 'not recorded' : `none: a CI record${r.kind ? ` (${r.kind})` : ''} runs before any environment`);
 export function runGateWord(r: Run): string {
   const g = r.gates ?? [];
   if (g.length) {
@@ -163,10 +184,7 @@ export function runAuditHref(r: Run) {
   return `#/audit?${q}`;
 }
 
-// ── The delivered figures (round 1 U14, round 3 W09; moved here from views/ops/ops.ts in round 11, R10-02) ──
-// The change failure rate over a window (unified audit round 1, U14, RC13): promotions that failed or were rolled back, of
-// the promotions in the window, summed over every environment; rate null when the window holds no promotion, so the
-// figure reads "no data in this window", never 0% or a figure from outside it.
+// ── The delivered figures (round 1 U14, round 3 W09, R11-02): the server counts them (get-stats delivery, the records read) ──
 // rateSaid: a rate in words; a non-zero rate never reads 0% (4 of 8,878 is "under 1%"), no promotion reads null
 export const rateSaid = (c: { rate: number | null; bad: number }): string | null => (c.rate == null ? null : c.bad && c.rate === 0 ? 'under 1%' : `${c.rate}%`);
 // bucketUnit: the unit one chart bucket covers, the axis's own ("per day" under daily buckets, never "per week")
