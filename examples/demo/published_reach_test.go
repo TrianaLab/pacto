@@ -412,21 +412,26 @@ func TestDemoPublishWaitsForAPersonWhereAsked(t *testing.T) {
 	if got := runs(t, d, story.Prod, svc); got != v {
 		t.Errorf("prod runs %s after the approval, want %s", got, v)
 	}
-	// R11-04 (RC06): one status record per version and environment, advanced by the publish, alice's approval and the
-	// provider's report, and the service page's targets read what runs from it
-	f := w.fold
-	if r, ok := f.status.of(svc, v, ""); !ok || r.Phase != statusPublished {
-		t.Errorf("the publish record of %s is %+v", v, r)
+	// R11-04 (RC06): the tab keeps no status of its own; the served status.perEnv (pkg/facts, the one function the
+	// dashboard, pacto fleet facts and pacto_fleet_facts read) derives each environment's record from the registry,
+	// the Stages the promoter moved and the targets the provider's reports moved
+	read := demoHandler(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return w.fold.cur.Load(), nil },
+		Delivery: func(*http.Request) (dashboard.DeliveryAPI, error) { return d, nil }})
+	get := func(path string, out any) { t.Helper(); getJSON(t, read, path, out) }
+	st := served(t, get, "status.perEnv", url.Values{"object": {svc + "@" + v}})
+	want := map[string]bool{}
+	for _, env := range []string{story.Test, story.Prod} {
+		want[env+": published=OK approved=OK delivered=OK observed=OK"] = true
 	}
-	if r, ok := f.status.of(svc, v, story.Test); !ok || r.Phase != statusRunning || slices.ContainsFunc(r.Events, func(e statusEvent) bool { return e.Phase == statusApproved }) {
-		t.Errorf("test, which takes it on its own, holds %+v: want running with no approval", r)
+	for _, r := range st.Rows {
+		k, _, _ := strings.Cut(r, " conformant=")
+		delete(want, k)
 	}
-	r, ok := f.status.of(svc, v, story.Prod)
-	if !ok || r.Phase != statusRunning || len(r.Events) != 2 || r.Events[0].Phase != statusApproved || r.Events[0].By != "alice@example.com" || r.Events[1].By != "provider" {
-		t.Errorf("prod holds %+v: want alice's approval, then the provider's report", r)
+	if !st.Known || len(want) > 0 {
+		t.Errorf("status.perEnv of %s@%s is %+v, missing %v", svc, v, st, want)
 	}
-	if got := f.status.running()[story.Prod+"/"+svc]; got != r.Ref || got == "" {
-		t.Errorf("prod's targets run %q, its record %q", got, r.Ref)
+	if got := w.fold.running()[story.Prod+"/"+svc]; w.fold.byRef[got] == nil || w.fold.byRef[got].Contract.Service.Version != v {
+		t.Errorf("the provider reports prod's targets run %q, want %s", got, v)
 	}
 }
 

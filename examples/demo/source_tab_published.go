@@ -81,7 +81,6 @@ type tabPublished struct {
 func newTab(folder *demoFolder, world *storyWorld, d *demoDelivery, report func(error)) *tabPublished {
 	folder.staged = d.hasStages
 	d.invalid = func(ref string) []delivery.FindingView { return invalidAt(folder.cur.Load(), ref) }
-	d.onApproved = folder.approved                   // a person's approval advances the version's status record there
 	d.onDelivered = func(env, service, ref string) { // the workloads run what the promoter moved the Stage to
 		if err := folder.delivered(env, service, ref); err != nil {
 			report(err)

@@ -680,10 +680,12 @@ type demoFolder struct {
 	// ready is what the provider reported since the tab loaded: the
 	// resources a person's request created (provisioned)
 	ready []fleet.RawProvisioning
-	// status is the one status record per service, version and environment
-	// (status_record.go): publish, approval and the provider's report advance
-	// it, and what the targets run is read from it (delivered)
-	status statusBook
+	// reports are the provider's reports since the tab loaded, oldest first:
+	// each says an environment's workloads of a service now run a revision
+	// (delivered). The tab keeps no status of its own: pkg/facts
+	// status.perEnv derives published, approved, delivered and observed from
+	// the registry, the Stages and the targets these reports move.
+	reports []providerReport
 	// asked are the requests a person published, by service (ask); staged
 	// says a service ships through Stages, so its requests turn Ready as the
 	// promoter delivers them (readyIn); nil stages nothing
@@ -697,7 +699,7 @@ type demoFolder struct {
 }
 
 func (f *demoFolder) fold() error {
-	s, refs, err := buildDemoFleetWith(f.src, f.partners, f.ready, f.status.running(), f.excepted, append(slices.Clone(f.story), f.claims...)...)
+	s, refs, err := buildDemoFleetWith(f.src, f.partners, f.ready, f.running(), f.excepted, append(slices.Clone(f.story), f.claims...)...)
 	if err != nil {
 		return err
 	}
@@ -713,29 +715,25 @@ func (f *demoFolder) claimed(claims []fleet.RawRevision) error {
 	return f.fold()
 }
 
-// delivered refolds with the Stage of service in env running the revision
-// ref names, which the promoter just moved it to.
+// providerReport is one provider event: env's workloads of service run ref.
+type providerReport struct{ Env, Service, Ref string }
+
+// delivered refolds with the provider's report that the Stage of service in
+// env runs the revision ref names, which the promoter just moved it to.
 func (f *demoFolder) delivered(env, service, ref string) error {
-	at := time.Now().UTC()
-	f.status.advance(statusKey{service, f.versionAt(ref), env}, statusEvent{Phase: statusRunning, By: "provider", Ref: ref, At: at})
-	f.readyIn(env, service, ref, at)
+	f.reports = append(f.reports, providerReport{env, service, ref})
+	f.readyIn(env, service, ref, time.Now().UTC())
 	return f.fold()
 }
 
-// approved is a person's approval of service's version into env: its status
-// record advances, and what runs there does not move until the provider
-// reports it (delivered).
-func (f *demoFolder) approved(env, service, version, by string) {
-	f.status.advance(statusKey{service, version, env}, statusEvent{Phase: statusApproved, By: by, At: time.Now().UTC()})
-}
-
-// versionAt is the version the contract ref names, as the fleet read it; ""
-// when the fleet holds no such ref.
-func (f *demoFolder) versionAt(ref string) string {
-	if b := f.byRef[ref]; b != nil && b.Contract != nil {
-		return b.Contract.Service.Version
+// running is what each environment's workloads run, by
+// "<environment>/<service>": as a target reports, the newest report wins.
+func (f *demoFolder) running() map[string]string {
+	out := map[string]string{}
+	for _, r := range f.reports {
+		out[r.Env+"/"+r.Service] = r.Ref
 	}
-	return ""
+	return out
 }
 
 // retire drops the revision of service at version the tab published (a
@@ -744,24 +742,26 @@ func (f *demoFolder) versionAt(ref string) string {
 // what it published.
 func (f *demoFolder) retire(service, version string) bool {
 	n := len(f.story)
+	gone := map[string]bool{}
 	f.story = slices.DeleteFunc(f.story, func(r fleet.RawRevision) bool {
 		c := r.Bundle.Contract
-		return c.Service.Name == service && c.Service.Version == version
+		if c.Service.Name != service || c.Service.Version != version {
+			return false
+		}
+		gone[r.ResolvedRef] = true
+		return true
 	})
 	if len(f.story) == n {
 		return false
 	}
-	f.status.drop(service, version) // a retired revision's records go with it, so no target still runs it
+	// a retired revision runs nowhere: the provider's reports of it go with it
+	f.reports = slices.DeleteFunc(f.reports, func(r providerReport) bool { return gone[r.Ref] })
 	return true
 }
 
 // publish refolds with one more published revision.
 func (f *demoFolder) publish(r fleet.RawRevision) error {
 	f.story = append(f.story, r)
-	if r.Bundle != nil && r.Bundle.Contract != nil {
-		c := r.Bundle.Contract.Service
-		f.status.advance(statusKey{Service: c.Name, Version: c.Version}, statusEvent{Phase: statusPublished, Ref: r.Digest, At: time.Now().UTC()})
-	}
 	return f.fold()
 }
 
