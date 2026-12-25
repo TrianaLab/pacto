@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 
@@ -63,11 +62,10 @@ func fleetFactsHandler(q *fleet.Query, records func(context.Context, *fleet.Quer
 			in.Records = r
 		}
 		out, err := facts.Many(in, keys, facts.Scope{Team: a.Team, Domain: a.Domain, Env: a.Env, Cluster: a.Cluster, Object: a.Object, Window: a.Window, Service: a.Service}, a.Rows)
-		if fe := new(facts.Error); errors.As(err, &fe) {
-			return nil, nil, refusal.New(refusal.ArgumentInvalid, "keys", fe.Msg)
-		}
+		// every error facts.Many answers is the request's (a *facts.Error: an unknown key, a scope the key does not take or a
+		// filter the fleet refuses), so it is a refused argument
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "keys", err.Error())
 		}
 		r, err := jsonResult(facts.Answer{Facts: out})
 		return r, nil, err

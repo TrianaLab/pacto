@@ -375,15 +375,28 @@ func jsonStrings(v any) []string {
 }
 
 func TestMCPDeliveryReadsScopeFollowsNamespaceFlag(t *testing.T) {
+	// every page: an answer over the byte cap names the call that reads the rest
 	namespaces := func(flags map[string]string) []string {
-		text, _ := callText(t, mcpReadServer(t, readDeps(nil), flags), "pacto_delivery_environments", map[string]any{})
-		var b struct {
-			Environments []struct{ Namespace string } `json:"environments"`
-		}
-		expect(t, json.Unmarshal([]byte(text), &b) == nil, "environments: %s", text)
+		srv := mcpReadServer(t, readDeps(nil), flags)
 		var out []string
-		for _, e := range b.Environments {
-			out = append(out, e.Namespace)
+		for args := map[string]any{}; args != nil; {
+			text, _ := callText(t, srv, "pacto_delivery_environments", args)
+			var b struct {
+				Environments []struct{ Namespace string } `json:"environments"`
+				Capped       *struct {
+					Rest struct {
+						Arguments map[string]any `json:"arguments"`
+					} `json:"rest"`
+				} `json:"capped"`
+			}
+			expect(t, json.Unmarshal([]byte(text), &b) == nil, "environments: %s", text)
+			for _, e := range b.Environments {
+				out = append(out, e.Namespace)
+			}
+			args = nil
+			if b.Capped != nil {
+				args = b.Capped.Rest.Arguments
+			}
 		}
 		slices.Sort(out)
 		return out

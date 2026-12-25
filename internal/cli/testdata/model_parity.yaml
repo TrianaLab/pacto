@@ -680,7 +680,7 @@ crud:
       # Approve signs the person's approval of a pending member (a new one, or a joined one whose key rotated) through the
       # API, the CLI command beside it; a joined member's Re-approve is disabled with when it asks again
       dashboard: {route: "#/clusters/<name>", file: views/ops/MemberActs.svelte, marker: "data-clact=\"approve\""}
-      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ADD-CLUSTER] edge: Re-approve on a joined member is disabled and says when it asks again"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ADD-CLUSTER] edge: a joined member offers no Re-approve and says when it asks again"
     delete:
       api: block-plan
       mcp: pacto_block_plan
@@ -1052,7 +1052,7 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/path", file: views/arrives/MapReview.svelte, marker: "Retires ${plural(x.stages, 'Stage')}"}
+      dashboard: {route: "#/build/path", file: data/builder/mapReview.ts, marker: "Retires ${plural(x.stages, 'Stage')}"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: deleting an environment names the Stages it retires"
 
   notification-route:

@@ -95,3 +95,38 @@ func TestMCPRecordsReader(t *testing.T) {
 		t.Errorf("records = %d %v", len(set.Entries), err)
 	}
 }
+
+// TestFactsRecordReaders: the CLI reads the repository --registry (else
+// $PACTO_STATS_REGISTRY) names and none without one; /mcp's reader answers
+// the caller's records, and a failed read says the repository is unread.
+func TestFactsRecordReaders(t *testing.T) {
+	q := fleet.NewQuery(&fleet.FleetSnapshot{})
+	svc := app.NewService(nil, nil)
+	read := registryRecords(svc)
+	cmd := &cobra.Command{}
+	cmd.Flags().String("registry", "", "")
+	cmd.SetContext(t.Context())
+	t.Setenv("PACTO_STATS_REGISTRY", "")
+	if r, err := read(cmd, q); r != nil || err != nil {
+		t.Errorf("no registry read %v %v", r, err)
+	}
+	_ = cmd.Flags().Set("registry", "localhost:1/nothing/here")
+	if _, err := read(cmd, q); err == nil {
+		t.Error("an unreadable registry answered")
+	}
+	_ = cmd.Flags().Set("registry", statsRegistryOf(t, true, paymentsRun()))
+	if r, err := read(cmd, q); r == nil || err != nil {
+		t.Errorf("a readable registry: %v %v", r, err)
+	}
+	if factsRecords(nil) != nil {
+		t.Error("no reader made a records reader")
+	}
+	failing := factsRecords(func(context.Context, []string) (stats.RecordSet, error) { return stats.RecordSet{}, errors.New("down") })
+	if _, err := failing(t.Context(), q); !errors.Is(err, errRunRecordsRead) {
+		t.Errorf("a failed read: %v", err)
+	}
+	ok := factsRecords(func(context.Context, []string) (stats.RecordSet, error) { return stats.RecordSet{}, nil })
+	if r, err := ok(t.Context(), q); r == nil || err != nil {
+		t.Errorf("a read: %v %v", r, err)
+	}
+}

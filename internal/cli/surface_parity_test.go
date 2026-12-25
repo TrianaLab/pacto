@@ -581,6 +581,8 @@ func statsRows() []surfaceRow {
 			{"", "", "GET /api/stats/records?teams", whyReaderScope},
 			{"", "", "GET /api/stats/records?services", "covered by pacto_stats: service reads one service's records, and services narrows the records to a group of services, as the Metrics strip of a team, domain or cluster reads its own"},
 			{"", "", "GET /api/stats/records?environments", "covered by pacto_stats: environment reads one environment's records, and environments narrows them to a lead-time group's environments, as the Metrics lead-time drill counts the very promotions its figure pools"},
+			{"", "", "GET /api/stats/records?group", "covered by pacto_stats: environment reads one environment's records, and group resolves a lead-time group's environments on the server, so the Metrics tiles, their drills and a page's Metrics section count over one environment set"},
+			{"", "", "GET /api/stats/records?configuration", "covered by pacto_stats: service reads one service's records, and configuration narrows the backups to one data box's own runs, as its data box page counts them"},
 			{"stats --kind", "pacto_stats.kinds", "", whyStatsPage + "; the CLI repeats --kind, MCP takes comma-separated kinds"},
 			{"stats --registry", "pacto_stats.registry", "", whyStatsPage + "; pacto_stats honours it over stdio only"},
 		},

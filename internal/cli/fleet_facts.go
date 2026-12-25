@@ -18,18 +18,7 @@ import (
 // scope, from the one function per key (pkg/facts) that GET /api/facts and
 // pacto_fleet_facts answer too.
 func newFleetFactsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
-	records := func(cmd *cobra.Command, q *fleet.Query) (*facts.Records, error) {
-		repo := flagOrEnv(cmd, "registry", "PACTO_STATS_REGISTRY")
-		if repo == "" {
-			return nil, nil
-		}
-		set, err := svc.ReadRunRecords(cmd.Context(), repo, nil)
-		if err != nil {
-			return nil, err
-		}
-		return facts.RecordsOver(q, set, statsNow()), nil
-	}
-	cmd := factsCommand(func(cmd *cobra.Command) (*fleet.Query, error) { return buildQuery(cmd, svc) }, records, v)
+	cmd := factsCommand(func(cmd *cobra.Command) (*fleet.Query, error) { return buildQuery(cmd, svc) }, registryRecords(svc), v)
 	cmd.Flags().String("registry", "", "the stats repository whose run records the metric.* facts count (default $PACTO_STATS_REGISTRY); none read answers them unknown")
 	return cmd
 }
@@ -124,4 +113,21 @@ func factsCommand(query func(*cobra.Command) (*fleet.Query, error), records func
 	cmd.Flags().String("window", "", "a metric's window: 7d, 30d or 90d (default 30d)")
 	cmd.Flags().Int("rows", 0, "rows each fact lists, -1 for every row")
 	return cmd
+}
+
+// registryRecords reads the run records the metric.* facts count from the
+// stats repository --registry (else $PACTO_STATS_REGISTRY) names; none named
+// reads none, so the metrics answer unknown.
+func registryRecords(svc *app.Service) func(*cobra.Command, *fleet.Query) (*facts.Records, error) {
+	return func(cmd *cobra.Command, q *fleet.Query) (*facts.Records, error) {
+		repo := flagOrEnv(cmd, "registry", "PACTO_STATS_REGISTRY")
+		if repo == "" {
+			return nil, nil
+		}
+		set, err := svc.ReadRunRecords(cmd.Context(), repo, nil)
+		if err != nil {
+			return nil, err
+		}
+		return facts.RecordsOver(q, set, statsNow()), nil
+	}
 }

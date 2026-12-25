@@ -582,9 +582,7 @@ func (s *Server) getStats(ctx context.Context, in *statsInput) (*statsOutput, er
 		st.Limitations = append(st.Limitations, fleet.Limitation{Code: LimitationEnvironmentOrderUnknown, Message: why})
 	}
 	out.Body.LeadTimeGroups = leadTimeGroups(r, out.Body.Environments, out.Body.Buckets)
-	if out.Body.Delivery, err = deliveryOver(r.prep, stats.Query{Window: r.window}, groupEnvironments(out.Body.Environments, "chain-end"), environmentNames(envs)); err != nil {
-		return nil, huma.Error500InternalServerError(err.Error())
-	}
+	out.Body.Delivery = deliveryOver(r.prep, stats.Query{Window: r.window}, groupEnvironments(out.Body.Environments, "chain-end"), environmentNames(envs))
 	if r.view != nil {
 		c := stats.CoverageOf(r.view)
 		out.Body.CoverageNow = &c
@@ -641,10 +639,7 @@ func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*s
 	}
 	switch in.Metric {
 	case "changeFailures": // the rate's denominator: the promotions of the very same filters, as deliveryOver counts them
-		proms, _, err := recordsIn(r.prep, q, "promotions", envs)
-		if err != nil {
-			return nil, huma.Error422UnprocessableEntity(err.Error())
-		}
+		proms, _, _ := recordsIn(r.prep, q, "promotions", envs) // a known metric: recordsIn errs only on an unknown one
 		of := len(proms)
 		b.Of, b.RatePercent = &of, rateOf(len(recs), of)
 	case "leadTime":
@@ -892,19 +887,14 @@ func deliveryMembers(envs []StatsEnvironment) ([]StatsLeadTimeGroup, map[string]
 // deliveryOver is the delivery figures of q over envs ([""] is every
 // environment, whose lead time pools every one of all): the one count
 // get-stats' delivery and a records read's figure and denominator make.
-func deliveryOver(p *stats.Prepared, q stats.Query, envs, all []string) (StatsDelivery, error) {
+func deliveryOver(p *stats.Prepared, q stats.Query, envs, all []string) StatsDelivery {
 	d := StatsDelivery{Environments: slices.DeleteFunc(slices.Clone(envs), func(e string) bool { return e == "" })}
-	proms, _, err := recordsIn(p, q, "promotions", envs)
-	if err != nil {
-		return d, err
-	}
-	fails, _, err := recordsIn(p, q, "changeFailures", envs)
-	if err != nil {
-		return d, err
-	}
+	// two known metrics: recordsIn errs only on an unknown one
+	proms, _, _ := recordsIn(p, q, "promotions", envs)
+	fails, _, _ := recordsIn(p, q, "changeFailures", envs)
 	d.Promotions, d.ChangeFailures, d.RatePercent = len(proms), len(fails), rateOf(len(fails), len(proms))
 	d.LeadTime = leadOver(p, q, envs, all)
-	return d, nil
+	return d
 }
 
 // leadOver is the lead time of q's promotions over envs ([""]: every one of
