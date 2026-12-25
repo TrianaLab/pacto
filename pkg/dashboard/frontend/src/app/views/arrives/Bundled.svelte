@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Act from '../../kit/Act.svelte';
   import Cli from '../../kit/Cli.svelte';
   import { figAttrs } from '../../data/figures.ts';
   import { send } from '../../data/write.ts';
@@ -48,7 +49,7 @@
   const add = () => { const o = left.find((x) => x.n === pick); if (o) void preview({ [`dependencies.${o.n}`]: { ref: o.snippet!.ref, ...(major(o.v) ? { compatibility: `^${major(o.v)}.0.0` } : {}) } }, `Add ${o.n}`); };
   const remove = (b: Bundle) => preview({ [`dependencies.${b.dep}`]: null }, `Remove ${b.offering}`);
   async function publish() {
-    if (!plan?.intentDigest || !edit) return;
+    if (busy || !plan?.intentDigest || !edit) return;
     busy = true;
     try { const p = plan; done = await publishSigned([p], () => send('blockPublish', { kind: 'golden-path', name, edit: $state.snapshot(edit!), intentDigest: p.intentDigest! })); if (!done) return; forget(); toast(done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : publishedSaid(done.ref)); }
     catch (err) { refused = refusalOf(err); plan = null; } finally { busy = false; }
@@ -62,11 +63,11 @@
   <p class="more">Every service created from {name} requests these. A change is the golden path's next version; services created before keep what they have.</p>
   {#if B === undefined}<p class="more" role="status" aria-busy="true">Pacto is reading what it bundles…</p>
   {:else if B === null}<p class="more">Pacto could not read what it bundles, so it is unknown here.</p>
-  {:else}<ul class="pe-chips">{#each B as b (b.dep)}<li class="pe-chip"><a class="apv" href={detailHref('off', b.offering)}>{b.offering}</a>{#if mayPublish(PLATFORM)}<button type="button" data-gpb-rm={b.dep} aria-label="Remove {b.offering} from {name}" disabled={busy} onclick={() => remove(b)}>×</button>{/if}</li>{:else}<li class="more">It bundles nothing yet.</li>{/each}</ul>{/if}
+  {:else}<ul class="pe-chips">{#each B as b (b.dep)}<li class="pe-chip"><a class="apv" href={detailHref('off', b.offering)}>{b.offering}</a><Act action={{ owner: PLATFORM, verb: 'remove', what: `${b.offering} from ${name}` }} data-gpb-rm={b.dep} aria-label="Remove {b.offering} from {name}" {busy} onclick={() => remove(b)}>×</Act></li>{:else}<li class="more">It bundles nothing yet.</li>{/each}</ul>{/if}
   <div class="form gpb-add"><label class="fld"><span>Add an offering</span><select data-gpb-pick="1" bind:value={pick} disabled={!left.length}>{#if !left.length}<option value="">{offs === null ? 'the catalog is unknown' : 'every requestable offering is bundled'}</option>{:else}<option value="">pick an offering</option>{#each left as o (o.key)}<option value={o.n}>{o.n} {o.v}</option>{/each}{/if}</select></label><button type="button" class="btn" data-gpb-add="1" disabled={busy || !pick || B == null} onclick={add}>Plan adding it</button></div>
   {#if refused}<Refusal r={refused} />
   {:else if done}<p class="callout ok" role="status"><span class="g g-ok" aria-hidden="true">✓</span> {done.draft ? `Saved ${done.ref} as a draft: a person accepts it with their own signature.` : publishedSaid(done.ref)}</p>
-  {:else if plan}<details class="md" open><summary>{what}: the next version</summary><pre class="code">{plan.declarations}</pre></details><div class="actions"><button type="button" class="btn primary" data-gpb-pub="1" disabled={busy} onclick={publish}>Publish the next version</button></div>{/if}
+  {:else if plan}<details class="md" open><summary>{what}: the next version</summary><pre class="code">{plan.declarations}</pre></details><div class="actions"><Act action={{ owner: PLATFORM, verb: mayPublish(PLATFORM) ? 'publish' : 'request', what: name }} class="btn primary" data-gpb-pub="1" {busy} onclick={publish}>Publish the next version</Act></div>{/if}
   {#if edit}<Cli s={cli} />{/if}
   <div class="actions"><AgentPrompt {spec} /></div>
 </section>

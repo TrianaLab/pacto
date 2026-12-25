@@ -18,10 +18,10 @@ describe('the one draft store (M4)', () => {
   it.each(Object.keys(drafts.DRAFT_KINDS))('%s: edit, ask, edit keeps both edits; unsaved is what was not asked; publishing its target clears it', async (kind) => {
     const name = kind === 'wizard' ? 'offer' : kind === 'canvas' ? 'orders' : 'platform';
     const base = { items: ['a'] };
-    drafts.save<V>(kind, name, { items: ['a', 'b'], ...{ name: 'queue' } } as V, { rev: 'r1', value: base });
+    drafts.save<V>(kind, name, { items: ['a', 'b'], ...{ name: 'queue' } } as V, { base: { rev: 'r1', value: base }, source: '' });
     expect(drafts.unsaved<V>(kind, name, diff)).toEqual(['adds b']);
     // R6-10: the same edit made twice is held once: one entry, one unsaved change
-    drafts.save<V>(kind, name, { items: ['a', 'b'], ...{ name: 'queue' } } as V);
+    drafts.save<V>(kind, name, { items: ['a', 'b'], ...{ name: 'queue' } } as V, { base: { rev: '' }, source: '' });
     expect(drafts.all().filter((r) => r.kind === kind)).toHaveLength(1);
     expect(drafts.unsaved<V>(kind, name, diff)).toEqual(['adds b']);
     const t = drafts.read(kind, name)!.target;
@@ -33,7 +33,7 @@ describe('the one draft store (M4)', () => {
     // R6-10 (RC46): a draft the proposal now holds leaves this browser, linked to the proposal it produced
     if (drafts.ASK_EFFECT[kind] === 'sent') { expect(drafts.read(kind, name), 'sent: no unsaved bar invites a second send').toBeNull(); expect(drafts.lastSent(t)).toBe('d1'); return; }
     expect(drafts.read(kind, name)!.proposal, 'kept: linked to the proposal it produced').toBe('d1');
-    drafts.save<V>(kind, name, { items: ['a', 'b', 'c'], ...{ name: 'queue' } } as V);
+    drafts.save<V>(kind, name, { items: ['a', 'b', 'c'], ...{ name: 'queue' } } as V, { base: { rev: '' }, source: '' });
     const r = drafts.read<V>(kind, name)!;
     expect(r.value.items, 'the second edit keeps the first').toEqual(['a', 'b', 'c']);
     expect(drafts.unsaved<V>(kind, name, diff), 'only the edit after the ask').toEqual(['adds c']);
@@ -50,17 +50,17 @@ describe('the one draft store (M4)', () => {
   it.each(Object.keys(drafts.DRAFT_KINDS))('%s: the start time never moves with a later edit', (kind) => {
     vi.useFakeTimers({ now: Date.parse('2026-12-24T13:01:00Z') });
     try {
-      drafts.save<V>(kind, 'started', { items: ['a'] } as V, { rev: 'r1', value: { items: [] } as V });
+      drafts.save<V>(kind, 'started', { items: ['a'] } as V, { base: { rev: 'r1', value: { items: [] } as V }, source: '' });
       const first = drafts.startedAt(drafts.read(kind, 'started')!);
       vi.setSystemTime(Date.parse('2026-12-24T13:03:00Z'));
-      drafts.save<V>(kind, 'started', { items: ['a', 'b'] } as V);
+      drafts.save<V>(kind, 'started', { items: ['a', 'b'] } as V, { base: { rev: '' }, source: '' });
       const r = drafts.read(kind, 'started')!;
       expect(drafts.startedAt(r)).toBe(first);
       expect(r.at).toBeGreaterThan(first);
     } finally { vi.useRealTimers(); }
   });
   it('a draft over a newer published base is re-based keeping every edit, or refused when it cannot be', () => {
-    drafts.save<V>('platform-map', 'platform', { items: ['a', 'b'] }, { rev: 'r1', value: { items: ['a'] } });
+    drafts.save<V>('platform-map', 'platform', { items: ['a', 'b'] }, { base: { rev: 'r1', value: { items: ['a'] } }, source: '' });
     const keep = (from: V, d: V, to: V): V => ({ items: [...new Set([...to.items, ...d.items.filter((x) => !from.items.includes(x))])] });
     expect(drafts.open<V>('platform-map', 'platform', { rev: 'r2', value: { items: ['a', 'z'] } }, keep)).toEqual({ value: { items: ['a', 'z', 'b'] }, state: 'rebased' });
     expect(drafts.read<V>('platform-map', 'platform')!.rev).toBe('r2');
@@ -116,8 +116,8 @@ describe('drafts live only in the draft store (M4 architecture)', () => {
 // P3 (R4-03, RC46): a draft is its object's and revision's; one edit is one change; every write clears exactly its draft
 describe('P3: a draft belongs to the object and revision it edits', () => {
   it('every draft is keyed kind:name@baseRevision, and a builder reads only the drafts of its own object', () => {
-    drafts.save('canvas', 'orders', { nodes: [] }, { rev: 'orders@1.2.0' });
-    drafts.save('platform-map', 'platform', { envs: [] }, { rev: 'm1' });
+    drafts.save('canvas', 'orders', { nodes: [] }, { base: { rev: 'orders@1.2.0' }, source: '' });
+    drafts.save('platform-map', 'platform', { envs: [] }, { base: { rev: 'm1' }, source: '' });
     const recs = drafts.all();
     expect(recs.map(drafts.keyOf).sort()).toEqual(['ladder:platform-map@m1', 'service:orders@orders@1.2.0']);
     expect(recs.filter((r) => drafts.mine(r, { kind: 'service', name: 'payments-service' })), 'the payments builder sees neither').toEqual([]);
@@ -125,8 +125,8 @@ describe('P3: a draft belongs to the object and revision it edits', () => {
   });
 
   it.each(Object.keys(drafts.DRAFT_EFFECT))('%s clears or marks exactly the draft of the object it writes, and no other', (op) => {
-    drafts.save('canvas', 'orders', { items: ['a'] }, { rev: 'r' });
-    drafts.save('canvas', 'refunds', { items: ['b'] }, { rev: 'r' });
+    drafts.save('canvas', 'orders', { items: ['a'] }, { base: { rev: 'r' }, source: '' });
+    drafts.save('canvas', 'refunds', { items: ['b'] }, { base: { rev: 'r' }, source: '' });
     drafts.heard(op, { kind: 'service', name: 'orders' });
     const fx = drafts.DRAFT_EFFECT[op as keyof typeof drafts.DRAFT_EFFECT], sent = fx === 'asked' && drafts.ASK_EFFECT.canvas === 'sent';
     expect(!!drafts.read('canvas', 'orders'), `${op}: its own draft`).toBe(fx !== 'clear' && !sent);
@@ -168,7 +168,7 @@ describe('R7-09: a sent change leaves the bar and the wizard (RC46)', () => {
   it.each(Object.keys(drafts.DRAFT_KINDS))('%s: sent once, gone from the bar and the wizard, never sent twice, its time fixed', async (kind) => {
     const name = kind === 'wizard' ? 'offer' : kind === 'canvas' ? 'orders' : 'platform';
     const v = { items: ['a', 'b'], name: 'events-queue', scope: 'orders' } as V;
-    drafts.save<V>(kind, name, v, { rev: 'r1', value: { items: ['a'] } });
+    drafts.save<V>(kind, name, v, { base: { rev: 'r1', value: { items: ['a'] } }, source: '' });
     const t = drafts.read(kind, name)!.target;
     vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({ id: 'p1', kind: t.kind, name: t.name } as never);
     vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'p1', kind: t.kind, name: t.name }] } as never);
@@ -179,7 +179,7 @@ describe('R7-09: a sent change leaves the bar and the wizard (RC46)', () => {
     const sentK = drafts.ASK_EFFECT[kind] === 'sent';
     if (sentK) expect(drafts.read(kind, name), 'a wizard reopened starts again').toBeNull();
     // a page still holding the sent state saves it again: it does not come back
-    drafts.save<V>(kind, name, v);
+    drafts.save<V>(kind, name, v, { base: { rev: '' }, source: '' });
     expect(drafts.unsaved<V>(kind, name, diff), 'a second send has nothing to send').toEqual([]);
     if (sentK) expect(drafts.read(kind, name)).toBeNull();
     // the proposal's time is when it was sent, the same on every read (its deadline is fixed from it)
@@ -192,15 +192,15 @@ describe('R7-09: a sent change leaves the bar and the wizard (RC46)', () => {
     expect(sentK ? drafts.sentOf(t)!.at : drafts.read(kind, name)!.proposedAt, 'the time does not move').toBe(at);
     expect(drafts.lastSent(t) || drafts.read(kind, name)?.proposal, 'linked to its proposal').toBe('p1');
     // an edit after the send is new work
-    drafts.save<V>(kind, name, { ...v, items: ['a', 'b', 'c'] });
+    drafts.save<V>(kind, name, { ...v, items: ['a', 'b', 'c'] }, { base: { rev: '' }, source: '' });
     expect(drafts.unsaved<V>(kind, name, diff)).toEqual(sentK ? ['adds a', 'adds b', 'adds c'] : ['adds c']);
   });
   it('a publish or a withdrawal of the proposal lets the same state be drafted again', () => {
-    drafts.save('wizard', 'offer', { name: 'q', items: [] });
+    drafts.save('wizard', 'offer', { name: 'q', items: [] }, { base: { rev: '' }, source: '' });
     drafts.sent('wizard', 'offer', 'p2');
     drafts.heard('blockDraftWithdraw', { kind: 'offering', name: 'q' });
     expect(drafts.sentOf({ kind: 'offering', name: 'q' })).toBeNull();
-    drafts.save('wizard', 'offer', { name: 'q', items: [] });
+    drafts.save('wizard', 'offer', { name: 'q', items: [] }, { base: { rev: '' }, source: '' });
     expect(drafts.read('wizard', 'offer')).not.toBeNull();
   });
 });
@@ -214,7 +214,7 @@ describe('R8-06: a draft is its object\'s, its base\'s and its fleet\'s (RC46)',
   it.each(Object.keys(drafts.DRAFT_KINDS))('%s: keyed to base and fleet, refused on another fleet, offered back, on its object, gone after send, counted once', async (kind) => {
     const name = kind === 'wizard' ? 'offer' : kind === 'canvas' ? 'cv1' : 'platform';
     const v = { items: ['a'], name: 'events-queue', scope: 'refund-api' } as V;
-    drafts.save<V>(kind, name, v, { rev: 'r1', value: { items: [] } });
+    drafts.save<V>(kind, name, v, { base: { rev: 'r1', value: { items: [] } }, source: '' });
     const r = drafts.read(kind, name)!, t = r.target;
     expect(drafts.keyOf(r), 'keyed to its object and base').toBe(`${t.kind}:${t.name}@r1`);
     expect(r.fleet, 'filed under the fleet it was made in').toBe('');
@@ -225,7 +225,7 @@ describe('R8-06: a draft is its object\'s, its base\'s and its fleet\'s (RC46)',
     expect(drafts.read(kind, name), 'refused on another fleet').toBeNull();
     expect(drafts.all(), 'not listed on another fleet').toEqual([]);
     expect(drafts.onObject(t), 'its object on another fleet shows none').toEqual([]);
-    drafts.save<V>(kind, name, { ...v, items: ['z'] }, { rev: 's1' });
+    drafts.save<V>(kind, name, { ...v, items: ['z'] }, { base: { rev: 's1' }, source: '' });
     expect(drafts.read<V>(kind, name)!.value.items, 'that fleet keeps its own').toEqual(['z']);
     at('');
     expect(drafts.read<V>(kind, name)!.value.items, 'the first fleet\'s draft is untouched').toEqual(['a']);
@@ -243,8 +243,8 @@ describe('R8-06: a draft is its object\'s, its base\'s and its fleet\'s (RC46)',
     else expect(drafts.unsaved<V>(kind, name, diff), 'nothing unsaved after send').toEqual([]);
   });
   it('a new object\'s draft (made on no revision) is offered back to any new start of its kind', () => {
-    drafts.save('canvas', 'cv-new', { nodes: [], scope: 'refund-api' });
-    drafts.save('canvas', 'cv-old', { nodes: [], scope: 'orders' }, { rev: 'orders@1.0.0' });
+    drafts.save('canvas', 'cv-new', { nodes: [], scope: 'refund-api' }, { base: { rev: '' }, source: '' });
+    drafts.save('canvas', 'cv-old', { nodes: [], scope: 'orders' }, { base: { rev: 'orders@1.0.0' }, source: '' });
     expect(drafts.shadowed('canvas').map((r) => r.name), 'only the unpublished one').toEqual(['cv-new']);
   });
 });
@@ -257,11 +257,11 @@ describe('R9-06: a draft is plain data (RC75)', () => {
   it.each(Object.keys(drafts.DRAFT_KINDS))('a %s draft round-trips through structuredClone', (kind) => {
     const v = proxied({ name: 'x', scope: 'orders', nodes: [] });
     expect(() => structuredClone(v)).toThrow();
-    const r = drafts.save(kind, 'x', v, { rev: 'r1', value: proxied({ name: 'x' }) });
+    const r = drafts.save(kind, 'x', v, { base: { rev: 'r1', value: proxied({ name: 'x' }) }, source: '' });
     expect(() => structuredClone(r)).not.toThrow();
     expect(() => structuredClone(drafts.read(kind, 'x'))).not.toThrow();
     expect(() => structuredClone(drafts.open(kind, 'x', { rev: 'r1', value: {} }).value)).not.toThrow();
-    drafts.replace(kind, 'x', { rev: 'r1', value: v, base: v, asked: null });
+    drafts.replace(kind, 'x', { rev: 'r1', value: v, base: v, asked: null, source: '' });
     expect(() => structuredClone(drafts.all())).not.toThrow();
   });
 });

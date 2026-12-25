@@ -1,14 +1,15 @@
 // A delivery decision's page and a Stage's page (#600 M8), apart from delivery.ts so the first load carries neither: only
 // the Delivery views that draw them import this module.
 import { checksOf, readStepOf, type StepEvaluation } from './steps.ts';
-import { canChange } from '../../../lib/session.svelte.ts';
+import { canEdit } from '../flows/perm.ts';
 import { compareHref } from '../../kit/doors.ts';
 import { actorWord } from '../../../lib/format.ts';
 import { recordedOutcome } from '../flows/outcome.ts';
 import { decisionRecord, decisionSigner, whoDecides } from '../flows/decisionKind.ts';
 import { dayTwo } from '../../kit/human.ts';
-import { checkCount } from '../verdict.ts';
+import { checkCount, fails } from '../verdict.ts';
 import { statusSaid, servedStatus, type Resolved } from '../status.ts';
+import { opHeld, opConcluded } from '../write.ts';
 import { approvalLine, teamsOf } from '../approvalRule.ts';
 import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
@@ -62,7 +63,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const ver = plan?.toVersion || mv?.version || A.versions?.[plan?.to || s.pointer?.after || op.spec.params?.to || ''] || heldNow().find((h) => h.namespace === ns && h.name === name)?.toVersion || '';
   const what = `${svc}${ver ? ' ' + ver : ''}`;
   const may = new Set(A.actions ?? []);
-  const waiting = s.phase === 'Held' && !s.outcome;
+  const waiting = opHeld(s) && !s.outcome;
   // cold test 10 B3: a withdrawn request concludes Cancelled and keeps its record, read as Withdrawn
   const gone = s.outcome === 'Cancelled';
   const st: DecisionM['st'] = waiting ? 'waiting' : s.outcome === 'Succeeded' ? 'done' : s.outcome ? 'failed' : 'moving';
@@ -133,10 +134,10 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // which source judges the artifact's signer: the installation's rule, the signed policy or only a person's pin
   if (more.trust) facts.push(['Signer rule', `${RULE_W[more.trust.ruleSource] ?? more.trust.ruleSource}${(more.trust.ruleSource === 'none' || more.trust.ruleSource === 'unknown') && more.trust.noRule ? '. ' + more.trust.noRule : ''}`]);
   // a decision that stopped waiting is offered to nobody (U44): it says who was asked, never that you are offered it
-  const whyYou = !waiting && op.status.phase === 'Concluded' && !(op.status.approvals ?? []).length ? `Nobody decides it any more: it ${String(op.status.outcome ?? 'ended').toLowerCase()}${plan?.floor?.owners?.length ? ` while it waited for ${plan.floor.owners.join(', ')}` : ''}.`
+  const whyYou = !waiting && opConcluded(op.status) && !(op.status.approvals ?? []).length ? `Nobody decides it any more: it ${String(op.status.outcome ?? 'ended').toLowerCase()}${plan?.floor?.owners?.length ? ` while it waited for ${plan.floor.owners.join(', ')}` : ''}.`
     : refusal ? REFUSAL[refusal] || `Pacto offers you no decision: ${refusal}.`
     : waiting && more.caller?.class === 'agent' ? REFUSAL.AgentsMayNotApprove
-    : plan?.floor?.owners?.length ? `${whoDecides(plan.floor.owners)}. You are offered the decision because you may answer for ${plan.floor.owners.length === 1 ? 'it' : 'one of them'}.` : (more.team && !canChange(more.team) ? `Team ${more.team} owns ${stage || 'this Stage'}: your cluster role lets you decide it, but its owners decide it unless they ask you to.` : 'You may decide it: you did not propose it, and your cluster role lets you approve it.');
+    : plan?.floor?.owners?.length ? `${whoDecides(plan.floor.owners)}. You are offered the decision because you may answer for ${plan.floor.owners.length === 1 ? 'it' : 'one of them'}.` : (more.team && !canEdit(more.team) ? `Team ${more.team} owns ${stage || 'this Stage'}: your cluster role lets you decide it, but its owners decide it unless they ask you to.` : 'You may decide it: you did not propose it, and your cluster role lets you approve it.');
   // what holds this change: a failing check of its own (a low error budget its own Stage planned too, said in the record's
   // words with its remedy: cold test 9 B1), never a step's state that another Stage on the step holds
   const fail = checks.find((c) => c.tri === 'Problem' && !c.step);
@@ -157,7 +158,8 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const acts: [string, string][] = [];
   if (waiting && may.has('approve')) acts.push([`approve:${key}`, 'Approve']);
   if (waiting && may.has('accept-unknown')) acts.push([`accept:${key}`, 'Accept the unknown']);
-  if (waiting && may.has('reject')) acts.push([`hold:${key}`, 'Reject']);
+  // R11-16 (RC02): Reject is offered with the decision it answers, never alone to a person who may not approve or accept it
+  if (waiting && may.has('reject') && acts.length) acts.push([`hold:${key}`, 'Reject']);
   // a change that is done can be undone: the server plans the rollback (delivery-undo), proposed after the window
   if (st === 'done' && !A.undoneBy && !d2) acts.push([`undo:${key}`, W.rollBack]);
   const from = plan?.from && A.versions?.[plan.from];
@@ -166,7 +168,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
     ns, name, title, svc, ver, env: where0, stage, asOf: env.asOf, stageHref: (row?.service || mv?.service) && (A.environment || row?.environment || mv?.environment) ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(where0)}` : '', st, status: dd ? `${sendingSaid(({ approved: 'approve', rejected: 'hold', withdrawn: 'withdraw' } as Record<string, string>)[dd])}.` : status, waits: dd ? '' : waits, why: dd ? `${what}: ${sendingSaid(({ approved: 'approve', rejected: 'hold', withdrawn: 'withdraw' } as Record<string, string>)[dd]).replace(/^Y/, 'y')}` : waiting ? `${what} waits for ${mayDecide ? 'your approval' : 'a person to approve it'} to move into ${where0}` : st === 'done' && d2 ? `${svc} ${d2.past.replace(/ of$/, '')} in ${where0}` : st === 'done' ? `${ver || svc} runs in ${where0}` : gone ? `${what} was withdrawn: it stays out of ${where0}` : st === 'failed' ? `${what}: ${(s.outcome || 'failed').toLowerCase()} in ${where0}` : movingSaid, where,
     plan: !waiting ? [] : [...(more.step?.hold ? [more.step.next.replace(/\.$/, '')] : []), raise ? `${svc} promotes into ${where0} with no person once its gates pass` : oneOff ? `${title} runs once ${rule}` : `${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(raise && q ? [prose(q)] : []), ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])],
     impact: raise ? `Future ${where0} promotions of ${svc} run without a person after verification.` : oneOff ? `${title}${target ? ` acts on ${target}` : ''}; no version moves, so its consumers keep calling the version that runs.` : cw.impact,
-    facts, checks, whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: gone, op, ...(waiting && !mayDecide && !raise ? { asked: { teams, line: rule, me: refusal === 'OwnChange' ? op.spec.actor.user : '' } } : {}),
+    facts, checks, whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: gone, phase: waiting ? s.phase : s.outcome || 'Running' || '', by: s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? 'pacto' : '', op, ...(waiting && !mayDecide && !raise ? { asked: { teams, line: rule, me: refusal === 'OwnChange' ? op.spec.actor.user : '' } } : {}),
     ...(/\/promote$/.test(type) ? { move: { namespace: ns, name, service: svc, stage, to: plan?.to || s.pointer?.after || op.spec.params?.to, from: plan?.from || s.pointer?.before || op.spec.params?.from, toVersion: ver, fromVersion: from || undefined } } : {}),
     breaks: from && ver && from !== ver ? compareHref(svc, from, ver) : '',
   };

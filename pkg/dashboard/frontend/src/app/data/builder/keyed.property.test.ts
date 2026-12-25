@@ -14,7 +14,7 @@ const gpCanvas = (id: string, name: string, gp: string): Canvas => ({ id, env: '
 
 describe('R10-07: drafts keyed to object and source (RC46)', () => {
   it.each(Object.keys(store.DRAFT_KINDS))('%s: two starts from one object and source are one draft, counted once', (kind) => {
-    for (let i = 0; i < 2; i++) store.save(kind, 'x', { name: 'x', scope: 'orders', by: 'alice', nodes: [{ kind: 'service', name: 'orders', pub: true }], v: i }, { rev: 'r1' }, undefined, 'src');
+    for (let i = 0; i < 2; i++) store.save(kind, 'x', { name: 'x', scope: 'orders', by: 'alice', nodes: [{ kind: 'service', name: 'orders', pub: true }], v: i }, { base: { rev: 'r1' }, source: 'src' });
     expect(store.all().filter((r) => r.kind === kind)).toHaveLength(1);
     const w = EDIT_AT[kind] ? localAt({ build: true }, 'alice').concat(localAt({ kind: 'service', name: 'orders' }, 'alice'), localAt({ page: '#/settings' }, 'alice')) : [];
     expect(w.filter((x) => x.kind === kind).length).toBeLessThanOrEqual(1);
@@ -29,16 +29,16 @@ describe('R10-07: drafts keyed to object and source (RC46)', () => {
     expect(templateName(c, 'http-service', 'payments', newDrafts('alice'))).toBe('payments-http-service-2');
   });
   it('a draft keeps one createdAt across its edits (Started by, Kept since and its row read one moment)', () => {
-    store.save('wizard', 'offer', { name: 'a' }, { rev: '' }, undefined, 's');
+    store.save('wizard', 'offer', { name: 'a' }, { base: { rev: '' }, source: 's' });
     const first = store.read('wizard', 'offer')!;
     const since = store.startedAt(first);
-    store.save('wizard', 'offer', { name: 'b' }, { rev: '' }, undefined, 's');
+    store.save('wizard', 'offer', { name: 'b' }, { base: { rev: '' }, source: 's' });
     expect(store.startedAt(store.read('wizard', 'offer')!)).toBe(since);
     saveCanvas(gpCanvas('cv1', 'p', 'g'));
     expect(localAt({ build: true }, 'alice').find((x) => x.kind === 'canvas')?.at).toBe(Date.parse('2026-12-24T08:00:00Z'));
   });
   it('a page counts only the drafts it lists; the rest are named elsewhere, never in its figure', () => {
-    store.save('wizard', 'offer', { goal: 'offer', name: 's3-bucket' }, { rev: '' }, undefined, 'run:s3');
+    store.save('wizard', 'offer', { goal: 'offer', name: 's3-bucket' }, { base: { rev: '' }, source: 'run:s3' });
     const l = { drafts: [{ id: 'd1', kind: 'service', name: 'payments-webhooks', author: 'bob' }] } as never;
     const at = pendingAt(l, { kind: 'service', name: 'payments-webhooks' }, localAt({ kind: 'service', name: 'payments-webhooks' }, 'alice'), 'alice')!;
     expect(at.rows).toHaveLength(1);
@@ -50,10 +50,14 @@ describe('R10-07: drafts keyed to object and source (RC46)', () => {
     expect(src).toMatch(/figAttrs\('drafts\.pending'/);
     expect(src, 'the heading counts this page only, never "N of all"').not.toMatch(/at\.all > at\.total/);
   });
-  it('no draft-creating call site outside data/ keeps a draft without its source (object + source + base)', () => {
+  it('every call site that keeps a draft, data/ included, names its source and base (object + source + base)', () => {
+    // every .ts and .svelte file of the app, the data layer too (cfSave, edSaveCode, the canvas and the map's replace): a call
+    // of the one store's save or replace carries base and source; SaveOpts and replace's record also require them by type
     const APP = join(__dirname, '..', '..');
-    const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (['data', '__snapshots__', 'testdata'].includes(f) ? [] : walk(p)) : /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []; });
-    const bad = walk(APP).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/\b(?:store|drafts|draftStore)\.save\(([^;\n]*)\)/g)].filter((m) => !/\{ rev: [^}]*\}, [^,]+, [^,]+$/.test(m[1].trim())).map((m) => `${f.slice(APP.length)}: ${m[0].slice(0, 80)}`));
-    expect(bad).toEqual([]);
+    const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (['__snapshots__', 'testdata'].includes(f) ? [] : walk(p)) : /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []; });
+    const calls = walk(APP).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/\b(?:store|drafts|draftStore)\.(save|replace)(?:<[^>]*>)?\(([^;\n]*)/g)].map((m) => ({ at: `${f.slice(APP.length)}: ${m[0].slice(0, 90)}`, fn: m[1], args: m[2] })));
+    expect(calls.map((c) => c.at).join('\n'), 'the data layer is walked').toMatch(/data\/api\/arrives\.ts: drafts\.save\('wizard'/);
+    const bad = calls.filter((c) => !/\bsource: /.test(c.args) || (c.fn === 'save' && !/\{ base: \{ rev: /.test(c.args)) || (c.fn === 'replace' && !/\brev: /.test(c.args) && !/\bnull\)/.test(c.args)));
+    expect(bad.map((c) => c.at)).toEqual([]);
   });
 });

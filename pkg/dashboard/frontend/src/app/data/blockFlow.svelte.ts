@@ -9,7 +9,7 @@ import { markMine } from './mine.ts';
 import { write } from './write.ts';
 import { plain } from './plain.ts';
 import { ui, clearToast } from '../ui.svelte.ts';
-import { decide, ownerOfKind } from '../../lib/session.svelte.ts';
+import { decision, ownerOfKind } from './flows/perm.ts';
 import { madeKind, flowOutcome, outcomeSaid, type FlowOutcome } from './changeFlow.ts';
 
 // what a person published counts as theirs, so To decide lists its decisions first (r4 C1); a draft changes nothing yet
@@ -93,9 +93,10 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
   // planned (cs: the changes a preview is about to plan, before any plan exists)
   const proposeTo = (cs: readonly BlockChangeBody[] = s.plans.map((p) => p.c)): string => {
     if (o.propose) return o.propose();
-    // a service a golden path starts is the person's own service, never a golden path team platform owns (madeKind)
-    const owners = [o.owner?.() ?? '', ...cs.map((c) => ownerOfKind(madeKind(c)))].filter(Boolean);
-    return owners.map((w) => decide(w)).find((d) => d.mode === 'draft')?.who ?? '';
+    // a service a golden path starts is the person's own service, never a golden path team platform owns (madeKind); the
+    // owner a change names comes first, as the server's draftOwner reads it
+    const owners = [o.owner?.() ?? '', ...cs.map((c) => ownerOfKind(madeKind(c), (c as { owner?: string }).owner))].filter(Boolean);
+    return owners.map((w) => decision(w)).find((d) => d.mode === 'draft')?.who ?? '';
   };
   const reset = () => { seq++; s.plans = []; s.refused = null; s.error = undefined; s.busy = false; s.published = []; s.steps = null; s.unconfirmed = []; };
   return {

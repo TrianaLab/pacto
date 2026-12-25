@@ -213,7 +213,9 @@ describe('the unsaved changes bar for who may not publish the platform map (M16 
   const draft = () => { const m = map(); const d = edFrom(m); expect(edMaxLifetime(d, '7d')).toBeNull(); return { m, d }; };
 
   it('a person without the right asks for the draft, which waits in the platform team\'s Review, and never publishes', async () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    // the owner of a kind is the server's (the session's kindOwners, as pkg/dashboard TestSessionKindOwners writes them)
+    const { kindOwners } = JSON.parse(readFileSync(join(__dirname, '../../../../../testdata/kind-owners.json'), 'utf8'));
+    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'], kindOwners } as never;
     vi.spyOn(api, 'fleetClusters').mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta } as never);
     const ask = vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({} as never); const publish = vi.spyOn(api, 'blockPublish');
     const { m, d } = draft();

@@ -10,6 +10,7 @@ import { requestEdit, type Off, type Gp, type Tune } from '../../data/builder/re
 import type { Refusal } from '../../data/errors.ts';
 import { andList } from '../../kit/kit.ts';
 import * as store from '../../data/draftStore.ts';
+import { pendingRows } from '../../data/builder/catalog.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import { hostFor, hostError, internalIssuer, tlsRecord, tlsVars, type PBlock, type Tls } from '../../data/prereq.ts';
 export { tlsVars, type Tls };
@@ -728,7 +729,7 @@ export const saveCanvas = (c: Canvas | null, undo: readonly string[] = []): stri
   if (!c) return '';
   let seq = id('s');
   const cid = c.id ?? `${c.env}\n${c.scope ?? ''}`;
-  if (pendingOf(c) && !c.untouched) store.replace('canvas', cid, { rev: c.rev ?? '', value: { ...c, id: cid, seq, ...(undo.length ? { undo: undo.slice(-20) } : {}) }, base: null, asked: null });
+  if (pendingOf(c) && !c.untouched) store.replace('canvas', cid, { rev: c.rev ?? '', value: { ...c, id: cid, seq, ...(undo.length ? { undo: undo.slice(-20) } : {}) }, base: null, asked: null, source: sourceOf(c.nodes.find((n) => n.name === c.scope)?.start) });
   else { store.clear('canvas', cid); seq = ''; } // nothing kept (a door's untouched start): no stamp, so no other tab can be said to have moved it
   // storage off: the draft lives in the page, with no stamp
   return seqOf(cid) === seq ? seq : '';
@@ -781,9 +782,13 @@ export type PaletteItem = { key: string; label: string; group: string; model: st
 // waiting (R7-08, RC03): offerings a proposal still waits to publish, by name with why: the Add list shows each muted with
 // its reason (Show not offered here), never leaves out what Offerings lists as waiting
 export function paletteOf(offs: readonly Off[], gps: readonly Gp[], waiting: ReadonlyMap<string, string> = new Map()): PaletteItem[] {
-  const out: PaletteItem[] = offs.map((o) => { const model = offModel(o, o.n), group = groupOf(o); return { key: `off:${o.n}`, label: o.n, sum: o.summary, group, model, offering: o.n, words: [o.n, group, o.fam, o.cat, o.summary, SYN[model], SYN[o.n]].filter(Boolean).join(' ').toLowerCase(), ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : o.requestable === false ? { muted: NOT_YOURS } : {}) }; });
+  // R11-07 (RC46): what waits for review is the catalog's one rule (pendingRows): a proposal of a name not declared yet, even
+  // one that runs; it is listed once, under Waiting for review, as Offerings counts it
+  const pend = pendingRows(waiting, new Set(offs.filter((o) => o.prov !== 'inferred').map((o) => o.n)));
+  const waits = new Set(pend.map((x) => x.n));
+  const out: PaletteItem[] = offs.filter((o) => !(o.prov === 'inferred' && waits.has(o.n))).map((o) => { const model = offModel(o, o.n), group = groupOf(o); return { key: `off:${o.n}`, label: o.n, sum: o.summary, group, model, offering: o.n, words: [o.n, group, o.fam, o.cat, o.summary, SYN[model], SYN[o.n]].filter(Boolean).join(' ').toLowerCase(), ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : o.requestable === false ? { muted: NOT_YOURS } : {}) }; });
   for (const g of gps) out.push({ key: `gp:${g.n}`, label: g.n, sum: g.summary, group: 'Golden paths', model: 'service', gp: g, ...(g.prov === 'inferred' ? { muted: 'not accepted yet' } : {}) });
-  for (const [n, why] of waiting) if (!offs.some((o) => o.n === n)) out.push({ key: `wait:${n}`, label: n, group: 'Waiting for review', model: 'offering', muted: `proposed: it ${why}`, words: `${n} waiting proposed` });
+  for (const { n, why } of pend) out.push({ key: `wait:${n}`, label: n, group: 'Waiting for review', model: 'offering', muted: `proposed: it ${why}`, words: `${n} waiting proposed` });
   return out.sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
 }
 // the Add list's "attaches" tag in plain words: what attaching means and what the attachable goes on ('' when it does not)

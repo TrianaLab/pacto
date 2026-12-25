@@ -165,12 +165,14 @@ export function routeSaid(ps: readonly Prereq[], route: string, env = ''): strin
 }
 // what an address of route block `route` waits on in env, in a few words each ('' when nothing stays open on it)
 export const waitsOn = (ps: readonly Prereq[], route: string, env = '') =>
-  [...new Set(ps.filter((p) => p.state === 'open' && p.block === route && (!env || !p.env || p.env.split(',').includes(env))).map((p) => p.short))].join(', ');
+  [...new Set(ps.filter((p) => openPrereq(p) && p.block === route && (!env || !p.env || p.env.split(',').includes(env))).map((p) => p.short))].join(', ');
 // the count a result line carries: "1 open to-do", '' with none
-export const openSaid = (ps: readonly Prereq[]) => { const n = ps.filter((p) => p.state === 'open').length; return n ? `${n} open to-do${n > 1 ? 's' : ''}` : ''; };
+// openPrereq: a prerequisite still open (the to-do lists, the counts and the route answers read it here)
+export const openPrereq = (p: { state?: string }) => p.state === 'open';
+export const openSaid = (ps: readonly Prereq[]) => { const n = ps.filter(openPrereq).length; return n ? `${n} open to-do${n > 1 ? 's' : ''}` : ''; };
 // cold test 16 C1: whether the address of route block `route` answers in env, read by every live link: only once nothing
 // stays open on it (its gateway runs there, a gateway certificate covers it, its DNS record exists)
-export const answersIn = (ps: readonly Prereq[], route: string, env: string) => !ps.some((p) => p.state === 'open' && p.block === route && (!p.env || p.env.split(',').includes(env)));
+export const answersIn = (ps: readonly Prereq[], route: string, env: string) => !ps.some((p) => openPrereq(p) && p.block === route && (!p.env || p.env.split(',').includes(env)));
 // a published revision's blocks (boxesOf) as the rule reads them: a block goes on the one whose values name it
 // (hosts: each route's address per environment, by configuration name, where its environments differ)
 export const blocksOfRevision = (cfgs: readonly { name: string; values: Readonly<Record<string, string>>; uses: readonly string[]; offering?: string }[], hosts: Readonly<Record<string, Readonly<Record<string, string>>>> = {}): PBlock[] =>

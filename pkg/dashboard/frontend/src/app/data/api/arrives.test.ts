@@ -134,7 +134,7 @@ describe('the arrives-with routes (M10)', () => {
   it('leaves publishing the map to the one Review and publish (#600 M15l)', () => {
     (sessionStorage.clear(), localStorage.clear());
     const m0 = mapOf({ ...ENV, ...meta } as never);
-    drafts.save('platform-map', 'platform', { ...edFrom(m0), maxLifetime: '7d' });
+    drafts.save('platform-map', 'platform', { ...edFrom(m0), maxLifetime: '7d' }, { base: { rev: '' }, source: '' });
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path'), map: m0, cat: null } });
     flushSync();
     expect(document.body.querySelector('[data-cvpublish]')).toBeNull();
@@ -249,8 +249,8 @@ describe('the arrives-with routes (M10)', () => {
     const agents = [{ kind: 'agent-access', name: 'reviewers', ref: 'reg/pacto-agent-access:reviewers-1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:reviewer'], tools: ['pacto_block_list', 'pacto_block_plan'], namespaces: ['*'], environments: ['dev'] } }];
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } } }); flushSync();
     document.body.querySelector<HTMLButtonElement>('[data-agedit="reviewers"]')!.click();
-    expect(drafts.read<Record<string, unknown>>('wizard', 'agent')!.value).toEqual({ name: 'reviewers', edit: 'reviewers', mode: 'propose', ids: 'sa:agents:reviewer', envs: ['dev'] });
-    // the address names what is edited and where it returns (#600 M15l P8)
+    // RC46 (R11-07): opening the edit keeps no draft; the address names what is edited and where it returns (#600 M15l P8)
+    expect(drafts.read('wizard', 'agent')).toBeNull();
     expect(location.hash).toBe('#/build/new?goal=agent&step=1&edit=reviewers&back=%23%2Fsettings%2Fagents');
     // the row is a sentence derived from its tools and where it acts (#600 M16 phase 11)
     const row = document.body.querySelector('#set-agents .src-i')!;
@@ -260,10 +260,15 @@ describe('the arrives-with routes (M10)', () => {
     unmount(app);
     document.body.innerHTML = '';
     api.blockPlan.mockResolvedValue({ kind: 'agent-access', name: 'reviewers', declarations: 'identities: []', intentDigest: 'sha256:a', changed: ['tools'], refusals: [] });
-    const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=4'), map: null, clusters: null } });
+    // the form opens on the grant as published, read by the edit its address names
+    api.blockList.mockResolvedValue({ blocks: agents });
+    location.hash = '#/build/new?goal=agent&step=4&edit=reviewers';
+    const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=4&edit=reviewers'), map: null, clusters: null } });
     await vi.waitFor(() => expect(document.body.querySelector('[data-cfchanged]')?.textContent).toBe('Changes tools'));
     expect(api.blockPlan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'agent-access', name: 'reviewers', values: expect.objectContaining({ identities: ['sa:agents:reviewer'], environments: ['dev'] }) }));
     expect(document.body.textContent).toContain('Editing agent access reviewers');
+    // a prefilled form is not a draft: nothing is kept until the person changes something
+    expect(drafts.read('wizard', 'agent')).toBeNull();
     unmount(four);
     // the form asks only what the document carries: no expiry and no role it would never write (P7)
     const two = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=2&edit=reviewers'), map: null, clusters: null } });
@@ -288,7 +293,7 @@ describe('the arrives-with routes (M10)', () => {
   });
 
   it('keeps the agent flow\'s Continue disabled with its reason until the step passes (path coverage, root cause 2)', () => {
-    drafts.save('wizard', 'agent', { name: 'reviewers', mode: 'read', ids: '', envs: [] });
+    drafts.save('wizard', 'agent', { name: 'reviewers', mode: 'read', ids: '', envs: [] }, { base: { rev: '' }, source: '' });
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=3'), map: null, clusters: null } }); flushSync();
     const go = document.body.querySelector<HTMLButtonElement>('[data-cfnext="3"]')!;
     expect(go.disabled).toBe(true);
@@ -667,7 +672,7 @@ describe('the arrives-with routes (M10)', () => {
     (sessionStorage.clear(), localStorage.clear());
     const m = mapOf({ ...ENV, environmentNames: ['dev', 'qa', 'prod'], ladders: [ENV.ladders[0], { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, stations: ['dev', 'qa'], segments: [{ from: 'dev', to: 'qa', gates: [{ type: 'check', rule: 'x', state: 'clear', stages: 3 }] }] }], ...meta } as never);
     const d0 = edFrom(m);
-    drafts.save('platform-map', 'platform', { envs: d0.envs.filter((e) => e.id !== 'qa'), ladders: d0.ladders.filter((l) => l.id !== 'data') });
+    drafts.save('platform-map', 'platform', { envs: d0.envs.filter((e) => e.id !== 'qa'), ladders: d0.ladders.filter((l) => l.id !== 'data') }, { base: { rev: '' }, source: '' });
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     api.blockPlan.mockImplementation(async (c: { kind: string; action?: string }) => (c.kind === 'placement' ? { kind: 'placement', intentDigest: 'sha256:p', refusals: [] } : { kind: 'ladder', declarations: 'ladders: []', intentDigest: 'sha256:l', refusals: [] }));
     api.blockPublish.mockResolvedValue({ ref: 'oci://r/x:1' });

@@ -4,6 +4,7 @@
 // raw client (facts.arch.test.ts, rule raw). A read the server answers for one call (a plan, an undo plan, an operation)
 // goes through readOnce, the cached ask, so a dialog and the page behind it read one answer.
 import { ask } from './core.ts';
+import { fails } from './status.ts';
 // the ladders, the changes moving on them, today's work, the newest versions and the refusals
 export { DLV_PART, PUB_PER, historyOf, lastModel, outcomeTone, pactoLine, pullRef, readCaller, readModel, readPublished, readRefusals, readToday, rejectNotes, runWord, stageExists, takeFocus, toYaml } from './api/delivery.ts';
 export type { DecisionM, DeliveryPublished, DlvModel, Gate, Rung, Tok, Target, Ladder, Temp, StageM, NeedsYou, ClusterLabels } from './api/delivery.ts';
@@ -50,7 +51,7 @@ export const histFigs = <O>(hist: readonly { outcome: O }[], tone: (o: O) => str
 // ── The state words of a delivery record (R6-03, RC06): what a phase or a status means, decided here once, so no view
 // infers one state from another
 export const opHeld = (x: { phase?: string }) => x.phase === 'Held';
-export const runOk = (r: { status?: string }) => r.status === 'succeeded';
+export { runOk, runArrives } from './builder/states.ts';
 export const gateHolding = (x: { state?: string }) => x.state === 'holding';
 export const gateUnknown = (x: { state?: string }) => x.state === 'unknown';
 // a request on a data box still on its way (provisioning, requested, deleting)
@@ -60,9 +61,10 @@ export const requestMoving = (p: { phase?: string }) => p.phase === 'Provisionin
 export const runProblem = (r: { phase?: string }) => r.phase === 'Problem';
 // a data box's run Pacto has no provider report of yet, and one whose service arrives there later
 export const runUnreported = (r: { phase?: string }) => r.phase === 'unreported';
-export const runArrives = (r: { phase?: string }) => r.phase === 'arrives';
 // the changes waiting at the gate of step a → b on ladder lid (k: b's index): a change of a ladder that does not take the
 // step counts on the first ladder (own[0]) that does; waitingOnStep is every change waiting there, whatever its ladder
 export const waitingAt = (toks: readonly { k?: number; at?: string; from?: string | null; lad?: string | null }[], k: number | undefined, own: readonly { id: string }[], lid: string, a: string) =>
   toks.filter((t) => t.k === k && t.at === 'c' && t.from === a && (t.lad === lid || (lid === own[0]?.id && !own.some((o) => o.id === t.lad)))).length;
 export const waitingOnStep = (toks: readonly { k?: number; at?: string; from?: string | null }[], k: number | undefined, a: string) => toks.filter((t) => t.k === k && t.at === 'c' && t.from === a).length;
+// R9-05: whether Emergency access is off in the newest settings version (its send's off)
+export { breakGlassOff } from './api/arrives.ts';

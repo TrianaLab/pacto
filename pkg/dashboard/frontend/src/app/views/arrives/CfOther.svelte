@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { docsAt } from '../../kit/docs.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { agentProposes, agentReadsOnly } from '../../data/flows/states.ts';
@@ -20,7 +21,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { plural, localTime } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { AGENT_LEVELS, AGENT_TOOLS, type AgentLevel } from '../../kit/vocab.ts';
+  import { AGENT_LEVELS, AGENT_TOOLS, agentLevelOf, type AgentLevel } from '../../kit/vocab.ts';
   import type { CodeSpec, PromptSpec } from '../../ui.svelte.ts';
 
   // What the page's rail and Code show for this draft: CfView draws them beside the steps.
@@ -95,7 +96,17 @@
   const busy = $derived(flow.busy);
   const published = $derived(flow.published.map((x) => x.ref).join(', '));
   // the draft lives in the one draft store (data/draftStore.ts) until it is published: then it is forgotten, so the next flow starts empty
-  $effect(() => { const snap = $state.snapshot(d); if (published) drafts.clear('wizard', goal); else drafts.save('wizard', goal, snap, { rev: '' }, undefined, snap.edit ? `edit:${snap.edit}` : 'new'); });
+  // RC46 (R11-07): the draft is kept from the person's first input, never on a visit: opening the flow, a step's address or
+  // an edit prefilled with the grant as published writes nothing
+  // svelte-ignore state_referenced_locally
+  let typed = $state(!!drafts.read('wizard', goal));
+  const input = () => { typed = true; };
+  $effect(() => { const snap = $state.snapshot(d); if (published) drafts.clear('wizard', goal); else if (typed) drafts.save('wizard', goal, snap, { base: { rev: '' }, source: snap.edit ? `edit:${snap.edit}` : 'new', blank: fresh() }); });
+  // an edit with no draft of its own opens on the grant as published (Settings' Edit and Let it propose name it in the
+  // address, ?edit=<name>&mode=<level>), read here once the grants are read
+  // svelte-ignore state_referenced_locally
+  let prefilled = !!drafts.read('wizard', goal);
+  $effect(() => { if (prefilled || !d.edit) return; const g = grants.find((x) => x.name === d.edit); if (!g) return; prefilled = true; const m = addrOf().get('mode'); untrack(() => { d = { ...d, mode: m && m in AGENT_LEVELS ? m : agentLevelOf(g.values.tools), ids: g.ids.join(', '), envs: Array.isArray(g.values.environments) ? (g.values.environments as unknown[]).map(String) : [] }; }); });
   // Plan again numbers each plan, so a plan that comes back the same still shows it ran again
   let plannedAt = $state(''), planN = $state(0);
   const preview = () => flow.preview().finally(() => { plannedAt = localTime(Date.now()); planN++; });
@@ -146,6 +157,8 @@
 {/snippet}
 {#snippet ferr(f: string)}{@const e = fe(f)}<p class="ferr cf-err" id="cf-e-{f}" hidden={!e} data-code={e?.code}>{#if e}{e.msg}{/if}</p>{/snippet}
 
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="cf-other" style="display: contents" oninput={input} onchange={input} onclick={(e) => { if ((e.target as Element).closest('button')) input(); }}>
 {#if d.edit && !published}<div class="callout" role="status"><b>Editing {kindWord} {d.edit}</b> Changes plan the published {kindWord} again. <button type="button" class="btn sm" data-cfstopedit="1" onclick={() => { d = fresh(); location.hash = cfHref(goal, 1); }}>Stop editing</button></div>{/if}
 {#if published}{@render review()}
 {:else if step === 1}
@@ -165,3 +178,4 @@
   {@render review()}
 {/if}
 {#if step < 4 && !published}<div class="cf-nav"><span class="cf-nav-l">{#if step > 1}<a class="btn" href={href(step - 1)}>Back to {CF_STEPS[step - 2].toLowerCase()}</a>{/if}</span><span class="cf-nav-r"><Act action="local" class="btn primary" data-cfnext={step} why={errs.find((e) => e.step === step)?.msg ?? ''} onclick={next}>Continue to {CF_STEPS[step].toLowerCase()}</Act></span></div>{/if}
+</div>

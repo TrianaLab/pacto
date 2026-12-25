@@ -3051,6 +3051,8 @@ export interface components {
             notPublishable?: string;
             /** @description For a new service started from a golden path: the golden path's name */
             origin?: string;
+            /** @description The team that owns the object the draft changes: the owner the change names, else the published service's team, else platform for every platform kind. Absent for a service Pacto reads no owner of. Every Review and publish and Withdraw asks the one permission check of this owner */
+            owner?: string;
             /** @description The values the draft sets, by dotted path: what a page reopening the change starts from, so its dialog shows the pending values */
             set?: {
                 [key: string]: unknown;
@@ -10095,6 +10097,8 @@ export interface components {
             ready: boolean;
             /** @description The preview revisions that declare the environment, by reference pinned to their digest: what an extend or a discard names */
             refs: string[];
+            /** @description The team that owns the service that declares it (no team- prefix): the one team whose members update, extend or discard it; empty when the contract names no owner team */
+            team?: string;
             /**
              * Format: int64
              * @description Seconds until expires, 0 once it passed or when it is unknown
@@ -11304,6 +11308,8 @@ export interface components {
             /** @description Its declared owner team, else who signed the revision that declares it (its first verified signer, else its publisher label) */
             owner?: string;
             service: string;
+            /** @description The team that owns the service that declares it (no team- prefix): the one team whose members extend or discard it; empty when the contract names no owner team */
+            team?: string;
         };
         "Fleet.ToolSummary": {
             interface?: string;
@@ -14992,6 +14998,10 @@ export interface components {
             csrf?: string;
             /** @description The signed-in person's groups as the API server names them */
             groups?: string[] | null;
+            /** @description The team that owns what a change of each block kind makes when the change names no owner (no team- prefix): platform for every platform kind, empty for a service, whose team the fleet reads */
+            kindOwners: {
+                [key: string]: string;
+            };
             /** @description People sign in with the identity provider */
             login: boolean;
             /** @description The identity provider's name on the sign-in button; empty says OIDC */

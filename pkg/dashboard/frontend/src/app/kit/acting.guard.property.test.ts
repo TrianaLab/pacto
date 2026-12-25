@@ -6,7 +6,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Acts from './Acts.svelte';
-import { actMay, guardActs, canAct } from './acting.ts';
+import { actMay, guardActs, canAct, may, NO_OWNER_WHY } from './acting.ts';
 import { OPS, ACTS } from '../data/flows/ops.ts';
 import { session } from '../../lib/session.svelte.ts';
 import { api } from '../../lib/api.ts';
@@ -32,7 +32,9 @@ describe('the acting guard decides every data-act control (R9-05)', () => {
       guardActs(document);
       const m = actMay(id, owner);
       expect(b.disabled).toBe(!m.allowed);
-      if (!m.allowed) { expect(b.title).toBe(m.why); expect(m.why).toBeTruthy(); expect(['draft', 'access-request', 'contact']).toContain(m.ask); }
+      if (!m.allowed) { expect(b.title).toBe(m.why); expect(m.why).toBeTruthy(); if (m.why !== NO_OWNER_WHY) expect(['draft', 'access-request', 'contact']).toContain(m.ask); }
+      // R11-16: on a shared dashboard an act whose owner the page does not name is offered to nobody
+      if (!owner) expect(m.allowed, 'no owner, no enabled act').toBe(false);
       // view-only people act on nothing, whoever owns it
       if (who === 'val') expect(m.allowed).toBe(false);
       // a person whose access changes is given the control back
@@ -136,7 +138,12 @@ describe('an operation that does not apply to its object is hidden for everyone 
     expect(canAct((ownWant('create', 'a new service') as { owner: string }).owner, 'fleetCreateServiceAccept').ask).toBe('access-request');
     as('alice');
     expect(canAct('payments', 'fleetCreateServiceAccept').allowed).toBe(true);
-    expect(readFileSync(join(__dirname, '..', 'Frame.svelte'), 'utf8')).toMatch(/\{#if newSvc\.ask !== 'access-request'\}<a data-tip="New service"/);
+    expect(readFileSync(join(__dirname, '..', 'Frame.svelte'), 'utf8')).toMatch(/\{#if newSvc\.ask !== 'access-request'\}<Act action=\{ownWant\('request', 'a new service'\)\} data-tip="New service"/);
+    // the door itself asks the one permission result: view-only Val is denied it with the ask, a person on a team may
+    as('val');
+    expect(may(ownWant('request', 'a new service')).ask).toBe('access-request');
+    as('alice');
+    expect(may(ownWant('request', 'a new service')).allowed).toBe(true);
   });
   it('the builder and flows permission modules hold no logic of their own', () => {
     for (const f of ['../data/builder/perm.ts', '../data/flows/perm.ts']) {
@@ -144,4 +151,24 @@ describe('an operation that does not apply to its object is hidden for everyone 
       expect(src.split('\n').every((l) => /^export (\{|type \{)[^}]*\} from '/.test(l.trim())), f).toBe(true);
     }
   });
+});
+
+// R9-05, R11-16 (RC02): one rule for an action whose owner Pacto does not read. may, actMay, canAct, decision, mayDraft and
+// a removal (DelMenu) answer the same for one person and object, whatever form says "no owner" ('', undefined, null).
+describe('an owner Pacto does not read answers by one rule on every surface (R9-05, R11-16)', () => {
+  const LOCAL = { mode: 'local', signedIn: true, user: 'me@example.com', groups: [] };
+  for (const who of [...Object.keys(PEOPLE), 'local'] as (keyof typeof PEOPLE | 'local')[]) for (const none of ['', undefined, null]) {
+    it(`${who}, owner ${JSON.stringify(none)}`, async () => {
+      session.data = (who === 'local' ? LOCAL : PEOPLE[who]) as never; session.loaded = true;
+      const { decision, mayDraft } = await import('./acting.ts');
+      const base = may({ owner: none, verb: 'publish', what: 'it' });
+      const answers = [may({ owner: none, verb: 'remove' }).allowed, actMay('approve:payments/orders-1', none).allowed, canAct(none, Object.keys(OPS)[0]).allowed, decision(none).mode === 'publish', base.allowed];
+      expect(new Set(answers).size, answers.join(',')).toBe(1);
+      if (who === 'local') expect(base.allowed).toBe(true);
+      else if (who === 'val') expect(base.ask).toBe('access-request');
+      else expect(base.why).toBe(NO_OWNER_WHY);
+      // the builder never draws for a person it denies the action itself
+      if (!base.allowed) expect(mayDraft(none).allowed).toBe(false);
+    });
+  }
 });

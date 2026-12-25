@@ -1,0 +1,278 @@
+{
+  "kindOwners": {
+    "adapter": "platform",
+    "adoption": "platform",
+    "agent-access": "platform",
+    "catalog": "platform",
+    "cluster-member": "platform",
+    "environment-offering": "platform",
+    "golden-path": "platform",
+    "interface": "platform",
+    "ladder": "platform",
+    "offering": "platform",
+    "placement": "platform",
+    "policy": "platform",
+    "producer": "platform",
+    "service": "",
+    "settings": "platform",
+    "source": "platform",
+    "stage": "platform"
+  },
+  "cases": [
+    {
+      "kind": "service",
+      "owner": "",
+      "want": ""
+    },
+    {
+      "kind": "service",
+      "owner": "payments",
+      "want": "payments"
+    },
+    {
+      "kind": "service",
+      "owner": "team-payments",
+      "want": "payments"
+    },
+    {
+      "kind": "offering",
+      "owner": "",
+      "want": "platform"
+    },
+    {
+      "kind": "offering",
+      "owner": "payments",
+      "want": "payments"
+    },
+    {
+      "kind": "offering",
+      "owner": "team-payments",
+      "want": "payments"
+    },
+    {
+      "kind": "golden-path",
+      "owner": "",
+      "want": "platform"
+    },
+    {
+      "kind": "golden-path",
+      "owner": "payments",
+      "want": "payments"
+    },
+    {
+      "kind": "golden-path",
+      "owner": "team-payments",
+      "want": "payments"
+    },
+    {
+      "kind": "environment-offering",
+      "owner": "",
+      "want": "platform"
+    },
+    {
+      "kind": "environment-offering",
+      "owner": "payments",
+      "want": "payments"
+    },
+    {
+      "kind": "environment-offering",
+      "owner": "team-payments",
+      "want": "payments"
+    },
+    {
+      "kind": "ladder",
+      "owner": "",
+      "want": "platform"
+    },
+    {
+      "kind": "ladder",
+      "owner": "payments",
+      "want": "payments"
+    },
+    {
+      "kind": "ladder",
+      "owner": "team-payments",
+      "want": "payments"
+    },
+    {
+      "kind": "policy",
+      "owner": "",
+      "want": "platform"
+    },
+    {
+      "kind": "policy",
+      "owner": "payments",
+      "want": "payments"
+    },
+    {
+      "kind": "policy",
+      "owner": "team-payments",
+      "want": "payments"
+    },
+    {
+      "kind": "agent-access",
+      "owner": "",
+      "want": "platform"
+    },
+    {
+      "kind": "agent-access",
+      "owner": "payments",
+      "want": "payments"
+    },
+    {
+      "kind": "agent-access",
+      "owner": "team-payments",
+      "want": "payments"
+    },
+    {
+      "kind": "settings",
+      "owner": "",
+      "want": "platform"
+    },
+    {
+      "kind": "settings",
+      "owner": "payments",
+      "want": "payments"
+    },
+    {
+      "kind": "settings",
+      "owner": "team-payments",
+      "want": "payments"
+    },
+    {
+      "kind": "adoption",
+      "owner": "",
+      "want": "platform"
+    },
+    {
+      "kind": "adoption",
+      "owner": "payments",
+      "want": "payments"
+    },
+    {
+      "kind": "adoption",
+      "owner": "team-payments",
+      "want": "payments"
+    },
+    {
+      "kind": "source",
+      "owner": "",
+      "want": "platform"
+    },
+    {
+      "kind": "source",
+      "owner": "payments",
+      "want": "payments"
+    },
+    {
+      "kind": "source",
+      "owner": "team-payments",
+      "want": "payments"
+    },
+    {
+      "kind": "producer",
+      "owner": "",
+      "want": "platform"
+    },
+    {
+      "kind": "producer",
+      "owner": "payments",
+      "want": "payments"
+    },
+    {
+      "kind": "producer",
+      "owner": "team-payments",
+      "want": "payments"
+    },
+    {
+      "kind": "cluster-member",
+      "owner": "",
+      "want": "platform"
+    },
+    {
+      "kind": "cluster-member",
+      "owner": "payments",
+      "want": "payments"
+    },
+    {
+      "kind": "cluster-member",
+      "owner": "team-payments",
+      "want": "payments"
+    },
+    {
+      "kind": "catalog",
+      "owner": "",
+      "want": "platform"
+    },
+    {
+      "kind": "catalog",
+      "owner": "payments",
+      "want": "payments"
+    },
+    {
+      "kind": "catalog",
+      "owner": "team-payments",
+      "want": "payments"
+    },
+    {
+      "kind": "placement",
+      "owner": "",
+      "want": "platform"
+    },
+    {
+      "kind": "placement",
+      "owner": "payments",
+      "want": "payments"
+    },
+    {
+      "kind": "placement",
+      "owner": "team-payments",
+      "want": "payments"
+    },
+    {
+      "kind": "interface",
+      "owner": "",
+      "want": "platform"
+    },
+    {
+      "kind": "interface",
+      "owner": "payments",
+      "want": "payments"
+    },
+    {
+      "kind": "interface",
+      "owner": "team-payments",
+      "want": "payments"
+    },
+    {
+      "kind": "adapter",
+      "owner": "",
+      "want": "platform"
+    },
+    {
+      "kind": "adapter",
+      "owner": "payments",
+      "want": "payments"
+    },
+    {
+      "kind": "adapter",
+      "owner": "team-payments",
+      "want": "payments"
+    },
+    {
+      "kind": "stage",
+      "owner": "",
+      "want": "platform"
+    },
+    {
+      "kind": "stage",
+      "owner": "payments",
+      "want": "payments"
+    },
+    {
+      "kind": "stage",
+      "owner": "team-payments",
+      "want": "payments"
+    }
+  ]
+}

@@ -9,9 +9,9 @@ beforeEach(() => localStorage.clear());
 describe('drafts not sent yet are listed on their object (R8-06)', () => {
   it('every registered draft kind says where it is edited again', () => expect(Object.keys(EDIT_AT).sort()).toEqual(Object.keys(store.DRAFT_KINDS).sort()));
   it('a builder draft of a published service is listed on its page, a new service\'s on Build; another person\'s on neither', () => {
-    store.save('canvas', 'cv1', { scope: 'orders', by: 'alice', nodes: [{ kind: 'service', name: 'orders', pub: true }], edges: [] }, { rev: 'orders@1.0.0' });
-    store.save('canvas', 'cv2', { scope: 'refund-api', by: 'alice', nodes: [{ kind: 'service', name: 'refund-api' }], edges: [] });
-    store.save('canvas', 'cv3', { scope: 'ledger', by: 'bob', nodes: [{ kind: 'service', name: 'ledger' }], edges: [] });
+    store.save('canvas', 'cv1', { scope: 'orders', by: 'alice', nodes: [{ kind: 'service', name: 'orders', pub: true }], edges: [] }, { base: { rev: 'orders@1.0.0' }, source: '' });
+    store.save('canvas', 'cv2', { scope: 'refund-api', by: 'alice', nodes: [{ kind: 'service', name: 'refund-api' }], edges: [] }, { base: { rev: '' }, source: '' });
+    store.save('canvas', 'cv3', { scope: 'ledger', by: 'bob', nodes: [{ kind: 'service', name: 'ledger' }], edges: [] }, { base: { rev: '' }, source: '' });
     const svc = localAt({ kind: 'service', name: 'orders' }, 'alice');
     expect(svc.map((l) => l.title)).toEqual(['Your changes to orders, not sent yet']);
     expect(svc[0].href).toBe('#/services/orders?edit=1');
@@ -21,7 +21,7 @@ describe('drafts not sent yet are listed on their object (R8-06)', () => {
     expect(localAt({ page: '#/settings' }, 'alice')).toEqual([]);
   });
   it('a sent draft leaves its page', () => {
-    store.save('canvas', 'cv1', { scope: 'orders', nodes: [], edges: [] }, { rev: 'r' });
+    store.save('canvas', 'cv1', { scope: 'orders', nodes: [], edges: [] }, { base: { rev: 'r' }, source: '' });
     store.sent('canvas', 'cv1', 'p1');
     expect(localAt({ kind: 'service', name: 'orders' })).toEqual([]);
   });

@@ -5,6 +5,7 @@
   // holding state, with its backup status, linking to the box's own page, where backups are read, run and restored. The
   // section always shows: a service with none says so and offers Add. It has no Restore of its own: the box's page holds it.
   import { untrack } from 'svelte';
+  import Act from '../../kit/Act.svelte';
   import { storesOf, boxHref, statusLine, backupFindings, type Store } from '../../data/shell/entity.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { addDataHref, plural, toneGlyph, detailHref } from '../../kit/kit.ts';
@@ -15,7 +16,7 @@
   // reading, 'unread': Pacto could not read them, undefined: read them here); order: its environments in ladder order
   // claimed (U08): the data offerings the service claims that its current revision names no configuration of, listed here
   // too, so the section and Uses read the same claims
-  let { svc, add = false, given, order = [], claimed = [] }: { svc: string; add?: boolean; given?: Store[] | 'unread' | null; order?: readonly string[]; claimed?: readonly Claim[] } = $props();
+  let { svc, team = '', add = false, given, order = [], claimed = [] }: { svc: string; team?: string; add?: boolean; given?: Store[] | 'unread' | null; order?: readonly string[]; claimed?: readonly Claim[] } = $props();
   // null: still reading; 'unread': Pacto could not read the current revision, so what it stores is unknown
   let read = $state<Store[] | 'unread' | null>(null);
   $effect(() => { if (given !== undefined) return; const s = svc; untrack(() => void storesOf(s).catch(() => null).then((r) => { if (s === svc) read = r ?? 'unread'; })); });
@@ -23,7 +24,7 @@
   const addHref = $derived(addDataHref(svc));
 </script>
 
-<section class="sec" aria-labelledby="s-data-h" data-svc-data={Array.isArray(rows) ? rows.length + claimed.length : undefined}><h2 class="h4" id="s-data-h">Data <span class="more" {...figAttrs('service.data', svc)}>{Array.isArray(rows) ? heldFigure('service.data', [...rows, ...claimed]).total : ''}</span>{#if add}{' '}<a class="linkb" href={addHref} data-svc-data-add="1" title="Add a database, a cache or a bucket to {svc} in its builder">Add a data store</a>{/if}</h2>
+<section class="sec" aria-labelledby="s-data-h" data-svc-data={Array.isArray(rows) ? rows.length + claimed.length : undefined}><h2 class="h4" id="s-data-h">Data <span class="more" {...figAttrs('service.data', svc)}>{Array.isArray(rows) ? heldFigure('service.data', [...rows, ...claimed]).total : ''}</span>{#if add}{' '}<Act action={{ owner: team || '\u0000', verb: 'request', what: `a data store of ${svc}` }} class="linkb" href={addHref} data-svc-data-add="1" title="Add a database, a cache or a bucket to {svc} in its builder">Add a data store</Act>{/if}</h2>
   {#if rows === null}<p class="more" role="status">Reading what {svc} stores…</p>
   {:else if rows === 'unread'}<p class="more" data-svc-data-unread>Pacto could not read the current revision of {svc}, so what it stores is unknown.</p>
   {:else if !rows.length && !claimed.length}<p class="more" data-svc-nodata>This service has no database yet.{#if add}{' '}Add one with Add a data store above, then attach a backup to it.{/if}</p>

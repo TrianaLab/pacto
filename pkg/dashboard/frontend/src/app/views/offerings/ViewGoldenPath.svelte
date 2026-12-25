@@ -1,6 +1,8 @@
 <script lang="ts">
   import { figAttrs } from '../../data/figures.ts';
   import { gpSignature } from '../../data/flows/states.ts';
+  import Act from '../../kit/Act.svelte';
+  import { ownWant } from '../../kit/acting.ts';
   import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { FOUND_VERB } from '../../data/flows/found.ts';
   import { eventSignature } from '../../data/flows/states.ts';
@@ -83,7 +85,7 @@
   <NotFound kind="Golden path" {name} back={edit ? ['The catalog', '#/build/catalog?open=golden'] : ['Offerings', withQ('#/offerings', { tab: 'start' })]} />
 {:else}
   <Crumb parts={crumb} level="golden-path" />
-  <PageHeader title={name} owner={edit ? owner || PLATFORM : undefined} verdict="{plural(nKids, 'service')} {nKids === 1 ? 'was' : 'were'} created from it." {code} dels={edit?.dels(kids.map((v) => v.label), nKids, ver) ?? []} more={edit?.more}>{#snippet sub()}{ver}{owner ? ` · owner ${owner}` : ''} · {sig}{/snippet}{#snippet primary()}{#if !edit}<a class="btn primary" href={startHref(name)} title="Start a service from {name}; its contract records the golden path" data-gp-start={name}>Start from it</a>{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>Edit in Build</a>{/if}{/snippet}</PageHeader>
+  <PageHeader title={name} owner={edit ? owner || PLATFORM : undefined} verdict="{plural(nKids, 'service')} {nKids === 1 ? 'was' : 'were'} created from it." {code} dels={edit?.dels(kids.map((v) => v.label), nKids, ver) ?? []} more={edit?.more}>{#snippet sub()}{ver}{owner ? ` · owner ${owner}` : ''} · {sig}{/snippet}{#snippet primary()}{#if !edit}<Act action={ownWant('request', `a new service from ${name}`)} class="btn primary" href={startHref(name)} title="Start a service from {name}; its contract records the golden path" data-gp-start={name}>Start from it</Act>{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>Edit in Build</a>{/if}{/snippet}</PageHeader>
   <BuiltBy />
   {@render edit?.drafts?.()}
   <!-- audit r3 W18: one definition of a golden path, the one the builder's start list reads (GP_IS) -->

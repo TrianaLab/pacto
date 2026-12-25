@@ -23,6 +23,7 @@ func TestSessionNamesTheCaller(t *testing.T) {
 	expect(t, caps["delivery"] == true && caps["miraURL"] == "http://mira" && reflect.DeepEqual(caps["auth"], map[string]any{"hidden": false}),
 		"capabilities leave identity to the session: %v", caps)
 	_, sess := call(t, http.MethodGet, base+"/api/session", nil)
+	delete(sess, "kindOwners") // TestSessionKindOwners
 	want := map[string]any{"mode": "shared", "login": true, "loginName": "Keycloak", "signedIn": true, "csrf": "c", "name": "Carol",
 		"user": "https://idp#carol", "groups": []any{"acme:team-payments"}, "method": "oidc", "authTime": "1800000000"}
 	expect(t, reflect.DeepEqual(sess, want), "session %v", sess)
@@ -52,6 +53,7 @@ func TestSessionModes(t *testing.T) {
 	// No identity layer at all.
 	srv := startServer(t, NewServer(Options{UI: testUI()}))
 	_, sess = call(t, http.MethodGet, srv+"/api/session", nil)
+	delete(sess, "kindOwners") // TestSessionKindOwners
 	expect(t, reflect.DeepEqual(sess, map[string]any{"mode": "none", "login": false, "signedIn": false}), "no auth: %v", sess)
 	_, caps = call(t, http.MethodGet, srv+"/api/capabilities", nil)
 	expect(t, caps["delivery"] == false && reflect.DeepEqual(caps["auth"], map[string]any{"hidden": false}), "no auth: %v", caps)

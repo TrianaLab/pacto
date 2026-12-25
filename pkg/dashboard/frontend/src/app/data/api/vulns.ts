@@ -50,19 +50,21 @@ export function vGatesOf(env: DeliveryEnvironments): VGate[] {
   return out;
 }
 
+// vexOf: one revision's state for the advisory, read once from its status word (every surface of an advisory reads it here)
+export const vexOf = (it: AffectedItem) => ({ found: it.status !== 'notFound', unknown: it.status === 'unknown', vex: it.status === 'notAffected', investigating: it.status === 'underInvestigation', open: it.status === 'affected' || it.status === 'underInvestigation', affected: it.status === 'affected' });
 const SEV = ['critical', 'high', 'medium', 'low'];
 // atLeast: a finding of unknown severity meets every threshold, as the promotion gate reads it
 const atLeast = (s: string | undefined, min: string) => !s || s === 'unknown' || SEV.indexOf(s) <= SEV.indexOf(min);
 // gateVerdict: what the Stage's vulnerability gate says about one revision for this advisory, with the refusal code
 // an agent gets (VulnerabilityBlocksPromotion, ScanTooOld, EvidenceUnsigned, VulnerabilityUnknown)
 export function gateVerdict(it: AffectedItem, g: VGate): Verdict {
-  if (it.status === 'affected' && it.coveredBy !== 'exception' && atLeast(it.severity, g.min))
+  if (vexOf(it).affected && it.coveredBy !== 'exception' && atLeast(it.severity, g.min))
     return { v: 'blocked', code: 'VulnerabilityBlocksPromotion', why: `${pkgOf(it)} carries it (${it.severity ?? 'unknown severity'}); no VEX statement or exception covers it` };
-  if (it.status === 'unknown') {
+  if (vexOf(it).unknown) {
     const code = it.reason === 'scanTooOld' ? 'ScanTooOld' : it.reason === 'evidenceUnsigned' ? 'EvidenceUnsigned' : 'VulnerabilityUnknown';
     return { v: 'unknown', code, why: it.reason === 'noSbom' ? 'no SBOM, so Pacto cannot tell what it carries; waits for a person' : `${it.reason ?? 'unknown'}; waits for a person` };
   }
-  return { v: 'pass', code: '', why: it.status === 'notAffected' ? 'a VEX statement says the vulnerable code does not run' : it.coveredBy === 'exception' ? 'covered by an exception' : `below ${g.min}` };
+  return { v: 'pass', code: '', why: vexOf(it).vex ? 'a VEX statement says the vulnerable code does not run' : it.coveredBy === 'exception' ? 'covered by an exception' : `below ${g.min}` };
 }
 
 export const pkgOf = (it: AffectedItem) => (it.packages ?? []).map((p) => `${p.name}${p.version ? ' ' + p.version : ''}`).join(', ');
@@ -78,18 +80,18 @@ export function whereOf(it: AffectedItem): string {
 }
 // found: some revision carries the advisory (affected, under investigation or cleared by VEX); unknown rows alone say nothing
 export const found = (a: ProductAffected) => a.summary.affected + a.summary.underInvestigation + a.summary.notAffected > 0;
-const open = (it: AffectedItem) => it.status === 'affected' || it.status === 'underInvestigation';
+const open = (it: AffectedItem) => vexOf(it).open;
 // perService: the first row of each service in the server's order (running first, then newest), so a service is one box
 export const perService = (L: AffectedItem[]) => L.filter((it, i) => L.findIndex((x) => x.serviceKey === it.serviceKey) === i);
 
 // prod is null when no target of an affected revision names its environment: production is then unknown, never 0
 export type Counts = { aff: number; run: number; prod: number | null; none: number; vex: number; unk: number; owners: string[] };
 export function vCount(a: ProductAffected): Counts {
-  const L = perService((a.items ?? []).filter((it) => it.status !== 'notFound'));
+  const L = perService((a.items ?? []).filter((it) => vexOf(it).found));
   const A = L.filter(open);
   const known = A.some((it) => (it.runsIn ?? []).some((r) => r.environment));
   return { aff: A.length, run: A.filter((it) => (it.runsIn ?? []).length).length, prod: known ? A.filter((it) => (it.runsIn ?? []).some((r) => isProd(r.environment))).length : null, none: A.filter((it) => !(it.runsIn ?? []).length).length,
-    vex: L.filter((it) => it.status === 'notAffected').length, unk: a.summary.unknown, owners: [...new Set(A.map((it) => it.owner).filter((o): o is string => !!o))] };
+    vex: L.filter((it) => vexOf(it).vex).length, unk: a.summary.unknown, owners: [...new Set(A.map((it) => it.owner).filter((o): o is string => !!o))] };
 }
 // vLine: the summary line over the answer
 export function vLine(a: ProductAffected): string {

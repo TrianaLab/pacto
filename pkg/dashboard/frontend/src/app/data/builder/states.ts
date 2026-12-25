@@ -5,7 +5,8 @@ import type { Fact } from '../factRegistry.ts';
 
 type Step = { status?: string; name?: string; ref?: string };
 // a publish set's step that published (with the name it published) or failed
-export const stepPublished = (x: Step): boolean => x.status === 'published' && !!x.name;
+export const stepDone = (x: Step): boolean => x.status === 'published';
+export const stepPublished = (x: Step): boolean => stepDone(x) && !!x.name;
 export const stepFailed = (x: Step): boolean => x.status === 'failed';
 // published: every step that published, by name, with its reference
 export const publishedRefs = (steps: readonly Step[] | null | undefined): [string, string][] => (steps ?? []).filter((x) => stepPublished(x) && !!x.ref).map((x) => [x.name!, x.ref!]);
@@ -13,7 +14,10 @@ export const publishedRefs = (steps: readonly Step[] | null | undefined): [strin
 export type Tone = 'ok' | 'breaking' | 'unknown';
 export const boxTone = (b: { state?: string }): Tone => (b.state === 'ready' ? 'ok' : b.state === 'failed' ? 'breaking' : 'unknown');
 // a backup run kept, or not
-export const backupKept = (r: { status?: string }): boolean => r.status === 'succeeded';
+// runOk: a backup or restore run that succeeded; runArrives: a run still on its way (every run list reads these here)
+export const runOk = (r: { status?: string }) => r.status === 'succeeded';
+export const runArrives = (r: { phase?: string }) => r.phase === 'arrives';
+export const backupKept = runOk;
 // the preview phase has published what it ran (its hint is said once, in the row's callout)
 export const phaseDone = (p: { state?: string } | null | undefined): boolean => p?.state === 'published';
 // a run of a data box that is past arriving (its words describe where it runs)

@@ -37,7 +37,7 @@ it('R5-30: a grant of the same name is added to: its identities kept, the review
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'agent-access', name: 'agents-read-only', declarations: 'x: 1', intentDigest: 'sha256:a', refusals: [] } as never);
   localStorage.clear();
   const { save } = await import('../../data/draftStore.ts');
-  save('wizard', 'agent', { name: '', mode: 'read', envs: [], ids: 'sa:agents:new', edit: '' });
+  save('wizard', 'agent', { name: '', mode: 'read', envs: [], ids: 'sa:agents:new', edit: '' }, { base: { rev: '' }, source: '' });
   // how many identities the published grant names: the served agent.identities (pkg/facts over the agent-access blocks)
   const { serveFacts } = await import('../../data/facts.testkit.ts');
   await put(4, [ro]);
@@ -53,7 +53,7 @@ for (const envs of [[], ['test']]) {
   it(`R6-13: the review and the side card say one scope for environments ${JSON.stringify(envs)}`, async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'agent-access', name: 'agents-read-only', declarations: 'x: 1', intentDigest: 'sha256:a', refusals: [] } as never);
     const { save } = await import('../../data/draftStore.ts');
-    save('wizard', 'agent', { name: 'reviewers', mode: 'read', envs, ids: 'sa:agents:r', edit: '' });
+    save('wizard', 'agent', { name: 'reviewers', mode: 'read', envs, ids: 'sa:agents:r', edit: '' }, { base: { rev: '' }, source: '' });
     const p = await put(4);
     const rail = p.rail as unknown as { creates: string[]; avail: string };
     const review = document.querySelector('.cf-sents')!.textContent!;
@@ -71,7 +71,7 @@ it('R7-21: agent:claude and claude are one identity, and Review counts one chang
   const ro = { kind: 'agent-access', name: 'agents-read-only', ref: 'r', values: { identities: ['agent:claude@acme.com'], tools: ['pacto_block_list'], namespaces: ['*'] } };
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'agent-access', name: 'agents-read-only', declarations: 'x: 1', intentDigest: 'sha256:a', refusals: [] } as never);
   const { save } = await import('../../data/draftStore.ts');
-  save('wizard', 'agent', { name: '', mode: 'read', envs: [], ids: 'claude@acme.com', edit: '' });
+  save('wizard', 'agent', { name: '', mode: 'read', envs: [], ids: 'claude@acme.com', edit: '' }, { base: { rev: '' }, source: '' });
   await put(4, [ro]);
   await settle();
   expect(plan).toHaveBeenCalledWith(expect.objectContaining({ values: expect.objectContaining({ identities: ['agent:claude@acme.com'] }) }));

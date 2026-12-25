@@ -1,6 +1,7 @@
 <script lang="ts">
   import Empty from '../../kit/Empty.svelte';
   import { heldFigure } from '../../data/facts.registry.ts';
+  import { figAttrs } from '../../data/figures.ts';
 import { costSourceRead } from '../../data/facts.ts';
   import { COST_BY, costBy, costMonthSaid, type Cost, keyName } from '../../data/ax/reads.ts';
   // costLens(): who spends what, one group per currency, from the OpenCost sources (fleet-cost). Pacto never

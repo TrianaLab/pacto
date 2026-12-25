@@ -7,6 +7,9 @@
 // (data/envName). Pure.
 import type { Tri } from './verdict.ts';
 
+// fails, passes: a gate verdict's result as the server answers it (every verdict list reads it here)
+export const fails = (v: { result?: string }) => v.result === 'Fail';
+export const passes = (v: { result?: string }) => v.result === 'Pass';
 export type Resolved = { env: string; published: Tri; approved: Tri; delivered: Tri; observed: Tri; conformant: Tri };
 export const STATUS_PARTS = ['published', 'approved', 'delivered', 'observed', 'conformant'] as const;
 

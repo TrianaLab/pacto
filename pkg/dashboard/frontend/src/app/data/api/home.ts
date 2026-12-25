@@ -1,11 +1,13 @@
 // Home's data (#600, phase M4): the getters the Home, feed and drill builders read, filled from the generated SDK
 // and cached per fleet snapshot. A figure the host does not answer stays unknown; nothing is seeded.
 import type { write } from '../write.ts';
+import { clusterPending } from '../flows/states.ts';
 import { api, type ApiError, type ProductAttentionList, type ProductOverview } from '../../../lib/api.ts';
 import { actions, openAct, canAct } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
-import { canChange, actor } from '../../../lib/session.svelte.ts';
+import { actor } from '../../../lib/session.svelte.ts';
+import { canEdit } from '../flows/perm.ts';
 import { signedSaid } from '../../kit/words.ts';
 import { cached, soft } from '../core.ts';
 import type { FactScope } from '../fact.svelte.ts';
@@ -180,7 +182,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     wins: stats && winsOf(stats.totals),
     externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed })) },
     teams: owners ?? [],
-    clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length, pending: cl.canApprove ? (cl.clusters ?? []).filter((c) => c.state === 'pending').map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
+    clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length, pending: cl.canApprove ? (cl.clusters ?? []).filter(clusterPending).map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
     // the newest 20 of the day, and the day's true total the fold states (a busy day has more than it lists)
     done: aud && Object.assign((aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })), { total: aud.total ?? (aud.events ?? []).length }),
     sec: ov?.security ?? null,
@@ -433,7 +435,7 @@ export function installPalette(wait = 200) {
         // only a service the person may change brings Change and Add (cold test 4 M11): its owner as the search read it
         const owners = new Map(raw.filter((e) => e.kind === 'service').map((e) => [e.label, e.owner ?? ''] as const));
         const ownerOf = async (n: string) => owners.get(n) ?? (await api.fleetEntities({ kinds: ['service'], name: n, limit: 1 }).catch(() => null))?.entities?.[0]?.owner ?? '';
-        const may = new Map(await Promise.all(named.map(async (n) => [n, canChange(await ownerOf(n))] as const)));
+        const may = new Map(await Promise.all(named.map(async (n) => [n, canEdit(await ownerOf(n))] as const)));
         // R7-11: an environment the search names ('freeze payments prod') picks that Stage
         const want = envWord(s);
         // each named service's Stage as stageOps reads it, so only the operations that apply now are offered (W21 RC11):

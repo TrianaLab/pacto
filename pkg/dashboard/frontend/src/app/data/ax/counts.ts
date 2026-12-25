@@ -9,11 +9,11 @@ const nSum = <T>(rows: readonly T[] | null | undefined, f: (x: T) => number | nu
 const SEV: Record<string, number> = { error: 3, err: 3, warning: 2, warn: 2, unknown: 1 };
 
 // targetFigs: a running target's findings, grouped by code, their worst severity and its limitations
-export function targetFigs(m: { findings: readonly Finding[]; limitations: readonly unknown[] }) {
+export function targetFigs(t: { findings: readonly Finding[]; limitations: readonly unknown[] }) {
   const by = new Map<string, number>();
-  for (const f of m.findings) by.set(f.code, (by.get(f.code) || 0) + 1);
-  const worst = m.findings.reduce((a, f) => ((SEV[f.severity] ?? 0) > (SEV[a] ?? 0) ? f.severity : a), '');
-  return { findings: (m.findings?.length ?? 0), byCode: [...by], kinds: by.size, worst, limitations: (m.limitations?.length ?? 0) };
+  for (const f of t.findings) by.set(f.code, (by.get(f.code) || 0) + 1);
+  const worst = t.findings.reduce((a, f) => ((SEV[f.severity] ?? 0) > (SEV[a] ?? 0) ? f.severity : a), '');
+  return { findings: (t.findings?.length ?? 0), byCode: [...by], kinds: by.size, worst, limitations: (t.limitations?.length ?? 0) };
 }
 
 // contractFigs: a contract revision's section, interface, dependency, configuration, environment and field figures

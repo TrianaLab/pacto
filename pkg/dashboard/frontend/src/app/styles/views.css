@@ -1214,6 +1214,8 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 html:has(.bk-bar) { scroll-padding-block-end: calc(var(--sp-8) * 2); }
 main:has(.bk-bar) .envcr { padding-block-end: var(--sp-8); }
 .bk-bar .cf-steps { display: none; }
+/* R11-07: Build's hub lists the doors; its unsaved bar stays where the page puts it, after them, never over a card */
+.bk-hub .bk-bar { position: static; box-shadow: none; }
 /* R8-36: the count, Discard and Review and publish (N) stand on one row, each button's words on one line; a result or a
    status line takes a row of its own */
 .bk-bar { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-3); row-gap: var(--sp-2); }

@@ -22,6 +22,7 @@
   import GlossaryDialog from './GlossaryDialog.svelte';
   import PromptDialog from './PromptDialog.svelte';
   import ToastAct from './kit/ToastAct.svelte';
+  import Act from './kit/Act.svelte';
   import UpdBar from './UpdBar.svelte';
   import { typingIn } from '../lib/live.svelte.ts';
   import { signOut as endSession } from './data/shell/session.ts';
@@ -381,7 +382,7 @@
     <!-- cold test 17 C13: a person starts a service from Your work, never only from Build under Platform; the same builder Build's New service opens -->
     <!-- R10-14 (RC02): the door reads the one permission result: a view-only person, who can create nothing, is not sent to a
          page that offers only to change what runs; the view-only pill above says who makes changes -->
-    {#if newSvc.ask !== 'access-request'}<a data-tip="New service" href={builderHref()} data-nav-new="service" aria-current={cur('new-service')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nl">New service</span></a>{/if}
+    {#if newSvc.ask !== 'access-request'}<Act action={ownWant('request', 'a new service')} data-tip="New service" href={builderHref()} data-nav-new="service" aria-current={cur('new-service')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nl">New service</span></Act>{/if}
     </div>
     <div role="group" aria-labelledby="nav-g-plat"><p class="side-h" id="nav-g-plat">Platform</p>
     <a data-tip="Build" href="#/build" data-route="build" aria-current={cur('build')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/></svg><span class="nl">Build</span></a>

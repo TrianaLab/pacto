@@ -2,7 +2,7 @@
 // over get-audit (with verify-audit-event and export-audit), Data sources over get-sources, fleet-status,
 // fleet-providers and get-fleet-clusters, and Add a cluster over get-fleet-clusters-install. Each read is cached per
 // fleet snapshot; a figure the host does not answer stays null and the page says it is unknown, never 0.
-import { readClusters } from './fleet.ts';
+import { readClusters, clusterJoined } from './fleet.ts';
 import { api, type AuditQuery } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
@@ -164,7 +164,7 @@ export function crossplaneBare(d: SrcData | null | undefined): string[] {
   const I = srcModel(d).find((k) => k.id === 'crossplane')?.I ?? [];
   if (!I.length) return [];
   const CL = d.clusters;
-  return [CL?.hub.name, ...clusterMembers(CL).filter((c) => c.state === 'approved').map(clusterName)].filter((n): n is string => !!n && !I.some((x) => x.scope.includes(n) || x.scope.includes(`cluster ${n}`)));
+  return [CL?.hub.name, ...clusterMembers(CL).filter(clusterJoined).map(clusterName)].filter((n): n is string => !!n && !I.some((x) => x.scope.includes(n) || x.scope.includes(`cluster ${n}`)));
 }
 export const readClusterInstall = (from: 'argocd' | 'flux') => cached(`cluster-install:${from}`, () => api.fleetClusterInstall(from));
 
@@ -206,7 +206,7 @@ export function srcModel(d: SrcData): SrcKind[] {
   }
   // the SRC_PERCL: a tool installed per cluster (OpenCost) is one instance per joined cluster, installed where a
   // source of it reads that cluster and missing elsewhere; a source of a cluster that has not joined is listed too
-  const joined = d.clusters ? [d.clusters.hub.name || 'hub', ...(d.clusters.clusters ?? []).filter((c) => c.state === 'approved').map((c) => c.name || c.uid)] : [];
+  const joined = d.clusters ? [d.clusters.hub.name || 'hub', ...(d.clusters.clusters ?? []).filter(clusterJoined).map((c) => c.name || c.uid)] : [];
   for (const id of PERCL) {
     const on = new Map((I[id] ?? []).map((x) => [x.cl || x.n, x] as const));
     if (!joined.length) continue;

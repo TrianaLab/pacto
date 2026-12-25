@@ -135,7 +135,7 @@ describe('ChangeFlow', () => {
     const d = document.querySelector<HTMLElement>('body > .cf-portal > [data-cf-drawer]')!;
     expect(d, 'drawn on the page, never clipped by the form\'s box').not.toBeNull();
     expect(q('[data-cf-drawer]'), 'not inside the form').toBeNull();
-    expect(d.querySelector('header h2')!.textContent).toBe('Review and publish');
+    expect(d.querySelector('header h2')!.textContent, 'its heading counts the objects it changes, as the bar (R11-07)').toBe('Review and publish (1)');
     expect(d.querySelector('[data-cf-publish]')).not.toBeNull();
     expect(q('.the-form'), 'the page stays behind the panel').not.toBeNull();
     d.querySelector<HTMLButtonElement>('header [aria-label="Close"]')!.click(); flushSync();

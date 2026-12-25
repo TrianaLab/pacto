@@ -501,11 +501,20 @@ func (w demoBlockWriter) MayPublish(r *http.Request, c block.Change) error {
 	if w.groups == nil || c.Kind == block.KindService || newService(c) || !w.person(r) || slices.Contains(w.groups(r), demoPlatformTeam) {
 		return nil
 	}
-	a := "a "
-	if strings.ContainsAny(string(c.Kind)[:1], "aeiou") {
-		a = "an "
+	return refusal.New(refusal.NotAllowed, "kind", "only team platform publishes "+kindNoun(c.Kind)+": your change goes to them as a draft they review")
+}
+
+// kindNoun names a kind with its article: "a golden path", "an offering",
+// and the installation's settings, which take none (R11-16: "a settings").
+func kindNoun(k block.Kind) string {
+	w := strings.ReplaceAll(string(k), "-", " ")
+	switch {
+	case strings.HasSuffix(w, "settings"):
+		return "the " + w
+	case strings.ContainsAny(w[:1], "aeiou"):
+		return "an " + w
 	}
-	return refusal.New(refusal.NotAllowed, "kind", "only team platform publishes "+a+strings.ReplaceAll(string(c.Kind), "-", " ")+": your change goes to them as a draft they review")
+	return "a " + w
 }
 
 // mayRemove is MayPublish for a delete or retire, checked when it is

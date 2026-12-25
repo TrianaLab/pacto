@@ -9,6 +9,7 @@
   import { actor } from '../../lib/session.svelte.ts';
   import { may } from './acting.ts';
   import WhoCan from './WhoCan.svelte';
+  import Act from './Act.svelte';
   import { refusalOf } from '../data/errors.ts';
   import { AGENTS_PROPOSE } from './agentGuard.ts';
   import { claimHead, deciderSaid, isTeamClaim, orList } from './kit.ts';
@@ -33,6 +34,8 @@
   // read alike as no change, the first naming that Pacto is still reading who they are
   const m = $derived(may({ owner: owner || '\u0000', verb: 'edit', what }));
   const reading = $derived(m.why.startsWith('Pacto is still'));
+  // the ask is a request of the owning team (kit/acting.ts: anyone who may propose asks; view-only people and agents do not)
+  const askWant = $derived({ owner: owner || '\u0000', verb: 'request' as const, what });
   let said = $state('');
   let busy = $state(false);
   async function ask(a: Ask, e?: Event) {
@@ -71,4 +74,4 @@
 {#if actor().agent}{#if showLine}<span class="owner-line more" data-owner={team}>{AGENTS_PROPOSE}</span>{/if}
 {:else if m.ask === 'access-request' || reading}{#if showLine}<span class="owner-line more" data-owner={team} data-view-only><span>Owned by team {@render tl()}. {reading ? m.why : 'You have view-only access.'}</span></span>{/if}{#if asks.length}<WhoCan {owner} />{/if}
 {:else if m.allowed}{#if showLine}<span class="owner-line more" data-owner={team}><span>Owned by team {@render tl()}. You can change it.</span></span>{/if}
-{:else}{#if showLine}<span class="owner-line more" data-owner={team}><span>Owned by team {@render tl()}. {(drafts ?? (asks.length > 0 || drawnWith(`ask:${team}:`))) ? 'Your changes go to them as drafts they review.' : 'Only they change it.'}</span></span>{/if}<span class="ol-ask" bind:this={askEl} hidden={!askOn || undefined}>{#if !askOn}{:else if asks.length === 1}<button type="button" class="btn{primary ? ' primary' : ''}{sm ? ' sm' : ''}" data-ask="1" aria-label={of ? `${asks[0].label} ${of}` : undefined} disabled={busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>{askSaid}</button>{:else if asks.length}<MenuButton label={askSaid} aria={of ? `${askSaid} ${of}` : undefined} btn="sm" data={{ 'data-ask': '1' }}>{#each asks as a (a.label)}<button type="button" class="ovm-i ovm-ask" disabled={busy} onclick={(e) => ask(a, e)}>Ask to {lc(a.label)}</button>{/each}</MenuButton>{/if}</span>{#if said}<span class="more" role="status">{said}</span>{/if}{/if}
+{:else}{#if showLine}<span class="owner-line more" data-owner={team}><span>Owned by team {@render tl()}. {(drafts ?? (asks.length > 0 || drawnWith(`ask:${team}:`))) ? 'Your changes go to them as drafts they review.' : 'Only they change it.'}</span></span>{/if}<span class="ol-ask" bind:this={askEl} hidden={!askOn || undefined}>{#if !askOn}{:else if asks.length === 1}<Act action={askWant} class="btn{primary ? ' primary' : ''}{sm ? ' sm' : ''}" data-ask="1" aria-label={of ? `${asks[0].label} ${of}` : undefined} {busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>{askSaid}</Act>{:else if asks.length}<MenuButton label={askSaid} aria={of ? `${askSaid} ${of}` : undefined} btn="sm" data={{ 'data-ask': '1' }}>{#each asks as a (a.label)}<Act action={askWant} class="ovm-i ovm-ask" {busy} onclick={(e) => ask(a, e)}>Ask to {lc(a.label)}</Act>{/each}</MenuButton>{/if}</span>{#if said}<span class="more" role="status">{said}</span>{/if}{/if}

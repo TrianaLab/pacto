@@ -47,7 +47,7 @@ it.each(['golden-path', 'offer'])('R7-22: %s step 2 never says a bare Nothing to
   const { save } = await import('../../data/draftStore.ts');
   const { cfNew, cfStarters } = await import('../../data/api/arrives.ts');
   for (const pick of cfStarters(g).slice(0, 2)) {
-    save('wizard', g, { ...cfNew(g), name: 'x', pick: { ...pick, params: [] } });
+    save('wizard', g, { ...cfNew(g), name: 'x', pick: { ...pick, params: [] } }, { base: { rev: '' }, source: '' });
     location.hash = `#/build/new?goal=${g}&step=2`;
     app = mount(CfView, { target: document.body, props: { goal: CF_GOALS.find((x) => x[0] === g)!, step: 2 } });
     await settle();

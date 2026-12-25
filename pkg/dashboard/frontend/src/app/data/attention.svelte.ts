@@ -15,16 +15,17 @@ import type { FigId } from './figures.ts';
 import { builderHref } from '../kit/doors.ts';
 import { hrefFor } from '../router.ts';
 import { mineSet } from './mine.ts';
-import { findingOf, checkOf, keepsText, questionWords, type Waits, type Finding, type GateVerdict } from './verdict.ts';
+import { findingOf, checkOf, keepsText, questionWords, fails, type Waits, type Finding, type GateVerdict } from './verdict.ts';
 import { blockedFail, blockedDim, type StepEvaluation as Blocked } from './api/steps.ts';
 import { itemHref, findingName } from './api/findings.ts';
 import { plural, decisionHref, andList, askedToFix } from '../kit/kit.ts';
 import { toast } from '../ui.svelte.ts';
 import { GATE_ID } from '../kit/vocab.ts';
-import { draftTitle } from './draftWords.ts';
+import { draftTitle, draftOwner } from './draftWords.ts';
 import { opAsk } from '../kit/human.ts';
 import { possessive } from '../kit/words.ts';
-import { viewOnly } from '../../lib/session.svelte.ts';
+import { PLATFORM } from '../../lib/session.svelte.ts';
+import { isViewOnly } from './flows/perm.ts';
 import { scope, ownerKey } from '../kit/scope.ts';
 import { teamSaid } from './api/identity.ts';
 
@@ -42,6 +43,9 @@ export type AttItem = {
   op?: string;
   // the item's buttons: data-act id and label, the primary first; none when this person may not act on it
   acts: [string, string][];
+  // owner: the team the acts' object belongs to, which every act asks the one permission result of (R11-16, RC02); absent
+  // when Pacto reads none, and an act with no owner is not offered on a shared dashboard (kit/acting.ts actMay)
+  owner?: string;
   // a Decide item's version and environment: '2.2.0 is waiting for you at prod'; newer: the newer version of the same
   // service also waiting, which replaces this one (r4 C1)
   ver?: string; env?: string; newer?: string;
@@ -82,7 +86,7 @@ export type AttInput = {
   waits: (Waits & { why: string; href: string })[];
   // promotions and other changes waiting for a person: the scope's and the signed-in person's own
   decisions: WaitingDecision[];
-  drafts: { key: string; title: string; why: string; href: string; acts: [string, string][] }[];
+  drafts: { key: string; title: string; why: string; href: string; acts: [string, string][]; owner?: string }[];
   extra?: AttItem[];
   // what the previews the signed-in person asked for ask of them (previewTodo.ts)
   previews?: AttItem[];
@@ -311,7 +315,7 @@ export function draftsOf(l: BlockDraftList | null, hrefOf: (d: Draft) => string)
   return (l?.drafts ?? []).filter((d) => !d.notPublishable).map((d) => ({
     key: `draft:${d.id}`, title: `${d.actorClass === 'agent' ? `Review ${possessive(actorWord(d.author).replace(/ \(agent\)$/, ''))} draft` : 'Sign off'}: ${draftTitle(d)}`,
     why: `Planned by ${actorWord(d.author)}; nothing is applied until a person publishes it`, href: hrefOf(d),
-    acts: [[`draft-publish:${d.id}`, 'Review and publish'], [`draft-withdraw:${d.id}`, 'Withdraw']] as [string, string][],
+    acts: [[`draft-publish:${d.id}`, 'Review and publish'], [`draft-withdraw:${d.id}`, 'Withdraw']] as [string, string][], owner: draftOwner(d),
   }));
 }
 
@@ -345,24 +349,58 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
   // the preview to-dos load only once a preview runs, so the first load carries none of them
   const temp = raw?.env?.temporary ?? [];
   const previews = temp.some((t) => t.name.startsWith('preview-')) ? await import('./previewTodo.ts').then((m) => m.previewTodos(temp, caller?.user ?? '')) : [];
+  const part = decisionPart(raw, own, DLV_PART);
   return {
-    agent: caller?.class === 'agent', label, viewOnly: viewOnly(),
+    agent: caller?.class === 'agent', label, viewOnly: isViewOnly(),
     findings: att?.items ?? [],
     services: att?.services ?? null,
     waits: waitsOf(raw?.blocked ?? []),
     empty: !!held && !held.total,
-    decisions: decisionsOf(raw?.inflight ?? null, own ? raw?.inbox ?? null : null, (ns, st) => raw?.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? ''),
+    decisions: part.decisions,
     drafts: draftsOf(drafts, draftHref),
     extra: raw?.inbox?.ladder?.canConfirm && raw.inbox.ladder.proposal?.length && !raw.inbox.ladder.unread
-      ? [{ key: `ladder:${raw.inbox.ladder.proposalDigest}`, group: 'review', svc: '', title: `Confirm the new environment ${raw.inbox.ladder.proposal.map((r) => r.name).join(', ')}`, why: 'One signed confirmation adds it', href: '#/delivery', acts: [[`ladder:${raw.inbox.ladder.proposalDigest}`, 'Confirm']] }] : [],
+      ? [{ key: `ladder:${raw.inbox.ladder.proposalDigest}`, group: 'review', svc: '', title: `Confirm the new environment ${raw.inbox.ladder.proposal.map((r) => r.name).join(', ')}`, why: 'One signed confirmation adds it', href: '#/delivery', acts: [[`ladder:${raw.inbox.ladder.proposalDigest}`, 'Confirm']], owner: PLATFORM }] : [],
     previews,
     ciGap: gap ? { n: gap.total ?? 0, names: (gap.entities ?? []).map((e) => e.label || e.key) } : null,
     // R4-09 (RC60): the decisions are known only when the inbox and the changes on their way both answered
     // (an installation that runs no delivery engine has no decisions, which is none, not unknown)
-    known: { decide: raw ? !raw.missing.some((m) => m === DLV_PART.inbox || m === DLV_PART.inflight) : frame.caps?.delivery !== true, fix: !!att },
+    known: { decide: part.known ?? frame.caps?.delivery !== true, fix: !!att },
     mine: mineSet(), me: caller?.user ?? '',
+    newest: part.newest,
+  };
+}
+
+// decisionPart (R11-16, RC02): the decisions of one attention input from one delivery read, the one assembly every Home's
+// To decide and the approvers' check read: the changes on their way, the reader's inbox only when inbox, each decision's
+// environment, whether the decisions are known (null: no read) and the newest record
+type RawRead = Awaited<ReturnType<typeof import('./api/delivery.ts').readRaw>>;
+function decisionPart(raw: RawRead | null, inbox: boolean, part: { inbox: string; inflight: string }) {
+  return {
+    decisions: decisionsOf(raw?.inflight ?? null, inbox ? raw?.inbox ?? null : null, (ns, st) => raw?.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? ''),
+    known: raw ? !raw.missing.some((m) => m === part.inbox || m === part.inflight) : null,
     newest: newestOf(raw?.all ?? []),
   };
+}
+
+// waitsInToDecide (R11-16, RC02): whether a decision is in the To decide of the teams asked to approve it, read from each
+// team's own attention result: the decisions of that team's scope (the same delivery read and decisionsOf its Home draws,
+// cached per snapshot and shared with that team's page), through attentionOf as an approver of that team reads it (a
+// person, not view-only). The reader's inbox, agent flag and view-only state never enter: the question is the approvers'
+// Home, not the reader's. A paused, stopped, replaced or concluded decision is in no team's To decide, and no sentence
+// claims it is. Only the asked teams' delivery reads are made: no fleet-wide attention or entity read.
+export async function decideOfTeam(team: string): Promise<AttItem[]> {
+  const { readRaw, DLV_PART } = await import('./api/delivery.ts');
+  const raw = await soft(readRaw({ scope: 'teams', teams: ownerKey(team) }));
+  if (!raw) return [];
+  // the same decision part readInput assembles for that team's Home (decisionPart), with no reader's inbox; what this tab
+  // acted on or is sending is this reader's, never the approvers' Home, so none of it enters
+  const part = decisionPart(raw, false, DLV_PART);
+  const a = attentionOf({ agent: false, viewOnly: false, label: team, findings: [], waits: [], decisions: part.decisions, drafts: [], ciGap: null, known: { decide: part.known ?? false, fix: true }, acted: new Set(), sending: {}, newest: part.newest });
+  return (a?.decide ?? []).filter(notReplaced);
+}
+export async function waitsInToDecide(key: string, teams: readonly string[]): Promise<boolean> {
+  for (const t of teams) if ((await decideOfTeam(t)).some((x) => x.key === key)) return true;
+  return false;
 }
 
 // ── the store: the current scope's answer, and what this tab acted on ──

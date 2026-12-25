@@ -12,7 +12,8 @@ import { createSubscriber } from 'svelte/reactivity';
 import { api, ApiError } from '../../lib/api.ts';
 import { forget, ask } from './core.ts';
 import { untilServed } from './blockFlow.svelte.ts';
-import { PLATFORM, session, viewOnlyOf } from '../../lib/session.svelte.ts';
+import { session, viewOnlyOf } from '../../lib/session.svelte.ts';
+import { ownerOfKind } from './flows/perm.ts';
 import { plain } from './plain.ts';
 
 type Api = typeof api;
@@ -21,6 +22,12 @@ type Res<K extends keyof Api> = Api[K] extends (...a: never[]) => Promise<infer 
 
 // Obj: what a write changes. keys are every address its views read it under (service:orders, databox:orders/db,
 // stage:prod/orders, draft:<id>), so a data box and its service both show a pending restore.
+// opHeld, opConcluded: an operation's phase as the server answers it (held for a person, concluded): read here once
+export const opHeld = (s: { phase?: string }) => s.phase === 'Held';
+export const opConcluded = (s: { phase?: string }) => s.phase === 'Concluded';
+// waits, sending: a pending write's state (waiting for the owners, still being sent): every pending list reads it here
+export const waits = (p: { state: string }) => p.state === 'waits';
+export const sending = (p: { state: string }) => p.state === 'sending';
 export type Obj = { kind: string; name: string; keys: string[] };
 // Pending: a write not yet visible where every view reads, or a change that waits for someone else (who) to accept it.
 export type Pending = { id: string; op: string; kind: string; name: string; keys: string[]; at: number; state: 'sending' | 'not visible yet' | 'waits' | 'running'; who: string; draft?: string; ref?: string; sig?: string; oper?: string; verb?: string; body?: unknown };
@@ -39,8 +46,8 @@ type Spec<K extends keyof Api> = {
   verb?: (a: Args<K>) => string;
 };
 
-const PLATFORM_KINDS = new Set(['offering', 'golden-path', 'ladder', 'environment', 'gate', 'producer', 'cluster', 'source', 'catalog', 'settings', 'adapter', 'interface']);
-const ownerOf = (kind: string, owner?: string) => owner || (PLATFORM_KINDS.has(kind) ? PLATFORM : '');
+// the team a change of kind waits for: the one kind rule (lib/session ownerOfKind)
+const ownerOf = (kind: string, owner?: string) => ownerOfKind(kind, owner);
 const o = (kind: string, name: string, ...more: string[]): Obj => ({ kind, name, keys: [`${kind}:${name}`, ...more] });
 const refObj = (ref = ''): Obj => { const m = ref.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '').match(/([^/:]+)(?::[^/:]+)?$/); return o('block', m?.[1] ?? ref); };
 const svc = (key = '') => key.replace(/^service:/, '');
@@ -222,16 +229,16 @@ export const WRITE = {
     readBack: async ([b], r) => { const n = opStatus(r)?.metadata?.name; return !n || !!(await opRead(b.namespace, n)); },
     // R6-11 (RC51): an operation not concluded is part of its object until its record concludes: one a person decides waits
     // for its owners, one that runs on its own is running, so the object's page, counts and Audit section show it pending
-    pending: ([b], r) => { const s = opStatus(r)?.status; const owners = s?.plan?.floor?.owners ?? []; const n = opStatus(r)?.metadata?.name; if (!s || s.phase === 'Concluded') return null; const oper = n ? { oper: `${b.namespace}/${n}` } : {}; return s.phase === 'Held' && owners.length ? { who: owners.join(', '), ...oper } : { who: '', running: true, ...oper }; },
+    pending: ([b], r) => { const s = opStatus(r)?.status; const owners = s?.plan?.floor?.owners ?? []; const n = opStatus(r)?.metadata?.name; if (!s || opConcluded(s)) return null; const oper = n ? { oper: `${b.namespace}/${n}` } : {}; return opHeld(s) && owners.length ? { who: owners.join(', '), ...oper } : { who: '', running: true, ...oper }; },
   },
   deliveryDecide: {
     obj: ([ns, name]) => o('operation', `${ns}/${name}`),
-    readBack: async ([ns, name]) => opUntil(ns, name, (s) => !s || s.phase === 'Concluded' || !!s.approvals?.length),
+    readBack: async ([ns, name]) => opUntil(ns, name, (s) => !s || opConcluded(s) || !!s.approvals?.length),
     pending: () => null,
   },
   deliveryCancel: {
     obj: ([ns, name]) => o('operation', `${ns}/${name}`),
-    readBack: async ([ns, name]) => opUntil(ns, name, (s) => !s || s.phase === 'Concluded'),
+    readBack: async ([ns, name]) => opUntil(ns, name, (s) => !s || opConcluded(s)),
     pending: () => null,
   },
   deliveryLadderConfirm: {

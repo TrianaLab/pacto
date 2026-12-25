@@ -12,15 +12,15 @@ import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
 import { cached, soft } from '../core.ts';
 import { sameName, exists, nameKey } from '../names.ts';
-import { readTeams, readClusters, readEnvironments } from './fleet.ts';
+import { readTeams, readClusters, readEnvironments, clusterJoined } from './fleet.ts';
 import { parseYaml } from '../../yaml.ts';
 import { plural } from '../../kit/kit.ts';
 import { graphOf, gateHoldsOf, clusterLabels, toYaml, type ClusterLabels, type Rung, type Ladder, type Gate } from './delivery.ts';
 import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog, type Off } from './offerings.ts';
 import type { Route } from '../../router.ts';
 import { famLabel, type Iface } from './canonical.ts';
-import { resolve, detail, audAbout } from './entity.ts';
-import { readAffected, readVGates, vulnRuleWords } from './vulns.ts';
+import { resolve, detail, audAbout, sourceAvailable } from './entity.ts';
+import { readAffected, readVGates, vulnRuleWords, vexOf } from './vulns.ts';
 import type { RepositoryEntityDetail, RevisionEntityDetail } from '../../../lib/api.ts';
 import { versionOf, type SetDecl } from './settings.ts';
 import { actions } from '../../kit/acting.ts';
@@ -113,7 +113,10 @@ export function cfLoad(goal: string): CfDraft {
 // R9-10 (RC46): the create flow's draft is keyed to its source, the start it builds from (run:postgresql): a pick of another
 // source starts a new draft (cfRepick), and the store never carries the old one's ask or proposal onto it
 export const cfSource = (d: Pick<CfDraft, 'pick'>) => (d.pick ? `${d.pick.src}:${d.pick.id}` : '');
-export const cfSave = (d: CfDraft) => { drafts.save('wizard', d.goal, d, undefined, undefined, cfSource(d)); };
+// RC46 (R11-07): the empty start is the draft's blank, so a first save of the form as it opened (a step's address visited,
+// nothing typed) keeps no draft; cfKept says whether one is kept, so a page saves its edits only once the person input one
+export const cfSave = (d: CfDraft) => { drafts.save('wizard', d.goal, d, { base: { rev: '' }, source: cfSource(d), blank: cfNew(d.goal) }); };
+export const cfKept = (goal: string) => !!drafts.read('wizard', goal);
 // cfRepick: the draft once it is picked. The same source keeps every choice; another source is a new draft that keeps only
 // what the person chose apart from the source (the tab they picked in, the owner team): never the old source's adapter,
 // version, values, environments or name hint. was: the draft it replaced, offered back (Undo) when it held choices.
@@ -432,7 +435,7 @@ export function runsOf(env: { environments?: { environment: string; pointer?: st
 export const readRuns = (): Promise<Runs> => soft(cached('arr:runs', () => readEnv().then(runsOf)));
 // the joined member clusters an environment can run on, hub first; null when Pacto could not read the joins
 // the joined members a placement may name: the hub and every member a person approved, never a join request still pending
-export const readClusterNames = (): Promise<string[] | null> => soft(cached('arr:clusters', () => readClusters().then((j) => (j ? [j.hub?.name, ...(j.clusters ?? []).filter((c) => c.state === 'approved').map((c) => c.name)].filter((x): x is string => !!x) : null))));
+export const readClusterNames = (): Promise<string[] | null> => soft(cached('arr:clusters', () => readClusters().then((j) => (j ? [j.hub?.name, ...(j.clusters ?? []).filter(clusterJoined).map((c) => c.name)].filter((x): x is string => !!x) : null))));
 // Each environment's environment offering, by environment: the target.offering of every published placement (pacto block
 // list --kind placement); null when Pacto could not read the placements, so an offering is unknown, never none
 export const readEnvOfferings = (): Promise<Record<string, string> | null> => soft(cached('arr:envoff', () => api.blockList({ kind: 'placement' }).then((l) => {
@@ -551,7 +554,7 @@ let edBase: EdDraft | null = null; // the published map the page last loaded, wh
 // edits as its base and the state already asked: a publish of ladder/platform-map clears it, an ask marks it asked
 const ED = ['platform-map', 'platform'] as const;
 const edRead = (): EdRec | null => { const r = drafts.read<EdDraft>(...ED); return r && Array.isArray(r.value?.envs) && Array.isArray(r.value?.ladders) ? { draft: r.value, ...(r.base ? { from: r.base } : {}), ...(r.asked ? { asked: r.asked } : {}) } : null; };
-const edWrite = (r: EdRec | null) => drafts.replace<EdDraft>(...ED, r ? { rev: r.from ? drafts.revOf(r.from) : '', value: r.draft, base: r.from ?? null, asked: r.asked ?? null } : null);
+const edWrite = (r: EdRec | null) => drafts.replace<EdDraft>(...ED, r ? { rev: r.from ? drafts.revOf(r.from) : '', value: r.draft, base: r.from ?? null, asked: r.asked ?? null, source: 'map' } : null);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 // Every edit draft d made on base from, carried onto base to: an environment or ladder it added, changed or deleted keeps
 // that edit, the rest follow to, and the overlays only an edit sets (availability, the lifetime cap, gate blocks) stay.
@@ -605,7 +608,7 @@ export function edNewLadder(x: EdDraft): string {
 const CODE = ['platform-map-code', 'platform'] as const;
 export const edSave = (d: EdDraft | null) => { const r = edRead(); edWrite(d ? { draft: d, from: r?.from ?? edBase ?? d, ...(r?.asked ? { asked: r.asked } : {}) } : null); drafts.clear(...CODE); };
 export const edCode = (): string | null => drafts.read<string>(...CODE)?.value ?? null;
-export const edSaveCode = (v: string | null) => { if (v == null) drafts.clear(...CODE); else drafts.save(...CODE, v); };
+export const edSaveCode = (v: string | null) => { if (v == null) drafts.clear(...CODE); else drafts.save(...CODE, v, { base: { rev: '' }, source: 'code' }); };
 // One offering's availability in one environment, in the shared platform map draft (#600 M15l D10): the Build map's
 // station Add, the offering page and the create flow's step 3 all edit it through here, and the Build unsaved changes bar reviews
 // and publishes it with the rest of the draft. have is what the environment offers now; null (unknown) changes nothing,
@@ -905,6 +908,17 @@ export async function readSettingsDecl(): Promise<SetDecl> {
   return { schema: (g?.inputSchema as SetDecl['schema']) ?? null, history: l?.blocks ?? [], write: c?.settingsWrite === true, agents: a ? a.blocks ?? [] : null };
 }
 
+// breakGlassOff (R9-05, RC02): why Emergency access is off for everyone, read from the newest settings version ('' while it
+// is on, or when no version sets it and the chart default is unknown here): the Stage's Emergency access send carries it
+// as its off, so it is disabled with this reason before it is pressed, never refused after
+const BG = 'delivery.breakGlass.enabled';
+export const BREAK_GLASS_OFF = 'Emergency access is off in Settings: a person on team platform turns it on before anyone can ask for it.';
+export const breakGlassOff = (): Promise<string> => cached('settings:breakglass', async () => {
+  const l = await soft(api.blockList({ kind: 'settings', pageSize: 1 }));
+  const v = l?.blocks?.[0] ? (l.blocks[0].values as Record<string, unknown> | undefined) : undefined;
+  const on = BG.split('.').reduce<unknown>((at, k) => (at && typeof at === 'object' ? (at as Record<string, unknown>)[k] : undefined), v);
+  return on === false ? BREAK_GLASS_OFF : '';
+});
 // The settings-rollback (Roll back to version N): the confirm plans that version's values as the next signed
 // settings version through the kernel (a refusal shows on the confirm), and confirming publishes the plan it showed.
 let setActs = false;
@@ -993,8 +1007,8 @@ export async function readBuildPage() {
   // the portal every entity page links to is one too, as configured
   const portal = caps?.portal?.name ? [{ name: caps.portal.name, usedFor: ['catalog links from every entity page'] }] : [];
   // a traces source answering is Grafana, as Data sources names that kind (its Connect form's type is grafana)
-  const obs = (prov?.meta.sources ?? []).some((x) => x.kind === 'traces' && x.status === 'available') ? [{ name: 'Grafana', usedFor: ['observed calls between services'] }] : [];
-  const ints = prov ? [...new Map([...(prov.providers ?? []).filter((x) => x.status === 'available' && /^(flux|crossplane|backstage|grafana)$/i.test(x.name)).map((x) => ({ name: x.name, usedFor: x.usedFor ?? [] })), ...portal, ...obs].map((x) => [x.name.toLowerCase(), x])).values()] : null;
+  const obs = (prov?.meta.sources ?? []).some((x) => x.kind === 'traces' && sourceAvailable(x)) ? [{ name: 'Grafana', usedFor: ['observed calls between services'] }] : [];
+  const ints = prov ? [...new Map([...(prov.providers ?? []).filter((x) => sourceAvailable(x) && /^(flux|crossplane|backstage|grafana)$/i.test(x.name)).map((x) => ({ name: x.name, usedFor: x.usedFor ?? [] })), ...portal, ...obs].map((x) => [x.name.toLowerCase(), x])).values()] : null;
   return { map, cat, ints };
 }
 export async function readCreatePage(r: Route) {
@@ -1026,7 +1040,7 @@ export async function readVulnPage(r: Route) {
   const id = r.seg[1] ?? '';
   if (!id) return { id, adv: null, gates: null };
   const [adv, gates] = await Promise.all([readAffected(id), readVGates()]);
-  const aud = await audAbout([...new Set((adv?.items ?? []).filter((it) => it.status !== 'notFound').map((it) => it.service))], id);
+  const aud = await audAbout([...new Set((adv?.items ?? []).filter((it) => vexOf(it).found).map((it) => it.service))], id);
   return { id, adv, gates, aud };
 }
 export async function readRepoPage(r: Route) { const path = r.seg.slice(1).join('/'); return { path, repo: await readRepository(path) }; }

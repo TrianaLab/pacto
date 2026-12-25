@@ -45,4 +45,5 @@
 {/snippet}
 
 <!-- cold test 17 C3: the button says what it fixes (never a tooltip only: the row says the finding) -->
-{#if line}<Act action={denied(d) ? { owner, verb: 'publish', what: svc } : 'local'} class="btn sm{primary && publishes(d) ? ' primary' : ''}" data-fix={itemPk(it)} data-fix-mode={denied(d) ? 'denied' : publishes(d) ? 'publish' : 'draft'} onclick={open}>Fix the range of {line.dep}</Act>{/if}
+<!-- R9-05 (Val): a person who may change nothing gets no Fix: the page's one view-only line says so, never a lone disabled Fix -->
+{#if line && d.ask !== 'access-request'}<Act action={denied(d) ? { owner, verb: 'publish', what: svc } : 'local'} class="btn sm{primary && publishes(d) ? ' primary' : ''}" data-fix={itemPk(it)} data-fix-mode={denied(d) ? 'denied' : publishes(d) ? 'publish' : 'draft'} onclick={open}>Fix the range of {line.dep}</Act>{/if}

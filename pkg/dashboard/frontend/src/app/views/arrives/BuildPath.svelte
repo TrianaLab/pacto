@@ -1,5 +1,6 @@
 <script lang="ts">
   import Empty from '../../kit/Empty.svelte';
+  import Act from '../../kit/Act.svelte';
   import { figAttrs } from '../../data/figures.ts';
   import { EMPTY, availNone } from '../../data/flows/words.ts';
   import { listOf, heldFigure, fact, factN, factSaid } from '../../data/facts.registry.ts';
@@ -88,7 +89,7 @@
   };
 </script>
 
-{#snippet avail(r: Rung)}{@const own = d?.avail?.[r.id]}{@const AF = fact('environment.offerings', { object: r.name }, 200)}{@const av = own ?? (AF?.known ? AF.rows : availIn(r))}<h3 class="h4">Available here {#if own}<span class="more" {...figAttrs('environment.draftOfferings', r.name)}>{heldFigure('environment.draftOfferings', own).total}</span>{:else}<span class="more" {...figAttrs('environment.offerings', r.name)}>{AF?.known ? factN(AF) : av ? av.length : 'unknown'}</span>{/if}</h3><ul class="pe-chips">{#each av ?? [] as n2 (n2)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a>{#if mayChange(PLATFORM)}<button type="button" aria-label="Remove {n2} from {r.name}" data-avail-rm="{r.id}|{n2}" onclick={() => setAvail(r, n2, false)}>×</button>{/if}</li>{:else}<li class="more">{av ? availNone(r.name, mayChange(PLATFORM)) : `Which offerings ${r.name} has is unknown: no target reports them and no platform map lists them.`}</li>{/each}</ul>
+{#snippet avail(r: Rung)}{@const own = d?.avail?.[r.id]}{@const AF = fact('environment.offerings', { object: r.name }, 200)}{@const av = own ?? (AF?.known ? AF.rows : availIn(r))}<h3 class="h4">Available here {#if own}<span class="more" {...figAttrs('environment.draftOfferings', r.name)}>{heldFigure('environment.draftOfferings', own).total}</span>{:else}<span class="more" {...figAttrs('environment.offerings', r.name)}>{AF?.known ? factN(AF) : av ? av.length : 'unknown'}</span>{/if}</h3><ul class="pe-chips">{#each av ?? [] as n2 (n2)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a><Act action={{ owner: PLATFORM, verb: 'remove', what: `${n2} from ${r.name}` }} aria-label="Remove {n2} from {r.name}" data-avail-rm="{r.id}|{n2}" onclick={() => setAvail(r, n2, false)}>×</Act></li>{:else}<li class="more">{av ? availNone(r.name, mayChange(PLATFORM)) : `Which offerings ${r.name} has is unknown: no target reports them and no platform map lists them.`}</li>{/each}</ul>
   {@const P = offered.filter((o) => !av?.includes(o.n))}{#if !actor().agent}<details class="mp-addto"><summary>Add…</summary><p class="more" role="status">{addMsg}</p><ul class="cv-cl">{#each P as o (o.n)}<li><button type="button" class="apv" aria-disabled={av ? undefined : 'true'} onclick={() => (av ? setAvail(r, o.n, true) : (addMsg = `Not added: which offerings ${r.name} has is unknown.`))}>{o.n}</button></li>{:else}<li class="more">Every offering is already here.</li>{/each}</ul></details>{/if}{/snippet}
 
 <Crumb parts={[['Build', '#/build'], [doorOf('platform').t]]} level="platform" />
@@ -99,7 +100,7 @@
 {#if proposed}<p class="callout info" data-bk-proposed="1">The installation ladder {proposed.names} is proposed. <a href={proposed.href}>Open its decision</a></p>{/if}
 {#if !actor().agent && !mayChange(PLATFORM)}<p class="callout warn" data-view-only>View only: team platform publishes the path to production. An edit here stays a draft you can ask them to publish.</p>{/if}
 <p class="purpose" data-bk-def="1">Environments are where services run. A {LEXICON.ladder[0]} is the order a change moves through them. Gates must pass on each step. A Stage is one service in one environment.</p>
-<p class="more bk-plane" data-bk-plane="1">Also on the platform: <a href={BUILD_GOALS.source[1]} data-bk-plane-go="source">Connect a data source</a> · <a href={BUILD_GOALS.cluster[1]} data-bk-plane-go="cluster">Add a cluster</a> · <a href={BUILD_GOALS.agent[1]} data-bk-plane-go="agent">Agent permissions</a></p>
+<p class="more bk-plane" data-bk-plane="1">Also on the platform: <Act action={{ owner: PLATFORM, verb: 'request', what: 'a data source' }} href={BUILD_GOALS.source[1]} data-bk-plane-go="source">Connect a data source</Act> · <Act action={{ owner: PLATFORM, verb: 'request', what: 'a cluster' }} href={BUILD_GOALS.cluster[1]} data-bk-plane-go="cluster">Add a cluster</Act> · <Act action={{ owner: PLATFORM, verb: 'request', what: 'agent permissions' }} href={BUILD_GOALS.agent[1]} data-bk-plane-go="agent">Agent permissions</Act></p>
 
 {#if !map || !M}<div class="empty"><b>Pacto could not read the environments</b>The map is unknown, not empty.</div>
 {:else if !M.rungs.length}<Empty title={EMPTY.envs.title} why={EMPTY.envs.why} act={{ label: 'New environment', href: mFHref('new:env') }} />

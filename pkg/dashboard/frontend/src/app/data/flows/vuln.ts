@@ -3,7 +3,7 @@
 // counts a VEX "not affected" service as affected, and every Unknown figure is the answer's one count of revisions with no
 // SBOM or no fresh scan (summary.unknown), never the 3 a group shows or the rows of one page. A revision's state word,
 // tone and group are read here (vState), never inferred in the view.
-import { perService, isProd, reasonWords, whereOf, revOf, type AffectedItem } from '../api/vulns.ts';
+import { perService, isProd, reasonWords, whereOf, revOf, vexOf, type AffectedItem } from '../api/vulns.ts';
 import type { ProductAffected } from '../../../lib/api.ts';
 
 export type Rows<T> = { rows: T[]; total: number };
@@ -14,9 +14,9 @@ export type Consumer = { name: string; owner: string; via: string; _muted?: bool
 export type VState = { unknown: boolean; vex: boolean; open: boolean; word: string; sw: string; tone: string; group: string; ring: 'unknown' | 'notAffected' | 'affected'; where: 'none' | 'production' | 'running' };
 export function vState(it: AffectedItem): VState {
   const R = it.runsIn ?? [], prod = R.some((r) => isProd(r.environment));
-  const unknown = it.status === 'unknown', vex = it.status === 'notAffected', open = it.status === 'affected' || it.status === 'underInvestigation';
+  const { unknown, vex, open, investigating } = vexOf(it);
   const tone = unknown ? 'unknown' : vex ? 'none' : prod ? 'err' : 'warn';
-  const word = unknown ? `Unknown (${reasonWords(it.reason)})` : vex ? 'not affected (VEX)' : it.status === 'underInvestigation' ? 'under investigation' : 'affected';
+  const word = unknown ? `Unknown (${reasonWords(it.reason)})` : vex ? 'not affected (VEX)' : investigating ? 'under investigation' : 'affected';
   const group = vex ? 'Not affected (VEX)' : unknown ? `Unknown: ${reasonWords(it.reason)}` : !R.length ? 'Published, not deployed' : prod ? 'In production' : 'Running';
   return { unknown, vex, open, word, sw: vex ? 'ok' : unknown ? 'unknown' : tone, tone, group, ring: unknown ? 'unknown' : vex ? 'notAffected' : 'affected', where: !R.length ? 'none' : prod ? 'production' : 'running' };
 }
@@ -24,12 +24,12 @@ export function vState(it: AffectedItem): VState {
 // the groups the revisions list: Runs in production, Runs in <environment>, Not running, Not affected (VEX), then Unknown
 // by why; an Unknown group shows its first 3 and says how many it holds (shown of total)
 // exceptable: the revisions an exception may cover: affected, neither VEX not affected nor still under investigation
-export const exceptable = (items: readonly AffectedItem[]) => items.filter((it) => !vState(it).vex && it.status !== 'underInvestigation');
+export const exceptable = (items: readonly AffectedItem[]) => items.filter((it) => !vexOf(it).vex && !vexOf(it).investigating);
 export type VGroup = { label: string; items: AffectedItem[]; total: number; said: string };
 function groupsOf(S: AffectedItem[], unk: AffectedItem[]): VGroup[] {
   const m = new Map<string, { items: AffectedItem[]; total: number }>();
   const put = (k: string, it: AffectedItem, cap = Infinity) => { const g = m.get(k) ?? { items: [], total: 0 }; g.total++; if (g.items.length < cap) g.items.push(it); m.set(k, g); };
-  for (const it of S) { const R = it.runsIn ?? []; put(it.status === 'notAffected' ? 'Not affected (VEX)' : !R.length ? 'Not running' : R.some((r) => isProd(r.environment)) ? 'Runs in production' : `Runs in ${R[0].environment || R[0].target.split('/')[1] || R[0].target}`, it); }
+  for (const it of S) { const R = it.runsIn ?? []; put(vexOf(it).vex ? 'Not affected (VEX)' : !R.length ? 'Not running' : R.some((r) => isProd(r.environment)) ? 'Runs in production' : `Runs in ${R[0].environment || R[0].target.split('/')[1] || R[0].target}`, it); }
   for (const it of perService(unk)) put(`Unknown: ${reasonWords(it.reason)}`, it, 3);
   const rank = (k: string) => (k === 'Runs in production' ? 0 : k.startsWith('Runs in ') ? 1 : k === 'Not running' ? 2 : k.startsWith('Not affected') ? 3 : 4);
   return [...m].sort((a, b) => rank(a[0]) - rank(b[0])).map(([label, g]) => ({ label, ...g, said: g.items.length < g.total ? `${g.items.length} of ${g.total}` : `${g.total}` }));
@@ -47,9 +47,9 @@ export type VulnFacts = {
   running: AffectedItem[];
 };
 export function vulnFacts(adv: ProductAffected | null): VulnFacts {
-  const L = (adv?.items ?? []).filter((it) => it.status !== 'notFound');
-  const hits = L.filter((it) => it.status !== 'unknown'), unk = L.filter((it) => it.status === 'unknown');
-  const S = perService(hits), A = S.filter((it) => vState(it).open), V = S.filter((it) => it.status === 'notAffected');
+  const L = (adv?.items ?? []).filter((it) => vexOf(it).found);
+  const hits = L.filter((it) => !vexOf(it).unknown), unk = L.filter((it) => vexOf(it).unknown);
+  const S = perService(hits), A = S.filter((it) => vState(it).open), V = S.filter((it) => vexOf(it).vex);
   // the consumers are the server's (summary.dependents, counted by summary.consumers: fact cve.consumers), never re-derived
   // from one page of revisions
   const deps: Consumer[] = (adv?.summary.dependents ?? []).map((x) => ({ name: x.service.slice(x.service.lastIndexOf('/') + 1), owner: x.owner ?? '', via: x.via ?? '' }));

@@ -71,13 +71,13 @@ describe('R9-09: a sent proposal is listed everywhere pending (RC03)', () => {
 // R9-10 (RC46): a draft is keyed to its source, and every page's pending count is the rows it lists
 describe('R9-10: drafts keyed to their source; one pending count (RC46)', () => {
   it.each(Object.keys(store.DRAFT_KINDS))('a %s draft saved from another source is a new draft: no ask, no proposal of the old one', (kind) => {
-    store.save(kind, 'x', { name: 'x', scope: 'orders', v: 1 }, { rev: 'r1' }, undefined, 'run:postgresql');
+    store.save(kind, 'x', { name: 'x', scope: 'orders', v: 1 }, { base: { rev: 'r1' }, source: 'run:postgresql' });
     store.asked(kind, 'x'); store.link(kind, 'x', 'p1');
-    const r = store.save(kind, 'x', { name: 'x', scope: 'orders', v: 2 }, { rev: 'r1' }, undefined, 'run:redis');
+    const r = store.save(kind, 'x', { name: 'x', scope: 'orders', v: 2 }, { base: { rev: 'r1' }, source: 'run:redis' });
     expect([r.asked, r.proposal, r.source]).toEqual([null, undefined, 'run:redis']);
     // the same source keeps what it was
     store.asked(kind, 'x');
-    expect(store.save(kind, 'x', { name: 'x', scope: 'orders', v: 3 }, { rev: 'r1' }, undefined, 'run:redis').asked).not.toBeNull();
+    expect(store.save(kind, 'x', { name: 'x', scope: 'orders', v: 3 }, { base: { rev: 'r1' }, source: 'run:redis' }).asked).not.toBeNull();
   });
   it('a create flow picked from another source keeps nothing its old source set', () => {
     const pg = { src: 'run', id: 'postgresql', title: 'postgresql', says: '', tag: '', start: {}, params: [] } as const;
@@ -92,8 +92,8 @@ describe('R9-10: drafts keyed to their source; one pending count (RC46)', () => 
   });
   it('every draft is listed on one page or named elsewhere, the in-progress offer draft included', () => {
     localStorage.clear();
-    store.save('wizard', 'offer', { goal: 'offer', name: '' }, { rev: '' }, undefined, '');
-    store.save('canvas', 'cv1', { scope: 'orders', by: 'alice@example.com', nodes: [{ kind: 'service', name: 'orders', pub: true }] }, { rev: 'orders@1' });
+    store.save('wizard', 'offer', { goal: 'offer', name: '' }, { base: { rev: '' }, source: '' });
+    store.save('canvas', 'cv1', { scope: 'orders', by: 'alice@example.com', nodes: [{ kind: 'service', name: 'orders', pub: true }] }, { base: { rev: 'orders@1' }, source: '' });
     const l = { drafts: [{ id: 'd1', kind: 'offering', name: 'queue', author: 'bob' }, { id: 'd2', kind: 'settings', name: 'settings', author: 'bob' }, { id: 'd3', kind: 'service', name: 'orders', author: 'bob' }] } as never;
     const where = [{ build: true }, { page: '#/settings' }, { kind: 'service', name: 'orders' }];
     const seen = new Set<string>();

@@ -7,6 +7,7 @@ import { srcModel, type SrcData, type SrcKind } from './api/ops.ts';
 // clusterRows: every cluster once, the hub, each member and each found one (the Clusters page holds the one read whole and
 // draws its held figures, clusters.listed and its parts, from these rows)
 export { clusterRows, type ClusterRow } from './api/sources.ts';
+import { clusterJoined } from './api/fleet.ts';
 
 
 // sourcesDown: the source instances Pacto reads that did not answer, by name with what they read (each kind's words), so
@@ -25,11 +26,11 @@ export const sourceAnswers = (s?: { status?: string } | null) => s?.status === '
 // what a source feeds, as a tone: some revisions read, or none (unknown, never a problem)
 export const feedsTone = (n?: number | null) => (n ? 'ok' : 'unknown');
 // a member that waits for a person to approve it
-export const memberPending = (c?: { state?: string } | null) => c?.state === 'pending';
+export { clusterPending as memberPending } from './flows/states.ts';
 // the joined clusters a producer may act on: the hub and each approved member, once
 export function joinedClusterNames(l: { hub?: { name?: string }; clusters?: { name?: string; uid: string; state?: string }[] | null } | null | undefined): string[] | null {
   if (!l) return null;
-  return [...new Set([l.hub?.name, ...(l.clusters ?? []).filter((c) => c.state === 'approved').map((c) => c.name || c.uid)].filter((x): x is string => !!x))];
+  return [...new Set([l.hub?.name, ...(l.clusters ?? []).filter(clusterJoined).map((c) => c.name || c.uid)].filter((x): x is string => !!x))];
 }
 // the members a producer is missing on
 export const missingOn = (d: { clusters?: { member: string; state: string }[] | null } | null | undefined) => (d?.clusters ?? []).filter((c) => c.state === 'missing').map((c) => c.member);

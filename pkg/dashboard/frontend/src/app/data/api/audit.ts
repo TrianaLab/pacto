@@ -1,6 +1,7 @@
 // The Audit log vocabulary and the one read of an object's events (frontend-01): what an event is in words, when, who,
 // where its object lives and its signature, shared by the Audit log page and every page's Audit log section.
 import { identity, operationName, dayTwo, opPast, isClusterSource } from '../../kit/human.ts';
+import { eventSignature } from '../flows/states.ts';
 import { api } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
@@ -74,7 +75,7 @@ export function proposalHref(e: AuditEvent): string {
 // The status word of an event's signature: only a verified one is fine.
 export function audSigOf(e: AuditEvent): [tone: string, word: string] {
   // R6-16: in plain words, who signed it, never "verified by keyless"
-  if (!e.dangling && e.verdict === 'verified') return ['ok', `verified: signed by ${/^(repo|project_path):/.test(e.actor || '') ? e.actor : actorShort(e.actor)}`];
+  if (eventSignature(e) === 'verified') return ['ok', `verified: signed by ${/^(repo|project_path):/.test(e.actor || '') ? e.actor : actorShort(e.actor)}`];
   return sigOf(e);
 }
 // The chain objects: per registry repository and object, its revisions (events with no subject) oldest first and

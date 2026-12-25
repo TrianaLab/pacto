@@ -59,7 +59,7 @@ export const ACTS = {
   'op:': { kind: 'stage', verb: 'operate', confirm: '{name}', via: 'confirm' },
   'discard:': { kind: 'environment', verb: 'operate', confirm: 'Discard the temporary environment {name}', via: 'confirm' },
   'draft-publish:': { kind: 'draft', verb: 'publish', confirm: 'Publish the draft {name}', via: 'confirm' },
-  'draft-withdraw:': { kind: 'draft', verb: 'publish', confirm: 'Withdraw the draft {name}', via: 'confirm' },
+  'draft-withdraw:': { kind: 'draft', verb: 'remove', confirm: 'Withdraw the draft {name}', via: 'confirm' },
   'settings-rollback:': { kind: 'settings', verb: 'publish', confirm: 'Roll back settings to version {name}', via: 'confirm' },
 } as const satisfies Record<string, OpSpec>;
 

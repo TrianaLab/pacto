@@ -1,30 +1,33 @@
-// Audit r3 W03 (RC02): the one permission result decides Create up front. A view-only person gets no Create menu: the
-// button is disabled and the sentence beside it says who creates; a person who may build gets the three doors.
-import { it, expect, afterEach, vi } from 'vitest';
+// Audit r3 W03 (RC02): the one permission result decides Create up front (kit/acting may, through Act), from the real
+// session. A view-only person gets a disabled Create with who creates and the ask beside it; a person who may build gets
+// the three doors.
+import { it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
-const only = vi.hoisted(() => ({ view: false }));
-vi.mock('../../data/builder/perm.ts', async (o) => ({ ...(await o<object>()), isViewOnly: () => only.view }));
 import CreateMenu from './CreateMenu.svelte';
+import { session } from '../../../lib/session.svelte.ts';
+import { scope } from '../../kit/scopeState.svelte.ts';
 
 let app: ReturnType<typeof mount> | undefined;
-afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; session.data = null; scope.teams = []; });
 
-it('offers a view-only person no Create, and says who creates (W03)', () => {
-  only.view = true;
+it('offers a view-only person no Create, and says who creates and the ask (W03)', () => {
+  session.data = { mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] } as never;
+  session.loaded = true;
   app = mount(CreateMenu, { target: document.body }); flushSync();
   const b = document.querySelector<HTMLButtonElement>('[data-createm]')!;
   expect(b.disabled).toBe(true);
-  expect(document.getElementById(b.getAttribute('aria-describedby')!)?.textContent).toMatch(/a person on a team creates/);
+  const why = document.getElementById(b.getAttribute('aria-describedby')!)!;
+  expect(why.textContent).toMatch(/view-only access/i);
+  expect(why.dataset.actDenied, 'the ask beside it').toBe('access-request');
 });
 
 it('opens the three doors for a person who may build', () => {
-  only.view = false;
+  session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+  session.loaded = true;
+  scope.teams = ['payments'];
   app = mount(CreateMenu, { target: document.body }); flushSync();
-  expect(document.querySelector<HTMLButtonElement>('[data-createm]')!.disabled).toBe(false);
-});
-
-it('the builder reads the same permission result before anything is built (W03)', () => {
-  const src = Object.values(import.meta.glob('./ServiceBuilder.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>)[0];
-  expect(src).toMatch(/const can = \$derived\(!actor\(\)\.agent && !isViewOnly\(\)\)/);
-  expect(src).toMatch(/data-cb-viewonly>\{VIEW_ONLY_WHY\}/);
+  const b = document.querySelector<HTMLButtonElement>('[data-createm]')!;
+  expect(b.disabled).toBe(false);
+  b.click(); flushSync();
+  expect(document.querySelectorAll('[role=menuitem]').length).toBeGreaterThan(0);
 });

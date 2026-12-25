@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Act from '../../kit/Act.svelte';
   import { listOf } from '../../data/facts.registry.ts';
   import NotFound from '../../kit/NotFound.svelte';
   import Acts from '../../kit/Acts.svelte';
@@ -36,7 +37,8 @@
   // an operation is immutable once proposed (#600 M13c2): to change one, withdraw it and ask again; the service's day-2
   // dialog of the same type opens for the new request, on its Stage page (operations live there only, #600 M16 phase 7),
   // which supersedes the withdrawn one
-  const again = $derived.by(() => { const id = D?.op ? DAY2.find((o) => o[3] === D.op!.spec.type)?.[0] : ''; return id && D?.stageHref ? `${D.stageHref}?op=${id}` : ''; });
+  const againOp = $derived(D?.op ? DAY2.find((o) => o[3] === D.op!.spec.type)?.[0] ?? '' : '');
+  const again = $derived(againOp && D?.stageHref ? `${D.stageHref}?op=${againOp}` : '');
   // inside the Undo window the decision is said as made (flow audit C13): where it is now follows the verdict line, never
   // the read from before the click
   const approved = $derived(!!D && D.st === 'moving' && D.status.startsWith('Approved'));
@@ -53,12 +55,12 @@
 {@const line = D.facts.filter(([k]) => (k === 'Running now' && D.st !== 'moving') || k === 'Proposed by')}
 <Crumb parts={[['Delivery', '#/delivery'], [D.title]]} />
 <PageHeader title={D.title} asOf={D.asOf} {code} owner={team || undefined} verdict={D.waits || D.status} ask={spec}>
-  {#snippet actions()}<Acts acts={D.acts.filter(([a]) => !a.startsWith('approve:'))} primary={false} />{/snippet}
-  {#snippet primary()}<Acts acts={D.acts.filter(([a]) => a.startsWith('approve:'))} />{/snippet}
-  {#snippet more()}{#if D.withdraw && !D.withdrawn}<button type="button" class="ovm-i" data-del={D.withdraw} data-act={D.withdraw}>Withdraw request</button>{/if}{/snippet}
+  {#snippet actions()}<Acts acts={D.acts.filter(([a]) => !a.startsWith('approve:'))} primary={false} owner={team} phase={D.phase} by={D.by} />{/snippet}
+  {#snippet primary()}<Acts acts={D.acts.filter(([a]) => a.startsWith('approve:'))} owner={team} phase={D.phase} by={D.by} />{/snippet}
+  {#snippet more()}{#if D.withdraw && !D.withdrawn}<Act action={{ act: D.withdraw, owner: team, phase: D.phase, by: D.by }} class="ovm-i" data-del={D.withdraw}>Withdraw request</Act>{/if}{/snippet}
 </PageHeader>
-{#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdrawn · {hhmm}{#if again}{' '}<a class="btn sm" data-askagain="1" href={again}>Ask again with changes</a>{/if}</p>{/if}
-{#if D.asked}<section class="sec" aria-labelledby="dw-h" data-asked><h2 id="dw-h" class="h4">Who approves</h2><p class="more" data-rule>{D.asked.line[0].toUpperCase()}{D.asked.line.slice(1)}.</p><Approvers teams={D.asked.teams} me={D.asked.me} href={decisionHref(D.ns, D.name)} until={D.op?.status.times?.approvalDeadline ?? ''} /></section>{/if}
+{#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdrawn · {hhmm}{#if again}{' '}<Act action={{ op: againOp, owner: team, what: D.svc }} class="btn sm" data-askagain="1" href={again}>Ask again with changes</Act>{/if}</p>{/if}
+{#if D.asked}<section class="sec" aria-labelledby="dw-h" data-asked><h2 id="dw-h" class="h4">Who approves</h2><p class="more" data-rule>{D.asked.line[0].toUpperCase()}{D.asked.line.slice(1)}.</p><Approvers teams={D.asked.teams} me={D.asked.me} href={decisionHref(D.ns, D.name)} until={D.op?.status.times?.approvalDeadline ?? ''} waitKey="{D.ns}/{D.name}" /></section>{/if}
 {#if rec && rec.text !== D.status}<p class="more" data-recorded={rec.decision}>{rec.text}</p>{/if}
 {#if D.refused?.length}<div class="callout warn" role="note" data-refused={listOf(D.refused).total}><b>Refused on this change.</b><ul class="rows">{#each D.refused as x, i (i)}<li><span class="t1"><bdi>{x.who}</bdi> {x.code === 'AgentsMayNotApprove' ? 'tried to approve' : 'was refused'} · <time datetime={x.at}>{localStamp(x.at)}</time></span></li>{/each}</ul></div>{/if}
 {#if D.move}<ChangeSum at={D.move} head="What it brings to {D.env}" />{/if}

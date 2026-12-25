@@ -23,6 +23,8 @@ import { ask, cached } from '../core.ts';
 // The revision a service page builds every section from: the newest published (fleet ServiceDetailData.PublishedRevision),
 // whether or not anything runs it yet; what runs is read from its targets beside it. A server that predates it answers the
 // current revision.
+// sourceAvailable: a source (or provider) Pacto reads now, as the server answers its status
+export const sourceAvailable = (x: { status?: string }) => x.status === 'available';
 export type Revs = { publishedRevision?: { key?: string; version?: string }; currentRevision?: { key?: string; version?: string } };
 export const pageRevision = (s: Revs) => s.publishedRevision ?? s.currentRevision;
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
@@ -436,7 +438,7 @@ const svcFields = (declare: InferredModel['declare'], field: 'service.owner' | '
 const srcKind = (id: string) => (/^backstage\b/.test(id) ? 'Backstage' : /codeowners$/i.test(id) ? 'CODEOWNERS' : id);
 function seenOf(s: ServiceEntityDetail['service'], name: string, ref: ProductEntityRef | undefined, kind: string, tools: Map<string, string>): InferredModel['seen'] {
   const out: InferredModel['seen'] = [];
-  if (kind) out.push({ label: 'Workload', sub: `${kind} ${ref?.scope ? ref.scope + '/' : ''}${name}`, src: s.sources?.items?.find((x) => x.status === 'available')?.key ?? s.sources?.items?.[0]?.key ?? '', how: 'observed' });
+  if (kind) out.push({ label: 'Workload', sub: `${kind} ${ref?.scope ? ref.scope + '/' : ''}${name}`, src: s.sources?.items?.find(sourceAvailable)?.key ?? s.sources?.items?.[0]?.key ?? '', how: 'observed' });
   // each observed call, by the tool that saw it: the
   // source's provider row that reads observed edges, else the source's own name
   const lab = new Map((s.sources?.items ?? []).map((x) => [x.key, x.label || x.key]));

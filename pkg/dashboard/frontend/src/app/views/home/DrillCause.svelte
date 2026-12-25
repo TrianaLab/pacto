@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Act from '../../kit/Act.svelte';
   import { figAttrs } from '../../data/figures.ts';
   import { fact, factSaid, factMore } from '../../data/facts.registry.ts';
   
@@ -74,7 +75,7 @@
   {#if drawEvidence && c.evidence}<Focus spec={c.evidence} fit />{/if}
   {#if f0}<dl class="kvg"><dt>Where</dt><dd>{f0.env || 'an unnamed environment'}</dd>{#if f0.path}<dt>Contract path</dt><dd class="mono">{f0.path}</dd>{/if}{#if f0.by || f0.at}<dt>Observed</dt><dd>{f0.by ? `by ${identity(f0.by)}` : 'by a check that does not name itself'}{#if f0.at}, as of {asOfText(f0.at)}{/if}</dd>{/if}<dt>Check</dt><dd class="dc-code">{human(f0.code)}</dd></dl>{/if}
   <div class="dc-acts">
-    {#if act === 'accept'}<button type="button" class="btn sm primary" data-act="accept:{pk}">Accept range</button>
+    {#if act === 'accept'}<Act action={{ act: `accept:${pk}`, owner: who }} class="btn sm primary">Accept range</Act>
     {:else if act === 'line'}<FixFlow {it} />
     {:else if act === 'editor'}<a class="btn sm primary" href={c.fixTo} data-dc-fix="1">Fix it in the contract editor</a>{/if}
     <AgentPrompt {spec} />

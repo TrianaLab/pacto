@@ -530,15 +530,14 @@ test.describe('CRUD: clusters and members', () => {
     await expect(view(page).locator('[data-clact]'), 'no second set of member actions').toHaveCount(0);
     await view(page).locator('[data-cluster-home="eu-prod"]').click();
     await expect(page).toHaveURL(/#\/clusters\/eu-prod/);
-    await expect(view(page).locator('[data-clact="approve"]')).toHaveText('Re-approve');
+    await expect(view(page).locator('[data-clnoapprove]')).toContainText('When its key rotates');
   });
   for (const at of ['#/clusters/eu-prod']) {
-    // the hub approves pending members only: a joined member waits for Approve again once its key rotates (#600 M15s)
-    test(`[UC-ADD-CLUSTER] edge: Re-approve on a joined member is disabled and says when it asks again (${at})`, async ({ page }) => {
+    // the hub approves pending members only: a joined member waits for Approve again once its key rotates (#600 M15s);
+    // R11-16 (RC02): an approval that does not apply to the member's state is not drawn, never a disabled Re-approve
+    test(`[UC-ADD-CLUSTER] edge: a joined member offers no Re-approve and says when it asks again (${at})`, async ({ page }) => {
       await open(page, at, { as: 'pat' }); // team platform approves members (flow audit C1)
-      const re = view(page).locator('[data-clact="approve"]');
-      await expect(re).toHaveText('Re-approve');
-      await expect(re, 'nothing to sign while its key is the approved one').toBeDisabled();
+      await expect(view(page).locator('[data-clact="approve"]'), 'nothing to sign while its key is the approved one').toHaveCount(0);
       await expect(view(page).locator('[data-clnoapprove]')).toContainText('When its key rotates');
     });
     test(`[UC-ADD-CLUSTER] edge: Remove from the fleet on a member plans the cluster-member delete (${at})`, async ({ page }) => {

@@ -103,17 +103,18 @@ func (s *Server) authSummary(ctx context.Context) authSummary {
 
 type sessionOutput struct {
 	Body struct {
-		Mode       string   `json:"mode" enum:"local,shared,open,none" doc:"local: the kubeconfig user, no decisions; shared: people sign in before the dashboard answers; open: shared without sign-in, so nobody is identified; none: no identity layer"`
-		Login      bool     `json:"login" doc:"People sign in with the identity provider"`
-		LoginName  string   `json:"loginName,omitempty" doc:"The identity provider's name on the sign-in button; empty says OIDC"`
-		TokenLogin bool     `json:"tokenLogin,omitempty" doc:"People may sign in by pasting a Kubernetes bearer token"`
-		SignedIn   bool     `json:"signedIn" doc:"The caller has a live session (shared) or the launch cookie (local)"`
-		Method     string   `json:"method,omitempty" enum:"oidc,token" doc:"How the caller signed in: with the identity provider or with a Kubernetes token"`
-		Name       string   `json:"name,omitempty" doc:"The signed-in person's name from their ID token (name, else email)"`
-		User       string   `json:"user,omitempty" doc:"The signed-in person's username as the API server names them; every view shows what its Kubernetes RBAC lets this user read"`
-		Groups     []string `json:"groups,omitempty" doc:"The signed-in person's groups as the API server names them"`
-		AuthTime   string   `json:"authTime,omitempty" doc:"When the signed-in person last logged in at the identity provider, as Unix seconds or RFC 3339, when known"`
-		CSRF       string   `json:"csrf,omitempty" doc:"Send it in the X-Pacto-CSRF header of every mutating request"`
+		Mode       string            `json:"mode" enum:"local,shared,open,none" doc:"local: the kubeconfig user, no decisions; shared: people sign in before the dashboard answers; open: shared without sign-in, so nobody is identified; none: no identity layer"`
+		Login      bool              `json:"login" doc:"People sign in with the identity provider"`
+		LoginName  string            `json:"loginName,omitempty" doc:"The identity provider's name on the sign-in button; empty says OIDC"`
+		TokenLogin bool              `json:"tokenLogin,omitempty" doc:"People may sign in by pasting a Kubernetes bearer token"`
+		SignedIn   bool              `json:"signedIn" doc:"The caller has a live session (shared) or the launch cookie (local)"`
+		Method     string            `json:"method,omitempty" enum:"oidc,token" doc:"How the caller signed in: with the identity provider or with a Kubernetes token"`
+		Name       string            `json:"name,omitempty" doc:"The signed-in person's name from their ID token (name, else email)"`
+		User       string            `json:"user,omitempty" doc:"The signed-in person's username as the API server names them; every view shows what its Kubernetes RBAC lets this user read"`
+		Groups     []string          `json:"groups,omitempty" doc:"The signed-in person's groups as the API server names them"`
+		AuthTime   string            `json:"authTime,omitempty" doc:"When the signed-in person last logged in at the identity provider, as Unix seconds or RFC 3339, when known"`
+		CSRF       string            `json:"csrf,omitempty" doc:"Send it in the X-Pacto-CSRF header of every mutating request"`
+		KindOwners map[string]string `json:"kindOwners" doc:"The team that owns what a change of each block kind makes when the change names no owner (no team- prefix): platform for every platform kind, empty for a service, whose team the fleet reads"`
 	}
 }
 
@@ -124,6 +125,7 @@ func (s *Server) session(ctx context.Context, _ *struct{}) (*sessionOutput, erro
 	out.Body.Mode, out.Body.Login, out.Body.LoginName, out.Body.TokenLogin = a.Mode, a.Login, a.LoginName, a.TokenLogin
 	out.Body.SignedIn, out.Body.CSRF, out.Body.Name, out.Body.Method = st.SignedIn, st.CSRF, st.Name, st.Method
 	out.Body.User, out.Body.Groups, out.Body.AuthTime = st.User, st.Groups, st.AuthTime
+	out.Body.KindOwners = kindOwners()
 	if st.SignedIn {
 		s.remember(st.User, st.Name)
 	}

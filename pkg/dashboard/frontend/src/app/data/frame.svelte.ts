@@ -7,6 +7,7 @@ import { scope } from '../kit/scope.ts';
 import { bootParam } from './bootParam.ts';
 import { promptCtx } from '../kit/prompts.ts';
 import { session as auth } from '../../lib/session.svelte.ts';
+import { isViewOnly } from './flows/perm.ts';
 
 type Caps = components['schemas']['CapabilitiesOutputBody'];
 

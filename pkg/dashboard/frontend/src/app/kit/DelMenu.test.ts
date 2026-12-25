@@ -198,7 +198,9 @@ describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
     expect((await show(offeringDelItems('postgresql', '1.0.0', []))).querySelector('[data-del]')).not.toBeNull();
     session.data = { mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:pay-agent', groups: ['team-platform'] } as never;
     const g = await show(svcDelItems('payments', '2.0.0', 1, []));
-    expect(g.querySelector('[data-del]')).not.toBeNull(); // a service's own items with no owner named stay its team's
+    // R9-05 (RC02): an owner the page does not name answers by the one rule (kit/acting noOwner): on a shared dashboard
+    // nobody is offered the removal, the same answer actMay and canAct give for that person and object
+    expect(g.querySelector('[data-del]')).toBeNull();
     const h = document.createElement('div'); document.body.append(h);
     apps.push(mount(DelMenu, { target: h, props: { items: svcDelItems('payments', '2.0.0', 1, []), owner: 'payments' } }));
     await settle();

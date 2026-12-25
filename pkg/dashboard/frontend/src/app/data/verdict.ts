@@ -3,6 +3,8 @@
 // everywhere (Home, the service, the Why? drawer, the Stage) and a decision's checklist is the confirm step's checklist.
 // Pure: the data layer hands it what it read.
 import { humanText } from '../kit/human.ts';
+import { fails, passes } from './status.ts';
+export { fails, passes };
 import type { ProductAttentionList } from '../../lib/api.ts';
 import { DIM, FAMILY, itemPk, svcOf, findingName } from './api/findings.ts';
 import { GATE_ID, gateName } from '../kit/vocab.ts';
@@ -133,8 +135,8 @@ export function vulnRecord(o: { min: string; age?: string; verdict?: GateVerdict
   const passing = { tri: 'OK' as Tri, state: 'pass' as GateState, measured: `0 at or above ${min}`, threshold, sentence: `no open vulnerability at or above ${min} in the signed scan of ${ver}${age ? ',' + age : ''}${elsewhere}` };
   if (v) {
     // the promoter's own verdict for this change is the record: it is what the operation stores
-    if (v.result === 'Fail') { const ids = v.citation?.ids ?? ''; const n = Number(v.message?.match(/(\d+) vulnerabilit/)?.[1] ?? 0) || ids.split(',').filter(Boolean).length || 1; return failing(n, ids.split(',').filter(Boolean).slice(0, 3).join(', ')); }
-    if (v.result === 'Pass') return passing;
+    if (fails(v)) { const ids = v.citation?.ids ?? ''; const n = Number(v.message?.match(/(\d+) vulnerabilit/)?.[1] ?? 0) || ids.split(',').filter(Boolean).length || 1; return failing(n, ids.split(',').filter(Boolean).slice(0, 3).join(', ')); }
+    if (passes(v)) return passing;
     const code = v.citation?.code ?? '';
     return unknown(SCAN_WHY[code] ?? (v.message ? lower((o.prose ?? ((m: string) => m))(v.message)) : 'its evidence was not read'));
   }
@@ -178,7 +180,7 @@ function checkRec(v: GateVerdict, q: string, prose: (m: string) => string, label
   // a measured gate reads its value against its threshold in the record's one wording (cold test 9 B1)
   const min = num(c?.min), sc = num(c?.score), msc = num(c?.minScore);
   // held: a known budget below its minimum fails, and a person may approve past it
-  const held = v.result === 'Fail' && c?.code === 'ErrorBudgetLow' ? { held: true } : {};
+  const held = fails(v) && c?.code === 'ErrorBudgetLow' ? { held: true } : {};
   const m = v.gate === 'pacto.errorbudget' && min != null ? budgetRecord(tri === "Can't tell" ? null : num(c?.remaining), min) : null;
   if (m) {
     const { sentence, ...rec } = m;

@@ -129,7 +129,8 @@ export function offends(f: string, s: string): Rule[] {
   const tern = /\.reduce\(\s*\(\s*(\w+)\s*,\s*\w+\s*\)\s*=>\s*\(?[^;\n]*?\?\s*\1\s*\+\s*1\s*:\s*\1\b/.test(c);
   const counters = defs(c).filter((d) => COUNTS.test(d.body)).map((d) => d.name);
   const viaCounter = counters.some((h) => drawn(c, h, true));
-  const loops = [...c.matchAll(/let\s+(\w+)\s*=\s*0\s*[;\n]/g)].map((m) => m[1]).filter((n) => new RegExp(String.raw`\b${n}\s*(?:\+\+|\+=\s*1\b)`).test(c));
+  // a for header's index (for (let i = 0; ...)) steps through rows; it counts nothing a figure draws
+  const loops = [...c.matchAll(/(?<!for\s*\(\s*)let\s+(\w+)\s*=\s*0\s*[;\n]/g)].map((m) => m[1]).filter((n) => new RegExp(String.raw`\b${n}\s*(?:\+\+|\+=\s*1\b)`).test(c));
   const viaLoop = loops.some((n) => drawn(c, n));
   if (typedFromModels(c) && (filtered || keyed || tern || (f.endsWith('.svelte') && (shown || named || viaHelper || viaAlias || fromLen || viaCounter || viaLoop)))) out.push('count');
   if (HELPER.test(c)) out.push('helper');
@@ -282,6 +283,7 @@ describe('the facts layer: one selector per fact, nothing excused (rounds 5 to 1
     expect(offends('views/x/A.svelte', M + 'const bad = (xs: Row[]) => xs.map((x) => x.n).filter(Boolean).length;\n<p>{plural(bad(m.rows), \'row\')}</p>'), 'a .map().filter() chain in a helper').toContain('count');
     expect(offends('views/x/A.svelte', M + 'let n = 0;\nfor (const r of rows) if (r.bad) n++;\n<b>{n}</b>'), 'a loop counter shown').toContain('count');
     expect(offends('views/x/A.svelte', M + 'let n = 0;\nfor (const r of rows) n++;\n{#if n > 1}<ul></ul>{/if}'), 'a loop counter as a guard').not.toContain('count');
+    expect(offends('views/x/A.svelte', M + 'for (let i = 0; i < 9; i++) await tick();\nconst k = `${i}`;'), 'a for header\'s index is no counter').not.toContain('count');
     expect(offends('views/x/A.svelte', M + 'function w(xs: Row[]) { return xs.map((x) => x.name).join(); }\n<b>{w(m.rows)}</b>'), 'a helper that counts nothing').not.toContain('count');
     expect(offends('views/x/A.svelte', M + 'let n = 0;\nconst edit = (f: () => void) => { f(); n++; };\nif (d) { edit(() => go()); }'), 'a counting helper called in a statement block').not.toContain('count');
     // (R11, S1) derive, widened: a lookup table keyed by a raw state word, a local helper returning a state word

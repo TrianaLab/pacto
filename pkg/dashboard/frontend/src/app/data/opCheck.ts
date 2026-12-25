@@ -1,5 +1,5 @@
 // Split from verdict.ts so the first load carries none of it: only the day-2 operation dialogs read it.
-import { checkTri, gateLabel, type GateVerdict } from './verdict.ts';
+import { checkTri, gateLabel, fails, passes, type GateVerdict } from './verdict.ts';
 
 // cold test 14 C8: the checks a day-2 operation's plan runs, in plain sentences: one table every operation dialog reads, so a
 // check code (pacto.destructive) never reaches a person. A check the table does not know reads its gate in words and Pacto's
@@ -11,7 +11,7 @@ const OP_CHECK: Record<string, Partial<Record<'Pass' | 'Fail' | 'Unknown', strin
   'pacto.deleteData': { Unknown: 'It deletes data, so a person approves it before it runs.', Pass: 'It deletes only what the retire kept.', Fail: 'It cannot delete that data' },
 };
 export function opCheckLine(v: Pick<GateVerdict, 'gate' | 'result' | 'message'> & { citation?: Record<string, string> | null }): { text: string; tone: 'ok' | 'warn' | 'err' } {
-  const r = (v.result === 'Pass' || v.result === 'Fail' ? v.result : 'Unknown') as 'Pass' | 'Fail' | 'Unknown';
+  const r = (passes(v) || fails(v) ? v.result : 'Unknown') as 'Pass' | 'Fail' | 'Unknown';
   const tone = r === 'Pass' ? 'ok' : r === 'Fail' ? 'err' : 'warn';
   const own = OP_CHECK[v.gate]?.[r];
   const fix = r === 'Fail' && v.citation?.next ? ` To fix: ${v.citation.next.replace(/([^.])$/, '$1.')}` : '';

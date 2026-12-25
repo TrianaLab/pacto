@@ -4,6 +4,7 @@
 // New offering. Data sources, Add a cluster, a source's page and Adopt read it, so no page lists a found item a second
 // time under another verb.
 import { foundClusters, clusterMembers } from './ops.ts';
+import { clusterPending } from '../flows/states.ts';
 import { cfAcceptHref } from './arrives.ts';
 import { withQ } from '../../kit/kit.ts';
 
@@ -25,7 +26,7 @@ export type ClusterRow = { name: string; kind: 'hub' | 'member' | 'found'; sourc
 export function clusterRows(CL: Clusters, pageOf: (name: string) => string): ClusterRow[] | null {
   if (!CL) return null;
   const rows: ClusterRow[] = [{ name: CL.hub.name || 'hub', kind: 'hub', source: 'the hub', home: pageOf(CL.hub.name || 'hub') }];
-  for (const c of clusterMembers(CL)) rows.push({ name: c.name || c.uid, kind: 'member', source: 'cluster join', home: pageOf(c.name || c.uid), uid: c.uid, pending: c.state === 'pending' });
+  for (const c of clusterMembers(CL)) rows.push({ name: c.name || c.uid, kind: 'member', source: 'cluster join', home: pageOf(c.name || c.uid), uid: c.uid, pending: clusterPending(c) });
   for (const f of foundOf(CL).filter((x) => x.kind === 'cluster')) rows.push({ name: f.name, kind: 'found', source: f.where, home: f.home });
   return rows;
 }

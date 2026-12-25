@@ -12,7 +12,7 @@ import { forget } from '../core.ts';
 import { actorWord } from '../../../lib/format.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import type { NeedsYou } from './delivery.ts';
-import { write, pendingAll, type Pending } from '../write.ts';
+import { write, pendingAll, waits, type Pending } from '../write.ts';
 import { resultOf, planDeltas, planCode, type Delta } from '../changeFlow.ts';
 import { markActed } from '../attention.svelte.ts';
 import { personLine, refusalOf } from '../errors.ts';
@@ -41,7 +41,7 @@ export const isFiled = (d: Draft): d is FiledDraft => (d as Partial<FiledDraft>)
 export function filedRows(l: BlockDraftList | null, me = session.data?.user ?? '', filed: readonly Pending[] = pendingAll()): FiledDraft[] {
   const has = new Set((l?.drafts ?? []).map((d) => `${d.kind}:${d.name ?? ''}`));
   const iso = (t: number) => new Date(t).toISOString();
-  return filed.filter((p) => p.state === 'waits' && !p.draft && !p.oper && !has.has(`${p.kind}:${p.name}`))
+  return filed.filter((p) => waits(p) && !p.draft && !p.oper && !has.has(`${p.kind}:${p.name}`))
     .map((p) => ({ id: FILED + p.id, kind: p.kind, name: p.name, author: me, authorSource: 'local', actorClass: 'person', intentDigest: '', notPublishable: `it waits for ${p.who} to accept it`, createdAt: iso(p.at), expiresAt: iso(p.at + 86_400_000), filed: true }) as FiledDraft);
 }
 export function withFiled(l: BlockDraftList): BlockDraftList {

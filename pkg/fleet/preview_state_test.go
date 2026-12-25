@@ -44,6 +44,7 @@ func pvFleet(t *testing.T, extra ...Source) *Query {
 	t.Helper()
 	shop := pvRev("shop", time.Hour, func(c *contract.Contract) {
 		c.Environments = append(c.Environments, contract.Environment{Name: "staging", Lifetime: contract.EnvironmentPersistent})
+		c.Service.Owner.Team = "team-shop"
 		c.Configurations = []contract.Configuration{
 			{Name: "web", Ref: "oci://" + acme + "/http-route@" + testDigest(acme, "http-route", "1.0.0"), Values: map[string]any{"host": "shop.example.com", "visibility": "public", "tls": map[string]any{"certificate": "c"}, "path": "/app"}},
 			{Name: "db", Ref: "oci://" + acme + "/postgresql@" + testDigest(acme, "postgresql", "1.0.0")},
@@ -221,8 +222,14 @@ func TestPreviewFromAndTemporaryOwner(t *testing.T) {
 	}
 	// a temporary environment names its owner team, else the signer, and a
 	// preview the environment it previews from
+	// the preview's own answer and the temporary environment list name the
+	// one team that extends or discards it, its service's, prefix stripped
+	st, err := q.PreviewState(pvEnv, fixedNow())
+	if err != nil || st.Team != "shop" {
+		t.Fatalf("preview team %+v %v", st, err)
+	}
 	for _, e := range q.TemporaryEnvironments(fixedNow()) {
-		if e.Name == pvEnv && (e.Owner != "dev@acme.io" || e.From == "") {
+		if e.Name == pvEnv && (e.Owner != "dev@acme.io" || e.From == "" || e.Team != st.Team) {
 			t.Errorf("%+v", e)
 		}
 	}
