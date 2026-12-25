@@ -52,4 +52,3 @@ describe('cold test 11 m11: an identity beside the person signed in', () => {
     expect(whoSaidOf('ci-bot', '')).toBe('ci-bot');
   });
 });
-
