@@ -155,3 +155,20 @@ func TestBoxFacts(t *testing.T) {
 		t.Errorf("databox.asked = %+v", f)
 	}
 }
+
+// TestTeamDomains: a team's domains are its services' domains, most services first.
+func TestTeamDomains(t *testing.T) {
+	in, _, _ := everyKeyFleet(t)
+	snap := in.Q.SnapshotForSerialization()
+	for _, sv := range snap.Services {
+		if sv.Owner.Team == "" || sv.BusinessDomain == "" {
+			continue
+		}
+		f, err := facts.Compute(in, "team.domains", facts.Scope{Object: "team:" + sv.Owner.Team})
+		if err != nil || !slices.Contains(f.Rows, sv.BusinessDomain) {
+			t.Fatalf("team %s: %v %v, want %s among them", sv.Owner.Team, f.Rows, err, sv.BusinessDomain)
+		}
+		return
+	}
+	t.Fatal("no owned service with a domain")
+}

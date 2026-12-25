@@ -166,10 +166,11 @@ export function routeSaid(ps: readonly Prereq[], route: string, env = ''): strin
 // what an address of route block `route` waits on in env, in a few words each ('' when nothing stays open on it)
 export const waitsOn = (ps: readonly Prereq[], route: string, env = '') =>
   [...new Set(ps.filter((p) => openPrereq(p) && p.block === route && (!env || !p.env || p.env.split(',').includes(env))).map((p) => p.short))].join(', ');
-// the count a result line carries: "1 open to-do", '' with none
+// what a result line carries: the open to-dos by name ('open to-dos: DNS record, certificate'), '' with none; named, never
+// counted (convergence round 2, item 17)
 // openPrereq: a prerequisite still open (the to-do lists, the counts and the route answers read it here)
 export const openPrereq = (p: { state?: string }) => p.state === 'open';
-export const openSaid = (ps: readonly Prereq[]) => { const n = ps.filter(openPrereq).length; return n ? `${n} open to-do${n > 1 ? 's' : ''}` : ''; };
+export const openSaid = (ps: readonly Prereq[]) => { const open = [...new Set(ps.filter(openPrereq).map((p) => p.short))]; return open.length ? `open to-do${open.length > 1 ? 's' : ''}: ${open.join(', ')}` : ''; };
 // cold test 16 C1: whether the address of route block `route` answers in env, read by every live link: only once nothing
 // stays open on it (its gateway runs there, a gateway certificate covers it, its DNS record exists)
 export const answersIn = (ps: readonly Prereq[], route: string, env: string) => !ps.some((p) => openPrereq(p) && p.block === route && (!p.env || p.env.split(',').includes(env)));

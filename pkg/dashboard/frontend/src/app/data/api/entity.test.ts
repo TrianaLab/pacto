@@ -847,14 +847,17 @@ describe('gatewayNote', () => {
   });
 });
 
-// cold test 5 C12: a new service's domain defaults to the one its owning team's services are in
+// cold test 5 C12: a new service's domain defaults to the one its owning team's services are in, served (pkg/facts
+// team.domains, most services first)
 describe('teamDomain', () => {
-  const sn = { names: ['a', 'b', 'c', 'd'], owners: { a: 'payments', b: 'payments', c: 'payments', d: 'ops' }, domains: { a: 'payments', b: 'payments', c: 'billing', d: 'platform' }, more: false, total: 4 };
-  it('is the domain most of the team\'s services are in, else none', () => {
-    expect(teamDomain(sn, 'payments')).toBe('payments');
-    expect(teamDomain(sn, 'ops')).toBe('platform');
-    expect(teamDomain(sn, 'nobody')).toBe('');
-    expect(teamDomain(null, 'payments')).toBe('');
+  it('is the first of the served team.domains, else none', async () => {
+    serveFacts({ 'team.domains|||||team:payments': { total: 2, known: true, rows: ['payments', 'billing'], unit: 'domain' } });
+    teamDomain('payments'); teamDomain('nobody');
+    await settle();
+    expect(teamDomain('payments')).toBe('payments');
+    expect(teamDomain('team-payments'), 'a team- key is the same team').toBe('payments');
+    expect(teamDomain('nobody')).toBe('');
+    expect(teamDomain('')).toBe('');
   });
 });
 

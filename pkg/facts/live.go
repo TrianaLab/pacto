@@ -61,6 +61,8 @@ type Live struct {
 	Steps func(service string) ([]StepEval, error)
 	// Ladders is every ladder step the environments read draws (GET /api/delivery/environments ladders), with its gates.
 	Ladders func() ([]LadderStep, error)
+	// Caller is who reads, as the session answers them (nil: not identified yet, every permission unknown).
+	Caller *Caller
 }
 
 // Change is one change in a Stage's history: its operation, its type (promote, rollback, override, ...) and whether it

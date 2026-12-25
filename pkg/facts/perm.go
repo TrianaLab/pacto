@@ -1,0 +1,97 @@
+package facts
+
+import (
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// The one permission result per person and object (convergence round 2,
+// frontend-data item 20, RC02, R11-16): what the caller may do with what one
+// team owns, decided here once for every surface (the dashboard's Act, its
+// rows, its toasts, the CLI and MCP), never in a client. person.actions and
+// person.refused answer one Stage's operations; person.may answers every
+// other object by its owning team and the verb asked.
+
+// Caller is who reads: how the dashboard identifies people (local, shared,
+// open or none), whether the caller is an agent and the teams they are on
+// (no team- prefix).
+type Caller struct {
+	Mode  string
+	Agent bool
+	Teams []string
+}
+
+// draftVerbs are the verbs a draft can carry: the owning team reviews it and publishes it.
+var draftVerbs = map[string]bool{"publish": true, "edit": true, "own": true, "declare": true, "create": true, "grant": true, "remove": true}
+
+func init() {
+	// object: <owner>|<verb>; owner "" is an object Pacto reads no owner of. One row, query-encoded: allowed (true or
+	// false), ask (draft, access-request, contact or ""), who (the team that may act) and why (change, view, propose,
+	// agent, noowner, request): the reason a page words.
+	defs["person.may"] = Def{Unit: "answer", Scopes: []string{sObject}, AnyObject: true, rows: live(personMay)}
+	liveKeys["person.may"] = true
+}
+
+func personMay(in Input, s Scope) ([]string, bool, error) {
+	owner, verb, _ := strings.Cut(s.Object, "|")
+	if in.Live == nil || in.Live.Caller == nil {
+		return nil, false, nil
+	}
+	return []string{MayOf(*in.Live.Caller, owner, verb).Encode()}, true, nil
+}
+
+// May is one permission result.
+type May struct {
+	Allowed  bool
+	Ask, Who string
+	// Why is the reason's kind: change, view, propose, agent, noowner or request.
+	Why string
+}
+
+// Encode is m as a query-encoded row.
+func (m May) Encode() string {
+	return url.Values{"allowed": {strconv.FormatBool(m.Allowed)}, "ask": {m.Ask}, "who": {m.Who}, "why": {m.Why}}.Encode()
+}
+
+// MayOf is what c may do with verb on what owner owns: the one rule. A local
+// dashboard acts as the one person running it, who changes everything; on a
+// shared one a person changes what their teams own, a person on another team
+// proposes a draft (or asks for an operation), a person on no team reads
+// only, and an agent proposes; an object whose owner Pacto does not read is
+// offered to nobody on a shared dashboard.
+func MayOf(c Caller, owner, verb string) May {
+	who := strings.TrimPrefix(owner, "team-")
+	if verb == "local" {
+		return May{Allowed: true, Why: "change"}
+	}
+	shared := c.Mode == "shared"
+	viewOnly := shared && !c.Agent && len(c.Teams) == 0
+	if owner == "" || owner == "\x00" {
+		switch {
+		case viewOnly:
+			return May{Ask: "access-request", Why: "view"}
+		case shared || c.Agent:
+			return May{Why: "noowner"}
+		}
+		return May{Allowed: true, Why: "change"}
+	}
+	if !c.Agent && (!shared || slices.Contains(c.Teams, who)) {
+		return May{Allowed: true, Who: who, Why: "change"}
+	}
+	if viewOnly {
+		return May{Ask: "access-request", Who: who, Why: "view"}
+	}
+	why := "propose"
+	if c.Agent {
+		why = "agent"
+	}
+	switch {
+	case verb == "request" && !c.Agent:
+		return May{Allowed: true, Who: who, Why: "request"}
+	case draftVerbs[verb]:
+		return May{Ask: "draft", Who: who, Why: why}
+	}
+	return May{Ask: "contact", Who: who, Why: why}
+}

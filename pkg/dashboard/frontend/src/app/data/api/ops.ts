@@ -107,17 +107,8 @@ export const verifyAudit = (e: AuditEvent) => api.auditVerify({ registry: e.regi
 // RC34): the server writes UTC, and a file read beside the page would disagree by the reader's offset. A zero time
 // (0001-01-01, a dangling referrer's) stays as it is; verify parses either form.
 export const localTimes = (text: string) => text.replace(/\b(?!0001-)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\b/g, (t) => isoStamp(t));
-// R5-07 (RC12): the count a toast says is the rows of the file it says it wrote, counted from that file (a header the
-// transport drops read 0 beside a file of 1,034 rows): NDJSON one record per non-empty line, CSV one per line ending
-// outside quotes, less its header
-export function fileRows(text: string, format: 'ndjson' | 'csv'): number {
-  if (format === 'ndjson') return text.split('\n').filter((l) => l.trim()).length;
-  let n = 0, q = false, any = false;
-  for (const ch of text) { if (ch === '"') q = !q; else if (ch === '\n' && !q) { if (any) n++; any = false; continue; } if (ch !== '\r') any = true; }
-  if (any) n++;
-  return Math.max(0, n - 1);
-}
-export const exportAudit = async (query: AuditQuery, format: 'ndjson' | 'csv') => { const r = await api.auditExport(query, format); const text = localTimes(r.text); return { text, rows: fileRows(text, format) }; };
+// the export's row count is the server's (X-Pacto-Rows, auditExport rows); nothing here counts the file's lines
+export const exportAudit = async (query: AuditQuery, format: 'ndjson' | 'csv') => { const r = await api.auditExport(query, format); return { text: localTimes(r.text), rows: r.rows }; };
 
 // The Cost lens: actual spend by one dimension (fleet-cost), one figure per currency, never summed across currencies.
 export type Cost = S['Fleet.CostResult'];

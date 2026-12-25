@@ -633,7 +633,7 @@ describe('Delivery pages', () => {
     const st = (service: string, version: string, verified = true) => ({ service, environment: 'prod', version, verified });
     expect(pactoLine({ namespace: 'pacto-system', hub: 'production', stages: [st('a', '5.0.0'), st('b', '5.0.0')] })).toBe('Pacto itself, on hub production · 2 services, 5.0.0 applied');
     expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '5.0.0'), st('b', '5.0.0', false)] })).toBe('Pacto itself · 2 services, 5.0.0 not verified yet');
-    expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '5.0.0'), st('b', '4.9.0')] })).toBe('Pacto itself · 2 services, 2 versions');
+    expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '5.0.0'), st('b', '4.9.0')] })).toBe('Pacto itself · 2 services, versions 5.0.0, 4.9.0');
     expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '')] })).toBe('Pacto itself · 1 service, version unknown');
   });
 

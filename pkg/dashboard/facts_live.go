@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -35,6 +36,7 @@ var (
 // its facts answer unknown.
 func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 	l := &facts.Live{}
+	l.Caller = s.factCaller(ctx)
 	if me, _ := s.whoIsLooking(ctx, q); me != nil {
 		for _, t := range me.Teams {
 			l.Mine = append(l.Mine, t.OwnerKey)
@@ -124,6 +126,26 @@ func (s *Server) FactsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		ctx = context.WithValue(ctx, requestKey{}, r)
 	}
 	return s.factsLive(ctx, q)
+}
+
+// factCaller is who reads as GET /api/session answers them: the identity mode, whether they are an agent (a service
+// account or the pacto:agents group, as the drafts store reads an author) and their teams (each group that names no role,
+// no team- prefix); nil while nobody is signed in on a shared dashboard.
+func (s *Server) factCaller(ctx context.Context) *facts.Caller {
+	a := s.authSummary(ctx)
+	st := a.State
+	if a.Mode == "shared" && !st.SignedIn {
+		return nil
+	}
+	c := &facts.Caller{Mode: a.Mode, Agent: strings.HasPrefix(st.User, "system:serviceaccount:") || slices.Contains(st.Groups, "pacto:agents")}
+	for _, g := range st.Groups {
+		if !strings.Contains(g, ":") && !strings.HasPrefix(g, "pacto-") {
+			if t := strings.TrimPrefix(g, "team-"); !slices.Contains(c.Teams, t) {
+				c.Teams = append(c.Teams, t)
+			}
+		}
+	}
+	return c
 }
 
 // factSteps is one service's steps as GET /api/delivery/steps evaluates them.

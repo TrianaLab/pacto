@@ -3,6 +3,7 @@ package facts
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -154,6 +155,23 @@ func init() {
 		return e.Environment == "" || e.State == fleet.AvailabilityUnknown || e.Partial || e.TargetsHidden
 	}))
 	add("offering.unplaced", "place", "", offeringAvail(func(e fleet.EnvironmentAvailability) bool { return e.Environment == "" }))
+	// the business domains one team's services are in, most services first (object: its owner key, team:<name>): the
+	// domain a new service of the team starts in is the first
+	add("team.domains", "domain", "", func(q *fleet.Query, s Scope) ([]string, error) {
+		svcs, err := inScope(q, Scope{Team: s.Object}, "")
+		if err != nil {
+			return nil, err
+		}
+		n, snap := map[string]int{}, q.SnapshotForSerialization()
+		for _, k := range svcs {
+			if sv := snap.Services[fleet.ServiceKey(k)]; sv != nil && sv.BusinessDomain != "" {
+				n[sv.BusinessDomain]++
+			}
+		}
+		rows := slices.Collect(maps.Keys(n))
+		slices.SortFunc(rows, func(a, b string) int { return cmp.Or(n[b]-n[a], strings.Compare(a, b)) })
+		return rows, nil
+	})
 	// one data box (object: <service>/<configuration>[@<environment>]): its backups kept (the runs that succeeded) and the
 	// failures since its newest success, newest first (each row the run's reason): a later success supersedes them
 	defs["databox.backupsKept"] = Def{Unit: "backup", Scopes: obj, rows: live(boxRuns(func(runs []fleet.BackupRun) []string {

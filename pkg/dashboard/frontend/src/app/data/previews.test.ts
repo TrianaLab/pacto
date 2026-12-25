@@ -79,10 +79,10 @@ describe('the previews this browser started (cold test 1 B10, cold test 5 B3)', 
 
 describe('cold test 9 B2: the one preview status, from the readiness of its resources', () => {
   const box = (o: object) => ({ service: 'payments', kind: 'service', state: 'ready', ...o });
-  it('is starting while any resource is, and says how many are ready and why each one waits', () => {
+  it('is starting while any resource is, and names what it waits for and why each one waits', () => {
     const s = previewStatus({ environment: 'preview-a', ready: false, boxes: [box({ namespace: 'preview-a-payments' }), box({ kind: 'offering', configuration: 'cache', state: 'provisioning', why: 'the provider reports Provisioning' })], connections: [], refs: [], owner: '', ttlLeft: 0 } as never);
     expect(s.state).toBe('starting');
-    expect(s.line).toBe('starting: 1 of 2 resources ready');
+    expect(s.line).toBe('starting: waiting for cache');
     expect(s.resources[1]).toMatchObject({ name: 'cache', state: 'provisioning', why: 'the provider reports Provisioning' });
     // no route: the open action is its status and logs, with the log command of each service it runs
     expect(s.open).toEqual({ kind: 'status', label: 'Open status and logs' });
@@ -142,14 +142,14 @@ describe('cold test 13 B1: Discard takes the one Undo window, held on the server
 
 // cold test 11 C19: the drawing, the footer and the header read one phase, so a published preview never says try it
 describe('previewPhase', () => {
-  const st = (state: 'ready' | 'starting' | 'failed') => ({ state, line: state === 'failed' ? 'cache failed' : state === 'ready' ? 'ready' : 'starting: 1 of 2 resources ready', resources: [], open: { kind: 'status', label: '' }, logs: [] }) as never;
+  const st = (state: 'ready' | 'starting' | 'failed') => ({ state, line: state === 'failed' ? 'cache failed' : state === 'ready' ? 'ready' : 'starting: waiting for cache', resources: [], open: { kind: 'status', label: '' }, logs: [] }) as never;
   it('says published over ready once its changes are published', () => {
     expect(previewPhase('pv-a', st('ready'), '1.9.0')).toMatchObject({ state: 'published', word: 'published as 1.9.0' });
     expect(previewPhase('pv-a', st('ready'), '1.9.0').hint).not.toMatch(/try it/);
   });
   it('says requested, starting, ready or did not start from the status', () => {
     expect(previewPhase('pv-a', null, '').state).toBe('requested');
-    expect(previewPhase('pv-a', st('starting'), '').hint).toBe('The temporary environment pv-a is starting: 1 of 2 resources ready.');
+    expect(previewPhase('pv-a', st('starting'), '').hint).toBe('The temporary environment pv-a is starting: waiting for cache.');
     expect(previewPhase('pv-a', st('ready'), '').hint).toMatch(/is ready: try it, then publish or discard it\.$/);
     expect(previewPhase('pv-a', st('failed'), '')).toMatchObject({ state: 'failed', word: 'did not start', hint: 'The temporary environment pv-a did not start: cache failed.' });
   });

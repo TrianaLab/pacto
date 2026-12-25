@@ -198,12 +198,14 @@ export function requestEdit(o: Pick<Off, 'tune' | 'snippet'>, vals: Record<strin
     if (already) out.remove_configuration_refs = cfgs.map((c) => c.name);
     out.add_configuration_refs = cfgs.map((c) => { const values = valuesFor(o, c, vals, cfgs.length > 1); return { name: c.name, ref: c.ref, required: !!c.required, ...(c.configuration ? { configuration: c.configuration } : {}), ...(Object.keys(values).length ? { values } : {}) }; });
   }
-  const added = envs.filter((x) => x.added && Object.keys(x.values).length);
+  const added = envs.filter((x) => x.added && hasValues(x.values));
   if (added.length) out.add_environments = added.map((x) => ({ name: x.name, file: x.file }));
-  const set = envs.flatMap((x) => Object.entries(x.values).filter(([, v]) => Object.keys(v).length).map(([configuration, values]) => ({ environment: x.name, configuration, values })));
+  const set = envs.flatMap((x) => Object.entries(x.values).filter(([, v]) => hasValues(v)).map(([configuration, values]) => ({ environment: x.name, configuration, values })));
   if (set.length) out.set_environment_values = set;
   return out;
 }
+// hasValues: whether a values map sets anything (a predicate, never a figure)
+const hasValues = (v: object) => Object.keys(v).length > 0;
 // The values one configuration of the snippet takes: its proposed values, then each tunable value the request sets
 // (a sensitive one never: its value comes from a secret the platform supplies)
 type CfgEntry = components['schemas']['Fleet.ConsumeConfiguration'];

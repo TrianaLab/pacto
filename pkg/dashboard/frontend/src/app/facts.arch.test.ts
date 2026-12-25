@@ -18,9 +18,10 @@
 //            the exact object and digest (data/ax/events.ts objectAuditHref, recordHref);
 //   await    (R6-08, RC60) renders a read's value with a raw {#await} in markup instead of the one read-state component
 //            (kit/Waiting, kit/LoadError, kit/Empty through kit/resource.svelte.ts), so loading never claims a figure.
-// There is no allowlist (round 12, lane facts): every file is judged and nothing is excused. data/ is judged too, by the
-// rule that applies to a selector module (helper: no generic counting helper, so a duplicate count moved into data/ fails
-// as it does in a view); the read rules (raw, perm, derive) are what data/ is for.
+// There is no allowlist and no folder left out (round 12, lane facts; convergence round 2, items 9 to 11): every file,
+// data/ and the client included, is judged by every rule (count, derive, tally, perm, draft, await, auditq, empty) and by
+// the counting-body rule (helper, judged by what a function's body does, never by its name). Only raw is a boundary rule by
+// definition: it says a file outside the client and its selectors reads the server through them, so it judges those files.
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -35,8 +36,9 @@ const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p =
 // session store): what every other file must not import or re-derive, judged by the selector rules below.
 const CLIENT = new Set(['../lib/api.ts', '../lib/transport.ts', '../lib/session.svelte.ts']);
 const every = [...files(APP), ...files(LIB)].map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const);
+// the client and its selectors: what the raw rule's boundary is (every other rule judges them like any file)
 const inData = (f: string) => f.startsWith('data/') || CLIENT.has(f);
-const all = every.filter(([f]) => !inData(f));
+const all = every;
 const dataFiles = every.filter(([f]) => inData(f));
 
 const PERM = ['canChange', 'viewOnly', 'decide', 'access', 'changeBlocked', 'ownerOfKind', 'accessOf', 'typeAccess'];
@@ -71,7 +73,9 @@ export const DERIVE: readonly RegExp[] = [
 // so a count or a state hidden behind a local helper is judged where the helper is called
 function defs(c: string): { name: string; body: string }[] {
   const out: { name: string; body: string }[] = [];
-  for (const m of c.matchAll(/(?:function\s+(\w+)\s*\([^)]*\)[^{=]*\{|(?:const|let)\s+(\w+)\s*=\s*(?:\$derived\.by\(\s*)?\([^)]*\)\s*(?::\s*[\w<>[\]| ]+)?=>\s*(\{)?)/g)) {
+  // (convergence round 2, item 11) a generic (<T>) or async arrow is a local function too
+  // a parameter list may hold a function type ((x: T) => string): one level of parentheses inside it
+  for (const m of c.matchAll(/(?:function\s+(\w+)\s*(?:<[^>()]*>)?\s*\((?:[^()]|\([^()]*\))*\)[^{=]*\{|(?:const|let)\s+(\w+)\s*=\s*(?:async\s*)?(?:\$derived\.by\(\s*)?(?:<[^>()]*>)?\((?:[^()]|\([^()]*\))*\)\s*(?::\s*[\w<>[\]| ]+)?=>\s*(\{)?)/g)) {
     const name = m[1] ?? m[2], at = m.index + m[0].length;
     if (m[1] || m[3]) { let d = 1, i = at; for (; i < c.length && d; i++) d += c[i] === '{' ? 1 : c[i] === '}' ? -1 : 0; out.push({ name, body: c.slice(at, i) }); }
     else out.push({ name, body: c.slice(at, c.indexOf('\n', at) < 0 ? c.length : c.indexOf('\n', at)) });
@@ -81,13 +85,14 @@ function defs(c: string): { name: string; body: string }[] {
 // a figure drawn from a name: {n}, ${n}, plural(n, ..), or a call of it, {n(..)}, ${n(..)}, plural(n(..), ..)
 // (R12) a statement block's brace (after `)`, `=>`, else or try) opens code, never a figure in markup
 const drawn = (c: string, n: string, call = false) => new RegExp(String.raw`(?:plural\(\s*|(?<![=$\w.]|\)\s*|=>\s*|else\s*|try\s*)\{\s*|\$\{\s*)${n}${call ? String.raw`\(` : String.raw`\s*[}),]`}`).test(c);
-// (R12, lane facts) helper, widened: a generic counting helper, called or defined, anywhere under src/app (data/ included):
-// a figure is a served fact (fact(key, scope)); convergence round 1 (item 2): the held tier (heldFigure, heldSaid), the
-// client sum (figSum), the row-count fallbacks (listOf, moreFig) are banned too
-const HELPERS = 'countOf|countWhere|sumOf|listSaid|counted|rowsFig|whereFig|restFig|totalFig|todoFigs|decideFig|moreSaid|matching|mapFigures|byKey|chainProblems|totalOf|costIn|pendingIn2?|srcAgg|srcTitle|drillFig|restCount|settingMatches|requestable|fixSaid|checksSaid|pageHoldsAll|newestSaid|readFrom|clusterFigs|sourceFigs|clusterSearch|draftCount|heldFigure|heldSaid|figSum|listOf|moreFig';
-export const HELPER = new RegExp(String.raw`\b(?:${HELPERS})(?:<[^>()]*>)?\(|(?:const|function)\s+(?:${HELPERS})\b`);
-// a data/ module: only the helper rule (it is where the reads and the selectors live)
-export const offendsData = (s: string): Rule[] => (HELPER.test(s.replace(/\/\/.*$/gm, '')) ? ['helper'] : []);
+// (convergence round 2, item 11) helper, judged by the body: a function, under any name, whose body counts rows for a figure
+// (a filtered length, a summing or counting reduce, Array.from(..).length, or a helper that answers a list's length), so
+// renaming nWhere, nSum, tallyBy, rowCount or a *Figs selector never evades it. A counter that only numbers an id (seq++,
+// a uniquifying n++) answers no figure, so a bare increment is no count here; movedCounts and the count rule catch one drawn.
+const COUNT_BODY = /\.filter\(\(?[\w, ]*\)?\s*=>[^;\n]*?\)\.length\b|\.filter\(\w+\)\.length\b|\.reduce\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=>\s*\(?[^;\n]*?(?:\w+\s*\+|\?\s*\w+\s*\+\s*1)|Array\.from\([^;\n]*?\)\.length|^\s*\(?\s*[\w.?]+\??\.length\s*(?:\?\?\s*0)?\s*\)?\s*;?\s*$|plural\(\s*[\w.?]+\??\.length\b|\.set\([^;\n]*\(\s*[\w.]+\.get\([^;\n]*\)\s*\?\?\s*0\s*\)\s*\+\s*1/m;
+export const countingFns = (s: string): string[] => defs(uncommented(s)).filter((d) => COUNT_BODY.test(d.body.replace(/for\s*\([^)]*\)/g, ''))).map((d) => d.name);
+export const HELPER = { test: (s: string) => countingFns(s).length > 0 };
+export const offendsData = (s: string): Rule[] => (HELPER.test(s) ? ['helper'] : []);
 // movedCounts: each component or lib file that imports, from a data/ module, a function whose body counts rows, and draws
 // its result as a figure ({f(..)}, ${f(..)}, plural(f(..), ..))
 const COUNTING = /\.filter\([^;\n]*?\)\.length\b|\.reduce\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=>\s*\(?[^;\n]*?(?:\w+\s*\+|\?\s*\w+\s*\+\s*1)|\b\w+\s*(?:\+\+|\+=\s*1\b)|Array\.from\([^;\n]*?\)\.length/;
@@ -99,8 +104,8 @@ export function offends(f: string, s: string): Rule[] {
   const out: Rule[] = [];
   const im = imports(s);
   const c = uncommented(s);
-  if (im.some((i) => !i.typeOnly && ((/(^|\/)data\/api\/|(^|\/)api\/[A-Za-z]+\.ts$/.test(i.from) && !/\/kit\//.test(i.from)) || /(^|\/)lib\/api(\.ts)?$/.test(i.from))) || /(^|[^.\w])fetch\(/.test(s.replace(/\/\/.*$/gm, ''))) out.push('raw');
-  if (f !== 'kit/acting.ts' && im.some((i) => /lib\/session/.test(i.from) && i.names.some((n) => PERM.includes(n)))) out.push('perm');
+  if (!inData(f) && (im.some((i) => !i.typeOnly && ((/(^|\/)data\/api\/|(^|\/)api\/[A-Za-z]+\.ts$/.test(i.from) && !/\/kit\//.test(i.from)) || /(^|\/)lib\/api(\.ts)?$/.test(i.from))) || /(^|[^.\w])fetch\(/.test(s.replace(/\/\/.*$/gm, '')))) out.push('raw');
+  if (im.some((i) => /lib\/session/.test(i.from) && i.names.some((n) => PERM.includes(n)))) out.push('perm');
   if (/(localStorage|sessionStorage)\.(get|set|remove)Item\([^)]*draft/i.test(s) || (/(localStorage|sessionStorage)\.setItem\(/.test(s) && /const \w+ = '[^']*draft[^']*';/i.test(s))) out.push('draft');
   if (/'finding'\)\}\s*fail/.test(s)) out.push('tally');
   // a .ts module may count rows (a layout, a word count) only as a figure it shows: there only a filtered row count counts
@@ -132,7 +137,7 @@ export function offends(f: string, s: string): Rule[] {
   const loops = [...c.matchAll(/(?<!for\s*\(\s*)let\s+(\w+)\s*=\s*0\s*[;\n]/g)].map((m) => m[1]).filter((n) => new RegExp(String.raw`\b${n}\s*(?:\+\+|\+=\s*1\b)`).test(c));
   const viaLoop = loops.some((n) => drawn(c, n));
   if (typedFromModels(c) && (filtered || keyed || tern || (f.endsWith('.svelte') && (shown || named || viaHelper || viaAlias || fromLen || viaCounter || viaLoop)))) out.push('count');
-  if (HELPER.test(c)) out.push('helper');
+  if (inData(f) && HELPER.test(s)) out.push('helper');
   if (/withQ\(\s*'#\/audit'\s*,\s*\{\s*q:\s*[\w.?]+\s*\}\s*\)/.test(c)) out.push('auditq');
   // (R7-05, M3) a state inferred from a state: a condition on a model's status, phase, state, verdict, outcome or result
   // word, a switch over one, an includes() over state words, two model states compared, or a ternary on a model's mode
@@ -149,8 +154,7 @@ export function offends(f: string, s: string): Rule[] {
   const stateFns = defs(c).filter((d) => new RegExp(String.raw`(?:return\s+|=>\s*|:\s*)'(?:${S})'`, 'i').test(d.body) && /\b(?:switch|if|\?)/.test(d.body)).map((d) => d.name);
   const viaStateFn = stateFns.some((h) => new RegExp(String.raw`\b${h}\(\s*[\w.?]+\.${ST}\s*[),]`).test(c));
   const derive = DERIVE.some((r) => r.test(c)) || lookup || viaStateFn || new RegExp(String.raw`(?:\{#if\s+|\{:else if\s+|\bif\s*\(\s*)!?[\w.?]+\.(?:status|phase|state|verdict|outcome|result)\s*(?:\}|\)|&&|\|\|)`).test(c);
-  // (R10-14) kit/acting.ts is the one permission and applicability module: deciding a permission from a state is its job
-  if (typedFromModels(c) && derive && f !== 'kit/acting.ts') out.push('derive');
+  if (typedFromModels(c) && derive) out.push('derive');
   if (/\{#await\s/.test(c)) out.push('await');
   // (R7-25, RC60) an empty notice written by hand ("No service yet", "Nothing to review.") instead of kit/Empty, which
   // requires the cause and the fixing action; kit/Calm is the one known-empty line ("Nothing to fix." with its check mark)
@@ -182,7 +186,7 @@ describe('the facts layer: one selector per fact, nothing excused (rounds 5 to 1
     expect(every.some(([f]) => f === '../lib/fleetMap/render.ts') && every.some(([f]) => f === '../lib/fleetMap/modes.ts')).toBe(true);
     expect(all.some(([f]) => f === '../lib/fleetMap/render.ts')).toBe(true);
     expect(offends('../lib/fleetMap/x.ts', "import type { MapGroup } from './lens';\nconst n = gs.filter((g) => g.bad).length;")).toContain('count');
-    expect(offends('../lib/x.ts', "import type { Stats } from './api.ts';\nconst n = countWhere(xs, (x) => x.bad);")).toContain('helper');
+    expect(offends('../lib/x.ts', "import type { Stats } from './api.ts';\nconst n = xs.filter((x) => x.bad).length;")).toContain('count');
   });
   it('the detector catches each class (seeded cases)', () => {
     expect(offends('views/x/A.svelte', "import { readX } from '../../data/api/entity.ts';")).toContain('raw');
@@ -191,7 +195,7 @@ describe('the facts layer: one selector per fact, nothing excused (rounds 5 to 1
     expect(offends('kit/a.ts', "import type { Session } from '../../lib/api.ts';"), 'a type of the client reads nothing').not.toContain('raw');
     expect(offends('views/x/A.svelte', "const r = await fetch('/api/x');")).toContain('raw');
     expect(offends('views/x/A.svelte', "import { canChange } from '../../lib/session.svelte.ts';")).toContain('perm');
-    expect(offends('kit/acting.ts', "import { canChange } from '../lib/session.svelte.ts';")).not.toContain('perm');
+    expect(offends('kit/acting.ts', "import { canChange } from '../lib/session.svelte.ts';"), 'no file is excused, kit/acting.ts included').toContain('perm');
     expect(offends('views/x/A.svelte', "localStorage.setItem('my-draft', v)")).toContain('draft');
     expect(offends('views/x/a.ts', "const KEY = 'pacto-canvas-draft';\nlocalStorage.setItem(KEY, v)")).toContain('draft');
     expect(offends('views/x/A.svelte', "{plural(n, 'finding')} fail")).toContain('tally');
@@ -256,13 +260,18 @@ describe('the facts layer: one selector per fact, nothing excused (rounds 5 to 1
     expect(offends('views/x/A.svelte', '<Empty title="No database yet" why="it keeps none" />'), 'kit/Empty carries it').not.toContain('empty');
     expect(offends('kit/Empty.svelte', '<p>No title given</p>'), 'no file is excused, kit/Empty included').toContain('empty');
     // (R10, S0) helper: a raw counting primitive outside data/; count via a local alias; a state word read for its truth
-    expect(offends('views/x/A.svelte', M + 'const n = countWhere(m.rows, (r) => r.bad);'), 'countWhere in a view').toContain('helper');
-    expect(offends('views/x/a.ts', 'const n = sumOf(rows, (r) => r.n);'), 'sumOf in a module').toContain('helper');
-    expect(offends('views/x/A.svelte', M + '<b>{countOf(m.rows)}</b>'), 'countOf shown').toContain('helper');
+    // (item 11) a counting helper is judged by its body in data/ (offendsData below); in a view its figure is the count rule's
+    expect(offends('data/x.ts', 'export const anyName = <T>(rows: T[], p: (x: T) => boolean) => rows.filter(p).length;'), 'a counting body in data/').toContain('helper');
+    expect(offends('views/x/A.svelte', M + 'const n = (xs: Row[]) => xs.filter((r) => r.bad).length;\n<b>{n(m.rows)}</b>'), 'a counting helper drawn in a view').toContain('count');
     expect(offends('views/x/A.svelte', M + "<b>{fact('services', m.rows).total}</b>"), 'a registry fact').not.toContain('helper');
     expect(offendsData("export const listSaid = <T>(rows: T[], one: string) => plural(rows.length, one);"), 'a helper defined in data/').toEqual(['helper']);
-    expect(offendsData("const n = rowsFig(m.rows);"), 'a helper called in data/').toEqual(['helper']);
-    expect(offendsData("const n = todoFigs(M, false);"), 'the old to-do selector').toEqual(['helper']);
+    // (item 11) judged by the body, never by the name: the helpers of rounds 10 and 11 under any name
+    expect(offendsData("const nWhere = <T>(rows: readonly T[], p: (x: T) => unknown) => (rows ?? []).filter(p).length;"), 'nWhere').toEqual(['helper']);
+    expect(offendsData("const anyName = <T>(rows: readonly T[], f: (x: T) => number) => (rows ?? []).reduce((a, x) => a + (f(x) ?? 0), 0);"), 'nSum renamed').toEqual(['helper']);
+    expect(offendsData("export const rowCount = (rows: readonly unknown[] | null) => (rows?.length ?? 0);"), 'rowCount').toEqual(['helper']);
+    expect(offendsData("export function tallyBy<T>(rows: readonly T[], k: (x: T) => string) {\n  const n = new Map<string, number>();\n  for (const x of rows) n.set(k(x), (n.get(k(x)) ?? 0) + 1);\n  return rows.map((it) => ({ it, n: n.get(k(it))! }));\n}"), 'tallyBy').toEqual(['helper']);
+    expect(offendsData("export const svcFigs = (m: M) => ({ comp: (c: string) => m.targets.filter((t) => t.comp === c).length });"), 'a *Figs selector').toEqual(['helper']);
+    expect(offendsData("let seq = 0;\nexport const next = () => `op-${seq++}`;"), 'an id counter is no figure').toEqual([]);
     expect(offendsData("const F = fact('todo.view', sc);"), 'a served fact').toEqual([]);
     expect(offends('views/x/A.svelte', M + 'const n = $derived(bad.length);\n<b>{n}</b>'), 'a $derived length alias shown').toContain('count');
     expect(offends('views/x/A.svelte', M + "const n = rows.length;\n<p>{plural(n, 'row')}</p>"), 'a const length alias in plural').toContain('count');

@@ -87,7 +87,7 @@ describe('the arrives-with routes (M10)', () => {
     api.audit.mockImplementation(async (q: { object?: string[] }) => (q.object ? { events: [], total: q.object[0] === 'bucket' ? 3 : 2 } : { events: [{ object: 'queue' }, { object: 'postgresql' }, { object: 'bucket' }], total: 9 }));
     const out = await splitOfferings([{ k: 'contract', t: 'Contracts', kinds: ['c'], count: 1, q: '' }, { k: 'offering', t: 'Offerings', kinds, count: 9, q: 'closed parameters, fixed or tunable' }], ['postgresql', 'redis']);
     // postgresql is the one the catalog declares; bucket and queue stay in the offerings' own repository
-    expect(out.map((r) => [r.t, r.count, r.obj ?? r.rest])).toEqual([['Contracts', 1, undefined], ['Offering postgresql', 2, 'postgresql'], ['Offerings', 7, ['postgresql']]]);
+    expect(out.map((r) => [r.t, r.count, r.obj ?? r.rest])).toEqual([['Contracts', 1, undefined], ['Offering postgresql', 2, 'postgresql'], ['Offerings, every one', 9, ['postgresql']]]);
   });
 
   it('reads what each environment offers from the newest published platform map, and keeps it in the next document', async () => {
@@ -877,7 +877,7 @@ describe('the arrives-with routes (M10)', () => {
     const picks = cfIfaces([{ n: 'queue', key: 'queue', v: '1.0.0', cat: 'messaging', fam: 'queue', adapters: ['catalog/queue-nats-jetstream'], offerings: ['queue'] }, { n: 'lonely', key: 'l', v: '', cat: '', fam: '', adapters: [], offerings: [] }]);
     expect(picks.map((p) => [p.src, p.id, p.tag])).toEqual([['iface', 'queue', 'messaging · queue']]);
     // audit r3 W39 detector: interface cards never repeat one description with only the name changed
-    expect(picks[0].says).toBe('1 adapter here (queue-nats-jetstream); offered as queue');
+    expect(picks[0].says).toBe('adapters here: queue-nats-jetstream; offered as queue');
     const many = cfIfaces(Array.from({ length: 17 }, (_, i) => ({ n: `i${i}`, key: `i${i}`, v: '', cat: '', fam: '', adapters: [`a/x${i}`], offerings: [] })));
     expect(new Set(many.map((p) => p.says.replaceAll(p.id, ''))).size, 'each says what sets it apart').toBe(17);
     const d = { ...cfNew('offer'), pick: picks[0], name: 'orders-queue', owner: 'platform', ifaceRef: 'oci://r/interfaces/queue@sha256:a' };

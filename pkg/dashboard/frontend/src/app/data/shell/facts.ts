@@ -103,6 +103,7 @@ export const SHELL_FACTS = {
   'drill.warnings': { served: true, unit: 'warning', scope: 'object', read: 'facts', what: 'one drill\'s open warnings' },
   'drill.cantTell': { served: true, unit: "finding Pacto can't tell", many: "findings Pacto can't tell", scope: 'object', read: 'facts', what: 'one drill\'s findings Pacto cannot confirm (stale or unknown evidence)' },
   'drill.suggestions': { served: true, unit: 'suggestion', scope: 'object', read: 'facts', what: 'one drill\'s suggestions (info)' },
+  'team.domains': { served: true, unit: 'domain', scope: 'object', read: 'facts', what: 'business domains one team\'s services are in, most services first' },
   'service.capabilities': { served: true, unit: 'capability', many: 'capabilities', scope: 'object', read: 'facts', what: "one service page's capabilities (pkg/facts pagefigs.go)" },
   'service.dependencies': { served: true, unit: 'dependency', many: 'dependencies', scope: 'object', read: 'facts', what: "one service page's dependencies (pkg/facts pagefigs.go)" },
   'service.environmentsExpired': { served: true, unit: 'expired environment', scope: 'object', read: 'facts', what: "one service page's environmentsExpired (pkg/facts pagefigs.go)" },

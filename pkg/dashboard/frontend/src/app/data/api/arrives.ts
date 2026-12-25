@@ -163,7 +163,7 @@ export const STARTER_SRC: Record<string, string> = {
 // audit r3 W39: each interface card says what sets it apart (its adapters here and who offers it), never one sentence
 // repeated with only the name changed
 const tail = (a: string) => a.slice(a.lastIndexOf('/') + 1);
-export const ifaceSays = (i: Pick<Iface, 'adapters' | 'offerings'>) => `${plural(i.adapters.length, 'adapter')} here (${i.adapters.slice(0, 2).map(tail).join(', ')}${i.adapters.length > 2 ? ', …' : ''}); ${i.offerings.length ? `offered as ${i.offerings.slice(0, 2).join(', ')}${i.offerings.length > 2 ? ', …' : ''}` : 'not offered yet'}`;
+export const ifaceSays = (i: Pick<Iface, 'adapters' | 'offerings'>) => `adapters here: ${i.adapters.slice(0, 2).map(tail).join(', ')}${i.adapters.length > 2 ? ', …' : ''}; ${i.offerings.length ? `offered as ${i.offerings.slice(0, 2).join(', ')}${i.offerings.length > 2 ? ', …' : ''}` : 'not offered yet'}`;
 export const cfIfaces = (ifaces: readonly Iface[] | null): CfPick[] => (ifaces ?? []).filter((i) => i.adapters.length).map((i) => ({
   src: 'iface', id: i.n, title: `${i.n}${i.v ? ' ' + i.v : ''}`, says: ifaceSays(i), tag: [i.cat, famLabel(i.fam)].filter(Boolean).join(' · ') || 'interface', start: {}, params: [],
 }));
@@ -217,7 +217,7 @@ export function releasesOf(rows: { scope?: string; secondary?: string; label: st
 // read, which no read here carries, so the create flow offers Helm releases only (pacto block plan --start wrap:<file>
 // wraps a group of objects)
 export const readReleases = (): Promise<(Release[] & { total?: number }) | null> => soft(cached('arr:releases', () => Promise.all([api.fleetEntities({ kinds: ['service'], declaration: 'inferred', limit: 500 }), soft(readClusters())])
-  .then(([l, j]) => Object.assign(releasesOf((l.entities ?? []) as never, () => j?.hub?.name || 'this cluster').filter((r) => r.kind === 'helm'), { total: (l.total ?? 0) > (l.entities ?? []).length ? l.total : undefined }))));
+  .then(([l, j]) => { const more = (l.total ?? 0) > (l.entities?.length ?? 0); return Object.assign(releasesOf((l.entities ?? []) as never, () => j?.hub?.name || 'this cluster').filter((r) => r.kind === 'helm'), { total: more ? l.total : undefined }); })));
 
 // The mistakes a draft has, each with the step that fixes it: the same rules the kernel refuses with, so the flow says
 // them before a plan does.
@@ -329,8 +329,8 @@ export async function splitOfferings(repos: Repo[], declared: string[]): Promise
   const objs = declared.filter((n) => seen.has(n)).slice(0, 2);
   if (!objs.length) return repos;
   const each = await Promise.all(objs.map(async (obj) => ({ ...o, k: 'offerings/' + obj, t: `Offering ${obj}`, obj, count: (await soft(api.audit({ kind: o.kinds, object: [obj], limit: 1 })))?.total ?? 0 })));
-  const left = o.count - each.reduce((n, r) => n + r.count, 0);
-  return repos.flatMap((r) => (r === o ? [...each, ...(left > 0 && seen.size > objs.length ? [{ ...o, count: left, rest: objs }] : [])] : [r]));
+  // the rest is every offering's, its count the server's total for the kind (never a client subtraction of the parts)
+  return repos.flatMap((r) => (r === o ? [...each, ...(seen.size > objs.length ? [{ ...o, t: `${o.t}, every one`, rest: objs }] : [])] : [r]));
 }
 // One version's events, the version drawer: the artifact itself and every record that refers to its digest.
 export const readVersionRefs = (digest: string): Promise<RepoEvents> => soft(cached(`arr:ver:${digest}`, () => api.audit({ match: digest, limit: 50 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
@@ -339,7 +339,7 @@ export function repoPath(e: { registry: string; repository: string; object?: str
   const paths = [...new Set(e.map((x) => `${x.registry}/${x.repository}`))];
   if (paths.length <= 1) return paths[0] ?? 'unknown';
   const x = e[0];
-  return x.object && x.repository.endsWith(x.object) ? `${x.registry}/${x.repository.slice(0, -x.object.length)}<${repoKind(x.kind) === 'contract' ? 'service' : 'name'}>` : `${plural(paths.length, 'repository', 'repositories')}`;
+  return x.object && x.repository.endsWith(x.object) ? `${x.registry}/${x.repository.slice(0, -x.object.length)}<${repoKind(x.kind) === 'contract' ? 'service' : 'name'}>` : `several repositories: ${paths.slice(0, 2).join(', ')}${paths.length > 2 ? ', …' : ''}`;
 }
 // The platform map (#600, M10b): the metro builder over the environments read. Stations are environments, each
 // ladder a line through them in promotion order, the gates on each step; the palette lists the gate types the ladders hold
@@ -968,10 +968,10 @@ export const CALLER_NEXT = 'Move to trianalab/pacto@v5';
 type RepoDetail = RepositoryEntityDetail['repository'];
 // R9-31 (RC40): the run strip's caption, from the marks it draws (the newest 60, oldest first): how many of each word, so a
 // row of bare marks always reads (6 runs, oldest to newest: 5 checked, 1 blocked)
-export function runStripSaid(rows: readonly Pick<RepoRow, 'word'>[], max = 60): string {
-  const drawn = rows.slice(0, max), by = new Map<string, number>();
-  for (const r of drawn) by.set(r.word, (by.get(r.word) ?? 0) + 1);
-  return drawn.length ? `${drawn.length} ${drawn.length === 1 ? 'run' : 'runs'}, oldest to newest, left to right: ${[...by].map(([w, n]) => `${n} ${w}`).join(', ')}` : '';
+export // the strip's runs in words, oldest to newest: each result it holds, named, never counted (convergence round 2)
+function runStripSaid(rows: readonly Pick<RepoRow, 'word'>[], max = 60): string {
+  const drawn = rows.slice(0, max);
+  return drawn.length ? `runs, oldest to newest, left to right: ${[...new Set(drawn.map((r) => r.word))].join(', ')}` : '';
 }
 export type RepoRow = { kind: string; svc: string; rev: string; href: string; tone: string; word: string; outcome: string; url?: string; at?: string };
 // The Publish and CI runs list: each CI run its run records name (opening the service's runs in Metrics) and each version

@@ -75,8 +75,9 @@ describe('the one host rule agrees with the plan (cold test 15 B1)', () => {
     const after = prereqsOf(blocksOfRevision(local), o);
     const res = resolvedBy(before, after);
     expect(res.map((p) => [p.code, p.state])).toEqual([['HostNeedsDnsRecord', 'resolved']]);
-    expect(openSaid([...after, ...res])).toBe('2 open to-dos');
-    expect(openSaid(before)).toBe('3 open to-dos');
+    // named, never counted (convergence round 2, item 17)
+    expect(openSaid([...after, ...res])).toMatch(/^open to-dos: /);
+    expect(openSaid([...after, ...res]).split(', ').length).toBeLessThan(openSaid(before).split(', ').length);
     expect(openSaid([])).toBe('');
   });
 });
@@ -91,7 +92,7 @@ describe('cold test 16 C1: a manual or outside prerequisite is one finding every
     // the builder's draft and the published revision agree, and Review shows it as a warning, never "found no problem"
     expect(prereqsOf(prereqBlocks(canvas, 's'), { ...o, owner: 'payments' }).find((p) => p.code === 'WorkloadNeedsTls')).toEqual(prereqsOf(blocksOfRevision(revision), { ...o, owner: 'payments' }).find((p) => p.code === 'WorkloadNeedsTls'));
     expect(readiness(prereqChecks([w])).state).toBe('warn');
-    expect(openSaid([w])).toBe('1 open to-do');
+    expect(openSaid([w])).toBe(`open to-do: ${w.short}`);
   });
   it('an address looks live only once its gateway runs there and a gateway certificate covers it', () => {
     const gw = (certs: string[]) => ({ ...o, gateways: { 'edge-gateway': { envs: ['test', 'prod'], certs } } });

@@ -975,7 +975,7 @@
   function addService(start: Start, name: string, gateway = false) {
     let n: CNode | undefined;
     const team = actor().teams[0] ?? '';
-    edit(() => { n = addNode(c, { kind: 'service', name, start, gateway, owner: team, domain: start.k === 'scratch' ? teamDomain(fleetNames, team) || undefined : undefined, ports: start.k === 'scratch' || start.k === 'external' ? [{ name: 'api', port: 8080, protocol: 'http' }] : [] }); });
+    edit(() => { n = addNode(c, { kind: 'service', name, start, gateway, owner: team, domain: start.k === 'scratch' ? teamDomain(team) || undefined : undefined, ports: start.k === 'scratch' || start.k === 'external' ? [{ name: 'api', port: 8080, protocol: 'http' }] : [] }); });
     // the first service started here is the one this builder edits
     if (!me) { scope = n!.name; c.scope = n!.name; keep(); }
     sel = n!.id; tab = 'settings'; startMenu = false; say(`Started ${n!.name}${n!.owner ? `, owned by ${n!.owner}` : ''}${n!.domain ? ` in the domain ${n!.domain}` : ''}. Name it in its panel, then add what it needs from the Add list.`);
@@ -1392,7 +1392,7 @@
     const v = raw.trim();
     if (k === 'name') return rename(n, v);
     // a new service whose domain is still its team's default follows its new team's
-    if (k === 'owner') edit(() => { if (n.start?.k === 'scratch' && (n.domain ?? '') === teamDomain(fleetNames, n.owner ?? '')) { n.domain = teamDomain(fleetNames, v) || undefined; svcV.domain = n.domain ?? ''; } n.owner = v; });
+    if (k === 'owner') edit(() => { if (n.start?.k === 'scratch' && (n.domain ?? '') === teamDomain(n.owner ?? '')) { n.domain = teamDomain(v) || undefined; svcV.domain = n.domain ?? ''; } n.owner = v; });
     if (k === 'domain') edit(() => { n.domain = v || undefined; });
   }
   // backups: an attachable whose interface family is backup, attached to a block that holds state; a block with none offers

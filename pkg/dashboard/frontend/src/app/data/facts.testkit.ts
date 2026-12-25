@@ -25,3 +25,4 @@ export function serveFacts(table: Served) {
 export async function settle() {
   for (let i = 0; i < 4; i++) { await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); flushSync(); }
 }
+
