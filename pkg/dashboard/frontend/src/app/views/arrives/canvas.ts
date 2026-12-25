@@ -619,10 +619,11 @@ export function otherServicesOf(names: readonly string[], offs: readonly Off[], 
 // cold test 12 C4: the Other services count says what it counts against the fleet's, the one total Build and Home read
 // (serviceNames): the services listed, of the fleet's, and what is left out
 // q: the search typed (R7-02): a filtered list says how many match it, never the unfiltered "3 of 11,061" it showed before
-export function otherSvcNote(shown: number, total: number, scope: string, more: boolean, q = ''): string {
+// total: the fleet's service count as the server answers it (the names read's total); what the list shows is listed, never counted
+export function otherSvcNote(total: number, scope: string, more: boolean, q = ''): string {
   const t = total.toLocaleString('en-US');
-  if (q) return `${shown} ${shown === 1 ? 'service matches' : 'services match'} “${q}”${more ? `; type more of a name to find one of the fleet's ${t}` : ''}.`;
-  return more ? `${shown} of ${t}: type a name to find the rest.` : `${shown} of the fleet's ${t} services: ${scope ? `${scope}, ` : ''}the shared gateways and the services already drawn are not listed again.`;
+  if (q) return `The services that match “${q}” are listed${more ? `; type more of a name to find one of the fleet's ${t}` : ''}.`;
+  return more ? `Some of the fleet's ${t}: type a name to find the rest.` : `The fleet's ${t} services: ${scope ? `${scope}, ` : ''}the shared gateways and the services already drawn are not listed again.`;
 }
 // a route's gateway field picks from the fleet's shared gateways (a free text field let a person type one that is none)
 type Sch = { properties?: Record<string, Sch>; enum?: unknown[]; [k: string]: unknown };
@@ -802,7 +803,7 @@ export function attachTag(offering: string | undefined, pairs: readonly AttachPa
 // that uses it shares (a service that offers it, run by its team): cache and redis read apart
 // U41: one entry per goal: with shared gateways on the list, a gateway offering says it makes a new one of your own, so it
 // never reads as the way to route through a shared one (shared: how many shared gateways the list offers)
-export function factOf(o: Pick<Off, 'n' | 'iface' | 'owner'> & { fam?: string; cat?: string }, pairs: readonly AttachPair[], shared = 0): string {
+export function factOf(o: Pick<Off, 'n' | 'iface' | 'owner'> & { fam?: string; cat?: string }, pairs: readonly AttachPair[], shared = false): string {
   if (shared && offModel(o as Off, o.n) === 'offering-gateway') return 'Creates a new gateway of your own. To route through a shared one, pick it under Shared gateways';
   // R18-32 (RC25): every entry says when to pick it, from the same record, so cache and redis read apart at a glance
   return attachTag(o.n, pairs) || (o.iface ? 'Pick it when the service needs one of its own: the platform creates one for each service that uses it' : `Pick it to share the one ${o.owner ? `${o.owner} runs` : 'that runs'} with every service that uses it`);

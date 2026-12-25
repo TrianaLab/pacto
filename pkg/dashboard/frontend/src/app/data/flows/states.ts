@@ -2,7 +2,6 @@
 // offering's availability, a golden path's newest signature, a cluster waiting for approval, a publish result) is read here
 // from the model's own state word, once, so no view infers one state from another (facts.arch.test.ts 'derive').
 import type { Result } from '../changeFlow.ts';
-import { listOf, type RowsOf } from '../listOf.ts';
 
 // a registry Pacto read whole is the source of truth; one it could not read is unknown
 export const registryState = (r: { state?: string }) => (registryRead(r) ? { sub: 'source of truth', tone: 'ok' } : { sub: 'unknown: Pacto could not read every repository', tone: 'unknown' });
@@ -17,7 +16,7 @@ export const clusterStep = (m: { state?: string; status?: string } | null | unde
 // a publish result's mark: published reads ok, anything else (a draft, not confirmed) waits
 export const resultMark = (r: Pick<Result, 'state'>) => (r.state === 'Published' ? { cls: 'ok', glyph: '✓', published: true } : { cls: 'warn', glyph: '⧗', published: false });
 // the checks of a form ([label, ok, ...]) that do not pass, with their count
-export const failing = <T extends readonly [unknown, boolean, ...unknown[]]>(checks: readonly T[]): RowsOf<T> => listOf(checks.filter((c) => !c[1]));
+export const failing = <T extends readonly [unknown, boolean, ...unknown[]]>(checks: readonly T[]): T[] => checks.filter((c) => !c[1]);
 // an environment's edge: drawn solid where the offering is available, dashed where it is not (yet)
 export const availStyle = (state: string): 'solid' | 'dash' => (state === 'available' ? 'solid' : 'dash');
 // R7-21 (RC58): one agent identity, however it is written: agent:claude@acme.com and claude@acme.com are the same agent,

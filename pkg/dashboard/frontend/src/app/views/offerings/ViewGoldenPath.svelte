@@ -6,7 +6,6 @@
   import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { FOUND_VERB } from '../../data/flows/found.ts';
   import { eventSignature } from '../../data/flows/states.ts';
-  import { listOf } from '../../data/facts.registry.ts';
   import NotFound from '../../kit/NotFound.svelte';
   import ModelRail from '../../kit/ModelRail.svelte';
   import type { Snippet } from 'svelte';
@@ -71,7 +70,7 @@
     ...gaps.map((r) => ({ label: r.ref, sub: 'you choose it when you start from it', tone: 'ok', edge: { label: 'left open, chosen at start', style: 'dash' as const } })),
   ]);
   const right = $derived<FocusNode[]>(kids.slice(0, 7).map((v) => ({ label: v.label, sub: complianceWord(v.status), tone: complianceTone(v.status), ent: 'svc:' + v.label, href: detailHref('svc', v.label), edge: { label: 'created from it' } })));
-  const answer = $derived(`${plural(nKids, 'service')} ${nKids === 1 ? 'was' : 'were'} created from it${t?.hiddenCreatedServices ? `, and ${plural(t.hiddenCreatedServices, 'more')} you cannot see` : ''}.${gaps.length ? ` Its gaps travel with them: ${plural(listOf(gaps).total, 'requirement')} the template leaves unresolved.` : ''}`);
+  const answer = $derived(`${plural(nKids, 'service')} ${nKids === 1 ? 'was' : 'were'} created from it${t?.hiddenCreatedServices ? `, and ${plural(t.hiddenCreatedServices, 'more')} you cannot see` : ''}.${gaps.length ? ` Its gaps travel with them: the requirements the template leaves unresolved.` : ''}`);
   const ap = $derived(t?.instantiate ? promptOf({ kind: 'new service', name: 'my-service', goal: `Start a new service from the golden path ${name} ${ver}`, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, ev: [t.instantiate.cli], steps: ['Ask for the service name and owning team.', 'Run pacto init with the golden path reference.', 'Push to a new repository; CI publishes the first contract.'] }) : null);
 </script>
 

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
-  import { heldFigure, heldSaid } from '../../data/facts.registry.ts';
 import { chainProblem } from '../../data/facts.ts';
   import { AUD_KEYS } from '../../data/ax/reads.ts';
   // audChain(): one ChainOne per object, newest first, Only problems and j and k to jump between breaks.
@@ -16,10 +15,11 @@ import { chainProblem } from '../../data/facts.ts';
   let { events, more, route, chains = null }: { events: AuditEvent[]; more: boolean; route: Route; chains?: number | null } = $props();
   const onlyP = $derived(route.query.get('problems') === '1');
   const isP = (e: AuditEvent) => chainProblem(e);
+  // whether the chain this page draws holds a problem (the events it holds), said in words: no figure
+  const nP = $derived((events ?? []).some(isP));
   const objs = $derived(chainObjs(events).filter((o) => !onlyP || [...o.subj, ...o.refs].some(isP)));
   const filtered = $derived(AUD_KEYS.some(([k]) => !!route.query.get(k)) || !!route.query.get('q'));
   // the problems of the chain this page draws (the events it holds): its one held figure
-  const nP = $derived(heldFigure('audit.chainProblems', (events ?? []).filter(isP)).total);
   function jump(key: string) {
     const B = [...document.querySelectorAll<HTMLElement>('#app .ch-prob')];
     if (!B.length) return;
@@ -33,4 +33,4 @@ import { chainProblem } from '../../data/facts.ts';
 
 <svelte:document onkeydown={onkey} />
 {#snippet one(o: ChainObj)}<ChainOne {o} window={more} {filtered} />{/snippet}
-<section class="sec ch" aria-labelledby="ch-h"><h2 class="h4" id="ch-h">{heldSaid(heldFigure('audit.chains', objs))}</h2><p class="more">Each block is addressed by its <Term k="digest" text="digest" /> and points to the <Term k="digest" text="digest" /> it refers to; referrers hang below their subject, and a break says why.{#if more}{' '}The log holds more events than this view reads; the oldest are not drawn.{/if}</p><p class="more ch-keys"><a class="btn sm" role="button" aria-pressed={onlyP} href={withQ(hrefFor('/audit'), { problems: onlyP ? '' : '1', cp: '', focus: '' })}>Only problems</a> <button type="button" class="btn sm" data-chjump="j" disabled={!nP} aria-describedby="ch-np" onclick={() => jump('j')}>Next problem (j)</button> <button type="button" class="btn sm" data-chjump="k" disabled={!nP} aria-describedby="ch-np" onclick={() => jump('k')}>Previous (k)</button> <span id="ch-np">{nP ? `${plural(nP, 'problem')}: dangling referrers, invalid or untrusted signatures, unsigned artifacts` : `No problem: every ${events.length ? 'block in this view is verified' : 'chain is empty'}, with no dangling referrer, invalid or untrusted signature or unsigned artifact`}</span></p>{#if objs.length}<PagedList items={objs} row={one} key="cp" per={8} label="chains" tag="div" cls="ch-l" />{:else}<Empty title="No event matches these filters" why="The filters leave no signed record to draw a chain from." act={{ label: 'Clear filters', href: hrefFor('/audit', { view: 'chain' }) }} />{/if}</section>
+<section class="sec ch" aria-labelledby="ch-h"><h2 class="h4" id="ch-h">{objs.length > 1 ? 'Artifact chains' : 'Artifact chain'}</h2><p class="more">Each block is addressed by its <Term k="digest" text="digest" /> and points to the <Term k="digest" text="digest" /> it refers to; referrers hang below their subject, and a break says why.{#if more}{' '}The log holds more events than this view reads; the oldest are not drawn.{/if}</p><p class="more ch-keys"><a class="btn sm" role="button" aria-pressed={onlyP} href={withQ(hrefFor('/audit'), { problems: onlyP ? '' : '1', cp: '', focus: '' })}>Only problems</a> <button type="button" class="btn sm" data-chjump="j" disabled={!nP} aria-describedby="ch-np" onclick={() => jump('j')}>Next problem (j)</button> <button type="button" class="btn sm" data-chjump="k" disabled={!nP} aria-describedby="ch-np" onclick={() => jump('k')}>Previous (k)</button> <span id="ch-np">{nP ? 'Problems: dangling referrers, invalid or untrusted signatures, unsigned artifacts' : `No problem: every ${events.length ? 'block in this view is verified' : 'chain is empty'}, with no dangling referrer, invalid or untrusted signature or unsigned artifact`}</span></p>{#if objs.length}<PagedList items={objs} row={one} key="cp" per={8} label="chains" tag="div" cls="ch-l" />{:else}<Empty title="No event matches these filters" why="The filters leave no signed record to draw a chain from." act={{ label: 'Clear filters', href: hrefFor('/audit', { view: 'chain' }) }} />{/if}</section>

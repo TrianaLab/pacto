@@ -38,11 +38,14 @@ type Live struct {
 	Blocks func(kind string) ([]Block, error)
 	// Touched is every object Pacto touches, with its relation and cluster (GET /api/block/list?touched=true).
 	Touched func() ([]Touched, error)
-	// Backups is the backup runs of the named services' data boxes, as each
+	// Backups is the backup runs of the named services' data boxes (only box
+	// configuration when it is not ""), as each
 	// data page's Backups section lists them, as backup operation records; a
 	// run one of have already records counts once. metric.backups counts
 	// them beside the run records, so its figure is what those sections show.
-	Backups func(services []string, have []stats.Entry) ([]stats.Entry, error)
+	Backups func(services []string, configuration string, have []stats.Entry) ([]stats.Entry, error)
+	// Clusters is the hub, its member clusters and the clusters its managers name that no member is (GET /api/fleet/clusters).
+	Clusters func() ([]Cluster, error)
 	// Mine is the caller's owner keys (team:<name>): the person scope of todo.own.*.
 	Mine []string
 }
@@ -64,6 +67,8 @@ type Stage struct {
 	Cluster, Candidate, Pointer, Tier string
 	// Offers is what the caller may ask for here (set by Live.Offers only).
 	Offers []Offer
+	// FrozenReason is why a person froze it, PauseMessage why its promoter is down and Level its autonomy level (Live.Offers only).
+	FrozenReason, PauseMessage, Level string
 }
 
 // Offer is one action on a Stage, whether the caller may ask for it and why.

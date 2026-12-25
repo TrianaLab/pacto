@@ -34,7 +34,7 @@
   const at = $derived.by(() => { void gen; return pendingAt(ans, { kind, name, build, page }, local); });
   const mine = $derived([...(at?.filed ?? []), ...(at?.rows ?? [])]);
   // RC46: the heading is the served drafts.pending over this page's scope, the answer every other draft figure reads
-  const SF = $derived(fact('drafts.pending', { object: draftObject({ kind, name, build, page }) }, 0));
+  const SF = $derived(fact('drafts.pending', { object: draftObject({ kind, name, build, page }) }));
   const hid = $derived(kind || (build ? 'build' : page.replace(/\W/g, '')));
   // cold test 14 B1: See the changes opens what the draft changes against the published revision, field by field, the same
   // planDeltas the review dialog shows, for the person who proposed it and the one who reviews it alike

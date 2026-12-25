@@ -61,7 +61,7 @@ export function removeDraft(kind: string, name: string, label = name, undone?: (
   if (!r) return '';
   const target = r.target ?? DRAFT_KINDS[kind]?.(name, r.value) ?? { kind, name };
   const waiting = pendingOf(`${target.kind}:${target.name}`).find(waits);
-  clearDraft(kind, name);
+  clearDraft(kind, name, r.source ?? '');
   const said = `Removed the draft of ${label}.${waiting ? ` Its proposal still waits: ${pendingSaid(waiting)}; withdraw it where it waits.` : r.proposal ? ' Its proposal still waits under Pending drafts; withdraw it there.' : ''}`;
   toastAct(said, `draft-remove:${kind}:${name}`, { undo: async () => { restoreDraft(r); undone?.(); } });
   return said;

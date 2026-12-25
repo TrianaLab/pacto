@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"net/url"
@@ -44,8 +45,9 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		l.Offers = func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) }
 		// the backup runs each data page's Backups section lists, read as the caller (backupsFor): metric.backups
 		// counts them as GET /api/stats does
-		runs := s.backupsFor(ctx, q, "")
-		l.Backups = func(services []string, have []stats.Entry) ([]stats.Entry, error) { return runs(services, have), nil }
+		l.Backups = func(services []string, configuration string, have []stats.Entry) ([]stats.Entry, error) {
+			return s.backupsFor(ctx, q, configuration)(services, have), nil
+		}
 	}
 	if s.opts.Drafts != nil {
 		l.Drafts = sync.OnceValues(func() ([]facts.Draft, error) { return s.factDrafts(ctx) })
@@ -72,6 +74,9 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 			}
 			return out, nil
 		}
+	}
+	if s.opts.ClusterJoins != nil {
+		l.Clusters = sync.OnceValues(func() ([]facts.Cluster, error) { return s.factClusters(ctx) })
 	}
 	if s.opts.Blocks != nil {
 		l.Blocks = func(kind string) ([]facts.Block, error) { return s.factBlocks(ctx, kind) }
@@ -108,7 +113,10 @@ func (s *Server) factStages(ctx context.Context, service string) ([]facts.Stage,
 		}
 		for _, r := range page.Body.Environments {
 			st := facts.Stage{Service: r.Service, Environment: r.Environment, Namespace: r.Namespace, Name: r.Stage, State: r.State, Held: r.Held, Gates: r.GateKinds, Version: r.Version, Verified: r.Verified,
-				Cluster: r.Cluster, Candidate: r.Candidate, Pointer: r.Pointer, Tier: envTier(r.Environment)}
+				Cluster: r.Cluster, Candidate: r.Candidate, Pointer: r.Pointer, Tier: envTier(r.Environment), FrozenReason: r.FrozenReason, Level: r.Level}
+			if r.Paused != nil {
+				st.PauseMessage = r.Paused.Message
+			}
 			for _, o := range r.Offers {
 				st.Offers = append(st.Offers, facts.Offer{Action: o.Action, Available: o.Available, Reason: o.Reason})
 			}
@@ -279,4 +287,34 @@ func gateKinds(g delivery.Gates) []string {
 		out = append(out, "verify")
 	}
 	return slices.Clip(out)
+}
+
+// factClusters is the clusters read as GET /api/fleet/clusters answers it,
+// row by row as the Clusters page lists them: the hub, each member (removed
+// ones left out) and each candidate a manager names that no member is.
+func (s *Server) factClusters(ctx context.Context) ([]facts.Cluster, error) {
+	l, err := s.opts.ClusterJoins(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []facts.Cluster{{Name: cmp.Or(l.Hub.Name, "hub"), Kind: "hub"}}
+	members := map[string]bool{}
+	for _, c := range l.Clusters {
+		if c.State == delivery.JoinRemoved {
+			continue
+		}
+		name := cmp.Or(c.Name, c.UID)
+		members[name] = true
+		out = append(out, facts.Cluster{Name: name, Kind: "member", Pending: c.State == delivery.JoinPending})
+	}
+	seen := map[string]bool{}
+	for _, c := range l.Candidates {
+		name := cmp.Or(c.DisplayName, c.Name)
+		if c.Match != "unmatched" || members[name] || members[c.Name] || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, facts.Cluster{Name: name, Kind: "found"})
+	}
+	return out, nil
 }

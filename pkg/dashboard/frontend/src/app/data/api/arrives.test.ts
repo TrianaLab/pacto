@@ -140,7 +140,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.querySelector('[data-cvpublish]')).toBeNull();
     expect(document.body.textContent).not.toContain('Publish the map');
     // the sticky bar names the unsaved changes and opens their Review and publish (#600 M16 phase 9)
-    expect(document.body.querySelector('[data-bk-bar]')?.textContent).toContain('1 unsaved change');
+    expect(document.body.querySelector('[data-bk-bar]')?.textContent).toContain('Unsaved changes');
     expect(document.body.querySelector('[data-bk-bar] [data-cf-review]')?.textContent).toBe('Review and publish (1)');
     (sessionStorage.clear(), localStorage.clear());
     unmount(app);
@@ -350,10 +350,10 @@ describe('the arrives-with routes (M10)', () => {
     expect(b.querySelector('.ph .n')!.textContent).toBe('Who can do what, and how Pacto connects.');
     expect(b.querySelector('.selfm summary')!.textContent).toContain('Version 2');
     expect([...b.querySelectorAll('.set-g[data-sg]')].map((d) => d.getAttribute('data-sg'))).toEqual(['identity', 'owners']);
-    expect(b.querySelector('#set-qn')!.textContent).toMatch(new RegExp(`^${SETI.length} settings in ${SETG.length} groups, \\d+ more under Advanced > Every chart value$`));
+    expect(b.querySelector('#set-qn')!.textContent).toBe('Settings by group, more under Advanced > Every chart value');
     // Find searches every tab
     const qi = b.querySelector<HTMLInputElement>('#set-q')!; qi.value = 'leader election'; qi.dispatchEvent(new Event('input')); flushSync();
-    expect(b.querySelector('#set-qn')!.textContent).toBe('1 setting match on every tab');
+    expect(b.querySelector('#set-qn')!.textContent).toBe('Settings that match on every tab are listed below');
     expect(b.querySelector<HTMLElement>('[data-skey="leaderElection.enabled"]')!.hidden).toBe(false);
     qi.value = 'kernelEvidence.staleness'; qi.dispatchEvent(new Event('input')); flushSync();
     expect(b.querySelector('[data-skey="controller.kernelEvidence.staleness"]'), 'Every chart value answers the search').not.toBeNull();
@@ -365,7 +365,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(b.querySelector('details[data-sg="profile"] select')).toBeNull();
     expect(b.querySelector('.callout.warn')!.textContent).toContain('local dashboard');
     const hist = b.querySelector('details[data-sg="history"]')!;
-    expect(hist.querySelector('summary')!.textContent).toContain('version 2 is current · 2 versions');
+    expect(hist.querySelector('summary')!.textContent).toContain('version 2 is current');
     expect(hist.textContent).toContain('replicaCount: 1 → 2');
     expect(hist.querySelector('button')).toBeNull();
     expect(b.querySelector('#set-seed a')!.getAttribute('href')).toBe('#/build/path');
@@ -799,7 +799,7 @@ describe('the arrives-with routes (M10)', () => {
     const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=golden-path&step=4'), cat: CAT, releases: [], teams: [] } });
     await vi.waitFor(() => expect(document.body.querySelector('[data-cfplanerr="pick"] a')?.getAttribute('href')).toBe('#/build/new?goal=golden-path&step=1'));
     // the summary counts the refusal as a thing to fix, never as a check that waits for choices
-    expect(document.body.querySelector('.cf-checks p')?.textContent).toContain('1 thing to fix');
+    expect(document.body.querySelector('.cf-checks p')?.textContent).toContain('One thing to fix');
     expect(document.body.querySelector('.cf-checks p')?.textContent).not.toContain('waits for your choices');
     unmount(four);
   });

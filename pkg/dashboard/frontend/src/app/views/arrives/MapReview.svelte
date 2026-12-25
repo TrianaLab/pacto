@@ -20,7 +20,7 @@
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
   import { edLoad, edSave, edFrom, edGraph, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, edSaveCode, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import type { ClusterLabels } from '../../data/builder/reads.ts';
-  import { fact, factSaid, heldFigure } from '../../data/facts.registry.ts';
+  import { fact, factSaid } from '../../data/facts.registry.ts';
   import { mapPlan, goneEnvs as goneOfMap, setMapPlans } from '../../data/builder/mapReview.ts';
   import { figAttrs } from '../../data/figures.ts';
 
@@ -88,7 +88,7 @@
   const touched = $derived(map && G && d ? G.ladders.filter((l) => { const o = map.ladders.find((x) => x.id === l.id); return !o || JSON.stringify(o.path) !== JSON.stringify(l.path) || JSON.stringify(o.gates) !== JSON.stringify(l.gates) || Object.values(l.gates).flat().some((g) => !!d.pol?.[g.block ?? ''] || polTypes.has(g.type)); }) : []);
   // whom it reaches: the served services with a Stage on those ladders (pkg/facts ladders.services), each once, never a sum
   // of each ladder's own count (a service on two ladders counted twice)
-  const held = $derived(touched.length ? fact('ladders.services', { object: touched.map((l) => l.name).join(',') }, 0) : null);
+  const held = $derived(touched.length ? fact('ladders.services', { object: touched.map((l) => l.name).join(',') }) : null);
   const holds = $derived(touched.length ? `It applies to ${factSaid(held)} on the ${touched.map((l) => l.name).join(', ')} ${touched.length === 1 ? 'ladder' : 'ladders'}: each of their Stages checks it.` : '');
   // R6-10 (RC46): Discard is the one removal of a draft (data/facts removeDraft): 10 s Undo puts the draft back whole, and
   // a proposal of it that still waits is named
@@ -98,17 +98,17 @@
   const sentences = $derived.by(() => { void askedN; void gen; return map && d ? mapPlan(map, d, offs) : []; });
   // the bar's figure is Review and publish's (ChangeFlow counts changeCount(sentences) alike): objects, fields under them
   // the draft's changes, held here: the objects it changes and the fields under them
-  const cnt = $derived({ fields: heldFigure('map.changes', sentences).total });
-  const pending = $derived(heldFigure('map.changes', [...new Set(sentences.map((x) => x.of ?? x))]).total);
+  // whether the open draft changes anything (the person's own edits: listed under Review, never counted here)
+  const pending = $derived(sentences.length > 0);
 </script>
 
 {#if said && !pending}<p class="more" role="status" data-bk-asked="1">{said}</p>{/if}
 {#if map && d && (pending || flow.published.length || flow.plans.length)}
-  <div class="bk-bar" role="region" aria-label={UNSAVED} data-bk-bar={pending}>
-    {#snippet edit()}<p class="bk-n"><b {...figAttrs('map.changes', 'platform-map')} data-fact-value={pending}>{plural(pending, 'unsaved change')}</b>{#if cnt.fields > pending}<span class="more" {...figAttrs('map.changes', 'platform-map')} data-fact-value={cnt.fields}> ({plural(cnt.fields, 'field')})</span>{/if} <button type="button" class="btn sm" data-bk-discard="1" onclick={discard}>Discard</button></p>{/snippet}
+  <div class="bk-bar" role="region" aria-label={UNSAVED} data-bk-bar={new Set(sentences.map((x) => x.of ?? x)).size}>
+    {#snippet edit()}<p class="bk-n"><b>Unsaved changes</b> <button type="button" class="btn sm" data-bk-discard="1" onclick={discard}>Discard</button></p>{/snippet}
     <!-- R5-04 (RC50): a person who may publish and a person who asks alike open the one Review and publish; an ask sends
          the planned change to team platform from it, after the same fresh sign-in. An agent reads that agents propose -->
-    {#if actor().agent}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: `Publish ${plural(pending, 'change')}`, change }]} primary onasked={asked} /></p>
+    {#if actor().agent}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: 'Publish the changes', change }]} primary onasked={asked} /></p>
     {:else}<ChangeFlow {flow} kind="ladder" name="platform-map" owner={PLATFORM} home="#/build/path" {sentences} {holds} drawer {edit} />{/if}
     {#if said && pending}<p class="more" role="status">{said}</p>{/if}
     {#if unErr}<RefusalNote r={unErr} />{/if}

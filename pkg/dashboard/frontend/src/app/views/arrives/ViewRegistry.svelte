@@ -7,7 +7,7 @@
   import { EMPTY, EMPTY_LINE } from '../../data/flows/words.ts';
   import { registryRead } from '../../data/flows/states.ts';
   import { registryState } from '../../data/flows/states.ts';
-  import { listOf, fact, factN } from '../../data/facts.registry.ts';
+  import { fact, factN } from '../../data/facts.registry.ts';
   import { identity } from '../../kit/human.ts';
   import { sigOf } from '../../kit/vocab.ts';
   // viewRegistry() (#600, M10b): where your platform lives, from the Audit log's registry index. The figure
@@ -34,7 +34,7 @@
   // the catalog blocks, every one, and any other an offering names; what uses one is listed from the offerings read only when that read holds every
   // offering, and past one page the kernel's plan counts it, so a partial list never reads as the whole
   // the catalog page holds every declared offering when the served offerings.declared counts no more than it lists
-  const OD = $derived(fact('offerings.declared', {}, 0));
+  const OD = $derived(fact('offerings.declared', {}));
   const whole = $derived(!!cat && !!OD?.known && (OD.total === 0 || (cat.offerings ?? []).filter((o) => o.prov === 'declared')[OD.total - 1] !== undefined));
   const dels = $derived<DelItem[]>([...new Set([...catalogs, ...(cat?.offerings ?? []).flatMap((o) => o.from ?? [])])].map((c) => ({ key: 'catalog:' + c, label: 'Remove imported catalog', verb: 'Remove', kind: 'catalog', name: c, uses: whole ? (cat?.offerings ?? []).filter((o) => o.from?.includes(c) && o.consumers > 0).map((o) => o.n) : [], usesLabel: 'Blocks from it in use', change: { kind: 'catalog', name: c, action: 'delete' } })));
   const runIn = (digest: string) => runs?.by[digest] ?? [];
@@ -73,7 +73,7 @@
   <Drawer title={art ? `${art.object || art.repository} ${(art.tags ?? [])[0] ?? short(art.digest)}` : `Version ${short(ver)}`} closeHref={close}>
     {#if !art}<p class="more">{refs ? 'Pacto reads no artifact with this digest in the registry: it may be deleted or outside your view.' : 'Pacto could not read this version: unknown.'}</p>
     {:else}<dl class="kvg"><dt>artifact</dt><dd class="mono">oci://{art.registry}/{art.repository}{(art.tags ?? [])[0] ? ':' + (art.tags ?? [])[0] : ''}</dd><dt>digest</dt><dd class="mono">{art.digest}</dd><dt>signed by</dt><dd>{art.actor ? identity(art.actor) : 'signer unknown'} · {sigOf(art.verdict)[1]}</dd><dt>published</dt><dd>{art.time && !art.time.startsWith('0001') ? asOfText(art.time) : 'unknown: the artifact names no date'}</dd>{#if art.action}<dt>what happened</dt><dd>{art.action}</dd>{/if}<dt>runs</dt><dd>{runWords(art.digest)}</dd></dl>
-      <h3 class="h4">Referrers <span class="more" {...figAttrs('registry.referrers', art.digest)}>{factN(fact('registry.referrers', { object: art.digest }, 0))}</span></h3>{#if referrers.length}<ul class="rows">{#each referrers as r (r.digest)}<li><span class="t1">{kindWord(r.kind)}</span><span class="more">{r.actor ? identity(r.actor) : 'signer unknown'}</span><code class="s mono">{short(r.digest)}</code></li>{/each}</ul>{:else}<p class="more">{EMPTY_LINE.referrers}</p>{/if}
+      <h3 class="h4">Referrers <span class="more" {...figAttrs('registry.referrers', art.digest)}>{factN(fact('registry.referrers', { object: art.digest }))}</span></h3>{#if referrers.length}<ul class="rows">{#each referrers as r (r.digest)}<li><span class="t1">{kindWord(r.kind)}</span><span class="more">{r.actor ? identity(r.actor) : 'signer unknown'}</span><code class="s mono">{short(r.digest)}</code></li>{/each}</ul>{:else}<p class="more">{EMPTY_LINE.referrers}</p>{/if}
       <p class="more">Rolling back means promoting a previous digest through the gate.</p>{/if}
     {#snippet foot()}{#if art}<a class="btn" href={audHref(art)}>Open its events in the Audit log</a> {/if}<a class="btn" href={close}>Close</a>{/snippet}
   </Drawer>

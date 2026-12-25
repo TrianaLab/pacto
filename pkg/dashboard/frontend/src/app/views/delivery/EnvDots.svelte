@@ -15,4 +15,4 @@
   const lbl = (g: string) => g.replace(/^(region|cluster|tenant|role|namespace) /, '');
 </script>
 
-<div class="lm-dots" role="img" aria-label="{factSaid(fact('delivery.targets', { object: r.id }, 0))}: {envSummary(ts)}{lead ? `, ${lead.svc} on ${lead.prog!.done}` : ''}">{#each gs as [g] (g)}<span class="lm-dg">{#if gs.length > 1}<span class="lm-dgl">{lbl(g)}</span>{/if}<span class="lm-ds">{#each dots.get(g) ?? [] as c, i (i)}<i class="lmd lmd-{c}"></i>{/each}</span></span>{/each}</div>
+<div class="lm-dots" role="img" aria-label="{factSaid(fact('delivery.targets', { object: r.id }))}: {envSummary(ts)}{lead ? `, ${lead.svc} on ${lead.prog!.done}` : ''}">{#each gs as [g] (g)}<span class="lm-dg">{#if gs.length > 1}<span class="lm-dgl">{lbl(g)}</span>{/if}<span class="lm-ds">{#each dots.get(g) ?? [] as c, i (i)}<i class="lmd lmd-{c}"></i>{/each}</span></span>{/each}</div>

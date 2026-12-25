@@ -399,7 +399,7 @@ describe('Home', () => {
     scope.teams = ['payments'];
     try {
       show(mapAnswer(), attention(), '#/', { ...full, done: [{ t: 'requested payments', at: '2026-11-22T08:10:00Z' }] });
-      expect(document.querySelector('#me-queue .mq-done > summary')?.textContent).toBe('Done today 1 listed');
+      expect(document.querySelector('#me-queue .mq-done > summary')?.textContent).toBe('Done today');
     } finally { scope.teams = []; }
   });
 });

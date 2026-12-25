@@ -20,6 +20,7 @@ const dlvMod = () => import('./delivery.ts');
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare, type DeliveryEnvironments, type FleetMapFocusAnswer } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { ask, cached } from '../core.ts';
+import { factNow } from '../fact.svelte.ts';
 // The revision a service page builds every section from: the newest published (fleet ServiceDetailData.PublishedRevision),
 // whether or not anything runs it yet; what runs is read from its targets beside it. A server that predates it answers the
 // current revision.
@@ -170,17 +171,19 @@ export async function audAbout(objs: string[], label: string, match?: string): P
 // that provider reports for this consumer (fleet-entities consumes= and phase=); none reported is unknown.
 // pin: the provider's current version and digest, the revision the claim resolves to ('' when Pacto read none)
 // range: the server's range check of the claim against that version (Dep.rangeStatus); data/status.ts claimSaid words both
-export type Claim = { offering: string; provider: string; phase: string; required: boolean; compatibility: string; version?: string; digest?: string; range?: string };
-const PHASES = ['ready', 'provisioning', 'requested', 'failed', 'deleting'] as const;
-export async function claimsOf(deps: Dep[], svcKey: string, name: string): Promise<Claim[]> {
+// phase, tone and word: the server's (pkg/facts service.claims, one row per claimed offering: offering, phase bucket, tone and
+// word; R11-04: a requested claim reads Claimed, not created, never Creating), never worked out here
+export type Claim = { offering: string; provider: string; phase: string; tone: string; word: string; required: boolean; compatibility: string; version?: string; digest?: string; range?: string };
+export async function claimsOf(deps: Dep[], _svcKey: string, name: string): Promise<Claim[]> {
   const cs = deps.filter((d) => d.offering && !d.unresolved);
+  const F = await factNow('service.claims', { object: name });
+  const served = new Map((F.known ? F.rows ?? [] : []).map((r) => { const [o, phase, tone, word] = r.split('\t'); return [o, { phase, tone, word }] as const; }));
   return Promise.all(cs.map(async (d) => {
-    const hits = await Promise.all(PHASES.map((ph) => cached(`claim:${d.offering}:${ph}:${name}`, () => api.fleetEntities({ kinds: ['service'], consumes: d.offering, phase: ph, text: name, limit: 5 })).then((a) => (a.entities ?? []).some((e) => e.key === svcKey)).catch(() => false)));
-    const i = hits.indexOf(true);
+    const ph = served.get(d.offering!) ?? { phase: 'unknown', tone: 'unknown', word: "Can't tell" };
     const pd = d.key ? await detail('service', d.key).catch(() => null) : null;
     const cur = pd && isServiceDetail(pd) ? pd.service.currentRevision : undefined;
     const digest = cur?.key?.includes('@sha256:') ? cur.key.slice(cur.key.indexOf('@') + 1) : '';
-    return { offering: d.offering!, provider: d.name, phase: i < 0 ? 'unknown' : PHASES[i], required: d.required, compatibility: d.compatibility, version: cur?.version ?? '', digest, range: d.rangeStatus };
+    return { offering: d.offering!, provider: d.name, ...ph, required: d.required, compatibility: d.compatibility, version: cur?.version ?? '', digest, range: d.rangeStatus };
   }));
 }
 
@@ -538,7 +541,7 @@ export async function loadService(name: string) {
 export async function isoModel(d: ServiceEntityDetail, dlv: DeliveryEnvironments | null, order?: string[]): Promise<ServiceModel> {
   const pre = serviceModel(d, undefined, { list: [], total: 0 }, arrivesCode('', ''));
   const [{ isoDlv }, hub, steps] = await Promise.all([dlvMod(), readClusters().then((c) => c?.hub?.name ?? '', () => ''), readSteps(pre.name).catch(() => null)]);
-  const claims = pre.deps.filter((x) => x.offering && !x.unresolved).map((x) => ({ offering: x.offering!, provider: x.name, phase: 'unknown', required: x.required, compatibility: x.compatibility }));
+  const claims = pre.deps.filter((x) => x.offering && !x.unresolved).map((x) => ({ offering: x.offering!, provider: x.name, phase: 'unknown', tone: 'unknown', word: "Can't tell", required: x.required, compatibility: x.compatibility }));
   return { ...pre, claims, stages: stagesOf(dlv, pre.name, order), dlv: { ...isoDlv(dlv, pre.name, pre.targets, order, hub), steps } };
 }
 // the environments a service's Stages deliver, in the delivery read's order: the service's own environments, which every

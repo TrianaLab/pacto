@@ -265,3 +265,35 @@ func TestClusterApproveSignsAPendingMember(t *testing.T) {
 		}
 	}
 }
+
+// TestClusterFactsAreTheClustersRead: the Clusters page's figures (pkg/facts
+// clusters.*) are the one clusters read's rows: the hub, the members a removed
+// one left out, and each unmatched candidate no member is, once.
+func TestClusterFactsAreTheClustersRead(t *testing.T) {
+	l := memberList()
+	l.Clusters = append(l.Clusters, delivery.ClusterJoinState{UID: "dead", Name: "gone", State: delivery.JoinRemoved})
+	l.Candidates = []delivery.ClusterCandidate{{Source: "argocd", Name: "lab", Match: "unmatched"}, {Source: "flux", Name: "lab", Match: "unmatched"},
+		{Source: "argocd", Name: "eu-prod", Match: "unmatched"}, {Source: "capi", Name: "x", Match: "matched"}}
+	base := mapServer(t, Options{Fleet: ownedFleet(t), ClusterJoins: joinsOf(l, nil)})
+	var a struct {
+		Facts []struct {
+			Key   string   `json:"key"`
+			Total int      `json:"total"`
+			Rows  []string `json:"rows"`
+		} `json:"facts"`
+	}
+	getJSON(t, base+"/api/facts?keys=clusters.listed,clusters.pending,clusters.found,clusters.joined", http.StatusOK, &a)
+	got := map[string]string{}
+	for _, f := range a.Facts {
+		got[f.Key] = fmt.Sprint(f.Total, f.Rows)
+	}
+	want := map[string]string{"clusters.listed": "4 [hub eu-prod us-west lab]", "clusters.pending": "1 [us-west]", "clusters.found": "1 [lab]", "clusters.joined": "2 [hub eu-prod]"}
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s = %s, want %s", k, got[k], w)
+		}
+	}
+	if code, _ := call(t, http.MethodGet, mapServer(t, Options{Fleet: ownedFleet(t), ClusterJoins: joinsOf(delivery.ClusterJoinList{}, errors.New("401"))})+"/api/facts?keys=clusters.listed", nil); code == http.StatusOK {
+		t.Error("a clusters read that failed answers a figure")
+	}
+}

@@ -16,9 +16,9 @@
   // R11-01 (RC12): the domain's services with an error and with a warning at worst, and its services, are the served facts
   // of this domain (pkg/facts): the rows the fold lists are the fact's rows, so the header, the fold, the drawing's centre,
   // the team page and Home count one service once, by one rule
-  const E = $derived(fact('services.error', { domain: m.name }, 12));
-  const W = $derived(fact('services.warning', { domain: m.name }, 1));
-  const D = $derived(fact('domain.services', { object: m.name }, 0));
+  const E = $derived(fact('services.error', { domain: m.name }));
+  const W = $derived(fact('services.warning', { domain: m.name }));
+  const D = $derived(fact('domain.services', { object: m.name }));
   const err = $derived(E?.rows ?? []);
   // the dn: a link that carries a problem is red and its mark opens the worst service of the domain
   const worst = $derived(E?.rows?.[0] ?? W?.rows?.[0]);
@@ -30,7 +30,7 @@
 
 <Crumb parts={[[m.name]]} />
 <PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} verdict={E?.known && W?.known ? problemsSaid(E.total, W.total) : 'Reading its open problems…'}>{#snippet sub()}<span {...figAttrs('domain.services', m.name)}>{factSaid(D)}</span> · ✕ <span {...figAttrs('services.error', 'dom:' + m.name)}>{factN(E)}</span> ▲ <span {...figAttrs('services.warning', 'dom:' + m.name)}>{factN(W)}</span>{/snippet}{#snippet primary()}<a class="btn primary" href="#/?domain={encodeURIComponent(m.name)}">See each service</a>{/snippet}</PageHeader>
-<Fig question="Which domains does {m.name} serve and rely on?" answer="{factSaid(fact('domain.calledBy', { object: m.name }, 0))} call into {m.name}; it calls {factSaid(fact('domain.calls', { object: m.name }, 0))}."><Focus {spec} /></Fig>
+<Fig question="Which domains does {m.name} serve and rely on?" answer="{factSaid(fact('domain.calledBy', { object: m.name }))} call into {m.name}; it calls {factSaid(fact('domain.calls', { object: m.name }))}."><Focus {spec} /></Fig>
 <div class="folds"><Fold title="Services with errors" summary="{Math.min(12, E?.total ?? 0)} shown of {factN(E)}" open><div class="chips">{#each err as v (v)}<a class="chipl" href={detailHref('svc', v)} data-ent="svc:{v}"><span class="g g-err" data-drill="gap:{v}">{G.err}</span>{v}</a>{/each}</div></Fold>
-<Fold title="Teams that carry it" summary={factSaid(fact('domain.teams', { object: m.name }, 0))}>{#if tiles.length}<Treemap items={tiles} label="Teams in {m.name}" H={340} />{/if}</Fold></div>
+<Fold title="Teams that carry it" summary={factSaid(fact('domain.teams', { object: m.name }))}>{#if tiles.length}<Treemap items={tiles} label="Teams in {m.name}" H={340} />{/if}</Fold></div>
 <Metrics domain={m.name} services={m.services.map((x) => x.name)} label={m.name} /><AuditSection {...m.aud} ref="domain/{m.name}" />

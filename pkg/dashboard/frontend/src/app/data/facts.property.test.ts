@@ -159,28 +159,21 @@ describe('facts: a pending operation is part of its object (RC51)', () => {
 
 // R10 S0 (c), R11-01, RC12: the count registry (data/facts.registry.ts). A SERVED key is computed by one Go function
 // (pkg/facts, held to its properties over the demo and the scale fleet by tests/factstest through the dashboard, the
-// CLI and MCP) and read with fact(key, scope), which takes no rows and no total; a HELD key counts a list one component
-// holds, through heldFigure in that one component only, so no second surface can count it another way.
+// CLI and MCP) and read with fact(key, scope), which takes no rows and no total. Convergence round 1 (item 2): there is no
+// held tier, so no figure is counted from a list a page holds; every key is served.
 import { REGISTRY, type FactKey } from './facts.registry.ts';
 import served from './testdata/facts-keys.json';
 describe('facts: one registry fact per figure (R10 S0, R11-01, round 13)', () => {
   const KEYS = Object.keys(REGISTRY) as FactKey[];
   const SRC2 = import.meta.glob(['../**/*.svelte', '../**/*.ts', '!../**/*.test.ts', '!./facts.registry.ts', '!./fact.svelte.ts', '!./shell/facts.ts', '!./builder/facts.ts'] as never, { query: '?raw', import: 'default', eager: true } as never) as Record<string, string>;
-  const def = (k: FactKey) => REGISTRY[k] as { served?: true; held?: true; parts?: readonly FactKey[] };
-  const drawnIn = (k: FactKey) => Object.entries(SRC2).filter(([, s]) => s.includes(`figAttrs('${k}'`) || s.includes(`data-fig="${k}"`) || s.includes(`fact="${k}"`) || new RegExp(String.raw`\[[^\]]*'${k.replace(/\./g, '\\.')}'\]`).test(s)).map(([f]) => f);
-  const heldIn = (k: FactKey) => Object.entries(SRC2).filter(([, s]) => s.includes(`heldFigure('${k}'`)).map(([f]) => f);
-  // round 13: there is no third tier. Every key is served (one Go function, pkg/facts) or held (one component's list)
-  it('every key is served or held, never both and never neither', () => {
-    expect(KEYS.filter((k) => !def(k).served === !def(k).held)).toEqual([]);
+  const def = (k: FactKey) => REGISTRY[k] as { served?: true; parts?: readonly FactKey[] };
+  // convergence round 1 (item 2): every key is served (one Go function, pkg/facts); the held tier, its heldFigure, heldSaid
+  // and figSum are gone, and no file under src/app names them again
+  it('every key is served', () => {
+    expect(KEYS.filter((k) => !def(k).served)).toEqual([]);
   });
-  it.each(KEYS.filter((k) => def(k).held))('%s (held): counted by heldFigure in one component, the one that draws it', (k) => {
-    const where = heldIn(k);
-    expect(where.length, `${k} is counted in ${where.join(', ')}: a list two surfaces count is a served fact (pkg/facts)`).toBeLessThanOrEqual(1);
-    // a held figure is drawn only where its list is held: no other component labels a figure with its key
-    for (const f of drawnIn(k)) expect(where, `${f} draws the held ${k} but does not hold its list`).toContain(f);
-  });
-  it.each(KEYS.filter((k) => def(k).served))('%s (served): read with fact(key, scope), never counted from rows, and the server answers it', (k) => {
-    for (const [f, s] of Object.entries(SRC2)) expect(s.includes(`heldFigure('${k}'`), `${f} counts the served fact ${k} itself`).toBe(false);
+  it('no file counts a list it holds through a held figure, a client sum or a row-count fallback', () => {
+    for (const [f, s] of Object.entries(SRC2)) expect(/\b(?:heldFigure|heldSaid|figSum|moreFig)\(|\blistOf\(r|\?\? r\?\.length/.test(s), f).toBe(false);
   });
   // every key pkg/facts answers (data/testdata/facts-keys.json, written by examples/demo TestFactsGolden from facts.Keys):
   // every served key the client registers is one of them, so no served key lacks its Go function

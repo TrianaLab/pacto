@@ -1,6 +1,5 @@
 <script lang="ts">
   import Empty from '../../kit/Empty.svelte';
-  import { heldFigure } from '../../data/facts.registry.ts';
   import { figAttrs } from '../../data/figures.ts';
 import { costSourceRead } from '../../data/facts.ts';
   import { COST_BY, costBy, costMonthSaid, type Cost, keyName } from '../../data/ax/reads.ts';
@@ -58,7 +57,7 @@ import { costSourceRead } from '../../data/facts.ts';
   {#if costMonthSaid(route.query.get('window'))}<p class="more" data-cost-month>{costMonthSaid(route.query.get('window'))}</p>{/if}
   {#each G as g, gi (g.cur)}
     <div class="grid g2 cost-cur" data-cur={g.cur}>
-      <Fig question="Who spends what in {g.cur}, by {by}?" answer="The {heldFigure('cost.top', g.top).total} largest, last {win}, from OpenCost on {g.src} · as of {asOf}.">
+      <Fig question="Who spends what in {g.cur}, by {by}?" answer="The largest, last {win}, from OpenCost on {g.src} · as of {asOf}.">
         {#if !gi}<div class="bar cost-by"><span class="seg" role="group" aria-label="Group cost by">{#each COST_BY as [k] (k)}<a class="segb" href={withQ(pathOf(), { by: k })} aria-current={by === k ? 'true' : undefined}>{k[0].toUpperCase() + k.slice(1)}</a>{/each}</span></div>{/if}
         <ol class="bars hb cost-bars">{#each g.top as r (r.key)}<li><span class="t1"><bdi>{label(r.key, r.unknown)}</bdi></span><span class="hb-b"><span style="inline-size:{Math.max(2, (r.x / g.mx) * 100)}%"></span></span><span class="r">{money(r.x, g.cur)} <span class="visually-hidden">from OpenCost on {g.src} · as of {asOf}</span></span></li>{/each}</ol>
       </Fig>

@@ -145,7 +145,8 @@ describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
     expect(document.querySelector('[role=dialog]')!.textContent).toContain('Pacto is checking what uses it.');
     answer({ kind: 'service', intentDigest: 'sha256:i', declarations: 'x', refusals: [] });
     await settle();
-    expect(h().textContent).toBe('Consumers 0');
+    // item 2: no count of what uses it is drawn; the list (or its absence) says it
+    expect(h().textContent!.trim()).toBe('Consumers');
   });
 
   it('cold test 5 C13, r4 M14 and cold test 11 C21: Check, Confirm, Sign and Done, the destructive buttons styled so, and Remove service ends on Done', async () => {

@@ -58,16 +58,18 @@ describe('kit Metrics', () => {
     const figs = [...d.querySelectorAll('.met-strip a')];
     // round 3 W09: a Stage answers how often it deploys and how long a change takes, by the Metrics page's definitions
     expect(figs.map((a) => a.textContent)).toEqual(['26 promotions (deploy frequency) · about 2 a week', '3.7 h typical lead time', '4 waited on a person', 'Unknown change failures']);
-    expect(spy.mock.calls.map(([q]) => [q.keys, q.service, q.env, q.window])).toEqual([['metric.promotions', 'pay', 'prod', '90d'], ['metric.leadTime', 'pay', 'prod', '90d'], ['metric.held', 'pay', 'prod', '90d'], ['metric.changeFailures', 'pay', 'prod', '90d']]);
+    // one batched read of the facts client (fact.svelte.ts) for one scope, as every other figure reads
+    expect(spy.mock.calls.map(([q]) => [q.keys, q.service, q.env, q.window])).toEqual([['metric.promotions,metric.leadTime,metric.held,metric.changeFailures', 'pay', 'prod', '90d']]);
     const q = new URLSearchParams(figs[2].getAttribute('href')!.split('?')[1]);
     expect(Object.fromEntries(q)).toEqual({ metric: 'held', window: '90', show: 'all', svc: 'pay', env: 'prod', from: '#/stages/pay/prod', fl: 'pay in prod' });
   });
 
   it('counts a group\'s figures as the served metric over its team, drills into its own services, and draws nothing for a group with none (flow audit C11)', async () => {
     location.hash = '#/teams/payments';
-    const spy = vi.spyOn(api, 'facts').mockResolvedValue({ facts: [{ key: 'metric.promotions', total: 2, known: true, rows: [], unit: 'promotion', scope: {}, asOf: '' }] } as never);
+    const spy = vi.spyOn(api, 'facts').mockImplementation(async (q) => ({ facts: String(q.keys).split(',').map((key) => ({ key, total: 2, known: true, rows: [], unit: 'promotion', scope: {}, asOf: '' })) }) as never);
     const recs = vi.spyOn(api, 'statsRecords');
     const d = put(Metrics as never, { team: 'team:payments', services: ['orders', 'ledger'], label: 'payments' });
+    await settle();
     await settle();
     expect(spy.mock.calls.length > 0 && spy.mock.calls.every(([q]) => q.team === 'team:payments' && !q.service)).toBe(true);
     expect(recs, 'never a second server path for the figure').not.toHaveBeenCalled();

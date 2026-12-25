@@ -35,7 +35,7 @@ func TestBackupsJoinTheDataBoxesRuns(t *testing.T) {
 	var asked []string
 	run := stats.Entry{Record: runrecord.Record{Version: runrecord.Version, ID: "backup-run/ns/b1", Kind: runrecord.KindOperation, Type: "backup", Service: svc,
 		Environment: "dev", Outcome: "Succeeded", RecordedAt: now.Add(-time.Hour), FinishedAt: now.Add(-time.Hour).Format(time.RFC3339), Stage: &runrecord.StageRef{Namespace: "ns", Name: "dev"}}}
-	live := &Live{Backups: func(services []string, _ []stats.Entry) ([]stats.Entry, error) {
+	live := &Live{Backups: func(services []string, _ string, _ []stats.Entry) ([]stats.Entry, error) {
 		asked = services
 		return []stats.Entry{run}, nil
 	}}
@@ -48,11 +48,11 @@ func TestBackupsJoinTheDataBoxesRuns(t *testing.T) {
 		t.Errorf("with no backup reader the records alone count: %+v %v", f, err)
 	}
 	boom := errors.New("backups unreadable")
-	live.Backups = func([]string, []stats.Entry) ([]stats.Entry, error) { return nil, boom }
+	live.Backups = func([]string, string, []stats.Entry) ([]stats.Entry, error) { return nil, boom }
 	if _, err := Compute(in, "metric.backups", Scope{}); !errors.Is(err, boom) {
 		t.Errorf("a failed backups read: %v", err)
 	}
-	live.Backups = func([]string, []stats.Entry) ([]stats.Entry, error) { return nil, nil }
+	live.Backups = func([]string, string, []stats.Entry) ([]stats.Entry, error) { return nil, nil }
 	ek := entityKeys
 	defer func() { entityKeys = ek }()
 	entityKeys = func(*fleet.Query, fleet.EntityFilter) ([]string, error) { return nil, boom }

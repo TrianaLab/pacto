@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -357,7 +360,14 @@ var fixtureServices = []string{"carrier-gateway", "pay-agent", "checkout", "orde
 // differs from what the handlers answer now, so the frontend never renders a
 // stale or invented answer.
 func TestStepsUIFixture(t *testing.T) {
-	d, h := demoServer(t)
+	// the facts route answers over a fleet: the Stage evaluation reads only the delivery the demo wires, so an empty one serves
+	empty, err := fleet.Build(context.Background(), fleet.BuildOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, h := demoServerWith(t, func(o *dashboard.Options) {
+		o.Fleet = func(context.Context) (*fleet.Query, error) { return fleet.NewQuery(empty), nil }
+	})
 	if err := d.SetPersona("alice", true); err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +383,12 @@ func TestStepsUIFixture(t *testing.T) {
 		"board": get("/api/delivery/environments"), "held": get("/api/delivery/steps?held=true"), "blocked": get("/api/delivery/steps?blocked=true")}
 	services, ops, byOp := map[string]any{}, map[string]any{}, map[string]any{}
 	for _, svc := range fixtureServices {
-		services[svc] = map[string]any{"steps": get("/api/delivery/steps?service=" + svc), "environments": get("/api/delivery/environments?service=" + svc)}
+		// the Stage page's served evaluation of each environment (pkg/facts stage.evaluation and stage.targets)
+		stage := map[string]any{}
+		for _, s := range steps(t, h, "service="+svc) {
+			stage[s.Environment] = get("/api/facts?keys=stage.evaluation,stage.targets&object=" + url.QueryEscape(svc+"/"+s.Environment))
+		}
+		services[svc] = map[string]any{"steps": get("/api/delivery/steps?service=" + svc), "environments": get("/api/delivery/environments?service=" + svc), "stage": stage}
 		for _, s := range steps(t, h, "service="+svc) {
 			if s.Operation != "" && !s.Recorded {
 				k := s.Namespace + "/" + s.Operation

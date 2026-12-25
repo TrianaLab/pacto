@@ -1,6 +1,6 @@
 <script lang="ts">
   import Calm from '../../kit/Calm.svelte';
-  import { fact, factSaid, factMore, heldFigure } from '../../data/facts.registry.ts';
+  import { fact, factSaid, factMore } from '../../data/facts.registry.ts';
   import { homeScope } from '../../data/shell/home.ts';
   import { figAttrs } from '../../data/figures.ts';
   // secLens() (#600 M15l): what the Security lens lists under its mode bar, the one block it adds to Home. Every open
@@ -16,11 +16,11 @@
   const days = (d: string) => Math.ceil((Date.parse(d) - (Date.parse(asOf) || Date.now())) / 864e5);
   const A = $derived(V.advisories ?? []);
   // the served facts of the address's scope (pkg/facts): the headings and the Show more read them, never the lists' lengths
-  const FA = $derived(fact('security.advisories', homeScope(), 0));
-  const FE = $derived(fact('security.exceptions', homeScope(), 0));
+  const FA = $derived(fact('security.advisories', homeScope()));
+  const FE = $derived(fact('security.exceptions', homeScope()));
   const E = $derived((V.exceptions ?? []).filter((e) => !exc || (exc === 'soon' ? days(e.expires) <= SOON : e.service === exc)));
   // the exceptions that expire within 7 days: the served fact (pkg/facts security.expiringSoon), never a count of the list read here
-  const FS = $derived(fact('security.expiringSoon', homeScope(), 0));
+  const FS = $derived(fact('security.expiringSoon', homeScope()));
   const nSoon = $derived(FS?.known ? FS.total : 0);
   const vHref = (id: string, o: Record<string, string> = {}) => withQ('#/vulnerabilities/' + encodeURIComponent(id), o);
   const fHref = (v: string) => withQ(base, { exc: v });

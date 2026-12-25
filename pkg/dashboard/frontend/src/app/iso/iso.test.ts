@@ -134,12 +134,14 @@ describe('the scenes on real data', () => {
     expect(sc.note).toMatch(/^Each box is a service, team, offering or environment: 4 boxes in \d+ groups?\./);
   });
   it('draws the offerings it consumes and who provides them', () => {
-    const sc = neighbourhood(svc({ claims: [{ offering: 'postgresql', provider: 'pg-operator', phase: 'unknown', required: true, compatibility: '' }] }));
+    const sc = neighbourhood(svc({ claims: [{ offering: 'postgresql', provider: 'pg-operator', phase: 'unknown', tone: 'unknown', word: "Can't tell", required: true, compatibility: '' }] }));
     expect(sc.nodes.find((n) => n.name === 'postgresql')).toMatchObject({ kind: 'offering-database', state: 'unknown' });
     expect(sc.nodes.find((n) => n.name === 'pg-operator')!.kind).toBe('producer');
   });
   const dlv: ServiceModel['dlv'] = { ladder: { id: 'l', name: 'default', path: ['dev', 'staging', 'prod'], gates: { 'staging>prod': [{ type: 'approval', label: 'approval', state: 'holding', rule: '', stages: 1 }], 'dev>staging': [{ type: 'readiness', label: 'readiness', state: 'clear', rule: '', stages: 1 }] } },
-    rows: [{ env: 'prod', cluster: 'eu', ver: '1.1.0' }, { env: 'dev', cluster: 'this cluster', ver: '' }, { env: 'staging', cluster: 'eu', state: 'waiting', holding: true, ver: '1.2.0' }], from: 'stages', why: '',
+    rows: [{ env: 'prod', cluster: 'eu', ver: '1.1.0' }, { env: 'dev', cluster: 'this cluster', ver: '' }, { env: 'staging', cluster: 'eu', state: 'waiting', holding: true, tone: 'attention', ver: '1.2.0' }], from: 'stages', why: '',
+    // each environment's tone as the server draws it (counts.byEnvironment tone)
+    tones: { dev: 'ok', staging: 'attention', prod: 'ok' },
     // each step's gates as the server evaluates them (GET /api/delivery/steps): the drawing reads these, never the ladder's
     steps: [{ environment: 'staging', gates: [{ type: 'readiness', rule: '', in: true, result: 'pass', platform: true }], counts: { total: 1, platform: 1, in: 1, inPlatform: 1 } }, { environment: 'prod', gates: [{ type: 'person', rule: '', in: true, result: 'waiting', platform: true }], counts: { total: 1, platform: 1, in: 1, inPlatform: 1 } }] as never };
   it('orders the rungs by the ladder, gates each step from the read and stands now where the version runs', () => {

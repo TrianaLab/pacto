@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { FIGURES, figDef, sumOf, type FigId } from './figures.ts';
+import { FIGURES, figDef, type FigId } from './figures.ts';
 import { attentionOf, sumSaid, type AttInput } from './attention.svelte.ts';
 
 const ids = Object.keys(FIGURES) as FigId[];
@@ -17,9 +17,6 @@ describe('the figure registry (W12 RC12)', () => {
     expect(['person', 'view', 'fleet', 'object']).toContain(d.scope);
     expect(d.read, `${id} names its one server read`).toMatch(/^[a-z][a-z/-]+(\?[a-z]+=[a-z]+)?$/);
     for (const p of (d.parts ?? []) as FigId[]) { expect(FIGURES[p], `${id} part ${p}`).toBeTruthy(); expect(figDef(p).scope, `${id} part ${p} scope`).toBe(d.scope); }
-  });
-  it('a sum is unknown while a part is', () => {
-    expect(sumOf('todo.view', { 'todo.decide': 1, 'todo.fix': null, 'todo.review': 0 })).toBeNull();
   });
 
   // the To do's sum == parts is the server's now (pkg/facts todoAll: todo.view is Decide + Fix + Review), held over the demo

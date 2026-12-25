@@ -6026,6 +6026,11 @@ export interface components {
              * @enum {string}
              */
             tier?: "dev" | "test" | "prod";
+            /**
+             * @description How the environment is drawn: attention when any of its Stages holds what comes next (paused, failed, frozen, on auto-hold or waiting), else ok
+             * @enum {string}
+             */
+            tone: "ok" | "attention";
             /** @description Different services order this environment both before and after another, with no Stage cycle: no one order fits them all, so it is placed by name */
             unordered?: boolean;
             /**
@@ -6128,6 +6133,11 @@ export interface components {
              * @enum {string}
              */
             takes: "own" | "nonbreaking" | "person" | "gitops";
+            /**
+             * @description How the Stage is drawn (StateTone): unknown when its state is unknown, attention when its state holds what comes next, else ok
+             * @enum {string}
+             */
+            tone: "ok" | "attention" | "unknown";
             /** @description The newest change without a plan: a live edit of the Stage's workload no operation or promotion made (status.unplannedChange). A finding: it blocks nothing, and its record is in the Audit log */
             unplannedChange?: components["schemas"]["Delivery.UnplannedChange"];
             /** @description Where the Stage's candidates come from, as its spec declares; on board rows and status rows */
@@ -6285,6 +6295,7 @@ export interface components {
         };
         "Facts.Scope": {
             cluster?: string;
+            configuration?: string;
             domain?: string;
             env?: string;
             object?: string;
@@ -19178,6 +19189,8 @@ export interface operations {
                 object?: string;
                 /** @description A service's name: its slice of a To do (todo.*) */
                 service?: string;
+                /** @description With service: one data box of it, a metric over that box's own runs */
+                configuration?: string;
                 /** @description A metric's window (default 30d); month is the calendar month to date, from its first day in UTC */
                 window?: "7d" | "30d" | "90d" | "month";
                 /** @description Rows each fact lists, -1 for every row; total always counts them all */

@@ -22,6 +22,7 @@ type factsInput struct {
 	Cluster string `query:"cluster" doc:"A cluster's name: the figures over the services observed running on it"`
 	Object  string `query:"object" doc:"The entity an object fact is about: a team's owner key, a domain, a cluster"`
 	Service string `query:"service" doc:"A service's name: its slice of a To do (todo.*)"`
+	Config  string `query:"configuration" maxLength:"253" doc:"With service: one data box of it, a metric over that box's own runs"`
 	Window  string `query:"window" enum:"7d,30d,90d,month" doc:"A metric's window (default 30d); month is the calendar month to date, from its first day in UTC"`
 	Rows    int    `query:"rows" minimum:"-1" default:"100" doc:"Rows each fact lists, -1 for every row; total always counts them all"`
 }
@@ -45,7 +46,7 @@ func (s *Server) getFacts(ctx context.Context, in *factsInput) (*bodyOf[facts.An
 	if err != nil {
 		return nil, err
 	}
-	sc := facts.Scope{Team: in.Team, Domain: in.Domain, Env: in.Env, Cluster: in.Cluster, Object: in.Object, Window: in.Window, Service: in.Service}
+	sc := facts.Scope{Team: in.Team, Domain: in.Domain, Env: in.Env, Cluster: in.Cluster, Object: in.Object, Window: in.Window, Service: in.Service, Configuration: in.Config}
 	keys := slices.DeleteFunc(strings.Split(in.Keys, ","), func(k string) bool { return k == "" })
 	if len(keys) == 0 {
 		keys = facts.Summary

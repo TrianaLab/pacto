@@ -37,11 +37,11 @@
   let svcs = $state<Awaited<ReturnType<typeof serviceNames>> | undefined>(undefined);
   $effect(() => void serviceNames().then((x) => (svcs = x)));
   // what Pacto found running that nobody declared: the served fact (pkg/facts offerings.found)
-  const FF = $derived(fact('offerings.found', {}, 0));
+  const FF = $derived(fact('offerings.found', {}));
   const found = $derived(FF?.known ? FF.total : null);
-  const FD = $derived(fact('offerings.declared', {}, 0));
+  const FD = $derived(fact('offerings.declared', {}));
   // the platform map's environments, ladders and gates: the served facts (pkg/facts), as Build > Advanced and the ladder list read them
-  const FE = $derived(fact('platform.environments', {}, 0)), FL = $derived(fact('ladders', {}, 0)), FG = $derived(fact('platform.gates', {}, 0));
+  const FE = $derived(fact('platform.environments', {})), FL = $derived(fact('ladders', {})), FG = $derived(fact('platform.gates', {}));
   const fig = $derived(FE && FL && FG && FE.known ? { envs: FE, ladders: FL, gates: FG } : null);
   const steps = $derived<[string, boolean | null, string][]>([
     ['Environments', fig ? fig.envs.total > 0 : null, '#/build/path?focus=new:env'],

@@ -105,6 +105,32 @@ const KEEPS_NO_DRAFT: Record<string, string> = {
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? (n === 'generated' ? [] : files(p)) : /\.(ts|svelte)$/.test(n) && !/\.(test|spec|typetest)\.ts$/.test(n) ? [p] : []; });
 }
+// convergence round 1, item 11 (RC46): a draft is stored under its object, its source and its base revision, so a draft of
+// the same object from another source is a second draft beside the first: the start lists both, neither replaces the other
+describe('a draft is keyed by object, source and base (item 11)', () => {
+  it('a save from another source keeps the stored draft and adds a second; shadowed and onObject list both', () => {
+    const t = { kind: 'offering', name: 'pg' };
+    drafts.save('wizard', 'offer', { name: 'pg', items: ['a'] }, { base: { rev: '' }, source: 'run:postgresql', target: t });
+    drafts.save('wizard', 'offer', { name: 'pg', items: ['b'] }, { base: { rev: '' }, source: 'iface:sql', target: t });
+    expect(drafts.read('wizard', 'offer', 'run:postgresql')?.value).toEqual({ name: 'pg', items: ['a'] });
+    expect(drafts.read('wizard', 'offer', 'iface:sql')?.value).toEqual({ name: 'pg', items: ['b'] });
+    expect(drafts.shadowed('wizard', t).map((r) => r.source).sort()).toEqual(['iface:sql', 'run:postgresql']);
+    expect(drafts.onObject(t)).toHaveLength(2);
+    drafts.clear('wizard', 'offer', 'iface:sql');
+    expect(drafts.onObject(t).map((r) => r.source)).toEqual(['run:postgresql']);
+  });
+  it('a rebase moves the draft to its new base, leaving no copy under the old one', () => {
+    drafts.save('platform-map', 'platform', { items: ['a', 'x'] }, { base: { rev: 'r1', value: { items: ['a'] } }, source: 'map' });
+    drafts.open<V>('platform-map', 'platform', { rev: 'r2', value: { items: ['a', 'b'] } }, (_f, d, to) => ({ items: [...new Set([...to.items, ...d.items])] }));
+    expect(drafts.all().filter((r) => r.kind === 'platform-map').map((r) => r.rev)).toEqual(['r2']);
+  });
+  it('a draft stored under kind:name alone is moved in once', () => {
+    localStorage.setItem('pacto.draft:canvas:orders', JSON.stringify({ kind: 'canvas', name: 'orders', target: { kind: 'service', name: 'orders' }, rev: 'r1', base: null, value: { nodes: [] }, asked: null, at: 1, source: 'canvas' }));
+    expect(drafts.read('canvas', 'orders')?.rev).toBe('r1');
+    expect(localStorage.getItem('pacto.draft:canvas:orders')).toBeNull();
+  });
+});
+
 describe('drafts live only in the draft store (M4 architecture)', () => {
   it('no file but the listed ones touches localStorage or sessionStorage', () => {
     const src = join(__dirname, '..', '..');

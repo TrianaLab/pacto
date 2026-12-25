@@ -5,7 +5,7 @@
   import { agentProposes, agentReadsOnly } from '../../data/flows/states.ts';
   import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { failing, idKey, idSaid } from '../../data/flows/states.ts';
-  import { listOf, fact, factSaid } from '../../data/facts.registry.ts';
+  import { fact, factSaid } from '../../data/facts.registry.ts';
   import * as drafts from '../../data/draftStore.ts';
   import Act from '../../kit/Act.svelte';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
@@ -117,7 +117,7 @@
   const what = $derived(`Agents with ${nm} ${agentReadsOnly(d) ? 'read services, impact and status.' : 'draft and propose changes; a person approves each one. Publishing needs a second person to approve.'}`);
   // the one planned change in sentences (R5-03, RC64): every value the steps collected, each once
   const sentences = $derived(([
-    { text: same ? `Add ${added.join(', ') || 'no new identity'} to the agent access ${nm}, which already names ${factSaid(fact('agent.identities', { object: same.name }, 0), 'identities')}` : d.edit ? `Change the agent access ${nm}` : `Create the agent access ${nm}` },
+    { text: same ? `Add ${added.join(', ') || 'no new identity'} to the agent access ${nm}, which already names ${factSaid(fact('agent.identities', { object: same.name }), 'identities')}` : d.edit ? `Change the agent access ${nm}` : `Create the agent access ${nm}` },
     { text: `Level: ${AGENT_LEVELS[d.mode as AgentLevel]?.[0] ?? d.mode} (${AGENT_LEVELS[d.mode as AgentLevel]?.[1] ?? ''})` },
     { text: `Environments: ${envSaid}` },
     { text: `Identities: ${ids.map(idSaid).join(', ') || 'none yet'}` },
@@ -127,7 +127,7 @@
   // R5-12 (RC05): the rail's checks are the same validation result Continue reads, never a count that passes while
   // Continue is off
   const checks = $derived<[string, boolean][]>([['A name a grant can carry', !errs.some((e) => e.f === 'name')], ['At least one agent identity', !errs.some((e) => e.f === 'ids')], ['Widening needs a second person', true]]);
-  const bad = $derived(failing(checks).total);
+  const bad = $derived(failing(checks).length > 0);
   const draftYaml = $derived(changes.map((c) => `# ${c.kind} ${c.name}\n${toYaml({ kind: c.kind, name: c.name, values: c.values })}`).join('\n---\n'));
   const railSpec = $derived(promptOf({ kind: `${kw} (draft)`, name: d.name || '(unnamed)', goal: `Create the ${kw} ${d.name || '(unnamed)'} in Pacto exactly as drafted below`,
     ev: [`Context: step ${step} of 4 (${CF_STEPS[step - 1] ?? 'Done'})`, `Draft:\n${draftYaml.split('\n').map((l) => '  ' + l).join('\n')}`], cmd: `pacto block plan ${kind}/${d.name || '<name>'}`, mcp: 'pacto_block_plan, then pacto_block_publish',
@@ -135,7 +135,7 @@
   $effect(() => {
     rail = {
       code: { title: `${kw} ${nm}`, ref: '', cmd: `pacto block plan ${kind}/${d.name || '<name>'}`, mcp: 'pacto_block_plan', files: [{ name: `${nm}.yaml`, kind: decls ? 'declarations the plan publishes' : 'the change the plan sends', text: decls || draftYaml }] },
-      sum: `${nm} · ${bad ? `${bad} to do` : `✓ ${plural(listOf(checks).total, 'check')}`}`,
+      sum: `${nm} · ${bad ? 'to do' : '✓ every check passes'}`,
       sees: `Agents can ${agentReadsOnly(d) ? 'read services, impact and status' : 'draft and propose changes; people approve each one'}.`,
       createsHead: 'Pacto creates',
       creates: [same ? `Adds to the agent access ${nm}` : `Agent access ${nm}`, `Acts in ${envSaid}`, `${AGENT_LEVELS[d.mode as AgentLevel]?.[0] ?? d.mode}: ${AGENT_LEVELS[d.mode as AgentLevel]?.[1] ?? AGENT_LEVELS.read[1]}`],
@@ -172,7 +172,7 @@
     <h2 id="cf-h" tabindex="-1">Who may connect</h2><label class="fld"><span>Agent identities</span><input data-cff="ids" bind:value={d.ids} oninput={() => (touched.ids = true)} placeholder="system:serviceaccount:agents:reviewer" autocomplete="off" spellcheck="false" aria-describedby="cf-e-ids"><small>The name an agent signs in as, exactly as your sign-in provider (the OIDC issuer Pacto trusts) writes it in the token's subject: a Kubernetes service account reads system:serviceaccount:&lt;namespace&gt;:&lt;name&gt;. Separate several with commas. An agent acting for a person still gets only these tools. <a href={docsAt('mcp-integration.md', 'pick-what-the-agent-may-do')} target="_blank" rel="noopener" data-cf-agent-docs>How agent access works</a></small></label>{@render ferr('ids')}
     <!-- R4-34 (RC58): an identity another agent access already names is flagged here, before Review -->
     {#each granted as g (g.id + g.grant)}<p class="callout warn" role="status" data-cf-granted={g.id}>{g.id} already has the agent access {g.grant}{g.tools ? ` (${g.tools})` : ''}. <a href="#/settings/agents">See it in Settings › Agents</a>: edit that one instead, or this grant adds to it.</p>{/each}
-    {#if same}<p class="callout info" role="status" data-cf-adds={same.name} {...figAttrs('agent.identities', same.name)}>The agent access {same.name} exists already: publishing adds these identities to it, and keeps the {factSaid(fact('agent.identities', { object: same.name }, 0), 'identities')} it names.</p>{/if}
+    {#if same}<p class="callout info" role="status" data-cf-adds={same.name} {...figAttrs('agent.identities', same.name)}>The agent access {same.name} exists already: publishing adds these identities to it, and keeps the {factSaid(fact('agent.identities', { object: same.name }), 'identities')} it names.</p>{/if}
 {:else}
   <h2 id="cf-h" tabindex="-1">Review and publish</h2>
   {@render review()}

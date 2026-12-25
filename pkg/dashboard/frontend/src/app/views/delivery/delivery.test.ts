@@ -47,6 +47,12 @@ const ENV = {
   temporary: [{ name: 'pr-12-preview', service: 'payments-service', expires: '2026-12-01T09:00:00Z', expired: false }, { name: 'pr-9-preview', service: 'payments-service', expires: '2026-11-29T09:00:00Z', expired: true }],
   pacto: { namespace: 'pacto-system', stages: [{ environment: 'prod', service: 'pacto-dashboard', version: '5.0.0', verified: true }] },
 } as unknown as DeliveryEnvironments;
+// the Stage evaluation the server serves for payments-service in prod over ENV's rows (pkg/facts stage.evaluation and
+// stage.targets, TestStageEvaluation): eu-prod verified, staging-west unread, so the environment reads unknown, set by it
+const PAY_PROD = {
+  ev: { known: true, rows: ['found=true&tone=unknown&bad=pay%2Fpay-prod-w&frozen=false&running=&held=0'] },
+  tg: { known: true, rows: ['ns=pay&stage=pay-prod&cluster=eu-prod&tone=ok&why=', 'ns=pay&stage=pay-prod-w&cluster=staging-west&tone=unknown&why=unknown%3A+never+counted+as+current'] },
+};
 const INBOX = { held: [
   { namespace: 'pay', name: 'payments-promote-2', service: 'payments-service', stage: 'pay-prod', to: 'sha256:a', toVersion: '1.5.0', question: 'approve the promotion', reason: 'readiness 82, minimum 70', consumers: ['orders-service'], readOnly: false },
   { namespace: 'other', name: 'not-mine', service: 'billing', stage: 's', readOnly: true },
@@ -546,14 +552,14 @@ describe('a decision and a Stage', () => {
 
   it('reads a Stage: its targets at their own state, where it comes from, its promotions, and Pacto seeing none as unknown', () => {
     const H = { versions: { 'sha256:a': '1.5.0' }, histories: [{ entries: [{ type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:a', outcome: 'Succeeded', verification: 'Verified', actor: 'ana', actorClass: 'human', finished: '2026-11-30T09:00:00Z' }] }] } as unknown as DeliveryHistory;
-    const S = stageOf('payments-service', 'prod', ENV, H);
+    const S = stageOf('payments-service', 'prod', ENV, H, PAY_PROD);
     expect(S.targets.map((t) => [t.label, t.tone])).toEqual([['eu-prod · pay-prod', 'ok'], ['staging-west · pay-prod-w', 'unknown']]);
     expect(S.tone).toBe('unknown');
     expect(S.hist).toEqual([{ ver: '1.5.0', rollback: false, outcome: 'verified', by: 'ana', date: '2026-11-30', rec: '' }]);
     expect(stageOf('ghost', 'prod', ENV, null)).toMatchObject({ found: false, tone: 'unknown', headline: 'Pacto sees no Stage of ghost in prod: unknown, not absent.' });
-    expect(stageOf('payments-service', 'prod', ENV, H, { progress: { summary: 'Waits for a person.' } as never }).progress).toBe('Waits for a person.');
+    expect(stageOf('payments-service', 'prod', ENV, H, { ...PAY_PROD, progress: { summary: 'Waits for a person.' } as never }).progress).toBe('Waits for a person.');
     // Raise and Lower autonomy (M13c2): one level either way, none past an end or from a level the read does not state
-    const lv = (level?: string) => stageOf('s', 'prod', { ...ENV, environments: [{ service: 's', environment: 'prod', namespace: 'n', stage: 'st', level }] } as never, null).targets[0];
+    const lv = (level?: string) => stageOf('s', 'prod', { ...ENV, environments: [{ service: 's', environment: 'prod', namespace: 'n', stage: 'st', level }] } as never, null, { ev: { known: true, rows: ['found=true&tone=unknown'] }, tg: { known: true, rows: [`ns=n&stage=st&tone=unknown&level=${level ?? ''}`] } }).targets[0];
     expect(lv('advise')).toMatchObject({ level: 'advise', up: 'raise:n/st:auto-nonbreaking', down: 'raise:n/st:observe' });
     expect(lv('autonomous')).toMatchObject({ up: '', down: 'raise:n/st:auto-nonbreaking' });
     expect(lv('observe').down).toBe('');
@@ -789,7 +795,7 @@ describe('Delivery pages', () => {
   });
 
   it('draws the Stage page', async () => {
-    app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, null), steps: [STEP], route: route('/stages/payments-service/prod') } });
+    app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, null, PAY_PROD), steps: [STEP], route: route('/stages/payments-service/prod') } });
     await settle();
     expect(document.querySelector('h1')!.textContent).toBe('payments-service in prod');
     expect(document.querySelector('.purpose')!.textContent).toBe('A Stage is one service in one environment.');
@@ -811,14 +817,14 @@ describe('Delivery pages', () => {
     const d = { key: 'pay/payments-promote-2', svc: 'payments-service', ver: '1.5.0', env: 'prod', type: 'delivery.pacto.trianalab.io/promote', title: 'payments-service 1.5.0', why: 'Waiting for a person.', href: '#/delivery/decisions/pay/payments-promote-2', acts: [['approve:pay/payments-promote-2', 'Approve']] };
     att.input = { agent: false, label: 'x', findings: [], waits: [], decisions: [d], drafts: [], ciGap: null, mine: new Set<string>() } as never;
     try {
-      app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, null), steps: [STEP], route: route('/stages/payments-service/prod') } });
+      app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, null, PAY_PROD), steps: [STEP], route: route('/stages/payments-service/prod') } });
       await settle();
       expect(document.querySelector('[data-next]')!.textContent).toMatch(/person/);
       expect(document.querySelector('[data-st-waits]')!.textContent).toBe('1.5.0 waits here for a person: Waiting for a person.');
       expect(document.querySelector('[data-st-decide]')).not.toBeNull();
       unmount(app);
       const paused = { ...(STEP as object), condition: 'paused', state: 'paused', approve: false, refusal: 'StagePaused', hold: { kind: 'paused', why: 'the watch keeps failing' }, next: 'Nothing moves into prod while the Stage is paused: the watch keeps failing.' } as never;
-      app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, null), steps: [paused], route: route('/stages/payments-service/prod') } });
+      app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, null, PAY_PROD), steps: [paused], route: route('/stages/payments-service/prod') } });
       await settle();
       expect(document.querySelector('[data-st-decide]'), 'a paused step offers no Approve').toBeNull();
       expect(document.querySelector('[data-st-hold="paused"]')!.textContent).toContain('Nothing moves into prod while the Stage is paused');
@@ -827,7 +833,8 @@ describe('Delivery pages', () => {
 
   it('offers Who approves as three choices, the current one pressed, and Freeze and Unfreeze never both', async () => {
     const env = { ...ENV, environments: ENV.environments!.map((r) => (r.service === 'payments-service' && r.environment === 'prod' ? { ...r, level: 'auto-nonbreaking', frozen: true, state: 'frozen' } : r)) };
-    const S = stageOf('payments-service', 'prod', env as never, null);
+    // the served evaluation of those rows: both prod Stages frozen at auto-nonbreaking
+    const S = stageOf('payments-service', 'prod', env as never, null, { ev: { known: true, rows: ['found=true&tone=warn&bad=pay%2Fpay-prod&frozen=true&running=&held=0'] }, tg: { known: true, rows: ['ns=pay&stage=pay-prod&cluster=eu-prod&tone=warn&why=frozen&state=frozen&level=auto-nonbreaking', 'ns=pay&stage=pay-prod-w&cluster=staging-west&tone=warn&why=frozen&state=frozen&level=auto-nonbreaking'] } });
     forget(); vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(env as never);
     const pr = env.environments!.find((r) => r.service === 'payments-service' && r.environment === 'prod')!;
     vi.spyOn(api, 'deliverySteps').mockResolvedValue({ steps: [{ ...pr, frozen: true, paused: false }] } as never);
@@ -849,7 +856,7 @@ describe('Delivery pages', () => {
       { type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:a', outcome: 'Failed', verification: 'Unverified', actor: 'pay-agent', actorClass: 'agent', finished: '2026-11-28T09:00:00Z' },
       { type: 'delivery.pacto.trianalab.io/rollback', to: 'sha256:b', outcome: 'Succeeded', verification: 'Verified', actor: 'pacto-promoter', actorClass: 'controller', finished: '2026-11-29T09:05:00Z' },
     ] }] } as unknown as DeliveryHistory;
-    app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, H), route: route('/stages/payments-service/prod') } });
+    app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, H, PAY_PROD), route: route('/stages/payments-service/prod') } });
     await settle();
     expect([...document.querySelectorAll('#st-hist .plist li')].map((li) => [...li.children].slice(0, 3).map((c) => c.textContent))).toEqual([
       ['rolled back to 2.3.0', '✓verified', 'automatic'], ['2.4.0', '✕failed', 'by pay-agent'],

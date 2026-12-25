@@ -23,7 +23,7 @@ import { sourceTone, liveChannel, clusterPending } from '../../data/facts.ts';
   import { clusterState } from '../../../lib/clusters.ts';
   let { m }: { m: ClusterModel } = $props();
   // the services observed running here: the served fact cluster.services (pkg/facts), its heading and Show more alike
-  const F = $derived(fact('cluster.services', { object: m.name }, 0));
+  const F = $derived(fact('cluster.services', { object: m.name }));
   const runs = $derived(`${factSaid(F)} ${F?.total === 1 ? 'runs' : 'run'} here.`);
   // R4-05 (RC06): the pill and the drawing's node read the one cluster state
   const cs = $derived(clusterState(m));
@@ -32,8 +32,8 @@ import { sourceTone, liveChannel, clusterPending } from '../../data/facts.ts';
   const live = $derived(liveChannel(m.status)), pending = $derived(clusterPending(m));
   // the hosted services' marks: the served facts services.error and services.warning of this cluster (pkg/facts), the rule
   // the map, a team and a domain count by; the mark opens the worst of them
-  const FE = $derived(fact('services.error', { cluster: m.name }, 1));
-  const FW = $derived(fact('services.warning', { cluster: m.name }, 1));
+  const FE = $derived(fact('services.error', { cluster: m.name }));
+  const FW = $derived(fact('services.warning', { cluster: m.name }));
   const err = $derived(FE?.total ?? 0), warn = $derived(FW?.total ?? 0), worst = $derived(FE?.rows?.[0] ?? FW?.rows?.[0]);
   // Re-approve and Remove from the fleet: the one member lifecycle the Data sources zoom shows too (#600 M15l)
   const spec = $derived({

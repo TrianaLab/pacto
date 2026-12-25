@@ -109,7 +109,7 @@ func TestFactsLiveJoinsBackupRuns(t *testing.T) {
 	if l.Backups == nil {
 		t.Fatal("a dashboard that serves delivery reads no backup runs for the facts")
 	}
-	runs, err := l.Backups([]string{"orders"}, nil)
+	runs, err := l.Backups([]string{"orders"}, "", nil)
 	if err != nil || len(runs) != len(s.backupsFor(context.Background(), q, "")([]string{"orders"}, nil)) || len(runs) == 0 {
 		t.Fatalf("live backup runs = %+v %v", runs, err)
 	}

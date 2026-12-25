@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { heldFigure } from '../../data/facts.registry.ts';
   // Change owner (#600 M13c2, M15l): the one dialog that changes who owns a published contract, for every kind that has
   // service.owner (a service, an offering, a golden path, an interface, an adapter; a claimed external system is a service). The next
   // version reassigns its owner (team, dri), adds, changes or removes its contact routes and, where the page passes a
@@ -75,13 +74,13 @@
 {#snippet form()}
   <div class="form">{#if summary !== undefined}<label class="fld"><span>Summary</span><input data-owf="summary" bind:value={s} oninput={changed} placeholder="one line that says what it is for" autocomplete="off"></label>{/if}
     <EntityPick kind="team" blank label="Team" bind:value={t} bind:ok={teamOk} placeholder="unchanged" attrs={{ 'data-owf': 'team' }} oninput={changed} />
-    {#if teams.length}<div class="chips" role="group" aria-label="Teams Pacto reads" data-owf-teams>{#each teams.slice(0, 24) as x (x)}<button type="button" class="chip" aria-current={t.trim() === x ? 'true' : undefined} data-owf-team={x} onclick={() => { t = x; teamOk = true; changed(); }}>{x}</button>{/each}{#if teams.length > 24}<span class="more">and {heldFigure('owner.teamChoices', teams.slice(24)).total} more: type to find one</span>{/if}</div>{/if}
+    {#if teams.length}<div class="chips" role="group" aria-label="Teams Pacto reads" data-owf-teams>{#each teams.slice(0, 24) as x (x)}<button type="button" class="chip" aria-current={t.trim() === x ? 'true' : undefined} data-owf-team={x} onclick={() => { t = x; teamOk = true; changed(); }}>{x}</button>{/each}{#if teams.length > 24}<span class="more">and more: type to find one</span>{/if}</div>{/if}
     <!-- a pick says what it changes in words, so a second pick reads as one too (not only the chip's highlight) -->
     <!-- R4-23: the line is always there, so a pick never moves the fields below it -->
     <p class="more" role="status" data-owf-picked={'service.owner.team' in edit ? '1' : undefined}>{'service.owner.team' in edit ? `New owner: team ${t.trim()}` : owner ? `Owner now: team ${owner}` : 'Owner now: no team yet'}</p>
     {#if lost}<p class="callout warn" role="note" data-owf-lost>{lost}</p>{/if}
     <label class="fld"><span>Directly responsible person (optional)</span><input data-owf="dri" bind:value={dri} oninput={changed} placeholder="unchanged" autocomplete="off" spellcheck="false"></label></div>
-  <h3 class="h4">Contact routes <span class="more" {...figAttrs('owner.contacts', name)}>{listed ? heldFigure('owner.contacts', cs).total : 'Pacto does not list them all here: they stay as the contract declares them'}</span></h3>
+  <h3 class="h4">Contact routes{#if !listed}{' '}<span class="more">Pacto does not list them all here: they stay as the contract declares them</span>{/if}</h3>
   {#if listed}<ul class="rows" aria-label="Contact routes">{#each cs as c, i (i)}<li><select data-owc="type:{i}" aria-label="Contact {i + 1} kind" bind:value={c.type} onchange={changed}>{#each TYPES as x (x)}<option value={x}>{x}</option>{/each}</select><input data-owc="value:{i}" aria-label="Contact {i + 1} value" bind:value={c.value} oninput={changed} autocomplete="off" spellcheck="false"><select data-owc="purpose:{i}" aria-label="Contact {i + 1} purpose" bind:value={c.purpose} onchange={changed}>{#each PURPOSES as x (x)}<option value={x}>{x || 'any purpose'}</option>{/each}</select><button type="button" class="btn sm" data-owrm={i} aria-label="Remove contact {i + 1}" onclick={() => { cs.splice(i, 1); changed(); }}>Remove</button></li>{/each}</ul>
     <button type="button" class="btn sm" data-owadd="1" onclick={() => { cs.push({ type: 'chat', value: '', purpose: '' }); changed(); }}>+ Add a contact route</button>{/if}
 {/snippet}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fact, factSaid, factMore, factN, heldFigure, heldSaid } from '../../data/facts.registry.ts';
+  import { fact, factSaid, factMore, factN } from '../../data/facts.registry.ts';
   import { figAttrs } from '../../data/figures.ts';
   // viewOwner (#600 M16 phase 11): the team page is its members, one contact line, its to do rail (the attention
   // model with this team as the scope, the number Home shows for it) beside the 2D drawing of what it runs; who relies on
@@ -37,13 +37,13 @@
   // R4-08, R11-01 (RC12): the verdict and the drawing's centre count services by their worst open finding, as the map marks
   // them: the served facts services.error and services.warning of this team (pkg/facts), the very numbers Home, the domain
   // page, `pacto fleet facts --team` and pacto_fleet_facts read for it
-  const E = $derived(fact('services.error', { team: tk }, 0));
-  const W = $derived(fact('services.warning', { team: tk }, 0));
-  const S = $derived(fact('team.services', { object: tk }, 0));
+  const E = $derived(fact('services.error', { team: tk }));
+  const W = $derived(fact('services.warning', { team: tk }));
+  const S = $derived(fact('team.services', { object: tk }));
   // the Delivery and Repositories folds: the team's Stages, the changes waiting on them and its repositories, served (pkg/facts)
-  const OS = $derived(fact('owner.stages', { object: tk }, 25));
-  const OW = $derived(fact('todo.decide', { team: tk }, 0));
-  const OR = $derived(fact('todo.repositories', { team: tk }, 100));
+  const OS = $derived(fact('owner.stages', { object: tk }));
+  const OW = $derived(fact('todo.decide', { team: tk }));
+  const OR = $derived(fact('todo.repositories', { team: tk }));
   const stageChips = $derived((OS?.rows ?? []).slice(0, 24).map((r) => { const [svc, env] = r.split(' '); return { svc, env }; }));
   const sev = $derived(E?.known && W?.known ? { err: E.total, warn: W.total } : null);
   // the Problems fold never repeats a problem the to do rail shows
@@ -51,7 +51,7 @@
   // the fold's count is the problems beyond the to do list, of the team's total the server answered (never a page's length)
   // R4-08 (RC12): the count is the rows the fold lists; what the server did not list is said apart, never added in
   const unlisted = $derived(Math.max(0, m.problemsTotal - m.problems.length));
-  const foldSum = $derived((rest.length < m.problems.length ? `${heldSaid(heldFigure('owner.problems', rest))} beyond the to do list, worst first` : `${heldSaid(heldFigure('owner.problems', rest))}, worst first`) + (unlisted ? `; ${unlisted} more past the first ${heldFigure('owner.problemsRead', m.problems).total} are not listed` : ''));
+  const foldSum = $derived((rest.length < m.problems.length ? 'problems beyond the to do list, worst first' : 'problems, worst first') + (unlisted ? `; ${unlisted} more are not listed` : ''));
   const p = $derived(q());
   const sq = $derived((p.get('tq') || '').toLowerCase()), sf = $derived(p.get('ts') || ''), grp = $derived(p.get('tg') || 'domain');
   const list = $derived(ownerServices(m.services, sq, sf));
@@ -70,7 +70,7 @@
   };
   // one unknown bucket per side (#600 M16 phase 11): every caller or callee with no owner is one 'Owner unknown' node
   type Rl = { owner?: string; label?: string; dependencies?: number };
-  const merged = (L: Rl[]) => { const unk = L.filter((l) => !l.owner), n = heldFigure('owner.unknownDependencies', unk.flatMap((l) => Array.from({ length: l.dependencies ?? 0 }, () => l.label ?? ''))).total; return [...L.filter((l) => l.owner).map(tn), ...(unk.length ? [{ label: 'Owner unknown', sub: 'no owner declared', tone: 'unknown', edge: { label: plural(n, 'call') } }] : [])]; };
+  const merged = (L: Rl[]) => { const unk = L.filter((l) => !l.owner); return [...L.filter((l) => l.owner).map(tn), ...(unk.length ? [{ label: 'Owner unknown', sub: 'no owner declared', tone: 'unknown', edge: { label: 'calls' } }] : [])]; };
   const spec = $derived({ center: { label: m.name, sub: sev ? `${factSaid(S)} · ✕ ${sev.err} ▲ ${sev.warn}` : factSaid(S), tone: sev?.err ? 'err' : 'accent', ent: 'team:' + m.name }, lt: 'Teams that call it', rt: 'It depends on', left: merged(rel?.callers ?? []).slice(0, 6), right: merged(rel?.callees ?? []).slice(0, 6) });
   // the inbox order: a raise of autonomy first, then a placement to confirm, then every other held change
   const RANKT = (t: string) => (/\/autonomy(-ramp)?$/.test(t) ? 0 : /\/promote$/.test(t) ? 1 : 2);
@@ -95,7 +95,7 @@
   {#if (S?.total ?? 0) > per}  <div class="bar"><input class="tsearch" type="search" placeholder="Find among {factSaid(S)}" value={p.get('tq') || ''} data-f="tq" aria-label="Find a service of {m.name}" onchange={(e) => (location.hash = withQ(pathOf(), { tq: e.currentTarget.value, wpage: '' }))}>
     <span class="seg" role="group" aria-label="Show">{#each [['', 'All'], ['problems', 'Problems'], ['inferred', 'Inferred']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { ts: v2, wpage: '' })} aria-current={sf === v2 ? 'true' : undefined}>{l}</a>{/each}</span>
     <span class="seg" role="group" aria-label="Group by">{#each [['domain', 'By domain'], ['state', 'By state']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { tg: v2, wpage: '' })} aria-current={grp === v2 ? 'true' : undefined}>{l}</a>{/each}</span></div>{/if}
-  {#each groups as [k, a] (k)}<div class="sgroup"><h3>{k} <span class="more">{heldFigure('owner.serviceGroup', a).total}{pages > 1 ? ' on this page' : ''}</span></h3><div class="scards">{#each a as v (v.name)}<SvcCard {v} />{/each}</div></div>{:else}<Empty title="No service matches" why="the search or the Show filter leaves none of its services." act={{ label: 'Clear the search and the filter', href: withQ(pathOf(), { tq: '', ts: '', wpage: '' }) }} />{/each}
+  {#each groups as [k, a] (k)}<div class="sgroup"><h3>{k}{#if pages > 1}{' '}<span class="more">on this page</span>{/if}</h3><div class="scards">{#each a as v (v.name)}<SvcCard {v} />{/each}</div></div>{:else}<Empty title="No service matches" why="the search or the Show filter leaves none of its services." act={{ label: 'Clear the search and the filter', href: withQ(pathOf(), { tq: '', ts: '', wpage: '' }) }} />{/each}
   <Pager k="wpage" n={list.length} {per} p={page} label="services" unit="" />
   {#if factMore(S, m.services.length)}<p class="more" data-fact="team.services">{factMore(S, m.services.length)} more services are not on this page of the answer.</p>{/if}</section>
 <details class="fold" id="o-more" use:keptFold={{ key: 'o-more', open: p.get('more') === '1' }}><summary><b>More details</b><span class="more">who relies on it, repositories, offerings, Stages and its Audit log</span></summary><div class="fold-b">

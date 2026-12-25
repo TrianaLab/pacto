@@ -35,7 +35,7 @@
   const overview = $derived(res.kind === 'area' && !res.route.seg.length);
   // the badge: the served To do of the reader's own teams (pkg/facts todo.view), the number Home's rail sums for them;
   // unknown (null) when a part could not be read, never the count of what answered
-  const ownTodo = $derived(fact('todo.view', scope.teams.length ? { team: scope.teams.map(ownerKey).join(',') } : {}, 0));
+  const ownTodo = $derived(fact('todo.view', scope.teams.length ? { team: scope.teams.map(ownerKey).join(',') } : {}));
   // a problem mark opens the drill over any page; Home draws its own with the fleet's findings
   const drill = $derived(!overview && !!new URLSearchParams(nav.hash.split('?')[1] || '').get('drill'));
 </script>

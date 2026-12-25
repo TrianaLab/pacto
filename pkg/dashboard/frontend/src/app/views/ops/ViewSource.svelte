@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { heldFigure, heldSaid } from '../../data/facts.registry.ts';
 import { sourceTone } from '../../data/facts.ts';
   import { sourceAnswers, feedsTone } from '../../data/sources.ts';
   import NotFound from '../../kit/NotFound.svelte';
@@ -51,7 +50,7 @@ import { sourceTone } from '../../data/facts.ts';
   <div class="folds">
     <Fold id="src-state" open title="State">{#snippet summary()}last successful sync {readAt}{/snippet}<dl class="kvg"><dt>status</dt><dd><Sw status={tone} word={s.status} /></dd><dt>last successful sync</dt><dd>{read}</dd>{#if s.error}<dt>error</dt><dd data-code={s.error.code}>{s.error.message}</dd>{/if}<dt>revisions</dt><dd>{fmt(s.revisionCount)}</dd><dt>targets</dt><dd>{fmt(s.targetCount)}</dd><dt>inferred services</dt><dd>{fmt(s.inferredCount ?? 0)}</dd><dt>advisory</dt><dd>{s.advisory ? 'yes: never makes an answer partial' : 'no'}</dd>{#if s.cautionOnly}<dt>observed edges</dt><dd>from unauthenticated senders: they never corroborate a declared call</dd>{/if}<dt>signer</dt><dd>{#if s.signer}<Copyable full={s.signer} />{:else}none: what it read is unverified{/if}</dd>{#if s.publisher}<dt>publisher</dt><dd>{s.publisher} <span class="more">claimed by the signer</span></dd>{/if}{#if s.ref}<dt>reference</dt><dd><Copyable full={s.ref} /></dd>{/if}</dl></Fold>
     {#if nsN}<Fold id="src-ns" open={anyQ('nsp')} title="Namespaces">{#snippet summary()}{plural(nsN, 'namespace')} read{/snippet}{#if (s.namespaces ?? []).length}<PagedList items={s.namespaces ?? []} key="nsp" per={30} label="namespaces">{#snippet row(n)}<li><span class="k">{n}</span><span></span><span></span><span></span></li>{/snippet}</PagedList>{/if}{#if nsN > (s.namespaces ?? []).length}<p class="more">More namespaces are outside your view.</p>{/if}</Fold>{/if}
-    <Fold id="src-lim" title="What Pacto cannot see">{#snippet summary()}{lims.length ? heldSaid(heldFigure('source.limitations', lims)) : 'none'}{/snippet}{#if lims.length}<ul class="rows">{#each lims as l, i (l.code + i)}<li><span class="t1 mono">{l.code}</span><span class="s">{l.message}</span></li>{/each}</ul>{:else if sourceAnswers(s)}<p class="more">This source reports full coverage.</p>{:else}<p class="more">It reports no limitation, but it is {s.status}: a missing result from it means unknown.</p>{/if}</Fold>
+    <Fold id="src-lim" title="What Pacto cannot see">{#snippet summary()}{lims.length ? 'what it cannot see, listed below' : 'none'}{/snippet}{#if lims.length}<ul class="rows">{#each lims as l, i (l.code + i)}<li><span class="t1 mono">{l.code}</span><span class="s">{l.message}</span></li>{/each}</ul>{:else if sourceAnswers(s)}<p class="more">This source reports full coverage.</p>{:else}<p class="more">It reports no limitation, but it is {s.status}: a missing result from it means unknown.</p>{/if}</Fold>
   </div>
   <AuditSection page={aud} objs={[id]} ref={id} home="#/sources/{encodeURIComponent(id)}" />
 {/if}

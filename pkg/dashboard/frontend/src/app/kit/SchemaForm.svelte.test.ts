@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { zoneName } from '../../lib/format.ts';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, choicesOf, choiceLabel, allowsOf, inlineError, ruleOf, plainRefusal, rawOf, cronWords, listError, listOf, type JsonSchema, type Refusal } from './SchemaForm.svelte';
+import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, choicesOf, choiceLabel, allowsOf, inlineError, ruleOf, plainRefusal, rawOf, cronWords, listError, itemsOf, type JsonSchema, type Refusal } from './SchemaForm.svelte';
 import rows from './conformance-form.fixtures.json';
 
 // The form column of the conformance table (pkg/block/testdata/conformance.yaml), as POST /api/block/check answered each
@@ -52,11 +52,11 @@ describe('SchemaForm', () => {
     item()[0].value = 'nope'; item()[0].dispatchEvent(new Event('input', { bubbles: true })); flushSync();
     expect(el.querySelector('[data-sf-live="securityGroups"]')?.textContent).toContain('security group ID');
   });
-  it('listError names the field and its count in words; listOf reads JSON or a typed list', () => {
+  it('listError names the field and its count in words; itemsOf reads JSON or a typed list', () => {
     const s: JsonSchema = { type: 'array', minItems: 1, maxItems: 5, items: { type: 'string' } };
     expect(listError('adapterValues.securityGroups', s, '[]')).toBe('Enter 1 to 5 security groups.');
     expect(listError('securityGroups', s, '["a"]')).toBe('');
-    expect(listOf('sg-1, sg-2 sg-3')).toEqual(['sg-1', 'sg-2', 'sg-3']);
+    expect(itemsOf('sg-1, sg-2 sg-3')).toEqual(['sg-1', 'sg-2', 'sg-3']);
     expect(valuesOf({ properties: { n: { type: 'array', items: { type: 'integer' } } } }, { n: '["1","2"]' })).toEqual({ n: [1, 2] });
   });
   it('plainRefusal words a binding path by its field and environment, never the raw path', () => {

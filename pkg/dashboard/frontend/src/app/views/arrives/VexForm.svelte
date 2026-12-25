@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { heldFigure } from '../../data/facts.registry.ts';
   import { possessive } from '../../kit/words.ts';
   import { figAttrs } from '../../data/figures.ts';
   // The VEX statement's create, read, update and delete (#600 M15b), inside Download a VEX document on the advisory's
@@ -43,7 +42,7 @@
   }
 </script>
 
-<h3 class="h4">VEX statements in force <span class="more" {...figAttrs('vex.inForce', id)}>{heldFigure('vex.inForce', inForce.rows).total}</span></h3>
+<h3 class="h4">VEX statements in force</h3>
 <ul class="rows" aria-label="VEX statements in force">{#each stated as it (it.service + revOf(it))}<li data-vexrow={it.service}><span class="t1">{it.service} {revOf(it)}</span><span class="r">{human(it.vex?.status ?? '')}</span><span class="s">{(it.vex?.justification && human(it.vex.justification)) || 'no justification'}</span><span class="actions"><button type="button" class="btn sm" data-vexedit={it.service} onclick={() => start('update', it)}>Download a new status</button><button type="button" class="btn sm" data-vexwd={it.service} onclick={() => start('withdraw', it)}>Download a withdrawal</button></span></li>{:else}<li><span class="t1">No trusted VEX statement speaks about {id} here.</span></li>{/each}</ul>
 <h3 class="h4">{mode === 'add' ? 'Download a VEX document' : mode === 'update' ? `A new status for ${target?.service}` : `A withdrawal for ${target?.service}`}{#if mode !== 'add'}{' '}<button type="button" class="btn sm" onclick={() => start('add')}>Download a new one instead</button>{/if}</h3>
 <div class="form" data-vexform={mode} use:form={v}>

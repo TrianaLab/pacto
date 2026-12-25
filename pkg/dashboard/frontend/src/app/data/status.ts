@@ -36,20 +36,10 @@ export function statusSaid(r: Resolved, what: string): string {
   return conf ? `${run}; ${conf}` : run;
 }
 
-// Where a revision runs, as one rule for "runs in N environments" and "runs nowhere": the environments whose target
-// reports it. known is false when an environment's report is unread, so "nowhere" is never said over unread facts.
-export function runsIn(rs: readonly Resolved[]): { envs: string[]; known: boolean } {
-  return { envs: rs.filter((r) => r.observed === 'OK').map((r) => r.env), known: rs.every((r) => r.observed !== "Can't tell") };
-}
 // verifiedIn: every Stage row of a rung verified its running version (none read is never verified)
 export const verifiedIn = (rs: readonly { verified?: boolean | null }[]) => rs.length > 0 && rs.every((r) => !!r.verified);
 // NOT_REPORTED: where a revision runs when no record answers for it yet (a version published and delivered nowhere)
 export const NOT_REPORTED = 'no target reports where it runs yet';
-export function runsSaid(rs: readonly Resolved[]): string {
-  const { envs, known } = runsIn(rs);
-  if (envs.length) return `runs in ${envs.join(', ')}${known ? '' : '; elsewhere unknown'}`;
-  return known ? 'runs nowhere' : NOT_REPORTED;
-}
 
 // the registered fact (factRegistry.ts): a revision's state per environment, one set of status words on every surface
 import type { Fact } from './factRegistry.ts';
@@ -86,17 +76,7 @@ export const ADVANCES: Readonly<Record<WriteOp, readonly StatusPart[]>> = {
 // the parts only the promoter and a provider's report advance
 export const REPORTED: readonly StatusPart[] = ['delivered', 'observed', 'conformant'];
 
-// R9 (builder, M-S1): a Stage's drawing state from the state the server counts it in (EnvironmentRow.state, the board's and
-// the step evaluation's condition), for the isometric scenes (iso/scenes.ts): a state Pacto could not read is unknown, a Stage
-// whose state holds what comes next (the server's holding, delivery.StateHolds) is attention, else ok. One rule, never
-// re-derived in a drawing.
-export type StageFacts = { state?: string; holding?: boolean };
-export const stageState = (rs: readonly StageFacts[]): 'unknown' | 'attention' | 'ok' => (rs.some((r) => r.state === 'unknown') ? 'unknown' : rs.some((r) => r.holding) ? 'attention' : 'ok');
 
-// claimPhaseTone: a claim's provisioning phase (data/api/entity.ts claimsOf) as a tone and its word; a phase the provider
-// did not report reads Can't tell.
-const CLAIM_PHASE: Record<string, [string, string]> = { ready: ['ok', 'OK'], failed: ['err', 'Problem'], provisioning: ['warn', 'Creating'], requested: ['warn', 'Creating'], deleting: ['warn', 'Deleting'] };
-export const claimPhaseTone = (phase: string): [string, string] => CLAIM_PHASE[phase] ?? ['unknown', "Can't tell"];
 
 // claimSaid (R11-04, RC06): the provider version a claim names, by the server's range check (data/api/entity.ts claimsOf,
 // Dep.rangeStatus): the version it resolves to when the range holds it, never a version outside the range the service

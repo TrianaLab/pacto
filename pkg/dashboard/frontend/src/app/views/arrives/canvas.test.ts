@@ -245,8 +245,10 @@ describe('the canvas model (#452 Lane M)', () => {
     // kept where a new tab or a browser opened again reads it, as the publishes are
     // R5-14 (RC46): in the one draft store, kind canvas, filed under its id with the service it edits as its object
     expect(sessionStorage.length).toBe(0);
-    expect(localStorage.getItem(`pacto.draft:canvas:${loadCanvas('dev').id}`)).not.toBeNull();
-    expect(JSON.parse(localStorage.getItem(`pacto.draft:canvas:${loadCanvas('dev').id}`)!).target.kind).toBe('service');
+    // filed under its object, source and base (item 11): the key names kind canvas and its id
+    const k = Object.keys(localStorage).find((x) => x.startsWith('pacto.draft:') && x.includes(JSON.stringify(['canvas', loadCanvas('dev').id]).slice(0, -1)));
+    expect(k).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem(k!)!).target.kind).toBe('service');
     expect(loadCanvas('dev', 'other').nodes, 'another service starts empty').toEqual([]);
     saveCanvas({ ...empty(), id: loadCanvas('dev').id });
     expect(Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:'))).toEqual([]);
@@ -363,7 +365,7 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(factOf({ n: 'backup' }, PAIRS)).toMatch(/^attaches to /);
     expect(factOf({ n: 'cache', iface: 'cache', owner: 'platform' }, PAIRS)).toBe('Pick it when the service needs one of its own: the platform creates one for each service that uses it');
     // U41: beside shared gateways a gateway offering says it makes a new one, never the way to route through a shared one
-    expect(factOf({ n: 'gateway', fam: 'gateway', iface: 'gateway' }, PAIRS, 2)).toBe('Creates a new gateway of your own. To route through a shared one, pick it under Shared gateways');
+    expect(factOf({ n: 'gateway', fam: 'gateway', iface: 'gateway' }, PAIRS, true)).toBe('Creates a new gateway of your own. To route through a shared one, pick it under Shared gateways');
     expect(factOf({ n: 'gateway', fam: 'gateway', iface: 'gateway' }, PAIRS)).toBe('Pick it when the service needs one of its own: the platform creates one for each service that uses it');
     expect(factOf({ n: 'redis', owner: 'infra-data' }, PAIRS)).toBe('Pick it to share the one infra-data runs with every service that uses it');
   });
@@ -988,12 +990,11 @@ describe('seedRevision', () => {
     expect(boxRunWords({ owner: 'svc', where: [], undelivered: '', live: true, env: 'test' })).toBe('Requested by svc: the platform creates it in test');
     expect(boxRunWords({ owner: 'svc', where: ['test'], undelivered: '1.2.0', live: false, env: 'test' })).toBe('Published in svc 1.2.0, not delivered yet: test still runs an earlier version');
   });
-  it('cold test 12 C4: the Other services count says what it counts against the fleet\'s total', () => {
-    expect(otherSvcNote(120, 157, 'payments-webhooks', false)).toBe("120 of the fleet's 157 services: payments-webhooks, the shared gateways and the services already drawn are not listed again.");
-    expect(otherSvcNote(200, 1500, 'svc', true)).toBe('200 of 1,500: type a name to find the rest.');
-    // R7-02: a filtered list says how many match the search, never the unfiltered figure
-    expect(otherSvcNote(3, 11061, 'svc', true, 'pay')).toBe("3 services match “pay”; type more of a name to find one of the fleet's 11,061.");
-    expect(otherSvcNote(1, 157, 'svc', false, 'orders')).toBe('1 service matches “orders”.');
+  it('cold test 12 C4, item 2: the Other services note names the served fleet total and counts nothing it lists', () => {
+    expect(otherSvcNote(157, 'payments-webhooks', false)).toBe("The fleet's 157 services: payments-webhooks, the shared gateways and the services already drawn are not listed again.");
+    expect(otherSvcNote(1500, 'svc', true)).toBe("Some of the fleet's 1,500: type a name to find the rest.");
+    expect(otherSvcNote(11061, 'svc', true, 'pay')).toBe("The services that match “pay” are listed; type more of a name to find one of the fleet's 11,061.");
+    expect(otherSvcNote(157, 'svc', false, 'orders')).toBe('The services that match “orders” are listed.');
   });
   it('resourceName mirrors delivery.ResourceName (pkg/delivery/provision.go)', async () => {
     expect(await resourceName('', 'payments-webhooks', 'postgresql-certificate', 'test')).toBe('payments-webhooks-postgresql-certificate-test-cf4bf7ba');

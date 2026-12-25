@@ -206,7 +206,7 @@ describe('Audit log', async () => {
     const w = page([ev({}), ev({ digest: 'sha256:bb', subject: 'sha256:gone', dangling: true, action: 'approved', kind: 'application/vnd.pacto.decision.v1+json' })]);
     app = mount(ViewAudit, { target: document.body, props: { page: w as never, wide: w as never, ev: null, route: at('#/audit?view=chain') } });
     flushSync();
-    expect(document.querySelector('#ch-h')?.textContent).toBe('1 chain');
+    expect(document.querySelector('#ch-h')?.textContent).toBe('Artifact chain');
     expect(document.querySelector('.ch-dangling .ch-br')?.textContent).toContain('the subject is not in its repository');
   });
 

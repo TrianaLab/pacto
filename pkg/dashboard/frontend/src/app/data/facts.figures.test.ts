@@ -18,8 +18,8 @@ const SURFACE = /<(h[1-6]|caption|legend|figcaption)\b([^>]*)>([\s\S]*?)<\/\1>|<
 const TOAST = /\b(?:toast|toastLive|toastAct|say)\(\s*(`(?:[^`\\]|\\.)*`)/g;
 // a number drawn in it
 const NUMBER = /\{[^{}]*(?:\bplural\(|\bfmt\(|\.total\b|\.length\b|\.size\b|\bcount\b)[^{}]*\}/;
-// a served fact read in place (factSaid, factN, factMore) and a held figure (heldFigure, heldSaid) name their registry key too
-const KEYED = /data-fact|data-fig|figAttrs\(|<Num\b[^>]*\bfact=|\b(?:factSaid|factN|factMore|heldFigure|heldSaid)\(/;
+// a served fact read in place (factSaid, factN, factMore) names its registry key too
+const KEYED = /data-fact|data-fig|figAttrs\(|<Num\b[^>]*\bfact=|\b(?:factSaid|factN|factMore)\(/;
 // a length read only to pick a word or a branch (`xs.length > 1 ? 'allow' : 'allows'`, `xs.length ? a : b`) draws no number
 // (R12) a call's length picks a word as much as a name's does (runIn(d).length ? 'in …' : …)
 const unguarded = (b: string) => b.replace(/[\w.?]+(?:\([^()]*\))?\.(?:length|size)\s*(?:(?:[<>]=?|[!=]==?)\s*\d+\s*)?\?/g, '?');

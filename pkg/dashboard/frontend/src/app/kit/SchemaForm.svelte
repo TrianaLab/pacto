@@ -24,7 +24,7 @@
   const typeOf = (s: JsonSchema) => (Array.isArray(s.type) ? s.type.find((t) => t !== 'null') : s.type) ?? '';
   // a list field holds its items as a JSON array string (builder round 10 B6: an array was one text box that refused every
   // way to type it); an older value typed with commas or spaces reads as its items
-  export function listOf(v: string | undefined): string[] {
+  export function itemsOf(v: string | undefined): string[] {
     if (!v) return [];
     try { const x: unknown = JSON.parse(v); if (Array.isArray(x)) return x.map((i) => (typeof i === 'string' ? i : JSON.stringify(i))); } catch { /* typed by hand */ }
     return v.split(/[\s,]+/).filter(Boolean);
@@ -33,7 +33,7 @@
   // typed by the items' schema; anything else as typed, so the check refuses it at its field instead of the form dropping it.
   function typed(s: JsonSchema | undefined, v: string): unknown {
     const t = s ? typeOf(s) : '';
-    if (t === 'array') return listOf(v).map((x) => x.trim()).filter(Boolean).map((x) => typed(s?.items, x));
+    if (t === 'array') return itemsOf(v).map((x) => x.trim()).filter(Boolean).map((x) => typed(s?.items, x));
     if ((t === 'integer' || t === 'number') && v.trim() !== '' && Number.isFinite(Number(v))) return Number(v);
     if (t === 'boolean' && (v === 'true' || v === 'false')) return v === 'true';
     return v;
@@ -178,7 +178,7 @@
   }
   // a list's count in words, named by its label (Enter 1 to 5 security groups.); '' while it holds an allowed number of items
   export function listError(k: string, s: JsonSchema, v: string): string {
-    const n = heldFigure('form.items', listOf(v).filter((x) => x.trim())).total, lo = s.minItems, hi = s.maxItems, what = inSentence(labelOf(k));
+    const items = itemsOf(v).filter((x) => x.trim()), n = items.length, lo = s.minItems, hi = s.maxItems, what = inSentence(labelOf(k));
     if ((lo == null || n >= lo) && (hi == null || n <= hi)) return '';
     return `Enter ${lo != null && hi != null ? `${lo} to ${hi}` : lo != null ? `at least ${lo}` : `at most ${hi}`} ${what}.`;
   }
@@ -228,7 +228,6 @@
 </script>
 
 <script lang="ts">
-  import { heldFigure } from '../data/facts.registry.ts';
   import { untrack, type Snippet } from 'svelte';
 
   type Props = {
@@ -341,7 +340,7 @@
     {#if s.writeOnly}<label class="fld"><span>🔒︎ {titled(l.k)}</span><input name={name(l.k)} value="" placeholder="set by the platform" disabled aria-describedby={eid(l.k)}><small id={eid(l.k)}>Locked: sensitive: its value comes from a secret the platform supplies, never from the request</small></label>
     {:else if s.enum?.length || t === 'boolean' || s['x-pacto-dependency']}{@const opts = t === 'boolean' && !s.enum?.length ? ['true', 'false'] : choicesOf(s)}{@const rec = s['x-pacto-recommended']}{@const v = vals[l.k] ?? ''}
       <label class="fld" title={once ? 'set once in the contract' : undefined} data-changed={changedFrom(l.k) != null || undefined}><span>{titled(l.k)}{l.required && s.default === undefined ? ' *' : ''}</span><select name={name(l.k)} aria-required={l.required ? 'true' : undefined} value={v} disabled={once} aria-invalid={er.length ? 'true' : undefined} aria-describedby={eid(l.k)} onchange={(e) => { const el = e.target as HTMLSelectElement, dep = s['x-pacto-dependency']; if (el.value === ADD && dep) { el.value = v; adddep?.(l.k, dep); } else set(l.k, el.value); }}>{#if s.default === undefined && (!l.required || !v || !opts.length)}<option value="">{l.required ? 'Choose one' : 'Not set'}</option>{/if}{#if v && !opts.includes(v)}<option value={v}>{valueWords(v)}</option>{/if}{#each opts as x (x)}<option value={x}>{choiceLabel(s, x)}{x === rec ? ' (recommended)' : ''}</option>{/each}{#if s['x-pacto-dependency'] && adddep && addable?.(s['x-pacto-dependency'])}<option value={ADD} data-sf-adddep={s['x-pacto-dependency']}>Add a {s['x-pacto-dependency']}…</option>{/if}</select><small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small></label>
-    {:else if isList(s)}{@const items = listOf(vals[l.k])}{@const rows = items.length ? items : Array.from({ length: Math.max(s.minItems ?? 1, 1) }, () => '')}{@const cnt = touched && vals[l.k] != null ? listError(l.k, s, vals[l.k] ?? '') : ''}{@const put = (xs: string[]) => set(l.k, JSON.stringify(xs))}
+    {:else if isList(s)}{@const items = itemsOf(vals[l.k])}{@const rows = items.length ? items : Array.from({ length: Math.max(s.minItems ?? 1, 1) }, () => '')}{@const cnt = touched && vals[l.k] != null ? listError(l.k, s, vals[l.k] ?? '') : ''}{@const put = (xs: string[]) => set(l.k, JSON.stringify(xs))}
       <fieldset class="fld sf-list" data-changed={changedFrom(l.k) != null || undefined} name={name(l.k)} data-sf-list={l.k} aria-describedby={eid(l.k)}><legend>{titled(l.k)}{l.required ? ' *' : ''}</legend>
         {#each rows as x, i (i)}{@const bad = inlineError(s.items ?? {}, x)}<div class="sf-li"><input data-sf-item={l.k} aria-label="{titled(l.k)} {i + 1}" value={x} placeholder={exampleOf(l.k, s.items ?? {})} autocomplete="off" spellcheck="false" aria-invalid={bad || er.length ? 'true' : undefined} oninput={(e) => put(rows.map((y, j) => (j === i ? (e.target as HTMLInputElement).value : y)))}><button type="button" class="btn sm" data-sf-remove={l.k} aria-label="Remove {inSentence(titled(l.k))} {i + 1}" disabled={rows.length <= 1} onclick={() => put(rows.filter((_, j) => j !== i))}>Remove</button>{#if bad}<p class="ferr" role="alert" data-sf-live={l.k}>{bad}</p>{/if}</div>{/each}
         <button type="button" class="btn sm" data-sf-add={l.k} disabled={s.maxItems != null && rows.length >= s.maxItems} onclick={() => put([...rows, ''])}>Add one</button>
@@ -354,6 +353,6 @@
     </div>
   {/snippet}
   {#each split.shown as l (l.k)}{@render field(l)}{/each}
-  {#if split.adv.length}<details class="sf-more" data-sf-adv use:openWhen={split.adv.some((l) => at(l.k).length)}><summary>Advanced, for your platform team <span class="more">{heldFigure('form.advanced', split.adv).total}</span></summary><div>{#each split.adv as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
-  {#if split.folded.length}<details class="sf-more" data-sf-more use:openWhen={split.folded.some((l) => at(l.k).length || !!inlineError(l.s, vals[l.k] ?? '', issuerBy(l.k)))}><summary>More settings <span class="more">{heldFigure('form.folded', split.folded).total}</span></summary><div>{#each split.folded as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
+  {#if split.adv.length}<details class="sf-more" data-sf-adv use:openWhen={split.adv.some((l) => at(l.k).length)}><summary>Advanced, for your platform team</summary><div>{#each split.adv as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
+  {#if split.folded.length}<details class="sf-more" data-sf-more use:openWhen={split.folded.some((l) => at(l.k).length || !!inlineError(l.s, vals[l.k] ?? '', issuerBy(l.k)))}><summary>More settings</summary><div>{#each split.folded as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
 </fieldset>
