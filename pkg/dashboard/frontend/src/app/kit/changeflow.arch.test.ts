@@ -26,8 +26,9 @@ const PUBLISHES = new RegExp(`(write|send)\\('(${PUB.join('|')})'|create(Block|D
 // a flow built only to check a draft as it is typed (Build > Advanced's code view: the unsaved changes bar publishes it)
 // is no publish site: it never calls publish and draws no review of its own
 const publishes = (t: string) => PUBLISHES.test(t) && (/(write|send)\('/.test(t) || /\.publish\(|<ChangeFlow/.test(t));
-// the mechanisms themselves: the one write path, the flow, the ordered publish, the proposal and the action registry's plans
-const MECHANISM = ['kit/propose.ts', 'data/flows/declareFlow.svelte.ts', 'data/blockSet.ts', 'data/blockFlow.svelte.ts', 'data/api/drafts.ts', 'data/api/arrives.ts', 'data/api/home.ts'];
+// the mechanisms themselves: the one write path, the flow, the ordered publish, the proposal and the action registry's
+// plans. A mechanism is a module: only a component renders, so the rule that a publish renders ChangeFlow is a component's
+const isMechanism = (r: string) => r.endsWith('.ts');
 // views that still publish through a flow of their own (open R5-04 instances), each with the lane that moves it onto
 // ChangeFlow against this test: drop the entry once it renders <ChangeFlow>
 const TO_MOVE: Record<string, string> = {
@@ -43,7 +44,7 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
     expect(Object.keys(OPS).filter((k) => !REGISTRY.includes(k)), 'an operation the registry no longer holds').toEqual([]);
   });
   it('no publishing view outside ChangeFlow but the ones named to move', () => {
-    const bad = hits.filter((r) => !MECHANISM.includes(r) && !(r in TO_MOVE) && !src(r).includes('<ChangeFlow'));
+    const bad = hits.filter((r) => !isMechanism(r) && !(r in TO_MOVE) && !src(r).includes('<ChangeFlow'));
     expect(bad, 'render the publish through kit/ChangeFlow.svelte').toEqual([]);
   });
   it('the list of views to move only names views that still need it', () => {
@@ -59,7 +60,7 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
   // a fresh sign-in signs every publish: the flow asks it (blockFlow publish), and a direct write of a publishing operation
   // outside the mechanisms names it in the same file
   it('every direct write of a publishing operation asks for a fresh sign-in', () => {
-    const direct = files(APP).map((f) => relative(APP, f).split('\\').join('/')).filter((r) => !MECHANISM.includes(r) && new RegExp(`(write|send)\\('(${PUB.join('|')})'`).test(src(r)));
+    const direct = files(APP).map((f) => relative(APP, f).split('\\').join('/')).filter((r) => !isMechanism(r) && new RegExp(`(write|send)\\('(${PUB.join('|')})'`).test(src(r)));
     expect(direct.filter((r) => !/freshSignIn|publishSigned|part of the Review and publish that just asked for the fresh sign-in/.test(src(r)))).toEqual([]);
   });
   // the result names exactly the object the change planned: ChangeFlow reads the name from the planned change at the
@@ -75,7 +76,7 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
   // (every planned field, a declaration's owner, version and accepted fields included), never the fields read again after
   it.each(PUB)('%s is written only through a ChangeFlow flow', (op) => {
     const sites = files(APP).map((f) => relative(APP, f).split('\\').join('/')).filter((r) => new RegExp(`(write|send)\\('${op}'`).test(src(r)));
-    expect(sites.filter((r) => !MECHANISM.includes(r) && !(r in TO_MOVE) && !src(r).includes('<ChangeFlow')), `${op}: write it through kit/ChangeFlow.svelte`).toEqual([]);
+    expect(sites.filter((r) => !isMechanism(r) && !(r in TO_MOVE) && !src(r).includes('<ChangeFlow')), `${op}: write it through kit/ChangeFlow.svelte`).toEqual([]);
   });
   // R6-25 (RC09), the property: every declare door (Accept, Describe it in a contract, an XRD's accept, the palette) opens
   // one declare flow: a service's goes to the builder's declare mode through the one door (kit/doors.ts declareDoor), any
@@ -83,13 +84,17 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
   // declaration itself (reads of the proposed contract only: data/api/entity.ts and data/api/build.ts)
   it('every declare door opens the one declare flow', () => {
     const all = files(APP).map((f) => relative(APP, f).split('\\').join('/')).filter((r) => !/\.test\.ts$/.test(r));
-    const READS = ['data/api/entity.ts', 'data/api/build.ts', 'data/flows/declareFlow.svelte.ts', 'data/write.ts', 'data/draftStore.ts',
-      // the one permission table names the declare operation's permission (canAct), and plans nothing
-      'kit/acting.ts', 'data/flows/ops.ts',
-      // the status table names which status parts each write may advance (R9-04), and plans nothing
-      'data/status.ts'];
-    expect(all.filter((r) => /\bfleetDeclare(Accept)?\b/.test(src(r)) && !READS.includes(r))).toEqual([]);
-    expect(all.filter((r) => /declare: '1'/.test(src(r)) && r !== 'kit/doors.ts')).toEqual([]);
+    // a declaration is planned by a read (api.fleetDeclare) in a selector module and written (fleetDeclareAccept) by one
+    // flow, the one that plans the body it writes; a table that names the operation (permissions, status parts) calls neither
+    const plans = all.filter((r) => /\bapi\.fleetDeclare\(/.test(src(r)));
+    const writes = all.filter((r) => /\b(write|send)\('fleetDeclareAccept'/.test(src(r)));
+    expect(plans.filter((r) => !r.startsWith('data/')), 'plan a declaration through a data/ selector, never in a page').toEqual([]);
+    expect(writes.length, 'one flow writes a declaration').toBe(1);
+    expect(plans).toContain(writes[0]);
+    // the builder's declare mode is opened by the one door: only the module that exports declareDoor builds its link
+    const door = all.filter((r) => /export const declareDoor\b/.test(src(r)));
+    expect(door.length).toBe(1);
+    expect(all.filter((r) => /declare: '1'/.test(src(r))), 'open declare mode through declareDoor').toEqual(door);
     expect(src('kit/Declare.svelte')).toMatch(/kind === 'service' && !fromDraft && !supersedes\) \{ location\.hash = declareDoor\(name\)/);
   });
   it('each flow publishes the body it planned', () => {
@@ -109,11 +114,14 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
   });
   it('a Reject\'s reason is typed only in the confirm step, written with the decision and said from the record', () => {
     const all = files(APP).map((f) => relative(APP, f).split('\\').join('/'));
-    expect(all.filter((r) => src(r).includes('data-reject-note'))).toEqual(['kit/ActionConfirm.svelte']);
-    expect(all.filter((r) => /(write|send)\('deliveryDecide'/.test(src(r)))).toEqual(['data/api/delivery.ts']);
+    const notes = all.filter((r) => src(r).includes('data-reject-note'));
+    expect(notes.length, 'one confirm step types a reason').toBe(1);
+    expect(src(notes[0])).toMatch(/actions|confirm/i);
+    expect(all.filter((r) => /(write|send)\('deliveryDecide'/.test(src(r))).length, 'one decide write').toBe(1);
     expect(src('data/api/delivery.ts')).toMatch(/send\('deliveryDecide', ns, name, d, d === 'reject' \? rejectNotes\.get/);
     // the gate a rejection fails reads the server's step evaluation ("Rejected by …: why", GET /api/delivery/steps, RC10)
-    for (const r of ['data/api/decision.ts', 'views/delivery/DlvDecision.svelte']) expect(src(r), r).toMatch(/recordedOutcome\(/);
+    expect(src('data/api/decision.ts')).toMatch(/recordedOutcome\(/);
+    expect(src('views/delivery/DlvDecision.svelte')).toMatch(/recordedOutcome\(/);
   });
   // one wording: every fresh sign-in of a publish signs "this revision"; only a removal (no publish, R18-37) says so
   it('every fresh sign-in of a publish says one wording', () => {

@@ -315,27 +315,31 @@ func (q *Query) repositoryListRefs() []EntityRef {
 	return refs
 }
 
-// servicesWithoutRepository counts the declared visible services no
-// repository names, the ones whose CI Pacto cannot tell.
-func (q *Query) servicesWithoutRepository() int {
+// ServicesWithoutRepository is the declared visible services no repository
+// names, the ones whose CI Pacto cannot tell: the one predicate the fact
+// services.noRepository and the repository limitation read.
+func (q *Query) ServicesWithoutRepository() []ServiceKey {
 	named := map[ServiceKey]bool{}
 	for _, e := range q.repositories() {
 		for sk := range e.services {
 			named[sk] = true
 		}
 	}
-	n := 0
+	var out []ServiceKey
 	for k, s := range q.snap.Services {
-		n += b2i(!s.Inferred() && !s.Template && s.listed() && !named[k])
+		if !s.Inferred() && !s.Template && s.listed() && !named[k] {
+			out = append(out, k)
+		}
 	}
-	return n
+	slices.Sort(out)
+	return out
 }
 
 // repositoryLimitations is what a repository answer cannot tell: the
 // declared services no source names a repository for and what the run
 // records left out. partial says whether any of it makes the answer partial.
 func (q *Query) repositoryLimitations() (lims []Limitation, partial bool) {
-	if n := q.servicesWithoutRepository(); n > 0 {
+	if n := len(q.ServicesWithoutRepository()); n > 0 {
 		what := strconv.Itoa(n) + " declared services have"
 		if n == 1 {
 			what = "1 declared service has"
@@ -477,9 +481,6 @@ type RepositoryTally struct {
 	ByPlan   PlanTally   `json:"byPlan"`
 	Attested int         `json:"attested"`
 	Inferred int         `json:"inferred"`
-	// ServicesWithoutRepository counts the declared visible services no
-	// repository names, whatever the filter.
-	ServicesWithoutRepository int `json:"servicesWithoutRepository" doc:"Declared services no source names a repository for, so whether they have CI is unknown"`
 }
 
 // CallerTally counts repositories by caller.
@@ -501,7 +502,7 @@ type PlanTally struct {
 
 // repositoryTally tallies the repository rows of refs.
 func (q *Query) repositoryTally(refs []EntityRef) *RepositoryTally {
-	t := &RepositoryTally{ServicesWithoutRepository: q.servicesWithoutRepository()}
+	t := &RepositoryTally{}
 	callers := map[string]*int{CallerOld: &t.ByCaller.Old, CallerWorkflow: &t.ByCaller.Workflow, CallerNone: &t.ByCaller.None, CallerUnknown: &t.ByCaller.Unknown}
 	plans := map[string]*int{PlanClear: &t.ByPlan.Clear, PlanBlocked: &t.ByPlan.Blocked, PlanUnverified: &t.ByPlan.Unverified, PlanNone: &t.ByPlan.None, PlanUnknown: &t.ByPlan.Unknown}
 	for _, r := range refs {

@@ -2,13 +2,17 @@ package facts_test
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/trianalab/pacto/v5/internal/fleetgen"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -119,6 +123,65 @@ func TestTodoRepositoriesIsTheNoCIList(t *testing.T) {
 				t.Errorf("%s: todo.repositories names %s, outside the no-CI list or the team's repositories", o.Key, r)
 			}
 		}
+	}
+}
+
+// TestServicesNoRepositoryIsTheLimitation (R11-17): services.noRepository is
+// the declared services in scope that no repository row lists, the figure the
+// repository answer's limitation names, over a generated fleet.
+func TestServicesNoRepositoryIsTheLimitation(t *testing.T) {
+	now := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	col := fleetgen.Collection(120, 1, now)
+	// every fifth service loses what names its repository: its signature and its inferred record
+	seen := map[string]int{}
+	for i, r := range col.Revisions {
+		if r.Bundle == nil || r.Bundle.Contract == nil {
+			continue
+		}
+		name := r.Bundle.Contract.Service.Name
+		if _, ok := seen[name]; !ok {
+			seen[name] = len(seen)
+		}
+		if seen[name]%5 == 0 {
+			col.Revisions[i].Provenance = nil
+			if m, ok := r.Bundle.FS.(fstest.MapFS); ok {
+				delete(m, contract.InferredRecordFile)
+			}
+		}
+	}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return now }}, fleet.NewMemorySource("g", fleet.SourceKindKubernetes, col))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	in := facts.Input{Q: q}
+	f, err := facts.Compute(in, "services.noRepository", facts.Scope{})
+	declared, _ := facts.Compute(in, "services.declared", facts.Scope{})
+	if err != nil || !f.Known {
+		t.Fatalf("services.noRepository: %v %+v", err, f)
+	}
+	repos, _ := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindRepository}, Limit: 10000})
+	named := map[string]bool{}
+	for _, e := range repos.Entities {
+		d, err := q.EntityDetail(fleet.KindRepository, e.Key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range d.Entity.RepositoryFacts.Services {
+			named[string(s)] = true
+		}
+	}
+	var want []string
+	for _, k := range declared.Rows {
+		if !named[k] {
+			want = append(want, k)
+		}
+	}
+	if got := slices.Sorted(slices.Values(f.Rows)); !slices.Equal(got, want) || len(want) == 0 || len(want) == declared.Total {
+		t.Fatalf("services.noRepository = %v, the declared services no repository lists = %v", got, want)
+	}
+	if !strings.Contains(fmt.Sprint(repos.Meta.Limitations), strconv.Itoa(f.Total)+" declared services have no known repository") {
+		t.Errorf("the repository limitation %v does not say %d", repos.Meta.Limitations, f.Total)
 	}
 }
 

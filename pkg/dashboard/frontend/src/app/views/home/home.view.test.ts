@@ -190,7 +190,7 @@ describe('Home', () => {
     resetCore();
     // the adoption gap is the served todo.repositories, never the list's own count
     serveFacts({ 'todo.repositories': { total: 1, known: true, rows: ['github.com/o/b'], unit: 'repository' } });
-    const tally = { attested: 1, inferred: 1, servicesWithoutRepository: 0, byCaller: { old: 1, workflow: 0, none: 1, unknown: 0 }, byPlan: { blocked: 1, clear: 0, none: 1, unknown: 0, unverified: 0 } };
+    const tally = { attested: 1, inferred: 1, byCaller: { old: 1, workflow: 0, none: 1, unknown: 0 }, byPlan: { blocked: 1, clear: 0, none: 1, unknown: 0, unverified: 0 } };
     const row = (label: string, caller: string, state: string) => ({ kind: 'repository', key: label, label, href: '', repositoryFacts: { caller, plan: { state }, servicesTotal: 2, owners: ['team:payments'], services: [], provenance: 'attested', callerReason: '' } });
     vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 2, entities: [row('github.com/o/a', 'old', 'blocked'), row('github.com/o/b', 'none', 'none')], aggregate: { repositories: tally }, meta: meta('complete') } as never);
     let r = mount(SrcRepos, { target: document.body, props: { hash: '#/sources/repositories' } });

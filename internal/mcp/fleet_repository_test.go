@@ -21,6 +21,12 @@ import (
 // pacto.inferred.yaml names github.com/acme/shop, an adoption gap.
 func repoFleet(t *testing.T) *fleet.Query {
 	t.Helper()
+	return repoFleetWith(t)
+}
+
+// repoFleetWith is repoFleet plus bare services no repository names.
+func repoFleetWith(t *testing.T, bare ...string) *fleet.Query {
+	t.Helper()
 	signer := "https://github.com/" + fleet.PactoActionsWorkflow + "@v2"
 	signed := &fleet.BundleProvenance{
 		Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Signer: signer, Issuer: "https://token.actions.githubusercontent.com", SignerRepository: "https://github.com/acme/pay"},
@@ -28,10 +34,15 @@ func repoFleet(t *testing.T) *fleet.Query {
 	}
 	unsigned := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnsigned}}
 	col := &fleet.Collection{}
-	for _, s := range []struct {
+	type svc struct {
 		name string
 		prov *fleet.BundleProvenance
-	}{{"pay", signed}, {"shop", unsigned}} {
+	}
+	all := []svc{{"pay", signed}, {"shop", unsigned}}
+	for _, b := range bare {
+		all = append(all, svc{b, nil})
+	}
+	for _, s := range all {
 		c := &contract.Contract{PactoVersion: "2.5", Service: contract.Service{Name: s.name, Version: "1.0.0", Owner: contract.Owner{Team: "team-" + s.name}}}
 		col.Revisions = append(col.Revisions, fleet.RawRevision{Bundle: &contract.Bundle{Contract: c}, Digest: "sha256:" + s.name, Provenance: s.prov})
 		col.Targets = append(col.Targets, fleet.RawTarget{Scope: s.name, Kind: fleet.SourceKindKubernetes, Name: s.name, Service: s.name, Digest: "sha256:" + s.name, Compliance: fleet.StatusCompliant})
@@ -173,9 +184,12 @@ func TestExplainRepository(t *testing.T) {
 }
 
 func TestRepositorySummaryNamesServicesWithoutRepository(t *testing.T) {
-	res := &fleet.EntityList{Total: 3, Aggregate: fleet.EntityAggregate{Repositories: &fleet.RepositoryTally{ServicesWithoutRepository: 2}}}
-	got := repositorySummary(repoFleet(t), res)
-	if !strings.HasPrefix(got, "no CI connected: 1 of the repositories in view (fact todo.repositories)") || !strings.Contains(got, "this list matched 3") || !strings.HasSuffix(got, "; 2 declared services have no known repository, so whether they have CI is unknown") {
+	res := &fleet.EntityList{Total: 3}
+	got := repositorySummary(repoFleetWith(t, "ledger", "reports"), res)
+	if !strings.HasPrefix(got, "no CI connected: 1 of the repositories in view (fact todo.repositories)") || !strings.Contains(got, "this list matched 3") || !strings.HasSuffix(got, "; 2 declared services have no known repository (fact services.noRepository), so whether they have CI is unknown") {
 		t.Errorf("summary = %q", got)
+	}
+	if got := repositorySummary(repoFleet(t), res); strings.Contains(got, "no known repository") {
+		t.Errorf("every service has a repository, yet the summary says %q", got)
 	}
 }

@@ -251,7 +251,7 @@ func TestRepositoriesPartialWhenServicesHaveNoRepository(t *testing.T) {
 		ciRepoSvc{name: "reports", ns: "shop", prov: unsignedProv()},
 		ciRepoSvc{name: "ledger", ns: "shop"})
 	l := repoList(t, q, EntityFilter{})
-	if l.Meta.Completeness != CompletenessPartial || !hasLimitation(l.Meta.Limitations, LimitationRepositoryUnknownForServices) || l.Aggregate.Repositories.ServicesWithoutRepository != 2 {
+	if l.Meta.Completeness != CompletenessPartial || !hasLimitation(l.Meta.Limitations, LimitationRepositoryUnknownForServices) || len(q.ServicesWithoutRepository()) != 2 {
 		t.Fatalf("meta %+v tally %+v", l.Meta, l.Aggregate.Repositories)
 	}
 	d, err := q.EntityDetail(KindRepository, acmeXKey)

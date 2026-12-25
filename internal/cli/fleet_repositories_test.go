@@ -100,10 +100,9 @@ func TestFleetRepositoriesText(t *testing.T) {
 				Plan: fleet.CIPlan{State: fleet.PlanUnknown}, Gap: true}},
 			{Kind: fleet.KindService, Key: "not-a-repository"},
 		},
-		Aggregate: fleet.EntityAggregate{Repositories: &fleet.RepositoryTally{ServicesWithoutRepository: 2}},
 	}
 	var b bytes.Buffer
-	printRepositories(&b, res, map[string]string{"github.com/acme/reports": "github.com/acme/reports is named as the source of reports (from image-label) and no CI publish from it was verified"})
+	printRepositories(&b, res, map[string]string{"github.com/acme/reports": "github.com/acme/reports is named as the source of reports (from image-label) and no CI publish from it was verified"}, 2)
 	want := `repository                caller    last plan  ref              when              services
 github.com/acme/invoices  old       clear      refs/heads/main  2026-11-23 09:12  invoices
 github.com/acme/payments  workflow  none       -                -                 payments, refunds, +5

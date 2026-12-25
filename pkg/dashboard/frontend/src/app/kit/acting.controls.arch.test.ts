@@ -175,9 +175,17 @@ export function controlsOf(rel: string, src: string, ast: ReturnType<typeof pars
 }
 
 const all = [...templates].flatMap(([rel, t]) => controlsOf(rel, t.src, t.ast, mods.get(rel)!));
+// the action component: the one file the components import as Act, found from the imports and never named here
+const actFiles = new Set([...mods.values()].flatMap((m) => m.sf.statements.filter(ts.isImportDeclaration)
+  .filter((d) => d.importClause?.name?.text === 'Act' && ts.isStringLiteral(d.moduleSpecifier))
+  .map((d) => resolveImport(m.rel, (d.moduleSpecifier as ts.StringLiteral).text)).filter((x): x is string => !!x)));
+const actFile = [...actFiles][0];
+it('one action component: every import of Act names the same file', () => {
+  expect(actFiles.size).toBe(1);
+});
 
 it('every control that changes state renders through the one action component (RC02)', () => {
-  const bad = all.filter((c) => c.rel !== 'app/kit/Act.svelte' && ((c.path && (!c.act || c.local)) || c.dataAct))
+  const bad = all.filter((c) => c.rel !== actFile && ((c.path && (!c.act || c.local)) || c.dataAct))
     .map((c) => `${c.rel}:${c.line} <${c.tag}>${c.dataAct ? ' data-act' : ''}${c.path ? ` reaches ${c.path.join(' -> ')}` : ''}`);
   expect(bad, 'render it as <Act action={...}> (or <Act act={id} owner={...}> for a confirm dialog): it reads may() and draws who can act and the ask').toEqual([]);
 });
@@ -281,7 +289,7 @@ function doorsOf(rel: string, src: string, ast: ReturnType<typeof parse>, m: Mod
   visit(ast.fragment);
   return { doors, acts };
 }
-const doorsAll = [...templates].filter(([rel]) => rel !== 'app/kit/Act.svelte').map(([rel, t]) => doorsOf(rel, t.src, t.ast, mods.get(rel)!));
+const doorsAll = [...templates].filter(([rel]) => rel !== actFile).map(([rel, t]) => doorsOf(rel, t.src, t.ast, mods.get(rel)!));
 
 it('R11-16: every link that opens a write (a ?op= route, the create flow) is an Act: one permission result for every door', () => {
   expect(doorsAll.flatMap((d) => d.doors).map((d) => `${d.rel}:${d.line} opens ${d.why}`), 'render it as <Act action={...} href={...}>').toEqual([]);

@@ -50,6 +50,7 @@ export const REGISTRY = {
   // a To do step's reach: the repositories a CI step goes in, in the page's scope (R9-01: never the whole fleet's)
   'repositories.inScope': { served: true, unit: 'repository', many: 'repositories', scope: 'view', read: 'facts', what: 'repositories the services in scope are built from' },
   'todo.repositories': { served: true, unit: 'repository', many: 'repositories', scope: 'view', read: 'facts', what: 'repositories in scope with no CI connected: the To do\'s CI step' },
+  'services.noRepository': { served: true, unit: 'service', scope: 'view', read: 'facts', what: 'services with a contract no repository names, so whether they have CI is unknown' },
   // ── the fleet map's services (Home, the graph, a team, a domain, Group by) ──
   'services': { served: true, unit: 'service', scope: 'view', order: 0, read: 'facts', what: 'services and the outside systems they call', parts: ['services.declared', 'services.inferred', 'services.external'] },
   'services.declared': { served: true, unit: 'service', scope: 'view', order: 1, read: 'facts', what: 'services with a contract' },

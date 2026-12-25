@@ -81,6 +81,7 @@
  "services.error",
  "services.external",
  "services.inferred",
+ "services.noRepository",
  "services.problem",
  "services.warning",
  "settings.gated",
