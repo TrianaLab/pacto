@@ -50,6 +50,9 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		l.Decisions = func() ([]facts.Decision, error) { d, err := read(); return d.decisions, err }
 		l.Moving = func() ([]facts.Decision, error) { d, err := read(); return d.moving, err }
 		l.Offers = func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) }
+		// the one evaluation per step and candidate (GET /api/delivery/steps), and the ladders the environments read draws
+		l.Steps = func(service string) ([]facts.StepEval, error) { return s.factSteps(ctx, service) }
+		l.Ladders = sync.OnceValues(func() ([]facts.LadderStep, error) { return s.factLadders(ctx) })
 		// one Stage's changes, read by the route the Stage page reads (GET /api/delivery/history)
 		l.History = func(namespace, stage, cluster string) ([]facts.Change, error) {
 			out, err := s.deliveryHistory(ctx, &historyInput{Namespace: namespace, Stage: stage, Cluster: cluster})
@@ -121,6 +124,43 @@ func (s *Server) FactsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		ctx = context.WithValue(ctx, requestKey{}, r)
 	}
 	return s.factsLive(ctx, q)
+}
+
+// factSteps is one service's steps as GET /api/delivery/steps evaluates them.
+func (s *Server) factSteps(ctx context.Context, service string) ([]facts.StepEval, error) {
+	out, err := s.deliverySteps(ctx, &stepsInput{Service: service})
+	if err != nil {
+		return nil, err
+	}
+	steps := make([]facts.StepEval, len(out.Body.Steps))
+	for i, st := range out.Body.Steps {
+		steps[i] = facts.StepEval{Namespace: st.Namespace, Stage: st.Stage, Cluster: st.Cluster, Environment: st.Environment}
+		for _, g := range st.Gates {
+			steps[i].Gates = append(steps[i].Gates, facts.StepGate{Type: g.Type, Name: g.Name, Result: g.Result, Platform: g.Platform, After: g.After, In: g.In})
+		}
+	}
+	return steps, nil
+}
+
+// factLadders is every ladder step GET /api/delivery/environments draws, with the gates its Stages run.
+func (s *Server) factLadders(ctx context.Context) ([]facts.LadderStep, error) {
+	in := &environmentsInput{}
+	in.Limit = 1
+	page, err := factEnvironments(s, ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	var out []facts.LadderStep
+	for _, l := range page.Body.Ladders {
+		for _, seg := range l.Segments {
+			ls := facts.LadderStep{Ladder: l.Name, From: seg.From, To: seg.To}
+			for _, g := range seg.Gates {
+				ls.Gates = append(ls.Gates, facts.LadderGate{Type: g.Type, Block: g.Block, Platform: g.Platform, State: g.State})
+			}
+			out = append(out, ls)
+		}
+	}
+	return out, nil
 }
 
 // factStages is one service's Stages as GET /api/delivery/environments

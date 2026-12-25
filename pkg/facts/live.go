@@ -56,6 +56,11 @@ type Live struct {
 	// Box is one data box's backups view in one environment ("" the one it runs in), as GET /api/fleet/backups answers it:
 	// its runs, newest first, and the operations asked on it and not done (databox.* count them).
 	Box func(service, configuration, environment string) (*fleet.BackupsView, error)
+	// Steps is every step of one service as GET /api/delivery/steps evaluates it: the one evaluation per step and
+	// candidate (step.checks*, step.tone project it).
+	Steps func(service string) ([]StepEval, error)
+	// Ladders is every ladder step the environments read draws (GET /api/delivery/environments ladders), with its gates.
+	Ladders func() ([]LadderStep, error)
 }
 
 // Change is one change in a Stage's history: its operation, its type (promote, rollback, override, ...) and whether it

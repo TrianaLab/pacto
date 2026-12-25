@@ -386,7 +386,8 @@ func TestStepsUIFixture(t *testing.T) {
 		// the Stage page's served evaluation of each environment (pkg/facts stage.evaluation and stage.targets)
 		stage := map[string]any{}
 		for _, s := range steps(t, h, "service="+svc) {
-			stage[s.Environment] = get("/api/facts?keys=stage.evaluation,stage.targets&object=" + url.QueryEscape(svc+"/"+s.Environment))
+			// and the step's served gate figures (pkg/facts step.*: its checks, their results and its tone)
+			stage[s.Environment] = get("/api/facts?keys=stage.evaluation,stage.targets,step.checks,step.checksPlatform,step.checksServices,step.checksFailing,step.checksWaiting,step.checksUnknown,step.checksNotRun,step.checksAccepted,step.checksPassing,step.tone&object=" + url.QueryEscape(svc+"/"+s.Environment))
 		}
 		services[svc] = map[string]any{"steps": get("/api/delivery/steps?service=" + svc), "environments": get("/api/delivery/environments?service=" + svc), "stage": stage}
 		for _, s := range steps(t, h, "service="+svc) {

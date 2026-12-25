@@ -8,10 +8,11 @@ import { detailHref, withQ, complianceTone, plural, domainName, TERMS } from '..
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
 import { byEnvOrder, type Gate } from '../data/builder/reads.ts';
-import { checksOf, stepCount, stepInto, stepOfStage, stepHoldSaid } from '../data/delivery.ts';
+import { checksOf, stepInto, stepOfStage, stepHoldSaid } from '../data/delivery.ts';
+import { fact } from '../data/fact.svelte.ts';
 import { breaks } from '../data/builder/states.ts';
 import { knownTone, verifiedIn } from '../data/status.ts';
-import { gatesTone, gatesSaid, type Check, type CheckCount } from '../data/verdict.ts';
+import { stepChecks, stepTone, gatesWords, checkCountOf, type Check, type CheckCount } from '../data/verdict.ts';
 // R10-36: a hint names the gesture the reader has: Tap on a touch screen (a coarse pointer, no hover), else Hover
 export const pointWord = () => (typeof matchMedia === 'function' && matchMedia('(hover: none)').matches ? 'Tap' : 'Hover');
 
@@ -28,7 +29,8 @@ const TC: Record<string, St> = { NonCompliant: 'breaking', Warning: 'attention',
 // barrier is lowered). It opens that gate on Path to production (?focus=env:<to>/gate:<ladder>:<from>><to>), or the
 // ladder's gates when Pacto reads no ladder id
 const GT: Record<string, St> = { warn: 'attention', wait: 'attention', unknown: 'unknown', ok: 'ok' };
-const gateNode = (cs: Check[], env: string, from = '', lad = ''): INode | null => { return cs.length ? { kind: 'gate-closed', name: cs.length > 1 ? `${cs[0].label} +${cs.length - 1}` : cs[0].label, state: GT[gatesTone(cs)], sub: `gate before ${env}`,
+// tone: the step's one tone, served (pkg/facts step.tone for a service's step, ladder.tone for a ladder's), never judged here
+const gateNode = (cs: Check[], env: string, from = '', lad = '', tone = 'unknown'): INode | null => { return cs.length ? { kind: 'gate-closed', name: cs.length > 1 ? `${cs[0].label} +${cs.length - 1}` : cs[0].label, state: GT[tone] ?? 'unknown', sub: `gate before ${env}`,
   href: lad && from ? withQ('#/build/path', { focus: `env:${env}/gate:${lad}:${from}>${env}` }) : '#/build/path', act: lad && from ? 'Select to open this gate' : 'Select to open the gates of this ladder' } as INode : null; };
 // the platform's ladder on Build (no candidate): each gate on a step in the server's segment state, clear, holding or unknown
 const SEG: Record<string, Check['tri']> = { clear: 'OK', holding: 'Problem' };
@@ -79,7 +81,7 @@ export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string
       hold: rs.map((r) => stepHoldSaid(stepOfStage(d.steps, r.key ?? ''))).find(Boolean) ?? '', wait: rs.map((r) => stepOfStage(d.steps, r.key ?? '')?.waits).find(Boolean) ?? '',
       // RC10: the step's gates with their results for its candidate (or the record of how what runs landed), as the server
       // evaluated them: the list the Stage page and the decision page draw
-      gate: sp?.gates?.length ? (({ checks }) => ({ checks, count: stepCount(sp, gatesSaid(checks)), tone: gatesTone(checks) }))({ checks: checksOf(sp) }) : null,
+      gate: sp?.gates?.length ? ((F) => ({ checks: checksOf(sp), count: { ...checkCountOf(F.checks, F.platform, F.services), said: gatesWords(F) }, tone: stepTone(F) }))(stepChecks(m.name, env)) : null,
       clusters: [...new Set(rs.map((r) => r.cluster))].map((c) => ({ name: c, href: c === UNNAMED ? '' : detailHref('cl', c) })) };
   });
   return { from: d.from, why: d.why, ladder: d.ladder?.name ?? '', rows };
@@ -110,7 +112,7 @@ export function deliveryRungs(m: DlvSvc, opt: { ver?: string; targets?: ServiceM
     return {
       env: viaT ? { kind: 'environment', name: env, state: st, sub: `${v}environment its targets report; no Stage delivers it`, href: lr.href || null, act: 'Select to open its target', kl: 'environment' }
         : { kind: 'environment', name: env, state: st, sub: `${v}environment on the platform map`, href: '#/build/path', kl: 'environment' },
-      gate: gateNode(gs, env, i ? fromOf(i) : '', d.ladder?.id ?? ''), runs: vs.length ? vs.join(', ') : 'nothing read running',
+      gate: gateNode(gs, env, i ? fromOf(i) : '', d.ladder?.id ?? '', stepTone(stepChecks(m.name, env))), runs: vs.length ? vs.join(', ') : 'nothing read running',
       stages: viaT ? [] : rows.map((r) => ({ n: { kind: 'service', name: verOn(env, r.cluster) || 'nothing read running', ent: stand(env, r.cluster), state: ((r.tone ?? 'unknown') as St), sub: `${m.name} in ${env} on ${r.cluster} · ${stepHoldSaid(stepOfStage(d.steps, r.key ?? '')) ? `Stage: ${stepHoldSaid(stepOfStage(d.steps, r.key ?? ''))}` : 'Stage'}`, href: `#/stages/${enc(m.name)}/${enc(env)}`, act: 'Select to open this Stage', kl: 'Stage' } as INode, cluster: r.cluster })),
       clusters: cls.map(clNode), targets: [], moreHref: lr.href || undefined,
     };
@@ -280,7 +282,7 @@ export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[]): Sc
   const R: Rung[] = lad.path.map((env, i) => { const r = rungs.find((x) => x.id === env || x.name === env); const gs = i ? lad.gates[`${lad.path[i - 1]}>${env}`] ?? [] : [];
     const cls = [...new Set((r?.envs ?? []).map((e) => e.name))];
     return { env: { kind: 'environment', name: r?.name || env, state: st(r), kl: 'environment', sub: r ? 'environment' : 'environment Pacto read no Stage in', href: withQ('#/build', { focus: 'env:' + env }), act: 'Select to open this environment' },
-      gate: gateNode(segChecks(gs), env, i ? lad.path[i - 1] : '', lad.id),
+      gate: gateNode(segChecks(gs), env, i ? lad.path[i - 1] : '', lad.id, i ? fact('ladder.tone', { object: `${lad.name}/${lad.path[i - 1]}>${env}` })?.rows?.[0] : 'unknown'),
       clusters: cls.map((c) => ({ kind: 'cluster-member', name: c, state: (r!.envs.find((e) => e.name === c)!.st === 'unknown' ? 'unknown' : 'ok') as St, kl: 'runs on', sub: 'cluster member', href: detailHref('cl', c) })) }; });
   ladderStack({ add, plats, edges, rungs: R, ladder: { kind: 'ladder', name: lad.name, state: 'ok', kl: `ladder · ${lad.services.toLocaleString('en-US')} services follow it`, sub: `${lad.path.length} steps`, href: '#/build/path', act: 'Select to edit this ladder' } });
   const offeredAll = offerings.filter((o) => o.prov !== 'inferred');

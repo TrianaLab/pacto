@@ -15,7 +15,7 @@ import type { FigId } from './figures.ts';
 import { builderHref } from '../kit/doors.ts';
 import { hrefFor } from '../router.ts';
 import { mineSet } from './mine.ts';
-import { findingOf, checkOf, keepsText, questionWords, fails, type Waits, type Finding, type GateVerdict } from './verdict.ts';
+import { findingOf, keepsText, questionWords, fails, type Waits, type Finding, type GateVerdict } from './verdict.ts';
 import { blockedFail, blockedDim, type StepEvaluation as Blocked } from './api/steps.ts';
 import { itemHref, findingName } from './api/findings.ts';
 import { plural, decisionHref, andList, askedToFix } from '../kit/kit.ts';

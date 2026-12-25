@@ -2,7 +2,7 @@
 // a failing check never reads Can't tell, and a decision's checklist is its confirm step's checklist.
 import { describe, it, expect, vi } from 'vitest';
 import { api } from '../../lib/api.ts';
-import { checkTri, stateTri, findingTri, findingOf, sevOf, keepsText, checklistOf, verdict, gatesTone, checkCount, checkOf, budgetRecord, gatesSaid, stateOf } from './verdict.ts';
+import { findingTri, findingOf, sevOf, keepsText, gatesWords, tallyWords, checkCountOf, type StepFacts } from './verdict.ts';
 import { acceptLine } from '../kit/prompts.ts';
 import { ladderRows } from '../iso/scenes.ts';
 import { problemsOf, drillItems } from './api/home.ts';
@@ -17,57 +17,12 @@ const it0 = (service: string, category: string, severity: string, summary = `${c
 const DEMO: Item[] = Object.keys(FAMILY).flatMap((c, i) => ['error', 'warning'].map((s) => it0(`svc-${i}-${s}`, c, s)));
 
 describe('the verdict source', () => {
-  it('reads a check: only a pass is OK and a failing check is a Problem, never Can\'t tell', () => {
-    expect(checkTri('Pass')).toBe('OK');
-    expect(checkTri('Fail')).toBe('Problem');
-    expect(checkTri('Unknown')).toBe("Can't tell");
-    expect(checkTri(undefined)).toBe("Can't tell");
-    expect([stateTri('clear'), stateTri('holding'), stateTri('unknown')]).toEqual(['OK', 'Problem', "Can't tell"]);
-    for (const c of checklistOf([{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 80 } }, { gate: 'pacto.impact', result: 'Fail' }])) expect(c.tri).toBe('Problem');
-  });
-  it('marks a known error budget below its gate a problem a person may approve past, as pkg/delivery Verdict.Refuses reads it', () => {
-    const [low, impact] = checklistOf([{ gate: 'pacto.errorBudget', result: 'Fail', citation: { code: 'ErrorBudgetLow' } }, { gate: 'pacto.impact', result: 'Fail' }]);
-    expect([low.tri, low.held]).toEqual(['Problem', true]);
-    expect(impact.held).toBeUndefined();
-  });
-
-  it('names a readiness check by this Stage\'s threshold and says why a check cannot tell', () => {
-    const [r, u] = checklistOf([{ gate: 'pacto.readiness', result: 'Fail', citation: { score: 50, minScore: 80 } }, { gate: 'pacto.health', result: 'Unknown' }]);
-    expect(r.text).toBe('Readiness 50, minimum 80: Problem');
-    expect(u.text).toBe("Health: Can't tell, the check gave no reason. The approver accepts it in the Approve dialog");
-  });
 
   it('marks stale and unknown evidence Can\'t tell, never a problem, and info never a problem', () => {
     expect(findingTri({ severity: 'error', category: 'stale' } as never)).toBe("Can't tell");
     expect(findingTri({ severity: 'warning', category: 'unknown' } as never)).toBe("Can't tell");
     expect(findingTri({ severity: 'info', category: 'invalid' } as never)).toBe('OK');
     expect(findingTri({ severity: 'warning', category: 'invalid' } as never)).toBe('Problem');
-  });
-
-  it('gives every demo finding the same name and mark on Home, the service, the team, the Why? drawer and the Stage', () => {
-    const home = problemsOf(DEMO);
-    const fix = attentionOf({ agent: false, label: 'all teams', findings: DEMO, waits: [], decisions: [], drafts: [], ciGap: null })!.fix;
-    for (const item of DEMO) {
-      const f = findingOf(item);
-      const mark = sevOf(item);
-      // Home and the team page (home.ts problemsOf), the service page (entity.ts toProblem)
-      const h = home.find((p) => p.pk === f.pk)!;
-      expect(h.sev, `${f.pk} on Home`).toBe(mark);
-      expect(toProblem(item).sev, `${f.pk} on the service`).toBe(mark);
-      expect(toProblem(item).dim).toBe(f.dim);
-      expect(h.dim).toBe(f.dim);
-      // the queue's Fix list holds exactly the Problems, named by the verdict source
-      const q = fix.find((x) => x.key === `fix:${f.pk}`);
-      expect(!!q, `${f.pk} in Fix`).toBe(f.tri === 'Problem');
-      if (q) expect(q.finding!.name).toBe(f.name);
-      // the Why? drawer opens the same items under the dimension's name
-      const d = drillItems(f.pk, DEMO);
-      if (d && f.pk.startsWith('checks:')) expect(d.label).toBe((Object.values(DIM).find(([x]) => x === f.dim) ?? [f.dim, f.dim])[1]);
-    }
-    // the Stage names a failing readiness check by the same dimension the readiness finding has
-    const w = waitsOf([{ service: 'svc-r', environment: 'prod', namespace: 'prod', stage: 'svc-r', candidate: '1.3.0', state: 'failing', gates: [{ type: 'readiness', in: true, result: 'fail', rule: 'readiness at least 80', reason: 'readiness 50 below its minimum 80' }] } as never]);
-    expect(w[0].dim).toBe(findingOf(it0('svc-r', 'readiness', 'error')).dim);
-    expect(findingOf(it0('svc-r', 'readiness', 'error')).name).toBe(verdict({ kind: 'stage', name: 'svc-r prod', checks: [{ gate: 'pacto.readiness', result: 'Fail' }] }).dims[0].name);
   });
 
   it('defaults a finding\'s owner to the service owner and says which release it keeps waiting', () => {
@@ -108,36 +63,6 @@ describe('a change reads its gates for itself (cold test 6, C1)', () => {
   });
 });
 
-describe('cold test 8 C2: the accept line never reads as if the threshold holds', () => {
-  it('says what Pacto cannot tell, a failure as a problem and no reason as none', () => {
-    expect(acceptLine(checkOf({ gate: 'errorbudget', result: 'Unknown', message: 'at least 25% of the error budget remains' }))).toBe("Unknown: Pacto can't tell whether at least 25% of the error budget remains. Tick to accept the risk.");
-    expect(acceptLine(checkOf({ gate: 'errorbudget', result: 'Unknown' }))).toBe("Unknown: Pacto can't tell, and the check gave no reason. Tick to accept the risk.");
-    expect(acceptLine(checkOf({ gate: 'errorbudget', result: 'Fail', message: '12% left.' }))).toBe('Problem: 12% left. Tick to accept the risk.');
-    expect(acceptLine(checkOf({ gate: 'errorbudget', result: 'Fail' }))).toBe('Problem: the check failed. Tick to accept the risk.');
-  });
-});
-
-describe('cold test 9 B1: every gate result is one record', () => {
-  it('words an error budget as its value against its threshold, with a remedy, and never passes an unread one', () => {
-    const low = budgetRecord(12, 25);
-    expect(low).toMatchObject({ tri: 'Problem', state: 'fail', measured: '12%', threshold: 'at least 25%', sentence: 'Only 12% of the error budget remains; this gate needs at least 25%' });
-    expect(low.remedy).toMatch(/passes on its own once at least 25% of the budget remains again/);
-    expect(budgetRecord(40, 25)).toMatchObject({ tri: 'OK', state: 'pass', sentence: '40% of the error budget remains; this gate needs at least 25%' });
-    expect(budgetRecord(null, 25)).toMatchObject({ tri: "Can't tell", state: 'unknown' });
-  });
-  it('reads the promoter\'s error budget verdict through the record, and the accept line says the same', () => {
-    const c = checkOf({ gate: 'pacto.errorbudget', result: 'Fail', message: '12% of the error budget remains, below the 25% the gate needs', citation: { code: 'ErrorBudgetLow', min: '25', remaining: '12' } });
-    expect(c.text).toBe('Error budget: Only 12% of the error budget remains; this gate needs at least 25%');
-    expect(c.state).toBe('fail');
-    expect(acceptLine(c)).toBe('Problem: Only 12% of the error budget remains; this gate needs at least 25%. Tick to accept the risk.');
-  });
-  it('says a failing gate and a person\'s approval apart', () => {
-    const cs = [{ gate: 'budget', label: 'Progressive rollout', tri: 'Problem' as const, text: '' }, { gate: 'person', label: 'Approval', tri: "Can't tell" as const, text: '', wait: true }, { gate: 'check', label: 'Contract check', tri: 'OK' as const, text: '' }];
-    expect(cs.map(stateOf)).toEqual(['fail', 'waiting', 'pass']);
-    expect(gatesSaid(cs)).toBe('3 checks: one does not pass (Progressive rollout), one waits for a person, one passes');
-    expect(gatesSaid([cs[2]])).toBe('1 check passes');
-  });
-});
 
 describe('cold test 11 C22: a change reads its own gate threshold', () => {
   it('words a step range as the minimum the service\'s contract sets', async () => {
@@ -164,11 +89,28 @@ describe('cold test 14 C8: operation checks in plain sentences', () => {
   });
 });
 
+// (convergence round 2, item 13) a step's gates are counted, judged and toned by the server (pkg/facts step.*, ladder.*,
+// TestStepFacts); these only word the served facts
+const F = (total: number, rows: string[] = []) => ({ key: '', total, known: true, rows, unit: 'gate', scope: {}, asOf: '' });
+const step = (o: Partial<Record<keyof StepFacts, number>>, failing: string[] = []): StepFacts => ({ checks: F(o.checks ?? 0), platform: F(o.platform ?? 0), services: F(o.services ?? 0), failing: F(o.failing ?? 0, failing),
+  waiting: F(o.waiting ?? 0), unknown: F(o.unknown ?? 0), notRun: F(o.notRun ?? 0), accepted: F(o.accepted ?? 0), passing: F(o.passing ?? 0), tone: F(1, ['ok']) });
 describe('a gate nothing runs', () => {
   // the count agrees with its verb (copy-lint agreement): 'one has not run yet', never '1 not run yet'
-  it('the strip counts gates not run with a verb that agrees', () => {
-    const nr = { gate: 'check', label: 'Contract check', tri: "Can't tell" as const, text: 'x', notRun: true }, ok = { gate: 'impact', label: 'Impact', tri: 'OK' as const, text: 'y' };
-    expect(gatesSaid([nr, ok])).toBe('2 checks: one has not run yet, one passes');
-    expect(gatesSaid([nr, { ...nr, gate: 'impact' }])).toBe('2 checks: 2 have not run yet');
+  it('words the served results, a failing gate named first, and a count with a verb that agrees', () => {
+    expect(gatesWords(step({ checks: 3, notRun: 1, passing: 2 }))).toBe('3 checks: one has not run yet, 2 pass');
+    expect(gatesWords(step({ checks: 3, failing: 1, waiting: 1, passing: 1 }, ['pacto.readiness']))).toBe('3 checks: one does not pass (Readiness), one waits for a person, one passes');
+    expect(gatesWords(step({ checks: 2, passing: 2 }))).toBe('2 checks pass');
+    expect(gatesWords(step({ checks: 2, failing: 2 }, ['a', 'b']), true), 'the pill names none').toBe('2 checks: 2 do not pass');
+    expect(gatesWords({ ...step({}), checks: { ...F(0), known: false } })).toBe('its gates are unknown');
+  });
+  it('words the served check counts and names a draft\'s proposed gates, never counting them', () => {
+    expect(checkCountOf(F(7), F(6), F(1)).said).toBe('6 platform gates + 1 added by services');
+    expect(checkCountOf(F(7), F(6), F(1)).text, 'the served total, never a sum of the parts').toBe('7');
+    expect(checkCountOf(F(1), F(0), F(1), ['Approval']).said).toBe('1 gate added by services; proposed and not published yet: Approval');
+    expect(checkCountOf(null, null, null).text).toBe('…');
+  });
+  it('words a drill\'s served four-state tally, never counting Can\'t tell as failing', () => {
+    expect(tallyWords({ problems: F(2), warnings: F(1), cantTell: F(6), suggestions: F(0) })).toBe("2 problems, 1 warning, 6 Pacto can't tell");
+    expect(tallyWords({ problems: F(0), warnings: F(0), cantTell: F(0), suggestions: F(0) })).toBe('');
   });
 });

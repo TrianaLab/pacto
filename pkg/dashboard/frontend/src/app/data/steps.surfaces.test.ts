@@ -50,6 +50,12 @@ describe('one evaluation per step, drawn the same on every surface (RC10)', () =
       expect(step, 'the fixture holds the step').toBeTruthy();
       const k = `${step.namespace}/${step.operation}`;
       vi.spyOn(api, 'deliverySteps').mockImplementation(async (q) => (q.service ? FX.services[q.service].steps : FX.byOp[`${q.namespace}/${q.operation}`]) as never);
+      // the served facts of each step (GET /api/facts, the demo handler's own answers: stage.evaluation, step.*)
+      vi.spyOn(api, 'facts').mockImplementation(async (q) => {
+        const [sv, ev] = (q.object ?? '').split('/');
+        const served = (FX.services[sv]?.stage?.[ev] as { facts?: { key: string }[] } | undefined)?.facts ?? [];
+        return { facts: (q.keys ?? '').split(',').map((key) => served.find((f) => f.key === key) ?? { key, total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' }) } as never;
+      });
       const gatesIn = (step.gates ?? []).filter((g) => g.in);
       const want = gatesIn.map((g) => `${g.type}:${g.result === 'notrun' ? 'unknown' : g.result}`);
       expect(want.length, 'the step carries gates').toBeGreaterThan(0);

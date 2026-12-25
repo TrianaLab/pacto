@@ -31,7 +31,7 @@
   import { mapPlan, mapCount } from '../../data/builder/mapReview.ts';
   import { readMap, edLoad, edSave, gateEdit, gateLift, slugName, type EditRule } from '../../data/delivery.ts';
   import { checkKinds, effectiveOf, approversOf, edCheck, NEW_RULE, ruleErr } from '../../data/delivery.ts';
-  import { splitChecks, checkCount, proposedGate } from '../../data/verdict.ts';
+  import { splitChecks, ladderChecks, proposedGate } from '../../data/verdict.ts';
   import GateRule from './GateRule.svelte';
   // ro: read-only (Delivery, a service or a Stage page): who owns the gate, what waits there now and Edit in Path to production
   type Props = { X: MapX; g?: Gate | null; r?: Rung | null; from?: string; lad?: string; place?: 'dialog' | 'card'; draft?: EdDraft | null; onedit?: (x: EdDraft) => void; ro?: boolean };
@@ -140,7 +140,7 @@
   <GateRule bind:r={editing.rule} {id} />{#if err && errAt === id}<Refusal r={{ code: err[0], message: err[1] }} />{/if}<div class="actions"><Act action="local" class="btn primary" data-gr-save={id} why={lacks} onclick={save}>Add to draft</Act><button type="button" class="btn" onclick={() => { editing = null; err = null; errAt = ''; }}>Cancel</button></div></div>{/if}{/snippet}
 {#if place === 'card'}<h3 class="h4 mt-ch lm-dh" id="mtc-h" tabindex="-1">{@render head()}</h3>{:else}<h2 tabindex="-1" class="lm-dh">{@render head()}</h2>{/if}
 {#if !G && r}
-  {#each stepLads as l (l.id)}{@const gs = gatesOn(l)}{@const key = `${l.id}|${seg}`}{@const sp = splitChecks(gs)}{@const kinds = checkKinds(gs)}{@const cc = checkCount(gs)}
+  {#each stepLads as l (l.id)}{@const gs = gatesOn(l)}{@const key = `${l.id}|${seg}`}{@const sp = splitChecks(gs)}{@const kinds = checkKinds(gs)}{@const cc = ladderChecks(l.name, from, r.id, sp.proposed.map((g) => g.label || g.type))}
     <svelte:element this={subH} class="h4">{l.name} <span class="more" data-checks={cc.text}>{cc.said}{sp.after.length ? ', and more after release' : ''}. {G ? '' : 'Owned by team platform.'}</span></svelte:element>
     <svelte:element this={subH2} class="h4 more">Platform gates</svelte:element>
     <ul class="rows mt-cgates" data-gplat={l.id}>{#each sp.platform as x (x.type)}<li><span class="t1"><button type="button" class="linkb" data-gopen="{l.id}|{x.type}" onclick={() => (cur = x)}><Gico k={x.type} /> {gateName(x.type)}</button>{#if ro}<span data-geff="{l.id}|{x.type}">: {effectiveOf(x, x.block ? full?.bvals?.[x.block] : undefined)} · owned by team platform</span>{:else}{' '}<span class="more" data-geff="{l.id}|{x.type}">effective: {effectiveOf(x, x.block ? full?.bvals?.[x.block] : undefined)}</span>{/if}</span><span class="s"><span class="more">waits here {heldOf(x)}</span></span>{#if D && mapSet(x)}<span class="r"><Act action={{ owner: PLATFORM, verb: 'remove', what: `${gateName(x.type)} from ${l.name}` }} class="btn sm" data-grm="{l.id}|{x.type}" aria-label="Remove {gateName(x.type)} from {l.name}: {nm(from)} → {r.name}" onclick={() => edit((y) => edDropGate(y, l.id, seg, x.type, x.block), `${gateName(x.type)} is off this step in this draft.`)}>Remove</Act></span>{/if}</li>{:else}<li><Empty title="No platform gate yet" why="Changes pass straight through this step: add a gate to hold them for a check or a person." act={null} /></li>{/each}</ul>

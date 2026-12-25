@@ -7,7 +7,7 @@ import { actorWord } from '../../../lib/format.ts';
 import { recordedOutcome } from '../flows/outcome.ts';
 import { decisionRecord, decisionSigner, whoDecides } from '../flows/decisionKind.ts';
 import { dayTwo } from '../../kit/human.ts';
-import { checkCount, fails } from '../verdict.ts';
+import { fails } from '../verdict.ts';
 import { statusSaid, servedStatus, type Resolved } from '../status.ts';
 import { opHeld, opConcluded } from '../write.ts';
 import { approvalLine, teamsOf } from '../approvalRule.ts';

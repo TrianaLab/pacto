@@ -16,7 +16,7 @@
   import type { Snippet } from 'svelte';
   import { edgeGate, gatesOf, stationHeight, MT_GFIT, type MapX, type MFocus } from './delivery.ts';
   import { plural } from '../../kit/kit.ts';
-  import { checkCount, type CheckCount } from '../../data/verdict.ts';
+  import { ladderChecks, type CheckCount } from '../../data/verdict.ts';
   import type { Gate, Ladder, Rung, Tok } from '../../data/api/delivery.ts';
   let { X, F, ongate, ontok }: { X: MapX; F: MFocus; ongate: (g: Gate, r: Rung, from: string) => void; ontok: (t: Tok) => void } = $props();
   const idx = $derived(new Map(X.rungs.map((r, i) => [r.id, i])));
@@ -38,11 +38,11 @@
 {#snippet wt(w: Fact | null)}{#if w?.total}<span class="mt-wait" title="{factSaid(w)} waiting">⧗ <FactFig f={w} bare /></span>{/if}{/snippet}
 {#snippet fold(cc: CheckCount, r: Rung, body: Snippet, label = cc.text, w = 0)}<details class="mt-gfold"><summary data-checks={cc.text}>{label}<span class="visually-hidden">: {cc.said} into {r.name}{w ? `, ${plural(w, 'change')} waiting` : ''}</span></summary><div class="mt-gl">{@render body()}</div></details>{/snippet}
 {#snippet marker(l: Ladder, k: number, a: string, b: string, pos: string, first: boolean, mseg: string)}{#if idx.has(b)}{@const r = X.rungs[idx.get(b)!]}{@const own = ownOf(a, b)}{@const gs = gatesAt(l, a, b)}{@const wait = waitAt(l, a, b)}
-  {#snippet list()}<StepGates {gs} {r} from={a} onopen={ongate} />{/snippet}
-  {#snippet steplist()}{#each own as x (x.id)}<p class="mt-gll"><b>{x.name}</b><StepGates gs={gatesAt(x, a, b)} {r} from={a} onopen={ongate} />{@render wt(waitAt(x, a, b))}</p>{/each}{/snippet}
-  {#if gs.length || wait?.total}<div data-mseg={mseg} class="lm-port mt-mk l{k % 6}" data-edge="{a}>{b}" role="group" aria-label="{l.name}: {a} promotes to {r.name}" style={pos}>{#if gs.length > MT_GFIT}{@render fold(checkCount(gs), r, list)}{:else}<StepGates {gs} {r} from={a} hideLabel onopen={ongate} />{/if}{@render wt(wait)}</div>{/if}
+  {#snippet list()}<StepGates {gs} {r} from={a} ladder={l.name} onopen={ongate} />{/snippet}
+  {#snippet steplist()}{#each own as x (x.id)}<p class="mt-gll"><b>{x.name}</b><StepGates gs={gatesAt(x, a, b)} {r} from={a} ladder={x.name} onopen={ongate} />{@render wt(waitAt(x, a, b))}</p>{/each}{/snippet}
+  {#if gs.length || wait?.total}<div data-mseg={mseg} class="lm-port mt-mk l{k % 6}" data-edge="{a}>{b}" role="group" aria-label="{l.name}: {a} promotes to {r.name}" style={pos}>{#if gs.length > MT_GFIT}{@render fold(ladderChecks(l.name, a, b), r, list)}{:else}<StepGates {gs} {r} from={a} hideLabel onopen={ongate} />{/if}{@render wt(wait)}</div>{/if}
   <!-- the step chip, one per step: its gates' count in one small chip. hidden stays a static attribute, so only mtPlace shows it -->
-  {#if first}{@const cc = checkCount(own.flatMap((x) => gatesAt(x, a, b)))}{@const tg = cc.platform + cc.services}{@const tw = fact('gate.holdsNow', { object: b })}{#if tg || tw?.total}<div hidden data-sfold="{a}>{b}" data-mseg="{midOf(own).id}|{a}>{b}" class="lm-port mt-mk mt-sfold" data-edge="{a}>{b}" role="group" aria-label="{factSaid(fact('step.ladders', { object: `${a}>${b}` }))}: {a} promotes to {r.name}" style={pos}>{@render fold(cc, r, steplist, tg ? cc.text : `⧗ ${tw?.total}`, tw?.total ?? 0)}</div>{/if}{/if}
+  {#if first}{@const cc = ladderChecks(midOf(own).name, a, b)}{@const tg = cc.all?.total ?? 0}{@const tw = fact('gate.holdsNow', { object: b })}{#if tg || tw?.total}<div hidden data-sfold="{a}>{b}" data-mseg="{midOf(own).id}|{a}>{b}" class="lm-port mt-mk mt-sfold" data-edge="{a}>{b}" role="group" aria-label="{factSaid(fact('step.ladders', { object: `${a}>${b}` }))}: {a} promotes to {r.name}" style={pos}>{@render fold(cc, r, steplist, tg ? cc.text : `⧗ ${tw?.total}`, tw?.total ?? 0)}</div>{/if}{/if}
 {/if}{/snippet}
 {#snippet card(f: NonNullable<MFocus>)}<LmCard {X} F={f} {ongate} {ontok} />{/snippet}
 

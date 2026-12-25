@@ -4,7 +4,7 @@
 import { pendingOf, pendingAll, pendingSaid, waits, sending, type Pending } from './write.ts';
 import { registryRead as isRead } from './flows/states.ts';
 import { read as readDraft, type DraftRec } from './draftStore.ts';
-export { complianceTally, tallySaid, type Tally } from './verdict.ts';
+export { drillTally, tallyWords, type DrillTally } from './verdict.ts';
 // ── a count (RC12, round 9 M-S3) ── the one shape every count selector answers: the rows a surface draws with their
 // total (the server's when the list pages at the 10k-service scale), what one row is (unit) and whose rows they are
 // (scope). Every heading, chip, badge, tab and to-do sum reads total from the same selector that gives the rows it opens,

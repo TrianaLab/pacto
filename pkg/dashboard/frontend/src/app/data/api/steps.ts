@@ -5,7 +5,7 @@
 import { cached } from '../core.ts';
 import { api, type StepEvaluation } from '../../../lib/api.ts';
 import { gateName } from '../../kit/vocab.ts';
-import { gateLabel, type Check, type CheckCount, type Tri } from '../verdict.ts';
+import { gateLabel, type Check, type Tri } from '../verdict.ts';
 
 export type { StepEvaluation };
 
@@ -39,8 +39,6 @@ export const checksOf = (s: StepEvaluation | null | undefined): Check[] =>
     return { gate: g.name || g.type, label, tri: TRI[g.result], state, text: `${label}: ${g.reason || g.rule}`, why: g.reason || undefined, by: g.by || undefined, ...(g.cause ? { cause: g.cause } : {}), ...(g.remedy ? { remedy: g.remedy } : {}), ...(g.result === 'waiting' ? { wait: true } : {}), ...(g.result === 'notrun' ? { notRun: true } : {}) };
   });
 
-// a step's gates counted as the ladder strip's chip says them: the platform's and the service's, from the server's counts
-export const stepCount = (s: StepEvaluation, said: string): CheckCount => ({ platform: s.counts.inPlatform, services: s.counts.in - s.counts.inPlatform, text: String(s.counts.in), said });
 
 // what a page says about a step from the server's words: whether a freeze or a pause holds it, and the waiting line naming
 // the version a person decides (the hold's sentence and the next-promotion sentence are the server's StepEvaluation.next)

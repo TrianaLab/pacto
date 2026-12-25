@@ -144,7 +144,12 @@ describe('the scenes on real data', () => {
     tones: { dev: 'ok', staging: 'attention', prod: 'ok' },
     // each step's gates as the server evaluates them (GET /api/delivery/steps): the drawing reads these, never the ladder's
     steps: [{ environment: 'staging', gates: [{ type: 'readiness', rule: '', in: true, result: 'pass', platform: true }], counts: { total: 1, platform: 1, in: 1, inPlatform: 1 } }, { environment: 'prod', gates: [{ type: 'person', rule: '', in: true, result: 'waiting', platform: true }], counts: { total: 1, platform: 1, in: 1, inPlatform: 1 } }] as never };
-  it('orders the rungs by the ladder, gates each step from the read and stands now where the version runs', () => {
+  it('orders the rungs by the ladder, gates each step from the read and stands now where the version runs', async () => {
+    // each step's tone is served (pkg/facts step.tone over the step evaluation)
+    const { serveFacts, settle } = await import('../data/facts.testkit.ts');
+    serveFacts({ 'step.tone|||||checkout/staging': { total: 1, known: true, rows: ['ok'], unit: 'tone' }, 'step.tone|||||checkout/prod': { total: 1, known: true, rows: ['wait'], unit: 'tone' } });
+    deliveryRungs(svc({ dlv, targets: [] }));
+    await settle();
     const t = (env: string, version: string) => ({ key: 'k/' + env, name: 'w-' + env, cluster: 'eu', ns: 'n', state: 'ok', comp: 'Compliant', env, version, match: 'exact', findings: 0, first: '' });
     const d = deliveryRungs(svc({ dlv, targets: [t('staging', '1.2.0'), t('prod', '1.1.0')] }))!;
     expect(d.rungs.map((r) => r.env.name)).toEqual(['dev', 'staging', 'prod']);
@@ -187,7 +192,11 @@ describe('the scenes on real data', () => {
     const me = sc.nodes.find((n) => n.sel)!;
     for (const w of webs) expect(sc.edges.some((e) => e.ids === `${w.id} ${me.id}`)).toBe(true);
   });
-  it('ladderRows: each rung in ladder order opens its Stage, with the gate into it, its versions and its worst compliance', () => {
+  it('ladderRows: each rung in ladder order opens its Stage, with the gate into it, its versions and its worst compliance', async () => {
+    const { serveFacts, settle } = await import('../data/facts.testkit.ts');
+    serveFacts({ 'step.tone|||||checkout/staging': { total: 1, known: true, rows: ['ok'], unit: 'tone' }, 'step.tone|||||checkout/prod': { total: 1, known: true, rows: ['wait'], unit: 'tone' } });
+    ladderRows(svc({ dlv, targets: [] }));
+    await settle();
     const t = (env: string, version: string, comp = 'Compliant') => ({ key: 'k/' + env, name: 'w-' + env, cluster: 'eu', ns: 'n', state: 'ok', comp, env, version, match: 'exact', findings: 0, first: '' });
     const L = ladderRows(svc({ dlv, targets: [t('staging', '1.2.0', 'Warning'), t('prod', '1.1.0')] }))!;
     expect(L.from).toBe('stages');

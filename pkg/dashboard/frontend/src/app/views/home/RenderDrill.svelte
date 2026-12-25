@@ -1,11 +1,12 @@
 <script lang="ts" module>
   import { type RowClass } from '../../data/facts.registry.ts';
-  import { complianceTally, tallySaid } from '../../data/verdict.ts';
+  import { tallyWords, drillTally, type DrillTally } from '../../data/verdict.ts';
   import { plural as pl } from '../../kit/kit.ts';
-  // drillSaid: the drill's one figure, held here: a runtime drill's conformance checks counted by class from the rows it
-  // draws (drillRows, the same classification its labels read), any other drill's findings by the four-state tally
-  export function drillSaid(items: readonly { severity?: string | null; category?: string }[], rows: readonly { cls: RowClass }[], runtime: boolean): string {
-    if (!runtime) return tallySaid(complianceTally(items as Parameters<typeof complianceTally>[0])) || 'no open finding';
+  // drillSaid: the drill's one figure: a runtime drill's conformance checks worded by class from the rows it draws (drillRows,
+  // the same classification its labels read, no count), any other drill's findings by the served four-state tally
+  // (pkg/facts drill.*, R11 item 6/13)
+  export function drillSaid(tally: DrillTally | null, rows: readonly { cls: RowClass }[], runtime: boolean): string {
+    if (!runtime) return (tally && tallyWords(tally)) || 'no open finding';
     const k = (c: RowClass) => rows.some((r) => r.cls === c);
     return `conformance checks: ${[k('err') ? 'some fail' : '', k('warn') ? 'some warn' : '', k('unknown') ? "Pacto can't tell for some" : ''].filter(Boolean).join(', ')}`.replace(/: $/, '');
   }
@@ -111,7 +112,7 @@
   const fig = $derived.by(() => {
     if (!M) return null;
     const items = runtime ? M.items : distinctFindings(M.items).map((x) => x.it), rows = drillRows(items, finds, runtime);
-    return { rows, said: drillSaid(items, rows, runtime) };
+    return { rows, said: drillSaid(M.svc && M.dim ? drillTally(`checks:${M.svc}:${M.dim}`) : null, rows, runtime) };
   });
   const sel = $derived(M?.items.length ? M.items[runtime ? 0 : Math.min(df, M.items.length - 1)] : null);
   // a runtime drill's selected check is the cause the card explains
