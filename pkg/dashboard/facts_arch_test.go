@@ -48,7 +48,8 @@ var factHelpers = []struct{ fact, primitive, helper string }{
 	{"the events a scope holds (fact audit.events)", "auditScopeWithin", "auditScope"},
 	{"the fleet summary (fact fleet.status: Home, pacto fleet, pacto_fleet_status)", "q.Status", "fleetStatus"},
 	{"the records a metric's window and scope hold (facts metric.*)", "narrowRecords", "narrowStats"},
-	{"the backup runs joined into a metric's records (fact metric.backups)", "s.joinBackupRuns", "narrowStats"},
+	// GET /api/stats' records (narrowStats) and the facts' Live.Backups (factsLive) both join through backupsFor
+	{"the backup runs joined into a metric's records (fact metric.backups)", "s.joinBackupRuns", "backupsFor"},
 }
 
 // funcsCalling maps each primitive to the functions (in non-test files of dir)

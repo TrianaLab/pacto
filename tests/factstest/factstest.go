@@ -24,11 +24,6 @@ type Surface struct {
 	// Records: the surface reads the run records Check's input holds, so its
 	// metrics are compared too; a surface that reads none answers them unknown.
 	Records bool
-	// Live: the surface reads the caller's delivery, drafts, blocks and Audit
-	// log (the dashboard), which Check's input does not hold: its live facts
-	// (facts.ReadsLive) are held to their own properties on that surface (each
-	// total is its rows, a team's rows are the fleet's), never to Compute.
-	Live bool
 }
 
 // Scopes are the fleet and up to n teams, domains and environments of q, and
@@ -140,7 +135,9 @@ func takes(d facts.Def, s facts.Scope) bool {
 //   - a team's, a domain's or an environment's answer is a subset of the fleet's;
 //   - the parts of a sum add up (services = declared + inferred + outside systems; a team's or a domain's page
 //     counts what the scoped services figure counts) and one service has one worst severity;
-//   - every surface answers exactly what facts.Compute answers, scope for scope.
+//   - every surface answers exactly what facts.Compute answers, scope for scope, the live facts (facts.ReadsLive)
+//     included: in.Live is the dashboard's own readers (dashboard.Server.FactsLive), which the CLI and MCP surfaces
+//     read too, so a live figure is held to one answer on the dashboard, the CLI and MCP.
 func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 	t.Helper()
 	compute := func(k string, s facts.Scope) facts.Fact {
@@ -233,10 +230,6 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 			if !sv.Records {
 				keys = slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return strings.HasPrefix(k, "metric.") })
 			}
-			if sv.Live {
-				checkLive(t, sv, keys, s)
-				keys = slices.DeleteFunc(slices.Clone(keys), facts.ReadsLive)
-			}
 			if len(keys) == 0 {
 				continue
 			}
@@ -285,49 +278,6 @@ func union(a, b []string) []string { return slices.Concat(a, b) }
 
 func same(a, b []string) bool {
 	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
-}
-
-// checkLive holds a Live surface's live facts in scope s to their properties
-// on that surface: each total is its rows, each row once, and a scoped
-// answer's rows are the fleet's.
-func checkLive(t *testing.T, sv Surface, keys []string, s facts.Scope) {
-	t.Helper()
-	live := slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return !facts.ReadsLive(k) })
-	if len(live) == 0 {
-		return
-	}
-	ans, err := sv.Answer(live, s)
-	if err != nil {
-		t.Fatalf("%s %+v: %v", sv.Name, s, err)
-	}
-	var fleet map[string]facts.Fact
-	if s != (facts.Scope{}) && s.Object == "" {
-		whole, err := sv.Answer(live, facts.Scope{})
-		if err != nil {
-			t.Fatalf("%s: %v", sv.Name, err)
-		}
-		fleet = map[string]facts.Fact{}
-		for _, f := range whole.Facts {
-			fleet[f.Key] = f
-		}
-	}
-	for _, f := range ans.Facts {
-		if f.Total != len(f.Rows) && !f.More {
-			t.Errorf("%s %s %+v: total %d over %d rows", sv.Name, f.Key, s, f.Total, len(f.Rows))
-		}
-		if len(slices.Compact(slices.Sorted(slices.Values(f.Rows)))) != len(f.Rows) {
-			t.Errorf("%s %s %+v: a row counted twice", sv.Name, f.Key, s)
-		}
-		if w, ok := fleet[f.Key]; ok && w.Known {
-			all := set(w.Rows)
-			for _, r := range f.Rows {
-				if !all[r] {
-					t.Errorf("%s %s %+v: row %q is not in the fleet's answer", sv.Name, f.Key, s, r)
-					break
-				}
-			}
-		}
-	}
 }
 
 // checkMap holds the fleet map's group marks (fleet.Query.Map, a second code

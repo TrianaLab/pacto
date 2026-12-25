@@ -31,7 +31,7 @@ func TestFleetFactsOver(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := fleet.NewQuery(snap)
-	raw, err := FleetFactsOver(q, nil)
+	raw, err := FleetFactsOver(q, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,16 +46,24 @@ func TestFleetFactsOver(t *testing.T) {
 		}
 	}
 	rec := &facts.Records{Scope: stats.Scope{Place: stats.FleetPlacement(q, nil)}, Now: now}
-	if raw, err = FleetFactsOver(q, rec, "--key", "metric.promotions", "--window", "7d"); err != nil || !strings.Contains(string(raw), `"known": true`) {
+	if raw, err = FleetFactsOver(q, rec, nil, "--key", "metric.promotions", "--window", "7d"); err != nil || !strings.Contains(string(raw), `"known": true`) {
 		t.Errorf("metric over records = %s %v", raw, err)
 	}
-	if _, err := FleetFactsOver(q, nil, "--key", "nope"); err == nil {
+	if _, err := FleetFactsOver(q, nil, nil, "--key", "nope"); err == nil {
 		t.Error("an unknown key printed an answer")
+	}
+	// a live fact reads the readers it is given, as the dashboard's: none answers unknown, a draft counts
+	live := &facts.Live{Drafts: func() ([]facts.Draft, error) { return []facts.Draft{{ID: "d1", Kind: "offering", Name: "pg"}}, nil }}
+	if raw, err = FleetFactsOver(q, nil, live, "--key", "drafts.pending"); err != nil || !strings.Contains(string(raw), `"total": 1`) || !strings.Contains(string(raw), `"known": true`) {
+		t.Errorf("a live fact over its readers = %s %v", raw, err)
+	}
+	if raw, err = FleetFactsOver(q, nil, nil, "--key", "drafts.pending"); err != nil || !strings.Contains(string(raw), `"known": false`) {
+		t.Errorf("a live fact with no reader = %s %v", raw, err)
 	}
 	run := func(query func(*cobra.Command) (*fleet.Query, error), records func(*cobra.Command, *fleet.Query) (*facts.Records, error), args ...string) (string, error) {
 		v := viper.New()
 		v.Set(outputFormatKey, "text")
-		cmd := factsCommand(query, records, v)
+		cmd := factsCommand(query, records, func(*cobra.Command, *fleet.Query) (*facts.Live, error) { return nil, errors.New("cluster down") }, v)
 		var out strings.Builder
 		cmd.SetOut(&out)
 		cmd.SetArgs(args)
@@ -73,6 +81,9 @@ func TestFleetFactsOver(t *testing.T) {
 	}
 	if _, err := run(fleetOf, func(*cobra.Command, *fleet.Query) (*facts.Records, error) { return nil, errors.New("records down") }, "--key", "metric.promotions"); err == nil {
 		t.Error("a failed record read printed an answer")
+	}
+	if _, err := run(fleetOf, nil, "--key", "todo.decide"); err == nil {
+		t.Error("a failed live read printed an answer")
 	}
 }
 

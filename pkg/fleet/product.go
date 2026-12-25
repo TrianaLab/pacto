@@ -765,10 +765,11 @@ type OverviewSummary struct {
 	Services           int `json:"services" doc:"Services a contract revision or a Pacto target describes"`
 	InferredServices   int `json:"inferredServices" doc:"Services Pacto infers from workloads no contract describes; counted apart from services"`
 	InferredUnverified int `json:"inferredUnverified,omitempty" doc:"Of inferredServices, those in a namespace whose Pacto targets Pacto could not read, so a contract may describe them"`
-	// Externals counts the external systems the services declare, one per
-	// canonical identity (none is folded here); HiddenExternals those only
-	// services the caller's permissions hide declare, never named.
-	Externals       int `json:"externals" doc:"The external systems the services declare, one per canonical identity"`
+	// Externals counts the external systems the services declare, as the
+	// fact services.external counts them (past the external cap the least
+	// consumed fold into other egress, and Meta says so); HiddenExternals
+	// those only services the caller's permissions hide declare, never named.
+	Externals       int `json:"externals" doc:"The external systems the services declare, as the fact services.external counts them: past the external cap the least consumed fold into other egress"`
 	HiddenExternals int `json:"hiddenExternals,omitempty" doc:"The external systems only services the caller's permissions hide declare; never named"`
 	// UnownedExternals counts the UNOWNED_EXTERNAL attention items, which
 	// the unowned tile adds to the services with no owner.
@@ -1082,7 +1083,6 @@ func (q *Query) buildOverview() *Overview {
 			continue // an interface or adapter is no service of the fleet
 		}
 		if s.Inferred() {
-			sum.InferredServices++
 			sum.InferredUnverified += b2i(s.inferredWorkload() && s.Workload.DeclarationUnverified)
 			continue
 		}
@@ -1091,13 +1091,19 @@ func (q *Query) buildOverview() *Overview {
 			sum.InvalidGoldenPaths += b2i(s.Status == StatusInvalid)
 			continue
 		}
-		sum.Services++
 		q.addOwnership(&sum.Ownership, s)
 		sum.Knowledge.addService(q, s)
 	}
 	sum.Knowledge.finish()
 	sum.KnowledgeItems = len(q.knowledgeAttention()) + len(q.inferredProviderAttention()) + len(q.externalChangedAttention()) + len(q.managedGroupAttention())
-	sum.Externals, sum.HiddenExternals = len(q.snap.Externals), q.snap.hiddenExternals
+	// the services, inferred services and outside systems are the populations the facts services.declared,
+	// services.inferred and services.external count over the fleet: one filter each, never a counter of their own
+	// ponytail: a filter of fixed kinds the fleet never refuses: no error to answer
+	declared, _ := q.EntityKeys(ServicesFilter(EntityFilter{}, DeclarationDeclared))
+	inferred, _ := q.EntityKeys(ServicesFilter(EntityFilter{}, DeclarationInferred))
+	externals, _ := q.EntityKeys(ExternalsFilter)
+	sum.Services, sum.InferredServices = len(declared), len(inferred)
+	sum.Externals, sum.HiddenExternals = len(externals), q.snap.hiddenExternals
 	sum.UnownedExternals = len(q.unownedExternalAttention())
 
 	var recent []EvidenceItem
@@ -1600,13 +1606,9 @@ const maxErringServices = 50
 // severity by [WorstSeverity], the rule the map and the facts count by (info
 // counts for neither).
 func (q *Query) serviceSeverities(items []AttentionItem) ServiceSeverities {
-	out := ServiceSeverities{Erring: []string{}}
-	for k, sev := range WorstSeverity(items) {
-		if sev == severityWarning {
-			out.Warnings++
-			continue
-		}
-		out.Errors++
+	erring, warning := ServicesAtWorst(items, severityError), ServicesAtWorst(items, severityWarning)
+	out := ServiceSeverities{Errors: len(erring), Warnings: len(warning), Erring: []string{}}
+	for _, k := range erring {
 		name := k
 		if s := q.snap.Services[ServiceKey(k)]; s != nil {
 			name = s.Name

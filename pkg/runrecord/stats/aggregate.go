@@ -404,18 +404,31 @@ func isChangeKind(kind string) bool {
 	return kind == runrecord.KindDiff || kind == runrecord.KindImpact
 }
 
-// ciMetrics computes the CI numbers and counts the distinct changes.
+// ciMetrics is the CI numbers, each the count of the records Behind lists
+// for its metric (behindMetrics: one definition per metric, so a figure and
+// its drill are one list), and the distinct changes.
 func ciMetrics(entries []Entry) (Metrics, int) {
-	changes := changesOf(entries)
+	behind := func(metric string) []Entry { return behindMetrics[metric](entries, nil) }
 	var m Metrics
-	for _, recs := range changes {
-		if n := breakingRuns(recs); n > 0 {
-			m.BreakingCaught.Distinct++
-			m.BreakingCaught.Runs += n
+	m.Changes = len(changesOf(entries))
+	m.BreakingCaught.Distinct = len(behind("breaking"))
+	for _, e := range entries {
+		if isChangeKind(e.Record.Kind) && e.Record.Classification == classificationBreaking {
+			m.BreakingCaught.Runs++
 		}
-		countGate(&m, newestGate(recs))
 	}
-	m.Changes = len(changes)
+	m.Gates.Clear, m.Gates.Unverified = len(behind("clear")), len(behind("unverified"))
+	blocked := behind("blocked")
+	m.Gates.Blocked = len(blocked)
+	for _, e := range blocked {
+		if c := e.Record.Consumers; c != nil {
+			m.ConsumersProtected.Count += c.Blocking
+			m.ConsumersProtected.Unknown += c.Unknown
+			if e.Record.Completeness != string(fleet.CompletenessComplete) {
+				m.ConsumersProtected.Partial++
+			}
+		}
+	}
 	return m, m.Changes
 }
 
@@ -432,16 +445,6 @@ func changesOf(entries []Entry) map[string][]Entry {
 	return changes
 }
 
-func breakingRuns(recs []Entry) int {
-	n := 0
-	for _, e := range recs {
-		if e.Record.Classification == classificationBreaking {
-			n++
-		}
-	}
-	return n
-}
-
 // newestGate is the newest record of a change that carries a gate verdict.
 func newestGate(recs []Entry) *Entry {
 	var best *Entry
@@ -451,29 +454,6 @@ func newestGate(recs []Entry) *Entry {
 		}
 	}
 	return best
-}
-
-// countGate counts a change's newest verdict. A verdict the aggregation does
-// not name counts nowhere.
-func countGate(m *Metrics, e *Entry) {
-	if e == nil {
-		return
-	}
-	switch e.Record.Gate.Verdict {
-	case runrecord.VerdictClear:
-		m.Gates.Clear++
-	case runrecord.VerdictUnverified:
-		m.Gates.Unverified++
-	case runrecord.VerdictBlocked:
-		m.Gates.Blocked++
-		if c := e.Record.Consumers; c != nil {
-			m.ConsumersProtected.Count += c.Blocking
-			m.ConsumersProtected.Unknown += c.Unknown
-			if e.Record.Completeness != string(fleet.CompletenessComplete) {
-				m.ConsumersProtected.Partial++
-			}
-		}
-	}
 }
 
 // otherClustersMessage says how many operation records of other clusters

@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
@@ -93,5 +94,30 @@ func TestNarrowStatsBackupsOfOneBox(t *testing.T) {
 	}
 	if n := backups(""); n != 2 {
 		t.Errorf("the service counts %d backups, want the Back up now record and the run it did not record", n)
+	}
+}
+
+// TestFactsLiveJoinsBackupRuns: the live readers `pacto fleet facts` and
+// pacto_fleet_facts read (FactsLive) join the backup runs a data page lists
+// through the very reader GET /api/stats joins them with (backupsFor), so
+// metric.backups counts them on every surface; a caller inside a request
+// keeps its own request.
+func TestFactsLiveJoinsBackupRuns(t *testing.T) {
+	q, api := backupsFixture(t)
+	s := backupJoinServer(api)
+	l := s.FactsLive(context.Background(), q)
+	if l.Backups == nil {
+		t.Fatal("a dashboard that serves delivery reads no backup runs for the facts")
+	}
+	runs, err := l.Backups([]string{"orders"}, nil)
+	if err != nil || len(runs) != len(s.backupsFor(context.Background(), q, "")([]string{"orders"}, nil)) || len(runs) == 0 {
+		t.Fatalf("live backup runs = %+v %v", runs, err)
+	}
+	r := httptest.NewRequest(http.MethodGet, "/api/facts", nil)
+	if l := s.FactsLive(context.WithValue(r.Context(), requestKey{}, r), q); l.Backups == nil {
+		t.Fatal("a caller inside a request reads no backup runs")
+	}
+	if l := NewServer(Options{}).FactsLive(context.Background(), q); l.Backups != nil {
+		t.Fatal("a dashboard with no delivery reads backup runs")
 	}
 }

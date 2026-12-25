@@ -26,6 +26,7 @@ import (
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/logging"
 	"github.com/trianalab/pacto/v5/pkg/netguard"
@@ -401,6 +402,7 @@ func remoteCallerFor(cmd *cobra.Command, svc *app.Service, version string, args 
 			return c
 		}
 		rm.reads = mcpDeliveryReads(id, rm.modes.Fleet, deliveryNarrowing(flagNamespaces(cmd)))
+		rm.live = mcpFactsLive(id, rm.modes.Fleet, deliveryNarrowing(flagNamespaces(cmd)), nil)
 		rm.installed, rm.installedAt = id.installedProbe(), id.installedAt()
 	}
 	if err = rm.serve(s); err != nil {
@@ -434,10 +436,12 @@ type remoteMCP struct {
 	newClient func(*rest.Config) (dynamic.Interface, error)
 	claims    authn.Claims
 	// delivery builds a caller's delivery client; nil without delivery.
-	delivery    func(dynamic.Interface) *app.Delivery
-	modes       pactomcp.Modes
-	authoring   pactomcp.Authoring
-	reads       func(*app.Delivery, string) pactomcp.DeliveryReads
+	delivery  func(dynamic.Interface) *app.Delivery
+	modes     pactomcp.Modes
+	authoring pactomcp.Authoring
+	reads     func(*app.Delivery, string) pactomcp.DeliveryReads
+	// live binds a caller's pacto_fleet_facts live readers (mcpFactsLive); nil reads none.
+	live        func(*app.Delivery, string) func(context.Context, *fleet.Query) *facts.Live
 	installed   func(context.Context) (bool, error)
 	installedAt func() time.Time
 	// id is the dashboard's identity on its /mcp: members plan through it,
@@ -582,6 +586,11 @@ func (rm remoteMCP) callerModes(ctx context.Context) pactomcp.Modes {
 	if who := reviewedFrom(ctx); who.delivery != nil {
 		m.Delivery = &pactomcp.DeliveryMode{API: rm.deliveryAPI(who.delivery), Writes: who.writes, Caller: who.caller,
 			Reads: rm.reads(who.delivery, remoteCallerKey(who.person)), CallerAt: time.Now(), Installed: rm.installed, InstalledAt: rm.installedAt}
+		if rm.live != nil && m.Fleet != nil { // this caller's live facts, as the dashboard reads them for them
+			fm := *m.Fleet
+			fm.Opts.Live = rm.live(who.delivery, remoteCallerKey(who.person))
+			m.Fleet = &fm
+		}
 	}
 	return m
 }

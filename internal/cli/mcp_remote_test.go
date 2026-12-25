@@ -18,6 +18,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/spf13/cobra"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/dynamic"
@@ -151,6 +152,12 @@ type remoteWorld struct {
 // newRemoteWorld takes the server's auth from a, else w.fa.
 func newRemoteWorld(t *testing.T, a ...mcpAuth) *remoteWorld {
 	t.Helper()
+	return newRemoteWorldWith(t, nil, a...)
+}
+
+// newRemoteWorldWith is newRemoteWorld with tune's flags set on its command too.
+func newRemoteWorldWith(t *testing.T, tune func(*cobra.Command), a ...mcpAuth) *remoteWorld {
+	t.Helper()
 	w := &remoteWorld{fa: &fakeMCPAuth{exchange: true}, user: "system:serviceaccount:agents:bot"}
 	d := deliveryDeps(w.user, nil)
 	d.clusterConfig = func() (*rest.Config, error) {
@@ -174,6 +181,9 @@ func newRemoteWorld(t *testing.T, a ...mcpAuth) *remoteWorld {
 	cmd := newMCPCommand(app.NewService(nil, nil), "v", d)
 	_ = cmd.Flags().Set("oidc-username-claim", "email")
 	_ = cmd.Flags().Set("delivery", "true")
+	if tune != nil {
+		tune(cmd)
+	}
 	err := remoteCallerFor(cmd, app.NewService(nil, nil), "v", nil, d, &s)
 	expect(t, err == nil, "remote delivery: %v", err)
 	w.h = mcpHandler(s)

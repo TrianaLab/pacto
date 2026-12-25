@@ -355,10 +355,20 @@ func (s *Server) narrowStats(ctx context.Context, r *statsRead, sc statsScopeInp
 			r.set.Entries = slices.DeleteFunc(r.set.Entries, func(e stats.Entry) bool { return e.Record.Type == "backup" })
 		}
 		if r.view != nil {
-			r.set.Entries = append(r.set.Entries[:len(r.set.Entries):len(r.set.Entries)], s.joinBackupRuns(ctx, r.view, sc.Services, sc.Configuration, r.set.Entries)...)
+			r.set.Entries = append(r.set.Entries[:len(r.set.Entries):len(r.set.Entries)], s.backupsFor(ctx, r.view, sc.Configuration)(sc.Services, r.set.Entries)...)
 		}
 	}
 	return nil
+}
+
+// backupsFor is the one reader of the backup runs a metric's records join
+// (joinBackupRuns), over q's services and, when named, one configuration:
+// GET /api/stats' records (narrowStats) and the facts' Live.Backups
+// (factsLive, fact metric.backups) both read it.
+func (s *Server) backupsFor(ctx context.Context, q *fleet.Query, configuration string) func(services []string, have []stats.Entry) []stats.Entry {
+	return func(services []string, have []stats.Entry) []stats.Entry {
+		return s.joinBackupRuns(ctx, q, services, configuration, have)
+	}
 }
 
 // joinBackupRuns is R9-02 (RC13, fact metric.backups): the backup runs of

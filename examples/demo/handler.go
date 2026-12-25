@@ -22,6 +22,13 @@ var demoBadges = []string{"team:payments", "service:orders-service"}
 // demoHandler is the demo's in-memory API: every huma operation plus the raw
 // routes, as a live dashboard serves them.
 func demoHandler(opts dashboard.Options) http.Handler {
+	_, h := demoDashboard(opts)
+	return h
+}
+
+// demoDashboard is demoHandler and the dashboard server it serves: a test reads
+// the server's live fact readers (FactsLive) beside its handler.
+func demoDashboard(opts dashboard.Options) (*dashboard.Server, http.Handler) {
 	if opts.MCPSource == "" {
 		opts.MCPSource = demoMCPSource
 	}
@@ -29,7 +36,7 @@ func demoHandler(opts dashboard.Options) http.Handler {
 	srv := dashboard.NewServer(opts)
 	srv.RegisterOperations(humago.New(mux, dashboard.APIConfig()))
 	srv.RegisterRawRoutes(mux)
-	return recovering(dashboard.Holding(previewAppURLs(mux)))
+	return srv, recovering(dashboard.Holding(previewAppURLs(mux)))
 }
 
 // reportPanic tells the reader's console that the engine failed; the tab sets

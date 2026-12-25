@@ -113,6 +113,14 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 		return c
 	}
 	rm.reads = mcpDeliveryReads(id, rm.modes.Fleet, deliveryNarrowing(splitNamespaces(v.GetString("dashboard.namespace"))))
+	// pacto_fleet_facts' live facts read the caller's delivery and the dashboard's own Audit log, drafts and blocks stores,
+	// by the readers its GET /api/facts runs
+	rm.live = mcpFactsLive(id, rm.modes.Fleet, deliveryNarrowing(splitNamespaces(v.GetString("dashboard.namespace"))), func(o *dashboard.Options) {
+		if id.drafts != nil {
+			o.Drafts = id.drafts
+		}
+		o.Blocks = d.blockKernel(svc)
+	})
 	rm.installed, rm.installedAt = id.installedProbe(), id.installedAt()
 	rm.id = id
 	// ponytail: only a bundle can fail to register, and the dashboard serves

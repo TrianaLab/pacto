@@ -46,13 +46,17 @@ type fleetFactsArgs struct {
 	Rows    int      `json:"rows"`
 }
 
-func fleetFactsHandler(q *fleet.Query, records func(context.Context, *fleet.Query) (*facts.Records, error)) mcpsdk.ToolHandlerFor[fleetFactsArgs, any] {
+func fleetFactsHandler(q *fleet.Query, records func(context.Context, *fleet.Query) (*facts.Records, error), live func(context.Context, *fleet.Query) *facts.Live) mcpsdk.ToolHandlerFor[fleetFactsArgs, any] {
 	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetFactsArgs) (*mcpsdk.CallToolResult, any, error) {
 		keys := a.Keys
 		if len(keys) == 0 {
 			keys = facts.Summary
 		}
 		in := facts.Input{Q: q}
+		// a live fact reads the caller's delivery, drafts, blocks and Audit log as the dashboard reads them; none read answers unknown
+		if live != nil && slices.ContainsFunc(keys, facts.ReadsLive) {
+			in.Live = live(ctx, q)
+		}
 		// a metric counts the run records, read as the dashboard reads them; none read answers unknown
 		if records != nil && slices.ContainsFunc(keys, func(k string) bool { return strings.HasPrefix(k, "metric.") }) {
 			r, err := records(ctx, q)

@@ -143,6 +143,12 @@ type FleetOptions struct {
 	// facts over, for the caller's view, as the dashboard's GET /api/facts
 	// does; nil reads none, so every metric answers unknown.
 	Records func(ctx context.Context, q *fleet.Query) (*facts.Records, error)
+	// Live reads what pacto_fleet_facts' live facts (facts.ReadsLive) count
+	// beyond the snapshot, for the caller: the delivery Stages and decisions,
+	// the drafts, the blocks and the Audit log, by the readers the
+	// dashboard's GET /api/facts runs (dashboard.Server.FactsLive); nil reads
+	// none, so every live fact answers unknown.
+	Live func(ctx context.Context, q *fleet.Query) *facts.Live
 	// Stages finds the one Stage that delivers service in environment, for
 	// the exact operation call of an attention item a provision fixes; nil
 	// (no delivery served) finds none, so such an item names no tool.
@@ -312,7 +318,7 @@ func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetO
 	addFleetTool(server, fleetGraphTool(), src, opts, fleetGraphHandler)
 	addFleetTool(server, fleetStatusTool(), src, opts, fleetStatusHandler, pagedSpec[fleetStatusArgs]())
 	addFleetTool(server, fleetFactsTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetFactsArgs, any] {
-		return fleetFactsHandler(q, opts.Records)
+		return fleetFactsHandler(q, opts.Records, opts.Live)
 	})
 	addFleetTool(server, fleetExplainTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetExplainArgs, any] {
 		return fleetExplainHandler(q, served)

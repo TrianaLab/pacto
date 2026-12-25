@@ -17,24 +17,29 @@ import (
 // newFleetFactsCommand prints the figures the dashboard shows, by key and
 // scope, from the one function per key (pkg/facts) that GET /api/facts and
 // pacto_fleet_facts answer too.
-func newFleetFactsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
-	cmd := factsCommand(func(cmd *cobra.Command) (*fleet.Query, error) { return buildQuery(cmd, svc) }, registryRecords(svc), v)
+func newFleetFactsCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
+	cmd := factsCommand(func(cmd *cobra.Command) (*fleet.Query, error) { return buildQuery(cmd, svc) }, registryRecords(svc), clusterFactsLive(d), v)
 	cmd.Flags().String("registry", "", "the stats repository whose run records the metric.* facts count (default $PACTO_STATS_REGISTRY); none read answers them unknown")
 	return cmd
 }
 
 // FleetFactsOver runs `pacto fleet facts args...` over q, its metrics over
-// rec (nil reads none), and answers its JSON output: the property check
-// (tests/factstest) runs the CLI twin on the demo fleet, which only
-// examples/demo builds.
-func FleetFactsOver(q *fleet.Query, rec *facts.Records, args ...string) ([]byte, error) {
+// rec and its live facts over live (nil reads none), and answers its JSON
+// output: the property check (tests/factstest) runs the CLI twin on the demo
+// fleet, which only examples/demo builds, with the live readers the demo
+// dashboard's GET /api/facts runs (dashboard.Server.FactsLive).
+func FleetFactsOver(q *fleet.Query, rec *facts.Records, live *facts.Live, args ...string) ([]byte, error) {
 	v := viper.New()
 	v.Set(outputFormatKey, "json")
 	var records func(*cobra.Command, *fleet.Query) (*facts.Records, error)
 	if rec != nil {
 		records = func(*cobra.Command, *fleet.Query) (*facts.Records, error) { return rec, nil }
 	}
-	cmd := factsCommand(func(*cobra.Command) (*fleet.Query, error) { return q, nil }, records, v)
+	var lives func(*cobra.Command, *fleet.Query) (*facts.Live, error)
+	if live != nil {
+		lives = func(*cobra.Command, *fleet.Query) (*facts.Live, error) { return live, nil }
+	}
+	cmd := factsCommand(func(*cobra.Command) (*fleet.Query, error) { return q, nil }, records, lives, v)
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetArgs(args)
@@ -44,15 +49,18 @@ func FleetFactsOver(q *fleet.Query, rec *facts.Records, args ...string) ([]byte,
 }
 
 // factsCommand is the command over query; records reads the run records a
-// metric fact counts (nil reads none: every metric answers unknown).
-func factsCommand(query func(*cobra.Command) (*fleet.Query, error), records func(*cobra.Command, *fleet.Query) (*facts.Records, error), v *viper.Viper) *cobra.Command {
+// metric fact counts and live what a live fact counts (each nil reads none:
+// those facts answer unknown).
+func factsCommand(query func(*cobra.Command) (*fleet.Query, error), records func(*cobra.Command, *fleet.Query) (*facts.Records, error),
+	live func(*cobra.Command, *fleet.Query) (*facts.Live, error), v *viper.Viper) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "facts",
 		Short: "Print the fleet's figures by key and scope, as the dashboard shows them",
 		Long: "Prints each named figure (a fact): how many rows it counts, what one row is and the scope, window and " +
 			"environment it was taken over, from the same function the dashboard and pacto_fleet_facts read. With no " +
 			"--key it prints the fleet summary. --rows lists the rows each counts. Keys: " + strings.Join(facts.Keys(), ", ") + ". " +
-			"A metric reads run records; with none read it prints unknown, never 0.",
+			"A metric reads run records; with none read it prints unknown, never 0. A live fact (Stages, decisions, drafts, To do) reads the " +
+			"kubeconfig's cluster as pacto mcp --delivery does; with no cluster to read it prints unknown.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			q, err := query(cmd)
@@ -75,6 +83,11 @@ func factsCommand(query func(*cobra.Command) (*fleet.Query, error), records func
 			in := facts.Input{Q: q}
 			if records != nil && slices.ContainsFunc(keys, func(k string) bool { return strings.HasPrefix(k, "metric.") }) {
 				if in.Records, err = records(cmd, q); err != nil {
+					return err
+				}
+			}
+			if live != nil && slices.ContainsFunc(keys, facts.ReadsLive) {
+				if in.Live, err = live(cmd, q); err != nil {
 					return err
 				}
 			}
@@ -129,5 +142,24 @@ func registryRecords(svc *app.Service) func(*cobra.Command, *fleet.Query) (*fact
 			return nil, err
 		}
 		return facts.RecordsOver(q, set, statsNow()), nil
+	}
+}
+
+// clusterFactsLive reads the live facts (facts.ReadsLive) over the
+// kubeconfig's cluster with the readers the dashboard's GET /api/facts runs
+// (mcpFactsLive), as pacto mcp --delivery reads them for this user. No cluster
+// to read (no kubeconfig) reads none, so they answer unknown.
+func clusterFactsLive(d deps) func(*cobra.Command, *fleet.Query) (*facts.Live, error) {
+	return func(cmd *cobra.Command, q *fleet.Query) (*facts.Live, error) {
+		if _, err := d.newDynamic(); err != nil {
+			return nil, nil
+		}
+		c, _, err := deliveryClient(cmd, d)
+		if err != nil {
+			return nil, err
+		}
+		cluster, _ := d.clusterConfig()
+		id := baseDashboardIdentity(cluster, d, c.Trust, c.PolicyNamespace)
+		return mcpFactsLive(id, nil, deliveryNarrowing(flagNamespaces(cmd)), nil)(c, "")(cmd.Context(), q), nil
 	}
 }

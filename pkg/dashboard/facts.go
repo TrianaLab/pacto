@@ -10,7 +10,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v5/pkg/facts"
-	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // factsInput is a GET /api/facts request: the keys, their one scope and how
@@ -56,7 +55,7 @@ func (s *Server) getFacts(ctx context.Context, in *factsInput) (*bodyOf[facts.An
 		fin.Live = s.factsLive(ctx, q)
 	}
 	if slices.ContainsFunc(keys, func(k string) bool { return strings.HasPrefix(k, "metric.") }) && s.opts.Stats != nil {
-		if fin.Records, err = s.factRecords(ctx, q, sc); err != nil {
+		if fin.Records, err = s.factRecords(ctx); err != nil {
 			return nil, err
 		}
 	}
@@ -70,35 +69,12 @@ func (s *Server) getFacts(ctx context.Context, in *factsInput) (*bodyOf[facts.An
 	return &bodyOf[facts.Answer]{Body: facts.Answer{Facts: out}}, nil
 }
 
-// factRecords are the run records the caller may count, with the backup runs
-// of the services in scope joined (fact metric.backups counts what each data
-// box's Backups section lists, R9-02).
-// ponytail: the backup join reads each service's data boxes; a fleet-wide
-// metric.backups at 10k services pays one Backups read per box.
-func (s *Server) factRecords(ctx context.Context, q *fleet.Query, sc facts.Scope) (*facts.Records, error) {
-	var aud *fleet.Audience
-	if sc.Team != "" {
-		aud = &fleet.Audience{OwnerKeys: strings.Split(sc.Team, ",")}
-	}
-	// ponytail: a filter of fixed kinds the fleet never refuses: no error to answer
-	svcs, _ := q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Audience: aud, BusinessDomain: sc.Domain, Cluster: sc.Cluster, Template: fleet.TemplateExclude})
-	if sc.Service != "" {
-		svcs = slices.DeleteFunc(svcs, func(k string) bool {
-			sv := q.SnapshotForSerialization().Services[fleet.ServiceKey(k)]
-			return sv == nil || sv.Name != sc.Service
-		})
-	}
-	var names []string
-	snap := q.SnapshotForSerialization()
-	for _, k := range svcs {
-		if sv := snap.Services[fleet.ServiceKey(k)]; sv != nil {
-			names = append(names, sv.Name)
-		}
-	}
-	if len(names) == 0 {
-		names = []string{""} // no service in scope: no record counts
-	}
-	r, err := s.readStats(ctx, "30d", statsScopeInput{Services: names})
+// factRecords are the run records the caller may count, the whole fleet's:
+// each metric fact narrows them to its own scope (pkg/facts), and the backup
+// runs of the data boxes in that scope join there through Live.Backups, so
+// one record read answers every scope and the CLI and MCP count the same.
+func (s *Server) factRecords(ctx context.Context) (*facts.Records, error) {
+	r, err := s.readStats(ctx, "30d", statsScopeInput{})
 	if err != nil {
 		return nil, err
 	}

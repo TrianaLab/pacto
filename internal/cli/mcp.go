@@ -746,6 +746,9 @@ func buildDeliveryMode(cmd *cobra.Command, svc *app.Service, d deps, fm *pactomc
 	// that context's own credentials, as the fleet does.
 	id.entries = memoEntries(fleetEntries(svc, d, mcpFleetOptions(cmd)))
 	reads := mcpDeliveryReads(id, fm, deliveryNarrowing(flagNamespaces(cmd)))
+	if fm != nil { // pacto_fleet_facts' live facts read this caller's delivery as the dashboard's GET /api/facts does
+		fm.Opts.Live = mcpFactsLive(id, fm, deliveryNarrowing(flagNamespaces(cmd)), nil)(c, "")
+	}
 	return &pactomcp.DeliveryMode{API: mcpDelivery{Delivery: c, members: id.members}, Writes: caller.Class == delivery.ClassAgent, Caller: caller,
 		Reads: reads(c, ""), CallerAt: time.Now(), Installed: id.installedProbe(), InstalledAt: id.installedAt(), Refs: c}, nil
 }

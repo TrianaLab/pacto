@@ -2,12 +2,15 @@ package dashboard
 
 import (
 	"context"
+	"net/http"
+	"net/url"
 	"slices"
 	"sync"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 )
 
 // factsPage bounds every page a live fact reads below each route's own
@@ -39,6 +42,10 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		l.Decisions = func() ([]facts.Decision, error) { d, err := read(); return d.decisions, err }
 		l.Moving = func() ([]facts.Decision, error) { d, err := read(); return d.moving, err }
 		l.Offers = func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) }
+		// the backup runs each data page's Backups section lists, read as the caller (backupsFor): metric.backups
+		// counts them as GET /api/stats does
+		runs := s.backupsFor(ctx, q, "")
+		l.Backups = func(services []string, have []stats.Entry) ([]stats.Entry, error) { return runs(services, have), nil }
 	}
 	if s.opts.Drafts != nil {
 		l.Drafts = sync.OnceValues(func() ([]facts.Draft, error) { return s.factDrafts(ctx) })
@@ -71,6 +78,20 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		l.Touched = sync.OnceValues(func() ([]facts.Touched, error) { return s.factTouched(ctx) })
 	}
 	return l
+}
+
+// FactsLive is the facts.Live GET /api/facts reads, for a caller outside
+// an HTTP request: `pacto fleet facts` and pacto_fleet_facts read these very
+// readers over an in-process dashboard, so every live figure is one answer on
+// every surface. ctx carries the caller as this dashboard's Delivery option
+// reads it.
+func (s *Server) FactsLive(ctx context.Context, q *fleet.Query) *facts.Live {
+	if requestFrom(ctx) == nil {
+		// an in-process read of GET /api/facts, never sent anywhere: only its context is read
+		r := (&http.Request{Method: http.MethodGet, URL: &url.URL{Path: "/api/facts"}, Header: http.Header{}}).WithContext(ctx)
+		ctx = context.WithValue(ctx, requestKey{}, r)
+	}
+	return s.factsLive(ctx, q)
 }
 
 // factStages is one service's Stages as GET /api/delivery/environments

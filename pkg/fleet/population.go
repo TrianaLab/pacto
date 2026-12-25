@@ -1,5 +1,7 @@
 package fleet
 
+import "slices"
+
 // entityPopulation is every row f matches, sorted, before any page: the one
 // population [Query.Entities] pages and [Query.EntityKeys] counts. It fills
 // f's defaulted kinds.
@@ -107,6 +109,34 @@ func WorstSeverity(items []AttentionItem) map[string]string {
 			out[svc] = w
 		}
 	}
+	return out
+}
+
+// ServicesFilter is f kept to the services of declaration ("" every
+// declaration), golden paths left out: the one population the services
+// figures count, the facts services, services.declared and services.inferred
+// and the overview's summary alike, each over [Query.EntityKeys].
+func ServicesFilter(f EntityFilter, declaration string) EntityFilter {
+	f.Kinds, f.Template, f.Declaration = []EntityKind{KindService}, TemplateExclude, declaration
+	return f
+}
+
+// ExternalsFilter is every outside system: the population the fact
+// services.external counts over the fleet and the overview's summary counts.
+var ExternalsFilter = EntityFilter{Kinds: []EntityKind{KindExternal}}
+
+// ServicesAtWorst is the services of items whose worst item is sev
+// ([WorstSeverity]), by key: the one count of services in error or in
+// warning, which the facts services.error and services.warning, the map's
+// group marks and the attention list's service severities all read.
+func ServicesAtWorst(items []AttentionItem, sev string) []string {
+	var out []string
+	for svc, w := range WorstSeverity(items) {
+		if w == sev {
+			out = append(out, svc)
+		}
+	}
+	slices.Sort(out)
 	return out
 }
 

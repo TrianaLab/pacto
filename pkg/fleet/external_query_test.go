@@ -59,8 +59,10 @@ func checkFoldProjection(t *testing.T, q *Query) {
 			t.Errorf("projected edge = %+v", e)
 		}
 	}
-	if !hasLimitation(q.Overview().Meta.Limitations, LimitationExternalCap) || q.Overview().Summary.Externals != 205 {
-		t.Error("the overview counts every identity and says it folds")
+	// the overview counts the population the fact services.external counts (the folded list, other egress one row),
+	// and says it folds
+	if !hasLimitation(q.Overview().Meta.Limitations, LimitationExternalCap) || q.Overview().Summary.Externals != MaxExternalNodes {
+		t.Errorf("the overview counts %d outside systems, the list %d, and must say it folds", q.Overview().Summary.Externals, MaxExternalNodes)
 	}
 	snap := q.Snapshot()
 	if len(snap.Externals) != 205 || hasLimitation(snap.Limitations, LimitationExternalCap) {

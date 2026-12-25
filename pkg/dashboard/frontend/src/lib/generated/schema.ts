@@ -9809,7 +9809,7 @@ export interface components {
             exactTargetLinks: number;
             /**
              * Format: int64
-             * @description The external systems the services declare, one per canonical identity
+             * @description The external systems the services declare, as the fact services.external counts them: past the external cap the least consumed fold into other egress
              */
             externals: number;
             /** Format: int64 */

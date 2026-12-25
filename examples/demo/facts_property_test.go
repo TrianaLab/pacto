@@ -26,15 +26,35 @@ import (
 // /api/facts, `pacto fleet facts` and pacto_fleet_facts answer what
 // facts.Compute does over the same snapshot (R11-01: team payments read 8
 // errors in its header, ✕11 on the map and 2 on the domain page).
+//
+// The tab's dashboard serves the story's delivery and reads the demo's run
+// records, so the live facts (Stages, decisions, drafts, To do, referrers)
+// and the metrics are compared on every surface too: the CLI and MCP read
+// the dashboard's own live readers (dashboard.Server.FactsLive) and the same
+// run records.
 func TestFactsOverTheDemoFleet(t *testing.T) {
-	h, w := reachDemo(t)
+	now := demoNow()
+	set, err := demoStats(now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := set(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, h, w := reachDemoWith(t, func(o *dashboard.Options, w *storyWorld) {
+		w.delivery.wire(o)
+		o.Stats, o.Now = set, func() time.Time { return now }
+	})
 	q := w.fold.cur.Load()
-	for _, k := range []string{"services.declared", "services.error", "services.warning", "findings.open", "services.external"} {
-		if f, err := facts.Compute(facts.Input{Q: q}, k, facts.Scope{}); err != nil || f.Total == 0 {
-			t.Fatalf("%s over the demo fleet: %d %v", k, f.Total, err)
+	live := srv.FactsLive(context.Background(), q)
+	in := facts.Input{Q: q, Live: live, Records: facts.RecordsOver(q, read, now)}
+	for _, k := range []string{"services.declared", "services.error", "services.warning", "findings.open", "services.external", "delivery.stages", "metric.promotions"} {
+		if f, err := facts.Compute(in, k, facts.Scope{Window: map[bool]string{true: "90d"}[k == "metric.promotions"]}); err != nil || f.Total == 0 || !f.Known {
+			t.Fatalf("%s over the demo fleet: %d (known %v) %v", k, f.Total, f.Known, err)
 		}
 	}
-	factstest.Check(t, facts.Input{Q: q}, factstest.ScopesOf(t, q, 8), factstest.Dashboard(h, false), factstest.CLI(q, nil), factstest.MCP(t, q, nil))
+	factstest.Check(t, in, factstest.ScopesOf(t, q, 8), factstest.Dashboard(h, true), factstest.CLI(q, in.Records, live), factstest.MCP(t, q, in.Records, live))
 }
 
 // TestDemoMetricFactsScope is RC13 on the demo's run records: a metric fact

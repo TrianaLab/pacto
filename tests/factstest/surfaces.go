@@ -22,7 +22,7 @@ import (
 // Dashboard is GET /api/facts on h, the dashboard's API handler; records:
 // it reads the run records Check's input holds.
 func Dashboard(h http.Handler, records bool) Surface {
-	return Surface{Name: "dashboard", Records: records, Live: true, Answer: func(keys []string, s facts.Scope) (facts.Answer, error) {
+	return Surface{Name: "dashboard", Records: records, Answer: func(keys []string, s facts.Scope) (facts.Answer, error) {
 		v := url.Values{"keys": {strings.Join(keys, ",")}, "rows": {"-1"}}
 		for k, x := range map[string]string{"team": s.Team, "domain": s.Domain, "env": s.Env, "cluster": s.Cluster, "object": s.Object, "window": s.Window, "service": s.Service} {
 			if x != "" {
@@ -40,8 +40,9 @@ func Dashboard(h http.Handler, records bool) Surface {
 }
 
 // CLI is `pacto fleet facts -o json` over q, its metrics over rec (the
-// stats repository --registry reads; nil reads none).
-func CLI(q *fleet.Query, rec *facts.Records) Surface {
+// stats repository --registry reads) and its live facts over live (the
+// dashboard's readers, dashboard.Server.FactsLive); nil reads none.
+func CLI(q *fleet.Query, rec *facts.Records, live *facts.Live) Surface {
 	return Surface{Name: "cli", Records: rec != nil, Answer: func(keys []string, s facts.Scope) (facts.Answer, error) {
 		args := []string{"--rows", "-1"}
 		for _, k := range keys {
@@ -53,7 +54,7 @@ func CLI(q *fleet.Query, rec *facts.Records) Surface {
 			}
 		}
 		var a facts.Answer
-		out, err := cli.FleetFactsOver(q, rec, args...)
+		out, err := cli.FleetFactsOver(q, rec, live, args...)
 		if err != nil {
 			return a, err
 		}
@@ -62,13 +63,16 @@ func CLI(q *fleet.Query, rec *facts.Records) Surface {
 }
 
 // MCP is the pacto_fleet_facts tool of an MCP server over q, in memory, its
-// metrics over rec (nil reads none).
-func MCP(t testing.TB, q *fleet.Query, rec *facts.Records) Surface {
+// metrics over rec and its live facts over live (nil reads none).
+func MCP(t testing.TB, q *fleet.Query, rec *facts.Records, live *facts.Live) Surface {
 	t.Helper()
 	ctx := context.Background()
 	var opts pactomcp.FleetOptions
 	if rec != nil {
 		opts.Records = func(context.Context, *fleet.Query) (*facts.Records, error) { return rec, nil }
+	}
+	if live != nil {
+		opts.Live = func(context.Context, *fleet.Query) *facts.Live { return live }
 	}
 	server, err := pactomcp.New("test", pactomcp.Authoring{}, pactomcp.Modes{Fleet: &pactomcp.FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: opts}})
 	if err != nil {

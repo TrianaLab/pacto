@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
@@ -37,6 +38,11 @@ type Live struct {
 	Blocks func(kind string) ([]Block, error)
 	// Touched is every object Pacto touches, with its relation and cluster (GET /api/block/list?touched=true).
 	Touched func() ([]Touched, error)
+	// Backups is the backup runs of the named services' data boxes, as each
+	// data page's Backups section lists them, as backup operation records; a
+	// run one of have already records counts once. metric.backups counts
+	// them beside the run records, so its figure is what those sections show.
+	Backups func(services []string, have []stats.Entry) ([]stats.Entry, error)
 	// Mine is the caller's owner keys (team:<name>): the person scope of todo.own.*.
 	Mine []string
 }
@@ -136,7 +142,8 @@ func init() {
 	}
 	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "step.gates", "environment.offerings", "service.environments", "delivery.stages", "owner.stages", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
 		"person.actions", "person.refused", "drafts.pending", "drafts.review", "todo.decide", "todo.review", "todo.view",
-		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "agent.identities", "audit.registries", "audit.registriesRead", "touched.byRelation"} {
+		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "agent.identities", "audit.registries", "audit.registriesRead", "touched.byRelation",
+		"metric.backups"} { // metric.backups joins the data boxes' backup runs (Live.Backups)
 		liveKeys[k] = true
 	}
 }

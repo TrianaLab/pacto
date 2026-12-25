@@ -36,16 +36,19 @@ func TestFactsOverTheScaleFleet(t *testing.T) {
 	}
 	q := fleet.NewQuery(snap)
 	set := runRecords(q, now)
-	h := dashboard.NewServer(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Now: func() time.Time { return now },
-		Stats: func(context.Context, []string) (stats.RecordSet, error) { return set, nil }}).APIHandler()
-	in := facts.Input{Q: q, Records: &facts.Records{Set: set, Scope: stats.Scope{Place: stats.FleetPlacement(q, nil)}, Now: now}}
+	srv := dashboard.NewServer(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Now: func() time.Time { return now },
+		Stats: func(context.Context, []string) (stats.RecordSet, error) { return set, nil }})
+	h := srv.APIHandler()
+	// the live facts read the dashboard's own readers on every surface (dashboard.Server.FactsLive)
+	live := srv.FactsLive(context.Background(), q)
+	in := facts.Input{Q: q, Live: live, Records: &facts.Records{Set: set, Scope: stats.Scope{Place: stats.FleetPlacement(q, nil)}, Now: now}}
 	// the fixture is no empty answer: each property is held over real rows
 	for _, k := range []string{"services.declared", "services.error", "findings.open", "metric.promotions", "metric.backups", "metric.held", "metric.changeFailures", "todo.repositories"} {
 		if f, err := facts.Compute(in, k, facts.Scope{}); err != nil || f.Total == 0 || !f.Known {
 			t.Fatalf("%s over the scale fleet: %+v %v", k, f.Total, err)
 		}
 	}
-	factstest.Check(t, in, factstest.ScopesOf(t, q, 3), factstest.Dashboard(h, true), factstest.CLI(q, in.Records), factstest.MCP(t, q, in.Records))
+	factstest.Check(t, in, factstest.ScopesOf(t, q, 3), factstest.Dashboard(h, true), factstest.CLI(q, in.Records, live), factstest.MCP(t, q, in.Records, live))
 }
 
 // runRecords are a promote of each generated service, every third rolled

@@ -286,8 +286,7 @@ func inScope(q *fleet.Query, s Scope, declaration string) ([]string, error) {
 }
 
 func inScope0(q *fleet.Query, s Scope, declaration string) ([]string, error) {
-	svcs, err := entityKeys(q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Audience: audience(s), BusinessDomain: s.Domain,
-		Cluster: s.Cluster, Template: fleet.TemplateExclude, Declaration: declaration})
+	svcs, err := entityKeys(q, fleet.ServicesFilter(fleet.EntityFilter{Audience: audience(s), BusinessDomain: s.Domain, Cluster: s.Cluster}, declaration))
 	if err == nil && s.Service != "" {
 		snap := q.SnapshotForSerialization()
 		svcs = slices.DeleteFunc(svcs, func(k string) bool {
@@ -345,7 +344,7 @@ func servicesAll(q *fleet.Query, s Scope) ([]string, error) {
 // servicesExternal is the outside systems the services in scope call; over
 // the fleet, every one Pacto knows.
 func servicesExternal(q *fleet.Query, s Scope) ([]string, error) {
-	all, err := entityKeys(q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindExternal}})
+	all, err := entityKeys(q, fleet.ExternalsFilter)
 	if err != nil || s == (Scope{}) {
 		return all, err
 	}
@@ -434,22 +433,15 @@ func findingsIn(cat string) func(*fleet.Query, Scope) ([]string, error) {
 }
 
 // worstIs lists the services in scope whose worst open attention item has
-// severity sev, by [fleet.WorstSeverity]: the rule the map's group marks count
-// by too, so a header, a filter, a plate and a map count one service once.
+// severity sev, by [fleet.ServicesAtWorst]: the function the map's group marks
+// and the attention list count with too, so a header, a filter, a plate and a map count one service once.
 func worstIs(sev string) func(*fleet.Query, Scope) ([]string, error) {
 	return func(q *fleet.Query, s Scope) ([]string, error) {
 		items, err := findings(q, s)
 		if err != nil {
 			return nil, err
 		}
-		var out []string
-		for svc, w := range fleet.WorstSeverity(items) {
-			if w == sev {
-				out = append(out, svc)
-			}
-		}
-		sort.Strings(out)
-		return out, nil
+		return fleet.ServicesAtWorst(items, sev), nil
 	}
 }
 
@@ -623,6 +615,11 @@ func metric(name string) func(Input, Scope) ([]string, *float64, bool, error) {
 		if err != nil {
 			return nil, nil, false, err
 		}
+		if name == "backups" && in.Live != nil && in.Live.Backups != nil {
+			if set, err = withBackupRuns(in, s, set); err != nil {
+				return nil, nil, false, err
+			}
+		}
 		p := stats.Prepare(set, in.Records.Scope, in.Records.Now)
 		recs, err := p.Behind(stats.Query{Window: w}, name, s.Env)
 		if err != nil {
@@ -652,6 +649,29 @@ func recordsInScope(in Input, s Scope) (stats.RecordSet, error) {
 		return set, err
 	}
 	set.Entries = slices.DeleteFunc(slices.Clone(set.Entries), func(e stats.Entry) bool { return !names[e.Record.Service] })
+	return set, nil
+}
+
+// withBackupRuns is set with the backup runs of the data boxes of the
+// services in s (Live.Backups): the runs each data page's Backups section
+// lists, so metric.backups counts what those sections show (R9-02).
+func withBackupRuns(in Input, s Scope, set stats.RecordSet) (stats.RecordSet, error) {
+	keys, err := inScope(in.Q, Scope{Team: s.Team, Domain: s.Domain, Cluster: s.Cluster, Service: s.Service}, "")
+	if err != nil {
+		return set, err
+	}
+	snap := in.Q.SnapshotForSerialization()
+	var names []string
+	for _, k := range keys {
+		if sv := snap.Services[fleet.ServiceKey(k)]; sv != nil {
+			names = append(names, sv.Name)
+		}
+	}
+	runs, err := in.Live.Backups(names, set.Entries)
+	if err != nil {
+		return set, err
+	}
+	set.Entries = append(slices.Clip(set.Entries), runs...)
 	return set, nil
 }
 

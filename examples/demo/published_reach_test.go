@@ -23,6 +23,13 @@ import (
 // in as alice, with the adapter's turn on a request run at once.
 func reachDemo(t *testing.T) (http.Handler, *storyWorld) {
 	t.Helper()
+	_, h, w := reachDemoWith(t, nil)
+	return h, w
+}
+
+// reachDemoWith is reachDemo with with's options on top, and its dashboard server.
+func reachDemoWith(t *testing.T, with func(*dashboard.Options, *storyWorld)) (*dashboard.Server, http.Handler, *storyWorld) {
+	t.Helper()
 	w := testStoryWorld(t)
 	f := w.fold
 	tab := newTab(f, w, w.delivery, func(err error) { t.Error(err) })
@@ -42,9 +49,13 @@ func reachDemo(t *testing.T) (http.Handler, *storyWorld) {
 	alice := func(*http.Request) string { return story.Alice.User }
 	creator := newDemoCreator(alice)
 	creator.tab = tab
-	h := demoHandler(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return f.cur.Load(), nil }, Auth: &dashboard.Auth{Login: true, State: state},
-		Audit: w.audit.reader, Blocks: k, BlockWrites: demoBlockWriter{k: k, who: alice, tab: tab}, CreateService: creator})
-	return h, w
+	opts := dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return f.cur.Load(), nil }, Auth: &dashboard.Auth{Login: true, State: state},
+		Audit: w.audit.reader, Blocks: k, BlockWrites: demoBlockWriter{k: k, who: alice, tab: tab}, CreateService: creator}
+	if with != nil {
+		with(&opts, w)
+	}
+	srv, h := demoDashboard(opts)
+	return srv, h, w
 }
 
 // getJSON reads path through h into out.
