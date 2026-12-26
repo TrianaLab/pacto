@@ -1186,6 +1186,9 @@ func (d *Delivery) Propose(ctx context.Context, req delivery.Request) (*delivery
 	if caller.Class == delivery.ClassAgent && !delivery.MayRaise(spec.Type, caller.Class, spec.Witnessed) {
 		return nil, plan, refusal.New(refusal.NotPermitted, "--type", delivery.ClassPhrase(caller.Class)+" may not raise "+spec.Type+": ask a person to propose it")
 	}
+	if envs, ok := block.AgentEnvironmentsFrom(ctx); ok && !slices.Contains(envs, stage.Spec.Environment) {
+		return nil, plan, refusal.New(refusal.NotPermitted, "stage", "the agent-access grant that names "+caller.User+" does not reach the environment "+stage.Spec.Environment+": ask a person to propose it, or to widen the grant's environments")
+	}
 	if req.IntentDigest != "" && req.IntentDigest != plan.IntentDigest {
 		return nil, plan, &PlanStaleError{Plan: plan, Spec: spec, Differs: delivery.IntentDiffers(spec, stage.Spec, req.IntentDigest)}
 	}
@@ -1206,6 +1209,9 @@ func (d *Delivery) ProposeEnvironment(ctx context.Context, spec delivery.Operati
 	spec.Actor = delivery.Actor{User: caller.User, Groups: caller.Groups}
 	if code, why := delivery.AdmitPrincipal(spec, caller.Class, caller.Policy); code != "" {
 		return nil, &PrincipalError{Refusal: refusal.New(code, "--on-behalf-of", why), Agent: caller.User}
+	}
+	if envs, ok := block.AgentEnvironmentsFrom(ctx); ok && !slices.Contains(envs, spec.Environment) {
+		return nil, refusal.New(refusal.NotPermitted, "environment", "the agent-access grant that names "+caller.User+" does not reach the environment "+spec.Environment+": ask a person to propose it, or to widen the grant's environments")
 	}
 	ns := cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)
 	return d.createOperation(ctx, ns, "", spec.Environment, map[string]any{delivery.EnvironmentOperationLabel: spec.Environment}, spec)

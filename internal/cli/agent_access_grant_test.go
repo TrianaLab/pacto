@@ -25,8 +25,8 @@ func TestAgentAccessGrantReadsTheMountedGrant(t *testing.T) {
 	if err := os.WriteFile(path, []byte("identities: [agent@acme.io]\ntools: [pacto_fleet_get]\nnamespaces: [payments]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if tools, governed := grant(agent); !governed || len(tools) != 1 || tools[0] != "pacto_fleet_get" {
-		t.Fatalf("the named agent reads %v %v", tools, governed)
+	if g, governed := grant(agent); !governed || len(g.Tools) != 1 || g.Tools[0] != "pacto_fleet_get" || g.Environments != nil {
+		t.Fatalf("the named agent reads %v %v", g, governed)
 	}
 	if _, governed := grant(pactomcp.WithCaller(t.Context(), "alice@acme.io")); governed {
 		t.Fatal("a caller the grant does not name is governed")
@@ -34,8 +34,8 @@ func TestAgentAccessGrantReadsTheMountedGrant(t *testing.T) {
 	if err := os.WriteFile(path, []byte("identities: [unclosed"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if tools, governed := grant(agent); !governed || len(tools) != 0 {
-		t.Fatalf("an unreadable grant must govern with no tool, got %v %v", tools, governed)
+	if g, governed := grant(agent); !governed || len(g.Tools) != 0 {
+		t.Fatalf("an unreadable grant must govern with no tool, got %v %v", g, governed)
 	}
 }
 
@@ -53,8 +53,8 @@ func TestAgentAccessGrantDroppedAgentGainsNoTool(t *testing.T) {
 			t.Fatal(err)
 		}
 		for name, ctx := range map[string]context.Context{"agent": agent, "service account": sa} {
-			if tools, governed := grant(ctx); !governed || len(tools) != 0 {
-				t.Fatalf("%q: a dropped %s reads %v %v, want governed with no tool", doc, name, tools, governed)
+			if g, governed := grant(ctx); !governed || len(g.Tools) != 0 {
+				t.Fatalf("%q: a dropped %s reads %v %v, want governed with no tool", doc, name, g, governed)
 			}
 		}
 		if _, governed := grant(person); governed {

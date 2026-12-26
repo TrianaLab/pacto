@@ -306,6 +306,11 @@ func TestProposeEnvironmentRefusesAgentForNobody(t *testing.T) {
 	if _, err := d.ProposeEnvironment(t.Context(), spec); !errors.As(err, &who) || who.Code != refusal.NoPrincipal {
 		t.Fatalf("%v", err)
 	}
+	spec.OnBehalfOf = &delivery.Principal{User: "dana"} // SEC-C2-AGENT-02: an agent grant that reaches only dev proposes no pr-482 operation
+	if _, err := d.ProposeEnvironment(block.WithAgentEnvironments(t.Context(), []string{"dev"}), spec); func() bool { r, ok := refusal.As(err); return !ok || r.Code != refusal.NotPermitted }() {
+		t.Fatalf("outside the grant's environments: %v", err)
+	}
+	spec.OnBehalfOf = nil
 	broken, c, _ := deliveryFixture(t, "dana", nil, nil)
 	c.PrependReactor("create", "selfsubjectreviews", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("down") })
 	if _, err := broken.ProposeEnvironment(t.Context(), spec); err == nil {

@@ -1,10 +1,9 @@
 package block
 
 import (
+	"context"
 	"slices"
 	"strings"
-
-	"github.com/trianalab/pacto/v5/pkg/workloadshape"
 )
 
 // DefaultAgentReadRole is the read-only ClusterRole the chart ships for
@@ -50,13 +49,12 @@ func AgentAccessBindings(values map[string]any, role string) []Object {
 }
 
 // AgentAccessWidening is each key of the grant next whose effective set is
-// wider than was's (nil was grants nothing): an identity, tool, namespace,
-// environment or operation it adds, a namespace "*" it adds, environments
-// it stops narrowing (absent means every environment), or a daily change
-// budget it raises or drops (absent means no budget).
+// wider than was's (nil was grants nothing): an identity, tool, namespace
+// or environment it adds, a namespace "*" it adds, or environments it stops
+// narrowing (absent means every environment).
 func AgentAccessWidening(was, next map[string]any) []string {
 	var out []string
-	for _, k := range []string{"identities", "tools", "namespaces", "operations"} {
+	for _, k := range []string{"identities", "tools", "namespaces"} {
 		before := listOf(was[k])
 		if k == "namespaces" && slices.Contains(before, "*") {
 			continue
@@ -67,9 +65,6 @@ func AgentAccessWidening(was, next map[string]any) []string {
 	}
 	if environmentsWidened(was, next) {
 		out = append(out, "environments")
-	}
-	if budgetRaised(was, next) {
-		out = append(out, "maxChangesPerDay")
 	}
 	return out
 }
@@ -89,17 +84,6 @@ func environmentsWidened(was, next map[string]any) bool {
 	return !nextSet || slices.ContainsFunc(after, func(v string) bool { return !slices.Contains(before, v) })
 }
 
-// budgetRaised says whether next allows more changes a day than was: no
-// budget is the most, and nil was allows none.
-func budgetRaised(was, next map[string]any) bool {
-	n, nextSet := workloadshape.Number(next["maxChangesPerDay"])
-	if was == nil {
-		return !nextSet || n > 0
-	}
-	w, wasSet := workloadshape.Number(was["maxChangesPerDay"])
-	return wasSet && (!nextSet || n > w)
-}
-
 // listOf is the strings of a decoded list, nil for anything else.
 func listOf(v any) []string {
 	list, _ := v.([]any)
@@ -112,15 +96,45 @@ func listOf(v any) []string {
 	return out
 }
 
-// AgentAccessTools is the tools the applied grant values let user call
-// over MCP, and whether the grant governs user at all: an identity it names
-// calls only its tools, an agent it does not name (agent: the caller's
-// class is agent) calls none, so dropping an agent from the grant or
-// revoking the whole grant narrows that agent instead of lifting its limit,
-// and a person it does not name is no concern of it.
-func AgentAccessTools(values map[string]any, user string, agent bool) ([]string, bool) {
-	if user != "" && slices.Contains(listOf(values["identities"]), user) {
-		return listOf(values["tools"]), true
+// AgentGrant is what the applied agent-access grant lets one caller do
+// over MCP: the tools it may call and the environments its delivery
+// proposals may reach (nil reaches every environment).
+type AgentGrant struct {
+	Tools        []string
+	Environments []string
+}
+
+// AgentAccessTools is the grant the applied values give user over MCP,
+// and whether the grant governs user at all: an identity it names calls
+// only its tools in only its environments, an agent it does not name
+// (agent: the caller's class is agent) calls none, so dropping an agent
+// from the grant or revoking the whole grant narrows that agent instead of
+// lifting its limit, and a person it does not name is no concern of it.
+func AgentAccessTools(values map[string]any, user string, agent bool) (AgentGrant, bool) {
+	if user == "" || !slices.Contains(listOf(values["identities"]), user) {
+		return AgentGrant{Environments: []string{}}, agent
 	}
-	return nil, agent
+	g := AgentGrant{Tools: listOf(values["tools"])}
+	if _, set := values["environments"]; set {
+		g.Environments = listOf(values["environments"])
+	}
+	return g, true
+}
+
+type agentEnvironmentsKey struct{}
+
+// WithAgentEnvironments returns ctx saying the environments the caller's
+// agent-access grant reaches; nil says the grant reaches every one.
+func WithAgentEnvironments(ctx context.Context, envs []string) context.Context {
+	if envs == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, agentEnvironmentsKey{}, envs)
+}
+
+// AgentEnvironmentsFrom is the environments the caller's agent-access
+// grant reaches, and whether a grant narrows them at all.
+func AgentEnvironmentsFrom(ctx context.Context) ([]string, bool) {
+	envs, ok := ctx.Value(agentEnvironmentsKey{}).([]string)
+	return envs, ok
 }

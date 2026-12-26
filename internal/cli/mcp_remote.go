@@ -663,17 +663,17 @@ func agentAccessGrant(path string) pactomcp.ToolGrant {
 	if path == "" {
 		return nil
 	}
-	return func(ctx context.Context) ([]string, bool) {
+	return func(ctx context.Context) (block.AgentGrant, bool) {
 		raw, err := os.ReadFile(path)
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, false
+			return block.AgentGrant{}, false
 		}
 		var values map[string]any
 		if err == nil {
 			err = yaml.Unmarshal(raw, &values)
 		}
 		if err != nil {
-			return nil, true
+			return block.AgentGrant{Environments: []string{}}, true
 		}
 		return block.AgentAccessTools(values, pactomcp.CallerFrom(ctx), callerIsAgent(ctx))
 	}

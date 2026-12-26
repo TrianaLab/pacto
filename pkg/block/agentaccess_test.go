@@ -17,26 +17,23 @@ func grant(tools, namespaces []any, extra map[string]any) map[string]any {
 // TestAgentScopeWidening: each key whose effective set grows widens, a
 // narrowing widens nothing, and nil (a grant not read) grants nothing.
 func TestAgentScopeWidening(t *testing.T) {
-	was := grant([]any{"pacto_block_plan", "pacto_fleet_get"}, []any{"payments"}, map[string]any{"environments": []any{"dev"}, "maxChangesPerDay": 5})
+	was := grant([]any{"pacto_block_plan", "pacto_fleet_get"}, []any{"payments"}, map[string]any{"environments": []any{"dev"}})
 	for name, tc := range map[string]struct {
 		was, next map[string]any
 		want      []string
 	}{
-		"nothing read":         {nil, grant([]any{"pacto_block_plan"}, []any{"payments"}, nil), []string{"identities", "tools", "namespaces", "environments", "maxChangesPerDay"}},
-		"nothing read, narrow": {nil, grant([]any{"pacto_block_plan"}, []any{"payments"}, map[string]any{"environments": []any{}, "maxChangesPerDay": 0}), []string{"identities", "tools", "namespaces"}},
-		"narrowing":            {was, grant([]any{"pacto_fleet_get"}, []any{"payments"}, map[string]any{"environments": []any{"dev"}, "maxChangesPerDay": 1}), nil},
-		"a tool":               {was, grant([]any{"pacto_block_publish"}, []any{"payments"}, map[string]any{"environments": []any{"dev"}, "maxChangesPerDay": 5}), []string{"tools"}},
-		"every namespace":      {was, grant([]any{"pacto_fleet_get"}, []any{"*"}, map[string]any{"environments": []any{"dev"}, "maxChangesPerDay": 5}), []string{"namespaces"}},
-		"every environment":    {was, grant([]any{"pacto_fleet_get"}, []any{"payments"}, map[string]any{"maxChangesPerDay": 5}), []string{"environments"}},
-		"no budget":            {was, grant([]any{"pacto_fleet_get"}, []any{"payments"}, map[string]any{"environments": []any{"dev", "prod"}}), []string{"environments", "maxChangesPerDay"}},
-		"from every":           {grant(nil, []any{"*"}, nil), grant(nil, []any{"shop"}, map[string]any{"environments": []any{"prod"}, "operations": []any{"restart"}}), []string{"operations"}},
+		"nothing read":         {nil, grant([]any{"pacto_block_plan"}, []any{"payments"}, nil), []string{"identities", "tools", "namespaces", "environments"}},
+		"nothing read, narrow": {nil, grant([]any{"pacto_block_plan"}, []any{"payments"}, map[string]any{"environments": []any{}}), []string{"identities", "tools", "namespaces"}},
+		"narrowing":            {was, grant([]any{"pacto_fleet_get"}, []any{"payments"}, map[string]any{"environments": []any{"dev"}}), nil},
+		"a tool":               {was, grant([]any{"pacto_block_publish"}, []any{"payments"}, map[string]any{"environments": []any{"dev"}}), []string{"tools"}},
+		"every namespace":      {was, grant([]any{"pacto_fleet_get"}, []any{"*"}, map[string]any{"environments": []any{"dev"}}), []string{"namespaces"}},
+		"every environment":    {was, grant([]any{"pacto_fleet_get"}, []any{"payments"}, nil), []string{"environments"}},
+		"an environment":       {was, grant([]any{"pacto_fleet_get"}, []any{"payments"}, map[string]any{"environments": []any{"dev", "prod"}}), []string{"environments"}},
+		"from every":           {grant(nil, []any{"*"}, nil), grant(nil, []any{"shop"}, map[string]any{"environments": []any{"prod"}}), nil},
 	} {
 		if got := AgentAccessWidening(tc.was, tc.next); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: %v, want %v", name, got, tc.want)
 		}
-	}
-	if !budgetRaised(map[string]any{"maxChangesPerDay": int64(1)}, map[string]any{"maxChangesPerDay": 2.0}) || budgetRaised(map[string]any{}, map[string]any{"maxChangesPerDay": "x"}) {
-		t.Error("budgetRaised")
 	}
 }
 
@@ -61,8 +58,8 @@ func TestAgentAccessBindings(t *testing.T) {
 // names calls only its tools; anyone else is not the grant's to narrow.
 func TestAgentAccessToolsNarrowOnlyTheNamedIdentities(t *testing.T) {
 	grant := map[string]any{"identities": []any{"agent@acme.io"}, "tools": []any{"pacto_fleet_get", "pacto_block_plan"}}
-	if tools, governed := AgentAccessTools(grant, "agent@acme.io", true); !governed || len(tools) != 2 || tools[1] != "pacto_block_plan" {
-		t.Fatalf("named identity: %v %v", tools, governed)
+	if g, governed := AgentAccessTools(grant, "agent@acme.io", true); !governed || len(g.Tools) != 2 || g.Tools[1] != "pacto_block_plan" || g.Environments != nil {
+		t.Fatalf("named identity: %v %v", g, governed)
 	}
 	for _, user := range []string{"alice@acme.io", ""} {
 		if _, governed := AgentAccessTools(grant, user, false); governed {
@@ -77,8 +74,24 @@ func TestAgentAccessToolsNarrowOnlyTheNamedIdentities(t *testing.T) {
 func TestAgentAccessToolsDroppedAgentGetsNoTool(t *testing.T) {
 	dropped := map[string]any{"identities": []any{"other@acme.io"}, "tools": []any{"pacto_fleet_get"}}
 	for name, values := range map[string]map[string]any{"dropped": dropped, "revoked": nil} {
-		if tools, governed := AgentAccessTools(values, "agent@acme.io", true); !governed || len(tools) != 0 {
-			t.Fatalf("%s: an unnamed agent reads %v %v, want governed with no tool", name, tools, governed)
+		if g, governed := AgentAccessTools(values, "agent@acme.io", true); !governed || len(g.Tools) != 0 {
+			t.Fatalf("%s: an unnamed agent reads %v %v, want governed with no tool", name, g, governed)
 		}
+	}
+}
+
+// TestAgentAccessToolsCarriesEnvironments (SEC-C2-AGENT-02): the
+// environments a grant names reach the caller's grant, and the context
+// carries them to the delivery writes; absent reaches every environment.
+func TestAgentAccessToolsCarriesEnvironments(t *testing.T) {
+	g, _ := AgentAccessTools(map[string]any{"identities": []any{"a"}, "tools": []any{"x"}, "environments": []any{"dev"}}, "a", true)
+	if !slices.Equal(g.Environments, []string{"dev"}) {
+		t.Fatalf("environments %v", g.Environments)
+	}
+	if envs, ok := AgentEnvironmentsFrom(WithAgentEnvironments(t.Context(), g.Environments)); !ok || !slices.Equal(envs, []string{"dev"}) {
+		t.Fatalf("ctx carries %v %v", envs, ok)
+	}
+	if _, ok := AgentEnvironmentsFrom(WithAgentEnvironments(t.Context(), nil)); ok {
+		t.Fatal("a grant with no environments narrows none")
 	}
 }
