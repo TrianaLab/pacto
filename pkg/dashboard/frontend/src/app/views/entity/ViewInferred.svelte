@@ -19,6 +19,7 @@ import { seenTone } from '../../data/facts.ts';
   import SecSection from './SecSection.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import type { DelItem } from '../../kit/del.ts';
+  import { mayWithdraw, objRef } from '../../kit/acting.ts';
   import { detailHref, q } from '../../kit/kit.ts';
   import Declare, { withdrawDraft, type DraftRef } from '../../kit/Declare.svelte';
   import { ApiError } from '../../data/shell/session.ts';
@@ -46,16 +47,21 @@ import { seenTone } from '../../data/facts.ts';
     const D = m.declare?.drafts ?? [], u = D.filter((d) => !d.signed), agents = u.length > 0 && u.every((d) => d.asker.class === 'agent');
     return `${m.declare?.draftsTotal ?? 0} waiting${u.length ? ` · ${u.length === D.length ? 'all' : 'some'}${agents ? ' from agents' : ''}, unsigned` : ''}`;
   });
-  // the Withdraw draft: with the drafts open, the newest draft can be withdrawn; the workload stays inferred
+  // the Withdraw draft: with the drafts open, the newest draft the reader may withdraw (the one author rule, kit/del.ts
+  // mayDel: its author, or the team that owns the service for a draft an agent proposed); the workload stays inferred
+  type Drafted = NonNullable<NonNullable<typeof m.declare>['drafts']>[number];
+  const byOf = (d: Drafted) => (d.asker.class === 'agent' ? `agent:${d.asker.subject || d.onBehalfOf || 'unsigned'}` : d.asker.subject || d.onBehalfOf || '');
+  const ref = $derived(objRef('service', m.name));
   const dels = $derived.by<DelItem[]>(() => {
-    const d = m.declare?.drafts?.[0];
-    if (!q().get('drafts') || !d?.digest) return [];
+    if (!q().get('drafts')) return [];
+    const d = (m.declare?.drafts ?? []).find((x) => x.digest && mayWithdraw({ ref }, byOf(x)).allowed);
+    if (!d?.digest) return [];
     const act = async () => {
       const no = await withdrawDraft(m.key, plan?.intentDigest || d.digest!, { tag: d.tag, digest: d.digest! });
       if (no) throw new ApiError(422, no.message || 'Pacto refused the withdrawal', no.code);
       return `Withdrew ${d.tag}. ${m.name} stays inferred.`;
     };
-    return [{ key: `withdraw:${d.tag}`, label: 'Withdraw draft', verb: 'Withdraw', kind: 'declaration draft', name: `${m.name} ${d.tag}`, uses: ['the draft closes; the running workload stays inferred'], usesLabel: 'Impact', act }];
+    return [{ key: `withdraw:${d.tag}`, label: 'Withdraw draft', verb: 'Withdraw', kind: 'declaration draft', name: `${m.name} ${d.tag}`, uses: ['the draft closes; the running workload stays inferred'], usesLabel: 'Impact', act, by: byOf(d), ref }];
   });
   // Accept on a draft opens Declare with that draft (its own texts and requested ranges in the plan); Edit marks a draft
   // that Declare's saved draft supersedes (#600 M13c2: a saved draft is immutable, so the change is a new draft and the

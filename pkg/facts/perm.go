@@ -51,26 +51,63 @@ func personMay(in Input, s Scope) ([]string, bool, error) {
 	if in.Live == nil || in.Live.Caller == nil {
 		return nil, false, nil
 	}
-	// withdraw is answered by who proposed the draft (by, the fifth part), never by the team that owns its object (R12-10)
-	if verb == "withdraw" && len(parts) == 5 && parts[4] != "" {
-		owner = parts[4]
-	} else if verb == "withdraw" && strings.HasPrefix(owner, "@") {
-		owner = "" // an object named with no author: whoever proposed it is not read
-	}
 	var m May
-	if ref, ok := strings.CutPrefix(owner, "@"); ok {
-		o := ObjectOwner(in.Q, in.Live.Caller, ref)
-		if !o.Known {
+	if verb == "withdraw" {
+		// withdraw is answered by who proposed the draft (by, the fifth part) and by the target's owner (MayWithdraw)
+		author := ""
+		if len(parts) == 5 {
+			author = parts[4]
+		}
+		target, known := mayOn(in, owner, "remove")
+		if !known && AgentActor(author) {
 			return nil, false, nil
 		}
-		m = MayOfObject(*in.Live.Caller, o, verb)
+		m = MayWithdraw(*in.Live.Caller, author, target)
 	} else {
-		m = MayOf(*in.Live.Caller, owner, verb)
+		var known bool
+		if m, known = mayOn(in, owner, verb); !known {
+			return nil, false, nil
+		}
 	}
 	if len(parts) == 5 {
 		m.NA = Applies(parts[2], parts[3], parts[4])
 	}
 	return []string{m.Encode()}, true, nil
+}
+
+// mayOn is MayOf on owner, or MayOfObject on the object an @<ref> owner names (R13-01): known is false while Pacto cannot
+// tell who owns that object.
+func mayOn(in Input, owner, verb string) (May, bool) {
+	ref, ok := strings.CutPrefix(owner, "@")
+	if !ok {
+		return MayOf(*in.Live.Caller, owner, verb), true
+	}
+	o := ObjectOwner(in.Q, in.Live.Caller, ref)
+	if !o.Known {
+		return May{}, false
+	}
+	return MayOfObject(*in.Live.Caller, o, verb), true
+}
+
+// AgentActor reports whether actor, as a draft names its author, is an agent: agent:<name> (an unsigned draft, or one an
+// agent identity signed) or a Kubernetes service account.
+func AgentActor(actor string) bool {
+	return strings.HasPrefix(actor, "agent:") || strings.HasPrefix(actor, "system:serviceaccount:")
+}
+
+// MayWithdraw is the one author rule for withdrawing a draft (R12-10, extended): its author withdraws it, whichever team
+// owns what it changes (MayOf, verb withdraw); a draft an agent proposed is person-gated, so the person accountable for its
+// target, one who may remove what the target's owner owns (target, MayOf with verb remove on that owner), may also withdraw
+// it, and one who may not is told that team.
+func MayWithdraw(c Caller, author string, target May) May {
+	m := MayOf(c, author, "withdraw")
+	if m.Allowed || m.Why != "author" || !AgentActor(author) {
+		return m
+	}
+	if target.Allowed && target.Why == "change" {
+		return May{Allowed: true, Who: target.Who, Why: "change"}
+	}
+	return May{Who: target.Who, Why: "agentdraft"}
 }
 
 // Applies is why op does not apply to an object whose state word is phase and that by proposed ("pacto" for a change Pacto
@@ -110,7 +147,8 @@ func Applies(op, phase, by string) string {
 type May struct {
 	Allowed  bool
 	Ask, Who string
-	// Why is the reason's kind: change, view, propose, agent, noowner, request or author (withdraw: who proposed it may).
+	// Why is the reason's kind: change, view, propose, agent, noowner, request, author (withdraw: who proposed it may) or
+	// agentdraft (withdraw of a draft an agent proposed: the team that owns its target may).
 	Why string
 	// NA is why the operation asked does not apply to its object's state ("" when it applies, or none was asked).
 	NA string
