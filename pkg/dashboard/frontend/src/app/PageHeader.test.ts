@@ -175,7 +175,7 @@ describe('PageHeader, the shell slots (#600 M16 phase 4)', () => {
     expect(row.querySelector('.ph-more > button')?.textContent).toBe('More');
     expect(row.querySelector('.ph-more [data-del]')?.textContent).toBe('Retire');
     const tabs = document.querySelector('.ph + nav.tabs')!;
-    expect(tabs.querySelector('[aria-current=page]')?.textContent).toBe('Changes2');
+    expect(tabs.querySelector('[aria-current=page]')?.textContent).toBe('Changes 2');
   });
 });
 
