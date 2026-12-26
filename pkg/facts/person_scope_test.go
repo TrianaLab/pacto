@@ -56,7 +56,9 @@ func TestPersonScopeRows(t *testing.T) {
 		t.Errorf("PersonKeys = %v", PersonKeys())
 	}
 	// Compute: rows the caller may not act on are dropped; nobody identified is unknown
-	drafts := func() ([]Draft, error) { return []Draft{{ID: "d-1", Kind: "offering", Name: "postgresql", Publishable: true}}, nil }
+	drafts := func() ([]Draft, error) {
+		return []Draft{{ID: "d-1", Kind: "offering", Name: "postgresql", Publishable: true}}, nil
+	}
 	if f, err := Compute(Input{Q: q, Live: &Live{Caller: val.Live.Caller, Drafts: drafts}}, "drafts.review", Scope{}); err != nil || !f.Known || f.Total != 0 {
 		t.Errorf("a view-only person's drafts to review: %+v %v", f, err)
 	}
