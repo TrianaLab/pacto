@@ -163,6 +163,38 @@ func TestJudgeGates(t *testing.T) {
 	expect(t, resultsOf(none) == "person:notrun verify:notrun" && none[0].Reason == "Nothing has moved into prod yet", "%+v", none)
 	plan := judgeGates(gates, gateJudgement{env: "prod", judged: true, verdicts: []delivery.Verdict{v(delivery.GateContract, delivery.Fail)}})
 	expect(t, plan[0].Result == StepFail && plan[1].Reason == "Not run yet for this change", "%+v", plan)
+	// r17 B1: a gate the step runs on other Stages that this Stage does not run is not observable here, whatever the
+	// change: an Unknown-family result, never a pass and never a failure, before and after a person approves
+	on := func(t string, keys ...string) SegmentGate {
+		g := gate(t)
+		g.on = map[string]bool{}
+		for _, k := range keys {
+			g.on[k] = true
+		}
+		return g
+	}
+	vuln := []SegmentGate{on(GateTypeCheck, "prod/a", "prod/b"), on(GateTypeVuln, "prod/b"), gate(GateTypePerson), on(GateTypeVerify, "prod/b")}
+	for _, o := range []*delivery.OperationObject{
+		{Status: delivery.OperationStatus{Phase: delivery.PhaseHeld, Verdicts: []delivery.Verdict{v(delivery.GateContract, delivery.Pass)}}},
+		{Status: delivery.OperationStatus{Phase: delivery.PhaseConcluded, Outcome: delivery.Succeeded, Verification: delivery.Verified,
+			Verdicts: []delivery.Verdict{v(delivery.GateContract, delivery.Pass)}, Approvals: []delivery.ApprovalRecord{{By: "alice", Decision: delivery.Approve}}}},
+		nil,
+	} {
+		jr := gateJudgement{env: "prod"}
+		if o != nil {
+			jr = judgementOf(o, "prod", "1.2.0")
+		}
+		jr.stage = "prod/a"
+		got := judgeGates(vuln, jr)
+		expect(t, got[1].Result == StepNotHere && got[3].Result == StepNotHere && got[1].Reason == "Not run here: this Stage does not run this check, so Pacto cannot tell" && got[1].Remedy == "", "not run here: %+v", got)
+		c := countStep(got)
+		expect(t, c.NotHere == 2 && c.Pass <= 2 && c.Fail == 0 && got[1].In && !got[3].In, "counted apart and shown on the way in: %+v %+v", c, got)
+	}
+	// the Stage that runs it judges it; the ladder's chips judge a step with no Stage: never not run here
+	expect(t, judgeGates(vuln, gateJudgement{env: "prod", judged: true, stage: "prod/b"})[1].Result == StepNotRun, "the Stage that runs it")
+	expect(t, judgeGates(vuln, gateJudgement{env: "prod", judged: true})[1].Result == StepNotRun, "no Stage, no not-run-here")
+	// a platform map's gate block no Stage runs yet (nameGate: on is empty) is not run here on every Stage
+	expect(t, judgeGates([]SegmentGate{on(GateTypeVuln)}, gateJudgement{env: "prod", judged: true, stage: "prod/b"})[0].Result == StepNotHere, "the map's gate no Stage runs")
 }
 
 // TestJudgeOnTheLadder: the ladder's chip states and holds read the step's

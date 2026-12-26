@@ -108,7 +108,7 @@ var toneRank = []string{"warn", "wait", "unknown", "ok"}
 func gatesTone(gs []StepGate) string {
 	tone := "ok"
 	for _, g := range gs {
-		t := map[string]string{"fail": "warn", "waiting": "wait", "unknown": "unknown", "notrun": "unknown"}[g.Result]
+		t := map[string]string{"fail": "warn", "waiting": "wait", "unknown": "unknown", "notrun": "unknown", "nothere": "unknown"}[g.Result]
 		if t != "" && slices.Index(toneRank, t) < slices.Index(toneRank, tone) {
 			tone = t
 		}
@@ -200,7 +200,7 @@ func stepRecord(v url.Values, st Step) {
 	for k, x := range map[string]string{"candidate": st.Candidate, "operation": st.Operation, "step": st.State, "next": st.Next,
 		"gates": strconv.Itoa(len(gs)), "platformGates": strconv.Itoa(plat), "gatesTone": gatesTone(gs),
 		"pass": strconv.Itoa(n["pass"]), "fail": strconv.Itoa(n["fail"]), "unknown": strconv.Itoa(n["unknown"]), "waiting": strconv.Itoa(n["waiting"]),
-		"accepted": strconv.Itoa(n["accepted"]), "notRun": strconv.Itoa(n["notrun"]),
+		"accepted": strconv.Itoa(n["accepted"]), "notRun": strconv.Itoa(n["notrun"]), "notHere": strconv.Itoa(n["nothere"]),
 		"recorded": strconv.FormatBool(st.Recorded), "approve": strconv.FormatBool(st.Approve)} {
 		v.Set(k, x)
 	}

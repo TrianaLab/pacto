@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -23,10 +24,27 @@ import (
 // would tell differently; the fix belongs in the data (bundles, sources,
 // boot.js), never here.
 
-// fixtureBound is how long one fixture may take to boot to a settled state on
-// the host: the tab answers from wasm, several times slower, so a host boot
-// past it is a tab that keeps the reader waiting.
+// fixtureBound is how much work one fixture may take to boot to a settled
+// state on the host: the tab answers from wasm, several times slower, so a
+// host boot past it is a tab that keeps the reader waiting. It is the boot's
+// CPU time, never its wall time, which a runner shared by other jobs inflates;
+// no test of this package runs in parallel, so the process's CPU time over
+// the boot is the boot's own work (its collector's included, as the tab's).
+// It is the product's time only without the race detector, which multiplies
+// it (the large fleet's boot: about 10 s of work, 2 min under -race), so
+// TestDemoBootBudget holds it in make test-fleet-budgets, never under -race,
+// as every timed budget is held (pkg/fleet TestBuildBudget).
 const fixtureBound = 60 * time.Second
+
+// cpuTime is the CPU time this process has spent so far, user and system.
+func cpuTime(t *testing.T) time.Duration {
+	t.Helper()
+	var r syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &r); err != nil {
+		t.Fatalf("read the process CPU time: %v", err)
+	}
+	return time.Duration(r.Utime.Nano() + r.Stime.Nano())
+}
 
 // demoFixture is one state the address opens: in, as boot.js hands it over.
 type demoFixture struct {
@@ -54,22 +72,33 @@ func demoFixtures() []demoFixture {
 }
 
 // bootFixture boots f as the tab does, its timers held (a settled state: what
-// the first paint reads), and fails past fixtureBound.
+// the first paint reads), and, without the race detector, fails when its CPU
+// time passes fixtureBound.
 func bootFixture(t *testing.T, f demoFixture) *demoBoot {
 	t.Helper()
 	f.in.After = func(time.Duration, func()) {}
 	f.in.Dispatch = func(string) {}
 	f.in.Report = func(s string) { t.Error(s) }
 	t.Cleanup(func() { scale = nil })
-	start := time.Now()
+	start, wall := cpuTime(t), time.Now()
 	b, err := bootDemo(f.in)
 	if err != nil {
 		t.Fatalf("%s: the engine did not boot: %v", f.name, err)
 	}
-	if took := time.Since(start); took > fixtureBound {
-		t.Errorf("%s: the boot took %s, past %s", f.name, took, fixtureBound)
+	if took := cpuTime(t) - start; !raceEnabled && took > fixtureBound {
+		t.Errorf("%s: the boot took %s of CPU time (%s on the clock), past %s", f.name, took, time.Since(wall).Round(time.Millisecond), fixtureBound)
 	}
 	return b
+}
+
+// TestDemoBootBudget boots every fixture within fixtureBound (bootFixture).
+func TestDemoBootBudget(t *testing.T) {
+	if raceEnabled {
+		t.Skip("a boot's time is the product's only without the race detector: make test-fleet-budgets holds it")
+	}
+	for _, f := range demoFixtures() {
+		t.Run(f.name, func(t *testing.T) { bootFixture(t, f) })
+	}
 }
 
 func TestDemoDatasetIntegrity(t *testing.T) {

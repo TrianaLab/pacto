@@ -216,6 +216,12 @@
         "failed"
       ]
     },
+    "nothere": {
+      "word": "none",
+      "is": [
+        "nothere"
+      ]
+    },
     "notrun": {
       "word": "unknown",
       "is": [

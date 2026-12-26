@@ -3,6 +3,7 @@
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
 import { validName } from '../../kit/validation.ts';
+import { servicesQ } from '../population.ts';
 import { PLATFORM } from '../../../lib/session.svelte.ts';
 import { possessive } from '../../kit/words.ts';
 import { W } from '../../kit/words.ts';
@@ -150,10 +151,10 @@ function cfFoundAll(goal: string, cat: FoundCatalog | null, running: Release[]):
   // flow's Found lists the releases that run, which it wraps
   // R13-32 (RC37): the Found tab lists every found kind an offering comes from: the releases that run (wrapped here) and the
   // kinds a producer defines (XRDs), each opening its one accept flow (foundHome), the same rows The catalog lists
-  if (goal === 'offer') return [
+  if (goal === 'offer') return uniquePicks([
     ...running.filter((r) => r.found).map((r) => ({ ...cfRunPick(r), says: `${r.kind === 'helm' ? 'Helm release' : 'Kubernetes objects'} ${r.name} in ${r.ns}`, tag: 'running' })), // R8-36: the tag says running, once
     ...cat.offerings.filter((o) => o.prov === 'inferred' && o.xrd).map((o): CfPick => ({ src: 'found', key: o.key, id: o.n, title: o.n, says: foundSaid(o), tag: 'XRD', start: {}, params: [], href: foundHome('offering', o.n) })),
-  ];
+  ]);
   // a template's card says what a new service gets and names the portal it was found in (its source, "Backstage (host)")
   return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g): CfPick => ({ src: 'found', key: g.key, id: g.n, title: g.n, says: 'a ready repository with a contract and CI', tag: g.pub ? g.pub.split(' (')[0] : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
 }
@@ -239,7 +240,7 @@ export function releasesOf(rows: { scope?: string; secondary?: string; label: st
 // The dashboard wraps a Helm release by its name alone (observed as it runs); a group of plain objects needs its objects as
 // read, which no read here carries, so the create flow offers Helm releases only (pacto block plan --start wrap:<file>
 // wraps a group of objects)
-export const readReleases = (): Promise<(Release[] & { total?: number }) | null> => soft(cached('arr:releases', () => Promise.all([api.fleetEntities({ kinds: ['service'], declaration: 'inferred', limit: 500 }), soft(readClusters())])
+export const readReleases = (): Promise<(Release[] & { total?: number }) | null> => soft(cached('arr:releases', () => Promise.all([api.fleetEntities({ ...servicesQ('inferred'), limit: 500 }), soft(readClusters())])
   .then(([l, j]) => { const more = (l.total ?? 0) > (l.entities?.length ?? 0); return Object.assign(releasesOf((l.entities ?? []) as never, () => j?.hub?.name || 'this cluster').filter((r) => r.kind === 'helm'), { total: more ? l.total : undefined }); })));
 
 // The mistakes a draft has, each with the step that fixes it: the same rules the kernel refuses with, so the flow says

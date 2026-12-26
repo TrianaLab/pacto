@@ -6,6 +6,7 @@
 // The dashboard's addresses stay canonical: a segment containing ':' is a key as-is, otherwise it is an exact-name lookup
 // through fleet-entities (a label, a key or the last path step of an inferred workload's key). Two matches open the
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
+import { servicesQ } from '../population.ts';
 import { declareDoor } from '../../kit/doors.ts';
 import { sevOf } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
@@ -346,7 +347,7 @@ export type Far = { callers: RingNode[]; callees: RingNode[]; callersTotal: numb
 // pick: it is listed apart, under the door that describes it (From a running workload), so this read asks the declared ones
 export type ServiceNames = { names: string[]; owners: Record<string, string>; domains: Record<string, string>; more: boolean; total: number };
 export async function serviceNames(): Promise<ServiceNames | null> {
-  const r = await api.fleetEntities({ kinds: ['service'], declaration: 'declared', limit: 500 }).catch(() => null);
+  const r = await api.fleetEntities({ ...servicesQ('declared'), limit: 500 }).catch(() => null);
   if (!r) return null;
   const ents = r.entities ?? [];
   return { names: [...new Set(ents.map((e) => e.label))].sort(), owners: Object.fromEntries(ents.filter((e) => e.owner).map((e) => [e.label, e.owner!])),
@@ -961,7 +962,7 @@ export async function loadCluster(name: string) {
   const uid = hub ? joins!.hub!.uid : c!.uid;
   const [ents, found, prov] = await Promise.all([
     cached(`ents:cluster:${uid}`, () => api.fleetEntities({ kinds: ['service'], cluster: uid, limit: 50 } as never)).catch(() => null),
-    cached(`ents:cluster-found:${uid}`, () => api.fleetEntities({ kinds: ['service'], cluster: uid, declaration: 'inferred', limit: 50 } as never)).catch(() => null),
+    cached(`ents:cluster-found:${uid}`, () => api.fleetEntities({ ...servicesQ('inferred'), cluster: uid, limit: 50 } as never)).catch(() => null),
     cached('providers', () => api.fleetProviders()).catch(() => null),
   ]);
   const srcs = prov ? (prov.meta.sources ?? []).filter((x) => x.cluster?.id === uid).map((x) => ({ id: x.id, label: x.cluster?.name ? x.id.replace(x.cluster.id, x.cluster.name) : x.id, kind: x.kind, status: x.status, lastSuccessfulSync: x.lastSuccessfulSync ?? '' })) : null;

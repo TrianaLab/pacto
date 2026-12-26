@@ -294,6 +294,14 @@ export const isNew = (n: CNode) => n.kind === 'service' && !n.pub && !!n.start &
 // refs: the published reference of each service by name; a call to a service with none yet waits for the next round (wait).
 // where: the environments the service runs in, those its contract declares and each gateway's facts, read once
 export type Where = { envs: readonly string[]; declared: readonly string[]; gws: Readonly<Record<string, GwFacts>> };
+// callRange: a service the builder adds to call accepts the major of the version it pins (^2.0.0 for host/x:2.3.1@sha256:...),
+// as an offering's own dependency entry does: a ref with no range is a contract the validation refuses (EMPTY_COMPATIBILITY,
+// path-graph: Services to call > Review and publish), and an unknown range leaves impact blind to a breaking change
+export function callRange(ref: string): { compatibility?: string } {
+  const at = ref.split('@')[0], tag = at.slice(at.lastIndexOf('/') + 1).split(':')[1] ?? '';
+  const m = /^v?(\d+)\.\d+\.\d+/.exec(tag);
+  return m ? { compatibility: `^${m[1]}.0.0` } : {};
+}
 export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Readonly<Record<string, string>>, where?: Where): { edit: Record<string, unknown>; wait: boolean } {
   const out: Record<string, unknown> = ownEdit(s);
   let wait = false;
@@ -340,7 +348,7 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
       // a catalog row read without its consume entries still names the reference its snippet pins, as a claim does
       const base = o ? ((requestEdit(o, {}).add_configuration_refs as Record<string, unknown>[] | undefined)?.[0] ?? (o.snippet?.ref ? { ref: o.snippet.ref, required: true } : undefined)) : undefined;
       if (base) push('add_configuration_refs', { ...base, name, values: { ...((base.values as object) ?? {}), ...values } });
-    } else if (e.kind === 'dep') { if (refs[t.name]) push('add_dependencies', { name: t.name, ref: refs[t.name], required: true }); else wait = true; }
+    } else if (e.kind === 'dep') { if (refs[t.name]) push('add_dependencies', { name: t.name, ref: refs[t.name], required: true, ...callRange(refs[t.name]) }); else wait = true; }
   }
   // a published offering with changed values is written again: removed and added back with them in the same edit
   for (const e of c.edges.filter((x) => x.kind === 'claim' && x.pub && x.from === s.id)) {

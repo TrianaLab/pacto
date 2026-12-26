@@ -19,7 +19,7 @@
   import { untrack, tick, setContext } from 'svelte';
   import { ladderRows } from '../../iso/scenes.ts';
   import { actor, session } from '../../../lib/session.svelte.ts';
-  import { mayPublish, mayDraft, ownWant, mineTeam, MINE, PLATFORM, teamRef } from '../../data/builder/perm.ts';
+  import { mayPublish, mayDraft, mayNew, ownWant, mineTeam, PLATFORM, teamRef } from '../../data/builder/perm.ts';
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark, openSlots } from '../../data/builder/states.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { readPending, staleBase } from '../../data/builder/drafts.ts';
@@ -44,6 +44,7 @@
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../../data/errors.ts';
   import { live } from '../../data/live.svelte.ts';
+  import { servicesQ } from '../../data/population.ts';
   import { readAttachments, readBackups, readConnection, readEntities, readPreviewState, type BlockChangeBody, type BlockPreview } from '../../data/builder/reads.ts';
   type PreviewState = Awaited<ReturnType<typeof readPreviewState>>;
   import { plural, withQ, q, andList, localStamp, offWhy, stepDownHref, ownerChoices, ownerLossWords } from '../../kit/kit.ts';
@@ -198,12 +199,13 @@
   let svcV = $state<Record<string, string>>({});
   // the team that owns the service drawn: a published one's, as the server reads it (a published service whose team Pacto
   // does not read answers by kit/acting noOwner); a new one's, the owner its form names, else the reader's own team (ownWant)
+  // ownWant carries no owner since R13-01 (it asks of the reader's own objects, MINE): a new service with no owner named is
+  // the team the server reads for what the reader makes (mineTeam), and its permission is asked of MINE (mayNew)
   const svcTeam = $derived(model ? model.team : svcV.owner || mineTeam());
   // audit r3 W03 (RC02): the one permission result (kit/acting mayDraft) decides up front: a view-only person or an agent
   // builds nothing; a person off the owning team draws a draft the team reviews
   const drawWant = $derived<Want>(svcTeam ? { owner: svcTeam, verb: 'edit', what: scope || 'the service' } : ownWant('create', scope || 'a new service'));
-  // a new service whose team is still read is asked of the object it becomes (mine), so the doors never refuse while loading
-  const drawMay = $derived(mayDraft(svcTeam || (model ? "" : `@${MINE}`), scope || 'the service'));
+  const drawMay = $derived(model || svcV.owner ? mayDraft(svcTeam, scope || 'the service') : mayNew('create', 'a new service'));
   const can = $derived(drawMay.allowed);
   // undo: reactive, so Undo says "Nothing to undo yet." exactly while the stack is empty (kit/Act)
   const undo = $state<string[]>([]);
@@ -1073,7 +1075,7 @@
   // {#await} in markup: the list shows once its read answered)
   let foundWs = $state<string[] | null>(null);
   $effect(() => { if (selN?.start?.k === 'workload' && !selN.start.workload && !foundWs) void foundWorkloads().then((w) => (foundWs = w)); });
-  const foundWorkloads = () => (foundP ??= readEntities({ kinds: ['service'], declaration: 'inferred', limit: 50 }).then((l) => (l.entities ?? []).map((e) => e.label), () => []));
+  const foundWorkloads = () => (foundP ??= readEntities({ ...servicesQ('inferred'), limit: 50 }).then((l) => (l.entities ?? []).map((e) => e.label), () => []));
   // R14-01 (RC85): the start doors are one list (addItem START_DOORS), offered whatever the permission state
   const STARTS = START_DOORS.filter((d) => d[0] !== 'golden-path') as unknown as [Start['k'], string, string][];
   // a start this person may not make says why on itself; a permission still loading never refuses (it waits)
@@ -1239,7 +1241,8 @@
       for (let tries = 0; tries < 75; tries++) { clearTimeout(timer); await probe.preview(); if (!probe.busy && probe.refused?.code !== 'Reading') break; await new Promise((r) => setTimeout(r, 200)); }
       if (probe.refused) throw probe.refused;
       const svc = probe.plans.filter((p) => p.c.kind === 'service' && p.plan?.intentDigest);
-      if (!svc.length) throw { code: 'ArgumentInvalid', message: 'Nothing to try: a temporary environment runs new services and service changes. Place a service first.' };
+      // a service change whose plan is refused says that refusal (its fix), never Nothing to try (path-graph: Services to call)
+      if (!svc.length) throw probe.plans.filter((p) => p.c.kind === 'service').map((p) => p.refused ?? p.plan?.refusals?.[0]).find(Boolean) ?? { code: 'ArgumentInvalid', message: 'Nothing to try: a temporary environment runs new services and service changes. Place a service first.' };
       pvChanges = svc.map((p) => ({ ...p.c, intentDigest: p.plan!.intentDigest! }) as BlockChangeBody);
       pv = await send('blockPreview', { changes: pvChanges as never });
       try { localStorage.setItem(PV_START + pv.environment, new Date().toISOString()); } catch { /* private mode: its logs stay unfiltered */ }

@@ -204,6 +204,7 @@
  "step.checks",
  "step.checksAccepted",
  "step.checksFailing",
+ "step.checksNotHere",
  "step.checksNotRun",
  "step.checksPassing",
  "step.checksPlatform",

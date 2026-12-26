@@ -231,7 +231,7 @@ func Compute(in Input, key string, s Scope) (Fact, error) {
 		if rows == nil {
 			rows = []string{}
 		}
-		f := Fact{Key: key, Total: len(rows), Known: known, Rows: rows, Value: value, Unit: d.Unit, Many: d.Many, Scope: s, Env: s.Env, AsOf: in.Q.ProductMeta().AsOf}
+		f := Fact{Key: key, Total: len(rows), Known: known, Rows: rows, Value: value, Unit: d.Unit, Many: d.Many, Scope: s, Env: s.Env, AsOf: in.Q.AsOf()}
 		if slices.Contains(d.Scopes, sWindow) {
 			f.Window = s.Window
 		}
@@ -569,7 +569,7 @@ func security(which int) func(Input, Scope) ([]string, *float64, bool, error) {
 			judged bool
 		}
 		w := in.Q.Memo("security\x00"+s.key(), func() any {
-			adv, car, exc, soon, judged := in.Q.SecurityRows(in.Q.ProductMeta().AsOf, keep)
+			adv, car, exc, soon, judged := in.Q.SecurityRows(in.Q.AsOf(), keep)
 			return walk{[4][]string{adv, car, exc, soon}, judged}
 		}).(walk)
 		return slices.Clone(w.rows[which]), nil, w.judged, nil

@@ -574,7 +574,7 @@ const previewSoon = 3600
 // it, then publish or discard it; one ending within the hour reminds them it ends). A preview neither ready nor ending
 // soon asks nothing yet, and one whose state Pacto cannot read lists nothing.
 func previewRows(q *fleet.Query, who string) []string {
-	asOf := q.ProductMeta().AsOf
+	asOf := q.AsOf()
 	seen := map[string]bool{}
 	var rows []string
 	for _, e := range q.TemporaryEnvironments(asOf) {

@@ -89,7 +89,7 @@ func (s *Server) whoIsLooking(ctx context.Context, q *fleet.Query) (*MeAnswer, *
 	if lim != nil {
 		me.Limitations = append(me.Limitations, *lim)
 	}
-	asOf := q.ProductMeta().AsOf
+	asOf := q.AsOf()
 	for _, k := range slices.Sorted(maps.Keys(why)) {
 		slices.Sort(why[k])
 		prov := "inferred"
