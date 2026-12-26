@@ -65,6 +65,7 @@ func TestCapabilitiesSayWritesInOneSentence(t *testing.T) {
 	}
 	m := defaultModes()
 	m.Blocks.Registry = "ghcr.io/acme"
+	m.Blocks.Kernel = block.NewKernel(block.Options{Registry: downResolver{up: true}}) // a registry that answers: writes read it live (R13-36)
 	if caps := capabilitiesOf(t, Authoring{}, m); caps["writes"] != true || !strings.Contains(caps["writesSummary"].(string), "You may write block drafts") {
 		t.Errorf("a known registry: %v %v", caps["writes"], caps["writesSummary"])
 	}
@@ -174,7 +175,7 @@ func TestCreateInfrastructureBranchesOnModes(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"postgresql", "backup", "no pacto publish follows", "preview", "attach", "serves TLS itself",
-		"which environment", "Stop once the draft is accepted", "pacto delivery status --service payments", "pacto_block_get detail input_schema",
+		"which environment", "Stop once the draft is accepted", "the delivery status of payments", "pacto_block_get detail input_schema",
 		"vcluster-small", "two-person rule"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the prompt lacks %q:\n%s", want, text)

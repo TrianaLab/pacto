@@ -119,7 +119,7 @@ func unreadCode(err error, fallback refusal.Code) refusal.Code {
 
 // removedRef is the block a removal names.
 func removedRef(c Change) Ref {
-	return Ref{Repo: repoOf(c.Kind, c.Registry, c.Name), Version: c.Version}
+	return Ref{Repo: c.repository(), Version: c.Version}
 }
 
 // places names uses: at most maxPlaces visible ones, then how many more,
@@ -190,7 +190,7 @@ func (k *Kernel) head(ctx context.Context, c Change) (string, *refusal.Refusal) 
 	if c.Registry == "" || c.Name == "" || k.o.Registry == nil || slices.Contains(WholeDocumentKinds, c.Kind) {
 		return "", nil
 	}
-	repo := repoOf(c.Kind, c.Registry, c.Name)
+	repo := k.repoOf(ctx, c)
 	head, err := k.o.Registry.Head(ctx, repo)
 	if err != nil {
 		return "", refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error()+"; whether the block moved since the plan is unknown")
@@ -205,7 +205,7 @@ func (k *Kernel) Base(ctx context.Context, p Plan) (Block, error) {
 	if p.BaseDigest == "" {
 		return Block{}, refusal.New(refusal.NotPublished, "base", "the plan of "+string(p.Kind)+" "+p.Name+" read no published revision, so there is nothing to compare it with")
 	}
-	b, r := k.resolve(ctx, Ref{Repo: repoOf(p.Change.Kind, p.Change.Registry, p.Change.Name), Digest: p.BaseDigest})
+	b, r := k.resolve(ctx, Ref{Repo: k.repoOf(ctx, p.Change), Digest: p.BaseDigest})
 	if r != nil {
 		return Block{}, r
 	}

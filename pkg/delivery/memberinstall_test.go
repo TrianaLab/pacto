@@ -422,7 +422,7 @@ func TestMemberInstallRefusesBadOptions(t *testing.T) {
 		mod  func(*MemberInstallOptions)
 		want string
 	}{
-		"engine":     {func(o *MemberInstallOptions) { o.Engine = "helm" }, "argocd or flux"},
+		"engine":     {func(o *MemberInstallOptions) { o.Engine = "kustomize" }, "argocd, flux or helm"},
 		"registry":   {func(o *MemberInstallOptions) { o.Registry = "oci://ghcr.io/acme" }, "no scheme"},
 		"empty":      {func(o *MemberInstallOptions) { o.Registry = "" }, "no scheme"},
 		"version":    {func(o *MemberInstallOptions) { o.ChartVersion = "4.6 0" }, "not a version"},

@@ -992,7 +992,7 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"offerings with a failed provisioning request. kind=external lists the external systems contracts name (vendors, " +
 			"managed services, legacy hosts), each keyed by its canonical identity; class keeps one class. consumable=true lists the " +
 			"offerings you may consume, each row's consumable naming per provider the version, digest, publisher, parameters, " +
-			"guarantees and a snippet to add to a contract; acceptance covers the listed digest; run pacto lock to pin it. " +
+			"guarantees and a snippet to add to a contract; acceptance covers the listed digest; pin the contract's ref to it. " +
 			"kind=repository lists the source repositories that publish contracts or that a pacto.inferred.yaml names, each with repositoryFacts: its CI caller, its last CI plan " +
 			"(from unsigned run records; unknown without them, never clear), its services, owners and provenance (attested by a verified CI certificate, else inferred); " +
 			"caller, plan and no_ci filter them, no_ci keeping the adoption gaps, and summary leads with their count. " +

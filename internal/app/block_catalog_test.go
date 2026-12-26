@@ -318,7 +318,7 @@ func TestCatalogKeepsExistingName(t *testing.T) {
 	ctx := WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust}})
 	k := e.svc.BlockKernel()
 	p, _ = k.PlanChange(ctx, e.change())
-	if _, err := k.Publish(ctx, p, block.Approval{Agent: true}); err != nil {
+	if _, err := k.Publish(ctx, p, block.Approval{Agent: true, OnBehalfOf: "dana"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -363,7 +363,7 @@ func TestCatalogPublishWithoutSignerRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = k.Publish(ctx, p, block.Approval{Agent: true})
+	_, err = k.Publish(ctx, p, block.Approval{Agent: true, OnBehalfOf: "dana"})
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.BlockSignatureUnverified || r.CLI != signCatalogCLI {
 		t.Fatal(err)
 	}

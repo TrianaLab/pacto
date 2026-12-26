@@ -191,7 +191,7 @@ func TestBindingPublishRefusals(t *testing.T) {
 	}
 	p.Change = c
 	unsigned := e.bindingCtx(t, func(bc *BlockCaller) { bc.Declare.Signing = declareSigning{} })
-	if _, err := pl.Publish(unsigned, p, block.Approval{Agent: true}); !isRefusal(err, refusal.BlockSignatureUnverified) {
+	if _, err := pl.Publish(unsigned, p, block.Approval{Agent: true, OnBehalfOf: "dana"}); !isRefusal(err, refusal.BlockSignatureUnverified) {
 		t.Fatalf("no signer: %v", err)
 	}
 	noKey := e.bindingCtx(t, func(bc *BlockCaller) { bc.Declare.Signing.Key = "/nonexistent/cosign.key" })

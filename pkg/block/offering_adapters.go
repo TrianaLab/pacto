@@ -3,6 +3,7 @@ package block
 import (
 	"context"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -61,7 +62,53 @@ func (k *Kernel) adaptersOf(ctx context.Context, files map[string][]byte, b prod
 		}
 	}
 	out = append(out, producer.CheckAdapters(b, bound)...)
-	return append(out, validation.BindingValueFindings(read, available)...), notes
+	return append(out, atOwningLevel(oc, files, b, validation.BindingValueFindings(read, available))...), notes
+}
+
+// atOwningLevel is refused with each platform value the binding b sets on
+// a field teams fill (a property of the offering's core, a copy of the
+// interface's) refused at the level that owns it (unified audit R13-33,
+// RC80): its default is the interface's, so the refusal names level 3 and
+// its next step is the interface's defaults edit with the value the
+// caller gave, never the offering's plan again with nothing set.
+func atOwningLevel(oc *contract.Contract, files map[string][]byte, b producer.Binding, refused []refusal.Refusal) []refusal.Refusal {
+	params, _ := offeringParams(oc.Configurations, files)
+	props, _ := params["properties"].(map[string]any)
+	im := oc.Service.Implements
+	if len(props) == 0 || im == nil {
+		return refused
+	}
+	iface := ParseRef(im.Ref).Repo
+	registry, _, ok := strings.Cut(iface, "/interfaces/")
+	if !ok {
+		registry = path.Dir(iface)
+	}
+	for i, r := range refused {
+		field := r.Path[strings.LastIndex(r.Path, ".")+1:]
+		node, core := props[field].(map[string]any)
+		if r.Code != refusal.ParameterNotDeclared || !core || !strings.HasPrefix(r.Path, "adapter") {
+			continue
+		}
+		node = maps.Clone(node)
+		node["default"] = bindingValue(b, r.Path)
+		name := path.Base(iface)
+		refused[i].Message = field + " is a field teams fill, owned by the interface " + name + " (" + LevelName(3) +
+			"): its default is set there for every offering of it, never by the offering (" + LevelName(2) + "), which sets only its adapters' platform fields"
+		call := CallOf(Change{Kind: KindInterface, Name: name, Registry: registry}, map[string]any{"core.properties." + field: node})
+		_ = refused[i].Corrects(call.CLI, call.MCP) // sets it in place
+	}
+	return refused
+}
+
+// bindingValue is the value b sets at the binding path at
+// (adapterValues.<field> or adapters.<env>.values.<field>).
+func bindingValue(b producer.Binding, at string) any {
+	if f, ok := strings.CutPrefix(at, "adapterValues."); ok {
+		return b.AdapterValues[f]
+	}
+	rest, _ := strings.CutPrefix(at, "adapters.")
+	env, f, _ := strings.Cut(rest, ".values.")
+	return b.Adapters[env].Values[f]
 }
 
 // switchesAdapter reports whether set names an adapter of a binding: the

@@ -374,7 +374,7 @@ func TestAdoptionPublishedSigned(t *testing.T) {
 	if r, err = publish(e.person, block.Approval{}); err != nil || r.Version != "application.payments.payments-2" {
 		t.Fatalf("the next one: %+v %v", r, err)
 	}
-	if _, err := publish(e.agent, block.Approval{Agent: true}); !isCode(err, refusal.SettingNeedsPerson) {
+	if _, err := publish(e.agent, block.Approval{Agent: true, OnBehalfOf: "dana"}); !isCode(err, refusal.SettingNeedsPerson) {
 		t.Fatalf("an agent: %v", err)
 	}
 }

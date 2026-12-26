@@ -348,13 +348,14 @@ func TestBlockPlanVariables(t *testing.T) {
 	}
 }
 
-// TestBlockPlanActionDelete: deleting a block names the person it needs
-// and, with no port that reads what uses it, is refused with the kind's
-// in-use code: an unread use is never "not in use".
+// TestBlockPlanActionDelete: deleting a block, with no port that reads
+// what uses it, is refused with the kind's in-use code: an unread use is
+// never "not in use"; the refused plan shows only its refusal, never the
+// person a publish would need (unified audit R13-33, RC80).
 func TestBlockPlanActionDelete(t *testing.T) {
 	res := blockCall(t, blockServer(t, true, &echoPlanner{}), "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "action": "delete"})
 	sc, _ := json.Marshal(res.StructuredContent)
-	if r := structuredRefusal(t, res); !res.IsError || r.Code != refusal.VersionInUse || !strings.Contains(string(sc), `"needsPerson":["DestructiveNeedsPerson"]`) {
+	if r := structuredRefusal(t, res); !res.IsError || r.Code != refusal.VersionInUse || strings.Contains(string(sc), `"needsPerson"`) {
 		t.Fatalf("%s", contentText(res))
 	}
 }

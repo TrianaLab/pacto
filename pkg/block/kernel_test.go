@@ -637,11 +637,11 @@ func TestTouchedKeepsWhatThePublishedHeadDidNotClear(t *testing.T) {
 func TestUnpinnedNext(t *testing.T) {
 	cli, mcp := UnpinnedNext(ParseRef("offering/postgresql"))
 	if !strings.HasPrefix(cli, "pacto block get offering/postgresql --registry "+refusal.RegistryPlaceholder+", which reads the newest, or pacto block list --q postgresql") ||
-		!strings.HasPrefix(mcp, `pacto_block_get {"ref":"offering/postgresql"}, which reads the newest, or pacto_block_list {"q":"postgresql"}`) {
+		!strings.HasPrefix(mcp, `pacto_block_get {"ref":"offering/postgresql","registry":"`+refusal.RegistryPlaceholder+`"}, which reads the newest, or pacto_block_list {"q":"postgresql","registry":"`+refusal.RegistryPlaceholder+`"}`) {
 		t.Fatalf("%s | %s", cli, mcp)
 	}
 	cli, mcp = UnpinnedNext(ParseRef("oci://reg.io/acme/postgresql"))
-	if cli != "pacto block list --q postgresql --registry reg.io/acme (every row pinned to its digest)" || mcp != `pacto_block_list {"q":"postgresql"}` {
+	if cli != "pacto block list --q postgresql --registry reg.io/acme (every row pinned to its digest)" || mcp != `pacto_block_list {"q":"postgresql","registry":"reg.io/acme"}` {
 		t.Fatalf("%s | %s", cli, mcp)
 	}
 }

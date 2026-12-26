@@ -844,7 +844,10 @@ func (r *Result) noteUnchecked(snap *fleet.FleetSnapshot) {
 		// inferred contracts, which are externals, never services.
 		read = "Pacto read from the index "
 		for _, svc := range snap.Services {
-			if slices.Contains(svc.Sources, src.ID) {
+			// services counted as services: an offering, a canonical
+			// interface or adapter and a golden path are blocks, never a
+			// service of the count (unified audit R13-36)
+			if slices.Contains(svc.Sources, src.ID) && svc.Canonical == "" && !svc.Template && svc.Offering == "" {
 				n++
 			}
 		}

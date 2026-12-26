@@ -627,7 +627,7 @@ installation's owner policy, read from the signed target snapshots in
 
 ` + wrapHelp(block.RuleValues) + `
 
-` + wrapHelp(block.RuleBackup+" "+block.RuleAttach+" "+block.RuleGateway+" "+block.RuleOfferings) + `
+` + wrapHelp(block.RuleBackup+" "+block.RuleAttach+" "+block.RuleGateway+" "+block.RuleOfferingsCLI) + `
 
 ` + wrapHelp(block.RuleFieldOwners) + `
 
@@ -834,6 +834,12 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 	}
 	if err != nil && len(p.Declarations) == 0 && p.IntentDigest == "" && len(p.NeedsPerson) == 0 && seen.AcceptPlan == nil {
 		return err // a plan refused before it drafted anything prints nothing before its refusal: no half header (unified audit R12-34)
+	}
+	if p = app.ShownPlan(p); len(p.Refusals) > 0 {
+		// the one output gate (unified audit R13-33, RC80): a refused plan
+		// prints what it drafted and its refusal, nothing to publish or reach
+		printEnginePlan(w, p, &app.BlockSeen{})
+		return err
 	}
 	printEnginePlan(w, p, seen)
 	printRender(w, p.Render)
@@ -1121,7 +1127,7 @@ one and names that command.`,
 	f.StringVar(&a.adopt.kind, "kind", "", "with adoption/<name>: the kind of the object, as the plan named it")
 	f.StringVar(&a.adopt.step, "step", "", "with adoption/<name>: the step, as the plan named it")
 	f.BoolVar(&approval.Agent, "draft", false, "write a draft a person accepts later, without a person's login, kept pending under --registry: signed only by --sign-key or an ambient OIDC token when one is set")
-	f.StringVar(&approval.OnBehalfOf, "on-behalf-of", "", "with --draft, the person the draft is written for")
+	f.StringVar(&approval.OnBehalfOf, "on-behalf-of", "", "with --draft, the person the draft is written for: required, as pacto_block_publish requires on_behalf_of")
 	return cmd
 }
 
