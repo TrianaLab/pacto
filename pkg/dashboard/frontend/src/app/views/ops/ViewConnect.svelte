@@ -26,7 +26,7 @@
   import { srcModel, srcFound, SRC_DOC, connectCheck, connectRules, sourceDoc, sourceName, connectCode, sourceQueryOf, EP_LABEL, connectHeld } from './ops.ts';
   import { claimsOf, overlapOf, freeScope, takenIn, overlapSaid, editHref, unplacedSaid } from '../../data/flows/connect.ts';
   import { listBlocks, planChange, readAllowedHosts, type readSources } from '../../data/flows/reads.ts';
-  import { forget } from '../../data/core.ts';
+  import { HOST_KEYS, SHELL_KEYS } from '../../data/urlParams.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import type { Route } from '../../router.ts';
   import SrcSetup from './SrcSetup.svelte';
@@ -160,11 +160,25 @@
   // R6-12 (RC50): the one Result, the same in the session and after a reload: once the write reads back the page moves to
   // the done step its address names (object, revision, scope and who it waits on), so nothing differs on a reload. The
   // name rides too, the one the plan published: once the write reads back the source is one of the held names, so a name
-  // derived again is the next free one (argocd-2), never the one published
-  // Only the publish's outcome is tracked: the address (wq reads the route), the name and the proposed team (actor and
-  // fact reads) are read untracked, because forget() empties the fact store those reads depend on and the replace moves
-  // the route, which re-ran this effect into effect_update_depth_exceeded
-  $effect(() => { const r = flow.published[0]; if (r && !flow.refused && !flow.unconfirmed.length) untrack(() => { const to = wq(pathOf(), { step: 'done', name: flow.plans[0]?.c.name ?? name, ref: r.ref, draft: r.draft ? '1' : '', to: flow.proposed || '' }); forget(); location.replace(to); }); });
+  // derived again is the next free one (argocd-2), never the one published.
+  // R12-08 (RC88): the move is one-shot, made where the publish answers (land, below), never from an effect: an effect that
+  // read the publish's outcome and moved the route re-ran on what it changed into effect_update_depth_exceeded. The write
+  // path already emptied the cache, so nothing here forgets it again. The done address carries only what the done step
+  // reads (kind, name, revision, who it waits on and the scope), so it shows no "setting this page does not use" notice.
+  const doneHref = (r: { ref: string; draft?: boolean }) => {
+    const cur = new URLSearchParams(location.hash.split('?')[1] ?? ''), n = new URLSearchParams();
+    for (const [key, val] of cur) if (HOST_KEYS.includes(key) || SHELL_KEYS.includes(key)) n.set(key, val);
+    const set = { kind: k?.id ?? '', step: 'done', name: flow.plans[0]?.c.name ?? name, ref: r.ref, draft: r.draft ? '1' : '', to: flow.proposed || '', scl, sns: doc?.scope === 'ns' ? sns : '' };
+    for (const [key, val] of Object.entries(set)) if (val) n.set(key, val);
+    return `#${pathOf()}?${n}`;
+  };
+  const publish0 = flow.publish;
+  flow.publish = async (signedIn?: boolean) => {
+    const ok = await publish0(signedIn);
+    const r = flow.published[0];
+    if (ok && r && !flow.refused && !flow.unconfirmed.length) location.replace(doneHref(r));
+    return ok;
+  };
   // R6-12 (RC64): one connection is one change: the review's one sentence holds every value the form collected, in words
   const said = $derived(k && doc ? chosenWords(doc, values) : '');
   const sentences = $derived(k ? [{ text: `Connect ${k.t} as source ${name}${said ? `, ${said}` : ''}` }] : []);
