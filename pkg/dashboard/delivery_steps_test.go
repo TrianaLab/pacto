@@ -205,7 +205,10 @@ func TestStepState(t *testing.T) {
 	}{
 		{ev("paused", func(e *StepEvaluation) { e.Hold = &StepHold{Kind: "paused", Why: "the watch fails."} }), false, "paused", "Paused: the watch fails. This service does not move into prod"},
 		{ev("failed", func(e *StepEvaluation) { e.Running = "1.0.0" }), false, "failed", "1.0.0 failed in prod"},
-		{ev("frozen", func(e *StepEvaluation) { e.Hold = &StepHold{Kind: "frozen", Why: "frozen by ana: incident"}; e.Service = "pay" }), false, "frozen", "Frozen by ana: incident. pay does not move into prod"},
+		{ev("frozen", func(e *StepEvaluation) {
+			e.Hold = &StepHold{Kind: "frozen", Why: "frozen by ana: incident"}
+			e.Service = "pay"
+		}), false, "frozen", "Frozen by ana: incident. pay does not move into prod"},
 		{ev("frozen", func(e *StepEvaluation) { e.Hold = &StepHold{Kind: "frozen", Why: "incident"} }), false, "frozen", "Frozen: incident."},
 		{ev("autohold", nil), false, "autohold", "On auto-hold."},
 		{ev("waiting", func(e *StepEvaluation) { e.Operation, e.Candidate, e.Counts.Waiting = "op", "1.2.0", 1 }), true, "waiting", "1.2.0 waits for a person to approve it into prod."},
