@@ -230,7 +230,7 @@ body.fs .graph { block-size: max(320px, calc(100dvh - 262px)); }
 .aut { display: flex; align-items: flex-end; gap: 0; flex-wrap: wrap; }
 .ma.big { inline-size: 0; border: 0; }
 .tl { max-inline-size: 860px; }
-.grid.g2 { align-items: start; } .svc-uses { column-gap: var(--sp-8); } .svc-uses .rows li .r { margin-left: 0; } /* side-by-side Uses and Data: a status follows its own name, never the next column (cold test 2, M7) */
+.grid.g2 { align-items: start; } .svc-uses { column-gap: var(--sp-8); } .svc-uses > :last-child { position: sticky; inset-block-start: calc(var(--navbar-h) + var(--story-bar, 0px) + var(--sp-3)); } .svc-uses .rows li .r { margin-left: 0; } /* side-by-side Uses and Data: a status follows its own name, never the next column (cold test 2, M7); Is called by travels beside a longer Uses, never a hole under it (maintainer finding 2026-12-26; stacked, the last row has nowhere to travel) */
 .dl { display: flex; flex-direction: column; gap: 10px; }
 .dlr { display: grid; grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr) 7rem; gap: var(--sp-2); align-items: center; font-size: var(--text-sm); }
 .dlt { position: relative; block-size: 14px; } .ln2 { position: absolute; top: 6px; block-size: 2px; background: var(--c-accent); } .dot2 { position: absolute; top: 2px; inline-size: 10px; block-size: 10px; margin-left: -5px; border-radius: var(--radius-round); background: var(--c-accent); border: 2px solid var(--c-surface); }
@@ -886,6 +886,7 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .ovchip { margin: 8px 0 0; }
 #map-list .ml-g { display: grid; gap: var(--sp-3); grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
 @media (max-width: 760px) { #map-list .ml-g { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 761px) { #map-list .ml-g > .ml-links { position: sticky; inset-block-start: calc(var(--navbar-h) + var(--story-bar, 0px) + var(--sp-3)); } } /* the links travel beside a long ranking, never a hole under them (maintainer finding 2026-12-26) */
 .ml-links { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; } .ml-links .h4 { margin: 4px 0 0; }
 .ml-links .chipl { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ml-links .lk { display: grid; grid-template-columns: minmax(0, 1fr) 30% 3ch; gap: 8px; align-items: center; font-size: var(--text-sm); } .ml-links .lk > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -959,6 +960,12 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .todo-wrap { display: grid; gap: var(--sp-3); margin-block: var(--sp-3); }
 /* one place for the to do rail on every page (#600 M16 phase 13d): beside the main drawing, above it when narrow */
 .mapwrap.has-q, body.me-mode .mapwrap.has-q, .todo-wrap { grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); align-items: start; } .todo-draw { min-inline-size: 0; } .todo-draw > :first-child { margin-block-start: 0; } @media (max-width: 1180px) { .mapwrap.has-q, body.me-mode .mapwrap.has-q, .todo-wrap { grid-template-columns: minmax(0, 1fr); } body.fs .mapwrap.has-q > .fv-main { order: -1; } } /* the one fleet view: the problems beside the drawing; on a narrow full screen the drawing first */
+/* maintainer finding 2026-12-26: a To do rail taller than the drawing left a hole under it. Side by side, the drawing's
+   column runs the rail's height and the drawing travels in it (sticky under the top bar), so the map stays beside every
+   row of the list; it keeps its height (shorter than the screen, so it never hides its own foot and the first screen shows
+   as much of it as before). A rail shorter than the drawing travels beside it the same way */
+@media (min-width: 1181px) { .mapwrap.has-q > .fv-main { align-self: stretch; } .mapwrap.has-q > .fv-rail, .mapwrap.has-q > .fv-main > .graph, .todo-wrap:not(.todo-wide) > * { position: sticky; inset-block-start: calc(var(--navbar-h) + var(--story-bar, 0px) + var(--sp-3)); } }
+@media (min-width: 1560px) { .todo-wrap.todo-wide > * { position: sticky; inset-block-start: calc(var(--navbar-h) + var(--story-bar, 0px) + var(--sp-3)); } } /* the same rule on every to do rail and its drawing: the shorter one travels beside the taller (the taller never moves) */
 @media (max-width: 1559px) { .todo-wrap.todo-wide { grid-template-columns: minmax(0, 1fr); } } /* the ladders need 820px to draw their map, so Delivery's To decide sits beside them only on a screen that leaves them that */
 .fig-fleet .bar { margin-block: var(--sp-2) var(--sp-3); }
 .lbx { position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); } .lbx-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: var(--z-sticky); inline-size: min(22rem, 90vw); padding: 8px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface); box-shadow: var(--shadow-md); } .lbx-q { inline-size: 100%; } .lbx-all { margin-top: 6px; }
@@ -1325,7 +1332,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-app.cb-picking { grid-template-columns: minmax(0, 1fr); } .cb-app.cb-picking > :not(.cb-side) { display: none; } .cb-app.cb-picking .cb-side { justify-self: center; inline-size: min(100%, 44rem); font-size: var(--text-base); }
 .cb-pal, .cb-side { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2); min-block-size: 0; font-size: var(--text-sm); }
 .cb-pal { overflow: hidden; }
-.cb-side { overflow: auto; align-self: start; max-block-size: 100%; } /* as tall as what it holds, never an empty column */
+.cb-side { overflow: auto; max-block-size: 100%; } /* a panel the app's height, as the Add list and the drawing are: a shorter one left a dead area under it (maintainer finding 2026-12-26) */
 .cb-plist { flex: 1 1 auto; min-block-size: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
 .cb-grp > summary { cursor: pointer; margin: 0; padding: var(--sp-1) 0; }
 /* R18-68 (RC25/RC39): Add-list groups open independently, and each open group's heading sticks at the top of the list,

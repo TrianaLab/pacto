@@ -57,7 +57,8 @@ for t in goal-divergence raw-code dead-end duplicate-control; do J+=("$t|t $t no
 # the layout detectors (visual direction A, maintainer feedback 7, 8 and 10 of 2026-12-17, and the tab-title rule): the
 # space between neighbours, the rhythm of a list's siblings, focus rings, labels a drawing covers and the tab title;
 # expected red until the preview-1 fix batch (known-defects.yaml jobs:)
-for c in too-close list-rhythm focus-ring-overlap; do for k in 0 1; do J+=("$c-$k|SHARD=$k/2 CAT=$c t '$c $k/2' node layout-cats.mjs"); done; done # two parts each: 95 routes at three widths ran 13 minutes in one
+for c in too-close list-rhythm focus-ring-overlap; do for k in 0 1; do J+=("$c-$k|SHARD=$k/2 CAT=$c t '$c $k/2' node layout-cats.mjs"); done; done
+for k in 0 1; do J+=("dead-column-$k|SHARD=$k/2 CAT=dead-column t 'dead-column $k/2' node layout-cats.mjs"); done # no column ends far above the one beside it, at 1280, 1440 and 1920 (maintainer finding 2026-12-26) # two parts each: 95 routes at three widths ran 13 minutes in one
 for t in label-occlusion tab-title; do J+=("$t|t $t node $t.mjs"); done
 for w in 1440 390; do J+=("create-flow-$w|W=$w t 'create-flow $w' node create-flow.mjs"); done
 for w in 1440 390; do J+=("zoom-in-viewport-$w|W=$w t 'zoom-in-viewport $w' node zoom-in-viewport.mjs"); done
