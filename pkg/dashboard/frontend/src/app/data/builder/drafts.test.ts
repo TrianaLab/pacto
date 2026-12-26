@@ -2,7 +2,7 @@
 // pending count of a page says how many of all it lists. R8-36: a withdrawal of your own draft never says "its author".
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as store from '../draftStore.ts';
-import { EDIT_AT, localAt, pendingAt, draftObject, listsOn } from './drafts.ts';
+import { EDIT_AT, localAt, pendingAt, draftObject, listsOn, staleBase } from './drafts.ts';
 import { withdrawnSaid } from '../draftWords.ts';
 
 beforeEach(() => localStorage.clear());
@@ -49,4 +49,17 @@ describe('withdrawing a draft names its author per person (R8-36)', () => {
     expect(withdrawnSaid('bob@example.com', 'alice@example.com')).toBe('bob@example.com sees it withdrawn by you');
     expect(withdrawnSaid(undefined, 'alice')).not.toMatch(/its author/);
   });
+});
+
+// R14-08 (RC46): the one stale-base answer. Right after the person published 1.9.0 the page may still read 1.8.0: that read is
+// behind the draft, so nothing re-bases and nothing says someone else published; the person's own publish re-bases silently;
+// only a version someone else published is said
+it('says a newer base was published only when someone else published it', () => {
+  const obj = { kind: 'service', name: 'payments-worker' };
+  store.noteOwn(obj, { ref: 'oci://reg/acme/payments-worker:1.9.0@sha256:a' });
+  expect(staleBase(obj, '1.9.0', '1.8.0'), 'a read behind the draft').toBe('behind');
+  expect(staleBase(obj, '1.8.0', '1.9.0'), 'the person\'s own publish').toBe('own');
+  expect(staleBase(obj, '1.9.0', '1.10.0'), 'someone else\'s, ordered by number').toBe('other');
+  expect(staleBase(obj, '1.9.0', 'v1.9.0')).toBe('same');
+  expect(staleBase(obj, undefined, '1.9.0'), 'a draft with no base takes it silently').toBe('same');
 });
