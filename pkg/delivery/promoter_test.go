@@ -74,6 +74,14 @@ func TestPromoterObserveAndShadow(t *testing.T) {
 	if !slices.Equal(s.Offered, []string{"sha256:y"}) {
 		t.Fatalf("a published observed version: %+v", s)
 	}
+	Observe(&s, "sha256:x", "t1")
+	Observe(&s, "sha256:x", "t2")
+	if s.ObservedRevision.Digest != "sha256:x" || s.ObservedRevision.Since != "t1" {
+		t.Fatalf("a version already observed keeps its time: %+v", s.ObservedRevision)
+	}
+	if Observe(&s, "sha256:y", "t3"); s.ObservedRevision.Digest != "sha256:y" || s.ObservedRevision.Since != "t3" {
+		t.Fatalf("a new version: %+v", s.ObservedRevision)
+	}
 	sh := AsShadow(StageObject{Status: StageStatus{Level: LevelObserve}}, "sha256:x")
 	if sh.Status.Level != LevelAutonomous || sh.Status.Pointer != "sha256:x" {
 		t.Fatalf("shadow %+v", sh.Status)

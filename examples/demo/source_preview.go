@@ -184,7 +184,7 @@ func previewClusterUID(env string) string { return "vc-" + env }
 
 // demoPreviewMembers are the clusters each Ready preview environment of
 // ready produced, joined as members: each runs the revision of revs that
-// may run there, compliant, its workload reading the Secret of each
+// may run there, judged on the cluster collector's report, its workload reading the Secret of each
 // configuration ready reports there.
 // Audit r3 W07: one member per cluster, however many revisions report its
 // environment (an extend republishes the preview), so no source id repeats.
@@ -216,9 +216,9 @@ func previewMember(r fleet.RawProvisioning, ready []fleet.RawProvisioning, revs 
 	col := &fleet.Collection{Cluster: cl}
 	for _, name := range slices.Sorted(maps.Keys(newest)) {
 		ns := env + "-" + name
-		col.Targets = append(col.Targets, fleet.RawTarget{Scope: ns, Kind: fleet.SourceKindKubernetes, Name: name, Service: name, Digest: newest[name].Digest,
-			Workload: &fleet.WorkloadRef{Kind: "Deployment", Name: name}, Compliance: fleet.StatusCompliant, Coverage: &fleet.Coverage{Evaluated: 5, Required: 5},
-			EvidenceAt: &at, ReconciledAt: &at, Labels: map[string]string{fleet.TargetEnvironmentLabel: env, "app.kubernetes.io/name": name}})
+		col.Targets = append(col.Targets, judged(fleet.RawTarget{Scope: ns, Kind: fleet.SourceKindKubernetes, Name: name, Service: name, Digest: newest[name].Digest,
+			Workload: &fleet.WorkloadRef{Kind: "Deployment", Name: name}, ReconciledAt: &at,
+			Labels: map[string]string{fleet.TargetEnvironmentLabel: env, "app.kubernetes.io/name": name}}, newest[name].Bundle.Contract, at))
 		for _, p := range ready {
 			if p.Service == name && p.Environment == env && p.ConnectionSecret != "" {
 				col.SecretRefs = append(col.SecretRefs, fleet.RawSecretRef{Cluster: cl.ID, Namespace: ns, Kind: "Deployment", Name: name, Secret: p.ConnectionSecret})

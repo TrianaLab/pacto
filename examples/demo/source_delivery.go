@@ -848,7 +848,7 @@ func (d *demoDelivery) observe(env, svc, version string) error {
 	if p.Floor.Human {
 		e.Decision, e.Owners = p.Floor.Decision, p.Floor.Owners
 	}
-	st.Status.ObservedRevision = &delivery.ObservedRevision{Digest: dg, Since: stamp(at)}
+	delivery.Observe(&st.Status, dg, stamp(at))
 	if delivery.Worst(d.checks(env, svc, dg, delivery.GateInput{Facet: delivery.FacetPointer}, at)) == delivery.Pass {
 		e.Verification = delivery.Verified
 		delivery.VerifyObserved(&st.Status, dg)

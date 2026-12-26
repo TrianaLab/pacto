@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/detect"
@@ -35,9 +36,9 @@ type demoMember struct {
 	uid, name, nameSource string
 	state                 delivery.JoinState
 	snapshotAge           time.Duration
-	digest                string // the snapshot manifest the hub read
-	targets               []fleet.RawTarget
-	allow                 []string // its delivery.remote.allow.environments
+	digest                string                                   // the snapshot manifest the hub read
+	targets               func(src *EmbedSource) []fleet.RawTarget // what it runs, judged on its collector's report
+	allow                 []string                                 // its delivery.remote.allow.environments
 }
 
 // demoApprover is the person who approved both members.
@@ -47,27 +48,33 @@ const demoApprover = "oidc:alice@example.com"
 const usWestClusterID = "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95"
 
 func demoMembers() []demoMember {
-	at := func(d time.Duration) *time.Time { t := demoNow().Add(-d); return &t }
-	cov := &fleet.Coverage{Evaluated: 5, Required: 5}
+	at := func(d time.Duration) time.Time { return demoNow().Add(-d) }
 	return []demoMember{
 		{uid: "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34", name: "eu-prod", nameSource: fleet.ClusterNameFromNodeLabel, state: delivery.JoinApproved,
 			snapshotAge: 2 * time.Minute, digest: "4be1a9c07d3f5e2b8a61c9d4f0e7b3a25c8d1f6e9b0a4c7d2e5f8a1b3c6d9e0f",
-			targets: []fleet.RawTarget{{Scope: "eu-payments", Kind: "Deployment", Name: "fraud-service", Service: "fraud-service",
-				ResolvedRef: demoRegistry + "fraud-service:1.0.2", Compliance: fleet.StatusCompliant, Coverage: cov,
-				EvidenceAt: at(2 * time.Minute), ReconciledAt: at(2 * time.Minute),
-				Labels: map[string]string{"env": "production", "region": "eu-central-1", "app.kubernetes.io/name": "fraud-service"}},
-				// eu-prod's own gateway: its range refuses payments-service 2.0.1,
-				// so Change analysis shows a member's consumer blocking that change.
-				{Scope: "eu-payments", Kind: "Deployment", Name: "api-gateway", Service: "api-gateway",
-					ResolvedRef: demoRegistry + "api-gateway:1.2.0", Compliance: fleet.StatusCompliant, Coverage: cov,
-					EvidenceAt: at(2 * time.Minute), ReconciledAt: at(2 * time.Minute),
-					Labels: map[string]string{"env": "production", "region": "eu-central-1", "app.kubernetes.io/name": "api-gateway"}}}},
+			targets: func(src *EmbedSource) []fleet.RawTarget {
+				seen := at(2 * time.Minute)
+				return []fleet.RawTarget{judged(fleet.RawTarget{Scope: "eu-payments", Kind: "Deployment", Name: "fraud-service", Service: "fraud-service",
+					ResolvedRef: demoRegistry + "fraud-service:1.0.2", ReconciledAt: &seen,
+					Labels: map[string]string{"env": "production", "region": "eu-central-1", "app.kubernetes.io/name": "fraud-service"}},
+					bundleContract(src, "fraud-service", "1.0.2"), seen),
+					// eu-prod's own gateway: its range refuses payments-service 2.0.1,
+					// so Change analysis shows a member's consumer blocking that change.
+					judged(fleet.RawTarget{Scope: "eu-payments", Kind: "Deployment", Name: "api-gateway", Service: "api-gateway",
+						ResolvedRef: demoRegistry + "api-gateway:1.2.0", ReconciledAt: &seen,
+						Labels: map[string]string{"env": "production", "region": "eu-central-1", "app.kubernetes.io/name": "api-gateway"}},
+						bundleContract(src, "api-gateway", "1.2.0"), seen)}
+			}},
 		{uid: usWestClusterID, name: "us-west", nameSource: fleet.ClusterNameFromContext, state: delivery.JoinApproved,
 			snapshotAge: 9 * time.Minute, digest: "7d2c5e8f1a4b9c0d3e6f2a5b8c1d4e7f0a3b6c9d2e5f8a1b4c7d0e3f6a9b2c5d",
-			targets: []fleet.RawTarget{{Scope: "us-ledger", Kind: "Deployment", Name: "campaign-service", Service: "campaign-service",
-				ResolvedRef: demoRegistry + "campaign-service:1.1.0", Compliance: fleet.StatusUnknown, Coverage: &fleet.Coverage{Evaluated: 3, Required: 5},
-				EvidenceAt: at(9 * time.Minute), ReconciledAt: at(9 * time.Minute),
-				Labels: map[string]string{"env": "production", "region": "us-west-2", "app.kubernetes.io/name": "campaign-service"}}},
+			targets: func(src *EmbedSource) []fleet.RawTarget {
+				seen := at(9 * time.Minute)
+				// its collector could read only part of campaign-service: Unknown
+				return []fleet.RawTarget{judged(fleet.RawTarget{Scope: "us-ledger", Kind: "Deployment", Name: "campaign-service", Service: "campaign-service",
+					ResolvedRef: demoRegistry + "campaign-service:1.1.0", ReconciledAt: &seen,
+					Labels: map[string]string{"env": "production", "region": "us-west-2", "app.kubernetes.io/name": "campaign-service"}},
+					bundleContract(src, "campaign-service", "1.1.0"), seen, unread(3))}
+			},
 			allow: []string{"test", "prod"}},
 		{uid: "e7b3d915-4a2c-4f8e-b6d1-0c9a5f3e2b17", name: "ap-dev", nameSource: fleet.ClusterNameFromContext, state: delivery.JoinPending,
 			snapshotAge: 5 * time.Minute, digest: "a1c4e7f0b3d6a9c2e5f8b1d4a7c0e3f6b9d2a5c8e1f4b7d0a3c6e9f2b5d8a1c4"},
@@ -91,7 +98,7 @@ func demoMemberKey(m demoMember) (string, string) {
 // its approved key. Both are fresh: a stale or partial target source makes
 // every service's placement unknown, which would empty the Golden paths tab
 // (the reason edge-cluster is an observation source, source_fleet.go).
-func demoMemberSources() []fleet.Source {
+func demoMemberSources(src *EmbedSource, refs map[string]*contract.Bundle) []fleet.Source {
 	var out []fleet.Source
 	for _, m := range demoMembers() {
 		if m.state != delivery.JoinApproved {
@@ -101,7 +108,7 @@ func demoMemberSources() []fleet.Source {
 		id, synced := "targets-"+m.uid, demoNow().Add(-m.snapshotAge)
 		st := &fleet.SourceState{Status: fleet.SourceAvailable, Ref: demoTargetsRepository + "@sha256:" + m.digest,
 			Signer: "member:" + m.name, Cluster: cl, LastSuccessfulSync: &synced}
-		out = append(out, fleet.NewMemorySource(id, fleet.SourceKindTargetSnapshot, &fleet.Collection{Cluster: cl, Targets: append(m.targets, orgMemberTargets(m.name)...), State: st}))
+		out = append(out, fleet.NewMemorySource(id, fleet.SourceKindTargetSnapshot, &fleet.Collection{Cluster: cl, Targets: append(m.targets(src), orgMemberTargets(refs, m.name)...), State: st}))
 	}
 	return out
 }

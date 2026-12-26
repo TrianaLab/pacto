@@ -31,10 +31,10 @@ func storySources(src *EmbedSource) []fleet.Source {
 	target := func(svc, version string) fleet.RawTarget {
 		digest := demoDigest(src, svc, version)
 		at := demoNow().Add(-10 * time.Minute)
-		return fleet.RawTarget{Scope: svc, Kind: "Deployment", Name: svc, Service: svc, Digest: digest,
-			ResolvedRef: demoRegistry + svc + "@" + digest, Compliance: fleet.StatusCompliant,
-			Coverage: &fleet.Coverage{Evaluated: 3, Required: 3}, EvidenceAt: &at, ReconciledAt: &at,
-			Labels: map[string]string{"env": story.Prod, "app.kubernetes.io/name": svc, "delivery.pacto.trianalab.io/environment": story.Prod}}
+		return judged(fleet.RawTarget{Scope: svc, Kind: "Deployment", Name: svc, Service: svc, Digest: digest,
+			ResolvedRef: demoRegistry + svc + "@" + digest, ReconciledAt: &at,
+			Labels: map[string]string{"env": story.Prod, "app.kubernetes.io/name": svc, "delivery.pacto.trianalab.io/environment": story.Prod}},
+			bundleContract(src, svc, version), at)
 	}
 	return []fleet.Source{
 		fleet.NewMemorySource("k8s-prod-eu", fleet.SourceKindKubernetes, &fleet.Collection{Cluster: eu, Targets: []fleet.RawTarget{

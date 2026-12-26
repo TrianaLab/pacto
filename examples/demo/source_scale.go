@@ -12,7 +12,6 @@ import (
 	"github.com/trianalab/pacto/v5/internal/fleetgen"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
-	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
@@ -223,15 +222,14 @@ func (s demoScale) catalog() *fleet.Collection {
 	for k, left := 0, s["findings"]; k < n; k++ {
 		r := col.Revisions[k%len(col.Revisions)]
 		name := fmt.Sprintf("%s-%04d", r.Bundle.Contract.Service.Name, k+1)
-		t := fleet.RawTarget{Scope: "platform", Kind: fleet.SourceKindKubernetes, Name: name, Labels: map[string]string{fleet.TargetEnvironmentLabel: fmt.Sprintf("scale-env-%02d", k%30+1)},
-			Service: r.Bundle.Contract.Service.Name, ResolvedRef: r.ResolvedRef, Digest: r.Digest, Compliance: fleet.StatusCompliant, Coverage: &fleet.Coverage{Evaluated: 1, Required: 1},
-			EvidenceAt: new(demoNow().Add(-time.Minute)), Workload: &fleet.WorkloadRef{Kind: "Deployment", Name: name}}
+		// each target is seen calling peers its contract does not declare
+		var peers []fault
 		for j := 0; j < per && left > 0; j, left = j+1, left-1 {
-			peer := fmt.Sprintf("scale-peer-%04d", j+1)
-			t.Findings = append(t.Findings, finding.Finding{Code: finding.CodeDependencyUndeclared, Severity: finding.SeverityWarning, Category: finding.CategoryRuntimeDrift,
-				Subject: finding.SubjectRef{Kind: "dependency", Name: peer}, Message: "calls " + peer + ", which the contract does not declare"})
+			peers = append(peers, calls(fmt.Sprintf("scale-peer-%04d", j+1)))
 		}
-		col.Targets = append(col.Targets, t)
+		col.Targets = append(col.Targets, judged(fleet.RawTarget{Scope: "platform", Kind: fleet.SourceKindKubernetes, Name: name, Labels: map[string]string{fleet.TargetEnvironmentLabel: fmt.Sprintf("scale-env-%02d", k%30+1)},
+			Service: r.Bundle.Contract.Service.Name, ResolvedRef: r.ResolvedRef, Digest: r.Digest,
+			Workload: &fleet.WorkloadRef{Kind: "Deployment", Name: name}}, r.Bundle.Contract, demoNow().Add(-time.Minute), peers...))
 	}
 	return col
 }
