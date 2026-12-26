@@ -32,8 +32,7 @@ func demoLinked(src *EmbedSource, now time.Time) ([]fleet.RawTarget, []fleet.Raw
 		digest := demoDigest(src, service, version)
 		return fleet.RawTarget{
 			Scope: "growth", Kind: fleet.SourceKindKubernetes, Name: "Deployment/" + name, Service: service,
-			ResolvedRef: demoRegistry + service + "@" + digest, Digest: digest, Compliance: fleet.StatusUnknown,
-			EvidenceAt: &seen, ReconciledAt: &seen,
+			ResolvedRef: demoRegistry + service + "@" + digest, Digest: digest, EvidenceAt: &seen, ReconciledAt: &seen,
 			Workload: &fleet.WorkloadRef{Kind: "Deployment", Name: name}, Link: &link,
 		}
 	}

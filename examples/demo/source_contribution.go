@@ -84,9 +84,8 @@ func demoEvidenceServer(cluster *fleet.Cluster) (fleet.Source, error) {
 	return fleet.NewMemorySource(demoEvidenceSource, fleet.SourceKindEvidenceHTTP, &fleet.Collection{
 		Cluster:   cluster,
 		Revisions: []fleet.RawRevision{demoContribution()},
-		Targets: []fleet.RawTarget{{Scope: demoProducer, Kind: "external", Name: "fraud", Service: "fraud", Domain: story.Domain,
-			ResolvedRef: fraud.ContractRef, Digest: digest, Compliance: fleet.StatusCompliant,
-			Coverage: &fleet.Coverage{Evaluated: 2, Required: 2}, EvidenceAt: &reported, ReconciledAt: &reported}},
+		Targets: []fleet.RawTarget{judged(fleet.RawTarget{Scope: demoProducer, Kind: "external", Name: "fraud", Service: "fraud", Domain: story.Domain,
+			ResolvedRef: fraud.ContractRef, Digest: digest, ReconciledAt: &reported}, fraud.Bundle.Contract, reported)},
 		Providers: []fleet.Provider{row},
 	}), nil
 }

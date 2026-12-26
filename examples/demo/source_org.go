@@ -12,7 +12,6 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
-	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
 )
@@ -65,29 +64,27 @@ func orgRevisions(golden string) ([]fleet.RawRevision, map[string]*contract.Bund
 // test, the environments their Stages deliver to (source_delivery_org.go),
 // so every screen names the same two. Four fail their runtime checks in
 // prod; every target is fresh.
-func orgTargets() []fleet.RawTarget {
+func orgTargets(refs map[string]*contract.Bundle) []fleet.RawTarget {
 	fresh := demoNow().Add(-20 * time.Minute)
 	var out []fleet.RawTarget
 	for _, s := range orgServices() {
 		if !s.Deployed() {
 			continue
 		}
-		prod := orgTarget(s, s.Domain, story.Prod, "eu-west-1", 0, fresh)
+		var broken []fault
 		if s.Failing {
-			prod.Compliance = fleet.StatusNonCompliant
-			prod.Findings = []finding.Finding{
-				{Code: finding.CodeInterfaceAbsent, Severity: finding.SeverityError, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "interface", Name: "api"}, Message: "nothing listens on the declared api interface"},
-				{Code: finding.CodeInterfaceProtocolMismatch, Severity: finding.SeverityError, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "interface", Name: "api"}, Message: "the api interface answers with a protocol other than the declared OpenAPI one"},
-			}
+			// its api port answers with something other than the declared OpenAPI
+			broken = append(broken, answers("api", evidence.ProtocolOther))
 		}
-		out = append(out, prod, orgTarget(s, s.Domain+"-"+story.Test, story.Test, "eu-west-1", 1, fresh))
+		out = append(out, orgTarget(refs, s, s.Domain, story.Prod, "eu-west-1", 0, fresh, broken...),
+			orgTarget(refs, s, s.Domain+"-"+story.Test, story.Test, "eu-west-1", 1, fresh))
 		if s.Name == orgShowcase {
 			// its main production target records the digest of the contract it
 			// runs, so the fleet links it to that revision exactly, not by tag
 			out[len(out)-2].Digest = orgDigest("contract", s.Name, s.Version(0))
 			// more than a page of places: its production in a dozen regions
 			for _, r := range orgfleet.ShowcaseRegions {
-				out = append(out, orgTarget(s, s.Domain+"-"+r, story.Prod, r, 0, fresh))
+				out = append(out, orgTarget(refs, s, s.Domain+"-"+r, story.Prod, r, 0, fresh))
 			}
 		}
 	}
@@ -97,7 +94,7 @@ func orgTargets() []fleet.RawTarget {
 // orgMemberTargets are the generated services a member cluster runs, read
 // from its own target snapshot: every third service, alternating between
 // eu-prod and us-west, in the member's own namespaces.
-func orgMemberTargets(member string) []fleet.RawTarget {
+func orgMemberTargets(refs map[string]*contract.Bundle, member string) []fleet.RawTarget {
 	at := map[string]struct {
 		k              int
 		prefix, region string
@@ -109,20 +106,21 @@ func orgMemberTargets(member string) []fleet.RawTarget {
 	var out []fleet.RawTarget
 	for _, s := range orgServices() {
 		if s.Deployed() && s.I%3 == 0 && (s.I/3)%2 == at.k {
-			out = append(out, orgTarget(s, at.prefix+s.Domain, story.Prod, at.region, 0, fresh))
+			out = append(out, orgTarget(refs, s, at.prefix+s.Domain, story.Prod, at.region, 0, fresh))
 		}
 	}
 	return out
 }
 
-// orgTarget is s running its version m in namespace for env.
-func orgTarget(s orgSvc, namespace, env, region string, m int, at time.Time) fleet.RawTarget {
+// orgTarget is s running its version m in namespace for env, judged on
+// what the collector reported at at (refs holds its contract).
+func orgTarget(refs map[string]*contract.Bundle, s orgSvc, namespace, env, region string, m int, at time.Time, faults ...fault) fleet.RawTarget {
 	v := s.Version(m)
-	return fleet.RawTarget{Scope: namespace, Kind: "Deployment", Name: s.Name, Service: s.Name,
-		ResolvedRef: orgRegistry + s.Name + ":" + v, Compliance: fleet.StatusCompliant,
-		Coverage: &fleet.Coverage{Evaluated: 5, Required: 5}, EvidenceAt: &at, ReconciledAt: &at,
+	return judged(fleet.RawTarget{Scope: namespace, Kind: "Deployment", Name: s.Name, Service: s.Name,
+		ResolvedRef: orgRegistry + s.Name + ":" + v, ReconciledAt: &at,
 		Labels:          map[string]string{"env": env, "region": region, "app.kubernetes.io/name": s.Name, "team": s.Team, fleet.TargetEnvironmentLabel: env},
-		ObservedRuntime: map[string]any{"replicas": 1 + (s.I+m)%4, "image": "ghcr.io/acme/" + s.Domain + "/" + s.Name + ":" + v}}
+		ObservedRuntime: map[string]any{"replicas": 1 + (s.I+m)%4, "image": "ghcr.io/acme/" + s.Domain + "/" + s.Name + ":" + v}},
+		refs[orgRegistry+s.Name+"@"+orgDigest("contract", s.Name, v)].Contract, at, faults...)
 }
 
 // orgStats are the run records of the generated services over the last two

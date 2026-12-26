@@ -132,6 +132,15 @@ func AsShadow(st StageObject, from string) StageObject {
 	return st
 }
 
+// Observe is the stage reconciler recording digest, the version GitOps
+// applied while the Stage observes, as seen since: a version it already
+// observes keeps the time it was first seen.
+func Observe(s *StageStatus, digest, since string) {
+	if s.ObservedRevision == nil || s.ObservedRevision.Digest != digest {
+		s.ObservedRevision = &ObservedRevision{Digest: digest, Since: since}
+	}
+}
+
 // VerifyObserved is the stage reconciler's verdict on digest, a version GitOps
 // applied while the Stage observes, once its checks passed: it verified here,
 // and a published one is offered downstream.

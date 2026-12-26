@@ -22,7 +22,7 @@ import (
 // Settle, Conclude, Publish, Approve and the rest) write them.
 var derivedStatus = map[string]bool{"Phase": true, "Applied": true, "Pointer": true, "LastOp": true, "Verified": true,
 	"Published": true, "Offered": true, "Verdicts": true, "Plan": true, "Outcome": true, "Verification": true,
-	"Frozen": true, "Approvals": true, "Admitted": true, "Started": true, "Held": true, "Finished": true}
+	"Frozen": true, "Approvals": true, "Admitted": true, "Started": true, "Held": true, "Finished": true, "ObservedRevision": true}
 
 // planOnly are fields only a Plan has: a plan is what delivery.PlanFor judged.
 var planOnly = map[string]bool{"Predicted": true, "Floor": true, "Conflicts": true, "Waves": true}
@@ -117,12 +117,14 @@ func isPkg(e ast.Expr, name string) bool {
 // of any of these fields, by assignment or in a composite literal, under
 // whatever variable name, plays that code and fails here.
 //
+// A target's compliance, findings and coverage are the compliance engine's
+// verdict on the evidence a collector reported: the demo emits the report
+// (source_reports.go) and fleet.Judged derives them.
+//
 // What a source declares about its own read (fleet.SourceState.Status and
 // the namespaces it read, as internal/fleetsrc's Kubernetes source declares
-// them; the compliance and findings a RawTarget carries off the operator's
-// Pacto status) is the source's report: pkg/fleet canonicalizes it as
-// source-supplied (canonicalCompliance, canonicalSourceStatus) and derives
-// nothing it could be checked against.
+// them) is the source's report: pkg/fleet canonicalizes it as source-supplied
+// (canonicalSourceStatus) and derives nothing it could be checked against.
 var typedDerived = map[string]map[string]bool{
 	"github.com/trianalab/pacto/v5/pkg/adapterkit.Guarantee":    {"Status": true},
 	"github.com/trianalab/pacto/v5/pkg/adapterkit.Proof":        nil,
@@ -131,7 +133,7 @@ var typedDerived = map[string]map[string]bool{
 	"github.com/trianalab/pacto/v5/pkg/fleet.PreviewConnection": {"OK": true, "Why": true},
 	"github.com/trianalab/pacto/v5/pkg/fleet.TargetRecord":      nil,
 	"github.com/trianalab/pacto/v5/pkg/fleet.SourceState":       {"RevisionCount": true, "TargetCount": true, "InferredCount": true},
-	"github.com/trianalab/pacto/v5/pkg/fleet.RawTarget":         {"Readiness": true},
+	"github.com/trianalab/pacto/v5/pkg/fleet.RawTarget":         {"Readiness": true, "Compliance": true, "Coverage": true, "Findings": true},
 	"github.com/trianalab/pacto/v5/pkg/readiness.Result":        nil,
 }
 
