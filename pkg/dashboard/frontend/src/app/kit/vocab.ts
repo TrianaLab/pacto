@@ -158,7 +158,7 @@ export const LEXICON = {
   // R6-29 (RC42): the words Home's headings and lenses use, each defined once here
   readiness: ['readiness', 'How ready a service is for production: a score from the checks its contract declares, against its minimum.'],
   compliance: ['compliance', 'Whether what runs matches its contract: OK, a problem or Can\'t tell when Pacto cannot see enough.'],
-  externalSystem: ['external system', 'A service outside your organization that yours call, such as Stripe. It has no owner here; a team may take ownership of it.'],
+  externalSystem: ['external system', 'A service outside your organization that yours call, such as Stripe. Nobody here owns it until a team takes ownership of it; that team is then its one owner, and it stays an external system, never one of the team\'s services.'],
   dataSource: ['data source', 'A place Pacto reads facts from, such as a cluster, Argo CD or a registry. Connect one in Data sources.'],
   // R9-28 (RC42): the words testers met on Home, the security lens, Delivery and Data sources with no definition
   expected: ['Expected', 'What a contract says should run or be called. Shown beside Observed, what Pacto found running.'],

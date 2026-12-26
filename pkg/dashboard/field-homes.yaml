@@ -400,6 +400,7 @@ api:
     "evidence.items": {today: "ServiceEntity", home: {page: service, section: evidence}}
     "evidence.total": {today: "ServiceEntity / Recent evidence", home: {page: service, section: evidence}}
     "evidence.truncated": {today: "ServiceEntity / Recent evidence", home: {page: service, section: evidence}}
+    "external": {today: "the service route opens the outside system's page (RC84)", home: {page: external, section: header}}
     "fields": {container: its fields have their own entries}
     "fields.count": {today: "FieldProvenanceFold", home: {page: service, section: completeness}}
     "fields.hidden": {today: "FieldProvenanceFold", home: {page: service, section: completeness}}

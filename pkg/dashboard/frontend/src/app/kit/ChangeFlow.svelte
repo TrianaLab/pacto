@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fact } from '../data/facts.registry.ts';
   // changeFlow() (#600 M16 phase 5): every change ends the same way. Edit, then Review and publish (the drawer: the change in
   // plain sentences, each with Remove from draft, what it changes in real counts, Before you publish, Who publishes and the
   // change folded as YAML), then the result, which names the published revision, says Changing until the store serves it
@@ -47,20 +48,23 @@
   // 'X is published' (an exception accepted until a date): never shown before the read-back confirms it (R4-01, RC03)
   // after: the next step once it is published (attention.svelte.ts nextOf), named and linked in the result
   // checks: what would be flagged after publishing, said before it (cold test 3, C9): a plain sentence and one fix each;
-  // callers: the services that call this one, named in What changes even when none of them needs a change
   // block: a finding that stops the publish (the change cannot work as drawn); the review's verdict is the worst finding's
   // next: a step that only happens after publishing, listed under Next step and never lowering the verdict (readiness.ts)
   export type Check = Finding;
   // gateways: the shared gateways the change routes through, each with its owner: Who publishes says why their team need not sign
-  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; callers?: string[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; steps?: boolean; gateways?: { name: string; owner: string }[]; done?: string; keep?: string; holds?: string; owner?: string };
-  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], callers = [], blocked = '', notes = [], after = null, gateways = [], steps = true, done = '', keep = '', holds = '', owner = '' }: Props = $props();
+  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; steps?: boolean; gateways?: { name: string; owner: string }[]; done?: string; keep?: string; holds?: string; owner?: string };
+  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], blocked = '', notes = [], after = null, gateways = [], steps = true, done = '', keep = '', holds = '', owner = '' }: Props = $props();
   // R10 R9-05 (RC02): the team that owns what the change edits (the kind's owner when the page names none): a view-only
   // person reads who can publish it and the ask (kit/Act, WhoCan) beside the disabled Review, never only 'ask them'
   // the host's owner, else the team the flow's planned changes name, else the kind's owner
   // R13-01 (RC85): a host that names no owner asks of the object itself (its ObjRef: kind and name), whose owner the server
   // reads, so Publish, Who publishes and the header read one answer (never the team the plan names, which is the NEW owner
   // of a Change owner, nor '' until a page read it)
-  const ref = $derived(objRef(kind === 'external system' ? 'service' : kind, name));
+  const ref = $derived(objRef(kind === 'external system' ? 'external' : kind, name));
+  // RC84: the services that call what the change edits, named in What changes even when none of them needs a change: the
+  // object's one served caller list (pkg/facts service.callers, external.callers), never a list its host assembles
+  const CF = $derived(kind === 'external system' ? fact('external.callers', { object: name }) : kind === 'service' || kind === 'canvas' ? fact('service.callers', { object: name }) : null);
+  const callers = $derived(CF?.known ? (CF.rows ?? []).map((r) => r.split(' route ')[0]) : []);
   // RC02: Publish is the one action component's, asked of the one permission selector: a change sent to the owning team
   // (a proposal, a draft a person accepts) is a request of them; any other publishes what its owner owns (own: a host that
   // names no owner still asks of the team its changes name, never of nobody, which person.may refuses as noowner)

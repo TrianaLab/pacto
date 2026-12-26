@@ -9,13 +9,14 @@ import { createBlockFlow } from '../data/blockFlow.svelte.ts';
 import { verbOf, resultOf, whoPublishes } from '../data/changeFlow.ts';
 import { api } from '../../lib/api.ts';
 import { resetPending } from '../data/write.ts';
+import { serveFacts } from '../data/facts.testkit.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); resetPending(); });
 // a macrotask too: a publish loads the fresh sign-in (data/freshSignIn.ts) lazily first
 const settle = async () => { await new Promise((ok) => setTimeout(ok)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const edit = createRawSnippet(() => ({ render: () => '<p class="the-form">form</p>' }));
-function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; ver?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; callers?: string[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; gateways?: { name: string; owner: string }[]; holds?: string; keep?: string }) {
+function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; ver?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; gateways?: { name: string; owner: string }[]; holds?: string; keep?: string }) {
   const flow = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing' } }]);
   const d = document.createElement('div'); document.body.append(d);
   apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'service', name: 'pay', home: '#/services/pay', edit, ...o } }));
@@ -192,7 +193,9 @@ describe('ChangeFlow', () => {
   it('M8 C9: one heading in the drawer, the checks that would fail after publishing said before it, once each, callers named, and a warning before the preview goes', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
     const chk = { code: 'PROVISIONING_NONCONFORMANT', text: 'Until 1.2.0 is delivered, the workload does not read the cache connection Secret.', fix: 'Deliver 1.2.0 after you publish.' };
-    const { q } = put({ sentences: [{ text: 'x' }], drawer: true, checks: [chk, { ...chk }], callers: ['router'], from: { label: 'What pv-1 runs', note: 'n', ready: true, same: false, removes: 'pv-1', publish: vi.fn() } });
+    // RC84: the callers are the object's one served caller list (service.callers), never a list the host passes
+    serveFacts({ 'service.callers': { total: 1, known: true, rows: ['router'], unit: 'caller' } });
+    const { q } = put({ sentences: [{ text: 'x' }], drawer: true, checks: [chk, { ...chk }], from: { label: 'What pv-1 runs', note: 'n', ready: true, same: false, removes: 'pv-1', publish: vi.fn() } });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     const dr = document.querySelector('[data-cf-drawer]')!;
     expect([...dr.querySelectorAll('h2, h3')].filter((h) => /Review and publish/.test(h.textContent ?? '')).length, 'one heading').toBe(1);

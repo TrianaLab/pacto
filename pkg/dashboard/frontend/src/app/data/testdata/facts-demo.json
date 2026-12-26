@@ -225,7 +225,7 @@
  },
  "domain.services|||||payments": {
   "key": "domain.services",
-  "total": 33,
+  "total": 32,
   "known": true,
   "rows": [
    "billing-cycles",
@@ -258,7 +258,6 @@
    "registry.pacto.demo%2Fstory/pay-agent",
    "registry.pacto.demo%2Fstory/payments",
    "settlement-reports",
-   "stripe-api",
    "subscription-billing",
    "wallet-service"
   ],
@@ -477,17 +476,6 @@
   "unit": "service",
   "scope": {
    "team": "team:data-platform"
-  },
-  "asOf": "0001-01-01T00:00:00Z"
- },
- "services.error|team:external/stripe||||": {
-  "key": "services.error",
-  "total": 0,
-  "known": true,
-  "rows": [],
-  "unit": "service",
-  "scope": {
-   "team": "team:external/stripe"
   },
   "asOf": "0001-01-01T00:00:00Z"
  },
@@ -1237,17 +1225,6 @@
   },
   "asOf": "0001-01-01T00:00:00Z"
  },
- "services.warning|team:external/stripe||||": {
-  "key": "services.warning",
-  "total": 0,
-  "known": true,
-  "rows": [],
-  "unit": "service",
-  "scope": {
-   "team": "team:external/stripe"
-  },
-  "asOf": "0001-01-01T00:00:00Z"
- },
  "services.warning|team:finance-team||||": {
   "key": "services.warning",
   "total": 0,
@@ -1988,17 +1965,6 @@
   },
   "asOf": "0001-01-01T00:00:00Z"
  },
- "team.services|||||team:external/stripe": {
-  "key": "team.services",
-  "total": 0,
-  "known": true,
-  "rows": [],
-  "unit": "service",
-  "scope": {
-   "object": "team:external/stripe"
-  },
-  "asOf": "0001-01-01T00:00:00Z"
- },
  "team.services|||||team:finance-team": {
   "key": "team.services",
   "total": 2,
@@ -2181,7 +2147,7 @@
  },
  "team.services|||||team:payments": {
   "key": "team.services",
-  "total": 31,
+  "total": 30,
   "known": true,
   "rows": [
    "billing-cycles",
@@ -2212,7 +2178,6 @@
    "registry.pacto.demo%2Fstory/pay-agent",
    "registry.pacto.demo%2Fstory/payments",
    "settlement-reports",
-   "stripe-api",
    "subscription-billing",
    "wallet-service"
   ],

@@ -583,17 +583,11 @@ func (q *Query) ExternalCallers(key string) ([]ExternalCaller, error) {
 }
 
 // ExternalOfService is the external system the service named name stands
-// for (its identity, a catalog alias, its vendor's or its claimer's
-// contract), empty when it stands for none.
+// for ([ServiceRecord.External]), empty when it stands for none.
 func (q *Query) ExternalOfService(name string) ExternalKey {
 	s, err := q.LookupService(name)
 	if err != nil {
 		return ""
 	}
-	for _, rec := range q.sortedExternals() {
-		if standsFor(rec, s) != "" {
-			return rec.Key
-		}
-	}
-	return ""
+	return s.External
 }

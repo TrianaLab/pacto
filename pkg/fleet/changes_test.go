@@ -423,9 +423,10 @@ func diffChange(path string) diff.Change { return diff.Change{Path: path, Type: 
 
 // TestServiceDetailJSONKeys: the service detail's JSON keys are the released
 // ones plus changes, which replaced an unreleased environment-only field,
-// and publishedRevision and routesBehind (cold test 2).
+// publishedRevision and routesBehind (cold test 2), and external, the outside
+// system a contract stands for (RC84).
 func TestServiceDetailJSONKeys(t *testing.T) {
-	want := []string{"domain", "ownership", "inferredBusinessDomain", "ownerRevision", "lifecycle", "capabilities", "sources", "unresolvedDependencies",
+	want := []string{"domain", "ownership", "inferredBusinessDomain", "ownerRevision", "lifecycle", "external", "capabilities", "sources", "unresolvedDependencies",
 		"consumedOfferings", "inferredOfferings", "currentRevision", "publishedRevision", "policies", "configurations", "inferredFields", "contractCompleteness", "contribution", "summary", "revisions",
 		"activeRevisions", "signatures", "deployments", "placement", "dependencies", "dependents", "changes",
 		"hiddenDependencies", "hiddenProviders", "hiddenDependents", "dependentsStatus", "referencedBy", "routesBehind", "relationships",

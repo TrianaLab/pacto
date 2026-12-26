@@ -325,6 +325,9 @@ it('a team or cluster page answers on one URL (R8-09)', async () => {
   const { pages } = await import('./views/entity/entity.ts');
   expect(pages[0].canonical?.({ model: { kind: 'owner', name: 'payments' } }, r('#/teams/team%3Apayments'))).toBe('#/teams/payments');
   expect(pages[0].canonical?.({ model: { kind: 'service', name: 'x' } }, r('#/services/y'))).toBeNull();
+  // RC84: a contract that stands for an outside system answers on the system's own page
+  expect(pages[0].canonical?.({ model: { kind: 'external', name: 'stripe' } }, r('#/services/stripe-api?tab=x'))).toBe('#/externals/stripe?tab=x');
+  expect(pages[0].canonical?.({ model: { kind: 'external', name: 'stripe' } }, r('#/externals/stripe'))).toBeNull();
 });
 
 // R10-13 (RC52): a breadcrumb opens its resolved parent. For every redirect of the table (and every queryMove a Build goal

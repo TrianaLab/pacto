@@ -1027,6 +1027,11 @@ type ServiceRecord struct {
 	// readable revision is a canonical interface or an adapter: it is then
 	// that entity kind alone, never a service row, tally or count.
 	Canonical EntityKind `json:"canonical,omitempty" enum:"interface,adapter" doc:"interface or adapter when the service's newest readable revision is a canonical interface or an adapter: listed as that kind, never as a service"`
+	// External is the outside system the service stands for (see
+	// [markExternalServices]): its identity's, a catalog alias's, its vendor's
+	// or its claimer's contract. It is then that outside system alone, one
+	// entity with one owner record, never a service row, tally or count (RC84).
+	External ExternalKey `json:"external,omitempty" doc:"The outside system this contract stands for (its vendor's or its claimer's contract, or one named by its identity or a catalog alias): listed as that external system alone, never as a service"`
 	// Origin is the golden path the newest readable revision says the service
 	// was created from (service.origin), as DECLARED provenance, with the golden
 	// path revision it resolves to or the reason it resolves to none.

@@ -494,6 +494,13 @@ export function contributedModel(d: ServiceEntityDetail, name: string, code: Cod
 
 export async function loadService(name: string) {
   const r = await resolve('service', name);
+  if (!r) {
+    // RC84: a contract that stands for an outside system (its vendor's or its claimer's) is no service: it is that
+    // system's one page, with its one owner record, never a second entity with an owner of its own
+    const own = await detail('service', name).catch(() => null);
+    const ext = own && isServiceDetail(own) ? own.service.external : '';
+    if (ext) return loadExternal(ext);
+  }
   if (!r || 'candidates' in r) return { name, candidates: r && 'candidates' in r ? r.candidates : [] };
   const d = await detail('service', r.key);
   if (!d || !isServiceDetail(d)) return { name, candidates: [] };

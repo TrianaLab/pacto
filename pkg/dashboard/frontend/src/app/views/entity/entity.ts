@@ -54,6 +54,8 @@ const missing = (p: { noun: string; name: string; model?: unknown; missing?: boo
 const refuse = (_: unknown, r: Route): [string, string][] => { const c = r.query.get('compare'); return c && !/^[^.]+\S*\.\.\S+$/.test(c) ? [['compare', 'it takes two revisions as from..to, so the page compares nothing']] : []; };
 // R8-09 (RC52): a team or a cluster answers on one URL, its own name; another spelling (team:payments, a cluster's uid)
 // is replaced by it once the object resolved
+// RC84: a contract that stands for an outside system answers on the system's own address (#/externals/<identity>)
 const canonical = (p: { model?: { kind?: string; name?: string } }, r: Route): string | null =>
-  p.model?.kind === 'owner' ? canonicalOf(r, 'teams', p.model.name ?? '') : p.model?.kind === 'cluster' ? canonicalOf(r, 'clusters', p.model.name ?? '') : null;
+  p.model?.kind === 'external' && r.seg[0] === 'services' ? '#/externals/' + encodeURIComponent(p.model.name ?? '') + (r.query.size ? '?' + r.query : '')
+  : p.model?.kind === 'owner' ? canonicalOf(r, 'teams', p.model.name ?? '') : p.model?.kind === 'cluster' ? canonicalOf(r, 'clusters', p.model.name ?? '') : null;
 export const pages = [page({ match: () => true, load, view: EntityPage, missing, refuse, canonical })];

@@ -78,7 +78,7 @@
 {#snippet dlg()}
   <!-- R13-23 (RC50): the drawer's heading carries its close control, as every ChangeFlow drawer does -->
   <header class="dlg-head"><h2 tabindex="-1">{title}</h2><button type="button" class="icon-btn" aria-label="Close" data-dclose="1">✕</button></header>
-  <ChangeFlow {flow} kind={kind === 'external system' ? 'service' : kind} {name} {home} {sentences} edit={fields} blocked={fieldWhy} ver={(flow.plans[0]?.c as { version?: string } | undefined)?.version ?? ''} {after} />
+  <ChangeFlow {flow} {kind} {name} {home} {sentences} edit={fields} blocked={fieldWhy} ver={(flow.plans[0]?.c as { version?: string } | undefined)?.version ?? ''} {after} />
   <div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 

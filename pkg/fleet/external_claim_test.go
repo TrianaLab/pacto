@@ -699,3 +699,27 @@ func TestExternalCallersUnionAliasDependents(t *testing.T) {
 		}
 	}
 }
+
+// TestClaimLeavesItExternal (RC84, R15-06): a claim publishes the claimer's contract and updates the outside system's
+// one owner record; the claimer is never a service: no service population lists it, its team's services leave it out,
+// the system stays one external entity and its owner is the claim's.
+func TestClaimLeavesItExternal(t *testing.T) {
+	q := claimFleet(t, []RawRevision{stripeClaim()}, checkoutStripe())
+	claimer := string(q.snap.Externals["stripe"].Claim.Service)
+	for name, f := range map[string]EntityFilter{
+		"every service":            ServicesFilter(EntityFilter{}, ""),
+		"the declared services":    ServicesFilter(EntityFilter{}, DeclarationDeclared),
+		"team-platform's services": ServicesFilter(EntityFilter{Audience: &Audience{OwnerKeys: []string{"team:team-platform"}}}, ""),
+	} {
+		keys, err := q.EntityKeys(f)
+		if err != nil || slices.Contains(keys, claimer) {
+			t.Errorf("%s = %v %v: the claimer %s of stripe is listed as a service", name, keys, err, claimer)
+		}
+	}
+	if exts, _ := q.EntityKeys(ExternalsFilter); !slices.Equal(exts, []string{"stripe"}) {
+		t.Errorf("externals = %v, want stripe once", exts)
+	}
+	if got := q.snap.Externals["stripe"].Claim.OwnerKey; got != "team:team-platform" {
+		t.Errorf("owner record = %q", got)
+	}
+}

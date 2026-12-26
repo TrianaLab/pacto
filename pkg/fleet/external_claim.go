@@ -285,7 +285,8 @@ func (q *Query) unownedExternalAttention() []AttentionItem {
 // hidden claimer invites no second claim, and a visible one is claimed
 // again under its own name. Incomplete sources make no claim unknown.
 func (q *Query) unownedWhy(k ExternalKey, rec *ExternalRecord) (reason, step string, action *NextAction) {
-	id, name := string(k), ""
+	// a claim continues the contract that already stands for the system (its vendor's): one entity, one name
+	id, name := string(k), standingName(q.snap, rec)
 	switch c := rec.Claim; {
 	case rec.Claimants > 1:
 		return strconv.Itoa(rec.Claimants) + " services claim it, so no claim counts", claimantsStep, nil
@@ -374,6 +375,50 @@ func standsFor(rec *ExternalRecord, s *ServiceRecord) string {
 		return externalcatalog.MatchIdentity
 	case slices.Contains(rec.Aliases, s.Name):
 		return externalcatalog.MatchCatalogAlias
+	}
+	return ""
+}
+
+// markExternalServices marks every service that stands for an outside
+// system (see [aliasServices]) with that system's key, the first by key when
+// it stands for several. A marked service is the outside system alone
+// ([ServiceRecord.listed]): no service population lists it, and its owner is
+// the system's one owner record ([ExternalRecord.Owner]), so a claim,
+// which publishes the claimer's contract, never adds an owned service.
+func markExternalServices(snap *FleetSnapshot) {
+	for _, k := range slices.Sorted(maps.Keys(snap.Externals)) {
+		for svc := range aliasServices(snap, snap.Externals[k]) {
+			if s := snap.Services[svc]; s.External == "" {
+				s.External = k
+			}
+		}
+	}
+}
+
+// Owner is the one owner record of an outside system: the owner key (team:<name> or dri:<name>) of
+// the service whose claim counts, "" while nobody owns it (unclaimed, claimed
+// by more than one service, or claimed by a service with no verified or a
+// contested owner). Its vendor runs it and is no owner. Every surface that
+// names who owns an outside system, or a contract that stands for one, reads
+// it here.
+func (r *ExternalRecord) Owner() string {
+	if r == nil || r.Claim == nil {
+		return ""
+	}
+	return r.Claim.OwnerKey
+}
+
+// standingName is the name of the contract that stands for rec, its vendor's
+// first, "" when none does.
+func standingName(snap *FleetSnapshot, rec *ExternalRecord) string {
+	keys := slices.Sorted(maps.Keys(aliasServices(snap, rec)))
+	if v := vendorService(rec); v != "" {
+		keys = append([]ServiceKey{v}, keys...)
+	}
+	for _, k := range keys {
+		if s := snap.Services[k]; s != nil {
+			return s.Name
+		}
 	}
 	return ""
 }

@@ -242,7 +242,7 @@ func TestDemoAuditTimesHoldAcrossReloads(t *testing.T) {
 // TestDemoAuditServicesHaveAServicePage: an event about one of the demo
 // history's services links to #/services/<name>, which the page resolves by
 // that name among the services, so each one is listed there (a starter
-// adapter, a canonical record, lists as its own kind and is not).
+// adapter, a canonical record, and an outside system's contract list as their own kind and are not).
 func TestDemoAuditServicesHaveAServicePage(t *testing.T) {
 	q := fleet.NewQuery(demoFleet(t))
 	for _, s := range auditServices(q) {

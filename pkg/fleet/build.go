@@ -213,6 +213,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 	linkExternalClaims(snap)
 	linkExternalVendors(snap)
 	joinAliasDependents(snap)
+	markExternalServices(snap)
 	finalizeExternals(snap)
 	reconcileDeclared(snap, undeclaredOnly)
 	matchProvisioning(snap)

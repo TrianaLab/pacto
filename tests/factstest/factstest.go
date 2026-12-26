@@ -219,6 +219,7 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 		}
 	}
 	checkMap(t, in.Q, compute)
+	checkOutsideSystems(t, in.Q, sc, compute)
 	// the catalog: offerings.declared is offerings.requestable plus offerings.unavailable, each offering once
 	if decl := compute("offerings.declared", facts.Scope{}).Rows; !same(decl, union(compute("offerings.requestable", facts.Scope{}).Rows, compute("offerings.unavailable", facts.Scope{}).Rows)) {
 		t.Errorf("offerings.declared is not offerings.requestable + offerings.unavailable")
@@ -250,6 +251,93 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 			}
 		}
 	}
+}
+
+// checkOutsideSystems holds every outside system to one entity with one owner record (RC84, R15-06: Stripe was the
+// external stripe owned by nobody and the service stripe-api owned by team payments, and a claim counted it as a team's
+// service):
+//   - it is one external entity, and no service-population fact (every key whose unit is a service, over every view and
+//     object scope) lists a contract that stands for it (its vendor's, its claimer's, one named by its identity or a
+//     catalog alias), so a claim never adds an owned service;
+//   - its owner is equal across every key that mentions it: object.owner of external:<it>, object.owner of
+//     service:<each contract that stands for it> and its owner record (the claim that counts; none while unclaimed).
+func checkOutsideSystems(t *testing.T, q *fleet.Query, sc Scopes, compute func(string, facts.Scope) facts.Fact) {
+	t.Helper()
+	snap := q.SnapshotForSerialization()
+	exts, err := q.EntityKeys(fleet.ExternalsFilter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the contracts that stand for each outside system, by service key
+	standing := map[fleet.ExternalKey][]*fleet.ServiceRecord{}
+	standsFor := map[string]fleet.ExternalKey{}
+	for _, k := range slices.Sorted(maps.Keys(snap.Services)) {
+		if e := q.ExternalOfService(snap.Services[k].Name); e != "" {
+			standing[e] = append(standing[e], snap.Services[k])
+			standsFor[string(k)] = e
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(snap.Externals)) {
+		if n := len(slices.DeleteFunc(slices.Clone(exts), func(x string) bool { return x != string(k) })); n != 1 {
+			t.Errorf("outside system %s: %d external entities, want exactly one", k, n)
+		}
+		want := ownerTeams(snap.Externals[k])
+		if got := compute("object.owner", facts.Scope{Object: "external:" + string(k)}); !got.Known || !same(got.Rows, want) {
+			t.Errorf("outside system %s: object.owner of external:%s is %v (known %v), its owner record says %v", k, k, got.Rows, got.Known, want)
+		}
+		for _, sv := range standing[k] {
+			if got := compute("object.owner", facts.Scope{Object: "service:" + sv.Name}); !got.Known || !same(got.Rows, want) {
+				t.Errorf("outside system %s: object.owner of service:%s, a contract that stands for it, is %v (known %v), its owner record says %v", k, sv.Name, got.Rows, got.Known, want)
+			}
+		}
+	}
+	// no service population lists a contract that stands for an outside system, in any scope
+	listed := func(k string, s facts.Scope) {
+		for _, r := range compute(k, s).Rows {
+			if e, ok := standsFor[r]; ok {
+				t.Errorf("%s %+v lists %s, which stands for the outside system %s: an outside system is never a service", k, s, r, e)
+				return
+			}
+		}
+	}
+	for _, k := range facts.Keys() {
+		d, _ := facts.Lookup(k)
+		if d.Unit != "service" {
+			continue
+		}
+		if slices.Contains(d.Scopes, "object") {
+			for _, o := range sc.Objects[k] {
+				listed(k, facts.Scope{Object: o})
+			}
+			continue
+		}
+		for _, s := range sc.View {
+			if takes(d, s) && !(k == "services.byEnv" && s.Env == "") {
+				listed(k, s)
+			}
+		}
+	}
+	svcs, err := q.EntityKeys(fleet.ServicesFilter(fleet.EntityFilter{}, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range svcs {
+		if e, ok := standsFor[r]; ok {
+			t.Errorf("the fleet's services list %s, which stands for the outside system %s", r, e)
+		}
+	}
+}
+
+// ownerTeams is the teams an outside system's owner record names: the owner team of the claim that counts, none while
+// nobody owns it (no team- prefix, as object.owner answers).
+func ownerTeams(rec *fleet.ExternalRecord) []string {
+	if rec.Claim == nil {
+		return nil
+	}
+	if t, ok := strings.CutPrefix(rec.Claim.OwnerKey, "team:"); ok {
+		return []string{facts.TeamName(t)}
+	}
+	return nil
 }
 
 func objectScopes(sc Scopes) []facts.Scope {

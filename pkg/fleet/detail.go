@@ -363,6 +363,9 @@ type ServiceDetailData struct {
 	// Lifecycle is the service lifecycle (pactoVersion 2.4) the newest readable
 	// revision declares; nil when it declares none.
 	Lifecycle *contract.InterfaceLifecycle `json:"lifecycle,omitempty"`
+	// External is [ServiceRecord.External]: the outside system this contract
+	// stands for, whose page and owner record it is (RC84).
+	External ExternalKey `json:"external,omitempty" doc:"The outside system this contract stands for: its page and its one owner record are that system's, never a service's"`
 	// Capabilities are the distinct capability types the service's readable
 	// revisions declare.
 	Capabilities StringsPreview `json:"capabilities"`
@@ -1549,6 +1552,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 	q.attachRequested(consumed, cur, cfgs)
 	data := &ServiceDetailData{
 		Domain:                 s.Domain,
+		External:               s.External,
 		Ownership:              ownership,
 		InferredBusinessDomain: inferredBusinessDomain(s),
 		OwnerRevision:          q.ownerRevision(s),

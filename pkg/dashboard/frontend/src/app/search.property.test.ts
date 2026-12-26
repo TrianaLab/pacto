@@ -79,10 +79,4 @@ describe('R14-26: exact names lead, and refused operations are never offered', (
     expect(paletteGroups('payments-worker cache', items, [], () => []).groups[0]?.list.map((x) => x.t)).toContain('Add a cache to payments-worker');
     expect(paletteGroups('payments-worker', items, [], () => []).groups[0]?.list.map((x) => x.t)).not.toContain('Change payments-worker');
   });
-  it('R14-16 (RC84): an outside system is never yours and gets no service commands', () => {
-    const items = [{ k: 'External system', t: 'stripe-api', h: '#/externals/stripe-api', mine: true }, ...svcCommands('stripe-api', true)];
-    const r = paletteGroups('stripe-api', items, [], () => []).groups.flatMap((g) => g.list);
-    expect(r.find((x) => x.k === 'External system')?.mine).toBe(false);
-    expect(r.some((x) => /Add a database|Change stripe-api/.test(x.t))).toBe(false);
-  });
 });

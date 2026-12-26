@@ -10866,6 +10866,8 @@ export interface components {
              */
             declaration: "declared" | "inferred";
             domain?: string;
+            /** @description The outside system this contract stands for (its vendor's or its claimer's contract, or one named by its identity or a catalog alias): listed as that external system alone, never as a service */
+            external?: string;
             /** Format: int64 */
             hiddenCreated?: number;
             /** Format: int64 */
@@ -14131,6 +14133,8 @@ export interface components {
             deployments: components["schemas"]["ProductRefPreview"];
             domain?: string;
             evidence: components["schemas"]["ProductEvidencePreview"];
+            /** @description The outside system this contract stands for: its page and its one owner record are that system's, never a service's */
+            external?: string;
             /** @description Where each field of the current revision comes from: declared, accepted, attested or inferred */
             fields?: components["schemas"]["Fleet.FieldsPreview"];
             findings: components["schemas"]["ProductAttributedFindingsPreview"];

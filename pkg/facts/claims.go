@@ -97,6 +97,13 @@ func ObjectOwner(q *fleet.Query, c *Caller, ref string) Ownership {
 	case q == nil:
 		return Ownership{}
 	}
+	if kind == "external" || kind == "external system" {
+		if teams, found := externalOwnerTeams(q, name); found {
+			return Ownership{Teams: teams, Known: true}
+		}
+		// an outside system this view does not read: its owner is unknown, never the reader's
+		return Ownership{}
+	}
 	svc, _, _ := strings.Cut(name, "/")
 	owners, _ := q.Memo("facts.objectOwners", func() any { return serviceOwnerTeams(q) }).(map[string][]string)
 	teams, found := owners[svc]
@@ -110,10 +117,17 @@ func ObjectOwner(q *fleet.Query, c *Caller, ref string) Ownership {
 	return Ownership{Teams: teams, Known: true}
 }
 
-// serviceOwnerTeams is each service's owning teams by name (empty: nobody owns it), from its declared owner team.
+// serviceOwnerTeams is each service's owning teams by name (empty: nobody owns it), from its declared owner team. An
+// outside system and every contract that stands for it read the system's one owner record (fleet ExternalRecord.Owner,
+// RC84), by the system's key and by each contract's name, so its page, the contract's page and every permission agree.
 func serviceOwnerTeams(q *fleet.Query) map[string][]string {
 	out := map[string][]string{}
-	for _, s := range q.SnapshotForSerialization().Services {
+	snap := q.SnapshotForSerialization()
+	for _, s := range snap.Services {
+		if s.External != "" {
+			out[s.Name], _ = externalOwnerTeams(q, string(s.External))
+			continue
+		}
 		teams := out[s.Name]
 		if t := TeamName(s.Owner.Team); t != "" && !slices.Contains(teams, t) {
 			teams = append(teams, t)
@@ -122,6 +136,18 @@ func serviceOwnerTeams(q *fleet.Query) map[string][]string {
 		out[s.Name] = teams
 	}
 	return out
+}
+
+// externalOwnerTeams is an outside system's owning teams by its key (empty: nobody owns it), from its one owner record.
+func externalOwnerTeams(q *fleet.Query, key string) ([]string, bool) {
+	rec := q.SnapshotForSerialization().Externals[fleet.ExternalKey(key)]
+	if rec == nil {
+		return nil, false
+	}
+	if t, ok := strings.CutPrefix(rec.Owner(), "team:"); ok {
+		return []string{TeamName(t)}, true
+	}
+	return []string{}, true
 }
 
 func init() {

@@ -90,7 +90,7 @@ export function svcCommands(n: string, may = true, stage?: StageState | null, ca
   // Add a cache, which opens the builder where the one permission check offers Ask for access; such a command shows only
   // when its verb is typed (verb), so a bare name never lists changes the person may not make (cold test 4 M11)
   const asks = (x: PaletteItem, verb: string): PaletteItem => (may ? x : { ...x, verb, s: `${x.s ?? ''} ask for access`.trim() });
-  return ofService(n, [asks(A(`Change ${n}`, b, 'change edit modify update try a change'), 'change'), asks(A(`Add a database to ${n}`, addDataHref(n), 'add data database resource postgres postgresql cache queue bucket request offering'), 'add'),
+  return [asks(A(`Change ${n}`, b, 'change edit modify update try a change'), 'change'), asks(A(`Add a database to ${n}`, addDataHref(n), 'add data database resource postgres postgresql cache queue bucket request offering'), 'add'),
     asks(A(`Add a cache to ${n}`, addDataHref(n).replace('find=database', 'find=cache'), 'add cache redis memcached valkey'), 'add'),
     ...(may ? [
     A(`${TRY_WORD}: ${n}`, b, 'preview a change temporary environment try a change before it ships'),
@@ -108,11 +108,8 @@ export function svcCommands(n: string, may = true, stage?: StageState | null, ca
     // why it is not healthy: its problems, the service page's one drill (R4-21: 'why orders-service')
     A(`Why ${n} has problems`, hrefFor(`/services/${e}`, { drill: `checks:${e}` }), 'why problem problems failing broken wrong error errors callers consumers'),
     // its delivery under the product's verbs (cold test 3 M22): its page names what runs where and holds the decision waiting
-    A(`Deliver ${n}`, hrefFor(`/services/${e}`), 'deliver promote release ship approve')]);
+    A(`Deliver ${n}`, hrefFor(`/services/${e}`), 'deliver promote release ship approve')];
 }
-// R14-16 (RC84): each command of a service names the service it acts on (of), so the palette never offers a change of an
-// outside system (stripe-api) that shares its name, and never marks an outside system as yours
-const ofService = (n: string, xs: PaletteItem[]): PaletteItem[] => xs.map((x) => (x.of ? x : { ...x, of: n }));
 // The commands one offering answers to (cold test 11 m10): change how it is built (its adapter per environment and the
 // cloud accounts it may reach), on its How it is built tab, for each offering a search names
 // opCommands (R8-10, RC15): the Stage operations of one service's Stage that apply now (stageOps, the one registry and its
@@ -218,11 +215,6 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   if (ask) return { groups: [], words: [], more: [], ask };
   // R6-21, R6-22 (RC38): an external system's subject (external/stripe) is the external system, never a team of that name
   const all = items.filter((r) => !(r.k === 'Team' && /^external\//i.test(r.t.trim()))).map((r) => (r.k === 'Action' ? { ...r, kw: r.s || '', s: '' } : r)); // keywords match, they are never shown
-  // R14-16 (RC84): an outside system is nobody's service here: never marked yours, and the service commands named after it
-  // (Change, Add a database) are dropped unless a service of that name exists too
-  const outside = new Set(all.filter((r) => r.k === 'External system').map((r) => norm(r.t).replace(/^external\//, '')));
-  for (const r of all.filter((x) => x.k === 'Service')) outside.delete(norm(r.t));
-  for (let i = all.length - 1; i >= 0; i--) { const r = all[i]; if (r.k === 'Action' && r.of && outside.has(norm(r.of))) all.splice(i, 1); else if (r.k === 'External system' && r.mine) all[i] = { ...r, mine: false }; }
   let s = norm(input);
   let ver: string | null = null;
   const m = s.match(/^(.+?)@(\d+)(\.\d+)?$/);

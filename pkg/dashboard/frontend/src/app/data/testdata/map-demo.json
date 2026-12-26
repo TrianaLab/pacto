@@ -4,7 +4,7 @@
    "key": "payments",
    "label": "payments",
    "kind": "domain",
-   "services": 33,
+   "services": 32,
    "attention": {
     "errors": 8,
     "warnings": 3
@@ -256,7 +256,7 @@
    "key": "team:payments",
    "label": "payments",
    "kind": "team",
-   "services": 31,
+   "services": 30,
    "attention": {
     "errors": 8,
     "warnings": 3

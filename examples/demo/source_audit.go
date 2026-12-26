@@ -480,7 +480,7 @@ func auditServices(q *fleet.Query) []string {
 	for _, s := range q.SnapshotForSerialization().Services {
 		if !s.Inferred() && !slices.Contains(s.Sources, scaleFleetSource) { // the story's, not ?scale='s
 			out = append(out, s.Name)
-			page[s.Name] = page[s.Name] || s.Canonical == ""
+			page[s.Name] = page[s.Name] || (s.Canonical == "" && s.External == "")
 		}
 	}
 	slices.Sort(out)
