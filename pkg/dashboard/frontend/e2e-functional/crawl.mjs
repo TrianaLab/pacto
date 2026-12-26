@@ -416,7 +416,7 @@ if (SH === 0 && !ONLY) {
     try {
       await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}state=${st}&delay=4000&n=${Math.random().toString(36).slice(2)}#/`, { timeout: 30000 });
       await p.waitForFunction(() => !!document.querySelector('main h1, main h2, main .empty, main [role=alert], [data-waiting]'), null, { timeout: st === 'large' ? 180000 : 60000, polling: 200 });
-      const seen = await p.evaluate(() => ({ state: window.__pactoState || '', text: (document.querySelector('main') || document.body).innerText, alert: !!document.querySelector('[data-load-error] [data-load-error-act]'), empty: !!document.querySelector('main .empty'), hash: location.hash, waiting: !!document.querySelector('[data-waiting], main [aria-busy=true]') }));
+      const seen = await p.evaluate(() => ({ state: (window.__pactoFixture || {}).state || '', text: (document.querySelector('main') || document.body).innerText, alert: !!document.querySelector('[data-load-error] [data-load-error-act]'), empty: !!document.querySelector('main .empty'), hash: location.hash, waiting: !!document.querySelector('[data-waiting], main [aria-busy=true]') }));
       const why = seen.state !== st ? `the page opened state "${seen.state}"` : err.length ? `a page error: ${err[0]}`
         : st === 'error' && !seen.alert ? 'no "could not load" with Try again'
         : st === 'empty' && !seen.empty ? 'no empty state'

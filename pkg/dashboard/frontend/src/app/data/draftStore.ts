@@ -6,7 +6,7 @@
 // a diff of the draft against the ask, else against the base. Nothing else keeps a draft in localStorage or
 // sessionStorage (draftStore.test.ts fails a file that does).
 import { onWritten, type WriteOp } from './write.ts';
-import { bootParam } from './bootParam.ts';
+import { fixture } from './bootParam.ts';
 import { plain } from './plain.ts';
 
 // target: the object a publish of the draft writes (the platform map is ladder/platform-map), which onWritten matches
@@ -23,15 +23,11 @@ export type DraftRec<T> = { kind: string; name: string; target: Target; rev: str
 // on (recKey: the record's JSON identity after the fleet part), so a draft from another source is a second draft beside the
 // first, never written over it. A draft kept under kind:name alone (a key whose identity is no JSON array) is moved in once.
 const PFX = 'pacto.draft:';
-// R8-06 (RC46): the fleet this page reads, from the boot switches that change which fleet the dashboard opens (the browser
-// demo's scale, cluster, org, fixture, state and story; live=0 only pauses the same fleet). The default fleet is ''. Every
+// R8-06 (RC46, RC23): the fleet this page reads, the fixture's id as the browser demo's boot.js parsed it (bootParam.ts
+// fixture: its scale, state, cluster, org and story; live=0 only pauses the same fleet). The default fleet is ''. Every
 // draft is filed under its fleet, so the scale fleet never replays a draft made on the small one (payments-webhooks drawn with another fleet's
 // boxes) and a draft made there is refused here, never opened.
-const FLEET_KEYS = ['scale', 'cluster', 'org', 'fixture', 'state', 'story'] as const;
-export function fleetId(loc: { search: string; hash: string } | undefined = globalThis.location): string {
-  if (!loc) return '';
-  return FLEET_KEYS.flatMap((k) => { const v = bootParam(k, loc); return v == null ? [] : [`${k}=${v}`]; }).join('&');
-}
+export const fleetId = (): string => fixture().id;
 const fleetPart = () => { const f = fleetId(); return f ? `${encodeURIComponent(f)}|` : ''; };
 type Keyed = { kind: string; name: string; source?: string; rev: string };
 const recKey = (r: Keyed) => `${PFX}${fleetPart()}${JSON.stringify([r.kind, r.name, r.source ?? '', r.rev ?? ''])}`;

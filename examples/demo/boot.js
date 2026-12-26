@@ -214,7 +214,6 @@
     return "";
   }
   var DEMO_STATE = demoState();
-  window.__pactoState = DEMO_STATE;
   // ?state=stopped opens the decision that stopped waiting (source_expired.go) when no page is asked for
   var STOPPED_DECISION = "#/delivery/decisions/prod-eu/pay-agent-promote-expired";
   if (DEMO_STATE === "stopped" && /^(#\/?)?(\?.*)?$/.test(window.location.hash)) { window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search + STOPPED_DECISION); }
@@ -223,27 +222,42 @@
   var FIXTURES = { long: "services:40,names:120", large: "1000" };
   var scale = bootParam("scale") || FIXTURES[DEMO_STATE] || null; // the cardinality multiplier (source_scale.go)
   if (scale) { engineURL.searchParams.set("scale", scale); }
-  // the page's loading notice names the large fleet it waits for and offers the usual one (kit/Waiting.svelte)
-  window.__pactoScale = scale || "";
-  // R4-12 (RC23): the address decides the fleet. A scale put after the hash moves into the address's query, where the
-  // page's own links (which write only the hash) keep it and a person sees it; an address without it is the usual fleet.
-  (function () {
+  // RC23: the address decides the fleet, and this script is the one place that reads it. The switches that pick a fleet
+  // (FIXTURE_KEYS) live in the address's query: one put after the hash moves there (R4-12), where the page's own links,
+  // which write only the hash and never a host key (urlParams.ts withQ), keep it, so navigating never changes the fleet
+  // and never rebuilds the engine. The page reads the fixture this tab runs from window.__pactoFixture, never from the
+  // address: id files its drafts per fleet (draftStore fleetId), state is the demo state it opened, scale names the large fleet its loading notice waits for
+  // and usual is the address of the usual fleet it offers instead (kit/Waiting.svelte).
+  var FIXTURE_KEYS = ["scale", "fixture", "state", "demo", "empty", "fail", "names", "long", "cluster", "org"];
+  // movedFixture: the address with every fixture switch after the hash moved into the query ("" when the hash has none)
+  function movedFixture() {
     var h = window.location.hash, i = h.indexOf("?");
-    if (i < 0) { return; }
+    if (i < 0) { return ""; }
     var hq = new URLSearchParams(h.slice(i + 1)), q = new URLSearchParams(window.location.search), moved = false;
-    // R8-31 (RC72): a state switch moves too, so the page's own links keep it and every route honours it
-    ["scale", "fixture", "state", "demo", "empty", "fail", "names"].forEach(function (k) { if (hq.has(k)) { if (!q.has(k)) { q.set(k, hq.get(k)); } hq.delete(k); moved = true; } });
-    if (!moved) { return; }
-    var rest = hq.toString();
-    window.history.replaceState(window.history.state, "", window.location.pathname + "?" + q.toString() + h.slice(0, i) + (rest ? "?" + rest : ""));
-  })();
-  // V33: a scale asked after the page booted (#/?show=payments&scale=1000 typed into a running tab) rebuilds the engine at
-  // that scale, on every scope: the engine only reads it at boot. A scale dropped from the address goes back to the
-  // usual fleet the same way, so a plain address never keeps the large one (R4-12). R8-31 (RC72): a state typed into a
-  // running tab (#/delivery?state=empty) opens that state the same way: the read path reads it at boot.
+    FIXTURE_KEYS.forEach(function (k) { if (hq.has(k)) { q.set(k, hq.get(k)); hq.delete(k); moved = true; } });
+    if (!moved) { return ""; }
+    var rest = hq.toString(), qs = q.toString();
+    return window.location.pathname + (qs ? "?" + qs : "") + h.slice(0, i) + (rest ? "?" + rest : "");
+  }
+  var movedAtBoot = movedFixture();
+  if (movedAtBoot) { window.history.replaceState(window.history.state, "", movedAtBoot); }
+  var usual = new URLSearchParams(window.location.search);
+  FIXTURE_KEYS.forEach(function (k) { usual.delete(k); });
+  window.__pactoFixture = Object.freeze({
+    id: [["scale", scale || ""], ["state", DEMO_STATE], ["cluster", cluster || ""], ["org", org || ""], ["story", storyMode ? "1" : ""]].filter(function (p) { return p[1]; }).map(function (p) { return p[0] + "=" + p[1]; }).join("&"),
+    scale: scale || "",
+    state: DEMO_STATE,
+    usual: usual.toString() ? "?" + usual.toString() : "",
+  });
+  // V33, R8-31: a fixture switch typed into a running tab's hash (#/?show=payments&scale=1000) is a new address, not a
+  // navigation: it moves into the query, and only an address whose query changed opens anew at that fleet. A hash with no
+  // fixture switch (every link the page writes) leaves the engine as it is.
   window.addEventListener("hashchange", function () {
-    var now = bootParam("scale") || FIXTURES[demoState()] || "";
-    if (now !== window.__pactoScale || demoState() !== DEMO_STATE) { window.location.reload(); }
+    var to = movedFixture();
+    if (!to) { return; }
+    var search = to.slice(window.location.pathname.length).split("#")[0];
+    if (search === window.location.search) { window.history.replaceState(window.history.state, "", to); return; }
+    window.location.replace(to);
   });
   // The story boots the engine before the agent's requests (engine.js, __pactoStoryStart); it starts over by design, so
   // only the dashboard hands over the kept start (engine.js, __pactoStart).

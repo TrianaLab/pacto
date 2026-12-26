@@ -9,30 +9,11 @@ import { it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
 import ts from 'typescript';
-import { parse } from 'svelte/compiler';
+import { codeOf } from './ast.testkit.ts';
 
 const SRC = resolve(__dirname, '..');
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
 const isSrc = (f: string) => /\.(ts|svelte)$/.test(f) && !/\.(test|typetest|spec)\.ts$|\.d\.ts$/.test(f);
-
-// codeOf: a module whole; a component's scripts and every expression of its markup, each as a statement
-export function codeOf(file: string, src: string): string {
-  if (!file.endsWith('.svelte')) return src;
-  const ast = parse(src, { modern: true }) as unknown as { module?: { content: { start: number; end: number } }; instance?: { content: { start: number; end: number } }; fragment: unknown };
-  const parts = [ast.module, ast.instance].filter(Boolean).map((s) => src.slice(s!.content.start, s!.content.end));
-  const exprs: string[] = [];
-  const seen = (n: unknown): void => {
-    if (Array.isArray(n)) { n.forEach(seen); return; }
-    if (!n || typeof n !== 'object') return;
-    for (const [k, v] of Object.entries(n)) {
-      const x = v as { start?: number; end?: number; type?: string } | null;
-      if (k === 'expression' && x && typeof x.start === 'number' && typeof x.end === 'number') exprs.push(`void (${src.slice(x.start, x.end)});`);
-      else if (k !== 'parent') seen(v);
-    }
-  };
-  seen(ast.fragment);
-  return [...parts, ...exprs].join('\n');
-}
 
 const text = (n: ts.Node): string | null => (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) ? n.text : ts.isTemplateExpression(n) ? n.head.text : null);
 const isAuditText = (n: ts.Node) => /^#\/audit(\?|$)/.test(text(n) ?? '');
