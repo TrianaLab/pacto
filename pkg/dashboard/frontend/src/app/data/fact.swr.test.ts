@@ -58,3 +58,41 @@ describe('facts client: stale-while-revalidate (R12-01, RC85)', () => {
     expect(fact('todo.view')).toBeNull();
   });
 });
+
+// R13-01 (RC85, property): the round-13 lead. Every registered key, person.may by an object reference and object.owner, through
+// every refresh path (a live tick, a soft clear, refreshFacts, a failed batch re-asked key by key, the server answering
+// unknown for one round, a persona switch), keeps its last known value; and the permission every guard reads (kit/acting
+// canAct by an ObjRef) is never refused, unknown or loading once it first answered. Before, the owner a page computed was
+// part of the key (svc?.team ?? '' while the page re-read), so every 5 s poll turned person.may into a new, unread key.
+describe('no surface turns a known fact unknown, refused or zero (R13-01, RC85)', () => {
+  const REF_KEYS: [string, { object: string }][] = [['person.may', { object: '@service:fee-calculator|publish' }], ['object.owner', { object: 'service:fee-calculator' }], ['person.may', { object: '@external:stripe|own' }]];
+  it('every key and every refresh path, the server answering unknown or failing included', async () => {
+    const { canAct } = await import('../kit/acting.ts');
+    const { session } = await import('../../lib/session.svelte.ts');
+    const prev = (globalThis as { __pactoTestMay?: unknown }).__pactoTestMay;
+    (globalThis as { __pactoTestMay?: unknown }).__pactoTestMay = undefined; // the real served fact, not the unit run's port
+    try {
+      let mode: 'ok' | 'fail' | 'unknown' | 'batchfail' = 'ok';
+      vi.spyOn(api, 'facts').mockImplementation(async ({ keys }) => {
+        const ks = String(keys).split(',');
+        if (mode === 'fail' || (mode === 'batchfail' && ks.length > 1)) throw new Error('422 one key refused the batch');
+        return { facts: ks.map((key) => (mode === 'unknown' ? { key, total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' }
+          : { key, total: 1, known: true, rows: [key === 'person.may' ? 'allowed=true&ask=&who=payments&why=change' : 'payments'], unit: 'thing', scope: {}, asOf: '' })) } as never;
+      });
+      const all = (): [string, object][] => [...KEYS.map((k): [string, object] => [k, scopeOf(k)]), ...REF_KEYS];
+      for (const [k, s] of all()) fact(k, s);
+      await tick();
+      const PATHS: [string, () => void][] = [...refreshes, ['persona switch', () => { session.data = { mode: 'shared', signedIn: true, user: 'val', groups: [] } as never; forget(); }]];
+      for (const [name, refresh] of PATHS) for (const m of ['ok', 'fail', 'unknown', 'batchfail'] as const) {
+        mode = m;
+        refresh();
+        for (let round = 0; round < 2; round++) {
+          for (const [k, s] of all()) expect(factState(fact(k, s)), `${k} ${JSON.stringify(s)} after ${name} (${m})`).toBe('known');
+          const p = canAct('service:fee-calculator', 'blockPublish');
+          expect([p.allowed, !!p.loading, p.why], `canAct after ${name} (${m})`).toEqual([true, false, '']);
+          await tick();
+        }
+      }
+    } finally { (globalThis as { __pactoTestMay?: unknown }).__pactoTestMay = prev; }
+  });
+});
