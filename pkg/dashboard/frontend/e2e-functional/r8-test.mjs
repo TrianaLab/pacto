@@ -75,11 +75,12 @@ let ax = await new AxeBuilder({ page: p }).include('#app').analyze(); ok(!ax.vio
 // a kind's instances: six at a time with a search, Fix and Disconnect on each source, its page one click away
 await p.go('#/sources?focus=src:k8s');
 // round 9: the Kubernetes card counts clusters, never the sources that read them, so the instances are counted by the list
-const card = p.locator('.src-zoom .mt-card'); const nI = 6 + Number((await p.textContent('#src-qn'))?.match(/\+(\d+) more/)?.[1] || 0);
-ok(nI > 6 && (await card.locator('.src-i').count()) === 6, `more than six instances: six shown and +N more (${nI})`);
+// the list states no client count (figures are served only): past six it says more match and asks to narrow the search
+const card = p.locator('.src-zoom .mt-card'); const qn = (await p.textContent('#src-qn')) || '';
+ok(/More match than these; narrow the search/.test(qn) && (await card.locator('.src-i').count()) === 6, `more than six instances: six shown and a search for the rest (${qn})`);
 ok((await card.locator('.src-i a', { hasText: 'Fix' }).count()) === 6 && (await card.locator('.src-i [data-act-del], .src-i button', { hasText: /^(Disconnect|Ask to .+)$/ }).count()) === 6, 'each source names Fix and Disconnect (Ask to disconnect for whoever may not)');
 await p.fill('[data-srcq]', 'egress'); await p.waitForTimeout(200);
-ok((await card.locator('.src-i').count()) === 1 && /1 instance match "egress"/.test(await p.textContent('#src-qn')), 'search narrows the instances');
+ok((await card.locator('.src-i').count()) === 1 && /Every instance that matches "egress" is listed/.test(await p.textContent('#src-qn')), 'search narrows the instances');
 ax = await new AxeBuilder({ page: p }).include('#app').analyze(); ok(!ax.violations.length, `axe on the instance list ${ax.violations.map((v) => v.id).join(',') || 0}`);
 await card.locator('.src-i .t1 a').first().click(); await p.settle();
 ok(/^#\/sources\/egress-/.test(await p.hash()) && (await p.locator('#app [data-srcedit]').count()) === 1, 'an instance opens its source page, with Edit');
@@ -88,7 +89,8 @@ ok(/^#\/sources\/egress-/.test(await p.hash()) && (await p.locator('#app [data-s
 await p.go('#/sources?focus=src:crossplane'); await p.settle();
 const xpHome = (await p.locator('[data-producers-home]').first().textContent({ timeout: 20000 }).catch(() => '')) || '';
 ok(/Crossplane is not seen on [^.]*us-west/.test(xpHome.replace(/\s+/g, ' ')) && (await p.locator('[data-producers-home] a[href*="open=producers"]').count()) === 1, 'the Crossplane zoom names where it is not seen and links to the producers');
-ok(/Backstage · 2/.test(await text('[data-srcz="backstage"]')) && (await p.locator('.src-zoom a', { hasText: 'Connect another' }).count()) === 1, 'a kind with two instances counts them; Connect another');
+await p.go('#/sources?focus=src:backstage'); await p.settle();
+ok((await p.locator('.src-zoom .src-i').count()) === 2 && (await p.locator('.src-zoom a', { hasText: 'Connect another' }).count()) === 1, 'a kind with two instances lists them both; Connect another');
 await p.go('#/build/catalog?open=producers'); await p.waitForTimeout(1500);
 const bare = await p.$$eval('#producers [data-xpinst]', (B) => B.map((e) => e.dataset.xpinst));
 ok(bare.includes('us-west') && !bare.includes('production'), `Install it only where Crossplane is not seen (${bare.join(', ')}; it runs on production)`);

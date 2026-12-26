@@ -118,6 +118,8 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
     // the team that owns what it publishes, the first the flow or its planned changes name ('' when Pacto reads none): the
     // one person.may question Publish asks (kit/ChangeFlow.svelte)
     get owner() { return ownersOf()[0] ?? ''; },
+    // given: the owner the flow was made with (o.owner), the one a Review and publish asks its Publish of when its host names none
+    get given() { return o.owner?.() ?? ''; },
     // the team a publish sent the change to as a proposal ('' before, or when it published)
     get proposed() { return s.published.length ? proposeTo() : ''; },
     // R7-08 (RC03): what the publish became, read from its outcome (a draft, a proposal to a team, a reference the store

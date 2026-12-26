@@ -597,7 +597,8 @@ test.describe('UC-VERSION-HISTORY', () => {
     await view(page).locator('input[name=b]').first().press('Enter');
     await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash)), { message: 'the typed pair is the compare' }).toContain('compare=1.1.0..2.0.1');
     await expect(view(page).locator('h2').filter({ hasText: 'What changed from 1.1.0 to 2.0.1' })).toBeVisible();
-    for (const [n, v] of [['a', '1.1.0'], ['b', '2.0.1']]) await expect(view(page).locator(`input[name=${n}]`).first(), `${n} keeps what was typed`).toHaveValue(v);
+    // the compare opens on Changes, whose From and To pickers keep the typed pair
+    for (const [n, v] of [['from', '1.1.0'], ['to', '2.0.1']]) await expect(view(page).locator(`select[data-chg=${n}]`).first(), `${n} keeps what was typed`).toHaveValue(v);
   });
 });
 
