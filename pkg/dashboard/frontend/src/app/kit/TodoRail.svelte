@@ -85,10 +85,11 @@
   const dec = $derived(byRows(FD, decide ? decide.items : M?.decide ?? [], (y) => y.key, 'decide').filter((x) => decide || keep(x)));
   const fix = $derived(decide ? [] : byRows(FF, M?.fix ?? [], (y) => y.finding?.pk ?? y.key.replace(/^fix:/, ''), 'fix').filter(keep));
   const rev = $derived(decide ? [] : byRows(FR, M?.review ?? [], (y) => (y.key.startsWith('draft:') ? y.key.slice(6) : y.key), 'review').filter(keep));
-  // R4-09 (RC60): a part Pacto could not read is unknown (null), never the count of what answered
-  const num = (F: Fact | null) => (F?.known ? F.total : null);
+  // R4-09 (RC60): a part Pacto could not read is unknown (null), never the count of what answered; one still on its way is
+  // undefined, which the sum says as … and marks busy, never unknown
+  const num = (F: Fact | null) => (!F ? undefined : F.known ? F.total : null);
   const V = $derived(decide ? { 'todo.decide': num(FD) } : M?.viewOnly ? { 'todo.decide': 0, 'todo.fix': num(FF), 'todo.review': 0 } : { 'todo.decide': num(FD), 'todo.fix': num(FF), 'todo.review': num(FR), 'todo.view': num(FV) });
-  const decN = $derived(V['todo.decide'] ?? 'unknown');
+  const decN = $derived(V['todo.decide'] === undefined ? '…' : V['todo.decide'] ?? 'unknown');
   const n = $derived(V['todo.view'] ?? decN);
   // an entity page's slice is part of the reader's own work when every item it lists is: then it reads against the badge
   const own = $derived(badge());
@@ -140,7 +141,7 @@
   {#if decide}<h2 id="mq-h" class="mq-oh" data-ask>To decide <span class="more" id="mq-n" {...figAttrs('todo.decide', picked ? `${M?.label ?? ''}|${picked.name}` : of?.name ?? M?.label ?? '')} data-fig-value={FD?.total}><FactFig f={FD} bare /></span>{#if M}{' '}<span class="more">{num(FV) != null ? `(of ${num(FV)} to-dos for ${M.label})` : `(of ${possessive(M.label)} to-dos, total unknown)`}</span>{/if}{#if dec.length}<AgentPrompt spec={decide.ask} />{/if}</h2><Missing missing={decide.missing} what="the decisions and their count" />
   {:else}<h2 id="mq-h" class="mq-oh" data-ask>To do</h2>{/if}
   {#if acts}<div class="mq-page" data-rail-acts>{@render acts()}</div>{/if}
-  {#if picked}<div class="mq-pick" role="status" data-mq-pick={picked.name}><span class="mq-pick-t"><b><bdi>{picked.name}</bdi></b>{#if M} · {n} of the {num(FV) ?? "unknown total"}{/if}</span><a class="btn sm primary" href={svcLink(picked)} data-open>Open {picked.name}</a><button type="button" class="icon-btn" aria-label="Show the whole fleet" data-back onclick={picked.clear}>✕</button></div>{/if}
+  {#if picked}<div class="mq-pick" role="status" data-mq-pick={picked.name}><span class="mq-pick-t"><b><bdi>{picked.name}</bdi></b>{#if M} · {n} of the {num(FV) === undefined ? '…' : num(FV) ?? 'unknown total'}{/if}</span><a class="btn sm primary" href={svcLink(picked)} data-open>Open {picked.name}</a><button type="button" class="icon-btn" aria-label="Show the whole fleet" data-back onclick={picked.clear}>✕</button></div>{/if}
   {#if !M && !decide && att.input?.agent}<p class="more">Agents propose; a person decides, so an agent has no list here.</p>{/if}
   {#if of && !M && !att.input?.agent}<p class="more" data-todo-counting>Counting what needs doing on <bdi>{of.name}</bdi>.</p>{:else if of && M && !n}<Calm data-todo-none="">Nothing to do on <bdi>{of.name}</bdi> for {M.label}.</Calm>{:else if !M && !decide && !att.input?.agent}<!-- R6-07, R6-08 (RC23, RC60): an unread list says what it waits for and claims no heading, count or none -->
   <Waiting say="Reading what needs doing…" data-todo-reading="" />
@@ -158,7 +159,7 @@
     {#if rev.length}<ol class="mq-l">{#each rev as x, i (x.key)}{@const k = decV.length + fixV.length + i}<li class="mq-i mq-accent" class:mq-on={k === cur} data-mq={k} data-att={x.key} data-mqdraft={x.key.startsWith('draft:') ? x.key : undefined}><a class="mq-main" href={x.href}><span class="g g-{x.key === 'review:ci' ? 'warn' : 'ok'}" aria-hidden="true">{x.key === 'review:ci' ? G.warn : '◆'}</span>{@render title(x)}{#if x.why}<span class="mq-why">{x.why}</span>{/if}</a>{#if x.acts[0]}<div class="mq-acts"><Act action={{ act: x.acts[0][0], owner: x.owner }} class="btn sm{k === 0 ? ' primary' : ''}">{x.acts[0][1]}</Act></div>{/if}</li>{/each}</ol>
     {:else if M}<Calm>Nothing to review.</Calm>{/if}</section>
   {/if}{/if}
-  {#if decide}{:else if M && (!of || n)}<p class="more mq-sum" id="mq-sum" {...figAttrs('todo.view', picked ? `${M.label}|${picked.name}` : of?.name ?? M.label)} data-fig-value={M.viewOnly ? undefined : FV?.total}>{sumSaid(M, V, ofOwn)}</p>{/if}
+  {#if decide}{:else if M && (!of || n)}<p class="more mq-sum" id="mq-sum" aria-busy={Object.values(V).some((x) => x === undefined) || undefined} {...figAttrs('todo.view', picked ? `${M.label}|${picked.name}` : of?.name ?? M.label)} data-fig-value={M.viewOnly ? undefined : FV?.total}>{sumSaid(M, V, ofOwn)}</p>{/if}
   {#if done?.length}<details class="mq-done"><summary>Done today</summary><ul>{#each done as d, i (i)}<li><span class="g g-ok" aria-hidden="true">✓</span> <span><s>{d.t}</s> <span class="more">· <time datetime={d.at}>{localStamp(d.at).slice(11, 16)}</time></span></span></li>{/each}</ul></details>{/if}
   <p class="visually-hidden mq-keys">j and k move through the list</p>
 </aside>

@@ -635,7 +635,9 @@ export type DecisionM = {
   st: 'waiting' | 'done' | 'failed' | 'moving'; status: string; why: string; waits?: string; where: Station[]; plan: string[]; impact: string;
   // asked: who approves a change this reader may not decide, from the approval rule (approvalRule.ts), for its Approvers line
   asked?: { teams: string[]; line: string; me: string };
-  facts: [string, string][]; checks?: Check[]; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; withdrawn: boolean;
+  facts: [string, string][]; checks?: Check[]; whyYou: string; refusal: string; acts: [string, string][];
+  // deciders: the teams the change is asked of (the approval rule's), the owner its decisions are offered by
+  deciders?: string[]; withdraw: string; withdrawn: boolean;
   // phase: the operation's state as the server reads it; by: 'pacto' when Pacto proposed it itself (R11-16: the applicability
   // rule of Withdraw, kit/acting.ts the served person.may na, reads both where Withdraw is drawn)
   phase?: string; by?: string; op: NonNullable<DeliveryOperation['operation']> | null;
@@ -788,6 +790,11 @@ export function planOf(id: string, callers?: Callers | null): ActionPlan | null 
   const p = parse(id); if (!p) return null;
   const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
   if (!h) return null;
+  // the confirm step asks person.may of the team the decision waits on (kit/acting.ts wantOf): a plan naming none reads noowner
+  const sp = decisionPlanOf(p, h, callers);
+  return sp && { ...sp, owner: (h.owners ?? []).map((o) => o.replace(/^team-/, '')).join(',') /* asked of any of them: person.may answers for each (pkg/facts mayOfAny) */ };
+}
+function decisionPlanOf(p: NonNullable<ReturnType<typeof parse>>, h: Pending, callers?: Callers | null): ActionPlan | null {
   const what = `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}`;
   const to = envOfHeld(h);
   const cw = consumerWords(isRaise(h.type), callers === undefined ? consumersOf(h.service ?? '', h.consumers) : h.consumers?.length ? { names: h.consumers, said: '' } : callers);

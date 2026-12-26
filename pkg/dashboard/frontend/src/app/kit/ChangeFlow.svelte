@@ -29,7 +29,7 @@
   // the flow ChangeFlow renders: a block flow (data/blockFlow.svelte.ts) or a declaration (data/flows/declareFlow.svelte.ts), the
   // same plan-then-publish lifecycle. whoSays: the flow's own Who publishes when its write is no publish of the person's
   // (a declaration's draft); note: what the write said beside its result (a superseded draft withdrawn)
-  type Flow = Pick<ReturnType<typeof createBlockFlow>, 'plans' | 'busy' | 'errs' | 'ready' | 'published' | 'unconfirmed' | 'proposeTo' | 'proposed' | 'joined' | 'reset' | 'preview' | 'publish'> & { whoSays?: string; note?: string; verb?: string; off?: string };
+  type Flow = Pick<ReturnType<typeof createBlockFlow>, 'plans' | 'busy' | 'errs' | 'ready' | 'published' | 'unconfirmed' | 'proposeTo' | 'proposed' | 'joined' | 'reset' | 'preview' | 'publish'> & { owner?: string; whoSays?: string; note?: string; verb?: string; off?: string };
   // of: the planned change a sentence describes (R7-21, RC64): a wizard's one change is said in several sentences, one per
   // field it collected, and Review counts changes, never sentences (Review and publish (1) for one agent access)
   export type Sentence = { text: string; remove?: () => void; of?: string };
@@ -56,14 +56,16 @@
   let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], callers = [], blocked = '', notes = [], after = null, gateways = [], steps = true, done = '', keep = '', holds = '', owner = '' }: Props = $props();
   // R10 R9-05 (RC02): the team that owns what the change edits (the kind's owner when the page names none): a view-only
   // person reads who can publish it and the ask (kit/Act, WhoCan) beside the disabled Review, never only 'ask them'
-  const own = $derived(owner || ownerOfKind(kind));
+  // the host's owner, else the team the flow's planned changes name, else the kind's owner
+  const own = $derived(owner || flow.owner || ownerOfKind(kind));
   // R9-05 (RC02): a host that names the owner gets the one decision for it: a change the person may not publish and the
   // flow does not send as a draft is never offered as theirs ('Who publishes: You' beside a banner naming team platform)
   const dOwn = $derived(owner && !flow.proposeTo ? decision(owner, name) : null);
   const notMine = $derived(!!dOwn && !publishes(dOwn));
   // RC02: Publish is the one action component's, asked of the one permission selector: a change sent to the owning team
-  // (a proposal, a draft a person accepts) is a request of them; any other publishes what the host names its owner
-  const publishWant = $derived(flow.proposeTo || flow.verb ? { owner: own, verb: 'request' as const, what: name } : { owner, verb: 'publish' as const, what: name });
+  // (a proposal, a draft a person accepts) is a request of them; any other publishes what its owner owns (own: a host that
+  // names no owner still asks of the team its changes name, never of nobody, which person.may refuses as noowner)
+  const publishWant = $derived({ owner: own, verb: flow.proposeTo || flow.verb ? ('request' as const) : ('publish' as const), what: name });
   // holds: who the changed object holds when the plan names no service it reaches (a gate: every Stage on its ladders),
   // said in What changes in place of 'No other service is affected' (R6-12: the gate's scope reaches the review)
   // keep: where Keep editing goes when the form is a page step of its own (a wizard's Choices), so the review has one way back

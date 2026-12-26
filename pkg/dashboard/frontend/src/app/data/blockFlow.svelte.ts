@@ -91,12 +91,12 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
   const s: FlowState = $state({ plans: [] as Planned[], refused: null as Refusal | null, error: undefined as unknown, busy: false, published: [] as BlockPublished[], steps: null as BlockPublishedSet | null, unconfirmed: [] as string[] });
   // the team the changes go to as a draft: the flow's own rule, else the one decision over the owner of every change it
   // planned (cs: the changes a preview is about to plan, before any plan exists)
-  const proposeTo = (cs: readonly BlockChangeBody[] = s.plans.map((p) => p.c)): string => {
+  // a service a golden path starts is the person's own service, never a golden path team platform owns (madeKind); the
+  // owner a change names comes first, as the server's draftOwner reads it
+  const ownersOf = (cs: readonly BlockChangeBody[] = s.plans.map((p) => p.c)): string[] => [o.owner?.() ?? '', ...cs.map((c) => ownerOfKind(madeKind(c), (c as { owner?: string }).owner))].filter(Boolean);
+  const proposeTo = (cs?: readonly BlockChangeBody[]): string => {
     if (o.propose) return o.propose();
-    // a service a golden path starts is the person's own service, never a golden path team platform owns (madeKind); the
-    // owner a change names comes first, as the server's draftOwner reads it
-    const owners = [o.owner?.() ?? '', ...cs.map((c) => ownerOfKind(madeKind(c), (c as { owner?: string }).owner))].filter(Boolean);
-    return owners.map((w) => decision(w)).find(drafts)?.who ?? '';
+    return ownersOf(cs).map((w) => decision(w)).find(drafts)?.who ?? '';
   };
   const reset = () => { seq++; s.plans = []; s.refused = null; s.error = undefined; s.busy = false; s.published = []; s.steps = null; s.unconfirmed = []; };
   return {
@@ -114,6 +114,9 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
     get steps() { return s.steps; },
     // the team the change goes to as a proposal ('' when the person publishes it), and once sent, that it went there
     get proposeTo() { return proposeTo(); },
+    // the team that owns what it publishes, the first the flow or its planned changes name ('' when Pacto reads none): the
+    // one person.may question Publish asks (kit/ChangeFlow.svelte)
+    get owner() { return ownersOf()[0] ?? ''; },
     // the team a publish sent the change to as a proposal ('' before, or when it published)
     get proposed() { return s.published.length ? proposeTo() : ''; },
     // R7-08 (RC03): what the publish became, read from its outcome (a draft, a proposal to a team, a reference the store

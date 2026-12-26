@@ -8,6 +8,8 @@ export type MayRow = { allowed: boolean; ask: string; who: string; why: string }
 const DRAFTS = new Set(['publish', 'edit', 'own', 'declare', 'create', 'grant', 'remove']);
 
 export function mayOfCaller(c: Caller, owner: string, verb: string): MayRow {
+  const teams = owner.split(',');
+  if (teams.length > 1) { for (const t of teams) { const m = mayOfCaller(c, t.trim(), verb); if (m.allowed) return m; } owner = teams[0].trim(); }
   const who = owner.replace(/^team-/, ''), r = (allowed: boolean, ask: string, w: string, why: string): MayRow => ({ allowed, ask, who: w, why });
   if (verb === 'local') return r(true, '', '', 'change');
   const shared = c.mode === 'shared', viewOnly = shared && !c.agent && !c.teams.length;

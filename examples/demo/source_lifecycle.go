@@ -74,7 +74,9 @@ func (p demoServicePlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 // publishes it: every file of its current bundle with the drafted contract,
 // at a version no release took. A version already on its way (payments-
 // service 2.2.0 waits at prod and was never published) gives way to the next
-// patch after the newest taken one, as a person raises it by hand.
+// minor after the newest taken one, the bump LifecycleDraft takes over its
+// base: a patch would let a POTENTIAL_BREAKING change (a widened range)
+// through the version rule the promoter's impact gate holds it to.
 func (p demoServicePlanner) untaken(pl block.Plan, c block.Change) (block.Plan, error) {
 	ct, _, err := contract.ParseDocument(pl.Declarations)
 	if err != nil {
@@ -96,7 +98,7 @@ func (p demoServicePlanner) untaken(pl block.Plan, c block.Change) (block.Plan, 
 	}
 	files[contractFile] = pl.Declarations
 	if top != nil && !next.GreaterThan(top) {
-		if files[contractFile], err = producer.SetYAML(pl.Declarations, []string{"service", "version"}, top.IncPatch().String()); err != nil {
+		if files[contractFile], err = producer.SetYAML(pl.Declarations, []string{"service", "version"}, top.IncMinor().String()); err != nil {
 			return pl, err
 		}
 	}

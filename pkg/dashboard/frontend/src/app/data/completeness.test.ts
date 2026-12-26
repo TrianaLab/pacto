@@ -56,6 +56,9 @@ describe('a read names what it could not read (S4)', () => {
     expect(total(A)).toBeNull();
     // a served part that is unknown (known false) is said unknown, and so is the sum
     expect(sumSaid(A, { 'todo.decide': null, 'todo.fix': 0, 'todo.review': 0, 'todo.view': null })).toContain('unknown');
+    // a part still on its way (undefined) is being read, never unknown (the crawler read 'Decide unknown … = 19' mid-load)
+    expect(sumSaid(A, { 'todo.decide': undefined, 'todo.fix': 15, 'todo.review': undefined, 'todo.view': 19 })).toBe('Decide … + Fix 15 + Review … = 19 for the payments team');
+    expect(sumSaid(A, { 'todo.decide': undefined, 'todo.fix': undefined, 'todo.review': undefined, 'todo.view': undefined })).not.toContain('unknown');
     expect(total(attentionOf({ ...base, known: { decide: true, fix: true } }))).toBe(0);
   });
 

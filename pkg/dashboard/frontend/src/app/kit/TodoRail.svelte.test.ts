@@ -65,7 +65,9 @@ describe('TodoRail', () => {
     expect(li.querySelector('.mq-t')!.textContent).toBe("Review claude@acme's draft: settings pacto-settings");
     expect([...li.querySelectorAll('button')].map((b) => b.dataset.act)).toEqual(['draft-publish:d-1']);
     expect(document.querySelector('#mq-review')!.textContent).toBe('Review …');
-    expect(document.querySelector('#mq-sum')!.textContent).toBe('Decide unknown + Fix unknown + Review unknown: the total for the payments team is unknown');
+    // parts still read say … as their headings do, and the line is busy until they land, never unknown
+    expect(document.querySelector('#mq-sum')!.textContent).toBe('Decide … + Fix … + Review … = … for the payments team');
+    expect(document.querySelector('#mq-sum')!.getAttribute('aria-busy')).toBe('true');
     unmount(app);
   });
 
@@ -118,7 +120,9 @@ describe('TodoRail', () => {
     expect(document.querySelector('#todo-rail #mq-h')!.textContent).toBe('To do');
     expect([...document.querySelectorAll('#todo-rail .mq-i .mq-t b')].map((b) => b.textContent)).toEqual(['pay']);
     expect(document.querySelector('#todo-rail .mq-i')!.classList.contains('mq-warn')).toBe(true);
-    expect(document.querySelector('#mq-sum')!.textContent).toBe('Decide unknown + Fix unknown + Review unknown: the total for the payments team is unknown');
+    // parts still read say … as their headings do, and the line is busy until they land, never unknown
+    expect(document.querySelector('#mq-sum')!.textContent).toBe('Decide … + Fix … + Review … = … for the payments team');
+    expect(document.querySelector('#mq-sum')!.getAttribute('aria-busy')).toBe('true');
     att.own = null;
     unmount(app);
     app = mount(TodoRail, { target: document.body, props: { model, of: { name: 'ledger', keep: (x: { svc: string }) => x.svc === 'ledger' } } });

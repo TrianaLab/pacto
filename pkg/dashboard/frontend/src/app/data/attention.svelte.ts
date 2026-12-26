@@ -207,12 +207,14 @@ export function attentionOf(i: AttInput): Attention | null {
 // (data/figures.ts todoFigs), so it never states a false sum. A view-only person counts nothing (the badge reads 0): their
 // Fix list is what its owners fix, said as such. of: an entity page's slice of the reader's own work, read against the
 // badge's figure ('1 of your 27'), the one number Your work shows on every page; a slice outside it names its own scope.
-export function sumSaid(M: Pick<Attention, 'label' | 'viewOnly'>, v: Partial<Record<FigId, number | null>>, of: { own: number | null } | null = null): string {
-  // R4-09 (RC60): a part Pacto could not read is said unknown, and so is the sum
-  const w = (x: number | null | undefined) => (x == null ? 'unknown' : String(x));
+export function sumSaid(M: Pick<Attention, 'label' | 'viewOnly'>, v: Partial<Record<FigId, number | null>>, of: { own: number | null | undefined } | null = null): string {
+  // R4-09 (RC60): a part Pacto could not read (null) is said unknown, and so is the sum; a part still on its way
+  // (undefined) reads … as every figure being read does (factSaid), never unknown
+  const w = (x: number | null | undefined) => (x === undefined ? '…' : x === null ? 'unknown' : String(x));
   const d = v['todo.decide'], f = v['todo.fix'], r = v['todo.review'], n = v['todo.view'];
   if (M.viewOnly) return `Fix ${w(f)} for their owners: you have view-only access, so nothing waits for you`;
-  if (n == null) return `Decide ${w(d)} + Fix ${w(f)} + Review ${w(r)}: the total for ${M.label} is unknown`;
+  if (n === undefined) return `Decide ${w(d)} + Fix ${w(f)} + Review ${w(r)} = … for ${M.label}`;
+  if (n === null) return `Decide ${w(d)} + Fix ${w(f)} + Review ${w(r)}: the total for ${M.label} is unknown`;
   return `Decide ${w(d)} + Fix ${w(f)} + Review ${w(r)} = ${of && of.own != null && n < of.own ? `${n} of your ${of.own}` : `${n} for ${M.label}`}`;
 }
 // the order To decide reads in, stated beside it (W12): the rank attentionOf sorts by, in words
