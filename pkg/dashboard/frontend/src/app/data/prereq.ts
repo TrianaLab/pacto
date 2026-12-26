@@ -76,7 +76,7 @@ export const envParts = (t: string) => t.split(/\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+
 export const tlsChangeWords = (x: Tls, vars: readonly { name: string }[]) =>
   `the workload of ${x.app} mounts ca.crt from the Secret of ${x.cert} at ${x.mount} and reads ${andList(vars.map((v) => v.name))}`;
 // a host a certificate covers: the same name, or one label under its wildcard
-const covers = (cert: string, host: string) => { const c = cert.toLowerCase(), h = host.toLowerCase(); return c === h || (c.startsWith('*.') && h.endsWith(c.slice(1)) && !h.slice(0, -c.length + 1).includes('.')); };
+export const covers = (cert: string, host: string) => { const c = cert.toLowerCase(), h = host.toLowerCase(); return c === h || (c.startsWith('*.') && h.endsWith(c.slice(1)) && !h.slice(0, -c.length + 1).includes('.')); };
 const isRoute = (b: PBlock | undefined) => !!b && ('gateway' in b.values || 'visibility' in b.values);
 
 // svc: the service; envs: where the version these blocks belong to runs or will run; gateways: what is read of each

@@ -368,7 +368,7 @@ describe('the catalog pages', () => {
     expect(seen.map((x) => x[0])).toEqual([[...head, 'postgresql'], [...head, 'postgresql', 'Interface'], [...head, 'postgresql', 'Interface', 'Adapter'], [...head, 'postgresql', 'Interface', 'Adapter', 'Producer and scope']]);
     expect(seen.map((x) => x[1])).toEqual(['Here: the offering', 'Here: the interface', 'Here: the adapter', 'Here: the producer and scope']);
     expect(seen.map((x) => x[3])).toEqual([go(3), go(4), go(5), null]);
-    expect(seen[0][2]).toContain('One level down, the interface');
+    expect(seen[0][2]).toContain('How is this made? One level down, the interface');
     expect(seen[3][2]).toContain('The deepest level.');
   });
 
@@ -459,12 +459,12 @@ describe('the catalog pages', () => {
     show('#/golden-paths/springboot-service', { gp: { inferred, audit: { events: [], total: 0 } } });
     expect(document.querySelector('h1')?.textContent).toBe('springboot-service');
     expect(document.querySelector('.ph .asof')?.textContent?.replace(/\s*Learn more.*$/, '')).toBe('inferred from Backstage (backstage.acme.example)');
-    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Open in Backstage', 'Offer it in Build']);
+    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Open in Backstage', 'Save as a golden path in Build']);
     expect(document.querySelector('[data-edit-build]')?.getAttribute('href')).toBe('#/build/golden-paths/springboot-service');
     expect(document.body.textContent).not.toContain('No golden path named');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/build/golden-paths/springboot-service', { gp: { inferred, audit: { events: [], total: 0 } } });
-    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Open in Backstage', 'Offer it']);
+    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Open in Backstage', 'Save as a golden path']);
     expect(document.querySelector('.ph-actions a.btn.primary')?.getAttribute('href')).toBe('#/build/new?goal=golden-path&step=1&use=springboot-service');
     frame.caps = caps;
   });

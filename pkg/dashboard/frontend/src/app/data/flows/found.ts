@@ -3,7 +3,7 @@
 // catalog, an unclaimed external system owned from its page. Every door that offers to bring one in says FOUND_VERB and
 // opens foundHome, so no kind is offered under two verbs (Offer it, Declare, accept) or approved from two pages.
 export type FoundKind = 'cluster' | 'source' | 'offering' | 'golden path' | 'external system';
-export const FOUND_VERB: Record<FoundKind, string> = { cluster: 'Join', source: 'Connect', offering: 'Offer it', 'golden path': 'Offer it', 'external system': 'Take ownership' };
+export const FOUND_VERB: Record<FoundKind, string> = { cluster: 'Join', source: 'Connect', offering: 'Offer it', 'golden path': 'Save as a golden path' /* R12-30: a portal's template starts services, never offered as an offering */, 'external system': 'Take ownership' };
 export function foundHome(kind: FoundKind, name: string): string {
   const n = encodeURIComponent(name);
   return kind === 'cluster' ? `#/sources/add-cluster?cl=${n}` : kind === 'source' ? `#/sources/connect?kind=${n}&step=2` : kind === 'offering' ? `#/build/offer/${n}?accept=1` : kind === 'golden path' ? `#/build/new?goal=golden-path&step=1&use=${n}` : `#/externals/${n}`;

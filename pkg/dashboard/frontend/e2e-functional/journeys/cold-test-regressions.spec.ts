@@ -180,9 +180,9 @@ test.describe('cold-test regressions', () => {
     await noTickOverAWarning(page);
     await drawer(page).locator('[data-cf-keep]').click();
     // a route through the shared gateway: wherever the review finds it answers nowhere, Publish is closed with the reason
-    await open(page, BUILD()); await ready(page);
-    await view(page).locator('[data-cb-pq]').fill('edge-gateway');
-    await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
+    // R12-07 (RC86): edge-gateway's certificate covers none of the service's addresses, so the Add list does not offer it;
+    // the gateway page's Route a service through this gateway (?through=) still draws the route, and Review says the finding
+    await open(page, `${BUILD()}&through=edge-gateway`); await ready(page);
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`, { timeout: 15_000 });
     await view(page).locator('[data-cf-review]').click();
     await planned(page);
@@ -194,9 +194,9 @@ test.describe('cold-test regressions', () => {
   });
 
   test('r4 B3: a route through the shared gateway carries the gateway it was picked for, and empty required fields gate the publish', async ({ page }) => {
-    await open(page, BUILD()); await ready(page);
-    await view(page).locator('[data-cb-pq]').fill('edge-gateway');
-    await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
+    // R12-07 (RC86): edge-gateway's certificate covers none of the service's addresses, so the Add list does not offer it;
+    // the gateway page's Route a service through this gateway (?through=) still draws the route, and Review says the finding
+    await open(page, `${BUILD()}&through=edge-gateway`); await ready(page);
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`, { timeout: 15_000 });
     // the shared rule: while a required field is empty, Review and publish is closed with the reason beside it
     if (await view(page).locator('[data-cb-missing]').filter({ visible: true }).count()) {

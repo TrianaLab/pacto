@@ -33,3 +33,15 @@ export const breaks = (n: { state?: string }, d: { rangeStatus?: string }): bool
 export const FACT: Fact = { id: 'builder-states', kind: 'status', selector: 'data/builder/states.ts#boxTone', read: 'blockPreviewState', surfaces: ['data-cb-pvst'] };
 // a temporary environment's resource as its row marks it: the tone class and the glyph
 export const resMark = (state?: string): { g: 'ok' | 'err' | 'unknown'; glyph: string } => (state === 'ready' ? { g: 'ok', glyph: '✓' } : state === 'failed' ? { g: 'err', glyph: '✕' } : { g: 'unknown', glyph: '⧗' });
+
+// R12-16 (RC67): the one editor read of what a golden path leaves open: a slot (its requirement's reference) is open while
+// the current draft holds no block the service uses that fills it (by name, offering or policy reference, compared by
+// their last path segment). Every hint, button and panel that asks for a slot reads it from (schema slots, draft), never
+// from the list the start read once, so a database the draft already holds closes its slot at once.
+type SlotDraft = { nodes: readonly { id: string; name: string; offering?: string; policy?: string }[]; edges: readonly { from: string; to: string }[] };
+const last = (x: string | undefined) => (x ?? '').replace(/[@:][^/]*$/, '').split('/').filter(Boolean).at(-1) ?? '';
+export function openSlots(open: readonly string[], draft: SlotDraft, svc: string): string[] {
+  const used = new Set(draft.edges.filter((e) => e.from === svc).map((e) => e.to));
+  const held = new Set(draft.nodes.filter((n) => used.has(n.id)).flatMap((n) => [n.name, n.offering, last(n.policy)].filter(Boolean) as string[]));
+  return open.filter((r) => !held.has(last(r)) && !held.has(r));
+}

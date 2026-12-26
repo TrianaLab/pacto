@@ -2,7 +2,7 @@
 // changes in plain words and steps down one level in place, with the way back on the breadcrumb.
 import { it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
-import StepDown from './StepDown.svelte';
+import StepDown, { stepDownSaid } from './StepDown.svelte';
 import BuildLevel from './BuildLevel.svelte';
 import { stepDownHref, stepDownCrumb, levelOf, levelName } from './kit.ts';
 import { BUILD_LEVELS } from './vocab.ts';
@@ -14,7 +14,7 @@ it('a box says what its level changes, offers How is this made? and what the lev
   const href = stepDownHref('postgresql', '#/services/pay?edit=1&env=test', 'pay');
   app = mount(StepDown, { target: document.body, props: { n: 1, what: 'postgresql', href } }); flushSync();
   const p = document.querySelector('[data-cb-stepdown="1"]')!;
-  expect(p.textContent).toBe(`The service: ${BUILD_LEVELS[0][1]}. One level down, the offering: ${BUILD_LEVELS[1][1]}. Open the offering`);
+  expect(p.textContent).toBe(`The service: ${BUILD_LEVELS[0][1]}. How is this made? One level down, the offering: ${BUILD_LEVELS[1][1]}. Open the offering`);
   expect(p.lastElementChild!.matches('[data-cb-stepdown-go]'), 'R18-16: the button follows the sentence, never inside it').toBe(true);
   expect(p.textContent).not.toMatch(/Level \d/);
   const a = p.querySelector<HTMLAnchorElement>('[data-cb-stepdown-go]')!;
@@ -51,12 +51,12 @@ it('the trail runs from the service stepped down from, through the offering, to 
 
 it('a block a service uses says what this screen sets, never that it is the service', () => {
   app = mount(StepDown, { target: document.body, props: { n: 1, what: 'postgresql', href: '#/x', lead: 'Here you set how pay uses postgresql.' } }); flushSync();
-  expect(document.querySelector('[data-cb-stepdown]')!.textContent).toBe(`Here you set how pay uses postgresql. One level down, the offering: ${BUILD_LEVELS[1][1]}. Open the offering`);
+  expect(document.querySelector('[data-cb-stepdown]')!.textContent).toBe(`Here you set how pay uses postgresql. How is this made? One level down, the offering: ${BUILD_LEVELS[1][1]}. Open the offering`);
 });
 
 it('a service box says where to step down from, with no link of its own', () => {
   app = mount(StepDown, { target: document.body, props: { n: 1, what: 'pay' } }); flushSync();
-  expect(document.querySelector('[data-cb-stepdown]')!.textContent).toBe(`The service: ${BUILD_LEVELS[0][1]}. Select a block pay uses to see how it is made.`);
+  expect(document.querySelector('[data-cb-stepdown]')!.textContent).toBe(`The service: ${BUILD_LEVELS[0][1]}. How is this made? Select a block pay uses: one level down, the offering: ${BUILD_LEVELS[1][1]}.`);
   expect(document.querySelector('[data-cb-stepdown-go]')).toBeNull();
 });
 
@@ -108,4 +108,19 @@ it('defines a golden path once, in GP_IS', () => {
   const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : /\.(svelte|ts)$/.test(p) && !p.endsWith('.test.ts') ? [p] : []; });
   const bad = files('src/app').filter((f) => !f.endsWith('arrives/arrives.ts') && /['">]A golden path is /.test(readFileSync(f, 'utf8')));
   expect(bad).toEqual([]);
+});
+
+// R12-33 (RC90) property: every level says the one How is this made? sentence, naming what the next level changes, with
+// or without a link of its own, and the deepest level says it is the deepest; a mounted StepDown draws exactly that
+it('every level says How is this made? with what the next level changes, from the one level record', () => {
+  for (let n = 1; n <= BUILD_LEVELS.length; n++) for (const link of [true, false]) {
+    const said = stepDownSaid(n, 'pay', link);
+    if (n === BUILD_LEVELS.length) { expect(said).toBe('The deepest level.'); continue; }
+    expect(said, `level ${n}`).toMatch(/^How is this made\? /);
+    expect(said, `level ${n} names the next level's change`).toContain(`the ${BUILD_LEVELS[n][0]}: ${BUILD_LEVELS[n][1]}.`);
+    app = mount(StepDown, { target: document.body, props: { n, what: 'pay', href: link ? '#/x' : '' } }); flushSync();
+    expect(document.querySelectorAll('[data-cb-stepdown]').length).toBe(1);
+    expect(document.querySelector('[data-cb-stepdown-said]')!.textContent).toBe(said);
+    unmount(app); app = undefined;
+  }
 });

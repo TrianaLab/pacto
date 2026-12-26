@@ -125,6 +125,12 @@ it('cold test 14 C1: with a certificate on, the plain address is marked replaced
   // a public host needs DNS, so the panel never promises encryption on publish alone
   expect(document.querySelector('[data-cb-conn-tls]')?.textContent).not.toContain('Once you publish');
 });
+it('R12-16: the panel never says the connection is encrypted on delivery alone while the app still connects without TLS', async () => {
+  await draw(canvas(true));
+  const t = document.querySelector('[data-cb-conn-tls] p')?.textContent ?? '';
+  expect(t).toContain('your app reads the TLS variables under You change; until then it connects without TLS');
+  expect(t).not.toMatch(/Once you deliver, the connection is encrypted\./);
+});
 
 it('cold test 14 B3: an in-cluster host says it needs no DNS record', async () => {
   const c = canvas(true);
