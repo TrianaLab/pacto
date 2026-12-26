@@ -22,6 +22,12 @@ import (
 // /health so the dashboard navbar shows it, exactly like the real server.
 var version = "dev"
 
+// engineMemoryLimit is the soft memory limit the tab's engine boots a grown
+// fleet (?scale=) under: the collector runs harder as the heap nears it, so
+// the boot's garbage never outgrows the tab (R13-12). TestScaleBootMemory
+// holds the scale fixture's boot to it.
+const engineMemoryLimit = 1 << 30
+
 // bootInput is what the tab's boot reads: the embedded bundles, the address's
 // switches (engine.js hands them over) and how the engine reaches the page. The
 // wasm main fills it from the browser; the dataset integrity test
@@ -73,9 +79,6 @@ func bootDemo(in bootInput) (*demoBoot, error) {
 		return nil, err
 	}
 	q := fleet.NewQuery(snap)
-	// What the first paint reads is precomputed with the snapshot, as the
-	// dashboard does when it publishes one.
-	q.Precompute()
 	cur.Store(q)
 	opts.Fleet = func(context.Context) (*fleet.Query, error) { return cur.Load(), nil }
 	opts.Impact = demoImpactProvider(byRef)
@@ -161,6 +164,10 @@ func bootDemo(in bootInput) (*demoBoot, error) {
 	if err != nil {
 		return nil, err
 	}
+	// What the first paint reads is precomputed with the snapshot the tab
+	// serves, as the dashboard does when it publishes one: after the story's
+	// one fold, never on a snapshot that fold replaces (R13-12).
+	cur.Load().Precompute()
 	// Plan and publish building blocks from Build (source_offering.go) over
 	// an in-tab registry of two producers, one missing on eu-prod where
 	// postgresql's prod needs it (source_producers.go): the offering kind
@@ -251,7 +258,7 @@ func wireStory(folder *demoFolder, storyFS fs.FS, start string, audit *demoAudit
 	}
 	world := newStoryWorld(demoStart, folder.src, inputs, folder, audit, d)
 	declarer.wrote = world.wrote // every accept leaves its one Audit log record (R10-09)
-	if err := world.Run(storyStart(start)); err != nil {
+	if err := folder.batch(func() error { return world.Run(storyStart(start)) }); err != nil {
 		return nil, err
 	}
 	return world, nil

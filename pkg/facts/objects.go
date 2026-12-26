@@ -23,6 +23,7 @@ func init() {
 	for k, d := range map[string]Def{
 		// one service (object: its name)
 		"service.callers":      {Unit: "caller", Scopes: obj, rows: count(serviceCallers)},
+		"external.callers":     {Unit: "caller", Scopes: obj, rows: count(externalCallers)},
 		"service.uses":         {Unit: "dependency", Many: "dependencies", Scopes: obj, rows: count(serviceUses)},
 		"service.environments": {Unit: "environment", Scopes: obj, rows: live(serviceEnvironments)},
 		"sbom.licences":        {Unit: "licence", Scopes: obj, rows: count(sbomLicences)},
@@ -65,6 +66,17 @@ func serviceCallers(q *fleet.Query, s Scope) ([]string, error) {
 	}
 	snap, seen := q.SnapshotForSerialization(), map[string]bool{}
 	var rows []string
+	// a contract that stands for an outside system (stripe-api is Stripe) is
+	// called by that system's one caller list (R13-09)
+	if ext := q.ExternalOfService(s.Object); ext != "" {
+		cs, _ := q.ExternalCallers(string(ext))
+		for _, c := range cs {
+			if c.Service != v.Service.Key && !seen[c.Name] {
+				seen[c.Name] = true
+				rows = append(rows, c.Name)
+			}
+		}
+	}
 	for _, k := range v.Dependents {
 		if sv := snap.Services[k]; sv != nil && !seen[sv.Name] {
 			seen[sv.Name] = true
@@ -76,6 +88,21 @@ func serviceCallers(q *fleet.Query, s Scope) ([]string, error) {
 			seen[r.Service] = true
 			rows = append(rows, r.Service+" route "+r.Configuration)
 		}
+	}
+	return rows, nil
+}
+
+// externalCallers is the one caller list of an outside system (object: its
+// identity): the declared dependents of every contract that stands for it
+// with its observed and inferred callers, each once by name.
+func externalCallers(q *fleet.Query, s Scope) ([]string, error) {
+	cs, err := q.ExternalCallers(s.Object)
+	if err != nil {
+		return nil, &Error{"no external system " + s.Object + " in this view"}
+	}
+	rows := make([]string, 0, len(cs))
+	for _, c := range cs {
+		rows = append(rows, c.Name)
 	}
 	return rows, nil
 }
