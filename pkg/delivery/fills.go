@@ -12,9 +12,9 @@ import (
 )
 
 // fillRequests fills the uses of each request of reqs in env (fillUses) on
-// a copy of its values, and is why a fill is unknown, in configuration
-// order.
-func fillRequests(reqs map[string]*request, env string, snap *fleet.FleetSnapshot, raws []fleet.RawProvisioning) (unknown []string) {
+// a copy of its values, reading only reports of providers in domain, and is
+// why a fill is unknown, in configuration order.
+func fillRequests(reqs map[string]*request, env, domain string, snap *fleet.FleetSnapshot, raws []fleet.RawProvisioning) (unknown []string) {
 	for _, name := range slices.Sorted(maps.Keys(reqs)) {
 		r := reqs[name]
 		if r == nil {
@@ -26,7 +26,7 @@ func fillRequests(reqs map[string]*request, env string, snap *fleet.FleetSnapsho
 		}
 		r.values = maps.Clone(r.values)
 		var why []string
-		r.filled, why = fillUses(name, r.values, slots, env, snap, raws...)
+		r.filled, why = fillUses(name, r.values, slots, env, domain, snap, raws...)
 		unknown = append(unknown, why...)
 	}
 	return unknown
@@ -57,8 +57,10 @@ func withFilled(values map[string]any, filled map[string]string) map[string]any 
 // sibling written by hand stays. filled is each value written, by value
 // path. raws are reports the snapshot dropped for naming a revision it does
 // not hold, which the used service's always is: the verified, Observed ones
-// are read too.
-func fillUses(configuration string, values map[string]any, slots []schemax.Slot, env string, snap *fleet.FleetSnapshot,
+// are read too. A use names a service of the consumer's own registry
+// (domain, where the kernel resolved it), so only a report in domain is
+// read: another domain's service of the same name never fills a value.
+func fillUses(configuration string, values map[string]any, slots []schemax.Slot, env, domain string, snap *fleet.FleetSnapshot,
 	raws ...fleet.RawProvisioning) (filled map[string]string, unknown []string) {
 	for _, s := range slots {
 		v, _ := s.Value(values).(string)
@@ -73,7 +75,7 @@ func fillUses(configuration string, values map[string]any, slots []schemax.Slot,
 			if err != nil {
 				why = err.Error()
 			} else {
-				got, why = filledValue(use, s.Fills[sibling], env, snap, raws)
+				got, why = filledValue(use, s.Fills[sibling], env, domain, snap, raws)
 			}
 			if why != "" {
 				unknown = append(unknown, configuration+"."+at+": "+why)
@@ -90,8 +92,9 @@ func fillUses(configuration string, values map[string]any, slots []schemax.Slot,
 }
 
 // filledValue is the value at the status path the newest signed report of
-// the configuration use names holds, or why there is none to read.
-func filledValue(use block.UseValue, path, env string, snap *fleet.FleetSnapshot, raws []fleet.RawProvisioning) (value, why string) {
+// the configuration use names, in domain, holds, or why there is none to
+// read.
+func filledValue(use block.UseValue, path, env, domain string, snap *fleet.FleetSnapshot, raws []fleet.RawProvisioning) (value, why string) {
 	if use.Environment != "" {
 		env = use.Environment
 	}
@@ -104,7 +107,7 @@ func filledValue(use block.UseValue, path, env string, snap *fleet.FleetSnapshot
 	}
 	newest := map[string]fleet.ProvisioningRecord{}
 	for _, r := range fillReports(snap, raws) {
-		if _, holds := r.Status[path]; !holds || r.Service != use.Service || r.Environment != env ||
+		if _, holds := r.Status[path]; !holds || r.Service != use.Service || r.Environment != env || r.Domain != domain ||
 			use.Configuration != "" && r.Name != use.Configuration {
 			continue
 		}

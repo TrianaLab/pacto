@@ -450,8 +450,10 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 	}
 	// ponytail: the running side reads today's report too, so an unchanged
 	// revision plans nothing; a moved endpoint renders with the next change.
-	fillRequests(from, in.Environment, in.Snapshot, in.Reports)
-	p.Unknown = append(p.Unknown, fillRequests(to, in.Environment, in.Snapshot, in.Reports)...)
+	// a use names a service of the consumer's own registry, the domain its reports carry (contract.OCIDomain)
+	domain := contract.OCIDomain(in.To.ContractRef)
+	fillRequests(from, in.Environment, domain, in.Snapshot, in.Reports)
+	p.Unknown = append(p.Unknown, fillRequests(to, in.Environment, domain, in.Snapshot, in.Reports)...)
 	ingestPlan(in, from, to)
 	fromParts, toParts := partsOf(from), partsOf(to)
 	p.Notes = append(p.Notes, nowPartNotes(in, from, fromParts, toParts)...)
