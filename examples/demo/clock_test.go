@@ -43,7 +43,9 @@ func TestDemoScaleAskedAfterBootReloads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !regexp.MustCompile(`addEventListener\("hashchange"[\s\S]{0,200}bootParam\("scale"\)[\s\S]{0,120}location\.reload\(\)`).Match(b) {
+	// R14-09: the boot and a hash change read the fleet through one scaleOf, which reads ?scale=
+	if !regexp.MustCompile(`function scaleOf\(\) \{[^\n]*bootParam\("scale"\)`).Match(b) ||
+		!regexp.MustCompile(`addEventListener\("hashchange"[\s\S]{0,200}scaleOf\(\)[\s\S]{0,120}location\.reload\(\)`).Match(b) {
 		t.Fatal("boot.js ignores a scale asked after boot: a hashchange naming a new scale must reload the engine")
 	}
 }
