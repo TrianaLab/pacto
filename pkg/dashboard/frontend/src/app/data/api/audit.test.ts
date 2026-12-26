@@ -1,7 +1,7 @@
 // The Audit log vocabulary is one table (frontend-01): every kind Pacto stores reads as one word and links one page, the
 // way the Audit log page says it; the catalog's copy got settings and data-source events wrong.
 import { describe, it, expect } from 'vitest';
-import { kindWord, audObjHref, audWhen, proposalHref, audVer, audObject, AUD_SEARCH_COVERS } from './audit.ts';
+import { kindWord, audObjHref, audWhen, proposalHref, audVer, audObject, AUD_SEARCH_COVERS, audOutcome } from './audit.ts';
 import { readFileSync } from 'node:fs';
 
 const ev = (kind: string, object = 'x', repository = 'r') => ({ kind, object, repository, digest: 'sha256:d', time: '2026-12-08T10:00:00Z', registry: 'reg' }) as never;
@@ -140,5 +140,9 @@ describe('the Audit search', () => {
     const go = readFileSync(`${process.cwd()}/../../auditlog/auditlog.go`, 'utf8');
     expect(go).toContain(`const MatchCovers = "${AUD_SEARCH_COVERS}"`);
     expect(AUD_SEARCH_COVERS).toContain('who did it');
+  });
+  it('a record of an operation that did not succeed says how it ended, the word its run reads (R14-12)', () => {
+    expect(['Succeeded', 'Witnessed', '', undefined].map((o) => audOutcome({ outcome: o }))).toEqual(['', '', '', '']);
+    expect(['Failed', 'Rejected', 'Cancelled', 'Expired'].map((o) => audOutcome({ outcome: o }))).toEqual(['failed', 'refused', 'cancelled', 'expired']);
   });
 });

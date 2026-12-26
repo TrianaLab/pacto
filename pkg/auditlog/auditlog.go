@@ -77,6 +77,8 @@ type Event struct {
 	Environment string    `json:"environment,omitempty" doc:"The environment it is about (io.pacto.environment): the one a Stage decision moves its service into; empty when it names none"`
 	Cluster     string    `json:"cluster,omitempty" doc:"The cluster it is about (io.pacto.cluster): the one a change made outside a plan was seen on; empty when it names none"`
 	Code        string    `json:"code,omitempty" doc:"The refusal code a refused event cites (io.pacto.code)"`
+	Outcome     string    `json:"outcome,omitempty" doc:"How the operation this event decides ended (io.pacto.outcome), such as Succeeded or Failed; empty when it names none"`
+	Run         string    `json:"run,omitempty" doc:"The run record id this event is the decision of (io.pacto.run): a run opens its own record by this id"`
 	Verdict     string    `json:"verdict" enum:"verified,unsigned,invalid,untrusted,unknown" doc:"Signature verdict from the installation's trust verifier"`
 	Tags        []string  `json:"tags,omitempty" doc:"Tags naming the manifest, the version among them"`
 }
@@ -106,7 +108,7 @@ type Filter struct {
 
 // MatchCovers names, in words, what Match searches, so a page that finds
 // nothing says what it looked through.
-const MatchCovers = "digest, name@version, environment, who did it, action and object"
+const MatchCovers = "digest, run id, name@version, environment, who did it, action and object"
 
 // Count is one facet value and the events that have it.
 type Count struct {
@@ -435,7 +437,7 @@ func (f Filter) refuses(e *ociindex.Entry) bool {
 
 func (f Filter) matches(e *ociindex.Entry) bool {
 	m := strings.ToLower(strings.TrimSpace(f.Match))
-	if m == "" || strings.Contains(e.Digest, strings.TrimPrefix(m, "sha256:")) {
+	if m == "" || strings.Contains(e.Digest, strings.TrimPrefix(m, "sha256:")) || (e.Run != "" && strings.EqualFold(e.Run, m)) {
 		return true
 	}
 	// a search finds what a row shows: its environment (round 3 W10: "prod" finds the prod events), who did it, what
@@ -472,7 +474,7 @@ func keep(top []Event, e *ociindex.Entry, dangling bool, n int) []Event {
 func event(e *ociindex.Entry, dangling bool) Event {
 	return Event{
 		Time: e.Time, Registry: e.Registry, Repository: e.Repository, Digest: e.Digest, Subject: e.Subject, Dangling: dangling,
-		Kind: e.Kind, Action: e.Action, Actor: e.Actor, Object: e.Object, Environment: e.Environment, Cluster: e.Cluster, Code: e.Code, Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags),
+		Kind: e.Kind, Action: e.Action, Actor: e.Actor, Object: e.Object, Environment: e.Environment, Cluster: e.Cluster, Code: e.Code, Run: e.Run, Outcome: e.Outcome, Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags),
 	}
 }
 

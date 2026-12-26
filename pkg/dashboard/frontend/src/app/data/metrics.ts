@@ -163,15 +163,9 @@ export function runOutcomeWord(r: Run, metric = '') {
 }
 // the value a drill row adds to its figure (R7-03): behind lead time, the promotion's own lead time
 export const runValueWord = (row: { leadSeconds?: number | null }, m: string) => (m === 'leadTime' && row.leadSeconds != null ? `lead time ${hoursText(row.leadSeconds)}` : '');
-export function runAuditHref(r: Run) {
-  const t = r.recordedAt ? Date.parse(r.recordedAt) : NaN;
-  const q = new URLSearchParams({ obj: r.service || '', show: 'all' });
-  // From and To read on the reader's clock, as the Audit log's fields do (U39)
-  const local = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
-  if (!Number.isNaN(t)) { q.set('range', 'custom'); q.set('from', local(t - 6e4)); q.set('to', local(t + 6e4)); }
-  if (r.newRevision) q.set('q', r.newRevision);
-  return `#/audit?${q}`;
-}
+// R14-12 (RC33): a run opens its own record by its id (the operation's uid every decision record of it names, io.pacto.run),
+// never the events around its time: a failed run opened the promotion a minute away, "promoted, verified"
+export const runAuditHref = (r: Run) => `#/audit?${new URLSearchParams({ q: r.id || '', show: 'all' })}`;
 
 // ── The delivered figures (round 1 U14, round 3 W09, R11-02): the server counts them (get-stats delivery, the records read) ──
 // rateSaid: a rate in words; a non-zero rate never reads 0% (4 of 8,878 is "under 1%"), no promotion reads null

@@ -24,6 +24,11 @@ func IndexAnnotations(st delivery.Statement) map[string]string {
 	if p.Type != nil {
 		a[ociindex.AnnAction] = path.Base(p.Type.ID)
 	}
+	// the run record of the operation carries its uid as its id (runrecord.FromOperation): the run opens this record by it
+	a[ociindex.AnnRun] = p.Intent.UID
+	if p.Outcome != nil {
+		a[ociindex.AnnOutcome] = string(p.Outcome.Result)
+	}
 	if p.Actor != nil && p.Actor.User != "" {
 		a[ociindex.AnnActor] = p.Actor.User
 	}
