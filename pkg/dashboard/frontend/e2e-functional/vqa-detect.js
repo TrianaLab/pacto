@@ -154,6 +154,12 @@ window.__vqa = function () {
   for (const d of document.querySelectorAll('[role=dialog][aria-modal=true]')) { if (!vis(d)) continue;
     for (const c of d.querySelectorAll('input[type=checkbox], button.primary, [data-cf-publish]')) { if (!vis(c)) continue; const r = c.getBoundingClientRect();
       if (r.top >= innerHeight - 4) add('dialog-fold', c, `"${(c.textContent || c.getAttribute('aria-label') || c.closest('label')?.textContent || '').trim().slice(0, 40)}" starts ${Math.round(r.top - innerHeight)}px below the fold of its dialog`); } }
+  // R14-24 (RC63): each action and status is said once per page: a sentence of five words or more drawn by two elements
+  // (the certificate panel's 'Pacto does not edit your workload' twice, the ownership notice on every gate row) fails
+  { const said = new Map(); for (const root of scope) for (const b of root.querySelectorAll('p, li, dd, .callout, .more, .empty, [role=note], [role=status]')) {
+      if (!vis(b) || b.closest('[aria-hidden="true"], [data-vqa-overlay], pre, code, .visually-hidden, [role=listbox], [role=menu]')) continue;
+      if (b.querySelector('p, li, dd, .callout, .more')) continue; // the innermost block says it
+      for (const sn of (b.innerText || '').split(/(?<=[.!?])\s+/)) { const t = sn.trim().replace(/\s+/g, ' '); if (t.split(' ').length < 5 || t.length < 28) continue; const was = said.get(t); if (was && was !== b && !was.contains(b) && !b.contains(was)) add('repeated-sentence', b, `said twice on the page: "${t.slice(0, 70)}"`); else said.set(t, b); } } }
   // 3) misalignment
   // label-offcentre (#600 M16 phase 13): a control's one-line label sits vertically centred in its border box (top and
   // bottom gaps within 1px), whatever element carries the button look: button, [role=button], a.btn and summary.btn. A
