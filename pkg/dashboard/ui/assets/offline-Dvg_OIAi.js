@@ -1,1 +1,0 @@
-import{t as e}from"./EntityPage-D-iPuLPo.js";import{yi as t}from"./index-Oz-q6mst.js";import{o as n}from"./entity-DHG4l1eV.js";var r=[t({match:()=>!0,load:n,view:e})];export{r as pages};
