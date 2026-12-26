@@ -311,6 +311,24 @@ export function parentHref(h: string, here = location.hash): string {
   const bare = '#' + pathOf(h), to2 = redirectOf(bare) ?? bare;
   return pathOf(to2) !== at ? to2 : '';
 }
+// R14-27 (RC52): a crumb keeps the query its page was left with. Every address the app shows is noted (Root, on each
+// address); a crumb or back link to a page with no query of its own opens that page with the filter the person left it
+// with (the Offerings crumb keeps ?cat=). The shell's own keys (an open drill, a way back) are never kept.
+const LAST_Q = new Map<string, string>();
+const NOT_KEPT = ['drill', 'dp', 'from', 'back', 'glossary'];
+export function noteVisit(hash: string): void {
+  const q = queryOf(hash);
+  for (const k of NOT_KEPT) q.delete(k);
+  LAST_Q.set(pathOf(hash), q.toString());
+}
+// keptHref: h with its page's last query when h names none and is another page; h as written otherwise
+export function keptHref(h: string, here = location.hash): string {
+  if (!h.startsWith('#/') || h.includes('?') || pathOf(h) === pathOf(here)) return h;
+  const q = LAST_Q.get(pathOf(h));
+  return q ? `${h}?${q}` : h;
+}
+// selfHref (R14-27): h opens the page already shown (the same path and the same query, in any order), so it is drawn as text
+export const selfHref = (h: string, here = location.hash): boolean => { if (!h.startsWith('#')) return false; const n = (x: string) => { const q = queryOf(x); for (const k of ['drill', 'dp']) q.delete(k); q.sort(); return pathOf(x) + '?' + q; }; return n(h) === n(here); };
 export function movedTo(hash: string): string | null { const to = redirectOf(hash); return to && pathOf(to) !== pathOf(hash) ? to : null; }
 export function route(hash = location.hash): Resolved {
   if (isOffline()) return offlineRoute(hash);
