@@ -16,9 +16,7 @@
 
 import type { operations, components, paths } from './generated/schema';
 import { client, dashboardFetch } from './transport';
-// draftAuthors: who proposed each draft a listing named (id → author), the one place kit/acting.ts reads a Withdraw's author
-// from when its control names none (R12-10, RC02: a draft is withdrawn by its author, never by its object's owning team)
-export const draftAuthors = new Map<string, string>();
+import { draftAuthors } from './session.svelte.ts';
 
 export class ApiError extends Error {
   status: number;

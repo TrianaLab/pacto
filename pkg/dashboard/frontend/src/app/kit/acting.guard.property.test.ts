@@ -5,7 +5,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { guardActs, actMay } from './acting.ts';
 import { ACTS } from '../data/flows/ops.ts';
-import { session } from '../../lib/session.svelte.ts';
+import { session, draftAuthors } from '../../lib/session.svelte.ts';
 
 const PERSONAS = {
   alice: { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] },
@@ -37,5 +37,17 @@ describe('every data-act control is decided at render from person.may (R12-10)',
     session.loaded = true;
     guardActs(document);
     expect([b.disabled, b.dataset.actGuard, b.getAttribute('aria-busy')]).toEqual([false, undefined, null]);
+  });
+  // R12-10: the proposer withdraws their own draft wherever its Withdraw is drawn (Build, Sources, Settings, Home's
+  // Review), whichever team owns what it changes: the author is the listing's, never the control's owner
+  it('a draft is withdrawn by its author, whichever team owns its object', () => {
+    session.data = PERSONAS.alice as never; session.loaded = true;
+    draftAuthors.set('d-mine', 'alice@example.com'); draftAuthors.set('d-theirs', 'system:serviceaccount:agents:pay-agent');
+    document.body.innerHTML = '<button data-act="draft-withdraw:d-mine" data-act-owner="platform">W</button><button data-act="draft-withdraw:d-theirs" data-act-owner="payments">W</button>';
+    guardActs(document);
+    const [mine, theirs] = document.querySelectorAll('button');
+    expect(mine.disabled, 'her own draft on a platform object').toBe(false);
+    expect(theirs.disabled, "an agent's draft on her own team's object").toBe(true);
+    expect(theirs.title).toMatch(/who proposed it, can withdraw/);
   });
 });

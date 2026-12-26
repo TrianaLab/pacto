@@ -6,11 +6,10 @@
 import { ui, openDialog, closeDialog, toast } from '../ui.svelte.ts';
 import type { ActionPlan } from './prompts.ts';
 import { holding, cancelHold, HOLD_CANCELLED } from '../../lib/transport.ts';
-import { PLATFORM, type Access } from '../../lib/session.svelte.ts';
+import { PLATFORM, draftAuthors, type Access } from '../../lib/session.svelte.ts';
 import { fact, factNow, onLand } from '../data/fact.svelte.ts';
 import { scope } from './scopeState.svelte.ts';
 import { OP_VERB, actOf } from '../data/flows/ops.ts';
-import { draftAuthors } from '../../lib/api.ts';
 
 // said: what the action became when that differs from the plan's done (a publish that waits for a second signature)
 export type Done = { receipt?: string; undo?: () => Promise<unknown>; said?: string };
