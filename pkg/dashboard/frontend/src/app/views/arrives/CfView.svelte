@@ -57,7 +57,9 @@
   // svelte-ignore state_referenced_locally
   let typed = $state(cfKept(goal[0]));
   const input = () => { typed = true; };
-  $effect(() => { const s = $state.snapshot(d); if (typed) cfSave(s); });
+  // R12-18 (RC03): once the change is sent the write path took the draft out of this browser (draftStore heard); the page
+  // still holding it never saves it back
+  $effect(() => { const s = $state.snapshot(d); if (typed && !untrack(() => flow.published.length)) cfSave(s); });
   let touched = $state<Record<string, boolean>>({});
   // the steps a Continue was tried on live in the draft, so a reload keeps the errors it showed
   const tried = $derived(d.tried ?? {});

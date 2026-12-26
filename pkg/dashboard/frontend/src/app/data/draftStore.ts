@@ -200,10 +200,16 @@ export const DRAFT_EFFECT: Record<WriteOp, 'clear' | 'asked' | 'none'> = {
   blockPreview: 'none', blockPreviewDiscard: 'none', blockPreviewExtend: 'none', blockDraftWithdraw: 'none', deliveryPropose: 'none', deliveryDecide: 'none', deliveryCancel: 'none', deliveryLadderConfirm: 'none', fleetClusterApprove: 'none',
 };
 // proposal: the id the ask answered, linked to the draft it produced (sent() keeps it for the removal that names it)
+// R12-18 (RC03): a send of an object also takes the unnamed drafts of the same editor (the same kind and record name: a
+// create flow's goal) that a publish of that kind of object would have made, kept from before the name was typed: Build
+// never lists "Your draft offering, not named yet" after the offering was sent
 export function heard(op: string, obj: { kind: string; name: string }, proposal = ''): void {
   const fx = DRAFT_EFFECT[op as WriteOp] ?? 'none';
-  for (const r of all()) {
-    if (r.target?.kind !== obj.kind || r.target.name !== obj.name) continue;
+  const hit = all().filter((r) => r.target?.kind === obj.kind && r.target.name === obj.name);
+  const editors = new Set(hit.map((r) => `${r.kind}\u0000${r.name}`));
+  const unnamed = fx === 'none' ? [] : all().filter((r) => !r.target?.name && r.target?.kind === obj.kind && editors.has(`${r.kind}\u0000${r.name}`));
+  for (const r of unnamed) drop(r);
+  for (const r of hit) {
     if (fx === 'asked') { if (ASK_EFFECT[r.kind] === 'sent') sent(r.kind, r.name, proposal, Date.now(), r.source ?? ''); else { asked(r.kind, r.name, r.source ?? ''); if (proposal) link(r.kind, r.name, proposal, r.source ?? ''); } }
     else if (fx === 'clear') drop(r);
   }
