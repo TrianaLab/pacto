@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -263,7 +264,7 @@ func inlineInterfaces(service string, ifaces []block.InlineInterface) (string, m
 	out := "interfaces:\n"
 	for _, f := range ifaces {
 		typ := block.InlineProtocols[f.Protocol]
-		ref, spec := "interfaces/"+f.Name+".yaml", "openapi: \"3.0.0\"\ninfo: {title: "+service+"-"+f.Name+", version: \"0.1.0\"}\npaths: {}\n"
+		ref, spec := "interfaces/"+f.Name+".yaml", "openapi: \"3.0.0\"\ninfo: {title: "+strings.TrimSuffix(service, "-"+f.Name)+"-"+f.Name+", version: \"0.1.0\"}\npaths: {}\n"
 		if typ == contract.InterfaceTypeGRPC {
 			ref, spec = "interfaces/"+f.Name+".proto", "syntax = \"proto3\";\n"
 		}

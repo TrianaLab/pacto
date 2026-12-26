@@ -56,3 +56,6 @@ export const decLabel = (d: { op?: string; ver?: string; env?: string; svc: stri
 
 // possessive: a name's possessive in English, the one helper every "<scope>'s" reads (W39: never "all teams's")
 export const possessive = (s: string) => (/s$/i.test(s.trim()) ? `${s}'` : `${s}'s`);
+// R14-33 (RC-minor): the one indefinite article: 'an' before a vowel sound (an http-route, an offering, an SQL database),
+// 'a' before a consonant sound (a user, a cache, a eu-prod cluster)
+export const aOf = (w: string) => `${/^(?:eu|u[ns]i|us[ea]|one)/i.test(w) || !/^(?:[aeiou]|(?:http|https|html|ssl|sso|sql|smtp|s3|mqtt|nfs|ldap|rds|xml|fqdn|hsm)\b)/i.test(w) ? 'a' : 'an'} ${w}`;

@@ -1,3 +1,4 @@
+import { aOf } from '../../kit/words.ts';
 // RC70 (audit r6 R6-36), the one Add-list action of the service builder. Every entry of the Add list is one of these kinds,
 // and a click on it does what its kind says, said on the entry itself and in the list's hint: an offering the service uses
 // is added and connected to it at once; a service to call is placed and called from it at once; a shared gateway routes the
@@ -30,7 +31,7 @@ export const addHintOf = (scope: string) => `A click adds to ${scope} and connec
 // what kind of thing a drawing model is, in words (offering-cache: a cache); '' for a model that is no kind a service uses
 export const kindWordOf = (model: string): string => {
   const k = /^offering-(.+)$/.exec(model)?.[1];
-  return k && k !== 'other' ? `a ${k}` : '';
+  return k && k !== 'other' ? aOf(k) : '';
 };
 
 // the duplicate-kind warning: what the service already uses of the same kind as the entry ('' when nothing). uses: each

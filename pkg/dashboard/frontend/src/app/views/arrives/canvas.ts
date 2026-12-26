@@ -3,7 +3,7 @@
 // no model of its own: every node and edge compiles to the same block changes the other Build editors plan (a service's
 // start, its edit's add_configuration_refs, add_dependencies and attach), and Review and publish plans and publishes them
 // as one change set. What may attach to what is the kernel's answer (GET /api/block/attachments), never a list here.
-import { possessive } from '../../kit/words.ts';
+import { possessive, aOf } from '../../kit/words.ts';
 import { forms } from '../../kit/match.ts';
 import { cronWords } from '../../kit/cron.ts';
 import { requestEdit, type Off, type Gp, type Tune } from '../../data/builder/reads.ts';
@@ -227,7 +227,7 @@ export function connect(c: Canvas, from: string, to: string, pairs: readonly Att
       else return { why: `${a.name} does not attach to ${b.name}: ${notAccepted(a, b, c, pairs)}. ${b.name} claims none of what it attaches to yet.` };
       b = node(c, to)!;
     }
-    if (b && dependsOnly(b)) return { why: `${a.name} cannot go on ${b.name}: the service only depends on it and holds none of its settings. Add a ${b.offering} of its own to put ${a.name} on.` };
+    if (b && dependsOnly(b)) return { why: `${a.name} cannot go on ${b.name}: the service only depends on it and holds none of its settings. Add ${aOf(b.offering ?? 'block')} of its own to put ${a.name} on.` };
     if (!attachTargets(c, from, pairs).includes(to)) return { why: `${a.name} does not attach to ${b?.name ?? c.env}: ${notAccepted(a, b, c, pairs)}` };
     // the attachment is a value of one service's configurations: the service the target is, or the one that claims it,
     // claims the attachable too
