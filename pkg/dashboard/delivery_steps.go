@@ -449,7 +449,8 @@ func evaluateStep(in stepIn) StepEvaluation {
 		ev.Candidate, ev.Waves = cmp.Or(in.read[st.Status.Candidate].Version, in.plan.ToVersion), in.plan.Waves
 		j.verdicts, j.judged, j.candidate = in.plan.Verdicts, true, ev.Candidate
 	}
-	ev.Gates, ev.Approvals = judgeGates(gates, j), j.approvals
+	// a step lists Progressive rollout once (foldRollout); the ladder's segment states keep judging each gate (judgeGates)
+	ev.Gates, ev.Approvals = foldRollout(judgeGates(gates, j)), j.approvals
 	return ev
 }
 
@@ -520,6 +521,29 @@ func judgeGates(gates []SegmentGate, j gateJudgement) []StepGateResult {
 		out = append(out, verdictGate(t, v))
 	}
 	return out
+}
+
+// resultRank orders a gate's results worst first: the one a folded gate reads.
+var resultRank = []string{"fail", "waiting", "unknown", "notrun", "accepted", "pass"}
+
+// foldRollout is R12-04 (RC10): waves and an error budget are one gate a change reads, Progressive rollout (pkg/facts
+// stepGroup), so a step lists it once, with the worse of their two results (and that one's reason, measure and remedy):
+// the Approve dialog, the decision page and the Stage never list Progressive rollout twice with opposite results.
+func foldRollout(gs []StepGateResult) []StepGateResult {
+	w := slices.IndexFunc(gs, func(g StepGateResult) bool { return g.Type == GateTypeWaves })
+	b := slices.IndexFunc(gs, func(g StepGateResult) bool { return g.Type == GateTypeBudget })
+	if w < 0 || b < 0 {
+		return gs
+	}
+	keep := b
+	if slices.Index(resultRank, gs[w].Result) <= slices.Index(resultRank, gs[b].Result) {
+		keep = w
+	}
+	g := gs[keep]
+	g.Rule = gs[b].Rule + "; " + gs[w].Rule
+	out := slices.Clone(gs)
+	out[min(w, b)] = g
+	return slices.Delete(out, max(w, b), max(w, b)+1)
 }
 
 // decided are the decisions recorded on a change: an approval, a rejection

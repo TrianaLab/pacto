@@ -17,7 +17,8 @@ const PERSONAS = {
   agent: { mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:claude', groups: [] },
 } as const;
 const OWNERS = ['payments', 'platform'];
-const verbs = VERBS.filter((v) => v !== 'local');
+// withdraw is answered per draft author, never per owning team (R12-10): opCheck.registry.test.ts holds it
+const verbs = VERBS.filter((v) => v !== 'local' && v !== 'withdraw');
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; session.data = null; vi.restoreAllMocks(); });

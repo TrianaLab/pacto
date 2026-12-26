@@ -32,6 +32,9 @@
   const asked = $derived(confirm || opw ? '' : typeof action === 'object' && (action as Exclude<Want, 'local'>).what ? `${(action as Exclude<Want, 'local'>).verb} ${(action as Exclude<Want, 'local'>).what}` : '');
   // the permission comes first: a person who may not act reads who can, never a form reason they cannot use
   const denied = $derived(!m.allowed && action !== 'local');
+  // R12-01 (RC85): a permission still loading is busy, never a refusal drawn beside the control: the control is inert with
+  // the loading words as its accessible description only, and nothing reads view-only or no owner meanwhile
+  const loading = $derived(denied && !!m.loading);
   const why = $derived(denied ? m.why : own0);
   // the acting kit opens a confirm dialog's control by its data-act (kit/acting.ts installActing); one with its own onclick runs that
   const da = $derived(confirm && !onclick ? { 'data-act': confirm.act, 'data-act-owner': confirm.owner || undefined, 'data-act-phase': confirm.phase || undefined, 'data-act-by': confirm.by || undefined } : {});
@@ -52,4 +55,4 @@
 </script>
 
 {#if !m.hidden}{#if href}<a {...rest as HTMLAnchorAttributes} {...da} {href} aria-disabled={why || busy ? 'true' : undefined} aria-busy={busy ? 'true' : undefined} aria-describedby={by} onclick={(e) => { if (why || busy) e.preventDefault(); else onclick?.(e); }}>{@render children()}</a>
-{:else}<button type="button" {...rest} {...da} disabled={!!why} aria-busy={busy ? 'true' : undefined} aria-describedby={by} onclick={press}>{@render children()}</button>{/if}{#if why && !shared}<span class="more" {id} data-act-why data-act-denied={denied ? m.ask : undefined}>{why}{#if denied && owner}{' '}<Chunk load={whoCan}>{#snippet children(W)}<W.default {owner} what={asked} bare />{/snippet}</Chunk>{/if}</span>{/if}{/if}
+{:else}<button type="button" {...rest} {...da} disabled={!!why} aria-busy={busy || loading ? 'true' : undefined} aria-describedby={by} onclick={press}>{@render children()}</button>{/if}{#if loading && !shared}<span class="visually-hidden" {id} data-act-loading>{why}</span>{:else if why && !shared}<span class="more" {id} data-act-why data-act-denied={denied ? m.ask : undefined}>{why}{#if denied && owner && m.ask}{' '}<Chunk load={whoCan}>{#snippet children(W)}<W.default {owner} what={asked} bare />{/snippet}</Chunk>{/if}</span>{/if}{/if}

@@ -666,12 +666,21 @@ export async function fleetCallers(svc: string): Promise<Callers | null> {
 // the fleet's callers of each service read so far, so every surface (the board's popover, the decision, its confirm step)
 // says a change's consumers by the one rule (cold test 11 C6: the popover said none while the dialog said 1)
 const callersSeen = new Map<string, Callers | null>();
-// consumersOf: who calls the service a change moves: the consumers it names, else the fleet's callers; undefined while
-// they are read (the surface redraws once they are)
-export function consumersOf(svc: string, named?: string[] | null): Callers | null | undefined {
-  if (named?.length) return { names: named, said: '' };
-  if (!callersSeen.has(svc)) { callersSeen.set(svc, undefined as never); void fleetCallers(svc).then(() => lmRefresh(), () => {}); return undefined; }
-  return callersSeen.get(svc);
+// consumersOf: who calls the service a change moves, ONE set (R12-04, RC10): the consumers the change names (its declared
+// impact floor) joined with the fleet's observed callers, so the decision page, its Approve and Reject dialogs and the
+// board say the same consumers; undefined while the callers are read (the surface redraws once they are)
+export function consumersOf(svc: string, named?: readonly string[] | null): Callers | null | undefined {
+  if (svc && !callersSeen.has(svc)) { callersSeen.set(svc, undefined as never); void fleetCallers(svc).then(() => lmRefresh(), () => {}); }
+  const c = svc ? callersSeen.get(svc) : null;
+  // while the callers are read the declared ones are already known: they show, and the callers join them once they land
+  return c === undefined ? (named?.length ? { names: named, said: '' } : undefined) : joinConsumers(named, c);
+}
+// joinConsumers: declared consumers joined with observed callers; null only when neither is known
+export function joinConsumers(named: readonly string[] | null | undefined, c: Callers | null): Callers | null {
+  if (!c && !named?.length) return null;
+  const names = [...new Set([...(named ?? []), ...(c?.names ?? [])])];
+  // the callers' own words ("6 callers (2 not listed)") hold only while the declared ones add no name to them
+  return { names, said: c && names.length === c.names.length ? c.said : '' };
 }
 export function consumerWords(raise: boolean, c: Callers | null | undefined): { fact: string; impact: string } {
   if (raise) return { fact: 'none change: this raises autonomy only', impact: '' };
@@ -790,7 +799,7 @@ export function planOf(id: string, callers?: Callers | null): ActionPlan | null 
   if (!h) return null;
   const what = `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}`;
   const to = envOfHeld(h);
-  const cw = consumerWords(isRaise(h.type), callers === undefined ? consumersOf(h.service ?? '', h.consumers) : h.consumers?.length ? { names: h.consumers, said: '' } : callers);
+  const cw = consumerWords(isRaise(h.type), callers === undefined ? consumersOf(h.service ?? '', h.consumers) : joinConsumers(h.consumers, callers));
   const facts: [string, string][] = [['Consumers', cw.fact], ...(isRaise(h.type) && h.question ? [['Evidence', h.question] as [string, string]] : []), ['Environment', to]];
   if (h.owners?.length) facts.push(['Owners', h.owners.join(', ')]);
   // a placement says whose approvals it waits for: the promoter's question, else its teams
@@ -847,7 +856,7 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   const p = parse(id);
   if (p?.verb === 'withdraw') return withdrawPlan(await read(p.ns, p.name).catch(() => null));
   const h = p && held.find((x) => x.namespace === p.ns && x.name === p.name);
-  const planned = planOf(id, h && !h.consumers?.length && h.service ? await fleetCallers(h.service) : undefined);
+  const planned = planOf(id, h?.service ? await fleetCallers(h.service) : undefined);
   if (!planned || !p) return planned;
   if (h && !decisionRecord({ type: h.type ?? '', svc: '', env: '' }).moves && !isRaise(h.type)) {
     const op = (await read(p.ns, p.name).catch(() => null))?.operation;

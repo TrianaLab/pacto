@@ -21,7 +21,8 @@ export function stateOf<T>(r: { value: T | undefined; error: unknown }, o: ResOp
 // latest is the answer to the newest read (frontend-17): the read re-runs when what it reads changes, and an answer that
 // lands after a newer read started is dropped, so a slow old answer never replaces a fresh one. The value is undefined
 // while the first read for a key is pending; when key() is unchanged (a live refresh) the last answer stays on screen
-// until the new one lands. retry() reads again (Res's Try again). Call it while a component initialises.
+// until the new one lands, and a refresh that fails keeps it (R12-01, RC85: a known answer never turns into an error on a
+// re-read; only a read that never answered is an error). retry() reads again (Res's Try again). Call it while a component initialises.
 export function latest<T>(read: () => Promise<T> | null | undefined, key: () => unknown = () => undefined, o: ResOpts<T> = {}) {
   const s = $state<{ value: T | undefined; error: unknown; loading: boolean; n: number }>({ value: undefined, error: undefined, loading: false, n: 0 });
   let seq = 0;
@@ -33,7 +34,7 @@ export function latest<T>(read: () => Promise<T> | null | undefined, key: () => 
     last = k;
     if (!p) { s.loading = false; return; }
     s.loading = true;
-    p.then((v) => { if (my === seq) { s.value = v; s.error = undefined; s.loading = false; } }, (e) => { if (my === seq) { s.error = e ?? new Error(''); s.loading = false; } });
+    p.then((v) => { if (my === seq) { s.value = v; s.error = undefined; s.loading = false; } }, (e) => { if (my === seq) { if (s.value === undefined) s.error = e ?? new Error(''); s.loading = false; } });
   });
   return {
     get value() { return s.value; }, get error() { return s.error; }, get loading() { return s.loading; },

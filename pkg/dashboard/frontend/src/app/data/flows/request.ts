@@ -14,7 +14,8 @@ export function requestWord(at: number, st: RequestStatus | null): RequestState 
   const failed = failedOf(st);
   if (failed) return { at, word: `Problem: ${failed.reason || 'the provider could not create it'}`, tone: 'err' };
   if (st === null) return { at, word: 'unknown: Pacto could not read its state', tone: 'unknown' };
-  const s = REQUEST_STATES[at];
+  // a requested claim says the one word every surface says for it (pkg/facts service.claims), at its step
+  const s = at === 1 && st.claim === 'requested' ? 'Claimed, not created' : REQUEST_STATES[at];
   return { at, word: `${s}, step ${at + 1} of ${REQUEST_STEPS}`, tone: is('provisioning.phase', s, 'ready') ? 'ok' : 'wait' };
 }
 // requestState: a request the service's published contract makes (a claim or a configuration), as its page reads it

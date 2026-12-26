@@ -114,7 +114,8 @@ func checkTeamWork(t *testing.T, h http.Handler) {
 // facts delivery.moving, todo.decide, stages.frozen and todo.own.decide, the figures Home and Delivery show.
 func checkInflight(t *testing.T, h http.Handler, w *orgWorld) {
 	t.Helper()
-	want := map[string]int{"delivery.moving": 1, "todo.decide": 4, "stages.frozen": 1, "todo.own.decide": 3}
+	// R12-04 (RC10): a decision on a paused Stage waits for nobody, so it counts in no To decide (alice's paused one included)
+	want := map[string]int{"delivery.moving": 1, "todo.decide": 4, "stages.frozen": 1, "todo.own.decide": 2}
 	for i := range 6 {
 		var a facts.Answer
 		if code := call(t, h, "GET", "/api/facts?keys=delivery.moving,todo.decide,stages.frozen,todo.own.decide", "", &a); code != 200 {

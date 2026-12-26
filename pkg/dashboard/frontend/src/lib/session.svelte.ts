@@ -79,3 +79,8 @@ const BLOCK_KIND: Record<string, string> = { 'golden path': 'golden-path', envir
 // session has not answered, which kit/acting answers by its no-owner rule. owner.kinds.test.ts runs it on the fixture
 // TestSessionKindOwners writes from the session and the drafts listing.
 export const ownerOfKind = (kind: string, owner = ''): string => (owner || session.data?.kindOwners?.[BLOCK_KIND[kind] ?? kind] || '').replace(/^team-/, '');
+
+// draftAuthors: who proposed each draft a listing named (id → author, filled by lib/api.ts blockDrafts), the one place
+// kit/acting.ts reads a Withdraw's author from when its control names none (R12-10, RC02: a draft is withdrawn by its
+// author, never by its object's owning team)
+export const draftAuthors = new Map<string, string>();

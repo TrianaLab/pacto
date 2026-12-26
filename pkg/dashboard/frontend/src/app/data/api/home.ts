@@ -3,11 +3,10 @@
 import type { write } from '../write.ts';
 import { clusterPending } from '../flows/states.ts';
 import { api, type ApiError, type ProductAttentionList, type ProductOverview } from '../../../lib/api.ts';
-import { actions, openAct, canAct } from '../../kit/acting.ts';
+import { actions, openAct, canAct, mayNow, OP_VERB, type Verb } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
 import { actor } from '../../../lib/session.svelte.ts';
-import { canEdit } from '../flows/perm.ts';
 import { signedSaid } from '../../kit/words.ts';
 import { cached, soft } from '../core.ts';
 import type { FactScope } from '../fact.svelte.ts';
@@ -435,7 +434,8 @@ export function installPalette(wait = 200) {
         // only a service the person may change brings Change and Add (cold test 4 M11): its owner as the search read it
         const owners = new Map(raw.filter((e) => e.kind === 'service').map((e) => [e.label, e.owner ?? ''] as const));
         const ownerOf = async (n: string) => owners.get(n) ?? (await api.fleetEntities({ kinds: ['service'], name: n, limit: 1 }).catch(() => null))?.entities?.[0]?.owner ?? '';
-        const may = new Map(await Promise.all(named.map(async (n) => [n, canEdit(await ownerOf(n))] as const)));
+        // R12-01: the one served permission (person.may) awaited, never read while it loads
+        const may = new Map(await Promise.all(named.map(async (n) => [n, (await mayNow({ owner: await ownerOf(n), verb: 'edit' })).allowed] as const)));
         // R7-11: an environment the search names ('freeze payments prod') picks that Stage
         const want = envWord(s);
         // each named service's Stage as stageOps reads it, so only the operations that apply now are offered (W21 RC11):
@@ -462,6 +462,7 @@ export function installPalette(wait = 200) {
         const offHits = ents.filter((e) => e.k === 'Offering').map((e) => e.t), offNamed = offHits.includes(ft) ? offHits.filter((t) => t === ft) : offHits.length === 1 ? offHits : [];
         // every Stage operation is offered only when the one permission check allows it (canAct)
         const owns = new Map(await Promise.all(named.map(async (n) => [n, await ownerOf(n)] as const)));
+        await Promise.all([...owns.values()].flatMap((o) => [...new Set(Object.values(OP_VERB))].map((verb) => mayNow({ owner: o, verb: verb as Verb }))));
         const can = (n: string) => (op: string) => canAct(owns.get(n) ?? '', op, n).allowed;
         const hits = [...noData, ...named.flatMap((n) => [...svcCommands(n, may.get(n) ?? false, stageOf.get(n), can(n)), ...(may.get(n) ? (stagesOf.get(n) ?? []).slice(1).flatMap((st) => opCommands(n, st, can(n))) : [])]), ...offNamed.flatMap(offCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
         const sure = await Promise.all(hits.map(addsOne));

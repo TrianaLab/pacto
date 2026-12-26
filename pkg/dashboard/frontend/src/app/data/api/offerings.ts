@@ -234,7 +234,9 @@ export function requestResultHref(svc: string, offering: string, ref = '', draft
 // environment (phase, the resource's name and the Secret its keys are in). null: Pacto could not read it.
 type Prov = NonNullable<NonNullable<OfferingEntityDetail['offering']['consumers']['items']>[number]['provisioning']>[number];
 // owner: who owns the offering in words, 'team platform' or 'teams platform and data' (teamOf)
-export type RequestStatus = { uses: boolean; provisioning: Prov[]; owner: string };
+// claim (R12-05, RC06): the served phase of the service's claim on the offering (pkg/facts service.claims: requested,
+// provisioning, ready, failed, deleting or unknown), the one status the Data box and Your requests read too; '' unread
+export type RequestStatus = { uses: boolean; provisioning: Prov[]; owner: string; claim?: string };
 // Who runs an offering in words: 'team data', 'teams platform and data' when its providers disagree, else team platform.
 // offeringOwner (builder round 10 C23): the one team that changes an offering, read by its header, its Edit in Build, its
 // How it is built editors and its to do rail alike: its owner, else platform (an offering found running, or one whose
@@ -253,7 +255,12 @@ export async function requestStatus(name: string, svc: string): Promise<RequestS
   const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', o.key)).catch((e: { status?: number }) => { if (e?.status === 404) return null; throw e; });
   if (d?.entity.kind !== 'offering') return null;
   const use = ((d as OfferingEntityDetail).offering.consumers?.items ?? []).filter((u) => u.consumer.label === svc);
-  return { uses: use.length > 0, provisioning: use.flatMap((u) => u.provisioning ?? []), owner: teamOf(o) };
+  return { uses: use.length > 0, provisioning: use.flatMap((u) => u.provisioning ?? []), owner: teamOf(o), claim: await claimPhase(svc, name) };
+}
+// claimPhase: the served phase of svc's claim on offering (service.claims rows: <offering>\t<phase>\t<tone>\t<word>)
+export async function claimPhase(svc: string, offering: string): Promise<string> {
+  const f = await factNow('service.claims', { object: svc }).catch(() => null);
+  return (f?.known ? (f.rows ?? []).map((r) => String(r).split('\t')).find(([o]) => o === offering)?.[1] : '') ?? '';
 }
 // The four states a request shows, and the one it is at: Requested, Approved (published, or the service already reads it),
 // Creating (until its provider reports Ready) and Ready. A draft stays at Requested until a person approves it.
@@ -267,6 +274,9 @@ export function requestAt(draft: boolean, published: boolean, st: RequestStatus 
   if (!undelivered && st?.provisioning.some((p) => is('provisioning.phase', p.phase, 'ready'))) return 3;
   if (draft && !st?.uses) return 0;
   if (!(published || st?.uses)) return 0;
+  // R12-05 (RC06): a claim its provider has only requested is "Claimed, not created" (the Data box's word): it waits at
+  // Approved, never Creating; only provisioning creates it
+  if (st?.claim === 'requested') return 1;
   return undelivered && !st?.provisioning.length ? 1 : 2;
 }
 // cold test 12 C13: the facts a request page lists are the ones its offering's family produces: a backup or a route has
@@ -600,7 +610,7 @@ export async function myRequests(): Promise<MyRequest[] | null> {
     const [stores, claimed] = await Promise.all([storesOf(svc).catch(() => null).then((x) => x ?? []), claimedData(svc)]);
     const has = dataOfferings(stores);
     return [...stores.map((b): MyRequest => ({ svc, offering: b.offering, name: b.name, status: b.status, tone: b.tone, href: requestResultHref(svc, b.offering) })),
-      ...claimed.filter((o) => !has.has(o)).map((o): MyRequest => ({ svc, offering: o, name: o, status: 'claimed, no configuration yet', tone: 'wait', href: requestResultHref(svc, o) }))];
+      ...claimed.filter((o) => !has.has(o)).map((o): MyRequest => ({ svc, offering: o, name: o, status: 'Claimed, not created', tone: 'wait', href: requestResultHref(svc, o) }))];
   }));
   return rows.flat().sort((a, b) => a.svc.localeCompare(b.svc) || a.name.localeCompare(b.name));
 }

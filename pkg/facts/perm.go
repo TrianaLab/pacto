@@ -22,6 +22,8 @@ type Caller struct {
 	Mode  string
 	Agent bool
 	Teams []string
+	// User is the caller's identity, as a draft names its author: withdraw is the author's (R12-10, RC02).
+	User string `json:",omitempty"`
 }
 
 // draftVerbs are the verbs a draft can carry: the owning team reviews it and publishes it.
@@ -46,6 +48,10 @@ func personMay(in Input, s Scope) ([]string, bool, error) {
 	}
 	if in.Live == nil || in.Live.Caller == nil {
 		return nil, false, nil
+	}
+	// withdraw is answered by who proposed the draft (by, the fifth part), never by the team that owns its object (R12-10)
+	if verb == "withdraw" && len(parts) == 5 && parts[4] != "" {
+		owner = parts[4]
 	}
 	m := MayOf(*in.Live.Caller, owner, verb)
 	if len(parts) == 5 {
@@ -91,7 +97,7 @@ func Applies(op, phase, by string) string {
 type May struct {
 	Allowed  bool
 	Ask, Who string
-	// Why is the reason's kind: change, view, propose, agent, noowner or request.
+	// Why is the reason's kind: change, view, propose, agent, noowner, request or author (withdraw: who proposed it may).
 	Why string
 	// NA is why the operation asked does not apply to its object's state ("" when it applies, or none was asked).
 	NA string
@@ -107,10 +113,13 @@ func (m May) Encode() string {
 }
 
 // mayNoOwner is what c may do with an object whose owner Pacto does not read.
-func mayNoOwner(c Caller, shared, viewOnly bool) May {
+func mayNoOwner(c Caller, owner, verb string, shared, viewOnly bool) May {
 	switch {
 	case viewOnly:
 		return May{Ask: "access-request", Why: "view"}
+	// R12-01: an object nobody owns is claimed by a person on a team (own, with no owner yet), never refused for having none
+	case owner == "" && verb == "own" && shared && !c.Agent:
+		return May{Allowed: true, Why: "change"}
 	case shared || c.Agent:
 		return May{Why: "noowner"}
 	}
@@ -130,8 +139,11 @@ func MayOf(c Caller, owner, verb string) May {
 	}
 	shared := c.Mode == "shared"
 	viewOnly := shared && !c.Agent && len(c.Teams) == 0
+	if verb == "withdraw" {
+		return mayWithdraw(c, owner, shared, viewOnly)
+	}
 	if owner == "" || owner == "\x00" {
-		return mayNoOwner(c, shared, viewOnly)
+		return mayNoOwner(c, owner, verb, shared, viewOnly)
 	}
 	if !c.Agent && (!shared || slices.Contains(c.Teams, who)) {
 		return May{Allowed: true, Who: who, Why: "change"}
@@ -150,4 +162,19 @@ func MayOf(c Caller, owner, verb string) May {
 		return May{Ask: "draft", Who: who, Why: why}
 	}
 	return May{Ask: "contact", Who: who, Why: why}
+}
+
+// mayWithdraw is withdraw on a draft author proposed (R12-10, RC02): the author withdraws their own draft, whichever team
+// owns what it changes; anyone else on a shared dashboard may not, and is told who proposed it. A local dashboard is the
+// one person running it.
+func mayWithdraw(c Caller, author string, shared, viewOnly bool) May {
+	switch {
+	case !shared:
+		return May{Allowed: true, Why: "change"}
+	case author != "" && strings.EqualFold(author, c.User):
+		return May{Allowed: true, Why: "change"}
+	case viewOnly:
+		return May{Ask: "access-request", Why: "view"}
+	}
+	return May{Who: author, Why: "author"}
 }

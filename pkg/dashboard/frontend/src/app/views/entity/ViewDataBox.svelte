@@ -61,7 +61,9 @@
   $effect(() => boxOf(svc, bconf, name));
   // with no data box, who owns the service decides whether Add data is offered (null: not read yet)
   let owner = $state<string | null>(null);
-  // the owner every action here is asked of (kit/acting.ts may), read whether or not the box is found
+  // the owner every action here is asked of (kit/acting.ts canAct), read whether or not the box is found, and handed to
+  // OpsGroup so its dialog and its send ask the same owner and operation the buttons were drawn from (R12-01: Back up now
+  // and Restore are decided at render, never refused in a toast on click)
   // (the one service by name, never the fleet's first page of services: past it the owner would read as no one)
   $effect(() => { void resolve('service', svc, { withRef: true }).then((r) => (owner = (r && 'key' in r ? r.ref?.owner : undefined) ?? ''), () => (owner = '')); });
   const fmtT = (t?: string) => localStamp(t);
@@ -149,12 +151,13 @@
            offering's owners, who run its adapter -->
       {#if failed}{@const last = FS?.rows?.[0] ?? ''}<p class="callout warn" data-db-failed><FactFig f={FS} /> failed{last ? `; the last: ${last.replace(/[.\s]+$/, '')}` : ''}. {#if b!.policy && env}<span data-db-failed-next>Back up now, below, runs it again</span>; if it fails again, <a href="#/offerings/{encodeURIComponent(box?.offering ?? name)}">its offering</a> names who runs it.{:else}<a href="#/offerings/{encodeURIComponent(box?.offering ?? name)}" data-db-failed-next>Its offering</a> names who runs it.{/if}</p>{/if}
       {#if where.length > 1}<p class="actions" data-db-envs>Act in {#each where as e (e)}<Act action="local" class="btn sm" href={withQ(`#/services/${encodeURIComponent(svc)}/data/${encodeURIComponent(name)}`, { env: e })} aria-current={e === picked ? 'true' : undefined} data-db-env={e}>{e}</Act>{/each}</p>{/if}
-      <p class="actions">{#if env}<OpsGroup bind:this={ops} {svc} env={picked} box={name} backup={b!.policy?.configuration ?? ''} />{#if b!.policy}<Act action={{ owner, verb: 'request', what: `back up ${name}` }} class="btn" why={blockOf('backup')} whyId="db-why" whyShared onclick={() => ops?.openOp('backup')} data-db-backup-now="1">Back up now</Act>{:else}<a class="btn" href={addBackupHref(svc, name, env)} data-db-addbackup="1">Add a backup</a>{/if}<Act action={{ owner, verb: 'request', what: `restore ${name}` }} class="btn" aria-haspopup="dialog" why={blockOf('restore')} whyId="db-why" onclick={() => ops?.openOp('restore')} data-db-restore="1">Restore…</Act>{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
+      <p class="actions">{#if env}<OpsGroup bind:this={ops} {svc} env={picked} box={name} backup={b!.policy?.configuration ?? ''} owner={owner ?? ''} />{#if b!.policy}<Act action={{ op: 'backup', owner, what: name, reading: owner === null, off: blockOf('backup') }} class="btn" whyId="db-why" whyShared onclick={() => ops?.openOp('backup')} data-db-backup-now="1">Back up now</Act>{:else}<a class="btn" href={addBackupHref(svc, name, env)} data-db-addbackup="1">Add a backup</a>{/if}<Act action={{ op: 'restore', owner, what: name, reading: owner === null, off: blockOf('restore') }} class="btn" aria-haspopup="dialog" whyId="db-why" onclick={() => ops?.openOp('restore')} data-db-restore="1">Restore…</Act>{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
       <p class="more" data-db-restore-from>{#if from.length}Restores from {#each from as x, i (x)}{i ? (i === from.length - 1 ? ' or ' : ', ') : ''}{#if x === 'snapshot'}a backup ({kept ? plural(kept, 'backup') + ' kept' : 'none has finished yet'}){:else if x === 'pointInTime'}{#if choice.pit}a point in time{:else}a point in time ({rv.pitWhy}){/if}{:else}{RESTORE[x] ?? x}{/if}{/each}.{/if}{#if pitFix} {BACKUP_GLOSSARY} <a href={bucketHref(svc, name, env)} data-db-pit-fix>Set a backup bucket on {name}</a>.{/if}</p>
     </section>
   {:else if b?.unread}<p class="more" data-db-unread>Pacto could not read the backups of {name}: {b.unread}</p>
   {:else}<p class="more" data-db-nopolicy><a href={addBackupHref(svc, name, env)} data-db-addbackup="1">Add a backup</a></p>{/if}
   <!-- the same Metrics and Audit log sections every view embeds (unified audit round 1, U14, RC13): its service's records
        in its environment, each opening Metrics or the Audit log filtered to it -->
-  <Metrics service={svc} {env} kind="data" box={bconf || name} label="{name} of {svc}" /><AuditSection objs={bconf && bconf !== name ? [`${svc}/${name}`, `${svc}/${bconf}`] : [`${svc}/${name}`]} {env} ref="data/{svc}/{name}" label="{name} of {svc}" read />
+  <!-- R12-03 (RC13): the figures count this data box's own runs (its configuration, the runs its Backups section lists), never its backup policy's name, which no configuration carries -->
+  <Metrics service={svc} {env} kind="data" box={name} label="{name} of {svc}" /><AuditSection objs={bconf && bconf !== name ? [`${svc}/${name}`, `${svc}/${bconf}`] : [`${svc}/${name}`]} {env} ref="data/{svc}/{name}" label="{name} of {svc}" read />
 {/if}

@@ -22,7 +22,7 @@ export const OPS = {
   blockPreviewExtend: { kind: 'environment', verb: 'edit', confirm: 'Keep the temporary environment {name} longer', via: 'changeflow' },
   blockDraftPublish: { kind: 'draft', verb: 'publish', confirm: 'Publish the draft {name}', via: 'confirm' },
   blockDraftAsk: { kind: 'draft', verb: 'edit', confirm: 'Ask for {name}', via: 'changeflow' },
-  blockDraftWithdraw: { kind: 'draft', verb: 'remove', confirm: 'Withdraw the draft {name}', via: 'confirm' },
+  blockDraftWithdraw: { kind: 'draft', verb: 'withdraw', confirm: 'Withdraw the draft {name}', via: 'confirm' },
   fleetAcceptExecute: { kind: 'service', verb: 'publish', confirm: 'Accept the ranges {name} proposes', via: 'changeflow' },
   fleetDeclareAccept: { kind: 'service', verb: 'declare', confirm: 'Declare {name}', via: 'changeflow' },
   fleetCreateServiceAccept: { kind: 'service', verb: 'create', confirm: 'Create the service {name}', via: 'changeflow' },
@@ -59,7 +59,7 @@ export const ACTS = {
   'op:': { kind: 'stage', verb: 'operate', confirm: '{name}', via: 'confirm' },
   'discard:': { kind: 'environment', verb: 'operate', confirm: 'Discard the temporary environment {name}', via: 'confirm' },
   'draft-publish:': { kind: 'draft', verb: 'publish', confirm: 'Publish the draft {name}', via: 'confirm' },
-  'draft-withdraw:': { kind: 'draft', verb: 'remove', confirm: 'Withdraw the draft {name}', via: 'confirm' },
+  'draft-withdraw:': { kind: 'draft', verb: 'withdraw', confirm: 'Withdraw the draft {name}', via: 'confirm' },
   'settings-rollback:': { kind: 'settings', verb: 'publish', confirm: 'Roll back settings to version {name}', via: 'confirm' },
 } as const satisfies Record<string, OpSpec>;
 

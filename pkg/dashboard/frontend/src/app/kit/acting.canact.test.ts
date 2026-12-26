@@ -18,7 +18,8 @@ describe('canAct covers every registered operation (R6-01)', () => {
   it('every write and every Stage operation names its verb', () => {
     expect(OPS.filter((op) => !OP_VERB[op])).toEqual([]);
   });
-  it.each(OPS)('%s: Val (view-only) is denied with who can act and a working ask; Alice acts on her team', (op) => {
+  // withdraw is the draft author's (R12-10), held by opCheck.registry.test.ts
+  it.each(OPS.filter((op) => OP_VERB[op] !== 'withdraw'))('%s: Val (view-only) is denied with who can act and a working ask; Alice acts on her team', (op) => {
     session.loaded = true;
     session.data = VAL as never;
     const v = canAct('payments', op, 'settlement-reports');

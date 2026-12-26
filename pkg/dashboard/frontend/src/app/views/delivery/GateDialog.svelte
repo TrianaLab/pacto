@@ -3,6 +3,8 @@
 </script>
 
 <script lang="ts">
+  // R12-29 (RC32): every environment fact here reads the page's one Showing state (the address's show=)
+  import { homeScope as shownSc } from '../../data/shell/home.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { fact, factSaid, factMore } from '../../data/facts.registry.ts';
   import { figAttrs } from '../../data/figures.ts';
@@ -128,9 +130,9 @@
   // the environments this gate guards the way into (its steps on every ladder): the scope of the served decisions it keeps
   // waiting now (pkg/facts gate.holdsNow), each decision once, never a sum of per-step counts drawn here
   const guarded = $derived(G ? [...new Set(X.ladders.flatMap((l) => Object.entries(l.gates).filter(([, gs]) => gs.some((y) => y.type === G.type)).map(([sg]) => sg.split('>')[1])))].sort().join(',') : '');
-  const holdsNow = $derived(guarded ? fact('gate.holdsNow', { object: guarded }) : null);
+  const holdsNow = $derived(guarded ? fact('gate.holdsNow', { ...shownSc(), object: guarded }) : null);
   // the services a gate into r would hold: those with a Stage there (pkg/facts environment.services)
-  const svcsHere = $derived(r ? fact('environment.services', { object: r.id }) : null);
+  const svcsHere = $derived(r ? fact('environment.services', { ...shownSc(), object: r.id }) : null);
   const stages = $derived(svcsHere?.rows ?? []);
   const per = $derived(from && r ? X.ladders.filter((l) => l.path.some((x, i) => i && l.path[i - 1] === from && x === r.id)) : []);
 </script>

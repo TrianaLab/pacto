@@ -21,10 +21,13 @@
   const B = $derived(stats?.buckets ?? []);
   const full = (c?: { judged?: number; fullyDescribed?: number } | null) => (c?.judged ? Math.round((100 * (c.fullyDescribed ?? 0)) / c.judged) : null);
   // the trend of each figure from the run records' coverage; the service count is not in a coverage record, so it has none
+  // R12-03 (RC13): the newest bucket holds now, so with no coverage record of its own it takes the headline's figure, as the
+  // Metrics page's chart does (ViewMetrics nowAt): the two never say Unknown and plotted for one figure
+  const last = (i: number) => i === B.length - 1;
   const trend = $derived<Record<HomeFig, (number | null)[] | null>>({
     services: null,
-    match: B.length ? B.map((b) => matchOfCoverage(b.coverage?.match)?.percent ?? null) : null,
-    complete: B.length ? B.map((b) => full(b.coverage?.contracts)) : null,
+    match: B.length ? B.map((b, i) => matchOfCoverage(b.coverage?.match)?.percent ?? (last(i) ? map?.match?.percent ?? null : null)) : null,
+    complete: B.length ? B.map((b, i) => full(b.coverage?.contracts) ?? (last(i) ? full(map?.knowledge?.contractCompleteness) : null)) : null,
   });
   $effect(() => { if (focus) document.getElementById(`fig-${focus}`)?.scrollIntoView({ block: 'start' }); });
 </script>
