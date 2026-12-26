@@ -173,6 +173,10 @@ func TestDraftMalformedAndErrors(t *testing.T) {
 	if _, err := s.Get(ctx, "9999999999-x"); err == nil {
 		t.Fatal("a malformed draft was read")
 	}
+	// a put with an intent reads every pending draft to find a repeat: a malformed one fails it
+	if _, err := s.Put(ctx, draft("b")); err == nil || !strings.Contains(err.Error(), "malformed") {
+		t.Fatalf("a put over a malformed pending draft = %v", err)
+	}
 	if _, err := s.Replace(ctx, "9999999999-x", draft("a")); err == nil {
 		t.Fatal("a malformed draft was replaced")
 	}

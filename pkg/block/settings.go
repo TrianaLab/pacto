@@ -136,9 +136,7 @@ func KindSchemaRef(r Ref) schemax.Doc {
 		return nil
 	}
 	var doc schemax.Doc
-	if json.Unmarshal(DocumentOf(Kind(r.Repo)), &doc) != nil {
-		return nil
-	}
+	_ = json.Unmarshal(DocumentOf(Kind(r.Repo)), &doc) // a kind's document is embedded and always decodes
 	return doc
 }
 

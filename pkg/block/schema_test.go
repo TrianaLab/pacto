@@ -304,3 +304,25 @@ func isCode(err error, code refusal.Code) bool {
 	r, ok := refusal.As(err)
 	return ok && r.Code == code
 }
+
+// TestAKindsBareNameReadsItsDocument (R14-31, RC80): a kind's bare name
+// explains the kind's own document on every surface, producer included,
+// and a block with no consumer parameters answers its kind's document as
+// its input schema, never null; a refusal about a value names the command
+// that reads it.
+func TestAKindsBareNameReadsItsDocument(t *testing.T) {
+	r := Ref{Repo: string(KindProducer)}
+	if KindSchemaRef(r) == nil || KindSchemaRef(Ref{Repo: "acme/x"}) != nil {
+		t.Fatal("a kind's bare name and only it reads its document")
+	}
+	page, err := NewKernel(Options{}).schemaPage(t.Context(), specOf(KindProducer), Block{Ref: r, Kind: KindProducer}, "", Page{})
+	if err != nil {
+		t.Fatalf("%+v %v", page, err)
+	}
+	if got := string(InputSchema(Block{Kind: KindProducer})); got == "null" || got == "" {
+		t.Fatalf("a producer's input schema: %s", got)
+	}
+	if got := InputSchemaCommand("oci://reg.io/a b"); got != "pacto block get 'oci://reg.io/a b' --detail input_schema" {
+		t.Fatal(got)
+	}
+}
