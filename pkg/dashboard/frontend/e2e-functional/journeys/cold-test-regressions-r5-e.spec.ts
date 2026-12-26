@@ -215,8 +215,9 @@ test.describe('cold test round 5, lane F', () => {
     const ver = (await view(page).locator('[data-cf-result]').innerText()).match(/payments-webhooks (\d+\.\d+\.\d+)/)![1];
     // r4 C1: the change just published leads To decide; the older one waiting for the same service says a newer replaced it
     await expect.poll(async () => { await go(page, '#/delivery'); return view(page).locator('#todo-rail .mq-main').first().innerText(); }, { timeout: 60_000 }).toContain(`payments-webhooks ${ver} to test`);
-    const more = view(page).locator('#todo-rail').getByRole('button', { name: /^Show \d+ more$/ });
-    if (await more.count()) await more.click(); // the replaced one comes last
+    const more = view(page).locator('#todo-rail').getByRole('button', { name: /^Show all \d+$/ }).first();
+    // the replaced one is listed after the three Decide shows, under Show all (it counts nothing, so the fold is always drawn)
+    await more.click();
     await expect(view(page).locator('#todo-rail .mq-i').filter({ hasText: 'payments-webhooks 1.8.0' }).locator('[data-newer]')).toHaveText(`Replaced by ${ver}, which ships its changes too: no separate approval needed`);
     await view(page).locator('#todo-rail .mq-main').first().click();
     await expect(view(page).locator('h1')).toHaveText(`payments-webhooks ${ver} to test`, { timeout: 20_000 });
