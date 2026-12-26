@@ -22,3 +22,14 @@ it('the builder header never scrolls a phone sideways: its picker shrinks to the
 it('no rule breaks a word at any letter', () => {
   expect(all.match(/word-break:\s*break-all/g) ?? [], 'break-all splits words mid-letter; overflow-wrap breaks only what cannot fit').toHaveLength(0);
 });
+// maintainer finding 2026-12-26 (the hole under Home's map; the browser check is e2e-functional dead-column): a column
+// beside a taller one travels with the page instead of ending in a dead area
+it('the shorter of two columns side by side travels beside the taller, never a hole under it', () => {
+  const v = css('views.css'), k = css('kit.css');
+  expect(v).toMatch(/@media \(min-width: 1181px\) \{ \.mapwrap\.has-q > \.fv-main \{ align-self: stretch; \}[^\n]*\.mapwrap\.has-q > \.fv-main > \.graph, \.todo-wrap:not\(\.todo-wide\) > \* \{ position: sticky;/);
+  expect(v).toMatch(/\.todo-wrap\.todo-wide > \* \{ position: sticky;/);
+  expect(v).toMatch(/#map-list \.ml-g > \.ml-links \{ position: sticky;/);
+  expect(k).toMatch(/\.fbody\.has-aside > \.faside \{ position: sticky;/);
+  expect(v).toMatch(/\.svc-uses > :last-child \{ position: sticky;/);
+  expect(v).not.toMatch(/\.cb-side \{[^}]*align-self: start/);
+});

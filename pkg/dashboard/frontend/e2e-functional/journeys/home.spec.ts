@@ -162,6 +162,22 @@ test.describe('UC-HOME layout', () => {
       } else expect(rl.y + rl.height <= m.y + 1, `the rail stacks above the drawing at ${at}`).toBe(true);
     }
   });
+  // maintainer finding 2026-12-26: the To do rail ran far below the map and left a hole under it. Side by side, the map's
+  // column runs the rail's height and the map travels in it: scrolled to the rail's foot, the map is still beside it, whole
+  for (const vp of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+    test(`[UC-HOME] edge: the map stays beside the To do rail down to its last row, no hole under it (${vp.width})`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      await open(page, '#/');
+      await expect(page.locator('#me-queue')).toBeVisible();
+      await expect(page.locator('#mapwrap .graph')).toBeVisible();
+      // the rail grows as its reads land (the demo's queue runs past the map): the map's column follows it to its foot
+      await expect(page.locator('#me-queue .mq-i').first()).toBeVisible();
+      await expect.poll(async () => { const [rl, , , , m] = await railBoxes(page); return Math.round(Math.abs(rl.y + rl.height - (m.y + m.height))); }, { message: "the map's column ends with the rail" }).toBeLessThan(2);
+      await page.evaluate(() => { const r = document.querySelector('#mapwrap > .fv-rail')!.getBoundingClientRect(); scrollBy(0, r.bottom - innerHeight + 8); });
+      const g = await page.locator('#mapwrap .graph').evaluate((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+      expect(g.top >= 0 && g.bottom <= vp.height, `the map is whole on screen beside the rail's foot (${JSON.stringify(g)} in ${vp.height})`).toBe(true);
+    });
+  }
   for (const [name, wrap] of [['answers late', 'late'], ['fails once', 'fail']] as const) {
     test(`[UC-HOME] edge: the queue stays in the rail beside the map, under the key figures, when /api/me ${name}`, async ({ page }) => {
       await page.addInitScript((mode) => {

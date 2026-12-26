@@ -1,4 +1,4 @@
-# The detector jobs run.sh runs (93), one row per job: the code-btn precheck, the jobs of its list, the taint
+# The detector jobs run.sh runs (95), one row per job: the code-btn precheck, the jobs of its list, the taint
 # and CSP jobs of the data layer and the fleet view bench.
 #   class      generic     page-agnostic detectors over the route list
 #              data-bound  assert on named entities or figures of the demo (names.mjs)
@@ -458,6 +458,24 @@ jobs:
       each control focused in turn: its outline box (outline-width plus outline-offset) never runs over a neighbouring
       block; a control touching it (a joined control) is exempt (vqa-detect.js focus-ring-overlap, CAT=focus-ring-overlap),
       every fold open, at 1280, 1440 and 390. Part 2 of 2 (SHARD=1/2). Expected red until the preview-1 fix batch (known-defects.yaml jobs:)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: dead-column-0
+    file: layout-cats.mjs
+    class: generic
+    checks: >-
+      in a row of columns side by side, no column ends more than max(30% of the viewport height, 240px) above the one
+      beside it, leaving a dead area; a sticky column (or a sticky part running the row's height) travels beside its
+      sibling and leaves none; a drawing's own columns are left out (vqa-detect.js dead-column, CAT=dead-column), the
+      page as it opens, at 1280, 1440 and 1920 (maintainer finding 2026-12-26: the hole under Home's map). Part 1 of 2 (SHARD=0/2)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: dead-column-1
+    file: layout-cats.mjs
+    class: generic
+    checks: >-
+      in a row of columns side by side, no column ends more than max(30% of the viewport height, 240px) above the one
+      beside it, leaving a dead area; a sticky column (or a sticky part running the row's height) travels beside its
+      sibling and leaves none; a drawing's own columns are left out (vqa-detect.js dead-column, CAT=dead-column), the
+      page as it opens, at 1280, 1440 and 1920 (maintainer finding 2026-12-26: the hole under Home's map). Part 2 of 2 (SHARD=1/2)
     routes: route-map.yaml and extra-routes.yaml (every route)
   - job: label-occlusion
     file: label-occlusion.mjs

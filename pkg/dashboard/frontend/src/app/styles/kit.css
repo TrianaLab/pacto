@@ -202,6 +202,7 @@ ul.rows.card { padding: 2px var(--sp-4); }
 .fa { color: var(--c-text-2); font-size: var(--text-sm); } .fa b { color: var(--c-text); }
 .fbody.has-aside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 23rem); gap: var(--sp-4); align-items: start; }
 @media (max-width: 1000px) { .fbody.has-aside { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 1001px) { .fbody.has-aside > .faside { position: sticky; inset-block-start: calc(var(--navbar-h) + var(--story-bar, 0px) + var(--sp-3)); } } /* the aside travels beside its drawing, never a hole under it */
 .faside { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--text-sm); color: var(--c-text-2); }
 .ffoot { margin: var(--sp-3) 0 0; font-size: var(--text-xs); color: var(--c-text-3); }
 .tv { border: 1px dashed var(--c-border-strong); border-radius: var(--radius-sm); padding: 0 var(--sp-3); background: var(--c-surface); }

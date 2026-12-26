@@ -553,6 +553,22 @@ window.__vqaLayoutCats = function (add, vis, srOnly, desc, only) {
           const xs = w.items.map((it) => it.getBoundingClientRect()).sort((a, b) => a.left - b.left); const gs = xs.slice(1).map((r, i) => Math.round(r.left - xs[i].right)); const mgp = mode(gs);
           if (mgp !== null && gs.length >= 2) gs.forEach((v, i) => { const it = w.items.find((e) => e.getBoundingClientRect().left === xs[i + 1].left); if (it && !bad.has(it) && Math.abs(v - mgp) > 1) { bad.add(it); add('list-rhythm', it, `odd sibling in ${desc(p).split(' "')[0]}: ${v}px from the item before it where its row keeps ${mgp}px`); } }); } } }
   }
+  // dead-column (maintainer finding 2026-12-26, Home's hole under the map): in a row of columns side by side (a grid or
+  // flex row whose children start level, each at least 200px wide), a column whose ink ends more than max(30% of the
+  // viewport height, 240px) above its tallest sibling's leaves a dead area beside it. A sticky column travels with the page
+  // beside its sibling, and so does a sticky part of a column whose box runs to the sibling's foot (the drawing of Home in
+  // its column), so they leave none; an area another child of the row fills is no dead area either. A drawing's own columns (inside a
+  // figure, but for the figure's body beside its aside) are its layout, not the page's; a taller sibling that is sticky and no
+  // taller than the screen is a panel the screen tall, not content running on; and layout-cats.mjs reads the page as it opens: a fold the reader opens is theirs.
+  if (on('dead-column')) { const vh = innerHeight; const min = Math.max(0.3 * vh, 240);
+    for (const p of LISTS) { if (!vis(p) || srOnly(p) || !p.closest('#main') || (p.closest('figure, [role=img]') && !p.matches('.fbody')) || /^(ul|ol|menu|dl)$/.test(p.localName)) continue; const s = cs(p); if (!/flex|grid/.test(s.display) || (/flex/.test(s.display) && /column/.test(s.flexDirection))) continue;
+      const K = flowKids(p).filter((k) => k.getBoundingClientRect().width >= 200); if (K.length < 2) continue;
+      const R = K.map((k) => ({ k, b: k.getBoundingClientRect(), i: ink(k) })).filter((x) => x.i);
+      for (const a of R) { const peers = R.filter((x) => x !== a && Math.abs(x.b.top - a.b.top) <= 16 && (x.b.left >= a.b.right - 1 || x.b.right <= a.b.left + 1)); if (!peers.length) continue;
+        const t = peers.reduce((m, x) => (x.i.bottom > m.i.bottom ? x : m)); const gap = t.i.bottom - a.i.bottom; if (gap <= min || (cs(t.k).position === 'sticky' && t.b.height <= vh) || [a.k, ...a.k.querySelectorAll('*')].some((e) => cs(e).position === 'sticky' && vis(e) && e.parentElement.getBoundingClientRect().bottom >= t.i.bottom - 1)) continue; /* a sticky part whose box runs to the sibling's foot travels the area */
+        const area = { left: a.b.left, right: a.b.right, top: a.i.bottom + 1, bottom: t.i.bottom - 1 };
+        if (R.some((x) => x !== a && x.b.left < area.right - 1 && x.b.right > area.left + 1 && x.b.top < area.bottom && x.b.bottom > area.top)) continue;
+        add('dead-column', a.k, `ends ${Math.round(gap)}px above ${desc(t.k).split(' "')[0]} beside it, leaving that much empty (more than ${Math.round(min)}px)`); } } }
   // focus-ring-overlap: focus each control in turn (no scroll); its outline box (outline-width + outline-offset around
   // its border box) never intersects a neighbouring block (the siblings of the control and of its three nearest
   // ancestors, by what they paint); a control touching it (a joined control) is exempt. Focus goes
