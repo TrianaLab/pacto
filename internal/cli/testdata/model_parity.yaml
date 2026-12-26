@@ -333,7 +333,7 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/build/new?goal=offer&step=1", file: views/arrives/CfView.svelte, marker: "<ChangeFlow {flow} kind={kind}"}
+      dashboard: {route: "#/build/new?goal=offer&step=1", file: views/arrives/CfView.svelte, marker: "<ChangeFlow {flow} owner={PLATFORM} kind={kind}"}
       journey: "e2e-functional/journeys/invariants.spec.ts: an offering walked to Publish ends published by digest"
     read:
       api: fleet-entity-detail
@@ -546,7 +546,7 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: '<ChangeFlow flow={setFlow} kind="settings"'}
+      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: '<ChangeFlow flow={setFlow} owner={PLATFORM} kind="settings"'}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-SETTINGS] happy: settings show the installation and edit a value"
     read:
       api: block-get
@@ -558,7 +558,7 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: '<ChangeFlow flow={setFlow} kind="settings"'}
+      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: '<ChangeFlow flow={setFlow} owner={PLATFORM} kind="settings"'}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-SETTINGS] happy: settings show the installation and edit a value"
     delete:
       api: block-plan
@@ -731,7 +731,7 @@ crud:
       mcp: pacto_block_plan
       cli: block plan
       # Import a catalog plans the catalog block (name, ref, identity, issuer); the plan reads the catalog and its signature
-      dashboard: {route: "#/build/offer?import=catalog", file: views/arrives/ImportCatalog.svelte, marker: "<ChangeFlow {flow} kind=\"catalog\""}
+      dashboard: {route: "#/build/offer?import=catalog", file: views/arrives/ImportCatalog.svelte, marker: "<ChangeFlow {flow} owner={PLATFORM} kind=\"catalog\""}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-SHARE-CATALOG] happy: Import a catalog plans its document and publishes it by its intent digest"
     read:
       api: block-list
@@ -908,7 +908,7 @@ crud:
       cli: block plan
       # Add an exception plans the acceptance record (acceptVulnerability {id, until, reason}) and publishes it by its
       # intent digest: signed by a person who owns the service, else a draft that person accepts
-      dashboard: {route: "#/vulnerabilities/<id>?do=exception", file: views/arrives/ExceptionForm.svelte, marker: "<ChangeFlow {flow} kind=\"service\""}
+      dashboard: {route: "#/vulnerabilities/<id>?do=exception", file: views/arrives/ExceptionForm.svelte, marker: "<ChangeFlow {flow} {owner} kind=\"service\""}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-SECURITY-LENS] happy: Add an exception plans the record until a day and publishes it by its intent digest"
     read:
       api: fleet-affected

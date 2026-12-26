@@ -27,33 +27,8 @@ func TestEveryWriteDecidesByOneRule(t *testing.T) {
 		for _, signer := range []Signer{SignerPerson, SignerKey, SignerNone, SignerRelease} {
 			for surface, agent := range surfaces {
 				for _, behalf := range []string{"", refusal.AskPerson, "dana"} {
-					pl := &fakePlanner{files: maps.Clone(observed)}
-					pl.files["producer.yaml"] = []byte("kind: Producer\nname: provider-aws\nversion: 1.14.0\nspec:\n  type: provider\n  package: " + installPackage + "\n  install:\n    - member: hub\n")
-					s := signer
-					k := NewKernel(Options{Planners: map[Kind]Planner{spec.Kind: pl}, Signer: func(context.Context, Kind) Signer { return s }})
-					p, err := k.PlanChange(t.Context(), Change{Kind: spec.Kind, Name: "x"})
-					if err != nil {
-						continue // a kind that plans nothing here has nothing to write
-					}
-					_, err = k.Publish(t.Context(), p, Approval{Agent: agent, OnBehalfOf: behalf})
-					d := Decide(signer, Approval{Agent: agent}, p.NeedsPerson)
-					var held *HeldForPerson
-					switch {
-					case errors.As(err, &held):
-						if !d.Held || len(pl.approvals) != 0 {
-							t.Errorf("%s %s %s: held, decision %+v", spec.Kind, signer, surface, d)
-						}
-					case agent && !refusal.PersonNamed(behalf), d.Approval.Agent && behalf != "" && !refusal.PersonNamed(behalf):
-						if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "on_behalf_of" || len(pl.approvals) != 0 {
-							t.Errorf("%s %s %s %q: an agent's draft for nobody: %v", spec.Kind, signer, surface, behalf, err)
-						}
-					case err != nil:
-						t.Errorf("%s %s %s %q: %v", spec.Kind, signer, surface, behalf, err)
-					default:
+					if writeDecidesByTheRule(t, spec.Kind, signer, surface, agent, behalf) {
 						written++
-						if len(pl.approvals) != 1 || pl.approvals[0].Agent != d.Approval.Agent || (signer == SignerKey || signer == SignerNone) && !pl.approvals[0].Agent {
-							t.Errorf("%s %s %s: the planner wrote %+v, want agent %v", spec.Kind, signer, surface, pl.approvals, d.Approval.Agent)
-						}
 					}
 				}
 			}
@@ -62,4 +37,55 @@ func TestEveryWriteDecidesByOneRule(t *testing.T) {
 	if written == 0 {
 		t.Fatal("no write reached a planner")
 	}
+}
+
+// writeDecidesByTheRule plans and publishes one kind as one signer from one surface on behalf of behalf, checks the gate's
+// decision, and reports whether the write reached the planner.
+func writeDecidesByTheRule(t *testing.T, kind Kind, signer Signer, surface string, agent bool, behalf string) bool {
+	t.Helper()
+	pl := &fakePlanner{files: maps.Clone(observed)}
+	pl.files["producer.yaml"] = []byte("kind: Producer\nname: provider-aws\nversion: 1.14.0\nspec:\n  type: provider\n  package: " + installPackage + "\n  install:\n    - member: hub\n")
+	k := NewKernel(Options{Planners: map[Kind]Planner{kind: pl}, Signer: func(context.Context, Kind) Signer { return signer }})
+	p, err := k.PlanChange(t.Context(), Change{Kind: kind, Name: "x"})
+	if err != nil {
+		return false // a kind that plans nothing here has nothing to write
+	}
+	_, err = k.Publish(t.Context(), p, Approval{Agent: agent, OnBehalfOf: behalf})
+	return checkWriteDecision(t, pl, Decide(signer, Approval{Agent: agent}, p.NeedsPerson), err, kind, signer, surface, agent, behalf)
+}
+
+// checkWriteDecision checks what one publish did against the gate's decision d, and reports whether it reached the
+// planner.
+func checkWriteDecision(t *testing.T, pl *fakePlanner, d Decision, err error, kind Kind, signer Signer, surface string, agent bool, behalf string) bool {
+	t.Helper()
+	var held *HeldForPerson
+	switch {
+	case errors.As(err, &held):
+		if !d.Held || len(pl.approvals) != 0 {
+			t.Errorf("%s %s %s: held, decision %+v", kind, signer, surface, d)
+		}
+	case agent && !refusal.PersonNamed(behalf), d.Approval.Agent && behalf != "" && !refusal.PersonNamed(behalf):
+		if !refusedOnBehalfOf(err, pl) {
+			t.Errorf("%s %s %s %q: an agent's draft for nobody: %v", kind, signer, surface, behalf, err)
+		}
+	case err != nil:
+		t.Errorf("%s %s %s %q: %v", kind, signer, surface, behalf, err)
+	default:
+		if !wroteAsDecided(pl, d, signer) {
+			t.Errorf("%s %s %s: the planner wrote %+v, want agent %v", kind, signer, surface, pl.approvals, d.Approval.Agent)
+		}
+		return true
+	}
+	return false
+}
+
+// refusedOnBehalfOf reports whether err refuses ArgumentInvalid at on_behalf_of with nothing written.
+func refusedOnBehalfOf(err error, pl *fakePlanner) bool {
+	r, ok := refusal.As(err)
+	return ok && r.Code == refusal.ArgumentInvalid && r.Path == "on_behalf_of" && len(pl.approvals) == 0
+}
+
+// wroteAsDecided reports whether the planner wrote once, as the decision d says, and a key or no signer only a draft.
+func wroteAsDecided(pl *fakePlanner, d Decision, signer Signer) bool {
+	return len(pl.approvals) == 1 && pl.approvals[0].Agent == d.Approval.Agent && (signer != SignerKey && signer != SignerNone || pl.approvals[0].Agent)
 }

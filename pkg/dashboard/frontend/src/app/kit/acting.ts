@@ -9,6 +9,7 @@ import { holding, cancelHold, HOLD_CANCELLED } from '../../lib/transport.ts';
 import { PLATFORM, draftAuthors, type Access } from '../../lib/session.svelte.ts';
 import { fact, factNow, onLand } from '../data/fact.svelte.ts';
 import { OP_VERB, actOf } from '../data/flows/ops.ts';
+import { actorWord } from '../../lib/format.ts';
 
 // said: what the action became when that differs from the plan's done (a publish that waits for a second signature)
 export type Done = { receipt?: string; undo?: () => Promise<unknown>; said?: string };
@@ -193,7 +194,8 @@ export function mayOf(a: Served, want: Exclude<Want, 'local'>): May {
     case 'noowner': return { ...m, why: NO_OWNER_WHY };
     // R13-01: an object Pacto read nobody owns: a person on a team claims it first; never "unknown who may act"
     case 'unowned': return { ...m, why: UNOWNED_WHY(what) };
-    case 'author': return { ...m, ask: '', who: '', why: a.who ? `Only ${a.who}, who proposed it, can withdraw ${what}.` : `Only the person who proposed it can withdraw ${what}.` };
+    // who proposed it in words (an agent's service account reads as the agent, never system:serviceaccount:...)
+    case 'author': return { ...m, ask: '', who: '', why: a.who ? `Only ${actorWord(a.who)}, who proposed it, can withdraw ${what}.` : `Only the person who proposed it can withdraw ${what}.` };
     case 'view': return { ...m, why: a.who ? `You have view-only access: team ${a.who} can ${want.verb} ${what}.` : `You have view-only access: a person on the owning team can ${want.verb} ${what}.` };
   }
   const agent = a.why === 'agent';

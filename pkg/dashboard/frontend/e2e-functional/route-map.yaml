@@ -274,10 +274,9 @@ routes:
       - id: audit-log
         heading: h2:Audit log about legacy-billing
         aboveFold: false
-    # the drafts waiting here were asked by an agent: only who proposed a draft withdraws it (R12-10), so Alice reads the
-    # owner line, never a Withdraw draft
     actions:
       - Ask an agent
+      - Withdraw draft
       - '{ } Code'
       - Accept
       - Describe it in a contract

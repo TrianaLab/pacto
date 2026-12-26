@@ -345,6 +345,33 @@ func integritySources(t *testing.T, get func(string, any)) {
 // and the served registry.held (what declare and the Add list read) names
 // the listed revision of each, a shared gateway included.
 func integrityRegistry(t *testing.T, get func(string, any), q *fleet.Query) {
+	listed := registryListedServices(get)
+	snap := q.Snapshot()
+	published := publishedServices(snap)
+	for n := range published {
+		if listed[n] == "" {
+			t.Errorf("the fleet holds a published revision of %s, the registry index lists none", n)
+		}
+	}
+	for n := range listed {
+		if !published[n] {
+			t.Errorf("the registry index lists %s, the fleet holds no published revision of it", n)
+		}
+	}
+	for _, n := range slices.Sorted(maps.Keys(registryAskedServices(snap))) {
+		var want []string
+		if ref := listed[n]; ref != "" {
+			want = []string{ref}
+		}
+		if h := served(t, get, "registry.held", url.Values{"object": {n}}); !h.Known || !slices.Equal(h.Rows, want) {
+			t.Errorf("registry.held of %s is %v (known %v), the registry index lists %v", n, h.Rows, h.Known, want)
+		}
+	}
+}
+
+// registryListedServices reads every page of the registry index (GET /api/block/list kind service) into service name ->
+// listed ref, the first listing of a name winning.
+func registryListedServices(get func(string, any)) map[string]string {
 	listed := map[string]string{}
 	for cur := ""; ; {
 		var page struct {
@@ -361,13 +388,16 @@ func integrityRegistry(t *testing.T, get func(string, any), q *fleet.Query) {
 			}
 		}
 		if cur = page.Next; cur == "" {
-			break
+			return listed
 		}
 	}
-	snap := q.Snapshot()
+}
+
+// publishedServices names the services the fleet holds a published revision of: read from the registry (a resolved
+// reference), never a preview's, of a contract that publishes as a service block (no offering, golden path, interface or
+// adapter).
+func publishedServices(snap *fleet.FleetSnapshot) map[string]bool {
 	published := map[string]bool{}
-	// a published revision: read from the registry (a resolved reference), never a preview's, of a contract that
-	// publishes as a service block (no offering, golden path, interface or adapter)
 	for _, r := range snap.Revisions {
 		if _, pv := block.PreviewOf(r.Version); r.Contract == nil || r.ResolvedRef == "" || pv {
 			continue
@@ -376,18 +406,12 @@ func integrityRegistry(t *testing.T, get func(string, any), q *fleet.Query) {
 			published[r.Contract.Service.Name] = true
 		}
 	}
-	for n := range published {
-		if listed[n] == "" {
-			t.Errorf("the fleet holds a published revision of %s, the registry index lists none", n)
-		}
-	}
-	for n := range listed {
-		if !published[n] {
-			t.Errorf("the registry index lists %s, the fleet holds no published revision of it", n)
-		}
-	}
-	// what the three surfaces ask registry.held about: every service a declared dependency calls (declare) and every
-	// shared gateway, a service that serves the gateway offering (the Add list and the route panel)
+	return published
+}
+
+// registryAskedServices names what the three surfaces ask registry.held about: every service a declared dependency calls
+// (declare) and every shared gateway, a service that serves the gateway offering (the Add list and the route panel).
+func registryAskedServices(snap *fleet.FleetSnapshot) map[string]bool {
 	asked := map[string]bool{}
 	for _, r := range snap.Relationships {
 		if s := snap.Services[r.ToService]; s != nil && r.Provenance == fleet.ProvenanceDeclared && r.Type == fleet.RelationshipDependency {
@@ -399,15 +423,7 @@ func integrityRegistry(t *testing.T, get func(string, any), q *fleet.Query) {
 			asked[s.Name] = true
 		}
 	}
-	for _, n := range slices.Sorted(maps.Keys(asked)) {
-		var want []string
-		if ref := listed[n]; ref != "" {
-			want = []string{ref}
-		}
-		if h := served(t, get, "registry.held", url.Values{"object": {n}}); !h.Known || !slices.Equal(h.Rows, want) {
-			t.Errorf("registry.held of %s is %v (known %v), the registry index lists %v", n, h.Rows, h.Known, want)
-		}
-	}
+	return asked
 }
 
 // newestRevision is the newest revision of s by version order, nil for none.

@@ -90,10 +90,10 @@ async function invariantsHold(page: Page) {
     return { drawn, total: num(k.getAttribute('data-legend-total')), exported: num(document.querySelector('#app .aud-xb b')?.textContent) };
   });
   await expect.poll(async () => !Number.isNaN((await read()).total), { message: 'the legend states its total', timeout: T }).toBe(true);
-  const r = await read();
-  expect(r.drawn, 'the legend adds up to its total').toBe(r.total);
+  const got = await read();
+  expect(got.drawn, 'the legend adds up to its total').toBe(got.total);
   // the Audit log counts the view's events once, on its Export ("N rows"); its heading carries no figure since the facts round
-  expect(r.drawn, 'and to what the Audit log counts').toBe(r.exported);
+  expect(got.drawn, 'and to what the Audit log counts').toBe(got.exported);
 }
 
 test.describe('the demo story', () => {

@@ -148,6 +148,31 @@ func (k *Kernel) editedRefs(ctx context.Context, p Plan) []refusal.Refusal {
 	if c.Edit == nil || c.Kind == KindService {
 		return nil
 	}
+	refs, iface := editedRequires(p)
+	if len(refs) == 0 {
+		return nil
+	}
+	_, out := k.Resolve(ctx, refs)
+	if iface == "" || len(out) == 0 {
+		return out
+	}
+	pinned := k.implementedNow(ctx, c)
+	for i := range out {
+		if out[i].Path == iface && pinned != "" {
+			call := CallOf(c, map[string]any{"implements": pinned})
+			out[i].Message += "; the newest revision of the interface " + c.Name + " implements is " + pinned
+			out[i].Path = "edit.implements"
+			_ = out[i].Corrects(call.CLI, call.MCP) // sets it in place
+		}
+	}
+	return out
+}
+
+// editedRequires is every reference the draft of p requires that p's edit
+// sets, an offering's unpinned adapter aside (its binding check refuses it),
+// and the interface among them ("" for none).
+func editedRequires(p Plan) ([]Ref, string) {
+	c := p.Change
 	set := map[string]bool{}
 	for _, v := range c.Edit.Set {
 		for _, s := range stringLeaves(v) {
@@ -168,23 +193,7 @@ func (k *Kernel) editedRefs(ctx context.Context, p Plan) []refusal.Refusal {
 			iface = ParseRef(q.Ref).String()
 		}
 	}
-	if len(refs) == 0 {
-		return nil
-	}
-	_, out := k.Resolve(ctx, refs)
-	if iface == "" || len(out) == 0 {
-		return out
-	}
-	pinned := k.implementedNow(ctx, c)
-	for i := range out {
-		if out[i].Path == iface && pinned != "" {
-			call := CallOf(c, map[string]any{"implements": pinned})
-			out[i].Message += "; the newest revision of the interface " + c.Name + " implements is " + pinned
-			out[i].Path = "edit.implements"
-			_ = out[i].Corrects(call.CLI, call.MCP) // sets it in place
-		}
-	}
-	return out
+	return refs, iface
 }
 
 // implementedNow is the newest published revision, pinned
