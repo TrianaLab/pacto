@@ -2,6 +2,7 @@ package facts
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -34,5 +35,9 @@ func TestTodoReviewLadder(t *testing.T) {
 	digest = ""
 	if rows, _, _ := todoReview(in, Scope{}); slices.ContainsFunc(rows, func(r string) bool { return r == "ladder:" }) {
 		t.Errorf("no proposal to confirm still lists a ladder row: %v", rows)
+	}
+	in.Live.Ladder = func() (string, error) { return "", errors.New("unreadable") }
+	if _, known, err := todoReview(in, Scope{}); known || err == nil {
+		t.Errorf("an unreadable ladder reads as known: %v %v", known, err)
 	}
 }
