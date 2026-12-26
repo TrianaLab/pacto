@@ -835,6 +835,12 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 	if err != nil && len(p.Declarations) == 0 && p.IntentDigest == "" && len(p.NeedsPerson) == 0 && seen.AcceptPlan == nil {
 		return err // a plan refused before it drafted anything prints nothing before its refusal: no half header (unified audit R12-34)
 	}
+	if p = app.ShownPlan(p); len(p.Refusals) > 0 {
+		// the one output gate (unified audit R13-33, RC80): a refused plan
+		// prints what it drafted and its refusal, nothing to publish or reach
+		printEnginePlan(w, p, &app.BlockSeen{})
+		return err
+	}
 	printEnginePlan(w, p, seen)
 	printRender(w, p.Render)
 	if err == nil && p.IntentDigest != "" && (seen.DeclarePlan == nil || seen.DeclarePlan.Unchanged == "") {

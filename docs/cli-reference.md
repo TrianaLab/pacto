@@ -249,7 +249,7 @@ Building is choosing how deep to go: level 1, the service: the offerings it uses
   Define an interface (level 3, interface):
     pacto block plan interface/&lt;name&gt; --start scratch --set interface.category=&lt;category&gt; --set interface.family=&lt;family&gt; --set 'interface.outputs={"keys":["&lt;key&gt;"]}' --set 'interface.conditions=["Ready"]' --set 'interface.creates=[{"group":"<api group>"}]' --registry &lt;registry&gt;
 
-  Add a field teams fill to an interface, with its default (level 3, interface):
+  Add a field teams fill to an interface, or change its default (level 3, interface):
     pacto block plan interface/&lt;name&gt; --set 'core.properties.&lt;field&gt;={"type":"integer","default":&lt;value&gt;,"x-pacto-tier":"tunable"}' --registry &lt;registry&gt;
 
   Switch an offering's adapter in an environment (level 4, adapter):
