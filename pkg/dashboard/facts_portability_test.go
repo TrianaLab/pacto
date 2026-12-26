@@ -42,4 +42,7 @@ func TestFactPortability(t *testing.T) {
 	if _, _, err := (&Server{}).factPortability(t.Context(), q)("no change"); err == nil {
 		t.Fatal("an object that names no change is counted")
 	}
+	if _, _, err := (&Server{}).factPortability(t.Context(), q)("no-such-service|no-such-from|no-such-to"); err == nil {
+		t.Fatal("a change the impact answer refuses is counted")
+	}
 }

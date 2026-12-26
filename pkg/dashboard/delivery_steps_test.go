@@ -163,8 +163,14 @@ func TestJudgeGates(t *testing.T) {
 	expect(t, resultsOf(none) == "person:notrun verify:notrun" && none[0].Reason == "Nothing has moved into prod yet", "%+v", none)
 	plan := judgeGates(gates, gateJudgement{env: "prod", judged: true, verdicts: []delivery.Verdict{v(delivery.GateContract, delivery.Fail)}})
 	expect(t, plan[0].Result == StepFail && plan[1].Reason == "Not run yet for this change", "%+v", plan)
-	// r17 B1: a gate the step runs on other Stages that this Stage does not run is not observable here, whatever the
-	// change: an Unknown-family result, never a pass and never a failure, before and after a person approves
+}
+
+// TestJudgeGatesNotRunHere is r17 B1: a gate the step runs on other Stages that this Stage does not run is not observable
+// here, whatever the change: an Unknown-family result, never a pass and never a failure, before and after a person approves.
+func TestJudgeGatesNotRunHere(t *testing.T) {
+	v := func(g string, r delivery.Result) delivery.Verdict {
+		return delivery.Verdict{Gate: g, Result: r, Message: g + " said", Cause: "cause"}
+	}
 	on := func(t string, keys ...string) SegmentGate {
 		g := gate(t)
 		g.on = map[string]bool{}
