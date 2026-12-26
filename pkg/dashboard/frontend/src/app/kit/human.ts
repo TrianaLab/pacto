@@ -3,7 +3,7 @@
 // matches the whole value and leaves a value that is already words as it is.
 import { actorWord } from '../../lib/format.ts';
 import { localClock, durText } from './kit.ts';
-import { GATE_WORDS, DRAWN_AS, GATE_ID } from './vocab.ts';
+import { GATE_WORDS, DRAWN_AS, GATE_ID, WHO_APPROVES } from './vocab.ts';
 
 const OPS: Record<string, string> = { restart: 'Restart', pause: 'Freeze', freeze: 'Freeze', resume: 'Unfreeze', unfreeze: 'Unfreeze', 'scale-override': 'Scale', 'rotate-secret': 'Secret rotation', promote: 'Promotion', rollback: 'Roll back', backup: 'Backup', restore: 'Restore' };
 // the acronyms a code spells (W39: never "Aws rds"); each reads in capitals wherever a code turns into words
@@ -97,7 +97,7 @@ export const endpointWords = (s: string) => s.replace(ENDPOINT, endpointWord);
 // and digest inside it reads in words, and a UTC time of day reads on the reader's clock, so a cause never shows INTERFACE_PROTOCOL_MISMATCH or oidc: (the cause renderer)
 // R5-22: a Stage's who-approves level reads in the lexicon's words (Who approves), never its enum ('autonomous to
 // auto-nonbreaking'); the same words the Stage's Who approves choices say
-export const LEVEL_WORDS: Record<string, string> = { observe: 'Pacto only observes', advise: 'a person approves every change', 'auto-nonbreaking': 'safe changes go on their own', autonomous: 'everything goes on its own' };
+export const LEVEL_WORDS: Record<string, string> = Object.fromEntries(Object.entries(WHO_APPROVES).map(([k, v]) => [k, v.name]));
 const LEVEL_RE = /\bfrom (observe|advise|auto-nonbreaking|autonomous) to (observe|advise|auto-nonbreaking|autonomous)\b/g;
 // R8-26 (RC22): a refusal code a server's sentence starts with ('NotPermitted: break-glass is off') is the code, never the
 // words: the sentence keeps what follows it; a team reference (team:payments) reads as the team, a pod-spec as words
