@@ -1,3 +1,16 @@
+<script module lang="ts">
+  // requiredShift (R13-20, RC39): how far a dialog scrolls so its first required control stands inside it, above its sticky
+  // foot (a .dlg-foot or a last .actions row), with 12 px to spare; 0 when it already does or there is none
+  export const FOOT = ':scope > .dlg-foot, :scope > .actions:last-child:not(.dlg-end)';
+  export function requiredShift(el: HTMLElement): number {
+    const req = el.querySelector<HTMLElement>('[required], [aria-required="true"]');
+    if (!req) return 0;
+    const box = el.getBoundingClientRect(), r = req.getBoundingClientRect(), foot = el.querySelector<HTMLElement>(FOOT);
+    const bottom = box.bottom - (foot && !foot.contains(req) ? foot.getBoundingClientRect().height : 0);
+    return r.bottom > bottom ? Math.min(r.bottom - bottom + 12, Math.max(0, r.top - box.top - 12)) : 0;
+  }
+</script>
+
 <script lang="ts">
   // openDialog: a backdrop and one modal dialog in #dlg-root. Cold test 14 C4, one rule for every dialog: it opens at its
   // top (scrollTop 0) with its title focused, so the title and what will happen are never above the fold; with no title,
@@ -25,6 +38,9 @@
   $effect(() => {
     (el.querySelector<HTMLElement>('h2') ?? el.querySelector<HTMLElement>('[autofocus]') ?? el).focus({ preventScroll: true });
     el.scrollTop = 0;
+    // R13-20 (RC39): the first required control opens in view, above the sticky foot (the Approve tick box sat under it):
+    // the dialog scrolls only as far as that control needs, so the title stays as high as it can
+    requestAnimationFrame(() => { if (el.isConnected) el.scrollTop += requiredShift(el); });
   });
   // cold test 16 C2: more below the fold casts a shadow over the dialog's foot (styles.css), so a body that scrolls says so
   const below = () => el.toggleAttribute('data-more-below', el.scrollTop + el.clientHeight < el.scrollHeight - 2);

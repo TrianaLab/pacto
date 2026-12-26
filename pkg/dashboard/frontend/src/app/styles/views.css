@@ -652,6 +652,9 @@ legend:not(.visually-hidden) { float: left; inline-size: 100%; padding: 0; margi
 /* ───────── Zero horizontal scroll (binding rule): nothing scrolls sideways at any width. Rows wrap, code wraps, bars stack. ───────── */
 .tabs { flex-wrap: wrap; row-gap: 0; } .tabs:not(#\#):not(#\#):not(#\#) { overflow: visible; }
 .tabs a { white-space: nowrap; } /* the row of tabs wraps; one tab's words never break apart (W39: Touched by Pacto at 390) */
+/* R13-20 (RC39): a row of tabs never wraps onto a second line; under 480 px it collapses into its picker (kit/Tabs) */
+.tabs-pick { display: none; }
+@media (max-width: 480px) { .tabs:has(+ .tabs-pick) { display: none; } .tabs-pick { display: block; margin-block: var(--sp-2); } .tabs-pick select { inline-size: 100%; } }
 #ctx { } #ctx:not(#\#):not(#\#):not(#\#) { flex-wrap: wrap; white-space: normal; overflow: visible; }
 #ctx > * { min-width: 0; overflow-wrap: anywhere; } #ctx > *:not(#\#):not(#\#):not(#\#) { flex: 0 1 auto; }
 pre, pre.code, pre.code * { word-break: break-word; } pre:not(#\#):not(#\#):not(#\#), pre.code:not(#\#):not(#\#):not(#\#), pre.code *:not(#\#):not(#\#):not(#\#) { white-space: break-spaces; overflow-wrap: anywhere; }

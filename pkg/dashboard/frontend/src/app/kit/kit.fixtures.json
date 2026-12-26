@@ -26,7 +26,7 @@
  },
  "tabs": {
   "call": "tabs([['Overview', '#/a', null, 'o'], ['Changes', '#/b', 3, 'c'], ['Code', '#/c', 0, 'k']], 'c')",
-  "html": "<nav class=\"tabs\" aria-label=\"Sections of this page\"><a href=\"#/a\">Overview</a><a href=\"#/b\" aria-current=\"page\">Changes<span class=\"c\">3</span></a><a href=\"#/c\">Code<span class=\"c\">0</span></a></nav>"
+  "html": "<nav class=\"tabs\" aria-label=\"Sections of this page\"><a href=\"#/a\">Overview</a><a href=\"#/b\" aria-current=\"page\">Changes<span class=\"c\">3</span></a><a href=\"#/c\">Code<span class=\"c\">0</span></a></nav> <label class=\"tabs-pick\"><span class=\"visually-hidden\">Section of this page</span><select><option value=\"#/a\">Overview</option><option selected=\"\" value=\"#/b\">Changes (3)</option><option value=\"#/c\">Code (0)</option></select></label>"
  },
  "cli": {
   "call": "cli('pacto fleet get x')",
