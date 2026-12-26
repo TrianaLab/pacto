@@ -228,6 +228,11 @@ func Compute(in Input, key string, s Scope) (Fact, error) {
 		if err != nil {
 			return answer{err: err}
 		}
+		// RC02: a person-scoped fact lists only the rows the caller may act on (MayOf), and none for a caller nobody
+		// identified, whose answer is unknown
+		if act := personActs[key]; act != nil {
+			rows, known = mayRows(in, s, act, rows, known)
+		}
 		if rows == nil {
 			rows = []string{}
 		}
