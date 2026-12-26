@@ -1,6 +1,7 @@
 <script lang="ts">
   import FactFig from '../../kit/FactFig.svelte';
   import Empty from '../../kit/Empty.svelte';
+  import Missing from '../../kit/Missing.svelte';
   import Act from '../../kit/Act.svelte';
   import { EMPTY, availNone } from '../../data/flows/words.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
@@ -102,7 +103,7 @@
 <p class="purpose" data-bk-def="1">Environments are where services run. A {LEXICON.ladder[0]} is the order a change moves through them. Gates must pass on each step. A Stage is one service in one environment.</p>
 <p class="more bk-plane" data-bk-plane="1">Also on the platform: <Act action={{ owner: PLATFORM, verb: 'request', what: 'a data source' }} href={BUILD_GOALS.source[1]} data-bk-plane-go="source">Connect a data source</Act> · <Act action={{ owner: PLATFORM, verb: 'request', what: 'a cluster' }} href={BUILD_GOALS.cluster[1]} data-bk-plane-go="cluster">Add a cluster</Act> · <Act action={{ owner: PLATFORM, verb: 'request', what: 'agent permissions' }} href={BUILD_GOALS.agent[1]} data-bk-plane-go="agent">Agent permissions</Act></p>
 
-{#if !map || !M}<div class="empty"><b>Pacto could not read the environments</b>The map is unknown, not empty.</div>
+{#if !map || !M}<Missing missing={['the environments']} what="the map" />
 {:else if !M.rungs.length}<Empty title={EMPTY.envs.title} why={EMPTY.envs.why} act={{ label: 'New environment', href: mFHref('new:env') }} />
 {:else}
   {#snippet station(r: Rung, ls: Ladder[])}<button type="button" class="mt-sb" data-mst={r.id}><b>{r.name}</b><span class="more">{ls.map((l) => l.name).join(', ') || 'on no ladder'} · <span data-fact="environment.stages" data-fact-of={r.id}><FactFig f={fact('environment.stages', { object: r.id })} /></span></span></button>{/snippet}

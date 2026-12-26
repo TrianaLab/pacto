@@ -62,3 +62,9 @@ export function installChunkLoad(updated: () => void, dropped: () => void) {
     void chunkAt(e.reason).then(async (at) => { if (at === 'here') return; if (at === 'unreached' || !(await reachable())) dropped(); else if (!chunkFailed()) updated(); });
   });
 }
+
+// R14-11 (RC98): a page that throws while it draws (a keyed list with a repeated key, a missing field) is the page's own
+// fault: the person reads that in words with Try again, never the framework's message ("https://svelte.dev/e/…"), and
+// another page opens as usual (RenderView resets its boundary on every navigation)
+export const RENDER_TEXT = 'This page hit an error of its own while drawing it. Try again, or open another page; your unpublished changes stay in this browser.';
+export const renderFailure = (): Failure => ({ kind: 'failed', text: RENDER_TEXT, act: 'Try again' });

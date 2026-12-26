@@ -57,3 +57,17 @@ itG('every marked term and every gate kind is in the Glossary (R12-22)', () => {
   // one name per gate kind: its chip says the same word as its name
   for (const g of Object.values(GATE_WORDS)) if (/rollout/i.test(g.name)) exG(g.short).toBe('rollout');
 });
+
+// R14-21 (RC42): one record per concept. The Who approves levels are worded by kit/vocab.ts WHO_APPROVES alone: no other
+// source words a level ('only advises' beside 'a person approves every change' named one level two ways).
+import { WHO_APPROVES } from './kit/vocab.ts';
+import { readdirSync as rd14, readFileSync as rf14, statSync as st14 } from 'node:fs';
+import { join as j14 } from 'node:path';
+it('R14-21: every surface words a Who approves level from the one record', () => {
+  const files: string[] = [];
+  const walk = (d: string) => { for (const f of rd14(d)) { const p = j14(d, f); if (st14(p).isDirectory()) walk(p); else if (/\.(ts|svelte)$/.test(p) && !/\.test\.ts$/.test(p)) files.push(p); } };
+  walk(__dirname);
+  const OLD = /only advises|advice only|observe only|on its own for non-breaking changes/;
+  const twice = files.filter((f) => !f.endsWith('kit/vocab.ts')).filter((f) => { const s = rf14(f, 'utf8'); return OLD.test(s) || Object.values(WHO_APPROVES).some((v) => s.includes(`'${v.name}'`) || s.includes(`'${v.does}'`)); });
+  expect(twice.map((f) => f.slice(__dirname.length + 1))).toEqual([]);
+});

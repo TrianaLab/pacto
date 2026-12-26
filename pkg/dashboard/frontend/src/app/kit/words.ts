@@ -56,3 +56,29 @@ export const decLabel = (d: { op?: string; ver?: string; env?: string; svc: stri
 
 // possessive: a name's possessive in English, the one helper every "<scope>'s" reads (W39: never "all teams's")
 export const possessive = (s: string) => (/s$/i.test(s.trim()) ? `${s}'` : `${s}'s`);
+
+// R14-13 (RC60): a figure goes into a sentence only when it is known. sentence`…${v}…` is null when any value is a
+// placeholder (null, '', NaN, 'unknown', '…', '...', '?'), so the caller draws the one state (kit/State) or a sentence
+// without the figure, never "it calls …." or "unknown services".
+export const PLACEHOLDER = /^(?:unknown|…+|\.{2,}|\?|NaN|undefined|null)$/i;
+export const isKnown = (v: unknown): boolean => v != null && v !== '' && !(typeof v === 'number' && !Number.isFinite(v)) && !PLACEHOLDER.test(String(v).trim());
+export function sentence(parts: TemplateStringsArray, ...vals: unknown[]): string | null {
+  return vals.every(isKnown) ? String.raw({ raw: parts.raw }, ...vals) : null;
+}
+// R14-33: the shared sentence helpers every surface uses (lane views and builder word their strings with them)
+//   article   'a' or 'an' by how the word sounds ('an http-route', 'an HTTP route', 'a user')
+//   capFirst  the first letter upper case, the rest as written ('AWS RDS' stays, never 'Aws rds')
+//   modKey    the platform's command key as people read it: ⌘ on Apple devices, Ctrl elsewhere
+export const article = (w: string): string => {
+  const t = w.trim();
+  if (/^(?:eu|uni|use|usa|one|once|ur[aeiou])/i.test(t)) return 'a'; // read as "you" or "won"
+  if (/^(?:hour|honest|honou?r|heir)/i.test(t)) return 'an';
+  // an acronym (RDS, S3, URL) and an http scheme are read letter by letter
+  if (/^[A-Z][A-Z0-9]+(?:[-\s]|$)/.test(t)) return /^[AEFHILMNORSX]/.test(t) ? 'an' : 'a';
+  if (/^http/i.test(t)) return 'an';
+  return /^[aeiou]/i.test(t) ? 'an' : 'a';
+};
+export const withArticle = (w: string): string => `${article(w)} ${w}`;
+export const capFirst = (s: string): string => s.replace(/^\s*\S/, (c) => c.toUpperCase());
+export const isApple = (nav: { platform?: string; userAgent?: string } = globalThis.navigator ?? {}): boolean => /Mac|iPhone|iPad|iPod/.test(nav.platform || nav.userAgent || '');
+export const modKey = (nav?: { platform?: string; userAgent?: string }): string => (isApple(nav) ? '⌘' : 'Ctrl');

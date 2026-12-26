@@ -391,6 +391,25 @@ describe('Frame', () => {
     expect(b.getAttribute('aria-label')).toBe('Your menu: reading who you are');
   });
 
+  it('R14-01 (RC85): says Loading once while it reads who you are, and never refuses a new service it cannot judge yet', async () => {
+    const { frame } = await import('./data/frame.svelte.ts');
+    const g = globalThis as { __pactoTestMay?: unknown }, keep = g.__pactoTestMay;
+    g.__pactoTestMay = () => undefined; // the permission answer could not be read (the engine failed)
+    try {
+      app = mount(Frame, { target: document.body, props: { ...props, user: undefined } });
+      flushSync();
+      expect(document.querySelectorAll('[data-who-loading]').length).toBe(1);
+      expect(document.body.textContent).not.toMatch(/cannot tell who may act|nothing is offered/);
+      const door = document.querySelector('[data-nav-new="service"]')!;
+      expect(door.getAttribute('aria-disabled')).toBeNull();
+      // Pacto stopped answering and this tab never read a person: the plain Menu, never a skeleton for ever
+      frame.unreachable = true;
+      flushSync();
+      expect(document.querySelector('#user-btn')!.textContent!.trim()).toBe('Menu');
+      expect(document.querySelector('#user-btn')!.getAttribute('aria-busy')).toBeNull();
+    } finally { g.__pactoTestMay = keep; frame.unreachable = false; }
+  });
+
   it('escapes API strings in the Code view', async () => {
     // the Code view loads with the dialog, outside the first-load budget: load it first so the dialog draws at once
     await import('./CodeDialog.svelte');
