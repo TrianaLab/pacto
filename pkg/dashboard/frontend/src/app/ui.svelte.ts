@@ -76,13 +76,21 @@ function restore() {
   t.focus();
 }
 
+// R12-15 (RC83): a dialog a person typed into never closes silently. Dialog.svelte marks it dirty on input and clean on its
+// primary action (a submit, Confirm, Publish); every close (Close, Cancel, Escape, the backdrop: they all reach closeDialog)
+// of a dirty dialog asks first, inside the dialog, and closes only on Discard (closeDialog(true)). The one guard for every
+// dialog, since every dialog is drawn by Dialog.svelte and closed here.
+export const dialogGuard = $state({ dirty: false, asking: false });
 export function openDialog(d: Dialog) {
   remember();
   ui.palette = false;
+  if (d.kind !== 'signin') { dialogGuard.dirty = false; dialogGuard.asking = false; }
   ui.dialog = d;
 }
-export function closeDialog() {
+export function closeDialog(discard = false) {
   if (!ui.dialog) return;
+  if (dialogGuard.dirty && !discard) { dialogGuard.asking = true; return; }
+  dialogGuard.dirty = false; dialogGuard.asking = false;
   ui.dialog = null;
   queueMicrotask(restore);
 }

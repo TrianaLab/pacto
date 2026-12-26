@@ -4,8 +4,21 @@
   // focus moves to [autofocus], else the dialog. The Frame traps Tab inside it, closes it on Escape and returns focus to
   // the control that opened it.
   import type { Snippet } from 'svelte';
+  import { dialogGuard, closeDialog } from './ui.svelte.ts';
   let { label, slide = false, children }: { label: string; slide?: boolean; children: Snippet } = $props();
   let el: HTMLDivElement;
+  // R12-15 (RC83): what the person typed or picked here makes the dialog dirty (a search box only filters, so it does not);
+  // its primary action (Confirm, Publish, Send, a submit) commits it and makes it clean again. A dirty dialog's close asks
+  // first (ui.svelte.ts closeDialog), in the bar below, never discarding the input silently.
+  const PRIMARY = '.btn.primary, button[type=submit], [data-confirm], [data-cf-publish]';
+  $effect(() => {
+    const typed = (e: Event) => { const t = e.target as HTMLElement | null; if (t?.matches?.('input, textarea, select') && !t.matches('input[type=search], [data-no-dirty] *, [data-no-dirty]') && !t.closest('[data-dialog-ask]')) dialogGuard.dirty = true; };
+    // a pick made with a button (a team chip, Add a contact route) marks itself data-dirties
+    const committed = (e: Event) => { const t = e.target as Element | null; if (t?.closest?.(PRIMARY) || e.type === 'submit') { dialogGuard.dirty = false; dialogGuard.asking = false; } else if (t?.closest?.('[data-dirties]')) dialogGuard.dirty = true; };
+    el.addEventListener('input', typed); el.addEventListener('change', typed); el.addEventListener('click', committed, true); el.addEventListener('submit', committed, true);
+    return () => { el.removeEventListener('input', typed); el.removeEventListener('change', typed); el.removeEventListener('click', committed, true); el.removeEventListener('submit', committed, true); dialogGuard.dirty = false; dialogGuard.asking = false; };
+  });
+  $effect(() => { if (dialogGuard.asking) queueMicrotask(() => el.querySelector<HTMLElement>('[data-dialog-keep]')?.focus()); });
   $effect(() => {
     (el.querySelector<HTMLElement>('h2') ?? el.querySelector<HTMLElement>('[autofocus]') ?? el).focus({ preventScroll: true });
     el.scrollTop = 0;
@@ -29,4 +42,4 @@
   });
 </script>
 
-<div class="drawer-bg" data-dclose="1"></div><div bind:this={el} class={slide ? 'dlg apdrawer' : 'dlg'} role="dialog" aria-modal="true" aria-label={label} tabindex="-1">{@render children()}</div>
+<div class="drawer-bg" data-dclose="1"></div><div bind:this={el} class={slide ? 'dlg apdrawer' : 'dlg'} role="dialog" aria-modal="true" aria-label={label} tabindex="-1">{@render children()}{#if dialogGuard.asking}<div class="callout warn dlg-ask" role="alert" data-dialog-ask><p>You entered changes here that Pacto has not kept. Close and discard them?</p><p class="actions"><button type="button" class="btn" data-dialog-keep onclick={() => (dialogGuard.asking = false)}>Keep editing</button><button type="button" class="btn danger" data-dialog-discard onclick={() => closeDialog(true)}>Discard and close</button></p></div>{/if}</div>
