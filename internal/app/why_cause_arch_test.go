@@ -35,24 +35,28 @@ func TestNoWhyCarriesARawError(t *testing.T) {
 				t.Fatal(err)
 			}
 			ast.Inspect(file, func(n ast.Node) bool {
-				var value ast.Expr
-				switch x := n.(type) {
-				case *ast.KeyValueExpr:
-					if k, ok := x.Key.(*ast.Ident); ok && k.Name == "Why" {
-						value = x.Value
-					}
-				case *ast.AssignStmt:
-					if sel, ok := x.Lhs[0].(*ast.SelectorExpr); ok && sel.Sel.Name == "Why" && len(x.Rhs) == 1 {
-						value = x.Rhs[0]
-					}
-				}
-				if value != nil && callsError(value) {
+				if value := whyValue(n); value != nil && callsError(value) {
 					t.Errorf("%s: a Why carries a raw error text: use refusal.Cause(ctx, err)", fset.Position(n.Pos()))
 				}
 				return true
 			})
 		}
 	}
+}
+
+// whyValue is the value a node gives a Why field (a key: value or an assignment to .Why), or nil.
+func whyValue(n ast.Node) ast.Expr {
+	switch x := n.(type) {
+	case *ast.KeyValueExpr:
+		if k, ok := x.Key.(*ast.Ident); ok && k.Name == "Why" {
+			return x.Value
+		}
+	case *ast.AssignStmt:
+		if sel, ok := x.Lhs[0].(*ast.SelectorExpr); ok && sel.Sel.Name == "Why" && len(x.Rhs) == 1 {
+			return x.Rhs[0]
+		}
+	}
+	return nil
 }
 
 // callsError says whether e calls a method Error() anywhere.
