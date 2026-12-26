@@ -12,7 +12,7 @@ import (
 )
 
 // previewFleet is shop previewed in preview-soon (ending in 30 minutes) and preview-later (ending in a day), both signed by
-// dev@acme.io and both running, as of now.
+// dev@acme.io and both running, as of now; each revision also declares qa-temp, a temporary environment that is no preview.
 func previewFleet(t *testing.T, now time.Time) *fleet.Query {
 	t.Helper()
 	var revs []fleet.RawRevision
@@ -23,7 +23,8 @@ func previewFleet(t *testing.T, now time.Time) *fleet.Query {
 	}{{"preview-soon", 30 * time.Minute}, {"preview-later", 24 * time.Hour}} {
 		v := "1.0.0-preview." + strings.TrimPrefix(p.env, "preview-")
 		c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "shop", Version: v},
-			Environments: []contract.Environment{{Name: "staging", Lifetime: contract.EnvironmentPersistent}, {Name: p.env, Lifetime: contract.EnvironmentTemporary, Expires: now.Add(p.ttl).Format(time.RFC3339)}}}
+			Environments: []contract.Environment{{Name: "staging", Lifetime: contract.EnvironmentPersistent}, {Name: p.env, Lifetime: contract.EnvironmentTemporary, Expires: now.Add(p.ttl).Format(time.RFC3339)},
+				{Name: "qa-temp", Lifetime: contract.EnvironmentTemporary, Expires: now.Add(time.Hour).Format(time.RFC3339)}}}
 		digest := "sha256:" + strings.Repeat(string(rune('a'+i)), 64)
 		revs = append(revs, fleet.RawRevision{Bundle: &contract.Bundle{Contract: c}, Domain: "acme", RequestedRef: "oci://reg.io/acme/shop:" + v, ResolvedRef: "oci://reg.io/acme/shop@" + digest, Digest: digest,
 			Provenance: &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Signer: "dev@acme.io"}, Signers: []fleet.VerifiedSigner{{Subject: "dev@acme.io"}}}})
@@ -51,6 +52,9 @@ func TestTodoReviewPreview(t *testing.T) {
 	i := slices.IndexFunc(rows, func(r string) bool { return strings.HasPrefix(r, "preview:") })
 	if err != nil || !known || i < 0 || rows[i] != "preview:preview-soon false 1800 shop staging" {
 		t.Fatalf("todo.review = %v %v %v, want the row of preview-soon only", rows, known, err)
+	}
+	if slices.ContainsFunc(rows, func(r string) bool { return strings.HasPrefix(r, "preview:qa-temp") }) {
+		t.Errorf("a temporary environment that is no preview asks something: %v", rows)
 	}
 	if slices.ContainsFunc(rows, func(r string) bool { return strings.HasPrefix(r, "preview:preview-later") }) {
 		t.Errorf("a preview neither ready nor ending soon asks something: %v", rows)
