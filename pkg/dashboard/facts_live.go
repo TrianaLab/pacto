@@ -54,41 +54,7 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		return s.fleetBackups(ctx, q, &fleetBackupsInput{Service: service, Configuration: configuration, Environment: environment})
 	}
 	if s.opts.Delivery != nil {
-		read := sync.OnceValues(func() (deliveryFacts, error) { return s.factDelivery(ctx) })
-		l.Stages = func() ([]facts.Stage, error) { d, err := read(); return d.stages, err }
-		l.Decisions = func() ([]facts.Decision, error) { d, err := read(); return d.decisions, err }
-		l.Moving = func() ([]facts.Decision, error) { d, err := read(); return d.moving, err }
-		l.Waiting = sync.OnceValues(func() ([]facts.Stopped, error) {
-			d, err := read()
-			if err != nil {
-				return nil, err
-			}
-			return s.factWaiting(ctx, d.stages)
-		})
-		l.VerifiedToday = func(env string) ([]string, error) { return s.factVerifiedToday(ctx, env) }
-		l.Approvals = func() ([]facts.Approval, error) { d, err := read(); return d.approvals, err }
-		l.Offers = func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) }
-		l.Steps = s.factSteps(ctx)
-		l.Ladders = sync.OnceValues(func() ([]facts.Ladder, error) { return s.factLadders(ctx) })
-		// one Stage's changes, read by the route the Stage page reads (GET /api/delivery/history)
-		l.History = func(namespace, stage, cluster string) ([]facts.Change, error) {
-			out, err := factHistory(s, ctx, &historyInput{Namespace: namespace, Stage: stage, Cluster: cluster})
-			if err != nil {
-				return nil, err
-			}
-			var cs []facts.Change
-			for _, h := range out.Body.Histories {
-				for _, e := range h.Entries {
-					cs = append(cs, facts.Change{Operation: e.Operation, Type: e.Type, Refused: historyRefused(e)})
-				}
-			}
-			return cs, nil
-		}
-		// the backup runs each data page's Backups section lists, read as the caller (backupsFor): metric.backups
-		// counts them as GET /api/stats does
-		l.Backups = func(services []string, configuration string, have []stats.Entry) ([]stats.Entry, error) {
-			return s.backupsFor(ctx, q, configuration)(services, have), nil
-		}
+		s.liveDelivery(ctx, q, l)
 	}
 	if s.opts.Drafts != nil {
 		l.Drafts = sync.OnceValues(func() ([]facts.Draft, error) { return s.factDrafts(ctx) })
@@ -127,6 +93,50 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		l.Touched = sync.OnceValues(func() ([]facts.Touched, error) { return s.factTouched(ctx) })
 	}
 	return l
+}
+
+// liveDelivery fills the delivery readers of l, for a dashboard that serves delivery (factsLive).
+func (s *Server) liveDelivery(ctx context.Context, q *fleet.Query, l *facts.Live) {
+	read := sync.OnceValues(func() (deliveryFacts, error) { return s.factDelivery(ctx) })
+	l.Stages = func() ([]facts.Stage, error) { d, err := read(); return d.stages, err }
+	l.Decisions = func() ([]facts.Decision, error) { d, err := read(); return d.decisions, err }
+	l.Moving = func() ([]facts.Decision, error) { d, err := read(); return d.moving, err }
+	l.Waiting = sync.OnceValues(func() ([]facts.Stopped, error) {
+		d, err := read()
+		if err != nil {
+			return nil, err
+		}
+		return s.factWaiting(ctx, d.stages)
+	})
+	l.VerifiedToday = func(env string) ([]string, error) { return s.factVerifiedToday(ctx, env) }
+	l.Approvals = func() ([]facts.Approval, error) { d, err := read(); return d.approvals, err }
+	l.Offers = func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) }
+	l.Steps = s.factSteps(ctx)
+	l.Ladders = sync.OnceValues(func() ([]facts.Ladder, error) { return s.factLadders(ctx) })
+	// one Stage's changes, read by the route the Stage page reads (GET /api/delivery/history)
+	l.History = func(namespace, stage, cluster string) ([]facts.Change, error) {
+		return s.factStageChanges(ctx, namespace, stage, cluster)
+	}
+	// the backup runs each data page's Backups section lists, read as the caller (backupsFor): metric.backups
+	// counts them as GET /api/stats does
+	l.Backups = func(services []string, configuration string, have []stats.Entry) ([]stats.Entry, error) {
+		return s.backupsFor(ctx, q, configuration)(services, have), nil
+	}
+}
+
+// factStageChanges is one Stage's changes, read by the route the Stage page reads (GET /api/delivery/history).
+func (s *Server) factStageChanges(ctx context.Context, namespace, stage, cluster string) ([]facts.Change, error) {
+	out, err := factHistory(s, ctx, &historyInput{Namespace: namespace, Stage: stage, Cluster: cluster})
+	if err != nil {
+		return nil, err
+	}
+	var cs []facts.Change
+	for _, h := range out.Body.Histories {
+		for _, e := range h.Entries {
+			cs = append(cs, facts.Change{Operation: e.Operation, Type: e.Type, Refused: historyRefused(e)})
+		}
+	}
+	return cs, nil
 }
 
 // FactsLive is the facts.Live GET /api/facts reads, for a caller outside
@@ -486,6 +496,27 @@ func clusterFacts(l delivery.ClusterJoinList) []facts.Cluster {
 // the caller asked for that somebody else decides, and the caller's drafts waiting for someone else's review. Each row
 // is keyed as the list draws it (delivery.waiting).
 func (s *Server) factWaiting(ctx context.Context, stages []facts.Stage) ([]facts.Stopped, error) {
+	out, taken, err := s.factWaitingInbox(ctx, stages)
+	if err != nil {
+		return nil, err
+	}
+	for _, q := range []*stepsInput{{Held: true}, {Blocked: true}} {
+		st, err := factStepsRead(s, ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, waitingSteps(q, st.Body.Steps, taken)...)
+	}
+	drafts, err := s.factWaitingDrafts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, drafts...), nil
+}
+
+// factWaitingInbox is the inbox part of factWaiting: what the caller asked for that somebody else decides (first page
+// only) and the caller's failed changes, every page of them, with the <namespace>/<stage> each failed change stands for.
+func (s *Server) factWaitingInbox(ctx context.Context, stages []facts.Stage) ([]facts.Stopped, map[string]bool, error) {
 	envOf := map[string]string{} // stages place an inbox item in its environment
 	for _, st := range stages {
 		envOf[st.Cluster+"/"+st.Namespace+"/"+st.Name] = st.Environment
@@ -499,7 +530,7 @@ func (s *Server) factWaiting(ctx context.Context, stages []facts.Stage) ([]facts
 	for {
 		page, err := factInbox(s, ctx, in)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if in.Errored == 0 {
 			for _, a := range page.Body.Asked {
@@ -514,44 +545,53 @@ func (s *Server) factWaiting(ctx context.Context, stages []facts.Stage) ([]facts
 			taken[e.Namespace+"/"+e.Stage] = true
 		}
 		if page.Body.ErroredPage.NextOffset == nil {
-			break
+			return out, taken, nil
 		}
 		in.Errored = *page.Body.ErroredPage.NextOffset
 	}
-	for _, q := range []*stepsInput{{Held: true}, {Blocked: true}} {
-		st, err := factStepsRead(s, ctx, q)
+}
+
+// waitingSteps is the steps part of factWaiting for one read (?held=true or ?blocked=true): each Stage a pause,
+// failure, freeze or auto-hold holds (one a failed change already stands for, in taken, left out), or each production
+// candidate a plan refuses now.
+func waitingSteps(q *stepsInput, steps []StepEvaluation, taken map[string]bool) []facts.Stopped {
+	var out []facts.Stopped
+	for _, ev := range steps {
+		at := ev.Namespace + "/" + ev.Stage
+		switch {
+		case q.Held && ev.Held && !taken[at]:
+			out = append(out, facts.Stopped{Key: ev.Condition + ":" + at, Service: ev.Service, Environment: ev.Environment})
+		case q.Blocked && slices.ContainsFunc(ev.Gates, func(g StepGateResult) bool { return g.Result == "fail" }):
+			out = append(out, facts.Stopped{Key: "blocked:" + at, Service: ev.Service, Environment: ev.Environment})
+		}
+	}
+	return out
+}
+
+// factWaitingDrafts is the drafts part of factWaiting: the caller's drafts waiting for someone else's review, every
+// page of them (none for an anonymous caller or a dashboard with no drafts store).
+func (s *Server) factWaitingDrafts(ctx context.Context) ([]facts.Stopped, error) {
+	me := s.authState(ctx).User
+	if me == "" || s.opts.Drafts == nil {
+		return nil, nil
+	}
+	var out []facts.Stopped
+	in := &blockDraftsInput{PageSize: min(500, factsPage)}
+	for {
+		page, err := factDrafts(s, ctx, s.opts.Drafts, in)
 		if err != nil {
 			return nil, err
 		}
-		for _, ev := range st.Body.Steps {
-			at := ev.Namespace + "/" + ev.Stage
-			switch {
-			case q.Held && ev.Held && !taken[at]:
-				out = append(out, facts.Stopped{Key: ev.Condition + ":" + at, Service: ev.Service, Environment: ev.Environment})
-			case q.Blocked && slices.ContainsFunc(ev.Gates, func(g StepGateResult) bool { return g.Result == "fail" }):
-				out = append(out, facts.Stopped{Key: "blocked:" + at, Service: ev.Service, Environment: ev.Environment})
+		for _, d := range page.Body.Drafts {
+			if d.NotPublishable != "" && d.Author == me {
+				out = append(out, facts.Stopped{Key: "draft:" + d.ID})
 			}
 		}
-	}
-	if me := s.authState(ctx).User; me != "" && s.opts.Drafts != nil {
-		in := &blockDraftsInput{PageSize: min(500, factsPage)}
-		for {
-			page, err := factDrafts(s, ctx, s.opts.Drafts, in)
-			if err != nil {
-				return nil, err
-			}
-			for _, d := range page.Body.Drafts {
-				if d.NotPublishable != "" && d.Author == me {
-					out = append(out, facts.Stopped{Key: "draft:" + d.ID})
-				}
-			}
-			if page.Body.NextCursor == "" {
-				break
-			}
-			in.Cursor = page.Body.NextCursor
+		if page.Body.NextCursor == "" {
+			return out, nil
 		}
+		in.Cursor = page.Body.NextCursor
 	}
-	return out, nil
 }
 
 // factVerifiedToday is the changes History lists as verified into env since midnight UTC (GET

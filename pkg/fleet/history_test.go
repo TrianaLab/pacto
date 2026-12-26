@@ -324,3 +324,19 @@ func TestHistoryMemoizedPerQuery(t *testing.T) {
 		t.Error("history built twice")
 	}
 }
+
+// TestHistoryStepsAndGroupLabel: the steps the history facts count are every
+// revision step of a known service, an unknown service is an error, and a
+// step's group is its major.minor.
+func TestHistoryStepsAndGroupLabel(t *testing.T) {
+	q := histQuery(patches(1, 0, 3), nil)
+	if st, err := q.HistorySteps("svc"); err != nil || len(st) != 3 {
+		t.Errorf("steps = %d, %v", len(st), err)
+	}
+	if _, err := q.HistorySteps("nobody"); err == nil {
+		t.Error("an unknown service has steps")
+	}
+	if HistoryGroupLabel("1.2.3") != "1.2" {
+		t.Errorf("group of 1.2.3 = %q", HistoryGroupLabel("1.2.3"))
+	}
+}

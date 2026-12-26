@@ -29,7 +29,8 @@ func liveFactsHost(t *testing.T, broken bool, many int) string {
 	t.Helper()
 	f := ladderCluster()
 	f.ops = []delivery.OperationObject{operation("payments-staging", "op-1", "payments-staging", held("team-payments")),
-		operation("payments-staging", "op-2", "payments-staging", delivery.OperationStatus{Phase: delivery.PhaseRunning})}
+		operation("payments-staging", "op-2", "payments-staging", delivery.OperationStatus{Phase: delivery.PhaseRunning,
+			Approvals: []delivery.ApprovalRecord{{Name: "a-1", By: "ana", Decision: delivery.Approve}}})}
 	// payments runs in two environments: what the caller may ask for on it reads every page of its Stages
 	prod := stage("payments-prod", "payments-prod", "payments", delivery.StageStatus{})
 	prod.Spec.Environment = "production"
@@ -79,30 +80,46 @@ func TestFactsReadEveryLiveSource(t *testing.T) {
 		base := liveFactsHost(t, broken, 1)
 		known := 0
 		for _, k := range facts.Keys() {
-			if !facts.ReadsLive(k) {
-				continue
-			}
-			for _, o := range objects {
-				var a facts.Answer
-				code, _ := call(t, http.MethodGet, base+"/api/facts?rows=-1&keys="+url.QueryEscape(k)+"&object="+url.QueryEscape(o), nil)
-				if code != http.StatusOK {
-					continue
-				}
-				getJSON(t, base+"/api/facts?rows=-1&keys="+url.QueryEscape(k)+"&object="+url.QueryEscape(o), http.StatusOK, &a)
-				for _, x := range a.Facts {
-					if x.Total != len(x.Rows) {
-						t.Errorf("%s %q: total %d over %d rows", k, o, x.Total, len(x.Rows))
-					}
-					if x.Known {
-						known++
-					}
-				}
+			if facts.ReadsLive(k) {
+				known += liveFactKnown(t, base, k, objects)
 			}
 		}
 		if !broken && known == 0 {
 			t.Error("no live fact answered over the live sources")
 		}
 	}
+	factsEveryPageAndBrokenSources(t)
+	factsMetricsAndNoSource(t)
+}
+
+// liveFactKnown asks the live fact k of every object (an object the fact refuses skipped), checks each answer's total is
+// its rows and counts the known answers.
+func liveFactKnown(t *testing.T, base, k string, objects []string) int {
+	t.Helper()
+	known := 0
+	for _, o := range objects {
+		var a facts.Answer
+		code, _ := call(t, http.MethodGet, base+"/api/facts?rows=-1&keys="+url.QueryEscape(k)+"&object="+url.QueryEscape(o), nil)
+		if code != http.StatusOK {
+			continue
+		}
+		getJSON(t, base+"/api/facts?rows=-1&keys="+url.QueryEscape(k)+"&object="+url.QueryEscape(o), http.StatusOK, &a)
+		for _, x := range a.Facts {
+			if x.Total != len(x.Rows) {
+				t.Errorf("%s %q: total %d over %d rows", k, o, x.Total, len(x.Rows))
+			}
+			if x.Known {
+				known++
+			}
+		}
+	}
+	return known
+}
+
+// factsEveryPageAndBrokenSources: each fact reads every page of its source, and a broken delivery or Audit log is an
+// error, never a figure (TestFactsReadEveryLiveSource).
+func factsEveryPageAndBrokenSources(t *testing.T) {
+	t.Helper()
 	// more drafts, touched objects and blocks than one page holds: each fact reads every page
 	var a0 facts.Answer
 	getJSON(t, liveFactsHost(t, false, 3)+"/api/facts?keys=drafts.pending,touched.byRelation,settings.gated,platform.environments", http.StatusOK, &a0)
@@ -159,6 +176,12 @@ func TestFactsReadEveryLiveSource(t *testing.T) {
 	if len(pa.Facts) != 1 || pa.Facts[0].Total != 1 {
 		t.Errorf("actions on the second page = %+v", pa.Facts)
 	}
+}
+
+// factsMetricsAndNoSource: every summary fact, a team's metric over its records, and the facts of a dashboard with no
+// delivery, no drafts store or no readable fleet (TestFactsReadEveryLiveSource).
+func factsMetricsAndNoSource(t *testing.T) {
+	t.Helper()
 	// every summary fact when none is named
 	expectStatus(t, liveFactsHost(t, false, 1)+"/api/facts", http.StatusOK)
 	// a team's metric reads the run records of the services in its scope (none in scope counts no record), a record
@@ -238,6 +261,15 @@ func TestFactsReadTheStepAndHistoryReads(t *testing.T) {
 	base := liveFactsHost(t, false, 1)
 	gh, gs, ge := factHistory, factStepsRead, factEnvironments
 	defer func() { factHistory, factStepsRead, factEnvironments = gh, gs, ge }()
+	factsHistoryReads(t, base)
+	factsStepAndLadderReads(t, base)
+	factsPersonMay(t, base)
+}
+
+// factsHistoryReads: a Stage's promotions and the changes verified into an environment today are History's, and a
+// history that cannot be read is an error (TestFactsReadTheStepAndHistoryReads).
+func factsHistoryReads(t *testing.T, base string) {
+	t.Helper()
 	factHistory = func(*Server, context.Context, *historyInput) (*historyOutput, error) {
 		out := &historyOutput{}
 		out.Body.Histories = []StageHistory{{History: delivery.History{Entries: []delivery.HistoryEntry{{Operation: "a", Type: "promote", Outcome: delivery.Failed}, {Operation: "b", Type: "promote", Outcome: delivery.Succeeded}, {Operation: "c", Type: "freeze"}}}}}
@@ -248,6 +280,13 @@ func TestFactsReadTheStepAndHistoryReads(t *testing.T) {
 	if len(a.Facts) != 2 || a.Facts[0].Total != 2 || a.Facts[1].Total != 1 {
 		t.Errorf("promotions = %+v", a.Facts)
 	}
+	factsVerifiedTodayRead(t, base)
+}
+
+// factsVerifiedTodayRead: the changes verified into an environment today are History's, every page, and a history that
+// cannot be read is an error for it and for a Stage's promotions (factsHistoryReads).
+func factsVerifiedTodayRead(t *testing.T, base string) {
+	t.Helper()
 	// the changes verified into an environment today: History's succeeded and verified changes there, every page of them
 	factHistory = func(_ *Server, _ context.Context, in *historyInput) (*historyOutput, error) {
 		out := &historyOutput{}
@@ -279,6 +318,13 @@ func TestFactsReadTheStepAndHistoryReads(t *testing.T) {
 	if code, _ := call(t, http.MethodGet, base+"/api/facts?keys=stage.promotions&object=payments/staging", nil); code < 400 {
 		t.Errorf("promotions over a failing history answered %d", code)
 	}
+}
+
+// factsStepAndLadderReads: a step's checks are the step evaluation's and a ladder step's the environments read's, and
+// a read that fails is an error (TestFactsReadTheStepAndHistoryReads).
+func factsStepAndLadderReads(t *testing.T, base string) {
+	t.Helper()
+	boom := errors.New("down")
 	// a step evaluation's gates and the environments read's ladders, each read through the route's own answer
 	factStepsRead = func(*Server, context.Context, *stepsInput) (*stepsOutput, error) {
 		out := &stepsOutput{}
@@ -308,6 +354,12 @@ func TestFactsReadTheStepAndHistoryReads(t *testing.T) {
 			t.Errorf("%s over a failing read answered %d", q, code)
 		}
 	}
+}
+
+// factsPersonMay: an unidentified caller's permission is unknown and a signed-in person's the rule's answer for their
+// teams (TestFactsReadTheStepAndHistoryReads).
+func factsPersonMay(t *testing.T, base string) {
+	t.Helper()
 	// a shared dashboard nobody signed in to: who reads is unknown, so is every permission
 	b := mapServer(t, Options{Fleet: ownedFleet(t), Auth: (&authed{state: AuthState{}}).auth(false, true)})
 	var p facts.Answer
@@ -391,6 +443,13 @@ func TestFactsDeliveryNowReadTheRoutes(t *testing.T) {
 	if slices.Contains(w.Facts[0].Rows, "payments-staging/e-1") {
 		t.Errorf("an errored change is placed in its Stage's environment, never in every one: %v", w.Facts[0].Rows)
 	}
+	factsWaitingFailingReads(t, base)
+}
+
+// factsWaitingFailingReads: Waiting over failing drafts, steps, inbox or delivery is an error, never a figure
+// (TestFactsDeliveryNowReadTheRoutes, which restores the readers).
+func factsWaitingFailingReads(t *testing.T, base string) {
+	t.Helper()
 	boom := errors.New("down")
 	factDrafts = func(*Server, context.Context, BlockDrafts, *blockDraftsInput) (*blockDraftsOutput, error) {
 		return nil, boom

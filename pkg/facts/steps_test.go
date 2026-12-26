@@ -132,7 +132,36 @@ func TestTodoRepositoriesIsTheNoCIList(t *testing.T) {
 func TestServicesNoRepositoryIsTheLimitation(t *testing.T) {
 	now := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	col := fleetgen.Collection(120, 1, now)
-	// every fifth service loses what names its repository: its signature and its inferred record
+	dropEveryFifthRepository(col)
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return now }}, fleet.NewMemorySource("g", fleet.SourceKindKubernetes, col))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	in := facts.Input{Q: q}
+	f, err := facts.Compute(in, "services.noRepository", facts.Scope{})
+	declared, _ := facts.Compute(in, "services.declared", facts.Scope{})
+	if err != nil || !f.Known {
+		t.Fatalf("services.noRepository: %v %+v", err, f)
+	}
+	repos, _ := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindRepository}, Limit: 10000})
+	named := namedByRepositories(t, q, repos)
+	var want []string
+	for _, k := range declared.Rows {
+		if !named[k] {
+			want = append(want, k)
+		}
+	}
+	if got := slices.Sorted(slices.Values(f.Rows)); !slices.Equal(got, want) || len(want) == 0 || len(want) == declared.Total {
+		t.Fatalf("services.noRepository = %v, the declared services no repository lists = %v", got, want)
+	}
+	if !strings.Contains(fmt.Sprint(repos.Meta.Limitations), strconv.Itoa(f.Total)+" declared services have no known repository") {
+		t.Errorf("the repository limitation %v does not say %d", repos.Meta.Limitations, f.Total)
+	}
+}
+
+// dropEveryFifthRepository: every fifth service loses what names its repository: its signature and its inferred record.
+func dropEveryFifthRepository(col *fleet.Collection) {
 	seen := map[string]int{}
 	for i, r := range col.Revisions {
 		if r.Bundle == nil || r.Bundle.Contract == nil {
@@ -149,18 +178,11 @@ func TestServicesNoRepositoryIsTheLimitation(t *testing.T) {
 			}
 		}
 	}
-	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return now }}, fleet.NewMemorySource("g", fleet.SourceKindKubernetes, col))
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := fleet.NewQuery(snap)
-	in := facts.Input{Q: q}
-	f, err := facts.Compute(in, "services.noRepository", facts.Scope{})
-	declared, _ := facts.Compute(in, "services.declared", facts.Scope{})
-	if err != nil || !f.Known {
-		t.Fatalf("services.noRepository: %v %+v", err, f)
-	}
-	repos, _ := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindRepository}, Limit: 10000})
+}
+
+// namedByRepositories is every service a repository row of repos lists.
+func namedByRepositories(t *testing.T, q *fleet.Query, repos *fleet.EntityList) map[string]bool {
+	t.Helper()
 	named := map[string]bool{}
 	for _, e := range repos.Entities {
 		d, err := q.EntityDetail(fleet.KindRepository, e.Key)
@@ -171,18 +193,7 @@ func TestServicesNoRepositoryIsTheLimitation(t *testing.T) {
 			named[string(s)] = true
 		}
 	}
-	var want []string
-	for _, k := range declared.Rows {
-		if !named[k] {
-			want = append(want, k)
-		}
-	}
-	if got := slices.Sorted(slices.Values(f.Rows)); !slices.Equal(got, want) || len(want) == 0 || len(want) == declared.Total {
-		t.Fatalf("services.noRepository = %v, the declared services no repository lists = %v", got, want)
-	}
-	if !strings.Contains(fmt.Sprint(repos.Meta.Limitations), strconv.Itoa(f.Total)+" declared services have no known repository") {
-		t.Errorf("the repository limitation %v does not say %d", repos.Meta.Limitations, f.Total)
-	}
+	return named
 }
 
 // TestStepEvaluationServed (R11-03): the step into a service's environment
@@ -219,25 +230,45 @@ func TestStepEvaluationServed(t *testing.T) {
 	if err != nil || !ev.Known || ev.Total != 3 {
 		t.Fatalf("step.evaluation = %+v, %v: the worst step's three gates on the way in", ev, err)
 	}
-	g, _ := url.ParseQuery(ev.Rows[0])
-	for k, w := range map[string]string{"type": "budget", "result": "fail", "measured": "12%", "threshold": "at least 25%", "blocking": "true", "effect": "frozen", "stage": "b/pay-prod", "candidate": "1.3.0"} {
-		if g.Get(k) != w {
-			t.Errorf("gate %s = %q, want %q", k, g.Get(k), w)
-		}
-	}
+	wantQuery(t, "gate", ev.Rows[0], map[string]string{"type": "budget", "result": "fail", "measured": "12%", "threshold": "at least 25%", "blocking": "true", "effect": "frozen", "stage": "b/pay-prod", "candidate": "1.3.0"})
 	if after, _ := facts.Compute(in, "step.after", facts.Scope{Object: "pay/prod"}); after.Total != 1 {
 		t.Errorf("step.after = %v", after.Rows)
 	}
 	st, _ := facts.Compute(in, "stage.evaluation", facts.Scope{Object: "pay/prod"})
-	v, _ := url.ParseQuery(st.Rows[0])
-	for k, w := range map[string]string{"gates": "3", "platformGates": "1", "fail": "1", "waiting": "1", "notRun": "1", "pass": "0", "gatesTone": "warn", "step": "frozen", "operation": "op-1", "candidate": "1.3.0"} {
-		if v.Get(k) != w {
-			t.Errorf("stage.evaluation %s = %q, want %q", k, v.Get(k), w)
-		}
-	}
+	wantQuery(t, "stage.evaluation", st.Rows[0], map[string]string{"gates": "3", "platformGates": "1", "fail": "1", "waiting": "1", "notRun": "1", "pass": "0", "gatesTone": "warn", "step": "frozen", "operation": "op-1", "candidate": "1.3.0"})
 	if dev, _ := facts.Compute(in, "stage.evaluation", facts.Scope{Object: "pay/dev"}); dev.Known && strings.Contains(dev.Rows[0], "gatesTone=warn") {
 		t.Errorf("dev reads prod's gates: %v", dev.Rows)
 	}
+	checkLadderStepGates(t, in)
+	if u, _ := facts.Compute(facts.Input{Q: q}, "step.evaluation", facts.Scope{Object: "pay/prod"}); u.Known {
+		t.Error("with no path to production read, step.evaluation is unknown")
+	}
+	if _, err := facts.Compute(in, "step.evaluation", facts.Scope{Object: "pay"}); err == nil {
+		t.Error("a step with no environment is refused")
+	}
+	// a paused step is each gate's effect; a step the ladder does not draw has no gates, an unknown ladder is unknown
+	steps[1].Frozen, steps[1].Paused = false, true
+	if p, _ := facts.Compute(in, "step.evaluation", facts.Scope{Object: "pay/prod"}); !strings.Contains(p.Rows[0], "effect=paused") {
+		t.Errorf("paused: %v", p.Rows)
+	}
+	checkLadderEdges(t, in)
+	checkFailedStepReads(t, q, in.Live.Offers)
+}
+
+// wantQuery holds each field of the query-encoded row to its wanted value.
+func wantQuery(t *testing.T, what, row string, want map[string]string) {
+	t.Helper()
+	v, _ := url.ParseQuery(row)
+	for k, w := range want {
+		if v.Get(k) != w {
+			t.Errorf("%s %s = %q, want %q", what, k, v.Get(k), w)
+		}
+	}
+}
+
+// checkLadderStepGates: a ladder step's gates count once per gate, the platform's first, those after release apart.
+func checkLadderStepGates(t *testing.T, in facts.Input) {
+	t.Helper()
 	sg, _ := facts.Compute(in, "step.gates", facts.Scope{Object: "main/dev>prod"})
 	var types []string
 	for _, r := range sg.Rows {
@@ -253,17 +284,11 @@ func TestStepEvaluationServed(t *testing.T) {
 	if a, _ := facts.Compute(in, "ladder.checksAfter", facts.Scope{Object: "dev>prod/dev>prod"}); a.Total != 2 {
 		t.Errorf("ladder.checksAfter by ladder id = %v", a.Rows)
 	}
-	if u, _ := facts.Compute(facts.Input{Q: q}, "step.evaluation", facts.Scope{Object: "pay/prod"}); u.Known {
-		t.Error("with no path to production read, step.evaluation is unknown")
-	}
-	if _, err := facts.Compute(in, "step.evaluation", facts.Scope{Object: "pay"}); err == nil {
-		t.Error("a step with no environment is refused")
-	}
-	// a paused step is each gate's effect; a step the ladder does not draw has no gates, an unknown ladder is unknown
-	steps[1].Frozen, steps[1].Paused = false, true
-	if p, _ := facts.Compute(in, "step.evaluation", facts.Scope{Object: "pay/prod"}); !strings.Contains(p.Rows[0], "effect=paused") {
-		t.Errorf("paused: %v", p.Rows)
-	}
+}
+
+// checkLadderEdges: a step the ladder does not draw has no gates, an unknown ladder is unknown, a step with no > is refused.
+func checkLadderEdges(t *testing.T, in facts.Input) {
+	t.Helper()
 	if n, _ := facts.Compute(in, "step.gates", facts.Scope{Object: "main/prod>dev"}); !n.Known || n.Total != 0 {
 		t.Errorf("a step the ladder does not draw = %+v", n)
 	}
@@ -273,8 +298,12 @@ func TestStepEvaluationServed(t *testing.T) {
 	if _, err := facts.Compute(in, "ladder.checksAfter", facts.Scope{Object: "main/dev"}); err == nil {
 		t.Error("a ladder step with no > is refused")
 	}
-	// a read that fails is an error, never a figure
-	down := facts.Input{Q: q, Live: &facts.Live{Offers: in.Live.Offers,
+}
+
+// checkFailedStepReads: a read that fails is an error, never a figure.
+func checkFailedStepReads(t *testing.T, q *fleet.Query, offers func(string) ([]facts.Stage, error)) {
+	t.Helper()
+	down := facts.Input{Q: q, Live: &facts.Live{Offers: offers,
 		Steps:   func(string) ([]facts.Step, error) { return nil, context.DeadlineExceeded },
 		Ladders: func() ([]facts.Ladder, error) { return nil, context.DeadlineExceeded }}}
 	for _, k := range []string{"stage.evaluation", "step.evaluation"} {

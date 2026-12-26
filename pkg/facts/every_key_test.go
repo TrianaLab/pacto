@@ -40,23 +40,8 @@ func everyKeyFleet(t *testing.T) (facts.Input, factstest.Scopes, []string) {
 	}
 	q := fleet.NewQuery(snap)
 	sc := factstest.ScopesOf(t, q, 4)
-	var steps, names, envs []string
 	ss := q.SnapshotForSerialization()
-	envSet := map[string]bool{}
-	for _, k := range slices.Sorted(maps.Keys(ss.Services)) {
-		sv := ss.Services[k]
-		if sv.Template || sv.Inferred() {
-			continue
-		}
-		names = append(names, sv.Name)
-		for _, tk := range sv.Targets {
-			if tg := ss.Targets[tk]; tg != nil && tg.Environment != "" {
-				steps = append(steps, sv.Name+"/"+tg.Environment)
-				envSet[tg.Environment] = true
-			}
-		}
-	}
-	envs = slices.Sorted(maps.Keys(envSet))
+	names, steps, envs := namesStepsEnvs(ss)
 	states := []string{"paused", "failed", "frozen", "autohold", "waiting", "empty", "unverified", "verified", "unknown"}
 	var stages []facts.Stage
 	for i, st := range steps[:min(40, len(steps))] {
@@ -133,6 +118,38 @@ func everyKeyFleet(t *testing.T) (facts.Input, factstest.Scopes, []string) {
 		"managed", "written@c1,", "observed@", envs[0] + "/impact", envs[0] + "," + envs[len(envs)-1], "agent-a", "agent-b", "main", "sha256:x", "dev>staging", "staging>prod-eu", "main/staging>prod-eu", "main/dev>staging", "nope/dev>staging", "main/dev", "database|", "|relational", "network", "nope", "a/b/c", sc.View[1].Team + "|callers", sc.View[1].Team + "|callees", sc.View[1].Team + "|sideways", ""})
 	// the page facts' objects: revision and target keys, a service on a cluster and in a version group, an advisory, an
 	// offering, a data box, a drill and an owner and verb
+	objs = append(objs, pageObjects(ss)...)
+	objs = append(objs, "CVE-2026-1", "postgres", "payments|publish", "|publish", "orders|decide", "checks:nope", "nope@1")
+	for _, o := range sc.Objects {
+		objs = append(objs, o...)
+	}
+	slices.Sort(objs)
+	return in, sc, slices.Compact(objs)
+}
+
+// namesStepsEnvs is the declared services of ss by name, each service/environment it runs in and every such environment.
+func namesStepsEnvs(ss *fleet.FleetSnapshot) (names, steps, envs []string) {
+	envSet := map[string]bool{}
+	for _, k := range slices.Sorted(maps.Keys(ss.Services)) {
+		sv := ss.Services[k]
+		if sv.Template || sv.Inferred() {
+			continue
+		}
+		names = append(names, sv.Name)
+		for _, tk := range sv.Targets {
+			if tg := ss.Targets[tk]; tg != nil && tg.Environment != "" {
+				steps = append(steps, sv.Name+"/"+tg.Environment)
+				envSet[tg.Environment] = true
+			}
+		}
+	}
+	return names, steps, slices.Sorted(maps.Keys(envSet))
+}
+
+// pageObjects is the revision and target keys of ss's first revisions and targets, and per target its service on its
+// cluster and in a version group, a data box and drills.
+func pageObjects(ss *fleet.FleetSnapshot) []string {
+	var objs []string
 	for _, k := range slices.Sorted(maps.Keys(ss.Revisions))[:min(4, len(ss.Revisions))] {
 		objs = append(objs, string(k))
 	}
@@ -143,12 +160,7 @@ func everyKeyFleet(t *testing.T) (facts.Input, factstest.Scopes, []string) {
 			objs = append(objs, sv.Name+"@"+t.ClusterName, sv.Name+"@1.0", sv.Name+"/db", sv.Name+"/unread@"+t.Environment, "checks:"+sv.Name+":runtime", "checks:"+sv.Name+":evidence")
 		}
 	}
-	objs = append(objs, "CVE-2026-1", "postgres", "payments|publish", "|publish", "orders|decide", "checks:nope", "nope@1")
-	for _, o := range sc.Objects {
-		objs = append(objs, o...)
-	}
-	slices.Sort(objs)
-	return in, sc, slices.Compact(objs)
+	return objs
 }
 
 func names0(in facts.Input) string {
@@ -193,24 +205,6 @@ func TestRefusals(t *testing.T) {
 func TestEveryKeyOverEveryScope(t *testing.T) {
 	in, sc, objs := everyKeyFleet(t)
 	answered := 0
-	check := func(in facts.Input, k string, s facts.Scope) {
-		f, err := facts.Compute(in, k, s)
-		if err != nil {
-			var fe *facts.Error
-			if !errors.As(err, &fe) && in.Live != nil && in.Live.Stages != nil {
-				if _, e := in.Live.Stages(); e == nil {
-					t.Errorf("%s %+v: %v is no refusal", k, s, err)
-				}
-			}
-			return
-		}
-		if f.Total != len(f.Rows) || (!f.Known && f.Total != 0) {
-			t.Errorf("%s %+v: total %d over %d rows, known %v", k, s, f.Total, len(f.Rows), f.Known)
-		}
-		if f.Known {
-			answered++
-		}
-	}
 	scopes := slices.Clone(sc.View)
 	for _, o := range objs {
 		scopes = append(scopes, facts.Scope{Object: o})
@@ -220,13 +214,40 @@ func TestEveryKeyOverEveryScope(t *testing.T) {
 		facts.Scope{Team: "nobody"}, facts.Scope{Domain: "Not A Domain!"}, facts.Scope{Env: "dev", Cluster: "eu-1"}, facts.Scope{Service: names0(in)})
 	for _, k := range facts.Keys() {
 		for _, s := range scopes {
-			check(in, k, s)
+			if checkEveryKeyAnswer(t, in, k, s) {
+				answered++
+			}
 		}
 	}
 	if answered < len(facts.Keys()) {
 		t.Errorf("only %d known answers over %d keys: the fixture is too thin", answered, len(facts.Keys()))
 	}
-	// Live unread: every live key is unknown; every reader failing: a live key errs
+	checkLiveUnreadOrFailing(t, in.Q, scopes, sc.View[1].Team)
+}
+
+// checkEveryKeyAnswer holds one key's answer over s to its rows (a known false answer counts none) and its error to a
+// refusal; true when the answer is known.
+func checkEveryKeyAnswer(t *testing.T, in facts.Input, k string, s facts.Scope) bool {
+	t.Helper()
+	f, err := facts.Compute(in, k, s)
+	if err != nil {
+		var fe *facts.Error
+		if !errors.As(err, &fe) && in.Live != nil && in.Live.Stages != nil {
+			if _, e := in.Live.Stages(); e == nil {
+				t.Errorf("%s %+v: %v is no refusal", k, s, err)
+			}
+		}
+		return false
+	}
+	if f.Total != len(f.Rows) || (!f.Known && f.Total != 0) {
+		t.Errorf("%s %+v: total %d over %d rows, known %v", k, s, f.Total, len(f.Rows), f.Known)
+	}
+	return f.Known
+}
+
+// checkLiveUnreadOrFailing: Live unread: every live key is unknown; every reader failing: a live key errs.
+func checkLiveUnreadOrFailing(t *testing.T, q *fleet.Query, scopes []facts.Scope, mine string) {
+	t.Helper()
 	boom := errors.New("down")
 	fail := &facts.Live{
 		Stages: func() ([]facts.Stage, error) { return nil, boom }, Decisions: func() ([]facts.Decision, error) { return nil, boom },
@@ -236,10 +257,10 @@ func TestEveryKeyOverEveryScope(t *testing.T) {
 		Offers:        func(string) ([]facts.Stage, error) { return nil, boom }, Referrers: func(string) ([]string, error) { return nil, boom },
 		Registries: func() (map[string]string, error) { return nil, boom }, Blocks: func(string) ([]facts.Block, error) { return nil, boom },
 		Touched: func() ([]facts.Touched, error) { return nil, boom }, Clusters: func() ([]facts.Cluster, error) { return nil, boom },
-		Members: func(string) ([]string, error) { return nil, boom }, Mine: []string{sc.View[1].Team},
+		Members: func(string) ([]string, error) { return nil, boom }, Mine: []string{mine},
 	}
 	for _, live := range []*facts.Live{nil, {}, fail} {
-		in2 := facts.Input{Q: in.Q, Live: live}
+		in2 := facts.Input{Q: q, Live: live}
 		for _, k := range facts.Keys() {
 			for _, s := range scopes {
 				// a key that falls back to the snapshot may still answer; whatever it answers is its rows

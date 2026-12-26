@@ -31,7 +31,7 @@ func TestPromoterTransitions(t *testing.T) {
 		t.Fatalf("begun: %+v", o.Status)
 	}
 	ApplyPointer(o, &st.Status, "t2")
-	if st.Status.Pointer != to || st.Status.LastOp != "op-1" || o.Status.Phase != PhaseVerifying || !o.Status.Applied || o.Status.Pointer.After != to {
+	if !appliedTo(st, o, to) {
 		t.Fatalf("applied: stage %+v op %+v", st.Status, o.Status)
 	}
 	if r := Settle(o, []Verdict{{Gate: "health", Result: Pass}}, "t3"); r != Pass {
@@ -39,10 +39,20 @@ func TestPromoterTransitions(t *testing.T) {
 	}
 	at := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
 	Conclude(o, st, Conclusion{Outcome: Succeeded, Verification: Verified, At: at}, "t4")
-	if o.Status.Phase != PhaseConcluded || o.Status.Seq != 1 || o.Status.Times.Finished != "t4" || !st.Status.Stream.Concluded[0].Person ||
-		!slices.Contains(st.Status.Verified, to) || !slices.Contains(st.Status.Offered, to) || st.Status.VerifiedAt != "2026-12-25T10:00:00Z" {
+	if !concludedTo(st, o, to) {
 		t.Fatalf("concluded: stage %+v op %+v", st.Status, o.Status)
 	}
+}
+
+// appliedTo: the Stage points at to, applied by o, which now verifies.
+func appliedTo(st *StageObject, o *OperationObject, to string) bool {
+	return st.Status.Pointer == to && st.Status.LastOp == "op-1" && o.Status.Phase == PhaseVerifying && o.Status.Applied && o.Status.Pointer.After == to
+}
+
+// concludedTo: o concluded at t4 by a person, to verified and offered.
+func concludedTo(st *StageObject, o *OperationObject, to string) bool {
+	return o.Status.Phase == PhaseConcluded && o.Status.Seq == 1 && o.Status.Times.Finished == "t4" && st.Status.Stream.Concluded[0].Person &&
+		slices.Contains(st.Status.Verified, to) && slices.Contains(st.Status.Offered, to) && st.Status.VerifiedAt == "2026-12-25T10:00:00Z"
 }
 
 // TestPromoterSettleUnknownHolds: a verify window that ends Unknown holds the

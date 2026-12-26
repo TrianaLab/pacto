@@ -29,21 +29,7 @@ func TestEveryFleetReadFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	q0 := fleet.NewQuery(snap)
-	team, domain, svc, cluster := "", "", "", ""
-	if ks, _ := q0.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOwner}}); len(ks) > 0 {
-		team = ks[0]
-	}
-	if ks, _ := q0.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindDomain}}); len(ks) > 0 {
-		domain = ks[0]
-	}
-	for _, sv := range snap.Services {
-		if !sv.Template && !sv.Inferred() && svc == "" {
-			svc = sv.Name
-		}
-	}
-	for _, c := range q0.ClusterSummaries() {
-		cluster = c.Name
-	}
+	team, domain, svc, cluster := scopeNames(snap, q0)
 	scopes := []Scope{{}, {Team: team}, {Domain: domain}, {Env: "dev"}, {Cluster: cluster}, {Team: team, Env: "dev"}, {Service: svc}, {Team: team, Window: "7d"},
 		{Object: svc}, {Object: svc + "/dev"}, {Object: team}, {Object: domain}, {Object: cluster}, {Object: "dev"}, {Object: "offering"}, {Object: "|"}}
 	boom := errors.New("the fleet read failed")
@@ -104,6 +90,25 @@ func TestEveryFleetReadFails(t *testing.T) {
 	}
 }
 
+// scopeNames is a team, a domain, a service and a cluster of snap, to scope keys by.
+func scopeNames(snap *fleet.FleetSnapshot, q0 *fleet.Query) (team, domain, svc, cluster string) {
+	if ks, _ := q0.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOwner}}); len(ks) > 0 {
+		team = ks[0]
+	}
+	if ks, _ := q0.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindDomain}}); len(ks) > 0 {
+		domain = ks[0]
+	}
+	for _, sv := range snap.Services {
+		if !sv.Template && !sv.Inferred() && svc == "" {
+			svc = sv.Name
+		}
+	}
+	for _, c := range q0.ClusterSummaries() {
+		cluster = c.Name
+	}
+	return team, domain, svc, cluster
+}
+
 // TestDataShapes runs the branches a generated fleet does not reach, on its
 // snapshot reshaped the way real sources answer: a gateway with a route behind
 // it, an SBOM's licences, a target with no environment and a revision with no
@@ -117,22 +122,7 @@ func TestDataShapes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var a, b *fleet.ServiceRecord
-	q0 := fleet.NewQuery(snap)
-	for _, k := range slices.Sorted(maps.Keys(snap.Services)) {
-		sv := snap.Services[k]
-		if sv.Template || sv.Inferred() || len(sv.Targets) < 2 {
-			continue
-		}
-		if a == nil {
-			a = sv
-			continue
-		}
-		// a route behind the gateway from a service that is no dependent of it
-		if v, err := q0.GetService(a.Name); b == nil && err == nil && !slices.Contains(v.Dependents, sv.Key) {
-			b = sv
-		}
-	}
+	a, b := gatewayPair(snap)
 	newest := func(sv *fleet.ServiceRecord) *fleet.ContractRevision {
 		return fleet.NewestRevision(snap, sv, func(r *fleet.ContractRevision) bool { return r.Contract != nil })
 	}
@@ -190,7 +180,39 @@ func TestDataShapes(t *testing.T) {
 	if f, err := Compute(Input{Q: fleet.NewQuery(snap)}, "todo.fix", Scope{}); err != nil || len(f.Rows) != 1 || !strings.HasPrefix(f.Rows[0], "ent:external:") {
 		t.Errorf("todo.fix of an entity finding = %+v %v", f, err)
 	}
-	// a lead time: only the promotions that joined a publish, their p50 in hours
+	checkLeadRowsAndStrs(t)
+	// a starter offering no group names is listed under Other
+	was := starter.Groups
+	defer func() { starter.Groups = was }()
+	starter.Groups = was[1:]
+	if f, err := Compute(Input{Q: q}, "starter.offerings", Scope{Object: "other"}); err != nil || f.Total == 0 {
+		t.Errorf("starter offerings of no group: %+v %v", f, err)
+	}
+}
+
+// gatewayPair is two services of snap with two targets or more: a gateway (a) and one that is no dependent of it (b).
+func gatewayPair(snap *fleet.FleetSnapshot) (a, b *fleet.ServiceRecord) {
+	q0 := fleet.NewQuery(snap)
+	for _, k := range slices.Sorted(maps.Keys(snap.Services)) {
+		sv := snap.Services[k]
+		if sv.Template || sv.Inferred() || len(sv.Targets) < 2 {
+			continue
+		}
+		if a == nil {
+			a = sv
+			continue
+		}
+		// a route behind the gateway from a service that is no dependent of it
+		if v, err := q0.GetService(a.Name); b == nil && err == nil && !slices.Contains(v.Dependents, sv.Key) {
+			b = sv
+		}
+	}
+	return a, b
+}
+
+// checkLeadRowsAndStrs: a lead time is only the promotions that joined a publish, their p50 in hours; strs lists keys.
+func checkLeadRowsAndStrs(t *testing.T) {
+	t.Helper()
 	if rows, v := leadRows([]string{"a", "b"}, map[string]int64{"a": 7200}); len(rows) != 1 || v == nil || *v != 2 {
 		t.Errorf("leadRows = %v %v", rows, v)
 	}
@@ -199,13 +221,6 @@ func TestDataShapes(t *testing.T) {
 	}
 	if got := strs([]fleet.ServiceKey{"x"}); len(got) != 1 || got[0] != "x" {
 		t.Errorf("strs = %v", got)
-	}
-	// a starter offering no group names is listed under Other
-	was := starter.Groups
-	defer func() { starter.Groups = was }()
-	starter.Groups = was[1:]
-	if f, err := Compute(Input{Q: q}, "starter.offerings", Scope{Object: "other"}); err != nil || f.Total == 0 {
-		t.Errorf("starter offerings of no group: %+v %v", f, err)
 	}
 }
 

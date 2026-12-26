@@ -77,6 +77,37 @@ func TestFactsUIFixture(t *testing.T) {
 	}
 	var fleetAtt fleet.AttentionList
 	fx := map[string]any{"attention": get("/api/fleet/attention?limit=20", &fleetAtt)}
+	fx["domains"] = domainTallies(t, get, fleetAtt)
+	fx["affected"] = get("/api/fleet/affected?query="+fixtureAdvisory+"&limit=20", nil)
+	// Home's Domains and Teams lists (MapList) read the fleet map grouped each way
+	var byDomain, byTeam fleet.FleetMap
+	fx["map"] = map[string]any{"domain": get("/api/fleet/map?groupBy=domain", &byDomain), "team": get("/api/fleet/map?groupBy=team", &byTeam)}
+	// a domain's Home row counts what its own page counts: its services at their worst finding
+	for _, g := range byDomain.Groups {
+		if d, ok := fx["domains"].(map[string]any)[g.Key].(map[string]any); ok && g.Attention.Errors != d["services"].(fleet.ServiceSeverities).Errors {
+			t.Fatalf("domain %s: Home's row says %d erring services, its page %d", g.Key, g.Attention.Errors, d["services"].(fleet.ServiceSeverities).Errors)
+		}
+	}
+	reads := map[string]json.RawMessage{}
+	for _, s := range fixtureSubjects {
+		for _, u := range pageReads(s) {
+			reads[u] = get(u, nil)
+		}
+	}
+	fx["http"] = reads
+	b, committed, ok := committedFixture(t, factsFixture, fx, "TestFactsUIFixture")
+	if !ok {
+		return
+	}
+	if got, want := factFigures(t, b), factFigures(t, committed); !slices.Equal(got, want) {
+		t.Fatalf("%s is stale: run PACTO_UPDATE_GOLDEN=1 go test -run TestFactsUIFixture ./examples/demo\nnow %v\ncommitted %v", factsFixture, got, want)
+	}
+}
+
+// domainTallies is each business domain's attention tallies (and those of services with none), as a domain page reads
+// them; it fails unless the domains' erring services sum to the fleet's (fleetAtt), which are some.
+func domainTallies(t *testing.T, get func(string, any) json.RawMessage, fleetAtt fleet.AttentionList) map[string]any {
+	t.Helper()
 	var doms struct{ Entities []fleet.EntityRef }
 	get("/api/fleet/entities?kinds=domain&limit=200", &doms)
 	domains, sum := map[string]any{}, 0
@@ -93,41 +124,7 @@ func TestFactsUIFixture(t *testing.T) {
 		t.Fatalf("the domains' erring services sum to %d (+%d with none), the fleet's are %d", sum, none.Services.Errors, fleetAtt.Services.Errors)
 	}
 	domains["(none)"] = map[string]any{"total": none.Total, "severities": none.Severities, "services": none.Services}
-	fx["domains"] = domains
-	fx["affected"] = get("/api/fleet/affected?query="+fixtureAdvisory+"&limit=20", nil)
-	// Home's Domains and Teams lists (MapList) read the fleet map grouped each way
-	var byDomain, byTeam fleet.FleetMap
-	fx["map"] = map[string]any{"domain": get("/api/fleet/map?groupBy=domain", &byDomain), "team": get("/api/fleet/map?groupBy=team", &byTeam)}
-	// a domain's Home row counts what its own page counts: its services at their worst finding
-	for _, g := range byDomain.Groups {
-		if d, ok := domains[g.Key].(map[string]any); ok && g.Attention.Errors != d["services"].(fleet.ServiceSeverities).Errors {
-			t.Fatalf("domain %s: Home's row says %d erring services, its page %d", g.Key, g.Attention.Errors, d["services"].(fleet.ServiceSeverities).Errors)
-		}
-	}
-	reads := map[string]json.RawMessage{}
-	for _, s := range fixtureSubjects {
-		for _, u := range pageReads(s) {
-			reads[u] = get(u, nil)
-		}
-	}
-	fx["http"] = reads
-	b, err := json.MarshalIndent(fx, "", " ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if os.Getenv("PACTO_UPDATE_GOLDEN") == "1" {
-		if err := os.WriteFile(factsFixture, append(b, '\n'), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	committed, err := os.ReadFile(factsFixture)
-	if err != nil {
-		t.Fatalf("%v: run PACTO_UPDATE_GOLDEN=1 go test -run TestFactsUIFixture ./examples/demo", err)
-	}
-	if got, want := factFigures(t, b), factFigures(t, committed); !slices.Equal(got, want) {
-		t.Fatalf("%s is stale: run PACTO_UPDATE_GOLDEN=1 go test -run TestFactsUIFixture ./examples/demo\nnow %v\ncommitted %v", factsFixture, got, want)
-	}
+	return domains
 }
 
 // factFigures are the figures a fixture's facts read: what staleness means.

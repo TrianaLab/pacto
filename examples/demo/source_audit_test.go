@@ -288,17 +288,7 @@ func TestDemoAuditAgreesWithRunRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	latest := latestApprovedPromotion(t, p.Events)
-	var waits, approvals int
-	for _, r := range recs {
-		if r.Kind == runrecord.KindOperation && r.Type == "promote" && r.Environment == story.Prod && r.HeldFor != "" {
-			waits++
-		}
-	}
-	for _, e := range p.Events {
-		if e.Action == "approved" && slices.ContainsFunc(e.Tags, func(t string) bool { return strings.HasPrefix(t, "run-") }) {
-			approvals++
-		}
-	}
+	waits, approvals := prodWaits(recs), runApprovals(p.Events)
 	if waits == 0 || approvals != waits {
 		t.Errorf("prod holds %d approvals and the run records %d promotes that waited on a person: one per wait", approvals, waits)
 	}
@@ -306,6 +296,28 @@ func TestDemoAuditAgreesWithRunRecords(t *testing.T) {
 		t.Fatalf("newest prod promotion in the Audit log %s, in the run records %s", latest, newest)
 	}
 	assertProdIsSearchable(t, a)
+}
+
+// prodWaits is how many prod promote operations in recs waited on a person.
+func prodWaits(recs []runrecord.Record) int {
+	n := 0
+	for _, r := range recs {
+		if r.Kind == runrecord.KindOperation && r.Type == "promote" && r.Environment == story.Prod && r.HeldFor != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// runApprovals is how many approvals among events a run record's wait wrote (a run- tag).
+func runApprovals(events []auditlog.Event) int {
+	n := 0
+	for _, e := range events {
+		if e.Action == "approved" && slices.ContainsFunc(e.Tags, func(t string) bool { return strings.HasPrefix(t, "run-") }) {
+			n++
+		}
+	}
+	return n
 }
 
 // newestProdPromotion is the time of the newest prod promote operation in recs.

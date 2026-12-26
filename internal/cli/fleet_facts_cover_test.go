@@ -31,6 +31,15 @@ func TestFleetFactsOver(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := fleet.NewQuery(snap)
+	t.Run("summary", func(t *testing.T) { fleetFactsSummary(t, q) })
+	t.Run("keys", func(t *testing.T) { fleetFactsKeys(t, q, now) })
+	t.Run("command", func(t *testing.T) { fleetFactsCommand(t, q) })
+}
+
+// fleetFactsSummary: the default answer is the summary, each key's total what
+// the registry computes.
+func fleetFactsSummary(t *testing.T, q *fleet.Query) {
+	t.Helper()
 	raw, err := FleetFactsOver(q, nil, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -45,6 +54,14 @@ func TestFleetFactsOver(t *testing.T) {
 			t.Errorf("%s: the CLI says %d, the registry %d", f.Key, f.Total, want.Total)
 		}
 	}
+}
+
+// fleetFactsKeys: a metric reads the run records it is given, an unknown key
+// is an error and a live fact reads the readers it is given.
+func fleetFactsKeys(t *testing.T, q *fleet.Query, now time.Time) {
+	t.Helper()
+	var raw []byte
+	var err error
 	rec := &facts.Records{Scope: stats.Scope{Place: stats.FleetPlacement(q, nil)}, Now: now}
 	if raw, err = FleetFactsOver(q, rec, nil, "--key", "metric.promotions", "--window", "7d"); err != nil || !strings.Contains(string(raw), `"known": true`) {
 		t.Errorf("metric over records = %s %v", raw, err)
@@ -60,29 +77,38 @@ func TestFleetFactsOver(t *testing.T) {
 	if raw, err = FleetFactsOver(q, nil, nil, "--key", "drafts.pending"); err != nil || !strings.Contains(string(raw), `"known": false`) {
 		t.Errorf("a live fact with no reader = %s %v", raw, err)
 	}
-	run := func(query func(*cobra.Command) (*fleet.Query, error), records func(*cobra.Command, *fleet.Query) (*facts.Records, error), args ...string) (string, error) {
-		v := viper.New()
-		v.Set(outputFormatKey, "text")
-		cmd := factsCommand(query, records, func(*cobra.Command, *fleet.Query) (*facts.Live, error) { return nil, errors.New("cluster down") }, v)
-		var out strings.Builder
-		cmd.SetOut(&out)
-		cmd.SetArgs(args)
-		cmd.SilenceUsage, cmd.SilenceErrors = true, true
-		err := cmd.Execute()
-		return out.String(), err
-	}
+}
+
+// runFactsText runs `pacto fleet facts` in text over the given readers, its
+// live reader failing.
+func runFactsText(query func(*cobra.Command) (*fleet.Query, error), records func(*cobra.Command, *fleet.Query) (*facts.Records, error), args ...string) (string, error) {
+	v := viper.New()
+	v.Set(outputFormatKey, "text")
+	cmd := factsCommand(query, records, func(*cobra.Command, *fleet.Query) (*facts.Live, error) { return nil, errors.New("cluster down") }, v)
+	var out strings.Builder
+	cmd.SetOut(&out)
+	cmd.SetArgs(args)
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	err := cmd.Execute()
+	return out.String(), err
+}
+
+// fleetFactsCommand: the text output has rows and how many more there are; a
+// failed fleet, record or live read is an error.
+func fleetFactsCommand(t *testing.T, q *fleet.Query) {
+	t.Helper()
 	fleetOf := func(*cobra.Command) (*fleet.Query, error) { return q, nil }
-	text, err := run(fleetOf, nil, "--key", "services,metric.promotions", "--rows", "1")
+	text, err := runFactsText(fleetOf, nil, "--key", "services,metric.promotions", "--rows", "1")
 	if err != nil || !strings.Contains(text, "services") || !strings.Contains(text, "unknown") || !strings.Contains(text, "more") {
 		t.Errorf("text = %q %v", text, err)
 	}
-	if _, err := run(func(*cobra.Command) (*fleet.Query, error) { return nil, errors.New("fleet down") }, nil); err == nil {
+	if _, err := runFactsText(func(*cobra.Command) (*fleet.Query, error) { return nil, errors.New("fleet down") }, nil); err == nil {
 		t.Error("an unread fleet printed an answer")
 	}
-	if _, err := run(fleetOf, func(*cobra.Command, *fleet.Query) (*facts.Records, error) { return nil, errors.New("records down") }, "--key", "metric.promotions"); err == nil {
+	if _, err := runFactsText(fleetOf, func(*cobra.Command, *fleet.Query) (*facts.Records, error) { return nil, errors.New("records down") }, "--key", "metric.promotions"); err == nil {
 		t.Error("a failed record read printed an answer")
 	}
-	if _, err := run(fleetOf, nil, "--key", "todo.decide"); err == nil {
+	if _, err := runFactsText(fleetOf, nil, "--key", "todo.decide"); err == nil {
 		t.Error("a failed live read printed an answer")
 	}
 }

@@ -19,24 +19,7 @@ func TestTeamAndClusterFacts(t *testing.T) {
 		if s.Team == "" {
 			continue
 		}
-		rel := in.Q.TeamRelations(s.Team)
-		for _, side := range []string{"callers", "callees"} {
-			ls := rel.Callees
-			if side == "callers" {
-				ls = rel.Callers
-			}
-			want := 0
-			for _, l := range ls {
-				if l.Owner == "" {
-					want += l.Dependencies
-				}
-			}
-			f, err := facts.Compute(in, "team.unknownDependencies", facts.Scope{Object: s.Team + "|" + side})
-			if err != nil || !f.Known || f.Total != want {
-				t.Errorf("%s %s: %+v %v, want %d", s.Team, side, f, err, want)
-			}
-			checked++
-		}
+		checked += checkTeamUnknownDependencies(t, in, s.Team)
 	}
 	if checked == 0 {
 		t.Fatal("no team scope in the fixture")
@@ -55,6 +38,32 @@ func TestTeamAndClusterFacts(t *testing.T) {
 	}
 }
 
+// checkTeamUnknownDependencies holds team.unknownDependencies on each side of a team to the ownerless edges its
+// relations sum; the sides it checked.
+func checkTeamUnknownDependencies(t *testing.T, in facts.Input, team string) int {
+	t.Helper()
+	checked := 0
+	rel := in.Q.TeamRelations(team)
+	for _, side := range []string{"callers", "callees"} {
+		ls := rel.Callees
+		if side == "callers" {
+			ls = rel.Callers
+		}
+		want := 0
+		for _, l := range ls {
+			if l.Owner == "" {
+				want += l.Dependencies
+			}
+		}
+		f, err := facts.Compute(in, "team.unknownDependencies", facts.Scope{Object: team + "|" + side})
+		if err != nil || !f.Known || f.Total != want {
+			t.Errorf("%s %s: %+v %v, want %d", team, side, f, err, want)
+		}
+		checked++
+	}
+	return checked
+}
+
 // TestTeamServicesFilters: the team page's Show filter and search narrow the
 // one served list: problems keeps only services with an open finding, inferred
 // only those with no contract, and a match only names that contain it.
@@ -70,17 +79,7 @@ func TestTeamServicesFilters(t *testing.T) {
 		if err != nil || len(all.Rows) == 0 {
 			continue
 		}
-		for _, show := range []string{"problems", "inferred"} {
-			f, err := facts.Compute(in, "team.services", facts.Scope{Object: s.Team + "|" + show + "|"})
-			if err != nil {
-				t.Fatalf("%s %s: %v", s.Team, show, err)
-			}
-			for _, k := range f.Rows {
-				if !slices.Contains(all.Rows, k) {
-					t.Errorf("%s %s: %s is not the team's", s.Team, show, k)
-				}
-			}
-		}
+		checkTeamShows(t, in, s.Team, all.Rows)
 		name := snap.Services[fleet.ServiceKey(all.Rows[0])].Name
 		match := strings.ToUpper(name[:len(name)/2+1])
 		f, err := facts.Compute(in, "team.services", facts.Scope{Object: s.Team + "||" + match})
@@ -99,5 +98,21 @@ func TestTeamServicesFilters(t *testing.T) {
 	}
 	if _, err := facts.Compute(in, "team.services", facts.Scope{Object: "team:a|bogus|"}); err == nil {
 		t.Error("an unknown show must be refused")
+	}
+}
+
+// checkTeamShows: each Show filter of a team's services keeps only the team's own (all).
+func checkTeamShows(t *testing.T, in facts.Input, team string, all []string) {
+	t.Helper()
+	for _, show := range []string{"problems", "inferred"} {
+		f, err := facts.Compute(in, "team.services", facts.Scope{Object: team + "|" + show + "|"})
+		if err != nil {
+			t.Fatalf("%s %s: %v", team, show, err)
+		}
+		for _, k := range f.Rows {
+			if !slices.Contains(all, k) {
+				t.Errorf("%s %s: %s is not the team's", team, show, k)
+			}
+		}
 	}
 }

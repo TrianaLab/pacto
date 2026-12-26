@@ -30,12 +30,7 @@ func TestStoryFixReachesProd(t *testing.T) {
 	d := w.delivery
 	d.flagship(w.src, time.Now())
 	rev := publishStoryFix(t, w)
-	var held *delivery.OperationObject
-	for _, o := range d.ops {
-		if o.Metadata.Namespace == story.Test && o.Spec.Stage == "payments-service" && o.Spec.Params.To == rev.Digest && o.Status.Phase == delivery.PhaseHeld {
-			held = o
-		}
-	}
+	held := heldInTest(d, rev.Digest)
 	if held == nil || held.Status.Plan.Floor.Decision != delivery.AcceptUnknown {
 		t.Fatalf("2.2.1 in test: %+v", held)
 	}
@@ -55,6 +50,17 @@ func TestStoryFixReachesProd(t *testing.T) {
 	if fixesRange(owner) {
 		t.Error("an owner change counts as a Fix")
 	}
+}
+
+// heldInTest is payments-service's held operation in test toward digest, or nil.
+func heldInTest(d *demoDelivery, digest string) *delivery.OperationObject {
+	var held *delivery.OperationObject
+	for _, o := range d.ops {
+		if o.Metadata.Namespace == story.Test && o.Spec.Stage == "payments-service" && o.Spec.Params.To == digest && o.Status.Phase == delivery.PhaseHeld {
+			held = o
+		}
+	}
+	return held
 }
 
 // publishStoryFix is alice's Fix of payments-service's postgresql range,

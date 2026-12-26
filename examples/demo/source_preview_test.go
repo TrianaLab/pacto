@@ -84,27 +84,13 @@ func TestDemoPreview(t *testing.T) {
 		map[string]any{"name": "points", "ref": "oci://ghcr.io/trianalab/pacto/postgresql:16.1.0@" + demoDigest(f.src, "postgresql", "16.1.0"), "required": true, "configuration": "provisioning", "values": map[string]any{"size": "small", "storageGi": 20}},
 	}}
 	change := dashboard.BlockChangeInput{Kind: "service", Name: previewService, Edit: add}
-	var plan struct {
-		IntentDigest string `json:"intentDigest"`
-	}
-	post(t, h, "/api/block/plan", change, &plan)
-	var pv block.Preview
-	post(t, h, "/api/block/preview", dashboard.BlockPreviewInput{Changes: []dashboard.BlockPublishInput{{BlockChangeInput: change, IntentDigest: plan.IntentDigest}}}, &pv)
-	if len(pv.Steps) != 1 || pv.Steps[0].Status != block.StepPublished || !strings.Contains(pv.Steps[0].Ref, "-preview."+pv.ID) {
-		t.Fatalf("preview %+v", pv)
-	}
-	if code, st := previewState(t, h, pv.Environment); code != http.StatusOK || st.Ready || st.TTLLeft == 0 || st.Owner != story.Alice.User || len(st.Boxes) != 3 {
-		t.Fatalf("before the adapter: %d %+v", code, st)
-	}
+	digest := planDigest(t, h, change)
+	pv := startPreview(t, h, change, digest)
 	adapter()
 	checkReadyPreview(t, h, pv)
 	// the reviewed plan stays the same while the preview runs: it starts from the release, never the preview's prerelease
-	var again struct {
-		IntentDigest string `json:"intentDigest"`
-	}
-	post(t, h, "/api/block/plan", change, &again)
-	if again.IntentDigest != plan.IntentDigest {
-		t.Fatalf("planned again during the preview: %s, want %s", again.IntentDigest, plan.IntentDigest)
+	if again := planDigest(t, h, change); again != digest {
+		t.Fatalf("planned again during the preview: %s, want %s", again, digest)
 	}
 	// a link to the preview (a to-do) reads the revision it extends or discards, pinned to the same digest
 	_, st := previewState(t, h, pv.Environment)
@@ -118,15 +104,45 @@ func TestDemoPreview(t *testing.T) {
 		t.Fatalf("discard %+v, then %d", out, code)
 	}
 	// the preview, its extend and its discard each wrote a publish record (R11-02, RC13)
+	if published := previewPublished(d); len(published) != 3 || !strings.Contains(published[1], "-preview."+pv.ID+".1") {
+		t.Errorf("publish records %v, want the preview, its extend and its discard", published)
+	}
+}
+
+// startPreview previews change, planned as digest: one published preview revision, whose boxes read not ready yet,
+// owned by alice with a countdown running.
+func startPreview(t *testing.T, h http.Handler, change dashboard.BlockChangeInput, digest string) block.Preview {
+	t.Helper()
+	var pv block.Preview
+	post(t, h, "/api/block/preview", dashboard.BlockPreviewInput{Changes: []dashboard.BlockPublishInput{{BlockChangeInput: change, IntentDigest: digest}}}, &pv)
+	if len(pv.Steps) != 1 || pv.Steps[0].Status != block.StepPublished || !strings.Contains(pv.Steps[0].Ref, "-preview."+pv.ID) {
+		t.Fatalf("preview %+v", pv)
+	}
+	if code, st := previewState(t, h, pv.Environment); code != http.StatusOK || st.Ready || st.TTLLeft == 0 || st.Owner != story.Alice.User || len(st.Boxes) != 3 {
+		t.Fatalf("before the adapter: %d %+v", code, st)
+	}
+	return pv
+}
+
+// planDigest is the intent digest /api/block/plan answers for change.
+func planDigest(t *testing.T, h http.Handler, change dashboard.BlockChangeInput) string {
+	t.Helper()
+	var plan struct {
+		IntentDigest string `json:"intentDigest"`
+	}
+	post(t, h, "/api/block/plan", change, &plan)
+	return plan.IntentDigest
+}
+
+// previewPublished is the new revision of each published run record of the preview service, in order.
+func previewPublished(d *demoDelivery) []string {
 	var published []string
 	for _, e := range d.runs {
 		if r := e.Record; r.Kind == runrecord.KindPublish && r.Service == previewService && r.Outcome == runrecord.OutcomePublished {
 			published = append(published, r.NewRevision)
 		}
 	}
-	if len(published) != 3 || !strings.Contains(published[1], "-preview."+pv.ID+".1") {
-		t.Errorf("publish records %v, want the preview, its extend and its discard", published)
-	}
+	return published
 }
 
 // extendPreview: an extend of preview pv publishes its next revision, every

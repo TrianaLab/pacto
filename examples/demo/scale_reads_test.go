@@ -28,26 +28,6 @@ func TestScaleReachesTheRunRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := fleet.NewQuery(snap)
-	count := func(extra []runrecord.Record) (all, promotes int, envs map[string][]string) {
-		read, err := demoStats(story.Now, nil, extra...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		set, err := read(context.Background(), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		envs = map[string][]string{}
-		for _, e := range set.Entries {
-			if r := e.Record; r.Kind == runrecord.KindOperation {
-				promotes++
-				if !slices.Contains(envs[r.Service], r.Environment) {
-					envs[r.Service] = append(envs[r.Service], r.Environment)
-				}
-			}
-		}
-		return len(set.Entries), promotes, envs
-	}
 	none, err := demoScale{}.runRecords(story.Now, demoScale{}.chains(fleet.NewQuery(demoFleet(t))))
 	if err != nil || len(none) != 0 {
 		t.Fatalf("no scale adds %d records (%v)", len(none), err)
@@ -56,12 +36,47 @@ func TestScaleReachesTheRunRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, pa, _ := count(nil)
-	b, pb, envs := count(grown)
+	a, pa, _ := scaleRecordCount(t, nil)
+	b, pb, envs := scaleRecordCount(t, grown)
 	if b <= a || pb <= pa {
 		t.Fatalf("at scale the run records read %d (%d promotions), the story's %d (%d)", b, pb, a, pa)
 	}
-	// where each generated service runs, as the fleet's targets say
+	promotedWhereItRuns(t, snap, q, envs)
+	for _, st := range scale.ladders() {
+		if !slices.Contains(envs[st.Spec.Service.Name], st.Spec.Environment) {
+			t.Errorf("Delivery's Stage %s/%s has no promotion in Metrics", st.Spec.Environment, st.Spec.Service.Name)
+		}
+	}
+}
+
+// scaleRecordCount reads the demo's run records with extra: how many, how many promotions, and the environments each
+// service is promoted in.
+func scaleRecordCount(t *testing.T, extra []runrecord.Record) (all, promotes int, envs map[string][]string) {
+	t.Helper()
+	read, err := demoStats(story.Now, nil, extra...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, err := read(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	envs = map[string][]string{}
+	for _, e := range set.Entries {
+		if r := e.Record; r.Kind == runrecord.KindOperation {
+			promotes++
+			if !slices.Contains(envs[r.Service], r.Environment) {
+				envs[r.Service] = append(envs[r.Service], r.Environment)
+			}
+		}
+	}
+	return len(set.Entries), promotes, envs
+}
+
+// promotedWhereItRuns fails where a generated service has no promotion, or one in an environment none of its targets
+// runs in, as the fleet's targets say.
+func promotedWhereItRuns(t *testing.T, snap *fleet.FleetSnapshot, q *fleet.Query, envs map[string][]string) {
+	t.Helper()
 	runs := map[string][]string{}
 	for _, tg := range snap.Targets {
 		runs[tg.Service] = append(runs[tg.Service], tg.Environment)
@@ -74,11 +89,6 @@ func TestScaleReachesTheRunRecords(t *testing.T) {
 			if !slices.Contains(runs[n], e) {
 				t.Errorf("%s is promoted in %s, where none of its targets runs (%v)", n, e, runs[n])
 			}
-		}
-	}
-	for _, st := range scale.ladders() {
-		if !slices.Contains(envs[st.Spec.Service.Name], st.Spec.Environment) {
-			t.Errorf("Delivery's Stage %s/%s has no promotion in Metrics", st.Spec.Environment, st.Spec.Service.Name)
 		}
 	}
 }

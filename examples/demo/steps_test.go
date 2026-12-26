@@ -402,43 +402,61 @@ func TestStepsUIFixture(t *testing.T) {
 	// the served gates of every ladder step the board draws (pkg/facts step.gates over <ladder>/<from>><to>): the one list
 	// the live map's markers, a node's ports, the ladder and environment panels and a gate's dialog read (round 3, item 15),
 	// and Delivery Now's served Waiting and Moving now (delivery.waiting, delivery.moving)
-	var board struct {
-		Ladders []struct {
-			Name     string                      `json:"name"`
-			Segments []struct{ From, To string } `json:"segments"`
-		} `json:"ladders"`
-	}
-	if err := json.Unmarshal(fx["board"].(json.RawMessage), &board); err != nil {
-		t.Fatal(err)
-	}
-	ladderGates := map[string]any{}
-	for _, l := range board.Ladders {
-		for _, seg := range l.Segments {
-			o := l.Name + "/" + seg.From + ">" + seg.To
-			ladderGates[o] = get("/api/facts?keys=step.gates&object=" + url.QueryEscape(o))
-		}
-	}
+	ladderGates := ladderGatesOf(t, fx["board"].(json.RawMessage), get)
 	if len(ladderGates) == 0 {
 		t.Fatal("the demo board draws no ladder step: nothing for the map to agree on")
 	}
 	fx["ladderGates"], fx["now"] = ladderGates, get("/api/facts?keys=delivery.waiting,delivery.moving,ladders")
+	b, committed, ok := committedFixture(t, uiFixture, fx, "TestStepsUIFixture")
+	if !ok {
+		return
+	}
+	if got, want := evaluationOf(t, b), evaluationOf(t, committed); got != want {
+		t.Fatalf("%s is stale: run PACTO_UPDATE_GOLDEN=1 go test -run TestStepsUIFixture ./examples/demo\nnow:\n%s\ncommitted:\n%s", uiFixture, got, want)
+	}
+}
+
+// committedFixture marshals fx and, with PACTO_UPDATE_GOLDEN=1, writes it to path and answers ok false; otherwise it
+// answers what it marshalled beside the committed file, for the caller to compare the part that does not move.
+func committedFixture(t *testing.T, path string, fx any, test string) (b, committed []byte, ok bool) {
+	t.Helper()
 	b, err := json.MarshalIndent(fx, "", " ")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if os.Getenv("PACTO_UPDATE_GOLDEN") == "1" {
-		if err := os.WriteFile(uiFixture, append(b, '\n'), 0o644); err != nil {
+		if err := os.WriteFile(path, append(b, '\n'), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		return
+		return nil, nil, false
 	}
-	committed, err := os.ReadFile(uiFixture)
+	committed, err = os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("%v: run PACTO_UPDATE_GOLDEN=1 go test -run TestStepsUIFixture ./examples/demo", err)
+		t.Fatalf("%v: run PACTO_UPDATE_GOLDEN=1 go test -run %s ./examples/demo", err, test)
 	}
-	if got, want := evaluationOf(t, b), evaluationOf(t, committed); got != want {
-		t.Fatalf("%s is stale: run PACTO_UPDATE_GOLDEN=1 go test -run TestStepsUIFixture ./examples/demo\nnow:\n%s\ncommitted:\n%s", uiFixture, got, want)
+	return b, committed, true
+}
+
+// ladderGatesOf is the served gates of every ladder step the board draws.
+func ladderGatesOf(t *testing.T, board json.RawMessage, get func(string) json.RawMessage) map[string]any {
+	t.Helper()
+	var bd struct {
+		Ladders []struct {
+			Name     string                      `json:"name"`
+			Segments []struct{ From, To string } `json:"segments"`
+		} `json:"ladders"`
 	}
+	if err := json.Unmarshal(board, &bd); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]any{}
+	for _, l := range bd.Ladders {
+		for _, seg := range l.Segments {
+			o := l.Name + "/" + seg.From + ">" + seg.To
+			out[o] = get("/api/facts?keys=step.gates&object=" + url.QueryEscape(o))
+		}
+	}
+	return out
 }
 
 // evaluationOf is the part of a fixture that does not move with the clock:

@@ -96,6 +96,13 @@ func TestDemoBackUpNowWritesItsRunRecord(t *testing.T) {
 	if code := get("/api/stats?window=7d", &m); code != 200 {
 		t.Fatalf("stats %d", code)
 	}
+	if dev := devMetrics(m); dev == nil || dev.Backups.Of != 1 || dev.Backups.Count != 1 {
+		t.Errorf("Metrics count backups in dev %+v, want 1 of 1 (totals %+v)", dev, m.Totals)
+	}
+}
+
+// devMetrics is m's dev environment figures, or nil when it has none.
+func devMetrics(m dashboard.StatsAnswer) *stats.EnvironmentMetrics {
 	var dev *stats.EnvironmentMetrics
 	if m.Totals != nil {
 		for i := range m.Totals.Environments {
@@ -104,9 +111,7 @@ func TestDemoBackUpNowWritesItsRunRecord(t *testing.T) {
 			}
 		}
 	}
-	if dev == nil || dev.Backups.Of != 1 || dev.Backups.Count != 1 {
-		t.Errorf("Metrics count backups in dev %+v, want 1 of 1 (totals %+v)", dev, m.Totals)
-	}
+	return dev
 }
 
 // TestDemoApprovedRestoreWritesItsRunRecord is R11-02 (RC13): a restore a

@@ -155,24 +155,11 @@ func (s *Server) deliverySteps(ctx context.Context, in *stepsInput) (*stepsOutpu
 	out.Body.Listing, out.Body.Steps = l, []StepEvaluation{}
 	sc := stepsCtx{api: api, caller: caller, stages: stages, ops: ops, f: f, byKey: delivery.StagesByName(stages), listing: &out.Body.Listing}
 	if in.Service == "" && in.Operation == "" && in.Held {
-		paused := pausesOf(ctx, api, &out.Body.Listing, stages)
-		for _, service := range heldServices(stages, heldByStage(ops), paused) {
-			for _, ev := range s.serviceSteps(ctx, sc, nil, service, "") {
-				if delivery.StateHolds(ev.Condition) && ev.Condition != "waiting" {
-					out.Body.Steps = append(out.Body.Steps, ev)
-				}
-			}
-		}
+		out.Body.Steps = append(out.Body.Steps, s.heldSteps(ctx, sc)...)
 		return out, nil
 	}
 	if in.Service == "" && in.Operation == "" {
-		for _, service := range blockedServices(stages, ops) {
-			for _, ev := range s.serviceSteps(ctx, sc, nil, service, "") {
-				if ev.Operation == "" && ev.State == "failing" && envTier(ev.Environment) == "prod" {
-					out.Body.Steps = append(out.Body.Steps, ev)
-				}
-			}
-		}
+		out.Body.Steps = append(out.Body.Steps, s.blockedSteps(ctx, sc)...)
 		return out, nil
 	}
 	judged, service, err := stepsScope(in, ops, sc.byKey)
@@ -181,6 +168,34 @@ func (s *Server) deliverySteps(ctx context.Context, in *stepsInput) (*stepsOutpu
 	}
 	out.Body.Steps = s.serviceSteps(ctx, sc, judged, service, in.Environment)
 	return out, nil
+}
+
+// heldSteps is the held read: every step whose Stage is paused, failed, frozen or on auto-hold, over every service.
+func (s *Server) heldSteps(ctx context.Context, sc stepsCtx) []StepEvaluation {
+	var out []StepEvaluation
+	paused := pausesOf(ctx, sc.api, sc.listing, sc.stages)
+	for _, service := range heldServices(sc.stages, heldByStage(sc.ops), paused) {
+		for _, ev := range s.serviceSteps(ctx, sc, nil, service, "") {
+			if delivery.StateHolds(ev.Condition) && ev.Condition != "waiting" {
+				out = append(out, ev)
+			}
+		}
+	}
+	return out
+}
+
+// blockedSteps is the blocked read: every step into a prod Stage whose newest candidate nothing proposed yet and whose
+// gates fail now, over every service.
+func (s *Server) blockedSteps(ctx context.Context, sc stepsCtx) []StepEvaluation {
+	var out []StepEvaluation
+	for _, service := range blockedServices(sc.stages, sc.ops) {
+		for _, ev := range s.serviceSteps(ctx, sc, nil, service, "") {
+			if ev.Operation == "" && ev.State == "failing" && envTier(ev.Environment) == "prod" {
+				out = append(out, ev)
+			}
+		}
+	}
+	return out
 }
 
 // stepsCtx is what every service's steps are evaluated from: one read of the

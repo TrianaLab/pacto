@@ -86,12 +86,10 @@ func repositoryGapReasons(q *fleet.Query, res *fleet.EntityList) map[string]stri
 }
 
 // noRepository is the fact services.noRepository over the whole view: the
-// declared services no repository names. 0 when it cannot be computed.
+// declared services no repository names. The fact is over the whole view
+// with no filter, so the fleet has nothing to refuse: it never errs.
 func noRepository(q *fleet.Query) int {
-	f, err := facts.Compute(facts.Input{Q: q}, "services.noRepository", facts.Scope{})
-	if err != nil {
-		return 0
-	}
+	f, _ := facts.Compute(facts.Input{Q: q}, "services.noRepository", facts.Scope{})
 	return f.Total
 }
 

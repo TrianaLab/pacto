@@ -33,82 +33,19 @@ func TestPageFigures(t *testing.T) {
 			}
 		}
 	})[:20] {
-		d, err := q.EntityDetail(fleet.KindRevision, string(k))
-		if err != nil || d.Revision == nil {
-			continue
-		}
-		r := d.Revision
-		revs++
-		for key, want := range map[string]int{"contract.interfaces": r.Interfaces.Total, "contract.environments": r.Environments.Total,
-			"contract.configurations": r.Configurations.Total, "contract.policies": r.Policies.Total, "contract.findings": r.Validation.Total,
-			"contract.dependenciesUnresolved": r.UnresolvedDependencies.Total} {
-			if f := get(key, string(k)); !f.Known || f.Total != want {
-				t.Errorf("%s %s = %d (known %v), the detail lists %d", key, k, f.Total, f.Known, want)
-			}
-		}
-		// the parts partition their whole: declared sections of every section, persistent + temporary + not declared
-		if d, a := get("contract.sectionsDeclared", string(k)).Total, get("contract.sections", string(k)).Total; d > a {
-			t.Errorf("%s: %d declared of %d sections", k, d, a)
-		}
-		in, out, unk := get("contract.dependenciesInRange", string(k)).Total, get("contract.dependenciesOutOfRange", string(k)).Total, get("contract.dependenciesRangeUnknown", string(k)).Total
-		if in+out+unk != get("contract.dependencies", string(k)).Total {
-			t.Errorf("%s: dependency ranges %d+%d+%d do not partition %d", k, in, out, unk, get("contract.dependencies", string(k)).Total)
+		if checkRevisionFigures(t, q, get, k) {
+			revs++
 		}
 	}
 	for _, sv := range snap.Services {
 		if sv.Template || svcs >= 20 {
 			continue
 		}
-		d, err := q.EntityDetail(fleet.KindService, string(sv.Key))
-		if err != nil || d.Service == nil {
-			continue
+		n, ok := checkServiceFigures(t, q, get, sv)
+		if ok {
+			svcs++
 		}
-		svcs++
-		if f := get("service.targets", sv.Name); f.Total != d.Service.Deployments.Total {
-			t.Errorf("service.targets %s = %d, deployments %d", sv.Name, f.Total, d.Service.Deployments.Total)
-		}
-		if f := get("service.sources", sv.Name); f.Total != d.Service.Sources.Total {
-			t.Errorf("service.sources %s = %d, sources %d", sv.Name, f.Total, d.Service.Sources.Total)
-		}
-		obs, none := get("service.environmentsObserved", sv.Name).Total, get("service.targetsNoEnvironment", sv.Name).Total
-		if (obs == 0 && none == 0) != (d.Service.Deployments.Total == 0) {
-			t.Errorf("%s: %d observed environments and %d targets without one over %d targets", sv.Name, obs, none, d.Service.Deployments.Total)
-		}
-		for _, tk := range sv.Targets {
-			td, err := q.EntityDetail(fleet.KindTarget, string(tk))
-			if err != nil || td.Target == nil {
-				continue
-			}
-			targets++
-			if f := get("target.findings", string(tk)); f.Total != td.Target.Findings.Total {
-				t.Errorf("target.findings %s = %d, the detail lists %d", tk, f.Total, td.Target.Findings.Total)
-			}
-			if e, w, all := get("target.errors", string(tk)).Total, get("target.warnings", string(tk)).Total, get("target.findings", string(tk)).Total; e+w > all {
-				t.Errorf("%s: %d errors + %d warnings over %d findings", tk, e, w, all)
-			}
-		}
-		// the strip's marks list every breaking and held revision: the history facts count the same ones
-		w, err := q.History(fleet.HistoryQuery{Service: string(sv.Key)})
-		if err != nil {
-			continue
-		}
-		marks := map[string]int{}
-		for _, m := range w.Marks {
-			marks[m.Class]++
-		}
-		if f := get("history.breaking", sv.Name); f.Total != marks[fleet.HistoryBreaking] {
-			t.Errorf("history.breaking %s = %d, the strip marks %d", sv.Name, f.Total, marks[fleet.HistoryBreaking])
-		}
-		if f := get("history.held", sv.Name); f.Total != marks[fleet.HistoryHeld] {
-			t.Errorf("history.held %s = %d, the strip marks %d", sv.Name, f.Total, marks[fleet.HistoryHeld])
-		}
-		bins := 0
-		for _, b := range w.Bins {
-			bins += b.Revisions
-		}
-		if all := len(func() []string { f := get("history.unknown", sv.Name); return f.Rows }()); all > w.Revisions || bins+w.Undated != w.Revisions {
-			t.Errorf("history %s: %d unknown, %d binned + %d undated of %d revisions", sv.Name, all, bins, w.Undated, w.Revisions)
-		}
+		targets += n
 	}
 	if revs == 0 || svcs == 0 || targets == 0 {
 		t.Fatalf("the fixture is too thin: %d revisions, %d services, %d targets", revs, svcs, targets)
@@ -119,6 +56,105 @@ func TestPageFigures(t *testing.T) {
 	}
 	if f := get("databox.backupsKept", "svc/unread"); f.Known {
 		t.Errorf("databox.backupsKept with no reader is known: %+v", f)
+	}
+}
+
+// pageFact is one page fact over one object.
+type pageFact func(k, obj string) facts.Fact
+
+// checkRevisionFigures holds the contract figures of revision k to its detail; false when k has no detail.
+func checkRevisionFigures(t *testing.T, q *fleet.Query, get pageFact, k fleet.RevisionKey) bool {
+	t.Helper()
+	d, err := q.EntityDetail(fleet.KindRevision, string(k))
+	if err != nil || d.Revision == nil {
+		return false
+	}
+	r := d.Revision
+	for key, want := range map[string]int{"contract.interfaces": r.Interfaces.Total, "contract.environments": r.Environments.Total,
+		"contract.configurations": r.Configurations.Total, "contract.policies": r.Policies.Total, "contract.findings": r.Validation.Total,
+		"contract.dependenciesUnresolved": r.UnresolvedDependencies.Total} {
+		if f := get(key, string(k)); !f.Known || f.Total != want {
+			t.Errorf("%s %s = %d (known %v), the detail lists %d", key, k, f.Total, f.Known, want)
+		}
+	}
+	// the parts partition their whole: declared sections of every section, persistent + temporary + not declared
+	if d, a := get("contract.sectionsDeclared", string(k)).Total, get("contract.sections", string(k)).Total; d > a {
+		t.Errorf("%s: %d declared of %d sections", k, d, a)
+	}
+	in, out, unk := get("contract.dependenciesInRange", string(k)).Total, get("contract.dependenciesOutOfRange", string(k)).Total, get("contract.dependenciesRangeUnknown", string(k)).Total
+	if in+out+unk != get("contract.dependencies", string(k)).Total {
+		t.Errorf("%s: dependency ranges %d+%d+%d do not partition %d", k, in, out, unk, get("contract.dependencies", string(k)).Total)
+	}
+	return true
+}
+
+// checkServiceFigures holds the service, target and history figures of sv to its details: the targets it checked,
+// and false when sv has no detail.
+func checkServiceFigures(t *testing.T, q *fleet.Query, get pageFact, sv *fleet.ServiceRecord) (int, bool) {
+	t.Helper()
+	d, err := q.EntityDetail(fleet.KindService, string(sv.Key))
+	if err != nil || d.Service == nil {
+		return 0, false
+	}
+	if f := get("service.targets", sv.Name); f.Total != d.Service.Deployments.Total {
+		t.Errorf("service.targets %s = %d, deployments %d", sv.Name, f.Total, d.Service.Deployments.Total)
+	}
+	if f := get("service.sources", sv.Name); f.Total != d.Service.Sources.Total {
+		t.Errorf("service.sources %s = %d, sources %d", sv.Name, f.Total, d.Service.Sources.Total)
+	}
+	obs, none := get("service.environmentsObserved", sv.Name).Total, get("service.targetsNoEnvironment", sv.Name).Total
+	if (obs == 0 && none == 0) != (d.Service.Deployments.Total == 0) {
+		t.Errorf("%s: %d observed environments and %d targets without one over %d targets", sv.Name, obs, none, d.Service.Deployments.Total)
+	}
+	targets := 0
+	for _, tk := range sv.Targets {
+		if checkTargetFigures(t, q, get, tk) {
+			targets++
+		}
+	}
+	checkHistoryFigures(t, q, get, sv)
+	return targets, true
+}
+
+// checkTargetFigures holds the target figures of tk to its detail; false when tk has no detail.
+func checkTargetFigures(t *testing.T, q *fleet.Query, get pageFact, tk fleet.TargetKey) bool {
+	t.Helper()
+	td, err := q.EntityDetail(fleet.KindTarget, string(tk))
+	if err != nil || td.Target == nil {
+		return false
+	}
+	if f := get("target.findings", string(tk)); f.Total != td.Target.Findings.Total {
+		t.Errorf("target.findings %s = %d, the detail lists %d", tk, f.Total, td.Target.Findings.Total)
+	}
+	if e, w, all := get("target.errors", string(tk)).Total, get("target.warnings", string(tk)).Total, get("target.findings", string(tk)).Total; e+w > all {
+		t.Errorf("%s: %d errors + %d warnings over %d findings", tk, e, w, all)
+	}
+	return true
+}
+
+// checkHistoryFigures: the strip's marks list every breaking and held revision: the history facts count the same ones.
+func checkHistoryFigures(t *testing.T, q *fleet.Query, get pageFact, sv *fleet.ServiceRecord) {
+	t.Helper()
+	w, err := q.History(fleet.HistoryQuery{Service: string(sv.Key)})
+	if err != nil {
+		return
+	}
+	marks := map[string]int{}
+	for _, m := range w.Marks {
+		marks[m.Class]++
+	}
+	if f := get("history.breaking", sv.Name); f.Total != marks[fleet.HistoryBreaking] {
+		t.Errorf("history.breaking %s = %d, the strip marks %d", sv.Name, f.Total, marks[fleet.HistoryBreaking])
+	}
+	if f := get("history.held", sv.Name); f.Total != marks[fleet.HistoryHeld] {
+		t.Errorf("history.held %s = %d, the strip marks %d", sv.Name, f.Total, marks[fleet.HistoryHeld])
+	}
+	bins := 0
+	for _, b := range w.Bins {
+		bins += b.Revisions
+	}
+	if all := len(func() []string { f := get("history.unknown", sv.Name); return f.Rows }()); all > w.Revisions || bins+w.Undated != w.Revisions {
+		t.Errorf("history %s: %d unknown, %d binned + %d undated of %d revisions", sv.Name, all, bins, w.Undated, w.Revisions)
 	}
 }
 
