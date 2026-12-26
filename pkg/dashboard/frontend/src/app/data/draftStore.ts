@@ -71,6 +71,17 @@ const put = <T>(r: DraftRec<T>, prev?: Keyed | null) => {
 };
 const drop = (r: Keyed) => { queueMicrotask(told); try { store()?.removeItem(recKey(r)); } catch { /* storage off */ } };
 
+// R12-06 (RC46): a draft is created only by a person's input. A page that opens (a declare link redirected to the builder,
+// a wizard's step address, a door's start) writes no draft of its own: the store creates a record only once an input event
+// (a pointer, a key, a typed or pasted value) reached this page since its address last changed. A record that exists is
+// updated whatever moves it (a rebase, an ask, a publish clearing it). __pactoDraftsFree: the unit run's switch, set by
+// src/test-setup.ts so a test that saves a draft by hand needs no event (draftStore.input.test.ts turns it off).
+let inputSince = false;
+if (typeof window !== 'undefined') {
+  for (const t of ['pointerdown', 'keydown', 'input', 'change', 'paste', 'drop']) window.addEventListener(t, () => { inputSince = true; }, true);
+  window.addEventListener('hashchange', () => { inputSince = false; });
+}
+export const mayCreate = (): boolean => inputSince || !!(globalThis as { __pactoDraftsFree?: boolean }).__pactoDraftsFree;
 // the proposal an earlier ask of the draft produced, and when, which every later edit of it keeps
 const linkOf = (r: DraftRec<unknown> | null) => (r?.proposal ? { proposal: r.proposal, ...(r.proposedAt ? { proposedAt: r.proposedAt } : {}) } : {});
 // save: an edit. The first edit records the base it was made on; later edits keep it (and what was asked).
@@ -91,7 +102,7 @@ export function save<T>(kind: string, name0: string, edit: T, o: SaveOpts<T>): D
   const name = twinOf(kind, name0, target, source, value)?.name ?? name0;
   // R13 (item 11): the stored draft of this object and SOURCE; a draft from another source stays beside it, untouched
   const stored = read<T>(kind, name, source);
-  if (!stored && revOf(value) === revOf(plain(base.value ?? blank ?? null))) return { kind, name, target, rev: base.rev, base: plain(base.value) ?? null, value, asked: null, at: Date.now() };
+  if (!stored && (revOf(value) === revOf(plain(base.value ?? blank ?? null)) || !mayCreate())) return { kind, name, target, rev: base.rev, base: plain(base.value) ?? null, value, asked: null, at: Date.now() };
   // R9-10 (RC46): a draft is keyed to object, source and base revision: another source is another draft
   const was = stored;
   // R7-09 (RC46): a page still holding what was just sent (a wizard's state, a builder's canvas) saving it again does not
@@ -167,8 +178,9 @@ export const DRAFT_KINDS: Record<string, (name: string, value: unknown) => Targe
   'platform-map': () => ({ kind: 'ladder', name: 'platform-map' }),
   'platform-map-code': () => ({ kind: 'ladder', name: 'platform-map' }),
   wizard: cfTarget,
-  // the canvas draft is filed under its canvas id; its object is the service it edits (value.scope)
-  canvas: (name, v) => ({ kind: 'service', name: (v as { scope?: string } | null)?.scope || name }),
+  // R12-06 (RC46): the canvas draft is filed under the service it edits (views/arrives/canvas.ts canvasName), never its canvas
+  // id; its object is that service: its scope, else the service it draws (a new service), else the name it is filed under
+  canvas: (name, v) => { const c = v as { scope?: string; nodes?: { kind?: string; name?: string }[] } | null; return { kind: 'service', name: c?.scope || c?.nodes?.find((n) => n.kind === 'service' && n.name)?.name || name.split('|')[0] }; },
 };
 // R6-10 (RC46): what an ask does to a draft of each kind. keep: it stays the open draft the next ask adds to, nothing
 // unsaved (the platform map, a create flow); sent: the proposal now holds it on the server and the next ask joins that
@@ -188,10 +200,16 @@ export const DRAFT_EFFECT: Record<WriteOp, 'clear' | 'asked' | 'none'> = {
   blockPreview: 'none', blockPreviewDiscard: 'none', blockPreviewExtend: 'none', blockDraftWithdraw: 'none', deliveryPropose: 'none', deliveryDecide: 'none', deliveryCancel: 'none', deliveryLadderConfirm: 'none', fleetClusterApprove: 'none',
 };
 // proposal: the id the ask answered, linked to the draft it produced (sent() keeps it for the removal that names it)
+// R12-18 (RC03): a send of an object also takes the unnamed drafts of the same editor (the same kind and record name: a
+// create flow's goal) that a publish of that kind of object would have made, kept from before the name was typed: Build
+// never lists "Your draft offering, not named yet" after the offering was sent
 export function heard(op: string, obj: { kind: string; name: string }, proposal = ''): void {
   const fx = DRAFT_EFFECT[op as WriteOp] ?? 'none';
-  for (const r of all()) {
-    if (r.target?.kind !== obj.kind || r.target.name !== obj.name) continue;
+  const hit = all().filter((r) => r.target?.kind === obj.kind && r.target.name === obj.name);
+  const editors = new Set(hit.map((r) => `${r.kind}\u0000${r.name}`));
+  const unnamed = fx === 'none' ? [] : all().filter((r) => !r.target?.name && r.target?.kind === obj.kind && editors.has(`${r.kind}\u0000${r.name}`));
+  for (const r of unnamed) drop(r);
+  for (const r of hit) {
     if (fx === 'asked') { if (ASK_EFFECT[r.kind] === 'sent') sent(r.kind, r.name, proposal, Date.now(), r.source ?? ''); else { asked(r.kind, r.name, r.source ?? ''); if (proposal) link(r.kind, r.name, proposal, r.source ?? ''); } }
     else if (fx === 'clear') drop(r);
   }
@@ -240,6 +258,7 @@ export function replace<T>(kind: string, name0: string, r: { rev: string; value:
   if (!r) return clear(kind, name0);
   const name = twinOf(kind, name0, DRAFT_KINDS[kind]?.(name0, r.value) ?? { kind, name: name0 }, r.source, r.value)?.name ?? name0;
   const was = read<T>(kind, name, r.source);
+  if (!was && !mayCreate()) return;
   put({ kind, name, target: DRAFT_KINDS[kind]?.(name, r.value) ?? was?.target ?? { kind, name }, ...linkOf(was), ...plain(r), at: Date.now() }, was);
 }
 // revOf: a short, stable name for a published value a draft is made on (the platform map has no revision of its own)

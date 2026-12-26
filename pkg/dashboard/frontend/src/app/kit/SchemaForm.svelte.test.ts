@@ -188,7 +188,7 @@ describe('SchemaForm', () => {
     const el = show({ schema, vals: held({ host: 'Bad Host' }), check: null });
     const ph = (k: string) => el.querySelector<HTMLInputElement>(`[name="p.${k}"]`)!.placeholder;
     const help = (k: string) => el.querySelector(`[data-sf-help="${k}"]`)!.textContent;
-    expect([ph('ttl'), ph('egressCIDRs'), ph('host')]).toEqual(['15m', '10.0.0.0/16', 'shop.example.com']);
+    expect([ph('ttl'), ph('egressCIDRs'), ph('host')]).toEqual(['e.g. 15m', 'e.g. 10.0.0.0/16', 'e.g. shop.example.com']);
     expect(help('ttl')).toBe('How long the preview lives. Set once, the same in every environment.');
     expect(help('storageGi')).toBe('A number of GiB. Allows 10 to 500; default 20. Set once, the same in every environment.');
     expect(el.querySelector('[data-sf-live="host"]')?.textContent).toBe('Use the set format, such as shop.example.com.');
@@ -442,5 +442,30 @@ describe('cold test 14 M11: a schedule says its example once', () => {
     const s = { type: 'string', description: 'When a backup runs, as a five-field cron expression in UTC: 0 2 * * * runs every day at 02:00 UTC.', pattern: '^([0-9*/,-]+ ){4}[0-9*/,-]+$' } as JsonSchema;
     const h = helpOf({ k: 'schedule', s, required: false } as never, '', []);
     expect(h.match(/\* \* \*/g)?.length, 'one example').toBe(1);
+  });
+});
+
+// R12-09 (RC05), the property over every field kind SchemaForm draws: what a person types lands in the values object the
+// caller handed in, under the same key the caller's own check reads (the leaf key), as it is typed (input) and once it is
+// committed (change, onset), so a caller's Continue never reads a copy the form never wrote (ad.region vs region)
+describe('R12-09: the form writes the caller\'s object under the key it checks', () => {
+  it('every text, number and choice field, typed live and committed', () => {
+    const schema: JsonSchema = { type: 'object', required: ['region', 'subnetGroup', 'size', 'tier'], properties: {
+      region: { type: 'string', pattern: '^[a-z]{2}(-[a-z]+)+-[0-9]$' }, subnetGroup: { type: 'string' }, size: { type: 'integer', minimum: 1, maximum: 9 }, tier: { type: 'string', enum: ['small', 'large'] } } };
+    const vals = held({});
+    const sets: string[] = [];
+    const el = show({ schema, vals, check: null, name: (k: string) => 'ad.' + k, onset: (k: string) => sets.push(k) });
+    const typed: Record<string, string> = { region: 'eu-west-1', subnetGroup: 'db-subnets', size: '3' };
+    for (const [k, v] of Object.entries(typed)) {
+      const i = el.querySelector<HTMLInputElement>(`[name="ad.${k}"]`)!;
+      i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+      expect(vals[k], `${k} as typed`).toBe(v);
+      i.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+    }
+    const s = el.querySelector<HTMLSelectElement>('[name="ad.tier"]')!;
+    s.value = 'large'; s.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+    expect(vals.tier).toBe('large');
+    expect(sets).toEqual(['region', 'subnetGroup', 'size', 'tier']);
+    for (const i of el.querySelectorAll<HTMLInputElement>('input[type=text]')) expect(i.placeholder, i.name).toMatch(/^(e\.g\. |$)/);
   });
 });

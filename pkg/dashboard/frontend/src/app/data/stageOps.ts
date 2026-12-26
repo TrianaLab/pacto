@@ -16,6 +16,17 @@ export const DAY2: [id: string, label: string, what: string, type: string][] = [
   ['backup', 'Back up now', 'It takes a backup of the database now, outside its schedule', 'delivery.pacto.trianalab.io/backup'],
   ['break-glass', 'Emergency access', "It grants time-boxed elevated access with a reason, a person's approval and an automatic revoke", 'delivery.pacto.trianalab.io/break-glass'],
 ];
+// REASON_WHY (R12-09, RC05): the operations a person names a reason for before they are sent, and what the field says while
+// it is empty: the one rule the Stage dialog's field, its disabled send and the reason beside it read (OpsGroup errorsOf), so
+// Freeze is never sent with an empty Reason although "everyone sees why"
+export const REASON_WHY: Record<string, string> = {
+  pause: 'Say why it is frozen: everyone who reads the Stage sees it.',
+  resume: 'Say why it is unfrozen: everyone who reads the Stage sees it.',
+  restart: 'Say why it restarts: its record keeps the reason.',
+  'scale-override': 'A temporary override needs a reason.',
+  'break-glass': 'A temporary override needs a reason.',
+};
+export const reasonMissing = (op: string, reason: string): string => (REASON_WHY[op] && !reason.trim() ? REASON_WHY[op] : '');
 // the operations on one data box (#452 Lane M item 9): opened from that box's page only (?op=restore&configuration=),
 // never listed on a Stage, so a service with no backup policy shows neither
 export const ON_BOX = ['restore', 'backup'];

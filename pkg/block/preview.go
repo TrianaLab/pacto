@@ -7,6 +7,7 @@ import (
 	"maps"
 	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -59,8 +60,12 @@ var previewVersion = regexp.MustCompile(`-preview\.([a-z0-9]{1,16})(?:\.([1-9][0
 // golden path's allow none of it (shapeOf).
 const previewEnvironmentsKey = "add_environments"
 
-// previewExpires is the edit field an extend sets.
-const previewExpires = "set_environment_expires"
+// previewExpires is the edit field an extend sets, previewRemove the one a
+// discard sets.
+const (
+	previewExpires = "set_environment_expires"
+	previewRemove  = "remove_environments"
+)
 
 // PreviewID is the id of the preview of the reviewed plans under change
 // set set, 8 hex digits: made from what runs and the change set alone, so an
@@ -280,13 +285,41 @@ func PreviewOf(version string) (string, bool) {
 // extends the preview (ExtendChange) rather than discarding it.
 func PreviewExtends(c Change) bool { return c.Edit != nil && c.Edit.Set[previewExpires] != nil }
 
+// PreviewLifetime says service change c only moves or ends the lifetime of
+// a live preview revision (ExtendChange, DiscardChange): the revision it
+// edits is the one the preview already published, so its plan answers only
+// for that lifetime edit (unified audit R12-07, RC86: an extend refused for
+// a gateway the route names reported another block's error as its own).
+func PreviewLifetime(c Change) bool {
+	if c.Preview == "" || c.Start == nil || c.Start.Revision == nil || c.Edit == nil || len(c.Edit.Set) == 0 {
+		return false
+	}
+	e := *c.Edit
+	e.Set = nil
+	if !reflect.ValueOf(e).IsZero() {
+		return false
+	}
+	for k := range c.Edit.Set {
+		if k != previewExpires && k != previewRemove {
+			return false
+		}
+	}
+	return true
+}
+
+// lifetimeRefusals keeps the refusals of rs a preview lifetime edit
+// answers for: those at the environments it moves or ends.
+func lifetimeRefusals(rs []refusal.Refusal) []refusal.Refusal {
+	return slices.DeleteFunc(rs, func(r refusal.Refusal) bool { return !strings.HasPrefix(r.Path, "environments") })
+}
+
 // DiscardChange is the change that ends the preview of ref, a revision a
 // preview published: the same revision with the preview's environment
 // removed, published right after it. Once it is the service's newest
 // revision nothing declares the environment, and the promoter retires it.
 // A ref that names no live preview revision by digest is refused.
 func DiscardChange(ref Ref) (Change, error) {
-	return previewEdit(ref, func(env string) map[string]any { return map[string]any{"remove_environments": []any{env}} })
+	return previewEdit(ref, func(env string) map[string]any { return map[string]any{previewRemove: []any{env}} })
 }
 
 // ExtendChange is the change that moves the end of the preview of ref, a

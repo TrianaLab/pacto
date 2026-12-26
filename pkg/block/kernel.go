@@ -796,6 +796,9 @@ func (k *Kernel) checkPlanned(ctx context.Context, spec KindSpec, planned *Plan)
 	for i, n := range planned.Notes {
 		planned.Notes[i] = Readable(n)
 	}
+	if PreviewLifetime(planned.Change) {
+		planned.Refusals = lifetimeRefusals(planned.Refusals)
+	}
 	return planned.Refusals
 }
 

@@ -57,7 +57,9 @@
   // svelte-ignore state_referenced_locally
   let typed = $state(cfKept(goal[0]));
   const input = () => { typed = true; };
-  $effect(() => { const s = $state.snapshot(d); if (typed) cfSave(s); });
+  // R12-18 (RC03): once the change is sent the write path took the draft out of this browser (draftStore heard); the page
+  // still holding it never saves it back
+  $effect(() => { const s = $state.snapshot(d); if (typed && !untrack(() => flow.published.length)) cfSave(s); });
   let touched = $state<Record<string, boolean>>({});
   // the steps a Continue was tried on live in the draft, so a reload keeps the errors it showed
   const tried = $derived(d.tried ?? {});
@@ -115,7 +117,16 @@
   // the form's values as typed, and back into the draft as JSON typed by the schema
   const adVals = $derived(Object.fromEntries(Object.entries(d.adapterValues ?? {}).map(([f, v]) => { try { const x: unknown = JSON.parse(v); return [f, Array.isArray(x) ? JSON.stringify(x) : String(x)]; } catch { return [f, v]; } })));
   const setAd = (vals: Record<string, string>) => { const typed = adSchema ? valuesOf(adSchema, vals) : {}; d.adapterValues = Object.fromEntries(Object.entries(flat(typed as Record<string, unknown>)).map(([f]) => [f, JSON.stringify(f.split('.').reduce<unknown>((m, x) => (m as Record<string, unknown>)?.[x], typed))])); flow.reset(); };
-  const adMissing = $derived(adFields.filter((l) => l.required && !String(adVals[l.k] ?? '').trim()));
+  // R12-09 (RC05): the adapter form writes into one live object as typed (adForm, which SchemaForm's inputs mutate), and the
+  // missing-field check reads that same object under the same keys, so Continue follows the input, never a copy it never
+  // wrote (the form wrote a derived copy, so Region, Security groups and Subnet group filled left Continue off). The draft
+  // keeps it as typed JSON (setAd) on each committed change and before Continue.
+  let adForm = $state<Record<string, string>>({});
+  let adFor = '';
+  $effect.pre(() => { const key = `${d.goal}|${d.adapters?.[''] ?? ''}`; if (key !== adFor) { adFor = key; adForm = untrack(() => ({ ...adVals })); } });
+  const adMissing = $derived(adFields.filter((l) => l.required && l.s.default === undefined && !String(adForm[l.k] ?? '').trim()));
+  // each missing value is said under its own field (SchemaForm given), never in one line below the form
+  const adGiven = $derived(adMissing.map((l) => ({ code: 'ParameterRequired', path: 'adapterValues.' + l.k, message: `${labelOf(l.k)}: fill it in.` })));
   // ?use= starts from what a suggestion or a palette tile named, once per draft: what Pacto found first, then a starter;
   // src:id names one source exactly (run:postgres-legacy, a running release)
   // (every Accept button lands here with ?use=, #600 M15l D1: it replaces an older pick the session kept, once per address)
@@ -138,8 +149,8 @@
   let ownerOk = $state(true);
   // the field a validation reason names, brought into view and focused (the Review's Fix it and Continue's Go to it alike)
   // a field that is a group (step 1's list of golden paths) takes the focus on its first control, so the click lands somewhere
-  const goField = (f: string) => { const el = document.querySelector<HTMLElement>(`[data-cff="${CSS.escape(f)}"]`); const FOC = 'input:not([type=hidden]), select, textarea, button, a[href], [tabindex]:not([tabindex="-1"])'; const t = el && !el.matches(FOC) ? (el.querySelector<HTMLElement>(`:is(${FOC}):not(:disabled)`) ?? el) : el; el?.scrollIntoView?.({ block: 'center' }); t?.focus({ preventScroll: true }); };
-  const errs = $derived(builds ? [...cfErrs(d, taken === false, taken === true), ...(ownerOk ? [] : [{ f: 'owner', step: 3, code: 'ArgumentInvalid', msg: 'Pick an owner team Pacto reads.' }]), ...(adMissing.length ? [{ f: 'adapterValues', step: 3, code: 'ParameterRequired', msg: `Fill in what the adapter needs: ${adMissing.map((l) => labelOf(l.k).toLowerCase()).join(', ')}.` }] : [])] : []);
+  const goField = (f: string) => { const el = document.querySelector<HTMLElement>(`[data-cff="${CSS.escape(f)}"]`) ?? document.querySelector<HTMLElement>(`[name="${CSS.escape(f)}"]`); const FOC = 'input:not([type=hidden]), select, textarea, button, a[href], [tabindex]:not([tabindex="-1"])'; const t = el && !el.matches(FOC) ? (el.querySelector<HTMLElement>(`:is(${FOC}):not(:disabled)`) ?? el) : el; el?.scrollIntoView?.({ block: 'center' }); t?.focus({ preventScroll: true }); };
+  const errs = $derived(builds ? [...cfErrs(d, taken === false, taken === true), ...(ownerOk ? [] : [{ f: 'owner', step: 3, code: 'ArgumentInvalid', msg: 'Pick an owner team Pacto reads.' }]), ...(adMissing.length ? [{ f: 'ad.' + adMissing[0].k, step: 3, code: 'ParameterRequired', msg: `Fill in what the adapter needs: ${adMissing.map((l) => labelOf(l.k).toLowerCase()).join(', ')}.` }] : [])] : []);
   // a later step with nothing picked opens step 1 and says why, as the gate note does (a ?use= pick lands first)
   // a pick whose own step still refuses it (a name already in the catalog) holds the flow there too: the later steps never
   // say a step 1 mistake
@@ -155,7 +166,7 @@
   const backed = $derived.by(() => { const why = q().get('why') === 'first'; return at === 1 && !d.pick && (gated || gatedAt === step || why); });
   // a mistake shows once its step was tried or its field touched, and never before its step: a later step's field (the
   // owner of a first publish) is not an error of the pick (path coverage, root cause 3)
-  const shows = (e: { f: string; step: number }) => (touched[e.f] || tried[e.step]) && e.step <= at;
+  const shows = (e: { f: string; step: number; code?: string }) => (touched[e.f] || tried[e.step] || e.code === 'NameTaken') && e.step <= at;
   const fe = (f: string) => errs.find((x) => x.f === f && shows(x));
   // Where and who starts with your team as the owner: team platform when you are on it, else your one team
   $effect(() => { if (builds && at === 3 && !d.owner && !touched.owner) { const t = actor().teams; d.owner = t.includes(PLATFORM) ? PLATFORM : t.length === 1 ? t[0] : ''; } });
@@ -184,7 +195,8 @@
   $effect(() => { const st = published ? 5 : at; if (shownStep && st !== shownStep) queueMicrotask(() => { scrollTo(0, 0); document.getElementById('cf-h')?.focus(); }); shownStep = st; });
   const next = () => {
     const bad = errs.filter((x) => x.step === at);
-    if (bad.length) { tried[at] = true; queueMicrotask(() => document.querySelector<HTMLElement>(`[aria-describedby="cf-e-${bad[0].f}"]`)?.focus() ?? document.querySelector<HTMLElement>('[data-cftab][aria-selected="true"]')?.focus()); return; }
+    if (bad.length) { tried[at] = true; queueMicrotask(() => { const el = document.querySelector<HTMLElement>(`[aria-describedby="cf-e-${bad[0].f}"]`); if (el) el.focus(); else if (bad[0].f.startsWith('ad.')) goField(bad[0].f); else document.querySelector<HTMLElement>('[data-cftab][aria-selected="true"]')?.focus(); }); return; }
+    if (at === 3 && adFields.length) setAd({ ...adForm });
     location.hash = cfHref(k, at + 1);
   };
 
@@ -268,7 +280,7 @@
        you publish, Who publishes and the change as YAML, then a fresh sign-in and the result named from the planned change.
        A mistake of an earlier step links to it above the review -->
   {#if !published && (errs.length || planErrs.length)}<div class="cf-block" id="cf-blk">{#each errs as e (e.f)}<p>{e.msg}<span class="cf-code" data-code={e.code}></span>{#if e.step !== at} <a href={cfHref(k, e.step)}>Go to step {e.step}</a>{:else} <button type="button" class="linkb" data-cffix={e.f} onclick={() => goField(e.f)}>Fix it</button>{/if}</p>{/each}{#each planErrs as e, i (i)}<p data-cfplanerr={e.f || undefined}>{e.msg}<span class="cf-code" data-code={e.code}></span>{#if e.step < 4 && e.step !== at}{' '}<a href={cfHref(k, e.step)}>Go to step {e.step}</a>{:else if e.step === at && e.f}{' '}<button type="button" class="linkb" data-cffix={e.f} onclick={() => goField(e.f)}>Fix it</button>{/if}</p>{/each}</div>{/if}
-  <ChangeFlow {flow} kind={kind} name={nm} home={homeOf} {sentences} steps={false} ver={d.version} blocked={errs[0] ? `Fix this first: ${errs[0].msg}` : ''} notes={[k === 'offer' ? `Pacto publishes ${nm} ${d.version}, signed by you, to ${registry || 'your registry'}. Teams find it under Offerings. No Git commit.` : `Pacto publishes ${nm} ${d.version}. A new service started from it is built from the template ${d.pick?.title ?? 'you picked'} and gets its own first version, owned by the team that starts it, and asks for ${choices.length ? choices.map((c) => c.k).join(', ') : "the template's own values"}.`]} done={k === 'offer' ? `${nm} ${d.version} is in your teams' catalog.` : `${nm} ${d.version} is published: new services can start from it.`} after={k === 'offer' ? { text: `Teams find ${nm} under Offerings.`, href: homeOf, act: `Open ${nm}` } : { text: `New services start from ${nm}. Next, choose the offerings each of them gets: they are its bundled offerings.`, href: hrefFor(`/build/golden-paths/${encodeURIComponent(nm)}`, { focus: 'bundled' }), act: 'Choose what it bundles' }}>
+  <ChangeFlow {flow} kind={kind} name={nm} home={homeOf} {sentences} steps={false} ver={d.version} blocked={errs[0] ? `Fix this first: ${errs[0].msg}` : ''} notes={[flow.proposeTo ? `Pacto sends ${nm} ${d.version} to team ${flow.proposeTo} for review. Once they publish it${k === 'offer' ? `, teams find it under Offerings` : ', new services can start from it'}. No Git commit.` : k === 'offer' ? `Pacto publishes ${nm} ${d.version}, signed by you, to ${registry || 'your registry'}. Teams find it under Offerings. No Git commit.` : `Pacto publishes ${nm} ${d.version}. A new service started from it is built from the template ${d.pick?.title ?? 'you picked'} and gets its own first version, owned by the team that starts it, and asks for ${choices.length ? choices.map((c) => c.k).join(', ') : "the template's own values"}.`]} done={k === 'offer' ? `${nm} ${d.version} is in your teams' catalog.` : `${nm} ${d.version} is published: new services can start from it.`} after={k === 'offer' ? { text: `Teams find ${nm} under Offerings.`, href: homeOf, act: `Open ${nm}` } : { text: `New services start from ${nm}. Next, choose the offerings each of them gets: they are its bundled offerings.`, href: hrefFor(`/build/golden-paths/${encodeURIComponent(nm)}`, { focus: 'bundled' }), act: 'Choose what it bundles' }}>
     {#snippet edit()}{#if plannedAt && !busy && (plan || pErrs.length)}<p class="more" role="status" data-cfplanned>Plan {plans}, made at {plannedAt}.</p>{/if}<div class="cf-nav"><span class="cf-nav-l"><a class="btn" href={cfHref(k, 3)}>Back to where and who</a></span></div>{/snippet}
   </ChangeFlow>
   <!-- round 3 W10: What Pacto writes stays on step 4 beside the review, never only in the edit state the review replaces -->
@@ -344,7 +356,7 @@
       {:else if !ifStart}<p class="more">No offering Pacto reads implements {d.pick.id} yet, so its pinned reference is unknown. <a href="#/build/catalog?import=interface">Import it</a> by digest first.</p>
       {:else}<label class="fld"><span>Adapter in every environment</span><select data-cfadapter="default" data-cff="adapter" value={d.adapters?.[''] ?? ''} onchange={(e) => setAdapter('', e.currentTarget.value)} aria-describedby="cf-e-adapter" aria-invalid={fe('adapter') ? 'true' : undefined}><option value="">Pick an adapter</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{@render ferr('adapter')}
         {#if envNames.length}<details class="md cf-envad"><summary>A different adapter in one environment</summary>{#each envNames as e (e)}<label class="fld"><span>In {e}</span><select data-cfadapter={e} value={d.adapters?.[e] ?? ''} onchange={(ev) => setAdapter(e, ev.currentTarget.value)}><option value="">the adapter above</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{/each}</details>{/if}
-        {#if d.adapters?.['']}<div class="cf-adfields" data-cf-adfields data-cff="adapterValues" tabindex="-1">{#if adSchema === undefined}<p class="more" role="status">Pacto is reading what {adapterLabel(d.adapters[''])} needs…</p>{:else if adSchema === null}<p class="more" data-cf-adfields-unknown>Pacto could not read what {adapterLabel(d.adapters['']) || 'the adapter'} needs: unknown, not none. Review and publish names any value it still needs.</p>{:else if adFields.length}<h4 class="h4">What {adapterLabel(d.adapters['']) || 'the adapter'} needs from the platform</h4><SchemaForm schema={adSchema} bind:vals={() => adVals, setAd} check={null} unchecked="Review and publish checks these with the rest of the offering." name={(f) => 'ad.' + f} at="adapterValues." given={pErrs.map((e) => ({ code: e.code, path: e.path ?? '', message: withoutAgentHints(e.message) }))} />{@render ferr('adapterValues')}{:else}<p class="more" data-cf-adfields-none>{adapterLabel(d.adapters['']) || 'The adapter'} needs nothing more from the platform.</p>{/if}</div>{/if}{/if}</section>{/if}
+        {#if d.adapters?.['']}<div class="cf-adfields" data-cf-adfields data-cff="adapterValues" tabindex="-1">{#if adSchema === undefined}<p class="more" role="status">Pacto is reading what {adapterLabel(d.adapters[''])} needs…</p>{:else if adSchema === null}<p class="more" data-cf-adfields-unknown>Pacto could not read what {adapterLabel(d.adapters['']) || 'the adapter'} needs: unknown, not none. Review and publish names any value it still needs.</p>{:else if adFields.length}<h4 class="h4">What {adapterLabel(d.adapters['']) || 'the adapter'} needs from the platform</h4><SchemaForm schema={adSchema} vals={adForm} onset={() => setAd({ ...adForm })} check={null} eager={!!tried[3]} unchecked="Review and publish checks these with the rest of the offering." name={(f) => 'ad.' + f} at="adapterValues." given={[...(tried[3] ? adGiven : []), ...pErrs.map((e) => ({ code: e.code, path: e.path ?? '', message: withoutAgentHints(e.message) }))]} />{:else}<p class="more" data-cf-adfields-none>{adapterLabel(d.adapters['']) || 'The adapter'} needs nothing more from the platform.</p>{/if}</div>{/if}{/if}</section>{/if}
     {#if k === 'offer'}<section class="cf-avail" aria-labelledby="cf-av-h"><h3 class="h4" id="cf-av-h">Environments</h3><AvailEdit name={nm} {map} own bind:picked={() => d.avail ?? [], (v) => (d.avail = v)} bind:edits={() => d.availEdits, (v) => (d.availEdits = v)} /></section>{/if}
     <EntityPick kind="team" blank label="Owner (team)" bind:value={d.owner} bind:ok={ownerOk} placeholder="Type a team" attrs={{ 'data-cff': 'owner' }} hint="The team that owns it. {k === 'offer' ? 'An offering' : 'A golden path'} published for the first time needs one." oninput={() => (touched.owner = true)} />{@render ferr('owner')}
   {:else}

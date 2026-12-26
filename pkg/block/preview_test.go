@@ -3,6 +3,7 @@ package block
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -410,5 +411,43 @@ func TestPreviewAsAnswered(t *testing.T) {
 	pv.Steps = []PublishStep{{Status: StepPublished}}
 	if got := pv.AsAnswered(); got.Expires == "" || got.DraftedOnly() {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// TestPreviewLifetimeAnswersOnlyForItself (unified audit R12-07, RC86): an
+// extend or a discard of a live preview revision plans only its lifetime
+// edit: a route whose gateway the registry does not hold, which a new
+// revision is refused for, never refuses the extend; the same revision
+// planned as an ordinary edit still is.
+func TestPreviewLifetimeAnswersOnlyForItself(t *testing.T) {
+	ref := ParseRef("oci://reg.io/acme/orders:1.0.0-preview.ab@sha256:" + strings.Repeat("a", 64))
+	ext, err := ExtendChange(ref, "2030-01-01T00:00:00Z")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dis, err := DiscardChange(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !PreviewLifetime(ext) || !PreviewLifetime(dis) {
+		t.Fatal("extend and discard are lifetime edits")
+	}
+	other := ext
+	other.Edit = &Edit{Set: map[string]any{previewExpires: ext.Edit.Set[previewExpires]}, Values: map[string]any{"x": 1}}
+	if PreviewLifetime(other) || PreviewLifetime(Change{Kind: KindService, Name: "orders"}) {
+		t.Fatal("an edit that sets more, or no preview, is no lifetime edit")
+	}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: routeService("nowhere", "internal")}}, Registry: gatewayRegistry()})
+	for name, c := range map[string]Change{"extend": ext, "discard": dis} {
+		if p, err := k.PlanChange(t.Context(), c); err != nil || slices.ContainsFunc(p.Refusals, func(r refusal.Refusal) bool { return r.Code == refusal.GatewayUnknown }) {
+			t.Fatalf("%s reported another block's refusal: %+v %v", name, p.Refusals, err)
+		}
+	}
+	if _, err := planRoute(t, gatewayRegistry(), routeService("nowhere", "internal")); !refusedWith(err, refusal.GatewayUnknown) {
+		t.Fatalf("an ordinary plan still refuses the gateway: %v", err)
+	}
+	kept := lifetimeRefusals([]refusal.Refusal{{Code: refusal.GatewayUnknown, Path: "configurations.r.values.gateway"}, {Code: refusal.ArgumentInvalid, Path: "environments.preview-ab.expires"}})
+	if len(kept) != 1 || kept[0].Path != "environments.preview-ab.expires" {
+		t.Fatalf("%+v", kept)
 	}
 }

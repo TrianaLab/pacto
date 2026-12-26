@@ -89,3 +89,53 @@ it('W15: lists the teams before typing and picks one with a click', async () => 
   document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-review]')!.click(); await settle();
   expect(plan).toHaveBeenCalledWith(expect.objectContaining({ edit: { 'service.owner.team': 'billing' } }));
 });
+
+// R12-15 (RC83), the one close guard every dialog passes (Dialog.svelte, ui.svelte.ts closeDialog): a dialog with a pick or a
+// typed value never closes silently on Close, Escape or the backdrop; it asks, Keep editing keeps every value, and only
+// Discard closes it, so it opens again on what is published. A dialog with nothing entered closes at once.
+it('R12-15: a dirty dialog asks before Close, Escape or the backdrop discard it', async () => {
+  const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+  apps.push(frame(f));
+  apps.push(mount(OwnerEdit, { target: g, props: { name: 'pay', team: 'payments', contacts: [], summary: 'Pays', domain: 'money' } }));
+  flushSync();
+  const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`);
+  // nothing entered: Close closes
+  g.querySelector<HTMLButtonElement>('[data-owedit]')!.click(); await settle();
+  q<HTMLButtonElement>('[data-dclose]')!.click(); await settle();
+  expect(ui.dialog).toBeNull();
+  g.querySelector<HTMLButtonElement>('[data-owedit]')!.click(); await settle();
+  expect(q('[data-owf-teams]')!.getAttribute('aria-labelledby'), 'the team chips have a label of their own').toBe('owf-teams-l');
+  expect(q<HTMLInputElement>('[data-owf="domain"]')!.value, 'the domain is in the same form').toBe('money');
+  // a chip pick alone is something entered (R11-14: Close dropped the pick silently)
+  q<HTMLButtonElement>('[data-owf-team]')!.click(); await settle();
+  q<HTMLButtonElement>('[data-dclose]')!.click(); await settle();
+  expect(q('[data-dialog-ask]'), 'a pick asks before Close').not.toBeNull();
+  q<HTMLButtonElement>('[data-dialog-keep]')!.click(); await settle();
+  set(q<HTMLInputElement>('[data-owf="dri"]')!, 'ann@acme.io'); await settle();
+  for (const close of [() => q<HTMLButtonElement>('[data-dclose]')!.click(), () => document.querySelector<HTMLElement>('.drawer-bg[data-dclose]')!.click(), () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))]) {
+    close(); await settle();
+    expect(ui.dialog, 'still open').not.toBeNull();
+    expect(q('[data-dialog-ask]'), 'it asks').not.toBeNull();
+    q<HTMLButtonElement>('[data-dialog-keep]')!.click(); await settle();
+    expect(q<HTMLInputElement>('[data-owf="dri"]')!.value, 'Keep editing keeps the value').toBe('ann@acme.io');
+  }
+  q<HTMLButtonElement>('[data-dclose]')!.click(); await settle();
+  q<HTMLButtonElement>('[data-dialog-discard]')!.click(); await settle();
+  expect(ui.dialog).toBeNull();
+  g.querySelector<HTMLButtonElement>('[data-owedit]')!.click(); await settle();
+  expect(q<HTMLInputElement>('[data-owf="dri"]')!.value, 'opened again on what is published').toBe('');
+});
+it('R12-15: a new domain is one planned change with the owner, and asks for the routes apart', async () => {
+  const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', declarations: 'x', intentDigest: 'sha256:o', refusals: [] } as never);
+  const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+  apps.push(frame(f));
+  apps.push(mount(OwnerEdit, { target: g, props: { name: 'pay', team: 'payments', contacts: [], summary: 'Pays', domain: 'money' } }));
+  flushSync();
+  g.querySelector<HTMLButtonElement>('[data-owedit]')!.click(); await settle();
+  const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`)!;
+  set(q<HTMLInputElement>('[data-owf="domain"]'), 'billing');
+  set(q<HTMLInputElement>('[data-owf="team"]'), 'billing'); await settle();
+  q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
+  expect(plan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'service', name: 'pay', edit: { domain: 'billing', owner: 'billing' } }));
+  vi.restoreAllMocks();
+});

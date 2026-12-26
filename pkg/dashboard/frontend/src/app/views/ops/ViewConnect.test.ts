@@ -22,8 +22,8 @@ it('shows the plan\'s ApplierOverlap refusal on Review and publish', async () =>
   await settle();
   expect(plan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'source' }));
   // the one Review and publish (ChangeFlow) says the refusal with its code and keeps Publish off beside it
-  expect(g.querySelector('[data-tri="Problem"]')!.getAttribute('data-code')).toBe('ApplierOverlap');
-  expect(g.querySelector<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(true);
+  expect(document.querySelector('[data-tri="Problem"]')!.getAttribute('data-code')).toBe('ApplierOverlap');
+  expect(document.querySelector<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(true);
 });
 
 it('opens Review and publish only once the choices pass: the stepper says why and the address stays on Choices (path coverage, root cause 2)', async () => {
@@ -84,15 +84,15 @@ it('W04: an empty required Secret reference blocks Review and names itself; a ty
 it('W16: Review lists the chosen values', async () => {
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [], intentDigest: 'sha256:x' } as never);
   const g = await open('#/sources/connect?kind=argocd&step=3&ep=https://argo.example&scl=eu-prod&sns=payments');
-  const chosen = g.querySelector('.cf-sents')!.textContent!;
+  const chosen = document.querySelector('.cf-sents')!.textContent!;
   expect(chosen).toContain('https://argo.example');
   expect(chosen).toContain('namespace payments');
   // R6-12: one connection is one change, said once: one sentence, one What changes, one way back
-  expect(g.querySelectorAll('.cf-sents li')).toHaveLength(1);
-  expect(g.querySelector('[data-cf-publish]')!.textContent).toContain('source argo');
-  expect(g.querySelector('[data-cf-publish]')!.textContent).not.toMatch(/\d changes/);
-  expect([...g.querySelectorAll('h2,h3,h4')].filter((h) => h.textContent === 'What changes')).toHaveLength(1);
-  expect(g.querySelector('a[data-cf-keep]')!.getAttribute('href')).toMatch(/step=2/);
+  expect(document.querySelectorAll('.cf-sents li')).toHaveLength(1);
+  expect(document.querySelector('[data-cf-publish]')!.textContent).toContain('source argo');
+  expect(document.querySelector('[data-cf-publish]')!.textContent).not.toMatch(/\d changes/);
+  expect([...document.querySelectorAll('h2,h3,h4')].filter((h) => h.textContent === 'What changes')).toHaveLength(1);
+  expect(document.querySelector('a[data-cf-keep]')!.getAttribute('href')).toMatch(/step=2/);
   expect(g.querySelectorAll('.flow-nav')).toHaveLength(0);
 });
 // R6-27 (RC37): a connection is named on Choices; a name a connected source holds is flagged there, before Review

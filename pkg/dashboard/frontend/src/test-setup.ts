@@ -82,3 +82,18 @@ beforeEach(() => {
 // kit/acting.ts reads person.may from the server; the unit run answers it for the test's session (src/test-may.ts)
 import { testMay } from './test-may.ts';
 (globalThis as { __pactoTestMay?: typeof testMay }).__pactoTestMay = testMay;
+
+// R12-08 (RC88): an effect that writes state it reads loops until Svelte stops it with effect_update_depth_exceeded, which a
+// boundary catches and logs. Any test whose run logs it fails, whatever it asserts (the same guard as the e2e-functional
+// console fixture, e2e-functional/journeys/lib.ts DEPTH).
+import { afterEach } from 'vitest';
+const depthSeen: string[] = [];
+for (const lvl of ['error', 'warn', 'log'] as const) {
+  const was = console[lvl].bind(console);
+  console[lvl] = (...a: unknown[]) => { const t = a.map((x) => (x instanceof Error ? `${x.message}` : String(x))).join(' '); if (t.includes('effect_update_depth_exceeded')) depthSeen.push(t.slice(0, 300)); was(...a); };
+}
+afterEach(() => { const seen = depthSeen.splice(0); if (seen.length) throw new Error(`effect_update_depth_exceeded logged during this test (an effect writes state it reads):\n${seen.join('\n')}`); });
+
+// data/draftStore.ts creates a draft only after a person's input on the page; a unit test that saves one by hand needs no
+// event (draftStore.input.test.ts turns this off to prove the rule)
+(globalThis as { __pactoDraftsFree?: boolean }).__pactoDraftsFree = true;
