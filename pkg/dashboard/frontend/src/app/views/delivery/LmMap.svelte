@@ -1,4 +1,6 @@
 <script lang="ts">
+  // R12-29 (RC32): every environment fact here reads the page's one Showing state (the address's show=)
+  import { homeScope as shownSc } from '../../data/shell/home.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { figAttrs } from '../../data/figures.ts';
@@ -34,10 +36,10 @@
   const attnOf = (r: Rung) => fact('environment.attention', { object: r.name });
   const midOf = (own: Ladder[]) => own[Math.floor((own.length - 1) / 2)];
   // a station's height (layout only) from the served count of the changes into it, never the map's own chips counted
-  const estH = (r: Rung) => stationHeight(r, fact('delivery.envChanges', { object: r.id })?.total ?? 0);
+  const estH = (r: Rung) => stationHeight(r, fact('delivery.envChanges', { ...shownSc(), object: r.id })?.total ?? 0);
 </script>
 
-{#snippet station(r: Rung)}{@const inN = nodeT(r)}{@const park = parkT(r)}{@const attn = attnOf(r)}<h3 class="lm-nh"><button type="button" class="lm-nb mt-sb" id="lmn-{r.id}" data-mst={r.id} title={r.name}>{r.name}</button><span class="lm-nc" {...figAttrs('delivery.targets', r.id)}><FactFig f={fact('delivery.targets', { object: r.id })} /></span></h3><EnvDots {r} toks={inN} />{#if inN.length}<div class="lm-tks">{#each inN as t (t.id)}<TokChip {t} onopen={ontok} />{/each}</div>{/if}{#if park.length}<div class="lm-park" aria-label="At the gate into {r.name}">{#each park as t (t.id)}<TokChip {t} from onopen={ontok} />{/each}</div>{/if}{@const ok = fact('environment.verifiedToday', { object: r.id })}<p class="lm-nf">{#if ok?.total}<span title="verified into {r.name} today" {...figAttrs('environment.verifiedToday', r.id)}><span class="g g-ok" aria-hidden="true">✓</span><FactFig f={ok} bare /> passed today</span>{/if}{#if attn?.total}<span><span class="g g-warn" aria-hidden="true">▲</span><FactFig f={attn} bare /> to look at</span>{/if}</p>{/snippet}
+{#snippet station(r: Rung)}{@const inN = nodeT(r)}{@const park = parkT(r)}{@const attn = attnOf(r)}<h3 class="lm-nh"><button type="button" class="lm-nb mt-sb" id="lmn-{r.id}" data-mst={r.id} title={r.name}>{r.name}</button><span class="lm-nc" {...figAttrs('delivery.targets', r.id)}><FactFig f={fact('delivery.targets', { ...shownSc(), object: r.id })} /></span></h3><EnvDots {r} toks={inN} />{#if inN.length}<div class="lm-tks">{#each inN as t (t.id)}<TokChip {t} onopen={ontok} />{/each}</div>{/if}{#if park.length}<div class="lm-park" aria-label="At the gate into {r.name}">{#each park as t (t.id)}<TokChip {t} from onopen={ontok} />{/each}</div>{/if}{@const ok = fact('environment.verifiedToday', { object: r.id })}<p class="lm-nf">{#if ok?.total}<span title="verified into {r.name} today" {...figAttrs('environment.verifiedToday', r.id)}><span class="g g-ok" aria-hidden="true">✓</span><FactFig f={ok} bare /> passed today</span>{/if}{#if attn?.total}<span><span class="g g-warn" aria-hidden="true">▲</span><FactFig f={attn} bare /> to look at</span>{/if}</p>{/snippet}
 {#snippet wt(w: Fact | null)}{#if w?.total}<span class="mt-wait" title="{factSaid(w)} waiting">⧗ <FactFig f={w} bare /></span>{/if}{/snippet}
 {#snippet fold(cc: CheckCount, r: Rung, body: Snippet, label = cc.text, w = 0)}<details class="mt-gfold"><summary data-checks={cc.text}>{label}<span class="visually-hidden">: {cc.said} into {r.name}{w ? `, ${plural(w, 'change')} waiting` : ''}</span></summary><div class="mt-gl">{@render body()}</div></details>{/snippet}
 {#snippet marker(l: Ladder, k: number, a: string, b: string, pos: string, first: boolean, mseg: string)}{#if idx.has(b)}{@const r = X.rungs[idx.get(b)!]}{@const own = ownOf(a, b)}{@const gs = gatesAt(l, a, b)}{@const wait = waitAt(l, a, b)}
@@ -45,11 +47,11 @@
   {#snippet steplist()}{#each own as x (x.id)}<p class="mt-gll"><b>{x.name}</b><StepGates gs={gatesAt(x, a, b)} {r} from={a} ladder={x.name} onopen={ongate} />{@render wt(waitAt(x, a, b))}</p>{/each}{/snippet}
   {#if gs.length || wait?.total}<div data-mseg={mseg} class="lm-port mt-mk l{k % 6}" data-edge="{a}>{b}" role="group" aria-label="{l.name}: {a} promotes to {r.name}" style={pos}>{#if gs.length > MT_GFIT}{@render fold(ladderChecks(l.name, a, b), r, list)}{:else}<StepGates {gs} {r} from={a} hideLabel onopen={ongate} />{/if}{@render wt(wait)}</div>{/if}
   <!-- the step chip, one per step: its gates' count in one small chip. hidden stays a static attribute, so only mtPlace shows it -->
-  {#if first}{@const cc = ladderChecks(midOf(own).name, a, b)}{@const tg = cc.all?.total ?? 0}{@const tw = fact('gate.holdsNow', { object: b })}{#if tg || tw?.total}<div hidden data-sfold="{a}>{b}" data-mseg="{midOf(own).id}|{a}>{b}" class="lm-port mt-mk mt-sfold" data-edge="{a}>{b}" role="group" aria-label="{factSaid(fact('step.ladders', { object: `${a}>${b}` }))}: {a} promotes to {r.name}" style={pos}>{@render fold(cc, r, steplist, tg ? cc.text : `⧗ ${tw?.total}`, tw?.total ?? 0)}</div>{/if}{/if}
+  {#if first}{@const cc = ladderChecks(midOf(own).name, a, b)}{@const tg = cc.all?.total ?? 0}{@const tw = fact('gate.holdsNow', { ...shownSc(), object: b })}{#if tg || tw?.total}<div hidden data-sfold="{a}>{b}" data-mseg="{midOf(own).id}|{a}>{b}" class="lm-port mt-mk mt-sfold" data-edge="{a}>{b}" role="group" aria-label="{factSaid(fact('step.ladders', { object: `${a}>${b}` }))}: {a} promotes to {r.name}" style={pos}>{@render fold(cc, r, steplist, tg ? cc.text : `⧗ ${tw?.total}`, tw?.total ?? 0)}</div>{/if}{/if}
 {/if}{/snippet}
 {#snippet card(f: NonNullable<MFocus>)}<LmCard {X} F={f} {ongate} {ontok} />{/snippet}
 
 <MetroCore G={{ rungs: X.rungs, lads: X.ladders }} {F} mode="live" root="All environments" top={12} gapY={46} {estH}
   stationCls={(r) => ` lm-n${r.source === 'inferred' ? ' inf' : ''}`} stationAttrs={(r) => ({ 'data-env': r.id, role: 'group', 'aria-labelledby': `lmn-${r.id}` })}
   {station} {marker} {card} legendMeta={(l) => (X.toks.some((t) => t.lad === l.id) ? 'changes on it' : 'no change on it')}
-  listMeta={(r) => `${factSaid(fact('delivery.envChanges', { object: r.id }))} · ${factSaid(fact('delivery.targets', { object: r.id }))}`} />
+  listMeta={(r) => `${factSaid(fact('delivery.envChanges', { ...shownSc(), object: r.id }))} · ${factSaid(fact('delivery.targets', { ...shownSc(), object: r.id }))}`} />

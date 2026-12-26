@@ -1,4 +1,6 @@
 <script lang="ts">
+  // R12-29 (RC32): every environment fact here reads the page's one Showing state (the address's show=)
+  import { homeScope as shownSc } from '../../data/shell/home.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   // envDots(): an environment's targets as dots grouped by the org's label; more than 4 groups fold into
   // "+n groups". A change rolling out marks the targets that have it.
@@ -14,4 +16,4 @@
   const lbl = (g: string) => g.replace(/^(region|cluster|tenant|role|namespace) /, '');
 </script>
 
-<div class="lm-dots" role="img" aria-label="{factSaid(fact('delivery.targets', { object: r.id }))}: {envSummary(ts)}{lead ? `, ${lead.svc} on ${lead.prog!.done}` : ''}">{#each gs as [g] (g)}<span class="lm-dg">{#if gs.length > 1}<span class="lm-dgl">{lbl(g)}</span>{/if}<span class="lm-ds">{#each dots.get(g) ?? [] as c, i (i)}<i class="lmd lmd-{c}"></i>{/each}</span></span>{/each}</div>
+<div class="lm-dots" role="img" aria-label="{factSaid(fact('delivery.targets', { ...shownSc(), object: r.id }))}: {envSummary(ts)}{lead ? `, ${lead.svc} on ${lead.prog!.done}` : ''}">{#each gs as [g] (g)}<span class="lm-dg">{#if gs.length > 1}<span class="lm-dgl">{lbl(g)}</span>{/if}<span class="lm-ds">{#each dots.get(g) ?? [] as c, i (i)}<i class="lmd lmd-{c}"></i>{/each}</span></span>{/each}</div>

@@ -15,6 +15,9 @@ import (
 func init() {
 	obj := []string{sObject}
 	team := []string{sTeam, sDomain, sEnv}
+	// R12-29 (RC32): one environment's facts also take the page's Showing (team, domain), so its heading and the rows it
+	// lists are those of the services the page shows, never every team's under "Showing: payments"
+	envObj := []string{sObject, sTeam, sDomain}
 	for k, d := range map[string]Def{
 		// the changes stopped on their way, as Delivery Now's Waiting lists them (convergence round 3, items 7 and 12): a
 		// failed change whose Stage stays frozen, a Stage a pause, a failure, a freeze or an auto-hold holds, a production
@@ -30,11 +33,11 @@ func init() {
 		}))},
 		// one environment (object: its name): its Stages, the services they deliver, the places they run on and the
 		// decisions waiting to move a change into it (every gate on the way in holds them; a gate names the environments it guards)
-		"environment.stages":   {Unit: "Stage", Scopes: obj, rows: live(envStages)},
-		"environment.services": {Unit: "service", Scopes: obj, rows: live(envServices)},
-		"delivery.targets":     {Unit: "target", Scopes: obj, rows: live(envTargets)},
-		"gate.holdsNow":        {Unit: "change", Scopes: obj, rows: live(envHeld)},
-		"delivery.envChanges":  {Unit: "change", Scopes: obj, rows: live(envMoving)},
+		"environment.stages":   {Unit: "Stage", Scopes: envObj, rows: live(envStages)},
+		"environment.services": {Unit: "service", Scopes: envObj, rows: live(envServices)},
+		"delivery.targets":     {Unit: "target", Scopes: envObj, rows: live(envTargets)},
+		"gate.holdsNow":        {Unit: "change", Scopes: envObj, rows: live(envHeld)},
+		"delivery.envChanges":  {Unit: "change", Scopes: envObj, rows: live(envMoving)},
 		// the promotions verified into one environment since the start of today (object: its name), as History lists them:
 		// the live map's "✓ N verified into <environment> today" (convergence round 3, item 3)
 		"environment.verifiedToday": {Unit: "change", Scopes: obj, Window: "day", rows: live(verifiedToday)},
@@ -50,7 +53,13 @@ func init() {
 var stopped = map[string]bool{"paused": true, "failed": true, "frozen": true, "autohold": true, "waiting": true}
 
 func envStages(in Input, s Scope) ([]string, bool, error) {
-	return stagesWhere(func(Stage) bool { return true })(in, Scope{Env: s.Object})
+	return stagesWhere(func(Stage) bool { return true })(in, Scope{Env: s.Object, Team: s.Team, Domain: s.Domain})
+}
+
+// shown is whether a service is among those the scope's Showing (team, domain) holds: every one when it names none.
+func shown(in Input, s Scope) (func(service string) bool, error) {
+	names, err := stageServices(in.Q, Scope{Team: s.Team, Domain: s.Domain})
+	return func(svc string) bool { return names == nil || names[svc] }, err
 }
 
 // envServices is the services with a Stage in the environment, each once, by name.
@@ -59,9 +68,13 @@ func envServices(in Input, s Scope) ([]string, bool, error) {
 	if !known {
 		return nil, false, err
 	}
+	keep, err := shown(in, s)
+	if err != nil {
+		return nil, false, err
+	}
 	var rows []string
 	for _, st := range all {
-		if st.Environment == s.Object {
+		if st.Environment == s.Object && keep(st.Service) {
 			rows = append(rows, st.Service)
 		}
 	}
@@ -77,9 +90,13 @@ func envTargets(in Input, s Scope) ([]string, bool, error) {
 	if !known {
 		return nil, false, err
 	}
+	keep, err := shown(in, s)
+	if err != nil {
+		return nil, false, err
+	}
 	var rows []string
 	for _, st := range all {
-		if st.Environment == s.Object {
+		if st.Environment == s.Object && keep(st.Service) {
 			rows = append(rows, cmp.Or(st.Cluster, "this cluster")+"/"+st.Namespace)
 		}
 	}
@@ -96,9 +113,13 @@ func envHeld(in Input, s Scope) ([]string, bool, error) {
 		return nil, false, err
 	}
 	envs := strings.Split(s.Object, ",")
+	keep, err := shown(in, s)
+	if err != nil {
+		return nil, false, err
+	}
 	var rows []string
 	for _, d := range all {
-		if slices.Contains(envs, d.Environment) {
+		if slices.Contains(envs, d.Environment) && keep(d.Service) {
 			rows = append(rows, decisionRow(d))
 		}
 	}
@@ -123,9 +144,13 @@ func envMoving(in Input, s Scope) ([]string, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
+	keep, err := shown(in, s)
+	if err != nil {
+		return nil, false, err
+	}
 	var rows []string
 	for _, d := range all {
-		if d.Environment == s.Object {
+		if d.Environment == s.Object && keep(d.Service) {
 			rows = append(rows, decisionRow(d))
 		}
 	}
