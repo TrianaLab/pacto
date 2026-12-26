@@ -124,6 +124,24 @@ func DocumentRef(r Ref) schemax.Doc {
 	return doc
 }
 
+// KindSchemaRef is the closed document of the block kind r names when r is
+// only a registered kind's name (no tag, no digest), decoded; nil for any
+// other reference. Every kind's schema reads by its bare name on every
+// surface (pacto block get <kind> --detail input_schema, pacto_block_get
+// {ref: <kind>}), producer included, from the kind's document and never a
+// package file (unified audit R14-31, RC80). A whole-document kind's is
+// DocumentRef's.
+func KindSchemaRef(r Ref) schemax.Doc {
+	if r.Version != "" || r.Digest != "" || strings.Contains(r.Repo, "/") || DocumentOf(Kind(r.Repo)) == nil {
+		return nil
+	}
+	var doc schemax.Doc
+	if json.Unmarshal(DocumentOf(Kind(r.Repo)), &doc) != nil {
+		return nil
+	}
+	return doc
+}
+
 // ChangedKeys are the dotted paths of the leaves that differ between was
 // and now, sorted: a scalar, a list or an empty object is a leaf.
 func ChangedKeys(was, now map[string]any) []string {

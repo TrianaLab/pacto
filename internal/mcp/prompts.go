@@ -453,7 +453,7 @@ func investigateSteps(args map[string]string, s served) []flowStep {
 		s.do("Drill out: the item's drill out lists the direct consumers with their range verdict and, where this server serves it, the exact pacto_impact call; run it to see every affected consumer. "+
 			"When the drill out lists no consumers and names no pacto_impact call, skip this call.", "pacto_impact").onlyWhen(drillOutNamesImpact),
 		s.do("When the fix is an operation (a restart, a scale override, a rollback), plan it with pacto_delivery_operation_plan instead of kubectl rollout restart, "+
-			"kubectl scale or kubectl delete pod, and follow the write pattern. Operate through Pacto; use the cluster directly only for break-glass.", "pacto_delivery_operation_plan").
+			"kubectl scale or kubectl delete pod, and follow the write pattern. Operate through Pacto; use the cluster directly only under emergency access.", "pacto_delivery_operation_plan").
 			onlyWhen("the fix is an operation, such as a restart, a scale override or a rollback"),
 		say("Report with asOf and completeness. In a partial answer a missing relation is unknown, never absent."),
 	}

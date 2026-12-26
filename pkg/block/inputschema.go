@@ -29,10 +29,18 @@ func InputSchema(b Block) []byte { return InputSchemaFor(b, nil) }
 // as its schema (cold test r2 C4): an issuer, identity provider or model as
 // an enum of the values the list allows, a host with the allowed domains in
 // its description, since a host may sit under one. A list that is nil or
-// empty leaves the field as published.
+// empty leaves the field as published. A block with no consumer parameters
+// (a producer, a service) answers its kind's document, what a plan of it
+// takes as values (unified audit R14-31, RC80): every kind's input schema
+// reads on every surface, never null.
 func InputSchemaFor(b Block, lists *validation.AllowedLists) []byte {
 	var doc any
-	data, _ := json.Marshal(b.Params) // a decoded JSON document always marshals
+	var data []byte
+	if len(b.Params) > 0 {
+		data, _ = json.Marshal(b.Params) // a decoded JSON document always marshals
+	} else {
+		data = DocumentOf(b.Kind)
+	}
 	_ = json.Unmarshal(data, &doc)
 	out, _ := json.Marshal(allowedNode(inputNode(doc), lists)) // and so does its copy
 	return out

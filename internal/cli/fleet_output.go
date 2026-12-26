@@ -417,7 +417,7 @@ func managedResourceLine(r fleet.ManagedResource) string {
 // service's team, a claim the viewer may not read, or none, routed for
 // routing only. Other egress is no system to claim, so it prints nothing.
 func printExternalOwner(w io.Writer, rec fleet.ExternalRecord) {
-	line := "unclaimed, routed to the default approvers (routing only)"
+	line := "no owner yet, routed to the default approvers (routing only)"
 	switch c := rec.Claim; {
 	case rec.Key == fleet.OtherEgress:
 		return

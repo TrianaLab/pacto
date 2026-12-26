@@ -186,7 +186,11 @@ func schemaTarget(b Block) Target { return Target{Ref: b.Ref, Contract: b.Contra
 func (k *Kernel) schemaPage(ctx context.Context, spec KindSpec, b Block, field string, page Page) (SchemaPage, error) {
 	var doc map[string]any
 	var version string
-	if spec.Schema != nil {
+	if KindSchemaRef(b.Ref) != nil && DocumentRef(b.Ref) == nil {
+		// a kind's bare name explains the kind's own document, never a block's
+		// package (unified audit R14-31, RC80: producer read a package file)
+		_ = json.Unmarshal(spec.Document, &doc)
+	} else if spec.Schema != nil {
 		raw, v, err := k.schemaOf(ctx, spec, schemaTarget(b))
 		if err != nil {
 			r := unreadableSchema(spec, b.Kind, err)

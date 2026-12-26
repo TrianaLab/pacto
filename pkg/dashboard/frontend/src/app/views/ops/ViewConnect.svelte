@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readPending, pendingNames } from '../../data/builder/drafts.ts';
   import { possessive } from '../../kit/words.ts';
   import { docsAt } from '../../kit/docs.ts';
   import { joinedClusterNames } from '../../data/sources.ts';
@@ -69,7 +70,10 @@
   // connection is proposed under a free name and a typed name that is taken is flagged before Review
   // R8-16 (RC05): and every name Data sources lists (an applier the installation runs, argocd), from the one read (connectHeld)
   const H = $derived(connectHeld(src));
-  const held = $derived([...new Set([...taken, ...H.names])]);
+  // R14-08 (RC46): and every name a pending source draft holds (yours included), so the default never repeats a draft
+  let drafted = $state<string[]>([]);
+  $effect(() => { void readPending().then((l) => (drafted = pendingNames(l, 'source'))); });
+  const held = $derived([...new Set([...taken, ...H.names, ...(p.get('edit') ? [] : drafted)])]);
   const name = $derived(k ? sourceName(k.id, p, members[0] || '', p.get('edit') ? [] : held) : '');
   const dupe = $derived(!p.get('edit') && held.includes(name));
   // the scope opens on a cluster no applier holds yet (freeCluster), never on a refusal the form picked itself

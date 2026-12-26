@@ -22,7 +22,7 @@
   import { mayPublish, mayDraft, ownWant, PLATFORM, teamRef } from '../../data/builder/perm.ts';
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark, openSlots } from '../../data/builder/states.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
-  import { readPending } from '../../data/builder/drafts.ts';
+  import { readPending, staleBase } from '../../data/builder/drafts.ts';
   import { waitingOfferings, sharedOffered } from '../../data/builder/catalog.ts';
   import { VIEW_ONLY_WHY } from '../../data/changeFlow.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
@@ -69,7 +69,7 @@
   import { GP_IS, builderHref, builderOrigin, type BuilderOrigin } from './arrives.ts';
   import { doorSaid, doorTitle } from '../../kit/doors.ts';
   import { removeDraft } from '../../data/facts.ts';
-  import { watch as watchDrafts, ownPublished } from '../../data/draftStore.ts';
+  import { watch as watchDrafts } from '../../data/draftStore.ts';
   import { toastAct, mayNow, may, type Want } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn, START_DOORS, intentStep } from './addItem.ts';
@@ -250,7 +250,10 @@
     // re-bases it, and says so
     // R13-10 (RC46): a version this person published (draftStore ownPublished) re-bases the draft without a word: it is no
     // concurrent publish
-    if (m.version && rebase(c, m.name, m.version, { owner: m.team || undefined, domain: m.domain || undefined })) { if (!ownPublished({ kind: 'service', name: m.name }, m.version)) say(`${m.name} ${m.version} was published since this draft started: your changes now apply to ${m.version}.`); keep(); }
+    // R14-08 (RC46): the one stale-base answer (data/builder/drafts.ts staleBase): a read older than the draft's base (the
+    // person's own publish not read back yet) never re-bases it backwards nor says someone else published
+    const sb = staleBase({ kind: 'service', name: m.name }, c.rev, m.version ?? '');
+    if (m.version && sb !== 'behind' && rebase(c, m.name, m.version, { owner: m.team || undefined, domain: m.domain || undefined })) { if (sb === 'other') say(`${m.name} ${m.version} was published since this draft started: your changes now apply to ${m.version}.`); keep(); }
     // its interfaces, so a gateway can route one; and which neighbours are gateways. A service just published from a golden
     // path drew none of its own: what the fleet reads is both its published interfaces and its drawing, so publishing
     // leaves no change behind (round 9, D2: the leave guard said "1 change is not published" right after Published)

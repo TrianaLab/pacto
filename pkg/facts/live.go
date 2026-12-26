@@ -136,6 +136,9 @@ type Decision struct {
 // Draft is one pending draft.
 type Draft struct {
 	ID, Kind, Name, Author string
+	// Origin is the golden path a new service starts from: such a draft has
+	// no page of its own until it publishes, so Build lists it (draftIn).
+	Origin string
 	// Publishable: the caller may publish it (not their own, a block they may publish).
 	Publishable bool
 }
@@ -385,25 +388,6 @@ func offers(available bool) func(Input, Scope) ([]string, bool, error) {
 	}
 }
 
-func drafts(publishable bool) func(Input, Scope) ([]string, bool, error) {
-	return func(in Input, s Scope) ([]string, bool, error) {
-		if in.Live == nil || in.Live.Drafts == nil {
-			return nil, false, nil
-		}
-		all, err := in.Live.Drafts()
-		if err != nil {
-			return nil, false, err
-		}
-		var rows []string
-		for _, d := range all {
-			if (!publishable || d.Publishable) && draftIn(d, s.Object) {
-				rows = append(rows, d.ID+" "+d.Kind+" "+d.Name)
-			}
-		}
-		return rows, true, nil
-	}
-}
-
 // touched is the objects Pacto touches of the relation and cluster object
 // names: "<relation>[@<cluster id>,...]" ("" names the objects whose cluster
 // was not read), "written" every relation but observed, "" every one.
@@ -424,22 +408,6 @@ func touched(in Input, s Scope) ([]string, bool, error) {
 		}
 	}
 	return rows, true, nil
-}
-
-// draftIn reports whether d is in the drafts object names: "" every draft,
-// "<kind>/<name>" one object's, "a,b" the kinds listed, "!a,b" every kind
-// but those, a nameless draft of any kind included (it has no page of its own).
-func draftIn(d Draft, object string) bool {
-	if object == "" {
-		return true
-	}
-	if kind, name, one := strings.Cut(object, "/"); one {
-		return d.Kind == kind && d.Name == name
-	}
-	if but, ok := strings.CutPrefix(object, "!"); ok {
-		return d.Name == "" || !slices.Contains(strings.Split(but, ","), d.Kind)
-	}
-	return slices.Contains(strings.Split(object, ","), d.Kind)
 }
 
 // todoDecide is the decisions waiting for a person on the services in scope,
