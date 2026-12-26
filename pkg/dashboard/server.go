@@ -238,8 +238,11 @@ type Server struct {
 
 	// feed remembers the changes between the snapshots the server read.
 	feed *feedRing
-	// liveStreams counts the open /api/live/stream answers.
-	liveStreams atomic.Int32
+	// liveStreams counts the open /api/live/stream answers, and liveByCaller
+	// each caller's (liveMu guards it).
+	liveStreams  atomic.Int32
+	liveMu       sync.Mutex
+	liveByCaller map[string]int
 }
 
 // APIConfig returns the Huma configuration for the dashboard API.
