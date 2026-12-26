@@ -43,7 +43,7 @@ describe('every page that names an object checks it (W30, RC24)', () => {
 import { NAMED, namedBy, missingNamed } from './data/urlParams.ts';
 describe('every route that names an object checks the name index first (R6-09, RC52)', () => {
   // each registered route, with an address that names nope (R7-10: Build a service from the golden path gp=nope too)
-  const SAMPLE: Record<string, [string, string]> = { [String(NAMED.find(([re]) => re.test('/offerings/requests/x.y'))![0])]: ['/offerings/requests/nope.postgresql', ''], [String(NAMED.find(([re]) => re.test('/build/service'))![0])]: ['/build/service', 'gp=nope'] };
+  const SAMPLE: Record<string, [string, string]> = { [String(NAMED.find(([re]) => re.test('/offerings/requests/x.y'))![0])]: ['/offerings/requests/nope.postgresql', ''], [String(NAMED.find(([re]) => re.test('/build/service'))![0])]: ['/build/service', 'gp=nope'], [String(NAMED.at(-1)![0])]: ['/metrics', 'svc=nope'] };
   it.each(NAMED.map(([re]) => [String(re)]))('%s: a name the fleet does not hold is the one NotFound, one it holds draws its page', async (re) => {
     expect(SAMPLE[re], `give ${re} a sample address here`).toBeTruthy();
     const [path, qs] = SAMPLE[re], q = () => new URLSearchParams(qs);
@@ -54,6 +54,11 @@ describe('every route that names an object checks the name index first (R6-09, R
     expect(gone?.name).toBe('nope');
     expect(gone?.back[1]).toMatch(/^#\//);
     expect(await missingNamed(path, q(), async () => true)).toBeNull();
+  });
+  // R12-12 (RC60): a scoped page (?svc=) names its service, checked before the page reads; a list of services is no name
+  it('a service a page is scoped to is checked, on every route', async () => {
+    for (const path of ['/metrics', '/metrics/runs', '/changes', '/delivery/history']) expect((await missingNamed(path, new URLSearchParams('svc=does-not-exist'), async () => false))?.kind, path).toBe('Service');
+    expect(namedBy('/metrics', new URLSearchParams('svc=a,b'))).toBeNull();
   });
   it('Build a service with no golden path names nothing', () => { expect(namedBy('/build/service', new URLSearchParams())).toBeNull(); });
   it('a request result opened right after its write reads its own state', async () => {
