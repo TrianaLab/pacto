@@ -90,7 +90,7 @@ func newCatEnv(t *testing.T, tagMode bool) *catEnv {
 	host := strings.TrimPrefix(srv.URL, "http://")
 	reg := publish.NewClient(anonymous, host)
 	e := &catEnv{host: host, registry: host + "/acme", reg: reg, vendor: newKeypair(t), hits: hits,
-		svc: &Service{BundleStore: oci.NewClient(anonymous, oci.WithInsecureRegistries(host)), sys: sysDeps{publishRegistry: func() publish.Registry { return reg }, refusalRepo: anonRepo}}}
+		svc: &Service{BundleStore: oci.NewClient(anonymous, oci.WithInsecureRegistries(host)), sys: sysDeps{publishRegistry: func() publish.Registry { return reg }, refusalRepo: anonRepo, keyIsPerson: true}}}
 	pem, _ := delivery.PublicKeyPEM(e.vendor.GetPublicKey())
 	e.trust = writeTemp(t, "vendor.pub", pem)
 	dir := t.TempDir()

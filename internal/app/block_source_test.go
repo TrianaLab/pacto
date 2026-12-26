@@ -170,7 +170,9 @@ func TestSourcePlanRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Publish(uctx, p, block.Approval{}); !isSourceRefusal(err, refusal.SignerUnverified) {
+	// no signer names no person, so the kernel's gate (block.Decide) hands
+	// the plan to one (unified audit R12-13)
+	if _, err := k.Publish(uctx, p, block.Approval{}); !isSourceRefusal(err, refusal.SettingNeedsPerson) {
 		t.Fatalf("unsigned %v", err)
 	}
 }

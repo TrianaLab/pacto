@@ -451,7 +451,13 @@ steps:
       # claims namespace payments of eu-prod, and a Flux source over it names
       # both.
       - keys: {dir: "${KEYS}", ed25519: [agent]}
-      - write: {path: "${WORK}/trust-agent.yaml", content: "sources:\n  allowedHosts: [argo.acme.io]\n"}
+      # The trust file lists the agent's key as a publisher of sources
+      # (blocks.publishers): a key the installation does not trust for the
+      # kind names no person, so its publish only drafts (unified audit
+      # R12-13).
+      - run: [jq, -n, --rawfile, k, "${KEYS}/agent.pub", '{sources: {allowedHosts: ["argo.acme.io"]}, publishers: [{key: $$k, kinds: ["source"]}]}']
+        save: TRUST_AGENT
+      - write: {path: "${WORK}/trust-agent.yaml", content: "${TRUST_AGENT}"}
       - pacto: [block, publish, source/argo-prod, --registry, "${REG_HOST}/acme", --trust-file, "${WORK}/trust-agent.yaml", --sign-key, "${KEYS}/agent.key",
           --rekor-url=, -o, json, --values-json, '{"type":"argocd","url":"https://argo.acme.io","project":"payments","cluster":"eu-prod","namespace":"payments"}']
         because: the agent publishes the Argo CD source argo-prod

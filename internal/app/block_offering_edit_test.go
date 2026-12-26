@@ -102,3 +102,28 @@ func TestKeyTransparencyIsOneRule(t *testing.T) {
 		}
 	}
 }
+
+// TestKeyPublishWithoutDraftWritesADraft: a key names no person, so
+// pacto block publish signed by a key, without --draft (a person's
+// approval), writes the repository's next draft-<n> tag through the
+// kernel's one gate (block.Decide), never the version (unified audit
+// R12-13: three agent-key publishes without --draft wrote real tags).
+func TestKeyPublishWithoutDraftWritesADraft(t *testing.T) {
+	e := newRevisionEnv(t)
+	e.svc.sys.keyIsPerson = false
+	ctx := e.ctx(t, nil)
+	k := e.svc.BlockKernel()
+	c := objectsWrapChange(2)
+	p, err := k.PlanChange(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Kind, p.Change = c.Kind, c
+	ref, err := k.Publish(ctx, p, block.Approval{})
+	if err != nil || !strings.HasPrefix(ref.Version, "draft-") {
+		t.Fatalf("a key's publish: %+v %v", ref, err)
+	}
+	if h, _ := e.reg.Head(t.Context(), ref.Repo+":0.1.0"); h != nil {
+		t.Fatal("a key's publish tagged the version")
+	}
+}

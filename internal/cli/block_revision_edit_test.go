@@ -19,17 +19,22 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	draftstore "github.com/trianalab/pacto/v5/pkg/blockdraft/registry"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
 
 // revisionWorld is a registry holding invoices 0.3.0 as CI published it,
 // the drafts stored under it and a person's signing key.
 type revisionWorld struct {
 	reg, host, key string
+	// person are the flags a person's Sigstore login signs with: a key
+	// names no person, so it only drafts (unified audit R12-13).
+	person []string
 }
 
 func newRevisionWorld(t *testing.T) (*revisionWorld, func(args ...string) (string, error)) {
@@ -49,8 +54,18 @@ func newRevisionWorld(t *testing.T) (*revisionWorld, func(args ...string) (strin
 		os.WriteFile(w.key, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600) != nil {
 		t.Fatal("writing invoices and the key")
 	}
+	ss := testutil.New(t)
+	root := filepath.Join(t.TempDir(), "trusted_root.json")
+	if os.WriteFile(root, ss.RootJSON, 0o600) != nil {
+		t.Fatal("writing the trusted root")
+	}
+	w.person = []string{"--fulcio-url", ss.Fulcio, "--timestamp-url", ss.TSA, "--rekor-url", "", "--trusted-root", root}
+	d := defaultDeps()
+	d.freshLogin = func(context.Context, authn.FreshConfig) (string, error) {
+		return testutil.TokenWith(map[string]string{"sub": "ana@acme.com", "email": "ana@acme.com", "email_verified": "true", "iss": e2eIssuer}), nil
+	}
 	run := func(args ...string) (string, error) {
-		root := newRootCommand(w.svc(), VersionInfo{Version: "dev"}, defaultDeps())
+		root := newRootCommand(w.svc(), VersionInfo{Version: "dev"}, d)
 		out := &bytes.Buffer{}
 		root.SetOut(out)
 		root.SetErr(&bytes.Buffer{})
@@ -118,7 +133,7 @@ func TestAgentRevisionEditDraftPublishedByAPerson(t *testing.T) {
 	text, isErr := callText(t, session, "pacto_block_plan", map[string]any{"kind": "service", "name": "invoices", "edit": pr482})
 	draftID := checkAgentPlanDraft(t, text, isErr, s, w.reg)
 
-	out, err := run("block", "publish", "--pending", draftID, "--registry", w.reg, "--sign-key", w.key, "--rekor-url", "", "-o", "json")
+	out, err := run(append([]string{"block", "publish", "--pending", draftID, "--registry", w.reg, "-o", "json"}, w.person...)...)
 	var published struct {
 		Ref string `json:"ref"`
 	}

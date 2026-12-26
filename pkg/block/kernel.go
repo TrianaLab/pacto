@@ -304,6 +304,49 @@ type Approval struct {
 	ChangeSet  string
 }
 
+// Signer is who signs a publish, as Options.Signer reads it from the
+// caller before anything is written.
+type Signer string
+
+// The signers Decide tells apart.
+const (
+	// SignerPerson is a person's interactive login: their approval stands.
+	SignerPerson Signer = "person"
+	// SignerKey is a key or an ambient token: it names no person.
+	SignerKey Signer = "key"
+	// SignerNone is no signer at all.
+	SignerNone Signer = "none"
+	// SignerRelease is an identity the organization publishes with: a
+	// release pipeline writing what it owns (pacto push and pacto publish
+	// of a service's folder, the installation's starter import) or a key
+	// the installation trusts as a publisher of the block's kind
+	// (blocks.publishers). Its approval stands, but it names no person, so
+	// a plan that needs one is still held.
+	SignerRelease Signer = "release"
+)
+
+// Decision is what Decide answers: the approval every planner writes
+// under, and whether the plan is held for a person (nothing is written but
+// a pending draft).
+type Decision struct {
+	Approval Approval
+	Held     bool
+}
+
+// Decide is the one gate every publish passes before any registry write
+// (Kernel.Publish calls it for every surface: pacto block publish and
+// preview, pacto_block_publish, the dashboard, pacto block starter): a key
+// or no signer names no person, so its publish is an agent's draft
+// whatever the flags; and an agent's draft of a plan that needs a person
+// (needsPerson, the codes of the plan planned again now) is held, never
+// published (unified audit R12-13).
+func Decide(s Signer, a Approval, needsPerson []refusal.Code) Decision {
+	if s == SignerKey || s == SignerNone || s == SignerRelease && len(needsPerson) > 0 {
+		a.Agent = true
+	}
+	return Decision{Approval: a, Held: a.Agent && len(needsPerson) > 0}
+}
+
 // HeldForPerson is what Publish answers an agent's publish of a plan only
 // a person publishes (its NeedsPerson): nothing is written, and the
 // surface keeps Plan as a pending draft for a person to publish.
@@ -393,6 +436,9 @@ type Options struct {
 	// an implementing offering's plan leaves each adapter's conformance to
 	// a person.
 	AdapterProofs func(ctx context.Context, ref string) adapterkit.Proofs
+	// Signer reads who signs a publish of kind from its context (Decide);
+	// nil is a person, so the caller's approval stands.
+	Signer func(ctx context.Context, kind Kind) Signer
 }
 
 // ListQuery asks for one page of a registry's blocks of Kind (every kind
@@ -1194,11 +1240,6 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if p.IntentDigest == "" {
 		return Ref{}, refusal.New(refusal.IntentRequired, "plan", "publishing takes the plan a person reviewed, with its intent digest: plan the change first")
 	}
-	// An agent's draft names the person it is for: a placeholder names nobody
-	// (R10-30), on every surface that publishes through here.
-	if a.Agent && a.OnBehalfOf != "" && !refusal.PersonNamed(a.OnBehalfOf) {
-		return Ref{}, refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of holds a placeholder, "+a.OnBehalfOf+": ask the person you act for their name and pass it")
-	}
 	// The change is planned again and every check runs on what would be
 	// written: a plan file carries no refusals of its own, so a refused
 	// plan saved and passed back still writes nothing (cold test r13 B2).
@@ -1207,6 +1248,17 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	fresh, err := k.PlanChange(ctx, again)
 	if err != nil {
 		return Ref{}, err
+	}
+	signer := SignerPerson
+	if k.o.Signer != nil {
+		signer = k.o.Signer(ctx, again.Kind)
+	}
+	d := Decide(signer, a, fresh.NeedsPerson)
+	a = d.Approval
+	// An agent's draft names the person it is for: a placeholder names nobody
+	// (R10-30), on every surface that publishes through here.
+	if a.Agent && a.OnBehalfOf != "" && !refusal.PersonNamed(a.OnBehalfOf) {
+		return Ref{}, refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of holds a placeholder, "+a.OnBehalfOf+": ask the person you act for their name and pass it")
 	}
 	if !removes(p.Change) {
 		// The scan runs again on what is written: a plan file can be
@@ -1228,10 +1280,11 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if p, err = swap(p, fresh); err != nil {
 		return Ref{}, err
 	}
-	if a.Agent && len(fresh.NeedsPerson) > 0 {
-		// The one publish path of every surface (CLI --draft, MCP, the
-		// dashboard's /mcp) holds a plan only a person publishes: no
-		// planner runs, so no tag is written (unified audit R9-14).
+	if d.Held {
+		// The one publish path of every surface (CLI, MCP, the dashboard's
+		// /mcp) holds a plan only a person publishes, whoever's key signs
+		// it: no planner runs, so no tag is written (unified audit R9-14,
+		// R12-13).
 		reviewed.NeedsPerson, reviewed.Notes = fresh.NeedsPerson, fresh.Notes
 		return Ref{}, &HeldForPerson{Plan: reviewed}
 	}

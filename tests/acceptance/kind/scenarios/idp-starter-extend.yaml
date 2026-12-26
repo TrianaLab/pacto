@@ -635,11 +635,17 @@ steps:
           filter: .intentDigest
           raw: true
         save: BIND_INTENT
-      - pacto: [block, publish, offering/postgresql, --registry, "${REG_HOST}/acme", --set, "adapters.staging.ref=${ACME_REF}", --detected, "k8s:${NS}/${DETECTED}",
-          --trusted-root, "${KEYS}/trusted_root.json", --delivery-trust, "${WORK}/targets-trust.yaml", --intent, "${BIND_INTENT}", --sign-key, "${KEYS}/org.key",
-          --rekor-url=, -o, json]
+      # carol publishes the binding as herself: a key names no person, so a
+      # key's publish only drafts (unified audit R12-13).
+      - platformAsPerson:
+          pacto: [block, publish, offering/postgresql, --registry, "${REG_HOST}/acme", --set, "adapters.staging.ref=${ACME_REF}", --detected, "k8s:${NS}/${DETECTED}",
+            --oidc-issuer-url, "${OIDC_ISSUER}", --fulcio-url, "${FULCIO_URL}", --timestamp-url, "${TSA_URL}",
+            --trusted-root, "${KEYS}/trusted_root.json", --delivery-trust, "${WORK}/targets-trust.yaml", --intent, "${BIND_INTENT}", --rekor-url=, -o, json]
+          issuer: ${OIDC_ISSUER}
+          user: ${PERSON}
+          password: ${PERSON_PW}
         save: BIND_OUT
-        because: publishing the postgresql binding succeeds
+        because: carol's publish of the postgresql binding succeeds
       - platformJQ:
           input: ${BIND_OUT}
           filter: .ref // empty

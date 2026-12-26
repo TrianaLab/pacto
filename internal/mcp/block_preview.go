@@ -96,7 +96,14 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	ans := map[string]any{"preview": pv, "environment": pv.Environment, "draft": true, "onBehalfOf": a.OnBehalfOf,
 		"next": block.DraftedPreviewNote(pv) + ": they run acceptCommand"}
 	flags := a.Preview.flags(approval.ChangeSet)
-	if cmd := b.keepPreviewPending(ctx, req, ans, ps, pv.Environment, flags); cmd != "" {
+	// A step that failed (no signer an agent may use, a refusal) keeps no
+	// pending draft: the refusal says nothing was written, and it is true
+	// (unified audit R12-13).
+	cmd := ""
+	if failed == nil {
+		cmd = b.keepPreviewPending(ctx, req, ans, ps, pv.Environment, flags)
+	}
+	if cmd != "" {
 		ans["acceptCommand"] = cmd // the person's preview reads the drafts from the store's registry
 	} else {
 		ans["acceptCommand"] = "save plans[i] of this answer as plan-<i+1>.json, then run " + a.Preview.command(planFlags(len(ps)), registry, approval.ChangeSet)

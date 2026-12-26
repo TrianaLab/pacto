@@ -126,7 +126,7 @@ func (pl bindingPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	case head != nil:
 		return block.Ref{}, refusal.New(refusal.VersionConflict, "version", d.repo+" already holds version "+d.version+": set the next version")
 	}
-	return pushVersionOrDraft(ctx, reg, d.repo, d.version, d.files, sc.Signer, a)
+	return pushVersionOrDraft(ctx, reg, d.repo, d.version, d.files, sc, a)
 }
 
 // draft is the offering c names with c's edit applied to its producers
