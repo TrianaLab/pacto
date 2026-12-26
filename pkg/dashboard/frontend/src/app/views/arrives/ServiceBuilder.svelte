@@ -20,7 +20,7 @@
   import { ladderRows } from '../../iso/scenes.ts';
   import { actor, session } from '../../../lib/session.svelte.ts';
   import { mayPublish, mayDraft, ownWant, PLATFORM } from '../../data/builder/perm.ts';
-  import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark } from '../../data/builder/states.ts';
+  import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark, openSlots } from '../../data/builder/states.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { readPending } from '../../data/builder/drafts.ts';
   import { waitingOfferings, sharedOffered } from '../../data/builder/catalog.ts';
@@ -309,14 +309,14 @@
   const keep = () => { if (!c.at && (c.nodes.length || c.edges.length)) c.at = new Date().toISOString(); const s = $state.snapshot(c) as Canvas; saved = JSON.stringify(s); seq = saveCanvas(s, undo); };
   // cold test 8 M18: each new edit replaces the status line ("Draft discarded" never outlives the next change)
   // an edit that changes nothing leaves no Undo step (builder round 10 C15: Undo stood enabled with no change made)
-  const edit = (f: () => void) => { const at = JSON.stringify($state.snapshot(c)); f(); const now = JSON.stringify($state.snapshot(c)); const before = now === at && saved ? saved : at; if (now === before) return; if (c.untouched) { delete c.untouched; drop('gp'); } pvSaid = ''; undo.push(before); if (undo.length > 100) undo.shift(); edits++; say(''); keep(); flow.reset(); queuePlan(); };
+  const edit = (f: () => void) => { const at = JSON.stringify($state.snapshot(c)); f(); const now = JSON.stringify($state.snapshot(c)); const before = now === at && saved ? saved : at; if (now === before) return; lastConnect = null; if (c.untouched) { delete c.untouched; drop('gp'); } pvSaid = ''; undo.push(before); if (undo.length > 100) undo.shift(); edits++; say(''); keep(); flow.reset(); queuePlan(); };
   // cold test 8 C18: an undo is a layout change too, so the drawing frames it again (Scene.gen)
   // Undo is enabled only when it changes the drawing (cold test 11 m8: it looked enabled with 0 changes): a history entry
   // equal to what is drawn now takes nothing back (back skips it); after Discard draft the entry is the draft, so Undo brings
   // it back
   const now$ = $derived(JSON.stringify($state.snapshot(c)));
   const undoable = $derived(undo.some((e) => e !== now$));
-  function back() { while (undo.length && undo[undo.length - 1] === now$) undo.pop(); const s = undo.pop(); if (!s) return; c = JSON.parse(s); edits++; keep(); flow.reset(); queuePlan(); say('Undone.'); }
+  function back() { lastConnect = null; while (undo.length && undo[undo.length - 1] === now$) undo.pop(); const s = undo.pop(); if (!s) return; c = JSON.parse(s); edits++; keep(); flow.reset(); queuePlan(); say('Undone.'); }
   // Discard draft: the drawing goes back to what is published, through the one removal of a draft (R6-10, RC46: data/facts
   // removeDraft), whose 10 s Undo puts it back whole and which names a proposal of it that still waits
   function discardDraft() {
@@ -766,7 +766,10 @@
   // the status wraps in full, never cut (cold test 7 C8)
   const say = (m: string) => { msg = m; need = ''; fixSel = ''; msgAct = null; };
   // the next step a notice offers inside itself (a move taken back, a move asked again), so no notice ends the way
-  let msgAct = $state<{ label: string; key: string; run: () => void } | null>(null);
+  // R12-25 (RC63): a next step names a way forward only while it still leads somewhere: done() retires it (a connection
+  // already selected, a slot the draft already fills), so a hint never stays after the person took it
+  let msgAct = $state<{ label: string; key: string; run: () => void; done?: () => boolean } | null>(null);
+  const shownAct = $derived(msgAct && !msgAct.done?.() ? msgAct : null);
   // cold test 8 C12: a section opened in the details panel scrolls itself into view, never opening below the fold
   $effect(() => { const el = sideEl; if (!el) return; const f = (e: Event) => { const d = e.target as HTMLDetailsElement; if (d.open && el.contains(d)) requestAnimationFrame(() => d.scrollIntoView({ block: 'nearest' })); }; el.addEventListener('toggle', f, true); return () => el.removeEventListener('toggle', f, true); });
   // what lights while something is dragged or connected: an attachable's compatible targets, else every other block
@@ -818,10 +821,12 @@
     // in its panel, beside the field that sets it, never as a status with no way forward
     const yg = r.kind === 'claim' ? youGet(offs.find((o) => o.n === node(c, r.to)?.offering) ?? { tune: [] }, node(c, r.to)?.values ?? {}).replace(`, ${NO_PIT}`, '').replace(`${NO_PIT}, `, '').replace(NO_PIT, '') : '';
     say(`${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}, once you publish.${renamed}${yg ? ` By default you get ${yg}.` : ''}${r.kind === 'claim' ? quiet ? ' Select it under Connections to see what the app receives.' : ' The settings in its panel show what the app receives.' : ''}`);
-    if (!quiet) { sel = r.id; selE(); } else if (r.kind === 'claim') msgAct = { label: 'Select it', key: 'sel', run: () => { sel = r.id; selE(); } }; // the words name a way forward: the connection, one click away
+    if (!quiet) { sel = r.id; selE(); } else if (r.kind === 'claim') msgAct = { label: 'Select it', key: 'sel', run: () => { sel = r.id; selE(); }, done: () => sel === r.id || !c.edges.some((e) => e.id === r.id) }; // the words name a way forward: the connection, one click away
     // said in the one toast for as long as the connection stands; one the builder made itself offers Undo connect
-    const mark = fold ? -1 : undo.length;
-    toast(`Connected: ${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}.${renamed}`, { ms: 6000, about: () => c.edges.some((e) => e.id === r.id), act: quiet ? ['Undo connect', () => undoConnect(r.id, mark)] : undefined });
+    // R12-25 (RC63): one undo control: a connection the builder made itself is taken back by the bar's Undo, which says
+    // Undo connect while it is the last step; the toast only says what happened
+    if (quiet) lastConnect = { id: r.id, mark: fold ? -1 : undo.length };
+    toast(`Connected: ${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}.${renamed}`, { ms: 6000, about: () => c.edges.some((e) => e.id === r.id) });
     if (r.kind === 'attach' && r.to === 'env') availOnEnv(node(c, r.from)?.offering ?? '');
     // where both sides run, checked now and not only at review (cold test 4, B2)
     const t = [node(c, r.to), node(c, r.from)].find((x) => x?.kind === 'service' && x.name !== scope);
@@ -829,6 +834,9 @@
   }
   // Undo connect (cold test 5, C14): removes only the connection the builder made, the block stays; while it is the last
   // step it is that step undone, so the next Undo removes the block
+  let lastConnect = $state<{ id: string; mark: number } | null>(null);
+  const connUndo = $derived(!!lastConnect && c.edges.some((e) => e.id === lastConnect!.id));
+  const undoNow = () => { if (connUndo) { const l = lastConnect!; lastConnect = null; undoConnect(l.id, l.mark); } else back(); };
   function undoConnect(id: string, mark: number) {
     if (!c.edges.some((e) => e.id === id)) return;
     // a connection the place made itself rides on the place's undo step: removing it leaves that step, so the next Undo
@@ -988,6 +996,12 @@
   // and the drawing, Code, the agent line, Review and publish all read that one draft
   // the golden path a start is reading: its button says it is busy, the starts wait, so a click answers at once
   let gpBusy = $state('');
+  // R12-16 (RC67): the slots the golden path a new service started from leaves open, and what is left of them in the draft
+  // now (data/builder/states.ts openSlots): the line and its button read the draft, so a slot the template or the person
+  // filled is never asked for again
+  let gpSlots = $state<{ id: string; gp: string; open: string[] } | null>(null);
+  const slotsLeft = $derived(gpSlots && node(c, gpSlots.id) ? openSlots(gpSlots.open, c, gpSlots.id) : []);
+  const slotsSaid = $derived(gpSlots && slotsLeft.length ? `${gpSlots.gp} leaves ${andList(slotsLeft)} open: choose ${slotsLeft.length === 1 ? 'it' : 'each'} for ${node(c, gpSlots.id)?.name} from the Add list.` : '');
   // the golden path a door asked to start while an unfinished new service waits (R8-06): offered back first
   let gpOffer = $state('');
   // force: the person discarded the draft this golden path started and starts again; otherwise that draft is offered back
@@ -1002,7 +1016,7 @@
     if (gpPolicies(c, n.id, g.n, x.doc).length) keep();
     // R10-22 (RC67): the slots the golden path leaves open are asked at start, from its own read: the Add list opens
     // searched for the first, and the line names every one
-    if (x.open.length) { const first = x.open[0]; say(`${g.n} leaves ${andList(x.open)} open: choose ${x.open.length === 1 ? 'it' : 'each'} for ${n.name} from the Add list.`); msgAct = { key: 'gp-open', label: `Choose ${first}`, run: () => { pq = first; palOpen = true; void tick().then(() => pqEl?.focus()); } }; }
+    if (x.open.length) { say(''); gpSlots = { id: n.id, gp: g.n, open: x.open }; msgAct = { key: 'gp-open', label: '', run: () => { const first = slotsLeft[0]; if (!first) return; pq = first; palOpen = true; void tick().then(() => pqEl?.focus()); }, done: () => !slotsLeft.length }; }
     // its interfaces are the golden path's, so a gateway can route it before it is published
     void portsOf(g.n).then((ps) => { const x = node(c, n.id), routable = (ps ?? []).filter((p) => p.port > 0); if (x && routable.length && !x.ports?.length) { x.ports = routable; keep(); } });
     void boxesOf(g.n).then((cfgs) => {
@@ -1147,7 +1161,7 @@
     toastAct(`Remove ${n.name} from your draft`, `block-remove:${n.id}`, { undo: async () => edit(() => { c = JSON.parse(before); }) });
   }
   function roomKey(e: KeyboardEvent) {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); back(); }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); undoNow(); }
   }
 
   // ── preview: the reviewed services in a temporary environment (vcluster by default), read live ──
@@ -1526,7 +1540,7 @@
     <!-- the status line under the bar says the change is being checked; the bar itself never moves while it plans (r5 C18) -->
     <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={nChanges}>
       {#snippet bar()}{#if upTarget && !nChanges}<p class="callout info" role="note" data-cb-upgrade>{upTarget}</p>{/if}<p class="bk-n"><b class="visually-hidden">{nChanges ? 'Unsaved changes' : 'Unchanged'}</b>{#if probe.busy}<span class="visually-hidden" data-cb-planning> planning…</span>{/if}
-        <Act action="local" class="btn sm" data-cb-undo="1" why={undoable ? '' : nChanges ? 'There is nothing to undo yet.' : 'Add or change something first.'} whyId={!nChanges && !actor().agent ? 'cf-why' : ''} whyShared={!nChanges && !actor().agent} onclick={back}>Undo</Act>
+        <Act action="local" class="btn sm" data-cb-undo="1" why={undoable ? '' : nChanges ? 'There is nothing to undo yet.' : 'Add or change something first.'} whyId={!nChanges && !actor().agent ? 'cf-why' : ''} whyShared={!nChanges && !actor().agent} onclick={undoNow}>{connUndo ? 'Undo connect' : 'Undo'}</Act>
         {#if pv}<!-- RC17 (V29a, R18-24/28): the temporary environment's row below owns its one entry (Open app with an
         address, else Open status and logs) and the Draft / Temporary environment switch: no second Open here that does
         nothing visible --><span class="visually-hidden" data-cb-preview-status={phase?.state ?? 'requested'}>Temporary environment {pv.environment} below</span>{:else}<Act action={{ owner: svcTeam, verb: 'create', what: 'a temporary environment' }} class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!nChanges, 'Add or change something first.'], [blocked, blocked?.message ?? ''], [!tryable, 'Nothing to try yet: a temporary environment runs service changes, and a service started from a golden path runs once you publish it.'])} title={routed ? 'Pacto runs the change in a temporary environment you can open and try, before you publish it' : 'Pacto runs the change in a temporary environment you can check through its status and logs, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : TRY_WORD}</Act>{/if}</p>{/snippet}
@@ -1539,7 +1553,7 @@
         {#if asking}{@const a = node(c, asking?.from ?? '')}<div class="cb-picker" role="group" aria-labelledby="cb-pick-h" data-cb-picker data-cb-picker-standing={choices ? undefined : '1'} bind:this={pickEl}><b id="cb-pick-h">{choices?.item ? `Attach ${palette.find((p) => p.key === choices?.item)?.label ?? ''} to` : a && attachable(a.offering, P) ? `Attach ${a.name} to` : `Connect ${a?.name ?? ''} to`}</b>{#each asking?.ids ?? [] as t, i (t)}<button type="button" class="btn sm" class:primary={i === 0} data-cb-choice={node(c, t)?.name ?? t} onclick={() => { const it = choices?.item ? palette.find((p) => p.key === choices?.item) : undefined; if (it) { choices = null; place(it, t); return; } const f = !!choices?.fold; from = asking?.from ?? ''; join(t, '', false, f); }}>{choiceName(t)}</button>{/each}<button type="button" class="btn sm" data-cb-pickcancel onclick={() => { if (!choices && asking) notNow = new Set([...notNow, asking.from]); choices = null; say(a ? `${a.name} stays unattached for now: its Attach to… waits under Your changes and on its panel.` : 'You added nothing: the service stays as it was.'); }}>Not now</button></div>{/if}
         {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1">{flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>
         {:else if pvErr}<p class="cb-st-err" role="alert" data-cb-pverr data-code={pvErr.code}>{pvErr.message}{#if pvFix}{@const n = pvFix}{' '}<button type="button" class="linkb" data-cb-pvfix onclick={() => { sel = n.id; tab = 'settings'; pvErr = null; }}>Change {n.name}</button>{/if}</p>
-        {:else}{#if tryDoor && !pv && scope && nChanges && !routed}<p class="more" data-cb-noaddr>The temporary environment will have no address: {scope} has no route in this change. You can still check it through its status and logs.</p>{/if}<p class="more" role="status" aria-live="polite" data-cb-msg>{#if probe.busy}<span>Checking the change… </span>{/if}{msg || tryHint}{#if need}{' '}<button type="button" class="btn sm" data-cb-need={need} onclick={() => { pq = need; palOpen = true; reveal(() => pqEl); }}>Find {need} to add</button>{/if}{#if msgAct}{' '}<button type="button" class="btn sm" data-cb-msgact={msgAct.key} onclick={msgAct.run}>{msgAct.label}</button>{/if}{#if fixSel && node(c, fixSel)}{' '}<button type="button" class="btn sm" data-cb-fixsel={node(c, fixSel)?.name} onclick={() => { sel = fixSel; say(''); }}>Select {node(c, fixSel)?.name}</button>{/if}</p>{/if}
+        {:else}{#if tryDoor && !pv && scope && nChanges && !routed}<p class="more" data-cb-noaddr>The temporary environment will have no address: {scope} has no route in this change. You can still check it through its status and logs.</p>{/if}<p class="more" role="status" aria-live="polite" data-cb-msg>{#if probe.busy}<span>Checking the change… </span>{/if}{msg || slotsSaid || tryHint}{#if need}{' '}<button type="button" class="btn sm" data-cb-need={need} onclick={() => { pq = need; palOpen = true; reveal(() => pqEl); }}>Find {need} to add</button>{/if}{#if shownAct}{' '}<button type="button" class="btn sm" data-cb-msgact={shownAct.key} onclick={shownAct.run}>{shownAct.key === 'gp-open' ? `Choose ${slotsLeft[0]}` : shownAct.label}</button>{/if}{#if fixSel && node(c, fixSel)}{' '}<button type="button" class="btn sm" data-cb-fixsel={node(c, fixSel)?.name} onclick={() => { sel = fixSel; say(''); }}>Select {node(c, fixSel)?.name}</button>{/if}</p>{/if}
       </div>
     </div>
     {#if published.follow.length && flow.published.length}<p class="more cb-follow" data-cb-follow>{#each published.follow as f, i (f.offering)}{#if i}<span aria-hidden="true">{' · '}</span>{/if}<a href={f.href} data-cb-follow-off={f.offering}>Follow {f.offering} until it is ready</a>{/each}</p>{/if}

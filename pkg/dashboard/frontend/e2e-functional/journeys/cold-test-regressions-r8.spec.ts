@@ -39,7 +39,10 @@ test.describe('cold test round 8', () => {
     await view(page).locator('[data-cb-pq]').fill('redis'); await view(page).locator('[data-cb-pal="off:redis"]').click(); await view(page).locator('[data-cb-pq]').fill('');
     // r8 C3: the draft names who started it and when
     await expect(view(page).locator('[data-cb-author]')).toHaveText(/^Started by .+ at \d{4}-\d\d-\d\d \d\d:\d\d, kept in this browser\.$/);
-    await page.locator('#toast [data-toast-act]', { hasText: 'Undo connect' }).click();
+    // R12-25 (RC63): one undo control: the bar's Undo says Undo connect while the auto-made connection is the last step,
+    // and the toast carries no second one
+    await expect(page.locator('#toast [data-toast-act]'), 'no second undo in the toast').toHaveCount(0);
+    await view(page).locator('[data-cb-undo]', { hasText: 'Undo connect' }).click();
     await expect(view(page).locator(`[data-cb-conn="${SVC} uses redis"]`)).toHaveCount(0);
     await expect.poll(async () => (await laidOut(page)).out, { message: 'nothing is cut off after the undo' }).toBe(0);
     expect((await laidOut(page)).off, 'every block stands on a platform').toEqual([]);
