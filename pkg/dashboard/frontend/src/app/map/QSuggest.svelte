@@ -1,9 +1,10 @@
 <script lang="ts">
   // The find box (qSuggest, qGlyph, qMark, qPick, find): type-ahead over the one search index the palette reads too
-  // (data/shell/search.ts, R7-11 RC15), so both boxes find the same names. A team or domain groups the fleet view by it; a
+  // (data/shell/search.ts, R7-11 RC15), so both boxes find the same names. R14-16 (RC84): an outside system reads as one
+  // (never under a domain or a team it does not belong to), and a count the index did not answer is left out, never 0. A team or domain groups the fleet view by it; a
   // service focuses it; any other kind opens its page. Arrow keys move, Enter picks, Escape closes.
   import { searchIndex, hitHref } from '../data/shell/search.ts';
-  import { fmt, plural, q } from '../kit/kit.ts';
+  import { plural, q } from '../kit/kit.ts';
   import { nav } from '../ui.svelte.ts';
   import { homeHref } from '../kit/scope.ts';
   import { svcLink } from '../kit/selection.ts';
@@ -34,7 +35,7 @@
     t = setTimeout(async () => {
       const r = await searchIndex(searchText(s), 10).catch(() => null);
       if (n !== seq) return;
-      hits = rankHits((r?.entities ?? []).map((e) => ({ key: e.key, kind: e.kind, name: e.label, href: hitHref(e), sub: e.kind === 'domain' ? `Domain · ${plural(e.services ?? 0, 'service')}` : e.kind === 'owner' ? `Team · ${plural(e.services ?? e.owned ?? 0, 'service')}` : SUB[e.kind] ? [SUB[e.kind], e.owner].filter(Boolean).join(' · ') : [e.domain, e.owner].filter(Boolean).join(' · '), inferred: e.declaration === 'inferred' })), s);
+      hits = rankHits((r?.entities ?? []).map((e) => ({ key: e.key, kind: e.kind, name: e.label, href: hitHref(e), sub: e.kind === 'domain' ? (e.services != null ? `Domain · ${plural(e.services, 'service')}` : 'Domain') : e.kind === 'owner' ? ((e.services ?? e.owned) != null ? `Team · ${plural((e.services ?? e.owned)!, 'service')}` : 'Team') : e.kind === 'external' ? ['Outside system', e.owner].filter(Boolean).join(' · ') : SUB[e.kind] ? [SUB[e.kind], e.owner].filter(Boolean).join(' · ') : [e.domain, e.owner].filter(Boolean).join(' · '), inferred: e.declaration === 'inferred' })), s);
       total = r?.total ?? 0; act = hits.length ? 0 : -1; open = true; msg = r ? '' : 'Search did not answer';
     }, 150);
   }
@@ -61,7 +62,7 @@
   <span class="combo">
     <input id="q" type="text" role="combobox" aria-autocomplete="list" aria-expanded={open ? 'true' : 'false'} aria-controls="q-list" aria-activedescendant={open && act >= 0 ? 'q-opt-' + act : undefined} placeholder="Find on the map: a service, team or domain" autocomplete="off" spellcheck="false" aria-describedby="find-msg" bind:value={text} oninput={suggest} onfocus={() => text && suggest()} onblur={() => setTimeout(() => (open = false), 120)} onkeydown={keydown}>
     <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <ul id="q-list" class="combo-list" role="listbox" aria-label="Matching services, teams and domains" hidden={!open || !hits.length}>{#each hits as h, n (h.key)}{@const [a, m, z] = parts(h.name)}<li role="option" id="q-opt-{n}" data-n={n} aria-selected={n === act} onmousedown={(e) => { e.preventDefault(); pick(h); }}>{#if h.kind === 'domain' || h.kind === 'owner'}<span class="gl" aria-hidden="true">▦</span>{:else if h.kind === 'external'}<span class="gl" aria-label="External system"><i class="ring"></i></span>{:else if h.inferred}<span class="gl" aria-label="Inferred"><i class="inf"></i></span>{:else}<span class="gl" aria-hidden="true"><i style="--bg:var(--c-neutral)"></i></span>{/if}<span class="nm">{a}<mark>{m}</mark>{z}</span><span class="dm">{h.sub}</span></li>{/each}{#if total > hits.length}<li class="foot" role="presentation">{fmt(total - hits.length)} more match. Keep typing to narrow.</li>{/if}</ul>
+    <ul id="q-list" class="combo-list" role="listbox" aria-label="Matching services, teams and domains" hidden={!open || !hits.length}>{#each hits as h, n (h.key)}{@const [a, m, z] = parts(h.name)}<li role="option" id="q-opt-{n}" data-n={n} aria-selected={n === act} onmousedown={(e) => { e.preventDefault(); pick(h); }}>{#if h.kind === 'domain' || h.kind === 'owner'}<span class="gl" aria-hidden="true">▦</span>{:else if h.kind === 'external'}<span class="gl" aria-label="External system"><i class="ring"></i></span>{:else if h.inferred}<span class="gl" aria-label="Inferred"><i class="inf"></i></span>{:else}<span class="gl" aria-hidden="true"><i style="--bg:var(--c-neutral)"></i></span>{/if}<span class="nm">{a}<mark>{m}</mark>{z}</span><span class="dm">{h.sub}</span></li>{/each}{#if total > hits.length}<li class="foot" role="presentation">{plural(total - hits.length, 'more match', 'more matches')}. Keep typing to narrow.</li>{/if}</ul>
   </span>
   <!-- the one no-match state of every search input (W20 RC15): it offers a search of everything for the same words -->
   <span id="find-msg" class="find-msg" aria-live="polite">{msg}</span>
