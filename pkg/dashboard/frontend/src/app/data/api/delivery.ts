@@ -20,7 +20,7 @@ import { toast, toastLive, ui, openDialog, type CodeSpec } from '../../ui.svelte
 import { scopeQuery, homeScope } from './home.ts';
 import { ask, cached, forget, settle } from '../core.ts';
 import { send } from '../write.ts';
-import { refreshFacts, fact } from '../fact.svelte.ts';
+import { refreshFacts, fact, factNow, factSaid, factMore } from '../fact.svelte.ts';
 import { envOrder, envOrderOf } from './envOrder.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { session, actor } from '../../../lib/session.svelte.ts';
@@ -59,7 +59,7 @@ export type Target = { name: string; group: string; st: 'current' | 'rolling' | 
 // places: where it runs, each <cluster>/<namespace> its Stages run in (the dashboard's own cluster when they name none)
 // the services with a Stage in it are the served fact environment.services (pkg/facts), never a list kept here
 // stages: the Stages delivering into the environment over every page, the server's count (counts.byEnvironment)
-export type Rung = { id: string; name: string; source: string; prov: string; ups: string[]; envs: Target[]; ladders: string[]; places?: string[]; stages?: number };
+export type Rung = { id: string; name: string; source: string; prov: string; ups: string[]; envs: Target[]; ladders: string[]; places?: string[] };
 // held: the changes waiting at each step's gates now, by <from>><to>; unset when none waits
 // gatesRead: the platform map and its gate blocks were read, so each gate's block is known (a plan of the map keeps them)
 export type Ladder = { id: string; name: string; colour: number; path: string[]; gates: Record<string, Gate[]>; services: number; provenance: string; source: string; held?: Record<string, number>; gatesRead?: boolean };
@@ -201,7 +201,6 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = '', held: reado
       ups: [...new Set(on.flatMap((l) => { const i = l.path.indexOf(id); return i > 0 ? [l.path[i - 1]] : []; }))],
       envs: [...byName.values()], ladders: on.map((l) => l.id),
       places: [...new Set(rows.filter((x) => x.environment === id).map((x) => `${x.cluster || hub || 'the cluster Pacto runs in'}/${x.namespace}`))].sort(),
-      stages: env.counts?.byEnvironment?.find((c) => c.environment === id)?.stages ?? 0,
     };
   });
   return { rungs, ladders };
@@ -378,12 +377,13 @@ export function frozenOf(frozen: Row[], held: readonly StepEvaluation[] = []): N
   }));
 }
 // A Stage whose condition holds its step (paused, failed, frozen or on auto-hold: GET /api/delivery/steps?held=true): one held
-// chip per Stage that says the hold first, in the server's words (StepEvaluation.next), never a sentence written here. A
-// Stage another chip already stands for (a failed change's, taken) draws no second one.
-export function holdToks(steps: readonly StepEvaluation[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, Proposal>, taken: ReadonlySet<string> = new Set()): Tok[] {
+// chip per Stage that says the hold first, in the server's words (StepEvaluation.next), never a sentence written here. Which
+// chips the board draws is the server's (convergence round 4, item 12): Delivery draws the rows of delivery.waiting,
+// delivery.moving and todo.decide, which leave out a Stage a failed change already stands for; nothing here dedupes them.
+export function holdToks(steps: readonly StepEvaluation[], rungs: Rung[], ladders: Ladder[], rows: Row[] = [], proposals?: Map<string, Proposal>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return steps.flatMap((s): Tok[] => {
-    const k = idx.get(s.environment); if (k == null || !s.held || taken.has(`${s.namespace}/${s.stage}`)) return [];
+    const k = idx.get(s.environment); if (k == null || !s.held) return [];
     const lad = ladders.find((l) => l.path.includes(s.environment));
     return [{ id: `${s.service}@${s.running || s.stage}`, svc: s.service, ver: s.running ?? '', st: 'held', why: s.next, k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(s.environment) : -1,
       you: false, key: `${s.condition}:${s.namespace}/${s.stage}`, href: `#/stages/${encodeURIComponent(s.service)}/${encodeURIComponent(s.environment)}`, pv: [['Why', s.next], ['Stage', s.stage], ['Environment', s.environment]], ns: s.namespace, name: s.stage,
@@ -429,16 +429,18 @@ export function ladderNeed(l: DeliveryInbox['ladder'] | undefined): NeedsYou | n
 let ladderProposal: DeliveryInbox['ladder'] | undefined;
 
 // A change waiting for a person previews what the decision rests on first: who it touches
-// (Impact), the readiness gate on its step and who it waits for; the Stage and environment follow.
-const GST: Record<string, string> = { clear: 'passed', holding: 'holding', unknown: 'unknown' };
-export function withAsk(toks: Tok[], held: Held[], ladders: Ladder[]): Tok[] {
+// (Impact), the readiness gate on its step and who it waits for; the Stage and environment follow. The readiness gate is
+// the one step evaluation's for that change (GET /api/delivery/steps, RC10; convergence round 4, item 11): its result and
+// reason as the server judged them for this candidate, never the ladder's gate list.
+export function withAsk(toks: Tok[], held: Held[], steps: readonly StepEvaluation[]): Tok[] {
   return toks.map((t) => {
     if (t.st !== 'waiting') return t;
     const h = held.find((x) => opKey(x.namespace, x.name) === t.key);
-    const l = ladders.find((x) => x.id === t.lad); const rd = t.from && l ? (l.gates[`${t.from}>${l.path[t.pi]}`] ?? []).find((g) => g.type === 'readiness') : undefined;
+    const ev = steps.find((s) => !!s.operation && opKey(s.namespace, s.operation) === t.key);
+    const rd = ev?.gates?.find((g) => g.type === 'readiness');
     const ask: [string, string][] = [
       ['Consumers', consumerWords(isRaise(h?.type), h ? consumersOf(h.service ?? '', h.consumers) : null).fact],
-      ['Readiness', rd ? `${GST[rd.state] ?? rd.state}: ${rd.label}` : 'no readiness gate on this step'],
+      ['Readiness', !ev ? 'Pacto has not evaluated this step yet' : rd ? `${wordOf('gate.result', rd.result, rd.result)}: ${rd.reason || rd.rule}` : 'no readiness gate on this step'],
       ['Waiting for', h ? (h.owners?.length ? `a person in ${h.owners.join(', ')}` : 'a person') : 'a person'],
     ];
     return { ...t, pv: [...ask, ...t.pv] };
@@ -457,7 +459,7 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?
     gateHolds: gateHoldsOf(env),
     proposed: inbox?.ladder && !inbox.ladder.unread ? (inbox.ladder.proposal ?? []).map((r) => ({ name: r.name, source: r.source })) : [],
     seed: env.ladderSeed ?? null,
-    toks: [...withAsk(toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), inbox?.held ?? [], ladders), ...heldToks(inbox?.errored ?? [], rungs, ladders, env.environments ?? [], proposals), ...holdToks(more.held ?? [], rungs, ladders, env.environments ?? [], proposals, new Set((inbox?.errored ?? []).map((h) => `${h.namespace}/${h.stage}`))), ...blockedToks(more.blocked ?? [], rungs, ladders, env.environments ?? [], proposals)], needs,
+    toks: [...withAsk(toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), inbox?.held ?? [], more.held ?? []), ...heldToks(inbox?.errored ?? [], rungs, ladders, env.environments ?? [], proposals), ...holdToks(more.held ?? [], rungs, ladders, env.environments ?? [], proposals), ...blockedToks(more.blocked ?? [], rungs, ladders, env.environments ?? [], proposals)], needs,
     pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, hub: env.pacto.hub ?? '', stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
     hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [], asked: askedOf(inbox?.asked ?? []),
     decl: more.decl ?? '',
@@ -635,7 +637,7 @@ export type DecisionM = {
   asked?: { teams: string[]; line: string; me: string };
   facts: [string, string][]; checks?: Check[]; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; withdrawn: boolean;
   // phase: the operation's state as the server reads it; by: 'pacto' when Pacto proposed it itself (R11-16: the applicability
-  // rule of Withdraw, kit/acting.ts APPLIES, reads both where Withdraw is drawn)
+  // rule of Withdraw, kit/acting.ts the served person.may na, reads both where Withdraw is drawn)
   phase?: string; by?: string; op: NonNullable<DeliveryOperation['operation']> | null;
   // the page's own Code view and command when it reads no Operation (the installation ladder's proposal)
   code?: CodeSpec; cmd?: string;
@@ -652,31 +654,30 @@ export type DecisionM = {
 export type Refused = { who: string; at: string; code: string };
 
 
-// Who calls the service a decision moves, as every fact, impact and count of it says it (cold test 5 C6): the consumers
-// the decision names, else the services the fleet sees calling it (callersOf), so the confirm step never says none while
-// a service calls it. null: neither read answered.
-export async function fleetCallers(svc: string): Promise<string[] | null> {
-  const { loadIso, callersOf } = await import('./entity.ts');
-  const m = await loadIso(svc).catch(() => null);
-  const c = m ? callersOf(m).map((x) => x.name) : null;
+// who calls the service a change moves (convergence round 4, item 12): the consumers the decision names (the server's impact
+// floor), else the fleet's callers, the served service.callers (pkg/facts, its rows and its total): nothing here counts them
+export type Callers = { names: readonly string[]; said: string };
+export async function fleetCallers(svc: string): Promise<Callers | null> {
+  const f = await factNow('service.callers', { object: svc }).catch(() => null);
+  const c = f?.known ? { names: (f.rows ?? []) as string[], said: f.total ? `${factSaid(f, 'callers')}${factMore(f, (f.rows ?? []).length) ? ` (${factMore(f, (f.rows ?? []).length)} not listed)` : ''}` : '' } : null;
   callersSeen.set(svc, c);
   return c;
 }
 // the fleet's callers of each service read so far, so every surface (the board's popover, the decision, its confirm step)
-// counts a change's consumers by the one rule (cold test 11 C6: the popover said none while the dialog said 1)
-const callersSeen = new Map<string, string[] | null>();
+// says a change's consumers by the one rule (cold test 11 C6: the popover said none while the dialog said 1)
+const callersSeen = new Map<string, Callers | null>();
 // consumersOf: who calls the service a change moves: the consumers it names, else the fleet's callers; undefined while
 // they are read (the surface redraws once they are)
-export function consumersOf(svc: string, named?: string[] | null): string[] | null | undefined {
-  if (named?.length) return named;
+export function consumersOf(svc: string, named?: string[] | null): Callers | null | undefined {
+  if (named?.length) return { names: named, said: '' };
   if (!callersSeen.has(svc)) { callersSeen.set(svc, undefined as never); void fleetCallers(svc).then(() => lmRefresh(), () => {}); return undefined; }
   return callersSeen.get(svc);
 }
-export function consumerWords(raise: boolean, c: string[] | null | undefined): { fact: string; impact: string } {
+export function consumerWords(raise: boolean, c: Callers | null | undefined): { fact: string; impact: string } {
   if (raise) return { fact: 'none change: this raises autonomy only', impact: '' };
   if (c === undefined) return { fact: 'Pacto is reading who calls it', impact: 'Pacto is reading which services call it.' };
   if (!c) return { fact: 'unknown: Pacto could not read who calls it', impact: 'Pacto could not read which services call it.' };
-  return c.length ? { fact: c.join(', '), impact: `${plural(c.length, 'service calls', 'services call')} it: ${c.join(', ')}.` } : { fact: 'no service calls it', impact: 'No service calls it.' };
+  return c.names.length ? { fact: c.names.join(', '), impact: `Called by ${c.said ? `${c.said}: ` : ''}${c.names.join(', ')}.` } : { fact: 'no service calls it', impact: 'No service calls it.' };
 }
 
 
@@ -783,13 +784,13 @@ export const remember = (h: Pending) => { held = [...held.filter((x) => x.namesp
 const parse = (id: string) => { const m = id.match(/^(approve|accept|hold|withdraw|undo):([^/]+)\/(.+)$/); return m ? { verb: m[1], ns: m[2], name: m[3] } : null; };
 
 const GATE_ST: Record<string, string> = { clear: '✓ clear', holding: '⧗ holding', unknown: '? unknown' };
-export function planOf(id: string, callers?: string[] | null): ActionPlan | null {
+export function planOf(id: string, callers?: Callers | null): ActionPlan | null {
   const p = parse(id); if (!p) return null;
   const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
   if (!h) return null;
   const what = `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}`;
   const to = envOfHeld(h);
-  const cw = consumerWords(isRaise(h.type), callers === undefined ? consumersOf(h.service ?? '', h.consumers) : h.consumers?.length ? h.consumers : callers);
+  const cw = consumerWords(isRaise(h.type), callers === undefined ? consumersOf(h.service ?? '', h.consumers) : h.consumers?.length ? { names: h.consumers, said: '' } : callers);
   const facts: [string, string][] = [['Consumers', cw.fact], ...(isRaise(h.type) && h.question ? [['Evidence', h.question] as [string, string]] : []), ['Environment', to]];
   if (h.owners?.length) facts.push(['Owners', h.owners.join(', ')]);
   // a placement says whose approvals it waits for: the promoter's question, else its teams

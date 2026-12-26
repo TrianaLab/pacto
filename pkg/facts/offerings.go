@@ -20,7 +20,7 @@ func init() {
 		"offerings.declared":    {Unit: "offering", Scopes: obj, AnyObject: true, rows: count(offeringsDeclared)},
 		"offerings.requestable": {Unit: "offering", Scopes: obj, AnyObject: true, rows: count(offeringsRequestable)},
 		"offerings.unavailable": {Unit: "offering", Scopes: obj, AnyObject: true, rows: count(offeringsUnavailable)},
-		"offerings.found":       {Unit: "offering", Scopes: obj, AnyObject: true, rows: count(offeringsFound)},
+		"offerings.found":       {Unit: "offering", Scopes: obj, AnyObject: true, rows: notProposed(offeringsFound)},
 		// Offerings' Not available to you fold: the declared offerings you may not add, then what Pacto found running
 		"offerings.notAvailable": {Unit: "offering", Scopes: obj, AnyObject: true, rows: count(offeringsNotAvailable)},
 		"offering.consumers":     {Unit: "service", Scopes: obj, rows: count(offeringConsumers)},
@@ -82,6 +82,29 @@ func offeringsFound(q *fleet.Query, s Scope) ([]string, error) {
 	keys, err := entityKeys(q, f)
 	accepted := q.InferredAccepted()
 	return slices.DeleteFunc(keys, accepted), err
+}
+
+// notProposed is f with the offerings a pending draft proposes left out (convergence round 4, item 9, RC37): a found
+// offering already proposed waits for review, so it is counted nowhere as still to bring in, and The catalog's Bring in
+// and the create flow's line read this one answer. With no drafts read, nothing is left out.
+func notProposed(f func(q *fleet.Query, s Scope) ([]string, error)) func(Input, Scope) ([]string, *float64, bool, error) {
+	return func(in Input, s Scope) ([]string, *float64, bool, error) {
+		rows, err := f(in.Q, s)
+		if err != nil || in.Live == nil || in.Live.Drafts == nil {
+			return rows, nil, err == nil, err
+		}
+		ds, err := in.Live.Drafts()
+		if err != nil {
+			return nil, nil, false, err
+		}
+		proposed := map[string]bool{}
+		for _, d := range ds {
+			if d.Kind == "offering" && d.Name != "" {
+				proposed[d.Name] = true
+			}
+		}
+		return slices.DeleteFunc(rows, func(k string) bool { return proposed[k] }), nil, true, nil
+	}
 }
 
 // offeringsNotAvailable is offerings.unavailable then offerings.found: every

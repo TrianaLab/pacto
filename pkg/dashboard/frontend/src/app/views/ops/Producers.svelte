@@ -170,7 +170,7 @@ import { memberState } from '../../data/facts.ts';
 
 {#snippet flow(f: Flow, label: string, onpub: () => void)}
   {#if f.refused && !(f === ci && ciFields.some((x) => x.path === f.all[0]?.path))}<Refusal r={f.refused} />{/if}
-  {#if f.done}<p class="callout ok" role="status"><Sw status="ok" word={f.done.draft ? 'saved as a draft' : 'published'} /> {f.done.draft ? draftSaid(f.done.ref) : `${f.done.ref}. The producer installer applies it.`} <a href="#/audit?type=producer">See it in the Audit log</a></p>
+  {#if f.done}<p class="callout ok" role="status"><Sw status="ok" word={f.done.draft ? 'saved as a draft' : 'published'} /> {f.done.draft ? draftSaid(f.done.ref) : `${f.done.ref}. The producer installer applies it.`} <a href="#/audit?q=producer">See it in the Audit log</a></p>
   {:else if f.plan}<details class="md" open><summary>The plan{personLine(f.plan) ? `. ${personLine(f.plan)}` : ''}</summary><pre class="code">{f.plan.declarations}</pre></details><div class="actions"><button type="button" class="btn primary" data-prpub="1" disabled={f.busy || !f.plan.intentDigest} onclick={onpub}>{label}</button></div>{/if}
 {/snippet}
 

@@ -1,4 +1,4 @@
-// The figure registry (round 3 W12, W08, RC12): one selector per figure, with its unit, its scope and its order. Every
+// The figure registry (round 3 W12, W08, RC12): one selector per figure, with its scope and its order. Every
 // header, footer, drawing, fold, badge, pager and live region that shows one of these figures reads it here and marks its
 // element with figAttrs (data-fig, data-fig-scope), so the cross-route e2e detector (e2e-functional/r4-facts-figs.mjs)
 // fails when the same figure in the same scope shows two values. A sum is computed from its parts' selectors, never on
@@ -6,7 +6,7 @@
 // scope: person (the reader's own work, whatever the page shows), view (what the page's scope, lens and filters keep),
 // fleet (everything Pacto reads) or object (one entity: its key goes in the scope key).
 
-// (round 10, S0) the figures are the count registry's facts (data/facts.registry.ts): one key, one unit, one scope, one read
+// (round 10, S0) the figures are the count registry's facts (data/facts.registry.ts): one key, one scope, one read (the unit is the fact answer's)
 import { REGISTRY as FIGURES, type FactKey, type FactDef, type FactScope } from './facts.registry.ts';
 export { FIGURES };
 export type FigScope = FactScope;
@@ -15,7 +15,6 @@ export type FigId = FactKey;
 
 // the attributes a figure's element carries: the detector compares data-fig values per data-fig-scope
 export const figAttrs = (id: FigId, key = '') => ({ 'data-fig': id, 'data-fact': id, 'data-fig-scope': FIGURES[id].scope + (key ? `:${key}` : '') });
-export const figDef = (id: FigId): FigDef => FIGURES[id] as FigDef;
 
 
 // coverageSaid (R4-09, RC60): observed coverage, the one rule for every place that says it. A source that did not answer

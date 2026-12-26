@@ -7,14 +7,14 @@
 export type Check = { code: string; text: string; fix?: string; block?: boolean; href?: string; act?: string; next?: boolean; run?: () => void };
 export type Readiness = { state: 'blocked' | 'warn' | 'ok'; text: string; findings: Check[]; next: Check[] };
 
-// errs: the refusals the plan answered, each a problem
+// errs: the refusals the plan answered, each a problem. The verdict words no figure of its own (convergence round 4, item 15,
+// R11-06): the findings are listed under it, each once, so it names them ("these problems") and never counts them here.
 export function readiness(checks: readonly Check[], errs = 0): Readiness {
   const once = checks.filter((x, i) => checks.findIndex((y) => y.text === x.text) === i);
   const findings = once.filter((x) => !x.next).sort((a, b) => Number(!!b.block) - Number(!!a.block));
-  const stops = errs + findings.filter((x) => x.block).length, warns = findings.length;
-  const state = stops ? 'blocked' : warns ? 'warn' : 'ok';
-  const text = stops ? `Not ready to publish: fix ${stops > 1 ? `these ${stops} problems` : 'this problem'} first.`
-    : warns ? `You can publish, but read ${warns > 1 ? `these ${warns} warnings` : 'this warning'} first.`
+  const state = errs || findings.some((x) => x.block) ? 'blocked' : findings.length ? 'warn' : 'ok';
+  const text = state === 'blocked' ? 'Not ready to publish: fix the problems listed here first.'
+    : state === 'warn' ? 'You can publish, but read the warnings listed here first.'
     : 'Ready to publish: Pacto checked the change and found no problem.';
   return { state, text, findings, next: once.filter((x) => x.next) };
 }

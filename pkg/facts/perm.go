@@ -1,6 +1,7 @@
 package facts
 
 import (
+	"cmp"
 	"net/url"
 	"slices"
 	"strconv"
@@ -34,12 +35,56 @@ func init() {
 	liveKeys["person.may"] = true
 }
 
+// personMay answers object <owner>|<verb>, or <owner>|<verb>|<op>|<phase>|<by> for an operation on an object in a state
+// (convergence round 4, item 13, RC02): then the row also says why the operation does not apply to that state at all
+// (na, Applies), which hides it for everyone before any permission is asked.
 func personMay(in Input, s Scope) ([]string, bool, error) {
-	owner, verb, _ := strings.Cut(s.Object, "|")
+	parts := strings.SplitN(s.Object, "|", 5)
+	owner, verb := parts[0], ""
+	if len(parts) > 1 {
+		verb = parts[1]
+	}
 	if in.Live == nil || in.Live.Caller == nil {
 		return nil, false, nil
 	}
-	return []string{MayOf(*in.Live.Caller, owner, verb).Encode()}, true, nil
+	m := MayOf(*in.Live.Caller, owner, verb)
+	if len(parts) == 5 {
+		m.NA = Applies(parts[2], parts[3], parts[4])
+	}
+	return []string{m.Encode()}, true, nil
+}
+
+// Applies is why op does not apply to an object whose state word is phase and that by proposed ("pacto" for a change Pacto
+// proposed itself), or "" when it applies: a cluster already available takes no approval, a decided change no decision and
+// a change Pacto proposed no withdrawal. op is an operation id or a confirm action's prefix (approve:<ns>/<name>).
+func Applies(op, phase, by string) string {
+	p := strings.ToLower(phase)
+	decided := func() string {
+		switch p {
+		case "approved", "rejected", "running", "succeeded", "failed", "done", "cancelled", "withdrawn":
+			return "It is " + p + " already, so there is nothing left to decide."
+		}
+		return ""
+	}
+	notYours := func() string {
+		if by == "pacto" {
+			return "Pacto proposed this change itself, so there is no request of yours to withdraw."
+		}
+		return ""
+	}
+	prefix, _, _ := strings.Cut(op, ":")
+	switch {
+	case op == "fleetClusterApprove":
+		switch p {
+		case "available", "joined", "ready", "connected":
+			return "The cluster is " + p + " already, so there is nothing to approve."
+		}
+	case op == "deliveryCancel" || prefix == "withdraw" && strings.Contains(op, ":"):
+		return cmp.Or(notYours(), decided())
+	case op == "deliveryDecide" || strings.Contains(op, ":") && (prefix == "approve" || prefix == "hold" || prefix == "reject"):
+		return decided()
+	}
+	return ""
 }
 
 // May is one permission result.
@@ -48,11 +93,17 @@ type May struct {
 	Ask, Who string
 	// Why is the reason's kind: change, view, propose, agent, noowner or request.
 	Why string
+	// NA is why the operation asked does not apply to its object's state ("" when it applies, or none was asked).
+	NA string
 }
 
 // Encode is m as a query-encoded row.
 func (m May) Encode() string {
-	return url.Values{"allowed": {strconv.FormatBool(m.Allowed)}, "ask": {m.Ask}, "who": {m.Who}, "why": {m.Why}}.Encode()
+	v := url.Values{"allowed": {strconv.FormatBool(m.Allowed)}, "ask": {m.Ask}, "who": {m.Who}, "why": {m.Why}}
+	if m.NA != "" {
+		v.Set("na", m.NA)
+	}
+	return v.Encode()
 }
 
 // MayOf is what c may do with verb on what owner owns: the one rule. A local

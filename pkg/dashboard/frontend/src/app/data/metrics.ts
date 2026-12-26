@@ -5,7 +5,7 @@
 // twice. The server's MetricNames (pkg/runrecord/stats) is the same list; its TestEveryMetricTileEqualsItsDrill holds every
 // metric x window x scope to tile == drill length, and metrics.test.ts holds this list to the server's.
 import { factNow, type FactScope as FactAt } from './fact.svelte.ts';
-import { metricFact, factDef } from './facts.registry.ts';
+import { metricFact } from './facts.registry.ts';
 import { fmt, plural } from '../kit/kit.ts';
 import { gateWords } from './verdict.ts';
 import { hoursOf, hoursText } from '../../lib/format.ts';

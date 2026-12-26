@@ -177,7 +177,7 @@ func (s *Server) factStages(ctx context.Context, service string) ([]facts.Stage,
 		}
 		for _, r := range page.Body.Environments {
 			st := facts.Stage{Service: r.Service, Environment: r.Environment, Namespace: r.Namespace, Name: r.Stage, State: r.State, Held: r.Held, Gates: r.GateKinds, Version: r.Version, Verified: r.Verified,
-				Cluster: r.Cluster, Candidate: r.Candidate, Pointer: r.Pointer, Tier: envTier(r.Environment), Level: r.Level}
+				Cluster: r.Cluster, Candidate: r.Candidate, CandidateVersion: r.CandidateVersion, Pointer: r.Pointer, Tier: envTier(r.Environment), Level: r.Level}
 			for _, o := range r.Offers {
 				st.Offers = append(st.Offers, facts.Offer{Action: o.Action, Available: o.Available, Reason: o.Reason})
 			}
@@ -233,7 +233,7 @@ func (s *Server) factDelivery(ctx context.Context) (deliveryFacts, error) {
 		r := environmentRowOf(st, held, paused, caller, nil, false)
 		// State is the condition the step evaluation leads with (stageState, as serviceSteps sets ev.Condition)
 		out.stages = append(out.stages, facts.Stage{Service: r.Service, Environment: r.Environment, Namespace: r.Namespace, Name: r.Stage, State: stageState(st, held, paused), Held: r.Held, Gates: r.GateKinds,
-			Verified: r.Verified, Cluster: r.Cluster, Candidate: r.Candidate, Pointer: r.Pointer, Tier: envTier(r.Environment)})
+			Verified: r.Verified, Cluster: r.Cluster, Candidate: r.Candidate, CandidateVersion: r.CandidateVersion, Pointer: r.Pointer, Tier: envTier(r.Environment)})
 	}
 	byStage := delivery.StagesByName(stages)
 	for _, m := range allMovingChanges(ops, byStage, nil, nil) {

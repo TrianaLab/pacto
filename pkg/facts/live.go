@@ -96,6 +96,9 @@ type Stage struct {
 	// Cluster is the member cluster the Stage is read from ("" this dashboard's own); Candidate the newest eligible
 	// candidate's digest and Pointer the digest it runs; Tier the environment's tier (prod, staging, dev or "").
 	Cluster, Candidate, Pointer, Tier string
+	// CandidateVersion is the version the candidate's contract declares ("" when unread): a promotion of an older version
+	// waiting anywhere is replaced by it (todo.decide), even once the newer one's own decision has left the list.
+	CandidateVersion string
 	// Offers is what the caller may ask for here (set by Live.Offers only).
 	Offers []Offer
 	// Level is its autonomy level (Live.Offers only); why it is frozen or paused is the step's (Step.HoldWhy).
@@ -430,6 +433,15 @@ func todoDecide(in Input, s Scope) ([]string, bool, error) {
 		return nil, false, err
 	}
 	newest := newestPromotions(all)
+	// (convergence round 4, item 10) the newest version each service has on its way anywhere also counts a Stage's
+	// candidate (R18-39): an approval that signed leaves the list before the next step's decision appears
+	if stages, known, _ := stagesOf(in); known {
+		for _, st := range stages {
+			if st.CandidateVersion != "" && (newest[st.Service] == "" || newer(st.CandidateVersion, newest[st.Service])) {
+				newest[st.Service] = st.CandidateVersion
+			}
+		}
+	}
 	var rows []string
 	for _, d := range all {
 		if (names != nil && !names[d.Service]) || (s.Env != "" && d.Environment != s.Env) {

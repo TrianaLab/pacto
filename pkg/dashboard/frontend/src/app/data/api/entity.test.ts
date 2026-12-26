@@ -1,6 +1,6 @@
 // The entity pages (#600, phase M5): one truth per kind (the strip, the page header and the body read the same statusOf
 // answer), no cluster uid or other key shown as a label, and the answer's asOf on the page.
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, vi, onTestFinished } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
 import { teamDomain, serviceWords, envCounts, statusOf, withFindings, useTone, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
@@ -593,6 +593,12 @@ describe('the entity pages', () => {
     unmount(app);
     // Re-approve and Remove from the fleet (M13c2, M15l): the one member lifecycle the Data sources zoom shows too. The hub
     // approves pending members only (#600 M15s), so a joined member offers no Re-approve (R11-16), only when it asks again
+    // whether Re-approve applies to a joined member is the server's (person.may's na, pkg/facts Applies, TestApplies): the
+    // unit run's person.may answers what the server answers for this object
+    type Hook = (o: string, v: string, obj: string) => string | null | undefined;
+    const G = globalThis as { __pactoTestMay?: Hook }, hook = G.__pactoTestMay!;
+    G.__pactoTestMay = (o, v, obj) => { const r = hook(o, v, obj); return r && obj.split('|')[2] === 'fleetClusterApprove' && obj.split('|')[3] === 'joined' ? `${r}&na=${encodeURIComponent('The cluster is joined already, so there is nothing to approve.')}` : r; };
+    onTestFinished(() => { G.__pactoTestMay = hook; });
     app = mount(ViewCluster, { target: document.body, props: { m: { ...m, join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', canApprove: true } } as never } });
     flushSync();
     expect(document.querySelector('[data-clact="remove"] [data-del="cluster:eu-prod"]')?.textContent).toBe('Remove from the fleet');

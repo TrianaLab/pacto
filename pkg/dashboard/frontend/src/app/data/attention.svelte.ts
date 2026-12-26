@@ -102,36 +102,21 @@ export type AttInput = {
   mine?: ReadonlySet<string>;
   // the signed-in person: a change the server says they proposed comes first too, after a reload as well (cold test 13 C8)
   me?: string;
-  // the newest version each service has on its way anywhere (a Stage's candidate, R18-39): an older waiting promotion is
-  // replaced even once the newer one's own decision has left the list (signed, or in its undo window)
-  newest?: Readonly<Record<string, string>>;
+  // the served To decide over every decision the reader sees (pkg/facts todo.decide rows, "<ns>/<op> <service> <version> <environment>"; convergence
+  // round 4, item 10): which waiting decisions count, a promotion a newer version of the same service replaces left out by
+  // the server's own semver order (newestPromotions). null while it is read or when Pacto cannot tell: nothing is marked
+  // replaced then, and nothing here orders versions itself
+  decideRows?: readonly string[] | null;
   // the scope holds no service (V09): nothing is listed or counted for it
   empty?: boolean;
 };
-// newestOf: per service, the highest candidate version any Stage row names
-export function newestOf(rows: readonly { service?: string; candidateVersion?: string }[]): Record<string, string> {
-  const n: Record<string, string> = {};
-  for (const r of rows) if (r.service && r.candidateVersion && (!n[r.service] || cmpVer(r.candidateVersion, n[r.service]) > 0)) n[r.service] = r.candidateVersion;
-  return n;
-}
-
 const PROMOTE = 'delivery.pacto.trianalab.io/promote';
-// semver order of two versions; a version that is no semver sorts as lower
-const vparts = (v: string) => (v.match(/^v?(\d+)\.(\d+)\.(\d+)/)?.slice(1).map(Number) ?? [-1, -1, -1]);
-export const cmpVer = (a: string, b: string) => { const x = vparts(a), y = vparts(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
 // cold test 17 C4: what a replaced decision says, the one line the To decide list and every Home item read: the newer
 // version carries its changes, so nobody approves the older one first
 // the one count rule of the to-do list (cold test 17 C16, U13 U36): a replaced decision is listed and marked but never counted,
 // so the badge, Home's lead, To decide's count and the Decide + Fix + Review sum always add up
 export const notReplaced = (x: { newer?: string }) => !x.newer;
 export const replacedSaid = (newer: string) => `Replaced by ${newer}, which ships its changes too: no separate approval needed`;
-// supersede keeps the newest waiting change per service and environment: a newer version replaces an older one
-export function supersede<T extends { svc: string; env: string; ver: string }>(list: T[]): T[] {
-  const best = new Map<string, T>();
-  for (const d of list) { const k = `${d.svc}\u0000${d.env}`; const b = best.get(k); if (!b || cmpVer(d.ver, b.ver) > 0) best.set(k, d); }
-  return list.filter((d) => best.get(`${d.svc}\u0000${d.env}`) === d);
-}
-
 // actionOf: what a person does about a finding, the words a Fix item leads with ('accept postgresql 17.0.0'); a finding
 // with no action of its own reads its summary
 const minOf = (s = '') => s.match(/minimum of (\d+)/)?.[1];
@@ -161,13 +146,16 @@ export function attentionOf(i: AttInput): Attention | null {
   // vanishes with no word; it counts nothing and offers no Approve (below)
   const decs = [...i.decisions.filter(isPromo), ...i.decisions.filter((d) => !isPromo(d))];
   const promos = decs.filter(isPromo);
-  // a newer version of the same service waiting anywhere replaces an older one: it stays, marked, after the rest (r4 C1)
-  const newest = new Map<string, string>(Object.entries(i.newest ?? {}));
-  for (const d of promos) if (!newest.has(d.svc) || cmpVer(d.ver, newest.get(d.svc)!) > 0) newest.set(d.svc, d.ver);
+  // a newer version of the same service waiting anywhere replaces an older one: it stays, marked, after the rest (r4 C1).
+  // Which is replaced is the server's (todo.decide leaves it out); the version that replaces it is the one the server keeps
+  const served = i.decideRows ? i.decideRows.map((r) => r.split(' ')) : null;
+  const kept = new Set(served?.map((r) => r[0]) ?? []);
+  const keptVer = new Map(served?.map((r) => [r[1], r[2]] as const) ?? []);
+  const replacedBy = (d: { key: string; svc: string }) => (served && !kept.has(d.key) ? keptVer.get(d.svc) ?? 'a newer version' : '');
   // cold test 12 C5: a replaced decision is withdrawn: it offers no Approve (only Reject, which dismisses it) and counts
   // nothing, while its label says which version replaced it
   for (const d of promos) {
-    const n = newest.get(d.svc)!, replaced = cmpVer(n, d.ver) > 0;
+    const n = replacedBy(d), replaced = !!n;
     add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: replaced ? d.acts.filter(([id]) => !/^(approve|accept):/.test(id)) : d.acts, ...(replaced ? { newer: n } : {}), by: d.by, since: d.since, ...(d.move && !replaced ? { move: d.move } : {}) });
   }
   // a waiting change is a Decide item when a person can approve it; otherwise it is the Fix of the service that must change
@@ -207,7 +195,7 @@ export function attentionOf(i: AttInput): Attention | null {
   const rank = (x: AttItem) => (own(x) ? 0 : 100) + (x.newer ? 50 : 0) + (x.why.startsWith('Waiting for a person') ? 0 : 2) + (/prod/.test(x.env ?? '') ? 0 : 1);
   const decide = items.filter((x) => x.group === 'decide').sort((a, b) => rank(a) - rank(b) || (b.since ?? '').localeCompare(a.since ?? '')), review = items.filter((x) => x.group === 'review');
   const fix = items.filter((x) => x.group === 'fix').sort((a, b) => +(b.keeps !== keepsText(null)) - +(a.keeps !== keepsText(null)));
-  const pending = promos.filter((d) => acted.has(d.key) && !(cmpVer(newest.get(d.svc)!, d.ver) > 0)).map((d): AttItem => ({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: [] }));
+  const pending = promos.filter((d) => acted.has(d.key) && !replacedBy(d)).map((d): AttItem => ({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: [] }));
   // V03 RC02: a view-only person acts on nothing, so nothing counts for them (the badge and Home's lead read 0); the Fix items
   // stay listed as what their owners fix
   // R4-09 (RC60): a part Pacto could not read leaves the total unknown, never the sum of what answered
@@ -276,7 +264,7 @@ export function nextOf(A: Attention | null, svc: string, ver = '', envs?: readon
   // a version's next step is a promotion: an operation with no version (a restore) is decided, never "next"
   // R18-39: an approval in its undo window is the next step, on its way; then what follows it, never an older version
   const p = (A?.pending ?? []).find((x) => x.svc === svc && (!ver || x.ver === ver));
-  const d = (A?.decide ?? []).filter((x) => x.svc === svc && !!x.ver && !x.newer && (!ver || x.ver === ver) && (!p || cmpVer(x.ver!, p.ver!) >= 0))[0]; // a replaced decision is never next
+  const d = (A?.decide ?? []).filter((x) => x.svc === svc && !!x.ver && !x.newer && (!ver || x.ver === ver) && x.key !== p?.key)[0]; // a replaced decision is never next (the server's todo.decide)
   if (p) return { text: `Next: approving ${p.ver} into ${p.env}… then ${d ? `${d.ver} into ${d.env}` : `${p.ver} moves on to the next environment`}.`, href: p.href, act: `Approving ${p.ver} into ${p.env}…` };
   if (d) return { text: `Next: ${d.acts.length ? 'approve' : 'a person approves'} ${d.ver || ver} into ${d.env}.`, href: d.href, act: d.acts.length ? `Approve ${d.ver || ver} into ${d.env}` : `See ${d.ver || ver} at ${d.env}` };
   // cold test 17 M4: the next step says what to do, never Review's "Publishing does not deliver it" a second time
@@ -304,10 +292,11 @@ export function waitWhy(d: Pick<Held, 'question' | 'reason' | 'owners' | 'toVers
   return `Waiting for a person${/did not raise|\bagent\b/i.test(q) ? ': an agent raised it' : ''}.${who}`;
 }
 
-// decisionsOf joins the scope's waiting changes (in flight) with the person's own (the delivery inbox). Only a change this
-// person may decide carries Approve and Reject.
+// decisionsOf words the waiting changes the server lists: the reader's inbox (each one the promoter would count their
+// decision on) and the scope's changes on their way (in flight), each change once. Whether one offers Approve and Reject
+// is the server's answer per change (mayDecide: the inbox lists it), never decided here; which of them count, and which a
+// newer version replaces, is the served todo.decide (attentionOf, decideRows).
 export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: EnvOf = (ns) => ns): WaitingDecision[] {
-  const mine = new Set((inbox?.held ?? []).filter((h) => !h.readOnly).map((h) => opKey(h.namespace, h.name)));
   const all = new Map<string, WaitingDecision>();
   const put = (d: Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'toVersion' | 'type' | 'question' | 'reason' | 'owners' | 'actor' | 'since'> & Partial<Pick<Held, 'to' | 'from' | 'fromVersion'>>, may: boolean) => {
     const k = opKey(d.namespace, d.name); if (all.has(k)) return;
@@ -317,7 +306,7 @@ export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null
       ...(d.to ? { move: { namespace: d.namespace, name: d.name, service: d.service, stage: d.stage, to: d.to, from: d.from, toVersion: d.toVersion, fromVersion: d.fromVersion } } : {}) });
   };
   for (const h of inbox?.held ?? []) if (!h.readOnly) put(h, true);
-  for (const d of inflight?.decisions ?? []) if (!d.readOnly) put(d, d.mayDecide || mine.has(opKey(d.namespace, d.name)));
+  for (const d of inflight?.decisions ?? []) if (!d.readOnly) put(d, d.mayDecide);
   return [...all.values()];
 }
 
@@ -351,15 +340,19 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
   // team's page never lists their decisions
   const team = sq.scope === 'teams' && !service ? sq.teams ?? '' : '';
   const own = !team || scope.teams.some((t) => ownerKey(t) === team || t === team);
-  const [caller, att, raw, drafts, gap, held] = await Promise.all([
+  const factScope = service ? { service } : sq.teams ? { team: sq.teams } : sq.scope === 'teams' ? { team: scope.teams.map(ownerKey).join(',') } : {};
+  const [caller, att, raw, drafts, gap, held, dec] = await Promise.all([
     readCaller(),
     soft(service ? cached(`attention:svc:${service}`, () => api.fleetAttention({ service, limit: 500 })) : cached(`attention:${sk}`, () => api.fleetAttention({ ...sq, limit: 500 }))),
     soft(readRaw(sq)),
     soft(cached('attention:drafts', () => api.blockDrafts({}))),
     // R11 item 18: the CI gap is the served todo.repositories (pkg/facts: the repositories in scope with no CI run), the one
     // figure the CLI and MCP summaries print, never a raw entity read's total
-    service ? null : soft(factNow('todo.repositories', sq.teams ? { team: sq.teams } : sq.scope === 'teams' ? { team: scope.teams.map(ownerKey).join(',') } : {})),
+    service ? null : soft(factNow('todo.repositories', factScope)),
     team && !own ? soft(cached(`attention:held:${sk}`, () => api.fleetEntities({ kinds: ['service'], viewScope: sq.scope, teams: sq.teams, limit: 1 }))) : null,
+    // (convergence round 4, item 10) the served To decide over every decision the reader sees (a decision in their inbox on
+    // another team's service included): which decisions count, the ones a newer version replaces left out
+    soft(factNow('todo.decide', {})),
   ]);
   // the preview to-dos load only once a preview runs, so the first load carries none of them
   const temp = raw?.env?.temporary ?? [];
@@ -381,40 +374,29 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     // (an installation that runs no delivery engine has no decisions, which is none, not unknown)
     known: { decide: part.known ?? frame.caps?.delivery !== true, fix: !!att },
     mine: mineSet(), me: caller?.user ?? '',
-    newest: part.newest,
+    decideRows: dec?.known ? (dec.rows ?? []) as string[] : null,
   };
 }
 
 // decisionPart (R11-16, RC02): the decisions of one attention input from one delivery read, the one assembly every Home's
 // To decide and the approvers' check read: the changes on their way, the reader's inbox only when inbox, each decision's
-// environment, whether the decisions are known (null: no read) and the newest record
+// environment and whether the decisions are known (null: no read)
 type RawRead = Awaited<ReturnType<typeof import('./api/delivery.ts').readRaw>>;
 function decisionPart(raw: RawRead | null, inbox: boolean, part: { inbox: string; inflight: string }) {
   return {
     decisions: decisionsOf(raw?.inflight ?? null, inbox ? raw?.inbox ?? null : null, (ns, st) => raw?.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? ''),
     known: raw ? !raw.missing.some((m) => m === part.inbox || m === part.inflight) : null,
-    newest: newestOf(raw?.all ?? []),
   };
 }
 
-// waitsInToDecide (R11-16, RC02): whether a decision is in the To decide of the teams asked to approve it, read from each
-// team's own attention result: the decisions of that team's scope (the same delivery read and decisionsOf its Home draws,
-// cached per snapshot and shared with that team's page), through attentionOf as an approver of that team reads it (a
-// person, not view-only). The reader's inbox, agent flag and view-only state never enter: the question is the approvers'
-// Home, not the reader's. A paused, stopped, replaced or concluded decision is in no team's To decide, and no sentence
-// claims it is. Only the asked teams' delivery reads are made: no fleet-wide attention or entity read.
-export async function decideOfTeam(team: string): Promise<AttItem[]> {
-  const { readRaw, DLV_PART } = await import('./api/delivery.ts');
-  const raw = await soft(readRaw({ scope: 'teams', teams: ownerKey(team) }));
-  if (!raw) return [];
-  // the same decision part readInput assembles for that team's Home (decisionPart), with no reader's inbox; what this tab
-  // acted on or is sending is this reader's, never the approvers' Home, so none of it enters
-  const part = decisionPart(raw, false, DLV_PART);
-  const a = attentionOf({ agent: false, viewOnly: false, label: team, findings: [], waits: [], decisions: part.decisions, drafts: [], ciGap: null, known: { decide: part.known ?? false, fix: true }, acted: new Set(), sending: {}, newest: part.newest });
-  return (a?.decide ?? []).filter(notReplaced);
-}
+// waitsInToDecide (R11-16, RC02; convergence round 4, item 10): whether a decision is in the To decide of the teams asked to
+// approve it: its key is among the rows of each team's served todo.decide (pkg/facts, the same answer that team's Home
+// draws), so a paused, stopped, replaced or concluded decision is in no team's To decide and no sentence claims it is.
 export async function waitsInToDecide(key: string, teams: readonly string[]): Promise<boolean> {
-  for (const t of teams) if ((await decideOfTeam(t)).some((x) => x.key === key)) return true;
+  for (const t of teams) {
+    const f = await soft(factNow('todo.decide', { team: ownerKey(t) }));
+    if (f?.known && (f.rows ?? []).some((r) => String(r).split(' ')[0] === key)) return true;
+  }
   return false;
 }
 
@@ -429,8 +411,10 @@ export const att = $state<{ input: AttInput | null; acted: string[]; sending: Re
 export function countChange(was: readonly AttItem[], now: readonly AttItem[]): string {
   const add = now.filter((x) => !was.some((y) => y.key === x.key)), gone = was.filter((x) => !now.some((y) => y.key === x.key));
   if (!add.length && !gone.length) return '';
-  const said = (xs: AttItem[]) => xs.slice(0, 3).map((x) => x.title).join('; ') + (xs.length > 3 ? `; ${xs.length - 3} more` : '');
-  return [add.length ? `${add.length} added: ${said(add)}` : '', gone.length ? `${gone.length} done or gone: ${said(gone)}` : ''].filter(Boolean).join('. ');
+  // (convergence round 4, item 7) the change is said by what changed, never a count of it: the served todo.view beside it is
+  // the figure, and this line only names the items
+  const said = (xs: AttItem[]) => xs.slice(0, 3).map((x) => x.title).join('; ') + (xs.length > 3 ? '; and more' : '');
+  return [add.length ? `Added: ${said(add)}` : '', gone.length ? `Done or gone: ${said(gone)}` : ''].filter(Boolean).join('. ');
 }
 const itemsOf = (i: AttInput | null) => (i ? attentionOf({ ...i, acted: new Set(att.acted), sending: att.sending })?.items ?? [] : []);
 export function markActed(key: string) { refreshFacts('todo.'); if (!att.acted.includes(key)) { const was = itemsOf(att.input); att.acted = [...att.acted, key]; att.change = countChange(was, itemsOf(att.input)) || att.change; } }
@@ -466,7 +450,7 @@ export function keepKnown(prev: AttInput, next: AttInput): AttInput {
   const pk = prev.known ?? { decide: true, fix: true }, nk = next.known ?? { decide: true, fix: true };
   return { ...next,
     ...(nk.fix ? {} : { findings: prev.findings }),
-    ...(nk.decide ? {} : { waits: prev.waits, decisions: prev.decisions, previews: prev.previews, newest: prev.newest }),
+    ...(nk.decide ? {} : { waits: prev.waits, decisions: prev.decisions, previews: prev.previews, decideRows: prev.decideRows }),
     ciGap: next.ciGap ?? prev.ciGap,
     known: { decide: nk.decide || pk.decide, fix: nk.fix || pk.fix } };
 }
@@ -500,4 +484,4 @@ export async function refreshAttention() {
     sk(sq) === sk(osq) ? (att.own = null) : readInput(osq, olabel).then((i) => { att.own = i; }, () => {})]);
 }
 // the scope's words next to every number
-export const teamLabel = (teams: string[]) => (teams.length === 1 ? teamSaid(teams[0]) : teams.length ? `${teams.length} teams` : 'all teams');
+export const teamLabel = (teams: string[]) => (teams.length ? andList(teams.map(teamSaid)) : 'all teams');
