@@ -259,3 +259,21 @@ it('the as-of names its zone and stands apart from the words before it', () => {
   expect(document.querySelector('.asof')?.textContent?.replace(/\s+/g, ' ')).toMatch(/signed · as of /);
   unmount(a);
 });
+
+// R12-25 (RC63): N mounts with the reads landing in any order give the same primary
+import { headStep } from './PageHeader.svelte';
+describe('the header primary', () => {
+  it('is the same whatever order the reads land in', () => {
+    const fix = { group: 'fix', k: 'fix the range' }, dec = { group: 'decide', k: 'approve 1.8.0' };
+    const final = headStep([fix, dec], { decideRead: true });
+    for (let i = 0; i < 50; i++) {
+      // a partial state on the way: some parts read, in a random order
+      const parts = [fix, dec].filter(() => Math.random() < 0.5), decideRead = parts.includes(dec) || Math.random() < 0.5;
+      const got = headStep(parts, { decideRead: decideRead && parts.includes(dec) });
+      expect(got === undefined || got === final, JSON.stringify(got)).toBe(true);
+    }
+    expect(final).toBe(dec);
+    expect(headStep([fix], { decideRead: true })).toBe(fix);
+    expect(headStep([], { decideRead: true })).toBeNull();
+  });
+});

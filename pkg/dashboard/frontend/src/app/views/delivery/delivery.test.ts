@@ -195,8 +195,8 @@ describe('the Delivery data layer', () => {
     expect(gateLabel('soak', '2 h soak')).toBe('soak 2h');
     expect(gateLabel('person', 'one approver')).toBe('approval');
     expect(gateLabel('vuln', 'no confirmed critical vulnerability')).toBe('vulnerabilities');
-    expect(gateLabel('waves', 'Moves in 3 waves, each verified before the next (on 1 of 2 Stages)')).toBe('waves');
-    expect(gateLabel('budget', 'At least 25% of the error budget remains')).toBe('budget');
+    expect(gateLabel('waves', 'Moves in 3 waves, each verified before the next (on 1 of 2 Stages)')).toBe('rollout');
+    expect(gateLabel('budget', 'At least 25% of the error budget remains')).toBe('rollout');
     // a vulnerability gate keeps the state the server judged from the signed scans
     const L = graphOf({ ...ENV, ladders: [{ ...ENV.ladders![0], segments: [{ from: 'dev', to: 'staging', stages: 1, gates: [gate('vuln', 'no confirmed critical vulnerability', 'clear')] }] }] } as DeliveryEnvironments).ladders[0];
     expect(L.gates['dev>staging'][0]).toMatchObject({ label: 'vulnerabilities', state: 'clear' });
@@ -879,6 +879,8 @@ describe('Delivery pages', () => {
     expect(document.querySelector('[aria-label="Filter the events"]')).not.toBeNull();
     expect(document.querySelector<HTMLAnchorElement>('[data-hist-audit]')!.getAttribute('href')).toContain('env=prod');
     expect(document.body.textContent).not.toMatch(/automatic/);
+    // R12-17 (RC33): History reads through the Showing scope, so it draws the Showing control as Now does
+    expect(document.querySelector('.ph')!.textContent).toContain('Showing');
   });
 });
 

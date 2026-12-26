@@ -9,15 +9,13 @@ const SRC = join(__dirname, '../..');
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : f.endsWith('.svelte') ? [p] : []; });
 // ponytail: the views that still draw an empty state of their own, by owning lane, each to move onto kit/Empty
 const DEBT: Record<string, number> = {
-  'app/views/arrives/BuildPath.svelte': 1, 'app/views/arrives/ViewVuln.svelte': 1, 'app/views/entity/EntityPage.svelte': 1,
-  'app/views/entity/ViewInferred.svelte': 1, 'app/views/home/OvFolds.svelte': 1,
-  'app/views/ops/CostLens.svelte': 1, 'app/views/ops/ViewAddCluster.svelte': 1, 'app/views/ops/ViewMetrics.svelte': 5,
+  'app/views/arrives/BuildPath.svelte': 1, 'app/views/ops/ViewAddCluster.svelte': 1, 'app/views/ops/ViewMetrics.svelte': 5,
 };
 // a hand-drawn state: class="empty" on an element whose content is not the one LoadError
 const own = (s: string) => [...s.matchAll(/class="empty"[^>]*>([\s\S]{0,400})/g)].filter((m) => !/^<b>[^<]*<\/b>\s*<LoadError\b/.test(m[1].trim())).length;
 
 describe('one empty, error and not-found state (H5, RC24)', () => {
-  const all = files(SRC).map((f) => [relative(SRC, f), readFileSync(f, 'utf8')] as const).filter(([f]) => f !== 'app/kit/Empty.svelte');
+  const all = files(SRC).map((f) => [relative(SRC, f), readFileSync(f, 'utf8')] as const).filter(([f]) => f !== 'app/kit/State.svelte');
   it('no component draws an empty state of its own beyond the debt list', () => {
     const bad = all.map(([f, s]) => [f, own(s)] as const).filter(([f, n]) => n > (DEBT[f] ?? 0)).map(([f, n]) => `${f}: ${n}`);
     expect(bad, 'draw it with kit/Empty (title, why, act)').toEqual([]);
@@ -28,6 +26,7 @@ describe('one empty, error and not-found state (H5, RC24)', () => {
   });
   it('Empty requires its reason, and NotFound keeps the trail and the title and offers a search for the name', () => {
     expect(readFileSync(join(SRC, 'app/kit/Empty.svelte'), 'utf8')).toMatch(/why: string;/);
+    for (const d of ['Empty', 'NoMatch', 'LoadError', 'Missing', 'Refusal']) expect(readFileSync(join(SRC, `app/kit/${d}.svelte`), 'utf8'), `${d} draws through the one State (R12-12)`).toMatch(/<State /);
     const nf = readFileSync(join(SRC, 'app/kit/NotFound.svelte'), 'utf8');
     expect(nf).toMatch(/<Crumb /); expect(nf).toMatch(/<PageHeader /); expect(nf).toMatch(/searchFor\(name\)/);
     const rv = readFileSync(join(SRC, 'app/RenderView.svelte'), 'utf8');

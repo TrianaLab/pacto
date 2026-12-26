@@ -364,3 +364,16 @@ describe('unknown sub-routes are the typed not-found (R10-13)', () => {
     expect(route(`#/${a}/${s}/x`).kind).not.toBe('missing');
   });
 });
+
+// R11-35 (RC74): the title and trail of a page come from its route record, the same in its error state
+import { routeTitle } from './ui.svelte.ts';
+describe('the route record titles every state', () => {
+  it('names the object an address names, under a sub-route too', () => {
+    expect(routeTitle('/delivery/decisions/payments/pay-1-8-0')).toEqual({ title: 'Decision pay-1-8-0', parts: [['Delivery', '/delivery'], ['pay-1-8-0']] });
+    expect(routeTitle('/services/legacy-billing').title).toBe('Service legacy-billing');
+    expect(routeTitle('/stages/payments-service/prod').title).toBe('Stage payments-service prod');
+    expect(routeTitle('/delivery').title).toBe('Delivery');
+    expect(routeTitle('/').title).toBe('Home');
+    for (const p of ['/delivery/decisions/a/b', '/build/offer/postgresql', '/clusters/eu-prod']) expect(routeTitle(p).title, p).not.toBe(routeTitle(p).parts[0]?.[0]);
+  });
+});

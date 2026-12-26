@@ -9,7 +9,7 @@ import { fieldsOf, show, type Field, type Group, type Schema, type Values } from
 
 type Installation = components['schemas']['Fleet.Installation'];
 export type BlockView = components['schemas']['BlockView'];
-export type SetItem = { key: string; label: string; help: string; options?: string[]; labels?: Record<string, string>; unit?: string; secret?: boolean; unset?: string };
+export type SetItem = { key: string; label: string; help: string; options?: string[]; labels?: Record<string, string>; unit?: string; secret?: boolean; unset?: string; dur?: boolean };
 export type SetGroup = { k: string; t: string; q: string; own?: { text: string; href: string; link: string }; items: SetItem[] };
 export type SetValue = { v: unknown; prov: string; tip: string; src: string };
 export type SetDecl = { schema: Schema | null; history: BlockView[]; write: boolean; agents: BlockView[] | null };
@@ -32,7 +32,7 @@ export const SETG: SetGroup[] = [
     { key: 'delivery.environments.enabled', label: 'Environments', help: 'Pacto reconciles the environments and ladders the platform map declares.' }] },
   { k: 'security', t: 'Security', q: 'What admission refuses and where the vulnerability gates sit', own: { text: 'Each Stage turns on its own vulnerability check in its gates and may only tighten the threshold and scan age set here.', href: '#/delivery', link: 'The gates on the Delivery map' }, items: [
     { key: 'vulnerabilities.severityThreshold', label: 'Vulnerability threshold', help: 'The lowest severity that refuses a promote on every Stage with a vulnerability check.' },
-    { key: 'vulnerabilities.scanMaxAge', label: 'Oldest scan', help: 'How old a scan may be before the check waits for a person.', unset: 'not set: 7 days applies' },
+    { key: 'vulnerabilities.scanMaxAge', label: 'Oldest scan', help: 'How old a scan may be before the check waits for a person.', unset: 'not set: 7 days applies', dur: true },
     { key: 'delivery.admissionPolicies.enabled', label: 'Admission policies', help: 'The cluster refuses a workload change that skips its Stage.' },
     { key: 'delivery.admissionPolicies.allowUnguarded', label: 'Allow unguarded workloads', help: 'A workload no Stage guards is admitted; off refuses it.' },
     { key: 'delivery.breakGlass.enabled', label: 'Emergency access', help: 'Makes emergency access available on a Stage (More > Emergency access). It grants nothing by itself: each grant is requested, approved by a person, time-boxed and recorded.' },

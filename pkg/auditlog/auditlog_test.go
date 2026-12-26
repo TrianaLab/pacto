@@ -398,6 +398,12 @@ func TestReadEnvironmentFilterKeepsTheEventsAboutIt(t *testing.T) {
 	if p, _ := (Reader{Index: ix, Paths: []string{"ghcr.io/acme/payments"}}).Read(Filter{Match: "PROD"}, nil); !slices.Equal(objects(p.Events), []string{"r2"}) {
 		t.Fatalf("search prod = %v", objects(p.Events))
 	}
+	// and by who did it and what they did (R12-12, RC60: "claude" found nothing beside rows by "claude (agent)")
+	for match, want := range map[string]string{"ANA": "r2", "approved": "r1"} {
+		if p, _ := (Reader{Index: ix, Paths: []string{"ghcr.io/acme/payments"}}).Read(Filter{Match: match}, nil); !slices.Equal(objects(p.Events), []string{want}) {
+			t.Fatalf("search %q = %v", match, objects(p.Events))
+		}
+	}
 }
 
 // Within keeps the events of the objects the Showing scope holds (U37).

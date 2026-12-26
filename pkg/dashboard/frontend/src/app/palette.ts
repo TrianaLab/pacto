@@ -67,7 +67,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Home grouped by domain', hrefFor('/', { group: 'domain' }), 'services domains map list', 1), A('Home grouped by team', hrefFor('/', { group: 'team' }), 'owners teams who owns what', 1), A('Home grouped by environment', hrefFor('/', { group: 'env' }), 'environments clusters hub members', 1),
   A('Open settings', hrefFor('/settings'), 'installation parameters, chart values, Helm, OIDC, agents, break glass, emergency access'), A('Go to Home', hrefFor('/'), 'home my work overview start page', 1),
   A('Home: everything', hrefFor('/', { show: 'all' }), 'overview fleet map platform'),
-  A('Go to Delivery', hrefFor('/delivery'), 'inbox approve decisions waiting confirm promote stage'), A('Go to Metrics', hrefFor('/metrics'), 'stats verdicts cost run records dora time to restore mttr'),
+  A('Go to Delivery', hrefFor('/delivery'), 'inbox approve decisions waiting confirm promote stage'), A('Go to Metrics', hrefFor('/metrics'), 'stats verdicts cost run records dora mttr'),
   // R6-21 (RC15): a metric's name opens that metric's own records, never only the Metrics page
   A('Deploy frequency: the promotions', hrefFor('/metrics/runs', { metric: 'promotions' }), 'deploy frequency deployment frequency deploys releases dora'), A('Lead time for changes', hrefFor('/metrics/runs', { metric: 'leadTime' }), 'lead time dora'), A('Change failure rate: the changes that failed', hrefFor('/metrics/runs', { metric: 'changeFailures' }), 'change failure rate failed changes dora'),
   A('Open the audit log', hrefFor('/audit'), 'registry artifacts signatures history'), A('Open the data sources', hrefFor('/sources'), 'connect clusters providers coverage registry share export starter catalog'), A('Open the glossary', 'gloss:', 'words terms meaning what does mean'),
@@ -84,15 +84,21 @@ export const PAL_ACTIONS: PaletteItem[] = [
 // whether they may change it
 export function svcCommands(n: string, may = true, stage?: StageState | null, can: (op: string) => boolean = () => may): PaletteItem[] {
   const e = encodeURIComponent(n), b = builderHref({ svc: n });
-  return [...(may ? [A(`Change ${n}`, b, 'change edit modify update try a change'), A(`Add a database to ${n}`, addDataHref(n), 'add data database resource postgres postgresql cache queue bucket request offering'),
-    A(`Add a cache to ${n}`, addDataHref(n).replace('find=database', 'find=cache'), 'add cache redis memcached valkey'),
+  // R12-20 (RC15): the verb survives the typed name: 'add cache to payments-worker' on another team's service still offers
+  // Add a cache, which opens the builder where the one permission check offers Ask for access; such a command shows only
+  // when its verb is typed (verb), so a bare name never lists changes the person may not make (cold test 4 M11)
+  const asks = (x: PaletteItem, verb: string): PaletteItem => (may ? x : { ...x, verb, s: `${x.s ?? ''} ask for access`.trim() });
+  return [asks(A(`Change ${n}`, b, 'change edit modify update try a change'), 'change'), asks(A(`Add a database to ${n}`, addDataHref(n), 'add data database resource postgres postgresql cache queue bucket request offering'), 'add'),
+    asks(A(`Add a cache to ${n}`, addDataHref(n).replace('find=database', 'find=cache'), 'add cache redis memcached valkey'), 'add'),
+    ...(may ? [
     A(`${TRY_WORD}: ${n}`, b, 'preview a change temporary environment try a change before it ships'),
     // its day-2 operations (U16): each opens on its Stage page, the one page that operates it, with the operation's own
     // confirm (views/entity OpsGroup ?op=); none while the Stage's environment is unknown
     // R7-11 (RC15): each names the environment it operates in, so 'freeze payments prod' finds it and says where
     ...opCommands(n, stage, can)] : []),
     // what runs and whether it matches its contract
-    A(`Runtime of ${n}`, hrefFor(`/services/${e}`), 'runtime conforms conformance readiness what runs pods running'),
+    // R12-14 (RC21): the runtime checks open the one drill every door opens (checks:<service>:runtime), on the service's page
+    A(`Runtime of ${n}`, hrefFor(`/services/${e}`, { drill: `checks:${n}:runtime`, dp: 'fleet,svc' }), 'runtime conforms conformance readiness what runs pods running checks'),
     // why it is not healthy: its problems, the service page's one drill (R4-21: 'why orders-service')
     A(`Why ${n} has problems`, hrefFor(`/services/${e}`, { drill: `checks:${e}` }), 'why problem problems failing broken wrong error errors callers consumers'),
     // its delivery under the product's verbs (cold test 3 M22): its page names what runs where and holds the decision waiting
@@ -222,7 +228,8 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   // action on it, so the object is found by its name and its own actions (svcCommands) by the verb
   const objWords = queryWords(searchWords(input.replace(/@\d+(?:\.\d+)?$/, '')));
   const wordsOf = (r: PaletteItem) => (r.k === 'Action' || r.k === 'Setting' || r.k === 'Term' || !objWords.length ? words : objWords);
-  let res = all.filter((r) => !(r.k === 'Service' && offered.has(norm(r.t)))).filter((r) => wordsOf(r).every((w) => inName(r.t, w) || (r.k !== 'Term' && atWord(r.s || '', w)) || atWord(r.kw || '', w) || ofKind(r, w)));
+  // R12-20: a command that keeps another team's verb shows only when that verb is typed
+  let res = all.filter((r) => !r.verb || words.includes(r.verb)).filter((r) => !(r.k === 'Service' && offered.has(norm(r.t)))).filter((r) => wordsOf(r).every((w) => inName(r.t, w) || (r.k !== 'Term' && atWord(r.s || '', w)) || atWord(r.kw || '', w) || ofKind(r, w)));
   if (ver) res = res.filter((r) => r.k === 'Contract' || r.k === 'Service').flatMap((r) => versions(r.t.split('@')[0], ver).map((x) => ({ ...x, mine: r.mine })));
   for (const extra of [auditAnswer(input), personOf(input)]) if (extra) res.unshift(extra);
   // an exact name first; then a name or command whose words start with what was typed, yours first; then a command its

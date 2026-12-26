@@ -103,3 +103,12 @@ itY('restoreY returns the remembered position only when moving to the drilled pa
   exY(restoreY(drilled, '#/')).toBeNull();
   exY(restoreY('#/metrics', '#/stages/pay/prod')).toBeNull();
 });
+
+// R12-28 (RC52): the browser's Back lands where the page was left, for every page, not only a drill's way back
+import { visited } from './drill.ts';
+itY('the browser Back restores the place of the page before', () => {
+  visited('#/services/a');
+  rememberY('#/services/a', 900);
+  exY(restoreY('#/services/a', '#/audit')).toBeNull();
+  exY(restoreY('#/audit', '#/services/a')).toBe(900);
+});

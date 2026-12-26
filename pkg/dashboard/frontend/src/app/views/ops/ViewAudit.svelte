@@ -4,7 +4,7 @@
   import Empty from '../../kit/Empty.svelte';
   import { fact, factSaid } from '../../data/facts.registry.ts';
 import { registryRead, regsDown, regRead } from '../../data/facts.ts';
-  import { AUD_PER, AUD_RANGES, AUD_KEYS, exportAudit, auditQuery, scopeLifted } from '../../data/ax/reads.ts';
+  import { AUD_SEARCH_COVERS, AUD_PER, AUD_RANGES, AUD_KEYS, exportAudit, auditQuery, scopeLifted } from '../../data/ax/reads.ts';
   // viewAudit(): every artifact and referrer Pacto stored, from get-audit. The server filters, counts the
   // facets and the days and pages the stream; the chain view and a zoomed event read one wide page of the same filters.
   // A registry Pacto cannot read is Unknown: its events are not counted, and missing means unknown, never none.
@@ -69,7 +69,7 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
   const autoName = $derived([p.get('scope') ?? '', ...sel('act').map(actWord), ...sel('type').map(kindWord), ...sel('reg'), ...sel('actor'), ...(p.get('scope') ? [] : sel('obj')), ...sel('env'), ...sel('sig').map((s) => `signature ${s}`), (p.get('q') || '').trim() ? `“${(p.get('q') || '').trim()}”` : '', range === 'custom' ? rangeTxt : AUD_RANGES.find((r) => r[0] === range)?.[1]].filter(Boolean).join(' · ') || 'Everything');
   // R10-09: the one empty state reads the filters that are on (a time range only when one is chosen: under Any time it never
   // says to widen the range)
-  const emptyWhy = $derived(`No event the registries hold matches ${autoName === 'Everything' ? 'the search' : autoName}${range ? '' : ', at any time'}.${range ? ' Choose Any time to look further back.' : ''}`);
+  const emptyWhy = $derived(`No event the registries hold matches ${autoName === 'Everything' ? 'the search' : autoName}${range ? '' : ', at any time'}.${range ? ' Choose Any time to look further back.' : ''}${(p.get('q') || '').trim() ? ` The search looked through each event's ${AUD_SEARCH_COVERS}.` : ''}`);
   const curView = $derived((void route, withQ('#/audit', { focus: '', ap: '' })));
   function save(n: string) {
     const h = withQ('#/audit', { focus: '', ap: '' });

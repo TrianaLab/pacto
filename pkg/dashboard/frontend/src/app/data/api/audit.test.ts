@@ -1,7 +1,8 @@
 // The Audit log vocabulary is one table (frontend-01): every kind Pacto stores reads as one word and links one page, the
 // way the Audit log page says it; the catalog's copy got settings and data-source events wrong.
 import { describe, it, expect } from 'vitest';
-import { kindWord, audObjHref, audWhen, proposalHref, audVer, audObject } from './audit.ts';
+import { kindWord, audObjHref, audWhen, proposalHref, audVer, audObject, AUD_SEARCH_COVERS } from './audit.ts';
+import { readFileSync } from 'node:fs';
 
 const ev = (kind: string, object = 'x', repository = 'r') => ({ kind, object, repository, digest: 'sha256:d', time: '2026-12-08T10:00:00Z', registry: 'reg' }) as never;
 describe('the Audit log vocabulary', () => {
@@ -43,7 +44,7 @@ describe('the Audit log vocabulary', () => {
     expect(proposalHref({ ...(p as object), kind: 'application/vnd.pacto.decision.v1' } as never)).toBe('');
   });
   it('says when on the reader clock with its zone', () => {
-    expect(audWhen('2026-12-08T10:00:00Z'), 'as every page writes a time, with no zone of its own (r5 M10)').toMatch(/^2026-12-08 \d\d:00$/);
+    expect(audWhen('2026-12-08T10:00:00Z'), 'as every page writes a time, with its zone named (R12-37)').toMatch(/^2026-12-08 \d\d:00 \S+/);
     expect(audWhen('not a time')).toBe('not a time');
   });
 });
@@ -131,4 +132,13 @@ itC('groups each referrer under its subject\'s object', () => {
   const of = (n: string) => objs.find((o) => o.name === n)!;
   exC(of('billing-cycles').refs.map((e) => e.digest)).toEqual(['sha256:d']);
   exC(of('clickstream-collector').refs.map((e) => e.digest)).toEqual(['sha256:c']);
+});
+
+// R12-12 (RC60): the page says what its search looked through in the words the server searches by
+describe('the Audit search', () => {
+  it('names what it covers as pkg/auditlog MatchCovers does', () => {
+    const go = readFileSync(`${process.cwd()}/../../auditlog/auditlog.go`, 'utf8');
+    expect(go).toContain(`const MatchCovers = "${AUD_SEARCH_COVERS}"`);
+    expect(AUD_SEARCH_COVERS).toContain('who did it');
+  });
 });

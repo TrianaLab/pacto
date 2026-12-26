@@ -112,7 +112,7 @@ describe('gates: one step view, every gate editable, one name per type (P5, P6, 
   });
 
   it('P7, P19: one name per gate type on every surface, and one name for the document and its publish', () => {
-    expect(gateName('waves')).toBe('Progressive rollout (waves and error budget)');
+    expect(gateName('waves')).toBe('Progressive rollout');
     expect(gateName('progressive')).toBe(gateName('waves'));
     expect(gateName('budget')).toBe(gateName('waves'));
     expect(gateName('approval')).toBe(gateName('person'));

@@ -5,7 +5,8 @@ import { NO_ANSWER } from './errors.ts';
 // refusalSaid turns any refusal into one plain cause and one next step, never its code: kit/Refusal.svelte draws it and
 // every write path (plans, publishes, connects, gates) uses it. The code stays on the element (data-code) for tools.
 // A code this table does not name reads by its message with every code-like word taken out, then by its family.
-export type Next = { text: string; href?: string; cli?: string };
+// what: the action asked for, in words, when the next step is Ask for access (kit/State names it in the request)
+export type Next = { text: string; href?: string; cli?: string; what?: string };
 export type Said = { cause: string; next: Next };
 // allowed: the values the refused input may take (the allowed hosts, the accepted versions), named in plain words when the
 // refusal carries them (unified audit round 1, U17, RC16: a refusal names what is allowed, never only a config key)
@@ -16,6 +17,9 @@ const svcHref = (r: RefusalLike, tail = '') => (svcOf(r.subject) ? `#/services/$
 const reloadHref = () => { try { const u = new URL(location.href); u.searchParams.set('reload', String(Date.now())); return u.toString(); } catch { return '#/'; } };
 const CONNECT: Next = { text: 'Connect a registry', href: '#/sources/connect?step=1' };
 const SECURITY: Next = { text: 'Open the vulnerabilities', href: '#/?show=all&lens=security' };
+// the codes that refuse the person's role, never the change itself (roleRefusal: kit/State offers Ask for access)
+const ROLE = /^(NotYourTeam|Forbidden|NotAllowed|ViewOnly|403)$/;
+export const roleRefusal = (code?: string) => ROLE.test(code ?? '');
 // [code or pattern, cause, next]: the cause in plain words; next may read the refusal (its subject, its closest value)
 const WORDS: [RegExp, string, (r: RefusalLike) => Next][] = [
   [/^NoRegistry$/, 'This dashboard has no registry to publish to.', () => CONNECT],
@@ -43,7 +47,9 @@ const WORDS: [RegExp, string, (r: RefusalLike) => Next][] = [
   [/^(FreshLoginRequired|FreshSignInRequired|SignInRequired|Unauthenticated)$/, 'This step needs you to sign in again.', () => ({ text: 'Sign in again, then retry' })],
   // R7-12 (RC02): a host that saves no draft of it is no role refusal: a person of the owning team accepts it themselves
   [/^DraftNotOffered$/, 'This dashboard saves no draft of it: a person of the owning team accepts it with their own sign-in.', (r) => ({ text: 'Ask the owning team', href: svcHref(r) || '#/?group=team' })],
-  [/^(NotYourTeam|Forbidden|NotAllowed|ViewOnly)$/, 'Your role may not do this here.', (r) => ({ text: 'Ask the owning team', href: svcHref(r) || '#/' })],
+  // R12-12 (RC60, D42): a refusal of the person's role is Ask for access on every page: kit/State draws kit/WhoCan (the
+  // button with a named contact) when it knows the owning team, else this link to the service, whose page names its team and how to reach it
+  [ROLE, 'Your role may not do this here.', (r) => ({ text: 'Ask for access', href: svcHref(r) || '#/?group=team', what: 'make this change' })],
   [/NotFound$/, 'Pacto cannot find what this names.', () => ({ text: 'Check the name, or search for it', href: '#/' })],
   // V24: a switch the installation has off (NotPermitted … (delivery.breakGlass.enabled)) names the setting in words and
   // where it is turned on, never the key

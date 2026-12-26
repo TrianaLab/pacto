@@ -82,8 +82,8 @@ type Event struct {
 }
 
 // Filter selects events. An empty list matches every value; Since is
-// inclusive and Until exclusive. Match keeps the events whose digest, or
-// object@tag, contains it.
+// inclusive and Until exclusive. Match keeps the events whose digest,
+// object@tag, environment, actor, action or object contains it (MatchCovers).
 type Filter struct {
 	Registries   []string
 	Repositories []string
@@ -103,6 +103,10 @@ type Filter struct {
 	Limit        int
 	Cursor       string
 }
+
+// MatchCovers names, in words, what Match searches, so a page that finds
+// nothing says what it looked through.
+const MatchCovers = "digest, name@version, environment, who did it, action and object"
 
 // Count is one facet value and the events that have it.
 type Count struct {
@@ -408,9 +412,12 @@ func (f Filter) matches(e *ociindex.Entry) bool {
 	if m == "" || strings.Contains(e.Digest, strings.TrimPrefix(m, "sha256:")) {
 		return true
 	}
-	// a search finds what a row shows: its environment too (round 3 W10: "prod" finds the prod events)
-	if e.Environment != "" && strings.Contains(strings.ToLower(e.Environment), m) {
-		return true
+	// a search finds what a row shows: its environment (round 3 W10: "prod" finds the prod events), who did it, what
+	// they did and what about (R12-12, RC60: "claude" said "no event matches" beside rows by "claude (agent)")
+	for _, f := range [...]string{e.Environment, e.Actor, e.Action, e.Object} {
+		if f != "" && strings.Contains(strings.ToLower(f), m) {
+			return true
+		}
 	}
 	for _, t := range e.Tags {
 		if strings.Contains(strings.ToLower(e.Object+"@"+t), m) {

@@ -21,14 +21,12 @@
   import { failureOf, type Failure } from './data/errors.ts';
   import { scopeReady } from './data/frame.svelte.ts';
   import { unknownParams, without, newRead, refusedParams, refuseParam, missingNamed } from './data/urlParams.ts';
-  import { badValues, badFocus } from './router.ts';
+  import { badValues, badFocus, hrefFor } from './router.ts';
   import { human } from './kit/human.ts';
-  import { SECTION_LABEL, navKey } from './ui.svelte.ts';
-  // the page's title and trail while its read failed (R4-26): the object the address names ('Stage payments-service prod'),
-  // else its section
-  const NOUN: Record<string, string> = { services: 'Service', stages: 'Stage', teams: 'Team', people: 'Person', domains: 'Domain', externals: 'External system', clusters: 'Cluster', offerings: 'Offering', 'golden-paths': 'Golden path', vulnerabilities: 'Vulnerability', targets: 'Target', sources: 'Data source', repositories: 'Repository' };
-  const errTitle = (r: Route) => { const [a, ...rest] = r.seg; return a && NOUN[a] && rest.length ? `${NOUN[a]} ${rest.join(' ')}` : SECTION_LABEL[navKey(r.path)] ?? 'This page'; };
-  const errParts = (r: Route): [string, string?][] => (r.seg.length > 1 && NOUN[r.seg[0]] ? [[r.seg.slice(1).join(' ')]] : []);
+  import { routeTitle } from './ui.svelte.ts';
+  // the page's title and trail while its read failed come from the route record (ui.svelte.ts routeTitle, R11-35 RC74)
+  const errTitle = (r: Route) => routeTitle(r.path).title;
+  const errParts = (r: Route): [string, string?][] => routeTitle(r.path).parts.map(([t, h]) => (h ? [t, hrefFor(h as `/${string}`)] : [t]));
 
   let { res }: { res: Resolved } = $props();
   // the address's parameters this page did not read, said once it has drawn and settled (U26, RC24): never applied silently

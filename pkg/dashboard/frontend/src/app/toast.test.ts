@@ -87,3 +87,17 @@ it('says a local action is done and how long Undo stays, and a held one when it 
   expect(el.querySelector('.toast-t')!.textContent).toBe('Discard the preview: in 10 s, even if you leave. Nothing is signed until then.');
   unmountT(a); el.remove();
 });
+
+// R12-38 (RC-minor): the copy confirmation's live region is said once and clears on the next page, never read across routes
+describe('the copy confirmation', () => {
+  it('clears on a new page', () => {
+    const c = Object.assign(document.createElement('span'), { id: 'copy-live', textContent: 'Copied the command' });
+    document.body.append(c);
+    location.hash = '#/delivery';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    location.hash = '#/audit';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect(c.textContent).toBe('');
+    c.remove();
+  });
+});

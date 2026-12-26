@@ -1,3 +1,4 @@
+import { formatCount } from '../../../lib/format.ts';
 // The advisory page (#600, M10c) on fleet-affected (515-S15): every revision an advisory reaches, read from the signed
 // SBOMs, scans and VEX statements attached to its images, where it runs, its owner and its consumers; and the
 // vulnerability gates the Stages declare, read from the delivery ladders. Nothing is seeded: a revision with no SBOM is
@@ -96,7 +97,8 @@ export const vFacts = (id: string): VFacts => {
   return { aff: fact('cve.affected', o), run: fact('cve.running', o), prod: fact('cve.production', o), elsewhere: fact('cve.runningElsewhere', o), none: fact('cve.idle', o), vex: fact('cve.vex', o), unk: fact('cve.unknown', o), owners: fact('cve.owners', o) };
 };
 // a served total in words beside its own unit word ('…' while read, 'unknown' when Pacto cannot tell)
-export const nOf = (f: Fact | null | undefined): string => (!f ? '…' : !f.known ? 'unknown' : String(f.total));
+// R12-38: through the one number formatter ('10,171', never '10171' beside '9,387')
+export const nOf = (f: Fact | null | undefined): string => (!f ? '…' : !f.known ? 'unknown' : formatCount(f.total ?? 0));
 // vLine: the summary line over the served counts, in words
 export function vLine(c: VFacts): string {
   return `${factSaid(c.aff)} affected, ${c.prod?.known === false ? `${nOf(c.run)} running` : `${nOf(c.prod)} in production`}${c.vex?.total ? `; ${nOf(c.vex)} not affected (VEX)` : ''}${c.unk?.total ? `; ${factSaid(c.unk)} Unknown (no SBOM or no fresh scan)` : ''}`;

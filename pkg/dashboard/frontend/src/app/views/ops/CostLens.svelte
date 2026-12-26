@@ -62,7 +62,7 @@ import { costSourceRead } from '../../data/facts.ts';
         <ol class="bars hb cost-bars">{#each g.top as r (r.key)}<li><span class="t1"><bdi>{label(r.key, r.unknown)}</bdi></span><span class="hb-b"><span style="inline-size:{Math.max(2, (r.x / g.mx) * 100)}%"></span></span><span class="r">{money(r.x, g.cur)} <span class="visually-hidden">from OpenCost on {g.src} · as of {asOf}</span></span></li>{/each}</ol>
       </Fig>
       <Fig question="Is spending in {g.cur} going up?" answer="Each OpenCost source reports one window of spend.">
-        <p class="empty">OpenCost on {g.src} reports the last {win} as one figure, so spending over time is unknown. <a href="#/sources">See its data source</a></p>
+        <Empty title="Spending over time is unknown" why="OpenCost on {g.src} reports the last {win} as one figure." act={{ label: 'See its data source', href: '#/sources' }} />
       </Fig>
     </div>
   {/each}

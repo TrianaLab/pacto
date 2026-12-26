@@ -12,7 +12,7 @@ export type AgentTool = [tool: string, what: string, scope: string];
 // state: a short word a result carries beside its kind, such as a published service nothing runs yet (cold test 2, B3)
 // signs: running it signs or approves something (a decision waiting for you): never highlighted by default (cold test 11 B1)
 // of: the object a part belongs to (a Stage's service), so the object ranks first and is listed with it
-export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; state?: string; pin?: number; kw?: string; signs?: boolean; of?: string };
+export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; state?: string; pin?: number; kw?: string; signs?: boolean; of?: string; verb?: string };
 
 // a sign-in the host draws itself (SignInDialog): fresh signs the same person in again; done is the publish waiting on it,
 // why what it signs ('this removal') and from the control that asked (its dialog or drawer draws the sign-in inside it)
@@ -176,6 +176,8 @@ export async function copyText(text: string, msg = 'Prompt copied') {
   let live = document.getElementById('copy-live');
   if (!live) { live = document.createElement('span'); live.id = 'copy-live'; live.className = 'visually-hidden'; live.setAttribute('aria-live', 'polite'); document.body.append(live); }
   live.textContent = msg;
+  // R12-38 (RC-minor): the confirmation is said once and leaves with the mark, never read again on the next page
+  setTimeout(() => { if (live.textContent === msg) live.textContent = ''; }, 2000);
 }
 
 // The theme (flow audit M1): the person's choice once they made one (saved, or ?theme= in the address, which is saved
@@ -188,7 +190,8 @@ export const themeOf = (saved: string | null, asked: string | null, osDark: bool
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
 // The address as state: a component that reads the hash query (a listbox's selection, a chip) follows it.
 export const nav = $state({ hash: location.hash });
-addEventListener('hashchange', () => (nav.hash = location.hash));
+// R12-38 (RC-minor): a copy confirmation belongs to the page it was said on: a new page clears it
+addEventListener('hashchange', () => { if (pathOf(nav.hash) !== pathOf()) { const c = document.getElementById('copy-live'); if (c) c.textContent = ''; } nav.hash = location.hash; });
 // The tab title (maintainer 2026-12-17 12:45): the page's visible h1 followed by " - Pacto" (Home: "Home - Pacto"), never
 // the product name twice. PageHeader sets it from its own h1; the shell calls titleFromPage for a page drawn without one.
 export const tabTitle = (h1: string | null | undefined) => { const t = (h1 ?? '').replace(/\s+/g, ' ').trim(); return !t || t === 'Pacto' ? 'Pacto' : `${t} - Pacto`; };
@@ -208,4 +211,17 @@ export const SECTION_LABEL: Record<string, string> = { home: 'Home', delivery: '
 export function navKey(path: string) {
   const s = path.split('/').filter(Boolean)[0];
   return s ? (NAV[s] ?? s) : 'home';
+}
+// routeTitle (R11-35, RC74): a page's title and trail (a part's link is a path: RenderView builds it with hrefFor) from its route record alone, the same in every state (a failed read
+// keeps "Decision payments-1-8-0" under Delivery, never "Delivery" over "Delivery"): the object the address names, by the
+// noun of its section or of its <section>/<sub> route, else the section
+const ROUTE_NOUN: Record<string, string> = { services: 'Service', stages: 'Stage', teams: 'Team', people: 'Person', domains: 'Domain', externals: 'External system', clusters: 'Cluster', offerings: 'Offering', 'golden-paths': 'Golden path', vulnerabilities: 'Vulnerability', targets: 'Target', sources: 'Data source', repositories: 'Repository' };
+const ROUTE_SUB_NOUN: Record<string, string> = { 'delivery/decisions': 'Decision', 'build/offer': 'Offering', 'build/golden-paths': 'Golden path', 'offerings/requests': 'Request' };
+export function routeTitle(path: string): { title: string; parts: [string, string?][] } {
+  const seg = path.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
+  const [a, b, ...rest] = seg, sec = SECTION_LABEL[navKey(path)];
+  const sub = a && b ? ROUTE_SUB_NOUN[`${a}/${b}`] : undefined;
+  if (sub && rest.length) { const n = rest.at(-1)!; return { title: `${sub} ${n}`, parts: sec ? [[sec, `/${a}`], [n]] : [[n]] }; }
+  if (a && b && ROUTE_NOUN[a]) { const n = [b, ...rest].join(' '); return { title: `${ROUTE_NOUN[a]} ${n}`, parts: [[n]] }; }
+  return { title: sec ?? 'This page', parts: [] };
 }

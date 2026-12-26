@@ -16201,7 +16201,7 @@ export interface operations {
                 since?: string;
                 /** @description RFC 3339 time, exclusive */
                 until?: string;
-                /** @description A digest, or name@version, the events contain */
+                /** @description Text the events contain in their digest, name@version, environment, actor, action or object */
                 match?: string;
                 /** @description Narrows the events to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet), as every scoped page reads Showing; a scope that cannot be resolved keeps the whole fleet */
                 scope?: "me" | "teams" | "fleet";
@@ -16270,7 +16270,7 @@ export interface operations {
                 since?: string;
                 /** @description RFC 3339 time, exclusive */
                 until?: string;
-                /** @description A digest, or name@version, the events contain */
+                /** @description Text the events contain in their digest, name@version, environment, actor, action or object */
                 match?: string;
                 /** @description Narrows the events to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet), as every scoped page reads Showing; a scope that cannot be resolved keeps the whole fleet */
                 scope?: "me" | "teams" | "fleet";

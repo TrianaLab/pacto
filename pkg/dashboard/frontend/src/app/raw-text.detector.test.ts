@@ -53,3 +53,10 @@ it('every catalog code at the head of a sentence reads in words (R8-26)', () => 
   expect(humanText('Unclaimed: routed to approvers')).toBe('No owner: routed to approvers');
   expect(humanText('so it stays unclaimed')).toBe('so it stays without an owner');
 });
+
+// R12-21 (RC22): the raw forms round 12 met in visible text each read in words through the one humanizer
+it('percent-encoding, API paths, media types, Go durations and gate ids read in words (R12-21)', () => {
+  const RAW_FORM = [/%[0-9A-Fa-f]{2}/, /(^|\s)\/api\//, /application\/vnd\./, /\b\d+h\d*m?\b/, /\bsha256:[0-9a-f]{20,}/];
+  const samples = ['Waiting on gate%3Avuln%2Fprod', 'Read /api/fleet/services/payments', 'stored as application/vnd.pacto.bundle.v1+tar', 'scans no older than 168h', `Approve sha256:${'a'.repeat(64)}?`];
+  for (const x of samples) { const h = humanText(x); expect(RAW_FORM.filter((re) => re.test(h)), `${x} -> ${h}`).toEqual([]); }
+});

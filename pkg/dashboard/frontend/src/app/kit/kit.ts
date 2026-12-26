@@ -106,6 +106,9 @@ export const durText = (d: string | number): string => {
   for (const [n, u] of U) { if (out.length === 2) break; const q = Math.floor(r / n); if (q) { out.push(plural(q, u)); r -= q * n; } else if (out.length) break; }
   return out.join(' ');
 };
+// R12-37 (RC34): the one duration input in days over the Go duration a setting stores ('168h' is 7 days)
+export const durDays = (v: unknown): number | null => { const d = typeof v === 'string' && v ? durSecs(v) : null; return d == null ? null : Math.round(d / 86400); };
+export const daysDur = (n: string): string => (n ? `${Math.max(1, Math.round(+n)) * 24}h` : '');
 // asOfText for a server asOf: the same format; no asOf, no text.
 export const asOfText = (iso?: string) => (iso ? stampOf(iso) : '');
 // money is an amount in its currency code, cents only under 10 (the reader's locale)
@@ -276,6 +279,20 @@ export const GLOSS: Record<string, [string, string]> = {
   keyless: ['Keyless signing', 'Signing with a short-lived certificate tied to who signed (a CI job or a person), so no signing key is kept anywhere.'],
   brownfield: ['Already running', 'A service or resource that ran before Pacto knew it; Pacto reads it, then a contract describes it.'],
   operationalTarget: ['Operational target', 'One running copy of a service in one cluster and environment, such as a Deployment, that Pacto checks against its contract.'],
+  // the words round 12 met unexplained (R12-22, RC42)
+  sbom: ['SBOM', 'A software bill of materials: the signed list of every package an image carries, which the vulnerability check reads. An image with none is Unknown, never safe.'],
+  memberChannel: ['Member channel', 'The connection a member cluster keeps to the hub: Stages and checks reach the member through it, and its snapshot says what runs there.'],
+  progressive: ['Progressive rollout', 'A gate that moves a version through an environment in waves, a share of its targets at a time, and stops when the error budget runs low.'],
+  // each gate kind under its one name (GATE_WORDS), so every gate a step draws is explained (R12-22)
+  contractCheck: ['Contract check', 'A gate that stops a version whose contract does not validate.'],
+  impactCheck: ['Impact check', 'A gate that stops a version which breaks a service that calls it.'],
+  approval: ['Approval', 'A gate where a person of the owning team, or of the team the ladder names, approves the version before it moves on.'],
+  vulnCheck: ['Vulnerability check', 'A gate that stops a version carrying a known vulnerability at or above the threshold, judged from its signed SBOM and a fresh scan.'],
+  verification: ['Verification', 'A gate that waits until checks after the deploy say the version runs well.'],
+  soak: ['Soak time', 'A gate that keeps a version in an environment for a set time before it may move on.'],
+  changeWindow: ['Change window', 'A gate that lets a version move only during the hours the window allows.'],
+  externalCheck: ['External check', 'A gate that asks another system for its verdict before the version moves on.'],
+  runtimeMatch: ['Runtime match', 'A gate that stops a version when what runs does not match its contract.'],
   podSpec: ['Pod spec', 'The part of a Kubernetes workload that says which containers run, with which image, ports and settings.'],
 };
 
