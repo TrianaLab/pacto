@@ -87,7 +87,7 @@ export function fromOverview(o: ProductOverview) {
   // (a partial or stale source included); what they read is the sources read's words for each kind
   void Promise.all([import('./api/ops.ts'), import('./sources.ts'), import('./fact.svelte.ts')]).then(async ([o, S, F]) => {
     const [d, f] = await Promise.all([F.factNow('sources.down'), o.readSources().then(S.sourcesDownOf)]);
-    if (frame.sources && d.known) frame.sources = { ...frame.sources, down: d.total, affects: f.affects, names: d.rows ?? [] };
+    if (frame.sources && d.state === 'known') frame.sources = { ...frame.sources, down: d.total, affects: f.affects, names: d.rows };
   }).catch(() => {});
   promptCtx.asOf = o.meta?.asOf ?? '';
   promptCtx.completeness = o.meta?.completeness ?? '';

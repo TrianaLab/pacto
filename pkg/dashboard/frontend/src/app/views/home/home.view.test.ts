@@ -103,14 +103,15 @@ describe('Home', () => {
   });
   it('fills the tiles, the answer and the rail from the server', async () => {
     const svc = (total: number) => ({ total, known: true, rows: [], unit: 'service' });
-    serveFacts({ services: svc(15), 'services.declared': svc(10), 'services.inferred': svc(2), 'services.external': svc(3), match: { total: 0, known: true, rows: [], unit: 'percent', value: 87 }, complete: { total: 0, known: true, rows: [], unit: 'percent', value: 40 } });
+    // services is the declared and inferred services in scope (RC12), the outside systems their own figure
+    serveFacts({ services: svc(12), 'services.declared': svc(10), 'services.inferred': svc(2), 'services.external': svc(3), match: { total: 0, known: true, rows: [], unit: 'percent', value: 87 }, complete: { total: 0, known: true, rows: [], unit: 'percent', value: 40 } });
     const items = [{ severity: 'error', category: 'non-compliant', summary: 'runtime check fails', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer('s1', { match: { percent: 87, coverage: 60, completeness: 'complete', services: { matched: 8, expectedOnly: 1, observedOnly: 0, insufficient: 1 } } as never, totals: { services: 12, inferred: 2, externals: 3, groups: 2, folded: 0, ribbons: 0, targets: 0 }, knowledge: { contractCompleteness: { judged: 10, fullyDescribed: 4, unknown: 0, mostMissing: [{ section: 'configuration', count: 3 }, { section: 'readiness', count: 2 }] } } as never }), attention({ items, severities: { errors: 1, warnings: 2, infos: 0, unknown: 0 }, categories: [{ category: 'non-compliant', count: 3 }] }));
     await settle();
     // the key figures card (direction A): each figure with its words beside it, services first, then match and completeness
     const fig = (r: Element) => [r.querySelector('.kf-n')?.textContent, r.querySelector('.kf-l')?.textContent];
     expect([...document.querySelectorAll('#tiles > .kf-r')].map(fig)).toEqual([
-      ['15', 'services and outside systems: 10 declared, 2 inferred, 3 external'],
+      ['12', 'services: 10 declared, 2 inferred; they call 3 outside systems'],
       ['87%', 'of what Pacto can observe matches its contract'],
       ['40%', 'of judged services fully described'],
     ]);
@@ -144,7 +145,8 @@ describe('Home', () => {
 
   it('leads with the headline, the to do list and the key figures above the drawing and the installations, and closes on one line', async () => {
     // the headline is the served todo.view of the scope (pkg/facts: Decide + Fix + Review), as GET /api/facts answers it
-    serveFacts({ 'todo.view': { total: 1, known: true, rows: ['pacto-delivery/payments-promote-2'], unit: 'to-do' } });
+    // the External systems fold lists a page of the served services.external rows, dressed by the externals read
+    serveFacts({ 'todo.view': { total: 1, known: true, rows: ['pacto-delivery/payments-promote-2'], unit: 'to-do' }, 'services.external': { total: 1, known: true, rows: ['external:stripe'], unit: 'outside system' } });
     show(mapAnswer(), attention(), '#/', full);
     const h2 = () => [...document.querySelectorAll('main h2, h2')].map((h) => h.textContent);
     // the platform blocks are read after the page draws: unknown once their reads fail, never zero
@@ -317,19 +319,25 @@ describe('Home', () => {
     vi.restoreAllMocks();
   });
 
-  it('the security lens lists the services that carry an open advisory, the unowned lens the services with no owner', () => {
+  it('the security lens lists the services that carry an open advisory, the unowned lens the services with no owner', async () => {
+    // the fold lists a page of the lens's served population: security.carriers, findings.unowned (kit/FactList)
+    serveFacts({ 'security.carriers': { total: 1, known: true, rows: ['orders'], unit: 'service' }, 'findings.unowned': { total: 1, known: true, rows: ['service:ledger UNOWNED no owner'], unit: 'finding' } });
     const items = [{ severity: 'error', category: 'non-compliant', summary: 'fails 2 checks', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '', owner: 'team:shop' } }, { severity: 'warning', category: 'health', summary: 'is unhealthy', service: 'ledger', entity: { key: 'service:ledger', kind: 'service', label: 'ledger', href: '' } }] as never;
     const sec = { advisories: [], total: 1, critical: 0, services: 2, unknown: 0, carriers: ['orders'], exceptions: [] };
     const rows = () => [...document.querySelectorAll('#ov-needs li.prob-row .pt a')].map((a) => a.textContent);
     show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', { ...full, sec });
+    await settle();
     expect(rows()).toEqual(['orders']);
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show(mapAnswer(), attention({ items }), '#/?show=all&lens=unowned', { ...full, sec });
+    await settle();
     expect(rows()).toEqual(['ledger']);
   });
-  it('offers Accept range only where the server proposes ranges to accept', () => {
+  it('offers Accept range only where the server proposes ranges to accept', async () => {
+    serveFacts({ 'services.problem': { total: 2, known: true, rows: ['orders', 'hooks'], unit: 'service' } });
     const it0 = (service: string, verb: string) => ({ severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service, nextAction: { verb, cli: 'pacto ci' }, entity: { key: `service:${service}`, kind: 'service', label: service, href: '', owner: 'team:shop' } });
     show(mapAnswer(), attention({ items: [it0('orders', 'accept'), it0('hooks', 'edit-contract')] as never }), '#/?show=all', full);
+    await settle();
     expect([...document.querySelectorAll('#ov-needs [data-act]')].map((b) => b.getAttribute('data-act'))).toEqual(['accept:range:orders']);
   });
   it('suggests services, teams and domains from the server as you type in Find', async () => {

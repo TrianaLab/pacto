@@ -5,9 +5,9 @@ import { vi } from 'vitest';
 import { flushSync } from 'svelte';
 import { api } from '../../lib/api.ts';
 import { forget } from './core.ts';
-import { dropFacts, type Fact } from './fact.svelte.ts';
+import { dropFacts, type Wire } from './fact.svelte.ts';
 
-export type Served = Record<string, Omit<Fact, 'key' | 'scope' | 'asOf'> & { key?: string }>;
+export type Served = Record<string, Omit<Wire, 'key' | 'scope' | 'asOf'> & { key?: string }>;
 // scopeKey: a table key, key|team|domain|env|cluster|object (empty fields kept), as factsGolden writes it
 export const scopeKey = (key: string, q: { team?: string; domain?: string; env?: string; cluster?: string; object?: string }) => [key, q.team ?? '', q.domain ?? '', q.env ?? '', q.cluster ?? '', q.object ?? ''].join('|');
 
@@ -16,9 +16,12 @@ export function serveFacts(table: Served) {
   dropFacts();
   return vi.spyOn(api, 'facts').mockImplementation(async (q) => ({
     facts: (q.keys ?? '').split(',').filter(Boolean).map((k) => {
-      const f = table[scopeKey(k, q)] ?? table[k]; // a bare key answers every scope
-      const rows = f ? (q.rows != null && q.rows >= 0 ? (f.rows ?? []).slice(0, q.rows) : f.rows ?? []) : [];
-      return f ? { ...f, key: k, rows, more: rows.length < f.total, scope: {}, asOf: '' } : { key: k, total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' };
+      // a key|team|domain|env|cluster|object|service entry answers one service's slice; a bare key answers every scope
+      const f = (q.service ? table[`${scopeKey(k, q)}|${q.service}`] : undefined) ?? table[scopeKey(k, q)] ?? table[k];
+      // one page of the rows, as the handler pages them (offset, rows)
+      const off = q.offset ?? 0, all = f?.rows ?? [];
+      const rows = q.rows != null && q.rows >= 0 ? all.slice(off, off + q.rows) : all.slice(off);
+      return f ? { ...f, key: k, rows, more: off + rows.length < f.total, scope: {}, asOf: '' } : { key: k, total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' };
     }),
   }) as never);
 }

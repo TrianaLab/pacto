@@ -8,7 +8,7 @@ import { gpDel } from './kit/del.ts';
 import { AGENTS_PROPOSE } from './kit/agentGuard.ts';
 import { session } from '../lib/session.svelte.ts';
 import type { Fact } from './data/fact.svelte.ts';
-const GS2 = { key: 'golden.services', total: 2, known: true, unit: 'service', rows: [], scope: {}, asOf: '' } as Fact;
+const GS2: Fact = { state: 'known', key: 'golden.services', total: 2, more: false, unit: 'service', rows: [], scope: {}, asOf: '' };
 
 const html = (s: string) => createRawSnippet(() => ({ render: () => s }));
 
@@ -209,7 +209,7 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
 
   it('puts the ask under More when the removals are all it would hold and the person may not remove them', async () => {
     session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
-    app = mount(PageHeader, { target: document.body, props: { title: 'flux', dels: gpDel('go-http', [], null, '1.2.0') } });
+    app = mount(PageHeader, { target: document.body, props: { title: 'flux', dels: gpDel('go-http', [], { state: 'loading', key: 'golden.services' }, '1.2.0') } });
     flushSync();
     await vi.waitFor(() => expect(document.querySelector('.ph-more [data-del-ask]')).not.toBeNull());
     expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);

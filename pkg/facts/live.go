@@ -163,7 +163,6 @@ func init() {
 	for k, d := range map[string]Def{
 		// RC10: the Stages, one per service and environment, and their states
 		"delivery.stages": {Unit: "Stage", Scopes: team, rows: live(stagesWhere(func(Stage) bool { return true }))},
-		"owner.stages":    {Unit: "Stage", Scopes: obj, rows: live(ownerStages)},
 		// a Stage's State is the step evaluation's Condition (delivery.StageState, the one state the step into it leads
 		// with), so a Stage paused, frozen or waiting here is the step's paused, frozen or waiting: never re-derived from
 		// its held count or its freeze flag
@@ -208,7 +207,7 @@ func init() {
 	} {
 		defs[k] = d
 	}
-	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "step.gates", "environment.offerings", "service.environments", "delivery.stages", "delivery.moving", "owner.stages", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
+	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "step.gates", "environment.offerings", "service.environments", "delivery.stages", "delivery.moving", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
 		"person.actions", "person.refused", "drafts.pending", "drafts.review", "todo.decide", "todo.review", "todo.view",
 		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "registry.held", "agent.identities", "audit.registries", "audit.registriesRead", "touched.byRelation",
 		"impact.rebinds", "impact.portLines",
@@ -298,12 +297,6 @@ func stagesWhere(keep func(Stage) bool) func(Input, Scope) ([]string, bool, erro
 // condition keeps the Stages in one state of the step evaluation's Condition.
 func condition(state string) func(Stage) bool {
 	return func(st Stage) bool { return st.State == state }
-}
-
-// ownerStages is the Stages of the services one team owns (object: its owner
-// key, team:<name>).
-func ownerStages(in Input, s Scope) ([]string, bool, error) {
-	return stagesWhere(func(Stage) bool { return true })(in, Scope{Team: s.Object})
 }
 
 // gatedEnvironments is every environment a Stage's vulnerability gate guards.

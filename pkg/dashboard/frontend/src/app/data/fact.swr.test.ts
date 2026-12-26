@@ -6,7 +6,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api } from '../../lib/api.ts';
 import { forget, resetCore } from './core.ts';
-import { fact, factNow, factState, factsSettled, refreshFacts } from './fact.svelte.ts';
+import { fact, factNow, factsSettled, refreshFacts, type Fact } from './fact.svelte.ts';
+// the total of a known answer, undefined otherwise (a test's probe)
+const knownTotal = (f: Fact) => (f.state === 'known' ? f.total : undefined);
 import { forceTick } from './live.svelte.ts';
 import { REGISTRY } from './facts.registry.ts';
 
@@ -25,18 +27,18 @@ describe('facts client: stale-while-revalidate (R12-01, RC85)', () => {
       n++;
       return { facts: String(keys).split(',').map((key) => ({ key, total: 3 + (n % 2), known: true, rows: ['a', 'b', 'c'], unit: 'thing', scope: {}, asOf: '' })) } as never;
     });
-    for (const k of KEYS) expect(factState(fact(k, scopeOf(k))), `${k} before its first answer`).toBe('loading');
+    for (const k of KEYS) expect(fact(k, scopeOf(k)).state, `${k} before its first answer`).toBe('loading');
     await tick();
     for (const [name, refresh] of refreshes) for (const failing of [false, true]) {
       fail = failing;
       refresh();
       // synchronously after the refresh, and after its answer lands: never null, never unknown
-      for (const k of KEYS) expect(factState(fact(k, scopeOf(k))), `${k} right after ${name}${failing ? ' (failing)' : ''}`).toBe('known');
+      for (const k of KEYS) expect(fact(k, scopeOf(k)).state, `${k} right after ${name}${failing ? ' (failing)' : ''}`).toBe('known');
       await tick();
       for (const k of KEYS) {
         const f = fact(k, scopeOf(k));
-        expect(factState(f), `${k} after ${name}${failing ? ' (failing)' : ''}`).toBe('known');
-        expect(!!f?.stale, `${k} is marked stale only after a failed refresh`).toBe(failing);
+        expect(f.state, `${k} after ${name}${failing ? ' (failing)' : ''}`).toBe('known');
+        expect(f.state === 'known' && !!f.stale, `${k} is marked stale only after a failed refresh`).toBe(failing);
       }
     }
   });
@@ -44,11 +46,11 @@ describe('facts client: stale-while-revalidate (R12-01, RC85)', () => {
   it('an awaiting reader waits for the answer of the new generation, never a stale one', async () => {
     let total = 1;
     vi.spyOn(api, 'facts').mockImplementation(async ({ keys }) => ({ facts: [{ key: String(keys), total, known: true, rows: [], unit: 'x', scope: {}, asOf: '' }] }) as never);
-    expect((await factNow('todo.view')).total).toBe(1);
+    expect(knownTotal(await factNow('todo.view'))).toBe(1);
     total = 2;
     forget();
-    expect(fact('todo.view')?.total).toBe(1);
-    expect((await factNow('todo.view')).total).toBe(2);
+    expect(knownTotal(fact('todo.view'))).toBe(1);
+    expect(knownTotal(await factNow('todo.view'))).toBe(2);
   });
 
   it('a sum and its parts are drawn from one answer: a part fresh from another read is asked again with the rest (factsSettled)', async () => {
@@ -66,14 +68,14 @@ describe('facts client: stale-while-revalidate (R12-01, RC85)', () => {
     await tick();
     expect(asked, 'both are asked again, in one request').toEqual(['todo.decide,todo.view']);
     expect(factsSettled(parts)).toBe(true);
-    expect(parts.map((k) => fact(k)?.total)).toEqual([2, 2]);
+    expect(parts.map((k) => knownTotal(fact(k)))).toEqual([2, 2]);
   });
 
   it('only resetCore empties the store', async () => {
     vi.spyOn(api, 'facts').mockImplementation(async ({ keys }) => ({ facts: [{ key: String(keys), total: 1, known: true, rows: [], unit: 'x', scope: {}, asOf: '' }] }) as never);
     await factNow('todo.view');
     resetCore();
-    expect(fact('todo.view')).toBeNull();
+    expect(fact('todo.view').state).toBe('loading');
   });
 });
 
@@ -105,7 +107,7 @@ describe('no surface turns a known fact unknown, refused or zero (R13-01, RC85)'
         mode = m;
         refresh();
         for (let round = 0; round < 2; round++) {
-          for (const [k, s] of all()) expect(factState(fact(k, s)), `${k} ${JSON.stringify(s)} after ${name} (${m})`).toBe('known');
+          for (const [k, s] of all()) expect(fact(k, s).state, `${k} ${JSON.stringify(s)} after ${name} (${m})`).toBe('known');
           const p = canAct('service:fee-calculator', 'blockPublish');
           expect([p.allowed, !!p.loading, p.why], `canAct after ${name} (${m})`).toEqual([true, false, '']);
           await tick();

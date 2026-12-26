@@ -67,7 +67,7 @@ func fleetFactsHandler(q *fleet.Query, records func(context.Context, *fleet.Quer
 			}
 			in.Records = r
 		}
-		out, err := facts.Many(in, keys, facts.Scope{Team: a.Team, Domain: a.Domain, Env: a.Env, Cluster: a.Cluster, Object: a.Object, Window: a.Window, Service: a.Service, Configuration: a.Configuration}, a.Rows)
+		out, err := facts.Many(in, keys, facts.Scope{Team: a.Team, Domain: a.Domain, Env: a.Env, Cluster: a.Cluster, Object: a.Object, Window: a.Window, Service: a.Service, Configuration: a.Configuration}, 0, a.Rows)
 		// every error facts.Many answers is the request's (a *facts.Error: an unknown key, a scope the key does not take or a
 		// filter the fleet refuses), so it is a refused argument
 		if err != nil {

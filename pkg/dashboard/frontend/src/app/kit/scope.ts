@@ -3,7 +3,7 @@
 // /api/me); with none, the scope is the whole fleet. keys are the same teams as canonical owner keys, which the API reads.
 // The rules every lane follows:
 //   - every query reads the scope through data/api/home.ts scopeQuery(), never ?show= directly;
-//   - every outbound in-app link goes through scoped(href) (drill() and kit/Num already do), so the scope survives a click;
+//   - every outbound in-app link goes through scoped(href) (drill() already does), so the scope survives a click;
 //   - switching person drops ?show=, so the page reads as that person's team (resetScope, on pacto:identity);
 //   - the scope changes the data, never the layout: a view may not branch its structure on SCOPE.get().
 import { nav, toast } from '../ui.svelte.ts';

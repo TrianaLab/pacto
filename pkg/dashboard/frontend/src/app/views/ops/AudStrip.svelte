@@ -30,7 +30,7 @@
   const KEYS = ['audit.events', ...AUD_GROUPS.map(([k]) => `audit.events.${k}`)];
   const settled = $derived(factsSettled(KEYS, sc));
   const FT = $derived(fact('audit.events', sc));
-  const total = $derived(settled && FT?.known ? FT.total : undefined);
+  const total = $derived(settled && FT?.state === 'known' ? FT.total : undefined);
   const day0 = $derived(B.length ? Date.parse(B[0].day) : 0);
   const n = $derived(B.length * 4);
   const SIX = 6 * 36e5;

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { vGatesOf, gateVerdict, vLine, found, perService, whereOf, ageWords, vulnRuleWords, scanAge, type AffectedItem, reasonWords } from './vulns.ts';
 import type { ProductAffected, DeliveryEnvironments } from '../../../lib/api.ts';
+import { fromWire } from '../fact.svelte.ts';
 
 const item = (o: Partial<AffectedItem>): AffectedItem => ({ service: 's', serviceKey: 'service:s', revision: { key: 's@1' }, status: 'affected', runsIn: [], runsInTotal: 0, consumers: { items: [], total: 0 }, ...o }) as AffectedItem;
 const G = { into: 'prod', min: 'critical', age: '168h', rule: '' };
@@ -32,7 +33,7 @@ describe('vulns', () => {
       item({ service: 'r', serviceKey: 'service:r', owner: 'pay', runsIn: [{ target: 't', environment: 'prod' }] }), item({ service: 'r', serviceKey: 'service:r', revision: { key: 'r@0' } }),
       item({ service: 'b', serviceKey: 'service:b' }), item({ service: 'l', serviceKey: 'service:l', status: 'notAffected' }), item({ service: 'w', serviceKey: 'service:w', status: 'unknown', reason: 'noSbom' })] } as unknown as ProductAffected;
     // the counts are served (pkg/facts cve.*, TestPageFigures); vLine only words them
-    const F = (total: number, unit: string, known = true) => ({ key: '', total, known, rows: [], unit, scope: {}, asOf: '' });
+    const F = (total: number, unit: string, known = true) => fromWire({ key: '', total, known, rows: [], unit, scope: {}, asOf: '' });
     const c = { aff: F(2, 'service'), run: F(1, 'service'), prod: F(1, 'service'), elsewhere: F(0, 'service'), none: F(1, 'service'), vex: F(1, 'service'), unk: F(4, 'revision'), owners: F(1, 'owner') };
     expect(vLine({ ...c, prod: F(0, 'service', false) })).toBe('2 services affected, 1 running; 1 not affected (VEX); 4 revisions Unknown (no SBOM or no fresh scan)');
     expect(vLine(c)).toBe('2 services affected, 1 in production; 1 not affected (VEX); 4 revisions Unknown (no SBOM or no fresh scan)');

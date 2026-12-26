@@ -80,7 +80,7 @@ func TestEveryFleetReadFails(t *testing.T) {
 		t.Fatal("no fleet read failed: the seams are not read")
 	}
 	// Many stops at a key's error
-	if _, err := Many(Input{Q: q0}, []string{"services", "nope"}, Scope{}, 1); err == nil {
+	if _, err := Many(Input{Q: q0}, []string{"services", "nope"}, Scope{}, 0, 1); err == nil {
 		t.Error("Many answered an unknown key")
 	}
 	// a metric stats does not know is refused in words

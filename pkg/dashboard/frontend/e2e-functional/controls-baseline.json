@@ -10550,7 +10550,7 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:# services and outside systems: # declared, # *, # external": {
+  "link:# services: # declared, # *; they call # outside systems": {
    "kind": "link",
    "eff": "nav"
   },
@@ -10944,7 +10944,7 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:# services and outside systems: # declared, # *, # external": {
+  "link:# services: # declared, # *; they call # outside systems": {
    "kind": "link",
    "eff": "nav"
   },
@@ -11532,7 +11532,7 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:# services and outside systems: # declared, # *, # external": {
+  "link:# services: # declared, # *; they call # outside systems": {
    "kind": "link",
    "eff": "nav"
   },
@@ -11832,7 +11832,7 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:# services and outside systems: # declared, # in": {
+  "link:# services: # declared, # in": {
    "kind": "link",
    "eff": "nav"
   },
@@ -12285,7 +12285,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:# services and outside systems: # declared, # *, # external": {
+  "link:# services: # declared, # *; they call # outside systems": {
    "kind": "link",
    "eff": "nav"
   },
@@ -12726,7 +12726,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:# services and outside systems: # declared, # *, # external": {
+  "link:# services: # declared, # *; they call # outside systems": {
    "kind": "link",
    "eff": "nav"
   },
@@ -13124,7 +13124,7 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:# services and outside systems: # declared, # *, # external": {
+  "link:# services: # declared, # *; they call # outside systems": {
    "kind": "link",
    "eff": "nav"
   },
@@ -13498,7 +13498,7 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:# services and outside systems: # declared, # *, # external": {
+  "link:# services: # declared, # *; they call # outside systems": {
    "kind": "link",
    "eff": "nav"
   },
@@ -13876,7 +13876,7 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:# services and outside systems: # declared, # *, # external": {
+  "link:# services: # declared, # *; they call # outside systems": {
    "kind": "link",
    "eff": "nav"
   },
@@ -14176,7 +14176,7 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:# services and outside systems: # declared, # in": {
+  "link:# services: # declared, # in": {
    "kind": "link",
    "eff": "nav"
   },
@@ -30654,7 +30654,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:# services and outside systems: # declared, # *, # external": {
+  "link:# services: # declared, # *; they call # outside systems": {
    "kind": "link",
    "eff": "nav"
   },
@@ -31075,7 +31075,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:# services and outside systems: # declared, # *, # external": {
+  "link:# services: # declared, # *; they call # outside systems": {
    "kind": "link",
    "eff": "nav"
   },
@@ -31436,7 +31436,7 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:# services and outside systems: # declared, # *, # external": {
+  "link:# services: # declared, # *; they call # outside systems": {
    "kind": "link",
    "eff": "nav"
   },
@@ -31814,7 +31814,7 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:# services and outside systems: # declared, # *, # external": {
+  "link:# services: # declared, # *; they call # outside systems": {
    "kind": "link",
    "eff": "nav"
   },
@@ -32196,7 +32196,7 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:# services and outside systems: # declared, # *, # external": {
+  "link:# services: # declared, # *; they call # outside systems": {
    "kind": "link",
    "eff": "nav"
   },
@@ -32533,7 +32533,7 @@
    "kind": "link",
    "eff": "external"
   },
-  "link:# services and outside systems: # declared, # in": {
+  "link:# services: # declared, # in": {
    "kind": "link",
    "eff": "nav"
   },

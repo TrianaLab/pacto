@@ -91,6 +91,8 @@ describe('the approval rule in words', () => {
       const h = document.createElement('div'); document.body.append(h);
       const home = mount(TodoRail, { target: h, props: { probs: [], model, decide: { items: model!.decide, ask: {} as never } } });
       flushSync();
+      // the rail lists a page of the served todo.decide rows (offset and rows), read once it lands
+      await settle();
       const onHome = !!h.querySelector('[data-att="prod/hooks-restore-1"]');
       unmount(home); h.remove();
       // the decision page, read by the asker alice

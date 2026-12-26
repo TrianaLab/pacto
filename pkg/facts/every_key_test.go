@@ -126,6 +126,10 @@ func everyKeyFleet(t *testing.T) (facts.Input, factstest.Scopes, []string) {
 	for _, o := range sc.Objects {
 		objs = append(objs, o...)
 	}
+	// every view subject by name too (a team, a domain, a cluster): a key about one names it as its object
+	for _, s := range sc.View {
+		objs = append(objs, s.Team, s.Domain, s.Cluster)
+	}
 	slices.Sort(objs)
 	return in, sc, slices.Compact(objs)
 }

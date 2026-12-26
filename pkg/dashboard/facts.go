@@ -25,6 +25,7 @@ type factsInput struct {
 	Config  string `query:"configuration" maxLength:"253" doc:"With service: one data box of it, a metric over that box's own runs"`
 	Window  string `query:"window" enum:"7d,30d,90d,month" doc:"A metric's window (default 30d); month is the calendar month to date, from its first day in UTC"`
 	Rows    int    `query:"rows" minimum:"-1" default:"100" doc:"Rows each fact lists, -1 for every row; total always counts them all"`
+	Offset  int    `query:"offset" minimum:"0" doc:"The first row each fact lists: a list under a figure pages the rows of that same answer"`
 }
 
 func (s *Server) registerFactsOperation(api huma.API) {
@@ -60,7 +61,7 @@ func (s *Server) getFacts(ctx context.Context, in *factsInput) (*bodyOf[facts.An
 			return nil, err
 		}
 	}
-	out, err := facts.Many(fin, keys, sc, in.Rows)
+	out, err := facts.Many(fin, keys, sc, in.Offset, in.Rows)
 	if fe := new(facts.Error); err != nil && errors.As(err, &fe) {
 		return nil, huma.Error422UnprocessableEntity(fe.Msg)
 	}

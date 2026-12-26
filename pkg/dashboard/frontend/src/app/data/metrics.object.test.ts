@@ -57,9 +57,23 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
   // R14-04 (RC13): a group named by its services and no team (an offering's consumers, a cluster's, a domain's) has no served
   // scope: its figure is its drill's own read, so for every metric and window the tile is the drill's total and asks the very
   // services, metric and window the drill asks; a read of no record is Unknown, never 0
-  const BYSVC: Obj[] = [{ services: ['payments-api', 'ledger'] }, { cluster: 'eu-prod', services: ['payments-api'] }, { domain: 'money', services: ['ledger'] }];
+  // a domain's and a cluster's figure is the served metric over that scope, and its drill asks the records of the same domain
+  // or cluster (GET /api/stats/records domain, cluster): never the records of the page of services the page read (RC13)
+  const SCOPED: Obj[] = [{ cluster: 'uid-eu-prod' }, { domain: 'money' }];
+  for (const o of SCOPED) for (const w of WINDOWS) for (const m of FIGS.group) {
+    it(`${o.cluster ? 'cluster' : 'domain'} ${m} over ${w}: the served metric over its scope, and the drill keeps that scope`, async () => {
+      await figureOf(m, o, w);
+      expect(api.facts.mock.calls.at(-1)![0]).toMatchObject({ keys: `metric.${m}`, ...(o.cluster ? { cluster: o.cluster } : { domain: o.domain }) });
+      const href = drillHref(m, o, w);
+      location.hash = href;
+      await runsPage.load!(route(href));
+      const drill = api.statsRecords.mock.calls.at(-1)![0] as Record<string, unknown>;
+      expect([drill.metric, drill.domain ?? '', drill.cluster ?? '', drill.services]).toEqual([m, o.domain ?? '', o.cluster ?? '', undefined]);
+    });
+  }
+  const BYSVC: Obj[] = [{ services: ['payments-api', 'ledger'] }];
   for (const o of BYSVC) for (const w of WINDOWS) for (const m of FIGS.group) {
-    it(`${o.cluster ? 'cluster' : o.domain ? 'domain' : 'offering'} ${m} over ${w}: the tile is its drill's total`, async () => {
+    it(`offering ${m} over ${w}: the tile is its drill's total`, async () => {
       api.statsRecords.mockReset().mockResolvedValue({ items: [], total: 7, recordsRead: 40, provenance: 'unsigned' });
       expect(await figureOf(m, o, w)).toBe(7);
       const fig = api.statsRecords.mock.calls.at(-1)![0] as Record<string, unknown>;

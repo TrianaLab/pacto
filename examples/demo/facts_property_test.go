@@ -155,12 +155,13 @@ func TestFactsGolden(t *testing.T) {
 			put([]string{"services.error", "services.warning"}, s)
 		}
 	}
-	for _, o := range sc.Objects["team.services"] {
-		put([]string{"team.services"}, facts.Scope{Object: o})
+	for _, s := range sc.View {
+		if s.Env == "" && s.Cluster == "" && (s.Team == "") != (s.Domain == "") {
+			put([]string{"services"}, s)
+		}
 	}
-	for _, o := range sc.Objects["domain.services"] {
-		put([]string{"domain.services"}, facts.Scope{Object: o})
-	}
+	// Home's ranked teams and domains list the rows of these (RC12): the fleet's answer
+	put([]string{"teams.attention", "domains.attention"}, facts.Scope{})
 	golden(t, factsGoldenPath, table)
 	// every key the Go registry answers: the client's registry test holds each served key to one of these
 	golden(t, factsKeysPath, facts.Keys())

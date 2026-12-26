@@ -84,7 +84,7 @@
   // the owner is read here too when the page names none, for the words that name the team asked (who may act is the
   // server's, by the object: permOf)
   $effect(() => { if (ownerProp) return; const s = svc; resolve('service', s).then((r) => (r && !('candidates' in r) ? detail('service', r.key) : null)).then((d) => { if (s === svc && d && isServiceDetail(d)) owner = d.entity.owner ?? ''; }, () => {}); });
-  const consumers = $derived(CF?.known ? CF.total : undefined);
+  const consumers = $derived(CF?.state === 'known' ? CF.total : undefined);
 
   type Op = (typeof DAY2)[number];
   // the one rule for what the row offers (flow audit B5): only the operation that fits the Stage's state. Freeze when it is

@@ -201,6 +201,7 @@ func fleetRows() []surfaceRow {
 		[]surfaceRow{
 			{"fleet facts", "pacto_fleet_facts", "GET /api/facts", ""},
 			{"fleet facts --key", "pacto_fleet_facts.keys", "GET /api/facts?keys", "the CLI repeats --key; MCP and the route take the list"},
+			{"", "", "GET /api/facts?offset", "the dashboard reads the list under a figure by offset, a slice of that figure's rows at a time (kit/FactList); the CLI and MCP list every row with rows -1"},
 			{"fleet facts --registry", "", "", "the stats repository the metric facts count: MCP and the dashboard read the one they were started with"},
 			{"fleet status", "pacto_fleet_status", "GET /api/fleet/status", ""},
 			{"fleet overview", "pacto_fleet_overview", "GET /api/fleet/overview", ""},

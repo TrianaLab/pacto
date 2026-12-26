@@ -1,6 +1,7 @@
 // Delivery's page logic (#600, phase M8): the helpers for the live map, verbatim where they only read the model.
 // The model itself (environments, ladders, gates, changes) is the data layer's (data/api/delivery.ts).
 import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
+import type { Fact } from '../../data/fact.svelte.ts';
 import { withQ, envHref } from '../../kit/kit.ts';
 import { pathOf } from '../../ui.svelte.ts';
 import { toYaml, type DlvModel } from '../../data/delivery.ts';
@@ -47,10 +48,11 @@ export function movesOn(t: Pick<Tok, 'key' | 'why' | 'href' | 'svc' | 'drill' | 
 
 // a station's drawn height on the live map: its target groups (up to four rows of ten) and its changes (a layout
 // estimate, no figure: changes is the served delivery.envChanges total, read by the map)
-export function stationHeight(r: Rung, changes: number): number {
+// changes: the served changes on their way into it; one read or unknown keeps the one line that words it
+export function stationHeight(r: Rung, changes: Fact): number {
   const g = new Map<string, number>(); r.envs.forEach((e) => g.set(e.group, (g.get(e.group) || 0) + 1));
   const rows = [...g.values()].sort((x, y) => y - x).slice(0, 4).reduce((n, c) => n + Math.ceil(c / 10), 0);
-  return 80 + rows * 20 + changes * 50;
+  return 80 + rows * 20 + (changes.state === 'known' ? changes.total : 1) * 50;
 }
 // The environment graph's layers: an environment's depth is one more than its deepest upstream (a cycle stops at 0).
 export function lgLayers(rungs: Rung[]): Record<string, number> {
