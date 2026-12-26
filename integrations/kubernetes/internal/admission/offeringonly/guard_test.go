@@ -327,6 +327,9 @@ func setup() error {
 	if err := applyNamespaceRetirePolicy(ctx); err != nil {
 		return err
 	}
+	if err := applyPodLabelsPolicy(ctx); err != nil {
+		return err
+	}
 	probes := map[string]func() error{
 		"the namespace guard": func() error { return as("alice").Create(ctx, claim(guarded, uniq("probe"))) },
 		"the trusted root policy": func() error {
@@ -357,6 +360,9 @@ func setup() error {
 			return err
 		}
 		return as(promoter).Delete(ctx, n)
+	}
+	probes["the pod labels policy"] = func() error {
+		return as("alice").Create(ctx, labelledPod(map[string]string{serviceKey: "probe"}, false))
 	}
 	for what, probe := range probes {
 		if err := waitRefusing(ctx, what, probe); err != nil {

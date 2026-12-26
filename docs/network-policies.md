@@ -39,7 +39,11 @@ changed is updated, and one whose edge is gone is deleted. A NetworkPolicy
 Pacto did not create is never touched. Each peer names pods only in the
 namespaces Pacto placed services in for that environment, so a pod in any
 other namespace reaches nothing, whatever labels it sets; a plan, which
-reads no placement, renders peers of the service's own namespace:
+reads no placement, renders peers of the service's own namespace. Inside
+those namespaces the `pod-labels` ValidatingAdmissionPolicy refuses
+`pacto.trianalab.io/service` and every `to.pacto.trianalab.io/` label on a
+pod or pod template unless the service's own `<service>-deployer` account
+writes it, or the workload controllers create the pods from that template:
 
 | Connection | Policy | Allows |
 |---|---|---|
