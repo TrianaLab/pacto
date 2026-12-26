@@ -201,3 +201,16 @@ export function navKey(path: string) {
   const s = path.split('/').filter(Boolean)[0];
   return s ? (NAV[s] ?? s) : 'home';
 }
+// routeTitle (R11-35, RC74): a page's title and trail from its route record alone, the same in every state (a failed read
+// keeps "Decision payments-1-8-0" under Delivery, never "Delivery" over "Delivery"): the object the address names, by the
+// noun of its section or of its <section>/<sub> route, else the section
+const ROUTE_NOUN: Record<string, string> = { services: 'Service', stages: 'Stage', teams: 'Team', people: 'Person', domains: 'Domain', externals: 'External system', clusters: 'Cluster', offerings: 'Offering', 'golden-paths': 'Golden path', vulnerabilities: 'Vulnerability', targets: 'Target', sources: 'Data source', repositories: 'Repository' };
+const ROUTE_SUB_NOUN: Record<string, string> = { 'delivery/decisions': 'Decision', 'build/offer': 'Offering', 'build/golden-paths': 'Golden path', 'offerings/requests': 'Request' };
+export function routeTitle(path: string): { title: string; parts: [string, string?][] } {
+  const seg = path.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
+  const [a, b, ...rest] = seg, sec = SECTION_LABEL[navKey(path)];
+  const sub = a && b ? ROUTE_SUB_NOUN[`${a}/${b}`] : undefined;
+  if (sub && rest.length) { const n = rest.at(-1)!; return { title: `${sub} ${n}`, parts: sec ? [[sec, `#/${a}`], [n]] : [[n]] }; }
+  if (a && b && ROUTE_NOUN[a]) { const n = [b, ...rest].join(' '); return { title: `${ROUTE_NOUN[a]} ${n}`, parts: [[n]] }; }
+  return { title: sec ?? 'This page', parts: [] };
+}

@@ -35,6 +35,13 @@ export function userOf(s: Session | null, me: MeAnswer | null): { email: string;
   return { email, name: s.name || email };
 }
 
+// keepPerson/keptPerson (R11-35, RC74): the person this tab last read, kept for this tab, so a failed read of the session
+// (the error state, an engine still starting) keeps who is looking in the top bar instead of drawing nobody. undefined
+// when this tab never read one: the top bar's neutral placeholder.
+const PERSON_SEEN = 'pacto-person-seen';
+export function keepPerson(u: { email: string; name: string } | null) { try { if (u) sessionStorage.setItem(PERSON_SEEN, JSON.stringify(u)); else sessionStorage.removeItem(PERSON_SEEN); } catch { /* storage off */ } return u; }
+export function keptPerson(): { email: string; name: string } | undefined { try { const v = JSON.parse(sessionStorage.getItem(PERSON_SEEN) || 'null'); return v?.email ? v : undefined; } catch { return undefined; } }
+
 // The frame draws "v" before the version; the host may already send one ("v4.6.1"), so it is stripped once here.
 export const versionOf = (v: string | undefined | null) => (v ?? '').replace(/^v/i, '');
 
@@ -113,8 +120,11 @@ export async function loadFrame() {
     scope.keys = mine.map((t) => t.ownerKey);
   });
   // the person shows in the top bar as soon as the session names them, before the slower reads (cold test 5 M9)
-  const sessionRead = api.session().catch(() => null);
-  void sessionRead.then((s) => { auth.data = s; auth.loaded = true; const u = userOf(s, null); if (u || !s?.signedIn) frame.user = u; });
+  // R11-35 (RC74): a session read that failed is no answer: the person stays the one this tab last read (personKept), never
+  // "Menu" for nobody, in the error state and while the engine starts
+  let sessionFailed = false;
+  const sessionRead = api.session().catch(() => { sessionFailed = true; return null; });
+  void sessionRead.then((s) => { if (sessionFailed) { frame.user = keptPerson(); return; } auth.data = s; auth.loaded = true; const u = userOf(s, null); if (u || !s?.signedIn) frame.user = keepPerson(u); });
   const [health, session, me, caps] = await Promise.all([
     api.health().catch(() => null),
     sessionRead,
@@ -123,8 +133,8 @@ export async function loadFrame() {
   ]);
   frame.version = versionOf(health?.version);
   // the sign-in gate (Root) and the Sign out control read the shared session store
-  auth.data = session; auth.loaded = true;
-  frame.user = userOf(session, me);
+  if (!sessionFailed) { auth.data = session; auth.loaded = true; }
+  frame.user = sessionFailed ? keptPerson() : keepPerson(userOf(session, me));
   frame.caps = caps;
   frame.level = levelOf(caps);
   frame.portal = portalOf(caps);
