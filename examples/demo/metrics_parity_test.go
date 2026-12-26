@@ -99,8 +99,19 @@ func pageFigures(get func(string, any), filters url.Values) pageAnswer {
 // page's Metrics section or a drill (the records read) disagree for one set of filters.
 func sameFigures(t *testing.T, what string, page pageAnswer, strip map[string]deliveryFigure) {
 	t.Helper()
-	d := page.Delivery
-	p, lt, cf, bl := strip["promotions"], strip["leadTime"], strip["changeFailures"], strip["blocked"]
+	sameDeliveryCounts(t, what, page.Delivery, strip)
+	sameLeadTime(t, what, page, strip["leadTime"])
+	bl := strip["blocked"]
+	// no totals is an answer with no records: the tile says Unknown and offers no drill, whose records are then none
+	if page.Totals == nil && bl.Total != 0 || page.Totals != nil && page.Totals.Gates.Blocked != bl.Total {
+		t.Errorf("%s: Changes stopped reads %+v, its see which lists %d", what, page.Totals, bl.Total)
+	}
+}
+
+// sameDeliveryCounts fails where the page's promotions, failures, rate and environment names disagree with the strip's.
+func sameDeliveryCounts(t *testing.T, what string, d dashboard.StatsDelivery, strip map[string]deliveryFigure) {
+	t.Helper()
+	p, cf := strip["promotions"], strip["changeFailures"]
 	if d.Promotions != p.Total || d.ChangeFailures != cf.Total || cf.Of == nil || *cf.Of != d.Promotions {
 		t.Errorf("%s: page %d promotions, %d failures; strip %d promotions, %d failures of %v", what, d.Promotions, d.ChangeFailures, p.Total, cf.Total, cf.Of)
 	}
@@ -110,31 +121,39 @@ func sameFigures(t *testing.T, what string, page pageAnswer, strip map[string]de
 	if strings.Join(d.Environments, ",") != strings.Join(p.Environments, ",") || strings.Join(p.Environments, ",") != strings.Join(cf.Environments, ",") {
 		t.Errorf("%s: page names %v, strip %v and %v", what, d.Environments, p.Environments, cf.Environments)
 	}
+}
+
+// sameLeadTime fails where the lead-time tile, its drill and its chart group disagree.
+func sameLeadTime(t *testing.T, what string, page pageAnswer, lt deliveryFigure) {
+	t.Helper()
+	d := page.Delivery
 	if lt.LeadTime == nil || !sameP50(d.LeadTime.P50Seconds, lt.LeadTime.P50Seconds) || d.LeadTime.Joined != lt.LeadTime.Joined {
 		t.Errorf("%s: page lead time %+v, strip %+v", what, d.LeadTime, lt.LeadTime)
 	}
 	if lt.Total != d.LeadTime.Joined {
 		t.Errorf("%s: the lead-time drill lists %d promotions, the tile is over %d", what, lt.Total, d.LeadTime.Joined)
 	}
-	var chart *dashboard.StatsLeadTimeGroup
-	for i := range page.LeadTimeGroups {
-		if k := page.LeadTimeGroups[i].Key; k == "chain-end" || (k == "all" && chart == nil) {
-			chart = &page.LeadTimeGroups[i]
-		}
-	}
+	chart := leadTimeChart(page.LeadTimeGroups)
 	switch {
 	case chart == nil && d.LeadTime.Joined > 0:
 		t.Errorf("%s: a lead time over %d promotions with no chart group", what, d.LeadTime.Joined)
 	case chart != nil && (!sameP50(chart.LeadTime.P50Seconds, d.LeadTime.P50Seconds) || chart.LeadTime.Joined != d.LeadTime.Joined):
 		t.Errorf("%s: the chart's lead time %+v, the tile's %+v", what, chart.LeadTime, d.LeadTime)
 	}
-	// no totals is an answer with no records: the tile says Unknown and offers no drill, whose records are then none
-	if page.Totals == nil && bl.Total != 0 || page.Totals != nil && page.Totals.Gates.Blocked != bl.Total {
-		t.Errorf("%s: Changes stopped reads %+v, its see which lists %d", what, page.Totals, bl.Total)
-	}
 	if d.LeadTime.Joined > d.Promotions {
 		t.Errorf("%s: lead time over %d promotions, the promotions tile %d", what, d.LeadTime.Joined, d.Promotions)
 	}
+}
+
+// leadTimeChart is the group the lead-time chart draws: chain-end, else the first "all".
+func leadTimeChart(groups []dashboard.StatsLeadTimeGroup) *dashboard.StatsLeadTimeGroup {
+	var chart *dashboard.StatsLeadTimeGroup
+	for i := range groups {
+		if k := groups[i].Key; k == "chain-end" || (k == "all" && chart == nil) {
+			chart = &groups[i]
+		}
+	}
+	return chart
 }
 
 // R11-02 (RC13): the Metrics page (get-stats) and a page's Metrics section or drill (the records read) count one
@@ -169,33 +188,46 @@ func TestMetricsSurfacesReadOneSelector(t *testing.T) {
 				t.Fatal("the demo stops no change, so Changes stopped is compared with nothing")
 			}
 			sameFigures(t, "fleet", fleetPage, stripFigures(get, url.Values{}))
-			checked := 0
-			for team := range teams {
-				f := url.Values{"scope": {"teams"}, "teams": {"team:" + team}}
-				page := pageFigures(get, f)
-				sameFigures(t, "team "+team, page, stripFigures(get, f))
-				if page.Delivery.Promotions > fleetPage.Delivery.Promotions {
-					t.Errorf("team %s counts %d promotions, more than the fleet's %d", team, page.Delivery.Promotions, fleetPage.Delivery.Promotions)
-				}
-				if page.Delivery.Promotions > 0 {
-					checked++
-				}
-			}
-			if checked < 3 {
+			if checked := sameTeamFigures(t, get, teams, fleetPage); checked < 3 {
 				t.Fatalf("only %d teams with promotions compared", checked)
 			}
-			for _, svc := range []string{"payments-service", "orders-service", "inventory-service"} {
-				page := pageFigures(get, url.Values{"service": {svc}})
-				sameFigures(t, svc, page, stripFigures(get, url.Values{"service": {svc}}))
-				if was, ok := perService[svc]; ok {
-					if deliverySaid(was.Delivery) != deliverySaid(page.Delivery) {
-						t.Errorf("%s: %s by default, %s at scale", svc, deliverySaid(was.Delivery), deliverySaid(page.Delivery))
-					}
-				} else {
-					perService[svc] = page
-				}
-			}
+			sameServiceFigures(t, get, perService)
 		})
+	}
+}
+
+// sameTeamFigures compares every team's page and strip, and returns how many teams have promotions.
+func sameTeamFigures(t *testing.T, get func(string, any), teams map[string]bool, fleetPage pageAnswer) int {
+	t.Helper()
+	checked := 0
+	for team := range teams {
+		f := url.Values{"scope": {"teams"}, "teams": {"team:" + team}}
+		page := pageFigures(get, f)
+		sameFigures(t, "team "+team, page, stripFigures(get, f))
+		if page.Delivery.Promotions > fleetPage.Delivery.Promotions {
+			t.Errorf("team %s counts %d promotions, more than the fleet's %d", team, page.Delivery.Promotions, fleetPage.Delivery.Promotions)
+		}
+		if page.Delivery.Promotions > 0 {
+			checked++
+		}
+	}
+	return checked
+}
+
+// sameServiceFigures compares each story service's page and strip, and its figures with those of an earlier run (perService).
+func sameServiceFigures(t *testing.T, get func(string, any), perService map[string]pageAnswer) {
+	t.Helper()
+	for _, svc := range []string{"payments-service", "orders-service", "inventory-service"} {
+		page := pageFigures(get, url.Values{"service": {svc}})
+		sameFigures(t, svc, page, stripFigures(get, url.Values{"service": {svc}}))
+		was, ok := perService[svc]
+		if !ok {
+			perService[svc] = page
+			continue
+		}
+		if deliverySaid(was.Delivery) != deliverySaid(page.Delivery) {
+			t.Errorf("%s: %s by default, %s at scale", svc, deliverySaid(was.Delivery), deliverySaid(page.Delivery))
+		}
 	}
 }
 

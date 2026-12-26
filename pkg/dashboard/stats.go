@@ -403,21 +403,29 @@ func (s *Server) joinBackupRuns(ctx context.Context, q *fleet.Query, services []
 			if err != nil || v == nil {
 				continue
 			}
-			for _, run := range v.Runs {
-				at, err := time.Parse(time.RFC3339, run.At)
-				if err != nil || recordedBackup(have, sv.Name, at) {
-					continue
-				}
-				outcome := string(delivery.Failed)
-				if run.Status == "succeeded" {
-					outcome = string(delivery.Succeeded)
-				}
-				out = append(out, stats.Entry{Record: runrecord.Record{Version: runrecord.Version, ID: "backup-run/" + v.Namespace + "/" + run.Name,
-					Kind: runrecord.KindOperation, Type: "backup", Service: sv.Name, Environment: v.Environment, Outcome: outcome,
-					RecordedAt: at.UTC(), FinishedAt: at.UTC().Format(time.RFC3339), Reason: run.Reason,
-					Stage: &runrecord.StageRef{Namespace: v.Namespace, Name: v.Environment}}})
-			}
+			out = append(out, backupRunEntries(v, sv.Name, have)...)
 		}
+	}
+	return out
+}
+
+// backupRunEntries is one Backups view's runs as backup operation records of service, a run with no readable time or
+// one a Back up now operation already recorded left out (joinBackupRuns).
+func backupRunEntries(v *fleet.BackupsView, service string, have []stats.Entry) []stats.Entry {
+	var out []stats.Entry
+	for _, run := range v.Runs {
+		at, err := time.Parse(time.RFC3339, run.At)
+		if err != nil || recordedBackup(have, service, at) {
+			continue
+		}
+		outcome := string(delivery.Failed)
+		if run.Status == "succeeded" {
+			outcome = string(delivery.Succeeded)
+		}
+		out = append(out, stats.Entry{Record: runrecord.Record{Version: runrecord.Version, ID: "backup-run/" + v.Namespace + "/" + run.Name,
+			Kind: runrecord.KindOperation, Type: "backup", Service: service, Environment: v.Environment, Outcome: outcome,
+			RecordedAt: at.UTC(), FinishedAt: at.UTC().Format(time.RFC3339), Reason: run.Reason,
+			Stage: &runrecord.StageRef{Namespace: v.Namespace, Name: v.Environment}}})
 	}
 	return out
 }

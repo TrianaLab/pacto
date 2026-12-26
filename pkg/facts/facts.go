@@ -681,11 +681,7 @@ func metric(name string) func(Input, Scope) ([]string, *float64, bool, error) {
 		if name == "backups" && s.Configuration != "" && (in.Live == nil || in.Live.Backups == nil) {
 			return nil, nil, false, nil // one box's runs are its Backups section's: unread, unknown, never the service's count
 		}
-		since := s.Window
-		if since == "month" { // the calendar month to date, from its first day in UTC (the stats answer's month)
-			since = time.Date(in.Records.Now.UTC().Year(), in.Records.Now.UTC().Month(), 1, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
-		}
-		w, err := stats.ParseWindow(since, "", in.Records.Now)
+		w, err := metricWindow(s.Window, in.Records.Now)
 		if err != nil {
 			return nil, nil, false, &Error{err.Error()}
 		}
@@ -698,22 +694,38 @@ func metric(name string) func(Input, Scope) ([]string, *float64, bool, error) {
 				return nil, nil, false, err
 			}
 		}
-		p := stats.Prepare(set, in.Records.Scope, in.Records.Now)
-		recs, err := p.Behind(stats.Query{Window: w}, name, s.Env)
+		rows, value, err := metricBehind(stats.Prepare(set, in.Records.Scope, in.Records.Now), w, name, s.Env)
 		if err != nil {
-			return nil, nil, false, &Error{err.Error()}
+			return nil, nil, false, err
 		}
-		var leads map[string]int64
-		if name == "leadTime" { // the promotions a lead time is taken over: those that joined a publish
-			leads = p.LeadSeconds(stats.Query{Window: w}, s.Env)
-		}
-		ids := make([]string, len(recs))
-		for i, r := range recs {
-			ids[i] = r.ID
-		}
-		rows, value := leadRows(ids, leads)
 		return rows, value, true, nil
 	}
+}
+
+// metricWindow is the window a metric is read over, as of now.
+func metricWindow(since string, now time.Time) (stats.Window, error) {
+	if since == "month" { // the calendar month to date, from its first day in UTC (the stats answer's month)
+		since = time.Date(now.UTC().Year(), now.UTC().Month(), 1, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+	}
+	return stats.ParseWindow(since, "", now)
+}
+
+// metricBehind is the run records behind one metric over w in env, and the value a lead time takes over them.
+func metricBehind(p *stats.Prepared, w stats.Window, name, env string) ([]string, *float64, error) {
+	recs, err := p.Behind(stats.Query{Window: w}, name, env)
+	if err != nil {
+		return nil, nil, &Error{err.Error()}
+	}
+	var leads map[string]int64
+	if name == "leadTime" { // the promotions a lead time is taken over: those that joined a publish
+		leads = p.LeadSeconds(stats.Query{Window: w}, env)
+	}
+	ids := make([]string, len(recs))
+	for i, r := range recs {
+		ids[i] = r.ID
+	}
+	rows, value := leadRows(ids, leads)
+	return rows, value, nil
 }
 
 // recordsInScope is the run records of the services in s (every record when s names no service scope).

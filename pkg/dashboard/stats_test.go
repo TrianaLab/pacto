@@ -1476,5 +1476,13 @@ func TestStatsDeliveryGroupNamesThePromotedEnvironments(t *testing.T) {
 		if !slices.Equal(recs.Environments, tc.envs) || recs.Total != tc.n || !slices.Equal(b.Delivery.Environments, recs.Environments) || b.Delivery.Promotions != recs.Total {
 			t.Errorf("%s: records %d in %v, get-stats %d in %v, want %d in %v", tc.name, recs.Total, recs.Environments, b.Delivery.Promotions, b.Delivery.Environments, tc.n, tc.envs)
 		}
+		// a bucket's drill (a since past the promotion) keeps the window's group: the environments its page names
+		_, raw = fetch(t, srv, "/api/stats/records?metric=promotions&group=chain-end&service=orders&since="+ago(1).Format(time.RFC3339))
+		if err := json.Unmarshal([]byte(raw), &recs); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(recs.Environments, tc.envs) || recs.Total != 0 {
+			t.Errorf("%s: a bucket drill = %d in %v, want 0 in %v", tc.name, recs.Total, recs.Environments, tc.envs)
+		}
 	}
 }

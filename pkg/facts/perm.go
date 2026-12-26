@@ -106,6 +106,17 @@ func (m May) Encode() string {
 	return v.Encode()
 }
 
+// mayNoOwner is what c may do with an object whose owner Pacto does not read.
+func mayNoOwner(c Caller, shared, viewOnly bool) May {
+	switch {
+	case viewOnly:
+		return May{Ask: "access-request", Why: "view"}
+	case shared || c.Agent:
+		return May{Why: "noowner"}
+	}
+	return May{Allowed: true, Why: "change"}
+}
+
 // MayOf is what c may do with verb on what owner owns: the one rule. A local
 // dashboard acts as the one person running it, who changes everything; on a
 // shared one a person changes what their teams own, a person on another team
@@ -120,13 +131,7 @@ func MayOf(c Caller, owner, verb string) May {
 	shared := c.Mode == "shared"
 	viewOnly := shared && !c.Agent && len(c.Teams) == 0
 	if owner == "" || owner == "\x00" {
-		switch {
-		case viewOnly:
-			return May{Ask: "access-request", Why: "view"}
-		case shared || c.Agent:
-			return May{Why: "noowner"}
-		}
-		return May{Allowed: true, Why: "change"}
+		return mayNoOwner(c, shared, viewOnly)
 	}
 	if !c.Agent && (!shared || slices.Contains(c.Teams, who)) {
 		return May{Allowed: true, Who: who, Why: "change"}

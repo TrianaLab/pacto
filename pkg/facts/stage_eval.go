@@ -83,6 +83,19 @@ func stageTargets(in Input, s Scope) ([]string, bool, error) {
 	return rows, true, nil
 }
 
+// worstStep is the first warn step, else the first unknown one, else nil.
+func worstStep(steps []Step) *Step {
+	var bad *Step
+	for _, want := range []string{"warn", "unknown"} {
+		for i := range steps {
+			if t, _ := targetTone(steps[i].Condition, steps[i].Verified); t == want && bad == nil {
+				bad = &steps[i]
+			}
+		}
+	}
+	return bad
+}
+
 // stageEvaluation is the environment's one record, taken over the one step
 // evaluation (envSteps: Live.Steps, pkg/dashboard evaluateStep) and the
 // decisions waiting on the step (stepHeld, the step.held fact): found (a Stage
@@ -100,14 +113,7 @@ func stageEvaluation(in Input, s Scope) ([]string, bool, error) {
 	if len(steps) == 0 {
 		return []string{v.Encode()}, true, nil
 	}
-	var bad *Step
-	for _, want := range []string{"warn", "unknown"} {
-		for i := range steps {
-			if t, _ := targetTone(steps[i].Condition, steps[i].Verified); t == want && bad == nil {
-				bad = &steps[i]
-			}
-		}
-	}
+	bad := worstStep(steps)
 	tone := "ok"
 	if bad != nil {
 		tone, _ = targetTone(bad.Condition, bad.Verified)

@@ -47,16 +47,7 @@ func TestBackupsJoinTheDataBoxesRuns(t *testing.T) {
 	if f, err := Compute(Input{Q: q, Records: in.Records}, "metric.backups", Scope{Service: svc}); err != nil || f.Total != 0 {
 		t.Errorf("with no backup reader the records alone count: %+v %v", f, err)
 	}
-	// one data box: the records name no box, so their backup runs give way to that box's own
-	var conf string
-	box := &Live{Backups: func(_ []string, c string, have []stats.Entry) ([]stats.Entry, error) {
-		conf = c
-		return nil, nil
-	}}
-	recs := RecordsOver(q, stats.RecordSet{Entries: []stats.Entry{run}}, now)
-	if f, err := Compute(Input{Q: q, Live: box, Records: recs}, "metric.backups", Scope{Service: svc, Configuration: "db"}); err != nil || f.Total != 0 || conf != "db" {
-		t.Errorf("box db's backups = %+v %v (asked %q)", f, err, conf)
-	}
+	checkBoxBackups(t, q, run, svc, now)
 	boom := errors.New("backups unreadable")
 	live.Backups = func([]string, string, []stats.Entry) ([]stats.Entry, error) { return nil, boom }
 	if _, err := Compute(in, "metric.backups", Scope{}); !errors.Is(err, boom) {
@@ -68,5 +59,19 @@ func TestBackupsJoinTheDataBoxesRuns(t *testing.T) {
 	entityKeys = func(*fleet.Query, fleet.EntityFilter) ([]string, error) { return nil, boom }
 	if _, err := Compute(Input{Q: fleet.NewQuery(snap), Live: live, Records: in.Records}, "metric.backups", Scope{}); !errors.Is(err, boom) {
 		t.Errorf("a failed fleet read: %v", err)
+	}
+}
+
+// checkBoxBackups: one data box: the records name no box, so their backup runs give way to that box's own.
+func checkBoxBackups(t *testing.T, q *fleet.Query, run stats.Entry, svc string, now time.Time) {
+	t.Helper()
+	var conf string
+	box := &Live{Backups: func(_ []string, c string, have []stats.Entry) ([]stats.Entry, error) {
+		conf = c
+		return nil, nil
+	}}
+	recs := RecordsOver(q, stats.RecordSet{Entries: []stats.Entry{run}}, now)
+	if f, err := Compute(Input{Q: q, Live: box, Records: recs}, "metric.backups", Scope{Service: svc, Configuration: "db"}); err != nil || f.Total != 0 || conf != "db" {
+		t.Errorf("box db's backups = %+v %v (asked %q)", f, err, conf)
 	}
 }

@@ -143,10 +143,6 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 	if err != nil {
 		return nil, err
 	}
-	// the one hold rule every read offers Approve by (StepHold.blocks): a paused or frozen step records no approval
-	if h := operationHold(ctx, api, stage); h.blocks(in.Body.Decision) {
-		return nil, Refuse(http.StatusConflict, h.decisionRefusalOf(), "the Stage "+stage.Metadata.Name+" is "+h.Kind+whySaid(h.Why))
-	}
 	published := stage.Status.AuthFreshness
 	if err := s.mayDecide(caller, published, s.authSummary(ctx).State.Method == "token"); err != nil {
 		return nil, err
@@ -155,7 +151,16 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 	approval := approvalOf(op, caller, in.Body.Decision)
 	memo := delivery.AccessMemo(append([]delivery.StageObject{*stage}, delivery.RampStages(ctx, op.Spec, api.Stage)...), api.WorkloadAccess)
 	access := delivery.OperationAccess(ctx, memo, in.Namespace, op.Spec)
-	if code, why := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, approval, time.Now(), caller.Policy, delivery.PublishedFreshness(published), access); code != "" {
+	code, why := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, approval, time.Now(), caller.Policy, delivery.PublishedFreshness(published), access)
+	// the change's own author is told so before any hold: no unfreeze ever lets them decide it (four eyes)
+	if code == refusal.OwnChange {
+		return nil, Refuse(http.StatusForbidden, code, why)
+	}
+	// the one hold rule every read offers Approve by (StepHold.blocks): a paused or frozen step records no approval
+	if h := operationHold(ctx, api, stage); h.blocks(in.Body.Decision) {
+		return nil, Refuse(http.StatusConflict, h.decisionRefusalOf(), "the Stage "+stage.Metadata.Name+" is "+h.Kind+whySaid(h.Why))
+	}
+	if code != "" {
 		status := http.StatusForbidden
 		if code == refusal.FreshLoginRequired {
 			status = http.StatusUnauthorized

@@ -276,6 +276,12 @@ func TestPreviewHelpers(t *testing.T) {
 	if RouteURL(nil) != "" {
 		t.Error("no host has an address")
 	}
+	if previewWord(&PreviewState{Ready: true}) != BoxReady || previewWord(&PreviewState{}) != "starting" {
+		t.Error("a ready preview reads ready, one not yet ready starting")
+	}
+	if serviceTeam(&ContractRevision{}) != "" {
+		t.Error("a revision with no contract names a team")
+	}
 }
 
 // TestPreviewConnectionAndRequester: a wired connection, who asked for the

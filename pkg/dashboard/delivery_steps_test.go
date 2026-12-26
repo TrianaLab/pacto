@@ -58,9 +58,16 @@ func TestDeliveryStepsRoute(t *testing.T) {
 	expect(t, len(ss) == 1 && ss[0].(map[string]any)["condition"] == "failed" || ss[0].(map[string]any)["condition"] == "frozen", "ledger: %v", ss)
 	_, ss = stepsOfRead(t, base, "service=cand-svc")
 	expect(t, len(ss) == 2 && ss[0].(map[string]any)["environment"] == "prod" && ss[0].(map[string]any)["candidate"] != nil, "a candidate nothing proposed is judged on its plan, the steps in order: %v", ss)
+	stepsBlockedAndHeld(t, base, f)
+}
+
+// stepsBlockedAndHeld: the blocked and held reads of the steps route, and a thawed Stage with held changes waiting for
+// a person (TestDeliveryStepsRoute).
+func stepsBlockedAndHeld(t *testing.T, base string, f *fakeDelivery) {
+	t.Helper()
 	// blocked: no step fails yet; once the plan refuses cand-svc's candidate, its prod step is the one blocked step, judged
 	// on that plan (staging, with no candidate, is not)
-	_, ss = stepsOfRead(t, base, "blocked=true")
+	_, ss := stepsOfRead(t, base, "blocked=true")
 	expect(t, len(ss) == 0, "nothing refused yet: %v", ss)
 	f.planVerdicts = []delivery.Verdict{{Gate: delivery.GateReadiness, Result: delivery.Fail, Message: "readiness 50 below 80"}}
 	_, ss = stepsOfRead(t, base, "blocked=true")
@@ -77,7 +84,7 @@ func TestDeliveryStepsRoute(t *testing.T) {
 	expect(t, heldSvcs["payments"] && !heldSvcs["cand-svc"], "the frozen Stage is held, a clear one is not: %v", heldSvcs)
 	thawed(f)
 	_, ss = stepsOfRead(t, base, "service=payments")
-	s = ss[0].(map[string]any)
+	s := ss[0].(map[string]any)
 	expect(t, s["condition"] == "waiting" && s["state"] == "waiting" && s["waits"] != "", "a thawed Stage with held changes waits for a person: %v", s)
 }
 
@@ -420,16 +427,23 @@ func TestStepFactsAreTheStepsRoute(t *testing.T) {
 	for _, l := range env.Ladders {
 		for _, seg := range l.Segments {
 			segs++
-			var a facts.Answer
-			getJSON(t, base+"/api/facts?rows=-1&keys=step.gates,ladder.checksAfter&object="+url.QueryEscape(l.Name+"/"+seg.From+">"+seg.To), http.StatusOK, &a)
-			after := 0
-			for _, g := range seg.Gates {
-				if g.Type == GateTypeVerify || g.Type == GateTypeSoak {
-					after++
-				}
-			}
-			expect(t, a.Facts[0].Known && a.Facts[0].Total <= len(seg.Gates)-after && a.Facts[1].Total == after, "%s %s>%s: %+v over %+v", l.Name, seg.From, seg.To, a.Facts, seg.Gates)
+			segmentFactsMatchLadder(t, base, l.Name, seg)
 		}
 	}
 	expect(t, segs > 0, "the sample cluster draws no ladder step")
+}
+
+// segmentFactsMatchLadder: step.gates and ladder.checksAfter of one ladder step are the gates the environments read
+// draws on it (TestStepFactsAreTheStepsRoute).
+func segmentFactsMatchLadder(t *testing.T, base, ladder string, seg LadderSegment) {
+	t.Helper()
+	var a facts.Answer
+	getJSON(t, base+"/api/facts?rows=-1&keys=step.gates,ladder.checksAfter&object="+url.QueryEscape(ladder+"/"+seg.From+">"+seg.To), http.StatusOK, &a)
+	after := 0
+	for _, g := range seg.Gates {
+		if g.Type == GateTypeVerify || g.Type == GateTypeSoak {
+			after++
+		}
+	}
+	expect(t, a.Facts[0].Known && a.Facts[0].Total <= len(seg.Gates)-after && a.Facts[1].Total == after, "%s %s>%s: %+v over %+v", ladder, seg.From, seg.To, a.Facts, seg.Gates)
 }

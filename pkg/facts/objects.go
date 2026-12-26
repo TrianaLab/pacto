@@ -258,25 +258,9 @@ func (st statusRecs) observed(snap *fleet.FleetSnapshot, sv *fleet.ServiceRecord
 // A change whose plan did not read its version is placed by the digest it moves to, among the service's revisions.
 func (st statusRecs) approved(in Input, snap *fleet.FleetSnapshot, sv *fleet.ServiceRecord, ver string) {
 	svc := sv.Name
-	byDigest := map[string]string{}
-	for _, k := range sv.Revisions {
-		if r := snap.Revisions[k]; r != nil && r.Digest != "" {
-			byDigest[r.Digest] = r.Version
-		}
-	}
 	if in.Live != nil && in.Live.Approvals != nil {
 		if as, err := in.Live.Approvals(); err == nil {
-			for _, a := range as {
-				if a.Service != svc || ver != "" && cmp.Or(a.Version, byDigest[a.Digest]) != ver {
-					continue
-				}
-				switch r := st.get(a.Environment); {
-				case a.Decision == "approve" || a.Decision == "accept-unknown":
-					r.approved = "OK"
-				case a.Decision == "reject" && r.approved != "OK":
-					r.approved = "Problem"
-				}
-			}
+			st.approvalRecords(as, svc, ver, versionsByDigest(snap, sv))
 		}
 	}
 	ds, known, _ := decisionsOf(in)
@@ -286,6 +270,32 @@ func (st statusRecs) approved(in Input, snap *fleet.FleetSnapshot, sv *fleet.Ser
 	for _, d := range ds {
 		if d.Service == svc && (ver == "" || d.Version == ver) && st.get(d.Environment).approved != "OK" {
 			st.get(d.Environment).approved = "Problem"
+		}
+	}
+}
+
+// versionsByDigest is the version of each of the service's revisions, by its digest.
+func versionsByDigest(snap *fleet.FleetSnapshot, sv *fleet.ServiceRecord) map[string]string {
+	byDigest := map[string]string{}
+	for _, k := range sv.Revisions {
+		if r := snap.Revisions[k]; r != nil && r.Digest != "" {
+			byDigest[r.Digest] = r.Version
+		}
+	}
+	return byDigest
+}
+
+// approvalRecords applies the approval records of svc (of version ver, when named) to each environment's approved.
+func (st statusRecs) approvalRecords(as []Approval, svc, ver string, byDigest map[string]string) {
+	for _, a := range as {
+		if a.Service != svc || ver != "" && cmp.Or(a.Version, byDigest[a.Digest]) != ver {
+			continue
+		}
+		switch r := st.get(a.Environment); {
+		case a.Decision == "approve" || a.Decision == "accept-unknown":
+			r.approved = "OK"
+		case a.Decision == "reject" && r.approved != "OK":
+			r.approved = "Problem"
 		}
 	}
 }

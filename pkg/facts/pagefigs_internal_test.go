@@ -43,11 +43,7 @@ func TestPagePartsOverDetails(t *testing.T) {
 		"dependenciesInRange": 1, "dependenciesOutOfRange": 1, "dependenciesRangeUnknown": 1, "needs": 2, "needsOptional": 1, "configurations": 1, "keys": 3, "secrets": 2,
 		"propsRequired": 1, "propsSecret": 2, "policies": 1, "environments": 2, "environmentsPersistent": 1, "environmentsTemporary": 1, "environmentsExpired": 1,
 		"checks": 1, "findings": 2, "errors": 1, "metadata": 1, "accepted": 2}
-	for k, p := range contractParts {
-		if got := len(p.rows(r)); got != want[k] {
-			t.Errorf("contract.%s = %d, want %d", k, got, want[k])
-		}
-	}
+	wantPartCounts(t, "contract", contractParts, r, want)
 	if len(want) != len(contractParts) {
 		t.Errorf("%d contract parts, %d checked", len(contractParts), len(want))
 	}
@@ -86,11 +82,7 @@ func TestPagePartsOverDetails(t *testing.T) {
 		UnresolvedDependencies: r.UnresolvedDependencies}, rv: r}
 	swant := map[string]int{"targets": 3, "targetsNonCompliant": 1, "targetsUnknown": 1, "targetsWarning": 1, "sections": 2, "sectionsDeclared": 1, "sources": 1, "capabilities": 1, "limitations": 1,
 		"dependencies": 2, "environmentsObserved": 1, "targetsNoEnvironment": 1, "environmentsPersistent": 1, "environmentsTemporary": 1, "environmentsExpired": 1}
-	for k, sp := range serviceParts {
-		if got := len(sp.rows(p)); got != swant[k] {
-			t.Errorf("service.%s = %d, want %d", k, got, swant[k])
-		}
-	}
+	wantPartCounts(t, "service", serviceParts, p, swant)
 	if n := len(serviceParts["environmentsExpired"].rows(&svcPage{d: &fleet.ServiceDetailData{}})); n != 0 {
 		t.Errorf("no page revision: %d", n)
 	}
@@ -98,13 +90,19 @@ func TestPagePartsOverDetails(t *testing.T) {
 	td := &fleet.TargetDetailData{Findings: fleet.FindingsPreview{Items: []fleet.ProductFinding{{Code: "A", Severity: "error"}, {Code: "A", Severity: "warning"}, {Code: "B", Severity: "warning"}}},
 		Limitations: fleet.LimitationsPreview{Items: []fleet.Limitation{{Code: "L"}}}}
 	twant := map[string]int{"findings": 3, "errors": 1, "warnings": 2, "findingKinds": 2, "limitations": 1}
-	for k, tp := range targetParts {
-		if got := len(tp.rows(td)); got != twant[k] {
-			t.Errorf("target.%s = %d, want %d", k, got, twant[k])
-		}
-	}
+	wantPartCounts(t, "target", targetParts, td, twant)
 	if got := findingsOfCode(td, "A"); len(got) != 2 {
 		t.Errorf("findings of A = %v", got)
+	}
+}
+
+// wantPartCounts holds the rows each part of a page counts over v to want.
+func wantPartCounts[T any](t *testing.T, page string, parts map[string]part[T], v *T, want map[string]int) {
+	t.Helper()
+	for k, p := range parts {
+		if got := len(p.rows(v)); got != want[k] {
+			t.Errorf("%s.%s = %d, want %d", page, k, got, want[k])
+		}
 	}
 }
 
@@ -169,6 +167,15 @@ func TestLiveParts(t *testing.T) {
 			return []Change{{Operation: "1", Type: "promote", Refused: true}, {Operation: "2"}, {Operation: "3", Type: "freeze"}}, nil
 		}}
 	in := Input{Live: l}
+	checkStagePromotions(t, l, in, boom)
+	checkStepWaiting(t, l, in, boom, stages)
+	checkBoxAsked(t, l, in, boom)
+	checkStepAndLadderReads(t, l, in, boom)
+}
+
+// checkStagePromotions: a Stage's promotions and those refused, with the history reader failing or absent.
+func checkStagePromotions(t *testing.T, l *Live, in Input, boom error) {
+	t.Helper()
 	if rows, known, _ := stagePromotions(false)(in, Scope{Object: "a/prod"}); !known || len(rows) != 2 {
 		t.Errorf("promotions = %v %v", rows, known)
 	}
@@ -186,7 +193,11 @@ func TestLiveParts(t *testing.T) {
 	if _, known, _ := stagePromotions(false)(in, Scope{Object: "a/prod"}); known {
 		t.Error("no history reader is unknown")
 	}
-	// the changes waiting at a ladder step: the decisions into its last environment of the ladder's services
+}
+
+// checkStepWaiting: the changes waiting at a ladder step: the decisions into its last environment of the ladder's services.
+func checkStepWaiting(t *testing.T, l *Live, in Input, boom error, stages []Stage) {
+	t.Helper()
 	pm := map[string]any{"ladders": []any{map[string]any{"name": "main", "path": []any{"staging", "prod"}}}}
 	l.Blocks = func(string) ([]Block, error) { return []Block{{Name: "platform-map", Values: pm}}, nil }
 	l.Stages = func() ([]Stage, error) { return stages, nil }
@@ -200,7 +211,11 @@ func TestLiveParts(t *testing.T) {
 	if _, known, _ := stepWaiting(in, Scope{Object: "main/staging>prod"}); known {
 		t.Error("failing decisions are no answer")
 	}
-	// a data box asked on: every operation but a backup, in each environment its Stages deliver to
+}
+
+// checkBoxAsked: a data box asked on: every operation but a backup, in each environment its Stages deliver to.
+func checkBoxAsked(t *testing.T, l *Live, in Input, boom error) {
+	t.Helper()
 	l.Box = func(svc, cfg, env string) (*fleet.BackupsView, error) {
 		switch cfg {
 		case "broken":
@@ -223,7 +238,18 @@ func TestLiveParts(t *testing.T) {
 	if rows, _, _ := boxAsked(false)(in, Scope{Object: "a/db"}); len(rows) != 1 {
 		t.Errorf("with no Stages read, the box's own environment: %v", rows)
 	}
-	// the step and ladder figures with their readers failing, and a ladder step a change holds or Pacto cannot tell
+	offers := l.Offers
+	l.Offers = nil
+	if rows, _, _ := boxAsked(false)(in, Scope{Object: "a/db"}); len(rows) != 1 {
+		t.Errorf("with no Stages reader, the box's own environment: %v", rows)
+	}
+	l.Offers = offers
+}
+
+// checkStepAndLadderReads: the step and ladder figures with their readers failing, and a ladder step a change holds
+// or Pacto cannot tell.
+func checkStepAndLadderReads(t *testing.T, l *Live, in Input, boom error) {
+	t.Helper()
 	l.Steps = func(string) ([]Step, error) { return nil, boom }
 	if _, _, err := stepChecks(func(StepGate) bool { return true })(in, Scope{Object: "a/prod"}); err == nil {
 		t.Error("a failing step read is an error")

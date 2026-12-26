@@ -50,6 +50,20 @@ func TestClusterAndMemberFactsServed(t *testing.T) {
 	if a.Facts[0].Total != 3 || a.Facts[1].Total != 1 || a.Facts[2].Total != 2 {
 		t.Errorf("clusters = %+v", a.Facts)
 	}
+	teamMemberFactsServed(t)
+	down := statsServer(t, Options{Fleet: ownedFleet(t), ClusterJoins: joinsOf(delivery.ClusterJoinList{}, errors.New("401"))})
+	if code, body = fetch(t, down, "/api/facts?keys=clusters.listed"); code == http.StatusOK && strings.Contains(body, `"known":true`) {
+		t.Errorf("a failed clusters read answered: %s", body)
+	}
+}
+
+// teamMemberFactsServed: a team's members are its team read's, a team no contract names has none and an owner key
+// that does not parse is no answer (TestClusterAndMemberFactsServed).
+func teamMemberFactsServed(t *testing.T) {
+	t.Helper()
+	type answer struct {
+		Facts []facts.Fact `json:"facts"`
+	}
 	// a team whose contract names its DRI: one member
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, fleet.NewMemorySource("local", "local", &fleet.Collection{Revisions: []fleet.RawRevision{{Bundle: &contract.Bundle{
 		Contract: &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: "payments", Version: "1.0.0", Owner: contract.Owner{Team: "payments", DRI: "ana@acme.io"}}}}}}}))
@@ -57,19 +71,15 @@ func TestClusterAndMemberFactsServed(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := fleet.NewQuery(snap)
-	srv = statsServer(t, Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }})
+	srv := statsServer(t, Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }})
 	for owner, want := range map[string]int{"team:payments": 1, "team:nobody": 0} {
-		code, body = fetch(t, srv, "/api/facts?keys=team.members&object="+owner)
-		a = answer{}
+		code, body := fetch(t, srv, "/api/facts?keys=team.members&object="+owner)
+		a := answer{}
 		if err := json.Unmarshal([]byte(body), &a); code != http.StatusOK || err != nil || len(a.Facts) != 1 || !a.Facts[0].Known || a.Facts[0].Total != want {
 			t.Errorf("%s: status %d, %v: %s", owner, code, err, body)
 		}
 	}
-	if code, body = fetch(t, srv, "/api/facts?keys=team.members&object=not-an-owner"); code == http.StatusOK && strings.Contains(body, `"known":true`) {
+	if code, body := fetch(t, srv, "/api/facts?keys=team.members&object=not-an-owner"); code == http.StatusOK && strings.Contains(body, `"known":true`) {
 		t.Errorf("a bad owner key answered: %s", body)
-	}
-	down := statsServer(t, Options{Fleet: ownedFleet(t), ClusterJoins: joinsOf(delivery.ClusterJoinList{}, errors.New("401"))})
-	if code, body = fetch(t, down, "/api/facts?keys=clusters.listed"); code == http.StatusOK && strings.Contains(body, `"known":true`) {
-		t.Errorf("a failed clusters read answered: %s", body)
 	}
 }

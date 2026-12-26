@@ -22,10 +22,22 @@ import (
 // service name, an advisory id).
 
 func init() {
-	obj := []string{sObject}
-	add := func(k, unit, many string, f func(*fleet.Query, Scope) ([]string, error)) {
-		defs[k] = Def{Unit: unit, Many: many, Scopes: obj, rows: count(f)}
-	}
+	pageFigsContract()
+	pageFigsTargetService()
+	pageFigsAdvisory()
+	pageFigsOffering()
+}
+
+// pageObj is the one scope a page figure takes: the entity it heads.
+var pageObj = []string{sObject}
+
+// addPage defines one page figure key over the rows f lists.
+func addPage(k, unit, many string, f func(*fleet.Query, Scope) ([]string, error)) {
+	defs[k] = Def{Unit: unit, Many: many, Scopes: pageObj, rows: count(f)}
+}
+
+func pageFigsContract() {
+	obj, add := pageObj, addPage
 	// one contract revision (object: its revision key)
 	for k, p := range contractParts {
 		add("contract."+k, p.unit, p.many, revisionRows(p.rows))
@@ -55,6 +67,10 @@ func init() {
 		}
 		return lines, nil, true, nil
 	}}
+}
+
+func pageFigsTargetService() {
+	obj, add := pageObj, addPage
 	// one running target (object: its target key)
 	for k, p := range targetParts {
 		add("target."+k, p.unit, p.many, targetRows(p.rows))
@@ -76,6 +92,10 @@ func init() {
 	add("history.groupBreaking", "breaking change", "", historyGroupRows(fleet.HistoryBreaking))
 	add("history.groupUnknown", "revision", "", historyGroupRows(fleet.HistoryUnknown, fleet.HistoryPotential))
 	add("history.groupRevisions", "revision", "", historyGroupRows())
+}
+
+func pageFigsAdvisory() {
+	obj, add := pageObj, addPage
 	// one advisory (object: its id): the services it affects, one row each in the answer's order
 	for k, keep := range cveParts {
 		add("cve."+k, "service", "", cveRows(keep))
@@ -107,6 +127,10 @@ func init() {
 	defs["stage.promotions"] = Def{Unit: "change", Scopes: obj, rows: live(stagePromotions(false))}
 	defs["stage.promotionsRefused"] = Def{Unit: "change", Scopes: obj, rows: live(stagePromotions(true))}
 	liveKeys["stage.promotions"], liveKeys["stage.promotionsRefused"] = true, true
+}
+
+func pageFigsOffering() {
+	obj, add := pageObj, addPage
 	// one offering (object: its key): the environments its resources run in (a named environment reporting them available
 	// or degraded), the rows that make that answer partial (no environment named, unknown, partial or hidden targets) and
 	// the places Pacto cannot tie to an environment
@@ -808,6 +832,27 @@ func boxRuns(f func([]fleet.BackupRun) []string) func(Input, Scope) ([]string, b
 	}
 }
 
+// boxEnvs is every environment svc's Stages deliver to, or the one it runs in ("") when none (or unread).
+func boxEnvs(in Input, svc string) []string {
+	if in.Live.Offers == nil {
+		return []string{""}
+	}
+	sts, err := in.Live.Offers(svc)
+	if err != nil {
+		return []string{""}
+	}
+	var where []string
+	for _, st := range sts {
+		if st.Service == svc && st.Environment != "" && !slices.Contains(where, st.Environment) {
+			where = append(where, st.Environment)
+		}
+	}
+	if len(where) == 0 {
+		return []string{""}
+	}
+	return where
+}
+
 // boxAsked is the operations other than a backup asked on the box and not done, in every environment the service's
 // Stages deliver to (the one it runs in when none): one row each, or (envs) each environment one waits in.
 func boxAsked(envs bool) func(Input, Scope) ([]string, bool, error) {
@@ -819,22 +864,8 @@ func boxAsked(envs bool) func(Input, Scope) ([]string, bool, error) {
 		if in.Live == nil || in.Live.Box == nil {
 			return nil, false, nil
 		}
-		where := []string{""}
-		if in.Live.Offers != nil {
-			if sts, err := in.Live.Offers(svc); err == nil {
-				where = nil
-				for _, st := range sts {
-					if st.Service == svc && st.Environment != "" && !slices.Contains(where, st.Environment) {
-						where = append(where, st.Environment)
-					}
-				}
-				if len(where) == 0 {
-					where = []string{""}
-				}
-			}
-		}
 		var rows []string
-		for _, env := range where {
+		for _, env := range boxEnvs(in, svc) {
 			v, err := in.Live.Box(svc, cfg, env)
 			if err != nil {
 				return nil, false, err
