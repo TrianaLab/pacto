@@ -105,3 +105,29 @@ it('no control is named only by its title, and every dialog is modal and labelle
   expect(files.flatMap((f) => titleOnlyControls(readFileSync(f, 'utf8')).map((c) => `${rel(f)}: ${c}`))).toEqual([]);
   expect(files.flatMap((f) => unmodalDialogs(readFileSync(f, 'utf8')).map((c) => `${rel(f)}: ${c}`))).toEqual([]);
 });
+
+// R13-37 (RC96): one label names one control. A <label> that wraps two form controls gives both its words, so two
+// controls share each name (the Expires label also naming the Persistent radio); the e2e crawler (vqa-detect.js no-name)
+// holds the same rule over every rendered route.
+export function sharedLabels(src: string): string[] {
+  const s = strip(src, /<!--[\s\S]*?-->/g);
+  const out: string[] = [];
+  for (const m of s.matchAll(/<label\b[^>]*>((?:(?!<\/?label\b)[\s\S])*)<\/label>/g)) {
+    // branches of an {#if} draw one control at a time: count the most any branch draws
+    const n = Math.max(...m[1].split(/\{:else\b[^}]*\}/).map((b) => (b.match(/<(?:input(?![^>]*type="hidden")|select|textarea)\b/g) ?? []).length));
+    if (n > 1) out.push(m[0].replace(/\s+/g, ' ').slice(0, 120));
+  }
+  return out;
+}
+it('the shared-label lint itself', () => {
+  expect(sharedLabels('<label>Expires <input type="radio"> <input type="date"></label>')).toHaveLength(1);
+  expect(sharedLabels('<label>Expires <input type="date"></label>')).toEqual([]);
+  expect(sharedLabels('<label>X {#if a}<select></select>{:else}<input>{/if}</label>')).toEqual([]);
+});
+it('no label in the app names two controls', () => {
+  const files: string[] = [];
+  const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith('.svelte')) files.push(p); } };
+  walk(`${process.cwd()}/src`);
+  const bad = files.flatMap((f) => sharedLabels(readFileSync(f, 'utf8')).map((c) => `${f.slice(process.cwd().length + 1)}: ${c}`));
+  expect(bad).toEqual([]);
+});

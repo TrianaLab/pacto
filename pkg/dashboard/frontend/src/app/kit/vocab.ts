@@ -48,6 +48,8 @@ export const unread = (what: string) => `Pacto could not read ${what}: unknown, 
 // the agent tools that connect a data source
 export const SOURCE_MCP = 'pacto_block_plan (kind source), then pacto_block_publish';
 export const UNSAVED = 'Unsaved changes';
+// R13-37 (RC96): the builder's add search says one thing as its name and its placeholder, never two alternating lines
+export const ADD_SEARCH = { name: 'Search what you can add', hint: 'Search what you can add, such as a database' } as const;
 // The CI step a repository needs: one instruction for the repository page, Home and every agent prompt.
 export const CI_STEP = 'run pacto ci init in the repository to write the CI step';
 // the same step as page copy (W28, RC22): the command itself stays behind Ask an agent

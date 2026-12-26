@@ -308,7 +308,19 @@ window.__vqa = function () {
   // no-name: a visible button, link or [role=button] with no text and no accessible name (icon-only)
   for (const root of scope) for (const el of root.querySelectorAll('button, a[href], [role=button], [role=tab], [role=menuitem], [role=option], summary')) { if (!el.checkVisibility() || el.closest('[aria-hidden=true], [data-vqa-overlay]')) continue;
     const lb = el.getAttribute('aria-labelledby'); const named = (el.textContent || '').trim() || (el.getAttribute('aria-label') || '').trim() || (el.getAttribute('title') || '').trim() || (lb && lb.split(/\s+/).some((id) => document.getElementById(id)?.textContent.trim())) || [...el.querySelectorAll('img[alt], svg title, svg[aria-label]')].some((x) => (x.getAttribute('alt') || x.getAttribute('aria-label') || x.textContent).trim());
-    if (!named) add('no-name', el, 'icon-only control without an accessible name'); }
+    if (!named || /^[^\p{L}\p{N}]{1,3}$/u.test(String(named).trim())) add('no-name', el, 'icon-only control without an accessible name'); }
+  // R13-37 (RC96): every form control has exactly one accessible name. A field, a combobox, a listbox, a radio or a checkbox
+  // is named by its label, aria-label, aria-labelledby or title (a placeholder is no name); one <label> never wraps two
+  // controls (a "Expires" label that also names the Persistent radio); and a name never runs two strings together
+  // ("ShowingFind a team"). accessible-names.test.ts holds the same rules statically over every component.
+  for (const root of scope) for (const el of root.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]), select, textarea, [role=combobox], [role=listbox], [role=radio], [role=checkbox], [role=switch], [role=slider]')) {
+    if (!el.checkVisibility() || el.closest('[aria-hidden=true], [data-vqa-overlay]') || el.classList.contains('dd-native')) continue;
+    const lb = el.getAttribute('aria-labelledby'); const lbl = el.labels ? [...el.labels].map((l) => l.textContent.trim()).filter(Boolean) : [];
+    const nm = (el.getAttribute('aria-label') || '').trim() || (lb ? lb.split(/\s+/).map((id) => document.getElementById(id)?.textContent.trim() || '').join(' ').trim() : '') || lbl.join(' ') || (el.getAttribute('title') || '').trim();
+    if (!nm) add('no-name', el, `a ${el.getAttribute('role') || el.tagName.toLowerCase()} with no accessible name (a placeholder is no name)`);
+    else if (/[a-z][A-Z][a-z]/.test(nm) && !/(?:GitHub|GitLab|OpenCost|PagerDuty|JavaScript|TypeScript|PostgreSQL|MySQL|MongoDB|OpenTelemetry|CloudNativePG|OpenVEX|CycloneDX|iPhone)/.test(nm)) add('no-name', el, `an accessible name that runs two strings together: "${nm.slice(0, 60)}"`); }
+  for (const root of scope) for (const l of root.querySelectorAll('label')) { if (!l.checkVisibility() || l.closest('[aria-hidden=true], [data-vqa-overlay]')) continue;
+    const n = [...l.querySelectorAll('input:not([type=hidden]), select:not(.dd-native), textarea')].filter((x) => x.checkVisibility()).length; if (n > 1) add('no-name', l, `one label names ${n} controls: "${l.textContent.trim().replace(/\s+/g, ' ').slice(0, 50)}"`); }
   // aria-ref (unified audit round 1, U05 and U46): aria-describedby and aria-labelledby name only ids on the page, and an open
   // menu button (aria-haspopup=menu, aria-expanded=true) controls a role=menu whose actions are menuitems
   for (const root of scope) { for (const el of root.querySelectorAll('[aria-describedby], [aria-labelledby]')) { if (!el.checkVisibility() || el.closest('[aria-hidden=true], [data-vqa-overlay]')) continue;
