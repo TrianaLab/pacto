@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -100,6 +101,28 @@ func TestCatalogListsHaveUniqueIDs(t *testing.T) {
 				labels[e.Label] = e.Key
 			}
 			uniq(kind+" entities", keys)
+		}
+	}
+}
+
+// TestSourcesDownIsFleetLessConnected (R14-02, RC12): Home's "N of M data sources did not answer (names)" is one answer:
+// sources.down names every source of sources.fleet that sources.connected leaves out, so its count and its names agree
+// and down + connected is the whole.
+func TestSourcesDownIsFleetLessConnected(t *testing.T) {
+	h := bootFixture(t, demoFixtures()[0]).Handler
+	var a facts.Answer
+	getJSON(t, h, "/api/facts?"+url.Values{"keys": {"sources.fleet,sources.connected,sources.down"}, "rows": {"-1"}}.Encode(), &a)
+	got := map[string]facts.Fact{}
+	for _, f := range a.Facts {
+		got[f.Key] = f
+	}
+	all, up, down := got["sources.fleet"], got["sources.connected"], got["sources.down"]
+	if !down.Known || down.Total != len(down.Rows) || down.Total+up.Total != all.Total {
+		t.Fatalf("sources.down %d (%d rows) + connected %d != fleet %d", down.Total, len(down.Rows), up.Total, all.Total)
+	}
+	for _, id := range down.Rows {
+		if slices.Contains(up.Rows, id) || !slices.Contains(all.Rows, id) {
+			t.Errorf("%s is down and connected, or down and not in the fleet", id)
 		}
 	}
 }
