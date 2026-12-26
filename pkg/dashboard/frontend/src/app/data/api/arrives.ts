@@ -930,7 +930,8 @@ export const readSettingsAudit = () => readAuditAbout(['pacto-settings']);
 // may plan and publish settings here, and the agent access documents (null when they could not be read). Not cached: a publish shows the next version on the next read.
 export async function readSettingsDecl(): Promise<SetDecl> {
   const [g, l, c, a] = await Promise.all([soft(api.blockGet({ ref: 'settings', detail: 'input_schema' })), soft(api.blockList({ kind: 'settings', pageSize: 10 })), soft(api.capabilities()), soft(api.blockList({ kind: 'agent-access' }))]);
-  return { schema: (g?.inputSchema as SetDecl['schema']) ?? null, history: l?.blocks ?? [], write: c?.settingsWrite === true, agents: a ? a.blocks ?? [] : null };
+  const unread = [...(l ? [] : ['the published settings versions']), ...(c ? [] : ['whether you may change settings'])];
+  return { schema: (g?.inputSchema as SetDecl['schema']) ?? null, history: l?.blocks ?? [], write: c?.settingsWrite === true, agents: a ? a.blocks ?? [] : null, ...(unread.length ? { unread } : {}) };
 }
 
 // breakGlassOff (R9-05, RC02): why Emergency access is off for everyone, read from the newest settings version ('' while it

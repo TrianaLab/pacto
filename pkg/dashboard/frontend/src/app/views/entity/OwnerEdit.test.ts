@@ -139,3 +139,14 @@ it('R12-15: a new domain is one planned change with the owner, and asks for the 
   expect(plan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'service', name: 'pay', edit: { domain: 'billing', owner: 'billing' } }));
   vi.restoreAllMocks();
 });
+
+// R14-18 (RC64): the dialog is named for every field it edits, and names no step after publishing before anything changed
+it('names every field it edits, and no next step before an edit', async () => {
+  const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+  apps.push(frame(f));
+  apps.push(mount(OwnerEdit, { target: g, props: { name: 'pay', team: 'payments', summary: 'pays', domain: 'payments', contacts: [] } }));
+  flushSync();
+  g.querySelector<HTMLButtonElement>('[data-owedit]')!.click(); await settle();
+  expect(document.querySelector('[role=dialog] [data-ow-title]')!.textContent).toMatch(/^Change owner, summary, domain and contact routes /);
+  expect(document.querySelector('[role=dialog]')!.textContent).not.toContain('Follow it in Delivery');
+});

@@ -34,14 +34,14 @@ export const ON_BOX = ['restore', 'backup'];
 // day-2 operation (the Stage dialog's row, the palette, a hold's release button, a ?op= link) reads it, so an operation that
 // does not apply now is offered nowhere: none without a Stage; Freeze only while it is not frozen and Unfreeze only while
 // it is (neither while that is unknown); Roll back only with an undo; Promote only with a candidate and never while the
-// Stage is paused (nothing applies until Pacto reads it again). Restore and Back up now live on a data box's page.
+// Stage is paused (nothing applies until Pacto reads it again) or frozen (R14-05: a frozen Stage offered Promote). Restore and Back up now live on a data box's page.
 // env: the environment of the Stage read, where an address that opens one of its operations lands (#/stages/<svc>/<env>?op=)
 export type StageState = { stage: boolean; frozen: boolean | null; paused?: boolean; undo?: boolean; promote?: boolean; env?: string };
 export type StageOp = (typeof DAY2)[number];
 export function stageOps(s: StageState | null | undefined, o: { bgMore?: boolean } = {}): StageOp[] {
   if (!s?.stage) return [];
   return DAY2.filter(([id]) => !ON_BOX.includes(id) && !(o.bgMore && id === 'break-glass')
-    && (id !== 'pause' || s.frozen === false) && (id !== 'resume' || s.frozen === true) && (id !== 'rollback' || !!s.undo) && (id !== 'promote' || (!!s.promote && !s.paused)));
+    && (id !== 'pause' || s.frozen === false) && (id !== 'resume' || s.frozen === true) && (id !== 'rollback' || !!s.undo) && (id !== 'promote' || (!!s.promote && !s.paused && s.frozen !== true)));
 }
 // a Stage as stageOps reads it: its freeze and pause from the server's step (GET /api/delivery/steps frozen, paused), the
 // undo and promote offers from its row; with no step read, its freeze is unknown, so neither Freeze nor Unfreeze is offered

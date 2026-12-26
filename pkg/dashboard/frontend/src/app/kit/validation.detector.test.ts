@@ -31,8 +31,8 @@ it('R5-12: a form that keeps live values builds its links from them, never from 
     expect(wq, `${f.rel}: wq reads live`).toMatch(/live/);
   }
   const ex = files.find((x) => x.rel === 'views/arrives/ExceptionForm.svelte')!.src;
-  // R9-36 (RC34): Expires is typed as the dashboard writes a day, never a native field in the browser's format
-  expect(ex, 'Expires reads YYYY-MM-DD').toMatch(/<input type="text" inputmode="numeric" placeholder="YYYY-MM-DD"[^>]*data-excuntil/);
+  // R14-18 (RC64, supersedes R9-36): Expires is a native date field bounded to the 30 days an exception may last
+  expect(ex, 'Expires is a native date field').toMatch(/<input type="date" min=\{day\(1\)\} max=\{day\(30\)\}[^>]*data-excuntil/);
   const ac = files.find((x) => x.rel === 'views/ops/ViewAddCluster.svelte')!.src;
   expect(ac, 'the install command is drawn only while the name holds').toMatch(/\{#if v\.ok\}<p class="more">Run this from your own terminal/);
 });
