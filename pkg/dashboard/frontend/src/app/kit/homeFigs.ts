@@ -23,10 +23,11 @@ export function figServices(_map?: unknown): Fig {
   if ([all, d, i, x].some((f) => f.state === 'loading')) return { value: '…', label: 'services: reading' };
   if (all.state !== 'known') return { value: 'Unknown', label: 'services: Pacto read no fleet' };
   // a part Pacto cannot tell is said unknown, never 0
-  if (d.state !== 'known' || i.state !== 'known' || x.state !== 'known') return { value: fmt(all.total), label: 'services and outside systems: Pacto cannot tell how many are declared, inferred or external' };
-  // W08 W12 RC12: the unit says what the number counts: services and the outside systems they call, so it never reads as the
-  // service count a list beside it holds (11,095 against 11,059 services)
-  return { value: fmt(all.total), label: `${x.total ? 'services and outside systems' : 'services'}: ${fmt(d.total)} declared, ${fmt(i.total)} inferred, ${fmt(x.total)} external` };
+  if (d.state !== 'known' || i.state !== 'known') return { value: fmt(all.total), label: 'services: Pacto cannot tell how many are declared or inferred' };
+  // RC12: services is the services in scope, declared and inferred, the number a team's or a domain's list holds; the outside
+  // systems they call are their own figure beside it, never counted in
+  const ext = x.state === 'known' ? (x.total ? `; they call ${fmt(x.total)} outside ${x.total === 1 ? 'system' : 'systems'}` : '') : '; the outside systems they call are unknown';
+  return { value: fmt(all.total), label: `services: ${fmt(d.total)} declared, ${fmt(i.total)} inferred${ext}` };
 }
 
 // figMatch, figComplete: the served match and complete (pkg/facts, a percent of the fleet map's tallies over the Showing's

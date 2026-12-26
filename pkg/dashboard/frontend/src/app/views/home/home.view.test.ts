@@ -103,14 +103,15 @@ describe('Home', () => {
   });
   it('fills the tiles, the answer and the rail from the server', async () => {
     const svc = (total: number) => ({ total, known: true, rows: [], unit: 'service' });
-    serveFacts({ services: svc(15), 'services.declared': svc(10), 'services.inferred': svc(2), 'services.external': svc(3), match: { total: 0, known: true, rows: [], unit: 'percent', value: 87 }, complete: { total: 0, known: true, rows: [], unit: 'percent', value: 40 } });
+    // services is the declared and inferred services in scope (RC12), the outside systems their own figure
+    serveFacts({ services: svc(12), 'services.declared': svc(10), 'services.inferred': svc(2), 'services.external': svc(3), match: { total: 0, known: true, rows: [], unit: 'percent', value: 87 }, complete: { total: 0, known: true, rows: [], unit: 'percent', value: 40 } });
     const items = [{ severity: 'error', category: 'non-compliant', summary: 'runtime check fails', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer('s1', { match: { percent: 87, coverage: 60, completeness: 'complete', services: { matched: 8, expectedOnly: 1, observedOnly: 0, insufficient: 1 } } as never, totals: { services: 12, inferred: 2, externals: 3, groups: 2, folded: 0, ribbons: 0, targets: 0 }, knowledge: { contractCompleteness: { judged: 10, fullyDescribed: 4, unknown: 0, mostMissing: [{ section: 'configuration', count: 3 }, { section: 'readiness', count: 2 }] } } as never }), attention({ items, severities: { errors: 1, warnings: 2, infos: 0, unknown: 0 }, categories: [{ category: 'non-compliant', count: 3 }] }));
     await settle();
     // the key figures card (direction A): each figure with its words beside it, services first, then match and completeness
     const fig = (r: Element) => [r.querySelector('.kf-n')?.textContent, r.querySelector('.kf-l')?.textContent];
     expect([...document.querySelectorAll('#tiles > .kf-r')].map(fig)).toEqual([
-      ['15', 'services and outside systems: 10 declared, 2 inferred, 3 external'],
+      ['12', 'services: 10 declared, 2 inferred; they call 3 outside systems'],
       ['87%', 'of what Pacto can observe matches its contract'],
       ['40%', 'of judged services fully described'],
     ]);
