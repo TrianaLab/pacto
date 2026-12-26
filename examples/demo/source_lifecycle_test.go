@@ -83,8 +83,9 @@ func TestDemoServiceNobodyUsesRetires(t *testing.T) {
 
 // TestDemoOfferingRetire: retiring an offering in use plans its next
 // version, deprecated and sunset, from its current revision: its users keep
-// running, so what uses it never refuses the retire; a publish answers
-// that a person publishes it from the offering's folder.
+// running, so what uses it never refuses the retire; an agent's publish
+// of it (no person signs at the kernel) is held for a person by the one
+// write gate (block.Decide, R12-13), and nothing is written.
 func TestDemoOfferingRetire(t *testing.T) {
 	partners, err := NewEmbedSource(os.DirFS("partners"))
 	if err != nil {
@@ -100,7 +101,8 @@ func TestDemoOfferingRetire(t *testing.T) {
 	if err != nil || !strings.Contains(string(p.Declarations), "sunset:") || p.IntentDigest == "" {
 		t.Fatalf("retire: %s %v", p.Declarations, err)
 	}
-	if _, _, err := w.Publish(nil, nil, p, ""); err == nil || !strings.Contains(err.Error(), "pacto publish") {
+	var held *block.HeldForPerson
+	if _, _, err := w.Publish(nil, nil, p, ""); !errors.As(err, &held) || !slices.Contains(held.Plan.NeedsPerson, refusal.DestructiveNeedsPerson) {
 		t.Fatalf("publish: %v", err)
 	}
 }

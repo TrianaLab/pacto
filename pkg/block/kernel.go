@@ -1152,8 +1152,13 @@ func (k *Kernel) availability(ctx context.Context, name string) ([]string, error
 }
 
 // platformMap is the platform map the kernel reads, an error when it
-// reads none: what each environment offers is then unknown.
+// reads none: what each environment offers is then unknown. The map the
+// plan's facts hold is the one source (the network and availability
+// checks read it); the reader only reads one when the facts hold none.
 func (k *Kernel) platformMap(ctx context.Context) (Availability, error) {
+	if m := k.facts(ctx).Map; m != nil {
+		return m.Availability(), nil
+	}
 	if k.o.Availability == nil {
 		return nil, errors.New("no reader of the platform map is configured")
 	}

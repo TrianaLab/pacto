@@ -113,3 +113,20 @@ func TestPlatformMapAvailability(t *testing.T) {
 		t.Fatal(envs, err)
 	}
 }
+
+// TestAvailabilityReadsTheFactsMap: what each environment offers has one
+// source per plan. A kernel whose facts hold the platform map judges
+// availability from that map, never "no reader is configured" beside it;
+// a reader answers only when the facts hold no map.
+func TestAvailabilityReadsTheFactsMap(t *testing.T) {
+	listed := PlatformMap{Environments: []MapEnvironment{{Name: "dev", Offerings: []string{"postgresql"}}}, Ladders: []MapLadder{{Name: "web", Path: []string{"dev"}}}}
+	k := NewKernel(Options{Facts: func(context.Context) Facts { return Facts{Map: &listed} },
+		Availability: func(context.Context) (Availability, error) { return nil, errors.New("a second read") }})
+	if envs, err := k.availability(t.Context(), "postgresql"); err != nil || !slices.Equal(envs, []string{"dev"}) {
+		t.Fatal(envs, err)
+	}
+	k = NewKernel(Options{Facts: func(context.Context) Facts { return Facts{Map: &listed} }})
+	if envs, err := k.availability(t.Context(), "postgresql"); err != nil || !slices.Equal(envs, []string{"dev"}) {
+		t.Fatal(envs, err)
+	}
+}
