@@ -352,7 +352,10 @@
     ],
     "changes": [
       "UC-CHECK-CHANGE",
-      "UC-EXTERNAL"
+      "UC-CONTRACT",
+      "UC-EXPLAIN-CAUSE",
+      "UC-EXTERNAL",
+      "UC-VERSION-HISTORY"
     ],
     "delivery": [
       "UC-AGENT",

@@ -832,6 +832,13 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 		}
 		return err
 	}
+	return printBlockPlanText(w, p, seen, n, err)
+}
+
+// printBlockPlanText prints p as text: nothing before the refusal of a plan
+// refused before it drafted anything, what a refused plan drafted and its
+// refusal, else the plan, its render and the publish step.
+func printBlockPlanText(w io.Writer, p block.Plan, seen *app.BlockSeen, n refusal.Next, err error) error {
 	if err != nil && len(p.Declarations) == 0 && p.IntentDigest == "" && len(p.NeedsPerson) == 0 && seen.AcceptPlan == nil {
 		return err // a plan refused before it drafted anything prints nothing before its refusal: no half header (unified audit R12-34)
 	}

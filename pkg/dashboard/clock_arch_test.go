@@ -33,27 +33,34 @@ func TestServerMethodsReadTheOneClock(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, d := range af.Decls {
-			fn, ok := d.(*ast.FuncDecl)
-			if !ok || fn.Body == nil || fn.Name.Name == "now" || fn.Name.Name == "nowOf" {
-				continue
-			}
-			ast.Inspect(fn.Body, func(n ast.Node) bool {
-				if c, ok := n.(*ast.CallExpr); ok {
-					if sel, ok := c.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Now" {
-						// a network deadline (SetWriteDeadline) is wall time by nature, never a stamp a reader sees
-						if x, ok := sel.X.(*ast.Ident); ok && x.Name == "time" && !strings.Contains(lineOf(src, fset.Position(c.Pos()).Offset), "Deadline(") {
-							bad = append(bad, fset.Position(c.Pos()).String()+" in "+fn.Name.Name)
-						}
-					}
-				}
-				return true
-			})
-		}
+		bad = append(bad, wallClockReads(fset, af, src)...)
 	}
 	if len(bad) > 0 {
 		t.Errorf("Server methods read the wall clock instead of s.now():\n%s", strings.Join(bad, "\n"))
 	}
+}
+
+// wallClockReads lists every time.Now() call in af outside now and nowOf, a network deadline aside, as position in function.
+func wallClockReads(fset *token.FileSet, af *ast.File, src []byte) []string {
+	var bad []string
+	for _, d := range af.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Body == nil || fn.Name.Name == "now" || fn.Name.Name == "nowOf" {
+			continue
+		}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			if c, ok := n.(*ast.CallExpr); ok {
+				if sel, ok := c.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Now" {
+					// a network deadline (SetWriteDeadline) is wall time by nature, never a stamp a reader sees
+					if x, ok := sel.X.(*ast.Ident); ok && x.Name == "time" && !strings.Contains(lineOf(src, fset.Position(c.Pos()).Offset), "Deadline(") {
+						bad = append(bad, fset.Position(c.Pos()).String()+" in "+fn.Name.Name)
+					}
+				}
+			}
+			return true
+		})
+	}
+	return bad
 }
 
 // lineOf is the source line holding offset off.
