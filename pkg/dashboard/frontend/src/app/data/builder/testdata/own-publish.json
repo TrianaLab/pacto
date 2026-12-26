@@ -1,0 +1,2930 @@
+{
+ "http": {
+  "/api/fleet/entities/revision?key=payments-webhooks%40sha256%3A78d459c279160870ad834f79cf078d1bbdf5b91de834522b4f1effa53b2d04ca": {
+   "meta": {
+    "schemaVersion": "pacto.dev/fleet-product/v1",
+    "snapshotId": "sha256:8e4afd5e634b7105acf76240e4b9c9d9fc0898e03b3d6e2df57db10159d09ad6",
+    "asOf": "2026-12-26T21:34:33Z",
+    "completeness": "partial",
+    "sources": [
+     {
+      "id": "acme-billing-codeowners",
+      "kind": "repository",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true
+     },
+     {
+      "id": "backstage-catalog",
+      "kind": "backstage-catalog",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true
+     },
+     {
+      "id": "catalog-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "backstage-catalog",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     },
+     {
+      "id": "catalog-registry",
+      "kind": "oci",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 61,
+      "targetCount": 0
+     },
+     {
+      "id": "cluster-detection",
+      "kind": "detection",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 6,
+      "targetCount": 0,
+      "inferredCount": 6,
+      "advisory": true
+     },
+     {
+      "id": "detected-jaeger",
+      "kind": "traces",
+      "status": "partial",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "detected-service-graph",
+      "kind": "traces",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "edge-cluster",
+      "kind": "observation",
+      "status": "unavailable",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "error": {
+       "code": "SOURCE_UNAVAILABLE",
+       "message": "edge cluster unreachable"
+      },
+      "revisionCount": 0,
+      "targetCount": 0
+     },
+     {
+      "id": "egress-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "observation",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     },
+     {
+      "id": "evidence-server",
+      "kind": "evidence-http",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 1,
+      "targetCount": 1,
+      "inferredCount": 1,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-prod-eu",
+      "kind": "kubernetes",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 3,
+      "cluster": {
+       "id": "3d7a1f52-8c4e-4b09-a6d2-5e1f0c9b7a48",
+       "name": "eu-central",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-prod-us",
+      "kind": "kubernetes",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 1,
+      "cluster": {
+       "id": "8b2e6c19-4f7a-4d3e-9c51-0a6d2f8e4b73",
+       "name": "us-east",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-production",
+      "kind": "kubernetes",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 155,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-production-linked",
+      "kind": "kubernetes-linked",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 2,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-production-mesh",
+      "kind": "mesh",
+      "status": "partial",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "namespaces": [
+       "billing-core",
+       "billing-data",
+       "billing-edge",
+       "billing-jobs",
+       "billing-ops",
+       "catalog-core",
+       "catalog-data",
+       "catalog-edge",
+       "catalog-jobs",
+       "catalog-ops",
+       "checkout-core",
+       "checkout-data",
+       "checkout-edge",
+       "checkout-jobs",
+       "checkout-ops",
+       "identity-core",
+       "identity-data",
+       "identity-edge",
+       "identity-jobs",
+       "identity-ops",
+       "media-core",
+       "media-data",
+       "media-edge",
+       "media-jobs",
+       "media-ops",
+       "monitoring",
+       "observability",
+       "orders-core",
+       "orders-data",
+       "orders-edge",
+       "orders-jobs",
+       "orders-ops",
+       "search-core",
+       "search-data",
+       "search-edge",
+       "search-jobs",
+       "search-ops",
+       "shop"
+      ],
+      "namespacesTotal": 38,
+      "advisory": true,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-production-workloads",
+      "kind": "kubernetes-workloads",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "inferredCount": 7,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "local",
+      "kind": "local",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 159,
+      "targetCount": 0
+     },
+     {
+      "id": "mesh-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "mesh",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     },
+     {
+      "id": "opencost:eu-prod",
+      "kind": "opencost",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true
+     },
+     {
+      "id": "opencost:us-staging",
+      "kind": "opencost",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true
+     },
+     {
+      "id": "otel-prod-eu",
+      "kind": "traces",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "3d7a1f52-8c4e-4b09-a6d2-5e1f0c9b7a48",
+       "name": "eu-central",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "otel-prod-us",
+      "kind": "traces",
+      "status": "unavailable",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "error": {
+       "code": "SOURCE_UNAVAILABLE",
+       "message": "the trace collector in us-east is unreachable"
+      },
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "8b2e6c19-4f7a-4d3e-9c51-0a6d2f8e4b73",
+       "name": "us-east",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "otel-traces",
+      "kind": "observation",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 2,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "otlp-receiver",
+      "kind": "otlp-receiver",
+      "status": "partial",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true,
+      "cautionOnly": true,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "pacto-installation:labs",
+      "kind": "pacto-installation",
+      "status": "unavailable",
+      "lastSuccessfulSync": "2026-12-26T21:20:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "error": {
+       "code": "INSTALLATION_UNREAD",
+       "message": "installation labs did not answer: dial tcp: i/o timeout"
+      },
+      "revisionCount": 0,
+      "targetCount": 0
+     },
+     {
+      "id": "pacto-installation:retail",
+      "kind": "pacto-installation",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0
+     },
+     {
+      "id": "partner-registry",
+      "kind": "oci",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 4,
+      "targetCount": 0
+     },
+     {
+      "id": "registry-mirror",
+      "kind": "oci",
+      "status": "partial",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 4,
+      "targetCount": 0
+     },
+     {
+      "id": "story-registry",
+      "kind": "oci",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 14,
+      "targetCount": 0
+     },
+     {
+      "id": "targets-5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58",
+      "kind": "target-snapshot",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:31:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 2,
+      "ref": "demo.pacto.local/pacto-targets@sha256:fd691bb1603c008da7ba0163a416d393635daa9846e668608d3e5bbad5ac20f7",
+      "signer": "member:vc-pr-482",
+      "cluster": {
+       "id": "5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58",
+       "name": "vc-pr-482",
+       "nameSource": "approval",
+       "producedBy": {
+        "name": "pr-482",
+        "offering": "environment-vcluster",
+        "revision": "sha256:fd691bb1603c008da7ba0163a416d393635daa9846e668608d3e5bbad5ac20f7"
+       }
+      }
+     },
+     {
+      "id": "targets-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "target-snapshot",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 12,
+      "ref": "demo.pacto.local/pacto-targets@sha256:4be1a9c07d3f5e2b8a61c9d4f0e7b3a25c8d1f6e9b0a4c7d2e5f8a1b3c6d9e0f",
+      "signer": "member:eu-prod",
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     },
+     {
+      "id": "targets-c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+      "kind": "target-snapshot",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:25:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 10,
+      "ref": "demo.pacto.local/pacto-targets@sha256:7d2c5e8f1a4b9c0d3e6f2a5b8c1d4e7f0a3b6c9d2e5f8a1b4c7d0e3f6a9b2c5d",
+      "signer": "member:us-west",
+      "cluster": {
+       "id": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+       "name": "us-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "teams-registry",
+      "kind": "oci",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 176,
+      "targetCount": 0
+     },
+     {
+      "id": "traces-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "traces",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     },
+     {
+      "id": "workloads-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "kubernetes-workloads",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     }
+    ],
+    "sourceCounts": {
+     "total": 32,
+     "available": 28,
+     "partial": 1,
+     "stale": 0,
+     "unavailable": 3,
+     "availableByKind": [
+      {
+       "kind": "oci",
+       "count": 4
+      },
+      {
+       "kind": "kubernetes",
+       "count": 3
+      },
+      {
+       "kind": "target-snapshot",
+       "count": 3
+      },
+      {
+       "kind": "traces",
+       "count": 3
+      },
+      {
+       "kind": "backstage-catalog",
+       "count": 2
+      },
+      {
+       "kind": "kubernetes-workloads",
+       "count": 2
+      },
+      {
+       "kind": "observation",
+       "count": 2
+      },
+      {
+       "kind": "opencost",
+       "count": 2
+      },
+      {
+       "kind": "detection",
+       "count": 1
+      },
+      {
+       "kind": "evidence-http",
+       "count": 1
+      },
+      {
+       "kind": "kubernetes-linked",
+       "count": 1
+      },
+      {
+       "kind": "local",
+       "count": 1
+      },
+      {
+       "kind": "mesh",
+       "count": 1
+      },
+      {
+       "kind": "pacto-installation",
+       "count": 1
+      },
+      {
+       "kind": "repository",
+       "count": 1
+      }
+     ]
+    },
+    "limitations": [
+     {
+      "code": "CLUSTERS_UNREAD",
+      "source": "cluster-joins-unread",
+      "message": "1 cluster publishes to demo.pacto.local/pacto-targets and is not a member of this hub, so consumers there are unknown: approve or remove it (pacto cluster list)"
+     },
+     {
+      "code": "EXTERNAL_CATALOG_MISMATCH",
+      "source": "local",
+      "message": "the inferred record of revision newsletter-service@sha256:6c697b39da11bdf054cccae37d9ac613709490d1aa361cc57b6ef61cc0374ef2 classified external uses with catalog sha256:62a3fd52949e99b18eb330766ec3269d47ba7a821f59b77ab69dea81ad76a063; this snapshot classifies with sha256:385565ae13db14c9acb82c882c5bdb85d6c48b79f621749c657a9284bf828b36, sha256:3d6b5d543df126f84b96d130aa2e4256c8d1d4d7e661c45caae55c2c5bae6b7b"
+     },
+     {
+      "code": "SOURCE_PARTIAL",
+      "source": "registry-mirror",
+      "message": "source registry-mirror returned a partial result"
+     },
+     {
+      "code": "SOURCE_PARTIAL",
+      "source": "registry-mirror",
+      "message": "tag listing truncated by the mirror"
+     }
+    ],
+    "externalCatalogs": [
+     {
+      "origin": "default",
+      "repository": "ghcr.io/trianalab/pacto/external-catalog",
+      "digest": "sha256:385565ae13db14c9acb82c882c5bdb85d6c48b79f621749c657a9284bf828b36",
+      "copy": "embedded",
+      "signature": "unknown",
+      "reason": "the embedded copy has not been checked against the registry"
+     },
+     {
+      "origin": "organization",
+      "repository": "demo (embedded)",
+      "digest": "sha256:3d6b5d543df126f84b96d130aa2e4256c8d1d4d7e661c45caae55c2c5bae6b7b",
+      "copy": "embedded",
+      "signature": "unknown",
+      "reason": "the demo catalog is embedded in the demo; it is not signed"
+     }
+    ],
+    "clusters": [
+     {
+      "id": "3d7a1f52-8c4e-4b09-a6d2-5e1f0c9b7a48",
+      "name": "eu-central",
+      "nameSource": "context",
+      "status": "available",
+      "targets": 3,
+      "asOf": "2026-12-26T21:34:33Z"
+     },
+     {
+      "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+      "name": "hub-eu-west",
+      "nameSource": "context",
+      "status": "partial",
+      "targets": 158,
+      "asOf": "2026-12-26T21:34:33Z"
+     },
+     {
+      "id": "5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58",
+      "name": "vc-pr-482",
+      "nameSource": "approval",
+      "status": "available",
+      "targets": 2,
+      "asOf": "2026-12-26T21:31:33Z",
+      "producedBy": {
+       "name": "pr-482",
+       "offering": "environment-vcluster",
+       "revision": "sha256:fd691bb1603c008da7ba0163a416d393635daa9846e668608d3e5bbad5ac20f7"
+      }
+     },
+     {
+      "id": "8b2e6c19-4f7a-4d3e-9c51-0a6d2f8e4b73",
+      "name": "us-east",
+      "nameSource": "context",
+      "status": "unavailable",
+      "targets": 1,
+      "asOf": "2026-12-26T21:34:33Z"
+     },
+     {
+      "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "name": "eu-prod",
+      "nameSource": "node-label",
+      "status": "available",
+      "targets": 12,
+      "link": {
+       "channel": "live",
+       "since": "2026-12-26T18:34:33Z",
+       "issuers": [
+        {
+         "issuer": "https://login.northwind.example/realms/production-engineering/protocol/openid-connect",
+         "model": "shared-issuer"
+        }
+       ]
+      },
+      "asOf": "2026-12-26T21:32:33Z"
+     },
+     {
+      "id": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+      "name": "us-west",
+      "nameSource": "context",
+      "status": "available",
+      "targets": 10,
+      "link": {
+       "channel": "down",
+       "since": "2026-12-26T21:25:33Z",
+       "issuers": [
+        {
+         "issuer": "https://login.northwind.example/realms/production-engineering/protocol/openid-connect",
+         "model": "group-mapping",
+         "mappedBy": "oidc:alice@example.com",
+         "mappedAt": "2026-12-24T21:34:33Z",
+         "mapping": "platform-engineers=pacto-readers"
+        }
+       ]
+      },
+      "asOf": "2026-12-26T21:25:33Z"
+     }
+    ]
+   },
+   "actions": [
+    "open-graph",
+    "compare",
+    "impact"
+   ],
+   "entityStatus": {
+    "parts": [
+     {
+      "name": "contract",
+      "state": "ok",
+      "reason": "the contract is valid",
+      "drill": {
+       "kind": "revision",
+       "key": "payments-webhooks@sha256:78d459c279160870ad834f79cf078d1bbdf5b91de834522b4f1effa53b2d04ca",
+       "label": "payments-webhooks 1.8.1",
+       "secondary": "sha256:78d459c279160870ad834f79cf078d1bbdf5b91de834522b4f1effa53b2d04ca",
+       "businessDomain": "payments",
+       "parentService": "payments-webhooks",
+       "version": "1.8.1"
+      }
+     },
+     {
+      "name": "runtime",
+      "state": "unknown",
+      "reason": "published, not running yet: no operational target reports this service"
+     },
+     {
+      "name": "dependencies",
+      "state": "warn",
+      "reason": "payments-webhooks accepts payments-worker ^2.0.0, but the fleet holds payments-worker 1.3.0, 1.4.0, 1.5.0",
+      "code": "DEPENDENCY_RANGE_UNSATISFIED",
+      "drill": {
+       "kind": "revision",
+       "key": "payments-webhooks@sha256:78d459c279160870ad834f79cf078d1bbdf5b91de834522b4f1effa53b2d04ca",
+       "label": "payments-webhooks 1.8.1",
+       "secondary": "sha256:78d459c279160870ad834f79cf078d1bbdf5b91de834522b4f1effa53b2d04ca",
+       "businessDomain": "payments",
+       "parentService": "payments-webhooks",
+       "version": "1.8.1"
+      }
+     },
+     {
+      "name": "health",
+      "state": "unknown",
+      "reason": "published, not running yet: no operational target reports this service"
+     },
+     {
+      "name": "readiness",
+      "state": "ok",
+      "reason": "readiness scores 100, at or above its minimum of 80",
+      "drill": {
+       "kind": "revision",
+       "key": "payments-webhooks@sha256:78d459c279160870ad834f79cf078d1bbdf5b91de834522b4f1effa53b2d04ca",
+       "label": "payments-webhooks 1.8.1",
+       "secondary": "sha256:78d459c279160870ad834f79cf078d1bbdf5b91de834522b4f1effa53b2d04ca",
+       "businessDomain": "payments",
+       "parentService": "payments-webhooks",
+       "version": "1.8.1"
+      }
+     }
+    ],
+    "worst": 2,
+    "reason": "payments-webhooks accepts payments-worker ^2.0.0, but the fleet holds payments-worker 1.3.0, 1.4.0, 1.5.0"
+   },
+   "entity": {
+    "kind": "revision",
+    "key": "payments-webhooks@sha256:78d459c279160870ad834f79cf078d1bbdf5b91de834522b4f1effa53b2d04ca",
+    "label": "payments-webhooks 1.8.1",
+    "secondary": "sha256:78d459c279160870ad834f79cf078d1bbdf5b91de834522b4f1effa53b2d04ca",
+    "businessDomain": "payments",
+    "parentService": "payments-webhooks",
+    "version": "1.8.1",
+    "href": "/fleet/revisions/payments-webhooks@sha256:78d459c279160870ad834f79cf078d1bbdf5b91de834522b4f1effa53b2d04ca"
+   },
+   "revision": {
+    "version": "1.8.1",
+    "pactoVersion": "2.6",
+    "discoveryFindings": {
+     "items": [],
+     "total": 0
+    },
+    "identity": {
+     "digest": "sha256:78d459c279160870ad834f79cf078d1bbdf5b91de834522b4f1effa53b2d04ca",
+     "requestedRef": "oci://teams.demo.pacto.local/payments-webhooks:1.8.1",
+     "resolvedRef": "oci://teams.demo.pacto.local/payments-webhooks@sha256:78d459c279160870ad834f79cf078d1bbdf5b91de834522b4f1effa53b2d04ca",
+     "retrievable": true,
+     "identityClass": "exact"
+    },
+    "provenance": {
+     "source": "local",
+     "sources": {
+      "total": 1,
+      "count": 1,
+      "truncated": false,
+      "items": [
+       "local"
+      ]
+     },
+     "bundle": {
+      "signature": {
+       "status": "unverified",
+       "bundles": 0
+      },
+      "referrers": {
+       "total": 0,
+       "count": 0,
+       "truncated": false,
+       "items": []
+      },
+      "source": "local",
+      "checkedAt": "2026-12-26T21:34:33Z",
+      "signers": [
+       {
+        "subject": "alice@example.com",
+        "issuer": "https://login.demo.pacto.local",
+        "class": "human"
+       }
+      ]
+     }
+    },
+    "valid": true,
+    "readiness": {
+     "score": 100,
+     "totalWeight": 100,
+     "earnedWeight": 100,
+     "minScore": 80,
+     "partialCredit": 0.5,
+     "expires": "2027-12-26",
+     "expired": false,
+     "daysRemaining": 365,
+     "doneCount": 2,
+     "partialCount": 0,
+     "notDoneCount": 0,
+     "deferredCount": 0,
+     "passing": true,
+     "checks": {
+      "total": 2,
+      "count": 2,
+      "truncated": false,
+      "items": [
+       {
+        "id": "dashboard",
+        "type": "url",
+        "category": "observability",
+        "status": "done",
+        "evidence": "https://grafana.acme.com/d/payments-webhooks",
+        "weight": 50,
+        "earnedWeight": 50
+       },
+       {
+        "id": "runbook",
+        "type": "document",
+        "category": "incident-response",
+        "status": "done",
+        "evidence": "https://runbooks.example/payments-webhooks",
+        "weight": 50,
+        "earnedWeight": 50
+       }
+      ]
+     }
+    },
+    "validation": {
+     "total": 0,
+     "count": 0,
+     "truncated": false,
+     "items": []
+    },
+    "stages": [
+     {
+      "name": "structural",
+      "status": "pass"
+     },
+     {
+      "name": "cross-field",
+      "status": "pass"
+     },
+     {
+      "name": "policy",
+      "status": "pass"
+     },
+     {
+      "name": "configuration-refs",
+      "status": "skip",
+      "reason": "no configuration references"
+     },
+     {
+      "name": "environments",
+      "status": "pass"
+     }
+    ],
+    "environments": {
+     "total": 1,
+     "count": 1,
+     "truncated": false,
+     "items": [
+      {
+       "name": "pr-own",
+       "file": "",
+       "status": "pass",
+       "findings": {
+        "total": 0,
+        "count": 0,
+        "truncated": false,
+        "items": []
+       },
+       "lifetime": "temporary",
+       "expires": "2099-01-01T00:00:00Z",
+       "owner": {
+        "team": "payments"
+       }
+      }
+     ],
+     "failed": 0,
+     "unverified": 0,
+     "skipped": 0
+    },
+    "interfaces": {
+     "total": 1,
+     "count": 1,
+     "truncated": false,
+     "items": [
+      {
+       "name": "api",
+       "type": "openapi",
+       "ref": "interfaces/openapi.yaml",
+       "visibility": "internal",
+       "port": 8080,
+       "operationsKnown": true,
+       "operations": {
+        "total": 1,
+        "count": 1,
+        "truncated": false,
+        "items": [
+         {
+          "name": "get_status",
+          "interface": "api",
+          "method": "GET",
+          "path": "/status",
+          "mutating": false
+         }
+        ]
+       }
+      }
+     ],
+     "deprecated": 0,
+     "pastSunset": 0
+    },
+    "capabilities": {
+     "total": 2,
+     "count": 2,
+     "truncated": false,
+     "items": [
+      {
+       "type": "health"
+      },
+      {
+       "type": "metrics"
+      }
+     ]
+    },
+    "workload": "service",
+    "unresolvedDependencies": {
+     "total": 0,
+     "count": 0,
+     "truncated": false
+    },
+    "tools": {
+     "total": 1,
+     "count": 1,
+     "truncated": false,
+     "items": [
+      {
+       "name": "get_status",
+       "interface": "api",
+       "method": "GET",
+       "path": "/status",
+       "mutating": false
+      }
+     ]
+    },
+    "skills": {
+     "total": 0,
+     "count": 0,
+     "truncated": false,
+     "items": []
+    },
+    "docs": {
+     "total": 0,
+     "count": 0,
+     "truncated": false,
+     "items": []
+    },
+    "metadata": {
+     "total": 0,
+     "count": 0,
+     "scanned": 0,
+     "truncated": false,
+     "items": []
+    },
+    "extensions": {
+     "total": 0,
+     "count": 0,
+     "scanned": 0,
+     "truncated": false,
+     "items": []
+    },
+    "position": 1,
+    "revisions": 4,
+    "contractCompleteness": {
+     "percentComplete": 100,
+     "sections": [
+      {
+       "section": "interfaces",
+       "state": "declared",
+       "reason": "pacto.yaml declares it"
+      },
+      {
+       "section": "configuration",
+       "state": "not-applicable",
+       "reason": "pacto.yaml declares none and Pacto inferred none"
+      },
+      {
+       "section": "dependencies",
+       "state": "declared",
+       "reason": "pacto.yaml declares it"
+      },
+      {
+       "section": "owner",
+       "state": "declared",
+       "reason": "pacto.yaml declares it"
+      },
+      {
+       "section": "summary",
+       "state": "declared",
+       "reason": "pacto.yaml declares it"
+      },
+      {
+       "section": "domain",
+       "state": "declared",
+       "reason": "pacto.yaml declares it"
+      },
+      {
+       "section": "runtime",
+       "state": "declared",
+       "reason": "pacto.yaml declares it"
+      },
+      {
+       "section": "readiness",
+       "state": "declared",
+       "reason": "pacto.yaml declares it"
+      }
+     ],
+     "completeness": "partial",
+     "asOf": "2026-12-26T21:34:33Z"
+    },
+    "serviceTargets": 2,
+    "evidenceSourceCounts": {
+     "total": 1,
+     "available": 1,
+     "partial": 0,
+     "stale": 0,
+     "unavailable": 0,
+     "availableByKind": [
+      {
+       "kind": "local",
+       "count": 1
+      }
+     ]
+    },
+    "limitations": {
+     "total": 0,
+     "count": 0,
+     "truncated": false,
+     "items": null
+    },
+    "service": {
+     "kind": "service",
+     "key": "payments-webhooks",
+     "label": "payments-webhooks",
+     "status": "Compliant",
+     "businessDomain": "payments",
+     "summary": "The payments webhooks service of the payments domain",
+     "declaration": "declared",
+     "href": "/fleet/services/payments-webhooks"
+    },
+    "configurations": {
+     "total": 0,
+     "count": 0,
+     "truncated": false,
+     "items": []
+    },
+    "policies": {
+     "total": 0,
+     "count": 0,
+     "truncated": false,
+     "items": []
+    },
+    "breaks": {
+     "total": 0,
+     "count": 0,
+     "truncated": false,
+     "items": []
+    },
+    "dependencies": {
+     "total": 1,
+     "count": 1,
+     "truncated": false,
+     "items": [
+      {
+       "id": "payments-webhooks|payments-worker",
+       "relation": "dependency",
+       "expected": true,
+       "observed": false,
+       "provenance": "declared",
+       "observationScope": "service",
+       "serviceCorroboration": "expected-not-observed",
+       "declaredClaims": {
+        "total": 1,
+        "count": 1,
+        "truncated": false,
+        "items": [
+         {
+          "sourceRevision": "payments-webhooks@sha256:78d459c279160870ad834f79cf078d1bbdf5b91de834522b4f1effa53b2d04ca",
+          "required": true,
+          "compatibility": "^2.0.0",
+          "reconciliation": "declared-not-observed",
+          "requestedRef": "oci://ghcr.io/trianalab/pacto/payments-worker",
+          "rangeStatus": "unsatisfied"
+         }
+        ]
+       },
+       "observationSources": {
+        "total": 0,
+        "count": 0,
+        "truncated": false
+       },
+       "from": {
+        "kind": "service",
+        "key": "payments-webhooks",
+        "label": "payments-webhooks",
+        "status": "Compliant",
+        "businessDomain": "payments",
+        "summary": "The payments webhooks service of the payments domain",
+        "declaration": "declared",
+        "href": "/fleet/services/payments-webhooks"
+       },
+       "to": {
+        "kind": "service",
+        "key": "payments-worker",
+        "label": "payments-worker",
+        "status": "NonCompliant",
+        "businessDomain": "payments",
+        "summary": "The payments worker service of the payments domain",
+        "declaration": "declared",
+        "href": "/fleet/services/payments-worker"
+       },
+       "href": "/fleet/graph/service/payments-worker"
+      }
+     ]
+    },
+    "exactTargets": {
+     "total": 0,
+     "count": 0,
+     "truncated": false,
+     "items": []
+    },
+    "inferredTargets": {
+     "total": 0,
+     "count": 0,
+     "truncated": false,
+     "items": []
+    },
+    "evidenceSources": {
+     "total": 1,
+     "count": 1,
+     "truncated": false,
+     "items": [
+      {
+       "kind": "source",
+       "key": "local",
+       "label": "local",
+       "secondary": "local",
+       "status": "available",
+       "href": "/fleet/sources/local"
+      }
+     ]
+    },
+    "previous": {
+     "kind": "revision",
+     "key": "payments-webhooks@sha256:2b150ee975ab3a3e641093f746310ad6d6419a4a110a0572d48625c615497119",
+     "label": "payments-webhooks 1.8.0",
+     "secondary": "sha256:2b150ee975ab3a3e641093f746310ad6d6419a4a110a0572d48625c615497119",
+     "businessDomain": "payments",
+     "parentService": "payments-webhooks",
+     "version": "1.8.0",
+     "fetchedAt": "2026-12-25T19:34:33Z",
+     "href": "/fleet/revisions/payments-webhooks@sha256:2b150ee975ab3a3e641093f746310ad6d6419a4a110a0572d48625c615497119"
+    },
+    "currentRevision": {
+     "kind": "revision",
+     "key": "payments-webhooks@sha256:2b150ee975ab3a3e641093f746310ad6d6419a4a110a0572d48625c615497119",
+     "label": "payments-webhooks 1.8.0",
+     "secondary": "sha256:2b150ee975ab3a3e641093f746310ad6d6419a4a110a0572d48625c615497119",
+     "businessDomain": "payments",
+     "parentService": "payments-webhooks",
+     "version": "1.8.0",
+     "fetchedAt": "2026-12-25T19:34:33Z",
+     "href": "/fleet/revisions/payments-webhooks@sha256:2b150ee975ab3a3e641093f746310ad6d6419a4a110a0572d48625c615497119"
+    },
+    "ownership": {
+     "owner": "payments",
+     "declared": true,
+     "contacts": {
+      "total": 0,
+      "count": 0,
+      "truncated": false,
+      "items": []
+     },
+     "conflicts": {
+      "total": 0,
+      "count": 0,
+      "truncated": false,
+      "items": null
+     },
+     "ref": {
+      "kind": "owner",
+      "key": "team:payments",
+      "label": "payments",
+      "secondary": "Team",
+      "href": "/fleet/owners/team:payments"
+     }
+    }
+   }
+  },
+  "/api/fleet/entities?name=payments-webhooks\u0026kinds=service\u0026limit=50": {
+   "meta": {
+    "schemaVersion": "pacto.dev/fleet-product/v1",
+    "snapshotId": "sha256:8e4afd5e634b7105acf76240e4b9c9d9fc0898e03b3d6e2df57db10159d09ad6",
+    "asOf": "2026-12-26T21:34:33Z",
+    "completeness": "partial",
+    "sources": [
+     {
+      "id": "acme-billing-codeowners",
+      "kind": "repository",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true
+     },
+     {
+      "id": "backstage-catalog",
+      "kind": "backstage-catalog",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true
+     },
+     {
+      "id": "catalog-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "backstage-catalog",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     },
+     {
+      "id": "catalog-registry",
+      "kind": "oci",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 61,
+      "targetCount": 0
+     },
+     {
+      "id": "cluster-detection",
+      "kind": "detection",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 6,
+      "targetCount": 0,
+      "inferredCount": 6,
+      "advisory": true
+     },
+     {
+      "id": "detected-jaeger",
+      "kind": "traces",
+      "status": "partial",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "detected-service-graph",
+      "kind": "traces",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "edge-cluster",
+      "kind": "observation",
+      "status": "unavailable",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "error": {
+       "code": "SOURCE_UNAVAILABLE",
+       "message": "edge cluster unreachable"
+      },
+      "revisionCount": 0,
+      "targetCount": 0
+     },
+     {
+      "id": "egress-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "observation",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     },
+     {
+      "id": "evidence-server",
+      "kind": "evidence-http",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 1,
+      "targetCount": 1,
+      "inferredCount": 1,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-prod-eu",
+      "kind": "kubernetes",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 3,
+      "cluster": {
+       "id": "3d7a1f52-8c4e-4b09-a6d2-5e1f0c9b7a48",
+       "name": "eu-central",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-prod-us",
+      "kind": "kubernetes",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 1,
+      "cluster": {
+       "id": "8b2e6c19-4f7a-4d3e-9c51-0a6d2f8e4b73",
+       "name": "us-east",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-production",
+      "kind": "kubernetes",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 155,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-production-linked",
+      "kind": "kubernetes-linked",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 2,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-production-mesh",
+      "kind": "mesh",
+      "status": "partial",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "namespaces": [
+       "billing-core",
+       "billing-data",
+       "billing-edge",
+       "billing-jobs",
+       "billing-ops",
+       "catalog-core",
+       "catalog-data",
+       "catalog-edge",
+       "catalog-jobs",
+       "catalog-ops",
+       "checkout-core",
+       "checkout-data",
+       "checkout-edge",
+       "checkout-jobs",
+       "checkout-ops",
+       "identity-core",
+       "identity-data",
+       "identity-edge",
+       "identity-jobs",
+       "identity-ops",
+       "media-core",
+       "media-data",
+       "media-edge",
+       "media-jobs",
+       "media-ops",
+       "monitoring",
+       "observability",
+       "orders-core",
+       "orders-data",
+       "orders-edge",
+       "orders-jobs",
+       "orders-ops",
+       "search-core",
+       "search-data",
+       "search-edge",
+       "search-jobs",
+       "search-ops",
+       "shop"
+      ],
+      "namespacesTotal": 38,
+      "advisory": true,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-production-workloads",
+      "kind": "kubernetes-workloads",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "inferredCount": 7,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "local",
+      "kind": "local",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 159,
+      "targetCount": 0
+     },
+     {
+      "id": "mesh-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "mesh",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     },
+     {
+      "id": "opencost:eu-prod",
+      "kind": "opencost",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true
+     },
+     {
+      "id": "opencost:us-staging",
+      "kind": "opencost",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true
+     },
+     {
+      "id": "otel-prod-eu",
+      "kind": "traces",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "3d7a1f52-8c4e-4b09-a6d2-5e1f0c9b7a48",
+       "name": "eu-central",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "otel-prod-us",
+      "kind": "traces",
+      "status": "unavailable",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "error": {
+       "code": "SOURCE_UNAVAILABLE",
+       "message": "the trace collector in us-east is unreachable"
+      },
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "8b2e6c19-4f7a-4d3e-9c51-0a6d2f8e4b73",
+       "name": "us-east",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "otel-traces",
+      "kind": "observation",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 2,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "otlp-receiver",
+      "kind": "otlp-receiver",
+      "status": "partial",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true,
+      "cautionOnly": true,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "pacto-installation:labs",
+      "kind": "pacto-installation",
+      "status": "unavailable",
+      "lastSuccessfulSync": "2026-12-26T21:20:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "error": {
+       "code": "INSTALLATION_UNREAD",
+       "message": "installation labs did not answer: dial tcp: i/o timeout"
+      },
+      "revisionCount": 0,
+      "targetCount": 0
+     },
+     {
+      "id": "pacto-installation:retail",
+      "kind": "pacto-installation",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0
+     },
+     {
+      "id": "partner-registry",
+      "kind": "oci",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 4,
+      "targetCount": 0
+     },
+     {
+      "id": "registry-mirror",
+      "kind": "oci",
+      "status": "partial",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 4,
+      "targetCount": 0
+     },
+     {
+      "id": "story-registry",
+      "kind": "oci",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 14,
+      "targetCount": 0
+     },
+     {
+      "id": "targets-5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58",
+      "kind": "target-snapshot",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:31:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 2,
+      "ref": "demo.pacto.local/pacto-targets@sha256:fd691bb1603c008da7ba0163a416d393635daa9846e668608d3e5bbad5ac20f7",
+      "signer": "member:vc-pr-482",
+      "cluster": {
+       "id": "5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58",
+       "name": "vc-pr-482",
+       "nameSource": "approval",
+       "producedBy": {
+        "name": "pr-482",
+        "offering": "environment-vcluster",
+        "revision": "sha256:fd691bb1603c008da7ba0163a416d393635daa9846e668608d3e5bbad5ac20f7"
+       }
+      }
+     },
+     {
+      "id": "targets-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "target-snapshot",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 12,
+      "ref": "demo.pacto.local/pacto-targets@sha256:4be1a9c07d3f5e2b8a61c9d4f0e7b3a25c8d1f6e9b0a4c7d2e5f8a1b3c6d9e0f",
+      "signer": "member:eu-prod",
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     },
+     {
+      "id": "targets-c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+      "kind": "target-snapshot",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:25:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 10,
+      "ref": "demo.pacto.local/pacto-targets@sha256:7d2c5e8f1a4b9c0d3e6f2a5b8c1d4e7f0a3b6c9d2e5f8a1b4c7d0e3f6a9b2c5d",
+      "signer": "member:us-west",
+      "cluster": {
+       "id": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+       "name": "us-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "teams-registry",
+      "kind": "oci",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 176,
+      "targetCount": 0
+     },
+     {
+      "id": "traces-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "traces",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     },
+     {
+      "id": "workloads-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "kubernetes-workloads",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     }
+    ],
+    "sourceCounts": {
+     "total": 32,
+     "available": 28,
+     "partial": 1,
+     "stale": 0,
+     "unavailable": 3,
+     "availableByKind": [
+      {
+       "kind": "oci",
+       "count": 4
+      },
+      {
+       "kind": "kubernetes",
+       "count": 3
+      },
+      {
+       "kind": "target-snapshot",
+       "count": 3
+      },
+      {
+       "kind": "traces",
+       "count": 3
+      },
+      {
+       "kind": "backstage-catalog",
+       "count": 2
+      },
+      {
+       "kind": "kubernetes-workloads",
+       "count": 2
+      },
+      {
+       "kind": "observation",
+       "count": 2
+      },
+      {
+       "kind": "opencost",
+       "count": 2
+      },
+      {
+       "kind": "detection",
+       "count": 1
+      },
+      {
+       "kind": "evidence-http",
+       "count": 1
+      },
+      {
+       "kind": "kubernetes-linked",
+       "count": 1
+      },
+      {
+       "kind": "local",
+       "count": 1
+      },
+      {
+       "kind": "mesh",
+       "count": 1
+      },
+      {
+       "kind": "pacto-installation",
+       "count": 1
+      },
+      {
+       "kind": "repository",
+       "count": 1
+      }
+     ]
+    },
+    "limitations": [
+     {
+      "code": "CLUSTERS_UNREAD",
+      "source": "cluster-joins-unread",
+      "message": "1 cluster publishes to demo.pacto.local/pacto-targets and is not a member of this hub, so consumers there are unknown: approve or remove it (pacto cluster list)"
+     },
+     {
+      "code": "EXTERNAL_CATALOG_MISMATCH",
+      "source": "local",
+      "message": "the inferred record of revision newsletter-service@sha256:6c697b39da11bdf054cccae37d9ac613709490d1aa361cc57b6ef61cc0374ef2 classified external uses with catalog sha256:62a3fd52949e99b18eb330766ec3269d47ba7a821f59b77ab69dea81ad76a063; this snapshot classifies with sha256:385565ae13db14c9acb82c882c5bdb85d6c48b79f621749c657a9284bf828b36, sha256:3d6b5d543df126f84b96d130aa2e4256c8d1d4d7e661c45caae55c2c5bae6b7b"
+     },
+     {
+      "code": "SOURCE_PARTIAL",
+      "source": "registry-mirror",
+      "message": "source registry-mirror returned a partial result"
+     },
+     {
+      "code": "SOURCE_PARTIAL",
+      "source": "registry-mirror",
+      "message": "tag listing truncated by the mirror"
+     }
+    ],
+    "externalCatalogs": [
+     {
+      "origin": "default",
+      "repository": "ghcr.io/trianalab/pacto/external-catalog",
+      "digest": "sha256:385565ae13db14c9acb82c882c5bdb85d6c48b79f621749c657a9284bf828b36",
+      "copy": "embedded",
+      "signature": "unknown",
+      "reason": "the embedded copy has not been checked against the registry"
+     },
+     {
+      "origin": "organization",
+      "repository": "demo (embedded)",
+      "digest": "sha256:3d6b5d543df126f84b96d130aa2e4256c8d1d4d7e661c45caae55c2c5bae6b7b",
+      "copy": "embedded",
+      "signature": "unknown",
+      "reason": "the demo catalog is embedded in the demo; it is not signed"
+     }
+    ],
+    "clusters": [
+     {
+      "id": "3d7a1f52-8c4e-4b09-a6d2-5e1f0c9b7a48",
+      "name": "eu-central",
+      "nameSource": "context",
+      "status": "available",
+      "targets": 3,
+      "asOf": "2026-12-26T21:34:33Z"
+     },
+     {
+      "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+      "name": "hub-eu-west",
+      "nameSource": "context",
+      "status": "partial",
+      "targets": 158,
+      "asOf": "2026-12-26T21:34:33Z"
+     },
+     {
+      "id": "5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58",
+      "name": "vc-pr-482",
+      "nameSource": "approval",
+      "status": "available",
+      "targets": 2,
+      "asOf": "2026-12-26T21:31:33Z",
+      "producedBy": {
+       "name": "pr-482",
+       "offering": "environment-vcluster",
+       "revision": "sha256:fd691bb1603c008da7ba0163a416d393635daa9846e668608d3e5bbad5ac20f7"
+      }
+     },
+     {
+      "id": "8b2e6c19-4f7a-4d3e-9c51-0a6d2f8e4b73",
+      "name": "us-east",
+      "nameSource": "context",
+      "status": "unavailable",
+      "targets": 1,
+      "asOf": "2026-12-26T21:34:33Z"
+     },
+     {
+      "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "name": "eu-prod",
+      "nameSource": "node-label",
+      "status": "available",
+      "targets": 12,
+      "link": {
+       "channel": "live",
+       "since": "2026-12-26T18:34:33Z",
+       "issuers": [
+        {
+         "issuer": "https://login.northwind.example/realms/production-engineering/protocol/openid-connect",
+         "model": "shared-issuer"
+        }
+       ]
+      },
+      "asOf": "2026-12-26T21:32:33Z"
+     },
+     {
+      "id": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+      "name": "us-west",
+      "nameSource": "context",
+      "status": "available",
+      "targets": 10,
+      "link": {
+       "channel": "down",
+       "since": "2026-12-26T21:25:33Z",
+       "issuers": [
+        {
+         "issuer": "https://login.northwind.example/realms/production-engineering/protocol/openid-connect",
+         "model": "group-mapping",
+         "mappedBy": "oidc:alice@example.com",
+         "mappedAt": "2026-12-24T21:34:33Z",
+         "mapping": "platform-engineers=pacto-readers"
+        }
+       ]
+      },
+      "asOf": "2026-12-26T21:25:33Z"
+     }
+    ]
+   },
+   "total": 1,
+   "count": 1,
+   "limit": 50,
+   "offset": 0,
+   "truncated": false,
+   "aggregate": {
+    "matched": 1,
+    "revisions": 0,
+    "targets": 0,
+    "owners": 0,
+    "sources": 0,
+    "domains": 0,
+    "serviceCompliance": {
+     "compliant": 1,
+     "nonCompliant": 0,
+     "unknown": 0,
+     "warning": 0,
+     "invalid": 0,
+     "reference": 0,
+     "notEvaluated": 0,
+     "other": 0,
+     "staleCompliant": 0
+    },
+    "targetCompliance": {
+     "compliant": 0,
+     "nonCompliant": 0,
+     "unknown": 0,
+     "warning": 0,
+     "invalid": 0,
+     "reference": 0,
+     "notEvaluated": 0,
+     "other": 0,
+     "staleCompliant": 0
+    },
+    "targetHealth": {
+     "available": 0,
+     "degraded": 0,
+     "unavailable": 0,
+     "unknown": 0,
+     "notObserved": 0
+    },
+    "ownership": {
+     "consistent": 1,
+     "conflicting": 0,
+     "unowned": 0,
+     "unknown": 0
+    },
+    "readiness": {
+     "passing": 0,
+     "belowThreshold": 0,
+     "expired": 0,
+     "notDeclared": 0
+    },
+    "knowledge": {
+     "services": 1,
+     "described": 1,
+     "withGaps": 0,
+     "unknown": 0,
+     "gaps": {
+      "noSummary": 0,
+      "noDomain": 0,
+      "noInterfaceDocs": 0,
+      "noReadiness": 0,
+      "notDeployed": 0,
+      "unverifiedCapability": 0
+     },
+     "contractCompleteness": {
+      "percentComplete": 100,
+      "judged": 1,
+      "unknown": 0,
+      "fullyDescribed": 1,
+      "mostMissing": []
+     }
+    },
+    "byOwner": [
+     {
+      "key": "team:payments",
+      "label": "payments",
+      "kind": "team",
+      "services": 1,
+      "targets": 2
+     }
+    ],
+    "rankedOwners": 1,
+    "distinctOwners": 1,
+    "capabilities": [
+     {
+      "type": "health",
+      "services": 1
+     },
+     {
+      "type": "metrics",
+      "services": 1
+     }
+    ],
+    "capabilityTypes": 2,
+    "offeringCount": 0,
+    "offeringPhases": {
+     "requested": 0,
+     "provisioning": 0,
+     "ready": 0,
+     "failed": 0,
+     "deleting": 0,
+     "unknown": 0,
+     "readyUnsigned": 0
+    },
+    "offeringPhaseConsumers": {
+     "requested": 0,
+     "provisioning": 0,
+     "ready": 0,
+     "failed": 0,
+     "deleting": 0,
+     "unknown": 0,
+     "readyUnsigned": 0
+    },
+    "origins": {
+     "byPath": [
+      {
+       "key": "http-service",
+       "label": "http-service",
+       "services": 1,
+       "nonCompliant": 0
+      }
+     ],
+     "paths": 1,
+     "beyond": {
+      "services": 0,
+      "nonCompliant": 0
+     },
+     "unresolved": {
+      "services": 0,
+      "nonCompliant": 0
+     },
+     "none": {
+      "services": 0,
+      "nonCompliant": 0
+     }
+    }
+   },
+   "entities": [
+    {
+     "kind": "service",
+     "key": "payments-webhooks",
+     "label": "payments-webhooks",
+     "status": "Compliant",
+     "businessDomain": "payments",
+     "summary": "The payments webhooks service of the payments domain",
+     "owner": "payments",
+     "targets": 2,
+     "declaration": "declared",
+     "href": "/fleet/services/payments-webhooks"
+    }
+   ]
+  },
+  "/api/fleet/history?service=payments-webhooks\u0026jump=1.8.1": {
+   "service": {
+    "kind": "service",
+    "key": "payments-webhooks",
+    "label": "payments-webhooks",
+    "status": "Compliant",
+    "businessDomain": "payments",
+    "summary": "The payments webhooks service of the payments domain",
+    "declaration": "declared"
+   },
+   "revisions": 4,
+   "matching": 4,
+   "undated": 1,
+   "bins": [
+    {
+     "start": "2026-12-23T15:34:33Z",
+     "end": "2026-12-24T08:54:33.000000001Z",
+     "revisions": 1
+    },
+    {
+     "start": "2026-12-24T08:54:33.000000001Z",
+     "end": "2026-12-25T02:14:33.000000002Z",
+     "revisions": 1
+    },
+    {
+     "start": "2026-12-25T02:14:33.000000002Z",
+     "end": "2026-12-25T19:34:33.000000003Z",
+     "revisions": 1
+    }
+   ],
+   "ticks": [
+    {
+     "key": "payments-webhooks@sha256:7741c88df6da9041e7fbd1f2a5176134db58a8d3012a8f9a13b061f58003f637",
+     "version": "1.6.0",
+     "at": "2026-12-23T15:34:33Z"
+    }
+   ],
+   "marks": [],
+   "running": [
+    {
+     "key": "payments-webhooks@sha256:55275d86358a54de3b669ef5c5384edcd9eecb8d27d976c5e7f4884a69bfb330",
+     "version": "1.7.0",
+     "at": "2026-12-24T17:34:33Z",
+     "environment": "prod",
+     "targets": 1
+    },
+    {
+     "key": "payments-webhooks@sha256:2b150ee975ab3a3e641093f746310ad6d6419a4a110a0572d48625c615497119",
+     "version": "1.8.0",
+     "at": "2026-12-25T19:34:33Z",
+     "environment": "test",
+     "targets": 1
+    }
+   ],
+   "anchors": {
+    "latest": {
+     "key": "payments-webhooks@sha256:78d459c279160870ad834f79cf078d1bbdf5b91de834522b4f1effa53b2d04ca",
+     "version": "1.8.1"
+    },
+    "first": {
+     "key": "payments-webhooks@sha256:7741c88df6da9041e7fbd1f2a5176134db58a8d3012a8f9a13b061f58003f637",
+     "version": "1.6.0",
+     "at": "2026-12-23T15:34:33Z"
+    }
+   },
+   "groups": [
+    {
+     "label": "1.8",
+     "steps": [
+      {
+       "key": "payments-webhooks@sha256:78d459c279160870ad834f79cf078d1bbdf5b91de834522b4f1effa53b2d04ca",
+       "version": "1.8.1",
+       "digest": "sha256:78d459c279160870ad834f79cf078d1bbdf5b91de834522b4f1effa53b2d04ca",
+       "signers": [
+        "alice@example.com"
+       ],
+       "class": "compatible"
+      },
+      {
+       "key": "payments-webhooks@sha256:2b150ee975ab3a3e641093f746310ad6d6419a4a110a0572d48625c615497119",
+       "version": "1.8.0",
+       "at": "2026-12-25T19:34:33Z",
+       "digest": "sha256:2b150ee975ab3a3e641093f746310ad6d6419a4a110a0572d48625c615497119",
+       "signers": [
+        "https://github.com/acme/payments-webhooks/.github/workflows/release.yml@refs/heads/main"
+       ],
+       "class": "compatible"
+      }
+     ]
+    },
+    {
+     "label": "1.7",
+     "steps": [
+      {
+       "key": "payments-webhooks@sha256:55275d86358a54de3b669ef5c5384edcd9eecb8d27d976c5e7f4884a69bfb330",
+       "version": "1.7.0",
+       "at": "2026-12-24T17:34:33Z",
+       "digest": "sha256:55275d86358a54de3b669ef5c5384edcd9eecb8d27d976c5e7f4884a69bfb330",
+       "signers": [
+        "https://github.com/acme/payments-webhooks/.github/workflows/release.yml@refs/heads/main"
+       ],
+       "class": "compatible"
+      }
+     ]
+    },
+    {
+     "label": "1.6",
+     "steps": [
+      {
+       "key": "payments-webhooks@sha256:7741c88df6da9041e7fbd1f2a5176134db58a8d3012a8f9a13b061f58003f637",
+       "version": "1.6.0",
+       "at": "2026-12-23T15:34:33Z",
+       "digest": "sha256:7741c88df6da9041e7fbd1f2a5176134db58a8d3012a8f9a13b061f58003f637",
+       "signers": [
+        "https://github.com/acme/payments-webhooks/.github/workflows/release.yml@refs/heads/main"
+       ],
+       "class": "initial"
+      }
+     ]
+    }
+   ],
+   "jumped": {
+    "key": "payments-webhooks@sha256:78d459c279160870ad834f79cf078d1bbdf5b91de834522b4f1effa53b2d04ca",
+    "version": "1.8.1"
+   },
+   "completeness": "partial",
+   "completenessReason": "this view or a source has only some of the service's revisions; the sources have only some versions; a change is placed between the versions they have",
+   "meta": {
+    "schemaVersion": "pacto.dev/fleet-product/v1",
+    "snapshotId": "sha256:8e4afd5e634b7105acf76240e4b9c9d9fc0898e03b3d6e2df57db10159d09ad6",
+    "asOf": "2026-12-26T21:34:33Z",
+    "completeness": "partial",
+    "sources": [
+     {
+      "id": "acme-billing-codeowners",
+      "kind": "repository",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true
+     },
+     {
+      "id": "backstage-catalog",
+      "kind": "backstage-catalog",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true
+     },
+     {
+      "id": "catalog-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "backstage-catalog",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     },
+     {
+      "id": "catalog-registry",
+      "kind": "oci",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 61,
+      "targetCount": 0
+     },
+     {
+      "id": "cluster-detection",
+      "kind": "detection",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 6,
+      "targetCount": 0,
+      "inferredCount": 6,
+      "advisory": true
+     },
+     {
+      "id": "detected-jaeger",
+      "kind": "traces",
+      "status": "partial",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "detected-service-graph",
+      "kind": "traces",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "edge-cluster",
+      "kind": "observation",
+      "status": "unavailable",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "error": {
+       "code": "SOURCE_UNAVAILABLE",
+       "message": "edge cluster unreachable"
+      },
+      "revisionCount": 0,
+      "targetCount": 0
+     },
+     {
+      "id": "egress-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "observation",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     },
+     {
+      "id": "evidence-server",
+      "kind": "evidence-http",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 1,
+      "targetCount": 1,
+      "inferredCount": 1,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-prod-eu",
+      "kind": "kubernetes",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 3,
+      "cluster": {
+       "id": "3d7a1f52-8c4e-4b09-a6d2-5e1f0c9b7a48",
+       "name": "eu-central",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-prod-us",
+      "kind": "kubernetes",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 1,
+      "cluster": {
+       "id": "8b2e6c19-4f7a-4d3e-9c51-0a6d2f8e4b73",
+       "name": "us-east",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-production",
+      "kind": "kubernetes",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 155,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-production-linked",
+      "kind": "kubernetes-linked",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 2,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-production-mesh",
+      "kind": "mesh",
+      "status": "partial",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "namespaces": [
+       "billing-core",
+       "billing-data",
+       "billing-edge",
+       "billing-jobs",
+       "billing-ops",
+       "catalog-core",
+       "catalog-data",
+       "catalog-edge",
+       "catalog-jobs",
+       "catalog-ops",
+       "checkout-core",
+       "checkout-data",
+       "checkout-edge",
+       "checkout-jobs",
+       "checkout-ops",
+       "identity-core",
+       "identity-data",
+       "identity-edge",
+       "identity-jobs",
+       "identity-ops",
+       "media-core",
+       "media-data",
+       "media-edge",
+       "media-jobs",
+       "media-ops",
+       "monitoring",
+       "observability",
+       "orders-core",
+       "orders-data",
+       "orders-edge",
+       "orders-jobs",
+       "orders-ops",
+       "search-core",
+       "search-data",
+       "search-edge",
+       "search-jobs",
+       "search-ops",
+       "shop"
+      ],
+      "namespacesTotal": 38,
+      "advisory": true,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "k8s-production-workloads",
+      "kind": "kubernetes-workloads",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "inferredCount": 7,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "local",
+      "kind": "local",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 159,
+      "targetCount": 0
+     },
+     {
+      "id": "mesh-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "mesh",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     },
+     {
+      "id": "opencost:eu-prod",
+      "kind": "opencost",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true
+     },
+     {
+      "id": "opencost:us-staging",
+      "kind": "opencost",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true
+     },
+     {
+      "id": "otel-prod-eu",
+      "kind": "traces",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "3d7a1f52-8c4e-4b09-a6d2-5e1f0c9b7a48",
+       "name": "eu-central",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "otel-prod-us",
+      "kind": "traces",
+      "status": "unavailable",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "error": {
+       "code": "SOURCE_UNAVAILABLE",
+       "message": "the trace collector in us-east is unreachable"
+      },
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "8b2e6c19-4f7a-4d3e-9c51-0a6d2f8e4b73",
+       "name": "us-east",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "otel-traces",
+      "kind": "observation",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 2,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "hub-eu-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "otlp-receiver",
+      "kind": "otlp-receiver",
+      "status": "partial",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "advisory": true,
+      "cautionOnly": true,
+      "cluster": {
+       "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "name": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "pacto-installation:labs",
+      "kind": "pacto-installation",
+      "status": "unavailable",
+      "lastSuccessfulSync": "2026-12-26T21:20:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "error": {
+       "code": "INSTALLATION_UNREAD",
+       "message": "installation labs did not answer: dial tcp: i/o timeout"
+      },
+      "revisionCount": 0,
+      "targetCount": 0
+     },
+     {
+      "id": "pacto-installation:retail",
+      "kind": "pacto-installation",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0
+     },
+     {
+      "id": "partner-registry",
+      "kind": "oci",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 4,
+      "targetCount": 0
+     },
+     {
+      "id": "registry-mirror",
+      "kind": "oci",
+      "status": "partial",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 4,
+      "targetCount": 0
+     },
+     {
+      "id": "story-registry",
+      "kind": "oci",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 14,
+      "targetCount": 0
+     },
+     {
+      "id": "targets-5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58",
+      "kind": "target-snapshot",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:31:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 2,
+      "ref": "demo.pacto.local/pacto-targets@sha256:fd691bb1603c008da7ba0163a416d393635daa9846e668608d3e5bbad5ac20f7",
+      "signer": "member:vc-pr-482",
+      "cluster": {
+       "id": "5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58",
+       "name": "vc-pr-482",
+       "nameSource": "approval",
+       "producedBy": {
+        "name": "pr-482",
+        "offering": "environment-vcluster",
+        "revision": "sha256:fd691bb1603c008da7ba0163a416d393635daa9846e668608d3e5bbad5ac20f7"
+       }
+      }
+     },
+     {
+      "id": "targets-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "target-snapshot",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 12,
+      "ref": "demo.pacto.local/pacto-targets@sha256:4be1a9c07d3f5e2b8a61c9d4f0e7b3a25c8d1f6e9b0a4c7d2e5f8a1b3c6d9e0f",
+      "signer": "member:eu-prod",
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     },
+     {
+      "id": "targets-c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+      "kind": "target-snapshot",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:25:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 10,
+      "ref": "demo.pacto.local/pacto-targets@sha256:7d2c5e8f1a4b9c0d3e6f2a5b8c1d4e7f0a3b6c9d2e5f8a1b4c7d0e3f6a9b2c5d",
+      "signer": "member:us-west",
+      "cluster": {
+       "id": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+       "name": "us-west",
+       "nameSource": "context"
+      }
+     },
+     {
+      "id": "teams-registry",
+      "kind": "oci",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:34:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 176,
+      "targetCount": 0
+     },
+     {
+      "id": "traces-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "traces",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     },
+     {
+      "id": "workloads-9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "kind": "kubernetes-workloads",
+      "status": "available",
+      "lastSuccessfulSync": "2026-12-26T21:32:33Z",
+      "observedAt": "2026-12-26T21:34:33Z",
+      "revisionCount": 0,
+      "targetCount": 0,
+      "cluster": {
+       "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+       "name": "eu-prod",
+       "nameSource": "node-label"
+      }
+     }
+    ],
+    "sourceCounts": {
+     "total": 32,
+     "available": 28,
+     "partial": 1,
+     "stale": 0,
+     "unavailable": 3,
+     "availableByKind": [
+      {
+       "kind": "oci",
+       "count": 4
+      },
+      {
+       "kind": "kubernetes",
+       "count": 3
+      },
+      {
+       "kind": "target-snapshot",
+       "count": 3
+      },
+      {
+       "kind": "traces",
+       "count": 3
+      },
+      {
+       "kind": "backstage-catalog",
+       "count": 2
+      },
+      {
+       "kind": "kubernetes-workloads",
+       "count": 2
+      },
+      {
+       "kind": "observation",
+       "count": 2
+      },
+      {
+       "kind": "opencost",
+       "count": 2
+      },
+      {
+       "kind": "detection",
+       "count": 1
+      },
+      {
+       "kind": "evidence-http",
+       "count": 1
+      },
+      {
+       "kind": "kubernetes-linked",
+       "count": 1
+      },
+      {
+       "kind": "local",
+       "count": 1
+      },
+      {
+       "kind": "mesh",
+       "count": 1
+      },
+      {
+       "kind": "pacto-installation",
+       "count": 1
+      },
+      {
+       "kind": "repository",
+       "count": 1
+      }
+     ]
+    },
+    "limitations": [
+     {
+      "code": "CLUSTERS_UNREAD",
+      "source": "cluster-joins-unread",
+      "message": "1 cluster publishes to demo.pacto.local/pacto-targets and is not a member of this hub, so consumers there are unknown: approve or remove it (pacto cluster list)"
+     },
+     {
+      "code": "EXTERNAL_CATALOG_MISMATCH",
+      "source": "local",
+      "message": "the inferred record of revision newsletter-service@sha256:6c697b39da11bdf054cccae37d9ac613709490d1aa361cc57b6ef61cc0374ef2 classified external uses with catalog sha256:62a3fd52949e99b18eb330766ec3269d47ba7a821f59b77ab69dea81ad76a063; this snapshot classifies with sha256:385565ae13db14c9acb82c882c5bdb85d6c48b79f621749c657a9284bf828b36, sha256:3d6b5d543df126f84b96d130aa2e4256c8d1d4d7e661c45caae55c2c5bae6b7b"
+     },
+     {
+      "code": "SOURCE_PARTIAL",
+      "source": "registry-mirror",
+      "message": "source registry-mirror returned a partial result"
+     },
+     {
+      "code": "SOURCE_PARTIAL",
+      "source": "registry-mirror",
+      "message": "tag listing truncated by the mirror"
+     }
+    ],
+    "externalCatalogs": [
+     {
+      "origin": "default",
+      "repository": "ghcr.io/trianalab/pacto/external-catalog",
+      "digest": "sha256:385565ae13db14c9acb82c882c5bdb85d6c48b79f621749c657a9284bf828b36",
+      "copy": "embedded",
+      "signature": "unknown",
+      "reason": "the embedded copy has not been checked against the registry"
+     },
+     {
+      "origin": "organization",
+      "repository": "demo (embedded)",
+      "digest": "sha256:3d6b5d543df126f84b96d130aa2e4256c8d1d4d7e661c45caae55c2c5bae6b7b",
+      "copy": "embedded",
+      "signature": "unknown",
+      "reason": "the demo catalog is embedded in the demo; it is not signed"
+     }
+    ],
+    "clusters": [
+     {
+      "id": "3d7a1f52-8c4e-4b09-a6d2-5e1f0c9b7a48",
+      "name": "eu-central",
+      "nameSource": "context",
+      "status": "available",
+      "targets": 3,
+      "asOf": "2026-12-26T21:34:33Z"
+     },
+     {
+      "id": "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11",
+      "name": "hub-eu-west",
+      "nameSource": "context",
+      "status": "partial",
+      "targets": 158,
+      "asOf": "2026-12-26T21:34:33Z"
+     },
+     {
+      "id": "5b8e2d47-1c9a-4f3e-8d60-2a7f9b4c1e58",
+      "name": "vc-pr-482",
+      "nameSource": "approval",
+      "status": "available",
+      "targets": 2,
+      "asOf": "2026-12-26T21:31:33Z",
+      "producedBy": {
+       "name": "pr-482",
+       "offering": "environment-vcluster",
+       "revision": "sha256:fd691bb1603c008da7ba0163a416d393635daa9846e668608d3e5bbad5ac20f7"
+      }
+     },
+     {
+      "id": "8b2e6c19-4f7a-4d3e-9c51-0a6d2f8e4b73",
+      "name": "us-east",
+      "nameSource": "context",
+      "status": "unavailable",
+      "targets": 1,
+      "asOf": "2026-12-26T21:34:33Z"
+     },
+     {
+      "id": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
+      "name": "eu-prod",
+      "nameSource": "node-label",
+      "status": "available",
+      "targets": 12,
+      "link": {
+       "channel": "live",
+       "since": "2026-12-26T18:34:33Z",
+       "issuers": [
+        {
+         "issuer": "https://login.northwind.example/realms/production-engineering/protocol/openid-connect",
+         "model": "shared-issuer"
+        }
+       ]
+      },
+      "asOf": "2026-12-26T21:32:33Z"
+     },
+     {
+      "id": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
+      "name": "us-west",
+      "nameSource": "context",
+      "status": "available",
+      "targets": 10,
+      "link": {
+       "channel": "down",
+       "since": "2026-12-26T21:25:33Z",
+       "issuers": [
+        {
+         "issuer": "https://login.northwind.example/realms/production-engineering/protocol/openid-connect",
+         "model": "group-mapping",
+         "mappedBy": "oidc:alice@example.com",
+         "mappedAt": "2026-12-24T21:34:33Z",
+         "mapping": "platform-engineers=pacto-readers"
+        }
+       ]
+      },
+      "asOf": "2026-12-26T21:25:33Z"
+     }
+    ]
+   }
+  }
+ },
+ "service": "payments-webhooks",
+ "session": {
+  "mode": "shared",
+  "login": true,
+  "signedIn": true,
+  "method": "oidc",
+  "name": "Alice",
+  "user": "alice@example.com",
+  "groups": [
+   "team-payments",
+   "team-payments-leads",
+   "payments",
+   "payments-leads"
+  ],
+  "authTime": "2026-12-26T21:04:33Z",
+  "signsAs": "alice@example.com",
+  "csrf": "browser-demo",
+  "kindOwners": {
+   "adapter": "platform",
+   "adoption": "platform",
+   "agent-access": "platform",
+   "catalog": "platform",
+   "cluster-member": "platform",
+   "environment-offering": "platform",
+   "golden-path": "platform",
+   "interface": "platform",
+   "ladder": "platform",
+   "offering": "platform",
+   "placement": "platform",
+   "policy": "platform",
+   "producer": "platform",
+   "service": "",
+   "settings": "platform",
+   "source": "platform",
+   "stage": "platform"
+  }
+ },
+ "version": "1.8.1"
+}

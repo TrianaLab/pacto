@@ -20,6 +20,7 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
   import AudSaved from './AudSaved.svelte';
   import ShowChip from '../home/ShowChip.svelte';
   import { withQ, localTime, localStamp, tzLabel, localDay } from '../../kit/kit.ts';
+  import { recordHref } from '../../data/ax/events.ts';
   import { ago } from './ops.ts';
   import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
@@ -125,7 +126,7 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
     {:else if page.events?.length}<Timeline events={page.events} total={page.total} per={AUD_PER} pageKey="ap" />
     <!-- R5-13 (RC60): with no filter set, an empty log says the log is empty and why, never that filters match nothing -->
     {:else if !filtered}<Empty data-aud-empty="log" title="No event in the Audit log yet" why="The connected registries hold no Pacto record you may read yet: a publish, an approval or an operation adds the first." act={{ label: 'See the connected registries', href: '#/sources' }} />
-    {:else}<Empty data-aud-empty="1" title="No event matches these filters" why={emptyWhy} act={null}><a class="btn primary" href="#/audit" data-aud-clear="1">Clear filters</a>{#if range}<button type="button" class="btn" data-aud-anytime="1" onclick={() => setF('range', '')}>Any time</button>{/if}{#if nearest}<span class="more" data-aud-nearest="1">Nearest: {nearest.what} {ago(nearest.e.time)} <a href={withQ('#/audit', { focus: nearest.e.digest, range: '', from: '', to: '', ap: '' })}>show</a></span>{/if}</Empty>{/if}
+    {:else}<Empty data-aud-empty="1" title="No event matches these filters" why={emptyWhy} act={null}><a class="btn primary" href="#/audit" data-aud-clear="1">Clear filters</a>{#if range}<button type="button" class="btn" data-aud-anytime="1" onclick={() => setF('range', '')}>Any time</button>{/if}{#if nearest}<span class="more" data-aud-nearest="1">Nearest: {nearest.what} {ago(nearest.e.time)} <a href={recordHref(nearest.e.digest)}>show</a></span>{/if}</Empty>{/if}
   </section>
 {/snippet}
 {#snippet shown()}{#if chainV && !unk}<AudChain events={wide?.events ?? []} more={!!wide?.next} {route} chains={wide?.chains ?? null} />{:else}{@render stream()}{/if}{/snippet}

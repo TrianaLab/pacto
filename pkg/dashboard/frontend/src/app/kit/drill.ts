@@ -24,12 +24,11 @@ export function backOf(q: URLSearchParams): { href: string; label: string } | nu
   return href.startsWith('#/') && !href.startsWith('#//') && label ? { href, label } : null;
 }
 
-// The targets of the three drills, so no page builds its own: a figure opens its run records (Metrics) filtered to the
-// object, an event opens its Audit log record. A count opens the list it counts, which only its page knows: pass that
-// list.s address.
+// The targets of the drills, so no page builds its own: a figure opens its run records (Metrics) filtered to the
+// object; an event opens its Audit log record by data/ax/events.ts recordHref. A count opens the list it counts, which only its page knows: pass that
+// list's address to kit/Num.
 export type FigFilter = { svc?: string; env?: string; window?: string };
 export const figHref = (metric: string, f: FigFilter = {}) => `#/metrics/runs?${new URLSearchParams({ metric, window: f.window ?? '90', ...(f.svc ? { svc: f.svc } : {}), ...(f.env ? { env: f.env } : {}) })}`;
-export const eventHref = (digest: string) => `#/audit?${new URLSearchParams({ focus: digest })}`;
 
 // R4-18 (RC33): the way back returns to where the person was. A drill link remembers the page's scroll position when it is
 // followed; going back from the page it opened (its Back line, Escape or the browser's back) lands there once the page

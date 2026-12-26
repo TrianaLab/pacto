@@ -2,12 +2,12 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import Waiting, { LOAD_BOUND_MS, withoutScale, waitingFor } from './Waiting.svelte';
+import Waiting, { LOAD_BOUND_MS, usualHref, waitingFor } from './Waiting.svelte';
 
-type W = Window & { __pactoReady?: unknown; __pactoServe?: unknown; __pactoScale?: string };
+type W = Window & { __pactoReady?: unknown; __pactoServe?: unknown; __pactoFixture?: { id: string; scale: string; usual: string } };
 describe('Waiting (U01: every load has a time bound)', () => {
   let app: ReturnType<typeof mount> | undefined;
-  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; vi.useRealTimers(); const w = window as W; delete w.__pactoReady; delete w.__pactoServe; delete w.__pactoScale; });
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; vi.useRealTimers(); const w = window as W; delete w.__pactoReady; delete w.__pactoServe; delete w.__pactoFixture; });
   it('says what it waits for past the bound, with Try again', () => {
     vi.useFakeTimers();
     const retry = vi.fn();
@@ -21,7 +21,7 @@ describe('Waiting (U01: every load has a time bound)', () => {
   });
   it('names the large fleet while the engine builds it and offers the usual one', () => {
     vi.useFakeTimers();
-    const w = window as W; w.__pactoReady = Promise.resolve(); w.__pactoScale = '1000';
+    const w = window as W; w.__pactoReady = Promise.resolve(); w.__pactoFixture = { id: 'scale=1000', scale: '1000', usual: '?live=0' };
     app = mount(Waiting, { target: document.body, props: { say: 'Starting' } }); flushSync();
     vi.advanceTimersByTime(LOAD_BOUND_MS); flushSync();
     expect(waitingFor()).toContain('large fleet');
@@ -38,8 +38,10 @@ describe('Waiting (U01: every load has a time bound)', () => {
     expect(document.querySelector('[data-waiting-load]')?.textContent).toBe('(Pacto is downloaded, starting it)');
     delete w.__pactoLoad;
   });
-  it('drops the scale from the query and the hash', () => {
-    expect(withoutScale('http://x/index.html?scale=1000&live=0#/services/a?scale=10&tab=b')).toBe('http://x/index.html?live=0#/services/a?tab=b');
+  it('opens the same page on the usual fleet, the address boot.js names without any fixture switch', () => {
+    history.replaceState(null, '', '/index.html?state=large&live=0#/services/a?tab=b');
+    (window as W).__pactoFixture = { id: 'scale=1000&state=large', scale: '1000', usual: '?live=0' };
+    expect(usualHref()).toBe('/index.html?live=0#/services/a?tab=b');
   });
   // the class check: no page or kit part draws a loading line of its own; it draws Waiting. RATCHET lists the files of the
   // other fix lanes (unified audit round 1) still drawing their own; it may only shrink.

@@ -8,9 +8,10 @@ import { draftOwner } from '../draftWords.ts';
 import { cached } from '../core.ts';
 import { cfHref } from '../api/arrives.ts';
 import * as store from '../draftStore.ts';
+import { resolve, detail } from '../api/entity.ts';
 import { builderHref } from '../../kit/doors.ts';
 import { session } from '../../../lib/session.svelte.ts';
-import type { BlockDraftList } from '../../../lib/api.ts';
+import { api, isRevisionDetail, type BlockDraftList } from '../../../lib/api.ts';
 import type { Fact } from '../factRegistry.ts';
 import { hrefFor } from '../../router.ts';
 
@@ -88,17 +89,38 @@ export function mineOf(l: BlockDraftList | null, me: string, n = 3): PendingDraf
 // pendingNames (R14-08, RC46): the names the pending drafts of kind hold, the server's and this tab's sends alike, so a
 // default name a page proposes for a new object (a source's argocd) never collides with a draft already waiting
 export const pendingNames = (l: BlockDraftList | null, kind: string): string[] => (l?.drafts ?? []).filter((d) => d.kind === kind && !!d.name).map((d) => d.name as string);
-// staleBase (R14-08, RC46): the one answer of a builder whose draft was made on published version from and that now reads
-// version to as published. same: nothing moved (or the draft names no version yet, which it takes silently); behind: the
-// read is not newer than the draft's base, a read taken before the person's own publish landed (1.9.0 published, the page
-// still reads 1.8.0): the draft keeps its base, nothing re-bases and nothing is said; own: a version this person published
-// (draftStore ownPublished): re-based without a word; other: someone else published since: re-based, and said.
-export type StaleBase = 'same' | 'behind' | 'own' | 'other';
+// RC46: who published a version is the server's record of it, never this browser's memory: the verified signers the
+// server reads on that revision's bundle (provenance.bundle.signers, the subjects whose signature of its digest verified),
+// read here. A Served is only made by publishedVersion (its brand is this module's own symbol, so the compiler refuses one
+// written anywhere else), so staleBase cannot be answered from a guess: another tab, a cleared storage or a publish answer
+// without a reference all read the same server record. signers: empty when the server names nobody (an unsigned bundle,
+// or a revision it could not read).
+declare const SERVED: unique symbol;
+export type Served = { readonly version: string; readonly signers: readonly string[]; readonly [SERVED]: true };
+export async function publishedVersion(service: string, version: string): Promise<Served> {
+  const r = version ? await resolve('service', service).catch(() => null) : null;
+  const key = r && 'key' in r ? r.key : '';
+  const hist = key ? await cached(`hist:${key}:${version}`, () => api.fleetHistory({ service: key, jump: version })).catch(() => null) : null;
+  const rev = hist?.jumped?.version === version ? hist.jumped.key : '';
+  const d = rev ? await detail('revision', rev).catch(() => null) : null;
+  const signers = d && isRevisionDetail(d) ? (d.revision.provenance?.bundle?.signers ?? []).map((x) => x.subject) : [];
+  return { version, signers } as unknown as Served;
+}
+// staleBase (R14-08, RC46): the one answer of a builder whose draft (its record: the base revision it was made on) now
+// reads served as the newest published version, for the person signed in, by the identity their signature names (the
+// session's signsAs, which the server derives from their login). same: nothing moved (or the draft names no base yet,
+// which it takes silently); behind: the read is not newer than the draft's base, a read taken before the person's own
+// publish landed: the draft keeps its base, nothing re-bases and nothing is said; own: the person is among the version's
+// verified signers: re-based without a word; other: the server names someone else: re-based, and said; unknown: the
+// server names nobody: re-based, and said in words that claim no one.
+export type StaleBase = 'same' | 'behind' | 'own' | 'other' | 'unknown';
 const bare = (v: string) => v.replace(/^v/, '');
-export function staleBase(obj: store.Target, from: string | undefined, to: string): StaleBase {
+export function staleBase(draft: { rev?: string }, served: Served, signsAs: string): StaleBase {
+  const from = draft.rev, to = served.version;
   if (!from || !to || bare(from) === bare(to)) return 'same';
   if (bare(to).localeCompare(bare(from), undefined, { numeric: true }) <= 0) return 'behind';
-  return store.ownPublished(obj, to) ? 'own' : 'other';
+  if (!served.signers.length) return 'unknown';
+  return !!signsAs && served.signers.includes(signsAs) ? 'own' : 'other';
 }
 
 export const FACT: Fact = { id: 'pending-drafts', kind: 'pending', selector: 'data/builder/drafts.ts#pendingAt', read: 'blockDrafts', surfaces: ['data-draft'] };

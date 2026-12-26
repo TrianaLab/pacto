@@ -25,7 +25,7 @@ func TestSessionNamesTheCaller(t *testing.T) {
 	_, sess := call(t, http.MethodGet, base+"/api/session", nil)
 	delete(sess, "kindOwners") // TestSessionKindOwners
 	want := map[string]any{"mode": "shared", "login": true, "loginName": "Keycloak", "signedIn": true, "csrf": "c", "name": "Carol",
-		"user": "https://idp#carol", "groups": []any{"acme:team-payments"}, "method": "oidc", "authTime": "1800000000",
+		"user": "https://idp#carol", "groups": []any{"acme:team-payments"}, "method": "oidc", "authTime": "1800000000", "signsAs": "https://idp#carol",
 		// the person.self record (RC38): a group that names a role or a prefix (acme:) names no team
 		"self": map[string]any{"agent": false, "teams": []any{}}}
 	expect(t, reflect.DeepEqual(sess, want), "session %v", sess)

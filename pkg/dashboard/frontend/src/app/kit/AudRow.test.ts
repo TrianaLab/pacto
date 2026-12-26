@@ -14,7 +14,7 @@ describe('AudRow', () => {
     location.hash = '#/audit';
     expect(href()).toBe('#/offerings/postgresql');
     location.hash = '#/offerings/postgresql';
-    expect(href()).toMatch(/^#\/audit\?focus=sha256(%3A|:)abc$/);
+    expect(href(), 'the one exact record link (recordHref)').toBe('#/audit?focus=sha256%3Aabc&show=all');
   });
   it('opens a proposal on its impact and says in words why a refusal was refused', async () => {
     const p = { ...(e as object), action: 'proposed', object: 'payments-api', kind: 'application/vnd.pacto.bundle.v1+tar', repository: 'acme/payments-api' };

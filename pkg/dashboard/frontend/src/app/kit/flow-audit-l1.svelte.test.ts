@@ -11,7 +11,8 @@ import AgentPrompt from '../AgentPrompt.svelte';
 import PageHeader from '../PageHeader.svelte';
 import { scope, scoped, resetScope, showCur } from './scope.ts';
 import { latest, stateOf } from './resource.svelte.ts';
-import { figHref, eventHref, drill } from './drill.ts';
+import { figHref, drill } from './drill.ts';
+import { recordHref } from '../data/ax/events.ts';
 import { whyText } from '../data/errors.ts';
 import { refusalSaid } from '../data/refusal.ts';
 import { asOfText, localStamp, when } from './kit.ts';
@@ -27,7 +28,7 @@ const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await P
 describe('figure targets (B8)', () => {
   it('builds the figure and event targets in one place', () => {
     expect(figHref('leadTime', { svc: 'orders' })).toBe('#/metrics/runs?metric=leadTime&window=90&svc=orders');
-    expect(eventHref('sha256:ab')).toBe('#/audit?focus=sha256%3Aab');
+    expect(recordHref('sha256:ab')).toBe('#/audit?focus=sha256%3Aab&show=all');
   });
 });
 

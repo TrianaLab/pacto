@@ -17,7 +17,7 @@ test.describe('UC-HOME', () => {
   test('[UC-HOME] edge: U01 ?scale= after the hash opens the grown fleet as the query form does', async ({ page }) => {
     await page.goto('?live=0#/?scale=services:120');
     await settled(page);
-    expect(await page.evaluate(() => (window as unknown as { __pactoScale?: string }).__pactoScale)).toBe('services:120');
+    expect(await page.evaluate(() => (window as unknown as { __pactoFixture?: { scale: string } }).__pactoFixture?.scale)).toBe('services:120');
   });
 
   test('[UC-HOME] edge: U44 ?state=error fails every read as a dropped connection, with one working Try again', async ({ page }) => {

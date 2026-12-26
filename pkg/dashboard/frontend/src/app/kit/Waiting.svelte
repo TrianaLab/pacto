@@ -2,8 +2,9 @@
   // The one time bound of every load (unified audit round 1, U01, RC01): a load says what it waits for at once, and past
   // LOAD_BOUND_MS it says it takes longer than usual, names what Pacto still waits for and offers Try again and a way
   // out. Every loading state draws through this component (Waiting.test.ts holds the class check).
+  import { fixture } from '../data/bootParam.ts';
   export const LOAD_BOUND_MS = 10_000;
-  type W = Window & { __pactoReady?: unknown; __pactoServe?: unknown; __pactoScale?: string; __pactoLoad?: { got: number; total: number; done?: boolean } };
+  type W = Window & { __pactoReady?: unknown; __pactoServe?: unknown; __pactoLoad?: { got: number; total: number; done?: boolean } };
   // R4-12 (RC23): the engine's download as it arrives (boot.js __pactoLoad), in words. R13-26 (RC60): in the reader's
   // words, how far along it is ('40% downloaded'), never the engine's size in megabytes, which blames a file for the wait
   export function loadSaid(l: W['__pactoLoad'] = (window as W).__pactoLoad): string {
@@ -14,24 +15,17 @@
   }
   // booting: the browser demo still starts its engine (boot.js: __pactoReady, then __pactoServe)
   export const booting = () => { const w = window as W; return !!w.__pactoReady && typeof w.__pactoServe !== 'function'; };
-  // grown: the ?scale= the demo was opened with (boot.js __pactoScale), read from the query or the hash
-  export const grown = () => (window as W).__pactoScale ?? '';
+  // grown: the large fleet the demo was opened with (boot.js parsed it: bootParam.ts fixture)
+  export const grown = () => fixture().scale;
   // waitingFor: what Pacto waits for, in words, the same on every page
   export function waitingFor(): string {
     if (!booting()) return 'the answers this page reads';
     const s = grown();
     return s ? `the Pacto engine in this tab to build the large fleet you asked for (scale ${s})` : 'the Pacto engine in this tab to start';
   }
-  // withoutScale: the same address with the large fleet left out, so a person who does not want to wait has a way out
-  export function withoutScale(href = location.href): string {
-    const u = new URL(href);
-    u.searchParams.delete('scale');
-    const [path, q = ''] = u.hash.split('?');
-    const hq = new URLSearchParams(q);
-    hq.delete('scale');
-    u.hash = hq.toString() ? `${path}?${hq}` : path;
-    return u.toString();
-  }
+  // usualHref: the same page on the usual fleet (the address boot.js names without any fixture switch), so a person who
+  // does not want to wait has a way out
+  export const usualHref = () => location.pathname + fixture().usual + location.hash;
 </script>
 
 <script lang="ts">
@@ -63,7 +57,7 @@
   {#if late && one}
     <p class="callout warn" role="alert" data-waiting-late>This is taking longer than usual. Pacto is still waiting for {waitingFor()}{#if load}: {load}{/if}.
       <button type="button" class="btn sm" onclick={again} data-waiting-retry>Try again</button>
-      {#if grown()}<a class="btn sm" href={withoutScale()} data-waiting-out>Open the usual fleet</a>{:else if location.hash.split('?')[0] !== '#/'}<a class="btn sm" href="#/" data-waiting-out>Go to Home</a>{/if}
+      {#if grown()}<a class="btn sm" href={usualHref()} data-waiting-out>Open the usual fleet</a>{:else if location.hash.split('?')[0] !== '#/'}<a class="btn sm" href="#/" data-waiting-out>Go to Home</a>{/if}
     </p>
   {/if}
 </div>

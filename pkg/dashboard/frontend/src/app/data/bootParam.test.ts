@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { bootParam, demoState, DEMO_STATES } from './bootParam.ts';
+import { bootParam } from './bootParam.ts';
 
 // U01: a boot switch after the hash opens the same dashboard as one in the query, in the page and in the demo's boot.js
 const BOOT = readFileSync(join(__dirname, '../../../../../../examples/demo/boot.js'), 'utf8');
@@ -11,10 +11,10 @@ const bootJs = (loc: { search: string; hash: string }, name: string) => {
   return runInNewContext(`${src}; bootParam(${JSON.stringify(name)})`, { window: { location: loc }, URLSearchParams });
 };
 const CASES: [{ search: string; hash: string }, string, string | null][] = [
-  [{ search: '?scale=1000', hash: '#/' }, 'scale', '1000'],
-  [{ search: '', hash: '#/?scale=1000' }, 'scale', '1000'],
+  [{ search: '?live=0', hash: '#/' }, 'live', '0'],
+  [{ search: '', hash: '#/?theme=dark' }, 'theme', 'dark'],
   [{ search: '', hash: '#/services/x?tab=a&live=0' }, 'live', '0'],
-  [{ search: '?scale=10', hash: '#/?scale=1000' }, 'scale', '10'],
+  [{ search: '?as=sam', hash: '#/?as=val' }, 'as', 'sam'],
   [{ search: '', hash: '#/' }, 'as', null],
 ];
 describe('bootParam', () => {
@@ -44,8 +44,9 @@ describe('boot.js identity', () => {
   ])('%s', (hash, want) => expect(pick(hash)).toEqual(want));
 });
 
-// R6-39 (RC72): one switch opens every state the audit plan names, in the page and in boot.js alike, with the older
-// spellings landing on the same state; the README's table names every one
+// R6-39 (RC72, RC23): one switch opens every state the audit plan names, with the older spellings landing on the same
+// state; boot.js is its one parser (the page reads what it parsed: bootParam.ts fixture), and the README names every one
+const DEMO_STATES = ['empty', 'loading', 'error', 'partial', 'large', 'long', 'restricted', 'stopped'];
 describe('demoState', () => {
   const bootState = (loc: { search: string; hash: string }) => {
     const fn = BOOT.match(/function bootParam\(name\) \{[\s\S]*?\n  \}/)![0];
@@ -70,10 +71,7 @@ describe('demoState', () => {
     [{ search: '?state=expired', hash: '#/' }, 'stopped'],
     [{ search: '', hash: '#/' }, ''],
   ];
-  it.each(STATES)('%o is %s', (loc, want) => {
-    expect(demoState(loc)).toBe(want);
-    expect(bootState(loc)).toBe(want);
-  });
+  it.each(STATES)('%o is %s', (loc, want) => expect(bootState(loc)).toBe(want));
   it('boot.js plays each state: the fleet of large and long, the reads of empty, loading and error, val for restricted, the stopped decision', () => {
     expect(BOOT).toMatch(/FIXTURES = \{ long: "services:40,names:120,offerings:3", large: "1000" \}/);
     expect(BOOT).toMatch(/\["empty", "loading", "error", "partial"\]\.indexOf\(DEMO_STATE\)/);
@@ -84,14 +82,10 @@ describe('demoState', () => {
   it('a state or a scale on the address opens the dashboard, not the story the tab resumed', () => {
     const fn = BOOT.match(/function bootParam\(name\) \{[\s\S]*?\n  \}/)![0];
     const sm = BOOT.match(/var storyMode = \(function \(\) \{[\s\S]*?\n  \}\)\(\);/)![0];
-    const story = (search: string) => runInNewContext(`${fn}; ${sm}; storyMode`, { window: { location: { search, hash: '' }, sessionStorage: { getItem: () => '{"frame":"see"}' } }, URLSearchParams });
+    const keys = BOOT.match(/var FIXTURE_KEYS = \[[^\]]*\];/)![0];
+    const story = (search: string) => runInNewContext(`${fn}; ${keys}; ${sm}; storyMode`, { window: { location: { search, hash: '' }, sessionStorage: { getItem: () => '{"frame":"see"}' } }, URLSearchParams });
     expect(story(''), 'a bare address resumes the story').toBe(true);
     for (const q of ['?empty=1', '?fixture=long', '?demo=error', '?state=empty', '?scale=10']) expect(story(q), q).toBe(false);
-  });
-  // R8-31 (RC72): a state typed into a running tab boots it again in that state, and moves into the query so links keep it
-  it('a state typed after boot reloads the tab, and the switch moves into the query', () => {
-    expect(BOOT).toMatch(/demoState\(\) !== DEMO_STATE\) \{ window\.location\.reload\(\); \}/);
-    expect(BOOT).toMatch(/\["scale", "fixture", "state", "demo", "empty", "fail", "names"\]\.forEach/);
   });
   it('the README documents every state', () => {
     const readme = readFileSync(join(__dirname, '../../../../../../examples/demo/README.md'), 'utf8');

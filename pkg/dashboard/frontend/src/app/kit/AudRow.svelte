@@ -6,8 +6,7 @@
   // inside an entity's Audit log section the row carries data-aev instead of data-ev.
   import Sw from './Sw.svelte';
   import Copyable from './Copyable.svelte';
-  import { withQ, short } from './kit.ts';
-  import { eventHref } from './drill.ts';
+  import { short } from './kit.ts';
   import { recordHref } from '../data/ax/events.ts';
   import { refusalSaid } from '../data/refusal.ts';
   // home: where the object lives when the caller knows it (an entity page's Audit log: every event is about that entity)
@@ -15,7 +14,7 @@
   // back: the object a per-object section is about: the row then opens its own record, isolated, with "Back to <back>"
   // subj: the artifact a referrer (an approval, a signature) refers to, from the same list: its version names the row
   let { e, mini = false, home = '', back = '', prev = null, subj = null }: { e: AuditEvent; mini?: boolean; home?: string; back?: string; prev?: AuditEvent | null; subj?: AuditEvent | null } = $props();
-  const record = $derived(back ? recordHref(e, { label: back }) : eventHref(e.digest));
+  const record = $derived(recordHref(e.digest, back ? { label: back } : undefined));
   const sig = $derived(audSigOf(e));
   const ver = $derived(audVer(e) || (subj ? audVer(subj) : ''));
   const was = $derived(prev ? audVer(prev) : '');
@@ -31,4 +30,4 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <li class="aud-e" data-ev={mini ? undefined : e.digest} data-aev={mini ? e.digest : undefined} onclick={open}><span class="aud-w mono">{audWhen(e.time)}</span><span class="aud-a"><span class="aud-l1"><b>{actorShort(e.actor)}</b>{#if onBehalf(e.actor)}{' '}<span class="more">on behalf of {onBehalf(e.actor)}</span>{/if} <span class="aud-act">{actWord(e.action)}</span> <a {href}>{what}</a>{#if audOutcome(e)}<span class="aud-out" data-outcome={e.outcome}>{', then '}{audOutcome(e)}</span>{/if}{#if audWhere(e)}<span class="more aud-where">{' · '}{audWhere(e)}</span>{/if}{#if outsidePlan(e.action)}{' '}<span class="tag warn aud-op" title="Written straight to the cluster, not through a published plan">outside a plan</span>{/if}</span><span class="more">{audKind(e)}</span></span><span class="aud-s"><Sw status={sig[0]} word={sig[1]} /></span>
-  <details class="aud-g"><summary>Details</summary><dl class="kvg">{#if was && was !== ver}<dt>Before and after</dt><dd>{was} → {ver}</dd>{/if}<dt>Digest</dt><dd class="aud-dig-c"><span class="visually-hidden aud-dig">{e.digest}</span><Copyable full={e.digest} shown={short(e.digest)} /></dd><dt>Stored in</dt><dd class="mono">{e.registry}/{e.repository}</dd>{#if e.code}<dt>Why it was refused</dt><dd class="aud-code" data-code={e.code}>{refusalSaid({ code: e.code }).cause}</dd>{/if}</dl><p class="more"><a class="aud-z" href={withQ('#/audit', { view: 'chain', focus: e.digest })} aria-label="Show signature chain of {what}">Show signature chain</a></p></details></li>
+  <details class="aud-g"><summary>Details</summary><dl class="kvg">{#if was && was !== ver}<dt>Before and after</dt><dd>{was} → {ver}</dd>{/if}<dt>Digest</dt><dd class="aud-dig-c"><span class="visually-hidden aud-dig">{e.digest}</span><Copyable full={e.digest} shown={short(e.digest)} /></dd><dt>Stored in</dt><dd class="mono">{e.registry}/{e.repository}</dd>{#if e.code}<dt>Why it was refused</dt><dd class="aud-code" data-code={e.code}>{refusalSaid({ code: e.code }).cause}</dd>{/if}</dl><p class="more"><a class="aud-z" href={recordHref(e.digest, undefined, { chain: true })} aria-label="Show signature chain of {what}">Show signature chain</a></p></details></li>

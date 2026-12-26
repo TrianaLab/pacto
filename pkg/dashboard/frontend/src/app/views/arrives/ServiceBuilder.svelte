@@ -23,7 +23,8 @@
   import { when } from '../../kit/acting.ts';
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark, openSlots } from '../../data/builder/states.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
-  import { readPending, staleBase } from '../../data/builder/drafts.ts';
+  import { readPending, staleBase, publishedVersion } from '../../data/builder/drafts.ts';
+  import { identity } from '../../kit/human.ts';
   import { waitingOfferings, sharedOffered } from '../../data/builder/catalog.ts';
   import { VIEW_ONLY_WHY } from '../../data/changeFlow.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
@@ -253,13 +254,18 @@
     // ponytail: read once per drawing; a publish here moves it (markPublished), a change made elsewhere shows on reopening
     const meN = node(c, me)!; if (!meN.base) meN.base = { owner: m.team || undefined, domain: m.domain || undefined };
     // RC46: the draft edits the newest published version; one published since it started (another tab, person or agent)
-    // re-bases it, and says so
-    // R13-10 (RC46): a version this person published (draftStore ownPublished) re-bases the draft without a word: it is no
-    // concurrent publish
-    // R14-08 (RC46): the one stale-base answer (data/builder/drafts.ts staleBase): a read older than the draft's base (the
-    // person's own publish not read back yet) never re-bases it backwards nor says someone else published
-    const sb = staleBase({ kind: 'service', name: m.name }, c.rev, m.version ?? '');
-    if (m.version && sb !== 'behind' && rebase(c, m.name, m.version, { owner: m.team || undefined, domain: m.domain || undefined })) { if (sb === 'other') say(`${m.name} ${m.version} was published since this draft started: your changes now apply to ${m.version}.`); keep(); }
+    // re-bases it. The one stale-base answer (data/builder/drafts.ts staleBase) compares the draft's base revision with the
+    // server's record of who signed the newest version and the identity the person's signature names (the session's
+    // signsAs): the person's own publish re-bases without a word, whatever this browser remembers; a read older than the
+    // draft's base never re-bases it backwards
+    if (m.version) void publishedVersion(m.name, m.version).then((served) => {
+      if (c.scope !== m.name) return;
+      const sb = staleBase(c, served, session.data?.signsAs ?? '');
+      if (sb === 'behind' || !rebase(c, m.name, served.version, { owner: m.team || undefined, domain: m.domain || undefined })) return;
+      if (sb === 'other') say(`${m.name} ${served.version} was published by ${identity(served.signers[0])} since this draft started: your changes now apply to ${served.version}.`);
+      else if (sb === 'unknown') say(`${m.name} ${served.version} was published since this draft started: your changes now apply to ${served.version}.`);
+      keep();
+    });
     // its interfaces, so a gateway can route one; and which neighbours are gateways. A service just published from a golden
     // path drew none of its own: what the fleet reads is both its published interfaces and its drawing, so publishing
     // leaves no change behind (round 9, D2: the leave guard said "1 change is not published" right after Published)

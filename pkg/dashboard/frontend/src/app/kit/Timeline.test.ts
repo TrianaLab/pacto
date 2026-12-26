@@ -42,7 +42,7 @@ describe('Timeline', () => {
     const second = d.querySelectorAll('.aud-e details.aud-g')[1];
     expect(second.textContent).toContain('2.1.3 → 2.2.0');
     expect(det.querySelector('[data-copy]')!.getAttribute('data-copy')).toBe(ALL[0].digest);
-    expect(det.querySelector<HTMLAnchorElement>('a.aud-z')!.getAttribute('href')).toBe(`#/audit?view=chain&focus=${encodeURIComponent(ALL[0].digest)}`);
+    expect(det.querySelector<HTMLAnchorElement>('a.aud-z')!.getAttribute('href')).toBe(`#/audit?view=chain&focus=${encodeURIComponent(ALL[0].digest)}&show=all`);
     // a refusal's code is a machine string: it sits under Details, never in the sentence
     const refused = [...d.querySelectorAll('.aud-e')].find((r) => r.querySelector('.aud-code'))!;
     expect(refused.querySelector('.aud-l1')!.textContent).not.toContain('ReadinessBelowMinimum');

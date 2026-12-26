@@ -14,19 +14,17 @@
 //            verdict word. A revision's per-environment state is read from data/status.ts, never inferred in a view;
 //   helper   (R10, S0, RC12) calls a raw counting primitive (countOf, countWhere, sumOf) outside data/: a figure comes from a
 //            named fact of the count registry (data/facts.registry.ts) that also answers the rows it heads;
-//   auditq   (R10, R9-17, RC33) links an object's Audit log by a free-text search (withQ('#/audit', { q: name })) instead of
-//            the exact object and digest (data/ax/events.ts objectAuditHref, recordHref);
 //   await    (R6-08, RC60) renders a read's value with a raw {#await} in markup instead of the one read-state component
 //            (kit/Waiting, kit/LoadError, kit/Empty through kit/resource.svelte.ts), so loading never claims a figure.
 // There is no allowlist and no folder left out (round 12, lane facts; convergence round 2, items 9 to 11; round 4, item 7):
 // every file, data/ and the client included, typed from the models or not, is judged by every rule (count, derive, tally,
-// perm, draft, await, auditq, empty) and by the counting-body rule (helper, judged by what a function's body does, never by
+// perm, draft, await, empty; a free-text audit link is auditLinks.arch.test.ts's, over the parsed code) and by the counting-body rule (helper, judged by what a function's body does, never by
 // its name: in data/ any counting body, elsewhere one whose count the file or an importer draws as a figure). Only raw is a boundary rule by
 // definition: it says a file outside the client and its selectors reads the server through them, so it judges those files.
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, posix } from 'node:path';
-export type Rule = 'raw' | 'perm' | 'draft' | 'tally' | 'count' | 'derive' | 'await' | 'empty' | 'helper' | 'auditq';
+export type Rule = 'raw' | 'perm' | 'draft' | 'tally' | 'count' | 'derive' | 'await' | 'empty' | 'helper';
 
 const APP = __dirname;
 const LIB = join(APP, '..', 'lib');
@@ -160,7 +158,6 @@ export function offends(f: string, s: string): Rule[] {
   // helper, in every file (round 4, item 7): in data/ any counting body; elsewhere a counting body whose result the file
   // draws as a figure (a layout's column count or a hash loop draws none); movedCounts judges one an importer draws
   if (inData(f, s) ? HELPER.test(s) : countingFns(s).some((n) => drawn(c, n, true))) out.push('helper');
-  if (/withQ\(\s*'#\/audit'\s*,\s*\{\s*q:\s*[\w.?]+\s*\}\s*\)/.test(c)) out.push('auditq');
   // (R7-05, M3) a state inferred from a state: a condition on a model's status, phase, state, verdict, outcome or result
   // word, a switch over one, an includes() over state words, two model states compared, or a ternary on a model's mode
   // (R10, S0) widened: a model's state word read for its truth in a condition ({#if x.status}, if (x.phase &&)) infers a
@@ -349,10 +346,6 @@ describe('the facts layer: one selector per fact, nothing excused (rounds 5 to 1
     expect(offends('views/x/A.svelte', M + '{#if r.status}<b>Ready</b>{/if}'), 'a state word read for its truth').toContain('derive');
     expect(offends('views/x/a.ts', M + 'if (op.phase && go) run();'), 'a phase in a condition').toContain('derive');
     expect(offends('views/x/A.svelte', M + '{#if r.statusText}<b></b>{/if}'), 'another field').not.toContain('derive');
-    // (R10, R9-17) auditq: an object's Audit log linked by free text, never by the exact object
-    expect(offends('views/x/A.svelte', "<a href={withQ('#/audit', { q: svc })}>See in Audit log</a>"), 'a free-text audit link').toContain('auditq');
-    expect(offends('views/x/A.svelte', "<a href={objectAuditHref(svc, { digest: d })}>See in Audit log</a>"), 'the exact-object link').not.toContain('auditq');
-    expect(offends('views/x/A.svelte', "<a href={withQ('#/audit', { q: res.digest, focus: res.digest })}>x</a>"), 'a record by its digest').not.toContain('auditq');
     // (R11, S1) count, widened: Array.from, a counting ternary reduce, a local counting function, a loop counter
     expect(offends('views/x/A.svelte', M + '<b>{Array.from(m.rows).length}</b>'), 'Array.from(..).length shown').toContain('count');
     expect(offends('views/x/a.ts', M + 'const n = rows.reduce((n, r) => (r.bad ? n + 1 : n), 0);'), 'a reduce counting with a ternary').toContain('count');
