@@ -30,7 +30,7 @@
   import { frame } from '../../data/frame.svelte.ts';
   import type { Route } from '../../router.ts';
   import SrcSetup from './SrcSetup.svelte';
-  import { validation, form } from '../../kit/validation.ts';
+  import { validation, form, nameWhy } from '../../kit/validation.ts';
   import { draftSaid, DRAFT_HREF, SOURCE_MCP } from '../../kit/vocab.ts';
   import { andList } from '../../kit/kit.ts';
 
@@ -92,7 +92,7 @@
   // one validation result (RC05): the name, every required field (the conditional Secret reference too) and the host
   // Pacto refused; it drives the field messages, Review and publish, the step pills and the Review refusal
   const OK = validation([]);
-  const v = $derived(k ? validation([['name', !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name), 'Name it in lower-case letters, digits and dashes.'], ['name', dupe, `A source named ${name} is already connected: name this one differently, or edit ${name} from Data sources.`], ...connectRules(k.id, p, scl), ['scl', !!over, over ? overlapSaid(over, scl, sns) : ''], ['ep', !!epRef, epRef?.message ?? '']]) : null);
+  const v = $derived(k ? validation([['name', !!nameWhy(name), nameWhy(name)], ['name', dupe, `A source named ${name} is already connected: name this one differently, or edit ${name} from Data sources.`], ...connectRules(k.id, p, scl), ['scl', !!over, over ? overlapSaid(over, scl, sns) : ''], ['ep', !!epRef, epRef?.message ?? '']]) : null);
   const codeOf = (f: string) => (f === 'name' ? (dupe ? 'AlreadyExists' : 'NameInvalid') : f === 'scl' && over ? 'ApplierOverlap' : f === 'ep' ? (connectCheck(ep, doc?.ep)?.code ?? epRef?.code ?? 'ParameterOutOfRange') : 'ParameterRequired');
   const bad = $derived(v && !v.ok ? { code: codeOf(v.reasons[0].field), msg: v.why, field: v.reasons[0].field } : null);
   const step = $derived(asked === 3 && bad ? 2 : asked);

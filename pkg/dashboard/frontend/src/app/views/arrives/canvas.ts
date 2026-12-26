@@ -3,6 +3,7 @@
 // no model of its own: every node and edge compiles to the same block changes the other Build editors plan (a service's
 // start, its edit's add_configuration_refs, add_dependencies and attach), and Review and publish plans and publishes them
 // as one change set. What may attach to what is the kernel's answer (GET /api/block/attachments), never a list here.
+import { NAME_PATTERN } from '../../kit/validation.ts';
 import { possessive } from '../../kit/words.ts';
 import { forms } from '../../kit/match.ts';
 import { cronWords } from '../../kit/cron.ts';
@@ -396,7 +397,7 @@ function ownItems(s: CNode): ChangeItem[] {
 // new (a published service's name is its address in the registry), its owner team and its business domain (which a new
 // service's start takes only from scratch). A new service's name is required, so its form shows it first, never folded under
 // More settings (round 9: a golden path's start said "Name it on the right" with no name field in sight)
-const NAME_RULE = '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$';
+const NAME_RULE = NAME_PATTERN;
 // (each marked tunable: the form's "set once, the same in every environment" speaks of an offering's values, never of these)
 const T = { type: 'string', 'x-pacto-tier': 'tunable' } as const;
 // teams: the teams the owner is picked from (U04, kit ownerChoices), null when unread

@@ -19,7 +19,7 @@
   import { envNameCheck, edInsertStep, ownerOfService } from '../../data/delivery.ts';
   import { mFHref } from './delivery.ts';
   import Act from '../../kit/Act.svelte';
-  import { validation, form } from '../../kit/validation.ts';
+  import { validation, form, validName } from '../../kit/validation.ts';
   import { untrack } from 'svelte';
   import { ownerOfKind, PLATFORM } from '../../data/flows/perm.ts';
   import { teamWords } from '../../data/changeFlow.ts';
@@ -36,7 +36,7 @@
   // R9-36 (RC34): the expiry is typed as the dashboard writes a time (YYYY-MM-DD HH:MM on the reader's clock, localStamp),
   // in the field and in every line that names it, never a browser-format picker beside another format
   const expAt = $derived(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(exp.trim()) ? +new Date(exp.trim().replace(' ', 'T')) : NaN);
-  const tmpErr = $derived<[string, string] | null>(life !== 'temporary' ? null : !svc.trim() ? ['ParameterRequired', 'Name the service that declares it.'] : !svcOk ? ['NotFound', `No service ${svc.trim()} is in the catalog.`] : !exp.trim() ? ['ParameterRequired', 'Write when it expires.'] : Number.isNaN(expAt) ? ['ParameterInvalid', 'Write it as YYYY-MM-DD HH:MM, such as 2027-01-31 18:00.'] : expAt <= Date.now() ? ['ParameterOutOfRange', 'Pick a moment in the future.'] : !teamOk ? ['NotFound', `No team ${team.trim()} is one Pacto reads.`]: team.trim() && !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(team.trim()) ? ['ParameterInvalid', 'A team name is lowercase letters, digits and dashes.'] : null);
+  const tmpErr = $derived<[string, string] | null>(life !== 'temporary' ? null : !svc.trim() ? ['ParameterRequired', 'Name the service that declares it.'] : !svcOk ? ['NotFound', `No service ${svc.trim()} is in the catalog.`] : !exp.trim() ? ['ParameterRequired', 'Write when it expires.'] : Number.isNaN(expAt) ? ['ParameterInvalid', 'Write it as YYYY-MM-DD HH:MM, such as 2027-01-31 18:00.'] : expAt <= Date.now() ? ['ParameterOutOfRange', 'Pick a moment in the future.'] : !teamOk ? ['NotFound', `No team ${team.trim()} is one Pacto reads.`]: team.trim() && !validName(team.trim()) ? ['ParameterInvalid', 'A team name is lowercase letters, digits and dashes.'] : null);
   const tName = $derived.by(() => edit?.name ?? name.trim());
   // R6-40: the result names the environment it made or changed, never only the service version that carries it
   const doneSaid = $derived(edit ? `${tName} of ${svc.trim()} now expires ${exp.trim()}.` : `The temporary environment ${tName} of ${svc.trim()} is published, expiring ${exp.trim()}.`);
