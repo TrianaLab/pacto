@@ -1,6 +1,7 @@
 <script lang="ts">
   import Cli from '../../kit/Cli.svelte';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
+  import { PLATFORM } from '../../../lib/session.svelte.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   // Import an interface or an adapter (#600 M15b, the create cell of each): another installation's published block,
   // copied into your registry by digest (POST /api/block/plan with start import, the same call pacto_block_plan makes).
@@ -37,7 +38,7 @@
   {#snippet edit()}<div class="form"><label class="fld"><span>OCI reference</span><input data-icref="1" bind:value={ref} oninput={reset} aria-invalid={refErr ? 'true' : undefined} aria-describedby={refErr ? 'icref-e' : undefined} placeholder="ghcr.io/acme/{kind === 'interface' ? 'interfaces/postgresql' : 'adapters/postgresql/aws-rds'}@sha256:…" autocomplete="off" spellcheck="false"></label>{#if refErr}<p class="ferr" id="icref-e" data-icref-err>{refErr}</p>{/if}
     <label class="fld"><span>Name</span><input data-icname="1" bind:value={name} oninput={reset} placeholder="its repository name" autocomplete="off" spellcheck="false"></label></div>
   {/snippet}
-  <ChangeFlow {flow} {kind} name={shown} home="#/{kind === 'interface' ? 'interfaces' : 'adapters'}/{encodeURIComponent(shown)}" {sentences} {edit} blocked={ref.trim() ? refErr : 'Paste the OCI reference above first.'} what="{kind} {shown}" done="{shown} is imported into your registry." />
+  <ChangeFlow {flow} owner={PLATFORM} {kind} name={shown} home="#/{kind === 'interface' ? 'interfaces' : 'adapters'}/{encodeURIComponent(shown)}" {sentences} {edit} blocked={ref.trim() ? refErr : 'Paste the OCI reference above first.'} what="{kind} {shown}" done="{shown} is imported into your registry." />
   <Cli s={cli} mcp="pacto_block_plan" />
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}

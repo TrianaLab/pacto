@@ -12,6 +12,7 @@
   import { forget } from '../../data/core.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
+  import { teamKey } from '../../data/facts.ts';
   import { revOf, perService, type AffectedItem } from '../../data/flows/reads.ts';
   import { exceptionsInForce } from '../../data/flows/vuln.ts';
   import { validation, dateWhy, reasonWhy, form } from '../../kit/validation.ts';
@@ -29,6 +30,8 @@
   // the one editing pattern (ChangeFlow, #600 M16 phase 11): the fields, then Review and publish, then the result
   const target = $derived(svc || open[0]?.service || items[0]?.service || '');
   const body = $derived(mode === 'withdraw' ? { id, reason: reason.trim(), withdraw: true } : { id, until, reason: reason.trim() });
+  // the team that owns the service the record is published on: who signs it, else whom the draft goes to
+  const owner = $derived(teamKey(items.find((x) => x.service === target)?.owner ?? ''));
   const flow = createBlockFlow(() => (target ? [{ kind: 'service', name: target, acceptVulnerability: $state.snapshot(body) } as never] : { code: 'ParameterRequired', message: 'Pick the service the exception is for.' }));
   const cli = $derived(mode === 'withdraw' ? `pacto block plan service/${target} --withdraw-vulnerability ${id} --reason '${reason.trim() || '<reason>'}'` : `pacto block plan service/${target} --accept-vulnerability ${id} --until ${until || '<date>'} --reason '${reason.trim() || '<reason>'}'`);
   // one validation result (round 3 W04, RC05): the 30-day ceiling is checked as the date is typed, not first at Review;
@@ -60,5 +63,5 @@
 </div>{/snippet}
 <!-- R4-01 (RC03): the result is ChangeFlow's, from the write's read-back of the advisory's own list: said done only once
      Exceptions in force reads it, else not confirmed -->
-<ChangeFlow {flow} kind="service" name={target} holds={gateSaid} home={target ? '#/services/' + encodeURIComponent(target) : '#/'} {sentences} {edit} blocked={v.why} done={mode === 'withdraw' ? `The exception for ${id} on ${scope} is withdrawn: Exceptions in force no longer lists it.` : `${id} is accepted on ${scope} until ${until}: Exceptions in force lists it, and the gate lets it through.`} />
+<ChangeFlow {flow} {owner} kind="service" name={target} holds={gateSaid} home={target ? '#/services/' + encodeURIComponent(target) : '#/'} {sentences} {edit} blocked={v.why} done={mode === 'withdraw' ? `The exception for ${id} on ${scope} is withdrawn: Exceptions in force no longer lists it.` : `${id} is accepted on ${scope} until ${until}: Exceptions in force lists it, and the gate lets it through.`} />
 <Cli s={cli} mcp="pacto_block_plan" />

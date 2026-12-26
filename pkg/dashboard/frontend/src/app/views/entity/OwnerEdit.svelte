@@ -107,7 +107,7 @@
 {#snippet dlg()}
   <h2 tabindex="-1">{W.changeOwner} <span class="more">{name}</span></h2>
   {#if prop}<p class="callout" data-propose-why>{prop.why}</p>{/if}
-  <ChangeFlow {flow} {kind} {name} {home} {sentences} edit={form} blocked={!teamOk ? 'Pick a team Pacto reads as the owner first.' : domainApart} after={kind === 'service' ? { text: `The next version of ${name} waits for delivery like any other`, href: '#/delivery', act: 'Follow it in Delivery' } : null} />
+  <ChangeFlow {flow} {owner} {kind} {name} {home} {sentences} edit={form} blocked={!teamOk ? 'Pick a team Pacto reads as the owner first.' : domainApart} after={kind === 'service' ? { text: `The next version of ${name} waits for delivery like any other`, href: '#/delivery', act: 'Follow it in Delivery' } : null} />
   <details class="md"><summary>Code</summary><p class="more mono">{cli}</p></details>
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
