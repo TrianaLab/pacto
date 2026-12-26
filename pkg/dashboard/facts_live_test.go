@@ -193,7 +193,7 @@ type pagedTouched []block.TouchedObject
 
 func (o pagedTouched) Touched(_ context.Context, q block.ListQuery) (block.TouchedPage, error) {
 	at := 0
-	fmt.Sscan(q.Cursor, &at)
+	_, _ = fmt.Sscan(q.Cursor, &at) // an empty cursor is the first page
 	end := min(at+q.Limit, len(o))
 	page := block.TouchedPage{Objects: append([]block.TouchedObject{}, o[at:end]...)}
 	if end < len(o) {
