@@ -8166,10 +8166,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Show all #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Open the test → * ladder": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -42620,15 +42616,16 @@
    "eff": "value",
    "editable": true
   },
-  "link:make it from New environment": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "text:Or every cluster with a labelEvery joined cluste": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
+  },
+  "toggle:envc-life": {
+   "kind": "toggle",
+   "eff": "selected",
+   "editable": false
   }
  },
  "x-build-step@390": {

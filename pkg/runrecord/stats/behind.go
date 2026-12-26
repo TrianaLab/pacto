@@ -68,11 +68,8 @@ func (p *Prepared) Behind(q Query, metric, environment string) ([]runrecord.Reco
 	}
 	sel := p.visible(q.Service).in(q)
 	entries := sel.inWindow
-	if environment != "" && metric != "coverage" {
-		entries = slices.DeleteFunc(slices.Clone(entries), func(e Entry) bool {
-			env, _, ok := environmentOf(e.Record)
-			return !ok || env != environment
-		})
+	if metric != "coverage" {
+		entries = inEnvironment(entries, environment)
 	}
 	var out []runrecord.Record
 	seen := map[string]bool{}
@@ -86,6 +83,22 @@ func (p *Prepared) Behind(q Query, metric, environment string) ([]runrecord.Reco
 		return cmp.Or(b.RecordedAt.Compare(a.RecordedAt), strings.Compare(a.ID, b.ID))
 	})
 	return out, nil
+}
+
+// inEnvironment is the entries that count under environment ("" every one):
+// EnvironmentUnknown keeps those that name none, any other name those that
+// name it.
+func inEnvironment(entries []Entry, environment string) []Entry {
+	if environment == "" {
+		return entries
+	}
+	return slices.DeleteFunc(slices.Clone(entries), func(e Entry) bool {
+		env, _, ok := environmentOf(e.Record)
+		if !ok {
+			return environment != EnvironmentUnknown
+		}
+		return env != environment
+	})
 }
 
 // breakingRecords is the newest BREAKING record of each change.
@@ -185,13 +198,7 @@ func coverageRecords(entries, _ []Entry) []Entry {
 // (unified audit R7-03, RC13).
 func (p *Prepared) LeadSeconds(q Query, environment string) map[string]int64 {
 	sel := p.visible(q.Service).in(q)
-	entries := sel.inWindow
-	if environment != "" {
-		entries = slices.DeleteFunc(slices.Clone(entries), func(e Entry) bool {
-			env, _, ok := environmentOf(e.Record)
-			return !ok || env != environment
-		})
-	}
+	entries := inEnvironment(sel.inWindow, environment)
 	out := map[string]int64{}
 	for _, j := range joinPromotes(operations(entries), indexHistory(sel.history)) {
 		if j.pub != nil {

@@ -103,6 +103,9 @@ export const REGISTRY = {
   // ── the Audit log: one scope rule for the Audit page, a team, a domain and every Audit section ──
   'audit.registries': { served: true, scope: 'fleet', read: 'facts', what: 'registries the Audit log reads' },
   'audit.registriesRead': { served: true, scope: 'fleet', read: 'facts', what: 'registries the Audit log read in full' },
+  // object: the page's filters as get-audit's query string (audit.group: <group>|<filters>), the very read the page lists
+  'audit.events': { served: true, scope: 'object', read: 'facts', what: 'events the Audit log\'s filters select (its heading and its export count)' },
+  'audit.group': { served: true, scope: 'object', read: 'facts', what: 'events of one kind of action the Audit log\'s filters select (the volume strip\'s legend)' },
   // ── metrics: one windowed, scoped fact per metric over joined promote, decision, approval, rollback, publish and backup
   // records (/api/stats); tile, chart end label, drill total and every kit/Metrics section read it ──
   'metric.promotions': { served: true, scope: 'view', read: 'facts', what: 'promotions in the window and scope' },

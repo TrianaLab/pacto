@@ -4,7 +4,7 @@
   import Empty from '../../kit/Empty.svelte';
   import { fact, factSaid } from '../../data/facts.registry.ts';
 import { registryRead, regsDown, regRead } from '../../data/facts.ts';
-  import { AUD_SEARCH_COVERS, AUD_PER, AUD_RANGES, AUD_KEYS, exportAudit, auditQuery, scopeLifted } from '../../data/ax/reads.ts';
+  import { AUD_SEARCH_COVERS, AUD_PER, AUD_RANGES, AUD_KEYS, exportAudit, auditFilters, auditQuery, scopeLifted } from '../../data/ax/reads.ts';
   // viewAudit(): every artifact and referrer Pacto stored, from get-audit. The server filters, counts the
   // facets and the days and pages the stream; the chain view and a zoomed event read one wide page of the same filters.
   // A registry Pacto cannot read is Unknown: its events are not counted, and missing means unknown, never none.
@@ -19,17 +19,19 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
   import AudChain from './AudChain.svelte';
   import AudSaved from './AudSaved.svelte';
   import ShowChip from '../home/ShowChip.svelte';
-  import { fmt, plural, withQ, localTime, localStamp, tzLabel, localDay } from '../../kit/kit.ts';
+  import { withQ, localTime, localStamp, tzLabel, localDay } from '../../kit/kit.ts';
   import { ago } from './ops.ts';
   import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { zoomUnder, zoomOutKey, audFile, audIso, kindWord, actWord, type AuditPage, type AuditEvent } from './ops.ts';
   import type { Route } from '../../router.ts';
+  import type { AuditQuery } from '../../../lib/api.ts';
 
   // nearest: when nothing matches, the newest event with the time window (and then the person) dropped, so the empty state
   // says where the nearest one is ('Nearest: last prod change 3 days ago')
   // teams: the teams Showing offers, the one scope selector every scoped page has (U37)
-  let { page, wide, ev, route, teams = [], nearest = null }: { page: AuditPage; wide: AuditPage | null; ev: AuditEvent | null; route: Route; teams?: string[]; nearest?: { e: AuditEvent; what: string } | null } = $props();
+  // query: the filters the page was read with (area.ts), so its figures count exactly that read
+  let { page, wide, ev, route, teams = [], nearest = null, query = null }: { page: AuditPage; wide: AuditPage | null; ev: AuditEvent | null; route: Route; teams?: string[]; nearest?: { e: AuditEvent; what: string } | null; query?: AuditQuery | null } = $props();
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string>) => withQ(b, o); });
   const p = $derived(route.query);
   const sel = (k: string) => (p.get(k) || '').split(',').filter(Boolean);
@@ -47,6 +49,9 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
   const B = $derived(page.buckets ?? []);
   const span = $derived<[number, number]>(B.length ? [Date.parse(B[0].day), Date.parse(B[B.length - 1].day) + 864e5] : [0, 0]);
   const q2 = $derived(auditQuery(p));
+  // the served count of the events the filters select (pkg/facts audit.events): the heading's and the export's one figure
+  const filtersQ = $derived(auditFilters(query ?? q2));
+  const FE = $derived(fact('audit.events', { object: filtersQ }));
   const lo = $derived(q2.since ? Date.parse(q2.since) : span[0]);
   const hi = $derived(q2.until ? Date.parse(q2.until) : span[1]);
   // every time on the page is on the reader's clock, as each row's (cold test 11 C9)
@@ -110,10 +115,10 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
   const setF = (k: string, v: string) => (location.hash = withQ('#/audit', { [k]: v, ap: '', focus: '' }));
 </script>
 
-{#snippet actions()}<MenuButton label="Export" cls="aud-x" list="aud-xm"><span class="aud-xb"><b>{unk ? 'Unknown' : plural(page.total, 'row')}</b> <a class="btn sm" href="#/audit" data-aud-export="ndjson" download={audFile(p, 'ndjson')} onclick={(e) => exp(e, 'ndjson')}>NDJSON</a><a class="btn sm" href="#/audit" data-aud-export="csv" download={audFile(p, 'csv')} onclick={(e) => exp(e, 'csv')}>CSV</a></span><span class="more">Exactly the filters on the page. Times are on your clock, {tzLabel()}, each with its offset. Each row carries its <Term k="digest" text="digest" /> and signature status; <span class="mono">pacto fleet audit verify &lt;file&gt;</span> re-checks it against the registries.</span></MenuButton>{/snippet}
+{#snippet actions()}<MenuButton label="Export" cls="aud-x" list="aud-xm"><span class="aud-xb"><b>{#if unk}Unknown{:else}<FactFig f={FE} />{/if}</b> <a class="btn sm" href="#/audit" data-aud-export="ndjson" download={audFile(p, 'ndjson')} onclick={(e) => exp(e, 'ndjson')}>NDJSON</a><a class="btn sm" href="#/audit" data-aud-export="csv" download={audFile(p, 'csv')} onclick={(e) => exp(e, 'csv')}>CSV</a></span><span class="more">Exactly the filters on the page. Times are on your clock, {tzLabel()}, each with its offset. Each row carries its <Term k="digest" text="digest" /> and signature status; <span class="mono">pacto fleet audit verify &lt;file&gt;</span> re-checks it against the registries.</span></MenuButton>{/snippet}
 {#snippet overDlg()}{#if over}{@const o = over}<h2 tabindex="-1">Replace the saved view <span class="more">{o.n}</span></h2><p class="more">A saved view with this name keeps other filters. Replacing it keeps these filters instead.</p><div class="actions"><button type="button" class="btn primary" data-savedover="1" onclick={() => { o.put(); closeDialog(); }}>Replace</button><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/if}{/snippet}
 {#snippet stream()}
-  <section class="sec" aria-labelledby="aud-h"><h2 class="h4" id="aud-h">{unk ? 'Events: unknown' : 'Events'} <span class="more">newest first{#if page.hidden}{' · '}some outside your view{/if}</span></h2>
+  <section class="sec" aria-labelledby="aud-h"><h2 class="h4" id="aud-h" {...figAttrs('audit.events')}>{#if unk}Events: unknown{:else}<FactFig f={FE} />{/if} <span class="more">newest first{#if page.hidden}{' · '}some outside your view{/if}</span></h2>
     {#if unk}<p class="callout warn" role="status"><b>Unknown</b> {sel('reg').join(', ')} has been unreachable{unk.asOf ? ` since ${localStamp(unk.asOf).slice(11, 16)}` : ''}; its events cannot be listed. Missing here means unknown, not none. <a href="#/sources">See its data source</a></p>
     {:else if page.events?.length}<Timeline events={page.events} total={page.total} per={AUD_PER} pageKey="ap" />
     <!-- R5-13 (RC60): with no filter set, an empty log says the log is empty and why, never that filters match nothing -->
@@ -127,7 +132,7 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
 <!-- R6-16 (RC33): a group's log (a domain's 33 services) is one chip naming the group, never one per member -->
 {#snippet mid()}{#if p.get('scope')}<span class="fchip" data-aud-scope>{p.get('scope')}</span>{:else if scopeLifted(p)}<span class="more" data-aud-scope-lifted>Every team's events about {(p.get('obj') ?? '').split(',').join(', ')}</span>{:else}<ShowChip {teams} row={false} />{/if}{/snippet}
 <PageHeader title="Audit log" n="Who changed what, where and when." asOf={page.asOf} {code} {actions} {mid} ask={spec} />
-{#if page.buckets?.length}<AudStrip {page} {lo} {hi} {rangeTxt} />{/if}
+{#if page.buckets?.length}<AudStrip {page} {lo} {hi} {rangeTxt} filters={filtersQ} />{/if}
 <TimelineFilters {page} q={p} events={page.events ?? []}>{#snippet extra()}<p class="more aud-chainl"><a href={wq('#/audit', { view: chainV ? '' : 'chain', focus: '', ap: '', cp: '' })} data-aud-chain="1">{chainV ? 'Back to the list' : 'Chain view'}</a> {chainV ? '' : 'the signature chain of every object, for auditors'}</p>{/snippet}</TimelineFilters>
 <!-- R8-36: Save this view sits below the filters it saves -->
 <AudSaved views={saved} cur={curView} auto={autoName} filtered={autoName !== 'Everything' || !!p.get('q') || !!p.get('env') || !!p.get('sig')} onsave={save} onrename={rename} onremove={unsave} onrestore={restore} />{#if range === 'custom'}<div class="aud-f"><span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span></div>{/if}

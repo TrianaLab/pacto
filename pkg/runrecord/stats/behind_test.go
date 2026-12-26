@@ -344,3 +344,26 @@ func TestChangeFailureWithoutAStageIsOneFailure(t *testing.T) {
 		t.Fatalf("change failures = %d", len(got))
 	}
 }
+
+// TestBehindEnvironmentUnknownKeepsGateRecordsNamingNone: a gate record that
+// names no environment is never dropped silently: the all-environments view
+// counts it, the EnvironmentUnknown bucket holds it, and no named environment
+// (prod) counts it.
+func TestBehindEnvironmentUnknownKeepsGateRecordsNamingNone(t *testing.T) {
+	named := gated(rec(runrecord.KindImpact, "sha256:a", hoursAgo(2)), runrecord.VerdictClear, 0, 0)
+	named.Environment = "prod"
+	none := gated(rec(runrecord.KindImpact, "sha256:b", hoursAgo(3)), runrecord.VerdictBlocked, 1, 0)
+	s := set(named, none)
+	for env, want := range map[string]int{"": 2, "prod": 1, EnvironmentUnknown: 1, "dev": 0} {
+		if got := behind(t, s, Scope{}, "changes", env); len(got) != want {
+			t.Errorf("changes in %q = %v, want %d", env, ids(got), want)
+		}
+	}
+	if got := behind(t, s, Scope{}, "changes", EnvironmentUnknown); got[0].ID != none.ID {
+		t.Errorf("the unknown bucket holds %v, not the record naming no environment", ids(got))
+	}
+	g := aggBy(s, "environment", Scope{}).Groups
+	if len(g) != 2 || g[0].Key != "prod" || g[1].Key != EnvironmentUnknown || g[1].Label != "environment unknown" {
+		t.Errorf("groups by environment = %+v", g)
+	}
+}

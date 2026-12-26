@@ -328,7 +328,7 @@ func TestStoryAuditActorsAndActions(t *testing.T) {
 // TestStoryFactsFromEngine: the codes come from the engine, never a literal
 // in the demo's code (Review focus 1).
 func TestStoryFactsFromEngine(t *testing.T) {
-	for _, f := range []string{"source_story.go", "source_audit.go", "main_wasm.go"} {
+	for _, f := range []string{"source_story.go", "source_audit.go", "main_wasm.go", "boot.go"} {
 		raw, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

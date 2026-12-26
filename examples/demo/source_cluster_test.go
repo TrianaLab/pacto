@@ -209,8 +209,8 @@ func TestDemoClusterListMatchesSources(t *testing.T) {
 	// Pinned from feat/452-adoption-w1, before any source reported a cluster,
 	// plus the pending ap-dev counted as an unread cluster (514-S7); the
 	// catalog mismatch is newsletter-service's immutable record
-	// (TestDemoNewsletterCatalogMismatch).
-	want := []string{"CLUSTERS_UNREAD " + delivery.UnreadClustersSourceID, "EXTERNAL_CATALOG_MISMATCH local", "OWNER_CONFLICT fleet", "SOURCE_PARTIAL registry-mirror", "SOURCE_PARTIAL registry-mirror"}
+	// (TestDemoNewsletterCatalogMismatch). No service has two owners (R13-08).
+	want := []string{"CLUSTERS_UNREAD " + delivery.UnreadClustersSourceID, "EXTERNAL_CATALOG_MISMATCH local", "SOURCE_PARTIAL registry-mirror", "SOURCE_PARTIAL registry-mirror"}
 	var got []string
 	for _, lim := range snap.Limitations {
 		got = append(got, lim.Code+" "+lim.Source)

@@ -482,17 +482,22 @@ export function installPalette(wait = 200) {
 // the refusal table loads when a refusal arrives: this module is in the first load
 const refusalText = async (r: { message?: string; code?: string; cli?: string; command?: string }) => (await import('../refusal.ts')).refusalLine({ ...r, cli: r.cli || r.command });
 const digests = new Map<string, { intentDigest: string; signTicket?: string }>();
+// ownerOfService is the team that owns svc as the fleet names it ('' when Pacto reads none)
+export const ownerOfService = async (svc: string): Promise<string> =>
+  ((await Promise.resolve().then(() => api.fleetEntities({ name: svc, kinds: ['service'], limit: 1 })).catch(() => null))?.entities?.[0]?.owner ?? '').replace(/^team[:-]/, '');
 export async function acceptPlan(id: string): Promise<ActionPlan | null> {
   const svc = id.replace(/^accept:range:/, '');
   if (svc === id) return null;
   let a: Awaited<ReturnType<typeof api.fleetAccept>>;
   // a plan Pacto cannot make offers no Accept button: the dialog says why and what to do instead
-  const cannot = (why: string): ActionPlan => ({ title: `Accept range on ${svc}`, plan: ['Nothing is accepted: Pacto could not plan it.'], impact: '', why: '', signed: false, done: 'Not accepted', refused: why });
+  // the confirm asks the one permission answer of the team that owns the service (kit/acting.ts wantOf)
+  const owner = await ownerOfService(svc);
+  const cannot = (why: string): ActionPlan => ({ title: `Accept range on ${svc}`, owner, plan: ['Nothing is accepted: Pacto could not plan it.'], impact: '', why: '', signed: false, done: 'Not accepted', refused: why });
   try { a = await api.fleetAccept(`service:${svc}`); } catch (e) { return cannot(await refusalText(e as ApiError)); }
   if (a.refusal || !a.plan) return cannot(a.refusal ? await refusalText(a.refusal) : 'Pacto proposes no range to accept.');
   digests.set(svc, { intentDigest: a.plan.intentDigest, signTicket: a.execute?.signTicket });
   return {
-    title: `Accept the proposed ranges on ${a.plan.service} ${a.plan.version}`, signed: true, done: 'Range accepted',
+    title: `Accept the proposed ranges on ${a.plan.service} ${a.plan.version}`, owner, signed: true, done: 'Range accepted',
     plan: (a.plan.ranges ?? []).map((r) => `${r.field}: ${r.value}${r.proposed ? ` → ${r.proposed}` : ''}`).concat(a.plan.notes ?? []),
     impact: a.command ? `The same with the CLI: ${a.command}` : '', why: a.plan.whoMayAccept,
   };

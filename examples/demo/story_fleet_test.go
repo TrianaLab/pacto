@@ -133,7 +133,8 @@ func TestStoryStagesLadder(t *testing.T) {
 // names who is on call.
 func TestStoryOwners(t *testing.T) {
 	snap := demoFleet(t)
-	for svc, team := range map[string]string{"payments-api": "payments-ops", "checkout-api": "checkout-team",
+	for svc, team := range map[string]string{"payments-api": "payments-ops", "checkout-api": "checkout", // 2.7.2 names checkout, the one name of the team gift-cards names too (R13-08)
+
 		"support-portal": "support-team", "ledger-sync": "ledger-team", "refunds-worker": "payments-ops"} {
 		s := snap.Services[fleet.ServiceKey(svc)]
 		if s == nil {

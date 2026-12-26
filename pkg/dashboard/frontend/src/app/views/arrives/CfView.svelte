@@ -185,9 +185,23 @@
   // R9-10 (RC46): a pick of another source is a new draft (cfRepick): nothing the old source set (its adapter, version,
   // values, environments, name hint) carries over; the draft it replaced is offered back once, with Undo
   function pick(it: CfPick) {
-    const r = cfRepick($state.snapshot(d) as typeof d, it, touched.name && !!d.name);
+    const keep = touched.name && !!d.name;
+    const r = cfRepick($state.snapshot(d) as typeof d, it, keep);
     d = r.d; flow.reset(); input();
+    if (!keep) void freeName(d.name);
     if (r.was?.pick) { const was = r.was; toast(`Started a new draft from ${it.title}. Your draft from ${was.pick!.title} was replaced.`, { act: ['Undo', () => { d = was; }] }); }
+  }
+  // a name the pick gave (never one the person typed) that another block already has moves to the first free one
+  // (agent-sandbox-2, as the builder names a second pacto), so a pick never opens on a NameTaken the person did not make;
+  // a typed name is checked as typed. A read that fails leaves the name as picked, and its field says what Pacto read
+  async function freeName(base: string) {
+    if (!builds || !base) return;
+    for (let i = 1; i <= 9; i++) {
+      const n = i === 1 ? base : `${base.slice(0, 61)}-${i}`;
+      const t = await isDeclared(k, n).catch(() => null);
+      if (t == null || touched.name || (d.name !== base && d.name !== n)) return;
+      if (!t) { if (d.name !== n) { d.name = n; input(); } return; }
+    }
   }
   // a step change (Continue, Back, a step link) starts the new step at its heading: the page at
   // the top and focus on the heading the live region names

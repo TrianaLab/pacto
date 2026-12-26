@@ -55,7 +55,7 @@ export function svcDelItems(name: string, version: string, consumers: number, cl
   claims = claims.filter((c, i) => claims.findIndex((x) => x.offering === c.offering && x.dep === c.dep) === i);
   // an offering claimed twice is named by its configuration too
   const twice = (o: string) => claims.some((c, i) => c.offering === o && claims.findIndex((d) => d.offering === o) !== i);
-  for (const { offering: o, dep } of claims) it.push({ key: `claim:${name}:${o}${twice(o) ? ':' + dep : ''}`, label: `${W.removeRequest} ${o}${twice(o) ? ` (${dep})` : ''}`, ask: `${W.removeRequest} ${o}${twice(o) ? ` (${dep})` : ''} of ${name}`, verb: VERB.remove, kind: 'offering request', name: `${o} of ${name}`, uses: ['the request leaves the contract', 'deletionPolicy: Orphan (default): a stateful resource keeps its data'], usesLabel: 'Impact', sensitive: true, change: { kind: 'service', name, edit: { [`dependencies.${dep}`]: null } } });
+  for (const { offering: o, dep } of claims) it.push({ key: `claim:${name}:${o}${twice(o) ? ':' + dep : ''}`, label: `${W.removeRequest} ${o}${twice(o) ? ` (${dep})` : ''}`, ask: `${W.removeRequest} ${o}${twice(o) ? ` (${dep})` : ''} of ${name}`, heading: `${W.removeRequest} ${o}${twice(o) ? ` (${dep})` : ''} of ${name}`, verb: VERB.remove, kind: 'offering request', name: `${o} of ${name}`, uses: ['the request leaves the contract', 'deletionPolicy: Orphan (default): a stateful resource keeps its data'], usesLabel: 'Impact', sensitive: true, change: { kind: 'service', name, edit: { [`dependencies.${dep}`]: null } } });
   return it;
 }
 

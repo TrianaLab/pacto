@@ -819,11 +819,9 @@
  },
  "services.error|team:team/commerce||||": {
   "key": "services.error",
-  "total": 1,
+  "total": 0,
   "known": true,
-  "rows": [
-   "orders-service"
-  ],
+  "rows": [],
   "unit": "service",
   "scope": {
    "team": "team:team/commerce"
@@ -1918,9 +1916,10 @@
  },
  "team.services|||||team:checkout": {
   "key": "team.services",
-  "total": 3,
+  "total": 4,
   "known": true,
   "rows": [
+   "checkout-api",
    "gift-cards",
    "receipt-mailer",
    "registry.pacto.demo%2Fstory/checkout"
@@ -1933,11 +1932,9 @@
  },
  "team.services|||||team:checkout-team": {
   "key": "team.services",
-  "total": 1,
+  "total": 0,
   "known": true,
-  "rows": [
-   "checkout-api"
-  ],
+  "rows": [],
   "unit": "service",
   "scope": {
    "object": "team:checkout-team"
@@ -2447,11 +2444,9 @@
  },
  "team.services|||||team:team/commerce": {
   "key": "team.services",
-  "total": 1,
+  "total": 0,
   "known": true,
-  "rows": [
-   "orders-service"
-  ],
+  "rows": [],
   "unit": "service",
   "scope": {
    "object": "team:team/commerce"
