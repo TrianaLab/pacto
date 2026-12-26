@@ -1,6 +1,7 @@
 package facts
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -22,5 +23,15 @@ func TestOfferingsFoundLeavesOutProposed(t *testing.T) {
 	rows, _, known, err = f(Input{Live: live}, Scope{})
 	if err != nil || !known || !slices.Equal(rows, []string{"bucket", "cache"}) {
 		t.Fatalf("with an offering proposed = %v %v %v", rows, known, err)
+	}
+}
+
+// TestOfferingsFoundDraftsUnread: a draft read that fails leaves the figure unknown, never every found offering.
+func TestOfferingsFoundDraftsUnread(t *testing.T) {
+	found := func(*fleet.Query, Scope) ([]string, error) { return []string{"bucket"}, nil }
+	boom := errors.New("down")
+	rows, _, known, err := notProposed(found)(Input{Live: &Live{Drafts: func() ([]Draft, error) { return nil, boom }}}, Scope{})
+	if !errors.Is(err, boom) || known || rows != nil {
+		t.Fatalf("with drafts unread = %v %v %v", rows, known, err)
 	}
 }

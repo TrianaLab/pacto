@@ -2,6 +2,7 @@ package facts_test
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"strconv"
 	"testing"
@@ -175,5 +176,20 @@ func TestStagesByCondition(t *testing.T) {
 		if err != nil || !f.Known || f.Total != 1 || f.Rows[0] != want {
 			t.Errorf("%s = %+v, %v; want only %q", k, f.Rows, err, want)
 		}
+	}
+}
+
+// TestStageEvaluationDecisionsUnread: a decision read that fails fails the record, never a record with no held count.
+func TestStageEvaluationDecisionsUnread(t *testing.T) {
+	boom := errors.New("down")
+	live := &facts.Live{Steps: func(string) ([]facts.Step, error) {
+		return []facts.Step{{Service: "pay", Environment: "prod", Namespace: "a", Name: "pay-prod", Condition: "verified", Verified: true}}, nil
+	}, Decisions: func() ([]facts.Decision, error) { return nil, boom }}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, fleet.NewMemorySource("g", fleet.SourceKindKubernetes, fleetgen.Collection(4, 1, time.Now())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := facts.Compute(facts.Input{Q: fleet.NewQuery(snap), Live: live}, "stage.evaluation", facts.Scope{Object: "pay/prod"}); !errors.Is(err, boom) {
+		t.Fatalf("stage.evaluation with decisions unread = %v, want %v", err, boom)
 	}
 }

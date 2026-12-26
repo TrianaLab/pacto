@@ -1,7 +1,7 @@
 // Package productview is the dashboard product transport: fleet product answers
 // wrapped with canonical hash-router hrefs, and the parts of an answer the
-// dashboard and the MCP server build alike. It imports only net/url, pkg/fleet
-// and pkg/delivery, so the MCP server builds the same answers without linking
+// dashboard and the MCP server build alike. It imports only net/url, pkg/fleet,
+// pkg/facts and pkg/delivery, so the MCP server builds the same answers without linking
 // the dashboard server.
 package productview
 
