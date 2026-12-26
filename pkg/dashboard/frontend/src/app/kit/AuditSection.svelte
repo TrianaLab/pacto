@@ -56,7 +56,7 @@ import { regsDown } from '../data/facts.ts';
   {:else}<p class="more">No event about {label} in the connected registries yet.</p>{/if}
   {#if page?.hidden}<p class="more aud-hid">Some events about {label} are hidden: your role may not read them.</p>{/if}
   {#if down.length}<p class="more">{down.join(', ')} did not answer: events stored there are unknown.</p>{/if}
-  <p class="more aud-all">{#if FE?.known}<FactFig f={FE} /> in all · {/if}<a {href}>Open in Audit log</a></p>
+  <p class="more aud-all"><FactFig f={FE} /> in all · <a {href}>Open in Audit log</a></p>
   {@const c = page ? chainObjs(page.events ?? [])[0] : undefined}
   <details class="aud-more"><summary>{c?.subj.length ? 'Chain and command' : 'Command'}</summary>{#if page && c?.subj.length}<div class="ch aud-mchain"><ChainOne mini filtered o={c} max={3} window={!!page.next} /></div>{/if}<Cli s={cmd} mcp={`pacto_fleet_audit {object: "${ref}"${env ? `, env: "${env}"` : ''}}`} /></details>
 {/snippet}

@@ -5,9 +5,9 @@ import { vi } from 'vitest';
 import { flushSync } from 'svelte';
 import { api } from '../../lib/api.ts';
 import { forget } from './core.ts';
-import { dropFacts, type Fact } from './fact.svelte.ts';
+import { dropFacts, type Wire } from './fact.svelte.ts';
 
-export type Served = Record<string, Omit<Fact, 'key' | 'scope' | 'asOf'> & { key?: string }>;
+export type Served = Record<string, Omit<Wire, 'key' | 'scope' | 'asOf'> & { key?: string }>;
 // scopeKey: a table key, key|team|domain|env|cluster|object (empty fields kept), as factsGolden writes it
 export const scopeKey = (key: string, q: { team?: string; domain?: string; env?: string; cluster?: string; object?: string }) => [key, q.team ?? '', q.domain ?? '', q.env ?? '', q.cluster ?? '', q.object ?? ''].join('|');
 

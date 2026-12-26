@@ -67,13 +67,14 @@ export function vulnHeading(f: VulnFacts): string {
 }
 
 // the counts bar under the figure: each segment's count (n) and drawn width (w: Unknown at most 3 wide), over max
-export type Seg = { n: number; w: number; cls: string; t: string };
+// n is null when Pacto cannot tell or is still reading that count: the bar draws no segment for it, the line words it
+export type Seg = { n: number | null; w: number; cls: string; t: string };
 // c: the advisory's served counts (pkg/facts cve.*); the widths only lay them out
-export function vulnBar(c: Record<'prod' | 'elsewhere' | 'none' | 'vex' | 'unk', Fact | null> | null): { segs: Seg[]; max: number } {
+export function vulnBar(c: Record<'prod' | 'elsewhere' | 'none' | 'vex' | 'unk', Fact> | null): { segs: Seg[]; max: number } {
   if (!c) return { segs: [], max: 1 };
-  const n = (f: Fact | null) => (f?.known ? f.total : 0);
-  const seg = (k: number, cls: string, t: string, w = k): Seg => ({ n: k, w, cls, t });
-  const segs = [seg(n(c.prod), 'vl-prod', 'in production'), seg(n(c.elsewhere), 'vl-stg', c.prod?.known === false ? 'running, environment unknown' : 'running elsewhere'), seg(n(c.none), 'vl-none', 'not running'), seg(n(c.vex), 'vl-vex', 'not affected (VEX)'), seg(n(c.unk), 'vl-unk', 'Unknown', Math.min(n(c.unk), 3))];
+  const n = (f: Fact) => (f.state === 'known' ? f.total : null);
+  const seg = (k: number | null, cls: string, t: string, w = k ?? 0): Seg => ({ n: k, w, cls, t });
+  const segs = [seg(n(c.prod), 'vl-prod', 'in production'), seg(n(c.elsewhere), 'vl-stg', c.prod.state === 'unknown' ? 'running, environment unknown' : 'running elsewhere'), seg(n(c.none), 'vl-none', 'not running'), seg(n(c.vex), 'vl-vex', 'not affected (VEX)'), seg(n(c.unk), 'vl-unk', 'Unknown', Math.min(n(c.unk) ?? 0, 3))];
   // the bar's scale: its segments' widths end to end (a layout value, never a figure)
   let w = 0; for (const x of segs) w += x.w;
   return { segs, max: Math.max(1, w) };

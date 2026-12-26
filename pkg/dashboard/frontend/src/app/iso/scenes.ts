@@ -71,7 +71,7 @@ function rungEnvs(d: NonNullable<DlvSvc['dlv']>) {
 // wait: the version that waits there for a decision, when read (cold test 14 C9)
 export type LadRow = { env: string; href: string; stage: boolean; vers: string[]; comp: string; stageTone: string; hold: string; wait: string; gate: { checks: Check[]; tone: string; count: CheckCount } | null; clusters: { name: string; href: string }[] };
 // stageToneOf: the tone of a served stage.evaluation record; unknown while read or when Pacto cannot tell
-const stageToneOf = (f: Fact | null) => (f?.known ? new URLSearchParams(f.rows?.[0] ?? '').get('tone') ?? 'unknown' : 'unknown');
+const stageToneOf = (f: Fact | null) => (f?.state === 'known' ? new URLSearchParams(f.rows[0] ?? '').get('tone') ?? 'unknown' : 'unknown');
 export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string; ladder: string; rows: LadRow[] } | null {
   const d = m.dlv; if (!d?.rows.length) return null;
   const { envs, stepAt } = rungEnvs(d); const viaT = d.from === 'targets'; const placed = placedRows(m);
@@ -184,7 +184,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
       const key = what + ':' + nodes.length /* an id unique in the scene, never a figure */, worst = rest.map(stOf).sort((a, b) => RANK[a] - RANK[b])[0];
       // the aggregate's figure is the served fact behind the side (its total past the models drawn); a side no fact counts
       // names what it holds, never a count the client makes (R11-01, RC12)
-      const n = f?.known ? factMore(f, shown.length) : 0;
+      const n = f?.state === 'known' ? factMore(f, shown.length) : 0;
       const agg = add({ kind: 'service', name: n ? `+${n.toLocaleString('en-US')} more` : `More ${what}`, state: worst, sub: n ? `${plural(n, what.replace(/s$/, ''), what)} not drawn` : `${what} not drawn`, act: 'Select to list them', href: null, more: key });
       rest.forEach((x) => at.set(x.name, agg));
       more[key] = { title: n ? plural(n, 'more ' + what.replace(/s$/, ''), 'more ' + what) : `More ${what}`, items: rest.map((x) => ({ name: x.name, href: x.href ?? detailHref(x.external ? 'ext' : 'svc', x.name), sub: x.external ? 'external system' : domOf(x), state: stOf(x) })), ...(note ? { note } : {}) };
@@ -292,7 +292,7 @@ export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[]): Sc
   const R: Rung[] = lad.path.map((env, i) => { const r = rungs.find((x) => x.id === env || x.name === env); const gs = i ? lad.gates[`${lad.path[i - 1]}>${env}`] ?? [] : [];
     const cls = [...new Set((r?.envs ?? []).map((e) => e.name))];
     return { env: { kind: 'environment', name: r?.name || env, state: st(r), kl: 'environment', sub: r ? 'environment' : 'environment Pacto read no Stage in', href: withQ('#/build', { focus: 'env:' + env }), act: 'Select to open this environment' },
-      gate: gateNode(segChecks(gs), env, i ? lad.path[i - 1] : '', lad.id, i ? fact('ladder.tone', { object: `${lad.name}/${lad.path[i - 1]}>${env}` })?.rows?.[0] : 'unknown'),
+      gate: gateNode(segChecks(gs), env, i ? lad.path[i - 1] : '', lad.id, i ? ((f) => (f.state === 'known' ? f.rows[0] : 'unknown'))(fact('ladder.tone', { object: `${lad.name}/${lad.path[i - 1]}>${env}` })) : 'unknown'),
       clusters: cls.map((c) => ({ kind: 'cluster-member', name: c, state: (r!.envs.find((e) => e.name === c)!.st === 'unknown' ? 'unknown' : 'ok') as St, kl: 'runs on', sub: 'cluster member', href: detailHref('cl', c) })) }; });
   ladderStack({ add, plats, edges, rungs: R, ladder: { kind: 'ladder', name: lad.name, state: 'ok', kl: `ladder · ${factSaid(fact('ladders.services', { object: lad.name }))} follow it`, sub: lad.path.join(' → '), href: '#/build/path', act: 'Select to edit this ladder' } });
   const offeredAll = offerings.filter((o) => o.prov !== 'inferred');

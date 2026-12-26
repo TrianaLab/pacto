@@ -26,7 +26,7 @@ export function backOf(q: URLSearchParams): { href: string; label: string } | nu
 
 // The targets of the three drills, so no page builds its own: a figure opens its run records (Metrics) filtered to the
 // object, an event opens its Audit log record. A count opens the list it counts, which only its page knows: pass that
-// list's address to kit/Num.
+// list.s address.
 export type FigFilter = { svc?: string; env?: string; window?: string };
 export const figHref = (metric: string, f: FigFilter = {}) => `#/metrics/runs?${new URLSearchParams({ metric, window: f.window ?? '90', ...(f.svc ? { svc: f.svc } : {}), ...(f.env ? { env: f.env } : {}) })}`;
 export const eventHref = (digest: string) => `#/audit?${new URLSearchParams({ focus: digest })}`;

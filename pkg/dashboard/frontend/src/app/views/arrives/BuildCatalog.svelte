@@ -45,13 +45,13 @@
   // RC46: what waits for review is the served drafts.pending of the kind: its rows are the list, its total the figure
   const DOff = $derived(fact('drafts.pending', { object: 'offering' })), DGp = $derived(fact('drafts.pending', { object: 'golden-path' }));
   const GF = $derived(fact('catalog.golden'));
-  const waits = (F: typeof DOff, kind: 'offering' | 'golden-path') => { const why = waitingOf(drafts, kind); return F?.known ? (F.rows ?? []).map((r) => { const n = r.split(' ').slice(2).join(' '); return { n, why: why.get(n) ?? 'waits for review' }; }) : []; };
+  const waits = (F: typeof DOff, kind: 'offering' | 'golden-path') => { const why = waitingOf(drafts, kind); return F?.state === 'known' ? F.rows.map((r) => { const n = r.split(' ').slice(2).join(' '); return { n, why: why.get(n) ?? 'waits for review' }; }) : []; };
   const pending = $derived(waits(DOff, 'offering')), pendingGp = $derived(waits(DGp, 'golden-path'));
   // the producers section loads with the page's first paint, drawn once its code arrived (no raw {#await} in markup)
   let Producers = $state<Component | null>(null);
   void import('../ops/Producers.svelte').then((m) => (Producers = m.default));
   // what each golden path bundles: the served fact (pkg/facts golden.bundled), as its own page draws it
-  const bundled = (n: string) => { const f = fact('golden.bundled', { object: n }); return !f ? undefined : !f.known ? null : (f.rows ?? []).map((r) => { const [offering, dep] = r.split(' via '); return { offering, dep }; }); };
+  const bundled = (n: string) => { const f = fact('golden.bundled', { object: n }); return !f ? undefined : f.state !== 'known' ? null : (f.rows ?? []).map((r) => { const [offering, dep] = r.split(' via '); return { offering, dep }; }); };
   // Add to the catalog from a reference: one action, four kinds, each with what it adds
   const REFS: [kind: string, t: string, says: string][] = [
     ['interface', 'An interface', 'the fields a team fills, imported exactly as another installation published it'],
@@ -76,10 +76,10 @@
 <p class="purpose">What teams can use. Open an offering to see how it is made.</p>
 {#if !cat}<Empty title="Pacto could not read the catalog" why="Its offerings and golden paths are unknown, not none." act={{ label: 'Try again', onclick: () => location.reload() }} />
 {:else}
-  {@const OF = offeringFacts()}<section class="sec" aria-labelledby="bk-of"><h2 id="bk-of" class="h4">Offerings <span class="more" {...figAttrs('offerings.declared')}><FactFig f={OF.declared} bare /></span></h2><p class="more" data-off-counts {...figAttrs('offerings.requestable')} data-fig-value={OF.requestable?.total}><OfferingCount all={OF.all} mine={OF.requestable} here={false} /></p>
+  {@const OF = offeringFacts()}<section class="sec" aria-labelledby="bk-of"><h2 id="bk-of" class="h4">Offerings <span class="more" {...figAttrs('offerings.declared')}><FactFig f={OF.declared} bare /></span></h2><p class="more" data-off-counts {...figAttrs('offerings.requestable')} data-fig-value={OF.requestable.state === 'known' ? OF.requestable.total : undefined}><OfferingCount all={OF.all} mine={OF.requestable} here={false} /></p>
     <ul class="cards bk-offs" aria-label="Offerings">{#each offered as o (o.key)}<li class="card bk-off" data-bk-off={o.n}><a href="#/build/offer/{encodeURIComponent(o.n)}"><b>{o.n}</b></a><span class="more">{fromStarter(o) ? `from the ${STARTER_LABEL}` : o.summary || o.src || `published by ${o.pub || 'your platform team'}`}</span><span {...figAttrs('offering.consumers', o.n)} class="more">Used by <FactFig f={fact('offering.consumers', { object: o.n })} /></span></li>{:else}<li><Empty title="No offering yet" why="Teams find what the platform offers here." act={{ label: 'Offer to teams', href: cfHref('offer', 1) }} /></li>{/each}</ul>
     {#if pending.length}<h3 class="h4 more" id="bk-wait">Waiting for review <span class="more" {...figAttrs('drafts.pending', 'offering')}><FactFig f={DOff} bare /></span></h3><ul class="rows" aria-labelledby="bk-wait">{#each pending as w (w.n)}<li data-bk-waiting={w.n}><a class="t1" href="#/build/offer/{encodeURIComponent(w.n)}">{w.n}</a><span class="s more">proposed, not published: it {w.why}</span></li>{/each}</ul>{/if}
-    {#if OF.declared?.known && OF.declared.total > offered.length}<p class="more" {...figAttrs('offerings.declared')}><a href="#/offerings">All <FactFig f={OF.declared} /></a></p>{/if}</section>
+    {#if OF.declared?.state === 'known' && OF.declared.total > offered.length}<p class="more" {...figAttrs('offerings.declared')}><a href="#/offerings">All <FactFig f={OF.declared} /></a></p>{/if}</section>
   <section class="sec" id="golden" aria-labelledby="bk-gp"><h2 id="bk-gp" class="h4">Golden paths <span class="more" {...figAttrs('catalog.golden')}><FactFig f={GF} bare /></span></h2><p class="more" data-gp-is>{GP_IS}</p>
     <ul class="cards bk-gps" aria-label="Golden paths">{#each golden as g (g.key)}{@const B = bundled(g.n)}<li class="card bk-gp" data-bk-gp={g.n}><a href={`#/build/golden-paths/${encodeURIComponent(g.n)}`}><b>{g.n}</b></a>
       <ul class="pe-chips" aria-label="What it bundles">{#each B ?? [] as b (b.dep)}<li class="pe-chip"><a class="apv" href="#/build/offer/{encodeURIComponent(b.offering)}">{b.offering}</a></li>{/each}</ul>{#if B === null}<span class="more">what it bundles is unknown</span>{:else if B && !B.length}<span class="more">bundles nothing yet</span>{/if}</li>{:else}<li><Empty title="No golden path yet" why="A golden path starts new services from blocks you combined." act={{ label: 'Save as a golden path', href: cfHref('golden-path', 1) }} /></li>{/each}</ul>

@@ -360,7 +360,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     // rows, never a client list of the temporary environments
     soft(factNow('todo.review', factScope)),
   ]);
-  const previewRows = (rev?.known ? rev.rows ?? [] : []).map(String).filter((r) => r.startsWith('preview:'));
+  const previewRows = (rev?.state === 'known' ? rev.rows : []).filter((r) => r.startsWith('preview:'));
   const previews = previewRows.length ? await import('./previewTodo.ts').then((m) => previewRows.flatMap((r) => m.previewRow(r) ?? [])) : [];
   const part = decisionPart(raw, own, DLV_PART);
   return {
@@ -374,12 +374,12 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     extra: raw?.inbox?.ladder?.canConfirm && raw.inbox.ladder.proposal?.length && !raw.inbox.ladder.unread
       ? [{ key: `ladder:${raw.inbox.ladder.proposalDigest}`, group: 'review', svc: '', title: `Confirm the new environment ${raw.inbox.ladder.proposal.map((r) => r.name).join(', ')}`, why: 'One signed confirmation adds it', href: '#/delivery', acts: [[`ladder:${raw.inbox.ladder.proposalDigest}`, 'Confirm']], owner: PLATFORM }] : [],
     previews,
-    ciGap: gap?.known ? { n: gap.total, names: gap.rows ?? [] } : null,
+    ciGap: gap?.state === 'known' ? { n: gap.total, names: gap.rows } : null,
     // R4-09 (RC60): the decisions are known only when the inbox and the changes on their way both answered
     // (an installation that runs no delivery engine has no decisions, which is none, not unknown)
     known: { decide: part.known ?? frame.caps?.delivery !== true, fix: !!att },
     mine: mineSet(), me: caller?.user ?? '',
-    decideRows: dec?.known ? (dec.rows ?? []) as string[] : null,
+    decideRows: dec?.state === 'known' ? dec.rows : null,
   };
 }
 
@@ -400,7 +400,7 @@ function decisionPart(raw: RawRead | null, inbox: boolean, part: { inbox: string
 export async function waitsInToDecide(key: string, teams: readonly string[]): Promise<boolean> {
   for (const t of teams) {
     const f = await soft(factNow('todo.decide', { team: ownerKey(t) }));
-    if (f?.known && (f.rows ?? []).some((r) => String(r).split(' ')[0] === key)) return true;
+    if (f?.state === 'known' && f.rows.some((r) => r.split(' ')[0] === key)) return true;
   }
   return false;
 }

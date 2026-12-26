@@ -20,8 +20,10 @@ const pct = (a: number, b: number) => (b ? Math.round((a * 100) / b) : null);
 export function figServices(_map?: unknown): Fig {
   const sc = homeScope();
   const [all, d, i, x] = (['services', 'services.declared', 'services.inferred', 'services.external'] as const).map((k) => fact(k, sc));
-  if (!all || !d || !i || !x) return { value: '…', label: 'services: reading' };
-  if (!all.known) return { value: 'Unknown', label: 'services: Pacto read no fleet' };
+  if ([all, d, i, x].some((f) => f.state === 'loading')) return { value: '…', label: 'services: reading' };
+  if (all.state !== 'known') return { value: 'Unknown', label: 'services: Pacto read no fleet' };
+  // a part Pacto cannot tell is said unknown, never 0
+  if (d.state !== 'known' || i.state !== 'known' || x.state !== 'known') return { value: fmt(all.total), label: 'services and outside systems: Pacto cannot tell how many are declared, inferred or external' };
   // W08 W12 RC12: the unit says what the number counts: services and the outside systems they call, so it never reads as the
   // service count a list beside it holds (11,095 against 11,059 services)
   return { value: fmt(all.total), label: `${x.total ? 'services and outside systems' : 'services'}: ${fmt(d.total)} declared, ${fmt(i.total)} inferred, ${fmt(x.total)} external` };
@@ -32,14 +34,14 @@ export function figServices(_map?: unknown): Fig {
 const homeTeam = () => { const sc = homeScope(); return sc.team ? { team: sc.team } : {}; };
 export function figMatch(_map?: unknown): Fig {
   const F = fact('match', homeTeam());
-  if (!F) return { value: '…', label: 'match: reading' };
-  return F.known && F.value != null ? { value: `${F.value}%`, label: 'of what Pacto can observe matches its contract' } : { value: 'Unknown', label: 'match: Pacto observes nothing it can match yet' };
+  if (F.state === 'loading') return { value: '…', label: 'match: reading' };
+  return F.state === 'known' && F.value != null ? { value: `${F.value}%`, label: 'of what Pacto can observe matches its contract' } : { value: 'Unknown', label: 'match: Pacto observes nothing it can match yet' };
 }
 
 export function figComplete(_map?: unknown): Fig {
   const F = fact('complete', homeTeam());
-  if (!F) return { value: '…', label: 'completeness: reading' };
-  return F.known && F.value != null ? { value: `${F.value}%`, label: 'of judged services fully described' } : { value: 'Unknown', label: 'completeness: Pacto judges no contract yet' };
+  if (F.state === 'loading') return { value: '…', label: 'completeness: reading' };
+  return F.state === 'known' && F.value != null ? { value: `${F.value}%`, label: 'of judged services fully described' } : { value: 'Unknown', label: 'completeness: Pacto judges no contract yet' };
 }
 
 export const FIG: Record<HomeFig, (m: FleetMapAnswer | null | undefined) => Fig> = { services: figServices, match: figMatch, complete: figComplete };

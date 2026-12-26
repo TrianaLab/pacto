@@ -57,7 +57,7 @@ export const byGroup = <G extends { group?: string }>(gs: readonly G[]) => {
 export type Target = { name: string; group: string; st: 'current' | 'rolling' | 'held' | 'unknown'; why: string; labels?: Record<string, string>; place?: { provenance: string; source: string; evidence: string; confirmedBy: string } };
 // One environment of the graph: its upstreams over every ladder, its targets and where it was read from.
 // places: where it runs, each <cluster>/<namespace> its Stages run in (the dashboard's own cluster when they name none)
-// the services with a Stage in it are the served fact environment.services (pkg/facts), never a list kept here
+// the services with a Stage in it are the served fact services.staged (pkg/facts), never a list kept here
 // stages: the Stages delivering into the environment over every page, the server's count (counts.byEnvironment)
 export type Rung = { id: string; name: string; source: string; prov: string; ups: string[]; envs: Target[]; ladders: string[]; places?: string[] };
 // held: the changes waiting at each step's gates now, by <from>><to>; unset when none waits
@@ -126,7 +126,7 @@ export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; 
 // gate's dialog draw; null while read, none when Pacto cannot tell. Nothing here picks a step's gates from another ladder.
 export function stepGates(ladder: string, from: string, to: string): Gate[] | null {
   const f = fact('step.gates', { object: `${ladder}/${from}>${to}` });
-  return !f ? null : f.known ? (f.rows ?? []).map(gateOfRow) : [];
+  return f.state === 'known' ? f.rows.map(gateOfRow) : null;
 }
 const gateOfRow = (row: string): Gate => {
   const v = Object.fromEntries(new URLSearchParams(row)) as Partial<Record<'type' | 'rule' | 'block' | 'state' | 'stages' | 'holds' | 'platform' | 'group', string>>;
@@ -661,7 +661,7 @@ export type Refused = { who: string; at: string; code: string };
 export type Callers = { names: readonly string[]; said: string };
 export async function fleetCallers(svc: string): Promise<Callers | null> {
   const f = await factNow('service.callers', { object: svc }).catch(() => null);
-  const c = f?.known ? { names: (f.rows ?? []) as string[], said: f.total ? `${factSaid(f, 'callers')}${factMore(f, (f.rows ?? []).length) ? ` (${factMore(f, (f.rows ?? []).length)} not listed)` : ''}` : '' } : null;
+  const c = f?.state === 'known' ? { names: f.rows, said: f.total ? `${factSaid(f, 'callers')}${factMore(f, f.rows.length) ? ` (${factMore(f, f.rows.length)} not listed)` : ''}` : '' } : null;
   callersSeen.set(svc, c);
   return c;
 }

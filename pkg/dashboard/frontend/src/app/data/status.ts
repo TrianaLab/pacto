@@ -26,8 +26,8 @@ export function resolvedOf(row: string): Resolved {
 }
 // servedStatus: the served record of one environment from a status.perEnv fact, null while it is read or when Pacto reads
 // none for that environment
-export const servedStatus = (f: { known: boolean; rows?: string[] | null } | null | undefined, env: string): Resolved | null =>
-  (f?.known ? (f.rows ?? []).map(resolvedOf).find((r) => r.env === env) ?? null : null);
+export const servedStatus = (f: ServedFact | null | undefined, env: string): Resolved | null =>
+  (f?.state === 'known' ? f.rows.map(resolvedOf).find((r) => r.env === env) ?? null : null);
 
 // The one sentence a revision's state in one environment reads in, from the five parts. what: '1.2.0' or 'pay 1.2.0'.
 export function statusSaid(r: Resolved, what: string): string {
@@ -42,6 +42,7 @@ export const NOT_REPORTED = 'no target reports where it runs yet';
 
 // the registered fact (factRegistry.ts): a revision's state per environment, one set of status words on every surface
 import type { Fact } from './factRegistry.ts';
+import type { Fact as ServedFact } from './fact.svelte.ts';
 export const FACT: Fact = { id: 'status.perEnv', kind: 'status', selector: 'data/status.ts#resolvedOf', read: 'facts', surfaces: ['data-st-env', 'data-runs'] };
 
 // pactoStageSaid: one of Pacto's own Stages as its switch reads it: verified (ok) or not verified yet (unknown)

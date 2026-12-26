@@ -23,7 +23,7 @@
   // what it bundles: the served fact (pkg/facts golden.bundled, "<offering> via <dependency>"), the heading and the chips alike
   type Bundle = { offering: string; dep: string };
   const BF = $derived(fact('golden.bundled', { object: name }));
-  const B = $derived<Bundle[] | null | undefined>(!BF ? undefined : !BF.known ? null : (BF.rows ?? []).map((r) => { const [offering, dep] = r.split(' via '); return { offering, dep }; }));
+  const B = $derived<Bundle[] | null | undefined>(!BF ? undefined : BF.state !== 'known' ? null : (BF.rows ?? []).map((r) => { const [offering, dep] = r.split(' via '); return { offering, dep }; }));
   let offs = $state<Off[] | null>(null);
   $effect(() => { void gpKey; void catalog().then((c) => (offs = c.offerings.filter((o) => o.requestable && o.snippet?.ref)), () => (offs = null)); });
   // the offerings it may bundle: requestable ones it does not bundle yet

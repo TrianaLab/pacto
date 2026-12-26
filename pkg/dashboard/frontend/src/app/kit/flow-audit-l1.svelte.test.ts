@@ -3,7 +3,6 @@
 // (B3), one refusal renderer (B6), one time format (C5), one agent affordance (C4) and one not-found page (M3).
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick, createRawSnippet } from 'svelte';
-import Num from './Num.svelte';
 import Res from './Res.svelte';
 import Refusal from './Refusal.svelte';
 import Timeline from './Timeline.svelte';
@@ -25,24 +24,7 @@ const put = (C: unknown, props: Record<string, unknown>, host?: HTMLElement) => 
 const at = (h: string) => { history.replaceState(null, '', h); nav.hash = h; };
 const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
-describe('Num: a count opens what it counts (B1, B8)', () => {
-  it('is a link to its list, its number the length of the list it is given', () => {
-    const d = put(Num, { n: ['a', 'b', 'c'], one: 'service', to: '#/?group=team' });
-    const a = d.querySelector('a.num')!;
-    expect(a.textContent).toBe('3 services');
-    expect(a.getAttribute('href')).toBe('#/?group=team');
-    expect(put(Num, { n: 1, one: 'caller', to: '#/x' }).textContent).toBe('1 caller');
-    expect(put(Num, { n: 12, one: 'person', many: 'people', to: '#/x', bare: true }).textContent).toBe('12');
-  });
-  it('cannot render without a target', () => {
-    expect(() => put(Num, { n: 2, one: 'service', to: '' })).toThrow(/needs a target/);
-  });
-  it('carries the scope, and the way back when it names one', () => {
-    at('#/?show=payments');
-    expect(put(Num, { n: 4, one: 'promotion', to: '#/metrics/runs?metric=promotions' }).querySelector('a')!.getAttribute('href')).toBe('#/metrics/runs?metric=promotions&show=payments');
-    const back = new URLSearchParams(put(Num, { n: 4, one: 'promotion', to: '#/delivery', from: 'Home' }).querySelector('a')!.getAttribute('href')!.split('?')[1]);
-    expect([back.get('show'), back.get('from'), back.get('fl')]).toEqual(['payments', '#/?show=payments', 'Home']);
-  });
+describe('figure targets (B8)', () => {
   it('builds the figure and event targets in one place', () => {
     expect(figHref('leadTime', { svc: 'orders' })).toBe('#/metrics/runs?metric=leadTime&window=90&svc=orders');
     expect(eventHref('sha256:ab')).toBe('#/audit?focus=sha256%3Aab');

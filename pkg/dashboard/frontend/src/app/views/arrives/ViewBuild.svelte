@@ -41,11 +41,12 @@
   $effect(() => void serviceNames().then((x) => (svcs = x)));
   // what Pacto found running that nobody declared: the served fact (pkg/facts offerings.found)
   const FF = $derived(fact('offerings.found', {}));
-  const found = $derived(FF?.known ? FF.total : null);
+  const found = $derived(FF.state === 'known' ? FF.total : null);
   const FD = $derived(fact('offerings.declared', {}));
   // the platform map's environments, ladders and gates: the served facts (pkg/facts), as Build > Advanced and the ladder list read them
   const FE = $derived(fact('platform.environments', {})), FL = $derived(fact('ladders', {})), FG = $derived(fact('platform.gates', {}));
-  const fig = $derived(FE && FL && FG && FE.known ? { envs: FE, ladders: FL, gates: FG } : null);
+  // the steps are judged once every figure is known: one read or unknown leaves the step unknown (null), never not done
+  const fig = $derived(FE.state === 'known' && FL.state === 'known' && FG.state === 'known' ? { envs: FE, ladders: FL, gates: FG } : null);
   const steps = $derived<[string, boolean | null, string][]>([
     ['Environments', fig ? fig.envs.total > 0 : null, '#/build/path?focus=new:env'],
     ['Ladder', fig ? fig.ladders.total > 0 : null, '#/build/path?new=ladder'],
@@ -94,7 +95,7 @@
   <!-- R10-07 (RC46): a draft of yours that waits is never offered only Continue: Withdraw removes it, from the one permission result -->
   <ul class="rows">{#each mineD as d (d.id)}<li data-bk-cont={d.id}><a class="t1" href={draftHref(d)}>{draftTitle(d)}</a><span class="more">{where(d.kind)}</span>{#if !isFiled(d)}<span class="r"><Act action={{ act: `draft-withdraw:${d.id}`, ref: objRef(d.kind, d.name ?? '') }} class="btn sm">Withdraw</Act></span>{/if}</li>{/each}</ul></section>{/if}
 <ul class="bk-jobs" aria-label="What do you want to build?">
-  {#each BUILD_DOORS as d (d.id)}<li class="bk-door"><a class="card bk-job" href={d.h} data-bk-door={d.id}><DoorArt door={d.id} /><b>{d.t}</b>{#if d.id === 'platform' && !published}<span class="tag acc">Start here</span>{/if}<span class="more">{d.says}</span>{#if d.lv}<ul class="more bk-lvs" data-bk-lv={d.id}>{#each BUILD_LEVELS.slice(d.lv[0] - 1, d.lv[1]) as [n, ch] (n)}<li><b>The {n}:</b> {ch}</li>{/each}</ul>{/if}<span class="bk-n" data-bk-count={d.id}>{#if d.id === 'platform' && fig}<span {...figAttrs('platform.environments')} data-fig-value={fig.envs.total}><FactFig f={fig.envs} /></span> · <span {...figAttrs('ladders')} data-fig-value={fig.ladders.total}><FactFig f={fig.ladders} /></span> · <span {...figAttrs('platform.gates')} data-fig-value={fig.gates.total}><FactFig f={fig.gates} /></span>{:else}{counts[d.id]}{/if}</span><span class="btn sm bk-go" data-bk-go={d.id}>Open</span></a>
+  {#each BUILD_DOORS as d (d.id)}<li class="bk-door"><a class="card bk-job" href={d.h} data-bk-door={d.id}><DoorArt door={d.id} /><b>{d.t}</b>{#if d.id === 'platform' && !published}<span class="tag acc">Start here</span>{/if}<span class="more">{d.says}</span>{#if d.lv}<ul class="more bk-lvs" data-bk-lv={d.id}>{#each BUILD_LEVELS.slice(d.lv[0] - 1, d.lv[1]) as [n, ch] (n)}<li><b>The {n}:</b> {ch}</li>{/each}</ul>{/if}<span class="bk-n" data-bk-count={d.id}>{#if d.id === 'platform' && fig}<span {...figAttrs('platform.environments')} data-fig-value={fig.envs.state === 'known' ? fig.envs.total : undefined}><FactFig f={fig.envs} /></span> · <span {...figAttrs('ladders')} data-fig-value={fig.ladders.total}><FactFig f={fig.ladders} /></span> · <span {...figAttrs('platform.gates')} data-fig-value={fig.gates.total}><FactFig f={fig.gates} /></span>{:else}{counts[d.id]}{/if}</span><span class="btn sm bk-go" data-bk-go={d.id}>Open</span></a>
     <ul class="bk-qs" aria-label="Quick starts: {d.t}" data-bk-qs={d.id}>{#each QUICK[d.id] ?? [] as [t, h] (t)}<li><a href={h}>{t}</a></li>{/each}</ul></li>{/each}
   {#if !published && !hidden}<li class="card bk-start" aria-labelledby="bk-st-h"><h2 class="h4" id="bk-st-h">Getting started <button type="button" class="linkb more" data-bk-hide="1" onclick={hide}>hide</button></h2>
     <ol class="bk-steps">{#each steps as [t, ok, h] (t)}<li data-bk-step={t} data-done={ok ? '1' : undefined}><span class="g {ok ? 'g-ok' : 'g-wait'}" aria-hidden="true">{ok ? '✓' : ok === null ? '?' : '○'}</span> <a href={h}>{t}</a>{#if ok === null}<span class="more"> unknown</span>{/if}</li>{/each}</ol><p class="more">Shown until the first publish.</p></li>{/if}

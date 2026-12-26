@@ -178,7 +178,7 @@ export type Claim = { offering: string; provider: string; phase: string; tone: s
 export async function claimsOf(deps: Dep[], _svcKey: string, name: string): Promise<Claim[]> {
   const cs = deps.filter((d) => d.offering && !d.unresolved);
   const F = await factNow('service.claims', { object: name });
-  const served = new Map((F.known ? F.rows ?? [] : []).map((r) => { const [o, phase, tone, word] = r.split('\t'); return [o, { phase, tone, word }] as const; }));
+  const served = new Map((F.state === 'known' ? F.rows : []).map((r) => { const [o, phase, tone, word] = r.split('\t'); return [o, { phase, tone, word }] as const; }));
   return Promise.all(cs.map(async (d) => {
     const ph = served.get(d.offering!) ?? { phase: 'unknown', tone: 'unknown', word: "Can't tell" };
     const pd = d.key ? await detail('service', d.key).catch(() => null) : null;
@@ -355,14 +355,17 @@ export async function serviceNames(): Promise<ServiceNames | null> {
 // serviceWords (builder round 10 C18): the one count of services every door reads, saying what it counts, in words over
 // served facts (convergence round 2, item 17): the services the person's teams own (services.declared over their teams,
 // what they can change) of the fleet's (services.declared); a person on no team (a local dashboard) changes them all
-export function serviceWords(fleet: Fact | null, yours: Fact | null): string {
-  const n = (f: Fact | null) => (!f ? '…' : !f.known ? 'unknown' : f.total.toLocaleString('en-US'));
-  if (!yours) return `${n(fleet)} ${fleet?.total === 1 ? 'service' : 'services'} to change`;
+export function serviceWords(fleet: Fact, yours: Fact | null): string {
+  const n = (f: Fact) => (f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : f.total.toLocaleString('en-US'));
+  if (!yours) return `${n(fleet)} ${fleet.state === 'known' && fleet.total === 1 ? 'service' : 'services'} to change`;
   return `${n(yours)} your team can change · ${n(fleet)} in the fleet`;
 }
 // teamDomain is the business domain a new service of team starts in (cold test 5 C12): the one most of the team's
 // services are in, '' when none of them names one
-export const teamDomain = (team: string): string => (team ? fact('team.domains', { object: `team:${team.replace(/^team-/, '')}` })?.rows?.[0] ?? '' : '');
+export function teamDomain(team: string): string {
+  const f = team ? fact('team.domains', { object: `team:${team.replace(/^team-/, '')}` }) : null;
+  return f?.state === 'known' ? f.rows[0] ?? '' : '';
+}
 // callersOf is who calls a service, as every count and list of its callers says it (cold test 5 C6): the services that
 // declare it, then the ones that route through it when it is a gateway, each once
 export const callersOf = (m: Pick<ServiceModel, 'consumers'> & { routedBy?: ServiceModel['routedBy'] }): { name: string; how: string }[] =>
@@ -739,8 +742,9 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
 // service.environmentsObserved, service.targetsNoEnvironment, contract.environments, service.environmentsExpired): the
 // environments its targets report, the targets that report none, then the ones the contract declares (null: the revision
 // was not read, so unknown) and how many expired. It never reads 0 while the service runs somewhere.
-export function envCounts(declared: number | null, obs: number, none: number, expired: number): string {
-  return [obs ? `${obs} observed` : '', none ? `${none} ${none === 1 ? 'target reports' : 'targets report'} no environment` : '', declared == null ? 'declared unknown' : `${declared} declared`, expired ? `${expired} expired` : ''].filter(Boolean).join(' · ');
+// a count null is one Pacto cannot tell (or still reads): said unknown, never left out as a 0
+export function envCounts(declared: number | null, obs: number | null, none: number | null, expired: number | null): string {
+  return [obs == null ? 'observed unknown' : obs ? `${obs} observed` : '', none == null ? 'targets with no environment unknown' : none ? `${none} ${none === 1 ? 'target reports' : 'targets report'} no environment` : '', declared == null ? 'declared unknown' : `${declared} declared`, expired == null ? 'expired unknown' : expired ? `${expired} expired` : ''].filter(Boolean).join(' · ');
 }
 export const envsOf = (r: RevisionDetail['revision']): Env[] => (r.environments?.items ?? []).map((e) => ({ name: e.name, file: e.file, lifetime: e.lifetime, expires: e.expires ?? '', expired: !!e.expired, status: toneOf('envCheck.status', e.status), findings: e.findings?.total ?? 0, owner: { team: e.owner?.team ?? '', dri: e.owner?.dri ?? '' }, sets: (e.sets ?? []).map((x) => `${x.configuration}/${x.path}`) }));
 function provOf(r: RevisionDetail['revision']): Prov {

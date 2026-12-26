@@ -16,7 +16,7 @@ import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
 import { W } from '../../kit/words.ts';
 import { ask, cached } from '../core.ts';
-import { factNow } from '../fact.svelte.ts';
+import { factNow, type Fact } from '../fact.svelte.ts';
 import { prereqsAt, waitingIn, waitingSaid } from './databox.ts';
 import { openSaid } from '../prereq.ts';
 import { actor } from '../../../lib/session.svelte.ts';
@@ -301,9 +301,9 @@ export function lifeOf(L: DeliveryLifecycle | null, ns: string, stage: string): 
 // The Stage's served evaluation (pkg/facts stage.evaluation and stage.targets, object <service>/<environment>): whether a
 // Stage delivers the environment, its tone and the target that sets it, the freeze and its reason, the pause, the versions
 // it runs and each target's tone and why, all computed by the server; stageOf only words them.
-type Served = { known: boolean; rows?: string[] | null } | null | undefined;
-const evalOf = (f: Served) => { const r = f?.known ? f.rows?.[0] : undefined; if (!r) return null; const v = new URLSearchParams(r); return { found: v.get('found') === 'true', tone: v.get('tone') || 'unknown', bad: v.get('bad') ?? '', frozen: v.get('frozen') === 'true', frozenReason: v.get('frozenReason') ?? '', paused: v.get('paused') ?? '', running: v.get('running') ?? '' }; };
-const targetRows = (f: Served) => (f?.known ? f.rows ?? [] : []).map((r) => Object.fromEntries(new URLSearchParams(r)) as Record<'ns' | 'stage' | 'cluster' | 'tone' | 'why' | 'state' | 'version' | 'level', string>);
+type Served = Fact | null | undefined;
+const evalOf = (f: Served) => { const r = f?.state === 'known' ? f.rows[0] : undefined; if (!r) return null; const v = new URLSearchParams(r); return { found: v.get('found') === 'true', tone: v.get('tone') || 'unknown', bad: v.get('bad') ?? '', frozen: v.get('frozen') === 'true', frozenReason: v.get('frozenReason') ?? '', paused: v.get('paused') ?? '', running: v.get('running') ?? '' }; };
+const targetRows = (f: Served) => (f?.state === 'known' ? f.rows : []).map((r) => Object.fromEntries(new URLSearchParams(r)) as Record<'ns' | 'stage' | 'cluster' | 'tone' | 'why' | 'state' | 'version' | 'level', string>);
 // more.status: the served resolved record of this environment (pkg/facts status.perEnv), the one every view words;
 // more.ev and more.tg: its served evaluation and targets
 export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHistory | null, more: { life?: DeliveryLifecycle | null; progress?: DeliveryProgress | null; status?: Resolved | null; ev?: Served; tg?: Served } = {}): StageM {

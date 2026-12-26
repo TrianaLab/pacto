@@ -38,7 +38,7 @@
   import { kindWord } from '../../data/shell/entity.ts';
   import { promptOf, readinessSpec, envSpec } from '../../kit/prompts.ts';
   import { persistenceSaid } from '../../data/ax/counts.ts';
-  import { fact, factSaid } from '../../data/fact.svelte.ts';
+  import { fact, factSaid, factMore } from '../../data/fact.svelte.ts';
 import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../data/facts.ts';
   import type { ContractModel } from '../../data/shell/entity.ts';
   import { toneSt } from '../../iso/scenes.ts';
@@ -67,8 +67,9 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
   const o = $derived({ object: m.revKey });
   const C = (k: string) => fact(`contract.${k}`, o);
   // a served total as a bare number in words around it ('unknown' while Pacto cannot tell, '…' while read)
-  const N = (k: string) => { const f = C(k); return !f ? '…' : !f.known ? 'unknown' : String(f.total); };
-  const n = (k: string) => C(k)?.total ?? 0;
+  const N = (k: string) => { const f = C(k); return f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : String(f.total); };
+  // a segment's number when Pacto knows it; none while read or unknown (never a 0)
+  const n = (k: string) => { const f = C(k); return f.state === 'known' ? f.total : undefined; };
   const OPS = $derived(C('operations'));
   const spec = $derived({
     center: { label: `${m.name} ${m.version}`, sub: `${N('sectionsDeclared')} of ${factSaid(C('sections'))} · ${m.valid ? 'valid' : 'invalid'}`, tone: m.status?.wd ? 'warn' : 'accent' },
@@ -133,7 +134,7 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
     <div class="cards">{#each m.ifaces as i (i.name)}<div class="dcard"><h3><a href={withQ(pathOf(), { opi: opi === i.name ? '' : i.name, opp: '' })}>{i.name}</a> <Pmk prov="declared" /></h3><dl class="kvg"><dt>type</dt><dd>{i.type}</dd><dt>ref</dt><dd><Copyable full={i.ref} /></dd><dt>visibility</dt><dd>{i.visibility}</dd><dt>operations</dt><dd>{#if i.ops == null}<span class="g g-unknown">?</span> document unreadable{:else}{fmt(i.ops)}{/if}</dd></dl></div>{/each}</div>
     <div class="bar"><Filt key="opq" ph="Search {N('operations')} operations" /><Fsegs key="opm" opts={[['GET', 'GET'], ['POST', 'POST'], ['PUT', 'PUT'], ['DELETE', 'DELETE'], ['mutating', '✎ mutating']]} />{#if opi}<a class="fchip" href={withQ(pathOf(), { opi: '' })}>{opi} ×</a>{/if}</div>
     <PagedList items={opsF} key="opp" per={40} label="operations">{#snippet row(o)}<li><span class="k" title={o.path}><span class="mth">{o.method}</span> {o.path}</span><span title={o.summary}>{o.summary}</span><span>{o.mutating ? '✎ mutating' : 'read only'}</span><span class="more" title={o.iface}>{o.iface}</span></li>{/snippet}</PagedList>
-    {#if m.operations.length < n('operations')}<p class="more">{fmt(n('operations') - m.operations.length)} more operations are not in this answer: <span class="mono">pacto fleet get revision:{m.name}@{m.version}</span> lists them all.</p>{/if}
+    {#if OPS.state === 'known' && factMore(OPS, m.operations.length)}<p class="more">{fmt(factMore(OPS, m.operations.length))} more operations are not in this answer: <span class="mono">pacto fleet get revision:{m.name}@{m.version}</span> lists them all.</p>{/if}
   </Fold>
   <Fold id="c-deps" title="Dependencies" summary="{factSaid(C('dependencies'))} · {factSaid(C('dependenciesOptional'))} · {factSaid(C('dependenciesUnresolved'))}{m.hiddenDeps ? ` · ${m.hiddenDeps} hidden` : ''}" open={anyQ('dpf', 'dpfp', 'dep')}>
     <Fsegs key="dpf" opts={[['in-range', '✓ in range', n('dependenciesInRange')], ['out-of-range', '✕ out of range', n('dependenciesOutOfRange')], ['unknown', '? unknown', n('dependenciesRangeUnknown')], ['unresolved', '✕ unresolved', n('dependenciesUnresolved')], ['optional', 'optional', n('dependenciesOptional')]]} />
@@ -177,7 +178,7 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
     {#if m.breaks.length}<PagedList items={m.breaks} key="bkp" per={20} label="announced breaks">{#snippet row(b)}<li><span class="k" title={b.reason}>{b.reason}</span><span><a href={detailHref('svc', b.consumer)}>{b.consumer}</a></span><span>{b.expires ? 'expires ' + b.expires : 'no expiry'}</span><span></span></li>{/snippet}</PagedList>{:else}<Calm>This contract announces no break.</Calm>{/if}
     {#if m.breaksHidden}<p class="more">{m.breaksHidden} more breaks are hidden by your permissions.</p>{/if}
   </Fold>
-  <Fold id="c-acc" title="Accepted ranges and breaks" summary="{factSaid(C('accepted'))} · {C('acceptedBreaks')?.known === false ? 'breaks unknown' : factSaid(C('acceptedBreaks'))}" open={anyQ('acp')}>
+  <Fold id="c-acc" title="Accepted ranges and breaks" summary="{factSaid(C('accepted'))} · {C('acceptedBreaks').state === 'unknown' ? 'breaks unknown' : factSaid(C('acceptedBreaks'))}" open={anyQ('acp')}>
     {#if m.accepted.length}<PagedList items={m.accepted} key="acp" per={20} label="acceptance records">{#snippet row(a)}<li><span class="k" title={a.field}>{a.field}</span><span><Pmk prov="accepted" tip="Accepted by {a.signer}" worded={false} />{a.signer}</span><span><Sw status={acceptanceTone(a.state)} word={a.state} /></span><span></span></li>{/snippet}</PagedList>{:else}<p class="more">Nobody accepted an inferred field into this revision.</p>{/if}
     {#if m.acceptedBreaks?.length}<h3 class="h4">Accepted breaks</h3><ul class="rows">{#each m.acceptedBreaks as b, i (i)}<li><span class="t1">{b.provider} {b.version}</span><span class="r" title={b.reason}><Sw status={acceptanceTone(b.state, true)} word={b.state} /> by {b.signer}</span></li>{/each}</ul>{/if}
     {#if !m.acceptedBreaks}<p class="more">No source read the acceptance records attached to this revision, so its accepted breaks are unknown.</p>{:else if m.acceptedWhy}<p class="more">{m.acceptedWhy}</p>{/if}
@@ -189,7 +190,7 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
     <h3 class="h4">Findings <span class="more"><FactFig f={C('findings')} bare /></span></h3>{#if m.findings.length}<PagedList items={m.findings} key="vfp" per={10} label="findings">{#snippet row(f, k)}<li id="vf-{k}"><span class="k"><Sw status={f.severity} word={f.severity} /> {human(f.code)}</span><span title={f.path}>{f.path}</span><span></span><span></span><span class="sub">{f.message}</span></li>{/snippet}</PagedList>{:else}<Calm>Validation found nothing to fix.</Calm>{/if}
   </Fold>
   <Fold id="c-fields" title="Field provenance" summary={m.fields ? `${factSaid(C('fields'))} · ${PROVS.map((k) => `${N(PROV_KEY[k])} ${k}`).join(' · ')}` : 'unknown for this revision'} open={anyQ('fpv', 'fdp')}>
-    {#if m.fields}<Fsegs key="fpv" opts={PROVS.map((k): [string, string, number] => [k, k, n(PROV_KEY[k])])} />{#if m.fieldsHidden}<p class="more">{m.fieldsHidden} fields are hidden by your permissions.</p>{/if}
+    {#if m.fields}<Fsegs key="fpv" opts={PROVS.map((k): [string, string, number | undefined] => [k, k, n(PROV_KEY[k])])} />{#if m.fieldsHidden}<p class="more">{m.fieldsHidden} fields are hidden by your permissions.</p>{/if}
       <PagedList items={m.fields.filter((f) => !fpv || f.prov === fpv)} key="fdp" per={50} label="fields">{#snippet row(f)}<li><span class="k" title={f.path}>{f.path}</span><span><Pmk prov={f.prov} />{f.prov}</span><span title={f.by}>{f.by}</span><span>{f.asOf ? asOfText(f.asOf) : ''}</span></li>{/snippet}</PagedList>
     {:else}<p class="more">Pacto reports where each field comes from for a service's current revision only.</p>{/if}
   </Fold>

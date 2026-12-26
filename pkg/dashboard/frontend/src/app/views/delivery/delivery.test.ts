@@ -659,7 +659,7 @@ describe('Delivery pages', () => {
 
   it('zooms to one environment with its Audit log section folded in the card', async () => {
     // the card's Stage count is the served delivery.stages of prod (pkg/facts over the delivery read)
-    serveFacts({ 'delivery.stages': { total: 2, known: true, rows: ['a prod (ns/a)', 'b prod (ns/b)'], unit: 'Stage' }, 'environment.services': { total: 2, known: true, rows: ['orders-service', 'payments-service'], unit: 'service' } });
+    serveFacts({ 'delivery.stages': { total: 2, known: true, rows: ['a prod (ns/a)', 'b prod (ns/b)'], unit: 'Stage' }, 'services.staged': { total: 2, known: true, rows: ['orders-service', 'payments-service'], unit: 'service' } });
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery?focus=env:prod') } });
     await settle();
     // the card counts what the map counts, its Stages, and lists them in sight, each linked to its service (cold test 3, C13)

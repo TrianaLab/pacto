@@ -64,7 +64,9 @@ const W = 'status|phase|state|verdict|outcome|result|mode';
 const B = 'ready|held|paused|frozen|pending';
 const S = 'ready|running|held|paused|frozen|pending|waiting|approved|rejected|published|failed|passed|blocked|creating|requested|connected|disconnected|healthy|unhealthy|unknown|active|expired|done|draft|joined|silent|stale|ok|error|compliant|noncompliant|conformant|drifted|in sync|out of sync';
 export const DERIVE: readonly RegExp[] = [
-  new RegExp(String.raw`\.(?:${W})\s*[!=]==?\s*'[A-Za-z][\w-]*'`),
+  // a fact's own state (data/fact.svelte.ts: loading, unknown or known, words no model state uses) is read to narrow the
+  // union, never inferred from another state: comparing it to 'known' or 'loading' is no derivation
+  new RegExp(String.raw`\.(?:${W})\s*[!=]==?\s*'(?!(?:known|loading)')[A-Za-z][\w-]*'`),
   new RegExp(String.raw`switch\s*\(\s*[\w.?]+\.(?:${W})\s*\)`),
   new RegExp(String.raw`\.includes\(\s*[\w.?]+\.(?:${W})\s*\)`),
   new RegExp(String.raw`\.(?:${W})\s*[!=]==?\s*[\w.?]+\.(?:${W})\b`),

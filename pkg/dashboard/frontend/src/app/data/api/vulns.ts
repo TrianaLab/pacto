@@ -91,15 +91,17 @@ export const perService = (L: AffectedItem[]) => L.filter((it, i) => L.findIndex
 // vFacts (convergence round 2, item 17): an advisory's counts, every one served (pkg/facts cve.*: the services it affects,
 // running, in production, not running, cleared by VEX, the owners to notify and the revisions Pacto cannot judge); cve.production
 // is unknown when no target of an affected revision names its environment, never 0
-export type VFacts = Record<'aff' | 'run' | 'prod' | 'elsewhere' | 'none' | 'vex' | 'unk' | 'owners', Fact | null>;
+export type VFacts = Record<'aff' | 'run' | 'prod' | 'elsewhere' | 'none' | 'vex' | 'unk' | 'owners', Fact>;
 export const vFacts = (id: string): VFacts => {
   const o = { object: id };
   return { aff: fact('cve.affected', o), run: fact('cve.running', o), prod: fact('cve.production', o), elsewhere: fact('cve.runningElsewhere', o), none: fact('cve.idle', o), vex: fact('cve.vex', o), unk: fact('cve.unknown', o), owners: fact('cve.owners', o) };
 };
 // a served total in words beside its own unit word ('…' while read, 'unknown' when Pacto cannot tell)
 // R12-38: through the one number formatter ('10,171', never '10171' beside '9,387')
-export const nOf = (f: Fact | null | undefined): string => (!f ? '…' : !f.known ? 'unknown' : formatCount(f.total ?? 0));
+export const nOf = (f: Fact): string => (f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : formatCount(f.total));
 // vLine: the summary line over the served counts, in words
 export function vLine(c: VFacts): string {
-  return `${factSaid(c.aff)} affected, ${c.prod?.known === false ? `${nOf(c.run)} running` : `${nOf(c.prod)} in production`}${c.vex?.total ? `; ${nOf(c.vex)} not affected (VEX)` : ''}${c.unk?.total ? `; ${factSaid(c.unk)} Unknown (no SBOM or no fresh scan)` : ''}`;
+  // a clause is left out only when its count is known to be none: unknown and loading are said as such
+  const none = (f: Fact) => f.state === 'known' && !f.total;
+  return `${factSaid(c.aff)} affected, ${c.prod.state === 'known' || c.prod.state === 'loading' ? `${nOf(c.prod)} in production` : `${nOf(c.run)} running`}${none(c.vex) ? '' : `; ${nOf(c.vex)} not affected (VEX)`}${none(c.unk) ? '' : `; ${factSaid(c.unk)} Unknown (no SBOM or no fresh scan)`}`;
 }

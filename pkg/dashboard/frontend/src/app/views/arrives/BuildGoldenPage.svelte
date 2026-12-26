@@ -14,7 +14,7 @@
 
   let { gp, name, map = null }: { gp: GoldenPathPage | InferredGoldenPath | null; name: string; map?: PlatformMap } = $props();
   const d = $derived(gp && 'd' in gp ? gp.d : null);
-  const dels = (kids: string[], created: Fact | null, version: string) => gpDel(name, kids, created, version);
+  const dels = (kids: string[], created: Fact, version: string) => gpDel(name, kids, created, version);
 </script>
 
 {#snippet more()}<OwnerEdit kind="golden-path" {name} summary={d?.entity.summary ?? ''} team={d?.service.ownership?.owner ?? ''} menu />{/snippet}

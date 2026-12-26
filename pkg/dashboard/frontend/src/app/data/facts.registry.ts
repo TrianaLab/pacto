@@ -53,7 +53,7 @@ export const REGISTRY = {
   'todo.repositories': { served: true, scope: 'view', read: 'facts', what: 'repositories in scope with no CI connected: the To do\'s CI step' },
   'services.noRepository': { served: true, scope: 'view', read: 'facts', what: 'services with a contract no repository names, so whether they have CI is unknown' },
   // ── the fleet map's services (Home, the graph, a team, a domain, Group by) ──
-  'services': { served: true, scope: 'view', order: 0, read: 'facts', what: 'services and the outside systems they call', parts: ['services.declared', 'services.inferred', 'services.external'] },
+  'services': { served: true, scope: 'view', order: 0, read: 'facts', what: 'services in scope, declared and inferred: a team\'s, a domain\'s, a cluster\'s and an environment\'s services in their scope (object narrows a list: show|match)', parts: ['services.declared', 'services.inferred'] },
   'services.declared': { served: true, scope: 'view', order: 1, read: 'facts', what: 'services with a contract' },
   'services.inferred': { served: true, scope: 'view', order: 2, read: 'facts', what: 'services Pacto found running with no contract' },
   'services.external': { served: true, scope: 'view', order: 3, read: 'facts', what: 'outside systems the services call' },
@@ -62,7 +62,6 @@ export const REGISTRY = {
   'services.warning': { served: true, scope: 'view', read: 'facts', what: 'services whose worst open finding is a warning' },
   // Group by environment: services per environment, each service once per environment it runs in (never its targets)
   'services.problem': { served: true, scope: 'view', read: 'facts', what: 'services whose worst open finding is an error or a warning (services.error plus services.warning)' },
-  'services.byEnv': { served: true, scope: 'view', read: 'facts', what: 'services running in one environment' },
   'findings.error': { served: true, scope: 'view', read: 'facts', what: 'open findings in scope whose severity is error (a drill\'s fleet level)' },
   'findings.open': { served: true, scope: 'view', read: 'facts', what: 'open findings in scope, paged (first N of M, never a 500 cap)' },
   match: { served: true, scope: 'view', order: 1, read: 'facts', what: 'of what Pacto can observe matches its contract' },
@@ -75,8 +74,6 @@ export const REGISTRY = {
   'offerings.notAvailable': { served: true, scope: 'person', read: 'facts', what: 'offerings you cannot add: the declared ones you may not add, then what Pacto found running (the Not available to you fold)', parts: ['offerings.unavailable', 'offerings.found'] },
   'offerings.all': { served: true, scope: 'person', read: 'facts', what: 'every offering the catalog lists: the ones you can add, then the ones under Not available to you (the count sentence\'s total)', parts: ['offerings.requestable', 'offerings.notAvailable'] },
   // ── teams and domains ──
-  'team.services': { served: true, scope: 'object', order: 0, read: 'facts', what: 'services the team owns' },
-  'domain.services': { served: true, scope: 'object', read: 'facts', what: 'services the domain holds' },
   // ── platform: ladders, Stages, environments (Build, the platform map, Delivery) ──
   ladders: { served: true, scope: 'fleet', read: 'facts', what: 'ladders the platform map publishes (Show all, Build and the ladder list alike); under a team scope the ones that team follows (Delivery Now\'s "3 of 7")' },
   'delivery.stages': { served: true, scope: 'view', read: 'facts', what: 'Stages delivering into one environment (the Delivery box and its panel alike)' },
@@ -96,7 +93,6 @@ export const REGISTRY = {
   'sources.fleet': { served: true, scope: 'fleet', order: 0, read: 'facts', what: 'data sources connected' },
   'touched.byRelation': { served: true, scope: 'view', read: 'facts', what: 'objects Pacto touches, per relation (managed, adopted, wrapped, observed)' },
   repositories: { served: true, scope: 'fleet', read: 'facts', what: 'repositories Pacto reads (the Repositories tab heading and its pager alike)' },
-  'cluster.services': { served: true, scope: 'object', read: 'facts', what: 'services observed running on one cluster' },
   // ── security ──
   'cve.consumers': { served: true, scope: 'object', read: 'facts', what: 'services that consume an affected revision (every one drawn)' },
   'cve.missingSbom': { served: true, scope: 'object', read: 'facts', what: 'services an advisory cannot be judged on for want of an SBOM, each once' },
@@ -145,7 +141,7 @@ export const REGISTRY = {
   // ── round 12 (lane facts): the figures each page draws from its own server answer, keyed so a second surface is held to one number ──
   'offering.consumers': { served: true, scope: 'object', read: 'facts', what: 'services that use one offering' },
   'environment.stages': { served: true, scope: 'object', read: 'facts', what: 'Stages of one environment' },
-  'environment.services': { served: true, scope: 'object', read: 'facts', what: 'services with a Stage in one environment (what a gate into it would hold)' },
+  'services.staged': { served: true, scope: 'object', read: 'facts', what: 'services with a Stage in one environment (what a gate into it would hold)' },
   'gate.stages': { served: true, scope: 'object', read: 'facts', what: 'Stages into one environment that declare one gate kind' },
   'findings.health': { served: true, scope: 'view', read: 'facts', what: 'health findings in scope' },
   'findings.unowned': { served: true, scope: 'view', read: 'facts', what: 'findings of no owner in scope (Home\'s context pillar)' },
@@ -181,7 +177,7 @@ export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
 export const metricFact = (m: string): FactKey | undefined => (`metric.${m}` in REGISTRY ? (`metric.${m}` as FactKey) : undefined);
 
 // ── the one reader ── fact(key, scope) for every key (data/fact.svelte.ts)
-export { fact, factSaid, factMore, type Fact, type FactScope as FactAt } from './fact.svelte.ts';
+export { fact, factSaid, factMore, type Fact, type FactKnown, type FactScope as FactAt } from './fact.svelte.ts';
 export type ServedKey = { [K in FactKey]: (typeof REGISTRY)[K] extends { served: true } ? K : never }[FactKey];
 
 // ── the builder's and Build's figures (round 7, R7-02) ──

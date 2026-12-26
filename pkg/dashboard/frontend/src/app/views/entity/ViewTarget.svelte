@@ -27,7 +27,7 @@
   const NE = $derived(fact('target.errors', o)), NW = $derived(fact('target.warnings', o));
 
   const fg = $derived(q().get('tfg') || '');
-  const codes = $derived(NK?.rows ?? []);
+  const codes = $derived((NK?.state === 'known' ? NK.rows : []));
   const exact = $derived(m.revisionMatch === 'exact');
   const replicas = $derived(m.runtime.find((r) => r.key === 'replicas')?.value);
   const has = (code: string) => m.findings.some((f) => f.code === code);
@@ -38,7 +38,7 @@
     right: m.runtime.map((r): FocusNode => ({ label: `${r.key} ${r.value.split('@')[0].split('/').pop()}`, sub: r.value, tone: (r.key === 'image' && has('IMAGE_DIGEST_MISMATCH') ? 'err' : 'ok'), edge: { label: 'runs' } })).concat(
       // the drawing never reads all fine beside a target that is not (flow audit B4): its findings stand as one node, in the
       // worst finding's tone, that opens the list
-      m.findings.length ? [{ label: factSaid(NF), sub: andList(codes.map((c) => said(c).toLowerCase())), tone: NE?.total ? 'err' : NW?.total ? 'warn' : 'unknown', href: '#t-find', edge: { label: 'contradicts' } }] : []),
+      m.findings.length ? [{ label: factSaid(NF), sub: andList(codes.map((c) => said(c).toLowerCase())), tone: NE.state === 'known' && NE.total ? 'err' : NW.state === 'known' && NW.total ? 'warn' : 'unknown', href: '#t-find', edge: { label: 'contradicts' } }] : []),
   });
   const answer = $derived(`${m.version ? `Revision ${m.version} ` : 'The revision '}${exact ? 'matched exactly: the running image digest is the published one' : 'matched by its contract annotation, not by digest'}. ${m.findings.length ? `${factSaid(NF)}; each names the contract path it contradicts.` : 'Zero findings.'}`);
 </script>
@@ -51,7 +51,7 @@
 <Fig question="Does what runs match what the contract declares?" {answer}><Focus {spec} /></Fig>
 <div class="folds">
   <Fold id="t-find" title="Conformance findings" summary={m.findings.length ? `${factSaid(NF)} of ${factSaid(NK)}` : 'none'} open>
-    <Fsegs key="tfg" opts={codes.map((c): [string, string, number] => [c, said(c), fact('target.findingsCode', { object: `${m.key}|${c}` })?.total ?? 0])} />
+    <Fsegs key="tfg" opts={codes.map((c): [string, string, number | undefined] => [c, said(c), ((f) => (f.state === 'known' ? f.total : undefined))(fact('target.findingsCode', { object: `${m.key}|${c}` }))])} />
     <PagedList items={m.findings.filter((f) => !fg || f.code === fg)} key="tfp" per={10} label="findings">{#snippet row(f)}<li data-code={f.code}><span class="k"><Sw status={f.severity} word={f.severity} /> {said(f.code)}</span><span title={f.path}>{f.path}</span><span style="grid-column:span 2" title={f.message}>{f.message}</span>{#if m.service}{@const st = checkStepOf({ code: f.code, env: m.ns, subject: f.subject }, m.service)}<a style="grid-column:span 2" href={st.href} data-fix={st.flow}>{st.label}</a>{/if}</li>{/snippet}</PagedList>
   </Fold>
   {#if m.coverage}<Fold id="t-cov" title="Coverage" summary="{m.coverage.evaluated} of {m.coverage.required} checks evaluated"><div class="meter" role="img" aria-label="{m.coverage.evaluated} of {m.coverage.required} evaluated"><i class={m.coverage.evaluated < m.coverage.required ? 'low' : ''} style="inline-size:{(m.coverage.evaluated / Math.max(1, m.coverage.required)) * 100}%"></i></div><p class="more">Some checks could not run: no source reports them. Unknown never counts as compliant.</p></Fold>{/if}

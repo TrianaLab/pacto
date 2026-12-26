@@ -4,7 +4,7 @@
 // section (kit/Metrics) name a metric only through here, so "Time to prod" and "lead time" can never name one figure
 // twice. The server's MetricNames (pkg/runrecord/stats) is the same list; its TestEveryMetricTileEqualsItsDrill holds every
 // metric x window x scope to tile == drill length, and metrics.test.ts holds this list to the server's.
-import { factNow, type FactScope as FactAt } from './fact.svelte.ts';
+import { factNow, type Fact, type FactScope as FactAt } from './fact.svelte.ts';
 import { metricFact } from './facts.registry.ts';
 import { fmt, plural } from '../kit/kit.ts';
 import { gateWords } from './verdict.ts';
@@ -87,7 +87,7 @@ export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
 // each publish record) and is null with no joined promotion, which the section says. A read that fails is null: Unknown,
 // never 0.
 // factSeconds: a served duration fact's figure (its value, in hours) in seconds; null when it has none
-export const factSeconds = (f: { known: boolean; value?: number | null } | null | undefined): number | null => (f?.known && f.value != null ? Math.round(f.value * 3600) : null);
+export const factSeconds = (f: Fact): number | null => (f.state === 'known' && f.value != null ? Math.round(f.value * 3600) : null);
 export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promise<number | null> {
   const window = WINDOW_OF[w] ?? '90d';
   const key = metricFact(m);
@@ -98,7 +98,7 @@ export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promis
   // read through the facts client (fact.svelte.ts); a read that fails or does not know is null, Unknown, never 0
   const sc = Object.fromEntries(Object.entries({ service: o.service, env: o.kind === 'data' ? '' : o.env, configuration: o.kind === 'data' ? o.box : '', team: o.team, domain: o.domain, cluster: o.cluster }).filter(([, v]) => v));
   const x = await factNow(key, { ...sc, window: window as FactAt['window'] });
-  if (!x.known) return null;
+  if (x.state !== 'known') return null;
   return METRIC[m].duration ? factSeconds(x) : x.total;
 }
 

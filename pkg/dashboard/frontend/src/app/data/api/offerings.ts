@@ -89,7 +89,8 @@ export async function usersOf(key: string): Promise<{ n: string; st: string }[] 
 // What an offering's detail says beyond the list: its users and the environments where it is available (its
 // availability by environment label, available or degraded). Not read: null, so both stay unknown.
 // total: how many services use it, as its page counts them, so the card and the page say the same Used by
-export type Facts = { cs: { n: string; st: string }[]; envs: string[]; envsPartial: boolean; total: number; hidden: number };
+// total: its served users, null when Pacto cannot tell (the card keeps the catalog's own count, never a 0)
+export type Facts = { cs: { n: string; st: string }[]; envs: string[]; envsPartial: boolean; total: number | null; hidden: number };
 // the counts and the environments are served (pkg/facts offering.consumers, .runsIn, .uncertain), read beside the detail
 const readFacts = (key: string): Promise<Facts | null> => Promise.resolve().then(() => api.fleetEntityDetail('offering', key)).then((d) => servedFacts(key, d), () => null);
 const servedFacts = async (key: string, d: Awaited<ReturnType<typeof api.fleetEntityDetail>>): Promise<Facts | null> => {
@@ -103,7 +104,7 @@ export async function factsOf(keys: readonly string[]): Promise<Map<string, Fact
   return new Map(await Promise.all(keys.map(async (k) => [k, await cached(`offerings:facts:${k}`, () => readFacts(k))] as const)));
 }
 // An offering with its facts: its users only when it has some, so a card draws no squares for an unread preview.
-export const withFacts = (o: Off, f: Facts | null | undefined): Off => (f ? { ...o, consumers: f.total, hidden: f.hidden, cs: f.total ? f.cs : undefined, envs: f.envs, envsPartial: f.envsPartial } : o);
+export const withFacts = (o: Off, f: Facts | null | undefined): Off => (f ? { ...o, ...(f.total != null ? { consumers: f.total, cs: f.total ? f.cs : undefined } : {}), hidden: f.hidden, envs: f.envs, envsPartial: f.envsPartial } : o);
 function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>, U: Fact, E: Fact, P: Fact): Facts | null {
   if (d?.entity.kind !== 'offering') return null;
   const o = (d as OfferingEntityDetail).offering;
@@ -111,7 +112,7 @@ function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>, U: Fact
   for (const u of o.consumers?.items ?? []) if (!seen.has(u.consumer.label)) seen.set(u.consumer.label, complianceTone(u.consumer.status));
   // its users (offering.consumers, served: every one, each service once), the environments its resources run in and whether
   // that answer is partial; an unread fact leaves them unknown
-  return { cs: [...seen].slice(0, USERS_SHOWN).map(([n, st]) => ({ n, st })), envs: E.known ? E.rows ?? [] : [], envsPartial: !E.known || !P.known || P.total > 0, total: U.known ? U.total : 0, hidden: (d as OfferingEntityDetail).offering.hiddenConsumers ?? 0 };
+  return { cs: [...seen].slice(0, USERS_SHOWN).map(([n, st]) => ({ n, st })), envs: E.state === 'known' ? E.rows : [], envsPartial: E.state !== 'known' || P.state !== 'known' || P.total > 0, total: U.state === 'known' ? U.total : null, hidden: (d as OfferingEntityDetail).offering.hiddenConsumers ?? 0 };
 }
 
 // The shape of an offering: every field of its providers' closed configuration schemas is a parameter a consumer may
@@ -260,7 +261,7 @@ export async function requestStatus(name: string, svc: string): Promise<RequestS
 // claimPhase: the served phase of svc's claim on offering (service.claims rows: <offering>\t<phase>\t<tone>\t<word>)
 export async function claimPhase(svc: string, offering: string): Promise<string> {
   const f = await factNow('service.claims', { object: svc }).catch(() => null);
-  return (f?.known ? (f.rows ?? []).map((r) => String(r).split('\t')).find(([o]) => o === offering)?.[1] : '') ?? '';
+  return (f?.state === 'known' ? f.rows.map((r) => r.split('\t')).find(([o]) => o === offering)?.[1] : '') ?? '';
 }
 // The four states a request shows, and the one it is at: Requested, Approved (published, or the service already reads it),
 // Creating (until its provider reports Ready) and Ready. A draft stays at Requested until a person approves it.

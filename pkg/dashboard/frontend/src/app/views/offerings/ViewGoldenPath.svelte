@@ -30,7 +30,7 @@
   import KdHist from './KdHist.svelte';
   import BuiltBy from './BuiltBy.svelte';
   import type { DelItem } from '../../kit/del.ts';
-  import { plural, withQ, detailHref, complianceTone, complianceWord, pageParam } from '../../kit/kit.ts';
+  import { plural, withQ, detailHref, complianceTone, complianceWord } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import { frame } from '../../data/frame.svelte.ts';
@@ -40,7 +40,7 @@
   import { GP_IS } from '../arrives/arrives.ts';
 
   // Build's editors, drawn in this shell's places (absent on the Offerings page); dels gets the services created from it
-  type Edit = { dels: (kids: string[], created: Fact | null, version: string) => DelItem[]; more?: Snippet; drafts?: Snippet; bundled?: Snippet<[string]> };
+  type Edit = { dels: (kids: string[], created: Fact, version: string) => DelItem[]; more?: Snippet; drafts?: Snippet; bundled?: Snippet<[string]> };
   let { gp: page, name, map = null, edit = null }: { gp: GoldenPathPage | InferredGoldenPath | null; name: string; map?: PlatformMap; edit?: Edit | null } = $props();
   const seeHref = $derived(`#/golden-paths/${encodeURIComponent(name)}`), editHref = $derived(`#/build/golden-paths/${encodeURIComponent(name)}`);
   const crumb = $derived<[string, string?][]>(edit ? [['Build', '#/build'], ['The catalog', '#/build/catalog?open=golden'], [name]] : [['Offerings', '#/offerings'], ['Start a new service', withQ('#/offerings', { tab: 'start' })], [name]]);
@@ -100,7 +100,7 @@
   {/snippet}
   <ModelRail label="How a developer uses {name}" acts={cmd ? use : null} drawing={fig} />
   {@render edit?.bundled?.(gp.d.entity.key)}
-  <div class="folds"><Fold title="Every service it created">{#snippet summary()}<FactFig f={GS} />, one square each{/snippet}{#if kids.length}<Waffle list={kids.map((v) => ({ name: v.label, state: complianceTone(v.status), items: 1 }))} f={GS} page={pageParam('wpage')} />{:else}<p class="more">{EMPTY_LINE.created}</p>{/if}</Fold></div>
+  <div class="folds"><Fold title="Every service it created">{#snippet summary()}<FactFig f={GS} />, one square each{/snippet}{#if GS.state === 'known' && !GS.total}<p class="more">{EMPTY_LINE.created}</p>{:else}<Waffle k="golden.services" at={{ object: name }} dress={new Map(kids.map((v) => [v.label, { name: v.label, state: complianceTone(v.status), items: 1 }]))} label="services created from {name}" />{/if}</Fold></div>
   <AuditSection page={gp.audit} objs={[name]} ref="golden-path/{name}" />
   <KdHist kind="golden-path" id={name} source={t.instantiate?.ref.split('@')[0]} />
 {/if}

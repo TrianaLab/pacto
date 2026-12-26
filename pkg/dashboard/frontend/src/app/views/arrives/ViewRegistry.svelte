@@ -36,7 +36,7 @@
   // offering, and past one page the kernel's plan counts it, so a partial list never reads as the whole
   // the catalog page holds every declared offering when the served offerings.declared counts no more than it lists
   const OD = $derived(fact('offerings.declared', {}));
-  const whole = $derived(!!cat && !!OD?.known && (OD.total === 0 || (cat.offerings ?? []).filter((o) => o.prov === 'declared')[OD.total - 1] !== undefined));
+  const whole = $derived(!!cat && OD?.state === 'known' && (OD.total === 0 || (cat.offerings ?? []).filter((o) => o.prov === 'declared')[OD.total - 1] !== undefined));
   const dels = $derived<DelItem[]>([...new Set([...catalogs, ...(cat?.offerings ?? []).flatMap((o) => o.from ?? [])])].map((c) => ({ key: 'catalog:' + c, label: 'Remove imported catalog', verb: 'Remove', kind: 'catalog', name: c, uses: whole ? (cat?.offerings ?? []).filter((o) => o.from?.includes(c) && o.consumers > 0).map((o) => o.n) : [], usesLabel: 'Blocks from it in use', change: { kind: 'catalog', name: c, action: 'delete' } })));
   const runIn = (digest: string) => runs?.by[digest] ?? [];
   const runWords = (digest: string) => (!runs ? 'unknown: Pacto could not read the Stages' : runIn(digest).length ? runIn(digest).join(', ') : runs.partial ? 'in no environment Pacto read; the Stages read is partial' : 'in no environment Pacto read');

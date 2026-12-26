@@ -176,7 +176,7 @@ function served(owner: string, verb: Verb, st?: { op: string } & OpState): Serve
   const tail = st ? `|${st.phase ?? ''}|${st.by ?? ''}` : '', object = tail && tail !== '||' ? `${owner}|${verb}|${st!.op}${tail}` : `${owner}|${verb}`;
   let row: string | null | undefined;
   if (hook) row = hook(owner, verb, object);
-  else { const f = fact('person.may', { object }); row = !f ? null : f.known ? f.rows?.[0] : undefined; }
+  else { const f = fact('person.may', { object }); row = f.state === 'loading' ? null : f.state === 'known' ? f.rows[0] : undefined; }
   if (row === null) return null;
   if (row === undefined) return 'unknown';
   const q = new URLSearchParams(row);
@@ -211,7 +211,7 @@ export const ownWant = (verb: Verb, what: string): Want => ({ ref: MINE, verb, w
 // mineTeam: the team that owns what the reader makes new, as the server reads "mine" (pkg/facts ObjectOwner, served as
 // object.owner): their first team, else team platform; '' while it is read. A Want is a reference (ownWant), never an owner
 // to read back: a page that needs the team itself (a new service's owner) reads it here
-export const mineTeam = (): string => { const f = fact('object.owner', { object: MINE }); return f?.known ? f.rows?.[0] ?? '' : ''; };
+export const mineTeam = (): string => { const f = fact('object.owner', { object: MINE }); return f.state === 'known' ? f.rows[0] ?? '' : ''; };
 export const may = (want: Want): May => (want === 'local' ? { allowed: true, why: '', who: '', ask: '' } : mayOf(served(want.ref ? refKey(want.ref) : want.owner ?? '', want.verb), { ...want, what: want.what || (want.ref ? refWhat(want.ref) : '') }));
 // accessNow: the reader's access to what owner owns (change, view or none, with who may and why), for WhoCan's ask
 export function accessNow(owner: string): Access {
