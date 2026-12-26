@@ -54,3 +54,31 @@ func TestEveryStageOwnerHasAPersona(t *testing.T) {
 		t.Fatalf("the demo's narrative names %d owned services, want its payments, orders and billing ones", found)
 	}
 }
+
+// TestEveryObjectOwnerReadsOnce is R13-01 and R13-08 (RC85, RC38) on the demo's own fleet: asked by the object (person.may
+// @service:<name>, facts.ObjectOwner), every narrative service is one a persona may publish and operate with the teams the
+// session gives them (team- prefix only stripped, as factCaller does: commerce-team and team/commerce are one team on the
+// server, never per page).
+func TestEveryObjectOwnerReadsOnce(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
+	people := []story.Persona{story.Alice, story.Sam, story.Lena, story.Carol, story.Pat}
+	callerOf := func(p story.Persona) facts.Caller {
+		c := facts.Caller{Mode: "shared", User: p.User}
+		for _, g := range p.Groups {
+			c.Teams = append(c.Teams, strings.TrimPrefix(g, "team-"))
+		}
+		return c
+	}
+	for _, n := range narrative {
+		o := facts.ObjectOwner(q, nil, "service:"+n)
+		if !o.Known || len(o.Teams) == 0 {
+			t.Errorf("%s: owner %+v, want its team", n, o)
+			continue
+		}
+		for _, verb := range []string{"publish", "operate"} {
+			if !slices.ContainsFunc(people, func(p story.Persona) bool { return facts.MayOfObject(callerOf(p), o, verb).Allowed }) {
+				t.Errorf("%s (team %v): no persona may %s it", n, o.Teams, verb)
+			}
+		}
+	}
+}
