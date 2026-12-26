@@ -200,3 +200,6 @@ button.who { background: none; font: inherit; font-size: var(--text-sm); cursor:
 .umenu .um-check { flex: none; inline-size: 1em; color: var(--c-ok); } /* R9-37: the person the tab acts as carries a check */
 .umenu .um-wait { margin: 0 var(--sp-3) var(--sp-2); font-size: var(--text-xs); }
 #gloss-q { inline-size: 100%; margin: var(--sp-2) 0 var(--sp-3); }
+/* R14-22 (RC39): on a phone the top bar's status pill (view-only, acting as an agent) stays one line beside the menu, its
+   full words in its title and read aloud, never a five-line block that pushes the header out of line */
+@media (max-width: 600px) { .top-r > .pill { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-inline-size: 16ch; } }
