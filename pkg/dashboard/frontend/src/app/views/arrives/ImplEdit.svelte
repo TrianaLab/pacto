@@ -1,16 +1,15 @@
 <script lang="ts">
-  import Act from '../../kit/Act.svelte';
   import { possessive } from '../../kit/words.ts';
   import { figAttrs } from '../../data/figures.ts';
-  import { send } from '../../data/write.ts';
-  import { publishSigned } from '../../data/freshSignIn.ts';
   import { refusalOf } from '../../data/errors.ts';
+  import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
+  import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import RefusalNote from '../../kit/Refusal.svelte';
   import Impl from '../offerings/Impl.svelte';
   // Build's How it is built of one offering (#600 M16 phase 13b-2): the read-only drawing (offerings/Impl) with its editors.
   // Change adapter plans the binding of one environment through POST /api/block/plan with the offering edit paths
   // (adapters.<env>.ref, or adapter for the default), the same call pacto block plan --set and pacto_block_plan make, and
-  // publishes it signed by the person. The interface and each adapter carry their own actions here (CanonEdit).
+  // publishes it signed by the person through the one Review and publish (kit/ChangeFlow, R5-04). The interface and each adapter carry their own actions here (CanonEdit).
   // Builder round 10 B6: the form is drawn from the picked adapter's input schema (its platform-owned fields, every
   // required one at once, a list as a list editor), the values it starts with are the binding's own, and a value the
   // new adapter does not take is removed by the plan (block.DropUndeclared), which lists each one. B7: Allowed cloud
@@ -19,14 +18,13 @@
   import { openDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { plural, andList } from '../../kit/kit.ts';
-  import { forget } from '../../data/core.ts';
-  import { readBlock, type BlockPlan } from '../../data/builder/reads.ts';
+  import { readBlock } from '../../data/builder/reads.ts';
   import { session } from '../../../lib/session.svelte.ts';
   import { blockedWhy, PLATFORM } from '../../data/builder/perm.ts';
-  import { draftHref, draftTitle, readDrafts } from '../../data/builder/drafts.ts';
+  import { draftTitle, readDrafts } from '../../data/builder/drafts.ts';
   import { cached } from '../../data/core.ts';
   import { live } from '../../../lib/live.svelte.ts';
-  import { planAs, proposalOf, propose, proposeVerb, proposedSaid } from '../../kit/propose.ts';
+  import { proposalOf } from '../../kit/propose.ts';
   import Deltas from '../../kit/Deltas.svelte';
   import { planDeltas, planCode, type Delta } from '../../data/changeFlow.ts';
   import { knownAccounts, type KnownAccount } from '../../data/builder/reads.ts';
@@ -35,11 +33,10 @@
   import CanonEdit from './CanonEdit.svelte';
   import IfaceFields from './IfaceFields.svelte';
   import { adapterChoices, bindingEdit, bindingValues, platformFields, providedBy, scopeWords, choiceWord, confWords, type AdapterChoice, type Binding, type Implementation } from '../../data/builder/reads.ts';
-  import { publishedSaid } from '../../kit/vocab.ts';
   import PlanFields from '../../kit/PlanFields.svelte';
   import SchemaForm, { flat, valuesOf, labelOf, leaves, type JsonSchema } from '../../kit/SchemaForm.svelte';
   import { validation } from '../../kit/validation.ts';
-  import { planFields, filled, unfielded, refusalsOf } from '../../kit/planFields.ts';
+  import { planFields, filled, unfielded } from '../../kit/planFields.ts';
   import type { Refusal } from '../../data/errors.ts';
 
   // bind: the environment a binding row elsewhere (an interface or adapter page) opened this editor on, 'default' for every
@@ -61,8 +58,17 @@
   // mode: Change adapter, or the cloud accounts the offering's claims may reach
   let mode = $state<'adapter' | 'accounts'>('adapter');
   let env = $state(''), ref = $state('');
-  let plan = $state<BlockPlan | null>(null);
+  // the one flow: preview plans the change (as a proposal's ask stores it when the person proposes, kit/propose planAs),
+  // and ChangeFlow's Publish publishes the plan reviewed by its intent digest, or sends it to the owning team
+  const flow = createBlockFlow(() => [{ kind: 'offering', name, edit: $state.snapshot(edit) }], { propose: () => prop?.team ?? '' });
+  // the clean plan: what the person reviews below the change (its checks, the values it removes, what it changes)
+  const plan = $derived(flow.errs.length || flow.published.length ? null : flow.plan);
+  // the refusals of the last plan, kept once the review goes back to the form: each shows at its field, and a value the
+  // plan requires that the form draws no field for becomes one (kit/planFields). A plan refused only at fields the form
+  // draws goes straight back to the form, so the person reads each refusal where they fix it
   let refusals = $state<Refusal[]>([]);
+  const atField = (r: Refusal) => fpaths.includes(strip(r.path)) || (r.code === 'ParameterRequired' && !!r.path);
+  $effect(() => { if (!flow.plans.length || flow.busy) return; const e = flow.errs; refusals = e; if (e.length && e.every(atField)) untrack(() => flow.reset()); });
   let extra = $state<Record<string, string>>({});
   // the picked adapter's form: its platform fields, read from its input schema; null while none is picked or read
   let schema = $state<JsonSchema | null>(null);
@@ -76,7 +82,7 @@
   const ACCOUNTS: JsonSchema = { type: 'object', properties: { allowedAccounts: { type: 'array', maxItems: 32, items: { type: 'string', pattern: '^[a-z0-9][-a-z0-9]{4,61}[a-z0-9]$', examples: ['12-digit account ID'] }, description: 'A 12-digit AWS account ID, a GCP project ID or an Azure subscription ID. Empty allows every account its producers\' identities name.' } } };
   let known = $state<KnownAccount[]>([]);
   const listed = $derived((valuesOf(ACCOUNTS, vals).allowedAccounts as string[] | undefined) ?? []);
-  const addAccount = (a: string) => { vals = flat({ allowedAccounts: [...listed.filter(Boolean), a] }); plan = null; };
+  const addAccount = (a: string) => { vals = flat({ allowedAccounts: [...listed.filter(Boolean), a] }); flow.reset(); };
   const form = $derived(mode === 'accounts' ? ACCOUNTS : schema);
   // cold test 18 R18-10 (RC05): one validation result drives Plan: it stays off while a required field of the picked
   // adapter is empty, says which beside it, and the form marks each empty one at once (eager)
@@ -103,11 +109,11 @@
   // cold test 15 C13: a check's raw path and a CLI next step stay behind Code; the line says the field in words
   const isCli = (t: string) => /^pacto\s/.test(t.trim());
   const fieldWords = (path: string) => { const e = /^adapters\.([^.]+)\./.exec(path)?.[1]; return `${/(^|\.)(ref|adapter)$/.test(path) ? 'Adapter' : labelOf(path)}${e ? ` in ${e}` : ''}`; };
-  let busy = $state(false);
-  let done = $state<{ ref: string; draft: boolean; joined?: string } | null>(null);
+  // once published (or sent), the form stops being editable and ChangeFlow says the result once (cold test 14 M21)
+  const done = $derived(flow.published.length > 0);
   // cold test 14 B1: what the change does against the published revision, field by field (the shared planDeltas); a
   // proposal's plan holds the person's open draft too (planAs), so the first change shows beside the new one
-  let deltas = $state<Delta[]>([]);
+  const deltas = $derived<Delta[]>(plan ? planDeltas(plan) : []);
   const edit = $derived.by((): Record<string, unknown> => {
     if (mode === 'accounts') { const l = (valuesOf(ACCOUNTS, vals).allowedAccounts as string[] | undefined) ?? []; return { allowedAccounts: l.length ? l : null }; }
     return { ...bindingEdit(env, ref), ...(ref.trim() && schema ? bindingValues(env, valuesOf(schema, vals)) : {}), ...filled(extra) };
@@ -126,7 +132,7 @@
   $effect(() => { void live.tick; let on = true; void cached('drafts:pending', readDrafts).then((l) => { if (on) drafts = l?.drafts ?? []; }); return () => { on = false; }; });
   const myDraft = $derived((drafts ?? []).find((d) => d.kind === 'offering' && d.name === name && d.actorClass === 'person' && !!session.data?.user && d.author === session.data.user));
   const drafted = (path: string) => myDraft?.set?.[path];
-  const reset = () => { plan = null; refusals = []; done = null; deltas = []; };
+  const reset = () => { flow.reset(); refusals = []; };
   function open(e: string, b?: Binding) {
     mode = 'adapter'; env = e; ref = String(drafted(e ? `adapters.${e}.ref` : 'adapter') ?? b?.ref ?? ''); extra = {}; reset();
     void adapterChoices(impl.interface.name).then((c) => (choices = c));
@@ -153,27 +159,17 @@
     }, (e: unknown) => { if (my === seq) { schema = null; schemaWhy = refusalOf(e).message; } });
   });
   $effect(() => { const e = bind; if (e) untrack(() => { const v = e === 'default' ? '' : e; open(v, impl.adapters.find((b) => (b.environment ?? '') === v)); }); });
-  async function preview() {
-    busy = true; reset();
-    try { const p = await planAs({ kind: 'offering', name, edit: $state.snapshot(edit) }, !!prop); refusals = refusalsOf(p, null); if (!refusals.length) { deltas = planDeltas(p); plan = p; } }
-    catch (e) { refusals = refusalsOf(null, refusalOf(e)); } finally { busy = false; }
-  }
-  async function publish() {
-    if (busy || !plan?.intentDigest) return;
-    busy = true;
-    try {
-      // cold test 14 M21: the dialog says it once, in its done line, and stops being editable
-      if (prop) { const joined = await propose([{ kind: 'offering', name, edit: $state.snapshot(edit) }]); done = { ref: name, draft: true, joined }; return; }
-      const p = plan; done = await publishSigned([p], () => send('blockPublish', { kind: 'offering', name, edit: $state.snapshot(edit), intentDigest: p.intentDigest! })); if (!done) return; forget(); }
-    catch (e) { refusals = refusalsOf(null, refusalOf(e)); plan = null; } finally { busy = false; }
-  }
   const what = $derived(mode === 'accounts' ? 'cloud accounts' : 'adapter binding');
+  // why Plan the change stays off: an empty required field, or a form that sets only what it binds now
+  const why = $derived(!check.ok ? check.why : unchanged ? `This is what ${name} binds now: pick another adapter or change a value to plan a change.` : '');
   const spec = $derived(promptOf({ kind: what, name, goal: mode === 'accounts' ? `Change the cloud accounts ${possessive(name)} claims may reach` : `Change the adapter ${name} binds: ${scopeWords(impl, env)}`, person: true, personAct: `publish the ${what} of ${name}`, cmd: cli, mcp: 'pacto_block_plan', steps: ['Plan it with pacto_block_plan and the offering edit paths.', 'Read its refusals and the values it removes.', 'Stop before publishing: a person signs it.'] }));
   // cold test 14 C16: an adapter's own actions (owner, retire) show once, on the first row that binds it, never per row
   const firstOf = $derived(Object.fromEntries([...providedBy(impl)].reverse().map((a) => [a.adapter, a.key])));
   // an option's words: the adapter and its version, marked current where this environment binds it now
   const optLabel = (c: AdapterChoice) => `${choiceWord(c)}${c.ref === cur?.ref ? ' (current)' : ''}`;
   const picked = $derived(choices.find((c) => c.ref === ref.trim()));
+  // the change in one sentence: the adapter a scope binds, or the accounts the offering's claims may reach
+  const sentences = $derived<Sentence[]>(mode === 'accounts' ? [{ text: `Allowed cloud accounts: ${listed.filter(Boolean).join(', ') || 'every account its producers name'}` }] : [{ text: `${scopeWords(impl, env)}: ${picked?.label ?? (ref.trim() || 'the default adapter')}` }]);
   // the adapter the open draft moves env to, in words (R18-18)
   const pendingTo = (e: string) => { const r = String(drafted(e ? `adapters.${e}.ref` : 'adapter') ?? ''); return r ? (choices.find((c) => c.ref === r)?.label ?? (r.split('/').pop() ?? '').split(/[:@]/)[0]) : ''; };
   const defLabel = $derived(`The default adapter${def ? `, ${choices.find((c) => c.ref === def.ref)?.label ?? def.adapter ?? 'unknown'}` : ''}${env && !cur ? ' (current)' : ''}`);
@@ -190,20 +186,20 @@
     <details class="md"><summary>Use an adapter reference</summary><label class="fld"><span>Adapter reference</span><input data-bind-ref={env || 'default'} bind:value={ref} oninput={reset} placeholder="oci://registry/adapter:1.0.0@sha256:…" autocomplete="off" spellcheck="false"></label></details>
     {#if env && !ref.trim()}<p class="more" data-bind-default>{env} drops its own adapter and uses the default one. The plan removes the values only its own adapter took and lists them.</p>{/if}
     {#if schemaWhy}<p class="more" role="status" data-bind-schema="unread">Pacto could not read this adapter's fields ({schemaWhy}); plan it to see what it needs.</p>{/if}{/if}{/if}
-  {#if done}{:else if form && Object.keys(form.properties ?? {}).length}<SchemaForm schema={form} bind:vals eager={mode === 'adapter'} check={null} unchecked="" at={mode === 'accounts' ? '' : at} {given} name={(k) => 'b.' + k} onset={() => { plan = null; }} />
+  {#snippet values()}{#if form && Object.keys(form.properties ?? {}).length}<SchemaForm schema={form} bind:vals eager={mode === 'adapter'} check={null} unchecked="" at={mode === 'accounts' ? '' : at} {given} name={(k) => 'b.' + k} onset={() => flow.reset()} />
   {:else if mode === 'adapter' && schema}<p class="more" data-bind-nofields>This adapter takes no platform values.</p>{/if}
-  {#if !done}<PlanFields {fields} bind:values={extra} onchange={() => { plan = null; }} />{/if}
-  {#each loose as r, i (i)}<RefusalNote {r} />{/each}
+  <PlanFields {fields} bind:values={extra} onchange={() => flow.reset()} />
+  {#each loose as r, i (i)}<RefusalNote {r} />{/each}{/snippet}
   {#if prop && !done}<p class="callout" data-propose-why>{prop.why}</p>{/if}
-  {#if done}<p class="callout ok" role="status" data-bind-done><span class="g g-ok" aria-hidden="true">✓</span> {prop ? proposedSaid(prop, done.joined) : done.draft ? `Saved ${done.ref} as a draft: a person signs it.` : publishedSaid(done.ref)}{#if prop}{' '}<a href={draftHref({ kind: 'offering', name })} data-dclose="1" data-see-draft>See it under Pending drafts</a>{/if}</p>
-  {:else if plan}{#if checks.length}<ul class="rows" data-plan-checks aria-label="What a person checks">{#each checks as c (c.code + (c.path ?? ''))}{@const nx = !c.person && c.next && !isCli(c.next) ? c.next : ''}<li data-plan-check={c.code}><span class="g g-warn" aria-hidden="true">▲</span> <!-- R18-11 lane x hand-off: the server's person sentence (refusal.PersonSentence) already says what to do, so it replaces the message and its Next --><span class="t1">{(c.person || c.message).replace(/\.?$/, '.')}</span><span class="s">{c.path ? fieldWords(c.path) : ''}{c.path && nx ? ' · ' : ''}{nx ? `Next: ${nx}` : ''}</span></li>{/each}</ul>{/if}
+  <ChangeFlow {flow} kind="offering" {name} home="#/build/offer/{encodeURIComponent(name)}?tab=built" {sentences} edit={values} what={prop ? '' : `the ${what}`} next="Plan the change" blocked={why} owner={owner || PLATFORM} />
+  {#if plan}{#if checks.length}<ul class="rows" data-plan-checks aria-label="What a person checks">{#each checks as c (c.code + (c.path ?? ''))}{@const nx = !c.person && c.next && !isCli(c.next) ? c.next : ''}<li data-plan-check={c.code}><span class="g g-warn" aria-hidden="true">▲</span> <!-- R18-11 lane x hand-off: the server's person sentence (refusal.PersonSentence) already says what to do, so it replaces the message and its Next --><span class="t1">{(c.person || c.message).replace(/\.?$/, '.')}</span><span class="s">{c.path ? fieldWords(c.path) : ''}{c.path && nx ? ' · ' : ''}{nx ? `Next: ${nx}` : ''}</span></li>{/each}</ul>{/if}
     <p class="more" role="status">{checks.length ? `Pacto could not pass ${checks.length === 1 ? 'this check' : 'these checks'} alone: a person decides ${checks.length === 1 ? 'it' : 'them'}.` : 'Pacto found no problem with it.'}{plan.impact?.length ? ` ${plan.impact.length === 1 ? 'One service moves' : 'The services it names move'}${picked ? ` to ${picked.label}` : ''}.` : ''} {prop ? (mine ? `Sending it adds it to your open draft (${mine}), so one draft holds every change you proposed here and publishing it never undoes another; it waits in team ${possessive(prop.team)} Review.` : `Sending it puts it in team ${possessive(prop.team)} Review; they publish it.`) : 'Publishing signs it as you.'}</p>
     {#if deltas.length}<h3 class="h4">{mine ? 'What your draft changes' : 'What changes'}</h3><Deltas d={deltas} />{/if}
     {#if removed.length}<ul class="rows" data-removed aria-label="Values the plan removes">{#each removed as n (n.path)}{@const e = /^adapters\.([^.]+)\./.exec(n.path ?? '')?.[1]}<li data-removed-path={n.path}><span class="t1">{labelOf(n.path ?? '')}{e ? ` in ${e}` : ''} will be removed</span><span class="s">the adapter bound there does not take it</span></li>{/each}</ul>{/if}
     {#if plan.impact?.length}<ul class="rows">{#each plan.impact as a (a.service)}<li><span class="t1">{a.service}</span><span class="s">{a.why}</span></li>{/each}</ul>{/if}
     {/if}
   <details class="md"><summary>Code</summary><p class="more mono">{cli}</p>{#each checks.filter((c) => c.path || isCli(c.next ?? '')) as c (c.code + (c.path ?? ''))}<p class="more mono" data-check-code={c.code}>{c.path ?? ''}{c.next && isCli(c.next) ? ` · ${c.next}` : ''}</p>{/each}{#if plan && !done}<pre class="code">{planCode(plan)}</pre>{/if}</details>
-  <div class="actions">{#if plan?.intentDigest && !done}<Act action={{ owner: owner || PLATFORM, verb: prop ? 'request' : 'publish', what: `the ${what}` }} class="btn primary" data-bind-pub="1" {busy} onclick={publish}>{prop ? proposeVerb(prop) : `Publish the ${what}`}</Act>{:else if !done}<button type="button" class="btn primary" data-bind-plan="1" disabled={busy || !check.ok || unchanged} onclick={preview}>Plan the change</button>{/if}<AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button>{#if !check.ok && !done}<span class="more" data-why-disabled>{check.why}</span>{:else if unchanged && !done}<span class="more" data-why-disabled>This is what {name} binds now: pick another adapter or change a value to plan a change.</span>{/if}</div>
+  <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
 <!-- audit r3 W22 (RC26): the interface level has its own editable view, in place: what teams fill and Add a field, with

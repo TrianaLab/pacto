@@ -28,12 +28,12 @@ test.describe('cold test round 10, adapters and cloud accounts', () => {
     // switch to cloudnativepg: the RDS values are removed and listed, never a refusal
     const cnpg = await dlg.locator('[data-bind-pick="prod"] option').filter({ hasText: /cloudnativepg/ }).first().getAttribute('value');
     await dlg.locator('[data-bind-pick="prod"]').selectOption(cnpg!, { force: true });
-    await dlg.locator('[data-bind-plan]').click();
+    await dlg.locator('[data-cf-review]').click();
     await expect(dlg.locator('[data-removed-path="adapters.prod.values.region"]')).toContainText('Region in prod will be removed', { timeout: 30_000 });
     await expect(dlg.locator('.callout.err')).toHaveCount(0);
     // The default adapter plans too
     await dlg.locator('[data-bind-pick="prod"]').selectOption('', { force: true });
-    await dlg.locator('[data-bind-plan]').click();
+    await dlg.locator('[data-cf-review]').click();
     await expect(dlg.locator('[data-removed-path="adapters.prod.values.securityGroups"]')).toBeVisible({ timeout: 30_000 });
     await expect(dlg.locator('.callout.err')).toHaveCount(0);
   });
@@ -44,8 +44,8 @@ test.describe('cold test round 10, adapters and cloud accounts', () => {
     await view(page).locator('[data-accounts-edit]').click();
     const dlg = page.locator('[role=dialog]');
     await dlg.locator('[data-sf-item="allowedAccounts"]').first().fill('123456789012');
-    await dlg.locator('[data-bind-plan]').click();
-    await expect(dlg.locator('pre')).toContainText('allowedAccounts', { timeout: 30_000 });
+    await dlg.locator('[data-cf-review]').click();
+    await expect(dlg.locator('pre').first()).toContainText('allowedAccounts', { timeout: 30_000 });
     await expect(view(page).locator('[data-identity-link]')).toHaveAttribute('href', '#/sources?focus=src:crossplane&offering=postgresql');
   });
 

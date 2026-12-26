@@ -6,16 +6,15 @@ import { VERB, W } from './words.ts';
 import { PLATFORM } from '../../lib/session.svelte.ts';
 import { factSaid, type Fact } from '../data/fact.svelte.ts';
 
-// change is the kernel change the dialog plans (POST /api/block/plan, the same call pacto_block_plan makes); an item with
-// none removes through its own call (act). then is planned and published once change is published, for a removal the
-// kernel only takes after it (a gate block once the platform map no longer names it).
+// change is the kernel change the dialog plans (POST /api/block/plan, the same call pacto_block_plan makes) and publishes
+// through the one Review and publish (kit/ChangeFlow); an item with none offers only its owner line and agent path.
 // short: a list row's button text (the row names what it removes; aria names both). heading: the dialog's title when the
 // label alone does not name the item. what: the deletion in words for the agent path ("remove eu-prod from the fleet").
 // sensitive: a second person approves it. stateful: deletionPolicy Orphan keeps its data. cli: the person's own command,
 // the second way the dialog shows under Or run it yourself (as Approve does).
 export type DelItem = {
   key: string; label: string; verb: string; kind: string; name: string; uses: string[]; usesLabel: string;
-  change?: BlockChangeBody; act?: () => Promise<string>; then?: BlockChangeBody;
+  change?: BlockChangeBody;
   short?: string; heading?: string; what?: string; sensitive?: boolean; stateful?: boolean; cli?: string;
   // ask: what Ask for this change names when the label already names the object (a request names its offering)
   ask?: string;

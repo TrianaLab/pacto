@@ -14,7 +14,6 @@ const OK: Record<string, string> = {
   'CodeDialog.svelte': 'the Code dialog shows the raw form by design',
   'kit/AudRow.svelte': 'lane sources: the record digest moves behind Code',
   'views/arrives/ViewRepo.svelte': 'lane flows: the run kind reads through human()',
-  'views/ops/Producers.svelte': 'lane sources: the published reference moves behind Code',
   'views/ops/ViewSource.svelte': 'lane sources: the source kind reads through its word table',
 };
 type N = { type?: string; start: number; end: number; expression?: { type: string; computed?: boolean; property?: { name?: string } }; name?: string; attributes?: N[] } & Record<string, unknown>;

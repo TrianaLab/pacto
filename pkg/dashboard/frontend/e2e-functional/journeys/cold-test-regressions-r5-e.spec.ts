@@ -77,19 +77,17 @@ test.describe('cold test round 5, lane F', () => {
     const dlg = page.locator('#dlg-root .dlg');
     await expect(dlg.locator('h2')).toContainText('Remove service');
     await expect(dlg, 'nobody uses it').toContainText('Nothing uses it.', { timeout: 15_000 });
-    // r4 M14: the step shown is the step highlighted: the check is done, the next step is the button that asks (cold test 10 C19)
-    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Confirm');
+    // r4 M14: the step shown is the step highlighted: the check is done, the removal's review is the step that asks (cold test 10 C19)
+    await expect(dlg.locator('.cf-steps [aria-current=step]')).toHaveText('Review and publish');
     await expect(dlg.locator('p, .callout').filter({ hasText: /NeedsPerson/ }), 'no raw code: each is worded from the catalog').toHaveCount(0);
-    await dlg.locator('[data-act-del]').click();
-    // a real Confirm step: nothing is removed until the person confirms
-    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Sign');
-    await expect(dlg.locator('[data-del-confirm]')).toBeVisible();
-    await publishes(page, dlg.locator('[data-del-confirm]'));
-    // afterwards it ends on its Done step (cold test 11 C21), the consumer check still checked, and Continue lands on Home
-    await expect(dlg.locator('.del-steps [aria-current=step]')).toHaveText('Done', { timeout: 20_000 });
+    // a real Confirm step: nothing is removed until the person presses the review's Publish and signs in again
+    await expect(dlg.locator('[data-cf-publish]')).toBeVisible();
+    await publishes(page, dlg.locator('[data-cf-publish]'));
+    // afterwards it ends on its result (cold test 11 C21), the consumer check still checked, and Continue lands on Home
+    await expect(dlg.locator('.cf-steps [aria-current=step]')).toHaveText('Result', { timeout: 20_000 });
     await expect(dlg).toContainText(`Removed ${NAME}`);
     await expect(dlg, 'the consumer check never flips back to checking').toContainText('Nothing uses it.');
-    await dlg.locator('[data-del-continue]').click();
+    await dlg.locator('[data-cf-next]').click();
     await expect.poll(() => page.evaluate(() => location.hash.split('?')[0]), { timeout: 20_000 }).toBe('#/');
     await expect(page.locator('#dlg-root .dlg')).toHaveCount(0);
   });
@@ -100,9 +98,7 @@ test.describe('cold test round 5, lane F', () => {
     await inMore(page, '[data-del^="retire"]');
     const dlg = page.locator('#dlg-root .dlg');
     await expect(dlg, 'nobody uses it').toContainText('Nothing uses it.', { timeout: 15_000 });
-    await dlg.locator('[data-act-del]').click();
-    const confirm = dlg.locator('[data-del-confirm]');
-    if (await confirm.isVisible().catch(() => false)) await confirm.click();
+    await dlg.locator('[data-cf-publish]:enabled').click({ timeout: 15_000 });
     await signInAgain(page);
     await expect(dlg.locator('[role=status]').filter({ hasText: `Removed ${NAME}` }), 'its Done step says it was removed').toBeVisible({ timeout: 20_000 });
     await page.keyboard.press('Escape');

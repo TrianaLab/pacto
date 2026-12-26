@@ -523,13 +523,12 @@ test.describe('UC-SERVICE-BUILD', () => {
     // cold test 4 B4: its only version, so the menu item is Remove service and its dialog says the service goes
     await expect(dlg.locator('h2')).toContainText('Remove service');
     await expect(dlg.locator('[data-del-note]')).toContainText(`removes the service ${NAME}`);
-    // cold test 5 C13: Confirm is a step of the same dialog, and the removal lands on Home with what it did
-    await dlg.locator('[data-act-del]:enabled').click();
-    await publishes(page, dlg.locator('[data-del-confirm]'));
-    // the removal ends on its Done page (cold test 11 C21), whose Continue lands on Home
+    // cold test 5 C13: the review's Publish is the confirm, in the same dialog, and the removal lands on Home with what it did
+    await publishes(page, dlg.locator('[data-cf-publish]:enabled'));
+    // the removal ends on its result (cold test 11 C21), whose Continue lands on Home
     const dlgDone = page.locator('#dlg-root .dlg');
     await expect(dlgDone).toContainText(`Removed ${NAME}.`, { timeout: 15_000 });
-    await dlgDone.locator('[data-del-continue]').click();
+    await dlgDone.locator('[data-cf-next]').click();
     await expect(page.locator('#dlg-root .dlg'), 'the dialog closes once it lands on Home').toHaveCount(0);
     await go(`#/services/${NAME}`);
     await expect(view(page)).toContainText(`No service named ${NAME}`);

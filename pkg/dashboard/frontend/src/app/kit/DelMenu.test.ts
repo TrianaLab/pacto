@@ -1,5 +1,5 @@
-// One delete lifecycle (frontend-06): the dialog plans through the kernel, publishes the plan reviewed and the page reads
-// again at once; a failure that is not an API answer still says what happened.
+// One delete lifecycle (frontend-06): the dialog plans through the kernel, opens the one Review and publish (kit/ChangeFlow),
+// publishes the plan reviewed and the page reads again at once; a failure that is not an API answer still says what happened.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../Frame.svelte';
@@ -7,7 +7,7 @@ import DelMenu from './DelMenu.svelte';
 import { ui } from '../ui.svelte.ts';
 import { api } from '../../lib/api.ts';
 import { forget } from '../data/core.ts';
-import { draftSaid } from './vocab.ts';
+import { resultOf } from '../data/changeFlow.ts';
 import { gpDel, offeringDelItems, svcDelItems, removal, cliOf, tempEnvItems, asksOf } from './del.ts';
 import { W } from './words.ts';
 import { memberDel } from '../views/ops/ops.ts';
@@ -35,17 +35,16 @@ describe('kit DelMenu', () => {
     const read = vi.fn(); window.addEventListener('pacto:refresh', read);
     const g = await show(gpDel('go-http', ['a', 'b'], GS2, '1.2.0'));
     g.querySelector<HTMLButtonElement>('[data-del="retire-mgp:go-http"]')!.click();
-    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('[data-act-del="retire-mgp:go-http"]')?.disabled).toBe(false));
+    // opening it plans the removal and opens its review: nothing publishes before the person presses Publish
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-publish]')?.disabled).toBe(false));
     expect(plan).toHaveBeenCalledWith({ kind: 'golden-path', name: 'go-http', action: 'retire', version: '1.2.0' });
-    document.querySelector<HTMLButtonElement>('[data-act-del="retire-mgp:go-http"]')!.click();
-    await settle();
     expect(publish, 'nothing publishes before the confirm').not.toHaveBeenCalled();
-    document.querySelector<HTMLButtonElement>('[data-del-confirm="retire-mgp:go-http"]')!.click();
+    document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-publish]')!.click();
     await settle();
     // the first publish loads the sign-in module: wait for it rather than for a fixed number of ticks
     await vi.waitFor(() => expect(publish).toHaveBeenCalledWith({ kind: 'golden-path', name: 'go-http', action: 'retire', version: '1.2.0', intentDigest: 'sha256:i' }));
     await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
-    await vi.waitFor(() => expect(document.querySelector('[role=dialog] .callout.ok')?.textContent).toContain('Retired go-http. The change is published.'));
+    await vi.waitFor(() => expect(document.querySelector('[role=dialog] [data-cf-result] .callout.ok')?.textContent).toContain('Retired go-http. The change is published.'));
     window.removeEventListener('pacto:refresh', read);
   });
 
@@ -54,12 +53,10 @@ describe('kit DelMenu', () => {
     vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/gp:2', draft: true } as never);
     const g = await show(gpDel('go-http', ['a', 'b'], GS2, '1.2.0'));
     g.querySelector<HTMLButtonElement>('[data-del="retire-mgp:go-http"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-publish]')?.disabled).toBe(false));
+    document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-publish]')!.click();
     await settle();
-    document.querySelector<HTMLButtonElement>('[data-act-del="retire-mgp:go-http"]')!.click();
-    await settle();
-    document.querySelector<HTMLButtonElement>('[data-del-confirm="retire-mgp:go-http"]')!.click();
-    await settle();
-    await vi.waitFor(() => expect(document.querySelector('[role=dialog]')?.textContent).toContain(draftSaid('oci://r/gp:2')));
+    await vi.waitFor(() => expect(document.querySelector('[role=dialog] [data-cf-result]')?.textContent).toContain(resultOf({ ref: 'oci://r/gp:2', draft: true }).text));
   });
 
   it('a failure that is not an API answer says Pacto did not answer, never the transport\'s words or a code', async () => {
@@ -67,8 +64,8 @@ describe('kit DelMenu', () => {
     const g = await show(offeringDelItems('postgresql', '1.0.0', ['orders']));
     g.querySelector<HTMLButtonElement>('[data-del="offering:postgresql"]')!.click();
     await settle();
-    expect(document.querySelector('[role=dialog] [role=alert]')?.textContent).toBe('Pacto did not answer. Try again in a moment.');
-    expect(document.querySelector('[data-act-del]')).toBeNull();
+    expect(document.querySelector('[role=dialog] [role=alert]')?.textContent?.trim()).toBe('✕ Problem: Pacto did not answer. Try again in a moment.');
+    expect(document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-publish]')!.disabled, 'a removal Pacto could not plan never publishes').toBe(true);
   });
 
   it('a temporary environment renews, expires and deletes through an edit of its service contract (#600 M15p)', async () => {
@@ -151,7 +148,7 @@ describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
     expect(h().textContent!.trim()).toBe('Consumers');
   });
 
-  it('cold test 5 C13, r4 M14 and cold test 11 C21: Check, Confirm, Sign and Done, the destructive buttons styled so, and Remove service ends on Done', async () => {
+  it('cold test 5 C13, r4 M14 and cold test 11 C21: the removal opens its review, Keep editing goes back, Publish signs it and Remove service ends on its result', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', intentDigest: 'sha256:i', declarations: 'x', refusals: [] } as never);
     const publish = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/trial:0.1.0', draft: false } as never);
     vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
@@ -161,31 +158,27 @@ describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
     const g = await show(svcDelItems('trial', '0.1.0', 0, [], '2026-12-16', 1));
     g.querySelector<HTMLButtonElement>('[data-del="retire:trial@0.1.0"]')!.click();
     await settle();
-    const step = () => document.querySelector('.del-steps [aria-current=step]')?.textContent;
-    expect(step(), 'the plan is done: the next step is the button that asks').toBe('Confirm');
-    expect([...document.querySelectorAll('.del-steps li')].map((l) => l.textContent), 'cold test 10 C19: each step is named as its button').toEqual(['Check', 'Confirm', 'Sign', 'Done']);
+    const step = () => document.querySelector('[role=dialog] .cf-steps [aria-current=step]')?.textContent;
+    expect(step(), 'the plan is done: the review is the step that asks').toBe('Review and publish');
     expect(document.querySelector('[data-del-uses]')!.getAttribute('data-del-uses'), 'the consumer check stays checked').toBe('checked');
-    const c = document.querySelector<HTMLButtonElement>('[data-act-del]')!;
-    expect([c.textContent, c.classList.contains('danger')]).toEqual(['Confirm: remove service', true]);
+    expect(document.querySelector('[role=dialog] [data-cf-objects]')!.textContent).toContain('Remove service trial');
+    expect([...document.querySelectorAll('[role=dialog] [data-cf-note]')].map((n) => n.textContent)).toContain('Remove service trial: this cannot be undone from here.');
     expect(document.querySelector('[role=dialog]')!.textContent).not.toContain('no refusal');
-    c.click();
-    await settle();
-    expect(step()).toBe('Sign');
-    expect(document.querySelector<HTMLButtonElement>('[data-del-confirm]')!.textContent).toBe('Sign and remove service');
     expect(publish).not.toHaveBeenCalled();
-    expect(document.querySelector('[data-del-ask]')!.textContent).toContain('trial');
-    document.querySelector<HTMLButtonElement>('[data-del-back]')!.click();
+    // Keep editing goes back; its button, named as the step it takes, plans the removal again
+    document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-keep]')!.click();
     await settle();
-    expect(step(), 'Back returns to the impact').toBe('Confirm');
-    document.querySelector<HTMLButtonElement>('[data-act-del]')!.click();
-    await settle();
-    document.querySelector<HTMLButtonElement>('[data-del-confirm]')!.click();
-    await settle();
-    expect(publish).toHaveBeenCalledTimes(1);
-    expect(step(), 'the removal ends on its Done step').toBe('Done');
+    expect(step(), 'Keep editing returns to the impact').toBe('Edit');
+    const c = document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-review]')!;
+    expect(c.textContent).toBe('Confirm: remove service');
+    c.click();
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-publish]')?.disabled).toBe(false));
+    document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-publish]')!.click();
+    await vi.waitFor(() => expect(publish).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(step(), 'the removal ends on its result').toBe('Result'));
     expect(document.querySelector('[data-del-uses]')!.getAttribute('data-del-uses'), 'the consumer check never flips back to checking').toBe('checked');
-    expect(document.querySelector('[role=dialog]')!.textContent).toContain('Removed trial.');
-    expect(document.querySelector<HTMLAnchorElement>('[data-del-continue]')!.getAttribute('href'), 'Continue lands on Home, never over Service not found').toBe('#/');
+    expect(document.querySelector('[role=dialog] [data-cf-result]')!.textContent).toContain('Removed trial.');
+    expect(document.querySelector<HTMLAnchorElement>('[role=dialog] [data-cf-next]')!.getAttribute('href'), 'Continue lands on Home, never over Service not found').toBe('#/');
     location.hash = '';
   });
 

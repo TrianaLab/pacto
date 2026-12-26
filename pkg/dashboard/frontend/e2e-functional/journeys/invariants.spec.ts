@@ -117,7 +117,7 @@ test.describe('UC-CONTRACT', () => {
     await open(page, '#/services/payments-service/contract');
     await unfold(page);
     const t = between(await text(page), '\nDependencies\n', 'Configuration and policies');
-    const total = +(t.match(/^(\d+) ·/)?.[1] ?? NaN);
+    const total = +(t.match(/^(\d+) dependenc/)?.[1] ?? NaN); // the served contract.dependencies, in its unit
     const counts = ['in range', 'out of range', 'unknown', 'unresolved'].map((k) => +(t.match(new RegExp(`${k}\\n(\\d+)`))?.[1] ?? NaN));
     expect(total, 'the fold names its dependency count').toBeGreaterThan(0);
     expect(counts.reduce((a, b) => a + b, 0), `in range + out of range + unknown + unresolved (${counts.join(' + ')})`).toBe(total);

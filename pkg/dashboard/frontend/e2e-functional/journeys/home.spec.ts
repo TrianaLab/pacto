@@ -509,7 +509,8 @@ test.describe('UC-HOME rebuilt', () => {
     const q = view(page).locator('#me-queue');
     await q.locator('#mq-fix ~ .mq-more button[aria-expanded]').click();
     const shown = await q.innerText();
-    for (const t of await q.locator('[title]').evaluateAll((els) => els.map((e) => e.getAttribute('title') || ''))) expect(shown, `"${t}" shows in text, not only in a tooltip`).toContain(t);
+    // a served figure's title is its provenance (unit, scope, as-of: kit/FactFig), never a fix text
+    for (const t of await q.locator('[title]:not([data-fact])').evaluateAll((els) => els.map((e) => e.getAttribute('title') || ''))) expect(shown, `"${t}" shows in text, not only in a tooltip`).toContain(t);
     const keeps = await q.locator('#mq-fix ~ ol .mq-i .mq-keeps').allInnerTexts();
     expect(keeps.length, 'every Fix item').toBe(await q.locator('#mq-fix ~ ol .mq-i').count());
     for (const k of keeps) expect(k).toMatch(/^(Keeps \S+ \S+ waiting at \S+|Not keeping a release waiting)$/);

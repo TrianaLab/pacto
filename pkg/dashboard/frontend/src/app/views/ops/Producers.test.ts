@@ -42,12 +42,15 @@ it('lists each producer per cluster and edits, upgrades and deletes it through p
   // Edit is a form like Install (#600 M15l D14): the type and the clusters, starting from what it declares; only what
   // changed is planned, and nothing changed plans nothing
   expect(q<HTMLSelectElement>('[data-prf="type"]').value).toBe('provider');
-  expect(q<HTMLButtonElement>('[data-prplan]').disabled).toBe(true);
+  expect(q<HTMLButtonElement>('[data-cf-review]').disabled || q('[data-cf-review]').getAttribute('aria-disabled') === 'true').toBe(true);
   expect(document.querySelector('[role=dialog] textarea')).toBeNull();
   const eu = q<HTMLInputElement>('[data-prf-cl="eu"]'); eu.checked = false; eu.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
-  q<HTMLButtonElement>('[data-prplan]').click(); await settle();
+  // the one Review and publish (kit/ChangeFlow): Plan the change opens its review, its Publish publishes the plan reviewed
+  expect(q('[data-cf-review]').textContent).toBe('Plan the change');
+  q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
   expect(plan).toHaveBeenCalledWith({ kind: 'producer', name: 'cnpg', values: { install: [{ member: 'hub' }] } });
-  q<HTMLButtonElement>('[data-prpub]').click(); await settle();
+  q<HTMLButtonElement>('[data-cf-publish]').click(); await settle();
+  await vi.waitFor(() => expect(pub).toHaveBeenCalled());
   expect(pub).toHaveBeenCalledWith({ kind: 'producer', name: 'cnpg', values: { install: [{ member: 'hub' }] }, intentDigest: 'sha256:p' });
   ui.dialog = null; flushSync();
   g.querySelector<HTMLButtonElement>('[data-prup="cnpg"]')!.click(); await settle();
@@ -56,7 +59,7 @@ it('lists each producer per cluster and edits, upgrades and deletes it through p
   expect(plan).toHaveBeenLastCalledWith({ kind: 'producer', name: 'cnpg', values: { package: DET.package } });
   const pk = q<HTMLInputElement>('[data-prf="package"]'); set(pk, 'xpkg.upbound.io/upbound/cnpg@sha256:c'); await new Promise((r) => setTimeout(r, 450)); await settle();
   expect(plan).toHaveBeenLastCalledWith({ kind: 'producer', name: 'cnpg', values: { package: 'xpkg.upbound.io/upbound/cnpg@sha256:c' } });
-  expect(q<HTMLButtonElement>('[data-prpub]').textContent).toBe('Upgrade cnpg from v1.0.0');
+  expect(q<HTMLButtonElement>('[data-cf-publish]').textContent).toBe('Publish the upgrade of cnpg');
   ui.dialog = null; flushSync();
   g.querySelector<HTMLButtonElement>('[data-del="producer:cnpg"]')!.click(); await settle();
   expect(plan).toHaveBeenLastCalledWith({ kind: 'producer', name: 'cnpg', action: 'delete' });
@@ -69,14 +72,14 @@ it('installs by reference on the chosen clusters and on the missing ones, and pl
   // the joined clusters, the hub checked first; a pending one is no install target
   expect([...g.querySelectorAll<HTMLInputElement>('[data-pic]')].map((x) => `${x.dataset.pic}:${x.checked}`)).toEqual(['hub:true', 'eu:false']);
   set(g.querySelector<HTMLInputElement>('[data-pi="ref"]')!, 'xpkg.upbound.io/upbound/provider-aws-ec2:v1.14.0@sha256:d'); flushSync();
-  g.querySelector<HTMLButtonElement>('[data-pigo]')!.click(); await settle();
+  g.querySelector<HTMLButtonElement>('.prod-inst [data-cf-review]')!.click(); await settle();
   expect(plan).toHaveBeenLastCalledWith({ kind: 'producer', name: 'provider-aws-ec2', values: { type: 'provider', package: 'xpkg.upbound.io/upbound/provider-aws-ec2:v1.14.0@sha256:d', install: [{ member: 'hub' }] } });
   g.querySelector<HTMLButtonElement>('[data-pimiss="cnpg"]')!.click(); await settle();
   expect(plan).toHaveBeenLastCalledWith({ kind: 'producer', name: 'cnpg', values: { type: 'provider', package: DET.package, install: [{ member: 'hub' }, { member: 'eu' }] } });
   // the cloud identity: the generated policy, its ProviderConfig, and a changed principal plans the producer's identity
   expect(g.querySelector('.ci-pol')!.textContent).toContain('2012-10-17');
   set(g.querySelector<HTMLInputElement>('[data-ci="arn"]')!, 'arn:aws:iam::1:role/q'); flushSync();
-  g.querySelector<HTMLButtonElement>('[data-ciplan]')!.click(); await settle();
+  g.querySelector<HTMLButtonElement>('.ci-box [data-cf-review]')!.click(); await settle();
   expect(plan).toHaveBeenLastCalledWith({ kind: 'producer', name: 'cnpg', values: { identity: [{ member: 'hub', cloud: 'aws', source: 'IRSA', principal: 'arn:aws:iam::1:role/q' }] } });
   // a cluster chip opens that member's install detail, and a missing one offers Install it
   g.querySelector<HTMLButtonElement>('[data-prcl="cnpg|eu"]')!.click(); await settle();
@@ -113,10 +116,11 @@ for (const code of ['BlockRefNotPinned', 'ProducerNeedsPerson', 'ProducerNotInst
     apps.push(mount(Producers, { target: g })); await settle();
     g.querySelector<HTMLButtonElement>('[data-predit="cnpg"]')!.click(); await settle();
     const eu = q<HTMLInputElement>('[data-prf-cl="eu"]'); eu.checked = false; eu.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
-    q<HTMLButtonElement>('[data-prplan]').click(); await settle();
-    // the one refusal renderer (kit/Refusal): words for the person, the code kept in data-code (flow audit B6, builder round 10 C22)
-    expect(q('.callout.err[data-refusal]').getAttribute('data-code')).toBe(code);
-    expect(document.querySelector('[role=dialog] [data-prpub]')).toBeNull();
+    q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
+    // the review's problem line: words for the person, the code kept in data-code (flow audit B6, builder round 10 C22)
+    expect(q('[data-tri="Problem"][data-code]').getAttribute('data-code')).toBe(code);
+    const go = q<HTMLButtonElement>('[data-cf-publish]');
+    expect(go.disabled || go.getAttribute('aria-disabled') === 'true', 'a refused plan never publishes').toBe(true);
   });
 }
 

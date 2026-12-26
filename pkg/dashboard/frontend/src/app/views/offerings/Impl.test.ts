@@ -63,10 +63,11 @@ it('plans the binding of one environment with its edit path and publishes the re
   const ref = q<HTMLInputElement>('[data-bind-ref="prod"]');
   expect(ref.value).toBe('oci://r/aws-rds@sha256:a');
   ref.value = 'oci://r/cnpg@sha256:a'; ref.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
-  q<HTMLButtonElement>('[data-bind-plan]').click(); await settle();
+  q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
   expect(plan).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'adapters.prod.ref': 'oci://r/cnpg@sha256:a' } });
   expect(document.querySelector('[role=dialog] pre')!.textContent).toContain('prod');
-  q<HTMLButtonElement>('[data-bind-pub]').click(); await settle();
+  q<HTMLButtonElement>('[data-cf-publish]').click(); await settle();
+  await vi.waitFor(() => expect(pub).toHaveBeenCalled());
   expect(pub).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'adapters.prod.ref': 'oci://r/cnpg@sha256:a' }, intentDigest: 'sha256:b' });
   // the one write path (data/write.ts) reads the publish back before the page says it
   await vi.waitFor(() => expect(document.querySelector('[role=dialog] [role=status]:not([data-bind-schema])')?.textContent).toContain('postgresql 17.2.0 is published.'), 4000);
@@ -123,13 +124,13 @@ for (const code of ['ParameterNotDeclared', 'ParameterOutOfRange', 'TierNotTunab
     t.querySelector<HTMLButtonElement>('[data-bind-edit="prod"]')!.click(); await settle();
     const ref = document.querySelector<HTMLInputElement>('[role=dialog] [data-bind-ref="prod"]')!;
     ref.value = 'oci://r/cnpg@sha256:a'; ref.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
-    document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!.click(); await settle();
+    document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-review]')!.click(); await settle();
     // the one refusal renderer (flow audit B6, builder round 10 C22): the code stays in data-code, the person reads words
-    const r = document.querySelector('[role=dialog] [data-refusal]')!;
+    const r = document.querySelector('[role=dialog] [data-tri="Problem"][data-code]')!;
     expect(r.getAttribute('data-code')).toBe(code);
     expect(r.textContent).not.toContain(code);
     expect(document.querySelector('[role=dialog] .callout.err b.mono')).toBeNull();
-    expect(document.querySelector('[role=dialog] [data-bind-pub]')).toBeNull();
+    expect(document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-publish]')!.disabled, 'a refused plan never publishes').toBe(true);
   });
 }
 
@@ -163,14 +164,14 @@ it('draws the picked adapter\'s platform fields, sends them at the binding paths
   q<HTMLButtonElement>('[data-sf-add="securityGroups"]')!.click(); flushSync();
   const second = document.querySelectorAll<HTMLInputElement>('[role=dialog] [data-sf-item="securityGroups"]')[1];
   second.value = 'sg-4567abcd'; second.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
-  q<HTMLButtonElement>('[data-bind-plan]')!.click(); await settle();
+  q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
   expect(plan).toHaveBeenLastCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'adapters.prod.ref': rds.ref, 'adapters.prod.values.region': 'eu-west-1', 'adapters.prod.values.securityGroups': ['sg-0a1b2c3d', 'sg-4567abcd'] } });
   expect(q('[data-removed-path="adapters.prod.values.subnetGroup"]')!.textContent).toContain('Subnet group in prod will be removed');
   // The default adapter drops the override: no values are sent, the plan removes what only aws-rds took
   const pick = q<HTMLSelectElement>('[data-bind-pick="prod"]')!;
   pick.value = ''; pick.dispatchEvent(new Event('change', { bubbles: true })); await settle();
   expect(q('[data-bind-default]')!.textContent).toContain('prod drops its own adapter');
-  q<HTMLButtonElement>('[data-bind-plan]')!.click(); await settle();
+  q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
   expect(plan).toHaveBeenLastCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'adapters.prod.ref': null } });
 });
 
@@ -205,8 +206,8 @@ it('keeps Plan off and names the empty required fields of the picked adapter', a
   await vi.waitFor(() => expect(document.querySelectorAll('[role=dialog] [data-bind-pick] option').length).toBe(2));
   const pick = document.querySelector<HTMLSelectElement>('[role=dialog] [data-bind-pick]')!;
   pick.value = 'oci://r/aws-rds:2.0.0@sha256:z'; pick.dispatchEvent(new Event('change', { bubbles: true })); await settle();
-  await vi.waitFor(() => expect(document.querySelector('[role=dialog] [data-why-disabled]')?.textContent).toMatch(/^Fill in .*region.* and .*subnet group.* to plan the change\.$/i));
-  expect(document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!.disabled).toBe(true);
+  await vi.waitFor(() => expect(document.querySelector('[role=dialog] [data-act-why]')?.textContent).toMatch(/^Fill in .*region.* and .*subnet group.* to plan the change\.$/i));
+  expect(document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-review]')!.disabled).toBe(true);
 });
 
 // cold test 12 C22, 13 C24: the plan's checks read one line each, with the field and the next step, never one paragraph
@@ -219,9 +220,9 @@ it('lists each check the plan could not pass alone on its own line, with its fie
   const t = at(ImplEdit as never, { impl, name: 'postgresql' });
   t.querySelector<HTMLButtonElement>('[data-bind-edit="prod"]')!.click(); await settle(); await settle();
   // cold test 16 C17 and 17 C18: the dialog opens on what prod binds now, so Plan is off until a value differs
-  const plan = document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!;
+  const plan = document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-review]')!;
   expect(plan.disabled).toBe(true);
-  expect(document.querySelector('[role=dialog] [data-why-disabled]')!.textContent).toBe('This is what postgresql binds now: pick another adapter or change a value to plan a change.');
+  expect(document.querySelector('[role=dialog] [data-act-why]')!.textContent).toBe('This is what postgresql binds now: pick another adapter or change a value to plan a change.');
   const pick = document.querySelector<HTMLSelectElement>('[role=dialog] [data-bind-pick]')!;
   pick.value = ''; pick.dispatchEvent(new Event('change', { bubbles: true })); await settle();
   expect(plan.disabled).toBe(false);
@@ -249,7 +250,7 @@ it('plans the cloud accounts the offering\'s claims may reach, beside Change ada
   expect(items().map((i) => i.value)).toEqual(['123456789012']);
   document.querySelector<HTMLButtonElement>('[role=dialog] [data-sf-add="allowedAccounts"]')!.click(); flushSync();
   items()[1].value = 'x'; items()[1].dispatchEvent(new Event('input', { bubbles: true })); flushSync();
-  document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!.click(); await settle();
+  document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-review]')!.click(); await settle();
   expect(plan).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { allowedAccounts: ['123456789012', 'x'] } });
   // the refusal shows at the list, in words, never as a raw path
   expect(document.querySelector('[role=dialog] [data-err="allowedAccounts"]')!.textContent).toBe('"x" is no cloud account.');
@@ -265,6 +266,8 @@ it('turns every How it is built editor into a proposal, its action named, with t
   const ask = vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({} as never);
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [] } as never);
   const pub = vi.spyOn(api, 'blockPublish');
+  // a route change an earlier test queued lands before the dialog opens, never while the review waits (it closes dialogs)
+  await new Promise((r) => setTimeout(r, 0));
   try {
     at(Frame as never, { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } });
     const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
@@ -276,21 +279,20 @@ it('turns every How it is built editor into a proposal, its action named, with t
     // the same form, sent to the owning team as a draft, never published
     t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); flushSync();
     const dlg = document.querySelector('[role=dialog]')!;
-    dlg.querySelector<HTMLButtonElement>('[data-bind-plan]')!.click();
-    for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync();
-    expect(plan).toHaveBeenCalled();
-    const send = dlg.querySelector<HTMLButtonElement>('[data-bind-pub]')!;
-    expect(send.textContent).toBe('Send to team infra-data for review');
+    dlg.querySelector<HTMLButtonElement>('[data-cf-review]')!.click();
+    await vi.waitFor(() => expect(plan).toHaveBeenCalled()); await settle();
+    const send = dlg.querySelector<HTMLButtonElement>('[data-cf-publish]')!;
+    expect(send.textContent).toMatch(/^Send to team infra-data for review/);
     send.click();
     await vi.waitFor(() => expect(ask).toHaveBeenCalledWith(expect.objectContaining({ kind: 'offering', name: 'postgresql' })));
     expect(pub).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(dlg.querySelector('[data-bind-done]')).not.toBeNull()); flushSync();
-    expect(dlg.querySelector('[data-bind-done]')!.textContent).toContain("Proposed. It waits in team infra-data's Review.");
-    // cold test 18 R18-21: sentences never run together (a full stop followed at once by the next sentence)
-    expect(dlg.textContent!.replace(/\b(?:e\.g|i\.e)\./g, '')).not.toMatch(/[a-z)]\.[A-Z0-9]/);
+    await vi.waitFor(() => expect(dlg.querySelector('[data-cf-result="Proposed"]')).not.toBeNull()); flushSync();
+    expect(dlg.querySelector('[data-cf-result]')!.textContent).toContain("Proposed. It waits in team infra-data's Review.");
+    // cold test 18 R18-21: sentences never run together (a full stop followed at once by the next sentence), in any block
+    for (const b of dlg.querySelectorAll('p, li, h2, h3')) expect(b.textContent!.replace(/\b(?:e\.g|i\.e)\./g, '')).not.toMatch(/[a-z)]\.[A-Z0-9]/);
     // cold test 14 M21: once sent, the dialog is no longer editable and links to the draft
-    expect(dlg.querySelectorAll('input, select, [data-bind-plan], [data-bind-pub]')).toHaveLength(0);
-    expect(dlg.querySelector('[data-see-draft]')!.getAttribute('href')).toBe('#/build/offer/postgresql');
+    expect(dlg.querySelectorAll('input, select, [data-cf-review], [data-cf-publish]')).toHaveLength(0);
+    expect(dlg.querySelector('[data-cf-review-link]')!.getAttribute('href')).toBe('#/build/offer/postgresql');
   } finally { session.data = was; vi.restoreAllMocks(); }
 });
 
@@ -309,8 +311,8 @@ it('previews a second proposal with the first change of the open draft, field by
     const t = at(ImplEdit as never, { impl, name: 'postgresql', owner: 'infra-data' });
     t.querySelector<HTMLButtonElement>('[data-accounts-edit]')!.click(); flushSync();
     const dlg = document.querySelector('[role=dialog]')!;
-    dlg.querySelector<HTMLButtonElement>('[data-bind-plan]')!.click();
-    for (let i = 0; i < 8; i++) await Promise.resolve(); flushSync();
+    dlg.querySelector<HTMLButtonElement>('[data-cf-review]')!.click();
+    await vi.waitFor(() => expect(dlg.querySelector('[data-delta]')).not.toBeNull()); flushSync();
     const lines = [...dlg.querySelectorAll('[data-delta]')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
     expect(lines).toEqual(['Default adapter: cloudnativepg 1.1.0 → awsRds 1.1.0', 'Region, default adapter: not set → eu-west-1', 'Allowed cloud accounts: not set → 123456789012']);
     expect(dlg.textContent).toContain('your open draft (Change adapter and adapter values of offering postgresql)');

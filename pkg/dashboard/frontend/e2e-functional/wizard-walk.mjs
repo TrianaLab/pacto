@@ -81,7 +81,7 @@ await Promise.all((W).map((v0) => [v0]).map(([[name, start, seed, first]]) => sl
   // the real build: the demo fleet is read in part (registry-mirror), so what uses an offering is unknown and the delete is refused
   // with OfferingInUse at its impact step, which is that dialog's honest end (unknown is never "nothing uses it")
   const refused = ENV.REAL && (await p.locator('#dlg-root .dlg [data-refusal][data-code="OfferingInUse"]').waitFor({ timeout: 4000 }).then(() => true, () => false));
-  if (refused) ok(await p.locator('#dlg-root .dlg [data-act-del]').count() === 0 && /could not be read/.test(await p.textContent('#dlg-root .dlg .callout.err')), 'delete: an offering whose users could not be read is refused at its impact step, with no delete offered');
-  else { await p.click('#dlg-root .dlg [data-act-del]'); await p.waitForTimeout(750);
+  if (refused) ok(await p.locator('#dlg-root .dlg [data-cf-publish]:enabled').count() === 0 && /could not be read/.test(await p.textContent('#dlg-root .dlg .callout.err')), 'delete: an offering whose users could not be read is refused at its impact step, with no delete offered');
+  else { await p.click('#dlg-root .dlg [data-cf-publish]'); await p.waitForTimeout(750);
   ok(await p.locator('.del-st').count() > 0, 'delete: the primary action of each dialog step advances to a status with undo'); } } catch (e) { ok(false, 'delete: crashed ' + e.message.split('\n')[0]); } ok(!errs.length, 'delete: no page errors ' + errs.slice(0, 2).join(' | ')); }
 console.log(out.join('\n')); console.log(out.some((x) => x.startsWith('FAIL')) ? `WIZARD FAILS ${out.filter((x) => x.startsWith('FAIL')).length}` : 'wizards: ALL PASS'); await b.close(); process.exit(out.some((x) => x.startsWith('FAIL')) ? 1 : 0);

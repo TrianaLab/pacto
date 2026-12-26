@@ -42,14 +42,14 @@ it('maps every ParameterRequired path a plan returns to a field on the screen th
     const t = at(ImplEdit as never, { impl, name: 'postgresql' });
     t.querySelector<HTMLButtonElement>('[data-bind-edit="default"]')!.click(); await settle();
     type(document.querySelector<HTMLInputElement>('[role=dialog] [data-bind-ref="default"]')!, 'oci://r/aws-rds@sha256:a');
-    document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!.click(); await settle();
+    document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-review]')!.click(); await settle();
     const f = document.querySelector<HTMLInputElement>(`[role=dialog] [data-path="${path}"]`);
     expect(f, `${path} has a field in Change the adapter`).not.toBeNull();
     expect(document.querySelector('[role=dialog] .callout.err'), 'the refusal reads as the field, not as a code').toBeNull();
     type(f!, 'eu-west-1');
-    document.querySelector<HTMLButtonElement>('[role=dialog] [data-bind-plan]')!.click(); await settle();
+    document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-review]')!.click(); await settle();
     expect(plan).toHaveBeenLastCalledWith({ kind: 'offering', name: 'postgresql', edit: { adapter: 'oci://r/aws-rds@sha256:a', [path]: 'eu-west-1' } });
-    expect(document.querySelector('[role=dialog] [data-bind-pub]')).not.toBeNull();
+    expect(document.querySelector('[role=dialog] [data-cf-publish]')).not.toBeNull();
     apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks();
   }
 });
@@ -70,11 +70,11 @@ it('draws the field the identity plan requires, and the policy follows the Role 
   type(g.querySelector<HTMLInputElement>('[data-ci="arn"]')!, 'arn:aws:iam::999999999999:role/p');
   expect(g.querySelector('.ci-pol')!.textContent).toContain('arn:aws:rds:eu-west-1:999999999999:db:*');
   expect(g.querySelector('.ci-pol')!.textContent).not.toContain('123456789012');
-  g.querySelector<HTMLButtonElement>('[data-ciplan]')!.click(); await settle();
+  g.querySelector<HTMLButtonElement>('.ci-box [data-cf-review]')!.click(); await settle();
   const f = g.querySelector<HTMLInputElement>('[data-path="package"]');
   expect(f, 'the plan asked for a package: the identity section draws its field').not.toBeNull();
   type(f!, DET.package);
-  g.querySelector<HTMLButtonElement>('[data-ciplan]')!.click(); await settle();
+  g.querySelector<HTMLButtonElement>('.ci-box [data-cf-review]')!.click(); await settle();
   expect(plan).toHaveBeenLastCalledWith({ kind: 'producer', name: 'provider-aws', values: { package: DET.package, identity: [{ member: 'hub', cloud: 'aws', source: 'IRSA', principal: 'arn:aws:iam::999999999999:role/p' }] } });
   expect([accountOf('arn:aws:iam::210987654321:role/x'), accountOf('sa@p.iam.gserviceaccount.com'), withAccount({ a: '1-1' }, '1', '2'), withAccount({ a: 1 }, '', '2')]).toEqual(['210987654321', '', { a: '2-2' }, { a: 1 }]);
 });

@@ -39,15 +39,18 @@ function flush() {
   flushing = false;
   const q = queue;
   queue = new Map();
-  for (const { scope, keys } of q.values()) {
-    const ks = [...keys], g = gen;
-    // a read that throws (a test's mock that lacks it) is a failed read: unknown, never 0
-    Promise.resolve().then(() => api.facts({ keys: ks.join(','), ...scope })).then(
-      // a key the answer leaves out is unknown, never left waiting (a reader that awaits it settles)
-      (a) => { if (g !== gen) return; const got = new Set<string>(); for (const f of a?.facts ?? []) { got.add(f.key); land(idOf(f.key, scope), f); } for (const k of ks) if (!got.has(k)) land(idOf(k, scope), { key: k, total: 0, known: false, failed: true, rows: [], unit: '', scope: {}, asOf: '' } as Fact); },
-      () => { if (g === gen) for (const k of ks) land(idOf(k, scope), { key: k, total: 0, known: false, failed: true, rows: [], unit: '', scope: {}, asOf: '' } as Fact); },
-    );
-  }
+  for (const { scope, keys } of q.values()) ask([...keys], scope, gen);
+}
+const failed = (k: string): Fact => ({ key: k, total: 0, known: false, failed: true, rows: [], unit: '', scope: {}, asOf: '' }) as Fact;
+// ask reads ks in one request. A refused batch (one key that takes no field of this scope answers 422 for all of them)
+// is asked again key by key, so one key's refusal leaves only that key unknown, never every figure it was batched with
+function ask(ks: string[], scope: FactScope, g: number) {
+  // a read that throws (a test's mock that lacks it) is a failed read: unknown, never 0
+  Promise.resolve().then(() => api.facts({ keys: ks.join(','), ...scope })).then(
+    // a key the answer leaves out is unknown, never left waiting (a reader that awaits it settles)
+    (a) => { if (g !== gen) return; const got = new Set<string>(); for (const f of a?.facts ?? []) { got.add(f.key); land(idOf(f.key, scope), f); } for (const k of ks) if (!got.has(k)) land(idOf(k, scope), failed(k)); },
+    () => { if (g !== gen) return; if (ks.length > 1) for (const k of ks) ask([k], scope, g); else land(idOf(ks[0], scope), failed(ks[0])); },
+  );
 }
 
 // fact: key's figure in scope, with the server's default page of the rows it counts (more says a drill has more to page;
@@ -94,6 +97,6 @@ export function refreshFacts(prefix: string) {
 }
 
 // factSaid: a fact in words by its unit ("3 services"), "unknown" when Pacto cannot tell, "…" while it is read
-export const factSaid = (f: Fact | null | undefined, many?: string): string => (!f ? '…' : !f.known ? 'unknown' : plural(f.total, f.unit, many));
+export const factSaid = (f: Fact | null | undefined, many?: string): string => (!f ? '…' : !f.known ? 'unknown' : plural(f.total, f.unit, many ?? f.many));
 // factMore: how many rows a list folded after shown leaves under Show more, of the fact's total
 export const factMore = (f: Fact | null | undefined, shown: number): number => Math.max(0, (f?.total ?? 0) - shown);

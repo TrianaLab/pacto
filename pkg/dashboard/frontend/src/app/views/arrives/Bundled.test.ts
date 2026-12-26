@@ -33,7 +33,11 @@ it('adds a requestable offering it does not bundle yet and removes one it does, 
   const sel = document.querySelector<HTMLSelectElement>('[data-gpb-pick]')!; sel.value = 'redis'; sel.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
   document.querySelector<HTMLButtonElement>('[data-gpb-add]')!.click(); await settle();
   expect(plan).toHaveBeenCalledWith({ kind: 'golden-path', name: 'http-service', edit: { 'dependencies.redis': { ref: 'oci://r/redis', compatibility: '^7.0.0' } } });
-  document.querySelector<HTMLButtonElement>('[data-gpb-pub]')!.click(); await settle();
+  // the one Review and publish (kit/ChangeFlow): its Publish button names what it makes
+  const go = document.querySelector<HTMLButtonElement>('[data-cf-publish]')!;
+  expect(go.textContent).toBe('Publish the next version');
+  go.click(); await settle();
+  await vi.waitFor(() => expect(pub).toHaveBeenCalled());
   expect(pub).toHaveBeenCalledWith({ kind: 'golden-path', name: 'http-service', edit: { 'dependencies.redis': { ref: 'oci://r/redis', compatibility: '^7.0.0' } }, intentDigest: 'sha256:g' });
   // the one write path (data/write.ts) reads the publish back before the form is ready again
   for (let i = 0; i < 12; i++) await settle();
@@ -49,8 +53,9 @@ for (const code of ['OriginUpgradeConflict', 'TemplateFileSensitive']) {
     app = mount(Bundled, { target: document.body, props: { name: 'http-service', gpKey: 'service:http-service' } });
     await settle();
     document.querySelector<HTMLButtonElement>('[data-gpb-rm="postgresql"]')!.click(); await settle();
-    expect(document.querySelector('[data-refusal]')!.getAttribute('data-code')).toBe(code);
-    expect(document.querySelector('[data-refusal]')!.textContent, 'the code never reads as text (flow audit B6)').not.toContain(code);
-    expect(document.querySelector('[data-gpb-pub]')).toBeNull();
+    const r = document.querySelector('[data-tri="Problem"][data-code]')!;
+    expect(r.getAttribute('data-code')).toBe(code);
+    expect(r.textContent, 'the code never reads as text (flow audit B6)').not.toContain(code);
+    expect(document.querySelector<HTMLButtonElement>('[data-cf-publish]')?.getAttribute('aria-disabled') === 'true' || document.querySelector<HTMLButtonElement>('[data-cf-publish]')?.disabled, 'a refused plan never publishes').toBe(true);
   });
 }

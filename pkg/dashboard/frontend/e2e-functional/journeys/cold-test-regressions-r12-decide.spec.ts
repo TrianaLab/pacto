@@ -4,7 +4,7 @@
 // TestBlockDraftPublishPermission, examples/demo TestDemoWriterMayPublish and drafts.test.ts; C5 src/app/data/attention.test.ts;
 // C23 views/offerings/Impl.test.ts; B4 wording kit/propose.test.ts.
 import type { Page } from '@playwright/test';
-import { test, expect, view, open, LIVE } from './lib';
+import { test, expect, view, open, LIVE, publishes } from './lib';
 
 async function switchTo(page: Page, id: string) {
   await page.locator('#user-btn').click();
@@ -27,17 +27,17 @@ test.describe('cold test round 12, drafts, permissions and decisions', () => {
     const dlg = page.locator('[role=dialog]');
     const cnpg = await dlg.locator('[data-bind-pick="prod"] option').filter({ hasText: /cloudnativepg/ }).first().getAttribute('value', { timeout: 20_000 });
     await dlg.locator('[data-bind-pick="prod"]').selectOption(cnpg!, { force: true });
-    await dlg.locator('[data-bind-plan]').click();
+    await dlg.locator('[data-cf-review]').click();
     // C21: the plan's result and its Send are in view
-    const send = dlg.locator('[data-bind-pub]');
+    const send = dlg.locator('[data-cf-publish]');
     await expect(send).toBeInViewport({ timeout: 30_000 });
-    await send.click();
-    await expect(dlg.locator('[data-bind-done]')).toContainText("Proposed. It waits in team platform's Review.", { timeout: 20_000 });
+    await publishes(page, send);
+    await expect(dlg.locator('[data-cf-result]')).toContainText("Proposed. It waits in team platform's Review.", { timeout: 20_000 });
     await page.keyboard.press('Escape');
     // the second change joins the open draft instead of reverting the first
     await view(page).locator('[data-accounts-edit]').click();
     await dlg.locator('[data-sf-item="allowedAccounts"]').first().fill('123456789012');
-    await dlg.locator('[data-bind-plan]').click();
+    await dlg.locator('[data-cf-review]').click();
     await expect(dlg.getByText(/Sending it adds it to your open draft/)).toBeVisible({ timeout: 30_000 });
     // cold test 14 B1: the preview shows what the draft changes field by field, in words, the new change among them (the
     // first change joining it is pinned by TestBlockDraftOneStoredObject and Impl.test.ts: the demo's base revision of
@@ -46,8 +46,8 @@ test.describe('cold test round 12, drafts, permissions and decisions', () => {
     expect(preview).toContain('allowedAccounts');
     await expect(dlg.locator('[data-delta="allowedAccounts"]')).toContainText('Allowed cloud accounts');
     await expect(dlg.locator('pre.code:visible'), 'never the whole file').toHaveCount(0);
-    await dlg.locator('[data-bind-pub]').click();
-    await expect(dlg.locator('[data-bind-done]')).toContainText('Added to your open draft', { timeout: 20_000 });
+    await publishes(page, dlg.locator('[data-cf-publish]'));
+    await expect(dlg.locator('[data-cf-result]')).toContainText('Added to your open draft', { timeout: 20_000 });
     await page.keyboard.press('Escape');
     // one draft, titled by what it changes and credited to Alice; she may not approve it herself, and the page says why
     const rows = view(page).locator('.pend-drafts [data-draft]');

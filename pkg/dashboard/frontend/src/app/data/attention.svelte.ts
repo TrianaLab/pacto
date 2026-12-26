@@ -25,7 +25,7 @@ import { draftTitle, draftOwner } from './draftWords.ts';
 import { opAsk } from '../kit/human.ts';
 import { possessive } from '../kit/words.ts';
 import { PLATFORM } from '../../lib/session.svelte.ts';
-import { isViewOnly } from './flows/perm.ts';
+import { viewOnlyNow } from './flows/perm.ts';
 import { scope, ownerKey } from '../kit/scope.ts';
 import { teamSaid } from './api/identity.ts';
 
@@ -341,7 +341,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
   const team = sq.scope === 'teams' && !service ? sq.teams ?? '' : '';
   const own = !team || scope.teams.some((t) => ownerKey(t) === team || t === team);
   const factScope = service ? { service } : sq.teams ? { team: sq.teams } : sq.scope === 'teams' ? { team: scope.teams.map(ownerKey).join(',') } : {};
-  const [caller, att, raw, drafts, gap, held, dec] = await Promise.all([
+  const [caller, att, raw, drafts, gap, held, dec, viewOnly] = await Promise.all([
     readCaller(),
     soft(service ? cached(`attention:svc:${service}`, () => api.fleetAttention({ service, limit: 500 })) : cached(`attention:${sk}`, () => api.fleetAttention({ ...sq, limit: 500 }))),
     soft(readRaw(sq)),
@@ -353,13 +353,14 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     // (convergence round 4, item 10) the served To decide over every decision the reader sees (a decision in their inbox on
     // another team's service included): which decisions count, the ones a newer version replaces left out
     soft(factNow('todo.decide', {})),
+    viewOnlyNow(),
   ]);
   // the preview to-dos load only once a preview runs, so the first load carries none of them
   const temp = raw?.env?.temporary ?? [];
   const previews = temp.some((t) => t.name.startsWith('preview-')) ? await import('./previewTodo.ts').then((m) => m.previewTodos(temp, caller?.user ?? '')) : [];
   const part = decisionPart(raw, own, DLV_PART);
   return {
-    agent: caller?.class === 'agent', label, viewOnly: isViewOnly(),
+    agent: caller?.class === 'agent', label, viewOnly,
     findings: att?.items ?? [],
     services: att?.services ?? null,
     waits: waitsOf(raw?.blocked ?? []),

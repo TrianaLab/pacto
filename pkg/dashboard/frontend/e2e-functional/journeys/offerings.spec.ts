@@ -31,7 +31,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     const choose = view(page).locator('[data-ent="off:agent-sandbox"] details.ocard-ch > summary');
     await expect(choose).toHaveText('What you can choose');
     await choose.click(); await expect(view(page).locator('[data-ent="off:agent-sandbox"] details.ocard-ch .shape')).toBeVisible();
-    await expect(view(page).locator('[data-not-available] > summary')).toHaveText(/^Not available to you \(\d+\)(, and \d+ Pacto found running)?$/);
+    await expect(view(page).locator('[data-not-available] > summary')).toHaveText(/^Not available to you: [\d,]+ offerings? \([\d,]+ declared(, [\d,]+ Pacto found running)?\)$/);
     await open(page, '#/build/catalog');
     await expect(view(page).locator('[data-bk-off="agent-sandbox"]'), 'Build names it the same way').toContainText('from the Pacto starter catalog');
   });

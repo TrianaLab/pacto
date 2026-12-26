@@ -7,7 +7,7 @@ import { ui, openDialog, closeDialog, toast } from '../ui.svelte.ts';
 import type { ActionPlan } from './prompts.ts';
 import { holding, cancelHold, HOLD_CANCELLED } from '../../lib/transport.ts';
 import { PLATFORM, type Access } from '../../lib/session.svelte.ts';
-import { fact, onLand } from '../data/fact.svelte.ts';
+import { fact, factNow, onLand } from '../data/fact.svelte.ts';
 import { scope } from './scopeState.svelte.ts';
 import { OP_VERB, actOf } from '../data/flows/ops.ts';
 
@@ -271,6 +271,12 @@ export function mayDraft(owner: string | null | undefined, what = 'it'): May {
 export const mayChange = (owner: string, verb: Verb = 'publish'): boolean => may({ owner: owner || NOBODY, verb }).allowed;
 // isViewOnly: the person changes nothing anywhere (no team, or the session has not answered yet)
 export const isViewOnly = (): boolean => { const a = served(NOBODY, 'publish'); return a === null || a === 'unknown' || a.why === 'view'; };
+// viewOnlyNow: isViewOnly once the served answer has landed, for an async reader that decides once (data/attention): read
+// before it lands, isViewOnly says view-only, and a person who may act read as view-only until the next snapshot
+export const viewOnlyNow = async (): Promise<boolean> => {
+  if (!(globalThis as { __pactoTestMay?: MayHook }).__pactoTestMay) await factNow('person.may', { object: `${NOBODY}|publish` }).catch(() => null);
+  return isViewOnly();
+};
 // mayPublish: the person publishes a change to what owner owns themselves (op: the write operation it would take)
 export const mayPublish = (owner: string, what = 'it', op = 'blockPublish'): boolean => canAct(owner || NOBODY, op, what).allowed;
 // blockedWhy: why the person may not change what owner owns, in words ('' when they may): every disabled editor says it

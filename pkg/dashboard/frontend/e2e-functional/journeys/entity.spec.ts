@@ -84,12 +84,12 @@ test.describe('UC-SERVICE-LIFECYCLE one path', () => {
     for (const sel of ['[data-del^="deprecate:"]', '[data-del^="claim:"]', '[data-del^="retire:"]']) {
       await view(page).locator('.ph-more > button').click();
       await page.locator(sel).filter({ visible: true }).first().click();
-      const act = dialog(page).locator('[data-act-del]');
+      // the removal opens its review (kit/ChangeFlow): its Publish is the confirm, Keep editing goes back
+      const act = dialog(page).locator('[data-cf-publish]');
       await expect(act.or(dialog(page).locator('[role=alert]')).first(), `${sel} plans, then offers its action or says why not`).toBeVisible({ timeout: 15_000 });
       if (await act.isEnabled().catch(() => false)) {
-        await act.click();
-        await expect(dialog(page).locator('[data-del-confirm]'), `${sel} asks to confirm before anything is published`).toBeVisible();
-        await dialog(page).locator('[data-del-back]').click();
+        await dialog(page).locator('[data-cf-keep]').click();
+        await expect(dialog(page).locator('[data-cf-review]'), `${sel} asks to confirm before anything is published`).toBeVisible();
       }
       await expect(dialog(page).getByRole('button', { name: 'Ask an agent', exact: true }).and(page.locator('[title*="Prepare this deletion"]')), `${sel} hands over to an agent`).toBeVisible();
       // a refusal inside the dialog keeps its own command behind its own Code (V24); the declaration's Code is the dialog's

@@ -3,7 +3,7 @@
 // and palette.test.ts; B4 src/app/views/entity/OpsGroup.test.ts and data/approvalRule.test.ts; B5 views/offerings/Impl.test.ts,
 // data/blockFlow.test.ts and dry.test.ts; C1 views/delivery/delivery.test.ts; C21 kit/DelMenu.test.ts.
 import type { Page } from '@playwright/test';
-import { test, expect, view, open, LIVE } from './lib';
+import { test, expect, view, open, LIVE, publishes } from './lib';
 
 // Switch person in the same tab: the demo keeps its state in the tab, so a reload would start over
 async function switchTo(page: Page, id: string) {
@@ -73,11 +73,11 @@ test.describe('cold test round 11, decisions, people and counts', () => {
     const dlg = page.locator('[role=dialog]');
     const cnpg = await dlg.locator('[data-bind-pick="prod"] option').filter({ hasText: /cloudnativepg/ }).first().getAttribute('value', { timeout: 20_000 });
     await dlg.locator('[data-bind-pick="prod"]').selectOption(cnpg!, { force: true });
-    await dlg.locator('[data-bind-plan]').click();
-    const send = dlg.locator('[data-bind-pub]');
-    await expect(send).toHaveText('Send to team platform for review', { timeout: 30_000 });
-    await send.click();
-    await expect(dlg.locator('[data-bind-done]')).toContainText("Proposed. It waits in team platform's Review.", { timeout: 20_000 });
+    await dlg.locator('[data-cf-review]').click();
+    const send = dlg.locator('[data-cf-publish]');
+    await expect(send).toHaveText(/^Send to team platform for review/, { timeout: 30_000 });
+    await publishes(page, send);
+    await expect(dlg.locator('[data-cf-result]')).toContainText("Proposed. It waits in team platform's Review.", { timeout: 20_000 });
     // the platform persona finds the proposal in its Review and approves it
     await page.keyboard.press('Escape');
     await switchTo(page, 'pat');

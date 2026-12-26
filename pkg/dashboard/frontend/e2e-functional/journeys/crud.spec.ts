@@ -103,10 +103,10 @@ test.describe('CRUD: offerings and golden paths', () => {
     // the kernel deletes it only when it reads everything that uses it: the demo's fleet is read in part (a pending
     // cluster), so it refuses with its code and publishes nothing; with every use read, the delete publishes
     // the plan's answer: Publish enabled once planned, or the refusal with its code (a disabled Publish while it plans is neither)
-    const pub = d.locator(`[data-act-del="mgp:${GP}"]:enabled`), refused = d.locator('[data-refusal]');
+    const pub = d.locator('[data-cf-publish]:enabled'), refused = d.locator('[data-tri="Problem"][data-code]');
     await expect(pub.or(refused).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
-    if (!(await refused.count())) { await pub.click(); await publishes(page, d.locator('[data-del-confirm]')); await expect(d.locator('[role=status]').last()).toContainText(/is published|Saved .* as a draft/, { timeout: 15_000 }); }
-    else { await expect(d.locator('[data-refusal]').first(), 'the refusal keeps its code for tools, never as text').toHaveAttribute('data-code', /GoldenPathInUse|BlockInUse/); await closes(page); }
+    if (!(await refused.count())) { await publishes(page, pub); await expect(d.locator('[role=status]').last()).toContainText(/is published|Saved .* as a draft/, { timeout: 15_000 }); }
+    else { await expect(refused.first(), 'the refusal keeps its code for tools, never as text').toHaveAttribute('data-code', /GoldenPathInUse|BlockInUse/); await closes(page); }
   });
 });
 
@@ -163,9 +163,9 @@ test.describe('CRUD: interfaces and adapters', () => {
       const d = dlg(page);
       await expect(d).toContainText(`Delete ${kind}`);
       await expect(d, 'the impact names what uses it').toContainText(kind === 'interface' ? 'Offerings and adapters that use it' : 'Offerings that bind it');
-      const pub = d.locator(`[data-act-del^="${kind}:"]:enabled`);
-      await expect(pub.or(d.locator('[data-refusal]')).first(), 'the reviewed plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
-      if (!(await pub.count())) await expect(d.locator('[data-refusal]').first()).toHaveAttribute('data-code', /BlockInUse|ArgumentInvalid|RegistryUnreadable/);
+      const pub = d.locator('[data-cf-publish]:enabled'), refused = d.locator('[data-tri="Problem"][data-code]');
+      await expect(pub.or(refused).first(), 'the reviewed plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+      if (!(await pub.count())) await expect(refused.first()).toHaveAttribute('data-code', /BlockInUse|ArgumentInvalid|RegistryUnreadable/);
       await closes(page);
     });
   }
@@ -427,8 +427,8 @@ test.describe('CRUD: data sources and producers', () => {
     const f = view(page).locator('.prod-inst');
     await expect(f.locator('[data-pic]').first(), 'the hub is checked first').toBeChecked();
     await f.locator('[data-pi="ref"]').fill('xpkg.upbound.io/upbound/provider-gcp:v1.0.0@sha256:' + 'a'.repeat(64));
-    await f.locator('[data-pigo]').click();
-    await expect(f.locator('[data-prpub]').or(f.locator('[role=alert]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    await f.locator('[data-cf-review]').click();
+    await expect(f.locator('[data-cf-publish]').or(f.locator('[role=alert]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
   });
   test('[UC-CONNECT-SOURCE] edge: the cloud identity shows the generated policy and its ProviderConfig per cluster', async ({ page }) => {
     await producers(page);
@@ -447,8 +447,8 @@ test.describe('CRUD: data sources and producers', () => {
     // the native select stays the value holder behind the themed dropdown (kit/post.ts enhanceSelects)
     const type = d.locator('[data-prf="type"]');
     await type.selectOption((await type.inputValue()) === 'chart' ? 'provider' : 'chart', { force: true });
-    await d.locator('[data-prplan]').click();
-    await expect(d.locator('[data-prpub]').or(d.locator('[role=alert]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    await d.locator('[data-cf-review]').click();
+    await expect(d.locator('[data-cf-publish]').or(d.locator('[role=alert]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
     await closes(page);
   });
   test('[UC-CONNECT-SOURCE] edge: a cluster of a producer opens what installing it there takes, and a missing one installs', async ({ page }) => {
@@ -468,8 +468,8 @@ test.describe('CRUD: data sources and producers', () => {
     await expect(d.locator('h2')).toContainText('Upgrade provider-aws from v');
     await expect(d.getByLabel('New package, by reference'), 'the package as published, by digest').toHaveValue(/@sha256:/);
     // a form never opens on a refusal before the person types: the published package plans clean
-    await expect(d.locator('[data-prpub]'), 'the plan of the package as published').toBeEnabled({ timeout: 15_000 });
-    await expect(d.locator('[data-refusal]'), 'no refusal before any input').toHaveCount(0);
+    await expect(d.locator('[data-cf-publish]'), 'the plan of the package as published').toBeEnabled({ timeout: 15_000 });
+    await expect(d.locator('[data-tri="Problem"]'), 'no refusal before any input').toHaveCount(0);
     await closes(page);
   });
   test('[UC-CONNECT-SOURCE] edge: Delete producer plans the delete and names the offerings that render through it', async ({ page }) => {
@@ -478,7 +478,7 @@ test.describe('CRUD: data sources and producers', () => {
     const d = dlg(page);
     await expect(d).toContainText('Delete producer cloudnative-pg');
     await expect(d, 'the impact names what uses it').toContainText('What uses it');
-    await expect(d.locator('[data-act-del]').or(d.locator('[data-refusal]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    await expect(d.locator('[data-cf-publish]').or(d.locator('[data-tri="Problem"][data-code]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
     await closes(page);
   });
 });

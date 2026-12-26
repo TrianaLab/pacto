@@ -1,9 +1,8 @@
 // P6 (R4-31, R5-04, RC50): every publish, accept, declare and ask a view starts opens ChangeFlow, whose review and done state
 // are projected from the planned change. The publishing operations are read from the one write path's registry
 // (data/write.ts WRITE): each is named below as publishing or not, so a new operation fails here until it is classified.
-// A file that writes or sends a publishing operation, or builds a block flow, renders <ChangeFlow>, or is a data-layer
-// mechanism, or is named below as a view still to move, with the lane that owns it (each entry is an open R5-04 instance,
-// so the list only shrinks and a new publish path fails here).
+// A file that writes or sends a publishing operation, or builds a block flow, renders <ChangeFlow> or is a data-layer
+// mechanism, so a new publish path fails here.
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -29,12 +28,6 @@ const publishes = (t: string) => PUBLISHES.test(t) && (/(write|send)\('/.test(t)
 // the mechanisms themselves: the one write path, the flow, the ordered publish, the proposal and the action registry's
 // plans. A mechanism is a module: only a component renders, so the rule that a publish renders ChangeFlow is a component's
 const isMechanism = (r: string) => r.endsWith('.ts');
-// views that still publish through a flow of their own (open R5-04 instances), each with the lane that moves it onto
-// ChangeFlow against this test: drop the entry once it renders <ChangeFlow>
-const TO_MOVE: Record<string, string> = {
-  'kit/DelMenu.svelte': 'sources (removals)',
-  'views/arrives/ImplEdit.svelte': 'builder', 'views/arrives/Bundled.svelte': 'builder', 'views/ops/Producers.svelte': 'sources',
-};
 
 describe('P6: every publish opens ChangeFlow (RC50)', () => {
   const hits = files(APP).filter((f) => publishes(readFileSync(f, 'utf8'))).map((f) => relative(APP, f).split('\\').join('/'));
@@ -43,12 +36,9 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
     expect(REGISTRY.filter((k) => !(k in OPS)), 'classify the new operation in OPS: a publishing one opens ChangeFlow').toEqual([]);
     expect(Object.keys(OPS).filter((k) => !REGISTRY.includes(k)), 'an operation the registry no longer holds').toEqual([]);
   });
-  it('no publishing view outside ChangeFlow but the ones named to move', () => {
-    const bad = hits.filter((r) => !isMechanism(r) && !(r in TO_MOVE) && !src(r).includes('<ChangeFlow'));
+  it('no publishing view outside ChangeFlow', () => {
+    const bad = hits.filter((r) => !isMechanism(r) && !src(r).includes('<ChangeFlow'));
     expect(bad, 'render the publish through kit/ChangeFlow.svelte').toEqual([]);
-  });
-  it('the list of views to move only names views that still need it', () => {
-    expect(Object.keys(TO_MOVE).filter((r) => !hits.includes(r) || src(r).includes('<ChangeFlow'))).toEqual([]);
   });
   // one Review and publish: a view that renders ChangeFlow never draws a publish button of its own beside it
   // a publish ChangeFlow's own button runs for a second thing chosen inside the same review: the function holding the
@@ -80,7 +70,7 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
   // (every planned field, a declaration's owner, version and accepted fields included), never the fields read again after
   it.each(PUB)('%s is written only through a ChangeFlow flow', (op) => {
     const sites = files(APP).map((f) => relative(APP, f).split('\\').join('/')).filter((r) => new RegExp(`(write|send)\\('${op}'`).test(src(r)));
-    expect(sites.filter((r) => !isMechanism(r) && !(r in TO_MOVE) && !src(r).includes('<ChangeFlow')), `${op}: write it through kit/ChangeFlow.svelte`).toEqual([]);
+    expect(sites.filter((r) => !isMechanism(r) && !src(r).includes('<ChangeFlow')), `${op}: write it through kit/ChangeFlow.svelte`).toEqual([]);
   });
   // R6-25 (RC09), the property: every declare door (Accept, Describe it in a contract, an XRD's accept, the palette) opens
   // one declare flow: a service's goes to the builder's declare mode through the one door (kit/doors.ts declareDoor), any
