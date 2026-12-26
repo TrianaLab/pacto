@@ -1,3 +1,17 @@
+<script module lang="ts">
+  // headStep (R12-25, RC63): the header's primary from one ordered next step, never from whichever read lands first. The
+  // to-dos are ordered decide, then fix; a fix is the primary only once the decisions are read (or the installation reads
+  // no delivery engine), so the button never swaps from "Fix the range" to "Approve 1.8.0" as the reads land. undefined
+  // while it is still reading: the header draws no primary yet.
+  type Step = { group: string };
+  export function headStep<T extends Step>(items: readonly T[], o: { decideRead: boolean; fixOk?: (x: T) => boolean }): T | null | undefined {
+    const dec = items.find((x) => x.group === 'decide');
+    if (dec) return dec;
+    if (!o.decideRead) return undefined;
+    return items.find((x) => x.group === 'fix' && (o.fixOk?.(x) ?? true)) ?? null;
+  }
+</script>
+
 <script lang="ts">
   // The page header for every route (ph() as renderView and pageHeader() leave it), in rows under the trail: the title
   // with the page's actions and the Code button beside it (labels never wrap); the status row with the count, the page's
