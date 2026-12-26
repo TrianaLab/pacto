@@ -322,6 +322,13 @@ export function mayDraft(owner: string | null | undefined, what = 'it'): May {
   if (a && a !== 'unknown' && a.why === 'agent') return { allowed: false, why: `Agents propose changes; a person changes ${what}.`, who: m.who, ask: '' };
   return m.ask === 'draft' ? { ...m, allowed: true, why: '' } : m;
 }
+// mayNew: mayDraft for a new object of the reader's own (ownWant, asked of MINE): an agent proposes, a draft is allowed
+export function mayNew(verb: Verb, what: string): May {
+  const m = may({ ref: MINE, verb, what });
+  const a = served(refKey(MINE), verb);
+  if (a && a !== 'unknown' && a.why === 'agent') return { allowed: false, why: `Agents propose changes; a person changes ${what}.`, who: m.who, ask: '' };
+  return m.ask === 'draft' ? { ...m, allowed: true, why: '' } : m;
+}
 // mayChange: the person changes an object owner owns themselves
 export const mayChange = (owner: string, verb: Verb = 'publish'): boolean => may({ owner: owner || NOBODY, verb }).allowed;
 // isViewOnly: the person changes nothing anywhere (no team). R12-01: while the answer loads it is false, never view-only: a

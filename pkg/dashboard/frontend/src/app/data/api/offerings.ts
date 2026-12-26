@@ -3,6 +3,7 @@
 // declaration=inferred); golden paths are fleet-entities template=only (the inferred ones a catalog holds come with the
 // same answer). A golden path's detail is fleet-entity-detail. Nothing is seeded: what the API does not answer stays
 // absent, and the page says so.
+import { servicesQ } from '../population.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
 import { contactsOf } from './entity.ts';
@@ -459,7 +460,7 @@ export function usedByText(o: Pick<Off, 'consumers' | 'hidden' | 'cs'>, mine: Re
 }
 // The services of your teams, by name, for Used by's yours: null when Pacto could not read them (nothing is counted).
 // the reader's services: their own team's (kit/scope.ts ownTeam, the team Home's badge counts), else the ones that name them
-export const myServices = (): Promise<Set<string> | null> => { const t = ownTeam(); return cached(`offerings:mine:${t}`, () => api.fleetEntities({ kinds: ['service'], declaration: 'declared', ...(t ? { viewScope: 'teams' as const, teams: t } : { viewScope: 'me' as const }), limit: 500 }))
+export const myServices = (): Promise<Set<string> | null> => { const t = ownTeam(); return cached(`offerings:mine:${t}`, () => api.fleetEntities({ ...servicesQ('declared'), ...(t ? { viewScope: 'teams' as const, teams: t } : { viewScope: 'me' as const }), limit: 500 }))
   .then((l) => new Set((l.entities ?? []).map((r) => r.label)), () => null); };
 // Whether a declared offering (goal offer) or golden path holds the name, read for the name alone.
 export const isDeclared = (goal: string, name: string): Promise<boolean> =>
