@@ -408,8 +408,12 @@
     if (v && typeof v === "object") { var o = {}; Object.keys(v).forEach(function (k) { o[k] = k === "completeness" && typeof v[k] === "string" ? "partial" : partialed(v[k]); }); return o; }
     return v;
   }
-  function played(path, serve, method) {
+  // R14-01 (RC85): who may act is the person's, not the fleet's: an empty organization still answers person.may and
+  // object.owner as the engine reads them, so an empty Home never reads Alice as view-only or loading forever
+  function whoMay(search) { var k = new URLSearchParams(search || "").get("keys"); return !!k && k.split(",").every(function (x) { return x === "person.may" || x === "object.owner"; }); }
+  function played(path, serve, method, search) {
     if (!playState || !statePath.test(path) || ((playState === "empty" || playState === "partial") && method !== "GET")) { return Promise.resolve(serve()); }
+    if (playState === "empty" && path === "/api/facts" && whoMay(search)) { return Promise.resolve(serve()); }
     if (playState === "error") { return Promise.reject(new TypeError("Failed to fetch")); }
     // ?state=partial answers every read as one some data sources did not answer: its completeness partial, so every
     // page says a missing row is unknown
@@ -475,7 +479,7 @@
       .then(function (body) {
         var b = body && body.length ? body : null;
         var keptId = known ? keptNow : keep(b);
-        return played(u.pathname, function () { return window.__pactoServe(method, u.pathname + u.search, b, headers); }, method).then(function (res) {
+        return played(u.pathname, function () { return window.__pactoServe(method, u.pathname + u.search, b, headers); }, method, u.search).then(function (res) {
           var hold = /^\/api\/holds\/([^/]+)$/.exec(u.pathname);
           if (hold && res) { settleHold(decodeURIComponent(hold[1]), method, res); return res; }
           if (write && res && res.status === 202 && headers["x-pacto-hold"]) {
