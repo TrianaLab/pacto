@@ -134,7 +134,12 @@ export function cfRepick(d: CfDraft, it: CfPick, keepName = false): { d: CfDraft
 
 // What the create flow's Found tab offers to start from: the releases that run (an offering), or the templates a catalog
 // holds (a golden path).
-export function cfFound(goal: string, cat: FoundCatalog | null, running: Release[] = []): CfPick[] {
+// R14-11 (RC98): a card's identity is its source, name and what it starts from (a release of one name runs in two
+// namespaces); the Found list holds each identity once, so a keyed list never meets two of one (the demo catalog's XRDs all
+// start from {}: keyed on the start alone, the wizard crashed on each_key_duplicate)
+export const cfCardKey = (it: Pick<CfPick, 'src' | 'id' | 'start'>) => `${it.src}:${it.id}:${JSON.stringify(it.start)}`;
+export const cfFound = (goal: string, cat: FoundCatalog | null, running: Release[] = []): CfPick[] => [...new Map(cfFoundAll(goal, cat, running).map((it) => [cfCardKey(it), it])).values()];
+function cfFoundAll(goal: string, cat: FoundCatalog | null, running: Release[]): CfPick[] {
   if (!cat) return [];
   // an offering Pacto found (an XRD) is brought in from The catalog alone (U42: one place, one accept path); the create
   // flow's Found lists the releases that run, which it wraps
