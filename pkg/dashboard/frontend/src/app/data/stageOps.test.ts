@@ -17,7 +17,7 @@ describe('stageOps: the one Stage operation list (W21 RC11)', () => {
     expect(l.includes('pause')).toBe(s.stage && s.frozen === false);
     expect(l.includes('resume')).toBe(s.stage && s.frozen === true);
     expect(l.includes('rollback')).toBe(s.stage && !!s.undo);
-    expect(l.includes('promote'), 'a paused Stage applies nothing, so nothing promotes').toBe(s.stage && !!s.promote && !s.paused);
+    expect(l.includes('promote'), 'a paused Stage applies nothing, so nothing promotes').toBe(s.stage && !!s.promote && !s.paused && s.frozen !== true); // R14-05: nor while frozen
     for (const b of ON_BOX) expect(l).not.toContain(b);
     // every id it lists exists, and opApplies (the ?op= gate) agrees with it
     for (const [id] of DAY2) expect(opApplies(id, s), id).toBe(ON_BOX.includes(id) || l.includes(id));
@@ -77,4 +77,13 @@ itD('names every always-offered operation plainly and each conditional one with 
   exD(STAGE_OPS_SAID).toMatch(/promote when a candidate waits/);
   exD(STAGE_OPS_SAID).toMatch(/restart, scale, rotate secret/);
   exD(STAGE_OPS_SAID, "no serial comma (the lexicon lint)").not.toMatch(/, (or|and) /);
+});
+
+// R14-05 (RC10): a frozen Stage offers no Promote (Unfreeze first), on every surface that reads the one operation list
+it('a frozen Stage offers Unfreeze and never Promote, even with a candidate', () => {
+  const ids = (s: Parameters<typeof stageOps>[0]) => stageOps(s).map(([id]) => id);
+  expect(ids({ stage: true, frozen: true, promote: true })).not.toContain('promote');
+  expect(ids({ stage: true, frozen: true, promote: true })).toContain('resume');
+  expect(ids({ stage: true, frozen: false, promote: true })).toContain('promote');
+  expect(opApplies('promote', { stage: true, frozen: true, promote: true })).toBe(false);
 });
