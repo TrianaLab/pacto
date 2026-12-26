@@ -299,7 +299,7 @@ test.describe('UC-METRICS', () => {
 
 // ---- the demo's data (suite change 11), read through the API the dashboard reads ----
 test.describe('UC-OWNERS', () => {
-  test('[UC-OWNERS] edge: each team has one name in the demo but the one dispute Home explains (home-22, delivery-21, metrics-17)', async ({ page }) => {
+  test('[UC-OWNERS] edge: each team has one name in the demo and no service has two owners (home-22, delivery-21, metrics-17, R13-08)', async ({ page }) => {
     await open(page, '#/');
     const r = await api(page, 'GET', '/api/fleet/entities?kinds=owner&limit=500');
     // the teams a person reads (Home's Showing, Delivery, Metrics): the owners that answer for a service today, a team
@@ -310,13 +310,10 @@ test.describe('UC-OWNERS', () => {
     const groups = new Map<string, string[]>(); for (const n of names) groups.set(norm(n), [...(groups.get(norm(n)) ?? []), n]);
     const aliases = [...groups.values()].filter((g) => g.length > 1).map((g) => g.sort().join(' = '));
     expect(names.length, 'the demo lists its owners').toBeGreaterThan(0);
-    // orders-service is the demo's one OWNER_CONFLICT: production runs 1.2.0 (commerce-team), test-eu (in test) still 1.1.0
-    // (team/commerce). The story's checkout-api 2.7.1 names checkout-team where gift-cards names checkout (published
-    // versions never change). Every other team has one name.
-    expect(aliases, 'one team under several names, but the one explicit dispute').toEqual(['checkout = checkout-team', 'commerce-team = team/commerce']);
+    // the demo dataset integrity validator (examples/demo/integrity_test.go) holds the same rule on every fixture
+    expect(aliases, 'one team under several names').toEqual([]);
     await open(page, '#/?group=team&show=all');
-    await expect(view(page).locator('.ov-conflict'), 'Home\'s teams say why orders-service ranks under no team, naming both owners')
-      .toHaveText(/orders-service .*declare different owners: commerce-team and team\/commerce/, { timeout: 8000 });
+    await expect(view(page).locator('.ov-conflict'), 'no service ranks under no team for want of one owner').toHaveCount(0);
   });
 });
 
