@@ -46,7 +46,7 @@ export const REGISTRY = {
   'todo.own.fix': { served: true, scope: 'person', order: 2, read: 'facts', what: 'problems your teams fix' },
   'todo.own.review': { served: true, scope: 'person', order: 3, read: 'facts', what: 'drafts and sign-offs you review' },
   'todo.view': { served: true, scope: 'view', order: 0, read: 'facts', what: 'the to-dos this page lists', parts: ['todo.decide', 'todo.fix', 'todo.review'] },
-  'todo.decide': { served: true, scope: 'view', order: 1, read: 'facts', what: 'decisions waiting for a person' },
+  'todo.decide': { served: true, scope: 'view', order: 1, read: 'facts', what: 'decisions waiting for you' },
   'todo.fix': { served: true, scope: 'view', order: 2, read: 'facts', what: 'problems to fix' },
   'todo.review': { served: true, scope: 'view', order: 3, read: 'facts', what: 'drafts and sign-offs to review' },
   // a To do step's reach: the repositories a CI step goes in, in the page's scope (R9-01: never the whole fleet's)
@@ -134,7 +134,9 @@ export const REGISTRY = {
   'step.held': { served: true, scope: 'object', read: 'facts', what: 'decisions waiting on one service\'s step into one environment (<service>/<environment>)' },
   'stages.paused': { served: true, scope: 'view', read: 'facts', what: 'Stages whose promoter is paused' },
   'stages.frozen': { served: true, scope: 'view', read: 'facts', what: 'Stages that are frozen' },
-  'stages.waiting': { served: true, scope: 'view', read: 'facts', what: 'Stages with a change waiting for a person' },
+  'stages.waiting': { served: true, scope: 'view', read: 'facts', what: 'Stages with a change waiting for you' },
+  // RC02: the decisions waiting for a person, whoever they wait for (the fleet's, never the reader's To do)
+  'decisions.waiting': { served: true, scope: 'view', read: 'facts', what: 'decisions waiting for a person' },
   'status.perEnv': { served: true, scope: 'object', read: 'facts', what: 'one resolved status per environment of one service ("prod: NonCompliant")' },
   'person.actions': { served: true, scope: 'object', read: 'facts', what: 'what the caller may ask for on one Stage (<service>/<environment>)' },
   'person.refused': { served: true, scope: 'object', read: 'facts', what: 'what the caller may not ask for on one Stage, each with why' },

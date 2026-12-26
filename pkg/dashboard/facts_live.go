@@ -46,9 +46,6 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 	l := &facts.Live{}
 	me := s.personSelf(ctx, q)
 	l.Caller = me.caller
-	for _, t := range me.answer.Teams {
-		l.Mine = append(l.Mine, t.OwnerKey)
-	}
 	// one data box's backups view, read by the route its page reads (GET /api/fleet/backups)
 	l.Box = func(service, configuration, environment string) (*fleet.BackupsView, error) {
 		return s.fleetBackups(ctx, q, &fleetBackupsInput{Service: service, Configuration: configuration, Environment: environment})

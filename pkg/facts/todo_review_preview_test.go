@@ -46,7 +46,7 @@ func TestTodoReviewPreview(t *testing.T) {
 	now := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	q := previewFleet(t, now)
 	in := func(user string) Input {
-		return Input{Q: q, Live: &Live{Drafts: func() ([]Draft, error) { return nil, nil }, Mine: []string{"team:shop"}, Caller: &Caller{Mode: "shared", User: user}}}
+		return Input{Q: q, Live: &Live{Drafts: func() ([]Draft, error) { return nil, nil }, Caller: &Caller{Mode: "shared", User: user, Teams: []string{"team:shop"}}}}
 	}
 	rows, known, err := todoReview(in("dev@acme.io"), Scope{})
 	i := slices.IndexFunc(rows, func(r string) bool { return strings.HasPrefix(r, "preview:") })

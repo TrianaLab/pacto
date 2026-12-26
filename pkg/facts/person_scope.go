@@ -6,38 +6,10 @@ import (
 	"strings"
 )
 
-// Person-scoped facts (RC02): a fact whose rows are what the caller is asked to do (their own To do, the drafts they may
-// publish, the actions they may take on a Stage) lists only rows the one rule lets them do. Each such key names the act
-// a row asks (actOf: the object it acts on and the verb, decided by MayOf on the object's owner), and Compute drops a row
-// MayOf refuses, so a view-only person is never handed a row that invites an act they cannot take.
-var personActs = map[string]func(in Input, s Scope, row string) May{
-	"todo.own.decide": todoRowMay,
-	"todo.own.fix":    todoRowMay,
-	"todo.own.review": todoRowMay,
-	"todo.own":        todoRowMay,
-	"drafts.review":   todoRowMay,
-	"person.actions":  func(in Input, s Scope, _ string) May { return onObject(in, "stage:"+s.Object, "operate") },
-}
-
-// PersonKeys are the person-scoped keys, sorted.
-func PersonKeys() []string {
-	out := make([]string, 0, len(personActs))
-	for k := range personActs {
-		out = append(out, k)
-	}
-	slices.Sort(out)
-	return out
-}
-
-// RowMay is what the caller of in may do with the act row of person-scoped key asks, over scope s; ok is false for a
-// key that is not person-scoped or a caller nobody identified.
-func RowMay(in Input, key string, s Scope, row string) (m May, ok bool) {
-	act := personActs[key]
-	if act == nil || in.Live == nil || in.Live.Caller == nil {
-		return May{}, false
-	}
-	return act(in, s, row), true
-}
+// Person-scoped facts (RC02): a fact whose rows are what the caller is asked to do (their To do, the drafts they may
+// publish, the Stages waiting for them, the actions they may take on a Stage) names, as its Def.Act, the act a row asks:
+// the object it acts on and the verb, decided by MayOf on the object's owner. Compute drops a row MayOf refuses, so a
+// view-only person is never handed a row that invites an act they cannot take.
 
 // mayRows keeps the rows act lets the caller of in do; unknown (none) when nobody is identified.
 func mayRows(in Input, s Scope, act func(Input, Scope, string) May, rows []string, known bool) ([]string, bool) {
@@ -81,3 +53,13 @@ func todoRowMay(in Input, _ Scope, row string) May {
 	}
 	return May{}
 }
+
+// stageRowMay is the act a Stage row asks (<service> <environment> (<namespace>/<name>)): deciding the change that waits there.
+func stageRowMay(in Input, _ Scope, row string) May {
+	svc, rest, _ := strings.Cut(row, " ")
+	env, _, _ := strings.Cut(rest, " ")
+	return onObject(in, "stage:"+svc+"/"+env, "decide")
+}
+
+// stageActMay is the act every row of one Stage's actions asks (object: <service>/<environment>): operating it.
+func stageActMay(in Input, s Scope, _ string) May { return onObject(in, "stage:"+s.Object, "operate") }

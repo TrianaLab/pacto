@@ -2,7 +2,6 @@ package facts
 
 import (
 	"context"
-	"slices"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -34,26 +33,22 @@ func TestPersonScopeRows(t *testing.T) {
 		{"d-2 settings", true},
 		{"lonely", false},
 	} {
-		m, ok := RowMay(in, "todo.own", Scope{}, c.row)
-		if !ok || m.Allowed != c.want {
-			t.Errorf("todo.own row %q: %+v %v, want allowed %v", c.row, m, ok, c.want)
+		if m := defs["todo.own"].Act(in, Scope{}, c.row); m.Allowed != c.want {
+			t.Errorf("todo.own row %q: %+v, want allowed %v", c.row, m, c.want)
 		}
 	}
-	if m, ok := RowMay(in, "person.actions", Scope{Object: "orders/prod"}, "promote"); !ok || !m.Allowed {
-		t.Errorf("person.actions on a Stage of pat's own making: %+v %v", m, ok)
+	if m := defs["person.actions"].Act(in, Scope{Object: "orders/prod"}, "promote"); !m.Allowed {
+		t.Errorf("person.actions on a Stage of pat's own making: %+v", m)
 	}
-	if _, ok := RowMay(in, "services.declared", Scope{}, "x"); ok {
-		t.Error("a key that is not person-scoped answers a row")
+	if m := defs["stages.waiting"].Act(in, Scope{}, "orders prod (ns/orders-prod)"); !m.Allowed {
+		t.Errorf("stages.waiting on a Stage of pat's own making: %+v", m)
 	}
-	if _, ok := RowMay(Input{Q: q}, "todo.own", Scope{}, "review:ci"); ok {
-		t.Error("nobody identified answers a row")
+	if defs["services.declared"].Act != nil || defs["decisions.waiting"].Act != nil {
+		t.Error("a fact that observes the fleet asks an act of its reader")
 	}
 	val := Input{Q: q, Live: &Live{Caller: &Caller{Mode: "shared", User: "val@example.com"}}}
-	if m, _ := RowMay(val, "drafts.review", Scope{}, "d-1 offering postgresql"); m.Allowed {
+	if m := defs["drafts.review"].Act(val, Scope{}, "d-1 offering postgresql"); m.Allowed {
 		t.Errorf("a view-only person may publish a draft: %+v", m)
-	}
-	if !slices.Contains(PersonKeys(), "person.actions") || !slices.IsSorted(PersonKeys()) {
-		t.Errorf("PersonKeys = %v", PersonKeys())
 	}
 	// Compute: rows the caller may not act on are dropped; nobody identified is unknown
 	drafts := func() ([]Draft, error) {

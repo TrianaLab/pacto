@@ -154,7 +154,7 @@ func (s *Server) personSelf(ctx context.Context, q *fleet.Query) self {
 		if ownerKey.Kind == contract.OwnerKindTeam {
 			label = contract.TeamName(label)
 			if out.caller != nil {
-				out.caller.Teams = append(out.caller.Teams, label)
+				out.caller.Teams = append(out.caller.Teams, k)
 			}
 		}
 		me.Teams = append(me.Teams, MeTeam{OwnerKey: k, Label: label, Why: why[k], Provenance: prov, AsOf: asOf})

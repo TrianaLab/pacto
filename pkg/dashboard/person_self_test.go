@@ -38,7 +38,8 @@ func selfQuery(t *testing.T) *fleet.Query {
 }
 
 // TestOneIdentity (RC38): who is looking is one record. For every persona the teams /api/me names (whoIsLooking) are
-// the teams every permission is decided for (factCaller) and the teams the session serves the client (self.teams).
+// the teams every permission is decided for (factCaller), by the one owner key each team is keyed by, and the teams the
+// session serves the client (self.teams, each in contract.TeamName's form).
 func TestOneIdentity(t *testing.T) {
 	q := selfQuery(t)
 	val := story.Persona{Name: "val", User: "val@example.com", Groups: []string{"pacto-viewers"}}
@@ -50,8 +51,8 @@ func TestOneIdentity(t *testing.T) {
 		me, _ := s.whoIsLooking(ctx, q)
 		var looking []string
 		for _, tm := range me.Teams {
-			if strings.HasPrefix(tm.OwnerKey, "team:") && !slices.Contains(looking, tm.Label) {
-				looking = append(looking, tm.Label)
+			if strings.HasPrefix(tm.OwnerKey, "team:") && !slices.Contains(looking, tm.OwnerKey) {
+				looking = append(looking, tm.OwnerKey)
 			}
 		}
 		var caller []string
@@ -62,6 +63,18 @@ func TestOneIdentity(t *testing.T) {
 		slices.Sort(caller)
 		if !slices.Equal(looking, caller) {
 			t.Errorf("%s: whoIsLooking teams %v, factCaller teams %v", p.Name, looking, caller)
+		}
+		// the session's self names each of those teams once, in contract.TeamName's form
+		var labels []string
+		for _, k := range caller {
+			labels = append(labels, contract.TeamName(k))
+		}
+		sess, err := s.session(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := slices.Sorted(slices.Values(sess.Body.Self.Teams)); !slices.Equal(got, slices.Sorted(slices.Values(labels))) && len(got)+len(labels) > 0 {
+			t.Errorf("%s: the session serves teams %v, the caller's are %v", p.Name, got, labels)
 		}
 	}
 }

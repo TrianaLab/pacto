@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // Auth is a live host's identity layer. Nil means no sign-in and no delivery
@@ -135,7 +136,10 @@ func (s *Server) session(ctx context.Context, _ *struct{}) (*sessionOutput, erro
 	out.Body.KindOwners = kindOwners()
 	q, _ := s.fleetQueryIf(ctx)
 	if c := s.personSelf(ctx, q).caller; c != nil {
-		out.Body.Self = SessionSelf{Agent: c.Agent, Teams: c.Teams}
+		out.Body.Self = SessionSelf{Agent: c.Agent}
+		for _, k := range c.Teams {
+			out.Body.Self.Teams = append(out.Body.Self.Teams, contract.TeamName(k))
+		}
 	}
 	if out.Body.Self.Teams == nil {
 		out.Body.Self.Teams = []string{}

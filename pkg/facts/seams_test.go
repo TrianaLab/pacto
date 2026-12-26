@@ -58,7 +58,7 @@ func TestEveryFleetReadFails(t *testing.T) {
 	live := &Live{Stages: func() ([]Stage, error) { return []Stage{{Service: svc, Environment: "dev"}}, nil },
 		Decisions: func() ([]Decision, error) { return []Decision{{Service: svc, Environment: "dev"}}, nil },
 		Moving:    func() ([]Decision, error) { return []Decision{{Service: svc, Environment: "dev"}}, nil },
-		Drafts:    func() ([]Draft, error) { return nil, nil }, Mine: []string{team},
+		Drafts:    func() ([]Draft, error) { return nil, nil }, Caller: &Caller{Mode: "shared", User: "u", Teams: []string{team}},
 		Waiting: func() ([]Stopped, error) { return []Stopped{{Key: "k", Service: svc, Environment: "dev"}}, nil },
 		Blocks: func(string) ([]Block, error) {
 			return []Block{{Name: "platform-map", Values: map[string]any{"ladders": []any{map[string]any{"name": "main", "path": []any{"dev"}}}}}}, nil
@@ -177,7 +177,7 @@ func TestDataShapes(t *testing.T) {
 	attentionItems = func(*fleet.Query, fleet.AttentionFilter) ([]fleet.AttentionItem, error) {
 		return []fleet.AttentionItem{{Severity: "error", Category: "unowned", Entity: fleet.EntityRef{Kind: fleet.KindExternal, Key: "api.stripe.com"}}}, nil
 	}
-	if f, err := Compute(Input{Q: fleet.NewQuery(snap)}, "todo.fix", Scope{}); err != nil || len(f.Rows) != 1 || !strings.HasPrefix(f.Rows[0], "ent:external:") {
+	if f, err := Compute(Input{Q: fleet.NewQuery(snap), Live: &Live{Caller: &Caller{Mode: "local"}}}, "todo.fix", Scope{}); err != nil || len(f.Rows) != 1 || !strings.HasPrefix(f.Rows[0], "ent:external:") {
 		t.Errorf("todo.fix of an entity finding = %+v %v", f, err)
 	}
 	checkLeadRowsAndStrs(t)
