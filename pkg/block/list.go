@@ -294,6 +294,13 @@ func (k *Kernel) RefOf(ctx context.Context, registry, arg string) (Ref, error) {
 			return Ref{Repo: repo, Digest: d}, nil
 		}
 	}
+	return k.indexedRef(ctx, registry, kind, name, arg)
+}
+
+// indexedRef looks <kind>/<name> up in the organization index of registry,
+// page by page, and refuses NotFound with the listing as the next step when
+// no page names it.
+func (k *Kernel) indexedRef(ctx context.Context, registry, kind, name, arg string) (Ref, error) {
 	q := ListQuery{Kind: Kind(kind), Registry: registry}
 	for {
 		page, err := k.List(ctx, q)

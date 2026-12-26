@@ -122,26 +122,36 @@ func TestEveryPublishingKernelReadsItsSigner(t *testing.T) {
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		raw, err := os.ReadFile(path)
-		if err != nil || !strings.Contains(string(raw), "NewKernel(") {
-			return err
-		}
-		f, err := parser.ParseFile(token.NewFileSet(), path, raw, 0)
-		if err != nil {
-			return nil // a fixture that is not Go the compiler builds
-		}
-		rel, _ := filepath.Rel(root, path)
-		for _, k := range publishingKernels(f) {
-			kernels++
-			if k.publishes && !k.signer {
-				t.Errorf("%s: %s builds a block kernel with planners that never sets Options.Signer: read the caller's signer (internal/app Service.blockSigner)", rel, k.at)
-			}
-		}
-		return nil
+		n, err := checkKernelSigners(t, root, path)
+		kernels += n
+		return err
 	})
 	if err != nil || kernels < 3 {
 		t.Fatalf("scan: %v (%d kernels)", err, kernels)
 	}
+}
+
+// checkKernelSigners checks every block kernel the Go file at path builds
+// sets Options.Signer when it publishes, and counts them.
+func checkKernelSigners(t *testing.T, root, path string) (int, error) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(raw), "NewKernel(") {
+		return 0, err
+	}
+	f, err := parser.ParseFile(token.NewFileSet(), path, raw, 0)
+	if err != nil {
+		return 0, nil // a fixture that is not Go the compiler builds
+	}
+	rel, _ := filepath.Rel(root, path)
+	kernels := 0
+	for _, k := range publishingKernels(f) {
+		kernels++
+		if k.publishes && !k.signer {
+			t.Errorf("%s: %s builds a block kernel with planners that never sets Options.Signer: read the caller's signer (internal/app Service.blockSigner)", rel, k.at)
+		}
+	}
+	return kernels, nil
 }
 
 // kernelBuild is one block.NewKernel call: whether its Options name

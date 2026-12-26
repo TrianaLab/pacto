@@ -731,26 +731,7 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 	if err != nil {
 		return k.unplannedInUse(ctx, c, err)
 	}
-	p := Plan{Kind: c.Kind, Name: c.Name, Change: c, NeedsPerson: spec.Person(c)}
-	switch {
-	case removes(c):
-		if r, uses := k.inUse(ctx, spec, c); r != nil {
-			p.Refusals, p.Impact = []refusal.Refusal{*r}, uses
-		}
-	case strayOverlay(c):
-		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay narrows a block you import: pass it with an import start, or narrow the values instead")}
-	case c.Start != nil && c.Name != "" && !contract.ValidSlug(c.Name):
-		p.Refusals = []refusal.Refusal{*refusal.New(refusal.NameInvalid, "name", fmt.Sprintf("%q is no name a contract can carry: a block is named in lower-case letters, digits and dashes, at most 63 characters", c.Name))}
-	default:
-		edit, notes := k.checkEdit(ctx, c)
-		// A rule the check could not judge is unknown, never a pass: a
-		// person decides it.
-		p.Notes = notes
-		for _, n := range notes {
-			p.NeedsPerson = append(p.NeedsPerson, n.Code)
-		}
-		p.Refusals = slices.Concat(k.schemaRead(ctx, spec, c), edit, UnpinnedEditRefs(c), k.nameTaken(ctx, c))
-	}
+	p := k.precheck(ctx, spec, c)
 	if len(p.Refusals) > 0 {
 		p.NeedsPerson = anypath.Unique(p.NeedsPerson)
 		return p, &p.Refusals[0]
@@ -777,6 +758,33 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 		}
 	}
 	return planned, k.seal(ctx, spec, &planned)
+}
+
+// precheck is the plan of c before its planner runs: what a removal still in
+// use, a stray overlay, an invalid name or the edit's checks refuse, and the
+// rules a person decides.
+func (k *Kernel) precheck(ctx context.Context, spec KindSpec, c Change) Plan {
+	p := Plan{Kind: c.Kind, Name: c.Name, Change: c, NeedsPerson: spec.Person(c)}
+	switch {
+	case removes(c):
+		if r, uses := k.inUse(ctx, spec, c); r != nil {
+			p.Refusals, p.Impact = []refusal.Refusal{*r}, uses
+		}
+	case strayOverlay(c):
+		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay narrows a block you import: pass it with an import start, or narrow the values instead")}
+	case c.Start != nil && c.Name != "" && !contract.ValidSlug(c.Name):
+		p.Refusals = []refusal.Refusal{*refusal.New(refusal.NameInvalid, "name", fmt.Sprintf("%q is no name a contract can carry: a block is named in lower-case letters, digits and dashes, at most 63 characters", c.Name))}
+	default:
+		edit, notes := k.checkEdit(ctx, c)
+		// A rule the check could not judge is unknown, never a pass: a
+		// person decides it.
+		p.Notes = notes
+		for _, n := range notes {
+			p.NeedsPerson = append(p.NeedsPerson, n.Code)
+		}
+		p.Refusals = slices.Concat(k.schemaRead(ctx, spec, c), edit, UnpinnedEditRefs(c), k.nameTaken(ctx, c))
+	}
+	return p
 }
 
 // adaptersFollow notes, on an interface change that edits its core, the
@@ -1277,10 +1285,7 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if err != nil {
 		return Ref{}, err
 	}
-	signer := SignerPerson
-	if k.o.Signer != nil {
-		signer = k.o.Signer(ctx, again.Kind)
-	}
+	signer := k.signerOf(ctx, again.Kind)
 	asked := a.Agent // the caller asked for a draft: --draft, pacto_block_publish
 	d := Decide(signer, a, fresh.NeedsPerson)
 	a = d.Approval
@@ -1289,17 +1294,8 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if a.Agent && a.OnBehalfOf != "" && !refusal.PersonNamed(a.OnBehalfOf) {
 		return Ref{}, refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of holds a placeholder, "+a.OnBehalfOf+": ask the person you act for their name and pass it")
 	}
-	if !removes(p.Change) {
-		// The scan runs again on what is written: a plan file can be
-		// edited between plan and publish, and an exception expires.
-		// Only a person grants an exception: an agent's publish counts none.
-		approve := func() string { return "the person who publishes the plan" }
-		if a.Agent {
-			approve = nil
-		}
-		if refused, _ := SecretRefusals(ScanSecrets(contentOf(p), time.Now(), approve)); len(refused) > 0 {
-			return Ref{}, &refused[0]
-		}
+	if err := publishedSecrets(p, a.Agent); err != nil {
+		return Ref{}, err
 	}
 	pl, spec, _ := k.planner(again.Kind) // PlanChange found it
 	if err := k.recheck(ctx, spec, fresh); err != nil {
@@ -1325,6 +1321,33 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 		return Ref{}, OnBehalfOfRequired()
 	}
 	return pl.Publish(ctx, p, a)
+}
+
+// signerOf is the signer the surfaces resolve for kind, a person when no
+// resolver is configured.
+func (k *Kernel) signerOf(ctx context.Context, kind Kind) Signer {
+	if k.o.Signer == nil {
+		return SignerPerson
+	}
+	return k.o.Signer(ctx, kind)
+}
+
+// publishedSecrets runs the secret scan again on what p writes, a removal
+// aside: a plan file can be edited between plan and publish, and an
+// exception expires. Only a person grants an exception: an agent's publish
+// counts none.
+func publishedSecrets(p Plan, agent bool) error {
+	if removes(p.Change) {
+		return nil
+	}
+	approve := func() string { return "the person who publishes the plan" }
+	if agent {
+		approve = nil
+	}
+	if refused, _ := SecretRefusals(ScanSecrets(contentOf(p), time.Now(), approve)); len(refused) > 0 {
+		return &refused[0]
+	}
+	return nil
 }
 
 // OnBehalfOfRequired refuses an agent's draft that names nobody it is

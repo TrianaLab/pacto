@@ -66,7 +66,13 @@ func TestAdapterImplementsPlanResolvesAsTestDoes(t *testing.T) {
 	if err != nil || !strings.Contains(string(p.Declarations), newest) || p.BaseDigest == "" {
 		t.Fatalf("a version of the interface: %v %s base %q", err, p.Declarations, p.BaseDigest)
 	}
-	rep := k.TestPlan(ctx, p, block.TestOptions{})
+	checkAdapterTestReport(t, k.TestPlan(ctx, p, block.TestOptions{}), adapter)
+}
+
+// checkAdapterTestReport checks the test of an adapter plan reads the adapter where the index lists it, never calls it a
+// first version and passes its composition.
+func checkAdapterTestReport(t *testing.T, rep block.Report, adapter string) {
+	t.Helper()
 	if rep.Ref.Repo != adapter {
 		t.Fatalf("the test reads %s, want %s", rep.Ref.Repo, adapter)
 	}
