@@ -1,6 +1,7 @@
 package block
 
 import (
+	"fmt"
 	"os"
 	"reflect"
 	"regexp"
@@ -144,7 +145,7 @@ func TestBuildLevelsAreTheDashboards(t *testing.T) {
 		}
 	}
 	for i := range BuildLevels[:len(BuildLevels)-1] {
-		if !strings.Contains(TaskIndexIntro, BuildLevels[i+1].Changes) || !strings.Contains(StepDownSaid(i+1), BuildLevels[i+1].Name) {
+		if !strings.Contains(TaskIndexIntro, fmt.Sprintf("level %d, the %s: %s", i+2, BuildLevels[i+1].Name, BuildLevels[i+1].Changes)) {
 			t.Errorf("level %d does not say what the next level changes", i+1)
 		}
 	}

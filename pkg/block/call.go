@@ -597,22 +597,22 @@ func hinted(c Change, r *refusal.Refusal) {
 
 // secretRefs sets in set every field p refused for a literal on a
 // secret-typed field to a Secret reference whose name and key the person
-// gives (SecretRefPlaceholder), and answers their paths: the corrected call
+// gives (secretRefPlaceholder), and answers their paths: the corrected call
 // never repeats the literal (unified audit RC61) nor reads <redacted>, and
 // it takes the reference the field takes (unified audit R12-34, RC18).
 func secretRefs(set map[string]any, p *Plan) []string {
 	var paths []string
 	for _, o := range p.Refusals {
 		if o.Code == refusal.ParameterSensitive && o.Path != "" && correctable(&o) && !slices.Contains(paths, o.Path) {
-			set[o.Path], paths = SecretRefPlaceholder(), append(paths, o.Path)
+			set[o.Path], paths = secretRefPlaceholder(), append(paths, o.Path)
 		}
 	}
 	return paths
 }
 
-// SecretRefPlaceholder is the Secret reference a corrected call sets on a
+// secretRefPlaceholder is the Secret reference a corrected call sets on a
 // sensitive field: its name and key are the person's to give.
-func SecretRefPlaceholder() map[string]any {
+func secretRefPlaceholder() map[string]any {
 	return map[string]any{"secretKeyRef": map[string]any{"name": "<Secret name>", "key": "<key in the Secret>"}}
 }
 
@@ -653,14 +653,14 @@ func correctedValue(o refusal.Refusal) any {
 	if p, field := changeFields[strings.TrimPrefix(o.Path, "--")]; field {
 		return p
 	}
-	return TypedPlaceholder(o.Type())
+	return typedPlaceholder(o.Type())
 }
 
-// TypedPlaceholder is the placeholder of a field of JSON Schema type t, so
+// typedPlaceholder is the placeholder of a field of JSON Schema type t, so
 // a corrected call type-checks against the schema once the person fills
 // it: a list for an array, an object for an object, else ValuePlaceholder
 // (unified audit R12-34, RC18).
-func TypedPlaceholder(t string) any {
+func typedPlaceholder(t string) any {
 	switch t {
 	case "array":
 		return []any{ValuePlaceholder}

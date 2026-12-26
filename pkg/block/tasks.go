@@ -304,16 +304,6 @@ func LevelName(level int) string {
 	return fmt.Sprintf("level %d, %s", level, BuildLevels[level-1].Name)
 }
 
-// StepDownSaid is the one "How is this made?" sentence of level: what the
-// level below changes, the words the dashboard's step down says.
-func StepDownSaid(level int) string {
-	if level < 1 || level >= len(BuildLevels) {
-		return "The deepest level."
-	}
-	down := BuildLevels[level]
-	return "How is this made? One level down, the " + down.Name + ": " + down.Changes + "."
-}
-
 // TaskIndexIntro opens every rendering of the task index: each level with
 // what it changes, from BuildLevels.
 var TaskIndexIntro = func() string {

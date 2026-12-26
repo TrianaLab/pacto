@@ -184,7 +184,7 @@ func BindingValueFindings(a OfferingAdapters, envs []string) []refusal.Refusal {
 		for _, name := range slices.Sorted(maps.Keys(values)) {
 			if !declared[name] {
 				out = append(out, OfferingValueRefusal{Code: finding.CodeParameterNotDeclared, Field: at(name),
-					Message: at(name) + " is no platform field of an adapter the offering binds there; " + PlatformFieldsSaid(a.adaptersIn(env))})
+					Message: at(name) + " is no platform field of an adapter the offering binds there; " + platformFieldsSaid(a.adaptersIn(env))})
 			}
 		}
 	}
@@ -241,22 +241,22 @@ func (a OfferingAdapters) adaptersIn(env string) []OfferingAdapter {
 }
 
 // ownerAt refuses a binding value set on a consumer-owned field, naming
-// the fields the offering does set (PlatformFieldsSaid).
+// the fields the offering does set (platformFieldsSaid).
 func ownerAt(ext map[string]any, name string, v any, at func(string) string) []OfferingValueRefusal {
 	field := at(name)
 	prefix := strings.TrimSuffix(field, "."+name)
 	var out []OfferingValueRefusal
 	for _, r := range ExtensionOwnerFindings(ext, map[string]any{name: v}, schemax.OwnerPlatform, prefix) {
-		out = append(out, OfferingValueRefusal{Code: finding.Code(r.Code), Field: r.Path, Message: r.Message + "; " + PlatformFieldsSaid([]OfferingAdapter{{Ext: ext}})})
+		out = append(out, OfferingValueRefusal{Code: finding.Code(r.Code), Field: r.Path, Message: r.Message + "; " + platformFieldsSaid([]OfferingAdapter{{Ext: ext}})})
 	}
 	return out
 }
 
-// PlatformFieldsSaid names the platform-owned fields of ads, the only
+// platformFieldsSaid names the platform-owned fields of ads, the only
 // fields an offering's binding sets there, or says there are none, so a
 // refused platform value names what may be set instead (unified audit
 // R12-35, RC80).
-func PlatformFieldsSaid(ads []OfferingAdapter) string {
+func platformFieldsSaid(ads []OfferingAdapter) string {
 	var names []string
 	for _, ad := range ads {
 		for name, node := range propsOf(ad.Ext) {

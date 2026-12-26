@@ -447,10 +447,10 @@ func TestPlatformFieldsSaid(t *testing.T) {
 		"region":    map[string]any{"type": "string", "x-pacto-owner": "platform"},
 		"instances": map[string]any{"type": "integer"},
 	}}
-	if got := PlatformFieldsSaid([]OfferingAdapter{{Ext: ext}}); got != "the platform-owned fields the offering sets there are region" {
+	if got := platformFieldsSaid([]OfferingAdapter{{Ext: ext}}); got != "the platform-owned fields the offering sets there are region" {
 		t.Fatal(got)
 	}
-	if got := PlatformFieldsSaid([]OfferingAdapter{{Ext: map[string]any{"properties": map[string]any{"instances": map[string]any{}}}}}); !strings.Contains(got, "no platform-owned field") {
+	if got := platformFieldsSaid([]OfferingAdapter{{Ext: map[string]any{"properties": map[string]any{"instances": map[string]any{}}}}}); !strings.Contains(got, "no platform-owned field") {
 		t.Fatal(got)
 	}
 }
