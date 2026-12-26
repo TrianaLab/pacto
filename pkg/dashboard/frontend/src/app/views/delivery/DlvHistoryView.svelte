@@ -28,7 +28,7 @@
   export const PROMOTION_ACTS = ['requested', 'approved', 'rejected', 'refused', 'promoted', 'promote'];
 </script>
 
-<!-- R4-20 (RC32): History reads every team's decisions, so it claims no Showing it does not apply --><DlvHead cur="history" purpose="Every promotion and decision of every team, newest first." {asOf} {code} />
+<!-- R12-17 (RC33): History reads the decisions through the Audit log's one scope (auditQuery: the Showing filter), so it draws the same Showing control as Now and says whose they are --><DlvHead cur="history" purpose="Every promotion and decision of the teams Showing names, newest first." {asOf} {code} {teams} shown />
 <TimelineFilters {page} q={route.query} {events} pageKey="hp" />
 <div class="card">{#if events.length}<Timeline {events} total={page.total ?? events.length} per={AUD_PER} pageKey="hp" label="promotions" />{:else}<Empty title="No promotion matches these filters" why="The environment, service and time filters leave none of the promotions History reads." act={{ label: 'Clear the filters', href: hrefFor('/delivery/history') }} />{/if}</div>
 <p class="more"><a href={audit} data-hist-audit>Open in Audit log</a></p>

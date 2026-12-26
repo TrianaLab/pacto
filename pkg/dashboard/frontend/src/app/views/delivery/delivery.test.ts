@@ -877,6 +877,8 @@ describe('Delivery pages', () => {
     expect(document.querySelector('[aria-label="Filter the events"]')).not.toBeNull();
     expect(document.querySelector<HTMLAnchorElement>('[data-hist-audit]')!.getAttribute('href')).toContain('env=prod');
     expect(document.body.textContent).not.toMatch(/automatic/);
+    // R12-17 (RC33): History reads through the Showing scope, so it draws the Showing control as Now does
+    expect(document.querySelector('.ph')!.textContent).toContain('Showing');
   });
 });
 
