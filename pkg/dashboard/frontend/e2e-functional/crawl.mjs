@@ -28,6 +28,7 @@ import * as yaml from 'js-yaml';
 import { lint, hrefLint, siblingGaps } from './copy-lint.mjs';
 import { dropNotInChart } from './chart-scope.mjs';
 import { UNREACHABLE } from './overlay.mjs';
+import { leaveGuard } from './serve-mem.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { chromium } = await import(path.join(HERE, '..', 'node_modules', 'playwright', 'index.mjs'));
@@ -148,9 +149,11 @@ const PAGE_LIB = () => {
 };
 
 const keyOf = (c) => c.key;
-// the confirm buttons of a write, and what their end says
+// the confirm buttons of a write, and what their end says. An ask of the owning team (kit/OwnerLine: who may not publish
+// asks, R13-22 puts that ask in More, so on a narrow screen it sits in the removal's dialog) ends as a draft in that team's
+// Review: Asked, Proposed or Added to your open draft (kit/propose proposedSaid) is its end, as Requested is a request's
 const CONFIRM = /^button:(Delete|Retire|Remove|Withdraw|Deprecate|Approve|Confirm|Sign|Publish|Accept|Declare|Request|Reject)/;
-const SIGNED = /Signed as|signed by|@sha256:|\b(Accepted|Declared|Withdrew|Withdrawn|Retired|Deleted|Published|is published|Joined|Approved|Rejected|Requested|confirmed|recorded)\b/;
+const SIGNED = /Signed as|signed by|@sha256:|Added to your open draft|\b(Asked|Proposed|Accepted|Declared|Withdrew|Withdrawn|Retired|Deleted|Published|is published|Joined|Approved|Rejected|Requested|confirmed|recorded)\b/;
 const UNSIGNED = /Not signed|cannot sign|PersonSigningUnavailable|nobody signs|has no sign-in|Copied the command|Not done/i;
 // endState(p): answer the simulated sign-in if it asks, then wait for a toast (or the view) to say how the write ended
 // ponytail: 12 s covers the 10 s undo window of a delivery decision (data/api/delivery.ts WINDOW); one wait per confirm
@@ -162,6 +165,9 @@ async function endState(p) {
   let last = '';
   for (let i = 0; i < 24; i++) { if (await y.isVisible().catch(() => false)) await y.click().catch(() => {}); if (await s.isVisible().catch(() => false)) await s.click().catch(() => {}); last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
   const t = await p.evaluate(() => window.__ctl.text()).catch(() => '');
+  // an ask the kernel refuses ends on its refusal in words (kit/OwnerLine "Not asked: <why>": an offering still in use names
+  // who uses it): the result it names, as a refused field's code is
+  const na = /Not asked: (\S[^\n]{9,})/.exec(t); if (na) return 'named: ' + na[1].slice(0, 80).replace(/\s+/g, ' ');
   const u = t.match(UNSIGNED); if (u) return 'unsigned: ' + t.slice(Math.max(0, u.index - 30), u.index + 70).replace(/\s+/g, ' ');
   // a write a dialog ends in place (a draft withdrawn) says so in its status line, with no toast
   const st = await p.evaluate(() => [...document.querySelectorAll('#dlg-root [role=status], main .view.on [role=status]')].filter((e) => e.checkVisibility()).map((e) => e.innerText).join('\n')).catch(() => '');
@@ -375,7 +381,7 @@ const jobs = units;
 async function worker(list) {
   for (const { r, vp } of list) {
     const ctx = await b.newContext({ viewport: { width: vp.w, height: vp.h }, acceptDownloads: true, ...(TOKEN ? { extraHTTPHeaders: { Authorization: `Bearer ${TOKEN}` } } : {}) });
-    await ctx.addInitScript(PAGE_LIB);
+    leaveGuard(ctx); await ctx.addInitScript(PAGE_LIB);
     // a route load starts from the seed even when the page it leaves wrote a held action as it unloaded (kit/acting.ts
     // commitOnLeave): the demo's kept writes are dropped before boot.js reads them, on the loads that ask (crawlseed=1)
     await ctx.addInitScript(() => { if (location.search.includes('crawlseed=1')) try { localStorage.removeItem('pacto.demo.writes'); } catch { /* no storage */ } });
@@ -391,14 +397,14 @@ await Promise.all(Array.from({ length: P }, (_, k) => worker(jobs.filter((_, i) 
   // the whole view text is judged, not only the heading; a target whose last segment is a hashed id is opened a second
   // time in a fresh browser context, so an id that changes on every boot of the engine fails
   // ponytail: one context reused for the first visit; a fresh one per hashed target (they are a few dozen)
-  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await ctx.newPage();
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); leaveGuard(ctx); const p = await ctx.newPage();
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (rt) => rt.abort()).catch(() => {});
   const visit = async (pg, h) => { await pg.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random()}${h}`, { timeout: 30000 }); await pg.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty') && (typeof window.__pactoServe === 'function' || typeof window.__pactoReady === 'undefined'); }, null, { timeout: 60000 }); const t = await pg.evaluate(() => (document.querySelector('main .view.on') || document.querySelector('#app'))?.innerText || ''); const m = t.match(NOT_THERE); return m ? 'not-found: ' + t.slice(Math.max(0, m.index - 20), m.index + 60).replace(/\s+/g, ' ') : 'draws'; };
   for (const [h, from] of linkTargets) {
     if (from.done) continue; // followed in its own boot (sameBoot)
     const err = []; const on = (e) => err.push(e.message.slice(0, 100)); p.on('pageerror', on);
     const rec = { route: from.route, vp: from.vp, key: 'link-target:' + h, kind: 'link-target', label: from.label, sel: from.sel };
-    try { rec.eff = await visit(p, h); if (rec.eff === 'draws' && /-[0-9a-f]{6,}$/.test(h)) { const c2 = await b.newContext({ viewport: { width: 1440, height: 900 } }); const eff2 = await visit(await c2.newPage(), h).catch((e) => 'none: ' + e.message.slice(0, 60)); await c2.close(); if (eff2 !== 'draws') rec.eff = 'unstable: on a second boot ' + eff2; } rec.err = err[0]; } catch (e) { rec.eff = 'none'; rec.err = e.message.slice(0, 100); }
+    try { rec.eff = await visit(p, h); if (rec.eff === 'draws' && /-[0-9a-f]{6,}$/.test(h)) { const c2 = await b.newContext({ viewport: { width: 1440, height: 900 } }); leaveGuard(c2); const eff2 = await visit(await c2.newPage(), h).catch((e) => 'none: ' + e.message.slice(0, 60)); await c2.close(); if (eff2 !== 'draws') rec.eff = 'unstable: on a second boot ' + eff2; } rec.err = err[0]; } catch (e) { rec.eff = 'none'; rec.err = e.message.slice(0, 100); }
     results.push(rec); p.off('pageerror', on);
   }
   await ctx.close();
@@ -409,7 +415,7 @@ await Promise.all(Array.from({ length: P }, (_, k) => worker(jobs.filter((_, i) 
 // first slice visits each on Home (stopped opens its decision page).
 const DEMO_STATES = ['empty', 'loading', 'error', 'large', 'long', 'restricted', 'stopped'];
 if (SH === 0 && !ONLY) {
-  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); leaveGuard(ctx);
   for (const st of DEMO_STATES) {
     const p = await ctx.newPage(); const err = []; p.on('pageerror', (e) => err.push(e.message.slice(0, 100)));
     const rec = { route: `state-${st}`, vp: 1440, key: `state:${st}`, kind: 'state' };

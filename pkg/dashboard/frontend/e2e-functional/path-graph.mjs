@@ -210,7 +210,7 @@ async function walk(B, seed, mode) {
       // edge is unvisited, never left todo
       for (let t = 0; t < 3 && !b; t++) { if (!(await replay(pth, t > 0, t === 2))) continue; let s = await senseKeep(p); for (let w = 0; w < (t === 2 ? 30 : 8) && !offers(s); w++) { await p.waitForTimeout(400); s = await senseKeep(p); } /* a control a late read draws; the last try waits 12 s for a live list */ if (has(s, a, true)) b = s; }
       if (!b) { e.st = 'unvisited'; e.why = 'the replay did not reach the control'; lines.push(`${seed} | ${tag} | ${w2} | UNVISITED the replay did not reach the control`); return; }
-      const e0 = p.errs.length; const url0 = p.url(); const pop0 = p.popups;
+      const e0 = p.errs.length; const url0 = p.url(); const pop0 = p.popups; const ask0 = p.leaveAsked || 0;
       let ok = false; try { ok = await apply(p, a); } catch (err) { ok = null; e.st = 'taken'; lines.push(`${seed} | ${tag} | ${w2} | FAIL click threw ${err.message.split('\n')[0].slice(0, 80)}`); F(`${w2} @ ${b.hash}`, `the click threw ${err.message.split('\n')[0].slice(0, 80)}`); }
       if (ok === null) return;
       if (!ok) { e.st = 'unvisited'; e.why = 'the control went away before the click'; lines.push(`${seed} | ${tag} | ${w2} | UNVISITED the control went away before the click`); return; }
@@ -223,6 +223,8 @@ async function walk(B, seed, mode) {
       // an error that only narrowed (one block of two still lacks its values: the same first clause, shorter) is not new
       const clause = (t) => t.split(/[;:]/)[0].trim(); const newErr = s2.errors.filter((x) => !b.errors.includes(x) && !b.errors.some((y) => y !== x && y.includes(clause(x))));
       const outs = [];
+      // the dirty-form guard asked before the step dropped the typed input, and the walker discarded it (serve-mem leaveGuard)
+      if ((p.leaveAsked || 0) > ask0) outs.push('asks before it drops the typed input');
       if (p.errs.length > e0) { outs.push('FAIL page error ' + p.errs.slice(e0).join(' | ').slice(0, 100)); F(`${w2} @ ${b.hash}`, `page error: ${p.errs.slice(e0).join(' | ').slice(0, 100)}`); }
       if (newErr.length && a.kind === 'fill') outs.push(`validates the filled values: ${newErr[0].slice(0, 80)}`); /* the walker's own values may be refused; a raw code there still fails below */
       // a removal's dialog opens on its Check step, which plans the removal and says the kernel's answer (VersionInUse names

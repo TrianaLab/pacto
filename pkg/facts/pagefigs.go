@@ -741,7 +741,7 @@ func cveUnknown(q *fleet.Query, s Scope) ([]string, error) {
 
 func temporaryWhere(keep func(fleet.TemporaryEnvironment, time.Time) bool) func(*fleet.Query, Scope) ([]string, error) {
 	return func(q *fleet.Query, _ Scope) ([]string, error) {
-		now := q.ProductMeta().AsOf
+		now := q.AsOf()
 		var rows []string
 		for _, e := range q.TemporaryEnvironments(now) {
 			if keep(e, now) {

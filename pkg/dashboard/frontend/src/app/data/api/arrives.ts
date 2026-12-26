@@ -2,6 +2,7 @@
 // and the environments), the first-run page, Settings, a vulnerability and a repository. Each page draws the
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
+import { servicesQ } from '../population.ts';
 import { PLATFORM } from '../../../lib/session.svelte.ts';
 import { possessive } from '../../kit/words.ts';
 import { W } from '../../kit/words.ts';
@@ -119,6 +120,11 @@ export function cfLoad(goal: string): CfDraft {
 // R9-10 (RC46): the create flow's draft is keyed to its source, the start it builds from (run:postgresql): a pick of another
 // source starts a new draft (cfRepick), and the store never carries the old one's ask or proposal onto it
 export const cfSource = (d: Pick<CfDraft, 'pick'>) => (d.pick ? `${d.pick.src}:${d.pick.id}` : '');
+// cfPickKey: one card's identity in a list of picks: its fleet key when it has one (a found XRD or template), else what it
+// starts from (a release's kind, name and namespace). Never its start alone: every found XRD starts from {}
+export const cfPickKey = (it: CfPick) => it.key ?? `${it.src}:${it.id}:${JSON.stringify(it.start)}`;
+// one card per identity: the same release read on two clusters starts the same wrap, so it is one pick
+const uniqPicks = (l: CfPick[]) => [...new Map(l.map((it) => [cfPickKey(it), it])).values()];
 // RC46 (R11-07): the empty start is the draft's blank, so a first save of the form as it opened (a step's address visited,
 // nothing typed) keeps no draft; cfKept says whether one is kept, so a page saves its edits only once the person input one
 export const cfSave = (d: CfDraft) => { drafts.save('wizard', d.goal, d, { base: { rev: '' }, source: cfSource(d), blank: cfNew(d.goal) }); };
@@ -145,10 +151,10 @@ function cfFoundAll(goal: string, cat: FoundCatalog | null, running: Release[]):
   // flow's Found lists the releases that run, which it wraps
   // R13-32 (RC37): the Found tab lists every found kind an offering comes from: the releases that run (wrapped here) and the
   // kinds a producer defines (XRDs), each opening its one accept flow (foundHome), the same rows The catalog lists
-  if (goal === 'offer') return [
+  if (goal === 'offer') return uniqPicks([
     ...running.filter((r) => r.found).map((r) => ({ ...cfRunPick(r), says: `${r.kind === 'helm' ? 'Helm release' : 'Kubernetes objects'} ${r.name} in ${r.ns}`, tag: 'running' })), // R8-36: the tag says running, once
     ...cat.offerings.filter((o) => o.prov === 'inferred' && o.xrd).map((o): CfPick => ({ src: 'found', key: o.key, id: o.n, title: o.n, says: foundSaid(o), tag: 'XRD', start: {}, params: [], href: foundHome('offering', o.n) })),
-  ];
+  ]);
   // a template's card says what a new service gets and names the portal it was found in (its source, "Backstage (host)")
   return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g): CfPick => ({ src: 'found', key: g.key, id: g.n, title: g.n, says: 'a ready repository with a contract and CI', tag: g.pub ? g.pub.split(' (')[0] : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
 }
@@ -232,7 +238,7 @@ export function releasesOf(rows: { scope?: string; secondary?: string; label: st
 // The dashboard wraps a Helm release by its name alone (observed as it runs); a group of plain objects needs its objects as
 // read, which no read here carries, so the create flow offers Helm releases only (pacto block plan --start wrap:<file>
 // wraps a group of objects)
-export const readReleases = (): Promise<(Release[] & { total?: number }) | null> => soft(cached('arr:releases', () => Promise.all([api.fleetEntities({ kinds: ['service'], declaration: 'inferred', limit: 500 }), soft(readClusters())])
+export const readReleases = (): Promise<(Release[] & { total?: number }) | null> => soft(cached('arr:releases', () => Promise.all([api.fleetEntities({ ...servicesQ('inferred'), limit: 500 }), soft(readClusters())])
   .then(([l, j]) => { const more = (l.total ?? 0) > (l.entities?.length ?? 0); return Object.assign(releasesOf((l.entities ?? []) as never, () => j?.hub?.name || 'this cluster').filter((r) => r.kind === 'helm'), { total: more ? l.total : undefined }); })));
 
 // The mistakes a draft has, each with the step that fixes it: the same rules the kernel refuses with, so the flow says
