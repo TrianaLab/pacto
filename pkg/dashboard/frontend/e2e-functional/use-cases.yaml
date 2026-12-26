@@ -428,7 +428,7 @@ usecases:
     title: See what needs attention across the fleet - the map, grouping, lenses, folds and drills
     kind: read
     routes: [home, home-team, home-env, home-externals, home-drill]
-    actions: [Domain, Team, Environment, Both, Expected, Observed, Only problems]
+    actions: [Domain, Team, Environment, Both, Expected, Observed, Gaps only]
     sections: ['Headline', 'Modes:', 'Interaction', 'Focus mode', 'Selection panel', 'App:', 'Linked selection', 'Figure kit', 'Overview:', 'Drill:', 'Focus diagram', 'Fleet map:', 'My work', 'Overview absorbs', 'One listbox for every filter', 'One range selector']
     ops: [fleet-overview, fleet-attention, fleet-map, fleet-map-focus, fleet-map-nodes, delivery-caller, get-facts]
     cli: [pacto delivery caller, pacto fleet, pacto fleet overview, pacto fleet attention, pacto fleet status, pacto fleet map, pacto fleet facts]

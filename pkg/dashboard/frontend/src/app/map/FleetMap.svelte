@@ -28,7 +28,7 @@
   import { Camera, L1, L2, L3, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toScreen, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
-  import { LENS_SHOW, SCOPE, showCur, homeHref, lensHref, LENSES, LENS_LEVEL } from '../kit/scope.ts';
+  import { LENS_SHOW, SCOPE, showCur, homeHref, lensHref, LENSES, LENS_LEVEL, lensOf } from '../kit/scope.ts';
   import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone, detailHref, domainName, capture } from '../kit/kit.ts';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
   import type { GapKind } from '../../lib/fleetMap/modes';
@@ -40,11 +40,11 @@
   // the page shows between the controls and the drawing (Home's mode bar and summary). store: the shared fleet store (a
   // test passes its own)
   // queue: false on a page that counts its own to do (a team page, #600 M16 phase 11): the drawing without the list beside it
-  type Props = { store?: FleetMapStore; scope?: MapScope; items?: Item[] | null; done?: ({ t: string; at: string }[] & { total?: number }) | null; fs?: boolean; svc?: ServiceModel | null; revision?: Rev | null; gaps?: ReadonlySet<GapKind> | null; carriers?: string[] | null; head?: Snippet; rail?: Snippet; queue?: boolean; tools?: Snippet };
+  type Props = { store?: FleetMapStore; scope?: MapScope; items?: Item[] | null; done?: ({ t: string; at: string }[] & { total?: number }) | null; fs?: boolean; svc?: ServiceModel | null; revision?: Rev | null; gaps?: ReadonlySet<GapKind> | null; carriers?: string[] | null; head?: Snippet; rail?: Snippet; queue?: boolean; canGaps?: boolean };
   // revision: the contract-revision page's revision of svc (#600 M15r): the focus on svc draws that revision, its state and the
   // targets that run it, so the revision page uses this one view instead of a neighbourhood of its own
   type Rev = { ver: string; state: St; targets: ServiceModel['targets']; note?: string };
-  let { store = fleetStore, scope = {}, items = null, done = null, fs = false, svc = null, revision = null, gaps = null, carriers = null, head, rail, queue = true, tools }: Props = $props();
+  let { store = fleetStore, scope = {}, items = null, done = null, fs = false, svc = null, revision = null, gaps = null, carriers = null, head, rail, queue = true, canGaps = false }: Props = $props();
   // carriers: the services carrying an open advisory (Home's overview), which the Security lens draws red (U37); null unread
   const carrierSet = $derived(carriers ? new Set(carriers) : null);
 
@@ -52,7 +52,8 @@
   const group = $derived(groupOf(p));
   const groupBy = $derived(groupByOf(p));
   const lens = $derived((['expected', 'observed'].find((v) => v === (p.get('layer') || p.get('show'))) ?? 'both') as 'both' | 'expected' | 'observed');
-  const only = $derived(p.get('only') === '1');
+  // R13-18 (RC32): problems narrow through the one Problems lens (kit/scope lensOf), which the map draws as its problems mode
+  const only = $derived(lensOf(p) === 'problems');
   const sec = $derived(p.get('lens') === 'security');
   // the security lens's figure: the served fact of the address's scope, never the drawn set's size
   const carriersF = $derived(sec ? fact('security.carriers', homeScope()) : null);
@@ -64,7 +65,10 @@
   const go = (o: Record<string, string>) => (location.hash = pathOf() === '/' ? homeHref(o) : withQ('#' + pathOf(), o));
   // the drawing's root names the scope it draws, never "Whole fleet" over one team
   const rootLabel = $derived((void p, SCOPE.get() === 'fleet' ? 'Whole fleet' : `All of ${showCur()}`));
-  const layerGo = (v: string) => go({ layer: v, ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) });
+  const layerGo = (v: string) => go({ layer: v, gap: '', ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) });
+  // R13-18 (RC32): Gaps only is the Show control's fourth choice, drawn wherever the map is (full screen too): what contracts
+  // declare and what runs, with only their differences lit. It leaves the Problems lens, which narrows another way.
+  const gapsGo = () => go({ gap: gaps ? '' : '1', layer: '', only: '', ...(lensOf(p) === 'problems' ? { lens: '' } : {}), ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) });
 
   // the problems: Home's list, or the same read; a focus narrows them to the service and its neighbours
   let readItems = $state<Item[] | null>(null);
@@ -306,7 +310,7 @@
   // R8-17 (RC32): a lens that marks services opens the drawing at the level that draws them (kit/scope.ts LENS_LEVEL), once
   // per lens change and once the answer is laid out, so the banner's red carriers are on screen, never hidden at Groups
   let lensSeen = '';
-  $effect(() => { const l = p.get('lens') ?? '', want = LENS_LEVEL[l] ?? 0; void rev; if (!store.answer || l === lensSeen) return; lensSeen = l; if (want && untrack(() => lv) < want) untrack(() => ladder(want)); });
+  $effect(() => { const l = lensOf(p), want = LENS_LEVEL[l] ?? 0; void rev; if (!store.answer || l === lensSeen) return; lensSeen = l; if (want && untrack(() => lv) < want) untrack(() => ladder(want)); });
   const answer = $derived((void rev, store.answer));
   let flown = '';
   function flyToPick() {
@@ -395,9 +399,9 @@
     <span class="seg" role="group" aria-labelledby="grp-k" id="seg-group">{#each GROUPS as [v, l] (v)}<button type="button" data-v={v} aria-pressed={group === v} title={v === 'env' ? 'Each environment with its clusters inside and the services where they run' : undefined} onclick={() => go({ group: v, page: '' })}>{l}</button>{/each}</span></span>
   <span class="grp"><span class="k" id="lens-k">Show</span>
     <span class="seg" role="group" aria-labelledby="lens-k" id="seg-lens">
-      <button type="button" data-v="both" aria-pressed={lens === 'both'} title="What contracts declare and what runs, with the differences marked" onclick={() => go({ layer: '', ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) })}>Both</button><button type="button" data-v="expected" aria-pressed={lens === 'expected'} title="Only what contracts declare" onclick={() => layerGo('expected')}>Expected</button><button type="button" data-v="observed" aria-pressed={lens === 'observed'} title="Only what Pacto sees running and calling: observed and inferred" onclick={() => layerGo('observed')}>Observed</button>
+      <button type="button" data-v="both" aria-pressed={lens === 'both' && !gaps} title="What contracts declare and what runs, with the differences marked" onclick={() => go({ layer: '', gap: '', ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) })}>Both</button><button type="button" data-v="expected" aria-pressed={lens === 'expected'} title="Only what contracts declare" onclick={() => layerGo('expected')}>Expected</button><button type="button" data-v="observed" aria-pressed={lens === 'observed'} title="Only what Pacto sees running and calling: observed and inferred" onclick={() => layerGo('observed')}>Observed</button>{#if canGaps}<button type="button" data-v="gaps" id="kpi-gaps" aria-pressed={!!gaps} title="What contracts declare and what runs, with only the differences lit and everything that matches dimmed" onclick={gapsGo}>Gaps only</button>{/if}
     </span></span>
-  {@render tools?.()}<button type="button" class="btn" id="only-problems" aria-pressed={only} onclick={() => go({ only: only ? '' : '1' })}>Only problems</button><span class="grp"><span class="k" id="lensp-k">Lens</span><span class="seg" role="group" aria-labelledby="lensp-k" id="seg-lenses">{#each Object.entries(LENSES) as [k, [name, what]] (k)}<button type="button" class="btn" id={k === 'security' ? 'sec-lens' : undefined} data-lens-pick={k} aria-pressed={p.get('lens') === k} title={k === 'security' ? 'Draw the services that carry an open advisory in red, and list the open advisories and the exceptions in force' : `Narrow the page to ${what}`} onclick={() => (location.hash = pathOf() === '/' ? lensHref(p.get('lens') === k ? '' : k, { only: '' }) : withQ('#' + pathOf(), { lens: p.get('lens') === k ? '' : k }))}>{name}</button>{/each}</span></span>
+  <span class="grp"><span class="k" id="lensp-k">Lens</span><span class="seg" role="group" aria-labelledby="lensp-k" id="seg-lenses">{#each Object.entries(LENSES) as [k, [name, what]] (k)}<button type="button" class="btn" id={k === 'security' ? 'sec-lens' : undefined} data-lens-pick={k} aria-pressed={lensOf(p) === k} title={k === 'security' ? 'Draw the services that carry an open advisory in red, and list the open advisories and the exceptions in force' : `Narrow the page to ${what}`} onclick={() => (location.hash = pathOf() === '/' ? lensHref(lensOf(p) === k ? '' : k, { only: '', gap: '' }) : withQ('#' + pathOf(), { lens: lensOf(p) === k ? '' : k, only: '' }))}>{name}</button>{/each}</span></span>
   <label class="chk"><input type="checkbox" id="show-inf" checked={inf} onchange={(e) => go({ inf: e.currentTarget.checked ? '' : '0' })}> <span id="inf-label">Show inferred ({fmt(answer?.totals?.inferred ?? 0)})</span></label>
   <details class="map-leg" id="map-leg"><summary>Legend</summary><Legend cls="rows" aria="What the drawing's marks mean" items={LEGEND} key={(x) => x.k}>{#snippet sample(x)}{#if x.g}<span class="g g-{x.g}">{G[x.g]}</span>{:else}<svg width="28" height="8"><line x1="1" y1="4" x2="27" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray={EDGE_DASH[x.k as keyof typeof EDGE_DASH].join(' ') || undefined} /></svg>{/if}{/snippet}{#snippet label(x)}{x.l}{/snippet}</Legend></details>
   <button type="button" class="btn" id="table-view" aria-pressed={tableV} onclick={() => go({ table: tableV ? '' : '1', tp: '', tq: '' })}>Table view</button>

@@ -48,7 +48,6 @@ routes:
       - Both
       - Expected
       - Observed
-      - Only problems
       - Security
   - id: home-team
     dashboard: '#/?group=team'
@@ -72,7 +71,6 @@ routes:
       - Both
       - Expected
       - Observed
-      - Only problems
       - Security
   - id: home-env
     dashboard: '#/?group=env'
@@ -96,7 +94,6 @@ routes:
       - Both
       - Expected
       - Observed
-      - Only problems
       - Security
   - id: home-security
     dashboard: '#/?show=all&lens=security'
@@ -135,7 +132,6 @@ routes:
       - Both
       - Expected
       - Observed
-      - Only problems
   - id: home-externals
     dashboard: '#/?fold=externals'
     landmarks:
@@ -158,7 +154,6 @@ routes:
       - Both
       - Expected
       - Observed
-      - Only problems
       - Security
   - id: home-drill
     dashboard: '#/?drill=checks%3Aorders-service%3Aruntime'
@@ -182,7 +177,6 @@ routes:
       - Both
       - Expected
       - Observed
-      - Only problems
       - Security
   - id: graph
     dashboard: '#/?full=1'
@@ -200,7 +194,6 @@ routes:
       - Both
       - Expected
       - Observed
-      - Only problems
       - Security
   - id: service
     dashboard: '#/services/payments-reconciler'
@@ -1162,7 +1155,6 @@ routes:
       - '{ } Code'
       - NDJSON
       - CSV
-      - Only problems
       - Next problem (j)
       - Previous (k)
   - id: vulnerability

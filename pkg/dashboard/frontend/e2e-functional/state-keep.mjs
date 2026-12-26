@@ -8,7 +8,7 @@ const BASE = ENV.PAGE + '?live=0';
 const C = [ // route, label, control, URL must match, URL must keep, prep (open fold), fold that must stay open
   ['#/?only=1', 'Overview Group by Team', '#seg-group [data-v="team"]', /group=team/, /only=1/, null, null],
   ['#/?group=team', 'Overview lens Expected', '#seg-lens [data-v="expected"]', /(show|layer)=expected/, /group=team/, null, null],
-  ['#/?group=env&show=observed', 'Overview Only problems', '#only-problems', /only=1/, /group=env/, null, null],
+  ['#/?group=env&show=observed', 'Overview Problems lens', '[data-lens-pick="problems"]', /lens=problems/, /group=env/, null, null],
   ['#/?group=team&only=1&scope=fleet', 'Overview Group by Environment', '#seg-group [data-v="env"]', /group=env/, /only=1/, null, null],
   ['#/?group=team&scope=fleet', 'Overview teams page 2', '#map-list .pager button[aria-label="Next page"]', /olp=2/, /group=team/, null, null],
   ['#/?group=domain&lens=problems&scope=fleet', 'Overview Group by Environment keeps the chip', '#seg-group [data-v="env"]', /group=env/, /lens=problems/, '#ov-ext > summary', '#ov-ext'],
