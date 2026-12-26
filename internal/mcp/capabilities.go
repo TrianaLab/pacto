@@ -181,6 +181,16 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 		writes = append(writes, "pacto_publish, which pushes to the registry")
 	}
 	out.Installation = q.Installation(in)
+	unreachable := settleWrites(ctx, m, &out, writes)
+	whatToAsk(&out, m, unreachable)
+	out.ToolFamilies = ToolFamilyModes()
+	return out, nil
+}
+
+// settleWrites sets whether out may write, and why, from writes and the
+// block tools' registry, and returns why that registry did not answer ("" when
+// it answered or none was read).
+func settleWrites(ctx context.Context, m Modes, out *capabilitiesAnswer, writes []string) string {
 	// the block tools write only at a registry: writes reads the registry
 	// this answer names, never true beside registry null (unified audit R6-38)
 	reg, _ := registryOf(m, out.Installation)
@@ -203,9 +213,7 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 	case localWrites(m):
 		out.WritesReason = "the block tools write drafts a person accepts only at a registry, and this server knows none: pass registry on each call"
 	}
-	whatToAsk(&out, m, unreachable)
-	out.ToolFamilies = ToolFamilyModes()
-	return out, nil
+	return unreachable
 }
 
 // fleetSource is how the fleet f was turned on and the index it reads.
@@ -303,14 +311,7 @@ func writesSummary(m Modes, out capabilitiesAnswer, unreachable string) string {
 	if len(may) > 0 {
 		s = "You may write " + strings.Join(may, ", ")
 	}
-	switch {
-	case out.Caller.ProposesDelivery:
-		s += "; you may propose and cancel delivery operations, and a person approves them"
-	case m.Delivery == nil:
-		s += "; you may not propose or cancel delivery operations, since this server serves no delivery"
-	case !out.Caller.ProposesDelivery:
-		s += "; you may not propose or cancel delivery operations, since your class is not agent"
-	}
+	s += deliveryWritesClause(m, out)
 	if localWrites(m) && out.Registry != nil && unreachable != "" {
 		s += "; block plans and drafts need the registry " + *out.Registry + ", which did not answer, so ask the person to check its address and credentials"
 	}
@@ -318,6 +319,20 @@ func writesSummary(m Modes, out capabilitiesAnswer, unreachable string) string {
 		s += "; block plans and drafts need a registry and this server knows no registry, so pass registry on each pacto_block_plan, pacto_block_list and pacto_block_get call (pacto_block_publish takes none)"
 	}
 	return s + "."
+}
+
+// deliveryWritesClause is the clause of the writes summary about proposing
+// and cancelling delivery operations.
+func deliveryWritesClause(m Modes, out capabilitiesAnswer) string {
+	switch {
+	case out.Caller.ProposesDelivery:
+		return "; you may propose and cancel delivery operations, and a person approves them"
+	case m.Delivery == nil:
+		return "; you may not propose or cancel delivery operations, since this server serves no delivery"
+	case !out.Caller.ProposesDelivery:
+		return "; you may not propose or cancel delivery operations, since your class is not agent"
+	}
+	return ""
 }
 
 // registryUnreachable is why registry does not answer a one-row listing

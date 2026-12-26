@@ -115,37 +115,64 @@ func TestObjectOwnerEveryObject(t *testing.T) {
 	snap := in.Q.SnapshotForSerialization()
 	for _, s := range snap.Services {
 		for _, c := range personas {
-			in.Live.Caller = &c
-			o := facts.ObjectOwner(in.Q, &c, "service:"+s.Name)
-			if !o.Known {
-				t.Fatalf("%s: owner unknown", s.Name)
-			}
-			if st := facts.ObjectOwner(in.Q, &c, "stage:"+s.Name+"/prod"); !slices.Equal(st.Teams, o.Teams) {
-				t.Errorf("%s: its Stage reads owner %v, the service %v", s.Name, st.Teams, o.Teams)
-			}
-			f, err := facts.Compute(in, "object.owner", facts.Scope{Object: "service:" + s.Name})
-			if err != nil || !f.Known || !slices.Equal(f.Rows, o.Teams) && len(o.Teams)+len(f.Rows) > 0 {
-				t.Errorf("%s: object.owner %+v vs %v", s.Name, f, o.Teams)
-			}
-			for _, verb := range []string{"publish", "edit", "own", "declare", "decide", "operate", "remove"} {
-				g, err := facts.Compute(in, "person.may", facts.Scope{Object: "@service:" + s.Name + "|" + verb})
-				want := facts.MayOfObject(c, o, verb)
-				if err != nil || !g.Known || g.Rows[0] != want.Encode() {
-					t.Errorf("%s %s %+v: %+v %v, want %+v", s.Name, verb, c, g, err, want)
-				}
-				if want.Why == "noowner" {
-					t.Errorf("%s %s: an object whose owner was read never answers noowner", s.Name, verb)
-				}
-				if len(o.Teams) == 0 && c.Mode == "shared" && len(c.Teams) > 0 && !c.Agent && (verb == "own" || verb == "publish") && !want.Allowed {
-					t.Errorf("%s: an unowned object is claimable by a person on a team: %+v", s.Name, want)
-				}
-			}
+			checkObjectOwnerOf(t, in, c, s.Name)
 		}
 	}
 	if len(snap.Services) == 0 {
 		t.Fatal("no services")
 	}
 	alice := facts.Caller{Mode: "shared", Teams: []string{"payments"}}
+	checkOwnerDefaults(t, in, alice)
+	m := facts.MayOfObject(alice, facts.Ownership{Known: true}, "own")
+	if !m.Allowed {
+		t.Errorf("claiming an unowned object: %+v", m)
+	}
+	if m := facts.MayOfObject(alice, facts.Ownership{Known: true}, "remove"); m.Allowed || m.Why != "unowned" {
+		t.Errorf("removing an unowned object waits for an owner: %+v", m)
+	}
+}
+
+// checkObjectOwnerOf checks one service for one persona: the owner is known, its Stage reads the same owner, object.owner
+// agrees, and every verb's person.may answers MayOfObject on that owner.
+func checkObjectOwnerOf(t *testing.T, in facts.Input, c facts.Caller, name string) {
+	t.Helper()
+	in.Live.Caller = &c
+	o := facts.ObjectOwner(in.Q, &c, "service:"+name)
+	if !o.Known {
+		t.Fatalf("%s: owner unknown", name)
+	}
+	if st := facts.ObjectOwner(in.Q, &c, "stage:"+name+"/prod"); !slices.Equal(st.Teams, o.Teams) {
+		t.Errorf("%s: its Stage reads owner %v, the service %v", name, st.Teams, o.Teams)
+	}
+	f, err := facts.Compute(in, "object.owner", facts.Scope{Object: "service:" + name})
+	if err != nil || !f.Known || !slices.Equal(f.Rows, o.Teams) && len(o.Teams)+len(f.Rows) > 0 {
+		t.Errorf("%s: object.owner %+v vs %v", name, f, o.Teams)
+	}
+	for _, verb := range []string{"publish", "edit", "own", "declare", "decide", "operate", "remove"} {
+		checkPersonMayVerb(t, in, c, o, name, verb)
+	}
+}
+
+// checkPersonMayVerb checks person.may for one verb against MayOfObject on the owner read.
+func checkPersonMayVerb(t *testing.T, in facts.Input, c facts.Caller, o facts.Ownership, name, verb string) {
+	t.Helper()
+	g, err := facts.Compute(in, "person.may", facts.Scope{Object: "@service:" + name + "|" + verb})
+	want := facts.MayOfObject(c, o, verb)
+	if err != nil || !g.Known || g.Rows[0] != want.Encode() {
+		t.Errorf("%s %s %+v: %+v %v, want %+v", name, verb, c, g, err, want)
+	}
+	if want.Why == "noowner" {
+		t.Errorf("%s %s: an object whose owner was read never answers noowner", name, verb)
+	}
+	if len(o.Teams) == 0 && c.Mode == "shared" && len(c.Teams) > 0 && !c.Agent && (verb == "own" || verb == "publish") && !want.Allowed {
+		t.Errorf("%s: an unowned object is claimable by a person on a team: %+v", name, want)
+	}
+}
+
+// checkOwnerDefaults checks the owners nobody declared: a new object is its maker's, a platform kind is team platform's,
+// and TeamName folds every spelling of a team.
+func checkOwnerDefaults(t *testing.T, in facts.Input, alice facts.Caller) {
+	t.Helper()
 	if o := facts.ObjectOwner(in.Q, &alice, "service:no-such-service"); !slices.Equal(o.Teams, []string{"payments"}) {
 		t.Errorf("a new object is its maker's: %+v", o)
 	}
@@ -159,12 +186,5 @@ func TestObjectOwnerEveryObject(t *testing.T) {
 		if facts.TeamName(n) != "commerce" {
 			t.Errorf("TeamName(%q) = %q", n, facts.TeamName(n))
 		}
-	}
-	m := facts.MayOfObject(alice, facts.Ownership{Known: true}, "own")
-	if !m.Allowed {
-		t.Errorf("claiming an unowned object: %+v", m)
-	}
-	if m := facts.MayOfObject(alice, facts.Ownership{Known: true}, "remove"); m.Allowed || m.Why != "unowned" {
-		t.Errorf("removing an unowned object waits for an owner: %+v", m)
 	}
 }

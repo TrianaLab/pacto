@@ -17,5 +17,5 @@ it('every component that makes a write flow reviews it in ChangeFlow', () => {
 it('every side panel dialog has a heading with its close control', () => {
   const slides = files.filter((f) => /slide: true/.test(f.src));
   expect(slides.length).toBeGreaterThan(0);
-  for (const f of slides) expect(f.src, `${f.rel}: a close control in the heading`).toMatch(/<header class="dlg-head"><h2[^>]*>[^<]*(\{[^}]*\}[^<]*)*<\/h2><button type="button" class="icon-btn" aria-label="Close" data-dclose="1">/);
+  for (const f of slides) expect(f.src, `${f.rel}: a close control in the heading`).toMatch(/<header class="dlg-head"><h2[^>]*>(?:[^<{]|\{[^}]*\})*<\/h2><button type="button" class="icon-btn" aria-label="Close" data-dclose="1">/);
 });

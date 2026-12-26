@@ -406,18 +406,7 @@ func joinAliasDependents(snap *FleetSnapshot) {
 				if from == svc || snap.Services[from] == nil || snap.Services[from].Template {
 					continue
 				}
-				src := ExternalSource{Kind: ExternalSourceContract, Service: from, Dependency: snap.Services[svc].Name,
-					Provenance: ProvenanceDeclared, Match: match}
-				for i := range snap.Relationships {
-					rel := &snap.Relationships[i]
-					if rel.FromService == from && rel.ToService == svc && rel.Provenance == ProvenanceDeclared && !rel.tried &&
-						(src.Revision == "" || LessRevisionChrono(snap.Revisions[src.Revision], snap.Revisions[rel.FromRevision])) {
-						src.Revision, src.Dependency, src.Required = rel.FromRevision, rel.To, rel.Required
-					}
-				}
-				if r := snap.Revisions[src.Revision]; r != nil && r.Contract != nil {
-					src.Index = slices.IndexFunc(r.Contract.Dependencies, func(d contract.Dependency) bool { return d.Name == src.Dependency })
-				}
+				src := aliasDependentSource(snap, from, svc, match)
 				if slices.ContainsFunc(rec.Sources, func(s ExternalSource) bool { return s.Service == from && s.Index == src.Index }) {
 					continue
 				}
@@ -426,4 +415,23 @@ func joinAliasDependents(snap *FleetSnapshot) {
 			}
 		}
 	}
+}
+
+// aliasDependentSource is the contract source from's declared dependency on
+// svc stands for: the newest declared relationship's revision, dependency and
+// required flag, and the dependency's index in that revision's contract.
+func aliasDependentSource(snap *FleetSnapshot, from, svc ServiceKey, match string) ExternalSource {
+	src := ExternalSource{Kind: ExternalSourceContract, Service: from, Dependency: snap.Services[svc].Name,
+		Provenance: ProvenanceDeclared, Match: match}
+	for i := range snap.Relationships {
+		rel := &snap.Relationships[i]
+		if rel.FromService == from && rel.ToService == svc && rel.Provenance == ProvenanceDeclared && !rel.tried &&
+			(src.Revision == "" || LessRevisionChrono(snap.Revisions[src.Revision], snap.Revisions[rel.FromRevision])) {
+			src.Revision, src.Dependency, src.Required = rel.FromRevision, rel.To, rel.Required
+		}
+	}
+	if r := snap.Revisions[src.Revision]; r != nil && r.Contract != nil {
+		src.Index = slices.IndexFunc(r.Contract.Dependencies, func(d contract.Dependency) bool { return d.Name == src.Dependency })
+	}
+	return src
 }
