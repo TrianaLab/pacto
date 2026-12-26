@@ -20,7 +20,7 @@
   import { plural, andList } from '../../kit/kit.ts';
   import { readBlock } from '../../data/builder/reads.ts';
   import { session } from '../../../lib/session.svelte.ts';
-  import { blockedWhy, PLATFORM } from '../../data/builder/perm.ts';
+  import { blockedWhy, PLATFORM, objRef } from '../../data/builder/perm.ts';
   import { draftTitle, readDrafts } from '../../data/builder/drafts.ts';
   import { cached } from '../../data/core.ts';
   import { live } from '../../../lib/live.svelte.ts';
@@ -51,7 +51,7 @@
   // cold test 11 B5: who may not change it proposes the change instead (kit/propose.ts); only an agent sees them disabled.
   // Cold test 12 C23: each control keeps its action's name; the propose rule changes only what it does
   const prop = $derived(proposalOf(owner || PLATFORM, 'how this offering is built'));
-  const blocked = $derived(prop ? '' : blockedWhy(owner || PLATFORM, 'how this offering is built'));
+  const blocked = $derived(prop ? '' : blockedWhy(objRef('offering', name), 'how this offering is built'));
   // the interface's adapters to pick from, read when the editor opens; a reference can still be typed
   let choices = $state<AdapterChoice[]>([]);
 

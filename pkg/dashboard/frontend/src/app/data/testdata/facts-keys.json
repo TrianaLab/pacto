@@ -120,6 +120,7 @@
  "metric.leadTime",
  "metric.promotions",
  "metric.unverified",
+ "object.owner",
  "offering.consumers",
  "offering.runsIn",
  "offering.uncertain",

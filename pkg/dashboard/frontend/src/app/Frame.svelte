@@ -29,7 +29,7 @@
   import { signOut as endSession } from './data/shell/session.ts';
   import { session, hostSignsIn, signIn, actor } from '../lib/session.svelte.ts';
   import { installAgentGuard, AGENTS_PROPOSE } from './kit/agentGuard.ts';
-  import { wantOf, may, canAct, ownWant } from './kit/acting.ts';
+  import { wantOf, may, canAct, ownWant, MINE } from './kit/acting.ts';
   import { doorHref } from './kit/scope.ts';
   import { live } from '../lib/live.svelte.ts';
   import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
@@ -69,7 +69,7 @@
   // it (a service under Home, a Stage under Delivery), drawn apart so Home never reads as the page you are on
   const atRoot = $derived((() => { const g = path.split('/').filter(Boolean); return !g.length || (g.length === 1 && g[0] === current) || current === 'new-service'; })());
   // R10-14 (RC02): the New service door's one permission result (a create on the reader's own team's objects)
-  const newSvc = $derived((void session.data, void session.loaded, canAct((ownWant('create', 'a new service') as { owner: string }).owner, 'fleetCreateServiceAccept', 'a new service')));
+  const newSvc = $derived((void session.data, void session.loaded, canAct(MINE, 'fleetCreateServiceAccept', 'a new service')));
   const cur = (k: string) => (current !== k ? undefined : atRoot ? 'page' : 'true');
 
   // Theme (ui.svelte.ts themeOf, flow audit M1): the person's choice, else the system's setting, followed live until
