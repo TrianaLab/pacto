@@ -52,7 +52,7 @@ func domainTeams(q *fleet.Query, s Scope) ([]string, error) {
 // temporaryEnvironments is every temporary environment the fleet runs, by name.
 func temporaryEnvironments(q *fleet.Query, _ Scope) ([]string, error) {
 	var rows []string
-	for _, e := range q.TemporaryEnvironments(q.ProductMeta().AsOf) {
+	for _, e := range q.TemporaryEnvironments(q.AsOf()) {
 		rows = append(rows, e.Name)
 	}
 	slices.Sort(rows)
