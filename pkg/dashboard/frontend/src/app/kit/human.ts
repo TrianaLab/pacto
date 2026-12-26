@@ -102,7 +102,12 @@ const LEVEL_RE = /\bfrom (observe|advise|auto-nonbreaking|autonomous) to (observ
 // R8-26 (RC22): a refusal code a server's sentence starts with ('NotPermitted: break-glass is off') is the code, never the
 // words: the sentence keeps what follows it; a team reference (team:payments) reads as the team, a pod-spec as words
 const CODE_HEAD = /(^|[.;]\s+)([A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+):\s+(\S)/g;
+// R12-21 (RC22): a percent-encoded word reads decoded ('gate%3Avuln' is gate:vuln, which then reads as the gate) and an API
+// path reads as Pacto's API, never '/api/fleet/…' in a sentence
+const decodePct = (t: string) => { try { return decodeURIComponent(t); } catch { return t; } };
 export const humanText = (s: string): string => localClock(digest(actorWord(s
+  .replace(/[^\s"'()]*%[0-9A-Fa-f]{2}[^\s"'()]*/g, decodePct)
+  .replace(/(^|[\s(])\/api\/[\w./{}-]+/g, "$1Pacto's API")
   .replace(CODE_HEAD, (m, pre: string, code: string, c: string) => (BRAND.has(code) ? m : pre + c.toUpperCase()))
   .replace(/\bteam:([a-z0-9][\w-]*)/g, 'team $1').replace(/\bpod-spec\b/g, 'pod spec')
   // R8-19 (RC38): what nobody owns reads 'no owner' (W.noOwner), never the server's Unclaimed
