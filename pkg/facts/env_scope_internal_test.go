@@ -81,3 +81,17 @@ func TestWithdrawAgentDraftByTargetOwner(t *testing.T) {
 		t.Errorf("the author may not withdraw their draft: %+v", m)
 	}
 }
+
+// TestPersonMayUnknownOwner: an object whose owner Pacto cannot read yet (no fleet) answers unknown, never a refusal, for a
+// verb and for withdrawing a draft an agent proposed on it; a person's draft is still its author's alone.
+func TestPersonMayUnknownOwner(t *testing.T) {
+	in := Input{Live: &Live{Caller: &Caller{Mode: "shared", User: "pat@acme.io", Teams: []string{"payments"}}}}
+	for _, object := range []string{"@service:orders|publish", "@service:orders|withdraw|withdraw|draft|agent:pacto-agent"} {
+		if rows, ok, err := personMay(in, Scope{Object: object}); ok || rows != nil || err != nil {
+			t.Errorf("%s = %v %v %v, want unknown", object, rows, ok, err)
+		}
+	}
+	if rows, ok, _ := personMay(in, Scope{Object: "@service:orders|withdraw|withdraw|draft|pat@acme.io"}); !ok || len(rows) != 1 || !strings.Contains(rows[0], "allowed=true") {
+		t.Errorf("the author withdraws their own draft whoever owns the object: %v %v", rows, ok)
+	}
+}
