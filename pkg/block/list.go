@@ -279,7 +279,11 @@ func (k *Kernel) catalogEntries(ctx context.Context, q ListQuery, c Catalog) ([]
 func (k *Kernel) RefOf(ctx context.Context, registry, arg string) (Ref, error) {
 	kind, name, ok := strings.Cut(arg, "/")
 	if !ok || !slices.ContainsFunc(Kinds(), func(s KindSpec) bool { return string(s.Kind) == kind }) {
-		return ParseRef(arg), nil
+		r := ParseRef(arg)
+		if !ok && r.Digest == "" && DocumentRef(r) == nil && registry != "" && k.o.Registry != nil {
+			return Ref{}, k.bareName(ctx, registry, r)
+		}
+		return r, nil
 	}
 	if Kind(kind) == KindProducer && registry != "" && k.o.Registry != nil {
 		// A producer lives at a known repository and no index lists it, so
@@ -314,6 +318,52 @@ func (k *Kernel) RefOf(ctx context.Context, registry, arg string) (Ref, error) {
 		}
 		q.Cursor = page.Next
 	}
+}
+
+// bareName is the refusal of r, a bare name with no kind and no digest,
+// read under registry (unified audit R13-34, RC18): its next step names the
+// block by kind, kind/<name> (an offering first), for each block of that
+// name the organization index lists, with the registry filled on the CLI
+// and over MCP alike; a name the index does not list keeps the listing.
+func (k *Kernel) bareName(ctx context.Context, registry string, r Ref) *refusal.Refusal {
+	var refs []string
+	q := ListQuery{Registry: registry, Q: r.Repo, Limit: MaxListPage}
+	for {
+		page, err := k.List(ctx, q)
+		if err != nil {
+			break
+		}
+		for _, b := range page.Blocks {
+			if ref := string(b.Kind) + "/" + b.Name; b.Name == r.Repo && !slices.Contains(refs, ref) {
+				refs = append(refs, ref)
+			}
+		}
+		if q.Cursor = page.Next; page.Next == "" {
+			break
+		}
+	}
+	slices.SortStableFunc(refs, func(a, b string) int { // an offering first: what a team means by a bare name
+		return cmp.Compare(boolInt(!strings.HasPrefix(a, string(KindOffering)+"/")), boolInt(!strings.HasPrefix(b, string(KindOffering)+"/")))
+	})
+	reg := contract.TrimOCIScheme(registry)
+	if len(refs) == 0 {
+		cli, mcp := UnpinnedNext(r)
+		return refusal.New(refusal.BlockRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change").
+			WithCLI(cli).WithMCP(mcp).AtRegistry(reg)
+	}
+	ref, _ := json.Marshal(refs[0])
+	regJSON, _ := json.Marshal(reg)
+	return refusal.New(refusal.BlockRefNotPinned, r.String(), r.String()+" names no kind and no digest, so which block it means is unknown: name it "+strings.Join(refs, " or ")+
+		", which reads the newest of it").WithClosest(refs[0]).
+		Corrects("pacto block get "+refs[0]+" --registry "+refusal.ShellQuote(reg), `pacto_block_get {"ref":`+string(ref)+`,"registry":`+string(regJSON)+`}`)
+}
+
+// boolInt is 1 for true, 0 for false.
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // namesLadder is whether b is the platform map and name one of its
