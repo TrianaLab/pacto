@@ -33,14 +33,17 @@ func TestTeamNameCases(t *testing.T) {
 	}
 }
 
-// localTrim is a team prefix or suffix taken off by hand: Go's strings Trim/Cut Prefix/Suffix with a team- , -team or
-// team/ literal, a script's replace with a pattern anchored on a team prefix or suffix, or a Go regular expression
-// anchored on a team prefix.
+// localTrim is a team prefix or suffix taken off by hand: Go's strings Trim/Cut Prefix/Suffix whose prefix is a team
+// literal or any expression naming a team (story.Policy.TeamGroupPrefix, teamPrefix), a script's replace with a pattern
+// or string anchored on a team prefix or suffix, a slice by the length of a team literal, or a Go regular
+// expression anchored on a team prefix.
 // (written in pieces, so this file never matches itself)
 var localTrim = regexp.MustCompile(strings.Join([]string{
-	`(?:Trim|Cut)(?:Prefix|Suffix)\([^)]*"(?:` + "team-|-team|team/" + `)"\)`,
-	`\.replace\(/\^` + `team`,
+	`(?:Trim|Cut)(?:Prefix|Suffix)\([^,()]*,\s*[^)]*(?i:` + `team)[^)]*\)`,
+	`\.replace(?:All)?\(/\^?` + `team[-/:\\]`,
+	`\.replace(?:All)?\(['"]` + `team[-/:]`,
 	`\.replace\(/[^/]*-` + `team\$`,
+	`['"]` + `team[-/:]?['"]\.length`,
 	`MustCompile\(` + "`" + `\^` + `team`,
 }, "|"))
 

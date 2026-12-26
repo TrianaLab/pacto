@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -247,7 +248,7 @@ const (
 // isMember reports whether signer belongs to owner: a team rule of the
 // policy, or a person's email login equal to the DRI or an email contact.
 func isMember(signer PublisherIdentity, owner contract.Owner, policy *OwnerPolicy) bool {
-	if policy != nil && owner.Team != "" && slices.ContainsFunc(policy.Teams[owner.Team], func(r SignerRule) bool { return r.Matches(signer) }) {
+	if owner.Team != "" && slices.ContainsFunc(policy.RulesOf(owner.Team), func(r SignerRule) bool { return r.Matches(signer) }) {
 		return true
 	}
 	if !emailIssuerAllowed(signer.Issuer, policy) || !strings.Contains(signer.Subject, "@") {
@@ -259,6 +260,21 @@ func isMember(signer PublisherIdentity, owner contract.Owner, policy *OwnerPolic
 	return slices.ContainsFunc(owner.Contacts, func(c contract.OwnerContact) bool {
 		return c.Type == "email" && strings.EqualFold(c.Value, signer.Subject)
 	})
+}
+
+// RulesOf are the signer rules that count as members of team, under every spelling the policy names it by (RC38: a team
+// is compared in contract.TeamName's one form, so the rules of commerce-team are commerce's); none for a nil policy.
+func (p *OwnerPolicy) RulesOf(team string) []SignerRule {
+	var out []SignerRule
+	if p == nil {
+		return out
+	}
+	for _, t := range slices.Sorted(maps.Keys(p.Teams)) {
+		if contract.TeamName(t) == contract.TeamName(team) {
+			out = append(out, p.Teams[t]...)
+		}
+	}
+	return out
 }
 
 // TeamsOf are the teams whose signer rules signer matches, sorted; none for

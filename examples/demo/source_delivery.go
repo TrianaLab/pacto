@@ -785,7 +785,7 @@ func (d *demoDelivery) teamCaller(teams []string) delivery.Caller {
 	if len(teams) == 0 {
 		return d.callerOf(story.Alice)
 	}
-	team := strings.TrimPrefix(teams[0], "team:")
+	team := contract.TeamName(teams[0])
 	return delivery.Caller{Identity: delivery.Identity{User: "oncall@" + team + ".example.com", Groups: []string{story.Policy.TeamGroupPrefix + team}},
 		Class: delivery.ClassHuman, AuthTime: stamp(d.clock()), Policy: story.Policy}
 }

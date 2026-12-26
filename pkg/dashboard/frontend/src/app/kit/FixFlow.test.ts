@@ -7,6 +7,7 @@ import FixFlow from './FixFlow.svelte';
 import { ui } from '../ui.svelte.ts';
 import { api } from '../../lib/api.ts';
 import { session } from '../../lib/session.svelte.ts';
+import { teamKey } from '../../lib/team.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks(); session.data = null; });
@@ -46,7 +47,7 @@ it.each([
   ['sam', ['team-orders'], 'publish', false, true],
   ['alice', ['team-payments'], 'draft', false, false],
 ] as const)('%s: the Fix is %s', async (who, groups, mode, disabled, primary) => {
-  session.data = { self: { agent: false, teams: groups.map((g) => g.slice('team-'.length)) }, mode: 'shared', signedIn: true, user: `${who}@example.com`, groups } as never;
+  session.data = { self: { agent: false, teams: groups.map(teamKey) }, mode: 'shared', signedIn: true, user: `${who}@example.com`, groups } as never;
   session.loaded = true;
   vi.spyOn(api, 'fleetTeam').mockResolvedValue({ members: [] } as never);
   const g = document.createElement('div'); document.body.append(g);

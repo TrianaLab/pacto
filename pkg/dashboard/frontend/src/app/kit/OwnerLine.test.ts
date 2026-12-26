@@ -4,6 +4,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import OwnerLine from './OwnerLine.svelte';
 import { session } from '../../lib/session.svelte.ts';
+import { teamKey } from '../../lib/team.ts';
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
@@ -46,7 +47,7 @@ it('names the owner by one name under every spelling, as a link to its page', ()
 // the space before its team link collapses ("Owned by teampayments"). Every branch keeps each sentence in one element.
 it('keeps "team <name>" spaced in every branch (R8-36)', () => {
   for (const [groups, user] of [[['team-payments'], 'alice@example.com'], [['team-other'], 'bob@example.com'], [[], 'viewer@example.com']] as const) {
-    session.data = { self: { agent: false, teams: groups.map((g) => g.slice('team-'.length)) }, mode: 'shared', signedIn: true, user, groups: [...groups] } as never;
+    session.data = { self: { agent: false, teams: groups.map(teamKey) }, mode: 'shared', signedIn: true, user, groups: [...groups] } as never;
     app = mount(OwnerLine, { target: document.body, props: { owner: 'payments' } }); flushSync();
     const line = document.querySelector<HTMLElement>('.owner-line')!;
     expect([...line.childNodes].filter((n) => n.nodeType === 3 && n.textContent!.trim()), user).toEqual([]);
