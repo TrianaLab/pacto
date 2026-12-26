@@ -70,7 +70,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.purpose')?.nextElementSibling?.matches('.off-foot')).toBe(true);
     expect(document.querySelector('.off-foot')?.textContent).toContain('To offer something to other teams');
     expect(document.querySelector('.bk-newo, .tv, .aud-mini')).toBeNull();
-    expect([...document.querySelectorAll('.tabs a')].map((a) => a.textContent?.replace(/\d+/g, ''))).toEqual(['Add to a service', 'Start a new service']);
+    expect([...document.querySelectorAll('.tabs a')].map((a) => a.textContent?.replace(/\s*\d+/g, ''))).toEqual(['Add to a service', 'Start a new service']);
   });
 
   it('counts Used by the same on the card and the offering page, with yours only when every user is known', () => {

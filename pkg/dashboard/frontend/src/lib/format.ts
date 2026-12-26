@@ -70,7 +70,9 @@ export const personName = (id: string): string => {
 };
 // an identity's prefix is no part of its name (unified audit round 1, U24): oidc:<email> reads the person's name or email
 // and agent:refunds-agent reads refunds-agent (agent)
+// a CI identity (repo:acme/payments:ref:refs/heads/main) reads as its repository and branch, acme/payments (main)
 export const actorWord = (who: string): string => who
+  .replace(/\brepo:([^:\s]+):ref:(?:refs\/(?:heads|tags)\/)?([^\s,;)]+)/g, '$1 ($2)')
   .replace(/system:serviceaccount:[^:\s]+:([^\s,;]+)/g, (_, n: string) => (/^pacto-operator\b/.test(n) ? 'Pacto' : `${n} (agent)`))
   .replace(/(?:\boidc:)?[^\s,;:()]+@[^\s,;()]+/g, (x) => personName(x))
   .replace(/\b(?:oidc|github|email|user):([^\s,;]+)/g, '$1')

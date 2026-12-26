@@ -5,6 +5,7 @@
 import { it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse } from 'svelte/compiler';
 
 // until nothing more matches: one pass over '<!<!---->--' would leave a comment behind (CodeQL multi-character sanitizing)
 const strip = (s: string, re: RegExp, by = '') => { for (let p = ''; p !== s; ) { p = s; s = s.replace(re, by); } return s; };
@@ -138,14 +139,31 @@ it('no label in the app names two controls', () => {
 //                  command's spacing and shortened its digest while the title had the right one): draw the string once
 //   nestedControls a link or button inside another (an anchor nested in a button is announced as a link inside a button)
 //   nameMismatch   an aria-label that leaves out a word the control shows (WCAG 2.5.3 label in name)
-const markup = (src: string) => strip(strip(src, /<!--[\s\S]*?-->/g), /<script\b[\s\S]*?<\/script>/g);
+// markupOf: a component's markup as the Svelte compiler reads it, its scripts, style and comments blanked in place (offsets
+// kept), so no regex decides where a tag ends
+const markup = (src: string): string => {
+  type N = { type?: string; start?: number; end?: number; [k: string]: unknown };
+  const ast = parse(src, { modern: true }) as unknown as { instance?: N; module?: N; css?: N; fragment: N };
+  const cut = [ast.instance, ast.module, ast.css].filter((n): n is N => !!n).map((n) => [n.start!, n.end!] as [number, number]);
+  const walk = (n: unknown): void => {
+    if (Array.isArray(n)) { n.forEach(walk); return; }
+    if (!n || typeof n !== 'object') return;
+    const o = n as N;
+    if (o.type === 'Comment') cut.push([o.start!, o.end!]);
+    for (const [k, v] of Object.entries(o)) if (k !== 'parent' && v && typeof v === 'object') walk(v);
+  };
+  walk(ast.fragment);
+  let out = src;
+  for (const [a, b] of cut.sort((x, y) => y[0] - x[0])) out = out.slice(0, a) + ' '.repeat(b - a) + out.slice(b);
+  return out;
+};
 export function hiddenCopies(src: string): string[] {
   const s = markup(src), out: string[] = [];
   for (const m of s.matchAll(/\btitle=\{([^}]+)\}/g)) {
     const x = m[1].trim().match(/^[A-Za-z_$][\w$.]*/)?.[0];
     if (!x) continue;
     const v = s.slice(m.index, m.index + 600).match(/class="visually-hidden"[^>]*>([\s\S]*?)<\/span>/);
-    const re = new RegExp('(^|[^\\w.])' + x.replace(/[.$]/g, '\\$&') + '(?!\\w)');
+    const re = new RegExp('(^|[^\\w.])' + x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?!\\w)');
     if (v && [...v[1].matchAll(/\{([^}]*)\}/g)].some((e) => re.test(e[1]))) out.push(`title={${x}} with a visually hidden copy`);
   }
   return out;

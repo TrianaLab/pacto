@@ -62,7 +62,7 @@
     <!-- who may show a badge is the installation's dashboard.badges setting: this fold gives the snippet and links there (#600 M15l) -->
     <Fold id="r-badges" title="Badges" summary={badges.length ? 'services that may show a badge' : 'no badge served'} open={q().has('badges')}>
       <p class="more">Which services may show a badge without sign-in is the installation's <code>dashboard.badges</code> setting. <a href="#/settings?q=dashboard.badges" data-badgeset="1">Change who may show badges</a></p>
-      {#if badges.length}{#each badges as svc (svc)}<div class="hchips"><span class="bdg"><span class="bl">Pacto plan</span><span class="bv bv-{plan === 'clear' ? 'ok' : plan === 'blocked' ? 'err' : 'unk'}">{pw}</span></span><span class="more">{svc}</span></div><Copyable full={badgeLine(base, svc, key, badges.length === 1)} shown="{svc}: README Markdown" />{/each}<p class="more">Badges read the same answers as this page; unknown is never green.</p>
+      {#if badges.length}{#each badges as svc (svc)}<div class="hchips"><span class="bdg"><span class="bl">Pacto plan</span>{' '}<span class="bv bv-{plan === 'clear' ? 'ok' : plan === 'blocked' ? 'err' : 'unk'}">{pw}</span></span><span class="more">{svc}</span></div><Copyable full={badgeLine(base, svc, key, badges.length === 1)} shown="{svc}: README Markdown" />{/each}<p class="more">Badges read the same answers as this page; unknown is never green.</p>
       {:else}<p class="more">The installation serves no badges for its services.</p>{/if}
     </Fold>
     <Fold id="r-ci" title="CI connection" summary={callerWord(f.caller)} open={f.caller !== 'workflow'}>

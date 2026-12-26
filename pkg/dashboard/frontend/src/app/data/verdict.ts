@@ -99,7 +99,9 @@ export const gateDim = (gate: string) => GATE_DIMS[gate] ?? '';
 export const gateWords = (g: string) => g.replace(/^pacto\./, '').replace(/^errorbudget$/, 'error budget').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
 // a promoter's question in words: a digest reads as the version (ver) and a gate id as its name, so
 // 'pacto.errorbudget: 12% left' reads 'Error budget: 12% left'
-export const questionWords = (q: string, ver = '') => q.replace(/sha256:[0-9a-f]{6,}/g, ver || 'this artifact')
+// the routing tail ('Asked of: payments' or 'Asked of: any person, because no team is declared. Declare …') is the promoter's
+// note to itself: who is asked is said once, in words, by the approval rule (data/approvalRule approvalLine), never per row
+export const questionWords = (q: string, ver = '') => q.replace(/\s*Asked of: .*$/s, '').replace(/sha256:[0-9a-f]{6,}/g, ver || 'this artifact')
   .replace(new RegExp(GATE_ID, 'g'), (_, g: string, at: number) => { const w = gateWords(g); return at === 0 || /[.?!]\s*$/.test(q.slice(0, at)) ? w[0].toUpperCase() + w.slice(1) : w; });
 export const gateLabel = (g: string) => { const w = gateWords(g); return w[0].toUpperCase() + w.slice(1); };
 // The release checks on a step (#600 M16 phase 5, convergence round 2 item 13, R11 item 5): which list a gate is drawn in

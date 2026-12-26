@@ -32,7 +32,7 @@ async function worker(list) { const ctx = await b.newContext({ viewport: { width
       const still = async () => { let a = await snap(); for (let i = 0; i < 10; i++) { await p.waitForTimeout(300); const b2 = await snap(); if (JSON.stringify(a) === JSON.stringify(b2)) return b2; a = b2; } return a; };
       await t.scrollIntoViewIfNeeded().catch(() => {}); await p.waitForTimeout(80); await p.evaluate(() => document.fonts.ready).catch(() => {}); /* a face still loading swaps in and moves the page whatever opens */ /* scroll first, so before and after are measured at the same scroll position (viewport coordinates) */
       const th = t; const h0 = await p.evaluate(() => location.hash);
-      const tb0 = th ? await th.boundingBox().catch(() => null) : null; const s0 = await still(); const y0s = await p.evaluate(() => scrollY);
+      /* a served figure in the trigger reads '…' until it lands (kit/FactFig, no data-fact yet): measured once it did, so its own number is no shift */ if (th) await th.evaluate(async (x) => { for (let i = 0; i < 50 && x.querySelector('.fact:not([data-fact])'); i++) await new Promise((r) => setTimeout(r, 100)); }).catch(() => {}); const s0 = await still(); const tb0 = th ? await th.boundingBox().catch(() => null) : null; const y0s = await p.evaluate(() => scrollY);
       await p.evaluate(() => window.__openMark?.()).catch(() => {});
       try { await t.click({ timeout: 2000 }); } catch { continue; } await p.waitForTimeout(300); opened++;
       // zoom-in-viewport: whatever opened shows its heading on screen (below the top bar); a dialog also takes focus

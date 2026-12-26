@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/internal/testutil"
@@ -101,5 +102,20 @@ func TestStageNamespaceReadsTheStageThatDeliversTheBox(t *testing.T) {
 	f.listErr = errors.New("down")
 	if got := srv(true).stageNamespace(ctx, "orders", "prod"); got != "" {
 		t.Fatalf("failed list: %q", got)
+	}
+}
+
+// TestStageEnvironmentsOfAService (R14-04): the environments a service has a Stage in, sorted, each once; [""] (the one
+// it runs in) when no Stage is read for it.
+func TestStageEnvironmentsOfAService(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeDelivery{stages: []delivery.StageObject{stage("prod", "orders", "orders", delivery.StageStatus{}), stage("dev", "orders-dev", "orders", delivery.StageStatus{}),
+		stage("prod", "orders-eu", "orders", delivery.StageStatus{}), stage("test", "other", "other", delivery.StageStatus{})}}
+	s := NewServer(Options{DeliveryInstalled: func(context.Context) (bool, error) { return true, nil }, Delivery: func(*http.Request) (DeliveryAPI, error) { return f, nil }})
+	if got := s.stageEnvironments(ctx, "orders"); !slices.Equal(got, []string{"dev", "prod"}) {
+		t.Errorf("orders: %v", got)
+	}
+	if got := s.stageEnvironments(ctx, "nobody"); !slices.Equal(got, []string{""}) {
+		t.Errorf("a service with no Stage: %v", got)
 	}
 }

@@ -48,6 +48,7 @@ describe('cost currency (#600 amendment 2026-11-29: cost currency is configurabl
 describe('actorWord', () => {
   it('names a service account as the agent it is and leaves a person alone', () => {
     expect(actorWord('system:serviceaccount:agents:pay-agent')).toBe('pay-agent (agent)');
+    expect(actorWord('repo:acme/payments:ref:refs/heads/main')).toBe('acme/payments (main)');
     expect(actorWord('alice@example.com')).toBe('alice@example.com');
     // Pacto's own controllers read as Pacto, never as an agent named after their service account (r4 M12)
     expect(actorWord('system:serviceaccount:pacto-system:pacto-operator-delivery')).toBe('Pacto');
