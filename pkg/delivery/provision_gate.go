@@ -308,9 +308,40 @@ func parametersGate(in PlanInput, plan ProvisionPlan) Verdict {
 			}
 			notes = append(notes, parameterNotes(r, in.To.ConfigRefs, c.Values, given, in.Stage.Environment, in.Allowed)...)
 			notes = append(notes, heldNotes(in, r, validation.EffectiveValues(c.Values, given))...)
+			notes = append(notes, useNotes(in, r, validation.EffectiveValues(c.Values, given))...)
 		}
 	}
 	return gateVerdict(GateParameters, "every value is inside its offering's parameters", notes)
+}
+
+// useNotes refuses with UseNotAllowed each use of configuration r (values,
+// its effective values in the Stage's environment) that the provider's
+// newest signature-verified revision does not admit (fleet.UseAdmits): the
+// allow list the kernel checked at plan time, checked again against what
+// the provider signed and the consumer revision delivery runs, its service
+// named by the Stage. A use whose provider Pacto cannot read stays the
+// kernel's.
+func useNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note {
+	doc, why := validation.OfferingSchema(r)
+	vals, _ := values.(map[string]any)
+	if why != "" || in.Snapshot == nil || in.To.Bundle == nil || in.To.Bundle.Contract == nil {
+		return nil
+	}
+	q := fleet.NewQuery(in.Snapshot)
+	domain := contract.OCIDomain(in.To.ContractRef)
+	var out []note
+	for _, s := range schemax.Slots(doc) {
+		v, _ := s.Value(vals).(string)
+		u, err := block.ParseUseValue(v)
+		if s.Kind != schemax.SlotUse || v == "" || err != nil {
+			continue
+		}
+		if ok := q.UseAdmits(domain, u, s.Serves, in.To.Bundle.Contract.Service.Domain, in.Stage.Service.Name, in.Stage.Environment); ok != nil && !*ok {
+			out = append(out, note{Fail, refusal.UseNotAllowed, "ask the team of " + u.Service + " to admit " + in.Stage.Service.Name + " in its allow list",
+				"configuration " + r.Name + ": " + u.Service + " does not allow " + in.Stage.Service.Name + " in " + in.Stage.Environment})
+		}
+	}
+	return out
 }
 
 // parameterNotes judges the values environment env gives (given) the

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
@@ -100,5 +101,34 @@ func checkConsumers(t *testing.T, name string, got []UseConsumer, tenant string,
 	}
 	if (got[0].Admitted == nil) != (want == nil) || want != nil && *got[0].Admitted != *want {
 		t.Errorf("%s: admitted %v, want %v", name, got[0].Admitted, want)
+	}
+}
+
+// TestUseAdmitsReadsTheSignedProvider (SEC-C2-SUPPLY-03): delivery's
+// allow-list check reads only the provider's signature-verified revision in
+// the consumer's registry: an unsigned provider or another registry's is
+// unknown, and the signed list that refuses checkout answers false.
+func TestUseAdmitsReadsTheSignedProvider(t *testing.T) {
+	q := consumersFleet(t, "ingest.allow", []any{"payments/refunds"}, "obs-platform")
+	u := block.UseValue{Service: "obs-platform"}
+	if got := q.UseAdmits(acme, u, "otlp", "payments", "checkout", "dev"); got != nil {
+		t.Fatalf("an unsigned provider answered %v", *got)
+	}
+	for _, r := range q.snap.Revisions {
+		if r.Contract != nil && r.Contract.Service.Name == "obs-platform" {
+			r.Provenance = &BundleProvenance{Signature: BundleSignature{Status: SignatureVerified}}
+		}
+	}
+	if got := q.UseAdmits(acme, u, "otlp", "payments", "checkout", "dev"); got == nil || *got {
+		t.Fatalf("the signed list that refuses checkout answered %v", got)
+	}
+	if got := q.UseAdmits(acme, u, "otlp", "payments", "refunds", "dev"); got == nil || !*got {
+		t.Fatalf("the signed list that admits refunds answered %v", got)
+	}
+	if got := q.UseAdmits("ghcr.io/other", u, "otlp", "payments", "checkout", "dev"); got != nil {
+		t.Fatalf("another registry's provider answered %v", *got)
+	}
+	if got := q.UseAdmits(acme, u, "metrics", "payments", "checkout", "dev"); got != nil {
+		t.Fatalf("a name nothing serves answered %v", *got)
 	}
 }

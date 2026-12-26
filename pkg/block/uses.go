@@ -204,8 +204,10 @@ func (k *Kernel) use(ctx context.Context, p Plan, c *contract.Contract, cfg cont
 		out.refusals = append(out.refusals, *r)
 		return
 	}
-	if env, ok := admitted(got, u, c, p.Name); !ok {
-		who := cmp.Or(c.Service.Name, p.Name)
+	// the consumer is the service its repository names, never only what its contract says it is
+	name := cmp.Or(contract.DependencyName(p.Change.Name), p.Name, c.Service.Name)
+	if env, ok := admitted(got, u, c, name); !ok {
+		who := name
 		if c.Service.Domain != "" {
 			who = c.Service.Domain + "/" + who
 		}
@@ -213,7 +215,7 @@ func (k *Kernel) use(ctx context.Context, p Plan, c *contract.Contract, cfg cont
 			who += " in " + env
 		}
 		r := refusal.New(refusal.UseNotAllowed, at, u.Service+" does not allow "+who)
-		r.Next = allowNext(got, u, c.Service.Domain, cmp.Or(c.Service.Name, p.Name), env)
+		r.Next = allowNext(got, u, c.Service.Domain, name, env)
 		out.refusals = append(out.refusals, *r)
 		return
 	}
@@ -358,9 +360,10 @@ func allowNext(got servedConfig, u UseValue, domain, service, env string) *refus
 }
 
 // admitted reports whether the serving configuration got admits the
-// consumer c (planned as name) in each environment it runs in, the use u
-// reaching u's environment or the same one; else the first environment it
-// is refused in ("" for a contract that declares none).
+// consumer c, the service its repository names (name, whatever its
+// service.name says), in each environment it runs in, the use u reaching
+// u's environment or the same one; else the first environment it is
+// refused in ("" for a contract that declares none).
 func admitted(got servedConfig, u UseValue, c *contract.Contract, name string) (string, bool) {
 	envs := []string{""}
 	if len(c.Environments) > 0 {
@@ -370,7 +373,7 @@ func admitted(got servedConfig, u UseValue, c *contract.Contract, name string) (
 		}
 	}
 	for _, env := range envs {
-		if !Admits(got.serve, got.cfg.Values, u.Service, c.Service.Domain, cmp.Or(c.Service.Name, name), env, cmp.Or(u.Environment, env)) {
+		if !Admits(got.serve, got.cfg.Values, u.Service, c.Service.Domain, name, env, cmp.Or(u.Environment, env)) {
 			return env, false
 		}
 	}

@@ -123,3 +123,31 @@ func ConsumerPlace(snap *FleetSnapshot, rec *ServiceRecord, uid string) (env, cl
 	}
 	return "", uid
 }
+
+// UseAdmits says whether the newest signature-verified revision of the
+// service u names in registry domain admits the consumer (its business
+// domain and name) running in env to use what it serves as serves
+// (block.Admits): the check delivery runs against what the provider
+// signed, never an unsigned newer tag. nil when Pacto read no such
+// revision or no configuration of it that serves serves.
+func (q *Query) UseAdmits(domain string, u block.UseValue, serves, consumerDomain, consumerName, env string) *bool {
+	var rec *ServiceRecord
+	for _, s := range q.snap.Services {
+		if s.Name == u.Service && s.Domain == domain {
+			rec = s
+			break
+		}
+	}
+	provider := NewestRevision(q.snap, rec, func(r *ContractRevision) bool {
+		return r.Contract != nil && r.Provenance != nil && r.Provenance.Signature.Status == SignatureVerified
+	})
+	if provider == nil {
+		return nil
+	}
+	cfg, sv, found := q.servingConfiguration(provider, u.Configuration, serves)
+	if !found {
+		return nil
+	}
+	ok := block.Admits(sv, cfg.Values, u.Service, consumerDomain, consumerName, env, cmp.Or(u.Environment, env))
+	return &ok
+}

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -16,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
@@ -268,5 +270,53 @@ func TestFillIgnoresAnotherDomainsReport(t *testing.T) {
 	values = map[string]any{"backend": "obs-platform"}
 	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", fillDomain, reportsSnap(), raw); values["endpoint"] != nil || len(unknown) != 1 {
 		t.Fatalf("another domain's raw report filled %v", values)
+	}
+}
+
+// useFleet is a snapshot holding the lgtm interface, serving otlp under
+// ingest.allow, and obs-platform in reg.example/pactos, signed when signed,
+// whose stack configuration's list is allow.
+func useFleet(t *testing.T, allow []any, signed bool) *fleet.FleetSnapshot {
+	t.Helper()
+	iface := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "lgtm", Version: "1.0.0"},
+		Interface: &contract.CanonicalInterface{Serves: []contract.InterfaceServe{{Name: "otlp", Protocol: "grpc", Port: 4317, Allow: "ingest.allow"}}}}
+	ifaceDigest := "sha256:" + strings.Repeat("e", 64)
+	obs := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "obs-platform", Version: "1.0.0"},
+		Configurations: []contract.Configuration{{Name: "stack", Ref: "oci://" + fillDomain + "/lgtm@" + ifaceDigest, Values: map[string]any{"ingest": map[string]any{"allow": allow}}}}}
+	rev := func(c *contract.Contract, digest string) fleet.RawRevision {
+		return fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Domain: fillDomain,
+			RequestedRef: "oci://" + fillDomain + "/" + c.Service.Name + ":" + c.Service.Version, Digest: digest}
+	}
+	provider := rev(obs, "sha256:"+strings.Repeat("f", 64))
+	if signed {
+		provider.Provenance = &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified}}
+	}
+	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{Now: func() time.Time { return now }},
+		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{rev(iface, ifaceDigest), provider}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snap
+}
+
+// TestProvisionRefusesAUseTheSignedProviderDoesNotAdmit (SEC-C2-SUPPLY-03):
+// delivery checks a use against the provider's signed allow list again:
+// a consumer revision whose use obs-platform's signed list does not admit
+// fails pacto.parameters with UseNotAllowed; one it admits, or an unsigned
+// provider, adds no such failure.
+func TestProvisionRefusesAUseTheSignedProviderDoesNotAdmit(t *testing.T) {
+	gate := func(snap *fleet.FleetSnapshot) Verdict {
+		in := provisionIn(Revision{}, consumer(c2, "database:\n  backend: obs-platform\n", offeringRef(c3, fillSchema, false)))
+		in.To.Bundle.Contract.Service.Domain = "billing"
+		in.Snapshot = snap
+		return verdictOf(t, planOf(in), GateParameters)
+	}
+	if v := gate(useFleet(t, []any{"billing/refunds"}, true)); v.Result != Fail || !strings.Contains(v.Citation["code"], string(refusal.UseNotAllowed)) {
+		t.Fatalf("a use the signed list refuses: %+v", v)
+	}
+	for name, snap := range map[string]*fleet.FleetSnapshot{"admitted": useFleet(t, []any{"billing/invoices"}, true), "unsigned": useFleet(t, []any{"billing/refunds"}, false)} {
+		if v := gate(snap); strings.Contains(v.Citation["code"], string(refusal.UseNotAllowed)) {
+			t.Fatalf("%s: %+v", name, v)
+		}
 	}
 }

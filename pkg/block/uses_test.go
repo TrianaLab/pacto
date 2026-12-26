@@ -678,3 +678,18 @@ func TestOfferingPlanNamesItsConsumers(t *testing.T) {
 		t.Fatalf("%+v", p.Gates)
 	}
 }
+
+// TestAllowListReadsTheRepositoryName (SEC-C2-SUPPLY-03): the allow list
+// admits the service the consumer's repository names; a contract published
+// as evil that says service.name checkout is not checkout.
+func TestAllowListReadsTheRepositoryName(t *testing.T) {
+	reg := otlpRegistry().add(Block{Ref: Ref{Repo: "reg.io/acme/obs-x", Digest: "sha256:obs-x"}, Kind: KindService, Files: map[string][]byte{"pacto.yaml": []byte(obsService("obs-x", "payments/checkout", "stack"))}})
+	decl := strings.Replace(checkoutService("obs-x"), "[{name: prod}, {name: dev}]", "[{name: prod}]", 1)
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}, Registry: reg})
+	if _, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "evil", Registry: "reg.io/acme"}); !refusedWith(err, refusal.UseNotAllowed) {
+		t.Fatalf("a contract claiming an admitted service.name was admitted: %v", err)
+	}
+	if _, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "checkout", Registry: "reg.io/acme"}); err != nil {
+		t.Fatalf("the admitted repository: %v", err)
+	}
+}
