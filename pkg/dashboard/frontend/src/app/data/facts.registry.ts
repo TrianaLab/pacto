@@ -72,7 +72,8 @@ export const REGISTRY = {
   'offerings.requestable': { served: true, scope: 'person', order: 1, read: 'facts', what: 'offerings you can add to your services' },
   'offerings.unavailable': { served: true, scope: 'person', order: 2, read: 'facts', what: 'declared offerings you cannot add' },
   'offerings.found': { served: true, scope: 'person', order: 3, read: 'facts', what: 'offerings Pacto found running with no declaration' },
-  'offerings.notAvailable': { served: true, scope: 'person', read: 'facts', what: 'offerings you cannot add: the declared ones you may not add, then what Pacto found running (the Not available to you fold)' },
+  'offerings.notAvailable': { served: true, scope: 'person', read: 'facts', what: 'offerings you cannot add: the declared ones you may not add, then what Pacto found running (the Not available to you fold)', parts: ['offerings.unavailable', 'offerings.found'] },
+  'offerings.all': { served: true, scope: 'person', read: 'facts', what: 'every offering the catalog lists: the ones you can add, then the ones under Not available to you (the count sentence\'s total)', parts: ['offerings.requestable', 'offerings.notAvailable'] },
   // ── teams and domains ──
   'team.services': { served: true, scope: 'object', order: 0, read: 'facts', what: 'services the team owns' },
   'domain.services': { served: true, scope: 'object', read: 'facts', what: 'services the domain holds' },

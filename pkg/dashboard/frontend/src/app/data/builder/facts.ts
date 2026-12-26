@@ -11,5 +11,6 @@ export const BUILDER_FACTS = {
   'agent.identities': { served: true, scope: 'object', read: 'facts', what: 'identities one agent access names' },
   'starter.offerings': { served: true, scope: 'view', read: 'facts', what: 'starter offerings of one group (catalog/starter)' },
   'registry.referrers': { served: true, scope: 'object', read: 'facts', what: 'referrers attached to one artifact (the Audit log)' },
+  'registry.held': { served: true, scope: 'object', read: 'facts', what: 'the published revision the registry index holds of one service (object: its name): declare, the builder\'s Add list and the route panel read it' },
   'settings.gated': { served: true, scope: 'fleet', read: 'facts', what: 'environments a Stage\'s vulnerability gate guards' },
 } as const;

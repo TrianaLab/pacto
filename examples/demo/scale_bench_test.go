@@ -5,6 +5,8 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"runtime"
+	"runtime/debug"
 	"testing"
 	"time"
 
@@ -86,4 +88,44 @@ func TestDemoFleetGolden(t *testing.T) {
 			t.Errorf("%s: the demo fleet is %s, the golden says %s", k, d, want[k])
 		}
 	}
+}
+
+// TestScaleBootMemory holds the scale fixture's boot (?state=large, scale
+// 1000) to a memory bound (R13-12: the tab's engine ran out of memory there):
+// under engineMemoryLimit, as the tab boots it, what the boot allocates, the
+// memory it takes from the system and the heap it keeps live stay bounded, so a
+// read that copies the whole fleet, or a snapshot built and thrown away, fails
+// here before it fails in a tab.
+func TestScaleBootMemory(t *testing.T) {
+	const (
+		allocBound = 6 << 30    // every byte the boot allocates, garbage included
+		sysBound   = 1536 << 20 // the memory it takes from the system past what the process held (about 1 GiB)
+		liveBound  = 640 << 20  // the heap the booted engine keeps (about 480 MiB)
+	)
+	was := debug.SetMemoryLimit(engineMemoryLimit)
+	t.Cleanup(func() { debug.SetMemoryLimit(was) })
+	var f demoFixture
+	for _, x := range demoFixtures() {
+		if x.name == "large" {
+			f = x
+		}
+	}
+	runtime.GC()
+	var before, after, live runtime.MemStats
+	runtime.ReadMemStats(&before)
+	b := bootFixture(t, f)
+	runtime.ReadMemStats(&after)
+	runtime.GC()
+	runtime.ReadMemStats(&live)
+	runtime.KeepAlive(b)
+	if n := after.TotalAlloc - before.TotalAlloc; n > allocBound {
+		t.Errorf("the scale boot allocated %d MiB, past %d MiB", n>>20, allocBound>>20)
+	}
+	if n := after.Sys - before.Sys; n > sysBound {
+		t.Errorf("the scale boot took %d MiB from the system, past %d MiB", n>>20, sysBound>>20)
+	}
+	if live.HeapAlloc > liveBound {
+		t.Errorf("the booted scale engine keeps %d MiB live, past %d MiB", live.HeapAlloc>>20, liveBound>>20)
+	}
+	t.Logf("scale boot: %d MiB allocated, %d MiB from the system, %d MiB live", (after.TotalAlloc-before.TotalAlloc)>>20, (after.Sys-before.Sys)>>20, live.HeapAlloc>>20)
 }

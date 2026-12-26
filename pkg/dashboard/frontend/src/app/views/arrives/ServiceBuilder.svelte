@@ -44,7 +44,7 @@
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../../data/errors.ts';
   import { live } from '../../data/live.svelte.ts';
-  import { listBlocks, readAttachments, readBackups, readConnection, readEntities, readPreviewState, type BlockChangeBody, type BlockPreview } from '../../data/builder/reads.ts';
+  import { readAttachments, readBackups, readConnection, readEntities, readPreviewState, type BlockChangeBody, type BlockPreview } from '../../data/builder/reads.ts';
   type PreviewState = Awaited<ReturnType<typeof readPreviewState>>;
   import { plural, withQ, q, andList, localStamp, offWhy, stepDownHref, ownerChoices, ownerLossWords } from '../../kit/kit.ts';
   import { readTeams } from '../../data/builder/reads.ts';
@@ -96,7 +96,7 @@
   // what it reads once: the platform map (its environments), the catalog, the kernel's attach pairs, each published
   // service's reference and owner
   let map = $state<PlatformMap | null>(null), cat = $state<Catalog | null>(null), pairs = $state<AttachPair[] | null>(null);
-  let refs = $state<Record<string, string>>({}), refsWhole = $state(false), owners = $state<Record<string, string>>({}), names = $state<string[]>([]), more = $state(false), read = $state(false);
+  let owners = $state<Record<string, string>>({}), names = $state<string[]>([]), more = $state(false), read = $state(false);
   // the drawing waits for the platform map alone (its environments): the catalog, the attach pairs and the fleet's names
   // fill the palette as they land, so a slow read of 500 names never leaves the page on "Reading the platform…" (the
   // crawl shard at 1440 that drew no builder)
@@ -104,9 +104,9 @@
   $effect(() => { untrack(() => void readMap().then((m) => { if (!mapRead) { map = m; mapRead = true; } })); });
   // the rest of the first read; a pick typed before the fleet's names landed waits for them (pickService)
   let namesRead: Promise<unknown> = Promise.resolve();
-  $effect(() => { untrack(() => void (namesRead = Promise.all([soft(readMap()), soft(catalogWithFacts()), soft(readAttachments()), soft(listBlocks({ kind: 'service', pageSize: 200 })), soft(serviceNames())]).then(([m, ct, at, svcs, sn]) => {
+  $effect(() => { untrack(() => void (namesRead = Promise.all([soft(readMap()), soft(catalogWithFacts()), soft(readAttachments()), soft(serviceNames())]).then(([m, ct, at, sn]) => {
     // a read that failed is unknown, never a page left reading forever
-    if (m) map = m; mapRead = true; cat = ct; pairs = at ? at.pairs ?? [] : null; refs = Object.fromEntries((svcs?.blocks ?? []).map((b) => [b.name, b.ref])); refsWhole = !!svcs && !svcs.nextCursor;
+    if (m) map = m; mapRead = true; cat = ct; pairs = at ? at.pairs ?? [] : null;
     owners = sn?.owners ?? {}; names = sn?.names ?? []; more = !!sn?.more; fleetNames = sn; read = true;
     // the fleet's shared gateways: the services that claim the gateway offering
     const gk = ct?.offerings.find((o) => o.n === 'gateway')?.key;
@@ -466,6 +466,12 @@
   // R4-03: a reload or a closed tab loses nothing once the draft is kept in this browser (its stored stamp is this tab's):
   // the browser's Leave site? asks only while an edit is not kept yet
   $effect(() => untrack(() => guardLeave((to) => (nChanges && !c.untouched && !stays(to) && !(to === '' && !!seq && seqOf(c.id) === seq && saved === JSON.stringify($state.snapshot(c))) ? `Your changes to ${scope || 'the service'} are not published. If you leave, they stay as a draft in this browser until you publish or undo them.` : ''))));
+  // R13-11: what the registry holds is one served answer per service (pkg/facts registry.held: the registry index's newest
+  // published revision), read by the declare check, this Add list and the route panel alike; refsWhole once every name
+  // drawn or offered here has its answer, so nothing is refused while it is read
+  const refNames = $derived.by(() => [...new Set([...c.nodes.filter((n) => n.kind === 'service' && !isNewN(n)).map((n) => n.name), ...gwCands.map((x) => x.n)])]);
+  const refs = $derived(Object.fromEntries(refNames.flatMap((n) => { const r = fact('registry.held', { object: n })?.rows?.[0]; return r ? [[n, r]] : []; })) as Record<string, string>);
+  const refsWhole = $derived(refNames.every((n) => fact('registry.held', { object: n })?.known));
   const blocked = $derived(blockedOf(c, offs, pairs ?? undefined, reading, refsWhole ? refs : undefined));
   // cold test 13 C4: an attachable that goes on nothing yet asks for its target first; its host and issuer follow from it
   const looseBy = $derived(new Map((pairs ? looseOf(c, pairs, offs) : []).map((l) => [l.node.id, l])));
@@ -1092,7 +1098,7 @@
   // R12-07 (RC86): a shared gateway is offered only when the registry holds it and its certificate covers the service's
   // addresses (data/builder/catalog.ts sharedOffered); a candidate that does not fit is neither a route nor a call here
   const gwCands = $derived(svcs.filter((x) => x.gw)), plainSvcs = $derived(svcs.filter((x) => !x.gw));
-  const gwAll = $derived(sharedOffered(gwCands, refs, gwFacts, { name: scope, envs: runsIn }));
+  const gwAll = $derived(sharedOffered(gwCands, refs, gwFacts, { name: scope, envs: runsIn }).map((x) => (fact('registry.held', { object: x.n })?.known ? x : { ...x, why: 'not offered yet: Pacto is reading what the registry holds' })));
   // one not offered stays out of reach, listed muted with its reason under Show not offered here, as every muted entry is
   const gwSvcs = $derived(gwAll.filter((x) => !x.why || showMuted));
   const mutedN = $derived(palette.some((p) => p.muted) || gwAll.some((x) => !!x.why));

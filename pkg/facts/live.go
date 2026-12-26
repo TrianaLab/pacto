@@ -49,6 +49,9 @@ type Live struct {
 	Registries func() (map[string]string, error)
 	// Blocks is the published blocks of one kind, with their values.
 	Blocks func(kind string) ([]Block, error)
+	// BlocksNamed is the published blocks of one kind whose name holds a text (GET /api/block/list kind, q): a
+	// question about one block reads its own rows, never the whole index.
+	BlocksNamed func(kind, q string) ([]Block, error)
 	// Touched is every object Pacto touches, with its relation and cluster (GET /api/block/list?touched=true).
 	Touched func() ([]Touched, error)
 	// Backups is the backup runs of the named services' data boxes (only box
@@ -136,6 +139,7 @@ type Touched struct {
 // Block is one published block and its values.
 type Block struct {
 	Name   string
+	Ref    string
 	Values map[string]any
 }
 
@@ -178,6 +182,9 @@ func init() {
 		"audit.registries":     {Unit: "registry", Many: "registries", Scopes: nil, rows: live(registries(false))},
 		"audit.registriesRead": {Unit: "registry", Many: "registries", Scopes: nil, rows: live(registries(true))},
 		"agent.identities":     {Unit: "identity", Many: "identities", Scopes: obj, rows: live(agentIdentities)},
+		// R13-11: the published revision the registry index holds of one service (object: its name), the one answer
+		// declare, the builder's Add list and the route panel read: one row, its reference, or none
+		"registry.held": {Unit: "revision", Scopes: obj, rows: live(registryHeld)},
 		// what Pacto touches, by relation (object: managed, adopted, wrapped, observed, or written, every relation but
 		// observed; <relation>@<cluster id> on one cluster): the touched lens's tiles and Data sources' cluster cards
 		"touched.byRelation": {Unit: "object", Scopes: obj, AnyObject: true, rows: live(touched)},
@@ -186,7 +193,7 @@ func init() {
 	}
 	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "step.gates", "environment.offerings", "service.environments", "delivery.stages", "delivery.moving", "owner.stages", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
 		"person.actions", "person.refused", "drafts.pending", "drafts.review", "todo.decide", "todo.review", "todo.view",
-		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "agent.identities", "audit.registries", "audit.registriesRead", "touched.byRelation",
+		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "registry.held", "agent.identities", "audit.registries", "audit.registriesRead", "touched.byRelation",
 		"metric.backups"} { // metric.backups joins the data boxes' backup runs (Live.Backups)
 		liveKeys[k] = true
 	}
@@ -585,6 +592,25 @@ func referrers(in Input, s Scope) ([]string, bool, error) {
 	}
 	r, err := in.Live.Referrers(s.Object)
 	return r, err == nil, err
+}
+
+// registryHeld is the reference of the newest published revision of the
+// service named s.Object the registry index lists (GET /api/block/list
+// kind service, every page), none when it lists none.
+func registryHeld(in Input, s Scope) ([]string, bool, error) {
+	if in.Live == nil || in.Live.BlocksNamed == nil {
+		return nil, false, nil
+	}
+	bs, err := in.Live.BlocksNamed("service", s.Object)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, b := range bs {
+		if b.Name == s.Object {
+			return []string{b.Ref}, true, nil
+		}
+	}
+	return nil, true, nil
 }
 
 // agentIdentities is the identities one agent-access block names.

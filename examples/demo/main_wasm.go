@@ -109,10 +109,13 @@ func main() {
 // restores it. The story's boot allocates about 280 MB for a 9 MB live heap,
 // and wasm collects on the one thread the boot runs on: the collector waits
 // until the build is done (or the heap reaches 128 MiB). A grown fleet
-// (story false) keeps the collector: its live heap outgrows the limit.
+// (story false) keeps the collector, under engineMemoryLimit: its live heap
+// outgrows the story's limit, and its garbage, collected late, outgrew the
+// tab's memory (R13-12).
 func holdGC(story bool) (restore func()) {
 	if !story {
-		return func() {}
+		was := debug.SetMemoryLimit(engineMemoryLimit)
+		return func() { debug.SetMemoryLimit(was) }
 	}
 	gcPercent, memLimit := debug.SetGCPercent(-1), debug.SetMemoryLimit(128<<20)
 	return func() {

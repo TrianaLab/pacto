@@ -659,11 +659,13 @@ func completePercent(m *fleet.FleetMap) *int {
 
 // sourcesWhere is the id of every source the snapshot's sourceCounts tally
 // (available only, when available): an advisory source that is not
-// available counts in no tally.
+// available counts in no tally. It reads every source the snapshot holds,
+// never ProductMeta.Sources, which keeps the least healthy up to
+// MaxMetaSources: counted, a fleet of 94 sources read 47 (R13-02).
 func sourcesWhere(available bool) func(*fleet.Query, Scope) ([]string, error) {
 	return func(q *fleet.Query, _ Scope) ([]string, error) {
 		var out []string
-		for _, src := range q.ProductMeta().Sources {
+		for _, src := range q.SnapshotForSerialization().Sources {
 			ok := src.Status == fleet.SourceAvailable
 			if (!src.Advisory || ok) && (!available || ok) {
 				out = append(out, src.ID)

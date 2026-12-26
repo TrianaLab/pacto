@@ -114,22 +114,37 @@ func (q *Query) Memberships(p Person, groups []string) []Membership {
 			why[key] = append(why[key], w)
 		}
 	}
-	for _, s := range q.snap.Services {
-		revs, t := currentOwnerRevisions(q.snap, s)
-		for _, r := range revs {
-			o, _ := claimOwner(r, t)
-			if w := p.names(o); w != "" {
-				add(o.KeyString(), w)
-			}
-			if o.Team != "" && slices.Contains(groups, o.Team) {
-				add(o.KeyString(), WhySessionGroup)
-			}
+	owners := q.buildCurrentOwners
+	if q.currentOwners != nil {
+		owners = q.currentOwners
+	}
+	for _, o := range owners() {
+		if w := p.names(o); w != "" {
+			add(o.KeyString(), w)
+		}
+		if o.Team != "" && slices.Contains(groups, o.Team) {
+			add(o.KeyString(), WhySessionGroup)
 		}
 	}
 	out := make([]Membership, 0, len(why))
 	for _, k := range slices.Sorted(maps.Keys(why)) {
 		slices.Sort(why[k])
 		out = append(out, Membership{OwnerKey: k, Why: why[k]})
+	}
+	return out
+}
+
+// buildCurrentOwners is the owner of every current claim of every service,
+// read once per query: a request's Memberships walks these, never every
+// revision again.
+func (q *Query) buildCurrentOwners() []contract.Owner {
+	var out []contract.Owner
+	for _, s := range q.snap.Services {
+		revs, t := currentOwnerRevisions(q.snap, s)
+		for _, r := range revs {
+			o, _ := claimOwner(r, t)
+			out = append(out, o)
+		}
 	}
 	return out
 }

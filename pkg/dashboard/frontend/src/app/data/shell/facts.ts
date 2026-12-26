@@ -10,6 +10,7 @@ export const SHELL_FACTS = {
   'service.environments': { served: true, scope: 'object', read: 'facts', what: 'environments a service is delivered to, in promotion order: its Stages\', else where its targets run' },
   'service.uses': { served: true, scope: 'object', read: 'facts', what: 'what a service depends on, each once' },
   'service.callers': { served: true, scope: 'object', read: 'facts', what: 'services that call a service (its dependents, then those routed through it as a gateway)' },
+  'external.callers': { served: true, scope: 'object', read: 'facts', what: 'who calls one outside system (object: its identity): the declared dependents of every contract that stands for it with its observed and inferred callers, one list its page, its aliases\' contract pages and the facts read' },
   'sbom.licences': { served: true, scope: 'object', read: 'facts', what: 'licences the SBOM of a service\'s current revision names' },
   // ── an owner page ──
   'owner.stages': { served: true, scope: 'object', read: 'facts', what: 'Stages delivering a team\'s services' },

@@ -89,7 +89,8 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		l.Clusters = sync.OnceValues(func() ([]facts.Cluster, error) { return s.factClusters(ctx) })
 	}
 	if s.opts.Blocks != nil {
-		l.Blocks = memoBy(func(kind string) ([]facts.Block, error) { return s.factBlocks(ctx, kind) })
+		l.Blocks = memoBy(func(kind string) ([]facts.Block, error) { return s.factBlocks(ctx, kind, "") })
+		l.BlocksNamed = func(kind, q string) ([]facts.Block, error) { return s.factBlocks(ctx, kind, q) }
 		l.Touched = sync.OnceValues(func() ([]facts.Touched, error) { return s.factTouched(ctx) })
 	}
 	return l
@@ -413,18 +414,18 @@ func (s *Server) factReferrers(ctx context.Context, digest string) ([]string, er
 	}
 }
 
-// factBlocks is the published blocks of kind the caller may see, as GET
-// /api/block/list pages them.
-func (s *Server) factBlocks(ctx context.Context, kind string) ([]facts.Block, error) {
+// factBlocks is the published blocks of kind (whose name holds q, when not
+// empty) the caller may see, as GET /api/block/list pages them.
+func (s *Server) factBlocks(ctx context.Context, kind, q string) ([]facts.Block, error) {
 	var out []facts.Block
-	in := &blockListInput{Kind: kind, PageSize: min(50, factsPage)}
+	in := &blockListInput{Kind: kind, Q: q, PageSize: min(50, factsPage)}
 	for {
 		page, err := s.blockList(ctx, s.opts.Blocks, in)
 		if err != nil {
 			return nil, err
 		}
 		for _, b := range page.Body.Blocks {
-			out = append(out, facts.Block{Name: b.Name, Values: b.Values})
+			out = append(out, facts.Block{Name: b.Name, Ref: b.Ref, Values: b.Values})
 		}
 		if page.Body.NextCursor == "" {
 			return out, nil
