@@ -145,14 +145,14 @@ export function attachTargets(c: Canvas, nid: string, pairs: readonly AttachPair
 export const dependsOnly = (n: CNode) => !!n.pub && n.id.startsWith('use:');
 export function targetsOf(c: Canvas, offering: string, pairs: readonly AttachPair[], except = ''): string[] {
   const mine = pairs.filter((p) => p.attachable === offering);
-  const out = c.nodes.filter((t) => t.id !== except && !dependsOnly(t) && mine.some((p) => (t.kind === 'service' ? p.target === 'service' : p.target === t.offering))).map((t) => t.id);
+  const out = c.nodes.filter((t) => t.id !== except && !dependsOnly(t) && !gwCovered(t)?.attach.includes(offering) && mine.some((p) => (t.kind === 'service' ? p.target === 'service' : p.target === t.offering))).map((t) => t.id);
   return mine.some((p) => p.target === 'environment') ? [...out, 'env'] : out;
 }
 // cold test 11 C4 (moldable attachments): each attachable the kernel's attach pairs let go on block n (a service takes
 // the service target) that offered keeps and that is not on n yet, for the block's own actions
 export const attachablesOn = (c: Canvas, n: CNode, pairs: readonly AttachPair[], offered: (a: string) => boolean) => dependsOnly(n) ? [] :
   [...new Set(pairs.filter((p) => p.target === (n.kind === 'service' ? 'service' : n.offering)).map((p) => p.attachable))]
-    .filter((a) => offered(a) && !c.edges.some((e) => e.kind === 'attach' && e.to === n.id && node(c, e.from)?.offering === a));
+    .filter((a) => offered(a) && !gwCovered(n)?.attach.includes(a) && !c.edges.some((e) => e.kind === 'attach' && e.to === n.id && node(c, e.from)?.offering === a));
 // the kernel's hint for an attachable: the target a starter catalog recommends, if any
 export const hintOf = (offering: string, pairs: readonly AttachPair[]) => pairs.find((p) => p.attachable === offering && p.hint)?.target ?? '';
 // cold test 12 C1, the one attach rule (moldable attachments): the blocks on the drawing an attachable may go on, the most
@@ -1431,3 +1431,31 @@ export function expandDeclare(c: Canvas, s: { name: string; workload: string; ow
   }
   return me;
 }
+
+// ── R14-17 (RC67): the one editor rule for a route that goes through a shared gateway ──
+// The shared gateway serves the route's certificate, DNS name and login, so the route's form never asks for them and
+// nothing offers to attach them to it; its host is set per environment under Public address. GW_COVERS names each covered
+// field with the attachable that would fill it; gwCovered is read by the form (coveredSchema), the panel's sentence, the
+// block's Add actions and the Add list's attach targets alike, so no surface offers what another says is covered.
+export const GW_COVERS = [
+  { field: 'tls', attach: 'certificate', said: 'certificate' },
+  { field: 'dns', attach: 'dns-record', said: 'DNS name' },
+  { field: 'auth', attach: 'oidc-auth', said: 'login' },
+] as const;
+export type GwCovered = { gw: string; fields: string[]; attach: string[]; host: boolean; why: string };
+// (only a route's form has a gateway field: withGateways adds it to the route family alone)
+export function gwCovered(n: Pick<CNode, 'kind' | 'values'> | undefined): GwCovered | null {
+  const gw = n?.kind === 'offering' ? String(n.values?.gateway ?? '') : '';
+  if (!gw) return null;
+  return { gw, fields: GW_COVERS.map((x) => x.field), attach: GW_COVERS.map((x) => x.attach), host: true,
+    why: `${gw} is a shared gateway: it serves this route's ${andList(GW_COVERS.map((x) => x.said))}, so they are not asked here and nothing attaches them to this route. Its host is set for each environment under Public address below.` };
+}
+// coveredSchema: a route's form without what its shared gateway covers (and its host, set under Public address)
+export function coveredSchema<S extends { properties?: Record<string, unknown>; required?: string[] }>(sc: S, cov: GwCovered | null): S {
+  if (!cov || !sc.properties) return sc;
+  const drop = new Set([...cov.fields, ...(cov.host ? ['host'] : [])]);
+  return { ...sc, properties: Object.fromEntries(Object.entries(sc.properties).filter(([k]) => !drop.has(k))), required: (sc.required ?? []).filter((k) => !drop.has(k)) };
+}
+// R14-17 (RC67): the variables a certificate on a block gives the app, one source for the connection panel (ConnectionEnv)
+// and the temporary environment's line, so one never says the app receives nothing while the other names POSTGRESQL_SSLROOTCERT
+export const tlsVarsOn = (c: Canvas, target: string, offering: string, fam = '') => tlsOf(c, target).flatMap((t) => tlsVars(t, { offering, fam }));

@@ -7,7 +7,7 @@
   import { untrack } from 'svelte';
   import { readConnection } from '../../data/builder/reads.ts';
   import { refusalOf } from '../../data/errors.ts';
-  import { node, secretName, envSuggest, tlsOf, tlsVars, tlsSnippets, tlsSecret, dnsWords, replacedBy, type Canvas, type CEdge } from './canvas.ts';
+  import { node, tlsVarsOn, secretName, envSuggest, tlsOf, tlsVars, tlsSnippets, tlsSecret, dnsWords, replacedBy, type Canvas, type CEdge } from './canvas.ts';
   import { copyText } from '../../ui.svelte.ts';
   import { inCluster, portOf } from '../../data/prereq.ts';
   import { tokensOf } from '../../iso/geo.ts';
@@ -71,7 +71,8 @@
   const varsOf = (t: (typeof tls)[number]) => tlsVars(t, { offering, fam, port, db });
   // cold test 14 C1: with a certificate on the block, the plain address variables are replaced by the TLS ones; one rule
   // (replacedBy) names which variable replaces each, read by the list and by the sentence that says to switch
-  const tlsVarsAll = $derived(tls.flatMap((t) => varsOf(t)));
+  // R14-17 (RC67): the same variables the temporary environment's line reads (canvas tlsVarsOn), so the two never disagree
+  const tlsVarsAll = $derived(tlsVarsOn(c, edge.to, offering, fam));
   const repl = $derived((key: string) => replacedBy(key, tlsVarsAll.map((v) => v.name)));
   const switches = $derived((conn?.keys ?? []).map((k, i) => ({ from: gets[i], to: repl(k.key) })).filter((x) => x.to));
   // the plan judges each name (the kernel refuses one that is no environment variable name)
