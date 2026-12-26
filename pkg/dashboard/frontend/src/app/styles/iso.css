@@ -103,7 +103,9 @@
 .iso-e { --ec: var(--c-edge); }
 .iso-e.calls { --ec: var(--c-accent); } .iso-e.called { --ec: var(--c-warn); } .iso-e.consumes { --ec: var(--c-info); }
 .iso-e.provisions { --ec: var(--c-text-3); } .iso-e.delivers { --ec: var(--c-ok); } .iso-e.breaking { --ec: var(--c-err); }
-.iso-e.provisions .flw { stroke-dasharray: 2 4; } .iso-e.consumes .flw { stroke-dasharray: 9 3 2 3; } .iso-e.other .flw { stroke-dasharray: 3 3; } /* each relation its own line, not only its colour (cold test 3 M19) */ .iso-e.inferred .flw { stroke-dasharray: 1 4; }
+.iso-e.provisions .flw { stroke-dasharray: 2 4; } .iso-e.consumes .flw { stroke-dasharray: 9 3 2 3; } .iso-e.other .flw { stroke-dasharray: 3 3; } /* each relation its own line, not only its colour (cold test 3 M19) */ .iso-e.inferred .flw { stroke-dasharray: 4 2 1 2 1 2; }
+/* R14-23 (RC40): every relation the legend lists has a line of its own, never a colour alone (iso/patterns.property.test.ts) */
+.iso-e.called .flw { stroke-dasharray: 7 2; } .iso-e.delivers .flw { stroke-dasharray: 12 3; } .iso-e.breaking .flw { stroke-dasharray: 5 2 1 2; }
 @keyframes iso-flow { to { stroke-dashoffset: -24; } }
 .iso-mk path { stroke: none; fill: var(--ec); }
 .iso-vp { display: contents; } /* the stage's drawing, inert under the open Models list */

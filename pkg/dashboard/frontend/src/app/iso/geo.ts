@@ -172,6 +172,8 @@ export const MARKS: readonly Mark[] = [
   { k: 'wait', g: '⧗', text: 'Published, not running here yet' },
   { k: 'backup-ok', g: '✓', text: 'Its newest backup succeeded' },
   { k: 'sel', g: '◇', text: 'Outline on the ground: the block you selected' },
+  // R14-05 (RC10): the one proposed pattern, listed whenever a drawing draws something a draft proposes
+  { k: 'proposed', g: '┈', text: 'Dotted outline: proposed in a draft, not published yet' },
 ];
 export const markOf = (g: string) => MARKS.find((m) => m.g === g);
 // R5-23 (RC40), the legend of a drawing read from the list it draws: the states, relations, marks and kinds of its own
@@ -181,7 +183,7 @@ export function legendOf(sc: Pick<Scene, 'nodes' | 'edges'>, edit = false, edges
   const states = (['ok', 'attention', 'unknown', 'breaking'] as const).filter((st) => sc.nodes.some((n) => n.state === st));
   const drawn = sc.edges.map((e) => new Set(e.cls.split(' ')));
   const glyphs = new Set(sc.nodes.map((n) => n.glyph ?? ST_G[n.state]).filter(Boolean));
-  const marks = MARKS.filter((m) => (m.edit ? edit : m.k === 'sel' ? sc.nodes.some((n) => (n as { sel?: boolean }).sel) : glyphs.has(m.g)));
+  const marks = MARKS.filter((m) => (m.edit ? edit : m.k === 'sel' ? sc.nodes.some((n) => (n as { sel?: boolean }).sel) : m.k === 'proposed' ? sc.nodes.some((n) => n.proposed) : glyphs.has(m.g)));
   return { states, edges: edges.filter(([c]) => drawn.some((d) => c.split(' ').every((w) => d.has(w)))), marks, kinds: new Set(sc.nodes.map((n) => n.kind)) };
 }
 // R7-31 (RC40): the marks a drawing draws, said in its caption from the same list (legendOf), so a ✕, ▲ or ? on a model

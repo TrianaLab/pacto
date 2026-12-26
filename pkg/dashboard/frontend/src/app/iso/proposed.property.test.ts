@@ -3,7 +3,7 @@
 // live; what is published is drawn live. Seeded cases cover added, removed and reordered steps and changed gates.
 import { it, expect } from 'vitest';
 import { ladderScene, proposedOf, type LadIn } from './scenes.ts';
-import { scene as layout } from './geo.ts';
+import { scene as layout, legendOf } from './geo.ts';
 
 const ENVS = ['dev', 'test', 'staging', 'prod', 'prod-eu', 'prod-us'];
 function rng(seed: number) { let s = seed; return () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648); }
@@ -32,6 +32,8 @@ it.each(Array.from({ length: 40 }, (_, i) => i + 1))('ladder case %i draws the d
   const changed = pr.order || pr.steps.size > 0 || pr.gates.size > 0;
   expect(!!head.proposed).toBe(changed);
   if (changed) expect(sc.note).toMatch(/proposed and not published yet/);
+  // the legend lists the proposed pattern exactly when the drawing draws it
+  expect(legendOf(sc).marks.some((m) => m.k === 'proposed')).toBe(sc.nodes.some((n) => n.proposed));
   // the proposed flag reaches the drawn class, the one pattern the stylesheet dots
   const L = layout(sc);
   for (const o of L.nodes) expect(/\bproposed\b/.test(o.cls), o.n.name).toBe(!!o.n.proposed);
