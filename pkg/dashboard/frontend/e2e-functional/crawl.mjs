@@ -275,7 +275,9 @@ async function crawlRoute(ctx, r, vp) {
       if (c.kind === 'text') {
         const before = await el.evaluate((x) => x.value ?? x.textContent);
         rec.editable = false;
-        if (!c.ro) { const sample = c.ty === 'number' ? '7' : c.ty === 'email' ? 'qa@example.com' : c.ty === 'url' ? 'https://example.com' : 'qa1'; try { await el.fill(sample, { timeout: 1500 }); const now = await el.evaluate((x) => x.value ?? x.textContent); rec.editable = now === sample || (now !== before && now.replace(sample, '') !== now); } catch { rec.editable = false; } }
+        // a native date field takes only a date inside its own bounds (its min, or its max where the field already holds the min)
+        const dateIn = c.ty === 'date' ? await el.evaluate((x) => (x.min && x.min !== x.value ? x.min : x.max && x.max !== x.value ? x.max : '2026-01-02')) : '';
+        if (!c.ro) { const sample = c.ty === 'date' ? dateIn : c.ty === 'number' ? '7' : c.ty === 'email' ? 'qa@example.com' : c.ty === 'url' ? 'https://example.com' : 'qa1'; try { await el.fill(sample, { timeout: 1500 }); const now = await el.evaluate((x) => x.value ?? x.textContent); rec.editable = now === sample || (now !== before && now.replace(sample, '') !== now); } catch { rec.editable = false; } }
         if (rec.editable && !/^(number|email|url|date|time|datetime-local|month|week|password)$/.test(c.ty)) { const seed = (before && /^[a-z]/i.test(before) ? before : 'pa').slice(0, 2); await el.fill(''); await el.type(seed, { delay: 40 }); await p.waitForTimeout(350); rec.suggest = await el.evaluate((x) => window.__ctl.suggestions(x)); /* a field the baseline suggests on that asks the engine answers late on a busy runner: waited for, a little */ for (let i = 0; i < 8 && !rec.suggest && OPENS[`${r.id}@${vp.w}`]?.[rec.key]?.suggest; i++) { await p.waitForTimeout(250); rec.suggest = await el.evaluate((x) => window.__ctl.suggestions(x)); } }
         dirty = true; rec.eff = rec.editable ? 'value' : 'none';
       } else if (c.kind === 'select') {

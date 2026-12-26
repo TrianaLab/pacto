@@ -18,4 +18,5 @@
   export const isCut = (shown: string, full: string): boolean => { const s = shown.replace(/[….]+/g, '\u0000'); return s.split('\u0000').filter(Boolean).every((p) => full.includes(p)); };
 </script>
 
-<span class="cp"><span class="mono" title={full}>{label || full}</span><button type="button" class="cpb" data-copy={full} aria-label="Copy {label ? `${label}: ` : ''}{full}" disabled={!!why} aria-describedby={why ? id : undefined} onclick={copy}>⧉</button>{#if why}<span class="more" {id} data-act-why>{why}</span>{/if}</span>
+<!-- the value itself is code (a command, a digest, a reference): the copy lints read it as code, never as prose -->
+<span class="cp">{#if label}<span class="mono" title={full}>{label}</span>{:else}<code class="mono" title={full}>{full}</code>{/if}<button type="button" class="cpb" data-copy={full} aria-label="Copy {label ? `${label}: ` : ''}{full}" disabled={!!why} aria-describedby={why ? id : undefined} onclick={copy}>⧉</button>{#if why}<span class="more" {id} data-act-why>{why}</span>{/if}</span>
