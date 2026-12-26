@@ -259,14 +259,30 @@ func Page(f Fact, n int) Fact {
 	return f
 }
 
-// Many computes each key in s. A key's error stops the answer.
+// MaxKeys bounds the keys one Many is asked for. A live key reads the
+// caller's delivery lists, so Many computes a repeated key once, and an
+// unknown key stops the answer, which bounds the distinct keys by the
+// registered ones.
+const MaxKeys = 256
+
+// Many computes each key in s, a repeated key once. A key's error stops
+// the answer; more than MaxKeys keys is an Error.
 func Many(in Input, keys []string, s Scope, rows int) ([]Fact, error) {
+	if len(keys) > MaxKeys {
+		return nil, &Error{fmt.Sprintf("at most %d keys are answered at once, not %d", MaxKeys, len(keys))}
+	}
+	seen := map[string]Fact{}
 	out := make([]Fact, 0, len(keys))
 	for _, k := range keys {
-		f, err := Compute(in, k, s)
-		if err != nil {
-			return nil, err
+		f, ok := seen[k]
+		if !ok {
+			var err error
+			if f, err = Compute(in, k, s); err != nil {
+				return nil, err
+			}
+			seen[k] = f
 		}
+		f.Rows = slices.Clone(f.Rows)
 		out = append(out, Page(f, rows))
 	}
 	return out, nil

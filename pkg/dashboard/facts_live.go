@@ -69,7 +69,7 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		l.Drafts = func() ([]facts.Draft, error) { return nil, nil }
 	}
 	if s.opts.Audit != nil {
-		l.Referrers = func(digest string) ([]string, error) { return s.factReferrers(ctx, digest) }
+		l.Referrers = memoBy(func(digest string) ([]string, error) { return s.factReferrers(ctx, digest) })
 		l.Registries = func() (map[string]string, error) {
 			page, err := factAudit(s, ctx, &auditInput{Limit: 1})
 			if err != nil {
@@ -83,16 +83,33 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		}
 	}
 	if s.opts.Fleet != nil {
-		l.Members = func(owner string) ([]string, error) { return s.factMembers(ctx, owner) }
+		l.Members = memoBy(func(owner string) ([]string, error) { return s.factMembers(ctx, owner) })
 	}
 	if s.opts.ClusterJoins != nil {
 		l.Clusters = sync.OnceValues(func() ([]facts.Cluster, error) { return s.factClusters(ctx) })
 	}
 	if s.opts.Blocks != nil {
-		l.Blocks = func(kind string) ([]facts.Block, error) { return s.factBlocks(ctx, kind) }
+		l.Blocks = memoBy(func(kind string) ([]facts.Block, error) { return s.factBlocks(ctx, kind) })
 		l.Touched = sync.OnceValues(func() ([]facts.Touched, error) { return s.factTouched(ctx) })
 	}
 	return l
+}
+
+// memoBy is f answered once per argument: one request's facts read each
+// live source once, however many keys ask it.
+func memoBy[K comparable, V any](f func(K) (V, error)) func(K) (V, error) {
+	var mu sync.Mutex
+	m := map[K]func() (V, error){}
+	return func(k K) (V, error) {
+		mu.Lock()
+		once, ok := m[k]
+		if !ok {
+			once = sync.OnceValues(func() (V, error) { return f(k) })
+			m[k] = once
+		}
+		mu.Unlock()
+		return once()
+	}
 }
 
 // liveDelivery fills the delivery readers of l, for a dashboard that serves delivery (factsLive).
@@ -108,14 +125,15 @@ func (s *Server) liveDelivery(ctx context.Context, q *fleet.Query, l *facts.Live
 		}
 		return s.factWaiting(ctx, d.stages)
 	})
-	l.VerifiedToday = func(env string) ([]string, error) { return s.factVerifiedToday(ctx, env) }
+	l.VerifiedToday = memoBy(func(env string) ([]string, error) { return s.factVerifiedToday(ctx, env) })
 	l.Approvals = func() ([]facts.Approval, error) { d, err := read(); return d.approvals, err }
-	l.Offers = func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) }
+	l.Offers = memoBy(func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) })
 	l.Steps = s.factSteps(ctx)
 	l.Ladders = sync.OnceValues(func() ([]facts.Ladder, error) { return s.factLadders(ctx) })
 	// one Stage's changes, read by the route the Stage page reads (GET /api/delivery/history)
+	history := memoBy(func(k [3]string) ([]facts.Change, error) { return s.factStageChanges(ctx, k[0], k[1], k[2]) })
 	l.History = func(namespace, stage, cluster string) ([]facts.Change, error) {
-		return s.factStageChanges(ctx, namespace, stage, cluster)
+		return history([3]string{namespace, stage, cluster})
 	}
 	// the backup runs each data page's Backups section lists, read as the caller (backupsFor): metric.backups
 	// counts them as GET /api/stats does
