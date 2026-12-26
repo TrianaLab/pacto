@@ -30,7 +30,7 @@ describe('LoadError', () => {
   });
   // the class check: no part draws a retry of its own beside a failure; it draws LoadError (or Waiting while it waits)
   it('is the one retry of a failed load', () => {
-    const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : f.endsWith('.svelte') && !['LoadError.svelte', 'Waiting.svelte'].includes(f) ? [p] : []; });
+    const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : f.endsWith('.svelte') && !['State.svelte', 'Waiting.svelte'].includes(f) ? [p] : []; });
     expect(walk(join(__dirname, '..')).filter((p) => /(Try again|>Reload)<\/button>/.test(readFileSync(p, 'utf8')))).toEqual([]);
   }, 30_000);
 });

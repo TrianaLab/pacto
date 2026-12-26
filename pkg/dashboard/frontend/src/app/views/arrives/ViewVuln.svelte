@@ -1,4 +1,6 @@
 <script lang="ts">
+  import LoadError from '../../kit/LoadError.svelte';
+  import Empty from '../../kit/Empty.svelte';
   import { keyName } from '../../data/shell/home.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import FactFig from '../../kit/FactFig.svelte';
@@ -117,9 +119,10 @@
 {#snippet planFoot()}<AgentPrompt spec={planSpec()} /><a class="btn" href={vHref()}>Close</a>{/snippet}
 <Crumb parts={[['Security', VLENS], [id]]} />
 {#if !adv}
-  <PageHeader title={id} /><div class="empty"><b>Pacto could not read who {id} affects</b>The vulnerability read did not answer, so every revision is unknown, never safe. <a href={VLENS}>Show the Security lens</a></div>
+  <PageHeader title={id} /><LoadError f={{ kind: 'failed', text: `Pacto could not read who ${id} affects: the vulnerability read did not answer, so every revision is unknown, never safe.`, act: 'Try again' }} retry={() => location.reload()} /><p class="more"><a href={VLENS}>Show the Security lens</a></p>
 {:else if !found(adv)}
-  <PageHeader title={id} asOf={adv.asOf} /><div class="empty"><b>No signed SBOM carries {id}</b>Either no image carries it, or the images that might are Unknown ({plural(adv.summary.unknown, 'revision')} with no SBOM or no fresh scan). <span class="mono">notFound</span> <a href={VLENS}>Show the Security lens</a></div>
+  <!-- R12-12 (RC60): an advisory no signed SBOM carries is the one not-found state, never the raw word notFound -->
+  <PageHeader title={id} asOf={adv.asOf} /><Empty title="No signed SBOM carries" name={id} why="Either no image carries it, or the images that might are Unknown ({plural(adv.summary.unknown, 'revision')} with no SBOM or no fresh scan)." act={{ label: 'Show the Security lens', href: VLENS }} data-notfound="vulnerability"><a href="#/sources">Check the data sources</a></Empty>
 {:else}
   <PageHeader title={id} asOf={adv.asOf} code={code || null} ask={readSpec}>{#snippet status()}<span class="sev-b sev-{sev}">{sev}</span>{/snippet}{#snippet sub()}{pkg}{fix ? ` · fixed in ${fix}` : ''} · {adv.completeness === 'complete' ? 'complete' : 'partial: a revision Pacto could not read may be affected'}{/snippet}</PageHeader>
   <!-- the model and its actions: What to do stands in the rail beside the model (TodoRail), with the to-dos this advisory

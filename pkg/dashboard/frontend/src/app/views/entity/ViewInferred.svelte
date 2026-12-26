@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LoadError from '../../kit/LoadError.svelte';
 import { seenTone } from '../../data/facts.ts';
   import Calm from '../../kit/Calm.svelte';
   import Cli from '../../kit/Cli.svelte';
@@ -74,7 +75,7 @@ import { seenTone } from '../../data/facts.ts';
     {#if loaded}<p class="more">Declare accepts {loaded.tag}.</p>{:else if editing}<p class="more">Declare saves a new draft that supersedes {editing.tag}.</p>{/if}
     {#if cannotSignWhy(m.declare?.signing)}<p class="more">You cannot sign here: {cannotSignWhy(m.declare?.signing)}. Save a draft for its owner, or run the command.</p>{/if}
     {#if m.declare?.prCli}<p class="more" style="margin:0">Open a pull request with your own Git token from your machine:</p><Cli s={m.declare.prCli} />{/if}
-  {:else}<div class="empty"><b>Pacto has no declaration plan for {m.name}</b>The plan reads the running workload; try again when its source answers.</div>{/if}
+  {:else}<LoadError f={{ kind: 'failed', text: `Pacto has no declaration plan for ${m.name}: the plan reads the running workload, which did not answer.`, act: 'Try again' }} retry={() => location.reload()} />{/if}
 </Fold>{/if}
 <Fold title="Drafts" summary={draftsSum} open={!!q().get('drafts')}>
   {#if m.declare?.drafts?.length}<div class="cards">{#each m.declare.drafts as d (d.tag)}<div class="dcard {d.signed ? '' : 'muted'}"><h3>{d.tag}</h3><p>{[d.asker.subject || d.onBehalfOf || 'an unnamed proposer', d.requested?.length ? d.requested.join(', ') : 'no range requested', ...(d.signed ? [] : ['asserted by the proposer, unsigned'])].join(' · ')}</p><div class="actions"><button class="btn" type="button" aria-pressed={loaded?.tag === d.tag} onclick={() => acceptDraft({ tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Accept</button><button class="btn" type="button" data-draftedit={d.tag} aria-pressed={editing?.tag === d.tag} onclick={() => editDraft({ tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Edit</button></div></div>{/each}</div>

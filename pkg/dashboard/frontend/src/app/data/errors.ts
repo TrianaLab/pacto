@@ -51,13 +51,21 @@ export const personLine = (p?: { needsPerson?: string[] | null; needsPersonWhy?:
 //   updated  Pacto was updated: Reload gets the new version
 //   dropped  the connection dropped: Try again
 //   failed   anything else, in plain words: Try again
-export type Failure = { kind: 'updated' | 'dropped' | 'failed'; text: string; act: 'Reload' | 'Try again' };
+//   slow     Pacto is still starting or building (the browser demo's engine, a large fleet): Try again, never "dropped"
+export type Failure = { kind: 'updated' | 'dropped' | 'failed' | 'slow'; text: string; act: 'Reload' | 'Try again' };
+export const SLOW_TEXT = 'Pacto is taking longer than usual to answer: it is still starting or building what you asked for.';
+// starting: the browser demo still starts its engine (boot.js __pactoReady before __pactoServe), when a failed request is
+// the engine not answering yet, never a dropped connection (R12-12: a slow scale load read "the connection dropped")
+const starting = () => { const w = globalThis as { __pactoReady?: unknown; __pactoServe?: unknown }; return !!w.__pactoReady && typeof w.__pactoServe !== 'function'; };
+const TIMEOUT = /TimeoutError|AbortError|timed out|signal is aborted/i;
 export const UPDATED_TEXT = 'Pacto was updated while this page was open. Reload to use the new version.';
 // failureOf: what a failure is, when the caller already knows whether the server is reachable and the chunk is gone
 export function failureOf(e: unknown, chunk: 'updated' | 'dropped' | null = null): Failure {
   if (chunk === 'updated') return { kind: 'updated', text: UPDATED_TEXT, act: 'Reload' };
   // the page's own fault: the sentence names Reload, so the action is Reload
   if (browserFault(e)) return { kind: 'failed', text: PAGE_TEXT, act: 'Reload' };
+  // a read that timed out, or failed while the engine still starts, is slow: the server is there, only late
+  if (TIMEOUT.test(`${(e as Error)?.name ?? ''} ${messageOf(e)}`) || (chunk !== 'dropped' && starting() && NETWORK.test(messageOf(e)))) return { kind: 'slow', text: SLOW_TEXT, act: 'Try again' };
   if (chunk === 'dropped' || (NETWORK.test(messageOf(e)) && !CHUNK.test(messageOf(e)))) return { kind: 'dropped', text: DROPPED_TEXT, act: 'Try again' };
   return { kind: 'failed', text: whyText(e).replace(/^./, (c) => c.toUpperCase()), act: 'Try again' };
 }
