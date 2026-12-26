@@ -47,7 +47,10 @@ func (s *Service) BlockKernel() *block.Kernel {
 	schemas := s.producerReader()
 	return block.NewKernel(block.Options{Planners: s.blockPlanners(schemas.Schema), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema,
 		Availability: s.availability, Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}, Installation: s.installation,
-		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs, Live: s.blockLive, Runs: s.blockRuns, Signer: s.blockSigner})
+		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs, Live: s.blockLive, Runs: s.blockRuns, Signer: s.blockSigner,
+		Repository: func(ctx context.Context, c block.Change) string {
+			return s.indexedRepo(ctx, c, BlockCallerOf(ctx).Declare.Registry)
+		}})
 }
 
 // blockSigner is who signs the publish of kind ctx's caller runs, as the

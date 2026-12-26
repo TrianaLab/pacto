@@ -1,6 +1,7 @@
 package block
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -87,6 +88,9 @@ func UnpinnedEditRefs(c Change) []refusal.Refusal {
 		if c.Kind == KindOffering && (strings.HasPrefix(key, "adapter") || key == "implements") {
 			continue // the binding's own check judges the interface and the adapters it binds (OfferingRefNotPinned)
 		}
+		if c.Kind == KindAdapter && key == "implements" && (c.Start == nil || c.Start.Revision != nil) {
+			continue // its planner pins a version of the interface it implements, and editedRefs resolves what it wrote (RC95)
+		}
 		for _, ref := range registryRefs(c.Edit.Set[key]) {
 			if _, digest, _ := registryRef(ref); digest == "" {
 				cli, mcp := UnpinnedNext(ParseRef(ref))
@@ -130,4 +134,114 @@ func registryRef(ref string) (repo, digest string, ok bool) {
 	}
 	repo, _, digest = contract.SplitOCIRef(contract.TrimOCIScheme(ref))
 	return repo, digest, true
+}
+
+// editedRefs resolves, through Resolve (the resolver suite check 8 runs on
+// the same draft), every block the draft of p requires by a reference p's
+// edit sets: a plan never passes a reference its test refuses (unified
+// audit RC95: implements=bogus planned clean and only test refused it). A
+// service keeps its profile rule (UnpinnedOfferings). A refusal about the interface an adapter implements
+// names, as its next step, the same plan pinned to the newest published
+// revision of the interface it implements now.
+func (k *Kernel) editedRefs(ctx context.Context, p Plan) []refusal.Refusal {
+	c := p.Change
+	if c.Edit == nil || c.Kind == KindService {
+		return nil
+	}
+	set := map[string]bool{}
+	for _, v := range c.Edit.Set {
+		for _, s := range stringLeaves(v) {
+			set[s] = true
+		}
+	}
+	var refs []Ref
+	iface := ""
+	for _, q := range draftOf(p).Requires {
+		if q.Ref == "" || !set[q.Ref] {
+			continue
+		}
+		if c.Kind == KindOffering && q.Kind == string(KindAdapter) && ParseRef(q.Ref).Digest == "" {
+			continue // the binding's own check refuses it, OfferingRefNotPinned: one refusal per reference
+		}
+		refs = append(refs, ParseRef(q.Ref))
+		if q.Kind == string(KindInterface) {
+			iface = ParseRef(q.Ref).String()
+		}
+	}
+	if len(refs) == 0 {
+		return nil
+	}
+	_, out := k.Resolve(ctx, refs)
+	if iface == "" || len(out) == 0 {
+		return out
+	}
+	pinned := k.implementedNow(ctx, c)
+	for i := range out {
+		if out[i].Path == iface && pinned != "" {
+			call := CallOf(c, map[string]any{"implements": pinned})
+			out[i].Message += "; the newest revision of the interface " + c.Name + " implements is " + pinned
+			out[i].Path = "edit.implements"
+			out[i].Corrects(call.CLI, call.MCP)
+		}
+	}
+	return out
+}
+
+// implementedNow is the newest published revision, pinned
+// (oci://repo:version@digest), of the interface the published head of
+// adapter c implements; "" when any of it does not read.
+func (k *Kernel) implementedNow(ctx context.Context, c Change) string {
+	head, r := k.head(ctx, c)
+	if r != nil || head == "" {
+		return ""
+	}
+	base, r := k.resolve(ctx, Ref{Repo: k.repoOf(ctx, c), Digest: head})
+	if r != nil {
+		return ""
+	}
+	for _, q := range base.Requires {
+		if q.Kind == string(KindInterface) && q.Ref != "" {
+			return k.NewestPinned(ctx, ParseRef(q.Ref).Repo)
+		}
+	}
+	return ""
+}
+
+// NewestPinned is the head of repo as a pinned registry reference
+// (oci://repo:version@digest), "" when it does not read.
+func (k *Kernel) NewestPinned(ctx context.Context, repo string) string {
+	repo = contract.TrimOCIScheme(repo)
+	if k.o.Registry == nil {
+		return ""
+	}
+	head, err := k.o.Registry.Head(ctx, repo)
+	if err != nil || head == "" {
+		return ""
+	}
+	b, r := k.resolve(ctx, Ref{Repo: repo, Digest: head})
+	if r != nil {
+		return ""
+	}
+	return contract.OCIScheme + Ref{Repo: repo, Version: b.Version, Digest: head}.String()
+}
+
+// stringLeaves are the strings v holds at any depth.
+func stringLeaves(v any) []string {
+	switch x := v.(type) {
+	case string:
+		return []string{x}
+	case map[string]any:
+		var out []string
+		for _, k := range slices.Sorted(maps.Keys(x)) {
+			out = append(out, stringLeaves(x[k])...)
+		}
+		return out
+	case []any:
+		var out []string
+		for _, item := range x {
+			out = append(out, stringLeaves(item)...)
+		}
+		return out
+	}
+	return nil
 }
