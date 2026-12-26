@@ -17,6 +17,7 @@ import { parseYaml } from '../../yaml.ts';
 import { plural } from '../../kit/kit.ts';
 import { graphOf, gateHoldsOf, clusterLabels, toYaml, type ClusterLabels, type Rung, type Ladder, type Gate } from './delivery.ts';
 import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog, type Off } from './offerings.ts';
+import { foundHome, foundSaid } from '../flows/found.ts';
 import type { Route } from '../../router.ts';
 import { famLabel, type Iface } from './canonical.ts';
 import { resolve, detail, audAbout, sourceAvailable } from './entity.ts';
@@ -96,7 +97,8 @@ export const OCIOPS: [what: string, git: string, oci: string][] = [
 // the draft starts, exactly as POST /api/block/plan takes it: an inferred offering or template Pacto found, a running
 // release wrapped as it runs, or a reference you point to. Nothing here invents a choice the API did not list. What Pacto
 // inferred (src 'found', key: its fleet key) is declared through the one Declare dialog, never the four steps.
-export type CfPick = { src: 'found' | 'run' | 'own' | 'starter' | 'iface'; id: string; title: string; says: string; tag: string; start: Record<string, unknown>; params: string[]; key?: string };
+// href (R13-32): a found item whose one flow is a page of its own (an XRD's accept), which its card opens instead of a pick
+export type CfPick = { src: 'found' | 'run' | 'own' | 'starter' | 'iface'; id: string; title: string; says: string; tag: string; start: Record<string, unknown>; params: string[]; key?: string; href?: string };
 // From an interface (#600 M16 phase 13b-2): ifaceRef is the interface the offering implements, pinned by digest, and
 // adapters the adapter each environment binds ('' every environment, then one per environment that overrides it)
 // avail: the environments step 3 made it available in, by name, for the review; availEdits: those edits by environment id,
@@ -135,7 +137,12 @@ export function cfFound(goal: string, cat: FoundCatalog | null, running: Release
   if (!cat) return [];
   // an offering Pacto found (an XRD) is brought in from The catalog alone (U42: one place, one accept path); the create
   // flow's Found lists the releases that run, which it wraps
-  if (goal === 'offer') return running.filter((r) => r.found).map((r) => ({ ...cfRunPick(r), says: `${r.kind === 'helm' ? 'Helm release' : 'Kubernetes objects'} ${r.name} in ${r.ns}`, tag: 'running' })); // R8-36: the tag says running, once
+  // R13-32 (RC37): the Found tab lists every found kind an offering comes from: the releases that run (wrapped here) and the
+  // kinds a producer defines (XRDs), each opening its one accept flow (foundHome), the same rows The catalog lists
+  if (goal === 'offer') return [
+    ...running.filter((r) => r.found).map((r) => ({ ...cfRunPick(r), says: `${r.kind === 'helm' ? 'Helm release' : 'Kubernetes objects'} ${r.name} in ${r.ns}`, tag: 'running' })), // R8-36: the tag says running, once
+    ...cat.offerings.filter((o) => o.prov === 'inferred' && o.xrd).map((o): CfPick => ({ src: 'found', key: o.key, id: o.n, title: o.n, says: foundSaid(o), tag: 'XRD', start: {}, params: [], href: foundHome('offering', o.n) })),
+  ];
   // a template's card says what a new service gets and names the portal it was found in (its source, "Backstage (host)")
   return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g): CfPick => ({ src: 'found', key: g.key, id: g.n, title: g.n, says: 'a ready repository with a contract and CI', tag: g.pub ? g.pub.split(' (')[0] : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
 }

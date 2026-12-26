@@ -615,8 +615,9 @@ describe('the arrives-with routes (M10)', () => {
   });
 
   it('lists what Pacto found as the start the kernel plans, and parses running releases', () => {
-    // a found offering (an XRD) is brought in from The catalog alone, on its Build page (U42): the create flow lists none
-    expect(cfFound('offer', CAT as never)).toEqual([]);
+    // R13-32 (RC37): a found offering (an XRD) is listed in the Found tab too, its card opening its one accept flow on its
+    // Build page (U42: one accept path), never planned from the wizard
+    expect(cfFound('offer', CAT as never).every((p) => p.href === cfAcceptHref('offer', p.id))).toBe(true);
     expect(cfAcceptHref('offer', 'xbucket')).toBe('#/build/offer/xbucket?accept=1');
     expect(cfAcceptHref('golden-path', 'springboot')).toBe('#/build/new?goal=golden-path&step=1&use=springboot');
     expect(cfFound('golden-path', CAT as never)).toMatchObject([{ id: 'springboot', start: { inferred: 'default/springboot' } }]);
@@ -630,7 +631,7 @@ describe('the arrives-with routes (M10)', () => {
       { label: 'k8s:x/shop/Deployment/lone', scope: 'shop', secondary: 'Deployment' },
     ], () => 'hub');
     expect(rel.map((r) => [r.name, r.kind, r.found])).toEqual([['redis', 'helm', true], ['reports-api', 'objects', true], ['exporter', 'helm', false], ['shop', 'objects', false], ['lone', 'objects', false]]);
-    expect(cfFound('offer', CAT as never, rel).map((x) => [x.title, x.says, x.tag, x.start])).toEqual([
+    expect(cfFound('offer', CAT as never, rel).filter((x) => !x.href).map((x) => [x.title, x.says, x.tag, x.start])).toEqual([
       ['redis', 'Helm release redis in cache-ns', 'running', { wrap: { kind: 'helm', name: 'redis', namespace: 'cache-ns' } }],
       ['reports-api', 'Kubernetes objects reports-api in reports', 'running', { wrap: { kind: 'objects', name: 'reports-api', namespace: 'reports' } }]]);
     expect(cfErrs(cfNew('offer')).map((e) => e.code)).toEqual(['ArgumentInvalid']);
@@ -799,7 +800,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(cfStarters('golden-path')).toEqual([]);
     expect(cfTabs('offer')).toEqual(['found', 'starter', 'iface', 'own']);
     for (const g of ['offer', 'golden-path']) for (const t of cfTabs(g)) {
-      const picks = t === 'found' ? cfFound(g, CAT as never) : t === 'starter' ? cfStarters(g) : t === 'own' ? [g === 'offer' ? cfChartPick('bitnami/redis:19.0.1') as never : cfOwnPick('default/springboot')] : [];
+      const picks = t === 'found' ? cfFound(g, CAT as never).filter((p) => !p.href) /* a card that opens its own flow plans nothing here */ : t === 'starter' ? cfStarters(g) : t === 'own' ? [g === 'offer' ? cfChartPick('bitnami/redis:19.0.1') as never : cfOwnPick('default/springboot')] : [];
       for (const p of picks) expect(starts[g === 'offer' ? 'offering' : 'golden-path'], `${g} ${t}`).toContain(Object.keys((cfChange({ ...cfNew(g), name: 'x', pick: p }) as { start?: object }).start ?? {})[0]);
     }
     expect([cfStepOf('start'), cfStepOf('start.inferred'), cfStepOf(''), cfStepOf('version'), cfStepOf('owner'), cfStepOf('adapters.prod.ref'), cfStepOf('somewhere.else')].map((x) => x.step)).toEqual([1, 1, 1, 2, 3, 3, 4]);
