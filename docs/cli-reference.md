@@ -1004,7 +1004,7 @@ pacto block publish [<kind>[/<name>]] [flags]
   # Accept the acceptance draft an agent wrote for a workload
   pacto block publish service --start workload:invoices --registry ghcr.io/acme --from-draft draft-3
 
-  # Claim the external system stripe for team-platform
+  # Take ownership of the external system stripe for team-platform
   pacto block publish service --start external:stripe --owner team-platform --registry ghcr.io/acme
 
   # Accept every proposed range of reports, as the plan you reviewed
@@ -1722,7 +1722,7 @@ pacto dashboard [sources...] [flags]
       --context stringArray               kubeconfig context to read live Pacto CRs from (repeatable, each cluster read once); outside a pod the named contexts replace the current one and people sign in against the first (also PACTO_DASHBOARD_CONTEXT)
       --cors-origin string                explicit cross-origin allowed to call the API (default: same-origin only)
       --declare-registry-config string    a Docker config.json with push access to --registry: a shared dashboard writes declarations and drafts only with this credential of its own, never with the credentials it reads registries with (also PACTO_DASHBOARD_DECLARE_REGISTRY_CONFIG)
-      --delivery-namespace string         namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer (default "pacto-delivery")
+      --delivery-namespace string         namespace Pacto delivery runs in, whose published identity policy (agent, emergency access and human groups, team prefix) says who is an agent and who may answer (default "pacto-delivery")
       --delivery-trust string             the trust config delivery records are verified with, so History reads signed records (the recorder's PEM public key or a YAML trust config; default $PACTO_DELIVERY_TRUST)
       --detected string                   what the operator detected, shown as inferred rows, and the workloads it linked to a published contract, shown as targets: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON with linked.json beside it (also PACTO_DASHBOARD_DETECTED)
       --drafts-ttl duration               how long a draft an agent plans over /mcp stays pending in <registry>/pacto-drafts before it expires, at most 744h; the dashboard stores drafts only with a push credential for --registry (also PACTO_DASHBOARD_DRAFTS_TTL; the chart's dashboard.declare.draftsTTL) (default 168h0m0s)
@@ -1791,7 +1791,7 @@ pacto delivery [flags]
 **Flags:**
 
 ```
-      --delivery-namespace string   namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer (default "pacto-delivery")
+      --delivery-namespace string   namespace Pacto delivery runs in, whose published identity policy (agent, emergency access and human groups, team prefix) says who is an agent and who may answer (default "pacto-delivery")
       --detected string             what the hub's operator detected, read for the registry it advertises: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON; a promote's plan then reads the hub's approved member clusters too
       --evidence-url stringArray    base URL of an Evidence Server a provision's plan reads the provisioning reports of, as the promoter does (repeatable; default $PACTO_EVIDENCE_SOURCE_URL)
   -h, --help[=true|false]           help for delivery
@@ -1872,7 +1872,7 @@ pacto delivery blame [flags]
 
 ### `pacto delivery caller`
 
-The caller as the API server names them, their actor class (human, agent, break-glass or controller) and how it was decided, when they last logged in, whether a question that names no team has nobody who may answer it and whether owner teams narrow who may answer.
+The caller as the API server names them, their actor class (human, agent, emergency access, read as "break-glass", or controller) and how it was decided, when they last logged in, whether a question that names no team has nobody who may answer it and whether owner teams narrow who may answer.
 
 It runs the dashboard's own caller view with your kubeconfig identity, so the apiserver decides what you see. Without -n it reads the namespaces you may list Stages in and leaves out, without naming them, those outside your permissions; a namespace that refuses the list makes the answer partial and is named in unreadable. The answer is the dashboard's JSON in every output format.
 
@@ -2012,7 +2012,7 @@ pacto delivery history [flags]
 
 ### `pacto delivery inbox`
 
-Held operations whose decision by the caller the promoter would count: the caller may update the Stage's workload and, when owner teams narrow who may answer, is in a team the question names (break-glass also gets those that name no team), with the decision asked and the affected services; a change whose update rights could not be checked marks the answer partial. Also the frozen Stages of the caller's services (every frozen Stage they can read when owner teams do not narrow) and the Errored operations on them. When the promoter proposes rungs for the installation ladder, also that proposal with its asOf and completeness, and the exact pacto delivery ladder confirm command a person runs to confirm it; canConfirm counts the caller's groups, while the promoter counts only a grant to the person's own user.
+Held operations whose decision by the caller the promoter would count: the caller may update the Stage's workload and, when owner teams narrow who may answer, is in a team the question names (emergency access also gets those that name no team), with the decision asked and the affected services; a change whose update rights could not be checked marks the answer partial. Also the frozen Stages of the caller's services (every frozen Stage they can read when owner teams do not narrow) and the Errored operations on them. When the promoter proposes rungs for the installation ladder, also that proposal with its asOf and completeness, and the exact pacto delivery ladder confirm command a person runs to confirm it; canConfirm counts the caller's groups, while the promoter counts only a grant to the person's own user.
 
 It runs the dashboard's own inbox view with your kubeconfig identity, so the apiserver decides what you see. Without -n it reads the namespaces you may list Stages in and leaves out, without naming them, those outside your permissions; a namespace that refuses the list makes the answer partial and is named in unreadable. The answer is the dashboard's JSON in every output format.
 
@@ -2118,7 +2118,7 @@ pacto delivery plan [flags]
       --idempotency-key string             for day-2 types: a retry with the same key on the same Stage does nothing
       --key string                         for rotate-secret: the key of the claim to rotate, never a value; omit to rotate every key of the claim
       --member stringArray                 member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
-      --minutes int32                      for break-glass: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window
+      --minutes int32                      for emergency access: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window
       --on-behalf-of string                the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change
       --reason string                      why, for the record
       --record string                      for delivery.pacto.trianalab.io/acknowledge: the record id (sha256:...) of the upstream stand-in, as the Stage's Ready message names it
@@ -2128,7 +2128,7 @@ pacto delivery plan [flags]
       --restore-point-in-time string       for delivery.pacto.trianalab.io/restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log
       --restore-snapshot string            for delivery.pacto.trianalab.io/restore: the backup or snapshot to restore (default the newest)
       --restore-target-namespace string    for delivery.pacto.trianalab.io/restore: where to restore; default the namespace the backup came from, or a new namespace a person names
-      --role string                        for break-glass, the only way to elevate (never edit RBAC directly): the fixed role (view, edit) in the Stage's namespace
+      --role string                        for emergency access, the only way to elevate (never edit RBAC directly): the fixed role (view, edit) in the Stage's namespace
       --service string                     member mode: the service to promote on the members of this hub, with --environment and a sha256: --to
       --stage string                       the Stage to change; or name --service and --environment to request a promote on the hub's members
       --to string                          where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous); for delivery.pacto.trianalab.io/provision a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)
@@ -2162,7 +2162,7 @@ pacto delivery propose [flags]
       --issuer string                      member mode: the approver signer's OIDC issuer, when the hub lists several
       --key string                         for rotate-secret: the key of the claim to rotate, never a value; omit to rotate every key of the claim
       --member stringArray                 member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
-      --minutes int32                      for break-glass: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window
+      --minutes int32                      for emergency access: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window
       --name string                        the Operation name (generated when empty)
       --on-behalf-of string                the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change
       --reason string                      why, for the record
@@ -2173,7 +2173,7 @@ pacto delivery propose [flags]
       --restore-point-in-time string       for delivery.pacto.trianalab.io/restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log
       --restore-snapshot string            for delivery.pacto.trianalab.io/restore: the backup or snapshot to restore (default the newest)
       --restore-target-namespace string    for delivery.pacto.trianalab.io/restore: where to restore; default the namespace the backup came from, or a new namespace a person names
-      --role string                        for break-glass, the only way to elevate (never edit RBAC directly): the fixed role (view, edit) in the Stage's namespace
+      --role string                        for emergency access, the only way to elevate (never edit RBAC directly): the fixed role (view, edit) in the Stage's namespace
       --service string                     member mode: the service to promote on the members of this hub, with --environment and a sha256: --to
       --stage string                       the Stage to change; or name --service and --environment to request a promote on the hub's members
       --timestamp-url string               member mode: timestamp authority to date the signature with, when the hub's signer names none
@@ -3920,7 +3920,7 @@ pacto mcp [bundle-ref] [flags]
       --context stringArray                  kubeconfig context to read live Pacto CRs from, like --k8s for the current one; repeatable, each cluster read once
       --dashboard-url string                 with --fleet: base URL of a Pacto dashboard; fleet answers then carry an href to each entity's page there
       --delivery[=true|false]                expose the Pacto delivery tools over the ambient cluster
-      --delivery-namespace string            in --delivery mode: namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer (default "pacto-delivery")
+      --delivery-namespace string            in --delivery mode: namespace Pacto delivery runs in, whose published identity policy (agent, emergency access and human groups, team prefix) says who is an agent and who may answer (default "pacto-delivery")
       --delivery-trust string                the trust config delivery records (in --delivery mode), the golden paths pacto_block_plan creates from and the target snapshots (the owner policy declaration plans read included) pacto_impact and --target-snapshot read are verified with (a PEM public key or a YAML trust config: the recorder's key for records, the operator's advertised installation key for a target snapshot, which verifies only under a key scoped to its cluster: streams ["<uid>/*/*"]; default $PACTO_DELIVERY_TRUST)
       --detected string                      add what the operator detected as inferred rows, and the workloads it linked to a published contract as targets: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON (linked.json beside it holds the linked workloads)
       --discover stringArray                 registry whose golden paths and offerings join the snapshot, as <registry>[/<path>] with no tag or digest: listed from <registry>/pacto-index, then _catalog (repeatable; pacto impact and pacto ci ignore it)

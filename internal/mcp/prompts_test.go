@@ -150,7 +150,7 @@ func TestPromoteAndInvestigatePromptsUseArguments(t *testing.T) {
 		t.Errorf("the investigate prompt ignores its arguments:\n%s", both)
 	}
 	none := promptOn(t, server, "pacto_investigate", nil)
-	if !strings.Contains(none, "Start at pacto_fleet_attention. ") || !strings.Contains(none, "use the cluster directly only for break-glass") {
+	if !strings.Contains(none, "Start at pacto_fleet_attention. ") || !strings.Contains(none, "use the cluster directly only under emergency access") {
 		t.Errorf("the investigate prompt with no argument:\n%s", none)
 	}
 }
@@ -284,7 +284,7 @@ func TestAgentContextNamesEveryRegisteredTool(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"declared in a contract, observed at runtime or", "Unknown is never positive", "plan, impact, confirm or sign, result",
-		string(fleet.TopicClusters), "CursorExpired", "PlanStale", "- call: ", "Operate through Pacto; use the cluster directly only for break-glass", flowOfferingsURI,
+		string(fleet.TopicClusters), "CursorExpired", "PlanStale", "- call: ", "Operate through Pacto; use the cluster directly only under emergency access", flowOfferingsURI,
 		"- " + refusalsURI + ": "} { // the refusal catalog is a resource the context names (unified audit U53)
 		if !strings.Contains(text, want) {
 			t.Errorf("the agent context lacks %q", want)

@@ -182,7 +182,7 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 	trustFileFlag(cmd.Flags(), new(string))
 	cmd.Flags().String("registry", "", "the installation's registry, as host/path such as ghcr.io/acme: pacto_block_list, pacto_block_get and pacto_block_plan read it when a call names none, "+
 		"and pacto_capabilities reports it; over HTTP a plan reads only it. Without --fleet it turns the fleet reads on, reading <registry>/pacto-index unless --index names another, as pacto_capabilities fleetSource says")
-	cmd.Flags().String("delivery-namespace", delivery.PolicyNamespace, "in --delivery mode: "+"namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer")
+	cmd.Flags().String("delivery-namespace", delivery.PolicyNamespace, "in --delivery mode: "+"namespace Pacto delivery runs in, whose published identity policy (agent, emergency access and human groups, team prefix) says who is an agent and who may answer")
 	cmd.Flags().String("delivery-trust", "", "the trust config delivery records (in --delivery mode), the golden paths pacto_block_plan creates from and the target snapshots (the owner policy declaration plans read included) "+
 		"pacto_impact and --target-snapshot read are verified with (a PEM public key or a YAML trust config: the recorder's key for records, the operator's advertised installation key "+
 		"for a target snapshot, which verifies only under a key scoped to its cluster: streams [\"<uid>/*/*\"]; default $"+app.TrustEnv+")")

@@ -1091,7 +1091,7 @@ one and names that command.`,
   # Accept the acceptance draft an agent wrote for a workload
   pacto block publish service --start workload:invoices --registry ghcr.io/acme --from-draft draft-3
 
-  # Claim the external system stripe for team-platform
+  # Take ownership of the external system stripe for team-platform
   pacto block publish service --start external:stripe --owner team-platform --registry ghcr.io/acme
 
   # Accept every proposed range of reports, as the plan you reviewed
