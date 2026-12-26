@@ -17,7 +17,7 @@
   import { validation, nameWhy, shellArg, shown, form } from '../../kit/validation.ts';
   import { foundClusters, clusterMembers, clusterName as clName, type readSources } from '../../data/flows/reads.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
-  import { mayChange, decision, canAct, publishes } from '../../data/flows/perm.ts';
+  import { mayChange, decision, canAct, publishes, objRef } from '../../data/flows/perm.ts';
   import { sourceAnswers } from '../../data/sources.ts';
   import MemberActs from './MemberActs.svelte';
   import type { Route } from '../../router.ts';
@@ -33,8 +33,9 @@
   const m = $derived(name ? members.find((c) => clName(c) === name) : undefined);
   // the join lifecycle: requested (the member published its join request), approved by a person, joined once it reads
   const JOIN = ['Requested', 'Member installed', 'Approved', 'Joined'];
-  // a cluster you asked to join that has not called home yet has its request made: Requested is done
-  const st = $derived(clusterStep(m, !!name));
+  // R13-03 (RC02): a step is done only on a served record (the member's join request the hub read), never on the address:
+  // ?cl=<name> alone (even a name no cluster has) shows nothing done, and the page says it waits for the cluster to call home
+  const st = $derived(clusterStep(m, false));
   const cand = $derived(cands.find((c) => (c.displayName || c.name) === name));
   // Any other cluster: the name a person approves the member as (pacto cluster approve --name), checked as the
   // cluster-member block's schema checks it
@@ -70,7 +71,7 @@
   const setName = (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); typed = v; history.replaceState(history.state, '', wq(pathOf(), { nm: v })); };
   // R4-04 (RC02): who approves the member, from the one decision: the reader, or team platform
   const approver = $derived(publishes(decision(PLATFORM)) ? 'your approval' : 'approval by a person on team platform');
-  const joinMay = $derived(canAct(PLATFORM, 'fleetClusterApprove', name || 'a cluster'));
+  const joinMay = $derived(canAct(objRef('cluster', name || 'new'), 'fleetClusterApprove', name || 'a cluster'));
 </script>
 
 <Crumb parts={[['Data sources', '#/sources'], ['Add a cluster']]} /><PageHeader title="Add a cluster" code={code} ask={spec} /><p class="purpose">A member joins through the registry; a person approves it.</p>

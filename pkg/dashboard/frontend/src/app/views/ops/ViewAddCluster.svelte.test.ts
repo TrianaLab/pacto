@@ -77,3 +77,18 @@ it('R6-27: an installed member draws no install command, and its name typed agai
   expect(document.querySelector('[data-install-cmd]')).toBeNull();
   expect(document.body.textContent).toContain('ap-dev is already in the fleet');
 });
+
+// R13-03 (RC02): a stepper shows only real progress: a ?cl= address with no served join request (even a name no cluster
+// has) ticks no step, so "Requested" is never claimed beside a Join nobody asked for
+it('R13-03: ?cl= alone ticks no join step; a served pending member ticks Requested and Member installed', () => {
+  session.loaded = true;
+  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster?cl=no-such') } });
+  flushSync();
+  const steps = () => [...document.querySelectorAll('.join-life li')].map((l) => l.textContent);
+  expect(steps()).toEqual(['Requested', 'Member installed', 'Approved', 'Joined']);
+  expect(document.querySelector('.join-life li[aria-current=step]')!.textContent).toBe('Requested');
+  unmount(app); app = undefined; document.body.innerHTML = '';
+  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([{ uid: 'u-1', name: 'ap-dev', state: 'pending', keyID: 'abc' }]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster?cl=ap-dev') } });
+  flushSync();
+  expect(steps()).toEqual(['✓ Requested', '✓ Member installed', 'Approved', 'Joined']);
+});
