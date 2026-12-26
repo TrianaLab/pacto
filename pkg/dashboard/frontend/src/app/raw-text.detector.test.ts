@@ -89,3 +89,8 @@ it('the round-13 raw forms read as names (R13-07)', () => {
   expect(humanText('Frozen checkout-freeze-1df47cbc5c: frozen by bob@example.com: while it fails over')).toBe('Frozen by bob@example.com: while it fails over');
   expect(humanText('Ask to revoke agent access agent access authoring')).toBe('Ask to revoke agent access authoring');
 });
+import { decLabel } from './kit/words.ts';
+it('a decision whose version is a digest names the service (R13-07)', () => {
+  expect(decLabel({ svc: 'pay-agent', ver: `sha256:${'d8a6'.repeat(16)}`, env: 'prod' })).toBe('Approve pay-agent into prod');
+  expect(decLabel({ svc: 'pay-agent', ver: '1.0.0', env: 'prod' })).toBe('Approve 1.0.0 into prod');
+});
