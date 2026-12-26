@@ -36,20 +36,17 @@
 
   let { catalog, mine = null, route }: { catalog: Catalog; mine?: Set<string> | null; route: Route } = $props();
   const tab = $derived(route.query.get('tab') === 'start' ? 'start' : 'add');
-  // a card's users come from its offering's detail, read when the card scrolls into view: never one read per offering
+  // a card's users come from its offering's detail, read for the cards of the page drawn (one served page: never one read
+  // per offering of the catalog). RC99: the read follows the page, so an answer that lands after the first render draws its card
   let facts = $state<Record<string, Facts | null>>({});
   const O = $derived(catalog.offerings.map((o) => withFacts(o, facts[o.key])));
-  function seen(el: HTMLElement, o: Off) {
-    if (o.prov !== 'declared' || o.envs || typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); void factsOf([o.key]).then((m) => { facts[o.key] = m.get(o.key) ?? null; }); } });
-    io.observe(el);
-    return { destroy: () => io.disconnect() };
-  }
   // a card only where Request works, one page of them; every other offering folds under Not available to you
   const isReq = (o: Off) => o.prov === 'declared' && o.requestable;
   // the page of cards is the server's requestable page (the catalog's requestable rows before it answers); how many there
   // are is only ever the served offerings.requestable over the filter, never a count of these cards
   const can = $derived((catalog.req?.offerings ?? O.filter(isReq)).map((o) => withFacts(o, facts[o.key])));
+  const unread = $derived((catalog.req?.offerings ?? catalog.offerings.filter(isReq)).filter((o) => o.prov === 'declared' && !o.envs).slice(0, LIMIT).map((o) => o.key));
+  $effect(() => { const ks = unread; void factsOf(ks).then((m) => { for (const [k, f] of m) facts[k] = f; }); });
   const fcat = $derived(route.query.get('cat') ?? ''), ffam = $derived(route.query.get('fam') ?? '');
   // the category and family the page filters by apply to Not available too (U37, RC32: one filter state for the page)
   const inFilter = (o: Off) => (!fcat || o.cat === fcat) && (!ffam || o.fam === ffam);
@@ -102,7 +99,7 @@
   const why = (o: Off) => (o.prov === 'inferred' ? `found running, not offered yet: ask team ${PLATFORM} to offer it` : `ask ${teamOf(o)} for access`);
 </script>
 
-{#snippet card(o: Off)}<article class="dcard ocard" data-ent="off:{o.n}" use:seen={o}><div class="ocard-fig"><IsoModel kind={kindOfOffering(o.n, o.fam)} warn={o.life === 'deprecated'} /></div><!-- the label line is always there, so titles in one row line up --><span class="ocard-cat" data-cat={catOf(o) || undefined}>{catOf(o) || 'no interface'}</span><h3><a href={detailHref('off', o.n)}>{o.n}</a>{#if o.life === 'deprecated'}{' '}<span class="tag warn">deprecated</span>{/if}</h3>{#if o.summary}<p class="more ocard-sum" title={o.summary} data-owner-text>{o.summary}</p>{/if}
+{#snippet card(o: Off)}<article class="dcard ocard" data-ent="off:{o.n}"><div class="ocard-fig"><IsoModel kind={kindOfOffering(o.n, o.fam)} warn={o.life === 'deprecated'} /></div><!-- the label line is always there, so titles in one row line up --><span class="ocard-cat" data-cat={catOf(o) || undefined}>{catOf(o) || 'no interface'}</span><h3><a href={detailHref('off', o.n)}>{o.n}</a>{#if o.life === 'deprecated'}{' '}<span class="tag warn">deprecated</span>{/if}</h3>{#if o.summary}<p class="more ocard-sum" title={o.summary} data-owner-text>{o.summary}</p>{/if}
     <p class="more" data-used-by={o.consumers}>Run by {teamOf(o)}{#if fromStarter(o)}{' '}<span data-starter={o.n}>· from the {STARTER_LABEL}</span>{/if} · {usedBy(o)}</p>{#if where(o)}<p class="more" data-avail={o.n}>{where(o)}</p>{/if}
     <details class="md ocard-ch"><summary>What you can choose</summary><Shape {o} /></details>
     <div class="actions"><Act action={ownWant('edit', `request ${o.n}`)} class="btn primary" href={requestHref(o.n, svc)} data-request={o.n}>Request</Act></div></article>{/snippet}
