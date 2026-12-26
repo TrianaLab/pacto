@@ -337,7 +337,7 @@ export const paletteItem = (e: Ref): PaletteItem => {
   // come from the resolved status (data/status.ts) and say only that no target reports where it runs
   const undelivered = k === 'Service' && e.kind === 'service' && !e.targets;
   // R8-10 (RC15): an external system says which services call it, so 'stripe' relates Stripe to the services behind it
-  const calls = e.kind === 'external' && e.consumers != null ? plural(e.consumers, 'service') + ' call it' : '';
+  const calls = e.kind === 'external' && e.consumers != null ? plural(e.consumers, 'service calls', 'services call') + ' it' : '';
   return { k, t: e.label, s: [e.owner, e.domain, calls].filter(Boolean).join(' · '), state: undelivered ? NOT_REPORTED : undefined, h: hitHref(e), mine: !!e.owner && scope.teams.includes(e.owner) };
 };
 let palT: ReturnType<typeof setTimeout> | undefined;

@@ -33,9 +33,9 @@ describe('Waiting (U01: every load has a time bound)', () => {
     w.__pactoReady = Promise.resolve(); w.__pactoLoad = { got: 0, total: 0 };
     app = mount(Waiting, { target: document.body, props: { say: 'Starting' } }); flushSync();
     w.__pactoLoad = { got: 12 * 1048576, total: 30 * 1048576 }; dispatchEvent(new Event('pacto:load-progress')); flushSync();
-    expect(document.querySelector('[data-waiting-load]')?.textContent).toBe('(12.0 of 30.0 MB downloaded)');
+    expect(document.querySelector('[data-waiting-load]')?.textContent).toBe('(40% downloaded)');
     w.__pactoLoad = { got: 30 * 1048576, total: 30 * 1048576, done: true }; dispatchEvent(new Event('pacto:load-progress')); flushSync();
-    expect(document.querySelector('[data-waiting-load]')?.textContent).toMatch(/the [0-9.]+ MB engine is downloaded, starting it/);
+    expect(document.querySelector('[data-waiting-load]')?.textContent).toBe('(Pacto is downloaded, starting it)');
     delete w.__pactoLoad;
   });
   it('drops the scale from the query and the hash', () => {

@@ -51,6 +51,8 @@ export function formatCount(n: number): string {
 // R12-38 (RC-minor): the regular English plural of a noun ("dependency" reads "dependencies", never "dependencys")
 export const pluralOf = (one: string): string => (/[^aeiou]y$/i.test(one) ? one.slice(0, -1) + 'ies' : /(s|x|z|ch|sh)$/i.test(one) ? one + 'es' : one + 's');
 export const plural = (n: number, one: string, many?: string): string => `${formatCount(n)} ${n === 1 ? one : many || pluralOf(one)}`;
+/** agree (R13-38): the verb that agrees with a count read elsewhere (a fact's figure): agree(1, 'calls', 'call') is 'calls'. */
+export const agree = (n: number | null | undefined, one: string, many: string): string => (n === 1 ? one : many);
 
 /** actorWord: who acted, as a person reads it. Each Kubernetes service account (system:serviceaccount:<ns>:<name>) in
  * the text reads as the agent named <name>; the full identity stays for Details and tooltips. */

@@ -151,7 +151,7 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 	approval := approvalOf(op, caller, in.Body.Decision)
 	memo := delivery.AccessMemo(append([]delivery.StageObject{*stage}, delivery.RampStages(ctx, op.Spec, api.Stage)...), api.WorkloadAccess)
 	access := delivery.OperationAccess(ctx, memo, in.Namespace, op.Spec)
-	code, why := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, approval, time.Now(), caller.Policy, delivery.PublishedFreshness(published), access)
+	code, why := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, approval, s.now(), caller.Policy, delivery.PublishedFreshness(published), access)
 	// the change's own author is told so before any hold: no unfreeze ever lets them decide it (four eyes)
 	if code == refusal.OwnChange {
 		return nil, Refuse(http.StatusForbidden, code, why)

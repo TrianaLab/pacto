@@ -81,3 +81,21 @@ it('every create goal and every Build door lands where the router keeps it', asy
   const moved = goals.flatMap((g) => [cfHref(g, 1), cfHref(g, 2, { edit: 'x' }), cfGoalHref(g), BUILD_GOALS[g]?.[1] ?? ''].filter((h) => h && movedTo(h)).map((h) => `${g}: ${h} -> ${movedTo(h)}`));
   expect(moved).toEqual([]);
 });
+
+// R13-25 (RC52) property: every link encodes a value once. For any name (slashes, spaces, colons, unicode), an already
+// encoded name and the raw one build the same address, the address never carries %25 for a name with no literal '%', and
+// it parses back to the name.
+import { seg } from './data/urlParams.ts';
+import { hrefFor } from './router.ts';
+import { detailHref } from './kit/kit.ts';
+describe('links encode a value once (R13-25)', () => {
+  const NAMES = ['registry.pacto.demo/payments', 'acme/payments:1.0.0', 'a b', 'café', 'prod/settlement-reports', 'x?y&z=1', 'payments'];
+  it.each(NAMES)('%s', (n) => {
+    expect(seg(encodeURIComponent(n))).toBe(encodeURIComponent(n));
+    expect(seg(n)).toBe(encodeURIComponent(n));
+    for (const k of ['svc', 'off', 'ext', 'cl', 'src']) { const h = detailHref(k, encodeURIComponent(n)); expect(h, k).toBe(detailHref(k, n)); expect(h).not.toMatch(/%25/); expect(decodeURIComponent(h.split('/').pop()!)).toBe(n); }
+    const q = hrefFor('/audit', { q: encodeURIComponent(n) });
+    expect(q).toBe(hrefFor('/audit', { q: n }));
+    expect(new URLSearchParams(q.split('?')[1]).get('q')).toBe(n);
+  });
+});

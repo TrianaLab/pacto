@@ -106,3 +106,8 @@ export async function missingNamed(path: string, q = new URLSearchParams(), exis
   const n = namedBy(path, q);
   return n && !(await exists(n.kind, n.name)) ? { kind: n.noun, name: n.shown ?? n.name, back: n.back } : null;
 }
+
+// R13-25 (RC52): a value is encoded once (router.ts hrefFor and kit.ts detailHref read these): a name that arrives already
+// percent-encoded is decoded before it is encoded again, so a link never carries %252F
+export const once = (v: string): string => { if (!/%[0-9A-Fa-f]{2}/.test(v)) return v; try { return decodeURIComponent(v); } catch { return v; } };
+export const seg = (v: string): string => encodeURIComponent(once(String(v)));

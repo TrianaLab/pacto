@@ -153,7 +153,7 @@ func (s *Server) decisionRefusal(ctx context.Context, op *delivery.OperationObje
 	}
 	if code := answerRefusal(op, caller, d, func() delivery.WorkloadAccess {
 		return delivery.OperationAccess(ctx, access, op.Metadata.Namespace, op.Spec)
-	}); code != "" {
+	}, nowOf(ctx)); code != "" {
 		return code
 	}
 	if !freshOK(caller, published) {
@@ -208,9 +208,9 @@ func freshOK(caller delivery.Caller, published string) bool {
 // as a code, apart from how old their login is; "" when it would. access
 // asks whether caller may update the workload of op's Stage, only when every
 // other check passes.
-func answerRefusal(op *delivery.OperationObject, caller delivery.Caller, decision delivery.Decision, access func() delivery.WorkloadAccess) string {
+func answerRefusal(op *delivery.OperationObject, caller delivery.Caller, decision delivery.Decision, access func() delivery.WorkloadAccess, now time.Time) string {
 	// Freshness zero: how old the login is does not count here.
-	code, _, _ := delivery.ApprovalRefusalAsking(op.Spec, op.Status, op.Metadata.UID, approvalOf(op, caller, decision), time.Now(), caller.Policy, 0, access)
+	code, _, _ := delivery.ApprovalRefusalAsking(op.Spec, op.Status, op.Metadata.UID, approvalOf(op, caller, decision), now, caller.Policy, 0, access)
 	return string(code)
 }
 

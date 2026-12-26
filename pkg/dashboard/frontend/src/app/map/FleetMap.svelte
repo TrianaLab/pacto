@@ -24,6 +24,7 @@
   import { callersOf, type ServiceModel } from '../data/shell/entity.ts';
   import { focus, focusService, exitFocus, setFocus } from './focus.svelte.ts';
   import { onTheme } from '../../lib/theme.ts';
+  import { agree } from '../../lib/format.ts';
   import { render, readPalette, onFontsLoaded, EDGE_DASH, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
   import { Camera, L1, L2, L3, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toScreen, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
   import { circleAt } from '../../lib/fleetMap/hit';
@@ -97,7 +98,7 @@
   $effect(() => { focus.store = store; const c = p.get('ctx') ?? '', f = p.get('focus') || (c.startsWith('svc:') ? c.slice(4) : ''); if (f) void untrack(() => focusService(f)); });
   $effect(() => { const m = svc; if (m) untrack(() => setFocus(m)); });
   let focusLive = $state('');
-  $effect(() => { const s = focus.S; untrack(() => { tip = null; focusLive = s ? `Focus on ${s.name}: ${factSaid(fact('service.callers', { object: s.name }))} call it, it calls ${factSaid(fact('service.uses', { object: s.name }), 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
+  $effect(() => { const s = focus.S; untrack(() => { tip = null; focusLive = s ? `Focus on ${s.name}: ${factSaid(fact('service.callers', { object: s.name }))} ${agree(fact('service.callers', { object: s.name })?.total, 'calls', 'call')} it, it calls ${factSaid(fact('service.uses', { object: s.name }), 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
   function leaveFocus() {
     exitFocus(); hiName = '';
     if (q().has('focus')) history.replaceState(null, '', withQ(location.hash, { focus: null }));

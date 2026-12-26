@@ -91,7 +91,7 @@ func TestDemoAddressDecidesTheFleet(t *testing.T) {
 	if !strings.Contains(s, `if (now !== window.__pactoScale || demoState() !== DEMO_STATE) { window.location.reload(); }`) {
 		t.Fatal("boot.js keeps the large fleet when the address drops the scale")
 	}
-	if !regexp.MustCompile(`\["scale", "fixture", "state", "demo", "empty", "fail"\]\.forEach[\s\S]{0,200}q\.set\(k[\s\S]{0,300}history\.replaceState`).MatchString(s) {
+	if !regexp.MustCompile(`\["scale", "fixture", "state", "demo", "empty", "fail", "names"\]\.forEach[\s\S]{0,200}q\.set\(k[\s\S]{0,300}history\.replaceState`).MatchString(s) {
 		t.Fatal("boot.js leaves a hash-only scale where the page's own links drop it")
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -149,7 +148,7 @@ type SettingsWriter interface {
 // reader may see.
 func (s *Server) installationInput(ctx context.Context, mode string) fleet.InstallationInput {
 	in := fleet.InstallationInput{DeliveryWired: s.opts.Delivery != nil && mode != "open", MCPServed: s.opts.MCPServed,
-		MCPSource: cmp.Or(s.opts.MCPSource, "this dashboard serves no /mcp endpoint"), Now: time.Now().UTC()}
+		MCPSource: cmp.Or(s.opts.MCPSource, "this dashboard serves no /mcp endpoint"), Now: s.now().UTC()}
 	if cfg := s.opts.InstallationConfig; cfg != nil {
 		d, st := cfg(ctx)
 		in.Declared, in.DeclaredState = d, &st

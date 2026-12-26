@@ -2,7 +2,7 @@
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
 import { teamHref } from '../data/facts.ts';
 import { pathOf, nav } from '../ui.svelte.ts';
-import { HOST_KEYS } from '../data/urlParams.ts';
+import { HOST_KEYS, seg } from '../data/urlParams.ts';
 import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';
 import { builderHref } from './doors.ts';
 import { personName, zoneName } from '../../lib/format.ts';
@@ -76,7 +76,8 @@ export const when = localStamp;
 // as every other time does (unified audit round 1, U39, RC34): "every day at 03:00"; the zone label names it once
 export const localClock = (text: string, at = new Date()) => text.replace(/\b([01]?\d|2[0-3]):([0-5]\d) ?UTC\b/g, (_, h: string, m: string) => {
   const d = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate(), +h, +m));
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  // R13-17 (RC34): the converted time names its zone, so a cause's time never sits zoneless beside the page's own times
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} ${zoneName(d)}`;
 });
 // isoStamp: a time in an export (a CSV, a copied command): ISO 8601 on the reader's clock with its offset, so the file
 // states its zone (2026-11-23T03:00:00+01:00)
@@ -193,9 +194,9 @@ export const navTo = (h: unknown) => { const s = h == null ? '' : String(h); if 
 
 // The detail page of an entity, by its selection kind (svc, team, dom, off, ext, cl, src, stage).
 export const detailHref = (k: string, n: string) => (k === 'team' && (!n || n === '(no owner)') ? '#/?group=team&lens=unowned' : null) || ({
-  svc: `#/services/${encodeURIComponent(n)}`, team: teamHref(n), dom: `#/domains/${encodeURIComponent(n)}`,
-  off: `#/offerings/${encodeURIComponent(n)}`, gp: `#/golden-paths/${encodeURIComponent(n)}`, iface: `#/interfaces/${encodeURIComponent(n)}`, adp: `#/adapters/${encodeURIComponent(n)}`, ext: `#/externals/${encodeURIComponent(n)}`, cl: `#/clusters/${encodeURIComponent(n)}`,
-  src: `#/sources/${encodeURIComponent(n)}`, stage: `#/stages/${String(n).split('/').map((x) => encodeURIComponent(x.replace(/^production \((.*)\)$/, 'production'))).join('/')}`,
+  svc: `#/services/${seg(n)}`, team: teamHref(n), dom: `#/domains/${seg(n)}`,
+  off: `#/offerings/${seg(n)}`, gp: `#/golden-paths/${seg(n)}`, iface: `#/interfaces/${seg(n)}`, adp: `#/adapters/${seg(n)}`, ext: `#/externals/${seg(n)}`, cl: `#/clusters/${seg(n)}`,
+  src: `#/sources/${seg(n)}`, stage: `#/stages/${String(n).split('/').map((x) => seg(x.replace(/^production \((.*)\)$/, 'production'))).join('/')}`,
 } as Record<string, string>)[k] || '#/';
 
 // Copy budget: a figure's answer of at most twelve words shows under its question; a longer one moves behind "How to read it".
@@ -244,7 +245,7 @@ export const GLOSS: Record<string, [string, string]> = {
   referrer: ['Referrer', 'An artifact attached to another one in the registry, such as a signature, an approval or a promotion record.'],
   digest: ['Digest', 'The sha256 content address of an artifact. The same digest means the same bytes; promoting a digest is how you roll back.'],
   wrap: ['Wrap as an offering', 'Turn a Helm release or a group of Kubernetes objects that already runs into an offering teams request as a claim. Pacto proposes an XRD and a Composition with provider-helm or provider-kubernetes, adopts in Observe only and manages once there is no diff.'],
-  home: ['Home', 'The start page. With the scope Me or My teams it lists what needs you (decide, fix, review) beside the map of your services; with Fleet it shows the whole fleet, your platform and what Pacto did for you.'],
+  home: ['Home', 'The start page. Showing your team, it lists what needs you (decide, fix, review) beside the map of your services; Showing Everything, it shows the whole organization, your platform and what Pacto did for you.'],
   group: ['Group by', 'The Home map groups the fleet by domain, team or environment, each environment with its clusters inside. Search finds a service, team or domain; the List fold is a paged table for fine search. Open any group for its own page.'],
   canvas: ['Canvas', 'The drafting surface in Build: drag or add blocks, connect them, switch to Code to edit the same draft as YAML. Nothing applies until you preview the impact and publish.'],
   code: ['Code view', 'The exact declarations Pacto generates or reconciles, one click away on every page that has them: copy, download, diff against what runs, and the OCI reference they were published as.'],
@@ -252,7 +253,7 @@ export const GLOSS: Record<string, [string, string]> = {
   builder: ['Platform builder', 'Build in the navigation: where the platform team composes blocks (environments, offerings, golden paths, gates, agent access and integrations) that teams and agents consume. The same builder runs in this dashboard and in the agent tools; publishing needs the authoring scope and records who published.'],
   prompt: ['Agent prompt', 'Connect your agent to Pacto once (Connect an agent in your menu: the MCP configuration, signed in as the agent itself, no token). Then any Agent prompt gives a task to paste into it: the goal, the evidence, the next command and what it must not do. A person still takes approvals.'],
   exact: ['Exact match', 'The running image digest is the one the revision published.'],
-  claim: ['Claim', 'A request a team made for an offering, such as a database. The platform provisions it from the offering and the service uses it.'],
+  claim: ['Request', 'What a team asks of an offering for a service, such as a database. The platform provisions it from the offering and the service uses it. The CLI and the agent tools call it a claim.'],
   schema: ['Schema', 'The shape a contract follows: its fields, their types and which ones are required.'],
   // one term per concept (#600 M15l D9, D14): a producer is the installed package, a provider the service a dependency
   // resolves to, a binding says which one it is, and the owner is a team while the signer is who signed it
@@ -270,7 +271,6 @@ export const GLOSS: Record<string, [string, string]> = {
   door: ['Start', 'How a new service, offering or golden path begins in Build: from scratch, from a golden path or from something already running.'],
   // the words round 4 met unexplained (R4-24, RC42)
   child: ['Child installation', 'Another Pacto installation this one reads, read-only: its services show here as of its last read.'],
-  conformance: ['Conformance', 'Whether what runs matches its contract: Pacto checks the running workload against what the contract declares.'],
   floor: ['Approval floor', 'The fewest people who must approve a change, set by the ladder or the owner policy; Pacto never asks fewer.'],
   ownerClaim: ['Owner claim', 'A team saying it owns something. When two teams claim the same thing they disagree until one gives it up or the owner policy decides.'],
   // the words round 5 met unexplained (R5-21, RC42)
@@ -285,6 +285,8 @@ export const GLOSS: Record<string, [string, string]> = {
   progressive: ['Progressive rollout', 'A gate that moves a version through an environment in waves, a share of its targets at a time, and stops when the error budget runs low.'],
   // each gate kind under its one name (GATE_WORDS), so every gate a step draws is explained (R12-22)
   contractCheck: ['Contract check', 'A gate that stops a version whose contract does not validate.'],
+  readinessMin: ['Readiness minimum', 'A gate that stops a version whose service scores below the readiness minimum its contract declares.'],
+  policyGate: ['Policy', 'A gate that stops a version a policy of the platform team refuses, such as one that forbids a privileged container.'],
   impactCheck: ['Impact check', 'A gate that stops a version which breaks a service that calls it.'],
   approval: ['Approval', 'A gate where a person of the owning team, or of the team the ladder names, approves the version before it moves on.'],
   vulnCheck: ['Vulnerability check', 'A gate that stops a version carrying a known vulnerability at or above the threshold, judged from its signed SBOM and a fresh scan.'],
@@ -299,13 +301,16 @@ export const GLOSS: Record<string, [string, string]> = {
 // The Glossary dialog's entries: the lexicon first (its words are the visible ones), then every other term of GLOSS
 // whose word the lexicon does not already explain. aka is the words that also find it (the lexicon's ALIASES).
 export type GlossEntry = { k: string; t: string; d: string; aka: string[] };
+// R13-19 (RC42): the other words that find a GLOSS entry: a gate's type (vuln, person, waves) finds its one name's entry,
+// and the CLI's claim finds Request
+const GLOSS_AKA: Record<string, string[]> = { claim: ['claim', 'claims'], contractCheck: ['check', 'check gate'], impactCheck: ['impact'], approval: ['person', 'approval gate'], vulnCheck: ['vuln', 'vulnerabilities'], progressive: ['waves', 'budget', 'error budget', 'rollout'], verification: ['verify'], changeWindow: ['window'], policyGate: ['policy gate'], externalCheck: ['external'], runtimeMatch: ['runtime'] };
 // TERMS (R4-24, RC42): the one record every Term, tooltip and the glossary read: the lexicon's line wins over an older
 // GLOSS line for the same key (a Stage is one service in one environment everywhere, never two definitions)
-export const TERMS: Record<string, [string, string]> = { ...GLOSS, ...Object.fromEntries(Object.entries(LEXICON).map(([k, [t, d]]) => [k, [t[0].toUpperCase() + t.slice(1), d]])) };
+export const TERMS: Record<string, [string, string]> = { ...Object.fromEntries(Object.entries(ALIASES).map(([a, k]) => [a, LEXICON[k] as unknown as [string, string]])), ...GLOSS, ...Object.fromEntries(Object.entries(LEXICON).map(([k, [t, d]]) => [k, [t[0].toUpperCase() + t.slice(1), d]])) };
 export const GLOSSARY: GlossEntry[] = (() => {
   const out: GlossEntry[] = Object.entries(LEXICON).map(([k, [t, d]]) => ({ k, t: t[0].toUpperCase() + t.slice(1), d, aka: Object.keys(ALIASES).filter((a) => ALIASES[a] === k) }));
   const seen = new Set(out.map((e) => e.t.toLowerCase()));
-  for (const [k, [t, d]] of Object.entries(GLOSS)) if (!seen.has(t.toLowerCase())) out.push({ k, t, d, aka: [] });
+  for (const [k, [t, d]] of Object.entries(GLOSS)) if (!seen.has(t.toLowerCase())) out.push({ k, t, d, aka: GLOSS_AKA[k] ?? [] });
   return out;
 })();
 // The entry a word names: its own word, an alias or its key; undefined when none does.
