@@ -19,7 +19,7 @@
   import { untrack, tick } from 'svelte';
   import { ladderRows } from '../../iso/scenes.ts';
   import { actor, session } from '../../../lib/session.svelte.ts';
-  import { mayPublish, mayDraft, ownWant, PLATFORM, teamRef } from '../../data/builder/perm.ts';
+  import { mayPublish, mayDraft, ownWant, mineTeam, MINE, PLATFORM, teamRef } from '../../data/builder/perm.ts';
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark, openSlots } from '../../data/builder/states.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { readPending } from '../../data/builder/drafts.ts';
@@ -198,10 +198,11 @@
   let svcV = $state<Record<string, string>>({});
   // the team that owns the service drawn: a published one's, as the server reads it (a published service whose team Pacto
   // does not read answers by kit/acting noOwner); a new one's, the owner its form names, else the reader's own team (ownWant)
-  const svcTeam = $derived(model ? model.team : (svcV.owner || (ownWant('create', 'a new service') as { owner: string }).owner));
+  const svcTeam = $derived(model ? model.team : svcV.owner || mineTeam());
   // audit r3 W03 (RC02): the one permission result (kit/acting mayDraft) decides up front: a view-only person or an agent
   // builds nothing; a person off the owning team draws a draft the team reviews
-  const drawMay = $derived(mayDraft(svcTeam, scope || 'the service'));
+  // a new service whose team is still read is asked of the object it becomes (mine), so the doors never refuse while loading
+  const drawMay = $derived(mayDraft(svcTeam || (model ? "" : `@${MINE}`), scope || 'the service'));
   const can = $derived(drawMay.allowed);
   // undo: reactive, so Undo says "Nothing to undo yet." exactly while the stack is empty (kit/Act)
   const undo = $state<string[]>([]);
