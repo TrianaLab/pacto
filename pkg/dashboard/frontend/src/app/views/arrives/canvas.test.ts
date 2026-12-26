@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule on the reader's clock
 import { load } from 'js-yaml';
-import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import { hostError } from '../../data/prereq.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
@@ -1277,6 +1277,19 @@ describe('RC46 draft keyed to its base revision (V02)', () => {
     expect(rebase(c, 'pay', '1.2.0-preview.fd4f3b10.discarded', {})).toBe(false);
     expect(c.rev).toBe('1.1.0');
   });
+  // R14-08 (RC46) class property: after the person's own publish moves the base to v, no read of any older version (a
+  // snapshot taken before it landed) re-bases the draft or says "published since this draft started"
+  it('never moves a base backwards: every stale read after your own publish keeps the base and says nothing', () => {
+    const vs = ['1.4.0', '1.5.0', '1.5.1', '1.6.0', '1.8.0', '1.9.0', '1.10.0', '2.0.0'];
+    for (let i = 0; i < vs.length; i++) for (let j = 0; j < vs.length; j++) {
+      const c = loadCanvas('dev', 'pay', 'a');
+      svc(c, 'pay', { pub: true, owner: 'team-a', base: { owner: 'team-a' } });
+      c.rev = vs[i]; // the base after the person's own publish
+      const moved = rebase(c, 'pay', vs[j], {});
+      expect(moved, `${vs[i]} then a read of ${vs[j]}`).toBe(j > i);
+      expect(c.rev).toBe(vs[Math.max(i, j)]);
+    }
+  });
 });
 
 // RC08 (unified audit round 2 V14): one golden-path expansion read by the drawing and the Code view
@@ -1411,4 +1424,12 @@ i8('R7-14: the Add list pages its services to call', () => {
   const sb = rf36(jn36(__dirname, 'ServiceBuilder.svelte'), 'utf8');
   e8(sb).not.toMatch(/plainSvcs\.slice\(0, \d+\)/);
   e8(sb).toMatch(/data-cb-svcpage onclick=\{\(\) => \(svcShown \+= SVC_PAGE\)\}/);
+});
+
+describe('callRange: a service the builder adds to call declares the versions it accepts', () => {
+  it('takes the major of the pinned version, and none when the ref pins no version', () => {
+    expect(callRange('ghcr.io/acme/analytics-pipeline:2.3.1@sha256:abc')).toEqual({ compatibility: '^2.0.0' });
+    expect(callRange('oci://localhost:5000/acme/ledger:v1.0.0')).toEqual({ compatibility: '^1.0.0' });
+    expect(callRange('oci://localhost:5000/acme/ledger@sha256:abc')).toEqual({});
+  });
 });

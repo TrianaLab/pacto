@@ -81,6 +81,13 @@ describe('a service\'s Changes', () => {
     expect(strip.textContent).not.toContain('2026-11-30T');
   });
 
+  it('a pair Pacto could not compare stays picked in the selectors the message names (R14-35)', () => {
+    const body = draw(ViewChanges, { ...props, pair: null, imp: null, miss: { a: '9.0.0', b: '1.3.0' } });
+    const sel = (k: string) => body.querySelector<HTMLSelectElement>(`[data-chg="${k}"]`)!;
+    expect([sel('from').value, sel('to').value]).toEqual(['9.0.0', '1.3.0']);
+    expect(sel('from').selectedOptions[0].textContent).toBe('9.0.0 · not found');
+    expect(body.querySelector('[data-cmp-none]')!.textContent).toContain('could not compare 9.0.0 with 1.3.0');
+  });
   it('lists the consumers a breaking change affects, with their confidence', () => {
     const body = draw(ViewChanges, props);
     expect(body.querySelector('.gate .stamp')!.textContent).toBe('Blocked');
@@ -93,6 +100,8 @@ describe('a service\'s Changes', () => {
     const lane = [...body.querySelectorAll('.sankey text')].find((t) => t.textContent!.startsWith('✕ removes'))!;
     expect([...lane.querySelectorAll('tspan')].map((x) => x.textContent)).toEqual(['✕ removes interfaces.api.', 'PUT /orders/{id}/cancel']);
     expect(lane.querySelector('title')!.textContent).toBe('removes interfaces.api.PUT /orders/{id}/cancel');
+    // R14-33: the wrapped lines read as words, one space between them
+    expect(lane.textContent).toContain('✕ removes interfaces.api. PUT /orders/{id}/cancel');
   });
 
   it('counts a consumer on a cluster Pacto cannot see as unknown, never as compatible', () => {

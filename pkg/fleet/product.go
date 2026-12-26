@@ -567,6 +567,10 @@ func (q *Query) productMetaWith(derived []Limitation) ProductMeta {
 // for a caller (e.g. the POST-impact handler) that composes its own product DTO.
 func (q *Query) ProductMeta() ProductMeta { return q.productMeta() }
 
+// AsOf is the snapshot's time, ProductMeta's AsOf without deep-copying the
+// envelope: a fact or a clock read needs only the time.
+func (q *Query) AsOf() time.Time { return q.snap.GeneratedAt }
+
 // serviceEntityRef builds a route-neutral reference to a logical service.
 func serviceEntityRef(s *ServiceRecord) EntityRef {
 	ref := EntityRef{
@@ -2070,14 +2074,25 @@ func (q *Query) serviceOwnedByKey(key, ownerKey string) bool {
 func sortAttention(items []AttentionItem) {
 	// slices.SortStableFunc, never sort.SliceStable: the reflective swapper moved
 	// every large item through typedmemmove, the attention read's main cost at
-	// x100 (round 6 stress leg)
-	slices.SortStableFunc(items, func(a, b AttentionItem) int {
+	// x100 (round 6 stress leg). The stable sort still rotates items many times
+	// over (symMerge), so it orders their indexes and moves each item once.
+	idx := make([]int, len(items))
+	for i := range idx {
+		idx[i] = i
+	}
+	slices.SortStableFunc(idx, func(i, j int) int {
+		a, b := &items[i], &items[j]
 		if si, sj := severityOrder[a.Severity], severityOrder[b.Severity]; si != sj {
 			return cmp.Compare(si, sj)
 		}
 		return cmp.Or(cmp.Compare(a.Category, b.Category), cmp.Compare(b.rank, a.rank), cmp.Compare(a.Label, b.Label),
 			cmp.Compare(a.Entity.Kind, b.Entity.Kind), cmp.Compare(a.Entity.Key, b.Entity.Key), cmp.Compare(a.Code, b.Code), cmp.Compare(a.Reason, b.Reason))
 	})
+	sorted := make([]AttentionItem, len(items))
+	for k, i := range idx {
+		sorted[k] = items[i]
+	}
+	copy(items, sorted)
 }
 
 // hasLimitation reports whether any limitation carries the given code.

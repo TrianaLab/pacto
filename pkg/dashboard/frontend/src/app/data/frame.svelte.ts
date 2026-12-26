@@ -83,7 +83,12 @@ export function fromOverview(o: ProductOverview) {
   frame.sources = sc && sc.total ? { current: sc.available, total: sc.total, down: sc.total - sc.available } : null;
   // R8-01 (RC12): the counts are the snapshot's sourceCounts (the served sources.fleet and sources.connected count the
   // same rows); the sources read adds only the names of the ones that did not answer and what they read
-  void Promise.all([import('./api/ops.ts'), import('./sources.ts')]).then(async ([o, S]) => { const f = S.sourcesDownOf(await o.readSources()); if (frame.sources) frame.sources = { ...frame.sources, affects: f.affects, names: f.down }; }).catch(() => {});
+  // R14-02 (RC12): the names are the served sources.down rows, the same answer as its count, so "4 of 32" names all 4
+  // (a partial or stale source included); what they read is the sources read's words for each kind
+  void Promise.all([import('./api/ops.ts'), import('./sources.ts'), import('./fact.svelte.ts')]).then(async ([o, S, F]) => {
+    const [d, f] = await Promise.all([F.factNow('sources.down'), o.readSources().then(S.sourcesDownOf)]);
+    if (frame.sources && d.known) frame.sources = { ...frame.sources, down: d.total, affects: f.affects, names: d.rows ?? [] };
+  }).catch(() => {});
   promptCtx.asOf = o.meta?.asOf ?? '';
   promptCtx.completeness = o.meta?.completeness ?? '';
 }

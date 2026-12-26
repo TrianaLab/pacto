@@ -39,6 +39,7 @@ export const REGISTRY = {
   'clusters.joined': { served: true, scope: 'fleet', read: 'facts', what: 'the hub and the approved members of the clusters read' },
   'service.claims': { served: true, scope: 'object', read: 'facts', what: 'each offering one service claims, with its provisioning phase, tone and word' },
   'sources.connected': { served: true, scope: 'fleet', read: 'facts', what: 'data sources that answered (the snapshot\'s sourceCounts available)' },
+  'sources.down': { served: true, scope: 'fleet', read: 'facts', what: 'data sources that did not answer in full, by name (sources.fleet less sources.connected)' },
   // ── the reader's own to-dos (the Home badge), and the to-dos a page lists ──
   'todo.own': { served: true, scope: 'person', order: 0, read: 'facts', what: 'everything that waits for you', parts: ['todo.own.decide', 'todo.own.fix', 'todo.own.review'] },
   'todo.own.decide': { served: true, scope: 'person', order: 1, read: 'facts', what: 'decisions that wait for you' },

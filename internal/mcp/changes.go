@@ -156,7 +156,7 @@ func (h *changeHub) observe(ctx context.Context) (prev, next *fleet.Query, chang
 	}
 	h.prev = next
 	if prev == nil {
-		h.log.begin(next.ProductMeta().AsOf)
+		h.log.begin(next.AsOf())
 		return nil, next, nil, nil
 	}
 	changes = fleet.Changes(prev, next)

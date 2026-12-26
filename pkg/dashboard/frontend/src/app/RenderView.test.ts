@@ -27,6 +27,13 @@ describe('RenderView', () => {
     expect(document.querySelector('.empty a')?.getAttribute('href')).toBe('#/');
   });
 
+  it('R14-13 (RC60): Page not found never says the page shows the latest data', async () => {
+    live.page = 'ok';
+    app = mount(RenderView, { target: document.body, props: { res: route('#/nowhere/acme') } });
+    await vi.waitFor(() => expect(document.querySelector('h1')?.textContent).toBe('Page not found'));
+    expect(live.page).toBe('none');
+  });
+
   it('draws the one NotFound when the page\'s object check finds nothing at the address (W30, RC24)', async () => {
     AREAS.teams = async () => ({ pages: [{ match: () => true, load: async () => ({ n: 0 }), view: Probe, missing: () => ({ kind: 'Team', name: 'nope', back: ['Home', '#/'] as [string, string] }) }] });
     app = mount(RenderView, { target: document.body, props: { res: route('#/teams/nope') } });

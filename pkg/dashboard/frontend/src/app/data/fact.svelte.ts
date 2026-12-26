@@ -50,7 +50,20 @@ const landers = new Set<() => void>();
 export const onLand = (f: () => void) => { landers.add(f); return () => { landers.delete(f); }; };
 // a failed or unknown answer over a known one keeps the known one, marked stale (R12-01, R13-01): a refresh never turns a
 // known fact unknown, whether the read failed or the server answered it could not tell this time (a session read mid-poll)
-const land = (id: string, f: FactAnswered) => { const was = store[id]; store[id] = f.state === 'unknown' && was?.state === 'known' ? { ...was, stale: true } : f; fresh.add(id); for (const w of waiting.get(id)?.ws ?? []) w(f); waiting.delete(id); for (const l of landers) l(); };
+// movers (R14-20, RC34): what runs when a known answer lands with another total than the known one it replaces (the live
+// poll's announcement of a move nobody on the page made)
+const movers = new Set<(key: string, scope: FactScope, was: number, now: number) => void>();
+export const onMoved = (f: (key: string, scope: FactScope, was: number, now: number) => void) => { movers.add(f); return () => { movers.delete(f); }; };
+const scopeOfId = (id: string): FactScope => {
+  const [team, domain, env, cluster, object, service, window, configuration, offset, rows] = JSON.parse(id.slice(id.indexOf('|') + 1)) as (string | number)[];
+  return Object.fromEntries(Object.entries({ team, domain, env, cluster, object, service, window, configuration, offset, rows }).filter(([, v]) => v !== '' && v != null)) as FactScope;
+};
+const land = (id: string, f: FactAnswered) => {
+  const was = store[id];
+  store[id] = f.state === 'unknown' && was?.state === 'known' ? { ...was, stale: true } : f; fresh.add(id);
+  if (was?.state === 'known' && f.state === 'known' && was.total !== f.total) for (const m of movers) m(f.key, scopeOfId(id), was.total, f.total);
+  for (const w of waiting.get(id)?.ws ?? []) w(f); waiting.delete(id); for (const l of landers) l();
+};
 
 const scopeId = (s: FactScope) => JSON.stringify([s.team ?? '', s.domain ?? '', s.env ?? '', s.cluster ?? '', s.object ?? '', s.service ?? '', s.window ?? '', s.configuration ?? '', s.offset ?? '', s.rows ?? '']);
 const idOf = (key: string, s: FactScope) => `${key}|${scopeId(s)}`;
@@ -134,10 +147,7 @@ export function refreshFacts(prefix: string) {
     if (!id.startsWith(prefix)) continue;
     asked.delete(id);
     fresh.delete(id);
-    const [key, sid] = [id.slice(0, id.indexOf('|')), id.slice(id.indexOf('|') + 1)];
-    const [team, domain, env, cluster, object, service, window, configuration, offset, rows] = JSON.parse(sid) as [string, string, string, string, string, string, FactScope['window'] | '', string, number | '', number | ''];
-    const scope: FactScope = Object.fromEntries(Object.entries({ team, domain, env, cluster, object, service, window, configuration, offset, rows }).filter(([, v]) => v !== ''));
-    fact(key, scope);
+    fact(id.slice(0, id.indexOf('|')), scopeOfId(id));
   }
 }
 

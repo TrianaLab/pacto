@@ -20,6 +20,6 @@ describe('Try again reads the frame again (R6-08)', () => {
   });
   it('the boot reads the frame on it, and Waiting dispatches it too', () => {
     expect(readFileSync(join(__dirname, '../main.ts'), 'utf8')).toMatch(/addEventListener\(RETRY_EVENT, \(\) => void loadFrame\(\)\)/);
-    expect(readFileSync(join(__dirname, 'Waiting.svelte'), 'utf8')).toMatch(/retried\(\); retry\(\)/);
+    expect(readFileSync(join(__dirname, 'Waiting.svelte'), 'utf8')).toMatch(/retried\(\); retry(?:All)?\(\)/);
   });
 });

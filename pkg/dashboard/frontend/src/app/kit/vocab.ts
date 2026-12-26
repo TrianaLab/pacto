@@ -280,3 +280,13 @@ export const FIELD_HELP: Record<string, string> = {
   backupBucket: `The bucket the database records its changes in, so it can return to any moment. ${BACKUP_GLOSSARY}`,
   backupRetentionDays: 'How many days of changes and backups the database keeps in its backup bucket.',
 };
+
+// R14-21 (RC42): the one record of the Who approves levels, read by every surface (a Stage's choices, the humanizer, the
+// delivery map's sentences, the glossary): its name as a choice, and what a Stage at that level does, as a sentence's verb
+// ("payments in prod waits for a person to approve every change"). No other table words a level.
+export const WHO_APPROVES: Record<string, { name: string; does: string }> = {
+  observe: { name: 'Pacto only observes', does: 'only observes' },
+  advise: { name: 'a person approves every change', does: 'waits for a person to approve every change' },
+  'auto-nonbreaking': { name: 'safe changes go on their own', does: 'promotes safe changes on its own' },
+  autonomous: { name: 'everything goes on its own', does: 'promotes every change on its own' },
+};

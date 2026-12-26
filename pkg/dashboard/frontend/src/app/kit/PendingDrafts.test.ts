@@ -72,3 +72,30 @@ it('opens what a draft changes, field by field, for the person who proposed it',
   expect(document.querySelector('[role=dialog] [data-draft-code] pre')!.textContent).toBe('adapter: oci://r/awsRds:1.1.0@sha256:b\n');
   expect(document.querySelector<HTMLDetailsElement>('[role=dialog] [data-draft-code]')!.open).toBe(false);
 });
+
+// R14-03 (RC02) and R14-32 (RC89): Withdraw is asked of the draft's author, so Alice withdraws her own draft and is offered
+// no Withdraw on an agent's (never a disabled control saying another team proposed it); an agent's draft names the person it
+// was written for; this tab's send the server lists no draft for is named apart, under no figure (R14-08, RC46)
+it('offers Withdraw to the author only and names the person an agent drafted for', async () => {
+  const g = globalThis as { __pactoTestMay?: (owner: string, verb: string, object: string) => string | null | undefined };
+  const prev = g.__pactoTestMay;
+  const asked: string[] = [];
+  g.__pactoTestMay = (owner, verb, object) => {
+    if (verb !== 'withdraw') return prev?.(owner, verb, object);
+    asked.push(object);
+    const by = object.split('|')[4] ?? '';
+    return by === 'alice' ? 'allowed=true&why=change' : `allowed=false&why=author&who=${by}`;
+  };
+  try {
+    const own = { ...d('d1', 'service', 'pay'), actorClass: 'person', author: 'alice', notPublishable: 'you planned this draft yourself' };
+    const agent = { ...d('d2', 'service', 'pay'), author: 'pay-agent', onBehalfOf: 'alice' };
+    vi.spyOn(api, 'blockDrafts').mockResolvedValue({ ...list, drafts: [own, agent] } as never);
+    const a = document.createElement('div'); document.body.append(a);
+    apps.push(mount(PendingDrafts, { target: a, props: { kind: 'service', name: 'pay' } }));
+    await settle();
+    expect(a.querySelector('[data-draft="d1"] [data-act="draft-withdraw:d1"]')?.getAttribute('data-act-by'), 'her own draft: Withdraw, asked of her').toBe('alice');
+    expect(a.querySelector('[data-draft="d2"] [data-act="draft-withdraw:d2"]'), 'an agent\'s draft: no Withdraw she cannot use').toBeNull();
+    expect(asked.some((o) => o.endsWith('|pay-agent')), 'the agent\'s draft is asked of its author').toBe(true);
+    expect(a.querySelector('[data-draft="d2"]')!.textContent).toMatch(/for alice/);
+  } finally { g.__pactoTestMay = prev; }
+});

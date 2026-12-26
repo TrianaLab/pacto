@@ -82,3 +82,36 @@ func TestEveryObjectOwnerReadsOnce(t *testing.T) {
 		}
 	}
 }
+
+// TestEveryOfferingOwnerHasAPersona is R14-07 (RC38): every team that owns an offering of the demo (objectstore's storage,
+// postgresql's infra-data, the platform-* teams) has a person on the Switch person menu whom person.may lets publish and
+// operate it, read by the object as every page reads it; an offering nobody owns is claimable, never locked.
+func TestEveryOfferingOwnerHasAPersona(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
+	snap := q.SnapshotForSerialization()
+	people := []story.Persona{story.Alice, story.Sam, story.Lena, story.Carol, story.Pat}
+	callerOf := func(p story.Persona) facts.Caller {
+		c := facts.Caller{Mode: "shared", User: p.User}
+		for _, g := range p.Groups {
+			c.Teams = append(c.Teams, strings.TrimPrefix(g, "team-"))
+		}
+		return c
+	}
+	found := 0
+	for _, x := range snap.Services {
+		rev := fleet.NewestRevision(snap, x, nil)
+		if rev == nil || rev.Contract == nil || rev.Contract.Service.Offering == "" || rev.Contract.Service.Owner.Team == "" {
+			continue
+		}
+		found++
+		o := facts.ObjectOwner(q, nil, "service:"+x.Name)
+		for _, verb := range []string{"publish", "operate"} {
+			if !slices.ContainsFunc(people, func(p story.Persona) bool { return facts.MayOfObject(callerOf(p), o, verb).Allowed }) {
+				t.Errorf("offering %s (team %s): no persona may %s it", x.Name, rev.Contract.Service.Owner.Team, verb)
+			}
+		}
+	}
+	if found == 0 {
+		t.Fatal("the demo declares no owned offering")
+	}
+}

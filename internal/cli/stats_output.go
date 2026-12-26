@@ -75,7 +75,7 @@ func printStatsGroups(w io.Writer, st *stats.Stats) {
 // folded into human.
 func printByActor(w io.Writer, b *stats.ByActor) {
 	if b != nil {
-		_, _ = fmt.Fprintf(w, "runs by actor: human %d, agent %d, controller %d, break-glass %d, unknown %d\n", b.Human, b.Agent, b.Controller, b.BreakGlass, b.Unknown)
+		_, _ = fmt.Fprintf(w, "runs by actor: human %d, agent %d, controller %d, emergency access %d, unknown %d\n", b.Human, b.Agent, b.Controller, b.BreakGlass, b.Unknown)
 	}
 }
 

@@ -4,7 +4,7 @@
   import Frame from './Frame.svelte';
   import RenderView from './RenderView.svelte';
   import { nav } from './ui.svelte.ts';
-  import { route, DRILL, movedTo, pathOf } from './router.ts';
+  import { route, DRILL, movedTo, pathOf, noteVisit } from './router.ts';
   import Chunk from './kit/Chunk.svelte';
   import { frame, sharedMode } from './data/frame.svelte.ts';
   import { badge, refreshAttention, att } from './data/attention.svelte.ts';
@@ -18,6 +18,8 @@
   // (the browser demo) never gates
   const gated = $derived(!!session.data && sharedMode(session.data) && !!(session.data.login || session.data.tokenLogin) && !session.data.signedIn && !hostSignsIn());
   const res = $derived(route(nav.hash));
+  // R14-27 (RC52): the query each page was left with, for the crumbs that lead back to it
+  $effect(() => { if (res.kind === 'area') noteVisit(nav.hash); });
   // the one attention count: read again on every live tick and every address (Showing rides in it)
   $effect(() => { void live.tick; void nav.hash; if (!gated) void refreshAttention(); });
   // an old address says where it went (W29 W30, RC24): the notice stays on the page it landed on, until the address changes

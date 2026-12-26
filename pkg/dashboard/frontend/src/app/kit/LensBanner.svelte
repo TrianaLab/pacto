@@ -16,4 +16,5 @@
   const L = $derived(LENSES[lens] ?? (lens ? [lens, lens] : null));
 </script>
 
-{#if L}<div class="modebar" id="modebar" role="status" data-lens={lens}><b>{L[0]} lens.</b> Showing {L[1]} {(void nav.hash, lensScope(lens))}.{#if detail}{' '}{@render detail()}{/if} <a class="btn" href={lensHref('', { exc: '' })} data-lens-leave={lens}>Leave the {L[0]} lens</a></div>{/if}
+<!-- R14-24 (RC63): the sentence is one flex item, so its count links stay inline in it, never each on a line of its own -->
+{#if L}<div class="modebar" id="modebar" role="status" data-lens={lens}><span data-lens-said><b>{L[0]} lens.</b> Showing {L[1]} {(void nav.hash, lensScope(lens))}.{#if detail}{' '}{@render detail()}{/if}</span> <a class="btn" href={lensHref('', { exc: '' })} data-lens-leave={lens}>Leave the {L[0]} lens</a></div>{/if}

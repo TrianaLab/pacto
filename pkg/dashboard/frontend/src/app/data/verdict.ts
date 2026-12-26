@@ -128,11 +128,11 @@ export const ladderChecks = (ladder: string, from: string, to: string, proposed:
 };
 // stepChecks: the served counts, results and tone of one service's step into env (pkg/facts step.*, over GET
 // /api/delivery/steps): every figure the strip, the Next line, the Stage and the decision page say about its gates
-export type StepFacts = Record<'checks' | 'platform' | 'services' | 'failing' | 'waiting' | 'unknown' | 'notRun' | 'accepted' | 'passing' | 'tone', Fact>;
+export type StepFacts = Record<'checks' | 'platform' | 'services' | 'failing' | 'waiting' | 'unknown' | 'notRun' | 'notHere' | 'accepted' | 'passing' | 'tone', Fact>;
 export function stepChecks(svc: string, env: string): StepFacts {
   const o = { object: `${svc}/${env}` };
   return { checks: fact('step.checks', o), platform: fact('step.checksPlatform', o), services: fact('step.checksServices', o), failing: fact('step.checksFailing', o), waiting: fact('step.checksWaiting', o),
-    unknown: fact('step.checksUnknown', o), notRun: fact('step.checksNotRun', o), accepted: fact('step.checksAccepted', o), passing: fact('step.checksPassing', o), tone: fact('step.tone', o) };
+    unknown: fact('step.checksUnknown', o), notRun: fact('step.checksNotRun', o), notHere: fact('step.checksNotHere', o), accepted: fact('step.checksAccepted', o), passing: fact('step.checksPassing', o), tone: fact('step.tone', o) };
 }
 // the step's one tone, served: warn, wait, unknown or ok ('unknown' until it is read)
 export const stepTone = (f: StepFacts): 'warn' | 'wait' | 'unknown' | 'ok' => (((f.tone.state === 'known' ? f.tone.rows[0] : undefined) as 'warn' | 'wait' | 'unknown' | 'ok' | undefined) ?? 'unknown');
@@ -177,18 +177,20 @@ export function whoApprovesSaid(cs: readonly Check[], env: string): string {
 export function gatesWords(f: StepFacts, short = false): string {
   // every count the sentence says is a known one: a part still read says '…', a part Pacto cannot tell says the gates are
   // unknown, never a 0 that would read as "every check passes"
-  const parts0 = [f.failing, f.waiting, f.unknown, f.notRun, f.accepted, f.passing, f.checks];
+  const parts0 = [f.failing, f.waiting, f.unknown, f.notRun, f.notHere, f.accepted, f.passing, f.checks];
   if (parts0.some((x) => x.state === 'loading')) return '…';
   const known = parts0.flatMap((x) => (x.state === 'known' ? [x] : []));
   if (known.length < parts0.length) return 'its gates are unknown';
-  const [failing, , , , accepted] = known;
+  const [failing, , , , , accepted] = known;
   const names = (x: FactKnown) => (short || !x.rows.length ? '' : ` (${x.rows.map(gateLabel).join(', ')})`);
-  const [fail, wait, unk, notRun, acc, pass, all] = known.map((x) => x.total);
+  const [fail, wait, unk, notRun, here, acc, pass, all] = known.map((x) => x.total);
   const parts = [
     ...(fail ? [`${fail === 1 ? 'one does' : `${fail} do`} not pass${names(failing)}`] : []),
     ...(wait ? [`${wait === 1 ? 'one waits' : `${wait} wait`} for a person`] : []),
     ...(unk ? [`${unk} Pacto cannot tell`] : []),
     ...(notRun ? [`${notRun === 1 ? 'one has' : `${notRun} have`} not run yet`] : []),
+    // a check this Stage does not run: Pacto cannot observe it here, never a pass and never a failure
+    ...(here ? [`${here === 1 ? 'one is' : `${here} are`} not run here`] : []),
     ...(acc ? [`${acc} accepted${names(accepted)}`] : []),
   ];
   if (!parts.length) return `${all} ${all === 1 ? 'check passes' : 'checks pass'}`;

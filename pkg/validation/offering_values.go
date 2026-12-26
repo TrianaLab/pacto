@@ -353,10 +353,12 @@ func nearestOf(got any, want []any) any {
 		}
 		names = append(names, s)
 	}
-	if n := nearestName(g, names); n != nil {
+	// R14-30 (RC18): only a name close by edit distance is the closest value; one far from every value (tiny against
+	// large, medium and small) names none, never the first value of the list
+	if n := nearestName(g, names); n != nil || len(want) > 1 {
 		return n
 	}
-	return want[0]
+	return want[0] // the one value there is
 }
 
 // nearestName is the declared name closest to got (see

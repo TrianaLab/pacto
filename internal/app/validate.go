@@ -171,7 +171,7 @@ func withBlockChecks(ctx context.Context, stages []validation.Stage, c *contract
 		in.Refs = refs
 		out, notes := block.Checked(ctx, in)
 		for _, r := range out {
-			if e, inEnv := blockError(r, cfg.Name, refs[cfg.Name].Offering.Service, files, fsys); inEnv {
+			if e, inEnv := blockError(r, cfg.Name, cfg.Ref, refs[cfg.Name].Offering.Service, files, fsys); inEnv {
 				addError(perEnv, e)
 			} else {
 				addError(inline, e)
@@ -339,7 +339,7 @@ func blockInput(c *contract.Contract, cfg contract.Configuration, name string, d
 // o) as a validate error ending with its next step, and whether it is an
 // environment's: in the values file that environment's entry in files
 // names, located there.
-func blockError(r refusal.Refusal, cfgName string, o contract.Service, files map[string]contract.Environment, fsys fs.FS) (contract.ValidationError, bool) {
+func blockError(r refusal.Refusal, cfgName, ref string, o contract.Service, files map[string]contract.Environment, fsys fs.FS) (contract.ValidationError, bool) {
 	env, key, inEnv := envField(r.Path)
 	if !inEnv {
 		key = strings.TrimPrefix(r.Path, "values.")
@@ -359,7 +359,8 @@ func blockError(r refusal.Refusal, cfgName string, o contract.Service, files map
 	case refusal.TierNotTunable:
 		next = "set it once in configurations[" + cfgName + "].values, or ask " + cmp.Or(o.Owner.DisplayString(), "the offering owner") + " to mark it " + schemax.TierKeyword + ": " + schemax.TierTunable
 	case refusal.ParameterOutOfRange, refusal.ParameterNotDeclared, refusal.ClassNotOffered, refusal.ParameterRequired:
-		next += "; pacto fleet get " + o.Name + " lists the parameters"
+		// R14-30 (RC18): the command that reads the offering's parameters, the one block read of every kind
+		next += "; " + block.InputSchemaCommand(ref) + " lists the parameters"
 	}
 	msg += ". Next: " + next
 	if !inEnv {

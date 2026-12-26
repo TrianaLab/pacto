@@ -124,21 +124,12 @@ func holdGC(story bool) (restore func()) {
 	}
 }
 
-// readyLater is the adapter's turn after a person's request c published
-// rev: for a service with no Stage, demoReadyAfter later it reports what the
-// request added Ready and the tab refolds; a service with Stages turns Ready
-// in each environment as the promoter delivers it there.
+// readyLater is the adapter's turn after a person's request c published rev: what the request added turns Ready in each
+// environment as the promoter delivers rev there (readyIn), never at the publish. R14-06 (RC06): a service no Stage
+// delivers gets no simulated report keyed on its claim: nothing runs the revision that asks for it, so its request stays
+// Claimed until a delivery runs it, and a missing report is unknown, never Ready.
 func (f *demoFolder) readyLater(rev fleet.RawRevision, c block.Change) {
-	if f.ask(rev, c) { // a service with Stages: Ready follows delivery (readyIn), never the publish
-		return
-	}
-	go func() {
-		time.Sleep(demoReadyAfter)
-		f.ready = requestTurn(f.ready, requestReady(f.cur.Load(), rev, c, time.Now().UTC()))
-		if err := f.fold(); err != nil {
-			js.Global().Get("console").Call("error", "the request's resources did not fold: "+err.Error())
-		}
-	}()
+	f.ask(rev, c)
 }
 
 // previewLater is the adapter's turn after a person published preview

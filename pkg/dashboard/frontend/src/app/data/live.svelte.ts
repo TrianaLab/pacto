@@ -7,7 +7,10 @@ import { api } from '../../lib/api.ts';
 import { live, observe, editing } from '../../lib/live.svelte.ts';
 import { setSnapshot, forget } from './core.ts';
 import { frame, fromOverview, loadFrame } from './frame.svelte.ts';
-import { refreshFacts } from './fact.svelte.ts';
+import { refreshFacts, onMoved } from './fact.svelte.ts';
+import { scope as showing, ownerKey } from '../kit/scope.ts';
+import { toast } from '../ui.svelte.ts';
+import { plural } from '../../lib/format.ts';
 import { isOffline } from '../router.ts';
 import { bootParam } from './bootParam.ts';
 import { pollPaused, type PollState } from './interaction.ts';
@@ -55,12 +58,27 @@ export async function liveTick(asked = false): Promise<void> {
   }
 }
 
+// R14-20 (RC34): a move nobody on the page made (the browser demo's promoters, another person's write on a shared
+// dashboard) that changes the reader's own To do (the badge: todo.view over their teams) is said once, in a toast, never a
+// silent 18 -> 19. A change within OWN_MS of the reader's own write is theirs: it is said by that write's own toast.
+export const OWN_MS = 15000;
+let ownAt = 0;
+export const markOwn = (now = Date.now()) => { ownAt = now; };
+export function announceMoved(key: string, sc: { team?: string }, was: number, now: number, at = Date.now()): string {
+  const mine = showing.teams.length ? showing.teams.map(ownerKey).join(',') : '';
+  if (key !== 'todo.view' || (sc.team ?? '') !== mine || at - ownAt < OWN_MS) return '';
+  const d = now - was, said = `${d > 0 ? plural(d, 'new thing') + ' to do' : plural(-d, 'thing') + ' left your to-do'}: Pacto read a change nobody on this page made. Your to-do is ${now} now.`;
+  toast(said, 8000);
+  return said;
+}
+
 export function startLive() {
+  onMoved((k, sc, was, now) => void announceMoved(k, sc, was, now));
   // pacto:refresh: something moved that the page did not poll for. A page control dispatches it after the person's own
   // write (a publish, a request, a removal): what they did lands at once, wherever they read (cold test 1 B2). A host whose
   // state moves outside the page (the browser demo's promoter after each step) sends it with detail.host: it lands now too,
   // unless the reader is editing a field, where it waits until they leave it.
-  window.addEventListener('pacto:refresh', (e) => { forceTick(true, !(e as CustomEvent).detail?.host); refreshFacts('todo.'); follow(); });
+  window.addEventListener('pacto:refresh', (e) => { const own = !(e as CustomEvent).detail?.host; if (own) markOwn(); forceTick(true, own); refreshFacts('todo.'); follow(); });
   // pacto:identity is a switch of person (the browser demo's Switch person): who the frame names, their teams and the
   // decisions waiting for them are read again with the new identity, then the page.
   window.addEventListener('pacto:identity', () => { void loadFrame().then(() => forceTick(true)); });

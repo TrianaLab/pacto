@@ -85,4 +85,20 @@ export function mineOf(l: BlockDraftList | null, me: string, n = 3): PendingDraf
   return who ? (l?.drafts ?? []).filter((d) => d.author?.toLowerCase() === who).slice(0, n) : [];
 }
 
+// pendingNames (R14-08, RC46): the names the pending drafts of kind hold, the server's and this tab's sends alike, so a
+// default name a page proposes for a new object (a source's argocd) never collides with a draft already waiting
+export const pendingNames = (l: BlockDraftList | null, kind: string): string[] => (l?.drafts ?? []).filter((d) => d.kind === kind && !!d.name).map((d) => d.name as string);
+// staleBase (R14-08, RC46): the one answer of a builder whose draft was made on published version from and that now reads
+// version to as published. same: nothing moved (or the draft names no version yet, which it takes silently); behind: the
+// read is not newer than the draft's base, a read taken before the person's own publish landed (1.9.0 published, the page
+// still reads 1.8.0): the draft keeps its base, nothing re-bases and nothing is said; own: a version this person published
+// (draftStore ownPublished): re-based without a word; other: someone else published since: re-based, and said.
+export type StaleBase = 'same' | 'behind' | 'own' | 'other';
+const bare = (v: string) => v.replace(/^v/, '');
+export function staleBase(obj: store.Target, from: string | undefined, to: string): StaleBase {
+  if (!from || !to || bare(from) === bare(to)) return 'same';
+  if (bare(to).localeCompare(bare(from), undefined, { numeric: true }) <= 0) return 'behind';
+  return store.ownPublished(obj, to) ? 'own' : 'other';
+}
+
 export const FACT: Fact = { id: 'pending-drafts', kind: 'pending', selector: 'data/builder/drafts.ts#pendingAt', read: 'blockDrafts', surfaces: ['data-draft'] };

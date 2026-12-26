@@ -131,3 +131,52 @@ it('no label in the app names two controls', () => {
   const bad = files.flatMap((f) => sharedLabels(readFileSync(f, 'utf8')).map((c) => `${f.slice(process.cwd().length + 1)}: ${c}`));
   expect(bad).toEqual([]);
 });
+
+// R14-14 (RC96): one control, one name, from the string it shows. Three static rules over every component; the e2e crawler
+// (vqa-detect.js no-name) holds the same over every rendered route:
+//   hiddenCopies   a visually hidden twin of an element's title (the Code view's agent line: its hidden copy squashed the
+//                  command's spacing and shortened its digest while the title had the right one): draw the string once
+//   nestedControls a link or button inside another (an anchor nested in a button is announced as a link inside a button)
+//   nameMismatch   an aria-label that leaves out a word the control shows (WCAG 2.5.3 label in name)
+const markup = (src: string) => strip(strip(src, /<!--[\s\S]*?-->/g), /<script\b[\s\S]*?<\/script>/g);
+export function hiddenCopies(src: string): string[] {
+  const s = markup(src), out: string[] = [];
+  for (const m of s.matchAll(/\btitle=\{([^}]+)\}/g)) {
+    const x = m[1].trim().match(/^[A-Za-z_$][\w$.]*/)?.[0];
+    if (!x) continue;
+    const v = s.slice(m.index, m.index + 600).match(/class="visually-hidden"[^>]*>([\s\S]*?)<\/span>/);
+    const re = new RegExp('(^|[^\\w.])' + x.replace(/[.$]/g, '\\$&') + '(?!\\w)');
+    if (v && [...v[1].matchAll(/\{([^}]*)\}/g)].some((e) => re.test(e[1]))) out.push(`title={${x}} with a visually hidden copy`);
+  }
+  return out;
+}
+export function nestedControls(src: string): string[] {
+  const s = markup(src), out: string[] = [];
+  for (const m of s.matchAll(/<(button|a)\b(?:[^>{]|\{[^}]*\})*>([\s\S]*?)<\/\1>/g)) if (/<(?:a|button)\b|<Act\b|<Copyable\b/.test(m[2])) out.push(m[0].replace(/\s+/g, ' ').slice(0, 120));
+  return out;
+}
+const WORDS = (t: string) => (t.toLowerCase().match(/\p{L}{3,}/gu) ?? []);
+export function nameMismatch(src: string): string[] {
+  const s = markup(src), out: string[] = [];
+  for (const m of s.matchAll(/<(button|a)\b((?:[^>{]|\{[^}]*\})*)\baria-label="([^"{]+)"(?:[^>{]|\{[^}]*\})*>([^<{]+)<\/\1>/g)) {
+    const name = m[3].toLowerCase(), lost = WORDS(m[4].replace(/&\w+;/g, ' ')).filter((w) => !name.includes(w));
+    if (lost.length) out.push(`aria-label="${m[3]}" leaves out "${lost.join(' ')}"`);
+  }
+  return out;
+}
+it('the R14-14 lints themselves', () => {
+  expect(hiddenCopies('<p title={note}>x<span class="visually-hidden"> · {note}</span></p>')).toHaveLength(1);
+  expect(hiddenCopies('<li title={s}>{s}<span class="visually-hidden">{st === 1 ? "done" : ""}</span></li>')).toEqual([]);
+  expect(nestedControls('<button type="button">Why? <a href="#/x">Why waiting?</a></button>')).toHaveLength(1);
+  expect(nestedControls('<button type="button">Save</button><a href="#/">Home</a>')).toEqual([]);
+  expect(nameMismatch('<button type="button" aria-label="Open the plan">Unfreeze</button>')).toHaveLength(1);
+  expect(nameMismatch('<a href="#/" aria-label="Back to the map">← Map</a><button aria-label="Close">✕</button>')).toEqual([]);
+});
+it('R14-14: no control or command carries a second, hidden copy of its words, a nested control or a name that drops its words', () => {
+  const files: string[] = [];
+  const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith('.svelte')) files.push(p); } };
+  walk(`${process.cwd()}/src/app`);
+  const rel = (f: string) => f.slice(process.cwd().length + 1);
+  const bad = files.flatMap((f) => { const t = readFileSync(f, 'utf8'); return [...hiddenCopies(t), ...nestedControls(t), ...nameMismatch(t)].map((c) => `${rel(f)}: ${c}`); });
+  expect(bad).toEqual([]);
+});

@@ -111,12 +111,28 @@ func Open(registry string, kc authn.Keychain, insecure []string) (*Store, error)
 }
 
 // Put stores d as pending: it sets CreatedAt, ExpiresAt and ID and answers
-// the stored draft. It is refused past MaxPending pending drafts in the
+// the stored draft. A draft that repeats a pending one (blockdraft.Repeat:
+// the same intent, author and person) writes nothing and answers the
+// pending one. It is refused past MaxPending pending drafts in the
 // repository or MaxPerAuthor of d's author.
 func (s *Store) Put(ctx context.Context, d blockdraft.Draft) (blockdraft.Draft, error) {
 	sc, err := s.scan(ctx)
 	if err != nil {
 		return d, err
+	}
+	d.OnBehalfOf = blockdraft.For(d)
+	if d.IntentDigest != "" {
+		pending := make([]blockdraft.Draft, 0, len(sc.pending))
+		for _, id := range sc.pending {
+			o, err := s.read1(ctx, id, sc.tag(id))
+			if err != nil {
+				return d, err
+			}
+			pending = append(pending, o)
+		}
+		if o := blockdraft.Repeat(pending, d); o != nil {
+			return *o, nil
+		}
 	}
 	author := authorKey(d.Author)
 	switch {

@@ -24,7 +24,9 @@ export function draftTitle(d: Pick<Draft, 'kind' | 'name' | 'fields' | 'baseDige
   if (ws.length && !d.baseDigest) return `New ${what(d)}`; // a create shows its fields in its review, never as an edit's
   return ws.length ? `Change ${andList(ws)} of ${what(d)}` : what(d);
 }
-export const draftCredit = (d: Pick<Draft, 'author' | 'actorClass'>) => (d.actorClass === 'agent' ? `an agent's draft, planned by ${d.author}` : `proposed by ${whoSaid(d.author)}`);
+// R14-32 (RC89): an agent's draft names the person it was written for (onBehalfOf), the same words pacto block drafts and
+// pacto_block_drafts print (pkg/blockdraft Byline): a draft never loses the person it is for
+export const draftCredit = (d: Pick<Draft, 'author' | 'actorClass'> & { onBehalfOf?: string }) => (d.actorClass === 'agent' ? `an agent's draft, planned by ${d.author}${d.onBehalfOf ? ` for ${whoSaid(d.onBehalfOf)}` : ''}` : `proposed by ${whoSaid(d.author)}`);
 // R8-36: what a withdrawal tells the draft's author, per person: your own draft says nobody is told, never "its author"
 export const withdrawnSaid = (author: string | undefined, me = session.data?.user ?? ''): string =>
   !author ? 'Whoever proposed it sees it withdrawn by you' : author.toLowerCase() === me.toLowerCase() ? 'It is your own draft: nobody else is told' : `${whoSaid(author)} sees it withdrawn by you`;

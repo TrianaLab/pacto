@@ -189,6 +189,11 @@ func (a *demoAuditStore) operation(o *delivery.OperationObject, svc, action stri
 	p := storyAuditRegistry + "decisions/" + env + "/" + svc
 	d := auditDemoDesc(p, o.Metadata.Name+"/"+action, auditDecision, action, o.Spec.Actor.User, auditObjectOf(o, svc), "", at)
 	d.Annotations[ociindex.AnnEnvironment] = env
+	// R14-12 (RC33): the run record emitRun writes carries this id, so the run opens this record by it (never by time)
+	d.Annotations[ociindex.AnnRun] = demoUID(o.Metadata.UID)
+	if o.Status.Outcome != "" {
+		d.Annotations[ociindex.AnnOutcome] = string(o.Status.Outcome)
+	}
 	return a.append(p, o.Metadata.Name+"-"+action, d, auditlog.VerdictVerified)
 }
 
@@ -232,6 +237,7 @@ func (a *demoAuditStore) promotions(records []runrecord.Record, approvers []stri
 		if held, err := time.ParseDuration(r.HeldFor); err == nil && held > 0 {
 			ap := auditDemoDesc(p, tag+"/approved", auditDecision, "approved", approvers[i%len(approvers)], r.Service, "", r.RecordedAt.Add(-5*time.Minute))
 			ap.Annotations[ociindex.AnnEnvironment] = env
+			ap.Annotations[ociindex.AnnRun] = r.ID
 			if err := a.append(p, tag+"-approved", ap, auditlog.VerdictVerified); err != nil {
 				return err
 			}
@@ -239,6 +245,9 @@ func (a *demoAuditStore) promotions(records []runrecord.Record, approvers []stri
 		}
 		pr := auditDemoDesc(p, tag+"/promoted", auditDecision, "promoted", "pacto-promoter", r.Service, subject, r.RecordedAt)
 		pr.Annotations[ociindex.AnnEnvironment] = env
+		// R14-12 (RC33): the promotion names its run and how it ended, so a failed run opens a record that says failed
+		pr.Annotations[ociindex.AnnRun] = r.ID
+		pr.Annotations[ociindex.AnnOutcome] = r.Outcome
 		if err := a.append(p, tag+"-promoted", pr, auditlog.VerdictVerified); err != nil {
 			return err
 		}

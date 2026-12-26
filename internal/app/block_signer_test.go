@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
 
 // TestBlockSignerNamesAPersonOnlyForALogin: the kernel's write gate
@@ -49,5 +50,17 @@ func TestBlockSignerNamesAPersonOnlyForALogin(t *testing.T) {
 	}
 	if trustedPublisherKey(&block.Trust{}, key+".missing", block.KindOffering) {
 		t.Error("a key file that does not load is a trusted publisher")
+	}
+}
+
+// TestBlockSignerReadsAnAmbientTokenAsAToken: a CI job's ambient OIDC token
+// (SIGSTORE_ID_TOKEN) names no person, so the kernel reads it as a token, the
+// signer whose publish drafts for a named person (unified audit R14-32).
+func TestBlockSignerReadsAnAmbientTokenAsAToken(t *testing.T) {
+	o := sigstoreRoot(t)
+	t.Setenv("SIGSTORE_ID_TOKEN", testutil.TokenWith(map[string]string{"sub": "repo:acme/invoices", "iss": "https://token.actions.githubusercontent.com",
+		"job_workflow_ref": "acme/invoices/.github/workflows/ci.yml@refs/heads/main"}))
+	if got := blockSigner(WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Signing: o}}), block.KindOffering); got != block.SignerToken {
+		t.Fatalf("an ambient token: %s, want %s", got, block.SignerToken)
 	}
 }

@@ -26,7 +26,7 @@ tools to an agent and ` + "`pacto skills`" + ` prints what an agent needs to kno
 
 - Check a change with pacto_check and plan it with pacto_block_plan or
   pacto_delivery_operation_plan before it applies.
-- Operate through Pacto; use the cluster directly only for break-glass.
+- Operate through Pacto; use the cluster directly only under emergency access.
 `
 
 // agents plans the Pacto section of AgentsFile: the file when the folder

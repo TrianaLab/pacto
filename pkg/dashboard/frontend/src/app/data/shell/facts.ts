@@ -92,6 +92,7 @@ export const SHELL_FACTS = {
   'step.checksWaiting': { served: true, scope: 'object', read: 'facts', what: 'a step\'s gates that wait for a person' },
   'step.checksUnknown': { served: true, scope: 'object', read: 'facts', what: 'a step\'s gates Pacto cannot tell' },
   'step.checksNotRun': { served: true, scope: 'object', read: 'facts', what: 'a step\'s gates not run yet for its candidate' },
+  'step.checksNotHere': { served: true, scope: 'object', read: 'facts', what: 'a step\'s gates its Stage does not run, not observable here' },
   'step.checksAccepted': { served: true, scope: 'object', read: 'facts', what: 'a step\'s gates a person accepted past' },
   'step.checksPassing': { served: true, scope: 'object', read: 'facts', what: 'a step\'s gates that pass' },
   'step.tone': { served: true, scope: 'object', read: 'facts', what: 'a step\'s one tone: warn, wait, unknown or ok' },

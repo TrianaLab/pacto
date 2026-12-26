@@ -30,6 +30,9 @@ const (
 	StepWaiting  = "waiting"  // a person's decision is asked now
 	StepAccepted = "accepted" // it did not pass and a person decided past it
 	StepNotRun   = "notrun"   // nothing has judged it for this candidate yet
+	// StepNotHere: a gate the step runs on other Stages that this Stage does not run (SegmentGate on), so its evidence is
+	// not observable in this environment. Unknown family (can't observe is no contradiction): never a pass, never a failure.
+	StepNotHere = "nothere"
 )
 
 // StepGateResult is one gate on a step and its result for the candidate.
@@ -39,7 +42,7 @@ type StepGateResult struct {
 	Block     string `json:"block,omitempty" doc:"The platform map's gate block, when the published map names one for this step"`
 	Platform  bool   `json:"platform" doc:"The platform map names it; false is a gate only the Stage's own delivery declaration adds"`
 	Rule      string `json:"rule" doc:"The rule, in words"`
-	Result    string `json:"result" enum:"pass,fail,unknown,waiting,accepted,notrun"`
+	Result    string `json:"result" enum:"pass,fail,unknown,waiting,accepted,notrun,nothere"`
 	Reason    string `json:"reason,omitempty" doc:"Why it has that result, in words"`
 	Cause     string `json:"cause,omitempty" doc:"Why the check could not complete a call, kept beside its reason"`
 	Remedy    string `json:"remedy,omitempty" doc:"What makes a gate that failed or that Pacto could not tell pass, in words"`
@@ -74,6 +77,7 @@ type StepCounts struct {
 	Waiting  int `json:"waiting"`
 	Accepted int `json:"accepted"`
 	NotRun   int `json:"notRun"`
+	NotHere  int `json:"notHere" doc:"Gates this Stage does not run, whose evidence is not observable here: never a pass, never a failure"`
 	Platform int `json:"platform" doc:"Of Total, the gates the platform map names"`
 	After    int `json:"after" doc:"Of Total, the gates judged after release"`
 	In       int `json:"in" doc:"Of Total, the gates a list on the way in shows (each gate's in): the figure a step's gate chip says"`
@@ -449,6 +453,7 @@ func evaluateStep(in stepIn) StepEvaluation {
 		ev.Candidate, ev.Waves = cmp.Or(in.read[st.Status.Candidate].Version, in.plan.ToVersion), in.plan.Waves
 		j.verdicts, j.judged, j.candidate = in.plan.Verdicts, true, ev.Candidate
 	}
+	j.stage = delivery.StageKey(st.Metadata, st.Metadata.Name)
 	// a step lists Progressive rollout once (foldRollout); the ladder's segment states keep judging each gate (judgeGates)
 	ev.Gates, ev.Approvals = foldRollout(judgeGates(gates, j)), j.approvals
 	return ev
@@ -466,6 +471,7 @@ type gateJudgement struct {
 	judged    bool     // a change or a plan is judged
 	env       string
 	candidate string
+	stage     string // the judged Stage's key; "" when none (the ladder's chips judge a step, not a Stage)
 }
 
 // judgementOf is what o's gates are judged from on the step into env.
@@ -524,7 +530,7 @@ func judgeGates(gates []SegmentGate, j gateJudgement) []StepGateResult {
 }
 
 // resultRank orders a gate's results worst first: the one a folded gate reads.
-var resultRank = []string{"fail", "waiting", "unknown", "notrun", "accepted", "pass"}
+var resultRank = []string{"fail", "waiting", "unknown", "nothere", "notrun", "accepted", "pass"}
 
 // foldRollout is R12-04 (RC10): waves and an error budget are one gate a change reads, Progressive rollout (pkg/facts
 // stepGroup), so a step lists it once, with the worse of their two results (and that one's reason, measure and remedy):
@@ -567,10 +573,7 @@ func gateResult(g SegmentGate, tv typedVerdicts, d decided, j gateJudgement) Ste
 	r := StepGateResult{Type: g.Type, Block: g.Block, Platform: g.Block != "", Rule: g.Rule, Result: StepNotRun, After: g.Type == GateTypeVerify || g.Type == GateTypeSoak}
 	done := g.Type == GateTypePerson && personResult(&r, d, j) || verdictResult(&r, tv, d) || g.Type == GateTypePerson && concludedPerson(&r, j.op)
 	if !done {
-		r.Reason = notRunReason(r, j)
-		if r.Reason == "" {
-			r.Result, r.Reason = StepPass, "Verified after release"
-		}
+		r.Result, r.Reason = notRunResult(g, r, j)
 	}
 	for _, v := range []*delivery.Verdict{tv.fail, tv.unknown} {
 		if v != nil && r.Cause == "" {
@@ -683,17 +686,21 @@ func concludedPerson(r *StepGateResult, o *delivery.OperationObject) bool {
 	return true
 }
 
-// notRunReason says why a gate has not run; "" for a gate judged after release
-// of a change that succeeded verified, which passed.
-func notRunReason(r StepGateResult, j gateJudgement) string {
+// notRunResult is the result of a gate no verdict or decision judged, and why:
+// one the step runs on other Stages and the judged one does not (g.on, the
+// Stages segmentOf counts) is not observable here; a gate judged after release of a change
+// that succeeded verified passed; else it has not run yet.
+func notRunResult(g SegmentGate, r StepGateResult, j gateJudgement) (string, string) {
 	o := j.op
 	switch {
+	case j.stage != "" && g.on != nil && !g.on[j.stage] && g.Type != GateTypePerson:
+		return StepNotHere, "Not run here: this Stage does not run this check, so Pacto cannot tell"
 	case r.After && o != nil && o.Status.Outcome == delivery.Succeeded && o.Status.Verification == delivery.Verified:
-		return ""
+		return StepPass, "Verified after release"
 	case !j.judged:
-		return "Nothing has moved into " + j.env + " yet"
+		return StepNotRun, "Nothing has moved into " + j.env + " yet"
 	}
-	return "Not run yet for " + cmp.Or(j.candidate, "this change")
+	return StepNotRun, "Not run yet for " + cmp.Or(j.candidate, "this change")
 }
 
 // verdictGate is a check the step draws no gate for, in its own name.
@@ -818,6 +825,8 @@ func countStep(gs []StepGateResult) StepCounts {
 			c.Waiting++
 		case StepAccepted:
 			c.Accepted++
+		case StepNotHere:
+			c.NotHere++
 		default:
 			c.NotRun++
 		}
@@ -855,23 +864,26 @@ func namedGates(ev StepEvaluation, result string) string {
 // "" when it does not.
 func conditionState(ev StepEvaluation, held bool) (string, string) {
 	env := ev.Environment
+	// R14-05 (RC10): a hold is one Stage's, one service in one environment: it names that service, never "nothing moves
+	// into prod" beside a freeze whose caption says other services keep moving
+	what := cmp.Or(ev.Service, "This service") + " does not move into "
 	why := ""
 	if ev.Hold != nil {
 		why = strings.TrimRight(ev.Hold.Why, ". ")
 	}
 	switch ev.Condition {
 	case "paused":
-		return "paused", "Paused" + whySaid(why) + ". Nothing moves into " + env + " until Pacto reads the Stage again; no person decides it."
+		return "paused", "Paused" + whySaid(why) + ". " + what + env + " until Pacto reads the Stage again; no person decides it."
 	case "failed":
-		return "failed", cmp.Or(ev.Running, "Its running version") + " failed in " + env + ". Nothing moves into " + env + " until it is fixed or rolled back."
+		return "failed", cmp.Or(ev.Running, "Its running version") + " failed in " + env + ". " + what + env + " until it is fixed or rolled back."
 	case "frozen":
 		said := "Frozen" + whySaid(why)
 		if w, ok := strings.CutPrefix(why, "frozen "); ok {
 			said = "Frozen " + w // the promoter's words already say it: "frozen by alice while …"
 		}
-		return "frozen", said + ". Nothing moves into " + env + " until a person unfreezes it."
+		return "frozen", said + ". " + what + env + " until a person unfreezes it."
 	case "autohold":
-		return "autohold", "On auto-hold. Nothing moves into " + env + " until a person unfreezes it."
+		return "autohold", "On auto-hold. " + what + env + " until a person unfreezes it."
 	case "waiting":
 		return "waiting", waitingNext(ev, held)
 	}
@@ -905,7 +917,7 @@ func gatesState(ev StepEvaluation) (string, string) {
 		return "failing", ver + " is held at " + env + " by " + namedGates(ev, StepFail) + "."
 	case candidate && ev.Counts.Unknown > 0:
 		return "unknown", ver + " waits at " + env + ": Pacto cannot tell " + namedGates(ev, StepUnknown) + "."
-	case open && ev.Counts.NotRun > ev.Counts.After:
+	case open && ev.Counts.NotRun+ev.Counts.NotHere > ev.Counts.After:
 		return "moving", ver + " is on its way into " + env + "."
 	case open:
 		return "verifying", ver + " landed in " + env + " and is being verified."

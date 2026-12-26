@@ -7,9 +7,11 @@
   import { hostPeople } from './data/approvalRule.ts';
   import { setTheme } from '../lib/theme.ts';
   import { bootParam } from './data/bootParam.ts';
-  import { LEVEL_SAID, sharedMode } from './data/frame.svelte.ts';
+  import { LEVEL_SAID, sharedMode, frame } from './data/frame.svelte.ts';
   import Waiting, { booting } from './kit/Waiting.svelte';
   import { humanText } from './kit/human.ts';
+  // R14-33: the platform's command key (⌘ K on Apple devices, Ctrl K elsewhere)
+  import { modKey, isApple } from './kit/words.ts';
   import { ui, nav, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, nextAction, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { leaveAsk } from './router.ts';
@@ -63,6 +65,9 @@
   const path = $derived((void nav.hash, pathOf()));
   // an agent's session: the Acting as badge stays in the top bar and no control a person alone may use is enabled
   const agent = $derived(actor().agent);
+  // R14-01 (RC85): who is signed in while it reads says Loading once; once Pacto stopped answering (frame.unreachable) and
+  // this tab never read a person, the menu is the plain Menu, never a skeleton that waits for ever
+  const who = $derived(user === undefined && frame.unreachable ? null : user);
   $effect(() => { if (agent) return installAgentGuard(document.body); });
   // R18-34: the new-service builder is the New service door's page, not Build's: its sidebar item is the one marked
   // audit r3 W33 (RC25): a door that names its origin (from=offerings) keeps that section marked, so the builder opened from
@@ -354,13 +359,13 @@
 <header class="topbar" bind:this={topEl}>
   <button class="icon-btn menu-btn" id="menu-btn" aria-label={navOpen ? 'Close navigation' : 'Open navigation'} aria-controls="side" aria-expanded={navOpen} onclick={() => (navOpen = !navOpen)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <a class="logo" href="#/"><svg class="logo-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6 5 12l5 6"/><path d="M14 6l5 6-5 6"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>Pacto {#if version}<span class="ver">v{version}</span>{/if}</a>
-  <button class="top-search" id="top-search" type="button" aria-label="Search or run a command… Ctrl K" aria-keyshortcuts="Control+K" title="Search or run a command (Ctrl K)" onclick={openSearch}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or run a command…</span><kbd>Ctrl K</kbd></button>
+  <button class="top-search" id="top-search" type="button" aria-label="Search or run a command… {modKey()} K" aria-keyshortcuts={isApple() ? 'Meta+K' : 'Control+K'} title="Search or run a command ({modKey()} K)" onclick={openSearch}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or run a command…</span><kbd>{modKey()} K</kbd></button>
   <div class="top-r">
     <UpdBar />
     <button type="button" class="icon-btn" id="help-btn" aria-haspopup="dialog" aria-label="Help: the glossary and keyboard shortcuts" title="Help: the glossary and keyboard shortcuts" onclick={() => openGlossary()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.7-2.5 2-2.5 3.5M12 17h.01"/></svg></button>
  {#if !agent && may({ owner: '\u0000', verb: 'edit' }).ask === 'access-request' && user}<span class="pill" id="view-only" role="status" title="You can read every page. A person on the owning team makes each change: each page names them.">You have view-only access</span>{/if}
     {#if agent}<span class="pill w" id="acting-as" role="status" title={AGENTS_PROPOSE}>Acting as {actor().name} (agent)</span>{/if}
-    <button class="who" id="user-btn" type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls="user-menu" aria-busy={user === undefined ? 'true' : undefined} aria-label={user === undefined ? 'Your menu: reading who you are' : user ? `Your menu: signed in as ${user.name}` : 'Your menu: nobody is signed in'} title={user ? `Signed in as ${user.email}` : 'Your menu'} onclick={() => (menuOpen = !menuOpen)}>{#if user === undefined}<i aria-hidden="true" class="who-sk"></i><span aria-hidden="true" class="who-sk"></span>{:else}<i aria-hidden="true" data-initial={user?.name ? user.name.slice(0, 1).toUpperCase() : undefined}>{#if !user?.name}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>{/if}</i><span>{user ? user.name : 'Menu'}</span>{/if}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    <button class="who" id="user-btn" type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls="user-menu" aria-busy={who === undefined ? 'true' : undefined} aria-label={who === undefined ? 'Your menu: reading who you are' : user === undefined ? 'Your menu: Pacto could not read who you are' : user ? `Your menu: signed in as ${user.name}` : 'Your menu: nobody is signed in'} title={user ? `Signed in as ${user.email}` : 'Your menu'} onclick={() => (menuOpen = !menuOpen)}>{#if who === undefined}<i aria-hidden="true" class="who-sk"></i><span aria-hidden="true" data-who-loading>Loading…</span>{:else}<i aria-hidden="true" data-initial={user?.name ? user.name.slice(0, 1).toUpperCase() : undefined}>{#if !user?.name}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>{/if}</i><span>{user ? user.name : 'Menu'}</span>{/if}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     {#if menuOpen}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><div class="umenu" id="user-menu" role="menu" aria-label="Your menu" tabindex="-1" onkeydown={onmenukey}>
       <!-- maintainer finding 2026-12-24: one section per job, each under its label and a divider (kit.css .m-sec); a row is
            a name over one short line that never wraps into the next row (the full line is the row's title) -->
@@ -386,6 +391,8 @@
     <!-- cold test 17 C13: a person starts a service from Your work, never only from Build under Platform; the same builder Build's New service opens -->
     <!-- R10-14 (RC02): the door reads the one permission result: a view-only person, who can create nothing, is not sent to a
          page that offers only to change what runs; the view-only pill above says who makes changes -->
+    <!-- R14-01 (RC85): a permission Pacto could not read (the engine failed or still starts) never refuses here: kit/Act lets
+         a door open its page, whose own Review and publish reads the answer -->
     {#if newSvc.ask !== 'access-request'}<Act action={ownWant('request', 'a new service')} data-tip="New service" href={builderHref()} data-nav-new="service" aria-current={cur('new-service')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nl">New service</span></Act>{/if}
     </div>
     <div role="group" aria-labelledby="nav-g-plat"><p class="side-h" id="nav-g-plat">Platform</p>

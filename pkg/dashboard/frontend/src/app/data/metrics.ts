@@ -10,6 +10,7 @@ import { fmt, plural } from '../kit/kit.ts';
 import { gateWords } from './verdict.ts';
 import { hoursOf, hoursText } from '../../lib/format.ts';
 import type { Metric, Window } from './api/ops.ts';
+import { api } from '../../lib/api.ts';
 
 export type MetricDef = { name: string; unit: string; many?: string; duration?: boolean };
 export const METRIC: Record<NonNullable<Metric>, MetricDef> = {
@@ -90,6 +91,15 @@ export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
 export const factSeconds = (f: Fact): number | null => (f.state === 'known' && f.value != null ? Math.round(f.value * 3600) : null);
 export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promise<number | null> {
   const window = WINDOW_OF[w] ?? '90d';
+  // R14-04 (RC13): a group named by its services and by no team (an offering's consumers, a cluster's or a domain's
+  // services) has no served scope of its own: its figure is the very read its drill makes (the records of those services),
+  // so the tile is the drill's total by construction (postgresql's figure read the fleet's 577 over a drill of 382). A read
+  // that fails, or that read no record at all, is Unknown, never 0.
+  if (o.services?.length && !o.team && !o.service) {
+    const r = await api.statsRecords({ window, metric: m, services: o.services.join(','), offset: 0, limit: 1 }).catch(() => null);
+    if (!r || !r.recordsRead) return null;
+    return METRIC[m].duration ? (r.leadTime?.p50Seconds ?? null) : r.total;
+  }
   const key = metricFact(m);
   if (!key) return null;
   // (R12, lane facts, RC13) every figure is the served metric (GET /api/facts, the one Go function per metric `pacto fleet
@@ -163,15 +173,9 @@ export function runOutcomeWord(r: Run, metric = '') {
 }
 // the value a drill row adds to its figure (R7-03): behind lead time, the promotion's own lead time
 export const runValueWord = (row: { leadSeconds?: number | null }, m: string) => (m === 'leadTime' && row.leadSeconds != null ? `lead time ${hoursText(row.leadSeconds)}` : '');
-export function runAuditHref(r: Run) {
-  const t = r.recordedAt ? Date.parse(r.recordedAt) : NaN;
-  const q = new URLSearchParams({ obj: r.service || '', show: 'all' });
-  // From and To read on the reader's clock, as the Audit log's fields do (U39)
-  const local = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
-  if (!Number.isNaN(t)) { q.set('range', 'custom'); q.set('from', local(t - 6e4)); q.set('to', local(t + 6e4)); }
-  if (r.newRevision) q.set('q', r.newRevision);
-  return `#/audit?${q}`;
-}
+// R14-12 (RC33): a run opens its own record by its id (the operation's uid every decision record of it names, io.pacto.run),
+// never the events around its time: a failed run opened the promotion a minute away, "promoted, verified"
+export const runAuditHref = (r: Run) => `#/audit?${new URLSearchParams({ q: r.id || '', show: 'all' })}`;
 
 // ── The delivered figures (round 1 U14, round 3 W09, R11-02): the server counts them (get-stats delivery, the records read) ──
 // rateSaid: a rate in words; a non-zero rate never reads 0% (4 of 8,878 is "under 1%"), no promotion reads null

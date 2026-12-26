@@ -23,6 +23,7 @@ type fakeRegistry struct {
 	err     error
 	headErr error
 	prevErr error
+	listErr error
 }
 
 func (f *fakeRegistry) add(b Block) *fakeRegistry {
@@ -56,7 +57,7 @@ func (f *fakeRegistry) List(_ context.Context, q ListQuery) (ListPage, error) {
 		}
 		page.Blocks = append(page.Blocks, f.blocks[f.order[i]])
 	}
-	return page, nil
+	return page, f.listErr
 }
 
 // Head is the digest of the block last added under repo, "" for none.

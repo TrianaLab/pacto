@@ -86,9 +86,10 @@ it('the proposals waiting for review: Offerings, the Add list and Build\'s Pendi
   expect(paletteOf([redis] as never, [], waitingOfferings(l)).filter((x) => x.label === 'redis')).toHaveLength(1);
   // the consumer Offerings page, mounted: its Waiting to be offered rows are the server's drafts (the served drafts.pending,
   // its figure their total) and this tab's publish the server holds no draft for yet is named apart, on its way: together
-  // the same list the Add list and Build read; Build's scope is answered with the memcached draft the publish left on the server
+  // the same list the Add list and Build read. R14-08 (RC46): Build's figure is the served count of the server's drafts only;
+  // this tab's memcached publish the server lists no draft for yet is named apart, under Sent, never counted
   const D = (rows: string[]) => ({ total: rows.length, known: true, rows, unit: 'draft' });
-  serveFacts({ [scopeKey('drafts.pending', { object: 'offering' })]: D(['d1 offering redis', 'd2 offering postgresql']), [scopeKey('drafts.pending', { object: 'golden-path,offering' })]: D(['d1 offering redis', 'd2 offering postgresql']), [scopeKey('drafts.pending', { object: 'golden-path' })]: D([]), 'drafts.pending': D(['d1 offering redis', 'd2 offering postgresql', 'd4 offering memcached']) });
+  serveFacts({ [scopeKey('drafts.pending', { object: 'offering' })]: D(['d1 offering redis', 'd2 offering postgresql']), [scopeKey('drafts.pending', { object: 'golden-path,offering' })]: D(['d1 offering redis', 'd2 offering postgresql']), [scopeKey('drafts.pending', { object: 'golden-path' })]: D([]), 'drafts.pending': D(['d1 offering redis', 'd2 offering postgresql']) });
   const o = document.createElement('div'); document.body.append(o);
   apps.push(mount(ViewOfferings, { target: o, props: { catalog: cat, route: { path: '/offerings', seg: ['offerings'], query: new URLSearchParams() } } }));
   await settle();
@@ -103,8 +104,9 @@ it('the proposals waiting for review: Offerings, the Add list and Build\'s Pendi
   const b = document.createElement('div'); document.body.append(b);
   apps.push(mount(PendingDrafts, { target: b, props: { build: true } }));
   await settle();
-  const shown = b.querySelectorAll('[data-draft]').length + b.querySelectorAll('[data-draft-local]').length;
-  expect(num(b.querySelector('[data-pd-count]')!.getAttribute('data-pd-count'))).toBe(shown);
+  const shown = b.querySelectorAll('[data-draft]').length;
+  expect(num(b.querySelector('[data-pd-count]')!.getAttribute('data-pd-count')), 'the figure heads exactly the rows it counts').toBe(shown);
+  expect([...b.querySelectorAll('[data-draft-sent]')].map((x) => x.textContent).join(' '), 'the send on its way is listed apart').toMatch(/memcached/);
   expect(b.querySelector('[data-pd-elsewhere]')!.textContent).toMatch(/payments-webhooks/);
 });
 

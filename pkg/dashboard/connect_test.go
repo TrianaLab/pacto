@@ -21,7 +21,7 @@ func TestConnectRoute(t *testing.T) {
 	getJSON(t, base+"/api/connect?scope=read-only", http.StatusOK, &got)
 	raw, _ := json.Marshal(got.Client)
 	if want := `{"mcpServers":{"pacto":{"type":"http","url":"` + base + `/mcp?scope=read-only"}}}`; string(raw) != want || !got.Served ||
-		!strings.Contains(got.Note, "break-glass") || strings.Contains(strings.ToLower(string(raw)), "token") {
+		!strings.Contains(got.Note, "emergency access") || strings.Contains(strings.ToLower(string(raw)), "token") {
 		t.Fatalf("%s %+v", raw, got)
 	}
 	expectStatus(t, base+"/api/connect?scope=admin", http.StatusUnprocessableEntity)
