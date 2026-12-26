@@ -383,3 +383,24 @@ describe('the palette finds a near name and every operation (R10-19)', () => {
     } else expect(PAL_ACTIONS.some((a) => a.h === `ask:${label.toLowerCase()} `), `${id}: ${label}`).toBe(true);
   });
 });
+
+// R13-24 (RC15) property: every Stage operation answers its verb plus a service's name, whether or not the person may run
+// it: permitted, it opens the operation; not permitted, the same address as an Ask for access, shown only when its verb is
+// typed. 'claim' finds outside systems and 'view only' finds agent access.
+describe('every operation answers its verb on any service (R13-24)', () => {
+  const st = { stage: true, frozen: false, undo: true, promote: true, env: 'prod' };
+  it.each(DAY2.filter(([id]) => !ON_BOX.includes(id) && id !== 'resume').map(([id, label]) => [id, label] as const))('%s (%s)', (id, label) => {
+    const verb = label.split(' ')[0].toLowerCase();
+    for (const may of [true, false]) {
+      const items = svcCommands('orders', may, st, () => may);
+      const hit = paletteGroups(`${verb} orders`, items, [], () => []).groups.flatMap((g) => g.list).find((x) => x.h === opHref('orders', st, id));
+      expect(hit, `${verb} orders (may ${may})`).toBeTruthy();
+      if (!may) expect(items.find((x) => x.h === hit!.h)!.s).toContain('ask for access');
+    }
+  });
+  it('claim finds outside systems and view only finds agent access', () => {
+    const first = (q: string) => paletteGroups(q, PAL_ACTIONS, [], () => []).groups.flatMap((g) => g.list).map((x) => x.t);
+    expect(first('claim')).toContain('Take ownership of an external system');
+    expect(first('view only')).toContain('New agent access');
+  });
+});

@@ -170,19 +170,31 @@ export const LEXICON = {
   platformMap: ['platform map', 'The one published document that lists the environments, ladders and gates of this installation.'],
   touched: ['Touched', 'Changed by Pacto in a data source, such as a pull request it opened or a file it wrote.'],
   dataBox: ['data box', 'A database, cache or bucket a service uses, with where it runs, its backups and its restores.'],
+  // R13-19 (RC42): the round 13 words with no explanation, and the scope control's own words
+  showing: ['Showing', 'Which teams a page reads: your team by default, any teams you pick, or Everything for the whole organization. Home, Delivery, Metrics and the Audit log share it.'],
+  temporary: ['temporary environment', 'A short-lived environment for trying a change before it moves on; it is removed when it expires.'],
+  notEvaluated: ['Not evaluated', 'Nothing runs yet for Pacto to check, so there is no verdict. It never counts as OK.'],
+  contractBump: ['contract bump', 'A new version of a contract, published when what it declares changes.'],
+  teamMember: ['member', 'A person in a team: who may approve, own and act for that team.'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 // The words people search the glossary with that are not the lexicon's own (#600 M16 phase 3): each lands on the
 // lexicon entry that replaced it, so searching 'rung' finds Step.
 export const ALIASES: Record<string, keyof typeof LEXICON> = {
-  rung: 'step', environment: 'step', 'promotion order': 'ladder', 'release path': 'ladder', path: 'ladder', 'release check': 'gate', check: 'gate',
+  rung: 'step', environment: 'step', 'promotion order': 'ladder', 'release path': 'ladder', path: 'ladder', 'release check': 'gate',
   hold: 'waiting', held: 'waiting', blocked: 'waiting', inbox: 'todo', 'needs you': 'todo', attention: 'todo', autonomy: 'whoApproves', approver: 'whoApproves',
   level: 'pactoMode', mode: 'pactoMode', inferred: 'foundRunning', unmanaged: 'foundRunning', consumer: 'usedBy', dependency: 'uses', caller: 'calledBy',
   unknown: 'cantTell', pause: 'freeze', resume: 'unfreeze',
-  policy: 'gate', 'argo cd': 'applier', flux: 'applier', 'write-ahead log': 'wal', 'point in time': 'wal',
+  'argo cd': 'applier', flux: 'applier', 'write-ahead log': 'wal', 'point in time': 'wal',
   'break glass': 'emergencyAccess', breakglass: 'emergencyAccess', 'emergency': 'emergencyAccess', detach: 'removeConnection', disconnect: 'removeConnection',
   apiserver: 'apiserver', 'api server': 'apiserver', 'advise': 'whoApproves', autonomous: 'whoApproves', 'autonomy gate': 'whoApproves',
+  // R13-19 (RC42): one idea, one entry: conformance is compliance; the scope's old names find Showing; a gate's type finds
+  // its one name's entry through GLOSS_AKA (kit.ts)
+  conformance: 'compliance', me: 'showing', 'my teams': 'showing', fleet: 'showing', everything: 'showing', scope: 'showing',
+  temporary: 'temporary', preview: 'temporary', 'team member': 'teamMember',
 };
+// R13-19: the scope control's words (Home's Showing listbox, kit/scope.ts), which the glossary's Showing entry says
+export const SCOPE_WORDS = { label: 'Showing', all: 'Everything' } as const;
 
 // The synonyms a person may search with but no screen says (W29, RC42): each is an alias of the one glossary term above,
 // and glossary-copy.test.ts fails a component whose copy uses one, so one setting or action never has two names.
