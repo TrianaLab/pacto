@@ -30,6 +30,7 @@ type operationOutput struct {
 		UndoneBy          *delivery.HistoryEntry `json:"undoneBy,omitempty" doc:"The rollback that undid this change, read from its Stage's history"`
 		Upstream          *delivery.Upstream     `json:"upstream,omitempty" doc:"Where the Stage's candidates come from, from its spec; absent when the Stage could not be read"`
 		Environment       string                 `json:"environment,omitempty" doc:"The environment the Stage delivers to (its spec.environment); absent when the Stage could not be read"`
+		Hold              *StepHold              `json:"hold,omitempty" doc:"On a held change, what holds its step apart from its gates (paused or frozen); while it holds, no decision is offered"`
 		Labels
 	}
 }
@@ -68,6 +69,10 @@ func (s *Server) deliveryOperation(ctx context.Context, in *operationInput) (*op
 	}
 	out.Body.DecisionFreshness = int(delivery.DecisionFreshnessFor(published).Seconds())
 	out.Body.Actions, out.Body.DecisionRefusal = s.actions(ctx, api, op, e.Stage, caller, published, delivery.AccessMemo(listed, api.WorkloadAccess))
+	if op.Status.Phase == delivery.PhaseHeld { // lane ax R10-03: a paused or frozen step offers no decision (delivery_step.go)
+		out.Body.Hold = operationHold(ctx, api, stage)
+		out.Body.Actions, out.Body.DecisionRefusal = heldActions(out.Body.Actions, out.Body.DecisionRefusal, out.Body.Hold)
+	}
 	if st := op.Status; st.Phase == delivery.PhaseConcluded && st.Pointer.After != "" {
 		// ponytail: one history read per concluded change shown; the live
 		// host's record stream read is what it costs.
@@ -148,7 +153,7 @@ func (s *Server) decisionRefusal(ctx context.Context, op *delivery.OperationObje
 	}
 	if code := answerRefusal(op, caller, d, func() delivery.WorkloadAccess {
 		return delivery.OperationAccess(ctx, access, op.Metadata.Namespace, op.Spec)
-	}); code != "" {
+	}, nowOf(ctx)); code != "" {
 		return code
 	}
 	if !freshOK(caller, published) {
@@ -203,9 +208,9 @@ func freshOK(caller delivery.Caller, published string) bool {
 // as a code, apart from how old their login is; "" when it would. access
 // asks whether caller may update the workload of op's Stage, only when every
 // other check passes.
-func answerRefusal(op *delivery.OperationObject, caller delivery.Caller, decision delivery.Decision, access func() delivery.WorkloadAccess) string {
+func answerRefusal(op *delivery.OperationObject, caller delivery.Caller, decision delivery.Decision, access func() delivery.WorkloadAccess, now time.Time) string {
 	// Freshness zero: how old the login is does not count here.
-	code, _, _ := delivery.ApprovalRefusalAsking(op.Spec, op.Status, op.Metadata.UID, approvalOf(op, caller, decision), time.Now(), caller.Policy, 0, access)
+	code, _, _ := delivery.ApprovalRefusalAsking(op.Spec, op.Status, op.Metadata.UID, approvalOf(op, caller, decision), now, caller.Policy, 0, access)
 	return string(code)
 }
 

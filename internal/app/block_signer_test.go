@@ -1,0 +1,53 @@
+package app
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/block"
+)
+
+// TestBlockSignerNamesAPersonOnlyForALogin: the kernel's write gate
+// (block.Decide) reads a person only for a login; a key, a key with a
+// login asked for a draft, and no signer at all name none, so their
+// publish drafts whatever the flags; pacto push and publish and the
+// starter import are the release identity's own, and so is a key the
+// installation trusts to publish the kind (unified audit R12-13).
+func TestBlockSignerNamesAPersonOnlyForALogin(t *testing.T) {
+	noAmbient(t)
+	dir := t.TempDir()
+	keyFiles(t, dir)
+	key := filepath.Join(dir, "cosign.key")
+	login := func(context.Context) (string, error) { return "", nil }
+	pub, err := os.ReadFile(filepath.Join(dir, "cosign.pub"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	trusted := func(kinds ...block.Kind) block.Facts {
+		return block.Facts{Trust: &block.Trust{Publishers: []block.Publisher{{Key: string(pub), Kinds: kinds}}}}
+	}
+	for name, tc := range map[string]struct {
+		bc   BlockCaller
+		want block.Signer
+	}{
+		"a key":                              {BlockCaller{Declare: DeclareRequest{Signing: declareSigning{Key: key}}}, block.SignerKey},
+		"a key and a login":                  {BlockCaller{Declare: DeclareRequest{Login: login, Signing: declareSigning{Key: key}}}, block.SignerPerson},
+		"a login, as a draft":                {BlockCaller{Declare: DeclareRequest{Signing: declareSigning{Login: login, Draft: true}}}, block.SignerNone},
+		"a draft and a key":                  {BlockCaller{Declare: DeclareRequest{Draft: true, Signing: declareSigning{Key: key, Draft: true}}}, block.SignerKey},
+		"a key that is missing":              {BlockCaller{Declare: DeclareRequest{Signing: declareSigning{Key: key + ".missing"}}}, block.SignerNone},
+		"a person's login":                   {BlockCaller{}, block.SignerPerson},
+		"pacto push":                         {BlockCaller{Bundle: &BundleWrite{Push: &PushOptions{}}, Declare: DeclareRequest{Signing: declareSigning{Key: key}}}, block.SignerRelease},
+		"a key trusted to publish offerings": {BlockCaller{Facts: trusted(block.KindOffering), Declare: DeclareRequest{Signing: declareSigning{Key: key}}}, block.SignerRelease},
+		"a key trusted for sources only":     {BlockCaller{Facts: trusted(block.KindSource), Declare: DeclareRequest{Signing: declareSigning{Key: key}}}, block.SignerKey},
+		"the starter import":                 {BlockCaller{StarterImport: true, Declare: DeclareRequest{Signing: declareSigning{Key: key}}}, block.SignerRelease},
+	} {
+		if got := blockSigner(WithBlockCaller(t.Context(), tc.bc), block.KindOffering); got != tc.want {
+			t.Errorf("%s: %s, want %s", name, got, tc.want)
+		}
+	}
+	if trustedPublisherKey(&block.Trust{}, key+".missing", block.KindOffering) {
+		t.Error("a key file that does not load is a trusted publisher")
+	}
+}

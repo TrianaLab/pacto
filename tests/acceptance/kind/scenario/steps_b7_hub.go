@@ -397,7 +397,7 @@ func (e *eoCtx) addSigner(where, issuer string, root []byte) error {
 			return nil
 		}
 		return e.waitRow(uid, 360*time.Second, "the hub reads "+uid+" taking requests signed under "+issuer, func(row map[string]any) bool {
-			return strings.Contains(str(row, "requests", "issuers"), `"`+issuer+`"`)
+			return holds(row, issuer, "requests", "issuers")
 		})
 	}
 	e.appendSigner(keyMemberSigners, eoSigner(issuer, root))

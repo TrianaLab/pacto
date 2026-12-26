@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -43,7 +45,9 @@ type bindingPlanner struct{ s *Service }
 type bindingDraft struct {
 	repo, version, from string
 	files               map[string][]byte
-	old                 []byte // the producers file of from, nil for new
+	old                 []byte       // the producers file of from, nil for new
+	oldContract         []byte       // the contract file of from, nil for new
+	dropped             []block.Note // the values the edit's adapter switch removes
 }
 
 // Plan drafts the binding c's edit sets, with the consumers it reaches.
@@ -52,10 +56,48 @@ func (pl bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	if err != nil {
 		return block.Plan{}, err
 	}
+	if d.unchanged() {
+		return block.Plan{}, refusal.New(refusal.NothingToChange, "edit", d.repo+" "+d.from+" already binds what the edit sets: nothing to publish, and the version stays "+d.from)
+	}
 	p := block.Plan{Name: c.Name, Declarations: d.files[DefaultContractPath], Files: d.files, IntentDigest: filesDigest(d.files)}
-	p.NeedsPerson = pl.person(ctx, c, d)
+	if p.NeedsPerson = pl.person(ctx, c, d); len(p.NeedsPerson) > 0 { // where and why (unified audit U49)
+		p.Notes = append(p.Notes, block.Note{Code: refusal.BindingNeedsPerson, Path: producer.OfferingFile,
+			Message: bindingPersonWhy(d) + ": " + block.PersonPublishes})
+	}
+	p.Notes = append(p.Notes, d.dropped...)
 	pl.impact(ctx, c, d, &p)
 	return p, nil
+}
+
+// bindingPersonWhy says what of d a person decides: where it binds
+// otherwise than the version it edits (block.BindingScopeChanges), or the
+// adapter target it adds.
+func bindingPersonWhy(d bindingDraft) string {
+	was, _ := producer.ParseBinding(d.old)                          //nolint:errcheck // an unread old binding binds nothing
+	now, _ := producer.ParseBinding(d.files[producer.OfferingFile]) //nolint:errcheck // person parsed it
+	if changed := block.BindingScopeChanges(was, now, nil); d.old != nil && len(changed) > 0 {
+		return "the binding changes " + strings.Join(bindingScopeWords(changed, was, now), ", ")
+	}
+	return "the binding adds an adapter target the offering never wrote"
+}
+
+// bindingScopeWords says each scope BindingScopeChanges names in words:
+// the default, an environment by name, or the cloud accounts with their
+// before and after (unified audit R7-33: an allowedAccounts change never
+// reads as a change of the default).
+func bindingScopeWords(changed []string, was, now producer.Binding) []string {
+	out := make([]string, len(changed))
+	for i, c := range changed {
+		switch c {
+		case "default":
+			out[i] = "what the default binds (every environment that overrides nothing)"
+		case "allowedAccounts":
+			out[i] = "the cloud accounts its claims may reach (allowedAccounts " + cmp.Or(strings.Join(was.AllowedAccounts, ", "), "any") + " -> " + cmp.Or(strings.Join(now.AllowedAccounts, ", "), "any") + ")"
+		default:
+			out[i] = "what environment " + c + " binds"
+		}
+	}
+	return out
 }
 
 // Publish writes the binding p planned, signed by the caller, when it still
@@ -84,11 +126,7 @@ func (pl bindingPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	case head != nil:
 		return block.Ref{}, refusal.New(refusal.VersionConflict, "version", d.repo+" already holds version "+d.version+": set the next version")
 	}
-	digest, err := pushSignedBundle(ctx, reg, d.repo, d.version, d.files, sc.Signer, nil)
-	if err != nil {
-		return block.Ref{}, err
-	}
-	return block.Ref{Repo: d.repo, Version: d.version, Digest: digest}, nil
+	return pushVersionOrDraft(ctx, reg, d.repo, d.version, d.files, sc, a)
 }
 
 // draft is the offering c names with c's edit applied to its producers
@@ -97,7 +135,7 @@ func (pl bindingPlanner) draft(ctx context.Context, c block.Change) (bindingDraf
 	caller := BlockCallerOf(ctx)
 	registry := contract.TrimOCIScheme(cmp.Or(c.Registry, caller.Declare.Registry))
 	if registry == "" {
-		return bindingDraft{}, refusal.New(refusal.NoRegistry, "--registry", "an offering binding is published to your registry: pass --registry <host/path>")
+		return bindingDraft{}, refusal.New(refusal.NoRegistry, "--registry", "an offering binding is published to your registry: "+refusal.NameRegistry)
 	}
 	d := bindingDraft{repo: path.Join(registry, c.Name)}
 	if err := pl.current(ctx, c, &d); err != nil {
@@ -114,6 +152,9 @@ func (pl bindingPlanner) draft(ctx context.Context, c block.Change) (bindingDraf
 		d.files[DefaultContractPath] = raw
 		d.files[producer.OfferingFile], err = producer.EditBinding(d.files[producer.OfferingFile], c.Edit.Set)
 	}
+	if err == nil {
+		pl.dropUndeclared(ctx, &d, c.Edit.Set)
+	}
 	if err != nil {
 		return d, refusal.New(refusal.ContractInvalid, producer.OfferingFile, err.Error())
 	}
@@ -121,6 +162,16 @@ func (pl bindingPlanner) draft(ctx context.Context, c block.Change) (bindingDraf
 		return d, refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())
 	}
 	return d, nil
+}
+
+// dropUndeclared applies block.DropUndeclared to d, each adapter read
+// from the registry by digest.
+func (pl bindingPlanner) dropUndeclared(ctx context.Context, d *bindingDraft, set map[string]any) {
+	store := pl.s.store(BlockCallerOf(ctx).Declare)
+	d.files[producer.OfferingFile], d.dropped = block.DropUndeclared(d.files[producer.OfferingFile], set, func(r block.Ref) *contract.Bundle {
+		b, _ := store.Pull(ctx, r.Repo+"@"+r.Digest) // an adapter that does not read drops nothing where it is bound
+		return b
+	})
 }
 
 // validBinding refuses a drafted offering whose contract does not
@@ -143,7 +194,7 @@ func (pl bindingPlanner) current(ctx context.Context, c block.Change, d *binding
 	switch {
 	case err == nil:
 		d.from, d.files = from, adapterkit.FilesOf(b.FS)
-		d.old = d.files[producer.OfferingFile]
+		d.old, d.oldContract = d.files[producer.OfferingFile], d.files[DefaultContractPath]
 	case !errors.As(err, &r) || r.Code != refusal.NotPublished:
 		return refusal.New(refusal.RegistryUnreadable, d.repo, err.Error())
 	case c.Edit.Set[implementsPath] == nil:
@@ -152,6 +203,24 @@ func (pl bindingPlanner) current(ctx context.Context, c block.Change, d *binding
 		d.files = map[string][]byte{}
 	}
 	return nil
+}
+
+// unchanged says the draft edits a published offering and sets nothing it
+// does not already hold: its producers file and its contract, version
+// aside, are the published version's (cold test 16 C17). A no-op is
+// never a new version.
+func (d bindingDraft) unchanged() bool {
+	if d.old == nil || !sameYAML(d.files[producer.OfferingFile], d.old) {
+		return false
+	}
+	at, err := producer.SetYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.from)
+	return err == nil && sameYAML(at, d.oldContract)
+}
+
+// sameYAML says a and b hold the same document, however each is written.
+func sameYAML(a, b []byte) bool {
+	var x, y any
+	return yaml.Unmarshal(a, &x) == nil && yaml.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
 }
 
 // nextPatch is the patch after version, "" for none.
@@ -168,13 +237,20 @@ func nextPatch(version string) string {
 // (D13). A new offering gets a contract of its own, named and owned as c
 // says. An unpinned ref is refused: the copy must name what it copies.
 func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindingDraft, ref string) error {
+	if strings.ContainsAny(ref, ", ") {
+		// an offering of several interfaces is composition, which is not in
+		// this release: the services compose them instead, never a pinning
+		// error (unified audit R12-34)
+		return refusal.New(refusal.ArgumentInvalid, implementsPath, ref+" names several interfaces: an offering of offerings is not in this release; an offering implements one interface, and a service composes several offerings, "+block.ComposeCaveat).
+			WithCLI(block.ComposeCLI).WithMCP(block.ComposeMCP)
+	}
 	r := block.ParseRef(ref)
 	if r.Digest == "" {
 		return refusal.New(refusal.OfferingRefNotPinned, implementsPath, ref+" names no digest: pin the interface the offering implements")
 	}
 	ib, err := pl.s.store(BlockCallerOf(ctx).Declare).Pull(ctx, r.Repo+"@"+r.Digest)
 	if err != nil {
-		return refusal.New(refusal.RegistryUnreadable, implementsPath, "reading "+ref+": "+err.Error())
+		return readFailed(ctx, implementsPath, ref, err)
 	}
 	core := ib.Contract.SchemaOf(contract.CoreConfiguration)
 	if ib.Contract.Interface == nil || core == "" {

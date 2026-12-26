@@ -12,6 +12,17 @@ const fx = fixtures as Record<string, { hash: string; width: number; spec: Focus
 const ids = (s: string) => s.replace(/\bf\d+\b/g, 'fX');
 const parse = (html: string) => { const t = document.createElement('template'); t.innerHTML = html; return t.content; };
 
+// RECORD=1 writes what this build draws back into focus.fixtures.json (a deliberate change of the drawing), then fails
+if (typeof process !== 'undefined' && process.env.RECORD === '1') describe('record', () => it('writes the fixtures', async () => {
+  const { writeFileSync } = await import('node:fs');
+  measure.width = (t: string, font: string) => t.length * parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)![1]) * 0.6;
+  const out: typeof fx = {};
+  for (const [id, c] of Object.entries(fx)) { history.replaceState(null, '', c.hash); const host = document.createElement('div'); document.body.append(host);
+    const a = mount(Focus, { target: host, props: { spec: c.spec, width: c.width } }); flushSync(); out[id] = { ...c, html: host.innerHTML.replace(/<!---->/g, '') }; unmount(a); document.body.innerHTML = ''; }
+  writeFileSync(process.cwd() + '/src/app/kit/focus.fixtures.json', JSON.stringify(out, null, 1) + '\n');
+  throw new Error('recorded: run again without RECORD');
+}));
+
 describe('Focus renders the recorded focus diagram', () => {
   beforeAll(() => { measure.width = (t: string, font: string) => t.length * parseFloat(/(\d+(?:\.\d+)?)px/.exec(font)![1]) * 0.6; });
   let app: ReturnType<typeof mount> | undefined;
@@ -87,4 +98,38 @@ describe('Focus problem marks', () => {
     expect(location.hash).toContain('dp=fleet%2Csvc%2Cfinding');
     unmount(app); host.remove();
   });
+});
+
+// A long code or name wraps only where a word ends (a space, or a dash, underscore, slash, dot or colon inside a name);
+// one with no such place stays on one line with an ellipsis, its whole text in the node's title (cold test minor 2).
+describe('wrapping a label', () => {
+  beforeAll(() => { measure.width = (t: string) => t.length * 7; });
+  it('never breaks a word in the middle', async () => {
+    const { wrapAll, wrapAt } = await import('./focus.ts');
+    expect(wrapAll('DEPENDENCY_RANGE_UNSATISFIED', 140, 6.2)).toEqual(['DEPENDENCY_RANGE_', 'UNSATISFIED']);
+    expect(wrapAt('payments-webhooks', 112, 7.4)).toEqual(['payments-', 'webhooks']);
+    expect(wrapAll('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 70, 6.2)).toEqual(['ABCDEFGHI…']);
+    expect(wrapAt('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 70, 7.4)).toEqual(['ABCDEFGHI…']);
+    expect(wrapAll('a declared dependency is unresolved', 140, 6.2)).toEqual(['a declared', 'dependency is', 'unresolved']);
+  });
+  // audit r3 W31 (RC39): a version is one token: "fraud-service: ^1.0.0" never reads "^1.0." over "0"
+  it('never breaks a version', async () => {
+    const { wrapAt, wrapAll } = await import('./focus.ts');
+    for (const [t, px] of [['fraud-service: ^1.0.0', 140], ['orders-service: ^1.2.0', 120], ['▲ sms-gateway 2.0.0', 120], ['jsonkit 1.9.0-preview.ab12', 130]] as const) {
+      for (const ls of [wrapAt(t, px, 7.4), wrapAll(t, px, 7.4)]) for (let i = 1; i < ls.length; i++) expect(`${ls[i - 1]}|${ls[i]}`, t).not.toMatch(/\d[.-]?\s?\|\s?[.\d]/);
+    }
+  });
+  // a word with no place to break wraps to one line, which two-line wrapping keeps (a live target's long name crashed it)
+  it('keeps a one-line wrap of a word with no break in two-line wrapping', async () => {
+    const { wrap2 } = await import('./focus.ts');
+    expect(wrap2('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 70, 7.4)).toEqual(['ABCDEFGHI…']);
+  });
+});
+
+// R13-21 (RC40): the number a side's heading counts equals the nodes drawn plus the '+N more' (a CVE plate said
+// "3 consumers" over two names)
+const drawn = (spec: FocusSpec) => { const t = document.createElement('div'); document.body.append(t); const a = mount(Focus, { target: t, props: { spec, width: 900 } }); flushSync(); const h = t.innerHTML; unmount(a); t.remove(); return h; };
+it('ends a side on +N more when its heading counts more than it draws', () => {
+  expect(drawn({ center: { label: 'jsonkit' }, rt: 'Who depends on them (3 consumers)', rtFig: { total: 3 }, right: [{ label: 'payments-router' }, { label: 'payouts-service' }] })).toContain('+1 more');
+  expect(drawn({ center: { label: 'x' }, rtFig: { total: 2 }, right: [{ label: 'a' }, { label: 'b' }] })).not.toContain('more');
 });

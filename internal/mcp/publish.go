@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"slices"
+	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -30,6 +32,23 @@ const publishInstructions = "pacto_publish_plan shows what publishing a contract
 	"published as a minor. pacto_publish publishes it the same way `pacto publish` does in CI: never over an existing " +
 	"tag, signed, the deploy artifact last. Running it again changes nothing."
 
+// publishArgs are the publish tools' arguments.
+var publishArgs = []string{"path", "revision", "image", "registry", "sign_key", "no_transparency_log"}
+
+// publishChecksAt is checks as an MCP caller reads them, by the rule every
+// refusal follows (sameCall): a failed check at a flag of pacto publish the
+// call left out is at the tool's argument, its next step the same call
+// with that argument added.
+func publishChecksAt(checks []publish.Check, args map[string]any) []publish.Check {
+	out := slices.Clone(checks)
+	for i, ch := range out {
+		if arg := argOf(ch.Path); !ch.Passed && strings.HasPrefix(ch.Path, "--") && slices.Contains(publishArgs, arg) && args[arg] == nil {
+			out[i].Path, out[i].Next = arg, callWith("pacto_publish_plan", args, arg, "")
+		}
+	}
+	return out
+}
+
 // NewPublishServer builds a server with the authoring tools, the two publish
 // tools and pacto_capabilities. It serves stdio only.
 func NewPublishServer(version string, run PublishFunc, a Authoring) *mcpsdk.Server {
@@ -50,11 +69,13 @@ func NewPublishServer(version string, run PublishFunc, a Authoring) *mcpsdk.Serv
 		Annotations: readOnly(true),
 		Description: "Plan publishing the contract's version: what is missing, what conflicts and which checks refuse it. Writes nothing.",
 		InputSchema: schema,
-	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a args) (*mcpsdk.CallToolResult, any, error) {
+	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a args) (*mcpsdk.CallToolResult, any, error) {
 		res, err := run(ctx, a, true)
 		if err != nil {
 			return resultOrError(nil, err)
 		}
+		rs := res.Plan.Refusals()
+		res.Plan.Checks = publishChecksAt(res.Plan.Checks, callArgs(req))
 		// The plan with the notes pacto publish --plan prints (a Secret
 		// left out, not reproducible, ...), so an agent sees them too. A
 		// refused plan answers its first refusal, the plan beside it.
@@ -62,7 +83,7 @@ func NewPublishServer(version string, run PublishFunc, a Authoring) *mcpsdk.Serv
 			publish.Plan
 			Notes []string `json:"notes,omitempty"`
 		}{res.Plan, res.Notes}
-		if rs := res.Plan.Refusals(); len(rs) > 0 {
+		if len(rs) > 0 {
 			return refusedWith(rs[0], "plan", plan, plan)
 		}
 		return resultOrError(plan, nil)

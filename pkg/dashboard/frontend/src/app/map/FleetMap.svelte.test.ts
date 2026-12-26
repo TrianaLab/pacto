@@ -126,7 +126,9 @@ describe('the fleet view', () => {
     expect(target.querySelector('#mapwrap')?.getAttribute('data-focus')).toBe('payments-0');
     expect(target.querySelector('.graph > .iso-stage')).not.toBeNull();
     const pick = target.querySelector('[data-mq-pick]')!;
-    expect(pick.textContent).toContain('payments-0 · 1 of the 2');
+    // R12: the picked node's count and Home's total are the served todo.* (pkg/facts), still being read here (…, never unknown
+    // while on its way): never a client count
+    expect(pick.textContent).toContain('payments-0 · … of the …');
     expect(pick.querySelector('a[data-open]')?.textContent).toBe('Open payments-0');
     expect(pick.querySelector('a[data-open]')?.getAttribute('href')).toBe('#/services/payments-0');
     (pick.querySelector('[data-back]') as HTMLElement).click();
@@ -169,6 +171,10 @@ describe('the fleet view', () => {
   it('zooms by every event of a wheel burst at once, without reloading the map', async () => {
     const { cv, map } = await mountView();
     ctx.reset(); await tick();
+    // cold test 8 B1: before the person is in the map, the wheel is the page's
+    const pass = new WheelEvent('wheel', { deltaY: -50, clientX: 400, clientY: 250, cancelable: true }); cv!.dispatchEvent(pass); await tick();
+    expect(pass.defaultPrevented, 'the wheel scrolls the page').toBe(false);
+    (cv as HTMLElement).focus();
     cv!.dispatchEvent(new WheelEvent('wheel', { deltaY: -50, clientX: 400, clientY: 250, cancelable: true }));
     await tick();
     const k0 = k();

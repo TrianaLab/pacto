@@ -7,10 +7,10 @@ ActorMismatch: {{ . }}. Next: propose with pacto delivery propose or approve wit
 AgentsMayNotApprove: {{ . }}. Next: a person runs pacto delivery approve <operation>
 {{- end }}
 {{- define "pacto-operator.refusal.BlockRefNotPinned" -}}
-BlockRefNotPinned: {{ . }}. Next: pin the reference to its digest with pacto lock
+BlockRefNotPinned: {{ . }}. Next: pin the reference to its digest, oci://<repository>:<version>@sha256:<digest>, as pacto block list --registry <host/path> answers it; in a service folder, pacto lock pins every reference
 {{- end }}
 {{- define "pacto-operator.refusal.BlockSignatureUnverified" -}}
-BlockSignatureUnverified: {{ . }}. Next: add a template key that signs the block to the trust config (pacto init --from <ref> --trust <file>)
+BlockSignatureUnverified: {{ . }}. Next: add a key that signs the block to the trust config: --trust-key <file> on pacto block plan, --trust <file> on pacto init
 {{- end }}
 {{- define "pacto-operator.refusal.BreakGlassCredentialRefused" -}}
 BreakGlassCredentialRefused: {{ . }}. Next: ask for a break-glass window: pacto delivery propose --type delivery.pacto.trianalab.io/break-glass --stage <stage> --role <role> --minutes <n>

@@ -83,7 +83,7 @@ func (s *Service) ImportStarter(ctx context.Context, k *block.Kernel, c block.Ch
 	c.Start = &block.Start{Catalog: &ref}
 	registry := contract.TrimOCIScheme(c.Registry)
 	if registry == "" {
-		return StarterResult{}, refusal.New(refusal.NoRegistry, "--registry", "the starter catalog is imported into the installation registry: pass --registry <host/path>")
+		return StarterResult{}, refusal.New(refusal.NoRegistry, "--registry", "the starter catalog is imported into the installation registry: "+refusal.NameRegistry)
 	}
 	repo := oci.InstallationRepository(registry, oci.StarterRepository)
 	reg := s.env().publishRegistry()
@@ -110,7 +110,7 @@ func (s *Service) ImportStarter(ctx context.Context, k *block.Kernel, c block.Ch
 func (s *Service) firstStarterImport(ctx context.Context, k *block.Kernel, c block.Change, repo string, res StarterResult) (StarterResult, error) {
 	caller := BlockCallerOf(ctx)
 	if caller.Declare.Signing.Key == "" {
-		return res, refusal.New(refusal.SignerUnverified, "--sign-key", "the installation signs its starter catalog import: pass --sign-key <installation key>")
+		return res, refusal.New(refusal.SignerUnverified, "--sign-key", "the installation signs its starter catalog import: "+refusal.Arg("--sign-key <installation key>"))
 	}
 	sc, err := keyDeclareSigner(caller.Declare.Signing)
 	if err != nil {

@@ -44,8 +44,8 @@ func TestNonCompliantRankings_PartitionTheNonCompliantServices(t *testing.T) {
 	if agg.NonCompliantUnidentified != 3 {
 		t.Errorf("unidentified = %d, want 3", agg.NonCompliantUnidentified)
 	}
-	if len(agg.NonCompliantByDomain) != 2 || agg.NonCompliantByDomain[0] != (DomainCount{Domain: "ops", Services: 1, NonCompliant: 1}) ||
-		agg.NonCompliantByDomain[1] != (DomainCount{Domain: "pay", Services: 2, NonCompliant: 1}) {
+	if len(agg.NonCompliantByDomain) != 2 || agg.NonCompliantByDomain[0] != (DomainCount{Domain: "ops", NonCompliant: 1}) ||
+		agg.NonCompliantByDomain[1] != (DomainCount{Domain: "pay", NonCompliant: 1}) {
 		t.Errorf("domain ranking = %+v, want ops then pay (ties by name)", agg.NonCompliantByDomain)
 	}
 	if agg.NonCompliantNoDomain != 1 || agg.NonCompliantDomainUnknown != 1 || agg.NonCompliantDomains != 2 {
@@ -163,7 +163,7 @@ func assertRestrictedRankings(t *testing.T, agg EntityAggregate) {
 	if want := []OwnerCount{{Key: "team:alpha", Label: "alpha", Kind: "team", Services: 1, Targets: 1, NonCompliant: 1}}; fmt.Sprint(agg.NonCompliantByOwner) != fmt.Sprint(want) {
 		t.Errorf("restricted owner ranking = %+v, want %+v", agg.NonCompliantByOwner, want)
 	}
-	if len(agg.NonCompliantByDomain) != 1 || agg.NonCompliantByDomain[0] != (DomainCount{Domain: "pay", Services: 1, NonCompliant: 1}) || agg.NonCompliantDomains != 1 {
+	if len(agg.NonCompliantByDomain) != 1 || agg.NonCompliantByDomain[0] != (DomainCount{Domain: "pay", NonCompliant: 1}) || agg.NonCompliantDomains != 1 {
 		t.Errorf("restricted domain ranking = %+v", agg.NonCompliantByDomain)
 	}
 }
@@ -303,6 +303,20 @@ func TestEntities_OwnersOfADomainAndDomainsOfAnOwner(t *testing.T) {
 		t.Errorf("owners in a golden path's domain = %s", got)
 	}
 	checkEveryKindKeepsCrossKindOff(t, q)
+	checkOwnerDomain(t, q)
+}
+
+// checkOwnerDomain: a service a team creates lands in the one domain its
+// services declare; with a2 moved to pay, alpha's sit in one, beta's in two
+// and gamma owns none, so only alpha names one.
+func checkOwnerDomain(t *testing.T, q *Query) {
+	t.Helper()
+	q.snap.Services[NewServiceKey("a2")].BusinessDomain = "pay"
+	for team, want := range map[string]string{"alpha": "pay", "beta": "", "gamma": ""} {
+		if got := q.OwnerDomain(team); got != want {
+			t.Errorf("OwnerDomain(%s) = %q, want %q", team, got, want)
+		}
+	}
 }
 
 // checkEveryKindKeepsCrossKindOff: the CLI and MCP default names every product

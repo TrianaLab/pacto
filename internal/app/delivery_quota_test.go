@@ -14,6 +14,15 @@ import (
 // TestQuotaReadsTheTightestPodQuota: of the namespace's quotas, the one with
 // the least pod room, with the replicas the workload runs; a quota that
 // bounds no pods is left out, and with none Quota answers nil.
+
+// the backup inventory kinds the fake dynamic clients serve
+var (
+	gvrVolumeSnapshots = gvrOf(delivery.KindVolumeSnapshots)
+	gvrVeleroBackups   = gvrOf(delivery.KindVeleroBackups)
+	gvrCNPGBackups     = gvrOf(delivery.KindCNPGBackups)
+	gvrCNPGClusters    = gvrOf(delivery.KindCNPGClusters)
+)
+
 func TestQuotaReadsTheTightestPodQuota(t *testing.T) {
 	q := func(name string, hard, used map[string]any) runtime.Object {
 		return obj("v1", "ResourceQuota", "prod", name, map[string]any{"spec": map[string]any{"hard": hard}, "status": map[string]any{"used": used}})
@@ -35,8 +44,8 @@ func TestQuotaReadsTheTightestPodQuota(t *testing.T) {
 
 // TestBackupsListWhatARestoreCanName: ready VolumeSnapshots and completed
 // CloudNativePG Backups in the namespace and the Velero Backups that include
-// it, newest first; a snapshot not ready and another namespace's backup are
-// left out.
+// it, newest first, and those that failed, with why; a snapshot not ready
+// and another namespace's backup are left out.
 func TestBackupsListWhatARestoreCanName(t *testing.T) {
 	ready, notReady := true, false
 	c := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{
@@ -45,16 +54,20 @@ func TestBackupsListWhatARestoreCanName(t *testing.T) {
 		obj("snapshot.storage.k8s.io/v1", "VolumeSnapshot", "prod", "data-pending", map[string]any{"status": map[string]any{"readyToUse": notReady}}),
 		obj("postgresql.cnpg.io/v1", "Backup", "prod", "base-backup", map[string]any{"status": map[string]any{"phase": "completed", "stoppedAt": "2026-12-02T06:00:00Z"}}),
 		obj("velero.io/v1", "Backup", "velero", "prod-daily", map[string]any{"spec": map[string]any{"includedNamespaces": []any{"prod"}}, "status": map[string]any{"phase": "Completed", "completionTimestamp": "2026-12-04T06:00:00Z"}}),
-		obj("velero.io/v1", "Backup", "velero", "other-daily", map[string]any{"spec": map[string]any{"includedNamespaces": []any{"other"}}, "status": map[string]any{"phase": "Completed"}}))
+		obj("velero.io/v1", "Backup", "velero", "other-daily", map[string]any{"spec": map[string]any{"includedNamespaces": []any{"other"}}, "status": map[string]any{"phase": "Completed"}}),
+		obj("snapshot.storage.k8s.io/v1", "VolumeSnapshot", "prod", "data-0500", map[string]any{"status": map[string]any{"readyToUse": notReady, "creationTime": "2026-12-05T05:00:00Z", "error": map[string]any{"message": "no space"}}}),
+		obj("postgresql.cnpg.io/v1", "Backup", "prod", "base-failed", map[string]any{"status": map[string]any{"phase": "failed", "error": "WAL archive unreachable", "stoppedAt": "2026-12-03T06:00:00Z"}}),
+		obj("velero.io/v1", "Backup", "velero", "prod-partial", map[string]any{"spec": map[string]any{"includedNamespaces": []any{"*"}}, "status": map[string]any{"phase": "PartiallyFailed", "completionTimestamp": "2026-12-03T05:00:00Z"}}),
+		obj("velero.io/v1", "Backup", "velero", "prod-failed", map[string]any{"spec": map[string]any{"includedNamespaces": []any{"prod"}}, "status": map[string]any{"phase": "Failed", "failureReason": "bucket gone", "completionTimestamp": "2026-12-01T05:00:00Z"}}))
 	got, err := (&Delivery{Dynamic: c}).Backups(t.Context(), "prod")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var names []string
 	for _, b := range got {
-		names = append(names, b.Name)
+		names = append(names, b.Name+":"+b.Failed)
 	}
-	if strings.Join(names, ",") != "data-0600,prod-daily,base-backup" {
+	if strings.Join(names, ",") != "data-0600:,data-0500:no space,prod-daily:,base-failed:WAL archive unreachable,prod-partial:PartiallyFailed,base-backup:,prod-failed:bucket gone" {
 		t.Errorf("backups %v", names)
 	}
 }

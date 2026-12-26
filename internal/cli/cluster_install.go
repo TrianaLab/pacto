@@ -32,9 +32,10 @@ type memberInstall struct {
 func newClusterInstallCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "install",
-		Short: "Generate the install of the Pacto chart on every member, for Argo CD or Flux to apply",
+		Short: "Generate the install of the Pacto chart on every member, for Argo CD or Flux to apply, or the helm command for one",
 		Long: "Prints an Argo CD ApplicationSet (--from argocd) or Flux HelmReleases (--from flux), one per kubeconfig ref the hub's Flux names, " +
-			"that install the Pacto chart on every cluster the engine reaches. The values are only registry, hub.url when you pass --hub-url " +
+			"that install the Pacto chart on every cluster the engine reaches, or the helm install a person runs against one member (--from helm), " +
+			"all three from one record pinned to the same chart version. The values are only registry, hub.url when you pass --hub-url " +
 			"and insecureRegistries with --insecure-registry. Pacto writes nothing to Git and applies nothing: you hand the files to the engine. " +
 			"Deleting them never uninstalls Pacto from a member. Each new cluster then publishes its snapshot and waits for a person's approval. " +
 			"--push writes the files to <registry>/pacto-targets with your registry credentials, tagged by their digest, and prints for Flux " +
@@ -50,7 +51,7 @@ func newClusterInstallCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.C
 			return formatResult(cmd, v.GetString(outputFormatKey), res, func() error { printMemberInstall(cmd, res); return nil }, nil)
 		},
 	}
-	cmd.Flags().String("from", "", "the engine that applies the install: argocd or flux (required)")
+	cmd.Flags().String("from", "", "the engine that applies the install: argocd, flux or helm (required)")
 	cmd.Flags().String("hub-url", "", "the hub's https:// or wss:// URL, set as hub.url on every member")
 	cmd.Flags().String("chart", delivery.DefaultMemberChart, "the chart reference, for a mirror")
 	cmd.Flags().String("chart-version", "", "the chart version to install (default the version the hub's operator advertises)")

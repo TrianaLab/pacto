@@ -67,6 +67,9 @@ test('every route of the use-case catalog has an address to open', () => {
 // The live poll and the engine's refresh empty the cache and let every view ask again (see readProblems).
 // pacto:moved is the demo promoter's step, which re-reads Home and Delivery (data/live.svelte.ts drawsMoves).
 const POLLS = new Set(['GET /api/fleet/overview', 'GET /api/delivery/inbox?limit=1', 'EVENT pacto:refresh', 'EVENT pacto:moved']);
+// A read the page walks page by page and joins onto what it draws, never listing it: Delivery's model reads every Stage's
+// autonomy (readAutonomy) to put each Stage's proposal and blockers on its chips, so no label owes that read's total.
+const JOINED = /^GET \/api\/delivery\/autonomy\?limit=200(&offset=\d+)?$/;
 type Served = { path: string; start: number; end: number; total?: number };
 type Win = Window & { __pactoReady?: Promise<void>; __served?: Served[]; __shifts?: { t: number; v: number; src: string }[]; __vqa?: () => { cat: string; el: string; msg: string }[] };
 
@@ -109,8 +112,12 @@ function recordServed() {
               // (problems without their notes, a tally by severity). A limit=1 read asks for the answer's facts (its
               // facets, a tally, the newest record), never a list. Every other page size, however small (a top eight,
               // the six newest events), is a list that states its true total. Recorded in the plan, M13b3 decisions.
+              // An answer whose items nest (a page of histories counting their records) holds its whole collection when
+              // its first page's limit covers the total.
               const got = Math.max(0, ...Object.values(d ?? {}).filter(Array.isArray).map((x) => (x as unknown[]).length));
-              if (typeof t === 'number' && t > got && !/[?&]limit=1(&|$)/.test(String(a[1]))) rec.total = t;
+              const pg = d?.page ?? d?.meta;
+              const whole = !pg?.offset && typeof pg?.limit === 'number' && pg.limit > 0 && t <= pg.limit;
+              if (typeof t === 'number' && t > got && !whole && !/[?&]limit=1(&|$)/.test(String(a[1]))) rec.total = t;
             } catch { /* not JSON */ }
           }
           return res;
@@ -154,7 +161,7 @@ async function totalProblems(page: Page, mark: number): Promise<string[]> {
   const newest = new Map(served.filter((r) => r.end).map((r) => [r.path, r]));
   const out: string[] = [];
   for (const r of newest.values()) {
-    if (r.total === undefined || POLLS.has(r.path)) continue;
+    if (r.total === undefined || POLLS.has(r.path) || JOINED.test(r.path)) continue;
     const n = r.total;
     const forms = [String(n), n.toLocaleString('en-US'), `${Math.round(n / 1000)}k`, `${(n / 1000).toFixed(1)}k`, `${Math.round(n / 1000)}K`, `${(n / 1000).toFixed(1)}K`];
     const whole = forms.map((f) => new RegExp(`(^|[^\\d.,:/-])${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d]|[.,:/-]\\d)`));
@@ -164,6 +171,45 @@ async function totalProblems(page: Page, mark: number): Promise<string[]> {
 }
 
 /** quiet waits until every read has answered and the app asks nothing new for half a second. */
+// (round 8 M5, RC12 RC06) every surface of one registered fact on a route shows the same value: the figures a heading,
+// chip, badge and to-do sum draw (data-fig, scoped by data-fig-scope) and the per-environment status (data-st-env), at
+// every scale level. A fact drawn twice with two values is the class R7-02 and R7-05 found by hand.
+// (R12, lane facts) it also answers each fact of one named object (data-fact-of: a team, a domain, a Stage) with the value
+// drawn, so the test holds one object's fact to one value across every route it visits (Home's ✕ for a team, its page's)
+async function factProblems(page: Page, across?: Map<string, Map<string, string>>, route = ''): Promise<string[]> {
+  const [problems, objects] = await page.evaluate(() => {
+    const objects: [string, string][] = [];
+    const shown = (el: Element) => { const r = (el as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const groups = new Map<string, Set<string>>();
+    const add = (k: string, v: string) => { if (!groups.has(k)) groups.set(k, new Set()); groups.get(k)!.add(v); };
+    for (const el of document.querySelectorAll('main [data-fig]')) {
+      if (!shown(el)) continue;
+      const v = (el.getAttribute('data-fig-value') ?? el.textContent ?? '').match(/\d[\d,.]*/)?.[0]?.replace(/,/g, '');
+      if (v) add(`figure ${el.getAttribute('data-fig')} (${el.getAttribute('data-fig-scope') ?? 'no scope'})`, v);
+    }
+    // (round 10, S0) a registry fact, whichever part draws it (<Num fact>, a tab's count, figAttrs): one key per object
+    // shows one number on the page, so a tab chip and the heading under it agree
+    for (const el of document.querySelectorAll('main [data-fact]')) {
+      if (!shown(el)) continue;
+      const v = (el.getAttribute('data-fact-value') ?? el.getAttribute('data-fig-value') ?? el.textContent ?? '').match(/\d[\d,.]*/)?.[0]?.replace(/,/g, '');
+      const sc = el.getAttribute('data-fig-scope') ?? '';
+      const of = el.getAttribute('data-fact-of') ?? (sc.includes(':') ? sc.slice(sc.indexOf(':') + 1) : 'page');
+      if (v) add(`fact ${el.getAttribute('data-fact')} (${of})`, v);
+      if (v && el.hasAttribute('data-fact-of')) objects.push([`${el.getAttribute('data-fact')} of ${el.getAttribute('data-fact-of')}`, v]);
+    }
+    for (const el of document.querySelectorAll('main [data-st-env][data-st-said]')) if (shown(el)) add(`status ${el.getAttribute('data-st-env')} of ${el.getAttribute('data-st-of') ?? ''}`, el.getAttribute('data-st-said')!);
+    return [[...groups].filter(([, vs]) => vs.size > 1).map(([k, vs]) => `${k} shows ${[...vs].join(' and ')}: one fact, one value`), objects] as const;
+  });
+  const out = [...problems];
+  if (across) for (const [k, v] of objects) {
+    const seen = across.get(k) ?? new Map<string, string>();
+    for (const [at, was] of seen) if (was !== v) out.push(`fact ${k} shows ${v} here and ${was} on ${at}: one object, one value on every route`);
+    seen.set(route, v);
+    across.set(k, seen);
+  }
+  return [...new Set(out)];
+}
+
 async function quiet(page: Page): Promise<void> {
   const count = () => page.evaluate(() => {
     const all = (window as unknown as Win).__served!;
@@ -234,6 +280,7 @@ for (const level of LEVELS) {
     await loaded(page);
     const report: string[] = [`x${level}: snapshot build and boot ${boot} ms`];
     const failures: string[] = [];
+    const across = new Map<string, Map<string, string>>();
     for (const e of ROUTES.filter((r) => r !== FAN_IN || level > 1)) {
       await test.step(e.id, async () => {
         // the route before may still be reading: a live refresh during its geometry checks re-reads it in stages, and a
@@ -261,6 +308,7 @@ for (const level of LEVELS) {
         const totals = await totalProblems(page, mark);
         const problems = [
           ...(await geometryProblems(page, WIDTHS[0].width)),
+          ...(await factProblems(page, across, e.id)),
           ...totals,
           ...readProblems(served),
         ];
@@ -351,6 +399,8 @@ for (const n of MAP_SIZES) {
     await wrap.locator('canvas#cv').scrollIntoViewIfNeeded();
     const box = (await wrap.locator('canvas#cv').boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    // the wheel zooms the map once the person is in it (cold test 8 B1)
+    await wrap.locator('canvas#cv').focus();
     for (let i = 0; i < 24; i++) {
       await page.mouse.wheel(0, -120);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));

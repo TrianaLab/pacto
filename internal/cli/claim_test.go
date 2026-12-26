@@ -11,6 +11,7 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
 	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -38,7 +39,9 @@ func TestClaimCommandPlanText(t *testing.T) {
 	var got app.DeclareRequest
 	out, _, err := runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, nil), nil, "block", "plan", "service/payments-stripe", "--start", "external:stripe", "--owner", "team-platform",
 		"--registry", "ghcr.io/acme")
-	want := claimPlanText + "nothing was written: run pacto block publish with the same arguments and --intent " + declareIntent + "\n"
+	want := claimPlanText + "nothing was written: save the plan with --out plan.json (the same arguments), then a person runs pacto block publish --plan plan.json\n  an agent runs pacto block publish --draft --on-behalf-of <person> --sign-key <agent key> --plan plan.json, which writes a draft the person accepts\n" +
+		"or try it first in a temporary environment: run pacto block preview --plan plan.json --values '" + block.PreviewValuesJSON + "'\n" +
+		"  an agent runs pacto block preview --draft --on-behalf-of <person> --sign-key <agent key> --plan plan.json --values '" + block.PreviewValuesJSON + "'\n"
 	if err != nil || out != want {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -72,7 +75,7 @@ func TestClaimCommandDraftText(t *testing.T) {
 		p.State, p.AcceptCLI = contract.DeclarationDraft, "pacto block plan service --start external:stripe --registry ghcr.io/acme --from-draft draft-1"
 		return &app.DeclareResult{Plan: p, Executed: true, Draft: true, Tag: "draft-1", Published: "ghcr.io/acme/stripe@sha256:dd"}, nil
 	}
-	out, _, err := runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, run), nil, "block", "publish", "service", "--start", "external:stripe", "--owner", "team-platform", "--draft")
+	out, _, err := runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, run), nil, "block", "publish", "service", "--start", "external:stripe", "--owner", "team-platform", "--draft", "--on-behalf-of", "ana")
 	want := "wrote draft-1 of external:stripe (ghcr.io/acme/stripe@sha256:dd): a person accepts it with " +
 		"pacto block plan service --start external:stripe --registry ghcr.io/acme --from-draft draft-1\n"
 	if !strings.HasSuffix(out, want) || err != nil || !got.Draft {

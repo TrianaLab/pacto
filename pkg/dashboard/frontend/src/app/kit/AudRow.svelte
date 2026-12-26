@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { audWhen, actorShort, onBehalf, audKind, audObjHref, audSigOf, proposalHref, type AuditEvent, actWord, audVer, audWhere, outsidePlan, audObject } from '../data/ax/reads.ts';
   // audRow(): one Timeline row (#600 M16 phase 5), a sentence: who did what to which object, where and when ("alice
   // approved payments-service 2.2.0 · prod"), with its signature. The row expands to before and after (the version this
   // object had before, from the same list), the digest to copy, the code a refusal cites and the signature chain. mini:
@@ -6,21 +7,28 @@
   import Sw from './Sw.svelte';
   import Copyable from './Copyable.svelte';
   import { withQ, short } from './kit.ts';
-  import { audWhen, actorShort, onBehalf, kindWord, audObjHref, audSigOf, proposalHref, type AuditEvent, actWord, audVer, audWhere, outsidePlan } from '../data/api/audit.ts';
+  import { eventHref } from './drill.ts';
+  import { recordHref } from '../data/ax/events.ts';
+  import { refusalSaid } from '../data/refusal.ts';
   // home: where the object lives when the caller knows it (an entity page's Audit log: every event is about that entity)
   // prev: the event before this one on the same object, for before and after
-  let { e, mini = false, home = '', prev = null }: { e: AuditEvent; mini?: boolean; home?: string; prev?: AuditEvent | null } = $props();
+  // back: the object a per-object section is about: the row then opens its own record, isolated, with "Back to <back>"
+  // subj: the artifact a referrer (an approval, a signature) refers to, from the same list: its version names the row
+  let { e, mini = false, home = '', back = '', prev = null, subj = null }: { e: AuditEvent; mini?: boolean; home?: string; back?: string; prev?: AuditEvent | null; subj?: AuditEvent | null } = $props();
+  const record = $derived(back ? recordHref(e, { label: back }) : eventHref(e.digest));
   const sig = $derived(audSigOf(e));
-  const ver = $derived(audVer(e));
+  const ver = $derived(audVer(e) || (subj ? audVer(subj) : ''));
   const was = $derived(prev ? audVer(prev) : '');
   // the object's page, unless it is the page this row is on (an entity's own Audit log section): then the event itself,
   // in the Audit log, so the link never points at the page it is on (D-168); a proposal opens its impact against what runs
   const obj = $derived(proposalHref(e) || home || audObjHref(e));
-  const href = $derived(obj.split('?')[0] === location.hash.split('?')[0] ? withQ('#/audit', { focus: e.digest }) : obj);
-  const what = $derived(`${e.object || e.repository}${ver ? ' ' + ver : ''}`);
-  const open = (ev: MouseEvent) => { if (!(ev.target as Element).closest('a, button, details')) location.hash = withQ('#/audit', { focus: e.digest }); };
+  // in an object's own section every row is about that object, so it opens its own record (the decision), never the page
+  // it is on or a sibling page of the object (R6-16)
+  const href = $derived(back || obj.split('?')[0] === location.hash.split('?')[0] ? record : obj);
+  const what = $derived(`${audObject(e)}${ver ? ' ' + ver : ''}`);
+  const open = (ev: MouseEvent) => { if (!(ev.target as Element).closest('a, button, details')) location.hash = record; };
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<li class="aud-e" data-ev={mini ? undefined : e.digest} data-aev={mini ? e.digest : undefined} onclick={open}><span class="aud-w mono">{audWhen(e.time)}</span><span class="aud-a"><span class="aud-l1"><b>{actorShort(e.actor)}</b>{#if onBehalf(e.actor)}{' '}<span class="more">on behalf of {onBehalf(e.actor)}</span>{/if} <span class="aud-act">{actWord(e.action)}</span> <a {href}>{what}</a>{#if audWhere(e)}<span class="more aud-where">{' · '}{audWhere(e)}</span>{/if}{#if outsidePlan(e.action)}{' '}<span class="tag warn aud-op" title="Written straight to the cluster, not through a published plan">outside a plan</span>{/if}</span><span class="more">{kindWord(e.kind)}</span></span><span class="aud-s"><Sw status={sig[0]} word={sig[1]} /></span>
-  <details class="aud-g"><summary>Details</summary><dl class="kvg">{#if was && was !== ver}<dt>Before and after</dt><dd>{was} → {ver}</dd>{/if}<dt>Digest</dt><dd class="aud-dig-c"><span class="visually-hidden aud-dig">{e.digest}</span><Copyable full={e.digest} shown={short(e.digest)} /></dd><dt>Stored in</dt><dd class="mono">{e.registry}/{e.repository}</dd>{#if e.code}<dt>Code</dt><dd><span class="mono aud-code" title="The refusal code this event cites">{e.code}</span></dd>{/if}</dl><p class="more"><a class="aud-z" href={withQ('#/audit', { view: 'chain', focus: e.digest })} aria-label="Show signature chain of {what}">Show signature chain</a></p></details></li>
+<li class="aud-e" data-ev={mini ? undefined : e.digest} data-aev={mini ? e.digest : undefined} onclick={open}><span class="aud-w mono">{audWhen(e.time)}</span><span class="aud-a"><span class="aud-l1"><b>{actorShort(e.actor)}</b>{#if onBehalf(e.actor)}{' '}<span class="more">on behalf of {onBehalf(e.actor)}</span>{/if} <span class="aud-act">{actWord(e.action)}</span> <a {href}>{what}</a>{#if audWhere(e)}<span class="more aud-where">{' · '}{audWhere(e)}</span>{/if}{#if outsidePlan(e.action)}{' '}<span class="tag warn aud-op" title="Written straight to the cluster, not through a published plan">outside a plan</span>{/if}</span><span class="more">{audKind(e)}</span></span><span class="aud-s"><Sw status={sig[0]} word={sig[1]} /></span>
+  <details class="aud-g"><summary>Details</summary><dl class="kvg">{#if was && was !== ver}<dt>Before and after</dt><dd>{was} → {ver}</dd>{/if}<dt>Digest</dt><dd class="aud-dig-c"><span class="visually-hidden aud-dig">{e.digest}</span><Copyable full={e.digest} shown={short(e.digest)} /></dd><dt>Stored in</dt><dd class="mono">{e.registry}/{e.repository}</dd>{#if e.code}<dt>Why it was refused</dt><dd class="aud-code" data-code={e.code}>{refusalSaid({ code: e.code }).cause}</dd>{/if}</dl><p class="more"><a class="aud-z" href={withQ('#/audit', { view: 'chain', focus: e.digest })} aria-label="Show signature chain of {what}">Show signature chain</a></p></details></li>

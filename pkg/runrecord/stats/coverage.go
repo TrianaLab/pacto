@@ -15,8 +15,11 @@ func CoverageOf(q *fleet.Query) runrecord.Coverage {
 	ov := q.Overview()
 	s, k, m := ov.Summary, ov.Summary.Knowledge, ov.Summary.Match
 	cc := k.ContractCompleteness
+	// the declared services are the population the fact services.declared counts over the fleet: the same filter, no tally of its own
+	// ponytail: a filter of fixed kinds the fleet never refuses: no error to answer
+	declared, _ := q.EntityKeys(fleet.ServicesFilter(fleet.EntityFilter{}, fleet.DeclarationDeclared))
 	c := runrecord.Coverage{
-		Services: s.Services, Uncontracted: s.UncontractedCallers,
+		Services: len(declared), Uncontracted: s.UncontractedCallers,
 		Knowledge: &runrecord.CoverageKnowledge{
 			Services: k.Services, Described: k.Described, WithGaps: k.WithGaps, Unknown: k.Unknown, NotDeployed: k.Gaps.NotDeployed,
 		},

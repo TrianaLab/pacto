@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/spf13/viper"
@@ -20,6 +21,7 @@ import (
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
@@ -46,7 +48,7 @@ func mountDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos [
 	if !v.GetBool("dashboard.mcp") {
 		return "", nil
 	}
-	outside, err := newDashboardMCP(v, svc, version, repos, id, src, prov, dashboardRuns(opts.Stats), d, opts.Audit)
+	outside, err := newDashboardMCP(v, svc, version, repos, id, src, prov, opts.Stats, d, opts.Audit)
 	if err != nil {
 		return "", err
 	}
@@ -77,7 +79,7 @@ func dashboardMCPSourceFor(v *viper.Viper, id *dashboardIdentity) string {
 // request carries a bearer the handlers verify themselves, so they mount
 // outside the session guard (dashboard.Options.Outside).
 func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []string, id *dashboardIdentity, src pactomcp.FleetQuerySource,
-	prov *app.ProvenanceChecker, runs pactomcp.RunsReader, d deps, audit *auditlog.Reader) (map[string]http.Handler, error) {
+	prov *app.ProvenanceChecker, read func(context.Context, []string) (stats.RecordSet, error), d deps, audit *auditlog.Reader) (map[string]http.Handler, error) {
 	issuer, resource, exchange := v.GetString("dashboard.oidc-issuer-url"), v.GetString("dashboard.mcp-url"), v.GetString("dashboard.mcp-exchange-audience")
 	if err := checkDashboardMCP(id, issuer, resource, exchange); err != nil {
 		return nil, err
@@ -94,7 +96,7 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	// pushing a report with the dashboard's credential would lend every
 	// signed-in agent a write, so /mcp feedback lands in the audit log only.
 	rm.modes = pactomcp.Modes{Transport: "http", Fleet: &pactomcp.FleetMode{Src: src, Live: true, Refresh: fleetRefreshInterval, Opts: pactomcp.FleetOptions{
-		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp"), Audit: audit, Runs: runs,
+		View: viewerFleetView(id.viewer), Impact: dashboardMCPImpact(svc, prov), DashboardURL: strings.TrimSuffix(resource, "/mcp"), Audit: audit, Runs: dashboardRuns(read), Records: factsRecords(read),
 		Clusters: reviewedClusters(id.joins, clusterReview(id.cluster, d.dynamicFor, reviewCluster))}}}
 	rm.modes.ToolGrant = agentAccessGrant(v.GetString("dashboard.agent-access"))
 	// dashboard.registry was checked when the dashboard started.
@@ -111,6 +113,14 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 		return c
 	}
 	rm.reads = mcpDeliveryReads(id, rm.modes.Fleet, deliveryNarrowing(splitNamespaces(v.GetString("dashboard.namespace"))))
+	// pacto_fleet_facts' live facts read the caller's delivery and the dashboard's own Audit log, drafts and blocks stores,
+	// by the readers its GET /api/facts runs
+	rm.live = mcpFactsLive(id, rm.modes.Fleet, deliveryNarrowing(splitNamespaces(v.GetString("dashboard.namespace"))), true, func(o *dashboard.Options) {
+		if id.drafts != nil {
+			o.Drafts = id.drafts
+		}
+		o.Blocks = d.blockKernel(svc)
+	})
 	rm.installed, rm.installedAt = id.installedProbe(), id.installedAt()
 	rm.id = id
 	// ponytail: only a bundle can fail to register, and the dashboard serves
@@ -122,6 +132,22 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	}
 	h := mcpHandler(s)
 	return map[string]http.Handler{"/mcp": h, "/.well-known/oauth-protected-resource": h, "/.well-known/oauth-protected-resource/mcp": h}, nil
+}
+
+// factsRecords is the run records pacto_fleet_facts counts its metrics over,
+// from read (the dashboard's cached reader, or the stats repository's), for
+// the caller's view: the services it places. nil without a reader.
+func factsRecords(read func(context.Context, []string) (stats.RecordSet, error)) func(context.Context, *fleet.Query) (*facts.Records, error) {
+	if read == nil {
+		return nil
+	}
+	return func(ctx context.Context, q *fleet.Query) (*facts.Records, error) {
+		set, err := read(ctx, nil)
+		if err != nil {
+			return nil, errRunRecordsRead
+		}
+		return facts.RecordsOver(q, set, time.Now()), nil
+	}
 }
 
 // errRunRecordsRead is what /mcp says when the dashboard's stats repository
@@ -281,7 +307,7 @@ func withAgentContext(outside map[string]http.Handler) map[string]http.Handler {
 	if outside == nil {
 		outside = map[string]http.Handler{}
 	}
-	served, _ := pactomcp.ServedOver("http")
+	served, _ := pactomcp.ServedOver("http", true, true)
 	text := pactomcp.AgentContext(served)
 	outside["GET /llms.txt"] = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")

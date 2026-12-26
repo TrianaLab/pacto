@@ -97,6 +97,7 @@ func TestExposureOfferingsUseAllowedLists(t *testing.T) {
 		"grpc-route":  {"host": schemax.AllowedDomains, "tls.certificate": "dependency:certificate"},
 		"certificate": {"host": schemax.AllowedDomains, "issuer": schemax.AllowedIssuers},
 		"oidc-auth":   {"identityProvider": schemax.AllowedIdentityProviders, "route": "dependency:http-route"},
+		"backup":      {"storageLocation": schemax.AllowedStorageLocations},
 	}
 	for name, want := range keywords {
 		doc := offeringSchema(t, offering(t, name))
@@ -319,8 +320,14 @@ func lists(domains, issuers, idps []string) string {
 	return listsWithModels(domains, issuers, idps, nil)
 }
 
-// listsWithModels is lists with the models list.
+// listsWithModels is lists with the models list, and backups the one
+// storage location allowed.
 func listsWithModels(domains, issuers, idps, models []string) string {
+	return listsWith(domains, issuers, idps, models, []string{"backups"})
+}
+
+// listsWith is the installation's lists with every list named.
+func listsWith(domains, issuers, idps, models, locations []string) string {
 	var p strings.Builder
 	for _, n := range idps {
 		p.WriteString("    - {name: " + n + ", issuer: 'https://idp.acme.io', clientID: pacto, clientSecretName: " + n + "-oidc, clientSecretKey: secret, namespaces: [team-a]}\n")
@@ -333,7 +340,12 @@ func listsWithModels(domains, issuers, idps, models []string) string {
 	}
 	return "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: " + allowedName + ", namespace: " + allowedNS + "}\ndata:\n" +
 		"  domains: |\n" + list(domains) + "  issuers: |\n" + list(issuers) + "  identityProviders: |\n" + cmp.Or(p.String(), "    []\n") +
-		"  models: |\n" + list(models)
+		"  models: |\n" + list(models) + "  storageLocations: |\n" + list(locations)
+}
+
+// backupAtXR is a Backup into storage location loc, composed by velero.
+func backupAtXR(loc string) string {
+	return backupXR("team-a-orders-backups-prod-1a2b3c4d", "team-a", "velero", "method: csiSnapshot, schedule: \"0 2 * * *\", retentionDays: 30, storageLocation: "+loc)
 }
 
 func modelXR(class string) string {
@@ -474,6 +486,8 @@ func TestCompositionsEnforceAllowedLists(t *testing.T) {
 		{"certificate host", "HostNotAllowed", renderCase{pkg: "certificate", composition: "issued", xr: certificateXR("invoices.example.com", "e2e-ca"), required: []string{acmeLists}}},
 		{"issuer", "IssuerNotAllowed", renderCase{pkg: "certificate", composition: "issued", xr: certificateXR("invoices.apps.acme.io", "self-signed"), required: []string{acmeLists}}},
 		{"model", "ClassNotOffered", renderCase{pkg: "model", composition: "claude-sonnet-4-5", xr: modelXR("claude-sonnet-4-5"), required: []string{acmeLists}}},
+		{"storage location", "StorageLocationNotAllowed", renderCase{pkg: "backup", composition: "velero", xr: backupAtXR("offsite"), required: []string{acmeLists}}},
+		{"unread storage locations", "AllowedListsUnread", renderCase{pkg: "backup", composition: "velero", xr: backupAtXR("backups")}},
 		{"identity provider", "IdentityProviderNotAllowed", renderCase{pkg: "oidc-auth", composition: "oidc", xr: oidcXR("team-a", "github"), required: []string{acmeLists, clientSecret("corp"), securityPolicyAPI}}},
 		{"unread lists", "AllowedListsUnread", renderCase{pkg: "http-route", composition: "gateway", xr: routeXR("invoices.apps.acme.io", "internal")}},
 	}
@@ -482,6 +496,23 @@ func TestCompositionsEnforceAllowedLists(t *testing.T) {
 			t.Parallel()
 			render(t, tc.c).refused(t, tc.reason)
 		})
+	}
+}
+
+// TestCertificateInClusterHostNeedsAnInternalIssuer (cold test r15 B1): an
+// issuer trusted only inside the platform may name the Service the app
+// reaches, which needs no DNS record; a public issuer keeps the allowed
+// domains, as pkg/validation HostAllowedFor judges at plan.
+func TestCertificateInClusterHostNeedsAnInternalIssuer(t *testing.T) {
+	t.Parallel()
+	l := lists([]string{"apps.acme.io"}, []string{"internal-ca", "public-ca"}, []string{"corp"})
+	for _, host := range []string{"postgresql", "postgresql.team-a.svc"} {
+		r := render(t, renderCase{pkg: "certificate", composition: "issued", xr: certificateXR(host, "internal-ca"), required: []string{l}})
+		cert := r.composed["Certificate"]
+		if cert == nil || cert["spec"].(map[string]any)["dnsNames"].([]any)[0] != host {
+			t.Fatalf("internal-ca %s composed %v", host, r.composed)
+		}
+		render(t, renderCase{pkg: "certificate", composition: "issued", xr: certificateXR(host, "public-ca"), required: []string{l}}).refused(t, "HostNotAllowed")
 	}
 }
 
@@ -560,7 +591,7 @@ func goAnswer(c allowedCase) string {
 		"properties": map[string]any{"f": map[string]any{"type": "string", "x-pacto-allowed": c.List}}}
 	var l *validation.AllowedLists
 	if c.Allowed != nil {
-		l = &validation.AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}, Models: []string{}}
+		l = &validation.AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}, Models: []string{}, StorageLocations: []string{}}
 		switch c.List {
 		case schemax.AllowedDomains:
 			l.Domains = *c.Allowed
@@ -570,6 +601,8 @@ func goAnswer(c allowedCase) string {
 			l.IdentityProviders = *c.Allowed
 		case schemax.AllowedModels:
 			l.Models = *c.Allowed
+		case schemax.AllowedStorageLocations:
+			l.StorageLocations = *c.Allowed
 		}
 	}
 	var codes []string
@@ -590,10 +623,10 @@ func compositionCase(c allowedCase) (renderCase, string) {
 		if c.List == list {
 			return *c.Allowed
 		}
-		return map[string][]string{schemax.AllowedDomains: {"apps.acme.io"}, schemax.AllowedIssuers: {"e2e-ca"}, schemax.AllowedIdentityProviders: {"corp"}, schemax.AllowedModels: {"granite-3-1-8b"}}[list]
+		return map[string][]string{schemax.AllowedDomains: {"apps.acme.io"}, schemax.AllowedIssuers: {"e2e-ca"}, schemax.AllowedIdentityProviders: {"corp"}, schemax.AllowedModels: {"granite-3-1-8b"}, schemax.AllowedStorageLocations: {"backups"}}[list]
 	}
 	if c.Allowed != nil {
-		required = append(required, listsWithModels(allowed(schemax.AllowedDomains), allowed(schemax.AllowedIssuers), allowed(schemax.AllowedIdentityProviders), allowed(schemax.AllowedModels)))
+		required = append(required, listsWith(allowed(schemax.AllowedDomains), allowed(schemax.AllowedIssuers), allowed(schemax.AllowedIdentityProviders), allowed(schemax.AllowedModels), allowed(schemax.AllowedStorageLocations)))
 	}
 	switch c.List {
 	case schemax.AllowedIssuers:
@@ -610,6 +643,8 @@ func compositionCase(c allowedCase) (renderCase, string) {
 		// The value is the class, so the composition named after it, on a
 		// cluster running the proxy of its own Gateway.
 		return renderCase{pkg: "model", composition: c.Value, xr: modelXR(c.Value), required: append(required, modelProxy("team-a", "agent-model-staging"))}, "AIGatewayRoute"
+	case schemax.AllowedStorageLocations:
+		return renderCase{pkg: "backup", composition: "velero", xr: backupAtXR(c.Value), required: required}, "Schedule"
 	}
 	return renderCase{pkg: "http-route", composition: "gateway", xr: routeXR(c.Value, "internal"), required: required}, "HTTPRoute"
 }

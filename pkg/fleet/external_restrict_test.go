@@ -54,14 +54,14 @@ func TestRestrictHidesExternalOnlyHiddenConsumers(t *testing.T) {
 		t.Fatal("an external only a hidden service declares is not found")
 	}
 	ov := r.Overview().Summary
-	if ov.Externals != 1 || ov.HiddenExternals != 1 {
-		t.Errorf("overview externals = %d hidden %d", ov.Externals, ov.HiddenExternals)
+	if n := externalCount(r); n != 1 || ov.HiddenExternals != 1 {
+		t.Errorf("externals = %d hidden %d", n, ov.HiddenExternals)
 	}
 	l, err := r.Entities(EntityFilter{Kinds: []EntityKind{KindExternal}})
 	if err != nil || l.Total != 1 || l.Hidden != 1 || l.Entities[0].Key != "stripe" {
 		t.Fatalf("list = %+v, %v", l, err)
 	}
-	if q.Overview().Summary.Externals != 2 {
+	if externalCount(q) != 2 {
 		t.Error("the unrestricted view keeps both")
 	}
 	// Restricting twice keeps the count.

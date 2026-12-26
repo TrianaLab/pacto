@@ -4,7 +4,7 @@ import { mount } from 'svelte';
 import { api } from '../lib/api.ts';
 import type { StoryChanges } from './frames.types.ts';
 import { FIX_STORY } from './frames.ts';
-import { DELIVERY, ENVIRONMENT, OFFER, REQUEST } from './demos.ts';
+import { DELIVERY, ENVIRONMENT, OFFER, PREVIEW, REQUEST } from './demos.ts';
 import StoryApp from './StoryApp.svelte';
 
 declare global {
@@ -22,7 +22,7 @@ declare global {
 const ROOT = 'pacto-story-root';
 const ready = window.__pactoReady ?? Promise.resolve();
 // One demo per user story (#600 M16 phase 12b), the long tour first; each brings the engine to what its frames need.
-const STORIES = [FIX_STORY, DELIVERY, OFFER, REQUEST, ENVIRONMENT];
+const STORIES = [FIX_STORY, DELIVERY, OFFER, REQUEST, ENVIRONMENT, PREVIEW];
 // Leaving the story opens the full dashboard over the whole world: the agent's three requests run then.
 const whole = () => ready.then(() => window.__pactoStoryWorld?.(3));
 // The reader's records are the ones after the page loaded.
@@ -38,7 +38,8 @@ async function changes(): Promise<StoryChanges> {
       action: e.action ?? '',
       what: [e.object, e.tags?.find((t) => /^\d+\.\d+\.\d+$/.test(t))].filter(Boolean).join(' '),
     })),
-    services: overview.summary.services,
+    // the services are the served fact services.declared (pkg/facts) the overview carries, never a count of its own
+    services: overview.facts?.find((f) => f.key === 'services.declared')?.total ?? 0,
     domains: overview.summary.domains,
   };
 }

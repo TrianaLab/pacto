@@ -174,3 +174,15 @@ func TestOf(t *testing.T) {
 		}
 	}
 }
+
+// AtRegistry fills the registry placeholder of both next steps with the
+// registry the call read; "" keeps them as they are.
+func TestAtRegistryFillsThePlaceholder(t *testing.T) {
+	r := New(RegistryUnreadable, "--registry", "m").AtRegistry("ghcr.io/acme")
+	if strings.Contains(r.CLI+r.MCP, RegistryPlaceholder) || !strings.Contains(r.CLI, "ghcr.io/acme") || !strings.Contains(r.MCP, "ghcr.io/acme") {
+		t.Fatalf("next steps = %q %q", r.CLI, r.MCP)
+	}
+	if r := New(RegistryUnreadable, "--registry", "m").AtRegistry(""); !strings.Contains(r.CLI, RegistryPlaceholder) || !strings.Contains(r.MCP, RegistryPlaceholder) {
+		t.Fatalf("an empty registry changed the next steps: %q %q", r.CLI, r.MCP)
+	}
+}

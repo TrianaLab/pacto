@@ -3,7 +3,7 @@
 // asOf and completeness are set to the recorded ones.
 import { describe, it, expect, beforeEach } from 'vitest';
 import fixtures from './prompts.fixtures.json';
-import { apText, probSpec, readinessSpec, decSpec, fixAllSpec, envSpec, ownerPolicySpec, costSpec, emptySpec, actSpec, connJSON, promptCtx, agentTools, agtFor, type Problem } from './prompts.ts';
+import { apText, probSpec, readinessSpec, decSpec, fixAllSpec, envSpec, ownerPolicySpec, costSpec, emptySpec, actSpec, btnSpec, connJSON, promptCtx, agentTools, agtFor, type Problem } from './prompts.ts';
 import { scope, inScope, scopeLabel, showParam } from './scope.ts';
 import { contactLink } from './kit.ts';
 import { CI_STEP } from './vocab.ts';
@@ -44,7 +44,9 @@ describe('Agent prompts match the recorded prompts word for word', () => {
   });
   it('fixAllSpec over problems and decisions, the biggest payoff first', () => {
     const pays = rec('fixall').payoffs;
-    expect(apText(fixAllSpec('scope team-a', P.map((p, i) => ({ ...p, payoff: pays[i] })), [{ title: 'Approve: raise <x>', ev: 'ok', why: 'w', act: 'approve:zzz' }, { title: 'no act', ev: 'e', why: 'w' }]))).toBe(rec('fixall').text);
+    expect(apText(fixAllSpec('scope team-a', P.map((p, i) => ({ ...p, payoff: pays[i] })), [{ title: 'Approve: raise <x>', ev: 'ok', why: 'w', act: 'approve:zzz' }, { title: 'no act', ev: 'e', why: 'w' }],
+      // the summary's figures are the served todo.fix and todo.decide of the scope (round 4, item 14)
+      { fix: { key: 'todo.fix', total: 4, known: true, rows: [], unit: 'problem', scope: {}, asOf: '' }, decide: { key: 'todo.decide', total: 1, known: true, rows: [], unit: 'decision', scope: {}, asOf: '' } } as never))).toBe(rec('fixall').text);
   });
   it('envSpec, renew and delete', () => {
     expect(apText(envSpec({ name: 's' }, { name: 'pr-1', lifetime: 'temporary', expires: '2026-12-01', expired: true, owner: { team: 't', dri: 'bob' } }))).toBe(rec('envspec').text);
@@ -113,5 +115,20 @@ describe('agents and scope', () => {
     expect(contactLink({ type: 'slack', value: '#pay' })).toEqual({ href: undefined, label: 'Slack #pay' });
     expect(contactLink({ type: 'docs', value: 'javascript:alert(1)' }).href).toBeUndefined();
     expect(contactLink({ type: 'url', value: 'https://status.x.io', purpose: 'oncall' })).toEqual({ href: 'https://status.x.io', label: 'Docs' });
+  });
+});
+
+// cold test 11 C18: a button's prompt evidence is the data the page put on it, never the text scraped around it
+describe('btnSpec evidence', () => {
+  it('reads data-ev and data-codes, else the title, else names the read to make; never the page text around it', () => {
+    document.body.innerHTML = '<section><nav>Home›payments-webhooks</nav><h1>payments-webhooks</h1><button data-ev="1.9.0 waits for test: every gate passes" data-codes="GATE_HELD">Approve 1.9.0 into test</button><button title="Approve the next version">Approve 2.0.0 into prod</button><button>Approve 3.0.0 into prod</button></section>';
+    const [a, b, c] = [...document.querySelectorAll('button')] as HTMLElement[];
+    const sa = btnSpec(a)!, sb = btnSpec(b)!, sc = btnSpec(c)!;
+    expect(sa.ev).toEqual(['1.9.0 waits for test: every gate passes']);
+    expect(sa.codes).toEqual(['GATE_HELD']);
+    expect(sb.ev).toEqual(['Approve the next version']);
+    expect(sc.ev?.[0]).toMatch(/^Read it through MCP first: /);
+    expect(JSON.stringify([sa.ev, sb.ev, sc.ev])).not.toContain('Home›');
+    document.body.innerHTML = '';
   });
 });

@@ -6,7 +6,7 @@ import { ApiError, SchemaCompatibilityError, ApiContractError } from './api.ts';
 
 describe('snapshotKnowledge', () => {
   it('reports complete when completeness=complete and all sources available', () => {
-    const k = snapshotKnowledge({ completeness: 'complete', sources: [{ status: 'available' }, { status: 'available' }] });
+    const k = snapshotKnowledge({ completeness: 'complete', sourceCounts: { total: 2, available: 2, partial: 0, stale: 0, unavailable: 0 } });
     expect(k.level).toBe('complete');
     expect(k.incomplete).toBe(false);
   });
@@ -19,39 +19,39 @@ describe('snapshotKnowledge', () => {
 
   it('takes the strictest source signal over the declared completeness', () => {
     // Declared "complete" but a source is unavailable -> the strict signal wins.
-    const k = snapshotKnowledge({ completeness: 'complete', sources: [{ status: 'available' }, { status: 'unavailable' }] });
+    const k = snapshotKnowledge({ completeness: 'complete', sourceCounts: { total: 2, available: 1, partial: 0, stale: 0, unavailable: 1 } });
     expect(k.level).toBe('unavailable');
     expect(k.unavailableSources).toBe(1);
     expect(k.incomplete).toBe(true);
   });
 
   it('orders unavailable > stale > partial', () => {
-    expect(snapshotKnowledge({ sources: [{ status: 'partial' }, { status: 'stale' }] }).level).toBe('stale');
-    expect(snapshotKnowledge({ sources: [{ status: 'stale' }, { status: 'unavailable' }] }).level).toBe('unavailable');
-    expect(snapshotKnowledge({ sources: [{ status: 'partial' }] }).level).toBe('partial');
+    expect(snapshotKnowledge({ sourceCounts: { total: 2, available: 0, partial: 1, stale: 1, unavailable: 0 } }).level).toBe('stale');
+    expect(snapshotKnowledge({ sourceCounts: { total: 2, available: 0, partial: 0, stale: 1, unavailable: 1 } }).level).toBe('unavailable');
+    expect(snapshotKnowledge({ sourceCounts: { total: 1, available: 0, partial: 1, stale: 0, unavailable: 0 } }).level).toBe('partial');
   });
 
   it('reflects a partial completeness even when no single source is degraded', () => {
-    const k = snapshotKnowledge({ completeness: 'partial', sources: [{ status: 'available' }] });
+    const k = snapshotKnowledge({ completeness: 'partial', sourceCounts: { total: 1, available: 1, partial: 0, stale: 0, unavailable: 0 } });
     expect(k.level).toBe('partial');
     expect(k.incomplete).toBe(true);
   });
 
   it('models a fully-understood empty snapshot as `empty`, NOT unknown/incomplete', () => {
     // Backend `empty` completeness: every source healthy, no record exists.
-    const k = snapshotKnowledge({ completeness: 'empty', sources: [{ status: 'available' }, { status: 'available' }] });
+    const k = snapshotKnowledge({ completeness: 'empty', sourceCounts: { total: 2, available: 2, partial: 0, stale: 0, unavailable: 0 } });
     expect(k.level).toBe('empty');
     expect(k.incomplete).toBe(false); // complete knowledge; there is simply nothing
     expect(k.degradedSources).toBe(0);
   });
 
   it('distinguishes empty (no records, known) from unknown (no meta)', () => {
-    expect(snapshotKnowledge({ completeness: 'empty', sources: [{ status: 'available' }] }).level).toBe('empty');
+    expect(snapshotKnowledge({ completeness: 'empty', sourceCounts: { total: 1, available: 1, partial: 0, stale: 0, unavailable: 0 } }).level).toBe('empty');
     expect(snapshotKnowledge(null).level).toBe('unknown');
   });
 
   it('a degraded source still wins over an `empty` completeness (cannot confirm empty)', () => {
-    const k = snapshotKnowledge({ completeness: 'empty', sources: [{ status: 'unavailable' }] });
+    const k = snapshotKnowledge({ completeness: 'empty', sourceCounts: { total: 1, available: 0, partial: 0, stale: 0, unavailable: 1 } });
     expect(k.level).toBe('unavailable');
     expect(k.incomplete).toBe(true);
   });
@@ -128,26 +128,13 @@ describe('snapshotKnowledge over the COMPLETE source population', () => {
     expect(degradedSourceSummary(k)).toBe('');
   });
 
-  // B. No tally, nothing cut off: the preview IS the population, so counting it is
-  // still correct. This is the compatibility path, and it must not get worse.
-  it('falls back to the source list when the backend sent no tally', () => {
-    const k = snapshotKnowledge({ completeness: 'partial', sources: [{ status: 'unavailable' }, { status: 'stale' }] });
-    expect([k.unavailableSources, k.staleSources]).toEqual([1, 1]);
-    expect(k.countsBounded).toBe(false);
-    expect(degradedSourceSummary(k)).toBe('1 data source is unavailable and 1 is stale');
-  });
-
-  // C. No tally AND the list was cut: the consumer KNOWS it is holding a preview. It
-  // may not print the preview's count as if it were the fleet's.
-  it('never passes off a truncated preview as the whole fleet', () => {
-    const k = snapshotKnowledge({
-      completeness: 'partial', sources: preview('unavailable'), sourcesTruncated: true,
-    });
-    expect(k.unavailableSources).toBe(CAP);
+  // B. The tally is the server's, always answered (ProductMeta.sourceCounts): an answer without it is never recounted from
+  // the preview, it says its counts are bounded and reads the declared completeness alone.
+  it('never recounts the preview when the backend sent no tally', () => {
+    const k = snapshotKnowledge({ completeness: 'partial', sources: preview('unavailable', 2) });
+    expect([k.unavailableSources, k.staleSources]).toEqual([0, 0]);
     expect(k.countsBounded).toBe(true);
-    expect(k.level).toBe('unavailable');
-    // Boundedness is explicit in the wording, so the number is read as a floor.
-    expect(degradedSourceSummary(k)).toBe('at least 50 data sources are unavailable');
+    expect(k.level).toBe('partial');
   });
 });
 
@@ -166,11 +153,11 @@ describe('classifyError', () => {
 });
 
 describe('decideViewState', () => {
-  const complete = snapshotKnowledge({ completeness: 'complete', sources: [{ status: 'available' }] });
-  const empty = snapshotKnowledge({ completeness: 'empty', sources: [{ status: 'available' }] });
-  const partial = snapshotKnowledge({ sources: [{ status: 'partial' }] });
-  const stale = snapshotKnowledge({ sources: [{ status: 'stale' }] });
-  const unavailable = snapshotKnowledge({ sources: [{ status: 'unavailable' }] });
+  const complete = snapshotKnowledge({ completeness: 'complete', sourceCounts: { total: 1, available: 1, partial: 0, stale: 0, unavailable: 0 } });
+  const empty = snapshotKnowledge({ completeness: 'empty', sourceCounts: { total: 1, available: 1, partial: 0, stale: 0, unavailable: 0 } });
+  const partial = snapshotKnowledge({ sourceCounts: { total: 1, available: 0, partial: 1, stale: 0, unavailable: 0 } });
+  const stale = snapshotKnowledge({ sourceCounts: { total: 1, available: 0, partial: 0, stale: 1, unavailable: 0 } });
+  const unavailable = snapshotKnowledge({ sourceCounts: { total: 1, available: 0, partial: 0, stale: 0, unavailable: 1 } });
 
   it('loading takes precedence when there is nothing to show yet', () => {
     expect(decideViewState({ loading: true, itemCount: 0 })).toEqual({ kind: 'loading' });
@@ -262,8 +249,8 @@ describe('decideViewState', () => {
 });
 
 describe('allClearAllowed (the non-negotiable rule)', () => {
-  const complete = snapshotKnowledge({ completeness: 'complete', sources: [{ status: 'available' }] });
-  const partial = snapshotKnowledge({ sources: [{ status: 'partial' }] });
+  const complete = snapshotKnowledge({ completeness: 'complete', sourceCounts: { total: 1, available: 1, partial: 0, stale: 0, unavailable: 0 } });
+  const partial = snapshotKnowledge({ sourceCounts: { total: 1, available: 0, partial: 1, stale: 0, unavailable: 0 } });
   const unknown = snapshotKnowledge(null);
 
   it('allows all-clear only under complete knowledge with zero attention', () => {
@@ -284,23 +271,23 @@ describe('allClearAllowed (the non-negotiable rule)', () => {
 });
 
 describe('degradedSourceSummary (naming WHAT is missing, not just that something is)', () => {
-  const k = (sources: Array<{ status: string }>) => snapshotKnowledge({ completeness: 'partial', sources });
+  // the server's tally (ProductMeta.sourceCounts) of each state, as the meta answers it
+  const k = (c: { partial?: number; stale?: number; unavailable?: number; available?: number }) => snapshotKnowledge({ completeness: 'partial',
+    sourceCounts: { total: (c.available ?? 0) + (c.partial ?? 0) + (c.stale ?? 0) + (c.unavailable ?? 0), available: c.available ?? 0, partial: c.partial ?? 0, stale: c.stale ?? 0, unavailable: c.unavailable ?? 0 } });
 
   // The caveat this feeds used to read "Source unavailable -- this page may be
   // incomplete" on a page whose own source was Available. Attributing the gap to a
   // COUNT of sources is what makes it unreadable as a claim about the one on screen.
   it('counts the degraded sources by state, worst first', () => {
-    expect(degradedSourceSummary(k([
-      { status: 'available' }, { status: 'unavailable' }, { status: 'stale' }, { status: 'partial' },
-    ]))).toBe('1 data source is unavailable, 1 is stale and 1 is partial');
+    expect(degradedSourceSummary(k({ available: 1, unavailable: 1, stale: 1, partial: 1 }))).toBe('1 data source is unavailable, 1 is stale and 1 is partial');
   });
 
   it('says the noun once and agrees the verb with the count', () => {
-    expect(degradedSourceSummary(k([{ status: 'unavailable' }]))).toBe('1 data source is unavailable');
-    expect(degradedSourceSummary(k([{ status: 'stale' }, { status: 'stale' }])))
+    expect(degradedSourceSummary(k({ unavailable: 1 }))).toBe('1 data source is unavailable');
+    expect(degradedSourceSummary(k({ stale: 2 })))
       .toBe('2 data sources are stale');
     // The noun is not repeated in the later clauses -- and no serial comma.
-    const two = degradedSourceSummary(k([{ status: 'unavailable' }, { status: 'partial' }, { status: 'partial' }]));
+    const two = degradedSourceSummary(k({ unavailable: 1, partial: 2 }));
     expect(two).toBe('1 data source is unavailable and 2 are partial');
     expect(two.match(/data source/g)).toHaveLength(1);
     expect(two).not.toContain(', and');
@@ -309,7 +296,7 @@ describe('degradedSourceSummary (naming WHAT is missing, not just that something
   it('is empty when nothing about the SOURCES is degraded', () => {
     // Completeness can be partial for reasons no source reported. The caller must then
     // fall back to its own wording rather than print an empty accusation.
-    expect(degradedSourceSummary(k([{ status: 'available' }]))).toBe('');
+    expect(degradedSourceSummary(k({ available: 1 }))).toBe('');
     expect(degradedSourceSummary(snapshotKnowledge(null))).toBe('');
   });
 });

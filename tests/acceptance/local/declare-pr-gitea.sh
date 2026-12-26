@@ -2,11 +2,14 @@
 # Acceptance for `pacto block publish --pr` (workload start) against a real Git host.
 #
 # A throwaway Gitea and a throwaway registry run on ephemeral loopback ports.
-# The CLI built from this checkout declares a fixture folder into the registry
-# (a key names no person, so it writes draft-1), then opens a pull request on
-# Gitea with the person's own token from GITEA_TOKEN. The Gitea API must then
-# show one open pull request holding deploy/pacto.yaml and
-# deploy/pacto.inferred.yaml.
+# The CLI built from this checkout plans a fixture folder signed by a key. A
+# key names no person (block.Decide, unified audit R12-13), so the run is
+# held to what an agent may do: a pull request to a repository that only
+# --repository names, with no signed provenance or GitOps source behind it,
+# is refused with RepositoryUnconfirmed before anything is written. The Gitea
+# API must then show no pull request, and the output must never print the
+# token. The corroborated path (a CI-signed image names the repository) opens
+# its pull request in internal/cli's declare PR e2e.
 #
 # Host safety follows compose-demo.sh's rules with this script's own code:
 # every container name carries $RUN_ID, a name already taken is refused and
@@ -89,22 +92,17 @@ pass "ana/invoices exists with a main branch"
 echo "== pacto block publish --pr =="
 openssl ecparam -name prime256v1 -genkey -noout -out "$WORK/declare.key" 2>/dev/null || fail "openssl could not make the signing key"
 cp -R "$ROOT/tests/acceptance/local/declare-fixture" "$WORK/invoices"
-out="$(PACTO_INSECURE_REGISTRIES="$REG" GITEA_HOST="$GITEA" GITEA_TOKEN="$TOKEN" KUBECONFIG="$WORK/no-kubeconfig" \
+if out="$(PACTO_INSECURE_REGISTRIES="$REG" GITEA_HOST="$GITEA" GITEA_TOKEN="$TOKEN" KUBECONFIG="$WORK/no-kubeconfig" \
 	"$WORK/pacto" block publish service --start workload:invoices --dir "$WORK/invoices" --registry "$REG/acme" --sign-key "$WORK/declare.key" \
-	--repository "http://$GITEA/ana/invoices" --folder deploy --git-host gitea --pr 2>&1)" ||
-	fail "pacto block publish --pr failed: $out"
+	--repository "http://$GITEA/ana/invoices" --folder deploy --git-host gitea --pr 2>&1)"; then
+	fail "a key opened a pull request to a repository nothing corroborates: $out"
+fi
 echo "$out"
 case "$out" in *"$TOKEN"*) fail "pacto block publish printed the token" ;; esac
-case "$out" in *"opened http://"*) ;; *) fail "pacto block publish did not say it opened a pull request" ;; esac
-pass "pacto block publish wrote the draft and opened a pull request"
+case "$out" in *"refused: RepositoryUnconfirmed"*"http://$GITEA/ana/invoices"*) ;; *) fail "pacto block publish was not refused RepositoryUnconfirmed for the repository" ;; esac
+pass "a key's pull request to an uncorroborated repository is refused RepositoryUnconfirmed"
 
-echo "== the pull request on Gitea =="
-api() { curl -fsS -H "Authorization: token $TOKEN" "http://$GITEA/api/v1/repos/ana/invoices$1"; }
-pulls="$(api '/pulls?state=open')"
-[ "$(jq 'length' <<<"$pulls")" = 1 ] || fail "want one open pull request, got: $pulls"
-number="$(jq -r '.[0].number' <<<"$pulls")"
-files="$(api "/pulls/$number/files" | jq -r '.[].filename' | sort | tr '\n' ' ')"
-[ "$files" = "deploy/pacto.inferred.yaml deploy/pacto.yaml " ] || fail "pull request $number holds: $files"
-commits="$(api "/pulls/$number/commits" | jq 'length')"
-[ "$commits" = 1 ] || fail "pull request $number holds $commits commits, want 1"
-pass "pull request $number holds deploy/pacto.yaml and deploy/pacto.inferred.yaml in one commit"
+echo "== no pull request on Gitea =="
+pulls="$(curl -fsS -H "Authorization: token $TOKEN" "http://$GITEA/api/v1/repos/ana/invoices/pulls?state=all")"
+[ "$(jq 'length' <<<"$pulls")" = 0 ] || fail "want no pull request, got: $pulls"
+pass "Gitea holds no pull request"

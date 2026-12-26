@@ -12,18 +12,19 @@ import { forget } from '../../data/core.ts';
 import { mapOf, gateLift, type PlatformMap } from '../../data/api/arrives.ts';
 import { SETI } from '../../data/api/settings.ts';
 import { route as resolve, type Route } from '../../router.ts';
+import * as drafts from '../../data/draftStore.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
-afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; sessionStorage.clear(); forget(); vi.restoreAllMocks(); });
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; (sessionStorage.clear(), localStorage.clear()); forget(); vi.restoreAllMocks(); });
 const settle = async () => { for (let i = 0; i < 8; i++) { await tick(); await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); } flushSync(); };
 const at = (hash: string) => { const r = resolve(hash); if (r.kind !== 'area') throw new Error(hash); return r.route as Route; };
 const meta = { asOf: '2026-12-05T10:00:00Z', completeness: 'complete' };
 const ENV = { environmentNames: ['dev', 'prod'], environmentTiers: { prod: 'prod' }, environments: [], ...meta,
   ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['dev', 'prod'], services: 2, provenance: 'declared', source: 'stages',
-    segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'readiness', rule: 'Declared readiness at least 80', state: 'clear', stages: 1 }, { type: 'check', rule: 'The contract check passes', state: 'clear', stages: 1 }] }] }] };
+    segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'readiness', rule: 'Declared readiness at least 80', state: 'clear', stages: 1, group: 'services' }, { type: 'check', rule: 'The contract check passes', state: 'clear', stages: 1, group: 'services' }] }] }] };
 const map = mapOf(ENV as never) as NonNullable<PlatformMap>;
 // the same map with the readiness gate set by a gate block of the published platform map
-const ENVB = { ...ENV, ladders: [{ ...ENV.ladders[0], segments: [{ ...ENV.ladders[0].segments[0], gates: [{ ...ENV.ladders[0].segments[0].gates[0], block: 'min-80' }, ENV.ladders[0].segments[0].gates[1]] }] }] };
+const ENVB = { ...ENV, ladders: [{ ...ENV.ladders[0], segments: [{ ...ENV.ladders[0].segments[0], gates: [{ ...ENV.ladders[0].segments[0].gates[0], block: 'min-80', platform: true, group: 'platform' }, ENV.ladders[0].segments[0].gates[1]] }] }] };
 
 const step = encodeURIComponent('env:prod/gate:web:dev>prod');
 const open = async (type: string, env: typeof ENV = ENV, pol: unknown[] = []) => {
@@ -32,14 +33,14 @@ const open = async (type: string, env: typeof ENV = ENV, pol: unknown[] = []) =>
   vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'owner', key: 'platform', label: 'platform', services: 3 }, { kind: 'owner', key: 'payments', label: 'payments', services: 2 }], ...meta } as never);
   vi.spyOn(api, 'blockList').mockImplementation(async (q) => ({ blocks: (q as { kind?: string }).kind === 'policy' ? pol : [], ...meta }) as never);
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   location.hash = '#/build/path?focus=' + step;
   apps.push(mount(AreaPage, { target: g, props: { pages, route: at(location.hash), map: mapOf(env as never), cat: null } }));
   await settle();
   if (type) { await vi.waitFor(() => expect(g.querySelector(`[data-gopen="web|${type}"]`)).not.toBeNull()); g.querySelector<HTMLButtonElement>(`[data-gopen="web|${type}"]`)!.click(); await settle(); }
   return g.querySelector<HTMLElement>('.mt-card')!;
 };
-const draft = () => JSON.parse(sessionStorage.getItem('pacto-ladder-draft') ?? 'null');
+const draft = () => (drafts.read('platform-map', 'platform')?.value ?? null) as ReturnType<typeof JSON.parse>;
 
 describe('a gate on a step', () => {
   it('opens Edit gate prefilled with its rule and puts the edit in the draft', async () => {
@@ -64,11 +65,11 @@ describe('a gate on a step', () => {
     await settle();
     expect(draft().ladders[0].drop).toEqual({ 'dev>prod': ['readiness'] });
     expect(plan).not.toHaveBeenCalled(); expect(publish).not.toHaveBeenCalled();
-    expect(document.querySelector('[data-bk-bar]')?.textContent).toContain('1 unsaved change');
+    expect(document.querySelector('[data-bk-bar]')?.textContent).toContain('Unsaved changes');
   });
 
   it('opens Edit gate for every gate a block sets, with the block\'s own rule (#600 M15l)', async () => {
-    const W = { ...ENV, ladders: [{ ...ENV.ladders[0], segments: [{ ...ENV.ladders[0].segments[0], gates: [{ type: 'window', rule: 'Set by the gate block office-hours', state: 'clear', stages: 0, block: 'office-hours' }] }] }] };
+    const W = { ...ENV, ladders: [{ ...ENV.ladders[0], segments: [{ ...ENV.ladders[0].segments[0], gates: [{ type: 'window', rule: 'Set by the gate block office-hours', state: 'clear', stages: 0, block: 'office-hours', group: 'platform' }] }] }] };
     const card = await open('window', W, [{ kind: 'policy', name: 'office-hours', values: { type: 'window', timezone: 'UTC', days: ['sat', 'sun'], hours: '09:00-17:00' } }]);
     await vi.waitFor(() => expect(card.querySelector('[data-gedit]')).not.toBeNull());
     card.querySelector<HTMLButtonElement>('[data-gedit]')!.click(); await settle();
@@ -86,7 +87,7 @@ describe('a gate on a step', () => {
 
   it('sends the vulnerability gate to the threshold every Stage may only tighten, in Settings (#600 M15p)', async () => {
     const env = structuredClone(ENV);
-    env.ladders[0].segments[0].gates.push({ type: 'vuln', rule: 'Refuses a finding at or above high; scans no older than 168h', state: 'clear', stages: 1 });
+    env.ladders[0].segments[0].gates.push({ type: 'vuln', rule: 'Refuses a finding at or above high; scans no older than 168h', state: 'clear', stages: 1, group: 'services' });
     const card = await open('vuln', env);
     expect(card.querySelector('[data-gvset]')?.getAttribute('href')).toBe('#/settings?q=vulnerabilities');
     expect(SETI.map((i) => i.key)).toEqual(expect.arrayContaining(['vulnerabilities.severityThreshold', 'vulnerabilities.scanMaxAge']));
@@ -96,7 +97,7 @@ describe('a gate on a step', () => {
 
   it('sets a waves or error budget gate only the Stages set on the platform map, in place (#600 M15p)', async () => {
     const env = structuredClone(ENV);
-    env.ladders[0].segments[0].gates.push({ type: 'budget', rule: 'At least 25% of the error budget remains', state: 'clear', stages: 1 });
+    env.ladders[0].segments[0].gates.push({ type: 'budget', rule: 'At least 25% of the error budget remains', state: 'clear', stages: 1, group: 'services' });
     const card = await open('budget', env);
     card.querySelector<HTMLButtonElement>('[data-glift]')!.click(); await settle();
     card.querySelector<HTMLButtonElement>('[data-gr-save="g"]')!.click(); await settle();
@@ -110,6 +111,8 @@ describe('a gate on a step', () => {
     const card = await open('');
     expect([...card.querySelectorAll('[data-gwhy]')].map((x) => x.getAttribute('data-gwhy'))).toEqual(['vulnerability', 'check']);
     expect(card.querySelector('[data-gwhy="check"]')?.textContent).toContain('Every promotion runs it already');
+    // R10-36: a kind the step cannot take reads its reason in the option once, with no stray full stop inside the brackets
+    expect(card.querySelector<HTMLOptionElement>('[data-gsel="web|dev>prod"] option[value="check"]')?.textContent).toBe('Contract check (every promotion runs it already)');
     const sel = card.querySelector<HTMLSelectElement>('[data-gsel="web|dev>prod"]')!;
     expect(sel.querySelector<HTMLOptionElement>('option[value="readiness"]')!.disabled).toBe(false);
     sel.value = 'approval'; sel.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
@@ -120,6 +123,15 @@ describe('a gate on a step', () => {
     card.querySelector<HTMLButtonElement>('[data-gr-save]')!.click(); await settle();
     expect(draft().pol['approval-into-prod']).toEqual({ type: 'approval', approvers: ['team:platform'], count: 1 });
     expect(draft().ladders[0].gates).toEqual({ 'dev>prod': ['approval-into-prod'] });
+    // round 3 W04 (RC05): the kind now on the step keeps Add a gate off, its reason beside it, and no second form opens
+    const add = () => card.querySelector<HTMLButtonElement>('[data-gadd="web|dev>prod"]')!;
+    expect(add().disabled).toBe(true);
+    expect(document.getElementById(add().getAttribute('aria-describedby')!)!.textContent).toBe('Pick a kind first.');
+    const sel2 = card.querySelector<HTMLSelectElement>('[data-gsel="web|dev>prod"]')!;
+    sel2.value = 'approval'; sel2.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+    expect(add().disabled).toBe(true);
+    expect(document.getElementById(add().getAttribute('aria-describedby')!)!.textContent).toContain('Already in your draft');
+    expect(card.querySelectorAll('[data-gr-ed]').length).toBe(0);
   });
 });
 
@@ -138,4 +150,17 @@ describe('the vulnerability gate verdicts', () => {
     expect(a.getAttribute('href')).toBe('#/vulnerabilities/CVE-2026-48213?do=exception');
     expect(a.textContent).toBe('CVE-2026-48213: add an exception');
   });
+});
+
+// U33 (RC29): a gate has one name on every page that adds, edits or counts one; its object is never a platform check, a
+// release check or a check to add
+import fs from 'fs';
+import path from 'path';
+describe('one name for a gate', () => {
+  it('no page that builds the path calls the object a check', () => {
+    const app = path.join(__dirname, '..', '..');
+    const files = fs.readdirSync(app, { recursive: true }).map(String).filter((f) => f.endsWith('.svelte'));
+    const hits = files.flatMap((f) => fs.readFileSync(path.join(app, f), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|<!--)/.test(l) && /platform checks?\b|Add a check\b|\brelease checks?\b/.test(l)).map((l) => `${f}: ${l.trim().slice(0, 60)}`));
+    expect(hits).toEqual([]);
+  }, 30_000);
 });

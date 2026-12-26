@@ -31,13 +31,20 @@ const COPY = () => {
   for (const r of roots) { const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const e = n.parentElement; if (!e || e.closest(skip) || !vis(e)) continue; const t = (n.textContent || '').trim(); if (t) { parts.push(t); if (!e.closest('.mono')) prose.push(t); } }
     for (const h of r.querySelectorAll('h1, h2, h3, [role=dialog] > header, .dlg-h, dialog > h2')) if (vis(h)) heads.push((h as HTMLElement).innerText.trim());
     for (const a of r.querySelectorAll('a[href]')) if (vis(a)) hrefs.push(a.getAttribute('href') || ''); }
-  return { text: parts.join(' \u2063 '), prose: prose.join(' \u2063 '), heads, hrefs, at: location.hash.split('?')[0] || '#/' };
+  // a free-text field that names an entity (an owner team, a cluster, an environment, a service, an offering): every one is
+  // the shared EntityPick, fed from the fleet (maintainer finding, the U04 class), so a typed value that names nothing fails
+  const free: string[] = [];
+  for (const r of roots) for (const i of r.querySelectorAll<HTMLInputElement>('input:not([type]), input[type=text]')) { const l = (i.labels?.[0]?.querySelector('span') ?? i.labels?.[0])?.textContent?.trim() ?? i.getAttribute('aria-label') ?? ''; if (vis(i) && !i.dataset.entityPick && /^(owner( team| \(team\))?|team|cluster|environment|service( that declares it)?|offering)$/i.test(l)) free.push(l); }
+  return { text: parts.join(' \u2063 '), prose: prose.join(' \u2063 '), heads, hrefs, free, at: location.hash.split('?')[0] || '#/' };
 };
+// R12-08 (RC88): an effect that writes what it reads loops until Svelte stops it (effect_update_depth_exceeded). That is never
+// an expected failure: no allow-console annotation and no known-defects.yaml row lets it pass, at any console level
+const DEPTH = /effect_update_depth_exceeded/;
 export const test = base.extend<{ guard: void }>({
   guard: [async ({ page }, use) => {
     const errs: string[] = [];
     page.on('pageerror', (e) => errs.push('pageerror: ' + e.message.slice(0, 200)));
-    page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 200)); });
+    page.on('console', (m) => { if (m.type() === 'error' || DEPTH.test(m.text())) errs.push('console: ' + m.text().slice(0, 200)); });
     await use();
     const open: string[] = [];
     // copy lint where the journey ends: each hit is keyed "<hash path> lint:<rule>" and known-defects.yaml lint: names the
@@ -46,12 +53,13 @@ export const test = base.extend<{ guard: void }>({
     // a test that breaks the page on purpose names the copy it expects (annotation allow-lint: <regex over the key>)
     const allowLint = test.info().annotations.filter((a) => a.type === 'allow-lint').map((a) => new RegExp(a.description || '^$'));
     if (c) {
+      for (const l of c.free) open.push(`${c.at} entity-free-text: ${l}`);
       const hits = [...lint(c), ...[...new Set(c.hrefs)].map((h) => ({ rule: hrefLint(h), sample: h })).filter((h) => h.rule)] as { rule: string; sample: string }[];
       for (const h of hits.filter((x) => !allowLint.some((r) => r.test(`${c.at} lint:${x.rule}`)))) { const key = `${c.at} lint:${h.rule}`; const k = (KD.lint || []).find((x) => new RegExp(x.match).test(key) && (!x.got || new RegExp(x.got).test(h.sample))); if (k) test.info().annotations.push({ type: 'expected-failure', description: `${k.defect}: ${key}: ${h.sample}` }); else open.push(`${key}: ${h.sample}`); }
     }
     // a test that breaks the page on purpose names the error it causes (annotation allow-console: <regex>)
     const allow = test.info().annotations.filter((a) => a.type === 'allow-console').map((a) => new RegExp(a.description || '^$'));
-    for (const e of new Set(errs)) { if (allow.some((r) => r.test(e))) continue; const k = (KD.console || []).find((c) => new RegExp(c.match).test(e)); if (k) test.info().annotations.push({ type: 'expected-failure', description: `${k.defect}: ${e}` }); else open.push(e); }
+    for (const e of new Set(errs)) { if (DEPTH.test(e)) { open.push(e); continue; } if (allow.some((r) => r.test(e))) continue; const k = (KD.console || []).find((c) => new RegExp(c.match).test(e)); if (k) test.info().annotations.push({ type: 'expected-failure', description: `${k.defect}: ${e}` }); else open.push(e); }
     expect(open, 'no page error, no console error and no copy-lint hit (copy-lint.mjs)').toEqual([]);
   }, { auto: true }],
 });
@@ -67,7 +75,9 @@ export async function open(page: Page, hash: string, { as = '' }: { as?: string 
   await settled(page);
 }
 export async function settled(page: Page) {
-  await page.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60_000, polling: 100 });
+  // the demo draws its heading before its engine boots (boot.js sets __pactoServe once it answers; a live dashboard runs no
+  // boot.js): a heading alone is not a settled page
+  await page.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; const w = window as unknown as { __pactoServe?: unknown; __pactoReady?: unknown }; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty') && (typeof w.__pactoServe === 'function' || w.__pactoReady === undefined); }, null, { timeout: 60_000, polling: 100 });
 }
 // nodeAt(page, name): where the fleet view draws name, in page pixels, once it does: the map lays out a frame or more
 // after the view settles, so a first read can find no node yet
@@ -164,12 +174,12 @@ export const menuItem = (page: Page, name: string | RegExp) => page.locator('bod
 // inMore(page, sel): click a control the page header keeps under More (#600 M16 phase 4); an open menu floats on its own
 // layer, so the control is found on the page once More is open
 export async function inMore(page: Page, sel: string) {
-  await view(page).locator('.ph-more > summary').click();
+  await view(page).locator('.ph-more > button').click();
   await page.locator(sel).filter({ visible: true }).first().click();
 }
 export async function act(page: Page, name: string | RegExp) {
   const direct = ctl(page, name);
-  if (!(await direct.count())) { const more = view(page).locator('summary[aria-label="More actions"]').filter({ visible: true }).first(); if (await more.count()) { await more.click(); return menuItem(page, name).click(); } }
+  if (!(await direct.count())) { const more = view(page).locator('button[aria-label="More actions"]').filter({ visible: true }).first(); if (await more.count()) { await more.click(); return menuItem(page, name).click(); } }
   await ctl(page, name).click();
 }
 // problemDoc(r): a refusal is a problem document with a reason (and a stable code where the API has one), never the
@@ -186,4 +196,25 @@ export async function opensDialog(page: Page, button: Locator) {
   const d = page.locator('[role=dialog]:visible, dialog[open]').last();
   await expect(d).toBeVisible();
   return d;
+}
+
+// signInAgain completes the fresh sign-in every publish asks for (cold test 2, M10): the demo's sign-in, drawn inside the dialog or drawer that asked, then
+// the publish goes on. A live dashboard signs in its own way, so there it only answers the dialog when one opens.
+export async function signInAgain(page: Page) {
+  const s = page.locator('#pacto-signin');
+  if (LIVE && !(await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false))) return;
+  await s.getByRole('button', { name: /^Sign in again/ }).click({ timeout: 15_000 });
+  await expect(s).toBeHidden();
+}
+// publishes(page, button): click a publish button and sign in again, as every publish asks
+export async function publishes(page: Page, button: Locator, o?: Parameters<Locator['click']>[0]) {
+  await button.click(o);
+  await signInAgain(page);
+}
+
+// acceptGates(dialog): once the confirm step has drawn, tick each gate Pacto cannot tell or that fails
+// (cold test 7 C1): Approve stays disabled until each is ticked
+export async function acceptGates(dlg: Locator) {
+  await dlg.locator('[data-confirm], .btn.primary').first().waitFor();
+  for (const b of await dlg.locator('[data-accept-gate]').all()) await b.check();
 }

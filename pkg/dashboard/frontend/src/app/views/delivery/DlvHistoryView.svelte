@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { hrefFor } from '../../router.ts';
+  import Empty from '../../kit/Empty.svelte';
   // dlvHistoryView() (#600 M16 phase 8): Delivery's History is the Timeline filtered to promotions: every decision Pacto
   // stored about a change on its way through the ladders (requested, approved, rejected, refused, promoted), newest first,
   // with the Timeline's Who, Where and When. The Audit log with the same filters reads the same events.
@@ -7,22 +9,27 @@
   import TimelineFilters from '../../kit/TimelineFilters.svelte';
   import Cli from '../../kit/Cli.svelte';
   import { withQ } from '../../kit/kit.ts';
-  import { AUD_PER } from '../../data/api/ops.ts';
+  import { AUD_PER } from '../../data/delivery.ts';
   import type { AuditPage } from '../../data/api/audit.ts';
   import type { Route } from '../../router.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   let { page, asOf, code = null, route, teams = null }: { page: AuditPage; asOf: string; code?: CodeSpec | null; route: Route; teams?: string[] | null } = $props();
   const events = $derived(page.events ?? []);
-  const audit = $derived(withQ('#/audit', { ...Object.fromEntries(route.query), type: PROMOTIONS, hp: '' }));
+  const audit = $derived(withQ('#/audit', { ...Object.fromEntries(route.query), type: PROMOTIONS, act: route.query.get('act') || PROMOTION_ACTS.join(','), hp: '' }));
 </script>
 
 <script module lang="ts">
   // the decisions about changes moving through the ladders, as the Audit log names their kind
   export const PROMOTIONS = 'application/vnd.pacto.decision.v1+json';
+  // round 3 W10 (RC33): History counts the decisions about a change moving through the ladders, never the day-2
+  // operations (restart, freeze, scale) the same record kind carries, so "188 promotions" counts promotions
+  // the recorder names a promotion by its operation type ('promote', pkg/deliveryrecord: path.Base of the type id); the
+  // browser demo's records say 'promoted'
+  export const PROMOTION_ACTS = ['requested', 'approved', 'rejected', 'refused', 'promoted', 'promote'];
 </script>
 
-<DlvHead cur="history" purpose="Every promotion and decision, newest first." {asOf} {code} shown={!!teams} />
+<!-- R12-17 (RC33): History reads the decisions through the Audit log's one scope (auditQuery: the Showing filter), so it draws the same Showing control as Now and says whose they are --><DlvHead cur="history" purpose="Every promotion and decision of the teams Showing names, newest first." {asOf} {code} {teams} shown />
 <TimelineFilters {page} q={route.query} {events} pageKey="hp" />
-<div class="card">{#if events.length}<Timeline {events} total={page.total ?? events.length} per={AUD_PER} pageKey="hp" label="promotions" />{:else}<p class="calm">No promotion matches these filters.</p>{/if}</div>
+<div class="card">{#if events.length}<Timeline {events} total={page.total ?? events.length} per={AUD_PER} pageKey="hp" label="promotions" />{:else}<Empty title="No promotion matches these filters" why="The environment, service and time filters leave none of the promotions History reads." act={{ label: 'Clear the filters', href: hrefFor('/delivery/history') }} />{/if}</div>
 <p class="more"><a href={audit} data-hist-audit>Open in Audit log</a></p>
-<Cli s="pacto fleet audit --kind {PROMOTIONS}" mcp="pacto_fleet_audit" />
+<Cli s="pacto fleet audit --kind {PROMOTIONS} --action {PROMOTION_ACTS.join(',')}" mcp="pacto_fleet_audit" />

@@ -42,6 +42,7 @@ var toolUse = map[string]string{
 		"Use pacto_delivery_status instead when you need why a Stage stands where it does.",
 	"pacto_delivery_explain":   "Use it when you need why an operation is where it is, gate by gate with citations. Use pacto_delivery_get instead when its phase and outcome are enough.",
 	"pacto_delivery_get":       "Use it when you read back an operation's phase, outcome or the question a person is asked. Use pacto_delivery_explain instead when you need every gate verdict.",
+	"pacto_delivery_logs":      "Use it when you try a temporary environment or an environment and need what the service writes. Use pacto_delivery_status instead when you need where each Stage stands.",
 	"pacto_delivery_history":   "Use it when you need everything that happened on one Stage. Use pacto_delivery_lifecycle instead when you follow one version across every Stage.",
 	"pacto_delivery_inbox":     "Use it when you list the held operations a person you act for may decide. Use pacto_delivery_get instead when you know the operation.",
 	"pacto_delivery_lifecycle": "Use it when you follow one version of a service through every Stage. Use pacto_delivery_history instead when you need everything on one Stage.",
@@ -57,6 +58,7 @@ var toolUse = map[string]string{
 	"pacto_delivery_refusals":      "Use it when you need what Pacto refused recently and why. Use pacto_delivery_explain instead when you need one operation's gates.",
 	"pacto_delivery_status": "Use it when you need why each Stage of one service stands where it does and what fixes it. " +
 		"Use pacto_delivery_environments instead when you need only what runs where.",
+	"pacto_delivery_steps":     "Use it when you need each gate's result. Use pacto_delivery_status instead when you need what runs.",
 	"pacto_delivery_trust":     "Use it when you need who may publish a service and which signers wait for a person. Use pacto_delivery_published instead when you need which versions verified.",
 	"pacto_delivery_undo_plan": "Use it when an operation must be undone. Use pacto_delivery_cancel instead when the operation has not moved the pointer yet.",
 	"pacto_edit": "Use it when a contract on disk exists and one of its sections must change. Use pacto_block_plan instead when there is no contract yet, " +
@@ -80,6 +82,7 @@ var toolUse = map[string]string{
 		"Use pacto_fleet_entity instead when you need the revision's contract, configuration or policy.",
 	"pacto_fleet_search":   "Use it when you look services up by text, owner or status. Use pacto_fleet_entities instead when you need other kinds or totals.",
 	"pacto_fleet_status":   "Use it when you need the services and targets that fail a check, each with its code. Use pacto_fleet_attention instead when you triage by severity with next steps.",
+	"pacto_fleet_facts":    "Use it when you need a figure the dashboard shows (services with an error, open findings, a team's services) with the rows it counts. Use pacto_fleet_attention instead when you need each item's next step.",
 	"pacto_fleet_affected": "Use it when you need which services a vulnerability or a package range affects and who to tell. Use pacto_fleet_entity instead when you need one service's security state.",
 	"pacto_fleet_versions": "Use it when you pick a provider version of an offering that satisfies a range. Use pacto_fleet_entity instead when you need the offering's providers and consumers.",
 	"pacto_impact": "Use it when you need which consumers a change from one revision to another affects before it ships. " +

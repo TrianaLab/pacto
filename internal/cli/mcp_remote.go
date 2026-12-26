@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,6 +27,7 @@ import (
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/logging"
 	"github.com/trianalab/pacto/v5/pkg/netguard"
@@ -401,6 +403,7 @@ func remoteCallerFor(cmd *cobra.Command, svc *app.Service, version string, args 
 			return c
 		}
 		rm.reads = mcpDeliveryReads(id, rm.modes.Fleet, deliveryNarrowing(flagNamespaces(cmd)))
+		rm.live = mcpFactsLive(id, rm.modes.Fleet, deliveryNarrowing(flagNamespaces(cmd)), true, nil)
 		rm.installed, rm.installedAt = id.installedProbe(), id.installedAt()
 	}
 	if err = rm.serve(s); err != nil {
@@ -434,10 +437,12 @@ type remoteMCP struct {
 	newClient func(*rest.Config) (dynamic.Interface, error)
 	claims    authn.Claims
 	// delivery builds a caller's delivery client; nil without delivery.
-	delivery    func(dynamic.Interface) *app.Delivery
-	modes       pactomcp.Modes
-	authoring   pactomcp.Authoring
-	reads       func(*app.Delivery, string) pactomcp.DeliveryReads
+	delivery  func(dynamic.Interface) *app.Delivery
+	modes     pactomcp.Modes
+	authoring pactomcp.Authoring
+	reads     func(*app.Delivery, string) pactomcp.DeliveryReads
+	// live binds a caller's pacto_fleet_facts live readers (mcpFactsLive); nil reads none.
+	live        func(*app.Delivery, string) func(context.Context, *fleet.Query) *facts.Live
 	installed   func(context.Context) (bool, error)
 	installedAt func() time.Time
 	// id is the dashboard's identity on its /mcp: members plan through it,
@@ -582,6 +587,11 @@ func (rm remoteMCP) callerModes(ctx context.Context) pactomcp.Modes {
 	if who := reviewedFrom(ctx); who.delivery != nil {
 		m.Delivery = &pactomcp.DeliveryMode{API: rm.deliveryAPI(who.delivery), Writes: who.writes, Caller: who.caller,
 			Reads: rm.reads(who.delivery, remoteCallerKey(who.person)), CallerAt: time.Now(), Installed: rm.installed, InstalledAt: rm.installedAt}
+		if rm.live != nil && m.Fleet != nil { // this caller's live facts, as the dashboard reads them for them
+			fm := *m.Fleet
+			fm.Opts.Live = rm.live(who.delivery, remoteCallerKey(who.person))
+			m.Fleet = &fm
+		}
 	}
 	return m
 }
@@ -653,18 +663,29 @@ func agentAccessGrant(path string) pactomcp.ToolGrant {
 	if path == "" {
 		return nil
 	}
-	return func(ctx context.Context) ([]string, bool) {
+	return func(ctx context.Context) (block.AgentGrant, bool) {
 		raw, err := os.ReadFile(path)
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, false
+			return block.AgentGrant{}, false
 		}
 		var values map[string]any
 		if err == nil {
 			err = yaml.Unmarshal(raw, &values)
 		}
 		if err != nil {
-			return nil, true
+			return block.AgentGrant{Environments: []string{}}, true
 		}
-		return block.AgentAccessTools(values, pactomcp.CallerFrom(ctx))
+		return block.AgentAccessTools(values, pactomcp.CallerFrom(ctx), callerIsAgent(ctx))
 	}
+}
+
+// callerIsAgent says whether the request's caller is an agent: the class
+// the delivery review gave it or, without delivery, the default identity
+// policy's class of the reviewed person.
+func callerIsAgent(ctx context.Context) bool {
+	if class := pactomcp.CallerClassFrom(ctx); class != "" {
+		return class == string(delivery.ClassAgent)
+	}
+	p, _ := personFrom(ctx)
+	return delivery.DefaultClassPolicy().Classify(delivery.Identity{User: cmp.Or(p.User, pactomcp.CallerFrom(ctx)), Groups: p.Groups}) == delivery.ClassAgent
 }

@@ -142,6 +142,28 @@ The collections are `services` (up to 10000), `clusters`, `versions`, `names`,
 bases and caps). `?fleet=N` is an older form, kept for the legacy browser
 specs: it swaps the demo story for a generated fleet of N services.
 
+Every switch works in the query (`?scale=1000#/`) and after the hash
+(`#/?scale=1000`). A load that runs past 10 seconds says what Pacto still waits
+for and offers Try again and the usual fleet.
+
+## Audit states
+
+Each state an audit plays opens on any route from one switch, `?state=<name>` (also after the hash, `#/?state=empty`; `?demo=<name>` is the same switch). A state on the address always opens the full dashboard, even in a tab that was running a story:
+
+| State | Address |
+|---|---|
+| Empty (an organization with nothing in it yet) | `?state=empty` |
+| Loading (every read held 15 s) | `?state=loading`, with `&delay=` in milliseconds |
+| Error (every read fails as a dropped connection) | `?state=error` |
+| Partial (some data sources did not answer, so a missing row is unknown) | `?state=partial` |
+| Large | `?state=large` (the same as `?scale=1000`) |
+| Long names (63 characters) | `?state=long` |
+| View only | `?state=restricted` (the same as `?as=val`) |
+| A decision that stopped waiting | `?state=stopped` (or `?state=expired`) |
+| One read only | add `&statepath=` with a regular expression over the API path |
+
+The older spellings `?empty=1`, `?fail=1`, `?fixture=long` and `?names=long` open the same states. A state typed into a running tab (`#/delivery?state=empty`) boots the tab again in that state, and the switch moves into the address's query, so every page you open from there keeps it until you remove it.
+
 ## Explore the contracts on the CLI
 
 The demo contracts are published at `ghcr.io/trianalab/pacto/<service>`, so these

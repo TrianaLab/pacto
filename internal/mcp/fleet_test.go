@@ -141,7 +141,7 @@ func TestFleetSearchHandler_InvalidFilter(t *testing.T) {
 
 func TestFleetGetHandler_Service(t *testing.T) {
 	q := buildFleetQuery(t)
-	res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil), map[string]any{"service": "orders"})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, nil), map[string]any{"service": "orders"})
 	var out fleet.ServiceView
 	decode(t, res, &out)
 	if out.Service == nil || out.Service.Name != "orders" {
@@ -161,7 +161,7 @@ func TestFleetGetHandler_Service(t *testing.T) {
 
 func TestFleetGetHandler_Target(t *testing.T) {
 	q := buildFleetQuery(t)
-	res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil), map[string]any{"target": "prod/k8s/orders"})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, nil), map[string]any{"target": "prod/k8s/orders"})
 	var out fleet.TargetView
 	decode(t, res, &out)
 	if out.Target == nil || out.Target.Name != "orders" {
@@ -174,7 +174,7 @@ func TestFleetGetHandler_Target(t *testing.T) {
 
 func TestFleetGetHandler_Neither(t *testing.T) {
 	q := buildFleetQuery(t)
-	res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil), map[string]any{})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, nil), map[string]any{})
 	if !res.IsError {
 		t.Error("expected error when neither service nor target is provided")
 	}
@@ -182,7 +182,7 @@ func TestFleetGetHandler_Neither(t *testing.T) {
 
 func TestFleetGetHandler_TargetNotFound(t *testing.T) {
 	q := buildFleetQuery(t)
-	res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil), map[string]any{"target": "ghost"})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, nil), map[string]any{"target": "ghost"})
 	if !res.IsError {
 		t.Error("expected error result for unknown target")
 	}
@@ -190,7 +190,7 @@ func TestFleetGetHandler_TargetNotFound(t *testing.T) {
 
 func TestFleetGetHandler_ServiceNotFound(t *testing.T) {
 	q := buildFleetQuery(t)
-	res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil), map[string]any{"service": "ghost"})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, nil), map[string]any{"service": "ghost"})
 	if !res.IsError {
 		t.Error("expected error result for unknown service")
 	}
@@ -372,7 +372,8 @@ func TestFleetMode_WithQuery_RegistersFleetTools(t *testing.T) {
 			t.Errorf("expected fleet tool %s to be registered", ft)
 		}
 	}
-	if !strings.Contains(session.InitializeResult().Instructions, fleetInstructions) {
+	// Where a tool this server lacks runs is marked in the text (markUnserved).
+	if first, _, _ := strings.Cut(fleetInstructions, ". "); !strings.Contains(session.InitializeResult().Instructions, first) {
 		t.Error("fleet instructions should be appended when a query is set")
 	}
 }
@@ -407,8 +408,8 @@ func TestSafety_ReadOnly(t *testing.T) {
 	}
 	// Exercise every handler, including read paths that build derived views.
 	_ = callHandler(t, fleetSearchTool(), fleetSearchHandler(q), map[string]any{})
-	_ = callHandler(t, fleetGetTool(), fleetGetHandler(q, nil), map[string]any{"service": "orders"})
-	_ = callHandler(t, fleetGetTool(), fleetGetHandler(q, nil), map[string]any{"target": "prod/k8s/orders"})
+	_ = callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, nil), map[string]any{"service": "orders"})
+	_ = callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, nil), map[string]any{"target": "prod/k8s/orders"})
 	_ = callHandler(t, fleetGraphTool(), fleetGraphHandler(q), map[string]any{"service": "orders", "transitive": true})
 	_ = callHandler(t, fleetGraphTool(), fleetGraphHandler(q), map[string]any{"service": "payments", "direction": "dependents"})
 	_ = callHandler(t, fleetStatusTool(), fleetStatusHandler(q), map[string]any{"needs_attention": true})
@@ -1006,7 +1007,7 @@ func TestMCPFleetGetCarriesLink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res := callHandler(t, fleetGetTool(), fleetGetHandler(fleet.NewQuery(snap), nil), map[string]any{"target": string(fleet.NewTargetKey("shop", fleet.SourceKindKubernetes, "Deployment/payments"))})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(fleet.NewQuery(snap), nil, nil), map[string]any{"target": string(fleet.NewTargetKey("shop", fleet.SourceKindKubernetes, "Deployment/payments"))})
 	var out struct {
 		Target struct {
 			Link *struct {
@@ -1035,7 +1036,7 @@ func TestMCPFleetGetCarriesContribution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res := callHandler(t, fleetGetTool(), fleetGetHandler(fleet.NewQuery(snap), nil), map[string]any{"service": "checkout"})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(fleet.NewQuery(snap), nil, nil), map[string]any{"service": "checkout"})
 	var out struct {
 		Service struct {
 			Declaration  string `json:"declaration"`
@@ -1077,5 +1078,67 @@ func TestClosestRespectsRestrict(t *testing.T) {
 		if strings.Contains(s, "vault") || strings.Contains(s, "secretns") {
 			t.Errorf("the refusal names a hidden service: %q", s)
 		}
+	}
+}
+
+// TestFleetGetBackups: with backups, pacto_fleet_get answers the data box's
+// policy, restores, runs and range as Query.Backups does, reading runs with
+// the server's reader; backups without a service is refused.
+func TestFleetGetBackups(t *testing.T) {
+	q := fleet.NewQuery(testutil.BuildCanonical(t, testutil.CanonicalBackups(t, "")))
+	read := func(context.Context, string) ([]fleet.BackupRun, []fleet.ContinuousLog, error) {
+		return []fleet.BackupRun{{Name: "orders-db-0", Kind: "Backup.postgresql.cnpg.io", At: "2026-12-14T02:00:00Z", Status: fleet.BackupSucceeded}}, nil, nil
+	}
+	var v fleet.BackupsView
+	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, read), map[string]any{"service": "orders", "backups": "db"}), &v)
+	if v.Policy == nil || v.Policy.Configuration != "nightly" || len(v.Runs) != 1 || v.Range == nil || len(v.Restore) != 2 {
+		t.Fatalf("backups = %+v", v)
+	}
+	if res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, read), map[string]any{"backups": "db"}); !res.IsError {
+		t.Fatal("backups without a service")
+	}
+}
+
+// TestWithCheckout (cold test r13 M19): a service a local read found in a
+// folder is marked local with the name pacto_block_plan takes; a published
+// one is answered as it is.
+func TestWithCheckout(t *testing.T) {
+	v := &fleet.ServiceView{Revisions: []*fleet.ContractRevision{{RequestedRef: "oci://r/pay:1.0.0"}, {RequestedRef: "file://payments-webhooks"}, {RequestedRef: "file:///abs/x"}}}
+	l, ok := withCheckout(v).(localService)
+	if !ok || l.Checkout != "./payments-webhooks" || l.PlanAs != "service/./payments-webhooks" || !strings.Contains(l.Local, "not a registry") {
+		t.Fatalf("%+v", l)
+	}
+	if v := (&fleet.ServiceView{Revisions: []*fleet.ContractRevision{{RequestedRef: "file://./a"}}}); withCheckout(v).(localService).Checkout != "./a" {
+		t.Fatal("a ./ folder")
+	}
+	if pub := (&fleet.ServiceView{}); withCheckout(pub) != any(pub) {
+		t.Fatal("a published service marked local")
+	}
+}
+
+// TestFleetNothingFoundOnFoldersOnly (cold test r14 C19): on a server that
+// reads only folders, a NotFound and an empty search or listing name the
+// restart command that reads a registry; a server with a registry source
+// keeps its plain answers.
+func TestFleetNothingFoundOnFoldersOnly(t *testing.T) {
+	folders := fleet.NewQuery(&fleet.FleetSnapshot{Sources: []fleet.SourceState{{ID: "local", Kind: "local"}}})
+	res := callHandler(t, fleetGetTool(), fleetGetHandler(folders, nil, nil), map[string]any{"service": "ghost"})
+	if txt := resultText(t, res); !res.IsError || !strings.Contains(txt, RestartCommand("<registry>")) {
+		t.Errorf("NotFound on folders only = %s", txt)
+	}
+	for _, r := range []*mcpsdk.CallToolResult{
+		callHandler(t, fleetSearchTool(), fleetSearchHandler(folders), map[string]any{"text": "ghost"}),
+		callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(folders, false, nil, nil), map[string]any{"text": "ghost"}),
+	} {
+		if txt := resultText(t, r); !strings.Contains(txt, `"next"`) || !strings.Contains(txt, "/pacto-index --registry") {
+			t.Errorf("empty answer on folders only = %s", txt)
+		}
+	}
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Sources: []fleet.SourceState{{ID: "local", Kind: "local"}, {ID: "registry-index", Kind: "index"}}})
+	if txt := resultText(t, callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, nil), map[string]any{"service": "ghost"})); strings.Contains(txt, "restart") {
+		t.Errorf("a server with a registry source still sends a restart: %s", txt)
+	}
+	if txt := resultText(t, callHandler(t, fleetSearchTool(), fleetSearchHandler(q), map[string]any{"text": "zzz-nothing"})); strings.Contains(txt, "reads only local folders") {
+		t.Errorf("empty search beside a registry = %s", txt)
 	}
 }

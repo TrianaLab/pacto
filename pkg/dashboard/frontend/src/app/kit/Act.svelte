@@ -1,0 +1,59 @@
+<script lang="ts">
+  // One rule for an action that cannot run (cold test 4 B6 and C18, cold test 5 e): it is disabled, and its reason stands
+  // beside it, named by aria-describedby, so no click is ever silent and nothing looks enabled that does nothing. why: the
+  // reason, '' when it runs (offWhy picks the first that holds). whyId: the id its reason has; whyShared: another Act with
+  // that whyId shows the same reason, so this one points at it instead of repeating it. busy: working for a moment, with no reason: it keeps the click and runs it once free, so it is never drawn as disabled
+  // (R9-05: an enabled Review and publish drawn at the disabled opacity). href: a link, inert while blocked.
+  import type { Snippet } from 'svelte';
+  // action (required, round 3 M2 RC02): what the control does to which owner's object, or 'local' for a step on the page
+  // alone. may() answers it: a denied action is disabled up front with who can act and a working ask (WhoCan) beside it.
+  // { act, owner, phase, by } (RC02, unified audit round 12): a confirm dialog's action id (approve:<ns>/<name>), answered
+  // by actMay (permission and whether it applies to the object's state at all). With no onclick the control carries
+  // data-act and the acting kit opens its confirm; an action that does not apply is not drawn. Every control that changes
+  // state renders through here (acting.controls.arch.test.ts fails one that does not, or one marked 'local').
+  import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
+  import { may, actMay, canAct, type Want, type ObjRef } from './acting.ts';
+  // WhoCan loads with the first denied action (kit/Chunk), so the shell's first load never carries the ask's reads
+  import Chunk from './Chunk.svelte';
+  const whoCan = () => import('./WhoCan.svelte');
+  // ref (R11-16, R13-01): the object the action is on (kit/acting.ts ObjRef), required: the server reads its owner, so the
+  // page passes none; null says the page names no object, which a shared dashboard offers nobody
+  // off: why the object's state turns it off for everyone ('' when it applies), as canAct's off
+  type ActWant = { act: string; ref: ObjRef | null | undefined; phase?: string; by?: string; off?: string };
+  // { op, ref }: an operation of the one registry (data/flows/ops.ts OPS), answered by canAct (off: why the object's state
+  // turns it off; loading until the one permission answer first lands, never refused meanwhile)
+  type OpWant = { op: string; ref: ObjRef | null | undefined; what?: string; off?: string; refused?: string; phase?: string; by?: string };
+  type Props = Omit<HTMLButtonAttributes, 'disabled' | 'onclick' | 'children'> & { action: Want | ActWant | OpWant; why?: string; whyId?: string; whyShared?: boolean; busy?: boolean; href?: string; onclick?: (e: MouseEvent) => void; children: Snippet };
+  let { action, why: own0 = '', whyId = '', whyShared = false, busy = false, href = '', onclick, children, ...rest }: Props = $props();
+  const confirm = $derived(typeof action === 'object' && 'act' in action ? action : null);
+  const opw = $derived(typeof action === 'object' && 'op' in action ? action : null);
+  const m0 = $derived(confirm ? actMay(confirm.act, confirm.ref, { phase: confirm.phase, by: confirm.by }) : opw ? canAct(opw.ref, opw.op, opw.what, { off: opw.off, refused: opw.refused, state: { phase: opw.phase, by: opw.by } }) : may(action as Want));
+  const m = $derived(confirm?.off && m0.allowed ? { ...m0, allowed: false, why: confirm.off, ask: '' as const } : m0);
+  const owner = $derived(confirm || opw ? m.who : typeof action === 'object' ? (action as Exclude<Want, 'local'>).owner || '' : '');
+  const asked = $derived(confirm || opw ? '' : typeof action === 'object' && (action as Exclude<Want, 'local'>).what ? `${(action as Exclude<Want, 'local'>).verb} ${(action as Exclude<Want, 'local'>).what}` : '');
+  // the permission comes first: a person who may not act reads who can, never a form reason they cannot use
+  const denied = $derived(!m.allowed && action !== 'local');
+  // R12-01 (RC85): a permission still loading is busy, never a refusal drawn beside the control: the control is inert with
+  // the loading words as its accessible description only, and nothing reads view-only or no owner meanwhile
+  const loading = $derived(denied && !!m.loading);
+  const why = $derived(denied ? m.why : own0);
+  // the acting kit opens a confirm dialog's control by its data-act (kit/acting.ts installActing); one with its own onclick runs that
+  const da = $derived(confirm && !onclick ? { 'data-act': confirm.act, 'data-act-ref': confirm.ref || undefined, 'data-act-phase': confirm.phase || undefined, 'data-act-by': confirm.by || undefined } : {});
+  const own = $props.id();
+  // R7-12: a reason shared with another control is pointed at only while that control draws it; otherwise this one says
+  // it itself, so aria-describedby never names an element that is not there (a dangling reference reads nothing)
+  let there = $state(true);
+  $effect(() => { void why; if (!whyShared || !whyId) return; let on = true; queueMicrotask(() => { if (on) there = !!document.getElementById(whyId); }); return () => { on = false; }; });
+  const shared = $derived(whyShared && there);
+  const id = $derived(whyShared && !there ? own : whyId || own);
+  const by = $derived(why ? id : undefined);
+  // R4-13 (RC05), first click acts: a click that lands while the action is busy for a moment (its form re-reading the value
+  // the person just typed) is kept and runs once the action is free, never lost under the pointer; a reason appearing drops
+  // it. ponytail: one kept click, kept 4 s; a longer wait reads as the person's next attempt
+  let kept: { e: MouseEvent; at: number } | null = null;
+  $effect(() => { if (busy || !kept) return; const k = kept; kept = null; if (!why && Date.now() - k.at < 4000) onclick?.(k.e); });
+  const press = (e: MouseEvent) => { if (busy) { kept = { e, at: Date.now() }; return; } onclick?.(e); };
+</script>
+
+{#if !m.hidden}{#if href}<a {...rest as HTMLAnchorAttributes} {...da} {href} aria-disabled={why || busy ? 'true' : undefined} aria-busy={busy ? 'true' : undefined} aria-describedby={by} onclick={(e) => { if (why || busy) e.preventDefault(); else onclick?.(e); }}>{@render children()}</a>
+{:else}<button type="button" {...rest} {...da} disabled={!!why} aria-busy={busy || loading ? 'true' : undefined} aria-describedby={by} onclick={press}>{@render children()}</button>{/if}{#if loading && !shared}<span class="visually-hidden" {id} data-act-loading>{why}</span>{:else if why && !shared}<span class="more" {id} data-act-why data-act-denied={denied ? m.ask : undefined}>{why}{#if denied && owner && m.ask}{' '}<Chunk load={whoCan}>{#snippet children(W)}<W.default {owner} what={asked} bare />{/snippet}</Chunk>{/if}</span>{/if}{/if}

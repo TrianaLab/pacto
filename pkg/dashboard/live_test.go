@@ -369,3 +369,46 @@ func TestLiveFingerprintsFoldReportsIntoTheirService(t *testing.T) {
 		t.Fatal("revisions are entities")
 	}
 }
+
+// TestLiveStreamBoundsEachCaller (SEC-C2-WEB-05): one caller holds at most
+// maxLiveStreamsPerCaller streams, so another caller still opens one.
+func TestLiveStreamBoundsEachCaller(t *testing.T) {
+	srv := NewServer(newLivePublisher(nil).options())
+	srv.liveByCaller = map[string]int{"addr:192.0.2.1": maxLiveStreamsPerCaller}
+	open := func(addr string) int {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		req := httptest.NewRequest(http.MethodGet, "/api/live/stream", nil).WithContext(ctx)
+		req.RemoteAddr = addr
+		rec := httptest.NewRecorder()
+		cancel() // a stream that opens ends at once
+		srv.APIHandler().ServeHTTP(rec, req)
+		return rec.Code
+	}
+	if code := open("192.0.2.1:1"); code != http.StatusTooManyRequests {
+		t.Fatalf("a caller over the bound = %d, want 429", code)
+	}
+	if code := open("192.0.2.2:1"); code != http.StatusOK {
+		t.Fatalf("another caller = %d, want 200", code)
+	}
+	if srv.liveByCaller["addr:192.0.2.2"] != 0 || srv.liveStreams.Load() != 0 {
+		t.Fatalf("an ended stream kept its slot: %v %d", srv.liveByCaller, srv.liveStreams.Load())
+	}
+}
+
+// TestLiveCallerKeys: a signed-in person is keyed by name, anyone else by
+// client address, and a read outside a request by nothing.
+func TestLiveCallerKeys(t *testing.T) {
+	srv := NewServer(Options{Auth: viewerAuth(false, AuthState{SignedIn: true, User: "ana"})})
+	req := httptest.NewRequest(http.MethodGet, "/api/live/stream", nil)
+	if got := srv.liveCaller(context.WithValue(t.Context(), requestKey{}, req)); got != "user:ana" {
+		t.Fatalf("signed in: %q", got)
+	}
+	req.RemoteAddr = "no-port"
+	if got := NewServer(Options{}).liveCaller(context.WithValue(t.Context(), requestKey{}, req)); got != "addr:no-port" {
+		t.Fatalf("by address: %q", got)
+	}
+	if got := NewServer(Options{}).liveCaller(t.Context()); got != "" {
+		t.Fatalf("no request: %q", got)
+	}
+}

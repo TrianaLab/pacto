@@ -184,15 +184,49 @@ func BindingValueFindings(a OfferingAdapters, envs []string) []refusal.Refusal {
 		for _, name := range slices.Sorted(maps.Keys(values)) {
 			if !declared[name] {
 				out = append(out, OfferingValueRefusal{Code: finding.CodeParameterNotDeclared, Field: at(name),
-					Message: at(name) + " is no platform field of an adapter the offering binds there"})
+					Message: at(name) + " is no platform field of an adapter the offering binds there; " + platformFieldsSaid(a.adaptersIn(env))})
 			}
 		}
 	}
 	refusals := make([]refusal.Refusal, 0, len(out))
 	for _, f := range dedupe(out) {
-		refusals = append(refusals, *refusal.Recorded(string(f.Code), refusal.FamilyParameters, f.Field, f.Message))
+		refusals = append(refusals, *refusal.Recorded(string(f.Code), refusal.FamilyParameters, f.Field, f.Message).WithType(f.Type))
 	}
 	return refusals
+}
+
+// UndeclaredBindingValues is every platform value a's binding sets that no
+// adapter bound where it applies declares, by the path that holds it
+// (adapterValues.<field> or adapters.<env>.values.<field>), in path order:
+// what an adapter switch drops (builder round 10 B6), so a value only the
+// old adapter took never refuses the switch. An environment with an
+// adapter not read is skipped: what it declares is unknown.
+// ponytail: an adapterValues field is judged where it sits, the defaults;
+// an environment inheriting it through a class adapter that declares it
+// still loses it, and keeps it by setting it at adapters.<env>.values.
+func UndeclaredBindingValues(a OfferingAdapters) []string {
+	var out []string
+	for _, env := range append([]string{""}, slices.Sorted(maps.Keys(a.Binding.Adapters))...) {
+		refs := a.refsIn(env)
+		ads := a.adaptersIn(env)
+		if len(ads) != len(refs) || len(refs) == 0 {
+			continue
+		}
+		values, at := a.Binding.ValuesFor(env)
+		for name := range values {
+			if !slices.ContainsFunc(ads, func(ad OfferingAdapter) bool { _, ok := propsOf(ad.Ext)[name]; return ok }) {
+				out = append(out, at(name))
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// propsOf is the properties of the schema node ext.
+func propsOf(ext map[string]any) map[string]any {
+	props, _ := ext["properties"].(map[string]any)
+	return props
 }
 
 // adaptersIn is every adapter read that a class may resolve to in env.
@@ -206,15 +240,38 @@ func (a OfferingAdapters) adaptersIn(env string) []OfferingAdapter {
 	return out
 }
 
-// ownerAt refuses a binding value set on a consumer-owned field.
+// ownerAt refuses a binding value set on a consumer-owned field, naming
+// the fields the offering does set (platformFieldsSaid).
 func ownerAt(ext map[string]any, name string, v any, at func(string) string) []OfferingValueRefusal {
 	field := at(name)
 	prefix := strings.TrimSuffix(field, "."+name)
 	var out []OfferingValueRefusal
 	for _, r := range ExtensionOwnerFindings(ext, map[string]any{name: v}, schemax.OwnerPlatform, prefix) {
-		out = append(out, OfferingValueRefusal{Code: finding.Code(r.Code), Field: r.Path, Message: r.Message})
+		out = append(out, OfferingValueRefusal{Code: finding.Code(r.Code), Field: r.Path, Message: r.Message + "; " + platformFieldsSaid([]OfferingAdapter{{Ext: ext}})})
 	}
 	return out
+}
+
+// platformFieldsSaid names the platform-owned fields of ads, the only
+// fields an offering's binding sets there, or says there are none, so a
+// refused platform value names what may be set instead (unified audit
+// R12-35, RC80).
+func platformFieldsSaid(ads []OfferingAdapter) string {
+	var names []string
+	for _, ad := range ads {
+		for name, node := range propsOf(ad.Ext) {
+			if n, _ := node.(map[string]any); n != nil {
+				if owner, _ := schemax.Owner(n); owner == schemax.OwnerPlatform {
+					names = append(names, name)
+				}
+			}
+		}
+	}
+	slices.Sort(names)
+	if names = slices.Compact(names); len(names) == 0 {
+		return "the adapter bound there has no platform-owned field, so the offering sets none there"
+	}
+	return "the platform-owned fields the offering sets there are " + strings.Join(names, ", ")
 }
 
 // platformOnly is values without the consumer-owned fields ownerAt refused.
@@ -338,7 +395,8 @@ func ReadOfferingAdapter(c *contract.Contract, fsys fs.FS) (OfferingAdapter, pro
 func checkAdapterValues(res *ValidationResult, c *contract.Contract, at string, cfg contract.Configuration, r ResolvedConfigRef, refs ConfigRefs) {
 	if p := r.Provider; p != nil && p.Service.Implements != nil && p.Service.Implements.Adapter == "" {
 		res.AddWarning(at+".ref", string(finding.CodeOfferingNotPortable), "configuration "+cfg.Name+" references the offering "+p.Service.Name+
-			", which implements "+p.Service.Implements.Ref+": it only works where that offering is available; reference the interface to stay portable")
+			", which implements "+p.Service.Implements.Ref+": it works where that offering is available, as the offering ref pacto block list answers is meant to; "+
+			"only when the service must also run on another offering of that interface, reference the interface with a version range instead")
 	}
 	if _, set := cfg.Values[schemax.ExtensionsProperty]; set && r.Provider != nil && r.Provider.Interface != nil {
 		res.AddError(at+".values."+schemax.ExtensionsProperty, string(finding.CodeParameterNotDeclared), "configuration "+cfg.Name+

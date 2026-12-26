@@ -36,8 +36,8 @@ import (
 const issuer = "https://accounts.google.com"
 
 // agentWidens, first among grantOf's namespaces, makes an agent's grant add
-// an operation.
-const agentWidens = "+operations"
+// a tool.
+const agentWidens = "+tool"
 
 // apiServer starts an envtest API server, or skips without one.
 func apiServer(t *testing.T) client.Client {
@@ -70,7 +70,7 @@ func apiServer(t *testing.T) client.Client {
 
 // grantOf is an agent-access grant signed keyless by email (an agent's on
 // behalf of email when agent is set) for tag; an agent's grant may add
-// operations: [restart] (agentWidens), which widens any grant here.
+// the pacto_block_plan tool (agentWidens), which widens any grant here.
 func grantOf(t *testing.T, ss *testutil.Sigstore, email, tag string, agent bool, namespaces ...string) []byte {
 	t.Helper()
 	tok := testutil.TokenWith(map[string]string{"sub": email, "email": email, "email_verified": "true", "iss": issuer})
@@ -78,11 +78,11 @@ func grantOf(t *testing.T, ss *testutil.Sigstore, email, tag string, agent bool,
 	if err != nil {
 		t.Fatal(err)
 	}
-	extra := ""
+	tools := "pacto_fleet_get"
 	if agent && namespaces[0] == agentWidens {
-		extra, namespaces = "operations: [restart]\n", namespaces[1:]
+		tools, namespaces = "pacto_fleet_get, pacto_block_plan", namespaces[1:]
 	}
-	values := "identities: [agent@acme.com]\ntools: [pacto_fleet_get]\nnamespaces: ['" + strings.Join(namespaces, "', '") + "']\n" + extra
+	values := "identities: [agent@acme.com]\ntools: [" + tools + "]\nnamespaces: ['" + strings.Join(namespaces, "', '") + "']\n"
 	b, err := core.SignSettings(t.Context(), signer, core.SettingsDeclaration{Values: values, Kind: string(block.KindAgentAccess), Tag: tag, Agent: agent})
 	if err != nil {
 		t.Fatal(err)

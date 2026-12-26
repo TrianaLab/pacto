@@ -51,7 +51,16 @@ var (
 		modRoot + "examples/story", modRoot + "examples/demo", modRoot + "tests/acceptance/kind/storybeats",
 		modRoot + "tests/acceptance/scenario", modRoot + "tests/acceptance/scenario/project", modRoot + "tests/acceptance/kind/productready", modRoot + "tests/acceptance/kind/storystats",
 		modRoot + "tests/acceptance/kind/joinsign", modRoot + "tests/acceptance/kind/laddersign",
-		modRoot + "tests/provideradapter"}
+		modRoot + "tests/provideradapter",
+		// The seeded registry imports the starter catalog through the CLI, as pacto block starter does.
+		modRoot + "cmd/seedregistry",
+		// Round 12 (lane facts): pkg/facts counts the metric figures (metric.*) over the run records stats prepares, the
+		// one function GET /api/facts, pacto fleet facts and pacto_fleet_facts read; it shows a figure and decides nothing.
+		// Its property check (test support) reaches them through it and the CLI.
+		modRoot + "pkg/facts", modRoot + "tests/factstest",
+		// Convergence round 4: the overview's services are the facts (facts.SummaryOf), so the product transport carries
+		// []facts.Fact and reaches them through pkg/facts; it wraps answers in hrefs and decides nothing.
+		modRoot + "pkg/dashboard/productview"}
 )
 
 // operatorRunRecordEmitters may import pkg/runrecord/... from the operator

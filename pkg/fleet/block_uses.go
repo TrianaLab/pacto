@@ -3,6 +3,7 @@ package fleet
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"maps"
 	"path"
 	"slices"
@@ -12,6 +13,11 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
+
+// ErrReadInPart is the error BlockUses answers, alone, when the fleet it
+// read holds no fault of its own but was read in part: who uses the block
+// beyond what it shows is unknown.
+var ErrReadInPart = errors.New("the fleet was read in part")
 
 // BlockUses is who uses the block r names in snap, the in-use answer of
 // the block kernel: the consumers of an offering's providers, or of a
@@ -27,7 +33,7 @@ import (
 func BlockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, error) {
 	var gapErr error
 	if gap := ReadGap(snap); gap != "" {
-		gapErr = errors.New("the fleet was read in part (" + gap + ")")
+		gapErr = fmt.Errorf("%w (%s)", ErrReadInPart, gap)
 	}
 	uses, err := blockUses(snap, kind, r)
 	return uses, cmp.Or(err, gapErr)
@@ -71,6 +77,29 @@ func blockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, 
 		return out, &block.PartialUses{Uses: out, Reason: partial}
 	}
 	return out, nil
+}
+
+// RouteBehind is one route a gateway service serves: the service whose
+// newest contract names the gateway and the route's configuration.
+type RouteBehind struct {
+	Service       string `json:"service"`
+	Configuration string `json:"route"`
+}
+
+// routesBehind are the routes behind the service s as its detail lists
+// them; none when s's newest contract owns no gateway (no configuration sets
+// listeners, which the gateway offering requires), so the walk over every
+// service runs for a gateway only.
+func routesBehind(snap *FleetSnapshot, s *ServiceRecord) []RouteBehind {
+	rev := NewestRevision(snap, s, func(r *ContractRevision) bool { return r.Contract != nil })
+	if rev == nil || !slices.ContainsFunc(rev.Contract.Configurations, func(c contract.Configuration) bool { return c.Values["listeners"] != nil }) {
+		return nil
+	}
+	var out []RouteBehind
+	for _, u := range routeUses(snap, s.Name) {
+		out = append(out, RouteBehind{Service: u.Service, Configuration: u.Route})
+	}
+	return out
 }
 
 // routeUses is a use per route behind the gateway service gateway: each
@@ -248,10 +277,12 @@ func readableCaller(name string) string {
 }
 
 // ReadGap is why snap may miss a use, "" when it is complete or misses only
-// what the caller's permissions hide, which BlockUses counts.
-func ReadGap(snap *FleetSnapshot) string {
-	return gapIgnoring(snap, LimitationHiddenByPermissions)
-}
+// what the caller's permissions hide, which BlockUses counts. An owner claim
+// a revision makes is never one (unified audit RC18): who owns a service
+// says nothing of what it uses, and a fleet read with the owner rule (pacto
+// mcp --fleet) and one read without it (pacto block plan) must answer one
+// use. It is EnvironmentGap: both read the same limitations.
+func ReadGap(snap *FleetSnapshot) string { return EnvironmentGap(snap) }
 
 // EnvironmentGap is why snap may not say whether an environment exists:
 // ReadGap, but an owner claim a revision makes is never one, since who owns
@@ -329,4 +360,14 @@ func originUses(snap *FleetSnapshot, key ServiceKey, repo string) []block.Use {
 		}
 	}
 	return out
+}
+
+// RoutesBehind are the routes behind the gateway service key, as its detail
+// lists them; none when it owns no gateway.
+func (q *Query) RoutesBehind(key ServiceKey) []RouteBehind {
+	s := q.snap.Services[key]
+	if s == nil {
+		return nil
+	}
+	return routesBehind(q.snap, s)
 }

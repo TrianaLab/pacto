@@ -30,7 +30,7 @@ func TestWithMapGates(t *testing.T) {
 	if len(got) != 4 || got[1].Block != "no-breaks" || got[2].Type != GateTypeWaves || got[3].Block != "two-approvers" || got[0].Block != "" {
 		t.Fatalf("gates = %+v", got)
 	}
-	if want := "Moves in 3 waves of 10%, 50%, 100%, waiting 10m between waves, holding while less than 20% of the error budget remains (the platform map's; no Stage runs it yet)"; got[2].Rule != want || got[2].Block != "rollout" {
+	if want := "Moves in 3 waves of 10%, 50%, 100%, waiting 10m between waves, waiting while less than 20% of the error budget remains (the platform map's; no Stage runs it yet)"; got[2].Rule != want || got[2].Block != "rollout" {
 		t.Fatalf("waves = %+v", got[2])
 	}
 	if g := ladders[1].Segments[0].Gates[0]; g.Block != "" {
@@ -51,9 +51,10 @@ func TestWithMapGatesSaysWhoApproves(t *testing.T) {
 	}
 }
 
-// A read narrowed to one service counts each step over every Stage: a check
-// every Stage runs is the platform's, one only some run is a service's, and
-// a check only Stages the read left out run is listed with no Stage.
+// A read narrowed to one service lists each step over every Stage, and a
+// check is the platform's only when the platform map names its gate block:
+// one every Stage runs is still added by the services (U11), and a check only
+// Stages the read left out run is listed with no Stage.
 func TestMarkPlatformCountsTheWholeStep(t *testing.T) {
 	step := func(stages int, gs ...SegmentGate) []DeliveryLadder {
 		return []DeliveryLadder{{ID: "test>prod", Segments: []LadderSegment{{From: "test", To: "prod", Stages: stages, Gates: gs}}}}
@@ -65,14 +66,14 @@ func TestMarkPlatformCountsTheWholeStep(t *testing.T) {
 	for _, g := range one[0].Segments[0].Gates {
 		got[g.Type] = g
 	}
-	if !got[GateTypeCheck].Platform || !got[GateTypeSoak].Platform || !got[GateTypePerson].Platform {
+	if got[GateTypeCheck].Platform || got[GateTypeSoak].Platform || !got[GateTypePerson].Platform {
 		t.Errorf("platform checks: %+v", got)
 	}
 	if b, ok := got[GateTypeBudget]; !ok || b.Platform || b.Stages != 0 || b.State != GateClear {
 		t.Errorf("the budget only another Stage runs: %+v", b)
 	}
 	markPlatform(wide, wide)
-	if g := wide[0].Segments[0].Gates; len(g) != 3 || g[1].Platform {
+	if g := wide[0].Segments[0].Gates; len(g) != 3 || g[0].Platform || g[1].Platform {
 		t.Errorf("unnarrowed: %+v", g)
 	}
 }

@@ -1,0 +1,103 @@
+<script lang="ts">
+  import FactFig from '../../kit/FactFig.svelte';
+  import Act from '../../kit/Act.svelte';
+  import { PLATFORM } from '../../../lib/session.svelte.ts';
+  import { figAttrs } from '../../data/figures.ts';
+  import { GP_IS } from './arrives.ts';
+  // #/build/catalog, The catalog door (maintainer, 2026-12-17: Build has three doors). What teams can use, at level 2:
+  // the offerings and golden paths your platform publishes, each opening its Build page where it is changed and drilled
+  // into (how it is made: its interface, adapter and producer); Offer to teams and Save as a golden path start the one
+  // create flow; what Pacto found and the starter catalog are brought in from here; and one action, Add to the catalog
+  // from a reference, imports an interface, an adapter, a producer or a whole catalog. ?import=<kind> opens that import
+  // once (the old Offer something and Golden paths addresses land here with their query).
+  import PageHeader from '../../PageHeader.svelte';
+  import Crumb from '../../kit/Crumb.svelte';
+  import ImportCatalog from './ImportCatalog.svelte';
+  import ImportCanonical from './ImportCanonical.svelte';
+  import MapReview from './MapReview.svelte';
+  import CanonEdit from './CanonEdit.svelte';
+  import { doorOf, INSTALL_PRODUCER } from '../../kit/vocab.ts';
+  import { cfHref, cfAcceptHref, STARTER_SRC, STARTER_LABEL, fromStarter, readMap,  type PlatformMap } from '../../data/builder/reads.ts';
+  import { catalogParts, waitingOf, foundItems, FOUND_KIND_SAID } from '../../data/builder/catalog.ts';
+  import { foundSaid } from '../../data/flows/found.ts';
+  import { readPending } from '../../data/builder/drafts.ts';
+  import { fact, factSaid } from '../../data/facts.registry.ts';
+  import Empty from '../../kit/Empty.svelte';
+  import type { Component } from 'svelte';
+  import { offeringFacts, type Catalog } from '../../data/builder/reads.ts';
+  import OfferingCount from '../../kit/OfferingCount.svelte';
+  import type { Iface } from '../../data/builder/reads.ts';
+  import { hrefFor, type Route } from '../../router.ts';
+
+  let { route, cat = null, ifaces = null }: { route: Route; cat?: Catalog | null; ifaces?: Iface[] | null } = $props();
+  const door = doorOf('catalog');
+  // R7-08 (RC03): the catalog's parts with their figures, a proposal that waits for review listed as waiting (the one
+  // drafts read), never under Not offered yet
+  let drafts = $state<Awaited<ReturnType<typeof readPending>>>(null);
+  void readPending().then((l) => (drafts = l));
+  const parts = $derived(catalogParts(cat, drafts));
+  const offered = $derived(parts?.offered ?? []);
+  const found = $derived(parts?.found ?? []);
+  const golden = $derived(parts?.golden ?? []);
+  const foundGp = $derived(parts?.foundGp ?? []);
+  const starters = $derived(parts?.starters ?? []);
+  const foundRows = $derived(foundItems(parts));
+  // RC46: what waits for review is the served drafts.pending of the kind: its rows are the list, its total the figure
+  const DOff = $derived(fact('drafts.pending', { object: 'offering' })), DGp = $derived(fact('drafts.pending', { object: 'golden-path' }));
+  const GF = $derived(fact('catalog.golden'));
+  const waits = (F: typeof DOff, kind: 'offering' | 'golden-path') => { const why = waitingOf(drafts, kind); return F?.known ? (F.rows ?? []).map((r) => { const n = r.split(' ').slice(2).join(' '); return { n, why: why.get(n) ?? 'waits for review' }; }) : []; };
+  const pending = $derived(waits(DOff, 'offering')), pendingGp = $derived(waits(DGp, 'golden-path'));
+  // the producers section loads with the page's first paint, drawn once its code arrived (no raw {#await} in markup)
+  let Producers = $state<Component | null>(null);
+  void import('../ops/Producers.svelte').then((m) => (Producers = m.default));
+  // what each golden path bundles: the served fact (pkg/facts golden.bundled), as its own page draws it
+  const bundled = (n: string) => { const f = fact('golden.bundled', { object: n }); return !f ? undefined : !f.known ? null : (f.rows ?? []).map((r) => { const [offering, dep] = r.split(' via '); return { offering, dep }; }); };
+  // Add to the catalog from a reference: one action, four kinds, each with what it adds
+  const REFS: [kind: string, t: string, says: string][] = [
+    ['interface', 'An interface', 'the fields a team fills, imported exactly as another installation published it'],
+    ['adapter', 'An adapter', 'how this platform builds an interface, imported exactly as published'],
+    ['producer', 'A producer', 'a Crossplane package that creates the real resources, installed on a cluster'],
+    ['catalog', 'A whole catalog', "another installation's signed offerings and golden paths"],
+  ];
+  const imp = $derived(route.query.get('import') ?? '');
+  // an import the address names opens once: that kind's dialog opens, or its row comes into view with its link focused;
+  // a producer stays behind the catalog door on its level-5 row (unified audit round 1, U42): Install a producer goes on
+  let opened = '';
+  $effect(() => { if (imp && imp !== opened) { opened = imp; requestAnimationFrame(() => { const el = document.querySelector<HTMLElement>(`[data-bk-import="${imp}"] button, [data-bk-import="${imp}"] a`); if (el?.tagName === 'BUTTON') el.click(); else { el?.closest('li')?.scrollIntoView?.({ block: 'center' }); el?.focus({ preventScroll: true }); } }); } });
+  // ?open=<section> (an old Golden paths address, an anchor) scrolls to that part of the page
+  $effect(() => { const o = route.query.get('open'); if (o && cat) requestAnimationFrame(() => document.getElementById(o)?.scrollIntoView?.({ block: 'start' })); });
+  let map = $state<PlatformMap>(null);
+  void readMap().then((m) => (map = m));
+</script>
+
+<!-- a goal that starts on one level of the catalog names it in the breadcrumb (U42): ?import=producer is level 5 -->
+<Crumb parts={imp === 'producer' ? [['Build', '#/build'], [door.t, '#/build/catalog'], ['A producer']] : [['Build', '#/build'], [door.t]]} level={imp === 'producer' ? 5 : undefined} />
+<PageHeader title={door.t}>{#snippet actions()}<Act action={{ owner: PLATFORM, verb: 'request', what: 'a new offering' }} class="btn primary" data-bk-newo="1" href={cfHref('offer', 1)}>Offer to teams</Act><Act action={{ owner: PLATFORM, verb: 'request', what: 'a new golden path' }} class="btn" data-bk-newg="1" href={cfHref('golden-path', 1)}>Save as a golden path</Act>{/snippet}</PageHeader>
+<p class="purpose">What teams can use. Open an offering to see how it is made.</p>
+{#if !cat}<Empty title="Pacto could not read the catalog" why="Its offerings and golden paths are unknown, not none." act={{ label: 'Try again', onclick: () => location.reload() }} />
+{:else}
+  {@const OF = offeringFacts()}<section class="sec" aria-labelledby="bk-of"><h2 id="bk-of" class="h4">Offerings <span class="more" {...figAttrs('offerings.declared')}><FactFig f={OF.declared} bare /></span></h2><p class="more" data-off-counts {...figAttrs('offerings.requestable')} data-fig-value={OF.requestable?.total}><OfferingCount all={OF.all} mine={OF.requestable} here={false} /></p>
+    <ul class="cards bk-offs" aria-label="Offerings">{#each offered as o (o.key)}<li class="card bk-off" data-bk-off={o.n}><a href="#/build/offer/{encodeURIComponent(o.n)}"><b>{o.n}</b></a><span class="more">{fromStarter(o) ? `from the ${STARTER_LABEL}` : o.summary || o.src || `published by ${o.pub || 'your platform team'}`}</span><span {...figAttrs('offering.consumers', o.n)} class="more">Used by <FactFig f={fact('offering.consumers', { object: o.n })} /></span></li>{:else}<li><Empty title="No offering yet" why="Teams find what the platform offers here." act={{ label: 'Offer to teams', href: cfHref('offer', 1) }} /></li>{/each}</ul>
+    {#if pending.length}<h3 class="h4 more" id="bk-wait">Waiting for review <span class="more" {...figAttrs('drafts.pending', 'offering')}><FactFig f={DOff} bare /></span></h3><ul class="rows" aria-labelledby="bk-wait">{#each pending as w (w.n)}<li data-bk-waiting={w.n}><a class="t1" href="#/build/offer/{encodeURIComponent(w.n)}">{w.n}</a><span class="s more">proposed, not published: it {w.why}</span></li>{/each}</ul>{/if}
+    {#if OF.declared?.known && OF.declared.total > offered.length}<p class="more" {...figAttrs('offerings.declared')}><a href="#/offerings">All <FactFig f={OF.declared} /></a></p>{/if}</section>
+  <section class="sec" id="golden" aria-labelledby="bk-gp"><h2 id="bk-gp" class="h4">Golden paths <span class="more" {...figAttrs('catalog.golden')}><FactFig f={GF} bare /></span></h2><p class="more" data-gp-is>{GP_IS}</p>
+    <ul class="cards bk-gps" aria-label="Golden paths">{#each golden as g (g.key)}{@const B = bundled(g.n)}<li class="card bk-gp" data-bk-gp={g.n}><a href={`#/build/golden-paths/${encodeURIComponent(g.n)}`}><b>{g.n}</b></a>
+      <ul class="pe-chips" aria-label="What it bundles">{#each B ?? [] as b (b.dep)}<li class="pe-chip"><a class="apv" href="#/build/offer/{encodeURIComponent(b.offering)}">{b.offering}</a></li>{/each}</ul>{#if B === null}<span class="more">what it bundles is unknown</span>{:else if B && !B.length}<span class="more">bundles nothing yet</span>{/if}</li>{:else}<li><Empty title="No golden path yet" why="A golden path starts new services from blocks you combined." act={{ label: 'Save as a golden path', href: cfHref('golden-path', 1) }} /></li>{/each}</ul>
+    <!-- R9-09 (RC03): a golden path proposed waits here, as an offering does, from the one drafts read -->
+    {#if pendingGp.length}<h3 class="h4 more" id="bk-wait-gp">Waiting for review <span class="more" {...figAttrs('drafts.pending', 'golden-path')}><FactFig f={DGp} bare /></span></h3><ul class="rows" aria-labelledby="bk-wait-gp">{#each pendingGp as w (w.n)}<li data-bk-waiting-gp={w.n}><a class="t1" href={hrefFor(`/build/golden-paths/${encodeURIComponent(w.n)}`)}>{w.n}</a><span class="s more">proposed, not published: it {w.why}</span></li>{/each}</ul>{/if}</section>
+  <section class="sec" id="bring-in" aria-labelledby="bk-bi"><h2 id="bk-bi" class="h4">Bring in what you already run</h2>
+    <!-- R12-30 (RC37): one found list, by kind, each kind with its one flow; the offerings' figure is the served offerings.found -->
+    <h3 class="h4 more" data-bk-found-h>Not offered yet <span class="more" {...figAttrs('offerings.found')}><FactFig f={fact('offerings.found')} bare /></span></h3>{#each (['release', 'xrd', 'template'] as const) as k (k)}{@const rows = foundRows.filter((x) => x.kind === k)}{#if rows.length}<h4 class="h4 more" data-bk-found-kind={k}>{FOUND_KIND_SAID[k]}</h4><ul class="rows">{#each rows as x (x.key)}{@const o = found.find((y) => y.key === x.key)}{@const g = foundGp.find((y) => y.key === x.key)}<li class="inf" data-bk-found={x.flow === 'offer' ? x.n : undefined} data-bk-gp-found={x.flow === 'golden-path' ? x.n : undefined}><span class="t1">{#if g}<a href={`#/build/golden-paths/${encodeURIComponent(x.n)}`}>{x.n}</a>{:else}{x.n}{/if}</span><span class="s more">{o ? foundSaid(o) : `a template found in ${g?.pub || 'a catalog'}: it starts new services, so it is saved as a golden path`}</span>{#if x.acceptable}<span class="r"><a class="btn sm" href={cfAcceptHref(x.flow, x.n)} data-bk-accept={x.flow === 'offer' ? x.n : undefined} data-bk-found-flow={x.flow}>{x.verb}</a></span>{/if}</li>{/each}</ul>{/if}{/each}{#if !foundRows.length}<p class="more">Pacto found nothing running that nobody offers.</p>{/if}
+    <!-- cold test 17 M9: no empty fold; a starter catalog with nothing left to offer says so in one line -->
+    {#if !starters.length}<p class="more" data-bk-starters-done>Every offering in the {STARTER_LABEL} is offered already.</p>{:else}<details class="md"><summary>Starter catalog</summary><ul class="rows">{#each starters as x (x.name)}<li data-bk-starter={x.name}><span class="t1">{x.name} {x.version}</span><span class="s more">{STARTER_SRC[x.name] ?? 'in the starter catalog Pacto ships'}</span><span class="r"><Act action={{ owner: PLATFORM, verb: 'request', what: `an offering from ${x.name}` }} class="btn sm" href="{cfHref('offer', 1)}&use={encodeURIComponent(x.name)}">Start from it</Act></span></li>{:else}{/each}</ul></details>{/if}</section>
+  <section class="sec" id="add-ref" aria-labelledby="bk-ar"><h2 id="bk-ar" class="h4">Add to the catalog from a reference</h2>
+    <p class="more">Paste where another installation published it. Pacto copies it into your registry by digest and checks who signed it.</p>
+      <ul class="rows">{#each REFS as [k, t, w] (k)}<li data-bk-ref-kind={k} data-bk-focus={imp === k ? '1' : undefined}><span class="t1">{t}</span><span class="s more">{w}</span><span class="r" data-bk-import={k}>{#if k === 'catalog'}<ImportCatalog />{:else if k === 'producer'}<a class="btn" href={INSTALL_PRODUCER}>Install a producer</a>{:else}<ImportCanonical kind={k as 'interface' | 'adapter'} />{/if}</span></li>{/each}</ul></section>
+  <!-- R4-32 (RC26): the producer and scope level has one home, here; Data sources links to it -->
+  <section class="sec" id="producers" aria-labelledby="bk-pr"><h2 id="bk-pr" class="h4">Producers and their scope</h2>{#if Producers}<Producers />{/if}</section>
+  <!-- cold test 11 C24: every interface with the adapters that build it, the list Build > Advanced opens (never a loop back) -->
+  <section class="sec" id="adapters" aria-labelledby="bk-ad"><h2 id="bk-ad" class="h4">Interfaces and adapters{#if !ifaces}{' '}<span class="more">unknown</span>{/if}</h2>
+    <p class="more">An interface is the fields a team fills; an adapter is how this platform builds it.</p>
+    <ul class="rows">{#each ifaces ?? [] as i (i.key)}<li data-bk-iface={i.n}><span class="t1">{i.n} {i.v}</span><span class="s more">{i.adapters.length ? `built by ${i.adapters.map((a) => a.slice(a.lastIndexOf('/') + 1)).join(', ')}` : 'no adapter builds it yet'}{i.offerings.length ? ` · used by ${i.offerings.join(', ')}` : ' · used by no offering yet'}</span><span class="r"><CanonEdit kind="interface" name={i.n} /></span></li>{:else}<li class="more">{ifaces ? 'The catalog holds no interface yet: import one from a reference above.' : 'Pacto could not read the interfaces: unknown, not none.'}</li>{/each}</ul></section>
+{/if}
+<MapReview {map} />

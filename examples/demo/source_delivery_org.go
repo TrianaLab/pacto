@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"path"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // The organization's delivery (source_org.go): the generated services that
@@ -41,6 +43,8 @@ type orgWorld struct {
 	// seq numbers the Operations this world admits, in order: their names hash it, never the clock, so a
 	// decision's address stays the same across reloads of the demo
 	seq int
+	// refused is the version the promoter's plan refused on a Stage, by "env/service": the tick never asks for it again
+	refused map[string]int
 }
 
 // orgArtifact is the artifact digest of a generated service's version.
@@ -85,7 +89,7 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	defer d.changed()
-	w := &orgWorld{d: d, at: map[string]int{}}
+	w := &orgWorld{d: d, at: map[string]int{}, refused: map[string]int{}}
 	var svcs []orgSvc
 	for _, n := range orgDelivered {
 		s, _ := orgByName(n)
@@ -94,9 +98,6 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 			st := newStage(n, env)
 			st.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
 			st.Status.Applier = adoptedApplier(st, now.Add(-8*24*time.Hour))
-			dg := orgArtifact(n, s.Version(-2))
-			st.Status.Pointer, st.Status.Verified, st.Status.Offered = dg, []string{dg}, []string{dg}
-			w.at[env+"/"+n] = -2
 			d.stages = append(d.stages, st)
 		}
 	}
@@ -109,6 +110,12 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 		st.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
 		st.Status.Applier = adoptedApplier(st, now.Add(-8*24*time.Hour))
 		d.stages = append(d.stages, st)
+	}
+	// What each Stage ran before the week: version -2, delivered eight days ago.
+	for k, s := range svcs {
+		t := now.Add(-8*24*time.Hour + time.Duration(k)*20*time.Minute)
+		w.done(s, story.Test, -2, t)
+		w.done(s, story.Prod, -2, t.Add(3*time.Hour))
 	}
 	// The week: version -1 six days ago, then production's version over the
 	// last day, then the next version in test for every second service.
@@ -128,28 +135,47 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 	// search, which she does not. Home lists the newest
 	// three: search-query's, the newest of alice's and audit-log's new signer
 	// (a trust raise she approves, source_delivery_trust.go).
-	w.heldAs(delivery.TypeRollback, svcs[3], story.Prod, -1, now.Add(-200*time.Minute), "payments-worker fails its runtime checks in prod since its last change. Roll it back to 1.%d.0?")
-	w.held(svcs[1], story.Test, 1, now.Add(-170*time.Minute), "payments-ledger 1.%d.0 changes the refunds API that refunds-service and payouts-service call; both accept it. Promote it to test?")
-	w.held(svcs[4], story.Prod, 1, now.Add(-120*time.Minute), "payments-webhooks 1.%d.0 still asks for payments-ledger ^2.0.0, which no Stage runs. Promote it to prod anyway?")
-	w.held(svcs[11], story.Test, 1, now.Add(-15*time.Minute), "search-query 1.%d.0 drops a field search-suggest reads. Promote it to test?")
+	// payments-webhooks asks a person for every change in test and prod, as its waiting 1.8.0 says: a version published
+	// from the builder waits for team payments there, and its database turns Ready only where it is delivered (cold
+	// test 3 B2 C3); payments-router's Stages take everything on their own
+	// (orgAsksPerson, the rule the run records' waits follow too)
+	for _, st := range d.stages {
+		if orgAsksPerson(st.Spec.Service.Name, st.Spec.Environment) {
+			st.Status.Level = delivery.LevelAdvise
+		}
+	}
+	// payments-ledger's and search-query's teams ask a person for every promote into test.
+	for _, n := range []string{"payments-ledger", "search-query"} {
+		d.stage(story.Test, n).Spec.Approval.Always = true
+	}
+	// Held for a person, as the promoter's plan holds them: an agent's rollback of payments-worker in prod and three
+	// promotes. Home lists the newest three.
+	d.past(now.Add(-200*time.Minute), func() {
+		w.rollback(svcs[3], story.Prod, "payments-worker fails its runtime checks in prod since its last change")
+	})
+	w.held(svcs[1], story.Test, 1, now.Add(-170*time.Minute))
+	w.held(svcs[4], story.Prod, 1, now.Add(-120*time.Minute))
+	w.held(svcs[11], story.Test, 1, now.Add(-15*time.Minute))
 	// An agent's break-glass on payments-worker in prod, approved by alice
 	// 20 minutes ago for an hour: Settings lists it among the open grants.
 	w.breakGlass(svcs[3], story.Prod, now.Add(-20*time.Minute))
-	// A Stage that stopped promoting.
-	frozen := d.stage(story.Prod, "settlement-reports")
-	frozen.Status.Frozen, frozen.Status.FrozenReason = true, "frozen by alice@example.com while the settlement batch window runs"
+	// A Stage that stopped promoting: alice froze it.
+	d.past(now.Add(-30*time.Minute), func() {
+		_ = d.freeze(d.stage(story.Prod, "settlement-reports"), story.Alice, "while the settlement batch window runs")
+	})
 	// A change the readiness gate holds: payments-batch's next version verified in test, and prod refuses it until its
-	// runbook claim is done. Its prod Stage still advises, and its two verified promotes earned the next step up (it asks
-	// for two, not the default ten), so the mark offers it ("held: readiness below").
+	// runbook claim is done. Its prod Stage still advises and asks for two verified promotes, not the default ten, before
+	// the next step up; the readiness gate refused each, so its proposal names that it earned none.
 	batch := d.stage(story.Prod, "payments-batch")
-	batch.Status.Level, batch.Spec.Autonomy.ProposeAfter = delivery.LevelAdvise, 2
+	batch.Spec.Autonomy.ProposeAfter = 2
 	batch.Status.Proposal = d.proposal(batch)
 	// Moving at load, one in each phase, so the first paint already shows the promoter at work.
 	for i, n := range []string{"refunds-service", "notification-router", "mobile-bff"} {
 		s, _ := orgByName(n)
-		o := w.admit(s, story.Test, w.at[story.Test+"/"+n]+1, now.Add(-time.Duration(3-i)*time.Minute))
-		for range i {
-			w.advance(o, now)
+		if o := w.admit(s, story.Test, w.at[story.Test+"/"+n]+1, now.Add(-time.Duration(3-i)*time.Minute)); o != nil {
+			for range i {
+				w.advance(o, now)
+			}
 		}
 	}
 	return w
@@ -174,7 +200,6 @@ func (d *demoDelivery) flagship(src *EmbedSource, now time.Time) {
 		st := newStage(svc, env)
 		st.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
 		st.Status.Applier = adoptedApplier(st, now.Add(-8*24*time.Hour))
-		st.Status.Pointer, st.Status.Verified, st.Status.Offered = rev.Digest, []string{rev.Digest}, []string{rev.Digest}
 		if env == story.Prod { // the payments team adds an error budget gate of its own on the way into prod, which passes
 			left := flagshipBudgetLeft
 			st.Spec.Gates.ErrorBudget = &delivery.ErrorBudgetGate{Min: budgetMin}
@@ -182,7 +207,10 @@ func (d *demoDelivery) flagship(src *EmbedSource, now time.Time) {
 				Query: `slo:error_budget_remaining:ratio{service="` + svc + `"}`, AsOf: stamp(now.Add(-3 * time.Minute))}
 		}
 		d.stages = append(d.stages, st)
+		d.delivered(st, rev.Digest, now.Add(-8*24*time.Hour))
 	}
+	// and its team asks a person for every promote into prod from then on
+	d.stage(story.Prod, svc).Spec.Approval.Always = true
 	d.flagshipWaits(rev, now)
 }
 
@@ -190,9 +218,9 @@ func (d *demoDelivery) flagship(src *EmbedSource, now time.Time) {
 const flagshipNextVersion = "2.2.0"
 
 // flagshipWaits is the seed spec's decision (seed_spec_test.go): payments-service
-// 2.2.0 verified in test, and its promote into prod waits for a person of team
-// payments-leads. 2.2.0 is 2.1.3's contract at the next version, built in memory
-// and never published, like the organization's revisions.
+// 2.2.0 is published, verifies in test, and its promote into prod waits for a
+// person of team payments. 2.2.0 is 2.1.3's contract at the next version, built
+// in memory and never published, like the organization's revisions.
 func (d *demoDelivery) flagshipWaits(cur delivery.Revision, now time.Time) {
 	const svc = "payments-service"
 	c := *cur.Bundle.Contract
@@ -202,9 +230,8 @@ func (d *demoDelivery) flagshipWaits(cur delivery.Revision, now time.Time) {
 	dg := recordID("artifact " + svc + " " + flagshipNextVersion)
 	next := finished(delivery.Revision{Digest: dg, ContractRef: demoRegistry + svc + "@" + dg, Bundle: &b})
 	d.locked[dg] = next
-	test := d.stage(story.Test, svc)
-	test.Status.Pointer, test.Status.Verified, test.Status.Offered = dg, []string{cur.Digest, dg}, []string{cur.Digest, dg}
-	d.flagshipHeld(cur.Digest, next, now.Add(-25*time.Minute), now)
+	d.delivered(d.stage(story.Test, svc), dg, now.Add(-40*time.Minute))
+	d.past(now.Add(-25*time.Minute), func() { d.offer(d.stage(story.Prod, svc), next, svc+" "+flagshipNextVersion+" passed test") })
 }
 
 // finished is r with the readiness claims its contract left open done: the
@@ -228,85 +255,120 @@ func finished(r delivery.Revision) delivery.Revision {
 	return r
 }
 
-// flagshipHeld is the promoter's promote of payments-service from the
-// digest from to next into prod, admitted at at and judged at now, waiting
-// for a person of flagshipApprovers. The caller holds the lock.
-func (d *demoDelivery) flagshipHeld(from string, next delivery.Revision, at, now time.Time) *delivery.OperationObject {
-	const svc = "payments-service"
-	c, v, dg := next.Bundle.Contract, next.Bundle.Contract.Service.Version, next.Digest
-	prod := d.stage(story.Prod, svc)
-	typ, _ := delivery.TypeByID(delivery.TypePromote)
-	spec := delivery.OperationSpec{Type: typ.ID, Stage: svc, Facet: typ.Facet, Params: delivery.Params{From: from, To: dg}, Actor: delivery.Actor{User: story.Promoter.User}}
-	spec.IntentDigest = delivery.IntentDigest(spec, prod.Spec)
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: story.Prod, Name: svc + "-" + path.Base(typ.ID) + "-" + strings.TrimPrefix(dg, "sha256:")[:10], UID: "op-flagship-" + strings.TrimPrefix(dg, "sha256:")[:16], CreationTimestamp: stamp(at)}, Spec: spec}
-	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
-	o.Status.Verdicts = []delivery.Verdict{{Gate: delivery.GateImpact, Phase: "pre", Result: delivery.Pass, Message: "every declared consumer accepts " + v},
-		delivery.ReadinessVerdict(c, now)}
-	q := svc + " " + v + " passed test and every caller accepts it. Promote it to prod?"
-	p := delivery.Plan{Predicted: delivery.PredictHeld, Question: q, IntentDigest: spec.IntentDigest, Verdicts: o.Status.Verdicts,
-		Floor: delivery.Floor{Human: true, Decision: delivery.Approve, Owners: []string{flagshipApprovers}}}
-	o.Status.Plan, o.Status.Phase, o.Status.Question = &p, delivery.PhaseHeld, q
-	o.Status.Times.Admitted, o.Status.Times.Held = stamp(at), stamp(at)
-	d.ops = append(d.ops, o)
-	return o
-}
-
-// release is the promoter carrying r, the next revision of payments-service
-// a person published in the tab (the demo story's Fix), up its Stages: test
-// takes it at once and verifies it a few promoter steps later, then the
-// promote into prod that waited there gives way to r's, which waits for a
-// person of flagshipApprovers as the one it replaces did. A service with no
-// Stage of the flagship moves nowhere.
-// ponytail: the flagship's two Stages only; walk the service's ladder when a second service with Stages takes a Fix
+// release is the promoter carrying r, the next revision of a service a
+// person published in the tab, up the service's Stages: the registry watch
+// reads it on each Stage that takes versions from the registry, and the
+// promoter promotes it there as its plan says (carry). The organization's own
+// promoter (tick) leaves the service to this path from then on, so its
+// generated versions never overtake the published one. A service with no
+// Stage moves nowhere.
 func (d *demoDelivery) release(r fleet.RawRevision, who string) {
-	const svc = "payments-service"
-	if r.Bundle == nil || r.Bundle.Contract == nil || r.Bundle.Contract.Service.Name != svc {
+	if r.Bundle == nil || r.Bundle.Contract == nil {
 		return
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	defer d.changed()
-	test, prod := d.stage(story.Test, svc), d.stage(story.Prod, svc)
-	if test == nil || prod == nil {
-		return
-	}
-	next := finished(delivery.Revision{Digest: r.Digest, ContractRef: r.ResolvedRef, Bundle: r.Bundle})
+	svc, v := r.Bundle.Contract.Service.Name, r.Bundle.Contract.Service.Version
+	next := finished(delivery.Revision{Digest: r.Digest, ContractRef: r.ResolvedRef, Bundle: r.Bundle, ConfigRefs: d.configRefs(r.Bundle)})
 	if d.locked == nil {
 		d.locked = map[string]delivery.Revision{}
 	}
 	d.locked[next.Digest] = next
-	v := r.Bundle.Contract.Service.Version
+	for _, st := range d.stages {
+		if c := st.Spec.Candidates; st.Spec.Service.Name == svc && c.UpstreamStage == nil && c.UpstreamRecords == nil {
+			d.released[svc] = true
+			delivery.Publish(&st.Status, next.Digest)
+			d.carry(st, next, svc+" "+v+" was published by "+who)
+		}
+	}
+}
+
+// hasStages says service ships through Stages the promoter moves.
+func (d *demoDelivery) hasStages(service string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.ContainsFunc(d.stages, func(st *delivery.StageObject) bool { return st.Spec.Service.Name == service })
+}
+
+// runsIn is the environments service has Stages in, each once, in the
+// order the Stages were made: where the review judges a route through a
+// shared gateway, as the builder reads it.
+func (d *demoDelivery) runsIn(service string) []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []string
+	for _, st := range d.stages {
+		if st.Spec.Service.Name == service && !slices.Contains(out, st.Spec.Environment) {
+			out = append(out, st.Spec.Environment)
+		}
+	}
+	return out
+}
+
+// carry is the promoter offering next to st: a promote held there for an
+// older version gives way to it, and the promote of next is admitted as
+// delivery.PlanFor judges it (orgPlan): it moves on its own where the plan
+// proceeds (the cluster's autoPromote), and waits for a person where it
+// holds, with the plan's own question, so the Stage's level, its "why not
+// yet" and the held question say one thing (R11-04, RC06). Once it verifies,
+// every Stage that takes versions from st is offered it in turn. The caller
+// holds the lock.
+func (d *demoDelivery) carry(st *delivery.StageObject, next delivery.Revision, reason string) {
+	svc, env, v := st.Spec.Service.Name, st.Metadata.Namespace, next.Bundle.Contract.Service.Version
+	for _, w := range d.ops {
+		if w.Metadata.Namespace == env && w.Spec.Stage == svc && w.Spec.Type == delivery.TypePromote && w.Status.Phase == delivery.PhaseHeld {
+			w.Status.Reason, w.Status.Message = string(delivery.Superseded), svc+" "+v+" replaces it"
+			d.conclude(w, delivery.Superseded, "")
+		}
+	}
+	cand := st.Status
+	cand.Candidate = next.Digest
+	if delivery.AutoPromoteHold(st.Spec, cand) != "" {
+		return // the promoter raises nothing: next waits as the Stage's candidate, its "why not yet" says why, a person proposes it
+	}
+	o := d.offer(st, next, reason)
+	if o.Status.Phase == delivery.PhaseHeld {
+		d.delivers[o.Metadata.UID] = func() { d.move(st, o, next) }
+	} else if o.Status.Phase == delivery.PhasePending && o.Status.Plan.Predicted == delivery.PredictProceeds {
+		d.move(st, o, next)
+	}
+}
+
+// offer is the promoter admitting the promote of next on st, as
+// delivery.PlanFor judges it (orgPlan); named by the version, never by a
+// counter, so a replayed approval names the same promote in a new engine. It
+// does not start it. The caller holds the lock.
+func (d *demoDelivery) offer(st *delivery.StageObject, next delivery.Revision, reason string) *delivery.OperationObject {
+	svc := st.Spec.Service.Name
 	typ, _ := delivery.TypeByID(delivery.TypePromote)
-	spec := delivery.OperationSpec{Type: typ.ID, Stage: svc, Facet: typ.Facet, Reason: svc + " " + v + " was published by " + who,
-		Params: delivery.Params{From: test.Status.Pointer, To: next.Digest}, Actor: delivery.Actor{User: story.Promoter.User}}
-	spec.IntentDigest = delivery.IntentDigest(spec, test.Spec)
-	d.n++
-	t := stamp(d.clock())
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: story.Test, UID: fmt.Sprintf("op-%d", d.n),
-		Name: fmt.Sprintf("%s-%s-%d", svc, path.Base(typ.ID), d.n), CreationTimestamp: t}, Spec: spec}
-	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
-	o.Status.Times.Admitted, o.Status.Phase, o.Status.Times.Started = t, delivery.PhaseRunning, t
-	d.ops = append(d.ops, o)
-	test.Status.Published = append(test.Status.Published, next.Digest)
+	req := delivery.Request{Namespace: st.Metadata.Namespace, Stage: st.Metadata.Name, To: next.Digest, Reason: reason}
+	spec := delivery.OperationSpec{Type: typ.ID, Stage: st.Metadata.Name, Facet: typ.Facet, Reason: reason,
+		Params: delivery.Params{From: st.Status.Pointer, To: next.Digest}, Actor: delivery.Actor{User: story.Promoter.User}}
+	spec.IntentDigest = delivery.IntentDigest(spec, st.Spec)
+	id := strings.TrimPrefix(next.Digest, "sha256:")[:12]
+	return d.admitOnly(st, spec, d.orgPlan(req, spec, st, story.Promoter), delivery.ObjectMeta{Namespace: st.Metadata.Namespace,
+		UID: "op-release-" + st.Metadata.Namespace + "-" + id, Name: fmt.Sprintf("%s-%s-%s", svc, path.Base(typ.ID), id)}, d.clock())
+}
+
+// move runs o, the promote of next on st: the pointer moves a promoter step
+// later, the version verifies two steps after that, and then every Stage
+// that takes versions from st is offered it (carry). The caller holds the
+// lock.
+func (d *demoDelivery) move(st *delivery.StageObject, o *delivery.OperationObject, next delivery.Revision) {
+	d.begin(o)
 	d.step(func() {
-		o.Status.Pointer = delivery.PointerChange{Before: test.Status.Pointer, After: next.Digest}
-		o.Status.Applied, o.Status.Phase, o.Status.Times.Applied = true, delivery.PhaseVerifying, stamp(d.clock())
-		test.Status.Pointer, test.Status.LastOp = next.Digest, o.Metadata.UID
+		d.apply(o)
 		d.steps(2, func() {
-			d.conclude(o, delivery.Succeeded, delivery.Verified)
-			for _, l := range []*[]string{&test.Status.Verified, &test.Status.Offered} {
-				if !slices.Contains(*l, next.Digest) {
-					*l = append(*l, next.Digest)
+			d.settle(o, d.clock())
+			if o.Status.Outcome != delivery.Succeeded {
+				return
+			}
+			for _, down := range d.stages {
+				if up := down.Spec.Candidates.UpstreamStage; up != nil && up.Name == st.Metadata.Name && up.Namespace == st.Metadata.Namespace {
+					d.carry(down, next, o.Spec.Reason)
 				}
 			}
-			for _, w := range d.ops {
-				if w.Metadata.Namespace == story.Prod && w.Spec.Stage == svc && w.Spec.Type == delivery.TypePromote && w.Status.Phase == delivery.PhaseHeld {
-					w.Status.Reason, w.Status.Message = string(delivery.Superseded), svc+" "+v+" replaces it"
-					d.conclude(w, delivery.Superseded, "")
-				}
-			}
-			at := d.clock()
-			d.flagshipHeld(prod.Status.Pointer, next, at, at)
 		})
 	})
 }
@@ -329,62 +391,60 @@ func (d *demoDelivery) versionsOf(service string) []string {
 // above the budgetMin its prod Stage asks for.
 const flagshipBudgetLeft = 64
 
-// flagshipApprovers is the team whose person approves payments-service into prod.
-const flagshipApprovers = "payments-leads"
-
 // stage is the Stage of s in env.
 func (w *orgWorld) stage(s orgSvc, env string) *delivery.StageObject { return w.d.stage(env, s.Name) }
 
-// admit is the promoter admitting the promote of s's version m to env at at.
+// admit is the promoter admitting the promote of s's version m to env at at,
+// as delivery.PlanFor judges it (orgPlan): held, it waits for a person;
+// refused, it concludes and the tick never asks for it again; otherwise it
+// is pending, and the tick moves it (advance). nil when the plan refused it.
 func (w *orgWorld) admit(s orgSvc, env string, m int, at time.Time) *delivery.OperationObject {
-	return w.admitAs(delivery.TypePromote, s, env, m, at)
-}
-
-// admitAs is admit for an Operation of type id, named after its verb.
-func (w *orgWorld) admitAs(id string, s orgSvc, env string, m int, at time.Time) *delivery.OperationObject {
+	d := w.d
 	st := w.stage(s, env)
 	v := s.Version(m)
-	typ, _ := delivery.TypeByID(id)
-	spec := delivery.OperationSpec{Type: id, Stage: s.Name, Facet: typ.Facet,
-		Params: delivery.Params{From: st.Status.Pointer, To: orgArtifact(s.Name, v)}, Actor: delivery.Actor{User: story.Promoter.User}}
+	typ, _ := delivery.TypeByID(delivery.TypePromote)
+	req := delivery.Request{Namespace: env, Stage: s.Name, To: orgArtifact(s.Name, v)}
+	spec := delivery.OperationSpec{Type: typ.ID, Stage: s.Name, Facet: typ.Facet,
+		Params: delivery.Params{From: st.Status.Pointer, To: req.To}, Actor: delivery.Actor{User: story.Promoter.User}}
 	spec.IntentDigest = delivery.IntentDigest(spec, st.Spec)
 	w.seq++
 	oid := strings.TrimPrefix(orgDigest("op", env, s.Name, v, strconv.Itoa(w.seq)), "sha256:")
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: env, Name: s.Name + "-" + path.Base(typ.ID) + "-" + oid[:10], UID: "op-org-" + oid[:16], CreationTimestamp: stamp(at)}, Spec: spec}
-	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
-	o.Status.Phase, o.Status.Times.Admitted = delivery.PhasePending, stamp(at)
-	o.Status.Verdicts = []delivery.Verdict{{Gate: delivery.GateImpact, Phase: "pre", Result: delivery.Pass, Message: "every declared consumer accepts " + v}}
-	if id == delivery.TypePromote {
-		// a promote carries its version through pacto.published, so once it verifies here the Stage offers it downstream:
-		// prod's candidate is the newest version test verified (chargebacks-service 1.3.0 waits at prod, the seed spec)
-		o.Status.Verdicts = append(o.Status.Verdicts, delivery.Verdict{Gate: delivery.GatePublished, Phase: "pre", Result: delivery.Pass, Message: v + " is signed by a trusted publisher"})
+	var o *delivery.OperationObject
+	d.past(at, func() {
+		o = d.admitOnly(st, spec, d.orgPlan(req, spec, st, story.Promoter),
+			delivery.ObjectMeta{Namespace: env, Name: s.Name + "-" + path.Base(typ.ID) + "-" + oid[:10], UID: "op-org-" + oid[:16]}, d.clock())
+	})
+	if o.Status.Phase == delivery.PhaseConcluded {
+		w.refused[env+"/"+s.Name] = m
+		return nil
 	}
-	w.d.ops = append(w.d.ops, o)
 	return o
 }
 
-// advance moves o one step at at: pending → running → verifying → concluded.
-// It reports whether o concluded.
+// advance moves o one step at at: pending → running → verifying → concluded,
+// each step the promoter's own (demoDelivery.begin, apply, settle), on the
+// clock at names. A promote that waits for a person or for another Stage
+// does not move. It reports whether o concluded.
 func (w *orgWorld) advance(o *delivery.OperationObject, at time.Time) bool {
-	st := w.d.stage(o.Metadata.Namespace, o.Spec.Stage)
-	switch o.Status.Phase {
-	case delivery.PhasePending:
-		o.Status.Phase, o.Status.Times.Started = delivery.PhaseRunning, stamp(at)
-	case delivery.PhaseRunning:
-		o.Status.Pointer = delivery.PointerChange{Before: st.Status.Pointer, After: o.Spec.Params.To}
-		o.Status.Applied, o.Status.Phase, o.Status.Times.Applied = true, delivery.PhaseVerifying, stamp(at)
-		st.Status.Pointer, st.Status.LastOp = o.Spec.Params.To, o.Metadata.UID
-	case delivery.PhaseVerifying:
-		o.Status.Verdicts = append(o.Status.Verdicts, delivery.Verdict{Gate: "health", Phase: "verify", Result: delivery.Pass,
-			Citation: map[string]string{"provider": "mira"}, Message: "the error ratio stayed under 1% in the verify window"})
-		prev := w.d.at
-		w.d.at = at.Add(-7 * time.Minute) // conclude stamps the clock, which steps 7 minutes
-		w.d.conclude(o, delivery.Succeeded, delivery.Verified)
-		w.d.at = prev
-		w.at[o.Metadata.Namespace+"/"+o.Spec.Stage] = w.versionOf(o)
-		return true
-	}
-	return false
+	d := w.d
+	done := false
+	d.past(at, func() {
+		switch o.Status.Phase {
+		case delivery.PhasePending:
+			if o.Status.Plan == nil || o.Status.Plan.Predicted == delivery.PredictProceeds {
+				d.begin(o)
+			}
+		case delivery.PhaseRunning:
+			d.apply(o)
+		case delivery.PhaseVerifying:
+			d.settle(o, at) // its checks read at at
+			if o.Status.Outcome == delivery.Succeeded {
+				w.at[o.Metadata.Namespace+"/"+o.Spec.Stage] = w.versionOf(o)
+			}
+			done = o.Status.Phase == delivery.PhaseConcluded
+		}
+	})
+	return done
 }
 
 // versionOf is the m of the version o promotes.
@@ -398,50 +458,69 @@ func (w *orgWorld) versionOf(o *delivery.OperationObject) int {
 	return 0
 }
 
-// done is a promote of s's version m to env that concluded at at.
+// done is a promote of s's version m to env that concluded at at: the
+// registry watch read the version (on the test Stage), the promoter admitted
+// it, a person approved it where the plan held it for one, and it ran and
+// verified.
 func (w *orgWorld) done(s orgSvc, env string, m int, at time.Time) {
-	o := w.admit(s, env, m, at.Add(-6*time.Minute))
-	if env == story.Prod && s.Team == "payments" { // team payments approves every prod promote by hand
-		o.Status.Approvals = []delivery.ApprovalRecord{{Name: o.Metadata.Name + "-approval", By: story.Alice.User, Decision: delivery.Approve,
-			AuthTime: stamp(at.Add(-5 * time.Minute)), Record: recordID(o.Metadata.Name + "-approval")}}
+	st := w.stage(s, env)
+	if c := st.Spec.Candidates; c.UpstreamStage == nil && c.UpstreamRecords == nil {
+		delivery.Publish(&st.Status, orgArtifact(s.Name, s.Version(m)))
 	}
-	w.advance(o, at.Add(-5*time.Minute))
-	w.advance(o, at.Add(-3*time.Minute))
-	w.advance(o, at)
+	o := w.admit(s, env, m, at.Add(-6*time.Minute))
+	if o == nil {
+		return
+	}
+	if o.Status.Phase == delivery.PhaseHeld { // the approval runs it to its conclusion
+		w.d.past(at.Add(-5*time.Minute), func() { w.d.decide(o, w.d.callerOf(story.Alice), o.Status.Plan.Floor.Decision, "", "recorder") })
+	}
+	for _, t := range []time.Time{at.Add(-5 * time.Minute), at.Add(-3 * time.Minute), at} {
+		if w.advance(o, t) {
+			break
+		}
+	}
+	if o.Status.Outcome == delivery.Succeeded {
+		w.at[env+"/"+s.Name] = m
+	}
 }
 
-// held is a promote of s's version m to env held at at for s's team; question
-// names the version's minor with %d.
-func (w *orgWorld) held(s orgSvc, env string, m int, at time.Time, question string) {
-	w.heldAs(delivery.TypePromote, s, env, m, at, question)
+// held is the promote of s's version m to env admitted at at, which the
+// promoter's plan holds for a person of s's team.
+func (w *orgWorld) held(s orgSvc, env string, m int, at time.Time) {
+	w.admit(s, env, m, at)
+}
+
+// rollback is an agent asking the promoter to roll back the newest promote
+// of s on env, for why: the plan holds an agent's rollback for a person.
+func (w *orgWorld) rollback(s orgSvc, env, why string) {
+	d := w.d
+	var last *delivery.OperationObject
+	for _, o := range d.ops {
+		if o.Metadata.Namespace == env && o.Spec.Stage == s.Name && o.Spec.Type == delivery.TypePromote && o.Status.Applied {
+			last = o
+		}
+	}
+	if last != nil {
+		_, _, _ = d.propose(delivery.Request{Namespace: env, Stage: s.Name, Type: delivery.TypeRollback, Undoes: last.Metadata.Name, Reason: why}, story.PayAgent)
+	}
 }
 
 // breakGlass is an hour's edit elevation in env on s's Stage, asked by the
-// payments agent and approved by alice, concluded at at.
+// payments agent four minutes before at, approved by alice a minute before
+// and concluded at at: events into the promoter, which plans, holds and
+// concludes it.
 func (w *orgWorld) breakGlass(s orgSvc, env string, at time.Time) {
-	typ, _ := delivery.TypeByID(delivery.TypeBreakGlass)
-	spec := delivery.OperationSpec{Type: typ.ID, Stage: s.Name, Facet: typ.Facet, Reason: "the settlement batch is stuck and no Pacto operation reaches its queue",
-		Params: delivery.Params{Role: "edit", Namespace: env, Minutes: 60}, Actor: delivery.Actor{User: story.PayAgent.User}}
-	spec.IntentDigest = delivery.IntentDigest(spec, w.stage(s, env).Spec)
-	w.seq++
-	oid := strings.TrimPrefix(orgDigest("op", env, s.Name, "break-glass", strconv.Itoa(w.seq)), "sha256:")
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: env, Name: s.Name + "-break-glass-" + oid[:10], UID: "op-org-" + oid[:16], CreationTimestamp: stamp(at.Add(-4 * time.Minute))}, Spec: spec}
-	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.PayAgent.User})
-	o.Status.Approvals = []delivery.ApprovalRecord{{Name: o.Metadata.Name + "-approval", By: story.Alice.User, Decision: delivery.Approve,
-		AuthTime: stamp(at.Add(-time.Minute)), Record: recordID(o.Metadata.Name + "-approval")}}
-	o.Status.Phase, o.Status.Outcome = delivery.PhaseConcluded, delivery.Succeeded
-	o.Status.Times.Admitted, o.Status.Times.Finished = stamp(at.Add(-4*time.Minute)), stamp(at)
-	w.d.ops = append(w.d.ops, o)
-}
-
-// heldAs is held for an Operation of type id.
-func (w *orgWorld) heldAs(id string, s orgSvc, env string, m int, at time.Time, question string) {
-	o := w.admitAs(id, s, env, m, at.Add(-time.Minute))
-	q := fmt.Sprintf(question, s.Minor+m)
-	p := delivery.Plan{Predicted: delivery.PredictHeld, Question: q, IntentDigest: o.Spec.IntentDigest,
-		Floor:    delivery.Floor{Human: true, Decision: delivery.Approve, Owners: []string{s.Team}},
-		Verdicts: o.Status.Verdicts}
-	o.Status.Plan, o.Status.Phase, o.Status.Question, o.Status.Times.Held = &p, delivery.PhaseHeld, q, stamp(at)
+	d := w.d
+	var o *delivery.OperationObject
+	d.past(at.Add(-4*time.Minute), func() {
+		o, _, _ = d.propose(delivery.Request{Namespace: env, Stage: s.Name, Type: delivery.TypeBreakGlass,
+			Reason: "the settlement batch is stuck and no Pacto operation reaches its queue",
+			Params: &delivery.Params{Role: "edit", Namespace: env, Minutes: 60}}, story.PayAgent)
+	})
+	if o == nil || o.Status.Phase != delivery.PhaseHeld {
+		return
+	}
+	d.past(at.Add(-time.Minute), func() { d.decide(o, d.callerOf(story.Alice), delivery.Approve, "", "recorder") })
 }
 
 // tick is one step of the live promoter: every change moving takes its next
@@ -474,9 +553,13 @@ func (w *orgWorld) tick(now time.Time) {
 		if prod < test {
 			env, m = story.Prod, test
 		}
-		// a service below its readiness minimum never moves into prod: chargebacks-service 1.3.0 waits there (seed spec)
-		if moving[env+"/"+s.Name] || d.stage(env, s.Name).Status.Frozen || env == story.Prod && s.BelowMin {
+		// a version the plan refused is never asked for again (chargebacks-service 1.3.0 stays out of prod: its
+		// readiness is below the minimum, the seed spec)
+		if r, ok := w.refused[env+"/"+s.Name]; moving[env+"/"+s.Name] || d.released[s.Name] || d.stage(env, s.Name).Status.Frozen || ok && r == m {
 			continue
+		}
+		if env == story.Test {
+			delivery.Publish(&w.stage(s, env).Status, orgArtifact(s.Name, s.Version(m))) // its CI published it
 		}
 		w.admit(s, env, m, now)
 		return
@@ -572,4 +655,15 @@ func (d *demoDelivery) orgLadderRungs() []delivery.LadderRung {
 		}
 	}
 	return out
+}
+
+// configRefs is what b's configuration refs resolve to: a revision a person
+// published names its offerings to a backup or a restore exactly as a seeded
+// one does (cold test 6, B2).
+func (d *demoDelivery) configRefs(b *contract.Bundle) validation.ConfigRefs {
+	if d.refs == nil {
+		return nil
+	}
+	refs, _ := validation.ResolveConfigRefs(context.Background(), b.Contract, b.FS, validation.ConfigRefOptions{Resolver: d.refs})
+	return refs
 }

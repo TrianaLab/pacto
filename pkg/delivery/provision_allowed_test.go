@@ -77,7 +77,7 @@ func TestGateEmptyListsRefuse(t *testing.T) {
 // configuration that did not resolve.
 func TestGateUncheckedListIsUnknown(t *testing.T) {
 	v := parametersOf(t, exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, nil))
-	if v.Result != Unknown || !strings.Contains(v.Message, "checked at plan") {
+	if v.Result != Unknown || !strings.Contains(v.Message, "the Stage gate checks it") {
 		t.Fatalf("got %+v", v)
 	}
 	in := exposureIn(map[string]any{"certificate": "tls"}, acmeLists)

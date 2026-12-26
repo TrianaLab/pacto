@@ -4,6 +4,7 @@ import { it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../../Frame.svelte';
 import ImportCanonical from './ImportCanonical.svelte';
+import '../../data/freshSignIn.ts'; // loaded already, as after the first publish
 import { ui } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
 
@@ -14,7 +15,7 @@ const set = (el: HTMLInputElement, v: string) => { el.value = v; el.dispatchEven
 const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`)!;
 const mountIt = () => {
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   apps.push(mount(ImportCanonical, { target: g, props: { kind: 'adapter', iface: 'postgresql' } }));
   flushSync();
   g.querySelector<HTMLButtonElement>('[data-icopen]')!.click();
@@ -23,23 +24,41 @@ const mountIt = () => {
 it('plans the import by reference and publishes the reviewed plan by its intent digest', async () => {
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'adapter', declarations: 'service:\n  name: aws-rds\n', intentDigest: 'sha256:i', refusals: [] } as never);
   const pub = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'r/aws-rds:1.0.0', draft: false } as never);
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ name: 'aws-rds', ref: 'r/aws-rds:1.0.0' }] } as never); // the list reads it back
   mountIt(); await settle();
-  expect(q<HTMLButtonElement>('[data-icplan]').disabled).toBe(true);
+  expect(q<HTMLButtonElement>('[data-cf-review]').disabled).toBe(true);
   set(q<HTMLInputElement>('[data-icref]'), 'ghcr.io/acme/adapters/postgresql/aws-rds@sha256:bb');
   set(q<HTMLInputElement>('[data-icname]'), 'aws-rds');
-  q<HTMLButtonElement>('[data-icplan]').click(); await settle();
+  q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
   expect(plan).toHaveBeenCalledWith({ kind: 'adapter', name: 'aws-rds', start: { import: 'ghcr.io/acme/adapters/postgresql/aws-rds@sha256:bb' } });
-  expect(q('pre.code').textContent).toContain('name: aws-rds');
-  q<HTMLButtonElement>('[data-icpub]').click(); await settle();
+  expect(q('[data-cf-yaml]').textContent).toContain('name: aws-rds');
+  expect(q('[data-cf-publish]').textContent).toBe('Publish adapter aws-rds');
+  q<HTMLButtonElement>('[data-cf-publish]').click(); await settle();
+  await vi.waitFor(() => expect(pub).toHaveBeenCalled());
   expect(pub).toHaveBeenCalledWith({ kind: 'adapter', name: 'aws-rds', start: { import: 'ghcr.io/acme/adapters/postgresql/aws-rds@sha256:bb' }, intentDigest: 'sha256:i' });
-  expect(q('[role=status]').textContent).toContain('Published r/aws-rds:1.0.0');
+  // the one write path (data/write.ts) reads the publish back before the page says it
+  await vi.waitFor(() => expect(q('[data-cf-result]').textContent).toContain('aws-rds is imported into your registry.'));
 });
 
 it('shows a refusal with its code and offers nothing to publish', async () => {
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'adapter', refusals: [{ code: 'BlockSignatureUnverified', message: 'nobody you trust signed it', path: 'start' }] } as never);
   mountIt(); await settle();
   set(q<HTMLInputElement>('[data-icref]'), 'ghcr.io/x/y@sha256:cc');
-  q<HTMLButtonElement>('[data-icplan]').click(); await settle();
-  expect(q('[role=alert]').textContent).toContain('BlockSignatureUnverified');
-  expect(document.querySelector('[role=dialog] [data-icpub]')).toBeNull();
+  q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
+  expect(q('[data-tri="Problem"]').getAttribute('data-code')).toBe('BlockSignatureUnverified');
+  expect(q('[data-tri="Problem"]').textContent, 'in words, never the code (flow audit B6)').not.toContain('BlockSignatureUnverified');
+  expect(q('[data-tri="Problem"]').textContent).toMatch(/nobody you trust signed it/i);
+  expect(q<HTMLButtonElement>('[data-cf-publish]').disabled).toBe(true);
+});
+
+it('says beside the field that a value names no OCI reference, and plans nothing', async () => {
+  const plan = vi.spyOn(api, 'blockPlan');
+  mountIt(); await settle();
+  set(q<HTMLInputElement>('[data-icref]'), 'walk-x');
+  expect(q('[data-icref-err]').textContent).toContain('registry and repository');
+  expect(q<HTMLButtonElement>('[data-cf-review]').disabled).toBe(true);
+  set(q<HTMLInputElement>('[data-icref]'), 'localhost:5000/adapters/x:1.0.0');
+  expect(document.querySelector('[role=dialog] [data-icref-err]')).toBeNull();
+  expect(q<HTMLButtonElement>('[data-cf-review]').disabled).toBe(false);
+  expect(plan).not.toHaveBeenCalled();
 });

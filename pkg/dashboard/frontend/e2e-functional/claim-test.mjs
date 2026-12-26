@@ -1,5 +1,5 @@
 import * as ENV from './env.mjs';
-// One consumer path: "Request" on offerings and golden paths, "Request a resource" on services, Ctrl K, Home; metrics figures equal and open
+// One consumer path: "Request" on offerings and golden paths, "Add data" on services, Ctrl K, Home; metrics figures equal and open
 const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
@@ -16,14 +16,15 @@ if (ENV.REAL) {
   const at = async (p, h, sel) => { await gt(p, BASE + h); await p.waitForFunction((s) => document.querySelector(s) || document.querySelector('main [data-port="pending"]'), sel, { timeout: 20000 }).catch(() => {}); return !(await p.locator('main [data-port="pending"]').count()); };
   for (const [w, h] of [[1440, 900], [390, 844]]) { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); const p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', (e) => errs.push(e.message)); try {
     await at(p, '#/offerings/postgresql', '#app .ph h1');
-    const u = p.locator('#app .ph a.btn.primary[data-request]', { hasText: 'Request' }); ok(await u.isVisible(), `${w} offering: primary "Request"`); await u.click(); await p.waitForSelector('#app input[name="svc"]', { timeout: 20000 }).catch(() => {});
-    ok(/^Request postgresql$/.test((await p.textContent('#app h1')).trim()) && (await p.isVisible('#app [data-ciform] input[name="svc"]')), `${w} Request opens the request page: the service is picked first`);
+    const u = p.locator('#app .ph a.btn.primary[data-request]', { hasText: 'Request' }); ok(await u.isVisible(), `${w} offering: primary "Request"`); await u.click(); await p.waitForSelector('#app [data-cb-pick]', { timeout: 20000 }).catch(() => {});
+    ok(/^#\/build\/service\?add=postgresql$/.test(await p.evaluate(() => location.hash)) && (await p.isVisible('#app [data-cb-pick]')), `${w} Request opens the service builder with postgresql to add: the service is picked first`);
     // the request's steps (environments, values checked against the offering's schema, the plan, the result page) are the
     // [UC-OFFER-REQUEST] journeys (journeys/offerings.spec.ts)
     await at(p, `#/golden-paths/${gp}`, '#app .ph h1'); ok(await p.locator('#app .ph a.btn.primary[data-gp-start]', { hasText: 'Start from it' }).isVisible(), `${w} golden path: primary "Start from it"`);
     if (await at(p, `#/services/${svc}`, '#app .ph h1')) {
-      const use = await p.evaluate(() => [...document.querySelectorAll('a')].find((a) => a.textContent.trim() === 'Request a resource')?.getAttribute('href') ?? '');
-      ok(use === `#/offerings?tab=add&for=${svc}`, `${w} service: "Request a resource" opens the offerings to add, carrying ${svc} (${use})`);
+      // a service's Data section adds a database, a cache or a bucket in its builder
+      const use = await p.locator('#app [data-svc-data-add]').getAttribute('href', { timeout: 15000 }).catch(() => '');
+      ok(use === `#/services/${svc}?edit=1&find=database`, `${w} service: "Add data" opens its builder on what holds data, carrying ${svc} (${use})`);
     } else skip(`${w} service: #/services/${svc} is not on this build yet (entity pages, M5)`);
     if (await at(p, '#/', '#app h1')) { await p.keyboard.press('Control+k'); await p.fill('#sq', 'use offering'); await p.waitForTimeout(300); await p.keyboard.press('Enter'); await p.waitForTimeout(500); ok(/^#\/offerings(\?|$)/.test(await p.evaluate(() => location.hash)), `${w} Ctrl K "use offering" opens the catalog to pick from`); }
     else skip(`${w} Ctrl K: #/ is not on this build yet (Home, M4)`);

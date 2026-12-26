@@ -26,9 +26,8 @@ func (d *demoDelivery) selfStages() {
 			Candidates: delivery.Candidates{Registry: &delivery.RegistryCandidates{}}}
 		s.Status.Level = delivery.LevelAutonomous
 		s.Status.Conditions = []delivery.Condition{ready}
-		dg := story.ArtifactDigest(svc, selfVersion)
-		s.Status.Pointer, s.Status.Verified, s.Status.Offered, s.Status.Published = dg, []string{dg}, []string{dg}, []string{dg}
 		d.stages = append(d.stages, s)
+		d.delivered(s, story.ArtifactDigest(svc, selfVersion), d.at)
 	}
 }
 
@@ -37,8 +36,8 @@ func (d *demoDelivery) selfStages() {
 func selfRevision(service, digest string) (delivery.Revision, bool) {
 	for _, svc := range selfServices {
 		if svc == service && digest == story.ArtifactDigest(svc, selfVersion) {
-			c := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: svc, Version: selfVersion}}
-			return delivery.Revision{Digest: digest, Bundle: &contract.Bundle{Contract: c}}, true
+			c := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: svc, Version: selfVersion}, Readiness: syntheticReadiness}
+			return delivery.Revision{Digest: digest, ContractRef: "oci://registry.example/pacto/" + svc + "@" + digest, Bundle: &contract.Bundle{Contract: c}}, true
 		}
 	}
 	return delivery.Revision{}, false

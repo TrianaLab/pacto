@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -62,6 +63,7 @@ func (s *Server) registerProductOperations(api huma.API) {
 	}, fleetGet(s, s.fleetNeighborhood))
 	s.registerRelatedOperation(api)
 	s.registerAffectedOperation(api)
+	s.registerBackupsOperation(api)
 	s.registerMapOperations(api)
 
 	huma.Register(api, huma.Operation{
@@ -88,7 +90,9 @@ func (s *Server) registerProductOperations(api huma.API) {
 func (s *Server) fleetOverview(_ context.Context, q *fleet.Query, _ *struct{}) (*ProductOverview, error) {
 	ov := q.Overview()
 	fleet.KeepServedTools(ov.Attention.Items, fleet.NoTools) // the dashboard serves no MCP tool
-	return productview.ToOverview(ov), nil
+	out := productview.ToOverview(ov)
+	out.Facts = facts.SummaryOf(q)
+	return out, nil
 }
 
 type fleetEntitiesInput struct {

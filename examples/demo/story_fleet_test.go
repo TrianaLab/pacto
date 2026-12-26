@@ -10,6 +10,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -118,7 +119,7 @@ func TestStoryStagesLadder(t *testing.T) {
 				t.Errorf("%s/%s takes no versions from the registry", env, svc)
 			case upstream != "" && (s.Spec.Candidates.UpstreamStage == nil || *s.Spec.Candidates.UpstreamStage != delivery.StageRef{Name: svc, Namespace: upstream}):
 				t.Errorf("%s/%s candidates %+v, want upstream %s", env, svc, s.Spec.Candidates, upstream)
-			case s.Spec.Approval.Always != (env == "production"):
+			case s.Spec.Approval.Always != (env == story.Prod):
 				t.Errorf("%s/%s approval always %v", env, svc, s.Spec.Approval.Always)
 			case s.Status.Level != delivery.LevelAutonomous:
 				t.Errorf("%s/%s level %s", env, svc, s.Status.Level)
@@ -132,7 +133,8 @@ func TestStoryStagesLadder(t *testing.T) {
 // names who is on call.
 func TestStoryOwners(t *testing.T) {
 	snap := demoFleet(t)
-	for svc, team := range map[string]string{"payments-api": "payments-ops", "checkout-api": "checkout-team",
+	for svc, team := range map[string]string{"payments-api": "payments-ops", "checkout-api": "checkout", // 2.7.2 names checkout, the one name of the team gift-cards names too (R13-08)
+
 		"support-portal": "support-team", "ledger-sync": "ledger-team", "refunds-worker": "payments-ops"} {
 		s := snap.Services[fleet.ServiceKey(svc)]
 		if s == nil {

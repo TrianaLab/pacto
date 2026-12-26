@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -11,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -34,16 +36,25 @@ type demoServicePlanner struct {
 	tab *tabPublished
 }
 
-func (p demoServicePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
+func (p demoServicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	if c.Start == nil && c.Edit != nil && c.Edit.Vulnerability != nil {
 		return p.planException(c)
+	}
+	if c.Preview != "" {
+		return p.planPreview(ctx, c)
 	}
 	if isRequest(c) {
 		b := p.bundle(c)
 		if b == nil {
 			return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the fleet shows no published revision of "+c.Name+" to request for")
 		}
-		return requestDraft(adapterkit.FilesOf(b.FS), c)
+		return requestDraft(adapterkit.FilesOf(b.FS), c, p.q().Attachments(), p.tab.takenBy(c.Name))
+	}
+	if pl, ok, err := demoNewService(c, p.q()); ok {
+		return pl, err
+	}
+	if c.Start == nil && envChange(c) {
+		return p.planEnvironments(c)
 	}
 	if c.Start != nil || !block.LifecycleChange(c) {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start", "the tab plans the lifecycle of a published service, or a request from Offerings; declare an inferred service from its page")
@@ -63,7 +74,9 @@ func (p demoServicePlanner) Plan(_ context.Context, c block.Change) (block.Plan,
 // publishes it: every file of its current bundle with the drafted contract,
 // at a version no release took. A version already on its way (payments-
 // service 2.2.0 waits at prod and was never published) gives way to the next
-// patch after the newest taken one, as a person raises it by hand.
+// minor after the newest taken one, the bump LifecycleDraft takes over its
+// base: a patch would let a POTENTIAL_BREAKING change (a widened range)
+// through the version rule the promoter's impact gate holds it to.
 func (p demoServicePlanner) untaken(pl block.Plan, c block.Change) (block.Plan, error) {
 	ct, _, err := contract.ParseDocument(pl.Declarations)
 	if err != nil {
@@ -85,7 +98,7 @@ func (p demoServicePlanner) untaken(pl block.Plan, c block.Change) (block.Plan, 
 	}
 	files[contractFile] = pl.Declarations
 	if top != nil && !next.GreaterThan(top) {
-		if files[contractFile], err = producer.SetYAML(pl.Declarations, []string{"service", "version"}, top.IncPatch().String()); err != nil {
+		if files[contractFile], err = producer.SetYAML(pl.Declarations, []string{"service", "version"}, top.IncMinor().String()); err != nil {
 			return pl, err
 		}
 	}
@@ -102,8 +115,10 @@ func (p demoServicePlanner) current(c block.Change) []byte {
 	return nil
 }
 
-// bundle is the bundle of the current revision of the service c names,
-// nil when the tab holds none.
+// bundle is the bundle of the newest published release of the service c
+// names, nil when the tab holds none. A plan starts from the newest
+// published revision, as the app's planner does, never from the one a
+// Stage runs: two publishes in a row then take two versions (B3).
 func (p demoServicePlanner) bundle(c block.Change) *contract.Bundle {
 	if p.q == nil {
 		return nil
@@ -113,7 +128,28 @@ func (p demoServicePlanner) bundle(c block.Change) *contract.Bundle {
 	if !ok || rev == nil {
 		return nil
 	}
-	return p.byRef[rev.ResolvedRef]
+	return cmp.Or(p.newestRelease(rev.Service), p.byRef[rev.ResolvedRef])
+}
+
+// newestRelease is the bundle of service's newest revision that no preview
+// published: a preview's prerelease runs in its temporary environment, yet a
+// plan starts from the release, as the app's planner reads tags without
+// previews (block.WithoutPreviews). Nil when the tab holds none.
+func (p demoServicePlanner) newestRelease(service string) *contract.Bundle {
+	var best *contract.Bundle
+	var top *semver.Version
+	for _, b := range p.byRef {
+		if b == nil || b.Contract == nil || b.Contract.Service.Name != service {
+			continue
+		}
+		if _, pv := block.PreviewOf(b.Contract.Service.Version); pv {
+			continue
+		}
+		if v, err := semver.NewVersion(b.Contract.Service.Version); err == nil && (top == nil || v.GreaterThan(top)) {
+			best, top = b, v
+		}
+	}
+	return best
 }
 
 // bindingDraft is the next patch of the offering c names with the binding
@@ -142,6 +178,12 @@ func (p demoServicePlanner) bindingDraft(c block.Change) (block.Plan, error) {
 	if err == nil {
 		files[producer.OfferingFile], err = producer.EditBinding(files[producer.OfferingFile], c.Edit.Set)
 	}
+	var dropped []block.Note
+	if err == nil {
+		files[producer.OfferingFile], dropped = block.DropUndeclared(files[producer.OfferingFile], c.Edit.Set, func(r block.Ref) *contract.Bundle {
+			return p.byRef[contract.OCIScheme+r.String()]
+		})
+	}
 	if err != nil {
 		return block.Plan{}, refusal.New(refusal.ContractInvalid, producer.OfferingFile, err.Error())
 	}
@@ -159,7 +201,7 @@ func (p demoServicePlanner) bindingDraft(c block.Change) (block.Plan, error) {
 			return block.Plan{}, refusal.New(refusal.BlockRefNotPinned, "edit."+at, "the adapter at "+at+" names no digest: bind an adapter reference pinned to its digest")
 		}
 	}
-	return block.Plan{Name: c.Name, Declarations: files[contractFile], Files: files, IntentDigest: filesDigest(files)}, nil
+	return block.Plan{Name: c.Name, Declarations: files[contractFile], Files: files, IntentDigest: filesDigest(files), Notes: dropped}, nil
 }
 
 // implementing is a new offering c names that implements the interface ref
@@ -233,7 +275,14 @@ func demoUses(q func() *fleet.Query) func(context.Context, block.Kind, block.Ref
 			domain, name := fleet.ParseServiceKey(key)
 			r.Repo = path.Join(domain, name)
 		}
-		return fleet.BlockUses(q().SnapshotForSerialization(), kind, r)
+		uses, err := fleet.BlockUses(q().SnapshotForSerialization(), kind, r)
+		if kind == block.KindService && errors.Is(err, fleet.ErrReadInPart) {
+			// the tab's fleet is read in part by design (its story shows a mirror's partial answer), yet it holds every
+			// service there is: the consumers it shows are all of them, so VersionInUse names one that exists and a
+			// service nobody uses retires cleanly
+			err = nil
+		}
+		return uses, err
 	}
 }
 
@@ -332,3 +381,71 @@ func (p demoContractEdits) Publish(ctx context.Context, pl block.Plan, a block.A
 	}
 	return p.Planner.Publish(ctx, pl, a)
 }
+
+// envChange reports whether c only adds environments or moves a temporary
+// one's expiry: what New environment (temporary) and its Change plan
+// (audit r2 V05, RC47: every form sends an intent the planner accepts).
+func envChange(c block.Change) bool {
+	if c.Edit == nil || len(c.Edit.Set) == 0 {
+		return false
+	}
+	for k := range c.Edit.Set {
+		if k != "add_environments" && k != "set_environment_expires" {
+			return false
+		}
+	}
+	return true
+}
+
+// planEnvironments plans environment change c on the service's newest
+// published revision: the entries add_environments names appended, or the
+// expiry set_environment_expires names moved, at the next patch and at
+// pactoVersion 2.6 or newer (an environment with no values file).
+func (p demoServicePlanner) planEnvironments(c block.Change) (block.Plan, error) {
+	raw := p.current(c)
+	if raw == nil {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the fleet shows no published revision of "+c.Name+" to change")
+	}
+	var doc struct {
+		PactoVersion string `yaml:"pactoVersion"`
+		Service      struct {
+			Version string `yaml:"version"`
+		} `yaml:"service"`
+		Environments []any `yaml:"environments"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return block.Plan{}, err
+	}
+	envs := doc.Environments
+	for _, a := range asList(c.Edit.Set["add_environments"]) {
+		m, _ := a.(map[string]any)
+		name, _ := m["name"].(string)
+		if slices.ContainsFunc(envs, func(e any) bool { x, _ := e.(map[string]any); return x["name"] == name }) {
+			return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "add_environments", fmt.Sprintf("environment %q is already declared", name))
+		}
+		entry := maps.Clone(m)
+		delete(entry, "noFile")
+		envs = append(envs, entry)
+	}
+	for _, x := range asList(c.Edit.Set["set_environment_expires"]) {
+		m, _ := x.(map[string]any)
+		for _, e := range envs {
+			if em, _ := e.(map[string]any); em["name"] == m["name"] {
+				em["expires"] = m["expires"]
+			}
+		}
+	}
+	v, err := semver.NewVersion(doc.Service.Version)
+	if err != nil {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", doc.Service.Version+" is no version Pacto can raise")
+	}
+	raw, _ = producer.SetYAML(raw, []string{"environments"}, envs)
+	raw, _ = producer.SetYAML(raw, []string{"service", "version"}, v.IncPatch().String())
+	if contract.Older(doc.PactoVersion, "2.6") {
+		raw, _ = producer.SetYAML(raw, []string{"pactoVersion"}, "2.6")
+	}
+	return p.untaken(block.Plan{Name: c.Name, Declarations: raw}, c)
+}
+
+// asList is v as a list, nil when it is none.
+func asList(v any) []any { l, _ := v.([]any); return l }

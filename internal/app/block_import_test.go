@@ -702,11 +702,12 @@ func TestImportPublishWritesNothingHalf(t *testing.T) {
 
 // TestImportGradesAgainstTheCopy: importing a newer version over a copy
 // grades the change against it; an artifact that is no bundle is refused
-// once its signer is judged, and an unreachable registry is unreadable.
+// once its signer is judged (BlockUndecodable), and an unreachable registry
+// is unreadable.
 func TestImportGradesAgainstTheCopy(t *testing.T) {
 	e := newImportEnv(t)
 	pkg := block.Ref{Repo: e.host + "/vendor/catalog/pkg-postgresql", Digest: e.pkg}
-	if _, err := e.svc.BlockKernel().PlanChange(e.ctx(t), e.change(pkg, "")); !isRefusal(err, refusal.RegistryUnreadable) {
+	if _, err := e.svc.BlockKernel().PlanChange(e.ctx(t), e.change(pkg, "")); !isRefusal(err, refusal.BlockUndecodable) { // read, and no bundle (W23)
 		t.Fatal(err)
 	}
 	if _, err := e.svc.BlockKernel().PlanChange(e.ctx(t), e.change(block.Ref{Repo: "127.0.0.1:1/x", Version: "1.0.0"}, "")); !isRefusal(err, refusal.RegistryUnreadable) {
@@ -818,7 +819,7 @@ func TestUnsignedPackageAcceptedOnce(t *testing.T) {
 		t.Fatal(p.Refusals[0].CLI)
 	}
 	// An agent's draft is recorded and accepts nothing.
-	if _, err := k.Publish(caller(digest), e.plan(t, caller(digest), c), block.Approval{Agent: true}); err != nil {
+	if _, err := k.Publish(caller(digest), e.plan(t, caller(digest), c), block.Approval{Agent: true, OnBehalfOf: "dana"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.acceptances(t, target, digest); len(got) != 1 || got[0].State != importDraft || got[0].TrustedBy != trustedByPerson {
@@ -922,10 +923,26 @@ func TestImportCanonicalKinds(t *testing.T) {
 	}
 }
 
+// TestPublishContractEditRefusals: a contract edit planned again needs a
+// published version to raise, and a draft that is no contract is refused
+// before anything is written.
+func TestPublishContractEditRefusals(t *testing.T) {
+	e := newCatEnv(t, false)
+	c := block.Change{Kind: block.KindInterface, Registry: e.host + "/acme", Name: "interface", Edit: &block.Edit{Set: map[string]any{"service.summary": "Managed PostgreSQL"}}}
+	if _, err := publishContractEdit(e.ctx(t), e.svc, block.Plan{Change: c}, block.Approval{}); refusalOf(t, err).Code != refusal.ArgumentInvalid {
+		t.Fatalf("nothing published: %v", err)
+	}
+	e.pushFiles(t, e.host+"/acme/interface", "1.0.0", dirFiles(t, filepath.Join(kitDir, "interface")), e.vendor)
+	c.Edit.Set = map[string]any{"service.lifecycle.unknownField": "x"}
+	if _, err := publishContractEdit(e.ctx(t), e.svc, block.Plan{Change: c}, block.Approval{}); refusalOf(t, err).Code != refusal.ContractInvalid {
+		t.Fatalf("no contract: %v", err)
+	}
+}
+
 // TestCanonicalNextVersion: the next version of a published interface or
 // adapter sets its summary or owner, or retires it, drafted from the newest
 // version its repository holds with every other file of its bundle kept,
-// and published from its folder, as an offering's.
+// and published as its next version, as an offering's.
 func TestCanonicalNextVersion(t *testing.T) {
 	e := newCatEnv(t, false)
 	k8 := e.svc.BlockKernel()
@@ -939,14 +956,23 @@ func TestCanonicalNextVersion(t *testing.T) {
 		if err != nil || !strings.Contains(string(p.Declarations), "summary: Managed PostgreSQL") || !strings.Contains(string(p.Declarations), "team: team-data") || len(p.Files) < 2 {
 			t.Fatalf("%s: %v %d files\n%s", k.kind, err, len(p.Files), p.Declarations)
 		}
-		if _, err := k8.Publish(e.ctx(t), p, block.Approval{}); refusalOf(t, err).Message != block.LifecycleFromFolder {
-			t.Fatalf("%s: %v", k.kind, err)
+		// a summary and owner edit needs no folder: it publishes the next
+		// version, never refused as a lifecycle change (unified audit R12-34)
+		if r, err := k8.Publish(e.ctx(t), p, block.Approval{}); err != nil || r.Version != "1.1.0" {
+			t.Fatalf("%s: %+v %v", k.kind, r, err)
 		}
 		c.Edit, c.Action = nil, block.ActionRetire
 		c.Version = "1.0.0"
 		// the kernel refuses the retire while it cannot read what uses the block; the planner drafts it
-		if p, err := (canonicalPlanner{importPlanner{e.svc, k.kind}}).Plan(e.ctx(t), c); err != nil || !strings.Contains(string(p.Declarations), "deprecated") {
+		pl := canonicalPlanner{importPlanner{e.svc, k.kind}}
+		p, err = pl.Plan(e.ctx(t), c)
+		if err != nil || !strings.Contains(string(p.Declarations), "deprecated") {
 			t.Fatalf("%s retire: %v\n%s", k.kind, err, p.Declarations)
+		}
+		// a retire is published from the folder, never from the registry
+		p.Change = c
+		if _, err := pl.Publish(e.ctx(t), p, block.Approval{}); refusalOf(t, err).Message != block.LifecycleFromFolder {
+			t.Fatalf("%s retire publish: %v", k.kind, err)
 		}
 	}
 }

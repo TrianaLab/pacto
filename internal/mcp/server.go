@@ -10,15 +10,18 @@ import (
 	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
-// contractIntro opens every server's instructions: what Pacto and a contract are.
-const contractIntro = "Pacto tells you which services a change breaks before it ships, and checks what is actually running. " +
-	"A contract (pacto.yaml) describes one cloud-native service: who owns it, what it offers, " +
+// contractIntro opens every server's instructions: Pacto's promise, the path
+// every change takes and what a contract is (the Lead stays out of the
+// surface budget).
+const contractIntro = app.Tagline + " " + app.SeeGateDeliver + " " +
+	"A contract (pacto.yaml) describes one service: who owns it, what it offers, " +
 	"which services it calls and which of their versions it accepts, its configuration, workload and state. " +
-	"Delivery (a publish section, signing and Stages) is opt-in: a contract that only describes a service needs none of it. " +
+	"Delivery (a publish section, signing and Stages) is opt-in. " +
 	"When it is on, delivery promotes the versions the contract graph clears and gates each promotion within the approvals the team set. "
 
 // schemaSentence describes pacto_schema, the one contract tool every server offers.
@@ -39,10 +42,9 @@ const blockReadsSentence = "Use pacto_block_list, pacto_block_get, pacto_block_c
 func blockSentence(b *BlockMode) string {
 	switch {
 	case b.Writes:
-		return blockReadsSentence + "Use pacto_block_plan before any block write and pacto_block_publish to write the plan's draft: with kind service, " +
-			"start scratch drafts a new contract (with a dir, read from an existing service folder as pacto init reads it), start workload " +
-			"declares a running workload and accept takes the ranges a service accepts; with kind golden-path, start golden_path creates a " +
-			"service from a golden path pacto fleet entities --template lists. " + plannedKinds(b)
+		// the starts each task takes are the task index's (block.Tasks), never a second list here
+		return blockReadsSentence + "Use pacto_block_plan before any block write and pacto_block_publish, on behalf of the person you act for, to write the plan's draft; " +
+			"start scratch with a dir pactifies an existing service folder. " + plannedKinds(b)
 	case b.Drafts:
 		return blockReadsSentence + "pacto_block_plan plans every kind here as a draft a person publishes: with kind service, start scratch drafts a new " +
 			"contract from a name and an owner, and edit set to contract fields (add_environments, add_configuration_refs and the rest the tool lists) " +
@@ -186,8 +188,9 @@ func refusalResult(r *refusal.Refusal, extra map[string]any, text ...string) *mc
 	if sc == nil {
 		sc = map[string]any{}
 	}
+	*r = r.Redacted() // no echoed argument reads as a credential (unified audit RC61)
 	sc["refusal"] = r
-	res := textResult(r.Text())
+	res := textResult(r.MCPText())
 	for _, t := range text {
 		res.Content = append(res.Content, &mcpsdk.TextContent{Text: t})
 	}
@@ -249,7 +252,7 @@ func servedRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 			return res, err
 		}
 		served := r.Served()
-		was, now := r.Text(), served.Text()
+		was, now := r.MCPText(), served.MCPText()
 		sc["refusal"] = &served
 		for _, c := range out.Content {
 			if t, ok := c.(*mcpsdk.TextContent); ok && t.Text == was {

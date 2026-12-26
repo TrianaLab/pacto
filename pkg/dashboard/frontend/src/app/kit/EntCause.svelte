@@ -5,8 +5,8 @@
   import { plural } from './kit.ts';
   import WhyLink from './WhyLink.svelte';
   import { latest } from './resource.svelte.ts';
-  import { entPk } from '../data/api/findings.ts';
-  import { drillEntAttention } from '../data/api/home.ts';
+  import { entPk } from '../data/shell/home.ts';
+  import { drillEntAttention } from '../data/shell/home.ts';
   let { kind, keys }: { kind: string; keys: string[] } = $props();
   const r = latest(async () => {
     for (const k of keys) { const a = await drillEntAttention(kind, k); if (a.items?.length) return { k, n: a.total ?? a.items.length }; }

@@ -129,7 +129,7 @@ func offeringsAnswer(snap *fleet.FleetSnapshot, res *fleet.EntityList) *fleetOff
 		// from one it left out.
 		if c := e.Consumable; c != nil && len(c.Providers) > 0 {
 			p := c.Providers[0]
-			row.From, row.AsOf = strings.TrimSpace(p.Service.Key+" "+p.Version), p.Revision.FetchedAt
+			row.From, row.AsOf = strings.TrimSpace(fleet.KeyText(p.Service.Key)+" "+p.Version), p.Revision.FetchedAt
 		}
 		out.Offerings = append(out.Offerings, row)
 	}
@@ -163,9 +163,9 @@ func providerFacts(snap *fleet.FleetSnapshot, offering string) (string, *time.Ti
 func newestVersion(snap *fleet.FleetSnapshot, s *fleet.ServiceRecord) (string, *time.Time) {
 	newest := fleet.NewestRevision(snap, s, nil)
 	if newest == nil {
-		return string(s.Key), nil
+		return fleet.KeyText(string(s.Key)), nil
 	}
-	return strings.TrimSpace(string(s.Key) + " " + newest.Version), newest.FetchedAt
+	return strings.TrimSpace(fleet.KeyText(string(s.Key)) + " " + newest.Version), newest.FetchedAt
 }
 
 // printFleetOfferings prints res, a list of the what (declared, inferred or

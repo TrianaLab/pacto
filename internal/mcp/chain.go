@@ -11,6 +11,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
@@ -36,8 +37,8 @@ type EditImpact struct {
 	Classification string `json:"classification"`
 	Gate           string `json:"gate"`
 	GateReason     string `json:"gateReason"`
-	// Affected counts the consumers the answer lists; Hidden counts those
-	// this viewer may not see.
+	// Affected counts the consumer services the answer lists, each once;
+	// Hidden counts those this viewer may not see.
 	Affected int `json:"affected"`
 	Hidden   int `json:"hidden,omitempty"`
 	// Owners are the owners of every consumer the answer lists.
@@ -99,7 +100,13 @@ func (o fileOps) explain(ctx context.Context, opts EditOptions, dir string, bund
 	if input.DryRun {
 		why += afterWrite
 	}
-	return imp, editChain(c, nameInferred, dir, imp, why, opts.Served), executor(input)
+	chain := editChain(c, nameInferred, dir, imp, why, opts.Served)
+	if declaresTemporary(input) {
+		// preview it before publish: the step just before the publish plan
+		at := len(chain) - 3
+		chain = slices.Insert(chain, at, previewStep(c.Service.Name, opts.Served))
+	}
+	return imp, chain, executor(input)
 }
 
 func (o fileOps) stagedImpact(ctx context.Context, opts EditOptions, dir string, bundleFS fstest.MapFS, c *contract.Contract) (*impact.Result, error) {
@@ -129,7 +136,7 @@ func editImpact(r *impact.Result) *EditImpact {
 		Classification: r.Classification,
 		Gate:           r.Gate,
 		GateReason:     r.GateReason,
-		Affected:       len(r.Consumers),
+		Affected:       affectedServices(r.Consumers),
 		Hidden:         r.Hidden,
 		Owners:         bounded(r.Owners),
 		Templates:      bounded(r.Templates),
@@ -139,6 +146,17 @@ func editImpact(r *impact.Result) *EditImpact {
 		SnapshotID:     r.SnapshotID,
 		Limitations:    limits,
 	}
+}
+
+// affectedServices counts the services consumers names, each once: a
+// service several of whose revisions consume the edited one is one
+// affected service, never one per revision (unified audit R4-37).
+func affectedServices(consumers []impact.AffectedConsumer) int {
+	seen := map[string]bool{}
+	for _, c := range consumers {
+		seen[c.Service] = true
+	}
+	return len(seen)
 }
 
 // unverified is a copy of r that says why it cannot be trusted: a clear gate
@@ -253,6 +271,22 @@ func promoteChain(service, version, dir string, served func(string) bool) []Chai
 		step(served, "pacto_delivery_operation_plan", "pacto delivery plan --type promote --to "+version+" --stage <stage>",
 			"on each Stage of "+service+"; the plan names the approval floor"),
 	}
+}
+
+// declaresTemporary reports whether an edit adds a temporary environment.
+func declaresTemporary(input EditInput) bool {
+	return slices.ContainsFunc(input.AddEnvironments, func(e EnvironmentInput) bool { return e.Lifetime == "temporary" })
+}
+
+// previewStep is the "preview it" step of an edit that declares a temporary
+// environment (cold test 10, B8), from the one preview task: the environment
+// the contract declares is created only once a version is published and
+// delivered, and a preview tries the change before that.
+func previewStep(service string, served func(string) bool) ChainStep {
+	t := block.PreviewTask()
+	return step(served, t.Tool, t.CLI, "preview it: plan this change with pacto_block_plan {kind: service, name: "+cmp.Or(service, "<name>")+
+		", edit} and run that plan in a temporary environment with "+t.MCP+" before you publish; the temporary environment this edit declares "+
+		"is created only once a version is published and delivered")
 }
 
 // step names tool only when this session serves it.

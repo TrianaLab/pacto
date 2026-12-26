@@ -9,7 +9,7 @@ const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]
 test.describe('UC-INTERFACES', () => {
   test("[UC-INTERFACES] happy: the catalog labels and filters offerings by interface, an offering's How it is built lists its bindings with each conformance state and Change adapter plans a binding", async ({ page }) => {
     await open(page, '#/offerings');
-    await expect(view(page).locator('.offcards [data-cat="database · relational"]').first(), 'each card names its interface category').toBeVisible();
+    await expect(view(page).locator('.offcards [data-cat="database"]').first(), 'each card names its interface category, never its family (flow audit C15)').toBeVisible();
     await view(page).locator('.off-filt').getByRole('link', { name: 'database' }).click();
     await expect(view(page).locator('.offcards [data-cat]:not([data-cat^="database"])'), 'the category filter keeps its own cards').toHaveCount(0);
     await expect(view(page).locator('.off-filt .off-fam').getByRole('link', { name: 'relational' }), 'and offers its families').toBeVisible();
@@ -20,7 +20,7 @@ test.describe('UC-INTERFACES', () => {
     await expect(view(page).locator('#off-impl [data-bind-edit], #off-impl [data-canon]'), 'teams read how it is built; Build changes it').toHaveCount(0);
     await view(page).locator('[data-edit-build="postgresql"]').click();
     await expect(page).toHaveURL(/#\/build\/offer\/postgresql/);
-    await open(page, '#/build/offer/postgresql?tab=built');
+    await open(page, '#/build/offer/postgresql?tab=built', { as: 'pat' }); // team platform changes a binding (flow audit C1)
     const impl = view(page).locator('#off-impl');
     await expect(impl).toContainText('How it is built');
     const b = impl.locator('[data-impl-adapters]');
@@ -29,9 +29,19 @@ test.describe('UC-INTERFACES', () => {
     await expect(b.locator('.g-ok').first(), 'and one conforms').toBeVisible();
     await expect(impl.locator('[data-portability]'), 'a consumer that asks for the offering is tied to it').toContainText('tied to');
     await impl.locator('[data-bind-edit="test"]').click();
-    await dialog(page).locator('[data-bind-plan]').click();
-    await expect(dialog(page).locator('[role=status]'), 'Pacto plans the binding before anyone signs it').toContainText('planned it with no refusal');
-    await expect(dialog(page).locator('pre.code')).toContainText('adapters:', { useInnerText: false });
+    // cold test 16 C17 and 17 C18: the dialog opens on what test binds now, with Plan off until a value differs
+    await expect(dialog(page).locator('[data-cf-review]')).toBeDisabled();
+    await expect(dialog(page).locator('[data-act-why]')).toContainText('binds now: pick another adapter or change a value');
+    const pick = dialog(page).locator('[data-bind-pick]');
+    await expect.poll(() => pick.locator('option').count()).toBeGreaterThan(1);
+    const other = await pick.evaluate((s: HTMLSelectElement) => [...s.options].find((o) => !o.disabled && o.value !== s.value)!.value);
+    await pick.selectOption(other, { force: true });
+    await dialog(page).locator('[data-cf-review]').click();
+    // cold test 12 C22, 13 C24: what a person decides is one line per check, never "no problem" over a list of reasons
+    await expect(dialog(page).locator('[role=status]'), 'Pacto plans the binding before anyone signs it').toContainText(/Pacto could not pass (this check|these \d+ checks) alone|Pacto found no problem with it/);
+    const rows = dialog(page).locator('[data-plan-check]');
+    expect(await rows.count(), 'each check once').toBe(new Set(await rows.evaluateAll((l) => l.map((e) => e.textContent))).size);
+    await expect(dialog(page).locator('pre.code').first()).toContainText('adapters:', { useInnerText: false });
   });
   test('[UC-INTERFACES] edge: an offering\'s changes page folds what moves with a rebind: its rebinds and consumer lines', async ({ page }) => {
     await open(page, '#/services/postgresql/changes?compare=17.0.1..17.1.0');
@@ -56,10 +66,11 @@ test.describe('UC-INTERFACES', () => {
 
 test.describe('UC-AGENT-DRAFTS', () => {
   test('[UC-AGENT-DRAFTS] happy: an agent draft waits in the Review list on Home and Review and publish plans it for the person', async ({ page }) => {
-    await open(page, '#/?show=all');
+    // the seeded draft is an offering: only team platform publishes one (cold test 12 B8), so it is pat's to review
+    await open(page, '#/?show=all', { as: 'pat' });
     for (const more of await view(page).locator('#me-queue .mq-more button[aria-expanded="false"]').filter({ visible: true }).all()) await more.click();
     const pub = view(page).locator('[data-act^="draft-publish:"]').first();
-    await expect(view(page).locator('#me-queue'), 'the draft names who planned it').toContainText(/Review \S+'s draft of/);
+    await expect(view(page).locator('#me-queue'), 'the draft names who planned it').toContainText(/Review \S+'s draft: /);
     await pub.click();
     await expect(dialog(page), 'the person sees the plan before signing').toContainText(/plan|sign|publish/i);
   });
@@ -73,6 +84,26 @@ test.describe('UC-AGENT-DRAFTS', () => {
 });
 
 test.describe('UC-SERVICE error budgets', () => {
+  test('[UC-SERVICE] edge: the service page reads in plain words and each status sits by its own row (cold test 2, M7, M14)', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, '#/services/payments-webhooks');
+    const lad = view(page).locator('.svc-lad');
+    await expect(lad.locator('#s-lad')).toContainText('in the order a new version moves through them', { timeout: 20_000 });
+    await expect(lad, 'no ladder name or check split on the page').not.toContainText(/ladder main|platform gates \+/);
+    await expect(lad.locator('.lad-gate').first()).toHaveText(/\d+ checks?\b/);
+    const row = view(page).locator('#svc-infra .rows li').first();
+    await expect(row).toBeVisible();
+    // Data sits above, in the one place every load draws it (cold test 13 B6): Uses shares its row with Is called by
+    const status = (await row.locator('.r > *').first().boundingBox())!, next = (await view(page).locator('section[aria-labelledby="s-by-h"]').boundingBox())!;
+    expect(next.x - (status.x + status.width), 'a Uses status sits by its name, well clear of the next column').toBeGreaterThan(48);
+    // the sidebar marks Home as the section the page sits in, apart from Home itself (M8)
+    await expect(page.locator('#side a[data-route="home"]')).toHaveAttribute('aria-current', 'true');
+    // every item of More reads the same: none underlined, links and buttons alike (M8)
+    await view(page).locator('.ph-more > button').click();
+    const items = page.locator('body > .ovm-l .ovm-i, main .view.on .ovm-l .ovm-i').filter({ visible: true });
+    await expect(items.first()).toBeVisible();
+    expect(await items.evaluateAll((xs) => [...new Set(xs.map((x) => getComputedStyle(x).textDecorationLine))])).toEqual(['none']);
+  });
   test('[UC-SERVICE] happy: a service page shows each Stage\'s error budget, and a Stage no source answered reads Unknown', async ({ page }) => {
     await open(page, '#/services/carrier-gateway');
     await expect(view(page).locator('.svc-budget'), 'the budget the promoter read').toContainText(/% left|overspent/);
@@ -84,15 +115,18 @@ test.describe('UC-SERVICE error budgets', () => {
 test.describe('UC-PROMOTE waves and error budget', () => {
   // The demo's waves and budget Stages (shipping-rates, carrier-gateway) belong to logistics-team, so the map draws their
   // gates for the whole fleet; Delivery's Now page shows the reader's team, payments, whose ladders run neither gate.
+  // R6-05 (drawn = counted): waves and an error budget read as one gate, Progressive rollout, so the step draws one waves
+  // chip for both and its rule names both
   test('[UC-PROMOTE] happy: the Delivery map draws the waves and error-budget gates on the step into production, each with its rule', async ({ page }) => {
-    await open(page, '#/delivery/stages');
-    for (const [name, rule] of [['Gate into prod: waves', 'waves, each verified before the next'], ['Gate into prod: budget', 'of the error budget remains']]) {
-      // the gates sit folded in the step's marker; a closed fold hides them from the accessibility tree
-      const fold = view(page).locator('details.mt-gfold').filter({ has: page.locator(`button[aria-label="${name}"]`) }).first();
-      if (await fold.evaluate((x) => !(x as HTMLDetailsElement).open)) await fold.locator('summary').click(); // one fold holds both
-      const d = await opensDialog(page, fold.getByRole('button', { name, exact: true }));
-      await expect(d, `${name} names its rule`).toContainText(rule);
-      await d.getByRole('button', { name: 'Close' }).click();
-    }
+    await open(page, '#/delivery');
+    const name = 'Gate into prod: waves';
+    // the gates sit folded in the step's marker; a closed fold hides them from the accessibility tree
+    const fold = view(page).locator('details.mt-gfold').filter({ has: page.locator(`button[aria-label="${name}"]`) }).first();
+    if (await fold.evaluate((x) => !(x as HTMLDetailsElement).open)) await fold.locator('summary').click();
+    await expect(fold.locator('button[aria-label="Gate into prod: budget"]'), 'the error budget is no second chip: one gate is one chip').toHaveCount(0);
+    const d = await opensDialog(page, fold.getByRole('button', { name, exact: true }));
+    await expect(d, 'the rollout gate names its waves').toContainText(' waves of ');
+    await expect(d, 'and its error budget rule').toContainText('of the error budget remains');
+    await d.getByRole('button', { name: 'Close' }).click();
   });
 });

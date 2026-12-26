@@ -125,7 +125,7 @@ func (pl importPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, e
 func (pl importPlanner) plan(ctx context.Context, c block.Change) (block.Plan, importDraftOf, error) {
 	registry := contract.TrimOCIScheme(cmp.Or(c.Registry, BlockCallerOf(ctx).Declare.Registry))
 	if registry == "" {
-		return block.Plan{}, importDraftOf{}, refusal.New(refusal.NoRegistry, "--registry", "an import is copied into your registry: pass --registry <host/path>")
+		return block.Plan{}, importDraftOf{}, refusal.New(refusal.NoRegistry, "--registry", "an import is copied into your registry: "+refusal.NameRegistry)
 	}
 	var overlay []byte
 	if c.Edit != nil {
@@ -332,7 +332,7 @@ func (s *Service) importSigner(ctx context.Context, src block.Ref, kind block.Ki
 	caller := BlockCallerOf(ctx)
 	at := src.String()
 	if !caller.Facts.Read && caller.RunTrust.empty() {
-		return "", "", importNotTrusted(at, at+" is not imported: the trust list could not be read, so whether its publisher is trusted is unknown")
+		return "", "", importNotTrusted(at, at+" is not imported: "+block.TrustUnread+", so whether its publisher is trusted is unknown").WithCLI(block.TrustUnreadNext + ", or import once with --trust-key <key>")
 	}
 	reg := s.store(caller.Declare)
 	verifiers, err := s.trustedVerifiers(caller, kind)
@@ -377,7 +377,7 @@ func (s *Service) importSigner(ctx context.Context, src block.Ref, kind block.Ki
 func (s *Service) adapterProofs(ctx context.Context, ref string) adapterkit.Proofs {
 	caller := BlockCallerOf(ctx)
 	if !caller.Facts.Read || caller.Facts.Trust == nil {
-		return adapterkit.Proofs{Ref: ref, Err: "the trust list could not be read, so who may attest adapters is unknown"}
+		return adapterkit.Proofs{Ref: ref, Err: block.TrustUnread + ", so who may attest adapters is unknown: " + block.TrustUnreadNext}
 	}
 	rootFile := caller.Declare.Signing.TrustedRoot
 	attesters, err := publish.Attesters(caller.Facts.Trust.Publishers, func() (root.TrustedMaterial, bool, error) {
@@ -788,7 +788,7 @@ type canonicalPlanner struct{ importPlanner }
 // lifecycle says c is the next version of a published interface or
 // adapter: an edit of its contract's summary or owner, or a retire.
 func (canonicalPlanner) lifecycle(c block.Change) bool {
-	return editsOfferingContract(c) || c.Start == nil && c.Action == block.ActionRetire
+	return editsOnlyContractFields(c) || c.Start == nil && c.Action == block.ActionRetire
 }
 
 // Plan plans c through the engine its start names.
@@ -817,6 +817,9 @@ func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan
 // Publish copies the imported block or the catalog p planned, or publishes
 // the edited revision.
 func (pl canonicalPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if pl.lifecycle(p.Change) && editsOnlyContractFields(p.Change) {
+		return publishContractEdit(ctx, pl.s, p, a)
+	}
 	if pl.lifecycle(p.Change) {
 		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", block.LifecycleFromFolder)
 	}

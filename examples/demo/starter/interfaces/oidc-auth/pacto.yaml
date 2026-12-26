@@ -24,6 +24,9 @@ interface:
     - {group: gateway.envoyproxy.io}
     - {group: "", kind: ConfigMap}
     - {group: gateway.networking.k8s.io, kind: BackendTLSPolicy}
+  attaches:
+    to: [http-route, service]
+    hint: http-route
 state:
   type: stateless
   persistence:

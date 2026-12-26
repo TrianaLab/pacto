@@ -1,10 +1,46 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { api } from '../../lib/api.ts';
 import { createBlockFlow, changing, isChanging } from './blockFlow.svelte.ts';
+import { session } from '../../lib/session.svelte.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+// the owner of a kind is the server's (the session's kindOwners, as pkg/dashboard TestSessionKindOwners writes them)
+const kindOwners = (JSON.parse(readFileSync(join(__dirname, '../../../../testdata/kind-owners.json'), 'utf8')) as { kindOwners: Record<string, string> }).kindOwners;
 
 const plan = (d: string) => ({ intentDigest: d, declarations: d, refusals: [] }) as never;
 describe('the block flow (frontend-07)', () => {
   beforeEach(() => vi.restoreAllMocks());
+
+  it('a flow that proposes sends each planned change to the owning team as a draft and never publishes it (cold test 11 B5)', async () => {
+    // cold test 14 B1: a proposal plans as its ask stores it, never as a plain plan
+    const plain = vi.spyOn(api, 'blockPlan').mockResolvedValue(plan('sha256:x'));
+    vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue(plan('sha256:p'));
+    const pub = vi.spyOn(api, 'blockPublish');
+    const ask = vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({} as never);
+    const f = createBlockFlow(() => [{ kind: 'offering', name: 'postgresql', edit: { 'service.owner.team': 'payments' } }] as never, { propose: () => 'platform' });
+    expect(f.proposeTo).toBe('platform');
+    await f.preview();
+    expect(await f.publish()).toBe(true);
+    expect(ask).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'service.owner.team': 'payments' } });
+    expect(pub).not.toHaveBeenCalled();
+    expect(plain).not.toHaveBeenCalled();
+    expect(f.proposed).toBe('platform');
+  });
+
+  it('a service started from a golden path is the team\'s new service, never a change to team platform\'s golden path (r13 UC-GP-CREATE)', async () => {
+    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'], kindOwners } as never; session.loaded = true;
+    vi.spyOn(api, 'blockPlan').mockResolvedValue(plan('sha256:x'));
+    vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue(plan('sha256:p'));
+    try {
+      const start = createBlockFlow(() => [{ kind: 'golden-path', name: 'invoice-runs', owner: 'payments', start: { 'golden-path': 'http-service' } }] as never);
+      await start.preview();
+      expect(start.proposeTo).toBe('');
+      // editing the golden path itself still goes to its owner, team platform
+      const edit = createBlockFlow(() => [{ kind: 'golden-path', name: 'http-service', edit: {} }] as never);
+      await edit.preview();
+      expect(edit.proposeTo).toBe('platform');
+    } finally { session.data = null; }
+  });
 
   it('a preview for the old input that answers after an edit is dropped, and publish sends the changes it planned', async () => {
     let name = 'a';
@@ -73,5 +109,101 @@ describe('the block flow (frontend-07)', () => {
     expect(changing.keys).toEqual([]);
     await new Promise((r) => setTimeout(r, 0));
     expect(atRefresh[0]).toEqual({ published: 0, ref: 'reg/gates/prod-approval:2@sha256:new' });
+  });
+
+  it('a set publishes every plan as one ordered publish under one change set, and Publish again resumes from the failed step', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValueOnce(plan('sha256:a')).mockResolvedValueOnce(plan('sha256:b'));
+    const set = vi.spyOn(api, 'blockPublishSet')
+      .mockResolvedValueOnce({ changeSet: 'cs-1', steps: [{ kind: 'service', name: 'a', status: 'published', ref: 'oci://r/a:1' }, { kind: 'service', name: 'b', status: 'failed', code: 'PlanStale', error: 'moved' }] } as never)
+      .mockResolvedValueOnce({ changeSet: 'cs-1', steps: [{ kind: 'service', name: 'a', status: 'skipped' }, { kind: 'service', name: 'b', status: 'published', ref: 'oci://r/b:1' }] } as never)
+      .mockRejectedValueOnce(new Error('down'));
+    const f = createBlockFlow(() => [{ kind: 'service', name: 'a' }, { kind: 'service', name: 'b' }] as never, { set: true });
+    await f.preview();
+    expect(await f.publish()).toBe(false);
+    expect(set).toHaveBeenLastCalledWith({ changes: [{ kind: 'service', name: 'a', intentDigest: 'sha256:a' }, { kind: 'service', name: 'b', intentDigest: 'sha256:b' }] });
+    expect(f.errs[0]).toMatchObject({ code: 'PlanStale', message: 'service b: moved; Publish again resumes from it' });
+    expect(f.ready).toBe(true);
+    expect(await f.publish()).toBe(true);
+    expect(set).toHaveBeenLastCalledWith(expect.objectContaining({ changeSet: 'cs-1', resumeFrom: 1 }));
+    expect(f.published.map((p) => p.ref)).toEqual(['oci://r/b:1']);
+    expect(f.steps?.changeSet).toBe('cs-1');
+    f.reset();
+    vi.spyOn(api, 'blockPlan').mockResolvedValue(plan('sha256:c'));
+    await f.preview();
+    expect(await f.publish()).toBe(false);
+    expect(f.errs[0].message).toContain('down');
+  });
+
+  it('a set publishes what waited for it right after, planned against what it published, in the same change set', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValueOnce(plan('sha256:new')).mockResolvedValueOnce(plan('sha256:edit')).mockResolvedValueOnce(plan('sha256:n2')).mockResolvedValueOnce({ refusals: [{ code: 'AttachmentNotAccepted', message: 'no' }] } as never);
+    const set = vi.spyOn(api, 'blockPublishSet')
+      .mockResolvedValueOnce({ changeSet: 'cs-9', steps: [{ kind: 'service', name: 'svc', status: 'published', ref: 'oci://r/svc:0.1.0' }] } as never)
+      .mockResolvedValueOnce({ changeSet: 'cs-9', steps: [{ kind: 'service', name: 'svc', status: 'published', ref: 'oci://r/svc:0.2.0' }] } as never)
+      .mockResolvedValueOnce({ changeSet: 'cs-10', steps: [{ kind: 'service', name: 'svc', status: 'published', ref: 'oci://r/svc:0.1.0' }] } as never);
+    // the service's page reads back what the set published last (R5-01: an unreadable page is never served)
+    vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async () => { const r = (await set.mock.results.at(-1)?.value) as { steps: { ref: string }[] }; const v = r.steps[0].ref.split(':').pop(); return { service: { publishedRevision: { label: `svc ${v}`, key: `svc@${v}` } } } as never; });
+    const seen: string[] = [];
+    const f = createBlockFlow(() => [{ kind: 'service', name: 'svc', start: { scratch: {} } }] as never, { set: true, then: (d) => { seen.push(d.changeSet); return [{ kind: 'service', name: 'svc', edit: { attach: [] } }] as never; } });
+    await f.preview();
+    expect(await f.publish()).toBe(true);
+    expect(set).toHaveBeenLastCalledWith({ changes: [{ kind: 'service', name: 'svc', edit: { attach: [] }, intentDigest: 'sha256:edit' }], changeSet: 'cs-9' });
+    expect(f.steps?.steps?.map((x) => x.ref)).toEqual(['oci://r/svc:0.1.0', 'oci://r/svc:0.2.0']);
+    expect(seen).toEqual(['cs-9']);
+    // what runs right after is refused: the first blocks stay published and the refusal says so
+    f.reset();
+    await f.preview();
+    expect(await f.publish()).toBe(false);
+    expect(f.published.map((p) => p.ref)).toEqual(['oci://r/svc:0.1.0']);
+    expect(f.errs[0]).toMatchObject({ code: 'AttachmentNotAccepted', message: 'service svc: no; it was to run right after the blocks above, which published' });
+  });
+});
+
+// U03: a service publish whose reference names no version and no digest (an exception record) cannot be read back, so it
+// counts as served, never as a publish Pacto is unsure of
+import { untilServed } from './blockFlow.svelte.ts';
+import { api as api2 } from '../../lib/api.ts';
+describe('untilServed', () => {
+  it('counts a reference it cannot match as served', async () => {
+    const spy = vi.spyOn(api2, 'fleetEntityDetail').mockResolvedValue({ service: { publishedRevision: { key: 'x', label: 'x 1.0.0' } } } as never);
+    expect(await untilServed('service', 'payments-batch', 'demo.pacto.local/payments-batch', undefined, 1)).toBe(true);
+    expect(await untilServed('service', 'payments-batch', 'demo.pacto.local/payments-batch:2.0.0', undefined, 1)).toBe(false);
+    spy.mockRestore();
+  });
+});
+
+// W01 RC03: a block list that holds blocks of the kind but not the one published has not served it, so the result is
+// Not confirmed, never Published; a kind the list holds nothing of cannot be waited on
+describe('untilServed over the block list', () => {
+  const list = (blocks: { name: string; ref: string }[]) => (async (q: { q?: string }) => ({ blocks: blocks.filter((b) => !q.q || b.name === q.q) })) as never;
+  it('waits for a block of an indexed kind and gives up as not served', async () => {
+    expect(await untilServed('offering', 'event-queue', 'demo.pacto.local/event-queue:0.1.0', list([{ name: 'postgresql', ref: 'demo.pacto.local/postgresql:1.0.0' }]), 1)).toBe(false);
+    expect(await untilServed('offering', 'event-queue', 'demo.pacto.local/event-queue:0.1.0', list([{ name: 'event-queue', ref: 'demo.pacto.local/event-queue:0.1.0' }]), 1)).toBe(true);
+    // R5-01 (RC03): a list that indexes nothing of the kind has not shown it: never assumed served
+    expect(await untilServed('ladder', 'x', 'demo.pacto.local/x:1', list([]), 1)).toBe(false);
+  });
+});
+
+// R9-06 (RC75): a plan is made of plain data, and a browser fault on the way says the one human sentence, never its own words
+describe('R9-06: plans are plain data, refusals human (RC75)', () => {
+  beforeEach(() => vi.restoreAllMocks());
+  it('a change held as reactive state plans as data structuredClone takes', async () => {
+    let got: unknown = null;
+    vi.spyOn(api, 'blockPlan').mockImplementation(async (c) => { got = c; return plan('sha256:x'); });
+    const c = new Proxy({ kind: 'ladder', name: 'platform-map', values: new Proxy({ environments: [{ name: 'dev' }] }, {}) }, {});
+    const f = createBlockFlow(() => [c] as never);
+    await f.preview();
+    expect(() => structuredClone(got)).not.toThrow();
+    expect(f.errs).toEqual([]);
+  });
+  it('a DataCloneError thrown while planning or gathering the changes reads as the human sentence', async () => {
+    const { PAGE_TEXT } = await import('./errors.ts');
+    const boom = new DOMException("Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.", 'DataCloneError');
+    vi.spyOn(api, 'blockPlan').mockRejectedValue(boom);
+    const f = createBlockFlow(() => [{ kind: 'offering', name: 'pg' }] as never);
+    await f.preview();
+    expect(f.errs.map((e) => e.message)).toEqual([PAGE_TEXT]);
+    const g = createBlockFlow(() => { throw boom; });
+    await g.preview();
+    expect(g.errs.map((e) => e.message)).toEqual([PAGE_TEXT]);
   });
 });

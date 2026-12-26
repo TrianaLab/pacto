@@ -315,27 +315,31 @@ func (q *Query) repositoryListRefs() []EntityRef {
 	return refs
 }
 
-// servicesWithoutRepository counts the declared visible services no
-// repository names, the ones whose CI Pacto cannot tell.
-func (q *Query) servicesWithoutRepository() int {
+// ServicesWithoutRepository is the declared visible services no repository
+// names, the ones whose CI Pacto cannot tell: the one predicate the fact
+// services.noRepository and the repository limitation read.
+func (q *Query) ServicesWithoutRepository() []ServiceKey {
 	named := map[ServiceKey]bool{}
 	for _, e := range q.repositories() {
 		for sk := range e.services {
 			named[sk] = true
 		}
 	}
-	n := 0
+	var out []ServiceKey
 	for k, s := range q.snap.Services {
-		n += b2i(!s.Inferred() && !s.Template && s.listed() && !named[k])
+		if !s.Inferred() && !s.Template && s.listed() && !named[k] {
+			out = append(out, k)
+		}
 	}
-	return n
+	slices.Sort(out)
+	return out
 }
 
 // repositoryLimitations is what a repository answer cannot tell: the
 // declared services no source names a repository for and what the run
 // records left out. partial says whether any of it makes the answer partial.
 func (q *Query) repositoryLimitations() (lims []Limitation, partial bool) {
-	if n := q.servicesWithoutRepository(); n > 0 {
+	if n := len(q.ServicesWithoutRepository()); n > 0 {
 		what := strconv.Itoa(n) + " declared services have"
 		if n == 1 {
 			what = "1 declared service has"
@@ -475,13 +479,8 @@ func (q *Query) repositoryOwnedBy(r EntityRef, match func(*ServiceRecord) bool) 
 type RepositoryTally struct {
 	ByCaller CallerTally `json:"byCaller"`
 	ByPlan   PlanTally   `json:"byPlan"`
-	// Gaps counts the distinct repositories with an adoption gap.
-	Gaps     int `json:"gaps" doc:"Repositories a declared service names as its source with no verified CI publish"`
-	Attested int `json:"attested"`
-	Inferred int `json:"inferred"`
-	// ServicesWithoutRepository counts the declared visible services no
-	// repository names, whatever the filter.
-	ServicesWithoutRepository int `json:"servicesWithoutRepository" doc:"Declared services no source names a repository for, so whether they have CI is unknown"`
+	Attested int         `json:"attested"`
+	Inferred int         `json:"inferred"`
 }
 
 // CallerTally counts repositories by caller.
@@ -503,7 +502,7 @@ type PlanTally struct {
 
 // repositoryTally tallies the repository rows of refs.
 func (q *Query) repositoryTally(refs []EntityRef) *RepositoryTally {
-	t := &RepositoryTally{ServicesWithoutRepository: q.servicesWithoutRepository()}
+	t := &RepositoryTally{}
 	callers := map[string]*int{CallerOld: &t.ByCaller.Old, CallerWorkflow: &t.ByCaller.Workflow, CallerNone: &t.ByCaller.None, CallerUnknown: &t.ByCaller.Unknown}
 	plans := map[string]*int{PlanClear: &t.ByPlan.Clear, PlanBlocked: &t.ByPlan.Blocked, PlanUnverified: &t.ByPlan.Unverified, PlanNone: &t.ByPlan.None, PlanUnknown: &t.ByPlan.Unknown}
 	for _, r := range refs {
@@ -513,7 +512,6 @@ func (q *Query) repositoryTally(refs []EntityRef) *RepositoryTally {
 		}
 		*callers[f.Caller]++
 		*plans[f.Plan.State]++
-		t.Gaps += b2i(f.Gap)
 		t.Attested += b2i(f.Provenance == ProvenanceAttested)
 		t.Inferred += b2i(f.Provenance == ProvenanceInferred)
 	}
@@ -638,6 +636,7 @@ func (q *Query) WithCIRuns(r *CIRuns) *Query {
 	c := *q
 	c.runs = r
 	c.joined = sync.OnceValue(c.joinRuns)
+	c.facts = &sync.Map{}
 	return &c
 }
 
@@ -671,6 +670,12 @@ func (q *Query) joinRuns() runJoin {
 			byName[q.snap.Services[sk].Name] = append(byName[q.snap.Services[sk].Name], k)
 		}
 	}
+	// every run of one repository places the same way: the suffix scan over every repository runs once per
+	// repository named, never once per run (the x100 stress leg drew a repository page past its budget)
+	m := runMatcher{idx: idx, lower: make(map[string]string, len(idx)), byRepository: map[string]string{}}
+	for k := range idx {
+		m.lower[k] = strings.ToLower(k)
+	}
 	for _, runs := range q.runs.Runs {
 		for _, r := range runs {
 			if r.Kind == "publish" && r.BundleDigest != "" {
@@ -678,7 +683,7 @@ func (q *Query) joinRuns() runJoin {
 					j.published[publishKey(r.Service, r.BundleDigest)] = r
 				}
 			}
-			key, by := joinRun(idx, r, byName, namesakes)
+			key, by := m.joinRun(r, byName, namesakes)
 			switch {
 			case key == "":
 				j.unmatched++
@@ -696,35 +701,66 @@ func (q *Query) joinRuns() runJoin {
 	return j
 }
 
+// runMatcher places runs on the repositories of idx, remembering where each
+// repository a run names lands (byRepository) and each folded key in lower
+// case (lower).
+type runMatcher struct {
+	idx          map[string]*repositoryEntry
+	lower        map[string]string
+	byRepository map[string]string
+}
+
 // joinRun is the folded key of the repository r belongs to and how it was
 // joined: the repository it names (a URL or key exactly, an owner/repo path
 // by the one key that ends with it), else, when it names none or an
 // ambiguous path, its service's only repository when one service carries
 // its name. A named repository no key matches is unmatched: a run never
 // creates a repository.
-func joinRun(idx map[string]*repositoryEntry, r CIRun, byName map[string][]string, namesakes map[string]int) (string, string) {
+func (m *runMatcher) joinRun(r CIRun, byName map[string][]string, namesakes map[string]int) (string, string) {
 	if r.Repository != "" {
-		want := foldRepositoryKey(RepositoryKey(r.Repository))
-		if idx[want] != nil {
-			return want, JoinedByRepository
-		}
-		var hits []string
-		for k := range idx {
-			if strings.HasSuffix(strings.ToLower(k), "/"+strings.ToLower(want)) {
-				hits = append(hits, k)
-			}
-		}
-		switch len(hits) {
-		case 0:
+		switch k := m.repository(r.Repository); k {
+		case "":
 			return "", ""
-		case 1:
-			return hits[0], JoinedByRepository
+		case ambiguousRepository:
+			// more than one repository ends in it: the service's name decides, as below
+		default:
+			return k, JoinedByRepository
 		}
 	}
 	if repos := byName[r.Service]; namesakes[r.Service] == 1 && len(repos) == 1 {
 		return repos[0], JoinedByService
 	}
 	return "", ""
+}
+
+// ambiguousRepository is what runMatcher.repository answers for a name more
+// than one repository ends in.
+const ambiguousRepository = "\x00ambiguous"
+
+// repository is the one repository the run's repository names, by its key or
+// a unique suffix of it; "" when none does, ambiguousRepository when more
+// than one does.
+func (m *runMatcher) repository(name string) string {
+	if k, ok := m.byRepository[name]; ok {
+		return k
+	}
+	want := foldRepositoryKey(RepositoryKey(name))
+	k := ""
+	if m.idx[want] != nil {
+		k = want
+	} else {
+		suffix, n := "/"+strings.ToLower(want), 0
+		for key := range m.idx {
+			if strings.HasSuffix(m.lower[key], suffix) {
+				k, n = key, n+1
+			}
+		}
+		if n > 1 {
+			k = ambiguousRepository
+		}
+	}
+	m.byRepository[name] = k
+	return k
 }
 
 // planOf is the last plan of the repository whose folded key is key:

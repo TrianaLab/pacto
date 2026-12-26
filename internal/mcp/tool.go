@@ -1,18 +1,24 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"maps"
 	"net/http"
+	"regexp"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
+	"weak"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/capability"
 	"github.com/trianalab/pacto/v5/pkg/logging"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -36,7 +42,50 @@ func addTool[A any](s *mcpsdk.Server, t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A,
 	if use := toolUse[t.Name]; use != "" && !strings.HasSuffix(t.Description, use) {
 		t.Description += " " + use
 	}
-	mcpsdk.AddTool(s, t, audited(t, h))
+	key := weak.Make(s)
+	names, loaded := servedTools.LoadOrStore(key, &sync.Map{})
+	if !loaded {
+		// a server built per request leaves no entry behind
+		runtime.AddCleanup[mcpsdk.Server, any](s, servedTools.Delete, key)
+	}
+	names.(*sync.Map).Store(t.Name, true)
+	h = audited(t, h)
+	mcpsdk.AddTool(s, t, func(ctx context.Context, req *mcpsdk.CallToolRequest, a A) (*mcpsdk.CallToolResult, any, error) {
+		res, out, err := h(ctx, req, a)
+		alternativeNext(res, func(n string) bool { _, ok := names.(*sync.Map).Load(n); return ok })
+		return res, out, err
+	})
+}
+
+// servedTools are the Pacto tools each server registers, by a weak
+// pointer to the server.
+var servedTools sync.Map
+
+// mcpTool is the tool an MCP next step calls.
+var mcpTool = regexp.MustCompile(`^pacto_[a-z_]+`)
+
+// servedAlternative names, for a catalog step's tool, the tool another
+// server serves for the same next step.
+var servedAlternative = map[string]string{"pacto_check": "pacto_block_check"}
+
+// alternativeNext names, in res's refusal, the served alternative of an MCP
+// next step's tool this server does not serve (a blocks server checks with
+// pacto_block_check, never pacto_check); a tool with no alternative keeps its
+// step, and servedNext says where it is served (cold test 8 B2, flow audit B16).
+func alternativeNext(res *mcpsdk.CallToolResult, served func(string) bool) {
+	if res == nil || !hasRefusal(res) {
+		return
+	}
+	m := res.StructuredContent.(map[string]any) // hasRefusal held
+	if r, ok := m["refusal"].(*refusal.Refusal); ok {
+		if tool := mcpTool.FindString(r.MCP); tool != "" && !served(tool) {
+			if alt := servedAlternative[tool]; alt != "" && served(alt) {
+				c := *r
+				c.MCP = alt + strings.TrimPrefix(r.MCP, tool)
+				m["refusal"] = &c
+			}
+		}
+	}
 }
 
 // addAlias registers t's handler a second time under old, the name t had
@@ -57,11 +106,11 @@ func addServiceTool[A any](s *mcpsdk.Server, t *mcpsdk.Tool, h mcpsdk.ToolHandle
 }
 
 // refusalSchema is the JSON Schema of a refusal, its code one of the
-// catalog's.
+// catalog's, which pacto://refusals lists.
 func refusalSchema() map[string]any {
 	str := map[string]any{"type": "string"}
 	return map[string]any{"type": "object", "required": []string{"code", "path", "message", "cli"}, "properties": map[string]any{
-		"code": refusal.CodeSchema(), "subject": str, "path": str, "message": str, "closest": str, "cli": str, "mcp": str}}
+		"code": refusal.CodeRefSchema(), "subject": str, "path": str, "message": str, "closest": str, "cli": str, "mcp": str}}
 }
 
 // toolOutputSchema is a Pacto tool's output schema when it declares none:
@@ -102,7 +151,7 @@ func coded[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHa
 			// schema's enum: CallFailed, the code at the start of its message.
 			return refusalResult(failed(t.Name, string(r.Code)+": "+r.Message), nil), nil, nil
 		case ok:
-			return refusalResult(forTool(pathed(r, t.Name), t.Name), nil), nil, nil
+			return refusalResult(forward(sameCall(forTool(pathed(r, t.Name), t.Name), t, callArgs(req)), t.Name, callArgs(req)), nil), nil, nil
 		case apierrors.IsNotFound(err):
 			// A definite answer: nothing was written, and the next step
 			// lists what may be named.
@@ -111,15 +160,28 @@ func coded[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHa
 			// A remote caller reads fixed words, never what a registry or
 			// cluster answered (sec-c p12 F4); the cause is logged.
 			return refusalResult(failed(t.Name, refusal.Cause(ctx, err)), nil), nil, nil
-		case res != nil && res.IsError && !hasRefusal(res):
-			return refusalResult(failed(t.Name, contentText(res)), nil), nil, nil
-		case res != nil && res.IsError:
-			namedTool(res, t.Name)
-		case res != nil && !res.IsError && res.StructuredContent == nil && out == nil:
-			res.StructuredContent = structuredOf(contentText(res))
 		}
+		res, out = codedResult(t, req, res, out)
 		return res, out, nil
 	}
+}
+
+// codedResult is coded for a handler that returned no error: an error
+// result without a refusal is CallFailed, one with a refusal names the
+// tool, and a text-only success gets its structured content.
+func codedResult(t *mcpsdk.Tool, req *mcpsdk.CallToolRequest, res *mcpsdk.CallToolResult, out any) (*mcpsdk.CallToolResult, any) {
+	switch {
+	case res != nil && res.IsError && !hasRefusal(res):
+		return refusalResult(failed(t.Name, contentText(res)), nil), nil
+	case res != nil && res.IsError:
+		namedTool(res, t, callArgs(req))
+		if m, ok := res.StructuredContent.(map[string]any)["refusal"].(*refusal.Refusal); ok {
+			res.StructuredContent.(map[string]any)["refusal"] = forward(m, t.Name, callArgs(req))
+		}
+	case res != nil && !res.IsError && res.StructuredContent == nil && out == nil:
+		res.StructuredContent = structuredOf(contentText(res))
+	}
+	return res, out
 }
 
 // structuredOf is the structured content of a success a handler answered as
@@ -146,12 +208,11 @@ func asRefusal(err error) (*refusal.Refusal, bool) { return refusal.Of(err) }
 // "the same tool" (an argument or cursor refusal), so the agent reads the
 // call to make, never a placeholder. r itself is left as it is.
 func forTool(r *refusal.Refusal, tool string) *refusal.Refusal {
-	rest, same := strings.CutPrefix(r.MCP, "the same tool")
-	if !same {
+	if !strings.Contains(r.MCP, "the same tool") {
 		return r
 	}
 	c := *r
-	c.MCP = tool + rest
+	c.MCP = strings.Replace(r.MCP, "the same tool", tool, 1) // a person's step may offer the call second (ExportClusterUnreachable)
 	return &c
 }
 
@@ -165,13 +226,133 @@ func pathed(r *refusal.Refusal, tool string) *refusal.Refusal {
 	return &c
 }
 
-// namedTool names tool in the MCP next step of the refusal a handler
-// answered as a result itself.
-func namedTool(res *mcpsdk.CallToolResult, tool string) {
+// namedTool names tool t in the MCP next step of the refusal a handler
+// answered as a result itself, the call args made when it left out the
+// argument the refusal names (sameCall).
+func namedTool(res *mcpsdk.CallToolResult, t *mcpsdk.Tool, args map[string]any) {
 	m := res.StructuredContent.(map[string]any) // hasRefusal held
 	if r, ok := m["refusal"].(*refusal.Refusal); ok {
-		m["refusal"] = forTool(r, tool)
+		m["refusal"] = sameCall(forTool(r, t.Name), t, args)
 	}
+}
+
+// sameCall is r with its MCP next step the call of t the agent made (args),
+// with only the argument r's path names added, when the call left it out
+// and t takes it: a missing registry is the same plan with registry
+// refusal.AskPerson, never a different change (cold test 5, B6). The path
+// may name the CLI flag (--registry, --on-behalf-of); the refusal is then at
+// the argument (registry), as the agent names it (cold test 10, C28). Every
+// code goes through here; a refusal about anything else keeps its catalog
+// step.
+func sameCall(r *refusal.Refusal, t *mcpsdk.Tool, args map[string]any) *refusal.Refusal {
+	arg := argOf(r.Path)
+	reg, _ := args["registry"].(string)
+	if reg = cmp.Or(reg, r.FlagValue("registry"), registryNamed(r.CLI)); reg != "" && strings.Contains(r.MCP, refusal.RegistryPlaceholder) {
+		// the caller named a registry, or the server read its own: the next
+		// step names it too, on both surfaces (R6-17, R12-34)
+		c := *r
+		r = c.AtRegistry(reg)
+	}
+	if args[arg] != nil || !takes(t, arg) {
+		return r
+	}
+	if r.FlagValue(refusal.FlagOf(arg)) != "" || arg == "registry" && registryNamed(r.CLI) != "" {
+		// the call read a value there (the server's own registry) and the
+		// refusal is about that value, not a missing argument: its own next
+		// step stands, never the refused call again with the value added
+		// (unified audit R13-34, RC18: RegistryUnreadable repeated the listing)
+		return r
+	}
+	c := *r
+	c.Path, c.MCP = arg, callWith(t.Name, args, arg, r.FlagValue(refusal.FlagOf(arg)))
+	return &c
+}
+
+// registryNamed is the registry a CLI next step names after --registry,
+// in a command or in prose ("as pacto block list --registry r answers
+// it"), "" for none or a placeholder: the registry the call read.
+func registryNamed(cli string) string {
+	_, rest, ok := strings.Cut(cli, "--registry ")
+	if !ok {
+		return ""
+	}
+	v := strings.TrimRight(strings.Trim(strings.Fields(rest + " x")[0], "'\""), ",;")
+	if refusal.IsPlaceholder(v) || !strings.ContainsAny(v, "./:") {
+		return "" // prose ("--registry the repository ...") names none
+	}
+	return v
+}
+
+// forward is r with a next step that moves the caller on: an MCP next
+// step that is the refused call itself (the same tool, the same
+// arguments) reads the call without the argument the refusal names, or
+// the catalog's step for the code, so no refusal
+// sends an agent back to the call it refused (unified audit R4-37, RC18).
+// Every refusal of every tool passes through here (coded).
+func forward(r *refusal.Refusal, tool string, args map[string]any) *refusal.Refusal {
+	if !sameAsRefused(r.MCP, tool, args) {
+		return r
+	}
+	e, _ := refusal.Lookup(r.Code)
+	c := *r
+	c.MCP = e.MCP
+	if arg := argOf(r.Path); args[arg] != nil {
+		// the argument the refusal names, left out: the call reads its default
+		without := maps.Clone(args)
+		delete(without, arg)
+		data, _ := json.Marshal(without) //nolint:errchkjson // decoded JSON always re-encodes
+		c.MCP = tool + " " + string(data)
+	}
+	if sameAsRefused(c.MCP, tool, args) || strings.HasPrefix(c.MCP, "the same tool") {
+		c.MCP = "" // no tool call moves the caller on: the CLI step, a person's, is the next
+	}
+	return &c
+}
+
+// sameAsRefused reports whether next is the call of tool with args.
+func sameAsRefused(next, tool string, args map[string]any) bool {
+	rest, ok := strings.CutPrefix(next, tool)
+	if !ok {
+		return false
+	}
+	rest = strings.TrimSpace(rest)
+	if rest == "" {
+		return false // a bare tool: call it again once the fix outside the call is made
+	}
+	var got map[string]any
+	if json.Unmarshal([]byte(rest), &got) != nil {
+		return false
+	}
+	a, _ := json.Marshal(got)  //nolint:errchkjson // decoded JSON always re-encodes
+	b, _ := json.Marshal(args) //nolint:errchkjson // decoded JSON always re-encodes
+	return string(a) == string(b)
+}
+
+// argOf is the tool argument a CLI flag path names: --sign-key is sign_key.
+func argOf(path string) string { return refusal.ArgOf(path) }
+
+// callWith is the call of tool with args plus arg at filled, the value
+// the CLI next step gives it, else at refusal.Placeholder.
+func callWith(tool string, args map[string]any, arg, filled string) string {
+	call := maps.Clone(args)
+	if call == nil {
+		call = map[string]any{}
+	}
+	call[arg] = cmp.Or(filled, refusal.Placeholder(arg)) // the same value or placeholder the CLI's command puts there
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false) // the placeholder reads as written
+	_ = enc.Encode(call)     // decoded JSON arguments always re-encode
+	return tool + " " + strings.TrimSpace(b.String())
+}
+
+// takes says t's input schema declares the argument arg.
+func takes(t *mcpsdk.Tool, arg string) bool {
+	var schema struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	raw, _ := json.Marshal(t.InputSchema) //nolint:errchkjson // a tool's schema always encodes
+	return json.Unmarshal(raw, &schema) == nil && schema.Properties[arg] != nil
 }
 
 // catalogued says whether code is one this Pacto's catalog holds.
@@ -218,7 +399,15 @@ func argumentRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 		call, isCall := req.(*mcpsdk.CallToolRequest)
 		out, isResult := res.(*mcpsdk.CallToolResult)
 		if isCall && isResult && out != nil && out.IsError && !hasRefusal(out) && strings.HasPrefix(call.Params.Name, "pacto_") {
-			r := refusal.New(refusal.ArgumentInvalid, call.Params.Name, contentText(out)).
+			path := call.Params.Name
+			if m := missingArgument.FindStringSubmatch(contentText(out)); m != nil {
+				path = m[1] // the argument the schema requires, as a handler would name it
+			}
+			msg := contentText(out)
+			if arg, home := nestedHome(ctx, next, call, msg); home != "" {
+				path, msg = arg, arg+" is no argument of "+call.Params.Name+": it belongs inside "+home+`, as {"`+home+`": {"`+arg+`": ...}}`
+			}
+			r := refusal.New(refusal.ArgumentInvalid, path, msg).
 				WithClosest(acceptedArguments(ctx, next, call))
 			return refusalResult(forTool(r, call.Params.Name), nil), err
 		}
@@ -229,6 +418,13 @@ func argumentRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 	}
 }
 
+// missingArgument finds the first argument a tool's input schema requires
+// that a call left out.
+var missingArgument = regexp.MustCompile(`missing properties: \["([^"]+)"`)
+
+// leadingTool is the tool name an MCP next step opens with.
+var leadingTool = regexp.MustCompile(`^pacto_[a-z0-9_]+`)
+
 // servedNext says, in the message of the refusal out holds, where the tool
 // its MCP next step names is served when this server does not serve it
 // (flow audit B16).
@@ -238,15 +434,16 @@ func servedNext(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.Cal
 	if !ok {
 		return
 	}
-	tool, _, _ := strings.Cut(r.MCP, " ")
-	if !strings.HasPrefix(tool, "pacto_") || listedTool(ctx, next, call, tool) != nil {
+	// the tool is the step's leading name, never the punctuation after it ("pacto_block_plan, then …")
+	tool := leadingTool.FindString(r.MCP)
+	if tool == "" || listedTool(ctx, next, call, tool) != nil {
 		return
 	}
 	c := *r
 	c.Message += " (" + tool + " is not served here: " + whereServed(tool) + ")"
 	m["refusal"] = &c
-	if t, ok := out.Content[0].(*mcpsdk.TextContent); ok && t.Text == r.Text() {
-		t.Text = c.Text()
+	if t, ok := out.Content[0].(*mcpsdk.TextContent); ok && t.Text == r.MCPText() {
+		t.Text = c.MCPText()
 	}
 }
 
@@ -265,6 +462,26 @@ func listedTool(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.Cal
 		}
 	}
 	return nil
+}
+
+// unexpectedArgument finds the first argument a call passed that the
+// tool's input schema does not declare.
+var unexpectedArgument = regexp.MustCompile(`unexpected additional properties \["([^"]+)"`)
+
+// nestedHome is, for a call refused for an argument the tool does not take
+// (msg), that argument and the argument it belongs inside: edit, when the
+// tool takes an edit and the argument is one of its fields
+// (block.ServiceEditPaths), so the refusal names the real problem (cold
+// test r11 C25); "" otherwise.
+func nestedHome(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.CallToolRequest, msg string) (string, string) {
+	m := unexpectedArgument.FindStringSubmatch(msg)
+	if m == nil || !slices.Contains(block.ServiceEditPaths, m[1]) {
+		return "", ""
+	}
+	if t := listedTool(ctx, next, call, call.Params.Name); t != nil && takes(t, "edit") {
+		return m[1], "edit"
+	}
+	return "", ""
 }
 
 // acceptedArguments names the arguments the tool call names accepts, read

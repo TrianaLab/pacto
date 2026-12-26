@@ -4,30 +4,46 @@
   import Frame from './Frame.svelte';
   import RenderView from './RenderView.svelte';
   import { nav } from './ui.svelte.ts';
-  import { route, DRILL } from './router.ts';
-  import { frame } from './data/frame.svelte.ts';
-  import { attention, refreshAttention } from './data/attention.svelte.ts';
+  import { route, DRILL, movedTo, pathOf } from './router.ts';
+  import Chunk from './kit/Chunk.svelte';
+  import { frame, sharedMode } from './data/frame.svelte.ts';
+  import { badge, refreshAttention, att } from './data/attention.svelte.ts';
+  import { fact } from './data/fact.svelte.ts';
+  import { scope, ownerKey } from './kit/scope.ts';
   import { live } from '../lib/live.svelte.ts';
   import SignIn from './SignIn.svelte';
   import { session, hostSignsIn } from '../lib/session.svelte.ts';
 
   // a shared dashboard people sign in to shows only its sign-in screen until they do; a host that signs people in itself
   // (the browser demo) never gates
-  const gated = $derived(!!session.data && session.data.mode === 'shared' && !!(session.data.login || session.data.tokenLogin) && !session.data.signedIn && !hostSignsIn());
+  const gated = $derived(!!session.data && sharedMode(session.data) && !!(session.data.login || session.data.tokenLogin) && !session.data.signedIn && !hostSignsIn());
   const res = $derived(route(nav.hash));
   // the one attention count: read again on every live tick and every address (Showing rides in it)
   $effect(() => { void live.tick; void nav.hash; if (!gated) void refreshAttention(); });
+  // an old address says where it went (W29 W30, RC24): the notice stays on the page it landed on, until the address changes
+  let moved = $state<{ from: string; to: string } | null>(null);
+  const norm = (h: string) => { const q = new URLSearchParams(h.split('?')[1] ?? ''); q.sort(); return pathOf(h) + '?' + q; };
   $effect(() => {
-    if (res.kind === 'redirect') location.replace(res.to);
+    if (res.kind === 'redirect') { moved = movedTo(nav.hash) ? { from: nav.hash, to: res.to } : null; location.replace(res.to); }
+    // R4-17 (RC52): the next address of any kind (another page, a filter, a tab) drops the notice; only the landing keeps it
+    else if (moved && norm(nav.hash) !== norm(moved.to)) moved = null;
   });
+  // the platform map's environment names, read once every page can name an environment the way it does (envName, U11);
+  // loaded with the entity data, outside the first paint's chunk
+  let named = false;
+  $effect(() => { if (!gated && session.data && !named) { named = true; void import('./data/api/entity.ts').then((m) => m.platformOrder()); } });
   const overview = $derived(res.kind === 'area' && !res.route.seg.length);
+  // the badge: the served To do of the reader's own teams (pkg/facts todo.view), the number Home's rail sums for them;
+  // unknown (null) when a part could not be read, never the count of what answered
+  const ownTodo = $derived(fact('todo.view', scope.teams.length ? { team: scope.teams.map(ownerKey).join(',') } : {}));
   // a problem mark opens the drill over any page; Home draws its own with the fleet's findings
   const drill = $derived(!overview && !!new URLSearchParams(nav.hash.split('?')[1] || '').get('drill'));
 </script>
 
+{#snippet movedNote()}{#if moved}<p class="callout info" role="note" data-moved-from={moved.from}>The address <span class="mono">{moved.from}</span> is an old one, so Pacto opened the page that answers it now. <button type="button" class="linkb" onclick={() => (moved = null)}>Got it</button></p>{/if}{/snippet}
 {#if gated}<SignIn />{:else}
-<Frame version={frame.version} user={frame.user} level={frame.level} attention={frame.unreachable ? null : attention()?.total ?? null} attLabel={attention()?.label ?? ''} sources={frame.sources} {overview}>
-  {#snippet home()}{#if overview}<RenderView {res} />{/if}{/snippet}
-  {#snippet children()}{#if !overview}<RenderView {res} />{#if drill}{#await DRILL() then D}<D.default />{/await}{/if}{/if}{/snippet}
+<Frame version={frame.version} user={frame.user} level={frame.level} attention={frame.unreachable || !ownTodo?.known || badge()?.viewOnly ? null : ownTodo} attLabel={badge()?.label ?? ''} attChange={att.change} sources={frame.sources} {overview}>
+  {#snippet home()}{#if overview}{@render movedNote()}<RenderView {res} />{/if}{/snippet}
+  {#snippet children()}{#if !overview}{@render movedNote()}<RenderView {res} />{#if drill}<Chunk load={DRILL}>{#snippet children(D)}<D.default />{/snippet}</Chunk>{/if}{/if}{/snippet}
 </Frame>
 {/if}

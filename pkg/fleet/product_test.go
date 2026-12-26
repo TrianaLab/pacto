@@ -97,6 +97,18 @@ func productFleet(t *testing.T) *Query {
 	return NewQuery(snap)
 }
 
+// declaredCount and inferredCount are the populations the facts
+// services.declared and services.inferred count over the fleet (pkg/facts).
+func declaredCount(q *Query) int {
+	keys, _ := q.EntityKeys(ServicesFilter(EntityFilter{}, DeclarationDeclared))
+	return len(keys)
+}
+
+func inferredCount(q *Query) int {
+	keys, _ := q.EntityKeys(ServicesFilter(EntityFilter{}, DeclarationInferred))
+	return len(keys)
+}
+
 func TestOverview_Counts(t *testing.T) {
 	q := productFleet(t)
 	ov := q.Overview()
@@ -112,7 +124,7 @@ func TestOverview_Counts(t *testing.T) {
 	}
 	s := ov.Summary
 	checks := map[string]struct{ got, want int }{
-		"services":                  {s.Services, 5},
+		"services":                  {declaredCount(q), 5},
 		"servicesNeedingAttention":  {s.ServicesNeedingAttention, 5},
 		"invalidRevisions":          {s.InvalidRevisions, 1},
 		"exactTargetLinks":          {s.ExactTargetLinks, 2},
@@ -233,12 +245,13 @@ func TestOverview_EmptyFleetHasNoEntryPoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ov := NewQuery(snap).Overview()
+	eq := NewQuery(snap)
+	ov := eq.Overview()
 	if len(ov.EntryPoints) != 0 {
 		t.Errorf("empty fleet must have no entry points, got %+v", ov.EntryPoints)
 	}
-	if ov.Summary.Services != 0 {
-		t.Errorf("empty fleet services = %d", ov.Summary.Services)
+	if n := declaredCount(eq); n != 0 {
+		t.Errorf("empty fleet services = %d", n)
 	}
 }
 

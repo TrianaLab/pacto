@@ -20,6 +20,7 @@ const LimitationLeadTimeUnjoined = "LEAD_TIME_UNJOINED"
 var (
 	opPromote  = path.Base(delivery.TypePromote)
 	opRollback = path.Base(delivery.TypeRollback)
+	opBackup   = path.Base(delivery.TypeBackup)
 )
 
 // EnvironmentMetrics are the delivery numbers of one environment.
@@ -30,6 +31,8 @@ type EnvironmentMetrics struct {
 	Held               Ratio    `json:"held" doc:"Promote operations that waited on a person, of promote operations"`
 	Failed             Ratio    `json:"failed" doc:"Promote operations that ended Failed or Errored, of promote operations"`
 	RolledBack         Ratio    `json:"rolledBack" doc:"Succeeded rollback operations, of Succeeded promote operations"`
+	Backups            Ratio    `json:"backups" doc:"Backup operations that succeeded, of backup operations"`
+	ChangeFailures     Ratio    `json:"changeFailures" doc:"Failed changes, each once (a failed promote and the rollback that undid it are one), of promote operations: the change failure rate"`
 	VerificationFailed Ratio    `json:"verificationFailed" doc:"Promote operations whose verification is Unverified, of promote operations verified or unverified"`
 	AcceptedUnknown    int      `json:"acceptedUnknown" doc:"Promote operations accepted with verification unknown; neither verified nor failed"`
 	LeadTime           LeadTime `json:"leadTime" doc:"Time from the publish record to the first verified promotion of its digest per Stage"`
@@ -69,41 +72,6 @@ func heldFor(r runrecord.Record) (time.Duration, bool) {
 	return d, err == nil
 }
 
-// envCounts are the raw counts behind one environment's rates.
-type envCounts struct {
-	m                                                 EnvironmentMetrics
-	promotes, succeeded, held, failed, rolled, vf, vs int
-}
-
-func (c *envCounts) add(r runrecord.Record) {
-	c.m.Operations++
-	if isRolledBack(r) {
-		c.rolled++
-	}
-	if r.Type != opPromote {
-		return
-	}
-	c.promotes++
-	if isHeld(r) {
-		c.held++
-	}
-	if r.Outcome == string(delivery.Succeeded) {
-		c.succeeded++
-	}
-	if isFailed(r) {
-		c.failed++
-	}
-	if isVerificationFailed(r) {
-		c.vf++
-	}
-	switch delivery.Verification(r.Verification) {
-	case delivery.Unverified, delivery.Verified:
-		c.vs++
-	case delivery.AcceptedUnknown:
-		c.m.AcceptedUnknown++
-	}
-}
-
 // The numerators of the rates, one definition each, shared by the counts and
 // by Behind.
 
@@ -129,43 +97,56 @@ func isVerificationFailed(r runrecord.Record) bool {
 	return r.Type == opPromote && r.Verification == string(delivery.Unverified)
 }
 
-func (c *envCounts) metrics(lt LeadTime) EnvironmentMetrics {
-	m := c.m
-	m.Held, m.Failed = ratio(c.held, c.promotes), ratio(c.failed, c.promotes)
-	m.RolledBack, m.VerificationFailed = ratio(c.rolled, c.succeeded), ratio(c.vf, c.vs)
-	m.LeadTime = lt
-	return m
-}
-
-// environmentMetrics counts the operation entries per environment, joining
-// lead times against history, alphabetically.
+// environmentMetrics is the delivery numbers per environment,
+// alphabetically: each count is the records Behind lists for its metric in
+// that environment (behindMetrics: one definition per metric, so a rate and
+// its drill are one list), lead times joined against history.
 func environmentMetrics(entries []Entry, history historyIndex) []EnvironmentMetrics {
-	byEnv := map[string]*envCounts{}
-	var ops []Entry
-	for _, e := range entries {
-		env, src, ok := environmentOf(e.Record)
-		if !ok || e.Record.Kind != runrecord.KindOperation {
-			continue
+	ops := operations(entries)
+	per, source := map[string][]Entry{}, map[string]string{}
+	for _, e := range ops {
+		env, src, _ := environmentOf(e.Record)
+		per[env] = append(per[env], e)
+		if source[env] != "context" {
+			source[env] = src
 		}
-		ops = append(ops, e)
-		c := byEnv[env]
-		if c == nil {
-			c = &envCounts{m: EnvironmentMetrics{Environment: env, Source: src}}
-			byEnv[env] = c
-		}
-		if src == "context" {
-			c.m.Source = src
-		}
-		c.add(e.Record)
+	}
+	failures := map[string]int{}
+	for _, e := range behindMetrics["changeFailures"](ops, nil) { // across environments: a rollback undoes its own Stage's promote
+		env, _, _ := environmentOf(e.Record)
+		failures[env]++
 	}
 	lts := leadTimes(ops, history)
 	var out []EnvironmentMetrics
-	for _, env := range slices.SortedFunc(maps.Keys(byEnv), fleet.NaturalCompare) {
+	for _, env := range slices.SortedFunc(maps.Keys(per), fleet.NaturalCompare) {
+		es := per[env]
+		n := func(metric string) int { return len(behindMetrics[metric](es, nil)) }
+		where := func(keep func(runrecord.Record) bool) int {
+			c := 0
+			for _, e := range es {
+				if keep(e.Record) {
+					c++
+				}
+			}
+			return c
+		}
+		promotes := n("promotions")
+		succeeded := where(func(r runrecord.Record) bool { return r.Type == opPromote && r.Outcome == string(delivery.Succeeded) })
+		judged := where(func(r runrecord.Record) bool {
+			v := delivery.Verification(r.Verification)
+			return r.Type == opPromote && (v == delivery.Unverified || v == delivery.Verified)
+		})
+		backedUp := where(func(r runrecord.Record) bool { return r.Type == opBackup && r.Outcome == string(delivery.Succeeded) })
 		lt, ok := lts[env]
 		if !ok {
 			lt = LeadTime{Unknown: true}
 		}
-		out = append(out, byEnv[env].metrics(lt))
+		out = append(out, EnvironmentMetrics{Environment: env, Source: source[env], Operations: len(es),
+			Held: ratio(n("held"), promotes), Failed: ratio(n("failed"), promotes), RolledBack: ratio(n("rolledBack"), succeeded),
+			Backups: ratio(backedUp, n("backups")), ChangeFailures: ratio(failures[env], promotes), VerificationFailed: ratio(n("verificationFailed"), judged),
+			AcceptedUnknown: where(func(r runrecord.Record) bool {
+				return r.Type == opPromote && delivery.Verification(r.Verification) == delivery.AcceptedUnknown
+			}), LeadTime: lt})
 	}
 	return out
 }

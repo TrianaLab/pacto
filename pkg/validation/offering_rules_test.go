@@ -1,11 +1,16 @@
 package validation
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -106,7 +111,7 @@ func TestAllowedListUnknownNeverPasses(t *testing.T) {
 		t.Fatalf("%+v", f)
 	}
 	for _, x := range f {
-		if x.Code != refusal.AllowedListUnchecked || !x.note() || !strings.HasPrefix(x.Message, "checked at plan against the allowed") {
+		if x.Code != refusal.AllowedListUnchecked || !x.note() || !strings.HasPrefix(x.Message, "unchecked here: the Stage gate checks it against the allowed") || !strings.Contains(x.Next, "the Stage gate checks") { // the note and its Next name one checker (cold test r16 M17)
 			t.Errorf("%+v", x)
 		}
 	}
@@ -142,6 +147,11 @@ func TestDependencyKeywordNamesConfiguration(t *testing.T) {
 		}
 	}
 	if got := rules(t, tls(5), refs, acme); got != nil {
+		t.Fatal(got)
+	}
+	// An offering named otherwise provides the interface it implements.
+	tlsOffering := ConfigRefs{"tls": {Offering: offering("tls"), Interface: &adapterkit.Bundle{Contract: offering("certificate")}}}
+	if got := rules(t, tls("tls"), tlsOffering, acme); got != nil {
 		t.Fatal(got)
 	}
 }
@@ -212,7 +222,7 @@ func TestEnvironmentValuesApplyOfferingRules(t *testing.T) {
 		t.Fatalf("environments %+v", env.Errors)
 	}
 	if inline.Status != StagePass || len(inline.Warnings) != 1 || inline.Warnings[0].Code != "ALLOWED_LIST_UNCHECKED" ||
-		!strings.HasPrefix(inline.Warnings[0].Message, "configuration database: host: checked at plan") {
+		!strings.HasPrefix(inline.Warnings[0].Message, "configuration database: host: unchecked here") {
 		t.Fatalf("inline %+v", inline)
 	}
 	c, fsys = offeringConsumer(nil, "{}\n", "database:\n  host: b.apps.acme.io\n")
@@ -332,5 +342,98 @@ func TestInterfaceKeywordRefusesARouteToNoInterface(t *testing.T) {
 	checkInterfaceRefs(&res, "at", &contract.Contract{}, contract.Configuration{Values: map[string]any{"interface": "x"}}, ResolvedConfigRef{})
 	if len(res.Errors) != 0 {
 		t.Fatalf("no offering: %+v", res.Errors)
+	}
+}
+
+// TestAllowedRefusalsJudgeEachConfiguration (cold test r2 C4): planning a
+// service whose configuration sets a host outside the installation's
+// allowed domains is refused with HostNotAllowed at the value and the
+// allowed domains in the next step; an allowed host and unread lists
+// refuse nothing.
+func TestAllowedRefusalsJudgeEachConfiguration(t *testing.T) {
+	route := &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "http-route", Version: "1.0.0", Offering: "http-route"},
+		Configurations: []contract.Configuration{{Name: "provisioning", Schema: "p.json"}}}, FS: fstest.MapFS{"p.json": {Data: []byte(routeSchema)}}}
+	refsOf := func(c *contract.Contract) ConfigRefs {
+		refs, _ := ResolveConfigRefs(context.Background(), c, fstest.MapFS{}, ConfigRefOptions{Resolver: pgResolver(map[string]*contract.Bundle{"oci://r/route:1.0.0": route})})
+		return refs
+	}
+	c := refConsumer("2.4", "oci://r/route:1.0.0", map[string]any{"host": "web.example.com", "visibility": "internal"})
+	rs := AllowedRefusals(c, refsOf(c), acme)
+	if len(rs) != 1 || rs[0].Code != refusal.HostNotAllowed || rs[0].Path != "configurations.db.values.host" || !strings.Contains(rs[0].Message, "use a host under apps.acme.io") {
+		t.Fatalf("%+v", rs)
+	}
+	if AllowedHostsSentence([]string{"a.io", "b.io"}) != "The installation allows hosts under a.io, b.io." {
+		t.Error("the allowed hosts sentence")
+	}
+	if rs := AllowedRefusals(c, refsOf(c), nil); rs != nil {
+		t.Errorf("unread lists: %+v", rs)
+	}
+	ok := refConsumer("2.4", "oci://r/route:1.0.0", map[string]any{"host": "web.apps.acme.io", "visibility": "internal"})
+	ok.Configurations = append(ok.Configurations, contract.Configuration{Name: "plain", Schema: "plain.json"}) // no offering: nothing to judge
+	if rs := AllowedRefusals(ok, refsOf(ok), acme); rs != nil {
+		t.Errorf("an allowed host: %+v", rs)
+	}
+	// With no list read, each changed value a list closes is noted unread
+	// (cold test r13 M16); an unchanged one and a plain configuration are not.
+	if ns := AllowedUnread(ok, refsOf(ok), map[string]bool{"db": true, "plain": true}); len(ns) != 1 || ns[0].Code != refusal.AllowedListUnchecked ||
+		strings.Join(ns[0].Path, ".") != "configurations.db.values.host" {
+		t.Fatalf("%+v", ns)
+	}
+	if ns := AllowedUnread(ok, refsOf(ok), map[string]bool{}); ns != nil {
+		t.Errorf("an unchanged value: %+v", ns)
+	}
+}
+
+// TestHostRuleFixture (cold test r15 B1): the one host rule decides every
+// case of the fixture the dashboard's hostError reads too, so the form and
+// the plan never disagree on a host.
+func TestHostRuleFixture(t *testing.T) {
+	b, err := os.ReadFile("testdata/host-rule.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fx struct {
+		Domains []string
+		Cases   []struct {
+			Host, Issuer string
+			OK           bool
+		}
+	}
+	if err := json.Unmarshal(b, &fx); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range fx.Cases {
+		if got := HostAllowedFor(c.Host, c.Issuer, fx.Domains); got != c.OK {
+			t.Errorf("HostAllowedFor(%q, %q) = %v, want %v", c.Host, c.Issuer, got, c.OK)
+		}
+	}
+}
+
+// TestHostRuleReadsTheSiblingIssuer: a certificate signed by an internal
+// issuer may name the Service the app reaches; a public one may not, and
+// its refusal says only the domains.
+func TestHostRuleReadsTheSiblingIssuer(t *testing.T) {
+	lists := &AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"internal-ca", "public-ca"}}
+	doc := decodeSchema(t, `{"type":"object","properties":{"host":{"type":"string","x-pacto-allowed":"domains"},"issuer":{"type":"string","x-pacto-allowed":"issuers"}}}`)
+	if f := checkOfferingRules(doc, map[string]any{"host": "postgresql", "issuer": "internal-ca"}, nil, lists); f != nil {
+		t.Fatalf("internal-ca refused an in-cluster host: %+v", f)
+	}
+	f := checkOfferingRules(doc, map[string]any{"host": "postgresql", "issuer": "public-ca"}, nil, lists)
+	if len(f) != 1 || f[0].Code != refusal.HostNotAllowed || strings.Contains(f[0].Next, "inside the cluster") {
+		t.Fatalf("public-ca: %+v", f)
+	}
+	f = checkOfferingRules(doc, map[string]any{"host": "x.example.com", "issuer": "internal-ca"}, nil, lists)
+	if len(f) != 1 || !strings.HasPrefix(f[0].Next, "use a name inside the cluster") {
+		t.Fatalf("internal-ca outside: %+v", f)
+	}
+}
+
+// TestHostRuleReadsTheIssuerSetOnce: an environment's host reads the issuer
+// its values leave to the values set once.
+func TestHostRuleReadsTheIssuerSetOnce(t *testing.T) {
+	lists := &AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"internal-ca"}}
+	doc := decodeSchema(t, `{"type":"object","additionalProperties":false,"properties":{"host":{"type":"string","x-pacto-allowed":"domains","x-pacto-tier":"tunable"},"issuer":{"type":"string","x-pacto-allowed":"issuers"}}}`)
+	if got := BlockFindings(doc, map[string]any{"host": "a.apps.acme.io", "issuer": "internal-ca"}, map[string]map[string]any{"prod": {"host": "postgresql"}}, nil, lists); len(got) != 0 {
+		t.Fatalf("%+v", got)
 	}
 }

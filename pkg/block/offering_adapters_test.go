@@ -201,6 +201,7 @@ func TestOfferingPlanNeedsAdapterProof(t *testing.T) {
 	}{
 		{"no reader", nil, false, true},
 		{"read failed", &adapterkit.Proofs{Err: "registry down"}, false, true},
+		{"trust list unread", &adapterkit.Proofs{Err: "no trust list: pass --trust-file"}, false, true},
 		{"missing", &adapterkit.Proofs{}, true, false},
 		{"stale core digest", &adapterkit.Proofs{Proofs: []adapterkit.SignedProof{{Proof: stale, Signer: "release", Attests: true}}}, true, false},
 		{"untrusted signer", &adapterkit.Proofs{Proofs: []adapterkit.SignedProof{{Proof: good}}}, true, false},
@@ -222,6 +223,13 @@ func TestOfferingPlanNeedsAdapterProof(t *testing.T) {
 			if gotRefused != tc.refused || gotPerson != tc.person || !tc.refused && len(refused) > 0 {
 				t.Fatalf("refused %v, notes %+v", refused, notes)
 			}
+			// the next step reads the trust list when the proofs need it to
+			wantTrust := tc.proofs != nil && strings.Contains(tc.proofs.Err, "--trust-file")
+			for _, n := range notes {
+				if strings.HasSuffix(n.Next, " --trust-file <file>") != wantTrust {
+					t.Fatalf("next %q", n.Next)
+				}
+			}
 		})
 	}
 }
@@ -238,6 +246,13 @@ func TestProducersOfImplementing(t *testing.T) {
 	}
 	if len(p.Notes) != 1 || p.Notes[0].Code != refusal.AdapterNotConformant || p.Notes[0].Path != "adapter" || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.AdapterNotConformant}) {
 		t.Fatalf("notes %+v, person %v", p.Notes, p.NeedsPerson)
+	}
+	// A change that leaves the binding as it is (it sets allowedAccounts
+	// alone) gets no note for it (cold test r14 C15).
+	p = &Plan{Name: "postgresql", Change: Change{Edit: &Edit{Set: map[string]any{"allowedAccounts": []any{"123456789012"}}}},
+		Files: implementingFiles(t, "adapter: "+rdsRepo+"@"+rdsDigest+"\nadapterValues: {region: eu-west-1}\n")}
+	if refused := k.producersOf(t.Context(), p); len(refused) != 0 || len(p.Notes) != 0 || len(p.NeedsPerson) != 0 {
+		t.Fatalf("%v notes %+v, person %v", refusalsAt(refused), p.Notes, p.NeedsPerson)
 	}
 }
 

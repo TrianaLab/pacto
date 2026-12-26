@@ -1,0 +1,616 @@
+{
+ "domain": [
+  {
+   "key": "payments",
+   "label": "payments",
+   "kind": "domain",
+   "services": 33,
+   "attention": {
+    "errors": 8,
+    "warnings": 3
+   }
+  },
+  {
+   "key": "platform",
+   "label": "platform",
+   "kind": "domain",
+   "services": 12,
+   "attention": {
+    "errors": 0,
+    "warnings": 3
+   }
+  },
+  {
+   "key": "analytics",
+   "label": "analytics",
+   "kind": "domain",
+   "services": 5,
+   "attention": {
+    "errors": 1,
+    "warnings": 1
+   }
+  },
+  {
+   "key": "commerce",
+   "label": "commerce",
+   "kind": "domain",
+   "services": 5,
+   "attention": {
+    "errors": 4,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "fulfillment",
+   "label": "fulfillment",
+   "kind": "domain",
+   "services": 5,
+   "attention": {
+    "errors": 2,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "messaging",
+   "label": "messaging",
+   "kind": "domain",
+   "services": 5,
+   "attention": {
+    "errors": 1,
+    "warnings": 1
+   }
+  },
+  {
+   "key": "identity",
+   "label": "identity",
+   "kind": "domain",
+   "services": 4,
+   "attention": {
+    "errors": 1,
+    "warnings": 1
+   }
+  },
+  {
+   "key": "loyalty",
+   "label": "loyalty",
+   "kind": "domain",
+   "services": 4,
+   "attention": {
+    "errors": 1,
+    "warnings": 1
+   }
+  },
+  {
+   "key": "search",
+   "label": "search",
+   "kind": "domain",
+   "services": 4,
+   "attention": {
+    "errors": 0,
+    "warnings": 2
+   }
+  },
+  {
+   "key": "support",
+   "label": "support",
+   "kind": "domain",
+   "services": 4,
+   "attention": {
+    "errors": 1,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "inventory",
+   "label": "inventory",
+   "kind": "domain",
+   "services": 3,
+   "attention": {
+    "errors": 2,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "pricing",
+   "label": "pricing",
+   "kind": "domain",
+   "services": 3,
+   "attention": {
+    "errors": 0,
+    "warnings": 1
+   }
+  },
+  {
+   "key": "risk",
+   "label": "risk",
+   "kind": "domain",
+   "services": 3,
+   "attention": {
+    "errors": 1,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "content",
+   "label": "content",
+   "kind": "domain",
+   "services": 2,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "marketplace",
+   "label": "marketplace",
+   "kind": "domain",
+   "services": 2,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "media",
+   "label": "media",
+   "kind": "domain",
+   "services": 2,
+   "attention": {
+    "errors": 1,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "mobile",
+   "label": "mobile",
+   "kind": "domain",
+   "services": 2,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "partners",
+   "label": "partners",
+   "kind": "domain",
+   "services": 2,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "reviews",
+   "label": "reviews",
+   "kind": "domain",
+   "services": 2,
+   "attention": {
+    "errors": 1,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "tax",
+   "label": "tax",
+   "kind": "domain",
+   "services": 2,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "billing",
+   "label": "billing",
+   "kind": "domain",
+   "services": 1,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "checkout",
+   "label": "checkout",
+   "kind": "domain",
+   "services": 1,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "orders",
+   "label": "orders",
+   "kind": "domain",
+   "services": 1,
+   "attention": {
+    "errors": 0,
+    "warnings": 1
+   }
+  },
+  {
+   "key": "(none)",
+   "label": "No domain",
+   "kind": "none",
+   "services": 51,
+   "attention": {
+    "errors": 1,
+    "warnings": 2
+   }
+  },
+  {
+   "key": "(external)",
+   "label": "External systems",
+   "kind": "external",
+   "services": 0,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  }
+ ],
+ "team": [
+  {
+   "key": "team:payments",
+   "label": "payments",
+   "kind": "team",
+   "services": 31,
+   "attention": {
+    "errors": 8,
+    "warnings": 3
+   }
+  },
+  {
+   "key": "team:platform",
+   "label": "platform",
+   "kind": "team",
+   "services": 18,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:team-bookings",
+   "label": "team-bookings",
+   "kind": "team",
+   "services": 10,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:data-platform",
+   "label": "data-platform",
+   "kind": "team",
+   "services": 7,
+   "attention": {
+    "errors": 2,
+    "warnings": 2
+   }
+  },
+  {
+   "key": "team:growth-team",
+   "label": "growth-team",
+   "kind": "team",
+   "services": 7,
+   "attention": {
+    "errors": 1,
+    "warnings": 2
+   }
+  },
+  {
+   "key": "team:logistics-team",
+   "label": "logistics-team",
+   "kind": "team",
+   "services": 7,
+   "attention": {
+    "errors": 3,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:platform-foundations",
+   "label": "platform-foundations",
+   "kind": "team",
+   "services": 5,
+   "attention": {
+    "errors": 0,
+    "warnings": 1
+   }
+  },
+  {
+   "key": "team:support-team",
+   "label": "support-team",
+   "kind": "team",
+   "services": 5,
+   "attention": {
+    "errors": 1,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:catalog-team",
+   "label": "catalog-team",
+   "kind": "team",
+   "services": 4,
+   "attention": {
+    "errors": 2,
+    "warnings": 2
+   }
+  },
+  {
+   "key": "team:checkout",
+   "label": "checkout",
+   "kind": "team",
+   "services": 4,
+   "attention": {
+    "errors": 1,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:identity-team",
+   "label": "identity-team",
+   "kind": "team",
+   "services": 4,
+   "attention": {
+    "errors": 1,
+    "warnings": 1
+   }
+  },
+  {
+   "key": "team:messaging-team",
+   "label": "messaging-team",
+   "kind": "team",
+   "services": 3,
+   "attention": {
+    "errors": 1,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:partner-integrations",
+   "label": "partner-integrations",
+   "kind": "team",
+   "services": 3,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:risk",
+   "label": "risk",
+   "kind": "team",
+   "services": 3,
+   "attention": {
+    "errors": 1,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:billing",
+   "label": "billing",
+   "kind": "team",
+   "services": 2,
+   "attention": {
+    "errors": 0,
+    "warnings": 1
+   }
+  },
+  {
+   "key": "team:commerce-team",
+   "label": "commerce-team",
+   "kind": "team",
+   "services": 2,
+   "attention": {
+    "errors": 1,
+    "warnings": 1
+   }
+  },
+  {
+   "key": "team:content-team",
+   "label": "content-team",
+   "kind": "team",
+   "services": 2,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:finance-team",
+   "label": "finance-team",
+   "kind": "team",
+   "services": 2,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:frontend-team",
+   "label": "frontend-team",
+   "kind": "team",
+   "services": 2,
+   "attention": {
+    "errors": 1,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:infra-data",
+   "label": "infra-data",
+   "kind": "team",
+   "services": 2,
+   "attention": {
+    "errors": 0,
+    "warnings": 1
+   }
+  },
+  {
+   "key": "team:media-team",
+   "label": "media-team",
+   "kind": "team",
+   "services": 2,
+   "attention": {
+    "errors": 1,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:mobile-team",
+   "label": "mobile-team",
+   "kind": "team",
+   "services": 2,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:payments-ops",
+   "label": "payments-ops",
+   "kind": "team",
+   "services": 2,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:pricing-team",
+   "label": "pricing-team",
+   "kind": "team",
+   "services": 2,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:reviews-team",
+   "label": "reviews-team",
+   "kind": "team",
+   "services": 2,
+   "attention": {
+    "errors": 1,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:search-team",
+   "label": "search-team",
+   "kind": "team",
+   "services": 2,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "dri:partner-integrations",
+   "label": "partner-integrations",
+   "kind": "team",
+   "services": 1,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:ledger-team",
+   "label": "ledger-team",
+   "kind": "team",
+   "services": 1,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:orders",
+   "label": "orders",
+   "kind": "team",
+   "services": 1,
+   "attention": {
+    "errors": 0,
+    "warnings": 1
+   }
+  },
+  {
+   "key": "team:platform-data",
+   "label": "platform-data",
+   "kind": "team",
+   "services": 1,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:platform-foundations-security",
+   "label": "platform-foundations-security",
+   "kind": "team",
+   "services": 1,
+   "attention": {
+    "errors": 0,
+    "warnings": 1
+   }
+  },
+  {
+   "key": "team:platform-security",
+   "label": "platform-security",
+   "kind": "team",
+   "services": 1,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "team:team-storage",
+   "label": "team-storage",
+   "kind": "team",
+   "services": 1,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "(external)",
+   "label": "External systems",
+   "kind": "external",
+   "services": 0,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "(unowned)",
+   "label": "No identified owner",
+   "kind": "unowned",
+   "services": 9,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "(unknown)",
+   "label": "Owner unknown",
+   "kind": "unknown",
+   "services": 7,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  }
+ ]
+}

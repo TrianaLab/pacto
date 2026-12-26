@@ -68,6 +68,9 @@ type Query struct {
 	// claimsBySvc memoizes serviceOwnerClaims per service: every list,
 	// aggregate and owner answer walks it for each service.
 	claimsBySvc func() map[ServiceKey]ownerClaimSet
+	// currentOwners memoizes the owners every service's current claims name
+	// (Memberships reads them on every request: who is looking).
+	currentOwners func() []contract.Owner
 	// availNames memoizes the declared dependency edges by provider every
 	// availIndex reads, and useIdx the indexes every offering use joins
 	// (offeringUsesIn): an offering detail read builds neither again.
@@ -75,22 +78,28 @@ type Query struct {
 	useIdx     func() useIndexes
 	// offeringList memoizes buildOfferingList.
 	offeringList func() offeringListMemo
+	// usesOf memoizes the uses of each offering by name that the consumes and
+	// phase filters read: a service page asks it once per phase and claim.
+	usesOf *sync.Map
 	// affected keeps the items of the last Affected question asked (see
 	// affectedItems), so the pages of one answer read them once.
 	affected *atomic.Pointer[affectedMemo]
+	// facts memoizes Memo's aggregates (pkg/facts), per snapshot.
+	facts *sync.Map
 }
 
 // NewQuery wraps a snapshot in a query view. It projects the external
 // systems once, after any restriction, so the fold ranks on what the viewer
 // may see.
 func NewQuery(s *FleetSnapshot) *Query {
-	q := &Query{base: s, members: &sync.Map{}, maps: &sync.Map{}, affected: &atomic.Pointer[affectedMemo]{}}
+	q := &Query{base: s, members: &sync.Map{}, maps: &sync.Map{}, usesOf: &sync.Map{}, affected: &atomic.Pointer[affectedMemo]{}, facts: &sync.Map{}}
 	q.snap, q.externals, q.folded = foldExternals(s)
 	q.attention = sync.OnceValue(q.gatherAttention)
 	q.contracts = sync.OnceValue(q.resourceContracts)
 	q.declaredDeps = sync.OnceValue(q.buildDeclaredDeps)
 	q.overview = sync.OnceValue(q.buildOverview)
 	q.claimsBySvc = sync.OnceValue(q.buildOwnerClaims)
+	q.currentOwners = sync.OnceValue(q.buildCurrentOwners)
 	q.content = sync.OnceValue(s.ContentID)
 	q.repos = sync.OnceValue(func() map[string]*repositoryEntry { return buildRepositoryIndex(q.snap) })
 	q.joined = sync.OnceValue(q.joinRuns)
@@ -111,7 +120,15 @@ func (q *Query) ContentID() string { return q.content() }
 // [AmbiguousError] listing the qualified keys, so unrelated same-named services
 // are never silently conflated.
 func (q *Query) resolveService(identifier string) (*ServiceRecord, error) {
+	// A published revision outranks a local folder of the same name (cold
+	// test r14 C19): the bare key a checkout gets never hides the one
+	// published service so named. The exact key answers at once otherwise.
 	if s := q.snap.Services[ServiceKey(identifier)]; s != nil {
+		if q.onlyLocal(s) {
+			if p := q.onePublished(identifier); p != nil {
+				return p, nil
+			}
+		}
 		return s, nil
 	}
 	var matches []*ServiceRecord
@@ -133,6 +150,44 @@ func (q *Query) resolveService(identifier string) (*ServiceRecord, error) {
 		sort.Strings(keys)
 		return nil, &AmbiguousError{Kind: "service", ID: identifier, Matches: keys}
 	}
+}
+
+// onePublished is the one service named name that is not only a local
+// folder; nil when there is none or more than one.
+func (q *Query) onePublished(name string) *ServiceRecord {
+	var found *ServiceRecord
+	for _, s := range q.snap.Services {
+		if s.Name != name || q.onlyLocal(s) {
+			continue
+		}
+		if found != nil {
+			return nil
+		}
+		found = s
+	}
+	return found
+}
+
+// ReadsOnlyFolders reports whether every source of the snapshot reads
+// folders (or there is none): no registry, cluster or evidence feeds it, so
+// a missing service may well be published elsewhere (cold test r14 C19).
+func (q *Query) ReadsOnlyFolders() bool {
+	for _, s := range q.snap.Sources {
+		if s.Kind != "local" {
+			return false
+		}
+	}
+	return true
+}
+
+// onlyLocal reports whether every revision of s was read from a folder.
+func (q *Query) onlyLocal(s *ServiceRecord) bool {
+	for _, rk := range s.Revisions {
+		if r := q.snap.Revisions[rk]; r == nil || !strings.HasPrefix(r.RequestedRef, "file://") {
+			return false
+		}
+	}
+	return len(s.Revisions) > 0
 }
 
 // resolveServiceOrReplaced is resolveService that, when identifier names no
@@ -274,15 +329,25 @@ func (q *Query) meta() Meta {
 type NotFoundError struct {
 	Kind string
 	ID   string
+	// Why, CLI and MCP, when set, say why the identity is absent and the
+	// next step, in place of searching the fleet.
+	Why, CLI, MCP string
 }
 
 func (e *NotFoundError) Error() string {
-	return fmt.Sprintf("%s %q not found in the fleet snapshot", e.Kind, e.ID)
+	msg := fmt.Sprintf("%s %q not found in the fleet snapshot", e.Kind, e.ID)
+	if e.Why != "" {
+		msg += ": " + e.Why
+	}
+	return msg
 }
 
 // Unwrap is the refusal every surface answers for e: NotFound at its kind,
-// whose next step searches the fleet.
+// whose next step searches the fleet unless e names its own.
 func (e *NotFoundError) Unwrap() error {
+	if e.CLI != "" {
+		return refusal.New(refusal.NotFound, e.Kind, e.Error()).WithCLI(e.CLI).WithMCP(e.MCP)
+	}
 	return refusal.New(refusal.NotFound, e.Kind, e.Error()).WithCLI("pacto fleet search").WithMCP("pacto_fleet_search")
 }
 
@@ -811,7 +876,7 @@ func (q *Query) GetService(name string) (*ServiceView, error) {
 		// (configuration references live in the contract's configurations);
 		// observed edges live in the separate observed adjacency index (and the
 		// graph's observed layer), so they never masquerade as declared intent here.
-		if rel.FromService == s.Key && rel.Type == RelationshipDependency && rel.Provenance == ProvenanceDeclared {
+		if rel.FromService == s.Key && !rel.tried && rel.Type == RelationshipDependency && rel.Provenance == ProvenanceDeclared {
 			view.Dependencies = append(view.Dependencies, *rel)
 		}
 	}

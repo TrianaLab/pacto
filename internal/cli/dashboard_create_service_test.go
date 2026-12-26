@@ -513,3 +513,12 @@ func TestAllowedForReadsTheEnvironmentsInstallation(t *testing.T) {
 	q := consumableQuery(t)
 	expect(t, allowedFor(q, nil)("prod") == nil, "an unread installation gave lists")
 }
+
+// TestCreateRequestCarriesWithout: what the person leaves out reaches the
+// create the dashboard plans.
+func TestCreateRequestCarriesWithout(t *testing.T) {
+	h := newCreateHost(t, false, true)
+	in := createIn
+	in.Without = []string{"postgresql"}
+	expect(t, slices.Equal(h.c.request(h.req(), h.path, in).Create.Without, []string{"postgresql"}), "without reaches the create")
+}

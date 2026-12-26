@@ -1,7 +1,8 @@
 // One signed write for every page that publishes a declaration as the person (frontend-08). After a plan, the write it
 // allows: where the host signs with a fresh login the inputs are kept for that intent and the page leaves for the sign-in,
 // coming back to an address that carries ?signed=<intent>; elsewhere it writes a draft, or says why it saves none.
-import { hostSignsIn, signIn } from '../../lib/session.svelte.ts';
+import { leaveToSignIn } from './freshSignIn.ts';
+import { is } from './states.ts';
 
 export type SignablePlan = { plan?: { intentDigest?: string } | null; write: { available: boolean; reason?: string }; signing: { mode: string; reason?: string }; noDraft?: string; signTicket?: string };
 export type Replanned = { signedIn?: boolean; plan?: { intentDigest?: string } | null };
@@ -11,13 +12,10 @@ export async function runSignedWrite<K>(p: SignablePlan, o: { verb: string; key:
   const intent = p.plan?.intentDigest;
   if (!intent) return `Pacto returned no plan to ${o.verb}`;
   if (!p.write.available) return p.write.reason || `This dashboard cannot write it; run the command instead`;
-  if (p.signing.mode !== 'fresh-login') { if (p.noDraft) return p.noDraft; await o.draft(intent); return null; }
+  if (!is('signing.mode', p.signing.mode, 'signs')) { if (p.noDraft) return p.noDraft; await o.draft(intent); return null; }
   try { sessionStorage.setItem(o.key(intent), JSON.stringify(o.keep)); } catch { /* the person fills the form again */ }
-  const back = o.back(intent);
-  if (hostSignsIn()) signIn(back, true);
-  else if (p.signTicket) location.assign(`/auth/sign?ticket=${encodeURIComponent(p.signTicket)}&return=${encodeURIComponent(location.pathname + back)}`);
-  else return p.signing.reason || 'Signing needs a sign-in with the identity provider';
-  return null;
+  // every publish asks for a fresh sign-in (freshSignIn.ts): this one leaves for it and resumes on the way back
+  return leaveToSignIn(o.back(intent), p.signTicket) ? null : p.signing.reason || 'Signing needs a sign-in with the identity provider';
 }
 
 // resumeSignedWrite is the way back from the sign-in: the inputs kept for that intent, planned again and signed only when

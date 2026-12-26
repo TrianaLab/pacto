@@ -277,11 +277,11 @@ steps:
         because: pacto block test fails no check on team-cache in A
       - platformJQ:
           input: ${REPORT}
-          filter: '[.Checks[] | select(.Verdict == "failed") | .Check] | join(",") == ""'
+          filter: '[.checks[] | select(.verdict == "failed") | .check] | join(",") == ""'
         because: pacto block test fails no check on team-cache
       - platformJQ:
           input: ${REPORT}
-          filter: .Verdict
+          filter: .verdict
           raw: true
         save: A_VERDICT
       - pacto: [block, test, "${A_REF}", --attach, --sign-key, "${KEYS}/a.key", --rekor-url=]
@@ -451,7 +451,13 @@ steps:
       # claims namespace payments of eu-prod, and a Flux source over it names
       # both.
       - keys: {dir: "${KEYS}", ed25519: [agent]}
-      - write: {path: "${WORK}/trust-agent.yaml", content: "sources:\n  allowedHosts: [argo.acme.io]\n"}
+      # The trust file lists the agent's key as a publisher of sources
+      # (blocks.publishers): a key the installation does not trust for the
+      # kind names no person, so its publish only drafts (unified audit
+      # R12-13).
+      - run: [jq, -n, --rawfile, k, "${KEYS}/agent.pub", '{sources: {allowedHosts: ["argo.acme.io"]}, publishers: [{key: $$k, kinds: ["source"]}]}']
+        save: TRUST_AGENT
+      - write: {path: "${WORK}/trust-agent.yaml", content: "${TRUST_AGENT}"}
       - pacto: [block, publish, source/argo-prod, --registry, "${REG_HOST}/acme", --trust-file, "${WORK}/trust-agent.yaml", --sign-key, "${KEYS}/agent.key",
           --rekor-url=, -o, json, --values-json, '{"type":"argocd","url":"https://argo.acme.io","project":"payments","cluster":"eu-prod","namespace":"payments"}']
         because: the agent publishes the Argo CD source argo-prod
@@ -598,11 +604,11 @@ steps:
         because: pacto block test fails team-cache 1.1.0, which breaks consumers within major 1
       - platformJQ:
           input: ${REPORT11}
-          filter: '[.Checks[] | select(.Check == 7)][0] | .Verdict == "failed" and any(.Refusals[]; .code == "VersionBumpRequired")'
+          filter: '[.checks[] | select(.check == 7)][0] | .verdict == "failed" and any(.refusals[]; .code == "VersionBumpRequired")'
         because: check 7 fails team-cache 1.1.0 with VersionBumpRequired
       - platformJQ:
           input: ${REPORT11}
-          filter: '[.Checks[] | select(.Check == 7)][0].Refusals[0].message'
+          filter: '[.checks[] | select(.check == 7)][0].refusals[0].message'
           raw: true
         save: BUMP
       - pass: "VersionBumpRequired: ${BUMP}"

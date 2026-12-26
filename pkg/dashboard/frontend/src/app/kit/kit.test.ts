@@ -4,7 +4,8 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet, type Component } from 'svelte';
 import fixtures from './kit.fixtures.json';
-import { localStamp } from './kit.ts';
+import { localStamp, asOfText, localDay, localTime } from './kit.ts';
+import { lineDiff } from './lineDiff.ts';
 import St from './St.svelte';
 import Pv from './Pv.svelte';
 import Crumb from './Crumb.svelte';
@@ -73,8 +74,8 @@ const CASES: Record<string, Case> = {
   'station-plain': [Station, { name: 'prod <eu>', sub: 'plain', state: 'weird' }],
   term: [Term, { k: 'stage' }],
   'term-text': [Term, { k: 'offering', text: 'offerings' }],
-  tv: [Tv, { n: '4', children: raw('<p>x</p>') }],
-  'tv-open': [Tv, { n: '12 rows', children: raw('<p>x</p>') }],
+  tv: [Tv, { children: raw('<p>x</p>') }],
+  'tv-open': [Tv, { children: raw('<p>x</p>') }],
   fig: [Fig, { question: 'Who breaks?', answer: '3 consumers', children: raw('<p>body</p>') }],
   'fig-long': [Fig, { question: 'Q', answer: 'one two three four five six seven eight nine ten eleven twelve thirteen', children: raw('<p>b</p>'), aside: raw('<p>a</p>'), foot: 'f', cls: 'wide', key: false }],
   'fig-nokey': [Fig, { question: 'Q', answer: 'short', children: raw('<p>b</p>'), key: false }],
@@ -87,8 +88,8 @@ const CASES: Record<string, Case> = {
   'table-total': [Table, { cols: [{ l: 'N', v: (r: { n: string }) => r.n }], rows: Array.from({ length: 50 }, (_, i) => ({ n: 't' + i })), page: 3, total: 500, pageKey: 'p2' }],
   treemap: [Treemap, { items: tiles, label: 'Teams' }],
   'treemap-h': [Treemap, { items: [{ name: 'a', v: 3, href: '#/a' }, { name: 'b', v: 1, href: '#/b' }], label: 'Small', H: 300 }],
-  waffle: [Waffle, { list: [{ name: 'a', state: 'ok', items: 0 }, { name: 'b<c', state: 'err', items: 2 }, { name: 'c', state: 'err', items: 1 }, { name: 'd', state: 'inferred', items: 0 }, { name: 'e', state: 'unknown', items: 0 }] }],
-  'waffle-paged': [Waffle, { list: Array.from({ length: 8 }, (_, i) => ({ name: 's' + i, state: ['ok', 'warn'][i % 2], items: i })), page: 2, per: 3 }],
+  waffle: [Waffle, { list: [{ name: 'a', state: 'ok', items: 0 }, { name: 'b<c', state: 'err', items: 2 }, { name: 'c', state: 'err', items: 1 }, { name: 'd', state: 'inferred', items: 0 }, { name: 'e', state: 'unknown', items: 0 }], f: GOLDEN(5) }],
+  'waffle-paged': [Waffle, { list: Array.from({ length: 8 }, (_, i) => ({ name: 's' + i, state: ['ok', 'warn'][i % 2], items: i })), f: GOLDEN(8), page: 2, per: 3 }],
   lbx: [Lbx, { id: 'f1', key: 'env', label: 'Environment', groups: [['', [['prod', 'Production', 3], ['stg', 'Staging']]]] }],
   'lbx-multi': [Lbx, { id: 'f2', key: 'team', label: 'Team', multi: true, sel: ['a', 'b', 'c'], all: 'All teams', groups: [['Mine', [['a', 'A', 1], ['b', 'B']]], ['Others', [['c', 'C'], ['d', 'D', 0]]], ['Empty', []]], cls: 'show-f', btnCls: 'sm', popCls: 'wide', qCls: 'q', ph: 'Find a team' }],
   'lbx-allv': [Lbx, { id: 'f3', key: 'k', label: 'Scope', allV: 'all', sel: ['all'], groups: [['', [['x', 'X'], ['inst:eu', 'EU']]]] }],
@@ -101,13 +102,15 @@ const CASES: Record<string, Case> = {
   'probrows-more': [ProbRows, { list: probs, opts: { label: 'Needs <you>', max: 1, link: false, moreHref: '#/services?all=1' } }],
   'probrows-empty': [ProbRows, { list: [], opts: { empty: 'All <clear>.' } }],
   apall: [ApAll, { spec: { goal: 'Fix <all>', text: '' } }],
-  toastact: [ToastAct, { msg: 'Approved <x>', id: 'approve:a&b' }],
+  toastact: [ToastAct, { msg: 'Approve <x>', id: 'approve:a&b' }],
   contactlinks: [ContactLinks, { links: contacts('pay<ments') }],
-  actconfirm: [ActionConfirm, { id: 'claim:ext-<a>', plan: plan('actionspec-claim') }],
-  'actconfirm-approve': [ActionConfirm, { id: 'approve:promote-billing', plan: plan('actionspec-approve') }],
+  actconfirm: [ActionConfirm, { id: 'claim:ext-<a>', plan: plan('actionspec-claim'), action: 'local' }],
+  'actconfirm-approve': [ActionConfirm, { id: 'approve:promote-billing', plan: plan('actionspec-approve'), action: 'local' }],
   'strip4-ok': [Strip4, { name: 'c', status: { dims: { contract: { s: 'ok', r: 'c' }, runtime: { s: 'ok', r: 'r' }, deps: { s: 'ok', r: 'd' }, health: { s: 'ok', r: 'h' } }, worst: 'ok', wd: null, headline: 'Every dimension checks out' } }],
 };
 
+// the served fact a Waffle draws (golden.services): its pager's total is the fact's, never the squares counted
+function GOLDEN(total: number) { return { key: 'golden.services', total, known: true, rows: [], unit: 'service', scope: { object: 'gp' }, asOf: '' }; }
 const fx = fixtures as Record<string, { hash?: string; call: string; html: string }>;
 const parse = (html: string) => { const t = document.createElement('template'); t.innerHTML = html; return t.content; };
 
@@ -156,4 +159,67 @@ it('names one concept per glossary term', () => {
   expect(GL.provider[1]).toMatch(/dependency/);
   expect(GL.binding[1]).toMatch(/adapter binding[\s\S]*identity binding/);
   expect(GL.owner[0]).toBe('Owner (team)');
+});
+
+// cold test 2, C3: Show the change reads as a diff against the published file, with a little context around each change
+describe('localStamp: the one way every page writes a time (r5 B3, M10)', () => {
+  it('reads the reader\'s clock on 24 hours, with no zone and no AM or PM', () => {
+    expect(localStamp(new Date(2026, 11, 16, 15, 30).toISOString())).toBe('2026-12-16 15:30');
+    expect(localStamp(new Date(2026, 11, 16, 8, 5).toISOString())).toBe('2026-12-16 08:05');
+    expect(localStamp('')).toBe('');
+    expect(localStamp('soon')).toBe('soon');
+  });
+  // cold test 15 M3: the header's as-of, a day and a time of day are cut from the same stamp, never another format
+  it('is the format of the as-of, the day and the time of day too', () => {
+    const t = new Date(2026, 10, 9, 13, 11);
+    expect(asOfText(t.toISOString())).toBe('2026-11-09 13:11');
+    expect([localDay(t.getTime()), localTime(t.getTime())]).toEqual(['2026-11-09', '13:11']);
+    expect(asOfText('')).toBe('');
+    expect([localDay(NaN), localTime(NaN)], 'a record with no valid time writes nothing and throws nothing').toEqual(['', '']);
+  });
+});
+
+describe('lineDiff', () => {
+  it('marks what a change adds and drops, with context, and folds what it leaves alone', () => {
+    const was = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].join('\n');
+    const now = ['a', 'b', 'c', 'd', 'e', 'f', 'G', 'h', 'i'].join('\n');
+    expect(lineDiff(was, now, 1)).toBe(['…', '  f', '- g', '+ G', '  h', '+ i'].join('\n'));
+    expect(lineDiff(was, was)).toBe('');
+  });
+});
+
+// V44 detector: a state glyph is drawn once, never as the kit glyph followed by the same glyph in the text ("✓ ✓ Published")
+import { readFileSync as rf, readdirSync as rd, statSync as stt } from 'node:fs';
+import { join as jn } from 'node:path';
+it('no glyph is doubled by its text', () => {
+  const files = (d: string): string[] => rd(d).flatMap((f) => { const p = jn(d, f); return stt(p).isDirectory() ? files(p) : p.endsWith('.svelte') ? [p] : []; });
+  const bad = files('src/app').flatMap((f) => [...rf(f, 'utf8').matchAll(/>([✓✕▲⧗])<\/span>\s*(?:<[^>]+>\s*)*\1/g)].map((m) => `${f}: ${m[0].slice(0, 60)}`));
+  expect(bad).toEqual([]);
+});
+
+// V39b: an opened panel scrolls into view and takes focus
+import { reveal } from './post.ts';
+it('reveal brings an opened panel into view and focuses it', async () => {
+  const el = document.createElement('section'); document.body.append(el);
+  let seen = false; el.scrollIntoView = () => { seen = true; };
+  reveal(el);
+  await new Promise((r) => requestAnimationFrame(() => r(null)));
+  expect(seen).toBe(true);
+  expect(document.activeElement).toBe(el);
+  el.remove();
+});
+
+// V03 (RC02): a page with no draft control promises no draft
+import { ownerOnlySaid } from './kit.ts';
+it('the owner line promises drafts only where a draft control exists', () => {
+  expect(ownerOnlySaid('team-platform')).toContain('drafts they review');
+  expect(ownerOnlySaid('team-platform', false)).toBe('Owned by team platform. Only they change it.');
+});
+
+// V38 (RC42): one glossary record: every key once (a duplicate crashes the Glossary), and the terms testers met unexplained
+import { GLOSSARY as GLOSS_ALL } from './kit.ts';
+it('the glossary holds each term once and explains applier, WAL, member, re-approve and canvas', () => {
+  const ks = GLOSS_ALL.map((e) => e.k);
+  expect(ks.length).toBe(new Set(ks).size);
+  for (const t of ['applier', 'wal archive', 'member cluster', 're-approve', 'canvas']) expect(GLOSS_ALL.some((e) => e.t.toLowerCase() === t), t).toBe(true);
 });

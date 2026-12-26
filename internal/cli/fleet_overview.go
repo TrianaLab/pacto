@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -11,8 +12,9 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/trianalab/pacto/v5/internal/app"
-	"github.com/trianalab/pacto/v5/internal/shellquote"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/shellquote"
 	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
@@ -30,18 +32,29 @@ func newFleetOverviewCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return printFleetOverview(cmd, q.Overview(), v.GetString(outputFormatKey))
+			return printFleetOverview(cmd, q, v.GetString(outputFormatKey))
 		},
 	}
 }
 
-func printFleetOverview(cmd *cobra.Command, ov *fleet.Overview, format string) error {
+// OverviewAnswer is the overview with the fleet summary facts beside it: the
+// services, inferred services and outside systems are counted by pkg/facts
+// alone, the one function GET /api/facts and pacto_fleet_facts read too.
+type OverviewAnswer struct {
+	*fleet.Overview
+	Facts []facts.Fact `json:"facts"`
+}
+
+func printFleetOverview(cmd *cobra.Command, q *fleet.Query, format string) error {
+	ov := q.Overview()
 	fleet.KeepServedTools(ov.Attention.Items, fleet.NoTools) // the CLI serves no MCP tool
-	return formatResult(cmd, format, ov, func() error {
+	in := facts.Input{Q: q}
+	sum := facts.SummaryOf(q)
+	return formatResult(cmd, format, OverviewAnswer{ov, sum}, func() error {
 		w := cmd.OutOrStdout()
 		s := &ov.Summary
 		printOverviewHeader(w, ov)
-		printOverviewFirstRisks(w, ov)
+		printOverviewFirstRisks(w, ov, sum)
 		printOverviewTargets(w, s)
 		_, _ = fmt.Fprintf(w, "Evidence: %d targets with evidence (%d stale) · %d never observed\n", s.Evidence.WithEvidence, s.Evidence.Stale, s.Evidence.WithoutEvidence)
 		h := s.OperationalHealth
@@ -52,7 +65,7 @@ func printFleetOverview(cmd *cobra.Command, ov *fleet.Overview, format string) e
 		_, _ = fmt.Fprintf(w, "Owners: %d declared · %d disputed · %d none declared · %d unknown\n", o.Consistent, o.Conflicting, o.Unowned, o.Unknown)
 		c := s.Coverage
 		_, _ = fmt.Fprintf(w, "Coverage: %d of %d required assertions evaluated on %d targets; %d report none\n", c.Evaluated, c.Required, c.Reporting, c.NotReporting)
-		printOverviewDomains(w, s.ByDomain)
+		printOverviewDomains(w, s.ByDomain, func(d fleet.DomainTally) string { return domainServices(in, d) })
 		printIncompleteSources(w, ov.Meta.Sources, ov.Meta.SourcesTruncated)
 		src := sourceArgsText(cmd)
 		for _, ep := range ov.EntryPoints {
@@ -76,9 +89,17 @@ func printOverviewHeader(w io.Writer, ov *fleet.Overview) {
 // printOverviewFirstRisks prints the first-value lines: the fleet, its three
 // first risks (a risk Pacto cannot observe reads unknown with the reason,
 // never 0) and where to go next.
-func printOverviewFirstRisks(w io.Writer, ov *fleet.Overview) {
+func printOverviewFirstRisks(w io.Writer, ov *fleet.Overview, sum []facts.Fact) {
 	s, fr := &ov.Summary, &ov.FirstRisks
-	_, _ = fmt.Fprintf(w, "fleet     %s, %d inferred, %d with an owner\n", words.Count(s.Services, "service", "services"), s.InferredServices, s.Ownership.Consistent)
+	declared := "services unknown"
+	if n, ok := factTotal(sum, "services.declared"); ok {
+		declared = words.Count(n, "service", "services")
+	}
+	inferred := "unknown"
+	if n, ok := factTotal(sum, "services.inferred"); ok {
+		inferred = fmt.Sprint(n)
+	}
+	_, _ = fmt.Fprintf(w, "fleet     %s, %s inferred, %d with an owner\n", declared, inferred, s.Ownership.Consistent)
 	_, _ = fmt.Fprintf(w, "risks     %s, %s, %s\n", riskText(fr.UndeclaredCalls, "undeclared call", ""),
 		riskText(fr.OutOfRange, "incompatible version", " running"), riskText(fr.Unowned, "service", " with no owner"))
 	_, _ = fmt.Fprintln(w, "next      open My work, or run pacto fleet attention")
@@ -149,7 +170,25 @@ func printContractCompleteness(w io.Writer, c fleet.FleetCompleteness) {
 	_, _ = fmt.Fprintln(w, line)
 }
 
-func printOverviewDomains(w io.Writer, rows []fleet.DomainTally) {
+// factTotal is the total of the fact key in sum; false when Pacto cannot tell.
+func factTotal(sum []facts.Fact, key string) (int, bool) {
+	i := slices.IndexFunc(sum, func(f facts.Fact) bool { return f.Key == key })
+	if i < 0 || !sum[i].Known {
+		return 0, false
+	}
+	return sum[i].Total, true
+}
+
+// domainServices is the fact domain.services for one overview domain row,
+// the No domain and Unknown domain rows by their filter values. A domain is
+// a filter the fleet never refuses, and domain.services is known whenever it
+// is computed, so it never answers unknown.
+func domainServices(in facts.Input, d fleet.DomainTally) string {
+	f, _ := facts.Compute(in, "domain.services", facts.Scope{Object: domainLabel(d)})
+	return fmt.Sprint(f.Total)
+}
+
+func printOverviewDomains(w io.Writer, rows []fleet.DomainTally, services func(fleet.DomainTally) string) {
 	if len(rows) == 0 {
 		return
 	}
@@ -157,8 +196,8 @@ func printOverviewDomains(w io.Writer, rows []fleet.DomainTally) {
 	// Compliance, staleness and health count targets; the rest count services.
 	_, _ = fmt.Fprintln(tw, "DOMAIN\tTARGETS\tNC-TARGETS\tUNKNOWN-TARGETS\tSTALE-TARGETS\tFAILING-TARGETS\tSERVICES\tGAPS\tNO-OWNER\tOWNER-UNKNOWN\tRUN-NOWHERE")
 	for _, d := range rows {
-		_, _ = fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n", domainLabel(d), d.Targets, d.NonCompliant, d.Unknown, d.Stale, d.FailingHealth,
-			d.Services, d.WithGaps, d.Unowned, d.OwnerUnknown, d.NotDeployed)
+		_, _ = fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%d\t%s\t%d\t%d\t%d\t%d\n", domainLabel(d), d.Targets, d.NonCompliant, d.Unknown, d.Stale, d.FailingHealth,
+			services(d), d.WithGaps, d.Unowned, d.OwnerUnknown, d.NotDeployed)
 	}
 	_ = tw.Flush()
 }

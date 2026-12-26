@@ -265,3 +265,105 @@ func TestBehindChangesIsEveryVerdict(t *testing.T) {
 		t.Fatalf("changes = %v, verdicts = %v", got, each)
 	}
 }
+
+// Round 3 W09 (RC13): the Promotions figure, the change failure rate and their
+// drills count one set: Behind lists exactly the records Aggregate counts.
+func TestBehindDeliveryFiguresCountTheAggregateSet(t *testing.T) {
+	s := behindFixture()
+	promotes, bad := 0, 0
+	for _, e := range aggBy(s, "", Scope{}).Totals.Environments {
+		promotes += e.Failed.Of
+		bad += e.Failed.Count + e.RolledBack.Count
+	}
+	if got := behind(t, s, Scope{}, "promotions", ""); len(got) != promotes || promotes == 0 {
+		t.Fatalf("promotions drill = %d records, the figure counts %d", len(got), promotes)
+	}
+	if got := behind(t, s, Scope{}, "changeFailures", ""); len(got) != bad || bad < 2 {
+		t.Fatalf("change failures drill = %d records, the rate counts %d", len(got), bad)
+	}
+}
+
+// TestChangeFailureCountsEachChangeOnce (R7-03, RC13): a promote that
+// failed and the rollback that undid it (its from is the promote's to, on
+// the same Stage) are one change failure, in the rate and in its drill; a
+// rollback that undoes a promote that succeeded still counts.
+func TestChangeFailureCountsEachChangeOnce(t *testing.T) {
+	failed := promote(delivery.Failed, delivery.Unverified, hoursAgo(5))
+	failed.To = digest('f')
+	undo := op(opRollback, delivery.Succeeded, "", hoursAgo(4))
+	undo.From = digest('f')
+	ok := verifiedTo(digest('g'), hoursAgo(3))
+	undoOK := op(opRollback, delivery.Succeeded, "", hoursAgo(2))
+	undoOK.From = digest('g')
+	s := set(failed, undo, ok, undoOK)
+	prod := agg(s).Totals.Environments[0]
+	recs, err := Behind(s, Query{Window: Window{Since: aggNow.Add(-DefaultWindow), Until: aggNow}}, Scope{}, aggNow, "changeFailures", "")
+	if err != nil || prod.ChangeFailures.Count != 2 || prod.ChangeFailures.Of != 2 || len(recs) != 2 {
+		t.Fatalf("change failures %+v, drill %d (%v): want 2 of 2 promotions", prod.ChangeFailures, len(recs), err)
+	}
+	if slices.ContainsFunc(recs, func(r runrecord.Record) bool { return r.ID == undo.ID }) {
+		t.Fatal("the rollback of a failed promote counts the failure twice")
+	}
+}
+
+// TestBackupsAreADataStoreFigure (R7-03): the backups figure counts the
+// backup operations its drill lists, and how many succeeded.
+func TestBackupsAreADataStoreFigure(t *testing.T) {
+	s := set(op(opBackup, delivery.Succeeded, "", hoursAgo(3)), op(opBackup, delivery.Failed, "", hoursAgo(2)), promote(delivery.Succeeded, delivery.Verified, hoursAgo(1)))
+	prod := agg(s).Totals.Environments[0]
+	if got := len(behind(t, s, Scope{}, "backups", "production")); got != 2 || prod.Backups.Of != 2 || prod.Backups.Count != 1 {
+		t.Fatalf("backups %+v, drill %d", prod.Backups, got)
+	}
+}
+
+// TestLeadSecondsAreTheRowsOfTheLeadTimeFigure (R7-03, RC13): each joined
+// promotion's own lead, the same join the figure counts, narrowed by
+// environment; LeadTimeOf ranks them as the aggregate does.
+func TestLeadSecondsAreTheRowsOfTheLeadTimeFigure(t *testing.T) {
+	promo := verifiedTo(digest('d'), hoursAgo(2))
+	s := set(published("orders", digest('d'), "", hoursAgo(5)), promo)
+	q := Query{Window: Window{Since: aggNow.Add(-DefaultWindow), Until: aggNow}}
+	p := Prepare(s, Scope{}, aggNow)
+	if got := p.LeadSeconds(q, ""); len(got) != 1 || got[promo.ID] != 3*3600 {
+		t.Fatalf("leads = %v", got)
+	}
+	if got := p.LeadSeconds(q, "nowhere"); len(got) != 0 {
+		t.Fatalf("another environment's leads = %v", got)
+	}
+	if lt := LeadTimeOf([]int64{7200, 10800}, 1); *lt.P50Seconds != 7200 || *lt.P90Seconds != 10800 || lt.Unjoined != 1 {
+		t.Fatalf("lead time = %+v", lt)
+	}
+}
+
+// TestChangeFailureWithoutAStageIsOneFailure: a failed promote known only by
+// its environment (no Stage) still counts once.
+func TestChangeFailureWithoutAStageIsOneFailure(t *testing.T) {
+	r := promote(delivery.Failed, delivery.Unverified, hoursAgo(1))
+	r.Stage, r.Environment, r.To = nil, "production", digest('f')
+	if got := changeFailureRecords([]Entry{{Record: r}}); len(got) != 1 {
+		t.Fatalf("change failures = %d", len(got))
+	}
+}
+
+// TestBehindEnvironmentUnknownKeepsGateRecordsNamingNone: a gate record that
+// names no environment is never dropped silently: the all-environments view
+// counts it, the EnvironmentUnknown bucket holds it, and no named environment
+// (prod) counts it.
+func TestBehindEnvironmentUnknownKeepsGateRecordsNamingNone(t *testing.T) {
+	named := gated(rec(runrecord.KindImpact, "sha256:a", hoursAgo(2)), runrecord.VerdictClear, 0, 0)
+	named.Environment = "prod"
+	none := gated(rec(runrecord.KindImpact, "sha256:b", hoursAgo(3)), runrecord.VerdictBlocked, 1, 0)
+	s := set(named, none)
+	for env, want := range map[string]int{"": 2, "prod": 1, EnvironmentUnknown: 1, "dev": 0} {
+		if got := behind(t, s, Scope{}, "changes", env); len(got) != want {
+			t.Errorf("changes in %q = %v, want %d", env, ids(got), want)
+		}
+	}
+	if got := behind(t, s, Scope{}, "changes", EnvironmentUnknown); got[0].ID != none.ID {
+		t.Errorf("the unknown bucket holds %v, not the record naming no environment", ids(got))
+	}
+	g := aggBy(s, "environment", Scope{}).Groups
+	if len(g) != 2 || g[0].Key != "prod" || g[1].Key != EnvironmentUnknown || g[1].Label != "environment unknown" {
+		t.Errorf("groups by environment = %+v", g)
+	}
+}

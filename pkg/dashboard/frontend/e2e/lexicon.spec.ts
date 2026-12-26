@@ -29,7 +29,7 @@ function readCopy(page: Page, frame: boolean): Promise<PageCopy> {
     const vis0 = (e: Element) => e.checkVisibility?.({ visibilityProperty: true }) && !e.closest('[inert], #pacto-signin') && (!e.closest('[aria-hidden=true]') || !!e.closest('svg'));
     // a closed fold's body is copy the reader opens (its summary says what is inside), so it is read too, but a Details or
     // Code fold holds machine strings: the lint once missed a team page's Delivery fold that said held
-    const MACHINE = /^(Details|Code|Show the change|Show the declarations|Advanced|Agent\b)/;
+    const MACHINE = /^(Details|Code|Show the change|Show the declarations|Advanced|Agent\b|Ask an agent\b)/;
     const folded = (e: Element): boolean => { const d = e.closest('details:not([open])'); if (!d || e.closest('summary')) return false; const s = d.querySelector(':scope > summary')?.textContent?.trim() ?? ''; return !MACHINE.test(s) && (vis0(d) || (!!d.parentElement && folded(d.parentElement))); };
     const vis = (e: Element) => vis0(e) || folded(e);
     const text: string[] = [], bare: string[] = [];
@@ -45,7 +45,12 @@ function readCopy(page: Page, frame: boolean): Promise<PageCopy> {
     const join = (a: string[]) => a.join(' ').replace(/ ([,.;:])/g, '$1');
     // the page keeps its H1 under an open dialog (the drill, the Declare panel make it inert): it still names the page
     const h1 = [...main.querySelectorAll('h1')].filter((h) => h.checkVisibility?.({ visibilityProperty: true })).map((h) => (h as HTMLElement).innerText.trim());
-    const first = frame ? '' : ((main.querySelector('h1 ~ p.purpose, .ph + p, h1 ~ p') as HTMLElement | null)?.innerText ?? '').trim();
+    // the first line is the sentence itself: the Learn more link that ends it (and its hidden "about ..." words, which
+    // innerText keeps because clip still renders them) is a link, not part of the sentence
+    const p0 = frame ? null : (main.querySelector('h1 ~ p.purpose, .ph + p, h1 ~ p') as HTMLElement | null);
+    const p1 = p0?.cloneNode(true) as HTMLElement | undefined;
+    p1?.querySelectorAll('a.learn, .visually-hidden, .sr-only').forEach((x) => x.remove());
+    const first = (p1?.textContent ?? '').replace(/\s+/g, ' ').trim();
     // a machine string lives in one text node: bare keeps each node on its own line, so an entity named pacto beside
     // its parameters (the starter catalog's Pacto offering) never reads as a CLI line across two nodes
     return { text: join(text), bare: bare.join('\n'), h1: frame ? ['frame'] : h1, first };

@@ -34,11 +34,15 @@ func signerFlags(f *pflag.FlagSet, req *app.DeclareRequest) {
 	f.BoolVar(&req.Signing.Device, "device", false, "log in with a device code instead of a browser")
 	f.StringVar(&req.Signing.FulcioURL, "fulcio-url", signing.PublicFulcio, "Fulcio to get the signing certificate from")
 	f.StringVar(&req.Signing.TimestampURL, "timestamp-url", "", "timestamp authority to date the signature with")
-	f.StringVar(&req.Signing.RekorURL, "rekor-url", signing.PublicRekor, "Rekor transparency log the signature is recorded in")
+	f.StringVar(&req.Signing.RekorURL, "rekor-url", signing.PublicRekor, "Rekor transparency log the signature is recorded in (with --sign-key: none unless set, as pacto mcp signs)")
 	f.StringVar(&req.Signing.TrustedRoot, "trusted-root", "", "Sigstore trusted root JSON to verify with (default: public-good Sigstore)")
 	f.StringVar(&req.DeliveryTrust, "delivery-trust", "", "the trust config the target snapshots that carry the owner policy are verified with: "+
 		"a YAML file with a key scoped to each cluster (default $"+app.TrustEnv+")")
 }
+
+// ClusterContextNext is the next step of a plan that reads a cluster no
+// kubeconfig context reaches.
+const ClusterContextNext = "point the current kubeconfig context at the hub (kubectl config use-context <hub>, or KUBECONFIG=<file>), then run the same command"
 
 // clusterDynamic is the kubeconfig client a plan reads the cluster with:
 // none without a registry (the plan is refused before any read), and none
@@ -50,7 +54,10 @@ func clusterDynamic(registry, need string) (dynamic.Interface, error) {
 	dyn, err := initDynamic()
 	switch {
 	case err != nil && need != "":
-		return nil, fmt.Errorf("%s reads the cluster: %w", need, err)
+		// a coded refusal with the step that fixes it (unified audit R5-35):
+		// with no cluster the read cannot run, so retrying never helps
+		return nil, refusal.New(refusal.ClusterUnreachable, "kubeconfig", need+" reads the cluster, and no kubeconfig context reaches one").
+			WithCause(err).WithCLI(ClusterContextNext)
 	case err != nil:
 		return nil, nil
 	}
@@ -239,7 +246,7 @@ func printDeclareResult(w io.Writer, res *app.DeclareResult) {
 	case offer:
 		printOfferingResult(w, res)
 	case res.Draft:
-		_, _ = fmt.Fprintf(w, "wrote %s (%s): a person accepts it with %s\n", res.Tag, res.Published, p.AcceptCLI)
+		_, _ = fmt.Fprintf(w, "wrote %s (%s): a person accepts it %s\n", res.Tag, res.Published, acceptWay(p))
 	default:
 		_, _ = fmt.Fprintf(w, "signed as %s via %s\n", p.Signer.Subject, p.Signer.Issuer)
 		_, _ = fmt.Fprintf(w, "published %s (inferredFrom %s)\n", res.Published, inferredFromText(p.InferredFrom))
@@ -356,4 +363,17 @@ func inferredFromText(from string) string {
 		return "offering " + producer + "/" + service + " (" + digest + ")"
 	}
 	return from
+}
+
+// acceptWay is how a person accepts the draft p planned: the command, else
+// the dashboard page a created service is reviewed on, else that page by
+// name, never an empty command (cold test r14).
+func acceptWay(p app.DeclarePlan) string {
+	switch {
+	case p.AcceptCLI != "":
+		return "with " + p.AcceptCLI
+	case p.AcceptURL != "":
+		return "on " + p.AcceptURL
+	}
+	return "in the dashboard's Create service, where it is reviewed and signed"
 }

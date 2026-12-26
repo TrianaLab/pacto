@@ -12,7 +12,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing/fstest"
 	"time"
@@ -22,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/pactify"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/graph"
 	"github.com/trianalab/pacto/v5/pkg/ignore"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
@@ -55,6 +58,9 @@ type InterfaceInput struct {
 	Name       string `json:"name"`
 	Type       string `json:"type"`
 	Visibility string `json:"visibility,omitempty"`
+	// Port is the port the interface listens on; setting it needs
+	// pactoVersion 2.5.
+	Port int `json:"port,omitempty"`
 }
 
 // DependencyInput describes a dependency to add.
@@ -88,6 +94,9 @@ type ConfigurationRefInput struct {
 	Required      bool           `json:"required,omitempty"`
 	Configuration string         `json:"configuration,omitempty"`
 	Values        map[string]any `json:"values,omitempty"`
+	// Env names the environment variable the app reads each connection key
+	// of the offering as (pactoVersion 2.6).
+	Env map[string]string `json:"env,omitempty"`
 }
 
 // EnvironmentInput describes an environment to add. File defaults to
@@ -201,6 +210,10 @@ type EditInput struct {
 	AddConfigProperties []ConfigProperty `json:"add_config_properties"`
 	SetMetadata         map[string]any   `json:"set_metadata"`
 	RemoveMetadata      []string         `json:"remove_metadata"`
+	// SetPublish sets fields of the publish section (bundle, deploy,
+	// artifacts, sign); a null field removes it (cold test 9, B7: nothing
+	// set publish.deploy, which pacto init --delivery needs).
+	SetPublish map[string]any `json:"set_publish"`
 
 	// SetBindings replaces bindings.yaml (contract.BindingsFile), where the
 	// running service's pieces are on a Kubernetes platform; empty removes
@@ -433,28 +446,47 @@ func hasIdentity(deps []DependencyInput) bool {
 	return slices.ContainsFunc(deps, func(d DependencyInput) bool { return d.Identity != "" })
 }
 
+// setsPublish reports whether input sets a publish field, which
+// pactoVersion 2.1 added.
+func setsPublish(input EditInput) bool {
+	return slices.ContainsFunc(slices.Collect(maps.Values(input.SetPublish)), func(v any) bool { return v != nil })
+}
+
+// unbuiltArtifact reports whether input sets a publish artifact with no
+// build, which pactoVersion 2.5 allows (publish detects it).
+func unbuiltArtifact(input EditInput) bool {
+	arts, _ := input.SetPublish["artifacts"].([]any)
+	return slices.ContainsFunc(arts, func(a any) bool {
+		m, _ := a.(map[string]any)
+		return m["build"] == nil
+	})
+}
+
 // editMinVersion is the oldest pactoVersion that has every field input sets,
 // or "" when any version has them. Removing a field needs no newer version.
 func editMinVersion(input EditInput) string {
 	switch {
 	case needs26(input):
 		return "2.6"
-	case len(undeclaredRanges(input.AddDependencies)) > 0, hasIdentity(input.AddDependencies):
+	case len(undeclaredRanges(input.AddDependencies)) > 0, hasIdentity(input.AddDependencies),
+		slices.ContainsFunc(input.AddInterfaces, func(i InterfaceInput) bool { return i.Port > 0 }), unbuiltArtifact(input):
 		return "2.5"
 	case needs24(input):
 		return "2.4"
 	case len(input.AddEnvironments) > 0:
 		return "2.3"
-	case hasExternal(input.AddDependencies):
+	case hasExternal(input.AddDependencies), setsPublish(input):
 		return "2.1"
 	}
 	return ""
 }
 
 // needs26 reports whether input adds an environment with no values file or
-// with an offering, which pactoVersion 2.6 allows.
+// with an offering, or a configuration reference with env, which
+// pactoVersion 2.6 allows.
 func needs26(input EditInput) bool {
-	return slices.ContainsFunc(input.AddEnvironments, func(in EnvironmentInput) bool { return in.NoFile || in.Offering != nil })
+	return slices.ContainsFunc(input.AddEnvironments, func(in EnvironmentInput) bool { return in.NoFile || in.Offering != nil }) ||
+		slices.ContainsFunc(input.AddConfigurationRefs, func(in ConfigurationRefInput) bool { return len(in.Env) > 0 })
 }
 
 // needs24 reports whether input sets a field pactoVersion 2.4 added.
@@ -521,9 +553,67 @@ func (o fileOps) validateEdited(ctx context.Context, validate Validator, dir str
 		return err
 	}
 	if !report.IsValid() {
-		return refusal.New(refusal.ContractInvalid, report.Errors[0].Path, fmt.Sprintf("edited contract fails validation: %s: %s", report.Errors[0].Code, report.Errors[0].Message))
+		e := report.Errors[0]
+		if code, ok := refusal.Parse(e.Code); ok {
+			// A finding validate answers as a refusal (a route through a
+			// gateway the registry does not hold) keeps its code and its
+			// next step, as the plan answers it (cold test r13 B2).
+			msg, next, _ := strings.Cut(e.Message, ". Next: ")
+			return refusal.New(code, e.Path, msg).WithCLI(next)
+		}
+		return refusal.New(refusal.ContractInvalid, e.Path, fmt.Sprintf("edited contract fails validation: %s: %s", e.Code, e.Message))
 	}
 	return nil
+}
+
+// duplicateNameRE reads the name a DUPLICATE_*_NAME finding names.
+var duplicateNameRE = regexp.MustCompile(`(DUPLICATE_[A-Z]+_NAME): [a-z]+ name "([^"]+)" is already declared`)
+
+// duplicateAdded is err, a refused edit, at the entry the edit adds when
+// the refusal is a name the contract already declares (unified audit
+// R5-35: the next step pointed at validating the contract): ArgumentInvalid
+// at that entry's name, with the first free name as the closest value, so
+// the corrected call renames the entry the caller added, never the one
+// already there.
+func duplicateAdded(err error, input EditInput, c *contract.Contract) error {
+	r, ok := refusal.As(err)
+	m := duplicateNameRE.FindStringSubmatch(err.Error())
+	if !ok || r.Code != refusal.ContractInvalid || m == nil {
+		return err
+	}
+	names := map[string][]string{}
+	for _, x := range input.AddConfigurationRefs {
+		names["add_configuration_refs"] = append(names["add_configuration_refs"], x.Name)
+	}
+	for _, x := range input.AddPolicyRefs {
+		names["add_policy_refs"] = append(names["add_policy_refs"], x.Name)
+	}
+	for _, x := range input.AddDependencies {
+		names["add_dependencies"] = append(names["add_dependencies"], x.Name)
+	}
+	for _, x := range input.AddInterfaces {
+		names["add_interfaces"] = append(names["add_interfaces"], x.Name)
+	}
+	key := map[string]string{"DUPLICATE_CONFIGURATION_NAME": "add_configuration_refs", "DUPLICATE_POLICY_NAME": "add_policy_refs",
+		"DUPLICATE_DEPENDENCY_NAME": "add_dependencies", "DUPLICATE_INTERFACE_NAME": "add_interfaces"}[m[1]]
+	i := slices.Index(names[key], m[2])
+	if i < 0 {
+		return err
+	}
+	free := m[2]
+	for n := 2; declaresName(c, free); n++ {
+		free = m[2] + "-" + strconv.Itoa(n)
+	}
+	return refusal.New(refusal.ArgumentInvalid, fmt.Sprintf("%s[%d].name", key, i), "the contract already declares "+m[2]+
+		": name the entry you add differently, or remove the one there first").WithClosest(free)
+}
+
+// declaresName reports whether c declares anything named name.
+func declaresName(c *contract.Contract, name string) bool {
+	return slices.ContainsFunc(c.Configurations, func(x contract.Configuration) bool { return x.Name == name }) ||
+		slices.ContainsFunc(c.Policies, func(x contract.Policy) bool { return x.Name == name }) ||
+		slices.ContainsFunc(c.Dependencies, func(x contract.Dependency) bool { return x.Name == name }) ||
+		slices.ContainsFunc(c.Interfaces, func(x contract.Interface) bool { return x.Name == name })
 }
 
 // editedReport is the validation validateEdited judges: the local layers,
@@ -613,28 +703,9 @@ func (o fileOps) edit(ctx context.Context, validate Validator, opts EditOptions,
 	if dir == "" {
 		dir = "."
 	}
-
-	pactoPath := filepath.Join(dir, "pacto.yaml")
-	rawYAML, err := os.ReadFile(pactoPath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read %s: %w", pactoPath, err)
-	}
-
-	rawYAML, raise, err := o.raiseForEdit(ctx, validate, dir, rawYAML, input)
+	pactoPath, m, raise, err := o.readForEdit(ctx, validate, dir, input)
 	if err != nil {
 		return nil, err
-	}
-
-	// contract.DecodeYAML, not yaml.Unmarshal: an unquoted date scalar
-	// (readiness.expires, readiness.history[].date — what `pacto init` scaffolds)
-	// would otherwise decode to time.Time and be written back as RFC3339, which
-	// readiness validation then rejects.
-	var m map[string]any
-	if err := contract.DecodeYAML(rawYAML, &m); err != nil {
-		return nil, fmt.Errorf("failed to parse %s: %w", pactoPath, err)
-	}
-	if m == nil {
-		m = map[string]any{} // an empty contract
 	}
 
 	files, changes, err := editFiles(dir, m, input)
@@ -658,7 +729,7 @@ func (o fileOps) edit(ctx context.Context, validate Validator, opts EditOptions,
 
 	bundleFS := o.buildBundleFSForValidation(dir, yamlBytes, c, files)
 	if err := o.validateEdited(ctx, validate, dir, bundleFS, yamlBytes, c, needsResolve(input, c, raise != "")); err != nil {
-		return nil, err
+		return nil, duplicateAdded(err, input, c)
 	}
 
 	result := &EditResult{Path: pactoPath, Summary: summarizeContract(c), Changes: changes}
@@ -681,6 +752,37 @@ func (o fileOps) edit(ctx context.Context, validate Validator, opts EditOptions,
 		return nil, err
 	}
 	return result, nil
+}
+
+// readForEdit reads the contract in dir that input edits, raised first when
+// the edit needs a newer contract version (raiseForEdit), and decodes it.
+func (o fileOps) readForEdit(ctx context.Context, validate Validator, dir string, input EditInput) (pactoPath string, m map[string]any, raise string, err error) {
+	if err := missingLocalRef(dir, input); err != nil {
+		return "", nil, "", err
+	}
+
+	pactoPath = filepath.Join(dir, "pacto.yaml")
+	rawYAML, err := os.ReadFile(pactoPath)
+	if err != nil {
+		return "", nil, "", fmt.Errorf("failed to read %s: %w", pactoPath, err)
+	}
+
+	rawYAML, raise, err = o.raiseForEdit(ctx, validate, dir, rawYAML, input)
+	if err != nil {
+		return "", nil, "", err
+	}
+
+	// contract.DecodeYAML, not yaml.Unmarshal: an unquoted date scalar
+	// (readiness.expires, readiness.history[].date — what `pacto init` scaffolds)
+	// would otherwise decode to time.Time and be written back as RFC3339, which
+	// readiness validation then rejects.
+	if err := contract.DecodeYAML(rawYAML, &m); err != nil {
+		return "", nil, "", fmt.Errorf("failed to parse %s: %w", pactoPath, err)
+	}
+	if m == nil {
+		m = map[string]any{} // an empty contract
+	}
+	return pactoPath, m, raise, nil
 }
 
 // editFiles applies input's edits to m and returns the bundle files the edit
@@ -792,6 +894,9 @@ func applyEdits(m map[string]any, input EditInput) ([]string, error) {
 	// Metadata
 	if len(input.SetMetadata) > 0 || len(input.RemoveMetadata) > 0 {
 		changes = append(changes, applyMetadataEdits(m, input.SetMetadata, input.RemoveMetadata)...)
+	}
+	if len(input.SetPublish) > 0 {
+		changes = append(changes, applyPublishEdits(m, input.SetPublish)...)
 	}
 
 	return changes, nil
@@ -944,6 +1049,9 @@ func addInterfaces(m map[string]any, inputs []InterfaceInput) []string {
 		if iface.Visibility != "" {
 			entry["visibility"] = iface.Visibility
 		}
+		if iface.Port > 0 {
+			entry["port"] = iface.Port
+		}
 		ifaces = append(ifaces, entry)
 		changes = append(changes, fmt.Sprintf("added interface %q (%s)", iface.Name, iface.Type))
 	}
@@ -1020,6 +1128,9 @@ func addConfigurationRefs(m map[string]any, inputs []ConfigurationRefInput) []st
 		}
 		if len(in.Values) > 0 {
 			entry["values"] = in.Values
+		}
+		if len(in.Env) > 0 {
+			entry["env"] = in.Env
 		}
 		configs = append(configs, entry)
 		changes = append(changes, fmt.Sprintf("added configuration reference %q", name))
@@ -1389,6 +1500,32 @@ func ensureConfigSection(m map[string]any) {
 	}
 }
 
+// applyPublishEdits sets each field of set in the publish section, a nil
+// value removing it, and removes the section once it holds nothing; the
+// contract check after the edit judges the result.
+func applyPublishEdits(m map[string]any, set map[string]any) []string {
+	pub, _ := m["publish"].(map[string]any)
+	if pub == nil {
+		pub = map[string]any{}
+	}
+	var changes []string
+	for _, k := range slices.Sorted(maps.Keys(set)) {
+		if set[k] == nil {
+			delete(pub, k)
+			changes = append(changes, "removed publish."+k)
+			continue
+		}
+		pub[k] = set[k]
+		changes = append(changes, "set publish."+k)
+	}
+	if len(pub) > 0 {
+		m["publish"] = pub
+	} else {
+		delete(m, "publish")
+	}
+	return changes
+}
+
 func applyMetadataEdits(m map[string]any, set map[string]any, remove []string) []string {
 	var changes []string
 	meta, ok := m["metadata"].(map[string]any)
@@ -1501,6 +1638,7 @@ func (o fileOps) check(ctx context.Context, validate Validator, path string, env
 		})
 	}
 
+	cr.Warnings = append(cr.Warnings, publishRefWarnings(c)...)
 	cr.Suggestions = buildSuggestions(c, o.dirFS(dir), vr.IsValid(), bundle.Inferred, vr.Warnings)
 
 	rows, err := validation.EnvironmentDifferences(c, o.dirFS(dir), envs)
@@ -1514,6 +1652,20 @@ func (o fileOps) check(ctx context.Context, validate Validator, path string, env
 	}
 
 	return cr, nil
+}
+
+// publishRefWarnings are the local references pacto publish refuses, by
+// the one rule publish reads (graph.LocalRefs), so a contract pacto_check
+// calls valid never fails publish on a ref it did not name (cold test 9,
+// C25). A local reference is valid for working in a folder, so each is a
+// warning, never an error.
+func publishRefWarnings(c *contract.Contract) []ValidationItem {
+	var out []ValidationItem
+	for _, l := range graph.LocalRefs(c) {
+		out = append(out, ValidationItem{Path: l.Path, Code: string(refusal.LocalReference),
+			Message: l.Ref + " is a local reference, which pacto publish refuses: publish what it names and point it at the oci:// reference it is published under"})
+	}
+	return out
 }
 
 // --- YAML marshaling with ordered keys ---

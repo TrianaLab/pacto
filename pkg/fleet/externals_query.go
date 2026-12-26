@@ -545,3 +545,55 @@ func (q *Query) addExternalLeaves(res *Neighborhood, depthOf map[ServiceKey]int,
 		res.Edges = append(res.Edges, e)
 	}
 }
+
+// ExternalCaller is one service that calls an external system, with the
+// strongest provenance among its sources: declared (a contract names the
+// system or a contract that stands for it), observed or inferred.
+type ExternalCaller struct {
+	Service    ServiceKey `json:"service"`
+	Name       string     `json:"name"`
+	Provenance string     `json:"provenance" enum:"declared,observed,inferred"`
+}
+
+// ExternalCallers is the one caller list of the external system key: the
+// consumers its record joins (the declared dependents of every contract that
+// stands for it, unioned with observed and inferred callers at build), by
+// service key, each with its provenance. The external page, the contract
+// page of each of its aliases and the facts read it.
+func (q *Query) ExternalCallers(key string) ([]ExternalCaller, error) {
+	rec, _, err := q.lookupExternal(key)
+	if err != nil {
+		return nil, err
+	}
+	prov := map[ServiceKey]string{}
+	for _, s := range rec.Sources {
+		if provenanceRank[s.Provenance] > provenanceRank[prov[s.Service]] {
+			prov[s.Service] = s.Provenance
+		}
+	}
+	out := make([]ExternalCaller, 0, len(rec.Consumers))
+	for _, c := range rec.Consumers {
+		name := string(c)
+		if s := q.snap.Services[c]; s != nil {
+			name = s.Name
+		}
+		out = append(out, ExternalCaller{Service: c, Name: name, Provenance: cmp.Or(prov[c], ProvenanceInferred)})
+	}
+	return out, nil
+}
+
+// ExternalOfService is the external system the service named name stands
+// for (its identity, a catalog alias, its vendor's or its claimer's
+// contract), empty when it stands for none.
+func (q *Query) ExternalOfService(name string) ExternalKey {
+	s, err := q.LookupService(name)
+	if err != nil {
+		return ""
+	}
+	for _, rec := range q.sortedExternals() {
+		if standsFor(rec, s) != "" {
+			return rec.Key
+		}
+	}
+	return ""
+}

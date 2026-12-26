@@ -151,6 +151,7 @@ type statsBody struct {
 	CoverageNow      *runrecord.Coverage  `json:"coverageNow"`
 	EnvironmentsBy   StatsEnvironmentsBy  `json:"environmentsBy"`
 	LeadTimeGroups   []StatsLeadTimeGroup `json:"leadTimeGroups"`
+	Delivery         StatsDelivery        `json:"delivery"`
 }
 
 func getStatsBody(t *testing.T, srv *httptest.Server, query string) (statsBody, string) {
@@ -173,6 +174,7 @@ type recordsBody struct {
 	Limitations  []fleet.Limitation `json:"limitations"`
 	Total        int                `json:"total"`
 	Items        []StatsRecordRow   `json:"items"`
+	LeadTime     *stats.LeadTime    `json:"leadTime"`
 }
 
 func getRecords(t *testing.T, srv *httptest.Server, query string) (recordsBody, string) {
@@ -257,6 +259,32 @@ func TestStatsWindowEnum(t *testing.T) {
 	for _, p := range []string{"/api/stats?window=45d", "/api/stats/records?metric=breaking&window=45d", "/api/stats/records?metric=nope", "/api/stats/records"} {
 		if code, _ := fetch(t, srv, p); code != http.StatusUnprocessableEntity {
 			t.Errorf("%s = %d, want 422", p, code)
+		}
+	}
+}
+
+// U14: month is the calendar month to date, from its first day in UTC, on the figures and on their records.
+func TestStatsWindowMonth(t *testing.T) {
+	srv := statsServer(t, Options{Stats: fixedSet(standardSet())})
+	b, _ := getStatsBody(t, srv, "?window=month")
+	start := time.Date(statsNowAt.Year(), statsNowAt.Month(), 1, 0, 0, 0, 0, time.UTC)
+	if !b.Window.Since.Equal(start) || !b.Window.Until.Equal(statsNowAt) {
+		t.Fatalf("month window = %+v, want %v to now", b.Window, start)
+	}
+	if code, _ := fetch(t, srv, "/api/stats/records?metric=breaking&window=month"); code != http.StatusOK {
+		t.Fatalf("records over month = %d", code)
+	}
+}
+
+// U14: Metrics of one service counts that service's records alone, coverage left out.
+func TestStatsOneService(t *testing.T) {
+	b, _ := getStatsBody(t, statsServer(t, Options{Stats: fixedSet(standardSet())}), "?service=orders")
+	if b.Runs != 2 || b.Coverage != nil {
+		t.Fatalf("orders: runs %d, coverage %+v; want its 2 runs and no coverage", b.Runs, b.Coverage)
+	}
+	for _, g := range b.Groups {
+		if g.Key != "orders" {
+			t.Fatalf("group %q outside the service", g.Key)
 		}
 	}
 }
@@ -724,8 +752,9 @@ func TestStatsServicesPaged(t *testing.T) {
 	if len(b.Services) != 2 || b.Services[0].Label != "svc-28" {
 		t.Fatalf("last page = %+v", b.Services)
 	}
+	// one paging rule for every list (pageWithin, rule (e)): past the end answers the last page, never a dead end
 	b, _ = getStatsBody(t, srv, "?servicesOffset=99")
-	if len(b.Services) != 0 || b.Services == nil {
+	if len(b.Services) != 5 || b.Services[0].Label != "svc-25" || b.ServicesTotal != 30 {
 		t.Fatalf("past the end = %+v", b.Services)
 	}
 }
@@ -782,6 +811,17 @@ func TestStatsRecordsOfOneService(t *testing.T) {
 		t.Fatalf("orders = %+v", r.Items)
 	}
 	if r, _ = getRecords(t, srv, "?metric=blocked&service=nope"); r.Total != 0 {
+		t.Fatalf("nope = %+v", r.Items)
+	}
+}
+
+// TestStatsRecordsOfServices: a team, domain or cluster page counts the records of its own services (flow audit C11).
+func TestStatsRecordsOfServices(t *testing.T) {
+	srv := statsServer(t, Options{Stats: fixedSet(recordSet(blockedRec("orders", sha('a'), sha('b'), ago(1)), blockedRec("billing", sha('c'), sha('d'), ago(2)), blockedRec("ledger", sha('e'), sha('f'), ago(3))))})
+	if r, _ := getRecords(t, srv, "?metric=blocked&services=orders,ledger"); r.Total != 2 {
+		t.Fatalf("orders,ledger = %+v", r.Items)
+	}
+	if r, _ := getRecords(t, srv, "?metric=blocked&services=nope"); r.Total != 0 {
 		t.Fatalf("nope = %+v", r.Items)
 	}
 }
@@ -1343,5 +1383,106 @@ func TestStatsBusiestGroups(t *testing.T) {
 	}
 	if few := busiest(gs[:3]); len(few) != 3 {
 		t.Errorf("a short list is cut: %d", len(few))
+	}
+}
+
+// TestStatsOneServiceEveryFigureIsItsOwn is R5-09 (RC13): one service's
+// answer is its own in every figure, the buckets a chart draws and the lead
+// time groups included, so a tile, the chart's end and the drill's records
+// agree and none falls back to the fleet's.
+func TestStatsOneServiceEveryFigureIsItsOwn(t *testing.T) {
+	srv := statsServer(t, Options{Stats: fixedSet(standardSet())})
+	one, _ := getStatsBody(t, srv, "?window=7d&service=orders")
+	all, _ := getStatsBody(t, srv, "?window=7d")
+	sum := func(b statsBody) int {
+		n := 0
+		for _, bk := range b.Buckets {
+			if bk.Metrics != nil {
+				n += bk.Metrics.Changes
+			}
+		}
+		return n
+	}
+	if one.Totals == nil || sum(one) != one.Totals.Changes {
+		t.Fatalf("orders: buckets sum %d, its totals %+v", sum(one), one.Totals)
+	}
+	if sum(all) == sum(one) {
+		t.Fatalf("the fixture must differ between the fleet and orders: %d", sum(all))
+	}
+}
+
+// TestStatsRecordsLeadTimeIsTheFigureOfItsRows (R7-03, R9-02, RC13): behind
+// leadTime the answer lists the promotions it is taken over, each with its
+// own duration, so its total is its joined count (never the publish records
+// besides); an environment keeps both to its own promotions, and a lead-time
+// group's environments pool them as the group's figure does.
+func TestStatsRecordsLeadTimeIsTheFigureOfItsRows(t *testing.T) {
+	h := time.Hour
+	set := joined(promoted("orders", "shop", "staging", '1', ago(3), h), promoted("orders", "shop", "production", '2', ago(2), 2*h), promoted("orders", "shop", "production", '3', ago(1), 4*h))
+	srv := statsServer(t, Options{Stats: fixedSet(set)})
+	r, _ := getRecords(t, srv, "?metric=leadTime")
+	if r.LeadTime == nil || r.LeadTime.Joined != 3 || r.Total != 3 || *r.LeadTime.P50Seconds != 7200 {
+		t.Fatalf("lead time = %+v over %d records", r.LeadTime, r.Total)
+	}
+	rows := 0
+	for _, it := range r.Items {
+		if it.LeadSeconds != nil {
+			rows++
+			if it.Record.Kind != runrecord.KindOperation {
+				t.Fatalf("a publish record carries a lead: %+v", it.Record)
+			}
+		}
+	}
+	if rows != 3 {
+		t.Fatalf("%d rows show their own lead time, want 3", rows)
+	}
+	if r, _ = getRecords(t, srv, "?metric=leadTime&environment=production"); r.LeadTime.Joined != 2 || *r.LeadTime.P50Seconds != 7200 {
+		t.Fatalf("production = %+v", r.LeadTime)
+	}
+	if r, _ = getRecords(t, srv, "?metric=leadTime&environments=production,staging"); r.LeadTime.Joined != 3 || r.Total != 3 {
+		t.Fatalf("a group of two environments = %+v over %d", r.LeadTime, r.Total)
+	}
+	if r, _ = getRecords(t, srv, "?metric=promotions"); r.LeadTime != nil {
+		t.Fatalf("a count carries no lead time: %+v", r.LeadTime)
+	}
+}
+
+// R11-02 (RC13): a group's environments are those a promotion reached. A
+// chain end only a backup run names (production here) drops out, so the
+// chain-end group falls back to every promoted environment (staging) and
+// names it, never an empty set read as "0 promotions, every environment";
+// with no promotion anywhere the group is every environment, its figures
+// count every record, and get-stats' delivery counts the same.
+func TestStatsDeliveryGroupNamesThePromotedEnvironments(t *testing.T) {
+	stages := []delivery.StageObject{stageTo("staging", "staging", ""), stageTo("production", "production", "staging")}
+	backup := opRec("orders", "shop", "production", "production", ago(3))
+	backup.Type = "backup"
+	for _, tc := range []struct {
+		name string
+		set  stats.RecordSet
+		envs []string
+		n    int
+	}{
+		{"staging only", joined(promoted("orders", "shop", "staging", '1', ago(2), time.Hour), []runrecord.Record{backup}), []string{"staging"}, 1},
+		{"no promotion", recordSet(backup), nil, 0},
+	} {
+		srv := statsServer(t, ladderOpts(stages, tc.set))
+		var recs StatsRecordsAnswer
+		_, raw := fetch(t, srv, "/api/stats/records?metric=promotions&group=chain-end&service=orders")
+		if err := json.Unmarshal([]byte(raw), &recs); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := getStatsBody(t, srv, "?service=orders")
+		if !slices.Equal(recs.Environments, tc.envs) || recs.Total != tc.n || !slices.Equal(b.Delivery.Environments, recs.Environments) || b.Delivery.Promotions != recs.Total {
+			t.Errorf("%s: records %d in %v, get-stats %d in %v, want %d in %v", tc.name, recs.Total, recs.Environments, b.Delivery.Promotions, b.Delivery.Environments, tc.n, tc.envs)
+		}
+		// a bucket's drill (a since past the promotion) keeps the window's group: the environments its page names
+		_, raw = fetch(t, srv, "/api/stats/records?metric=promotions&group=chain-end&service=orders&since="+ago(1).Format(time.RFC3339))
+		if err := json.Unmarshal([]byte(raw), &recs); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(recs.Environments, tc.envs) || recs.Total != 0 {
+			t.Errorf("%s: a bucket drill = %d in %v, want 0 in %v", tc.name, recs.Total, recs.Environments, tc.envs)
+		}
 	}
 }

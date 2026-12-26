@@ -153,6 +153,19 @@ func TestFeedNewServiceAndNoSnapshot(t *testing.T) {
 	}
 }
 
+// TestFeedLeavesPreviewsOut (cold test 3 B4): a revision a preview
+// published, or its discard, is a try in its own environment: the feed
+// (Changes' Just landed strip) names the real publish only.
+func TestFeedLeavesPreviewsOut(t *testing.T) {
+	h := changedHost(t, Options{})
+	h.swap(t, feedStart.Add(3*time.Hour), feedQuery(t, feedStart.Add(3*time.Hour), feedApp2, feedLib2,
+		feedSvc{"app", "team-c", "1.2.0-preview.ab12", "shop", fleet.StatusCompliant}, feedSvc{"app", "team-c", "1.2.0-preview.ab12.discarded", "shop", fleet.StatusCompliant},
+		feedSvc{"app", "team-c", "1.2.0", "shop", fleet.StatusCompliant}))
+	if c := h.feed(t, "?window=1h"); c.Total != 1 || c.Events[0].Text != "Pacto saw app 1.2.0 for the first time" {
+		t.Errorf("previews in the feed: %v", feedTexts(c))
+	}
+}
+
 // TestFeedSinceProcessStartIncomplete: the dashboard remembers changes from
 // when it started, so a window reaching further back is incomplete and says
 // since when; a window inside its memory is complete.
@@ -266,7 +279,7 @@ func feedDelivery() *fakeDelivery {
 			{Type: delivery.TypePromote, Finished: at(-2 * time.Hour), Actor: "ci"},
 			{Type: delivery.TypePromote, Finished: at(90 * time.Minute), Actor: "ci", Outcome: "Succeeded", Record: "rec-1",
 				Approvals: []delivery.RecordApproval{{By: "alice", Decision: delivery.Approve, AuthTime: at(80 * time.Minute), Record: "rec-a"},
-					{By: "bob", Decision: "abstain", AuthTime: at(85 * time.Minute)}, {By: "eve", AuthTime: "soon"}}},
+					{By: "bob", Decision: "abstain", Note: " not yet ", AuthTime: at(85 * time.Minute)}, {By: "eve", AuthTime: "soon"}}},
 			{Type: delivery.TypeRollback, Applied: at(100 * time.Minute), Actor: "carol", UnverifiedRecord: "rec-2"},
 			{Type: delivery.TypeFreeze, Finished: at(95 * time.Minute)},
 			{Type: delivery.TypePromote, Since: at(110 * time.Minute)},
@@ -285,7 +298,7 @@ func TestFeedMergesSources(t *testing.T) {
 	want := []string{
 		"promotion: app in production rolled back",
 		"promotion: app in production promoted: Succeeded",
-		"approval: bob abstain a change to app in production",
+		"approval: bob abstain a change to app in production. Reason: not yet",
 		"approval: alice approved a change to app in production",
 	}
 	if got := feedTexts(a); !slices.Equal(got[:4], want) || len(got) != 7 {

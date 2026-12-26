@@ -5,20 +5,26 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 )
 
 // demoStats is the browser demo's stats repository, in memory: the story's
 // run records placed before now, plus the weekly coverage trend ending at
-// coverage when one is given. It generates once, so the numbers hold still
+// coverage when one is given, plus extra (the scale fixture's generated fleet). It generates once, so the numbers hold still
 // for a session, and lists each record as a registry read would: under its
 // service's anchor tag, keyed by the digest of its encoding. A read naming
 // services lists only their anchors, as a registry read of named anchors does.
-func demoStats(now time.Time, coverage *runrecord.Coverage) (func(context.Context, []string) (stats.RecordSet, error), error) {
+func demoStats(now time.Time, coverage *runrecord.Coverage, extra ...runrecord.Record) (func(context.Context, []string) (stats.RecordSet, error), error) {
 	records, err := story.RunRecords(now, story.StatsServices())
 	if err != nil {
 		return nil, err
@@ -27,7 +33,7 @@ func demoStats(now time.Time, coverage *runrecord.Coverage) (func(context.Contex
 	if err != nil {
 		return nil, err
 	}
-	records = append(append(append(records, org...), retiredActionRuns(now)...), ordersServiceRuns(now)...)
+	records = append(append(append(append(records, org...), retiredActionRuns(now)...), ordersServiceRuns(now)...), extra...)
 	if coverage != nil {
 		records = append(records, story.CoverageRecords(now, *coverage)...)
 	}
@@ -78,7 +84,8 @@ func withCIRuns(records []runrecord.Record) []runrecord.Record {
 // ordersServiceRuns are the CI gate records orders-service's own workflow
 // wrote this month: the impact checks of 1.1.0 → 1.2.0 and 1.2.0 → 1.2.1,
 // both clear, each with its CI run, so its page lists recent runs with their
-// records.
+// records. Each gates the step into test, the first of the organization's path
+// (statsOn), so it counts under that environment.
 func ordersServiceRuns(now time.Time) []runrecord.Record {
 	out := make([]runrecord.Record, 0, 2)
 	for i, r := range []struct {
@@ -96,7 +103,7 @@ func ordersServiceRuns(now time.Time) []runrecord.Record {
 		out = append(out, runrecord.Record{Version: runrecord.Version, ID: runrecord.ID(runrecord.KindImpact, "orders-service", old, next), Kind: runrecord.KindImpact,
 			Service: "orders-service", OldRevision: old, NewRevision: next, Classification: r.class, Outcome: r.outcome,
 			Gate: &runrecord.Gate{Verdict: r.verdict, Reason: r.reason}, Consumers: &consumers,
-			Completeness: "complete", AsOf: &asOf, PactoVersion: "4.6.0", RecordedAt: at, Repository: "trianalab/orders-service", Ref: "refs/heads/main",
+			Completeness: "complete", AsOf: &asOf, Environment: story.Test, PactoVersion: "4.6.0", RecordedAt: at, Repository: "trianalab/orders-service", Ref: "refs/heads/main",
 			CIRunURL: fmt.Sprintf("https://github.com/trianalab/orders-service/actions/runs/%d", 8800000+i)})
 	}
 	return out
@@ -116,8 +123,159 @@ func retiredActionRuns(now time.Time) []runrecord.Record {
 		out = append(out, runrecord.Record{Version: runrecord.Version, ID: runrecord.ID(runrecord.KindImpact, "payments-service", old, next), Kind: runrecord.KindImpact,
 			Service: "payments-service", OldRevision: old, NewRevision: next, Classification: "NON_BREAKING", Outcome: runrecord.OutcomePassed,
 			Gate: &runrecord.Gate{Verdict: runrecord.VerdictClear, Reason: "NOT_BREAKING"}, Consumers: &runrecord.Consumers{Compatible: 2},
-			Completeness: "complete", AsOf: &asOf, PactoVersion: "1.9.0", RecordedAt: at, Repository: "trianalab/payments-service", Ref: "refs/heads/main",
+			Completeness: "complete", AsOf: &asOf, Environment: story.Test, PactoVersion: "1.9.0", RecordedAt: at, Repository: "trianalab/payments-service", Ref: "refs/heads/main",
 			CIRunURL: fmt.Sprintf("https://github.com/trianalab/payments-service/actions/runs/%d", 6100000+i)})
 	}
 	return out
+}
+
+// withAuditPromotions is the one store Metrics reads (R4-10, RC13): the run records, plus a promotion record for every
+// promotion the Audit log holds that no run record wrote (a promotion seeded into a contract's history, the story's, a
+// person's in this tab). Every metric, its drill and every per-view Metrics section count the promotions the Audit log
+// shows for the same service, environment and window, and a promotion recorded later counts from its next read on.
+// The promotions run records wrote are tagged run-<n> (promotions), so none counts twice.
+// gen is the log's generation: the promotions are read once per generation, never on every Metrics read (the x100
+// stress leg spent a third of a service page in it); nil reads them every time.
+func withAuditPromotions(base func(context.Context, []string) (stats.RecordSet, error), rd *auditlog.Reader, gen func() int64) func(context.Context, []string) (stats.RecordSet, error) {
+	var mu sync.Mutex
+	kept, at := []runrecord.Record(nil), int64(-1)
+	promotions := func() []runrecord.Record {
+		if gen == nil {
+			return auditPromotionRecords(rd)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if g := gen(); g != at {
+			kept, at = auditPromotionRecords(rd), g
+		}
+		return kept
+	}
+	return func(ctx context.Context, services []string) (stats.RecordSet, error) {
+		set, err := base(ctx, services)
+		if err != nil || rd == nil {
+			return set, err
+		}
+		want := map[string]bool{}
+		for _, s := range services {
+			want[s] = true
+		}
+		out := set
+		out.Entries = slices.Clone(set.Entries)
+		for _, r := range promotions() {
+			if services != nil && !want[r.Service] {
+				continue
+			}
+			data, err := runrecord.Encode(r)
+			if err != nil {
+				continue // ponytail: an event the record schema cannot hold stays an Audit event only
+			}
+			sum := sha256.Sum256(data)
+			out.Entries = append(out.Entries, stats.Entry{Record: r, Digest: "sha256:" + hex.EncodeToString(sum[:]), Anchor: runrecord.AnchorTag(r.Service)})
+		}
+		return out, nil
+	}
+}
+
+// auditPromotionRecords reads the Audit log's promotions no run record wrote, each as the promote record the recorder
+// would have written: succeeded and verified, on the service's Stage in the event's environment, at the event's time.
+func auditPromotionRecords(rd *auditlog.Reader) []runrecord.Record {
+	var out []runrecord.Record
+	for cur := ""; ; {
+		p, err := rd.Read(auditlog.Filter{Actions: []string{"promoted"}, Limit: 1000, Cursor: cur}, nil)
+		if err != nil {
+			return out
+		}
+		for _, e := range p.Events {
+			if e.Object == "" || e.Environment == "" || e.Time.IsZero() || slices.ContainsFunc(e.Tags, func(t string) bool { return strings.HasPrefix(t, "run-") }) {
+				continue
+			}
+			at := e.Time.UTC().Truncate(time.Second)
+			out = append(out, runrecord.Record{Version: runrecord.Version, ID: demoUID(e.Digest), Kind: runrecord.KindOperation,
+				Service: e.Object, Outcome: string(delivery.Succeeded), Verification: string(delivery.Verified), Type: "promote", Environment: e.Environment,
+				Stage: &runrecord.StageRef{Namespace: e.Environment, Name: e.Object, Cluster: "demo"}, PactoVersion: "dev", RecordedAt: at, FinishedAt: at.Format(time.RFC3339)})
+		}
+		if p.Next == "" {
+			return out
+		}
+		cur = p.Next
+	}
+}
+
+// demoUID is a stable Kubernetes-UID-shaped id for s, the id an operation
+// record carries.
+func demoUID(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	h := hex.EncodeToString(sum[:16])
+	return h[0:8] + "-" + h[8:12] + "-4" + h[13:16] + "-8" + h[17:20] + "-" + h[20:32]
+}
+
+// emitRun writes the run record of o, which concluded at at, through
+// runrecord.FromOperation, the constructor the cluster's runstats emitter
+// uses: a backup, a restore, an extension, a discard and a promote each
+// leave one, so Metrics count what the tab did (R11-02, RC13). The caller
+// holds the lock.
+func (d *demoDelivery) emitRun(o *delivery.OperationObject, at time.Time) {
+	if !d.emitting {
+		return
+	}
+	r, ok := runrecord.FromOperation(runrecord.OperationInput{UID: demoUID(o.Metadata.UID), Namespace: o.Metadata.Namespace,
+		Spec: o.Spec, Status: o.Status, ClusterID: clusterID, PactoVersion: "dev", RecordedAt: at})
+	if !ok {
+		return
+	}
+	d.keepRun(r)
+}
+
+// emitPublish writes the publish record of rev, a revision a person
+// published in the tab, as `pacto publish` writes one: a preview's extend and
+// discard are publishes too, so each leaves its record.
+func (d *demoDelivery) emitPublish(rev fleet.RawRevision) {
+	if rev.Bundle == nil || rev.Bundle.Contract == nil {
+		return
+	}
+	c := rev.Bundle.Contract.Service
+	r := runrecord.Record{Version: runrecord.Version, ID: runrecord.ID(runrecord.KindPublish, c.Name, "", c.Version), Kind: runrecord.KindPublish,
+		Service: c.Name, NewRevision: c.Version, BundleDigest: rev.Digest, Outcome: runrecord.OutcomePublished, PactoVersion: "dev"}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.emitting {
+		return
+	}
+	r.RecordedAt = d.clock().UTC().Truncate(time.Second)
+	d.keepRun(r)
+}
+
+// keepRun keeps r, as the stats repository lists it, in runs; a record the
+// schema refuses is dropped, as the cluster's emitter drops it. The caller
+// holds the lock.
+func (d *demoDelivery) keepRun(r runrecord.Record) {
+	data, err := runrecord.Encode(r)
+	if err != nil {
+		return
+	}
+	sum := sha256.Sum256(data)
+	d.runs = append(d.runs, stats.Entry{Record: r, Digest: "sha256:" + hex.EncodeToString(sum[:]), Anchor: runrecord.AnchorTag(r.Service)})
+}
+
+// withRuns reads base and then the run records the tab's promoter wrote
+// (emitRun), of the services named, every one when services is nil.
+func (d *demoDelivery) withRuns(base func(context.Context, []string) (stats.RecordSet, error)) func(context.Context, []string) (stats.RecordSet, error) {
+	return func(ctx context.Context, services []string) (stats.RecordSet, error) {
+		set, err := base(ctx, services)
+		if err != nil {
+			return set, err
+		}
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if len(d.runs) == 0 {
+			return set, nil // nothing written yet: the repository's read as it is, uncopied
+		}
+		set.Entries = slices.Clone(set.Entries)
+		for _, e := range d.runs {
+			if services == nil || slices.Contains(services, e.Record.Service) {
+				set.Entries = append(set.Entries, e)
+			}
+		}
+		return set, nil
+	}
 }

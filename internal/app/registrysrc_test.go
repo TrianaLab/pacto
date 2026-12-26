@@ -26,6 +26,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/oci"
@@ -329,7 +330,11 @@ func TestDiscoveredOfferingCounts(t *testing.T) {
 		t.Fatalf("offering %+v, template %+v", offering, tpl)
 	}
 	q := fleet.NewQuery(snap)
-	if sum := q.Overview().Summary; sum.Services != 2 || sum.GoldenPaths != 1 {
+	// the services count is the fact services.declared (pkg/facts), the one count the overview no longer carries
+	if f, err := facts.Compute(facts.Input{Q: q}, "services.declared", facts.Scope{}); err != nil || f.Total != 2 {
+		t.Fatalf("services.declared %+v %v", f, err)
+	}
+	if sum := q.Overview().Summary; sum.GoldenPaths != 1 {
 		t.Fatalf("overview %+v", sum)
 	}
 	if dep := relationshipTo(snap, e.key("postgresql")); dep == nil || !dep.Resolved || dep.RangeStatus != "satisfied" || dep.Provenance != fleet.ProvenanceDeclared {

@@ -9,6 +9,10 @@ import { route } from '../../router.ts';
 import { scope } from '../../kit/scope.ts';
 import type { HomeExtra } from '../../data/api/home.ts';
 import { att, decisionsOf, readInput } from '../../data/attention.svelte.ts';
+import { TAGLINE } from '../../kit/kit.ts';
+import { api } from '../../../lib/api.ts';
+import { resetCore } from '../../data/core.ts';
+import { serveFacts, settle } from '../../data/facts.testkit.ts';
 
 // the queue beside the map draws the attention model; here the store holds what the test's answers say, and nothing
 // reads it again behind the test's back
@@ -22,7 +26,7 @@ const seed = (a: ProductAttentionList, x: HomeExtra) => {
 
 const none: HomeExtra = { inflight: null, wins: null, externals: null, teams: [], clusters: null };
 const full: HomeExtra = {
-  inflight: { moving: 3, atGate: 2, held: 1, needYou: 1, complete: true, decisions: [{ name: 'payments-promote-2', title: 'Promote payments 2.0.0 to production', why: 'staging verified', outcome: 'Approve', service: 'payments', mayDecide: true, act: 'approve:pacto-delivery/payments-promote-2' }] },
+  inflight: { complete: true, decisions: [{ name: 'payments-promote-2', title: 'Promote payments 2.0.0 to production', why: 'staging verified', outcome: 'Approve', service: 'payments', mayDecide: true, act: 'approve:pacto-delivery/payments-promote-2' }] },
   wins: [{ k: 'breaking', n: 2, t: '2 breaking changes stopped at the gate before production', s: 'Caught in 3 runs', h: '#/metrics' }],
   externals: { total: 1, rows: [{ key: 'external:stripe', label: 'stripe', href: '#/externals/stripe', consumers: 4, owner: '', unclaimed: true }] },
   teams: ['payments'], clusters: null,
@@ -43,25 +47,90 @@ describe('Home', () => {
     app = mount(ViewHome, { target: document.body, props: { map, attention: att, extra, route: (r as Extract<typeof r, { kind: 'area' }>).route } });
     flushSync();
   };
+  // R10-05 (RC21): a drill explains its subject's own finding set (data/shell/drill.ts), read per subject in every
+  // environment, never the page's list: the subject read answers the same items here, and the drill waits for it
+  const showDrill = async (map: FleetMapAnswer, att0: ProductAttentionList, hash: string, extra = none) => {
+    resetCore();
+    vi.spyOn(api, 'fleetAttention').mockResolvedValue(att0 as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('no detail') as never);
+    show(map, att0, hash, extra);
+    await vi.waitFor(() => { if (!document.querySelector('.drill .dcause')) throw new Error('the drill still reads'); });
+    flushSync();
+  };
 
-  it('fills the tiles, the answer and the rail from the server', () => {
+  it('says how many data sources did not answer, linked to Data sources, so the sidebar dot has its words (cold test 3, M21)', async () => {
+    const { frame } = await import('../../data/frame.svelte.ts');
+    frame.sources = { current: 10, total: 12, down: 2 };
+    try {
+      show(mapAnswer('s1', {} as never), attention());
+      const a = document.querySelector<HTMLAnchorElement>('[data-src-tally]')!;
+      expect(a.textContent).toBe('2 of 12 data sources did not answer');
+      expect(a.getAttribute('href')).toBe('#/sources');
+    } finally { frame.sources = null; }
+  });
+
+  it('opens on the promise every entry point leads with, and the full-screen map leaves it out', () => {
+    expect(TAGLINE).toBe('Let agents change your platform safely.');
+    show(mapAnswer('s1', {} as never), attention());
+    // R5-39: Learn more ends the purpose line
+    expect(document.querySelector('.purpose')?.firstChild?.textContent).toBe(TAGLINE);
+    expect(document.querySelector('.purpose .learn')).not.toBeNull();
+    unmount(app!);
+    show(mapAnswer('s1', {} as never), attention(), '#/?full=1');
+    expect(document.querySelector('.purpose')).toBeNull();
+  });
+
+  it('keeps the full-screen header to the tally alone, so the map is the screen tall', async () => {
+    const { frame } = await import('../../data/frame.svelte.ts');
+    frame.sources = { current: 10, total: 12, down: 2, affects: ['workloads'] } as never;
+    try {
+      show(mapAnswer('s1', {} as never), attention(), '#/?full=1');
+      expect(document.querySelector('[data-src-tally]')!.textContent).toBe('2 of 12 data sources did not answer');
+    } finally { frame.sources = null; }
+  });
+
+  it('r4 M1: paints before the lead, folds and closing line read, then fills them in', async () => {
+    let done!: (x: HomeExtra) => void;
+    const later = new Promise<HomeExtra>((r) => (done = r));
+    location.hash = '#/'; seed(attention(), none);
+    const r = route('#/');
+    app = mount(ViewHome, { target: document.body, props: { map: mapAnswer('s1', {} as never), attention: attention(), extra: later, route: (r as Extract<typeof r, { kind: 'area' }>).route } });
+    flushSync();
+    expect(document.querySelector('h1')?.textContent).toBe('Home');
+    expect(document.querySelector('#home-stopped')?.textContent, 'the closing line waits for its read').not.toMatch(/breaking/);
+    done(full); await later; await Promise.resolve(); flushSync();
+    expect(document.querySelector('#home-stopped')?.textContent).toMatch(/2 breaking changes stopped/);
+  });
+  it('fills the tiles, the answer and the rail from the server', async () => {
+    const svc = (total: number) => ({ total, known: true, rows: [], unit: 'service' });
+    serveFacts({ services: svc(15), 'services.declared': svc(10), 'services.inferred': svc(2), 'services.external': svc(3), match: { total: 0, known: true, rows: [], unit: 'percent', value: 87 }, complete: { total: 0, known: true, rows: [], unit: 'percent', value: 40 } });
     const items = [{ severity: 'error', category: 'non-compliant', summary: 'runtime check fails', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer('s1', { match: { percent: 87, coverage: 60, completeness: 'complete', services: { matched: 8, expectedOnly: 1, observedOnly: 0, insufficient: 1 } } as never, totals: { services: 12, inferred: 2, externals: 3, groups: 2, folded: 0, ribbons: 0, targets: 0 }, knowledge: { contractCompleteness: { judged: 10, fullyDescribed: 4, unknown: 0, mostMissing: [{ section: 'configuration', count: 3 }, { section: 'readiness', count: 2 }] } } as never }), attention({ items, severities: { errors: 1, warnings: 2, infos: 0, unknown: 0 }, categories: [{ category: 'non-compliant', count: 3 }] }));
-    expect(document.querySelector('#kpi-v')?.textContent).toBe('87%of what Pacto can observe');
-    expect(document.querySelector('#svc-v')?.textContent).toBe('15');
-    expect(document.querySelector('#tiles > :nth-child(2)')?.id).toBe('cmp-tile');
-    expect(document.querySelector('#cmp-tile .tile-value')?.textContent).toBe('40%of judged services fully described');
-    expect(document.querySelector('#cmp-tile .tile-sub')?.textContent).toBe('4 of 10 judged services. Most missing: configuration schema 3 · readiness 2');
-    expect(document.querySelector('#svc-sub')?.textContent).toBe('10 declared, 2 inferred, 3 external');
-    expect(document.querySelector('#answer')?.textContent).toMatch(/^Yes\. 1 error and 2 warnings are open/);
+    await settle();
+    // the key figures card (direction A): each figure with its words beside it, services first, then match and completeness
+    const fig = (r: Element) => [r.querySelector('.kf-n')?.textContent, r.querySelector('.kf-l')?.textContent];
+    expect([...document.querySelectorAll('#tiles > .kf-r')].map(fig)).toEqual([
+      ['15', 'services and outside systems: 10 declared, 2 inferred, 3 external'],
+      ['87%', 'of what Pacto can observe matches its contract'],
+      ['40%', 'of judged services fully described'],
+    ]);
+    expect(document.querySelector('#cmp-tile .kf-sub')?.textContent).toBe('4 of 10 judged services. Most missing: configuration schema 3 · readiness 2');
+    // a figure is one step from what lies behind it, and that page offers the way back to Home
+    const svcs = new URLSearchParams(document.querySelector('#tiles .kf-r a.kf-f')!.getAttribute('href')!.split('?')[1]);
+    expect([svcs.get('from'), svcs.get('fl')]).toEqual(['#/', 'Home']);
+    expect(document.querySelector('#tiles .tile, #att-row'), 'no Problems figure: the to do list and the answer already count them').toBeNull();
+    expect(document.querySelector('#answer')?.textContent).toMatch(/^1 error and 2 warnings are open/);
     // the problems beside the drawing
     expect(document.querySelector('#me-queue .mq-t b')?.textContent).toBe('orders');
   });
 
-  it('says unknown when nothing is observable and never all clear on a partial view', () => {
+  it('says unknown when nothing is observable and never all clear on a partial view', async () => {
+    const pct = { total: 0, known: false, rows: [], unit: 'percent' };
+    serveFacts({ match: pct, complete: pct });
     show(mapAnswer('s1', { match: undefined }), attention({ meta: meta('partial') }));
+    await settle();
     expect(document.querySelector('#kpi-v')?.textContent).toMatch(/^Unknown/);
-    expect(document.querySelector('#cmp-tile .tile-value')?.textContent).toMatch(/^Unknown/);
+    expect(document.querySelector('#cmp-tile .kf-n')?.textContent).toMatch(/^Unknown/);
     expect(document.querySelector('#answer')?.textContent).not.toMatch(/All clear/);
     expect(document.querySelector('#answer')?.textContent).toMatch(/unknown/);
   });
@@ -73,24 +142,29 @@ describe('Home', () => {
     expect(document.body.classList.contains('fs')).toBe(true);
   });
 
-  it('leads with the headline, the to do list beside the drawing and the installations, and closes on one line', async () => {
+  it('leads with the headline, the to do list and the key figures above the drawing and the installations, and closes on one line', async () => {
+    // the headline is the served todo.view of the scope (pkg/facts: Decide + Fix + Review), as GET /api/facts answers it
+    serveFacts({ 'todo.view': { total: 1, known: true, rows: ['pacto-delivery/payments-promote-2'], unit: 'to-do' } });
     show(mapAnswer(), attention(), '#/', full);
     const h2 = () => [...document.querySelectorAll('main h2, h2')].map((h) => h.textContent);
     // the platform blocks are read after the page draws: unknown once their reads fail, never zero
     await vi.waitFor(() => expect(h2().slice(0, 3)).toEqual(['Installations', 'Your platform blocks unknown', 'To do']));
     // one total on the page: the headline; no Now strip, no second count, no stats strip
+    await settle();
     expect(document.querySelector('#home-lead')?.textContent).toBe('1 thing to do for the payments team.');
     for (const gone of ['#home-now', '#me-bar', '.meline', '#summary', '.wins']) expect(document.querySelector(gone), gone).toBeNull();
-    expect(document.querySelector('#me-queue a[href="#/delivery/decisions/payments-promote-2"]')).not.toBeNull();
-    expect(document.querySelector('#me-queue .mq-acts [data-act]')?.getAttribute('data-act')).toBe('approve:pacto-delivery/payments-promote-2');
-    expect(document.querySelector('#ov-cov #tiles')).not.toBeNull();
+    expect(document.querySelector('#me-queue a[href="#/delivery/decisions/pacto-delivery/payments-promote-2"]'), 'the address names the namespace too (cold test 4 C2)').not.toBeNull();
+    // the rail links to the decision page, where Approve is (flow audit C2, D7)
+    expect(document.querySelector('#me-queue .mq-acts [data-mq-review]')?.getAttribute('href')).toBe('#/delivery/decisions/pacto-delivery/payments-promote-2');
+    expect(document.querySelector('.home-grid > #mapwrap > .fv-rail > #tiles + #me-queue'), 'the key figures top the to do rail (feedback 6)').not.toBeNull();
+    expect(document.querySelector('#mapwrap > .fv-rail + .fv-main .graph'), 'the drawing beside the rail').not.toBeNull();
     expect(document.querySelector('#ov-ext .cdot.unc bdi')?.textContent).toBe('stripe');
     expect(document.querySelector('#home-stopped')?.textContent).toBe('Last 24 h: 2 breaking changes stopped before prod. Open Delivery');
   });
 
   it('draws the controls over the drawing, never above the to do list (home-11)', () => {
     show(mapAnswer(), attention(), '#/?show=payments', full);
-    expect(document.querySelector('#mapwrap > #me-queue')).not.toBeNull();
+    expect(document.querySelector('#mapwrap > .fv-rail > #me-queue')).not.toBeNull();
     expect(document.querySelector('#mapwrap .fv-main > .bar #seg-group')).not.toBeNull();
     expect(document.querySelector('#mapwrap ~ .bar, .page > .bar')).toBeNull();
   });
@@ -114,13 +188,15 @@ describe('Home', () => {
     const { resetCore } = await import('../../data/core.ts');
     const SrcRepos = (await import('../ops/SrcRepos.svelte')).default;
     resetCore();
-    const tally = { attested: 1, inferred: 1, gaps: 1, servicesWithoutRepository: 0, byCaller: { old: 1, workflow: 0, none: 1, unknown: 0 }, byPlan: { blocked: 1, clear: 0, none: 1, unknown: 0, unverified: 0 } };
+    // the adoption gap is the served todo.repositories, never the list's own count
+    serveFacts({ 'todo.repositories': { total: 1, known: true, rows: ['github.com/o/b'], unit: 'repository' } });
+    const tally = { attested: 1, inferred: 1, byCaller: { old: 1, workflow: 0, none: 1, unknown: 0 }, byPlan: { blocked: 1, clear: 0, none: 1, unknown: 0, unverified: 0 } };
     const row = (label: string, caller: string, state: string) => ({ kind: 'repository', key: label, label, href: '', repositoryFacts: { caller, plan: { state }, servicesTotal: 2, owners: ['team:payments'], services: [], provenance: 'attested', callerReason: '' } });
     vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 2, entities: [row('github.com/o/a', 'old', 'blocked'), row('github.com/o/b', 'none', 'none')], aggregate: { repositories: tally }, meta: meta('complete') } as never);
     let r = mount(SrcRepos, { target: document.body, props: { hash: '#/sources/repositories' } });
-    await new Promise((ok) => setTimeout(ok, 0)); flushSync();
+    await settle();
     const f = document.querySelector('#src-repos')!;
-    expect(f.textContent).toMatch(/2 repositories: 0 run Pacto in CI from their own workflow, 1 use the retired pacto-actions, 1 have a pacto.yaml but no CI run/);
+    expect(f.textContent).toMatch(/2 repositories: 0 run Pacto in CI from their own workflow, 1 use the retired pacto-actions, no CI run for 1 repository with a pacto.yaml/);
     expect([...f.querySelectorAll('.plist a')].map((a) => a.getAttribute('href'))).toEqual(['#/repositories/github.com/o/a', '#/repositories/github.com/o/b']);
     expect(f.querySelector('.plist li:nth-child(2)')?.textContent).toMatch(/No CI run.*2 services · payments/);
     unmount(r); document.body.innerHTML = ''; resetCore();
@@ -137,28 +213,28 @@ describe('Home', () => {
     expect(document.querySelector('#ml-h')?.textContent).toMatch(/^Domains by attention/);
   });
 
-  it('opens the drill on ?drill= with the finding as its cause', () => {
+  it('opens the drill on ?drill= with the finding as its cause', async () => {
     const items = [{ severity: 'error', category: 'non-compliant', code: 'PORT_NOT_DECLARED', summary: 'runtime check fails', reason: 'port 8080 is not declared', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
-    show(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Aruntime&dp=fleet%2Csvc%2Cfinding', full);
-    expect(document.querySelector('.drill .dq')?.textContent).toBe('Why does orders show ✕ on Runtime conforms?');
+    await showDrill(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Aruntime&dp=fleet%2Csvc%2Cfinding', full);
+    expect(document.querySelector('.drill .dq')?.textContent).toBe('Why does orders have an error on Runtime conforms?');
     expect(document.querySelector('.drill .dcause .dc-why')?.textContent).toBe('Port 8080 is not declared.');
-    expect(document.querySelector('.drill .dcause .dc-code')?.textContent).toBe('PORT_NOT_DECLARED');
+    expect(document.querySelector('.drill .dcause .dc-code')?.textContent).toBe('Port not declared'); // R5-22: the code reads in words; the raw form is behind Code
   });
 
   // #600 M15o: the drill answers on open. The service level opens the worst finding's cause in words beside the drawing,
   // with its next step and command, its fix and Agent prompt; the code is secondary; the drill is a panel, full screen on request
-  it('opens on the worst finding with its cause, next step and actions expanded, no click needed', () => {
+  it('opens on the worst finding with its cause, next step and actions expanded, no click needed', async () => {
     const ent = { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' };
     const items = [
       { severity: 'warning', category: 'lifecycle', code: 'DEPENDENCY_SERVICE_DEPRECATED', label: 'orders uses pg', summary: 'Uses a deprecated provider', reason: 'pg@16.1.0 is deprecated since 2026-11-01', service: 'orders', entity: ent },
-      { severity: 'error', category: 'lifecycle', code: 'SUCCESSOR_OUT_OF_RANGE', label: 'orders uses postgresql', summary: "Its range excludes the provider's successor", reason: 'orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0', nextStep: "Widen the range in the contract of orders to accept 17.0.0", nextAction: { verb: 'edit-contract', cli: 'pacto ci' }, service: 'orders', entity: ent },
+      { severity: 'error', category: 'lifecycle', code: 'SUCCESSOR_OUT_OF_RANGE', label: 'orders uses postgresql', summary: "Its range excludes the provider's successor", reason: 'orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0', nextStep: "Widen the range in the contract of orders to accept 17.0.0", nextAction: { verb: 'edit-contract', cli: 'pacto ci' }, service: 'orders', entity: ent, provider: { key: 'service:postgresql', kind: 'service', label: 'postgresql', href: '' }, successor: '17.0.0', accepts: '^16.0.0' },
     ] as never;
-    show(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Alifecycle', full);
+    await showDrill(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Alifecycle', full);
     const c = document.querySelector('.drill .dcause')!;
     expect(c.querySelector('.dc-why')?.textContent).toBe('orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0.');
-    expect(c.querySelector('.dc-next')?.textContent).toBe("Next step: Widen the range in the contract of orders to accept 17.0.0, then run pacto ci.");
+    expect(c.querySelector('.dc-next')?.textContent).toBe("Next step: Widen the range in the contract of orders to accept 17.0.0 (Ask an agent carries the command).");
     // Fix opens the change on the exact contract line; the owner the drawer names is the service's
-    expect(c.querySelector('.dc-acts [data-fix]')?.textContent).toBe('Fix');
+    expect(c.querySelector('.dc-acts [data-fix]')?.textContent, 'cold test 17 C3: it says what it fixes').toBe('Fix the range of postgresql');
     expect(c.querySelector('.dc-keeps')?.textContent).toBe('Not keeping a release waiting');
     expect(c.querySelector('.dc-acts .apb')).not.toBeNull();
     // the failing nodes name the cause in words; the code is their second line
@@ -170,6 +246,29 @@ describe('Home', () => {
     expect(document.querySelector('.drill')?.classList.contains('full')).toBe(true);
   });
 
+  // B1: the dashboard never offers a Fix it cannot carry out. A finding with no contract line Pacto changes from here (an
+  // unresolved dependency) has no Fix; the Agent prompt stays
+  it('offers no Fix for a finding the dashboard cannot change, only the Agent prompt', async () => {
+    const { itemPk } = await import('../../data/api/home.ts');
+    const ent = { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' };
+    const it = { severity: 'error', category: 'unresolved', code: 'UNRESOLVED_DEPENDENCY', label: 'orders uses ledger', summary: 'declared dependency is unresolved', reason: 'the declared dependency ledger is not resolved in the fleet', nextStep: 'Publish ledger, or fix the reference in the contract of orders', service: 'orders', entity: ent };
+    await showDrill(mapAnswer(), attention({ items: [it] as never }), `#/?drill=${encodeURIComponent(itemPk(it as never))}`, full);
+    const c = document.querySelector('.drill .dcause')!;
+    expect(c.querySelector('.dc-acts [data-fix]')).toBeNull();
+    expect(c.querySelector('.dc-acts .apb')).not.toBeNull();
+  });
+
+  it('opens the finding the Why? names (?dk=), not the worst one (cold test minor 2)', async () => {
+    const { findingKey } = await import('../../data/api/findings.ts');
+    const ent = { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' };
+    const items = [
+      { severity: 'error', category: 'out-of-range', code: 'DEPENDENCY_RANGE_UNSATISFIED', label: 'orders uses worker', summary: 'Dependency version is outside the accepted range', reason: 'orders accepts worker ^2.0.0', provider: { label: 'worker' }, service: 'orders', entity: ent },
+      { severity: 'warning', category: 'out-of-range', code: 'UNRESOLVED_DEPENDENCY', label: 'orders uses certificate', summary: 'Declared dependency is unresolved', reason: 'the declared dependency certificate is not resolved', provider: { label: 'certificate' }, service: 'orders', entity: ent },
+    ] as never;
+    await showDrill(mapAnswer(), attention({ items }), `#/?drill=checks%3Aorders%3Adeps&dk=${encodeURIComponent(findingKey((items as unknown[])[1] as never))}`, full);
+    expect(document.querySelector('.drill .dcause .dc-why')?.textContent).toBe('The declared dependency certificate is not resolved.');
+  });
+
   // every finding family the server sends opens explained: built from the category list of the API
   it('opens every finding family of the catalog with its cause and next step expanded', async () => {
     const { default: spec } = await import('../../../lib/generated/openapi.json');
@@ -179,10 +278,11 @@ describe('Home', () => {
     expect(cats.filter((c) => !(c in FAMILY))).toEqual([]);
     for (const category of cats) {
       const it = { severity: 'error', category, code: 'CODE_' + category, label: 'svc-a uses p', summary: `summary of ${category}`, reason: `the reason of ${category}`, nextStep: `do ${category}`, service: 'svc-a', entity: { key: 'service:svc-a', kind: 'service', label: 'svc-a', href: '' } };
-      show(mapAnswer(), attention({ items: [it] as never }), `#/?drill=${encodeURIComponent(itemPk(it as never))}`, full);
+      await showDrill(mapAnswer(), attention({ items: [it] as never }), `#/?drill=${encodeURIComponent(itemPk(it as never))}`, full);
       const c = document.querySelector('.drill .dcause');
       expect(c?.querySelector('.dc-why')?.textContent, category).toBe(`The reason of ${category}.`);
-      expect(c?.querySelector('.dc-next')?.textContent, category).toMatch(new RegExp(`^Next step: do ${category}`));
+      // R5-15: a target's drift names no step of its own: it opens its conformance checks, each with its own fix
+      expect(c?.querySelector('.dc-next')?.textContent, category).toMatch(category === 'non-compliant' ? /^Next step: Open the conformance checks that fail on svc-a/ : new RegExp(`^Next step: do ${category}`));
       unmount(app!); app = undefined; document.body.innerHTML = '';
     }
   });
@@ -213,7 +313,7 @@ describe('Home', () => {
     spy.mockResolvedValue({ total: 0, entities: [] } as never);
     q.value = 'zzzq'; q.dispatchEvent(new Event('input', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 250)); flushSync();
-    expect(document.querySelector('#q-list')?.textContent).toMatch(/^No match/);
+    expect(document.querySelector('[data-nomatch]')?.textContent).toMatch(/^No service, team or domain on the map matches/);
     vi.restoreAllMocks();
   });
 
@@ -245,23 +345,25 @@ describe('Home', () => {
     expect(location.hash).toBe('#/?group=domain&domain=commerce');
     vi.restoreAllMocks();
   });
-  it('ends the whole fleet on the pillars with their links and More details, and Both is not pressed under ?show=all, where it leads back to the default scope (?show= carries the scope)', () => {
+  it('ends the whole fleet on the pillars with their links and More details, and Both stays pressed under ?show=all, whose click keeps the scope (R7-01)', () => {
     const items = [{ severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', { ...full, clusters: { hub: 'hub', members: 2, pending: 'ap-dev' } });
     const links = Object.fromEntries([...document.querySelectorAll('#below a')].map((a) => [a.textContent, a.getAttribute('href')]));
     expect(links['Compare revisions']).toBe('#/services/orders/changes');
     expect(links['Impact of a change']).toBe('#/externals/stripe/changes');
-    expect(links['Open Inbox']).toBe('#/delivery');
-    expect(links['Review']).toBe('#/build/offer');
-    expect(links['Approve']).toBe('#/sources/add-cluster?how=found&cl=ap-dev');
+    expect(links['Decide in Delivery']).toBe('#/delivery');
+    expect(links['Review']).toBe('#/build/catalog?open=bring-in');
+    expect(links['Approve']).toBe('#/sources/add-cluster?cl=ap-dev');
     expect(document.querySelector('#below details.md > summary')?.textContent).toBe('More details');
     // the security lens lists only the services whose running revision carries an open advisory: none read is none
     expect(document.querySelectorAll('#ov-needs li.prob-row').length).toBe(0);
     const both = document.querySelector('#seg-lens [data-v="both"]') as HTMLButtonElement;
-    expect(both.getAttribute('aria-pressed')).toBe('false');
+    // R7-01 (RC32): the Show row draws what contracts declare and what runs; the scope is no part of it, so Both stays
+    // pressed under ?show=all and a click keeps the scope
+    expect(both.getAttribute('aria-pressed')).toBe('true');
     both.click();
-    expect(location.hash).toBe('#/?lens=security');
-    expect([...document.querySelectorAll('#modebar a')].map((a) => a.textContent)).toContain('Show everything');
+    expect(location.hash).toBe('#/?show=all&lens=security');
+    expect([...document.querySelectorAll('#modebar a')].map((a) => a.textContent)).toContain('Leave the Security lens');
   });
 
   it('lists the repositories with a contract but no CI run under Review in the queue', async () => {
@@ -269,23 +371,39 @@ describe('Home', () => {
     const { resetCore } = await import('../../data/core.ts');
     resetCore(); scope.teams = ['payments'];
     try {
-      const row = (label: string) => ({ kind: 'repository', key: label, label, href: '', repositoryFacts: { caller: 'none', plan: { state: 'none' }, servicesTotal: 1, owners: [], services: [], provenance: 'attested', callerReason: '' } });
-      const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 1, entities: [row('github.com/o/b')], meta: meta('complete') } as never);
+      const ents = vi.spyOn(api, 'fleetEntities');
+      // R11 item 18: the gap is the served todo.repositories for the team, never a raw noCi entity read
+      const facts = vi.spyOn(api, 'facts').mockImplementation(async (q: { keys?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => ({ key, total: key === 'todo.repositories' ? 1 : 0, known: true, rows: key === 'todo.repositories' ? ['github.com/o/b'] : [], unit: 'repository', scope: {}, asOf: '' })) }) as never);
       const i = await readInput({ scope: 'teams', teams: 'team:payments' }, 'the payments team');
-      expect(spy).toHaveBeenCalledWith(expect.objectContaining({ noCi: true }));
+      expect(facts).toHaveBeenCalledWith(expect.objectContaining({ keys: expect.stringContaining('todo.repositories'), team: 'team:payments' }));
+      expect(ents).not.toHaveBeenCalledWith(expect.objectContaining({ noCi: true }));
       show(mapAnswer(), attention(), '#/', full);
       att.input = i; flushSync();
       const r = document.querySelector('#me-queue #mq-review')?.closest('section');
       expect(r?.querySelector('.mq-t')?.textContent).toBe('Add the CI step to 1 repository with a contract');
-      expect(r?.querySelector('a.mq-main')?.getAttribute('href')).toBe('#/?rf=gap');
+      expect(r?.querySelector('a.mq-main')?.getAttribute('href'), 'R8-09: the one repository it names').toBe('#/repositories/github.com/o/b');
     } finally { scope.teams = []; resetCore(); vi.restoreAllMocks(); }
+  });
+
+  it('reads one service\'s findings for its own page and never the scope\'s CI gap (flow audit C6)', async () => {
+    const { api } = await import('../../../lib/api.ts');
+    const { resetCore } = await import('../../data/core.ts');
+    resetCore();
+    try {
+      const facts = vi.spyOn(api, 'facts');
+      const att = vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [], total: 0 } as never);
+      const i = await readInput({ scope: 'teams', teams: 'team:payments' }, 'the payments team', 'service:payments-service');
+      expect(att).toHaveBeenCalledWith({ service: 'service:payments-service', limit: 500 });
+      expect(facts).not.toHaveBeenCalledWith(expect.objectContaining({ keys: expect.stringContaining('todo.repositories') }));
+      expect(i.ciGap).toBeNull();
+    } finally { resetCore(); vi.restoreAllMocks(); }
   });
 
   it('folds what the signed-in person did today under the queue', () => {
     scope.teams = ['payments'];
     try {
       show(mapAnswer(), attention(), '#/', { ...full, done: [{ t: 'requested payments', at: '2026-11-22T08:10:00Z' }] });
-      expect(document.querySelector('#me-queue .mq-done > summary')?.textContent).toBe('Done today 1');
+      expect(document.querySelector('#me-queue .mq-done > summary')?.textContent).toBe('Done today');
     } finally { scope.teams = []; }
   });
 });

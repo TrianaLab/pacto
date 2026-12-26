@@ -34,7 +34,7 @@ type offeringPlanner struct{ s *Service }
 // draft publishes first (a wrapped draft composes its own objects, so no
 // adapter binds it).
 func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
-	if editsOfferingContract(c) || c.Start == nil && c.Action == block.ActionRetire { // an offering is a service contract: an edit or a retire is its next version
+	if editsOnlyContractFields(c) || c.Start == nil && c.Action == block.ActionRetire { // an offering is a service contract: an edit or a retire is its next version
 		return planLifecycle(ctx, pl.s, c)
 	}
 	if c.Edit != nil && len(c.Edit.Set) > 0 && c.Start != nil {
@@ -65,7 +65,10 @@ func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 // Publish writes an accepted offering as the declare engine does, and a
 // wrapped draft, planned again, as every new block publishes.
 func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
-	if editsOfferingContract(p.Change) || p.Change.Start == nil && p.Change.Action == block.ActionRetire {
+	if editsOnlyContractFields(p.Change) {
+		return publishContractEdit(ctx, pl.s, p, a)
+	}
+	if p.Change.Start == nil && p.Change.Action == block.ActionRetire {
 		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", block.LifecycleFromFolder)
 	}
 	switch p.Change.Start.Name() {
@@ -89,10 +92,10 @@ func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.App
 	return block.Ref{}, block.NoStart(p.Change)
 }
 
-// editsOfferingContract says c sets only the paths every published
+// editsOnlyContractFields says c sets only the paths every published
 // contract's next version takes (its summary and owner); any other set path
 // changes the offering's binding.
-func editsOfferingContract(c block.Change) bool {
+func editsOnlyContractFields(c block.Change) bool {
 	if !editsContract(c) {
 		return false
 	}

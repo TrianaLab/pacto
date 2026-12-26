@@ -1,20 +1,19 @@
 // The catalog area's chunk (#600, phase M7), as the router picks its pages: an interface's or adapter's old address (a
 // chooser of the offerings that use it, M16 phase 9),
-// Offerings with its two tabs, Request and a request's result, an offering's page (with its ?accept=1 drawer), Create service
-// from a golden path and a golden path's page; each page's load reads what it shows before it renders.
+// Offerings with its two tabs, a request's result (Request itself is the service builder), an offering's page (with its ?accept=1 drawer) and a golden
+// path's page (its create address is Build a service, router.ts); each page's load reads what it shows before it renders.
 import { page, type Route } from '../../router.ts';
 import { pageParam } from '../../kit/kit.ts';
-import { readInterfaces, readCanonical } from '../../data/api/canonical.ts';
-import { readMap } from '../../data/api/arrives.ts';
-import { requestablePage, catalogWithFacts, withEntries, goldenPath, goldenPathPage, offering, offeringPage, myServices, requestStatus } from '../../data/api/offerings.ts';
+import { requestState } from '../../data/flows/request.ts';
+import { readInterfaces, readCanonical, readMap, platformOrder, requestablePage, catalogWithFacts, goldenPathPage, offeringPage, myServices, requestStatus, myRequests } from '../../data/flows/reads.ts';
+// the platform map's environment names, so a resource's environment reads as the platform names it (envName, U11)
 
 import ViewOfferings from './ViewOfferings.svelte';
 import ViewOffering from './ViewOffering.svelte';
-import ViewRequest from './ViewRequest.svelte';
 import ViewRequestResult from './ViewRequestResult.svelte';
 import ViewGoldenPath from './ViewGoldenPath.svelte';
-import ViewCreateService from './ViewCreateService.svelte';
 import ViewChooser from './ViewChooser.svelte';
+import ViewMyRequests from './ViewMyRequests.svelte';
 
 const name = (r: Route) => r.seg[1] ?? '';
 const sub = (r: Route) => r.seg[2] ?? '';
@@ -36,20 +35,19 @@ export const pages = [
       const pk = pageParam('pk', Infinity, r.query);
       const [c, req, ifaces, mine] = await Promise.all([catalogWithFacts(), requestablePage(pk, r.query.get('cat') ?? '', r.query.get('fam') ?? '').catch(() => null), readInterfaces(), myServices()]);
       // a card the catalog already read keeps its facts
-      const byKey = new Map(c.offerings.map((o) => [o.key, o]));
-      return { catalog: { ...c, ifaces, req: req && { ...req, offerings: req.offerings.map((o) => byKey.get(o.key) ?? o) } }, mine };
+      const byK = new Map(c.offerings.map((o) => [o.key, o]));
+      return { catalog: { ...c, ifaces, req: req && { ...req, offerings: req.offerings.map((o) => byK.get(o.key) ?? o) } }, mine };
     },
   }),
+  // the reader's requests, one page for the goal (data/goals.ts my-requests, round 3 W19)
+  // R7-05 (RC06): each row's state is the request page's own (data/flows/request.ts requestState), never a second wording
+  page({ match: (r) => offerings(r) && name(r) === 'requests' && !sub(r), view: ViewMyRequests, load: async () => { const list = await myRequests(); return { list: list && (await Promise.all(list.map(async (x) => { const s = await requestState(x.svc, x.offering); return { ...x, status: s.word, tone: s.tone }; }))) }; } }),
   page({
     // a request's result: #/offerings/requests/<service>.<offering>, read from the fleet
     match: (r) => offerings(r) && name(r) === 'requests' && !!sub(r), view: ViewRequestResult,
     load: async (r) => { const id = decodeURIComponent(sub(r)), i = id.lastIndexOf('.'); const [svc, off] = i < 0 ? ['', ''] : [id.slice(0, i), id.slice(i + 1)]; return { svc, offering: off, st: svc ? await requestStatus(off, svc) : null }; },
+    missing: (p, r) => (p.svc && p.st ? null : { kind: 'Request', name: decodeURIComponent(sub(r)), back: ['Offerings', '#/offerings'] }),
   }),
-  page({ match: (r) => offerings(r) && sub(r) === 'request', view: ViewRequest, load: async (r) => ({ off: await offering(name(r)).then(withEntries), name: name(r) }) }),
-  page({ match: offerings, view: ViewOffering, load: async (r) => { const [p, map, mine] = await Promise.all([offeringPage(name(r)), readMap(), myServices()]); return { page: p, map, mine, name: name(r) }; } }),
-  page({
-    match: (r) => sub(r) === 'create', view: ViewCreateService,
-    load: async (r) => { const [gp, map] = await Promise.all([goldenPath(name(r)), readMap()]); return { gp, map, name: name(r) }; },
-  }),
+  page({ match: offerings, view: ViewOffering, load: async (r) => { const [p, map, mine] = await Promise.all([offeringPage(name(r)), readMap(), myServices(), platformOrder()]); return { page: p, map, mine, name: name(r) }; } }),
   page({ match: () => true, view: ViewGoldenPath, load: async (r) => { const [gp, map] = await Promise.all([goldenPathPage(name(r)), readMap()]); return { gp, map, name: name(r) }; } }),
 ];

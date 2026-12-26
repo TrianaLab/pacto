@@ -1,0 +1,53 @@
+name: Render UI goldens
+
+# The UI goldens are refreshed only here (redesign spec 6.5), never on a laptop.
+# Label a pull request refresh-goldens, or dispatch this workflow on a branch: it
+# renders every state of pkg/dashboard/frontend/e2e-goldens/states.json in the
+# pinned Playwright container the ui-goldens job compares in, and uploads them.
+#
+# Security: this is the UNPRIVILEGED half. It runs the branch's code with a
+# read-only token and no secrets, and only uploads the rendered PNGs as an
+# artifact; goldens-refresh-commit.yml, which runs no branch code, commits them
+# back as the bot. The same split as ui-rebuild.yml and ui-rebuild-commit.yml.
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'refresh-goldens'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+    defaults:
+      run:
+        working-directory: pkg/dashboard/frontend
+    steps:
+      - name: Git for the checkout
+        working-directory: /
+        timeout-minutes: 3
+        run: command -v git || (apt-get update -q && apt-get install -yq --no-install-recommends git ca-certificates)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the frontend
+        timeout-minutes: 5
+        run: npm ci --ignore-scripts
+      - name: Render every state
+        timeout-minutes: 10
+        run: |
+          rm -rf e2e-goldens/__goldens__
+          npx playwright test -c playwright.goldens.config.ts --update-snapshots=all
+          tar -C e2e-goldens -cf "$GITHUB_WORKSPACE/goldens.tar" __goldens__
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        timeout-minutes: 3
+        with:
+          name: ui-goldens-refreshed
+          path: goldens.tar
+          retention-days: 3

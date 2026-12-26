@@ -97,8 +97,9 @@ enums:
       docs: [docs/cli-reference.md]
   operation-type:
     model: kinds.operation.types
-    values: [restart, scale-override, rotate-secret, pause, resume, restore, rollback, break-glass, promote, override, unfreeze, freeze, autonomy, acknowledge, trust, autonomy-ramp, provision, delete-data, adopt, release, unplanned-change]
+    values: [restart, scale-override, rotate-secret, pause, resume, restore, backup, rollback, break-glass, promote, override, unfreeze, freeze, autonomy, acknowledge, trust, autonomy-ramp, provision, delete-data, adopt, release, unplanned-change]
     surface_only:
+      backup: "back up now on a data box, the restore's companion; the model's restore operation and its backup offering own it"
       promote: "the promote journey's operation; the model's operation kind lists the day-2 verbs"
       override: "a person overriding a holding gate, part of the promote journey"
       unfreeze: "a Stage's freeze window, part of the promote journey"
@@ -194,9 +195,11 @@ enums:
 # distinct: surface enums that share values with a model enum but name
 # another concept, each with why.
 distinct:
+  "api Fleet.PreviewBox.kind": "what a preview's box draws (service, offering): a service it runs or an offering one consumes, the canvas's two box shapes, never a block kind a plan takes"
+  "api Fleet.PendingOperation.type": "which of a data box's own operations waits (restore, backup): the two operation types a data box lists as pending on its page, never the whole operation type list"
+  "api Delivery.ProvisionChange.action": "what happens to one resource of a provision plan (create, update, replace, delete, restore, backup, delete-data); restore, backup and delete-data are the one change of the operation of that name, not the operation type"
   "api Delivery.ApplierStatus.manager": "the manager that owns a Stage's workloads (argocd, flux, helm, ...), spelled like the source types it matches"
   "api Delivery.ClusterCandidate.source": "where a candidate cluster was found (argocd, flux, capi, ocm, rancher), spelled like the source types it matches"
-  "api Delivery.ProvisionChange.action": "what happens to one resource of a provision plan (create, update, replace, delete, restore, delete-data); restore and delete-data are the one change of the operation of that name, not the operation type"
   "api Delivery.Offer.action": "the actions a Stage offers its caller (promote, unfreeze, freeze, undo); each plans an operation of that type, and undo plans the one that reverses the last"
   "api Fleet.AffectedItem.severity": "a finding's severity band (critical, high, medium, low, unknown), not the settings threshold a gate compares it with"
   "api Fleet.AffectedItem.status": "a revision's status for an advisory query (affected, underInvestigation, unknown, notAffected, notFound), read from VEX statements but not a statement's status"
@@ -297,12 +300,12 @@ fields:
 crud:
   service:
     block: service
-    editor: views/offerings/ViewRequest.svelte
+    editor: views/arrives/ServiceBuilder.svelte
     create:
       api: fleet-create-service
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/golden-paths/<name>/create", file: views/offerings/ViewCreateService.svelte, marker: api.fleetCreateServiceAccept}
+      dashboard: {route: "#/build/service?gp=<name>", file: views/arrives/ServiceBuilder.svelte, marker: "if (gp) void startFrom(gp)"}
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-GP-CREATE] happy: publish from the golden path"
     read:
       api: fleet-service-detail
@@ -314,8 +317,8 @@ crud:
       api: block-check
       mcp: pacto_block_check
       cli: block check
-      dashboard: {route: "#/offerings/<offering>/request?for=<name>", file: views/offerings/ViewRequest.svelte, marker: requestEdit(off}
-      journey: "e2e-functional/journeys/audit.spec.ts: [UC-OFFER-REQUEST] happy: every screen of a request leads to the next"
+      dashboard: {route: "#/services/<name>?edit=1", file: views/arrives/ServiceBuilder.svelte, marker: "const flow = createBlockFlow(changes"}
+      journey: "e2e-functional/journeys/service-builder.spec.ts: [UC-SERVICE-BUILD] happy: from the service page, Edit adds PostgreSQL, shows what the app receives and publishes in one review"
     delete:
       api: block-plan
       mcp: pacto_block_plan
@@ -330,7 +333,7 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/build/new?goal=offer&step=1", file: views/arrives/CfView.svelte, marker: "flow.publish()"}
+      dashboard: {route: "#/build/new?goal=offer&step=1", file: views/arrives/CfView.svelte, marker: "<ChangeFlow {flow} kind={kind}"}
       journey: "e2e-functional/journeys/invariants.spec.ts: an offering walked to Publish ends published by digest"
     read:
       api: fleet-entity-detail
@@ -359,21 +362,21 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      # what Pacto found opens the one Declare dialog, which plans and then signs or saves a draft
-      dashboard: {route: "#/build/new?goal=golden-path&step=1", file: kit/Declare.svelte, marker: "data-declare-go"}
-      journey: "e2e-functional/journeys/gaps.spec.ts: ['golden-path', 'golden path']"
+      # a template Pacto found is saved through the wizard's one Review and publish (R5-04), which plans and then signs
+      dashboard: {route: "#/build/new?goal=golden-path&step=1", file: kit/ChangeFlow.svelte, marker: "data-cf-publish"}
+      journey: "e2e-functional/journeys/offerings.spec.ts: offering a found template asks for a fresh sign-in before it signs, then ends signed"
     read:
       api: fleet-entity-detail
       mcp: pacto_fleet_entity
       cli: fleet get
       dashboard: {route: "#/golden-paths/<name>", file: views/offerings/ViewGoldenPath.svelte, marker: "data-gp-start={name}"}
-      journey: "e2e-functional/journeys/offerings.spec.ts: [UC-GP-ACCEPT] happy: Build > Golden paths lists paths"
+      journey: "e2e-functional/journeys/offerings.spec.ts: [UC-GP-ACCEPT] happy: Build > The catalog lists golden paths"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
       # Change owner plans the golden path's next version with service.summary and service.owner.*, then publishes it as you or saves a draft
-      dashboard: {route: "#/build/golden-paths/<name>", file: views/entity/OwnerEdit.svelte, marker: "data-owf=\"team\""}
+      dashboard: {route: "#/build/golden-paths/<name>", file: views/entity/OwnerEdit.svelte, marker: "'data-owf': 'team'"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-GP-ACCEPT] happy: Edit on a golden path plans its next version with a new owner team"
     delete:
       api: block-plan
@@ -543,7 +546,7 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: "api.blockPublish({ kind: 'settings'"}
+      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: '<ChangeFlow flow={setFlow} kind="settings"'}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-SETTINGS] happy: settings show the installation and edit a value"
     read:
       api: block-get
@@ -555,7 +558,7 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: "api.blockPublish({ kind: 'settings'"}
+      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: '<ChangeFlow flow={setFlow} kind="settings"'}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-SETTINGS] happy: settings show the installation and edit a value"
     delete:
       api: block-plan
@@ -602,7 +605,7 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/sources?connect=1", file: views/ops/ViewConnect.svelte, marker: api.blockPublish}
+      dashboard: {route: "#/sources?connect=1", file: views/ops/ViewConnect.svelte, marker: '<ChangeFlow {flow} kind="source"'}
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-CONNECT-SOURCE] happy: connecting Argo CD reaches an enabled Publish"
     read:
       api: get-sources
@@ -677,7 +680,7 @@ crud:
       # Approve signs the person's approval of a pending member (a new one, or a joined one whose key rotated) through the
       # API, the CLI command beside it; a joined member's Re-approve is disabled with when it asks again
       dashboard: {route: "#/clusters/<name>", file: views/ops/MemberActs.svelte, marker: "data-clact=\"approve\""}
-      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ADD-CLUSTER] edge: Re-approve on a joined member is disabled and says when it asks again"
+      journey: "e2e-functional/journeys/crud.spec.ts: [UC-ADD-CLUSTER] edge: a joined member offers no Re-approve and says when it asks again"
     delete:
       api: block-plan
       mcp: pacto_block_plan
@@ -758,7 +761,7 @@ crud:
       api: delivery-propose
       mcp: pacto_delivery_operation_propose
       cli: delivery propose
-      dashboard: {route: "#/services/<name>", file: views/entity/OpsGroup.svelte, marker: api.deliveryPropose}
+      dashboard: {route: "#/services/<name>", file: views/entity/OpsGroup.svelte, marker: "send('deliveryPropose'"}
       journey: "e2e-functional/journeys/delivery.spec.ts: [UC-DAY2-OP] happy: each day-2 operation opens its governed dialog"
     read:
       api: delivery-operation
@@ -788,13 +791,13 @@ crud:
       api: fleet-declare
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/services/<inferred>?declare=1", file: kit/Declare.svelte, marker: Save draft}
+      dashboard: {route: "#/services/<inferred>?drafts=1", file: data/flows/declareFlow.svelte.ts, marker: "Save a draft of"}
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-DECLARE] happy: the declare panel lists saved drafts"
     read:
       api: fleet-entity-detail
       mcp: pacto_fleet_entity
       cli: fleet get
-      dashboard: {route: "#/services/<inferred>?declare=1&drafts=1", file: views/entity/ViewInferred.svelte, marker: Withdraw draft}
+      dashboard: {route: "#/services/<inferred>?drafts=1", file: views/entity/ViewInferred.svelte, marker: Withdraw draft}
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-DECLARE] happy: the declare panel lists saved drafts"
     update:
       api: fleet-declare
@@ -802,13 +805,13 @@ crud:
       cli: block plan
       # a saved draft is immutable: Edit marks it, and Save draft in the Declare dialog saves the change as a new
       # draft, then withdraws the one it supersedes
-      dashboard: {route: "#/services/<inferred>?declare=1&drafts=1", file: views/entity/ViewInferred.svelte, marker: data-draftedit}
+      dashboard: {route: "#/services/<inferred>?drafts=1", file: views/entity/ViewInferred.svelte, marker: data-draftedit}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-DECLARE] edge: Edit on a draft marks it, and the Declare dialog"
     delete:
       api: fleet-declare
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/services/<inferred>?declare=1&drafts=1", file: views/entity/ViewInferred.svelte, marker: "label: 'Withdraw draft'"}
+      dashboard: {route: "#/services/<inferred>?drafts=1", file: views/entity/ViewInferred.svelte, marker: "label: 'Withdraw draft'"}
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-DECLARE] happy: the declare panel lists saved drafts"
 
   owner:
@@ -821,7 +824,7 @@ crud:
       api: fleet-team
       mcp: pacto_fleet_get
       cli: fleet get
-      dashboard: {route: "#/owners/<team>", file: views/entity/ViewOwner.svelte, marker: "<PageHeader title={m.name}"}
+      dashboard: {route: "#/owners/<team>", file: views/entity/ViewOwner.svelte, marker: "<PageHeader title={vendorOf ? m.name"}
       journey: "e2e-functional/journeys/entity.spec.ts: [UC-OWNERS] happy: a team, a person and a domain each show what they own"
     update:
       api: block-plan
@@ -973,7 +976,7 @@ crud:
       api: block-drafts
       mcp: pacto_block_drafts
       cli: block drafts
-      dashboard: {route: "#/", file: data/api/drafts.ts, marker: "an agent's draft to review"}
+      dashboard: {route: "#/", file: data/api/drafts.ts, marker: "'a draft'} to review"}
       journey: "e2e-functional/journeys/catalog.spec.ts: [UC-AGENT-DRAFTS] happy: an agent draft waits in the Review list on Home and Review and publish plans it for the person"
     update:
       api: block-draft-plan
@@ -987,7 +990,7 @@ crud:
       api: block-draft-withdraw
       mcp: pacto_block_withdraw
       cli: block drafts --withdraw
-      dashboard: {route: "#/", file: data/api/drafts.ts, marker: "api.blockDraftWithdraw"}
+      dashboard: {route: "#/", file: data/api/drafts.ts, marker: "write('blockDraftWithdraw'"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-AGENT-DRAFTS] happy: Withdraw closes an agent draft so nobody publishes it"
 
   wave:
@@ -1049,7 +1052,7 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/path", file: views/arrives/MapReview.svelte, marker: "Retires ${plural(x.stages, 'Stage')}"}
+      dashboard: {route: "#/build/path", file: data/builder/mapReview.ts, marker: "Retires ${plural(x.stages, 'Stage')}"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ENVIRONMENTS] edge: deleting an environment names the Stages it retires"
 
   notification-route:
@@ -1124,7 +1127,7 @@ crud:
       api: "n/a: a saved view lives in this browser's storage"
       mcp: "n/a: an agent passes the same filters to pacto_fleet_audit"
       cli: "n/a: the same filters are fleet audit's flags"
-      dashboard: {route: "#/audit", file: views/ops/AudSaved.svelte, marker: "aria-label=\"Saved views\""}
+      dashboard: {route: "#/audit", file: views/ops/AudSaved.svelte, marker: "aria-labelledby=\"aud-saved-l\""}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-AUDIT] happy: a saved view opens the log with its filters"
     update:
       # Rename in place (a name another view holds is refused); saving the same filters again says it replaced the view
@@ -1150,7 +1153,7 @@ crud:
       api: fleet-create-service
       mcp: pacto_block_publish
       cli: publish
-      dashboard: {route: "#/golden-paths/<name>/create", file: views/offerings/ViewCreateService.svelte, marker: api.fleetCreateServiceAccept}
+      dashboard: {route: "#/build/service?gp=<name>", file: views/arrives/ServiceBuilder.svelte, marker: "if (gp) void startFrom(gp)"}
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-GP-CREATE] happy: publish from the golden path"
     read:
       api: delivery-published

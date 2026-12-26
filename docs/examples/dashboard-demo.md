@@ -14,7 +14,7 @@ record in the Audit log. It runs the Pacto dashboard and the real Pacto engine,
 compiled to WebAssembly, in your browser. The demo needs no server, and nothing
 you do leaves the tab.
 
-<a href="../../demo/" class="md-button md-button--primary">Start the live demo →</a>
+<a href="../../demo/?story" class="md-button md-button--primary">Start the live demo →</a>
 <a href="../../demo/#/" class="md-button">Open the dashboard without the story</a>
 
 The story takes about three minutes. The opening screen states the download
@@ -38,15 +38,15 @@ You act as Alice, a person of team payments and of team payments-leads.
    **Fix**: it shows the one contract line it changes and the range that fixes
    it.
 2. **Publish.** Review the change in plain words, then publish
-   payments-service 2.2.1, signed as you.
-3. **Reach prod.** The promoter takes 2.2.1 through test and stops at the
-   gate into prod, where a person of team payments-leads approves. 2.2.1
+   payments-service 2.3.0, signed as you.
+3. **Reach prod.** The promoter takes 2.3.0 through test and stops at the
+   gate into prod, where a person of team payments-leads approves. 2.3.0
    replaces 2.2.0, which waited there before. The service page says when it
    waits; open the decision.
 4. **Approve.** The decision says why it waits and lists the gates it passed.
    Approve it. You have 10 seconds to undo before the decision is signed.
 5. **Audit log.** Open the Audit log from the decision: your approval and your
-   publish of 2.2.1 are at the top, each with its signature.
+   publish of 2.3.0 are at the top, each with its signature.
 
 ## Show me how
 
@@ -61,9 +61,9 @@ the same highlights and the same **Next**:
   **Offer something to teams** > **+ New offering**, pick queue under
   **Starters**, continue through what teams choose, where they can use it and
   who owns it, and publish it. Teams can request it in **Offerings** at once.
-- **Request infrastructure.** Request PostgreSQL for payments-webhooks, a
+- **Request infrastructure.** Request PostgreSQL for settlement-reports, a
   payments service with no database yet. The request goes from Creating to
-  Ready, and the service then lists PostgreSQL under what it uses.
+  Ready once test runs it, and the service then lists PostgreSQL under Data.
 - **Add an environment.** As Pat, press **+** between test and prod on the main
   ladder in **Path to production**, name it staging and publish. Delivery then
   draws main as test, staging, prod.

@@ -96,8 +96,8 @@ func TestAdoptPlanTextMatchesUX(t *testing.T) {
 		"revert        publish a revert (pacto block plan adoption/payments --step revert); Pacto plans the return to the git source",
 	}
 	got := strings.Split(strings.TrimSpace(out), "\n")
-	if len(got) != len(want)+2 || !reflect.DeepEqual(got[:len(want)], want) || !strings.HasPrefix(got[len(want)], "asOf ") ||
-		!strings.HasSuffix(got[len(want)], "  completeness complete") || !strings.HasPrefix(got[len(want)+1], "nothing was written: run pacto block publish") {
+	if len(got) != len(want)+4 || got[len(got)-1] != "only a person publishes it: hand it to a person" || !reflect.DeepEqual(got[:len(want)], want) || !strings.HasPrefix(got[len(want)], "asOf ") ||
+		!strings.HasSuffix(got[len(want)], "  completeness complete") || !strings.HasPrefix(got[len(want)+1], "nothing was written: save the plan with --out plan.json") {
 		t.Fatalf("got:\n%s", out)
 	}
 }
@@ -129,7 +129,7 @@ func TestAdoptPlanPatchOutput(t *testing.T) {
 		!strings.Contains(out, "pacto.trianalab.io/gate: impact") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	for _, args := range [][]string{{"-o", "patch"}, {"--out", "x.yaml"}, {"--step", "gate"}, {"--kind", "Application"}} {
+	for _, args := range [][]string{{"-o", "patch"}, {"--step", "gate"}, {"--kind", "Application"}} {
 		_, _, err := runRoot(t, adoptionDeps(), nil, append([]string{"block", "plan", "service", "--start", "external:stripe"}, args...)...)
 		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "--output" {
 			t.Errorf("%v: %v", args, err)
@@ -316,10 +316,9 @@ func TestSwitchSideNamesThePublisher(t *testing.T) {
 	}
 }
 
-// TestAdoptionPatchOfAnotherPlan: -o patch on a plan that adopts nothing
-// prints no patch.
+// TestAdoptionPatchOfAnotherPlan: a plan that is no adoption carries no patch.
 func TestAdoptionPatchOfAnotherPlan(t *testing.T) {
-	if got := adoptionPatch(block.Plan{Kind: block.KindService}); got != "" {
-		t.Errorf("adoptionPatch of a service plan = %q", got)
+	if p := adoptionPatch(block.Plan{}); p != "" {
+		t.Fatalf("patch = %q", p)
 	}
 }

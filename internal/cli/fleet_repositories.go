@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -50,7 +51,7 @@ func newFleetRepositoriesCommand(svc *app.Service, v *viper.Viper) *cobra.Comman
 			if v.GetString(outputFormatKey) == "json" {
 				return printJSON(cmd, p.answer(res, f.Offset+res.Count, res.NextOffset != nil))
 			}
-			printRepositories(cmd.OutOrStdout(), res, repositoryGapReasons(q, res))
+			printRepositories(cmd.OutOrStdout(), res, repositoryGapReasons(q, res), noRepository(q))
 			warnProductPartial(cmd, res.Meta)
 			return nil
 		},
@@ -84,10 +85,18 @@ func repositoryGapReasons(q *fleet.Query, res *fleet.EntityList) map[string]stri
 	return out
 }
 
+// noRepository is the fact services.noRepository over the whole view: the
+// declared services no repository names. The fact is over the whole view
+// with no filter, so the fleet has nothing to refuse: it never errs.
+func noRepository(q *fleet.Query) int {
+	f, _ := facts.Compute(facts.Input{Q: q}, "services.noRepository", facts.Scope{})
+	return f.Total
+}
+
 // printRepositories prints a repository page: one row each, the answer's
 // asOf and completeness, then one attention line per gap repository with
 // the command that connects its CI. An unknown value prints as -.
-func printRepositories(w io.Writer, res *fleet.EntityList, gaps map[string]string) {
+func printRepositories(w io.Writer, res *fleet.EntityList, gaps map[string]string, noRepo int) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "repository\tcaller\tlast plan\tref\twhen\tservices")
 	var attention []string
@@ -117,8 +126,8 @@ func printRepositories(w io.Writer, res *fleet.EntityList, gaps map[string]strin
 	}
 	_ = tw.Flush()
 	line := fmt.Sprintf("asOf %s  completeness %s", res.Meta.AsOf.UTC().Format("2006-01-02T15:04Z"), res.Meta.Completeness)
-	if t := res.Aggregate.Repositories; t != nil && t.ServicesWithoutRepository > 0 {
-		line += fmt.Sprintf("  (%d services with no known repository)", t.ServicesWithoutRepository)
+	if noRepo > 0 {
+		line += fmt.Sprintf("  (%d services with no known repository)", noRepo)
 	}
 	_, _ = fmt.Fprintln(w, line)
 	for i, r := range attention {

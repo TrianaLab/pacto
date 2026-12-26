@@ -1,0 +1,101 @@
+// P4 (R4-04, RC02): one decision per person, object and change, decided before a flow starts. For every registered write
+// operation's object kind x every persona x owner: the one decision (kit/acting decision), the action registry's may(), Review's Who
+// publishes, the publish verb and the flow's proposal (Send to team X, never Publish) all agree.
+import { describe, it, expect, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { session, ownerOfKind, PLATFORM } from '../../lib/session.svelte.ts';
+import { may, decision as decide, publishes, drafts, denied } from '../kit/acting.ts';
+// the kind owners the server's session serves (pkg/dashboard TestSessionKindOwners writes the fixture from it)
+const { kindOwners } = JSON.parse(readFileSync(join(__dirname, '../../../../testdata/kind-owners.json'), 'utf8')) as { kindOwners: Record<string, string> };
+import { whoPublishes, verbOf, VIEW_ONLY_WHY } from './changeFlow.ts';
+import { proposeVerb } from '../kit/propose.ts';
+import { createBlockFlow } from './blockFlow.svelte.ts';
+import { WRITE, type WriteOp } from './write.ts';
+
+const PERSONAS = {
+  alice: { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] },
+  val: { mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] },
+  member: { mode: 'shared', signedIn: true, user: 'lena@example.com', groups: ['team-billing'] },
+  platform: { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] },
+  agent: { mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:claude', groups: [] },
+} as const;
+// the objects a change writes: a service of each team (the builder passes its owner) and every platform kind
+const OBJECTS: { kind: string; owner: string }[] = [
+  { kind: 'service', owner: 'payments' }, { kind: 'service', owner: 'billing' },
+  ...['offering', 'golden-path', 'ladder', 'gate', 'settings', 'agent-access', 'source', 'interface', 'adapter'].map((kind) => ({ kind, owner: '' })),
+];
+afterEach(() => { session.data = null; session.loaded = false; });
+
+describe('P4: every surface renders from the one decision', () => {
+  it('every registered write operation names an object whose owner the decision can read', () => {
+    // a write of a kind with no owner rule publishes as the server decides; the registry's platform kinds all have one
+    for (const op of Object.keys(WRITE) as WriteOp[]) expect(typeof WRITE[op].obj).toBe('function');
+    session.data = { ...PERSONAS.alice, kindOwners } as never;
+    for (const k of ['offering', 'golden-path', 'ladder', 'environment', 'gate', 'settings', 'catalog', 'agent-access']) expect(ownerOfKind(k)).toBe(PLATFORM);
+    expect(ownerOfKind('service')).toBe('');
+  });
+
+  for (const [who, p] of Object.entries(PERSONAS)) for (const o of OBJECTS) {
+    it(`${who} changing ${o.kind}${o.owner ? ` of team ${o.owner}` : ''}`, () => {
+      session.data = { ...p, kindOwners } as never; session.loaded = true;
+      const owner = ownerOfKind(o.kind, o.owner);
+      const d = decide(owner);
+      // the action registry answers the same
+      const m = may({ owner, verb: 'publish' });
+      expect(m.allowed, 'may() and decide() agree on publish').toBe(publishes(d));
+      if (drafts(d)) expect(m.ask).toBe('draft');
+      if (denied(d)) expect(m.ask).toBe('access-request');
+      // Review's Who publishes and the verb
+      const agent = who === 'agent', view = denied(d);
+      const said = whoPublishes({ agent, view });
+      if (publishes(d)) expect(said.startsWith('You.')).toBe(true);
+      if (view) expect(said).toMatch(/^Not you/);
+      // the flow proposes exactly when the decision says draft, to the team it names, and its verb says so
+      // (proposeTo reads the owner given and the kind of every planned change)
+      const planned = createBlockFlow(() => [{ kind: o.kind, name: 'x' }], { owner: () => owner });
+      expect(planned.proposeTo || '', `${who} on ${o.kind}: the flow sends a draft to`).toBe(drafts(d) ? d.who : '');
+      const verb = planned.proposeTo ? proposeVerb({ team: planned.proposeTo, why: '' }) : verbOf({ agent });
+      if (drafts(d)) expect(verb).toBe(`Send to team ${d.who} for review`);
+      if (publishes(d)) expect(verb).toBe('Publish');
+      if (view) expect(VIEW_ONLY_WHY).toMatch(/view-only/);
+    });
+  }
+
+  it('the builder Add list reads the availability Offerings reads: an offering you may not request is never offered', async () => {
+    const { paletteOf, NOT_YOURS } = await import('../views/arrives/canvas.ts');
+    const off = (n: string, requestable: boolean) => ({ n, key: `offering:${n}`, v: '1', prov: 'declared', pub: '', src: '', xrd: false, fixed: [], tune: [], life: 'stable', consumers: 0, hidden: 0, requestable }) as never;
+    const p = paletteOf([off('redis', false), off('postgresql', true)], []);
+    expect(p.find((x) => x.label === 'redis')?.muted).toBe(NOT_YOURS);
+    expect(p.find((x) => x.label === 'postgresql')?.muted).toBeUndefined();
+  });
+
+  // r13 UC-GP-CREATE: a golden-path start is planned as kind golden-path but makes the person's own service (madeKind), so
+  // it publishes as a new service does; editing the golden path itself stays team platform's
+  it('a service a golden path starts publishes as a new service, while a change to the golden path goes to team platform', async () => {
+    const { api } = await import('../../lib/api.ts');
+    const { vi } = await import('vitest');
+    session.data = { ...PERSONAS.alice, kindOwners } as never; session.loaded = true;
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ intentDigest: 'd', refusals: [] } as never);
+    vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ intentDigest: 'd', refusals: [] } as never);
+    const start = createBlockFlow(() => [{ kind: 'golden-path', name: 'refunds', owner: 'payments', start: { golden_path: 'oci://reg/http-service@sha256:1' } }] as never);
+    await start.preview();
+    expect(start.proposeTo).toBe('');
+    const edit = createBlockFlow(() => [{ kind: 'golden-path', name: 'http-service', edit: { 'service.summary': 'x' } }] as never);
+    await edit.preview();
+    expect(edit.proposeTo).toBe('platform');
+    vi.restoreAllMocks();
+  });
+
+  it('a flow of a platform object proposes to team platform from its planned changes alone, for a person off the team', async () => {
+    const { api } = await import('../../lib/api.ts');
+    const { vi } = await import('vitest');
+    session.data = { ...PERSONAS.alice, kindOwners } as never; session.loaded = true;
+    vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ intentDigest: 'd', refusals: [] } as never);
+    const f = createBlockFlow(() => [{ kind: 'source', name: 'argo' }]);
+    await f.preview();
+    expect(f.proposeTo).toBe('platform');
+    expect(api.blockDraftAskPlan).toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+});

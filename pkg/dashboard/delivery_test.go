@@ -33,6 +33,8 @@ const (
 
 // fakeDelivery is a cluster as one caller sees it.
 type fakeDelivery struct {
+	// planVerdicts are added to every plan's verdicts (a plan that refuses).
+	planVerdicts []delivery.Verdict
 	// readiness is what the contract of dRun declares.
 	readiness *contract.Readiness
 	// members is what Members answers; membersAsked records each ask.
@@ -229,7 +231,9 @@ func fullPlan(to string) delivery.Plan {
 
 func (f *fakeDelivery) Plan(_ context.Context, req delivery.Request) (delivery.PlanAnswer, error) {
 	f.planned = append(f.planned, req)
-	return delivery.PlanAnswer{Plan: fullPlan(req.To), Next: []string{"a person approves it"}}, f.actErr
+	p := fullPlan(req.To)
+	p.Verdicts = append(p.Verdicts, f.planVerdicts...)
+	return delivery.PlanAnswer{Plan: p, Next: []string{"a person approves it"}}, f.actErr
 }
 
 func (f *fakeDelivery) Propose(_ context.Context, req delivery.Request) (*delivery.OperationObject, delivery.PlanAnswer, error) {
@@ -425,7 +429,8 @@ func TestDeliveryNotInstalledAndRefusals(t *testing.T) {
 	f := &fakeDelivery{caller: person()}
 	base := startDelivery(t, f, a.auth(false, true), false, nil)
 	code, body := call(t, http.MethodGet, base+"/api/delivery/environments", nil)
-	if code != http.StatusNotFound || body["code"] != "DeliveryNotInstalled" {
+	// The one sentence the CLI, every delivery tool and pacto_capabilities give too (cold test 10, C27).
+	if code != http.StatusNotFound || body["code"] != "DeliveryNotInstalled" || body["message"] != refusal.DeliveryAbsentMessage {
 		t.Fatalf("not installed: %d %v", code, body)
 	}
 	// A cluster that cannot be asked is not a cluster without delivery: the
@@ -485,6 +490,14 @@ func sampleCluster(groups ...string) *fakeDelivery {
 		}}
 }
 
+// thawed is f with prod/payments not frozen: the listing tests read the
+// approvals held there, which a freeze keeps off every list (RC10: a frozen
+// step never offers Approve).
+func thawed(f *fakeDelivery) *fakeDelivery {
+	f.stages[0].Status.Frozen, f.stages[0].Status.FrozenReason = false, ""
+	return f
+}
+
 // TestEnvironmentsHeldOperation: with exactly one held change the row names
 // it, so the waiting badge opens that change.
 func TestEnvironmentsHeldOperation(t *testing.T) {
@@ -506,11 +519,12 @@ func names(items any) string {
 }
 
 func TestInbox(t *testing.T) {
-	f := sampleCluster("acme:team-checkout")
+	f := thawed(sampleCluster("acme:team-checkout"))
 	f.stages = append(f.stages, stage("other", "unpaused", "orphan", delivery.StageStatus{}))
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	_, inbox := call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	expect(t, inbox["completeness"] == "complete", "inbox %v", inbox)
+	expect(t, len(inbox["asked"].([]any)) == 0, "I asked for nothing: %v", inbox["asked"])
 	expect(t, names(inbox["held"]) == "for-checkout:approve,anyone:accept-unknown",
 		"held: only what names my team (or nobody), as accept-unknown once it shipped: %v", inbox["held"])
 	first := inbox["held"].([]any)[0].(map[string]any)
@@ -528,14 +542,19 @@ func TestInbox(t *testing.T) {
 	expect(t, len(errored) == 1 && errored[0].(map[string]any)["name"] == "broke-too",
 		"errored: only on my (or unowned) Stages that are still frozen: %v", errored)
 	f.caller = person("acme:team-payments")
+	f.stages[0].Status.Frozen = true
 	_, inbox = call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	fr = inbox["frozen"].([]any)
 	expect(t, len(fr) == 2 && fr[0].(map[string]any)["service"] == "payments", "the frozen Stage of my service: %v", fr)
+	f.stages[0].Status.Frozen = false
 	// My own held change waits on someone else, and an agent decides nothing.
 	f.caller = person("acme:team-checkout")
 	f.ops[0].Spec.Actor.User = f.caller.User
 	_, inbox = call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	expect(t, names(inbox["held"]) == "anyone:accept-unknown", "my own change is not mine to decide: %v", inbox["held"])
+	expect(t, names(inbox["asked"]) == "for-checkout:approve", "it is what I wait for: %v", inbox["asked"])
+	_, inbox = call(t, http.MethodGet, base+"/api/delivery/inbox?q=nothing-matches", nil)
+	expect(t, len(inbox["asked"].([]any)) == 0, "the search narrows it: %v", inbox["asked"])
 	f.caller = delivery.Caller{Identity: delivery.Identity{User: "bot", Groups: []string{"acme:team-checkout", "pacto:agents"}}, Class: delivery.ClassAgent}
 	_, inbox = call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	expect(t, len(inbox["held"].([]any)) == 0, "an agent is asked nothing: %v", inbox["held"])
@@ -637,7 +656,7 @@ func TestPublishedSourceRevision(t *testing.T) {
 func TestPublishedServiceFilter(t *testing.T) {
 	f := sampleCluster("acme:team-payments")
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
-	want := "map[firstUnsigned:[] running:1 services:1 signed:2 unknown:0 unknownServices:0 unsigned:0 unsignedServices:0 versions:2]"
+	want := "map[firstUnsigned:[] running:1 services:1 signed:2 tone:ok unknown:0 unknownServices:0 unsigned:0 unsignedServices:0 versions:2]"
 	_, pub := call(t, http.MethodGet, base+"/api/delivery/published?service=payments", nil)
 	expect(t, fmt.Sprint(pub["counts"]) == want && len(pub["services"].([]any)) == 1, "only payments: %v", pub)
 	_, pub = call(t, http.MethodGet, base+"/api/delivery/published?service=payments&signed=no", nil)
@@ -649,7 +668,7 @@ func TestPublishedServiceFilter(t *testing.T) {
 
 // service and domain narrow the Inbox tallies; environment and except still do not.
 func TestInboxServiceFilter(t *testing.T) {
-	f := sampleCluster("acme:team-checkout")
+	f := thawed(sampleCluster("acme:team-checkout"))
 	f.ops = append(f.ops, operation("hidden", "unseen", "nowhere", held()))
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	want := "[map[environment:other errored:1 frozen:1 held:0 upstream:[]]]"
@@ -1297,9 +1316,11 @@ func TestUndo(t *testing.T) {
 	code, u := call(t, http.MethodGet, base+"/api/delivery/undo?namespace=prod&name=done&stage=payments", nil)
 	expect(t, code == http.StatusOK && u["kind"] == "promote" && u["plan"].(map[string]any)["to"] == dRun &&
 		u["versions"].(map[string]any)[dRun] == "1.0.0", "undo %d %v", code, u)
-	// Without its Stage, or with one that cannot be read, no versions.
+	// R8-08: without its Stage the operation's own Stage names the versions, so every Roll back names 1.0.0, never a digest
+	f.ops = append(f.ops, delivery.OperationObject{Metadata: delivery.ObjectMeta{Name: "done", Namespace: "prod"}, Spec: delivery.OperationSpec{Stage: "payments"}})
 	_, u = call(t, http.MethodGet, base+"/api/delivery/undo?namespace=prod&name=done", nil)
-	expect(t, u["versions"] == nil, "no Stage named: %v", u)
+	expect(t, u["versions"].(map[string]any)[dRun] == "1.0.0", "no Stage named: %v", u)
+	// with a Stage that cannot be read, no versions.
 	f.stageErr = errors.New("forbidden")
 	_, u = call(t, http.MethodGet, base+"/api/delivery/undo?namespace=prod&name=done&stage=payments", nil)
 	expect(t, u["versions"] == nil, "unreadable Stage: %v", u)

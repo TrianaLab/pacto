@@ -8,7 +8,7 @@ const BASE = ENV.PAGE + '?live=0';
 const C = [ // route, label, control, URL must match, URL must keep, prep (open fold), fold that must stay open
   ['#/?only=1', 'Overview Group by Team', '#seg-group [data-v="team"]', /group=team/, /only=1/, null, null],
   ['#/?group=team', 'Overview lens Expected', '#seg-lens [data-v="expected"]', /(show|layer)=expected/, /group=team/, null, null],
-  ['#/?group=env&show=observed', 'Overview Only problems', '#only-problems', /only=1/, /group=env/, null, null],
+  ['#/?group=env&show=observed', 'Overview Problems lens', '[data-lens-pick="problems"]', /lens=problems/, /group=env/, null, null],
   ['#/?group=team&only=1&scope=fleet', 'Overview Group by Environment', '#seg-group [data-v="env"]', /group=env/, /only=1/, null, null],
   ['#/?group=team&scope=fleet', 'Overview teams page 2', '#map-list .pager button[aria-label="Next page"]', /olp=2/, /group=team/, null, null],
   ['#/?group=domain&lens=problems&scope=fleet', 'Overview Group by Environment keeps the chip', '#seg-group [data-v="env"]', /group=env/, /lens=problems/, '#ov-ext > summary', '#ov-ext'],
@@ -24,9 +24,14 @@ await Promise.all([[1440, 900], [390, 844]].map(async ([w, h]) => { /* both widt
   const ctx = await b.newContext({ viewport: { width: w, height: h } }); await memServe(ctx); const p = await ctx.newPage(); p.setDefaultTimeout(4000); p.on('pageerror', (e) => errs.push(e.message));
   for (const [r, label, ctl, want, keep, prep, fold] of C) { try {
     await p.goto(BASE + '&n=' + Math.random() + r); await p.evaluate(() => { localStorage.setItem('pacto-hint-scope', '1'); localStorage.setItem('pacto-scope', 'team'); }); await p.reload(); await ENV.booted(p); await p.waitForTimeout(900);
+    // the sections draw after their reads: the fold is opened and the place taken once nothing reads and the page stops
+    // growing, or a section landing later moves the place or redraws the fold
+    await p.waitForFunction(() => !document.querySelector('main [aria-busy="true"]') && ![...document.querySelectorAll('main [role=status]')].some((e) => /^Reading /.test(e.textContent.trim())), null, { timeout: 10000 }).catch(() => {}); await p.waitForTimeout(300);
+    for (let i = 0, h = -1, same = 0; i < 40 && same < 4; i++) { const h1 = await p.evaluate(() => document.documentElement.scrollHeight); same = h1 === h ? same + 1 : 0; h = h1; await p.waitForTimeout(250); } // the page stops growing
     if (prep) { const s = p.locator(prep).first(); if (await s.count()) { await s.scrollIntoViewIfNeeded(); await s.click(); await p.waitForTimeout(200); } }
     let el; if (typeof ctl === 'string') el = p.locator(ctl).first(); else if (ctl.fill) el = p.locator(ctl.fill).first(); else el = p.locator(ctl.link).filter({ hasText: ctl.text }).first();
     if (w < 700 && /#scope/.test(typeof ctl === 'string' ? ctl : '')) el = p.locator('.dd-for-scope-sel .dd-btn');
+    await el.waitFor({ state: 'attached', timeout: 10000 }).catch(() => {}); // a slow runner draws the map's controls after its read
     if (!(await el.count())) { out.push(`FAIL ${w} ${label}: control not found`); continue; }
     if (ctl === '#show-inf') await p.locator('label.chk:has(#show-inf)').scrollIntoViewIfNeeded(); else await el.scrollIntoViewIfNeeded(); await p.evaluate(() => scrollBy(0, Math.min(260, Math.max(0, document.documentElement.scrollHeight - innerHeight - scrollY)) > 0 ? 0 : 0));
     const box = ctl === '#show-inf' ? await p.locator('label.chk:has(#show-inf)').boundingBox() : await el.boundingBox(); await p.evaluate((y) => scrollBy(0, y - innerHeight / 2), box.y); await p.waitForTimeout(150);
@@ -36,6 +41,8 @@ await Promise.all([[1440, 900], [390, 844]].map(async ([w, h]) => { /* both widt
     else if (w < 700 && /#scope/.test(typeof ctl === 'string' ? ctl : '')) { await el.focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(100); await p.keyboard.press('End'); await p.keyboard.press('Enter'); }
     else { await el.focus(); await p.keyboard.press(tag.startsWith('INPUT') ? 'Space' : 'Enter'); }
     await p.waitForTimeout(700);
+    // a slow runner redraws the grouping after its read: the place is measured once nothing reads
+    await p.waitForFunction(() => !document.querySelector('main [aria-busy="true"]') && ![...document.querySelectorAll('main [role=status]')].some((e) => /^Reading /.test(e.textContent.trim())), null, { timeout: 10000 }).catch(() => {}); await p.waitForTimeout(200);
     const s = await p.evaluate(() => ({ y: scrollY, u: location.hash, a: document.activeElement ? document.activeElement.tagName + '|' + (document.activeElement.id || document.activeElement.getAttribute('data-v') || document.activeElement.getAttribute('data-vc') || document.activeElement.getAttribute('data-f') || document.activeElement.textContent.trim().slice(0, 30)) : '' }));
     const fails = [];
     const t1 = (await el.count()) && (await el.isVisible()) ? (await el.boundingBox())?.y : null; // the page may grow above (a new chip): the control staying under the eyes counts as kept

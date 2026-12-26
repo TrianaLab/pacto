@@ -403,9 +403,11 @@ func (si *starterImport) binding(t *testing.T, at string) producer.Binding {
 // TestStarterBindingGate: once imported, every starter offering binds its
 // default adapters through the binding plan with no refusal: each copy is
 // conformant, proven by the vendor and pinned in the organization's
-// registry. Binding production to the imported awsRds adapter needs its
-// platform values (ParameterRequired without them) and publishes the
-// offering's next patch with the override.
+// registry. Rebinding the adapters the import already binds changes nothing,
+// so it is NothingToChange. Binding production to the imported awsRds adapter needs its
+// platform values (ParameterRequired without them), asks a person, as
+// rebinding staging does (any environment binding otherwise, unified audit
+// RC62), and publishes the offering's next patch with the override.
 func TestStarterBindingGate(t *testing.T) {
 	si := newStarterImport(t)
 	si.imported(t)
@@ -419,6 +421,15 @@ func TestStarterBindingGate(t *testing.T) {
 			set[at] = ref
 		}
 		p, err := k.PlanChange(ctx, block.Change{Kind: block.KindOffering, Name: e.Name, Registry: si.registry, Edit: &block.Edit{Set: set}})
+		if refused(err, refusal.NothingToChange) {
+			// the import already binds these adapters: the kernel judged the edit's refs and plans no version that changes nothing
+			for at, ref := range set {
+				if !strings.Contains(ref.(string), si.registry+"/adapters/") {
+					t.Errorf("%s binds %s to %s, no adapter of %s", e.Name, at, ref, si.registry)
+				}
+			}
+			continue
+		}
 		if err != nil {
 			t.Errorf("%s: %v", e.Name, err)
 			continue
@@ -449,15 +460,22 @@ func TestStarterBindingGate(t *testing.T) {
 	for at, v := range change.Edit.Set {
 		staging.Edit.Set[strings.Replace(at, "production", "staging", 1)] = v
 	}
-	if sp, err := k.PlanChange(ctx, staging); err != nil || slices.Contains(sp.NeedsPerson, refusal.BindingNeedsPerson) {
-		t.Errorf("rebinding staging to an adapter of the same target: %v %v", err, sp.NeedsPerson)
+	// staging binds otherwise too, so a person decides it as much as production (unified audit RC62)
+	if sp, err := k.PlanChange(ctx, staging); err != nil || !slices.Contains(sp.NeedsPerson, refusal.BindingNeedsPerson) {
+		t.Errorf("rebinding staging to an adapter of the same target needs no person: %v %v", err, sp.NeedsPerson)
 	}
-	ref, err := k.Publish(ctx, p, block.Approval{})
+	// a key names no person, so the kernel holds what BindingNeedsPerson
+	// asks for (block.Decide, unified audit R12-13); a person's login
+	// publishes it
+	if _, err := k.Publish(ctx, p, block.Approval{}); !refused(err, refusal.BindingNeedsPerson) {
+		t.Fatalf("a key published a rebinding: %v", err)
+	}
+	ref, err := k.Publish(personCtx(t, ctx), p, block.Approval{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ref.Version != "1.2.1" {
-		t.Errorf("published %s, want the next patch 1.2.1", ref.Version)
+	if ref.Version != "1.2.2" {
+		t.Errorf("published %s, want the next patch 1.2.2", ref.Version)
 	}
 	got := si.binding(t, "postgresql@"+ref.Digest)
 	if got.Adapters["production"].Ref != rds || got.Adapter == "" {
@@ -478,6 +496,24 @@ func TestStarterBindingGate(t *testing.T) {
 	if !bytes.Equal(p.Files["configuration/provisioning.schema.json"], core) || !strings.Contains(string(p.Declarations), iface) {
 		t.Errorf("the new offering does not copy the interface core or name it:\n%s", p.Declarations)
 	}
+}
+
+// personCtx is ctx's caller signing as ana@acme.com through a private
+// Sigstore's login, which names a person.
+func personCtx(t *testing.T, ctx context.Context) context.Context {
+	t.Helper()
+	ss := testutil.New(t)
+	root := filepath.Join(t.TempDir(), "trusted_root.json")
+	if err := os.WriteFile(root, ss.RootJSON, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	caller := app.BlockCallerOf(ctx)
+	caller.Declare.Signing.Key = ""
+	caller.Declare.Signing.FulcioURL, caller.Declare.Signing.TimestampURL, caller.Declare.Signing.TrustedRoot = ss.Fulcio, ss.TSA, root
+	tok := testutil.TokenWith(map[string]string{"sub": "ana@acme.com", "email": "ana@acme.com", "email_verified": "true", "iss": "https://accounts.google.com"})
+	login := func(context.Context) (string, error) { return tok, nil }
+	caller.Declare.Login, caller.Declare.Signing.Login = login, login
+	return app.WithBlockCaller(t.Context(), caller)
 }
 
 func headDigest(t *testing.T, reg publish.Registry, at string) string {

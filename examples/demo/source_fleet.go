@@ -5,15 +5,16 @@ import (
 	_ "embed"
 	"encoding/json"
 	"maps"
+	"strconv"
 	"time"
 
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/detect"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
-	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
@@ -56,6 +57,56 @@ var demoDetected []byte
 // demoNow is the clock the fleet snapshot is built against.
 func demoNow() time.Time { return demoClock }
 
+// demoStart is when this browser first opened the demo: boot.js keeps it beside the writes it replays and hands it to
+// the engine (main_wasm.go), demoClock when it keeps none. Every end the demo's own environments declare, the story's
+// records and the seeded Audit log are stamped from it, so a reload never moves an end or a record (cold test 5 B3).
+var demoStart = demoClock
+
+// startOf is the start boot.js kept, Unix milliseconds as text, to the second; def when it kept none.
+func startOf(ms string, def time.Time) time.Time {
+	if n, err := strconv.ParseInt(ms, 10, 64); err == nil && n > 0 {
+		return time.UnixMilli(n).UTC().Truncate(time.Second)
+	}
+	return def
+}
+
+// writeClock is when the write being served was made: boot.js sends that time with a write, and again when it replays
+// the write into a new engine; zero between writes.
+var writeClock time.Time
+
+// writeNow is when the write being served was made, else now. Every stamp a write leaves reads it (its Audit log
+// record, a preview's id and end), so a replayed write leaves the stamps it left the first time (cold test 5 B3, M10).
+func writeNow() time.Time {
+	if !writeClock.IsZero() {
+		return writeClock
+	}
+	return time.Now()
+}
+
+// writeName is the name the operation a replayed write proposes got the first time (boot.js keeps it with the write):
+// the engine's counter stands elsewhere in a new engine, and a link to the record, its decision and the address a
+// person reloads all name it (a submitted restore was "not found" after a reload, cold test 7 B1). Empty between writes.
+var writeName string
+
+// heldAt is the time a write made at ms runs at: a write the Undo window holds (dashboard.Holding) runs once its window
+// ends, so a replay stamps it then, as the tab's own run did, and a backup it starts keeps its name and time after a
+// reload (cold test r16 C7: "-1209" became "-1208"). ms of 0 or less stays now.
+func heldAt(ms int64, held bool) int64 {
+	if held && ms > 0 {
+		return ms + dashboard.HoldWindow.Milliseconds()
+	}
+	return ms
+}
+
+// atWrite runs fn as the write made at ms, Unix milliseconds (0 or less: now). The engine serves one request at a time.
+func atWrite(ms int64, fn func()) {
+	if ms > 0 {
+		writeClock = time.UnixMilli(ms).UTC()
+		defer func() { writeClock = time.Time{} }()
+	}
+	fn()
+}
+
 // prodClusterID is the kube-system UID of the demo's production cluster.
 const prodClusterID = "5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11"
 
@@ -94,12 +145,20 @@ func demoInstallationConfig(cluster string) (func(context.Context) (*fleet.Insta
 // claims are the revisions a visitor claimed external systems with in this
 // tab (source_declare.go): they join the default registry, never published.
 func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
-	return buildDemoFleetWith(src, partnersSrc, nil, claims...)
+	return buildDemoFleetWith(src, partnersSrc, nil, nil, nil, claims...)
 }
 
 // buildDemoFleetWith is buildDemoFleet with what providers reported in the
 // tab since it loaded (ready): the resources a person's request created.
-func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisioning, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
+// addRevisions adds revisions rs to col, each findable by its resolved ref.
+func addRevisions(col *fleet.Collection, byRef map[string]*contract.Bundle, rs ...fleet.RawRevision) {
+	for _, r := range rs {
+		col.Revisions = append(col.Revisions, r)
+		byRef[r.ResolvedRef] = r.Bundle
+	}
+}
+
+func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisioning, runs map[string]string, excepted []tabException, claims ...fleet.RawRevision) (*fleet.FleetSnapshot, map[string]*contract.Bundle, error) {
 	col := &fleet.Collection{}
 	byRef := map[string]*contract.Bundle{}
 	revisions := func(s *EmbedSource, registry string) []fleet.RawRevision {
@@ -143,28 +202,19 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	// queue-worker, a second golden path, starts its services with readiness checks.
 	// Its 1.1.0 leaves receipt-mailer, created from 1.0.0, behind its golden path.
 	workerPath := demoWorkerPath()
-	for _, r := range []fleet.RawRevision{workerPath, demoWorkerPathNext(), demoBehindService(workerPath)} {
-		col.Revisions = append(col.Revisions, r)
-		byRef[r.ResolvedRef] = r.Bundle
-	}
+	addRevisions(col, byRef, workerPath, demoWorkerPathNext(), demoBehindService(workerPath))
 	// Two environment offerings and checkout-web's preview pr-482 (source_environments.go).
 	envRevs := demoEnvironmentRevisions()
-	for _, r := range envRevs {
-		col.Revisions = append(col.Revisions, r)
-		byRef[r.ResolvedRef] = r.Bundle
-	}
+	addRevisions(col, byRef, envRevs...)
 	vcluster, preview := envRevs[0], envRevs[2]
-	for _, c := range claims {
-		col.Revisions = append(col.Revisions, c)
-		byRef[c.ResolvedRef] = c.Bundle
-	}
-	col.Providers = []fleet.Provider{demoRegistryRow(demoNativeRegistry, col.Revisions)}
+	addRevisions(col, byRef, claims...)
 	// The organization's registry: the teams around the narrative (source_org.go).
 	orgRevs, orgRefs, err := orgRevisions(demoDigest(src, "http-service", "1.0.0"))
 	if err != nil {
 		return nil, nil, err
 	}
 	maps.Copy(byRef, orgRefs)
+	withTabExceptions(orgRevs, excepted)
 	orgSource := fleet.NewMemorySource("teams-registry", "oci", &fleet.Collection{Revisions: orgRevs})
 
 	// The payments story's and the Pacto catalog's registries (demoDomainRegistries).
@@ -172,6 +222,17 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	if err != nil {
 		return nil, nil, err
 	}
+	// subscriptions, whose database has a backup policy (source_backups.go).
+	backups, backupsTarget := demoBackupsRevision(src, byRef)
+	col.Revisions = append(col.Revisions, backups)
+	byRef[backups.ResolvedRef] = backups.Bundle
+	// team bookings' stack, which the canvas's rooms draw (source_canvas_stacks.go).
+	for _, r := range stackRevisions(src, byRef) {
+		col.Revisions = append(col.Revisions, r)
+		byRef[r.ResolvedRef] = r.Bundle
+	}
+	withTabExceptions(col.Revisions, excepted)
+	col.Providers = []fleet.Provider{demoRegistryRow(demoNativeRegistry, col.Revisions)}
 
 	// A second registry, in a second DOMAIN. It publishes its own platform-app-config
 	// — the same NAME as the default domain's, and not the same service — plus the
@@ -202,8 +263,9 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	// was declared. Keeping them apart is what lets a target say which source saw it.
 	// The hub cluster, named from its kubeconfig context; with its members every
 	// key is cluster-qualified, and a published 3-part href still names one target.
-	takeover, takenOver := demoTakeover(demoNow())
-	targets, inferred := append(append(demoTargets(src), takeover), orgTargets()...), append(demoInferredServices(), handedOver)
+	takeover, takenOver := demoTakeover(src, demoNow())
+	targets, inferred := append(append(demoTargets(src), takeover, backupsTarget), orgTargets(byRef)...), append(demoInferredServices(), handedOver)
+	deliveredTargets(targets, runs)
 	// The operator's linker linked two growth workloads to published
 	// contracts with no Pacto: they count as workloads the cluster runs.
 	linkedTargets, linkedWorkloads := demoLinked(src, demoNow())
@@ -316,7 +378,9 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	// their link facts and the count of the clusters that are not members yet
 	// (the pending ap-dev), which holds a BREAKING change and is listed nowhere.
 	sources := append([]fleet.Source{fleet.NewMemorySource("local", "local", col), partnerRegistrySource, domainSources[0], domainSources[1], orgSource, cluster, workloads, telemetry, mirror, unavailable, detection, linked, demoMeshSource(prodCluster, demoNow()), catalogSource, demoCodeownersSource(demoNow()), evidence},
-		append(append(traceSources, storySources(src)...), append(append(append(demoMemberSources(), demoMemberLiveSources()...), demoPreviewMember(src, preview, vcluster), demoMemberLinks(), delivery.UnreadClusters(demoClusterJoins())), append(append(demoCostSources(), demoFederationSources()...), scale.sources()...)...)...)...)
+		append(append(traceSources, storySources(src)...), append(append(append(demoMemberSources(src, byRef), demoMemberLiveSources()...), demoPreviewMember(src, preview, vcluster), demoMemberLinks(), delivery.UnreadClusters(demoClusterJoins())), append(append(demoCostSources(), demoFederationSources()...), scale.sources()...)...)...)...)
+	// the clusters the previews a person started in the tab produced (source_preview.go)
+	sources = append(sources, demoPreviewMembers(ready, claims)...)
 	snap, err := fleet.Build(context.Background(),
 		fleet.BuildOptions{Now: demoNow, FreshnessWindow: 24 * time.Hour, ExternalCatalog: cat, DeclarationSigners: demoHandoverSigners()},
 		sources...)
@@ -357,7 +421,6 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 	fresh := demoNow().Add(-1 * time.Hour)
 	older := demoNow().Add(-6 * time.Hour)
 	stale := demoNow().Add(-72 * time.Hour) // older than the 24h freshness window
-	cov := func(e, r int) *fleet.Coverage { return &fleet.Coverage{Evaluated: e, Required: r} }
 	at := func(t time.Time) *time.Time { return &t }
 	prod := func(extra map[string]string) map[string]string {
 		l := map[string]string{"env": "production", "region": "eu-west-1", "managed-by": "platform"}
@@ -374,144 +437,128 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		// target below separates the two -- a tag ref is a confident-enough match with
 		// mutable content, and no ref at all is a match with nothing to fetch (orders-service
 		// in production, pinned by digest, is the one other exact match).
-		{Scope: "prod", Kind: "Deployment", Name: "payments-service", Service: "payments-service",
-			Digest:      demoDigest(src, "payments-service", "2.1.3"),
-			ResolvedRef: demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.3"),
-			Compliance:  fleet.StatusCompliant,
-			Coverage:    cov(5, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels:          prod(map[string]string{"app.kubernetes.io/name": "payments-service", "tier": "critical", "app.kubernetes.io/part-of": "billing", fleet.TargetEnvironmentLabel: "production"}),
-			ObservedRuntime: map[string]any{"replicas": 6, "image": demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.3"), "cpuRequest": "500m", "strategy": "RollingUpdate"}},
+		judged(fleet.RawTarget{Scope: "prod", Kind: "Deployment", Name: "payments-service", Service: "payments-service",
+			Digest:          demoDigest(src, "payments-service", "2.1.3"),
+			ResolvedRef:     demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.3"),
+			ReconciledAt:    at(fresh),
+			Labels:          prod(map[string]string{"app.kubernetes.io/name": "payments-service", "tier": "critical", "app.kubernetes.io/part-of": "billing", fleet.TargetEnvironmentLabel: story.Prod}),
+			ObservedRuntime: map[string]any{"replicas": 6, "image": demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.3"), "cpuRequest": "500m", "strategy": "RollingUpdate"}}, bundleContract(src, "payments-service", "2.1.3"), fresh),
 		// The SAME service in a second scope, matched only by a version tag: INFERRED.
 		// One service, two targets, two certainties -- which is why the product keeps
 		// Service and Operational Target apart in the first place.
-		{Scope: "staging", Kind: "Deployment", Name: "payments-service", Service: "payments-service",
-			ResolvedRef: demoRegistry + "payments-service:2.1.3", Compliance: fleet.StatusCompliant,
-			Coverage: cov(5, 5), EvidenceAt: at(older), ReconciledAt: at(older),
-			Labels:          map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "payments-service", fleet.TargetEnvironmentLabel: "staging"},
-			ObservedRuntime: map[string]any{"replicas": 1, "image": demoRegistry + "payments-service:2.1.3"}},
+		judged(fleet.RawTarget{Scope: "staging", Kind: "Deployment", Name: "payments-service", Service: "payments-service",
+			ResolvedRef:     demoRegistry + "payments-service:2.1.3",
+			ReconciledAt:    at(older),
+			Labels:          map[string]string{"env": story.Test, "region": "eu-west-1", "app.kubernetes.io/name": "payments-service", fleet.TargetEnvironmentLabel: story.Test},
+			ObservedRuntime: map[string]any{"replicas": 1, "image": demoRegistry + "payments-service:2.1.3"}}, bundleContract(src, "payments-service", "2.1.3"), older),
 		// production pins the image by digest, so its revision links by exact digest
-		{Scope: "prod", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
-			Digest:      demoDigest(src, "orders-service", "1.2.0"),
-			ResolvedRef: demoRegistry + "orders-service@" + demoDigest(src, "orders-service", "1.2.0"), Compliance: fleet.StatusNonCompliant,
-			Coverage: cov(4, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels:          prod(map[string]string{"app.kubernetes.io/name": "orders-service", "tier": "critical", fleet.TargetEnvironmentLabel: "production"}),
-			ObservedRuntime: map[string]any{"replicas": 4, "image": demoRegistry + "orders-service@" + demoDigest(src, "orders-service", "1.2.0")},
+		judged(fleet.RawTarget{Scope: "prod", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
+			Digest:          demoDigest(src, "orders-service", "1.2.0"),
+			ResolvedRef:     demoRegistry + "orders-service@" + demoDigest(src, "orders-service", "1.2.0"),
+			ReconciledAt:    at(fresh),
+			Labels:          prod(map[string]string{"app.kubernetes.io/name": "orders-service", "tier": "critical", fleet.TargetEnvironmentLabel: story.Prod}),
+			ObservedRuntime: map[string]any{"replicas": 4, "image": demoRegistry + "orders-service@" + demoDigest(src, "orders-service", "1.2.0")}},
+			bundleContract(src, "orders-service", "1.2.0"), fresh,
 			// Three severities on one target: the severity distribution is a real
 			// distribution, and the findings table has something to sort.
-			Findings: []finding.Finding{
-				{Code: finding.CodeInterfaceProtocolMismatch, Severity: finding.SeverityError, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "interface", Name: "http"}, Message: "the http interface answers with a protocol other than the declared OpenAPI one"},
-				{Code: finding.CodeDependencyUndeclared, Severity: finding.SeverityWarning, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "dependency", Name: "fraud-service"}, Message: "observed calling fraud-service, which the contract does not declare"},
-				{Code: finding.CodeEvidenceMissing, Severity: finding.SeverityUnknown, Category: finding.CategoryInconclusive, Message: "1 of 5 required checks could not be evaluated from the available evidence"},
-			}},
+			answers("http", evidence.ProtocolOther), calls("fraud-service"), unobserved(evidence.DependencyReachable, "notification-worker")),
 		// Recorded kernel-backed finding: the node agent saw nothing listen on the
 		// declared port, and the Kubernetes API agreed, so the evidence ref names
 		// both collectors. The dashboard shows it as "seen by: Kubernetes + kernel".
-		{Scope: "staging", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
-			ResolvedRef: demoRegistry + "orders-service:1.2.0", Compliance: fleet.StatusNonCompliant,
-			Coverage: cov(5, 5), EvidenceAt: at(older), ReconciledAt: at(older),
-			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: "staging"},
-			Findings: []finding.Finding{
-				{Code: finding.CodeInterfaceAbsent, Severity: finding.SeverityError, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "interface", Name: "http"}, Message: "nothing listens on the declared http interface",
-					EvidenceRefs: []finding.EvidenceRef{{Source: "k8s", ObservedAt: older.Format(time.RFC3339), Collector: "k8s-observer+ebpf", DetectedAt: older.Format(time.RFC3339)}}},
-			}},
-		// A staging copy still runs 1.1.0 (team/commerce) while production runs
-		// 1.2.0 (commerce-team): one service disputed by what runs, the
-		// OWNER_CONFLICT the demo keeps, where payments-service and api-gateway
-		// only handed over to a new owner.
-		{Scope: "staging-eu", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
-			ResolvedRef: demoRegistry + "orders-service:1.1.0", Compliance: fleet.StatusUnknown,
-			Coverage: cov(2, 5), EvidenceAt: at(older), ReconciledAt: at(older),
-			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: "staging"}},
-		{Scope: "prod", Kind: "Deployment", Name: "auth-service", Service: "auth-service", Compliance: fleet.StatusUnknown,
-			Coverage: cov(1, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
+		// It runs in the test namespace, the environment its label names: its Health never names an environment its
+		// Stages do not deliver to (R11-04, RC06).
+		judged(fleet.RawTarget{Scope: story.Test, Kind: "Deployment", Name: "orders-service", Service: "orders-service",
+			ResolvedRef:  demoRegistry + "orders-service:1.2.0",
+			ReconciledAt: at(older),
+			Labels:       map[string]string{"env": story.Test, "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: story.Test}}, bundleContract(src, "orders-service", "1.2.0"), older, absent("http"), seenBy("k8s-observer+ebpf")),
+		// A copy in test (namespace test-eu: a namespace never names an environment the platform map lacks, R4-05) runs
+		// 1.2.0 as production does: every revision of orders-service that runs names one team, commerce-team (R13-08:
+		// one team, one name; the older team/commerce of 1.0.0 and 1.1.0 is history, a handover, never a dispute).
+		judged(fleet.RawTarget{Scope: "test-eu", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
+			ResolvedRef:  demoRegistry + "orders-service:1.2.0",
+			ReconciledAt: at(older),
+			Labels:       map[string]string{"env": story.Test, "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: story.Test}}, bundleContract(src, "orders-service", "1.2.0"), older, unread(2)),
+		judged(fleet.RawTarget{Scope: "prod", Kind: "Deployment", Name: "auth-service", Service: "auth-service",
+			ReconciledAt:    at(fresh),
 			Labels:          prod(map[string]string{"app.kubernetes.io/name": "auth-service"}),
-			ObservedRuntime: map[string]any{"replicas": 3},
-			Findings: []finding.Finding{
-				{Code: finding.CodeEvidenceInsufficient, Severity: finding.SeverityUnknown, Category: finding.CategoryInconclusive, Message: "the collector could not read the running interface, so compliance is unknown rather than clean"},
-			}},
-		{Scope: "staging", Kind: "Deployment", Name: "fraud-service", Service: "fraud-service", Compliance: fleet.StatusCompliant,
-			Coverage: cov(5, 5), EvidenceAt: at(stale), ReconciledAt: at(stale),
-			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "fraud-service"}},
-		{Scope: "prod", Kind: "Deployment", Name: "frontend", Service: "frontend", Compliance: fleet.StatusCompliant,
-			ResolvedRef: demoRegistry + "frontend:1.0.0", Coverage: cov(3, 3), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
+			ObservedRuntime: map[string]any{"replicas": 3}}, bundleContract(src, "auth-service", "1.0.1"), fresh, unread(1)),
+		judged(fleet.RawTarget{Scope: "staging", Kind: "Deployment", Name: "fraud-service", Service: "fraud-service",
+			ReconciledAt: at(stale),
+			Labels:       map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "fraud-service"}}, bundleContract(src, "fraud-service", "1.0.2"), stale),
+		judged(fleet.RawTarget{Scope: "prod", Kind: "Deployment", Name: "frontend", Service: "frontend",
+			ResolvedRef: demoRegistry + "frontend:1.0.0", ReconciledAt: at(fresh),
 			Labels:          prod(map[string]string{"app.kubernetes.io/name": "frontend"}),
-			ObservedRuntime: map[string]any{"replicas": 2, "ingress": "https://shop.example.com"}},
-		{Scope: "prod", Kind: "Deployment", Name: "api-gateway", Service: "api-gateway", Compliance: fleet.StatusCompliant,
-			ResolvedRef: demoRegistry + "api-gateway:1.2.0", Coverage: cov(4, 4), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
+			ObservedRuntime: map[string]any{"replicas": 2, "ingress": "https://shop.example.com"}}, bundleContract(src, "frontend", "1.0.0"), fresh),
+		judged(fleet.RawTarget{Scope: "prod", Kind: "Deployment", Name: "api-gateway", Service: "api-gateway",
+			ResolvedRef: demoRegistry + "api-gateway:1.2.0", ReconciledAt: at(fresh),
 			Labels:          prod(map[string]string{"app.kubernetes.io/name": "api-gateway", "tier": "edge"}),
-			ObservedRuntime: map[string]any{"replicas": 3, "ingress": "https://api.example.com"}},
+			ObservedRuntime: map[string]any{"replicas": 3, "ingress": "https://api.example.com"}}, bundleContract(src, "api-gateway", "1.2.0"), fresh),
 		// Never observed: the cluster inventory knows this workload exists, but no
 		// evaluation evidence was ever collected for it. That is a third state, not a
 		// stale one -- absence of evidence is not evidence of absence, and the freshness
 		// bar is only a partition once "never looked" has its own bucket.
 		{Scope: "prod", Kind: "Deployment", Name: "notification-worker", Service: "notification-worker",
-			Compliance: fleet.StatusUnknown,
-			Labels:     prod(map[string]string{"app.kubernetes.io/name": "notification-worker"})},
+			Labels: prod(map[string]string{"app.kubernetes.io/name": "notification-worker"})},
 		// notification-worker also runs in staging, an environment none of its
 		// delivery Stages covers (its one Stage is in prod).
 		{Scope: "staging", Kind: "Deployment", Name: "notification-worker", Service: "notification-worker",
-			Compliance: fleet.StatusUnknown,
-			Labels:     map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "notification-worker", fleet.TargetEnvironmentLabel: "staging"}},
-		{Scope: "prod", Kind: "CronJob", Name: "audit-log", Service: "audit-log", Compliance: fleet.StatusCompliant,
-			Coverage: cov(2, 2), EvidenceAt: at(older), ReconciledAt: at(older),
+			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "notification-worker", fleet.TargetEnvironmentLabel: "staging"}},
+		judged(fleet.RawTarget{Scope: "prod", Kind: "CronJob", Name: "audit-log", Service: "audit-log",
+			ReconciledAt:    at(older),
 			Labels:          prod(map[string]string{"app.kubernetes.io/name": "audit-log", fleet.TargetEnvironmentLabel: story.Prod}),
-			ObservedRuntime: map[string]any{"schedule": "*/15 * * * *", "lastSuccessful": older.Format(time.RFC3339)}},
+			ObservedRuntime: map[string]any{"schedule": "*/15 * * * *", "lastSuccessful": older.Format(time.RFC3339)}}, bundleContract(src, "audit-log", "1.0.1"), older),
 		// checkout 1.9.0 in the story's test environment, the one story workload the
 		// cluster reports: its target page offers what its delivery Stage allows.
-		{Scope: "test", Kind: "Deployment", Name: "checkout", Service: "checkout", Domain: story.Domain, Compliance: fleet.StatusCompliant,
-			ResolvedRef: "oci://" + story.Domain + "/checkout:1.9.0", Coverage: cov(3, 3), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels: map[string]string{"app.kubernetes.io/name": "checkout", fleet.TargetEnvironmentLabel: story.Test}},
+		judged(fleet.RawTarget{Scope: "test", Kind: "Deployment", Name: "checkout", Service: "checkout", Domain: story.Domain,
+			ResolvedRef: "oci://" + story.Domain + "/checkout:1.9.0", ReconciledAt: at(fresh),
+			Labels: map[string]string{"app.kubernetes.io/name": "checkout", fleet.TargetEnvironmentLabel: story.Test}}, storyContract("checkout", "1.9.0"), fresh),
 		// payments in the story's prod, back on 2.3.0 after the CHG-2041 incident: the
 		// delivery specs plan an undo from its target page under that ticket.
-		{Scope: story.Prod, Kind: "Deployment", Name: "payments", Service: "payments", Domain: story.Domain, Compliance: fleet.StatusCompliant,
-			ResolvedRef: "oci://" + story.Domain + "/payments:2.3.0", Coverage: cov(3, 3), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels: map[string]string{"app.kubernetes.io/name": "payments", fleet.TargetEnvironmentLabel: story.Prod}},
+		judged(fleet.RawTarget{Scope: story.Prod, Kind: "Deployment", Name: "payments", Service: "payments", Domain: story.Domain,
+			ResolvedRef: "oci://" + story.Domain + "/payments:2.3.0", ReconciledAt: at(fresh),
+			Labels: map[string]string{"app.kubernetes.io/name": "payments", fleet.TargetEnvironmentLabel: story.Prod}}, storyContract("payments", "2.3.0"), fresh),
 		// The synthetic catalog and logistics domains. fulfillment-service running in
 		// prod is what makes inventory-service 3.0.0, which stops promising the dedupe
 		// window fulfillment-service requires, a blocked change rather than an
 		// unverified one in Change analysis.
-		{Scope: "prod", Kind: "StatefulSet", Name: "inventory-service", Service: "inventory-service", Compliance: fleet.StatusCompliant,
-			ResolvedRef: demoRegistry + "inventory-service:2.1.0", Coverage: cov(5, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
+		judged(fleet.RawTarget{Scope: "prod", Kind: "StatefulSet", Name: "inventory-service", Service: "inventory-service",
+			ResolvedRef: demoRegistry + "inventory-service:2.1.0", ReconciledAt: at(fresh),
 			Labels:          prod(map[string]string{"app.kubernetes.io/name": "inventory-service", "tier": "critical"}),
-			ObservedRuntime: map[string]any{"replicas": 3, "image": demoRegistry + "inventory-service:2.1.0"}},
-		{Scope: "prod", Kind: "Deployment", Name: "fulfillment-service", Service: "fulfillment-service", Compliance: fleet.StatusCompliant,
-			ResolvedRef: demoRegistry + "fulfillment-service:1.1.0", Coverage: cov(4, 4), EvidenceAt: at(older), ReconciledAt: at(older),
+			ObservedRuntime: map[string]any{"replicas": 3, "image": demoRegistry + "inventory-service:2.1.0"}}, bundleContract(src, "inventory-service", "2.1.0"), fresh),
+		judged(fleet.RawTarget{Scope: "prod", Kind: "Deployment", Name: "fulfillment-service", Service: "fulfillment-service",
+			ResolvedRef: demoRegistry + "fulfillment-service:1.1.0", ReconciledAt: at(older),
 			Labels: prod(map[string]string{"app.kubernetes.io/name": "fulfillment-service"}),
 			// One of its nodes has no node agent, so its external calls cannot be ruled out.
-			Limitations: []fleet.Limitation{demoKernelEgressLimitation()}},
-		{Scope: "prod", Kind: "Deployment", Name: "catalog-service", Service: "catalog-service", Compliance: fleet.StatusCompliant,
-			ResolvedRef: demoRegistry + "catalog-service:1.1.0", Coverage: cov(3, 3), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels: prod(map[string]string{"app.kubernetes.io/name": "catalog-service"})},
+			Limitations: []fleet.Limitation{demoKernelEgressLimitation()}}, bundleContract(src, "fulfillment-service", "1.1.0"), older),
+		judged(fleet.RawTarget{Scope: "prod", Kind: "Deployment", Name: "catalog-service", Service: "catalog-service",
+			ResolvedRef: demoRegistry + "catalog-service:1.1.0", ReconciledAt: at(fresh),
+			Labels: prod(map[string]string{"app.kubernetes.io/name": "catalog-service"})}, bundleContract(src, "catalog-service", "1.1.0"), fresh),
 		// One of the targets whose Pacto carries the environment label, so its
 		// page names the environment it runs in and checks it against the revision's
 		// declared production values. audit-log in prod (the environment of its
 		// delivery Stage, matched by exact name) and notification-worker in staging
 		// carry it too; every other target reads Unknown.
-		{Scope: "prod", Kind: "Deployment", Name: "storefront-web", Service: "storefront-web", Compliance: fleet.StatusCompliant,
-			ResolvedRef: demoRegistry + "storefront-web:1.3.0", Coverage: cov(4, 4), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
+		judged(fleet.RawTarget{Scope: "prod", Kind: "Deployment", Name: "storefront-web", Service: "storefront-web",
+			ResolvedRef: demoRegistry + "storefront-web:1.3.0", ReconciledAt: at(fresh),
 			Labels:          prod(map[string]string{"app.kubernetes.io/name": "storefront-web", "tier": "edge", fleet.TargetEnvironmentLabel: "production"}),
-			ObservedRuntime: map[string]any{"replicas": 6, "ingress": "https://shop.example.com"}},
+			ObservedRuntime: map[string]any{"replicas": 6, "ingress": "https://shop.example.com"}}, bundleContract(src, "storefront-web", "1.3.0"), fresh),
 		// The same revision in canary, an environment storefront-web 1.3.0 does not
 		// declare: the service page lists it as observed, not declared.
-		{Scope: "prod", Kind: "Deployment", Name: "storefront-web-canary", Service: "storefront-web", Compliance: fleet.StatusCompliant,
-			ResolvedRef: demoRegistry + "storefront-web:1.3.0", Coverage: cov(4, 4), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
+		judged(fleet.RawTarget{Scope: "prod", Kind: "Deployment", Name: "storefront-web-canary", Service: "storefront-web",
+			ResolvedRef: demoRegistry + "storefront-web:1.3.0", ReconciledAt: at(fresh),
 			Labels:          prod(map[string]string{"app.kubernetes.io/name": "storefront-web", "tier": "edge", fleet.TargetEnvironmentLabel: "canary"}),
-			ObservedRuntime: map[string]any{"replicas": 1, "ingress": "https://canary.shop.example.com"}},
-		{Scope: "prod", Kind: "Deployment", Name: "pricing-service", Service: "pricing-service", Compliance: fleet.StatusUnknown,
-			ResolvedRef: demoRegistry + "pricing-service:1.1.0", Coverage: cov(2, 4), EvidenceAt: at(stale), ReconciledAt: at(stale),
-			Labels: prod(map[string]string{"app.kubernetes.io/name": "pricing-service"})},
-		{Scope: "staging", Kind: "Deployment", Name: "search-indexer", Service: "search-indexer", Compliance: fleet.StatusUnknown,
+			ObservedRuntime: map[string]any{"replicas": 1, "ingress": "https://canary.shop.example.com"}}, bundleContract(src, "storefront-web", "1.3.0"), fresh),
+		judged(fleet.RawTarget{Scope: "prod", Kind: "Deployment", Name: "pricing-service", Service: "pricing-service",
+			ResolvedRef: demoRegistry + "pricing-service:1.1.0", ReconciledAt: at(stale),
+			Labels: prod(map[string]string{"app.kubernetes.io/name": "pricing-service"})}, bundleContract(src, "pricing-service", "1.1.0"), stale, unread(2)),
+		{Scope: "staging", Kind: "Deployment", Name: "search-indexer", Service: "search-indexer",
 			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "search-indexer"}},
 		// Fresh evidence and a health check that answered and reports it is
 		// failing: an observed operational problem, kept apart from the targets
 		// Pacto cannot see. Compliance stays Unknown (HEALTH_FAILING is Family 2).
-		{Scope: "prod", Kind: "Deployment", Name: "gift-cards", Service: "gift-cards", Compliance: fleet.StatusUnknown,
-			ResolvedRef: demoRegistry + "gift-cards:0.1.0", Coverage: cov(2, 3), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels: prod(map[string]string{"app.kubernetes.io/name": "gift-cards"}),
-			Findings: []finding.Finding{
-				{Code: finding.CodeHealthFailing, Severity: finding.SeverityUnknown, Category: finding.CategoryInconclusive,
-					Subject: finding.SubjectRef{Kind: "capability", Name: "health"}, Message: `capability "health" answered but reports it is not healthy`},
-			}},
+		judged(fleet.RawTarget{Scope: "prod", Kind: "Deployment", Name: "gift-cards", Service: "gift-cards",
+			ResolvedRef: demoRegistry + "gift-cards:0.1.0", ReconciledAt: at(fresh),
+			Labels: prod(map[string]string{"app.kubernetes.io/name": "gift-cards"})}, bundleContract(src, "gift-cards", "0.1.0"), fresh, failing("health")),
 		// The postgresql offering's two providers, the same facts
 		// fleet-targets.yaml carries. postgresql serves production with fresh
 		// evidence (available) and staging only with stale evidence (unknown);
@@ -519,32 +566,27 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 		// staging reports it cannot reach postgresql-ha, so postgresql-ha reads
 		// unavailable there (inferred) while the offering reads unknown: an
 		// unknown provider may be available, so it outranks a confirmed outage.
-		{Scope: "prod", Kind: "StatefulSet", Name: "postgresql", Service: "postgresql", Compliance: fleet.StatusCompliant,
-			ResolvedRef: demoRegistry + "postgresql:16.1.0", Coverage: cov(2, 2), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels: prod(map[string]string{"app.kubernetes.io/name": "postgresql", fleet.TargetEnvironmentLabel: "production"})},
+		judged(fleet.RawTarget{Scope: "prod", Kind: "StatefulSet", Name: "postgresql", Service: "postgresql",
+			ResolvedRef: demoRegistry + "postgresql:16.1.0", ReconciledAt: at(fresh),
+			Labels: prod(map[string]string{"app.kubernetes.io/name": "postgresql", fleet.TargetEnvironmentLabel: "production"})}, bundleContract(src, "postgresql", "16.1.0"), fresh),
 		// Its staging copy was also seen calling a backup bucket no contract
 		// names: drift that is no violation (a contract does not claim its
 		// dependency list is exhaustive), so it warns and its interface stays up.
-		{Scope: "staging", Kind: "StatefulSet", Name: "postgresql", Service: "postgresql", Compliance: fleet.StatusWarning,
-			ResolvedRef: demoRegistry + "postgresql:16.1.0", Coverage: cov(2, 2), EvidenceAt: at(stale), ReconciledAt: at(stale),
-			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "postgresql", fleet.TargetEnvironmentLabel: "staging"},
-			Findings: []finding.Finding{
-				{Code: finding.CodeDependencyUndeclared, Severity: finding.SeverityWarning, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "dependency", Name: "wal-archive"}, Message: "observed calling wal-archive, which the contract does not declare"},
-			}},
-		// 17.1.0, which implements the catalog's postgresql interface, rolls
+		judged(fleet.RawTarget{Scope: "staging", Kind: "StatefulSet", Name: "postgresql", Service: "postgresql",
+			ResolvedRef: demoRegistry + "postgresql:16.1.0", ReconciledAt: at(stale),
+			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "postgresql", fleet.TargetEnvironmentLabel: "staging"}}, bundleContract(src, "postgresql", "16.1.0"), stale, calls("wal-archive")),
+		// 17.2.0, which implements the catalog's postgresql interface 1.1.0
+		// (a backup and, on cloudnativepg, a certificate attach to it), rolls
 		// out in test first, on the adapter its producers.yaml binds there.
-		{Scope: "test", Kind: "StatefulSet", Name: "postgresql", Service: "postgresql", Compliance: fleet.StatusCompliant,
-			ResolvedRef: demoRegistry + "postgresql:17.1.0", Coverage: cov(2, 2), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels: map[string]string{"app.kubernetes.io/name": "postgresql", fleet.TargetEnvironmentLabel: "test"}},
-		{Scope: "prod", Kind: "StatefulSet", Name: "postgresql-ha", Service: "postgresql-ha", Compliance: fleet.StatusCompliant,
-			ResolvedRef: demoRegistry + "postgresql-ha:1.0.0", Coverage: cov(2, 2), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels: prod(map[string]string{"app.kubernetes.io/name": "postgresql-ha", fleet.TargetEnvironmentLabel: "production"})},
-		{Scope: "staging", Kind: "Deployment", Name: "ticketing-service", Service: "ticketing-service", Compliance: fleet.StatusNonCompliant,
-			ResolvedRef: demoRegistry + "ticketing-service:1.2.0", Coverage: cov(4, 4), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "ticketing-service", fleet.TargetEnvironmentLabel: "staging"},
-			Findings: []finding.Finding{
-				{Code: finding.CodeDependencyUnreachable, Severity: finding.SeverityError, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "dependency", Name: "postgresql-ha"}, Message: `dependency "postgresql-ha" is unreachable`},
-			}},
+		judged(fleet.RawTarget{Scope: "test", Kind: "StatefulSet", Name: "postgresql", Service: "postgresql",
+			ResolvedRef: demoRegistry + "postgresql:17.2.0", ReconciledAt: at(fresh),
+			Labels: map[string]string{"app.kubernetes.io/name": "postgresql", fleet.TargetEnvironmentLabel: "test"}}, bundleContract(src, "postgresql", "17.2.0"), fresh),
+		judged(fleet.RawTarget{Scope: "prod", Kind: "StatefulSet", Name: "postgresql-ha", Service: "postgresql-ha",
+			ResolvedRef: demoRegistry + "postgresql-ha:1.0.0", ReconciledAt: at(fresh),
+			Labels: prod(map[string]string{"app.kubernetes.io/name": "postgresql-ha", fleet.TargetEnvironmentLabel: "production"})}, bundleContract(src, "postgresql-ha", "1.0.0"), fresh),
+		judged(fleet.RawTarget{Scope: "staging", Kind: "Deployment", Name: "ticketing-service", Service: "ticketing-service",
+			ResolvedRef: demoRegistry + "ticketing-service:1.2.0", ReconciledAt: at(fresh),
+			Labels: map[string]string{"env": "staging", "region": "eu-west-1", "app.kubernetes.io/name": "ticketing-service", fleet.TargetEnvironmentLabel: "staging"}}, bundleContract(src, "ticketing-service", "1.2.0"), fresh, unreachable("postgresql-ha")),
 	}
 }
 
@@ -781,4 +823,15 @@ func demoDomainRegistries(byRef map[string]*contract.Bundle) ([2]fleet.Source, e
 		fleet.NewMemorySource("story-registry", "oci", &fleet.Collection{Revisions: storyRevs}),
 		fleet.NewMemorySource("catalog-registry", "oci", &fleet.Collection{Revisions: catalogRevs}),
 	}, nil
+}
+
+// deliveredTargets points each target of a service in an environment runs
+// names ("<environment>/<service>") at the revision the Stage delivered
+// there: the workloads run what the promoter moved them to.
+func deliveredTargets(targets []fleet.RawTarget, runs map[string]string) {
+	for i, t := range targets {
+		if ref, ok := runs[t.Labels[fleet.TargetEnvironmentLabel]+"/"+t.Service]; ok {
+			targets[i].ResolvedRef, targets[i].Digest = ref, ""
+		}
+	}
 }

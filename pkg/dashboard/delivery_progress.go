@@ -38,7 +38,7 @@ func (s *Server) deliveryProgress(ctx context.Context, in *progressInput) (*prog
 	if err != nil {
 		return nil, err
 	}
-	asOf := time.Now().UTC().Format(time.RFC3339)
+	asOf := s.now().UTC().Format(time.RFC3339)
 	st, err := api.Stage(ctx, in.Namespace, in.Stage)
 	if err != nil {
 		return nil, err

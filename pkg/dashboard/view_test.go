@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
 )
@@ -65,10 +66,10 @@ func TestViewNarrowsEveryFleetAnswer(t *testing.T) {
 	if search.Total != 1 || search.Services[0].Name != "shop-svc" {
 		t.Errorf("search = %+v", search.Services)
 	}
-	var overview ProductOverview
-	getJSON(t, base+"/api/fleet/overview", http.StatusOK, &overview)
-	if overview.Summary.Services != 1 {
-		t.Errorf("overview counts %d services", overview.Summary.Services)
+	var declared facts.Answer
+	getJSON(t, base+"/api/facts?keys=services.declared", http.StatusOK, &declared)
+	if len(declared.Facts) != 1 || declared.Facts[0].Total != 1 {
+		t.Errorf("services.declared = %+v", declared.Facts)
 	}
 	var metrics struct {
 		ServiceCount int `json:"serviceCount"`

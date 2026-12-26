@@ -130,6 +130,15 @@ var deliveryReadTools = []deliveryRead{
 		}))},
 	{route: "refusals", description: "Recent publishes and promotes Pacto refused, newest first, with the check that refused each, the version bump a refused publish needs " +
 		"and the namespace, Stage, digest and operation record of a refused promote (check manifests: the manifest inspector refused what the version applies). provision lists the provisions their gates refused, each with every code and next, the command that unblocks it. On a hub, the requests its members refused or whose promote their gates rejected (check member, with the member in cluster). recorded false means this cluster keeps no record of refused publishes or promotes, so an empty list there is unknown."},
+	{route: "steps", description: "Each step into a Stage of a service as the dashboard evaluates it: each gate's result, the board state, what holds it, the approvals and whether you may Approve.",
+		params: map[string]property{
+			"service":     {Type: "string", Description: "The service"},
+			"environment": {Type: "string", Description: "Only this environment"},
+			"namespace":   {Type: "string", Description: "The operation's namespace"},
+			"operation":   {Type: "string", Description: "Only this change's step"},
+			"blocked":     {Type: "boolean", Description: "With no service: every prod step a plan refuses now"},
+			"held":        {Type: "boolean", Description: "With no service: every step whose Stage is paused, failed, frozen or on auto-hold, each saying the hold first (next)"},
+		}},
 	{route: "trust", description: "Per service with a Stage that watches the registry and the caller can see: the installation's publisher rule or signed policy, " +
 		"the identities a person pinned, the CI signers waiting for a person to confirm them and the newest verdicts, each saying which source decided. " +
 		"Pins or a policy that could not be read mark the answer partial.",
@@ -148,8 +157,8 @@ func (r deliveryRead) paged() bool {
 }
 
 // livePagingDoc ends the description of a paged delivery read tool.
-const livePagingDoc = " Page with cursor and page_size: pass nextCursor, with the same arguments, for the next page. " +
-	"Delivery reads Stages live, so the answer says pinned false and a page can shift when Stages change."
+const livePagingDoc = " Page with cursor and page_size: pass nextCursor with the same arguments. " +
+	"Stages are read live (pinned false), so a page can shift."
 
 // tool is the read tool of route r: a paged route also takes cursor and
 // page_size, with offset and limit deprecated.
@@ -278,6 +287,8 @@ func queryOf(a map[string]any) url.Values {
 			q.Set(k, v)
 		case float64:
 			q.Set(k, strconv.FormatFloat(v, 'f', -1, 64))
+		case bool:
+			q.Set(k, strconv.FormatBool(v))
 		case []any:
 			for _, e := range v {
 				q.Add(k, fmt.Sprint(e))
@@ -288,7 +299,7 @@ func queryOf(a map[string]any) url.Values {
 }
 
 // DeliveryReadParam is one query parameter of a delivery read route: its
-// name, JSON type (string, integer or array of strings), allowed values and
+// name, JSON type (string, integer, boolean or array of strings), allowed values and
 // description, as the route declares them.
 type DeliveryReadParam struct {
 	Name, Type, Description string

@@ -57,7 +57,8 @@ In platform mode Pacto adds one patch to the Kustomization it created for a
 managed Stage, and mediation accepts no other patch there. For each
 connection the patch gives an `env` entry per key and a pod volume named like
 the Secret that projects each key at its own name, for a workload that mounts
-it.
+it. The consuming configuration's `env` can rename the variable a key lands
+in (see [Name what the app reads](#name-what-the-app-reads)).
 
 The patch goes to the workload's only container, whatever its name, at the
 pod template of its kind (a CronJob's under `jobTemplate`). When the workload
@@ -91,3 +92,33 @@ databases never share a variable, and a key two offerings both give, such as
 `password`, lands in two variables. The patch reads each key by name with
 `secretKeyRef`: an `envFrom` entry would give every key of the Secret
 unprefixed, and its `prefix` keeps a key such as `uri` in lower case.
+
+## Name what the app reads
+
+A claim of an offering gives the workload the connection keys its outputs
+declare, in the Secret they land in. The workload reads each key as the
+environment variable [named above](#how-the-variables-are-named). `env`
+gives a key another name, the one the app expects:
+
+```yaml
+configurations:
+  - name: database
+    ref: oci://ghcr.io/acme/catalog/interfaces/postgresql:1.1.0
+    required: true
+    env:
+      uri: DB_URL    # the app reads the key uri as DB_URL
+```
+
+Each key must be one the offering gives the workload: the `outputs.keys` of
+the interface the ref names or the offering implements, else the keys and
+`keyMap` of the offering's `producers.yaml`. Each name must be a valid
+environment variable name that no other key is read as. A key the offering
+does not give, or a name another key already has, is
+`ConnectionEnvInvalid`. A key left out keeps the name Pacto gives it. The promoter's
+connection patch then gives the workload's container one `env` entry per
+key, each a `secretKeyRef` to the Secret's key. `env` needs pactoVersion 2.6
+(`NEEDS_PACTO_2_6` otherwise).
+
+The dashboard reads what a connection gives the app from
+`GET /api/block/connection`, and the service builder sets `env` through the
+service edit `add_configuration_refs`.

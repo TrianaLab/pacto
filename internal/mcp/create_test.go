@@ -1099,7 +1099,7 @@ func TestEdit_AddInterfaceWithPortAndVisibility(t *testing.T) {
 	result, err := Edit(context.Background(), nil, EditOptions{}, EditInput{
 		Path: dir,
 		AddInterfaces: []InterfaceInput{
-			{Name: "grpc-api", Type: "grpc", Visibility: "internal"},
+			{Name: "grpc-api", Type: "grpc", Visibility: "internal", Port: 9090},
 		},
 	})
 	if err != nil {
@@ -1107,6 +1107,11 @@ func TestEdit_AddInterfaceWithPortAndVisibility(t *testing.T) {
 	}
 	if !containsStr(result.Changes, "grpc-api") {
 		t.Error("expected grpc-api in changes")
+	}
+	// the port the builder sets lands on the interface (cold test 5 C12)
+	c := readContract(t, dir)
+	if i := slices.IndexFunc(c.Interfaces, func(x contract.Interface) bool { return x.Name == "grpc-api" }); i < 0 || c.Interfaces[i].Port != 9090 {
+		t.Errorf("interfaces %+v, want grpc-api on port 9090", c.Interfaces)
 	}
 }
 
@@ -2381,5 +2386,31 @@ func TestEdit_SetBindings(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, contract.BindingsFile)); !os.IsNotExist(err) {
 		t.Errorf("set_bindings {} left bindings.yaml: %v", err)
+	}
+}
+
+// TestEdit_SetPublish (cold test 9, B7): pacto_edit sets publish.deploy
+// and the artifact it names, which pacto init --delivery plans from, and a
+// null field removes it.
+func TestEdit_SetPublish(t *testing.T) {
+	dir := testutil.WriteTestBundle(t)
+	set := map[string]any{"bundle": "oci://ghcr.io/acme/svc", "deploy": "manifests",
+		"artifacts": []any{map[string]any{"name": "manifests", "type": "manifests", "ref": "oci://ghcr.io/acme/svc-manifests"}}}
+	result, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, SetPublish: set})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !containsStr(result.Changes, "set publish.deploy") {
+		t.Errorf("changes = %q", result.Changes)
+	}
+	c := readContract(t, dir)
+	if c.Publish == nil || c.Publish.Deploy != "manifests" || len(c.Publish.Artifacts) != 1 {
+		t.Fatalf("publish = %+v", c.Publish)
+	}
+	if _, err := Edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, SetPublish: map[string]any{"deploy": nil, "artifacts": nil, "bundle": nil}}); err != nil {
+		t.Fatal(err)
+	}
+	if c := readContract(t, dir); c.Publish != nil {
+		t.Errorf("publish after removing every field = %+v", c.Publish)
 	}
 }

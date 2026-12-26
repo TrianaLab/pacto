@@ -22,7 +22,8 @@ const SIG: Record<string, RegExp> = {
   // the gates on a step are added and taken off only in the gate panel's step view, into the shared draft (#600 M15l)
   gate: /\bed(AddGate|DropGate)\(|\bgateEdit\(|>Edit gate</,
   'agent-access': /data-agedit|'Revoke agent access'/,
-  settings: /api\.blockPublish\(\{ kind: 'settings'/,
+  // R5-04: the settings change publishes through the one Review and publish (ChangeFlow) over a flow of kind settings
+  settings: /createBlockFlow\(\(\) => \[\{ kind: 'settings'/,
   adoption: /data-adedit|data-adrelease/,
   source: /data-srcedit/,
   producer: /data-predit|'Delete producer'/,
@@ -74,14 +75,20 @@ const ONE: [what: string, sig: RegExp, only: string[]][] = [
   ['an adapter binding', /data-bind-ref=/, ['views/arrives/ImplEdit.svelte']],
   ["an offering's availability outside the Build map", /data-avail-on=/, ['views/arrives/AvailEdit.svelte']],
   ['what a golden path bundles', /dependencies\.\$\{/, ['views/arrives/Bundled.svelte']],
-  // every Accept links to the create flow's Found pick (cfAcceptHref) or opens the dialog in place; both end in Declare
+  // every Accept links to its one accept path (cfAcceptHref): an offering's Build page, a template's Found pick; both end in Declare
   ['accepting a found offering or template (the one Declare dialog)', /offeringAcceptance|accept: g\.key|pacto-accept-(gp|offering)/, ['kit/Declare.svelte']],
   ["a golden path's lifecycle (its Build page only, never the Create a service wizard)", /gpDel\(/, ['views/arrives/BuildGoldenPage.svelte']],
   // only accepted offerings are made available: a starter is imported through the create flow first (D13)
   ["a starter made available in an environment before it is imported", /role: 'starter catalog'/, []],
-  // one Import of each catalog kind: Build > Offer something (D3, #600 M16 phase 9); every other page links to it
-  ['an Import an interface or adapter dialog outside Offer something', /<ImportCanonical\b/, ['views/arrives/BuildOffer.svelte']],
-  ['an Import a catalog dialog outside Offer something', /<ImportCatalog\b/, ['views/arrives/BuildOffer.svelte']],
+  // one Import of each catalog kind: Build > The catalog's Add to the catalog from a reference (D3); every other page links to it
+  ['an Import an interface or adapter dialog outside The catalog', /<ImportCanonical\b/, ['views/arrives/BuildCatalog.svelte']],
+  ['an Import a catalog dialog outside The catalog', /<ImportCatalog\b/, ['views/arrives/BuildCatalog.svelte']],
+  // unified audit round 1, U42: a found offering (a Crossplane XRD the cluster runs) is accepted on one path, its Build page
+  // behind The catalog door, and the producer that defines such kinds is installed from one place, The catalog's row
+  ['accepting a found offering anywhere but its Build page', /<Declare\b[^>]*kind="offering"/, ['views/arrives/BuildOfferPage.svelte']],
+  ['a producer install link outside The catalog', /src:crossplane&install=1/, ['views/arrives/BuildCatalog.svelte']],
+  // a field's value turned to UTC through isoAt-style parsing only: a half-typed date never throws Invalid time value
+  ['a field value turned to UTC with no check that it is a date', /new Date\(f\.[a-zA-Z]+\)\.toISOString\(\)/, []],
 ];
 describe('one surface per catalog action', () => {
   it('lets only its one component carry each control', () => {
@@ -119,7 +126,7 @@ function closure(rel: string, seen = new Set<string>()): Set<string> {
 }
 // the Offerings area's pages (views/offerings/index.ts) and the one flow each may start
 const offeringsPages = [...readFileSync(join(APP, 'views/offerings/index.ts'), 'utf8').matchAll(/import \w+ from '\.\/(\w+\.svelte)'/g)].map((m) => 'views/offerings/' + m[1]);
-const FLOW: Record<string, RegExp> = { 'views/offerings/ViewRequest.svelte': /<ChangeFlow\b|createBlockFlow\(/, 'views/offerings/ViewCreateService.svelte': /<ChangeFlow\b|createBlockFlow\(/ };
+const FLOW: Record<string, RegExp> = { 'views/offerings/ViewRequest.svelte': /<ChangeFlow\b|createBlockFlow\(/ };
 const editorsOn = (page: string) => [...closure(page)].flatMap((rel) => EDITS.filter(([, re]) => re.test(bySrc.get(rel)!) && !(rel === page && FLOW[page]?.source === re.source)).map(([what]) => `${rel}: ${what}`));
 describe('Build builds, Offerings consumes', () => {
   it('draws no editor on any Offerings route, only Request and Start from it', () => {

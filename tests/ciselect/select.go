@@ -86,6 +86,9 @@ type result struct {
 	// Functional is dashboard-functional's matrix (gate, crawl, journeys and
 	// detectors); empty when the change reaches no dashboard input.
 	Functional []legShard
+	// Paths is dashboard-functional-paths' matrix (path-graph's parts): every part
+	// beside Functional's suites, a sample of them on a pull request.
+	Paths []legShard
 	// PostMerge is a push to main: the merge queue already ran every gate on
 	// this exact commit, so only the engine shards run, for the coverage
 	// upload.
@@ -103,7 +106,7 @@ type result struct {
 func selectJobs(changed []string, ev event, idx *index, m *selectionMap) result {
 	if ev.Name == "push" {
 		return result{PostMerge: true, Reason: "a push to main: the merge queue ran every gate on this commit; only the engine shards run, for the coverage upload",
-			EngineShards: []string{"app", "rest"}, VitestRelated: []string{"none"}, DashboardE2E: []legShard{}, Functional: []legShard{}}
+			EngineShards: []string{"app", "rest"}, VitestRelated: []string{"none"}, DashboardE2E: []legShard{}, Functional: []legShard{}, Paths: []legShard{}}
 	}
 	if r := fullReason(changed, ev, m); r != "" {
 		all := everything(m, r)
@@ -125,9 +128,9 @@ func selectJobs(changed []string, ev event, idx *index, m *selectionMap) result 
 	r.VitestRelated = vitestRelated(changed, m)
 	r.DashboardE2E = dashboardE2E(changed, idx, m)
 	r.DashboardJourneys = dashboardJourneys(changed, idx, m)
-	r.Functional = []legShard{}
+	r.Functional, r.Paths = []legShard{}, []legShard{}
 	if slices.ContainsFunc(changed, func(f string) bool { return matchAny(m.Dashboard.Inputs, f) }) {
-		r.Functional = functional(r.DashboardJourneys)
+		r.Functional, r.Paths = functional(r.DashboardJourneys), shards(pathsLeg)
 	}
 	return r
 }
@@ -147,7 +150,7 @@ func targeted(spec string, m *selectionMap) (result, error) {
 	if len(picked) == 0 {
 		return result{}, fmt.Errorf("no kind scenario named; valid scenarios: %s", strings.Join(valid, " "))
 	}
-	r := result{Targeted: true, Reason: "dispatched for kind scenarios " + spec, EngineShards: []string{}, VitestRelated: []string{"none"}, DashboardE2E: []legShard{}, Functional: []legShard{}}
+	r := result{Targeted: true, Reason: "dispatched for kind scenarios " + spec, EngineShards: []string{}, VitestRelated: []string{"none"}, DashboardE2E: []legShard{}, Functional: []legShard{}, Paths: []legShard{}}
 	r.KindGroups, r.KindOwn = narrow(picked, m)
 	return r, nil
 }
@@ -170,7 +173,7 @@ func fullReason(changed []string, ev event, m *selectionMap) string {
 }
 
 func everything(m *selectionMap, reason string) result {
-	r := result{All: true, Reason: reason, EngineShards: []string{"app", "rest"}, DashboardE2E: m.Dashboard.E2E, Functional: functional(nil)}
+	r := result{All: true, Reason: reason, EngineShards: []string{"app", "rest"}, DashboardE2E: m.Dashboard.E2E, Functional: functional(nil), Paths: shards(pathsLeg)}
 	r.KindGroups = m.Kind.Groups
 	r.KindOwn = m.Kind.Own
 	return r
@@ -448,6 +451,21 @@ type fnLeg struct {
 // 16, where the heaviest shard already takes 40 minutes.
 var functionalLegs = []fnLeg{{"gate", 1, 1}, {"crawl", 48, 6}, {"journeys", 6, 2}, {"detectors", 16, 2}}
 
+// pathsLeg is path-graph (unified audit plan, amendment 2026-12-18): every edge
+// of every flow in 192 parts of its own job (with the legs above they would pass
+// the 256 a matrix holds). The merge queue walks all 192, so every edge gates
+// every merge; a pull request walks an even sample of them.
+var pathsLeg = fnLeg{"paths", 192, 24}
+
+// shards is every shard of leg l.
+func shards(l fnLeg) []legShard {
+	out := make([]legShard, 0, l.Of)
+	for i := 1; i <= l.Of; i++ {
+		out = append(out, legShard{Leg: l.Leg, Shard: i, Of: l.Of})
+	}
+	return out
+}
+
 // Pull request samples (sample): at most prKindGroups kind groups and one
 // dashboard-e2e shard per leg.
 const (
@@ -487,6 +505,7 @@ func sample(r result, ev event) result {
 		i := slices.IndexFunc(functionalLegs, func(l fnLeg) bool { return l.Leg == leg })
 		return functionalLegs[i].PR
 	}, ev.PR)
+	r.Paths = perLeg(r.Paths, func(string) int { return pathsLeg.PR }, ev.PR)
 	return r
 }
 

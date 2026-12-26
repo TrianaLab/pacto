@@ -14,7 +14,7 @@ REPOWISE_VERSION ?= 0.36.0
        test-acceptance-kind-evidence test-acceptance-kind-operational-graph test-acceptance-kind-observation \
        test-acceptance-kind-gitops-flux test-acceptance-kind-gitops-argocd test-acceptance-kind-gitops-argocd-sync test-acceptance-kind-linked-workloads test-acceptance-kind-gitops-kargo test-acceptance-kind-runtime-conformance \
        test-acceptance-kind-delivery test-acceptance-kind-delivery-core test-acceptance-kind-delivery-health test-acceptance-kind-delivery-publish test-acceptance-kind-delivery-identity test-acceptance-kind-delivery-records test-acceptance-kind-delivery-ladder test-acceptance-kind-delivery-registrytags test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-ladders test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-least-privilege test-acceptance-kind-security-attacks test-acceptance-kind-day-one test-acceptance-kind-day-one-agent \
-       test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-starter-catalog-recovery test-acceptance-kind-starter-catalog-data-hub test-acceptance-kind-starter-catalog-data-vcluster test-acceptance-kind-starter-catalog-data-temporary test-acceptance-kind-starter-catalog-data-member test-acceptance-kind-starter-catalog-net-edge test-acceptance-kind-starter-catalog-net-runtime test-acceptance-kind-starter-catalog-net-edge-member test-acceptance-kind-starter-catalog-net-runtime-member test-acceptance-kind-starter-catalog-fullstack test-acceptance-kind-starter-catalog-fullstack-member test-acceptance-kind-starter-catalog-cloud test-acceptance-kind-brownfield-crossplane test-acceptance-kind-idp-share-blocks test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci test-acceptance-kind-environment-offerings-lifecycle test-acceptance-kind-environment-offerings-fullstack test-acceptance-kind-export-helm test-acceptance-kind-starter-catalog test-acceptance-kind-starter-catalog-yaml test-acceptance-kind-starter-catalog-recovery-yaml test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux ci-oci ci-gates test-skeleton-smoke docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
+       test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-starter-catalog-recovery test-acceptance-kind-starter-catalog-data-hub test-acceptance-kind-starter-catalog-data-vcluster test-acceptance-kind-starter-catalog-data-temporary test-acceptance-kind-starter-catalog-data-member test-acceptance-kind-starter-catalog-net-edge test-acceptance-kind-starter-catalog-net-runtime test-acceptance-kind-starter-catalog-net-edge-member test-acceptance-kind-starter-catalog-net-runtime-member test-acceptance-kind-starter-catalog-fullstack test-acceptance-kind-starter-catalog-fullstack-member test-acceptance-kind-starter-catalog-cloud test-acceptance-kind-brownfield-crossplane test-acceptance-kind-idp-share-blocks test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci test-acceptance-kind-environment-offerings-lifecycle test-acceptance-kind-environment-offerings-fullstack test-acceptance-kind-export-helm test-acceptance-kind-starter-catalog test-acceptance-kind-starter-catalog-yaml test-acceptance-kind-starter-catalog-recovery-yaml test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux ci-oci ci-gates test-skeleton-smoke docs-tokens docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
        verify-k8s-standalone ci-scenario-runner ci-test ci-ui ui-build ci-ui-drift ci-fmt ci-vet ci-cyclo ci-lint ci-arch ci-docs \
        gen-openapi gen-config-schema gen-sbom gen-bundle mermaid-check gen-demo-transcripts
 
@@ -735,11 +735,19 @@ ci-release-version:
 gen-demo-transcripts:
 	bash release/scripts/gen_demo_transcripts.sh
 
+# The docs site's tokens and fonts, generated from the dashboard's tokens.css
+# (visual direction A, section 5.1): docs/stylesheets/tokens.css plus the Plex
+# files in docs/assets/fonts/. docs-generate runs it, so docs-check's zero-drift
+# step catches a hand edit to either; the dashboard side checks the same with
+# `gen-docs-tokens.mjs --check` in npm run lint. Needs the frontend's postcss.
+docs-tokens: $(MERMAID_RUNTIME)
+	cd pkg/dashboard/frontend && node scripts/gen-docs-tokens.mjs
+
 # Regenerate every generated doc across the workspace. Core CLI reference first,
 # then the demo transcripts, then every discovered integration's own generator
 # (via its integration.yaml documentation.generateCommand) so a future
 # integration is picked up with no change here.
-docs-generate: gen-cli-docs gen-agent-context gen-demo-transcripts
+docs-generate: docs-tokens gen-cli-docs gen-agent-context gen-demo-transcripts
 	@for m in integrations/*/integration.yaml; do \
 		[ -f "$$m" ] || continue; \
 		cmd=$$(python3 -c "import yaml,sys; d=yaml.safe_load(open('$$m')) or {}; print((d.get('documentation') or {}).get('generateCommand',''))"); \
@@ -915,9 +923,13 @@ NPM_CI = npm ci --ignore-scripts --prefer-offline --fetch-retries=5 --fetch-retr
 # runs them all.
 VITEST_RUN = $(if $(VITEST_RELATED),$(if $(filter none,$(VITEST_RELATED)),echo "no frontend source changed: unit tests skipped",npx vitest related --run --passWithNoTests $(VITEST_RELATED)),npm test)
 
+# The facts ratchets (the allowlist count and every lane's figure debt) read the sources from disk, so `vitest related`
+# never selects them for a view change: they run on every ci-ui, whatever VITEST_RELATED holds.
+FACTS_RATCHETS = src/app/facts.arch.test.ts src/app/data/facts.figures.test.ts
+
 ci-ui:
 	@echo "==> Running frontend lint & tests..."
-	cd pkg/dashboard/frontend && $(NPM_CI) && npm run lint && $(VITEST_RUN)
+	cd pkg/dashboard/frontend && $(NPM_CI) && npm run lint && $(VITEST_RUN) && npx vitest run $(FACTS_RATCHETS)
 
 ci-fmt:
 	@echo "==> Checking formatting..."
@@ -968,6 +980,8 @@ ui-build:
 ci-ui-drift: ui-build
 	@echo "==> Checking committed dashboard UI build is up to date..."
 	@git diff --exit-code pkg/dashboard/ui/ || (echo "Committed pkg/dashboard/ui/ is out of date. Run 'make ui-build' and commit." && exit 1)
+	@# a rebuilt chunk the commit left out is untracked, which git diff never shows: the bundle then names a file it lacks
+	@test -z "$$(git status --porcelain --untracked-files=all pkg/dashboard/ui/)" || (git status --porcelain --untracked-files=all pkg/dashboard/ui/ | head -5; echo "pkg/dashboard/ui/ has files the commit lacks. Run 'make ui-build' and commit them (git add pkg/dashboard/ui)." && exit 1)
 
 # ── Bundle generation targets ────────────────────────────────────────
 # Both generated contract artifacts come from ./cmd/genbundle, which reads the

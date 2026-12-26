@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -122,17 +123,19 @@ func TestRevisionEditorRefusals(t *testing.T) {
 }
 
 // TestServiceEditPathsArePactoEditArguments: every field a published
-// service's edit sets is an argument of pacto_edit's, and every argument of
-// pacto_edit's but the folder, the dry run and the name is one.
+// service's edit sets but attach, which the service planner resolves, is an
+// argument of pacto_edit's, and every argument of pacto_edit's but the
+// folder, the dry run and the name is one.
 func TestServiceEditPathsArePactoEditArguments(t *testing.T) {
 	props := editTool().InputSchema.(map[string]any)["properties"].(map[string]any)
-	for _, p := range block.ServiceEditPaths {
+	paths := slices.DeleteFunc(slices.Clone(block.ServiceEditPaths), func(p string) bool { return p == block.AttachPath })
+	for _, p := range paths {
 		if _, ok := props[p]; !ok {
 			t.Errorf("%s is no pacto_edit argument", p)
 		}
 	}
-	if len(props)-3 != len(block.ServiceEditPaths) {
-		t.Errorf("pacto_edit takes %d arguments, the service edit %d (path, dry_run and name excluded)", len(props), len(block.ServiceEditPaths))
+	if len(props)-3 != len(paths) {
+		t.Errorf("pacto_edit takes %d arguments, the service edit %d (path, dry_run and name excluded)", len(props), len(paths))
 	}
 }
 
@@ -145,5 +148,52 @@ func TestCreatePromptOnADraftServer(t *testing.T) {
 	if !strings.Contains(text, "pacto_block_plan with kind service, name orders and edit {add_configuration_refs") || strings.Contains(text, "pacto_edit") ||
 		!strings.Contains(text, "Plan the provision") {
 		t.Fatalf("%s", text)
+	}
+}
+
+// TestAtRegistry: an unknown impact published to a registry names the step
+// that answers it; a known impact, or no registry, stays as it is.
+func TestAtRegistry(t *testing.T) {
+	r := RevisionEdit{ImpactUnknown: noSnapshot}.AtRegistry("r/acme").(RevisionEdit)
+	if r.ImpactNext == nil || r.ImpactNext.CLI != "pacto block list --registry r/acme --kind service" ||
+		!strings.Contains(r.ImpactNext.MCP, "--index r/acme/pacto-index --registry r/acme") {
+		t.Fatalf("%+v", r.ImpactNext)
+	}
+	if r := (RevisionEdit{ImpactUnknown: noSnapshot}).AtRegistry("").(RevisionEdit); r.ImpactNext != nil {
+		t.Fatalf("no registry: %+v", r.ImpactNext)
+	}
+	if r := (RevisionEdit{}).AtRegistry("r/acme").(RevisionEdit); r.ImpactNext != nil {
+		t.Fatalf("known impact: %+v", r.ImpactNext)
+	}
+}
+
+// TestAtEditVersionLeavesWhatItCannotRaise: a stage whose contracts are
+// missing or do not parse, a version the edit cannot take, or one already
+// at the edit's version stays as staged.
+func TestAtEditVersionLeavesWhatItCannotRaise(t *testing.T) {
+	staged := func(raw string) string {
+		dir := t.TempDir()
+		if raw != "" {
+			if err := os.WriteFile(filepath.Join(dir, "pacto.yaml"), []byte(raw), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return dir
+	}
+	invoices := "pactoVersion: \"2.6\"\nservice:\n  name: invoices\n  version: 0.3.0\n  owner: {team: billing}\n"
+	for name, tc := range map[string]struct {
+		old, staged string
+		set         any
+	}{
+		"missing":        {"", invoices, nil},
+		"unparseable":    {"service: [", invoices, nil},
+		"version down":   {invoices, invoices, "0.0.1"},
+		"already raised": {invoices, strings.Replace(invoices, "0.3.0", "0.3.1", 1), nil},
+	} {
+		oldDir, newDir := staged(tc.old), staged(tc.staged)
+		atEditVersion(t.Context(), oldDir, newDir, tc.set)
+		if raw, _ := os.ReadFile(filepath.Join(newDir, "pacto.yaml")); string(raw) != tc.staged {
+			t.Errorf("%s: the stage changed:\n%s", name, raw)
+		}
 	}
 }

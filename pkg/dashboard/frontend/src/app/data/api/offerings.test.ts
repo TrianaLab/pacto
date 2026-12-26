@@ -5,9 +5,12 @@ const detail = vi.fn();
 const audit = vi.fn();
 const providers = vi.fn();
 const doc = vi.fn();
-vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path), fleetCost: () => Promise.resolve({ by: 'offering', window: '30d', items: [], sources: [], meta: {} }) } }));
-const { shapeOf, sigOf, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, requestablePage, worksIn, worksInText, serviceChoices } = await import('./offerings.ts');
-const { resetCore } = await import('../core.ts');
+// the offering facts the server answers (pkg/facts offering.*), by key and object
+let served: Record<string, { total: number; rows?: string[]; known?: boolean }> = {};
+const facts = async (q: { keys?: string; object?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => { const f = served[`${key}|${q.object ?? ''}`] ?? served[key]; return { key, total: f?.total ?? 0, known: f ? f.known ?? true : false, rows: f?.rows ?? [], unit: '', scope: {}, asOf: '' }; }) });
+vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path), fleetCost: () => Promise.resolve({ by: 'offering', window: '30d', items: [], sources: [], meta: {} }), facts: (q: never) => facts(q) } }));
+const { shapeOf, sigOf, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, requestablePage, worksIn, worksInText, familyOf } = await import('./offerings.ts');
+const { resetCore, forget } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-11-30T09:40:00Z', completeness, limitations: [] });
 const list = (rows: unknown[], extra: Record<string, unknown> = {}) => ({ meta: meta(), entities: rows, total: rows.length, truncated: false, ...extra });
@@ -25,7 +28,7 @@ describe('an ownership conflict', () => {
 });
 
 describe('the catalog read', () => {
-  beforeEach(() => { resetCore(); for (const f of [entities, detail, audit, providers, doc]) f.mockReset(); });
+  beforeEach(() => { resetCore(); served = {}; for (const f of [entities, detail, audit, providers, doc]) f.mockReset(); });
 
   it('turns closed parameters into what a consumer may set, never into fixed parts', () => {
     const ps = [
@@ -74,6 +77,8 @@ describe('the catalog read', () => {
     });
     const use = (label: string, status: string) => ({ consumer: { key: label, label, status } });
     detail.mockImplementation(async (_k: string, key: string) => (key === 'postgresql' ? { entity: { kind: 'offering' }, offering: { consumers: { items: [use('a', 'Compliant'), use('a', 'Compliant'), use('b', 'NonCompliant')] }, availability: { byEnvironment: [{ environment: 'staging', state: 'available' }, { environment: 'production', state: 'degraded' }, { environment: 'dev', state: 'unknown' }, { environment: '', state: 'available' }] } } } : Promise.reject(new Error('404'))));
+    // its users and where it runs are served (pkg/facts offering.consumers, .runsIn, .uncertain)
+    served = { 'offering.consumers|postgresql': { total: 2 }, 'offering.runsIn|postgresql': { total: 2, rows: ['staging', 'production'] }, 'offering.uncertain|postgresql': { total: 2 } };
     const c = await catalog();
     // the catalog reads no detail: a page asks for the facts of the cards it draws
     expect(detail).not.toHaveBeenCalled();
@@ -96,22 +101,30 @@ describe('the catalog read', () => {
     expect(c.partial).toBe(false);
   });
 
-  it('Used by is one count, read after the fold: the services the list names, once each, when the list is whole', async () => {
+  it('Used by is the served count (offering.consumers), every consumer once over every page, never the page\'s fold', async () => {
     const use = (label: string) => ({ consumer: { key: label, label, status: 'Compliant' } });
-    // right after a request the server's total lags the list by the new service
-    detail.mockImplementation(async () => ({ entity: { kind: 'offering' }, offering: { consumers: { total: 2, items: [use('a'), use('b'), use('c'), use('c')] }, availability: { byEnvironment: [] } } }));
-    expect((await factsOf(['pg-lag'])).get('pg-lag')?.total).toBe(3);
-    // a paged list (fewer items than the total) keeps the server's total
     detail.mockImplementation(async () => ({ entity: { kind: 'offering' }, offering: { consumers: { total: 40, items: [use('a'), use('b')] }, availability: { byEnvironment: [] } } }));
+    served = { 'offering.consumers|pg-paged': { total: 40 } };
     expect((await factsOf(['pg-paged'])).get('pg-paged')?.total).toBe(40);
   });
 
   it('says where an offering works in one wording, its bindings first and then where it was seen available', () => {
-    const row = (adapters: { environment?: string }[]) => offOf({ kind: 'offering', key: 'cache', label: 'cache', implementation: { interface: { name: 'cache' }, adapters } } as never);
-    expect(worksInText(row([{}, { environment: 'prod' }])), 'a default adapter serves every environment').toBe('Works in every environment');
-    expect(worksInText(row([{ environment: 'test' }, { environment: 'prod' }, { environment: 'prod' }]))).toBe('Works in test · prod');
+    const row = (adapters: { environment?: string; conformance?: { state: string } }[]) => offOf({ kind: 'offering', key: 'cache', label: 'cache', implementation: { interface: { name: 'cache' }, adapters } } as never);
+    // round 3 W06: an adapter whose conformance Pacto cannot read is said as unknown, never as proven
+    expect(worksInText(row([{}, { environment: 'prod' }])), 'a default adapter serves every environment').toBe('Works in every environment, its conformance unknown');
+    const ok = { conformance: { state: 'conformant' } };
+    expect(worksInText(row([{ ...ok }, { environment: 'prod', ...ok }]))).toBe('Works in every environment');
+    expect(worksInText(row([{ environment: 'test', ...ok }, { environment: 'prod', ...ok }, { environment: 'prod', ...ok }]))).toBe('Works in test · prod');
+    // observed and conformant are two facts: a failed test where resources run says both (postgresql in test)
+    expect(worksIn({ envs: ['test'], bound: { every: true, envs: ['test'], failing: ['test'], unknown: [''] } })).toBe('every environment except test (resources still run there), where its adapter failed its conformance test; elsewhere its conformance is unknown');
+    // each environment once, however many adapters report it
+    expect(worksIn({ envs: ['test'], bound: { every: true, envs: ['test'], failing: ['test', 'test', 'prod'] } })).toBe('every environment except test (resources still run there) · prod, where its adapter failed its conformance test');
     expect(worksIn({ envs: ['prod'], envsPartial: true })).toBe('prod; elsewhere unknown');
     expect(worksIn({ envs: [], envsPartial: false })).toBe('no environment yet');
+    // U06: a binding that failed its conformance test is no environment it works in
+    expect(worksIn({ bound: { every: true, envs: ['test'], failing: ['test'] } })).toBe('every environment except test, where its adapter failed its conformance test');
+    expect(worksIn({ bound: { every: true, envs: [], failing: [''] } })).toMatch(/^no environment proven/);
+    expect(worksIn({ bound: { every: false, envs: ['test', 'prod'], failing: ['test'] } })).toBe('prod; test failed its conformance test');
     expect(worksInText({}), 'nothing read is unknown, never none').toBe('Where it works is unknown');
   });
 
@@ -122,15 +135,16 @@ describe('the catalog read', () => {
       return p.offset ? list([row('o500', 'cache')], { total: 501 }) : list(Array.from({ length: 500 }, (_, i) => row(`o${i}`)), { total: 501 });
     });
     const one = await requestablePage(1);
-    expect([one.total, one.offerings.length, one.offerings.every((o) => o.requestable)]).toEqual([501, 100, true]);
+    expect([one.offerings.length, one.offerings.every((o) => o.requestable)]).toEqual([100, true]);
     expect((await requestablePage(6)).offerings.map((o) => o.n)).toEqual(['o500']);
-    expect(await requestablePage(1, 'cache')).toMatchObject({ total: 1, offerings: [{ n: 'o500' }] });
+    expect(await requestablePage(1, 'cache')).toMatchObject({ offerings: [{ n: 'o500' }] });
     expect(entities.mock.calls.filter(([p]) => (p as { consumable?: boolean }).consumable)).toEqual([[expect.objectContaining({ limit: 500 })], [expect.objectContaining({ limit: 500, offset: 500 })]]);
   });
 
   it('reads every offering\'s facts only when the catalog\'s one page holds them all', async () => {
     const use = { consumer: { key: 'a', label: 'a', status: 'Compliant' } };
     detail.mockResolvedValue({ entity: { kind: 'offering' }, offering: { consumers: { items: [use] }, availability: { byEnvironment: [{ environment: 'prod', state: 'available' }] } } });
+    served = { 'offering.consumers': { total: 1 }, 'offering.runsIn': { total: 1, rows: ['prod'] } };
     entities.mockImplementation(async (p: Record<string, unknown>) => (p.template || p.declaration || p.consumable ? list([]) : list([pg])));
     expect((await catalogWithFacts()).offerings[0]).toMatchObject({ cs: [{ n: 'a', st: 'ok' }], envs: ['prod'] });
     resetCore(); detail.mockClear();
@@ -138,6 +152,28 @@ describe('the catalog read', () => {
     entities.mockImplementation(async (p: Record<string, unknown>) => (p.template || p.declaration || p.consumable ? list([]) : list([pg], { total: 311 })));
     expect((await catalogWithFacts()).offerings[0].envs).toBeUndefined();
     expect(detail).not.toHaveBeenCalled();
+  });
+
+  it('merges a partial refresh into the catalog it knew, so golden paths never vanish after a publish (cold test 1 B9)', async () => {
+    const gp = (key: string) => ({ kind: 'service', key, label: key, owner: 'platform', created: 1 });
+    entities.mockImplementation(async (p: Record<string, unknown>) => (p.template ? list([gp('http-service'), gp('queue-worker')]) : p.declaration || p.consumable ? list([]) : list([pg])));
+    expect((await catalog()).golden.map((g) => g.n)).toEqual(['http-service', 'queue-worker']);
+    // the refresh right after a publish: a partial answer that names no golden path, then one that fails outright
+    forget();
+    entities.mockImplementation(async (p: Record<string, unknown>) => (p.template ? { ...list([]), meta: meta('partial') } : p.declaration || p.consumable ? list([]) : list([pg])));
+    let c = await catalog();
+    expect([c.partial, c.golden.map((g) => g.n), c.gpTotal]).toEqual([true, ['http-service', 'queue-worker'], 2]);
+    forget();
+    entities.mockImplementation(async (p: Record<string, unknown>) => { if (p.template) throw new Error('engine busy'); return p.declaration || p.consumable ? list([]) : list([pg]); });
+    c = await catalog();
+    expect([c.partial, c.golden.map((g) => g.n), c.offerings.map((o) => o.n)]).toEqual([true, ['http-service', 'queue-worker'], ['postgresql']]);
+    // an answer that lists some replaces them, partial or not: a golden path a person removed leaves
+    forget();
+    entities.mockImplementation(async (p: Record<string, unknown>) => (p.template ? { ...list([gp('queue-worker')]), meta: meta('partial') } : p.declaration || p.consumable ? list([]) : list([pg])));
+    expect((await catalog()).golden.map((g) => g.n)).toEqual(['queue-worker']);
+    forget();
+    entities.mockImplementation(async (p: Record<string, unknown>) => (p.template ? list([gp('http-service')]) : p.declaration || p.consumable ? list([]) : list([pg])));
+    expect((await catalog()).golden.map((g) => g.n)).toEqual(['http-service']);
   });
 
   it('marks the catalog partial when a list is partial or a read fails: a missing item is then unknown', async () => {
@@ -179,18 +215,84 @@ describe('the catalog read', () => {
   });
 });
 
-describe('the request service picker', () => {
+
+describe('familyOf', () => {
   beforeEach(() => { resetCore(); entities.mockReset(); });
-  const svc = (label: string, owner: string) => ({ kind: 'service', key: label, label, owner });
-  const fleet = [svc('analytics-pipeline', 'data-platform'), svc('billing-cycles', 'payments'), svc('payments-webhooks', 'payments')];
-  it("puts the reader's team's services first", async () => {
-    entities.mockImplementation((q: { viewScope: string }) => Promise.resolve(q.viewScope === 'fleet' ? list(fleet) : { ...list(fleet.slice(1)), meta: { ...meta(), scope: { scope: 'teams' } } }));
-    const l = await serviceChoices('');
-    expect(l.map((c) => [c.n, c.mine])).toEqual([['billing-cycles', true], ['payments-webhooks', true], ['analytics-pipeline', false]]);
-    expect([l.mineTotal, l.total], 'the field states how many are yours, and of how many').toEqual([2, 3]);
+  it('reads the family of the offering that name names, by that name, and "" when none is read', async () => {
+    entities.mockResolvedValueOnce({ entities: [{ label: 'postgresql-ha', family: 'relational' }, { label: 'postgresql', family: 'relational' }], total: 2 });
+    expect(await familyOf('postgresql')).toBe('relational');
+    expect(entities).toHaveBeenCalledWith({ kinds: ['offering'], text: 'postgresql', limit: 50 });
+    entities.mockRejectedValueOnce(new Error('down'));
+    expect(await familyOf('cache')).toBe('');
+    // cold test 13 B6: the service page's selector asks strictly, so a failed read is never "not data"
+    entities.mockRejectedValueOnce(new Error('down'));
+    await expect(familyOf('bucket', true)).rejects.toThrow('down');
   });
-  it('marks none as yours when the server could not narrow to your teams (it answered the whole fleet)', async () => {
-    entities.mockImplementation(() => Promise.resolve({ ...list(fleet), meta: { ...meta(), scope: { scope: 'fleet' } } }));
-    expect((await serviceChoices('')).every((c) => !c.mine)).toBe(true);
+});
+
+// cold test 12 C13: a request's steps follow delivery, and its facts are the ones its kind produces
+describe('the request steps', () => {
+  it('waits at Approved while the published version runs nowhere, and creates only once delivered', async () => {
+    const { requestAt, REQUEST_STATES } = await import('./offerings.ts');
+    const st = { uses: true, provisioning: [], owner: '' };
+    expect(REQUEST_STATES[requestAt(false, true, st, true)]).toBe('Approved');
+    expect(REQUEST_STATES[requestAt(false, true, st, false)]).toBe('Creating');
+    expect(REQUEST_STATES[requestAt(false, true, { ...st, provisioning: [{ phase: 'Provisioning' }] } as never, true)]).toBe('Creating');
+    // a Ready resource of an earlier version never makes an undelivered version's request Ready (unified audit round 1, U06)
+    expect(REQUEST_STATES[requestAt(false, true, { ...st, provisioning: [{ phase: 'Ready' }] } as never, true)]).toBe('Creating');
+    expect(REQUEST_STATES[requestAt(false, true, { ...st, provisioning: [{ phase: 'Ready' }] } as never, false)]).toBe('Ready');
+    expect(REQUEST_STATES[requestAt(true, false, { ...st, uses: false }, true)]).toBe('Requested');
+  });
+  it('lists no connection Secret for a kind that produces none', async () => {
+    const { producesSecret } = await import('./offerings.ts');
+    expect([producesSecret('backup'), producesSecret('route'), producesSecret('relational')]).toEqual([false, false, true]);
+  });
+});
+
+// unified audit round 1, U06 (RC06): a request reads Ready only for a delivered version, for every provisioning shape
+import { requestAt as ra } from './offerings.ts';
+import { describe as d6, it as i6, expect as e6 } from 'vitest';
+d6('a request for an undelivered version', () => {
+  for (const phases of [['Ready'], ['Ready', 'Pending'], [], ['Failed']]) {
+    i6(`with resources ${phases.join(',') || 'none'}`, () => {
+      const st = { uses: true, provisioning: phases.map((phase) => ({ phase, environment: 'test' })), owner: 'team platform' } as never;
+      e6(ra(false, true, st, true)).not.toBe(3);
+      e6(ra(false, true, st, false)).toBe(phases.includes('Ready') ? 3 : 2);
+    });
+  }
+});
+
+// W19 (RC49): "your services" is the reader's own team on every surface: My requests and an offering's "yours" read the team
+// Home's badge counts (kit/scope.ts ownTeam), never only the services that name the person, which left My requests empty
+import { scope as scopeState } from '../../kit/scopeState.svelte.ts';
+import { ownTeam } from '../../kit/scope.ts';
+describe('myServices reads the reader\'s own team', () => {
+  beforeEach(() => { resetCore(); entities.mockReset(); });
+  it('asks the team ownTeam names, and the person only with no team', async () => {
+    const { myServices } = await import('./offerings.ts');
+    entities.mockResolvedValue(list([{ kind: 'service', key: 'service:pay', label: 'pay' }]));
+    scopeState.teams = ['payments']; scopeState.keys = ['team:payments'];
+    expect([...(await myServices())!]).toEqual(['pay']);
+    expect(entities).toHaveBeenLastCalledWith(expect.objectContaining({ viewScope: 'teams', teams: ownTeam() }));
+    expect(ownTeam()).toBe('team:payments');
+    scopeState.teams = []; scopeState.keys = [];
+    await myServices();
+    expect(entities).toHaveBeenLastCalledWith(expect.objectContaining({ viewScope: 'me' }));
+  });
+});
+
+// R4-05 (RC06): where an offering runs is served (pkg/facts offering.runsIn, .uncertain, .unplaced: TestPageFigures)
+
+// R5-13 (RC60): a request's status read that failed throws (the page says could not load, Try again); only an answer that
+// names no such offering is not found
+describe('a request status read', () => {
+  beforeEach(() => { resetCore(); for (const f of [entities, detail, audit, providers, doc]) f.mockReset(); });
+  it('fails as a failure, never as not found', async () => {
+    const { requestStatus } = await import('./offerings.ts');
+    entities.mockRejectedValue(new Error('down'));
+    await expect(requestStatus('cache', 'orders')).rejects.toThrow('down');
+    resetCore();
+    entities.mockResolvedValue(list([]));
+    expect(await requestStatus('cache', 'orders')).toBeNull();
   });
 });

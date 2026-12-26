@@ -23,6 +23,8 @@ type httpBudget struct {
 type scaleKeys struct {
 	service, revision, oldRevision, target, owner, offering, deep, dri, group string
 	ns, stage, op, opNS                                                       string
+	// repo: a repository the fleet names; services: the owner's services, as the team page's Metrics strip names them
+	repo, services string
 }
 
 // ponytail: the rows live here until 510-S10's pkg/fleet/budgets.json lands
@@ -33,6 +35,14 @@ var httpBudgets = []httpBudget{
 	{"me", 50_000, 300, 900, func(scaleKeys) string { return "/api/me" }},
 	{"fleet-overview", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/overview" }},
 	{"fleet-status", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/status" }},
+	// the served figures (pkg/facts): Home's summary, a team page's and the Metrics tiles', each memoized per snapshot
+	{"get-facts", 20_000, 300, 900, func(scaleKeys) string { return "/api/facts?rows=0" }},
+	{"get-facts", 50_000, 300, 900, func(k scaleKeys) string {
+		return "/api/facts?keys=services.error,services.warning,findings.open,security.carriers&rows=12&team=" + url.QueryEscape(k.owner)
+	}},
+	{"get-facts", 50_000, 300, 900, func(scaleKeys) string {
+		return "/api/facts?keys=metric.promotions,metric.leadTime,metric.changeFailures,metric.backups,metric.held&rows=0&window=30d"
+	}},
 	{"fleet-entities", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/entities?kinds=service&limit=50" }},
 	// The name lookup (lib/entityResolve.ts NAME_LOOKUP_LIMIT) the delivery pages send.
 	{"fleet-entities", 1_000_000, 300, 900, func(scaleKeys) string { return "/api/fleet/entities?kinds=service&limit=500" }},
@@ -76,6 +86,24 @@ var httpBudgets = []httpBudget{
 	// The vulnerability page's read: one page of the revisions an advisory affects.
 	{"fleet-affected", 250_000, 300, 900, func(scaleKeys) string { return "/api/fleet/affected?query=CVE-2026-0001&pageSize=50" }},
 	{"get-stats-records", 250_000, 300, 900, func(scaleKeys) string { return "/api/stats/records?metric=clear" }},
+	// The entity pages' reads the x100 stress leg drew past its budget (round 6): a repository's page, a team's
+	// repositories and Metrics strip, a service's error budget and its run records strip.
+	{"fleet-entities", 250_000, 300, 900, func(k scaleKeys) string {
+		return "/api/fleet/entities?kinds=repository&limit=50&name=" + url.QueryEscape(k.repo)
+	}},
+	{"fleet-entity-detail", 250_000, 300, 900, func(k scaleKeys) string { return "/api/fleet/entities/repository?key=" + url.QueryEscape(k.repo) }},
+	{"fleet-entities", 250_000, 300, 900, func(k scaleKeys) string {
+		return "/api/fleet/entities?kinds=repository&limit=30&ownerKey=" + url.QueryEscape(k.owner)
+	}},
+	{"fleet-service-detail", 250_000, 300, 900, func(k scaleKeys) string {
+		return "/api/fleet/service?errorBudget=true&key=" + url.QueryEscape(k.service)
+	}},
+	{"get-stats-records", 250_000, 300, 900, func(k scaleKeys) string {
+		return "/api/stats/records?window=90d&metric=changes&services=" + url.QueryEscape(k.services)
+	}},
+	{"get-stats-records", 250_000, 300, 900, func(k scaleKeys) string {
+		return "/api/stats/records?metric=unverified&limit=5&service=" + url.QueryEscape(k.service)
+	}},
 	// Delivery reads, behind the large fake world of scale_test.go.
 	{"delivery-caller", 20_000, 50, 50, func(scaleKeys) string { return "/api/delivery/caller" }},
 	{"delivery-inbox", 250_000, 300, 900, func(scaleKeys) string { return "/api/delivery/inbox" }},
@@ -90,6 +118,12 @@ var httpBudgets = []httpBudget{
 	{"delivery-lifecycle", 250_000, 300, 900, func(k scaleKeys) string {
 		return "/api/delivery/lifecycle?version=1.0.0&service=" + url.QueryEscape(k.stage)
 	}},
+	{"delivery-steps", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/steps?service=" + url.QueryEscape(k.stage) }},
+	{"delivery-steps", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/steps?namespace=" + k.opNS + "&operation=" + k.op }},
+	// the fleet-wide step reads: Home's waits, pacto delivery steps --blocked and pacto_delivery_steps blocked (blocked), and
+	// the Delivery board's held chips (held)
+	{"delivery-steps", 1_000_000, 300, 900, func(scaleKeys) string { return "/api/delivery/steps?blocked=true" }},
+	{"delivery-steps", 1_000_000, 300, 900, func(scaleKeys) string { return "/api/delivery/steps?held=true" }},
 	{"delivery-progress", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/progress?namespace=" + k.ns + "&stage=" + k.stage }},
 	{"delivery-blame", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/blame?namespace=" + k.ns + "&stage=" + k.stage }},
 	{"delivery-undo", 250_000, 300, 900, func(k scaleKeys) string { return "/api/delivery/undo?namespace=" + k.opNS + "&name=" + k.op }},
@@ -121,12 +155,17 @@ var notPageReads = map[string]string{
 	"get-service-version":        "legacy doc-export host (pacto doc --format html), served from bundles",
 	"block-list":                 "the building blocks of the configured catalogs, sized by the catalog, never by services",
 	"block-get":                  "one building block by reference, no fleet volume",
+	"block-attachments":          "the attachments the catalog in view allows, sized by its offerings, never by services",
+	"block-connection":           "what one offering's claim gives the workload: its producers file's keys, never sized by services",
+	"block-preview-state":        "one preview's boxes and connections: the services it runs and the offerings they consume, never the whole fleet",
 	"fleet-related":              "its time and byte budget is TestFleetRelatedBudget, over the same fleet sizes",
 	"agent-prompt":               "one copy-ready prompt for one problem or scope, no fleet volume",
 	"agent-tools":                "the fixed list of MCP tool names this version registers, no fleet volume",
 	"connect":                    "how an agent connects to this dashboard's MCP endpoint, no fleet volume",
 	"delivery-adoptions":         "the GitOps objects that declare a step, read from the cluster: sized by declared objects, never by services",
 	"delivery-day2-facts":        "one Stage's workload, pod quota and backups (at most 20), no fleet volume",
+	"delivery-logs":              "the newest lines of at most 10 pods of one service, no fleet volume",
+	"fleet-backups":              "one data box of one service's newest revision: its policy and at most 20 runs, no fleet volume",
 	"block-drafts":               "one cursor page of the pending agent drafts in the drafts repository, sized by drafts, never by services",
 }
 

@@ -18,7 +18,15 @@ export const W = {
   rollBack: 'Roll back',
   // the pending drafts beside the object they change
   pendingDrafts: 'Pending drafts',
+  // R4-24 (RC42): one name for making an environment (Build's button, the palette, a goal card and a create link)
+  newEnvironment: 'New environment',
+  // R8-19 (RC38): what nobody owns is said one way on every page: the lens, a tag and a dot (never Unclaimed)
+  noOwner: 'No owner',
 } as const;
+
+// What a signed decision or acceptance says once it is written (r4 M5): who signed it, by the name the header shows, and
+// where the record is kept; never the record's raw ID
+export const signedSaid = (who: string) => `Signed as ${who || 'you'}. The Audit log keeps the record.`;
 
 // The removal verbs (del.ts): Retire a version, Deprecate a service, Delete a block, Withdraw a pending request, Remove a
 // request from a contract. The menu
@@ -33,7 +41,18 @@ export const RETIRED: [RegExp, string][] = [
   [/`Claim \$\{|Claimed \$\{/, W.takeOwnership],
   [/Request \(preview\)|>Use an offering<|Use an offering in|Delete claim|Request: remove|>Use in a service</, `${W.requestOffering} / ${W.removeRequest}`],
   // Decide is back as the attention model's first group (#600 M16 phase 1: Decide, Fix and Review)
-  [/'Go to the Inbox'|Needs a decision|Waiting on this team|>Waiting for you </, W.needsYou],
-  [/>Check a change<|'Check a change'|· Changes"|What if it changes\?|What if it becomes unavailable\?/, W.impact],
+  [/'Go to the Inbox'|>Open Inbox<|in the Inbox|Needs a decision|Waiting on this team|>Waiting for you </, W.needsYou],
+  // R6-26 (RC56): a service's compare page leads with what changed, so its title is Changes; the prediction beside it is Impact
+  [/>Check a change<|'Check a change'|What if it changes\?|What if it becomes unavailable\?/, W.impact],
   [/Promote version \{|Promote settings version/, W.rollBack],
+  [/'Create an environment'|'Add an environment'/, W.newEnvironment],
 ];
+// cold test 8 C15: a button that opens a waiting decision names its verb and object ("Approve 1.10.0 into test"), never
+// "Review the decision" when two may wait; a day-2 operation names its kind
+// R13-07 (RC22): a version that is only a content digest reads as the service's name, never 'Approve sha256:d8a6…'
+export const verWord = (ver: string | undefined, svc: string) => (!ver || /^(?:sha256:)?[0-9a-f]{12,}…?$/.test(ver) ? svc : ver);
+export const decLabel = (d: { op?: string; ver?: string; env?: string; svc: string }) =>
+  d.op ? `Decide the ${d.op} of ${d.svc}${d.env ? ' in ' + d.env : ''}` : `Approve ${verWord(d.ver, d.svc)}${d.env ? ' into ' + d.env : ''}`;
+
+// possessive: a name's possessive in English, the one helper every "<scope>'s" reads (W39: never "all teams's")
+export const possessive = (s: string) => (/s$/i.test(s.trim()) ? `${s}'` : `${s}'s`);

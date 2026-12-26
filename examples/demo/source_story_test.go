@@ -258,7 +258,7 @@ func TestStoryRequest3AgentApproveRefused(t *testing.T) {
 	}
 	ops := storyProvisions(t, w)
 	checkAppliedOnTheirOwn(t, ops)
-	prod := ops["production"]
+	prod := ops[story.Prod]
 	if prod.Status.Phase != delivery.PhaseHeld || !strings.Contains(prod.Status.Message, "agents cannot approve") || len(prod.Status.Plan.Provision.Changes) == 0 {
 		t.Fatalf("production provision %s: %q", prod.Status.Phase, prod.Status.Message)
 	}
@@ -269,7 +269,7 @@ func TestStoryRequest3AgentApproveRefused(t *testing.T) {
 	d := w.delivery
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	o := d.op("production", prod.Metadata.Name)
+	o := d.op(story.Prod, prod.Metadata.Name)
 	alice := delivery.Caller{Identity: delivery.Identity{User: storyPerson, Groups: []string{"team-payments-ops"}}, Class: delivery.ClassHuman, Policy: story.Policy}
 	d.decide(o, alice, delivery.Approve, "", "recorder")
 	if o.Status.Phase != delivery.PhaseConcluded || o.Status.Outcome != delivery.Succeeded {
@@ -328,7 +328,7 @@ func TestStoryAuditActorsAndActions(t *testing.T) {
 // TestStoryFactsFromEngine: the codes come from the engine, never a literal
 // in the demo's code (Review focus 1).
 func TestStoryFactsFromEngine(t *testing.T) {
-	for _, f := range []string{"source_story.go", "source_audit.go", "main_wasm.go"} {
+	for _, f := range []string{"source_story.go", "source_audit.go", "main_wasm.go", "boot.go"} {
 		raw, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -364,11 +364,11 @@ func TestStoryVisitorApprovesProduction(t *testing.T) {
 	if err := w.delivery.SetPersona(storyAlice.Name, false); err != nil {
 		t.Fatal(err)
 	}
-	prod := storyProvisions(t, w)["production"]
-	if code := call(t, h, "POST", "/api/delivery/operations/production/"+prod.Metadata.Name+"/decision", `{"decision":"approve"}`, nil); code != 201 {
+	prod := storyProvisions(t, w)[story.Prod]
+	if code := call(t, h, "POST", "/api/delivery/operations/"+story.Prod+"/"+prod.Metadata.Name+"/decision", `{"decision":"approve"}`, nil); code != 201 {
 		t.Fatalf("alice's approval: %d", code)
 	}
-	if o := storyProvisions(t, w)["production"]; o.Status.Phase != delivery.PhaseConcluded || o.Status.Outcome != delivery.Succeeded {
+	if o := storyProvisions(t, w)[story.Prod]; o.Status.Phase != delivery.PhaseConcluded || o.Status.Outcome != delivery.Succeeded {
 		t.Errorf("approved production provision %s %s", o.Status.Phase, o.Status.Outcome)
 	}
 	ev := storyEvents(t, w)
@@ -477,7 +477,8 @@ func TestStoryParityWithTools(t *testing.T) {
 		if len(want.Refusals) > 0 {
 			code = want.Refusals[0].Code
 		}
-		if plan.IntentDigest == "" || plan.IntentDigest != want.IntentDigest || (plan.Refusal == nil) != (code == "") || plan.Refusal != nil && plan.Refusal.Code != code {
+		// A refused plan carries no intent digest (cold test r13 B2); any other carries the story's.
+		if (plan.IntentDigest == "") != (code != "") || plan.IntentDigest != want.IntentDigest || (plan.Refusal == nil) != (code == "") || plan.Refusal != nil && plan.Refusal.Code != code {
 			t.Errorf("%s %s: the tool plans %s refused %+v, the story %s refused %s", c.service, c.version, plan.IntentDigest, plan.Refusal, want.IntentDigest, code)
 		}
 		if code != "" {
@@ -583,4 +584,42 @@ func lastCodeOf(t *testing.T, w *storyWorld, tag string) (auditlog.Event, string
 	}
 	t.Fatalf("no record tagged %s", tag)
 	return auditlog.Event{}, ""
+}
+
+// TestStoryWorldRecordsRestoresAndBackups: the Audit log records who asked
+// for a restore or a backup and who approved or rejected it, one record each,
+// two restores apart; any other operation's request records nothing.
+func TestStoryWorldRecordsRestoresAndBackups(t *testing.T) {
+	w := testStoryWorld(t)
+	restore := func(n string) *delivery.OperationObject {
+		return &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: "subscriptions", Name: n}, Spec: delivery.OperationSpec{Stage: "subscriptions", Type: delivery.TypeRestore}}
+	}
+	backup := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: "subscriptions", Name: "subscriptions-backup-3"}, Spec: delivery.OperationSpec{Stage: "subscriptions", Type: delivery.TypeBackup}}
+	for _, step := range []func() error{
+		func() error { return w.delivery.proposed(restore("subscriptions-restore-1"), story.Alice.User) },
+		func() error { return w.decided(restore("subscriptions-restore-1"), story.Lena.User, delivery.Approve) },
+		func() error { return w.delivery.proposed(restore("subscriptions-restore-2"), story.Alice.User) },
+		func() error { return w.decided(restore("subscriptions-restore-2"), story.Lena.User, delivery.Reject) },
+		func() error { return w.delivery.proposed(backup, story.Alice.User) },
+		func() error {
+			return w.delivery.proposed(&delivery.OperationObject{Spec: delivery.OperationSpec{Stage: "subscriptions", Type: delivery.TypeRestart}}, story.Alice.User)
+		},
+	} {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, err := w.audit.reader.Read(auditlog.Filter{Objects: []string{"subscriptions"}, Environments: []string{"subscriptions"}, Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range p.Events {
+		got = append(got, e.Actor+" "+e.Action)
+	}
+	want := []string{story.Alice.User + " asked for a backup of", story.Lena.User + " rejected a restore of", story.Alice.User + " asked for a restore of",
+		story.Lena.User + " approved a restore of", story.Alice.User + " asked for a restore of"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("events newest first %q, want %q", got, want)
+	}
 }

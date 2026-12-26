@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { serveFacts, settle } from '../../data/facts.testkit.ts';
 import { mount, unmount, flushSync } from 'svelte';
 import ViewMetrics from './ViewMetrics.svelte';
-import { bucketLabels, ago, srcModel, srcAgg, srcConnected, kindWord, audObjHref, audRetireOf, audSupersededBy, actWord, actGroup } from './ops.ts';
+import { bucketLabels, ago, srcModel, kindWord, audObjHref, audRetireOf, audSupersededBy, actWord } from './ops.ts';
 import { auditQuery, windowOf } from '../../data/api/ops.ts';
 import { route } from '../../router.ts';
 import type { Route } from '../../router.ts';
@@ -22,13 +23,25 @@ describe('ops helpers', () => {
     const q = auditQuery(new URLSearchParams('reg=ghcr.io&act=promoted,approved&sig=dangling&range=1h&q=sha256:ab'), Date.parse('2026-11-30T10:00:00Z'));
     expect(q).toEqual({ registry: ['ghcr.io'], action: ['promoted', 'approved'], verdict: ['dangling'], since: '2026-11-30T09:00:00.000Z', match: 'sha256:ab' });
   });
+  // unified audit round 2, V11 (RC33): a drill's object filter replaces the default scope, so Open in Audit log from an
+  // object never lands on 0 events because "my team" hides them; a Showing the address picks still applies
+  it('lifts the default scope for a drill into an object', async () => {
+    const { scope } = await import('../../kit/scope.ts');
+    const was = scope.teams; scope.teams = ['payments'];
+    try {
+      location.hash = '#/audit?obj=postgresql';
+      expect(auditQuery(new URLSearchParams('obj=postgresql')).scope).toBeUndefined();
+      expect(auditQuery(new URLSearchParams('obj=postgresql')).object).toEqual(['postgresql']);
+      location.hash = '#/audit';
+      expect(auditQuery(new URLSearchParams('')).scope).toBe('teams');
+    } finally { scope.teams = was; location.hash = ''; }
+  });
   it('says how long ago', () => expect(ago('2026-11-30T09:00:00Z', Date.parse('2026-11-30T10:00:00Z'))).toBe('1 h ago'));
   it('names a data source event and links it to its source page', () => {
     expect(kindWord('application/vnd.pacto.source.v1+json')).toBe('data source');
     expect(kindWord('application/vnd.pacto.scan.v1+json')).toBe('scan');
     expect(kindWord('application/vnd.openvex+json')).toBe('VEX statement');
     expect([actWord('sbomAttached'), actWord('scanAttached'), actWord('vexAttached'), actWord('published'), actWord()]).toEqual(['SBOM attached', 'scan attached', 'VEX statement recorded', 'published', 'stored']);
-    expect(actGroup('vexAttached')).toBe('pub');
     expect(audObjHref({ kind: 'application/vnd.pacto.source.v1+json', object: 'k8s-production' } as never)).toBe('#/sources/k8s-production');
     // an entry is never removed (M13c2): the record it reports retires where it lives, evidence is superseded by a newer one
     expect(audRetireOf({ kind: 'application/vnd.pacto.bundle.v1+yaml', object: 'pay' } as never)).toEqual(['Retire or deprecate pay', '#/services/pay']);
@@ -58,14 +71,14 @@ describe('Metrics', () => {
     app = mount(ViewMetrics, { target: document.body, props: { stats: stats as never, route: at('#/metrics') } });
     flushSync();
     const v = [...document.querySelectorAll('.kpi .v')].map((x) => x.textContent);
-    // three key figures: time to prod, changes stopped, promotions
-    expect(v).toEqual(['Unknown', 'Unknown', 'Unknown']);
+    // four key figures: time to prod, change failure rate, changes stopped, promotions
+    expect(v).toEqual(['Unknown', 'Unknown', 'Unknown', 'Unknown']);
     // the bucket without records draws no bar; the one with records links each verdict to its run records
     expect([...document.querySelectorAll('a[href^="#/metrics/runs"]')].map((a) => a.getAttribute('href'))).toEqual(['#/metrics/runs?window=90&week=0&verdict=clear', '#/metrics/runs?window=90&week=0&verdict=blocked', '#/metrics/runs?window=90&week=0&verdict=blocked']);
   });
 
   it('lays every chart out in the grid with no More details fold, and says the slowest 10% only when it differs from the typical', () => {
-    const lt = (p50: number, p90: number) => ({ asOf: '2026-11-30T10:00:00Z', buckets: [bucket(7)], services: [], completeness: 'complete', leadTimeGroups: [{ key: 'chain-end', leadTime: { p50Seconds: p50, p90Seconds: p90 }, buckets: [{ p50Seconds: p50 }] }] });
+    const lt = (p50: number, p90: number) => ({ asOf: '2026-11-30T10:00:00Z', buckets: [bucket(7)], services: [], completeness: 'complete', delivery: { environments: ['prod'], promotions: 1, changeFailures: 0, leadTime: { p50Seconds: p50, p90Seconds: p90, joined: 1, unjoined: 0 } }, leadTimeGroups: [{ key: 'chain-end', leadTime: { p50Seconds: p50, p90Seconds: p90 }, buckets: [{ p50Seconds: p50 }] }] });
     const ans = () => [...document.querySelectorAll('figure')].find((f) => f.querySelector('.fq')?.textContent === 'How long does a change take to reach prod?')?.querySelector('.fa')?.textContent;
     app = mount(ViewMetrics, { target: document.body, props: { stats: lt(3600, 3600) as never, route: at('#/metrics') } });
     flushSync();
@@ -79,7 +92,7 @@ describe('Metrics', () => {
   });
 
   it('shows no cost figure on the Cost lens when no OpenCost source answers: unknown, never zero', () => {
-    app = mount(ViewMetrics, { target: document.body, props: { stats: null, cost: null, route: at('#/metrics?lens=cost') } });
+    app = mount(ViewMetrics, { target: document.body, props: { stats: null, cost: { sources: [] } as never, route: at('#/metrics?lens=cost') } });
     flushSync();
     const t = document.querySelector('#app, body')!.textContent!;
     expect(document.querySelector('.empty b')?.textContent).toBe('Cost is unknown');
@@ -87,11 +100,19 @@ describe('Metrics', () => {
     expect(document.querySelector('.kpis')).toBeNull();
   });
 
+  // R5-13 (RC60): a cost read that failed says could not load with Try again, never "reads no OpenCost source"
+  it('says a failed cost read failed, with Try again', () => {
+    app = mount(ViewMetrics, { target: document.body, props: { stats: null, cost: null, route: at('#/metrics?lens=cost') } });
+    flushSync();
+    expect(document.querySelector('[data-cost-failed]')?.textContent).toMatch(/could not read the cost.*Try again/);
+    expect(document.body.textContent).not.toMatch(/reads no OpenCost source/);
+  });
+
   // metrics-09: the lens draws the sources' spend, one group per currency, never one sum across currencies
   it('draws the OpenCost spend one currency at a time and never adds two currencies', () => {
     const cost = { meta: { asOf: '2026-11-30T10:00:00Z' }, by: 'owner', window: '7d', total: 2, managed: 'unknown', completeness: 'complete',
       items: [{ key: 'team:payments', amounts: [{ currency: 'EUR', amount: 400 }, { currency: 'USD', amount: 30 }] }, { key: 'team:orders', amounts: [{ currency: 'EUR', amount: 100 }] }],
-      idle: [{ currency: 'EUR', amount: 100 }], unattributed: [{ currency: 'EUR', amount: 0 }],
+      idle: [{ currency: 'EUR', amount: 100 }], unattributed: [{ currency: 'EUR', amount: 0 }], allocated: [{ currency: 'EUR', amount: 500 }, { currency: 'USD', amount: 30 }],
       sources: [{ id: 'opencost:eu-prod', status: 'available', currencies: ['EUR'], window: '7d', asOf: '2026-11-30T10:00:00Z' }, { id: 'opencost:us-staging', status: 'available', currencies: ['USD'], window: '7d' }] };
     app = mount(ViewMetrics, { target: document.body, props: { stats: null, cost: cost as never, route: at('#/metrics?lens=cost') } });
     flushSync();
@@ -100,9 +121,10 @@ describe('Metrics', () => {
     expect([...document.querySelectorAll('.cost-cur[data-cur="EUR"] .cost-bars .t1')].map((x) => x.textContent)).toEqual(['payments', 'orders']);
     // idle is a share of everything the EUR source read: 100 of 600
     expect(document.querySelectorAll('.kpi .v')[1].textContent).toBe('17% · 0%');
-    // the window is the person's to pick (7, 30 or 90 days, as the address holds it); Showing names the teams it reads
+    // the window is the person's to pick, the same four as every Metrics tab (R9-02: the Cost tab dropped This month, which
+    // reads the last 30 days and says so); Showing names the teams it reads
     expect(document.body.textContent).toMatch(/Showing:/);
-    expect([...document.querySelectorAll('[aria-label=Window] a')].map((a) => a.textContent)).toEqual(['Last 7 days', 'Last 30 days', 'Last 90 days']);
+    expect([...document.querySelectorAll('[aria-label=Window] a')].map((a) => a.textContent)).toEqual(['Last 7 days', 'Last 30 days', 'Last 90 days', 'This month']);
     expect(document.querySelector('.cost-cur .fa')?.textContent ?? document.body.textContent).toMatch(/last 7 days/);
   });
 
@@ -149,8 +171,22 @@ describe('Audit log', async () => {
   it('says Unknown, not none, when every chosen registry is unreachable', () => {
     app = mount(ViewAudit, { target: document.body, props: { page: page([]) as never, wide: null, ev: null, route: at('#/audit?reg=harbor.example') } });
     flushSync();
-    expect(document.querySelector('#aud-h')?.textContent).toMatch(/^Unknown/);
+    expect(document.querySelector('#aud-h')?.textContent).toMatch(/^Events: unknown/);
     expect(document.querySelector('.callout.warn')?.textContent).toContain('Missing here means unknown, not none.');
+  });
+
+  it('R10-09: one empty state, which reads the filters on, and never says to widen the range under Any time', () => {
+    for (const [h, range] of [['#/audit?q=stripe', false], ['#/audit?q=argo&range=7d', true]] as const) {
+      location.hash = h;
+      app = mount(ViewAudit, { target: document.body, props: { page: page([]) as never, wide: null, ev: null, route: at(h) } });
+      flushSync();
+      const empties = document.querySelectorAll('.empty, [data-aud-empty]');
+      expect(empties.length, `${h}: one empty state`).toBe(1);
+      expect(document.body.textContent).not.toContain('widen the range');
+      expect(document.querySelector('[data-aud-empty]')!.textContent).toContain(range ? 'Choose Any time' : 'at any time');
+      expect(!!document.querySelector('[data-aud-anytime]')).toBe(range);
+      unmount(app); app = undefined; document.body.innerHTML = '';
+    }
   });
 
   it('names an action in the filter and its chips as the rows name it, never by its id (M15l)', () => {
@@ -169,8 +205,18 @@ describe('Audit log', async () => {
     const w = page([ev({}), ev({ digest: 'sha256:bb', subject: 'sha256:gone', dangling: true, action: 'approved', kind: 'application/vnd.pacto.decision.v1+json' })]);
     app = mount(ViewAudit, { target: document.body, props: { page: w as never, wide: w as never, ev: null, route: at('#/audit?view=chain') } });
     flushSync();
-    expect(document.querySelector('#ch-h')?.textContent).toBe('1 chain');
+    expect(document.querySelector('#ch-h')?.textContent).toBe('Artifact chain');
     expect(document.querySelector('.ch-dangling .ch-br')?.textContent).toContain('the subject is not in its repository');
+  });
+
+  it('never calls a referrer whose subject a filter hides Dangling: only the real-break check is (flow audit B13)', () => {
+    const w = page([ev({}), ev({ digest: 'sha256:cc', subject: 'sha256:hidden', action: 'approved', kind: 'application/vnd.pacto.decision.v1+json' })]);
+    app = mount(ViewAudit, { target: document.body, props: { page: w as never, wide: w as never, ev: null, route: at('#/audit?view=chain&env=prod') } });
+    flushSync();
+    expect(document.querySelector('.ch-dangling'), 'no dangling row').toBeNull();
+    expect(document.body.textContent).not.toContain('Dangling');
+    expect(document.querySelector('.ch-unseen .ch-cont')?.textContent).toBe('Subject not shown');
+    expect(document.querySelector('.ch-unseen .ch-prob'), 'not counted as a problem').toBeNull();
   });
 });
 
@@ -179,16 +225,13 @@ describe('Data sources model', () => {
   it('groups snapshot sources by kind, an unreachable one Unknown, never connected', () => {
     const K = srcModel(src([{ id: 'k8s-a', kind: 'kubernetes', status: 'available', lastSuccessfulSync: '2026-11-30T10:00:00Z' }, { id: 'edge', kind: 'observation', status: 'unavailable', error: { message: 'edge cluster unreachable' } }]));
     const k8s = K.find((k) => k.id === 'k8s')!;
-    expect(srcAgg(k8s).text).toBe('1 connected · 1 Unknown');
     expect(k8s.I[1].miss).toBe('edge cluster unreachable');
     expect(k8s.I.map((x) => x.src)).toEqual(['k8s-a', 'edge']); // each opens its source page, where Edit and Disconnect are
-    expect(srcConnected(K)).toBe(1);
   });
   it('leaves a kind no read answers empty, OpenCost a kind to connect like any other', () => {
     const K = srcModel(src([]));
     expect(K.find((k) => k.id === 'ci')!.I).toEqual([]);
     expect(K.find((k) => k.id === 'opencost')!.I).toEqual([]);
-    expect(srcConnected(K)).toBe(0);
   });
   it('says what an engine covers by cluster, keeping how Pacto detected it as the detail (catalog-26)', () => {
     const caps = { installation: { provisioning: { engine: 'crossplane', source: 'detected crossplane row: crossplane-system crds=12', provenance: 'observed', asOf: '' } } };
@@ -222,7 +265,7 @@ describe('Source page', async () => {
     expect(document.querySelector('.ph .asof .asoflbl')?.textContent).toMatch(/^as of /);
     expect(document.querySelector('.ph .ph-actions [data-code]')).not.toBeNull();
     expect(document.querySelector('.fa')?.textContent ?? document.querySelector('.howto .fa')?.textContent).toContain('a missing result from it means unknown');
-    expect(document.querySelector('#src-ns .fold-b')?.textContent).toContain('3 namespaces outside your view');
+    expect(document.querySelector('#src-ns .fold-b')?.textContent).toContain('More namespaces are outside your view');
     // an unreadable Audit log is unknown, never "no event"
     expect(document.querySelector('.aud-mini h2')?.textContent).toBe('Audit log about mesh-a');
     expect(document.querySelector('.aud-mini')?.textContent).toContain('events about mesh-a are unknown');
@@ -258,22 +301,27 @@ describe('Source page', async () => {
     expect(connectCheck('https://ghcr.io/acme', 'ref')?.code).toBe('ParameterOutOfRange');
     expect(connectCheck('aws:123456789012', 'account')).toBeNull();
     expect(connectCheck('123456789012', 'account')?.code).toBe('ParameterOutOfRange');
+    expect(connectCheck('gcp:', 'account')?.code).toBe('ParameterRequired');
   });
   it('builds the source document a Connect form describes, a token only from a Secret reference', async () => {
     const { sourceDoc, sourceName } = await import('./ops.ts');
     const q = (s: string) => new URLSearchParams(s);
     expect(sourceDoc('argocd', q('ep=https://argocd.example&scl=eu-prod&sns=billing'))).toEqual({ type: 'argocd', url: 'https://argocd.example', cluster: 'eu-prod', namespace: 'billing' });
     expect(sourceDoc('opencost', q('ep=https://opencost.example&clusters=eu-prod&currency=XTS'))).toEqual({ type: 'cost', url: 'https://opencost.example', clusters: ['eu-prod'], currency: 'XTS' });
-    expect(sourceDoc('cloud', q('ep=aws:123456789012&regions=eu-west-1, us-east-1&as=static&secret=c/t'))).toEqual({ type: 'cloud-inventory', provider: 'aws', account: '123456789012', regions: ['eu-west-1', 'us-east-1'], token: { secretKeyRef: { name: 'c', key: 't' } } });
+    expect(sourceDoc('cloud', q('ep=aws:123456789012&regions=eu-west-1, us-east-1&auth=static&secret=c/t'))).toEqual({ type: 'cloud-inventory', provider: 'aws', account: '123456789012', regions: ['eu-west-1', 'us-east-1'], token: { secretKeyRef: { name: 'c', key: 't' } } });
     expect(sourceDoc('flux', q(''), 'hub')).toEqual({ type: 'flux', cluster: 'hub', namespace: '*' });
     expect(sourceDoc('k8s', q(''), 'eu-prod')).toEqual({ type: 'kubernetes', member: 'eu-prod' });
     expect(sourceDoc('oci', q('ep=oci://ghcr.io/acme'))).toEqual({ type: 'registry', ref: 'ghcr.io/acme' });
-    expect(sourceDoc('backstage', q('ep=https://b.example&as=static&secret=bs/token'))).toEqual({ type: 'backstage', url: 'https://b.example', token: { secretKeyRef: { name: 'bs', key: 'token' } } });
+    expect(sourceDoc('backstage', q('ep=https://b.example&auth=static&secret=bs/token'))).toEqual({ type: 'backstage', url: 'https://b.example', token: { secretKeyRef: { name: 'bs', key: 'token' } } });
     expect(sourceDoc('backstage', q('ep=https://b.example&secret=bs/token'))).toEqual({ type: 'backstage', url: 'https://b.example' });
     expect(sourceName('cloud', q(''))).toBe('cloud-inventory');
     expect(sourceName('argocd', q('ep=https://argocd.hub.acme.io'))).toBe('argocd');
     expect(sourceName('k8s', q(''), 'eu-prod')).toBe('k8s-eu-prod');
     expect(sourceName('k8s', q('name=mine'), 'eu-prod')).toBe('mine');
+    // audit r2 V05: a second Argo CD is a new instance, never an edit of the first
+    expect(sourceName('argocd', q(''), '', ['argocd'])).toBe('argocd-2');
+    expect(sourceName('argocd', q(''), '', ['argocd', 'argocd-2'])).toBe('argocd-3');
+    expect(sourceName('argocd', q('name=argocd'), '', ['argocd'])).toBe('argocd');
   });
 });
 
@@ -337,5 +385,87 @@ describe('Data sources gap sentence (M16 phase 11)', async () => {
     expect(srcGap([k('Flux', 'x', ['ok'])])).toBe('Pacto reads every kind of source it knows.');
     // a kind never connected is a gap, never down: only an unreachable source puts the dot on Data sources
     expect(srcDown([k('Cloud inventory', 'x', ['none'])])).toEqual([]);
+  });
+  it('r4 M1: Home\'s tally says what the sources that did not answer leave out', async () => {
+    const { srcTally } = await import('../../data/frame.svelte.ts');
+    expect(srcTally({ total: 12, down: 3, affects: ['workloads, mesh edges and egress', 'cost per namespace, workload and label'] })).toBe('3 of 12 data sources did not answer, so Pacto may miss workloads, mesh edges and egress and cost per namespace, workload and label');
+    expect(srcTally({ total: 12, down: 0 })).toBe('all 12 data sources answer');
+    expect(srcTally({ total: 12, down: 3 })).toBe('3 of 12 data sources did not answer');
+  });
+});
+
+// round 3 W04 (RC05): Connect's one validation counts every required field, the conditional Secret reference included
+import { connectRules } from './ops.ts';
+import { validation } from '../../kit/validation.ts';
+it('W04: connectRules names each missing required field', () => {
+  const q = (s: string) => new URLSearchParams(s);
+  const v = (k: string, s: string, c = 'eu-prod') => validation(connectRules(k, q(s), c));
+  expect(v('argocd', 'ep=https://a.example').ok).toBe(true);
+  expect(v('argocd', 'ep=https://a.example&auth=static').of('secret')).toBe('Give the Secret reference, as secret-name/key.');
+  expect(v('argocd', 'ep=https://a.example&auth=static&secret=nokey').of('secret')).toBe('Write the Secret reference as secret-name/key.');
+  expect(v('pacto', 'ep=https://p.example').of('secret')).not.toBe('');
+  expect(v('traces', 'ep=https://g.example').of('datasource')).toBe('Give the data source.');
+  expect(v('flux', '', '').of('scl')).toBe('Pick a member cluster.');
+  expect(v('cloud', 'ep=aws:1').of('regions')).toBe('');
+});
+
+// round 3 W09 (RC13): one set per figure. Promotions, the change failure rate and time to prod count the window's run
+// records; no promotion reads No data for all of them, never 0 beside "2 of 115" or "No data" beside a chart
+describe('W09 one set per delivery figure', () => {
+  const T = (of: number, bad: number) => ({ environments: [{ environment: 'prod', leadTime: {}, failed: { count: bad, of }, rolledBack: { count: 0, of }, changeFailures: { count: bad, of } }] });
+  // the server's answer (get-stats delivery): the view draws it, it computes nothing
+  const dl = (of: number, bad: number) => ({ environments: ['prod'], promotions: of, changeFailures: bad, ...(of ? { ratePercent: Math.round((100 * bad) / of) } : {}), leadTime: { ...(of ? { p50Seconds: 13320 } : {}), joined: of, unjoined: 0 } });
+  it('draws the tiles and the time-to-prod chart from that set, and drills into exactly it', () => {
+    let app2: ReturnType<typeof mount> | undefined;
+    const st = (of: number, bad: number) => ({ asOf: '2026-11-30T10:00:00Z', buckets: [], services: [], completeness: 'complete', totals: { changes: 0, breakingCaught: { distinct: 0, runs: 0 }, consumersProtected: { count: 0, unknown: 0 }, gates: { clear: 0, blocked: 0, unverified: 0 }, environments: T(of, bad).environments }, delivery: dl(of, bad), leadTimeGroups: [{ key: 'chain-end', leadTime: { p50Seconds: 13320, p90Seconds: 13320 }, buckets: [{ p50Seconds: 13320 }] }] });
+    app2 = mount(ViewMetrics, { target: document.body, props: { stats: st(115, 2) as never, route: at('#/metrics?window=month&svc=pay') } });
+    flushSync();
+    expect(document.querySelector('[data-promoted]')!.textContent).toBe('115');
+    expect(document.querySelector('#m-cfr a')!.getAttribute('href')).toBe('#/metrics/runs?window=month&metric=changeFailures&group=chain-end&svc=pay');
+    expect(document.querySelector('#m-prom a')!.getAttribute('href')).toBe('#/metrics/runs?window=month&metric=promotions&group=chain-end&svc=pay');
+    unmount(app2); document.body.innerHTML = '';
+    app2 = mount(ViewMetrics, { target: document.body, props: { stats: st(0, 0) as never, route: at('#/metrics?window=month') } });
+    flushSync();
+    expect(document.querySelector('#m-ttp .v')!.textContent).toBe('No data in this window');
+    expect(document.querySelector('#m-cfr .v')!.textContent).toBe('No data in this window');
+    expect(document.querySelector('svg#ttp, [data-lc="ttp"]'), 'no chart beside No data').toBeNull();
+    unmount(app2);
+  });
+});
+
+// round 3 W09 class detector: every surface that shows a delivery figure reads it from the run records by one metric
+// name (the METRICS list the server enumerates); none counts promotions from the Audit log beside them
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { METRICS } from '../../data/api/ops.ts';
+it('W09: the Metrics page, its drills and every Metrics strip name only known metrics and count no Audit log events', () => {
+  const app = join(__dirname, '../..');
+  const read = (f: string) => readFileSync(join(app, f), 'utf8');
+  for (const f of ['views/ops/ViewMetrics.svelte', 'kit/Metrics.svelte']) {
+    for (const m of read(f).matchAll(/metric: '(\w+)'|\['(\w+)', '[a-z ]+'\]/g)) { const k = m[1] ?? m[2]; if (/^[a-z]+[A-Z]?\w*$/.test(k) && !['window'].includes(k)) expect(METRICS, `${f} names ${k}`).toContain(k); }
+  }
+  expect(read('views/ops/area.ts'), 'Metrics never counts promotions from the Audit log').not.toMatch(/act: 'promoted'/);
+});
+
+// round 3 W10 (RC33): a chain filtered by action still draws each referrer's subject
+import { withSubjects } from './area.ts';
+import { api as api2 } from '../../../lib/api.ts';
+it('W10: withSubjects reads the subjects an action-filtered chain refers to', async () => {
+  const ref = { digest: 'sha256:r', subject: 'sha256:s', object: 'pay', time: '2026-11-01T00:00:00Z', kind: 'x', registry: 'r', repository: 'p', verdict: 'verified' };
+  const sub = { digest: 'sha256:s', object: 'pay', time: '2026-10-31T00:00:00Z', kind: 'y', registry: 'r', repository: 'p', verdict: 'verified' };
+  const spy = vi.spyOn(api2, 'audit').mockResolvedValue({ events: [sub, ref], total: 2 } as never);
+  const w = await withSubjects({ events: [ref], total: 1 } as never);
+  expect(spy).toHaveBeenCalledWith(expect.objectContaining({ object: ['pay'] }));
+  expect((w.events ?? []).map((e) => e.digest)).toEqual(['sha256:r', 'sha256:s']);
+});
+
+describe('connectOverlap reads only what Pacto observes (round 9 Connect)', () => {
+  it('an applier no read places on a cluster refuses no scope; one placed on a cluster refuses that cluster only', async () => {
+    const { connectOverlap, freeCluster } = await import('./ops.ts');
+    const h = { names: [], appliers: [{ n: 'flux', kind: 'flux', clusters: [] as string[], ns: '*' as const }, { n: 'argocd', kind: 'argocd', clusters: ['eu-prod'], ns: '*' as const }] };
+    expect(connectOverlap('argocd', 'hub', '*', h)).toBeNull();
+    expect(connectOverlap('flux', 'eu-prod', '*', h)?.n).toBe('argocd');
+    expect(freeCluster('flux', ['eu-prod', 'hub'], '*', h)).toBe('hub');
+    expect(freeCluster('flux', ['eu-prod'], '*', h), 'every cluster held: the first').toBe('eu-prod');
   });
 });

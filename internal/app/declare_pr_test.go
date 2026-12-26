@@ -330,7 +330,7 @@ func TestPRWithoutAnswerRefused(t *testing.T) {
 	req.PR = true
 	_, _, err := e.svc.PlanDeclare(t.Context(), req)
 	var de *DeclareError
-	if !errors.As(err, &de) || de.Code != refusal.RepositoryUnknown || !strings.Contains(de.Message, "pass --repository <url> or add the service to --repo-map") ||
+	if !errors.As(err, &de) || de.Code != refusal.RepositoryUnknown || !strings.Contains(de.Message, "give repository (--repository <url> on the CLI) or add the service to --repo-map") ||
 		de.CLI != "pacto block plan service --start workload:invoices --namespace billing --registry "+e.host+"/acme --repository <url> --pr" {
 		t.Fatalf("%+v", err)
 	}

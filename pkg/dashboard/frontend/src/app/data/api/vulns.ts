@@ -1,3 +1,4 @@
+import { formatCount } from '../../../lib/format.ts';
 // The advisory page (#600, M10c) on fleet-affected (515-S15): every revision an advisory reaches, read from the signed
 // SBOMs, scans and VEX statements attached to its images, where it runs, its owner and its consumers; and the
 // vulnerability gates the Stages declare, read from the delivery ladders. Nothing is seeded: a revision with no SBOM is
@@ -5,29 +6,27 @@
 import { api } from '../../../lib/api.ts';
 import type { ProductAffected, AffectedItem, DeliveryEnvironments } from '../../../lib/api.ts';
 import { cached, soft } from '../core.ts';
+import { is } from '../states.ts';
 import { readEnvironments } from './fleet.ts';
-import { plural } from '../../kit/kit.ts';
+import { plural, durText, durSecs } from '../../kit/kit.ts';
+import { fact, factSaid, type Fact } from '../fact.svelte.ts';
 
-// A scan age as a gate or the installation names it (a Go duration such as 168h or 72h30m), read in hours: 168 hours.
-// Anything else stays as written.
 // Why an advisory's status is unknown, in words: the API's reason identifier read as a phrase (noSbom is "no SBOM"); a
 // reason this list does not know keeps its identifier, so a new one is never hidden
 const REASON_WORDS: Record<string, string> = { noSbom: 'no SBOM', notScanned: 'not scanned', scanTooOld: 'scan too old', evidenceUnsigned: 'evidence unsigned', evidenceUnreadable: 'evidence unreadable', sbomTooLarge: 'SBOM too large', versionUnreadable: 'version unreadable', indexIncomplete: 'index incomplete' };
 export const reasonWords = (r?: string | null) => (r ? REASON_WORDS[r] ?? r : 'no evidence');
-export function ageWords(d: string): string {
-  const m = d.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:0s)?$/);
-  if (!m || (!m[1] && !m[2])) return d;
-  return [+(m[1] ?? 0) ? plural(+m[1], 'hour') : '', +(m[2] ?? 0) ? plural(+m[2], 'minute') : ''].filter(Boolean).join(' ') || d;
-}
+// R7-35 (RC34): through the one duration formatter (durText), so a scan age reads in the units the server's rule reads
+// ("7 days", never "168 hours" beside it)
+export const ageWords = (d: string): string => (durSecs(d) === 0 ? 'under a second' : durText(d));
 // A vulnerability gate's rule in plain words, with what an unknown does; '' when the rule names no threshold and age.
 export function vulnRuleWords(rule: string): string {
   const v = rule.match(/at or above (\S+) in a signed scan no older than (\S+)/);
   return v ? `No confirmed ${v[1]} vulnerability unless a VEX statement or an exception covers it; no SBOM or a scan older than ${ageWords(v[2])} reads Unknown and waits for a person.` : '';
 }
-// How old a scan was at the snapshot's time, in hours ("30 hours old"); '' when either time is unknown or the scan is newer.
+// How old a scan was at the snapshot's time, in whole hours through durText ("1 day 6 hours old"); '' when either time is unknown or the scan is newer.
 export function scanAge(last: string, asOf: string): string {
   const h = Math.floor((Date.parse(asOf) - Date.parse(last)) / 36e5);
-  return Number.isFinite(h) && h >= 0 ? `${plural(h, 'hour')} old` : '';
+  return Number.isFinite(h) && h >= 0 ? `${h ? durText(h * 3600) : 'under an hour'} old` : '';
 }
 
 export type { AffectedItem };
@@ -54,19 +53,22 @@ export function vGatesOf(env: DeliveryEnvironments): VGate[] {
   return out;
 }
 
+// vexOf: one revision's state for the advisory, read once from its status word (every surface of an advisory reads it here)
+const vex = (it: AffectedItem, flag: string) => is('affected.status', it.status, flag);
+export const vexOf = (it: AffectedItem) => ({ found: !vex(it, 'notfound'), unknown: vex(it, 'unknown'), vex: vex(it, 'vex'), investigating: vex(it, 'investigating'), open: vex(it, 'open'), affected: vex(it, 'affected') });
 const SEV = ['critical', 'high', 'medium', 'low'];
 // atLeast: a finding of unknown severity meets every threshold, as the promotion gate reads it
 const atLeast = (s: string | undefined, min: string) => !s || s === 'unknown' || SEV.indexOf(s) <= SEV.indexOf(min);
 // gateVerdict: what the Stage's vulnerability gate says about one revision for this advisory, with the refusal code
 // an agent gets (VulnerabilityBlocksPromotion, ScanTooOld, EvidenceUnsigned, VulnerabilityUnknown)
 export function gateVerdict(it: AffectedItem, g: VGate): Verdict {
-  if (it.status === 'affected' && it.coveredBy !== 'exception' && atLeast(it.severity, g.min))
+  if (vexOf(it).affected && it.coveredBy !== 'exception' && atLeast(it.severity, g.min))
     return { v: 'blocked', code: 'VulnerabilityBlocksPromotion', why: `${pkgOf(it)} carries it (${it.severity ?? 'unknown severity'}); no VEX statement or exception covers it` };
-  if (it.status === 'unknown') {
+  if (vexOf(it).unknown) {
     const code = it.reason === 'scanTooOld' ? 'ScanTooOld' : it.reason === 'evidenceUnsigned' ? 'EvidenceUnsigned' : 'VulnerabilityUnknown';
     return { v: 'unknown', code, why: it.reason === 'noSbom' ? 'no SBOM, so Pacto cannot tell what it carries; waits for a person' : `${it.reason ?? 'unknown'}; waits for a person` };
   }
-  return { v: 'pass', code: '', why: it.status === 'notAffected' ? 'a VEX statement says the vulnerable code does not run' : it.coveredBy === 'exception' ? 'covered by an exception' : `below ${g.min}` };
+  return { v: 'pass', code: '', why: vexOf(it).vex ? 'a VEX statement says the vulnerable code does not run' : it.coveredBy === 'exception' ? 'covered by an exception' : `below ${g.min}` };
 }
 
 export const pkgOf = (it: AffectedItem) => (it.packages ?? []).map((p) => `${p.name}${p.version ? ' ' + p.version : ''}`).join(', ');
@@ -82,21 +84,22 @@ export function whereOf(it: AffectedItem): string {
 }
 // found: some revision carries the advisory (affected, under investigation or cleared by VEX); unknown rows alone say nothing
 export const found = (a: ProductAffected) => a.summary.affected + a.summary.underInvestigation + a.summary.notAffected > 0;
-const open = (it: AffectedItem) => it.status === 'affected' || it.status === 'underInvestigation';
+const open = (it: AffectedItem) => vexOf(it).open;
 // perService: the first row of each service in the server's order (running first, then newest), so a service is one box
 export const perService = (L: AffectedItem[]) => L.filter((it, i) => L.findIndex((x) => x.serviceKey === it.serviceKey) === i);
 
-// prod is null when no target of an affected revision names its environment: production is then unknown, never 0
-export type Counts = { aff: number; run: number; prod: number | null; none: number; vex: number; unk: number; owners: string[] };
-export function vCount(a: ProductAffected): Counts {
-  const L = perService((a.items ?? []).filter((it) => it.status !== 'notFound'));
-  const A = L.filter(open);
-  const known = A.some((it) => (it.runsIn ?? []).some((r) => r.environment));
-  return { aff: A.length, run: A.filter((it) => (it.runsIn ?? []).length).length, prod: known ? A.filter((it) => (it.runsIn ?? []).some((r) => isProd(r.environment))).length : null, none: A.filter((it) => !(it.runsIn ?? []).length).length,
-    vex: L.filter((it) => it.status === 'notAffected').length, unk: a.summary.unknown, owners: [...new Set(A.map((it) => it.owner).filter((o): o is string => !!o))] };
-}
-// vLine: the summary line over the answer
-export function vLine(a: ProductAffected): string {
-  const c = vCount(a);
-  return `${plural(c.aff, 'service')} affected, ${c.prod == null ? `${c.run} running` : `${c.prod} in production`}${c.vex ? `; ${c.vex} not affected (VEX)` : ''}${c.unk ? `; ${plural(c.unk, 'revision')} Unknown (no SBOM or no fresh scan)` : ''}`;
+// vFacts (convergence round 2, item 17): an advisory's counts, every one served (pkg/facts cve.*: the services it affects,
+// running, in production, not running, cleared by VEX, the owners to notify and the revisions Pacto cannot judge); cve.production
+// is unknown when no target of an affected revision names its environment, never 0
+export type VFacts = Record<'aff' | 'run' | 'prod' | 'elsewhere' | 'none' | 'vex' | 'unk' | 'owners', Fact | null>;
+export const vFacts = (id: string): VFacts => {
+  const o = { object: id };
+  return { aff: fact('cve.affected', o), run: fact('cve.running', o), prod: fact('cve.production', o), elsewhere: fact('cve.runningElsewhere', o), none: fact('cve.idle', o), vex: fact('cve.vex', o), unk: fact('cve.unknown', o), owners: fact('cve.owners', o) };
+};
+// a served total in words beside its own unit word ('…' while read, 'unknown' when Pacto cannot tell)
+// R12-38: through the one number formatter ('10,171', never '10171' beside '9,387')
+export const nOf = (f: Fact | null | undefined): string => (!f ? '…' : !f.known ? 'unknown' : formatCount(f.total ?? 0));
+// vLine: the summary line over the served counts, in words
+export function vLine(c: VFacts): string {
+  return `${factSaid(c.aff)} affected, ${c.prod?.known === false ? `${nOf(c.run)} running` : `${nOf(c.prod)} in production`}${c.vex?.total ? `; ${nOf(c.vex)} not affected (VEX)` : ''}${c.unk?.total ? `; ${factSaid(c.unk)} Unknown (no SBOM or no fresh scan)` : ''}`;
 }

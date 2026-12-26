@@ -1,8 +1,14 @@
 // The ops area's logic (#600, phase M9): helpers the Metrics, run records, Audit log and Data sources pages share.
+import { removeCommand } from '../../../lib/clusters.ts';
+import { AUD_KEYS, actWord, srcModel, KIND_OF, type SrcInst, type SrcKind, type SrcData } from '../../data/ax/reads.ts';
 import type { components } from '../../../lib/generated/schema';
 import { removal, type DelItem } from '../../kit/del.ts';
 import { SOURCE_MCP } from '../../kit/vocab.ts';
-export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/api/ops.ts';
+import { localStamp } from '../../kit/kit.ts';
+import { bucketAgo } from '../../../lib/format.ts';
+import { showTeams } from '../../kit/scope.ts';
+
+export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/ax/reads.ts';
 
 type Bucket = components['schemas']['StatsBucket'];
 
@@ -10,33 +16,36 @@ type Bucket = components['schemas']['StatsBucket'];
 export function bucketLabels(B: Bucket[]): string[] {
   const n = B.length;
   const weekly = B.some((b) => b.days >= 7);
-  return B.map((_, i) => (weekly ? (i === n - 1 ? 'This week' : `${n - 1 - i}w ago`) : i === n - 1 ? 'Today' : `${n - 1 - i}d ago`));
+  return B.map((_, i) => bucketAgo(n - 1 - i, weekly));
 }
 
 // Seconds as hours, one decimal under ten.
-export const hours = (s: number) => { const h = s / 3600; return h < 10 ? Math.round(h * 10) / 10 : Math.round(h); };
+export { hoursOf as hours } from '../../data/metrics.ts';
 
-// ago(): how long since an ISO time, in the largest whole unit.
-export function ago(iso?: string, now = Date.now()): string {
-  if (!iso) return 'never';
-  const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
-  // ago(): minutes, then hours (and days beyond)
-  return s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`;
-}
+// ago(): how long since an ISO time, from the one duration formatter (lib/format.ts)
+export { agoText as ago } from '../../../lib/format.ts';
+
+// The change failure rate, the delivered figures and the bucket unit live in the one metric registry (data/metrics.ts)
+export { rateSaid, bucketUnit } from '../../data/metrics.ts';
+export const NO_DATA = 'No data in this window';
+// One set per figure (round 3 W09, RC13): the promotions, the change failures and time to prod all count the run records
+// of the window and scope the stats answer reads (svc=, show=), so the tiles, the charts and the drills
+// (metric=promotions, metric=changeFailures, metric=leadTime) never count different sets. No promotion in the window
+// reads NO_DATA for every one of them; a promotion with no publish record leaves time to prod Unknown.
 
 // A run record's gate verdict as the status word key.
 export const verdictTone = (v?: string) => (v === 'clear' ? 'ok' : v === 'blocked' ? 'err' : 'unknown');
 
 // ── Audit log ──
 type Ev = import('../../data/api/audit.ts').AuditEvent;
-export { kindWord, actWord, audVer, audWhen, actorShort, onBehalf, audObjHref, audSigOf, chainObjs, type ChainObj } from '../../data/api/audit.ts';
-import { actWord } from '../../data/api/audit.ts';
-// The AUD_ACTS colour groups for the volume strip.
-const ACT_GROUP: Record<string, string> = { published: 'pub', signed: 'pub', imported: 'pub', 'evidence recorded': 'pub', proposed: 'pub', exported: 'pub', 'SBOM attached': 'pub', 'scan attached': 'pub', 'VEX statement recorded': 'pub', approved: 'ok', promoted: 'ok', provisioned: 'ok', 'gate verdict': 'ok', operated: 'ok', 'exception approved': 'ok', waiting: 'warn', 'changed without a plan': 'warn', 'break-glass requested': 'warn', 'break-glass approved': 'warn', refused: 'err', retired: 'neutral', deleted: 'neutral', 'break-glass revoked': 'neutral', 'break-glass expired': 'neutral' };
-export const actGroup = (a?: string) => ACT_GROUP[actWord(a)] ?? 'neutral';
+export { kindWord, audKind, actWord, audVer, audWhen, actorShort, onBehalf, audObjHref, audSigOf, chainObjs, type ChainObj } from '../../data/ax/reads.ts';
+
+// The volume strip's kinds of action, in stacking order: the keys the server groups each event by (pkg/auditlog Group,
+// Bucket.groups and the fact audit.group), each with its words.
 export const AUD_GROUPS: [string, string][] = [['pub', 'published, signed, imported or evidence'], ['ok', 'approved, promoted or provisioned'], ['warn', 'waiting, emergency access or changed without a plan'], ['err', 'refused'], ['neutral', 'retired or deleted']];
-export { AUD_SIGS } from '../../data/api/audit.ts';
-export const audIso = (d: Date) => d.toISOString().slice(0, 16);
+export { AUD_SIGS } from '../../data/ax/reads.ts';
+// a time as a datetime-local field and the address hold it, on the reader's clock (U39)
+export const audIso = (d: Date) => localStamp(d.toISOString()).replace(' ', 'T');
 // An audit entry is never removed (#600 M13c2): the record it reports is retired, deprecated or superseded where it lives,
 // which appends its own entry. audRetireOf is that place for a record the dashboard retires (a contract, an offering, a
 // golden path, the settings); null for one it does not. audSupersededBy is the newer referrer of the same kind about the
@@ -57,22 +66,16 @@ export function audFile(p: URLSearchParams, ext: string, now = new Date()): stri
   const slug = (x: string) => x.toLowerCase().replace(/^agent:/, 'agent-').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
   const lst = (k: string, n: string, f = slug) => { const v = (p.get(k) || '').split(',').filter(Boolean); return v.length ? `${n}-${v.map(f).join('+')}` : ''; };
   const s = (p.get('q') || '').trim();
-  const parts = [lst('reg', 'registry', (r) => slug(r.split(/[./]/)[0])), lst('type', 'type'), lst('act', 'action'), lst('actor', 'actor'), lst('obj', 'object'), lst('sig', 'signature'), s && `match-${slug(s)}`].filter(Boolean);
+  // R5-16 (RC33): every filter the query reads names the file, from the one filter list (AUD_KEYS), so a new filter (the
+  // environment's prod was dropped) cannot be left out; the range and the Showing scope name it too
+  const NAME: Record<string, string> = { reg: 'registry', type: 'type', act: 'action', actor: 'actor', obj: 'object', sig: 'signature', env: 'environment' };
+  const parts = [...AUD_KEYS.map(([k]) => lst(k, NAME[k] ?? k, k === 'reg' ? (r) => slug(r.split(/[./]/)[0]) : slug)), p.get('range') ? `range-${slug(p.get('range')!)}` : '', p.get('scope') ? `scope-${slug(p.get('scope')!)}` : p.get('show') ? lst('show', 'showing') : `showing-${showTeams().map(slug).join('+') || 'every-team'}`, s && `match-${slug(s)}`].filter(Boolean);
   return `pacto-audit_${parts.concat([audIso(now).slice(0, 10)]).join('_')}.${ext}`;
 }
 
 // ── Data sources ── (the model lives with its read, so the frame's sidebar count reads it without a view)
-export { SRC_GROUPS, srcModel, srcConnected, type SrcInst, type SrcKind } from '../../data/api/ops.ts';
-import { srcModel, KIND_OF, type SrcInst, type SrcKind, type SrcData } from '../../data/api/ops.ts';
-// srcAgg(): a kind's instances in one line, its worst state and its newest read.
-export function srcAgg(k: SrcKind) {
-  const c = (s: string) => k.I.filter((x) => x.st === s).length;
-  const words: [number, string][] = k.pc ? [[c('ok') + c('partial') + c('unknown'), 'installed'], [c('none'), 'missing']] : [[c('ok'), 'connected'], [c('partial'), 'partial'], [c('unknown'), 'Unknown'], [c('none') + c('found'), 'not connected']];
-  const worst = c('partial') || (k.pc && c('none')) ? 'warn' : c('unknown') ? 'unknown' : c('ok') ? 'ok' : 'unknown';
-  const reads = k.I.map((x) => x.read).filter((x): x is string => !!x).sort();
-  return { n: k.I.length, text: words.filter(([v]) => v).map(([v, w]) => `${v} ${w}`).join(' · '), worst, read: reads.at(-1) };
-}
-export const srcTitle = (k: SrcKind) => (k.pc ? `${k.t} · on ${k.I.filter((x) => x.st !== 'none').length} of ${k.I.length} clusters` : k.I.length > 1 ? `${k.t} · ${k.I.length}` : k.t);
+export { SRC_GROUPS, srcModel, type SrcInst, type SrcKind } from '../../data/ax/reads.ts';
+
 // srcSt(): one instance's state in words.
 export const srcSt = (s: SrcInst['st'], miss?: string): [string, string] => (s === 'ok' ? ['ok', 'connected'] : s === 'partial' ? ['warn', `partial${miss ? ': ' + miss : ''}`] : s === 'found' ? ['unknown', 'found, not connected'] : s === 'unknown' ? ['unknown', `Unknown: unreachable, as of its last read${miss ? ' (' + miss + ')' : ''}`] : ['unknown', 'not connected']);
 // One source of the snapshot by id (the meta's list, else the Kubernetes sources Pacto could not read), the detected
@@ -139,14 +142,61 @@ export const SRC_DOC: Record<string, SrcDoc> = {
   pacto: { type: 'pacto-installation', ep: 'url', token: 'required', f: [] },
 };
 const EP_HINT = { url: 'an https:// URL', issuer: 'an https:// URL', ref: 'a registry and path, such as ghcr.io/acme', account: 'aws:, gcp: or azure: and the account, such as aws:123456789012' } as const;
+// R7-30 (RC05): the field's own label, which every message about it names (a cloud account is never called an endpoint)
+export const EP_LABEL = { url: 'Endpoint', issuer: 'Endpoint', ref: 'Registry', account: 'Cloud account' } as const;
 // The endpoint rule the source schema states: an https URL, or a registry host and path; anything else is refused with
 // its code before Pacto plans it. Whether the host is allowed is the server's check (HostNotAllowed).
 export function connectCheck(ep: string, key: SrcDoc['ep'] = 'url'): { code: string; msg: string } | null {
   if (!key) return null;
-  if (!ep.trim()) return { code: 'ParameterRequired', msg: `Type the endpoint Pacto reads it from: ${EP_HINT[key]}.` };
+  // a cloud prefix alone (the provider tab writes it) is an account not typed yet, never a wrong one
+  if (!(key === 'account' ? ep.replace(/^(aws|gcp|azure):/, '') : ep).trim()) return { code: 'ParameterRequired', msg: `${EP_LABEL[key]}: type where Pacto reads it from, ${EP_HINT[key]}.` };
   const ok = key === 'ref' ? /^[a-z0-9.-]+(:[0-9]+)?(\/[a-z0-9._-]+)+$/.test(ep.replace(/^oci:\/\//, '')) : key === 'account' ? /^(aws|gcp|azure):\S{1,128}$/.test(ep.trim()) : /^https:\/\/[^\s/]+/.test(ep);
-  return ok ? null : { code: 'ParameterOutOfRange', msg: `Use ${EP_HINT[key]}.` };
+  return ok ? null : { code: 'ParameterOutOfRange', msg: `${EP_LABEL[key]}: use ${EP_HINT[key]}.` };
 }
+// One validation result for Connect (round 3 W04, RC05): every required field counts, the conditional Secret reference
+// too, and each says what is missing in one wording. Review, Publish and the step pills read it (ViewConnect). The
+// read-as choice lives under its own page key, auth=static, never the session's as= (round 3 W05, RC52).
+export function connectRules(kind: string, p: URLSearchParams, cluster: string): [field: string, failing: boolean, why: string][] {
+  const d = SRC_DOC[kind];
+  if (!d) return [];
+  const ep = d.ep ? connectCheck(p.get('ep') ?? '', d.ep) : null;
+  const sec = (p.get('secret') ?? '').trim();
+  const needSecret = d.token === 'required' || (!!d.token && p.get('auth') === 'static');
+  return [
+    ['ep', !!ep, ep?.msg ?? ''],
+    ...d.f.filter(([, , , , opts, opt]) => !opt && !opts).map(([f, l]): [string, boolean, string] => [f, !(p.get(f) ?? '').trim(), `Give the ${l.toLowerCase()}.`]),
+    ['secret', needSecret && !/^[^/\s]+\/[^/\s]+$/.test(sec), sec ? 'Write the Secret reference as secret-name/key.' : 'Give the Secret reference, as secret-name/key.'],
+    ['scl', !!d.scope && !cluster, 'Pick a member cluster.'],
+  ];
+}
+// R8-16 (RC05): what already exists, read once for Connect's one validation result: every name Data sources lists (a
+// connected source, an applier or engine the installation runs) and each applier's clusters and namespaces ('*' every one,
+// 'the clusters Pacto reads' every cluster). Name, scope and Review all read it, so a taken name or a second applier on
+// the same cluster and namespace never reaches Review and publish.
+export type Held = { names: string[]; appliers: { n: string; kind: string; clusters: string[]; ns: string[] | '*' }[] };
+const APPLIERS = ['argocd', 'flux'];
+export function connectHeld(d: SrcData | null | undefined): Held {
+  if (!d) return { names: [], appliers: [] };
+  const K = srcModel(d);
+  const names = [...new Set(K.flatMap((k) => k.I.filter((i) => i.st !== 'none' && i.st !== 'found').map((i) => i.n)))];
+  const appliers = K.filter((k) => APPLIERS.includes(k.id)).flatMap((k) => k.I.filter((i) => i.st !== 'none' && i.st !== 'found').map((i) => {
+    const cl = i.scope.flatMap((x) => x.match(/^cluster (\S+)/)?.[1] ?? []);
+    const ns = i.scope.flatMap((x) => x.match(/ in (.+)$/)?.[1]?.split(', ') ?? []);
+    // an applier no read places on a cluster ('the clusters Pacto reads') holds none Pacto knows of: what Pacto cannot
+    // observe is no overlap, so it never refuses every scope (the demo's own Argo CD and Flux would refuse each other)
+    return { n: i.n, kind: k.id, clusters: i.cl ? [i.cl] : cl, ns: ns.length && !ns.includes('*') ? ns : '*' as const };
+  }));
+  return { names, appliers };
+}
+// connectOverlap: the applier already applying where an applier connection would (cluster and namespace), null when none
+export function connectOverlap(kind: string, cluster: string, ns: string, h: Held, self = ''): Held['appliers'][number] | null {
+  if (!APPLIERS.includes(kind) || SRC_DOC[kind]?.scope !== 'ns') return null;
+  return h.appliers.find((a) => a.n !== self && a.clusters.includes(cluster) && (a.ns === '*' || ns === '*' || a.ns.includes(ns))) ?? null;
+}
+// freeCluster: the first cluster where an applier connection would overlap no applier, so the form never opens on a
+// refusal it chose itself; the first cluster when every one overlaps
+export const freeCluster = (kind: string, clusters: readonly string[], ns: string, h: Held, self = ''): string => clusters.find((c) => !connectOverlap(kind, c, ns, h, self)) ?? clusters[0] ?? '';
+export const overlapSaid = (o: Held['appliers'][number], cluster: string, ns: string) => `${o.n} already applies on cluster ${cluster}${ns === '*' ? '' : `, namespace ${ns}`}${o.ns === '*' ? ' in every namespace' : ''}: one applier per cluster and namespace. Pick another cluster or namespace, or edit ${o.n} from Data sources.`;
 // The source document the Connect form describes, from its address: what POST /api/block/plan checks as the values of
 // a source block. Empty fields stay out, so the server names each one missing.
 export function sourceDoc(kind: string, p: URLSearchParams, member = ''): Record<string, unknown> {
@@ -163,7 +213,7 @@ export function sourceDoc(kind: string, p: URLSearchParams, member = ''): Record
   // a list field (clusters, regions) is typed comma separated
   for (const l of ['clusters', 'regions']) if (typeof doc[l] === 'string') doc[l] = (doc[l] as string).split(',').map((x) => x.trim()).filter(Boolean);
   const [name, key] = (p.get('secret') ?? '').split('/');
-  if (d.token && (d.token === 'required' || p.get('as') === 'static') && name?.trim() && key?.trim()) doc.token = { secretKeyRef: { name: name.trim(), key: key.trim() } };
+  if (d.token && (d.token === 'required' || p.get('auth') === 'static') && name?.trim() && key?.trim()) doc.token = { secretKeyRef: { name: name.trim(), key: key.trim() } };
   return doc;
 }
 // The Connect address fields a published source block fills that the address p does not carry yet: its endpoint and its
@@ -174,14 +224,24 @@ export function sourceQueryOf(kind: string, v: Record<string, unknown>, p: URLSe
   const ep = d.ep === 'account' ? (v.provider && v.account ? `${v.provider}:${v.account}` : '') : d.ep ? String(v[d.ep] ?? '') : '';
   if (ep && !p.get('ep')) out.ep = ep;
   const ref = (v.token as { secretKeyRef?: { name?: string; key?: string } } | undefined)?.secretKeyRef;
-  if (ref?.name && ref.key && !p.get('secret')) { out.secret = `${ref.name}/${ref.key}`; if (d.token === true) out.as = 'static'; }
+  if (ref?.name && ref.key && !p.get('secret')) { out.secret = `${ref.name}/${ref.key}`; if (d.token === true) out.read = 'secret'; }
   return out;
 }
 // The instance's name: the one the address names, else k8s-<member> for a cluster, else the
 // first label of the endpoint's host, else the kind's type (a slug Pacto checks).
-export const sourceName = (kind: string, p: URLSearchParams, member = '') => (p.get('name')
-  || (kind === 'k8s' ? `k8s-${p.get('scl') || member}` : (p.get('ep') ?? '').match(/\/\/([^./:]+)/)?.[1]?.replace(/[^a-z0-9-]/gi, '').toLowerCase())
-  || SRC_DOC[kind]?.type || kind).trim();
+// A new connection (no name in the address) never takes the name of a source already connected (taken): that
+// would plan an edit of the other instance (audit r2 V05, RC47); it gets the next free -2, -3, ...
+export function sourceName(kind: string, p: URLSearchParams, member = '', taken: Iterable<string> = []): string {
+  const named = p.get('name');
+  const base = (named
+    || (kind === 'k8s' ? `k8s-${p.get('scl') || member}` : (p.get('ep') ?? '').match(/\/\/([^./:]+)/)?.[1]?.replace(/[^a-z0-9-]/gi, '').toLowerCase())
+    || SRC_DOC[kind]?.type || kind).trim();
+  const t = new Set(taken);
+  if (named || !t.has(base)) return base;
+  let i = 2;
+  while (t.has(`${base}-${i}`)) i++;
+  return `${base}-${i}`;
+}
 // The SRC_FOUND: what Pacto detected around the installation (inferred provider rows) of a kind no connected
 // source reads yet, with the cluster it was found in.
 const FOUND_KIND: [RegExp, string][] = [[/argo/i, 'argocd'], [/flux/i, 'flux'], [/backstage/i, 'backstage'], [/crossplane/i, 'crossplane'], [/terraform|tfstate/i, 'tfstate'], [/tempo|jaeger|otel|opentelemetry|zipkin/i, 'traces']];
@@ -210,7 +270,7 @@ export function zoomUnder() {
 // The Escape on a zoomed page: back to the whole map or log, unless a dialog, a menu or a typed field has it.
 export function zoomOutKey(e: KeyboardEvent, focused: boolean) {
   const t = e.target as HTMLElement;
-  if (e.key !== 'Escape' || !focused || document.querySelector('#dlg-root .dlg, dialog[open]') || t.closest?.('textarea, details.ovm[open], [aria-expanded="true"]') || (t.matches?.('input:not([type=checkbox]):not([type=radio])') && (t as HTMLInputElement).value)) return;
+  if (e.key !== 'Escape' || !focused || document.querySelector('#dlg-root .dlg, dialog[open]') || t.closest?.('textarea, .ovm[open], [aria-expanded="true"]') || (t.matches?.('input:not([type=checkbox]):not([type=radio])') && (t as HTMLInputElement).value)) return;
   e.preventDefault();
   const h = location.hash; const i = h.indexOf('?'); const q = new URLSearchParams(i < 0 ? '' : h.slice(i + 1)); q.delete('focus');
   location.replace((i < 0 ? h : h.slice(0, i)) + (q.toString() ? '?' + q : ''));
@@ -223,6 +283,9 @@ export function zoomOutKey(e: KeyboardEvent, focused: boolean) {
 export const sourceDel = (id: string, kind = ''): DelItem => ({ key: 'source:' + id, label: 'Disconnect', verb: 'Disconnect', kind: 'data source', name: sourceBlockName(id, kind), usesLabel: 'Impact', sensitive: true, change: { kind: 'source', name: sourceBlockName(id, kind), action: 'delete' },
   uses: [`Pacto stops reading ${id} on its next snapshot`, 'what only it showed becomes unknown, never removed from the record', 'the Audit log keeps every read it made'] });
 export const memberDel = (name: string, envs: string[] = [], cli = ''): DelItem => ({ key: `cluster:${name}`, label: 'Remove from the fleet', heading: `Remove ${name} from the fleet`, verb: 'Delete', kind: 'cluster member', name, what: `remove ${name} from the fleet`, uses: envs.map((e) => `environment ${e} is placed on it`), usesLabel: 'What uses it', change: removal('cluster member', name, 'Delete'), ...(cli ? { cli } : {}) });
+// clusterRemoval (R13-22, RC63): the member's removal as its page header offers it under More (PageHeader dels), built by
+// the one member lifecycle (memberDel with its removal command), never a button in the header's lead
+export const clusterRemoval = (name: string, envs: string[], uid: string, repo: string): DelItem => memberDel(name, envs, removeCommand(uid, repo));
 
 // trendOf(): the Metrics verdict on a weekly series where lower is better (time to prod): the mean of the newer half of
 // the weeks that have a value against the older half. Fewer than two such weeks is Can't tell, never Faster.

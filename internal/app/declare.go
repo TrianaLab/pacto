@@ -529,7 +529,7 @@ func (pl *declarePlanner) prepare(ctx context.Context) ([]byte, error) {
 		return nil, err
 	}
 	if pl.offering && pl.baseline == nil && pl.folder.Service.Owner.IsEmpty() {
-		return nil, refusal.New(refusal.OwnerRequired, "--owner", "the first acceptance of offering "+pl.offer+" names its owner: pass --owner <team>").WithCLI(pl.req.command(""))
+		return nil, refusal.New(refusal.OwnerRequired, "--owner", "the first acceptance of offering "+pl.offer+" names its owner: "+refusal.Arg("--owner <team>")).WithCLI(pl.req.command(""))
 	}
 	return pl.edit(ctx)
 }
@@ -635,7 +635,7 @@ func (pl *declarePlanner) claimNameOwner() (name, owner, offering string, err er
 		offering, _ = b.Contract.Metadata[fleet.ExternalOfferingMetadataKey].(string)
 	}
 	if owner == "" {
-		return "", "", "", refusal.New(refusal.OwnerRequired, "--owner", "claiming "+string(pl.claim)+" names its owner: pass --owner <team>").WithCLI(pl.req.command(""))
+		return "", "", "", refusal.New(refusal.OwnerRequired, "--owner", "claiming "+string(pl.claim)+" names its owner: "+refusal.Arg("--owner <team>")).WithCLI(pl.req.command(""))
 	}
 	if !contract.ValidServiceName(name) {
 		return "", "", "", refusal.New(refusal.FieldNotAcceptable, "--name", fmt.Sprintf("%q is not a service name: use lower-case letters, digits and dashes, at most 63, with --name", name)).WithCLI(pl.req.command(""))
@@ -812,7 +812,7 @@ func (pl *declarePlanner) findBaseline(ctx context.Context) error {
 	}
 	base, err := pl.reg.Pull(ctx, pl.repo()+"@"+digest)
 	if err != nil {
-		return refusal.New(refusal.RegistryUnreadable, tag, "reading the baseline "+tag+": "+err.Error())
+		return readFailed(ctx, tag, "the baseline "+tag, err)
 	}
 	if err := pl.checkBaseline(base); err != nil {
 		return err
@@ -1281,7 +1281,7 @@ func (pl *declarePlanner) finish(ctx context.Context, raw []byte, rec *contract.
 	// ponytail: raw parsed as a contract, so it decodes and service is a mapping.
 	raw, _ = contract.SetServiceVersion(raw, version)
 	if pl.req.Preview != "" {
-		raw, version = previewContract(raw, pl.req.Preview, pl.req.PreviewEnvironments), block.PreviewVersion(version, "", pl.req.Preview)
+		raw, version = previewContract(raw, pl.req.Preview, pl.req.PreviewEnvironments), block.PreviewVersion(version, "", pl.req.Preview, false)
 	}
 	d, err := pl.pack(raw, rec)
 	if err != nil {
@@ -1796,7 +1796,7 @@ func readDraft(ctx context.Context, reg publish.Registry, repo string, req Decla
 		}
 	}
 	if err != nil {
-		return nil, refusal.New(refusal.RegistryUnreadable, ref, "reading "+ref+": "+err.Error())
+		return nil, readFailed(ctx, ref, ref, err)
 	}
 	cli := blockCommand("", "service", "workload:"+req.Service, "--registry", req.Registry)
 	_, offer := req.offered()

@@ -20,8 +20,10 @@ describe('the owner of a contract (P1, P2, P9, P10, P20)', () => {
     expect(src('kit/ChangeFlow.svelte')).toMatch(/flow\.publish\(\)/);
     expect(ed, 'no edit ends at the CLI').not.toMatch(/run pacto publish/);
   });
-  it('is reachable from every page that shows an owner: the entity, its contract, its team and a claimed external', () => {
-    for (const f of ['views/entity/ViewService.svelte', 'views/entity/ViewContract.svelte', 'views/entity/ViewOwner.svelte', 'views/entity/ViewExternal.svelte', 'views/arrives/BuildOfferPage.svelte', 'views/arrives/BuildGoldenPage.svelte', 'views/arrives/CanonEdit.svelte'])
+  // a team page lists its services without one Change owner per card (flow audit C8): each service's own header has it
+  it('is reachable from every page that shows an owner: the entity, its contract and a claimed external', () => {
+    expect(src('views/entity/ViewOwner.svelte')).not.toMatch(/<OwnerEdit\b/);
+    for (const f of ['views/entity/ViewService.svelte', 'views/entity/ViewContract.svelte', 'views/entity/ViewExternal.svelte', 'views/arrives/BuildOfferPage.svelte', 'views/arrives/BuildGoldenPage.svelte', 'views/arrives/CanonEdit.svelte'])
       expect(src(f), f).toMatch(/<OwnerEdit\b/);
   });
   it("shows a service's contact routes on its page, read only", () => {
@@ -32,7 +34,7 @@ describe('the owner of a contract (P1, P2, P9, P10, P20)', () => {
 describe('a held decision (P7)', () => {
   it('opens its decision page from the team page, never the Stage list that ignores it', () => {
     const o = src('views/entity/ViewOwner.svelte');
-    expect(o).toMatch(/#\/delivery\/decisions\/\$\{encodeURIComponent\(x\.name\)\}/);
+    expect(o).toMatch(/decisionHref\(x\.namespace, x\.name\)/);
     expect(o).not.toMatch(/#\/delivery\/stages/);
   });
 });
@@ -50,7 +52,8 @@ describe('every data-act button works on every page (P6)', () => {
     const installers = files.filter((f) => f.rel.startsWith('data/api/')).flatMap((f) => [...f.src.matchAll(/export function (install\w+)\(/g)].map((m) => m[1])).filter((n) => n !== 'installPalette' && n !== 'installSettingsActs');
     expect(installers).toEqual(expect.arrayContaining(['installAccept', 'installDrafts']));
     for (const n of installers) {
-      expect(main, `${n} is installed at boot`).toMatch(new RegExp(`\\b${n}\\(\\);`));
+      // at boot, directly or once its module lands (Home's data layer loads beside the first load: main's homeData)
+      expect(main, `${n} is installed at boot`).toMatch(new RegExp(`\\b${n}\\(\\)(;|\\))`));
       expect(files.filter((f) => f.rel !== 'main.ts' && new RegExp(`\\b${n}\\(\\);`).test(f.src)).map((f) => f.rel), `${n} is installed outside main.ts`).toEqual([]);
     }
   });
@@ -58,7 +61,8 @@ describe('every data-act button works on every page (P6)', () => {
 
 describe('declaring what Pacto inferred (P3)', () => {
   it('opens the one Declare dialog from every page that declares an inferred kind', () => {
-    for (const f of ['views/arrives/BuildOfferPage.svelte', 'views/entity/ViewExternal.svelte', 'views/entity/ViewInferred.svelte', 'views/arrives/CfView.svelte']) expect(src(f), f).toMatch(/<Declare\b/);
+    // R5-04 (RC50): the create flow picks a template Pacto found into its own four steps and the one Review and publish
+    for (const f of ['views/arrives/BuildOfferPage.svelte', 'views/entity/ViewExternal.svelte', 'views/entity/ViewInferred.svelte']) expect(src(f), f).toMatch(/<Declare\b/);
     // nothing else plans a declaration in a view or writes one: no second plan-and-sign beside the dialog (an inferred
     // service's page reads its plan in data/api/entity.ts)
     const strays = files.filter((f) => f.rel !== 'kit/Declare.svelte' && !f.rel.endsWith('.test.ts') && (/api\.fleetDeclareAccept\(/.test(f.src) || (f.rel.endsWith('.svelte') && /api\.fleetDeclare\(/.test(f.src)))).map((f) => f.rel);
@@ -68,16 +72,17 @@ describe('declaring what Pacto inferred (P3)', () => {
 });
 
 describe('going back and deciding (P4, P5, P17)', () => {
-  it('proposes an operation only after the acting kit\'s undo window, and keeps one promote flow', () => {
+  it('proposes an operation through the acting kit\'s undo window, and keeps one promote flow', () => {
     const ops = src('views/entity/OpsGroup.svelte');
-    expect(ops).toMatch(/windowed\(\(\) => api\.deliveryPropose\(/);
-    expect(ops.match(/api\.deliveryPropose\(/g)?.length, 'every proposal goes through the window').toBe(1);
+    // every write goes through the one write path (data/write.ts): send('deliveryPropose', ...)
+    expect(ops).toMatch(/windowed\(\(\) => send\('deliveryPropose', /);
+    expect(ops.match(/send\('deliveryPropose'/g)?.length, 'every proposal goes through the window').toBe(1);
     expect(files.some((f) => /`promote:\$\{/.test(f.src)), 'a second promote flow nobody renders').toBe(false);
   });
   it('withdraws a request through one confirm, with the verb its button says', () => {
     const d = src('views/delivery/DlvDecision.svelte');
     expect(d).not.toMatch(/withdrawDlg/);
-    expect(d).toMatch(/data-act=\{D\.withdraw\}>Withdraw request</);
+    expect(d).toMatch(/<Act action=\{\{ act: D\.withdraw, ref: objRef\('service', D\.svc\), phase: D\.phase, by: D\.by \}\}[^>]*>Withdraw request</);
     expect(src('views/arrives/ViewSettings.svelte')).not.toMatch(/withdraw:[^"]*">Revoke</);
   });
 });
@@ -109,8 +114,11 @@ describe('one rendering per concept', () => {
     expect(files.filter((f) => f.rel !== 'kit/WhyLink.svelte' && /<a [^>]*>Why\?<\/a>/.test(f.src)).map((f) => f.rel)).toEqual([]);
     expect(files.filter((f) => f.rel !== 'kit/Acts.svelte' && /\{#each [^}]*\bacts\b[^}]* as \[a, l\]/.test(f.src)).map((f) => f.rel)).toEqual([]);
   });
-  it('asks for a change only through kit/OwnerLine.svelte, which says who reviews it', () => {
-    expect(files.filter((f) => f.rel !== 'kit/OwnerLine.svelte' && /api\.blockDraftAsk\(/.test(f.src)).map((f) => f.rel)).toEqual([]);
+  it('asks for a change only through kit/propose.ts, the one Propose this change rule (cold test 11 B5)', () => {
+    expect(files.filter((f) => f.rel !== 'kit/propose.ts' && /api\.blockDraftAsk\(/.test(f.src)).map((f) => f.rel)).toEqual([]);
+  });
+  it('writes a time only on the reader\'s clock (kit.ts localStamp), never a UTC timestamp cut as if local (cold test 12 M4)', () => {
+    expect(files.filter((f) => /(At|at|asOf|At\)|\.at)\.slice\((11, 16|0, 16)\)/.test(f.src)).map((f) => f.rel)).toEqual([]);
   });
 });
 
@@ -123,7 +131,9 @@ describe('a page with a model keeps its actions in the rail beside it', () => {
   const ACTION = /<OpsGroup\b|<AgentPrompt\b|<ApAll\b|<Acts\b|class="[^"]*\b(?:btn|actions)\b[^"]*"|data-act=/g;
   // the overlays that are no page: the drill draws its cause with the actions in a card of its own beside the drawing, and
   // Home's last line links to Delivery (Home's own actions sit in the map's rail)
-  const NOT_A_PAGE = new Set(['views/home/DrillCause.svelte', 'views/home/RenderDrill.svelte', 'views/home/ViewHome.svelte']);
+  // the service builder is the edit mode of the service page: its controls are an editor's palette, toolbar and panels,
+  // never a page's action row
+  const NOT_A_PAGE = new Set(['views/home/DrillCause.svelte', 'views/home/RenderDrill.svelte', 'views/home/ViewHome.svelte', 'views/arrives/ServiceBuilder.svelte']);
   // cut(s, tag): s without each balanced <tag ...>...</tag> block (nested ones included) and each <tag .../>
   const cut = (s: string, tag: string) => {
     let out = '', i = 0; const open = new RegExp(`<${tag}\\b`, 'g');

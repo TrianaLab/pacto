@@ -18,6 +18,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/spf13/cobra"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/dynamic"
@@ -151,6 +152,12 @@ type remoteWorld struct {
 // newRemoteWorld takes the server's auth from a, else w.fa.
 func newRemoteWorld(t *testing.T, a ...mcpAuth) *remoteWorld {
 	t.Helper()
+	return newRemoteWorldWith(t, nil, a...)
+}
+
+// newRemoteWorldWith is newRemoteWorld with tune's flags set on its command too.
+func newRemoteWorldWith(t *testing.T, tune func(*cobra.Command), a ...mcpAuth) *remoteWorld {
+	t.Helper()
 	w := &remoteWorld{fa: &fakeMCPAuth{exchange: true}, user: "system:serviceaccount:agents:bot"}
 	d := deliveryDeps(w.user, nil)
 	d.clusterConfig = func() (*rest.Config, error) {
@@ -174,6 +181,9 @@ func newRemoteWorld(t *testing.T, a ...mcpAuth) *remoteWorld {
 	cmd := newMCPCommand(app.NewService(nil, nil), "v", d)
 	_ = cmd.Flags().Set("oidc-username-claim", "email")
 	_ = cmd.Flags().Set("delivery", "true")
+	if tune != nil {
+		tune(cmd)
+	}
 	err := remoteCallerFor(cmd, app.NewService(nil, nil), "v", nil, d, &s)
 	expect(t, err == nil, "remote delivery: %v", err)
 	w.h = mcpHandler(s)
@@ -211,7 +221,8 @@ func TestRemoteMCPToolsPerCaller(t *testing.T) {
 	// A person, on the next request: read tools only.
 	w.user = "https://idp#carol"
 	body = post(t, w.h, "good", listTools).Body.String()
-	expect(t, !strings.Contains(body, "pacto_delivery_operation_propose") && strings.Contains(body, "pacto_delivery_get"), "a person's tools are read-only: %s", body)
+	// A description may still name propose, with where it runs: never as a tool.
+	expect(t, !strings.Contains(body, `"name":"pacto_delivery_operation_propose"`) && strings.Contains(body, `"name":"pacto_delivery_get"`), "a person's tools are read-only: %s", body)
 }
 
 func TestRemoteMCPFailuresSayWhy(t *testing.T) {
@@ -645,7 +656,7 @@ func TestRemoteRecordRefRefusesForeignHost(t *testing.T) {
 // agent or the remote server for either, lists a tool named approve, and
 // every delivery tool says so in noApprove's exact words.
 func TestNoMCPServerListsApproveTool(t *testing.T) {
-	const noApprove = " There is no approve tool: when a person must decide, the plan names who, and they approve themselves."
+	const noApprove = " There is no approve tool: the plan names the person who decides."
 	servers := map[string][]*mcpsdk.Tool{}
 	for name, user := range map[string]string{"stdio person": "alice", "stdio agent": "system:serviceaccount:agents:bot"} {
 		d := deliveryDeps(user, nil)
@@ -820,7 +831,7 @@ func TestRemoteMCPFleetOnlyCaller(t *testing.T) {
 		ca.viewer = authn.Person{User: viewerSA}
 		caller := remoteCapabilitiesCaller(t, w.h, "viewer")
 		hint, _ := caller["hint"].(string)
-		expect(t, caller["fleetOnly"] == true && caller["writes"] == nil &&
+		expect(t, caller["fleetOnly"] == true && caller["proposesDelivery"] == false &&
 			strings.Contains(hint, "--audience pacto-dashboard --audience <your cluster's API audience>"), "fleet-only caller: %v", caller)
 		expect(t, !slices.Contains(w.tokens, "for-the-cluster") && !slices.Contains(w.tokens, "viewer"), "a client was built for the viewer: %v", w.tokens)
 		// alice holds a credential: exchanged, reviewed, no fleetOnly.
@@ -833,7 +844,7 @@ func TestRemoteMCPFleetOnlyCaller(t *testing.T) {
 		expect(t, !hasPrefixed(names, "pacto_delivery_") && slices.Contains(names, "pacto_capabilities"), "fleet-only tools: %v", names)
 		expect(t, len(w.cfgs) == 0, "a client was built for the viewer: %v", w.cfgs)
 		caller := remoteCapabilitiesCaller(t, w.h, "viewer")
-		expect(t, caller["fleetOnly"] == true && caller["class"] == nil && caller["writes"] == nil, "fleet-only caller: %v", caller)
+		expect(t, caller["fleetOnly"] == true && caller["class"] == nil && caller["proposesDelivery"] == false, "fleet-only caller: %v", caller)
 		names = remoteToolNames(t, w.h, "good")
 		expect(t, slices.Contains(names, "pacto_delivery_operation_propose") && slices.Contains(names, "pacto_delivery_cancel"), "agent tools: %v", names)
 	})
@@ -915,10 +926,10 @@ func TestScopeQueryOnlyNarrows(t *testing.T) {
 		w.h.ServeHTTP(rec, r)
 		return rec
 	}
-	const propose = "pacto_delivery_operation_propose"
+	const propose = `"name":"pacto_delivery_operation_propose"`
 	expect(t, strings.Contains(at("authoring").Body.String(), propose), "authoring keeps the agent's grant")
 	body := at("read-only").Body.String()
-	expect(t, !strings.Contains(body, propose) && strings.Contains(body, "pacto_delivery_get"), "read-only drops the writes: %s", body)
+	expect(t, !strings.Contains(body, propose) && strings.Contains(body, `"name":"pacto_delivery_get"`), "read-only drops the writes: %s", body)
 	w.user = "https://idp#carol"
 	expect(t, !strings.Contains(at("authoring").Body.String(), propose), "authoring never widens a person's grant")
 	rec := at("admin")

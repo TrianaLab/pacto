@@ -62,6 +62,24 @@ type capped struct {
 	Rest    *restCall      `json:"rest,omitempty"`
 }
 
+// MarshalJSON is c with next, the plain sentence every capped answer that
+// has a rest call carries, so a reader never has to infer that more exists
+// or how to get it (cold test r11 M14).
+func (c capped) MarshalJSON() ([]byte, error) {
+	type plain capped
+	v := struct {
+		plain
+		Next string `json:"next,omitempty"`
+	}{plain: plain(c)}
+	if c.Rest != nil {
+		v.Next = fmt.Sprintf("this answer stopped at %d bytes: call rest for the next page", c.Cap)
+		if c.Rest.Arguments["detail"] == detailFull {
+			v.Next = fmt.Sprintf("this answer stopped at %d bytes and left out what omitted lists: call rest, with detail full, for all of it", c.Cap)
+		}
+	}
+	return json.Marshal(v)
+}
+
 // restCall is the call that returns what a capped answer left out.
 type restCall struct {
 	Tool      string         `json:"tool"`
@@ -206,8 +224,8 @@ func fitPage[A any](ctx context.Context, req *mcpsdk.CallToolRequest, a A, h mcp
 // pageOf is a list answer's page: the key of the top-level array that
 // holds its count items (the largest top-level array when it says no
 // count), how many items it holds and the bytes each costs on the wire, in
-// its text and its structured content. An answer that says no total, at the
-// top or in its page, is no list page: key "".
+// its text and its structured content. An answer that says no total (nor
+// totalKnown), at the top or in its page, is no list page: key "".
 func pageOf(res *mcpsdk.CallToolResult) (key string, items, perItem int) {
 	var m map[string]json.RawMessage
 	_ = json.Unmarshal([]byte(contentText(res)), &m)
@@ -215,7 +233,9 @@ func pageOf(res *mcpsdk.CallToolResult) (key string, items, perItem int) {
 		Total *int `json:"total"`
 	}
 	_ = json.Unmarshal(m["page"], &page) // a delivery list says its total in page
-	if _, ok := m["total"]; !ok && page.Total == nil {
+	_, total := m["total"]
+	_, known := m["totalKnown"] // a live list says whether it knows a total, never a null one
+	if !total && !known && page.Total == nil {
 		return "", 0, 0
 	}
 	count := -1
@@ -275,13 +295,15 @@ func decodeAnswer(res *mcpsdk.CallToolResult) (map[string]any, bool) {
 // twice (text and structured content): its sizes, a rest call with a cursor
 // and each omitted path.
 func cappedReserve(omitted map[string]int) int {
-	return 2 * (448 + 64*len(omitted))
+	return 2 * (576 + 64*len(omitted))
 }
 
 // fitAnswer is res with its largest parts left out, largest first, until it
 // fits within limit with room for capped: an object field holding an array
-// or an object answers it empty, and omitted names it with the items or
-// keys it held. The top-level objects (meta, the entity asked for) keep
+// or an object is dropped, never answered empty, which reads as none (cold
+// test r17 C23), and omitted names it with the items or keys it held. A
+// plan's impact is never left out: who a change reaches always answers. The
+// top-level objects (meta, the entity asked for) keep
 // their scalar fields, so asOf, completeness and identity always answer;
 // every limitations list is kept whole, so what the view hid or could not
 // read always answers too; in a list the page array is kept; an overview's
@@ -294,11 +316,11 @@ func fitAnswer(res *mcpsdk.CallToolResult, limit int, page string) (*mcpsdk.Call
 	var parts []answerPart
 	textSize := sizeOf(m, "", &parts)
 	envelope := answerBytes(res) - 2*textSize
-	parts = slices.DeleteFunc(parts, func(p answerPart) bool {
-		top := !strings.Contains(p.path, ".")
-		return p.path == page || strings.HasSuffix(p.path, "limitations") || strings.HasPrefix(p.path, "firstRisks.") || (top && !p.isArray)
+	parts = slices.DeleteFunc(parts, func(p answerPart) bool { return alwaysKept(p, page) })
+	parts = append(keepNotes(parts), declarationsPart(m)...)
+	slices.SortFunc(parts, func(x, y answerPart) int {
+		return cmp.Or(cmp.Compare(dropRank(x.path), dropRank(y.path)), cmp.Compare(y.size, x.size), strings.Compare(x.path, y.path))
 	})
-	slices.SortFunc(parts, func(x, y answerPart) int { return cmp.Or(cmp.Compare(y.size, x.size), strings.Compare(x.path, y.path)) })
 	omitted := map[string]int{}
 	// The first pass leaves a part in whose own part holds most of it (a
 	// list's items under its total), so the total stays; the second leaves
@@ -312,15 +334,79 @@ func fitAnswer(res *mcpsdk.CallToolResult, limit int, page string) (*mcpsdk.Call
 				continue
 			}
 			omitted[p.path] = p.empty()
-			textSize -= p.size - 2
+			textSize = sizeOf(m, "", nil) // a part may keep some of itself (the warnings of notes)
 		}
 	}
 	fitItem(m, page, page+"[]", limit, omitted)
 	if len(omitted) == 0 {
 		return res, nil
 	}
+	pruneEmptied(m, "", omitted)
 	r, _ := jsonResult(m) //nolint:errcheck // decoded JSON always re-encodes
 	return r, omitted
+}
+
+// alwaysKept reports whether fitAnswer never leaves p out: the page array,
+// the next steps, a plan's impact, every limitations list, an overview's
+// firstRisks and the scalar fields of a top-level object.
+func alwaysKept(p answerPart, page string) bool {
+	top := !strings.Contains(p.path, ".")
+	return p.path == page || p.path == "next" || p.path == "impact" || strings.HasSuffix(p.path, "limitations") || strings.HasPrefix(p.path, "firstRisks.") || (top && !p.isArray)
+}
+
+// pruneEmptied drops from m, the object at path, each object that holds
+// nothing left once fitAnswer dropped what omitted names under it, so a
+// capped answer never reads "set": {} as an empty edit (cold test r17
+// C23); the parts omitted names still say what it held.
+func pruneEmptied(m map[string]any, path string, omitted map[string]int) {
+	for k, child := range m {
+		sub, ok := child.(map[string]any)
+		if !ok {
+			continue
+		}
+		p := strings.TrimPrefix(path+"."+k, ".")
+		pruneEmptied(sub, p, omitted)
+		if len(sub) == 0 && slices.ContainsFunc(slices.Collect(maps.Keys(omitted)), func(o string) bool { return strings.HasPrefix(o, p+".") }) {
+			delete(m, k)
+		}
+	}
+}
+
+// dropRank is when fitAnswer leaves out the part at path (cold test r14
+// C20): the echoed input first, then the declarations and files a person
+// reads in full with detail full, then the rest largest first. The notes
+// (keepNotes) and the next steps are never left out.
+func dropRank(path string) int {
+	if strings.HasSuffix(path, ".notes") {
+		return 3 // a nested plan's notes go last, as the plan's own never go (keepNotes)
+	}
+	switch top, _, _ := strings.Cut(path, "."); top {
+	case "change":
+		return 0
+	case "declarations", "files":
+		return 1
+	case "notes":
+		return 3
+	}
+	return 2
+}
+
+// keepNotes is parts without the top-level notes part: a note is the same
+// on every surface, so the CLI and pacto_block_plan list the same notes for
+// the same plan however large the answer (cold test r18 R18-5); the budget
+// leaves out other parts first.
+func keepNotes(parts []answerPart) []answerPart {
+	return slices.DeleteFunc(parts, func(p answerPart) bool { return p.path == "notes" })
+}
+
+// declarationsPart is the top-level declarations string of m as a part
+// fitAnswer may leave out, none when m holds no such string.
+func declarationsPart(m map[string]any) []answerPart {
+	d, ok := m["declarations"].(string)
+	if !ok || d == "" {
+		return nil
+	}
+	return []answerPart{{path: "declarations", size: scalarSize(d), empty: func() int { delete(m, "declarations"); return 1 }}}
 }
 
 // The order fitItem leaves out the fields of the one item of a list page
@@ -428,9 +514,9 @@ func itemParts(v any, path string, parts *[]answerPart) {
 			p := path + "." + k
 			switch c := child.(type) {
 			case map[string]any:
-				*parts = append(*parts, answerPart{path: p, size: sizeOf(c, "", nil), value: c, empty: func() int { v[k] = map[string]any{}; return len(c) }})
+				*parts = append(*parts, answerPart{path: p, size: sizeOf(c, "", nil), value: c, empty: func() int { delete(v, k); return len(c) }})
 			case []any:
-				*parts = append(*parts, answerPart{path: p, size: sizeOf(c, "", nil), value: c, isArray: true, empty: func() int { v[k] = []any{}; return len(c) }})
+				*parts = append(*parts, answerPart{path: p, size: sizeOf(c, "", nil), value: c, isArray: true, empty: func() int { delete(v, k); return len(c) }})
 			}
 			itemParts(child, p, parts)
 		}
@@ -504,9 +590,9 @@ func sizeOf(v any, path string, parts *[]answerPart) int {
 			}
 			switch c := child.(type) {
 			case map[string]any:
-				*parts = append(*parts, answerPart{path: p, size: cs, empty: func() int { v[k] = map[string]any{}; return len(c) }})
+				*parts = append(*parts, answerPart{path: p, size: cs, empty: func() int { delete(v, k); return len(c) }})
 			case []any:
-				*parts = append(*parts, answerPart{path: p, size: cs, isArray: true, empty: func() int { v[k] = []any{}; return len(c) }})
+				*parts = append(*parts, answerPart{path: p, size: cs, isArray: true, empty: func() int { delete(v, k); return len(c) }})
 			}
 		}
 		return size

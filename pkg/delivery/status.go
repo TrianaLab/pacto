@@ -76,8 +76,11 @@ type StageRow struct {
 	ReadyMessage     string   `json:"readyMessage,omitempty" doc:"Why the Stage cannot promote, in words, when Ready is not True"`
 	Actions          []string `json:"actions" doc:"What the caller's class may ask for here: promote, unfreeze"`
 	Level            string   `json:"level,omitempty" doc:"observe, advise, auto-nonbreaking or autonomous; empty when the Stage does not report one"`
+	Takes            string   `json:"takes" enum:"own,nonbreaking,person,gitops" doc:"How the Stage takes a newly published version (delivery.Takes): own, the promoter moves every change whose gates pass; nonbreaking, only a change that breaks no consumer, a person approves any other; person, a person approves each one; gitops, GitOps delivers and Pacto only plans"`
 
 	State       string        `json:"state" enum:"paused,failed,frozen,autohold,waiting,empty,unverified,verified,unknown" doc:"The one state the Stage is counted in, as the board's state filter and counts.byEnvironment count it. paused comes first: the promoter is down or degraded, so every other field may be stale. unknown appears only on status rows whose operations could not be read; the board never emits it"`
+	Holding     bool          `json:"holding" doc:"The state holds what comes next into the Stage (paused, failed, frozen, on auto-hold or waiting for a person): drawn as needing attention"`
+	Tone        string        `json:"tone" enum:"ok,attention,unknown" doc:"How the Stage is drawn (StateTone): unknown when its state is unknown, attention when its state holds what comes next, else ok"`
 	Paused      *Paused       `json:"paused,omitempty" doc:"Why the promoter is down or degraded for the Stage and as of when: its heartbeat is stale, missing or unreadable, or it reported DeliveryPaused (it runs but cannot see the registry or a watch, so it may act on stale state). A pause is a report: no write path reads it"`
 	ContractRef string        `json:"contractRef,omitempty" doc:"The digest-pinned contract the running artifact names (delivery.pacto.trianalab.io/contract), when its artifact could be read"`
 	ReadyFix    string        `json:"readyFix,omitempty" doc:"What to change so the Stage can promote, when Ready is False with a known reason"`
@@ -98,6 +101,54 @@ type StageRow struct {
 	UnplannedChange *UnplannedChange `json:"unplannedChange,omitempty" doc:"The newest change without a plan: a live edit of the Stage's workload no operation or promotion made (status.unplannedChange). A finding: it blocks nothing, and its record is in the Audit log"`
 
 	ErrorBudget *ErrorBudget `json:"errorBudget,omitempty" doc:"The error budget the promoter last read (status.errorBudget)"`
+
+	RunStatus RunStatus `json:"runStatus" doc:"The running version's resolved status here: delivered and observed, each from its own fact, and the one sentence every surface says"`
+}
+
+// The parts of a resolved status: a fact Pacto read as so (ok), read as not
+// so (problem), or did not read (unknown, never "no").
+const (
+	StatusOK      = "ok"
+	StatusProblem = "problem"
+	StatusUnknown = "unknown"
+)
+
+// RunStatus is a Stage's running version's resolved status in its
+// environment (unified audit RC06): delivered is the Stage's own pointer (the
+// promoter applied it), observed is its verify gates passing on that digest (a
+// target reports it). Neither is inferred from the other, and only the
+// promoter's and the providers' reports advance them, never a write a surface
+// sends. Said is the one sentence every surface (dashboard, CLI, MCP) says.
+type RunStatus struct {
+	Delivered string `json:"delivered" enum:"ok,problem,unknown"`
+	Observed  string `json:"observed" enum:"ok,problem,unknown"`
+	Said      string `json:"said"`
+}
+
+// runStatusOf is row's resolved status.
+func runStatusOf(row StageRow) RunStatus {
+	s := RunStatus{Delivered: StatusUnknown, Observed: StatusUnknown}
+	switch {
+	case row.Pointer == "":
+		s.Delivered = StatusProblem
+	case row.Version != "":
+		s.Delivered = StatusOK
+		if row.Verified {
+			s.Observed = StatusOK
+		}
+	}
+	what := cmp.Or(row.Version, "a version Pacto cannot name")
+	switch {
+	case s.Observed == StatusOK:
+		s.Said = what + " runs in " + row.Environment
+	case s.Delivered == StatusOK:
+		s.Said = what + " is delivered to " + row.Environment + ", and no target reports it yet"
+	case s.Delivered == StatusProblem:
+		s.Said = "nothing is delivered to " + row.Environment + " yet"
+	default:
+		s.Said = "whether " + what + " is delivered to " + row.Environment + " is unknown"
+	}
+	return s
 }
 
 // Watch is the Watched condition as a row shows it.
@@ -179,9 +230,10 @@ func RowOf(st StageObject, in RowInput) StageRow {
 	row := StageRow{Cluster: st.Metadata.Cluster, Namespace: st.Metadata.Namespace, Stage: st.Metadata.Name, Service: st.Spec.Service.Name, Domain: st.Spec.Service.Domain,
 		Environment: st.Spec.Environment, Pointer: ss.Pointer, Verified: slices.Contains(ss.Verified, ss.Pointer),
 		Failed: slices.Contains(ss.FailedDigests, ss.Pointer), Frozen: ss.Frozen, FrozenReason: ss.FrozenReason, AutoHold: ss.AutoHold,
-		Held: in.Held, HeldUnknown: in.HeldUnknown, Candidate: ss.Candidate, Level: string(ss.Level), Actions: []string{},
+		Held: in.Held, HeldUnknown: in.HeldUnknown, Candidate: ss.Candidate, Level: string(ss.Level), Takes: Takes(st.Spec, ss), Actions: []string{},
 		State: StageState(st, in.Held, in.HeldUnknown, in.Paused != nil), Paused: in.Paused, Applier: ss.Applier, UnplannedChange: ss.UnplannedChange,
 		ErrorBudget: ss.ErrorBudget}
+	row.Holding, row.Tone = StateHolds(row.State), StateTone(row.State)
 	if ss.Pointer != "" {
 		run := in.Read[ss.Pointer]
 		row.Version, row.ContractRef, row.SourceRevision = run.Version, run.Contract, run.Source
@@ -198,6 +250,7 @@ func RowOf(st StageObject, in RowInput) StageRow {
 			row.ReadyFix = ReadyFix(c.Reason)
 		}
 	}
+	row.RunStatus = runStatusOf(row)
 	row.LastCheck = checkOf(ss)
 	row.Watched = watchOf(ss, row.LastCheck)
 	row.Offers = offersOf(st, in, &row)
@@ -368,6 +421,30 @@ func ClassPhrase(c ActorClass) string {
 // other field may be stale while the promoter is down or degraded, then failed,
 // frozen, autohold, then unknown when its operations could not be read, then
 // waiting (held operations), empty, unverified or verified.
+// StateHolds says whether a Stage in state holds what comes next into it
+// (paused, failed, frozen, on auto-hold or waiting for a person): the one rule
+// the board row's holding, a step's held and every drawing read.
+// StateTone is how a Stage in state is drawn: unknown when Pacto could not
+// read its state, attention when the state holds what comes next, else ok.
+// Every drawing of a Stage, an environment and a station reads it.
+func StateTone(state string) string {
+	switch {
+	case state == "unknown":
+		return "unknown"
+	case StateHolds(state):
+		return "attention"
+	}
+	return "ok"
+}
+
+func StateHolds(state string) bool {
+	switch state {
+	case "paused", "failed", "frozen", "autohold", "waiting":
+		return true
+	}
+	return false
+}
+
 func StageState(st StageObject, held int, heldUnknown, paused bool) string {
 	ss := st.Status
 	switch {

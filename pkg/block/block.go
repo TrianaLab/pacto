@@ -116,7 +116,11 @@ const (
 )
 
 // Ref is a block's published reference; Digest is set once resolved.
-type Ref struct{ Repo, Version, Digest string }
+type Ref struct {
+	Repo    string `json:"repo"`
+	Version string `json:"version,omitempty"`
+	Digest  string `json:"digest,omitempty"`
+}
 
 // Block is one building block as the kernel reads it.
 type Block struct {
@@ -172,7 +176,10 @@ func (b Block) Declarations() []byte {
 
 // Output is one thing a block produces: an interface, a capability or a
 // connection key, by name.
-type Output struct{ Kind, Name string }
+type Output struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+}
 
 // Requirement is one thing a block needs from elsewhere: a dependency, an
 // external system, a provider configuration, a producer or a slot. Ref is
@@ -183,15 +190,19 @@ type Output struct{ Kind, Name string }
 // required unless Optional. Observed is the detection that observed a
 // producer Pacto never installs.
 type Requirement struct {
-	Kind, Name, Ref, Readiness, Provider string
-	Optional                             bool
-	Observed                             string
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Ref       string `json:"ref,omitempty"`
+	Readiness string `json:"readiness,omitempty"`
+	Provider  string `json:"provider,omitempty"`
+	Optional  bool   `json:"optional,omitempty"`
+	Observed  string `json:"observed,omitempty"`
 	// Cost is what a producer says its instances cost: CostNone, or "" when
 	// it says nothing, which is a cost.
-	Cost string
+	Cost string `json:"cost,omitempty"`
 	// Environments are the environments a producer makes the offering in
 	// (DM-11), none when it makes it in every one.
-	Environments []string
+	Environments []string `json:"environments,omitempty"`
 }
 
 // The requirement kinds the kernel reads beyond slots.

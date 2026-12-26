@@ -395,7 +395,7 @@ member_provisioning() {
   for f in "$KEYS"/member-evidence/*.pub; do pubs+=("--from-file=$f"); done
   kubectl -n "$ENVNS" create secret generic member-evidence-trust "${pubs[@]}" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   MEMBER_EXTRA="$(jq -nc --arg d "$DOMAIN" --rawfile k "$KEYS/upstream.pub" \
-    '{platform: {allowed: {domains: [$d], issuers: ["e2e-ca"]}},
+    '{platform: {allowed: {domains: [$d], issuers: ["e2e-ca"], storageLocations: ["default"]}},
       blocks: {publishers: [{key: $k, kinds: ["interface", "adapter"], attests: ["adapter"]}]}}')"
   pass "the organization provisions member-recorder-key and member-evidence-trust in $ENVNS"
 }

@@ -999,7 +999,7 @@
           "x-pacto-tier": "sensitive-person"
         },
         "requirePostQuantum": {
-          "description": "Accept only ML-DSA signatures by a publisher, a catalog or a producer; a classical key or a keyless identity is refused with PostQuantumSignatureRequired.",
+          "description": "Accept only ML-DSA signatures by a publisher, a catalog or a producer; a classical key or a keyless identity is refused.",
           "type": "boolean",
           "x-pacto-tier": "sensitive-person"
         }
@@ -5346,6 +5346,15 @@
               },
               "maxItems": 50,
               "type": "array"
+            },
+            "storageLocations": {
+              "items": {
+                "maxLength": 63,
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
             }
           },
           "type": "object",
@@ -6564,7 +6573,7 @@
       "properties": {
         "scanMaxAge": {
           "default": "168h",
-          "description": "How old a scan may be before it reads ScanTooOld, a Go duration such as 168h.",
+          "description": "How old a scan may be before the check waits for a person, a Go duration such as 168h.",
           "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
           "type": "string"
         },

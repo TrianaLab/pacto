@@ -69,7 +69,7 @@ func rampOp(stages ...string) delivery.OperationObject {
 // TestInboxRampHidesRestrictedStages: a service-wide raise is one inbox item
 // naming the Stages the caller can read and counting the others.
 func TestInboxRampHidesRestrictedStages(t *testing.T) {
-	f := sampleCluster("acme:team-payments")
+	f := thawed(sampleCluster("acme:team-payments"))
 	f.ops = []delivery.OperationObject{rampOp("books/ledger", "prod/payments", "secret/payments")}
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	_, inbox := call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
@@ -88,6 +88,7 @@ func TestInboxRampHidesRestrictedStages(t *testing.T) {
 		it["hiddenStages"] == float64(1), "the Stages the caller can read, the rest counted: %v", it)
 	f.ops[0].Status.Plan.Floor.Owners = []string{"team-payments"}
 	// Errored, it is named the same way while its Stage stays frozen.
+	f.stages[0].Status.Frozen = true
 	f.ops[0].Status = delivery.OperationStatus{Phase: delivery.PhaseConcluded, Outcome: delivery.Errored}
 	f.caller = person("acme:team-other")
 	f.stages = f.stages[:1]
@@ -104,7 +105,7 @@ func TestInboxRampHidesRestrictedStages(t *testing.T) {
 // it lists, as the promoter's reviewRampAccess counts it; access to the
 // anchor alone is not enough.
 func TestRampNeedsAccessOnEveryListedStage(t *testing.T) {
-	f := sampleCluster("acme:team-payments")
+	f := thawed(sampleCluster("acme:team-payments"))
 	f.ops = []delivery.OperationObject{rampOp("books/ledger", "prod/payments")}
 	f.ops[0].Metadata.UID = "uid-ramp"
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)

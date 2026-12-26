@@ -41,6 +41,13 @@
     },
     {
       "surface": "mcp",
+      "read": "pacto_fleet_facts",
+      "bytes": 8192,
+      "ms3000": 150,
+      "ms10000": 250
+    },
+    {
+      "surface": "mcp",
       "read": "pacto_fleet_explain",
       "bytes": 8192,
       "ms3000": 200,

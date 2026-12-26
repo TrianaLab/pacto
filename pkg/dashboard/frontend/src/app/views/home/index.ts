@@ -2,8 +2,8 @@
 // map answer for the address's grouping and scope, and the attention list the rail and the tiles read, load before the
 // page renders; the node pages of the groups in view load as the map pans and zooms.
 import { page, type Route } from '../../router.ts';
-import { fleetStore as store, fleetMapRead, groupByOf } from '../../data/api/map.ts';
-import { scopeQuery, homeExtra, readAttention, attentionTally } from '../../data/api/home.ts';
+import { fleetStore as store, fleetMapRead, groupByOf } from '../../data/shell/home.ts';
+import { scopeQuery, homeExtra, readAttention, attentionTally } from '../../data/shell/home.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import ViewHome from './ViewHome.svelte';
 
@@ -12,12 +12,13 @@ async function load(r: Route) {
   const sq = scopeQuery();
   // the full-screen map (?full=1) draws no fold: it reads no externals; the problems beside the drawing read on every route
   const full = r.query.get('full') === '1';
-  const [map, attention, extra] = await Promise.all([
+  // the lead, folds and closing line read after the page paints (r4 M1): Home never waits on them
+  const extra = homeExtra(live.asOf, full);
+  const [map, attention] = await Promise.all([
     fleetMapRead({ groupBy, ...sq }),
     // the full-screen view reads the attention tally alone before it draws (one item); the list beside the drawing reads its
     // own page after the drawing is up, so the first paint never waits on every item of a large fleet
     full ? attentionTally() : readAttention(),
-    homeExtra(live.asOf, full),
   ]);
   return { store, map, attention, extra };
 }

@@ -9,10 +9,13 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	pathpkg "path"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/sigstore/sigstore/pkg/cryptoutils"
+	"gopkg.in/yaml.v3"
 	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v5/internal/producerpkg"
@@ -30,6 +33,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
@@ -43,7 +47,66 @@ func (s *Service) BlockKernel() *block.Kernel {
 	schemas := s.producerReader()
 	return block.NewKernel(block.Options{Planners: s.blockPlanners(schemas.Schema), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema,
 		Availability: s.availability, Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}, Installation: s.installation,
-		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs, Live: s.blockLive})
+		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs, Live: s.blockLive, Runs: s.blockRuns, Signer: s.blockSigner,
+		Repository: func(ctx context.Context, c block.Change) string {
+			return s.indexedRepo(ctx, c, BlockCallerOf(ctx).Declare.Registry)
+		}})
+}
+
+// blockSigner is who signs the publish of kind ctx's caller runs, as the
+// declare engine picks it, without logging in (plannedSigner): a login
+// classified human is a person; a key, an ambient token or no signer names
+// none, so block.Decide drafts it whatever the flags. pacto push and pacto
+// publish of the folder's own bundle, the installation's starter import
+// and a key the installation trusts as a publisher of kind
+// (blocks.publishers) are the organization's own publishing identity
+// (block.SignerRelease).
+func (s *Service) blockSigner(ctx context.Context, kind block.Kind) block.Signer {
+	if k := blockSigner(ctx, kind); k != block.SignerKey || !s.sys.keyIsPerson {
+		return k
+	}
+	return block.SignerPerson
+}
+
+// blockSigner is Service.blockSigner with no test seam.
+func blockSigner(ctx context.Context, kind block.Kind) block.Signer {
+	bc := BlockCallerOf(ctx)
+	if bc.Bundle != nil || bc.StarterImport {
+		return block.SignerRelease
+	}
+	o := bc.Declare.Signing
+	if o.Login == nil {
+		o.Login = bc.Declare.Login
+	}
+	c, err := plannedSigner(ctx, o, false)
+	switch {
+	case err == nil && c.MayDeclare:
+		return block.SignerPerson
+	case err == nil && c.Source == signerKey && trustedPublisherKey(bc.Facts.Trust, o.Key, kind):
+		return block.SignerRelease
+	case err == nil && c.Source != signerNone:
+		return block.SignerKey
+	}
+	return block.SignerNone
+}
+
+// trustedPublisherKey reports whether the key file at path is one t lists
+// as a publisher of kind.
+func trustedPublisherKey(t *block.Trust, path string, kind block.Kind) bool {
+	if t == nil {
+		return false
+	}
+	kp, err := signing.LoadKey(path)
+	if err != nil {
+		return false
+	}
+	mine := signing.Hint(kp.GetPublicKey())
+	for _, p := range t.Publishers {
+		if pub, err := cryptoutils.UnmarshalPEMToPublicKey([]byte(p.Key)); err == nil && p.Judges(kind) && signing.Hint(pub) == mine {
+			return true
+		}
+	}
+	return false
 }
 
 // producerReader reads producer packages and schemas with the CLI's
@@ -155,7 +218,7 @@ func InstallationFacts(d *fleet.InstallationDeclared, st fleet.SourceState) bloc
 	if d == nil || st.Status != fleet.SourceAvailable {
 		return block.Facts{}
 	}
-	f := block.Facts{FQDNEgress: d.FQDNEgress}
+	f := block.Facts{FQDNEgress: d.FQDNEgress, Allowed: d.Allowed}
 	if d.Trust != nil {
 		f.Read, f.Trust = true, d.Trust
 	}
@@ -350,7 +413,13 @@ func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, e
 	if producer.IsRepository(r.Repo) {
 		return g.producer(ctx, r)
 	}
+	if kind, ok := documentKind(r.Repo); ok {
+		return g.document(ctx, r, kind)
+	}
 	b, err := g.pull(ctx, r)
+	if undecodable(err) {
+		return block.Block{}, readFailed(ctx, r.String(), r.String(), err)
+	}
 	if err != nil {
 		return block.Block{}, notFound(err)
 	}
@@ -385,6 +454,71 @@ func (g blockRegistry) producer(ctx context.Context, r block.Ref) (block.Block, 
 		return block.Block{}, fmt.Errorf("%s holds no producer: %w", r, err)
 	}
 	return block.Block{Ref: r, Kind: block.KindProducer, Name: d.Name, Version: d.Version, Files: files}, nil
+}
+
+// documentRepos are the installation repositories whose artifacts are
+// signed declarations of one whole-document kind, never Pacto bundles: the
+// listing (kindLists) and the planners read them with readDeclaration, so
+// pacto block get reads them the same way (unified audit W23).
+var documentRepos = map[string]block.Kind{
+	oci.SettingsRepository: block.KindSettings, oci.LadderRepository: block.KindLadder, oci.GatesRepository: block.KindPolicy,
+	oci.StagesRepository: block.KindStage, oci.PlacementsRepository: block.KindPlacement, oci.AgentAccessRepository: block.KindAgentAccess,
+	oci.CatalogsRepository: block.KindCatalog,
+}
+
+// documentKind is the whole-document kind whose declarations repo holds.
+func documentKind(repo string) (block.Kind, bool) {
+	k, ok := documentRepos[pathpkg.Base(repo)]
+	return k, ok
+}
+
+// document reads the declaration r pins in an installation repository of
+// kind, as the listing and the planner read it: its name is its tag less
+// the -<n> suffix (the kind itself when r names no tag). A declaration that
+// does not decode is BlockUndecodable, never a registry problem.
+func (g blockRegistry) document(ctx context.Context, r block.Ref, kind block.Kind) (block.Block, error) {
+	st := declStore{repo: r.Repo, kind: string(kind)}
+	if kind == block.KindSettings {
+		st.kind = "" // the settings declare no kind (settingsStore)
+	}
+	values, dgst, err := g.s.readDeclaration(ctx, st, cmp.Or(r.Digest, r.Version))
+	if err != nil {
+		return block.Block{}, refusal.New(refusal.BlockUndecodable, r.String(), r.String()+" is not a "+string(kind)+" declaration Pacto can read: "+refusal.Cause(ctx, err)).
+			WithCLI("pacto block list --kind " + string(kind) + " --registry " + pathpkg.Dir(r.Repo)).
+			WithMCP(`pacto_block_list {"kind":"` + string(kind) + `","registry":"` + pathpkg.Dir(r.Repo) + `"}`)
+	}
+	if values == nil {
+		return block.Block{}, fmt.Errorf("%w: %s holds no %s declaration", block.ErrNotFound, r, kind)
+	}
+	name := string(kind)
+	if i := strings.LastIndex(r.Version, "-"); i > 0 {
+		name = r.Version[:i]
+	}
+	doc, _ := yaml.Marshal(values) // decoded values always marshal
+	return block.Block{Ref: block.Ref{Repo: r.Repo, Version: r.Version, Digest: cmp.Or(r.Digest, dgst)}, Kind: kind, Name: name, Version: r.Version,
+		Files: map[string][]byte{string(kind) + ".yaml": doc}}, nil
+}
+
+// undecodable is whether err says the registry served an artifact that
+// does not decode as a Pacto bundle.
+func undecodable(err error) bool {
+	bad := (*oci.InvalidBundleError)(nil)
+	return errors.As(err, &bad)
+}
+
+// readFailed is the one refusal of a read of at, at path, that failed with
+// err (unified audit W23): an artifact the registry served that does not
+// decode is BlockUndecodable, naming what it is, never a registry or
+// credentials problem; anything else is RegistryUnreadable.
+func readFailed(ctx context.Context, path, at string, err error) *refusal.Refusal {
+	registry := ""
+	if repo := block.ParseRef(at).Repo; strings.Contains(repo, "/") {
+		registry = pathpkg.Dir(repo)
+	}
+	if bad := (*oci.InvalidBundleError)(nil); errors.As(err, &bad) {
+		return refusal.New(refusal.BlockUndecodable, path, at+" is no Pacto bundle: "+refusal.Cause(ctx, bad.Err)).AtRegistry(registry)
+	}
+	return refusal.New(refusal.RegistryUnreadable, path, "reading "+at+": "+refusal.Cause(ctx, err)).AtRegistry(registry)
 }
 
 // notFound is err wrapping block.ErrNotFound when the registry answered
@@ -459,7 +593,9 @@ func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, er
 // newest declaration (listPlacements).
 // The index lists published versions only, so a draft or inferred listing
 // answers a partial empty page, and a consumable one keeps the offerings
-// the caller may consume in the fleet the registry publishes.
+// the caller may consume in the fleet the registry publishes. With no
+// registry named it is NoRegistry, and an index that could not be read at
+// all is RegistryUnreadable: never an empty page (cold test 5, C21).
 func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
 	if q.State == block.StateDraft || q.State == block.StateInferred {
 		return block.ListPage{Partial: "the organization index lists published blocks only, so no " + string(q.State) + " block was read"}, nil
@@ -472,7 +608,7 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	}
 	if q.Registry == "" {
 		return block.ListPage{}, refusal.New(refusal.NoRegistry, "registry", "no registry was given or configured, so no organization index can be read").
-			WithCLI("pacto block list --registry <host/path>").WithMCP(blockListNext)
+			WithCLI(listCommand(q, refusal.RegistryPlaceholder)).WithMCP(blockListNext)
 	}
 	var page block.ListPage
 	var consumable map[string]bool
@@ -482,48 +618,129 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 			return block.ListPage{}, err
 		}
 	}
-	// q.Registry is a prefix (host/path) the blocks are pushed under, and a
-	// push of host/path/<name> keeps its entry in the index of a repository
-	// under it: read the candidates such a push writes to.
-	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(q.Registry, "/")+"/_"))
-	switch {
-	case rd.status == impact.IndexUnavailable:
-		return block.ListPage{}, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index under "+q.Registry+" could not be read: "+
-			cmp.Or(rd.note, "the registry did not answer")).WithCLI("pacto block list --registry <host/path>").WithMCP(blockListNext)
-	case rd.status != impact.IndexRead:
-		page.Partial = cmp.Or(rd.note, "the organization index was "+rd.status)
+	rd, start, err := g.indexAt(ctx, q)
+	if err != nil {
+		return block.ListPage{}, err
 	}
-	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
-	if err != nil || start < 0 || start > len(rd.entries) {
-		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",
-			fmt.Sprintf("cursor %q is no position in this index of %d entries: pass the next a page answered", q.Cursor, len(rd.entries)))
+	entries := rd.entries
+	if q.Kind == "" || q.Kind == block.KindProducer {
+		entries = append(slices.Clip(entries), rd.producers...) // every kind the index holds (unified audit R6-37)
 	}
-	g.listFrom(ctx, q, consumable, rd.entries, start, &page)
+	g.listFrom(ctx, q, consumable, entries, start, &page)
+	if q.Consumable && start == 0 && len(page.Blocks) == 0 {
+		page.Limitations = append(page.Limitations, noneConsumable(q.Registry, len(consumable)))
+	}
 	if q.Kind == block.KindEnvironmentOffering {
 		page.Limitations = append(page.Limitations, envOfferingUse)
 	}
 	return page, nil
 }
 
+// indexAt reads the organization index of q.Registry and the position
+// q.Cursor names in it: an index that is missing is IndexMissing, and a
+// cursor that names no position in it is ArgumentInvalid.
+func (g blockRegistry) indexAt(ctx context.Context, q block.ListQuery) (*indexRead, int, error) {
+	rd, err := g.index(ctx, q.Registry, string(q.Kind))
+	if err != nil {
+		return nil, 0, err
+	}
+	if rd.status == impact.IndexNotFound {
+		return nil, 0, indexMissing(q.Registry)
+	} // else read whole: index refused an index it could not read
+	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
+	if err != nil || start < 0 || start > len(rd.entries)+len(rd.producers) {
+		return nil, 0, refusal.New(refusal.ArgumentInvalid, "cursor",
+			fmt.Sprintf("cursor %q is no position in this index of %d entries: pass the next a page answered", q.Cursor, len(rd.entries)+len(rd.producers)))
+	}
+	return rd, start, nil
+}
+
+// noneConsumable is why a consumable listing of registry holds nothing:
+// the fleet names no offering the caller may consume, or names some (n)
+// that registry does not publish; and how to go on.
+func noneConsumable(registry string, n int) string {
+	why := "your view of the fleet names no offering you may consume"
+	if n > 0 {
+		why = fmt.Sprintf("the %d offerings you may consume are not published under %s", n, registry)
+	}
+	return "no offering is listed: " + why + ". List without consumable to see every offering, or ask the team that owns one to share it with yours"
+}
+
+// index reads the organization index of registry: q.Registry is a prefix
+// (host/path) the blocks are pushed under, and a push of host/path/<name>
+// keeps its entry in the index of a repository under it, so it reads the
+// candidates such a push writes to. An index that could not be read at all
+// is RegistryUnreadable (cold test 5, C21); List refuses no registry first.
+func (g blockRegistry) index(ctx context.Context, registry, kind string) (*indexRead, error) {
+	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(registry, "/")+"/_"))
+	if rd.status == impact.IndexUnavailable && len(rd.entries) == 0 {
+		// the catalog's one next step (refusal.UnreadableNext), at the caller's registry and kind (unified audit R6-17, R7-33)
+		cli, mcp := refusal.UnreadableNext(registry, kind)
+		return nil, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index of "+registry+" could not be read, so its blocks are unknown: "+cmp.Or(rd.note, "the registry did not answer")).
+			WithCLI(cli).WithMCP(mcp)
+	}
+	return rd, nil
+}
+
+// indexMissing refuses a listing of registry, which holds no organization
+// index (cold test r12 B6): nothing was published there yet, and the next
+// step fills it or names the registry that holds the blocks.
+func indexMissing(registry string) *refusal.Refusal {
+	return refusal.New(refusal.IndexMissing, "registry", registry+" holds no organization index, so no block is published there yet. "+
+		"To try a plan with no installation, run go run ./cmd/seedregistry in a Pacto checkout: it serves the starter catalog on localhost").
+		WithCLI("pacto block starter --registry " + registry + " --sign-key <installation key>, or ask the platform team which registry holds your blocks")
+}
+
+// listCommand is the pacto block list of q at registry, the caller's own
+// filters kept (unified audit U20).
+func listCommand(q block.ListQuery, registry string) string {
+	cmd := "pacto block list --registry " + registry
+	if q.Kind != "" {
+		cmd += " --kind " + string(q.Kind)
+	}
+	if q.Q != "" {
+		cmd += " --q " + q.Q
+	}
+	return cmd
+}
+
 // blockListNext is the listing a refused registry read is retried with
 // (flow audit C17).
-const blockListNext = `pacto_block_list {"registry":"<host/path>"}`
+const blockListNext = `pacto_block_list {"registry":"` + refusal.RegistryPlaceholder + `"}`
 
 // envOfferingUse is what a page of environment offerings says of them:
 // each is an offering that produces a cluster, which a service names.
 var envOfferingUse = "an environment offering is an offering that declares capability " + envoffering.Capability +
 	", listed as kind offering: a service runs a temporary environment on one by naming its ref in a service edit's add_environments[].offering"
 
-// listFrom reads into page at most q.Limit of entries from start, setting
-// page.Next where it stopped.
+// maxListScan is the most index entries one page reads, matched or not (a
+// variable so a test reads few).
+var maxListScan = 10 * block.MaxListPage
+
+// listFrom reads into page at most q.Limit of the blocks q lists from
+// entries, from start, reading at most maxListScan entries, and sets
+// page.Next where it stopped. It counts the blocks it keeps, not the
+// entries it reads, so a filtered page fills from later entries: a page
+// with no cursor is the last, and an empty page with one says it stopped
+// reading, never an empty last page with a cursor (cold test r11 C27).
 func (g blockRegistry) listFrom(ctx context.Context, q block.ListQuery, consumable map[string]bool, entries []orgindex.Entry, start int, page *block.ListPage) {
 	for i := start; i < len(entries); i++ {
-		if i-start == q.Limit {
+		if ctx.Err() != nil { // a cancelled command (Ctrl+C, SIGTERM) stops reading (unified audit U51)
+			page.Next, page.Partial = strconv.Itoa(i), "the listing was cancelled: pass nextCursor to read on"
+			return
+		}
+		if len(page.Blocks) == q.Limit || i-start == maxListScan {
 			page.Next = strconv.Itoa(i)
+			if len(page.Blocks) == 0 {
+				page.Partial = cmp.Or(page.Partial, fmt.Sprintf("read %d index entries and none is listed yet: pass nextCursor to read on", i-start))
+			}
 			return
 		}
 		r := block.ParseRef(entries[i].Bundle)
 		r.Version = entries[i].Version
+		if !q.Named(entries[i].Name) {
+			continue // the name filter runs before the block is read
+		}
 		if !q.Sees(r.Repo) && !q.Shared(r.Repo) {
 			page.Hidden++ // never pulled: an index entry may name any host
 			continue
@@ -555,6 +772,18 @@ var kindLists = map[block.Kind]func(*Service, context.Context, block.ListQuery) 
 	block.KindSource:    (*Service).listSources,
 	block.KindSettings:  (*Service).settingsHistory,
 	block.KindPlacement: (*Service).listPlacements,
+	// The gates, the Stages and the platform map are installation
+	// documents too, each listed by its newest declaration (unified audit
+	// V22): a listing that answered "no block matches" hid them.
+	block.KindPolicy: func(s *Service, ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+		return s.listNamed(ctx, q, block.KindPolicy, oci.GatesRepository, gateStore)
+	},
+	block.KindStage: func(s *Service, ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+		return s.listNamed(ctx, q, block.KindStage, oci.StagesRepository, stageStore)
+	},
+	block.KindLadder: func(s *Service, ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+		return s.listNamed(ctx, q, block.KindLadder, oci.LadderRepository, func(registry, _ string) declStore { return ladderStore(registry) })
+	},
 }
 
 // listed is whether b is of q's kind and, for a consumable listing, among

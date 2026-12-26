@@ -75,7 +75,7 @@ a finding a journey title names that is neither in a row nor here.
 - [catalog-38] Each Agent prompt on Home (in the Why? drawer of a to-do item) names its own service: audit `[UC-AGENT] edge: each Agent prompt on Home names its own item`.
 - [home-11] A heading that appears twice in one view gives one count: audit `[UC-HOME] edge: a heading that appears twice in one view gives one count`.
 - [contracts-14] The inferred lens filters what Home lists, not only its banner: invariants `[UC-HOME] edge: the inferred lens filters Home`.
-- [home-08] The cause drill names its owner (Owned by), its Failing checks and counts the rows it lists: audit `[UC-EXPLAIN-CAUSE] edge: the cause drill names its owner and counts its rows`.
+- [home-08] The cause drill names its owner (Owned by), its Checks grouped by verdict and counts the rows it lists: audit `[UC-EXPLAIN-CAUSE] edge: the cause drill names its owner and counts its rows`.
 - [metrics-05] The Agents panel's hosted context link answers, offline too: audit `[UC-AGENT] happy: the top bar Agents panel lists pacto tools on every page`.
 - [home-14] The map groups services without a domain in one group: invariants `[UC-MAP] edge: the map groups services without a domain in one group`.
 - [asym home*] Waiting for you lists the repositories with a contract but no CI run under Review and links to Connect them: crawl asymmetry on the Home routes.
@@ -99,4 +99,4 @@ a finding a journey title names that is neither in a row nor here.
 - [home-03] The approve dialog is titled in words, never by a raw id (approve:<id>): the copy lint (`lint:raw-title`) on every route and dialog, and audit `[UC-APPROVE] happy: the approve dialog names the change`.
 - [catalog-31] Approving a found cluster (ap-dev) signs the join as you and ends at Joined: audit `[UC-ADD-CLUSTER] happy: approving a found cluster ends joined`.
 - [catalog-20] Connecting Argo CD reaches an enabled Publish: audit `[UC-CONNECT-SOURCE] happy: connecting Argo CD reaches an enabled Publish`.
-- [home-22, delivery-21, metrics-17] Each team that owns a service today has one name in the demo (payments-service 2.1.3 and fraud-service 1.0.2 declare payments), but orders-service's one explicit OWNER_CONFLICT between commerce-team and team/commerce, which Home's teams view explains by naming both owners: audit `[UC-OWNERS] edge: each team has one name in the demo but the one dispute Home explains`.
+- [home-22, delivery-21, metrics-17, R13-08] Each team that owns a service today has one name in the demo (payments-service 2.1.3 and fraud-service 1.0.2 declare payments; checkout-api 2.7.2 declares checkout; every running orders-service revision declares commerce-team) and no service has two owners: audit `[UC-OWNERS] edge: each team has one name in the demo and no service has two owners`, held on every fixture by examples/demo/integrity_test.go.

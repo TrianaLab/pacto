@@ -170,8 +170,20 @@ func TestSourcePlanRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Publish(uctx, p, block.Approval{}); !isSourceRefusal(err, refusal.SignerUnverified) {
+	// no signer names no person, so the kernel's gate (block.Decide) hands
+	// the plan to one (unified audit R12-13)
+	if _, err := k.Publish(uctx, p, block.Approval{}); !isSourceRefusal(err, refusal.SettingNeedsPerson) {
 		t.Fatalf("unsigned %v", err)
+	}
+	// past the gate the planner still never writes an unsigned source, nor
+	// one whose signer does not load
+	if _, err := (sourcePlanner{e.svc}).Publish(uctx, p, block.Approval{}); !isSourceRefusal(err, refusal.SignerUnverified) {
+		t.Fatalf("unsigned past the gate %v", err)
+	}
+	missing := BlockCallerOf(ctx)
+	missing.Declare.Signing = declareSigning{Key: filepath.Join(t.TempDir(), "missing.key")}
+	if _, err := (sourcePlanner{e.svc}).Publish(WithBlockCaller(t.Context(), missing), p, block.Approval{}); err == nil {
+		t.Fatal("a signer that does not load published")
 	}
 }
 
@@ -376,15 +388,22 @@ func TestSourceAgentNeverRepoints(t *testing.T) {
 	if err != nil || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) {
 		t.Fatalf("a repoint plans %v %v", p.NeedsPerson, err)
 	}
-	if _, err := k.Publish(ctx, p, block.Approval{}); !isSourceRefusal(err, refusal.SettingNeedsPerson) {
+	var held *block.HeldForPerson // the kernel holds it for a person before the source planner runs (R9-14)
+	// the env's key is trusted to publish sources, yet names no person: the
+	// kernel's gate holds the repoint for one (block.Decide, R12-13)
+	if _, err := k.Publish(ctx, p, block.Approval{}); !errors.As(err, &held) || !isSourceRefusal(err, refusal.DestructiveNeedsPerson) {
 		t.Fatalf("a key that names no person repointed the child: %v", err)
 	}
-	if err := agentPublish(sourceChange(e, "child", moved)); !isSourceRefusal(err, refusal.SettingNeedsPerson) {
+	// past the gate the planner itself still asks for a person
+	if _, err := (sourcePlanner{e.svc}).Publish(ctx, p, block.Approval{}); !isSourceRefusal(err, refusal.SettingNeedsPerson) {
+		t.Fatalf("the planner let a key repoint the child: %v", err)
+	}
+	if err := agentPublish(sourceChange(e, "child", moved)); !errors.As(err, &held) || !isSourceRefusal(err, refusal.DestructiveNeedsPerson) {
 		t.Fatalf("an agent's repoint: %v", err)
 	}
 	del := sourceChange(e, "child", nil)
 	del.Action = block.ActionDelete
-	if err := agentPublish(del); !isSourceRefusal(err, refusal.SettingNeedsPerson) {
+	if err := agentPublish(del); !errors.As(err, &held) || !isSourceRefusal(err, refusal.DestructiveNeedsPerson) {
 		t.Fatalf("an agent's delete: %v", err)
 	}
 	// What leaves the address alone an agent may still publish.

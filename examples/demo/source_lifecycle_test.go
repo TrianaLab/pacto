@@ -1,8 +1,12 @@
 package main
 
 import (
+	"errors"
+	"maps"
 	"net/http"
 	"os"
+	"path"
+	"slices"
 	"strings"
 	"testing"
 
@@ -28,11 +32,11 @@ func TestDemoServiceLifecycle(t *testing.T) {
 	q := fleet.NewQuery(snap)
 	w := demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q })}
 	retire := block.Change{Kind: block.KindService, Name: "payments", Action: block.ActionRetire, Version: "2.1.0"}
-	// The tab's fleet is read in part (a pending cluster), so who uses the
-	// version is unknown, never "nobody".
+	// The tab's fleet is read in part by design and holds every service
+	// there is: VersionInUse names the consumer that exists, never a gap.
 	_, _, err = w.Plan(nil, nil, retire)
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.VersionInUse || !strings.Contains(r.Message, "could not be read") {
-		t.Fatalf("retire: want VersionInUse, unread: %v", err)
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.VersionInUse || !strings.Contains(r.Message, "checkout") || strings.Contains(r.Message, "could not be read") {
+		t.Fatalf("retire: want VersionInUse naming checkout: %v", err)
 	}
 	deprecate := block.Change{Kind: block.KindService, Name: "payments", Edit: &block.Edit{Set: map[string]any{"service.lifecycle.deprecated": "2026-12-03"}}}
 	p, _, err := w.Plan(nil, nil, deprecate)
@@ -44,6 +48,36 @@ func TestDemoServiceLifecycle(t *testing.T) {
 	}
 	if _, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindService, Name: "nobody", Edit: deprecate.Edit}); err == nil {
 		t.Fatal("a service the fleet does not show planned")
+	}
+}
+
+// TestDemoServiceNobodyUsesRetires: the tab's fleet is read in part by
+// design, yet a service version nobody uses retires: who uses it is every
+// consumer the fleet shows, never unknown.
+func TestDemoServiceNobodyUsesRetires(t *testing.T) {
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, _, err := buildDemoFleet(bundlesFS(t), partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	if fleet.ReadGap(snap) == "" {
+		t.Fatal("the tab's fleet is no longer read in part: this test proves nothing")
+	}
+	uses := demoUses(func() *fleet.Query { return q })
+	free := ""
+	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
+		domain, name := fleet.ParseServiceKey(key)
+		if u, err := fleet.BlockUses(snap, block.KindService, block.Ref{Repo: path.Join(domain, name)}); len(u) == 0 && errors.Is(err, fleet.ErrReadInPart) {
+			free = name
+			break
+		}
+	}
+	if u, err := uses(nil, block.KindService, block.Ref{Repo: "demo.pacto.local/" + free}); free == "" || len(u) != 0 || err != nil {
+		t.Fatalf("a service nobody uses (%q): %+v %v", free, u, err)
 	}
 }
 
@@ -179,5 +213,57 @@ func TestDemoRequestRefusesSecond(t *testing.T) {
 	again := block.Change{Kind: block.KindService, Name: "gift-cards", Edit: &block.Edit{Set: map[string]any{"add_dependencies": demoRequestPostgres}}}
 	if _, _, err := w.Plan(nil, nil, again); err == nil || !strings.Contains(err.Error(), "change its settings") {
 		t.Fatalf("a second postgresql planned: %v", err)
+	}
+}
+
+// TestDemoRequestDetach: the builder's Detach of a configuration a service
+// uses plans in the tab as its next version without it.
+func TestDemoRequestDetach(t *testing.T) {
+	w, _ := newDemoRequestWriter(t)
+	p, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindService, Name: "gift-cards", Edit: &block.Edit{Set: map[string]any{"remove_configuration_refs": []any{"database"}}}})
+	if d := string(p.Declarations); err != nil || strings.Contains(d, "name: database") {
+		t.Fatalf("plan: %s %v", d, err)
+	}
+}
+
+// TestDemoRequestDetachEnvValues: a detached configuration leaves the
+// environment values files with it, so the next version stays valid.
+func TestDemoRequestDetachEnvValues(t *testing.T) {
+	files := map[string][]byte{contractFile: []byte("pactoVersion: \"2.4\"\nservice:\n  name: shop\n  version: 1.0.0\nconfigurations:\n  - name: route\n    ref: oci://r/route:1.0.0\nenvironments:\n  - name: test\n    file: environments/test.yaml\n"),
+		"environments/test.yaml": []byte("route:\n  host: a.example.com\nother:\n  x: 1\n")}
+	p, err := requestDraft(files, block.Change{Kind: block.KindService, Name: "shop", Edit: &block.Edit{Set: map[string]any{"remove_configuration_refs": []any{"route"}}}}, nil, nil)
+	if got := string(p.Files["environments/test.yaml"]); err != nil || strings.Contains(got, "route") || !strings.Contains(got, "other") || strings.Contains(string(p.Declarations), "name: route") {
+		t.Fatalf("plan: %q %s %v", got, p.Declarations, err)
+	}
+}
+
+// TestDemoRequestOwnFields (cold test 5 C12): the builder's edit of a
+// service's own fields (owner, domain and interfaces) plans in the tab as
+// pacto_edit plans it.
+func TestDemoRequestOwnFields(t *testing.T) {
+	w, _ := newDemoRequestWriter(t)
+	set := map[string]any{"owner": "billing", "domain": "finance", "remove_interfaces": []any{"none-such"},
+		"add_interfaces": []any{map[string]any{"name": "rpc", "type": "grpc", "port": 9090}}}
+	p, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindService, Name: "payments-api", Edit: &block.Edit{Set: set}})
+	d := string(p.Declarations)
+	if err != nil || !strings.Contains(d, "team: billing") || !strings.Contains(d, "domain: finance") || !strings.Contains(d, "name: rpc") || !strings.Contains(d, "port: 9090") || !strings.Contains(d, "ref: interfaces/rpc.yaml") {
+		t.Fatalf("plan: %s %v", d, err)
+	}
+	if p.Files["interfaces/rpc.yaml"] == nil {
+		t.Fatal("the new interface has no spec file")
+	}
+}
+
+// TestDemoScratchDomain (cold test 5 C12): a scratch start's domain lands on
+// the new service's first version in the tab too.
+func TestDemoScratchDomain(t *testing.T) {
+	w, _ := newDemoRequestWriter(t)
+	c := block.Change{Kind: block.KindService, Name: "e2e-dom", Owner: "payments", Start: &block.Start{Scratch: &block.Scratch{Domain: "payments", Interfaces: []block.InlineInterface{{Name: "api", Port: 8080, Protocol: "http"}}}}}
+	if p, _, err := w.Plan(nil, nil, c); err != nil || !strings.Contains(string(p.Declarations), "domain: payments") {
+		t.Fatalf("plan: %s %v", p.Declarations, err)
+	}
+	c.Start.Scratch.Domain = "Not A Slug"
+	if _, _, err := w.Plan(nil, nil, c); err == nil {
+		t.Fatal("a domain that is no slug planned")
 	}
 }

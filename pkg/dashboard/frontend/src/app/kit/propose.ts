@@ -1,0 +1,34 @@
+// Propose this change (cold test 11 B5): ONE rule for any control a person may not use. It is never disabled: it keeps
+// its action's name (cold test 12 C23), says why in visible text and opens the same form, and what the form would publish goes to the
+// owning team as a draft they review (POST /api/block/drafts/ask, the request OwnerLine's asks send). Change adapter,
+// Change allowed cloud accounts, Change owner and every other owner-only editor read it from here. An agent keeps its own
+// rule: it proposes, a person publishes (changeBlocked).
+import { possessive } from './words.ts';
+import { planChange, type BlockChangeBody, type BlockPlan } from '../data/flows/reads.ts';
+import { actor } from '../../lib/session.svelte.ts';
+import { mayChange } from '../data/flows/perm.ts';
+
+export type Proposal = { team: string; why: string };
+// null: the person may change it themselves (or is an agent, whose rule is changeBlocked)
+export function proposalOf(owner: string, what = 'it'): Proposal | null {
+  if (!owner || actor().agent || mayChange(owner)) return null;
+  const team = owner.replace(/^team-/, '');
+  return { team, why: `Only team ${team} changes ${what}: your change goes to them as a draft they review.` };
+}
+export const proposeVerb = (p: Proposal) => `Send to team ${p.team} for review`;
+// joined: the id of the person's open draft on the same object this change joined (cold test 12 B4: one draft per person
+// and object, every new change planned on top of it), '' for a new draft. The id is never said (cold test 14 B2): the
+// draft keeps it, and its card names it by its title
+export const proposedSaid = (p: Pick<Proposal, 'team'>, joined = '') => (joined
+  ? `Added to your open draft: it now holds every change you proposed for it, and it waits in team ${possessive(p.team)} Review.`
+  : `Proposed. It waits in team ${possessive(p.team)} Review.`);
+// The one plan of a change (cold test 14 B1): a proposal is planned as the ask stores it, on top of the person's open draft
+// on the same object, with the published revision it diffs against; any other change as it publishes
+export const planAs = (c: BlockChangeBody, proposing: boolean): Promise<BlockPlan> => planChange(c, proposing);
+// sends each change as a draft asked of the owning team, and answers the open draft the changes joined ('' for none)
+export async function propose(changes: BlockChangeBody[]): Promise<string> {
+  let joined = '';
+  const { write } = await import('../data/write.ts');
+  for (const c of changes) joined = (await write('blockDraftAsk', c)).result.joined || joined;
+  return joined;
+}

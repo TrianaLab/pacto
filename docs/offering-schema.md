@@ -40,7 +40,7 @@ open.
 | Keyword | Value | Meaning |
 |---|---|---|
 | `x-pacto-tier` | `contract` or `tunable` | `contract` is set once for every environment and `tunable` may change per environment, within its bounds. A field with none reads `contract`. See [Offering parameters](contract-reference/environments.md#offering-parameters) |
-| `x-pacto-allowed` | `domains`, `issuers`, `identity-providers` or `models` | The value must be in that list of the installation its environment targets. See [The allowed lists](expose-a-service.md#the-allowed-lists) |
+| `x-pacto-allowed` | `domains`, `issuers`, `identity-providers`, `models` or `storage-locations` | The value must be in that list of the installation its environment targets. See [The allowed lists](expose-a-service.md#the-allowed-lists) |
 | `x-pacto-dependency` | An offering name | The value names another configuration of the same consumer whose provider declares that offering; any other name is `ParameterOutOfRange`, and an unresolved one the note `DEPENDENCY_OFFERING_UNCHECKED` |
 | `x-pacto-service` | `gateway` | Only on the root property `gateway`: the value names another service of the registry that owns a configuration of the `gateway` offering. The plan reads that service at the head of its repository and pins it by digest; one the registry does not hold, or one that owns no gateway, is `ParameterOutOfRange`. See [Share a gateway](expose-a-service.md#share-a-gateway) |
 | `x-pacto-interface` | The name of a sibling parameter | The value names one of the consumer's `interfaces[]` with a `port`, and that port fills the sibling when the configuration is provisioned; any other name is `RoutePortNotAnInterface` |

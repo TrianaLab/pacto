@@ -179,7 +179,8 @@ type EntityRef struct {
 	// Offering is the platform offering a SERVICE reference provides, the
 	// name of an offering reference and, in an environment listing, the
 	// offering that produces an ENVIRONMENT's cluster; Summary is a service
-	// reference's one-line purpose.
+	// reference's one-line purpose, and in the offering list an offering's
+	// (its first declaring provider's).
 	Offering string `json:"offering,omitempty"`
 	Summary  string `json:"summary,omitempty"`
 	// OfferingProvenance says where an offering reference's membership comes
@@ -208,7 +209,9 @@ type EntityRef struct {
 	// the owner's label when they agree on one, "N owners claim it" when they do
 	// not, "declared by contacts only" for one owner that names no team or
 	// DRI, and empty when none declares an owner. On an OFFERING list row it is
-	// the same over every provider's revisions.
+	// the same over every provider's revisions. On an EXTERNAL list row it is
+	// the owner of the service whose contract claims it, when the viewer may
+	// read that service, so the list names who owns it as its page does.
 	Owner string `json:"owner,omitempty"`
 	// OwnerClaims names each owner an OFFERING list row's providers claim,
 	// sorted, set only when more than one does (Owner then reads "N owners claim
@@ -755,17 +758,14 @@ func sourceLabel(st SourceState) string {
 // clickable entry point in [Overview.EntryPoints]: a count is
 // never a passive number.
 type OverviewSummary struct {
-	// Services counts the declared services; InferredServices the services
-	// Pacto infers from workloads no contract describes, and
-	// InferredUnverified those of them in a namespace whose Pacto targets
-	// Pacto could not read.
-	Services           int `json:"services" doc:"Services a contract revision or a Pacto target describes"`
-	InferredServices   int `json:"inferredServices" doc:"Services Pacto infers from workloads no contract describes; counted apart from services"`
-	InferredUnverified int `json:"inferredUnverified,omitempty" doc:"Of inferredServices, those in a namespace whose Pacto targets Pacto could not read, so a contract may describe them"`
-	// Externals counts the external systems the services declare, one per
-	// canonical identity (none is folded here); HiddenExternals those only
-	// services the caller's permissions hide declare, never named.
-	Externals       int `json:"externals" doc:"The external systems the services declare, one per canonical identity"`
+	// The services, inferred services and outside systems are counted by the
+	// facts services.declared, services.inferred and services.external alone
+	// (pkg/facts): the overview carries no count of its own. InferredUnverified
+	// counts the inferred services in a namespace whose Pacto targets Pacto
+	// could not read.
+	InferredUnverified int `json:"inferredUnverified,omitempty" doc:"Of the inferred services (the fact services.inferred), those in a namespace whose Pacto targets Pacto could not read, so a contract may describe them"`
+	// HiddenExternals counts the outside systems only services the caller's
+	// permissions hide declare, never named.
 	HiddenExternals int `json:"hiddenExternals,omitempty" doc:"The external systems only services the caller's permissions hide declare; never named"`
 	// UnownedExternals counts the UNOWNED_EXTERNAL attention items, which
 	// the unowned tile adds to the services with no owner.
@@ -865,15 +865,14 @@ type OverviewSummary struct {
 	lifecycleSeverity, crossEnvironmentSeverity string
 }
 
-// DomainTally counts the services of one business domain, the targets they run
-// on, how many of those targets are broken, failing their health check, unknown
+// DomainTally counts, for one business domain (its services are the fact
+// domain.services, never a count here), the targets its services run on, how many of those targets are broken, failing their health check, unknown
 // or stale, and how many of the services declare no owner, have an owner Pacto
 // cannot read, run nowhere or leave knowledge out. An empty Domain is the No
 // domain row, or the Unknown domain row when DomainUnknown is set.
 type DomainTally struct {
 	Domain        string `json:"domain"`
 	DomainUnknown bool   `json:"domainUnknown,omitempty"`
-	Services      int    `json:"services"`
 	Targets       int    `json:"targets"`
 	NonCompliant  int    `json:"nonCompliant"`
 	FailingHealth int    `json:"failingHealth" doc:"Targets whose health check answered and reports it is failing"`
@@ -903,7 +902,6 @@ func (q *Query) tallyDomains(sum *OverviewSummary) {
 			dt = &DomainTally{Domain: k.domain, DomainUnknown: k.unknown}
 			by[k] = dt
 		}
-		dt.Services++
 		b, _ := q.ownershipBucket(s)
 		dt.Unowned += b2i(b == OwnershipUnowned)
 		dt.OwnerUnknown += b2i(b == OwnershipUnknown)
@@ -1079,7 +1077,6 @@ func (q *Query) buildOverview() *Overview {
 			continue // an interface or adapter is no service of the fleet
 		}
 		if s.Inferred() {
-			sum.InferredServices++
 			sum.InferredUnverified += b2i(s.inferredWorkload() && s.Workload.DeclarationUnverified)
 			continue
 		}
@@ -1088,13 +1085,12 @@ func (q *Query) buildOverview() *Overview {
 			sum.InvalidGoldenPaths += b2i(s.Status == StatusInvalid)
 			continue
 		}
-		sum.Services++
 		q.addOwnership(&sum.Ownership, s)
 		sum.Knowledge.addService(q, s)
 	}
 	sum.Knowledge.finish()
 	sum.KnowledgeItems = len(q.knowledgeAttention()) + len(q.inferredProviderAttention()) + len(q.externalChangedAttention()) + len(q.managedGroupAttention())
-	sum.Externals, sum.HiddenExternals = len(q.snap.Externals), q.snap.hiddenExternals
+	sum.HiddenExternals = q.snap.hiddenExternals
 	sum.UnownedExternals = len(q.unownedExternalAttention())
 
 	var recent []EvidenceItem
@@ -1322,6 +1318,7 @@ type AttentionItem struct {
 	// Service stay on the service it calls.
 	Caller *EntityRef `json:"caller,omitempty" doc:"The inferred service of an uncontracted caller, when Pacto sees its workload"`
 	// Check is the readiness check a readiness item's drill opens.
+	Field string `json:"field,omitempty" doc:"An invalid contract: the block and field of its first error, <configuration>.<key>, that a person's editor opens"`
 	Check string `json:"check,omitempty" doc:"The id of the readiness check a readiness item's drill opens: the first one that earns no full credit"`
 	// Provider, Accepts, ProviderVersions and Successor are the structured
 	// evidence of a dependency item (out-of-range, lifecycle, undeclared), so a
@@ -1575,6 +1572,39 @@ type AttentionList struct {
 	// They are what a triage chart must be drawn from: Items is one page.
 	Severities SeverityTally            `json:"severities"`
 	Categories []AttentionCategoryCount `json:"categories"`
+	// Services counts the services of every matched item once each, at their
+	// worst item, as the map marks a node: the one services.error and
+	// services.warning figure of a page, a team, a domain and Home.
+	Services ServiceSeverities `json:"services"`
+}
+
+// ServiceSeverities is how many services have an error and how many a
+// warning at worst, with the services that have an error by name.
+type ServiceSeverities struct {
+	Errors   int      `json:"errors"`
+	Warnings int      `json:"warnings"`
+	Erring   []string `json:"erring" doc:"The services with an error at worst, by name, at most 50 of errors"`
+}
+
+// maxErringServices bounds ServiceSeverities.Erring.
+const maxErringServices = 50
+
+// serviceSeverities counts the services of items at their worst item's
+// severity by [WorstSeverity], the rule the map and the facts count by (info
+// counts for neither).
+func (q *Query) serviceSeverities(items []AttentionItem) ServiceSeverities {
+	erring, warning := ServicesAtWorst(items, severityError), ServicesAtWorst(items, severityWarning)
+	out := ServiceSeverities{Errors: len(erring), Warnings: len(warning), Erring: []string{}}
+	for _, k := range erring {
+		name := k
+		if s := q.snap.Services[ServiceKey(k)]; s != nil {
+			name = s.Name
+		}
+		out.Erring = append(out.Erring, name)
+	}
+	sort.Strings(out.Erring)
+	out.Erring = out.Erring[:min(len(out.Erring), maxErringServices)]
+	return out
 }
 
 // validateAttentionFilter rejects a malformed attention filter (a negative limit
@@ -1602,8 +1632,17 @@ var attentionSeverityLevels = []string{"error", "warning", "info"}
 // hard-capped at MaxAttentionLimit, and paging is deterministic so walking every
 // page reconstructs the complete sorted answer exactly once.
 func (q *Query) Attention(f AttentionFilter) (*AttentionList, error) {
-	if err := validateAttentionFilter(f); err != nil {
+	f, err := q.resolveAttentionFilter(f)
+	if err != nil {
 		return nil, err
+	}
+	return q.attentionList(q.collectAttention(), f), nil
+}
+
+// resolveAttentionFilter validates f and resolves its bare service name.
+func (q *Query) resolveAttentionFilter(f AttentionFilter) (AttentionFilter, error) {
+	if err := validateAttentionFilter(f); err != nil {
+		return f, err
 	}
 	// A bare service name resolves to its key the way the graph resolves it; a
 	// name several domains share is an error, never a silent empty answer.
@@ -1612,14 +1651,27 @@ func (q *Query) Attention(f AttentionFilter) (*AttentionList, error) {
 		if svc, err := q.resolveService(f.Service); err == nil {
 			f.Service = string(svc.Key)
 		} else if errors.As(err, &amb) {
-			return nil, err
+			return f, err
 		}
 	}
-	return q.attentionList(q.collectAttention(), f), nil
+	return f, nil
 }
 
 // attentionList filters, sorts and pages already collected attention items.
 func (q *Query) attentionList(items []AttentionItem, f AttentionFilter) *AttentionList {
+	filtered := q.attentionPopulation(items, f)
+	pg := Paginate(filtered, f.Limit, f.Offset, DefaultAttentionLimit, MaxAttentionLimit)
+	q.withAttentionOwners(pg.Items)
+	return &AttentionList{
+		Meta: q.productMeta(), Total: len(filtered), Count: len(pg.Items),
+		Limit: pg.Limit, Offset: pg.Offset, Truncated: pg.Truncated, NextOffset: pg.NextOffset, Items: pg.Items,
+		Severities: attentionSeverities(filtered), Categories: attentionCategories(filtered), Services: q.serviceSeverities(filtered),
+	}
+}
+
+// attentionPopulation is every item of items f matches, sorted: the one
+// population an attention page and a fact (AttentionItems) read.
+func (q *Query) attentionPopulation(items []AttentionItem, f AttentionFilter) []AttentionItem {
 	filtered := items[:0:0]
 	audience := q.audienceServices(f.Audience)
 	// The service questions (owner, owner key, domain) are asked once per service,
@@ -1640,13 +1692,7 @@ func (q *Query) attentionList(items []AttentionItem, f AttentionFilter) *Attenti
 		}
 	}
 	sortAttention(filtered)
-	pg := Paginate(filtered, f.Limit, f.Offset, DefaultAttentionLimit, MaxAttentionLimit)
-	q.withAttentionOwners(pg.Items)
-	return &AttentionList{
-		Meta: q.productMeta(), Total: len(filtered), Count: len(pg.Items),
-		Limit: pg.Limit, Offset: pg.Offset, Truncated: pg.Truncated, NextOffset: pg.NextOffset, Items: pg.Items,
-		Severities: attentionSeverities(filtered), Categories: attentionCategories(filtered),
-	}
+	return filtered
 }
 
 // withAttentionOwners names, on each item of a page, who owns its service,
@@ -1744,6 +1790,7 @@ func (q *Query) gatherAttention() []AttentionItem {
 	items = append(items, q.unresolvedAttention()...)
 	items = append(items, q.lifecycleAttention()...)
 	items = append(items, q.provisioningAttention()...)
+	items = append(items, q.backupAttention()...)
 	items = append(items, q.knowledgeAttention()...)
 	items = append(items, q.inferredProviderAttention()...)
 	items = append(items, q.externalChangedAttention()...)
@@ -1856,10 +1903,11 @@ func (q *Query) revisionAttention(r *ContractRevision) []AttentionItem {
 	ref := revisionEntityRef(r)
 	var out []AttentionItem
 	if r.validated && !r.Valid {
+		reason, field := invalidReason(r, ref.Label)
 		out = append(out, AttentionItem{
 			Entity: ref, Service: string(r.ServiceKey), Label: ref.Label,
 			Severity: severityError, Code: "INVALID_CONTRACT", Category: categoryInvalid, NextAction: editContract(),
-			Summary: "Revision contract is invalid", Reason: "the contract is structurally invalid",
+			Summary: "Revision contract is invalid", Reason: reason, Field: field,
 			Source: r.Source, NextStep: "Open the revision and fix the contract",
 		})
 	}
@@ -2020,19 +2068,15 @@ func (q *Query) serviceOwnedByKey(key, ownerKey string) bool {
 // (two services of one name in two domains) fall back to entity key, code and
 // reason, so the order does not depend on map iteration.
 func sortAttention(items []AttentionItem) {
-	sort.SliceStable(items, func(i, j int) bool {
-		a, b := items[i], items[j]
+	// slices.SortStableFunc, never sort.SliceStable: the reflective swapper moved
+	// every large item through typedmemmove, the attention read's main cost at
+	// x100 (round 6 stress leg)
+	slices.SortStableFunc(items, func(a, b AttentionItem) int {
 		if si, sj := severityOrder[a.Severity], severityOrder[b.Severity]; si != sj {
-			return si < sj
+			return cmp.Compare(si, sj)
 		}
-		if c := cmp.Compare(a.Category, b.Category); c != 0 {
-			return c < 0
-		}
-		if a.rank != b.rank {
-			return a.rank > b.rank
-		}
-		return cmp.Or(cmp.Compare(a.Label, b.Label),
-			cmp.Compare(a.Entity.Kind, b.Entity.Kind), cmp.Compare(a.Entity.Key, b.Entity.Key), cmp.Compare(a.Code, b.Code), cmp.Compare(a.Reason, b.Reason)) < 0
+		return cmp.Or(cmp.Compare(a.Category, b.Category), cmp.Compare(b.rank, a.rank), cmp.Compare(a.Label, b.Label),
+			cmp.Compare(a.Entity.Kind, b.Entity.Kind), cmp.Compare(a.Entity.Key, b.Entity.Key), cmp.Compare(a.Code, b.Code), cmp.Compare(a.Reason, b.Reason))
 	})
 }
 

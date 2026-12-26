@@ -14,7 +14,7 @@ await p.go(`#/golden-paths/${GP}`);
 const t = (await p.locator('#app').innerText()) + '\n' + (await p.locator('#app svg title').allTextContents()).join('\n');
 ok(/Builds on/.test(t) && /Created/.test(t) && /Every service it created/.test(t), `${GP}: what it builds on, what it created and every service it created`);
 const use = await p.locator('#app .gp-use').innerText().catch(() => '');
-ok(/pacto init \S+ --from \S+/.test(use) && /follows ladder|ladder/.test(use), `${GP}: how a developer starts from it (pacto init --from) and the ladder new services follow (${use.split('\n').slice(1, 3).join(' · ').slice(0, 90)})`);
+ok(/pacto init \S+ --from \S+/.test(use) && /follows ladder|ladder|move through/.test(use), `${GP}: how a developer starts from it (pacto init --from) and the ladder new services follow (${use.split('\n').slice(1, 3).join(' · ').slice(0, 90)})`);
 
 // every service the golden path created: the API's origin.behind is drawn on its page, and only there
 const kids = await p.$$eval('#app a[href^="#/services/"]', (A) => [...new Set(A.map((a) => decodeURIComponent(a.getAttribute('href').slice(11)).split(/[/?]/)[0]))]);
@@ -33,5 +33,5 @@ await p.go('#/sources/connect?step=1'); ok(/Pacto installation/.test(await p.loc
 
 const svc = kids[0];
 for (const th of ['light', 'dark']) for (const [w, h] of [[1440, 1000], [390, 844]]) { const q = await open(w, h, th);
-  for (const r of [`#/golden-paths/${GP}`, `#/golden-paths/${GP}/create`, ...(svc ? [`#/services/${encodeURIComponent(svc)}`] : []), '#/sources']) { await q.go(r); await q.scan(`${th} ${w} ${r}`); } }
+  for (const r of [`#/golden-paths/${GP}`, ...(svc ? [`#/services/${encodeURIComponent(svc)}`] : []), '#/sources']) { await q.go(r); await q.scan(`${th} ${w} ${r}`); } }
 await done('gpfed');

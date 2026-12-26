@@ -7,6 +7,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -14,8 +15,9 @@ import (
 )
 
 // draftsPage is the drafts a page holds when the caller names no
-// page_size: a draft summary is some 700 bytes.
-const draftsPage = 20
+// page_size: a draft summary, its accept command included, is some 900
+// bytes.
+const draftsPage = 15
 
 type blockDraftsArgs struct {
 	ID string `json:"id"`
@@ -35,12 +37,17 @@ type draftSummary struct {
 	Author       string     `json:"author"`
 	ActorClass   string     `json:"actorClass"`
 	IntentDigest string     `json:"intentDigest"`
+	Preview      string     `json:"preview,omitempty"`
 	CreatedAt    time.Time  `json:"createdAt"`
 	ExpiresAt    time.Time  `json:"expiresAt"`
+	// AcceptCommand is the command the person accepts the draft with, as
+	// pacto block drafts prints it (blockdraft.AcceptCommandOf).
+	AcceptCommand string `json:"acceptCommand"`
 }
 
-func summaryOf(d blockdraft.Draft) draftSummary {
-	return draftSummary{ID: d.ID, Kind: d.Kind, Name: d.Name, Author: d.Author, ActorClass: d.ActorClass, IntentDigest: d.IntentDigest, CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt}
+func summaryOf(registry string, d blockdraft.Draft, all []blockdraft.Draft) draftSummary {
+	return draftSummary{ID: d.ID, Kind: d.Kind, Name: d.Name, Author: d.Author, ActorClass: d.ActorClass, IntentDigest: d.IntentDigest, Preview: d.Preview,
+		CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt, AcceptCommand: blockdraft.AcceptCommandOf(registry, d, all)}
 }
 
 // storeDraft stores plan p, answered as view's draft, as a pending agent
@@ -53,7 +60,7 @@ func (b *BlockMode) storeDraft(ctx context.Context, p block.Plan, view *blockPla
 	}
 	view.Draft.ID, view.Draft.ExpiresAt = d.ID, &d.ExpiresAt
 	view.Draft.Accept = "the draft is pending in " + b.Pending.Repository + " until " + d.ExpiresAt.Format(time.RFC3339) + ", unsigned and never applied: " +
-		"a person reviews it and runs pacto block publish --pending " + d.ID + " --registry " + b.Pending.Registry + ", which plans it again and signs it as them, " +
+		"a person reviews it and runs " + blockdraft.AcceptCommand(b.Pending.Registry, d) + ", which plans it again and signs it as them, " +
 		"or withdraws it with pacto block drafts --withdraw " + d.ID + "; you withdraw it with pacto_block_withdraw"
 	return nil
 }
@@ -64,7 +71,7 @@ func registerBlockDrafts(server *mcpsdk.Server, b *BlockMode) {
 		Name:        "pacto_block_drafts",
 		Annotations: readOnly(true),
 		Description: "List the pending agent drafts pacto_block_plan stored on this server, newest first, one page at a time: pass a page's " +
-			"nextCursor as cursor for the next (20 drafts a page unless page_size says). Each draft is unsigned, " +
+			"nextCursor as cursor for the next (15 drafts a page unless page_size says). Each draft is unsigned, " +
 			"named by its author, actor class agent, waiting for a person and never applied. A draft lasts until a person publishes it " +
 			"with their own signature, the author or a person withdraws it, or it expires. You see the drafts you wrote and those whose " +
 			"blocks your view of the fleet holds; hidden counts the rest, never naming them. id answers one draft whole, its change included.",
@@ -116,7 +123,11 @@ func blockDrafts(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode,
 		if err != nil {
 			return nil, nil, err
 		}
-		r, err := jsonResult(d)
+		all, _ := b.Pending.List(ctx) // a preview's command names its other drafts; an unread list names this one
+		r, err := jsonResult(struct {
+			blockdraft.Draft
+			AcceptCommand string `json:"acceptCommand"`
+		}{d, blockdraft.AcceptCommandOf(b.Pending.Registry, d, all)})
 		return r, nil, err
 	}
 	a.PageSize = cmp.Or(a.PageSize, draftsPage)
@@ -149,7 +160,7 @@ func blockDrafts(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode,
 	}
 	page, next := blockdraft.Page(seen, p.Cursor, p.Limit)
 	for _, d := range page {
-		out.Drafts = append(out.Drafts, summaryOf(d))
+		out.Drafts = append(out.Drafts, summaryOf(b.Pending.Registry, d, seen))
 	}
 	if next != "" {
 		out.NextCursor = fleet.EncodeCursor(next, 0, digest)
@@ -160,7 +171,7 @@ func blockDrafts(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode,
 
 // blockWithdraw withdraws the caller's own pending draft a.ID.
 func blockWithdraw(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, a blockWithdrawArgs) (*mcpsdk.CallToolResult, any, error) {
-	user, _ := callerOf(ctx, req)
+	user, source := callerOf(ctx, req)
 	visible, err := b.draftVisible(ctx, req)
 	if err != nil {
 		return nil, nil, err
@@ -171,9 +182,9 @@ func blockWithdraw(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMod
 		return nil, nil, err
 	case !visible(d):
 		return nil, nil, refusal.New(refusal.NotFound, "id", "no pending draft "+a.ID+" in your view of the fleet")
-	case d.Author != user:
-		return nil, nil, refusal.New(refusal.NotAllowed, "id", "only the draft's author withdraws it here, and "+a.ID+" is "+d.Author+
-			"'s: a person withdraws it with pacto block drafts --withdraw "+a.ID)
+	}
+	if err := app.MCPWriteIdentity(user, source).MayWithdraw(d); err != nil {
+		return nil, nil, err // the one rule pacto block drafts --withdraw reads too (unified audit R13-35, RC89)
 	}
 	if err := b.Pending.Close(ctx, a.ID, blockdraft.StateWithdrawn, user, ""); err != nil {
 		return nil, nil, err

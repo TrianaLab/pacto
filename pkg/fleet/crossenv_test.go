@@ -219,6 +219,9 @@ func TestEnvPairsBounded(t *testing.T) {
 func TestTemporaryEnvironments(t *testing.T) {
 	mk := func(name, digest string, envs ...contract.Environment) RawRevision {
 		c := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: name, Version: "1.0.0"}, Environments: envs}
+		if name == "payments" {
+			c.Service.Owner = contract.Owner{Team: "team-payments"}
+		}
 		return RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{"v.yaml": {Data: []byte("a: 1\n")}}}, Digest: digest}
 	}
 	tmp := func(name, expires string) contract.Environment {
@@ -234,8 +237,8 @@ func TestTemporaryEnvironments(t *testing.T) {
 		Targets: []RawTarget{pay, pay2, cart, orders},
 	})))
 	got := q.TemporaryEnvironments(time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
-	want := []TemporaryEnvironment{{Name: "pr-12", Service: "cart", Expires: "2026-11-01T00:00:00Z", Expired: true},
-		{Name: "pr-12", Service: "payments", Expires: "2026-12-01T00:00:00Z"}, {Name: "pr-9", Service: "payments"}}
+	want := []TemporaryEnvironment{{Name: "pr-12", Service: "cart", Expires: "2026-11-01T00:00:00Z", Expired: true, Owner: publisherNotChecked},
+		{Name: "pr-12", Service: "payments", Expires: "2026-12-01T00:00:00Z", Owner: publisherNotChecked, Team: "payments"}, {Name: "pr-9", Service: "payments", Owner: publisherNotChecked, Team: "payments"}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("temporary environments %+v", got)
 	}

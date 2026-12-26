@@ -33,6 +33,9 @@ func TestDeliveryViewCommandsMatchRoutes(t *testing.T) {
 		{[]string{"published"}, "published"},
 		{[]string{"refusals"}, "refusals"},
 		{[]string{"caller"}, "caller"},
+		// RC10: the step evaluation, of one service and every blocked step, is the dashboard's own answer
+		{[]string{"steps", "payments"}, "steps?service=payments"},
+		{[]string{"steps", "--blocked"}, "steps?blocked=true"},
 	} {
 		out, err := runDelivery(t, d, "text", run.args...)
 		expect(t, err == nil, "%v: %v", run.args, err)

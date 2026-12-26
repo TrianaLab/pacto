@@ -48,11 +48,10 @@ func dashboardCacheDir(flag string, store any) string {
 func newDashboardCommand(svc *app.Service, v *viper.Viper, version string, d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "dashboard [sources...]",
-		Short: "Start a local web dashboard for exploring service contracts",
-		Long: `Launches an operational dashboard over the fleet snapshot: the same
+		Short: "Start the dashboard, where you see, gate and deliver changes",
+		Long: app.Tagline + " The dashboard is where you see, gate and deliver changes.\n\n" + `Launches an operational dashboard over the fleet snapshot: the same
 operational graph the CLI's ` + "`pacto fleet`" + ` commands query, served as a web UI.
 
-The dashboard is the exploration and observability layer of the Pacto system.
 It shows the same contracts the CLI manages and the operator verifies: Home
 (what needs you and the fleet drawn by domain), Delivery, Offerings, Build,
 Metrics, Data sources, the Audit log and Settings.

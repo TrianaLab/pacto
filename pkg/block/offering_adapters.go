@@ -5,6 +5,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -61,7 +62,106 @@ func (k *Kernel) adaptersOf(ctx context.Context, files map[string][]byte, b prod
 		}
 	}
 	out = append(out, producer.CheckAdapters(b, bound)...)
-	return append(out, validation.BindingValueFindings(read, available)...), notes
+	return append(out, atOwningLevel(oc, files, b, validation.BindingValueFindings(read, available))...), notes
+}
+
+// atOwningLevel is refused with each platform value the binding b sets on
+// a field teams fill (a property of the offering's core, a copy of the
+// interface's) refused at the level that owns it (unified audit R13-33,
+// RC80): its default is the interface's, so the refusal names level 3 and
+// its next step is the interface's defaults edit with the value the
+// caller gave, never the offering's plan again with nothing set.
+func atOwningLevel(oc *contract.Contract, files map[string][]byte, b producer.Binding, refused []refusal.Refusal) []refusal.Refusal {
+	params, _ := offeringParams(oc.Configurations, files)
+	props, _ := params["properties"].(map[string]any)
+	im := oc.Service.Implements
+	if len(props) == 0 || im == nil {
+		return refused
+	}
+	iface := ParseRef(im.Ref).Repo
+	registry, _, ok := strings.Cut(iface, "/interfaces/")
+	if !ok {
+		registry = path.Dir(iface)
+	}
+	for i, r := range refused {
+		field := r.Path[strings.LastIndex(r.Path, ".")+1:]
+		node, core := props[field].(map[string]any)
+		if r.Code != refusal.ParameterNotDeclared || !core || !strings.HasPrefix(r.Path, "adapter") {
+			continue
+		}
+		node = maps.Clone(node)
+		node["default"] = bindingValue(b, r.Path)
+		name := path.Base(iface)
+		refused[i].Message = field + " is a field teams fill, owned by the interface " + name + " (" + LevelName(3) +
+			"): its default is set there for every offering of it, never by the offering (" + LevelName(2) + "), which sets only its adapters' platform fields"
+		call := CallOf(Change{Kind: KindInterface, Name: name, Registry: registry}, map[string]any{"core.properties." + field: node})
+		_ = refused[i].Corrects(call.CLI, call.MCP) // sets it in place
+	}
+	return refused
+}
+
+// bindingValue is the value b sets at the binding path at
+// (adapterValues.<field> or adapters.<env>.values.<field>).
+func bindingValue(b producer.Binding, at string) any {
+	if f, ok := strings.CutPrefix(at, "adapterValues."); ok {
+		return b.AdapterValues[f]
+	}
+	rest, _ := strings.CutPrefix(at, "adapters.")
+	env, f, _ := strings.Cut(rest, ".values.")
+	return b.Adapters[env].Values[f]
+}
+
+// switchesAdapter reports whether set names an adapter of a binding: the
+// default, a class's or an environment's (its ref, a class's or the whole
+// override), any path but a value.
+func switchesAdapter(set map[string]any) bool {
+	for k := range set {
+		if k == "adapter" || strings.HasPrefix(k, "adapterByClass.") || strings.HasPrefix(k, "adapters.") && !strings.Contains(k, ".values") {
+			return true
+		}
+	}
+	return false
+}
+
+// DropUndeclared is the one rule of an adapter switch (builder round 10
+// B6), for every planner of an offering binding: when set names an
+// adapter, the platform values of producers no adapter now bound where they
+// apply declares (validation.UndeclaredBindingValues) are removed, each a
+// note that says so, so a value only the old adapter took never refuses
+// the switch. A value set itself sets stays, for the check to judge. read
+// gives the bundle a pinned adapter ref names, nil when it does not read:
+// nothing is dropped where such an adapter is bound.
+func DropUndeclared(producers []byte, set map[string]any, read func(Ref) *contract.Bundle) ([]byte, []Note) {
+	if !switchesAdapter(set) {
+		return producers, nil
+	}
+	b, err := producer.ParseBinding(producers)
+	if err != nil {
+		return producers, nil // the plan refuses a producers file that does not parse
+	}
+	a := validation.OfferingAdapters{Binding: b, ByRef: map[string]validation.OfferingAdapter{}}
+	for _, ref := range b.AdapterRefs() {
+		r := ParseRef(contract.TrimOCIScheme(ref))
+		if r.Digest == "" {
+			continue
+		}
+		if ab := read(r); ab != nil {
+			if ad, _, err := validation.ReadOfferingAdapter(ab.Contract, ab.FS); err == nil {
+				a.ByRef[ref] = ad
+			}
+		}
+	}
+	var notes []Note
+	for _, at := range validation.UndeclaredBindingValues(a) {
+		if _, own := set[at]; own {
+			continue
+		}
+		if raw, err := producer.SetYAML(producers, strings.Split(at, "."), nil); err == nil { // a file that parsed always edits
+			producers = raw
+			notes = append(notes, Note{Code: refusal.ParameterNotDeclared, Path: at, Message: at[strings.LastIndex(at, ".")+1:] + " will be removed: no adapter bound there takes it"})
+		}
+	}
+	return producers, notes
 }
 
 // staticAt is rep, what the conformance kit's static leg found of the
@@ -96,12 +196,23 @@ func (k *Kernel) proofsAt(ctx context.Context, rep adapterkit.Report, ref, at st
 	if k.o.AdapterProofs != nil {
 		p = k.o.AdapterProofs(ctx, ref)
 	}
-	next := "pacto block test adapter/" + path.Base(ParseRef(ref).Repo)
+	// The test of the adapter by the very reference the binding pins,
+	// never a bare name the registry resolves elsewhere (unified audit V20).
+	pinned := ref
+	if !strings.HasPrefix(pinned, contract.OCIScheme) {
+		pinned = contract.OCIScheme + pinned
+	}
+	next := "pacto block test " + pinned
 	held, unknown, refused := p.Judge(rep, true)
 	switch {
 	case refused != "":
-		return refusal.New(refusal.AdapterNotConformant, at, ref+": "+refused).WithCLI(next), nil
+		return refusal.New(refusal.AdapterNotConformant, at, ref+": "+refused).WithCLI(next).WithMCP(`pacto_block_test {"ref":"` + pinned + `"}`), nil
 	case unknown != "":
+		if strings.Contains(unknown, "--trust-file") {
+			next += " --trust-file <file>" // the proofs read once the trust list does
+			// an agent's server reads the trust list only when started with it (unified audit R4-38)
+			unknown += "; an MCP server reads it only when started as pacto mcp --trust-file <file>"
+		}
 		return nil, &Note{Code: refusal.AdapterNotConformant, Path: at, Next: next, Message: ref + ": " + unknown}
 	}
 	if self, _, _ := p.Judge(rep, false); held && !self {

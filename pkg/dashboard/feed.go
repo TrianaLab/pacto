@@ -8,11 +8,13 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -157,7 +159,7 @@ func snapshotChanges(next *fleet.Query, seen map[fleet.RevisionKey]bool, prev, n
 	at := snap.GeneratedAt
 	var out []FeedEvent
 	for k, rev := range snap.Revisions {
-		if !seen[k] {
+		if _, preview := block.PreviewOf(rev.Version); !seen[k] && !preview { // a preview's try is no publish of the service
 			seen[k] = true
 			out = append(out, FeedEvent{At: at, Type: FeedPublish, Source: "snapshot", service: rev.ServiceKey, revision: k,
 				Text: "Pacto saw " + cmp.Or(rev.Service+" "+rev.Version, string(k)) + " for the first time"})
@@ -432,10 +434,18 @@ func entryEvents(st delivery.StageObject, e delivery.HistoryEntry, ref productvi
 	for _, a := range e.Approvals {
 		if at, ok := timeAtOrAfter(a.AuthTime, start); ok {
 			out = append(out, FeedEvent{At: at, Type: FeedApproval, Entity: ref, Actor: a.By, Source: "delivery", Record: a.Record,
-				Text: a.By + " " + cmp.Or(decisionVerbs[a.Decision], string(a.Decision)) + " a change to " + where})
+				Text: a.By + " " + cmp.Or(decisionVerbs[a.Decision], string(a.Decision)) + " a change to " + where + reasonOf(a.Note)})
 		}
 	}
 	return out
+}
+
+// reasonOf is the reason a person typed with a decision, as the feed says it (R7-07): a reject never loses it
+func reasonOf(note string) string {
+	if note = strings.TrimSpace(note); note == "" {
+		return ""
+	}
+	return ". Reason: " + note
 }
 
 func timeAtOrAfter(v string, start time.Time) (time.Time, bool) {

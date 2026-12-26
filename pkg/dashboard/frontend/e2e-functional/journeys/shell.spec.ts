@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as yaml from 'js-yaml';
-import { test, expect, open, settled, view, title, api, codeOf } from './lib';
+import { test, expect, open, settled, view, title, api, codeOf, publishes } from './lib';
 import { PERSON_ONLY } from '../../src/app/kit/agentGuard';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -21,19 +21,33 @@ const MISSING: [string, string][] = [
 
 test.describe('EntityPage shell', () => {
   for (const [kind, hash] of MISSING) {
-    test(`[UC-SEARCH] edge: ${hash} says ${kind} not found with a back link and no button`, async ({ page }) => {
+    test(`[UC-SEARCH] edge: ${hash} says ${kind} not found with the same two ways out, a back link and Search for it (W30)`, async ({ page }) => {
       await open(page, hash);
       await expect(title(page)).toHaveText(`${kind} not found`);
       await expect(view(page).locator('[data-notfound] a[href^="#/"]')).toHaveCount(1);
-      await expect(view(page).locator('button, a.btn, summary').filter({ visible: true }), 'a not-found page offers no action').toHaveCount(0);
+      await expect(view(page).locator('button, a.btn, summary').filter({ visible: true }), 'a not-found page offers one action, the same everywhere').toHaveText(['Search for it']);
       await expect(title(page)).not.toContainText('%2F');
     });
   }
 });
 
+test.describe('search hands focus to the page', () => {
+  test('[UC-SEARCH] edge: a page search opens takes the focus, so the search box keeps no focus ring (cold test 2, M9)', async ({ page }) => {
+    await open(page, '#/');
+    await page.locator('#top-search').click();
+    await page.locator('#sq').fill('payments-webhooks');
+    const opts = page.locator('#sres [role=option]');
+    await expect.poll(async () => (await opts.first().innerText().catch(() => '')).trim(), { timeout: 10_000 }).toMatch(/^payments-webhooks\b/);
+    await opts.first().click();
+    await expect(page).toHaveURL(/#\/services\/payments-webhooks$/);
+    await expect(view(page).locator('h1')).toHaveText('payments-webhooks', { timeout: 20_000 });
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id ?? '')).toBe('main');
+  });
+});
+
 test.describe('permissions', () => {
   test.skip(!!process.env.BASE_URL, 'the browser demo switches persona by ?as=; live Kind signs in its own user');
-  // every route, in four parts: one walk of half of them ran past a test's budget on a loaded CI runner
+  // every route, in four parts: each page boots the demo's engine, and half of them ran past a test's budget on a loaded CI runner
   for (const half of [0, 1, 2, 3]) test(`[UC-AGENT] edge: as pay-agent, no publish, approve or reset control is enabled on any route and the badge stays (part ${half + 1} of 4)`, async ({ page }) => {
     test.setTimeout(600_000);
     const enabled: string[] = [];
@@ -74,10 +88,12 @@ test.describe('permissions', () => {
   });
   test('[UC-AGENT] happy: as alice, Ask for this change keeps the removal as a draft in the Review group', async ({ page }) => {
     await open(page, '#/build/golden-paths/http-service');
-    await view(page).locator('summary[data-ask], button[data-ask]').first().click();
-    const item = page.locator('.ovm-ask:visible');
+    // R13-22 (RC63): the ask for a removal sits under the header's More
+    await view(page).locator('.ph-more > button').click();
+    await page.locator('[data-del-ask]').filter({ visible: true }).first().click();
+    const item = page.locator('[data-ask]:visible, .ovm-ask:visible');
     if (await item.count()) await item.first().click();
-    await expect(view(page).locator('[role=status]').filter({ hasText: "It waits in the platform team's Review." })).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[role=status]').filter({ hasText: "It waits in the platform team's Review." }).first()).toBeVisible({ timeout: 15_000 });
     const l = await api(page, 'GET', '/api/block/drafts');
     expect(l.body.drafts.some((d: { actorClass: string; kind: string }) => d.actorClass === 'person' && d.kind === 'golden-path'), JSON.stringify(l.body)).toBe(true);
   });
@@ -85,10 +101,11 @@ test.describe('permissions', () => {
     await open(page, '#/build/path?focus=new:env');
     await view(page).locator('[data-envc-name]').fill('perf-e2e');
     await view(page).locator('[data-envc-add]').click();
+    // R5-04 (RC50): the ask opens the one Review and publish, whose verb sends the change to team platform after a fresh sign-in
     const bar = page.locator('.bk-bar');
-    await expect(bar.locator('[data-cf-publish], [data-cf-review]')).toHaveCount(0);
-    await bar.locator('button[data-ask]').click();
-    await expect(page.locator('[data-bk-asked]')).toHaveText("Asked. It waits in the platform team's Review.", { timeout: 15_000 });
+    await bar.locator('[data-cf-review]').click();
+    await publishes(page, page.locator('[data-cf-drawer] [data-cf-publish]', { hasText: /^Send to team platform for review/ }));
+    await expect(page.locator('[data-bk-asked]')).toHaveText("Proposed. It waits in team platform's Review.", { timeout: 15_000 });
     const l = await api(page, 'GET', '/api/block/drafts');
     expect(l.body.drafts.some((d: { actorClass: string; kind: string; name: string }) => d.actorClass === 'person' && d.kind === 'ladder' && d.name === 'platform-map'), JSON.stringify(l.body)).toBe(true);
   });

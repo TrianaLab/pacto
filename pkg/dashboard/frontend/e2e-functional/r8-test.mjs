@@ -60,7 +60,7 @@ await p.go('#/sources');
 ok((await p.locator('#app .srcmap').count()) === 1 && (await p.locator('#app .srcmap .sm-core').count()) === 1, 'Data sources: one diagram with Pacto in the center');
 const groups = await p.$$eval('#app .srcmap .sg .h4', (x) => x.map((e) => e.textContent.trim().toLowerCase()));
 ok(['clusters', 'delivery', 'provisioning', 'portals', 'registry', 'ci', 'observability', 'pacto installations'].every((n) => groups.some((x) => x.startsWith(n))), `groups by role around it (${groups.join(', ')})`);
-ok((await p.locator('#app .srcmap .src-c').count()) === 12 && (await p.$$eval('#app .srcmap .src-c', (x) => x.every((e) => /connected|partial|installed|Unknown/.test(e.textContent)))), 'each kind of the twelve shows its status in words');
+ok((await p.locator('#app .srcmap .src-c').count()) === 12 && (await p.$$eval('#app .srcmap .src-c', (x) => x.every((e) => /connected|partial|installed|joined|Unknown/.test(e.textContent)))), 'each kind of the twelve shows its status in words');
 ok((await p.locator('#app .ph a.btn.primary', { hasText: 'Connect a data source' }).count()) === 1 && !(await p.locator('#app .ph a', { hasText: 'Add a cluster' }).count()), 'one Connect flow: Connect a data source, no second Add a cluster button');
 ok(!(await p.locator('#app .int-sec, #app .src-grid, #app .cov, #app table').count()), 'no duplicate cards, sections or tables');
 const c = await p.evaluate(() => { const m = document.querySelector('.srcmap').getBoundingClientRect(), k = document.querySelector('.sm-core').getBoundingClientRect(); return { x: (k.left + k.width / 2 - m.left) / m.width, y: (k.top + k.height / 2 - m.top) / m.height }; });
@@ -74,18 +74,24 @@ let ax = await new AxeBuilder({ page: p }).include('#app').analyze(); ok(!ax.vio
 
 // a kind's instances: six at a time with a search, Fix and Disconnect on each source, its page one click away
 await p.go('#/sources?focus=src:k8s');
-const card = p.locator('.src-zoom .mt-card'); const nI = Number((await text('[data-srcz="k8s"]')).match(/· (\d+)/)?.[1] || 0);
-ok(nI > 6 && (await card.locator('.src-i').count()) === 6 && (await p.textContent('#src-qn')).includes(`+${nI - 6} more`), `more than six instances: six shown and +N more (${nI})`);
-ok((await card.locator('.src-i a', { hasText: 'Fix' }).count()) === 6 && (await card.locator('.src-i [data-act-del], .src-i button', { hasText: /^(Disconnect|Ask for this change)$/ }).count()) === 6, 'each source names Fix and Disconnect (Ask for this change for whoever may not)');
+// round 9: the Kubernetes card counts clusters, never the sources that read them, so the instances are counted by the list
+const card = p.locator('.src-zoom .mt-card'); const nI = 6 + Number((await p.textContent('#src-qn'))?.match(/\+(\d+) more/)?.[1] || 0);
+ok(nI > 6 && (await card.locator('.src-i').count()) === 6, `more than six instances: six shown and +N more (${nI})`);
+ok((await card.locator('.src-i a', { hasText: 'Fix' }).count()) === 6 && (await card.locator('.src-i [data-act-del], .src-i button', { hasText: /^(Disconnect|Ask to .+)$/ }).count()) === 6, 'each source names Fix and Disconnect (Ask to disconnect for whoever may not)');
 await p.fill('[data-srcq]', 'egress'); await p.waitForTimeout(200);
 ok((await card.locator('.src-i').count()) === 1 && /1 instance match "egress"/.test(await p.textContent('#src-qn')), 'search narrows the instances');
 ax = await new AxeBuilder({ page: p }).include('#app').analyze(); ok(!ax.violations.length, `axe on the instance list ${ax.violations.map((v) => v.id).join(',') || 0}`);
 await card.locator('.src-i .t1 a').first().click(); await p.settle();
 ok(/^#\/sources\/egress-/.test(await p.hash()) && (await p.locator('#app [data-srcedit]').count()) === 1, 'an instance opens its source page, with Edit');
-await p.go('#/sources?focus=src:crossplane');
-const bare = await p.$$eval('.src-zoom [data-xpinst]', (B) => B.map((e) => e.dataset.xpinst));
-ok(bare.includes('us-west') && !bare.includes('production'), `Install it only where Crossplane is not seen (${bare.join(', ')}; it runs on production)`);
+// R4-32 (RC26): the producers and Install it have one home, Build > The catalog; the Crossplane zoom names the clusters
+// and links there, both from the one selector (data/api/ops.ts crossplaneBare)
+await p.go('#/sources?focus=src:crossplane'); await p.settle();
+const xpHome = (await p.locator('[data-producers-home]').first().textContent({ timeout: 20000 }).catch(() => '')) || '';
+ok(/Crossplane is not seen on [^.]*us-west/.test(xpHome.replace(/\s+/g, ' ')) && (await p.locator('[data-producers-home] a[href*="open=producers"]').count()) === 1, 'the Crossplane zoom names where it is not seen and links to the producers');
 ok(/Backstage · 2/.test(await text('[data-srcz="backstage"]')) && (await p.locator('.src-zoom a', { hasText: 'Connect another' }).count()) === 1, 'a kind with two instances counts them; Connect another');
+await p.go('#/build/catalog?open=producers'); await p.waitForTimeout(1500);
+const bare = await p.$$eval('#producers [data-xpinst]', (B) => B.map((e) => e.dataset.xpinst));
+ok(bare.includes('us-west') && !bare.includes('production'), `Install it only where Crossplane is not seen (${bare.join(', ')}; it runs on production)`);
 
 // 390: Pacto first, the groups below
 const m = await open(390, 844); await m.go('#/sources');

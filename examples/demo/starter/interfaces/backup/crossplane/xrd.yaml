@@ -1,5 +1,5 @@
-# The XRD of the backup interface: scheduled backups of one service's
-# namespace and its stateful claims. The core every adapter honours sits at
+# The XRD of the backup interface: scheduled backups of one data store,
+# a database or a bucket that names the backup in its backup input. The core every adapter honours sits at
 # spec, each adapter's extensions at spec.extensions.<adapterKey>, which
 # Pacto validates against that adapter's schema; the adapter picks the
 # Composition. volumeSnapshotClass stays declared for the composites starter
@@ -30,7 +30,7 @@ spec:
       schema:
         openAPIV3Schema:
           type: object
-          description: Scheduled backups of one service's namespace and its stateful claims.
+          description: Scheduled backups of one data store, a database or a bucket that names the backup in its backup input.
           properties:
             spec:
               type: object
@@ -38,7 +38,7 @@ spec:
               properties:
                 method:
                   type: "string"
-                  description: "csiSnapshot (volume snapshots), fileCopy (file-level copy) or databaseNative (the claimed database's own backup), set once."
+                  description: "How a backup is taken: volume snapshots, file copies or the database's own backups."
                   enum: ["csiSnapshot", "fileCopy", "databaseNative"]
                   default: "csiSnapshot"
                   x-kubernetes-validations:
@@ -52,7 +52,7 @@ spec:
                     driver: {type: string, pattern: "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$", maxLength: 63}
                 schedule:
                   type: "string"
-                  description: "When a backup runs, as a five-field cron expression."
+                  description: "When a backup runs, as a five-field cron expression in UTC: 0 2 * * * runs every day at 02:00 UTC."
                   pattern: "^([0-9*/,-]+ ){4}[0-9*/,-]+$"
                   maxLength: 64
                   default: "0 2 * * *"
@@ -64,9 +64,13 @@ spec:
                   default: 30
                 storageLocation:
                   type: "string"
-                  description: "The Velero backup storage location, the bucket the platform team names for it."
+                  description: "Where the backups are kept: one of the storage locations the platform team allows in this installation."
                   pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
                   maxLength: 63
+                backupNow:
+                  type: string
+                  format: date-time
+                  description: "When a governed backup operation concluded, written by the Pacto provider adapter: each new value takes one backup of what the schedule backs up."
                 restore:
                   type: object
                   description: "What a governed restore operation brings back, written by the Pacto provider adapter: the Velero backup to restore (snapshot), or the newest one of the schedule, into targetNamespace."

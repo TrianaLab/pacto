@@ -1,6 +1,23 @@
 <script lang="ts">
+  import FactFig from '../../kit/FactFig.svelte';
+  import Act from '../../kit/Act.svelte';
+  import { docsAt } from '../../kit/docs.ts';
+  import { figAttrs } from '../../data/figures.ts';
+  import { keyWords, valueSaid } from '../../data/deltaWords.ts';
+  import { writtenSaid, waitsFor } from '../../data/changeFlow.ts';
+  import { waitsOn } from '../../data/write.ts';
+  import { proposedSettings, proposedEdits } from '../../data/flows/proposed.ts';
+  import { fact } from '../../data/facts.registry.ts';
+  import { may, objRef } from '../../kit/acting.ts';
+  import ChangeFlow from '../../kit/ChangeFlow.svelte';
+  import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
+  import { identity } from '../../kit/human.ts';
+  import { words } from '../../data/refusal.ts'; // a chart key reads in words under one heading level (flow audit B6)
+  const keyTitle = (t: string) => { const w = words(t); return w.charAt(0).toUpperCase() + w.slice(1); };
   import Term from '../../kit/Term.svelte';
-  import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
+  import { PLATFORM } from '../../../lib/session.svelte.ts';
+  import { mayChange, decision, drafts as asDraft, denied } from '../../data/flows/perm.ts';
+  import { EMPTY_LINE, AGENTS_HREF } from '../../data/flows/words.ts';
   import { W } from '../../kit/words.ts';
   import Fold from '../../kit/Fold.svelte';
   // viewSettings() with its setRow(), setHist(), exportSection(), agentSection(), breakGlass() and
@@ -10,29 +27,26 @@
   // log about the settings declaration. A row reads the newest declaration; with none, what the host reads, else
   // unknown, never a chart default. A caller without settingsWrite reads every value and its code.
   import { untrack } from 'svelte';
+  import NoMatch from '../../kit/NoMatch.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
-  import Pv from '../../kit/Pv.svelte';
+  import WhoCan from '../../kit/WhoCan.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
   import type { DelItem } from '../../kit/del.ts';
   import SelfBanner from './SelfBanner.svelte';
   import AgentLine from './AgentLine.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
-  import { plural, withQ, envHref, detailHref, short } from '../../kit/kit.ts';
+  import { plural, withQ, envHref, detailHref, short, durDays, daysDur } from '../../kit/kit.ts';
   import { copyText, toast } from '../../ui.svelte.ts';
-  import { actionSpec, confirmAct } from '../../kit/acting.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { api, type BlockPlan, type BlockPublished } from '../../../lib/api.ts';
-  import { changes, mergeEdits, parseInput, show, needsPerson, sensitiveKeysFromSchema, type Field, type Values } from '../../../lib/settings.ts';
-  import { readSettingsDecl, installSettingsActs, cfHref } from '../../data/api/arrives.ts';
+  import { changes, mergeEdits, parseInput, show, humanValue, needsPerson, sensitiveKeysFromSchema, type Field, type Values } from '../../../lib/settings.ts';
+  import { readSettingsDecl, installSettingsActs, cfHref, SETG, SETI, setMatch, setValuesOf, setShow, setYaml, fieldMap, restOf, versionOf, valueAt, diffOf, type SetItem, type SetDecl, type BlockView, ageWords, type VGate } from '../../data/flows/reads.ts';
   installSettingsActs();
-  import { SETG, SETI, setValuesOf, setShow, setYaml, fieldMap, restOf, versionOf, valueAt, diffOf, type SetItem, type SetDecl, type BlockView } from '../../data/api/settings.ts';
   import type { components } from '../../../lib/generated/schema';
   import type { AuditPage } from '../ops/ops.ts';
   import type { Route } from '../../router.ts';
-  import { ageWords, type VGate } from '../../data/api/vulns.ts';
-  import { agentLevelOf, agentSaid, draftSaid, DRAFT_HREF } from '../../kit/vocab.ts';
+  import { agentLevelOf, agentSaid } from '../../kit/vocab.ts';
 
   type Risk = components['schemas']['Fleet.OverviewException'];
   type Props = { route: Route; inst?: components['schemas']['Fleet.Installation'] | null; audit?: AuditPage | null; clusters?: string[] | null; gates?: VGate[] | null; decl?: SetDecl | null; risks?: Risk[] | null };
@@ -54,55 +68,77 @@
   const sensitive = $derived(D.schema ? sensitiveKeysFromSchema(D.schema) : []);
   const cur = $derived(D.history[0]);
   const ver = $derived(versionOf(cur));
-  const viewer = $derived(q.get('as') === 'viewer' || !D.write);
+  // view only (flow audit C1): the server's settingsWrite and the one canChange check every page reads; a viewer sees no
+  // control that changes anything and one sentence that says why
+  // W34 RC58: the one agent-access page; may() says whether the grant applies, goes to team platform as a draft, or is asked for
+  const grant = $derived(may({ owner: PLATFORM, verb: 'grant', what: 'agent access' }));
+  // R4-04 (RC02): the one decision for the settings: team platform publishes them; a person on another team edits them and
+  // sends the change to team platform as a draft they review (never only a mailto); a view-only person reads them
+  const dec = $derived(decision(PLATFORM));
+  const proposing = $derived(asDraft(dec) && q.get('view') !== 'reader');
+  const viewer = $derived(q.get('view') === 'reader' || !D.write || !mayChange(PLATFORM));
+  // the settings form: a person whose change goes to team platform as a draft edits it too (setViewer); the agents keep
+  // their own grant decision (grant, below)
+  const setViewer = $derived(q.get('view') === 'reader' || denied(dec) || (!proposing && viewer));
   const host = $derived(setValuesOf(inst));
   const rest = $derived(restOf(D.schema));
-  const restN = $derived(rest.reduce((n, g) => n + g.fields.length, 0));
+  // the chart values the groups leave out, counted as the one held figure of the page (the schema this page holds whole)
+  const restN = $derived(rest.some((g) => g.fields.length > 0));
   const item = (f: Field): SetItem => ({ key: f.key, label: f.key, help: f.help });
+  // R10-06 (RC64): a setting's change in words: its label (never the raw key) and its values by valueSaid (never JSON)
+  const keyLabel = (k: string) => SETI.find((it) => it.key === k)?.label ?? keyWords(k);
+  const said = (v: unknown) => (v && typeof v === 'object' ? valueSaid(v) : show(v));
   const shownItems = $derived(SETI.filter((it) => !D.schema || fields.has(it.key)));
   const SRC = 'Where the current value comes from';
+  // R9-38 (RC81): a setting with no value says what applies instead (its default), never an empty box
+  const unsetSaid = (it: SetItem, f: Field) => it.unset ?? (f.def !== undefined && f.def !== '' && f.def !== null ? `not set: the default ${show(f.def)} applies` : 'not set');
 
   // the pending change: edits over the current declaration (Promote version N plans an earlier version through its confirm)
   let edits = $state<Values>({});
-  let plan = $state<BlockPlan | null>(null), planErr = $state(''), planning = $state(false), confirming = $state(false);
-  let published = $state<BlockPublished | null>(null), pubErr = $state('');
   const current = $derived((cur?.values ?? {}) as Values);
   const pending = $derived(changes(current, [...fields.values()], edits));
   const personKeys = $derived(pending.map(([k]) => k).filter((k) => needsPerson(sensitive, k)));
   const values = (): Values => mergeEdits(current, Object.fromEntries(pending.map(([k, , now]) => [k, now])));
-  const reset = () => { plan = null; planErr = ''; confirming = false; };
-  const set = (f: Field, raw: string | boolean) => { edits = { ...edits, [f.key]: parseInput(f, raw) }; reset(); published = null; };
+  // R5-04 (RC50): the settings change publishes through the one Review and publish (ChangeFlow): its sentences are the
+  // changed settings, each with Remove from draft, then a fresh sign-in, and a person off team platform sends it to them
+  // as a draft (kit/propose.ts), the same rule for the default approvers' chips as for every other setting
+  const setFlow = createBlockFlow(() => [{ kind: 'settings', values: values() }], { propose: () => (proposing ? dec.who : '') });
+  // R7-08 (RC03): a change sent to a team waits for it, from the one write store (data/write.ts pendingOf), so the page
+  // never shows the values it holds as if they applied: the header keeps the version in force and each value says who it waits for
+  const waiting = $derived(setFlow.proposed || waitsOn('settings:settings'));
+  // R10-33 (RC03): after a reload the change sent to team platform is laid over the version in force again, from the one
+  // pending store (data/write.ts pendingBody): each proposed value is listed and marked waiting, as the banner says
+  let overlaid = false;
+  const marked = $derived(pending.length > 0);
+  $effect(() => { if (overlaid || !cur || !waiting || Object.keys(edits).length) return; overlaid = true; edits = proposedEdits([...fields.keys()], current, proposedSettings()); });
+  const reset = () => setFlow.reset();
+  const set = (f: Field, raw: string | boolean) => { edits = { ...edits, [f.key]: parseInput(f, raw) }; reset(); };
   // Default approvers are owner-signer rules {name, issuer, subject}: a chip is the person the rule matches, and Add makes
   // the rule for a person who signs in through the installation's OIDC issuer (the subject anchored to that one person)
   const APPROVERS = 'declare.defaultApprovers.bootstrap';
   type Rule = { name: string; issuer: string; subject: string };
   const who = (r: Rule) => r.subject.replace(/^\^|\$$/g, '').replace(/\\(.)/g, '$1');
   let apErr = $state('');
-  const setRaw = (f: Field, v: unknown) => { edits = { ...edits, [f.key]: v as Values[string] }; reset(); published = null; };
+  const setRaw = (f: Field, v: unknown) => { edits = { ...edits, [f.key]: v as Values[string] }; reset(); };
+  const unset = (k: string) => { const { [k]: _, ...rest } = edits; void _; edits = rest; };
   const addApprover = (f: Field, L: Rule[], el: HTMLInputElement) => {
     const IK = 'dashboard.auth.oidc.issuerURL', p = el.value.trim(), issuer = String(IK in edits ? edits[IK] : (valueAt(IK, fields.get(IK), cur, host)?.v ?? ''));
-    if (!/^[^@\s]+@[^@\s]+$/.test(p)) { apErr = p ? 'ParameterInvalid: name a person by email' : 'ParameterRequired: type the email of the person to add'; el.focus(); return; }
-    if (!issuer) { apErr = 'ParameterRequired: set the OIDC issuer first; a rule names the issuer the person signs in through'; return; }
+    if (!/^[^@\s]+@[^@\s]+$/.test(p)) { apErr = p ? 'Name a person by their email.' : 'Type the email of the person to add.'; el.focus(); return; }
+    if (!issuer) { apErr = 'Set the OIDC issuer first: a rule names the issuer the person signs in through.'; return; }
     apErr = '';
     if (!L.some((r) => who(r) === p)) setRaw(f, [...L, { name: p.split('@')[0].toLowerCase().replace(/[^a-z0-9-]+/g, '-'), issuer, subject: '^' + p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$' }]);
     el.value = '';
   };
   // Fix re-applies the declaration, at once: the current version is published again, with Undo
-  const fixDrift = async () => { const id = `settings-rollback:${ver}`; await confirmAct(id, await actionSpec(id)); };
   const discard = () => { edits = {}; reset(); toast('The change was discarded; nothing was published'); };
-  const errOf = (e: unknown) => { const x = e as { code?: string; message?: string }; return `${x.code ? x.code + ' ' : ''}${x.message ?? String(e)}`; };
-  async function preview() {
-    planning = true; reset();
-    try { plan = await api.blockPlan({ kind: 'settings', values: values() }); } catch (e) { planErr = errOf(e); } finally { planning = false; }
-  }
-  async function publish() {
-    pubErr = '';
-    try {
-      published = await api.blockPublish({ kind: 'settings', values: values(), intentDigest: plan?.intentDigest ?? '' });
-      edits = {}; reset();
-      fresh = await readSettingsDecl();
-    } catch (e) { pubErr = errOf(e); }
-  }
+  // after a publish the declaration reads again, so the pending list empties against the version just published
+  $effect(() => { if (setFlow.published.length && !setFlow.proposed) void readSettingsDecl().then((x) => (fresh = x)); });
+  const nextVer = $derived(Number(ver || 0) + 1);
+  const setNotes = $derived([
+    ...(setFlow.plan?.level ? [`Pacto's write scale moves from ${setFlow.plan.level.from} to ${setFlow.plan.level.to}.${(setFlow.plan.level.adds ?? []).map((a) => ` Adds ${a}.`).join('')}${(setFlow.plan.level.stops ?? []).map((x) => ` Stops ${x}.`).join('')}`] : []),
+    ...(setFlow.plan?.ownedBy || gitops ? [`${setFlow.plan?.ownedBy || 'Argo CD'} applies Pacto's release. The settings are still published to OCI and the operator applies them${setFlow.plan?.gitOpsPath ? `; ${setFlow.plan.gitOpsPath}` : ''}.`] : []),
+    `Publishes settings version ${nextVer}, signed; the operator reconciles it and rolls itself when a key needs a restart. To go back, promote an earlier version.`,
+  ]);
 
   const yaml = $derived(cur ? `# settings version ${ver}, ${cur.ref}\n${setYaml(current)}` : `# No settings declaration is published yet: what the host reads, every other key unknown\n${setYaml(Object.fromEntries(Object.entries(host).map(([k, x]) => [k, x.v])))}`);
   const spec = promptOf({ kind: 'installation settings', name: 'pacto', goal: 'Explain and change how this Pacto installation runs', cmd: 'pacto block list --kind settings', mcp: 'pacto_block_get {ref: settings}', scope: 'read-only',
@@ -118,7 +154,7 @@
       { name: 'application.yaml', kind: 'Argo CD Application', text: `# the Application that applies Pacto's release\nspec:\n  source:\n    helm:\n      valuesObject:\n${ind(vals, 8)}` }] });
   // delItems for settings: Reset overrides to default plans an empty declaration, every key back to the chart
   // default; the dialog shows what the server answers (pacto block plan settings --values settings.yaml)
-  const dels = $derived<DelItem[]>(cur && Object.keys(current).length ? [{ key: 'settings:overrides', label: 'Reset overrides to default', verb: 'Reset', kind: 'settings', name: 'overrides',
+  const dels = $derived<DelItem[]>(cur && Object.keys(current).length ? [{ key: 'settings:overrides', label: 'Reset overrides to default', ask: 'Reset overrides to default', verb: 'Reset', kind: 'settings', name: 'overrides',
     uses: diffOf(current, {}).map(([k, a]) => `${k} ${show(a)} → default ${fields.get(k)?.def === undefined ? 'unknown' : show(fields.get(k)?.def)}`), usesLabel: 'What goes back to the default', sensitive: true, change: { kind: 'settings', values: {} } }] : []);
   // the agent-scope delItems: Revoke plans that agent access without the one identity a row names, or the whole
   // document (pacto block plan agent-access/<name> --action delete, the name an identity it lists or the document's own);
@@ -129,14 +165,16 @@
       uses: [`${id} loses this agent access's tools at its next call; the other identities keep them`, 'drafts it already proposed stay open; a person decides them', 'the Audit log keeps every call it made'], change: { kind: 'agent-access', name: id, action: 'delete' } })) : []),
     { key: 'agent-scope:' + g.name, label: 'Revoke agent access', verb: 'Revoke', kind: 'agent access', name: scopeOf(g), short: 'Revoke', sensitive: true, usesLabel: 'Impact',
       uses: ['the agents it names lose its tools at their next call', 'drafts it already proposed stay open; a person decides them', 'the Audit log keeps every call it made'], change: { kind: 'agent-access', name: g.name, action: 'delete' } }];
-  const applyPrompt = $derived(promptOf({ kind: 'installation settings', name: 'pacto', goal: `Apply ${plural(pending.length, 'settings change')} to the installation`, cmd: 'pacto block plan settings --values settings.yaml && pacto block publish settings', mcp: 'pacto_block_plan {kind: settings}, then pacto_block_publish', scope: 'plan',
+  const applyPrompt = $derived(promptOf({ kind: 'installation settings', name: 'pacto', goal: 'Apply the changed settings to the installation', cmd: 'pacto block plan settings --values settings.yaml && pacto block publish settings', mcp: 'pacto_block_plan {kind: settings}, then pacto_block_publish', scope: 'plan',
     steps: [`Changes: ${pending.map(([k, a, b]) => `${k} ${show(a)} -> ${show(b)}`).join('; ')}`, 'Run pacto_block_plan (kind settings) and show the diff and its impact.', 'Publish with pacto_block_publish only after a person reviewed it; sensitive settings wait for a second person.'] }));
 
   // Find a setting: the live filter over each row's label, key and help; a group with no match hides
   // ?q= (the frame's Level link opens #/settings?q=level) starts the filter
   let find = $state(untrack(() => route.query.get('q') ?? ''));
-  const hit = (it: SetItem) => { const s = find.trim().toLowerCase(); return !s || (it.label + ' ' + it.key + ' ' + it.help).toLowerCase().includes(s); };
-  const matches = $derived(shownItems.filter(hit).length + (find.trim() ? rest.reduce((n, g) => n + g.fields.map(item).filter(hit).length, 0) : 0));
+  // V25 RC15: the one setting matcher the palette reads too (setMatch: the key in words, so 'break glass' finds breakGlass)
+  const hit = (it: SetItem) => setMatch(it, find);
+  // the settings Find matches on every tab: the held figure of the search box's matches
+  const matches = $derived(shownItems.some(hit) || (!!find.trim() && rest.some((g) => g.fields.map(item).some(hit))));
   let restOpen = $state(false);
 
   // Export as chart: the form. pacto export helm reads every cluster with the caller's own kubeconfig, which
@@ -154,10 +192,11 @@
   // Edit (#600 M13c2, M15l): the agent access form prefilled with the document as published, named as it is, so its plan
   // is the next version of the same document; the address names what is edited and the page to return to
   // Let it propose (#600 M16 phase 11): the same edit at the propose level, opened on its review, so publishing it is one click
-  const editAgent = (g: BlockView, mode = '') => {
-    const v = g.values ?? {};
-    try { sessionStorage.setItem('pacto-cf-agent', JSON.stringify({ name: g.name, edit: g.name, mode: mode || agentLevelOf(v.tools), ids: idsOf(g).join(', '), envs: Array.isArray(v.environments) ? (v.environments as unknown[]).map(String) : [] })); } catch { /* storage off: the form opens with the name alone */ }
-    location.hash = cfHref('agent', mode ? 4 : 1, { edit: g.name, back: '#/settings/agents' });
+  // at: the step it opens on (3, Who may connect: a new agent joins the grant of its level, R6-34)
+  const editAgent = (g: BlockView, mode = '', at = mode ? 4 : 1) => {
+    // RC46 (R11-07): opening an edit keeps no draft: the form opens on the grant as published (CfOther reads it by the
+    // address's edit and mode), and a draft is kept from the person's first change
+    location.hash = cfHref('agent', at, { edit: g.name, back: AGENTS_HREF, mode });
   };
   const idsOf = (g: BlockView) => (Array.isArray(g.values?.identities) ? (g.values.identities as unknown[]).map(String) : []);
   // #/settings#breakglass lands here as ?open=breakglass: the part it names scrolls into view
@@ -165,60 +204,56 @@
 </script>
 
 {#snippet ctl(it: SetItem, f: Field | undefined, x: ReturnType<typeof valueAt>, id: string)}{@const v = f && f.key in edits ? edits[f.key] : x?.v}
-  {#if viewer || !f || f.readOnly}<span class="set-ro" id={id} aria-describedby="{id}-h">{setShow(it, x)}</span>{#if f?.readOnly}<small>another document holds it</small>{/if}
+  {#if setViewer || !f || f.readOnly}<span class="set-ro" id={id} aria-describedby="{id}-h">{setShow(it, x)}</span>{#if f?.readOnly}<small>another document holds it</small>{:else if f && setViewer}<small data-set-why><WhoCan owner={PLATFORM} what="change {it.label}" /></small>{/if}
   {:else if f.control === 'bool'}<label class="chk set-sw"><input type="checkbox" role="switch" id={id} checked={v === true} aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.checked)}> {v === true ? 'On' : 'Off'}</label>
   {:else if f.control === 'enum' || it.options}<select id={id} aria-label={it.label} aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.value)}>{#if v === undefined || v === null || v === ''}<option value="" selected>{x ? 'not set' : 'unknown'}</option>{/if}{#each it.options ?? f.options as o (o)}<option value={o} selected={String(v) === o}>{it.labels?.[o] ?? o}</option>{/each}</select>
-  {:else if f.control === 'number'}<span class="set-num"><input type="number" inputmode="numeric" id={id} value={v ?? ''} aria-label="{it.label}{it.unit ? ' in ' + it.unit : ''}" aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.value)}>{#if it.unit}<span aria-hidden="true">{it.unit}</span>{/if}</span><small>the plan refuses a value out of its range</small>
-  {:else if f.key === APPROVERS}{@const L = Array.isArray(v) ? (v as Rule[]) : []}<span class="set-chipbox"><ul class="pe-chips" aria-label={it.label}>{#each L as r, j (j)}<li class="pe-chip"><span title="{r.name} · {r.issuer}">{who(r)}</span>{#if canChange(PLATFORM)}<button type="button" aria-label="Remove {who(r)}" onclick={() => setRaw(f, L.filter((_, k) => k !== j))}>×</button>{/if}</li>{/each}</ul><span class="pe-add"><input id={id} aria-label="Add to {it.label}" placeholder="Add" autocomplete="off" spellcheck="false" aria-describedby="{id}-c" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addApprover(f, L, e.currentTarget); } }}><button type="button" class="btn sm" onclick={(e) => addApprover(f, L, (e.currentTarget.previousElementSibling as HTMLInputElement))}>Add to {it.label.toLowerCase()}</button></span><small id="{id}-c">{apErr || 'a person who signs in through the OIDC issuer, by email'}</small></span>
-  {:else if f.control === 'text' || f.control === 'list'}<input type="text" id={id} value={f.control === 'list' ? (Array.isArray(v) ? v.join(', ') : '') : (v ?? '')} aria-label={it.label} aria-describedby="{id}-h" spellcheck="false" autocomplete="off" onchange={(e) => set(f, e.currentTarget.value)}>{#if f.control === 'list'}<small>Separate values with commas</small>{/if}
-  {:else}<span class="set-ro" id={id} aria-describedby="{id}-h">{setShow(it, x)}</span><small>change it in the code: <span class="mono">pacto block plan settings --values settings.yaml</span></small>{/if}
+  {:else if f.control === 'number'}<span class="set-num"><input type="number" inputmode="numeric" id={id} value={v ?? ''} aria-label="{it.label}{it.unit ? ' in ' + it.unit : ''}" aria-describedby="{id}-h" onchange={(e) => set(f, e.currentTarget.value)}>{#if it.unit}<span aria-hidden="true">{it.unit}</span>{/if}</span><small data-set-range>{f.min != null && f.max != null ? `From ${f.min} to ${f.max}${it.unit ? ` ${it.unit}` : ''}: the plan refuses a value outside it` : f.min != null ? `At least ${f.min}${it.unit ? ` ${it.unit}` : ''}: the plan refuses less` : f.max != null ? `At most ${f.max}${it.unit ? ` ${it.unit}` : ''}: the plan refuses more` : 'The plan checks the value against the settings schema'}</small>
+  {:else if f.key === APPROVERS}{@const L = Array.isArray(v) ? (v as Rule[]) : []}<span class="set-chipbox"><ul class="pe-chips" aria-label={it.label}>{#each L as r, j (j)}<li class="pe-chip"><span title="{r.name} · {r.issuer}">{who(r)}</span><button type="button" class="linkb" data-ap-remove={who(r)} aria-label="Remove {who(r)} from {it.label.toLowerCase()}" title={proposing ? `Remove ${who(r)}: the change goes to team ${dec.who} as a draft` : `Remove ${who(r)}`} onclick={() => setRaw(f, L.filter((_, k) => k !== j))}>Remove</button></li>{/each}</ul><span class="pe-add"><input id={id} aria-label="Add to {it.label}" placeholder="Add" autocomplete="off" spellcheck="false" aria-describedby="{id}-c" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addApprover(f, L, e.currentTarget); } }}><button type="button" class="btn sm" onclick={(e) => addApprover(f, L, (e.currentTarget.previousElementSibling as HTMLInputElement))}>Add to {it.label.toLowerCase()}</button></span><small id="{id}-c">{apErr || 'a person who signs in through the OIDC issuer, by email'}</small></span>
+  <!-- R12-37 (RC34): a duration is one number in days, stored as the Go duration the schema takes ("168h" reads 7 days), never free text -->
+  {:else if it.dur && f.control === 'text'}{@const d = durDays(v)}<span class="set-num"><input type="number" inputmode="numeric" id={id} value={d ?? ''} placeholder="7" aria-label="{it.label} in days" aria-describedby="{id}-h" data-set-dur onchange={(e) => set(f, daysDur(e.currentTarget.value))}><span aria-hidden="true">days</span></span>{#if v === undefined || v === null || v === ''}<small data-set-default>{unsetSaid(it, f)}</small>{/if}
+  {:else if f.control === 'text' || f.control === 'list'}<input type="text" id={id} value={f.control === 'list' ? (Array.isArray(v) ? v.join(', ') : '') : (v ?? '')} aria-label={it.label} aria-describedby="{id}-h" placeholder={unsetSaid(it, f)} spellcheck="false" autocomplete="off" onchange={(e) => set(f, e.currentTarget.value)}>{#if v === undefined || v === null || v === ''}<small data-set-default>{unsetSaid(it, f)}</small>{/if}{#if f.control === 'text' && typeof v === 'string' && humanValue(v) !== v}<small data-set-words>{humanValue(v)}</small>{/if}{#if f.control === 'list'}<small>Separate values with commas</small>{/if}
+  {:else}<span class="set-ro" id={id} aria-describedby="{id}-h">{setShow(it, x)}</span><small>it changes in the code, under Ask an agent</small>{/if}
 {/snippet}
 {#snippet row(it: SetItem)}{@const f = fields.get(it.key)}{@const x = valueAt(it.key, f, cur, host)}{@const id = 'set-' + it.key.replace(/\W+/g, '-')}{@const ch = pending.find(([k]) => k === it.key)}{@const lv = cur && !ch ? host[it.key] : undefined}
-  <div class="set-row" class:changed={!!ch} data-skey={it.key} hidden={!hit(it)}><div class="set-l"><b>{it.label}</b>{#if needsPerson(sensitive, it.key)}{' '}<span class="tag dash" title="An agent that proposes this setting gets SettingNeedsPerson, and a second person approves it">a person approves it</span>{/if}{#if it.secret}{' '}<span class="tag">Secret reference</span>{/if}{#if ch}{' '}<span class="tag acc">changed</span>{/if}<span class="set-help" id="{id}-h">{it.help}</span><span class="set-meta"><span class="mono">{it.key}</span> · <span title={x ? x.tip : SRC}>{x ? x.src : 'not read'}</span>{#if x?.prov}{' '}<Pv kind={x.prov} tip={x.tip} />{/if}{#if ch}{' · '}was {show(ch[1])}{/if}</span></div>
-    <div class="set-c">{@render ctl(it, f, x, id)}{#if lv && x?.src === 'declared' && show(lv.v) !== show(x.v)}<p class="set-live" data-live-k={it.key}><span class="lv-dot" aria-hidden="true"></span><span>live <b>{show(lv.v)}</b></span><span class="more" title={lv.tip}>read from the installation</span><span class="set-drift"><span class="g g-warn" aria-hidden="true">▲</span> drift: declared {show(x.v)}, live {show(lv.v)}</span>{#if !viewer}<span class="set-fix"><button type="button" class="btn sm" onclick={() => fixDrift()}>Fix: re-apply {show(x.v)}</button><button type="button" class="btn sm" onclick={() => f && setRaw(f, lv.v)}>Adopt live</button></span>{/if}</p>{/if}</div></div>
+  <div class="set-row" class:changed={!!ch} data-skey={it.key} hidden={!hit(it)}><div class="set-l"><b>{it.label}</b>{#if needsPerson(sensitive, it.key)}{' '}<span class="tag dash" title="An agent cannot change this setting alone: a second person approves it">a person approves it</span>{/if}{#if it.secret}{' '}<span class="tag">Secret reference</span>{/if}{#if ch}{' '}<span class="tag acc" data-set-pill={waiting ? 'waits' : 'changed'}>{waiting ? waitsFor(waiting) : 'changed'}</span>{/if}<span class="set-help" id="{id}-h">{it.help}</span><span class="set-meta"><span class="mono">{it.key}</span> · <span title={x ? x.tip : SRC}>{x ? x.src : 'not read'}</span>{#if ch}{' · '}was {show(ch[1])}{/if}</span></div>
+    <div class="set-c">{@render ctl(it, f, x, id)}{#if lv && x?.src === 'declared' && show(lv.v) !== show(x.v)}<p class="set-live" data-live-k={it.key}><span>live <b>{show(lv.v)}</b></span><span class="more" title={lv.tip}>read from the installation</span><span class="set-drift"><span class="g g-warn" aria-hidden="true">▲</span> drift: declared {show(x.v)}, live {show(lv.v)}</span>{#if !viewer}<span class="set-fix"><Act action={{ act: `settings-rollback:${ver}`, ref: objRef('settings', 'pacto') }} class="btn sm">Fix: re-apply {show(x.v)}</Act><button type="button" class="btn sm" onclick={() => f && setRaw(f, lv.v)}>Adopt live</button></span>{/if}</p>{/if}</div></div>
 {/snippet}
 
-<PageHeader title="Settings" n="Who can do what, and how Pacto connects." code={codeSpec} ask={spec} {dels} tabs={{ items: TABS.map(([k, l]): [string, string, null, string] => [l, '#/settings/' + k, null, k]), cur: tab }}>{#snippet mid()}<SelfBanner version={cur ? ver : ''} {gitops} history={D.history.map((h) => ({ v: versionOf(h), signer: h.signer ?? '' }))} />{/snippet}</PageHeader>
-<PendingDrafts page="#/settings" />
-{#if !D.write}<p class="callout warn">You can read every setting and its code. Changing them happens on a local dashboard (<span class="mono">pacto dashboard</span>) or with <span class="mono">pacto block plan settings --values settings.yaml</span>.</p>{/if}
-{#if pending.length && !viewer}
-  <section class="card set-pend" id="set-pend" aria-labelledby="sp-h"><h2 id="sp-h">{plural(pending.length, 'setting')} changed</h2><ul class="rows">{#each pending as [k, was, now] (k)}<li><span class="t1"><span class="mono">{k}</span>: {show(was)} → <b>{show(now)}</b></span></li>{/each}</ul>{#if personKeys.length}<p class="more">Includes a sensitive setting: a second person approves it before it takes effect.</p>{/if}
-    <div class="actions"><button type="button" class="btn primary" disabled={planning} onclick={preview}>Preview the impact</button><button type="button" class="btn" data-setdiscard="1" onclick={discard}>Discard the change</button></div>
-    {#if planErr}<p class="ferr" role="alert">{planErr}</p>{/if}
-    {#if plan}<section class="set-plan" aria-labelledby="pv-h"><h3 class="h4" id="pv-h">What changes when you apply</h3>
-      {#each plan.refusals ?? [] as r (r.code + r.path)}<p class="ferr"><b>{r.code}</b> {r.message}</p>{/each}
-      {#if plan.changed?.length}<p class="more">The plan changes {plan.changed.join(', ')}.</p>{/if}
-      {#if plan.level}<p class="callout info">Pacto's write scale moves from <b>{plan.level.from}</b> to <b>{plan.level.to}</b>.{#each plan.level.adds ?? [] as a (a)} Adds {a}.{/each}{#each plan.level.stops ?? [] as st (st)} Stops {st}.{/each}</p>{/if}
-      {#if plan.ownedBy || gitops}<p class="callout info" data-testid="settings-gitops">{plan.ownedBy || 'Argo CD'} applies Pacto's release. The settings are still published to OCI and the operator applies them{plan.gitOpsPath ? `; ${plan.gitOpsPath}` : ''}.</p>{/if}
-      {#if !plan.refusals?.length}
-        {#if !confirming}<div class="actions"><button type="button" class="btn primary" onclick={() => (confirming = true)}>{personKeys.length || plan.personKeys?.length ? 'Send for approval' : 'Apply the change'}</button><AgentPrompt spec={applyPrompt} /></div>
-        {:else}<div class="callout info" role="group" aria-labelledby="sv-c"><p id="sv-c">Publish {plural(pending.length, 'setting')} as settings version {Number(ver || 0) + 1}, signed; the operator reconciles it and rolls itself when a key needs a restart. It cannot be undone: to go back, promote an earlier version.</p><div class="actions"><button type="button" class="btn primary" onclick={publish}>Confirm and publish</button><button type="button" class="btn" onclick={() => (confirming = false)}>Cancel</button></div>{#if pubErr}<p class="ferr" role="alert">{pubErr}</p>{/if}</div>{/if}
-      {/if}
-      {#if plan.declarations}<details class="lbl"><summary>Code</summary><pre class="code">{plan.declarations}</pre></details>{/if}</section>{/if}
+<PageHeader title="Settings" owner={D.write && q.get('view') !== 'reader' ? PLATFORM : undefined} n="Who can do what, and how Pacto connects." code={codeSpec} ask={spec} {dels} tabs={{ items: TABS.map(([k, l]): [string, string, null, string] => [l, '#/settings/' + k, null, k]), cur: find.trim() ? '' : tab }}>{#snippet mid()}<SelfBanner version={cur ? ver : ''} {gitops} history={D.history.map((h) => ({ v: versionOf(h), signer: h.signer ?? '' }))} />{/snippet}</PageHeader>
+{#if waiting}<p class="callout warn" role="status" data-set-waits>{writtenSaid({ published: [{ ref: 'settings', draft: true }], unconfirmed: [], proposed: waiting })}. Until then version {ver} stays in force{#if marked}, and a value marked “{waitsFor(waiting)}” below is not applied yet{/if}.</p>{/if}
+<!-- R6-40: a draft is listed on the tab it belongs to (data/api/drafts.ts OWNER): agent access on Agents, settings on the rest -->
+<PendingDrafts page={tab === 'agents' ? '#/settings/agents' : '#/settings'} />
+{#if (!D.write && !proposing) || q.get('view') === 'reader'}<p class="callout warn" data-view-only>View only: you can read every setting and its code. {!D.write ? 'Changing them happens on a local dashboard, or with the command under Ask an agent.' : ''}{#if D.write}{' '}<a href={withQ(here, { view: '' })}>Back to the platform-admin view</a>{/if}</p>{/if}
+{#if (pending.length || setFlow.published.length) && !setViewer}
+  <section class="card set-pend" id="set-pend" aria-labelledby="sp-h"><h2 id="sp-h">{setFlow.published.length ? 'Settings change' : 'Settings changed'}</h2>{#if personKeys.length}<p class="more">Includes a sensitive setting: a second person approves it before it takes effect.</p>{/if}
+    <ChangeFlow flow={setFlow} kind="settings" name="pacto" home="#/settings" sentences={pending.map(([k, was, now]) => ({ text: `${keyLabel(k)}: ${said(was)} → ${said(now)}`, remove: () => unset(k) }))} notes={setNotes} done={`The settings are published: the operator reconciles them.`}>
+      {#snippet edit()}<ul class="rows">{#each pending as [k, was, now] (k)}<li><span class="t1">{keyLabel(k)}: {said(was)} → <b>{said(now)}</b></span></li>{/each}</ul><div class="actions"><button type="button" class="btn" data-setdiscard="1" onclick={discard}>Discard the change</button><AgentPrompt spec={applyPrompt} /></div>{/snippet}
+    </ChangeFlow>
     <AgentLine tools={['pacto_block_plan', 'pacto_block_publish']} note="the same diff and impact; sensitive changes need a person" /></section>
 {/if}
-{#if published}<p class="callout info" role="status">{#if published.draft}{draftSaid(published.ref)} <a href={DRAFT_HREF}>Open the Audit log</a>{:else}Published and signed: <span class="mono">{published.ref}</span>{/if}</p>{/if}
-{#if tab === 'agents' && !find.trim()}<section class="card set-agents" id="set-agents" aria-labelledby="sa-h"><h2 id="sa-h" class="h4">Agents <span class="more">what each agent may do</span></h2>{#if D.agents === null}<p class="more">Pacto could not read the agent access documents, so which agents may act is unknown.</p>{:else if D.agents.length}<ul class="rows src-insts">{#each D.agents as g (g.ref)}{@const ev = Array.isArray(g.values?.environments) ? (g.values.environments as unknown[]).map(String) : []}<li class="src-i"><span class="t1" title={g.ref}><b>{g.name}</b> <span data-aglevel={agentLevelOf(g.values?.tools)}>{agentSaid(g.values?.tools, ev)}</span></span><span class="more">{idsOf(g).map((x) => x.replace(/^agent:/, '')).join(', ') || 'identities unknown'}{g.signer ? ` · signed by ${g.signer}` : ''}</span><span class="actions">{#if agentLevelOf(g.values?.tools) === 'read'}<button type="button" class="btn sm" data-agpropose={g.name} aria-label="Let {g.name} propose changes" onclick={() => editAgent(g, 'propose')}>Let it propose</button>{/if}<button type="button" class="btn sm" data-agedit={g.name} aria-label="Edit {scopeOf(g)}" onclick={() => editAgent(g)}>Edit</button><DelMenu items={revokeOf(g)} sm /></span></li>{/each}</ul>{:else}<p class="more">No agent access is published: agents act with the scope of the token they connect with.</p>{/if}<div class="actions"><a class="btn primary" href="#/build/new?goal=agent&step=1&back=%23%2Fsettings%2Fagents"><span aria-hidden="true">+</span> Add agent</a><button type="button" class="btn" data-connect="1">How to connect an agent</button></div></section>{/if}
-{#if tab === 'advanced'}<p class="more schema-src"><Term k="schema" /> from Pacto's settings schema · read from the chart values.schema.json by <Term k="digest" text="digest" /> · <a href="https://pacto.run/latest/installation/" target="_blank" rel="noopener">Reference</a></p>{/if}
-  <div class="set-find"><label class="fld"><span>Find a setting</span><input type="search" id="set-q" bind:value={find} placeholder="e.g. OIDC, replicas, break glass" autocomplete="off" aria-describedby="set-qn"></label><span class="more" id="set-qn" role="status">{find.trim() ? `${plural(matches, 'setting')} match on every tab` : `${plural(shownItems.length, 'setting')} in ${plural(SETG.length, 'group')}${restN ? `, ${restN} more under Advanced > Every chart value` : ''}`}</span></div>
-  {#each SETG.filter((g) => !!find.trim() || TAB_G[tab].includes(g.k)) as g, gi (g.k)}{@const items = g.items.filter((it) => !D.schema || fields.has(it.key))}{@const any = items.some(hit)}{@const n = pending.filter(([k]) => items.some((it) => it.key === k)).length}
-    <details class="fold set-g" data-sg={g.k} open={gi === 0 || n > 0 || q.get('open') === g.k || (!!find.trim() && any)} hidden={!any && !(g.k === 'security' && !find.trim())}><summary><b>{g.t}</b><span class="more">{g.q} · {plural(items.length, 'setting')}{n ? ` · ${n} changed` : ''}</span></summary><div class="fold-b">{#if g.own}<p class="more set-own">{g.own.text} <a href={g.own.href}>{g.own.link}</a></p>{/if}{#each items as it (it.key)}{@render row(it)}{/each}{#if g.k === 'security'}<h2 class="h4" id="set-security">Where the gates sit <span class="more">{gates ? plural(gates.length, 'environment') + ' gated' : 'unknown'}</span></h2>{#if gates}<ul class="rows">{#each gates as vg (vg.into)}<li><a class="t1" href={envHref(vg.into)} data-vg-into={vg.into}>Into {vg.into}</a><span class="r">{vg.min} or above refuses</span><span class="s">scans no older than {ageWords(vg.age)} · {vg.rule}</span></li>{:else}<li><span class="t1">No Stage declares a vulnerability gate</span><span class="s">a promote is not judged on vulnerabilities until a Stage sets gates.vulnerabilities</span></li>{/each}</ul>{:else}<p class="more">Pacto could not read the Stages, so which gates judge vulnerabilities is unknown.</p>{/if}<p class="more">Each Stage sets its own gate in <span class="mono">spec.gates.vulnerabilities</span> (minSeverity, maxScanAge). A scan older than its maxScanAge, 168h when unset, reads Unknown and waits for a person.</p>{/if}</div></details>
+{#if tab === 'agents' && !find.trim()}<section class="card set-agents" id="set-agents" aria-labelledby="sa-h"><h2 id="sa-h" class="h4">Agents <span class="more">what each agent may do</span></h2>{#if D.agents === null}<p class="more">Pacto could not read the agent access documents, so which agents may act is unknown.</p>{:else if D.agents.length}<ul class="rows src-insts">{#each D.agents as g (g.ref)}{@const ev = Array.isArray(g.values?.environments) ? (g.values.environments as unknown[]).map(String) : []}<li class="src-i"><span class="t1" title={g.ref}><b>{g.name}</b> <span data-aglevel={agentLevelOf(g.values?.tools)}>{agentSaid(g.values?.tools, ev)}</span></span><span class="more">{idsOf(g).map((x) => x.replace(/^agent:/, '')).join(', ') || 'identities unknown'}{g.signer ? ` · signed by ${identity(g.signer)}` : ''}</span><span class="actions">{#if !setViewer}{#if agentLevelOf(g.values?.tools) === 'read'}<Act action={{ owner: PLATFORM, verb: 'request', what: `agent access ${g.name}` }} class="btn sm" data-agpropose={g.name} aria-label="Let it propose: {g.name}" onclick={() => editAgent(g, 'propose')}>Let it propose</Act>{/if}<Act action={{ owner: PLATFORM, verb: 'request', what: `agent access ${g.name}` }} class="btn sm" data-agedit={g.name} aria-label="Edit {scopeOf(g)}" onclick={() => editAgent(g)}>Edit</Act><DelMenu items={revokeOf(g)} sm />{/if}</span></li>{/each}</ul>{:else}<p class="more">No agent access is published: agents act with the scope of the token they connect with.</p>{/if}<!-- U15: the control a person reaches for, giving an agent read-only access, is one click; who may not sees who can -->
+<!-- round 3 W34 (RC58): agent access is granted here, the one page for it; a person off team platform gets the same form,
+     which drafts the grant for team platform to review, never only "Ask them" -->
+<div class="actions">{#if D.write && grant.ask !== 'access-request'}{#each [['read', 'Give an agent read-only access'], ['propose', 'Let an agent propose changes']] as [lv, t], i (lv)}{@const has = (D.agents ?? []).find((g) => agentLevelOf(g.values?.tools) === lv)}{#if has}<Act action={{ owner: PLATFORM, verb: 'request', what: 'agent access' }} class="btn{i ? '' : ' primary'}" data-add-agent={lv} data-add-to={has.name} onclick={() => editAgent(has, '', 3)}>{t}: add it to {has.name}</Act>{:else}<Act action={{ owner: PLATFORM, verb: 'request', what: 'agent access' }} class="btn{i ? '' : ' primary'}" href={cfHref('agent', 1, { mode: lv, back: AGENTS_HREF })} data-add-agent={lv}>{t}</Act>{/if}{/each}{#if !grant.allowed}<span class="more" data-add-agent-draft>{grant.why}</span>{/if}{:else}<span data-add-agent-denied><WhoCan owner={PLATFORM} what="give an agent access" /></span>{/if}<button type="button" class="btn" data-connect="1">How to connect an agent</button></div></section>{/if}
+{#if tab === 'advanced'}<p class="more schema-src"><Term k="schema" /> from Pacto's settings schema · read from the chart values.schema.json by <Term k="digest" text="digest" /> · <a href={docsAt('installation.md')} target="_blank" rel="noopener">Reference</a></p>{/if}
+  <div class="set-find"><label class="fld"><span>Find a setting</span><input type="search" id="set-q" bind:value={find} placeholder="e.g. OIDC, replicas, emergency access" autocomplete="off" aria-describedby="set-qn"></label><span class="more" id="set-qn" role="status">{find.trim() ? (matches ? 'Settings that match on every tab are listed below' : '') : `Settings by group${restN ? ', more under Advanced > Every chart value' : ''}`}</span>{#if find.trim() && !matches}<NoMatch q={find.trim()} where="setting" />{/if}</div>
+  {#each SETG.filter((g) => !!find.trim() || TAB_G[tab].includes(g.k)) as g, gi (g.k)}{@const items = g.items.filter((it) => !D.schema || fields.has(it.key))}{@const any = items.some(hit)}{@const n = pending.some(([k]) => items.some((it) => it.key === k))}
+    <details class="fold set-g" data-sg={g.k} open={gi === 0 || n || q.get('open') === g.k || (!!find.trim() && any)} hidden={!any && !(g.k === 'security' && !find.trim())}><summary><b>{g.t}</b><span class="more">{g.q}{n ? ' · changed' : ''}</span></summary><div class="fold-b">{#if g.own}<p class="more set-own">{g.own.text}{#if g.own.link}{' '}<a href={g.own.href}>{g.own.link}</a>{/if}</p>{/if}{#each items as it (it.key)}{@render row(it)}{/each}{#if g.k === 'security'}<h2 class="h4" id="set-security">Where the gates sit <span class="more" {...figAttrs('settings.gated')}><FactFig f={fact('settings.gated', {})} />{fact('settings.gated', {})?.known ? ' gated' : ''}</span></h2>{#if gates}<ul class="rows">{#each gates as vg (vg.into)}<li><a class="t1" href={envHref(vg.into)} data-vg-into={vg.into}>Into {vg.into}</a><span class="r">{vg.min} or above refuses</span><span class="s">scans no older than {ageWords(vg.age)} · {vg.rule}</span></li>{:else}<li><span class="t1">No Stage declares a vulnerability gate</span><span class="s">a promote is not judged on vulnerabilities until a Stage sets gates.vulnerabilities</span></li>{/each}</ul>{:else}<p class="more">Pacto could not read the Stages, so which gates judge vulnerabilities is unknown.</p>{/if}<p class="more">Each Stage sets its own vulnerability gate: the lowest severity that holds a version back and the oldest scan it accepts. A scan older than that, 7 days when unset, reads Unknown and waits for a person.</p>{/if}</div></details>
   {/each}
   {#if restN && (tab === 'advanced' || !!find.trim())}{@const anyRest = !!find.trim() && rest.some((g) => g.fields.map(item).some(hit))}
-    <details class="fold set-g" data-sg="all" open={anyRest || restOpen} hidden={!!find.trim() && !anyRest} ontoggle={(e) => (restOpen = e.currentTarget.open)}><summary><b>Every chart value</b><span class="more">the rest of values.schema.json · {plural(restN, 'setting')}</span></summary><div class="fold-b">{#if anyRest || restOpen}{#each rest as g (g.key)}{@const its = g.fields.map(item).filter(hit)}{#if its.length}<h3 class="h4">{g.title}</h3>{#each its as it (it.key)}{@render row(it)}{/each}{/if}{/each}{/if}</div></details>
+    <details class="fold set-g" data-sg="all" open={anyRest || restOpen} hidden={!!find.trim() && !anyRest} ontoggle={(e) => (restOpen = e.currentTarget.open)}><summary><b>Every chart value</b><span class="more">the rest of values.schema.json</span></summary><div class="fold-b">{#if anyRest || restOpen}{#each rest as g (g.key)}{@const its = g.fields.map(item).filter(hit)}{#if its.length}<h2 class="h4">{keyTitle(g.title)}</h2>{#each its as it (it.key)}{@render row(it)}{/each}{/if}{/each}{/if}</div></details>
   {/if}
   {#if !D.schema}<p class="more">Pacto could not read the settings kind's schema, so which keys this installation carries beyond these groups is unknown.</p>{/if}
-{#if tab === 'safety' && !find.trim()}<section class="sec" id="set-risks" aria-labelledby="sr-h"><h2 class="h4" id="sr-h">Accepted risks <span class="more">{risks ? plural(risks.length, 'exception') : 'unknown'}</span></h2>{#if risks === null}<p class="more">Pacto could not read the exceptions in force, so which vulnerabilities are accepted is unknown.</p>{:else if risks.length}<ul class="rows" aria-label="Accepted risks">{#each risks as x (x.service + x.id)}<li><a class="t1" href={detailHref('svc', x.service)}>{x.service}{x.version ? ' ' + x.version : ''}</a><span class="r">{x.id}</span><span class="s">accepted by {x.signer} until {x.expires.slice(0, 10)}{x.reason ? ` · ${x.reason}` : ''}</span></li>{/each}</ul>{:else}<p class="more">No vulnerability is accepted as a risk on a running revision.</p>{/if}<p class="more">A risk is accepted from the vulnerability's Why? on Home (Fix > Accept the risk) and expires on its own.</p></section>
+{#if tab === 'safety' && !find.trim()}<section class="sec" id="set-risks" aria-labelledby="sr-h"><h2 class="h4" id="sr-h">Accepted risks <span class="more" {...figAttrs('security.exceptions')}><FactFig f={fact('security.exceptions', {})} /></span></h2>{#if risks === null}<p class="more">Pacto could not read the exceptions in force, so which vulnerabilities are accepted is unknown.</p>{:else if risks.length}<ul class="rows" aria-label="Accepted risks">{#each risks as x (x.service + x.id)}<li><a class="t1" href={detailHref('svc', x.service)}>{x.service}{x.version ? ' ' + x.version : ''}</a><span class="r">{x.id}</span><span class="s">accepted by {identity(x.signer)} until {x.expires.slice(0, 10)}{x.reason ? ` · ${x.reason}` : ''}</span></li>{/each}</ul>{:else}<p class="more">{EMPTY_LINE.risks}</p>{/if}<p class="more">A risk is accepted from the vulnerability's Why? on Home (Fix > Accept the risk) and expires on its own.</p></section>
 <p class="more" id="breakglass">Emergency access is requested on a Stage (More > Emergency access): a person approves it, it ends on its own and every step lands in the Audit log. The rule above only turns it on or off.</p>{/if}
 {#if tab === 'advanced'}
 <p class="more" id="set-seed">The first-install seed for Path to production is the platform map Pacto starts with: <a href="#/build/path">edit it in Build</a>.</p>
 <div class="set-ctx">
   {#if gitops}<p class="callout info">When Argo CD manages this installation (the release carries <span class="mono">app.kubernetes.io/managed-by: argocd</span>), Pacto still publishes each change to OCI as a signed settings declaration and the operator applies it; the Application reads the chart values from that OCI artifact, so Git holds no setting. <a href={withQ(here, { via: '' })}>Back to the Helm installation</a></p>
   {:else}<p class="more">Helm release <span class="mono">pacto</span> · <span class="mono" title="oci://…/pacto-settings, a signed declaration the operator reconciles">signed to OCI</span> · <a href={withQ(here, { via: 'argocd' })}>With Argo CD</a></p>{/if}
-  {#if D.write && viewer}<p class="callout warn">You can read every setting and its code. Changing them needs the platform-admin role on this installation. <a href={withQ(here, { as: '' })}>Back to the platform-admin view</a></p>
-  {:else if D.write}<p class="more">You can edit (platform-admin). <a href={withQ(here, { as: 'viewer' })}>See the page as a reader</a></p>{/if}
+  {#if D.write && !viewer}<p class="more">You can edit (platform-admin). <a href={withQ(here, { view: 'reader' })}>See the page as a reader</a></p>{/if}
 </div>
-<Fold data-sg="history" title="History">{#snippet summary()}{cur ? `version ${ver} is current · ${plural(D.history.length, 'version')}` : 'no settings declaration is published yet'}{/snippet}{#if D.history.length}<ul class="rows">{#each D.history as h, i (h.ref)}{@const d = diffOf(D.history[i + 1]?.values as Values | undefined, h.values as Values | undefined)}<li><span class="t1"><b>version {versionOf(h)}</b>{h.signer ? ` · ${h.signer}` : ''}{#if i === 0}{' · '}<span class="tag ok">current</span>{/if}</span>{#if i > 0 && !viewer}<span class="r"><button type="button" class="btn sm" data-act="settings-rollback:{versionOf(h)}">{W.rollBack} to version {versionOf(h)}</button></span>{/if}<span class="s">{i === D.history.length - 1 && !D.history[i + 1] ? 'the first version in this history' : d.length ? d.map(([k, a, b]) => `${k}: ${show(a)} → ${show(b)}`).join('; ') : 'no key changed'} · <code class="mono">{short(h.ref.split('@')[1] ?? h.ref)}</code></span></li>{/each}</ul>{:else}<p class="more">No settings declaration is published yet. The first plan you apply publishes version 1; until then, <span class="mono">helm history pacto</span> lists the release's revisions.</p>{/if}</Fold>
+<Fold data-sg="history" title="History">{#snippet summary()}{cur ? `version ${ver} is current` : 'no settings declaration is published yet'}{/snippet}{#if D.history.length}<ul class="rows">{#each D.history as h, i (h.ref)}{@const d = diffOf(D.history[i + 1]?.values as Values | undefined, h.values as Values | undefined)}<li><span class="t1"><b>version {versionOf(h)}</b>{h.signer ? ` · ${identity(h.signer)}` : ''}{#if i === 0}{' · '}<span class="tag ok">current</span>{/if}</span>{#if i > 0 && !viewer}<span class="r"><Act action={{ act: `settings-rollback:${versionOf(h)}`, ref: objRef('settings', 'pacto') }} class="btn sm">{W.rollBack} to version {versionOf(h)}</Act></span>{/if}<span class="s">{i === D.history.length - 1 && !D.history[i + 1] ? 'the first version in this history' : d.length ? d.map(([k, a, b]) => `${k}: ${show(a)} → ${show(b)}`).join('; ') : 'no key changed'} · <code class="mono">{short(h.ref.split('@')[1] ?? h.ref)}</code></span></li>{/each}</ul>{:else}<p class="more">No settings declaration is published yet. The first plan you apply publishes version 1; until then, <span class="mono">helm history pacto</span> lists the release's revisions.</p>{/if}</Fold>
 <AgentLine tools={['pacto_block_get', 'pacto_block_plan', 'pacto_block_publish']} note="plan and apply; a person approves sensitive changes" />
 
 <section class="card set-export" id="set-export" aria-labelledby="sx-h"><h2 id="sx-h" class="h4">Installation <span class="more">Helm release pacto · revision unknown</span></h2>

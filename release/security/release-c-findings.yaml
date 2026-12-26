@@ -2717,14 +2717,13 @@
   source: p12-independent
   severity: low
   actor: A5
-  scenario: The dashboard Create service plan dropped CreatePlan.Sensitive and cut the preview at 64 sorted files -> a golden path's workflow was signed with nothing marking it sensitive, or hidden past the cap (F9).
+  scenario: The dashboard Create service plan dropped CreatePlan.Sensitive and cut the preview at 64 sorted files -> a golden path's workflow was signed with nothing marking it sensitive, or hidden past the cap (F9).  # the dashboard page is gone since #681: a golden path create address opens the service builder
   owner: 515-S8
-  files: [internal/cli/dashboard_create_service.go, pkg/dashboard/create_service.go, pkg/dashboard/frontend/src/app/views/offerings/ViewCreateService.svelte]
+  files: [internal/cli/dashboard_create_service.go, pkg/dashboard/create_service.go]
   status: fixed
   fix: "#648"
   tests:
     - internal/cli.TestCreatePlanViewListsSensitiveFirst
-    - frontend:src/app/views/offerings/offerings.test.ts#lists the sensitive files a person reviews, ahead of the preview
   mutation: the sensitive-first ordering in createFiles removed; TestCreatePlanViewListsSensitiveFirst went red (.github/workflows/x.yml fell past 64 padding files), restored green.
 - id: SEC-C-236
   source: p12-independent
@@ -3533,3 +3532,207 @@
   # state records, with that UID as a precondition, and only after a
   # person-approved retire of an environment created temporary; an expiry
   # never deletes one.
+# Release C delta review (after PR #648, 2026-12-08): the visual builder,
+# the dashboard redesign, composable blocks, agent HTTP MCP drafts, the
+# facts API, the step record, person.may, the demo engine and CI. One
+# reviewer per actor, then a refuter, then a fix with a regression test.
+# The SEC-C2-* id of each row is the delta review's; SEC-C-293..295 are
+# fixed on the composable-blocks line and carried in its ledger.
+- id: SEC-C-280
+  source: threat-model:A1
+  severity: medium
+  actor: A1
+  scenario: 'SEC-C2-AGENT-01: dropping an identity from the agent-access grant, or revoking the whole grant, counted as a narrowing but left that identity ungoverned on /mcp -> an agent limited to two read tools gained every tool the server serves once a person offboarded it.'
+  owner: '#452'
+  files: [pkg/block/agentaccess.go, internal/cli/mcp_remote.go, internal/mcp/actor.go]
+  status: fixed
+  fix: 56719d8ccf
+  tests:
+    - pkg/block.TestAgentAccessToolsDroppedAgentGetsNoTool
+    - internal/cli.TestAgentAccessGrantDroppedAgentGainsNoTool
+  mutation: 'Returning governed=false for an unnamed agent in AgentAccessTools turned TestAgentAccessGrantDroppedAgentGainsNoTool red. Restored green.'
+  # Decision: fail closed. Once a grant file exists and parses, an agent
+  # (the delivery review's class, else the default identity policy: a
+  # service account or pacto:agents) it does not name calls no tool, so a
+  # drop or a revoke is the narrowing the UI says it is. A person it does
+  # not name stays ungoverned; an absent file governs nobody, as before.
+- id: SEC-C-281
+  source: threat-model:A1
+  severity: medium
+  actor: A1
+  scenario: 'SEC-C2-AGENT-02: the agent-access keys environments, operations and maxChangesPerDay were declared and diffed for widening but nothing enforced them -> an agent granted environments [dev] proposed on any Stage, any operation, any number of times.'
+  owner: '#452'
+  files: [pkg/block/agentaccess.go, pkg/block/schema/agent-access.schema.json, pkg/block/kinds.go, internal/mcp/grant.go, internal/app/delivery.go]
+  status: fixed
+  fix: fdc714e387
+  tests:
+    - internal/app.TestProposeOutsideTheAgentGrantEnvironments
+    - internal/app.TestProposeEnvironmentRefusesAgentForNobody
+    - internal/mcp.TestToolGrantCarriesEnvironments
+    - pkg/block.TestAgentAccessToolsCarriesEnvironments
+    - pkg/block.TestAgentScopeWidening
+  mutation: 'Short-circuiting the environment check in Delivery.Propose (false &&) turned TestProposeOutsideTheAgentGrantEnvironments red. Restored green.'
+  # Decision: environments is enforced (the dashboard writes it): the MCP
+  # grant middleware carries the grant's environments in the context and
+  # Propose and ProposeEnvironment refuse NotPermitted outside them.
+  # operations and maxChangesPerDay are removed from the schema, the
+  # purpose text and the widening diff: no release shipped them and
+  # nothing writes them.
+- id: SEC-C-282
+  source: threat-model:A1
+  severity: medium
+  actor: A1
+  scenario: 'SEC-C2-AGENT-03: person.may and the draft author class hard-coded service accounts and pacto:agents, ignoring the configured agentGroups -> an OIDC agent in ai-agents read person.may allowed and its asks were stored as a person''s.'
+  owner: '#452'
+  files: [pkg/dashboard/facts_live.go, pkg/dashboard/block_drafts.go]
+  status: fixed
+  fix: fd29dade88
+  tests:
+    - pkg/dashboard.TestFactsPersonMayConfiguredAgentGroup
+    - pkg/dashboard.TestBlockDraftAskEdges
+  mutation: 'Dropping the published policy''s agentGroups from agentCaller turned TestFactsPersonMayConfiguredAgentGroup and TestBlockDraftAskEdges red. Restored green.'
+  # Decision: one classification, agentCaller: the published ClassPolicy
+  # (WhoAmI) when delivery is served, else the default policy, with
+  # pacto:agents always an agent; factCaller and draftAuthor both read it.
+- id: SEC-C-283
+  source: threat-model:A2
+  severity: medium
+  actor: A2
+  scenario: 'SEC-C2-MEMBER-01: POST /api/block/drafts/withdraw checked only the namespace view -> a view-only person or another team withdrew a team-payments draft out of its Review.'
+  owner: '#452'
+  files: [pkg/dashboard/block_drafts.go]
+  status: fixed
+  fix: 87f1b1f525
+  tests:
+    - pkg/dashboard.TestBlockDraftTeamRule
+  mutation: 'Making mayDraft return nil turned TestBlockDraftTeamRule red (the view-only withdraw answered 200). Restored green.'
+  # Decision: the server applies facts.MayOf on the owner read from the
+  # fleet: the author, a member of the owning team or, on a block whose
+  # owner Pacto does not read, any person who is not view-only.
+- id: SEC-C-284
+  source: threat-model:A2
+  severity: low
+  actor: A2
+  scenario: 'SEC-C2-MEMBER-02: POST /api/block/drafts/ask skipped the team rule and trusted c.Owner for routing -> a view-only person filed drafts into any team''s Review and chose which team saw them.'
+  owner: '#452'
+  files: [pkg/dashboard/block_drafts.go]
+  status: fixed
+  fix: 87f1b1f525
+  tests:
+    - pkg/dashboard.TestBlockDraftTeamRule
+  mutation: 'Making mayDraft return nil turned TestBlockDraftTeamRule red (the view-only ask was stored). Restored green.'
+  # Decision: a view-only caller (MayOf asks access-request) is refused;
+  # a published service's declared owner routes its drafts whatever owner
+  # the ask names (draftOwnerOf). The demo tests now carry the persona's
+  # groups (e9928f9460).
+- id: SEC-C-285
+  source: threat-model:A2
+  severity: medium
+  actor: A2
+  scenario: 'SEC-C2-MEMBER-03: a held write ran at a client-chosen time with the identity captured at submit, its body unbounded and never pruned -> a write ran days later as a signed-out person, and held bodies grew memory without bound.'
+  owner: '#452'
+  files: [pkg/dashboard/hold.go, pkg/dashboard/server.go]
+  status: fixed
+  fix: 7ef7a6063a
+  tests:
+    - pkg/dashboard.TestHoldingBounds
+  mutation: 'Running a fired hold through next instead of the identity middleware turned TestHoldingBounds red (the write held past its sign-out ran). Restored green.'
+  # Decision: when a hold fires it runs through the identity layer's
+  # middleware again, so it runs as the caller is signed in then; see
+  # SEC-C-286 for the size, count and time bounds.
+- id: SEC-C-286
+  source: threat-model:A8
+  severity: high
+  actor: A8
+  scenario: 'SEC-C2-WEB-01: the undo-window hold read any non-GET body with no size limit before sign-in was required, and X-Pacto-At pinned it until 2286 -> an anonymous caller ran a shared or open dashboard out of memory.'
+  owner: '#452'
+  files: [pkg/dashboard/hold.go, pkg/dashboard/server.go]
+  status: fixed
+  fix: 7ef7a6063a
+  tests:
+    - pkg/dashboard.TestHoldingBounds
+  mutation: 'Each of: dropping the signed-in check, reading the body without MaxBytesReader, letting a future X-Pacto-At set the window, and skipping the hold cap turned TestHoldingBounds red. Restored green.'
+  # Decision: only a signed-in caller's /api/ write is held (an open
+  # dashboard signs nobody in, so it holds nothing); 1 MiB body (413),
+  # 128 holds kept and 16 unsent per caller (429), the window never past
+  # now+HoldWindow, and a finished hold drops its timer and closure.
+- id: SEC-C-287
+  source: threat-model:A8
+  severity: medium
+  actor: A8
+  scenario: 'SEC-C2-WEB-02: /api/facts and pacto_fleet_facts ran a live delivery read per key with no dedupe or cap -> one request of a repeated key made hundreds of full environment scans as the caller.'
+  owner: '#452'
+  files: [pkg/facts/facts.go, pkg/dashboard/facts_live.go]
+  status: fixed
+  fix: e2d3a525dc
+  tests:
+    - pkg/dashboard.TestFactsReadEachLiveSourceOnce
+  mutation: 'Making memoBy return its function unwrapped turned TestFactsReadEachLiveSourceOnce red (51 environment reads); dropping the MaxKeys check turned it red too. Restored green.'
+  # Decision: facts.Many computes a repeated key once and refuses more than
+  # MaxKeys (256) keys; an unknown key already stops the answer, which
+  # bounds distinct keys. factsLive memoizes every per-argument reader per
+  # request.
+- id: SEC-C-288
+  source: threat-model:A8
+  severity: low
+  actor: A8
+  scenario: 'SEC-C2-WEB-03: the pod-log read put raw cluster-call errors in why -> a shared-dashboard or HTTP /mcp caller read the apiserver address and transport details.'
+  owner: '#452'
+  files: [pkg/dashboard/delivery_logs.go, internal/app/delivery_logs.go, internal/app/delivery.go, internal/app/declare_signer.go]
+  status: fixed
+  fix: 54d22be161
+  tests:
+    - internal/app.TestLogs
+    - internal/app.TestNoWhyCarriesARawError
+    - pkg/dashboard.TestDeliveryLogs
+  mutation: 'Reading the pod-log cause without the request context turned TestLogs and TestDeliveryLogs red; assigning err.Error() to a NamespaceView Why turned TestNoWhyCarriesARawError red. Restored green.'
+  # Decision: every Why a reader answers goes through refusal.Cause; the
+  # class detector walks internal/app, internal/mcp and pkg/dashboard for a
+  # Why carrying any .Error() call.
+- id: SEC-C-289
+  source: threat-model:A8
+  severity: low
+  actor: A8
+  scenario: 'SEC-C2-WEB-04: the repository page rendered an unsigned run record''s ciRunUrl as a link with no scheme rule -> a record written straight to the stats repository put a protocol-handler or phishing link on the dashboard origin.'
+  owner: '#452'
+  files: [pkg/runrecord/runurl.go, pkg/runrecord/stats/ci.go, internal/cli/runrecord.go]
+  status: fixed
+  fix: 8463dcc132
+  tests:
+    - pkg/runrecord/stats.TestCIRunsOfServesOnlyAWebRunURL
+    - pkg/runrecord.TestCleanRunURL
+  mutation: 'Serving r.CIRunURL as read turned TestCIRunsOfServesOnlyAWebRunURL red. Restored green.'
+  # Decision: one rule, runrecord.CleanRunURL (http or https, a host, no
+  # userinfo, no query): pacto ci writes by it and stats.CIRunsOf serves by
+  # it, so the dashboard, CLI and MCP get the clean value; the page renders
+  # no link for an empty URL.
+- id: SEC-C-290
+  source: threat-model:A8
+  severity: low
+  actor: A8
+  scenario: 'SEC-C2-WEB-05: one global counter bounded live streams -> one viewer held all 64 slots and every other viewer fell back to polling.'
+  owner: '#452'
+  files: [pkg/dashboard/live.go, pkg/dashboard/server.go]
+  status: fixed
+  fix: 712a187e01
+  tests:
+    - pkg/dashboard.TestLiveStreamBoundsEachCaller
+    - pkg/dashboard.TestLiveCallerKeys
+  mutation: 'Raising the per-caller bound out of reach turned TestLiveStreamBoundsEachCaller red. Restored green.'
+  # Decision: four streams per caller (the signed-in person, else the
+  # client address), 429 above; the global 64 stays the backstop.
+- id: SEC-C-291
+  source: threat-model:A2
+  severity: low
+  actor: A2
+  scenario: 'SEC-C2-MEMBER-04: the in-process dashboard behind pacto_fleet_facts reported mode local for the shared /mcp -> person.may answered allowed for every owner to view-only and other-team people.'
+  owner: '#452'
+  files: [internal/cli/mcp_delivery_reads.go, internal/cli/mcp_remote.go, internal/cli/dashboard_mcp.go]
+  status: fixed
+  fix: fd29dade88
+  tests:
+    - internal/cli.TestRemoteFactsReadTheCallerAsShared
+  mutation: 'Building the in-process dashboard as local for the shared /mcp turned TestRemoteFactsReadTheCallerAsShared red. Restored green.'
+  # Decision: mcpFactsLive takes shared: the shared /mcp and the remote
+  # server read the caller as a shared dashboard does; stdio and the CLI
+  # stay local. This also closes the facts half of SEC-C-282.

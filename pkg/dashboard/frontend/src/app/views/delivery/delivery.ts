@@ -1,61 +1,57 @@
 // Delivery's page logic (#600, phase M8): the helpers for the live map, verbatim where they only read the model.
 // The model itself (environments, ladders, gates, changes) is the data layer's (data/api/delivery.ts).
 import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
-import { withQ, localStamp, envHref } from '../../kit/kit.ts';
+import { withQ, envHref } from '../../kit/kit.ts';
 import { pathOf } from '../../ui.svelte.ts';
-import { toYaml, type DlvModel } from '../../data/api/delivery.ts';
+import { toYaml, type DlvModel } from '../../data/delivery.ts';
+import { byGroup } from '../../data/delivery.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { Occupancy, overlapArea, type Rect } from '../../../lib/collide.ts';
 
-// passed: per environment, the changes History lists as verified into it on the map's day
-export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean; passed?: Record<string, number> };
-export const passedOn = (h: { env: string; outcome: string; at: string }[], asOf: string): Record<string, number> => {
-  const day = localStamp(asOf).slice(0, 10); const out: Record<string, number> = {};
-  for (const e of h) if (e.outcome === 'verified' && e.at.slice(0, 10) === day) out[e.env] = (out[e.env] || 0) + 1;
-  return out;
-};
+// (the changes verified into an environment today are the served environment.verifiedToday, read by the station)
+export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean; gateHolds?: Record<string, number | 'unknown'> };
 
 // a target's glyph by its state
 export const ENV_G: Record<string, [string, string]> = { current: ['ok', '✓'], rolling: ['run', '→'], held: ['warn', '▲'], unknown: ['unknown', '?'], running: ['run', '→'], passed: ['ok', '✓'], expired: ['warn', '▲'] };
 // a change's glyph by its state
 export const TKG: Record<string, [string, string]> = { waiting: ['wait', '⧗'], running: ['run', '→'], moving: ['run', '→'], passed: ['ok', '✓'] };
-export const PV0 = 'Hover a chip, gate or environment for a preview; select it for details.';
+// a screen with no hover (touch) is never told to hover (R9-39): it selects for details
+// R10-36: read when the line is drawn, and only a screen that can hover is told to (an unknown screen selects)
+export const pv0 = () => (typeof matchMedia === 'function' && matchMedia('(hover: hover)').matches
+  ? 'Hover a chip, gate or environment for a preview; select it for details.'
+  : 'Select a chip, gate or environment for its details.');
 
 // a target's state in the lexicon's words: a change held at a gate reads waiting (kit/vocab.ts)
 const ST_WORD: Record<string, string> = { held: 'waiting' };
 export const envSummary = (envs: { st: string }[]) => { const c: Record<string, number> = {}; envs.forEach((e) => (c[e.st] = (c[e.st] || 0) + 1)); return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${ST_WORD[k] ?? k}`).join(', '); };
 
 // the reason a held change shows on its chip, in one or two words
-export const shortWhy = (t: Pick<Tok, 'why'>) => { const w = t.why || ''; const m = w.match(/readiness (\d+)/); if (m) return `readiness ${m[1]}`; if (/breaks/.test(w)) return 'breaks consumers'; if (/^paused/.test(w)) return 'paused'; if (/frozen/.test(w)) return 'frozen'; if (/^refused/.test(w)) return 'refused'; if (/rolled back/.test(w)) return 'rolled back'; if (/rejected by you/.test(w)) return 'rejected by you'; if (/expired/.test(w)) return 'expired'; return w.split(/[:·]/)[0].trim().slice(0, 18); };
+export const shortWhy = (t: Pick<Tok, 'why'>) => { const w = t.why || ''; const m = w.match(/readiness (\d+)/); if (m) return `readiness ${m[1]}`; if (/breaks/.test(w)) return 'breaks consumers'; if (/^paused/i.test(w)) return 'paused'; if (/frozen/i.test(w)) return 'frozen'; if (/^refused/.test(w)) return 'refused'; if (/rolled back/.test(w)) return 'rolled back'; if (/rejected by you/.test(w)) return 'rejected by you'; if (/expired/.test(w)) return 'expired'; return w.split(/[:·]/)[0].trim().slice(0, 18); };
 
 // Where the ladders, environments and gates are edited (#600 M16 phase 8): Delivery only reads them
 export const PATH_HREF = '#/build/path';
 // movesOn: what a stopped change on the map waits for, in one sentence, and the one link that moves it on. A frozen Stage
 // says who froze it and offers Unfreeze (on its Stage page); a failing readiness check says the score it needs.
-export function movesOn(t: Pick<Tok, 'key' | 'why' | 'href' | 'svc' | 'drill'>): { text: string; act?: [label: string, href: string] } {
+// (convergence round 3, item 10) the readiness figures are the step evaluation's (Tok.readiness: its score and minScore),
+// never numbers parsed out of the reason's words.
+export function movesOn(t: Pick<Tok, 'key' | 'why' | 'href' | 'svc' | 'drill' | 'readiness'>): { text: string; act?: [label: string, href: string] } {
   const w = t.why.replace(/^(waits|failed): /, '');
   const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
   if (t.key.startsWith('frozen:')) return { text: cap(w), act: ['Unfreeze', `${t.href}?op=resume`] };
-  const m = w.match(/readiness (\d+) below (\d+)/);
   const fix = t.drill ? withQ(pathOf(), { drill: t.drill, dp: '' }) : `#/services/${encodeURIComponent(t.svc)}`;
-  if (m) return { text: `Moves on when readiness reaches ${m[2]} (now ${m[1]} of ${m[2]})`, act: ['Fix readiness', fix] };
-  if (t.key.startsWith('paused:')) return { text: 'Moves on when its promoter reports again' };
+  if (t.readiness) return { text: `Moves on when readiness reaches ${t.readiness.min} (now ${t.readiness.score} of ${t.readiness.min})`, act: ['Why waiting?', fix] };
+  if (t.key.startsWith('paused:')) return { text: 'Moves on when Pacto in its cluster reports again' };
   if (/^rejected by you/.test(t.why)) return { text: cap(t.why) };
   return { text: `Moves on when this is fixed: ${w}`, act: ['Open', t.href] };
 }
 
-// the gates on the step from `from` into r: the ladder's own when one is asked, else the first ladder's with that step
-export function edgeGate(L: MapX, r: Rung, from: string, lad?: Ladder | null): Gate[] {
-  const k = `${from}>${r.id}`;
-  return (lad?.gates[k] ?? L.ladders.find((l) => l.gates[k])?.gates[k]) ?? [];
+// a station's drawn height on the live map: its target groups (up to four rows of ten) and its changes (a layout
+// estimate, no figure: changes is the served delivery.envChanges total, read by the map)
+export function stationHeight(r: Rung, changes: number): number {
+  const g = new Map<string, number>(); r.envs.forEach((e) => g.set(e.group, (g.get(e.group) || 0) + 1));
+  const rows = [...g.values()].sort((x, y) => y - x).slice(0, 4).reduce((n, c) => n + Math.ceil(c / 10), 0);
+  return 80 + rows * 20 + changes * 50;
 }
-// every gate into r, one per type, over every step into it
-export function gatesOf(L: MapX, r: Rung): Gate[] {
-  const seen = new Map<string, Gate>();
-  for (const u of r.ups) for (const g of edgeGate(L, r, u)) if (!seen.has(g.type)) seen.set(g.type, g);
-  return [...seen.values()];
-}
-
 // The environment graph's layers: an environment's depth is one more than its deepest upstream (a cycle stops at 0).
 export function lgLayers(rungs: Rung[]): Record<string, number> {
   const lay: Record<string, number> = {}; const by = new Map(rungs.map((r) => [r.id, r]));
@@ -106,7 +102,9 @@ export const lmTick = () => { const first = flipFirst(); return () => flipPlay(f
 export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Partial<Pick<DlvModel, 'decl' | 'toks' | 'seed'>>): CodeSpec {
   const doc = {
     environments: M.rungs.map((r) => ({ name: r.name, upstreams: r.ups, provenance: r.source, source: r.prov })),
-    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).filter(([, g]) => g.length).map(([k, g]) => [k.replaceAll('>', ' -> '), g.map((x) => x.type)])) })),
+    // each step's gates as the step's one evaluation lists them (stepGates: the release gates once per name, then those
+    // judged after release), never a draft's proposed gate: the panel and Code read one list
+    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).map(([k, g]) => { const s = byGroup(g); return [k.replaceAll('>', ' -> '), [...s.platform, ...s.services, ...s.after].map((x) => x.type)] as const; }).filter(([, g]) => g.length)) })),
   };
   // a ladder the chart declares (delivery.environments.ladder) is published in the installation's signed settings declaration:
   // pull it from there; a ladder the Stages' upstream links declare has no artifact of its own, so the read is the source
@@ -119,7 +117,7 @@ export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Par
   const promo = t ? [{ name: `promotion-${t.svc}-${t.ver}.yaml`, kind: 'Promotion, as read', text: `# ${t.svc} ${t.ver} on the map, as of ${M.asOf}; pacto delivery get ${t.name} -n ${t.ns} reads the whole Operation\n${toYaml({ service: t.svc, version: t.ver, environment: env || undefined, state: t.st, why: t.why, operation: `${t.ns}/${t.name}` }).trimStart()}`, nodiff: true }] : [];
   // nobody published a platform map yet: the seed the installation settings give is the first declaration to sign
   const seed = M.seed ? [{ name: 'platform-map.yaml', kind: 'The seed, not published yet', text: `# Nobody published a platform map yet: this is the one the installation settings' ladder seeds.\n# Publish it as yourself: pacto block publish ladder/platform-map --values platform-map.yaml prints its plan, then signs it\n${toYaml(M.seed).trimStart()}`, nodiff: true }] : [];
-  return { title: 'delivery', ref, ...(at > 0 ? { digest: M.decl!.slice(at + 1) } : {}), cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'ladder.yaml', kind: 'The environments and ladders, as read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}${at > 0 ? `\n# the chart's ladder is published in ${ref}@${M.decl!.slice(at + 1)}` : ''}\n${toYaml(doc).trimStart()}`, nodiff: true }, ...seed, ...promo] };
+  return { title: 'delivery', read: true, ref, ...(at > 0 ? { digest: M.decl!.slice(at + 1) } : {}), cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'ladder.yaml', kind: 'The environments and ladders, as read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}${at > 0 ? `\n# the chart's ladder is published in ${ref}@${M.decl!.slice(at + 1)}` : ''}\n${toYaml(doc).trimStart()}`, nodiff: true }, ...seed, ...promo] };
 }
 
 // ── The metro map: environments are stations drawn once, each ladder a

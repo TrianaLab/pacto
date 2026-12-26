@@ -1,6 +1,12 @@
 package fleet
 
-import "github.com/trianalab/pacto/v5/pkg/validation"
+import (
+	"slices"
+	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
+)
 
 // Bounds of the allowed values a consumable parameter shows.
 const (
@@ -56,6 +62,33 @@ func (il installationLists) fill(params []OfferingParameter) {
 			vals, _, _ := boundSlice(d.Allowed.Named(p.AllowedList), MaxAllowedValues)
 			p.Allowed = append(p.Allowed, AllowedPerInstallation{Installation: d.ClusterID, Values: append([]string{}, vals...)})
 		}
+		asSchema(p)
+	}
+}
+
+// asSchema reads p's allowed values as its schema would when every
+// installation was read and they all allow the same non-empty list (cold
+// test r2 C4): an issuer, identity provider or model as an enum, which the
+// form draws as a dropdown and an agent reads as the values to pick from,
+// and a host with the allowed domains in its description, since a host may
+// sit under a domain. Lists that differ stay per installation only.
+func asSchema(p *OfferingParameter) {
+	if p.AllowedUnknown || len(p.Allowed) == 0 || len(p.Allowed[0].Values) == 0 {
+		return
+	}
+	vals := p.Allowed[0].Values
+	for _, a := range p.Allowed[1:] {
+		if !slices.Equal(a.Values, vals) {
+			return
+		}
+	}
+	if p.AllowedList == schemax.AllowedDomains {
+		p.Description = strings.TrimSpace(p.Description + " " + validation.AllowedHostsSentence(vals))
+		return
+	}
+	p.Enum, p.EnumTotal = make([]any, len(vals)), len(vals)
+	for i, v := range vals {
+		p.Enum[i] = v
 	}
 }
 

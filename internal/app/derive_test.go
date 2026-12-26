@@ -465,7 +465,7 @@ func TestPublishDerivedWithSignKey(t *testing.T) {
 	pub := keyFiles(t, keys)
 	opts := PublishOptions{Path: dir, Revision: "r1", Registry: host + "/acme", SignKey: filepath.Join(keys, "cosign.key"), NoTransparencyLog: true}
 	res, err := publishService(&fakeRun{}, reg).Publish(t.Context(), opts)
-	if err != nil || check(res.Plan, "sign").Message != "signed with Sigstore (key "+opts.SignKey+")" || check(res.Plan, "build").Message != "no image to build" {
+	if err != nil || check(res.Plan, "sign").Message != "would sign with Sigstore (key "+opts.SignKey+")" || check(res.Plan, "build").Message != "no image to build" {
 		t.Fatalf("%v %+v", err, res)
 	}
 	if err := publish.VerifyDigest(t.Context(), reg, publish.PolicyVerifier(signing.Policy{Key: pub}), host+"/acme/payments", res.Digests[publish.BundleItem]); err != nil {
@@ -518,7 +518,7 @@ func TestDeriveSectionRefusals(t *testing.T) {
 	writeFiles(t, behind, map[string]string{"pacto.yaml": "pactoVersion: \"2.4\"\nservice:\n  name: payments\n  version: 1.0.0\n"})
 	for dir, want := range map[string]string{
 		behind:                           "payments declares no publish section; Pacto derives one from pactoVersion 2.5: set pactoVersion: \"2.6\"",
-		sectionless(t, "1.0.0", "", nil): "no registry to publish to: pass --registry",
+		sectionless(t, "1.0.0", "", nil): "--registry: no registry to publish to",
 	} {
 		_, err := publishService(&fakeRun{}, reg).Publish(t.Context(), PublishOptions{Path: dir, Revision: "r1"})
 		if err == nil || err.Error() != want {
@@ -538,6 +538,33 @@ func TestDeriveSectionRefusals(t *testing.T) {
 	bad := &contract.Bundle{Contract: c, FS: contract.WithInferredRecord(os.DirFS(t.TempDir()), []byte("nope"))}
 	if _, err := withField(bad, contract.InferredInputs{}, contract.Inferred{Field: "publish.build"}); err == nil {
 		t.Fatal("a broken record is refused")
+	}
+}
+
+// TestPlanWithNoRegistryListsEveryFinding (cold test 10, C28): a plan with
+// no registry to publish to fails the registry check and still runs every
+// check that needs none, so one plan lists every finding; the CLI next step
+// names --registry, and the message names no flag.
+func TestPlanWithNoRegistryListsEveryFinding(t *testing.T) {
+	t.Parallel()
+	_, reg := publishRegistry(t)
+	dir := sectionless(t, "1.0.0", "dependencies:\n  - name: orders\n    ref: file://../orders\n    compatibility: ^1.0.0\n", nil)
+	key := filepath.Join(dir, "cosign.key")
+	writeFiles(t, dir, map[string]string{"cosign.key": "x"})
+	res, err := publishService(&fakeRun{}, reg).Publish(t.Context(), PublishOptions{Path: dir, Revision: "r1", Plan: true, SignKey: key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := map[string]publish.Check{}
+	for _, ch := range res.Plan.Checks {
+		if !ch.Passed {
+			failed[ch.Name] = ch
+		}
+	}
+	reg0, refs, sign := failed["registry"], failed["references"], failed[publish.SignerCheck]
+	if res.Plan.Ready || reg0.Code != refusal.NoRegistry || reg0.Path != "--registry" || reg0.Next != "the same command with --registry <host/path>" ||
+		strings.Contains(reg0.Message, "--") || refs.Code != refusal.LocalReference || sign.Code != refusal.SignerUnavailable || len(res.Notes) != 1 {
+		t.Fatalf("plan %+v notes %v", res.Plan.Checks, res.Notes)
 	}
 }
 

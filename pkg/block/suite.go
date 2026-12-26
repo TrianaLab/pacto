@@ -32,11 +32,11 @@ const (
 // CheckResult is one suite check's verdict, the refusals that failed it and
 // why it did not run or does not apply.
 type CheckResult struct {
-	Check    int
-	Name     string
-	Verdict  string
-	Why      string `json:",omitempty"`
-	Refusals []refusal.Refusal
+	Check    int               `json:"check"`
+	Name     string            `json:"name"`
+	Verdict  string            `json:"verdict"`
+	Why      string            `json:"why,omitempty"`
+	Refusals []refusal.Refusal `json:"refusals,omitempty"`
 }
 
 // Report is the conformance suite's verdict about one block, by digest:
@@ -44,12 +44,12 @@ type CheckResult struct {
 // when every check ran and passed or does not apply; and the sandbox
 // instance the test started, when it asked for one.
 type Report struct {
-	Ref     Ref
-	Verdict string
-	Checks  []CheckResult
-	Sandbox *SandboxResult `json:",omitempty"`
+	Ref     Ref            `json:"ref"`
+	Verdict string         `json:"verdict"`
+	Checks  []CheckResult  `json:"checks"`
+	Sandbox *SandboxResult `json:"sandbox,omitempty"`
 	// Live is what an adapter's live leg found, when one was asked.
-	Live *adapterkit.LiveReport `json:",omitempty"`
+	Live *adapterkit.LiveReport `json:"live,omitempty"`
 }
 
 // SuiteCheck is one numbered check of the suite: run, or judge for a check
@@ -103,7 +103,7 @@ func (k *Kernel) Test(ctx context.Context, r Ref, opts TestOptions) Report {
 // about the plan a person reviewed. A plan with no intent digest, refused,
 // or moved since fails check 1 and runs no other.
 func (k *Kernel) TestPlan(ctx context.Context, p Plan, opts TestOptions) Report {
-	r := Ref{Repo: repoOf(p.Kind, p.Change.Registry, p.Name)}
+	r := Ref{Repo: k.repoOf(ctx, p.Change)}
 	if p.IntentDigest == "" {
 		return k.test(ctx, r, Block{}, refusal.New(refusal.IntentRequired, "plan", "testing a plan takes its intent digest: plan the change first"), opts)
 	}

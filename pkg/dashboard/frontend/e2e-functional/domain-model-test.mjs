@@ -88,13 +88,28 @@ async function at(goal, step, patch = {}) {
     await p.evaluate(() => sessionStorage.clear());
     await go(`/build/new?goal=${goal}&step=1`);
     const pick = patch.pickItem || patch.pick ? { tab: (patch.pickItem || patch.pick).tab || (patch.pick || {}).src || 'starter', id: (patch.pickItem || patch.pick).id } : goal === 'offer' ? { tab: 'starter', id: 'postgresql' } : { tab: 'starter', id: null };
-    await p.click(`[data-cftab="${pick.tab}"]`).catch(() => {});
-    const card = pick.id ? p.locator(`[data-cfpick$="|${pick.id}"]`).first() : p.locator('[data-cfpick]').first();
-    if (!(await card.count())) return `no ${pick.tab} item ${pick.id || ''} to start from`;
-    await card.click(); await p.waitForTimeout(150);
-    if (pt.name) await p.fill('[data-cff="name"]', pt.name);
+    if (goal === 'golden-path' && !patch.pickItem && !patch.pick) {
+      // a golden path takes no starter (round 9 B4) and what Pacto found opens the Declare dialog: a person points to a
+      // template their portal holds
+      await p.click('[data-cftab="own"]'); await p.fill('[data-cfownref]', 'default/springboot-service'); await p.click('[data-cfuseown]');
+    } else if (pick.tab === 'starter' && pick.id) {
+      // a starter already in the catalog draws as a link to its page once Pacto answers (held), so a click races that
+      // answer: a ?use= link picks it the same way every time, and the name is made free below
+      // (the starter's own id: go() would rename it into the demo's names, names.mjs)
+      await p.goto(`${ENV.PAGE}?live=0&n=${Math.random()}#/build/new?goal=${goal}&use=starter:${encodeURIComponent(pick.id)}&step=1`, { timeout: 30000 }); await ENV.loaded(p, 45000).catch(() => {});
+      await p.waitForFunction(() => document.querySelector('[data-cff="name"]')?.value, null, { timeout: 10000 }).catch(() => {});
+      if (!(await p.inputValue('[data-cff="name"]').catch(() => ''))) return `no starter item ${pick.id} to start from`;
+    } else {
+      await p.click(`[data-cftab="${pick.tab}"]`).catch(() => {});
+      const card = pick.id ? p.locator(`[data-cfpick$="|${pick.id}"]`).first() : p.locator('[data-cfpick]').first();
+      if (!(await card.count())) return `no ${pick.tab} item ${pick.id || ''} to start from`;
+      await card.click();
+    }
+    await p.waitForTimeout(150);
+    if (pt.name) await p.fill('[data-cff="name"]', pt.name); else await ENV.freeName(p); // a starter already in the catalog holds step 1
   } else {
-    await p.evaluate(([g, d]) => { sessionStorage.clear(); sessionStorage.setItem('pacto-cf-' + g, JSON.stringify(d)); }, [goal, pt]);
+    // the wizard draft lives in the one draft store (data/draftStore.ts): pacto.draft:wizard:<goal>
+    await p.evaluate(([g, d]) => { sessionStorage.clear(); localStorage.setItem('pacto.draft:wizard:' + g, JSON.stringify({ kind: 'wizard', name: g, target: { kind: g, name: d.name ?? '' }, rev: '', base: null, value: d, asked: null, at: 0 })); }, [goal, pt]);
   }
   await p.evaluate((h) => { location.hash = h; }, `#/build/new?goal=${goal}&step=${step}`);
   await p.waitForFunction((st) => document.querySelector('.cf-form')?.dataset.cfstep === String(st), step, { timeout: 15000 }).catch(() => {});
@@ -154,7 +169,9 @@ const CHECK = {
     for (const tab of ['starter']) { // what Pacto found opens the Declare dialog, which takes the item as it runs
       // go first: the first check of a part starts on a blank page, whose sessionStorage is not the app's
       await go('/build/new?goal=offer&step=1'); await p.evaluate(() => sessionStorage.clear()); await p.click(`[data-cftab="${tab}"]`).catch(() => {});
-      const ids = await p.$$eval('[data-cfpick]', (E) => E.map((e) => e.dataset.cfpick));
+      // every starter, held or not (one already in the catalog draws as a link to its page): at() picks it by ?use=
+      await p.waitForSelector('[data-cfpick^="starter|"], [data-cfheld]').catch(() => {});
+      const ids = await p.$$eval('[data-cfpick^="starter|"], [data-cfheld]', (E) => E.map((e) => e.dataset.cfpick || 'starter|' + e.dataset.cfheld));
       for (const id of ids.slice(0, 6)) { const r = await at('offer', 2, { pickItem: { tab, id: id.split('|')[1] } }); if (r) { bad.push(`${id}: ${r}`); continue; } n++;
         const s = await p.evaluate(() => ({ sizes: !!document.querySelector('.cf-form .cf-sizes'), choose: [...document.querySelectorAll('.cf-form .cf-res li')].map((l) => l.textContent.trim()) }));
         if (s.sizes) bad.push(`${id}: a sizes preset the item does not carry`); }
@@ -191,10 +208,6 @@ const CHECK = {
   async cf_gp_bundles_available_on_ladder() { const G = await graph(); const decl = await p.evaluate(async () => ((await (await fetch('/api/fleet/entities?kinds=offering&declaration=declared&limit=500')).json()).entities || []).map((x) => x.label));
     const bad = Object.entries(G.avail).flatMap(([e, l]) => l.filter((o) => decl.length && !decl.includes(o)).map((o) => `${e} offers ${o}`));
     return [!bad.length && Object.keys(G.avail).length > 0, bad.length ? `available but not declared: ${bad.join(', ')}` : `${Object.keys(G.avail).length} environments offer only declared offerings`]; },
-
-  async gp_use_form(k, c) { await go(c.route); const t = await text('#app'); const labs = await p.$$eval('#app label.fld', (L) => L.map((l) => [l.querySelector('span')?.textContent.trim(), l.querySelector('input, select')?.tagName]));
-    const bad = []; if (labs.some(([l, tg]) => /namespace/i.test(l || '') && tg === 'INPUT')) bad.push('free-text Namespace (the namespace comes from the environment placement)'); if (!/ladder|environment/i.test(t)) bad.push('the ladder new services follow is not shown');
-    return [!bad.length, `golden path "Use in a service": ${bad.join('; ') || 'ok'} [fields: ${labs.map((x) => x[0]).join(', ')}]`]; },
 
   // a claim's environments are where the offering is available, never a free list
   async claim_env_options(k, c) { const G = await graph(); await go(`/offerings/${c.offering}/request`);
@@ -252,7 +265,7 @@ const CHECK = {
 
   async code_kind_consistent(k, c) { const kinds = await p.evaluate(async () => ((await (await fetch('/api/block/list?kind=policy&pageSize=10')).json()).blocks || []).map((b) => b.kind)); const a = kinds[0];
     const G = await graph(); const gate = G.gates[0]; await go(`/build/path?focus=gb:${gate}`); const zt = await text('.mt-card');
-    const z = /\bgate\b/.test(zt) && !/Nothing called/.test(zt);
+    const z = /\bgate\b/.test(zt) && !/No environment or ladder called|No step into/.test(zt);
     return [sameKind(a, c.expect) && z, `gate blocks are kind ${a}; the ${gate} zoom ${z ? 'opens the same gate block' : 'does not open a gate block'}; model says ${c.expect}`]; },
 
   // agent access is scoped by environments picked from the platform map, never a namespace nobody picked

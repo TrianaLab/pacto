@@ -1,0 +1,2478 @@
+{
+ "domain.services|||||analytics": {
+  "key": "domain.services",
+  "total": 5,
+  "known": true,
+  "rows": [
+   "clickstream-collector",
+   "experiment-service",
+   "feature-store",
+   "metrics-rollup",
+   "reporting-api"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "analytics"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||billing": {
+  "key": "domain.services",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "invoices"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "billing"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||checkout": {
+  "key": "domain.services",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "registry.pacto.demo%2Fstory/checkout"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "checkout"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||commerce": {
+  "key": "domain.services",
+  "total": 5,
+  "known": true,
+  "rows": [
+   "catalog-service",
+   "frontend",
+   "gift-cards",
+   "orders-service",
+   "storefront-web"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "commerce"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||content": {
+  "key": "domain.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "cms-service",
+   "translations-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "content"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||fulfillment": {
+  "key": "domain.services",
+  "total": 5,
+  "known": true,
+  "rows": [
+   "carrier-gateway",
+   "fulfillment-service",
+   "inventory-service",
+   "returns-service",
+   "shipping-rates"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "fulfillment"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||identity": {
+  "key": "domain.services",
+  "total": 4,
+  "known": true,
+  "rows": [
+   "auth-service",
+   "identity-webhooks",
+   "mfa-service",
+   "session-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "identity"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||inventory": {
+  "key": "domain.services",
+  "total": 3,
+  "known": true,
+  "rows": [
+   "stock-reservations",
+   "warehouse-scanner",
+   "warehouse-sync"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "inventory"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||loyalty": {
+  "key": "domain.services",
+  "total": 4,
+  "known": true,
+  "rows": [
+   "campaign-service",
+   "loyalty-points",
+   "loyalty-service",
+   "rewards-ledger"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "loyalty"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||marketplace": {
+  "key": "domain.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "partner-graph",
+   "seller-onboarding"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "marketplace"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||media": {
+  "key": "domain.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "image-resizer",
+   "media-transcoder"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "media"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||messaging": {
+  "key": "domain.services",
+  "total": 5,
+  "known": true,
+  "rows": [
+   "email-provider",
+   "notification-router",
+   "notification-worker",
+   "push-service",
+   "sms-gateway"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "messaging"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||mobile": {
+  "key": "domain.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "app-config-service",
+   "mobile-bff"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "mobile"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||orders": {
+  "key": "domain.services",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "registry.pacto.demo%2Fstory/orders"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "orders"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||partners": {
+  "key": "domain.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "partners/platform-app-config",
+   "partners/settlement-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "partners"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||payments": {
+  "key": "domain.services",
+  "total": 33,
+  "known": true,
+  "rows": [
+   "billing-cycles",
+   "card-tokens",
+   "chargebacks-service",
+   "disputes-service",
+   "fee-calculator",
+   "fraud-service",
+   "fx-rates",
+   "installments-service",
+   "ledger-exports",
+   "merchant-accounts",
+   "payment-limits",
+   "payment-links",
+   "payment-methods",
+   "payments-api",
+   "payments-batch",
+   "payments-ledger",
+   "payments-reconciler",
+   "payments-router",
+   "payments-sandbox",
+   "payments-service",
+   "payments-webhooks",
+   "payments-worker",
+   "payout-scheduler",
+   "payouts-service",
+   "receipts",
+   "refunds-service",
+   "refunds-worker",
+   "registry.pacto.demo%2Fstory/pay-agent",
+   "registry.pacto.demo%2Fstory/payments",
+   "settlement-reports",
+   "stripe-api",
+   "subscription-billing",
+   "wallet-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "payments"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||platform": {
+  "key": "domain.services",
+  "total": 12,
+  "known": true,
+  "rows": [
+   "api-gateway",
+   "audit-log",
+   "event-bus",
+   "objectstore",
+   "pacto-demo",
+   "platform-app-config",
+   "platform-http-policy",
+   "platform-security",
+   "platform-worker-config",
+   "postgresql",
+   "postgresql-ha",
+   "redis"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "platform"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||pricing": {
+  "key": "domain.services",
+  "total": 3,
+  "known": true,
+  "rows": [
+   "price-engine",
+   "pricing-service",
+   "tax-calculator"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "pricing"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||reviews": {
+  "key": "domain.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "ratings-aggregator",
+   "reviews-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "reviews"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||risk": {
+  "key": "domain.services",
+  "total": 3,
+  "known": true,
+  "rows": [
+   "registry.pacto.demo%2Fstory/fraud",
+   "risk-scoring",
+   "sanctions-screening"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "risk"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||search": {
+  "key": "domain.services",
+  "total": 4,
+  "known": true,
+  "rows": [
+   "recommendations",
+   "search-indexer",
+   "search-query",
+   "search-suggest"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "search"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||support": {
+  "key": "domain.services",
+  "total": 4,
+  "known": true,
+  "rows": [
+   "chat-service",
+   "support-assistant",
+   "ticket-router",
+   "ticketing-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "support"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "domain.services|||||tax": {
+  "key": "domain.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "invoice-pdf",
+   "vat-filing"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "tax"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|dri:partner-integrations||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "dri:partner-integrations"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:billing||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:billing"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:catalog-team||||": {
+  "key": "services.error",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "catalog-service",
+   "inventory-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:catalog-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:checkout-team||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:checkout-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:checkout||||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "gift-cards"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:checkout"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:commerce-team||||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "orders-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:commerce-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:content-team||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:content-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:data-platform||||": {
+  "key": "services.error",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "analytics-pipeline",
+   "clickstream-collector"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:data-platform"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:external/stripe||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:external/stripe"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:finance-team||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:finance-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:frontend-team||||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "storefront-web"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:frontend-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:growth-team||||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "loyalty-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:growth-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:identity-team||||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "mfa-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:identity-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:infra-data||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:infra-data"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:ledger-team||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:ledger-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:logistics-team||||": {
+  "key": "services.error",
+  "total": 3,
+  "known": true,
+  "rows": [
+   "returns-service",
+   "stock-reservations",
+   "warehouse-scanner"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:logistics-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:media-team||||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "media-transcoder"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:media-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:messaging-team||||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "sms-gateway"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:messaging-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:mobile-team||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:mobile-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:orders||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:orders"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:partner-integrations||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:partner-integrations"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:payments-ops||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:payments-ops"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:payments-team||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:payments-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:payments||||": {
+  "key": "services.error",
+  "total": 8,
+  "known": true,
+  "rows": [
+   "billing-cycles",
+   "card-tokens",
+   "fee-calculator",
+   "payments-reconciler",
+   "payments-service",
+   "payments-webhooks",
+   "payments-worker",
+   "refunds-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:payments"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:platform-data||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:platform-data"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:platform-foundations-security||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:platform-foundations-security"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:platform-foundations||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:platform-foundations"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:platform-security||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:platform-security"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:platform||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:platform"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:pricing-team||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:pricing-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:reviews-team||||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "ratings-aggregator"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:reviews-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:risk||||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "risk-scoring"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:risk"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:search-team||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:search-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:support-team||||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "ticketing-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:support-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:team-bookings||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:team-bookings"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:team-storage||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:team-storage"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:team/commerce||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:team/commerce"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:team/payments||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:team/payments"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error|team:team/platform||||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:team/platform"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||analytics|||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "clickstream-collector"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "analytics"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||billing|||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "billing"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||checkout|||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "checkout"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||commerce|||": {
+  "key": "services.error",
+  "total": 4,
+  "known": true,
+  "rows": [
+   "catalog-service",
+   "gift-cards",
+   "orders-service",
+   "storefront-web"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "commerce"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||content|||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "content"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||fulfillment|||": {
+  "key": "services.error",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "inventory-service",
+   "returns-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "fulfillment"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||identity|||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "mfa-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "identity"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||inventory|||": {
+  "key": "services.error",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "stock-reservations",
+   "warehouse-scanner"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "inventory"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||loyalty|||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "loyalty-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "loyalty"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||marketplace|||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "marketplace"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||media|||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "media-transcoder"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "media"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||messaging|||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "sms-gateway"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "messaging"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||mobile|||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "mobile"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||orders|||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "orders"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||partners|||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "partners"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||payments|||": {
+  "key": "services.error",
+  "total": 8,
+  "known": true,
+  "rows": [
+   "billing-cycles",
+   "card-tokens",
+   "fee-calculator",
+   "payments-reconciler",
+   "payments-service",
+   "payments-webhooks",
+   "payments-worker",
+   "refunds-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "payments"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||platform|||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "platform"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||pricing|||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "pricing"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||reviews|||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "ratings-aggregator"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "reviews"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||risk|||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "risk-scoring"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "risk"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||search|||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "search"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||support|||": {
+  "key": "services.error",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "ticketing-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "support"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.error||tax|||": {
+  "key": "services.error",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "tax"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|dri:partner-integrations||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "dri:partner-integrations"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:billing||||": {
+  "key": "services.warning",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "subscriptions"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:billing"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:catalog-team||||": {
+  "key": "services.warning",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "pricing-service",
+   "search-indexer"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:catalog-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:checkout-team||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:checkout-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:checkout||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:checkout"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:commerce-team||||": {
+  "key": "services.warning",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "notification-worker"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:commerce-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:content-team||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:content-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:data-platform||||": {
+  "key": "services.warning",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "ledger-export",
+   "reporting-api"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:data-platform"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:external/stripe||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:external/stripe"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:finance-team||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:finance-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:frontend-team||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:frontend-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:growth-team||||": {
+  "key": "services.warning",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "campaign-service",
+   "recommendations"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:growth-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:identity-team||||": {
+  "key": "services.warning",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "auth-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:identity-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:infra-data||||": {
+  "key": "services.warning",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "postgresql"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:infra-data"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:ledger-team||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:ledger-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:logistics-team||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:logistics-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:media-team||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:media-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:messaging-team||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:messaging-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:mobile-team||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:mobile-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:orders||||": {
+  "key": "services.warning",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "registry.pacto.demo%2Fstory/orders"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:orders"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:partner-integrations||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:partner-integrations"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:payments-ops||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:payments-ops"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:payments-team||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:payments-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:payments||||": {
+  "key": "services.warning",
+  "total": 3,
+  "known": true,
+  "rows": [
+   "chargebacks-service",
+   "fraud-service",
+   "payments-batch"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:payments"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:platform-data||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:platform-data"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:platform-foundations-security||||": {
+  "key": "services.warning",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "audit-log"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:platform-foundations-security"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:platform-foundations||||": {
+  "key": "services.warning",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "api-gateway"
+  ],
+  "unit": "service",
+  "scope": {
+   "team": "team:platform-foundations"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:platform-security||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:platform-security"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:platform||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:platform"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:pricing-team||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:pricing-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:reviews-team||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:reviews-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:risk||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:risk"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:search-team||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:search-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:support-team||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:support-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:team-bookings||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:team-bookings"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:team-storage||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:team-storage"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:team/commerce||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:team/commerce"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:team/payments||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:team/payments"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning|team:team/platform||||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "team": "team:team/platform"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||analytics|||": {
+  "key": "services.warning",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "reporting-api"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "analytics"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||billing|||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "billing"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||checkout|||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "checkout"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||commerce|||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "commerce"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||content|||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "content"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||fulfillment|||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "fulfillment"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||identity|||": {
+  "key": "services.warning",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "auth-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "identity"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||inventory|||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "inventory"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||loyalty|||": {
+  "key": "services.warning",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "campaign-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "loyalty"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||marketplace|||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "marketplace"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||media|||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "media"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||messaging|||": {
+  "key": "services.warning",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "notification-worker"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "messaging"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||mobile|||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "mobile"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||orders|||": {
+  "key": "services.warning",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "registry.pacto.demo%2Fstory/orders"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "orders"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||partners|||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "partners"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||payments|||": {
+  "key": "services.warning",
+  "total": 3,
+  "known": true,
+  "rows": [
+   "chargebacks-service",
+   "fraud-service",
+   "payments-batch"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "payments"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||platform|||": {
+  "key": "services.warning",
+  "total": 3,
+  "known": true,
+  "rows": [
+   "api-gateway",
+   "audit-log",
+   "postgresql"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "platform"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||pricing|||": {
+  "key": "services.warning",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "pricing-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "pricing"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||reviews|||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "reviews"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||risk|||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "risk"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||search|||": {
+  "key": "services.warning",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "recommendations",
+   "search-indexer"
+  ],
+  "unit": "service",
+  "scope": {
+   "domain": "search"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||support|||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "support"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "services.warning||tax|||": {
+  "key": "services.warning",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "domain": "tax"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||dri:partner-integrations": {
+  "key": "team.services",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "partners/settlement-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "dri:partner-integrations"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:billing": {
+  "key": "team.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "invoices",
+   "subscriptions"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:billing"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:catalog-team": {
+  "key": "team.services",
+  "total": 4,
+  "known": true,
+  "rows": [
+   "catalog-service",
+   "inventory-service",
+   "pricing-service",
+   "search-indexer"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:catalog-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:checkout": {
+  "key": "team.services",
+  "total": 4,
+  "known": true,
+  "rows": [
+   "checkout-api",
+   "gift-cards",
+   "receipt-mailer",
+   "registry.pacto.demo%2Fstory/checkout"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:checkout"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:checkout-team": {
+  "key": "team.services",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "object": "team:checkout-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:commerce-team": {
+  "key": "team.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "notification-worker",
+   "orders-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:commerce-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:content-team": {
+  "key": "team.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "cms-service",
+   "translations-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:content-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:data-platform": {
+  "key": "team.services",
+  "total": 7,
+  "known": true,
+  "rows": [
+   "analytics-pipeline",
+   "clickstream-collector",
+   "event-bus",
+   "feature-store",
+   "ledger-export",
+   "metrics-rollup",
+   "reporting-api"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:data-platform"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:external/stripe": {
+  "key": "team.services",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "object": "team:external/stripe"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:finance-team": {
+  "key": "team.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "invoice-pdf",
+   "vat-filing"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:finance-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:frontend-team": {
+  "key": "team.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "frontend",
+   "storefront-web"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:frontend-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:growth-team": {
+  "key": "team.services",
+  "total": 7,
+  "known": true,
+  "rows": [
+   "campaign-service",
+   "experiment-service",
+   "loyalty-points",
+   "loyalty-service",
+   "newsletter-service",
+   "recommendations",
+   "rewards-ledger"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:growth-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:identity-team": {
+  "key": "team.services",
+  "total": 4,
+  "known": true,
+  "rows": [
+   "auth-service",
+   "identity-webhooks",
+   "mfa-service",
+   "session-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:identity-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:infra-data": {
+  "key": "team.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "postgresql",
+   "redis"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:infra-data"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:ledger-team": {
+  "key": "team.services",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "ledger-sync"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:ledger-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:logistics-team": {
+  "key": "team.services",
+  "total": 7,
+  "known": true,
+  "rows": [
+   "carrier-gateway",
+   "fulfillment-service",
+   "returns-service",
+   "shipping-rates",
+   "stock-reservations",
+   "warehouse-scanner",
+   "warehouse-sync"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:logistics-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:media-team": {
+  "key": "team.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "image-resizer",
+   "media-transcoder"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:media-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:messaging-team": {
+  "key": "team.services",
+  "total": 3,
+  "known": true,
+  "rows": [
+   "notification-router",
+   "push-service",
+   "sms-gateway"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:messaging-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:mobile-team": {
+  "key": "team.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "app-config-service",
+   "mobile-bff"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:mobile-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:orders": {
+  "key": "team.services",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "registry.pacto.demo%2Fstory/orders"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:orders"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:partner-integrations": {
+  "key": "team.services",
+  "total": 3,
+  "known": true,
+  "rows": [
+   "partner-graph",
+   "partners/platform-app-config",
+   "seller-onboarding"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:partner-integrations"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:payments": {
+  "key": "team.services",
+  "total": 31,
+  "known": true,
+  "rows": [
+   "billing-cycles",
+   "card-tokens",
+   "chargebacks-service",
+   "checkout-web",
+   "disputes-service",
+   "fee-calculator",
+   "fraud-service",
+   "fx-rates",
+   "installments-service",
+   "ledger-exports",
+   "merchant-accounts",
+   "payment-limits",
+   "payment-links",
+   "payment-methods",
+   "payments-batch",
+   "payments-ledger",
+   "payments-reconciler",
+   "payments-router",
+   "payments-service",
+   "payments-webhooks",
+   "payments-worker",
+   "payout-scheduler",
+   "payouts-service",
+   "receipts",
+   "refunds-service",
+   "registry.pacto.demo%2Fstory/pay-agent",
+   "registry.pacto.demo%2Fstory/payments",
+   "settlement-reports",
+   "stripe-api",
+   "subscription-billing",
+   "wallet-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:payments"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:payments-ops": {
+  "key": "team.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "payments-api",
+   "refunds-worker"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:payments-ops"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:payments-team": {
+  "key": "team.services",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "object": "team:payments-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:platform": {
+  "key": "team.services",
+  "total": 18,
+  "known": true,
+  "rows": [
+   "environment-cloud",
+   "environment-vcluster",
+   "starter/agent-sandbox",
+   "starter/backup",
+   "starter/bucket",
+   "starter/cache",
+   "starter/certificate",
+   "starter/dns-record",
+   "starter/gateway",
+   "starter/grpc-route",
+   "starter/http-route",
+   "starter/model",
+   "starter/observability",
+   "starter/oidc-auth",
+   "starter/pacto",
+   "starter/queue",
+   "starter/secrets-store",
+   "starter/vcluster"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:platform"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:platform-data": {
+  "key": "team.services",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "postgresql-ha"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:platform-data"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:platform-foundations": {
+  "key": "team.services",
+  "total": 5,
+  "known": true,
+  "rows": [
+   "api-gateway",
+   "pacto-demo",
+   "platform-app-config",
+   "platform-http-policy",
+   "platform-worker-config"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:platform-foundations"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:platform-foundations-security": {
+  "key": "team.services",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "audit-log"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:platform-foundations-security"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:platform-security": {
+  "key": "team.services",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "platform-security"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:platform-security"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:pricing-team": {
+  "key": "team.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "price-engine",
+   "tax-calculator"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:pricing-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:reviews-team": {
+  "key": "team.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "ratings-aggregator",
+   "reviews-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:reviews-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:risk": {
+  "key": "team.services",
+  "total": 3,
+  "known": true,
+  "rows": [
+   "registry.pacto.demo%2Fstory/fraud",
+   "risk-scoring",
+   "sanctions-screening"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:risk"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:search-team": {
+  "key": "team.services",
+  "total": 2,
+  "known": true,
+  "rows": [
+   "search-query",
+   "search-suggest"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:search-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:support-team": {
+  "key": "team.services",
+  "total": 5,
+  "known": true,
+  "rows": [
+   "chat-service",
+   "support-assistant",
+   "support-portal",
+   "ticket-router",
+   "ticketing-service"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:support-team"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:team-bookings": {
+  "key": "team.services",
+  "total": 10,
+  "known": true,
+  "rows": [
+   "availability-sync",
+   "bookings-api",
+   "bookings-checkout",
+   "bookings-inventory",
+   "bookings-pricing",
+   "bookings-reports",
+   "bookings-search",
+   "confirmation-mailer",
+   "edge-gateway",
+   "guest-profiles"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:team-bookings"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:team-storage": {
+  "key": "team.services",
+  "total": 1,
+  "known": true,
+  "rows": [
+   "objectstore"
+  ],
+  "unit": "service",
+  "scope": {
+   "object": "team:team-storage"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:team/commerce": {
+  "key": "team.services",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "object": "team:team/commerce"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:team/payments": {
+  "key": "team.services",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "object": "team:team/payments"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "team.services|||||team:team/platform": {
+  "key": "team.services",
+  "total": 0,
+  "known": true,
+  "rows": [],
+  "unit": "service",
+  "scope": {
+   "object": "team:team/platform"
+  },
+  "asOf": "0001-01-01T00:00:00Z"
+ }
+}

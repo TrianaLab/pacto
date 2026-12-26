@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -19,6 +20,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/authn"
 	"github.com/trianalab/pacto/v5/internal/ci"
 	"github.com/trianalab/pacto/v5/internal/k8sclient"
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/internal/runtimewatch"
 	"github.com/trianalab/pacto/v5/internal/runtimewatch/ebpf"
 	"github.com/trianalab/pacto/v5/internal/runtimewatch/evalsink"
@@ -158,9 +160,10 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	v := viper.New()
 
 	root := &cobra.Command{
-		Use:           "pacto",
-		Short:         "Pacto: know which services a change breaks before it ships",
-		Long:          "Pacto tells you which services a change breaks before it ships, and checks what is actually running. A contract (pacto.yaml) describes one service: who owns it, what it offers, which services it calls and which of their versions it accepts. Its delivery component, which ships the changes the contract graph clears, is opt-in and runs on Kubernetes.",
+		Use:   "pacto",
+		Short: app.Tagline,
+		Long: app.Positioning + "\n\nA contract (pacto.yaml) describes one service: who owns it, what it offers, which services it calls and which of their versions it accepts. Its delivery component, which ships the changes the contract graph clears, is opt-in and runs on Kubernetes.\n\n" +
+			"What you can build:\n" + block.TaskIndexCLI() + "\n" + pactomcp.ToolFamilyModes(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
@@ -197,7 +200,7 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 		// command context (per-invocation, never a process global). Every app
 		// and pkg call site logs through it via logging.LoggerFromContext, so
 		// concurrent in-process Execute calls never race on a shared logger.
-		lg := logging.New(cmd.ErrOrStderr(), v.GetBool("verbose"))
+		lg := newCommandLogger(cmd, v)
 		cmd.SetContext(logging.WithLogger(cmd.Context(), lg))
 
 		cfgFile := v.GetString("config")
@@ -358,4 +361,16 @@ func externalCatalogRef(cmd *cobra.Command, configured string) string {
 		_ = f.Value.Set(configured)
 	}
 	return configured
+}
+
+// newCommandLogger is the logger of one command Execute: a command that
+// prints text (it has --output, not json) writes its audit records as text
+// lines (logging.NewText), so no raw JSON line lands in what a person or an
+// agent reads (cold test r16 M18); a server, which has no --output, and a
+// command printing JSON keep JSON audit records for their collectors.
+func newCommandLogger(cmd *cobra.Command, v *viper.Viper) *slog.Logger {
+	if f := cmd.Flags().Lookup("output"); f != nil && f.Value.String() != "json" && v.GetString(outputFormatKey) != "json" {
+		return logging.NewText(cmd.ErrOrStderr(), v.GetBool("verbose"))
+	}
+	return logging.New(cmd.ErrOrStderr(), v.GetBool("verbose"))
 }

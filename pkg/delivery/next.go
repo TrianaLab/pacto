@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // PlanAnswer is a plan as the CLI and the MCP tools return it: the plan and,
@@ -33,7 +35,28 @@ func (a PlanAnswer) MarshalJSON() ([]byte, error) {
 
 // AnswerPlan is p with what it means for a caller of class on stage.
 func AnswerPlan(p Plan, class ActorClass, stage StageSpec) PlanAnswer {
+	wordCodes(p.Verdicts)
 	return PlanAnswer{Plan: p, Next: PlanNext(p, class, stage)}
+}
+
+// wordCodes sets on every verdict that cites codes the refusal catalog's
+// plain sentence for each (citation.meaning): the catalog is the one place
+// a code is worded, and every surface (CLI, MCP, dashboard) answers a plan
+// through AnswerPlan, so each shows the same words beside the verdict's own
+// fix (citation.next) and none keeps a second map.
+func wordCodes(vs []Verdict) {
+	for i, v := range vs {
+		var words []string
+		for c := range strings.SplitSeq(v.Citation["code"], ",") {
+			if code, ok := refusal.Parse(c); ok {
+				e, _ := refusal.Lookup(code)
+				words = append(words, e.Meaning)
+			}
+		}
+		if len(words) > 0 {
+			vs[i].Citation["meaning"] = strings.Join(words, "; ")
+		}
+	}
 }
 
 // PlanNext says in plain words what proposing p leads to: who must decide,
@@ -45,9 +68,20 @@ func PlanNext(p Plan, class ActorClass, stage StageSpec) []string {
 		if len(p.Conflicts) > 0 {
 			next = append(next, "The conflict: "+p.Conflicts[0])
 		}
+		// each failing verdict with its fix, so every surface names the refusal from the plan alone
+		for _, v := range p.Verdicts {
+			if v.Result != Fail {
+				continue
+			}
+			line := "The failing verdict: " + cmp.Or(v.Message, v.Gate)
+			if fix := v.Citation["next"]; fix != "" {
+				line += ". To fix: " + fix
+			}
+			next = append(next, line)
+		}
 		return next
 	case PredictProceeds:
-		return []string{"Nobody needs to approve it: once proposed, the promoter makes this change."}
+		return []string{"Nobody else needs to approve it: once you send it, Pacto makes this change."}
 	case PredictWaits:
 		return []string{"Nobody needs to approve it, but once proposed it waits until the conflict clears."}
 	}

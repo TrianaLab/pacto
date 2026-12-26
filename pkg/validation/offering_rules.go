@@ -20,7 +20,7 @@ import (
 // empty list allows nothing; a nil *AllowedLists is a list nobody read,
 // which checks nothing and passes nothing.
 type AllowedLists struct {
-	Domains, Issuers, IdentityProviders, Models []string
+	Domains, Issuers, IdentityProviders, Models, StorageLocations []string
 }
 
 // Named is the list l holds under name, one of schemax.AllowedListNames;
@@ -35,6 +35,8 @@ func (l *AllowedLists) Named(name string) []string {
 		return l.IdentityProviders
 	case schemax.AllowedModels:
 		return l.Models
+	case schemax.AllowedStorageLocations:
+		return l.StorageLocations
 	}
 	return nil
 }
@@ -63,11 +65,17 @@ func (f RuleFinding) note() bool {
 // [dependencyFindings]), in key order. refs are the consumer's
 // configurations, resolved; lists those of the target installation.
 // x-pacto-refusal is read where violations are coded (see [refusalCode]).
-func checkOfferingRules(doc, values any, refs ConfigRefs, lists *AllowedLists) []RuleFinding {
+// base, when given, are the values set once: an environment's set reads a
+// sibling it leaves out (the issuer beside its host) there.
+func checkOfferingRules(doc, values any, refs ConfigRefs, lists *AllowedLists, base ...any) []RuleFinding {
 	var out []RuleFinding
 	eachRuleField(doc, values, nil, func(node map[string]any, at []string, v any) {
 		if list, ok := schemax.Allowed(node); ok {
-			out = append(out, allowedFindings(list, at, v, lists, writeOnlyAt(doc, at))...)
+			issuer := siblingIssuer(doc, values, at)
+			for _, b := range base {
+				issuer = cmp.Or(issuer, siblingIssuer(doc, b, at))
+			}
+			out = append(out, allowedFindings(list, at, v, lists, writeOnlyAt(doc, at), issuer)...)
 		}
 		if slug, ok := schemax.Dependency(node); ok {
 			out = append(out, dependencyFindings(slug, at, v, refs)...)
@@ -115,14 +123,19 @@ var allowedRules = map[string]allowedRule{
 	schemax.AllowedIdentityProviders: {refusal.IdentityProviderNotAllowed, "identity providers", "platform.allowed.identityProviders", "use one of "},
 	// A model the environment's installation does not allow is a class not
 	// offered there: the code table already holds it.
-	schemax.AllowedModels: {refusal.ClassNotOffered, "models", "platform.allowed.models", "use one of "},
+	schemax.AllowedModels:           {refusal.ClassNotOffered, "models", "platform.allowed.models", "use one of "},
+	schemax.AllowedStorageLocations: {refusal.StorageLocationNotAllowed, "storage locations", "platform.allowed.storageLocations", "use one of "},
 }
+
+// allowedUncheckedNext is the catalog's next step for a value no allowed
+// list was read for (cold test r14 M24), so every surface says the same.
+var allowedUncheckedNext = func() string { e, _ := refusal.Lookup(refusal.AllowedListUnchecked); return e.Next }()
 
 // allowedFindings judges v, the value at path at of a field closed against
 // the installation list named list: nothing when the list holds it, the
 // list's code when it does not (the value left out when secret), and a
 // note when no list was read. A value that is no string is the schema's.
-func allowedFindings(list string, at []string, v any, lists *AllowedLists, secret bool) []RuleFinding {
+func allowedFindings(list string, at []string, v any, lists *AllowedLists, secret bool, issuer string) []RuleFinding {
 	s, isString := v.(string)
 	if !isString {
 		return nil
@@ -130,13 +143,13 @@ func allowedFindings(list string, at []string, v any, lists *AllowedLists, secre
 	rule := allowedRules[list]
 	if lists == nil {
 		return []RuleFinding{{Code: refusal.AllowedListUnchecked, Path: at,
-			Message: "checked at plan against the allowed " + rule.label + " of the installation its environment targets",
-			Next:    "plan the change against its environment: the gate reads that installation's list"}}
+			Message: "unchecked here: the Stage gate checks it against the allowed " + rule.label + " of the installation each environment targets",
+			Next:    allowedUncheckedNext}}
 	}
 	allowed := lists.Named(list)
 	ok := slices.Contains(allowed, s)
 	if list == schemax.AllowedDomains {
-		ok = hostAllowed(s, allowed)
+		ok = HostAllowedFor(s, issuer, allowed)
 	}
 	if ok {
 		return nil
@@ -150,7 +163,55 @@ func allowedFindings(list string, at []string, v any, lists *AllowedLists, secre
 		named = strings.Join(allowed, ", ")
 		next = rule.allowedText + named + ", or " + next
 	}
+	if list == schemax.AllowedDomains && InternalIssuer(issuer) {
+		next = "use a name inside the cluster, such as the Service the app reaches, or " + next
+	}
 	return []RuleFinding{{Code: rule.code, Path: at, Message: what + " is outside the installation's allowed " + rule.label + " (" + named + ")", Next: next}}
+}
+
+// AllowedHostsSentence says which domains a host may sit under, as an
+// input schema and the form read it.
+func AllowedHostsSentence(domains []string) string {
+	return "The installation allows hosts under " + strings.Join(domains, ", ") + "."
+}
+
+// InternalIssuer reports whether issuer signs certificates trusted only
+// inside the platform, read from its name: the dashboard's issuerHint
+// reads the same words (internal, private, cluster).
+// ponytail: the installation's allowed list names issuers without a kind,
+// so the name decides; give each allowed issuer a kind in the installation
+// list when a name says nothing.
+func InternalIssuer(issuer string) bool {
+	i := strings.ToLower(issuer)
+	return strings.Contains(i, "internal") || strings.Contains(i, "private") || strings.Contains(i, "cluster")
+}
+
+// InClusterHost reports whether the cluster resolves host on its own: a
+// bare Service name, or a name under svc or cluster.local.
+func InClusterHost(host string) bool {
+	h := strings.ToLower(strings.TrimSuffix(host, "."))
+	return h != "" && !strings.Contains(h, "*") && (!strings.Contains(h, ".") ||
+		strings.HasSuffix(h, ".svc") || strings.HasSuffix(h, ".cluster.local"))
+}
+
+// HostAllowedFor is the one host rule (cold test r15 B1): a host under the
+// allowed domains, or, for a certificate signed by an internal issuer, a
+// name inside the cluster, which needs no DNS record. Every surface that
+// suggests a host checks it against this rule first.
+func HostAllowedFor(host, issuer string, domains []string) bool {
+	return hostAllowed(host, domains) || InternalIssuer(issuer) && InClusterHost(host)
+}
+
+// siblingIssuer is the issuer set beside the field at at: the string value
+// of a sibling field closed against the installation's issuers, "" when
+// none is set.
+func siblingIssuer(doc, values any, at []string) string {
+	for _, v := range AllowedValues(doc, values, schemax.AllowedIssuers) {
+		if slices.Equal(v.Path[:len(v.Path)-1], at[:len(at)-1]) {
+			return v.Value
+		}
+	}
+	return ""
 }
 
 // hostAllowed reports whether host is one of domains or under one,
@@ -182,7 +243,7 @@ func dependencyFindings(slug string, at []string, v any, refs ConfigRefs) []Rule
 	}
 	r, found := refs[name]
 	switch {
-	case found && r.Err == nil && r.Offering != nil && r.Offering.Service.Offering == slug:
+	case found && r.Err == nil && Provides(r, slug):
 		return nil
 	case refs == nil || found && r.Err != nil:
 		return []RuleFinding{{Code: refusal.DependencyOfferingUnchecked, Path: at,
@@ -191,7 +252,7 @@ func dependencyFindings(slug string, at []string, v any, refs ConfigRefs) []Rule
 	}
 	var candidates []string
 	for _, n := range slices.Sorted(maps.Keys(refs)) {
-		if o := refs[n].Offering; o != nil && o.Service.Offering == slug && !environmentKey(n) {
+		if Provides(refs[n], slug) && !environmentKey(n) {
 			candidates = append(candidates, n)
 		}
 	}
@@ -201,6 +262,16 @@ func dependencyFindings(slug string, at []string, v any, refs ConfigRefs) []Rule
 	}
 	return []RuleFinding{{Code: refusal.ParameterOutOfRange, Path: at,
 		Message: name + " is no configuration of this service providing " + slug, Next: next}}
+}
+
+// Provides reports whether r, a resolved configuration, provides what a
+// dependency slot names (x-pacto-dependency): its offering's name, or the
+// name of the canonical interface that offering implements.
+func Provides(r ResolvedConfigRef, slug string) bool {
+	if r.Offering == nil {
+		return false
+	}
+	return r.Offering.Service.Offering == slug || r.Interface != nil && r.Interface.Contract != nil && r.Interface.Contract.Service.Name == slug
 }
 
 // belowFindings refuses each parameter of the offering schema doc that
@@ -352,3 +423,59 @@ func checkInterfaceRefs(res *ValidationResult, path string, c *contract.Contract
 			" is none of the service's interfaces with a port a "+r.Offering.Service.Offering+" sends to. Next: "+next)
 	}
 }
+
+// AllowedRefusals are the inline values of c's configurations, resolved in
+// refs, that lists, the installation's allowed lists, refuse: each with
+// its code (HostNotAllowed, IssuerNotAllowed and the rest of
+// allowedRules) at configurations.<name>.values.<path> and the next step
+// naming what the list allows. A plan refuses with them before anything
+// publishes (cold test r2 C4); nil lists, an unread offering and an
+// allowed value refuse nothing.
+func AllowedRefusals(c *contract.Contract, refs ConfigRefs, lists *AllowedLists) []refusal.Refusal {
+	if lists == nil {
+		return nil
+	}
+	var out []refusal.Refusal
+	for _, cfg := range c.Configurations {
+		doc, offering, _ := offeringDoc(refs[cfg.Name])
+		if !offering || len(cfg.Values) == 0 {
+			continue
+		}
+		for _, f := range checkOfferingRules(doc, EffectiveValues(cfg.Values, nil), refs, lists) {
+			if _, closed := allowedCodes[f.Code]; closed {
+				out = append(out, *refusal.New(f.Code, "configurations."+cfg.Name+".values."+strings.Join(f.Path, "."), f.Message+": "+f.Next))
+			}
+		}
+	}
+	return out
+}
+
+// AllowedUnread is, for each value of the configurations c names in cfgs
+// that an installation list closes (a host, an issuer, a storage
+// location), the note that no list was read, so the value is judged when
+// the change is planned against its environment (cold test r13 M16).
+func AllowedUnread(c *contract.Contract, refs ConfigRefs, cfgs map[string]bool) []RuleFinding {
+	var out []RuleFinding
+	for _, cfg := range c.Configurations {
+		doc, offering, _ := offeringDoc(refs[cfg.Name])
+		if !offering || !cfgs[cfg.Name] {
+			continue
+		}
+		for _, f := range checkOfferingRules(doc, EffectiveValues(cfg.Values, nil), refs, nil) {
+			if f.Code == refusal.AllowedListUnchecked {
+				f.Path = append([]string{"configurations", cfg.Name, "values"}, f.Path...)
+				out = append(out, f)
+			}
+		}
+	}
+	return out
+}
+
+// allowedCodes are the codes an installation list refuses with.
+var allowedCodes = func() map[refusal.Code]bool {
+	out := map[refusal.Code]bool{}
+	for _, r := range allowedRules {
+		out[r.code] = true
+	}
+	return out
+}()

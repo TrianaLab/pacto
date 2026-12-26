@@ -18,6 +18,7 @@ Declares the named configuration **inputs** the service reads at runtime. Platfo
 | `ref` | string | Conditional | Non-empty. OCI or local reference to another Pacto contract. Required if `schema` is not set |
 | `configuration` | string | No | Non-empty, only with `ref`. Names the configuration of the referenced contract this entry takes values for. pactoVersion 2.4. See [Selecting a configuration](#selecting-a-configuration) |
 | `values` | object | No | Must conform to the schema: the local `schema`, or the selected configuration schema of the `ref`. Beside a `ref`, pactoVersion 2.4 |
+| `env` | map of string | No | Only with `ref`. The environment variable the workload reads each connection key as, keyed by the key. pactoVersion 2.6. See [Name what the app reads](../connection-secrets.md#name-what-the-app-reads) |
 
 With `schema`, the configuration schema is a local file, and validation checks that it exists in the bundle and parses. With `ref`, the entry points at another Pacto contract that owns the schema. Pacto fetches that contract, checks the values against the schema of the configuration it selects, records the reference as an edge in the graph and pins it by digest in [`pacto.lock`](../lockfile.md); see [External configuration schema reference](#external-configuration-schema-reference). **`schema` and `ref` are mutually exclusive**, and `configuration` needs a `ref`.
 

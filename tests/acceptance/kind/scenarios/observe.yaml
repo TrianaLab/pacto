@@ -51,7 +51,7 @@ vars:
   REDIS_IMG: public.ecr.aws/docker/library/redis:8.2.3-alpine
   # What ORAS labels the manifest layer: Argo allows it by default.
   ARGO_LAYER_TYPE: application/vnd.oci.image.layer.v1.tar+gzip
-  COUNTS: "{.summary.inferredServices} {.firstRisks.unowned.count} {.firstRisks.undeclaredCalls.unknown} {.firstRisks.outOfRange.unknown}"
+  COUNTS: "{.facts[?(@.key=='services.inferred')].total} {.firstRisks.unowned.count} {.firstRisks.undeclaredCalls.unknown} {.firstRisks.outOfRange.unknown}"
 
 templates:
   namespaces: |
@@ -297,8 +297,8 @@ steps:
       - run: [cat, "${WORK}/overview.json"]
         expect:
           json:
-            - {path: "{.summary.inferredServices}", matches: '^([3-9]|[1-9][0-9]+)$'}
-            - {path: "{.summary.services}", equals: "0"}
+            - {path: '{.facts[?(@.key=="services.inferred")].total}', matches: '^([3-9]|[1-9][0-9]+)$'}
+            - {path: '{.facts[?(@.key=="services.declared")].total}', equals: "0"}
             - {path: "{.meta.asOf}", matches: '^\d{4}-\d{2}-\d{2}T'}
             - {path: "{.meta.completeness}", matches: ^(complete|partial|empty)$}
         because: the overview counts at least three inferred services and no declared one, and carries asOf and completeness

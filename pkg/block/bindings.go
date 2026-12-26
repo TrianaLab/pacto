@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"regexp"
 	"slices"
@@ -26,7 +28,7 @@ import (
 // TierNotTunable, a canonical core aside (canonicalCore). Exposing a
 // privileged field at all needs a person (ParameterPrivileged). A schema that cannot be read leaves every
 // parameter unknown, which refuses the block.
-func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refusals []refusal.Refusal, person []refusal.Code) {
+func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refusals []refusal.Refusal, person []Note) {
 	params := leafParams(b.Params)
 	if len(params) == 0 {
 		return nil, nil
@@ -34,7 +36,7 @@ func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refu
 	if unknownBindings(b) != nil {
 		// What each parameter sets is unknown, so whether one grants access
 		// is too: a person decides, and nothing is refused on a guess.
-		return nil, []refusal.Code{refusal.ParameterPrivileged}
+		return nil, []Note{{Code: refusal.ParameterPrivileged, Path: "parameters", Message: "what each parameter sets is unknown, so whether one grants access is unknown too: " + PersonPublishes}}
 	}
 	var doc map[string]any
 	if spec.Schema != nil {
@@ -61,7 +63,7 @@ func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refu
 		if extra := producer.Privileged(); !schemax.Privileged(bound, extra) && !grantsBelow(p.node, nodeAt(doc, bound), bound, extra) {
 			continue
 		}
-		person = []refusal.Code{refusal.ParameterPrivileged}
+		person = append(person, Note{Code: refusal.ParameterPrivileged, Path: at, Message: "parameter " + p.path + " sets " + bound + ", a field that grants access: " + PersonPublishes})
 		if canonicalCore(spec, b) {
 			continue // what the composite's field grants is each adapter's Composition's: a person decides
 		}
@@ -71,6 +73,10 @@ func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refu
 	}
 	return refusals, person
 }
+
+// PersonPublishes is how every note of a code that needs a person ends:
+// what the agent does and what the person does (unified audit U49).
+const PersonPublishes = "a person publishes it, signed as them; an agent's publish keeps it for them"
 
 // untunedPrivileged is the TierNotTunable refusal of parameter p, at at,
 // which sets bound, a field that grants access: nil when p fixes its values
@@ -144,7 +150,10 @@ func canonicalCore(spec KindSpec, b Block) bool {
 // RegistryUnreadable.
 func unreadableSchema(spec KindSpec, kind Kind, err error) refusal.Refusal {
 	code := refusal.RegistryUnreadable
-	if spec.SchemaSource == SchemaProducerCRD || spec.SchemaSource == SchemaClusterOpenAPI {
+	switch {
+	case errors.Is(err, fs.ErrNotExist): // xpkg.ErrNoSuchFile is one
+		code = refusal.SchemaFileMissing // the package lacks the file: nothing to retry (R10-30)
+	case spec.SchemaSource == SchemaProducerCRD || spec.SchemaSource == SchemaClusterOpenAPI:
 		code = refusal.ClusterUnreachable
 	}
 	return *refusal.New(code, "schema", "reading the "+string(spec.SchemaSource)+" schema of a "+string(kind)+

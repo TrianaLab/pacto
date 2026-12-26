@@ -16,7 +16,7 @@ for (const theme of ['dark', 'light'] as const) {
     test(`axe finds nothing on routes slice ${s + 1} of ${SLICES} (${theme})`, async ({ page }) => {
       test.setTimeout(600_000);
       await page.setViewportSize({ width: 1280, height: 800 });
-      if (theme === 'light') await page.addInitScript(() => { try { localStorage.setItem('pacto-theme', 'light'); } catch { /* private mode */ } });
+      await page.addInitScript((t) => { try { localStorage.setItem('pacto-theme', t); } catch { /* private mode */ } }, theme);
       await appReady(page);
       const problems: string[] = [];
       for (const r of ROUTES.filter((_, i) => i % SLICES === s)) {

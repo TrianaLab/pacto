@@ -72,7 +72,8 @@ describe('frontend backend-access architecture', () => {
   // are anchored to a full path segment (a trailing char that is neither a word char
   // nor a hyphen) so a client route or asset like `/metrics-overview`, `/health-report`
   // or `/metricsIcon` is NOT a false positive in a fleet health/metrics dashboard.
-  const BACKEND_PATH = /['"`]\/(?:api\/|(?:health|metrics)(?![\w-]))/;
+  // (an app route built by the router's href builder, hrefFor('/metrics'), is no backend path)
+  const BACKEND_PATH = /(?<!hrefFor\()['"`]\/(?:api\/|(?:health|metrics)(?![\w-]))/;
 
   it('performs raw backend network access only in the transport seam', () => {
     const offenders = files
@@ -148,7 +149,9 @@ describe('the ported dashboard (#600)', () => {
 // and the cards' figures.
 describe('noHandWrittenBlockValidation', () => {
   const port = files.filter((f) => PORT.test(f.rel) && !/\.test\.ts$/.test(f.rel));
-  const OWN = new Set(['app/kit/SchemaForm.svelte', 'app/data/api/offerings.ts']);
+  // OpsGroup bounds the restore's point in time by the recovery record (fleet.Recovery), which is no block parameter (cold test 11 B3)
+  // ExceptionForm bounds a vulnerability exception's expiry by the kernel's 30-day ceiling, which is no block parameter (R5-12)
+  const OWN = new Set(['app/kit/SchemaForm.svelte', 'app/data/api/offerings.ts', 'app/views/entity/OpsGroup.svelte', 'app/views/arrives/ExceptionForm.svelte']);
   const BOUND_ATTR = /<(?:input|select|textarea)\b[^>]*\s(?:min|max|pattern|minlength|maxlength)=/;
   const BOUND_READ = /\.(?:minimum|maximum|exclusiveMinimum|exclusiveMaximum|minLength|maxLength)\b|\.p\??\.pattern\b/;
   const bad = (body: string) => BOUND_ATTR.test(body) || BOUND_READ.test(body);

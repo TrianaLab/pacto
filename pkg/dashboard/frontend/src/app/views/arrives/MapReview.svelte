@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { send } from '../../data/write.ts';
+  import { removeDraft } from '../../data/facts.ts';
+  import { watch as watchDrafts } from '../../data/draftStore.ts';
   // The sticky 'N unsaved changes' bar on every Build page (#600 M16 phase 9): the shared platform map draft that the
   // Path to production panels edit, opened in the Review and publish drawer (ChangeFlow). It plans the draft's gate blocks,
   // then the platform map (ladder/platform-map) and every placement its environments write, and publishes exactly what it
@@ -8,13 +11,18 @@
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../../data/errors.ts';
-  import { api } from '../../../lib/api.ts';
+  import RefusalNote from '../../kit/Refusal.svelte';
+  import { planBlock, type BlockChangeBody } from '../../data/builder/reads.ts';
   import { plural } from '../../kit/kit.ts';
   import { UNSAVED } from '../../kit/vocab.ts';
-  import { canChange, PLATFORM } from '../../../lib/session.svelte.ts';
+  import { proposedSaid } from '../../kit/propose.ts';
   import OwnerLine from '../../kit/OwnerLine.svelte';
-  import { edLoad, edSave, edFrom, edGraph, edDiff, edErrors, edPlacements, edCode, mapYaml, ladderChange, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, slugName, type EdDraft, type PlatformMap } from '../../data/api/arrives.ts';
-  import type { ClusterLabels } from '../../data/api/delivery.ts';
+  import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
+  import { edLoad, edSave, edFrom, edGraph, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, edSaveCode, edKey, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
+  import type { ClusterLabels } from '../../data/builder/reads.ts';
+  import { fact, factSaid } from '../../data/facts.registry.ts';
+  import { mapPlan, goneEnvs as goneOfMap, setMapPlans } from '../../data/builder/mapReview.ts';
+  import { figAttrs } from '../../data/figures.ts';
 
   // code: the platform map as typed in Advanced > Code, which replaces the form's document until the next form edit
   let { map, draft = null, onedit, code = edCode() }: { map: PlatformMap; draft?: EdDraft | null; onedit?: (x: EdDraft) => void; code?: string | null } = $props();
@@ -23,8 +31,6 @@
   $effect.pre(() => { if (map && !draft && !own) own = edLoad(map); });
   const d = $derived(draft ?? own);
   const G = $derived(map && d ? edGraph(map, d) : null);
-  const diff = $derived(map && d ? edDiff(map, d) : []);
-  const errs = $derived(map && d ? edErrors(d, map) : []);
 
   let clusters = $state<string[]>([]);
   let labels = $state<ClusterLabels>(null);
@@ -34,49 +40,77 @@
   let offs = $state<Record<string, string> | null>(null);
   void readEnvOfferings().then((o) => (offs = o));
   // an environment the draft deletes: where it runs goes once the map publishes, each placement Pacto wrote for it
-  const goneEnvs = $derived(map && d ? map.rungs.filter((r) => !d.envs.some((e) => e.id === r.id)).map((r) => ({ r,
-    stages: Math.max(0, ...map.ladders.flatMap((l) => l.path.flatMap((x, i) => (i && x === r.id ? (l.gates[`${l.path[i - 1]}>${x}`] ?? []).map((g) => g.stages) : [])))),
-    places: [...new Set([slugName(r.name), ...r.envs.map((t) => slugName(`${r.name}-${t.name}`))])] })) : []);
-  const gone = $derived(goneEnvs.flatMap((x) => x.places));
+  const gone = $derived(map && d ? goneOfMap(map, d).flatMap((x) => x.places) : []);
   const change = () => {
-    if (!G || !d) throw { code: 'NotFound', message: 'Pacto could not read the platform map.' };
-    if (errs.length) throw { code: errs[0][0], message: errs[0][1] };
-    const c = ladderChange(G, d, code ?? mapYaml(G, d)); if ('code' in c) throw c;
-    const pol = Object.entries(d.pol ?? {}).map(([name, values]) => ({ kind: 'policy', name, values }));
-    return [...pol, c, ...edPlacements(d, (s) => selMatch(s, clusters, labels))];
+    if (!map || !G || !d) throw { code: 'NotFound', message: 'Pacto could not read the platform map.' };
+    return mapChanges(map, G, d, (s) => selMatch(s, clusters, labels), code ?? mapYaml(G, d)) as BlockChangeBody[];
   };
   const flow = createBlockFlow(change, { named: true });
   let unErr = $state<Refusal | null>(null);
   let cleaned = false;
   // after the publish: the deleted environments' placements go, then the draft starts again from what is published
-  $effect(() => { if (flow.published.length && !flow.refused && !cleaned) { cleaned = true; const ps = [...gone, ...(d?.envs ?? []).flatMap((e) => e.unplace ?? [])]; edSave(null); void unplace(ps); } });
+  // R5-04 (RC50): an ask goes through the same Review and publish: once it is sent, the draft stays the open one the next
+  // ask adds to (asked), and nothing is removed or published in its name
+  $effect(() => { if (!flow.published.length) { cleaned = false; return; } if (flow.proposed && !flow.refused && !cleaned) { cleaned = true; asked(proposedSaid({ team: flow.proposed }, flow.joined), true); return; } if (!flow.refused && !cleaned) { cleaned = true; const ps = [...gone, ...(d?.envs ?? []).flatMap((e) => e.unplace ?? [])]; edSave(null); void unplace(ps); } });
   async function unplace(ps: string[]) {
     try {
       for (const p of ps) {
         const c = { kind: 'placement', name: p, action: 'delete' as const };
-        const pl = await api.blockPlan(c).catch((e) => ({ refusals: [refusalOf(e)], intentDigest: '' }));
+        const pl = await planBlock(c).catch((e) => ({ refusals: [refusalOf(e)], intentDigest: '' }));
         const r = pl.refusals?.[0];
         if (r?.code === 'NotFound') continue;
         if (r) throw { code: r.code, message: `placement ${p}: ${r.message}` };
-        await api.blockPublish({ ...c, intentDigest: pl.intentDigest ?? '' });
+        // part of the Review and publish that just asked for the fresh sign-in (blockFlow), so it asks nothing again
+        await send('blockPublish', { ...c, intentDigest: pl.intentDigest ?? '' });
       }
     } catch (e) { unErr = refusalOf(e); }
   }
   // Ask for this change (the owner line's): every change the draft plans waits in the platform team's Review; the draft
   // starts again, so what the ask said shows outside the bar
   let said = $state('');
-  const asked = (s: string, ok: boolean) => { said = s; if (ok) discard(); };
-  const discard = () => { if (!map) return; edSave(null); code = null; const x = edFrom(map); if (draft && onedit) onedit(x); else own = x; flow.reset(); };
-  const sentences = $derived([...(code != null ? ['Publish the platform map as typed in Code'] : []), ...diff, ...goneEnvs.map((x) => `${x.stages ? `Retires ${plural(x.stages, 'Stage')} into ${x.r.name}` : `Retires the Stages into ${x.r.name}, if any`}${offs?.[x.r.name] ? `, releasing the environment offering ${offs[x.r.name]}` : ''}`), ...gone.map((p) => `Remove placement ${p} once the map publishes`)].map((text) => ({ text })));
+  // audit r3 W02 (RC46): an ask keeps the draft as the open one the next ask adds to; nothing is left unsaved, nothing lost
+  let askedN = $state(0);
+  const asked = (s: string, ok: boolean) => { said = s; if (ok && d) { edAsked($state.snapshot(d) as EdDraft); edSaveCode(null); code = null; askedN++; flow.reset(); } };
+  // the edits not yet asked for, which the bar counts; the review and the ask list every change of the draft
+  // R7-09 (RC46): the bar's count and the Review's sentences are the same list, the edits not asked yet, so a gate already
+  // sent is never listed again nor offered to send a second time
+  // R8-06 (RC46): read again on every change of the one draft store, so an ask the write path heard leaves the bar at once
+  let gen = $state(0);
+  $effect(() => watchDrafts(() => gen++));
+  // R10-06/R10-07: the one planned change (data/builder/mapReview.ts): the bar, Review's count and sentences, the ask
+  // the plan Review made of the typed Code is the page's one plan (data/builder/mapReview.ts setMapPlans), so every surface
+  // that counts the map's change counts what this drawer lists
+  $effect(() => setMapPlans(flow.plans));
+  // R6-12 (RC50): the ladders the draft changes (a step, a gate, a gate's policy) and the services they hold, so the review
+  // says who the change reaches, never 'No other service is affected' for a gate every Stage on its ladder checks
+  // a policy the draft edits, by the gate type its block draws (the platform map's blocks)
+  const polTypes = $derived(new Set(Object.keys(d?.pol ?? {}).map((b) => (map?.blocks as Record<string, string> | undefined)?.[b] ?? b)));
+  const touched = $derived(map && G && d ? G.ladders.filter((l) => { const o = map.ladders.find((x) => x.id === l.id); return !o || JSON.stringify(o.path) !== JSON.stringify(l.path) || JSON.stringify(o.gates) !== JSON.stringify(l.gates) || Object.values(l.gates).flat().some((g) => !!d.pol?.[g.block ?? ''] || polTypes.has(g.type)); }) : []);
+  // whom it reaches: the served services with a Stage on those ladders (pkg/facts ladders.services), each once, never a sum
+  // of each ladder's own count (a service on two ladders counted twice)
+  const held = $derived(touched.length ? fact('ladders.services', { object: touched.map((l) => l.name).join(',') }) : null);
+  const holds = $derived(touched.length ? `It applies to ${factSaid(held)} on the ${touched.map((l) => l.name).join(', ')} ${touched.length === 1 ? 'ladder' : 'ladders'}: each of their Stages checks it.` : '');
+  // R6-10 (RC46): Discard is the one removal of a draft (data/facts removeDraft): 10 s Undo puts the draft back whole, and
+  // a proposal of it that still waits is named
+  const show = (x: EdDraft) => { if (draft && onedit) onedit(x); else own = x; };
+  const discard = () => { if (!map) return; const m = map; removeDraft(edKey(), 'the platform map', () => show(edLoad(m))); edSave(null); code = null; show(edFrom(map)); flow.reset(); };
+  // R8-07 (RC73): once planned, Review says what the bytes it sends change (writtenMapSaid), never the edits it meant
+  const sentences = $derived.by(() => { void askedN; void gen; return map && d ? mapPlan(map, d, offs) : []; });
+  // the bar's figure is Review and publish's (ChangeFlow counts changeCount(sentences) alike): objects, fields under them
+  // the draft's changes, held here: the objects it changes and the fields under them
+  // whether the open draft changes anything (the person's own edits: listed under Review, never counted here)
+  const pending = $derived(sentences.length > 0);
 </script>
 
-{#if said && !sentences.length}<p class="more" role="status" data-bk-asked="1">{said}</p>{/if}
-{#if map && d && (sentences.length || flow.published.length || flow.plans.length)}
-  <div class="bk-bar" role="region" aria-label={UNSAVED} data-bk-bar={sentences.length}>
-    {#snippet edit()}<p class="bk-n"><b>{plural(sentences.length, 'unsaved change')}</b> <button type="button" class="btn sm" data-bk-discard="1" onclick={discard}>Discard</button></p>{/snippet}
-    {#if canChange(PLATFORM)}<ChangeFlow {flow} kind="ladder" name="platform-map" home="#/build/path" {sentences} drawer {edit} />
-    {:else}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: plural(sentences.length, 'unsaved change'), change }]} primary onasked={asked} /></p>{/if}
-    {#if said && sentences.length}<p class="more" role="status">{said}</p>{/if}
-    {#if unErr}<p class="callout err" role="alert"><b class="mono">{unErr.code}</b> {unErr.message}</p>{/if}
+{#if said && !pending}<p class="more" role="status" data-bk-asked="1">{said}</p>{/if}
+{#if map && d && (pending || flow.published.length || flow.plans.length)}
+  <div class="bk-bar" role="region" aria-label={UNSAVED} data-bk-bar={new Set(sentences.map((x) => x.of ?? x)).size}>
+    {#snippet edit()}<p class="bk-n"><b>Unsaved changes</b> <button type="button" class="btn sm" data-bk-discard="1" onclick={discard}>Discard</button></p>{/snippet}
+    <!-- R5-04 (RC50): a person who may publish and a person who asks alike open the one Review and publish; an ask sends
+         the planned change to team platform from it, after the same fresh sign-in. An agent reads that agents propose -->
+    {#if actor().agent}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: 'Publish the changes', change }]} primary onasked={asked} /></p>
+    {:else}<ChangeFlow {flow} kind="ladder" name="platform-map" owner={PLATFORM} home="#/build/path" {sentences} {holds} drawer {edit} />{/if}
+    {#if said && pending}<p class="more" role="status">{said}</p>{/if}
+    {#if unErr}<RefusalNote r={unErr} />{/if}
   </div>
 {/if}

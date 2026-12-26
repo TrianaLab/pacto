@@ -320,31 +320,12 @@ type EntityList struct {
 // returns an [InvalidQueryError] for a malformed filter rather than silently
 // defaulting.
 func (q *Query) Entities(f EntityFilter) (*EntityList, error) {
-	if err := validateEntityFilter(f); err != nil {
+	filtered, derived, offerings, err := q.entityPopulation(&f)
+	if err != nil {
 		return nil, err
-	}
-	if f.Cluster != "" && len(f.Kinds) == 0 {
-		// Owners and sources ignore Cluster, so every kind would list the
-		// whole fleet's beside one cluster's.
-		f.Kinds = []EntityKind{KindService, KindRevision, KindTarget}
 	}
 	want := kindSet(f.Kinds)
 	inferredOfferings := want[KindOffering] && f.Declaration == DeclarationInferred
-	refs, offerings := q.candidateRefs(want, f.SourceHealth, inferredOfferings)
-	consumers := q.offeringConsumers(f.Consumes)
-	if f.Phase != "" {
-		consumers = q.offeringConsumersInPhase(f.Consumes, f.Phase, f.Environment)
-	}
-	x := q.crossKindSets(f)
-	derived := q.entityLimitations(f, consumers, x)
-	filtered := q.filterEntities(refs, f, x, consumers)
-	if f.Consumable {
-		var lims []Limitation
-		filtered, lims = q.consumableRows(filtered, offerings, q.installationLists(f.Installations))
-		derived = append(derived, lims...)
-	}
-	sortEntityRefs(filtered)
-	sortEntityList(filtered, f.Sort)
 
 	pg := Paginate(filtered, f.Limit, f.Offset, DefaultEntityLimit, MaxEntityLimit)
 	repoPartial := false
@@ -584,6 +565,20 @@ func (q *Query) domainsOwned(pred func(contract.Owner) bool) map[string]bool {
 		}
 	}
 	return out
+}
+
+// OwnerDomain is the business domain a service team creates lands in: the
+// one domain the listed services team owns declare, and "" when they declare
+// none or more than one (a person picks it then).
+func (q *Query) OwnerDomain(team string) string {
+	key := contract.Owner{Team: team}.KeyString()
+	domains := q.domainsOwned(func(o contract.Owner) bool { return o.IsKey(key) })
+	for d := range domains {
+		if len(domains) == 1 {
+			return d
+		}
+	}
+	return ""
 }
 
 // ownersInBusinessDomain are the owners claiming a listed service of domain.
@@ -882,11 +877,7 @@ func (q *Query) candidateRefs(want map[EntityKind]bool, sourceHealth string, inf
 		refs = q.serviceCandidates(inferredOfferings)
 	}
 	if want[KindRevision] {
-		for _, r := range q.snap.Revisions {
-			if s := q.snap.Services[r.ServiceKey]; s == nil || s.listed() {
-				refs = append(refs, revisionEntityRef(r))
-			}
-		}
+		refs = q.revisionRefs(refs)
 	}
 	if want[KindTarget] {
 		for _, t := range q.snap.Targets {
@@ -911,6 +902,17 @@ func (q *Query) candidateRefs(want map[EntityKind]bool, sourceHealth string, inf
 		refs = append(refs, rows...)
 	}
 	return append(refs, q.askedOnlyRefs(want)...), offerings
+}
+
+// revisionRefs is refs with a row for each revision of a listed service, a
+// preview's left out: a try in its own environment is no version.
+func (q *Query) revisionRefs(refs []EntityRef) []EntityRef {
+	for _, r := range q.snap.Revisions {
+		if s := q.snap.Services[r.ServiceKey]; (s == nil || s.listed()) && !isPreview(r) {
+			refs = append(refs, revisionEntityRef(r))
+		}
+	}
+	return refs
 }
 
 // askedOnlyRefs are the rows of the kinds listed only when asked for:
@@ -1035,7 +1037,9 @@ type offeringListMemo struct {
 func (q *Query) buildOfferingList() offeringListMemo {
 	by := map[string]*EntityRef{}
 	facts := q.offeringFactsByName()
-	for _, s := range q.snap.Services {
+	// in key order: the summary is the first declaring provider's on every read (cold test 3, C5)
+	for _, k := range slices.Sorted(maps.Keys(q.snap.Services)) {
+		s := q.snap.Services[k]
 		if s.Offering == "" || s.Inferred() {
 			continue
 		}
@@ -1046,6 +1050,7 @@ func (q *Query) buildOfferingList() offeringListMemo {
 		}
 		if s.OfferingProvenance == ProvenanceDeclared {
 			ref.OfferingProvenance = ProvenanceDeclared
+			ref.Summary = cmp.Or(ref.Summary, s.Summary) // the first declaring provider's one-line purpose
 		}
 		ref.Services++
 		ref.Targets += len(s.Targets)
@@ -1277,7 +1282,7 @@ func (q *Query) offeringConsumers(offering string) map[ServiceKey]bool {
 // a visible target labelled env runs, since nothing tracks it there.
 // ponytail: recomputes every use per call; index by offering if it shows in profiles.
 func (q *Query) offeringConsumersInPhase(offering, phase, env string) map[ServiceKey]bool {
-	uses, _ := q.offeringUses(func(p *ServiceRecord) bool { return p.Offering == offering }, "")
+	uses := q.usesOfOffering(offering)
 	out, tracked := map[ServiceKey]bool{}, map[ServiceKey]bool{}
 	for _, u := range uses {
 		key := ServiceKey(u.Consumer.Key)
@@ -1299,6 +1304,44 @@ func (q *Query) offeringConsumersInPhase(offering, phase, env string) map[Servic
 		}
 	}
 	return out
+}
+
+// ClaimPhase is the provisioning phase bucket of the service's claim of the
+// offering, in any environment, as the entity phase filter counts it: the
+// first of ready, provisioning, requested, failed and deleting its provider
+// reports for it, else unknown (nothing reported). The service page's claim,
+// its words and its tone read it (facts service.claims).
+func (q *Query) ClaimPhase(svc ServiceKey, offering string) string {
+	have := map[string]bool{}
+	for _, u := range q.usesOfOffering(offering) {
+		if ServiceKey(u.Consumer.Key) != svc {
+			continue
+		}
+		for _, st := range u.Provisioning {
+			have[phaseBucket(st.Phase)] = true
+		}
+	}
+	for _, p := range []string{PhaseBucketReady, PhaseBucketProvisioning, PhaseBucketRequested, PhaseBucketFailed, PhaseBucketDeleting} {
+		if have[p] {
+			return p
+		}
+	}
+	return PhaseBucketUnknown
+}
+
+// usesOfOffering is every use of the offering named offering, read once per
+// query (the snapshot never changes under it); callers must not modify it.
+func (q *Query) usesOfOffering(offering string) []OfferingUse {
+	if q.usesOf != nil {
+		if v, ok := q.usesOf.Load(offering); ok {
+			return v.([]OfferingUse)
+		}
+	}
+	uses, _ := q.offeringUses(func(p *ServiceRecord) bool { return p.Offering == offering }, "")
+	if q.usesOf != nil {
+		q.usesOf.Store(offering, uses)
+	}
+	return uses
 }
 
 // environmentKnown reports whether a visible revision declares env or a

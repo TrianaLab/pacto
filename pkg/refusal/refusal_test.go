@@ -121,12 +121,12 @@ func TestCatalogHoldsAmendmentCodes(t *testing.T) {
 	}
 }
 
-func TestCodeSchemaEnumIsCatalog(t *testing.T) {
-	s := CodeSchema()
-	refusals := slices.DeleteFunc(catalogCodes(), func(c string) bool { return slices.Contains(CodesOf(FamilyInfo), Code(c)) })
-	if s["type"] != "string" || !slices.Equal(s["enum"].([]string), refusals) ||
-		!strings.Contains(s["description"].(string), CatalogVersion) {
-		t.Fatalf("CodeSchema = %v", s)
+// TestCodeRefSchemaNamesTheCatalog (cold test r18 R18-8): a tool's
+// refusal code names the catalog and where it is served, never the enum.
+func TestCodeRefSchemaNamesTheCatalog(t *testing.T) {
+	s := CodeRefSchema()
+	if s["type"] != "string" || s["enum"] != nil || !strings.Contains(s["description"].(string), CatalogVersion) || !strings.Contains(s["description"].(string), "pacto://refusals") {
+		t.Fatalf("CodeRefSchema = %v", s)
 	}
 }
 
@@ -208,15 +208,11 @@ func TestMeaningsDocumentCoversCatalog(t *testing.T) {
 	}
 }
 
-// TestInfoCodesNeverRefuse: a note of family info never builds a refusal
-// and no refusal schema lists it.
+// TestInfoCodesNeverRefuse: a note of family info never builds a refusal.
 func TestInfoCodesNeverRefuse(t *testing.T) {
 	saved := catalog
 	t.Cleanup(func() { catalog = saved })
 	catalog = append(slices.Clone(saved), Entry{Code: "SOME_NOTE", Family: FamilyInfo, Meaning: "Pacto checked a list it could not read", Next: "read the list"})
-	if slices.Contains(CodeSchema()["enum"].([]string), "SOME_NOTE") {
-		t.Error("CodeSchema lists a note")
-	}
 	defer func() {
 		if recover() == nil {
 			t.Error("New built a refusal from a note")
@@ -252,7 +248,8 @@ func TestCodesOf(t *testing.T) {
 		t.Fatalf("parameters %v", params)
 	}
 	if got := CodesOf(FamilyInfo); !slices.Equal(got, []Code{AllowedListUnchecked, DependencyOfferingUnchecked, SecretValueUnchecked, AvailabilityUnchecked, LimitsUnchecked, ConnectionOutputsUndeclared,
-		WavesMismatch, ExtensionNotPortable, AdapterPartialCoverage, ExtensionNotApplied, OfferingNotPortable, CompositesUnchecked, StageUnread, StageHandWritten, PlacementHandWritten, DataKept}) {
+		WavesMismatch, ExtensionNotPortable, AdapterPartialCoverage, ExtensionNotApplied, OfferingNotPortable, CompositesUnchecked, StageUnread, StageHandWritten, PlacementHandWritten, RouteServesNoEnvironment, VersionOutOfRange, GatewayHasNoBaseDomain, PlannedOnCheckout, DataKept, CertificateNeverServed, StateStillStateless, HostNeedsDnsRecord, GatewayNotRunning, WorkloadNeedsTls, GatewayCertMissing, NoBackup,
+		CertificateUnattached, AccountExcluded, AccountsUnchecked, AdaptersMustFollow, DraftMoved}) {
 		t.Fatalf("info %v", got)
 	}
 }
@@ -426,5 +423,63 @@ func TestHideCausesReplacesEveryVerdictCause(t *testing.T) {
 	}
 	if ch := make(chan int); HideCauses(ch) != any(ch) {
 		t.Fatal("a value JSON cannot hold is kept")
+	}
+}
+
+// TestMCPTextLeadsWithTheToolCall (cold test 9, M17): an MCP answer's next
+// step is the tool call, with the command a person runs after it; a
+// refusal with no call, or the same one, reads as Text.
+func TestMCPTextLeadsWithTheToolCall(t *testing.T) {
+	r := New(NoRegistry, "registry", "no registry").WithCLI("pacto block list --registry <host/path>").WithMCP(`pacto_block_list {"registry":"<ask the person>"}`)
+	got := r.MCPText()
+	if !strings.HasSuffix(got, "  Next: pacto_block_list {\"registry\":\"<ask the person>\"}\n  On the CLI: pacto block list --registry <host/path>") ||
+		strings.Count(got, "Next:") != 1 {
+		t.Errorf("MCPText:\n%s", got)
+	}
+	plain := New(NoRegistry, "registry", "no registry").WithCLI("x").WithMCP("x")
+	if plain.MCPText() != plain.Text() {
+		t.Errorf("a refusal whose call is its command: %q", plain.MCPText())
+	}
+}
+
+// TestDeliveryAbsent (cold test 10, C27): the one not-installed refusal
+// carries the one sentence and points at pacto_capabilities, not at a
+// delivery tool that would refuse the same way.
+func TestDeliveryAbsent(t *testing.T) {
+	r := DeliveryAbsent("cluster")
+	if r.Code != DeliveryNotInstalled || r.Path != "cluster" || r.Message != DeliveryAbsentMessage || r.MCP != "pacto_capabilities" || !strings.Contains(r.CLI, "delivery.enabled=true") {
+		t.Fatalf("%+v", r)
+	}
+}
+
+// TestWarns: a refusal code and an info note marked Warning warn, an info
+// note that only says what was not checked does not, and a code the catalog
+// lacks warns (a budget never drops what it cannot judge).
+func TestWarns(t *testing.T) {
+	for c, want := range map[Code]bool{NameInvalid: true, CertificateNeverServed: true, AllowedListUnchecked: false, Code("NotInTheCatalog"): true} {
+		if Warns(c) != want {
+			t.Errorf("Warns(%s) = %v", c, !want)
+		}
+	}
+}
+
+// TestPersonSentence: a code with a sentence reads it with {subject} the
+// message's versioned subject (or "this block"), capitalised and ending in a
+// period; a code without one reads "" (unified audit R18-11).
+func TestPersonSentence(t *testing.T) {
+	for _, tc := range []struct {
+		code    Code
+		message string
+		want    string
+	}{
+		{PlanStale, "anything", ""},
+		{AdapterNotConformant, "adapter/pg@1.2.0: no proof", "Pacto could not confirm that adapter/pg@1.2.0 passes its conformance checks, so a person on the platform team approves this binding before it is used."},
+		{AdapterNotConformant, "no colon here", "Pacto could not confirm that this block passes its conformance checks, so a person on the platform team approves this binding before it is used."},
+		{AdapterNotConformant, "a subject without digits: words", "Pacto could not confirm that this block passes its conformance checks, so a person on the platform team approves this binding before it is used."},
+		{AdapterNotConformant, "too many words in v1 subject: words", "Pacto could not confirm that this block passes its conformance checks, so a person on the platform team approves this binding before it is used."},
+	} {
+		if got := PersonSentence(tc.code, tc.message); got != tc.want {
+			t.Errorf("PersonSentence(%s, %q) = %q, want %q", tc.code, tc.message, got, tc.want)
+		}
 	}
 }

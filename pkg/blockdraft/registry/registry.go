@@ -3,7 +3,9 @@
 // write-once and starts with draft-: a draft is draft-<id>, where the id
 // leads with its expiry, then a digest of its author, then a digest of its
 // content; a closed draft (published or withdrawn) gets draft-<id>.closed
-// beside it; and a day anchor draft-<day> (the Unix second of a UTC
+// beside it; a draft replaced in place (a person's next change joining
+// their open draft, cold test 14 B2) keeps its id and gets
+// draft-<id>.r<n>, the newest n holding its content; and a day anchor draft-<day> (the Unix second of a UTC
 // midnight) is written for every day a draft is pending, before the draft.
 // So the tags sort by expiry, and a listing seeks from today's anchor (a
 // tag the registry holds, which GHCR and zot need to honour a seek): it
@@ -50,6 +52,7 @@ const (
 	MaxDraftBytes = 256 << 10
 	draftPrefix   = "draft-"
 	closedSuffix  = ".closed"
+	revSep        = ".r"
 	day           = 24 * time.Hour
 	// collectBatch bounds the tags one put deletes.
 	collectBatch = 50
@@ -86,9 +89,10 @@ type Store struct {
 	now func() time.Time
 
 	mu sync.Mutex
-	// read holds the drafts already read, by id: a draft tag is write-once
-	// and its id names its content, so a draft is fetched once. It keeps
-	// only the ids the last listing saw.
+	// read holds the drafts already read, by tag: a draft tag is
+	// write-once and names its content (its id, and its revision once
+	// replaced), so a draft is fetched once. It keeps only the tags the
+	// last listing saw.
 	read map[string]blockdraft.Draft
 	// noDelete is set once the registry refuses a DELETE: puts stop
 	// collecting, and the listing stays bounded by the anchors alone.
@@ -157,13 +161,13 @@ func (s *Store) List(ctx context.Context) ([]blockdraft.Draft, error) {
 	}
 	out := make([]blockdraft.Draft, 0, len(sc.pending))
 	for _, id := range sc.pending {
-		d, err := s.read1(ctx, id)
+		d, err := s.read1(ctx, id, sc.tag(id))
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, d)
 	}
-	s.keep(sc.pending)
+	s.keep(sc)
 	slices.SortFunc(out, func(a, b blockdraft.Draft) int { return strings.Compare(b.ID, a.ID) })
 	return out, nil
 }
@@ -178,7 +182,36 @@ func (s *Store) Get(ctx context.Context, id string) (blockdraft.Draft, error) {
 	if !slices.Contains(sc.pending, id) {
 		return blockdraft.Draft{}, blockdraft.NotPending(id)
 	}
-	return s.read1(ctx, id)
+	return s.read1(ctx, id, sc.tag(id))
+}
+
+// Replace stores d as the new content of the pending draft id, which keeps
+// its id, author, creation and expiry (cold test 14 B2: a draft is one
+// stored object, its id created once): a person's next change joins their
+// open draft in place. A draft no longer pending is NotFound.
+func (s *Store) Replace(ctx context.Context, id string, d blockdraft.Draft) (blockdraft.Draft, error) {
+	sc, err := s.scan(ctx)
+	if err != nil {
+		return d, err
+	}
+	if !slices.Contains(sc.pending, id) {
+		return d, blockdraft.NotPending(id)
+	}
+	old, err := s.read1(ctx, id, sc.tag(id))
+	if err != nil {
+		return d, err
+	}
+	d.ID, d.Author, d.CreatedAt, d.ExpiresAt = id, old.Author, old.CreatedAt, old.ExpiresAt
+	raw, _ := json.Marshal(d) // a Draft always marshals
+	if len(raw) > MaxDraftBytes {
+		return d, refusal.New(refusal.ArgumentInvalid, "values", fmt.Sprintf("the draft is %d bytes, more than the %d a pending draft holds", len(raw), MaxDraftBytes))
+	}
+	// ponytail: two replaces racing leave the loser ErrTagTaken, said as is
+	tag := draftPrefix + id + revSep + strconv.Itoa(sc.rev[id]+1)
+	if err := ocireferrer.PushWriteOnce(ctx, s.repo, ocireferrer.Build(ArtifactType, ArtifactType+"+json", raw, nil, nil), tag); err != nil {
+		return d, err
+	}
+	return d, nil
 }
 
 // Close closes the pending draft id in state, by who, naming ref for a
@@ -189,7 +222,16 @@ func (s *Store) Close(ctx context.Context, id, state, by, ref string) error {
 	}
 	raw, _ := json.Marshal(blockdraft.Closed{ID: id, State: state, By: by, At: s.now().UTC(), Ref: ref}) // strings and a time; cannot fail
 	// ponytail: two closes racing leave the loser ErrTagTaken, said as is
-	return ocireferrer.PushWriteOnce(ctx, s.repo, ocireferrer.Build(ClosedType, ClosedType+"+json", raw, nil, nil), draftPrefix+id+closedSuffix)
+	if err := ocireferrer.PushWriteOnce(ctx, s.repo, ocireferrer.Build(ClosedType, ClosedType+"+json", raw, nil, nil), draftPrefix+id+closedSuffix); err != nil {
+		return err
+	}
+	// The closed draft's tags go now where the registry allows DELETE, the
+	// closure last, so a withdrawn draft leaves no tag behind (unified
+	// audit W27); a registry that refuses keeps the closure, which says so.
+	if sc, err := s.scan(ctx); err == nil {
+		s.collect(ctx, sc)
+	}
+	return nil
 }
 
 func (s *Store) ttl() time.Duration {
@@ -213,7 +255,9 @@ func authorKey(author string) string {
 type scan struct {
 	pending  []string
 	byAuthor map[string]int
-	gone     []string
+	// rev is the newest revision of each replaced draft, by id.
+	rev  map[string]int
+	gone []string
 	// anchor is today's anchor tag; the tags before it no longer count.
 	anchor string
 }
@@ -222,7 +266,7 @@ type scan struct {
 // draft is pending: every pending draft wrote one before itself.
 func (s *Store) scan(ctx context.Context) (scan, error) {
 	now := s.now().UTC()
-	sc := scan{byAuthor: map[string]int{}, anchor: draftPrefix + strconv.FormatInt(now.Truncate(day).Unix(), 10)}
+	sc := scan{byAuthor: map[string]int{}, rev: map[string]int{}, anchor: draftPrefix + strconv.FormatInt(now.Truncate(day).Unix(), 10)}
 	_, err := s.repo.Resolve(ctx, sc.anchor)
 	if errors.Is(err, errdef.ErrNotFound) || ocireferrer.RepositoryNotFound(err) {
 		return sc, nil
@@ -234,24 +278,21 @@ func (s *Store) scan(ctx context.Context) (scan, error) {
 	if err != nil {
 		return sc, err
 	}
-	closed := map[string]bool{}
-	for _, t := range tags {
-		if id, ok := strings.CutSuffix(strings.TrimPrefix(t, draftPrefix), closedSuffix); ok {
-			closed[id] = true
-		}
-	}
+	closed, revs := sc.index(tags)
 	for _, t := range tags {
 		id := strings.TrimPrefix(t, draftPrefix)
 		exp, rest, isDraft := strings.Cut(id, "-")
-		if !isDraft || strings.HasSuffix(id, closedSuffix) {
-			continue // an anchor, or a closure
+		if !isDraft || strings.HasSuffix(id, closedSuffix) || strings.Contains(id, revSep) {
+			continue // an anchor, a closure or a revision
 		}
 		at, perr := strconv.ParseInt(exp, 10, 64)
 		if closed[id] || perr != nil || at <= now.Unix() {
 			sc.gone = append(sc.gone, t)
+			sc.gone = append(sc.gone, revs[id]...)
 			if closed[id] {
 				sc.gone = append(sc.gone, t+closedSuffix)
 			}
+			delete(sc.rev, id)
 			continue
 		}
 		sc.pending = append(sc.pending, id)
@@ -262,6 +303,25 @@ func (s *Store) scan(ctx context.Context) (scan, error) {
 		return sc, fmt.Errorf("%s lists %d pending drafts, more than the %d a read takes", s.Repository, len(sc.pending), MaxPending)
 	}
 	return sc, nil
+}
+
+// index reads the closures and the revision tags among tags: the drafts
+// closed, each draft's revision tags, and (into sc.rev) its newest revision.
+func (sc *scan) index(tags []string) (map[string]bool, map[string][]string) {
+	closed := map[string]bool{}
+	revs := map[string][]string{}
+	for _, t := range tags {
+		id := strings.TrimPrefix(t, draftPrefix)
+		if id, ok := strings.CutSuffix(id, closedSuffix); ok {
+			closed[id] = true
+		}
+		base, n, ok := strings.Cut(id, revSep)
+		if r, err := strconv.Atoi(n); ok && err == nil && r > 0 {
+			revs[base] = append(revs[base], t)
+			sc.rev[base] = max(sc.rev[base], r)
+		}
+	}
+	return closed, revs
 }
 
 // collect deletes, best effort, at most collectBatch tags that no longer
@@ -313,37 +373,49 @@ func refused(err error) bool {
 			}))
 }
 
-// read1 is the draft id, fetched once.
-func (s *Store) read1(ctx context.Context, id string) (blockdraft.Draft, error) {
+// tag is the tag holding the pending draft id's newest content.
+func (sc scan) tag(id string) string {
+	if r := sc.rev[id]; r > 0 {
+		return draftPrefix + id + revSep + strconv.Itoa(r)
+	}
+	return draftPrefix + id
+}
+
+// read1 is the draft id at tag, fetched once.
+func (s *Store) read1(ctx context.Context, id, tag string) (blockdraft.Draft, error) {
 	s.mu.Lock()
-	d, ok := s.read[id]
+	d, ok := s.read[tag]
 	s.mu.Unlock()
 	if ok {
 		return d, nil
 	}
-	d, err := s.fetch(ctx, id)
+	d, err := s.fetch(ctx, id, tag)
 	if err == nil {
 		s.mu.Lock()
-		s.read[id] = d
+		s.read[tag] = d
 		s.mu.Unlock()
 	}
 	return d, err
 }
 
-// keep drops from the read drafts every id not in ids.
-func (s *Store) keep(ids []string) {
+// keep drops from the read drafts every tag sc does not read.
+func (s *Store) keep(sc scan) {
+	tags := make([]string, 0, len(sc.pending))
+	for _, id := range sc.pending {
+		tags = append(tags, sc.tag(id))
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for id := range s.read {
-		if !slices.Contains(ids, id) {
-			delete(s.read, id)
+	for t := range s.read {
+		if !slices.Contains(tags, t) {
+			delete(s.read, t)
 		}
 	}
 }
 
-// fetch reads the draft id; a payload that does not name id is an error.
-func (s *Store) fetch(ctx context.Context, id string) (blockdraft.Draft, error) {
-	raw, _, err := ocireferrer.Fetch(ctx, s.repo, draftPrefix+id, ArtifactType, MaxDraftBytes)
+// fetch reads the draft id at tag; a payload that does not name id is an error.
+func (s *Store) fetch(ctx context.Context, id, tag string) (blockdraft.Draft, error) {
+	raw, _, err := ocireferrer.Fetch(ctx, s.repo, tag, ArtifactType, MaxDraftBytes)
 	if err != nil {
 		return blockdraft.Draft{}, err
 	}

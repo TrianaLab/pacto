@@ -119,6 +119,9 @@ func outputs(r result) [][2]string {
 	if r.Functional == nil {
 		r.Functional = []legShard{}
 	}
+	if r.Paths == nil {
+		r.Paths = []legShard{}
+	}
 	return [][2]string{
 		{"all", fmt.Sprint(r.All)},
 		{"go_root", pkgs(r.All || r.PostMerge, r.GoRoot)},
@@ -130,6 +133,7 @@ func outputs(r result) [][2]string {
 		{"dashboard_e2e", js(r.DashboardE2E)},
 		{"dashboard_journeys", journeyGrep(r.DashboardJourneys)},
 		{"functional", js(r.Functional)},
+		{"paths", js(r.Paths)},
 		{"version_pr", fmt.Sprint(r.VersionPR)},
 		{"targeted", fmt.Sprint(r.Targeted)},
 	}
@@ -169,8 +173,8 @@ func writeOutputs(b *strings.Builder, r result) {
 func summary(changed []string, r result) {
 	log.Printf("%d changed files", len(changed))
 	if r.Sampled {
-		log.Printf("a pull request runs a sample of its heavy suites; the merge queue runs them whole: %d kind groups, %d dashboard-e2e shards, %d dashboard-functional shards",
-			len(r.KindGroups), len(r.DashboardE2E), len(r.Functional))
+		log.Printf("a pull request runs a sample of its heavy suites; the merge queue runs them whole: %d kind groups, %d dashboard-e2e shards, %d dashboard-functional shards, %d path-graph parts",
+			len(r.KindGroups), len(r.DashboardE2E), len(r.Functional), len(r.Paths))
 	}
 	if r.All || r.PostMerge {
 		log.Printf("running everything: %s", r.Reason)

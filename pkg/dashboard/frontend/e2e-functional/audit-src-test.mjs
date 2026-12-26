@@ -15,14 +15,14 @@ if (probs) {
   await p.keyboard.press('Escape'); await p.settle(); ok(!/focus=/.test(await p.hash()) && /problems=1/.test(await p.hash()), 'Esc zooms out and keeps Only problems');
 } else ok(/no|0/i.test(await p.textContent('.ch')), 'no problem in the log: the Chain view says so');
 await p.go('#/audit?sig=invalid');
-await p.click('details.aud-x > summary'); const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-aud-export="csv"]')]); ok(/signature-invalid/.test(dl.suggestedFilename()), `export file name carries the signature filter (${dl.suggestedFilename()})`);
+await p.click('.aud-x > button'); const [dl] = await Promise.all([p.waitForEvent('download'), p.click('[data-aud-export="csv"]')]); ok(/signature-invalid/.test(dl.suggestedFilename()), `export file name carries the signature filter (${dl.suggestedFilename()})`);
 ok(/--verdict invalid/.test(await p.textContent('#app .agentline')), 'the CLI line carries the signature filter');
-await p.go('#/sources/connect?kind=argocd&step=2&ep=ftp%3A%2F%2Fx'); ok(/ParameterOutOfRange/.test(await p.textContent('#app')), 'connect: an endpoint Pacto cannot read is refused with its code');
-await p.go('#/sources/connect?kind=ci&step=2&as=static'); const cf = await p.textContent('#app');
+await p.go('#/sources/connect?kind=argocd&step=2&ep=ftp%3A%2F%2Fx'); ok((await p.getAttribute('#src-ep-e', 'data-code').catch(() => '')) === 'ParameterOutOfRange' && !/ParameterOutOfRange/.test(await p.textContent('#src-ep-e')), 'connect: an endpoint Pacto cannot read is refused in words, its code in data-code');
+await p.go('#/sources/connect?kind=ci&step=2&auth=static'); const cf = await p.textContent('#app');
 // the real CI source trusts a keyless publisher identity (the ci source block schema): there is no CI token to reference
 ok(/Trusted publisher identity/.test(cf) && !(await p.locator('#app input[type=password]').count()), 'connect: typed CI form, a trusted publisher identity and no secret typed in');
 await p.context().close();
-const states = [['#/audit', null], ['#/audit', '[data-lbx="af-actor"] .lbx-btn'], ['#/audit', '[data-lbx="af-time"] .lbx-btn'], ['#/audit?view=chain&problems=1', null], ['#/sources', null], ['#/sources?focus=src:argocd', null], ['#/sources?focus=src:oci', null], ['#/sources?focus=src:core', null], ['#/sources?lens=touched', null], ['#/sources/k8s-production', null], ['#/sources/connect?kind=ci&step=2&as=static', null], ['#/sources/add-cluster', null]];
+const states = [['#/audit', null], ['#/audit', '[data-lbx="af-actor"] .lbx-btn'], ['#/audit', '[data-lbx="af-time"] .lbx-btn'], ['#/audit?view=chain&problems=1', null], ['#/sources', null], ['#/sources?focus=src:argocd', null], ['#/sources?focus=src:oci', null], ['#/sources?focus=src:core', null], ['#/sources?lens=touched', null], ['#/sources/k8s-production', null], ['#/sources/connect?kind=ci&step=2&auth=static', null], ['#/sources/add-cluster', null]];
 for (const [w, h] of [[1440, 900], [390, 844]]) for (const th of ['dark', 'light']) { const q = await open(w, h, th);
   for (const [r, click] of states) { if (w === 390 && th === 'light' && !/chain|connect|k8s/.test(r)) continue; await q.go(r); if (click) { await q.locator(click).first().click(); await q.waitForTimeout(500); } await q.scan(`${w} ${th} ${r}${click ? ' +' + click : ''}`); }
   await q.context().close(); }

@@ -74,6 +74,10 @@ type AffectedSummary struct {
 	// key, at most MaxAffectedDependents: the list a "who depends" figure
 	// draws, so its count and its drawing are one query.
 	Dependents []AffectedConsumer `json:"dependents" doc:"The distinct services that depend on an affected or under-investigation revision, by key, at most 50: the services consumers counts"`
+	// MissingSBOM is the distinct services with a revision in scope that
+	// reads unknown for want of an SBOM: the services whose exposure no scan
+	// can tell (the sbom.missing figure).
+	MissingSBOM int `json:"missingSbom" doc:"The distinct services with a revision unknown for want of an SBOM"`
 }
 
 // AffectedItem is one revision's verdict, where it runs, its owner and the
@@ -142,6 +146,7 @@ type AffectedConsumers struct {
 type AffectedConsumer struct {
 	Service ServiceKey `json:"service"`
 	Owner   string     `json:"owner,omitempty"`
+	Via     string     `json:"via,omitempty" doc:"On a dependent: the first affected service, by name, it depends on"`
 }
 
 // Affected judges every revision the viewer may see against aq, sorted by
@@ -313,7 +318,7 @@ func newerRevisionFirst(a, b *ContractRevision) int {
 
 func (q *Query) affectedSummary(items []AffectedItem) AffectedSummary {
 	var s AffectedSummary
-	services, owners, consumers := map[ServiceKey]bool{}, map[string]bool{}, map[ServiceKey]bool{}
+	services, owners, consumers, noSBOM := map[ServiceKey]bool{}, map[string]bool{}, map[ServiceKey]string{}, map[ServiceKey]bool{}
 	for _, it := range items {
 		switch it.Status {
 		case vuln.StatusAffected:
@@ -332,6 +337,9 @@ func (q *Query) affectedSummary(items []AffectedItem) AffectedSummary {
 				s.UnknownByReason = map[string]int{}
 			}
 			s.UnknownByReason[it.Reason]++
+			if it.Reason == vuln.ReasonNoSbom {
+				noSBOM[it.ServiceKey] = true
+			}
 			continue
 		}
 		services[it.ServiceKey] = true
@@ -339,13 +347,37 @@ func (q *Query) affectedSummary(items []AffectedItem) AffectedSummary {
 			owners[it.Owner] = true
 		}
 		for _, c := range it.consumers {
-			consumers[c] = true
+			if _, seen := consumers[c]; !seen {
+				consumers[c] = it.Service
+			}
 		}
 	}
-	s.Services, s.Owners, s.Consumers = len(services), len(owners), len(consumers)
+	s.Services, s.Owners, s.Consumers, s.MissingSBOM = len(services), len(owners), len(consumers), len(noSBOM)
 	s.Dependents = []AffectedConsumer{}
 	for _, k := range slices.Sorted(maps.Keys(consumers))[:min(len(consumers), MaxAffectedDependents)] {
-		s.Dependents = append(s.Dependents, AffectedConsumer{Service: k, Owner: q.serviceOwner(k)})
+		s.Dependents = append(s.Dependents, AffectedConsumer{Service: k, Owner: q.serviceOwner(k), Via: consumers[k]})
 	}
 	return s
+}
+
+// AffectedDependents is every service that depends on a revision aq affects
+// or that is under investigation, each once, sorted by key: the full set
+// AffectedSummary.Consumers counts and Dependents pages at
+// MaxAffectedDependents.
+func (q *Query) AffectedDependents(aq AffectedQuery) ([]ServiceKey, error) {
+	aq.Offset, aq.Limit = 0, 0 // every item
+	a, err := q.Affected(aq)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[ServiceKey]bool{}
+	for _, it := range a.Items {
+		if it.Status != vuln.StatusAffected && it.Status != vuln.StatusUnderInvestigation {
+			continue
+		}
+		for _, c := range it.consumers {
+			seen[c] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(seen)), nil
 }

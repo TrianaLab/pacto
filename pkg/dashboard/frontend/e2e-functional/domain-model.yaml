@@ -153,8 +153,7 @@ kinds:
       - {type: cf_language_from_skeletons}
       - {type: cf_gp_bundles_available_on_ladder, ladder: data}
       - {type: page_code, route: /golden-paths/go-http-postgres, file: goldenpath.yaml, requires: ['^\s*ladder:', '^\s*skeletons:'], forbids: ['^\s*gate:']}
-      - {type: page_text, route: '/build?focus=gp:go-http-postgres', selector: '.mt-card', requires: ['ladder'], why: "the golden-path zoom shows the ladder new services follow"}
-      - {type: gp_use_form, route: /golden-paths/go-http-postgres/create}
+      - {type: page_text, route: '/build?focus=gp:go-http-postgres', selector: '.mt-card', requires: ['ladder|move through'], why: "the golden-path zoom shows the ladder new services follow (in words: the environments its versions move through)"}
 
   skeleton:
     id: "skeleton"   # a template part referenced by golden paths; imported like any block (KB-S8-2 file safety)

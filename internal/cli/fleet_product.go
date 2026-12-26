@@ -43,7 +43,7 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			f := entityFilterFromCmd(cmd, optionalArg(args))
+			f := entityFilterFromCmd(cmd, templateText(cmd, optionalArg(args)))
 			if q, err = withRepositoryRuns(cmd, svc, q, f.Kinds); err != nil {
 				return err
 			}
@@ -237,6 +237,21 @@ func withRepositoryRuns(cmd *cobra.Command, svc *app.Service, q *fleet.Query, ki
 		return nil, err
 	}
 	return q.WithCIRuns(runs), nil
+}
+
+// templateText is text, the search text a command was given, unless it is
+// the value of a bare --template written with a space (--template exclude):
+// pflag reads the bare form's default and leaves the word as the text, so
+// the CLI answered none where pacto_fleet_entities {template: only}
+// answered every golden path (unified audit W24). The word then sets
+// --template and the text is empty.
+func templateText(cmd *cobra.Command, text string) string {
+	f := cmd.Flags().Lookup("template")
+	if f == nil || !f.Changed || f.Value.String() != fleet.TemplateOnly || text != fleet.TemplateOnly && text != fleet.TemplateExclude {
+		return text
+	}
+	_ = f.Value.Set(text) // both words are values the flag takes
+	return ""
 }
 
 // addTemplateFlag adds --template: bare it keeps only golden paths, and
@@ -619,7 +634,7 @@ func printNonCompliantRanking(w io.Writer, a *fleet.EntityAggregate) {
 	_, _ = fmt.Fprintf(w, "Non-compliant services by owner (%d): %s\n", total, strings.Join(parts, ", "))
 	parts = parts[:0]
 	for _, d := range a.NonCompliantByDomain {
-		parts = append(parts, fmt.Sprintf("%s %d of %d", d.Domain, d.NonCompliant, d.Services))
+		parts = append(parts, fmt.Sprintf("%s %d", d.Domain, d.NonCompliant))
 	}
 	parts = appendCount(parts, a.NonCompliantDomainsBeyond, "in other domains")
 	parts = appendCount(parts, a.NonCompliantNoDomain, "with no domain")

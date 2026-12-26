@@ -1,0 +1,30 @@
+// A draft's words, one rule for every surface that lists one (Needs you, Home's Review, Pending drafts, the review dialog).
+import type { BlockDraftList } from '../../lib/api.ts';
+import { andList } from '../kit/kit.ts';
+import { labelOf, inSentence } from '../kit/labels.ts';
+import { whoSaid, session } from '../../lib/session.svelte.ts';
+
+type Draft = NonNullable<BlockDraftList['drafts']>[number];
+const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.name : ''}`;
+// A draft's title says what it changes, from the fields the server lists (cold test 12 C18: two drafts read the same);
+// its credit names who planned it, and says agent only when an agent did.
+const fieldWord = (f: string) => inSentence(labelOf(f.replace(/^service\./, '').split('.')[0]));
+// draftOwner (R11-16, RC02): the team that owns what a draft changes, exactly as the server lists it (pkg/dashboard
+// block_drafts.go draftOwner: the change's named owner, platform for every kind but service, a service's team from the
+// fleet): the one rule, never guessed again here. '' when the server reads no owner, so Review and publish and Withdraw
+// say Pacto has not read which team owns it rather than ask another team
+export const draftOwner = (d: { owner?: string }): string => d.owner ?? '';
+// A draft planned on no published revision (no baseDigest) starts its block: it is named new, per instance (audit r2 V05, RC47).
+// R5-02 (RC08): a new service started from a golden path lists as the service it makes (the server's kind and origin)
+export function draftTitle(d: Pick<Draft, 'kind' | 'name' | 'fields' | 'baseDigest'> & { origin?: string }): string {
+  if (d.origin) return `New ${what(d)} from the golden path ${d.origin}`;
+  // R6-10: the platform map is the platform's one map, never a new ladder: a gate edit names the gates it changes
+  if (d.kind === 'ladder' && d.name === 'platform-map') return (d.fields ?? []).some((f) => /\bgates?\b/.test(f)) ? 'Change the gates of the platform map' : 'Change the platform map';
+  const ws = [...new Set((d.fields ?? []).map(fieldWord))];
+  if (ws.length && !d.baseDigest) return `New ${what(d)}`; // a create shows its fields in its review, never as an edit's
+  return ws.length ? `Change ${andList(ws)} of ${what(d)}` : what(d);
+}
+export const draftCredit = (d: Pick<Draft, 'author' | 'actorClass'>) => (d.actorClass === 'agent' ? `an agent's draft, planned by ${d.author}` : `proposed by ${whoSaid(d.author)}`);
+// R8-36: what a withdrawal tells the draft's author, per person: your own draft says nobody is told, never "its author"
+export const withdrawnSaid = (author: string | undefined, me = session.data?.user ?? ''): string =>
+  !author ? 'Whoever proposed it sees it withdrawn by you' : author.toLowerCase() === me.toLowerCase() ? 'It is your own draft: nobody else is told' : `${whoSaid(author)} sees it withdrawn by you`;

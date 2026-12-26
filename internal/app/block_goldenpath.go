@@ -90,6 +90,9 @@ func withRuleIntent(ctx context.Context, intent string, rule block.MapAssignment
 // written into the caller's working tree, never pushed: the person or agent
 // proposes it from there.
 func (pl goldenPathPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if editsOnlyContractFields(p.Change) {
+		return publishContractEdit(ctx, pl.s, p, a)
+	}
 	if editsContract(p.Change) {
 		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "edit", block.LifecycleFromFolder)
 	}
@@ -154,7 +157,7 @@ func originRule(ctx context.Context, c block.Change, name string) (*block.MapAss
 	case ladder == "":
 		return nil, nil
 	case m == nil:
-		return nil, refusal.New(refusal.ArgumentInvalid, "values.ladder", "a golden path names a ladder of the platform map, and none was read: publish the map first, or pass --registry")
+		return nil, refusal.New(refusal.ArgumentInvalid, "values.ladder", "a golden path names a ladder of the platform map, and none was read: publish the map first, or "+refusal.NameRegistry)
 	case !slices.ContainsFunc(m.Ladders, func(l block.MapLadder) bool { return l.Name == ladder }):
 		return nil, refusal.New(refusal.NotFound, "values.ladder", "the platform map has no ladder "+ladder)
 	}
@@ -194,7 +197,7 @@ func goldenPathRequest(ctx context.Context, c block.Change) (DeclareRequest, err
 		return DeclareRequest{}, err
 	}
 	from.Path, from.Owner, from.Offerings, from.SignedOnly = contract.OCIScheme+c.Start.GoldenPath.String(), cmp.Or(c.Owner, from.Owner), picks, true
-	from.Skeleton, from.Variables = c.Start.Skeleton, c.Start.Variables
+	from.Skeleton, from.Variables, from.Without = c.Start.Skeleton, c.Start.Variables, c.Start.Without
 	req.Service, req.Create = c.Name, &from
 	return req, nil
 }

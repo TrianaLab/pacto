@@ -20,8 +20,10 @@ describe('the live name check', () => {
     expect(c.err).toEqual(['NameTaken', 'staging already exists on ladder edge.']);
     expect(c.like).toEqual({ id: 'staging', name: 'staging', on: ['edge'] });
   });
-  it('warns of a look-alike without refusing it, and says nothing for an empty or a new name', () => {
-    expect(envNameCheck(edFrom(map()), 'stagin')).toEqual({ like: { id: 'staging', name: 'staging', on: ['edge'] } });
+  it.each(['staging-2', 'staging-eu', 'stagingx', 'prod-3', 'stagin'])('R6-18: a near miss %s is a new name, never a duplicate', (v) => {
+    expect(envNameCheck(edFrom(map()), v)).toEqual({});
+  });
+  it('says nothing for an empty or a new name', () => {
     expect(envNameCheck(edFrom(map()), 'Staging').like?.name).toBe('staging');
     expect(envNameCheck(edFrom(map()), '')).toEqual({});
     expect(envNameCheck(edFrom(map()), 'qa')).toEqual({});
@@ -35,8 +37,9 @@ describe('the insert on a ladder', () => {
     const d = edFrom(m); expect(edInsertStep(m, d, 'main', 1, 'staging')).toBeNull(); expect(d.ladders[0].path).toEqual(['test', 'staging', 'prod']);
     const e = edFrom(m); expect(edInsertStep(m, e, 'main', 0, 'staging')).toBeNull(); expect(e.ladders[0].path).toEqual(['staging', 'test', 'prod']);
     const f = edFrom(m); expect(edInsertStep(m, f, 'edge', 0, 'test')).toBeNull(); expect(f.ladders[1].path).toEqual(['test', 'staging', 'prod']);
-    // after prod on main, staging would promote back into prod's own upstream on edge
-    expect(edInsertStep(m, edFrom(m), 'main', 2, 'staging')?.[0]).toBe('LadderCycle');
+    // after prod on main, staging would promote back into prod's own upstream on edge: the draft takes it and the server's
+    // plan of the platform map refuses it with LadderCycle (pkg/block platformmap_test), no client loop check
+    expect(edInsertStep(m, edFrom(m), 'main', 2, 'staging')).toBeNull();
     expect(edInsertStep(m, edFrom(m), 'main', 5, 'staging')?.[0]).toBe('ParameterOutOfRange');
     expect(edInsertStep(m, edFrom(m), 'main', 1, 'test')?.[0]).toBe('LadderNotLinear');
   });
@@ -111,5 +114,15 @@ describe('who follows each ladder: the default plus its exceptions', () => {
     expect(followsLine('main', ls)).toBe('Every service no other ladder takes. Except domain payments (eu), label tier=edge (edge).');
     expect(followsLine('eu', ls)).toBe('Services with domain payments.');
     expect(followsLine('x', [{ id: 'x', name: 'x' }])).toBe('Who follows it is as published.');
+  });
+});
+
+describe('adoptedWorkload', async () => {
+  const { adoptedWorkload } = await import('./build.ts');
+  it('adopts namespace/kind/name, never a found workload\'s label with its cluster', () => {
+    expect(adoptedWorkload('k8s:5b0c6c3e/cache-ns/StatefulSet/redis-master')).toBe('cache-ns/StatefulSet/redis-master');
+    expect(adoptedWorkload('shop/Deployment/legacy-billing')).toBe('shop/Deployment/legacy-billing');
+    expect(adoptedWorkload('legacy-billing', ['uid-1', 'shop', 'Deployment', 'legacy-billing'])).toBe('shop/Deployment/legacy-billing');
+    expect(adoptedWorkload('legacy-billing')).toBe('');
   });
 });

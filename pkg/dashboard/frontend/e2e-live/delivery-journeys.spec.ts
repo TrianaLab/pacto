@@ -41,15 +41,22 @@ async function signIn(page: Page, user: string, hash: string): Promise<void> {
 // decide presses choice on the held change, confirms the plan in its dialog and waits out the ten seconds the decision
 // can be undone; the toast then gives the signed record's receipt.
 async function decide(page: Page, choice: string): Promise<void> {
+  // every toast the decision shows, so a receipt that never comes names what came instead
+  await page.evaluate(() => { const w = window as unknown as { __toasts: string[] }; w.__toasts = []; const t = document.querySelector('#toast'); if (t) new MutationObserver(() => { const x = t.textContent?.trim(); if (x && w.__toasts.at(-1) !== x) w.__toasts.push(x); }).observe(t, { subtree: true, childList: true, characterData: true }); });
   await actions(page).getByRole('button', { name: choice, exact: true }).click({ timeout: T });
   const confirm = page.locator('[data-confirm]').first();
+  await confirm.waitFor({ timeout: T });
+  // a gate Pacto cannot judge is accepted by name before the decision is offered (cold test round 7): the person ticks each
+  for (const b of await page.locator('[data-accept-gate]').all()) await b.check();
   await expect(confirm).toBeEnabled({ timeout: T });
   await confirm.click();
-  // the decision reads "Approved by alice, starting once the Undo window closes" while the counting Undo toast runs
-  await expect(view(page)).toContainText(/by .+, (starting|signing|signed) (in 10 s|once the Undo window closes)/, { timeout: T });
+  // the decision says it is on its way while the counting Undo toast runs: nothing is signed yet (sendingSaid)
+  await expect(view(page)).toContainText(/Your (approval|rejection|acceptance|withdrawal) sends when the Undo window closes/, { timeout: T });
   // the decision is written when the 10 s undo window ends: wait for the signed receipt (the first toast says "Signing in
   // 10 s", and a test that ends then closes the page before anything is written)
-  await expect(page.locator('#toast')).toContainText(/Signed( as|:)/, { timeout: 25_000 });
+  await expect(page.locator('#toast'), 'the signed receipt').toContainText(/Signed( as|:)/, { timeout: 25_000 }).catch(async (e) => {
+    throw new Error(`${(e as Error).message}\ntoasts shown: ${JSON.stringify(await page.evaluate(() => (window as unknown as { __toasts?: string[] }).__toasts ?? []))}`);
+  });
 }
 
 async function axe(page: Page, what: string): Promise<void> {
@@ -64,7 +71,8 @@ async function api<T = any>(page: Page, path: string): Promise<{ status: number;
 test('B7: the agent sees the held change and the refused publish, and may not decide', async ({ page }) => {
   await signIn(page, 'pay-agent', CHANGE);
   // the decision page (#600 M16) says in one line why it waits, and an agent reads that it proposes and a person publishes
-  await expect(view(page)).toContainText('Waiting for a person because prod needs a person from team orders', { timeout: T });
+  // what it waits for is the server's step sentence, the one the Stage page says (R10-03, R11-03: data/api/decision.ts)
+  await expect(view(page)).toContainText(/3\.0\.0 waits for a person to approve it into prod\./, { timeout: T });
   await expect(view(page)).toContainText('Agents propose; a person publishes');
   await expect(actions(page).getByRole('button', { name: /^Approve/ })).toHaveCount(0);
   // the change names the version it moves to, read from the artifact
@@ -112,6 +120,9 @@ test('B9: carol undoes the change from the dashboard', async ({ page }) => {
   // a done change offers Roll back (kit/words.ts W.rollBack, the one word for undoing a change)
   await actions(page).getByRole('button', { name: W.rollBack, exact: true }).click({ timeout: T });
   const confirm = page.locator('[data-confirm]').first();
+  await confirm.waitFor({ timeout: T });
+  // a gate Pacto cannot judge is accepted by name before the decision is offered (cold test round 7): the person ticks each
+  for (const b of await page.locator('[data-accept-gate]').all()) await b.check();
   await expect(confirm).toBeEnabled({ timeout: T });
   await confirm.click();
   // the undo is proposed when the undo window ends, as a decision is

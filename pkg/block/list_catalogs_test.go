@@ -107,7 +107,9 @@ func TestCatalogUnreadableIsPartial(t *testing.T) {
 		t.Fatalf("%+v %v", page, err)
 	}
 	unread := NewKernel(Options{Catalogs: f, Facts: func(context.Context) Facts { return Facts{} }})
-	if page, err := unread.List(t.Context(), ListQuery{Source: SourceCatalogs}); err != nil || !strings.Contains(page.Partial, "trust list could not be read") {
+	// the reason and how to give the list (cold test r12 M16)
+	if page, err := unread.List(t.Context(), ListQuery{Source: SourceCatalogs}); err != nil || !strings.Contains(page.Partial, "trust list could not be read: no --trust-file") ||
+		len(page.Limitations) != 1 || !strings.Contains(page.Limitations[0], "--trust-file <file>") {
 		t.Fatalf("unread trust: %+v %v", page, err)
 	}
 	none := catalogKernel(f)
@@ -222,5 +224,14 @@ func TestImportedCatalogsUnread(t *testing.T) {
 	}
 	if _, err := ParseCatalog(map[string]any{"name": 3}); err == nil {
 		t.Fatal("a catalog whose name is no string is refused")
+	}
+}
+
+// TestListQueryNamed: a lister filters an entry by its name before it reads
+// the block, ignoring case (unified audit U51).
+func TestListQueryNamed(t *testing.T) {
+	q := ListQuery{Q: "Pay"}
+	if !q.Named("payments-api") || q.Named("orders") {
+		t.Fatal("Named does not match the name by its text, ignoring case")
 	}
 }

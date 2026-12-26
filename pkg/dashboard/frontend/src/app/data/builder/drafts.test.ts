@@ -1,0 +1,52 @@
+// R8-06 (RC46): every registered draft kind is listed on the page of its object, from this browser, until it is sent; the
+// pending count of a page says how many of all it lists. R8-36: a withdrawal of your own draft never says "its author".
+import { describe, it, expect, beforeEach } from 'vitest';
+import * as store from '../draftStore.ts';
+import { EDIT_AT, localAt, pendingAt, draftObject, listsOn } from './drafts.ts';
+import { withdrawnSaid } from '../draftWords.ts';
+
+beforeEach(() => localStorage.clear());
+describe('drafts not sent yet are listed on their object (R8-06)', () => {
+  it('every registered draft kind says where it is edited again', () => expect(Object.keys(EDIT_AT).sort()).toEqual(Object.keys(store.DRAFT_KINDS).sort()));
+  it('a builder draft of a published service is listed on its page, a new service\'s on Build; another person\'s on neither', () => {
+    store.save('canvas', 'cv1', { scope: 'orders', by: 'alice', nodes: [{ kind: 'service', name: 'orders', pub: true }], edges: [] }, { base: { rev: 'orders@1.0.0' }, source: '' });
+    store.save('canvas', 'cv2', { scope: 'refund-api', by: 'alice', nodes: [{ kind: 'service', name: 'refund-api' }], edges: [] }, { base: { rev: '' }, source: '' });
+    store.save('canvas', 'cv3', { scope: 'ledger', by: 'bob', nodes: [{ kind: 'service', name: 'ledger' }], edges: [] }, { base: { rev: '' }, source: '' });
+    const svc = localAt({ kind: 'service', name: 'orders' }, 'alice');
+    expect(svc.map((l) => l.title)).toEqual(['Your changes to orders, not sent yet']);
+    expect(svc[0].href).toBe('#/services/orders?edit=1');
+    expect(localAt({ build: true }, 'alice').map((l) => l.title), 'Build lists the new service, never Bob\'s').toEqual(['Your new service refund-api, not published yet']);
+    expect(localAt({ build: true }, 'alice')[0].href).toBe('#/build/service');
+    expect(localAt({ kind: 'service', name: 'orders' }, 'bob'), 'another person never sees it').toEqual([]);
+    expect(localAt({ page: '#/settings' }, 'alice')).toEqual([]);
+  });
+  it('a sent draft leaves its page', () => {
+    store.save('canvas', 'cv1', { scope: 'orders', nodes: [], edges: [] }, { base: { rev: 'r' }, source: '' });
+    store.sent('canvas', 'cv1', 'p1');
+    expect(localAt({ kind: 'service', name: 'orders' })).toEqual([]);
+  });
+  it('a page lists its own drafts and names the rest elsewhere (two Settings tabs never both list one draft)', () => {
+    const l = { drafts: [{ id: 'a', kind: 'settings', name: 'x' }, { id: 'b', kind: 'agent-access', name: 'y' }] } as never;
+    for (const page of ['#/settings', '#/settings/agents']) {
+      const at = pendingAt(l, { page })!;
+      expect([at.rows.length, at.elsewhere.length]).toEqual([1, 1]);
+    }
+  });
+  // the page's figure is the served drafts.pending over draftObject(w): the server's draftIn (pkg/facts) selects exactly the
+  // drafts listsOn lists, for every kind and page (a transcription of draftIn's three forms, checked against the Go tests'
+  // cases in pkg/facts TestDraftIn)
+  it('draftObject names the drafts listsOn lists, on every page', () => {
+    const draftIn = (d: { kind: string; name?: string }, o: string) => (o.includes('/') ? `${d.kind}/${d.name}` === o : o.startsWith('!') ? !d.name || !o.slice(1).split(',').includes(d.kind) : o.split(',').includes(d.kind));
+    const kinds = ['service', 'offering', 'golden-path', 'interface', 'adapter', 'settings', 'agent-access', 'source', 'gate', 'ladder', 'placement'];
+    const ds = kinds.flatMap((kind) => [{ kind, name: 'x' }]);
+    for (const w of [{ build: true }, { page: '#/settings' }, { page: '#/settings/agents' }, { page: '#/sources' }, ...ds.map((d) => ({ kind: d.kind, name: d.name }))])
+      for (const d of ds) expect(draftIn(d, draftObject(w)), `${JSON.stringify(w)} ${d.kind}`).toBe(listsOn(d, w));
+  });
+});
+describe('withdrawing a draft names its author per person (R8-36)', () => {
+  it('your own draft, another person\'s, an unknown author', () => {
+    expect(withdrawnSaid('alice@example.com', 'alice@example.com')).toBe('It is your own draft: nobody else is told');
+    expect(withdrawnSaid('bob@example.com', 'alice@example.com')).toBe('bob@example.com sees it withdrawn by you');
+    expect(withdrawnSaid(undefined, 'alice')).not.toMatch(/its author/);
+  });
+});

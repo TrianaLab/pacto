@@ -10,10 +10,16 @@
 package architecture
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
 	"go/ast"
+	"go/importer"
 	"go/parser"
 	"go/token"
-	"io/fs"
+	"go/types"
+	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -386,82 +392,116 @@ func TestDiscoverReadsNoClusterOrRuntime(t *testing.T) {
 	}
 }
 
-// clusterViewSymbols are the pkg/fleet names that carry what a restricted
-// reader may see of each cluster: access marks, per-cluster summaries and the
-// cluster records they come from.
-var clusterViewSymbols = []string{"ClusterSummary", "ClusterRecord", "ClusterNoAccess", "ClusterReviewFailed", "ClusterNotReviewable"}
+// fleetPath is the package whose cluster views a gate must not read.
+const fleetPath = "github.com/trianalab/pacto/v5/pkg/fleet"
 
-// joinListReaders are the gate-path files whose Clusters selectors name the
-// hub's member join list (delivery.ClusterJoinList.Clusters) and the
-// candidate inventory (detect.Clusters), never a fleet cluster view; every
-// other check still applies to them.
-var joinListReaders = map[string]string{
-	"pkg/delivery/clustercandidates.go": "matches the hub's candidate clusters to its join list by stated UID; it reads no fleet view",
-	"pkg/delivery/members.go":           "counts the join list's pending clusters for gates; it reads no fleet view",
-}
+// readerDependent are the parts of pkg/fleet's cluster views that change with
+// who asks: the access marks and the records that carry them, a summary's
+// shown-target count, the truncation of a restricted list and the Cluster
+// filter. A cluster's id, name, source status and age are the same for every
+// reader, so impact's stale-cluster rule may read them.
+var (
+	readerDependentObjects = []string{"ClusterRecord", "ClusterNoAccess", "ClusterReviewFailed", "ClusterNotReviewable"}
+	readerDependentFields  = map[string][]string{"ClusterSummary": {"Access", "Targets"}, "ClusterRecord": nil, "EntityFilter": {"Cluster"}}
+)
 
-// clusterAttribution are the impact files that name where a consumer runs:
-// the answer's cluster summaries, each consumer's cluster ids and the
-// stale-cluster rule, which reads a cluster's source status and age (the same
-// for every reader) and only ever lowers a verdict to unknown. Access marks,
-// cluster records and the Cluster filter stay banned there.
-var clusterAttribution = map[string]string{
-	"pkg/impact/clusters.go": "attributes consumers to clusters and turns compatible unknown on a stale cluster",
-	"pkg/impact/impact.go":   "declares Result.Clusters and AffectedConsumer.Clusters",
-	"pkg/impact/product.go":  "copies a consumer's cluster ids",
-}
-
-// TestNoGateReadsClusterAccess keeps cluster access marks, per-cluster
-// summaries and the Cluster list filter out of every gate: they describe what
-// one reader may see, so a gate that read them would pass or fail by who asked.
-// It matches by name (see deadcode_test.go for why), so a red run is always real.
+// TestNoGateReadsClusterAccess keeps cluster access marks, the records that
+// carry them and the Cluster list filter out of every gate: they describe what
+// one reader may see, so a gate that read them would pass or fail by who
+// asked. It type-checks each gate package, so a selector is judged by the
+// type it reads (a hub join list's Clusters is no fleet view) and no file is
+// named.
 func TestNoGateReadsClusterAccess(t *testing.T) {
-	root := repoRoot(t)
-	for _, dir := range []string{"pkg/impact", "pkg/delivery", "internal/ci"} {
-		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
-				return err
+	for _, pkg := range []string{"pkg/impact", "pkg/delivery", "internal/ci"} {
+		fset, files, info := typecheck(t, "./"+pkg)
+		for _, f := range files {
+			for _, at := range clusterViewReads(fset, f, info) {
+				t.Errorf("%s: a gate reads cluster access, a cluster record or the Cluster filter", at)
 			}
-			rel, _ := filepath.Rel(root, path)
-			for _, at := range clusterViewReads(t, path, filepath.ToSlash(rel)) {
-				t.Errorf("%s: a gate reads cluster access, a cluster summary or the Cluster filter", at)
-			}
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
 		}
 	}
 }
 
-// clusterViewReads lists, as rel:line, every read of a cluster view fact in
-// the file at path.
-func clusterViewReads(t *testing.T, path, rel string) []string {
+// TestClusterViewReadsSeeded proves the rule sees real reads: a seeded gate
+// that reads an access mark, a summary's Access, a record and the Cluster
+// filter fails, and one that reads a cluster's status and a join list's
+// Clusters passes.
+func TestClusterViewReadsSeeded(t *testing.T) {
+	bad := `package seed
+import "` + fleetPath + `"
+func a(s fleet.ClusterSummary, snap *fleet.FleetSnapshot) bool {
+	_ = fleet.EntityFilter{Cluster: "c"}
+	var f fleet.EntityFilter
+	f.Cluster = "c"
+	return s.Access == fleet.ClusterNoAccess || len(snap.Clusters) > 0
+}`
+	good := `package seed
+import "` + fleetPath + `"
+type joinList struct{ Clusters []string }
+func b(s fleet.ClusterSummary, m fleet.ProductMeta, l joinList) bool {
+	return s.Status == fleet.SourceStale && len(m.Clusters) > 1 && len(l.Clusters) > 0
+}`
+	if got := seededReads(t, bad); len(got) != 5 {
+		t.Errorf("the seeded gate's reads: %v, want the filter twice, Access, the mark and the records", got)
+	}
+	if got := seededReads(t, good); len(got) != 0 {
+		t.Errorf("reader-independent reads flagged: %v", got)
+	}
+}
+
+func seededReads(t *testing.T, src string) []string {
 	t.Helper()
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+	f, err := parser.ParseFile(fset, "seed.go", src, 0)
 	if err != nil {
-		t.Fatalf("parsing %s: %v", rel, err)
+		t.Fatal(err)
 	}
+	_, exports := listExports(t, "./pkg/fleet")
+	info := newInfo()
+	if _, err := (&types.Config{Importer: exportImporter(fset, exports)}).Check("seed", fset, []*ast.File{f}, info); err != nil {
+		t.Fatal(err)
+	}
+	return clusterViewReads(fset, f, info)
+}
+
+// clusterViewReads lists, as file:line, every read of a reader-dependent
+// part of a fleet cluster view in f.
+func clusterViewReads(fset *token.FileSet, f *ast.File, info *types.Info) []string {
 	var out []string
-	at := func(n ast.Node) { out = append(out, rel+":"+strconv.Itoa(fset.Position(n.Pos()).Line)) }
+	at := func(n ast.Node) {
+		out = append(out, filepath.Base(fset.Position(n.Pos()).Filename)+":"+strconv.Itoa(fset.Position(n.Pos()).Line))
+	}
+	fleetNamed := func(t types.Type) string {
+		for {
+			p, ok := t.(*types.Pointer)
+			if !ok {
+				break
+			}
+			t = p.Elem()
+		}
+		if n, ok := t.(*types.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == fleetPath {
+			return n.Obj().Name()
+		}
+		return ""
+	}
+	carriesRecord := func(t types.Type) bool { return strings.Contains(t.String(), fleetPath+".ClusterRecord") }
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.SelectorExpr:
-			x, ok := n.X.(*ast.Ident)
-			allowed := (joinListReaders[rel] != "" || clusterAttribution[rel] != "") && n.Sel.Name == "Clusters"
-			summary := ok && x.Name == "fleet" && n.Sel.Name == "ClusterSummary" && clusterAttribution[rel] != ""
-			if (ok && x.Name == "fleet" && slices.Contains(clusterViewSymbols, n.Sel.Name) && !summary) || (n.Sel.Name == "Clusters" && !allowed) || n.Sel.Name == "ClustersTruncated" {
+			if sel := info.Selections[n]; sel != nil && sel.Kind() == types.FieldVal {
+				recv := fleetNamed(sel.Recv())
+				fields, banned := readerDependentFields[recv]
+				if (banned && (fields == nil || slices.Contains(fields, n.Sel.Name))) || (recv != "" && (n.Sel.Name == "ClustersTruncated" || carriesRecord(sel.Type()))) {
+					at(n)
+				}
+			} else if o := info.Uses[n.Sel]; o != nil && o.Pkg() != nil && o.Pkg().Path() == fleetPath && slices.Contains(readerDependentObjects, o.Name()) {
 				at(n)
 			}
 		case *ast.CompositeLit:
-			if sel, ok := n.Type.(*ast.SelectorExpr); ok && sel.Sel.Name == "EntityFilter" && slices.ContainsFunc(n.Elts, func(e ast.Expr) bool {
+			if tv, ok := info.Types[n]; ok && fleetNamed(tv.Type) == "EntityFilter" && slices.ContainsFunc(n.Elts, func(e ast.Expr) bool {
 				kv, ok := e.(*ast.KeyValueExpr)
-				if !ok {
-					return false
-				}
-				k, ok := kv.Key.(*ast.Ident)
-				return ok && k.Name == "Cluster"
+				k, isID := kv.Key.(*ast.Ident)
+				return ok && isID && k.Name == "Cluster"
 			}) {
 				at(n)
 			}
@@ -469,4 +509,67 @@ func clusterViewReads(t *testing.T, path, rel string) []string {
 		return true
 	})
 	return out
+}
+
+func newInfo() *types.Info {
+	return &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}
+}
+
+// listExports is pkg's own Go files and the export data of everything it
+// imports, from go list (the build cache answers a warm run).
+func listExports(t *testing.T, pkg string) (goFiles []string, exports map[string]string) {
+	t.Helper()
+	cmd := exec.Command("go", "list", "-export", "-deps", "-json=ImportPath,Dir,GoFiles,Export,DepOnly", pkg)
+	cmd.Dir = repoRoot(t)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list -export %s: %v", pkg, err)
+	}
+	exports = map[string]string{}
+	for dec := json.NewDecoder(bytes.NewReader(out)); dec.More(); {
+		var p struct {
+			ImportPath, Dir, Export string
+			GoFiles                 []string
+			DepOnly                 bool
+		}
+		if err := dec.Decode(&p); err != nil {
+			t.Fatal(err)
+		}
+		exports[p.ImportPath] = p.Export
+		if !p.DepOnly {
+			for _, f := range p.GoFiles {
+				goFiles = append(goFiles, filepath.Join(p.Dir, f))
+			}
+		}
+	}
+	return goFiles, exports
+}
+
+func exportImporter(fset *token.FileSet, exports map[string]string) types.Importer {
+	return importer.ForCompiler(fset, "gc", func(path string) (io.ReadCloser, error) {
+		if e := exports[path]; e != "" {
+			return os.Open(e) //nolint:gosec // a build cache path go list named
+		}
+		return nil, fmt.Errorf("no export data for %s", path)
+	})
+}
+
+// typecheck parses and type-checks pkg's non-test files.
+func typecheck(t *testing.T, pkg string) (*token.FileSet, []*ast.File, *types.Info) {
+	t.Helper()
+	paths, exports := listExports(t, pkg)
+	fset := token.NewFileSet()
+	var files []*ast.File
+	for _, p := range paths {
+		f, err := parser.ParseFile(fset, p, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, f)
+	}
+	info := newInfo()
+	if _, err := (&types.Config{Importer: exportImporter(fset, exports)}).Check(pkg, fset, files, info); err != nil {
+		t.Fatalf("type-checking %s: %v", pkg, err)
+	}
+	return fset, files, info
 }

@@ -44,12 +44,12 @@ func promptOn(t *testing.T, server *mcpsdk.Server, name string, args map[string]
 }
 
 // namesOnlyServed fails for a name in text, split at sep, that s does not
-// serve in a piece that does not say where it runs (pacto mcp ...).
+// serve and text does not mark not served here (cold test r3 C14).
 func namesOnlyServed(t *testing.T, what, text, sep string, s served) {
 	t.Helper()
 	for _, piece := range strings.Split(text, sep) {
 		for _, n := range pactoNames.FindAllString(piece, -1) {
-			if !s(n) && !strings.Contains(piece, "pacto mcp") {
+			if !s(n) && !strings.Contains(text, n+notServedHere) && !strings.HasPrefix(n, changesURI) {
 				t.Errorf("%s names %s, which the server does not serve, without saying where it runs: %q", what, n, piece)
 			}
 		}
@@ -87,16 +87,17 @@ func TestCreatePromptNamesOnlyServedTools(t *testing.T) {
 		}
 	}
 	text := promptOn(t, mustNew("test", Authoring{}, fleetOnlyModes(t)), "pacto_create_infrastructure", nil)
-	if !strings.Contains(text, "does not serve pacto_delivery_operation_plan: connect to the dashboard /mcp or start pacto mcp --delivery") {
+	if !strings.Contains(text, "pacto_delivery_operation_plan"+notServedHere) || !strings.Contains(text, RestartCommand("<registry>")) ||
+		!strings.Contains(text, "--intent-digest <the plan's intentDigest> --on-behalf-of <their Kubernetes username>") {
 		t.Errorf("a fleet-only server's create prompt does not say where the plan runs:\n%s", text)
 	}
 	remote := promptOn(t, mustNew("test", Authoring{Remote: true}, Modes{}), "pacto_create_infrastructure", nil)
-	for _, want := range []string{"pacto_edit: start pacto mcp --transport stdio", "pacto_fleet_entities: start pacto mcp --fleet", "pacto://changes/delivery: connect to the dashboard"} {
+	for _, want := range []string{"pacto_edit" + notServedHere, "pacto_block_list" + notServedHere, askRestart + RestartCommand("<registry>")} {
 		if !strings.Contains(remote, want) {
 			t.Errorf("a remote server's create prompt lacks %q:\n%s", want, remote)
 		}
 	}
-	if strings.Contains(promptOn(t, mustNew("test", Authoring{}, liveDeliveryModes(t)), "pacto_create_infrastructure", nil), "does not serve") {
+	if strings.Contains(promptOn(t, mustNew("test", Authoring{}, liveDeliveryModes(t)), "pacto_create_infrastructure", nil), notServedHere) {
 		t.Error("a live delivery server's create prompt says a step is not served")
 	}
 }
@@ -110,27 +111,27 @@ func TestCreatePromptFollowsPattern(t *testing.T) {
 		}
 		return i
 	}
-	order := []int{at("Plan the provision"), at("call pacto_impact"), at("Confirm:"), at("Propose with pacto_delivery_operation_propose"), at("subscribe to pacto://changes/delivery")}
+	order := []int{at("Plan the provision"), at("Confirm and propose"), at("propose with pacto_delivery_operation_propose"), at("subscribe to pacto://changes/delivery")}
 	if !slices.IsSorted(order) {
-		t.Errorf("the steps are out of order (plan, impact, confirm, propose, outcome): %v", order)
+		t.Errorf("the steps are out of order (plan, confirm, propose, outcome): %v", order)
 	}
-	for _, want := range []string{"correlation_id", "A person approves production and destructive provisioning; you never approve", writePattern,
-		"the contract of orders", "consumable true and text postgresql"} {
+	for _, want := range []string{"correlation_id", "a person approves production and destructive provisioning, and you never approve", writePattern,
+		"checkout of orders", "consumable true, once with text set to each of postgresql"} {
 		at(want)
 	}
 }
 
 func TestCreatePromptUsesPlanGateAndTunableOnly(t *testing.T) {
 	text := promptOn(t, mustNew("test", Authoring{}, liveDeliveryModes(t)), "pacto_create_infrastructure", nil)
-	for _, want := range []string{"Set only the parameters the offering schema marks x-pacto-tier: tunable", "contract-tier values come from the offering and you never set them",
+	for _, want := range []string{"Values marked x-pacto-tier contract are set once for every environment", "never invent a value with no default and no enum",
 		"Proceed when predicted reads Proceeds or Held and no entry in verdicts", heldOnUnknown, "act on the refusal code's next step", "type delivery.pacto.trianalab.io/provision",
-		"the contract of <service>"} {
+		"checkout of <service>"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the create prompt lacks %q", want)
 		}
 	}
 	for _, line := range strings.Split(text, "\n") {
-		if strings.Contains(line, "pacto_impact") && (strings.Contains(line, "gate") || strings.Contains(line, "Proceed")) {
+		if strings.Contains(line, "pacto_impact") && (regexp.MustCompile(`\bgates?\b`).MatchString(line) || strings.Contains(line, "Proceed")) {
 			t.Errorf("the create prompt makes pacto_impact a gate: %q", line)
 		}
 	}
@@ -283,7 +284,8 @@ func TestAgentContextNamesEveryRegisteredTool(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"declared in a contract, observed at runtime or", "Unknown is never positive", "plan, impact, confirm or sign, result",
-		string(fleet.TopicClusters), "CursorExpired", "PlanStale", "- call: ", "Operate through Pacto; use the cluster directly only for break-glass", flowOfferingsURI} {
+		string(fleet.TopicClusters), "CursorExpired", "PlanStale", "- call: ", "Operate through Pacto; use the cluster directly only for break-glass", flowOfferingsURI,
+		"- " + refusalsURI + ": "} { // the refusal catalog is a resource the context names (unified audit U53)
 		if !strings.Contains(text, want) {
 			t.Errorf("the agent context lacks %q", want)
 		}
@@ -301,7 +303,7 @@ func TestAgentContextResourceNamesOnlyServedTools(t *testing.T) {
 	text := res.Contents[0].Text
 	s := servedNames(ctx, server)
 	for _, n := range pactoNames.FindAllString(text, -1) {
-		if !s(n) {
+		if !s(n) && !strings.Contains(text, n+notServedHere) {
 			t.Errorf("the agent context of a remote fleet server names %s, which it does not serve", n)
 		}
 	}
@@ -318,15 +320,15 @@ func TestOnlyLiveInstructionsNameTopics(t *testing.T) {
 }
 
 func TestServedOver(t *testing.T) {
-	stdio, err := ServedOver("stdio")
+	stdio, err := ServedOver("stdio", false, false)
 	if err != nil || !stdio("pacto_edit") {
 		t.Errorf("stdio serves pacto_edit: %v", err)
 	}
-	http, err := ServedOver("http")
+	http, err := ServedOver("http", false, false)
 	if err != nil || http("pacto_edit") || !http("pacto_schema") || !http("pacto_block_plan") || http("pacto_block_publish") {
 		t.Errorf("http: %v", err)
 	}
-	if _, err := ServedOver("ws"); err == nil || !strings.Contains(err.Error(), "stdio or http") {
+	if _, err := ServedOver("ws", false, false); err == nil || !strings.Contains(err.Error(), "stdio or http") {
 		t.Errorf("ws: %v", err)
 	}
 	if strings.Contains(AgentContext(http), "pacto_edit") {
@@ -355,6 +357,7 @@ func promptSteps(t *testing.T, server *mcpsdk.Server, name string, args map[stri
 func stepsMatchText(t *testing.T, server *mcpsdk.Server, name string) {
 	t.Helper()
 	calls, text := promptSteps(t, server, name, map[string]string{"service": "payments", "stage": "prod"})
+	text, _, _ = strings.Cut(text, "\n\nThis server does not serve") // the restart line names pacto_capabilities
 	var named []string
 	for _, c := range calls {
 		named = append(named, c.Tool+c.Resource)
@@ -385,13 +388,27 @@ func TestFlowPromptsCarrySteps(t *testing.T) {
 	}
 }
 
-// provisionStepsHold says the provision plan is required and ends a
-// refused flow, the refusals after it are read only then, and the
-// delivery changes are subscribed to.
+// lastPlan is the index of the last operation plan in calls, -1 for none:
+// the create flow plans a promote before its provision.
+func lastPlan(calls []stepCall) int {
+	for i := len(calls) - 1; i >= 0; i-- {
+		if calls[i].Tool == "pacto_delivery_operation_plan" {
+			return i
+		}
+	}
+	return -1
+}
+
+// provisionStepsHold says the provision plan (after the promote's) is
+// required and ends a refused flow, the refusals after it are read
+// only then, and the delivery changes are subscribed to.
+// A step past the published revision may run only when the person asked
+// for a running change (running): that is the create flow's stopping rule.
 func provisionStepsHold(calls []stepCall) bool {
-	plan := slices.IndexFunc(calls, func(c stepCall) bool { return c.Tool == "pacto_delivery_operation_plan" })
-	return plan >= 0 && calls[plan].Required && calls[plan].StopWhen != "" && calls[plan+1].Tool == "pacto_delivery_refusals" && !calls[plan+1].Required &&
-		slices.ContainsFunc(calls, func(c stepCall) bool { return c.Resource == "pacto://changes/delivery" && c.Required })
+	plan := lastPlan(calls)
+	held := func(c stepCall) bool { return c.Required || c.When == running }
+	return plan >= 0 && held(calls[plan]) && calls[plan].StopWhen != "" && calls[plan+1].Tool == "pacto_delivery_refusals" && !calls[plan+1].Required &&
+		slices.ContainsFunc(calls, func(c stepCall) bool { return c.Resource == "pacto://changes/delivery" && held(c) })
 }
 
 // TestFlowPromptStepConditions: the operation of an investigation, the
@@ -408,14 +425,28 @@ func TestFlowPromptStepConditions(t *testing.T) {
 	if text := promptOn(t, live, "pacto_investigate", nil); !strings.Contains(text, "When the drill out lists no consumers and names no pacto_impact call, skip this call.") {
 		t.Errorf("the investigate prompt does not say when pacto_impact is skipped:\n%s", text)
 	}
-	calls, _ = promptSteps(t, live, "pacto_create_infrastructure", map[string]string{"service": "payments"})
-	if !provisionStepsHold(calls) {
-		t.Errorf("create: %+v", calls)
-	}
 	calls, _ = promptSteps(t, mustNew("test", Authoring{}, fleetOnlyModes(t)), "pacto_promote", map[string]string{"service": "payments", "stage": "prod"})
 	if i := slices.IndexFunc(calls, func(c stepCall) bool { return c.Tool == "pacto_delivery_candidates" }); i < 0 || calls[i].Required ||
 		!strings.Contains(calls[i].When, "does not serve") {
 		t.Errorf("promote on a fleet server: %+v", calls)
+	}
+}
+
+// TestCreateFlowStepsHold: the provision plan ends the create flow when it
+// refuses, and its operation steps run only on a running change.
+func TestCreateFlowStepsHold(t *testing.T) {
+	live := mustNew("test", Authoring{}, liveDeliveryModes(t))
+	calls, _ := promptSteps(t, live, "pacto_create_infrastructure", map[string]string{"service": "payments"})
+	if !provisionStepsHold(calls) {
+		t.Errorf("create: %+v", calls)
+	}
+	// the create flow's steps keep its description: past the published
+	// revision only when the person asked for a running change, on every
+	// branch (unified audit R12-36)
+	for _, c := range calls {
+		if (c.Tool == "pacto_delivery_operation_plan" || c.Tool == "pacto_delivery_operation_propose") && c.When != running {
+			t.Errorf("create: %s runs %q, not only on a running change", c.Tool, c.When)
+		}
 	}
 }
 
@@ -425,7 +456,7 @@ func TestFlowPromptStepConditions(t *testing.T) {
 func TestInstructionsOpenWithAgentContext(t *testing.T) {
 	for name, m := range map[string]Modes{"none": {}, "fleet only": fleetOnlyModes(t), "live delivery": liveDeliveryModes(t)} {
 		got := instructionsFor(Authoring{}, m)
-		if first, _, _ := strings.Cut(got, "\n\n"); first != agentContextSentence(m) || !strings.Contains(first, "pacto_feedback") {
+		if first, _, _ := strings.Cut(got, "\n\n"); first != agentContextSentence() || !strings.Contains(first, "pacto_feedback") {
 			t.Errorf("%s: instructions open with %q", name, first)
 		}
 	}
@@ -434,9 +465,8 @@ func TestInstructionsOpenWithAgentContext(t *testing.T) {
 // TestCreateStepsOutsideOneTurnAreConditional: on a draft server the
 // offering is added only when the contract lacks it and every provision
 // call waits for a person to publish the draft, so only finding the
-// offering is required; beside the contract files the edit is the one
-// conditional step and the provision stays required, impact before
-// propose.
+// offering is required; beside the contract files the edit is
+// conditional and so is the provision, which runs only on a running change.
 func TestCreateStepsOutsideOneTurnAreConditional(t *testing.T) {
 	args := map[string]string{"service": "orders"}
 	drafts := func(name string) bool { return name != "pacto_edit" && name != "pacto_check" }
@@ -445,7 +475,9 @@ func TestCreateStepsOutsideOneTurnAreConditional(t *testing.T) {
 		t.Errorf("draft server requires %v", got)
 	}
 	for _, c := range calls[1:] {
-		if want := published; c.Tool == "pacto_block_plan" {
+		if want := running; c.Tool == "pacto_block_get" || (c.Tool == "pacto_block_list" && c.When == noneConsumable) {
+			continue
+		} else if c.Tool == "pacto_block_plan" {
 			want = notDeclared
 			if c.When != want {
 				t.Errorf("draft server: %+v", c)
@@ -454,17 +486,56 @@ func TestCreateStepsOutsideOneTurnAreConditional(t *testing.T) {
 			t.Errorf("draft server: %+v", c)
 		}
 	}
-	if !strings.Contains(strings.Join(flowPrompts[0].text(args, drafts), "\n"), "Skip this step when the contract already uses the offering") {
+	if !strings.Contains(strings.Join(flowPrompts[0].text(args, drafts), "\n"), "Skip this step when the contract already uses the offerings") {
 		t.Error("the draft step does not say when it is skipped")
 	}
 	all := func(string) bool { return true }
 	calls = flowPrompts[0].meta(args, all)[stepsMetaKey].([]stepCall)
-	if got, want := requiredCalls(calls), []string{"pacto_fleet_entities", "pacto_check", "pacto_delivery_operation_plan", "pacto_impact",
-		"pacto_delivery_operation_propose", "pacto://changes/delivery", "pacto_fleet_entity"}; !slices.Equal(got, want) {
+	// beside the contract files too, the provision runs only on a running
+	// change, as the description says (unified audit R12-36)
+	if got, want := requiredCalls(calls), []string{"pacto_fleet_entities"}; !slices.Equal(got, want) {
 		t.Errorf("stdio server requires %v, want %v", got, want)
 	}
 	if i := slices.IndexFunc(calls, func(c stepCall) bool { return c.Tool == "pacto_edit" }); calls[i].Required || calls[i].When != notDeclared {
 		t.Errorf("stdio server edit: %+v", calls[i])
+	}
+}
+
+// TestCreatePublishesAndPromotesBeforeProvision: a provision plans the
+// revision the Stage runs, so the edited contract is published and promoted
+// first, each only when the edit was made; beside the contract files the
+// prompt says which edit and publish path fits an agent with no checkout.
+func TestCreatePublishesAndPromotesBeforeProvision(t *testing.T) {
+	args := map[string]string{"service": "orders"}
+	type call struct{ tool, when string }
+	order := func(s served) []call {
+		var out []call
+		for _, c := range flowPrompts[0].meta(args, s)[stepsMetaKey].([]stepCall) {
+			out = append(out, call{c.Tool + c.Resource, c.When})
+		}
+		return out[:min(len(out), 10)]
+	}
+	all := func(string) bool { return true }
+	want := []call{{"pacto_fleet_entities", ""}, {"pacto_block_list", noneConsumable}, {"pacto_block_get", needParams}, {"pacto_edit", notDeclared}, {"pacto_impact", afterEdit}, {"pacto_check", checkout},
+		{"pacto_block_plan", noCheckout}, {"pacto_block_publish", tryFirst}, {"pacto_publish", notDeclared}, {"pacto_block_publish", noCheckout}}
+	if got := order(all); !slices.Equal(got, want) {
+		t.Errorf("stdio server: %v, want %v", got, want)
+	}
+	text := strings.Join(flowPrompts[0].text(args, all), "\n")
+	for _, w := range []string{"pacto_edit in the service's folder", "With no checkout, call pacto_block_plan with kind service, name orders",
+		"call pacto_publish so a Stage can take the revision", "the person runs the acceptCommand it answers", "type delivery.pacto.trianalab.io/promote"} {
+		if !strings.Contains(text, w) {
+			t.Errorf("the create prompt lacks %q:\n%s", w, text)
+		}
+	}
+	local := func(n string) bool { return n == "pacto_edit" || n == "pacto_check" || n == "pacto_fleet_entities" }
+	if text := strings.Join(flowPrompts[0].text(args, local), "\n"); !strings.Contains(text, "run pacto publish in the folder") || strings.Contains(text, "pacto_block") {
+		t.Errorf("a server with no publish tool: %s", text)
+	}
+	drafts := func(name string) bool { return name != "pacto_edit" && name != "pacto_check" }
+	want = []call{{"pacto_fleet_entities", ""}, {"pacto_block_list", noneConsumable}, {"pacto_block_get", needParams}, {"pacto_block_plan", notDeclared}, {"pacto_delivery_operation_plan", running}, {"pacto_delivery_operation_propose", running}}
+	if got := order(drafts)[:6]; !slices.Equal(got, want) {
+		t.Errorf("draft server: %v, want %v", got, want)
 	}
 }
 
@@ -483,7 +554,7 @@ func TestPlanFlowsProposeOnUnknown(t *testing.T) {
 			t.Errorf("%s does not propose on Unknown:\n%s", name, text)
 		}
 		calls, _ := promptSteps(t, live, name, args)
-		if i := slices.IndexFunc(calls, func(c stepCall) bool { return c.Tool == "pacto_delivery_operation_plan" }); i < 0 || calls[i].StopWhen != planRefused {
+		if i := lastPlan(calls); i < 0 || calls[i].StopWhen != planRefused {
 			t.Errorf("%s: %+v", name, calls)
 		}
 	}
@@ -510,5 +581,16 @@ func TestPromoteRequiresImpactBeforePropose(t *testing.T) {
 	got := requiredCalls(flowPrompts[1].meta(map[string]string{"service": "orders", "stage": "prod"}, func(string) bool { return true })[stepsMetaKey].([]stepCall))
 	if i, j := slices.Index(got, "pacto_impact"), slices.Index(got, "pacto_delivery_operation_propose"); i < 0 || j < i {
 		t.Errorf("promote requires %v", got)
+	}
+}
+
+// TestServerForIsTheRestartCommand: a prompt names the one restart command
+// initialize and pacto_capabilities name, for delivery and the fleet alike
+// (unified audit U53).
+func TestServerForIsTheRestartCommand(t *testing.T) {
+	for _, tool := range []string{"pacto_delivery_operation_plan", "pacto_fleet_get"} {
+		if got := serverFor(tool); !strings.HasPrefix(got, RestartCommand("<registry>")) {
+			t.Errorf("%s: %s", tool, got)
+		}
 	}
 }

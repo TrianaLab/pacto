@@ -137,17 +137,8 @@ func tail(s string) string {
 // runs no tests.
 func (s *Service) Publish(ctx context.Context, opts PublishOptions) (*publish.Result, error) {
 	path := defaultPath(opts.Path)
-	if err := opts.flagErr(); err != nil {
+	if err := s.checkOptions(&opts); err != nil {
 		return nil, err
-	}
-	if opts.SignKey != "" {
-		// The derived section resolves a relative key against the contract
-		// directory, which is right only for a key the contract declares.
-		abs, err := s.env().absPath(opts.SignKey)
-		if err != nil {
-			return nil, fmt.Errorf("--sign-key %s: %w", opts.SignKey, err)
-		}
-		opts.SignKey = abs
 	}
 	// The record names the revision the manifests are stamped with.
 	revision := s.localInputs(path, opts.Revision).Commit
@@ -163,6 +154,9 @@ func (s *Service) Publish(ctx context.Context, opts PublishOptions) (*publish.Re
 	}
 	env := s.env()
 	b, d, err := deriveSection(ctx, path, &contract.Bundle{Contract: c, RawYAML: raw, FS: fsys}, opts, env.run, inputs)
+	if r, ok := refusal.As(err); ok && opts.Plan && r.Code == refusal.NoRegistry {
+		return s.registryLessPlan(ctx, path, &contract.Bundle{Contract: c, RawYAML: raw, FS: fsys}, opts.SignKey, revision, r), nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -204,6 +198,24 @@ func (s *Service) Publish(ctx context.Context, opts PublishOptions) (*publish.Re
 	}
 	res.Notes = append(notes, res.Notes...)
 	return res, err
+}
+
+// checkOptions refuses flags that contradict each other and makes --sign-key
+// absolute: the derived section resolves a relative key against the contract
+// directory, which is right only for a key the contract declares.
+func (s *Service) checkOptions(opts *PublishOptions) error {
+	if err := opts.flagErr(); err != nil {
+		return err
+	}
+	if opts.SignKey == "" {
+		return nil
+	}
+	abs, err := s.env().absPath(opts.SignKey)
+	if err != nil {
+		return fmt.Errorf("--sign-key %s: %w", opts.SignKey, err)
+	}
+	opts.SignKey = abs
+	return nil
 }
 
 // readBackAndIndex confirms what res published and then writes its
@@ -386,13 +398,33 @@ func preflight(ctx context.Context, env sysDeps, tools execTools, path string, p
 		if p.Missing > 0 {
 			sign = errors.Join(sign, tools.loadSigner(ctx, pub))
 		}
-		checks := []publish.Check{checkOf("signing key", "publish.sign", refusal.SignerUnavailable, sign),
+		checks := []publish.Check{checkOf(publish.SignerCheck, "publish.sign", refusal.SignerUnavailable, sign),
 			checkOf("builders", "publish.artifacts", refusal.BuilderMissing, builders(ctx, env, path, pub, programs, absent))}
 		if askGit && p.Missing > 0 {
 			checks = append(checks, checkOf("clean checkout", "--revision", refusal.CheckoutNotClean, cleanCheckout(ctx, env.run, path, rev)))
 		}
 		return checks
 	}
+}
+
+// registryLessPlan is the plan of a contract with no publish section and
+// no registry to derive one for (cold test 10, C28): the registry fails one
+// check and every check that needs no registry still runs, so one plan lists
+// every finding. The items and the builders wait for a registry.
+func (s *Service) registryLessPlan(ctx context.Context, path string, b *contract.Bundle, signKey, revision string, r *refusal.Refusal) *publish.Result {
+	c := b.Contract
+	var pub *contract.Publish // keyless, as a derived section signs without --sign-key
+	if signKey != "" {
+		pub = &contract.Publish{Sign: &contract.PublishSign{Key: signKey}}
+	}
+	tools := newExecTools(path, s.env().run, s.env().publishRegistry())
+	checks := []publish.Check{publish.Failed("registry", r.Path, r.Code, r.Message),
+		validationCheck(s.guaranteeStage(ctx, path, c)),
+		checkOf("references", "dependencies", refusal.LocalReference, rejectLocalDeps(c), rejectLocalRefs(c)),
+		checkOf("lock", "pacto.lock", refusal.LockMismatch, s.verifyLockIfPresent(ctx, path, b)),
+		checkOf(publish.SignerCheck, "publish.sign", refusal.SignerUnavailable, keyOutsideBundle(signKey, path, b.FS), tools.loadSigner(ctx, pub))}
+	return &publish.Result{Plan: publish.Plan{Service: c.Service.Name, Version: c.Service.Version, Revision: revision, Checks: checks},
+		Notes: []string{"What would be written and whether its builders are installed is planned once a registry is given."}}
 }
 
 // validationCheck is the validation check after the guarantees stage, the one

@@ -64,7 +64,7 @@ func (p *eoApply) run(e *eoCtx, _ Action) error {
 func (e *eoCtx) placed(env, digest string) error {
 	err := e.until(600*time.Second, "the member places a Stage of payments in "+env+" that accepts "+digest, func() (bool, string, error) {
 		for _, st := range items(eoJSON(e.vc("", "get", "stages.delivery.pacto.trianalab.io", "-A", "-o", "json"))) {
-			if str(st, "spec", "service", "name") == eoService && str(st, "spec", "environment") == env && strings.Contains(str(st, "status", "published"), `"`+digest+`"`) {
+			if str(st, "spec", "service", "name") == eoService && str(st, "spec", "environment") == env && holds(st, digest, "status", "published") {
 				return true, "", nil
 			}
 		}

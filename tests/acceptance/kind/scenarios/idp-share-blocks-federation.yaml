@@ -426,7 +426,12 @@ steps:
           check:
             run: [curl, -s, -o, /dev/null, --max-time, "5", --cacert, "${KEYS}/fed-ca.crt", "https://localhost:${LOCAL_FRONT_PORT}/"]
             because: tlsfront answers on https://localhost:${LOCAL_FRONT_PORT}
-      - write: {path: "${WORK}/trust-sources.yaml", content: "sources:\n  allowedHosts: [localhost]\n"}
+      # The parent trusts fed.key to publish sources (blocks.publishers), the
+      # organization's publishing identity: any other key names no person
+      # and only drafts (unified audit R12-13).
+      - run: [jq, -n, --rawfile, k, "${KEYS}/fed.pub", '{sources: {allowedHosts: ["localhost"]}, publishers: [{key: $$k, kinds: ["source"]}]}']
+        save: TRUST_SOURCES
+      - write: {path: "${WORK}/trust-sources.yaml", content: "${TRUST_SOURCES}"}
       - pacto: [block, publish, source/fed-child, --registry, "${REG_HOST}/acme", --trust-file, "${WORK}/trust-sources.yaml", --sign-key, "${KEYS}/fed.key",
           --rekor-url=, -o, json, --values-json, '{"type":"pacto-installation","url":"https://localhost:${LOCAL_FRONT_PORT}","token":{"secretKeyRef":{"name":"fed-child-token","key":"token"}}}']
         because: the parent publishes the pacto-installation source fed-child

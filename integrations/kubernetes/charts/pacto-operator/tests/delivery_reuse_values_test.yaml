@@ -49,6 +49,9 @@ tests:
             - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list, watch, create, update, delete]}
             - {apiGroups: [apps], resources: [deployments, statefulsets, replicasets, daemonsets], verbs: [get]}
             - {apiGroups: [batch], resources: [jobs, cronjobs], verbs: [get]}
+            - {apiGroups: [snapshot.storage.k8s.io], resources: [volumesnapshots], verbs: [list]}
+            - {apiGroups: [postgresql.cnpg.io], resources: [backups, clusters], verbs: [list]}
+            - {apiGroups: [velero.io], resources: [backups], verbs: [list]}
             - {apiGroups: [""], resources: [namespaces], resourceNames: [kube-system], verbs: [get]}
         template: templates/delivery/rbac.yaml
         # the promoter ClusterRole (its binding shares the name)
@@ -94,6 +97,9 @@ tests:
             - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list, watch, create, update, delete]}
             - {apiGroups: [apps], resources: [deployments, statefulsets, replicasets, daemonsets], verbs: [get]}
             - {apiGroups: [batch], resources: [jobs, cronjobs], verbs: [get]}
+            - {apiGroups: [snapshot.storage.k8s.io], resources: [volumesnapshots], verbs: [list]}
+            - {apiGroups: [postgresql.cnpg.io], resources: [backups, clusters], verbs: [list]}
+            - {apiGroups: [velero.io], resources: [backups], verbs: [list]}
             - {apiGroups: [""], resources: [namespaces], resourceNames: [kube-system], verbs: [get]}
         template: templates/delivery/rbac.yaml
         # the promoter ClusterRole (its binding shares the name)
@@ -144,6 +150,9 @@ tests:
             - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list, watch, create, update, delete]}
             - {apiGroups: [apps], resources: [deployments, statefulsets, replicasets, daemonsets], verbs: [get]}
             - {apiGroups: [batch], resources: [jobs, cronjobs], verbs: [get]}
+            - {apiGroups: [snapshot.storage.k8s.io], resources: [volumesnapshots], verbs: [list]}
+            - {apiGroups: [postgresql.cnpg.io], resources: [backups, clusters], verbs: [list]}
+            - {apiGroups: [velero.io], resources: [backups], verbs: [list]}
             - {apiGroups: [""], resources: [namespaces], resourceNames: [kube-system], verbs: [get]}
         template: templates/delivery/rbac.yaml
         # the promoter ClusterRole (its binding shares the name)

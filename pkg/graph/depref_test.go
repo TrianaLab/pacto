@@ -1,6 +1,10 @@
 package graph
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/contract"
+)
 
 func TestParseDependencyRef(t *testing.T) {
 	tests := []struct {
@@ -111,6 +115,24 @@ func TestScheme_String(t *testing.T) {
 	for _, tt := range tests {
 		if got := tt.scheme.String(); got != tt.want {
 			t.Errorf("Scheme(%d).String() = %q, want %q", tt.scheme, got, tt.want)
+		}
+	}
+}
+
+func TestLocalRefs(t *testing.T) {
+	c := &contract.Contract{
+		Dependencies:   []contract.Dependency{{Name: "a", Ref: "file://../a"}, {Name: "b", Ref: "oci://ghcr.io/acme/b"}},
+		Configurations: []contract.Configuration{{Name: "db", Ref: "../pg"}, {Name: "plain"}},
+		Policies:       []contract.Policy{{Ref: "file://policy"}},
+	}
+	got := LocalRefs(c)
+	want := []LocalRef{{"dependencies[a]", "file://../a"}, {"configurations[db]", "../pg"}, {"policies[0]", "file://policy"}}
+	if len(got) != len(want) {
+		t.Fatalf("LocalRefs = %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("LocalRefs[%d] = %+v, want %+v", i, got[i], want[i])
 		}
 	}
 }

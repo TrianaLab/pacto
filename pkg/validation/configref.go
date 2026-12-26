@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // ResolvedConfigRef is what a configuration that names its schema by ref
@@ -325,7 +326,7 @@ func EnvironmentValueNames(c *contract.Contract, bundleFS fs.FS) map[string]bool
 		return out
 	}
 	for _, env := range c.Environments {
-		_, values, _ := contract.ReadEnvironmentValues(bundleFS, env) // a file-less environment gives none
+		_, values, _ := readEnvironmentValues(bundleFS, env) // a file-less environment gives none
 		for name := range values {
 			out[name] = true
 		}
@@ -341,9 +342,18 @@ func configRefsNotEnforced(c *contract.Contract, bundleFS fs.FS) (ConfigRefs, Va
 	if bundleFS == nil {
 		return nil, res
 	}
-	given := EnvironmentValueNames(c, bundleFS)
+	// The environment files are read only when a ref configuration has no
+	// inline values to warn on: most contracts have none, and a fleet build
+	// validates every revision.
+	var given map[string]bool
 	for i, cfg := range c.Configurations {
-		if cfg.Ref != "" && (len(cfg.Values) > 0 || given[cfg.Name]) {
+		if cfg.Ref == "" {
+			continue
+		}
+		if given == nil && len(cfg.Values) == 0 {
+			given = EnvironmentValueNames(c, bundleFS)
+		}
+		if len(cfg.Values) > 0 || given[cfg.Name] {
 			res.AddWarning(fmt.Sprintf("configurations[%d].ref", i), "CONFIG_REF_NOT_ENFORCED",
 				fmt.Sprintf("values for configuration %s are not checked by local validation: its schema comes from %s; run validate with a resolver to check them", cfg.Name, cfg.Ref))
 		}
@@ -375,6 +385,7 @@ func ConfigRefStage(c *contract.Contract, refs ConfigRefs, res ValidationResult,
 		if r.Offering != nil {
 			connectionNote(&res, at+".ref", cfg.Name, r)
 		}
+		checkConnectionEnv(&res, at+".env", cfg, r)
 		checkAdapterValues(&res, c, at, cfg, r, refs)
 		if r.Provider != nil {
 			checkRefRange(&res, c, at+".ref", cfg, r.Provider)
@@ -457,7 +468,9 @@ func checkRefValues(res *ValidationResult, path string, i int, who string, cfg c
 		return who + ": " + strings.Join(p, ".")
 	}}
 	reported := map[string]bool{}
-	for _, f := range append(append(o.sensitive(values), o.violations(r.Schema, values, legacy)...), o.rules(values)...) {
+	// the schema's own defaults count as given (schemax.WithDefaults), but only a literal set is sensitive
+	withDefaults := schemax.WithDefaults(doc, EffectiveValues(cfg.Values, nil))
+	for _, f := range append(append(o.sensitive(values), o.violations(r.Schema, withDefaults, legacy)...), o.rules(values)...) {
 		switch {
 		case f.note:
 			res.AddWarning(path, f.code, f.msg)

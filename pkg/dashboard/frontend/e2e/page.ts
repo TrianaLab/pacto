@@ -155,10 +155,22 @@ export async function spotProblems(page: Page, where: string): Promise<string[]>
   return page.evaluate((where) => {
     const t = document.querySelector('[data-story-target]');
     const spot = document.querySelector('[data-testid="story-spotlight"]');
-    if (!t || !spot) return [`${where}: ${t ? 'no spotlight' : 'no target'}`];
-    const out: string[] = [];
     const cs = getComputedStyle(document.documentElement);
     const top = parseFloat(cs.scrollPaddingTop) || 0, room = innerHeight - (parseFloat(cs.scrollPaddingBottom) || 0);
+    if (!t) return [`${where}: no target`];
+    if (!spot) {
+      // why the story keeps it dark, so a failure on a runner names its cause (what covers or clips the target, or the room)
+      const r = t.getBoundingClientRect();
+      const hit = document.elementsFromPoint(r.left + r.width / 2, (Math.max(r.top, top) + Math.min(r.bottom, room)) / 2).find((e) => !e.closest('#pacto-story-root, .sx-coach-host'));
+      let clip = '';
+      for (let p = t.parentElement; p && p !== document.body && !clip; p = p.parentElement) {
+        if (getComputedStyle(p).overflowY === 'visible') continue;
+        const b = p.getBoundingClientRect();
+        if (r.top < b.top - 1 || r.bottom > b.bottom + 1) clip = ` clipped by ${p.tagName.toLowerCase()}.${p.className} (${Math.round(b.top)} to ${Math.round(b.bottom)}px)`;
+      }
+      return [`${where}: no spotlight on <${t.tagName.toLowerCase()}> "${(t.textContent ?? '').trim().slice(0, 40)}" (${Math.round(r.top)} to ${Math.round(r.bottom)}px, room ${Math.round(top)} to ${Math.round(room)}px of ${innerHeight}, top element <${hit?.tagName.toLowerCase()} class="${hit?.className}">, the story says ${document.documentElement.dataset.storyDark || 'nothing'})${clip}`];
+    }
+    const out: string[] = [];
     const r = t.getBoundingClientRect(), s = spot.getBoundingClientRect(), PAD = 6;
     const tall = r.height > room - top;
     const vis = { top: Math.max(r.top, top), bottom: Math.min(r.bottom, room) };
@@ -181,7 +193,7 @@ export async function spotProblems(page: Page, where: string): Promise<string[]>
 }
 
 // What the reader types where a demo's step asks for a name.
-const TYPED: Record<string, string> = { 'request:pick': 'payments-webhooks', 'environment:name': 'staging', 'offer:pick': 'jobs-queue' };
+const TYPED: Record<string, string> = { 'request:pick': 'settlement-reports', 'environment:name': 'staging', 'offer:pick': 'jobs-queue' };
 
 /**
  * walkDemo walks one demo the way a reader does: on each step it waits for the spotlight to rest, checks it
@@ -195,7 +207,7 @@ export async function walkDemo(page: Page, id: string, problems: string[], shots
   const coach = page.getByTestId('story-coach');
   const next = coach.getByRole('button', { name: 'Next' });
   const spot = page.getByTestId('story-spotlight');
-  await page.goto(id === 'fix' ? '/' : `/?story=${id}`);
+  await page.goto(id === 'fix' ? '/?story' : `/?story=${id}`);
   if (id === 'fix') await page.getByTestId('story-start').click({ timeout: 60_000 });
   const seen: string[] = [];
   for (let n = 0; n < 10; n++) {
@@ -214,8 +226,11 @@ export async function walkDemo(page: Page, id: string, problems: string[], shots
       if (shots) await page.screenshot({ path: `${shots}/${id}-${seen.length}-${f}-${phase}.png` });
     };
     await check('target');
-    // a text field is typed into, even one that is a combobox (the service picker): a reader types a name, then picks it
-    const kind = () => page.locator('[data-story-target]').evaluate((e) => (e.matches('input:not([type=button]):not([type=checkbox]):not([type=radio])') ? 'type' : e.matches('a[href], button, summary, [role=option], [role=combobox]') ? 'click' : 'watch')).catch(() => 'none');
+    // a text field is typed into, even one that is a combobox (the service picker): a reader types a name, then picks it;
+    // a box to tick (a gate the reader accepts) is clicked
+    // a control still working on the reader's click (disabled, aria-busy: Discarding…) is watched, never clicked again: a
+    // second click would land on whatever the step points at next (the changes bar, under it Review and publish)
+    const kind = () => page.locator('[data-story-target]').evaluate((e) => (e.matches(':disabled, [aria-busy=true]') ? 'watch' : e.matches('input:not([type=button]):not([type=checkbox]):not([type=radio])') ? 'type' : e.matches('a[href], button, summary, [role=option], [role=combobox], input[type=checkbox], input[type=radio]') ? 'click' : 'watch')).catch(() => 'none');
     for (let i = 0; i < 6 && !(await next.isVisible()); i++) {
       const tag = await kind();
       if (tag === 'click') await page.locator('[data-story-target]').click();

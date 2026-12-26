@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -53,7 +54,36 @@ const (
 	StepPublished = "published"
 	StepFailed    = "failed"
 	StepSkipped   = "skipped"
+	// StepDrafted is a step an agent's publish wrote as a draft a person
+	// accepts: never reported as published (cold test r13 B3).
+	StepDrafted = "drafted"
 )
+
+// DraftTagged is steps with every published step whose ref names a draft
+// tag (one starting with prefix, publish.DraftPrefix: the publish applier
+// alone writes those) marked StepDrafted: what --draft wrote is no version
+// (cold test r14).
+func DraftTagged(steps []PublishStep, prefix string) []PublishStep {
+	out := slices.Clone(steps)
+	for i := range out {
+		if out[i].Status == StepPublished && strings.Contains(out[i].Ref, ":"+prefix) {
+			out[i].Status = StepDrafted
+		}
+	}
+	return out
+}
+
+// Drafted is steps with every published step marked StepDrafted, as an
+// agent's ordered publish or preview reports them.
+func Drafted(steps []PublishStep) []PublishStep {
+	out := slices.Clone(steps)
+	for i := range out {
+		if out[i].Status == StepPublished {
+			out[i].Status = StepDrafted
+		}
+	}
+	return out
+}
 
 // PublishStep is one block of an ordered publish and how it ended: what it
 // wrote, or why it failed, or skipped (before the resume point, or after a
@@ -115,4 +145,28 @@ func rank(k Kind) int {
 		return i
 	}
 	return len(publishOrder)
+}
+
+// FailedStepNext is what follows the failure of step i of steps, the one
+// sentence an ordered publish and a preview say (unified audit R6-17):
+// with nothing written before it, that nothing was published, so nothing
+// is discarded; else discard what was written first (discard, the flag
+// that does; "" for a publish whose retry resumes after what stays
+// written). Then retry. A failed person's login names the agent's
+// way, a draft signed by its own key, never the login again.
+func FailedStepNext(steps []PublishStep, i int, discard, retry string) string {
+	s := steps[i]
+	head := string(s.Kind) + "/" + s.Name + " failed: " + s.Error + ": "
+	written := slices.ContainsFunc(steps[:i], func(p PublishStep) bool { return p.Status == StepPublished || p.Status == StepDrafted })
+	next := "nothing was published, so there is nothing to discard: " + retry
+	switch {
+	case written && discard != "":
+		next = "discard what was written with " + discard + ", then " + retry
+	case written:
+		next = "the steps before it stay written: " + retry
+	}
+	if strings.Contains(s.Error, "login") {
+		next += "; an agent writes a draft instead, with " + refusal.AgentDraftFlags
+	}
+	return head + next
 }

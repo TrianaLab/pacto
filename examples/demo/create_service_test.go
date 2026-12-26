@@ -8,6 +8,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // createDemo is the demo's dashboard with its in-memory creator, signed in
@@ -36,8 +37,8 @@ func createInput(values map[string]any) dashboard.CreateServiceInput {
 }
 
 // TestDemoCreatorPlansHTTPService: the demo plans invoice-runs from http-service
-// 1.1.0 into demo.pacto.local/invoice-runs, alice signs with the simulated login and the requested
-// postgresql 17.1.0 leads the offerings.
+// 1.2.0 into demo.pacto.local/invoice-runs, alice signs with the simulated login and the requested
+// postgresql 17.2.0 leads the offerings.
 func TestDemoCreatorPlansHTTPService(t *testing.T) {
 	var ans dashboard.CreateServiceAnswer
 	post(t, createDemo(t), "/api/fleet/services", createInput(map[string]any{"storageGi": 50}), &ans)
@@ -53,14 +54,15 @@ func checkDemoCreatePlan(t *testing.T, ans *dashboard.CreateServiceAnswer) {
 	}
 	o := ans.Offerings[0]
 	for what, ok := range map[string]bool{
-		"path":         p.PathName == "http-service" && p.PathVersion == "1.1.0" && strings.Contains(p.Path, "@sha256:"),
+		"path":         p.PathName == "http-service" && p.PathVersion == "1.2.0" && strings.Contains(p.Path, "@sha256:"),
 		"repository":   p.BundleRepo == "demo.pacto.local/invoice-runs" && p.Version == "0.1.0",
 		"signature":    p.Signature.Status == fleet.StepStatusUnknown,
 		"signer":       p.Signer.Subject == "alice" && p.Signer.Class == "human" && ans.Signing.Mode == "fresh-login",
 		"revision":     strings.HasPrefix(p.Revision, "pacto-create:alice:"),
+		"valid":        len(validation.ValidateStructuralRaw([]byte(p.Contract.Text)).Errors) == 0,
 		"init":         strings.Contains(p.InitCLI, "pacto init invoice-runs --from "),
 		"contract":     strings.Contains(p.Contract.Text, `"storageGi":50`),
-		"offering":     o.Offering == "postgresql" && o.Version == "17.1.0" && o.Requested,
+		"offering":     o.Offering == "postgresql" && o.Version == "17.2.0" && o.Requested,
 		"completeness": p.ConsumableCompleteness == string(fleet.CompletenessPartial),
 	} {
 		if !ok {
@@ -133,7 +135,7 @@ func TestDemoCreatorEnumRefusalMatchesServer(t *testing.T) {
 }
 
 // TestDemoCreatorRefusesOutOfRange: storageGi 2000 is outside postgresql
-// 17.1.0's closed schema, refused at its field with the closest value 500
+// 17.2.0's closed schema, refused at its field with the closest value 500
 // and both fixes, and nothing can be saved from it.
 func TestDemoCreatorRefusesOutOfRange(t *testing.T) {
 	h := createDemo(t)
@@ -215,5 +217,26 @@ func TestDemoCreatorRefusesTakenName(t *testing.T) {
 	post(t, createDemo(t), "/api/fleet/services", in, &ans)
 	if ans.Plan != nil || ans.Refusal == nil || ans.Refusal.Code != "ServiceExists" {
 		t.Fatalf("answer = %+v", ans)
+	}
+}
+
+// TestDemoCreatorWithout: the golden path's postgresql comes with the service
+// unless the person leaves it out, which the intent and pacto init carry;
+// an offering the golden path does not request is refused at without.
+func TestDemoCreatorWithout(t *testing.T) {
+	h := createDemo(t)
+	var with, without, bad dashboard.CreateServiceAnswer
+	post(t, h, "/api/fleet/services", createInput(nil), &with)
+	in := createInput(nil)
+	in.Without = []string{"postgresql"}
+	post(t, h, "/api/fleet/services", in, &without)
+	if with.Plan == nil || without.Plan == nil || !strings.Contains(with.Plan.Contract.Text, "name: database") || strings.Contains(without.Plan.Contract.Text, "database") ||
+		!strings.HasSuffix(without.Plan.InitCLI, " --without postgresql") || with.Plan.IntentDigest == without.Plan.IntentDigest {
+		t.Fatalf("with %+v\nwithout %+v", with.Plan, without.Plan)
+	}
+	in.Without = []string{"redis"}
+	post(t, h, "/api/fleet/services", in, &bad)
+	if bad.Plan != nil || len(bad.Refusals) != 1 || bad.Refusals[0].Code != "ArgumentInvalid" || bad.Refusals[0].Path != "without" || bad.Refusals[0].Closest != "postgresql" {
+		t.Fatalf("%+v", bad)
 	}
 }

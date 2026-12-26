@@ -133,7 +133,8 @@ func TestAffectedVulnerabilityQuery(t *testing.T) {
 		}
 	}
 	wantSummary := AffectedSummary{Affected: 1, NotFound: 2, Unknown: 3, UnknownByReason: map[string]int{vuln.ReasonNoSbom: 3}, Services: 1, Owners: 1, Consumers: 2,
-		Dependents: []AffectedConsumer{{Service: "ghcr.io%2Facme/reports", Owner: "team:finance"}, {Service: "ghcr.io%2Facme/web", Owner: "team:frontend"}}}
+		Dependents:  []AffectedConsumer{{Service: "ghcr.io%2Facme/reports", Owner: "team:finance", Via: "payments"}, {Service: "ghcr.io%2Facme/web", Owner: "team:frontend", Via: "payments"}},
+		MissingSBOM: 3}
 	if !reflect.DeepEqual(a.Summary, wantSummary) {
 		t.Errorf("summary = %+v", a.Summary)
 	}
@@ -417,5 +418,15 @@ func TestAffectedItemNamesItsException(t *testing.T) {
 	want := &AffectedException{ID: "CVE-2026-0001", Until: fixedNow().Add(24 * time.Hour).Format(time.DateOnly), Signer: "ana@acme.com", Reason: "not reachable"}
 	if pay.CoveredBy != vuln.CoveredByException || !reflect.DeepEqual(pay.Exception, want) {
 		t.Fatalf("payments = %+v %+v", pay.CoveredBy, pay.Exception)
+	}
+}
+
+// newerRevisionFirst puts the newer of two revisions first whichever way they
+// are passed, so the coverage of either branch never rests on the order a
+// sort happens to compare them in.
+func TestNewerRevisionFirstEitherWay(t *testing.T) {
+	old, cur := &ContractRevision{Version: "1.0.0", Key: "a"}, &ContractRevision{Version: "2.0.0", Key: "b"}
+	if newerRevisionFirst(cur, old) != -1 || newerRevisionFirst(old, cur) != 1 {
+		t.Fatalf("newer first: got %d and %d", newerRevisionFirst(cur, old), newerRevisionFirst(old, cur))
 	}
 }

@@ -4,7 +4,7 @@
 // detectors and axe at 1440 in both themes and at 390.
 import { pageKit } from './kit.mjs';
 const { open, ok, done } = await pageKit();
-const p = await open(1440, 900);
+const p = await open(1440, 900, 'light', 'pat');
 
 await p.go('#/services');
 await p.keyboard.press('Control+k'); await p.fill('#sq', 'settings'); await p.waitForTimeout(300);
@@ -20,9 +20,9 @@ await p.fill('#set-q', ''); await p.waitForTimeout(150);
 await p.evaluate(() => document.querySelectorAll('details.set-g').forEach((d) => { d.open = true; })); await p.waitForTimeout(150);
 const ap = '#set-declare-defaultApprovers-bootstrap', apRow = '.set-row[data-skey="declare.defaultApprovers.bootstrap"]';
 const before = await p.locator(`${apRow} .pe-chip`).count();
-await p.fill(ap, 'dave@northwind.example'); await p.press(ap, 'Enter'); await p.waitForTimeout(300);
+await p.fill(ap, 'dave@example.com'); await p.press(ap, 'Enter'); await p.waitForTimeout(300);
 ok((await p.locator(`${apRow} .pe-chip`).count()) === before + 1 && /changed/.test(await p.textContent(apRow)), 'a default approver joins the list as a chip and the row says changed');
-ok(/1 setting changed/.test(await p.textContent('#set-pend')) && (await p.getByRole('button', { name: 'Preview the impact' }).count()) >= 1, 'the change is pending, with Preview the impact');
+ok(/1 setting changed/.test(await p.textContent('#set-pend')) && (await p.locator('#set-pend [data-cf-review]').count()) === 1, 'the change is pending, with the one Review and publish');
 
 await p.click('#app nav.tabs a:has-text("Safety rules")'); await p.settle(); await p.evaluate(() => document.querySelectorAll('details.set-g').forEach((d) => { d.open = true; })); await p.waitForTimeout(150);
 const wm = '#set-delivery-breakGlass-windowMinutes';
@@ -39,6 +39,6 @@ ok(/registry|delivery|dashboard/.test(await p.locator('#dlg-root pre').first().t
 await p.keyboard.press('Escape'); await p.waitForTimeout(200);
 
 await p.go('#/settings'); await p.scan('1440 light #/settings');
-const d = await open(1440, 900, 'dark'); await d.go('#/settings'); await d.scan('1440 dark #/settings');
-const m = await open(390, 844); await m.go('#/settings'); await m.scan('390 light #/settings');
+const d = await open(1440, 900, 'dark', 'pat'); await d.go('#/settings'); await d.scan('1440 dark #/settings');
+const m = await open(390, 844, 'light', 'pat'); await m.go('#/settings'); await m.scan('390 light #/settings');
 await done('settings');

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	k8stesting "k8s.io/client-go/testing"
@@ -120,5 +121,38 @@ func TestGateWouldHoldReadsTheCluster(t *testing.T) {
 	c.PrependReactor("list", "stages", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("forbidden") })
 	if h := wouldHoldNow(t.Context(), d, uses); h.Changes != nil || !strings.Contains(h.Unknown, "Stages cannot be listed") {
 		t.Fatalf("%+v", h)
+	}
+}
+
+// TestGateWouldHoldReadsEachNamespace: a caller who may list neither
+// Stages nor operations cluster-wide (alice) gets the count from each
+// namespace it reads, never a forbidden list passed up as unknown.
+func TestGateWouldHoldReadsEachNamespace(t *testing.T) {
+	op := obj("delivery.pacto.trianalab.io/v1", "Operation", "prod", "op1", map[string]any{"spec": map[string]any{"stage": "payments-prod", "facet": delivery.FacetPointer}})
+	op.SetCreationTimestamp(metav1.Now())
+	d, c, _ := deliveryFixture(t, "alice", nil, nil, op, obj("v1", "Namespace", "", "prod", nil), obj("v1", "Namespace", "", "test", nil))
+	for _, res := range []string{"stages", "operations"} {
+		c.PrependReactor("list", res, func(a k8stesting.Action) (bool, runtime.Object, error) {
+			if a.GetNamespace() == "" {
+				return true, nil, apierrors.NewForbidden(gvrStages.GroupResource(), "", errors.New("cluster-wide"))
+			}
+			return false, nil, nil
+		})
+	}
+	uses := []block.Use{{Place: "ladders.web.gates.test>prod"}}
+	if h := wouldHoldNow(t.Context(), d, uses); h.Unknown != "" || h.Changes == nil || *h.Changes != 1 {
+		t.Fatalf("%+v", h)
+	}
+	if stages, err := (planSources{d: d}).Stages(t.Context()); err != nil || len(stages) != 2 {
+		t.Fatalf("the plan's Stages = %v %v", stages, err)
+	}
+	c.PrependReactor("list", "operations", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		if a.GetNamespace() == "prod" {
+			return true, nil, errors.New("down")
+		}
+		return false, nil, nil
+	})
+	if h := wouldHoldNow(t.Context(), d, uses); h.Changes != nil || !strings.Contains(h.Unknown, "operations cannot be listed") {
+		t.Fatalf("a namespace whose operations fail: %+v", h)
 	}
 }

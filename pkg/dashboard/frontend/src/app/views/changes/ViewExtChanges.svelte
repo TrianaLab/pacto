@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { hrefFor } from '../../router.ts';
+  import Empty from '../../kit/Empty.svelte';
   // viewChanges() for an external system: who a change to it reaches. The change is the newest step of its
   // inferred contract that fleet-impact reads (event changed); each consumer needs attention or stays unknown, never fine.
   import Crumb from '../../kit/Crumb.svelte';
-  import Cli from '../../kit/Cli.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Stamp from '../../kit/Stamp.svelte';
   import Tv from '../../kit/Tv.svelte';
@@ -31,15 +32,15 @@
   ];
 </script>
 
-<Crumb parts={[['External systems', '#/?fold=externals'], [name, '#/externals/' + encodeURIComponent(name)], ['Impact']]} /><PageHeader title="{name} · Impact" asOf={imp?.meta.asOf} />
+<Crumb parts={[['External systems', '#/?fold=externals'], [name, '#/externals/' + encodeURIComponent(name)], ['Changes']]} /><PageHeader title="{name} · Changes" asOf={imp?.meta.asOf} purpose="Who a change to {name} reaches." />
 {#if ext && imp}
   <Fig question="Who does a change to {name} reach?" {answer}>
-    {#snippet aside()}<Stamp txt={gate[0]} tone={gate[1]} /><div class="chips">{#each items as c (c.service.key)}<a class="chipl {muted(c) ? 'muted' : ''}" href={detailHref('svc', c.service.label)} data-ent="svc:{c.service.label}">{muted(c) ? '?' : 'i'} {c.service.label}</a>{/each}</div>{/snippet}
+    {#snippet aside()}<Stamp txt={gate[0]} tone={gate[1]} /><div class="chips">{#each items as c (c.service.key)}<a class="chipl {muted(c) ? 'muted' : ''}" href={detailHref('svc', c.service.label)} data-ent="svc:{c.service.label}" title="{c.service.label}: {muted(c) ? 'unknown' : 'affected'}" aria-label="{c.service.label}: {muted(c) ? 'unknown' : 'affected'}">{c.service.label}</a>{/each}</div>{/snippet}
     <Sankey left={{ label: `${name} ${ch?.to ?? ''}`.trim() }} mids={[{ k: 'm', label: moved, tone: 'info' }]} rights={[{ k: 'att', label: 'need attention', tone: 'info', glyph: 'i' }, { k: 'unk', label: 'unknown', tone: 'unknown', glyph: '?' }]} flows={[{ from: 'm', to: 'att', n: n.att }, { from: 'm', to: 'unk', n: n.unk }]} />
-    {#if imp.meta.completeness === 'partial'}<p class="more">Partial answer: a consumer Pacto cannot see is unknown.</p>{/if}
+    <!-- R7-06: the partial note says what it hides, and never sits beside a count that says nothing is unknown -->
+    {#if imp.meta.completeness === 'partial'}<p class="more" data-ext-partial>{n.unk ? `Partial answer: ${n.unk} ${n.unk === 1 ? 'consumer is' : 'consumers are'} unknown, and a consumer Pacto cannot see is not counted.` : 'Partial answer: every consumer Pacto sees is counted; one it cannot see is not.'}</p>{/if}
   </Fig>
-  <Tv n={imp.consumers.total}><Table {cols} rows={items.map((c) => ({ ...c, _muted: muted(c) }))} {page} total={imp.consumers.matching ?? imp.consumers.total} label="Affected consumers" /></Tv>
+  <Tv><Table {cols} rows={items.map((c) => ({ ...c, _muted: muted(c) }))} {page} total={imp.consumers.matching ?? imp.consumers.total} label="Affected consumers" /></Tv>
 {:else}
-  <div class="empty"><b>No external system named {name}</b>Open the external systems on Home and pick one.</div>
+  <Empty title="No external system named" {name} why="Open the external systems on Home and pick one." act={{ label: 'Open Home', href: hrefFor('/') }} />
 {/if}
-<Cli s="pacto impact --changed external:{ext?.key ?? name}" mcp="pacto_impact" />

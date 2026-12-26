@@ -81,7 +81,7 @@ func TestSharedPromptsCarryOnlyTheTask(t *testing.T) {
 func TestPromptText(t *testing.T) {
 	text, err := PromptText("prepare_decision", map[string]string{"code": string(refusal.OwnerSignerNotPerson), "subject": "service/payments"})
 	if err != nil || !strings.HasPrefix(text, "Prepare a decision for a person\n\n1. The decision: "+string(refusal.OwnerSignerNotPerson)+" on service/payments.") ||
-		!strings.Contains(text, "a person of the owning team runs pacto block publish") {
+		!strings.Contains(text, "a person of the owning team publishes the plan: pacto block publish --plan plan.json") {
 		t.Errorf("prepare_decision: %v\n%s", err, text)
 	}
 	for name, args := range map[string]map[string]string{"nope": nil, "fix_all_in_scope": {"scope": "cluster"}} {

@@ -134,6 +134,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -232,7 +237,7 @@
         "message": "environments[production].values.storageGi is outside this offering's parameters: use a value of type integer, \u003e= 10, \u003c= 500",
         "closest": "500",
         "cli": "set a value inside the offering's parameter space",
-        "mcp": "pacto_check"
+        "mcp": "the same tool after you set a value inside the offering's parameter space"
       },
       {
         "code": "ParameterOutOfRange",
@@ -240,7 +245,7 @@
         "message": "values.storageGi is outside this offering's parameters: use a value of type integer, \u003e= 10, \u003c= 500",
         "closest": "500",
         "cli": "set a value inside the offering's parameter space",
-        "mcp": "pacto_check"
+        "mcp": "the same tool after you set a value inside the offering's parameter space"
       }
     ]
   },
@@ -379,6 +384,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -472,7 +482,7 @@
         "path": "values.walGi",
         "message": "values.walGi: walGi (20) is not below storageGi (20). Next: set walGi below storageGi, or raise storageGi",
         "cli": "set the parameter below the one the message names, or raise that one",
-        "mcp": "pacto_check"
+        "mcp": "the same tool after you set the parameter below the one the message names, or raise that one"
       }
     ]
   },
@@ -611,6 +621,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -704,7 +719,7 @@
         "message": "values.storegeGi is not a parameter of this offering",
         "closest": "storageGi",
         "cli": "remove the field or pick one the offering declares; a class the offering no longer declares now selects the adapter per environment, so drop it",
-        "mcp": "pacto_check"
+        "mcp": "the same tool after you remove the field or pick one the offering declares; a class the offering no longer declares now selects the adapter per environment, so drop it"
       }
     ]
   },
@@ -843,6 +858,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -936,7 +956,7 @@
         "message": "values.class names a class this offering does not offer: use one of small, large",
         "closest": "small",
         "cli": "pick a class the offering offers",
-        "mcp": "pacto_check"
+        "mcp": "the same tool after you pick a class the offering offers"
       }
     ]
   },
@@ -1076,6 +1096,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -1172,7 +1197,7 @@
         "path": "environments[production].values.engine",
         "message": "environments[production].values.engine is contract-tier in this offering, so it cannot change per environment: set it once in values, or ask the offering owner to mark it x-pacto-tier: tunable",
         "cli": "set the field in configurations[].values and publish a new version",
-        "mcp": "pacto_check"
+        "mcp": "the same tool after you set the field in configurations[].values and publish a new version"
       }
     ]
   },
@@ -1311,6 +1336,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -1402,8 +1432,8 @@
         "code": "ParameterSensitive",
         "path": "values.password",
         "message": "values.password is sensitive: set it through a Secret reference, never a literal",
-        "cli": "set the field from a Secret reference",
-        "mcp": "pacto_check"
+        "cli": "the same command without the literal; ask the person which Secret holds the field, then set it to {secretKeyRef: {name, key}}",
+        "mcp": "the same tool without the literal; ask the person which Secret holds the field, then set it to {secretKeyRef: {name, key}}"
       }
     ]
   },
@@ -1542,6 +1572,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -1632,8 +1667,8 @@
         "code": "ParameterRequired",
         "path": "values.region",
         "message": "values.region is required by this offering and has no value",
-        "cli": "set the parameter the path names",
-        "mcp": "pacto_check"
+        "cli": "the same command with the parameter the path names set",
+        "mcp": "the same tool with the parameter the path names set"
       }
     ]
   },
@@ -1772,6 +1807,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -1867,7 +1907,7 @@
         "path": "values.ui.login",
         "message": "values.ui.login is required by a rule of this offering: name an oidc-auth configuration in ui.login, or leave ui.expose off",
         "cli": "name an oidc-auth configuration in ui.login, or leave ui.expose off",
-        "mcp": "pacto_check"
+        "mcp": "the same tool after you name an oidc-auth configuration in ui.login, or leave ui.expose off"
       }
     ]
   },
@@ -2006,6 +2046,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -2098,7 +2143,7 @@
         "path": "values.persistence",
         "message": "values.persistence is required by a rule of this offering: set persistence: true, so each replica keeps a volume, or keep replicas at 1",
         "cli": "set persistence: true, so each replica keeps a volume, or keep replicas at 1",
-        "mcp": "pacto_check"
+        "mcp": "the same tool after you set persistence: true, so each replica keeps a volume, or keep replicas at 1"
       }
     ]
   },
@@ -2237,6 +2282,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -2327,8 +2377,8 @@
         "code": "OfferingNotAccepted",
         "path": "offerings[postgresql]",
         "message": "postgresql is not an offering you may consume here: pacto fleet offerings --consumable lists those you may",
-        "cli": "pacto fleet offerings",
-        "mcp": "pacto_fleet_search"
+        "cli": "pacto block list --kind offering",
+        "mcp": "pacto_block_list {\"kind\":\"offering\"}"
       }
     ]
   },
@@ -2466,6 +2516,11 @@
           "minimum": 10,
           "type": "integer",
           "x-pacto-tier": "tunable"
+        },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
         },
         "target": {
           "enum": [
@@ -2697,6 +2752,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -2788,9 +2848,9 @@
         "code": "TargetNotAllowed",
         "path": "values.target",
         "message": "values.target names a target this offering does not list: use one of in-cluster, prod-eu",
-        "closest": "in-cluster",
+        "closest": "prod-eu",
         "cli": "pick a target the offering lists: pacto block get \u003coffering\u003e --detail schema shows them",
-        "mcp": "pacto_block_check"
+        "mcp": "pacto_block_get {\"ref\":\"\u003coffering\u003e\",\"detail\":\"schema\"}, which lists the targets"
       }
     ]
   },
@@ -2929,6 +2989,11 @@
           "type": "integer",
           "x-pacto-tier": "tunable"
         },
+        "storageLocation": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "storage-locations"
+        },
         "target": {
           "enum": [
             "in-cluster",
@@ -3022,7 +3087,7 @@
         "message": "values.storageGi is outside this offering's parameters: use a value of type integer, \u003e= 10, \u003c= 100",
         "closest": "100",
         "cli": "set a value inside the offering's parameter space",
-        "mcp": "pacto_check"
+        "mcp": "the same tool after you set a value inside the offering's parameter space"
       }
     ]
   }

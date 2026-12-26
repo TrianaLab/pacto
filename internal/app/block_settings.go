@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -41,6 +43,10 @@ type documentPlanner struct{ kind block.Kind }
 type DocumentPlan struct {
 	Changed     []string `json:"changed"`
 	NeedsPerson []string `json:"needsPerson,omitempty"`
+	// Diff is each changed key's value before and after, and whether the
+	// change weakens a gate (block.FieldChangesOf, unified audit R7-34): a
+	// reviewing person sees high -> critical, never a bare path.
+	Diff []block.FieldChange `json:"diff,omitempty"`
 	// Base is the digest of the newest settings declaration the change is
 	// diffed against, "" when none was published; RollbackOf the digest of
 	// the declaration a rollback publishes again; OwnedBy the GitOps tool
@@ -48,7 +54,11 @@ type DocumentPlan struct {
 	// from OCI through the operator (OCIOps): the declaration still wins.
 	Base       string `json:"base,omitempty"`
 	RollbackOf string `json:"rollbackOf,omitempty"`
-	OwnedBy    string `json:"ownedBy,omitempty"`
+	// Adds and Removes are, for the platform map, every gate and offering
+	// reference the change adds or removes (unified audit W26).
+	Adds    []block.MapReference `json:"adds,omitempty"`
+	Removes []block.MapReference `json:"removes,omitempty"`
+	OwnedBy string               `json:"ownedBy,omitempty"`
 	// GitOpsPath is, with OwnedBy, how that tool reads the chart keys the
 	// operator writes from the published declaration.
 	GitOpsPath string `json:"gitOpsPath,omitempty"`
@@ -82,6 +92,14 @@ type WouldHold struct {
 	Unknown    string   `json:"unknown,omitempty"`
 }
 
+// documentSchemaNext is the next step of a whole-document plan whose
+// values do not fit its document: read the fields the kind's document
+// takes (each branch's, for a gate), then plan again.
+func documentSchemaNext(kind block.Kind) (cli, mcp string) {
+	return "pacto block get " + string(kind) + " lists the fields its document takes (a gate's, per type); plan again with the whole document as --values-json",
+		`pacto_block_get {"ref":"` + string(kind) + `","detail":"schema"}, then pacto_block_plan again with the whole document as values`
+}
+
 // Plan checks the document c's values carry and names who decides it. No
 // installed document is read, so every key counts as changed and a
 // sensitive key always needs a person; settingsPlanner diffs against the
@@ -94,15 +112,30 @@ func (p documentPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 // document (nil when none was read).
 func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[string]any) (block.Plan, error) {
 	e := c.Edit
+	cli, mcp := documentSchemaNext(p.kind)
+	if c.Start != nil && e != nil && e.Values != nil {
+		// R10-30: a start is what a whole-document plan never takes; the one
+		// corrected call is the caller's own without it, values kept
+		again := c
+		again.Start = nil
+		call := block.CallOf(again, nil)
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start", block.A(p.kind)+" plan takes its whole document as values and no start: drop start").Corrects(call.CLI, call.MCP)
+	}
 	if c.Start != nil || e == nil || e.Values == nil || e.Block != nil || e.Environments != nil || e.Accept != nil {
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", "a "+string(p.kind)+" plan takes its whole document as values, nothing else")
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", block.A(p.kind)+" plan takes its whole document as values, nothing else").WithCLI(cli).WithMCP(mcp)
 	}
 	doc := block.DocumentOf(p.kind)
 	changed := block.ChangedKeys(was, e.Values)
 	who := block.Covered(block.SensitiveKeys(doc), changed)
 	decl, _ := yaml.Marshal(e.Values) // decoded values always marshal
+	refused := block.CheckDocument(ctx, doc, e.Values)
+	for i := range refused {
+		if r := &refused[i]; r.Code == refusal.ParameterNotDeclared || r.Code == refusal.ParameterRequired || r.Code == refusal.ArgumentInvalid {
+			_ = r.WithCLI(cli).WithMCP(mcp) // the document's fields are read from its schema (unified audit R9-33)
+		}
+	}
 	out := block.Plan{Declarations: decl, IntentDigest: filesDigest(map[string][]byte{string(p.kind) + ".yaml": decl}),
-		Refusals: block.CheckDocument(ctx, doc, e.Values), Detail: DocumentPlan{Changed: changed, NeedsPerson: who}}
+		Refusals: refused, Detail: DocumentPlan{Changed: changed, NeedsPerson: who, Diff: block.FieldChangesOf(was, e.Values)}}
 	if len(who) > 0 {
 		out.NeedsPerson = []refusal.Code{refusal.SettingNeedsPerson}
 	}
@@ -163,17 +196,15 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	if err != nil || len(out.Refusals) > 0 {
 		return out, err
 	}
+	next, _ := block.ParsePlatformMap(c.Edit.Values) // CheckDocument accepted its shape
 	d := out.Detail.(DocumentPlan)
 	d.Base = bc.MapBase
+	d.Adds, d.Removes = block.ReferenceChanges(installed, next)
 	out.Detail = d
 	out.IntentDigest = filesDigest(map[string][]byte{"ladder.yaml": out.Declarations, "base": []byte(d.Base)})
-	next, _ := block.ParsePlatformMap(c.Edit.Values) // CheckDocument accepted its shape
 	out.Refusals = append(next.Check(), stepGates(next, bc.Gates)...)
-	var was0 block.PlatformMap
-	if bc.Map != nil {
-		was0 = *bc.Map
-	}
-	out.Refusals = append(out.Refusals, p.unpublishedOfferings(ctx, cmp.Or(c.Registry, bc.Declare.Registry), was0, next)...)
+	registry := cmp.Or(c.Registry, bc.Declare.Registry)
+	out.Refusals = append(out.Refusals, p.unresolvedReferences(ctx, registry, d.Adds, bc.Gates)...)
 	if bc.Map == nil {
 		return out, nil
 	}
@@ -221,44 +252,59 @@ func (p ladderPlanner) Publish(ctx context.Context, pl block.Plan, a block.Appro
 	return p.s.publishDeclaration(ctx, ladderStore(pl.Change.Registry), values, fresh.Detail.(DocumentPlan), a)
 }
 
-// unpublishedOfferings refuses each offering an environment of next lists
-// that was does not, while <registry>/<offering> holds no published version
-// (NotPublished) or could not be read (RegistryUnreadable): the map never
-// makes an offering available before it exists, whatever order a person or
-// an agent drafts them in.
-// ponytail: with no registry named there is nowhere to look, so nothing is
-// refused; the promoter's own read of the offering holds it as unknown.
-func (p ladderPlanner) unpublishedOfferings(ctx context.Context, registry string, was, next block.PlatformMap) []refusal.Refusal {
-	if registry == "" {
-		return nil
-	}
+// unresolvedReferences refuses each block reference a change adds to the
+// platform map that the registry publishes none of (unified audit W26,
+// RC55): every kind PlatformMap.References yields resolves here, gates and
+// offerings (an interface's serving offering included) alike, so the map
+// never names a block before it exists, whatever order a person or an
+// agent drafts them in, and a reference kind this does not know is refused
+// rather than passed.
+// ponytail: with no registry named there is nowhere to look, so no
+// offering is refused; gates nil (not read) checks no gate.
+func (p ladderPlanner) unresolvedReferences(ctx context.Context, registry string, adds []block.MapReference, gates map[string]string) []refusal.Refusal {
 	var out []refusal.Refusal
 	type why struct {
 		code refusal.Code
 		msg  string
 	}
 	seen := map[string]why{}
-	for _, e := range next.Environments {
-		i := slices.IndexFunc(was.Environments, func(w block.MapEnvironment) bool { return w.Name == e.Name })
-		for _, o := range e.Offerings {
-			if i >= 0 && slices.Contains(was.Environments[i].Offerings, o) {
+	for _, a := range adds {
+		switch a.Kind {
+		case block.KindPolicy:
+			if _, ok := gates[a.Name]; gates == nil || ok {
 				continue
 			}
-			at := "environments." + e.Name + ".offerings." + o
-			w, ok := seen[o]
+			known := slices.Sorted(maps.Keys(gates))
+			out = append(out, *refusal.New(refusal.NotFound, a.At, "no gate "+a.Name+" is published under "+registry+", so the step would name a gate that holds nothing: publish the gate first, or name one of "+cmp.Or(strings.Join(known, ", "), "none yet")).
+				WithCLI("pacto block list --kind policy --registry " + registry).WithMCP(`pacto_block_list {"kind":"policy","registry":"` + registry + `"}`))
+		case block.KindOffering:
+			if registry == "" {
+				continue
+			}
+			at := a.At
+			if strings.HasSuffix(at, ".offerings") {
+				at += "." + a.Name
+			}
+			w, ok := seen[a.Name]
 			if !ok {
-				repo := path.Join(registry, o)
+				repo := path.Join(registry, a.Name)
 				switch head, err := (blockRegistry{p.s}).Head(ctx, repo); {
 				case err != nil:
-					w = why{refusal.RegistryUnreadable, "whether " + o + " is published could not be read (" + refusal.Cause(ctx, err) + "), so it is not made available"}
+					w = why{refusal.RegistryUnreadable, "whether " + a.Name + " is published could not be read (" + refusal.Cause(ctx, err) + "), so it is not made available"}
 				case head == "":
-					w = why{refusal.NotPublished, repo + " holds no published version of " + o + ": publish the offering first, then make it available"}
+					w = why{refusal.NotPublished, repo + " holds no published version of " + a.Name + ": publish the offering first, then make it available"}
 				}
-				seen[o] = w
+				seen[a.Name] = w
 			}
 			if w.code != "" {
-				out = append(out, *refusal.New(w.code, at, w.msg))
+				// Built from the caller's own call (unified audit W24): what the
+				// registry publishes of that name, never a command of another kind.
+				q, _ := json.Marshal(map[string]string{"kind": "offering", "q": a.Name, "registry": registry})
+				out = append(out, *refusal.New(w.code, at, w.msg).WithCLI("pacto block list --kind offering --q " + a.Name + " --registry " + registry).
+					WithMCP("pacto_block_list " + string(q)))
 			}
+		default:
+			out = append(out, *refusal.New(refusal.ArgumentInvalid, a.At, "Pacto cannot resolve a "+string(a.Kind)+" named on the platform map, so it is not referenced"))
 		}
 	}
 	return out
@@ -406,12 +452,26 @@ func wouldHoldNow(ctx context.Context, d *Delivery, uses []block.Use) *WouldHold
 		h.Unknown = "this surface reads no cluster, so Pacto cannot count the open changes"
 		return h
 	}
-	stages, err := d.Stages(ctx, "")
+	stages, err := d.readableStages(ctx)
 	if err != nil {
 		h.Unknown = "the Stages cannot be listed: " + refusal.Cause(ctx, err)
 		return h
 	}
-	ops, err := d.operationsWhere(ctx, "", fields.Everything(), func(delivery.OperationObject) bool { return true })
+	all := func(delivery.OperationObject) bool { return true }
+	ops, err := d.operationsWhere(ctx, "", fields.Everything(), all)
+	if apierrors.IsForbidden(err) {
+		// Only the operations of a Stage the caller reads count, so the
+		// namespaces of those Stages are every one to read.
+		ops, err = nil, nil
+		nss := map[string]bool{}
+		for _, st := range stages {
+			nss[st.Metadata.Namespace] = true
+		}
+		for _, ns := range slices.Sorted(maps.Keys(nss)) {
+			o, oerr := d.operationsWhere(ctx, ns, fields.Everything(), all)
+			ops, err = append(ops, o...), cmp.Or(err, oerr)
+		}
+	}
 	if err != nil {
 		h.Unknown = "the operations cannot be listed: " + refusal.Cause(ctx, err)
 		return h
@@ -652,13 +712,13 @@ func (p settingsPlanner) values(ctx context.Context, repo string, c block.Change
 	case adoptsLive(c):
 		live := BlockCallerOf(ctx).Live
 		if live == nil {
-			return nil, "", refusal.New(refusal.ArgumentInvalid, "values", "a settings plan with no values adopts the values Pacto's release runs with, and none were read: pass --detected k8s:<namespace>/<operator>, or the whole document as values")
+			return nil, "", refusal.New(refusal.ArgumentInvalid, "values", "a settings plan with no values adopts the values Pacto's release runs with, and none were read: "+refusal.Arg("--detected k8s:<namespace>/<operator>")+", or the whole document as values")
 		}
 		return live.Values, "", nil
 	case c.Start.Revision == nil || c.Edit != nil:
 		return nil, "", refusal.New(refusal.ArgumentInvalid, "values", "a settings plan takes its whole document as values, or a revision:<digest> start to roll back to")
 	case repo == "":
-		return nil, "", refusal.New(refusal.ArgumentInvalid, "registry", "a rollback reads the declaration from <registry>/pacto-settings: pass --registry")
+		return nil, "", refusal.New(refusal.ArgumentInvalid, "registry", "a rollback reads the declaration from <registry>/pacto-settings: "+refusal.NameRegistry)
 	}
 	dgst := c.Start.Revision.Digest
 	values, _, err := p.s.readDeclaration(ctx, declStore{repo: repo, prefix: delivery.SettingsTagPrefix}, dgst)
@@ -745,7 +805,7 @@ func declarationTags(ctx context.Context, r *remote.Repository, prefix string) (
 func (s *Service) settingsHistory(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
 	repo := settingsRepo(q.Registry)
 	if repo == "" {
-		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "registry", "the settings history is read from <registry>/pacto-settings: pass --registry")
+		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "registry", "the settings history is read from <registry>/pacto-settings: "+refusal.NameRegistry)
 	}
 	r, err := s.writeRepo(nil, repo)
 	var tags []string

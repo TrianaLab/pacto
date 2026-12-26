@@ -9,7 +9,9 @@ import (
 
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
 )
 
 // TestDemoAuditCarriesEveryState: the demo's Audit log shows each state the
@@ -215,6 +217,28 @@ func TestDemoAuditNamesTheEnvironmentOfEachStageDecision(t *testing.T) {
 	}
 }
 
+// TestDemoAuditTimesHoldAcrossReloads: a reload a few minutes later reads
+// the same event times (cold test 2, C9): the seed anchors to the start of
+// the day and of the hour, never to the second the demo loaded.
+func TestDemoAuditTimesHoldAcrossReloads(t *testing.T) {
+	h := time.Now().UTC().Truncate(time.Hour).Add(-time.Hour)
+	times := func(now time.Time) []string {
+		rd, _ := demoAudit(now, []string{"a", "orders"}, nil)
+		p, err := rd.Read(auditlog.Filter{Limit: auditlog.MaxLimit}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, e := range p.Events {
+			out = append(out, e.Digest+" "+e.Time.UTC().Format(time.RFC3339))
+		}
+		return out
+	}
+	if a, b := times(h.Add(time.Minute)), times(h.Add(12*time.Minute)); !slices.Equal(a, b) {
+		t.Errorf("event times moved between two loads in the same hour (%d events)", len(a))
+	}
+}
+
 // TestDemoAuditServicesHaveAServicePage: an event about one of the demo
 // history's services links to #/services/<name>, which the page resolves by
 // that name among the services, so each one is listed there (a starter
@@ -229,5 +253,136 @@ func TestDemoAuditServicesHaveAServicePage(t *testing.T) {
 		if err != nil || !slices.ContainsFunc(res.Entities, func(e fleet.EntityRef) bool { return e.Label == s }) {
 			t.Errorf("%s: no service page (%v)", s, err)
 		}
+	}
+}
+
+// TestDemoAuditAgreesWithRunRecords (round 3 W10, RC33; R11-02, RC13): every
+// promotion the run records hold is in the Audit log in its environment; each
+// one whose record waited on a person has that person's approval as its
+// subject and no other has one, so the approvals in prod are the prod waits
+// Metrics count; the newest prod promotion is the run records'.
+func TestDemoAuditAgreesWithRunRecords(t *testing.T) {
+	now := time.Now()
+	read, err := demoStats(now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, err := read(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newDemoAudit(now, auditServices(fleet.NewQuery(demoFleet(t))), nil)
+	var recs []runrecord.Record
+	for _, e := range set.Entries {
+		recs = append(recs, e.Record)
+	}
+	newest := newestProdPromotion(recs)
+	if newest.IsZero() {
+		t.Fatal("the run records hold no prod promotion")
+	}
+	if err := a.promotions(recs, []string{story.Alice.User}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := a.reader.Read(auditlog.Filter{Actions: []string{"promoted", "approved"}, Environments: []string{story.Prod}, Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest := latestApprovedPromotion(t, p.Events)
+	waits, approvals := prodWaits(recs), runApprovals(p.Events)
+	if waits == 0 || approvals != waits {
+		t.Errorf("prod holds %d approvals and the run records %d promotes that waited on a person: one per wait", approvals, waits)
+	}
+	if !latest.Equal(newest.UTC().Truncate(time.Second)) {
+		t.Fatalf("newest prod promotion in the Audit log %s, in the run records %s", latest, newest)
+	}
+	assertProdIsSearchable(t, a)
+}
+
+// prodWaits is how many prod promote operations in recs waited on a person.
+func prodWaits(recs []runrecord.Record) int {
+	n := 0
+	for _, r := range recs {
+		if r.Kind == runrecord.KindOperation && r.Type == "promote" && r.Environment == story.Prod && r.HeldFor != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// runApprovals is how many approvals among events a run record's wait wrote (a run- tag).
+func runApprovals(events []auditlog.Event) int {
+	n := 0
+	for _, e := range events {
+		if e.Action == "approved" && slices.ContainsFunc(e.Tags, func(t string) bool { return strings.HasPrefix(t, "run-") }) {
+			n++
+		}
+	}
+	return n
+}
+
+// newestProdPromotion is the time of the newest prod promote operation in recs.
+func newestProdPromotion(recs []runrecord.Record) time.Time {
+	var newest time.Time
+	for _, r := range recs {
+		if r.Kind == runrecord.KindOperation && r.Type == "promote" && r.Environment == story.Prod && r.RecordedAt.After(newest) {
+			newest = r.RecordedAt
+		}
+	}
+	return newest
+}
+
+// latestApprovedPromotion fails unless every promoter promotion that names a
+// subject names an approval among events, and returns the newest promotion
+// time.
+func latestApprovedPromotion(t *testing.T, events []auditlog.Event) time.Time {
+	t.Helper()
+	approvals := map[string]bool{}
+	for _, e := range events {
+		if e.Action == "approved" {
+			approvals[e.Digest] = true
+		}
+	}
+	var latest time.Time
+	for _, e := range events {
+		if e.Action != "promoted" || e.Actor != "pacto-promoter" {
+			continue
+		}
+		if e.Subject != "" && (!approvals[e.Subject] || e.Dangling) {
+			t.Fatalf("promotion %s names no approval in prod", e.Digest)
+		}
+		if e.Time.After(latest) {
+			latest = e.Time
+		}
+	}
+	return latest
+}
+
+// assertProdIsSearchable: Where is built from the events, and a search for an
+// environment finds the events about it.
+func assertProdIsSearchable(t *testing.T, a *demoAuditStore) {
+	t.Helper()
+	all, err := a.reader.Read(auditlog.Filter{Limit: 1}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(all.Facets.Environments, func(c auditlog.Count) bool { return c.Value == story.Prod && c.Count > 0 }) {
+		t.Fatalf("Where offers %v, no prod", all.Facets.Environments)
+	}
+	found, err := a.reader.Read(auditlog.Filter{Match: story.Prod, Limit: auditlog.MaxLimit}, nil)
+	if err != nil || found.Total == 0 {
+		t.Fatalf("a search for %s finds %d events (%v)", story.Prod, found.Total, err)
+	}
+}
+
+// R4-18 (RC33): an operation record names its exact object: a restore of one data box is about <service>/<box>, so it
+// shows on that box's page alone; every other operation is about the service
+func TestOperationRecordNamesItsExactObject(t *testing.T) {
+	o := &delivery.OperationObject{}
+	if got := auditObjectOf(o, "subscriptions"); got != "subscriptions" {
+		t.Fatalf("a restart is about %q", got)
+	}
+	o.Spec.Params.Restore = &delivery.RestoreParams{Configuration: "subscriptions-db"}
+	if got := auditObjectOf(o, "subscriptions"); got != "subscriptions/subscriptions-db" {
+		t.Fatalf("a restore is about %q", got)
 	}
 }

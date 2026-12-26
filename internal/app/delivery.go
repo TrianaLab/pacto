@@ -64,6 +64,9 @@ type DeliveryRegistry = delivery.OfferingRegistry
 // the promoter will do with the same cluster and registry state.
 type Delivery struct {
 	Dynamic dynamic.Interface
+	// PodLog reads the newest tail lines of pod in ns as the caller (the
+	// pod's log subresource); nil reads none.
+	PodLog func(ctx context.Context, ns, pod string, tail int) (string, error)
 	// Registry returns a registry client that reaches insecureHosts over HTTP.
 	Registry func(insecureHosts ...string) DeliveryRegistry
 	// Policy classifies the caller when the promoter's policy is not
@@ -564,6 +567,18 @@ type planSources struct {
 	stage *delivery.StageObject
 }
 
+// Backups lists the backups in ns, so the restore gate reads the inventory
+// the restore dialog lists (delivery.BackupSource).
+func (p planSources) Backups(ctx context.Context, ns string) ([]delivery.Backup, error) {
+	return p.d.Backups(ctx, ns)
+}
+
+// ContinuousLogs lists the continuous logs in ns, so the restore gate
+// judges a point in time by the record the restore dialog reads.
+func (p planSources) ContinuousLogs(ctx context.Context, ns string) ([]fleet.ContinuousLog, error) {
+	return p.d.ContinuousLogs(ctx, ns)
+}
+
 func (p planSources) Revisions(ctx context.Context, stage delivery.StageObject, from, to string) (delivery.Revision, delivery.Revision) {
 	repo, reg, err := p.d.applyRegistry(ctx, &stage)
 	if err != nil {
@@ -633,13 +648,13 @@ func (p planSources) Namespace(ctx context.Context, name string) delivery.Namesp
 		if apierrors.IsNotFound(err) {
 			return delivery.NamespaceView{}
 		}
-		return delivery.NamespaceView{Why: err.Error()}
+		return delivery.NamespaceView{Why: refusal.Cause(ctx, err)}
 	}
 	v := delivery.NamespaceView{Exists: true}
 	for _, k := range delivery.RestoreKinds {
 		l, err := p.d.Dynamic.Resource(schema.GroupVersionResource{Group: k.Group, Version: k.Version, Resource: k.Resource}).Namespace(name).List(ctx, metav1.ListOptions{})
 		if err != nil {
-			return delivery.NamespaceView{Exists: true, Why: "listing " + k.Resource + ": " + err.Error()}
+			return delivery.NamespaceView{Exists: true, Why: "listing " + k.Resource + ": " + refusal.Cause(ctx, err)}
 		}
 		for _, o := range l.Items {
 			v.Objects = append(v.Objects, k.Kind+"/"+o.GetName())
@@ -680,7 +695,7 @@ func DetectedInterfaces(dyn dynamic.Interface, ref string, reg DeliveryRegistry,
 		registry, err := AdvertisedRegistry(ctx, dyn, ref, now)
 		switch {
 		case err != nil:
-			return delivery.InterfaceReader{Why: err.Error()}
+			return delivery.InterfaceReader{Why: refusal.Cause(ctx, err)}
 		case registry == "":
 			return delivery.InterfaceReader{Why: "the detection " + ref + " advertises no registry"}
 		}
@@ -846,7 +861,7 @@ func (p planSources) PeerStages(ctx context.Context, stage delivery.StageObject)
 }
 
 func (p planSources) Stages(ctx context.Context) ([]delivery.StageObject, error) {
-	return p.d.Stages(ctx, "")
+	return p.d.readableStages(ctx)
 }
 
 func (p planSources) Kustomizations(ctx context.Context) ([]delivery.KustomizationView, error) {
@@ -886,7 +901,7 @@ func (p planSources) Upstream(ctx context.Context, stage delivery.StageObject) (
 	ns := cmp.Or(up.Namespace, stage.Metadata.Namespace)
 	s, err := d.Stage(ctx, ns, up.Name)
 	switch {
-	case apierrors.IsNotFound(err) || apierrors.IsForbidden(err):
+	case deliveryOff(err) || apierrors.IsForbidden(err):
 		return nil, "the upstream Stage " + ns + "/" + up.Name + " cannot be read: " + err.Error(), nil
 	case err != nil:
 		return nil, "", err
@@ -1171,6 +1186,9 @@ func (d *Delivery) Propose(ctx context.Context, req delivery.Request) (*delivery
 	if caller.Class == delivery.ClassAgent && !delivery.MayRaise(spec.Type, caller.Class, spec.Witnessed) {
 		return nil, plan, refusal.New(refusal.NotPermitted, "--type", delivery.ClassPhrase(caller.Class)+" may not raise "+spec.Type+": ask a person to propose it")
 	}
+	if envs, ok := block.AgentEnvironmentsFrom(ctx); ok && !slices.Contains(envs, stage.Spec.Environment) {
+		return nil, plan, refusal.New(refusal.NotPermitted, "stage", "the agent-access grant that names "+caller.User+" does not reach the environment "+stage.Spec.Environment+": ask a person to propose it, or to widen the grant's environments")
+	}
 	if req.IntentDigest != "" && req.IntentDigest != plan.IntentDigest {
 		return nil, plan, &PlanStaleError{Plan: plan, Spec: spec, Differs: delivery.IntentDiffers(spec, stage.Spec, req.IntentDigest)}
 	}
@@ -1191,6 +1209,9 @@ func (d *Delivery) ProposeEnvironment(ctx context.Context, spec delivery.Operati
 	spec.Actor = delivery.Actor{User: caller.User, Groups: caller.Groups}
 	if code, why := delivery.AdmitPrincipal(spec, caller.Class, caller.Policy); code != "" {
 		return nil, &PrincipalError{Refusal: refusal.New(code, "--on-behalf-of", why), Agent: caller.User}
+	}
+	if envs, ok := block.AgentEnvironmentsFrom(ctx); ok && !slices.Contains(envs, spec.Environment) {
+		return nil, refusal.New(refusal.NotPermitted, "environment", "the agent-access grant that names "+caller.User+" does not reach the environment "+spec.Environment+": ask a person to propose it, or to widen the grant's environments")
 	}
 	ns := cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)
 	return d.createOperation(ctx, ns, "", spec.Environment, map[string]any{delivery.EnvironmentOperationLabel: spec.Environment}, spec)

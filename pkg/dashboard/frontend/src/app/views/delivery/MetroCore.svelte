@@ -1,5 +1,7 @@
 <script lang="ts" generics="R extends { id: string; name: string }, L extends { id: string; name: string; path: string[] }">
   import { plural } from '../../kit/kit.ts';
+  import { mayClose } from '../../kit/keep.ts';
+  import { figAttrs } from '../../data/figures.ts';
   // metroCore() in live mode: stations once, one coloured line per ladder with its own dash, markers on the
   // segments, the legend, the semantic zoom (?focus=env:… or ladder:…) and the list that replaces the map on phones.
   // Delivery passes what a station, a segment marker and the zoomed card show; the layout, lines, legend and zoom are here.
@@ -31,7 +33,8 @@
   let host: HTMLDivElement;
   const Y = $derived(mLayout(G));
   const C = $derived(Y.cols.length || 1);
-  const n = $derived(G.lads.length);
+  // the lanes the drawing lays out side by side (geometry, never a figure it draws)
+  const n = $derived.by(() => G.lads.length);
   const FL = $derived(F?.ladder ? G.lads.find((l) => l.id === F.ladder) ?? null : null);
   const est = (r: R) => mh[r.id] || (estH ? estH(r) : 64);
   const geo = $derived.by(() => {
@@ -45,7 +48,16 @@
   const ladIn = (id: string) => G.lads.filter((l) => l.path.includes(id));
   // lines of many ladders stay at most 42px apart in all, so 40 ladders run as one band beside their stations
   const offY = (k: number) => (k - (n - 1) / 2) * Math.min(7, 42 / Math.max(1, n - 1));
-  const seg1 = (k: number, a: string, b: string) => { if (!Y.pos[a] || !Y.pos[b]) return ''; const x1 = xp(a) * 10, x2 = xp(b) * 10, y1 = yp(a) + offY(k), y2 = yp(b) + offY(k), xm = (x1 + x2) / 2; return `M${x1},${y1} C${xm},${y1} ${xm},${y2} ${x2},${y2}`; };
+  // a step that skips a column runs along the gap between two rows, never through the stations of the columns it skips
+  // (unified audit round 1, U11: main was drawn through prod-eu): it leaves its column, follows the row gap and comes back
+  const seg1 = (k: number, a: string, b: string) => {
+    if (!Y.pos[a] || !Y.pos[b]) return '';
+    const x1 = xp(a) * 10, x2 = xp(b) * 10, y1 = yp(a) + offY(k), y2 = yp(b) + offY(k), xm = (x1 + x2) / 2;
+    if (Y.pos[b].c - Y.pos[a].c <= 1) return `M${x1},${y1} C${xm},${y1} ${xm},${y2} ${x2},${y2}`;
+    const ra = Y.pos[a].r, rb = Y.pos[b].r, r = ra === rb ? (ra + 1 < Y.rows ? ra : ra - 1) : Math.min(ra, rb);
+    const yg = (r < 0 ? geo.rowY[0] - 48 : (geo.rowY[r] + geo.rowY[r + 1]) / 2) + offY(k), w = 500 / C, xa = x1 + w, xb = x2 - w;
+    return `M${x1},${y1} C${x1 + w * 0.7},${y1} ${x1 + w * 0.3},${yg} ${xa},${yg} L${xb},${yg} C${x2 - w * 0.3},${yg} ${x2 - w * 0.7},${y2} ${x2},${y2}`;
+  };
   const segs = (l: L, k: number) => l.path.slice(1).map((b, i) => ({ a: l.path[i], b, d: seg1(k, l.path[i], b) })).filter((s) => s.d);
   // markers: one per ladder per segment, first estimated on its own line; mtPlace then places each one for real (first = the
   // step's first ladder, which also carries the step's chip)
@@ -54,7 +66,9 @@
     return G.lads.flatMap((l, k) => l.path.slice(1).map((b, i) => [l, k, l.path[i], b] as const)).filter(([, , a, b]) => Y.pos[a] && Y.pos[b]).map(([l, k, a, b]) => { const key = `${a}>${b}`; const first = !seen.has(key); seen.add(key); return { l, k, a, b, first, ...mkPos(xp(a), xp(b), yp(a) + offY(k), yp(b) + offY(k), 50 / C) }; });
   });
   const on = (r: R) => (F ? (F.env ? F.env === r.id : !!FL?.path.includes(r.id)) : true);
-  const zc = $derived(F && (F.env ? Y.pos[F.env] && [xp(F.env), yp(F.env), 1.8] : FL?.path.length ? [FL.path.reduce((s, id) => s + xp(id), 0) / FL.path.length, FL.path.reduce((s, id) => s + yp(id), 0) / FL.path.length, 1.25] : null));
+  // the middle of a ladder's stations: where a ladder focus zooms to (a layout point, no figure)
+  const centroid = (ids: readonly string[]) => { let sx = 0, sy = 0; for (const id of ids) { sx += xp(id); sy += yp(id); } return [sx / ids.length, sy / ids.length]; };
+  const zc = $derived(F && (F.env ? Y.pos[F.env] && [xp(F.env), yp(F.env), 1.8] : FL?.path.length ? [...centroid(FL.path), 1.25] : null));
   const nm = (id: string) => G.rungs.find((r) => r.id === id)?.name || id;
   const hint = $derived(!!F && !localStorage.getItem('pacto-zoom-hint'));
   // The one layout pass, whatever drew the map (first paint, new data, a change that moved, a live refresh, a reload, back or
@@ -81,16 +95,16 @@
   // clicks: a station zooms in on it, a legend entry on its ladder; inside a zoom, Back or a click outside the card zooms out
   function onclick(e: MouseEvent) {
     const t = e.target as Element;
-    if (t.closest('[data-mup]')) { e.preventDefault(); mZoomOut(F); return; }
+    if (t.closest('[data-mup]')) { e.preventDefault(); if (mayClose()) mZoomOut(F); return; }
     const st = t.closest<HTMLElement>('[data-mst]'); if (st && !t.closest('.mt-card')) { location.hash = mFHref('env:' + st.dataset.mst); return; }
     const hl = t.closest<HTMLElement>('.mt-lb[data-mhl]'); if (hl) { location.hash = mFHref('ladder:' + hl.dataset.mhl); return; }
     // a click on the ladder's isometric drawing (its zoom, Fit, Models or a model) acts there, never zooms out of the ladder
-    if (F && t.closest('.mt-wrap.zoomed .mt-zoomc') && !t.closest('.mt-card, .iso-stage')) { e.preventDefault(); mZoomOut(F); }
+    if (F && t.closest('.mt-wrap.zoomed .mt-zoomc') && !t.closest('.mt-card, .iso-stage')) { e.preventDefault(); if (mayClose()) mZoomOut(F); }
   }
   function onkeydown(e: KeyboardEvent) {
     const t = e.target as Element;
-    if (e.key !== 'Escape' || !F || document.querySelector('#dlg-root .dlg') || t.closest?.('textarea, details.ovm[open], [aria-expanded="true"]') || (t.matches?.('input:not([type=checkbox]):not([type=radio])') && (t as HTMLInputElement).value)) return;
-    e.preventDefault(); mZoomOut(F);
+    if (e.key !== 'Escape' || !F || document.querySelector('#dlg-root .dlg') || t.closest?.('textarea, .ovm[open], [aria-expanded="true"]') || (t.matches?.('input:not([type=checkbox]):not([type=radio])') && (t as HTMLInputElement).value)) return;
+    e.preventDefault(); if (mayClose()) mZoomOut(F);
   }
   const over = (e: Event) => { const c = (e.target as Element).closest?.<HTMLElement>('.mt-lb[data-mhl], .mt-map:not(.z) .mt-l[data-mhl]'); if (c) hov = c.dataset.mhl!; };
   const out = (e: Event) => { if ((e.target as Element).closest?.('.mt-lb[data-mhl], .mt-map:not(.z) .mt-l[data-mhl]')) hov = null; };
@@ -98,4 +112,4 @@
 
 <svelte:window onkeydown={onkeydown} />
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions, a11y_mouse_events_have_key_events -->
-<div class="metro{mode ? ' metro-' + mode : ''}" bind:this={host} {onclick} onmouseover={over} onfocusin={over} onmouseout={out} onfocusout={out}>{#if !(mode === 'live' && !F)}<div class="mt-bar"><div>{#if !(mode === 'live' && !F)}<nav class="mt-crumb" aria-label="Map focus"><a href={mFHref('')} aria-current={F ? undefined : 'page'}>{root}</a>{#if F} <span aria-hidden="true">›</span> {#if F.b}<a href={mFHref(F.a)}>{F.env ? nm(F.env) : FL?.name || F.ladder || F.a.replace(/^gb:/, '◆ ').replace(/^(ins:.*|new:env)$/, 'New environment')}</a> <span aria-hidden="true">›</span> <span aria-current="page">{(F.gate || '').split(':').pop()?.replace('>', ' → ')}</span>{:else}<span aria-current="page">{F.env ? nm(F.env) : FL?.name || F.ladder || F.a.replace(/^gb:/, '◆ ').replace(/^(ins:.*|new:env)$/, 'New environment')}</span>{/if}{/if}</nav>{/if}{#if hint}<p class="more mt-hint">Click outside or press Esc to go back to the map</p>{/if}</div>{#if barExtra}{@render barExtra()}{/if}</div>{/if}{#if !F}<ul class="mt-leg" aria-label="Ladders">{#each G.lads as l, k (l.id)}<li class="l{k % 6}"><button type="button" class="mt-lb" data-mhl={l.id} title="Open the {l.name} ladder"><svg width="34" height="10" aria-hidden="true"><line x1="1" y1="5" x2="33" y2="5" stroke-dasharray={LINE_DASH[k % 6]}/></svg><b>{l.name}</b><span class="more">{legendMeta ? legendMeta(l) : `${plural(l.path.length, 'step')}`}</span></button></li>{/each}{#if legendExtra}{@render legendExtra()}{/if}</ul>{/if}<div class="mt-wrap{F ? ' zoomed' : ''}{F?.ladder ? ' zl' : ''}{ww && ww < C * MT_COL ? ' narrow' : ''}" bind:clientWidth={ww}><div class="mt-zoomc" style={F ? `min-block-size:${H}px` : undefined}><div class="mt-map{zc ? ' z' : ''}" style="--cols:{C};block-size:{H}px;{zc ? `--zx:${zc[0]}%;--zy:${zc[1]}px;--zs:${zc[2]};--zh:${H}px` : ''}" aria-hidden={F ? 'true' : undefined} data-vqa-overlay={F ? '1' : undefined} hidden={!!isoL}><svg class="mt-lines" viewBox="0 0 1000 {H}" preserveAspectRatio="none" style="block-size:{H}px" aria-hidden="true">{#each G.lads as l, k (l.id)}<g class="mt-l l{k % 6}{!zc && hov && hov !== l.id ? ' dim' : ''}{!zc && hov === l.id ? ' hl' : ''}" data-mhl={l.id}>{#each segs(l, k) as s (s.a + '>' + s.b)}<path class="mt-hit" data-gdrop="{l.id}|{s.a}>{s.b}" d={s.d}/>{/each}{#each segs(l, k) as s (s.a + '>' + s.b)}<path class="mt-p" data-seg="{s.a}>{s.b}" d={s.d} stroke-dasharray={LINE_DASH[k % 6]}/>{/each}</g>{/each}</svg>{#each MK as m (m.l.id + '|' + m.a + '>' + m.b)}{@render marker(m.l, m.k, m.a, m.b, `left:${m.x}%;top:${m.y}px`, m.first, `${m.l.id}|${m.a}>${m.b}`)}{/each}{#each G.rungs as r (r.id)}<div class="mt-st{on(r) ? '' : ' off'}{F?.env === r.id ? ' fz' : ''}{stationCls ? stationCls(r) : ''}" {...stationAttrs ? stationAttrs(r) : {}} data-mh="{r.id}|{est(r)}" style="left:{xp(r.id)}%;top:{yp(r.id)}px">{@render station(r, ladIn(r.id))}</div>{/each}</div>{#if isoL}<IsoStage cls="iso-fig" label={isoL.label} build={isoL.build} />{/if}{#if F}{@render card(F)}{/if}</div>{#if !F}<ul class="mt-list" aria-label="Environments">{#each G.rungs as r (r.id)}<li class="mt-li"><button type="button" class="mt-sb" data-mst={r.id}><b>{r.name}</b><span class="more">{listMeta(r, ladIn(r.id))}</span></button></li>{/each}</ul>{/if}</div></div>
+<div class="metro{mode ? ' metro-' + mode : ''}" bind:this={host} {onclick} onmouseover={over} onfocusin={over} onmouseout={out} onfocusout={out}>{#if !(mode === 'live' && !F)}<div class="mt-bar"><div>{#if !(mode === 'live' && !F)}<nav class="mt-crumb" aria-label="Map focus"><a href={mFHref('')} aria-current={F ? undefined : 'page'}>{root}</a>{#if F} <span aria-hidden="true">›</span> {#if F.b}<a href={mFHref(F.a)}>{F.env ? nm(F.env) : FL?.name || F.ladder || F.a.replace(/^gb:/, '◆ ').replace(/^(ins:.*|new:env)$/, 'New environment').replace(/^new:gate$/, 'New gate')}</a> <span aria-hidden="true">›</span> <span aria-current="page">{(F.gate || '').split(':').pop()?.replace('>', ' → ')}</span>{:else}<span aria-current="page">{F.env ? nm(F.env) : FL?.name || F.ladder || F.a.replace(/^gb:/, '◆ ').replace(/^(ins:.*|new:env)$/, 'New environment').replace(/^new:gate$/, 'New gate')}</span>{/if}{/if}</nav>{/if}{#if hint}<p class="more mt-hint">Click outside or press Esc to go back to the map</p>{/if}</div>{#if barExtra}{@render barExtra()}{/if}</div>{/if}{#if !F}<ul class="mt-leg" aria-label="Ladders">{#each G.lads as l, k (l.id)}<li class="l{k % 6}"><button type="button" class="mt-lb" data-mhl={l.id} title="Open the {l.name} ladder"><svg width="34" height="10" aria-hidden="true"><line x1="1" y1="5" x2="33" y2="5" stroke-dasharray={LINE_DASH[k % 6]}/></svg><b>{l.name}</b><span class="more">{legendMeta ? legendMeta(l) : l.path.join(' → ')}</span></button></li>{/each}{#if legendExtra}{@render legendExtra()}{/if}</ul>{/if}<div class="mt-wrap{F ? ' zoomed' : ''}{F?.ladder ? ' zl' : ''}{ww && ww < C * MT_COL ? ' narrow' : ''}" bind:clientWidth={ww}><div class="mt-zoomc" style={F ? `min-block-size:${H}px` : undefined}><div class="mt-map{zc ? ' z' : ''}" style="--cols:{C};block-size:{H}px;{zc ? `--zx:${zc[0]}%;--zy:${zc[1]}px;--zs:${zc[2]};--zh:${H}px` : ''}" aria-hidden={F ? 'true' : undefined} data-vqa-overlay={F ? '1' : undefined} hidden={!!isoL}><svg class="mt-lines" viewBox="0 0 1000 {H}" preserveAspectRatio="none" style="block-size:{H}px" aria-hidden="true">{#each G.lads as l, k (l.id)}<g class="mt-l l{k % 6}{!zc && hov && hov !== l.id ? ' dim' : ''}{!zc && hov === l.id ? ' hl' : ''}" data-mhl={l.id}>{#each segs(l, k) as s (s.a + '>' + s.b)}<path class="mt-hit" data-gdrop="{l.id}|{s.a}>{s.b}" d={s.d}/>{/each}{#each segs(l, k) as s (s.a + '>' + s.b)}<path class="mt-p" data-seg="{s.a}>{s.b}" d={s.d} stroke-dasharray={LINE_DASH[k % 6]}/>{/each}</g>{/each}</svg>{#each MK as m (m.l.id + '|' + m.a + '>' + m.b)}{@render marker(m.l, m.k, m.a, m.b, `left:${m.x}%;top:${m.y}px`, m.first, `${m.l.id}|${m.a}>${m.b}`)}{/each}{#each G.rungs as r (r.id)}<div class="mt-st{on(r) ? '' : ' off'}{F?.env === r.id ? ' fz' : ''}{stationCls ? stationCls(r) : ''}" {...stationAttrs ? stationAttrs(r) : {}} data-mh="{r.id}|{est(r)}" style="left:{xp(r.id)}%;top:{yp(r.id)}px">{@render station(r, ladIn(r.id))}</div>{/each}</div>{#if isoL}<IsoStage cls="iso-fig" label={isoL.label} build={isoL.build} />{/if}{#if F}{@render card(F)}{/if}</div>{#if !F}<ul class="mt-list" aria-label="Environments">{#each G.rungs as r (r.id)}<li class="mt-li"><button type="button" class="mt-sb" data-mst={r.id}><b>{r.name}</b><span class="more">{listMeta(r, ladIn(r.id))}</span></button></li>{/each}</ul>{/if}</div></div>

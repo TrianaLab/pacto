@@ -1,8 +1,8 @@
 import { test, type Page } from '@playwright/test';
 import { appReady, settle, loaded } from '../e2e/page';
 
-// One screenshot per documented view and theme, at 1600x1000 in the bundled fonts (Inter,
-// Source Serif 4, JetBrains Mono) with the sidebar in its wide-screen default (expanded,
+// One screenshot per documented view and theme, at 1600x1000 in the bundled fonts (IBM Plex
+// Mono and IBM Plex Sans) with the sidebar in its wide-screen default (expanded,
 // nothing stored). The demo's notice strip is dismissed, and every figure is shown at its
 // final frame, so two runs over the same build match pixel for pixel. `clip` crops a shot
 // to one region.
@@ -32,7 +32,8 @@ const SHOTS: { name: string; open: (page: Page) => Promise<void>; clipTo?: strin
   { name: 'change-analysis', open: (p) => go(p, '#/services/payments-service/changes') },
   { name: 'change-analysis-event', open: (p) => go(p, '#/services/redis/changes?event=unavailable') },
   { name: 'act-from-investigation', open: (p) => go(p, '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/payments-service') },
-  { name: 'declare-panel', open: (p) => go(p, '#/services/legacy-billing?declare=1') },
+  // Declare this service opens from a draft's Edit (D3: the declaration's entry is Build a service)
+  { name: 'declare-panel', open: async (p) => { await go(p, '#/services/legacy-billing?drafts=1'); await p.locator('[data-draftedit]').first().click(); } },
   { name: 'delivery-stages', open: (p) => go(p, '#/delivery/stages') },
   { name: 'autonomy', open: (p) => go(p, '#/delivery/autonomy') },
   { name: 'delivery-history-as-of', open: (p) => go(p, '#/delivery/history') },

@@ -236,7 +236,7 @@ func detectedAllowed(ctx context.Context, w io.Writer, ref string, cfg func(cont
 		if st.Error != nil {
 			why += ": " + st.Error.Message
 		}
-		_, _ = fmt.Fprintf(w, "--detected %s was not read whole (%s): its allowed lists are unchecked here and checked at plan\n", ref, cmp.Or(why, "nothing read"))
+		_, _ = fmt.Fprintf(w, "--detected %s was not read whole (%s): its allowed lists are unchecked here and the Stage gate checks them\n", ref, cmp.Or(why, "nothing read"))
 	}
 	return func(string) *validation.AllowedLists { return lists }
 }

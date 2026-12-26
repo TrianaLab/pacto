@@ -27,6 +27,10 @@ import (
 // cross-service operational view. It is deliberately distinct from `pacto graph`
 // (which is single-root: one service's transitive dependency tree). Fleet
 // commands operate over a snapshot composed from many sources.
+// fleetRegistryIndex marks the --registry whose organization index the
+// fleet reads when --index names none.
+const fleetRegistryIndex = "pacto.fleet.registryIndex"
+
 func newFleetCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "fleet",
@@ -38,11 +42,16 @@ func newFleetCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder)
 	}
 	// Source flags are shared by every subcommand.
 	addFleetSourceFlags(cmd.PersistentFlags())
+	// --registry reads <registry>/pacto-index, as pacto mcp --registry does
+	// (cold test r15 M20): one rule for where a registry's fleet is read.
+	cmd.PersistentFlags().String("registry", "", "the registry your services are published to, as host/path such as ghcr.io/acme: with no --index, the fleet reads every service <registry>/pacto-index lists")
+	_ = cmd.PersistentFlags().SetAnnotation("registry", fleetRegistryIndex, []string{"true"})
 
 	cmd.AddCommand(newFleetSearchCommand(svc, v))
 	cmd.AddCommand(newFleetGetCommand(svc, v, d))
 	cmd.AddCommand(newFleetGraphCommand(svc, v))
 	cmd.AddCommand(newFleetStatusCommand(svc, v, rec))
+	cmd.AddCommand(newFleetFactsCommand(svc, v, d))
 	cmd.AddCommand(newFleetProvidersCommand(svc, v))
 	cmd.AddCommand(newFleetSnapshotCommand(svc, v))
 	cmd.AddCommand(newFleetExplainCommand(svc, v))
@@ -238,6 +247,9 @@ func fleetOptions(cmd *cobra.Command) app.FleetOptions {
 	fingerprints, _ := cmd.Flags().GetString("fingerprints")
 	snapshots, _ := cmd.Flags().GetStringArray("target-snapshot")
 	index, _ := cmd.Flags().GetString("index")
+	if f := cmd.Flags().Lookup("registry"); index == "" && f != nil && f.Annotations[fleetRegistryIndex] != nil && f.Value.String() != "" {
+		index = pactomcp.IndexOf(f.Value.String())
+	}
 	discover, _ := cmd.Flags().GetStringArray("discover")
 	prov := app.NewProvenanceChecker()
 	prov.Trust = publisherTrust(cmd, fleetDeps(), detected)
@@ -443,7 +455,7 @@ func newFleetSearchCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			f, err := searchFilterFromCmd(cmd, optionalArg(args))
+			f, err := searchFilterFromCmd(cmd, templateText(cmd, optionalArg(args)))
 			if err != nil {
 				return err
 			}
@@ -565,6 +577,10 @@ func newFleetGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command
 				}
 				return fleetInstallation(cmd, q, fleet.InstallationQuery{Installation: inst, Service: optionalArg(args)}, false, v.GetString(outputFormatKey))
 			}
+			if env, _ := cmd.Flags().GetString("environment"); env != "" {
+				st, err := q.PreviewState(env, time.Now())
+				return printPreviewState(cmd, st, err, v.GetString(outputFormatKey))
+			}
 			if target != "" {
 				tv, err := q.GetTarget(target)
 				if err != nil {
@@ -596,8 +612,38 @@ func newFleetGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command
 	}
 	cmd.Flags().Bool("error-budget", false, "also read, with your cluster credentials, the error budget the delivery promoter last read on each Stage of the service")
 	cmd.Flags().String("target", "", "inspect an operational target by key or name")
+	cmd.Flags().String("environment", "", "inspect a preview's environment, preview-<id>: its owner, expires, whether it is ready and each box's state, as pacto_fleet_get environment answers it")
 	cmd.Flags().String("installation", "", installationFlagHelp+"; the service is the child service's name or domain/name")
 	return cmd
+}
+
+// printPreviewState prints a preview's environment: JSON as pacto_fleet_get
+// environment answers it, else one line for the environment and one per
+// box; err, the read's, is answered instead.
+func printPreviewState(cmd *cobra.Command, st *fleet.PreviewState, err error, format string) error {
+	if err != nil {
+		return err
+	}
+	if format == "json" {
+		return printJSON(cmd, st)
+	}
+	w := cmd.OutOrStdout()
+	ready := "not ready"
+	if st.Ready {
+		ready = "ready"
+	}
+	_, _ = fmt.Fprintf(w, "%s: %s, owner %s, expires %s\n", st.Environment, ready, cmp.Or(st.Owner, "unknown"), cmp.Or(st.Expires, "unknown"))
+	for _, b := range st.Boxes {
+		name := b.Service
+		if b.Configuration != "" {
+			name += "/" + b.Configuration
+		}
+		_, _ = fmt.Fprintln(w, "  "+strings.Join(slices.DeleteFunc([]string{name, b.State, b.URL, b.Why}, func(s string) bool { return s == "" }), " "))
+	}
+	if st.Unread != "" {
+		_, _ = fmt.Fprintf(w, "partial: %s\n", st.Unread)
+	}
+	return nil
 }
 
 func newFleetGraphCommand(svc *app.Service, v *viper.Viper) *cobra.Command {

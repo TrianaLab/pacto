@@ -10,8 +10,11 @@
 # uiCallsOnlyMappedOperations read it.
 agent-prompt: {tool: fix_problem} # with fix_all_in_scope and prepare_decision: the MCP prompts give the same text
 agent-tools: {tool: pacto_capabilities} # an agent reads the tools it may call from tools/list and pacto_capabilities
+block-attachments: {tool: pacto_block_plan} # the plan refuses an attachment the catalog does not pair, naming the compatible targets
 block-check: {tool: pacto_block_check}
+block-connection: {tool: pacto_delivery_operation_plan} # each provision change carries its connection: the Secret and the name the workload reads each key as
 block-draft-ask: {tool: pacto_block_plan} # an agent's plan is kept as a draft, as a person's ask is
+block-draft-ask-plan: {tool: pacto_block_plan} # an agent plans its change on top of what it has open, as the ask preview does
 block-draft-plan: {person-only: AgentsMayNotApprove} # a person plans an agent's draft again before signing it
 block-draft-publish: {person-only: AgentsMayNotApprove} # a person publishes an agent's draft with their own signature
 block-draft-withdraw: {tool: pacto_block_withdraw}
@@ -22,6 +25,8 @@ block-plan: {tool: pacto_block_plan}
 block-publish: {tool: pacto_block_publish}
 block-preview: {tool: pacto_block_publish}
 block-preview-discard: {tool: pacto_block_publish}
+block-preview-extend: {tool: pacto_block_publish}
+block-preview-state: {tool: pacto_fleet_get} # environment: preview-<id>
 block-publish-set: {tool: pacto_block_publish}
 block-test: {tool: pacto_block_test}
 capabilities: {tool: pacto_capabilities}
@@ -35,6 +40,7 @@ delivery-day2-facts: {tool: pacto_delivery_operation_plan} # the day-2 dialog's 
 delivery-decide: {person-only: AgentsMayNotApprove}
 delivery-environments: {tool: pacto_delivery_environments}
 delivery-history: {tool: pacto_delivery_history}
+delivery-logs: {tool: pacto_delivery_logs}
 delivery-inbox: {tool: pacto_delivery_inbox}
 delivery-breakglass: {tool: pacto_delivery_inbox} # Settings' Open grants: the inbox lists the held ones
 delivery-inflight: {tool: pacto_delivery_environments} # Home's Now strip counts what the environments and inbox list in full
@@ -47,6 +53,7 @@ delivery-propose: {tool: pacto_delivery_operation_propose}
 delivery-published: {tool: pacto_delivery_published}
 delivery-record: {tool: pacto_delivery_record_get}
 delivery-refusals: {tool: pacto_delivery_refusals}
+delivery-steps: {tool: pacto_delivery_steps}
 delivery-trust: {tool: pacto_delivery_trust}
 delivery-undo: {tool: pacto_delivery_undo_plan}
 export-audit: {tool: pacto_fleet_audit}
@@ -54,6 +61,7 @@ fleet-accept: {tool: pacto_block_plan}
 fleet-accept-execute: {tool: pacto_block_publish}
 fleet-affected: {tool: pacto_fleet_affected}
 fleet-attention: {tool: pacto_fleet_attention}
+fleet-backups: {tool: pacto_fleet_get} # with backups: the data box's policy, restores, runs and range
 fleet-compare: {tool: pacto_impact} # the semantic diff of two revisions
 fleet-create-service: {tool: pacto_block_plan}
 fleet-create-service-accept: {tool: pacto_block_publish}
@@ -83,6 +91,7 @@ fleet-target-detail: {tool: pacto_fleet_get}
 fleet-team: {tool: pacto_delivery_trust}
 fleet-versions: {tool: pacto_fleet_versions}
 get-audit: {tool: pacto_fleet_audit}
+get-facts: {tool: pacto_fleet_facts}
 fleet-cost: {tool: pacto_fleet_cost}
 fleet-federation: {tool: pacto_fleet_status}
 fleet-installations: {tool: pacto_fleet_status}

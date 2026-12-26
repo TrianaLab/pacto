@@ -165,8 +165,9 @@ func constString(e ast.Expr) (string, bool) {
 
 var fence = regexp.MustCompile("(?m)^ *(```|~~~)")
 
-// A URL is an address, not copy: its path keeps the page's own slug.
-var vocabURL = regexp.MustCompile(`https?://[^\s"'<>)]+`)
+// A URL is an address, not copy: its path keeps the page's own slug. So is a docs page's file name
+// (ref('building-blocks.md', ...)), which the app turns into that URL.
+var vocabURL = regexp.MustCompile(`https?://[^\s"'<>)]+|[\w./-]+\.md\b`)
 
 // mdTexts are a Markdown file's paragraphs outside fenced code, each read as
 // one line so a list wrapped across lines is read whole.
@@ -314,6 +315,10 @@ func TestVocabularyReadsEverySurface(t *testing.T) {
 	got = vocabProblems(blockWord, lineTexts("dashboard", "v.svelte", `<a href="https://pacto.run/latest/building-blocks/">Reference</a> a building block`))
 	if len(got) != 1 {
 		t.Errorf("a URL's path is skipped and the copy beside it is read: %v", got)
+	}
+	got = vocabProblems(blockWord, lineTexts("dashboard", "docs.ts", `build: ref('building-blocks.md', '', 'a building block'),`))
+	if len(got) != 1 {
+		t.Errorf("a docs page's file name is skipped and the copy beside it is read: %v", got)
 	}
 }
 

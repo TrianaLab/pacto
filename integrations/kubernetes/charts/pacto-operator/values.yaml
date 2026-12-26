@@ -195,6 +195,11 @@ platform:
     # may take (the model starter's `class`): the models this installation's
     # environments may claim. Needs profile platform. Empty allows none.
     models: []
+    # -- Backup storage location names an offering field closed with
+    # `x-pacto-allowed: storage-locations` may take (the backup starter's
+    # `storageLocation`): the Velero backup storage locations the platform team
+    # created. Needs profile platform. Empty allows none.
+    storageLocations: []
   member:
     # -- The Pacto operator chart a member environment (the vcluster
     # composition) installs inside itself, at this chart's version, read from

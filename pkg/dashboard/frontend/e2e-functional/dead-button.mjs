@@ -25,7 +25,9 @@ async function worker(list) { const ctx = await b.newContext({ viewport: { width
       await t.evaluate((x) => { window.__tgt = x; }).catch(() => {});
       let dl = false; p.once('download', () => (dl = true));
       try { await t.click({ timeout: 1500 }); } catch { continue; } clicked++; await p.waitForTimeout(400);
-      const ok = dl || await p.evaluate(() => { const [h0, y0, a0] = window.__h0; const ae = document.activeElement; return window.__fx > 0 || location.hash !== h0 || Math.abs(scrollY - y0) > 2 || (ae !== a0 && ae !== window.__tgt && !window.__tgt?.contains(ae)); }).catch(() => true); // a navigation away counts
+      const moved = () => p.evaluate(() => { const [h0, y0, a0] = window.__h0; const ae = document.activeElement; return window.__fx > 0 || location.hash !== h0 || Math.abs(scrollY - y0) > 2 || (ae !== a0 && ae !== window.__tgt && !window.__tgt?.contains(ae)); }).catch(() => true); // a navigation away counts
+      // a click that plans first (a Stage's autonomy) answers once the read lands: a slow runner gets up to 3 s more
+      let ok = dl || await moved(); for (let w = 0; !ok && w < 15; w++) { await p.waitForTimeout(200); ok = dl || await moved(); }
       if (!ok) bad.push(`${r}: dead button "${label}"`); }
     if (perr.size) { bad.push(`${r}: pageerror ${[...perr].join(' | ')}`); perr.clear(); } }
   await ctx.close(); }

@@ -1,11 +1,12 @@
 // The changes area (#600, phase M6): #/changes (Check a change), #/services/<name>/changes and #/externals/<name>/changes.
 // load reads everything the page shows before it renders; the page itself only draws.
+import { serviceCode, readEntityDetail } from '../../data/ax/reads.ts';
 import { page, type Route } from '../../router.ts';
 import { pageParam } from '../../kit/kit.ts';
-import { api } from '../../../lib/api.ts';
+
 import { cached } from '../../data/core.ts';
 import * as D from '../../data/api/changes.ts';
-import { serviceCode } from '../../data/api/entity.ts';
+
 import { chgHref } from './changes.ts';
 import ViewExtChanges from './ViewExtChanges.svelte';
 import SvcChanges from './SvcChanges.svelte';
@@ -14,7 +15,7 @@ const PAGE = 50;
 
 // The reference a revision was read from (oci://...); '' when the revision names none
 async function refOf(key: string): Promise<string> {
-  const d = await cached(`det:revision:${key}`, () => api.fleetEntityDetail('revision', key)).catch(() => null);
+  const d = await cached(`det:revision:${key}`, () => readEntityDetail('revision', key)).catch(() => null);
   const id = d && 'revision' in d ? (d.revision as { identity?: { requestedRef?: string; resolvedRef?: string } }).identity : undefined;
   return id?.requestedRef || id?.resolvedRef || '';
 }
@@ -74,7 +75,13 @@ export const pages = [
       const mode = D.eventOf(r.query), rev = r.query.get('rev') ?? '', proposal = mode ? '' : r.query.get('proposal') ?? '';
       const revs = await D.revisionsOf(svc);
       if (proposal) return { changes: await proposed(svc, revs, proposal, page, offset) };
-      const pair = mode ? null : D.pairOf(revs, svc, r.query.get('compare'));
+      // a door that names its pair in the compare form's words (latest, running:production) is resolved by fleet-compare
+      const asked = mode ? '' : r.query.get('compare') ?? '', [qa, qb] = asked.split('..');
+      const served = qa && qb && !(revs.some((x) => x.v === qa) && revs.some((x) => x.v === qb)) ? await D.compareOf(svc.name, qa, qb).catch(() => null) : null;
+      const sv = served ? { a: served.a.version || served.a.key, b: served.b.version || served.b.key } : null;
+      // a pair the address names that Pacto cannot find is said, never swapped for another pair
+      const miss = qa && qb && !D.askedPair(revs, asked, sv) ? { a: qa, b: qb } : null;
+      const pair = mode || miss ? null : D.pairOf(revs, svc, asked || null, sv);
       // a regression names the revision it is about; with none named yet the page asks for one
       const [imp, landed, code] = await Promise.all([
         mode === 'regressed' && !rev ? Promise.resolve(null) : mode ? D.impactEvent(svc, mode, { revision: rev }, offset) : pair ? D.impactPair(svc, pair[0], pair[1], offset) : Promise.resolve(null),
@@ -83,7 +90,9 @@ export const pages = [
       ]);
       // the CLI line names the two revisions by the references Pacto read them from, never a placeholder
       const refs = pair ? await Promise.all(pair.map((x) => refOf(x.key))) : [];
-      return { changes: { svc, revs, pair, mode, rev, imp, landed, code, page, refs } };
+      // R6-26 (RC56): the tab leads with what changed, the one compare component's answer for the same pair
+      const cmp = pair ? await D.compareOf(svc.name, pair[0].v, pair[1].v).catch(() => null) : null;
+      return { changes: { svc, revs, pair, mode, rev, imp, landed, code, page, refs, cmp, miss } };
     },
   }),
 ];

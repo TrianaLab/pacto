@@ -1,18 +1,28 @@
 <script module lang="ts">
-  import { edGraph, edDropGate, blockFor, type EdDraft, type EdErr, type PlatformMap } from '../../data/api/arrives.ts';
+  import { edGraph, edDropGate, blockFor, type EdDraft, type EdErr, type PlatformMap, gateUnknown } from '../../data/delivery.ts';
 </script>
 
 <script lang="ts">
-  import { actor, canChange, PLATFORM } from '../../../lib/session.svelte.ts';
+  // R12-29 (RC32): every environment fact here reads the page's one Showing state (the address's show=)
+  import { homeScope as shownSc } from '../../data/shell/home.ts';
+  import FactFig from '../../kit/FactFig.svelte';
+  import { fact, factSaid, factMore } from '../../data/facts.registry.ts';
+  import { figAttrs } from '../../data/figures.ts';
+  import Calm from '../../kit/Calm.svelte';
+  import Empty from '../../kit/Empty.svelte';
+  import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
+  import Refusal from '../../kit/Refusal.svelte';
+  import Act from '../../kit/Act.svelte';
   // One gate, and the gates on one step, seen and edited in one place (#600 M15i, M15l, M16 phase 9). A gate on Delivery's
   // map, on a ladder's step, on an environment and Build's diamond all open it. With a step (r, from) and no gate it is that
   // step: each ladder's platform checks with their effective value and Remove, the checks services added as read-only
-  // links to their Stages, and + Add a check, where a kind the step cannot take says why. With a gate on a step it is that
-  // gate there; without a step it is the gate block itself, where it is used and its delete. Edit gate, Add a check and
+  // links to their Stages, and + Add a gate, where a kind the step cannot take says why. With a gate on a step it is that
+  // gate there; without a step it is the gate block itself, where it is used and its delete. Edit gate, Add a gate and
   // Set on the platform map edit the rule here (GateRule: an approval's approvers picked from the real teams and
   // prefilled from the published block), into the shared ladder draft the unsaved changes bar publishes.
   import Gico from './Gico.svelte';
-  import { edgeGate, mFHref, PATH_HREF, type MapX } from './delivery.ts';
+  import { mFHref, PATH_HREF, type MapX } from './delivery.ts';
+  import { stepGates } from '../../data/delivery.ts';
   import { plural } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { gateName, MAP_WORDS, advIds } from '../../kit/vocab.ts';
@@ -21,14 +31,19 @@
   import type { DelItem } from '../../kit/del.ts';
   import { closeDialog } from '../../ui.svelte.ts';
   import type { Gate, Rung } from '../../data/api/delivery.ts';
-  import { ageWords, vulnRuleWords } from '../../data/api/vulns.ts';
-  import { readMap, edLoad, edSave, edDiff, gateEdit, gateLift, slugName, type EditRule } from '../../data/api/arrives.ts';
-  import { checkKinds, effectiveOf, approversOf, edCheck, NEW_RULE } from '../../data/api/build.ts';
-  import { splitChecks, checkCount } from '../../data/verdict.ts';
+  import { ageWords, vulnRuleWords } from '../../data/delivery.ts';
+  import { mapPlan, mapCount } from '../../data/builder/mapReview.ts';
+  import { readMap, edLoad, edSave, gateEdit, gateLift, slugName, type EditRule } from '../../data/delivery.ts';
+  import { checkKinds, effectiveOf, approversOf, edCheck, NEW_RULE, ruleErr } from '../../data/delivery.ts';
+  import { ladderChecks } from '../../data/verdict.ts';
+  import { byGroup } from '../../data/delivery.ts';
   import GateRule from './GateRule.svelte';
   // ro: read-only (Delivery, a service or a Stage page): who owns the gate, what waits there now and Edit in Path to production
   type Props = { X: MapX; g?: Gate | null; r?: Rung | null; from?: string; lad?: string; place?: 'dialog' | 'card'; draft?: EdDraft | null; onedit?: (x: EdDraft) => void; ro?: boolean };
   let { X, g = null, r = null, from = '', lad = '', place = 'dialog', draft = null, onedit, ro = false }: Props = $props();
+  // the sections sit one level under the title: h2 in a dialog, h3 in a card
+  const subH = $derived(place === 'card' ? 'h4' : 'h3');
+  const subH2 = $derived(place === 'card' ? 'h5' : 'h4');
   const nm = (id: string) => X.rungs.find((x) => x.id === id)?.name || id;
 
   // the whole published platform map (never the page's view of it, which a team filter narrows) and the shared draft
@@ -38,14 +53,17 @@
   $effect.pre(() => { if (full && !draft && !own) own = edLoad(full); });
   const D = $derived(ro ? null : draft ?? own);
   const DG = $derived(full && D ? edGraph(full, D) : null);
-  const pending = $derived(full && D ? edDiff(full, D).length : 0);
+  // R11-07 (RC46): the one planned change of the map (mapPlan), the figure the unsaved bar, its drawer and Send read
+  const pending = $derived(full && D ? mapCount(mapPlan(full, D)).objects : 0);
   let err = $state<EdErr | null>(null);
+  // where the refusal belongs (round 3 W04): the form that made it, so it never shows in another panel
+  let errAt = $state('');
   let said = $state('');
   function edit(fn: (x: EdDraft) => EdErr | null | void, done = '') {
     if (!D) return;
     const x = $state.snapshot(D) as EdDraft; const bad = fn(x);
-    if (bad) { err = bad; said = ''; return; }
-    err = null; said = done; edSave(x); if (draft && onedit) onedit(x); else own = x;
+    if (bad) { err = bad; errAt = editing ? editKey() : ''; said = ''; return; }
+    err = null; errAt = ''; said = done; edSave(x); if (draft && onedit) onedit(x); else own = x;
   }
 
   // a gate picked on the step opens here; Back returns to the step
@@ -55,12 +73,19 @@
   const L = $derived(DG?.ladders ?? X.ladders);
   const seg = $derived(`${from}>${r?.id ?? ''}`);
   const stepLads = $derived(r && from ? L.filter((l) => (!lad || l.id === lad) && l.path.some((x, i) => i && x === r.id && l.path[i - 1] === from)) : []);
-  const gatesOn = (l: { gates: Record<string, Gate[]> }) => l.gates[seg] ?? [];
-  const heldOf = (x: Gate, l: { held?: Record<string, number> }): string => (x.state === 'holding' ? String(l.held?.[seg] ?? 0) : x.state === 'unknown' ? 'unknown' : '0');
+  // (round 3, item 9) a ladder's gates on this step: the served step.gates (data/delivery.ts stepGates); a draft of the map
+  // draws its own, which nobody has published yet
+  const gatesOn = (l: { name: string; gates: Record<string, Gate[]> }) => (DG ? l.gates[seg] ?? [] : stepGates(l.name, from, r?.id ?? '') ?? []);
+  // what one gate holds on this step, as the server counts it: the changes its step judgement fails or waits on (holds)
+  const heldOf = (x: Gate): string => (gateUnknown(x) && !x.holds ? 'unknown' : String(x.holds ?? 0));
   const ownerOf = (x: Gate) => (x.block ? `the gate block ${x.block} on the ${MAP_WORDS.doc}` : x.state.startsWith('draft') ? `the gate block ${blockFor(full ?? {}, x.type)}, in this draft` : x.stages ? `the ${plural(x.stages, 'Stage')} into ${r?.name ?? ''}` : `the Stages into ${r?.name ?? ''}`);
   // a gate the platform map sets (a gate block, or one this draft adds) is taken off here; one only a Stage sets is the Stage's
   const mapSet = (x: Gate) => !!x.block || x.state.startsWith('draft');
   let pick = $state<Record<string, string>>({});
+  // one validation result for Add a gate (round 3 W04, RC05): a kind already on the step (or one it cannot take) keeps the
+  // button off with that reason beside it, read every time the step changes, never a stale pick
+  const addWhy = (key: string, kinds: { kind: string; label: string; why: string }[]) => { const k = kinds.find((x) => x.kind === pick[key]); return !k ? 'Pick a kind first.' : k.why ? `${k.label}: ${k.why}` : editing ? 'Finish or cancel the gate being edited first.' : ''; };
+  const editKey = () => (editing ? (editing.name || lift ? 'g' : `${editing.lid}|${editing.seg}`) : '');
 
   const k = $derived(r ? X.rungs.indexOf(r) : -1);
   const waitHere = $derived(r ? X.toks.filter((t) => t.k === k && t.at === 'c' && (!from || t.from === from)) : []);
@@ -83,41 +108,54 @@
   const editGate = () => { if (!ed || !G) return; const rule = $state.snapshot(ed.rule) as EditRule; if (rule.t === 'approval' && !rule.who) rule.who = approversOf(G, G.block ? full?.bvals?.[G.block] : undefined).join(', '); editing = { name: ed.name, lid: lad || stepLid(), seg: r ? `${from || stepFrom()}>${r.id}` : '', rule }; };
   const liftGate = () => { if (!lift || !r) return; const lid = lad || stepLid(); editing = { lid, seg: `${from || stepFrom(lid)}>${r.id}`, rule: $state.snapshot(lift.rule) as EditRule }; };
   const stepFrom = (lid = lad || stepLid()) => { const l = L.find((x) => x.id === lid); const i = l && r ? l.path.indexOf(r.id) : -1; return l && i > 0 ? l.path[i - 1] : ''; };
+  // prevent, do not report: a rule that lacks a value says which, and Add to draft waits for it
+  const lacks = $derived(editing ? ruleErr(editing.rule) : '');
   const save = () => { const e = editing; if (!e || !full) return; edit((x) => edCheck(full!, x, e.lid, e.seg, e.rule, e.name), `${gateName(e.rule.t)} is set in this draft.`); if (!err) editing = null; };
   const stepLid = () => (r && G ? L.find((l) => l.path.some((x, i) => i && x === r.id && (!from || l.path[i - 1] === from) && l.gates[`${l.path[i - 1]}>${x}`]?.some((y) => y.type === G.type)))?.id ?? '' : '');
   // Remove: the gate leaves each step it is on (this step, or the one picked under Where it is used) in the draft
-  const removeAt = (steps: { lid: string; a: string; b: string; g: Gate }[]) => { const t = G!.type; edit((x) => { for (const s of steps) { const bad = edDropGate(x, s.lid, `${s.a}>${s.b}`, t, s.g.block); if (bad) return bad; } }, `${gateName(t)} is off ${plural(steps.length, 'step')} in this draft.`); };
+  const removeAt = (steps: { lid: string; a: string; b: string; g: Gate }[]) => { const t = G!.type; edit((x) => { for (const s of steps) { const bad = edDropGate(x, s.lid, `${s.a}>${s.b}`, t, s.g.block); if (bad) return bad; } }, `${gateName(t)} is off ${steps.length === 1 ? 'that step' : 'those steps'} in this draft.`); };
   const onStep = $derived(G && r ? uses.filter((u) => u.b === r.id && (!from || u.a === from) && (!lad || u.lid === lad)) : []);
   const bn = $derived(G ? ed?.name ?? (G.block || slugName(G.type)) : '');
-  const del = $derived<DelItem | null>(G && !r && !ro ? { key: 'gateblock:' + G.type, label: 'Delete gate', verb: 'Delete', kind: 'gate', name: bn, uses: uses.map((u) => `on the way into ${nm(u.b)} in ladder ${u.name}`), usesLabel: 'Where it is used', change: { kind: 'policy', name: bn, action: 'delete' } } : null);
+  // R9 (gb:check): only a gate a gate block sets can be deleted: the contract check and a gate each Stage sets offer no Delete,
+  // so no Ask to delete is drawn for what nothing removes
+  const del = $derived<DelItem | null>(G && !r && !ro && G.type !== 'check' && !!ed ? { key: 'gateblock:' + G.type, label: 'Delete gate', verb: 'Delete', kind: 'gate', name: bn, uses: uses.map((u) => `on the way into ${nm(u.b)} in ladder ${u.name}`), usesLabel: 'Where it is used', change: { kind: 'policy', name: bn, action: 'delete' } } : null);
   // a gate no block sets: who sets it, and the Stages to open to change it
   const stageOwned = $derived(!!G && !ed && G.type !== 'check');
-  // the level under the title: h3 under a dialog's h2, h4 under a card's h3
-  const sub = $derived(place === 'card' ? 'h4' : 'h3');
   const low = (t: string) => gateName(t).replace(/^./, (c) => c.toLowerCase());
   const fixed = $derived(!G ? '' : G.type === 'check' ? 'Every promotion runs the contract check; no gate block sets it, so there is nothing to edit or remove.'
     : lift ? `Each Stage sets its own ${low(G.type)}. Set on the platform map puts a ${low('waves')} gate block with this rule on this step, for every Stage into ${r?.name ?? ''}, through your platform map draft; each Stage's own setting keeps applying beside it.`
     : G.type === 'vuln' ? "Each Stage turns on its own vulnerability check and may only tighten the installation's threshold and scan age: change those for every Stage in Settings."
     : stageOwned ? `Each Stage sets its own ${low(G.type)}: open a Stage to see it.` : '');
-  const stages = $derived(r?.svcs ?? []);
   // without a step: what it would hold now over every step it guards; unknown when one of its verdicts there is
-  const held = $derived.by((): number | 'unknown' => { if (!G) return 0; let n = 0; for (const l of X.ladders) for (const [sg, gs] of Object.entries(l.gates)) { const x = gs.find((y) => y.type === G.type); if (!x) continue; if (x.state === 'unknown') return 'unknown'; if (x.state === 'holding') n += l.held?.[sg] ?? 0; } return n; });
+  // the environments this gate guards the way into (its steps on every ladder): the scope of the served decisions it keeps
+  // waiting now (pkg/facts gate.holdsNow), each decision once, never a sum of per-step counts drawn here
+  const guarded = $derived(G ? [...new Set(X.ladders.flatMap((l) => Object.entries(l.gates).filter(([, gs]) => gs.some((y) => y.type === G.type)).map(([sg]) => sg.split('>')[1])))].sort().join(',') : '');
+  const holdsNow = $derived(guarded ? fact('gate.holdsNow', { ...shownSc(), object: guarded }) : null);
+  // the services a gate into r would hold: those with a Stage there (pkg/facts environment.services)
+  const svcsHere = $derived(r ? fact('environment.services', { ...shownSc(), object: r.id }) : null);
+  const stages = $derived(svcsHere?.rows ?? []);
   const per = $derived(from && r ? X.ladders.filter((l) => l.path.some((x, i) => i && l.path[i - 1] === from && x === r.id)) : []);
 </script>
 
 {#snippet head()}{#if G}<Gico k={G.type} /> {from && G.type !== 'readiness' ? gateName(G.type) : G.label === G.type ? gateName(G.type) : G.label} <span class="more">{r ? `${from ? `${nm(from)} → ` : 'into '}${r.name}` : `gate · ${gateName(G.type)}`}</span>{:else}Gates on the way into {r?.name ?? ''} <span class="more">from {nm(from)}</span>{/if}{/snippet}
-{#snippet roLine()}A gate is a check a change must pass on this step. {G && !G.block ? `Set by ${ownerOf(G)}` : 'Owned by team platform'}. Waiting here now: {waitHere.map((t) => `${t.svc} ${t.ver}`).join(', ') || 'nothing'}. <a href={PATH_HREF} data-gpath="1" onclick={() => closeDialog()}>Edit in Path to production</a>{/snippet}
-{#snippet review()}{#if err}<p class="mp-ref" role="alert"><span class="g g-err" aria-hidden="true">✕</span> <b class="mono">{err[0]}</b> {err[1]}</p>{/if}<p class="more" role="status">{said}{#if said && pending} The unsaved changes bar reviews and publishes it.{/if}</p>{/snippet}
-{#snippet ruleEd(id: string)}{#if editing}<div class="gr-ed" data-gr-ed={id}><GateRule bind:r={editing.rule} {id} /><div class="actions"><button type="button" class="btn primary" data-gr-save={id} onclick={save}>Add to draft</button><button type="button" class="btn" onclick={() => (editing = null)}>Cancel</button></div></div>{/if}{/snippet}
+{#snippet roLine()}A gate is what a change must pass on this step. {G && !G.block ? `Set by ${ownerOf(G)}` : 'Owned by team platform'}. Waiting here now: {waitHere.map((t) => `${t.svc} ${t.ver}`).join(', ') || 'nothing'}. <a href={PATH_HREF} data-gpath="1" onclick={() => closeDialog()}>Edit in Path to production</a>{/snippet}
+{#snippet review()}{#if err && !errAt}<Refusal r={{ code: err[0], message: err[1] }} />{/if}<p class="more" role="status" data-map-pending={pending}>{said}{#if said && pending}{' '}The unsaved changes bar reviews and publishes it.{/if}</p>{/snippet}
+{#snippet ruleEd(id: string)}{#if editing}{@const on = r ? `${nm(from)} → ${r.name}` : 'this step'}<div class="gr-ed" data-gr-ed={id}>
+  <!-- a gate's form is titled with what it adds where, and says whom it would hold before it is added (U33, RC29) -->
+  <h4 class="h4" data-gr-title>{editing.name ? `Change ${gateName(editing.rule.t)}` : `New gate: ${gateName(editing.rule.t)}`} <span class="more">on {on}</span></h4>
+  <p class="more" data-gr-holds>{#if !svcsHere}…{:else if !svcsHere.known}Pacto cannot tell which services have a Stage in {r?.name ?? 'this environment'}: unknown.{:else if svcsHere.total}{`It would hold every promotion into ${r?.name} of ${factSaid(svcsHere)}: ${stages.join(', ')}${svcsHere.more ? ` and ${factMore(svcsHere, stages.length)} more` : ''}.`}{:else}{`No service has a Stage in ${r?.name ?? 'this environment'} yet, so it holds nothing until one does.`}{/if}</p>
+  <GateRule bind:r={editing.rule} {id} />{#if err && errAt === id}<Refusal r={{ code: err[0], message: err[1] }} />{/if}<div class="actions"><Act action="local" class="btn primary" data-gr-save={id} why={lacks} onclick={save}>Add to draft</Act><button type="button" class="btn" onclick={() => { editing = null; err = null; errAt = ''; }}>Cancel</button></div></div>{/if}{/snippet}
 {#if place === 'card'}<h3 class="h4 mt-ch lm-dh" id="mtc-h" tabindex="-1">{@render head()}</h3>{:else}<h2 tabindex="-1" class="lm-dh">{@render head()}</h2>{/if}
 {#if !G && r}
-  {#each stepLads as l (l.id)}{@const gs = gatesOn(l)}{@const key = `${l.id}|${seg}`}{@const sp = splitChecks(gs)}{@const kinds = checkKinds(gs)}{@const cc = checkCount(gs)}
-    <svelte:element this={sub} class="h4">{l.name} <span class="more" data-checks={cc.text}>{cc.said}. {G ? '' : 'Owned by team platform.'}{D && canChange(PLATFORM) ? ' You can change it.' : ''}</span></svelte:element>
-    <h5 class="h4 more">Platform checks</h5>
-    <ul class="rows mt-cgates">{#each sp.platform as x (x.type)}<li><span class="t1"><button type="button" class="linkb" data-gopen="{l.id}|{x.type}" onclick={() => (cur = x)}><Gico k={x.type} /> {gateName(x.type)}</button>{#if ro}<span data-geff="{l.id}|{x.type}">: {effectiveOf(x, x.block ? full?.bvals?.[x.block] : undefined)} · owned by team platform</span>{:else} <span class="more" data-geff="{l.id}|{x.type}">effective: {effectiveOf(x, x.block ? full?.bvals?.[x.block] : undefined)}</span>{/if}</span><span class="s"><span class="more">waits here {heldOf(x, l)}</span></span>{#if D && mapSet(x)}<span class="r">{#if canChange(PLATFORM)}<button type="button" class="btn sm" data-grm="{l.id}|{x.type}" aria-label="Remove {gateName(x.type)} from {l.name}: {nm(from)} → {r.name}" onclick={() => edit((y) => edDropGate(y, l.id, seg, x.type, x.block), `${gateName(x.type)} is off this step in this draft.`)}>Remove</button>{/if}</span>{/if}</li>{:else}<li class="more">No platform check yet: changes pass straight through.</li>{/each}</ul>
-    {#if sp.services.length}<h5 class="h4 more">Added by services</h5><ul class="rows mt-csvc" data-gsvc={l.id}>{#each sp.services as x (x.type)}<li><span class="t1"><Gico k={x.type} /> {gateName(x.type)} <span class="more">effective: {effectiveOf(x)}</span></span><span class="s">{#each stages.slice(0, 3) as sv, i (sv)}{#if i}, {/if}<a href="#/stages/{encodeURIComponent(sv)}/{encodeURIComponent(r.id)}" data-gstage={sv}>{sv}</a>{/each}{#if stages.length > 3} and {stages.length - 3} more{/if}{#if !stages.length}<span class="more">set by {plural(x.stages ?? 0, 'Stage')} into {r.name}</span>{/if}</span></li>{/each}</ul>{/if}
-    {#if sp.after.length}<h5 class="h4 more">After release</h5><ul class="rows" data-gafter={l.id}>{#each sp.after as x (x.type)}<li><span class="t1"><Gico k={x.type} /> {gateName(x.type)} <span class="more">effective: {effectiveOf(x)}</span></span><span class="s more">judges a release once it lands, so it is no check before the move</span></li>{/each}</ul>{/if}
-    {#if D && full && !actor().agent}{#if editing && !editing.name && editing.lid === l.id}{@render ruleEd(key)}{:else}<div class="mt-add"><label class="fld"><span>Add a check</span><select data-gsel={key} value={pick[key] ?? ''} onchange={(e) => (pick[key] = e.currentTarget.value)}><option value="">Pick a kind</option>{#each kinds as k (k.kind)}<option value={k.kind} disabled={!!k.why}>{k.label}{k.why ? ` (${k.why.split(':')[0].toLowerCase()})` : ''}</option>{/each}</select></label><button type="button" class="btn sm" data-gadd={key} disabled={!pick[key]} onclick={() => { const k = pick[key]; if (k) editing = { lid: l.id, seg, rule: { ...(NEW_RULE[k] ?? { t: k }) } }; }}>Add a check</button></div><ul class="more mt-onstep" aria-label="Kinds this step cannot take">{#each kinds.filter((k) => k.why) as k (k.kind)}<li data-gwhy={k.kind}>{k.label}: {k.why}</li>{/each}</ul>{/if}{/if}
+  {#each stepLads as l (l.id)}{@const gs = gatesOn(l)}{@const key = `${l.id}|${seg}`}{@const sp = byGroup(gs)}{@const kinds = checkKinds(gs)}{@const cc = ladderChecks(l.name, from, r.id, sp.proposed.map((g) => g.label || g.type))}
+    <svelte:element this={subH} class="h4">{l.name} <span class="more" data-checks={cc.text}>{cc.said}{sp.after.length ? ', and more after release' : ''}. {G ? '' : 'Owned by team platform.'}</span></svelte:element>
+    <svelte:element this={subH2} class="h4 more">Platform gates</svelte:element>
+    <ul class="rows mt-cgates" data-gplat={l.id}>{#each sp.platform as x (x.type)}<li><span class="t1"><button type="button" class="linkb" data-gopen="{l.id}|{x.type}" onclick={() => (cur = x)}><Gico k={x.type} /> {gateName(x.type)}</button>{#if ro}<span data-geff="{l.id}|{x.type}">: {effectiveOf(x, x.block ? full?.bvals?.[x.block] : undefined)} · owned by team platform</span>{:else}{' '}<span class="more" data-geff="{l.id}|{x.type}">effective: {effectiveOf(x, x.block ? full?.bvals?.[x.block] : undefined)}</span>{/if}</span><span class="s"><span class="more">waits here {heldOf(x)}</span></span>{#if D && mapSet(x)}<span class="r"><Act action={{ owner: PLATFORM, verb: 'remove', what: `${gateName(x.type)} from ${l.name}` }} class="btn sm" data-grm="{l.id}|{x.type}" aria-label="Remove {gateName(x.type)} from {l.name}: {nm(from)} → {r.name}" onclick={() => edit((y) => edDropGate(y, l.id, seg, x.type, x.block), `${gateName(x.type)} is off this step in this draft.`)}>Remove</Act></span>{/if}</li>{:else}<li><Empty title="No platform gate yet" why="Changes pass straight through this step: add a gate to hold them for a check or a person." act={null} /></li>{/each}</ul>
+    <!-- R6-02 (RC03): a gate only this draft adds is proposed: listed apart, with who publishes it, never as a gate in force -->
+    {#if sp.proposed.length}<svelte:element this={subH2} class="h4 more">Proposed, not published yet</svelte:element><ul class="rows mt-cprop" data-gprop={l.id}>{#each sp.proposed as x (x.type)}<li data-gproposed="{l.id}|{x.type}"><span class="t1"><Gico k={x.type} /> {gateName(x.type)}</span><span class="s"><span class="more">in your draft of the platform map; it takes effect once team platform publishes it</span></span></li>{/each}</ul>{/if}
+    {#if sp.services.length}<svelte:element this={subH2} class="h4 more">Added by services</svelte:element><ul class="rows mt-csvc" data-gsvc={l.id}>{#each sp.services as x (x.type)}<li><span class="t1"><button type="button" class="linkb" data-gopen="{l.id}|{x.type}" onclick={() => (cur = x)}><Gico k={x.type} /> {gateName(x.type)}</button> <span class="more">effective: {effectiveOf(x)}</span></span><span class="s">{#each stages.slice(0, 3) as sv, i (sv)}{#if i}, {/if}<a href="#/stages/{encodeURIComponent(sv)}/{encodeURIComponent(r.id)}" data-gstage={sv}>{sv}</a>{/each}{#if (svcsHere?.total ?? 0) > 3}{' '}and {factMore(svcsHere, 3)} more{/if}{#if !stages.length}{@const GS = fact('gate.stages', { object: `${r.id}/${x.type}` })}<span {...figAttrs('gate.stages', `${r.id}/${x.type}`)} data-fig-value={GS?.total} class="more">set by <FactFig f={GS} /> into {r.name}</span>{/if}</span></li>{/each}</ul>{/if}
+    {#if sp.after.length}<svelte:element this={subH2} class="h4 more">After release</svelte:element><ul class="rows" data-gafter={l.id}>{#each sp.after as x (x.type)}<li><span class="t1"><Gico k={x.type} /> {gateName(x.type)} <span class="more">effective: {effectiveOf(x)}</span></span><span class="s more">judges a release once it lands, so it is no check before the move</span></li>{/each}</ul>{/if}
+    {#if D && full && !actor().agent}{#if editing && !editing.name && editing.lid === l.id}{@render ruleEd(key)}{:else}<div class="mt-add"><label class="fld"><span>Kind of gate</span><select data-gsel={key} value={pick[key] ?? ''} onchange={(e) => (pick[key] = e.currentTarget.value)}><option value="">Pick a kind</option>{#each kinds as k (k.kind)}<option value={k.kind} disabled={!!k.why}>{k.label}{k.why ? ` (${k.why.split(':')[0].replace(/\.$/, '').toLowerCase()})` : ''}</option>{/each}</select></label><Act action="local" class="btn sm" data-gadd={key} why={addWhy(key, kinds)} onclick={() => { const k = pick[key]; if (k) { editing = { lid: l.id, seg, rule: { ...(NEW_RULE[k] ?? { t: k }) } }; pick[key] = ''; } }}>Add a gate</Act></div><ul class="more mt-onstep" aria-label="Kinds this step cannot take">{#each kinds.filter((k) => k.why) as k (k.kind)}<li data-gwhy={k.kind}>{k.label}: {k.why}</li>{/each}</ul>{/if}{/if}
   {:else}<p class="more">No ladder takes the step from {nm(from)} into {r.name}.</p>{/each}
   {#if !full && !ro}<p class="more">Pacto is reading the {MAP_WORDS.doc}: gates are added and removed here once it answers.</p>{/if}
   {#if ro}<p class="more">{@render roLine()}</p>{/if}
@@ -126,11 +164,11 @@
 {:else if G}
   {#if cur && !g}<p><button type="button" class="btn sm" data-gback="1" onclick={() => (cur = null)}>← The step</button></p>{/if}
   <ul class="rows"><li><span class="t1">{G.rule || G.label}</span></li>{#if G.type === 'vuln' && vulnRuleWords(G.rule || '')}<li><span class="more">{vulnRuleWords(G.rule || '')}</span></li>{/if}</ul>
-  {#if r}<dl class="kvg"><dt>Effective here</dt><dd data-geff="{G.type}">{effectiveOf(G, G.block ? full?.bvals?.[G.block] : undefined)}</dd><dt>Set in</dt><dd>{G.block ? `the gate block ${G.block} on the ${MAP_WORDS.doc}${G.stages ? `, run by the ${plural(G.stages, 'Stage')} into ${r.name}` : ''}` : G.stages ? `the ${plural(G.stages, 'Stage')} into ${r.name}` : `the Stages into ${r.name}`}</dd>{#if G.type === 'vuln'}<dt>Scans</dt><dd>Judged on the signed SBOM, scan and VEX statements attached to each image: a refusal is <span class="mono">VulnerabilityBlocksPromotion</span>; an image with no SBOM or a scan too old waits for a person (<span class="mono">VulnerabilityUnknown</span>, <span class="mono">ScanTooOld</span>).</dd>{/if}{#if per.length}<dt>Per ladder</dt><dd>{#each per as l, i (l.id)}{#if i}<br>{/if}{l.name}: {edgeGate(X, r, from, l).map((x) => x.label).join(', ') || 'no gate'}{/each}</dd>{/if}{#if fixed}<dt>Change it</dt><dd>{fixed}{#if stageOwned && stages.length} {#each stages.slice(0, 3) as sv, i (sv)}{#if i}, {/if}<a href="#/stages/{encodeURIComponent(sv)}/{encodeURIComponent(r.id)}" data-gstage={sv}>{sv} → {r.name}</a>{/each}{#if stages.length > 3} and {stages.length - 3} more{/if}{/if}</dd>{/if}<dt>Here now</dt><dd>{here.length ? here.map((t) => `${t.svc} ${t.ver}`).join(', ') : 'nothing'}</dd></dl>
-    {#if G.type === 'vuln'}<h3 class="h4">Verdicts <span class="more">severity {sev}, scans within {ageWords(age)}</span></h3><ul class="rows vg-rows">{#each here as t (t.id)}<li><span class="t1"><a href="#/services/{encodeURIComponent(t.svc)}">{t.svc}</a> {t.ver}</span><span class="s">{t.why}{#each advIds(t.why) as id (id)}{' · '}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception" data-gexc={id}>{id}: add an exception</a>{/each}</span></li>{:else}<li class="more">Nothing waits at this gate.</li>{/each}</ul>{/if}
-  {:else}<p class="more">Would keep {held === 'unknown' ? 'an unknown number of changes' : plural(held, 'change')} waiting now.</p><svelte:element this={sub} class="h4">Where it is used <span class="more">{uses.length} · the environments whose way in it guards</span></svelte:element><ul class="rows">{#each uses as u (u.key)}<li><a class="t1" href={mFHref(`env:${u.b}/gate:${u.key}`)}>on the way into {nm(u.b)} in ladder {u.name}</a>{#if D && mapSet(u.g)}<span class="r">{#if canChange(PLATFORM)}<button type="button" class="btn sm" data-grm="{u.lid}|{G.type}" aria-label="Remove from {nm(u.a)} → {nm(u.b)} in {u.name}" onclick={() => removeAt([u])}>Remove</button>{/if}</span>{/if}</li>{:else}<li class="more">Not on any ladder yet: drag it onto a line.</li>{/each}</ul>{#if fixed}<p class="more">{fixed}</p>{/if}{/if}
+  {#if r}<dl class="kvg"><dt>Effective here</dt><dd data-geff="{G.type}">{effectiveOf(G, G.block ? full?.bvals?.[G.block] : undefined)}</dd><dt>Set in</dt><dd>{G.block ? `the gate block ${G.block} on the ${MAP_WORDS.doc}${G.stages ? `, run by the ${plural(G.stages, 'Stage')} into ${r.name}` : ''}` : G.stages ? `the ${plural(G.stages, 'Stage')} into ${r.name}` : `the Stages into ${r.name}`}</dd>{#if G.type === 'vuln'}<dt>Scans</dt><dd>Judged on the signed SBOM, scan and VEX statements attached to each image: an open vulnerability at the threshold blocks the change; an image with no SBOM or a scan too old waits for a person.</dd>{/if}{#if per.length}<dt>Per ladder</dt><dd>{#each per as l, i (l.id)}{#if i}<br>{/if}{l.name}: {(stepGates(l.name, from, r.id) ?? []).map((x) => x.label).join(', ') || 'no gate'}{/each}</dd>{/if}{#if fixed}<dt>Change it</dt><dd>{fixed}{#if stageOwned && svcsHere?.total} {#each stages.slice(0, 3) as sv, i (sv)}{#if i}, {/if}<a href="#/stages/{encodeURIComponent(sv)}/{encodeURIComponent(r.id)}" data-gstage={sv}>{sv} → {r.name}</a>{/each}{#if (svcsHere?.total ?? 0) > 3}{' '}and {factMore(svcsHere, 3)} more{/if}{/if}</dd>{/if}<dt>Here now</dt><dd>{here.length ? here.map((t) => `${t.svc} ${t.ver}`).join(', ') : 'nothing'}</dd></dl>
+    {#if G.type === 'vuln'}<h3 class="h4">Verdicts <span class="more">severity {sev}, scans within {ageWords(age)}</span></h3><ul class="rows vg-rows">{#each here as t (t.id)}<li><span class="t1"><a href="#/services/{encodeURIComponent(t.svc)}">{t.svc}</a> {t.ver}</span><span class="s">{t.why}{#each advIds(t.why) as id (id)}{' · '}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception" data-gexc={id}>{id}: add an exception</a>{/each}</span></li>{:else}<li><Calm>Every change passed this gate: none waits here.</Calm></li>{/each}</ul>{/if}
+  {:else}<p {...figAttrs('gate.holdsNow')} class="more">Would keep {!holdsNow ? '…' : !holdsNow.known ? 'an unknown number of changes' : factSaid(holdsNow)} waiting now.</p><svelte:element this={subH} class="h4">Where it is used <span class="more">the environments whose way in it guards</span></svelte:element><ul class="rows">{#each uses as u (u.key)}<li><a class="t1" href={mFHref(`env:${u.b}/gate:${u.key}`)}>on the way into {nm(u.b)} in ladder {u.name}</a>{#if D && mapSet(u.g)}<span class="r"><Act action={{ owner: PLATFORM, verb: 'remove', what: `${gateName(G.type)} from ${u.name}` }} class="btn sm" data-grm="{u.lid}|{G.type}" aria-label="Remove from {nm(u.a)} → {nm(u.b)} in {u.name}" onclick={() => removeAt([u])}>Remove</Act></span>{/if}</li>{:else}<li class="more">Not on any ladder yet: drag it onto a line.</li>{/each}</ul>{#if fixed}<p class="more">{fixed}</p>{/if}{/if}
   {@render review()}
   {#if ro}<p class="more">{@render roLine()}</p>{/if}
   {#if editing && (editing.name || lift)}{@render ruleEd('g')}{/if}
-  <div class="actions">{#if lift}<button type="button" class="btn" data-glift="{r?.id ?? ''}|{G.type}|{from}" onclick={liftGate}>Set on the platform map</button>{/if}{#if G.type === 'vuln' && !G.block && !ro}<a class="btn" href="#/settings?q=vulnerabilities" data-gvset="1" onclick={() => closeDialog()}>Change the threshold</a>{/if}{#if ed}<button type="button" class="btn" data-gedit="{r?.id ?? ''}|{G.type}|{from}" onclick={editGate}>Edit gate</button>{#if r && D && onStep.some((u) => mapSet(u.g))}{#if canChange(PLATFORM)}<button type="button" class="btn" data-gremove="{r.id}|{G.type}|{from}" onclick={() => removeAt(onStep.filter((u) => mapSet(u.g)))}>Remove from this step</button>{/if}{/if}{/if}{#if del}<DelMenu items={[del]} />{/if}{#if G.type === 'vuln'}<a class="btn" href="#/vulnerabilities">Open vulnerabilities</a><AgentPrompt spec={vSpec} />{/if}{#if place === 'dialog'}<button type="button" class="btn" data-dclose="1">Close</button>{/if}</div>
+  <div class="actions">{#if lift}<button type="button" class="btn" data-glift="{r?.id ?? ''}|{G.type}|{from}" onclick={liftGate}>Set on the platform map</button>{/if}{#if G.type === 'vuln' && !G.block && !ro}<a class="btn" href="#/settings?q=vulnerabilities" data-gvset="1" onclick={() => closeDialog()}>Change the threshold</a>{/if}{#if ed}<button type="button" class="btn" data-gedit="{r?.id ?? ''}|{G.type}|{from}" onclick={editGate}>Edit gate</button>{#if r && D && onStep.some((u) => mapSet(u.g))}<Act action={{ owner: PLATFORM, verb: 'remove', what: `${gateName(G.type)} from this step` }} class="btn" data-gremove="{r.id}|{G.type}|{from}" onclick={() => removeAt(onStep.filter((u) => mapSet(u.g)))}>Remove from this step</Act>{/if}{/if}{#if del}<DelMenu items={[del]} />{/if}{#if G.type === 'vuln'}<a class="btn" href="#/?show=all&lens=security">Open vulnerabilities</a><AgentPrompt spec={vSpec} />{/if}{#if place === 'dialog'}<button type="button" class="btn" data-dclose="1">Close</button>{/if}</div>
 {/if}

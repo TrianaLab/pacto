@@ -58,6 +58,15 @@
           "count": 0,
           "of": 1
         },
+        "backups": {
+          "count": 0,
+          "of": 0,
+          "unknown": true
+        },
+        "changeFailures": {
+          "count": 1,
+          "of": 2
+        },
         "verificationFailed": {
           "count": 0,
           "of": 1
@@ -133,6 +142,15 @@
             "rolledBack": {
               "count": 0,
               "of": 1
+            },
+            "backups": {
+              "count": 0,
+              "of": 0,
+              "unknown": true
+            },
+            "changeFailures": {
+              "count": 1,
+              "of": 2
             },
             "verificationFailed": {
               "count": 0,

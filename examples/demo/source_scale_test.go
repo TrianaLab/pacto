@@ -22,9 +22,11 @@ func TestParseScaleLevelsAndPairs(t *testing.T) {
 	if ten["services"] != 800 || ten["ladders"] != 40 || ten["envs"] != 30 || ten["names"] != 0 {
 		t.Errorf("x10 = %v", ten)
 	}
-	k := parseScale("1000")
-	if !maps.EqualFunc(k, scaleCaps, func(a, b int) bool { return a == b }) {
-		t.Errorf("x1000 = %v, want every cap %v", k, scaleCaps)
+	// x1000 is every cap but room, which only a named pair grows (R6-07)
+	k, caps := parseScale("1000"), maps.Clone(scaleCaps)
+	delete(caps, "room")
+	if !maps.EqualFunc(k, caps, func(a, b int) bool { return a == b }) {
+		t.Errorf("x1000 = %v, want every cap %v", k, caps)
 	}
 	if got := parseScale("services:7,ladders:999,unknown:3"); len(got) != 2 || got["services"] != 7 || got["ladders"] != 40 {
 		t.Errorf("pairs = %v", got)
@@ -48,14 +50,32 @@ func TestScaleLaddersAreDistinctChains(t *testing.T) {
 			t.Errorf("ladder %d: %s does not read %s", i/3, b, a)
 		}
 	}
-	// with the fewest environments the pairs still never repeat until they run out
+	// with the fewest environments the pairs still never repeat until they run out, and no two ladders order two
+	// environments both ways (R11-02: that made production unordered, so it lost its place as the chain end)
 	few := demoScale{"ladders": 6, "envs": 3}.ladders()
 	pairs := map[string]bool{}
 	for i := 0; i < len(few); i += 3 {
-		pairs[few[i].Spec.Environment+">"+few[i+1].Spec.Environment] = true
+		a, b := few[i].Spec.Environment, few[i+1].Spec.Environment
+		pairs[a+">"+b] = true
+		if pairs[b+">"+a] {
+			t.Errorf("ladders order %s and %s both ways", a, b)
+		}
 	}
-	if len(pairs) != 6 {
-		t.Errorf("3 environments give 6 ordered pairs, got %d", len(pairs))
+	if len(pairs) != 3 {
+		t.Errorf("3 environments give 3 pairs, got %d", len(pairs))
+	}
+}
+
+// A refold reuses the profile's sources rather than generating the fleet
+// again; another profile makes its own.
+func TestScaleSourcesMadeOncePerProfile(t *testing.T) {
+	s := demoScale{"services": 40, "sources": 1}
+	a, b := s.sources(), s.sources()
+	if len(a) == 0 || a[0] != b[0] {
+		t.Fatal("a second build of the same profile generated its fleet again")
+	}
+	if c := (demoScale{"services": 41, "sources": 1}).sources(); c[0] == a[0] {
+		t.Fatal("another profile read the first profile's fleet")
 	}
 }
 
@@ -216,5 +236,27 @@ func TestScaleFanIn(t *testing.T) {
 	}
 	if callers != 6 {
 		t.Errorf("%d callers resolve to %s in range, want 6", callers, scaleFanInHub)
+	}
+}
+
+// R6-07 (RC23): a scale level keeps the default fleet's structure: the same rooms (no environment off every ladder), the
+// ladders' environments only beside the story's; a room grows only when ?scale=room:N names it
+func TestScaleLevelKeepsDefaultStructure(t *testing.T) {
+	was := scale
+	defer func() { scale = was }()
+	scale = demoScale{}
+	base := stackEnvironments()
+	for _, lvl := range []string{"10", "100", "1000"} {
+		scale = parseScale(lvl)
+		if _, ok := scale["room"]; ok {
+			t.Fatalf("level %s grows the room", lvl)
+		}
+		got := stackEnvironments()
+		if len(got) != len(base) {
+			t.Fatalf("level %s: %d rooms, the default fleet has %d", lvl, len(got), len(base))
+		}
+	}
+	if scale = parseScale("room:56"); len(stackEnvironments()) != len(base)+1 {
+		t.Fatal("room:56 named no extra room")
 	}
 }

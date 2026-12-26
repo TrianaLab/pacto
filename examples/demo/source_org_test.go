@@ -2,12 +2,16 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -106,18 +110,21 @@ func checkTeamWork(t *testing.T, h http.Handler) {
 	}
 }
 
-// checkInflight: changes stay moving, at a gate, held and waiting on alice as the demo ticks.
+// checkInflight: changes stay moving, waiting at a gate, frozen and waiting on alice as the demo ticks: the served
+// facts delivery.moving, todo.decide, stages.frozen and todo.own.decide, the figures Home and Delivery show.
 func checkInflight(t *testing.T, h http.Handler, w *orgWorld) {
 	t.Helper()
-	var inf struct {
-		Moving, AtGate, Held, NeedYou int
-	}
+	// R12-04 (RC10): a decision on a paused Stage waits for nobody, so it counts in no To decide (alice's paused one included)
+	want := map[string]int{"delivery.moving": 1, "todo.decide": 4, "stages.frozen": 1, "todo.own.decide": 2}
 	for i := range 6 {
-		if code := call(t, h, "GET", "/api/delivery/inflight", "", &inf); code != 200 {
-			t.Fatalf("inflight: %d", code)
+		var a facts.Answer
+		if code := call(t, h, "GET", "/api/facts?keys=delivery.moving,todo.decide,stages.frozen,todo.own.decide", "", &a); code != 200 {
+			t.Fatalf("facts: %d", code)
 		}
-		if inf.Moving == 0 || inf.AtGate < 4 || inf.Held < 1 || inf.NeedYou < 3 {
-			t.Fatalf("tick %d: inflight %+v", i, inf)
+		for _, f := range a.Facts {
+			if !f.Known || f.Total < want[f.Key] {
+				t.Fatalf("tick %d: %s = %d (known %v), want at least %d", i, f.Key, f.Total, f.Known, want[f.Key])
+			}
 		}
 		w.tick(time.Now())
 	}
@@ -162,6 +169,31 @@ func checkOrgAudit(t *testing.T, q *fleet.Query) {
 		p, err := rd.Read(auditlog.Filter{Objects: []string{o}, Limit: auditlog.MaxLimit}, nil)
 		if err != nil || p.Total == 0 {
 			t.Errorf("%s: %d audit events (%v)", o, p.Total, err)
+		}
+	}
+}
+
+// TestDemoTeamsHaveMembers (W03): every persona team, team platform first,
+// has the members a "who can act" link sends a reader to ask.
+func TestDemoTeamsHaveMembers(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
+	d, err := newDemoDelivery(time.Now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }}
+	d.wire(&opts)
+	opts.OwnerPolicy = demoOwnerPolicy
+	h := demoHandler(opts)
+	for team, want := range map[string]string{"platform": "pat@example.com", "payments": "sam@example.com", "billing": "lena@example.com"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/fleet/team?owner=team:"+team, nil))
+		var ans dashboard.TeamAnswer
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &ans) != nil {
+			t.Fatalf("team %s: %d %s", team, rec.Code, rec.Body)
+		}
+		if !slices.ContainsFunc(ans.Members, func(m dashboard.TeamMember) bool { return m.Identity == want }) {
+			t.Errorf("team %s members %+v, want %s", team, ans.Members, want)
 		}
 	}
 }

@@ -1,0 +1,113 @@
+// RC25 (audit r3 W33, B1), the builder door registry: every link or navigation into the service builder is built here,
+// from the intent it opens with and the origin it was opened from, so the builder always opens on that intent, keeps the
+// shell as the person left it, names the origin in its trail and returns there on Done and after a removal. views/arrives/doors.test.ts
+// greps every source file for a builder address written by hand and fails on one.
+// intent: svc edits that service in place on its page (?edit=1); every other key is passed as it is (add, find, gp,
+// adopt, declare, through, try, preview, env, focus, field, upgrade, cve); an empty value is left out
+// origin: where the person opened it from, said in the trail and the way back (from=<origin>). R6-24 (RC25): Build is
+// written too (from=build), so a door on Build marks Build in the sidebar and its trail, and the sidebar's New service (no
+// origin) marks New service; only a service's own page is never written for an edit of it. R5-27: an edit keeps the origin too, so the sidebar and the trail still name where the person
+// came from once a service is picked (Offerings › payments › Add cache to payments)
+export const BUILDER_ORIGINS = {
+  build: ['Build', '#/build'],
+  offerings: ['Offerings', '#/offerings?tab=start'],
+  catalog: ['The catalog', '#/build/catalog'],
+  home: ['Home', '#/'],
+  delivery: ['Delivery', '#/delivery'],
+  vulnerabilities: ['Vulnerabilities', '#/?show=all&lens=security'],
+  services: ['Services', '#/?group=domain'],
+} as const satisfies Record<string, readonly [string, string]>;
+// (service:<name>: that service's page, the declare door of a service nobody declared)
+export type BuilderOrigin = keyof typeof BUILDER_ORIGINS | `service:${string}`;
+export type BuilderIntent = { svc?: string } & Record<string, string | undefined>;
+export function builderHref(intent: BuilderIntent = {}, origin?: BuilderOrigin): string {
+  const { svc, ...rest } = intent;
+  const q = new URLSearchParams(svc ? { edit: '1' } : {});
+  for (const [k, v] of Object.entries(rest)) if (v) q.set(k, v);
+  if (origin && origin !== `service:${svc}`) q.set('from', origin);
+  // R9-13 (RC25): a door opened on its origin's own page carries that page's exact address (its tab, filter and search),
+  // so the way back returns there, never to the section's first tab (from=offerings came back to Start, filter lost)
+  const here = globalThis.location?.hash ?? '';
+  if (origin && origin in BUILDER_ORIGINS && here !== BUILDER_ORIGINS[origin as keyof typeof BUILDER_ORIGINS][1] && pathPart(here) === pathPart(BUILDER_ORIGINS[origin as keyof typeof BUILDER_ORIGINS][1])) q.set('back', here);
+  return (svc ? `#/services/${encodeURIComponent(svc)}` : '#/build/service') + (q.size ? '?' + q : '');
+}
+// editDoor (R10-08, RC25): a page's door into the builder for its object, from the one permission answer (kit/acting
+// may): Change when the person may publish, Propose a change when their change goes to the owning team as a draft (the
+// page promises drafts, so the door shows), none for a view-only person or an agent
+export function editDoor(svc: string, m: { allowed: boolean; ask: string }, origin?: BuilderOrigin): { label: 'Change' | 'Propose a change'; href: string } | null {
+  if (!svc) return null;
+  return m.allowed ? { label: 'Change', href: builderHref({ svc }, origin) } : m.ask === 'draft' ? { label: 'Propose a change', href: builderHref({ svc }, origin) } : null;
+}
+// DOOR_ONCE (R7-18, RC25): the intents the builder consumes from its address once acted on, because acting again on a
+// reload would do it twice (add a block, start from a golden path, adopt or declare a workload, route through a gateway,
+// open a temporary environment the builder keeps by itself). Every other intent stays in the address, so a reload keeps
+// the door's title, trail and focus (Try a change stays Try a change). doors.test.ts fails a drop the list does not name.
+export const DOOR_ONCE = new Set(['add', 'gp', 'adopt', 'declare', 'name', 'through', 'preview']);
+// DOOR_UNTIL_DONE (R8-21, RC25): the intents a reload keeps until the person does what they ask (Add a database's search
+// stays until a block is placed from it), then the builder takes them off the address, so the trail never names a purpose
+// that is gone
+// R10-08: draft names the new service a door started; it stays until that draft is published or discarded, then goes
+export const DOOR_UNTIL_DONE = new Set(['find', 'draft']);
+// doorSaid (R5-27, RC25): what the builder is doing, from the door's intent alone, the last part of its trail. scope: the
+// service it edits ('' before one is picked); inPlace: the trail already names that service (an edit on its page)
+export const NEW_SERVICE_WORD = 'A service';
+// R6-24 (RC25): the New service door's own words, the sidebar entry's: the plain door's title and the last part of its trail
+export const NEW_SERVICE_DOOR = 'New service';
+// fresh: the service it edits is a new one, started here and not published yet (never "Change <a name nobody published>")
+export function doorSaid(q: URLSearchParams, scope = '', inPlace = false, fresh = false): string {
+  const to = scope ? (inPlace ? '' : ` to ${scope}`) : ' to a service', inS = scope && !inPlace ? ` in ${scope}` : '';
+  const g = (k: string) => q.get(k) ?? '';
+  // R9-13 (RC25): the declare door keeps naming its workload once the builder consumed adopt and name from the address:
+  // its origin (from=service:<name>) still names it, so the heading and the trail never fall back to a generic line
+  const of = g('name') || g('adopt') || (g('from').startsWith('service:') ? g('from').slice(8) : '');
+  if (g('declare') && of) return `Describe ${of.split('/').pop()} in a contract`;
+  if (g('declare')) return 'Describe a running workload in a contract';
+  if (g('gp')) return `Start from ${g('gp')}`;
+  if (g('add')) return `Add ${g('add')}${to}`;
+  if (g('find')) return `Add a ${g('find')}${to}`;
+  if (g('through')) return `Route ${scope || 'a service'} through ${g('through')}`;
+  if (g('upgrade')) return `Upgrade ${g('upgrade').split('@')[0]}${inS}`;
+  if (g('preview') || g('try')) return `Try a change${inS}`;
+  if (g('focus')) return `Change ${g('focus')}${inS}`;
+  if (scope && fresh) return `${NEW_SERVICE_DOOR} ${scope}`;
+  return scope ? (inPlace ? 'Edit' : `Change ${scope}`) : NEW_SERVICE_DOOR;
+}
+// doorTitle (R6-24, RC25): the builder's heading, from the door alone like its trail: Editing <service> for a published
+// service it edits, else what the door is doing (Add cache to a service, Describe … in a contract, New service), so the
+// heading, the trail and the sidebar never name three different things. shown: the service as the heading writes it.
+export function doorTitle(q: URLSearchParams, scope = '', fresh = false, shown = scope): string {
+  if (scope && !fresh) return `Editing ${shown}`;
+  return doorSaid(q, scope, false, fresh);
+}
+// declareDoor (RC09): the one declare door, a found service's or workload's Describe it in a contract: the builder's
+// declare mode seeded with its proposed contract (router adoptHref, kit/Declare for a service and every page link here)
+export const declareDoor = (service: string, rest: Record<string, string> = {}) => builderHref({ adopt: service, ...rest, declare: '1' }, `service:${rest.name || service}`);
+// builderOrigin: the origin a builder address names, as [label, href]; a service's Edit returns to the service page
+// back: the origin page's exact address the door carried (builderHref), used when it is that origin's page
+export function builderOrigin(from: string | null | undefined, svc = '', back = ''): readonly [string, string] {
+  const s = svc || (from?.startsWith('service:') ? from.slice(8) : '');
+  if (s) return [s, `#/services/${encodeURIComponent(s)}`];
+  const o = BUILDER_ORIGINS[(from ?? '') as keyof typeof BUILDER_ORIGINS] ?? BUILDER_ORIGINS.build;
+  return back && /^#\/[\w/?=&%.:+,-]*$/.test(back) && pathPart(back) === pathPart(o[1]) ? [o[0], back] : o;
+}
+const pathPart = (h: string) => h.replace(/^#\/?/, '').split('?')[0];
+// isBuilderHash: a new service's builder address or a service's Edit
+export const isBuilderHash = (hash: string): boolean => /^#\/build\/service\/?(\?|$)/.test(hash) || /^#\/services\/[^/?]+\?(.*&)?edit=1(&|$)/.test(hash);
+// the page a builder address's sidebar section is read from: its origin's, '' for the New service door itself
+// R4-29/R4-34 (RC25): a create flow (#/build/new) opened from another section (back=#/settings/agents: the agent access
+// wizard, whose one home is Settings › Agents) keeps that section marked, as its trail names it; else Build
+export const builderNavPath = (hash: string): string => {
+  const q = new URLSearchParams(hash.split('?')[1] ?? '');
+  if (/^#?\/?build\/new\/?(\?|$)/.test(hash)) { const b = q.get('back') ?? ''; return b.startsWith('#/') ? b.slice(2).split('?')[0] || 'build' : 'build'; }
+  const f = q.get('from') ?? '', svc = hash.match(/^#?\/?services\/([^/?]+)/)?.[1];
+  if (svc) return f && !f.startsWith('service:') ? builderOrigin(f)[1].slice(1).split('?')[0] : `/services/${svc}`;
+  return f ? builderOrigin(f)[1].slice(1).split('?')[0] : '';
+};
+
+// RC56 (audit r3 W37, B7) and R13-28 (RC94), the one version-diff view per object: what changed between two revisions of a
+// service is read on its Changes tab (AggDiff over the pair, then who the change breaks), with its own From and To pickers.
+// Every door that compares revisions (the contract page's history and its old ?compare= address, a decision, the old
+// Check a change address) opens it with compareHref. views/changes/compare.test.ts fails on a second renderer of a
+// revision diff and on a compare address written by hand.
+export const COMPARE_VIEW = 'Compare two revisions';
+export const compareHref = (svc: string, a = '', b = '') => `#/services/${encodeURIComponent(svc)}/changes${a && b ? `?compare=${encodeURIComponent(a)}..${encodeURIComponent(b)}` : ''}`;

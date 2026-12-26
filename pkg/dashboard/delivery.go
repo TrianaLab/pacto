@@ -198,8 +198,7 @@ func (s *Server) deliveryFor(ctx context.Context) (DeliveryAPI, error) {
 		}
 		return nil, FromRefusal(http.StatusServiceUnavailable, r)
 	case !installed:
-		return nil, Refuse(http.StatusNotFound, refusal.DeliveryNotInstalled,
-			"this cluster does not serve delivery.pacto.trianalab.io. Install pacto-operator with delivery.enabled=true")
+		return nil, FromRefusal(http.StatusNotFound, refusal.DeliveryAbsent(RequestPath))
 	}
 	api, err := s.opts.Delivery(requestFrom(ctx))
 	if err == nil && refusal.IsRemote(ctx) {
@@ -287,6 +286,7 @@ func (s *Server) registerDeliveryOperations(api huma.API) {
 		op.Errors = []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict}
 		return op
 	}
+	s.registerSteps(api)
 	huma.Register(api, reg(huma.Operation{OperationID: "delivery-caller", Method: http.MethodGet, Path: "/api/delivery/caller",
 		Summary: "Who delivery says I am",
 		Description: "The caller as the API server names them, their actor class (human, agent, break-glass or controller) and how it was decided, " +
@@ -373,4 +373,5 @@ func (s *Server) registerDeliveryOperations(api huma.API) {
 		Summary: "Cancel a change", Description: "Cancel an operation that has not moved the pointer yet."}), s.deliveryCancel)
 	s.registerLadderConfirm(api, reg)
 	s.registerDay2Facts(api, reg)
+	s.registerDeliveryLogs(api, reg)
 }

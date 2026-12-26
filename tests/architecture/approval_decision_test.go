@@ -54,7 +54,8 @@ func TestApprovalDecisionsGoThroughOpenApproval(t *testing.T) {
 }
 
 // productionFilesCalling lists the non-test Go files under the repository
-// that contain call, sorted.
+// that contain call, sorted: every folder, tests/ (its harnesses and runners)
+// included.
 func productionFilesCalling(t *testing.T, call string) []string {
 	t.Helper()
 	root := repoRoot(t)
@@ -64,8 +65,10 @@ func productionFilesCalling(t *testing.T, call string) []string {
 			return err
 		}
 		if d.IsDir() {
+			// every source folder is judged, tests/ included: only what is no source of the repository is left out
+			// (agent worktrees, vendored and installed modules, git's own store)
 			switch d.Name() {
-			case ".claude", "vendor", "node_modules", ".git", "tests":
+			case ".claude", "vendor", "node_modules", ".git":
 				return filepath.SkipDir
 			}
 			return nil

@@ -59,3 +59,90 @@ func TestWrapPublishes(t *testing.T) {
 		t.Fatalf("a second publish: %v", err)
 	}
 }
+
+// TestAgentPublishNeverTagsAVersion: an agent's approval (MCP, --draft)
+// of a bundle writes the repository's next draft-<n> tag through
+// pushVersionOrDraft, the write every version-pushing planner shares, and
+// never the version a person publishes (unified audit R9-14); the person
+// then publishes that version.
+func TestAgentPublishNeverTagsAVersion(t *testing.T) {
+	e := newRevisionEnv(t)
+	ctx := e.ctx(t, nil)
+	pl := offeringPlanner{e.svc}
+	c := objectsWrapChange(2)
+	p, err := pl.Plan(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Change = c
+	ref, err := pl.Publish(ctx, p, block.Approval{Agent: true, OnBehalfOf: "ana"})
+	if err != nil || !strings.HasPrefix(ref.Version, "draft-") {
+		t.Fatalf("an agent's publish: %+v %v", ref, err)
+	}
+	if h, _ := e.reg.Head(t.Context(), ref.Repo+":0.1.0"); h != nil {
+		t.Fatal("an agent's publish tagged the version")
+	}
+	if ref, err := pl.Publish(ctx, p, block.Approval{}); err != nil || ref.Version != "0.1.0" {
+		t.Fatalf("the person's publish after the draft: %+v %v", ref, err)
+	}
+}
+
+// TestKeyTransparencyIsOneRule: a key signs in no transparency log unless
+// one is named, on every surface; a login keeps its log.
+func TestKeyTransparencyIsOneRule(t *testing.T) {
+	for _, tc := range []struct {
+		key  string
+		set  bool
+		want string
+	}{{"k", false, ""}, {"k", true, "https://rekor.example"}, {"", false, "https://rekor.example"}} {
+		r := DeclareRequest{Signing: declareSigning{Key: tc.key, RekorURL: "https://rekor.example"}}
+		r.KeyTransparency(tc.set)
+		if r.Signing.RekorURL != tc.want {
+			t.Errorf("%+v: %q", tc, r.Signing.RekorURL)
+		}
+	}
+}
+
+// TestKeyPublishWithoutDraftWritesADraft: a key names no person, so
+// pacto block publish signed by a key, without --draft (a person's
+// approval), writes the repository's next draft-<n> tag through the
+// kernel's one gate (block.Decide), never the version (unified audit
+// R12-13: three agent-key publishes without --draft wrote real tags).
+func TestKeyPublishWithoutDraftWritesADraft(t *testing.T) {
+	e := newRevisionEnv(t)
+	e.svc.sys.keyIsPerson = false
+	ctx := e.ctx(t, nil)
+	k := e.svc.BlockKernel()
+	c := objectsWrapChange(2)
+	p, err := k.PlanChange(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Kind, p.Change = c.Kind, c
+	ref, err := k.Publish(ctx, p, block.Approval{})
+	if err != nil || !strings.HasPrefix(ref.Version, "draft-") {
+		t.Fatalf("a key's publish: %+v %v", ref, err)
+	}
+	if h, _ := e.reg.Head(t.Context(), ref.Repo+":0.1.0"); h != nil {
+		t.Fatal("a key's publish tagged the version")
+	}
+}
+
+// TestServiceSummaryEditIsNoLifecycleChange (unified audit R12-34): a
+// service.summary edit of a published service is its next version,
+// published as one, never refused as a lifecycle change that asks for an
+// --action.
+func TestServiceSummaryEditIsNoLifecycleChange(t *testing.T) {
+	e := newRevisionEnv(t)
+	ctx := e.ctx(t, nil)
+	k := e.svc.BlockKernel()
+	c := block.Change{Kind: block.KindService, Name: "invoices", Registry: e.registry, Edit: &block.Edit{Set: map[string]any{"service.summary": "AX test"}}}
+	p, err := k.PlanChange(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Kind, p.Change = c.Kind, c
+	if r, err := k.Publish(ctx, p, block.Approval{}); err != nil || r.Version != "0.4.0" {
+		t.Fatalf("%+v %v", r, err)
+	}
+}

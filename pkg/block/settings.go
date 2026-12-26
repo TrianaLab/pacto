@@ -101,6 +101,17 @@ func DocumentOf(kind Kind) []byte {
 // document, with no block or start to fill.
 var WholeDocumentKinds = []Kind{KindSettings, KindPolicy, KindAgentAccess, KindLadder, KindPlacement, KindCatalog, KindStage}
 
+// WholeDocumentKindList is WholeDocumentKinds as help says it: "settings,
+// policy, ... or stage", so the help of pacto block get never lists fewer
+// kinds than a bare name reads (unified audit R4-38).
+func WholeDocumentKindList() string {
+	names := make([]string, len(WholeDocumentKinds))
+	for i, k := range WholeDocumentKinds {
+		names[i] = string(k)
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
+}
+
 // DocumentRef is the closed document of the whole-document kind r names
 // when r is only that kind's name (no tag, no digest), decoded; nil for any
 // other reference.

@@ -106,7 +106,7 @@ func TestProducerPlanResolvesMemberIdentity(t *testing.T) {
 	// that lists them.
 	_, err = k.PlanChange(t.Context(), installAws(awsPackage, "us-prod"))
 	if r, _ := refusal.As(err); !codeAt(err, refusal.NotAMember, "spec.install[0].member") || !strings.Contains(r.Message, "eu-prod (u1), eu-dev (u2), edge (u3)") ||
-		r.MCP != memberListMCP || r.CLI != memberListCLI {
+		r.MCP != memberListMCP || !strings.HasPrefix(r.CLI, "pacto cluster list --context <hub> --registry ") || strings.Contains(r.CLI, refusal.RegistryPlaceholder) {
 		t.Fatal(err)
 	}
 	spoofed := installAws(awsPackage)

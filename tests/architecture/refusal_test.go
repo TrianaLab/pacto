@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"io/fs"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -303,6 +304,7 @@ func TestEveryCatalogCodeHasAnEmitter(t *testing.T) {
 			return true
 		})
 	}
+	strs.WriteString(frontendFindingCodes(t))
 	all := strs.String()
 	for c, value := range constants {
 		if !used[c] && !strings.Contains(all, "\n"+value+":") {
@@ -310,6 +312,31 @@ func TestEveryCatalogCodeHasAnEmitter(t *testing.T) {
 		}
 	}
 }
+
+// frontendFindingCodes lists, one per line as "\n<code>:", the finding codes
+// the dashboard's review raises in the browser (a check's code: 'X' in
+// pkg/dashboard/frontend/src, tests aside): the builder emits them, so they
+// count as emitted.
+func frontendFindingCodes(t *testing.T) string {
+	t.Helper()
+	var b strings.Builder
+	root := filepath.Join(repoRoot(t), "pkg", "dashboard", "frontend", "src", "app")
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || strings.Contains(p, ".test.") || (!strings.HasSuffix(p, ".ts") && !strings.HasSuffix(p, ".svelte")) {
+			return err
+		}
+		for _, m := range frontendCode.FindAllStringSubmatch(readRepoFile(t, strings.TrimPrefix(p, repoRoot(t)+string(filepath.Separator))), -1) {
+			b.WriteString("\n" + m[1] + ":")
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+var frontendCode = regexp.MustCompile(`code: '([A-Za-z_]+)'`)
 
 // catalogConstants maps each Code constant catalog.go declares to its
 // string.

@@ -1,8 +1,10 @@
-import { CI_STEP } from '../../kit/vocab.ts';
+import { CI_STEP_SAID } from '../../kit/vocab.ts';
+import { session } from '../../../lib/session.svelte.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 
 const api = vi.hoisted(() => ({
+  facts: vi.fn().mockRejectedValue(new Error('unread')),
   deliveryEnvironments: vi.fn(),
   fleetEntities: vi.fn(),
   audit: vi.fn(),
@@ -24,8 +26,9 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, starterGroups, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfChartPick, releasesOf, cfErrs, cfNew, cfIfaces, cfChange, cfYaml, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit } from './arrives.ts';
+import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfAcceptHref, cfChartPick, releasesOf, cfErrs, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit, edLoad, edSave, edAsked, edPending, edRebase, cfSave } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
+import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
 import { ui } from '../../ui.svelte.ts';
 import Frame from '../../Frame.svelte';
 import { resetCore } from '../core.ts';
@@ -36,12 +39,13 @@ import { loadAt } from '../../testdata/pages.ts';
 // what each page's load takes from the address
 const derive = (r: Route) => ({ goal: goalOf(r.query), step: stepOf(r.query), use: r.query.get('use') || '', unknown: r.query.get('goal') || '', id: r.seg[1] ?? '', path: r.seg.slice(1).join('/') });
 import { route as resolve, type Route } from '../../router.ts';
+import * as drafts from '../draftStore.ts';
 
 const at = (hash: string) => { const r = resolve(hash); if (r.kind !== 'area') throw new Error(hash + ' is not ported'); return r.route as Route; };
 const meta = { asOf: '2026-11-30T10:00:00Z', completeness: 'complete' };
 const ENV = {
   environmentNames: ['dev', 'prod'], environmentTiers: { prod: 'prod' }, environments: [],
-  ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['dev', 'prod'], services: 2, provenance: 'declared', source: 'stages', segments: [{ from: 'dev', to: 'prod', gates: [{ type: 'approval', rule: '1 approval', state: 'pass', stages: 1 }] }] }],
+  ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['dev', 'prod'], services: 2, provenance: 'declared', source: 'stages', segments: [{ from: 'dev', to: 'prod', gates: [{ type: 'approval', rule: '1 approval', state: 'pass', stages: 1, group: 'services' }] }] }],
 };
 
 describe('the arrives-with routes (M10)', () => {
@@ -83,7 +87,7 @@ describe('the arrives-with routes (M10)', () => {
     api.audit.mockImplementation(async (q: { object?: string[] }) => (q.object ? { events: [], total: q.object[0] === 'bucket' ? 3 : 2 } : { events: [{ object: 'queue' }, { object: 'postgresql' }, { object: 'bucket' }], total: 9 }));
     const out = await splitOfferings([{ k: 'contract', t: 'Contracts', kinds: ['c'], count: 1, q: '' }, { k: 'offering', t: 'Offerings', kinds, count: 9, q: 'closed parameters, fixed or tunable' }], ['postgresql', 'redis']);
     // postgresql is the one the catalog declares; bucket and queue stay in the offerings' own repository
-    expect(out.map((r) => [r.t, r.count, r.obj ?? r.rest])).toEqual([['Contracts', 1, undefined], ['Offering postgresql', 2, 'postgresql'], ['Offerings', 7, ['postgresql']]]);
+    expect(out.map((r) => [r.t, r.count, r.obj ?? r.rest])).toEqual([['Contracts', 1, undefined], ['Offering postgresql', 2, 'postgresql'], ['Offerings, every one', 9, ['postgresql']]]);
   });
 
   it('reads what each environment offers from the newest published platform map, and keeps it in the next document', async () => {
@@ -92,7 +96,8 @@ describe('the arrives-with routes (M10)', () => {
     api.blockList.mockResolvedValue({ blocks: [{ kind: 'ladder', name: 'platform-map', ref: 'r', values: { environments: [{ name: 'prod', offerings: ['postgres'] }], ladders: [] } }], hidden: 0, pinned: false });
     const m = (await loadAt(pages, at('#/build'))).map as NonNullable<PlatformMap>;
     expect(m.avail).toEqual({ prod: ['postgres'] }); // dev is not listed: unknown, never none
-    expect(mapDoc(m).environments).toEqual([{ name: 'dev' }, { name: 'prod', offerings: ['postgres'] }]);
+    // R8-07 (RC73): the next document is the published one; dev, read from the Stages only, is not written into it
+    expect(mapDoc(m).environments).toEqual([{ name: 'prod', offerings: ['postgres'] }]);
     expect(availOf(null)).toBeUndefined();
     expect(rulesOf([{ name: 'platform-map', values: { assignments: [{ ladder: 'web', default: true }, { ladder: 'data', domain: 'data' }] } }])).toEqual({ web: { k: 'default' }, data: { k: 'domain', v: 'data' } });
     const r = { ...m, rules: { web: { k: 'default' as const } } };
@@ -111,37 +116,39 @@ describe('the arrives-with routes (M10)', () => {
   });
 
   it('checks the typed map through POST /api/block/plan and shows the refusal the kernel answers', async () => {
-    sessionStorage.clear();
+    (sessionStorage.clear(), localStorage.clear());
     api.blockPlan.mockRejectedValue(Object.assign(new ApiError(422, 'ladder blocks arrive with the declarative platform update', 'KindNotPlanned')));
     const m = mapOf({ ...ENV, ...meta } as never);
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/advanced'), map: m, cat: null } });
     flushSync();
     const ta = document.body.querySelector<HTMLTextAreaElement>('#cv-src')!;
     ta.value = ta.value + '\n'; ta.dispatchEvent(new Event('input', { bubbles: true }));
-    await vi.waitFor(() => expect(document.body.textContent).toContain('KindNotPlanned'), { timeout: 3000 });
+    // the code stays on data-code for tools and never reads as text (flow audit B6)
+    await vi.waitFor(() => expect(document.body.querySelector('#cv-errs [data-code="KindNotPlanned"]')).not.toBeNull(), { timeout: 3000 });
+    expect(document.body.querySelector('#cv-errs')?.textContent).not.toContain('KindNotPlanned');
     expect(api.blockPlan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ladder', name: 'platform-map' }));
     // the typed YAML is the shared draft's own text: the unsaved changes bar plans it
-    expect(sessionStorage.getItem('pacto-ladder-code')).toBe(ta.value);
+    expect(drafts.read<string>('platform-map-code', 'platform')?.value).toBe(ta.value);
     unmount(app);
   });
 
   it('leaves publishing the map to the one Review and publish (#600 M15l)', () => {
-    sessionStorage.clear();
+    (sessionStorage.clear(), localStorage.clear());
     const m0 = mapOf({ ...ENV, ...meta } as never);
-    sessionStorage.setItem('pacto-ladder-draft', JSON.stringify({ ...edFrom(m0), maxLifetime: '7d' }));
+    drafts.save('platform-map', 'platform', { ...edFrom(m0), maxLifetime: '7d' }, { base: { rev: '' }, source: '' });
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path'), map: m0, cat: null } });
     flushSync();
     expect(document.body.querySelector('[data-cvpublish]')).toBeNull();
     expect(document.body.textContent).not.toContain('Publish the map');
     // the sticky bar names the unsaved changes and opens their Review and publish (#600 M16 phase 9)
-    expect(document.body.querySelector('[data-bk-bar]')?.textContent).toContain('1 unsaved change');
+    expect(document.body.querySelector('[data-bk-bar]')?.textContent).toContain('Unsaved changes');
     expect(document.body.querySelector('[data-bk-bar] [data-cf-review]')?.textContent).toBe('Review and publish (1)');
-    sessionStorage.clear();
+    (sessionStorage.clear(), localStorage.clear());
     unmount(app);
   });
 
   it('reorders and takes off a ladder step on Path to production as a draft, and inserts with \'+\' through the create mode', () => {
-    sessionStorage.clear();
+    (sessionStorage.clear(), localStorage.clear());
     const m = mapOf({ ...ENV, environmentNames: ['dev', 'staging', 'prod'], ladders: [{ ...ENV.ladders[0], stations: ['dev', 'prod'] }, { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, segments: [], stations: ['dev', 'staging'] }], ...meta } as never);
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path?focus=ladder:web'), map: m, cat: null } });
     flushSync();
@@ -164,10 +171,19 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.querySelector('#envc-nh')?.textContent).toContain('staging already exists');
     expect(document.body.querySelector('#envc-nh')?.textContent).not.toContain('NameTaken');
     expect(name.hasAttribute('aria-invalid')).toBe(false);
-    expect(document.body.querySelector<HTMLButtonElement>('[data-envc-add]')!.disabled).toBe(true);
+    const add = document.body.querySelector<HTMLButtonElement>('[data-envc-add]')!;
+    expect(add.disabled).toBe(true);
+    // a disabled Add to draft says why beside it (path coverage, root cause 5)
+    expect(document.getElementById(add.getAttribute('aria-describedby')!)!.textContent!.length).toBeGreaterThan(0);
     document.body.querySelector<HTMLButtonElement>('[data-envc-use="staging"]')!.click(); flushSync();
-    expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].path).toEqual(['dev', 'prod', 'staging']);
-    unmount(ins); sessionStorage.clear();
+    // R8-24 (RC69): Use it here stays on the form, so the move-checks choice is made before staging joins the ladder
+    // (at the end of a ladder there are no checks to move, so it joins at once)
+    if (document.body.querySelector('[data-envc-useadd]')) {
+      expect(document.body.querySelector('[data-envc-mv]')).not.toBeNull();
+      document.body.querySelector<HTMLButtonElement>('[data-envc-useadd="staging"]')!.click(); flushSync();
+    }
+    expect(drafts.read<EdDraft>('platform-map', 'platform')!.value.ladders[0].path).toEqual(['dev', 'prod', 'staging']);
+    unmount(ins); (sessionStorage.clear(), localStorage.clear());
   });
 
   it('reads the registries, the installation, what Pacto found and who an advisory affects', async () => {
@@ -180,7 +196,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(api.audit).toHaveBeenLastCalledWith({ kind: ['contract'], limit: 6 });
     api.fleetAffected.mockResolvedValue({ query: 'CVE-1', items: [], summary: {} });
     resetCore(); // the environments read is shared by every page within a snapshot: new ladders are a new snapshot
-    api.deliveryEnvironments.mockResolvedValue({ ladders: [{ segments: [{ from: 'test', to: 'prod', gates: [{ type: 'vuln', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h', state: 'clear', stages: 1 }] }] }] });
+    api.deliveryEnvironments.mockResolvedValue({ ladders: [{ segments: [{ from: 'test', to: 'prod', gates: [{ type: 'vuln', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h', state: 'clear', stages: 1, group: 'services' }] }] }] });
     expect(await loadAt(pages, at('#/vulnerabilities/CVE-1'))).toMatchObject({ adv: { query: 'CVE-1', items: [], summary: {} }, gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h' }] });
     expect(api.fleetAffected).toHaveBeenCalledWith('CVE-1', 500, ['affected', 'underInvestigation', 'notAffected']);
     expect(api.fleetAffected).toHaveBeenCalledWith('CVE-1', 50, ['unknown']);
@@ -209,7 +225,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(Object.fromEntries(Object.entries(host).map(([k, x]) => [k, x.v]))).toEqual({ registry: 'ghcr.io/o', 'dashboard.mcp.enabled': true, 'delivery.flux.enabled': true });
     const fm = fieldMap(SCHEMA);
     const rc = fm.get('replicaCount')!;
-    expect(setShow({}, valueAt('replicaCount', rc, undefined, host))).toBe('unknown');
+    expect(setShow({}, valueAt('replicaCount', rc, undefined, host))).toBe('unknown: Pacto could not read it from the installation');
     const decl = { kind: 'settings', name: 'pacto-settings', ref: 'r/pacto-settings:settings-2@sha256:b', signer: 'alice', values: { profile: 'platform', delivery: { breakGlass: { windowMinutes: 60 } } } };
     expect(versionOf(decl)).toBe('2');
     expect(valueAt('profile', fm.get('profile'), decl, host)).toMatchObject({ v: 'platform', src: 'declared' });
@@ -230,25 +246,30 @@ describe('the arrives-with routes (M10)', () => {
   const declOf = (write: boolean): SetDecl => ({ schema: SCHEMA, history: HIST, write, agents: [] });
 
   it('opens Edit on an agent access row prefilled from the published document, which plans the same document again (M13c2)', async () => {
-    sessionStorage.clear();
+    (sessionStorage.clear(), localStorage.clear());
     const agents = [{ kind: 'agent-access', name: 'reviewers', ref: 'reg/pacto-agent-access:reviewers-1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:reviewer'], tools: ['pacto_block_list', 'pacto_block_plan'], namespaces: ['*'], environments: ['dev'] } }];
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(false), agents } } }); flushSync();
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } } }); flushSync();
     document.body.querySelector<HTMLButtonElement>('[data-agedit="reviewers"]')!.click();
-    expect(JSON.parse(sessionStorage.getItem('pacto-cf-agent')!)).toEqual({ name: 'reviewers', edit: 'reviewers', mode: 'propose', ids: 'sa:agents:reviewer', envs: ['dev'] });
-    // the address names what is edited and where it returns (#600 M15l P8)
+    // RC46 (R11-07): opening the edit keeps no draft; the address names what is edited and where it returns (#600 M15l P8)
+    expect(drafts.read('wizard', 'agent')).toBeNull();
     expect(location.hash).toBe('#/build/new?goal=agent&step=1&edit=reviewers&back=%23%2Fsettings%2Fagents');
     // the row is a sentence derived from its tools and where it acts (#600 M16 phase 11)
     const row = document.body.querySelector('#set-agents .src-i')!;
     expect(row.querySelector('b')!.textContent).toBe('reviewers');
     expect(row.querySelector('[data-aglevel]')!.textContent).toBe('can draft changes in dev; a person approves each one');
-    expect(row.textContent).toContain('sa:agents:reviewer · signed by oidc:alice');
+    expect(row.textContent).toContain('sa:agents:reviewer · signed by alice');
     unmount(app);
     document.body.innerHTML = '';
     api.blockPlan.mockResolvedValue({ kind: 'agent-access', name: 'reviewers', declarations: 'identities: []', intentDigest: 'sha256:a', changed: ['tools'], refusals: [] });
-    const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=4'), map: null, clusters: null } });
+    // the form opens on the grant as published, read by the edit its address names
+    api.blockList.mockResolvedValue({ blocks: agents });
+    location.hash = '#/build/new?goal=agent&step=4&edit=reviewers';
+    const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=4&edit=reviewers'), map: null, clusters: null } });
     await vi.waitFor(() => expect(document.body.querySelector('[data-cfchanged]')?.textContent).toBe('Changes tools'));
     expect(api.blockPlan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'agent-access', name: 'reviewers', values: expect.objectContaining({ identities: ['sa:agents:reviewer'], environments: ['dev'] }) }));
     expect(document.body.textContent).toContain('Editing agent access reviewers');
+    // a prefilled form is not a draft: nothing is kept until the person changes something
+    expect(drafts.read('wizard', 'agent')).toBeNull();
     unmount(four);
     // the form asks only what the document carries: no expiry and no role it would never write (P7)
     const two = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=2&edit=reviewers'), map: null, clusters: null } });
@@ -256,6 +277,68 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.querySelector('[data-cff="expDays"]')).toBeNull();
     expect(document.body.textContent).not.toMatch(/expires in|Role, read-only/);
     unmount(two);
+  });
+
+  // R6-34 (RC58): with a grant of a level published, its button adds the agent to that grant (Who may connect), never a
+  // second grant of the same level through the whole wizard; a level with none starts the wizard at that level
+  it('R6-34: Give an agent read-only access adds to the read-only grant that exists', () => {
+    (sessionStorage.clear(), localStorage.clear());
+    const agents = [{ kind: 'agent-access', name: 'agents-read-only', ref: 'reg/x:1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:a'], tools: ['pacto_block_list'], namespaces: ['*'] } }];
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } } }); flushSync();
+    const ro = document.body.querySelector<HTMLButtonElement>('[data-add-agent="read"]')!;
+    expect(ro.getAttribute('data-add-to')).toBe('agents-read-only');
+    expect(document.body.querySelector('a[data-add-agent="propose"]'), 'no propose grant yet: the wizard at that level').not.toBeNull();
+    ro.click();
+    expect(location.hash).toBe('#/build/new?goal=agent&step=3&edit=agents-read-only&back=%23%2Fsettings%2Fagents');
+    unmount(app);
+  });
+
+  it('keeps the agent flow\'s Continue disabled with its reason until the step passes (path coverage, root cause 2)', () => {
+    drafts.save('wizard', 'agent', { name: 'reviewers', mode: 'read', ids: '', envs: [] }, { base: { rev: '' }, source: '' });
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=3'), map: null, clusters: null } }); flushSync();
+    const go = document.body.querySelector<HTMLButtonElement>('[data-cfnext="3"]')!;
+    expect(go.disabled).toBe(true);
+    expect(document.getElementById(go.getAttribute('aria-describedby')!)!.textContent).toBe('Name at least one agent identity.');
+    expect(document.body.textContent).not.toContain('ParameterRequired');
+    unmount(app); document.body.innerHTML = ''; (sessionStorage.clear(), localStorage.clear());
+  });
+
+  it('keeps the offer flow\'s Continue disabled with its reason until something is picked (path coverage, root cause 2)', () => {
+    (sessionStorage.clear(), localStorage.clear());
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: [] } }); flushSync();
+    const go = document.body.querySelector<HTMLButtonElement>('[data-cfnext="1"]')!;
+    expect(go.disabled).toBe(true);
+    expect(document.getElementById(go.getAttribute('aria-describedby')!)!.textContent).toBe('Pick what to offer.');
+    unmount(app); document.body.innerHTML = ''; (sessionStorage.clear(), localStorage.clear());
+  });
+
+  // flow audit C1 and C2: a view-only person reads one sentence and gets no control that changes agent access; the agent
+  // access flow reads as a page of Settings > Agents, the one agent-access path
+  it('shows a view-only person no Add agent, Edit or Revoke, and keeps the agent flow under Settings', async () => {
+    const agents = [{ kind: 'agent-access', name: 'reviewers', ref: 'reg/pacto-agent-access:reviewers-1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:reviewer'], tools: ['pacto_block_list'], namespaces: ['*'], environments: ['dev'] } }];
+    for (const [decl, who] of [[declOf(false), null], [declOf(true), { mode: 'shared', signedIn: true, user: 'pat', name: 'Pat', groups: ['team-orders'] }]] as const) {
+      session.data = who as never;
+      const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...decl, agents } } }); flushSync();
+      // W34 RC58: a person outside team platform drafts the grant (the form says so); with no write, the access request
+      if (who) expect(document.body.querySelector('[data-add-agent-draft]')!.textContent).toContain('goes to them as a draft');
+      else expect(document.body.querySelector('[data-add-agent]'), 'no Add agent').toBeNull();
+      // R9-38 (RC81): a person whose change goes to team platform as a draft changes and revokes a grant too (the same
+      // draft flow as Add); a view-only person gets none
+      if (who) expect(document.body.querySelector('[data-agedit]'), 'Edit drafts the change').not.toBeNull();
+      else expect(document.body.querySelector('[data-agedit], [data-agpropose]'), 'no Edit').toBeNull();
+      // one permission sentence: view only, or for a person outside team platform that their changes go to it (cold test 12 C19)
+      expect(document.body.textContent!.match(/view only|your changes go to them/gi) ?? [], 'one permission sentence').toHaveLength(1);
+      unmount(app); document.body.innerHTML = '';
+    }
+    session.data = null;
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } } }); flushSync();
+    // R6-34: reviewers is a read-only grant, so read-only access adds to it; no propose grant, so that one starts the wizard
+    expect(document.body.querySelector('[data-add-agent="read"]')!.getAttribute('data-add-to')).toBe('reviewers');
+    expect(document.body.querySelector('[data-add-agent="propose"]')!.getAttribute('href')).toContain('mode=propose');
+    unmount(app); document.body.innerHTML = '';
+    const flow = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=1'), map: null, clusters: null } }); flushSync();
+    expect([...document.body.querySelectorAll('.crumb a, nav[aria-label="Breadcrumb"] a')].map((a) => a.textContent)).toEqual(['Settings', 'Agents']);
+    unmount(flow);
   });
 
   it('draws Settings from the newest settings declaration: its version, its values, its history, read-only without settingsWrite', () => {
@@ -268,10 +351,10 @@ describe('the arrives-with routes (M10)', () => {
     expect(b.querySelector('.ph .n')!.textContent).toBe('Who can do what, and how Pacto connects.');
     expect(b.querySelector('.selfm summary')!.textContent).toContain('Version 2');
     expect([...b.querySelectorAll('.set-g[data-sg]')].map((d) => d.getAttribute('data-sg'))).toEqual(['identity', 'owners']);
-    expect(b.querySelector('#set-qn')!.textContent).toMatch(new RegExp(`^${SETI.length} settings in ${SETG.length} groups, \\d+ more under Advanced > Every chart value$`));
+    expect(b.querySelector('#set-qn')!.textContent).toBe('Settings by group, more under Advanced > Every chart value');
     // Find searches every tab
     const qi = b.querySelector<HTMLInputElement>('#set-q')!; qi.value = 'leader election'; qi.dispatchEvent(new Event('input')); flushSync();
-    expect(b.querySelector('#set-qn')!.textContent).toBe('1 setting match on every tab');
+    expect(b.querySelector('#set-qn')!.textContent).toBe('Settings that match on every tab are listed below');
     expect(b.querySelector<HTMLElement>('[data-skey="leaderElection.enabled"]')!.hidden).toBe(false);
     qi.value = 'kernelEvidence.staleness'; qi.dispatchEvent(new Event('input')); flushSync();
     expect(b.querySelector('[data-skey="controller.kernelEvidence.staleness"]'), 'Every chart value answers the search').not.toBeNull();
@@ -283,7 +366,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(b.querySelector('details[data-sg="profile"] select')).toBeNull();
     expect(b.querySelector('.callout.warn')!.textContent).toContain('local dashboard');
     const hist = b.querySelector('details[data-sg="history"]')!;
-    expect(hist.querySelector('summary')!.textContent).toContain('version 2 is current · 2 versions');
+    expect(hist.querySelector('summary')!.textContent).toContain('version 2 is current');
     expect(hist.textContent).toContain('replicaCount: 1 → 2');
     expect(hist.querySelector('button')).toBeNull();
     expect(b.querySelector('#set-seed a')!.getAttribute('href')).toBe('#/build/path');
@@ -320,15 +403,16 @@ describe('the arrives-with routes (M10)', () => {
     expect((ui.dialog as { code: { files: { name: string; text: string }[] } }).code.files[0]).toMatchObject({ name: 'settings.yaml', text: expect.stringContaining('replicaCount: 2') });
     ui.dialog = null; unmount(code);
     const none = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/advanced'), inst: null, audit: null, clusters: null, decl: { schema: SCHEMA, history: [], write: false, agents: null } } }); flushSync();
-    expect(b.querySelector('.selfm summary')!.textContent).toContain('No settings version yet');
-    expect(b.querySelector('[data-skey="replicaCount"] .set-ro')!.textContent).toBe('unknown');
+    expect(b.querySelector('.selfm summary')!.textContent).toContain('Settings not published yet');
+    expect(b.querySelector('[data-skey="replicaCount"] .set-ro')!.textContent).toBe('unknown: Pacto could not read it from the installation');
     unmount(none); document.body.innerHTML = '';
   });
 
   it('edits a setting, previews the plan and publishes it as the next version when the caller may write settings', async () => {
     location.hash = '#/settings';
     api.blockPlan.mockResolvedValue({ kind: 'settings', changed: ['replicaCount'], intentDigest: 'sha256:i', declarations: 'replicaCount: 3\n' });
-    api.blockPublish.mockResolvedValue({ ref: 'reg/pacto-settings:settings-3@sha256:c', draft: false });
+    // the store serves the published version once it is written (R4-01: the receipt waits for the read-back)
+    api.blockPublish.mockImplementation(async () => { api.blockList.mockResolvedValue({ blocks: [{ ...HIST[0], ref: 'reg/pacto-settings:settings-3@sha256:c' }, ...HIST], hidden: 0, pinned: false }); return { ref: 'reg/pacto-settings:settings-3@sha256:c', draft: false }; });
     api.blockGet.mockResolvedValue({ inputSchema: SCHEMA });
     api.blockList.mockResolvedValue({ blocks: HIST, hidden: 0, pinned: false });
     api.capabilities.mockResolvedValue({ settingsWrite: true });
@@ -337,15 +421,15 @@ describe('the arrives-with routes (M10)', () => {
     expect(b.querySelector('details[data-sg="profile"] select')).not.toBeNull();
     const n = b.querySelector<HTMLInputElement>('[data-skey="replicaCount"] input[type=number]')!;
     n.value = '3'; n.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
-    expect(b.querySelector('#set-pend')!.textContent).toContain('replicaCount: 2 → 3');
-    (b.querySelector('#set-pend .btn.primary') as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(b.querySelector('#pv-h')).not.toBeNull());
+    expect(b.querySelector('#set-pend')!.textContent).toContain('Operator replicas: 2 → 3');
+    // R5-04 (RC50): the one Review and publish (ChangeFlow), then the result named from the planned change
+    (b.querySelector('#set-pend [data-cf-review]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(b.querySelector('#set-pend [data-cf-publish]')?.getAttribute('aria-busy')).toBeNull());
     expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'settings', values: { profile: 'platform', scope: 'cluster', replicaCount: 3 } });
-    [...b.querySelectorAll<HTMLButtonElement>('#set-pend button')].find((x) => x.textContent === 'Apply the change')!.click(); flushSync();
-    [...b.querySelectorAll<HTMLButtonElement>('#set-pend button')].find((x) => x.textContent === 'Confirm and publish')!.click();
-    await vi.waitFor(() => expect(b.querySelector('[role=status].callout')?.textContent).toContain('settings-3'));
+    expect(b.querySelector('#set-pend .cf-sents')!.textContent).toContain('Operator replicas: 2 → 3');
+    (b.querySelector('#set-pend [data-cf-publish]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(b.querySelector('#set-pend [data-cf-result]')?.getAttribute('data-cf-result')).toBe('Published'));
     expect(api.blockPublish).toHaveBeenCalledWith({ kind: 'settings', values: { profile: 'platform', scope: 'cluster', replicaCount: 3 }, intentDigest: 'sha256:i' });
-    expect(b.querySelector('#set-pend')).toBeNull();
     // Roll back to an earlier version: its whole document is the change; it opens the settings-rollback confirm, which
     // plans that version (installSettingsActs)
     expect([...b.querySelectorAll<HTMLButtonElement>('details[data-sg="history"] button')].find((x) => x.textContent === 'Roll back to version 1')!.dataset.act).toBe('settings-rollback:1');
@@ -355,11 +439,11 @@ describe('the arrives-with routes (M10)', () => {
   it('keeps the create step between 1 and 4 and knows the goals', () => {
     expect(stepOf(new URLSearchParams('step=9'))).toBe(4);
     expect(stepOf(new URLSearchParams('step=x'))).toBe(1);
-    expect(goalOf(new URLSearchParams('goal=offer'))?.[1]).toBe('Offer something to teams');
+    expect(goalOf(new URLSearchParams('goal=offer'))?.[1]).toBe('Offer to teams');
     expect(goalOf(new URLSearchParams('goal=nope'))).toBeUndefined();
   });
 
-  it('draws each route with the arrives-with block naming its story, and API strings as text', () => {
+  it('draws each route with the arrives-with block naming its story, and API strings as text', async () => {
     const draw = (hash: string, data: object = {}) => { const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at(hash), ...data } }); flushSync(); const h = document.body.innerHTML; unmount(app); document.body.innerHTML = ''; return h; };
     expect(draw('#/settings/safety')).toContain('which gates judge vulnerabilities is unknown');
     expect(draw('#/settings/safety', { gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'r' }] })).toContain('Into prod');
@@ -368,11 +452,16 @@ describe('the arrives-with routes (M10)', () => {
     const adv = { query: 'CVE-1', asOf: '2026-12-01T00:00:00Z', completeness: 'complete', total: 2, summary: { affected: 1, notAffected: 1, underInvestigation: 0, unknown: 0, notFound: 0, services: 1, owners: 1, consumers: 0 }, items: [
       { service: '<b>r</b>', serviceKey: 'service:r', revision: { key: 'r@1', version: '1.0.0' }, status: 'affected', severity: 'critical', fixedIn: '1.9.4', packages: [{ name: 'jsonkit', version: '1.9.1' }], runsIn: [{ target: 't', environment: 'prod' }], runsInTotal: 1, owner: 'pay', consumers: { items: [], total: 0 } },
       { service: 'l', serviceKey: 'service:l', revision: { key: 'l@1', version: '2.0.0' }, status: 'notAffected', packages: [{ name: 'jsonkit', version: '1.9.1' }], runsIn: [], runsInTotal: 0, consumers: { items: [], total: 0 } }] };
-    const v = draw('#/vulnerabilities/CVE-1', { adv, gates: [{ into: 'prod', min: 'critical', age: '168h', rule: '' }] });
+    // the advisory's counts are served (pkg/facts cve.*): the page draws what the facts answer, once they land
+    const served: Record<string, [number, string]> = { 'cve.affected': [1, 'service'], 'cve.production': [1, 'service'], 'cve.vex': [1, 'service'], 'cve.owners': [1, 'owner'], 'cve.running': [1, 'service'] };
+    api.facts.mockImplementation(async (q: { keys?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => ({ key, total: served[key]?.[0] ?? 0, known: true, rows: [], unit: served[key]?.[1] ?? 'service', scope: {}, asOf: '' })) }));
+    const app0 = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/vulnerabilities/CVE-1'), adv, gates: [{ into: 'prod', min: 'critical', age: '168h', rule: '' }] } });
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    flushSync(); const v = document.body.innerHTML, vt = document.body.textContent ?? ''; unmount(app0); document.body.innerHTML = '';
     expect(v).toContain('1 service affected, 1 in production; 1 not affected (VEX)');
     expect(v).toContain('VulnerabilityBlocksPromotion');
     expect(v).toContain('Plan the upgrade');
-    expect(v).toContain('Notify 1 owner');
+    expect(vt).toContain('Notify 1 owner');
     expect(v).toContain('&lt;b&gt;r&lt;/b&gt;');
     expect(v).not.toContain('data-arrives');
     const repo = draw('#/repositories/github.com/o/r', { repo: { entity: { kind: 'repository', key: 'github.com/o/r', label: 'github.com/o/r' }, meta, repository: { facts: { caller: 'old', callerReason: '<b>x</b>', provenance: 'attested', plan: { state: 'blocked' }, services: [], servicesTotal: 1 }, services: [{ kind: 'service', key: 's', label: 'pay', status: 'NonCompliant' }], servicesTotal: 1, owners: [{ key: 'o', label: 'payments' }], publishes: [], publishesTotal: 0, runs: [], badges: [] } } });
@@ -383,12 +472,13 @@ describe('the arrives-with routes (M10)', () => {
     expect(repo).toContain('href="#/settings?q=dashboard.badges"');
     expect(repo).not.toContain('shown in the README');
     // the CI step is one instruction shared with Home, and CI publisher trust is linked by its own name (P12)
-    expect(repo).toContain(CI_STEP);
+    expect(repo).toContain(CI_STEP_SAID); expect(repo).not.toMatch(/<p[^>]*>[^<]*pacto ci init/);
     expect(repo).toContain('href="#/sources/connect?kind=ci&amp;step=2"');
     expect(repo).toContain('&lt;b&gt;x&lt;/b&gt;');
     expect(repo).not.toContain('data-arrives');
     expect(draw('#/build/new?goal=agent&step=2', { map: null })).not.toContain('data-arrives');
-    const h = draw('#/build/advanced', { map: mapOf({ ...ENV, ladders: [{ ...ENV.ladders[0], name: '<img src=x>' }], ...meta } as never), cat: null });
+    // an environment's name from the published map is text (the ladders' names come from the served ladders fact)
+    const h = draw('#/build/advanced', { map: mapOf({ ...ENV, ...meta } as never, '', { environments: [{ name: '<img src=x>' }] }), cat: null });
     expect(h).toContain('&lt;img src=x&gt;');
     expect(h).not.toContain('<img src=x>');
   });
@@ -409,7 +499,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(t).toContain('covered by an exception, expires 2026-12-20');
     // P10: one Open in Audit log on the page, the section's, which keeps every event about the services (exceptions too)
     const links = [...page.querySelectorAll('a')].filter((a) => a.textContent === 'Open in Audit log');
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['#/audit?obj=pay%2Cweb']);
+    // the drill of the one pattern: the log on the section's filter, carrying the way back
+    expect(links.map((a) => new URLSearchParams(a.getAttribute('href')!.split('?')[1]).get('obj'))).toEqual(['pay,web']);
     expect(page.querySelector('[id=v-act]')!.parentElement!.textContent).not.toContain('Open in Audit log');
     // P6: the revision drawer shows the exception and opens its drawer on that exception
     const fit = draw('#/vulnerabilities/CVE-1?focus=svc:pay', { adv, gates: null, aud });
@@ -432,27 +523,22 @@ describe('the arrives-with routes (M10)', () => {
   const CAT = { offerings: [{ n: 'xbucket', key: 'offering:xbucket', v: '', prov: 'inferred', pub: 'crossplane', src: 'xbuckets.acme.io', xrd: true, fixed: [], tune: [{ k: 'class', kind: 'enum', vals: ['s', 'm'] }], life: 'unknown', consumers: 0, hidden: 0, requestable: false, ref: 'ghcr.io/acme/xbucket@sha256:aa' }],
     offTotal: 1, inferredOff: 1, golden: [{ n: 'springboot', key: 'template:default/springboot', v: '', prov: 'inferred', pub: 'backstage', sig: '', created: 0, acceptable: true }], gpTotal: 1, asOf: meta.asOf, partial: false, limits: [] };
 
-  it('groups the starter offerings, every one of them once, an unnamed one under Other (build-23)', () => {
-    const all = cfStarters('offer');
-    const g = starterGroups([...all, { ...all[0], id: 'brand-new' }]);
-    expect(g.map((x) => x[1])).toEqual(['Network', 'Data', 'Security', 'Runtime', 'Operations', 'Other']);
-    expect(g.flatMap((x) => x[2]).map((x) => x.id).sort()).toEqual([...all.map((x) => x.id), 'brand-new'].sort());
-    expect(g.at(-1)![2].map((x) => x.id)).toEqual(['brand-new']);
-  });
 
-  it('lists the starter catalog Pacto ships in Offer something and the create flow, as a catalog start', async () => {
+  it('lists the starter catalog Pacto ships in The catalog and the create flow, as a catalog start', async () => {
     expect(STARTER.filter((x) => x.kind === 'offering').map((x) => x.name)).toEqual(expect.arrayContaining(['postgresql', 'certificate', 'cache', 'observability']));
     expect(STARTER.some((x) => x.kind === 'template')).toBe(true);
     expect(cfStarters('offer').find((x) => x.id === 'cache')).toMatchObject({ src: 'starter', start: { catalog: '' } });
     const decl = { ...CAT.offerings[0], n: 'postgresql', key: 'offering:postgresql', prov: 'declared' };
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/offer'), cat: { ...CAT, offerings: [...CAT.offerings, decl] }, ifaces: [] } });
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/catalog'), cat: { ...CAT, offerings: [...CAT.offerings, decl] }, ifaces: [] } });
     flushSync();
     const rows = [...document.body.querySelectorAll('[data-bk-starter]')].map((b) => b.getAttribute('data-bk-starter'));
     expect(rows).toContain('certificate');
     expect(rows).not.toContain('postgresql');
     expect(document.body.querySelector('[data-bk-starter="cache"] a.btn')?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=cache');
+    // a found XRD is accepted one way only (flow audit C2, D16; U42): its Build page's drawer, behind The catalog door
+    expect(document.body.querySelector('[data-bk-accept="xbucket"]')?.getAttribute('href')).toBe('#/build/offer/xbucket?accept=1');
     unmount(app);
-    sessionStorage.clear();
+    (sessionStorage.clear(), localStorage.clear());
     const cf = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1&use=cache'), cat: CAT, releases: [], teams: [] } });
     flushSync();
     expect(document.body.querySelector('[data-cftab="starter"]')?.getAttribute('aria-selected')).toBe('true');
@@ -460,36 +546,82 @@ describe('the arrives-with routes (M10)', () => {
     // Your own (build-23): I have a chart reads where it lives and continues with the helm wrap it names
     (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click();
     flushSync();
+    // No, build it here lists what your clusters can create, so it never ends in a dead end (dead-end, path coverage)
+    (document.body.querySelector('[data-cfownmode="build"]') as HTMLButtonElement).click();
+    flushSync();
+    expect(document.body.querySelector('[data-cfown-found]') ?? document.body.querySelector('#cf-own-r a, #cf-own-r button'), 'a way on').not.toBeNull();
+    (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click();
+    flushSync();
     (document.body.querySelector('[data-cfownmode="have"]') as HTMLButtonElement).click();
     flushSync();
     const ref = document.body.querySelector('[data-cfownref]') as HTMLInputElement;
     ref.value = 'bitnami/redis'; ref.dispatchEvent(new Event('input')); flushSync();
-    expect(document.body.querySelector('#cf-own-r')?.textContent).toContain('ProducerVersionMissing');
+    // cold test 11 and flow audit B6: the code stays in data (on the line or a child of it), the words name the field
+    expect(document.body.querySelector('#cf-own-r[data-code], #cf-own-r [data-code]')?.getAttribute('data-code')).toBe('ProducerVersionMissing');
+    expect(document.body.querySelector('#cf-own-r')?.textContent, 'the code stays off the words (flow audit B6)').not.toContain('ProducerVersionMissing');
     ref.value = 'bitnami/redis:19.0.1'; ref.dispatchEvent(new Event('input')); flushSync();
     (document.body.querySelector('[data-cfuseown]') as HTMLButtonElement).click();
     flushSync();
     expect(document.body.querySelector('#cf-ph')?.textContent).toContain('redis');
     unmount(cf);
-    sessionStorage.clear();
+    (sessionStorage.clear(), localStorage.clear());
     // Add… (build-14): an environment's panel lists the declared offerings it does not have, and one click drafts one there
     const dev = { ...decl, envs: ['dev'], envsPartial: false };
+    // the environment's offerings are the server's (pkg/facts environment.offerings): prod has none yet
+    resetCore();
+    api.facts.mockImplementation(async (q: { keys: string }) => ({ facts: String(q.keys).split(',').map((key) => ({ key, total: 0, known: key === 'environment.offerings', rows: [], unit: 'offering', scope: {}, asOf: '' })) }));
     const b = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path?focus=env:prod'), map: mapOf({ ...ENV, ...meta } as never), cat: { ...CAT, offerings: [dev], offTotal: 1 } } });
-    flushSync();
+    for (let i = 0; i < 3; i++) { await new Promise((r) => setTimeout(r, 0)); flushSync(); }
     const add = [...document.body.querySelectorAll<HTMLButtonElement>('.mp-addto .cv-cl button')].find((x) => x.textContent === 'postgresql')!;
     add.click(); flushSync();
     expect(document.body.querySelector('.mp-addto p[role="status"]')?.textContent).toContain('postgresql is available in prod in this draft.');
-    expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).avail).toEqual({ prod: ['postgresql'] });
+    expect(drafts.read<EdDraft>('platform-map', 'platform')!.value.avail).toEqual({ prod: ['postgresql'] });
     unmount(b);
-    sessionStorage.clear();
+    (sessionStorage.clear(), localStorage.clear());
+  });
+
+  // cold test dead ends (maintainer, 2026-12-17): Offer to teams > Your own > No, build it here lists what the clusters can
+  // create (the kinds a producer defines), or says how to get some; golden path > Your own says what a template is and how on
+  it('leads Your own forward: what the clusters can create, and what a template is with a way on', () => {
+    (sessionStorage.clear(), localStorage.clear());
+    const cf = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    expect([...document.body.querySelectorAll('.crumb a, .crumb span[aria-current]')].map((x) => x.textContent)).toEqual(['Build', 'The catalog', 'Offer to teams']);
+    expect(document.body.querySelector('[data-bk-level]')?.getAttribute('data-bk-level')).toBe('2');
+    (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click(); flushSync();
+    (document.body.querySelector('[data-cfownmode="build"]') as HTMLButtonElement).click(); flushSync();
+    // what the clusters can create is brought in from The catalog, never listed a second time here (U42)
+    expect(document.body.querySelectorAll('[data-cfbuild] [data-cfpick]')).toHaveLength(0);
+    expect(document.body.querySelector('[data-cfbuild] [data-cfbuildgo="bring-in"]')?.getAttribute('href')).toBe('#/build/catalog?open=bring-in');
+    unmount(cf); (sessionStorage.clear(), localStorage.clear());
+    // nothing the clusters can create: install a producer, never a dead end
+    const none = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: { ...CAT, offerings: CAT.offerings.map((o) => ({ ...o, xrd: false })) }, releases: [], teams: [] } });
+    flushSync();
+    (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click(); flushSync();
+    (document.body.querySelector('[data-cfownmode="build"]') as HTMLButtonElement).click(); flushSync();
+    expect(document.body.querySelector('[data-cfbuild] [data-cfpick]')).toBeNull();
+    expect(document.body.querySelector('[data-cfbuildgo="producer"]')?.getAttribute('href')).toBe('#/build/catalog?import=producer');
+    unmount(none); (sessionStorage.clear(), localStorage.clear());
+    const gp = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=golden-path&step=1'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    expect([...document.body.querySelectorAll('.crumb a, .crumb span[aria-current]')].map((x) => x.textContent)).toEqual(['Build', 'The catalog', 'Save as a golden path']);
+    (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click(); flushSync();
+    expect(document.body.querySelector('[data-cfgpown]')?.textContent).toContain('a template: a starter repository');
+    expect(document.body.querySelector('[data-cfgpnone] a[target="_blank"]')?.getAttribute('href')).toMatch(/^https:\/\/pacto\.run\/[^/]+\/golden-paths\/$/);
+    // a golden path's planner takes no starter catalog start, so its wizard offers none (round 9 B4)
+    expect(document.body.querySelector('[data-cfgpgo="starter"]')).toBeNull();
+    expect(document.body.querySelector('[data-cfgpgo="portal"]')?.textContent).toBe('Connect your portal');
+    unmount(gp); (sessionStorage.clear(), localStorage.clear());
   });
 
   it('lists what Pacto found as the start the kernel plans, and parses running releases', () => {
-    expect(cfFound('offer', CAT as never)).toMatchObject([{ id: 'xbucket', start: { inferred: 'ghcr.io/acme/xbucket@sha256:aa' }, params: ['class'] }]);
+    // R13-32 (RC37): a found offering (an XRD) is listed in the Found tab too, its card opening its one accept flow on its
+    // Build page (U42: one accept path), never planned from the wizard
+    expect(cfFound('offer', CAT as never).every((p) => p.href === cfAcceptHref('offer', p.id))).toBe(true);
+    expect(cfAcceptHref('offer', 'xbucket')).toBe('#/build/offer/xbucket?accept=1');
+    expect(cfAcceptHref('golden-path', 'springboot')).toBe('#/build/new?goal=golden-path&step=1&use=springboot');
     expect(cfFound('golden-path', CAT as never)).toMatchObject([{ id: 'springboot', start: { inferred: 'default/springboot' } }]);
     expect(cfFound('offer', null)).toEqual([]);
-    // a found offering says what it gives and where its producer found it (D-91)
-    const x = { offerings: [{ ...(CAT as { offerings: object[] }).offerings.find((o) => (o as { n: string }).n === 'xbucket'), producer: 'crossplane-1', pub: 'crossplane', summary: 'S3 bucket' }], golden: [] };
-    expect(cfFound('offer', x as never, { 'crossplane-1': 'production' })).toMatchObject([{ says: 'S3 bucket', tag: 'Crossplane · production' }]);
     // a plain Helm release or a labelled group that serves is found; a GitOps group, a batch job or a lone workload is only Not listed
     const rel = releasesOf([
       { label: 'redis-master', scope: 'cache-ns', secondary: 'StatefulSet', group: { rule: 'helm', namespace: 'cache-ns', name: 'redis', key: 'helm/cache-ns/redis' } },
@@ -499,11 +631,10 @@ describe('the arrives-with routes (M10)', () => {
       { label: 'k8s:x/shop/Deployment/lone', scope: 'shop', secondary: 'Deployment' },
     ], () => 'hub');
     expect(rel.map((r) => [r.name, r.kind, r.found])).toEqual([['redis', 'helm', true], ['reports-api', 'objects', true], ['exporter', 'helm', false], ['shop', 'objects', false], ['lone', 'objects', false]]);
-    expect(cfFound('offer', CAT as never, {}, rel).slice(1).map((x) => [x.title, x.says, x.tag, x.start])).toEqual([
-      ['redis', 'running · Helm release redis in cache-ns', 'running', { wrap: { kind: 'helm', name: 'redis', namespace: 'cache-ns' } }],
-      ['reports-api', 'running · Kubernetes objects reports-api in reports', 'running', { wrap: { kind: 'objects', name: 'reports-api', namespace: 'reports' } }]]);
+    expect(cfFound('offer', CAT as never, rel).filter((x) => !x.href).map((x) => [x.title, x.says, x.tag, x.start])).toEqual([
+      ['redis', 'Helm release redis in cache-ns', 'running', { wrap: { kind: 'helm', name: 'redis', namespace: 'cache-ns' } }],
+      ['reports-api', 'Kubernetes objects reports-api in reports', 'running', { wrap: { kind: 'objects', name: 'reports-api', namespace: 'reports' } }]]);
     expect(cfErrs(cfNew('offer')).map((e) => e.code)).toEqual(['ArgumentInvalid']);
-    expect(cfErrs({ ...cfNew('offer'), pick: cfFound('offer', CAT as never)[0] }).map((e) => e.code)).toEqual(['NameInvalid']);
   });
 
   it('reads the catalog, the releases and the teams for a create goal the kernel plans', async () => {
@@ -513,7 +644,6 @@ describe('the arrives-with routes (M10)', () => {
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     const p = await loadAt(pages, at('#/build/new?goal=offer&step=1'));
     expect(p.registry).toBe('ghcr.io/acme');
-    expect(p.where).toEqual({ 'crossplane-1': 'production', 'crossplane-2': 'control plane' });
     expect(p.releases).toEqual([{ cluster: 'hub', ns: 'shop', name: 'redis', kind: 'helm', found: true }]);
     expect(p.teams).toEqual(['payments']);
     resetCore(); // a cluster joined: a new snapshot, so one shared clusters read answers again
@@ -524,22 +654,27 @@ describe('the arrives-with routes (M10)', () => {
   });
 
   it('opens the one gate panel from Build: the step with its gates, Remove into the draft and the gate block\'s delete (#600 M15i, M15l)', async () => {
-    sessionStorage.clear();
-    const EB = { ...ENV, ladders: [{ ...ENV.ladders[0], segments: [{ from: 'dev', to: 'prod', gates: [{ type: 'person', rule: '1 approval', state: 'pass', stages: 1, block: 'two-approvers' }] }] }] };
+    (sessionStorage.clear(), localStorage.clear());
+    const EB = { ...ENV, ladders: [{ ...ENV.ladders[0], segments: [{ from: 'dev', to: 'prod', gates: [{ type: 'person', rule: '1 approval', state: 'pass', stages: 1, block: 'two-approvers', group: 'platform' }] }] }] };
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     api.deliveryEnvironments.mockResolvedValue({ ...EB, ...meta });
     api.blockList.mockResolvedValue({ blocks: [], hidden: 0, pinned: false });
     api.audit.mockRejectedValue(new ApiError(503, 'no registry', 'NoRegistry'));
+    // (round 3, item 9) the step's gates are the served step.gates of the ladder's step, as GET /api/facts answers it
+    api.facts.mockImplementation(async (q: { keys?: string; object?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => key === 'step.gates' && q.object === 'web/dev>prod'
+      ? { key, total: 1, known: true, rows: [new URLSearchParams({ type: 'person', rule: '1 approval', state: 'pass', stages: '1', holds: '0', platform: 'true', block: 'two-approvers' }).toString()], unit: 'gate', scope: {}, asOf: '' }
+      : { key, total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' }) }));
     const step = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path?focus=' + encodeURIComponent('env:prod/gate:web:dev>prod')), map: mapOf({ ...EB, ...meta } as never), cat: null } });
     flushSync();
+    await vi.waitFor(() => expect(document.body.querySelector('.mt-cgates [data-gopen="web|person"]')).not.toBeNull());
     // the step card is the one step view: its checks in the vocabulary's words, Remove and Add a check into the draft
     expect(document.body.querySelector('.mt-cgates [data-gopen="web|person"]')?.textContent).toContain('Approval');
     await vi.waitFor(() => expect(document.body.querySelector('[data-grm="web|person"]')).not.toBeNull());
     (document.body.querySelector('[data-grm="web|person"]') as HTMLButtonElement).click(); flushSync();
-    expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].drop).toEqual({ 'dev>prod': ['person'] });
+    expect(drafts.read<EdDraft>('platform-map', 'platform')!.value.ladders[0].drop).toEqual({ 'dev>prod': ['person'] });
     expect(api.blockPublish).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(document.body.querySelector('[data-bk-bar]')).not.toBeNull());
-    unmount(step); document.body.innerHTML = ''; sessionStorage.clear();
+    unmount(step); document.body.innerHTML = ''; (sessionStorage.clear(), localStorage.clear());
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path?focus=gb:person'), map: mapOf({ ...EB, ...meta } as never), cat: null } });
     flushSync();
     expect(document.body.querySelector('.mt-card')?.textContent).toContain('on the way into prod in ladder web');
@@ -549,10 +684,10 @@ describe('the arrives-with routes (M10)', () => {
   });
 
   it('deleting an environment removes where it ran once the platform map publishes (M13c2)', async () => {
-    sessionStorage.clear();
-    const m = mapOf({ ...ENV, environmentNames: ['dev', 'qa', 'prod'], ladders: [ENV.ladders[0], { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, stations: ['dev', 'qa'], segments: [{ from: 'dev', to: 'qa', gates: [{ type: 'check', rule: 'x', state: 'clear', stages: 3 }] }] }], ...meta } as never);
+    (sessionStorage.clear(), localStorage.clear());
+    const m = mapOf({ ...ENV, environmentNames: ['dev', 'qa', 'prod'], ladders: [ENV.ladders[0], { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, stations: ['dev', 'qa'], segments: [{ from: 'dev', to: 'qa', gates: [{ type: 'check', rule: 'x', state: 'clear', stages: 3, group: 'services' }] }] }], ...meta } as never);
     const d0 = edFrom(m);
-    sessionStorage.setItem('pacto-ladder-draft', JSON.stringify({ envs: d0.envs.filter((e) => e.id !== 'qa'), ladders: d0.ladders.filter((l) => l.id !== 'data') }));
+    drafts.save('platform-map', 'platform', { envs: d0.envs.filter((e) => e.id !== 'qa'), ladders: d0.ladders.filter((l) => l.id !== 'data') }, { base: { rev: '' }, source: '' });
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     api.blockPlan.mockImplementation(async (c: { kind: string; action?: string }) => (c.kind === 'placement' ? { kind: 'placement', intentDigest: 'sha256:p', refusals: [] } : { kind: 'ladder', declarations: 'ladders: []', intentDigest: 'sha256:l', refusals: [] }));
     api.blockPublish.mockResolvedValue({ ref: 'oci://r/x:1' });
@@ -572,7 +707,7 @@ describe('the arrives-with routes (M10)', () => {
   });
 
   it('an environment on an environment offering names it from its placement and an edit plans the placement again (M13c2)', async () => {
-    sessionStorage.clear();
+    (sessionStorage.clear(), localStorage.clear());
     const m = mapOf({ ...ENV, ...meta } as never);
     const off = 'reg.io/offerings/vcluster@sha256:' + 'a'.repeat(64), next = 'reg.io/offerings/vcluster@sha256:' + 'b'.repeat(64);
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
@@ -587,11 +722,11 @@ describe('the arrives-with routes (M10)', () => {
     input()!.value = 'reg.io/offerings/vcluster:1';
     input()!.dispatchEvent(new Event('change', { bubbles: true }));
     flushSync();
-    expect(document.body.textContent).toContain('BlockRefNotPinned');
+    expect(document.body.querySelector('[data-refusal][data-code="BlockRefNotPinned"]')).not.toBeNull();
     input()!.value = next;
     input()!.dispatchEvent(new Event('change', { bubbles: true }));
     flushSync();
-    expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).envs[0].off).toBe(next);
+    expect(drafts.read<EdDraft>('platform-map', 'platform')!.value.envs[0].off).toBe(next);
     unmount(app);
     document.body.innerHTML = '';
     const plan = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path'), map: m, cat: null } });
@@ -603,7 +738,7 @@ describe('the arrives-with routes (M10)', () => {
   });
 
   it('opens step 1 with the gate note when a later step has nothing picked', () => {
-    sessionStorage.clear();
+    (sessionStorage.clear(), localStorage.clear());
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=2'), cat: CAT, releases: [], teams: [] } });
     flushSync();
     expect(document.body.querySelector('#cf-h')?.textContent).toBe('What do you want to offer?');
@@ -612,22 +747,24 @@ describe('the arrives-with routes (M10)', () => {
     unmount(app);
   });
 
-  it('declares what Pacto inferred in the one Declare dialog, never the four steps (M15l services P3)', () => {
-    for (const [goal, id, kind] of [['offer', 'xbucket', 'offering'], ['golden-path', 'springboot', 'golden path']]) {
-      sessionStorage.clear(); ui.dialog = null;
+  // R5-04 (RC50): a template Pacto found is picked like any other start: the same four steps and the one Review and
+  // publish, never a Declare modal of its own that closes with no result
+  it('picks a template Pacto found into the four steps, with no Declare dialog of its own (R5-04)', () => {
+    for (const [goal, id, kind] of [['golden-path', 'springboot', 'golden path']]) {
+      (sessionStorage.clear(), localStorage.clear()); ui.dialog = null;
       const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at(`#/build/new?goal=${goal}&step=1`), cat: CAT, releases: [], teams: ['payments'] } });
       flushSync();
-      expect(document.body.querySelector(`[data-cfquick="found|${id}"]`), `${kind}: no publish beside the dialog`).toBeNull();
+      expect(document.body.querySelector(`[data-cfquick="found|${id}"]`), `${kind}: no publish beside the steps`).toBeNull();
       (document.body.querySelector(`[data-cfpick="found|${id}"]`) as HTMLButtonElement).click();
       flushSync();
-      expect(ui.dialog, kind).toMatchObject({ kind: 'custom', label: `Declare ${id}` });
-      expect(document.body.querySelector('[data-cff="name"]'), `${kind}: nothing picked for the four steps`).toBeNull();
+      expect(ui.dialog, kind).toBeNull();
+      expect((document.body.querySelector('[data-cff="name"]') as HTMLInputElement).value, `${kind}: picked for the four steps`).toBe(id);
       unmount(app); document.body.innerHTML = ''; ui.dialog = null;
     }
   });
 
   it('plans the picked offering through POST /api/block/plan and publishes the plan you reviewed', async () => {
-    sessionStorage.clear();
+    (sessionStorage.clear(), localStorage.clear());
     api.blockPlan.mockResolvedValue({ kind: 'offering', name: 'xbucket', declarations: 'kind: Offering', intentDigest: 'sha256:i', refusals: [] });
     api.blockPublish.mockResolvedValue({ ref: 'oci://reg/xbucket:0.1.0', draft: true });
     const releases = [{ cluster: 'hub', ns: 'data', name: 'xbucket', kind: 'helm', found: true }];
@@ -639,34 +776,69 @@ describe('the arrives-with routes (M10)', () => {
     unmount(one);
     document.body.innerHTML = '';
     // xbucket is published for the first time: it names its owner (OwnerRequired at the Owner field otherwise)
-    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...JSON.parse(sessionStorage.getItem('pacto-cf') || '{}'), owner: 'payments' }));
+    cfSave({ ...(drafts.all().find((r) => r.kind === 'wizard')?.value as object ?? {}), owner: 'payments' } as never);
     const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=4'), cat: CAT, releases, teams: [] } });
-    await vi.waitFor(() => expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(false));
+    // step 4 is the one Review and publish (ChangeFlow, R5-04): its publish button names the version it makes
+    await vi.waitFor(() => expect((document.body.querySelector('[data-cf-publish]') as HTMLButtonElement)?.getAttribute('aria-busy')).toBeNull());
     expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'offering', name: 'xbucket', version: '0.1.0', owner: 'payments', start: { wrap: { kind: 'helm', name: 'xbucket', namespace: 'data' } } });
-    (document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(document.body.textContent).toContain('oci://reg/xbucket:0.1.0'));
+    expect(document.body.querySelector('[data-cf-publish]')!.textContent).toBe('Publish xbucket 0.1.0');
+    (document.body.querySelector('[data-cf-publish]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(document.body.querySelector('[data-cf-result]')).not.toBeNull());
     expect(api.blockPublish).toHaveBeenCalledWith(expect.objectContaining({ kind: 'offering', intentDigest: 'sha256:i' }));
-    expect(document.body.querySelector('#cf-h')?.textContent).toContain('waits for a person to accept it');
+    expect(document.body.querySelector('[data-cf-result]')!.getAttribute('data-cf-result')).toBe('Needs a second signature');
+    expect(document.body.querySelector('[data-cf-result]')!.textContent).toContain('reg/xbucket:0.1.0');
+    unmount(four);
+  });
+
+  // round 9 B4: a wizard lists only the choices its own review accepts. Step 1's tabs are the starts the kind's planner
+  // takes (block.KindSpec.Starts, mirrored by pkg/dashboard TestBlockStartsMirror), and a refusal names the control
+  // that fixes it by its path, never by words of its own
+  it('lists only the starts its review plans, and links a refused start to step 1', async () => {
+    const starts = BLOCK_STARTS as Record<string, string[]>;
+    expect(starts['golden-path']).not.toContain('catalog');
+    expect(cfTabs('golden-path')).toEqual(['found', 'own']);
+    expect(cfStarters('golden-path')).toEqual([]);
+    expect(cfTabs('offer')).toEqual(['found', 'starter', 'iface', 'own']);
+    for (const g of ['offer', 'golden-path']) for (const t of cfTabs(g)) {
+      const picks = t === 'found' ? cfFound(g, CAT as never).filter((p) => !p.href) /* a card that opens its own flow plans nothing here */ : t === 'starter' ? cfStarters(g) : t === 'own' ? [g === 'offer' ? cfChartPick('bitnami/redis:19.0.1') as never : cfOwnPick('default/springboot')] : [];
+      for (const p of picks) expect(starts[g === 'offer' ? 'offering' : 'golden-path'], `${g} ${t}`).toContain(Object.keys((cfChange({ ...cfNew(g), name: 'x', pick: p }) as { start?: object }).start ?? {})[0]);
+    }
+    expect([cfStepOf('start'), cfStepOf('start.inferred'), cfStepOf(''), cfStepOf('version'), cfStepOf('owner'), cfStepOf('adapters.prod.ref'), cfStepOf('somewhere.else')].map((x) => x.step)).toEqual([1, 1, 1, 2, 3, 3, 4]);
+    const gp = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=golden-path&step=1'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    expect([...document.body.querySelectorAll('[data-cftab]')].map((x) => x.getAttribute('data-cftab'))).toEqual(['found', 'own']);
+    expect(document.body.querySelector('#cf-h + p')?.textContent).toBe('Pick a template Pacto found or your own template.'); // audit r3 W39: a sentence that reads
+    unmount(gp); (sessionStorage.clear(), localStorage.clear());
+    cfSave({ ...cfNew('golden-path'), name: 'springboot', owner: 'payments', pick: cfFound('golden-path', CAT as never)[0] } as never);
+    api.blockPlan.mockRejectedValue(Object.assign(new ApiError(422, 'the demo plans a golden path only from a template your catalog holds, as start inferred', 'TemplateNotFound'), { path: 'start' }));
+    const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=golden-path&step=4'), cat: CAT, releases: [], teams: [] } });
+    await vi.waitFor(() => expect(document.body.querySelector('[data-cfplanerr="pick"] a')?.getAttribute('href')).toBe('#/build/new?goal=golden-path&step=1'));
+    // the summary counts the refusal as a thing to fix, never as a check that waits for choices
+    expect(document.body.querySelector('.cf-checks p')?.textContent).toContain('One thing to fix');
+    expect(document.body.querySelector('.cf-checks p')?.textContent).not.toContain('waits for your choices');
     unmount(four);
   });
 
   it('shows the refusal a plan answers and keeps Publish off', async () => {
-    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), name: 'xbucket', owner: 'payments', pick: cfFound('offer', CAT as never, {}, [{ cluster: 'hub', ns: 'data', name: 'xbucket', kind: 'helm', found: true }])[1] }));
+    cfSave({ ...cfNew('offer'), name: 'xbucket', owner: 'payments', pick: cfFound('offer', CAT as never, [{ cluster: 'hub', ns: 'data', name: 'xbucket', kind: 'helm', found: true }])[0] } as never);
     api.blockPlan.mockRejectedValue(new ApiError(422, 'xbucket 0.1.0 is not above the newest', 'VersionConflict'));
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=4'), cat: CAT, releases: [], teams: [] } });
-    await vi.waitFor(() => expect(document.body.querySelector('#cf-blk')?.textContent).toContain('VersionConflict'));
-    expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(true);
+    await vi.waitFor(() => expect(document.body.querySelector('#cf-blk [data-code]')?.getAttribute('data-code')).toBe('VersionConflict'));
+    expect(document.body.querySelector('#cf-blk')?.textContent).toContain('xbucket 0.1.0 is not above the newest');
+    // the one Review and publish keeps Publish off with the reason beside it while the plan refuses
+    await vi.waitFor(() => expect((document.body.querySelector('[data-cf-publish]') as HTMLButtonElement).disabled).toBe(true));
     unmount(app);
   });
 
-  it('opens the one accept flow on the found tab with Declare open over an older pick, and refuses a name already declared (#600 M15l D1, D2, D14)', async () => {
-    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), name: 'cache', pick: cfStarters('offer').find((x) => x.id === 'cache'), tab: 'starter' }));
+  it('sends a found offering\'s old Accept address to its one accept path, and refuses a name already declared (#600 M15l D1, D2, D14; U42)', async () => {
+    cfSave({ ...cfNew('offer'), name: 'cache', pick: cfStarters('offer').find((x) => x.id === 'cache'), tab: 'starter' } as never);
     ui.dialog = null;
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1&use=xbucket'), cat: CAT, releases: [], teams: [] } });
+    location.hash = '#/build/new?goal=offer&step=1&use=xbucket&from=palette';
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1&use=xbucket&from=palette'), cat: CAT, releases: [], teams: [] } });
     flushSync();
-    expect(document.body.querySelector('[data-cftab="found"]')?.getAttribute('aria-selected')).toBe('true');
-    await vi.waitFor(() => expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Declare xbucket' }));
-    ui.dialog = null;
+    // the old Accept address of a found offering lands on its one accept path, its other query kept (U42)
+    await vi.waitFor(() => expect(location.hash).toBe('#/build/offer/xbucket?accept=1&from=palette'));
+    expect(ui.dialog).toBeNull();
     // one path to review: nothing publishes with defaults past the version and owner steps
     expect(document.body.querySelector('[data-cfquick]')).toBeNull();
     unmount(app);
@@ -676,9 +848,44 @@ describe('the arrives-with routes (M10)', () => {
     expect(cfErrs(d, true).map((e) => [e.step, e.code])).toEqual([[3, 'OwnerRequired']]);
   });
 
+  it('marks a starter already in the catalog before the pick and opens its page instead (path coverage, root cause 3)', async () => {
+    cfSave({ ...cfNew('offer'), tab: 'starter', tried: { 1: true } } as never);
+    // the starter groups are served (pkg/facts starter.groups, starter.offerings over catalog/starter)
+    const { serveFacts } = await import('../facts.testkit.ts');
+    (api as unknown as { facts: unknown }).facts = vi.fn();
+    serveFacts({ 'starter.groups': { total: 1, known: true, rows: ['data Data'], unit: 'group' }, 'starter.offerings|||||data': { total: 4, known: true, rows: ['postgresql', 'cache', 'bucket', 'queue'], unit: 'offering' } });
+    api.fleetEntities.mockImplementation(async (q: { text?: string; consumable?: boolean; declaration?: string }) => ({ entities: q.text === 'cache' && !q.consumable && !q.declaration ? [{ label: 'cache', key: 'offering:cache' }] : [], count: 0, total: 0, meta }));
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    await vi.waitFor(() => expect(document.body.querySelector('[data-cfheld="cache"]')).not.toBeNull());
+    const held = document.body.querySelector<HTMLAnchorElement>('[data-cfheld="cache"]')!;
+    expect(held.getAttribute('href')).toBe('#/offerings/cache');
+    expect(held.textContent).toContain('Already in your catalog');
+    expect(document.body.querySelector('[data-cfpick="starter|cache"]')).toBeNull();
+    // a starter not in the catalog still picks, and no later step's mistake (a first publish's owner) shows at the pick
+    document.body.querySelector<HTMLButtonElement>('[data-cfpick="starter|bucket"]')!.click(); flushSync();
+    await vi.waitFor(() => expect(document.body.querySelector('[data-cfdeclared]')?.getAttribute('data-cfdeclared')).toBe('false'));
+    expect(document.body.textContent).not.toMatch(/OwnerRequired|name the team that owns it/);
+    unmount(app); (sessionStorage.clear(), localStorage.clear()); api.fleetEntities.mockReset();
+  });
+
+  it('says why Continue with this template waits on a golden path\'s Your own (path coverage, root cause 5)', () => {
+    cfSave({ ...cfNew('golden-path'), tab: 'own' } as never);
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=golden-path&step=1'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    const go = document.body.querySelector<HTMLButtonElement>('[data-cfuseown]')!;
+    expect(go.disabled).toBe(true);
+    expect(document.getElementById(go.getAttribute('aria-describedby')!)!.textContent).toBe('Type where the template is first.');
+    unmount(app); (sessionStorage.clear(), localStorage.clear());
+  });
+
   it('builds an offering from an interface: the interface pinned and the adapter each environment binds, as pacto block plan --implements --set (13b-2)', () => {
     const picks = cfIfaces([{ n: 'queue', key: 'queue', v: '1.0.0', cat: 'messaging', fam: 'queue', adapters: ['catalog/queue-nats-jetstream'], offerings: ['queue'] }, { n: 'lonely', key: 'l', v: '', cat: '', fam: '', adapters: [], offerings: [] }]);
     expect(picks.map((p) => [p.src, p.id, p.tag])).toEqual([['iface', 'queue', 'messaging · queue']]);
+    // audit r3 W39 detector: interface cards never repeat one description with only the name changed
+    expect(picks[0].says).toBe('adapters here: queue-nats-jetstream; offered as queue');
+    const many = cfIfaces(Array.from({ length: 17 }, (_, i) => ({ n: `i${i}`, key: `i${i}`, v: '', cat: '', fam: '', adapters: [`a/x${i}`], offerings: [] })));
+    expect(new Set(many.map((p) => p.says.replaceAll(p.id, ''))).size, 'each says what sets it apart').toBe(17);
     const d = { ...cfNew('offer'), pick: picks[0], name: 'orders-queue', owner: 'platform', ifaceRef: 'oci://r/interfaces/queue@sha256:a' };
     expect(cfErrs(d).map((e) => [e.step, e.code]), 'every environment needs an adapter').toEqual([[3, 'SlotRequired']]);
     const done = { ...d, adapters: { '': 'oci://r/adapters/queue/nats@sha256:b', prod: 'oci://r/adapters/queue/nats@sha256:b', test: '' } };
@@ -695,20 +902,25 @@ describe('the arrives-with routes (M10)', () => {
     expect(starterNote({ n: 'queue', prov: 'inferred' })).toBe('');
   });
 
-  it('gives the interface, adapter and catalog their one Import in Offer something, and links starters to a remote catalog (#600 M15l D3, D13)', () => {
-    sessionStorage.clear();
+  it('gives the interface, adapter, producer and catalog their one Add to the catalog from a reference in The catalog, and links starters to a remote catalog (#600 M15l D3, D13)', () => {
+    (sessionStorage.clear(), localStorage.clear());
     expect(goalOf(new URLSearchParams({ goal: 'adapter' }))).toBeUndefined();
-    expect(cfGoalHref('adapter')).toBe('#/build/offer?import=adapter');
-    const o1 = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/offer'), cat: CAT, ifaces: [{ n: 'queue', key: 'queue', v: '1.0.0', cat: '', fam: '', adapters: [], offerings: [] }] } });
+    expect(cfGoalHref('adapter')).toBe('#/build/catalog?import=adapter');
+    // r4 C15: Create a service opens the builder's one chooser, golden paths and From scratch together
+    expect(cfGoalHref('service')).toBe('#/build/service?from=build');
+    const o1 = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/catalog'), cat: CAT, ifaces: [{ n: 'queue', key: 'queue', v: '1.0.0', cat: '', fam: '', adapters: [], offerings: [] }] } });
     flushSync();
     expect(document.body.querySelector('[data-bk-import="adapter"] [data-icopen="adapter"]')).not.toBeNull();
     expect(document.body.querySelector('[data-bk-import="catalog"] [data-catopen]')).not.toBeNull();
-    expect(document.body.querySelector('[data-bk-unused="queue"]')).not.toBeNull();
+    expect(document.body.querySelector('[data-bk-import="producer"] a')?.getAttribute('href')).toBe('#/sources?focus=src:crossplane&install=1');
+    expect([...document.body.querySelectorAll('[data-bk-ref-kind]')].map((x) => x.getAttribute('data-bk-ref-kind'))).toEqual(['interface', 'adapter', 'producer', 'catalog']);
+    // cold test 11 C24: Interfaces and adapters lists each interface with what builds it and what uses it
+    expect(document.body.querySelector('[data-bk-iface="queue"]')?.textContent).toContain('no adapter builds it yet · used by no offering yet');
     unmount(o1); document.body.innerHTML = '';
     const o = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: [] } });
     flushSync();
     (document.body.querySelector('[data-cftab="starter"]') as HTMLButtonElement).click(); flushSync();
-    expect(document.body.querySelector('[data-cfremote]')?.getAttribute('href')).toBe('#/build/offer?import=catalog');
+    expect(document.body.querySelector('[data-cfremote]')?.getAttribute('href')).toBe('#/build/catalog?import=catalog');
     unmount(o);
   });
 
@@ -747,7 +959,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(gateEdit({ type: 'impact', rule: 'No consumer breaks' })?.rule.t).toBe('impact');
     for (const t of ['check', 'verify', 'soak', 'vuln', 'waves']) expect(gateEdit({ type: t, rule: '' })).toBeNull();
     // a progressive gate block: its waves, wait and budget from the rule the server writes
-    expect(gateEdit({ type: 'waves', block: 'rollout', rule: 'Moves in 3 waves of 10%, 50%, 100%, waiting 10m between waves, holding while less than 20% of the error budget remains' }))
+    expect(gateEdit({ type: 'waves', block: 'rollout', rule: 'Moves in 3 waves of 10%, 50%, 100%, waiting 10m between waves, waiting while less than 20% of the error budget remains' }))
       .toEqual({ name: 'rollout', rule: { t: 'progressive', waves: '10,50,100', wait: '10m', budget: 20 } });
     expect(gateEdit({ type: 'waves', block: 'r', rule: 'Moves in 4 waves' })?.rule).toMatchObject({ waves: '25,50,75,100', wait: '', budget: null });
   });
@@ -765,14 +977,15 @@ describe('the arrives-with routes (M10)', () => {
     expect(onSteps({ 'dev>prod': ['release'] }, ['dev', 'perf', 'prod'])).toEqual({ 'perf>prod': ['release'] });
   });
   it('keeps the name of each gate block the platform map names when it plans the map again', () => {
-    const m = mapOf({ ...ENV, gateBlocksRead: true, ladders: [{ ...ENV.ladders[0], segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'person', rule: 'A person approves', state: 'clear', stages: 1, block: 'two-approvers' }, { type: 'verify', rule: 'Verified', state: 'clear', stages: 1 }] }] }], ...meta } as never);
+    const m = mapOf({ ...ENV, gateBlocksRead: true, ladders: [{ ...ENV.ladders[0], segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'person', rule: 'A person approves', state: 'clear', stages: 1, block: 'two-approvers', group: 'platform' }, { type: 'verify', rule: 'Verified', state: 'clear', stages: 1, group: 'after' }] }] }], ...meta } as never);
     expect((mapDoc(m).ladders as { gates?: Record<string, string[]> }[])[0].gates).toEqual({ 'dev>prod': ['two-approvers'] });
   });
   it('edits the ladders as a draft that refuses a broken path at the field and plans the rest', async () => {
     const m = mapOf({ ...ENV, environmentNames: ['dev', 'staging', 'prod'], ladders: [{ ...ENV.ladders[0], stations: ['dev', 'staging', 'prod'] }, { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, stations: ['dev', 'prod'] }], ...meta } as never);
     const d = edFrom(m);
     expect(edTryPath(d, 'web', ['dev', 'prod', 'dev'])?.[0]).toBe('LadderNotLinear');
-    expect(edTryPath(d, 'data', ['prod', 'dev'])?.[0]).toBe('LadderCycle');
+    // a loop between ladders is the server plan's to refuse (pkg/block platformmap_test LadderCycle), never a client check
+    expect(edTryPath(d, 'data', ['prod', 'dev'])).toBeNull();
     expect(edErrors(d, m)).toEqual([]);
     const x = { envs: [...d.envs, { id: 'new-1', name: 'Bad Name' }], ladders: [{ ...d.ladders[0], path: ['dev'] }, d.ladders[1]] };
     expect(edErrors(x, m).map((e) => e[0])).toEqual(['NameInvalid', 'ParameterOutOfRange']);
@@ -796,7 +1009,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(edErrors({ ...d, envs: [{ id: 'prod', name: 'prod', sel: 'eu' }] }, m).map((e) => e[0])).toContain('ParameterOutOfRange');
     expect(selMatch('region=eu', ['a', 'b'], new Map([['a', { region: 'eu' }], ['b', { region: 'us' }]]))).toEqual(['a']);
 
-    sessionStorage.clear();
+    (sessionStorage.clear(), localStorage.clear());
     api.blockPlan.mockRejectedValue(new ApiError(400, 'no planner is registered for kind ladder', 'ArgumentInvalid'));
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     api.blockList.mockRejectedValue(new ApiError(503, 'no registry', 'NoRegistry'));
@@ -810,9 +1023,9 @@ describe('the arrives-with routes (M10)', () => {
     (document.body.querySelector('[data-ld-del="web"]') as HTMLButtonElement).click();
     flushSync();
     // Delete ladder on a ladder services follow is refused at its panel with LadderInUse, and the ladder stays
-    expect(document.body.querySelector('.ladp .ed-bad')?.textContent).toContain('LadderInUse');
-    expect(edDeleteEnv(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!), 'staging')?.[0]).toBe('EnvironmentInUse');
-    expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].path).toEqual(['staging', 'dev', 'prod']);
+    expect(document.body.querySelector('.ladp .ed-bad [data-refusal]')?.getAttribute('data-code')).toBe('LadderInUse');
+    expect(edDeleteEnv(drafts.read<EdDraft>('platform-map', 'platform')!.value, 'staging')?.[0]).toBe('EnvironmentInUse');
+    expect(drafts.read<EdDraft>('platform-map', 'platform')!.value.ladders[0].path).toEqual(['staging', 'dev', 'prod']);
     document.body.querySelector<HTMLButtonElement>('[data-bk-bar] [data-cf-review]')!.click();
     await vi.waitFor(() => expect(document.body.querySelector('[data-cf-drawer]')?.textContent).toContain('no planner is registered for kind ladder'));
     expect(api.blockPlan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ladder', name: 'platform-map' }));
@@ -826,8 +1039,11 @@ describe('platform map words (#600 M15c)', () => {
     expect(gateBlocksOf([{ name: 'rollout', values: { type: 'progressive' } }, { name: 'sec', values: { type: 'vulnerability' } }, { name: 'x' }])).toEqual({ rollout: 'waves', sec: 'vuln' });
   });
   it('names the default ladder a new service follows and the rules that assign another, unknown without a map', () => {
-    const m = { rungs: [], ladders: [], gates: [], asOf: '', completeness: '', rules: { 'test-prod': { k: 'default' }, eu: { k: 'domain', v: 'payments' } } } as PlatformMap;
-    expect(followsWords(m)).toBe('A new service follows ladder test-prod, unless a rule on the platform map assigns its team, domain or label another.');
+    const m = { rungs: [{ id: 't', name: 'test' }, { id: 'p', name: 'prod' }], ladders: [{ id: 'test-prod', name: 'test-prod', path: ['t', 'p'] }], gates: [], asOf: '', completeness: '', rules: { 'test-prod': { k: 'default' }, eu: { k: 'domain', v: 'payments' } } } as unknown as PlatformMap;
+    // plain words (cold test 2, C11): the environments in order, never "ladder test-prod" or "rules on the platform map"
+    expect(followsWords(m)).toBe('After you publish, its versions move through test, then prod. A team, domain or label can have an order of its own.');
+    expect(followsWords({ ...m!, ladders: [] })).toBe('After you publish, its versions move through the environments in the order named test-prod. A team, domain or label can have an order of its own.');
+    expect(followsWords({ ...m!, rules: { eu: { k: 'domain', v: 'payments' } } } as PlatformMap)).toBe('No order of environments is set for every new service: it follows the one its team, domain or label has, and none otherwise.');
     expect(followsWords(null)).toBeNull();
   });
 });
@@ -852,7 +1068,7 @@ describe('one environment editor (#600 M15i)', () => {
     expect(edAddEnv(x)).toBe('new-1');
   });
   it('opens the definition first in Build and the live state first elsewhere, with the same fields', async () => {
-    sessionStorage.clear();
+    (sessionStorage.clear(), localStorage.clear());
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     api.blockList.mockResolvedValue({ blocks: [], hidden: 0, pinned: false });
     api.audit.mockRejectedValue(new ApiError(503, 'no registry', 'NoRegistry'));
@@ -863,9 +1079,45 @@ describe('one environment editor (#600 M15i)', () => {
       expect(document.body.querySelector<HTMLDetailsElement>('.envp-def')!.open).toBe(first === 'definition');
       expect(document.body.querySelector<HTMLDetailsElement>('.envp-live')!.open).toBe(first === 'live');
       expect(document.body.querySelector('[data-env-name="dev"]')).not.toBeNull();
-      expect(document.body.querySelector('.envp-live')!.textContent).toContain('Changes here unknown');
+      expect(document.body.querySelector('.envp-live')!.textContent).toMatch(/Changes here (…|unknown)/);
       unmount(app);
       document.body.innerHTML = '';
     }
+  });
+});
+
+// Audit r3 W02 (RC46): the platform map draft is keyed to the published map it edits. One edit is one unsaved change, an
+// ask keeps the draft as the open one the next ask adds to (nothing dropped, nothing counted twice), a map published
+// again since re-bases every edit, and a publish clears it.
+describe('the platform map draft store (W02, RC46)', () => {
+  beforeEach(() => (sessionStorage.clear(), localStorage.clear()));
+  const base = () => mapOf({ ...ENV, environmentNames: ['dev', 'test', 'prod'], ladders: [{ ...ENV.ladders[0], stations: ['dev', 'test', 'prod'] }], ...meta } as never);
+  const insert = (d: EdDraft, id: string, after: string) => { d.envs.push({ id, name: id }); const l = d.ladders[0]; l.path.splice(l.path.indexOf(after) + 1, 0, id); };
+
+  it('says one edit once, counts only what is not asked yet and adds the next ask to the open draft', () => {
+    const m = base();
+    const d = edLoad(m);
+    insert(d, 'new-1', 'test'); edSave(d);
+    expect(edDiff(m, d)).toEqual(['Add environment new-1 to web after test']);
+    expect(edPending(m, d)).toHaveLength(1);
+    edAsked(d);
+    const again = edLoad(m);
+    expect(again.envs.map((e) => e.id)).toContain('new-1'); // the asked environment stays: the page never focuses a missing one
+    expect(edPending(m, again)).toEqual([]);
+    insert(again, 'new-2', 'new-1'); edSave(again);
+    expect(edPending(m, again)).toEqual(['Add environment new-2 to web after new-1']);
+    expect(edDiff(m, again)).toHaveLength(2); // the second ask's summary holds both
+    edSave(null);
+    expect(edLoad(m).envs.map((e) => e.id)).not.toContain('new-1');
+  });
+
+  it('re-bases every edit onto a map published again since', () => {
+    const m = base();
+    const d = edLoad(m); insert(d, 'new-1', 'test'); d.envs = d.envs.filter((e) => e.id !== 'dev'); d.ladders[0].path = d.ladders[0].path.filter((p) => p !== 'dev'); edSave(d);
+    const moved = mapOf({ ...ENV, environmentNames: ['dev', 'test', 'prod', 'qa'], ladders: [{ ...ENV.ladders[0], stations: ['dev', 'test', 'prod'] }, { ...ENV.ladders[0], id: 'data', name: 'data', stations: ['qa', 'prod'], segments: [] }], ...meta } as never);
+    const r = edLoad(moved);
+    expect(r.envs.map((e) => e.id).sort()).toEqual(['new-1', 'prod', 'qa', 'test']);
+    expect(r.ladders.map((l) => l.path)).toEqual([['test', 'new-1', 'prod'], ['qa', 'prod']]); // the new ladder follows the map
+    expect(edRebase(edLoad(moved), edLoad(moved), edLoad(moved))).toEqual(edLoad(moved)); // nothing edited, nothing moves
   });
 });

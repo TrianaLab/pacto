@@ -1,0 +1,136 @@
+// The facts client (unified audit round 12, lane facts, RC12 RC13): the ONE reader of every figure the dashboard shows.
+// fact(key, scope) answers the server's fact (GET /api/facts, pkg/facts: one Go function per key, the same one
+// `pacto fleet facts` and pacto_fleet_facts read) for the key in that scope: the rows it counts, their total, its unit
+// and the scope, window and environment it was taken over. It takes no rows and no total: nothing in the client counts an
+// API list for a figure (facts.arch.test.ts). null while the answer is on its way; known false when Pacto cannot tell
+// (never 0). Reads of one tick and one scope go in one request.
+// R12-01 (RC85, stale-while-revalidate): a snapshot change or a write (data/core.ts forget, the live poll, follow()) never
+// empties the store. Every answer is marked stale and asked again under the new generation; fact() keeps returning the
+// last value until the new one lands, and a refresh that fails keeps the last known value with stale: true, never known:
+// false over a known answer. So person.may, the owner facts and every figure resolve once and stay resolved: only the very
+// first read of a key is null (loading), which every guard words as loading (kit/acting.ts), never as a refusal or a 0.
+// Only resetCore (a test starting over) empties it.
+import { api, type FactsAnswer } from '../../lib/api.ts';
+import { onClear } from './core.ts';
+import { plural } from '../../lib/format.ts';
+import { untrack } from 'svelte';
+
+export type Fact = NonNullable<FactsAnswer['facts']>[number] & { failed?: boolean; stale?: boolean };
+// a fact's scope: Home's Showing teams (owner keys, comma-separated), a business domain, an environment, a cluster, the one object an
+// object fact is about (a team's owner key, a domain, a cluster) and a metric's window
+export type FactScope = { team?: string; domain?: string; env?: string; cluster?: string; object?: string; service?: string; configuration?: string; window?: '7d' | '30d' | '90d' | 'month' };
+
+const store: Record<string, Fact> = $state({});
+const asked = new Set<string>();
+// fresh: the ids whose answer landed under the current generation; any other stored answer is stale and is being asked again
+const fresh = new Set<string>();
+let queue = new Map<string, { scope: FactScope; keys: Set<string> }>();
+let flushing = false;
+// gen: the snapshot generation an answer belongs to; an answer asked before the last clear is dropped, never kept
+let gen = 0;
+// waiting: the async readers (factNow) of an answer on its way, settled when it lands
+const waiting = new Map<string, { key: string; scope: FactScope; ws: ((f: Fact) => void)[] }>();
+// landers: what runs once any answer lands outside Svelte's reactivity (kit/acting.ts decides its data-act controls again)
+const landers = new Set<() => void>();
+export const onLand = (f: () => void) => { landers.add(f); return () => { landers.delete(f); }; };
+// a failed or unknown answer over a known one keeps the known one, marked stale (R12-01, R13-01): a refresh never turns a
+// known fact unknown, whether the read failed or the server answered it could not tell this time (a session read mid-poll)
+const land = (id: string, f: Fact) => { const was = store[id]; store[id] = !f.known && was?.known ? { ...was, stale: true } : f; fresh.add(id); for (const w of waiting.get(id)?.ws ?? []) w(f); waiting.delete(id); for (const l of landers) l(); };
+
+const scopeId = (s: FactScope) => JSON.stringify([s.team ?? '', s.domain ?? '', s.env ?? '', s.cluster ?? '', s.object ?? '', s.service ?? '', s.window ?? '', s.configuration ?? '']);
+const idOf = (key: string, s: FactScope) => `${key}|${scopeId(s)}`;
+
+// epoch: a clear every reader depends on, so a fact asked before the clear and dropped with it is asked again
+const clears = $state({ epoch: 0 });
+// untracked: a clear an effect asks for (a publish that forgets the cache) never makes that effect read the store it refreshes.
+// soft (every snapshot change and write): every answer goes stale and is asked again when read; hard (resetCore): emptied
+// ponytail: the store keeps one answer per key and scope ever read, no eviction; bounded by the keys and scopes the pages ask
+onClear((hard) => untrack(() => { gen++; asked.clear(); fresh.clear(); queue = new Map(); queueMicrotask(() => { for (const w of waiting.values()) fact(w.key, w.scope); }); if (hard) for (const k of Object.keys(store)) delete store[k]; clears.epoch++; }));
+
+// dropFacts: a test serving a new server (facts.testkit serveFacts) empties the answers of the old one, so a key it
+// leaves unknown reads unknown rather than the last server's known value (the app never calls it: it keeps its answers)
+export function dropFacts() { for (const k of Object.keys(store)) delete store[k]; }
+
+function flush() {
+  flushing = false;
+  const q = queue;
+  queue = new Map();
+  for (const { scope, keys } of q.values()) ask([...keys], scope, gen);
+}
+const failed = (k: string): Fact => ({ key: k, total: 0, known: false, failed: true, rows: [], unit: '', scope: {}, asOf: '' }) as Fact;
+// ask reads ks in one request. A refused batch (one key that takes no field of this scope answers 422 for all of them)
+// is asked again key by key, so one key's refusal leaves only that key unknown, never every figure it was batched with
+function ask(ks: string[], scope: FactScope, g: number) {
+  // a read that throws (a test's mock that lacks it) is a failed read: unknown, never 0
+  Promise.resolve().then(() => api.facts({ keys: ks.join(','), ...scope })).then(
+    // a key the answer leaves out is unknown, never left waiting (a reader that awaits it settles)
+    (a) => { if (g !== gen) return; const got = new Set<string>(); for (const f of a?.facts ?? []) { got.add(f.key); land(idOf(f.key, scope), f); } for (const k of ks) if (!got.has(k)) land(idOf(k, scope), failed(k)); },
+    () => { if (g !== gen) return; if (ks.length > 1) for (const k of ks) ask([k], scope, g); else land(idOf(ks[0], scope), failed(ks[0])); },
+  );
+}
+
+// fact: key's figure in scope, with the server's default page of the rows it counts (more says a drill has more to page;
+// total counts every one). It takes no rows argument: one key and scope is one answer on every surface.
+export function fact(key: string, scope: FactScope = {}): Fact | null {
+  void clears.epoch;
+  const id = idOf(key, scope);
+  const f = store[id];
+  if (f && fresh.has(id)) return f;
+  if (!asked.has(id)) {
+    asked.add(id);
+    const sid = scopeId(scope);
+    const b = queue.get(sid) ?? { scope, keys: new Set<string>() };
+    b.keys.add(key);
+    queue.set(sid, b);
+    if (!flushing) { flushing = true; queueMicrotask(flush); }
+  }
+  // the last answer while the new one is asked (stale-while-revalidate); null only before the key's first answer
+  return f ?? null;
+}
+
+// factsSettled: whether keys of one scope (a sum and its parts: Decide + Fix + Review = To do) are drawn from one answer.
+// A key another surface keeps fresh (the badge's To do) and keys read again only when their page comes back would otherwise
+// draw a total and parts of two moments: when one of them is not fresh and none is on its way, every one is asked again in
+// one request, and the answer is not settled until it lands
+export function factsSettled(keys: readonly string[], scope: FactScope = {}): boolean {
+  void clears.epoch;
+  const ids = keys.map((k) => idOf(k, scope));
+  for (const id of ids) void store[id];
+  if (ids.every((id) => store[id] && fresh.has(id))) return true;
+  if (!ids.some((id) => asked.has(id) && !fresh.has(id))) for (const id of ids) { asked.delete(id); fresh.delete(id); }
+  for (const k of keys) fact(k, scope);
+  return false;
+}
+
+// factNow: fact(key, scope) for a reader that awaits it (a section's tiles, a page's loader): the same store, the same
+// request batch and the same snapshot cache, settled when the answer lands
+export function factNow(key: string, scope: FactScope = {}): Promise<Fact> {
+  const id = idOf(key, scope);
+  // an awaiting reader (a loader that decides once) waits for the answer of this generation, never a stale one
+  const f = untrack(() => fact(key, scope));
+  if (f && fresh.has(id)) return Promise.resolve(f);
+  return new Promise((ok) => { const w = waiting.get(id) ?? { key, scope, ws: [] }; w.ws.push(ok); waiting.set(id, w); });
+}
+
+// refreshFacts: ask again for every fact whose key starts with prefix (a To do after the reader acted on one of its items):
+// the answer stays drawn until the new one lands, so the figure never blinks to …
+export function refreshFacts(prefix: string) {
+  for (const id of [...asked]) {
+    if (!id.startsWith(prefix)) continue;
+    asked.delete(id);
+    fresh.delete(id);
+    const [key, sid] = [id.slice(0, id.indexOf('|')), id.slice(id.indexOf('|') + 1)];
+    const [team, domain, env, cluster, object, service, window, configuration] = JSON.parse(sid) as [string, string, string, string, string, string, FactScope['window'] | '', string];
+    const scope: FactScope = Object.fromEntries(Object.entries({ team, domain, env, cluster, object, service, window, configuration }).filter(([, v]) => v));
+    fact(key, scope);
+  }
+}
+
+// factState: the tri-state every guard and count surface reads (R12-01): loading before the key's first answer, unknown when
+// Pacto cannot tell, else the answer (a stale one included: it keeps the last known value)
+export const factState = (f: Fact | null | undefined): 'loading' | 'unknown' | 'known' => (!f ? 'loading' : f.known ? 'known' : 'unknown');
+
+// factSaid: a fact in words by its unit ("3 services"), "unknown" when Pacto cannot tell, "…" while it is read
+export const factSaid = (f: Fact | null | undefined, many?: string): string => (!f ? '…' : !f.known ? 'unknown' : plural(f.total, f.unit, many ?? f.many));
+// factMore: how many rows a list folded after shown leaves under Show more, of the fact's total
+export const factMore = (f: Fact | null | undefined, shown: number): number => Math.max(0, (f?.total ?? 0) - shown);

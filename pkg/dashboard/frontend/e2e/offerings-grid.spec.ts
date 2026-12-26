@@ -49,7 +49,7 @@ test('Offerings pages a catalog grown past 200 offerings', async ({ page }) => {
   expect(g.hscroll).toBeLessThanOrEqual(0);
   // the cards are the offerings you can request (13e): the scale offerings declare nothing to request, so they fold under
   // Not available to you, counted whole, and the tab and the grid agree on what you can request
-  await expect(page.locator('[data-not-available] > summary'), 'every offering you cannot request is counted').toHaveText(/Not available to you \((3\d\d|[1-9],\d{3})\)/);
+  await expect(page.locator('[data-not-available] > summary'), 'every offering you cannot request is counted').toHaveText(/^Not available to you: (3\d\d|[1-9],\d{3}) offerings \(/);
   const tab = Number((await page.locator('.tabs a').first().innerText()).replace(/\D/g, ''));
   expect(tab, 'the tab counts the cards you can request').toBe(g.cards);
 });

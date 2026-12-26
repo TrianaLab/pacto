@@ -8,7 +8,7 @@ export const DIM: Record<string, [dim: string, label: string]> = {
   undeclared: ['deps', 'Dependencies in range'], unresolved: ['deps', 'Dependencies in range'], readiness: ['readiness', 'Readiness'], knowledge: ['knowledge', 'Contract complete'],
   stale: ['evidence', 'Evidence current'], unknown: ['evidence', 'Evidence current'], unowned: ['owner', 'Owned'], cluster: ['cluster', 'Cluster reachable'],
   lifecycle: ['lifecycle', 'Lifecycle'], 'golden-path': ['template', 'Golden path current'], provisioning: ['provisioning', 'Provisioned'], 'cross-environment': ['environments', 'Environments agree'],
-  vulnerability: ['security', 'No open vulnerability'],
+  vulnerability: ['security', 'No vulnerability at or above the gate floor'],
 };
 // keyName: the service a fleet service key names. A key in a domain names its domain first, each part escaped
 // (registry.pacto.demo%2Fstory/orders); every page names the service by its name (orders), as Home and its address do.
@@ -48,3 +48,13 @@ export const FAMILY_TITLE: Record<Family, string> = {
   evidence: 'Pacto cannot confirm it', knowledge: 'Its contract leaves something out', cluster: 'A cluster needs attention', delivery: 'Its delivery needs attention',
   security: 'It runs a version with an open vulnerability',
 };
+// findingKey: one finding among its service's findings, as a Why? names it (?dk=) so the drill opens that finding and not
+// the worst of its dimension (cold test minor 2): its code, the provider it is about and the environment it was seen in
+export const findingKey = (it: Pick<AttItem, 'code' | 'provider' | 'entity'>) => [it.code, it.provider?.label, it.entity?.environment].filter(Boolean).join(':');
+// findingName (R5-15, RC21): one name per problem on every surface (the drill's box, its cause, the to-do row): a target's
+// confirmed drift is the check it fails ("Runtime conforms"), never also "Operational target has confirmed drift" or its
+// code; any other finding is named by its summary
+export const findingName = (it: Pick<AttItem, 'category' | 'summary' | 'label'>) => (it.category === 'non-compliant' ? `${DIM['non-compliant'][1]} fails` : it.summary || it.label);
+// readinessScore: the score and minimum a readiness finding's reason states (pkg/fleet status.go words it "readiness scores
+// 50, below its minimum of 80"), so the drill says "50 of 80" and never only "no"; null when the reason states none
+export const readinessScore = (it: Pick<AttItem, 'reason'>): [number, number] | null => { const m = (it.reason ?? '').match(/scores (\d+),[^.;]*?minimum of (\d+)/); return m ? [+m[1], +m[2]] : null; };

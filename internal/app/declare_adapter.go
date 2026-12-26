@@ -39,7 +39,7 @@ func (pl *declarePlanner) adapterSource(ctx context.Context, b *contract.Bundle)
 	}
 	ib, err := pl.reg.Pull(ctx, ref)
 	if err != nil {
-		return refusal.New(refusal.RegistryUnreadable, "--implements", "reading "+ref+": "+err.Error())
+		return readFailed(ctx, "--implements", ref, err)
 	}
 	files := adapterkit.FilesOf(b.FS)
 	var classes struct {

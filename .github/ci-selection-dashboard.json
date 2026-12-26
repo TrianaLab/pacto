@@ -74,6 +74,7 @@
         "arrives"
       ],
       "specs": [
+        "e2e/draft-store.spec.ts",
         "e2e/drawings.spec.ts",
         "e2e/iso3d.spec.ts",
         "e2e/story.spec.ts"
@@ -241,6 +242,7 @@
       ],
       "specs": [
         "e2e/csp.spec.ts",
+        "e2e/draft-store.spec.ts",
         "e2e/drawings.spec.ts",
         "e2e/iso3d.spec.ts",
         "e2e/offline-export.spec.ts",
@@ -257,6 +259,12 @@
       "specs": [
         "e2e/iso3d.spec.ts"
       ]
+    },
+    "services/*/data": {
+      "views": [
+        "entity"
+      ],
+      "specs": []
     },
     "settings": {
       "views": [
@@ -326,6 +334,7 @@
     "arrives": [
       "UC-AGENT",
       "UC-BUILD-WRITE",
+      "UC-DECLARE",
       "UC-ENVIRONMENTS",
       "UC-EXPLAIN-CAUSE",
       "UC-GP-CREATE",
@@ -333,8 +342,10 @@
       "UC-INTERFACES",
       "UC-OFFER-ACCEPT",
       "UC-OFFER-AUTHOR",
+      "UC-OWN-WORK",
       "UC-REPO-BADGE",
       "UC-SECURITY-LENS",
+      "UC-SERVICE-BUILD",
       "UC-SETTINGS",
       "UC-SHARE-CATALOG",
       "UC-WELCOME"
@@ -359,16 +370,19 @@
       "UC-AGENT",
       "UC-ASK-OWNER",
       "UC-AUTHOR",
+      "UC-BACKUP",
       "UC-CONTRACT",
       "UC-DAY2-OP",
       "UC-DECLARE",
       "UC-EVIDENCE",
       "UC-EXPLAIN-CAUSE",
       "UC-EXTERNAL",
+      "UC-OWN-WORK",
       "UC-OWNERS",
       "UC-RUNTIME",
       "UC-SEARCH-SUGGEST",
       "UC-SERVICE",
+      "UC-SERVICE-BUILD",
       "UC-SERVICE-LIFECYCLE",
       "UC-UNDO",
       "UC-VERSION-HISTORY"

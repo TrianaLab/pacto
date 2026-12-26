@@ -1,16 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { vGatesOf, gateVerdict, vCount, vLine, found, perService, whereOf, ageWords, vulnRuleWords, scanAge, type AffectedItem, reasonWords } from './vulns.ts';
+import { vGatesOf, gateVerdict, vLine, found, perService, whereOf, ageWords, vulnRuleWords, scanAge, type AffectedItem, reasonWords } from './vulns.ts';
 import type { ProductAffected, DeliveryEnvironments } from '../../../lib/api.ts';
 
 const item = (o: Partial<AffectedItem>): AffectedItem => ({ service: 's', serviceKey: 'service:s', revision: { key: 's@1' }, status: 'affected', runsIn: [], runsInTotal: 0, consumers: { items: [], total: 0 }, ...o }) as AffectedItem;
 const G = { into: 'prod', min: 'critical', age: '168h', rule: '' };
 
 describe('vulns', () => {
-  it('reads a scan age in hours, and how old a scan was at the snapshot', () => {
-    expect([ageWords('168h'), ageWords('72h30m'), ageWords('1h0m0s'), ageWords('7d')]).toEqual(['168 hours', '72 hours 30 minutes', '1 hour', '7d']);
-    expect(vulnRuleWords('No open vulnerability at or above critical in a signed scan no older than 168h (on 4 of 28 Stages)')).toBe('No confirmed critical vulnerability unless a VEX statement or an exception covers it; no SBOM or a scan older than 168 hours reads Unknown and waits for a person.');
+  it('reads a scan age through durText, and how old a scan was at the snapshot', () => {
+    expect([ageWords('168h'), ageWords('72h30m'), ageWords('1h0m0s'), ageWords('7d')]).toEqual(['7 days', '3 days', '1 hour', '7d']);
+    expect([ageWords('1h0m30s'), ageWords('45s'), ageWords('0s'), ageWords('1h30m15.5s')]).toEqual(['1 hour', '45 seconds', 'under a second', '1 hour 30 minutes']);
+    expect(vulnRuleWords('No open vulnerability at or above critical in a signed scan no older than 168h (on 4 of 28 Stages)')).toBe('No confirmed critical vulnerability unless a VEX statement or an exception covers it; no SBOM or a scan older than 7 days reads Unknown and waits for a person.');
     expect(vulnRuleWords('a person approves')).toBe('');
-    expect(scanAge('2026-12-06T10:00:00Z', '2026-12-07T16:30:00Z')).toBe('30 hours old');
+    expect(scanAge('2026-12-06T10:00:00Z', '2026-12-07T16:30:00Z')).toBe('1 day 6 hours old');
     expect([scanAge('2026-12-08T10:00:00Z', '2026-12-07T16:30:00Z'), scanAge('2026-12-06T10:00:00Z', '')]).toEqual(['', '']);
   });
   it('reads each environment whose Stages declare a vulnerability gate once, from the server rule', () => {
@@ -30,10 +31,11 @@ describe('vulns', () => {
     const a = { summary: { affected: 3, notAffected: 1, underInvestigation: 0, unknown: 4, notFound: 0 }, items: [
       item({ service: 'r', serviceKey: 'service:r', owner: 'pay', runsIn: [{ target: 't', environment: 'prod' }] }), item({ service: 'r', serviceKey: 'service:r', revision: { key: 'r@0' } }),
       item({ service: 'b', serviceKey: 'service:b' }), item({ service: 'l', serviceKey: 'service:l', status: 'notAffected' }), item({ service: 'w', serviceKey: 'service:w', status: 'unknown', reason: 'noSbom' })] } as unknown as ProductAffected;
-    expect(vCount(a)).toEqual({ aff: 2, run: 1, prod: 1, none: 1, vex: 1, unk: 4, owners: ['pay'] });
-    const noEnv = { ...a, items: a.items!.map((x) => ({ ...x, runsIn: (x.runsIn ?? []).map((r) => ({ ...r, environment: undefined })) })) };
-    expect(vLine(noEnv)).toBe('2 services affected, 1 running; 1 not affected (VEX); 4 revisions Unknown (no SBOM or no fresh scan)');
-    expect(vLine(a)).toBe('2 services affected, 1 in production; 1 not affected (VEX); 4 revisions Unknown (no SBOM or no fresh scan)');
+    // the counts are served (pkg/facts cve.*, TestPageFigures); vLine only words them
+    const F = (total: number, unit: string, known = true) => ({ key: '', total, known, rows: [], unit, scope: {}, asOf: '' });
+    const c = { aff: F(2, 'service'), run: F(1, 'service'), prod: F(1, 'service'), elsewhere: F(0, 'service'), none: F(1, 'service'), vex: F(1, 'service'), unk: F(4, 'revision'), owners: F(1, 'owner') };
+    expect(vLine({ ...c, prod: F(0, 'service', false) })).toBe('2 services affected, 1 running; 1 not affected (VEX); 4 revisions Unknown (no SBOM or no fresh scan)');
+    expect(vLine(c)).toBe('2 services affected, 1 in production; 1 not affected (VEX); 4 revisions Unknown (no SBOM or no fresh scan)');
     expect(perService(a.items!).map((x) => x.service)).toEqual(['r', 'b', 'l', 'w']);
     expect(found(a)).toBe(true);
     expect(whereOf(item({ runsIn: [{ target: 'c1/payments-eu/Deployment/r' }, { target: 'c1/payments-us/Deployment/r' }], runsInTotal: 2 }))).toBe('2 targets: payments-eu, payments-us');

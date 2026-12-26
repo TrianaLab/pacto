@@ -625,18 +625,45 @@ func TestRestrictKeepsClaimDeclarationSource(t *testing.T) {
 }
 
 func TestExternalListRowSaysUnclaimed(t *testing.T) {
-	unclaimed := func(q *Query) bool {
+	row := func(q *Query) EntityRef {
 		t.Helper()
 		l, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindExternal}})
 		if err != nil || len(l.Entities) != 1 {
 			t.Fatalf("externals %+v, %v", l, err)
 		}
-		return l.Entities[0].Unclaimed
+		return l.Entities[0]
 	}
-	if unclaimed(claimFleet(t, []RawRevision{stripeClaim()}, checkoutStripe())) {
+	unclaimed := func(q *Query) bool { return row(q).Unclaimed }
+	q := claimFleet(t, []RawRevision{stripeClaim()}, checkoutStripe())
+	if unclaimed(q) {
 		t.Error("a claimed external reads unclaimed")
+	}
+	// W01: the list names the claiming service's owner, as the external's page does
+	if r, want := row(q), q.snap.Externals["stripe"].Claim.Owner; want == "" || r.Owner != want {
+		t.Errorf("claimed row owner %q, want %q", r.Owner, want)
 	}
 	if !unclaimed(claimFleet(t, nil, checkoutStripe())) {
 		t.Error("an unclaimed external reads claimed")
+	}
+}
+
+// U43: a contract whose owner is the vendor (external/stripe) links the external system it names, as a link and never a
+// claim, and a viewer who may not read that service keeps the vendor without the service.
+func TestVendorOwnerLinksExternal(t *testing.T) {
+	vendor := claimRev(claimOf{service: "stripe-api", owner: "external/stripe"})
+	other := claimRev(claimOf{service: "zz-stripe", owner: "external/stripe"})
+	q := claimFleet(t, []RawRevision{other, vendor}, checkoutStripe())
+	rec := q.snap.Externals["stripe"]
+	if want := (&ExternalVendor{Owner: "external/stripe", Service: NewServiceKey("stripe-api")}); !reflect.DeepEqual(rec.Vendor, want) {
+		t.Errorf("vendor = %+v, want %+v", rec.Vendor, want)
+	}
+	if rec.Claim != nil {
+		t.Errorf("a vendor owner claims nothing: %+v", rec.Claim)
+	}
+	if v := inShop(q).snap.Externals["stripe"].Vendor; v == nil || v.Owner != "external/stripe" || v.Service != "" {
+		t.Errorf("restricted vendor = %+v, want the owner without the hidden service", v)
+	}
+	if v := claimFleet(t, []RawRevision{claimRev(claimOf{service: "stripe-api", owner: "payments"})}, checkoutStripe()).snap.Externals["stripe"].Vendor; v != nil {
+		t.Errorf("a team owner names no vendor: %+v", v)
 	}
 }

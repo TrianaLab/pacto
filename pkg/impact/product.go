@@ -162,6 +162,10 @@ type ConsumersPage struct {
 	// counts every consumer: the source of "N of M callers are
 	// incompatible", so the sentence never counts a page.
 	DirectByOutcome []TallyBucket `json:"directByOutcome" doc:"The direct consumers (the callers) by outcome, over every page; its counts sum to direct"`
+	// DirectIncompatible counts the direct consumers the change breaks (outcome
+	// breaks or incompatible), over every page: the "N of M callers are
+	// incompatible" figure, computed here once so no surface sums buckets.
+	DirectIncompatible int `json:"directIncompatible" doc:"The direct consumers (the callers) the change breaks, outcome breaks or incompatible, over every page"`
 	// Hidden counts the direct consumers this viewer may not see. They are in
 	// neither Items nor Total, and are never named.
 	Hidden int `json:"hidden,omitempty"`
@@ -550,7 +554,7 @@ func pageConsumersOutcome(all []ProductConsumer, limit, offset, hidden int, outc
 	pg := fleet.Paginate(listed, limit, offset, DefaultProductConsumers, MaxProductConsumers)
 	byCluster := tallyClusters(all, orderFor(event))
 	return ConsumersPage{
-		Refused: refused, Direct: len(direct), DirectByOutcome: tallyConsumers(direct, orderFor(event), consumerOutcome), Hidden: hidden, Unseen: unseen, MaxDepth: maxDepth,
+		Refused: refused, Direct: len(direct), DirectByOutcome: tallyConsumers(direct, orderFor(event), consumerOutcome), DirectIncompatible: incompatibleOf(direct), Hidden: hidden, Unseen: unseen, MaxDepth: maxDepth,
 		ByCluster: byCluster[:min(len(byCluster), MaxClusterTallies)], ClustersBeyond: max(0, len(byCluster)-MaxClusterTallies),
 		Highlights: highlights,
 		Total:      len(all), Outcome: outcome, Matching: len(listed),
@@ -596,6 +600,17 @@ func orderByOutcome(all, highlights []ProductConsumer, outcome string, order []s
 
 // consumerOutcome is the outcome a consumer is counted and listed under: a
 // compatible one on a cluster Pacto cannot see is unknown, never compatible.
+// incompatibleOf counts the consumers the change breaks (outcome breaks or incompatible).
+func incompatibleOf(cs []ProductConsumer) int {
+	n := 0
+	for i := range cs {
+		if o := consumerOutcome(cs[i]); o == OutcomeBreaks || o == OutcomeIncompatible {
+			n++
+		}
+	}
+	return n
+}
+
 func consumerOutcome(c ProductConsumer) string {
 	return seenOutcome(rawOutcome(c), c.Unseen)
 }

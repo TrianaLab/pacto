@@ -13,7 +13,7 @@ const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await P
 const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`)!;
 const mountIt = (adopted: boolean) => {
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   apps.push(mount(Adopt, { target: g, props: { kind: 'Kustomization', name: 'pay', namespace: 'flux-system', adopted } }));
   flushSync();
   return g;

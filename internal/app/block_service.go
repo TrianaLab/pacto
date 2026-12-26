@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"os"
 	"strconv"
 
 	"gopkg.in/yaml.v3"
@@ -28,6 +29,22 @@ import (
 // with no start or a revision start) through pacto_edit's engine.
 type servicePlanner struct{ s *Service }
 
+// editBeforeItExists refuses c, an edit that sets fields beside a start or
+// an accept: edit fields change a service that exists (cold test r13 C31).
+// A new service gets them on its folder, written by pacto init and planned
+// as service/./<dir>, or once its first version is published.
+func editBeforeItExists(c block.Change) *refusal.Refusal {
+	if c.Start == nil || accepts(c) {
+		return refusal.New(refusal.ArgumentInvalid, "edit", "edit sets the fields of a published revision on its own: "+
+			"drop accept, or pin the revision edited with start {revision: {digest}}")
+	}
+	name := cmp.Or(c.Name, "<name>")
+	return refusal.New(refusal.ArgumentInvalid, "edit", "a new service takes edit fields once it exists, never beside start: "+
+		"write its folder with pacto init "+name+" and plan the edit on it as service/./"+name+", or publish the new service first (the same plan without edit) and plan the edit as service/"+name).
+		WithCLI("pacto init " + name + ", then pacto block plan service/./" + name + " --set ...").
+		WithMCP(`pacto_block_plan {"kind":"service","name":"` + name + `","start":<the same start>} with no edit, then pacto_block_publish, then pacto_block_plan {"kind":"service","name":"` + name + `","edit":{...}}`)
+}
+
 // Plan plans c through the engine its start or edit names.
 func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	w := BlockCallerOf(ctx).Bundle
@@ -37,8 +54,7 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	case w != nil && c.Start == nil && c.Edit == nil:
 		return planBundle(ctx, pl.s, *w)
 	case c.Edit != nil && len(c.Edit.Set) > 0 && !editsRevision(c) && c.Preview == "":
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", "edit sets the fields of a published revision on its own: "+
-			"drop start and accept, or pin the revision edited with start {revision: {digest}}")
+		return block.Plan{}, editBeforeItExists(c)
 	case editsRevision(c):
 		return planRevisionEdit(ctx, pl.s, c)
 	case accepts(c):
@@ -66,6 +82,9 @@ func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	}
 	if p.Change.Start.Name() == "scratch" {
 		return publishScratch(ctx, pl.s, p, a)
+	}
+	if lifecycle(p.Change) && editsOnlyContractFields(p.Change) {
+		return publishContractEdit(ctx, pl.s, p, a)
 	}
 	if lifecycle(p.Change) {
 		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", block.LifecycleFromFolder)
@@ -177,6 +196,10 @@ func draftScratch(ctx context.Context, s *Service, c block.Change) (block.Plan, 
 		}
 		return blankContract(c)
 	}
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() { // never scaffold a folder that is not there (unified audit R7-33)
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start.scratch.dir", "no folder "+dir+": scratch:<folder> reads an existing service folder; "+
+			"pass --start scratch alone for a blank contract")
+	}
 	r, err := s.Init(ctx, InitOptions{Dir: dir, Name: c.Name, Owner: c.Owner, Registry: c.Registry, Plan: true})
 	if err != nil {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start.scratch.dir", err.Error())
@@ -215,6 +238,13 @@ func blankContract(c block.Change) (block.Plan, error) {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "owner", "the owner is a team name: lower-case letters, digits and dashes, such as team-payments")
 	default:
 		fields += ", owner: {team: " + c.Owner + "}"
+	}
+	switch d := c.Start.Scratch.Domain; {
+	case d == "":
+	case !contract.ValidSlug(d):
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start.scratch.domain", "the domain is a business area's name: lower-case letters, digits and dashes, such as payments")
+	default:
+		fields += ", domain: " + d
 	}
 	entries, files := inlineInterfaces(c.Name, c.Start.Scratch.Interfaces)
 	files[DefaultContractPath] = []byte("pactoVersion: \"" + contract.Current() + "\"\nservice: {" + fields + "}\n" + entries)

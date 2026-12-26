@@ -347,7 +347,8 @@ func platformValues(adapter Bundle) (map[string]any, *refusal.Refusal) {
 	ext := SchemaFile(adapter, contract.ExtensionsConfiguration)
 	for _, k := range slices.Sorted(maps.Keys(v)) {
 		if ownerAt(ext, k) != schemax.OwnerPlatform {
-			return nil, refusal.New(refusal.ExtensionOwnerMismatch, PlatformFile+"."+k, k+" is no platform-owned extension of the adapter, so no binding sets it")
+			cli, mcp := refusal.OwnerNext(schemax.OwnerConsumer, "", k)
+			return nil, refusal.New(refusal.ExtensionOwnerMismatch, PlatformFile+"."+k, k+" is no platform-owned extension of the adapter, so no binding sets it").WithCLI(cli).WithMCP(mcp)
 		}
 	}
 	return v, nil
@@ -632,17 +633,7 @@ func objectAt(d map[string]any, key string) map[string]any {
 }
 
 // valueAt is the value at segs under m, nil when none.
-func valueAt(m map[string]any, segs []string) any {
-	var v any = m
-	for _, s := range segs {
-		o, ok := v.(map[string]any)
-		if !ok {
-			return nil
-		}
-		v = o[s]
-	}
-	return v
-}
+func valueAt(m map[string]any, segs []string) any { return schemax.ValueAt(m, segs) }
 
 // stringOf is v when it is a string, "" otherwise.
 func stringOf(v any) string { s, _ := v.(string); return s }

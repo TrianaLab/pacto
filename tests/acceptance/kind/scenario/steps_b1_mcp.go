@@ -105,7 +105,11 @@ func (m *mcpStep) Result(ctx context.Context, r *Runner, s *scope, _ Action) (Re
 	case m.Initialize:
 		method, args = "initialize", `{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kind","version":"1"}}`
 	case tool != "":
-		method, args = "tools/call", `{"name":`+jsonString(tool)+`,"arguments":`+args+`}`
+		b, _ := json.Marshal(struct {
+			Name      string          `json:"name"`
+			Arguments json.RawMessage `json:"arguments"`
+		}{tool, json.RawMessage(args)})
+		method, args = "tools/call", string(b)
 	}
 	resp, raw, err := r.mcpPost(ctx, url, header, rpcBody(method, args))
 	if err != nil {
@@ -145,15 +149,17 @@ func (m *mcpStep) header(token, session string) map[string]string {
 
 // rpcBody is one JSON-RPC request; a notification carries no id.
 func rpcBody(method, params string) string {
-	id := `"id":1,`
-	if strings.HasPrefix(method, "notifications/") {
-		id = ""
+	req := struct {
+		JSONRPC string          `json:"jsonrpc"`
+		ID      *int            `json:"id,omitempty"`
+		Method  string          `json:"method"`
+		Params  json.RawMessage `json:"params"`
+	}{JSONRPC: "2.0", Method: method, Params: json.RawMessage(params)}
+	if !strings.HasPrefix(method, "notifications/") {
+		one := 1
+		req.ID = &one
 	}
-	return `{"jsonrpc":"2.0",` + id + `"method":` + jsonString(method) + `,"params":` + params + `}`
-}
-
-func jsonString(s string) string {
-	b, _ := json.Marshal(s)
+	b, _ := json.Marshal(req)
 	return string(b)
 }
 

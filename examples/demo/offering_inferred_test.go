@@ -151,7 +151,7 @@ func TestDemoAcceptOfferingPlan(t *testing.T) {
 		!strings.Contains(p.Contract.Text, "offering: s3-bucket") || !strings.Contains(p.Record.Text, want) {
 		t.Errorf("plan = %+v", p)
 	}
-	if a.Signing.Mode != "none" || a.NoDraft == "" || !strings.HasPrefix(a.Command, "pacto block publish offering/s3-bucket --start inferred:"+demoOfferingRepository+"@") ||
+	if a.Signing.Mode != "none" || a.NoDraft != "" || !strings.HasPrefix(a.Command, "pacto block publish offering/s3-bucket --start inferred:"+demoOfferingRepository+"@") ||
 		!strings.HasSuffix(a.Command, "--intent "+p.IntentDigest) {
 		t.Errorf("answer = %+v", a)
 	}
@@ -227,18 +227,14 @@ func TestDemoOfferingPlanNoInferredStart(t *testing.T) {
 	}
 }
 
-// TestDemoOfferingPlanNamesItsStart: a running release the create flow
-// picked is refused in words about that start, never with the inferred
-// offering's "pick one under Found in your clusters" the reader just did
-// (wizard-walk).
-func TestDemoOfferingPlanNamesItsStart(t *testing.T) {
-	for st, want := range map[*block.Start]string{
-		{Wrap: &block.WrapSource{Kind: "helm", Name: "postgres-legacy", Namespace: "data-ns"}}: "wrapping postgres-legacy",
-	} {
-		_, err := demoOfferingPlanner{}.Plan(context.Background(), block.Change{Kind: block.KindOffering, Name: "postgres", Version: "0.1.0", Start: st})
-		if r, ok := refusal.As(err); !ok || r.Code != refusal.OfferingSourceInvalid || !strings.Contains(r.Message, want) || !strings.Contains(r.Message, "on a live host") {
-			t.Errorf("start %+v: err = %v", st, err)
-		}
+// TestDemoOfferingPlanWrapsARelease: a running release the create flow
+// picked is drafted as a live host drafts it (pkg/wrapgen), so the flow's
+// review shows a plan instead of a refusal about the host (path-graph).
+func TestDemoOfferingPlanWrapsARelease(t *testing.T) {
+	st := &block.Start{Wrap: &block.WrapSource{Kind: "helm", Name: "postgres-legacy", Namespace: "data-ns"}}
+	p, err := demoOfferingPlanner{}.Plan(context.Background(), block.Change{Kind: block.KindOffering, Name: "postgres", Version: "0.1.0", Start: st})
+	if err != nil || p.IntentDigest == "" || len(p.Declarations) == 0 {
+		t.Fatalf("wrap: plan = %+v, err = %v", p, err)
 	}
 }
 
@@ -261,6 +257,10 @@ func TestDemoAcceptOfferingFoldsForAPerson(t *testing.T) {
 	if a.Refusal != nil || !a.Signed || len(claims) != 1 {
 		t.Fatalf("accept = %+v (%d revisions)", a, len(claims))
 	}
+	// the answer names the revision the fleet serves, so the dashboard's read-back finds it (never a digest of the plan text)
+	if a.Published != claims[0].ResolvedRef {
+		t.Errorf("published %q, the fleet serves %q", a.Published, claims[0].ResolvedRef)
+	}
 	partners, err := NewEmbedSource(os.DirFS("partners"))
 	if err != nil {
 		t.Fatal(err)
@@ -276,5 +276,33 @@ func TestDemoAcceptOfferingFoldsForAPerson(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("the declared list misses s3-bucket after a person signed it: %+v", snap.Limitations)
+	}
+}
+
+// TestDemoOfferingDraftIsSaved (R8-11, RC02): the pre-check and the send are one answer. The plan offers a draft (no
+// noDraft), so a person off the owning team sends the acceptance as a draft its team reviews, and the demo saves it: a
+// stale plan is refused with PlanStale, the plan reviewed is saved once, and sending it again names the same draft.
+func TestDemoOfferingDraftIsSaved(t *testing.T) {
+	who := "alice@example.com"
+	h := declareDemo(t, &who)
+	in := dashboard.OfferingInput{Version: "1.0.0", Owner: "team-storage"}
+	var p dashboard.DeclareAnswer
+	post(t, h, "/api/fleet/declare", dashboard.DeclareInput{ServiceKey: string(demoXBucketKey), OfferingAcceptance: &in}, &p)
+	if p.NoDraft != "" || p.Plan == nil {
+		t.Fatalf("the plan refuses a draft the send would save: %+v", p)
+	}
+	var stale dashboard.DeclareAcceptAnswer
+	post(t, h, "/api/fleet/declare/accept", dashboard.DeclareAcceptInput{ServiceKey: string(demoXBucketKey), Mode: "draft", IntentDigest: "sha256:x", OfferingAcceptance: &in}, &stale)
+	if code(stale.Refusal) != "PlanStale" {
+		t.Fatalf("stale draft = %+v", stale.Refusal)
+	}
+	var a, again dashboard.DeclareAcceptAnswer
+	post(t, h, "/api/fleet/declare/accept", dashboard.DeclareAcceptInput{ServiceKey: string(demoXBucketKey), Mode: "draft", IntentDigest: p.Plan.IntentDigest, OfferingAcceptance: &in}, &a)
+	if a.Refusal != nil || !a.Draft || a.Tag == "" {
+		t.Fatalf("draft = %+v", a)
+	}
+	post(t, h, "/api/fleet/declare/accept", dashboard.DeclareAcceptInput{ServiceKey: string(demoXBucketKey), Mode: "draft", IntentDigest: p.Plan.IntentDigest, OfferingAcceptance: &in}, &again)
+	if again.Tag != a.Tag {
+		t.Errorf("the same draft sent twice saved two: %s, %s", a.Tag, again.Tag)
 	}
 }

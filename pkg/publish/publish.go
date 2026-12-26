@@ -14,6 +14,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -299,7 +300,7 @@ func MakePlan(ctx context.Context, reg Registry, in Input) Plan {
 		}
 	}
 	if in.Preflight != nil {
-		p.Checks = append(p.Checks, in.Preflight(p)...)
+		p.Checks = agreeSign(append(p.Checks, in.Preflight(p)...))
 	}
 	for _, ch := range p.Checks {
 		p.Ready = p.Ready && ch.Passed
@@ -357,15 +358,37 @@ func SignOf(pub *contract.Publish) contract.PublishSign {
 	return *pub.Sign
 }
 
+// KeylessUnchecked is the sign check of a plan that signs keyless (cold
+// test 9, M18): a plan reads no OIDC token, so it says what publish would
+// do and that the token is unknown until then, never that it signed.
+const KeylessUnchecked = "would sign keyless as the CI identity an OIDC token names; this plan reads no token, " +
+	"so whether one is present is unknown until publish runs"
+
+// SignerCheck names the preflight check that loads the signer.
+const SignerCheck = "signing key"
+
+// agreeSign keeps one sign verdict (cold test 10, C28): a signer the
+// preflight could not load takes the sign check's place, so a plan never
+// says it would sign beside a signer that fails.
+func agreeSign(checks []Check) []Check {
+	i := slices.IndexFunc(checks, func(c Check) bool { return c.Name == SignerCheck && !c.Passed })
+	j := slices.IndexFunc(checks, func(c Check) bool { return c.Name == "sign" })
+	if i < 0 || j < 0 {
+		return checks
+	}
+	checks[j] = checks[i]
+	return slices.Delete(checks, i, i+1)
+}
+
 func signCheck(pub *contract.Publish) Check {
 	s := SignOf(pub)
 	if s.Key == "" && s.KMS == "" && s.TransparencyLog != nil && !*s.TransparencyLog {
 		return Failed("sign", "publish.sign", refusal.SigningNeedsTransparencyLog, "keyless signing needs the transparency log: a short-lived certificate verifies only at the time the log saw it")
 	}
 	if pub.Sign == nil {
-		return Check{Name: "sign", Passed: true, Message: "signed keyless as the CI identity the OIDC token names"}
+		return Check{Name: "sign", Passed: true, Message: KeylessUnchecked}
 	}
-	return Check{Name: "sign", Passed: true, Message: "signed with Sigstore (" + signMethod(s) + ")"}
+	return Check{Name: "sign", Passed: true, Message: "would sign with Sigstore (" + signMethod(s) + ")"}
 }
 
 func signMethod(s contract.PublishSign) string {

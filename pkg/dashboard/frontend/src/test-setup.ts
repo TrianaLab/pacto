@@ -65,3 +65,35 @@ if (!('ResizeObserver' in globalThis)) {
 // its assertion; a case that passes its own timeout keeps it (#600 P36e).
 const waitFor = vi.waitFor.bind(vi);
 vi.waitFor = ((callback, options) => waitFor(callback, typeof options === 'number' ? options : { timeout: 4_000, ...options })) as typeof vi.waitFor;
+
+// Every test starts with the session answered (lib/session.svelte.ts canChange): a test of a page reads as the person its
+// session names, or as the one person of a local dashboard when it names none. A test of the moment before the identity
+// loads sets session.loaded to false itself (unified audit round 1, U02: unknown identity counts as restricted).
+import { beforeEach } from 'vitest';
+import { session } from './lib/session.svelte.ts';
+beforeEach(() => { session.loaded = true; });
+
+// Each test starts with no draft and no pending write: the one draft store (data/draftStore.ts) and the write path's
+// pending registry (data/write.ts) keep theirs in localStorage, which a test file shares across its tests.
+beforeEach(() => {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('pacto.draft:') || k === 'pacto.pending') localStorage.removeItem(k); } catch { /* no storage */ }
+});
+
+// kit/acting.ts reads person.may from the server; the unit run answers it for the test's session (src/test-may.ts)
+import { testMay } from './test-may.ts';
+(globalThis as { __pactoTestMay?: typeof testMay }).__pactoTestMay = testMay;
+
+// R12-08 (RC88): an effect that writes state it reads loops until Svelte stops it with effect_update_depth_exceeded, which a
+// boundary catches and logs. Any test whose run logs it fails, whatever it asserts (the same guard as the e2e-functional
+// console fixture, e2e-functional/journeys/lib.ts DEPTH).
+import { afterEach } from 'vitest';
+const depthSeen: string[] = [];
+for (const lvl of ['error', 'warn', 'log'] as const) {
+  const was = console[lvl].bind(console);
+  console[lvl] = (...a: unknown[]) => { const t = a.map((x) => (x instanceof Error ? `${x.message}` : String(x))).join(' '); if (t.includes('effect_update_depth_exceeded')) depthSeen.push(t.slice(0, 300)); was(...a); };
+}
+afterEach(() => { const seen = depthSeen.splice(0); if (seen.length) throw new Error(`effect_update_depth_exceeded logged during this test (an effect writes state it reads):\n${seen.join('\n')}`); });
+
+// data/draftStore.ts creates a draft only after a person's input on the page; a unit test that saves one by hand needs no
+// event (draftStore.input.test.ts turns this off to prove the rule)
+(globalThis as { __pactoDraftsFree?: boolean }).__pactoDraftsFree = true;

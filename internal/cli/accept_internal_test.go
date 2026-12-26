@@ -3,6 +3,8 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -37,7 +39,8 @@ attached: routed by bob@acme.com (ghcr.io/acme/reports@sha256:cd): waiting for t
 attached: counted by ana@acme.com (ghcr.io/acme/reports@sha256:ef)
 note: no installation signer policy was read; acceptances judged with public-good issuers
 intent: ` + declareIntent + `
-nothing was written: run pacto block publish with the same arguments and --intent ` + declareIntent + `
+nothing was written: save the plan with --out plan.json (the same arguments), then a person runs pacto block publish --plan plan.json
+  an agent runs pacto block publish --draft --on-behalf-of <person> --sign-key <agent key> --plan plan.json, which writes a draft the person accepts
 `
 
 func TestAcceptDryRunPrintsPlan(t *testing.T) {
@@ -178,5 +181,20 @@ func TestAcceptExpiredPrintsNotCounted(t *testing.T) {
 	}
 	if got.Getenv == nil {
 		t.Fatal("an accept edit reads SOURCE_DATE_EPOCH")
+	}
+}
+
+// TestPlanOutNamesItsFile (unified audit R8-32, RC18): a plan saved with
+// --out plan1.json names plan1.json in its footer, in the file's own next
+// steps and in the line that says it was written, never plan.json.
+func TestPlanOutNamesItsFile(t *testing.T) {
+	var got app.AcceptOptions
+	path := filepath.Join(t.TempDir(), "plan1.json")
+	out, errOut, err := runRoot(t, acceptDeps(&got, acceptPlanFixture(), nil), nil,
+		"block", "plan", "service/oci://ghcr.io/acme/reports", "--proposed", "--out", path)
+	written, _ := os.ReadFile(path)
+	if err != nil || strings.Contains(out+errOut+string(written), "plan.json") || !strings.Contains(out, "the plan is saved to "+path+", and a person runs pacto block publish --plan "+path) ||
+		!strings.Contains(string(written), "--plan "+path) || !strings.Contains(errOut, "a person publishes it with pacto block publish --plan "+path) {
+		t.Fatalf("%v\nout %s\nerr %s\nfile %s", err, out, errOut, written)
 	}
 }

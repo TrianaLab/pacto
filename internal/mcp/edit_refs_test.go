@@ -3,6 +3,7 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -117,7 +118,22 @@ func runEditCases(t *testing.T, tests []editCase) {
 }
 
 func TestEdit_ConfigurationRefOps(t *testing.T) {
+	offering := map[string]string{"../pgo/pacto.yaml": "pactoVersion: \"2.6\"\nservice: {name: pgo, version: 1.0.0, offering: postgresql, owner: {team: platform}}\n" +
+		"configurations:\n  - {name: provisioning, schema: provisioning.json, required: false}\n",
+		"../pgo/provisioning.json": `{"type":"object"}`, "../pgo/producers.yaml": "outputs: {keys: [uri], secret: '{name}-app'}\n"}
 	runEditCases(t, []editCase{
+		{
+			name:    "env raises to 2.6",
+			pacto:   orders23,
+			files:   offering,
+			input:   EditInput{AddConfigurationRefs: []ConfigurationRefInput{{Name: "db", Ref: "../pgo", Env: map[string]string{"uri": "DB_URL"}}}},
+			changes: []string{`set pactoVersion to "2.6" (was "2.3")`, `added configuration reference "db"`},
+			check: func(t *testing.T, dir string) {
+				if c := readContract(t, dir); c.PactoVersion != "2.6" || !reflect.DeepEqual(c.Configurations[0].Env, map[string]string{"uri": "DB_URL"}) {
+					t.Errorf("contract %+v", c)
+				}
+			},
+		},
 		{
 			name:    "values raise to 2.4",
 			pacto:   orders23,
@@ -1031,4 +1047,110 @@ func TestEditAddEnvironmentsWithOffering(t *testing.T) {
 			}
 		},
 	}})
+}
+
+// TestEditTakesJSONValuesOrStrings (cold test r12 C24): a JSON argument of
+// pacto_edit takes the array or object itself, the shape pacto_block_plan's
+// edit takes, or a string that holds it, and both edit alike; its schema
+// declares both.
+func TestEditTakesJSONValuesOrStrings(t *testing.T) {
+	server := mustNew("test", Authoring{Validate: realValidator}, Modes{})
+	var got []string
+	for _, refs := range []any{
+		[]any{map[string]any{"name": "db", "ref": "../pg", "configuration": "provisioning", "values": map[string]any{"size": "small"}}},
+		`[{"name":"db","ref":"../pg","configuration":"provisioning","values":{"size":"small"}}]`,
+	} {
+		dir := refRoot(t, orders23, nil)
+		res := callToolOn(t, server, "pacto_edit", map[string]any{"path": dir, "add_configuration_refs": refs, "lifecycle": map[string]any{"deprecated": "2026-01-01"}})
+		if res.IsError {
+			t.Fatalf("%T: %s", refs, resultText(t, res))
+		}
+		raw, _ := os.ReadFile(filepath.Join(dir, "pacto.yaml"))
+		got = append(got, string(raw))
+	}
+	if got[0] != got[1] || !strings.Contains(got[0], "name: db") {
+		t.Fatalf("the array and the string edit differently:\n%s\n---\n%s", got[0], got[1])
+	}
+	schema, _ := json.Marshal(listTools(t, server)["pacto_edit"].InputSchema)
+	for _, want := range []string{`"add_configuration_refs":{"description":"JSON array`, `"type":["array","string","null"]`, `"type":["object","string","null"]`} {
+		if !strings.Contains(string(schema), want) {
+			t.Errorf("the schema lacks %s", want)
+		}
+	}
+	if kind := jsonKind(property{Type: "boolean", Description: "JSON array"}); kind != "" {
+		t.Fatal(kind)
+	}
+}
+
+// TestEditRefusesABareOfferingName (cold test r12 C25): pacto_edit reads a
+// reference with no scheme as a folder beside the service only when one is
+// there; a bare offering name is refused with the offering listing as its
+// next step and no staging folder in the message, and a dependency may
+// still name an unpublished service.
+func TestEditRefusesABareOfferingName(t *testing.T) {
+	dir := refRoot(t, orders23, nil)
+	server := mustNew("test", Authoring{Validate: realValidator}, Modes{})
+	res := callToolOn(t, server, "pacto_edit", map[string]any{"path": dir, "add_configuration_refs": []any{map[string]any{"name": "db", "ref": "postgresql"}}})
+	r := structuredRefusal(t, res)
+	if !res.IsError || r == nil || r.Path != "add_configuration_refs[0].ref" || !strings.HasPrefix(r.MCP, "pacto_block_list") || !strings.HasSuffix(r.MCP, `{"kind":"offering"}`) || strings.Contains(contentText(res), ".pacto-edit") {
+		t.Fatalf("%+v\n%s", r, contentText(res))
+	}
+	if err := missingLocalRef(dir, EditInput{AddEnvironments: []EnvironmentInput{{Name: "x", Offering: &contract.EnvironmentOffering{Ref: "vcluster"}}}}); err == nil {
+		t.Fatal("a bare environment offering read as a folder")
+	}
+	if err := missingLocalRef(dir, EditInput{AddConfigurationRefs: []ConfigurationRefInput{{Ref: "../pg"}}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestDuplicateAddedNameRefusesTheAddedEntry (unified audit R5-35, RC18):
+// an edit that adds a configuration under a name the contract declares is
+// refused at the entry it adds, with the first free name as the closest
+// value, so the corrected call renames the caller's entry; the next step
+// never points at validating the contract.
+func TestDuplicateAddedNameRefusesTheAddedEntry(t *testing.T) {
+	dir := refRoot(t, orders24, nil)
+	_, err := Edit(context.Background(), realValidator, EditOptions{}, EditInput{Path: dir,
+		AddConfigurationRefs: []ConfigurationRefInput{{Name: "db", Ref: "../pg", Values: map[string]any{"size": "large"}}}})
+	r, ok := refusal.As(err)
+	if !ok || r.Code != refusal.ArgumentInvalid || r.Path != "add_configuration_refs[0].name" || r.Closest != "db-2" || strings.Contains(r.CLI, "pacto validate") {
+		t.Fatalf("%v %+v", err, r)
+	}
+}
+
+// TestDuplicateAddedNamesEveryAddedKind: a duplicate name corrects the added
+// entry for every kind pacto_edit adds (configuration, policy, dependency,
+// interface), each at its own input list, and a name no added entry carries
+// keeps the validation refusal.
+func TestDuplicateAddedNamesEveryAddedKind(t *testing.T) {
+	c := &contract.Contract{
+		Configurations: []contract.Configuration{{Name: "cfg"}},
+		Policies:       []contract.Policy{{Name: "pol"}},
+		Dependencies:   []contract.Dependency{{Name: "dep"}},
+		Interfaces:     []contract.Interface{{Name: "api"}, {Name: "api-2"}},
+	}
+	in := EditInput{
+		AddConfigurationRefs: []ConfigurationRefInput{{Name: "cfg"}},
+		AddPolicyRefs:        []PolicyRefInput{{Name: "x"}, {Name: "pol"}},
+		AddDependencies:      []DependencyInput{{Name: "dep"}},
+		AddInterfaces:        []InterfaceInput{{Name: "api"}},
+	}
+	dup := func(code, kind, name string) error {
+		return refusal.New(refusal.ContractInvalid, "x", fmt.Sprintf("edited contract fails validation: %s: %s name %q is already declared", code, kind, name))
+	}
+	for _, tc := range []struct{ code, kind, name, path, closest string }{
+		{"DUPLICATE_CONFIGURATION_NAME", "configuration", "cfg", "add_configuration_refs[0].name", "cfg-2"},
+		{"DUPLICATE_POLICY_NAME", "policy", "pol", "add_policy_refs[1].name", "pol-2"},
+		{"DUPLICATE_DEPENDENCY_NAME", "dependency", "dep", "add_dependencies[0].name", "dep-2"},
+		{"DUPLICATE_INTERFACE_NAME", "interface", "api", "add_interfaces[0].name", "api-3"},
+	} {
+		r, ok := refusal.As(duplicateAdded(dup(tc.code, tc.kind, tc.name), in, c))
+		if !ok || r.Code != refusal.ArgumentInvalid || r.Path != tc.path || r.Closest != tc.closest {
+			t.Errorf("%s: %+v", tc.code, r)
+		}
+	}
+	orig := dup("DUPLICATE_DEPENDENCY_NAME", "dependency", "other")
+	if got := duplicateAdded(orig, in, c); got != orig {
+		t.Fatalf("a name no added entry carries: %v", got)
+	}
 }

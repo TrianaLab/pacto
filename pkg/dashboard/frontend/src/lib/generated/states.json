@@ -1,0 +1,653 @@
+{
+  "acceptance.state": {
+    "": {
+      "tone": "err"
+    },
+    "*": {
+      "tone": "err"
+    },
+    "counted": {
+      "tone": "ok"
+    },
+    "verified": {
+      "tone": "ok"
+    }
+  },
+  "acceptedBreak.state": {
+    "": {
+      "tone": "err"
+    },
+    "*": {
+      "tone": "err"
+    },
+    "counted": {
+      "tone": "ok"
+    }
+  },
+  "affected.status": {
+    "affected": {
+      "tone": "err",
+      "is": [
+        "open",
+        "affected"
+      ]
+    },
+    "notAffected": {
+      "tone": "ok",
+      "is": [
+        "vex"
+      ]
+    },
+    "notFound": {
+      "is": [
+        "notfound"
+      ]
+    },
+    "underInvestigation": {
+      "tone": "warn",
+      "is": [
+        "investigating",
+        "open"
+      ]
+    },
+    "unknown": {
+      "is": [
+        "unknown"
+      ]
+    }
+  },
+  "backupRun.status": {
+    "succeeded": {
+      "tone": "ok",
+      "is": [
+        "succeeded"
+      ]
+    }
+  },
+  "chain.badge": {
+    "invalid": {
+      "tone": "err",
+      "word": "broken link: the signature does not match the content",
+      "is": [
+        "break"
+      ]
+    },
+    "unsigned": {
+      "tone": "warn",
+      "word": "unsigned: no signature referrer",
+      "is": [
+        "tag"
+      ]
+    },
+    "untrusted": {
+      "tone": "warn",
+      "word": "signed by a signer that is not a trusted publisher",
+      "is": [
+        "break"
+      ]
+    },
+    "verified": {
+      "tone": "ok",
+      "word": "verified",
+      "is": [
+        "tag",
+        "signedOk"
+      ]
+    }
+  },
+  "change.classification": {
+    "BREAKING": {
+      "tone": "del"
+    },
+    "POTENTIAL_BREAKING": {
+      "tone": "warn"
+    }
+  },
+  "checkStage.status": {
+    "": {
+      "tone": "err",
+      "word": "failed"
+    },
+    "*": {
+      "tone": "err",
+      "word": "failed"
+    },
+    "pass": {
+      "tone": "ok",
+      "word": "passed"
+    },
+    "skip": {
+      "tone": "unknown",
+      "word": "skipped"
+    }
+  },
+  "ciPlan.state": {
+    "blocked": {
+      "tone": "err"
+    },
+    "clear": {
+      "tone": "ok"
+    }
+  },
+  "cluster.state": {
+    "approved": {
+      "tone": "ok",
+      "is": [
+        "joined"
+      ]
+    },
+    "removed": {
+      "is": [
+        "removed"
+      ]
+    }
+  },
+  "compliance.status": {
+    "NonCompliant": {
+      "tone": "err",
+      "is": [
+        "drifts"
+      ]
+    },
+    "Warning": {
+      "tone": "warn",
+      "is": [
+        "drifts"
+      ]
+    }
+  },
+  "conformance.state": {
+    "conformant": {
+      "tone": "ok",
+      "is": [
+        "passes"
+      ]
+    },
+    "notConformant": {
+      "tone": "err",
+      "is": [
+        "fails"
+      ]
+    }
+  },
+  "envCheck.status": {
+    "fail": {
+      "tone": "err"
+    },
+    "pass": {
+      "tone": "ok"
+    },
+    "skip": {
+      "tone": "unknown"
+    },
+    "unverified": {
+      "tone": "warn"
+    }
+  },
+  "envValues.status": {
+    "": {
+      "word": "skipped"
+    },
+    "*": {
+      "word": "skipped"
+    },
+    "err": {
+      "is": [
+        "findings"
+      ]
+    },
+    "ok": {
+      "word": "valid"
+    },
+    "warn": {
+      "word": "unverified"
+    }
+  },
+  "gate.result": {
+    "accepted": {
+      "tone": "ok",
+      "is": [
+        "passed"
+      ]
+    },
+    "fail": {
+      "tone": "err",
+      "is": [
+        "failed"
+      ]
+    },
+    "notrun": {
+      "word": "unknown",
+      "is": [
+        "notrun"
+      ]
+    },
+    "pass": {
+      "tone": "ok",
+      "is": [
+        "passed",
+        "pass"
+      ]
+    },
+    "waiting": {
+      "is": [
+        "waiting"
+      ]
+    }
+  },
+  "gate.state": {
+    "holding": {
+      "is": [
+        "holding"
+      ]
+    },
+    "unknown": {
+      "is": [
+        "unknown"
+      ]
+    }
+  },
+  "history.outcome": {
+    "Superseded": {
+      "is": [
+        "superseded"
+      ]
+    }
+  },
+  "ladderGate.state": {
+    "": {
+      "word": "unknown"
+    },
+    "*": {
+      "word": "unknown"
+    },
+    "clear": {
+      "word": "pass"
+    },
+    "holding": {
+      "word": "fail"
+    }
+  },
+  "member.state": {
+    "": {
+      "tone": "unknown",
+      "word": "not read"
+    },
+    "*": {
+      "tone": "unknown",
+      "word": "not read"
+    },
+    "installed": {
+      "tone": "ok",
+      "word": "installed"
+    },
+    "missing": {
+      "tone": "warn",
+      "word": "missing, needed"
+    }
+  },
+  "memberHealth.state": {
+    "": {
+      "word": "not read"
+    },
+    "*": {
+      "word": "not read"
+    },
+    "installed": {
+      "word": "healthy"
+    },
+    "missing": {
+      "word": "missing, needed"
+    }
+  },
+  "moving.state": {
+    "waiting": {
+      "is": [
+        "waiting"
+      ]
+    }
+  },
+  "operation.outcome": {
+    "": {
+      "word": "moving"
+    },
+    "*": {
+      "tone": "err",
+      "word": "failed"
+    },
+    "Cancelled": {
+      "word": "failed",
+      "is": [
+        "withdrawn"
+      ]
+    },
+    "Succeeded": {
+      "tone": "ok",
+      "word": "done",
+      "is": [
+        "done"
+      ]
+    }
+  },
+  "operation.phase": {
+    "Concluded": {
+      "is": [
+        "concluded"
+      ]
+    },
+    "Held": {
+      "is": [
+        "held"
+      ]
+    }
+  },
+  "pactoStage.verified": {
+    "false": {
+      "tone": "unknown",
+      "word": "not verified yet"
+    },
+    "true": {
+      "tone": "ok",
+      "word": "verified"
+    }
+  },
+  "preview.ready": {
+    "": {
+      "word": "state unknown"
+    },
+    "false": {
+      "word": "starting"
+    },
+    "true": {
+      "word": "ready"
+    }
+  },
+  "previewBox.state": {
+    "failed": {
+      "tone": "err",
+      "is": [
+        "failed"
+      ]
+    },
+    "ready": {
+      "tone": "ok",
+      "is": [
+        "ready"
+      ]
+    }
+  },
+  "producerCluster.state": {
+    "missing": {
+      "is": [
+        "missing"
+      ]
+    }
+  },
+  "promotion.outcome": {
+    "verified": {
+      "tone": "ok",
+      "is": [
+        "verified"
+      ]
+    }
+  },
+  "provisioning.phase": {
+    "Creating": {
+      "tone": "wait"
+    },
+    "Deleting": {
+      "tone": "wait",
+      "is": [
+        "moving"
+      ]
+    },
+    "Failed": {
+      "tone": "err",
+      "is": [
+        "problem",
+        "failed"
+      ]
+    },
+    "Problem": {
+      "tone": "err",
+      "is": [
+        "problem"
+      ]
+    },
+    "Provisioning": {
+      "tone": "wait",
+      "is": [
+        "moving"
+      ]
+    },
+    "Ready": {
+      "tone": "ok",
+      "is": [
+        "ready"
+      ]
+    },
+    "Requested": {
+      "tone": "wait",
+      "is": [
+        "moving"
+      ]
+    },
+    "unreported": {
+      "tone": "wait",
+      "is": [
+        "unreported"
+      ]
+    }
+  },
+  "publishStep.status": {
+    "published": {
+      "tone": "ok",
+      "is": [
+        "published"
+      ]
+    }
+  },
+  "range.status": {
+    "in-range": {
+      "is": [
+        "inside"
+      ]
+    },
+    "out-of-range": {
+      "is": [
+        "outside"
+      ]
+    }
+  },
+  "registry.state": {
+    "read": {
+      "tone": "ok",
+      "is": [
+        "read"
+      ]
+    },
+    "unknown": {
+      "is": [
+        "unknown"
+      ]
+    }
+  },
+  "scan.status": {
+    "": {
+      "tone": "warn"
+    },
+    "*": {
+      "tone": "warn"
+    },
+    "scanned": {
+      "tone": "ok"
+    }
+  },
+  "security.status": {
+    "scanned": {
+      "tone": "ok",
+      "is": [
+        "scanned"
+      ]
+    },
+    "unknown": {
+      "is": [
+        "unknown"
+      ]
+    }
+  },
+  "seen.status": {
+    "": {
+      "tone": "inferred"
+    },
+    "*": {
+      "tone": "inferred"
+    },
+    "available": {
+      "tone": "ok"
+    }
+  },
+  "service.state": {
+    "err": {
+      "tone": "err",
+      "is": [
+        "problem"
+      ]
+    },
+    "inferred": {
+      "is": [
+        "inferred"
+      ]
+    },
+    "warn": {
+      "tone": "warn",
+      "is": [
+        "problem"
+      ]
+    }
+  },
+  "session.mode": {
+    "shared": {
+      "is": [
+        "shared"
+      ]
+    }
+  },
+  "signature.status": {
+    "unverified": {
+      "tone": "err"
+    },
+    "verified": {
+      "tone": "ok"
+    }
+  },
+  "signer.verdict": {
+    "": {
+      "word": "Unknown"
+    },
+    "*": {
+      "word": "Unknown"
+    },
+    "invalid": {
+      "tone": "err",
+      "word": "Unknown",
+      "is": [
+        "bad"
+      ]
+    },
+    "unsigned": {
+      "tone": "warn",
+      "word": "not applicable",
+      "is": [
+        "none",
+        "unsigned"
+      ]
+    },
+    "untrusted": {
+      "tone": "warn",
+      "word": "no: this signer is not in the trusted publishers (Settings)",
+      "is": [
+        "named",
+        "untrusted",
+        "bad"
+      ]
+    },
+    "verified": {
+      "tone": "ok",
+      "word": "yes",
+      "is": [
+        "named",
+        "signedOk"
+      ]
+    }
+  },
+  "signing.mode": {
+    "fresh-login": {
+      "is": [
+        "signs"
+      ]
+    }
+  },
+  "source.status": {
+    "available": {
+      "tone": "ok",
+      "is": [
+        "available"
+      ]
+    },
+    "partial": {
+      "tone": "partial"
+    },
+    "stale": {
+      "tone": "partial",
+      "is": [
+        "stale"
+      ]
+    }
+  },
+  "sourceTone.status": {
+    "": {
+      "tone": "unknown"
+    },
+    "*": {
+      "tone": "warn"
+    },
+    "available": {
+      "tone": "ok"
+    },
+    "unavailable": {
+      "tone": "unknown"
+    }
+  },
+  "stage.state": {
+    "frozen": {
+      "is": [
+        "holds"
+      ]
+    },
+    "paused": {
+      "is": [
+        "holds"
+      ]
+    }
+  },
+  "verdict.result": {
+    "Fail": {
+      "tone": "err",
+      "word": "✕ failed",
+      "is": [
+        "fails"
+      ]
+    },
+    "Pass": {
+      "tone": "ok",
+      "word": "✓ passed",
+      "is": [
+        "passes"
+      ]
+    },
+    "Unknown": {
+      "word": "? unknown"
+    }
+  }
+}

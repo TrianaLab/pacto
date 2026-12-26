@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
 // demoExceptionID is the shape of a vulnerability id, as the app checks it.
@@ -43,15 +45,17 @@ func (p demoServicePlanner) planException(c block.Change) (block.Plan, error) {
 	return block.Plan{Name: c.Name, Declarations: record, IntentDigest: digestOf(string(record))}, nil
 }
 
-// excepted reports whether an exception for id covers the service's version
-// in the fleet the tab shows.
+// excepted reports whether an exception for id covers a revision of the
+// service in the fleet the tab shows (the tab records one on each of its
+// revisions, tabPublished.except). version names the revision a withdrawal
+// is recorded on.
 func (p demoServicePlanner) excepted(svc, version, id string) bool {
 	a, err := p.q().Affected(fleet.AffectedQuery{Query: id})
 	if err != nil {
 		return false
 	}
 	for _, it := range a.Items {
-		if it.Service == svc && it.Revision.Version == version && it.Exception != nil {
+		if it.Service == svc && it.Exception != nil {
 			return true
 		}
 	}
@@ -84,7 +88,59 @@ func demoCheckException(v block.AcceptVulnerability, now time.Time) error {
 
 // publishException answers the publish of a planned exception as a local
 // dashboard does: a draft on the person's behalf, which the owner accepts
-// with their own signature.
+// with their own signature. It is the answer of a writer with no tab (a
+// test's); the tab folds a person's exception (tabPublished.except).
 func publishException(_ context.Context, p block.Plan) (block.Ref, error) {
 	return block.Ref{Repo: "ghcr.io/acme/" + p.Name, Version: "pacto-accept-draft-1"}, nil
+}
+
+// tabException is one exception a person published or withdrew in the tab,
+// newest last: on every revision of the service the tab shows, since the
+// revisions the advisory reaches (the ones running and waiting at a gate) are
+// seldom the newest published one the record names (R4-01: an exception on
+// the newest alone left Exceptions in force at 0 and the gate blocking).
+type tabException struct {
+	service, version string
+	exception        vuln.Exception
+	withdrawn        bool
+}
+
+// withTabExceptions lays the tab's exceptions over revs in order, as the
+// newest acceptance record per id wins: one supersedes an exception of the
+// same id on its revision, and a withdrawal ends it.
+func withTabExceptions(revs []fleet.RawRevision, ex []tabException) {
+	for i := range revs {
+		c := revs[i].Bundle
+		if c == nil || c.Contract == nil {
+			continue
+		}
+		for _, e := range ex {
+			if e.service != c.Contract.Service.Name {
+				continue
+			}
+			revs[i].Exceptions = slices.DeleteFunc(slices.Clone(revs[i].Exceptions), func(x vuln.Exception) bool { return x.ID == e.exception.ID })
+			if !e.withdrawn {
+				revs[i].Exceptions = append(revs[i].Exceptions, e.exception)
+			}
+		}
+	}
+}
+
+// except folds the exception plan p records into the fleet the tab reads, so
+// Exceptions in force, the advisory and every gate read it at once, and the
+// Audit log names who accepted or withdrew it (unified audit round 4, R4-01).
+func (t *tabPublished) except(p block.Plan, who string) (block.Ref, error) {
+	var r delivery.AcceptanceRecord
+	if err := json.Unmarshal(p.Declarations, &r); err != nil || r.Vulnerability == nil {
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "acceptVulnerability", "the planned exception does not read: plan it again")
+	}
+	v := r.Vulnerability
+	e := tabException{service: r.Service, version: r.Version, withdrawn: v.Withdrawn, exception: vuln.Exception{ID: v.ID, Signer: who, Reason: v.Reason}}
+	if until, err := time.Parse(time.DateOnly, v.Until); err == nil {
+		e.exception.Until = until.AddDate(0, 0, 1) // the last day it covers, inclusive
+	}
+	if err := t.onException(e, who); err != nil {
+		return block.Ref{}, err
+	}
+	return block.Ref{Repo: "ghcr.io/acme/" + r.Service, Version: r.Version + "-accept." + strings.ToLower(v.ID)}, nil
 }

@@ -191,6 +191,21 @@ func Parse(b []byte) (Doc, error) {
 	return d, nil
 }
 
+// DraftVersion is the version a producer draft declares: the change's,
+// else the semver the package's tag spells, else the head's. Every planner
+// drafts with it, so a draft that changes only its package or install never
+// loses the version the schema requires.
+func DraftVersion(change, pkg, head string) string {
+	if change == "" && pkg != "" {
+		_, tag, _ := contract.SplitOCIRef(contract.TrimOCIScheme(pkg))
+		change = strings.TrimPrefix(tag, "v")
+	}
+	if change != "" {
+		return change
+	}
+	return head
+}
+
 // Check is what the schema cannot say: a semver version, every package
 // pinned to a digest, a package for every type but hosted and a hosted
 // block for hosted, at least one member to install on, and a secrets-store

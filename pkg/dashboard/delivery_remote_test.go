@@ -106,7 +106,7 @@ func TestListsKeepSameNameInTwoClusters(t *testing.T) {
 	remote := euCluster()
 	remote.stages = append(remote.stages, stage("other", "orphan", "orphan", delivery.StageStatus{Frozen: true}))
 	remote.ops = append(remote.ops, operation("other", "broke", "orphan", delivery.OperationStatus{Phase: delivery.PhaseConcluded, Outcome: delivery.Errored}))
-	base := startRemotes(t, sampleCluster("acme:team-checkout"), eu(remote))
+	base := startRemotes(t, thawed(sampleCluster("acme:team-checkout")), eu(remote))
 	_, envs := call(t, http.MethodGet, base+"/api/delivery/environments?service=payments", nil)
 	expect(t, strings.Join(clustersIn(envs["environments"]), ",") == ","+euID, "two payments rows: %v", envs["environments"])
 	nodes := envs["promotion"].(map[string]any)["nodes"].([]any)
@@ -134,7 +134,7 @@ func TestListsKeepSameNameInTwoClusters(t *testing.T) {
 }
 
 func TestInboxRemoteItemReadOnlyWithNext(t *testing.T) {
-	base := startRemotes(t, sampleCluster("acme:team-checkout"), eu(euCluster()))
+	base := startRemotes(t, thawed(sampleCluster("acme:team-checkout")), eu(euCluster()))
 	_, inbox := call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	held := inbox["held"].([]any)
 	expect(t, strings.Join(clustersIn(held), ",") == ",,"+euID, "held %v", held)
@@ -198,7 +198,7 @@ func TestRemoteErrorPartialClusterListing(t *testing.T) {
 	rec := euCluster()
 	rec.heartbeatErr = errors.New("no heartbeat lease in a recorded cluster")
 	recorded := RemoteDelivery{Cluster: fleet.Cluster{ID: "rec-uid", Name: "ap"}, API: rec, AsOf: &asOf}
-	base := startRemotes(t, sampleCluster("acme:team-checkout"), down, RemoteDelivery{Cluster: fleet.Cluster{ID: "r1"}, API: refusing},
+	base := startRemotes(t, thawed(sampleCluster("acme:team-checkout")), down, RemoteDelivery{Cluster: fleet.Cluster{ID: "r1"}, API: refusing},
 		RemoteDelivery{Cluster: fleet.Cluster{ID: "r2"}, API: noOps}, recorded)
 	_, inbox := call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	expect(t, inbox["completeness"] == "partial", "partial: %v", inbox["completeness"])
@@ -320,7 +320,7 @@ func TestHomeClusterIDIsHome(t *testing.T) {
 func TestInboxRemoteUnverifiedStaysReadOnly(t *testing.T) {
 	remote := euCluster()
 	remote.accessErr = "this dashboard only reads cluster eu-prod"
-	base := startRemotes(t, sampleCluster("acme:team-checkout"), eu(remote))
+	base := startRemotes(t, thawed(sampleCluster("acme:team-checkout")), eu(remote))
 	_, inbox := call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	held := inbox["held"].([]any)
 	expect(t, strings.Join(clustersIn(held), ",") == ",,"+euID, "held %v", held)

@@ -17,7 +17,7 @@ import (
 // covers, and a scope it cannot resolve answers every Stage with the reason.
 func TestDeliveryShowing(t *testing.T) {
 	f := sampleCluster("acme:team-checkout", "acme:team-ledger")
-	f.stages = append(f.stages, stage("pacto-system", "pacto-operator", "pacto-operator", delivery.StageStatus{}))
+	f.stages = append(f.stages, stage("pacto-system", "pacto-operator", "pacto-operator", delivery.StageStatus{Pointer: "sha256:" + strings.Repeat("e", 64)}))
 	f.ops = append(f.ops, operation("prod", "elsewhere", "gone", delivery.OperationStatus{Phase: delivery.PhaseVerifying}))
 	auth := (&authed{state: AuthState{SignedIn: true}}).auth(false, true)
 	base := startDeliveryWith(t, f, Options{Fleet: ownedFleet(t), Auth: auth, SelfNamespace: "pacto-system"}, true, nil)
@@ -37,7 +37,7 @@ func TestDeliveryShowing(t *testing.T) {
 	expect(t, len(inbox["held"].([]any)) == 0 && len(inbox["errored"].([]any)) == 1, "payments' held changes leave, ledger's errored one stays: %v", inbox)
 
 	_, fl := call(t, http.MethodGet, base+"/api/delivery/inflight"+ledger, nil)
-	expect(t, fl["atGate"] == float64(0) && fl["moving"] == float64(1), "payments' gates leave, the change on an unreadable Stage stays: %v", fl)
+	expect(t, len(fl["decisions"].([]any)) == 0, "payments' gates leave: %v", fl)
 
 	_, au := call(t, http.MethodGet, base+"/api/delivery/autonomy"+ledger, nil)
 	for _, r := range au["stages"].([]any) {
@@ -56,19 +56,20 @@ func TestDeliveryShowing(t *testing.T) {
 	expect(t, hist["scope"] != nil, "history says what it covers: %v", hist["scope"])
 	_, pub := call(t, http.MethodGet, base+"/api/delivery/published"+ledger, nil)
 	ps, _ := pub["services"].([]any)
-	for _, p := range ps {
+	expect(t, len(ps) > 0, "published lists ledger: %v", pub)
+	for _, p := range ps { // the team's versions only: Pacto's own are the platform team's (cold test 3 B2)
 		s := p.(map[string]any)["service"]
-		expect(t, s == "ledger" || s == "pacto-operator", "published keeps ledger's services: %v", s)
+		expect(t, s == "ledger", "published keeps ledger's services only: %v", s)
 	}
 	expect(t, pub["scope"] != nil, "published says what it covers: %v", pub["scope"])
 
 	_, whole := call(t, http.MethodGet, base+"/api/delivery/inflight", nil)
-	expect(t, whole["atGate"] == float64(3) && whole["scope"] == nil, "no scope is every Stage: %v", whole)
+	expect(t, len(whole["decisions"].([]any)) == 3 && whole["scope"] == nil, "no scope is every Stage: %v", whole)
 
 	// nobody signed in names no team: every Stage, with the reason
 	_, me := call(t, http.MethodGet, base+"/api/delivery/inflight?scope=me", nil)
 	lims, _ := me["limitations"].([]any)
-	expect(t, me["atGate"] == float64(3) && len(lims) == 1 && lims[0].(map[string]any)["code"] == fleet.LimitationScopeUnresolved, "unresolved scope: %v", me)
+	expect(t, len(me["decisions"].([]any)) == 3 && len(lims) == 1 && lims[0].(map[string]any)["code"] == fleet.LimitationScopeUnresolved, "unresolved scope: %v", me)
 
 }
 
@@ -86,7 +87,7 @@ func TestDeliveryShowingRefusalsAndNoSnapshot(t *testing.T) {
 	none := startDeliveryWith(t, f, Options{Auth: auth}, true, nil)
 	_, all := call(t, http.MethodGet, none+"/api/delivery/inflight?scope=teams&teams=team:team-ledger", nil)
 	lims, _ := all["limitations"].([]any)
-	expect(t, all["atGate"] == float64(3) && len(lims) == 1 && lims[0].(map[string]any)["code"] == fleet.LimitationScopeUnresolved, "no snapshot: %v", all)
+	expect(t, len(all["decisions"].([]any)) == 3 && len(lims) == 1 && lims[0].(map[string]any)["code"] == fleet.LimitationScopeUnresolved, "no snapshot: %v", all)
 }
 
 // TestPactoSelfHub: the Pacto itself fold names this cluster when a member

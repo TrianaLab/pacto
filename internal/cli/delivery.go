@@ -123,7 +123,7 @@ func deliveryClientFor(cmd *cobra.Command, d deps, dyn dynamic.Interface) (*app.
 	if err != nil {
 		return nil, "", err
 	}
-	c := (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
+	c := (&app.Delivery{Dynamic: app.DeliveryServed(dyn), Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, ServedVersions: servedVersions(d),
 		TrustedRoot: flagString(cmd)("trusted-root"), Provisioned: provisionedReader(cmd)}).CheckOfferings()
 	if joins := promoteJoins(cmd, dyn, policyNS); joins != nil {
@@ -280,8 +280,9 @@ func addRequestFlags(cmd *cobra.Command) {
 	}
 	cmd.Flags().String("type", delivery.TypePromote, "operation type ("+strings.Join(types, ", ")+"; see pacto delivery types); "+
 		"provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off; "+
-		"restore brings back a configuration's backup (--configuration, --snapshot or --point-in-time, --target-namespace); "+
-		"delete-data deletes what a retire of a configuration kept on purpose (--configuration), once a person approves it")
+		"restore brings back a configuration's backup (--restore-configuration, --restore-snapshot or --restore-point-in-time, --restore-target-namespace); "+
+		"backup takes one now (--restore-configuration); "+
+		"delete-data deletes what a retire of a configuration kept on purpose (--delete-data-configuration), once a person approves it")
 	_ = cmd.RegisterFlagCompletionFunc("type", staticCompletions(types...))
 	cmd.Flags().String("to", "", "where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), "+
 		"where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); "+
@@ -291,16 +292,22 @@ func addRequestFlags(cmd *cobra.Command) {
 		" (defaults to its pointer, its current level or the revision the last provision handed off)")
 	cmd.Flags().String("undoes", "", "for a rollback: the name of the operation it undoes")
 	cmd.Flags().String("record", "", "for "+delivery.TypeAcknowledge+": the record id (sha256:...) of the upstream stand-in, as the Stage's Ready message names it")
-	cmd.Flags().String("configuration", "", "for "+delivery.TypeRestore+": the configuration whose offering keeps the backup (backup or postgresql); "+
-		"for "+delivery.TypeDeleteData+": the retired configuration whose kept data to delete")
-	cmd.Flags().String("snapshot", "", "for "+delivery.TypeRestore+": the backup or snapshot to restore (default the newest)")
-	cmd.Flags().String("point-in-time", "", "for "+delivery.TypeRestore+": the moment to restore to (RFC 3339), for an offering that keeps a continuous log")
-	cmd.Flags().String("target-namespace", "", "for "+delivery.TypeRestore+": where to restore; default the namespace the backup came from, or a new namespace a person names")
+	// the restore and delete-data flags carry the MCP argument names (unified audit R8-33, RC19: a CLI flag is its MCP
+	// argument with - for _); the short names they had answer as hidden aliases
+	cmd.Flags().String("restore-configuration", "", "for "+delivery.TypeRestore+" and "+delivery.TypeBackup+": the configuration whose offering keeps the backup (backup or postgresql)")
+	cmd.Flags().String("restore-snapshot", "", "for "+delivery.TypeRestore+": the backup or snapshot to restore (default the newest)")
+	cmd.Flags().String("restore-point-in-time", "", "for "+delivery.TypeRestore+": the moment to restore to (RFC 3339), for an offering that keeps a continuous log")
+	cmd.Flags().String("restore-target-namespace", "", "for "+delivery.TypeRestore+": where to restore; default the namespace the backup came from, or a new namespace a person names")
+	cmd.Flags().String("delete-data-configuration", "", "for "+delivery.TypeDeleteData+": the retired configuration whose kept data to delete")
+	for _, old := range []string{"configuration", "snapshot", "point-in-time", "target-namespace"} {
+		cmd.Flags().String(old, "", "an alias of --restore-"+old+" (and of --delete-data-configuration for --configuration)")
+		_ = cmd.Flags().MarkHidden(old)
+	}
 	cmd.Flags().String("reason", "", "why, for the record")
 	cmd.Flags().String("correlation-id", "", "an id that ties this change to an incident or another change, such as a ticket; "+
 		"kept with the change and its record, filtered by pacto delivery history --correlation-id")
 	cmd.Flags().String("on-behalf-of", "", "the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change")
-	cmd.Flags().String("cause-verdict", "", "a verdict (JSON, as `pacto delivery explain --output-format json` prints it) you cite as the cause; "+
+	cmd.Flags().String("cause-verdict", "", "a `verdict` (JSON, as pacto delivery explain --output-format json prints it) you cite as the cause; "+
 		"the promoter runs it again and refuses a cause that does not hold")
 	cmd.Flags().String("service", "", "member mode: the service to promote on the members of this hub, with --environment and a sha256: --to")
 	cmd.Flags().String("environment", "", "member mode: the environment to promote it in")
@@ -341,12 +348,12 @@ func requestFrom(cmd *cobra.Command, ns string) (delivery.Request, error) {
 		Undoes: get("undoes"), Record: get("record"), Reason: get("reason"), CorrelationID: get("correlation-id"), OnBehalfOf: get("on-behalf-of"),
 		Service: get("service"), Environment: get("environment"), Members: members,
 		Params: day2Params(cmd), IdempotencyKey: get("idempotency-key")}
-	if typ == delivery.TypeRestore {
-		req.Restore = &delivery.RestoreParams{Configuration: get("configuration"), Snapshot: get("snapshot"),
-			PointInTime: get("point-in-time"), TargetNamespace: get("target-namespace")}
+	if typ == delivery.TypeRestore || typ == delivery.TypeBackup {
+		req.Restore = &delivery.RestoreParams{Configuration: cmp.Or(get("restore-configuration"), get("configuration")), Snapshot: cmp.Or(get("restore-snapshot"), get("snapshot")),
+			PointInTime: cmp.Or(get("restore-point-in-time"), get("point-in-time")), TargetNamespace: cmp.Or(get("restore-target-namespace"), get("target-namespace"))}
 	}
 	if typ == delivery.TypeDeleteData {
-		req.DeleteData = &delivery.DeleteDataParams{Configuration: get("configuration")}
+		req.DeleteData = &delivery.DeleteDataParams{Configuration: cmp.Or(get("delete-data-configuration"), get("configuration"))}
 	}
 	if err := delivery.CheckRequestMode(req, get("registry")); err != nil {
 		return req, err

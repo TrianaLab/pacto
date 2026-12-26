@@ -18,20 +18,19 @@ import (
 	"github.com/trianalab/pacto/v5/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 type deliveryAPIKey struct{}
 
-// mcpDeliveryReads runs the dashboard's delivery read routes in process, so
-// an agent reads exactly what a person reads on the dashboard. One dashboard
-// server per process answers from the fleet the fleet tools answer from,
-// narrowed by the same view, and lists delivery in narrowed (see
-// [deliveryNarrowing], empty for cluster-wide) as the dashboard does. The returned
-// function binds one caller: act is their delivery client and who keys their
-// cached Stage namespaces.
-func mcpDeliveryReads(id *dashboardIdentity, fm *pactomcp.FleetMode, narrowed string) func(act *app.Delivery, who string) pactomcp.DeliveryReads {
+// inProcessDashboard is the options of the dashboard a CLI or MCP read runs
+// in process (mcpDeliveryReads, mcpFactsLive): the fleet the fleet tools
+// answer from, narrowed by the same view, delivery listed in narrowed, the
+// caller's delivery API carried by the request's context and the other
+// clusters read as that caller.
+func inProcessDashboard(id *dashboardIdentity, fm *pactomcp.FleetMode, narrowed string) dashboard.Options {
 	opts := dashboard.Options{DeliveryNamespace: narrowed, Delivery: func(r *http.Request) (dashboard.DeliveryAPI, error) {
 		return r.Context().Value(deliveryAPIKey{}).(dashboard.DeliveryAPI), nil
 	}}
@@ -59,6 +58,18 @@ func mcpDeliveryReads(id *dashboardIdentity, fm *pactomcp.FleetMode, narrowed st
 			return id.remotesFor(r.Context(), p)
 		}
 	}
+	return opts
+}
+
+// mcpDeliveryReads runs the dashboard's delivery read routes in process, so
+// an agent reads exactly what a person reads on the dashboard. One dashboard
+// server per process answers from the fleet the fleet tools answer from,
+// narrowed by the same view, and lists delivery in narrowed (see
+// [deliveryNarrowing], empty for cluster-wide) as the dashboard does. The returned
+// function binds one caller: act is their delivery client and who keys their
+// cached Stage namespaces.
+func mcpDeliveryReads(id *dashboardIdentity, fm *pactomcp.FleetMode, narrowed string) func(act *app.Delivery, who string) pactomcp.DeliveryReads {
+	opts := inProcessDashboard(id, fm, narrowed)
 	h := dashboard.NewServer(opts).APIHandler()
 	return func(act *app.Delivery, who string) pactomcp.DeliveryReads {
 		api := newDashDelivery(id, act, who)
@@ -74,6 +85,42 @@ func mcpDeliveryReads(id *dashboardIdentity, fm *pactomcp.FleetMode, narrowed st
 				return nil, routeError(rec)
 			}
 			return rec.Bytes(), nil
+		}
+	}
+}
+
+// mcpFactsLive is the facts.Live the dashboard's GET /api/facts reads
+// (dashboard.Server.FactsLive), over the in-process dashboard the delivery
+// reads run and what with adds to it (the Audit log, the drafts and blocks
+// stores): `pacto fleet facts` and pacto_fleet_facts answer every live key
+// (stages, decisions, drafts, To do, referrers, touched) from the very
+// readers the dashboard answers them from. The returned function binds one
+// caller: act is their delivery client and who keys their cached Stage
+// namespaces. shared (the shared /mcp and the remote server) reads the
+// caller as a shared dashboard does, so person.may applies its team and
+// view-only rules; otherwise (stdio and the CLI) as a local dashboard.
+func mcpFactsLive(id *dashboardIdentity, fm *pactomcp.FleetMode, narrowed string, shared bool, with func(*dashboard.Options)) func(act *app.Delivery, who string) func(context.Context, *fleet.Query) *facts.Live {
+	opts := inProcessDashboard(id, fm, narrowed)
+	if fm != nil {
+		opts.Audit = fm.Opts.Audit
+	}
+	// the caller as the dashboard names them: the person the apiserver reviewed for the request (the shared /mcp and
+	// the remote server), else this process's own user (stdio and the CLI), as a local dashboard does
+	opts.Auth = &dashboard.Auth{Local: !shared, TokenLogin: shared, State: func(r *http.Request) dashboard.AuthState {
+		p, ok := personFrom(r.Context())
+		if !ok {
+			return dashboard.AuthState{}
+		}
+		return dashboard.AuthState{SignedIn: true, User: p.User, Groups: p.Groups, Method: "token"}
+	}}
+	if with != nil {
+		with(&opts)
+	}
+	srv := dashboard.NewServer(opts)
+	return func(act *app.Delivery, who string) func(context.Context, *fleet.Query) *facts.Live {
+		api := dashboard.DeliveryAPI(newDashDelivery(id, act, who))
+		return func(ctx context.Context, q *fleet.Query) *facts.Live {
+			return srv.FactsLive(context.WithValue(ctx, deliveryAPIKey{}, api), q)
 		}
 	}
 }

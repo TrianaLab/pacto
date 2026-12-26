@@ -1,5 +1,6 @@
 <script module lang="ts">
-  export const hashS = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  // a stable hue per id (a hash, never a figure)
+  export const hashS = (s: string) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 </script>
 
 <script lang="ts">

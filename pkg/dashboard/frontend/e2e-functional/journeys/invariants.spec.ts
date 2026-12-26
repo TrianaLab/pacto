@@ -2,7 +2,7 @@
 // the same fact read in two places, counts that must add up, orders that must hold and flows walked to their end. Each
 // check names the DEFECTS.md row of the audit finding it catches; titled per use case so gate.mjs counts them.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, api, known, act } from './lib';
+import { test, expect, open, view, api, known, act, signInAgain } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const text = (page: Page) => view(page).innerText();
@@ -61,12 +61,15 @@ test.describe('UC-FEED', () => {
   });
   test('[UC-FEED] happy: the Showing scope stays when you switch Delivery tabs (delivery-19)', async ({ page }) => {
     await open(page, '#/delivery');
-    // Now draws the filter (its ▾ opens it); History and Published name the same teams
+    // Now draws the filter (its ▾ opens it); Published names the same teams. History reads the decisions through the same
+    // Showing scope (R12-17, RC33), so it draws the same control, and its tabs carry the scope back: Now shows the same teams after a visit to it
     const scope = (await view(page).getByText(/^Showing:/).first().innerText()).replace('▾', '').replace(/\s+/g, ' ').trim();
-    for (const tab of ['History', 'Published']) {
+    const keeps = (tab: string) => expect(view(page).getByText(/^Showing:/).first(), `${tab} keeps "${scope}"`).toHaveText(new RegExp(`^${scope.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')}\\s*▾?$`), { timeout: 3000 });
+    for (const tab of ['History', 'Now', 'Published']) {
       await view(page).getByRole('link', { name: tab, exact: true }).or(view(page).getByRole('tab', { name: tab, exact: true })).first().click();
-      await expect(page).toHaveURL(new RegExp(`/delivery/${tab.toLowerCase()}`));
-      await expect(view(page).getByText(/^Showing:/).first(), `${tab} keeps "${scope}"`).toHaveText(new RegExp(`^${scope.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')}\\s*▾?$`), { timeout: 3000 });
+      await expect(page).toHaveURL(new RegExp(tab === 'Now' ? '/delivery(\\?|$)' : `/delivery/${tab.toLowerCase()}`));
+      if (tab === 'History') await expect(view(page).getByText('of the teams Showing names', { exact: false }).first(), 'History says whose decisions it reads').toBeVisible();
+      await keeps(tab);
     }
   });
   test('[UC-FEED] happy: a waiting chip previews its impact, readiness and what it waits for (delivery-11)', async ({ page }) => {
@@ -82,7 +85,7 @@ test.describe('UC-FEED', () => {
       const d = dialog(page);
       await expect(d).toBeVisible();
       const t = await d.innerText();
-      const miss = ['Impact', 'Readiness', 'Waiting for'].filter((s) => !t.includes(s));
+      const miss = ['Consumers', 'Readiness', 'Waiting for'].filter((s) => !t.includes(s));
       if (miss.length) bad.push(`${k} lacks ${miss.join(', ')}`);
       if (/As far as it goes/.test(t)) bad.push(`${k} waits yet says "As far as it goes"`);
     }
@@ -112,7 +115,7 @@ test.describe('UC-CONTRACT', () => {
     await open(page, '#/services/payments-service/contract');
     await unfold(page);
     const t = between(await text(page), '\nDependencies\n', 'Configuration and policies');
-    const total = +(t.match(/^(\d+) ·/)?.[1] ?? NaN);
+    const total = +(t.match(/^(\d+) dependenc/)?.[1] ?? NaN); // the served contract.dependencies, in its unit
     const counts = ['in range', 'out of range', 'unknown', 'unresolved'].map((k) => +(t.match(new RegExp(`${k}\\n(\\d+)`))?.[1] ?? NaN));
     expect(total, 'the fold names its dependency count').toBeGreaterThan(0);
     expect(counts.reduce((a, b) => a + b, 0), `in range + out of range + unknown + unresolved (${counts.join(' + ')})`).toBe(total);
@@ -150,16 +153,23 @@ test.describe('UC-CONTRACT', () => {
     await open(page, '#/services/payments-service');
     await act(page, /^Retire version/);
     // the plan is read after the dialog opens: wait for its refusal
-    await expect(dialog(page), 'Retire refuses with VersionInUse').toContainText('VersionInUse');
+    await expect(dialog(page).locator('[data-refusal]').first(), 'Retire refuses with VersionInUse').toHaveAttribute('data-code', 'VersionInUse');
     const t = await dialog(page).innerText();
-    const listed = +(t.match(/Consumers\s+(\d+)/)?.[1] ?? NaN), refused = +(t.match(/(\d+) consumers? still accepts?/)?.[1] ?? NaN);
+    // the dialog states no count of its own (every figure is served): the consumers it lists are its rows, the first 8 and
+    // "and more" past them
+    const rows = dialog(page).locator('.del-uses li');
+    const listed = await rows.filter({ hasNotText: /^and more$/ }).count(), more = (await rows.filter({ hasText: /^and more$/ }).count()) > 0;
+    const refused = +(t.match(/(\d+) consumers? still accepts?/)?.[1] ?? NaN);
     // uses Pacto could not read, and none it could, are unknown: the dialog then claims no count; the consumers it did
     // read are counted even when the rest of the fleet was read in part
     if (/could not be read/.test(t) && Number.isNaN(refused)) expect(t, 'an unread list claims no count').toMatch(/Consumers\s+unknown/);
+    else if (more) expect(refused, `VersionInUse counts more than the ${listed} consumers the dialog shows before "and more"`).toBeGreaterThan(listed);
     else expect(refused, `VersionInUse counts the ${listed} consumers the dialog lists`).toBe(listed);
   });
   test('[UC-CONTRACT] happy: each infrastructure claim is pinned by digest (contracts-30)', async ({ page }) => {
     await open(page, '#/services/payments-reconciler');
+    // cold test 13 B6: Uses lists once the one read that sorts the blocks answered, and says it is reading until then
+    await expect(view(page).locator('[data-svc-uses-reading]')).toHaveCount(0, { timeout: 30_000 });
     await unfold(page);
     const t = await view(page).locator('#svc-infra').innerText();
     const claims = await view(page).locator('#svc-infra li[data-claim]').count();
@@ -171,10 +181,11 @@ test.describe('UC-CONTRACT', () => {
 
 test.describe('UC-HOME', () => {
   test('[UC-HOME] edge: the inferred lens filters Home, not only its banner (contracts-14)', async ({ page }) => {
-    const strip = (t: string) => t.split('\n').filter((l) => l.trim() && !/as of|\d\d:\d\d|Showing inferred|✕ clear/.test(l)).sort().join('\n');
+    const strip = (t: string) => t.split('\n').filter((l) => l.trim() && !/as of|\d\d:\d\d|Found running lens|Leave the Found running lens|✕ clear/.test(l)).sort().join('\n');
     await open(page, '#/?show=all'); const base = strip(await text(page));
     await open(page, '#/?show=all&lens=inferred');
-    await expect(view(page).getByText('Showing inferred services')).toBeVisible();
+    // R5-18 (RC32): the one lens banner names the lens, what it narrows and its one exit
+    await expect(view(page).locator('[data-lens="inferred"]')).toContainText('Found running lens. Showing services found running with no contract');
     expect(strip(await text(page)), 'the lens changes what Home lists').not.toBe(base);
   });
 });
@@ -240,7 +251,8 @@ test.describe('UC-BUILD-WRITE', () => {
   test('[UC-BUILD-WRITE] happy: Review and publish says where it signs to, what Pacto writes and the history (build-20)', async ({ page }) => {
     await offerTo(page, 4, 'payments');
     await expect(view(page).getByText('Review and publish', { exact: true }).first()).toBeVisible();
-    { for (const s of ['What Pacto writes', 'History']) await expect(view(page), `step 4 has ${s}`).toContainText(s, { timeout: 1000 }); }
+    // round 3 W10 (RC33): the item's events are its page's one Audit section, so What Pacto writes links to no second History
+    await expect(view(page), 'step 4 has What Pacto writes').toContainText('What Pacto writes', { timeout: 1000 });
   });
   test('[UC-BUILD-WRITE] happy: an offering walked to Publish ends published by digest; the owner hint holds (build-24)', async ({ page }) => {
     // the Owner hint says a block published for the first time needs an owner: postgres-legacy is new, so an empty owner is
@@ -249,18 +261,21 @@ test.describe('UC-BUILD-WRITE', () => {
     // the owner check rests on whether the name is declared: wait for that answer, never race it
     await expect(view(page).locator('.cf-form'), 'Pacto answered that postgres-legacy is not declared yet').toHaveAttribute('data-cfdeclared', 'false');
     await view(page).getByLabel(/^Owner/).fill(''); await page.keyboard.press('Escape');
-    await view(page).locator('a.btn.primary, button.btn.primary').filter({ hasText: /^Continue/ }).filter({ visible: true }).first().click();
+    // Continue waits, disabled with its reason, until the step passes (path coverage, root cause 2)
+    await expect(view(page).locator('[data-cfnext]').filter({ visible: true }).first(), 'Continue waits for an owner').toBeDisabled();
     await expect(page, 'an empty owner on a first publish stays on Where and who').toHaveURL(/step=3/);
-    await expect(view(page).locator('#cf-e-owner'), 'refused at its field with its code').toContainText('OwnerRequired');
+    // the reason is said in words beside the waiting Continue, never as the code (flow audit B6)
+    { const go = view(page).locator('[data-cfnext]').filter({ visible: true }).first(); await expect(page.locator(`#${await go.getAttribute('aria-describedby')}`), 'Continue says why it waits').toContainText('name the team that owns it'); }
     // the demo plans what Pacto found running: s3-bucket, declared from its card in the one Declare dialog, ends by digest
-    await open(page, '#/build/new?goal=offer&step=1');
-    await view(page).locator('[data-cfpick="found|s3-bucket"]').click();
+    // its one accept path, its Build page behind The catalog door (U42): the drawer opens at once
+    await open(page, '#/build/offer/s3-bucket?accept=1', { as: 'pat' }); // team platform declares an offering (R6-12)
     const d = page.getByRole('dialog');
     await d.locator('[data-declf="owner"]').fill('payments');
-    await d.locator('[data-declare-plan]').click();
-    await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
-    const s = page.locator('#pacto-signin');
-    if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await s.getByRole('button', { name: /^Sign in again/ }).click();
-    await expect(page.getByRole('dialog').locator('[data-declare-done]'), 'written by digest').toContainText(/Published \S+@sha256:[0-9a-f]{12}/, { timeout: 10_000 });
+    await d.locator('[data-cf-review]').click();
+    await d.locator('[data-cf-publish]').click({ timeout: 8000 });
+    await signInAgain(page);
+    // written by digest: the result reads in words and its Audit log link carries the digest (U31: never a raw sha256 in copy)
+    await expect(page.getByRole('dialog').locator('[data-cf-result="Published"]')).toContainText(/\S+ is published/, { timeout: 10_000 });
+    await expect(page.getByRole('dialog').locator('[data-cf-audit]'), 'written by digest').toHaveAttribute('href', /sha256(%3A|:)[0-9a-f]{12}/);
   });
 });

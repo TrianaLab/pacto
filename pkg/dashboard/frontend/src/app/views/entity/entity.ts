@@ -1,8 +1,8 @@
 // The entity area (#600, phase M5): one chunk for every entity page. load() resolves the address to its data;
 // EntityPage renders the ported page for it. An address no entity view draws shows the not-yet state.
-import { page, type Route } from '../../router.ts';
-import { compareOf, loadHistory } from '../../data/api/changes.ts';
-import { loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster } from '../../data/api/entity.ts';
+import { page, canonicalOf, type Route } from '../../router.ts';
+import { compareOf, loadHistory } from '../../data/shell/entity.ts';
+import { loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster } from '../../data/shell/entity.ts';
 import EntityPage from './EntityPage.svelte';
 
 
@@ -26,7 +26,12 @@ async function load(r: Route) {
       const [a, b] = (r.query.get('compare') ?? '').split('..');
       // historySection: the whole history read for the address (window, filters, jump), beside the contract
       // a compare that does not answer says so, never draws nothing
-      const [c, cmp, hread] = await Promise.all([loadContract(name, sub === 'v' ? ver : undefined), a && b ? compareOf(name, a, b).catch((e: unknown) => ({ err: e instanceof Error ? e.message : String(e) })) : null, loadHistory(name, r.query).catch(() => null)]);
+      // R7-06 (RC56): a compare describes the revisions in its address: its status, map and offers read the compare's to
+      // revision, never the newest whatever the address says. B may be a word (latest, running in prod, last breaking):
+      // the compare resolves it, so the contract read waits for the compare's own B; a compare that fails keeps the newest
+      const cmpP = a && b ? compareOf(name, a, b).catch((e: unknown) => ({ err: e instanceof Error ? e.message : String(e) })) : Promise.resolve(null);
+      const atB = sub === 'v' ? ver : a && b ? cmpP.then((x) => (x && !('err' in x) ? x.b?.version || b : undefined)) : undefined;
+      const [c, cmp, hread] = await Promise.all([Promise.resolve(atB).then((v) => loadContract(name, v)), cmpP, loadHistory(name, r.query).catch(() => null)]);
       // a version the service never had is a missing version of a service that exists, not a missing service
       if (!c.model && 'version' in c && c.version) return { ...base, noun: 'contract version', name: `${name} ${c.version}` };
       const cmpPart = !cmp ? {} : 'err' in cmp ? { cmpErr: { a, b, why: cmp.err } } : { cmp };
@@ -42,4 +47,13 @@ async function load(r: Route) {
   return missing;
 }
 
-export const pages = [page({ match: () => true, load, view: EntityPage })];
+// the object check (W30, RC24): an entity no read found is the one NotFound, a version of a service back on that service
+const missing = (p: { noun: string; name: string; model?: unknown; missing?: boolean; candidates?: unknown[] }, r: Route) =>
+  p.model || p.missing || p.candidates?.length ? null : { kind: p.noun[0].toUpperCase() + p.noun.slice(1), name: p.name, back: (r.seg[0] === 'services' && r.seg[2] === 'v' ? [r.seg[1], '#/services/' + encodeURIComponent(r.seg[1])] : ['Home', '#/']) as [string, string] };
+// R4-17 (RC52): a compare the address names that is no pair of revisions is said, never silently dropped
+const refuse = (_: unknown, r: Route): [string, string][] => { const c = r.query.get('compare'); return c && !/^[^.]+\S*\.\.\S+$/.test(c) ? [['compare', 'it takes two revisions as from..to, so the page compares nothing']] : []; };
+// R8-09 (RC52): a team or a cluster answers on one URL, its own name; another spelling (team:payments, a cluster's uid)
+// is replaced by it once the object resolved
+const canonical = (p: { model?: { kind?: string; name?: string } }, r: Route): string | null =>
+  p.model?.kind === 'owner' ? canonicalOf(r, 'teams', p.model.name ?? '') : p.model?.kind === 'cluster' ? canonicalOf(r, 'clusters', p.model.name ?? '') : null;
+export const pages = [page({ match: () => true, load, view: EntityPage, missing, refuse, canonical })];

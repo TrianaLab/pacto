@@ -23,3 +23,37 @@ describe('the Showing team list (metrics-17)', () => {
     expect(ownsToday({})).toBe(false);
   });
 });
+
+describe('the person in the top bar (cold test 5 M9)', () => {
+  it('is known as soon as the session answers, before the slower reads', async () => {
+    const { api } = await import('../../lib/api.ts');
+    const { vi } = await import('vitest');
+    const { frame, loadFrame } = await import('./frame.svelte.ts');
+    const never = () => new Promise<never>(() => {});
+    vi.spyOn(api, 'health').mockImplementation(never as never);
+    vi.spyOn(api, 'capabilities').mockImplementation(never as never);
+    vi.spyOn(api, 'me').mockImplementation(never as never);
+    vi.spyOn(api, 'session').mockResolvedValue({ signedIn: true, user: 'alice@acme.io', name: 'Alice', mode: 'shared' } as never);
+    expect(frame.user, 'unknown before the session answers').toBeUndefined();
+    void loadFrame();
+    await vi.waitFor(() => expect(frame.user).toEqual({ email: 'alice@acme.io', name: 'Alice' }));
+    vi.restoreAllMocks();
+  });
+  // R11-35 (RC74): a failed session read is no answer: the person this tab last read stays, never "Menu" for nobody
+  it('keeps the person through a failed session read (the error state)', async () => {
+    const { api } = await import('../../lib/api.ts');
+    const { vi } = await import('vitest');
+    const { frame, loadFrame, keepPerson } = await import('./frame.svelte.ts');
+    const down = () => Promise.reject(new TypeError('Failed to fetch'));
+    for (const k of ['health', 'capabilities', 'me', 'session'] as const) vi.spyOn(api, k).mockImplementation(down as never);
+    keepPerson({ email: 'alice@acme.io', name: 'Alice' });
+    frame.user = undefined;
+    await loadFrame();
+    expect(frame.user).toEqual({ email: 'alice@acme.io', name: 'Alice' });
+    keepPerson(null);
+    frame.user = undefined;
+    await loadFrame();
+    expect(frame.user, 'a tab that never read a person shows the neutral placeholder, not nobody').toBeUndefined();
+    vi.restoreAllMocks();
+  }, 20_000);
+});

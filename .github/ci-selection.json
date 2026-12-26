@@ -94,6 +94,7 @@
       },
       "agent-infra": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/agentinfra",
@@ -117,6 +118,7 @@
       },
       "agent-infra-refusals": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/agentinfra",
@@ -460,6 +462,7 @@
       },
       "environment-offerings-ci": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/joinsign",
@@ -483,6 +486,7 @@
       },
       "environment-offerings-create": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
@@ -504,6 +508,7 @@
       },
       "environment-offerings-fullstack": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/fullstack/orders",
@@ -538,6 +543,7 @@
       },
       "environment-offerings-lifecycle": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
@@ -559,6 +565,7 @@
       },
       "environment-offerings-refusals": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
@@ -580,6 +587,7 @@
       },
       "environment-offerings-retire": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/joinsign",
@@ -707,6 +715,7 @@
       },
       "idp-share-blocks": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
@@ -730,6 +739,7 @@
       },
       "idp-share-blocks-federation": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
@@ -752,6 +762,7 @@
       },
       "idp-starter": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
@@ -772,6 +783,7 @@
       },
       "idp-starter-extend": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
@@ -1027,6 +1039,7 @@
       },
       "starter-catalog": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign"
@@ -1044,6 +1057,7 @@
       },
       "starter-catalog-cloud": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign"
@@ -1065,6 +1079,7 @@
       },
       "starter-catalog-data-hub": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/joinsign",
@@ -1091,6 +1106,7 @@
       },
       "starter-catalog-data-member": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/joinsign",
@@ -1117,6 +1133,7 @@
       },
       "starter-catalog-data-temporary": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/joinsign",
@@ -1143,6 +1160,7 @@
       },
       "starter-catalog-data-vcluster": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/joinsign",
@@ -1169,6 +1187,7 @@
       },
       "starter-catalog-fullstack": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/fullstack/orders",
@@ -1198,6 +1217,7 @@
       },
       "starter-catalog-fullstack-member": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/fullstack/orders",
@@ -1227,6 +1247,7 @@
       },
       "starter-catalog-net-edge": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/joinsign",
@@ -1252,6 +1273,7 @@
       },
       "starter-catalog-net-edge-member": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/joinsign",
@@ -1277,6 +1299,7 @@
       },
       "starter-catalog-net-runtime": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/joinsign",
@@ -1302,6 +1325,7 @@
       },
       "starter-catalog-net-runtime-member": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/joinsign",
@@ -1327,6 +1351,7 @@
       },
       "starter-catalog-recovery": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign"
@@ -1347,6 +1372,7 @@
       },
       "starter-catalog-recovery-yaml": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
@@ -1367,6 +1393,7 @@
       },
       "starter-catalog-yaml": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/scenario"

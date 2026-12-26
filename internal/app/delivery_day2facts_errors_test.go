@@ -51,10 +51,14 @@ func TestPointInTimeOfAClusterWithNoCNPG(t *testing.T) {
 	if n, via, err := (&Delivery{Dynamic: c}).PointInTime(t.Context(), "prod"); n != 0 || via != "" || err != nil {
 		t.Fatalf("%d %q %v", n, via, err)
 	}
-	b := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{gvrVolumeSnapshots: "VolumeSnapshotList", gvrCNPGBackups: "BackupList", gvrVeleroBackups: "BackupList"})
+	b := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{gvrVolumeSnapshots: "VolumeSnapshotList", gvrCNPGBackups: "BackupList", gvrVeleroBackups: "BackupList", gvrCNPGClusters: "ClusterList"})
 	refuseVerb(b, "list", "backups", apierrors.NewNotFound(schema.GroupResource{Resource: "backups"}, ""))
 	if got, err := (&Delivery{Dynamic: b}).Backups(t.Context(), "prod"); len(got) != 0 || err != nil {
 		t.Fatalf("a kind the cluster does not serve lists none: %v %v", got, err)
+	}
+	// the restore gate reads the same inventory through the plan's sources
+	if inv := delivery.ReadBackups(t.Context(), planSources{d: &Delivery{Dynamic: b}}, "prod"); inv == nil || len(inv.Runs) != 0 || inv.Why != "" {
+		t.Fatalf("the plan's sources list the backups as Backups does: %+v", inv)
 	}
 }
 

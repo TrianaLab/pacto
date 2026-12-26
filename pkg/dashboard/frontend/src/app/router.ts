@@ -3,13 +3,107 @@
 // its own chunk, and the page's data loads before it renders (load), so a page never draws half its answer.
 import type { Component } from 'svelte';
 import { frame } from './data/frame.svelte.ts';
+import { BUILD_GOALS } from './kit/vocab.ts';
+import { builderHref, compareHref, declareDoor } from './kit/doors.ts';
 
 export type Route = { path: string; seg: string[]; query: URLSearchParams };
+// audit r3 W33 (RC25): no page folds the sidebar on its own: every builder door keeps the shell as the person left it, so
+// the builder has one layout whichever door opened it ("[" folds it by hand).
+// Each view area's page keys (W05, RC52): the address keys its pages read, apart from the host's (HOST_KEYS: who the tab
+// acts as, the scale, the demo switches) and the shell's (SHELL_KEYS), which keep one meaning on every page. urlkeys.test.ts
+// fails a view that reads a key its area does not declare here, and a declared key that is a host or shell key.
+const P = {
+  arrives: ['accept', 'add', 'adopt', 'badges', 'bind', 'cpage', 'cve', 'declare', 'do', 'draft', 'edit', 'env', 'exc', 'field', 'find', 'find-focus', 'focus', 'goal', 'gp', 'import', 'lq', 'lv', 'mode', 'name', 'new', 'open', 'owner', 'page', 'preview', 'q', 'share', 'step', 'tab', 'through', 'try', 'upgrade', 'use', 'uses', 'via', 'view', 'why'],
+  changes: ['a', 'b', 'ca', 'cb', 'compare', 'event', 'external', 'fb', 'fs', 'gx', 'hc', 'hl', 'hw', 'j', 'offering', 'proposal', 'rev', 'svc'],
+  delivery: ['act', 'focus', 'ladder', 'op', 'page'],
+  entity: ['accept', 'ask', 'cff', 'cfq', 'chg', 'compare', 'configuration', 'cpage', 'dep', 'dpage', 'dpf', 'drafts', 'edit', 'env', 'envf', 'fpv', 'lcp', 'mdq', 'more', 'op', 'opi', 'opm', 'opq', 'page', 'sec', 'tab', 'tfg', 'tg', 'tgc', 'tgf', 'tq', 'ts'],
+  // domain and team: the picked group (FleetMap reads p.get(group)); ctx: the linked selection (kit/selection.ts)
+  home: ['ctx', 'df', 'dk', 'domain', 'exc', 'fold', 'full', 'gap', 'group', 'layer', 'only', 'owner', 'q', 'table', 'team'],
+  offerings: ['cat', 'draft', 'fam', 'for', 'ref', 'settings', 'svc', 'tab'],
+  ops: ['approve', 'auth', 'box', 'by', 'cl', 'draft', 'edit', 'env', 'envs', 'ep', 'fig', 'focus', 'group', 'install', 'kind', 'metric', 'name', 'nm', 'obj', 'offering', 'problems', 'q', 'range', 'ref', 'rel', 'rf', 'rq', 'run', 'scl', 'scope', 'secret', 'sig', 'sns', 'step', 'svc', 'svcs', 'to', 'verdict', 'view', 'week', 'window'],
+} as const;
+export const PARAMS: Record<string, readonly string[]> = P;
+// R8-09 (RC52, the one href builder): the area whose page keys a path's first segment reads (services/<n>/changes and
+// externals/<n>/changes are the changes area, services/<n>/data the entity area). hrefFor builds every address the app
+// writes from it, so a link can only carry a key its target page parses: TypeScript refuses any other key, and a dev or
+// test build throws on one that slips through a cast. hrefs.ratchet.test.ts fails a new hand-written '#/' address.
+const SEG_AREA = {
+  '': 'home', changes: 'changes', build: 'arrives', settings: 'arrives', vulnerabilities: 'arrives', repositories: 'arrives',
+  offerings: 'offerings', 'golden-paths': 'offerings', interfaces: 'offerings', adapters: 'offerings',
+  services: 'entity', targets: 'entity', externals: 'entity', teams: 'entity', people: 'entity', domains: 'entity', clusters: 'entity',
+  metrics: 'ops', audit: 'ops', sources: 'ops', delivery: 'delivery', stages: 'delivery',
+} as const satisfies Record<string, keyof typeof P>;
+type ShellKey = 'drill' | 'dp' | 'show' | 'lens' | 'glossary' | 'from' | 'back';
+type AreaOf<T extends string> = T extends `/${'services' | 'externals'}/${string}/changes${string}` ? 'changes'
+  : T extends `/${infer S}/${string}` ? (S extends keyof typeof SEG_AREA ? (typeof SEG_AREA)[S] : never)
+  : T extends `/${infer S}` ? (S extends keyof typeof SEG_AREA ? (typeof SEG_AREA)[S] : never) : never;
+export type KeyOf<T extends string> = (typeof P)[AreaOf<T>][number] | ShellKey;
+export type HrefParams<T extends string> = Partial<Record<KeyOf<T>, string | number | null | undefined>>;
+// areaOf: the area a path's page keys belong to (the runtime twin of AreaOf)
+export const areaOf = (path: string): keyof typeof P | null => {
+  const s = path.replace(/^#/, '').split('?')[0].split('/').filter(Boolean);
+  if ((s[0] === 'services' || s[0] === 'externals') && s[2] === 'changes') return 'changes';
+  return (SEG_AREA as Record<string, keyof typeof P>)[s[0] ?? ''] ?? null;
+};
+const SHELL_KEY_LIST: readonly string[] = ['drill', 'dp', 'show', 'lens', 'glossary', 'from', 'back'];
+// hrefFor: the address of a page with its keys; an empty or null value is left out. path is already encoded per segment
+// (encodeURIComponent of each name), the shape every caller writes.
+// R13-25 (RC52): a value is encoded once. A name that arrives already percent-encoded (a server href, a key read from an
+// address) is decoded before it is encoded again, so a link never carries registry.pacto.demo%252F…; seg is the one path
+// segment encoder (data/urlParams.ts seg) every href builder uses, and hrefFor's query values read the same rule.
+import { once } from './data/urlParams.ts';
+export function hrefFor<T extends `/${string}`>(path: T, params: HrefParams<T> = {}): string {
+  const area = areaOf(path), ok = area ? P[area] as readonly string[] : [];
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params as Record<string, string | number | null | undefined>)) {
+    // a key its page does not parse: a dev or test build stops on it; a shipped one says so and leaves it out
+    if (!ok.includes(k) && !SHELL_KEY_LIST.includes(k)) { const e = `hrefFor: ${path} does not read ?${k}=`; if ((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV) throw new Error(e); console.error(e); continue; }
+    if (v !== '' && v != null) q.set(k, once(String(v)));
+  }
+  return '#' + path + (q.size ? '?' + q : '');
+}
 // A page of an area (frontend-12): the addresses it answers (match), the read that fills its props before it renders
 // (load; absent: it reads nothing) and its view, which gets what load read and the route. page() checks the read
 // against the view's props: a read that lacks a prop the view needs does not compile.
-export type Page<P extends Record<string, any> = any> = { match: (r: Route) => boolean; load?: (r: Route) => Promise<Omit<P, 'route'>>; view: Component<P> };
-export const page = <P extends Record<string, any>>(p: { match: (r: Route) => boolean; load?: (r: Route) => Promise<NoInfer<Omit<P, 'route'>>>; view: Component<P> }): Page => p;
+// values: the closed values a page key takes (?metric= one of the metrics); RenderView turns any other into the one notice
+// (refuseParam) instead of a silent fallback (W05, RC52), so a page declares them here and never words its own.
+export type Values = Record<string, readonly string[]>;
+// missing: the object check (W30, RC24): given what load read, the object the address names that is not there, with the
+// section it lives in; RenderView then draws the one NotFound (kit/NotFound.svelte) instead of the view, so no page draws a
+// not-found of its own or a bogus id as a real object in state unknown.
+// add: [label, address] of the step that creates what is missing, when the parent exists (a service with no such database)
+export type Missing = { kind: string; name: string; back?: [string, string]; add?: [string, string] };
+// refuse: the open values (a digest, a run id, a revision to compare) the address names that the read did not find, each
+// with what the page shows instead (R4-17, RC52): RenderView says each through the one notice, so an id that names nothing
+// is never silently ignored; the page's own parse, never a view's.
+export type Refuse = (props: any, r: Route) => [string, string][];
+// canonical (R8-09, RC52): one URL per page. Given what load read, the address the page answers on when the address used
+// another spelling of the same object (a team by its key, a cluster by its uid); RenderView replaces the address with it,
+// so a shared or bookmarked link always reads the same. null: the address is already the page's own.
+export type Canonical = (props: any, r: Route) => string | null;
+export type Page<P extends Record<string, any> = any> = { match: (r: Route) => boolean; load?: (r: Route) => Promise<Omit<P, 'route'>>; view: Component<P>; values?: Values; missing?: (props: any, r: Route) => Missing | null; refuse?: Refuse; canonical?: Canonical };
+export const page = <P extends Record<string, any>>(p: { match: (r: Route) => boolean; load?: (r: Route) => Promise<NoInfer<Omit<P, 'route'>>>; view: Component<P>; values?: Values; missing?: (props: NoInfer<Omit<P, 'route'>>, r: Route) => Missing | null; refuse?: (props: NoInfer<Omit<P, 'route'>>, r: Route) => [string, string][]; canonical?: (props: NoInfer<Omit<P, 'route'>>, r: Route) => string | null }): Page => p as Page;
+// canonicalOf: the page's own address for a name it resolved, the route's query kept (null when it already is)
+export const canonicalOf = (r: Route, area: string, name: string): string | null => {
+  if (!name || r.seg[0] !== area || r.seg.length !== 2 || r.seg[1] === name) return null;
+  return '#/' + area + '/' + encodeURIComponent(name) + (r.query.size ? '?' + r.query : '');
+};
+// badValues: the keys of q whose value the page's declared values do not hold, each with the values it takes
+export const badValues = (values: Values | undefined, q: URLSearchParams): [string, string][] =>
+  Object.entries(values ?? {}).flatMap(([k, ok]) => { const v = q.get(k); return v != null && v !== '' && !ok.includes(v) ? [[k, ok.join(', ')] as [string, string]] : []; });
+// R7-10 (RC52): the focus tokens a metro page answers, by kind (env:<id>, ladder:<id>, gb:<gate type>, ins:<ladder>:<at>,
+// and each new:<kind> form it opens), so a token of another kind (focus=new:gate read as an environment called gate) is
+// the one notice, never a "No environment called gate" card. router.focus.test.ts walks every door that carries a focus.
+export const FOCUS_TOKENS: Record<string, readonly string[]> = {
+  '/build/path': ['env', 'ladder', 'gb', 'ins', 'new:env', 'new:gate'],
+  '/delivery': ['env', 'ladder'],
+};
+export const focusKind = (v: string): string => (v.startsWith('new:') ? v.split('/')[0] : v.includes(':') ? v.slice(0, v.indexOf(':')) : v);
+// badFocus: the kinds the page takes, when the address's focus is of none of them; null when it is one (or the page has none)
+export function badFocus(path: string, q: URLSearchParams): string | null {
+  const kinds = FOCUS_TOKENS[path.replace(/\/$/, '')], v = kinds ? q.get('focus') : null;
+  return kinds && v && !kinds.includes(focusKind(v)) ? kinds.join(', ') : null;
+}
 // An area module: its pages, in the order RenderView tries them (the first whose match holds draws the address).
 export type Area = { pages: Page[] };
 // An area of one page whose view module carries its own load (Delivery, a Stage) or reads nothing (the Glossary).
@@ -20,7 +114,7 @@ const only = (mod: () => Promise<{ default: Component<any>; load?: Page['load'] 
 // through import().
 export const AREAS: Record<string, () => Promise<Area>> = {
   '': () => import('./views/home/index.ts'),
-  changes: () => import('./views/changes/area.ts'), 'services/*/changes': () => import('./views/changes/area.ts'), 'externals/*/changes': () => import('./views/changes/area.ts'),
+  changes: () => import('./views/changes/area.ts'), 'services/*/changes': () => import('./views/changes/area.ts'), 'services/*/data': () => import('./views/entity/data.ts'), 'externals/*/changes': () => import('./views/changes/area.ts'),
   ...Object.fromEntries(['build', 'settings', 'vulnerabilities', 'repositories'].map((s) => [s, () => import('./views/arrives/index.ts')])),
   offerings: () => import('./views/offerings/index.ts'), 'golden-paths': () => import('./views/offerings/index.ts'), interfaces: () => import('./views/offerings/index.ts'), adapters: () => import('./views/offerings/index.ts'),
   ...Object.fromEntries(['services', 'targets', 'externals', 'teams', 'people', 'domains', 'clusters'].map((s) => [s, () => import('./views/entity/entity.ts')])),
@@ -41,15 +135,48 @@ export const REDIRECTS: [RegExp, string][] = [
   // the full-screen map is Home's Full screen (?full=1), the feed is the Audit log, the glossary is a dialog over Home
   [/^\/graph(\/.*)?$/, '/'], [/^\/feed\/?$/, '/audit'], [/^\/(welcome|me)\/?$/, '/'], [/^\/glossary\/?$/, '/?glossary=1'],
   [/^\/vulnerabilities\/?$/, '/?show=all&lens=security'], [/^\/golden-paths\/?$/, '/offerings?tab=start'],
-  [/^\/(interfaces|adapters)\/?$/, '/build/offer'], [/^\/(services|domains)\/?$/, '/?group=domain'], [/^\/(owners|teams)\/?$/, '/?group=team'],
+  [/^\/(interfaces|adapters)\/?$/, '/build/catalog'], [/^\/(services|domains)\/?$/, '/?group=domain'], [/^\/(owners|teams)\/?$/, '/?group=team'],
   [/^\/owners\/(.+)/, '/teams/$1'], [/^\/externals\/?$/, '/?fold=externals'], [/^\/repositories\/?$/, '/sources/repositories'], [/^\/clusters\/?$/, '/sources/clusters'], [/^\/registry\/?$/, '/sources'],
   [/^\/connect\/?$/, '/settings/agents'], [/^\/services\/([^/]+)\/versions\/(.+)/, '/services/$1/v/$2'],
   // Build's old editors (#600 M16 phase 9): the environments page and the delivery environments are Path to production
   [/^\/(build|delivery)\/environments\/?$/, '/build/path'],
+  // V34: Delivery's old Stages tab drew Now with no word; each Stage lives on the platform's path. R8-09 (RC52): the old
+  // autonomy tab set how far each agent goes on its own, which Settings > Agents changes (what each agent may do); Delivery
+  // only showed it, so an old address lands where the thing is changed
+  [/^\/delivery\/stages\/?$/, '/build/path'], [/^\/delivery\/autonomy\/?$/, '/settings/agents'],
+  // Build has three doors (maintainer, 2026-12-17): Offer something and Golden paths are The catalog, their query kept
+  [/^\/build\/offer\/?$/, '/build/catalog'], [/^\/build\/golden-paths\/?$/, '/build/catalog?open=golden'],
   // the request wizard is the two Request screens (#600 M16 phase 10); one with no offering picks it on Offerings
+  // a service has one editor (cold test 5 M14): its page in Edit, whichever door opens it, so its title, its exit, the
+  // highlighted section and its environment are the same from Build and from the service page
+  [/^\/build\/service\/([^/]+)\/?$/, '/services/$1?edit=1'],
+  // a golden path's create page is Build a service with the golden path picked (D2, maintainer 2026-12-17): one place starts a service
+  [/^\/golden-paths\/([^/]+)\/create\/?$/, '/build/service?gp=$1'],
   [/^\/offerings\/-\/create\/?$/, '/offerings?tab=add'], [/^\/offerings\/([^/]+)\/create\/?$/, '/offerings/$1/request'],
 ];
 
+// The one in-app leave guard (cold test 5 M14): a page with work that is not published registers what to say about an
+// address (guardLeave, '' to let it go there); following a link elsewhere then asks first, in the shared Dialog (Frame).
+// The browser's beforeunload (a reload, closing the tab) asks the same guard. The newest page's guard holds; only its
+// own release drops it.
+let leaveWhy: ((to: string) => string) | null = null;
+export function guardLeave(why: (to: string) => string): () => void {
+  leaveWhy = why;
+  return () => { if (leaveWhy === why) leaveWhy = null; };
+}
+export const leaveAsk = (to: string): string => leaveWhy?.(to) ?? '';
+
+// Request on Offerings, and Add on a service page, open the service builder (cold test 1, R3): with a service, its page's
+// builder with the offering added; without one, Build a service, which adds it once a service is picked
+export const requestHref = (offering: string, svc = '') => builderHref({ svc, add: offering }, svc ? undefined : 'offerings');
+// Start from it, on Offerings and a golden path's page, opens the one place a service starts (D2, the path-coverage
+// baseline): Build a service with the golden path picked, never a create page of its own
+// audit r3 W33 (RC25): the door names its origin (from), so the builder's trail and Done lead back to Offerings
+export const startHref = (goldenPath: string) => builderHref({ gp: goldenPath }, 'offerings');
+// Describe it in a contract, on a service nobody declared, adopts its running workload in the same builder (D3, maintainer
+// 2026-12-17): Build a service, started from that workload and named after it; audit r3 W17 (RC09): the declare intent is
+// kept (declare=1), so the builder opens as the declare flow and returns to the service's page
+export const adoptHref = declareDoor;
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
 const queryOf = (hash = location.hash) => new URLSearchParams(hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '');
 // The page an address shows: tabs of one page are one page, so changing tab keeps the page mounted.
@@ -70,8 +197,6 @@ function keepQuery(to: string, q: URLSearchParams): string {
   return (i < 0 ? to : to.slice(0, i)) + (s ? '?' + s : '');
 }
 
-const BUILD_GOALS: Record<string, string> = { environment: '#/build/path?focus=new:env', ladder: '#/build/path?new=ladder', gate: '#/build/path', interface: '#/build/offer?import=interface',
-  adapter: '#/build/offer?import=adapter', catalog: '#/build/offer?import=catalog', source: '#/sources/connect?step=1', producer: '#/sources?focus=src:crossplane&install=1', service: '#/offerings?tab=start' };
 // The moves that read the address's query: #/changes names its service (?svc= or ?service=), else lands on Home unless
 // it asks about an offering; a diff (#/diff?service=, #/services/<n>/diff) is the contract's compare.
 function queryMove(path: string, q: URLSearchParams): string | null {
@@ -80,18 +205,36 @@ function queryMove(path: string, q: URLSearchParams): string | null {
   if (/^\/build\/new\/?$/.test(path)) {
     const g = q.get('goal') === 'offering' ? 'offer' : q.get('goal') ?? '';
     if (['offer', 'golden-path', 'agent'].includes(g)) return g === q.get('goal') ? null : '#/build/new?' + new URLSearchParams({ ...Object.fromEntries(q), goal: g });
-    return BUILD_GOALS[g] ?? '#/build';
+    return BUILD_GOALS[g]?.[1] ?? '#/build';
   }
+  // R5-34 (RC52): a service's tabs answer either shape a person types: ?tab=changes is the Changes tab's address, and
+  // /history and /cost are the History and Cost tabs (?tab=), so no tab address leads nowhere
+  const st = path.match(/^\/services\/([^/]+)(?:\/(history|cost))?\/?$/);
+  if (st && st[2]) { q.set('tab', st[2]); return `#/services/${st[1]}?${q}`; }
+  if (st && q.get('tab') === 'changes') { q.delete('tab'); return `#/services/${st[1]}/changes${q.size ? '?' + q : ''}`; }
   // Offerings is the consumer catalog (#600 M16 phase 10): its old tabs land on Start a new service or on Build
   if (/^\/offerings\/?$/.test(path) && ['golden-paths', 'interfaces', 'adapters', 'offerings'].includes(q.get('tab') ?? '')) {
     const t = q.get('tab'); q.delete('tab');
-    return t === 'golden-paths' ? '#/offerings?' + new URLSearchParams({ ...Object.fromEntries(q), tab: 'start' }) : t === 'offerings' ? '#/offerings' + (q.size ? '?' + q : '') : '#/build/offer';
+    return t === 'golden-paths' ? '#/offerings?' + new URLSearchParams({ ...Object.fromEntries(q), tab: 'start' }) : t === 'offerings' ? '#/offerings' + (q.size ? '?' + q : '') : '#/build/catalog';
   }
   // Build builds, Offerings consumes (#600 M16 phase 13b-2): an old address that changed an offering on its Offerings page
   // (?accept=1 offers a found one, ?bind=<env> opens a binding) lands on Build's page of the same offering
   const oe = path.match(/^\/offerings\/([^/]+)\/?$/);
   if (oe && oe[1] !== 'requests' && (q.has('accept') || q.has('bind'))) { if (q.has('bind')) q.set('tab', 'built'); return '#/build/offer/' + oe[1] + '?' + q; }
+  // Request is the service builder (cold test 1, R3): one flow adds an offering to a service, with one review, one preview
+  // and what the app receives; the request's old address opens it with the offering added (for=, svc= the service)
+  const rq = path.match(/^\/offerings\/([^/]+)\/request\/?$/);
+  if (rq) return requestHref(decodeURIComponent(rq[1]), q.get('for') ?? q.get('svc') ?? '');
+  // the old Declare this service (#/services/<n>?declare=1) is the builder's adopt door (D3), whatever else it names:
+  // R8-09 (RC52) declare is the action, so it is never dropped for an open drafts fold (?drafts=1, which the builder's
+  // own drafts list answers there)
+  const dc = path.match(/^\/services\/([^/]+)\/?$/);
+  if (dc && q.get('declare') === '1') { q.delete('declare'); q.delete('drafts'); return adoptHref(decodeURIComponent(dc[1]), Object.fromEntries(q)); }
+  // Connect a data source has one address (flow audit C2, D14): the old #/sources?connect=1 opens its first step
+  if (/^\/sources\/?$/.test(path) && q.get('connect') === '1') { q.delete('connect'); return '#/sources/connect?' + new URLSearchParams({ step: '1', ...Object.fromEntries(q) }); }
   if (/^\/build\/?$/.test(path) && (q.get('view') === 'list' || q.get('list') === '1' || q.get('mode') === 'code')) return '#/build/advanced';
+  // an old Build address that names its goal (#/build?goal=environment) starts that goal where #/build/new would (D2, D11, D14)
+  if (/^\/build\/?$/.test(path) && q.get('goal')) { const g = q.get('goal') === 'offering' ? 'offer' : q.get('goal')!; if (['offer', 'golden-path', 'agent'].includes(g)) return '#/build/new?' + new URLSearchParams({ goal: g, step: '1' }); if (BUILD_GOALS[g]) return BUILD_GOALS[g][1]; }
   // an old Build map address that names what it opens (#/build?focus=env:prod) opens it on Path to production
   if (/^\/build\/?$/.test(path) && q.get('focus')) return '#/build/path?' + new URLSearchParams({ focus: q.get('focus')! });
   if (/^\/changes\/?$/.test(path) && !q.get('offering')) {
@@ -104,7 +247,7 @@ function queryMove(path: string, q: URLSearchParams): string | null {
   if (d) {
     const s = d[1] ? decodeURIComponent(d[1]) : q.get('service') || q.get('svc');
     const from = q.get('from'), to = q.get('to');
-    return s ? '#/services/' + encodeURIComponent(s) + '/contract' + (from && to ? '?compare=' + encodeURIComponent(from) + '..' + encodeURIComponent(to) : '') : '#/';
+    return s ? compareHref(s, from ?? '', to ?? '') : '#/';
   }
   return null;
 }
@@ -152,6 +295,23 @@ function offlineRoute(hash: string): Resolved {
   return s ? { kind: 'redirect', to: '#/services/' + encodeURIComponent(s) } : { kind: 'missing', route: r };
 }
 
+// movedTo: the page an old address lands on when the redirect moves it to another page (W29 W30, RC24: a redirect is
+// never silent; the frame says where an old address went), null for an address that is current or only re-reads its query
+// parentHref (R10-13, RC52): the address a breadcrumb or a back link opens, resolved through the one redirect table, so a
+// crumb never echoes a back= that redirects to the page it sits on (#/build?goal=service is New service, whose Build crumb
+// held it). An address that does not redirect is kept as written (a tab's way back to its Overview shares its path); one
+// that redirects lands where it redirects, unless that is here: then its own page with no query, '' when that is here too
+// (the part is drawn without a link).
+export function parentHref(h: string, here = location.hash): string {
+  if (!h || !h.startsWith('#')) return h;
+  const at = pathOf(redirectOf(here) ?? here);
+  const to = redirectOf(h);
+  if (!to) return h;
+  if (pathOf(to) !== at) return to;
+  const bare = '#' + pathOf(h), to2 = redirectOf(bare) ?? bare;
+  return pathOf(to2) !== at ? to2 : '';
+}
+export function movedTo(hash: string): string | null { const to = redirectOf(hash); return to && pathOf(to) !== pathOf(hash) ? to : null; }
 export function route(hash = location.hash): Resolved {
   if (isOffline()) return offlineRoute(hash);
   if (!hash || hash === '#' || /^#\/?(undefined|null)$/.test(hash)) return { kind: 'redirect', to: '#/' };

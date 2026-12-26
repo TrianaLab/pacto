@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -16,10 +17,12 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
 	"github.com/trianalab/pacto/v5/internal/app"
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/detect"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -111,7 +114,7 @@ func TestDeliveryPlanEnvironmentPersonAndWhatIf(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetOut(&buf)
 	buf.Reset()
-	if err := printBlockPlan(cmd, viper.New(), "text", block.Plan{Kind: block.KindEnvironmentOffering}, &app.BlockSeen{Environment: previewPlan()}, nil); err != nil ||
+	if err := printBlockPlan(cmd, viper.New(), "text", block.Plan{Kind: block.KindEnvironmentOffering}, &app.BlockSeen{Environment: previewPlan()}, refusal.Next{}, nil); err != nil ||
 		!strings.HasPrefix(buf.String(), "operation   provision") {
 		t.Fatal(buf.String())
 	}
@@ -176,7 +179,7 @@ func TestCatalogCallerCarriesTheCluster(t *testing.T) {
 	if err != nil || bc.Declare.Dynamic == nil {
 		t.Fatalf("pacto block plan and the dashboard: %+v %v", bc.Declare, err)
 	}
-	ctx, err := mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps()).Caller(t.Context(), c, block.Approval{Agent: true})
+	ctx, err := mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps(), nil).Caller(t.Context(), c, block.Approval{Agent: true})
 	if err != nil || app.BlockCallerOf(ctx).Declare.Dynamic == nil {
 		t.Fatalf("pacto_block_plan over stdio: %+v %v", app.BlockCallerOf(ctx).Declare, err)
 	}
@@ -189,12 +192,61 @@ func TestMCPBlocksLiveLeg(t *testing.T) {
 	svc := app.NewService(nil, nil)
 	d := defaultDeps()
 	d.newDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
-	ctx, err := mcpBlocks(newMCPCommand(svc, "v", d), svc, d).Live(t.Context())
+	ctx, err := mcpBlocks(newMCPCommand(svc, "v", d), svc, d, nil).Live(t.Context())
 	if err != nil || app.BlockCallerOf(ctx).LiveCluster == nil {
 		t.Fatalf("%+v %v", app.BlockCallerOf(ctx), err)
 	}
 	d.newDynamic = func() (dynamic.Interface, error) { return nil, errors.New("no kubeconfig") }
-	if _, err := mcpBlocks(newMCPCommand(svc, "v", d), svc, d).Live(t.Context()); !isCode(err, refusal.ClusterUnreachable) || !strings.Contains(err.Error(), "no kubeconfig") {
+	if _, err := mcpBlocks(newMCPCommand(svc, "v", d), svc, d, nil).Live(t.Context()); !isCode(err, refusal.ClusterUnreachable) || !strings.Contains(err.Error(), "no kubeconfig") {
 		t.Fatal(err)
+	}
+}
+
+// TestMCPSignKey: pacto mcp --sign-key signs an agent's drafts with that
+// key and records them in no transparency log, on stdio alone: over HTTP
+// every caller would sign with this process's key, so it is refused.
+func TestMCPSignKey(t *testing.T) {
+	old := initDynamic
+	t.Cleanup(func() { initDynamic = old })
+	initDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
+	svc := app.NewService(nil, nil)
+	cmd := newMCPCommand(svc, "v", defaultDeps())
+	if err := cmd.Flags().Set("sign-key", "agent.key"); err != nil {
+		t.Fatal(err)
+	}
+	c := block.Change{Kind: block.KindOffering, Registry: "reg.example", Start: &block.Start{Catalog: &block.Ref{Repo: "vendor.io/catalog", Version: "1.0.0"}}}
+	ctx, err := mcpBlocks(cmd, svc, defaultDeps(), nil).Caller(t.Context(), c, block.Approval{Agent: true})
+	if s := app.BlockCallerOf(ctx).Accept.Signing; err != nil || s.Key != "agent.key" || s.RekorURL != "" {
+		t.Fatalf("signing = %+v %v", s, err)
+	}
+	over := newMCPCommand(svc, "v", defaultDeps())
+	over.SetArgs([]string{"--sign-key", "agent.key", "-t", "http"})
+	over.SetOut(io.Discard)
+	over.SetErr(io.Discard)
+	if err := over.Execute(); !errors.Is(err, errSignKeyOverHTTP) {
+		t.Fatalf("--sign-key over HTTP: %v", err)
+	}
+}
+
+// TestMCPBlocksReadTheFleet: over stdio with the fleet a plan reads the
+// fleet's snapshot, so an edit's impact and impactUnknown come from the one
+// snapshot pacto_capabilities reports as fleet (cold test r15 C19); a fleet
+// that fails to read leaves it nil, and so the impact unknown.
+func TestMCPBlocksReadTheFleet(t *testing.T) {
+	old := initDynamic
+	t.Cleanup(func() { initDynamic = old })
+	initDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
+	svc := app.NewService(nil, nil)
+	snap := &fleet.FleetSnapshot{Completeness: fleet.CompletenessComplete}
+	f := &pactomcp.FleetMode{Src: func(context.Context) (*fleet.Query, error) { return fleet.NewQuery(snap), nil }}
+	c := block.Change{Kind: block.KindOffering, Registry: "reg.example", Start: &block.Start{Catalog: &block.Ref{Repo: "vendor.io/catalog", Version: "1.0.0"}}}
+	ctx, err := mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps(), f).Caller(t.Context(), c, block.Approval{Agent: true})
+	if err != nil || app.BlockCallerOf(ctx).Declare.Fleet == nil {
+		t.Fatalf("with the fleet: %+v %v", app.BlockCallerOf(ctx).Declare.Fleet, err)
+	}
+	f.Src = func(context.Context) (*fleet.Query, error) { return nil, errors.New("unread") }
+	ctx, err = mcpBlocks(newMCPCommand(svc, "v", defaultDeps()), svc, defaultDeps(), f).Caller(t.Context(), c, block.Approval{Agent: true})
+	if err != nil || app.BlockCallerOf(ctx).Declare.Fleet != nil {
+		t.Fatalf("an unread fleet: %+v %v", app.BlockCallerOf(ctx).Declare.Fleet, err)
 	}
 }

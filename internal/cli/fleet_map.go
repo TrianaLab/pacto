@@ -143,7 +143,7 @@ func printFleetMap(cmd *cobra.Command, m *fleet.FleetMap) {
 	}
 	_, _ = fmt.Fprintf(w, "%s: %d groups · services %d (%d inferred) · external systems %d\n", how, len(m.Groups), m.Totals.Services, m.Totals.Inferred, m.Totals.Externals)
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "GROUP\tKIND\tSERVICES\tINFERRED\tEXTERNAL\tMATCH\tCOMPLETE\tERRORS\tWARNINGS\tWORST")
+	_, _ = fmt.Fprintln(tw, "GROUP\tKIND\tSERVICES\tINFERRED\tEXTERNAL\tMATCH\tCOMPLETE\tIN ERROR\tIN WARNING\tWORST") // services by their worst open finding (fleet.WorstSeverity), each once
 	for _, g := range m.Groups {
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%d\t%s\t%s\t%d\t%d\t%s\n", g.Key, g.Kind, g.Services, g.Inferred, g.Externals,
 			orDash(optPct(g.Match.Percent)), orDash(optPct(g.PercentComplete)), g.Attention.Errors, g.Attention.Warnings, orDash(worstText(g.Attention.Worst)))

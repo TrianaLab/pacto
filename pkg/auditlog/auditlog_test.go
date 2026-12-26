@@ -116,6 +116,14 @@ func TestReadPagesNewestFirstWithFacetsBucketsAndCompleteness(t *testing.T) {
 		t.Fatalf("page = %v next %q total %d", got, p.Next, p.Total)
 	}
 	checkRegistries(t, p)
+	// every page counts the chains of every event passing the filter: payments (its referrers and the dangling one
+	// under it), secret and the offering
+	if p.Chains != 3 {
+		t.Fatalf("chains = %d over a page of %d, want 3", p.Chains, len(p.Events))
+	}
+	if one, _ := rd.Read(Filter{Kinds: []string{"decision"}}, nil); one.Chains != 1 {
+		t.Fatalf("decision chains = %d, want 1", one.Chains)
+	}
 	if !p.Events[0].Dangling || p.Events[1].Dangling {
 		t.Fatalf("dangling = %+v", p.Events[:2])
 	}
@@ -277,6 +285,26 @@ func TestExportRoundTripsInBothFormats(t *testing.T) {
 	}
 }
 
+// The CSV says where each event happened, and an export written before those
+// columns still reads (unified audit round 1, U38).
+func TestCSVExportKeepsWhereAndReadsAnOlderHeader(t *testing.T) {
+	var b bytes.Buffer
+	if err := Write(&b, FormatCSV, []Event{{Digest: dig("p"), Action: "promoted", Environment: "prod", Cluster: "eu-prod"}}); err != nil {
+		t.Fatal(err)
+	}
+	if head, _, _ := strings.Cut(b.String(), "\n"); !strings.HasSuffix(head, ",environment,cluster") {
+		t.Fatalf("header = %q", head)
+	}
+	back, err := ReadExport(&b)
+	if err != nil || len(back) != 1 || back[0].Environment != "prod" || back[0].Cluster != "eu-prod" {
+		t.Fatalf("read = %+v, %v", back, err)
+	}
+	old := strings.Join(csvHeader, ",") + "\n,r,repo," + dig("o") + ",,false,k,approved,a,o,verified,\n"
+	if back, err := ReadExport(strings.NewReader(old)); err != nil || len(back) != 1 || back[0].Environment != "" {
+		t.Fatalf("older header = %+v, %v", back, err)
+	}
+}
+
 func TestCollectRefusesAnExportPastTheCap(t *testing.T) {
 	f := &fakeRegistry{tags: map[string]map[string]ociindex.Descriptor{"r.io/x": {}}}
 	for i := range MaxExport + 1 {
@@ -365,6 +393,30 @@ func TestReadEnvironmentFilterKeepsTheEventsAboutIt(t *testing.T) {
 	p, _ := Reader{Index: ix, Paths: []string{"ghcr.io/acme/payments"}}.Read(Filter{Environments: []string{"prod"}}, nil)
 	if got := objects(p.Events); !slices.Equal(got, []string{"r2"}) || p.Total != 1 || p.Events[0].Environment != "prod" {
 		t.Fatalf("environment prod = %v total %d", got, p.Total)
+	}
+	// a search finds a row by the environment it shows (round 3 W10)
+	if p, _ := (Reader{Index: ix, Paths: []string{"ghcr.io/acme/payments"}}).Read(Filter{Match: "PROD"}, nil); !slices.Equal(objects(p.Events), []string{"r2"}) {
+		t.Fatalf("search prod = %v", objects(p.Events))
+	}
+	// and by who did it and what they did (R12-12, RC60: "claude" found nothing beside rows by "claude (agent)")
+	for match, want := range map[string]string{"ANA": "r2", "approved": "r1"} {
+		if p, _ := (Reader{Index: ix, Paths: []string{"ghcr.io/acme/payments"}}).Read(Filter{Match: match}, nil); !slices.Equal(objects(p.Events), []string{want}) {
+			t.Fatalf("search %q = %v", match, objects(p.Events))
+		}
+	}
+}
+
+// Within keeps the events of the objects the Showing scope holds (U37).
+func TestReadWithinKeepsTheScopesObjects(t *testing.T) {
+	f := &fakeRegistry{tags: map[string]map[string]ociindex.Descriptor{"ghcr.io/acme/svc": {
+		"p": desc("p1", "contract", "published", "ci", "payments", "", now.Add(-2*time.Hour)),
+		"o": desc("o1", "contract", "published", "ci", "orders", "", now.Add(-time.Hour)),
+	}}}
+	ix := ociindex.New(f, ociindex.Options{Now: func() time.Time { return now }})
+	_ = ix.SyncAll(t.Context(), []string{"ghcr.io/acme/svc"})
+	p, _ := Reader{Index: ix, Paths: []string{"ghcr.io/acme/svc"}}.Read(Filter{Within: func(o string) bool { return o == "orders" }}, nil)
+	if p.Total != 1 || p.Events[0].Object != "orders" {
+		t.Fatalf("within orders = %+v", p.Events)
 	}
 }
 

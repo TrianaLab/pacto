@@ -16,7 +16,8 @@
 // for every profile; org= and scale= ride along the same way. A story=k (the
 // story's boot) is handed over as __pactoStoryStart the same way: the engine
 // then runs the story's requests only up to k, and op "story" runs the rest as
-// the story reaches them (__pactoStory).
+// the story reaches them (__pactoStory). A start=<ms> (boot.js keptStart) is
+// handed over as __pactoStart the same way.
 "use strict";
 
 var query = new URLSearchParams(self.location.search);
@@ -28,6 +29,8 @@ query.delete("cluster");
 query.delete("org");
 self.__pactoStoryStart = query.get("story") || "";
 query.delete("story");
+self.__pactoStart = query.get("start") || ""; // when this browser first opened the demo (boot.js keptStart)
+query.delete("start");
 // The page's fixed-epoch clock (boot.js): the same shift, before wasm_exec.js and the Go runtime read the time.
 var shift = Number(query.get("shift")) || 0;
 query.delete("shift");
@@ -56,22 +59,39 @@ self.addEventListener("pacto:refresh", function () { postMessage({ type: "refres
 self.onmessage = function (e) {
   var m = e.data;
   try {
-    var fn = { persona: self.__pactoPersona, story: self.__pactoStory }[m.op] || self.__pactoServe;
+    var fn = { persona: self.__pactoPersona, story: self.__pactoStory, replaying: self.__pactoReplaying }[m.op] || self.__pactoServe;
     postMessage({ id: m.id, result: fn.apply(null, m.args) });
   } catch (err) {
     postMessage({ id: m.id, error: String(err) });
   }
 };
 
+// R4-12 (RC23): the download reports its progress to the page (bytes read, of the size the host names) at most four
+// times a second, so a slow app.wasm reads as moving while bytes arrive, and only a real failure says it did not load.
+function counted(r) {
+  if (!r.ok) { throw new Error("app.wasm answered " + r.status); }
+  var total = Number(r.headers.get("content-length")) || 0, got = 0, sent = 0;
+  if (!r.body || typeof TransformStream !== "function") { return r; }
+  var body = r.body.pipeThrough(new TransformStream({
+    transform: function (chunk, ctl) {
+      got += chunk.byteLength;
+      var now = Date.now();
+      if (now - sent > 250) { sent = now; postMessage({ type: "progress", got: got, total: total }); }
+      ctl.enqueue(chunk);
+    },
+    flush: function () { postMessage({ type: "progress", got: got, total: total, done: true }); },
+  }));
+  return new Response(body, { status: r.status, headers: r.headers });
+}
 function instantiate(url, importObject) {
   function viaBuffer() {
-    return fetch(url)
+    return fetch(url).then(counted)
       .then(function (r) { return r.arrayBuffer(); })
       .then(function (buf) { return WebAssembly.instantiate(buf, importObject); });
   }
   if (typeof WebAssembly.instantiateStreaming === "function") {
     // Falls back when the host serves app.wasm with the wrong MIME type.
-    return WebAssembly.instantiateStreaming(fetch(url), importObject).catch(viaBuffer);
+    return WebAssembly.instantiateStreaming(fetch(url).then(counted), importObject).catch(viaBuffer);
   }
   return viaBuffer();
 }

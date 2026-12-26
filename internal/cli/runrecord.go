@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -374,7 +373,7 @@ func statsContext(spec string, getenv func(string) string) (repo, runURL, env, r
 		case "repository":
 			repo = value
 		case "run-url":
-			runURL, err = cleanRunURL(value)
+			runURL, err = runrecord.CleanRunURL(value)
 		case "environment":
 			env = value
 		case "ref":
@@ -437,21 +436,4 @@ func firstSet(a, b string) string {
 		return a
 	}
 	return b
-}
-
-// cleanRunURL keeps an http or https URL with a host and no userinfo, without
-// its query and fragment. An error never echoes the URL, which may hold a secret.
-func cleanRunURL(raw string) (string, error) {
-	if raw == "" {
-		return "", nil
-	}
-	u, err := url.Parse(raw)
-	switch {
-	case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "":
-		return "", errors.New("run-url is not an http or https URL with a host; it was left out")
-	case u.User != nil:
-		return "", errors.New("run-url carries credentials; it was left out")
-	}
-	u.RawQuery, u.ForceQuery, u.Fragment, u.RawFragment = "", false, "", ""
-	return u.String(), nil
 }

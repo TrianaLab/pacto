@@ -2,7 +2,9 @@ package block
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -210,9 +212,88 @@ func TestPlatformMapWithSet(t *testing.T) {
 	if !reflect.DeepEqual(fresh.Ladders, []MapLadder{{Name: "web", Gates: map[string][]string{"a>b": {"g"}}}}) {
 		t.Fatalf("a gate on a new ladder: %+v", fresh.Ladders)
 	}
+	// One offering or gate named with no JSON list is that list of one, as
+	// the task's --set reads it written by hand (unified audit W24).
+	if one, r := m.WithSet(map[string]any{"environments.dev.offerings": "postgresql", "ladders.web.gates.a>b": "approval"}); r != nil ||
+		!slices.Equal(one.environment("dev").Offerings, []string{"postgresql"}) || !slices.Equal(one.Ladders[0].Gates["a>b"], []string{"approval"}) {
+		t.Fatalf("a list of one: %+v %v", one, r)
+	}
 	for key, v := range map[string]any{"ladders.web.path": "perf", "assignments": "web"} {
 		if _, r := m.WithSet(map[string]any{key: v}); r == nil || r.Code != refusal.ArgumentInvalid || r.Path != "edit."+key {
 			t.Errorf("%s set to %v: %v", key, v, r)
+		}
+	}
+}
+
+// TestBlockJSONKeysAreLowerCase: every key a block row answers is lower
+// camel case, produces as requires (unified audit W27): a field with no
+// json tag would answer Kind/Name beside kind/name.
+func TestBlockJSONKeysAreLowerCase(t *testing.T) {
+	raw, err := json.Marshal(struct {
+		P []Output      `json:"produces"`
+		R []Requirement `json:"requires"`
+		M MapReference  `json:"ref"`
+	}{[]Output{{"interface", "http"}}, []Requirement{{Kind: "dependency", Name: "x"}}, MapReference{KindPolicy, "g", "a"}})
+	if err != nil || regexp.MustCompile(`"[A-Z]`).Match(raw) {
+		t.Fatalf("%s %v", raw, err)
+	}
+}
+
+// TestReferenceChanges (unified audit W26): every offering, interface
+// offering and gate the map references is listed by path, and a change
+// adds and removes exactly the references it changes.
+func TestReferenceChanges(t *testing.T) {
+	was := PlatformMap{Environments: []MapEnvironment{{Name: "prod", Offerings: []string{"redis"}, Interfaces: map[string]string{"postgresql": "pg-aws"}}},
+		Ladders: []MapLadder{{Name: "web", Gates: map[string][]string{"dev>prod": {"impact", "readiness"}}}}}
+	want := []MapReference{{KindOffering, "pg-aws", "environments.prod.interfaces.postgresql"}, {KindOffering, "redis", "environments.prod.offerings"},
+		{KindPolicy, "impact", "ladders.web.gates.dev>prod"}, {KindPolicy, "readiness", "ladders.web.gates.dev>prod"}}
+	if got := was.References(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("references = %+v", got)
+	}
+	now := was.clone()
+	now.Environments[0].Offerings = []string{"redis", "kafka"}
+	now.Ladders[0].Gates = map[string][]string{"dev>prod": {"impact"}}
+	added, removed := ReferenceChanges(was, now)
+	if !reflect.DeepEqual(added, []MapReference{{KindOffering, "kafka", "environments.prod.offerings"}}) ||
+		!reflect.DeepEqual(removed, []MapReference{{KindPolicy, "readiness", "ladders.web.gates.dev>prod"}}) {
+		t.Fatalf("added %+v removed %+v", added, removed)
+	}
+	if added, removed := ReferenceChanges(was, was); added != nil || removed != nil {
+		t.Fatalf("no change: %+v %+v", added, removed)
+	}
+}
+
+// TestPlatformMapWithSetTouchesOnlyItsKey (R8-07, RC73): a set of one key
+// changes the map's values at that key alone: every other environment,
+// ladder, name, upstream, gate order, assignment and cap stays as written.
+func TestPlatformMapWithSetTouchesOnlyItsKey(t *testing.T) {
+	m := PlatformMap{MaxLifetime: "14d",
+		Environments: []MapEnvironment{{Name: "test", Offerings: []string{"redis"}}, {Name: "staging", Upstreams: []string{"test"}, Offerings: []string{"redis"}},
+			{Name: "prod", Upstreams: []string{"staging"}, Offerings: []string{"redis"}}},
+		Ladders:     []MapLadder{{Name: "main", Path: []string{"test", "staging", "prod"}, Gates: map[string][]string{"staging>prod": {"person", "rollout"}}}},
+		Assignments: []MapAssignment{{Ladder: "main", Default: true}}}
+	for key, v := range map[string]any{
+		"environments.prod.offerings":    []any{"redis", "postgres-small"},
+		"environments.staging.upstreams": []any{},
+		"ladders.main.path":              []any{"test", "prod"},
+		"ladders.main.gates.test>prod":   []any{"soak"},
+	} {
+		got, r := m.WithSet(map[string]any{key: v})
+		if r != nil {
+			t.Fatal(key, r)
+		}
+		was, now := m.Values(), got.Values()
+		parts := strings.Split(key, ".")
+		list := func(vals map[string]any) []any { l, _ := vals[parts[0]].([]any); return l }
+		for i, e := range list(now) {
+			if e.(map[string]any)["name"] != parts[1] && !reflect.DeepEqual(e, list(was)[i]) {
+				t.Errorf("%s changed %s %d: %v", key, parts[0], i, e)
+			}
+		}
+		for _, k := range []string{"environments", "ladders", "assignments", "maxLifetime"} {
+			if k != parts[0] && !reflect.DeepEqual(was[k], now[k]) {
+				t.Errorf("%s changed %s: %v", key, k, now[k])
+			}
 		}
 	}
 }

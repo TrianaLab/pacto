@@ -3,13 +3,19 @@
   // and the button, which names the identity provider (OIDC unless the dashboard is told its
   // name). Signing in comes back to the page asked for. Where token sign-in is on, a field takes a Kubernetes bearer
   // token too, and a sign-in link from the chart's NOTES (#token=) signs in with the token it carried.
-  import { api } from '../lib/api.ts';
-  import { session, TOKEN_DOCS, loginUrl } from '../lib/session.svelte.ts';
+  import { signInWithToken as signInWith } from './data/shell/session.ts';
+  import { session, loginUrl } from '../lib/session.svelte.ts';
+  import { docsAt } from './kit/docs.ts';
+  // the docs of token sign-in, of the installed release (kit/docs.ts docsAt, the one docs-version source)
+  const tokenDocs = () => docsAt('integrations/kubernetes/dashboard-authentication.md', 'token-sign-in');
   import { consumeSignInLink } from '../lib/signInLink.ts';
+  import { form, formResult, required } from './kit/validation.ts';
 
   let hash = $state(location.hash);
   const s = $derived(session.data);
   let token = $state('');
+  // one validation result (round 3 M3): the token is required, and Sign in names it while it is empty
+  const v = $derived(formResult([required('token', token, 'the token to sign in with')]));
   let busy = $state(false);
   let error = $state('');
   // Read once: the link's token is handed over a single time. A dashboard without token sign-in has nowhere to post it,
@@ -21,7 +27,7 @@
   let linkExpired = $state(!linkNotice && !!link?.expired);
   if (link && !linkNotice && !link.expired) {
     busy = true;
-    api.signInWithToken(link.token, { link: true })
+    signInWith(link.token, { link: true })
       .then(() => { history.replaceState(null, '', location.pathname + '#/'); location.reload(); })
       .catch((err) => { error = err?.message || String(err); busy = false; });
   }
@@ -32,7 +38,7 @@
     error = '';
     linkExpired = false;
     try {
-      await api.signInWithToken(token);
+      await signInWith(token);
       location.reload();
     } catch (err) {
       error = (err as Error)?.message || String(err);
@@ -48,11 +54,11 @@
   {#if linkNotice}<p class="signin-err" role="alert" data-testid="sign-in-link-notice">{linkNotice}</p>{/if}
   {#if s?.login !== false}<a class="btn primary" href={loginUrl(hash || '#/')}>Sign in with {s?.loginName || 'OIDC'}</a>{/if}
   {#if s?.tokenLogin}
-    <form class="signin-token" onsubmit={signInWithToken} data-testid="token-sign-in">
+    <form class="signin-token" onsubmit={signInWithToken} data-testid="token-sign-in" use:form={v}>
       <label for="signin-token">Kubernetes token</label>
-      <input id="signin-token" type="password" autocomplete="off" spellcheck="false" bind:value={token} required aria-describedby="signin-token-hint" />
-      <p id="signin-token-hint" class="more">For a ServiceAccount, run <code>kubectl create token &lt;service-account&gt; -n &lt;namespace&gt; --audience pacto-dashboard</code>. A ServiceAccount reads the fleet only. For yourself, use the token your cluster's provider gives kubectl. <a href={TOKEN_DOCS} target="_blank" rel="noopener noreferrer">How to get a token</a></p>
-      <button type="submit" class="btn" disabled={busy || !token.trim()}>Sign in with a token</button>
+      <input id="signin-token" data-field="token" type="password" autocomplete="off" spellcheck="false" bind:value={token} required aria-describedby="signin-token-hint" />
+      <p id="signin-token-hint" class="more">For a ServiceAccount, run <code>kubectl create token &lt;service-account&gt; -n &lt;namespace&gt; --audience pacto-dashboard</code>. A ServiceAccount reads the fleet only. For yourself, use the token your cluster's provider gives kubectl. <a href={tokenDocs()} target="_blank" rel="noopener noreferrer">How to get a token</a></p>
+      <button type="submit" class="btn" data-form-busy={busy ? 'true' : undefined} disabled={busy || !token.trim()}>Sign in with a token</button>
       {#if linkExpired}<p class="signin-err" role="alert" data-testid="sign-in-link-expired">link expired, run the command again</p>{/if}
       {#if error}<p class="signin-err" role="alert">{error}</p>{/if}
     </form>

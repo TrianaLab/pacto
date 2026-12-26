@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v5/pkg/externalid"
 )
 
@@ -67,6 +68,34 @@ func linkExternalClaims(snap *FleetSnapshot) {
 		// Contested owners are reported by OWNER_CONFLICT: none is shown as the owner.
 		if !ownerless && b != OwnershipConflicting {
 			rec.Claim.Owner, rec.Claim.OwnerKey = svc.Owner.DisplayString(), svc.Owner.KeyString()
+		}
+	}
+}
+
+// externalOwnerPrefix marks an owner team that is an external system's
+// vendor: owner.team external/stripe names Stripe itself.
+const externalOwnerPrefix = "external/"
+
+// linkExternalVendors links each external system to the contract whose
+// owner is its vendor (owner.team external/<identity>, matched by identity
+// or catalog alias), the first such service by key. The link names who runs the system; it is no claim and routes
+// no review, so the claim rule above stays the only owner of an external.
+func linkExternalVendors(snap *FleetSnapshot) {
+	byID := map[string]*ExternalRecord{}
+	for _, k := range slices.Sorted(maps.Keys(snap.Externals)) {
+		rec := snap.Externals[k]
+		for _, id := range append([]string{string(k)}, rec.Aliases...) {
+			if _, ok := byID[id]; !ok {
+				byID[id] = rec
+			}
+		}
+	}
+	for _, rk := range slices.Sorted(maps.Keys(snap.Revisions)) {
+		r := snap.Revisions[rk]
+		team := revisionClaim(snap, r).Team
+		id, ok := strings.CutPrefix(team, externalOwnerPrefix)
+		if rec := byID[id]; ok && rec != nil && (rec.Vendor == nil || r.ServiceKey < rec.Vendor.Service) {
+			rec.Vendor = &ExternalVendor{Owner: team, Service: r.ServiceKey}
 		}
 	}
 }
@@ -312,5 +341,89 @@ func claimReason(rec *ExternalRecord, incomplete bool) Reason {
 		return Reason{Code: ReasonExternalClaimed, Message: "Claimed by a service you may not read"}
 	default:
 		return Reason{Code: ReasonExternalClaimed, Message: "Claimed by " + string(c.Service) + " " + c.Version + " (claim established by " + c.By + " at " + c.DeclaredVersion + ")"}
+	}
+}
+
+// aliasServices are the services that stand for rec: the contracts named by
+// its identity or a catalog alias (stripe-api is Stripe; never an offering,
+// interface or golden path of the platform's own), its vendor's
+// contract (any revision whose owner is external/<identity>, so an older
+// revision still resolves to it) and the contract that claims it, each with
+// how it joins. Every surface that lists who calls rec reads them through
+// [joinAliasDependents] and [Query.ExternalCallers], never on its own.
+func aliasServices(snap *FleetSnapshot, rec *ExternalRecord) map[ServiceKey]string {
+	out := map[ServiceKey]string{}
+	for k, s := range snap.Services {
+		if m := standsFor(rec, s); m != "" {
+			out[k] = m
+		}
+	}
+	return out
+}
+
+// standsFor is how s stands for rec (see [aliasServices]), empty when it does not.
+func standsFor(rec *ExternalRecord, s *ServiceRecord) string {
+	switch {
+	case s.Inferred():
+		return ""
+	case s.Key == vendorService(rec) || s.Key == claimService(rec):
+		return externalcatalog.MatchIdentity
+	case s.Offering != "" || s.Canonical != "" || s.Template:
+		return "" // the platform's own offering, interface or golden path is never an outside system, whatever its name
+	case s.Name == string(rec.Key):
+		return externalcatalog.MatchIdentity
+	case slices.Contains(rec.Aliases, s.Name):
+		return externalcatalog.MatchCatalogAlias
+	}
+	return ""
+}
+
+func vendorService(rec *ExternalRecord) ServiceKey {
+	if rec.Vendor == nil {
+		return ""
+	}
+	return rec.Vendor.Service
+}
+
+func claimService(rec *ExternalRecord) ServiceKey {
+	if rec.Claim == nil {
+		return ""
+	}
+	return rec.Claim.Service
+}
+
+// joinAliasDependents counts the declared dependents of every service that
+// stands for an external system (see [aliasServices]) as that system's
+// consumers, each a contract source with declared provenance: one caller
+// list unions what contracts declare with what sources observe or infer
+// (audit R13-09: Stripe listed its inferred callers while stripe-api listed
+// payments-service).
+func joinAliasDependents(snap *FleetSnapshot) {
+	for _, k := range slices.Sorted(maps.Keys(snap.Externals)) {
+		rec := snap.Externals[k]
+		for svc, match := range aliasServices(snap, rec) {
+			for _, from := range snap.reverseDeps[svc] {
+				if from == svc || snap.Services[from] == nil || snap.Services[from].Template {
+					continue
+				}
+				src := ExternalSource{Kind: ExternalSourceContract, Service: from, Dependency: snap.Services[svc].Name,
+					Provenance: ProvenanceDeclared, Match: match}
+				for i := range snap.Relationships {
+					rel := &snap.Relationships[i]
+					if rel.FromService == from && rel.ToService == svc && rel.Provenance == ProvenanceDeclared && !rel.tried &&
+						(src.Revision == "" || LessRevisionChrono(snap.Revisions[src.Revision], snap.Revisions[rel.FromRevision])) {
+						src.Revision, src.Dependency, src.Required = rel.FromRevision, rel.To, rel.Required
+					}
+				}
+				if r := snap.Revisions[src.Revision]; r != nil && r.Contract != nil {
+					src.Index = slices.IndexFunc(r.Contract.Dependencies, func(d contract.Dependency) bool { return d.Name == src.Dependency })
+				}
+				if slices.ContainsFunc(rec.Sources, func(s ExternalSource) bool { return s.Service == from && s.Index == src.Index }) {
+					continue
+				}
+				rec.declarations[from]++
+				rec.Sources = append(rec.Sources, src)
+			}
+		}
 	}
 }

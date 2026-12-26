@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"hash/fnv"
 	"io"
+	"net"
 	"net/http"
 	"reflect"
 	"slices"
@@ -19,8 +20,10 @@ import (
 // Live stream bounds. Tests shorten liveHeartbeat and liveMaxAge.
 const (
 	// maxLiveStreams bounds the open streams of one dashboard; one more is
-	// a 503 and its client keeps polling.
-	maxLiveStreams = 64
+	// a 503 and its client keeps polling. maxLiveStreamsPerCaller bounds one
+	// caller's, so nobody holds every slot; one more is a 429.
+	maxLiveStreams          = 64
+	maxLiveStreamsPerCaller = 4
 	// maxLiveEntities bounds the ids of one event; a larger change is sent
 	// as truncated, so the client rereads everything.
 	maxLiveEntities = 500
@@ -70,19 +73,56 @@ func (s *Server) registerLiveOperation(api huma.API) {
 	}, s.liveStream)
 }
 
-// liveStream opens one stream, or answers 503 when maxLiveStreams are open.
-func (s *Server) liveStream(_ context.Context, _ *struct{}) (*huma.StreamResponse, error) {
+// liveStream opens one stream, or answers 429 when the caller has
+// maxLiveStreamsPerCaller open and 503 when maxLiveStreams are open.
+func (s *Server) liveStream(ctx context.Context, _ *struct{}) (*huma.StreamResponse, error) {
+	who := s.liveCaller(ctx)
+	s.liveMu.Lock()
+	if s.liveByCaller[who] >= maxLiveStreamsPerCaller {
+		s.liveMu.Unlock()
+		return nil, huma.Error429TooManyRequests("you have too many live streams open; close one or keep polling")
+	}
+	if s.liveByCaller == nil {
+		s.liveByCaller = map[string]int{}
+	}
+	s.liveByCaller[who]++
+	s.liveMu.Unlock()
+	release := func() {
+		s.liveMu.Lock()
+		if s.liveByCaller[who]--; s.liveByCaller[who] <= 0 {
+			delete(s.liveByCaller, who)
+		}
+		s.liveMu.Unlock()
+	}
 	if s.liveStreams.Add(1) > maxLiveStreams {
 		s.liveStreams.Add(-1)
+		release()
 		return nil, huma.Error503ServiceUnavailable("too many live streams are open; keep polling")
 	}
 	return &huma.StreamResponse{Body: func(ctx huma.Context) {
+		defer release()
 		defer s.liveStreams.Add(-1)
 		ctx.SetHeader("Content-Type", "text/event-stream")
 		ctx.SetHeader("Cache-Control", "no-store")
 		ctx.SetStatus(http.StatusOK)
 		s.streamLive(ctx.Context(), ctx.BodyWriter())
 	}}, nil
+}
+
+// liveCaller keys a stream's caller: the person signed in, else the client
+// address (an open dashboard identifies nobody).
+func (s *Server) liveCaller(ctx context.Context) string {
+	if st := s.authState(ctx); st.SignedIn && st.User != "" {
+		return "user:" + st.User
+	}
+	if r := requestFrom(ctx); r != nil {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			host = r.RemoteAddr
+		}
+		return "addr:" + host
+	}
+	return ""
 }
 
 // streamLive writes change events to w until ctx ends, a write fails or

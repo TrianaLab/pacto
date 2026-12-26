@@ -5,33 +5,21 @@
 import { edGraph, edLadderPath, edDropGate, blockFor, slugName, type EdDraft, type EdErr, type EdRule, type EditRule, type PlatformMap } from './arrives.ts';
 import { gateName, DRAWN_AS } from '../../kit/vocab.ts';
 import type { Gate } from './delivery.ts';
+import { findByName } from '../names.ts';
 
 const ENV_NAME = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
-const bare = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, '');
-// two names a person would mix up: the same letters, one inside the other, or at most two edits apart
-function alike(a: string, b: string): boolean {
-  const x = bare(a), y = bare(b);
-  if (!x || !y) return false;
-  if (x === y || (Math.min(x.length, y.length) >= 3 && (x.startsWith(y) || y.startsWith(x)))) return true;
-  if (Math.abs(x.length - y.length) > 2 || Math.min(x.length, y.length) < 4) return false;
-  let prev = Array.from({ length: y.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= x.length; i++) { const cur = [i]; for (let j = 1; j <= y.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)); prev = cur; }
-  return prev[y.length] <= 2;
-}
-
 // The live name check of a new environment: err is the refusal shown at the field (and counted), like the environment it
-// would duplicate, offered as Use it here, with the ladders it is on. An empty name says nothing yet.
+// exactly duplicates, offered as Use it here, with the ladders it is on. An empty name says nothing yet.
 export type NameCheck = { err?: EdErr; like?: { id: string; name: string; on: string[] } };
 export function envNameCheck(x: EdDraft, v: string): NameCheck {
   v = v.trim();
   if (!v) return {};
   const on = (id: string) => x.ladders.filter((l) => l.path.includes(id)).map((l) => l.name);
-  const same = x.envs.find((e) => e.name === v);
-  if (same) { const o = on(same.id); return { err: ['NameTaken', `${v} already exists${o.length ? ` on ladder ${o.join(', ')}` : ''}.`], like: { id: same.id, name: same.name, on: o } }; }
-  const near = x.envs.find((e) => alike(e.name, v));
-  const like = near ? { id: near.id, name: near.name, on: on(near.id) } : undefined;
-  if (!ENV_NAME.test(v)) return { err: ['NameInvalid', 'Lowercase letters, digits and dashes, at most 63.'], like };
-  return like ? { like } : {};
+  // RC68: only an exact identity is the same environment (data/names.ts); a near miss is a new name
+  const same = findByName(x.envs, v);
+  if (!same) return ENV_NAME.test(v) ? {} : { err: ['NameInvalid', 'Lowercase letters, digits and dashes, at most 63.'] };
+  const o = on(same.id);
+  return { err: ['NameTaken', `${same.name} already exists${o.length ? ` on ladder ${o.join(', ')}` : ''}.`], like: { id: same.id, name: same.name, on: o } };
 }
 
 // The '+' on a ladder: env goes into the ladder's path at position at (0 is before the first step, path.length after the
@@ -59,7 +47,8 @@ export type CheckKind = { kind: string; type: string; label: string; why: string
 export function checkKinds(onStep: readonly Pick<Gate, 'type' | 'block' | 'state'>[]): CheckKind[] {
   const mapSet = (t: string) => onStep.some((g) => g.type === t && (!!g.block || g.state.startsWith('draft')));
   return [
-    ...CHECK_KINDS.map((k) => { const t = DRAWN_AS[k] ?? k; return { kind: k, type: t, label: gateName(k), why: mapSet(t) ? 'Already on this step: one of each kind per step.' : '' }; }),
+    // R6-02 (RC03): a kind only the reader's draft adds is proposed, said so, never "already on this step"
+    ...CHECK_KINDS.map((k) => { const t = DRAWN_AS[k] ?? k; const proposed = onStep.some((g) => g.type === t && g.state.startsWith('draft')) && !onStep.some((g) => g.type === t && !g.state.startsWith('draft')); return { kind: k, type: t, label: gateName(k), why: proposed ? 'Already in your draft: proposed, not published yet.' : mapSet(t) ? 'Already on this step: one of each kind per step.' : '' }; }),
     { kind: 'vulnerability', type: 'vuln', label: gateName('vuln'), why: 'Each Stage turns it on itself: change the threshold in Settings.' },
     { kind: 'check', type: 'check', label: gateName('check'), why: 'Every promotion runs it already.' },
   ];
@@ -75,6 +64,8 @@ export function effectiveOf(g: Pick<Gate, 'type' | 'rule' | 'block'>, v?: Record
     case 'waves': { const n = typeof v?.waves === 'number' ? v.waves : Number(g.rule.match(/(\d+) waves/)?.[1] ?? NaN); return Number.isNaN(n) ? 'unknown' : `${n} waves`; }
     case 'budget': { const n = num(g.rule); return n ? `${n}% left` : 'unknown'; }
     case 'soak': return g.rule.match(/\d+\s*\w+/)?.[0] ?? 'unknown';
+    // R6-05: a change window reads its days, hours and time zone, never "on"
+    case 'window': { const days = Array.isArray(v?.days) ? (v.days as string[]).join(', ') : '', hours = typeof v?.hours === 'string' ? v.hours : '', tz = typeof v?.timezone === 'string' ? `(${v.timezone})` : ''; return [days, hours, tz].filter(Boolean).join(' ') || g.rule || 'unknown'; }
     default: return 'on';
   }
 }
@@ -145,4 +136,51 @@ export function edCheck(m: NonNullable<PlatformMap>, x: EdDraft, lid: string, se
   }
   x.pol = { ...(x.pol ?? {}), [block]: ruleValues(r) };
   return null;
+}
+
+// RC08 (audit r3 W18), the one golden-path expansion: a golden path's start reads its published template once, the
+// digest-pinned reference its start takes (the kernel refuses any other) and its contract, which the builder draws and
+// Code shows; a golden path with no pinned reference says why it cannot start yet.
+// open (R10-22, RC67): the slots the golden path leaves open, which the person chooses when a service starts from it
+export type GpExpansion = { ref: string; doc: Record<string, unknown>; open: string[] } | { why: string };
+export async function gpExpansion(name: string): Promise<GpExpansion> {
+  const { goldenPath } = await import('./offerings.ts');
+  const { parseYaml } = await import('../../yaml.ts');
+  const g = await goldenPath(name).catch(() => null);
+  const t = g?.d.service.template;
+  if (!t?.instantiate?.ref) return { why: t?.instantiateReason || `Pacto cannot read the golden path ${name}: open its page to see why.` };
+  let doc: Record<string, unknown> = {};
+  try { const d = parseYaml(g!.contract); if (d && typeof d === 'object' && !Array.isArray(d)) doc = d as Record<string, unknown>; } catch { /* a contract Pacto cannot read draws what the catalog lists */ }
+  return { ref: t.instantiate.ref, doc, open: (t.unresolvedRequirements?.items ?? []).map((r) => r.ref).filter(Boolean) };
+}
+
+// RC09 (audit r3 W17, B2), the one declare read: every declare door (Describe it in a contract, ?declare=1, a found
+// workload's Adopt) opens the builder with the name or workload it declares, and the builder reads the full proposed
+// contract here once: the workload, the owner a source proposes, every dependency Pacto saw and the environments where it
+// was seen running. expandDeclare (canvas.ts) puts it into the draft every surface reads.
+// adopt: a service's name, or the workload's namespace/kind/name (then name is the service's name)
+// clusters: the clusters Pacto saw the workload in (its key's and the declare read's), which place it in an environment
+// when no deployment names one (R5-29: the builder opens on the environment where it runs, never the usual one)
+export type DeclareSeed = { name: string; workload: string; owner: string; deps: string[]; observed: string[]; clusters?: string[] };
+// adoptedWorkload: the namespace/kind/name a declare start adopts, from the door's adopt (a workload, or a found workload's
+// label, which names its cluster: k8s:<cluster>/<namespace>/<Kind>/<name>) or else the resolved service key's segments k.
+// Never the label: an Undo back to the workload start once planned the label and the kernel found nothing
+export function adoptedWorkload(adopt: string, k: readonly string[] = []): string {
+  const wl = adopt.startsWith('k8s:') ? adopt.slice(adopt.indexOf('/') + 1) : adopt;
+  return wl.includes('/') ? wl : k.length >= 4 ? `${k[1]}/${k[2]}/${k.slice(3).join('/')}` : '';
+}
+export async function declareSeed(adopt: string, name = ''): Promise<DeclareSeed> {
+  const { resolve, detail } = await import('./entity.ts');
+  const { api } = await import('../../../lib/api.ts');
+  const { envName } = await import('../envName.svelte.ts');
+  const nm = name || adopt.split('/').pop() || adopt;
+  const r = await resolve('service', nm).catch(() => null);
+  const key = r && 'key' in r ? r.key : '';
+  const k = key.startsWith('k8s:') ? decodeURIComponent(key.slice(4)).split('/') : [];
+  const workload = adoptedWorkload(adopt, k);
+  if (!key) return { name: nm, workload, owner: '', deps: [], observed: [] };
+  const [d, plan] = await Promise.all([detail('service', key).catch(() => null), api.fleetDeclare({ serviceKey: key }).then((x) => x.plan ?? null, () => null)]);
+  const deps = (d as { service?: { deployments?: { items?: { environment?: string }[] } } } | null)?.service?.deployments?.items ?? [];
+  const own = plan?.fields?.find((f) => f.field === 'service.owner')?.value ?? '';
+  return { name: nm, workload, owner: own.includes(':') ? own.split(/:(.*)/s)[1] : own, deps: (plan?.ranges ?? []).map((x) => x.dependency), observed: [...new Set(deps.map((t) => envName(t.environment ?? '')).filter(Boolean))], clusters: [...new Set([k[0], plan?.cluster].filter((x): x is string => !!x))] };
 }

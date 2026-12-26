@@ -119,8 +119,23 @@ func upstreamOf(ctx context.Context, api DeliveryAPI, st *delivery.StageObject, 
 	return u
 }
 
+// heldByStage counts, by delivery.StageKey, the changes held for a person's
+// decision (approve, accept an unknown or reject): the one count the board's
+// waiting state, its filters and the step evaluation (deliverySteps) read.
+func heldByStage(ops []delivery.OperationObject) map[string]int {
+	held := map[string]int{}
+	for _, o := range ops {
+		if o.Status.Phase == delivery.PhaseHeld {
+			held[delivery.StageKey(o.Metadata, o.Spec.Stage)]++
+		}
+	}
+	return held
+}
+
 // stageState is the one state st is counted in; held counts the held
-// operations and paused holds the pauses, both by delivery.StageKey.
+// operations (heldByStage) and paused holds the pauses, both by
+// delivery.StageKey. The board's counts, its state filter, MCP and the step
+// evaluation's leading state (stepState) all read it.
 func stageState(st delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused) string {
 	key := delivery.StageKey(st.Metadata, st.Metadata.Name)
 	return delivery.StageState(st, held[key], false, paused[key] != nil)
@@ -143,6 +158,7 @@ type EnvironmentCount struct {
 	Upstream    []string `json:"upstream" doc:"Environments whose Stages feed a Stage here, directly or through others, as candidates.upstreamStage declares"`
 	Cycle       bool     `json:"cycle,omitempty" doc:"A Stage here is on a cycle of candidates.upstreamStage links, so the environment is placed by name"`
 	Unordered   bool     `json:"unordered,omitempty" doc:"Different services order this environment both before and after another, with no Stage cycle: no one order fits them all, so it is placed by name"`
+	Tone        string   `json:"tone" enum:"ok,attention" doc:"How the environment is drawn: attention when any of its Stages holds what comes next (paused, failed, frozen, on auto-hold or waiting), else ok"`
 }
 
 // countByEnvironment counts stages by environment and state, in the
@@ -184,6 +200,10 @@ func countByEnvironment(stages []delivery.StageObject, held map[string]int, paus
 			c.Upstream = up
 		}
 		c.Cycle, c.Unordered = cycle[env], unordered[env]
+		c.Tone = "ok"
+		if c.Paused+c.Failed+c.Frozen+c.AutoHold+c.Waiting > 0 {
+			c.Tone = "attention"
+		}
 		out = append(out, *c)
 	}
 	return out

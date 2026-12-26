@@ -49,6 +49,10 @@ func InterfaceRefusals(c *contract.Contract, fsys fs.FS) []refusal.Refusal {
 		}
 	}
 	add := func(msg string) { out = append(out, *refusal.New(refusal.InterfaceInvalid, "interface", msg)) }
+	if a := c.Interface.Attaches; a != nil && a.Hint != "" && !slices.Contains(a.To, a.Hint) {
+		out = append(out, *refusal.New(refusal.InterfaceInvalid, "interface.attaches.hint",
+			"interface.attaches.hint "+a.Hint+" is none of attaches.to ("+strings.Join(a.To, ", ")+"): a hint is one of the targets"))
+	}
 	p := c.SchemaOf(contract.CoreConfiguration)
 	if p == "" {
 		add("the interface has no " + contract.CoreConfiguration + " configuration with a schema, which holds its core")
@@ -229,7 +233,8 @@ func ExtensionOwnerFindings(ext, values map[string]any, setter, prefix string) [
 		node, declared := props[name].(map[string]any)
 		if owner, _ := schemax.Owner(node); declared && owner != setter {
 			at := prefix + "." + name
-			out = append(out, *refusal.New(refusal.ExtensionOwnerMismatch, at, at+" is "+owner+"-owned, so the "+setter+" does not set it"))
+			cli, mcp := refusal.OwnerNext(owner, "", name)
+			out = append(out, *refusal.New(refusal.ExtensionOwnerMismatch, at, at+" is "+owner+"-owned, so the "+setter+" does not set it").WithCLI(cli).WithMCP(mcp))
 		}
 	}
 	return out

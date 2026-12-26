@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // provenanced are the services whose revisions the demo registry checked, and
@@ -101,11 +102,12 @@ const catalogPublisher = "https://github.com/trianalab/pacto/.github/workflows/r
 const catalogAttester = "https://github.com/trianalab/pacto/.github/workflows/conformance.yml@refs/heads/main"
 
 // failedLive are the adapter revisions whose conformance proof records a
-// failed live leg: cloudnativepg 1.0.1, which the offering trials in test,
-// lost a restore on its live run, so no proof holds and it is not
-// conformant. Every other adapter but awsRds carries a passing proof;
-// awsRds carries none, so its conformance is unknown.
-var failedLive = map[string]bool{"postgresql-cloudnativepg@1.0.1": true}
+// failed live leg: cloudnativepg 1.0.1 and 1.1.1, which the offering trials
+// in test (postgresql 17.1.0 and 17.2.0), lost a restore on their live run,
+// so no proof holds and they are not conformant. Every other adapter but
+// awsRds carries a passing proof; awsRds carries none, so its conformance
+// is unknown.
+var failedLive = map[string]bool{"postgresql-cloudnativepg@1.0.1": true, "postgresql-cloudnativepg@1.1.1": true}
 
 // withConformance signs every catalog revision with the release workflow
 // and attaches to each cloudnativepg digest the conformance proof the kit's
@@ -140,22 +142,23 @@ func withConformance(revs []fleet.RawRevision) {
 		if !ok {
 			continue
 		}
+		// The kit's CI run reports each leg; adapterkit.ProofOf derives the
+		// proof and each guarantee's status from those reports.
 		rep := adapterkit.Static(kitOf(iface), kitOf(r))
-		live := adapterkit.ResultPassed
-		if failedLive[c.Service.Name+"@"+c.Service.Version] {
-			live = adapterkit.ResultFailed
-		}
-		gs := make([]adapterkit.Guarantee, 0, len(rep.Guarantees))
-		for _, g := range rep.Guarantees {
-			if live == adapterkit.ResultPassed {
-				g.Status = "verified" // the live leg observed it
-			}
-			gs = append(gs, g)
-		}
 		p.Conformance = &adapterkit.Proofs{Ref: r.ResolvedRef, Publisher: catalogPublisher, Proofs: []adapterkit.SignedProof{{Signer: catalogAttester, Attests: true,
-			Proof: adapterkit.Proof{Interface: rep.Interface, Core: rep.Core, Adapter: rep.Adapter, Kit: adapterkit.KitVersion, Serves: rep.Serves,
-				Narrows: rep.Narrows, Guarantees: gs, Render: adapterkit.ResultPassed, Live: live}}}}
+			Proof: adapterkit.ProofOf(rep, &adapterkit.RenderReport{Result: adapterkit.ResultPassed}, liveRun(c.Service.Name+"@"+c.Service.Version))}}}
 	}
+}
+
+// liveRun is the live leg's report the kit's CI run read for the adapter
+// revision at: on failedLive the restore never read Ready, else every class
+// read Ready and the restore echo came back.
+func liveRun(at string) *adapterkit.LiveReport {
+	if failedLive[at] {
+		return &adapterkit.LiveReport{Result: adapterkit.ResultFailed, Refusals: []refusal.Refusal{*refusal.New(refusal.ExtensionRequired, "restore",
+			"the restored composite never read Ready from the core and the platform values alone")}}
+	}
+	return &adapterkit.LiveReport{Result: adapterkit.ResultPassed, Verified: []string{"restore"}}
 }
 
 // kitOf is r as the conformance kit reads it.

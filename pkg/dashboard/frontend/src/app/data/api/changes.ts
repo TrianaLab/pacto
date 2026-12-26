@@ -10,7 +10,9 @@ import { cached } from '../core.ts';
 import { lastVisit } from '../../../lib/lastVisit.ts';
 
 type Ref = components['schemas']['ProductRef'];
-export type Svc = { key: string; name: string; version: string; owner: string };
+// version: the oldest version its targets run (runningVersion), else the version its contract declares when no target names
+// one; running: what each target runs, where (unified audit round 1, U07: Running now reads the targets, never the contract)
+export type Svc = { key: string; name: string; version: string; owner: string; running?: { v: string; env: string }[] };
 export type Rev = { key: string; v: string; tag?: string };
 export type Suggestion = { name: string; key: string; ver?: string; from?: string; why: string };
 export type Consumer = ProductImpact['consumers']['items'] extends (infer C)[] | null | undefined ? C : never;
@@ -25,8 +27,13 @@ export async function resolve(kind: 'service' | 'external', seg: string): Promis
   if ('candidates' in r) return 'ambiguous';
   if (!r.ref) return null;
   const s = svcOf(r.ref);
-  // a service's list entry names no version: what runs now is what its targets run, read as its page reads them
-  if (kind === 'service' && !s.version) { const d = await detail('service', s.key).catch(() => null); s.version = d && isServiceDetail(d) ? runningVersion((d.service.deployments?.items ?? []).map((t) => t.running?.version ?? '')) : ''; }
+  // what runs now is what its targets run, read as its page reads them; the contract's declared version answers only when
+  // no target names one (U07: a declared 2.0.0 never reads as running while targets run 1.3.0)
+  if (kind === 'service') {
+    const d = await detail('service', s.key).catch(() => null);
+    s.running = d && isServiceDetail(d) ? (d.service.deployments?.items ?? []).filter((t) => t.running?.version).map((t) => ({ v: t.running!.version!, env: t.environment || t.label })) : [];
+    s.version = runningVersion(s.running.map((x) => x.v)) || s.version;
+  }
   return s;
 }
 
@@ -41,18 +48,30 @@ const byVersionDesc = (a: Rev, b: Rev) => b.v.localeCompare(a.v, undefined, { nu
 export async function revisionsOf(svc: Svc): Promise<Rev[]> {
   const page = await cached(`chg:revs:${svc.key}`, () => api.fleetEntities({ kinds: ['revision'], service: svc.key, limit: 200 }));
   const out = (page.entities ?? []).map((e) => ({ key: e.key, v: e.version || e.label })).sort(byVersionDesc);
-  return out.map((r, i) => ({ ...r, tag: i === 0 ? 'newest' : r.v === svc.version ? 'running' : undefined }));
+  const runs = new Set((svc.running ?? []).map((x) => x.v));
+  return out.map((r, i) => ({ ...r, tag: runs.has(r.v) || r.v === svc.version ? 'running' : i === 0 ? 'newest' : undefined }));
 }
+
+// One version of the versions list (unified audit round 1, U07, RC06), as the server's service.versionStates rows say it
+// (pkg/facts: running, next, older or unpublished, and where it runs); views/changes/Versions.svelte draws them.
+export type VerRow = { v: string; key: string; envs: string[]; state: 'running' | 'next' | 'older' | 'unpublished' };
 
 // The pair a Changes page compares: the address's compare=a..b (versions), else what runs against the newest. A service
 // with one revision has nothing to compare (null).
-export function pairOf(revs: Rev[], svc: Svc, compare: string | null): [Rev, Rev] | null {
+// askedPair: the pair an address names (compare=a..b), by version or key, else by the pair fleet-compare resolved its words
+// to (latest, running:production, last-breaking, a digest), so every door may name a pair as the compare form does and the
+// Changes tab opens on that pair (R13-28, RC94); null when either side names no revision, never another pair
+export function askedPair(revs: Rev[], compare: string | null, served?: { a: string; b: string } | null): [Rev, Rev] | null {
+  const find = (v: string) => revs.find((r) => r.v === v || r.key === v);
+  const [a, b] = (compare ?? '').split('..');
+  if (!a || !b) return null;
+  const fa = find(a) ?? (served ? find(served.a) : undefined), fb = find(b) ?? (served ? find(served.b) : undefined);
+  return fa && fb ? [fa, fb] : null;
+}
+export function pairOf(revs: Rev[], svc: Svc, compare: string | null, served?: { a: string; b: string } | null): [Rev, Rev] | null {
   const find = (v: string) => revs.find((r) => r.v === v);
-  if (compare) {
-    const [a, b] = compare.split('..');
-    const fa = find(a), fb = find(b);
-    if (fa && fb) return [fa, fb];
-  }
+  const asked = askedPair(revs, compare, served);
+  if (asked) return asked;
   // the next change is the newest revision when it does not run yet; with the newest running there is none
   if (revs.length < 2 || (svc.version && revs[0].v === svc.version)) return null;
   const from = (svc.version && find(svc.version)) || revs[1];
@@ -175,3 +194,7 @@ export const compareToken = (x: string) => {
   const run = /^running in (.+)$/.exec(s);
   return run ? `running:${run[1]}` : s === 'last breaking' ? 'last-breaking' : s === 'first version' ? 'first' : s;
 };
+
+
+// RC56 (audit r3 W37, B7): the one compare view and its links live in kit/doors.ts
+export { COMPARE_VIEW, compareHref } from '../../kit/doors.ts';

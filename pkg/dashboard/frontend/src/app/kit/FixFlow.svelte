@@ -1,26 +1,35 @@
 <script lang="ts">
   // Fix (#600 M16 phase 6): a finding's one primary action, on Home and in the Why? drawer. It opens the ChangeFlow on the
   // exact contract line the finding is about (data/fix.ts): the line as it reads now, the range that fixes it, then Review
-  // and publish, signed as you. A finding with no line Pacto changes from here says what to do, asks an agent and opens
-  // the contract.
+  // and publish, signed as you. A finding with no line Pacto changes from here gets no Fix: the dashboard offers only what
+  // it can carry out, and the finding's Why? names the next step and the Agent prompt.
   import AgentPrompt from '../AgentPrompt.svelte';
   import ChangeFlow, { type Sentence } from './ChangeFlow.svelte';
   import { openDialog } from '../ui.svelte.ts';
   import { createBlockFlow } from '../data/blockFlow.svelte.ts';
   import { fixLineOf, lineText } from '../data/fix.ts';
-  import { svcOf, itemPk } from '../data/api/findings.ts';
-  import { problemsOf } from '../data/api/home.ts';
+  import { svcOf, itemPk, problemsOf, type ProductAttentionList } from '../data/flows/reads.ts';
   import { probSpec, promptOf } from './prompts.ts';
-  import type { ProductAttentionList } from '../../lib/api.ts';
+  import Act from './Act.svelte';
+  import { decision, denied, publishes } from '../data/flows/perm.ts';
+  import { teamKey } from '../data/shell/identity.ts';
   type AttRaw = NonNullable<ProductAttentionList['items']>[number];
   let { it, primary = true }: { it: AttRaw; primary?: boolean } = $props();
   const line = $derived(fixLineOf(it));
   const svc = $derived(svcOf(it) ?? '');
   let to = $state('');
-  const flow = createBlockFlow(() => (line ? [{ kind: 'service', name: line.svc, edit: { [line.path]: to.trim() } }] : []));
+  // R6-12 (RC50, RC02): the service's owner, as the attention row names it, decides the one outcome: a person off its team
+  // sends the fix to that team as a draft (Send to team X for review), never Review and publish for a draft
+  // R9-05 (RC38): the owner by its one key, whatever spelling the row carries ('team orders' is team orders)
+  const owner = $derived(teamKey(it.owner ?? ''));
+  const flow = createBlockFlow(() => (line ? [{ kind: 'service', name: line.svc, edit: { [line.path]: to.trim() } }] : []), { owner: () => owner });
   const sentences = $derived<Sentence[]>(line && to.trim() && to.trim() !== line.from ? [{ text: `${line.dep}: accept ${line.from || 'any version'} → ${to.trim()}`, remove: () => (to = line!.from) }] : []);
   const spec = $derived(promptOf(probSpec(problemsOf([{ ...it, severity: it.severity === 'info' ? 'warning' : it.severity }])[0])));
-  function open() { to = line?.to ?? ''; flow.reset(); openDialog({ kind: 'custom', label: `Fix ${svc}`, body: dlg }); }
+  // R10 R9-05 (RC02): the one permission result decides the button before the flow opens: a person who publishes gets the
+  // filled Fix, one whose change goes to the owning team as a draft an unfilled one, and one who may change nothing a
+  // disabled one with why, who can and the ask beside it (kit/Act), never a primary that refuses only at publish
+  const d = $derived(decision(owner, svc));
+  function open() { to = line?.to ?? ''; flow.reset(); openDialog({ kind: 'custom', label: `Fix ${svc}`, body: dlg, slide: true }); }
 </script>
 
 {#snippet form()}
@@ -29,13 +38,13 @@
   <label class="fld"><span>Versions of {line!.dep} {svc} accepts</span><input data-fix-to bind:value={to} oninput={() => flow.reset()} autocomplete="off" spellcheck="false"></label>
 {/snippet}
 {#snippet dlg()}
-  <h2 tabindex="-1">Fix {svc}</h2>
+  <!-- R13-23 (RC50): a side panel's heading carries its close control -->
+  <header class="dlg-head"><h2 tabindex="-1">Fix {svc}</h2><button type="button" class="icon-btn" aria-label="Close" data-dclose="1">✕</button></header>
   <p>{it.reason || it.summary || it.label}</p>
-  {#if line}<ChangeFlow {flow} kind="service" name={line.svc} home="#/services/{encodeURIComponent(line.svc)}" {sentences} edit={form} />
-  {:else}<p data-fix-next>{it.nextStep || 'Pacto names no next step for this finding.'}</p>
-    <p class="more">Pacto cannot change this part of the contract from the dashboard yet. An agent can, or you can in the repository.</p>
-    <p class="actions"><a class="btn" href="#/services/{encodeURIComponent(svc)}/changes">Open the contract</a></p>{/if}
+  <ChangeFlow {flow} {owner} kind="service" name={line!.svc} home="#/services/{encodeURIComponent(line!.svc)}" {sentences} edit={form} />
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 
-<button type="button" class="btn sm{primary ? ' primary' : ''}" data-fix={itemPk(it)} onclick={open}>Fix</button>
+<!-- cold test 17 C3: the button says what it fixes (never a tooltip only: the row says the finding) -->
+<!-- R9-05 (Val): a person who may change nothing gets no Fix: the page's one view-only line says so, never a lone disabled Fix -->
+{#if line && d.ask !== 'access-request'}<Act action={denied(d) ? { owner, verb: 'publish', what: svc } : 'local'} class="btn sm{primary && publishes(d) ? ' primary' : ''}" data-fix={itemPk(it)} data-fix-mode={denied(d) ? 'denied' : publishes(d) ? 'publish' : 'draft'} onclick={open}>Fix the range of {line.dep}</Act>{/if}

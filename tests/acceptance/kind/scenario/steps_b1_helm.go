@@ -178,7 +178,7 @@ func (g *releaseGoneStep) Run(ctx context.Context, r *Runner, s *scope, a Action
 	if err != nil {
 		return err
 	}
-	queries := make([][]string, 0, len(objs)+len(cluster))
+	var queries [][]string
 	for _, o := range objs {
 		queries = append(queries, []string{"get", o, "-n", ns, "-o", "name"})
 	}
