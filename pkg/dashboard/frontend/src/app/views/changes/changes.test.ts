@@ -100,6 +100,8 @@ describe('a service\'s Changes', () => {
     const lane = [...body.querySelectorAll('.sankey text')].find((t) => t.textContent!.startsWith('✕ removes'))!;
     expect([...lane.querySelectorAll('tspan')].map((x) => x.textContent)).toEqual(['✕ removes interfaces.api.', 'PUT /orders/{id}/cancel']);
     expect(lane.querySelector('title')!.textContent).toBe('removes interfaces.api.PUT /orders/{id}/cancel');
+    // R14-33: the wrapped lines read as words, one space between them
+    expect(lane.textContent).toContain('✕ removes interfaces.api. PUT /orders/{id}/cancel');
   });
 
   it('counts a consumer on a cluster Pacto cannot see as unknown, never as compatible', () => {
