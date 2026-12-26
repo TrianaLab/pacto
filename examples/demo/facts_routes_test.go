@@ -178,7 +178,7 @@ func routesCVEConsumers(t *testing.T, get func(string, any)) {
 	}
 }
 
-// services.error, services.warning, services.byEnv (RC12, R11-01): every group the fleet map draws, in each grouping,
+// services.error, services.warning, services (RC12, R11-01): every group the fleet map draws, in each grouping,
 // marks the services its scope's facts count, number for number: Home's ✕ and ▲ pills, a ranked row and the team,
 // domain or environment page read one rule (fleet.WorstSeverity), never an attention item tally beside a service count
 func routesMapMarks(t *testing.T, get func(string, any)) {
@@ -208,8 +208,8 @@ func routesMapMarks(t *testing.T, get func(string, any)) {
 				t.Errorf("%s %s: the map marks ✕%d ▲%d, its page's facts count services.error %d services.warning %d", by, g.Key, g.Attention.Errors, g.Attention.Warnings, e.Total, w.Total)
 			}
 			if by == "environment" {
-				if f := served(t, get, "services.byEnv", sc); f.Total != g.Services {
-					t.Errorf("environment %s: the map draws %d services, services.byEnv counts %d", g.Key, g.Services, f.Total)
+				if f := served(t, get, "services", sc); f.Total != g.Services {
+					t.Errorf("environment %s: the map draws %d services, services counts %d", g.Key, g.Services, f.Total)
 				}
 			}
 			checked++

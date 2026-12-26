@@ -75,14 +75,14 @@ func TestTeamServicesFilters(t *testing.T) {
 		if s.Team == "" || s.Domain != "" || s.Env != "" || s.Cluster != "" {
 			continue
 		}
-		all, err := facts.Compute(in, "team.services", facts.Scope{Object: s.Team})
+		all, err := facts.Compute(in, "services", facts.Scope{Team: s.Team})
 		if err != nil || len(all.Rows) == 0 {
 			continue
 		}
 		checkTeamShows(t, in, s.Team, all.Rows)
 		name := snap.Services[fleet.ServiceKey(all.Rows[0])].Name
 		match := strings.ToUpper(name[:len(name)/2+1])
-		f, err := facts.Compute(in, "team.services", facts.Scope{Object: s.Team + "||" + match})
+		f, err := facts.Compute(in, "services", facts.Scope{Team: s.Team, Object: "|" + match})
 		if err != nil || !slices.Contains(f.Rows, all.Rows[0]) {
 			t.Errorf("%s match %q: %v %v, want %s among them", s.Team, match, f.Rows, err, all.Rows[0])
 		}
@@ -96,7 +96,7 @@ func TestTeamServicesFilters(t *testing.T) {
 	if checked == 0 {
 		t.Fatal("no team scope with services in the fixture")
 	}
-	if _, err := facts.Compute(in, "team.services", facts.Scope{Object: "team:a|bogus|"}); err == nil {
+	if _, err := facts.Compute(in, "services", facts.Scope{Team: "team:a", Object: "bogus|"}); err == nil {
 		t.Error("an unknown show must be refused")
 	}
 }
@@ -105,7 +105,7 @@ func TestTeamServicesFilters(t *testing.T) {
 func checkTeamShows(t *testing.T, in facts.Input, team string, all []string) {
 	t.Helper()
 	for _, show := range []string{"problems", "inferred"} {
-		f, err := facts.Compute(in, "team.services", facts.Scope{Object: team + "|" + show + "|"})
+		f, err := facts.Compute(in, "services", facts.Scope{Team: team, Object: show + "|"})
 		if err != nil {
 			t.Fatalf("%s %s: %v", team, show, err)
 		}

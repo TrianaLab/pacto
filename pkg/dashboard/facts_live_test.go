@@ -507,7 +507,7 @@ func TestFactsReadEachLiveSourceOnce(t *testing.T) {
 	if len(a.Facts) != 51 || reads.Load() != 1 {
 		t.Fatalf("51 Stage keys answered %d facts over %d environments reads, want 51 over 1", len(a.Facts), reads.Load())
 	}
-	if _, err := facts.Many(facts.Input{}, slices.Repeat([]string{"services"}, facts.MaxKeys+1), facts.Scope{}, -1); err == nil {
+	if _, err := facts.Many(facts.Input{}, slices.Repeat([]string{"services"}, facts.MaxKeys+1), facts.Scope{}, 0, -1); err == nil {
 		t.Fatal("more than MaxKeys keys were answered")
 	}
 }

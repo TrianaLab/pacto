@@ -120,19 +120,24 @@ const (
 
 var viewScopes = []string{sTeam, sDomain, sEnv, sCluster}
 
+// svcScopes: a view's scopes and one service (a list's filter by service).
+var svcScopes = append(slices.Clone(viewScopes), sService)
+
 // metricScopes: a view's scopes, the window, one service and one of its data boxes (configuration).
 var metricScopes = append(slices.Clone(viewScopes), sWindow, sService, sConfig)
 
 // defs is the registry: one function per key. The dashboard's
 // facts.registry.ts names the same keys (TestRegistryKeysAreServed).
 var defs = map[string]Def{
-	"services":          {Unit: "service", Scopes: viewScopes, rows: count(servicesAll)},
+	// the services in scope, declared and inferred (RC12: one population, one key). A team's, a domain's, a
+	// cluster's and an environment's services are this key in that scope; object narrows them as a list's
+	// filter does (show|match, servicesShown), so a page's list, its filter and its pager page this one answer
+	"services":          {Unit: "service", Scopes: append(slices.Clone(viewScopes), sObject), AnyObject: true, rows: count(servicesShown)},
 	"services.declared": {Unit: "service", Scopes: viewScopes, rows: count(servicesDeclared)},
 	"services.inferred": {Unit: "service", Scopes: viewScopes, rows: count(servicesInferred)},
 	"services.external": {Unit: "outside system", Scopes: viewScopes, rows: count(servicesExternal)},
 	"services.error":    {Unit: "service", Scopes: viewScopes, rows: count(worstIs("error"))},
 	"services.warning":  {Unit: "service", Scopes: viewScopes, rows: count(worstIs("warning"))},
-	"services.byEnv":    {Unit: "service", Scopes: viewScopes, rows: count(servicesByEnv)},
 	// a service with a problem: its worst open finding is an error or a warning (the sum of the two, each service once)
 	"services.problem": {Unit: "service", Scopes: viewScopes, rows: count(servicesProblem)},
 	"findings.open":    {Unit: "finding", Scopes: todoScopes, rows: count(findingsOpen)},
@@ -142,16 +147,15 @@ var defs = map[string]Def{
 	// Home's context and impact pillars: the findings of no owner and the dependencies out of their declared range
 	"findings.unowned":    {Unit: "finding", Scopes: viewScopes, rows: count(findingsIn("unowned"))},
 	"findings.outOfRange": {Unit: "dependency", Many: "dependencies", Scopes: viewScopes, rows: count(findingsIn("out-of-range"))},
-	"team.services":       {Unit: "service", Scopes: []string{sObject}, rows: count(teamServices)},
-	"domain.services":     {Unit: "service", Scopes: []string{sObject}, rows: count(domainServices)},
-	"cluster.services":    {Unit: "service", Scopes: []string{sObject}, rows: count(clusterServices)},
 	"repositories":        {Unit: "repository", Scopes: nil, rows: count(repositoriesAll)},
 	// security: the open advisories, the services carrying one and the exceptions in force, over the running revisions
 	"security.advisories": {Unit: "advisory", Scopes: viewScopes, rows: security(0)},
 	"security.carriers":   {Unit: "service", Scopes: viewScopes, rows: security(1)},
-	"security.exceptions": {Unit: "exception", Scopes: viewScopes, rows: security(2)},
+	// the exceptions in force, the soonest to expire first; service narrows them to one service's (the lens's
+	// filter, so its heading and its list read one answer)
+	"security.exceptions": {Unit: "exception", Scopes: svcScopes, rows: security(2)},
 	// the exceptions in force that expire within fleet.ExceptionExpiresSoon (the security lens's Expiring soon)
-	"security.expiringSoon": {Unit: "exception", Scopes: viewScopes, rows: security(3)},
+	"security.expiringSoon": {Unit: "exception", Scopes: svcScopes, rows: security(3)},
 	// the repositories the services in scope are built from, and those of them with no CI connected (the To do's CI
 	// step, MCP's repository summary and the CLI read todo.repositories: fleet's adoption gap, one predicate)
 	"repositories.inScope": {Unit: "repository", Scopes: viewScopes, rows: count(repositoriesInScope)},
@@ -251,11 +255,16 @@ func Compute(in Input, key string, s Scope) (Fact, error) {
 	return f, nil
 }
 
-// Page is f with at most n rows (n < 0 keeps every row).
-func Page(f Fact, n int) Fact {
+// Page is f's rows from offset on, at most n of them (n < 0 keeps every row
+// from offset): one page of the one answer, so a list under a figure pages
+// the very rows the figure counts. More says rows follow the page.
+func Page(f Fact, offset, n int) Fact {
+	offset = min(max(offset, 0), len(f.Rows))
+	f.Rows = f.Rows[offset:]
 	if n >= 0 && len(f.Rows) > n {
-		f.Rows, f.More = f.Rows[:n], true
+		f.Rows = f.Rows[:n]
 	}
+	f.More = offset+len(f.Rows) < f.Total
 	return f
 }
 
@@ -265,9 +274,10 @@ func Page(f Fact, n int) Fact {
 // registered ones.
 const MaxKeys = 256
 
-// Many computes each key in s, a repeated key once. A key's error stops
-// the answer; more than MaxKeys keys is an Error.
-func Many(in Input, keys []string, s Scope, rows int) ([]Fact, error) {
+// Many computes each key in s, a repeated key once, and pages each one's
+// rows (Page). A key's error stops the answer; more than MaxKeys keys is an
+// Error.
+func Many(in Input, keys []string, s Scope, offset, rows int) ([]Fact, error) {
 	if len(keys) > MaxKeys {
 		return nil, &Error{fmt.Sprintf("at most %d keys are answered at once, not %d", MaxKeys, len(keys))}
 	}
@@ -283,7 +293,7 @@ func Many(in Input, keys []string, s Scope, rows int) ([]Fact, error) {
 			seen[k] = f
 		}
 		f.Rows = slices.Clone(f.Rows)
-		out = append(out, Page(f, rows))
+		out = append(out, Page(f, offset, rows))
 	}
 	return out, nil
 }
@@ -363,18 +373,11 @@ func servicesInferred(q *fleet.Query, s Scope) ([]string, error) {
 	return inScope(q, s, fleet.DeclarationInferred)
 }
 
-// servicesAll is the sum of its parts: the declared and inferred services and
-// the outside systems they call.
+// servicesAll is the services in scope, declared and inferred: the sum of
+// services.declared and services.inferred (factstest holds them equal). The
+// outside systems they call are their own population (services.external).
 func servicesAll(q *fleet.Query, s Scope) ([]string, error) {
-	var out []string
-	for _, part := range []func(*fleet.Query, Scope) ([]string, error){servicesDeclared, servicesInferred, servicesExternal} {
-		rows, err := part(q, s)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, rows...)
-	}
-	return out, nil
+	return inScope(q, s, "")
 }
 
 // servicesExternal is the outside systems the services in scope call; over
@@ -496,34 +499,26 @@ func marksOf(q *fleet.Query, s Scope) (map[string]string, error) {
 	return fleet.WorstSeverity(items), err
 }
 
-// servicesByEnv is the services running in the scope's environment, each once.
-func servicesByEnv(q *fleet.Query, s Scope) ([]string, error) {
-	if s.Env == "" {
-		return nil, &Error{"services.byEnv counts one environment: name it with env"}
-	}
-	return inScope(q, s, "")
-}
-
-// teamServices is the services a team owns. Object is the team's owner key,
-// optionally followed by "|show|match": show narrows them to those with an open
-// problem (problems) or with no contract (inferred), match to those whose name
-// contains it (case-insensitive). The team page's list, its filters and its
-// pager read this one answer.
-func teamServices(q *fleet.Query, s Scope) ([]string, error) {
-	team, rest, _ := strings.Cut(s.Object, "|")
-	show, match, _ := strings.Cut(rest, "|")
-	sc := Scope{Team: team}
+// servicesShown is the services in scope (servicesAll). Object, when named,
+// is "show|match": show narrows them to those with an open problem (problems)
+// or with no contract (inferred), match to those whose name contains it
+// (case-insensitive). A page's list, its filters and its pager read this one
+// answer.
+func servicesShown(q *fleet.Query, s Scope) ([]string, error) {
+	show, match, _ := strings.Cut(s.Object, "|")
+	sc := s
+	sc.Object = ""
 	var rows []string
 	var err error
 	switch show {
 	case "":
-		rows, err = inScope(q, sc, "")
+		rows, err = servicesAll(q, sc)
 	case "problems":
 		rows, err = servicesProblem(q, sc)
 	case "inferred":
 		rows, err = servicesInferred(q, sc)
 	default:
-		return nil, &Error{"team.services shows all, problems or inferred, not " + show}
+		return nil, &Error{"services shows all, problems or inferred, not " + show}
 	}
 	if err != nil || match == "" {
 		return rows, err
@@ -534,14 +529,6 @@ func teamServices(q *fleet.Query, s Scope) ([]string, error) {
 		sv := snap.Services[fleet.ServiceKey(k)]
 		return sv == nil || !strings.Contains(strings.ToLower(sv.Name), match)
 	}), nil
-}
-
-func domainServices(q *fleet.Query, s Scope) ([]string, error) {
-	return inScope(q, Scope{Domain: s.Object}, "")
-}
-
-func clusterServices(q *fleet.Query, s Scope) ([]string, error) {
-	return inScope(q, Scope{Cluster: s.Object}, "")
 }
 
 // security lists one of the security populations (0 advisories, 1 carriers,
@@ -835,7 +822,7 @@ func SummaryOf(q *fleet.Query) []Fact {
 		if err != nil {
 			f = Fact{Key: k, Unit: defs[k].Unit, Many: defs[k].Many, Rows: []string{}}
 		}
-		out[i] = Page(f, 0)
+		out[i] = Page(f, 0, 0)
 	}
 	return out
 }

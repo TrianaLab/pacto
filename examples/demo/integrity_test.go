@@ -182,7 +182,7 @@ func integrityVendors(t *testing.T, get func(string, any)) {
 	}
 }
 
-// integrityClusters: a cluster's "Services that run here" (cluster.services,
+// integrityClusters: a cluster's "Services that run here" (services,
 // scoped by the cluster's id: a name is display only) counts the services
 // placed on it and the services its page lists.
 func integrityClusters(t *testing.T, get func(string, any), q *fleet.Query) {
@@ -207,13 +207,13 @@ func integrityClusters(t *testing.T, get func(string, any), q *fleet.Query) {
 		}
 	}
 	for _, c := range snap.Clusters {
-		f := served(t, get, "cluster.services", url.Values{"object": {c.ID}})
+		f := served(t, get, "services", url.Values{"cluster": {c.ID}})
 		var page struct {
 			Total int `json:"total"`
 		}
 		get("/api/fleet/entities?kinds=service&limit=1&cluster="+url.QueryEscape(c.ID), &page)
 		if want := len(placed[c.ID]); f.Total != want || page.Total != want {
-			t.Errorf("cluster %s: cluster.services counts %d, its page lists %d, %d services are placed on it", c.Name, f.Total, page.Total, want)
+			t.Errorf("cluster %s: services counts %d, its page lists %d, %d services are placed on it", c.Name, f.Total, page.Total, want)
 		}
 	}
 }

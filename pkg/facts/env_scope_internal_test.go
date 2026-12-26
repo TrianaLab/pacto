@@ -30,7 +30,7 @@ func TestEnvironmentFactsShowingReadFails(t *testing.T) {
 // TestManyBoundsTheKeys: more than MaxKeys keys is an Error before any is computed.
 func TestManyBoundsTheKeys(t *testing.T) {
 	var fe *Error
-	if _, err := Many(Input{}, make([]string, MaxKeys+1), Scope{}, 0); !errors.As(err, &fe) || !strings.Contains(fe.Error(), "at most") {
+	if _, err := Many(Input{}, make([]string, MaxKeys+1), Scope{}, 0, 0); !errors.As(err, &fe) || !strings.Contains(fe.Error(), "at most") {
 		t.Errorf("Many over MaxKeys = %v", err)
 	}
 }

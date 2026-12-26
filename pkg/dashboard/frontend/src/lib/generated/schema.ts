@@ -9173,7 +9173,7 @@ export interface components {
             r: number;
             /**
              * Format: int64
-             * @description Services in the group, each once (an environment group draws their targets, never counts them), inferred ones included: the fact services.byEnv over an environment group
+             * @description Services in the group, each once (an environment group draws their targets, never counts them), inferred ones included: the fact services over an environment group
              */
             services: number;
             subs?: components["schemas"]["Fleet.MapSub"][] | null;
@@ -19176,6 +19176,8 @@ export interface operations {
                 window?: "7d" | "30d" | "90d" | "month";
                 /** @description Rows each fact lists, -1 for every row; total always counts them all */
                 rows?: number;
+                /** @description The first row each fact lists: a list under a figure pages the rows of that same answer */
+                offset?: number;
             };
             header?: never;
             path?: never;

@@ -113,7 +113,7 @@ type MapGroup struct {
 	Key             string         `json:"key"`
 	Label           string         `json:"label"`
 	Kind            string         `json:"kind" enum:"domain,team,environment,cluster,previews,external,unowned,none,unknown,other"`
-	Services        int            `json:"services" doc:"Services in the group, each once (an environment group draws their targets, never counts them), inferred ones included: the fact services.byEnv over an environment group"`
+	Services        int            `json:"services" doc:"Services in the group, each once (an environment group draws their targets, never counts them), inferred ones included: the fact services over an environment group"`
 	Inferred        int            `json:"inferred" doc:"Of those, the inferred ones"`
 	Externals       int            `json:"externals,omitempty" doc:"External systems, in the external group"`
 	OutsideContract int            `json:"outsideContract,omitempty" doc:"Managed resources of the group's external systems no offering produced"`

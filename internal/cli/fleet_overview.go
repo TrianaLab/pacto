@@ -179,12 +179,12 @@ func factTotal(sum []facts.Fact, key string) (int, bool) {
 	return sum[i].Total, true
 }
 
-// domainServices is the fact domain.services for one overview domain row,
+// domainServices is the fact services in one overview domain row's scope,
 // the No domain and Unknown domain rows by their filter values. A domain is
-// a filter the fleet never refuses, and domain.services is known whenever it
-// is computed, so it never answers unknown.
+// a filter the fleet never refuses, and services is known whenever it is
+// computed, so it never answers unknown.
 func domainServices(in facts.Input, d fleet.DomainTally) string {
-	f, _ := facts.Compute(in, "domain.services", facts.Scope{Object: domainLabel(d)})
+	f, _ := facts.Compute(in, "services", facts.Scope{Domain: domainLabel(d)})
 	return fmt.Sprint(f.Total)
 }
 

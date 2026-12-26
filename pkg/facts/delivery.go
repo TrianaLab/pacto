@@ -33,11 +33,11 @@ func init() {
 		}))},
 		// one environment (object: its name): its Stages, the services they deliver, the places they run on and the
 		// decisions waiting to move a change into it (every gate on the way in holds them; a gate names the environments it guards)
-		"environment.stages":   {Unit: "Stage", Scopes: envObj, rows: live(envStages)},
-		"environment.services": {Unit: "service", Scopes: envObj, rows: live(envServices)},
-		"delivery.targets":     {Unit: "target", Scopes: envObj, rows: live(envTargets)},
-		"gate.holdsNow":        {Unit: "change", Scopes: envObj, rows: live(envHeld)},
-		"delivery.envChanges":  {Unit: "change", Scopes: envObj, rows: live(envMoving)},
+		"environment.stages":  {Unit: "Stage", Scopes: envObj, rows: live(envStages)},
+		"services.staged":     {Unit: "service", Scopes: envObj, rows: live(envServices)},
+		"delivery.targets":    {Unit: "target", Scopes: envObj, rows: live(envTargets)},
+		"gate.holdsNow":       {Unit: "change", Scopes: envObj, rows: live(envHeld)},
+		"delivery.envChanges": {Unit: "change", Scopes: envObj, rows: live(envMoving)},
 		// the promotions verified into one environment since the start of today (object: its name), as History lists them:
 		// the live map's "✓ N verified into <environment> today" (convergence round 3, item 3)
 		"environment.verifiedToday": {Unit: "change", Scopes: obj, Window: "day", rows: live(verifiedToday)},

@@ -71,14 +71,11 @@ func ScopesOf(t testing.TB, q *fleet.Query, n int) Scopes {
 	for _, c := range clusters[:min(n, len(clusters))] {
 		sc.View = append(sc.View, facts.Scope{Cluster: c})
 	}
-	sc.Objects["team.services"] = teams
 	sc.Objects["owner.stages"] = teams
-	sc.Objects["domain.services"] = domains
 	for _, k := range []string{"domain.calledBy", "domain.calls", "domain.teams"} {
 		sc.Objects[k] = domains
 	}
 	sc.Objects["starter.offerings"] = []string{"network", "data", "other"}
-	sc.Objects["cluster.services"] = clusters[:min(n, len(clusters))]
 	// one service's facts over its first services by name, a golden path's over the golden paths
 	snap := q.SnapshotForSerialization()
 	var names, paths, steps []string
@@ -133,7 +130,7 @@ func takes(d facts.Def, s facts.Scope) bool {
 // Check holds the registry to its properties over in.Q:
 //   - a fact's total is the number of its rows, each row once (a drill's rows are its figure);
 //   - a team's, a domain's or an environment's answer is a subset of the fleet's;
-//   - the parts of a sum add up (services = declared + inferred + outside systems; a team's or a domain's page
+//   - the parts of a sum add up (services = declared + inferred; a team's or a domain's page
 //     counts what the scoped services figure counts) and one service has one worst severity;
 //   - every surface answers exactly what facts.Compute answers, scope for scope, the live facts (facts.ReadsLive)
 //     included: in.Live is the dashboard's own readers (dashboard.Server.FactsLive), which the CLI and MCP surfaces
@@ -167,9 +164,6 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 			if !takes(d, s) {
 				continue
 			}
-			if k == "services.byEnv" && s.Env == "" {
-				continue
-			}
 			f := compute(k, s)
 			byScope[fmt.Sprint(s)] = append(byScope[fmt.Sprint(s)], k)
 			if s == (facts.Scope{}) {
@@ -196,8 +190,8 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 	// the parts of each sum, and one definition per population
 	for _, s := range sc.View {
 		parts := union(compute("services.declared", s).Rows, compute("services.inferred", s).Rows)
-		if got := compute("services", s).Rows; !same(got, union(parts, compute("services.external", s).Rows)) {
-			t.Errorf("%+v: services is not declared + inferred + outside systems", s)
+		if got := compute("services", s).Rows; !same(got, parts) {
+			t.Errorf("%+v: services is not declared + inferred", s)
 		}
 		errs, warns := set(compute("services.error", s).Rows), compute("services.warning", s).Rows
 		for _, w := range warns {
@@ -205,20 +199,9 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 				t.Errorf("%+v: %s counts as an error and as a warning", s, w)
 			}
 		}
-		if s.Env != "" && s.Team == "" && s.Domain == "" && !same(compute("services.byEnv", s).Rows, parts) {
-			t.Errorf("%+v: services.byEnv is not the declared and inferred services of the environment", s)
-		}
-		if s.Team != "" && s.Domain == "" && s.Env == "" && !same(compute("team.services", facts.Scope{Object: s.Team}).Rows, parts) {
-			t.Errorf("team %s: its page's services are not its scoped services", s.Team)
-		}
-		if s.Cluster != "" && s.Team == "" && s.Domain == "" && s.Env == "" && !same(compute("cluster.services", facts.Scope{Object: s.Cluster}).Rows, parts) {
-			t.Errorf("cluster %s: its page's services are not its scoped services", s.Cluster)
-		}
-		if s.Domain != "" && s.Team == "" && s.Env == "" && !same(compute("domain.services", facts.Scope{Object: s.Domain}).Rows, parts) {
-			t.Errorf("domain %s: its page's services are not its scoped services", s.Domain)
-		}
 	}
 	checkMap(t, in.Q, compute)
+	CheckOnePopulation(t, in, sc)
 	// the catalog: offerings.declared is offerings.requestable plus offerings.unavailable, each offering once
 	if decl := compute("offerings.declared", facts.Scope{}).Rows; !same(decl, union(compute("offerings.requestable", facts.Scope{}).Rows, compute("offerings.unavailable", facts.Scope{}).Rows)) {
 		t.Errorf("offerings.declared is not offerings.requestable + offerings.unavailable")
@@ -284,7 +267,7 @@ func same(a, b []string) bool {
 // path: Home's pills, ranked rows and tooltips draw it) to the facts of each
 // group's scope: a domain's, a team's and an environment's ✕ and ▲ are the
 // services services.error and services.warning count there, and an
-// environment's services are services.byEnv's.
+// environment's services are services's in its scope.
 func checkMap(t *testing.T, q *fleet.Query, compute func(string, facts.Scope) facts.Fact) {
 	t.Helper()
 	kinds := map[string]string{fleet.MapGroupByDomain: fleet.MapKindDomain, fleet.MapGroupByTeam: fleet.MapKindTeam, fleet.MapGroupByEnvironment: fleet.MapKindEnvironment}
@@ -315,8 +298,8 @@ func checkMap(t *testing.T, q *fleet.Query, compute func(string, facts.Scope) fa
 				t.Errorf("map by %s, %s: marks ✕%d ▲%d, services.error %d services.warning %d", by, g.Key, g.Attention.Errors, g.Attention.Warnings, e, w)
 			}
 			if by == fleet.MapGroupByEnvironment {
-				if n := compute("services.byEnv", sc).Total; n != g.Services {
-					t.Errorf("map by environment, %s: draws %d services, services.byEnv counts %d", g.Key, g.Services, n)
+				if n := compute("services", sc).Total; n != g.Services {
+					t.Errorf("map by environment, %s: draws %d services, services counts %d", g.Key, g.Services, n)
 				}
 			}
 		}
