@@ -113,16 +113,17 @@ describe('the environment form (B10)', () => {
     expect(plan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'service', name: 'payments', edit: { add_environments: [expect.objectContaining({ name: 'pr-42', lifetime: 'temporary', expires: new Date('2099-01-02T03:04').toISOString().replace(/\.\d{3}Z$/, 'Z'), owner: { team: 'payments-leads' } })] } }));
   });
 
-  // R9-08 (RC69) supersedes R6-35's "same lifetimes": a ladder's + offers only what can be a step (persistent) and says
-  // where a temporary environment is made, with the link there, never a Temporary it then refuses
-  it('R9-08: a ladder\'s + offers only a persistent step and links to where a temporary environment is made', async () => {
+  // R12-31 (RC69) supersedes R9-08: a ladder's + and + New environment are two doors into one form with one option set;
+  // the form states the persistent-step rule, and Temporary says why the path field is gone instead of hiding it
+  it('R12-31: a ladder\'s + offers both lifetimes, states the rule and says why Temporary has no place on the path', async () => {
     const map = { rungs: [], ladders: [], gates: [], asOf: '', completeness: 'complete' };
     const draft = { envs: [{ id: 'test', name: 'test' }, { id: 'prod', name: 'prod' }], ladders: [{ id: 'main', name: 'main', path: ['test', 'prod'] }] };
     apps.push(mount(EnvCreate, { target: document.body, props: { map: map as never, draft: draft as never, onedit: () => {}, lid: 'main', at: 1 } }));
     await settle();
-    expect(document.querySelectorAll('[data-envc-life]').length).toBe(0);
-    expect(document.querySelector('[data-envc-limits]')!.textContent).toMatch(/A step on a ladder is persistent/);
-    expect(document.querySelector('[data-envc-tmp-link]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-envc-life]').length).toBe(2);
+    expect(document.querySelector('[data-envc-limits]')!.textContent).toMatch(/A persistent environment is a step on the path/);
+    document.querySelector<HTMLInputElement>('[data-envc-life="temporary"]')!.click(); flushSync();
+    expect(document.querySelector('[data-envc-nowhere]')!.textContent).toMatch(/the place on main, between test and prod stays unused/);
   });
 
   it('W04: Review names the missing field, in a fixed order, as the form fills', async () => {
@@ -146,12 +147,11 @@ describe('the environment form (B10)', () => {
     const draft = { envs: [{ id: 'test', name: 'test' }, { id: 'prod', name: 'prod' }], ladders: [{ id: 'main', name: 'main', path: ['test', 'prod'] }] };
     apps.push(mount(EnvCreate, { target: document.body, props: { map: map as never, draft: draft as never, onedit: () => {}, ...at } }));
     await settle();
-    // R9-08: + New environment offers both lifetimes; a ladder's or a step's + only the persistent step
-    expect([...document.querySelectorAll<HTMLInputElement>('[data-envc-life]')].map((i) => i.value)).toEqual('lid' in at ? [] : ['persistent', 'temporary']);
+    // R12-31: every door offers both lifetimes
+    expect([...document.querySelectorAll<HTMLInputElement>('[data-envc-life]')].map((i) => i.value)).toEqual(['persistent', 'temporary']);
     const where = document.querySelector<HTMLSelectElement>('[data-envc-where]')!;
     expect([...where.options].map((o) => o.textContent)).toEqual(['Beside the ladders, no step yet', 'On main, before test', 'On main, between test and prod', 'On main, after prod']);
     expect(where.value).toBe('lid' in at ? `main|${(at as { at: number }).at}` : '');
-    if ('lid' in at) return;
     document.querySelector<HTMLInputElement>('[data-envc-life="temporary"]')!.click(); flushSync();
     expect(document.querySelector('[data-cf-review]')!.textContent, 'nothing added yet').not.toMatch(/\(1\)/);
   });

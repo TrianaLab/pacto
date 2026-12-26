@@ -47,11 +47,21 @@ test.describe('UC-CONNECT-SOURCE', () => {
 
 test.describe('UC-ENVIRONMENTS', () => {
   test.skip(LIVE, 'the demo platform map');
-  test('[UC-ENVIRONMENTS] edge: R9-08 a ladder\'s + offers only a step, says where a temporary environment is made, and Use it here adds staging', async ({ page }) => {
+  test('[UC-ENVIRONMENTS] edge: R12-31 a ladder\'s + opens the one form with both lifetimes, says why Temporary has no place on the path, and Use it here adds staging', async ({ page }) => {
     await open(page, '#/build/path', { as: 'pat' });
     await view(page).locator('[data-mins="test>prod|1"]').click();
-    await expect(view(page).locator('[data-envc-life]')).toHaveCount(0);
-    await expect(view(page).locator('[data-envc-tmp-link]')).toBeVisible();
+    await expect(view(page).locator('[data-envc-life]')).toHaveCount(2);
+    await expect(view(page).locator('[data-envc-rule]')).toContainText('no step on the path');
+    await view(page).locator('[data-envc-life="temporary"]').check();
+    await expect(view(page).locator('[data-envc-where]')).toHaveCount(0);
+    await expect(view(page).locator('[data-envc-nowhere]')).toContainText('Where on the path: nowhere');
+    // the header door draws the same form and options
+    await open(page, '#/build/path', { as: 'pat' });
+    await view(page).locator('[data-mnewe]').click();
+    await expect(view(page).locator('[data-envc-life]')).toHaveCount(2);
+    await expect(view(page).locator('[data-envc-rule]')).toContainText('no step on the path');
+    await open(page, '#/build/path', { as: 'pat' });
+    await view(page).locator('[data-mins="test>prod|1"]').click();
     await view(page).locator('[data-envc-name]').fill('staging');
     await view(page).locator('[data-envc-use="staging"]').click();
     const put = view(page).locator('[data-envc-useadd="staging"]');

@@ -25,8 +25,14 @@ describe('one option set per mode (R9-08)', () => {
     const drawn = [...document.body.querySelectorAll<HTMLInputElement>('[data-envc-life]')].map((x) => x.value);
     const want = envModeOptions(m).lifetimes;
     expect(drawn.length ? drawn : ['persistent']).toEqual(want);
-    // a ladder's + says where a temporary environment is made, with a link there
-    if (m === 'insert') expect($('[data-envc-tmp-link]')!.getAttribute('href')).toContain('new%3Aenv');
+    // R12-31 (RC69): both doors draw the one rule and, with Temporary picked, say why the path field is gone
+    expect($('[data-envc-rule]')?.textContent).toContain('no step on the path');
+    $<HTMLInputElement>('[data-envc-life="temporary"]')!.click(); flushSync();
+    expect($('[data-envc-where]')).toBeNull();
+    expect($('[data-envc-nowhere]')?.textContent).toMatch(/^Where on the path: nowhere\. A temporary environment is no step on a ladder/);
+  });
+  it('R12-31: the header door and the ladder + offer the same option set', () => {
+    expect(envModeOptions('insert')).toEqual(envModeOptions('create'));
   });
   it('reuse adds the environment that exists: Put it here is enabled with its taken name, and renaming away leaves reuse', () => {
     const m0 = map(); let saved: EdDraft | null = null;
