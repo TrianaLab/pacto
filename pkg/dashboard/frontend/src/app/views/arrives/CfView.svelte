@@ -151,7 +151,7 @@
   // the field a validation reason names, brought into view and focused (the Review's Fix it and Continue's Go to it alike)
   // a field that is a group (step 1's list of golden paths) takes the focus on its first control, so the click lands somewhere
   const goField = (f: string) => { const el = document.querySelector<HTMLElement>(`[data-cff="${CSS.escape(f)}"]`) ?? document.querySelector<HTMLElement>(`[name="${CSS.escape(f)}"]`); const FOC = 'input:not([type=hidden]), select, textarea, button, a[href], [tabindex]:not([tabindex="-1"])'; const t = el && !el.matches(FOC) ? (el.querySelector<HTMLElement>(`:is(${FOC}):not(:disabled)`) ?? el) : el; if (t) void focusField(() => t, 1); };
-  const errs = $derived(builds ? [...cfErrs(d, taken === false, taken === true), ...(ownerOk ? [] : [{ f: 'owner', step: 3, code: 'ArgumentInvalid', msg: 'Pick an owner team Pacto reads.' }]), ...(adMissing.length ? [{ f: 'ad.' + adMissing[0].k, step: 3, code: 'ParameterRequired', msg: `Fill in what the adapter needs: ${adMissing.map((l) => labelOf(l.k).toLowerCase()).join(', ')}.` }] : [])] : []);
+  const errs = $derived(builds ? [...cfErrs(d, taken === false, taken === true && !freeing), ...(ownerOk ? [] : [{ f: 'owner', step: 3, code: 'ArgumentInvalid', msg: 'Pick an owner team Pacto reads.' }]), ...(adMissing.length ? [{ f: 'ad.' + adMissing[0].k, step: 3, code: 'ParameterRequired', msg: `Fill in what the adapter needs: ${adMissing.map((l) => labelOf(l.k).toLowerCase()).join(', ')}.` }] : [])] : []);
   // a later step with nothing picked opens step 1 and says why, as the gate note does (a ?use= pick lands first)
   // a pick whose own step still refuses it (a name already in the catalog) holds the flow there too: the later steps never
   // say a step 1 mistake
@@ -189,12 +189,15 @@
     const keep = touched.name && !!d.name;
     const r = cfRepick($state.snapshot(d) as typeof d, it, keep);
     d = r.d; flow.reset(); input();
-    if (!keep) void freeName(d.name);
+    if (!keep) { freeing = true; void freeName(d.name).finally(() => (freeing = false)); }
     if (r.was?.pick) { const was = r.was; toast(`Started a new draft from ${it.title}. Your draft from ${was.pick!.title} was replaced.`, { act: ['Undo', () => { d = was; }] }); }
   }
   // a name the pick gave (never one the person typed) that another block already has moves to the first free one
   // (agent-sandbox-2, as the builder names a second pacto), so a pick never opens on a NameTaken the person did not make;
   // a typed name is checked as typed. A read that fails leaves the name as picked, and its field says what Pacto read
+  // freeing: the picked name is being moved to a free one, so its NameTaken is not the person's to fix yet (path-graph: a
+  // pick showed "agent-sandbox is already in the catalog" for the moment before agent-sandbox-2 landed)
+  let freeing = $state(false);
   async function freeName(base: string) {
     if (!builds || !base) return;
     for (let i = 1; i <= 9; i++) {
