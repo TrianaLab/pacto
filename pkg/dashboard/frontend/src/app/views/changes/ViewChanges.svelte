@@ -25,6 +25,9 @@
   import AggDiff from './AggDiff.svelte';
   import { changesLine, changeText, isBreaking, gateOf, svcTabs } from './changes.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
+  import Act from '../../kit/Act.svelte';
+  import { editDoor } from '../../kit/doors.ts';
+  import { may } from '../../kit/acting.ts';
 
   // mode: compare two revisions (''), or what happens if the service (with offering, every provider of a platform offering)
   // becomes unavailable, is removed or regressed; rev is the revision a regression names (a version or an artifact digest)
@@ -65,6 +68,7 @@
   // the compare; an offering's or an event's page keeps its own header
   const tabbed = $derived(!offering);
   const enc = $derived(encodeURIComponent(svc.name));
+  const editD = $derived(svc.owner || svc.version ? editDoor(svc.name, may({ owner: svc.owner || '\u0000', verb: 'edit' })) : null);
   const next = $derived(revs[0] && svc.version && revs[0].v !== svc.version ? revs[0] : null);
   // the compare's two pickers start on the pair shown, else on the two newest
   const cf = $derived(pair?.[0].v ?? revs[1]?.v ?? ''), ct = $derived(pair?.[1].v ?? revs[0]?.v ?? '');
@@ -97,7 +101,7 @@
   }
 </script>
 
-{#if tabbed}<Crumb parts={[[svc.name, detailHref('svc', svc.name)], ['Changes']]} /><PageHeader title={svc.name} bdi asOf={imp?.meta.asOf} {code} tabs={svcTabs(svc.name, 'changes')} />
+{#if tabbed}<Crumb parts={[[svc.name, detailHref('svc', svc.name)], ['Changes']]} /><!-- R13-22 (RC63): the service's header keeps its owner line, its Change door (kit/doors editDoor, the one the Overview reads) and its More on this tab too --><PageHeader title={svc.name} bdi asOf={imp?.meta.asOf} {code} owner={svc.owner || undefined} tabs={svcTabs(svc.name, 'changes')}>{#snippet actions()}{#if editD}<Act action={{ owner: svc.owner || '\u0000', verb: 'request', what: `a change to ${svc.name}` }} class="btn" onclick={() => (location.hash = editD!.href)} data-href={editD.href} data-svc-change="1">{editD.label}</Act>{/if}{/snippet}{#snippet more()}{#if svc.version}<a class="ovm-i" href="#/services/{enc}/contract">View file</a>{/if}{/snippet}</PageHeader>
 <!-- V07 (RC06): the versions list lives on the service's Overview, once -->
 <PendingDrafts kind="service" name={svc.name} />
 <h2 class="h4" id="chg-next-h">{isNext ? 'What would my next change break?' : 'Who a change would break'}</h2>

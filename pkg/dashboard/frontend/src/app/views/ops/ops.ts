@@ -1,4 +1,5 @@
 // The ops area's logic (#600, phase M9): helpers the Metrics, run records, Audit log and Data sources pages share.
+import { removeCommand } from '../../../lib/clusters.ts';
 import { AUD_KEYS, actWord, srcModel, KIND_OF, type SrcInst, type SrcKind, type SrcData } from '../../data/ax/reads.ts';
 import type { components } from '../../../lib/generated/schema';
 import { removal, type DelItem } from '../../kit/del.ts';
@@ -283,6 +284,9 @@ export function zoomOutKey(e: KeyboardEvent, focused: boolean) {
 export const sourceDel = (id: string, kind = ''): DelItem => ({ key: 'source:' + id, label: 'Disconnect', verb: 'Disconnect', kind: 'data source', name: sourceBlockName(id, kind), usesLabel: 'Impact', sensitive: true, change: { kind: 'source', name: sourceBlockName(id, kind), action: 'delete' },
   uses: [`Pacto stops reading ${id} on its next snapshot`, 'what only it showed becomes unknown, never removed from the record', 'the Audit log keeps every read it made'] });
 export const memberDel = (name: string, envs: string[] = [], cli = ''): DelItem => ({ key: `cluster:${name}`, label: 'Remove from the fleet', heading: `Remove ${name} from the fleet`, verb: 'Delete', kind: 'cluster member', name, what: `remove ${name} from the fleet`, uses: envs.map((e) => `environment ${e} is placed on it`), usesLabel: 'What uses it', change: removal('cluster member', name, 'Delete'), ...(cli ? { cli } : {}) });
+// clusterRemoval (R13-22, RC63): the member's removal as its page header offers it under More (PageHeader dels), built by
+// the one member lifecycle (memberDel with its removal command), never a button in the header's lead
+export const clusterRemoval = (name: string, envs: string[], uid: string, repo: string): DelItem => memberDel(name, envs, removeCommand(uid, repo));
 
 // trendOf(): the Metrics verdict on a weekly series where lower is better (time to prod): the mean of the newer half of
 // the weeks that have a value against the older half. Fewer than two such weeks is Can't tell, never Faster.

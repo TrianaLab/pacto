@@ -17,8 +17,9 @@
   import { PLATFORM } from '../../../lib/session.svelte.ts';
   import { canAct } from '../../data/facts.ts';
   import Refusal from '../../kit/Refusal.svelte';
-  type Props = { name: string; uid: string; keyID: string; repo: string; pending: boolean; canApprove?: boolean; envs?: string[] };
-  let { name, uid, keyID, repo, pending, canApprove: hub = true, envs = [] }: Props = $props();
+  type Props = { name: string; uid: string; keyID: string; repo: string; pending: boolean; canApprove?: boolean; envs?: string[]; remove?: boolean };
+  // remove: false where the page header offers the removal under its More (R13-22, RC63: PageHeader dels)
+  let { name, uid, keyID, repo, pending, canApprove: hub = true, envs = [], remove = true }: Props = $props();
   // who may approve (flow audit C1, R6-01 RC02): the hub's review and the one permission per person, object and operation
   // (canAct, fleetClusterApprove on team platform) every surface reads, Approve and Re-approve alike
   // R11-16 (RC02): Approve is the one action component's, asked of canAct with the member's state: a member already joined
@@ -45,4 +46,4 @@
 {#snippet confirm()}<h2 tabindex="-1">{verb} {name}</h2><p>{pending ? 'Approving signs a record as you.' : 'Approving again signs a record as you, for a member whose key rotated or whose group mapping changed.'} Before you approve, check that the key matches the member's own snapshotKeyID.</p><dl class="kv"><dt>Key</dt><dd class="mono">sha256:{keyID}</dd></dl>{#if err}<Refusal r={err} />{/if}
   <details class="bmore"><summary>Or run it yourself</summary><dl class="kv"><dt>Command</dt><dd><Copyable full={approveCommand(uid, name, keyID, repo)} /></dd>{#if !pending}<dt>Group mapping</dt><dd><Copyable full="pacto cluster map-groups {uid}" /></dd>{/if}</dl></details>
   <p class="more">A person signs it; agents never approve.</p><div class="actions"><Act action={appr} class="btn primary" data-clsign="1" data-confirm="1" {busy} onclick={approve}>{verb} and sign</Act><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/snippet}
-<span class="mem-acts"><Act action={appr} class="btn{pending && canApprove ? ' primary' : ''}" data-clact="approve" aria-haspopup="dialog" onclick={ask}>{verb}</Act>{#if !pending}<span class="more" data-clnoapprove>{name} is approved under the key its snapshot names. When its key rotates, it waits here for you to approve it again.</span>{/if}{#if !pending}<span data-clact="remove"><DelMenu items={[memberDel(name, envs, removeCommand(uid, repo))]} /></span>{/if}</span>
+<span class="mem-acts"><Act action={appr} class="btn{pending && canApprove ? ' primary' : ''}" data-clact="approve" aria-haspopup="dialog" onclick={ask}>{verb}</Act>{#if !pending}<span class="more" data-clnoapprove>{name} is approved under the key its snapshot names. When its key rotates, it waits here for you to approve it again.</span>{/if}{#if !pending && remove}<span data-clact="remove"><DelMenu items={[memberDel(name, envs, removeCommand(uid, repo))]} /></span>{/if}</span>
