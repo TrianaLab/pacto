@@ -54,3 +54,52 @@ func TestLongFixtureStretchesNames(t *testing.T) {
 		t.Errorf("the long fixture's longest offering name is %d characters (default %d), want about 63", lo, do)
 	}
 }
+
+// TestCatalogListsHaveUniqueIDs (R14-11, RC98): every catalog list fact (the offerings, found and declared, the golden
+// paths, the starter catalog's groups and each group's offerings) and the interface and offering entity lists the create
+// wizards key their cards by name every identity once, in every fixture the tab opens, so no keyed list of the offer,
+// golden-path or agent wizard meets a duplicate key.
+func TestCatalogListsHaveUniqueIDs(t *testing.T) {
+	for _, f := range demoFixtures() {
+		if f.name == "large" || f.name == "org-large" {
+			continue // ponytail: the large fleet's catalog is scaleCatalog's own names (scaleName, unique by index); its boot is the slow one
+		}
+		h := bootFixture(t, f).Handler
+		uniq := func(what string, ids []string) {
+			seen := map[string]bool{}
+			for _, id := range ids {
+				if seen[id] {
+					t.Errorf("%s: %s lists %q twice", f.name, what, id)
+				}
+				seen[id] = true
+			}
+		}
+		read := func(k, object string) []string {
+			var a facts.Answer
+			getJSON(t, h, "/api/facts?"+url.Values{"keys": {k}, "object": {object}, "rows": {"-1"}}.Encode(), &a)
+			if len(a.Facts) == 0 {
+				return nil
+			}
+			return a.Facts[0].Rows
+		}
+		for _, k := range []string{"offerings.all", "offerings.declared", "offerings.requestable", "offerings.unavailable", "offerings.found", "catalog.golden", "starter.groups"} {
+			uniq(k, read(k, ""))
+		}
+		for _, g := range read("starter.groups", "") {
+			uniq("starter.offerings "+g, read("starter.offerings", strings.Fields(g)[0]))
+		}
+		for _, kind := range []string{"interface", "offering", "adapter"} {
+			var l struct{ Entities []struct{ Key, Label string } }
+			getJSON(t, h, "/api/fleet/entities?kinds="+kind+"&limit=500", &l)
+			keys, labels := []string{}, map[string]string{}
+			for _, e := range l.Entities {
+				keys = append(keys, e.Key)
+				if k, ok := labels[e.Label]; ok && kind == "interface" {
+					t.Errorf("%s: two interfaces read %q (%s and %s): a wizard card is keyed by its name", f.name, e.Label, k, e.Key)
+				}
+				labels[e.Label] = e.Key
+			}
+			uniq(kind+" entities", keys)
+		}
+	}
+}
