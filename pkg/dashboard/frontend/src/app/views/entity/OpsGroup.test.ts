@@ -204,6 +204,7 @@ describe('the day-2 operations dialog', () => {
     const propose = vi.spyOn(api, 'deliveryPropose').mockResolvedValue({} as never);
     (await ready()).querySelector<HTMLButtonElement>('[data-op^="restart|"]')!.click();
     await settle();
+    await because();
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
     await settle();
     expect(propose).not.toHaveBeenCalled();
@@ -398,12 +399,29 @@ describe('the Operations row follows the Stage', () => {
     const propose = vi.spyOn(api, 'deliveryPropose').mockResolvedValue({ operation: { metadata: { name: 'op-9', namespace: 'payments' }, status: { phase: 'Held' } } } as never);
     r.g.querySelector<HTMLButtonElement>('[data-op^="restart|"]')!.click();
     await settle();
+    await because();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
     await settle();
     await windowEnds(propose);
     expect(ui.toast).toBe('Restart of payments in prod waits until a person other than you approves. Open its record.');
     expect(ui.tx.href).toBe('#/delivery/decisions/payments/op-9');
+  });
+  it('Freeze stays off with an empty Reason, the reason beside the field, and turns on once typed', async () => {
+    const f = document.createElement('div'); document.body.append(f);
+    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
+    const r = await row([{ frozen: false }]);
+    vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ intentDigest: 'sha256:i', predicted: 'Approve' } as never);
+    r.g.querySelector<HTMLButtonElement>('[data-op^="pause|"]')!.click();
+    await settle();
+    const send = () => document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!;
+    expect(send().getAttribute('aria-disabled') === 'true' || send().disabled).toBe(true);
+    const msg = document.querySelector('[role=dialog] [data-ferr="reason"]')!;
+    expect(msg.textContent).toBe(REASON_WHY.pause);
+    expect(msg.closest('.form')!.contains(document.querySelector('[role=dialog] [data-opf="reason"]'))).toBe(true);
+    await because();
+    expect(document.querySelector('[role=dialog] [data-ferr="reason"]')).toBeNull();
+    expect(send().getAttribute('aria-disabled') === 'true' || send().disabled).toBe(false);
   });
 });
 
@@ -708,5 +726,24 @@ describe('the one permission decides before any operation opens (R6-01)', () => 
     expect(ui.act).toBeNull();
     expect(plan).not.toHaveBeenCalled(); expect(propose).not.toHaveBeenCalled();
     location.hash = '';
+  });
+});
+
+// R12-09 (RC05): every operation stageOps.ts REASON_WHY names keeps its send off while the Reason is empty, says why beside the
+// field, and turns the send on once a reason is typed: the one rule, never a dialog that sends an empty reason
+async function because(text = 'the fix shipped') {
+  const i = document.querySelector<HTMLInputElement>('[role=dialog] [data-opf="reason"]');
+  if (!i) return;
+  i.value = text; i.dispatchEvent(new Event('input', { bubbles: true }));
+  await settle();
+}
+import { REASON_WHY, reasonMissing } from '../../data/stageOps.ts';
+describe('R12-09: a required reason', () => {
+  it('every reason rule names its operation and clears once a reason is typed', () => {
+    for (const [op, why] of Object.entries(REASON_WHY)) {
+      expect(reasonMissing(op, '  '), op).toBe(why);
+      expect(reasonMissing(op, 'because'), op).toBe('');
+    }
+    expect(Object.keys(REASON_WHY)).toEqual(expect.arrayContaining(['pause', 'resume', 'restart']));
   });
 });
