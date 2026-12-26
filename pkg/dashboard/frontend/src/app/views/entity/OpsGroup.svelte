@@ -278,7 +278,8 @@
   // it opens only when stageOps lists it for the Stage as read (W21 RC11): it waits for that read, and an operation that does
   // not apply now says so in place of a dialog that would plan it
   let opMiss = $state('');
-  $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); const r = row; const known = !!ownerProp || ownerRead; if (!o || (!box && !r) || !known) return; untrack(() => { if (!permOf(o[0]).allowed) { opDenied = permOf(o[0]); if (box) toast(opDenied.why, 6000); } else if (box || (r && opApplies(o[0], stateOf(r), { bgMore }))) open(o); else opMiss = `${o[1]} does not apply to ${svc} in ${env} now.`; history.replaceState(history.state, '', location.pathname + location.search + withQ(location.hash, { op: null })); }); });
+  // the permission is read outside untrack: while person.may loads the address waits for its answer, never refused as reading (R12-01)
+  $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); const r = row; const known = !!ownerProp || ownerRead; if (!o || (!box && !r) || !known) return; const p = permOf(o[0]); if (p.loading) return; untrack(() => { if (!p.allowed) { opDenied = p; if (box) toast(p.why, 6000); } else if (box || (r && opApplies(o[0], stateOf(r), { bgMore }))) open(o); else opMiss = `${o[1]} does not apply to ${svc} in ${env} now.`; history.replaceState(history.state, '', location.pathname + location.search + withQ(location.hash, { op: null })); }); });
   const open = (o: Op) => {
     const p = permOf(o[0]);
     if (!p.allowed) { opDenied = p; toast(p.why, 6000); return; }

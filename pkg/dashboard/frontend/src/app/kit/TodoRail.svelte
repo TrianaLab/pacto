@@ -127,8 +127,12 @@
     sent = fixV[cur - decV.length]?.finding?.pk ?? null;
     onhi?.(sent, false);
     // moving through the list says where you are, "2 of 5: payments-service ..."
-    if (said) live.announced = `${cur + 1} of ${total ?? 'an unknown number'}: ${li.querySelector('.mq-t')?.textContent ?? ''}`;
+    if (said) heard = { at: cur, t: li.querySelector('.mq-t')?.textContent ?? '' };
   };
+  // the line follows the served total: an item reached before the total lands says it once the total is read, never
+  // "an unknown number" for a figure that is only still on its way
+  let heard = $state<{ at: number; t: string } | null>(null);
+  $effect(() => { if (heard) live.announced = `${heard.at + 1} of ${total ?? (n === '…' ? '…' : 'an unknown number')}: ${heard.t}`; });
   // once, on arrival: a live tick that refreshes the list never moves the map again, unless the lit item left the list
   // (the scope resolved after the first answer, or the item was fixed): then the new top Fix item is lit
   let started = false, sent: string | null = null;
