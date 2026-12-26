@@ -317,7 +317,7 @@
             ["alice", "Alice", "payments lead; approves into prod", "alice@example.com", ["payments", "payments-leads"]],
             ["sam", "Sam", "payments; the second pair of eyes", "sam@example.com", ["payments"]],
             ["lena", "Lena", "billing; approves billing restores", "lena@example.com", ["billing"]],
-            ["carol", "Carol", "orders; asked when orders break", "carol@example.com", ["orders"]],
+            ["carol", "Carol", "orders and commerce; asked when orders break", "carol@example.com", ["orders", "commerce"]],
             ["pat", "Pat", "platform; owns offerings and clusters", "pat@example.com", ["platform"]],
             ["pay-agent", "pay-agent", "agent; proposes, never decides", "", []],
             ["val", "Val", "view only; on no team", "val@example.com", []]
