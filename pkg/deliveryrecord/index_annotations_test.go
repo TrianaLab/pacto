@@ -32,6 +32,15 @@ func TestIndexAnnotations(t *testing.T) {
 	if got := IndexAnnotations(delivery.Statement{}); len(got) != 0 {
 		t.Fatalf("empty: got %v", got)
 	}
+	// R14-12 (RC33): the record names the run it decides (the operation uid, the run record's id) and how it ended, so a
+	// failed run opens its own record by id and the record says failed, never the nearest "promoted" in time
+	failed := st
+	failed.Predicate.Intent.UID = "0c7dca91-7c97-382b-cb85-26cbcd240155"
+	failed.Predicate.Outcome = &delivery.RecordOutcome{Result: delivery.Failed, Reason: "VerifyFailed"}
+	got := IndexAnnotations(failed)
+	if got[ociindex.AnnRun] != failed.Predicate.Intent.UID || got[ociindex.AnnOutcome] != "Failed" {
+		t.Fatalf("failed run: got %v", got)
+	}
 }
 
 // TestPushNamesIndexFields: every record Push writes names its kind as the

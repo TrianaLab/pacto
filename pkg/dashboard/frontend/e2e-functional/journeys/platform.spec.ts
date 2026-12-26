@@ -67,7 +67,7 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     await view(page).locator('[data-envc-name]').fill('staging');
     await expect(view(page).locator('#envc-nh'), 'the name check offers the staging that exists').toContainText('staging already exists');
     await c.click(view(page).locator('[data-envc-use="staging"]'));
-    // R8-24 (RC69): Use it here stays on the form with the move-checks choice; Put staging here adds it
+    // R8-24 (RC69): Use it here stays on the form with the move-checks choice; Add to draft adds it
     await expect(view(page).locator('[data-envc-mv]'), 'the move-checks choice before staging joins').toBeVisible();
     await c.click(view(page).locator('[data-envc-useadd="staging"]'));
     await expect(view(page).locator('.ladp .ed-chip .t1'), 'the ladder reads test, staging, prod').toHaveText(['test', 'staging', 'prod']);

@@ -54,6 +54,25 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
       expect([r.metric, String(r.window).replace(/d$/, ''), r.service ?? '', r.environment ?? '']).toEqual([m, String(f.window).replace(/d$/, ''), f.service ?? '', f.env ?? '']);
     });
   }
+  // R14-04 (RC13): a group named by its services and no team (an offering's consumers, a cluster's, a domain's) has no served
+  // scope: its figure is its drill's own read, so for every metric and window the tile is the drill's total and asks the very
+  // services, metric and window the drill asks; a read of no record is Unknown, never 0
+  const BYSVC: Obj[] = [{ services: ['payments-api', 'ledger'] }, { cluster: 'eu-prod', services: ['payments-api'] }, { domain: 'money', services: ['ledger'] }];
+  for (const o of BYSVC) for (const w of WINDOWS) for (const m of FIGS.group) {
+    it(`${o.cluster ? 'cluster' : o.domain ? 'domain' : 'offering'} ${m} over ${w}: the tile is its drill's total`, async () => {
+      api.statsRecords.mockReset().mockResolvedValue({ items: [], total: 7, recordsRead: 40, provenance: 'unsigned' });
+      expect(await figureOf(m, o, w)).toBe(7);
+      const fig = api.statsRecords.mock.calls.at(-1)![0] as Record<string, unknown>;
+      const href = drillHref(m, o, w);
+      location.hash = href;
+      await runsPage.load!(route(href));
+      const drill = api.statsRecords.mock.calls.at(-1)![0] as Record<string, unknown>;
+      expect([fig.metric, fig.window, fig.services]).toEqual([drill.metric, drill.window, drill.services]);
+      expect(api.facts).not.toHaveBeenCalled();
+      api.statsRecords.mockReset().mockResolvedValue({ items: [], total: 0, recordsRead: 0, provenance: 'unsigned' });
+      expect(await figureOf(m, o, w), 'no record read: Unknown').toBeNull();
+    });
+  }
   it('the object kinds show only the figures that fit them: a data store its backups, no gate or delivery figure', () => {
     expect(kindOf(OBJS.data)).toBe('data');
     expect(FIGS.data).toEqual(['backups', 'changes']);
@@ -85,10 +104,13 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
     expect(runGateWord({ type: 'rollback' })).toMatch(/rollback is not gated/);
   });
   it('a run row says why a rollback counts as a failure, that it runs no gate, and opens its Audit record', () => {
-    const r = { type: 'rollback', outcome: 'succeeded', service: 'payments-api', recordedAt: '2026-12-01T10:00:00Z', newRevision: '1.2.0' };
+    const r = { id: '0c7dca91-7c97-382b-cb85-26cbcd240155', type: 'rollback', outcome: 'succeeded', service: 'payments-api', recordedAt: '2026-12-01T10:00:00Z', newRevision: '1.2.0' };
     expect(runOutcomeWord(r, 'changeFailures')).toMatch(/counts as a change failure/);
     expect(runGateWord(r)).not.toMatch(/no gate verdict/);
-    expect(runAuditHref(r)).toMatch(/^#\/audit\?obj=payments-api/);
+    // R14-12 (RC33): by its id alone, never a time window that catches the next run's record
+    const q = new URLSearchParams(runAuditHref(r).split('?')[1]);
+    expect(q.get('q')).toBe(r.id);
+    expect([...q.keys()].filter((k) => ['range', 'from', 'to'].includes(k))).toEqual([]);
   });
   it('a run row and its drawer name the environment the run counted in (R11-02)', () => {
     expect(runEnvWord({ kind: 'operation', type: 'promote', environment: 'production' })).toBe('production');

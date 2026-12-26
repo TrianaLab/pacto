@@ -12,7 +12,9 @@ export type BlockView = components['schemas']['BlockView'];
 export type SetItem = { key: string; label: string; help: string; options?: string[]; labels?: Record<string, string>; unit?: string; secret?: boolean; unset?: string; dur?: boolean };
 export type SetGroup = { k: string; t: string; q: string; own?: { text: string; href: string; link: string }; items: SetItem[] };
 export type SetValue = { v: unknown; prov: string; tip: string; src: string };
-export type SetDecl = { schema: Schema | null; history: BlockView[]; write: boolean; agents: BlockView[] | null };
+// unread (R14-13, RC60): the reads that failed, in words, so a failed read reads as a failure (Try again), never as
+// "not published yet" or "View only"
+export type SetDecl = { schema: Schema | null; history: BlockView[]; write: boolean; agents: BlockView[] | null; unread?: string[] };
 
 // The groups over the chart's own keys. A setting whose key the chart does not carry (vulnerability
 // thresholds, registry retention, request limits, log level) has no row: it arrives with the chart key that holds it.

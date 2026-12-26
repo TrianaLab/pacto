@@ -855,23 +855,26 @@ func namedGates(ev StepEvaluation, result string) string {
 // "" when it does not.
 func conditionState(ev StepEvaluation, held bool) (string, string) {
 	env := ev.Environment
+	// R14-05 (RC10): a hold is one Stage's, one service in one environment: it names that service, never "nothing moves
+	// into prod" beside a freeze whose caption says other services keep moving
+	what := cmp.Or(ev.Service, "This service") + " does not move into "
 	why := ""
 	if ev.Hold != nil {
 		why = strings.TrimRight(ev.Hold.Why, ". ")
 	}
 	switch ev.Condition {
 	case "paused":
-		return "paused", "Paused" + whySaid(why) + ". Nothing moves into " + env + " until Pacto reads the Stage again; no person decides it."
+		return "paused", "Paused" + whySaid(why) + ". " + what + env + " until Pacto reads the Stage again; no person decides it."
 	case "failed":
-		return "failed", cmp.Or(ev.Running, "Its running version") + " failed in " + env + ". Nothing moves into " + env + " until it is fixed or rolled back."
+		return "failed", cmp.Or(ev.Running, "Its running version") + " failed in " + env + ". " + what + env + " until it is fixed or rolled back."
 	case "frozen":
 		said := "Frozen" + whySaid(why)
 		if w, ok := strings.CutPrefix(why, "frozen "); ok {
 			said = "Frozen " + w // the promoter's words already say it: "frozen by alice while …"
 		}
-		return "frozen", said + ". Nothing moves into " + env + " until a person unfreezes it."
+		return "frozen", said + ". " + what + env + " until a person unfreezes it."
 	case "autohold":
-		return "autohold", "On auto-hold. Nothing moves into " + env + " until a person unfreezes it."
+		return "autohold", "On auto-hold. " + what + env + " until a person unfreezes it."
 	case "waiting":
 		return "waiting", waitingNext(ev, held)
 	}

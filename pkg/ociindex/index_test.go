@@ -527,3 +527,12 @@ func TestTagSchemaIndexIsNoEntry(t *testing.T) {
 		t.Fatalf("entries = %v, want t1 and never the index i1", got)
 	}
 }
+
+// TestDefaultFieldsRunAndOutcome is R14-12 (RC33): the index reads the run a
+// record decides and how it ended, the keys an Audit row and a run's link use.
+func TestDefaultFieldsRunAndOutcome(t *testing.T) {
+	f := defaultFields(Descriptor{Annotations: map[string]string{AnnRun: "r-1", AnnOutcome: "Failed"}})
+	if f.Run != "r-1" || f.Outcome != "Failed" {
+		t.Fatalf("got run %q outcome %q", f.Run, f.Outcome)
+	}
+}
