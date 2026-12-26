@@ -658,13 +658,13 @@
   // workloads Pacto found, each opening the flow seeded with its proposed contract
   // R9-13 (RC25): the declare intent stays in the address while the person picks the workload, so the heading and the
   // trail say Describe a running workload in a contract, never New service <a placeholder name>
+  // R13-10 (RC46, RC25): a declare door keeps its object in the address (from=service:<name>) once adopt is consumed, so a
+  // reload or a reopened link describes that service again (its proposed contract, or the draft kept of it), never a blank
+  // workload start under its title
+  const declOf = $derived((qp.get('from') ?? '').startsWith('service:') ? (qp.get('from') ?? '').slice(8) : '');
   $effect(() => {
     if (qp.get('declare') !== '1' || qp.get('adopt') || me || scope || !read || !cat || !can || once.has('declare')) return;
-    // R13-10 (RC46, RC25): a declare door keeps its object in the address (from=service:<name>) once adopt is consumed, so a
-    // reload or a reopened link describes that service again (its proposed contract, or the draft kept of it), never a blank
-    // workload start under its title
-    const of = (qp.get('from') ?? '').startsWith('service:') ? (qp.get('from') ?? '').slice(8) : '';
-    untrack(() => { once.add('declare'); if (of) void declareSeed(of, of).then(reuseOrDeclare); else newStart('workload'); });
+    untrack(() => { once.add('declare'); if (!declOf) newStart('workload'); else void declareSeed(declOf, declOf).then(reuseOrDeclare); });
   });
   // the adopt door is the declare flow itself: dropping adopt from the address must not let ?declare=1 start an empty
   // workload start while the seed is read (the found workload's door opened a blank new service)
