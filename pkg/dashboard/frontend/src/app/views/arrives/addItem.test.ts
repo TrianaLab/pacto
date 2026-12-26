@@ -35,7 +35,9 @@ it('warns when the service already uses something of the same kind, and only the
 it('the builder reads every Add list title and the hint from addItem.ts', () => {
   const src = readFileSync(join(__dirname, 'ServiceBuilder.svelte'), 'utf8');
   expect(src).toContain('addHintOf(scope)');
-  for (const k of ['call', 'route']) expect(src, k).toContain(`data-cb-adds="${k}"`);
+  expect(src, 'call').toContain('data-cb-adds="call"');
+  // R12-07: a shared gateway adds a route only when it is offered; one not offered adds nothing (muted with its reason)
+  expect(src, 'route').toContain(`data-cb-adds={x.why ? undefined : 'route'}`);
   expect(src).toContain('data-cb-adds={addKindOf(');
   expect(src, 'no hand-written click wording').not.toMatch(/A click adds to \$\{scope\};|Place \{x\.n\} to call it/);
 });
