@@ -204,7 +204,12 @@ window.__vqa = function () {
     }
     // b) empty bottom in a stretched card
     const par = card.parentElement; const ps = par ? cs(par) : null;
-    if (ps && (/grid|flex/.test(ps.display)) && !/column/.test(ps.flexDirection || '') && /stretch|normal/.test(st.alignSelf === 'auto' ? ps.alignItems : st.alignSelf)) {
+    // a pane that scrolls its own content (overflow auto or scroll) is a column of the layout, not a card sized to its content:
+    // it runs the row's height by design so no column ends in a dead area beside a taller one (dead-column, maintainer
+    // finding 2026-12-26, the builder's details panel beside its drawing), and the room under its content is where that
+    // content grows and scrolls, never a hole in a card
+    const pane = /auto|scroll/.test(st.overflowY);
+    if (!pane && ps && (/grid|flex/.test(ps.display)) && !/column/.test(ps.flexDirection || '') && /stretch|normal/.test(st.alignSelf === 'auto' ? ps.alignItems : st.alignSelf)) {
       const kids = [...card.children].filter((k) => vis(k) && !/absolute|fixed/.test(cs(k).position)); if (kids.length) { const last = Math.max(...kids.map((k) => k.getBoundingClientRect().bottom)); const gap = cr.bottom - bb - parseFloat(st.paddingBottom) - last; if (gap > 48) add('empty-bottom', card, `${Math.round(gap)}px empty at the bottom of a stretched card`); } }
     // c) one alignment rule: controls and text in a card start at the content edge unless they share a line
     if (!card.closest('[role=toolbar], .bar, .ph, table, .pipe, .seg, .empty, .stn, .flow, .tiles') && st.textAlign !== 'center') {
