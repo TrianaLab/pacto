@@ -321,7 +321,7 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
   const hist: Promo[] = [];
   for (const sh of H?.histories ?? []) for (const e of sh.entries ?? []) {
     if (e.type && !/promote|rollback|override/.test(e.type)) continue;
-    hist.push({ ver: (e.to && H?.versions?.[e.to]) || short(e.to || ''), rollback: /rollback/.test(e.type || ''), outcome: outcomeOf(e), by: e.actorClass === 'controller' ? 'automatic' : e.actor || 'unknown', date: (e.finished || e.applied || e.since || '').slice(0, 10), rec: e.record || '' });
+    hist.push({ op: e.operation || '', ver: (e.to && H?.versions?.[e.to]) || short(e.to || ''), rollback: /rollback/.test(e.type || ''), outcome: outcomeOf(e), by: e.actorClass === 'controller' ? 'automatic' : e.actor || 'unknown', date: (e.finished || e.applied || e.since || '').slice(0, 10), rec: e.record || '' });
   }
   hist.sort((a, b) => b.date.localeCompare(a.date));
   return {

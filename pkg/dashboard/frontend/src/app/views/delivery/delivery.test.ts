@@ -552,7 +552,7 @@ describe('a decision and a Stage', () => {
     const S = stageOf('payments-service', 'prod', ENV, H, PAY_PROD);
     expect(S.targets.map((t) => [t.label, t.tone])).toEqual([['eu-prod · pay-prod', 'ok'], ['staging-west · pay-prod-w', 'unknown']]);
     expect(S.tone).toBe('unknown');
-    expect(S.hist).toEqual([{ ver: '1.5.0', rollback: false, outcome: 'verified', by: 'ana', date: '2026-11-30', rec: '' }]);
+    expect(S.hist).toEqual([{ op: '', ver: '1.5.0', rollback: false, outcome: 'verified', by: 'ana', date: '2026-11-30', rec: '' }]);
     expect(stageOf('ghost', 'prod', ENV, null)).toMatchObject({ found: false, tone: 'unknown', headline: 'Pacto sees no Stage of ghost in prod: unknown, not absent.' });
     expect(stageOf('payments-service', 'prod', ENV, H, { ...PAY_PROD, progress: { summary: 'Waits for a person.' } as never }).progress).toBe('Waits for a person.');
     // Raise and Lower autonomy (M13c2): one level either way, none past an end or from a level the read does not state
@@ -861,10 +861,11 @@ describe('Delivery pages', () => {
 
   it('draws a failed promote as failed and the automatic rollback as the version it put back', async () => {
     const H = { versions: { 'sha256:a': '2.4.0', 'sha256:b': '2.3.0' }, histories: [{ entries: [
-      { type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:a', outcome: 'Failed', verification: 'Unverified', actor: 'pay-agent', actorClass: 'agent', finished: '2026-11-28T09:00:00Z' },
-      { type: 'delivery.pacto.trianalab.io/rollback', to: 'sha256:b', outcome: 'Succeeded', verification: 'Verified', actor: 'pacto-promoter', actorClass: 'controller', finished: '2026-11-29T09:05:00Z' },
+      { type: 'delivery.pacto.trianalab.io/promote', operation: 'a', to: 'sha256:a', outcome: 'Failed', verification: 'Unverified', actor: 'pay-agent', actorClass: 'agent', finished: '2026-11-28T09:00:00Z' },
+      { type: 'delivery.pacto.trianalab.io/rollback', operation: 'b', to: 'sha256:b', outcome: 'Succeeded', verification: 'Verified', actor: 'pacto-promoter', actorClass: 'controller', finished: '2026-11-29T09:05:00Z' },
     ] }] } as unknown as DeliveryHistory;
-    serveFacts({ 'stage.promotions': { total: 2, known: true, rows: ['a', 'b'], unit: 'change' }, 'stage.promotionsRefused': { total: 1, known: true, rows: ['a'], unit: 'change' } });
+    // the list is a page of the served stage.promotions rows (the operations, newest first), each drawn as the history read it
+    serveFacts({ 'stage.promotions': { total: 2, known: true, rows: ['b', 'a'], unit: 'change' }, 'stage.promotionsRefused': { total: 1, known: true, rows: ['a'], unit: 'change' } });
     app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, H, PAY_PROD), route: route('/stages/payments-service/prod') } });
     await settle();
     expect([...document.querySelectorAll('#st-hist .plist li')].map((li) => [...li.children].slice(0, 3).map((c) => c.textContent))).toEqual([
@@ -1051,20 +1052,20 @@ it('History asks for the action the recorder writes for a promotion', async () =
 import { stepGates } from '../../data/delivery.ts';
 import { settle as settleFacts } from '../../data/facts.testkit.ts';
 describe('stepGates reads the served step.gates', () => {
-  it('decodes each row the server serves for the step, in its order; unknown is none and unread is null', async () => {
+  it('decodes each row the server serves for the step, in its order; read and unknown are states, never no gate (RC60)', async () => {
     const row = (v: Record<string, string>) => new URLSearchParams(v).toString();
     const spy = serveFacts({
       'step.gates|||||main/staging>prod': { total: 2, known: true, unit: 'gate', rows: [row({ type: 'readiness', platform: 'true', state: 'holding', rule: 'readiness of at least 70', stages: '2', holds: '1', block: 'rd', group: 'platform' }), row({ type: 'person', platform: 'false', state: 'clear', rule: 'A person approves', stages: '1', holds: '0', group: 'services' })] },
     });
-    expect(stepGates('main', 'staging', 'prod')).toBeNull();
+    expect(stepGates('main', 'staging', 'prod')).toEqual({ state: 'loading' });
     await settleFacts();
-    expect(stepGates('main', 'staging', 'prod')).toEqual([
+    expect(stepGates('main', 'staging', 'prod')).toEqual({ state: 'known', gates: [
       { type: 'readiness', label: 'readiness 70', state: 'holding', rule: 'readiness of at least 70', stages: 2, holds: 1, platform: true, group: 'platform', block: 'rd' },
       { type: 'person', label: expect.any(String), state: 'clear', rule: 'A person approves', stages: 1, holds: 0, platform: false, group: 'services' },
-    ]);
+    ] });
     stepGates('other', 'dev', 'prod');
     await settleFacts();
-    expect(stepGates('other', 'dev', 'prod'), 'a step Pacto cannot tell holds no gate it invents').toEqual([]);
+    expect(stepGates('other', 'dev', 'prod'), 'a step Pacto cannot tell is unknown, never a step with no gate').toEqual({ state: 'unknown' });
     spy.mockRestore();
   });
 });

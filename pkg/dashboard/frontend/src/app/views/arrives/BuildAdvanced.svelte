@@ -39,7 +39,7 @@
   const FL = $derived(fact('ladders', {}));
   const FE = $derived(fact('platform.environments', {}));
   const blocks = $derived<Blk[]>(map ? [
-    { n: 'Path to production', gt: 'Environments and ladders', gives: FL.state !== 'known' ? `${factSaid(FL)} ladders over ${factSaid(FE)}` : FL.total ? `${factSaid(FL)} (${FL.rows.join(', ')}) over ${factSaid(FE)}` : 'a path with no ladder yet', h: '#/build/path' }, // R6-40: the rows below name each environment; this row names each ladder once, never every ladder's steps again
+    { n: 'Path to production', gt: 'Environments and ladders', gives: FL.state !== 'known' ? `${factSaid(FL)} ladders over ${factSaid(FE)}` : FL.total ? `${factSaid(FL)} over ${factSaid(FE)}` : 'a path with no ladder yet', h: '#/build/path' }, // R6-40: the rows below name each environment; this row names each ladder once, never every ladder's steps again
     ...map.rungs.map((r) => ({ n: r.name, gt: 'Environments and ladders', gives: 'an environment', h: '#/build/path?' + new URLSearchParams({ focus: 'env:' + r.id }) })),
     { n: 'Temporary environments', gt: 'Environments and ladders', gives: 'per pull request environments that expire on their own', h: '#/build/path?focus=env:temporary' },
     ...(cat?.offerings ?? []).map((o) => (o.prov === 'inferred' && waits.has(o.n) ? { n: o.n, gt: 'Offerings', gives: foundSaid(o, waits), h: hrefFor(`/build/offer/${encodeURIComponent(o.n)}`) } : o.prov === 'inferred' ? { n: o.n, gt: 'Offerings', gives: foundSaid(o), h: cfAcceptHref('offer', o.n), found: true } : { n: o.n, gt: 'Offerings', gives: o.src || `published by ${o.pub || 'your platform team'}`, h: '#/offerings/' + encodeURIComponent(o.n) })),

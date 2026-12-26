@@ -13,7 +13,6 @@ export const SHELL_FACTS = {
   'external.callers': { served: true, scope: 'object', read: 'facts', what: 'who calls one outside system (object: its identity): the declared dependents of every contract that stands for it with its observed and inferred callers, one list its page, its aliases\' contract pages and the facts read' },
   'sbom.licences': { served: true, scope: 'object', read: 'facts', what: 'licences the SBOM of a service\'s current revision names' },
   // ── an owner page ──
-  'owner.stages': { served: true, scope: 'object', read: 'facts', what: 'Stages delivering a team\'s services' },
   // ── Home ──
   'teams.attention': { served: true, scope: 'view', read: 'facts', what: 'teams of the services in scope, most services in error first' },
   'domains.attention': { served: true, scope: 'view', read: 'facts', what: 'domains of the services in scope, most services in error first' },

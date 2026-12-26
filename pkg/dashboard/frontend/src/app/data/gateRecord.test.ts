@@ -7,6 +7,7 @@ import { decisionPlan, modelOf, setHeld } from './api/delivery.ts';
 import DlvDecision from '../views/delivery/DlvDecision.svelte';
 import ActionConfirm from '../kit/ActionConfirm.svelte';
 import SvcLadder from '../views/entity/SvcLadder.svelte';
+import { serveFacts } from './facts.testkit.ts';
 import { ui } from '../ui.svelte.ts';
 
 let apps: ReturnType<typeof mount>[] = [];
@@ -114,6 +115,8 @@ describe('U12: every day-2 operation reads as an operation, never a promotion', 
 // beside a tile that names a finding
 describe('the ladder cards read the one finding list', () => {
   it('says the open to-dos beside the compliance of an environment, and nothing where none is open', async () => {
+    // the cards are a page of the served service.environments (kit/FactList)
+    serveFacts({ 'service.environments': { total: 2, known: true, rows: ['test', 'prod'], unit: 'environment' } });
     const d = put(SvcLadder, { m: { name: 'hooks', version: '1.9.0', targets: [], dlv: { ladder: { id: 'web', name: 'web', path: ['test', 'prod'], gates: {} }, rows: [{ env: 'test', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }, { env: 'prod', cluster: 'c', held: false, unknown: false, ver: '1.8.0' }], from: 'stages', why: '' } }, todos: { test: '1 open to-do' } });
     await settle();
     expect(d.querySelector('[data-rung="test"]')!.textContent).toContain(', 1 open to-do');

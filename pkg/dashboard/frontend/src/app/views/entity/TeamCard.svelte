@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
   import { fact } from '../../data/facts.registry.ts';
   // teamCard (#600 M16 phase 11): who is on the team, who leads it and the team's one contact line ('Chat: #payments',
@@ -15,7 +16,9 @@
   const MF = $derived(fact('team.members', { object: owner }));
   type Member = NonNullable<TeamAnswer['members']>[number];
   const byId = $derived(new Map((ans?.members ?? []).map((x) => [x.identity, x])));
-  const ms = $derived(MF.state === 'known' ? MF.rows.map((id) => byId.get(id) ?? ({ identity: id } as Member)) : []);
+  // RC12: the members listed are a page of the served team.members rows (kit/FactList), dressed by the team read
+  const memberOf = (id: string) => byId.get(id) ?? ({ identity: id } as Member);
+  const ms = $derived(ans?.members ?? []);
   const VIA: Record<string, string> = { 'contract-dri': 'declared in contracts', 'contract-contact': 'declared in contracts', 'owner-policy': 'owner policy', idp: 'identity provider group', backstage: 'Backstage' };
   const via = (s?: string[] | null) => (s ?? []).map((x) => VIA[x] ?? x).join(', ') || 'unknown';
   // the role in words: the person accountable for the team leads it; a member reads nothing extra
@@ -29,7 +32,7 @@
 </script>
 
 <section class="card teamcard" aria-labelledby="team-h"><h2 id="team-h">Members <span class="more"><FactFig f={MF} bare /></span></h2>
-  {#if ans}<ul class="members2" aria-label="Members of {team}">{#each ms as m (m.identity)}<li class="mrow2"><Avatar id={m.identity} /><div class="mtext"><div class="mline1"><a class="mname" href={personHref(m.identity)} title="{m.identity}: {via(m.sources)}">{m.identity}</a>{#if isMe(m)}<span class="tag acc" data-you>you</span>{/if}{#if ROLE[m.role]}<span class="more" data-role={m.role}>{ROLE[m.role]}</span>{/if}</div></div><div class="mside">{#if m.email}<a class="icon-btn mailb" href="mailto:{m.email}" aria-label="Email {m.identity}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></a>{/if}</div></li>{/each}</ul>
+  {#if ans}<FactList k="team.members" at={{ object: owner }} page="tmp" label="Members of {team}" cls="members2">{#snippet row(id)}{@const m = memberOf(id)}<li class="mrow2"><Avatar id={m.identity} /><div class="mtext"><div class="mline1"><a class="mname" href={personHref(m.identity)} title="{m.identity}: {via(m.sources)}">{m.identity}</a>{#if isMe(m)}<span class="tag acc" data-you>you</span>{/if}{#if ROLE[m.role]}<span class="more" data-role={m.role}>{ROLE[m.role]}</span>{/if}</div></div><div class="mside">{#if m.email}<a class="icon-btn mailb" href="mailto:{m.email}" aria-label="Email {m.identity}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></a>{/if}</div></li>{/snippet}</FactList>
   <p class="tc-contact" data-contact="1">{#if line}<span class="more">{line.label}:</span> {#if line.href}<a href={line.href} rel={line.href.startsWith('mailto:') ? undefined : 'noopener'}>{line.value}</a>{:else}<span>{line.value}</span>{/if}{:else}<span class="more">Contact:</span> none declared{/if}</p>
   <p class="more">From {[...new Set(ms.flatMap((m) => (m.sources ?? []).map((x) => VIA[x] ?? x)))].join(', ') || 'no source'}{asOf ? ` · as of ${asOfText(asOf)}` : ''}{ans.hidden?.members ? ` · ${ans.hidden.members} more hidden by your permissions` : ''}</p>
   {:else}<p class="calm">Pacto cannot read this team's members yet: membership is unknown.</p>{/if}

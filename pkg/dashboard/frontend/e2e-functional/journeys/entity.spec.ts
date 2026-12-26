@@ -285,8 +285,8 @@ test.describe('UC-SERVICE', () => {
     const lad = view(page).locator('.svc-lad');
     await expect(lad).toContainText(`No Stage delivers ${svc}`);
     await expect(lad.locator('[data-rung] a').first(), 'each rung opens its target').toHaveAttribute('href', /^#\/targets\//);
-    await expect(view(page).locator('#s-envs summary'), 'Environments counts where it runs').toContainText(/\d+ observed/);
-    await expect(view(page).locator('#s-envs summary')).not.toContainText(/^\s*Environments\s*0\b/);
+    // RC12: the fold's caption names what it lists in words; its counts stand with the lists that page them
+    await expect(view(page).locator('#s-envs summary'), 'Environments says what it holds').toContainText('where it runs and the environments its contract declares');
     // the isometric neighbourhood draws its environment rungs
     await expect(view(page).locator('.iso-stage [aria-label^="Environment "]').first()).toBeAttached();
   });

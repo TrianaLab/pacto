@@ -145,7 +145,8 @@ describe('Home', () => {
 
   it('leads with the headline, the to do list and the key figures above the drawing and the installations, and closes on one line', async () => {
     // the headline is the served todo.view of the scope (pkg/facts: Decide + Fix + Review), as GET /api/facts answers it
-    serveFacts({ 'todo.view': { total: 1, known: true, rows: ['pacto-delivery/payments-promote-2'], unit: 'to-do' } });
+    // the External systems fold lists a page of the served services.external rows, dressed by the externals read
+    serveFacts({ 'todo.view': { total: 1, known: true, rows: ['pacto-delivery/payments-promote-2'], unit: 'to-do' }, 'services.external': { total: 1, known: true, rows: ['external:stripe'], unit: 'outside system' } });
     show(mapAnswer(), attention(), '#/', full);
     const h2 = () => [...document.querySelectorAll('main h2, h2')].map((h) => h.textContent);
     // the platform blocks are read after the page draws: unknown once their reads fail, never zero
@@ -318,19 +319,25 @@ describe('Home', () => {
     vi.restoreAllMocks();
   });
 
-  it('the security lens lists the services that carry an open advisory, the unowned lens the services with no owner', () => {
+  it('the security lens lists the services that carry an open advisory, the unowned lens the services with no owner', async () => {
+    // the fold lists a page of the lens's served population: security.carriers, findings.unowned (kit/FactList)
+    serveFacts({ 'security.carriers': { total: 1, known: true, rows: ['orders'], unit: 'service' }, 'findings.unowned': { total: 1, known: true, rows: ['service:ledger UNOWNED no owner'], unit: 'finding' } });
     const items = [{ severity: 'error', category: 'non-compliant', summary: 'fails 2 checks', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '', owner: 'team:shop' } }, { severity: 'warning', category: 'health', summary: 'is unhealthy', service: 'ledger', entity: { key: 'service:ledger', kind: 'service', label: 'ledger', href: '' } }] as never;
     const sec = { advisories: [], total: 1, critical: 0, services: 2, unknown: 0, carriers: ['orders'], exceptions: [] };
     const rows = () => [...document.querySelectorAll('#ov-needs li.prob-row .pt a')].map((a) => a.textContent);
     show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', { ...full, sec });
+    await settle();
     expect(rows()).toEqual(['orders']);
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show(mapAnswer(), attention({ items }), '#/?show=all&lens=unowned', { ...full, sec });
+    await settle();
     expect(rows()).toEqual(['ledger']);
   });
-  it('offers Accept range only where the server proposes ranges to accept', () => {
+  it('offers Accept range only where the server proposes ranges to accept', async () => {
+    serveFacts({ 'services.problem': { total: 2, known: true, rows: ['orders', 'hooks'], unit: 'service' } });
     const it0 = (service: string, verb: string) => ({ severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service, nextAction: { verb, cli: 'pacto ci' }, entity: { key: `service:${service}`, kind: 'service', label: service, href: '', owner: 'team:shop' } });
     show(mapAnswer(), attention({ items: [it0('orders', 'accept'), it0('hooks', 'edit-contract')] as never }), '#/?show=all', full);
+    await settle();
     expect([...document.querySelectorAll('#ov-needs [data-act]')].map((b) => b.getAttribute('data-act'))).toEqual(['accept:range:orders']);
   });
   it('suggests services, teams and domains from the server as you type in Find', async () => {

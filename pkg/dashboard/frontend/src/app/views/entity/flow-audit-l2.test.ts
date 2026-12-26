@@ -47,9 +47,9 @@ describe('flow audit L2: entity pages', () => {
   it('B8: the cluster page lists the services its count names', async () => {
     serveFacts({ 'services||||9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34|': { total: 3, known: true, rows: ['orders', 'billing', 'ledger'], unit: 'service' } });
     const t = draw(ViewCluster as never, { m: { kind: 'cluster', name: 'eu-prod', uid: '9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34', state: 'approved', status: 'available', role: 'member', asOf: meta.asOf, environments: [], meta, code: null, srcs: [],
-      aud: { page: { events: [], total: 0 }, objs: ['eu-prod'], label: 'eu-prod' }, servicesTotal: 3, services: [{ name: 'orders', state: 'err' }, { name: 'billing', state: 'ok' }] } });
+      aud: { page: { events: [], total: 0 }, objs: ['eu-prod'], label: 'eu-prod' }, services: [{ name: 'orders', state: 'err' }, { name: 'billing', state: 'ok' }] } });
     await settle();
-    expect(t.textContent).toContain('3 services run here.');
+    expect(t.querySelector('#cl-svcs-h')!.textContent).toContain('3 services');
     const rows = [...t.querySelectorAll('#cl-svcs li a')].map((a) => a.getAttribute('href'));
     // RC12: the list is the rows of the answer its count draws, a row the page's model does not hold included (never
     // "1 more service run here that this answer does not list")

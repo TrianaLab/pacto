@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { keyName } from '../../data/shell/home.ts';
+  import FactList from '../../kit/FactList.svelte';
   import { figAttrs } from '../../data/figures.ts';
   import { fact, factSaid, type Fact } from '../../data/fact.svelte.ts';
   import FactFig from '../../kit/FactFig.svelte';
@@ -73,7 +75,9 @@
     // R7-36: a slot the template leaves open is no problem (Review finds none): it is drawn plain, said as the choice it is
     ...gaps.map((r) => ({ label: r.ref, sub: 'you choose it when you start from it', tone: 'ok', edge: { label: 'left open, chosen at start', style: 'dash' as const } })),
   ]);
-  const right = $derived<FocusNode[]>(kids.slice(0, 7).map((v) => ({ label: v.label, sub: complianceWord(v.status), tone: complianceTone(v.status), ent: 'svc:' + v.label, href: detailHref('svc', v.label), edge: { label: 'created from it' } })));
+  // RC12: the services drawn as created are a page of the served golden.services rows the answer counts (kit/FactList),
+  // each dressed by the page's read of it
+  const rightOf = (rows: readonly string[]): FocusNode[] => rows.map((k) => kids.find((v) => v.label === keyName(k)) ?? ({ label: keyName(k), status: 'Unknown' } as (typeof kids)[number])).map((v) => ({ label: v.label, sub: complianceWord(v.status), tone: complianceTone(v.status), ent: 'svc:' + v.label, href: detailHref('svc', v.label), edge: { label: 'created from it' } }));
   const answer = $derived(`Created from it: ${factSaid(GS)}.${gaps.length ? ` Its gaps travel with them: the requirements the template leaves unresolved.` : ''}`);
   const ap = $derived(t?.instantiate ? promptOf({ kind: 'new service', name: 'my-service', goal: `Start a new service from the golden path ${name} ${ver}`, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, ev: [t.instantiate.cli], steps: ['Ask for the service name and owning team.', 'Run pacto init with the golden path reference.', 'Push to a new repository; CI publishes the first contract.'] }) : null);
 </script>
@@ -94,8 +98,9 @@
   <!-- audit r3 W18: one definition of a golden path, the one the builder's start list reads (GP_IS) -->
   <p class="purpose" data-gp-is>{GP_IS}{edit ? '' : ` Start from it to get a service with what it brings; the platform team keeps it up to date.`}</p>
   {#snippet use()}<section class="gp-use" aria-labelledby="gpu-h"><h2 class="h4" id="gpu-h">How a developer uses it</h2><p class="more gp-ladder">{follows ?? 'Which ladder a new service follows is unknown: Pacto could not read the platform map.'}</p><!-- R8-23 (RC67): one way forward on the page, Start from it; the raw command stays behind Code (PageHeader) -->{#if !edit}<p class="more" data-gp-how>Start from it names the service and its team, then publishes its first contract; {cmd ? 'the same command is under Code, for a terminal' : 'Pacto read no command for a terminal'}.</p>{/if}<p class="more">After that, CI works on the service's contract: pacto-actions checks, publishes and gates every change.</p><p {...figAttrs('golden.services', name)} class="more">Who uses it: <FactFig f={GS} /> created from it.</p><div class="actions">{#if ap}<AgentPrompt spec={ap} />{/if}</div></section>{/snippet}{#snippet fig()}
+  {#snippet drawn(right: FocusNode[])}<Focus spec={{ center: { label: name, sub: `${ver} · ${sig}`, tone: sig === 'signed' ? 'accent' : 'unknown' }, lt: 'Builds on', rt: 'Created', left, right }} />{/snippet}
   <Fig question="What does {name} start from, and what did it create?" {answer}>
-    <Focus spec={{ center: { label: name, sub: `${ver} · ${sig}`, tone: sig === 'signed' ? 'accent' : 'unknown' }, lt: 'Builds on', rt: 'Created', left, right }} />
+    <FactList k="golden.services" at={{ object: name }} per={7} page="gsp" label="the services created from {name}">{#snippet list(rows)}{@render drawn(rightOf(rows))}{/snippet}{#snippet none()}{@render drawn([])}{/snippet}</FactList>
   </Fig>
   {/snippet}
   <ModelRail label="How a developer uses {name}" acts={cmd ? use : null} drawing={fig} />

@@ -54,15 +54,15 @@ export const REGISTRY = {
   'todo.repositories': { served: true, scope: 'view', read: 'facts', what: 'repositories in scope with no CI connected: the To do\'s CI step' },
   'services.noRepository': { served: true, scope: 'view', read: 'facts', what: 'services with a contract no repository names, so whether they have CI is unknown' },
   // ── the fleet map's services (Home, the graph, a team, a domain, Group by) ──
-  'services': { served: true, scope: 'view', order: 0, read: 'facts', what: 'services in scope, declared and inferred: a team\'s, a domain\'s, a cluster\'s and an environment\'s services in their scope (object narrows a list: show|match)', parts: ['services.declared', 'services.inferred'] },
+  'services': { served: true, scope: 'view', order: 0, read: 'facts', what: 'services in scope, declared and inferred: a team\'s, a domain\'s, a cluster\'s and an environment\'s services in their scope (object: a search, part of a name; the Show filter of a list is the key it lists, services, services.problem or services.inferred)', parts: ['services.declared', 'services.inferred'] },
   'services.declared': { served: true, scope: 'view', order: 1, read: 'facts', what: 'services with a contract' },
-  'services.inferred': { served: true, scope: 'view', order: 2, read: 'facts', what: 'services Pacto found running with no contract' },
+  'services.inferred': { served: true, scope: 'view', order: 2, read: 'facts', what: 'services Pacto found running with no contract (object: a search, part of a name)' },
   'services.external': { served: true, scope: 'view', order: 3, read: 'facts', what: 'outside systems the services call' },
   // a service counts once at its worst open finding (the map's node mark), so a header, a filter and a plate agree
   'services.error': { served: true, scope: 'view', read: 'facts', what: 'services whose worst open finding is an error' },
   'services.warning': { served: true, scope: 'view', read: 'facts', what: 'services whose worst open finding is a warning' },
   // Group by environment: services per environment, each service once per environment it runs in (never its targets)
-  'services.problem': { served: true, scope: 'view', read: 'facts', what: 'services whose worst open finding is an error or a warning (services.error plus services.warning)' },
+  'services.problem': { served: true, scope: 'view', read: 'facts', what: 'services whose worst open finding is an error or a warning (services.error plus services.warning; object: a search, part of a name)' },
   'findings.error': { served: true, scope: 'view', read: 'facts', what: 'open findings in scope whose severity is error (a drill\'s fleet level)' },
   'findings.open': { served: true, scope: 'view', read: 'facts', what: 'open findings in scope, paged (first N of M, never a 500 cap)' },
   match: { served: true, scope: 'view', order: 1, read: 'facts', what: 'of what Pacto can observe matches its contract' },
@@ -77,7 +77,7 @@ export const REGISTRY = {
   // ── teams and domains ──
   // ── platform: ladders, Stages, environments (Build, the platform map, Delivery) ──
   ladders: { served: true, scope: 'fleet', read: 'facts', what: 'ladders the platform map publishes (Show all, Build and the ladder list alike); under a team scope the ones that team follows (Delivery Now\'s "3 of 7")' },
-  'delivery.stages': { served: true, scope: 'view', read: 'facts', what: 'Stages delivering into one environment (the Delivery box and its panel alike)' },
+  'delivery.stages': { served: true, scope: 'view', read: 'facts', what: 'Stages delivering the services in scope: a team\'s, a domain\'s and an environment\'s Stages in their scope (the Delivery box and its panel, the team page and the Build path alike)' },
   // (R11, lane ax) Delivery's own figures: a station's places, the temporary environments, the changes in one environment,
   // the changes waiting on Delivery Now and the newest versions listed
   'delivery.targets': { served: true, scope: 'object', read: 'facts', what: 'places (a member cluster, else a namespace here) the Stages of one environment run on (the station, its panel and its node alike)' },
@@ -137,11 +137,9 @@ export const REGISTRY = {
   'drafts.review': { served: true, scope: 'person', read: 'facts', what: 'pending drafts the caller may publish' },
   'domain.calledBy': { served: true, scope: 'object', read: 'facts', what: 'domains whose services call one domain\'s' },
   'domain.calls': { served: true, scope: 'object', read: 'facts', what: 'domains one domain\'s services call' },
-  'domain.teams': { served: true, scope: 'object', read: 'facts', what: 'teams that own one domain\'s services' },
   'service.versions': { served: true, scope: 'object', read: 'facts', what: 'versions of a service\'s revisions, newest first (its Overview and Changes alike)' },
   // ── round 12 (lane facts): the figures each page draws from its own server answer, keyed so a second surface is held to one number ──
   'offering.consumers': { served: true, scope: 'object', read: 'facts', what: 'services that use one offering' },
-  'environment.stages': { served: true, scope: 'object', read: 'facts', what: 'Stages of one environment' },
   'services.staged': { served: true, scope: 'object', read: 'facts', what: 'services with a Stage in one environment (what a gate into it would hold)' },
   'gate.stages': { served: true, scope: 'object', read: 'facts', what: 'Stages into one environment that declare one gate kind' },
   'findings.health': { served: true, scope: 'view', read: 'facts', what: 'health findings in scope' },

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import FactList from '../../kit/FactList.svelte';
+  import { bundleOfRow } from '../../data/factRows.ts';
   import Act from '../../kit/Act.svelte';
   import Cli from '../../kit/Cli.svelte';
   import { figAttrs } from '../../data/figures.ts';
@@ -24,7 +26,7 @@
   // what it bundles: the served fact (pkg/facts golden.bundled, "<offering> via <dependency>"), the heading and the chips alike
   type Bundle = { offering: string; dep: string };
   const BF = $derived(fact('golden.bundled', { object: name }));
-  const B = $derived<Bundle[] | null | undefined>(BF.state === 'loading' ? undefined : BF.state !== 'known' ? null : (BF.rows ?? []).map((r) => { const [offering, dep] = r.split(' via '); return { offering, dep }; }));
+  const B = $derived<Bundle[] | null | undefined>(BF.state === 'loading' ? undefined : BF.state !== 'known' ? null : BF.rows.map(bundleOfRow));
   let offs = $state<Off[] | null>(null);
   $effect(() => { void gpKey; void catalog().then((c) => (offs = c.offerings.filter((o) => o.requestable && o.snippet?.ref)), () => (offs = null)); });
   // the offerings it may bundle: requestable ones it does not bundle yet
@@ -47,10 +49,8 @@
 
 <section class="sec" id="gp-bundled" aria-labelledby="gpb-h"><h2 class="h4" id="gpb-h" tabindex="-1" {@attach focusAsked}>Bundled offerings <span class="more" {...figAttrs('golden.bundled', name)}><FactFig f={BF} /></span></h2>
   <p class="more">Every service created from {name} requests these. A change is the golden path's next version; services created before keep what they have.</p>
-  {#if B === undefined}<p class="more" role="status" aria-busy="true">Pacto is reading what it bundles…</p>
-  {:else if B === null}<p class="more">Pacto could not read what it bundles, so it is unknown here.</p>
-  {:else}<ul class="pe-chips">{#each B as b (b.dep)}<li class="pe-chip"><a class="apv" href={detailHref('off', b.offering)}>{b.offering}</a><Act action={{ owner: PLATFORM, verb: 'remove', what: `${b.offering} from ${name}` }} data-gpb-rm={b.dep} aria-label="Remove {b.offering} from {name}" {busy} onclick={() => remove(b)}>×</Act></li>{:else}<li class="more">It bundles nothing yet.</li>{/each}</ul>{/if}
-  <div class="form gpb-add"><label class="fld"><span>Add an offering</span><select data-gpb-pick="1" bind:value={pick} disabled={!left.length}>{#if !left.length}<option value="">{offs === null ? 'the catalog is unknown' : 'every requestable offering is bundled'}</option>{:else}<option value="">pick an offering</option>{#each left as o (o.key)}<option value={o.n}>{o.n} {o.v}</option>{/each}{/if}</select></label><button type="button" class="btn" data-gpb-add="1" disabled={busy || !pick || B == null} onclick={add}>Plan adding it</button></div>
+  <FactList k="golden.bundled" at={{ object: name }} page="gbp" label="what {name} bundles" cls="pe-chips">{#snippet row(r)}{@const b = bundleOfRow(r)}<li class="pe-chip"><a class="apv" href={detailHref('off', b.offering)}>{b.offering}</a><Act action={{ owner: PLATFORM, verb: 'remove', what: `${b.offering} from ${name}` }} data-gpb-rm={b.dep} aria-label="Remove {b.offering} from {name}" {busy} onclick={() => remove(b)}>×</Act></li>{/snippet}{#snippet none()}<ul class="pe-chips"><li class="more">It bundles nothing yet.</li></ul>{/snippet}</FactList>
+  <h3 class="h4 more">Add an offering</h3><div class="form gpb-add"><label class="fld"><span>Add an offering</span><select data-gpb-pick="1" bind:value={pick} disabled={!left.length}>{#if !left.length}<option value="">{offs === null ? 'the catalog is unknown' : 'every requestable offering is bundled'}</option>{:else}<option value="">pick an offering</option>{#each left as o (o.key)}<option value={o.n}>{o.n} {o.v}</option>{/each}{/if}</select></label><button type="button" class="btn" data-gpb-add="1" disabled={busy || !pick || B == null} onclick={add}>Plan adding it</button></div>
   {#snippet code()}<Cli s={cli} />{/snippet}
   {#if edit}<ChangeFlow {flow} kind="golden-path" {name} home={detailHref('gp', name)} {sentences} edit={code} what="the next version" owner={PLATFORM} />{/if}
   <div class="actions"><AgentPrompt {spec} /></div>

@@ -27,3 +27,29 @@ export const settled: 'loading' = (await factNow('services')).state;
 export const total = f.state === 'known' ? f.total : undefined;
 export const said: string = factSaid(f);
 export const known = (k: FactKnown) => [k.total, k.rows.length, factMore(k, 1)];
+
+// RC13: the stats answer carries no window figure a served metric fact counts, so a tile's answer can never read the stats
+// total beside the fact (ViewMetrics read T.gates.blocked beside metric.blocked)
+declare const stats: import('../../lib/api.ts').ProductStats;
+// @ts-expect-error the gate verdicts of the window are metric.clear, .blocked and .unverified
+export const gates = stats.totals?.gates.blocked;
+// @ts-expect-error the changes of the window are metric.changes
+export const changes = stats.totals?.changes;
+// @ts-expect-error the promotions of the window are metric.promotions
+export const promotions = stats.delivery.promotions;
+// @ts-expect-error the lead time of the window is metric.leadTime
+export const lead = stats.delivery.leadTime.p50Seconds;
+// @ts-expect-error the change failures of the window are metric.changeFailures
+export const failures = stats.delivery.changeFailures;
+// what no fact serves stays: the environments the delivery figures pool, a figure per week
+export const pooled = stats.delivery.environments;
+export const weekly = stats.buckets?.[0]?.metrics?.gates.blocked;
+
+// RC60: a step's gates still read, or that Pacto cannot tell, are no step without gates (five callers wrote
+// `stepGates(..) ?? []` and drew loading as "no gate")
+declare const stepGates: typeof import('./api/delivery.ts').stepGates;
+// @ts-expect-error the answer is a state, never a list a missing answer defaults to
+export const noGate: import('./api/delivery.ts').Gate[] = stepGates('main', 'staging', 'prod') ?? [];
+// @ts-expect-error a step's gates are read only once known
+export const gateCount = stepGates('main', 'staging', 'prod').gates.length;
+export const gatesKnown = ((g) => (g.state === 'known' ? g.gates.length : undefined))(stepGates('main', 'staging', 'prod'));

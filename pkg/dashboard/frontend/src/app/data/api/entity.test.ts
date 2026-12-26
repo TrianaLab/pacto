@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi, onTestFinished } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { teamDomain, serviceWords, envCounts, statusOf, withFindings, useTone, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
+import { teamDomain, serviceWords, statusOf, withFindings, useTone, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
 import { gatewayNote } from '../../views/arrives/canvas.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import Frame from '../../Frame.svelte';
@@ -212,7 +212,7 @@ describe('the entity pages', () => {
   const F = (total: number, unit: string, rows: string[] = []) => ({ total, known: true, rows, unit });
   it('service: its ladder sits near the top, each rung opens its Stage; every place it runs links to its Stage or target', async () => {
     // the page's counts are served (pkg/facts service.*): the environments its targets report and those that report none
-    serveFacts({ 'service.environmentsObserved': F(2, 'observed environment', ['qa', 'production']), 'service.targetsNoEnvironment': F(0, 'target reports no environment') });
+    serveFacts({ 'service.environmentsObserved': F(2, 'observed environment', ['qa', 'production']), 'service.targetsNoEnvironment': F(0, 'target reports no environment'), 'service.environments': F(2, 'environment', ['qa', 'production']) });
     const run = { ...target, environment: 'production', running: { version: '2.1.0', match: 'exact', findings: 0 } };
     const qa = { ...target, key: `${UID}/qa/Deployment/payments-service`, label: 'production / qa / payments-service', scope: 'qa', environment: 'qa', status: 'NonCompliant', running: { version: '2.0.0', match: 'exact', findings: 1 } };
     const d = { ...svcDetail, service: { ...svcDetail.service, deployments: { total: 2, count: 2, items: [qa, run] } } };
@@ -221,6 +221,8 @@ describe('the entity pages', () => {
     const m = serviceModel(d as never, undefined, { list: [], total: 0 }, code, null, { claims: [], aud: { page: null, objs: [], label: '' }, wins: [], stages: ['production'], dlv: isoDlv(env as never, 'payments-service', targets) });
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
+    // the ladder draws a page of the served service.environments (kit/FactList), once it is read
+    await settle();
     const rung = document.querySelector<HTMLAnchorElement>('.svc-lad [data-rung="production"] a')!;
     expect(rung.getAttribute('href')).toBe('#/stages/payments-service/production');
     expect(text('.svc-lad [data-rung="production"]')).toContain('v2.1.0 · compliant');
@@ -235,16 +237,18 @@ describe('the entity pages', () => {
     expect(document.querySelector('.plist a[href="#/stages/payments-service/production"]')).not.toBeNull();
     await settle();
     // Environments is one section: what it runs in, then what the contract declares
-    expect(text('#s-envs summary')).toContain('2 observed · declared unknown');
+    expect(text('#s-envs summary')).toContain('where it runs and the environments its contract declares');
     expect([...document.querySelectorAll('#s-envs .chips a')].map((a) => a.getAttribute('href'))).toEqual(['#/stages/payments-service/production', `#/targets/${UID}/qa/Deployment/payments-service`]);
   });
-  it('service: with no Stage read, the ladder comes from where it runs and says so', () => {
+  it('service: with no Stage read, the ladder comes from where it runs and says so', async () => {
+    serveFacts({ 'service.environments': F(1, 'environment', ['production']) });
     const run = { ...target, environment: 'production', running: { version: '2.1.0', match: 'exact', findings: 0 } };
     const d = { ...svcDetail, service: { ...svcDetail.service, deployments: { total: 1, count: 1, items: [run] } } };
     const pre = serviceModel(d as never, undefined, { list: [], total: 0 }, code);
     const m = { ...pre, dlv: isoDlv({ environments: [], ladders: [] } as never, 'payments-service', pre.targets) };
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
+    await settle();
     expect(text('.svc-lad')).toContain('No Stage delivers payments-service, so these are the environments its targets report.');
     expect(document.querySelector('.svc-lad [data-rung="production"] a')!.getAttribute('href')).toBe(`#/targets/${UID}/prod/Deployment/payments-service`);
   });
@@ -268,12 +272,6 @@ describe('the entity pages', () => {
     await settle();
     expect(text('#s-lad')).toBe('Where it runs 2 environments; Pacto reads no order for them');
     spy.mockRestore();
-  });
-  it('envCounts: the Environments count never reads 0 while the service runs somewhere', () => {
-    expect(envCounts(0, 2, 0, 0)).toBe('2 observed · 0 declared');
-    expect(envCounts(3, 0, 1, 1)).toBe('1 target reports no environment · 3 declared · 1 expired');
-    expect(envCounts(null, 0, 0, 0)).toBe('declared unknown');
-    for (const [o, n] of [[1, 0], [0, 1], [1, 1]]) expect(envCounts(0, o, n, 0)).not.toMatch(/^0\b/);
   });
 
   it('target: the header word is the compliance the body reads, the cluster by its name', async () => {
@@ -365,7 +363,7 @@ describe('the entity pages', () => {
     const acc = { ranges: [{ record: 'r', state: 'counted', signer: 'ana@acme.com', fields: ['dependencies[ledger].compatibility'] }],
       breaks: [{ record: 'b', state: 'expired', signer: 'ana@acme.com', provider: 'ghcr.io/acme/ledger', version: '3.0.0', reason: 'expiry unknown' }], hiddenBreaks: 2 };
     // the counts are served (pkg/facts contract.accepted, .acceptedBreaks: unknown when no source read the records)
-    serveFacts({ 'contract.accepted': F(1, 'range'), 'contract.acceptedBreaks': F(1, 'break') });
+    serveFacts({ 'contract.accepted': F(1, 'range', ['dependencies[ledger].compatibility']), 'contract.acceptedBreaks': F(1, 'break', ['ghcr.io/acme/ledger@3.0.0']) });
     const read = await draw({ source: 'oci', bundle: { signature: { status: 'verified' }, referrers: { items: [] }, acceptances: acc } });
     expect(read).toContain('1 range · 1 break');
     expect(read).toContain('Accepted breaks');
@@ -573,7 +571,7 @@ describe('the entity pages', () => {
   });
 
   it('cluster: by its name, never its uid, and an unreachable member reads so', async () => {
-    const m = { kind: 'cluster', name: 'eu-prod', uid: '9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34', role: 'member', state: 'approved', status: 'unavailable', asOf: AS_OF, environments: ['production'], services: [{ name: 'payments-service', state: 'ok' }], servicesTotal: 1, meta: {}, code, aud: { page: { events: [{ time: '2026-11-02T10:00:00Z', registry: 'ghcr.io', repository: 'acme/payments', digest: 'sha256:bbbbbbbbbbbbbbbb', subject: 'sha256:0000', kind: 'application/vnd.pacto.decision.v1+json', action: 'promoted', actor: 'agent:claude', object: 'payments-service', verdict: 'verified' }, { time: '2026-11-01T10:00:00Z', registry: 'ghcr.io', repository: 'acme/payments', digest: 'sha256:aaaaaaaaaaaaaaaa', kind: 'application/vnd.pacto.bundle.v1+yaml', action: 'published', actor: 'repo:acme/payments', object: 'payments-service', tags: ['1.2.0'], verdict: 'verified' }], total: 132, hidden: 0, registries: [] }, objs: ['payments-service'], label: 'eu-prod' }, srcs: [{ id: 'targets-eu', kind: 'target-snapshot', status: 'available', lastSuccessfulSync: '' }] };
+    const m = { kind: 'cluster', name: 'eu-prod', uid: '9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34', role: 'member', state: 'approved', status: 'unavailable', asOf: AS_OF, environments: ['production'], services: [{ name: 'payments-service', state: 'ok' }], meta: {}, code, aud: { page: { events: [{ time: '2026-11-02T10:00:00Z', registry: 'ghcr.io', repository: 'acme/payments', digest: 'sha256:bbbbbbbbbbbbbbbb', subject: 'sha256:0000', kind: 'application/vnd.pacto.decision.v1+json', action: 'promoted', actor: 'agent:claude', object: 'payments-service', verdict: 'verified' }, { time: '2026-11-01T10:00:00Z', registry: 'ghcr.io', repository: 'acme/payments', digest: 'sha256:aaaaaaaaaaaaaaaa', kind: 'application/vnd.pacto.bundle.v1+yaml', action: 'published', actor: 'repo:acme/payments', object: 'payments-service', tags: ['1.2.0'], verdict: 'verified' }], total: 132, hidden: 0, registries: [] }, objs: ['payments-service'], label: 'eu-prod' }, srcs: [{ id: 'targets-eu', kind: 'target-snapshot', status: 'available', lastSuccessfulSync: '' }] };
     app = mount(ViewCluster, { target: document.body, props: { m: m as never } });
     flushSync();
     expect(text('h1')).toBe('eu-prod');
@@ -714,8 +712,8 @@ describe('the frame on every entity page', () => {
   });
 
   it('owner: a waiting change waits on the team in the Delivery fold, which opens each Stage; the Audit log counts its services\' events', async () => {
-    // the Delivery fold counts the served owner.stages and todo.decide of the team (pkg/facts over the delivery read)
-    serveFacts({ 'owner.stages': { total: 1, known: true, rows: ['payments-service production (payments/payments-production)'], unit: 'Stage' }, 'todo.decide': { total: 2, known: true, rows: ['a', 'b'], unit: 'decision' } });
+    // the Delivery fold counts and lists the served delivery.stages and todo.decide of the team (pkg/facts over the delivery read)
+    serveFacts({ 'delivery.stages': { total: 1, known: true, rows: ['payments-service production (payments/payments-production)'], unit: 'Stage' }, 'todo.decide': { total: 2, known: true, rows: ['payments/a payments-service 2.2.0 staging', 'payments/b payments-service 2.2.0 prod'], unit: 'decision' } });
     const d = { meta, entityStatus: es, entity: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, owner: { services: { total: 1, items: [{ kind: 'service', key: 'payments-service', label: 'payments-service', status: 'Compliant', businessDomain: 'payments' }] } } };
     const team = { members: [], contacts: [], approvals: [], hidden: { members: 0, services: 0 }, relations: { callers: [], callees: [], offerings: [] }, pending: [{ name: 'payments 2.2.0', namespace: 'payments', stage: 'staging', type: 'delivery.pacto.trianalab.io/trust', decision: 'approve' }, { name: 'payments 2.2.0', namespace: 'payments', stage: 'prod', type: 'delivery.pacto.trianalab.io/promote', decision: 'approve' }] };
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, team as never, { list: [], total: 0 }, aud(1, 'payments-team') as never, [], [{ svc: 'payments-service', env: 'production' }]) } });
