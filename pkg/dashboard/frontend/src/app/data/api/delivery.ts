@@ -126,7 +126,7 @@ export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; 
 // gate's dialog draw; null while read, none when Pacto cannot tell. Nothing here picks a step's gates from another ladder.
 export function stepGates(ladder: string, from: string, to: string): Gate[] | null {
   const f = fact('step.gates', { object: `${ladder}/${from}>${to}` });
-  return f.state === 'known' ? f.rows.map(gateOfRow) : null;
+  return f.state === 'loading' ? null : f.state === 'known' ? f.rows.map(gateOfRow) : [];
 }
 const gateOfRow = (row: string): Gate => {
   const v = Object.fromEntries(new URLSearchParams(row)) as Partial<Record<'type' | 'rule' | 'block' | 'state' | 'stages' | 'holds' | 'platform' | 'group', string>>;

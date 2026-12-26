@@ -75,7 +75,7 @@ describe('facts client: stale-while-revalidate (R12-01, RC85)', () => {
     vi.spyOn(api, 'facts').mockImplementation(async ({ keys }) => ({ facts: [{ key: String(keys), total: 1, known: true, rows: [], unit: 'x', scope: {}, asOf: '' }] }) as never);
     await factNow('todo.view');
     resetCore();
-    expect(fact('todo.view')).toBeNull();
+    expect(fact('todo.view').state).toBe('loading');
   });
 });
 

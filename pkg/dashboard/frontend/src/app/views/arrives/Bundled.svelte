@@ -15,7 +15,8 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { detailHref, plural } from '../../kit/kit.ts';
   import { catalog, type Off } from '../../data/builder/reads.ts';
-  import { fact, factSaid } from '../../data/facts.registry.ts';
+  import { fact } from '../../data/facts.registry.ts';
+  import FactFig from '../../kit/FactFig.svelte';
 
   let { name, gpKey }: { name: string; gpKey: string } = $props();
   // R10-22: the create flow's next step (Choose what it bundles) lands here: ?focus=bundled brings the section into view
@@ -44,7 +45,7 @@
     steps: ['Plan the next version with pacto_block_plan and the dependencies.<name> edit path.', 'Show who the change reaches: services created from it later request what it bundles.', 'Stop before publishing: a person publishes the plan by its intent digest.'] }));
 </script>
 
-<section class="sec" id="gp-bundled" aria-labelledby="gpb-h"><h2 class="h4" id="gpb-h" tabindex="-1" {@attach focusAsked}>Bundled offerings <span class="more" {...figAttrs('golden.bundled', name)}>{factSaid(BF)}</span></h2>
+<section class="sec" id="gp-bundled" aria-labelledby="gpb-h"><h2 class="h4" id="gpb-h" tabindex="-1" {@attach focusAsked}>Bundled offerings <span class="more" {...figAttrs('golden.bundled', name)}><FactFig f={BF} /></span></h2>
   <p class="more">Every service created from {name} requests these. A change is the golden path's next version; services created before keep what they have.</p>
   {#if B === undefined}<p class="more" role="status" aria-busy="true">Pacto is reading what it bundles…</p>
   {:else if B === null}<p class="more">Pacto could not read what it bundles, so it is unknown here.</p>

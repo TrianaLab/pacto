@@ -3,7 +3,7 @@
 // "no service calls it" on one surface while another says 1.
 import { it, expect, vi } from 'vitest';
 
-vi.mock('../fact.svelte.ts', async (orig) => ({ ...(await orig<typeof import('../fact.svelte.ts')>()), factNow: async (key: string) => ({ key, total: 1, known: true, rows: ['payments-router'], unit: 'caller', scope: {}, asOf: '' }) }));
+vi.mock('../fact.svelte.ts', async (orig) => ({ ...(await orig<typeof import('../fact.svelte.ts')>()), factNow: async (key: string) => ({ state: 'known', key, total: 1, more: false, rows: ['payments-router'], unit: 'caller', scope: {}, asOf: '' }) }));
 import { withAsk, planOf, setHeld, consumersOf } from './delivery.ts';
 
 it('counts a change\'s consumers the same on the popover and the confirm step', async () => {

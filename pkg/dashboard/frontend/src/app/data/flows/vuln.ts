@@ -74,7 +74,7 @@ export function vulnBar(c: Record<'prod' | 'elsewhere' | 'none' | 'vex' | 'unk',
   if (!c) return { segs: [], max: 1 };
   const n = (f: Fact) => (f.state === 'known' ? f.total : null);
   const seg = (k: number | null, cls: string, t: string, w = k ?? 0): Seg => ({ n: k, w, cls, t });
-  const segs = [seg(n(c.prod), 'vl-prod', 'in production'), seg(n(c.elsewhere), 'vl-stg', c.prod.state === 'unknown' ? 'running, environment unknown' : 'running elsewhere'), seg(n(c.none), 'vl-none', 'not running'), seg(n(c.vex), 'vl-vex', 'not affected (VEX)'), seg(n(c.unk), 'vl-unk', 'Unknown', Math.min(n(c.unk) ?? 0, 3))];
+  const segs = [seg(n(c.prod), 'vl-prod', 'in production'), seg(n(c.elsewhere), 'vl-stg', c.prod.state !== 'known' && c.prod.state !== 'loading' ? 'running, environment unknown' : 'running elsewhere'), seg(n(c.none), 'vl-none', 'not running'), seg(n(c.vex), 'vl-vex', 'not affected (VEX)'), seg(n(c.unk), 'vl-unk', 'Unknown', Math.min(n(c.unk) ?? 0, 3))];
   // the bar's scale: its segments' widths end to end (a layout value, never a figure)
   let w = 0; for (const x of segs) w += x.w;
   return { segs, max: Math.max(1, w) };

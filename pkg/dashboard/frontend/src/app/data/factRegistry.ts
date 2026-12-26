@@ -20,7 +20,7 @@ export type Fact = {
 };
 type Mod = { FACT?: Fact; FACTS?: readonly Fact[] };
 export function facts(): Fact[] {
-  const mods = import.meta.glob(['./**/*.ts', '!./**/*.test.ts', '!./factRegistry.ts'] as never, { eager: true } as never) as Record<string, Mod>;
+  const mods = import.meta.glob(['./**/*.ts', '!./**/*.test.ts', '!./**/*.typetest.ts', '!./factRegistry.ts'] as never, { eager: true } as never) as Record<string, Mod>;
   // a module a test replaced (vi.mock) throws on an export it does not define: it registers nothing
   const of = (m: Mod, k: keyof Mod) => { try { return m[k]; } catch { return undefined; } };
   return Object.entries(mods).filter(([p]) => !p.endsWith('.test.ts')).flatMap(([, m]) => [...(of(m, 'FACT') ? [of(m, 'FACT') as Fact] : []), ...((of(m, 'FACTS') as readonly Fact[] | undefined) ?? [])]);

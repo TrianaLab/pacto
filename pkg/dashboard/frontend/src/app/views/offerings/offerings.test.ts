@@ -486,7 +486,7 @@ describe('the catalog pages', () => {
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/build/golden-paths/http-service', { gp: g });
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'How a developer uses it', 'What does http-service start from, and what did it create?', 'Bundled offerings', 'Audit log about http-service', 'What Pacto writes on every object it creates for golden-path/http-service']);
+      'How a developer uses it', 'What does http-service start from, and what did it create?', 'Bundled offerings …', 'Audit log about http-service', 'What Pacto writes on every object it creates for golden-path/http-service']);
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['See it as teams see it', 'Ask an agent', 'More', '{ } Code']);
     expect([...document.querySelectorAll('.ph-more .ovm-i')].map((b) => b.textContent?.trim())).toEqual(['Change owner', 'Retire golden path', 'Delete golden path']);

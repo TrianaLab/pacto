@@ -109,7 +109,8 @@ import { sourceTone } from '../../data/facts.ts';
   const rest = $derived.by(() => { const shown = new Set(todo.flatMap((x) => (x.finding ? [x.finding.pk] : []))); return m.problems.filter((x) => !shown.has(x.pk)); });
   // Uses: what it needs in one list, the offerings it claims and the services and external systems it calls; a claim's
   // provider is listed once, as the claim. OK, Problem or Can't tell, never fine for what Pacto cannot see.
-  type Use = { name: string; href: string; what: string; tone: string; word: string; claim?: boolean };
+  // dep: the dependency the row stands for (a claim's provider), the name the served service.uses rows carry
+  type Use = { name: string; href: string; what: string; tone: string; word: string; claim?: boolean; dep?: string };
   // the machine strings fold under Details: each claim's pinned digest
   const pinned = $derived(m.claims.filter((c) => c.digest));
   // M11 (cold test 3): Data lists each database, cache or bucket with its backup; Uses lists everything else, once
@@ -129,7 +130,7 @@ import { sourceTone } from '../../data/facts.ts';
   const dataSaid = $derived(dataSummary(Array.isArray(stores) ? stores : null, order));
   // RC12: the list under Uses is the served service.uses rows (each dependency once), the answer its figure counts; the
   // page's own reading of each (its claim, its range, its route) only dresses the row it names
-  const usesRows = $derived(UF.state === 'known' ? UF.rows.map((k): Use => uses.find((u) => u.name === keyName(k)) ?? { name: keyName(k), href: detailHref('svc', keyName(k)), what: '', tone: 'unknown', word: "Can't tell" }) : []);
+  const usesRows = $derived(UF.state === 'known' ? UF.rows.map((k): Use => uses.find((u) => (u.dep ?? u.name) === keyName(k)) ?? { name: keyName(k), href: detailHref('svc', keyName(k)), what: '', tone: 'unknown', word: "Can't tell" }) : []);
   const uses = $derived.by<Use[]>(() => {
     const prov = new Set(m.claims.map((c) => c.provider));
     // a finding about the dependency (it names it as its provider) decides its mark whatever its range reads, with the
@@ -139,7 +140,7 @@ import { sourceTone } from '../../data/facts.ts';
     // provider reports nothing, or Pacto reads no version of the dependency to check its range against
     const claimWhy = m.undelivered ? `${m.undelivered} is not delivered yet, so nothing reports on it` : 'its provider reports nothing on it yet';
     // an attachment shows on its target (r4 C12): never a use of its own, its name beside what it attaches to
-    const cl = m.claims.filter((c) => !data.has(c.offering) && !attOn.has(c.offering) && !loose.includes(c)).map((c): Use => { const rs = m.deps.find((d) => d.name === c.provider)?.rangeStatus, t = toneOf(c.provider, rs === 'out-of-range' ? rs : '') ?? [c.tone, c.word]; const w = attTo.get(c.offering); return { claim: true, name: c.offering, href: detailHref('off', c.offering), what: [claimSaid(c), c.compatibility && c.range !== 'out-of-range' ? `accepts ${c.compatibility}` : '', w?.length ? `with ${w.join(', ')}` : '', t[0] === 'unknown' ? claimWhy : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
+    const cl = m.claims.filter((c) => !data.has(c.offering) && !attOn.has(c.offering) && !loose.includes(c)).map((c): Use => { const rs = m.deps.find((d) => d.name === c.provider)?.rangeStatus, t = toneOf(c.provider, rs === 'out-of-range' ? rs : '') ?? [c.tone, c.word]; const w = attTo.get(c.offering); return { claim: true, dep: c.provider, name: c.offering, href: detailHref('off', c.offering), what: [claimSaid(c), c.compatibility && c.range !== 'out-of-range' ? `accepts ${c.compatibility}` : '', w?.length ? `with ${w.join(', ')}` : '', t[0] === 'unknown' ? claimWhy : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
     const ds = m.deps.filter((d) => !d.offering && !prov.has(d.name)).map((d): Use => { const t = toneOf(d.name) ?? ['unknown', "Can't tell"]; return { name: d.name, href: detailHref(d.ext ? 'ext' : 'svc', d.name), what: [d.ext ? 'external system' : '', d.compatibility ? `accepts ${d.compatibility}` : d.unresolved ? 'no service of that name' : '', t[0] === 'unknown' && !d.unresolved ? `Pacto reads no version of ${d.name} to check the range against` : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
     // r4 C11: a route says which of the service's environments it serves and where people open it, never a bare tick
     // cold test 10 C16: where the version that has the route runs, each environment's declared address and the interface in

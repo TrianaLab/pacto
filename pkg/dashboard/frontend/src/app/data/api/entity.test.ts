@@ -256,7 +256,7 @@ describe('the entity pages', () => {
     // the count is the served service.environments of pay (pkg/facts: its Stages', else where its targets run)
     // and the step's gate results are served (pkg/facts step.*)
     serveFacts({ 'service.environments': { total: 2, known: true, rows: ['test', 'prod'], unit: 'environment' }, 'step.checks|||||pay/prod': F(7, 'gate'), 'step.checksPassing|||||pay/prod': F(7, 'gate'),
-      'step.checksFailing': F(0, 'gate'), 'step.checksWaiting': F(0, 'gate'), 'step.checksUnknown': F(0, 'gate'), 'step.checksNotRun': F(0, 'gate'), 'step.checksAccepted': F(0, 'gate') });
+      'step.checksFailing': F(0, 'gate'), 'step.checksWaiting': F(0, 'gate'), 'step.checksUnknown': F(0, 'gate'), 'step.checksNotRun': F(0, 'gate'), 'step.checksNotHere': F(0, 'gate'), 'step.checksAccepted': F(0, 'gate') });
     app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
     await settle();
     // plain words on the service page (cold test 2, M14): the order a version moves in, and how many checks pass
@@ -294,7 +294,7 @@ describe('the entity pages', () => {
 
   it('owner: counts come from the same answer the cards draw, and nothing invents a member', async () => {
     // the served facts of team:payments-team, as GET /api/facts answers them over this answer's two services
-    serveFacts({ 'team.services|||||team:payments-team': { total: 2, known: true, rows: ['fraud-service', 'payments-service'], unit: 'service' } });
+    serveFacts({ 'services|team:payments-team||||': { total: 2, known: true, rows: ['fraud-service', 'payments-service'], unit: 'service' } });
     const d = { meta, entityStatus: { ...es, services: { ok: 0, warn: 1, err: 0, unknown: 1 } }, entity: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, owner: { services: { total: 2, items: [{ kind: 'service', key: 'fraud-service', label: 'fraud-service', status: 'Warning', businessDomain: 'payments' }, { kind: 'service', key: 'payments-service', label: 'payments-service', status: 'Compliant', businessDomain: 'payments' }] } } };
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }) } });
     await settle();
@@ -306,18 +306,21 @@ describe('the entity pages', () => {
     expect(repos()?.querySelector('summary')?.textContent).toContain('unknown');
     unmount(app!);
     // the team's repositories are the served repositories.inScope of its scope (pkg/facts: the repositories its services build from)
-    serveFacts({ 'team.services|||||team:payments-team': { total: 2, known: true, rows: ['fraud-service', 'payments-service'], unit: 'service' }, 'repositories.inScope|team:payments-team||||': { total: 2, known: true, rows: ['github.com/acme/fraud', 'github.com/acme/payments'], unit: 'repository' } });
+    serveFacts({ 'services|team:payments-team||||': { total: 2, known: true, rows: ['fraud-service', 'payments-service'], unit: 'service' }, 'repositories.inScope|team:payments-team||||': { total: 2, known: true, rows: ['github.com/acme/fraud', 'github.com/acme/payments'], unit: 'repository' } });
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }) } });
     await settle();
     expect(repos()?.querySelector('summary')?.textContent).toContain('2 repositories');
     expect([...repos()!.querySelectorAll('a.chipl')].map((a) => a.getAttribute('href'))).toEqual(['#/repositories/github.com/acme/fraud', '#/repositories/github.com/acme/payments']);
   });
 
-  it('owner: the team page is members, one contact line and one to-do count; the rest sits under More details (#600 M16 phase 11)', () => {
+  it('owner: the team page is members, one contact line and one to-do count; the rest sits under More details (#600 M16 phase 11)', async () => {
+    // the members listed are the served team.members rows (RC12); the team read dresses each
+    serveFacts({ 'team.members': { total: 2, known: true, rows: ['james.wilson', 'a-very-long-member-name@example.com'], unit: 'member' } });
     const d = { meta, entityStatus: es, entity: { kind: 'owner', key: 'team:payments', label: 'payments' }, owner: { services: { total: 0, items: [] } } };
     const team = { members: [{ identity: 'james.wilson', role: 'dri', sources: ['contract-dri'] }, { identity: 'a-very-long-member-name@example.com', role: 'member', sources: ['backstage'], email: 'a@example.com' }], contacts: [{ type: 'docs', value: 'https://docs' }, { type: 'chat', value: '#payments' }], approvals: [], hidden: { members: 0, services: 0 }, relations: { callers: [{ label: 'No identified owner', dependencies: 2 }, { label: 'Owner unknown', dependencies: 2 }, { owner: 'team:checkout', label: 'checkout', dependencies: 1 }], callees: [], offerings: [] }, pending: [] };
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, team as never, { list: [], total: 0 }) } });
     flushSync();
+    await settle();
     expect(text('.tc-contact')).toBe('Chat: #payments');
     expect(text('[data-role="dri"]')).toBe('directly responsible') // R4-23: the one role word set (identity.ts ROLE_SAID);
     expect(document.querySelector('.teamcard .provw, .teamcard .role')).toBeNull();
@@ -560,7 +563,7 @@ describe('the entity pages', () => {
 
   it('domain: the header error count is the server\'s, and the chips the services it names', async () => {
     // the served facts of domain payments: the header and the chips both read services.error's rows
-    serveFacts({ 'services.error||payments|||': { total: 1, known: true, rows: ['orders-service'], unit: 'service' }, 'services.warning||payments|||': { total: 0, known: true, rows: [], unit: 'service' }, 'domain.services|||||payments': { total: 2, known: true, rows: ['orders-service', 'billing'], unit: 'service' } });
+    serveFacts({ 'services.error||payments|||': { total: 1, known: true, rows: ['orders-service'], unit: 'service' }, 'services.warning||payments|||': { total: 0, known: true, rows: [], unit: 'service' }, 'services||payments|||': { total: 2, known: true, rows: ['orders-service', 'billing'], unit: 'service' } });
     const d = { meta, entityStatus: es, entity: { kind: 'domain', key: 'domain:payments', label: 'payments' }, domain: { services: { total: 2, items: [{ kind: 'service', key: 'orders-service', label: 'orders-service', status: 'NonCompliant' }, { kind: 'service', key: 'payments-service', label: 'payments-service', status: 'Compliant' }] }, owners: { items: [] } } };
     app = mount(ViewDomain, { target: document.body, props: { m: domainModel(d as never) } });
     await settle();

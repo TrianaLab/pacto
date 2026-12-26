@@ -160,6 +160,8 @@ func TestFactsGolden(t *testing.T) {
 			put([]string{"services"}, s)
 		}
 	}
+	// Home's ranked teams and domains list the rows of these (RC12): the fleet's answer
+	put([]string{"teams.attention", "domains.attention"}, facts.Scope{})
 	golden(t, factsGoldenPath, table)
 	// every key the Go registry answers: the client's registry test holds each served key to one of these
 	golden(t, factsKeysPath, facts.Keys())

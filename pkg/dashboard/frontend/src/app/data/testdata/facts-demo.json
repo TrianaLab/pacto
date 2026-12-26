@@ -1,4 +1,37 @@
 {
+ "domains.attention|||||": {
+  "key": "domains.attention",
+  "total": 23,
+  "known": true,
+  "rows": [
+   "payments",
+   "commerce",
+   "fulfillment",
+   "inventory",
+   "analytics",
+   "messaging",
+   "identity",
+   "loyalty",
+   "support",
+   "risk",
+   "media",
+   "reviews",
+   "platform",
+   "search",
+   "pricing",
+   "orders",
+   "content",
+   "marketplace",
+   "mobile",
+   "partners",
+   "tax",
+   "billing",
+   "checkout"
+  ],
+  "unit": "domain",
+  "scope": {},
+  "asOf": "0001-01-01T00:00:00Z"
+ },
  "services.error|dri:partner-integrations||||": {
   "key": "services.error",
   "total": 0,
@@ -2473,6 +2506,48 @@
   "scope": {
    "domain": "tax"
   },
+  "asOf": "0001-01-01T00:00:00Z"
+ },
+ "teams.attention|||||": {
+  "key": "teams.attention",
+  "total": 32,
+  "known": true,
+  "rows": [
+   "payments",
+   "logistics-team",
+   "data-platform",
+   "catalog-team",
+   "growth-team",
+   "identity-team",
+   "commerce-team",
+   "support-team",
+   "checkout",
+   "messaging-team",
+   "risk",
+   "frontend-team",
+   "media-team",
+   "reviews-team",
+   "platform-foundations",
+   "billing",
+   "infra-data",
+   "orders",
+   "platform-foundations-security",
+   "platform",
+   "team-bookings",
+   "partner-integrations",
+   "content-team",
+   "finance-team",
+   "mobile-team",
+   "payments-ops",
+   "pricing-team",
+   "search-team",
+   "ledger-team",
+   "platform-data",
+   "platform-security",
+   "team-storage"
+  ],
+  "unit": "team",
+  "scope": {},
   "asOf": "0001-01-01T00:00:00Z"
  }
 }

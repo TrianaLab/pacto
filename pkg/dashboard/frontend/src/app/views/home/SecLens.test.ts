@@ -17,23 +17,30 @@ afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTM
 const draw = (exc = '') => { app = mount(SecLens, { target: document.body, props: { V: V as never, base: '#/?show=all&lens=security', asOf: '2026-12-01T00:00:00Z', exc } }); flushSync(); return document.body; };
 
 describe('the Security lens lists (M15l)', () => {
-  it('lists every open advisory, each opening its page, with its package', () => {
+  it('lists every open advisory, each opening its page, with its package', async () => {
+    // the list is the served security.advisories rows (RC12), worst first; the home read dresses each row
+    serveFacts({ 'security.advisories': { total: 2, known: true, rows: ['CVE-2026-1', 'CVE-2026-2'], unit: 'advisory' } });
     const b = draw();
+    await settle();
     expect([...b.querySelectorAll('[data-secadv] a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['CVE-2026-1', '#/vulnerabilities/CVE-2026-1'], ['CVE-2026-2', '#/vulnerabilities/CVE-2026-2']]);
     expect(b.querySelector('[data-secadv="CVE-2026-1"]')!.textContent).toContain('in jsonkit');
     expect(b.querySelector('[data-secadv="CVE-2026-2"]')!.textContent).toContain('production unknown');
   });
   it('lists the exceptions in force, each opening its own exception, and filters the ones that expire soon or one service', async () => {
     // how many expire soon is the served fact (pkg/facts security.expiringSoon), as the Go handler answers it
-    serveFacts({ 'security.expiringSoon': { total: 1, known: true, rows: ['pay|CVE-2026-3'], unit: 'exception' }, 'security.exceptions': { total: 2, known: true, rows: [], unit: 'exception' } });
+    // each list is the rows of the fact its heading draws (RC12): every exception, those expiring soon, one service's
+    serveFacts({ 'security.expiringSoon': { total: 1, known: true, rows: ['pay|CVE-2026-3'], unit: 'exception' }, 'security.exceptions': { total: 2, known: true, rows: ['pay|CVE-2026-3', 'web|CVE-2026-4'], unit: 'exception' },
+      'security.exceptions||||||web': { total: 1, known: true, rows: ['web|CVE-2026-4'], unit: 'exception' } });
     let b = draw();
     await settle();
     expect(b.querySelector('#sec-exc-h')!.textContent).toContain('1 expires within 7 days');
     expect(b.querySelector('[data-secexc="pay"] a')!.getAttribute('href')).toBe('#/vulnerabilities/CVE-2026-3?do=exception&exc=update%3Apay');
     expect(b.querySelector('[data-secexc="pay"]')!.textContent).toContain('expires 2026-12-03 (in 2 days)');
     unmount(app!); app = undefined; b = draw('soon');
+    await settle();
     expect([...b.querySelectorAll('[data-secexc]')].map((x) => x.getAttribute('data-secexc'))).toEqual(['pay']);
     unmount(app!); app = undefined; b = draw('web');
+    await settle();
     expect([...b.querySelectorAll('[data-secexc]')].map((x) => x.getAttribute('data-secexc'))).toEqual(['web']);
   });
   it('promises in its toggle only what the map draws', () => {

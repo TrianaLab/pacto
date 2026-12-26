@@ -61,7 +61,7 @@ const scopeOfId = (id: string): FactScope => {
 };
 const land = (id: string, f: FactAnswered) => {
   const was = store[id];
-  store[id] = f.state === 'unknown' && was?.state === 'known' ? { ...was, stale: true } : f; fresh.add(id);
+  store[id] = f.state !== 'known' && was?.state === 'known' ? { ...was, stale: true } : f; fresh.add(id);
   if (was?.state === 'known' && f.state === 'known' && was.total !== f.total) for (const m of movers) m(f.key, scopeOfId(id), was.total, f.total);
   for (const w of waiting.get(id)?.ws ?? []) w(f); waiting.delete(id); for (const l of landers) l();
 };
@@ -154,7 +154,7 @@ export function refreshFacts(prefix: string) {
 
 // factSaid: a fact in words by its unit ("3 services"), "unknown" when Pacto cannot tell, "…" while it is read
 // one: the word a sentence counts the rows by when the fact's unit reads wrong there ("6 services call it", never "6 callers call it")
-export const factSaid = (f: Fact, many?: string, one?: string): string => (f.state === 'loading' ? '…' : f.state === 'unknown' ? 'unknown' : plural(f.total, one ?? f.unit, many ?? f.many));
+export const factSaid = (f: Fact, many?: string, one?: string): string => (f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : plural(f.total, one ?? f.unit, many ?? f.many));
 // factMore: how many rows of a known fact a list folded after shown leaves under Show more (a fact read or unknown has no
 // rows to fold: the caller words it as such)
 export const factMore = (f: FactKnown, shown: number): number => Math.max(0, f.total - shown);

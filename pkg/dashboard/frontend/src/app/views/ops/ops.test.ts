@@ -66,10 +66,13 @@ describe('Metrics', () => {
     expect(document.querySelector('.kpis')).toBeNull();
   });
 
-  it('reads Unknown, never 0, for a figure the answer leaves out', () => {
+  it('reads Unknown, never 0, for a figure the answer leaves out', async () => {
     const stats = { asOf: '2026-11-30T10:00:00Z', buckets: [bucket(7, { clear: 2, blocked: 1, unverified: 0 }), bucket(7)], services: [], completeness: 'partial' };
+    // the tiles are the served metric facts only (RC13): none answers, so every tile reads Unknown, never 0
+    serveFacts({});
     app = mount(ViewMetrics, { target: document.body, props: { stats: stats as never, route: at('#/metrics') } });
     flushSync();
+    await settle();
     const v = [...document.querySelectorAll('.kpi .v')].map((x) => x.textContent);
     // four key figures: time to prod, change failure rate, changes stopped, promotions
     expect(v).toEqual(['Unknown', 'Unknown', 'Unknown', 'Unknown']);
@@ -415,17 +418,24 @@ describe('W09 one set per delivery figure', () => {
   const T = (of: number, bad: number) => ({ environments: [{ environment: 'prod', leadTime: {}, failed: { count: bad, of }, rolledBack: { count: 0, of }, changeFailures: { count: bad, of } }] });
   // the server's answer (get-stats delivery): the view draws it, it computes nothing
   const dl = (of: number, bad: number) => ({ environments: ['prod'], promotions: of, changeFailures: bad, ...(of ? { ratePercent: Math.round((100 * bad) / of) } : {}), leadTime: { ...(of ? { p50Seconds: 13320 } : {}), joined: of, unjoined: 0 } });
-  it('draws the tiles and the time-to-prod chart from that set, and drills into exactly it', () => {
+  it('draws the tiles and the time-to-prod chart from that set, and drills into exactly it', async () => {
     let app2: ReturnType<typeof mount> | undefined;
+    // the tiles are the served metrics of the window (RC13: pkg/facts metric.*, never /api/stats): 115 promotions, 2 failed,
+    // a lead time of 3.7 hours over them
+    const M = (total: number, unit: string, value?: number) => ({ total, known: true, rows: Array.from({ length: total }, (_, i) => `r${i}`), unit, ...(value != null ? { value } : {}) });
+    serveFacts({ 'metric.promotions': M(115, 'promotion'), 'metric.changeFailures': M(2, 'failed change'), 'metric.leadTime': M(115, 'promotion', 3.7) });
     const st = (of: number, bad: number) => ({ asOf: '2026-11-30T10:00:00Z', buckets: [], services: [], completeness: 'complete', totals: { changes: 0, breakingCaught: { distinct: 0, runs: 0 }, consumersProtected: { count: 0, unknown: 0 }, gates: { clear: 0, blocked: 0, unverified: 0 }, environments: T(of, bad).environments }, delivery: dl(of, bad), leadTimeGroups: [{ key: 'chain-end', leadTime: { p50Seconds: 13320, p90Seconds: 13320 }, buckets: [{ p50Seconds: 13320 }] }] });
     app2 = mount(ViewMetrics, { target: document.body, props: { stats: st(115, 2) as never, route: at('#/metrics?window=month&svc=pay') } });
     flushSync();
+    await settle();
     expect(document.querySelector('[data-promoted]')!.textContent).toBe('115');
     expect(document.querySelector('#m-cfr a')!.getAttribute('href')).toBe('#/metrics/runs?window=month&metric=changeFailures&group=chain-end&svc=pay');
     expect(document.querySelector('#m-prom a')!.getAttribute('href')).toBe('#/metrics/runs?window=month&metric=promotions&group=chain-end&svc=pay');
     unmount(app2); document.body.innerHTML = '';
+    serveFacts({ 'metric.promotions': M(0, 'promotion'), 'metric.changeFailures': M(0, 'failed change'), 'metric.leadTime': M(0, 'promotion') });
     app2 = mount(ViewMetrics, { target: document.body, props: { stats: st(0, 0) as never, route: at('#/metrics?window=month') } });
     flushSync();
+    await settle();
     expect(document.querySelector('#m-ttp .v')!.textContent).toBe('No data in this window');
     expect(document.querySelector('#m-cfr .v')!.textContent).toBe('No data in this window');
     expect(document.querySelector('svg#ttp, [data-lc="ttp"]'), 'no chart beside No data').toBeNull();

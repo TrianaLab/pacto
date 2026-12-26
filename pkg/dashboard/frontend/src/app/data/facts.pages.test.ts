@@ -67,6 +67,9 @@ describe('one key, one number on every page (R11-01)', () => {
     location.hash = '#/?group=domain';
     app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'domain',  groups: around('domain', dom) as never }), group: 'domain', clusters: null } });
     await settle();
+    // the ranked list is the served domains.attention rows (RC12): a domain past the seventh sits under the fold
+    const fold = document.querySelector<HTMLDetailsElement>('#map-list details.bmore');
+    if (fold && !homeRow(dom)) { fold.open = true; fold.dispatchEvent(new Event('toggle')); await settle(); }
     const onHome = homeRow(dom);
     unmount(app); app = null; document.body.innerHTML = '';
     const d = { meta, entityStatus: es, entity: { kind: 'domain', key: dom, label: dom }, domain: { services: { total: 0, items: [] } } };

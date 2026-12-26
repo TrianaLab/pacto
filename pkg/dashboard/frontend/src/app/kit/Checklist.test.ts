@@ -18,7 +18,7 @@ describe('Checklist', () => {
       { gate: 'check', label: 'Contract check', tri: 'OK', state: 'pass', text: 'Contract check: OK' },
     ];
     const fact = (total: number, rows: string[] = []) => ({ total, known: true, rows, unit: 'gate' });
-    serveFacts({ 'step.checks': fact(3), 'step.checksFailing': fact(1, ['budget']), 'step.checksAccepted': fact(1, ['vuln']), 'step.checksPassing': fact(1), 'step.checksWaiting': fact(0), 'step.checksUnknown': fact(0), 'step.checksNotRun': fact(0) });
+    serveFacts({ 'step.checks': fact(3), 'step.checksFailing': fact(1, ['budget']), 'step.checksAccepted': fact(1, ['vuln']), 'step.checksPassing': fact(1), 'step.checksWaiting': fact(0), 'step.checksUnknown': fact(0), 'step.checksNotRun': fact(0), 'step.checksNotHere': fact(0) });
     app = mount(Checklist, { target: document.body, props: { checks, step: 'payments/prod' } });
     flushSync();
     await settle();

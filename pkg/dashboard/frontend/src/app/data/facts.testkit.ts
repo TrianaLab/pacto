@@ -16,9 +16,12 @@ export function serveFacts(table: Served) {
   dropFacts();
   return vi.spyOn(api, 'facts').mockImplementation(async (q) => ({
     facts: (q.keys ?? '').split(',').filter(Boolean).map((k) => {
-      const f = table[scopeKey(k, q)] ?? table[k]; // a bare key answers every scope
-      const rows = f ? (q.rows != null && q.rows >= 0 ? (f.rows ?? []).slice(0, q.rows) : f.rows ?? []) : [];
-      return f ? { ...f, key: k, rows, more: rows.length < f.total, scope: {}, asOf: '' } : { key: k, total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' };
+      // a key|team|domain|env|cluster|object|service entry answers one service's slice; a bare key answers every scope
+      const f = (q.service ? table[`${scopeKey(k, q)}|${q.service}`] : undefined) ?? table[scopeKey(k, q)] ?? table[k];
+      // one page of the rows, as the handler pages them (offset, rows)
+      const off = q.offset ?? 0, all = f?.rows ?? [];
+      const rows = q.rows != null && q.rows >= 0 ? all.slice(off, off + q.rows) : all.slice(off);
+      return f ? { ...f, key: k, rows, more: off + rows.length < f.total, scope: {}, asOf: '' } : { key: k, total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' };
     }),
   }) as never);
 }
