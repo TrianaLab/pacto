@@ -17,11 +17,10 @@
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
   // the dialogs load when they open, each through the one chunk read (kit/Chunk.svelte), so a file that does not arrive says so
-  const LAZY = { help: () => import('./ShortcutsDialog.svelte'), connect: () => import('./ConnectDialog.svelte'), agents: () => import('./AgentsDialog.svelte'), code: () => import('./CodeDialog.svelte'), act: () => import('./kit/ActionConfirm.svelte'), signin: () => import('./SignInDialog.svelte') };
+  const LAZY = { help: () => import('./ShortcutsDialog.svelte'), connect: () => import('./ConnectDialog.svelte'), agents: () => import('./AgentsDialog.svelte'), code: () => import('./CodeDialog.svelte'), act: () => import('./kit/ActionConfirm.svelte'), signin: () => import('./SignInDialog.svelte'), glossary: () => import('./GlossaryDialog.svelte') };
   import Chunk from './kit/Chunk.svelte';
   import FactFig from './kit/FactFig.svelte';
   import type { Fact } from './data/fact.svelte.ts';
-  import GlossaryDialog from './GlossaryDialog.svelte';
   import PromptDialog from './PromptDialog.svelte';
   import ToastAct from './kit/ToastAct.svelte';
   import Act from './kit/Act.svelte';
@@ -408,7 +407,7 @@
 <div id="dlg-root">{#if ui.dialog}{@const d = ui.dialog}
   {#if d.kind === 'help'}<Chunk load={LAZY.help}>{#snippet children(M)}<M.default />{/snippet}</Chunk>
   {:else if d.kind === 'connect'}<Chunk load={LAZY.connect}>{#snippet children(M)}<M.default />{/snippet}</Chunk>
-  {:else if d.kind === 'glossary'}<GlossaryDialog term={d.term} />
+  {:else if d.kind === 'glossary'}<Chunk load={LAZY.glossary}>{#snippet children(M)}<M.default term={d.term} />{/snippet}</Chunk>
   {:else if d.kind === 'agents'}<Chunk load={LAZY.agents}>{#snippet children(M)}<M.default tools={d.tools} page={d.page} />{/snippet}</Chunk>
   {:else if d.kind === 'prompt'}<PromptDialog spec={d.spec} />
   {:else if d.kind === 'code'}<Chunk load={LAZY.code}>{#snippet children(M)}<M.default code={d.code} file={d.file ?? 0} />{/snippet}</Chunk>

@@ -434,7 +434,9 @@ func TestPreviewLifetimeAnswersOnlyForItself(t *testing.T) {
 	}
 	other := ext
 	other.Edit = &Edit{Set: map[string]any{previewExpires: ext.Edit.Set[previewExpires]}, Values: map[string]any{"x": 1}}
-	if PreviewLifetime(other) || PreviewLifetime(Change{Kind: KindService, Name: "orders"}) {
+	setsMore := ext
+	setsMore.Edit = &Edit{Set: map[string]any{previewExpires: ext.Edit.Set[previewExpires], "x": 1}}
+	if PreviewLifetime(other) || PreviewLifetime(setsMore) || PreviewLifetime(Change{Kind: KindService, Name: "orders"}) {
 		t.Fatal("an edit that sets more, or no preview, is no lifetime edit")
 	}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: routeService("nowhere", "internal")}}, Registry: gatewayRegistry()})

@@ -17,7 +17,9 @@
   import { refusalSaid, roleRefusal, type RefusalLike } from '../data/refusal.ts';
   import { missingSaid } from '../data/core.ts';
   import Waiting from './Waiting.svelte';
-  import WhoCan from './WhoCan.svelte';
+  import Chunk from './Chunk.svelte';
+  // WhoCan loads with the first refusal that asks (kit/Chunk, as kit/Act does), so the shell's first load never carries the ask's reads
+  const whoCan = () => import('./WhoCan.svelte');
   export type ReadState = 'loading' | 'slow' | 'partial' | 'empty' | 'notFound' | 'noMatch' | 'refused' | 'error';
   type Act = { label: string; href?: string; onclick?: () => void };
   type P = {
@@ -40,7 +42,7 @@
 {#if state === 'loading'}<Waiting say={say || 'Loading…'} {retry} {...rest} />
 {:else if state === 'error' || state === 'slow'}<p class="callout {f?.kind === 'slow' ? 'warn' : 'err'}" role="alert" data-load-error={f?.kind} data-state={state} {...rest}>{f?.text}{' '}<button type="button" class="btn sm" onclick={again} data-load-error-act>{f?.act}</button></p>
 {:else if state === 'partial'}{#if missing?.length}<p class="callout err" role="alert" data-load-error="failed" data-state="partial" data-missing={missing.join('|')} {...rest}>Pacto could not read {missingSaid(missing)}, so {what} {what.endsWith('s') ? 'are' : 'is'} unknown.{' '}<button type="button" class="btn sm" onclick={again} data-load-error-act>Try again</button></p>{/if}
-{:else if state === 'refused' && s}<p class="callout {tone}" role="alert" data-refusal data-state="refused" data-code={r?.code || undefined}>{s.cause}{' '}{#if ask}<WhoCan {owner} what={s.next.what} />{:else if s.next.href}<a href={s.next.href} data-refusal-next>{s.next.text}</a>{:else}<span data-refusal-next>{s.next.text}</span>{/if}{#if !ask}.{/if}{#if s.next.cli}{' '}<details class="lbl" data-refusal-code><summary>Code</summary><code class="mono">{s.next.cli}</code></details>{/if}</p>
+{:else if state === 'refused' && s}<p class="callout {tone}" role="alert" data-refusal data-state="refused" data-code={r?.code || undefined}>{s.cause}{' '}{#if ask}<Chunk load={whoCan}>{#snippet children(W)}<W.default {owner} what={s.next.what} />{/snippet}</Chunk>{:else if s.next.href}<a href={s.next.href} data-refusal-next>{s.next.text}</a>{:else}<span data-refusal-next>{s.next.text}</span>{/if}{#if !ask}.{/if}{#if s.next.cli}{' '}<details class="lbl" data-refusal-code><summary>Code</summary><code class="mono">{s.next.cli}</code></details>{/if}</p>
 {:else if state === 'noMatch'}<p class="more" data-nomatch data-state="noMatch" role="status">No {where} matches “{q}”. <button type="button" class="linkb" data-nomatch-everywhere onclick={() => searchFor(q)}>Search everything for “{q}”</button></p>
 {:else}
 <!-- the title, the reason and the actions are separate words (W30 W39: "delivered.Search Pacto" ran together) -->

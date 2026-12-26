@@ -14,7 +14,9 @@ import (
 // teamKeyOf is the one team key (data/api/identity.ts teamKey): team-x, team/x, x-team and x are one team.
 var teamAffix = regexp.MustCompile(`^team[-/:\s]+|[-/\s]+team$`)
 
-func teamKeyOf(t string) string { return teamAffix.ReplaceAllString(strings.ToLower(strings.TrimSpace(t)), "") }
+func teamKeyOf(t string) string {
+	return teamAffix.ReplaceAllString(strings.ToLower(strings.TrimSpace(t)), "")
+}
 
 // narrative is the services the demo's story and its audit routes act on (Home, Delivery, the decision pages and the
 // Stages the Switch person menu is for). ponytail: a named list, not every Stage of the 18-domain organization, whose

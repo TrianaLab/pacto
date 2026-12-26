@@ -111,7 +111,7 @@ describe('Frame', () => {
     location.hash = ''; localStorage.removeItem('pacto-nav');
   });
 
-  it('holds who you are in the User menu: profile, theme, Pacto mode and Connect an agent; Help sits in the top bar (#600 M16 phase 3, flow audit C12)', () => {
+  it('holds who you are in the User menu: profile, theme, Pacto mode and Connect an agent; Help sits in the top bar (#600 M16 phase 3, flow audit C12)', async () => {
     app = mount(Frame, { target: document.body, props: { ...props, attLabel: 'the payments team', attention: { key: 'todo.own', total: 21, known: true, rows: [], unit: 'to-do', scope: {}, asOf: '' } } });
     flushSync();
     expect(document.querySelector('a[data-route="home"]')!.getAttribute('aria-label')).toBe('Home, 21 things to do for the payments team');
@@ -134,10 +134,12 @@ describe('Frame', () => {
     flushSync();
     expect(document.querySelector('#user-menu')).toBeNull();
     // the Glossary is one visible click away; it opens with its title focused, as every dialog does (cold test 14 C4)
+    // the Glossary loads with its first open (kit/Chunk), as every dialog off the shell's first load does
+    await import('./GlossaryDialog.svelte');
     (document.querySelector('#help-btn') as HTMLButtonElement).click();
     flushSync();
-    expect(document.querySelector('#dlg-root h2')!.textContent).toBe('Glossary');
-    expect(document.activeElement?.tagName).toBe('H2');
+    await vi.waitFor(() => expect(document.querySelector('#dlg-root h2')?.textContent).toBe('Glossary'));
+    await vi.waitFor(() => expect(document.activeElement?.tagName).toBe('H2'));
     expect(location.hash, 'its address can be shared').toMatch(/[?&]glossary=1/);
     closeDialog(); flushSync();
     expect(location.hash).not.toMatch(/glossary/);
