@@ -289,12 +289,12 @@ func (s *Server) registerDeliveryOperations(api huma.API) {
 	s.registerSteps(api)
 	huma.Register(api, reg(huma.Operation{OperationID: "delivery-caller", Method: http.MethodGet, Path: "/api/delivery/caller",
 		Summary: "Who delivery says I am",
-		Description: "The caller as the API server names them, their actor class (human, agent, break-glass or controller) and how it was decided, " +
+		Description: "The caller as the API server names them, their actor class (human, agent, emergency access, read as \"break-glass\", or controller) and how it was decided, " +
 			"when they last logged in, whether a question that names no team has nobody who may answer it and whether owner teams narrow who may answer."}), s.deliveryCaller)
 	huma.Register(api, reg(huma.Operation{OperationID: "delivery-inbox", Method: http.MethodGet, Path: "/api/delivery/inbox",
 		Summary: "What waits on me",
 		Description: "Held operations whose decision by the caller the promoter would count: the caller may update the Stage's workload and, when owner teams narrow who may answer, " +
-			"is in a team the question names (break-glass also gets those that name no team), with the decision asked and the affected services; " +
+			"is in a team the question names (emergency access also gets those that name no team), with the decision asked and the affected services; " +
 			"a change whose update rights could not be checked marks the answer partial. Also the frozen Stages of the caller's services " +
 			"(every frozen Stage they can read when owner teams do not narrow) and the Errored operations on them."}), s.deliveryInbox)
 	huma.Register(api, reg(huma.Operation{OperationID: "delivery-breakglass", Method: http.MethodGet, Path: "/api/delivery/breakglass",
