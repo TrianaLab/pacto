@@ -8,6 +8,8 @@ import { draftOwner } from '../draftWords.ts';
 import { cached } from '../core.ts';
 import { cfHref } from '../api/arrives.ts';
 import * as store from '../draftStore.ts';
+import { readAudit } from '../api/ops.ts';
+import { audVer } from '../api/audit.ts';
 import { builderHref } from '../../kit/doors.ts';
 import { session } from '../../../lib/session.svelte.ts';
 import type { BlockDraftList } from '../../../lib/api.ts';
@@ -88,17 +90,33 @@ export function mineOf(l: BlockDraftList | null, me: string, n = 3): PendingDraf
 // pendingNames (R14-08, RC46): the names the pending drafts of kind hold, the server's and this tab's sends alike, so a
 // default name a page proposes for a new object (a source's argocd) never collides with a draft already waiting
 export const pendingNames = (l: BlockDraftList | null, kind: string): string[] => (l?.drafts ?? []).filter((d) => d.kind === kind && !!d.name).map((d) => d.name as string);
-// staleBase (R14-08, RC46): the one answer of a builder whose draft was made on published version from and that now reads
-// version to as published. same: nothing moved (or the draft names no version yet, which it takes silently); behind: the
-// read is not newer than the draft's base, a read taken before the person's own publish landed (1.9.0 published, the page
-// still reads 1.8.0): the draft keeps its base, nothing re-bases and nothing is said; own: a version this person published
-// (draftStore ownPublished): re-based without a word; other: someone else published since: re-based, and said.
-export type StaleBase = 'same' | 'behind' | 'own' | 'other';
+// RC46: who published a version is the server's record of it, never this browser's memory: the Audit log's publish
+// record of that version (its actor), read here. A Served is only made by publishedVersion (its brand is this module's
+// own symbol, so the compiler refuses one written anywhere else), so staleBase cannot be
+// answered from a guess (another tab, a cleared storage or a publish answer without a reference all read the same
+// server record). by: who published it, null when the log names nobody (the registry records no person).
+declare const SERVED: unique symbol;
+export type Served = { readonly version: string; readonly by: string | null; readonly [SERVED]: true };
+const who = (a: string) => a.replace(/ on behalf of .*/, '').trim().toLowerCase();
+export async function publishedVersion(service: string, version: string): Promise<Served> {
+  const page = version ? await readAudit({ object: [service], action: ['published'], scope: 'fleet' }).catch(() => null) : null;
+  const e = (page?.events ?? []).find((x) => x.object === service && bare(audVer(x)) === bare(version) && !!x.actor);
+  return { version, by: e?.actor ?? null } as Served;
+}
+// staleBase (R14-08, RC46): the one answer of a builder whose draft (its record: the base revision it was made on and its
+// author) now reads served as the newest published version. same: nothing moved (or the draft names no base yet, which it
+// takes silently); behind: the read is not newer than the draft's base, a read taken before the person's own publish
+// landed: the draft keeps its base, nothing re-bases and nothing is said; own: the server records the draft's author as
+// who published it: re-based without a word; other: the server records someone else: re-based, and said; unknown: the
+// server names nobody: re-based, and said in words that claim no one.
+export type StaleBase = 'same' | 'behind' | 'own' | 'other' | 'unknown';
 const bare = (v: string) => v.replace(/^v/, '');
-export function staleBase(obj: store.Target, from: string | undefined, to: string): StaleBase {
+export function staleBase(draft: { rev?: string; by?: string }, served: Served): StaleBase {
+  const from = draft.rev, to = served.version;
   if (!from || !to || bare(from) === bare(to)) return 'same';
   if (bare(to).localeCompare(bare(from), undefined, { numeric: true }) <= 0) return 'behind';
-  return store.ownPublished(obj, to) ? 'own' : 'other';
+  if (served.by == null) return 'unknown';
+  return draft.by && who(served.by) === who(draft.by) ? 'own' : 'other';
 }
 
 export const FACT: Fact = { id: 'pending-drafts', kind: 'pending', selector: 'data/builder/drafts.ts#pendingAt', read: 'blockDrafts', surfaces: ['data-draft'] };

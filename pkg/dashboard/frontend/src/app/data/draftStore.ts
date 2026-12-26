@@ -251,22 +251,7 @@ function twinOf(kind: string, name: string, target: Target, source: string | und
   return all().find((r) => r.kind === kind && r.name !== name && identityOf(r) === id && byOf(r.value) === by) ?? null;
 }
 export const mine = (r: Pick<DraftRec<unknown>, 'target'>, obj: Target) => r.target.kind === obj.kind && r.target.name === obj.name;
-onWritten((op, obj, res) => { heard(op, obj, String((res as { id?: string } | null)?.id ?? '')); if (DRAFT_EFFECT[op as WriteOp] === 'clear') noteOwn(obj, res); });
-// R13-10 (RC46): the versions this person published of each object, from what the publish answered it wrote (its ref's tag,
-// oci://repo:1.6.0, or each step's), kept per fleet across reloads: a builder re-basing a draft on a newer version says
-// "published since this draft started" only of a version someone else published, never of the person's own publish
-const OWN = 'pacto.ownpub';
-const ownKey = () => OWN + (fleetId() ? `|${fleetId()}` : '');
-const ownMap = (): Record<string, string[]> => { try { return JSON.parse(store()?.getItem(ownKey()) || '{}') as Record<string, string[]>; } catch { return {}; } };
-const tagOf = (ref: string) => ref.replace(/@sha256:.*$/, '').match(/:([^/:]+)$/)?.[1] ?? '';
-export function noteOwn(obj: Target, res: unknown): void {
-  const r = res as { ref?: string; steps?: { ref?: string; name?: string }[] } | null;
-  const tags = [r?.ref ?? '', ...(r?.steps ?? []).filter((x) => !x.name || x.name === obj.name).map((x) => x.ref ?? '')].map(tagOf).filter(Boolean);
-  if (!tags.length) return;
-  const m = ownMap(), k = tk(obj); m[k] = [...new Set([...(m[k] ?? []), ...tags])].slice(-20);
-  try { store()?.setItem(ownKey(), JSON.stringify(m)); } catch { /* storage off */ }
-}
-export const ownPublished = (obj: Target, version: string): boolean => !!version && (ownMap()[tk(obj)] ?? []).some((v) => v.replace(/^v/, '') === version.replace(/^v/, ''));
+onWritten((op, obj, res) => heard(op, obj, String((res as { id?: string } | null)?.id ?? '')));
 // replace: a draft written whole (its base and ask as well), for a store that edits all three at once (the platform map)
 // source (RC46): what it builds from, as save's: required, so the draft is keyed to object, source and base
 export function replace<T>(kind: string, name0: string, r: { rev: string; value: T; base: T | null; asked: T | null; source: string } | null): void {

@@ -22,7 +22,7 @@
   import { mayPublish, mayDraft, ownWant, mineTeam, MINE, PLATFORM, teamRef } from '../../data/builder/perm.ts';
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark, openSlots } from '../../data/builder/states.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
-  import { readPending, staleBase } from '../../data/builder/drafts.ts';
+  import { readPending, staleBase, publishedVersion } from '../../data/builder/drafts.ts';
   import { waitingOfferings, sharedOffered } from '../../data/builder/catalog.ts';
   import { VIEW_ONLY_WHY } from '../../data/changeFlow.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
@@ -70,6 +70,7 @@
   import { doorSaid, doorTitle } from '../../kit/doors.ts';
   import { removeDraft } from '../../data/facts.ts';
   import { watch as watchDrafts } from '../../data/draftStore.ts';
+  import { actorShort } from '../../data/ax/reads.ts';
   import { toastAct } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn } from './addItem.ts';
@@ -245,13 +246,17 @@
     // ponytail: read once per drawing; a publish here moves it (markPublished), a change made elsewhere shows on reopening
     const meN = node(c, me)!; if (!meN.base) meN.base = { owner: m.team || undefined, domain: m.domain || undefined };
     // RC46: the draft edits the newest published version; one published since it started (another tab, person or agent)
-    // re-bases it, and says so
-    // R13-10 (RC46): a version this person published (draftStore ownPublished) re-bases the draft without a word: it is no
-    // concurrent publish
-    // R14-08 (RC46): the one stale-base answer (data/builder/drafts.ts staleBase): a read older than the draft's base (the
-    // person's own publish not read back yet) never re-bases it backwards nor says someone else published
-    const sb = staleBase({ kind: 'service', name: m.name }, c.rev, m.version ?? '');
-    if (m.version && sb !== 'behind' && rebase(c, m.name, m.version, { owner: m.team || undefined, domain: m.domain || undefined })) { if (sb === 'other') say(`${m.name} ${m.version} was published since this draft started: your changes now apply to ${m.version}.`); keep(); }
+    // re-bases it. The one stale-base answer (data/builder/drafts.ts staleBase) compares the draft's record (its base
+    // revision and author) with the server's record of who published the newest version: the person's own publish re-bases
+    // without a word, whatever this browser remembers; a read older than the draft's base never re-bases it backwards
+    if (m.version) void publishedVersion(m.name, m.version).then((served) => {
+      if (c.scope !== m.name) return;
+      const sb = staleBase(c, served);
+      if (sb === 'behind' || !rebase(c, m.name, served.version, { owner: m.team || undefined, domain: m.domain || undefined })) return;
+      if (sb === 'other') say(`${m.name} ${served.version} was published by ${actorShort(served.by ?? '')} since this draft started: your changes now apply to ${served.version}.`);
+      else if (sb === 'unknown') say(`${m.name} ${served.version} was published since this draft started: your changes now apply to ${served.version}.`);
+      keep();
+    });
     // its interfaces, so a gateway can route one; and which neighbours are gateways. A service just published from a golden
     // path drew none of its own: what the fleet reads is both its published interfaces and its drawing, so publishing
     // leaves no change behind (round 9, D2: the leave guard said "1 change is not published" right after Published)

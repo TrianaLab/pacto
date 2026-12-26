@@ -2,7 +2,7 @@
 // pending count of a page says how many of all it lists. R8-36: a withdrawal of your own draft never says "its author".
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as store from '../draftStore.ts';
-import { EDIT_AT, localAt, pendingAt, draftObject, listsOn, staleBase, pendingNames } from './drafts.ts';
+import { EDIT_AT, localAt, pendingAt, draftObject, listsOn, staleBase, pendingNames, type Served } from './drafts.ts';
 import { sourceName } from '../../views/ops/ops.ts';
 import { withdrawnSaid } from '../draftWords.ts';
 
@@ -52,17 +52,20 @@ describe('withdrawing a draft names its author per person (R8-36)', () => {
   });
 });
 
-// R14-08 (RC46): the one stale-base answer. Right after the person published 1.9.0 the page may still read 1.8.0: that read is
-// behind the draft, so nothing re-bases and nothing says someone else published; the person's own publish re-bases silently;
-// only a version someone else published is said
-it('says a newer base was published only when someone else published it', () => {
-  const obj = { kind: 'service', name: 'payments-worker' };
-  store.noteOwn(obj, { ref: 'oci://reg/acme/payments-worker:1.9.0@sha256:a' });
-  expect(staleBase(obj, '1.9.0', '1.8.0'), 'a read behind the draft').toBe('behind');
-  expect(staleBase(obj, '1.8.0', '1.9.0'), 'the person\'s own publish').toBe('own');
-  expect(staleBase(obj, '1.9.0', '1.10.0'), 'someone else\'s, ordered by number').toBe('other');
-  expect(staleBase(obj, '1.9.0', 'v1.9.0')).toBe('same');
-  expect(staleBase(obj, undefined, '1.9.0'), 'a draft with no base takes it silently').toBe('same');
+// R14-08 (RC46): the one stale-base answer, from the draft's record (its base revision and author) and the server's record
+// of who published the newest version. A read behind the draft's base re-bases nothing; the person's own publish re-bases
+// silently; a version someone else published is said; a log that names nobody claims no one
+it('says a newer base was published only when the server records someone else', () => {
+  // a served record as publishedVersion makes it (staleBase.server.test.ts reads it through the server)
+  const served = (version: string, by: string | null) => ({ version, by }) as unknown as Served;
+  const mine = { rev: '1.9.0', by: 'alice' };
+  expect(staleBase(mine, served('1.8.0', 'alice')), 'a read behind the draft').toBe('behind');
+  expect(staleBase({ rev: '1.8.0', by: 'alice' }, served('1.9.0', 'alice')), 'the person\'s own publish').toBe('own');
+  expect(staleBase({ rev: '1.8.0', by: 'alice' }, served('1.9.0', 'Alice on behalf of pay-agent')), 'an agent acting for the person').toBe('own');
+  expect(staleBase(mine, served('1.10.0', 'bob')), 'someone else\'s, ordered by number').toBe('other');
+  expect(staleBase(mine, served('1.10.0', null)), 'a log that names nobody').toBe('unknown');
+  expect(staleBase(mine, served('v1.9.0', 'bob'))).toBe('same');
+  expect(staleBase({ by: 'alice' }, served('1.9.0', 'bob')), 'a draft with no base takes it silently').toBe('same');
 });
 
 // R14-08 (RC46): a new connection's default name skips every name a pending draft of its kind holds (Alice's own argocd
