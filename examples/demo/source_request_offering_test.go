@@ -19,7 +19,7 @@ import (
 func TestDemoRequestOfferingResolves(t *testing.T) {
 	w := testStoryWorld(t)
 	f := w.fold
-	// the adapter's turn at once, as readyLater runs it demoReadyAfter later
+	// the adapter's turn at once, as readyIn runs it once the promoter delivers the revision
 	tab := &tabPublished{taken: w.delivery.versionsOf, onRevision: f.publish, onRequest: func(rev fleet.RawRevision, c block.Change) {
 		f.ready = requestTurn(f.ready, requestReady(f.cur.Load(), rev, c, demoNow()))
 		if err := f.fold(); err != nil {
