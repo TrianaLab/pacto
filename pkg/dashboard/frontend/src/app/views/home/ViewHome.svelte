@@ -1,6 +1,7 @@
 <script lang="ts">
   import FactFig from '../../kit/FactFig.svelte';
   import { fact, factSaid } from '../../data/facts.registry.ts';
+  import { factNow } from '../../data/fact.svelte.ts';
   import { coverageSaid } from '../../data/figures.ts';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
@@ -85,8 +86,10 @@
   // the services figure, drawn through FactFig from the served fact (pkg/facts services) of the Showing
   const FSv = $derived(fact('services', homeScope()));
   // the sparklines: the match and the completeness per bucket of the last 90 days, from the run records' coverage, for the
-  // scope Home shows; read after the page draws, and none at all without run records (a figure with no history has no line)
-  const hist = latest(() => (fs || frame.caps?.stats === false ? null : readStats('90d').catch(() => null)), () => JSON.stringify(sq));
+  // scope Home shows; read after the page draws, and none at all without run records (a figure with no history has no line).
+  // After the page draws means after its headline fact lands: the engine answers one read at a time, so a 90-day stats read
+  // asked with the first paint's reads puts every one of them behind it (the security lens drew past its budget at scale)
+  const hist = latest(() => (fs || frame.caps?.stats === false ? null : factNow('services', homeScope()).then(() => readStats('90d')).catch(() => null)), () => JSON.stringify(sq));
   const B = $derived(hist.value?.buckets ?? []);
   // a series draws when it has two points or more: its first and last known points differ
   const series = (pts: (number | null)[]) => { const first = pts.findIndex((v) => v != null); return first >= 0 && pts.some((v, i) => i > first && v != null) ? pts : null; };
