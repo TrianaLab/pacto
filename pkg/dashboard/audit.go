@@ -62,7 +62,7 @@ type AuditFilterParams struct {
 	Environment []string `query:"environment" doc:"Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one"`
 	Since       string   `query:"since" doc:"RFC 3339 time, inclusive"`
 	Until       string   `query:"until" doc:"RFC 3339 time, exclusive"`
-	Match       string   `query:"match" doc:"A digest, or name@version, the events contain"`
+	Match       string   `query:"match" doc:"Text the events contain in their digest, name@version, environment, actor, action or object"`
 	Scope       string   `query:"scope" enum:"me,teams,fleet" doc:"Narrows the events to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet), as every scoped page reads Showing; a scope that cannot be resolved keeps the whole fleet"`
 	Teams       string   `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership"`
 }
