@@ -224,6 +224,18 @@ const CIRef = "refs/heads/main"
 // https://github.com/<CIRepository>.
 func CIRepository(service string) string { return "trianalab/" + service }
 
+// gatedEnvironment is the environment of the step a CI impact gate gates: the
+// Stage that reads new artifacts, the first step of the service's path; ""
+// when none does (the record then counts under stats.EnvironmentUnknown).
+func gatedEnvironment(s StatsService) string {
+	for _, st := range s.Stages {
+		if st.Upstream == "artifact" {
+			return st.Environment
+		}
+	}
+	return ""
+}
+
 // ciRecord is a diff, impact or publish record as the CLI writes it with
 // --stats-context repository,ref,ciRunUrl: diff and impact name bundle
 // digests, publish names versions and the image the bundle deploys, and
@@ -245,6 +257,7 @@ func ciRecord(now time.Time, s StatsService, ev StatsEvent, from, to StatsRevisi
 		r.Gate, r.Outcome = &runrecord.Gate{Verdict: ev.Verdict, Reason: ev.Reason}, impactOutcomes[ev.Verdict]
 		r.Consumers = &runrecord.Consumers{Incompatible: ev.Blocking, Compatible: ev.Compatible, Blocking: ev.Blocking}
 		r.Completeness, r.AsOf = "complete", &asOf
+		r.Environment = gatedEnvironment(s)
 	case runrecord.KindPublish:
 		r.OldRevision, r.NewRevision = from.Version, to.Version
 		if ev.Verdict == runrecord.VerdictRefused {

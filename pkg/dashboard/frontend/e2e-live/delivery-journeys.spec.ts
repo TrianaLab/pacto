@@ -45,6 +45,9 @@ async function decide(page: Page, choice: string): Promise<void> {
   await page.evaluate(() => { const w = window as unknown as { __toasts: string[] }; w.__toasts = []; const t = document.querySelector('#toast'); if (t) new MutationObserver(() => { const x = t.textContent?.trim(); if (x && w.__toasts.at(-1) !== x) w.__toasts.push(x); }).observe(t, { subtree: true, childList: true, characterData: true }); });
   await actions(page).getByRole('button', { name: choice, exact: true }).click({ timeout: T });
   const confirm = page.locator('[data-confirm]').first();
+  await confirm.waitFor({ timeout: T });
+  // a gate Pacto cannot judge is accepted by name before the decision is offered (cold test round 7): the person ticks each
+  for (const b of await page.locator('[data-accept-gate]').all()) await b.check();
   await expect(confirm).toBeEnabled({ timeout: T });
   await confirm.click();
   // the decision says it is on its way while the counting Undo toast runs: nothing is signed yet (sendingSaid)
@@ -117,6 +120,9 @@ test('B9: carol undoes the change from the dashboard', async ({ page }) => {
   // a done change offers Roll back (kit/words.ts W.rollBack, the one word for undoing a change)
   await actions(page).getByRole('button', { name: W.rollBack, exact: true }).click({ timeout: T });
   const confirm = page.locator('[data-confirm]').first();
+  await confirm.waitFor({ timeout: T });
+  // a gate Pacto cannot judge is accepted by name before the decision is offered (cold test round 7): the person ticks each
+  for (const b of await page.locator('[data-accept-gate]').all()) await b.check();
   await expect(confirm).toBeEnabled({ timeout: T });
   await confirm.click();
   // the undo is proposed when the undo window ends, as a decision is

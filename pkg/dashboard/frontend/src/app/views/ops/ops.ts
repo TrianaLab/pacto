@@ -39,9 +39,8 @@ export const verdictTone = (v?: string) => (v === 'clear' ? 'ok' : v === 'blocke
 type Ev = import('../../data/api/audit.ts').AuditEvent;
 export { kindWord, audKind, actWord, audVer, audWhen, actorShort, onBehalf, audObjHref, audSigOf, chainObjs, type ChainObj } from '../../data/ax/reads.ts';
 
-// The AUD_ACTS colour groups for the volume strip.
-const ACT_GROUP: Record<string, string> = { published: 'pub', signed: 'pub', imported: 'pub', 'evidence recorded': 'pub', proposed: 'pub', exported: 'pub', 'SBOM attached': 'pub', 'scan attached': 'pub', 'VEX statement recorded': 'pub', approved: 'ok', promoted: 'ok', provisioned: 'ok', 'gate verdict': 'ok', operated: 'ok', 'exception approved': 'ok', restarted: 'ok', froze: 'warn', unfroze: 'ok', scaled: 'ok', 'rotated the secret of': 'ok', 'backed up': 'ok', restored: 'ok', 'rolled back': 'warn', waiting: 'warn', 'changed without a plan': 'warn', 'break-glass requested': 'warn', 'break-glass approved': 'warn', refused: 'err', retired: 'neutral', deleted: 'neutral', 'break-glass revoked': 'neutral', 'break-glass expired': 'neutral' };
-export const actGroup = (a?: string) => ACT_GROUP[actWord(a)] ?? 'neutral';
+// The volume strip's kinds of action, in stacking order: the keys the server groups each event by (pkg/auditlog Group,
+// Bucket.groups and the fact audit.group), each with its words.
 export const AUD_GROUPS: [string, string][] = [['pub', 'published, signed, imported or evidence'], ['ok', 'approved, promoted or provisioned'], ['warn', 'waiting, emergency access or changed without a plan'], ['err', 'refused'], ['neutral', 'retired or deleted']];
 export { AUD_SIGS } from '../../data/ax/reads.ts';
 // a time as a datetime-local field and the address hold it, on the reader's clock (U39)

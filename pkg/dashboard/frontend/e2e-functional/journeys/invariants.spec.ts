@@ -61,17 +61,15 @@ test.describe('UC-FEED', () => {
   });
   test('[UC-FEED] happy: the Showing scope stays when you switch Delivery tabs (delivery-19)', async ({ page }) => {
     await open(page, '#/delivery');
-    // Now draws the filter (its ▾ opens it); Published names the same teams. History reads every team's decisions, so it
-    // claims no Showing (R4-20, RC32), and its tabs carry the scope back: Now shows the same teams after a visit to it
+    // Now draws the filter (its ▾ opens it); Published names the same teams. History reads the decisions through the same
+    // Showing scope (R12-17, RC33), so it draws the same control, and its tabs carry the scope back: Now shows the same teams after a visit to it
     const scope = (await view(page).getByText(/^Showing:/).first().innerText()).replace('▾', '').replace(/\s+/g, ' ').trim();
     const keeps = (tab: string) => expect(view(page).getByText(/^Showing:/).first(), `${tab} keeps "${scope}"`).toHaveText(new RegExp(`^${scope.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')}\\s*▾?$`), { timeout: 3000 });
     for (const tab of ['History', 'Now', 'Published']) {
       await view(page).getByRole('link', { name: tab, exact: true }).or(view(page).getByRole('tab', { name: tab, exact: true })).first().click();
       await expect(page).toHaveURL(new RegExp(tab === 'Now' ? '/delivery(\\?|$)' : `/delivery/${tab.toLowerCase()}`));
-      if (tab === 'History') {
-        await expect(view(page).getByText('of every team', { exact: false }).first(), 'History says it reads every team').toBeVisible();
-        await expect(view(page).getByText(/^Showing:/), 'History claims no Showing it does not apply').toHaveCount(0);
-      } else await keeps(tab);
+      if (tab === 'History') await expect(view(page).getByText('of the teams Showing names', { exact: false }).first(), 'History says whose decisions it reads').toBeVisible();
+      await keeps(tab);
     }
   });
   test('[UC-FEED] happy: a waiting chip previews its impact, readiness and what it waits for (delivery-11)', async ({ page }) => {
@@ -157,10 +155,15 @@ test.describe('UC-CONTRACT', () => {
     // the plan is read after the dialog opens: wait for its refusal
     await expect(dialog(page).locator('[data-refusal]').first(), 'Retire refuses with VersionInUse').toHaveAttribute('data-code', 'VersionInUse');
     const t = await dialog(page).innerText();
-    const listed = +(t.match(/Consumers\s+(\d+)/)?.[1] ?? NaN), refused = +(t.match(/(\d+) consumers? still accepts?/)?.[1] ?? NaN);
+    // the dialog states no count of its own (every figure is served): the consumers it lists are its rows, the first 8 and
+    // "and more" past them
+    const rows = dialog(page).locator('.del-uses li');
+    const listed = await rows.filter({ hasNotText: /^and more$/ }).count(), more = (await rows.filter({ hasText: /^and more$/ }).count()) > 0;
+    const refused = +(t.match(/(\d+) consumers? still accepts?/)?.[1] ?? NaN);
     // uses Pacto could not read, and none it could, are unknown: the dialog then claims no count; the consumers it did
     // read are counted even when the rest of the fleet was read in part
     if (/could not be read/.test(t) && Number.isNaN(refused)) expect(t, 'an unread list claims no count').toMatch(/Consumers\s+unknown/);
+    else if (more) expect(refused, `VersionInUse counts more than the ${listed} consumers the dialog shows before "and more"`).toBeGreaterThan(listed);
     else expect(refused, `VersionInUse counts the ${listed} consumers the dialog lists`).toBe(listed);
   });
   test('[UC-CONTRACT] happy: each infrastructure claim is pinned by digest (contracts-30)', async ({ page }) => {

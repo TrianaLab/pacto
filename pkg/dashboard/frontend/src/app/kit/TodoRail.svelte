@@ -39,12 +39,13 @@
   import { attention, att, badge, refreshAttention, replacedSaid, sumSaid, DECIDE_ORDER, type Attention, type AttItem } from '../data/attention.svelte.ts';
   import { figAttrs } from '../data/figures.ts';
   import FactFig from './FactFig.svelte';
-  import { fact, type Fact, type FactScope as FactAt } from '../data/fact.svelte.ts';
+  import { fact, factsSettled, type Fact, type FactScope as FactAt } from '../data/fact.svelte.ts';
   import { homeScope } from '../data/shell/home.ts';
   import { changing } from '../data/blockFlow.svelte.ts';
   import { ui } from '../ui.svelte.ts';
   import { undoAct } from './acting.ts';
   import { findingKey } from '../data/facts.ts';
+  import { PLATFORM } from '../../lib/session.svelte.ts';
   // onhi: hovering or focusing an item lights its service on the map; the first Fix item is lit on arrival.
   // model: the attention answer to draw (the store's by default); near: the node selected on the map narrows the list to
   // it; picked: that node's name and the way back to the whole fleet
@@ -70,6 +71,8 @@
     const [k, ...w] = r.split(' ');
     if (group === 'decide') { const [svc = '', ver = '', env = ''] = w, [ns, name] = k.split('/'); return { key: k, group, svc, ver, env, title: `${svc} ${ver} waits for a person at ${env}`, why: '', href: decisionHref(ns, name ?? ns), acts: [[`approve:${k}`, 'Approve']] }; }
     if (group === 'fix') { const [kind, a = '', b = ''] = k.split(':'), svc = kind === 'ent' ? decodeURIComponent(b) : a; return { key: `fix:${k}`, group, svc, title: `${svc}: open its findings`, why: '', href: withQ(pathOf(), { drill: k, dp: '', df: '', dk: '' }), acts: [], keeps: WAITS }; }
+    // the installation ladder proposal the reader may confirm (todo.review 'ladder:<digest>'): its one signed confirmation
+    if (k.startsWith('ladder:')) return { key: k, group, svc: '', title: 'Confirm the new environment', why: 'One signed confirmation adds it', href: '#/delivery', acts: [[k, 'Confirm']], owner: PLATFORM };
     if (k === 'review:ci') return { key: k, group, svc: '', title: 'Add the CI step to the repositories with a contract', why: 'Pacto checks every push once the repository runs it', href: hrefFor('/sources/repositories'), acts: [] };
     const [kind = '', ...nm] = w;
     return { key: `draft:${k}`, group, svc: '', title: `Review the draft: ${kind} ${nm.join(' ')}`, why: '', href: draftHref({ kind, name: nm.join(' ') }), acts: [] };
@@ -83,14 +86,19 @@
   const byRows = (F: Fact | null, items: readonly AttItem[], rowOf: (x: AttItem) => string, group: AttItem['group']): AttItem[] =>
     F?.known ? (F.rows ?? []).flatMap((r) => { const x = items.find((y) => r === rowOf(y) || r.startsWith(rowOf(y) + ' ')) ?? rowItem(r, group); return [x, ...items.filter((y) => y.newer && y.svc === x.svc && y.newer === x.ver)]; }) : [...items];
   const dec = $derived(byRows(FD, decide ? decide.items : M?.decide ?? [], (y) => y.key, 'decide').filter((x) => decide || keep(x)));
-  const fix = $derived(decide ? [] : byRows(FF, M?.fix ?? [], (y) => y.finding?.pk ?? y.key.replace(/^fix:/, ''), 'fix').filter(keep));
+  // the served rows in the model's order (attentionOf): a Fix that keeps a release waiting first, since it stops a change on its
+  // way to prod; the set and its count stay the served fact's, only the order is the model's (a stable sort)
+  const fix = $derived(decide ? [] : byRows(FF, M?.fix ?? [], (y) => y.finding?.pk ?? y.key.replace(/^fix:/, ''), 'fix').filter(keep).sort((a, b) => +(b.keeps !== WAITS) - +(a.keeps !== WAITS)));
   const rev = $derived(decide ? [] : byRows(FR, M?.review ?? [], (y) => (y.key.startsWith('draft:') ? y.key.slice(6) : y.key), 'review').filter(keep));
   // R4-09 (RC60): a part Pacto could not read is unknown (null), never the count of what answered; one still on its way is
   // undefined, which the sum says as … and marks busy, never unknown
   const num = (F: Fact | null) => (!F ? undefined : F.known ? F.total : null);
   // R12-02 (RC12): each part's figure is its served fact's total and its rows are that same answer's rows, for everyone (a
   // view-only person's served To decide is empty on the server): no figure here is forced, so a heading never reads 0 above rows
-  const V = $derived(decide ? { 'todo.decide': num(FD) } : { 'todo.decide': num(FD), 'todo.fix': num(FF), 'todo.review': num(FR), 'todo.view': num(FV) });
+  // the sum states its total only once the four come from one answer (factsSettled): a total fresh from the badge beside
+  // parts read before the reader left Home is never drawn as Decide + Fix + Review = a number that is not their sum
+  const settled = $derived(decide || factsSettled(['todo.decide', 'todo.fix', 'todo.review', 'todo.view'], sc));
+  const V = $derived(decide ? { 'todo.decide': num(FD) } : { 'todo.decide': num(FD), 'todo.fix': num(FF), 'todo.review': num(FR), 'todo.view': settled ? num(FV) : undefined });
   const decN = $derived(V['todo.decide'] === undefined ? '…' : V['todo.decide'] ?? 'unknown');
   const n = $derived(V['todo.view'] ?? decN);
   // an entity page's slice is part of the reader's own work when every item it lists is: then it reads against the badge

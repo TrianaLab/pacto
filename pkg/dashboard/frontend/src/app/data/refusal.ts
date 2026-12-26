@@ -103,7 +103,8 @@ export function refusalSaid(r0: RefusalLike): Said {
   // a code the table does not name: its own command when it names one, else correct it and try again
   // V24 RC22: the next step is one a person takes here; a command the refusal names stays behind Code (kit/Refusal)
   // W28: the default next step names its target: the field, else the service's page, else what the cause names
-  const fallback: Next = r.path ? { text: `Correct ${words(r.path.split('.').pop()!)}, then try again` } : svcOf(r.subject) ? { text: `Open ${svcOf(r.subject)} and correct what the cause names`, href: svcHref(r) } : { text: 'Change what the cause names, then try again' };
+  // a path that is a block reference (oci://…/payments-service:2.1.3, an in-use refusal's) names no field to correct
+  const fallback: Next = r.path && !/[:/]/.test(r.path) ? { text: `Correct ${words(r.path.split('.').pop()!)}, then try again` } : svcOf(r.subject) ? { text: `Open ${svcOf(r.subject)} and correct what the cause names`, href: svcHref(r) } : { text: 'Change what the cause names, then try again' };
   const next = hit?.[2](r) ?? { ...fallback, ...(r.cli ? { cli: r.cli } : {}) };
   // the server's own message adds the detail a cause from the table leaves out (which host, which field), once
   const detail = hit && msg && msg.toLowerCase() !== cause.toLowerCase() && /[a-z]{3}/.test(msg) ? ` ${msg}` : '';

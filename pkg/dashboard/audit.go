@@ -3,12 +3,17 @@ package dashboard
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
+	"net/url"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -195,19 +200,96 @@ func auditScopeWithin(view *fleet.Query, keep func(fleet.ServiceKey) bool) func(
 	return func(o string) bool { return names[o] }
 }
 
-func (s *Server) getAudit(ctx context.Context, in *auditInput) (*auditOutput, error) {
+// auditRead is the filter and the visibility every Audit log read takes from
+// its filters: the page, its export and its figures (auditEvents) read the
+// events of one answer.
+func (s *Server) auditRead(ctx context.Context, in AuditFilterParams) (auditlog.Filter, func(string) bool, error) {
 	f, err := in.filter()
 	if err != nil {
-		return nil, err
+		return f, nil, err
 	}
-	if err := s.auditScope(ctx, in.AuditFilterParams, &f); err != nil {
+	if err := s.auditScope(ctx, in, &f); err != nil {
+		return f, nil, err
+	}
+	visible, err := s.auditVisible(ctx)
+	return f, visible, err
+}
+
+// auditEvents is every event the filters select (GET /api/audit's query
+// string, as the page sends it), each by its id and its kind of action, and
+// whether a registry they read answered: the rows of the facts audit.events
+// and audit.group (Live.AuditEvents). Filters the log does not take are a
+// refusal.
+func (s *Server) auditEvents(ctx context.Context, filters string) ([]facts.AuditEvent, bool, error) {
+	in, err := auditParams(filters)
+	if err != nil {
+		return nil, false, err
+	}
+	f, visible, err := s.auditRead(ctx, in)
+	if err != nil {
+		var he huma.StatusError
+		if errors.As(err, &he) && he.GetStatus() == http.StatusUnprocessableEntity {
+			return nil, false, &facts.Error{Msg: err.Error()}
+		}
+		return nil, false, err
+	}
+	events, p := s.opts.Audit.Every(f, visible)
+	out := make([]facts.AuditEvent, len(events))
+	for i, e := range events {
+		out[i] = facts.AuditEvent{ID: e.Registry + "/" + e.Repository + "@" + e.Digest, Group: auditlog.Group(e.Action)}
+	}
+	return out, auditKnown(p.Registries, in.Registry), nil
+}
+
+// auditKnown says whether the registries named (every one when none is) hold
+// one that was read in full: a log whose every registry is unknown counts
+// nothing it can say, so its figures are unknown, never 0.
+func auditKnown(regs []auditlog.RegistryState, named []string) bool {
+	matched := false
+	for _, r := range regs {
+		if len(named) == 0 || slices.Contains(named, r.Registry) {
+			if r.State == auditlog.RegistryRead {
+				return true
+			}
+			matched = true
+		}
+	}
+	return !matched
+}
+
+// auditKeys are the query keys auditParams reads, each a comma-separated list
+// but the times, the search and the scope.
+var auditKeys = []string{"registry", "repository", "kind", "action", "actor", "object", "verdict", "environment", "since", "until", "match", "scope", "teams"}
+
+// auditParams reads filters as GET /api/audit reads its query.
+func auditParams(filters string) (AuditFilterParams, error) {
+	v, err := url.ParseQuery(filters)
+	if err != nil {
+		return AuditFilterParams{}, &facts.Error{Msg: "the Audit log's filters are not a query string: " + err.Error()}
+	}
+	for k := range v {
+		if !slices.Contains(auditKeys, k) {
+			return AuditFilterParams{}, &facts.Error{Msg: "the Audit log takes no filter " + k + ": use " + strings.Join(auditKeys, ", ")}
+		}
+	}
+	list := func(k string) []string {
+		var out []string
+		for _, x := range v[k] {
+			out = append(out, strings.Split(x, ",")...)
+		}
+		return slices.DeleteFunc(out, func(x string) bool { return x == "" })
+	}
+	return AuditFilterParams{Registry: list("registry"), Repository: list("repository"), Kind: list("kind"), Action: list("action"), Actor: list("actor"),
+		Object: list("object"), Verdict: list("verdict"), Environment: list("environment"), Since: v.Get("since"), Until: v.Get("until"),
+		Match: v.Get("match"), Scope: v.Get("scope"), Teams: v.Get("teams")}, nil
+}
+
+func (s *Server) getAudit(ctx context.Context, in *auditInput) (*auditOutput, error) {
+	f, visible, err := s.auditRead(ctx, in.AuditFilterParams)
+	if err != nil {
 		return nil, err
 	}
 	f.Limit, f.Cursor = in.Limit, in.Cursor
-	visible, err := s.auditVisible(ctx)
-	if err != nil {
-		return nil, err
-	}
 	p, err := s.opts.Audit.Read(f, visible)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
@@ -216,14 +298,7 @@ func (s *Server) getAudit(ctx context.Context, in *auditInput) (*auditOutput, er
 }
 
 func (s *Server) exportAudit(ctx context.Context, in *auditExportInput) (*auditExportOutput, error) {
-	f, err := in.filter()
-	if err != nil {
-		return nil, err
-	}
-	if err := s.auditScope(ctx, in.AuditFilterParams, &f); err != nil {
-		return nil, err
-	}
-	visible, err := s.auditVisible(ctx)
+	f, visible, err := s.auditRead(ctx, in.AuditFilterParams)
 	if err != nil {
 		return nil, err
 	}

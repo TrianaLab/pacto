@@ -262,15 +262,17 @@ test.describe('UC-AUDIT', () => {
   test('[UC-AUDIT] edge: U37 the Audit log reads the Showing scope: a team\'s log holds the events of its services', async ({ page }) => {
     await open(page, '#/audit?show=all');
     await expect(view(page).locator('.show-f .show-btn'), 'the one scope selector').toBeVisible();
-    const total = (h: string) => Number((h.match(/^([\d,]+) event/)?.[1] ?? '0').replace(/,/g, ''));
-    const all = total(await view(page).locator('#aud-h').innerText());
+    // the heading is the served fact audit.events over the page's filters and scope
+    const fe = () => view(page).locator('#aud-h [data-fact="audit.events"]');
+    const total = async () => { await expect(fe()).toHaveAttribute('data-fact-value', /^\d+$/); return Number(await fe().getAttribute('data-fact-value')); };
+    const all = await total();
     expect(all, 'the whole log').toBeGreaterThan(0);
     const owners = (await api(page, 'GET', '/api/fleet/entities?kinds=owner&limit=10')).body as { entities?: { label: string }[] };
     let narrower = false;
     for (const t of (owners.entities ?? []).map((o) => o.label).filter(Boolean).slice(0, 6)) {
       await open(page, `#/audit?show=${encodeURIComponent(t)}`);
       await expect(view(page).locator('.show-f .show-btn')).toContainText(t);
-      const n = total(await view(page).locator('#aud-h').innerText());
+      const n = await total();
       const want = (await api(page, 'GET', `/api/audit?limit=1&scope=teams&teams=${encodeURIComponent('team:' + t)}`)).body as { total: number };
       expect(n, `${t}: the page counts what the API counts for the team`).toBe(want.total);
       expect(n, `${t}: never more than the whole log`).toBeLessThanOrEqual(all);
