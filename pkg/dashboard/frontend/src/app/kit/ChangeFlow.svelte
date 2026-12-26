@@ -13,18 +13,18 @@
   import type { Snippet } from 'svelte';
   import { andList, plural, offWhy } from './kit.ts';
   import { objectAuditHref } from '../data/ax/events.ts';
-  import { readiness, type Check as Finding } from './readiness.ts';
+  import type { Check as Finding } from './readiness.ts';
   import Act from './Act.svelte';
   import { lineDiff } from './lineDiff.ts';
   import { isChanging, type createBlockFlow } from '../data/blockFlow.svelte.ts';
-  import { resultOf, verbOf, whoPublishes, publishLabel, planFiles, VIEW_ONLY_WHY } from '../data/changeFlow.ts';
+  import { resultOf, verbOf, whoPublishes, publishLabel, planFiles, VIEW_ONLY_WHY, verdictOf } from '../data/changeFlow.ts';
   import { draftChanges, draftObjects } from '../data/draftStore.ts';
   import { refusalLine } from '../data/refusal.ts';
   import { envParts } from '../data/prereq.ts';
   import { actor } from '../../lib/session.svelte.ts';
   import { isViewOnly, ownerOfKind, decision, publishes } from '../data/flows/perm.ts';
   import { proposeVerb, proposedSaid } from './propose.ts';
-  import { attention } from '../data/attention.svelte.ts';
+  import { attention, deliverWords } from '../data/attention.svelte.ts';
   import { draftHref } from '../data/flows/reads.ts';
   // the flow ChangeFlow renders: a block flow (data/blockFlow.svelte.ts) or a declaration (data/flows/declareFlow.svelte.ts), the
   // same plan-then-publish lifecycle. whoSays: the flow's own Who publishes when its write is no publish of the person's
@@ -69,14 +69,18 @@
   // holds: who the changed object holds when the plan names no service it reaches (a gate: every Stage on its ladders),
   // said in What changes in place of 'No other service is affected' (R6-12: the gate's scope reaches the review)
   // keep: where Keep editing goes when the form is a page step of its own (a wizard's Choices), so the review has one way back
+  const plans = $derived(flow.plans.map((p) => p.plan).filter((p) => !!p));
+  const planNotes = $derived([...new Set(plans.flatMap((p) => (p.notes ?? []).map((x) => x.message)).filter(Boolean))]);
   // the one verdict (readiness.ts): the worst finding sets it, each finding once, a next step listed apart
-  const ready = $derived(readiness(checks));
+  // R13-14 (RC64): the one verdict (data/changeFlow verdictOf) over the findings, every plan note (a proof Pacto could not read
+  // is conformance unknown) and the viewer's outcome (a change sent to the owning team is ready to send for review)
+  const ready = $derived(verdictOf({ checks, notes: [...notes, ...planNotes], sends: !!flow.proposeTo || !!flow.verb }));
   // minor 6 (cold test 11): every review has the same sections, Next step included: the steps the checks name, else the
   // next step once it is published (after), else that Pacto names none
   // W16 RC50: the step after a publish is projected from the planned change: a service's new version is delivered next
   // (its Stages carry it, and a person approves where a gate asks), never "the change is done"
   const newVer = $derived(ver || ((flow.plans[0]?.c as { version?: string } | undefined)?.version ?? ''));
-  const delivered = $derived(kind === 'service' && !!newVer && !commit && !flow.verb && !flow.proposeTo ? { code: 'deliver', text: `Deliver ${name} ${newVer}: its Stages carry it to each environment, and a person approves where a gate asks.`, href: `#/services/${encodeURIComponent(name)}`, act: `Open ${name}` } : null);
+  const delivered = $derived(kind === 'service' && !!newVer && !commit && !flow.verb && !flow.proposeTo ? { code: 'deliver', text: `Deliver ${name} ${newVer}. ${deliverWords(null)}`, href: `#/services/${encodeURIComponent(name)}`, act: `Open ${name}` } : null);
   // R6-01 (RC02): a change that goes to the owning team as a draft (or is saved as a draft a person accepts) is not done
   // once sent: its next step is their review, never "once published, the change is done"
   const waits = $derived(flow.proposeTo ? { code: 'review', text: `Team ${flow.proposeTo} reviews it in their Review: nothing changes until they publish it.`, href: draftHref({ kind, name }), act: 'See where it waits' } : flow.verb ? { code: 'review', text: 'A person who may sign accepts the draft: nothing changes until they do.' } : null);
@@ -90,7 +94,6 @@
   const toBody = (el: HTMLElement) => { document.body.append(el); return { destroy: () => el.remove() }; };
   // the result never links to the page the person is on
   const away = (h: string) => h.split('?')[0] !== location.hash.split('?')[0];
-  const plans = $derived(flow.plans.map((p) => p.plan).filter((p) => !!p));
   // cold test 12 B8: the server's one permission check, read from the plan, so the button says what the server would refuse
   const denied = $derived(plans.find((p) => p.notPublishable)?.notPublishable ?? '');
   // cold test 13 C6: a new version of a service replaces the decision still waiting on an older one: the review says so
@@ -112,7 +115,6 @@
   // only), said in What changes so no collected value disappears without a word
   // an edit of a published block names the fields it changes against it (the plan's changed list), whatever page edits it
   const changedKeys = $derived([...new Set(plans.flatMap((p) => p.changed ?? []))]);
-  const planNotes = $derived([...new Set(plans.flatMap((p) => (p.notes ?? []).map((x) => x.message)).filter(Boolean))]);
   const diff = $derived(plans.some((p) => bases[p.name ?? '']) ? plans.filter((p) => p.declarations).map((p) => { const was = bases[p.name ?? '']; if (!was) return p.declarations; const d = lineDiff(was, p.declarations!) || '  (no change to the file)'; return `${p.name}: what changes against the published file\n${d}`; }).join('\n---\n') : '');
   let whole = $state(false);
   const step = $derived(flow.published.length ? 2 : flow.plans.length || flow.busy || flow.errs.length ? 1 : 0);

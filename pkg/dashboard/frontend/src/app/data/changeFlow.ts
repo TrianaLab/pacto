@@ -4,6 +4,7 @@ import type { BlockChangeBody, BlockPlan, BlockPublished } from '../../lib/api.t
 import { publishedSaid } from '../kit/vocab.ts';
 import { toYaml } from './flows/yaml.ts';
 import { teamSaid } from './api/identity.ts';
+import { readiness, type Check, type Readiness } from '../kit/readiness.ts';
 
 // madeKind (R5-02, RC08): the kind of object a change makes. The kernel plans a new service from a golden path as kind
 // golden-path with start golden_path, but it makes a service: who publishes it (blockFlow's decision) and how every surface
@@ -91,3 +92,18 @@ export const writtenSaid = (f: { published: readonly Pick<BlockPublished, 'ref' 
   outcomeSaid(flowOutcome(f.published, f.proposed, f.unconfirmed), f.proposed);
 // waitsFor: the pill a value pending in a change that waits for a team carries, instead of a bare "changed"
 export const waitsFor = (who: string) => `waits for ${teamWords(who)}`;
+
+// R13-14 (RC64), the one Review verdict every flow's review says (kit/ChangeFlow for the builder, the offer and golden path
+// wizards, a golden path's publish drawer, Connect, a declaration; the offer wizard's Checks rail reads unreadOf). It reads
+// the whole plan: the findings, and the plan's advisory notes, where a proof Pacto could not read is conformance unknown, a
+// warning, never "found no problem"; and the viewer's outcome: a change that goes to the owning team for review (sends) is
+// ready to send for review, never ready to publish. verdict.property.test.ts drives every flow, role and note.
+export const UNREAD_NOTE = /could not be read|cannot be read|could not be verified|cannot be verified/i;
+export const unreadOf = (notes: readonly string[]): string[] => notes.filter((n) => UNREAD_NOTE.test(n));
+export const CONFORMANCE_UNKNOWN = 'ConformanceUnknown';
+export function verdictOf(o: { checks: readonly Check[]; notes?: readonly string[]; sends?: boolean; errs?: number }): Readiness {
+  const unread: Check[] = unreadOf(o.notes ?? []).map((n) => ({ code: CONFORMANCE_UNKNOWN, text: `Conformance unknown: ${n.replace(/\.$/, '')}. Pacto cannot say it conforms until it reads them.` }));
+  const r = readiness([...o.checks, ...unread], o.errs ?? 0);
+  if (!o.sends) return r;
+  return { ...r, text: r.state === 'blocked' ? 'Not ready to send for review: fix the problems listed here first.' : r.state === 'warn' ? 'You can send it for review, but read the warnings listed here first.' : 'Ready to send for review: Pacto checked the change and found no problem.' };
+}

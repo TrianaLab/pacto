@@ -59,8 +59,8 @@
   import { boxesOf, prereqsFor, portsOf, boxHref, gatewayFacts, declaredOf, storesOf, runPlate, carriedBetween, carriesLine, type Store, type BoxRun } from '../../data/builder/reads.ts';
   import PublicAddress from './PublicAddress.svelte';
   import LogView from '../../kit/LogView.svelte';
-  import { attention, nextOf, deliverWords } from '../../data/attention.svelte.ts';
-  import { requiredChecks, addressChecks, referenceChecks, versionChecks, nextSteps, defaultsIn, prereqChecks, backupChecks, secretChecks } from './review.ts';
+  import { attention, nextOf } from '../../data/attention.svelte.ts';
+  import { requiredChecks, addressChecks, referenceChecks, versionChecks, nextSteps, defaultsIn, prereqChecks, backupChecks, secretChecks, deliverOf } from './review.ts';
   import { prereqsOf, inCluster, internalIssuer, resolvedBy, type Prereq } from '../../data/prereq.ts';
   import { mapPlan } from '../../data/builder/mapReview.ts';
   import { edFrom, edGraph, edAvail, availIn, mapChanges, mapYaml, readMap, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
@@ -454,7 +454,10 @@
   const callers = $derived((model?.consumers ?? []).map((x) => x.name));
   // said before the Publish click (cold test 4, B1): publishing makes a version; delivering it is the next step
   // a service not published yet runs nowhere until someone chooses where (cold test 11 C20); a model not read yet is unknown
-  const deliverNote = $derived(!model && observedIn.length ? `${scope} already runs in ${andList(observedIn)}: publishing describes it, and nothing there restarts.` : !model && adopting ? `${scope} already runs as ${adopting}: publishing describes it, and nothing restarts.` : deliverWords(model || c.nodes.some(isNewN) ? runsIn : null, Object.fromEntries((model?.dlv?.rows ?? []).map((r) => [r.env, r.takes ?? '']))));
+  // R13-14 (RC64): delivery is said from the Stage records alone (the environments a Stage delivers the service into, as
+  // its page says "No Stage delivers it"), never from where its targets run
+  const stageEnvs = $derived(byEnvOrder([...new Set([...(model?.stages ?? []), ...(model?.dlv?.rows ?? []).map((r) => r.env)].filter(Boolean))], envs.map((r) => r.name)));
+  const deliverNote = $derived(!model && observedIn.length ? `${scope} already runs in ${andList(observedIn)}: publishing describes it, and nothing there restarts.` : !model && adopting ? `${scope} already runs as ${adopting}: publishing describes it, and nothing restarts.` : deliverOf(scope, model ? stageEnvs : c.nodes.some(isNewN) ? [] : null, runsIn, Object.fromEntries((model?.dlv?.rows ?? []).map((r) => [r.env, r.takes ?? '']))));
   const sentences = $derived(items.map((x) => ({ text: x.text, of: x.node })));
   // R7-02 (RC12): the one figure of this change, which the bar, the heading, the leave guard and Review all say
   // how much the open draft changes is the person's own edit: listed under Your changes, never drawn as a figure
@@ -1649,10 +1652,12 @@
           <!-- a service's own fields: the same details panel and the same shared form as every other block (cold test 5 C12) -->
           {#if gpOf && selN.id === me?.id}{@const brings = c.nodes.filter((x) => x.tmpl && ownerOf(c, x.id) === selN?.id).map((x) => (x.policy ? `the policy ${x.name}` : x.name))}<!-- V14: the golden path is named where the service is set up, with what it brings --><p class="more" data-cb-gp-of>Started from the golden path {gpOf}{brings.length ? `: it brings ${andList(brings)}` : ''}. Code lists the contract it generates.</p>{/if}
           {#if selN.pub}<p class="more" data-cb-runs>{runWords({ pub: true, running: !!liveOf(selN) })}. Change its fields below, add what it needs from the list on the left, connect it by dragging, and select a connection or a block to change it.</p>{/if}
-          {#key selN.id + (fresh ? ':new' : '')}<SchemaForm schema={serviceSchema(fresh, !fresh || selN.start?.k === 'scratch', ownerChoices(teams, svcV.owner))} vals={svcV} check={null} unchecked="Review and publish checks these with the rest of the change." name={(k) => 'svc.' + k} onset={(k, v) => setOwn(selN, k, v)} />{/key}
+          {#key selN.id + (fresh ? ':new' : '')}<SchemaForm schema={serviceSchema(fresh, fresh && selN.start?.k === 'scratch', ownerChoices(teams, svcV.owner))} vals={svcV} check={null} unchecked="Review and publish checks these with the rest of the change." name={(k) => 'svc.' + k} onset={(k, v) => setOwn(selN, k, v)} />{/key}
           <!-- R7-15: a published service's owner has one editor, Change owner (OwnerEdit), beside its owner line -->
+          <!-- R13-14 (RC64): its domain and summary too: the published service's panel draws no domain field of its own, so owner,
+               domain, summary and contacts are one form opened from here and from More > Change owner -->
           <!-- R12-15 (RC64): an empty owner is no owner: "Owned by team ." never shows; the one owner editor is OwnerEdit -->
-          {@const pubOwner = selN.base?.owner || owners[selN.name] || ''}{#if !fresh}<p class="more" data-cb-owner>{pubOwner ? `Owned by team ${pubOwner}` : 'Owned by no team yet'} <OwnerEdit kind="service" name={selN.name} team={pubOwner} sm /></p>{/if}
+          {@const pubOwner = selN.base?.owner || owners[selN.name] || ''}{#if !fresh}<p class="more" data-cb-owner>{pubOwner ? `Owned by team ${pubOwner}` : 'Owned by no team yet'} <OwnerEdit kind="service" name={selN.name} team={pubOwner} domain={selN.base?.domain ?? model?.domain ?? ''} summary={model?.name === selN.name ? model.summary : undefined} sm /></p>{/if}
           {@const lost = ownerLossWords(selN.name, fresh ? '' : pubOwner, svcV.owner ?? '', (o: string) => mayPublish(o))}{#if lost}<p class="callout warn" role="note" data-cb-owner-lost>{lost}</p>{/if}
           {#if nameErr}<p class="ferr" id="cb-name-err" role="alert" data-cb-name-err>{nameErr} {selN.name} keeps its name until then.</p>{/if}
             {#if selN.start?.k === 'workload'}<label class="cb-f">Workload <input value={selN.start.workload} placeholder="namespace/kind/name" data-cb-workload onchange={(e) => edit(() => { (selN.start as { workload: string }).workload = e.currentTarget.value.trim(); })} /></label>{/if}

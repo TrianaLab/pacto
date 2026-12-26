@@ -14,7 +14,7 @@
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import { platformFields, readBlock, isDeclared, type FoundCatalog, readInterfaces, interfaceStart, type Iface, type AdapterChoice, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfKept, cfNew, cfFound, cfStarters, cfTabs, cfStepOf, cfIfaces,  cfOwnPick, cfChartPick, offerAcceptHref, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/flows/reads.ts';
   import { cfCollected, collectedSaid } from './arrives.ts';
-  import { planFiles } from '../../data/changeFlow.ts';
+  import { planFiles, unreadOf } from '../../data/changeFlow.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { availChanges } from '../../data/builder/avail.ts';
   import { cfRepick, cfSteps, cfFoundWhere, writtenMapSaid } from '../../data/builder/reads.ts';
@@ -270,7 +270,10 @@
   const fresh = () => { d = cfNew(k); touched = {}; flow.reset(); planned = ''; location.hash = cfHref(k, 1); };
   // the create flow's checks and what is left to fix: the rail holds them whole, so their figures are held here
   const fixLine = (errs: readonly unknown[]) => (errs.length === 1 ? 'One thing to fix' : 'Things to fix');
-  const checksLine = (cs: readonly unknown[], waiting: readonly unknown[]) => `${waiting.length ? 'The other checks pass' : cs.length ? 'Every check passes' : 'Pacto runs no check yet'}${waiting.length ? `; ${waiting.length === 1 ? 'one check waits' : 'some checks wait'} for your choices` : ''}`;
+  // R13-14 (RC64): the rail reads the plan's notes through the one verdict's rule (data/changeFlow unreadOf): a proof Pacto
+  // could not read leaves conformance unknown, so the rail never says every check passes over it
+  const unread = $derived(unreadOf(flow.plans.flatMap((p) => (p.plan?.notes ?? []).map((x) => x.message ?? ''))));
+  const checksLine = (cs: readonly unknown[], waiting: readonly unknown[]) => `${waiting.length ? 'The other checks pass' : unread.length ? 'The other checks pass; conformance is unknown: its proofs could not be read' : cs.length ? 'Every check passes' : 'Pacto runs no check yet'}${waiting.length ? `; ${waiting.length === 1 ? 'one check waits' : 'some checks wait'} for your choices` : ''}`;
 </script>
 
 {#snippet scard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}>{#if it.src === 'starter' && held[it.id]}<!-- only a starter is held: an interface of the same name builds a new offering --><a class="cf-card-b" data-cfheld={it.id} href={heldHref(it.id)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">Already in your catalog: open it, and Edit changes it there.</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></a>{:else}<button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" disabled={it.src === 'starter' && held[it.id] === null} aria-busy={it.src === 'starter' && held[it.id] === null ? 'true' : undefined} onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.src === 'starter' && held[it.id] === null ? 'Checking whether your catalog has it…' : it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button>{/if}</li>{/snippet}
