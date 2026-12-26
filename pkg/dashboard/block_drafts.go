@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -156,8 +157,8 @@ func draftView(d blockdraft.Draft) BlockDraftView {
 }
 
 // draftOwner is the team that owns what change c of kind makes: the owner
-// it names, else platform for every platform kind; a service's is read from
-// the fleet by the listing (serviceOwners), "" until then.
+// it names, else platform for every platform kind; a published service's
+// is read from the fleet first (draftOwnerOf), "" until then.
 func draftOwner(c block.Change, kind block.Kind) string {
 	if c.Owner != "" {
 		return strings.TrimPrefix(c.Owner, "team-")
@@ -166,6 +167,38 @@ func draftOwner(c block.Change, kind block.Kind) string {
 		return ""
 	}
 	return "platform"
+}
+
+// draftOwnerOf is draftOwner with a published service's declared owner
+// (owners, serviceOwners) first, so the owner a caller names never reroutes
+// an edit of a service to another team's Review.
+func draftOwnerOf(c block.Change, owners map[string]string) string {
+	kind, _ := objectOf(c)
+	if o := owners[c.Name]; kind == block.KindService && o != "" {
+		return strings.TrimPrefix(o, "team-")
+	}
+	return draftOwner(c, kind)
+}
+
+// mayDraft refuses the caller verb on draft change c by the one rule
+// (facts.MayOf), on the owner read from the fleet (draftOwnerOf): an ask
+// (verb edit) from anyone but a view-only person, who may only ask for
+// access; a withdraw (verb remove) from the draft's author, a caller who
+// may change what the owner owns or, on a block whose owner Pacto does not
+// read, any person who is not view-only.
+func (s *Server) mayDraft(ctx context.Context, c block.Change, verb, author string) error {
+	if author != "" && author == s.draftPerson(ctx) {
+		return nil
+	}
+	owner := draftOwnerOf(c, s.serviceOwners(ctx))
+	if caller := s.factCaller(ctx); caller != nil {
+		may := facts.MayOf(*caller, owner, verb)
+		switch {
+		case may.Allowed, verb == "edit" && may.Ask != "access-request", may.Why == "noowner" && !caller.Agent:
+			return nil
+		}
+	}
+	return refusal.New(refusal.NotAllowed, "draft", "you may not "+verb+" a draft of "+string(c.Kind)+" "+c.Name+": "+cmp.Or(owner, "its owner")+" reviews it")
 }
 
 // kindOwners is draftOwner's answer for a change of each registered block
@@ -226,6 +259,11 @@ func (s *Server) registerBlockDrafts(api huma.API, st BlockDrafts) {
 		Description: "Withdraws a pending draft in your view, so nobody publishes it.",
 	}, func(ctx context.Context, in *blockDraftWithdrawInput) (*blockDraftClosedOutput, error) {
 		d, err := s.visibleDraft(ctx, st, in.Body.ID)
+		if err == nil {
+			c := d.Change
+			c.Kind = d.Kind
+			err = s.mayDraft(ctx, c, "remove", d.Author)
+		}
 		if err == nil {
 			err = st.Close(ctx, d.ID, blockdraft.StateWithdrawn, s.draftPerson(ctx), "")
 		}
@@ -343,6 +381,9 @@ func (s *Server) askPlan(ctx context.Context, list BlockDrafts, in BlockChangeIn
 	}
 	if !visible(blockdraft.Draft{Change: c}) {
 		return c, block.Plan{}, nil, blockError(refusal.New(refusal.NotAllowed, "name", "your view of the fleet does not hold "+string(c.Kind)+" "+c.Name))
+	}
+	if err := s.mayDraft(ctx, c, "edit", ""); err != nil {
+		return c, block.Plan{}, nil, blockError(err)
 	}
 	all, err := list.List(ctx)
 	if err != nil {
@@ -541,11 +582,13 @@ func (s *Server) blockDrafts(ctx context.Context, st BlockDrafts, in *blockDraft
 	var owners map[string]string
 	for _, d := range page {
 		v := draftView(d)
-		if v.Owner == "" && v.Kind == string(block.KindService) {
+		if v.Kind == string(block.KindService) {
 			if owners == nil {
 				owners = s.serviceOwners(ctx)
 			}
-			v.Owner = strings.TrimPrefix(owners[d.Name], "team-")
+			c := d.Change
+			c.Kind = d.Kind
+			v.Owner = draftOwnerOf(c, owners)
 		}
 		if s.opts.BlockWrites != nil {
 			v.NotPublishable = notPublishable(s.mayPublishDraft(ctx, d))
