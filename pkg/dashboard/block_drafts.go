@@ -375,9 +375,7 @@ func (s *Server) draftAuthor(ctx context.Context) (src, class string) {
 	if st0.User == "" {
 		src = "local"
 	}
-	// ponytail: the agent rule the frontend's actorOf reads; the delivery
-	// classification is the stricter source when it is served
-	if strings.HasPrefix(st0.User, "system:serviceaccount:") || slices.Contains(st0.Groups, "pacto:agents") {
+	if s.agentCaller(ctx, st0) {
 		class = "agent"
 	}
 	return src, class

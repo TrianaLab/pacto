@@ -403,7 +403,7 @@ func remoteCallerFor(cmd *cobra.Command, svc *app.Service, version string, args 
 			return c
 		}
 		rm.reads = mcpDeliveryReads(id, rm.modes.Fleet, deliveryNarrowing(flagNamespaces(cmd)))
-		rm.live = mcpFactsLive(id, rm.modes.Fleet, deliveryNarrowing(flagNamespaces(cmd)), nil)
+		rm.live = mcpFactsLive(id, rm.modes.Fleet, deliveryNarrowing(flagNamespaces(cmd)), true, nil)
 		rm.installed, rm.installedAt = id.installedProbe(), id.installedAt()
 	}
 	if err = rm.serve(s); err != nil {

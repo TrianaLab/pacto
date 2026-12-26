@@ -153,16 +153,16 @@ func (s *Server) FactsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 	return s.factsLive(ctx, q)
 }
 
-// factCaller is who reads as GET /api/session answers them: the identity mode, whether they are an agent (a service
-// account or the pacto:agents group, as the drafts store reads an author) and their teams (each group that names no role,
-// no team- prefix); nil while nobody is signed in on a shared dashboard.
+// factCaller is who reads as GET /api/session answers them: the identity mode, whether they are an agent (agentCaller,
+// as the drafts store reads an author) and their teams (each group that names no role, no team- prefix); nil while
+// nobody is signed in on a shared dashboard.
 func (s *Server) factCaller(ctx context.Context) *facts.Caller {
 	a := s.authSummary(ctx)
 	st := a.State
 	if a.Mode == "shared" && !st.SignedIn {
 		return nil
 	}
-	c := &facts.Caller{Mode: a.Mode, Agent: strings.HasPrefix(st.User, "system:serviceaccount:") || slices.Contains(st.Groups, "pacto:agents")}
+	c := &facts.Caller{Mode: a.Mode, Agent: s.agentCaller(ctx, st)}
 	for _, g := range st.Groups {
 		if !strings.Contains(g, ":") && !strings.HasPrefix(g, "pacto-") {
 			if t := strings.TrimPrefix(g, "team-"); !slices.Contains(c.Teams, t) {
@@ -171,6 +171,24 @@ func (s *Server) factCaller(ctx context.Context) *facts.Caller {
 		}
 	}
 	return c
+}
+
+// agentCaller says whether st is an agent as delivery classifies one: by the published identity policy when delivery
+// is served (its agentGroups, the classification admission and AdmitPrincipal use), else by the chart's default
+// policy; a service account and the pacto:agents group are agents either way. Nobody named is no agent.
+func (s *Server) agentCaller(ctx context.Context, st AuthState) bool {
+	if st.User == "" {
+		return false
+	}
+	p := delivery.DefaultClassPolicy()
+	if s.opts.Delivery != nil {
+		if api, err := s.deliveryFor(ctx); err == nil {
+			if c, err := api.WhoAmI(ctx); err == nil {
+				p.AgentGroups, p.HumanGroups = append(c.Policy.AgentGroups, p.AgentGroups...), c.Policy.HumanGroups
+			}
+		}
+	}
+	return p.Classify(delivery.Identity{User: st.User, Groups: st.Groups}) == delivery.ClassAgent
 }
 
 // factStages is one service's Stages as GET /api/delivery/environments

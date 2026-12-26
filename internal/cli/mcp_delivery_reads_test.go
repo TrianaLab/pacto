@@ -34,6 +34,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -593,4 +594,21 @@ func TestRemoteDeliveryReadsFanOutReviewed(t *testing.T) {
 	cmd := newMCPCommand(app.NewService(nil, nil), "v", readDeps(nil))
 	id := remoteDeliveryIdentity(cmd, app.NewService(nil, nil), readDeps(nil), &rest.Config{Host: "https://hub"}, &app.Delivery{})
 	expect(t, id.entries != nil && id.viewer != nil, "entries %v viewer %v", id.entries != nil, id.viewer)
+}
+
+// TestRemoteFactsReadTheCallerAsShared (SEC-C2-AGENT-03, SEC-C2-MEMBER-04):
+// the shared /mcp and the remote server read pacto_fleet_facts' caller as a
+// shared dashboard does, so a reviewed person with no team is view-only
+// and person.may never answers them allowed; stdio and the CLI stay local.
+func TestRemoteFactsReadTheCallerAsShared(t *testing.T) {
+	d := readDeps(nil)
+	id := baseDashboardIdentity(&rest.Config{Host: "https://k"}, d, nil, "pacto-delivery")
+	q, _ := docFleet(t)
+	viewer := context.WithValue(t.Context(), reviewedKey{}, reviewed{person: authn.Person{User: "vic@acme.io"}})
+	l := mcpFactsLive(id, nil, "", true, nil)(actFor(t, d), "vic")(viewer, q)
+	expect(t, l.Caller != nil && l.Caller.Mode == "shared", "a reviewed remote caller reads as %+v", l.Caller)
+	may := facts.MayOf(*l.Caller, "team-payments", "publish")
+	expect(t, !may.Allowed, "a view-only remote person may publish for team-payments: %+v", may)
+	local := mcpFactsLive(id, nil, "", false, nil)(actFor(t, d), "")(t.Context(), q)
+	expect(t, local.Caller != nil && local.Caller.Mode == "local", "stdio reads as %+v", local.Caller)
 }

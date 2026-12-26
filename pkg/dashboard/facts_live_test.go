@@ -470,3 +470,18 @@ func factsWaitingFailingReads(t *testing.T, base string) {
 		t.Errorf("waiting over a failing delivery answered %d", code)
 	}
 }
+
+// TestFactsPersonMayConfiguredAgentGroup (SEC-C2-AGENT-03): a caller in the
+// installation's configured agentGroups (an OIDC agent) is an agent to
+// person.may, even when it is in the owning team's group.
+func TestFactsPersonMayConfiguredAgentGroup(t *testing.T) {
+	f := &fakeDelivery{policy: &delivery.ClassPolicy{AgentGroups: []string{"ai-agents"}}}
+	b := mapServer(t, Options{Fleet: ownedFleet(t), Auth: (&authed{state: AuthState{SignedIn: true, User: "bot@acme.io", Groups: []string{"ai-agents", "payments"}}}).auth(false, true),
+		Delivery: func(*http.Request) (DeliveryAPI, error) { return f, nil }})
+	var q facts.Answer
+	getJSON(t, b+"/api/facts?keys=person.may&object=payments|publish", http.StatusOK, &q)
+	want := facts.MayOf(facts.Caller{Mode: "shared", Agent: true, Teams: []string{"payments"}}, "payments", "publish")
+	if len(q.Facts) != 1 || !q.Facts[0].Known || q.Facts[0].Rows[0] != want.Encode() || want.Allowed {
+		t.Errorf("person.may for a configured agent group = %+v, want %+v", q.Facts, want)
+	}
+}

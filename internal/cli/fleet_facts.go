@@ -162,6 +162,6 @@ func clusterFactsLive(d deps) func(*cobra.Command, *fleet.Query) (*facts.Live, e
 		}
 		cluster, _ := d.clusterConfig()
 		id := baseDashboardIdentity(cluster, d, c.Trust, c.PolicyNamespace)
-		return mcpFactsLive(id, nil, deliveryNarrowing(flagNamespaces(cmd)), nil)(c, "")(cmd.Context(), q), nil
+		return mcpFactsLive(id, nil, deliveryNarrowing(flagNamespaces(cmd)), false, nil)(c, "")(cmd.Context(), q), nil
 	}
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -227,6 +228,12 @@ func TestBlockDraftAskEdges(t *testing.T) {
 	agent := o
 	agent.Auth = viewerAuth(false, AuthState{SignedIn: true, User: "system:serviceaccount:pacto:pay-agent"})
 	expect(t, ask(agent, seen, http.StatusOK).ActorClass == "agent", "a service account asks as an agent")
+	// SEC-C2-AGENT-03: an OIDC agent in the installation's configured agentGroups asks as an agent, not a person
+	oidc := o
+	oidc.Auth = viewerAuth(false, AuthState{SignedIn: true, User: "bot@acme.io", Groups: []string{"ai-agents"}})
+	f := &fakeDelivery{policy: &delivery.ClassPolicy{AgentGroups: []string{"ai-agents"}}}
+	oidc.Delivery = func(*http.Request) (DeliveryAPI, error) { return f, nil }
+	expect(t, ask(oidc, seen, http.StatusOK).ActorClass == "agent", "a configured agent group asks as an agent")
 	broken := o
 	broken.View = func(context.Context, *fleet.Query) (*fleet.Query, error) { return nil, errors.New("view down") }
 	ask(broken, seen, http.StatusServiceUnavailable)
