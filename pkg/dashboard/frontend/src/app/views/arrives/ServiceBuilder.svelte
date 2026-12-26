@@ -16,7 +16,7 @@
   // set, Preview runs them in a temporary environment first (Extend keeps it longer), and Code shows them as block YAML.
   import { publishSigned } from '../../data/freshSignIn.ts';
   import { toast, nav } from '../../ui.svelte.ts';
-  import { untrack, tick } from 'svelte';
+  import { untrack, tick, setContext } from 'svelte';
   import { ladderRows } from '../../iso/scenes.ts';
   import { actor, session } from '../../../lib/session.svelte.ts';
   import { mayPublish, mayDraft, ownWant, PLATFORM, teamRef } from '../../data/builder/perm.ts';
@@ -70,9 +70,9 @@
   import { doorSaid, doorTitle } from '../../kit/doors.ts';
   import { removeDraft } from '../../data/facts.ts';
   import { watch as watchDrafts, ownPublished } from '../../data/draftStore.ts';
-  import { toastAct } from '../../kit/acting.ts';
+  import { toastAct, mayNow, may, type Want } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
-  import { addKindOf, addSays, addHintOf, dupKindWarn } from './addItem.ts';
+  import { addKindOf, addSays, addHintOf, dupKindWarn, START_DOORS, intentStep } from './addItem.ts';
   import { expandDeclare, routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
@@ -198,10 +198,13 @@
   let svcV = $state<Record<string, string>>({});
   // the team that owns the service drawn: a published one's, as the server reads it (a published service whose team Pacto
   // does not read answers by kit/acting noOwner); a new one's, the owner its form names, else the reader's own team (ownWant)
-  const svcTeam = $derived(model ? model.team : (svcV.owner || (ownWant('create', 'a new service') as { owner: string }).owner));
+  // R14-01 (RC85): a new service no team is named for yet is asked of the person's own team by reference (MINE, the server
+  // names the team), never as an owner of '' that the server cannot place and the page read as a refusal
+  const svcTeam = $derived(model ? model.team : svcV.owner || '');
   // audit r3 W03 (RC02): the one permission result (kit/acting mayDraft) decides up front: a view-only person or an agent
   // builds nothing; a person off the owning team draws a draft the team reviews
-  const drawMay = $derived(mayDraft(svcTeam, scope || 'the service'));
+  const drawWant = $derived<Want>(svcTeam ? { owner: svcTeam, verb: 'edit', what: scope || 'the service' } : ownWant('create', scope || 'a new service'));
+  const drawMay = $derived(svcTeam ? mayDraft(svcTeam, scope || 'the service') : actor().agent ? { allowed: false, why: 'Agents propose changes; a person draws them here.', who: '', ask: '' as const } : ((m) => (m.ask === 'draft' ? { ...m, allowed: true, why: '' } : m))(may(drawWant)));
   const can = $derived(drawMay.allowed);
   // undo: reactive, so Undo says "Nothing to undo yet." exactly while the stack is empty (kit/Act)
   const undo = $state<string[]>([]);
@@ -561,6 +564,10 @@
   const refusedOf = (n: CNode): Refusal[] => probe.plans.filter((p) => p.c.name === n.name || (p.c.name === (n.kind === 'offering' ? node(c, ownerOf(c, n.id) ?? '')?.name : ''))).flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])]).filter((r) => (n.kind === 'service' || r.message.includes(n.name)) && !saidHere(r));
 
   const teamOf = (n: CNode) => n.owner || owners[n.name] || '';
+  // R14-01 (RC85): a published service's owner, one field read by its owner line and its Remove alike, stated once
+  const pubOwnerOf = (n: CNode) => n.base?.owner || owners[n.name] || '';
+  // the service's panel already states its owner (data-cb-owner), so a removal menu inside it never says it again
+  setContext('pacto:ph-owner', () => !!selN && selN.id === me?.id);
   const kindOf = (n: CNode) => (n.policy ? 'policy' : n.kind === 'service' ? (n.gateway ? 'gateway service' : n.start?.k === 'external' ? 'external system' : 'service') : n.offering ?? '');
   // the service this builder edits, as a node (absent until it is picked or started)
   const me = $derived(c.nodes.find((n) => n.kind === 'service' && n.name === scope));
@@ -612,6 +619,9 @@
   $effect(() => { if (qp.get('try') && pqEl && !once.has('try')) untrack(() => { once.add('try'); tryDoor = true; reveal(() => pqEl); }); });
   $effect(() => {
     const a = qp.get('add'); if (!a || !me || !read || seeded !== scope || once.has('add:' + a)) return;
+    // R14-01 (RC85): the intent waits in the address while the permission loads (read here, so it runs again once it lands)
+    const step = intentStep(drawMay, scope);
+    if (step.k === 'wait') return;
     untrack(() => {
       once.add('add:' + a); drop('add');
       // R4-03: a door that adds to a service with an open draft says so: the earlier changes stay in Your changes, never merged silently
@@ -619,13 +629,15 @@
       const it = palette.find((p) => p.offering === a);
       // R7-12 (RC02): a door's add= is checked per person and object before anything is drawn: who may not change the
       // service, or an offering not offered here, gets the reason and no block on the drawing
-      if (!can) { say(drawMay.why); return; }
+      if (step.k === 'refused') { say(step.why); retryIntent('add', a); return; }
       if (it?.muted) { say(`${a} is ${it.muted}, so it cannot be added to ${scope} yet.`); return; }
       // R6-10: each edit is held once: a second add of what the draft already holds adds nothing, and says so
       if (it) { place(it); if (was && JSON.stringify(sentences) === was) say(`Your draft of ${scope} already holds ${a}: nothing was added. It is under Your changes.`); else if (was) say(`Added ${a} to your draft of ${scope}, which already held other changes from before, all under Your changes. Discard it to start from what is published.`); }
       else say(`${a} is not in the catalog you can add from: pick something from the Add list.`);
     });
   });
+  // R14-01 (RC85): a refused intent is said with Try again, which puts it back in the address and asks again
+  function retryIntent(k: string, v: string) { msgAct = { key: 'retry', label: 'Try again', run: () => { once.delete(`${k}:${v}`); if (k === 'declare') once.delete('declare'); void mayNow(drawWant).then(() => put(k, v)); } }; }
   $effect(() => {
     const g = qp.get('through'); if (!g || !me || !read || once.has('through:' + g)) return;
     // its interfaces read first, so the route names the one a gateway sends traffic to
@@ -663,8 +675,9 @@
   // workload start under its title
   const declOf = $derived((qp.get('from') ?? '').startsWith('service:') ? (qp.get('from') ?? '').slice(8) : '');
   $effect(() => {
-    if (qp.get('declare') !== '1' || qp.get('adopt') || me || scope || !read || !cat || !can || once.has('declare')) return;
-    untrack(() => { once.add('declare'); if (!declOf) newStart('workload'); else void declareSeed(declOf, declOf).then(reuseOrDeclare); });
+    if (qp.get('declare') !== '1' || qp.get('adopt') || me || scope || !read || !cat || once.has('declare')) return;
+    const step = intentStep(drawMay, declOf || 'a running workload'); if (step.k === 'wait') return;
+    untrack(() => { once.add('declare'); if (step.k === 'refused') { say(step.why); retryIntent('declare', '1'); return; } if (!declOf) newStart('workload'); else void declareSeed(declOf, declOf).then(reuseOrDeclare); });
   });
   // the adopt door is the declare flow itself: dropping adopt from the address must not let ?declare=1 start an empty
   // workload start while the seed is read (the found workload's door opened a blank new service)
@@ -1059,7 +1072,10 @@
   let foundWs = $state<string[] | null>(null);
   $effect(() => { if (selN?.start?.k === 'workload' && !selN.start.workload && !foundWs) void foundWorkloads().then((w) => (foundWs = w)); });
   const foundWorkloads = () => (foundP ??= readEntities({ kinds: ['service'], declaration: 'inferred', limit: 50 }).then((l) => (l.entities ?? []).map((e) => e.label), () => []));
-  const STARTS: [Start['k'], string, string][] = [['scratch', 'From scratch', 'A name, an owner and its interfaces; fine tune it in its panel'], ['workload', 'From a running workload', 'Adopt a Deployment or StatefulSet Pacto found'], ['repo', 'From a repository folder', 'Read the folder and describe what is there'], ['external', 'An external system', 'Only its interfaces: it runs outside the platform']];
+  // R14-01 (RC85): the start doors are one list (addItem START_DOORS), offered whatever the permission state
+  const STARTS = START_DOORS.filter((d) => d[0] !== 'golden-path') as unknown as [Start['k'], string, string][];
+  // a start this person may not make says why on itself; a permission still loading never refuses (it waits)
+  const startWhy = $derived(((x) => (x.k === 'refused' ? x.why : ''))(intentStep(drawMay, scope || 'a new service')));
   function newStart(k: Start['k']) {
     const start: Start = k === 'workload' ? { k, workload: '' } : k === 'repo' ? { k, dir: '' } : k === 'external' ? { k, identity: '' } : { k: 'scratch' };
     addService(start, uniqName(c, k === 'external' ? 'external' : `${actor().teams[0] ? actor().teams[0] + '-' : ''}new-service`));
@@ -1568,7 +1584,7 @@
         <Act action="local" class="btn sm" data-cb-undo="1" why={undoable ? '' : nChanges ? 'There is nothing to undo yet.' : 'Add or change something first.'} whyId={!nChanges && !actor().agent ? 'cf-why' : ''} whyShared={!nChanges && !actor().agent} onclick={undoNow}>{connUndo ? 'Undo connect' : 'Undo'}</Act>
         {#if pv}<!-- RC17 (V29a, R18-24/28): the temporary environment's row below owns its one entry (Open app with an
         address, else Open status and logs) and the Draft / Temporary environment switch: no second Open here that does
-        nothing visible --><span class="visually-hidden" data-cb-preview-status={phase?.state ?? 'requested'}>Temporary environment {pv.environment} below</span>{:else}<Act action={{ owner: svcTeam, verb: 'create', what: 'a temporary environment' }} class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!nChanges, 'Add or change something first.'], [blocked, blocked?.message ?? ''], [!tryable, 'Nothing to try yet: a temporary environment runs service changes, and a service started from a golden path runs once you publish it.'])} title={routed ? 'Pacto runs the change in a temporary environment you can open and try, before you publish it' : 'Pacto runs the change in a temporary environment you can check through its status and logs, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : TRY_WORD}</Act>{/if}</p>{/snippet}
+        nothing visible --><span class="visually-hidden" data-cb-preview-status={phase?.state ?? 'requested'}>Temporary environment {pv.environment} below</span>{:else}<Act action={svcTeam ? { owner: svcTeam, verb: 'create', what: 'a temporary environment' } : ownWant('create', 'a temporary environment')} class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!nChanges, 'Add or change something first.'], [blocked, blocked?.message ?? ''], [!tryable, 'Nothing to try yet: a temporary environment runs service changes, and a service started from a golden path runs once you publish it.'])} title={routed ? 'Pacto runs the change in a temporary environment you can open and try, before you publish it' : 'Pacto runs the change in a temporary environment you can check through its status and logs, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : TRY_WORD}</Act>{/if}</p>{/snippet}
       {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join('\n')} ver={nextV} from={fromPv} {checks} {callers} blocked={blocked?.message ?? ''} notes={routeNotes} after={nChanges || flow.published.length ? after : null} {gateways} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
@@ -1600,7 +1616,7 @@
       <p class="more">Pick the service whose traffic {through} receives. Nothing changes until you review and publish the route.</p>
       <label class="cb-f">The service to route{#if more}<span class="more"> (type to find one of <FactFig f={fact('services.declared', {})} />)</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick value={pickV} oninput={(e) => (pickV = e.currentTarget.value)} onchange={(e) => (pickV = pickMatch(e.currentTarget.value, names) || e.currentTarget.value)} onkeydown={(e) => { if (e.key === 'Enter') void pickService(pickV); }} /></label>
       <p><Act action={{ owner: owners[pickV.trim()], verb: 'request', what: `a route of ${pickV.trim() || 'a service'} through ${through}` }} class="btn primary sm" data-cb-pickgo="1" why={names.includes(pickV.trim()) ? '' : 'Pick a service that runs first.'} onclick={() => void pickService(pickV)}>{names.includes(pickV.trim()) ? `Route ${pickV.trim()} through ${through}` : 'Pick a service first'}</Act></p>
-      {:else}{@const adding = qp.get('add') || (qp.get('find') ? `a ${qp.get('find')}` : '')}{@const startFirst = !adding && can}<!-- R10-08 (RC25): an add door, by offering (add=, Offerings) or by kind (find=, Build's Add a cache), asks which existing service first: one gesture --><!-- U27: a door passes its intent, so the picker says what is being added -->
+      {:else}{@const adding = qp.get('add') || (qp.get('find') ? `a ${qp.get('find')}` : '')}{@const startFirst = !adding}<!-- R10-08 (RC25): an add door, by offering (add=, Offerings) or by kind (find=, Build's Add a cache), asks which existing service first: one gesture --><!-- U27: a door passes its intent, so the picker says what is being added -->
       <!-- R8-21 (RC25): the New service door's first field starts a new service; changing one that runs comes after it. A
            door that adds something (?add=) asks which service first. -->
       <h2 class="h4" data-cb-pickh>{adding ? `Which service gets ${adding}?` : startFirst ? 'Start a new service' : 'Which service?'}</h2>
@@ -1613,13 +1629,15 @@
       {#each resumable.filter((x) => !(gpOffer && gpHad && x === gpHad)) as d (d)}<p><button type="button" class="btn sm" data-cb-resume={d} onclick={() => { scope = d; void tick().then(() => { const n = c.nodes.find((x) => x.kind === 'service' && x.name === d); if (n) { sel = n.id; tab = 'settings'; } }); }}>Continue your new service {d}</button> <button type="button" class="btn sm" data-cb-discardnew={d} onclick={() => discardNew(d)}>Discard {d}</button></p>{/each}
       {#if startFirst}{@render starts()}<h3 class="h4">Or change a service that already runs</h3>{/if}
       <label class="cb-f">A service that exists{#if more}<span class="more"> (type to find one of <FactFig f={fact('services.declared', {})} />)</span>{/if} <input list="cb-svcs" placeholder="Type its name" data-cb-pick oninput={(e) => { if (onlyName(e.currentTarget.value)) void pickService(e.currentTarget.value); }} onchange={(e) => void pickService(e.currentTarget.value)} /></label>
-      {#if can && !startFirst}<h3 class="h4">Or start a new service</h3>{@render starts()}{/if}{/if}
+      {#if !startFirst}<h3 class="h4">Or start a new service</h3>{@render starts()}{/if}{/if}
       <!-- R4-03 (RC46): a service with an open draft in this browser says so where it is picked -->
       <datalist id="cb-svcs">{#each pickable as n (n)}{@const wd = waitingDraft(n, session.data?.user ?? '')}<option value={n} data-cb-hasdraft={wd ? '1' : undefined}>{[owners[n] ? `owned by ${owners[n]}` : '', wd ? `your draft: ${plural(wd.changes, 'change')}` : ''].filter(Boolean).join(' · ')}</option>{/each}</datalist>
       {#snippet starts()}<!-- the starts wait for the catalog and the teams' domains, which a new service starts with -->
       {#if !read}<p class="more" role="status" data-cb-startwait>Reading the golden paths and your team's domain…</p>{:else}
-      <ul class="cb-startl">{#each (cat?.golden ?? []).filter((g) => g.prov === 'declared') as g (g.key)}<li><button type="button" class="cb-pi" data-cb-start="golden-path" data-cb-gp={g.n} disabled={!!gpBusy} aria-busy={gpBusy === g.n ? 'true' : undefined} onclick={() => void startFrom(g)}><b>From the golden path {g.n}</b><span class="more">{g.summary || GP_IS}</span></button></li>{/each}
-        {#each STARTS as [k, t, m] (k)}<li><button type="button" class="cb-pi" data-cb-start={k} onclick={() => newStart(k)}><b>{t}</b><span class="more">{m}</span></button></li>{/each}</ul>{/if}{/snippet}
+      {#if startWhy}<p class="more" id="cb-startwhy" data-cb-startwhy>{startWhy}</p>{/if}
+      {@const gps = (cat?.golden ?? []).filter((g) => g.prov === 'declared')}
+      <ul class="cb-startl">{#each gps as g (g.key)}<li><button type="button" class="cb-pi" data-cb-start="golden-path" data-cb-gp={g.n} disabled={!!gpBusy || !!startWhy} aria-describedby={startWhy ? 'cb-startwhy' : undefined} aria-busy={gpBusy === g.n ? 'true' : undefined} onclick={() => void startFrom(g)}><b>From the golden path {g.n}</b><span class="more">{g.summary || GP_IS}</span></button></li>{:else}<li><a class="cb-pi" data-cb-start="golden-path" href="#/offerings"><b>{START_DOORS[0][1]}</b><span class="more">Your platform team has not published one yet: Offerings lists them once it does.</span></a></li>{/each}
+        {#each STARTS as [k, t, m] (k)}<li><button type="button" class="cb-pi" data-cb-start={k} disabled={!!startWhy} aria-describedby={startWhy ? 'cb-startwhy' : undefined} onclick={() => newStart(k)}><b>{t}</b><span class="more">{m}</span></button></li>{/each}</ul>{/if}{/snippet}
     {:else if selEdge}{@const ea = node(c, selEdge.from)}{@const eb = selEdge.to === 'env' ? null : node(c, selEdge.to)}
       <button type="button" class="linkb more" data-cb-back="1" onclick={() => (sel = '')}>‹ Your changes</button>
       <h2 class="h4">{ea?.name} {EDGE_WORDS[selEdge.kind]} {eb?.name ?? env}</h2>
@@ -1664,7 +1682,7 @@
           <!-- R13-14 (RC64): its domain and summary too: the published service's panel draws no domain field of its own, so owner,
                domain, summary and contacts are one form opened from here and from More > Change owner -->
           <!-- R12-15 (RC64): an empty owner is no owner: "Owned by team ." never shows; the one owner editor is OwnerEdit -->
-          {@const pubOwner = selN.base?.owner || owners[selN.name] || ''}{#if !fresh}<p class="more" data-cb-owner>{pubOwner ? `Owned by team ${pubOwner}` : 'Owned by no team yet'} <OwnerEdit kind="service" name={selN.name} team={pubOwner} domain={selN.base?.domain ?? model?.domain ?? ''} summary={model?.name === selN.name ? model.summary : undefined} sm /></p>{/if}
+          {@const pubOwner = pubOwnerOf(selN)}{#if !fresh}<p class="more" data-cb-owner>{pubOwner ? `Owned by team ${pubOwner}` : `No team owns ${selN.name} yet: claim it for your team with`} <OwnerEdit kind="service" name={selN.name} team={pubOwner} domain={selN.base?.domain ?? model?.domain ?? ''} summary={model?.name === selN.name ? model.summary : undefined} sm /></p>{/if}
           {@const lost = ownerLossWords(selN.name, fresh ? '' : pubOwner, svcV.owner ?? '', (o: string) => mayPublish(teamRef(o)))}{#if lost}<p class="callout warn" role="note" data-cb-owner-lost>{lost}</p>{/if}
           {#if nameErr}<p class="ferr" id="cb-name-err" role="alert" data-cb-name-err>{nameErr} {selN.name} keeps its name until then.</p>{/if}
             {#if selN.start?.k === 'workload'}<label class="cb-f">Workload <input value={selN.start.workload} placeholder="namespace/kind/name" data-cb-workload onchange={(e) => edit(() => { (selN.start as { workload: string }).workload = e.currentTarget.value.trim(); })} /></label>{/if}
@@ -1709,7 +1727,7 @@
       <!-- the block's own code in the shared Code view (C12), then Remove, last in the tab order (M18) -->
       <!-- audit r3 W32 (RC40): the ring on the selected block says what it is where it shows, from the one mark list -->
       {#if can && !actor().agent}<p class="more" data-cb-ringhint>{markOf('◯')?.text}.</p>{/if}
-      <p class="cb-blkacts"><CodeBtn code={blockCodeOf(c, selN, changeOf(selN), teamOf(selN))} />{#if can && me && selN.id !== me.id}<button type="button" class="btn sm" data-cb-moveto onclick={() => movePick(selN!.id)}>Move to…</button>{/if}{#if can && !selN.pub && !selN.tmpl}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => removeBlock(selN)}>Remove</button>{:else if can && selN.pub && selN.id === me?.id && model?.version}<!-- cold test 17 C14: a published service keeps its Remove here, the service's own lifecycle action (the one list its page's More reads), asked of the team that owns the service as its page's More asks it --><DelMenu owner={selN.base?.owner || owners[scope] || undefined} items={svcDelItems(scope, model.version, 0, [], undefined, model.revisions ?? 0).slice(0, 1).map((x) => ({ ...x, away: origin[1] }))} sm />{/if}</p>
+      <p class="cb-blkacts"><CodeBtn code={blockCodeOf(c, selN, changeOf(selN), teamOf(selN))} />{#if can && me && selN.id !== me.id}<button type="button" class="btn sm" data-cb-moveto onclick={() => movePick(selN!.id)}>Move to…</button>{/if}{#if can && !selN.pub && !selN.tmpl}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => removeBlock(selN)}>Remove</button>{:else if can && selN.pub && selN.id === me?.id && model?.version}<!-- cold test 17 C14: a published service keeps its Remove here, the service's own lifecycle action (the one list its page's More reads), asked of the team that owns the service as its page's More asks it --><DelMenu owner={pubOwnerOf(selN) || undefined} items={svcDelItems(scope, model.version, 0, [], undefined, model.revisions ?? 0).slice(0, 1).map((x) => ({ ...x, away: origin[1] }))} sm />{/if}</p>
     {:else}
       <!-- R18-50 (RC46): the pending next step of the published service, read from the attention store on every load (never
            a one-time banner), so it stays until the approval is made -->
@@ -1718,7 +1736,7 @@
       {#if waits && !flow.published.length && !nChanges}<p class="more" data-cb-nextstep>{waits.text} <a class="btn sm" href={waits.href} data-cb-nextact>{waits.act}</a></p>{/if}
       <h2 class="h4">Your changes</h2>
       {#if items.length}<p class="more" data-cb-author>{c.at ? `Started by ${actor().name || c.by || 'you'} at ${localStamp(c.at)}, kept in this browser.` : 'Found in this browser, started before Pacto recorded who starts a draft. Discard it if it is not yours.'}</p>{/if}
-      {#if items.length}<ol class="rows" data-cb-changes>{#each items as s, i (i)}<li>{#if s.node && (node(c, s.node) || c.edges.some((e) => e.id === s.node))}<button type="button" class="linkb t1 cb-item" data-cb-item={s.node} title="Select it on the drawing" onclick={() => pickItem(s.node ?? '')}>{s.text}</button>{:else}<span class="t1">{s.text}</span>{/if}{#if can && s.act === 'attach'}{@const n = node(c, s.node ?? '')}{#if n}{' '}<button type="button" class="btn sm" data-cb-attachpick={n.name} onclick={() => { sel = n.id; attachPick(n); }}>Attach to…</button>{/if}{:else if can && s.act === 'find' && s.find}{' '}<button type="button" class="btn sm" data-cb-findfor={s.find} onclick={() => findFor(s.find ?? '')}>Find {s.find} to add</button>{:else if can && s.act === 'use' && me} <button type="button" class="btn sm" data-cb-useit={s.node} onclick={() => { from = me!.id; join(s.node ?? ''); }}>Use it in {scope}</button>{/if}</li>{/each}</ol>{#if can}<p class="actions"><button type="button" class="btn sm" data-cb-discard-draft="1" title="Take every unpublished change out of the drawing; Undo brings them back" onclick={discardDraft}>Discard draft</button></p>{/if}{:else}<p class="more">No changes yet. Add something from the list on the left, or select a block to change it.</p>{/if}
+      {#if items.length}<ol class="rows" data-cb-changes>{#each items as s, i (i)}<li>{#if s.node && (node(c, s.node) || c.edges.some((e) => e.id === s.node))}<button type="button" class="linkb t1 cb-item" data-cb-item={s.node} title="Select it on the drawing" onclick={() => pickItem(s.node ?? '')}>{s.text}</button>{:else}<span class="t1">{s.text}</span>{/if}{#if can && s.act === 'attach'}{@const n = node(c, s.node ?? '')}{#if n}{' '}<button type="button" class="btn sm" data-cb-attachpick={n.name} onclick={() => { sel = n.id; attachPick(n); }}>Attach to…</button>{/if}{:else if can && s.act === 'find' && s.find}{' '}<button type="button" class="btn sm" data-cb-findfor={s.find} onclick={() => findFor(s.find ?? '')}>Find {s.find} to add</button>{:else if can && s.act === 'use' && me} <button type="button" class="btn sm" data-cb-useit={s.node} onclick={() => { from = me!.id; join(s.node ?? ''); }}>Use it in {scope}</button>{/if}</li>{/each}</ol>{#if items.length}<p class="actions"><button type="button" class="btn sm" data-cb-discard-draft="1" title="Take every unpublished change out of the drawing; Undo brings them back" onclick={discardDraft}>Discard draft</button></p>{/if}{:else}<p class="more">No changes yet. Add something from the list on the left, or select a block to change it.</p>{/if}
       {#if me}{@const conns = connectionsOf(c, me.id)}{#if conns.length}<h3 class="h4">Connections</h3>
         <ul class="rows" data-cb-conns>{#each conns as x (x.id)}{@const k = c.edges.find((e) => e.id === x.id)?.kind}<li><button type="button" class="linkb" data-cb-conn={x.text} onclick={() => { sel = x.id; selE(); }}>{x.text}</button><small class="more cb-connw">{k === 'claim' ? 'Select it to see what the app receives' : 'Select it to see it or remove it'}</small></li>{/each}</ul>{/if}{/if}
       {#if blocked && !items.some((x) => x.text === blocked.message)}{@const bn = (pairs ? looseOf(c, pairs, offs)[0]?.node : undefined) ?? missingOf(c, offs)[0]?.node}<p class="callout warn" role="status" data-cb-blocked>{blocked.message}{#if bn}{' '}<button type="button" class="btn sm" data-cb-blockedgo onclick={() => pickItem(bn.id)}>Select {bn.name}</button>{:else if blocked.edge}{@const be = blocked.edge} <button type="button" class="btn sm" data-cb-blockedrm onclick={() => dropEdge(be)}>Remove the call</button>{/if}</p>{/if}

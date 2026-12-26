@@ -43,3 +43,27 @@ export function dupKindWarn(scope: string, label: string, model: string, uses: r
   const list = same.length === 1 ? same[0] : `${same.slice(0, -1).join(', ')} and ${same.at(-1)}`;
   return `${scope} already uses ${list}, ${same.length === 1 ? w : `each ${w}`}: add ${label} only if it needs another one.`;
 }
+
+// ── R14-01 (RC85 consumer): the start doors and the one gate every door intent passes ──
+// START_DOORS: the five ways a new service starts. The picker lists every one whatever the person's permission state
+// (loading, unknown, view-only or able): a newcomer always sees how a service starts. A door that cannot act for this
+// person says why on itself; none is ever left out.
+export const START_DOORS = [
+  ['golden-path', 'From a golden path', 'A ready template your platform team keeps'],
+  ['scratch', 'From scratch', 'A name, an owner and its interfaces; fine tune it in its panel'],
+  ['workload', 'From a running workload', 'Adopt a Deployment or StatefulSet Pacto found'],
+  ['repo', 'From a repository folder', 'Read the folder and describe what is there'],
+  ['external', 'An external system', 'Only its interfaces: it runs outside the platform'],
+] as const;
+export type StartDoor = (typeof START_DOORS)[number][0];
+// INTENTS: every address parameter a door opens the builder with something to do (add=, gp=, declare=, adopt=, through=)
+export const INTENTS = ['add', 'gp', 'declare', 'adopt', 'through'] as const;
+// intentStep: what a door's intent does now, from the one permission result (kit/acting mayDraft). Loading waits (the intent
+// stays queued in the address and applies once the answer lands); allowed goes; anything else is said with a retry. No
+// state drops an intent silently or reads a loading answer as a refusal.
+export type IntentStep = { k: 'wait' } | { k: 'go' } | { k: 'refused'; why: string; retry: true };
+export function intentStep(m: { allowed: boolean; why: string; loading?: boolean }, what: string): IntentStep {
+  if (m.loading) return { k: 'wait' };
+  if (m.allowed) return { k: 'go' };
+  return { k: 'refused', why: m.why || `Pacto cannot tell who may act on ${what} yet.`, retry: true };
+}

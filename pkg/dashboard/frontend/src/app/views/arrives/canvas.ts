@@ -751,9 +751,21 @@ export function draftMoved(c: Canvas, seq: string): string {
 // since it started): every service field the person did not change follows the newest version; what they changed stays
 // theirs and plans against the newest. Answers whether it moved. A preview's prerelease (<version>-preview.<id>, its
 // .discarded mark) runs the draft's own changes for nobody else: it is no newer version to re-base on.
+// newerRev: whether published version a is newer than b (semver, a leading v ignored; a version that is not semver is
+// newer only when it differs, so a draft never pins to a base it cannot order)
+export function newerRev(a: string, b: string): boolean {
+  const p = (v: string) => /^v?(\d+)\.(\d+)\.(\d+)/.exec(v)?.slice(1).map(Number);
+  const x = p(a), y = p(b);
+  if (!x || !y) return a !== b;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
+}
 export function rebase(c: Canvas, svc: string, rev: string, now: { owner?: string; domain?: string; ports?: Port[] }): boolean {
   const n = c.nodes.find((x) => x.kind === 'service' && x.name === svc);
   if (!rev || c.rev === rev || rev.includes('-preview.')) return false;
+  // R14-08 (RC46): a base only moves forward. A read that still answers an older version (a fleet snapshot taken before
+  // the person's own publish landed) is no publish since the draft started: the draft keeps the newer base it holds
+  if (c.rev && !newerRev(rev, c.rev)) return false;
   const moved = !!c.rev;
   c.rev = rev;
   if (!n?.base) return moved;
