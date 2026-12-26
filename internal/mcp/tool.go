@@ -247,7 +247,7 @@ func namedTool(res *mcpsdk.CallToolResult, t *mcpsdk.Tool, args map[string]any) 
 func sameCall(r *refusal.Refusal, t *mcpsdk.Tool, args map[string]any) *refusal.Refusal {
 	arg := argOf(r.Path)
 	reg, _ := args["registry"].(string)
-	if reg = cmp.Or(reg, r.FlagValue("registry")); reg != "" && strings.Contains(r.MCP, refusal.RegistryPlaceholder) {
+	if reg = cmp.Or(reg, r.FlagValue("registry"), registryNamed(r.CLI)); reg != "" && strings.Contains(r.MCP, refusal.RegistryPlaceholder) {
 		// the caller named a registry, or the server read its own: the next
 		// step names it too, on both surfaces (R6-17, R12-34)
 		c := *r
@@ -256,9 +256,31 @@ func sameCall(r *refusal.Refusal, t *mcpsdk.Tool, args map[string]any) *refusal.
 	if args[arg] != nil || !takes(t, arg) {
 		return r
 	}
+	if r.FlagValue(refusal.FlagOf(arg)) != "" || arg == "registry" && registryNamed(r.CLI) != "" {
+		// the call read a value there (the server's own registry) and the
+		// refusal is about that value, not a missing argument: its own next
+		// step stands, never the refused call again with the value added
+		// (unified audit R13-34, RC18: RegistryUnreadable repeated the listing)
+		return r
+	}
 	c := *r
 	c.Path, c.MCP = arg, callWith(t.Name, args, arg, r.FlagValue(refusal.FlagOf(arg)))
 	return &c
+}
+
+// registryNamed is the registry a CLI next step names after --registry,
+// in a command or in prose ("as pacto block list --registry r answers
+// it"), "" for none or a placeholder: the registry the call read.
+func registryNamed(cli string) string {
+	_, rest, ok := strings.Cut(cli, "--registry ")
+	if !ok {
+		return ""
+	}
+	v := strings.TrimRight(strings.Trim(strings.Fields(rest + " x")[0], "'\""), ",;")
+	if refusal.IsPlaceholder(v) || !strings.ContainsAny(v, "./:") {
+		return "" // prose ("--registry the repository ...") names none
+	}
+	return v
 }
 
 // forward is r with a next step that moves the caller on: an MCP next

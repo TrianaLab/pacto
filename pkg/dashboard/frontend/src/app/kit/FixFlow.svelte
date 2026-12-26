@@ -38,7 +38,8 @@
   <label class="fld"><span>Versions of {line!.dep} {svc} accepts</span><input data-fix-to bind:value={to} oninput={() => flow.reset()} autocomplete="off" spellcheck="false"></label>
 {/snippet}
 {#snippet dlg()}
-  <h2 tabindex="-1">Fix {svc}</h2>
+  <!-- R13-23 (RC50): a side panel's heading carries its close control -->
+  <header class="dlg-head"><h2 tabindex="-1">Fix {svc}</h2><button type="button" class="icon-btn" aria-label="Close" data-dclose="1">✕</button></header>
   <p>{it.reason || it.summary || it.label}</p>
   <ChangeFlow {flow} {owner} kind="service" name={line!.svc} home="#/services/{encodeURIComponent(line!.svc)}" {sentences} edit={form} />
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>

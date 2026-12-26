@@ -273,7 +273,7 @@ func TestRevisionEditPublishRefusals(t *testing.T) {
 		a    block.Approval
 		code refusal.Code
 	}{
-		"no signer":  {func(bc *BlockCaller) { bc.Declare.Signing = declareSigning{} }, block.Approval{Agent: true}, refusal.BlockSignatureUnverified},
+		"no signer":  {func(bc *BlockCaller) { bc.Declare.Signing = declareSigning{} }, block.Approval{Agent: true, OnBehalfOf: "dana"}, refusal.BlockSignatureUnverified},
 		"head":       {func(bc *BlockCaller) { bc.Declare.Store = headFailsAt{e.reg, repo + ":0.3.1"} }, block.Approval{}, refusal.RegistryUnreadable},
 		"write":      {func(bc *BlockCaller) { bc.Declare.Store = failingWrite{e.reg} }, block.Approval{}, refusal.RegistryUnreadable},
 		"unreadable": {func(bc *BlockCaller) { bc.Declare.Store = failingHead{e.reg} }, block.Approval{}, refusal.RegistryUnreadable},
@@ -522,7 +522,7 @@ func checkoutPublishes(t *testing.T, e *revisionEnv, pl servicePlanner, p block.
 	t.Helper()
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
-	if ref, err := pl.Publish(e.ctx(t, nil), p, block.Approval{Agent: true}); err != nil || ref.Version != checkoutDraftVersion {
+	if ref, err := pl.Publish(e.ctx(t, nil), p, block.Approval{Agent: true, OnBehalfOf: "dana"}); err != nil || ref.Version != checkoutDraftVersion {
 		t.Fatalf("an agent wrote the checkout: %+v %v", ref, err)
 	}
 	person := e.ctx(t, func(c *BlockCaller) { c.Declare.Signing.Key = "" }) // no key: the person at the terminal
@@ -588,8 +588,10 @@ func TestCheckoutWriteNeedsAPerson(t *testing.T) {
 	p := block.Plan{Kind: block.KindService, Name: "pay", Change: block.Change{Kind: block.KindService, Name: dir}, IntentDigest: filesDigest(files)}
 	key := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Signing: declareSigning{Key: "installation.key"}}})
 	for name, run := range map[string]func() (block.Ref, error){
-		"agent": func() (block.Ref, error) { return writeCheckout(t.Context(), d, p, block.Approval{Agent: true}) },
-		"key":   func() (block.Ref, error) { return writeCheckout(key, d, p, block.Approval{}) },
+		"agent": func() (block.Ref, error) {
+			return writeCheckout(t.Context(), d, p, block.Approval{Agent: true, OnBehalfOf: "dana"})
+		},
+		"key": func() (block.Ref, error) { return writeCheckout(key, d, p, block.Approval{}) },
 	} {
 		r, err := run()
 		draft, ok := CheckoutDraftOf(r)

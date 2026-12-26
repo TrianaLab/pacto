@@ -13,6 +13,10 @@ export const svcTabs = (n: string, cur: SvcTab): { items: [string, string, null,
   return { items: [['Overview', h, null, 'overview'], ['Changes', chgHref(n), null, 'changes'], ['History', `${h}?tab=history`, null, 'history'], ['Cost', `${h}?tab=cost`, null, 'cost']], cur };
 };
 
+// stepTag (R13-28, RC94): the revision a change landed in, worded by what the change did: a removed operation was removed
+// in that revision, never "introduced" there; every change type the compare answers has its own verb
+export const STEP_VERB: Readonly<Record<string, string>> = { added: 'added in', removed: 'removed in', modified: 'changed in' };
+export const stepTag = (type: string, version: string) => `${STEP_VERB[type] ?? 'changed in'} ${version}`;
 type Change = NonNullable<ProductImpact['changes']['items']>[number];
 // pathWords names an OpenAPI change the way a reader says it ("GET /payments/{id} response 200 field currency"); any
 // other path stays as the diff names it

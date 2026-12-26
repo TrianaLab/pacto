@@ -109,7 +109,7 @@
 <!-- Keep editing goes back to what the removal takes away (above), with nothing to edit: its review plans it again -->
 {#snippet again()}<p class="more" data-del-again>A removal has no fields: review it again to publish it.</p>{/snippet}
 
-{#if flat}{@render extra?.()}{#if may}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}{/if}
+{#if flat}{@render extra?.()}{#if may}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}{:else}<!-- R13-22 (RC63): who may not remove asks from More too, the one place a destructive action sits, never as the header's lead button -->{#each items.filter((i) => i.change) as i (i.key)}<button type="button" class="ovm-i" data-del-ask={i.key} onclick={(e) => pick(e, i)}>Ask to {askLabel(i).charAt(0).toLowerCase() + askLabel(i).slice(1)}</button>{/each}{/if}
 {:else if !may}{#if items.length}<OwnerLine owner={own} {asks} line={!headed?.()} {sm} {of} />{/if}{#if extra}<MenuButton label="⋯" aria={of ? `More actions for ${of}` : 'More actions'}>{@render extra()}</MenuButton>{/if}
 {:else if !fold}{#each items as i (i.key)}<button type="button" class="btn {i.short ? 'sm' : sm ? 'ph-del sm' : 'ph-del'}" data-del={i.key} aria-label={i.short ? `${i.short} ${i.name}` : undefined} onclick={() => open(i)}>{i.short ?? i.label}</button>{/each}
 {:else}<MenuButton label="⋯" aria={of ? `More actions for ${of}` : 'More actions'}>{@render extra?.()}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}</MenuButton>{/if}

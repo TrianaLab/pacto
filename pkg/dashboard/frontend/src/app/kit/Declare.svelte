@@ -43,9 +43,12 @@
   });
   // an external system is owned by the team chosen here; an edited draft always saves a new draft (it supersedes one)
   const flow = createDeclareFlow({ kind: untrack(() => kind), name: untrack(() => name), body, owner: () => (kind === 'external system' ? owner.trim() : ''), supersedes: () => picked.supersedes });
+  // the version the plan publishes (a claim's first contract), named in the change's sentence so the publish button's
+  // "Publish stripe 0.1.0" never comes from nowhere
+  const planVer = $derived((flow.plans[0]?.c as { version?: string } | undefined)?.version ?? '');
   const title = $derived(label === W.declare ? `${W.declare} ${name}` : label === FOUND_VERB.offering ? `Offer ${name}` : `${label} of ${name}`);
   // the change in one sentence, from the fields as they read now (the review reads the plan's own words under it)
-  const sentences = $derived<Sentence[]>([{ text: picked.fromDraft ? `Accept ${picked.fromDraft.tag} of ${name} as its declared contract` : kind === 'external system' ? `Take ownership of ${name} for team ${owner.trim() || '…'}; it stays an external system` : kind === 'offering' ? `Offer ${name} ${version.trim()} to teams${owner.trim() ? `, owned by team ${owner.trim()}` : ''}` : `Declare the ${kind} ${name}${picked.supersedes ? `, as a new draft that supersedes ${picked.supersedes.tag}` : ''}` }]);
+  const sentences = $derived<Sentence[]>([{ text: picked.fromDraft ? `Accept ${picked.fromDraft.tag} of ${name} as its declared contract` : kind === 'external system' ? `Take ownership of ${name} for team ${owner.trim() || '…'}: Pacto publishes ${name}${planVer ? ` ${planVer}` : ''}, its contract naming that owner; it stays an external system its vendor runs` : kind === 'offering' ? `Offer ${name} ${version.trim()} to teams${owner.trim() ? `, owned by team ${owner.trim()}` : ''}` : `Declare the ${kind} ${name}${picked.supersedes ? `, as a new draft that supersedes ${picked.supersedes.tag}` : ''}` }]);
   // R7-15: a claim names who owns an external system; it stays an external system its vendor runs, so its next step is
   // its own page (who calls it, now with a reviewer), never a service's "Deliver <name> <version>"
   const after = $derived(kind === 'external system' ? { text: `Open ${name}: changes to it now reach team ${owner.trim() || 'its owner'} for review; it stays an external system, never a service you deliver.`, href: `#/externals/${encodeURIComponent(name)}`, act: `Open ${name}` } : null);
@@ -70,10 +73,11 @@
 </script>
 
 {#snippet fields()}
-  {#if takesVersion || takesOwner}<div class="form">{#if takesVersion}<label class="fld"><span>Version</span><input data-declf="version" bind:value={version} oninput={() => flow.reset()} autocomplete="off" spellcheck="false" aria-invalid={verWhy ? 'true' : undefined} aria-describedby="decl-ver-e"></label><p class="ferr" id="decl-ver-e" hidden={!verWhy}>{verWhy}</p>{/if}{#if takesOwner}<EntityPick kind="team" label="Owner" bind:value={owner} bind:ok={ownerOk} placeholder="the team that owns it" attrs={{ 'data-declf': 'owner' }} oninput={() => flow.reset()} />{/if}</div>{/if}
+  {#if takesVersion || takesOwner}<div class="form">{#if takesVersion}<label class="fld"><span>Version</span><input data-declf="version" bind:value={version} oninput={() => flow.reset()} autocomplete="off" spellcheck="false" aria-invalid={verWhy ? 'true' : undefined} aria-describedby="decl-ver-e"></label><p class="ferr" id="decl-ver-e" hidden={!verWhy}>{verWhy}</p>{/if}{#if takesOwner}<!-- R13-23 (RC50): the owner is the one team picker (kit/EntityPick), fed from the team record and refusing a team Pacto does not read; it starts at your own team --><EntityPick kind="team" label="Owner team" bind:value={owner} bind:ok={ownerOk} placeholder="the team that owns it" hint="Picked from the teams Pacto reads." attrs={{ 'data-declf': 'owner' }} oninput={() => flow.reset()} />{/if}</div>{/if}
 {/snippet}
 {#snippet dlg()}
-  <h2 tabindex="-1">{title}</h2>
+  <!-- R13-23 (RC50): the drawer's heading carries its close control, as every ChangeFlow drawer does -->
+  <header class="dlg-head"><h2 tabindex="-1">{title}</h2><button type="button" class="icon-btn" aria-label="Close" data-dclose="1">✕</button></header>
   <ChangeFlow {flow} kind={kind === 'external system' ? 'service' : kind} {name} {home} {sentences} edit={fields} blocked={fieldWhy} ver={(flow.plans[0]?.c as { version?: string } | undefined)?.version ?? ''} {after} />
   <div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}

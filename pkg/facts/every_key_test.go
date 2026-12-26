@@ -242,6 +242,11 @@ func checkEveryKeyAnswer(t *testing.T, in facts.Input, k string, s facts.Scope) 
 	if f.Total != len(f.Rows) || (!f.Known && f.Total != 0) {
 		t.Errorf("%s %+v: total %d over %d rows, known %v", k, s, f.Total, len(f.Rows), f.Known)
 	}
+	// R12-01, R13-02 (RC12, property): the same key and scope at the same as-of answers the same total, rows and order on
+	// every call, so every surface that asks it (a card's count and its rows, a badge, a palette count) reads one answer
+	if g, err := facts.Compute(in, k, s); err != nil || g.Total != f.Total || g.Known != f.Known || !slices.Equal(g.Rows, f.Rows) {
+		t.Errorf("%s %+v: a repeated call answers %d %v %v, the first %d %v %v (%v)", k, s, g.Total, g.Known, g.Rows, f.Total, f.Known, f.Rows, err)
+	}
 	return f.Known
 }
 

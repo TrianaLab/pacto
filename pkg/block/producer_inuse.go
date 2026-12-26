@@ -90,6 +90,30 @@ func repoOf(kind Kind, registry, name string) string {
 	return path.Join(registry, name)
 }
 
+// repository is the repository c's block lives at: the one the kernel
+// read through Options.Repository when it planned c, else repoOf.
+func (c Change) repository() string {
+	if c.repo != "" {
+		return c.repo
+	}
+	return repoOf(c.Kind, c.Registry, c.Name)
+}
+
+// repoOf is the repository c's block lives at, through the kernel's
+// Repository port (the organization index) when it answers one, else
+// repoOf: the one resolver plan and test share (unified audit RC95).
+func (k *Kernel) repoOf(ctx context.Context, c Change) string {
+	if c.repo != "" {
+		return c.repo
+	}
+	if k.o.Repository != nil {
+		if r := k.o.Repository(ctx, c); r != "" {
+			return r
+		}
+	}
+	return repoOf(c.Kind, c.Registry, c.Name)
+}
+
 // namesRepo is whether b requires a producer published at repo.
 func namesRepo(b Block, repo string) bool {
 	for _, q := range b.Requires {

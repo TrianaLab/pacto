@@ -19,5 +19,6 @@ export function demoState(loc: { search: string; hash: string } = location): str
   if (s) return s;
   if (bootParam('empty', loc) !== null) return 'empty';
   if (bootParam('fail', loc) !== null) return 'error';
-  return bootParam('fixture', loc) === 'long' ? 'long' : '';
+  // R13-12 (RC23): ?names=long is the long-names fixture too, the spelling a person tries for long names
+  return bootParam('fixture', loc) === 'long' || bootParam('names', loc) === 'long' ? 'long' : '';
 }

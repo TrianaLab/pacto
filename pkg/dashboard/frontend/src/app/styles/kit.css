@@ -44,6 +44,9 @@ table.t { inline-size: 100%; border-collapse: collapse; table-layout: fixed; fon
 :is(.pill, .tag).acc { color: var(--c-accent-ink); border-color: transparent; background: var(--c-accent-bg); }
 /* shared:end */
 .tag.dash { border-style: dashed; }
+/* R13-20 (RC39): a chip never runs out of its row or is clipped mid-word ("not compli"): it is never wider than its row and
+   wraps between its words when the row is narrow */
+.pill, .tag, .chip, .chipl { max-inline-size: 100%; min-inline-size: 0; flex-wrap: wrap; overflow-wrap: normal; }
 .callout { border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); padding: var(--sp-2) var(--sp-3); font-size: var(--text-sm); color: var(--c-text-2); background: var(--c-surface); max-inline-size: 100%; }
 .callout b { color: var(--c-text); }
 .callout.warn { border-color: var(--c-warn-border); background: var(--c-warn-bg); }
@@ -129,6 +132,8 @@ html[data-story] .drawer { inset-block-end: var(--story-dock, 0px); } html[data-
 .drawer header { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--c-border); }
 .drawer header h2 { margin: 0; font: var(--weight-semibold) var(--text-md)/var(--lh-ui) var(--font-display); overflow-wrap: anywhere; min-width: 0; }
 .drawer header .icon-btn { margin-left: auto; }
+/* R13-23 (RC50): a side panel dialog's heading carries its close control, as a drawer's does */
+.dlg-head { display: flex; align-items: center; gap: var(--sp-2); } .dlg-head h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; } .dlg-head .icon-btn { margin-left: auto; }
 .drawer .body { overflow: auto; padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
 /* R18-49: an open drawer scrolls on its own; the page behind it holds still */
 html:has(.drawer) { overflow: hidden; } .drawer .body { flex: 1 1 auto; min-block-size: 0; overscroll-behavior: contain; }
@@ -418,7 +423,7 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 .sp-empty { display: flex; flex-direction: column; gap: var(--sp-2); padding: 18px 14px; color: var(--c-text-2); font-size: var(--text-sm); }
 .sp-foot { display: flex; flex-wrap: wrap; gap: var(--sp-2) 16px; margin: 0; padding: 8px 14px; border-top: 1px solid var(--c-border); color: var(--c-text-3); font-size: var(--text-xs); }
 .sp-trunc { margin: 0; padding: var(--sp-1) var(--sp-3); font-size: var(--text-xs); }
-@media (max-width: 600px) { #search .spal2 { inset: 0; top: 0; left: 0; transform: none; inline-size: 100vw; max-block-size: none; block-size: 100dvh; border-radius: 0; border: 0; } .sp-foot { display: none; } .sp-r { grid-template-columns: 18px minmax(0, 1fr) auto; } .sp-s { grid-column: 2 / 3; grid-row: 2; margin-top: -8px; padding-bottom: 6px; } .sp-k { display: none; } .sp-chip { grid-column: 3; justify-self: end; } .sp-chip + .sp-chip { grid-row: 2; } .sp-t { white-space: normal; overflow-wrap: break-word; min-inline-size: 12ch; } } /* R7-28: a name wraps at its hyphens, never letter by letter (anywhere let the chips squeeze it to one letter); two chips stack in the last column at 390, never over the name (RC39 from W31); R4-27: a long name wraps at 390, never cut */
+@media (max-width: 600px) { #search .spal2 { inset: 0; top: 0; left: 0; transform: none; inline-size: 100vw; max-block-size: none; block-size: 100dvh; border-radius: 0; border: 0; } .sp-foot { display: none; } .sp-r { grid-template-columns: 18px minmax(0, 1fr) auto; } .sp-s { grid-column: 2 / 3; grid-row: 2; margin-top: -8px; padding-bottom: var(--sp-2); } .sp-k { display: none; } .sp-chip { grid-column: 3; justify-self: end; } .sp-chip + .sp-chip { grid-row: 2; } .sp-t { white-space: normal; overflow-wrap: break-word; min-inline-size: 12ch; } } /* R7-28: a name wraps at its hyphens, never letter by letter (anywhere let the chips squeeze it to one letter); two chips stack in the last column at 390, never over the name (RC39 from W31); R4-27: a long name wraps at 390, never cut */
 
 /* Plex Mono is wider and sets a shorter line than the sans it replaced: the zoom stack's Fit keeps its word on one line in
    its 36px square, and a fold button (kit/FoldBtn) centres its one line in its 24px box */

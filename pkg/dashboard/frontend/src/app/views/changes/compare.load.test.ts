@@ -11,7 +11,9 @@ const sh = vi.hoisted(() => ({
 vi.mock('../../data/shell/entity.ts', async (orig) => ({ ...(await orig<typeof import('../../data/shell/entity.ts')>()), ...sh }));
 
 import { pages } from '../entity/entity.ts';
-import { compareHref } from '../../kit/doors.ts';
+// R13-28 (RC94): the contract page's ?compare= address is a legacy door the page redirects to the Changes tab; its loader
+// still reads the pair it names, so the redirect lands on the same revisions
+const compareHref = (svc: string, a: string, b: string) => `#/services/${svc}/contract?compare=${a}..${b}`;
 import type { Route } from '../../router.ts';
 
 const route = (h: string): Route => { const [path, qs = ''] = h.slice(1).split('?'); return { path, seg: path.split('/').filter(Boolean), query: new URLSearchParams(qs) }; };

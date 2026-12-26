@@ -22,8 +22,11 @@ func init() {
 		"offerings.unavailable": {Unit: "offering", Scopes: obj, AnyObject: true, rows: count(offeringsUnavailable)},
 		"offerings.found":       {Unit: "offering", Scopes: obj, AnyObject: true, rows: notProposed(offeringsFound)},
 		// Offerings' Not available to you fold: the declared offerings you may not add, then what Pacto found running
-		"offerings.notAvailable": {Unit: "offering", Scopes: obj, AnyObject: true, rows: count(offeringsNotAvailable)},
-		"offering.consumers":     {Unit: "service", Scopes: obj, rows: count(offeringConsumers)},
+		"offerings.notAvailable": {Unit: "offering", Scopes: obj, AnyObject: true, rows: offeringsNotAvailable},
+		// every offering the catalog lists by kind: offerings.requestable, then offerings.notAvailable, so the
+		// count sentence's total is the sum of its parts (R13-02: 18 + 12 read against offerings.declared's 25)
+		"offerings.all":      {Unit: "offering", Scopes: obj, AnyObject: true, rows: offeringsAll},
+		"offering.consumers": {Unit: "service", Scopes: obj, rows: count(offeringConsumers)},
 		// the golden paths the platform declares, and the services created from one (object: its name)
 		"catalog.golden":  {Unit: "golden path", rows: count(goldenPaths)},
 		"golden.services": {Unit: "service", Scopes: obj, rows: count(goldenServices)},
@@ -107,15 +110,27 @@ func notProposed(f func(q *fleet.Query, s Scope) ([]string, error)) func(Input, 
 	}
 }
 
-// offeringsNotAvailable is offerings.unavailable then offerings.found: every
+// offeringsNotAvailable is offerings.unavailable then offerings.found (less
+// what a pending draft proposes, as offerings.found serves it): every
 // offering the reader cannot add, as the Not available to you fold lists them.
-func offeringsNotAvailable(q *fleet.Query, s Scope) ([]string, error) {
-	un, err := offeringsUnavailable(q, s)
+func offeringsNotAvailable(in Input, s Scope) ([]string, *float64, bool, error) {
+	un, err := offeringsUnavailable(in.Q, s)
 	if err != nil {
-		return nil, err
+		return nil, nil, false, err
 	}
-	found, err := offeringsFound(q, s)
-	return append(un, found...), err
+	found, _, known, err := notProposed(offeringsFound)(in, s)
+	return append(un, found...), nil, known, err
+}
+
+// offeringsAll is offerings.requestable then offerings.notAvailable: the
+// three kinds, disjoint, so the total is their sum.
+func offeringsAll(in Input, s Scope) ([]string, *float64, bool, error) {
+	req, err := offeringsRequestable(in.Q, s)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	na, _, known, err := offeringsNotAvailable(in, s)
+	return append(req, na...), nil, known, err
 }
 
 // offeringConsumers is every service with a declared, resolved use of a

@@ -24,3 +24,8 @@ export function foundSaid(o: { n: string; xrd: boolean; producer?: string; summa
   const where = o.xrd ? 'an XRD, a kind a producer such as Crossplane defines' : 'found running';
   return `${o.summary ? `${o.summary}: ` : ''}${where}, not offered yet`;
 }
+
+// R13-32 (RC37): the one door that imports another installation's catalog (Build › The catalog › Add to the catalog from a
+// reference › Import a catalog). Every page that tells a person to import one (Share a catalog, the offer wizard's starters)
+// names and links this door, never a path of its own.
+export const IMPORT_DOOR = { href: '#/build/catalog?import=catalog', said: 'Build › The catalog › Import a catalog' } as const;

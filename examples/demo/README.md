@@ -162,7 +162,7 @@ Each state an audit plays opens on any route from one switch, `?state=<name>` (a
 | A decision that stopped waiting | `?state=stopped` (or `?state=expired`) |
 | One read only | add `&statepath=` with a regular expression over the API path |
 
-The older spellings `?empty=1`, `?fail=1` and `?fixture=long` open the same states. A state typed into a running tab (`#/delivery?state=empty`) boots the tab again in that state, and the switch moves into the address's query, so every page you open from there keeps it until you remove it.
+The older spellings `?empty=1`, `?fail=1`, `?fixture=long` and `?names=long` open the same states. A state typed into a running tab (`#/delivery?state=empty`) boots the tab again in that state, and the switch moves into the address's query, so every page you open from there keeps it until you remove it.
 
 ## Explore the contracts on the CLI
 

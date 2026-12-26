@@ -88,10 +88,12 @@ test.describe('permissions', () => {
   });
   test('[UC-AGENT] happy: as alice, Ask for this change keeps the removal as a draft in the Review group', async ({ page }) => {
     await open(page, '#/build/golden-paths/http-service');
-    await view(page).locator('button[data-ask]').first().click();
-    const item = page.locator('.ovm-ask:visible');
+    // R13-22 (RC63): the ask for a removal sits under the header's More
+    await view(page).locator('.ph-more > button').click();
+    await page.locator('[data-del-ask]').filter({ visible: true }).first().click();
+    const item = page.locator('[data-ask]:visible, .ovm-ask:visible');
     if (await item.count()) await item.first().click();
-    await expect(view(page).locator('[role=status]').filter({ hasText: "It waits in the platform team's Review." })).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[role=status]').filter({ hasText: "It waits in the platform team's Review." }).first()).toBeVisible({ timeout: 15_000 });
     const l = await api(page, 'GET', '/api/block/drafts');
     expect(l.body.drafts.some((d: { actorClass: string; kind: string }) => d.actorClass === 'person' && d.kind === 'golden-path'), JSON.stringify(l.body)).toBe(true);
   });

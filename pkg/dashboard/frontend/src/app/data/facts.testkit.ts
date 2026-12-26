@@ -5,7 +5,7 @@ import { vi } from 'vitest';
 import { flushSync } from 'svelte';
 import { api } from '../../lib/api.ts';
 import { forget } from './core.ts';
-import type { Fact } from './fact.svelte.ts';
+import { dropFacts, type Fact } from './fact.svelte.ts';
 
 export type Served = Record<string, Omit<Fact, 'key' | 'scope' | 'asOf'> & { key?: string }>;
 // scopeKey: a table key, key|team|domain|env|cluster|object (empty fields kept), as factsGolden writes it
@@ -13,6 +13,7 @@ export const scopeKey = (key: string, q: { team?: string; domain?: string; env?:
 
 export function serveFacts(table: Served) {
   forget();
+  dropFacts();
   return vi.spyOn(api, 'facts').mockImplementation(async (q) => ({
     facts: (q.keys ?? '').split(',').filter(Boolean).map((k) => {
       const f = table[scopeKey(k, q)] ?? table[k]; // a bare key answers every scope

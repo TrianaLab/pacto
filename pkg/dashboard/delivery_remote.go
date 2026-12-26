@@ -122,7 +122,7 @@ func (s *Server) refuseRemote(ctx context.Context, cluster, command string) erro
 // the dashboard's own ("").
 func (s *Server) namedCluster(ctx context.Context, cluster string) []delivery.ClusterListing {
 	home, remotes := s.remotes(ctx)
-	asOf := time.Now().UTC().Format(time.RFC3339)
+	asOf := s.now().UTC().Format(time.RFC3339)
 	for _, r := range remotes {
 		if r.Cluster.ID == cluster && cluster != "" {
 			return []delivery.ClusterListing{{ID: home.ID, Name: home.Name, Completeness: "complete", AsOf: asOf}, clusterRow(r, asOf)}

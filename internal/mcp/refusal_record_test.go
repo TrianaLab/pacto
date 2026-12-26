@@ -139,3 +139,29 @@ func TestEveryCatalogStepRuns(t *testing.T) {
 		}
 	}
 }
+
+// TestARegistryTheServerReadKeepsItsNext (unified audit R13-34, RC18): for
+// every refusal code, raised at the registry by a call that named none
+// while the server read its own (the CLI step names it), the MCP next step
+// is the catalog's own step with that registry filled, the same record the
+// CLI renders, never the refused call again with the registry added
+// (RegistryUnreadable answered the failing listing as its next step).
+func TestARegistryTheServerReadKeepsItsNext(t *testing.T) {
+	tools := listTools(t, mustNew("test", Authoring{}, composedModes(t, true)))
+	list := tools["pacto_block_list"]
+	args := map[string]any{"kind": "offering"}
+	for _, e := range refusal.Catalog() {
+		if e.Family == refusal.FamilyInfo || !strings.Contains(e.Next, "--registry "+refusal.RegistryPlaceholder) {
+			continue
+		}
+		res, _, _ := coded(list, func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
+			return nil, nil, refusal.New(e.Code, "registry", "refused").AtRegistry("reg.io/acme")
+		})(context.Background(), rawReq(`{"kind":"offering"}`), nil)
+		got := structuredRefusal(t, res)
+		with := maps.Clone(args)
+		with["registry"] = "reg.io/acme"
+		if sameAsRefused(got.MCP, list.Name, with) || strings.Contains(got.MCP+got.CLI, refusal.RegistryPlaceholder) {
+			t.Errorf("%s: the MCP next is the refused call again or keeps the placeholder: %s | %s", e.Code, got.MCP, got.CLI)
+		}
+	}
+}

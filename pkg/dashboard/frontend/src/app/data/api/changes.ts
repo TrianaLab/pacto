@@ -58,13 +58,20 @@ export type VerRow = { v: string; key: string; envs: string[]; state: 'running' 
 
 // The pair a Changes page compares: the address's compare=a..b (versions), else what runs against the newest. A service
 // with one revision has nothing to compare (null).
-export function pairOf(revs: Rev[], svc: Svc, compare: string | null): [Rev, Rev] | null {
+// askedPair: the pair an address names (compare=a..b), by version or key, else by the pair fleet-compare resolved its words
+// to (latest, running:production, last-breaking, a digest), so every door may name a pair as the compare form does and the
+// Changes tab opens on that pair (R13-28, RC94); null when either side names no revision, never another pair
+export function askedPair(revs: Rev[], compare: string | null, served?: { a: string; b: string } | null): [Rev, Rev] | null {
+  const find = (v: string) => revs.find((r) => r.v === v || r.key === v);
+  const [a, b] = (compare ?? '').split('..');
+  if (!a || !b) return null;
+  const fa = find(a) ?? (served ? find(served.a) : undefined), fb = find(b) ?? (served ? find(served.b) : undefined);
+  return fa && fb ? [fa, fb] : null;
+}
+export function pairOf(revs: Rev[], svc: Svc, compare: string | null, served?: { a: string; b: string } | null): [Rev, Rev] | null {
   const find = (v: string) => revs.find((r) => r.v === v);
-  if (compare) {
-    const [a, b] = compare.split('..');
-    const fa = find(a), fb = find(b);
-    if (fa && fb) return [fa, fb];
-  }
+  const asked = askedPair(revs, compare, served);
+  if (asked) return asked;
   // the next change is the newest revision when it does not run yet; with the newest running there is none
   if (revs.length < 2 || (svc.version && revs[0].v === svc.version)) return null;
   const from = (svc.version && find(svc.version)) || revs[1];

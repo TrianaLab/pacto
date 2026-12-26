@@ -73,7 +73,7 @@
   const cons = $derived((CF?.rows ?? []).map((k) => { const name = keyName(k); return F.consumers.rows.find((x) => x.name === name) ?? { name, owner: '', via: '' }; }));
   const spec = $derived({
     center: { label: pkg, sub: `${id} · ${sev}${fix ? ` · fixed in ${fix}` : ''}`, tone: TONE[sev] ?? 'unknown', href: vHref({ focus: 'pkg' }) },
-    lt: 'Revisions that carry it', rt: `Who depends on them (${factSaid(CF)})`,
+    lt: 'Revisions that carry it', rt: `Who depends on them (${factSaid(CF)})`, rtFig: CF?.known ? { key: 'cve.consumers', total: CF.total } : undefined,
     left: S.concat(unk.slice(0, 3)).map((it): FocusNode => { const v = vState(it); return { label: v.unknown ? it.service : `${it.service} ${revOf(it)}`, ent: 'svc:' + it.service, sub: v.unknown ? `${owner(it)} · never safe` : v.vex ? `VEX not affected · ${owner(it)}` : `${where(it)} · ${owner(it)}`, grp: v.group, tone: v.tone, muted: v.vex, href: vHref({ focus: 'svc:' + it.service }), mark: true,
       edge: v.unknown ? { label: `Unknown: ${reasonWords(it.reason)}`, style: 'dot' } : v.vex ? { label: `${pkgOf(it)}, not affected`, style: 'dash' } : { label: `carries ${pkgOf(it)}`, tone: v.tone } }; }),
     right: cons.map((x): FocusNode => ({ label: x.name, sub: x.via ? `${x.owner || 'no owner'} · calls ${x.via}` : x.owner || 'no owner', tone: 'warn', ent: 'svc:' + x.name, href: '#/services/' + encodeURIComponent(x.name), edge: { label: x.via ? `calls ${x.via}` : 'depends on it', tone: 'warn' } })),

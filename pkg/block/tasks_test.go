@@ -165,3 +165,28 @@ func TestLevelFourSwitchesTheBinding(t *testing.T) {
 		}
 	}
 }
+
+// TestTaskMCPRenderingNamesNoCommand (unified audit R13-36, RC19): for
+// every task record, what an MCP surface renders of it (its call and its
+// caveat in MCP words) names tools, never a CLI command; only pacto mcp,
+// the server a person starts, may be named.
+func TestTaskMCPRenderingNamesNoCommand(t *testing.T) {
+	cli := regexp.MustCompile(`\bpacto [a-z][a-z-]*`)
+	for _, task := range Tasks() {
+		for _, m := range cli.FindAllString(task.MCP+" "+task.CaveatFor(true), -1) {
+			if m != "pacto mcp" {
+				t.Errorf("%s: its MCP rendering names the CLI command %q: %s (%s)", task.Name, m, task.MCP, task.CaveatFor(true))
+			}
+		}
+	}
+	// the rules MCP text and the agent context render (their CLI twins,
+	// RulePreviewCLI and RuleOfferingsCLI, are CLI help's)
+	for name, rule := range map[string]string{"index": TaskIndexMCP(), "RuleDeliver": RuleDeliver, "RulePreview": RulePreview, "RuleOfferings": RuleOfferings,
+		"RuleTwoPeople": RuleTwoPeople, "RuleReads": RuleReads, "RulePreviewValues": RulePreviewValues, "RuleImpact": RuleImpact} {
+		for _, m := range cli.FindAllString(rule, -1) {
+			if m != "pacto mcp" {
+				t.Errorf("%s, rendered over MCP, names the CLI command %q", name, m)
+			}
+		}
+	}
+}

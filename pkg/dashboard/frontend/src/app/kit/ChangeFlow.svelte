@@ -13,18 +13,18 @@
   import type { Snippet } from 'svelte';
   import { andList, plural, offWhy } from './kit.ts';
   import { objectAuditHref } from '../data/ax/events.ts';
-  import { readiness, type Check as Finding } from './readiness.ts';
+  import type { Check as Finding } from './readiness.ts';
   import Act from './Act.svelte';
   import { lineDiff } from './lineDiff.ts';
   import { isChanging, type createBlockFlow } from '../data/blockFlow.svelte.ts';
-  import { resultOf, verbOf, whoPublishes, publishLabel, planFiles, VIEW_ONLY_WHY } from '../data/changeFlow.ts';
+  import { resultOf, verbOf, whoPublishes, publishLabel, planFiles, VIEW_ONLY_WHY, verdictOf } from '../data/changeFlow.ts';
   import { draftChanges, draftObjects } from '../data/draftStore.ts';
   import { refusalLine } from '../data/refusal.ts';
   import { envParts } from '../data/prereq.ts';
   import { actor } from '../../lib/session.svelte.ts';
-  import { isViewOnly, ownerOfKind, decision, publishes } from '../data/flows/perm.ts';
+  import { isViewOnly, may, objRef } from '../data/flows/perm.ts';
   import { proposeVerb, proposedSaid } from './propose.ts';
-  import { attention } from '../data/attention.svelte.ts';
+  import { attention, deliverWords } from '../data/attention.svelte.ts';
   import { draftHref } from '../data/flows/reads.ts';
   // the flow ChangeFlow renders: a block flow (data/blockFlow.svelte.ts) or a declaration (data/flows/declareFlow.svelte.ts), the
   // same plan-then-publish lifecycle. whoSays: the flow's own Who publishes when its write is no publish of the person's
@@ -57,27 +57,35 @@
   // R10 R9-05 (RC02): the team that owns what the change edits (the kind's owner when the page names none): a view-only
   // person reads who can publish it and the ask (kit/Act, WhoCan) beside the disabled Review, never only 'ask them'
   // the host's owner, else the team the flow's planned changes name, else the kind's owner
-  const own = $derived(owner || flow.owner || ownerOfKind(kind));
-  // R9-05 (RC02): a host that names the owner gets the one decision for it: a change the person may not publish and the
-  // flow does not send as a draft is never offered as theirs ('Who publishes: You' beside a banner naming team platform)
-  const dOwn = $derived(owner && !flow.proposeTo ? decision(owner, name) : null);
-  const notMine = $derived(!!dOwn && !publishes(dOwn));
+  // R13-01 (RC85): a host that names no owner asks of the object itself (its ObjRef: kind and name), whose owner the server
+  // reads, so Publish, Who publishes and the header read one answer (never the team the plan names, which is the NEW owner
+  // of a Change owner, nor '' until a page read it)
+  const ref = $derived(objRef(kind === 'external system' ? 'service' : kind, name));
   // RC02: Publish is the one action component's, asked of the one permission selector: a change sent to the owning team
   // (a proposal, a draft a person accepts) is a request of them; any other publishes what its owner owns (own: a host that
   // names no owner still asks of the team its changes name, never of nobody, which person.may refuses as noowner)
   // a declaration of an object nobody owns yet (flow.claims) asks to own it: the one rule lets a person claim it, never an agent
-  const publishWant = $derived({ owner: own, verb: !own && flow.claims ? ('own' as const) : flow.proposeTo || flow.verb ? ('request' as const) : ('publish' as const), what: name });
+  const pubVerb = $derived(!owner && flow.claims ? ('own' as const) : flow.proposeTo || flow.verb ? ('request' as const) : ('publish' as const));
+  const publishWant = $derived(owner ? { owner, verb: pubVerb, what: name } : { ref, verb: pubVerb, what: name });
+  // R9-05, R13-01 (RC02): Who publishes reads the publish's own permission answer, so it never says "You" beside a disabled
+  // Publish: a refusal names who publishes, and a permission still read says so once
+  const pm = $derived(may(publishWant));
+  const notMine = $derived(!pm.allowed);
   // holds: who the changed object holds when the plan names no service it reaches (a gate: every Stage on its ladders),
   // said in What changes in place of 'No other service is affected' (R6-12: the gate's scope reaches the review)
   // keep: where Keep editing goes when the form is a page step of its own (a wizard's Choices), so the review has one way back
+  const plans = $derived(flow.plans.map((p) => p.plan).filter((p) => !!p));
+  const planNotes = $derived([...new Set(plans.flatMap((p) => (p.notes ?? []).map((x) => x.message)).filter(Boolean))]);
   // the one verdict (readiness.ts): the worst finding sets it, each finding once, a next step listed apart
-  const ready = $derived(readiness(checks));
+  // R13-14 (RC64): the one verdict (data/changeFlow verdictOf) over the findings, every plan note (a proof Pacto could not read
+  // is conformance unknown) and the viewer's outcome (a change sent to the owning team is ready to send for review)
+  const ready = $derived(verdictOf({ checks, notes: [...notes, ...planNotes], sends: !!flow.proposeTo || !!flow.verb }));
   // minor 6 (cold test 11): every review has the same sections, Next step included: the steps the checks name, else the
   // next step once it is published (after), else that Pacto names none
   // W16 RC50: the step after a publish is projected from the planned change: a service's new version is delivered next
   // (its Stages carry it, and a person approves where a gate asks), never "the change is done"
   const newVer = $derived(ver || ((flow.plans[0]?.c as { version?: string } | undefined)?.version ?? ''));
-  const delivered = $derived(kind === 'service' && !!newVer && !commit && !flow.verb && !flow.proposeTo ? { code: 'deliver', text: `Deliver ${name} ${newVer}: its Stages carry it to each environment, and a person approves where a gate asks.`, href: `#/services/${encodeURIComponent(name)}`, act: `Open ${name}` } : null);
+  const delivered = $derived(kind === 'service' && !!newVer && !commit && !flow.verb && !flow.proposeTo ? { code: 'deliver', text: `Deliver ${name} ${newVer}. ${deliverWords(null)}`, href: `#/services/${encodeURIComponent(name)}`, act: `Open ${name}` } : null);
   // R6-01 (RC02): a change that goes to the owning team as a draft (or is saved as a draft a person accepts) is not done
   // once sent: its next step is their review, never "once published, the change is done"
   const waits = $derived(flow.proposeTo ? { code: 'review', text: `Team ${flow.proposeTo} reviews it in their Review: nothing changes until they publish it.`, href: draftHref({ kind, name }), act: 'See where it waits' } : flow.verb ? { code: 'review', text: 'A person who may sign accepts the draft: nothing changes until they do.' } : null);
@@ -91,7 +99,6 @@
   const toBody = (el: HTMLElement) => { document.body.append(el); return { destroy: () => el.remove() }; };
   // the result never links to the page the person is on
   const away = (h: string) => h.split('?')[0] !== location.hash.split('?')[0];
-  const plans = $derived(flow.plans.map((p) => p.plan).filter((p) => !!p));
   // cold test 12 B8: the server's one permission check, read from the plan, so the button says what the server would refuse
   const denied = $derived(plans.find((p) => p.notPublishable)?.notPublishable ?? '');
   // cold test 13 C6: a new version of a service replaces the decision still waiting on an older one: the review says so
@@ -113,7 +120,6 @@
   // only), said in What changes so no collected value disappears without a word
   // an edit of a published block names the fields it changes against it (the plan's changed list), whatever page edits it
   const changedKeys = $derived([...new Set(plans.flatMap((p) => p.changed ?? []))]);
-  const planNotes = $derived([...new Set(plans.flatMap((p) => (p.notes ?? []).map((x) => x.message)).filter(Boolean))]);
   const diff = $derived(plans.some((p) => bases[p.name ?? '']) ? plans.filter((p) => p.declarations).map((p) => { const was = bases[p.name ?? '']; if (!was) return p.declarations; const d = lineDiff(was, p.declarations!) || '  (no change to the file)'; return `${p.name}: what changes against the published file\n${d}`; }).join('\n---\n') : '');
   let whole = $state(false);
   const step = $derived(flow.published.length ? 2 : flow.plans.length || flow.busy || flow.errs.length ? 1 : 0);
@@ -154,8 +160,8 @@
   <p data-cf-who>{commit}</p>{:else}{#if yaml}<details class="md"><summary>Show the change (YAML)</summary>{#if diff}<label class="more"><input type="checkbox" bind:checked={whole} data-cf-whole /> Show the whole file</label>{/if}<pre class="code" data-cf-yaml={diff && !whole ? 'diff' : 'file'}>{diff && !whole ? diff : yaml}</pre></details>{/if}
   {#if from?.same === true}<p class="more" data-cf-same>The temporary environment runs this same change: publishing publishes it, and the temporary environment keeps running until you discard it.</p>{:else if from}<fieldset class="fld" data-cf-from><legend>What to publish</legend><label class="chk"><input type="radio" name="cf-from" checked={!useFrom} onchange={() => (useFrom = false)} /> The change as it is planned now</label><label class="chk"><input type="radio" name="cf-from" checked={useFrom} onchange={() => (useFrom = true)} /> {from.label}</label>{#if from.same != null}<p class="more" data-cf-same>{from.same ? 'Both are the same change: the temporary environment runs what is planned now.' : 'They differ: the drawing changed after the temporary environment started.'}</p>{/if}{#if useFrom}<p class="more">{from.note}</p>{#if from.removes}<p class="callout warn" data-cf-gone>Publishing this removes the temporary environment {from.removes}.</p>{/if}{/if}</fieldset>{/if}
   <h4 class="h4">Who publishes</h4>
-  <p data-cf-who>{proposal ? `Team ${proposal.team}: it waits in their Review, and they publish it.` : notMine ? `Team ${dOwn!.who}: you cannot publish it yourself.` : flow.whoSays || whoPublishes({ ...person, gateways })}</p>{#if !person.agent && !person.view && !proposal && !notMine}<p class="more" data-cf-signs>{verb.endsWith(" of") ? `${verb} ${rName}` : verb} asks you to sign in again: that sign-in signs the change.</p>{/if}{/if}{/if}
-  <div class="actions">{#if n && !commit}<Act action={publishWant} class="btn primary" data-cf-publish="1" busy={!stops && !(useFrom && from) && !flow.ready} why={offWhy([stops || (!flow.busy && flow.errs.some((r) => r.code !== 'Reading')), 'Fix the problems above first.'], [!flow.proposeTo && denied, denied], [notMine, dOwn?.why ?? ''], [flow.off, flow.off ?? ''], [useFrom && from && !from.ready, 'It waits until the preview is ready.'])} onclick={press}>{publishLabel(verb, { n, what, name, ver, one: !steps })}</Act>{/if}{#if keep}<a class="btn" data-cf-keep="1" href={keep}>Keep editing</a>{:else}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button>{/if}</div>
+  <p data-cf-who>{proposal ? `Team ${proposal.team}: it waits in their Review, and they publish it.` : notMine ? (pm.who && !pm.loading ? `Team ${pm.who}: you cannot publish it yourself.` : pm.why) : flow.whoSays || whoPublishes({ ...person, gateways })}</p>{#if !person.agent && !person.view && !proposal && !notMine}<p class="more" data-cf-signs>{verb.endsWith(" of") ? `${verb} ${rName}` : verb} asks you to sign in again: that sign-in signs the change.</p>{/if}{/if}{/if}
+  <div class="actions">{#if n && !commit}<Act action={publishWant} class="btn primary" data-cf-publish="1" busy={!stops && !(useFrom && from) && !flow.ready} why={offWhy([stops || (!flow.busy && flow.errs.some((r) => r.code !== 'Reading')), 'Fix the problems above first.'], [!flow.proposeTo && denied, denied], [notMine, pm.why], [flow.off, flow.off ?? ''], [useFrom && from && !from.ready, 'It waits until the preview is ready.'])} onclick={press}>{publishLabel(verb, { n, what, name, ver, one: !steps })}</Act>{/if}{#if keep}<a class="btn" data-cf-keep="1" href={keep}>Keep editing</a>{:else}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button>{/if}</div>
 {/snippet}
 
 <!-- steps false: a flow that is one part of a larger form (the new environment form, U32) draws no stepper of its own;
@@ -172,7 +178,7 @@
 {:else if step === 1 && !drawer}{@render review()}
 {:else}{@render edit()}
   <!-- cold test 14 C2: with nothing to publish, the next step the server holds sits in the reason's place, so a reload keeps it -->
-  <div class="actions"><Act action={person.view && own ? { owner: own, verb: 'publish', what: name } : 'local'} class="btn{n && !person.view ? ' primary' : ''}" data-cf-review="1" busy={flow.busy} whyId="cf-why" whyShared={!n && !!after} why={offWhy([blocked, blocked], [!n, 'Add or change something first.'], [person.view, VIEW_ONLY_WHY])} onclick={() => flow.preview()}>{n ? next || `${rev} (${n})` : `Nothing to ${commit ? 'commit' : 'publish'}`}</Act>{#if !n && after}<span class="more" id="cf-why" data-cf-next-standing>Add or change something first. Next: <a href={after.href} data-cf-next="1" title={after.text}>{after.act}</a></span>{/if}</div>
+  <div class="actions"><Act action={person.view ? (owner ? { owner, verb: 'publish', what: name } : { ref, verb: 'publish', what: name }) : 'local'} class="btn{n && !person.view ? ' primary' : ''}" data-cf-review="1" busy={flow.busy} whyId="cf-why" whyShared={!n && !!after} why={offWhy([blocked, blocked], [!n, 'Add or change something first.'], [person.view, VIEW_ONLY_WHY])} onclick={() => flow.preview()}>{n ? next || `${rev} (${n})` : `Nothing to ${commit ? 'commit' : 'publish'}`}</Act>{#if !n && after}<span class="more" id="cf-why" data-cf-next-standing>Add or change something first. Next: <a href={after.href} data-cf-next="1" title={after.text}>{after.act}</a></span>{/if}</div>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   {#if step === 1 && drawer}<div class="cf-portal" use:toBody><div class="drawer-bg" onclick={() => flow.reset()}></div><div class="drawer" role="dialog" aria-modal="true" aria-label={rev} data-cf-drawer="1"><header><h2>{rev} <span class="more" data-cf-n={n}>({n})</span></h2><button type="button" class="icon-btn" aria-label="Close" onclick={() => flow.reset()}>✕</button></header><div class="body">{@render review()}</div></div></div>{/if}
 {/if}

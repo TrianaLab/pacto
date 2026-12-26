@@ -182,7 +182,7 @@ func checkRefusedPublish(sd seedCLI, key, before string) {
 		t.Fatalf("the refused plan: %v\n%s", err, raw)
 	}
 	var out bytes.Buffer
-	err = pacto(t.Context(), &out, "block", "publish", "--plan", refused, "--draft", "--sign-key", key, "--rekor-url", "", "--registry", sd.registry)
+	err = pacto(t.Context(), &out, "block", "publish", "--plan", refused, "--draft", "--on-behalf-of", "dana", "--sign-key", key, "--rekor-url", "", "--registry", sd.registry)
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.GatewayUnknown || sd.services() != before {
 		t.Fatalf("publishing a refused plan: %v\n%s", err, out.String())
 	}
@@ -207,7 +207,7 @@ func checkDraftStarts(sd seedCLI, key string) {
 			t.Fatalf("%s: plan: %v", name, err)
 		}
 		var out bytes.Buffer
-		err = pacto(t.Context(), &out, "block", "preview", "--plan", f, "--draft", "--sign-key", key, "--rekor-url", "", "--registry", sd.registry,
+		err = pacto(t.Context(), &out, "block", "preview", "--plan", f, "--draft", "--on-behalf-of", "dana", "--sign-key", key, "--rekor-url", "", "--registry", sd.registry,
 			"--values", `{"class":"vcluster-small"}`)
 		if name == "golden path" {
 			if err != nil || !strings.HasPrefix(out.String(), "held for a person: nothing is published, only a person publishes this plan (TemplateFileSensitive)") ||
@@ -396,7 +396,7 @@ func checkTaskExamples(t *testing.T, registry string) map[string]string {
 		"<YYYY-MM-DD>", time.Now().UTC().Format(time.DateOnly), "<ladder>", SeedLadder, "<from>", "staging", "<to>", "production", "<gate block>", SeedGate,
 		"<golden path ref>", ref("golden-path", block.GatewayGoldenPath))
 	names := map[string]string{"Create a service": "fresh-svc", "Start from a golden path": "fresh-gw", "Add a backup": ExampleDatabaseService, "Offer infrastructure to teams as an offering": "pg2",
-		"Make an offering available in an environment, or take it away": SeedLadder, "Define an interface": "kv", "Add a field teams fill to an interface, with its default": "postgresql",
+		"Make an offering available in an environment, or take it away": SeedLadder, "Define an interface": "kv", "Add a field teams fill to an interface, or change its default": "postgresql",
 		"Change a Stage, its gates or its approvals": SeedStage, "Add a gate to a promotion step": SeedLadder, "Compose several offerings in one service": ExampleService}
 	values := map[string]string{"Add a database, a cache, a bucket or a queue": `{"class":"small","version":"17"}`, "Compose several offerings in one service": `{"class":"small","version":"17"}`,
 		"Add a TLS certificate": `{"host":"pay.apps.example.io","issuer":"letsencrypt"}`, "Add a backup": `{"schedule":"0 2 * * *","storageLocation":"acme-backups"}`}

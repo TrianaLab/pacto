@@ -7,6 +7,7 @@ import type { FocusNode, FocusSpec } from '../../kit/Focus.svelte';
 import type { ProductAttentionList, ProductNeighborhood } from '../../data/shell/types.ts';
 import { FAMILY, FAMILY_TITLE, svcOf, type Family } from '../../data/shell/home.ts';
 import { plural } from '../../kit/kit.ts';
+import { human } from '../../kit/human.ts';
 import { nextStepOf } from '../../data/fix.ts';
 
 export type AttItem = NonNullable<ProductAttentionList['items']>[number];
@@ -85,10 +86,13 @@ export function causeOf(it: AttItem, edges: Edge[] = []): Cause {
   // a contract edit opens the service builder
   const svc = svcOf(it);
   return {
-    family, title: FAMILY_TITLE[family], sentence: sentenceOf(it.reason || it.summary || it.label, names), code: it.code || '',
+    family, title: FAMILY_TITLE[family], sentence: sentenceOf(said(it.reason || it.summary || it.label || it.code || ''), names), code: it.code || '',
     next: personStep(it.nextStep || ''), fixTo: it.nextAction?.verb === 'edit-contract' && svc ? nextStepOf(it).href : '', cli: it.nextAction?.cli || '', verb: it.nextAction?.verb || '', facts, evidence: a ? advisoryEvidence(it) : depEvidence(it, e), provider: it.provider?.label || e?.to.label || '',
   };
 }
+// said (R13-16, RC21): a cause never reads as a bare code: a reason that is only a code (INTERFACE_ABSENT) reads as the
+// catalog's words for it (kit/human); a reason in words is kept as the server wrote it
+const said = (s: string) => (/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(s.trim()) ? human(s.trim()) : s);
 // a next step as a person reads it on a page (round 3 W13): the CLI run it ends on is what Ask an agent carries, so the
 // sentence stops before it ('Add evidence for the runbook check …' and never '… and run pacto ci')
 // R8-12: a step with a placeholder to fill in (<team>) or a bare command is no person's step: '' so the drill names the
@@ -120,3 +124,13 @@ const SMALL = new Set(['a', 'an', 'the', 'is', 'its', 'it', 'of', 'to', 'in', 'o
 const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !SMALL.has(w));
 export const restates = (base: string, extra: string) => { const b = new Set(words(base)), e = words(extra); return e.length > 0 && e.every((w) => b.has(w)); };
 export const addsNumbers = (base: string, extra: string) => { const n = (s: string) => s.match(/\d+(?:\.\d+)?/g) ?? []; const b = new Set(n(base)), e = n(extra); return !e.length || e.some((x) => !b.has(x)); };
+
+// byVerdict (R13-16, RC21): the drill's column of checks or findings in separate labelled groups, Fail, then Warn, then Can't
+// tell, then Pass, never one "Failing checks" column that holds a warning and an unknown. Stable inside a group, so each
+// row keeps the index its cause opens by. cls: each row's class from the one classification (data/facts.registry drillRows).
+export const VERDICT_GROUP: Readonly<Record<'err' | 'warn' | 'unknown' | 'ok', string>> = { err: 'Fail', warn: 'Warn', unknown: "Can't tell", ok: 'Pass' };
+const VERDICT_ORDER = ['err', 'warn', 'unknown', 'ok'] as const;
+export function byVerdict<T>(rows: readonly T[], cls: (r: T, i: number) => keyof typeof VERDICT_GROUP): (T & { grp: string })[] {
+  const tagged = rows.map((r, i) => ({ r, c: cls(r, i), i }));
+  return VERDICT_ORDER.flatMap((c) => tagged.filter((t) => t.c === c).map((t) => ({ ...t.r, grp: VERDICT_GROUP[c] })));
+}

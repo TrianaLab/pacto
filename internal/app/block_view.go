@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/wrapgen"
 )
@@ -120,6 +121,7 @@ func codeStrings(codes []refusal.Code) []string {
 // seen recorded (none when seen is nil) and a wrap source's secret values
 // redacted from its change.
 func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
+	p = ShownPlan(p)
 	v := BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: redactedChange(p.Change), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
 		Notes: p.Notes, Impact: p.Impact, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), GradeWhy: p.GradeWhy(), Detail: p.Detail,
 		Next: BlockPlanNext(p)}
@@ -147,6 +149,23 @@ func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
 		v.Files[name] = string(data)
 	}
 	return v
+}
+
+// ShownPlan is p as every surface renders it, the one output gate of a
+// plan (unified audit R13-33, RC80): a refused plan shows its declarations
+// and its refusals only, never a note, a code that needs a person, a
+// consumer it reaches, its render, its grade or a command to publish it,
+// since nothing of it is published. An unrefused plan is p.
+func ShownPlan(p block.Plan) block.Plan {
+	if len(p.Refusals) == 0 {
+		return p
+	}
+	p.NeedsPerson, p.Notes, p.Impact, p.Render, p.Gates, p.IntentDigest = nil, nil, nil, nil, nil, ""
+	p.Diff = diff.Result{}
+	if _, ok := p.Detail.(interface{ AtRegistry(string) any }); ok {
+		p.Detail = nil // an edit's impact detail names the consumers it reaches
+	}
+	return p
 }
 
 // redactedChange is c with a wrap source's secret values redacted: a plan is

@@ -39,7 +39,8 @@ export type Readiness = { score: number; minScore: number; expires: string; expi
 export type Env = { name: string; lifetime: string; expires?: string; expired?: boolean; owner: { team?: string; dri?: string } };
 
 // Filled by the data layer: the signed-in person (session), the snapshot's asOf and completeness (the person's teams are scope.teams).
-export const promptCtx = { actor: '', asOf: '', completeness: '' };
+import { promptCtx } from './promptCtx.ts';
+export { promptCtx };
 const actor = () => promptCtx.actor || 'a person';
 const myTeam = () => scope.teams[0] || 'your team';
 
@@ -228,6 +229,6 @@ export function acceptLine(c: Check): string {
   // a measured gate says its value against its threshold, the record's one wording (cold test 9 B1)
   if (c.said) return `${c.tri === 'Problem' ? 'Problem' : 'Unknown'}: ${c.said}. Tick to accept the risk.`;
   const why = c.why?.replace(/\.$/, '');
-  const said = c.tri === 'Problem' ? `Problem: ${why ?? 'the check failed'}` : why ? `Unknown: Pacto can't tell whether ${why}` : "Unknown: Pacto can't tell, and the check gave no reason";
+  const said = c.tri === 'Problem' ? `Problem: ${why ?? 'the check failed'}` : why ? (/^[A-Z]/.test(why) ? `Unknown: ${why}` : `Unknown: Pacto can't tell whether ${why}`) : "Unknown: Pacto can't tell, and the check gave no reason";
   return `${said}. Tick to accept the risk.`;
 }

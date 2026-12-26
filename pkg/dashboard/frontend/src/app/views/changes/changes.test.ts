@@ -336,10 +336,13 @@ describe('the history section', () => {
     expect(body.querySelector('h2')!.textContent).toBe('How has this contract changed over time?');
   });
 
-  it('links a compared pair to who it breaks on the Impact page, as the Impact page links back to the diff (M15l P14)', () => {
-    history.replaceState(null, '', '#/services/billing/contract?compare=1.0.0..2.0.1');
+  it('opens a compared pair in the one version-diff view, the service\'s Changes tab (R13-28)', () => {
+    history.replaceState(null, '', '#/services/billing/contract');
     const body = draw(HistorySection, { name: 'billing', read: { full: hist(), win: hist(), a: 0, b: 1 } });
-    expect(body.querySelector('[data-cmp-impact]')!.getAttribute('href')).toBe('#/services/billing/changes?compare=1.0.0..2.0.1');
+    const f = body.querySelector<HTMLFormElement>('[data-hcmp]')!;
+    f.querySelector<HTMLInputElement>('[name=a]')!.value = '1.0.0'; f.querySelector<HTMLInputElement>('[name=b]')!.value = '2.0.1';
+    f.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(location.hash).toBe('#/services/billing/changes?compare=1.0.0..2.0.1');
   });
 
   it('compares what runs with the latest, or the revision before the latest when the latest runs (contracts-03)', () => {
@@ -414,7 +417,7 @@ describe('the compare of two revisions', () => {
     const body = draw(AggDiff, { name: 'billing', cmp });
     expect(body.querySelector('h2')!.textContent).toBe('What changed from 1.0.0 to 2.0.1?');
     const removed = body.querySelector('.vdiff section')!;
-    expect(removed.querySelector('.dchip.del')!.textContent).toBe('✕removes PUT /xintroduced in 2.0.0');
+    expect(removed.querySelector('.dchip.del')!.textContent).toBe('✕removes PUT /xremoved in 2.0.0');
     const nc = [...body.querySelectorAll('.vdiff section')].find((s) => s.querySelector('h3')!.textContent === 'Not comparable')!;
     expect(nc.querySelector('.dchip.unk')!.textContent).toContain('adds retry budget');
     // R7-06: the empty sections fold into one line, never a box that says none

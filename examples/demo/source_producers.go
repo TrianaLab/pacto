@@ -6,10 +6,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
+	"github.com/Masterminds/semver/v3"
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/examples/story"
@@ -127,7 +130,7 @@ func demoBlockKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query) *
 // gate planners plan against them and the kernel reads the newest map.
 func demoTabKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query, tab *tabPublished) *block.Kernel {
 	producers := demoProducerBlocks()
-	reg := tabBlocks{tab: tab, own: append(append(producerBlocks(producers), demoPostgresOffering(producers)), append(append(append(demoSettingsHistory(), demoAgentAccess()...), demoPlacements()...), append(append(demoGateBlocks(), demoCatalogBlocks()...), demoPlatformMap())...)...)}
+	reg := tabBlocks{tab: tab, q: q, own: append(append(producerBlocks(producers), demoPostgresOffering(producers)), append(append(append(demoSettingsHistory(), demoAgentAccess()...), demoPlacements()...), append(append(demoGateBlocks(), demoCatalogBlocks()...), demoPlatformMap())...)...)}
 	if byRef != nil {
 		reg.fleet = embedBlocks(byRef)
 	}
@@ -155,6 +158,68 @@ type tabBlocks struct {
 	tab   *tabPublished
 	own   producerBlocks
 	fleet embedBlocks
+	// q is the fleet the tab reads: a service listing lists its published
+	// services (fleetServiceBlocks), so the registry index declare, the
+	// builder's Add list and the route panel read holds what the fleet's
+	// revisions were read from (R13-11)
+	q func() *fleet.Query
+}
+
+func (r tabBlocks) query() *fleet.Query {
+	if r.q == nil {
+		return nil
+	}
+	return r.q()
+}
+
+// fleetServiceBlocks is the newest published (never a preview's) revision
+// of every service repository snap read, as a service block, by repository.
+func fleetServiceBlocks(snap *fleet.FleetSnapshot) []block.Block {
+	serviceBlocksMu.Lock()
+	defer serviceBlocksMu.Unlock()
+	if serviceBlocksOf != snap {
+		serviceBlocksOf, serviceBlocks = snap, readServiceBlocks(snap)
+	}
+	return serviceBlocks
+}
+
+// serviceBlocks is fleetServiceBlocks memoized for the one snapshot the tab
+// reads now (serviceBlocksOf): a listing per request never walks every
+// revision again.
+var (
+	serviceBlocksMu sync.Mutex
+	serviceBlocksOf *fleet.FleetSnapshot
+	serviceBlocks   []block.Block
+)
+
+func readServiceBlocks(snap *fleet.FleetSnapshot) []block.Block {
+	newest := map[string]block.Block{}
+	for _, r := range snap.Revisions {
+		repo, digest, ok := strings.Cut(strings.TrimPrefix(r.ResolvedRef, contract.OCIScheme), "@")
+		if _, pv := block.PreviewOf(r.Version); !ok || pv || r.Contract == nil {
+			continue
+		}
+		b := block.FromBundle(block.Ref{Repo: repo, Version: r.Version, Digest: digest}, r.Contract, nil)
+		if was, seen := newest[repo]; b.Kind == block.KindService && (!seen || newerVersion(b.Version, was.Version)) {
+			newest[repo] = b
+		}
+	}
+	out := make([]block.Block, 0, len(newest))
+	for _, repo := range slices.Sorted(maps.Keys(newest)) {
+		out = append(out, newest[repo])
+	}
+	return out
+}
+
+// newerVersion reports whether a is a newer version than b (an unreadable
+// one is never newer).
+func newerVersion(a, b string) bool {
+	va, err := semver.NewVersion(a)
+	if err != nil {
+		return false
+	}
+	vb, err := semver.NewVersion(b)
+	return err != nil || va.GreaterThan(vb)
 }
 
 func (r tabBlocks) Resolve(ctx context.Context, ref block.Ref) (block.Block, error) {
@@ -171,6 +236,17 @@ func (r tabBlocks) Resolve(ctx context.Context, ref block.Ref) (block.Block, err
 func (r tabBlocks) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
 	page, err := r.own.List(ctx, q)
 	page.Blocks = append(r.tab.list(q), page.Blocks...)
+	if fq := r.query(); fq != nil && err == nil && q.Kind == block.KindService {
+		named := map[string]bool{}
+		for _, b := range page.Blocks {
+			named[b.Name] = true
+		}
+		for _, b := range fleetServiceBlocks(fq.SnapshotForSerialization()) {
+			if !named[b.Name] {
+				page.Blocks = append(page.Blocks, b)
+			}
+		}
+	}
 	return page, err
 }
 

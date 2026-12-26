@@ -6,8 +6,8 @@
 //   - every outbound in-app link goes through scoped(href) (drill() and kit/Num already do), so the scope survives a click;
 //   - switching person drops ?show=, so the page reads as that person's team (resetScope, on pacto:identity);
 //   - the scope changes the data, never the layout: a view may not branch its structure on SCOPE.get().
-import { nav } from '../ui.svelte.ts';
-import { scope } from './scopeState.svelte.ts';
+import { nav, toast } from '../ui.svelte.ts';
+import { scope, afterTeams, runPending } from './scopeState.svelte.ts';
 export { scope };
 // ownerKey is the owner key a team label in ?show= names: a label that is already a key stays as it is
 export const ownerKey = (label: string) => (scope.keys.find((k) => k.slice(k.indexOf(':') + 1) === label) ?? (/^(team|dri):/.test(label) ? label : `team:${label}`));
@@ -69,7 +69,19 @@ export function resetScope() {
   history.replaceState(null, '', location.pathname + location.search + (base || '#/') + (p.size ? '?' + p : ''));
   nav.hash = location.hash;
 }
-addEventListener('pacto:identity', resetScope);
+// R13-18 (RC32): a switch of person never moves the scope silently: once the new person's teams are read, the scope the
+// page now shows is said in the live region (the toast), naming why it widened to everything when the person has no team
+export function scopeSwitchSaid(teams: readonly string[], dropped: string): string {
+  const now = teams.length ? `${teams[0]} (your team)` : 'everything';
+  return `Now showing ${now}${dropped ? ` instead of ${dropped}` : ''}${teams.length ? '' : ': this person belongs to no team'}.`;
+}
+addEventListener('pacto:identity', () => {
+  const was = onShowPage() ? showParam() : '';
+  resetScope();
+  if (!onShowPage()) return;
+  afterTeams(() => toast(scopeSwitchSaid(scope.teams, was && was !== 'all' ? was.split(',').filter((v) => !v.startsWith('inst:')).join(', ') : '')));
+  setTimeout(runPending, 2500);
+});
 
 // R6-20 (RC32): the one door to a Home lens, which every door uses (the Home lens links, the palette, a Home card's link),
 // so each lands on the same page state. A lens narrows what Showing shows and never changes it, except the lenses whose
@@ -104,6 +116,10 @@ export function doorHref(href: string): string {
   p.delete('lens'); p.delete('show');
   return lensHref(l, Object.fromEntries(p));
 }
+// lensOf (R13-18, RC32): the lens the page has. Narrowing to problems has ONE control, the Problems lens: the map's old
+// Only problems (?only=1) reads as it, so an old link still narrows and the lens shows pressed, and no second control
+// writes it (scope.narrow.test.ts enumerates Home's controls in normal and full-screen modes)
+export const lensOf = (p: URLSearchParams): string => p.get('lens') || (p.get('only') === '1' ? 'problems' : '');
 // R8-17 (RC32): the drawing level a lens draws its objects at, part of the one page state: the Security and Problems lenses
 // mark services (a red carrier), which the Groups level does not draw, so a door into either opens the map at Services
 export const LENS_LEVEL: Readonly<Record<string, number>> = { security: 1, problems: 1 };

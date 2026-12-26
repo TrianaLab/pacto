@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IMPORT_DOOR } from '../../data/flows/found.ts';
   // Share a catalog (flow audit B12): what another installation types into its Import a catalog to read the same signed
   // catalog this one imported, the starter catalog among them. Each catalog block lists its reference, the identity its
   // signature carries and the issuer, as the catalog.yaml the other installation plans (pacto block plan catalog/<name>
@@ -29,7 +30,7 @@
   {:else if docs === null}<p class="more" role="status">Pacto could not read the catalogs this installation imported, so what it can share is unknown.</p>
   {:else if !docs.length}<p class="more" role="status" data-share-none>This installation imported no catalog yet. Import one, such as the starter catalog, and it can be shared from here.</p>
   {:else}<ul class="rows" aria-label="Catalogs to share">{#each docs as d (d.name)}<li data-share={d.name}><span class="t1">{catalogLabel(d.name)}</span><span class="s mono">{d.ref || 'reference unknown'}</span><span class="r"><button type="button" class="btn sm" data-share-copy={d.name} disabled={!d.ref} onclick={() => copyText(yaml(d), `Copied catalog.yaml for ${catalogLabel(d.name)}`)}>Copy catalog.yaml</button></span></li>{/each}</ul>
-    <p class="more">The other installation pastes the values into Build, Offer something to teams, Import a catalog.</p><Cli s="pacto block plan catalog/<name> --values catalog.yaml" mcp="pacto_block_plan" />{/if}
+    <p class="more" data-share-door>The other installation pastes the values into <a href={IMPORT_DOOR.href}>{IMPORT_DOOR.said}</a>.</p><Cli s="pacto block plan catalog/<name> --values catalog.yaml" mcp="pacto_block_plan" />{/if}
   <div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 

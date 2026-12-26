@@ -114,6 +114,9 @@ func draftOf(p Plan) Block {
 	}
 	b.Kind, b.Name, b.Version = c.Kind, p.Name, cmp.Or(b.Version, c.Version)
 	b.Ref = Ref{Repo: repoOf(c.Kind, c.Registry, p.Name), Version: b.Version}
+	if c.repo != "" { // the repository the kernel read through the index (unified audit RC95)
+		b.Ref.Repo = c.repo
+	}
 	if p.Params != nil {
 		b.Params, b.ParamsUnread = p.Params, ""
 	}

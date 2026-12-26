@@ -542,7 +542,9 @@ test.describe('CRUD: clusters and members', () => {
     });
     test(`[UC-ADD-CLUSTER] edge: Remove from the fleet on a member plans the cluster-member delete (${at})`, async ({ page }) => {
       await open(page, at, { as: 'pat' });
-      await view(page).locator('[data-clact="remove"] [data-del]').click();
+      // R13-22 (RC63): the removal sits under the header's More, never in its lead
+      await expect(view(page).locator('[data-clact="remove"]')).toHaveCount(0);
+      await inMore(page, '[data-del="cluster:eu-prod"]');
       await expect(dlg(page)).toContainText('Remove eu-prod from the fleet');
       await closes(page);
     });
@@ -842,7 +844,7 @@ test.describe('CRUD: signed records (audit entries and evidence)', () => {
     await settled(page);
     // a service of another team reads its owner line and asks instead (#600 M16 phase 4): its owner deprecates it
     const owned = view(page).locator('.owner-line');
-    if (await owned.count()) { await expect(owned).toContainText('Your changes go to them as drafts they review'); await expect(view(page).locator('.ph-line [data-ask]')).toBeVisible(); return; }
+    if (await owned.count()) { await expect(owned).toContainText('Your changes go to them as drafts they review'); await view(page).locator('.ph-more > button').click(); await expect(page.locator('[data-del-ask]').filter({ visible: true }).first(), 'R13-22: the ask sits under More').toBeVisible(); return; }
     await view(page).locator('[data-del^="deprecate:"]').or(view(page).locator('button[aria-label="More actions"]')).first().click();
     if (await page.locator('body > .ovm-l, main .view.on .ovm-l').filter({ visible: true }).count()) await page.locator('[data-del^="deprecate:"]').filter({ visible: true }).first().click();
     await expect(dlg(page), 'the deprecation plans first').toContainText('Deprecate service');

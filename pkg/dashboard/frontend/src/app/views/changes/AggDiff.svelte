@@ -1,12 +1,12 @@
 <script lang="ts">
 import { changeTone } from '../../data/facts.ts';
-  // aggDiff(): what changed from A to B, every change by section with the revision that introduced it, then
+  // aggDiff(): what changed from A to B, every change by section with the revision it landed in (added, removed or changed in), then
   // the same changes as a table. One fleet-compare answer; a change no compared step shows is listed as not comparable.
   import Fig from '../../kit/Fig.svelte';
   import Tv from '../../kit/Tv.svelte';
   import Table, { type Col } from '../../kit/Table.svelte';
   import { plural } from '../../kit/kit.ts';
-  import { pathWords, fieldSplit } from './changes.ts';
+  import { pathWords, fieldSplit, stepTag } from './changes.ts';
   import type { RevisionCompare } from '../../../lib/api.ts';
 
   let { name, cmp, page = 1 }: { name: string; cmp: RevisionCompare; page?: number } = $props();
@@ -49,16 +49,16 @@ import { changeTone } from '../../data/facts.ts';
   const verdict = $derived(cmp.classification === 'BREAKING' ? 'breaking' : cmp.completeness === 'partial' ? 'unknown' : cmp.classification === 'POTENTIAL_BREAKING' ? 'potentially breaking' : 'compatible');
   const a = $derived(cmp.a.version || cmp.a.key), b = $derived(cmp.b.version || cmp.b.key);
   const vHref = (v: string) => `#/services/${encodeURIComponent(name)}/v/${v}`;
-  const rows = $derived<Row[]>(all.map((c) => ({ ver: c.introducedBy?.version || '', t: text(c) })));
-  const cols: Col<Row>[] = [{ l: 'Introduced in', w: '9rem', v: (r) => r.ver || 'unknown' }, { l: 'Change', w: '70%', v: (r) => r.t }];
+  const rows = $derived<Row[]>(all.map((c) => ({ ver: c.introducedBy?.version ? stepTag(c.type, c.introducedBy.version) : '', t: text(c) })));
+  const cols: Col<Row>[] = [{ l: 'In revision', w: '11rem', v: (r) => r.ver || 'unknown' }, { l: 'Change', w: '70%', v: (r) => r.t }];
 </script>
 
 <!-- a change's path reads in words, its contract key kept in the title; its values are the contract's own, shown as code -->
 {#snippet pathSaid(path: string)}{@const [w, f] = fieldSplit(pw(path))}{w}{#if f}<span class="mono">{f}</span>{/if}{/snippet}
 {#snippet said(c: C)}{#if c.type === 'modified' && (c.from || c.to)}<span title={c.path} data-path={c.path}>{@render pathSaid(c.path)}</span>: {#if c.from}<span class="mono">{c.from}</span>{:else}not set{/if} → {#if c.to}<span class="mono">{c.to}</span>{:else}removed{/if}{:else}{c.type === 'added' ? 'adds' : c.type === 'removed' ? 'removes' : 'changes'} <span title={c.path} data-path={c.path}>{@render pathSaid(c.path)}</span>{#if named(c)}: <span class="mono" data-diff-named>{named(c)}</span>{/if}{/if}{/snippet}
-{#snippet answer()}<b>{plural(cmp.steps, 'revision')}</b> between them; overall <b>{verdict}</b>: the operations removed and added and the dependency ranges changed are drawn below{all.some((c) => !c.introducedBy) ? `; some sections Pacto could not compare${cmp.completenessReason ? ` (${cmp.completenessReason})` : ''}` : ''}. Each change names the revision that introduced it.{/snippet}
+{#snippet answer()}<b>{plural(cmp.steps, 'revision')}</b> between them; overall <b>{verdict}</b>: the operations removed and added and the dependency ranges changed are drawn below{all.some((c) => !c.introducedBy) ? `; some sections Pacto could not compare${cmp.completenessReason ? ` (${cmp.completenessReason})` : ''}` : ''}. Each change names the revision it landed in.{/snippet}
 <Fig question="What changed from {a} to {b}?" {answer} long>
-  <div class="vdiff">{#each shown as [h, arr, cls, glyph, drill] (h)}<section><h3>{h}</h3>{#each arr.slice(0, wide[h] ? undefined : 8) as c, i (i)}<span class="dchip {changeTone(c, cls)}" data-tone={c.classification}>{#if glyph}<span class="g g-{cls === 'del' ? 'err' : 'unknown'}" data-drill={drill || undefined}>{glyph}</span>{:else if cls === 'add'}+ {/if}{@render said(c)}{#if c.introducedBy?.version}<a class="more" href={vHref(c.introducedBy.version)}>introduced in {c.introducedBy.version}</a>{/if}</span>{/each}{#if arr.length > 8}<button type="button" class="linkb" aria-expanded={!!wide[h]} onclick={() => (wide[h] = !wide[h])}>{wide[h] ? 'Show fewer' : `+${arr.length - 8} more`}</button>{/if}</section>{/each}</div>
+  <div class="vdiff">{#each shown as [h, arr, cls, glyph, drill] (h)}<section><h3>{h}</h3>{#each arr.slice(0, wide[h] ? undefined : 8) as c, i (i)}<span class="dchip {changeTone(c, cls)}" data-tone={c.classification}>{#if glyph}<span class="g g-{cls === 'del' ? 'err' : 'unknown'}" data-drill={drill || undefined}>{glyph}</span>{:else if cls === 'add'}+ {/if}{@render said(c)}{#if c.introducedBy?.version}<a class="more" href={vHref(c.introducedBy.version)}>{stepTag(c.type, c.introducedBy.version)}</a>{/if}</span>{/each}{#if arr.length > 8}<button type="button" class="linkb" aria-expanded={!!wide[h]} onclick={() => (wide[h] = !wide[h])}>{wide[h] ? 'Show fewer' : `+${arr.length - 8} more`}</button>{/if}</section>{/each}</div>
   {#if empty.length}<p class="more" data-diff-empty>No change in {empty.join(', ').toLowerCase()}.</p>{/if}
 </Fig>
 <Tv id="diff"><Table {cols} {rows} {page} label="Changes in range" /></Tv>

@@ -33,8 +33,9 @@ const waiting = new Map<string, { key: string; scope: FactScope; ws: ((f: Fact) 
 // landers: what runs once any answer lands outside Svelte's reactivity (kit/acting.ts decides its data-act controls again)
 const landers = new Set<() => void>();
 export const onLand = (f: () => void) => { landers.add(f); return () => { landers.delete(f); }; };
-// a failed answer over a known one keeps the known one, marked stale (R12-01): a refresh never turns a known fact unknown
-const land = (id: string, f: Fact) => { const was = store[id]; store[id] = f.failed && was?.known ? { ...was, stale: true } : f; fresh.add(id); for (const w of waiting.get(id)?.ws ?? []) w(f); waiting.delete(id); for (const l of landers) l(); };
+// a failed or unknown answer over a known one keeps the known one, marked stale (R12-01, R13-01): a refresh never turns a
+// known fact unknown, whether the read failed or the server answered it could not tell this time (a session read mid-poll)
+const land = (id: string, f: Fact) => { const was = store[id]; store[id] = !f.known && was?.known ? { ...was, stale: true } : f; fresh.add(id); for (const w of waiting.get(id)?.ws ?? []) w(f); waiting.delete(id); for (const l of landers) l(); };
 
 const scopeId = (s: FactScope) => JSON.stringify([s.team ?? '', s.domain ?? '', s.env ?? '', s.cluster ?? '', s.object ?? '', s.service ?? '', s.window ?? '', s.configuration ?? '']);
 const idOf = (key: string, s: FactScope) => `${key}|${scopeId(s)}`;
@@ -45,6 +46,10 @@ const clears = $state({ epoch: 0 });
 // soft (every snapshot change and write): every answer goes stale and is asked again when read; hard (resetCore): emptied
 // ponytail: the store keeps one answer per key and scope ever read, no eviction; bounded by the keys and scopes the pages ask
 onClear((hard) => untrack(() => { gen++; asked.clear(); fresh.clear(); queue = new Map(); queueMicrotask(() => { for (const w of waiting.values()) fact(w.key, w.scope); }); if (hard) for (const k of Object.keys(store)) delete store[k]; clears.epoch++; }));
+
+// dropFacts: a test serving a new server (facts.testkit serveFacts) empties the answers of the old one, so a key it
+// leaves unknown reads unknown rather than the last server's known value (the app never calls it: it keeps its answers)
+export function dropFacts() { for (const k of Object.keys(store)) delete store[k]; }
 
 function flush() {
   flushing = false;

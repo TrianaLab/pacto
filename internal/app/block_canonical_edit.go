@@ -30,6 +30,10 @@ func editsCanonical(c block.Change) bool {
 // at the version the grade needs. Nothing is written; the kind's suite
 // (interface core, conformance kit) judges the edited bundle.
 func planCanonicalEdit(ctx context.Context, s *Service, c block.Change) (block.Plan, error) {
+	c, err := s.pinImplements(ctx, c)
+	if err != nil {
+		return block.Plan{}, err
+	}
 	d, err := s.revisionDraftWith(ctx, c, canonicalEditor(c.Kind, c.Edit.Set))
 	if err != nil {
 		return block.Plan{}, err
@@ -41,11 +45,70 @@ func planCanonicalEdit(ctx context.Context, s *Service, c block.Change) (block.P
 // publishCanonicalEdit publishes the edited revision p planned, planned
 // again so what is signed is what was reviewed.
 func publishCanonicalEdit(ctx context.Context, s *Service, p block.Plan, a block.Approval) (block.Ref, error) {
-	d, err := s.revisionDraftWith(ctx, p.Change, canonicalEditor(p.Change.Kind, p.Change.Edit.Set))
+	c, err := s.pinImplements(ctx, p.Change)
+	if err != nil {
+		return block.Ref{}, err
+	}
+	d, err := s.revisionDraftWith(ctx, c, canonicalEditor(c.Kind, c.Edit.Set))
 	if err != nil {
 		return block.Ref{}, err
 	}
 	return publishDraft(ctx, s, p, a, d.repo, d.version, d.files, "the edited "+string(p.Change.Kind))
+}
+
+// pinImplements is c with the implements edit of a published adapter
+// pinned through the registry (unified audit RC95): an adapter follows
+// newer revisions of the interface it implements now, so a ref to another
+// interface's repository is ArgumentInvalid, and a version of that
+// interface with no digest (oci://<interface>:<version>, as the
+// interface plan's AdaptersMustFollow note names the version it
+// publishes) is pinned to the digest the registry holds, NotPublished when
+// it holds none. A ref that names no repository is left to the kernel,
+// which resolves it as the test does. Every refusal's next step is the
+// same plan pinned to the newest revision of the interface.
+func (s *Service) pinImplements(ctx context.Context, c block.Change) (block.Change, error) {
+	v, ok := c.Edit.Set["implements"].(string)
+	if c.Kind != block.KindAdapter || !ok || !strings.Contains(v, "/") {
+		return c, nil
+	}
+	caller := BlockCallerOf(ctx)
+	repo := s.blockRepo(ctx, c, caller.Declare.Registry)
+	_, _, b, err := newestPublished(ctx, s.store(caller.Declare), repo, AcceptOptions{})
+	if err != nil || b.Contract.Service.Implements == nil {
+		return c, nil // revisionDraftWith refuses what does not read
+	}
+	k := s.BlockKernel()
+	now := block.ParseRef(b.Contract.Service.Implements.Ref).Repo
+	newest := k.NewestPinned(ctx, now)
+	r := block.ParseRef(v)
+	refuse := func(code refusal.Code, msg string) (block.Change, error) {
+		re := refusal.New(code, "edit.implements", msg)
+		if newest != "" {
+			call := block.CallOf(c, map[string]any{"implements": newest})
+			_ = re.Corrects(call.CLI, call.MCP) // sets re in place
+		}
+		return c, re
+	}
+	switch {
+	case r.Repo != now:
+		return refuse(refusal.ArgumentInvalid, c.Name+" implements the interface at "+now+", and an adapter follows newer revisions of that interface only: "+
+			r.Repo+" is another interface, which a new adapter implements")
+	case r.Digest != "" || r.Version == "":
+		return c, nil // the kernel resolves the digest, as the test does
+	}
+	head, err := s.store(caller.Declare).Head(ctx, r.Repo+":"+r.Version)
+	if err != nil || head == nil {
+		// publish first: the next step is the publish of the interface plan
+		// (unified audit R13-34, RC18), never a listing
+		return c, refusal.New(refusal.NotPublished, "edit.implements", r.Repo+" holds no version "+r.Version+
+			": publish the interface plan that writes it first, then plan this adapter again").
+			Corrects(refusal.PersonPublishCommand, `pacto_block_publish {"intent_digest":"<the interface plan's intent digest>","on_behalf_of":"`+refusal.AskPerson+`"}`)
+	}
+	set := maps.Clone(c.Edit.Set)
+	set["implements"] = contract.OCIScheme + r.Repo + ":" + r.Version + "@" + head.Digest
+	e := *c.Edit
+	e.Set, c.Edit = set, &e
+	return c, nil
 }
 
 // canonicalEditor sets each key of set (block.InterfaceEditPaths or

@@ -59,6 +59,7 @@ describe('demoState', () => {
     [{ search: '?fail=1', hash: '#/' }, 'error'],
     [{ search: '?state=fail', hash: '#/' }, 'error'],
     [{ search: '?fixture=long', hash: '#/' }, 'long'],
+    [{ search: '', hash: '#/services/x?names=long' }, 'long'], // R13-12: the spelling a person tries for long names
     [{ search: '?demo=error', hash: '#/' }, 'error'],
     [{ search: '?state=expired', hash: '#/' }, 'stopped'],
     [{ search: '', hash: '#/' }, ''],
@@ -84,7 +85,7 @@ describe('demoState', () => {
   // R8-31 (RC72): a state typed into a running tab boots it again in that state, and moves into the query so links keep it
   it('a state typed after boot reloads the tab, and the switch moves into the query', () => {
     expect(BOOT).toMatch(/demoState\(\) !== DEMO_STATE\) \{ window\.location\.reload\(\); \}/);
-    expect(BOOT).toMatch(/\["scale", "fixture", "state", "demo", "empty", "fail"\]\.forEach/);
+    expect(BOOT).toMatch(/\["scale", "fixture", "state", "demo", "empty", "fail", "names"\]\.forEach/);
   });
   it('the README documents every state', () => {
     const readme = readFileSync(join(__dirname, '../../../../../../examples/demo/README.md'), 'utf8');

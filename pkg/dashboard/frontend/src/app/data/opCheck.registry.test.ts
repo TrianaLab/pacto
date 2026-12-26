@@ -75,7 +75,7 @@ describe('one permission per person, object and operation (M-F2, R8-11)', () => 
   it.each(Object.keys(PEOPLE))('%s: every operation on every owner is decided before the flow opens, and a denied one names who and offers an ask', (who) => {
     session.loaded = true; session.data = PEOPLE[who as keyof typeof PEOPLE] as never;
     for (const owner of ['platform', 'payments']) for (const id of ids) {
-      const m = id in OPS ? canAct(owner, id, 'x') : may(wantOf(id, { owner }));
+      const m = id in OPS ? canAct(`team:${owner}`, id, 'x') : may(wantOf(id, { owner }));
       if (m.allowed) { expect(m.why, `${who} ${id} ${owner}`).toBe(''); continue; }
       expect(m.who, `${who} ${id} ${owner}: who can act`).toBe(owner);
       expect(m.why, `${who} ${id} ${owner}: why`).not.toBe('');
@@ -84,7 +84,7 @@ describe('one permission per person, object and operation (M-F2, R8-11)', () => 
   });
   it('a person acts on what their team owns, whatever the operation', () => {
     session.loaded = true; session.data = PEOPLE.payments as never;
-    for (const id of Object.keys(OPS)) if (OP_VERB[id] !== 'withdraw') expect(canAct('payments', id, 'x').allowed, id).toBe(true);
+    for (const id of Object.keys(OPS)) if (OP_VERB[id] !== 'withdraw') expect(canAct('team:payments', id, 'x').allowed, id).toBe(true);
   });
   // R12-10 (RC02): every withdraw operation is the draft author's, whichever team owns what the draft changes
   it('every withdraw operation is allowed to the draft\'s author and refused to anyone else, naming them', () => {
@@ -92,9 +92,9 @@ describe('one permission per person, object and operation (M-F2, R8-11)', () => 
     expect(wids.length).toBeGreaterThan(0);
     session.loaded = true; session.data = PEOPLE.payments as never;
     for (const id of wids) {
-      const own = id in OPS ? canAct('alice@example.com', id, 'x') : may(wantOf(id, { owner: 'alice@example.com' }));
+      const own = id in OPS ? canAct('service:x', id, 'x', { state: { by: 'alice@example.com' } }) : may(wantOf(id, { owner: 'alice@example.com' }));
       expect(own.allowed, id).toBe(true);
-      const other = id in OPS ? canAct('pat@example.com', id, 'x') : may(wantOf(id, { owner: 'pat@example.com' }));
+      const other = id in OPS ? canAct('service:x', id, 'x', { state: { by: 'pat@example.com' } }) : may(wantOf(id, { owner: 'pat@example.com' }));
       expect(other.allowed, id).toBe(false); expect(other.why, id).toMatch(/^Only pat@example.com, who proposed it, can withdraw /);
     }
   });

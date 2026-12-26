@@ -7,6 +7,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -170,7 +171,7 @@ func blockDrafts(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode,
 
 // blockWithdraw withdraws the caller's own pending draft a.ID.
 func blockWithdraw(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, a blockWithdrawArgs) (*mcpsdk.CallToolResult, any, error) {
-	user, _ := callerOf(ctx, req)
+	user, source := callerOf(ctx, req)
 	visible, err := b.draftVisible(ctx, req)
 	if err != nil {
 		return nil, nil, err
@@ -181,9 +182,9 @@ func blockWithdraw(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMod
 		return nil, nil, err
 	case !visible(d):
 		return nil, nil, refusal.New(refusal.NotFound, "id", "no pending draft "+a.ID+" in your view of the fleet")
-	case d.Author != user:
-		return nil, nil, refusal.New(refusal.NotAllowed, "id", "only the draft's author withdraws it here, and "+a.ID+" is "+d.Author+
-			"'s: a person withdraws it with pacto block drafts --withdraw "+a.ID)
+	}
+	if err := app.MCPWriteIdentity(user, source).MayWithdraw(d); err != nil {
+		return nil, nil, err // the one rule pacto block drafts --withdraw reads too (unified audit R13-35, RC89)
 	}
 	if err := b.Pending.Close(ctx, a.ID, blockdraft.StateWithdrawn, user, ""); err != nil {
 		return nil, nil, err

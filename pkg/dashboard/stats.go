@@ -48,6 +48,24 @@ func (s *Server) now() time.Time {
 	return time.Now()
 }
 
+// clockKey carries the server's clock on a request's context (withClock), so a
+// helper that holds only the context (pausesOf, a refusal, a block read) reads
+// the same time the server stamps (R13-17, RC34): a host with its own clock (the
+// browser demo's fixed story clock) is read everywhere, never the wall clock beside it.
+type clockKey struct{}
+
+func (s *Server) withClock(ctx context.Context) context.Context {
+	return context.WithValue(ctx, clockKey{}, s.now)
+}
+
+// nowOf is the clock ctx carries, else the wall clock.
+func nowOf(ctx context.Context) time.Time {
+	if f, ok := ctx.Value(clockKey{}).(func() time.Time); ok {
+		return f()
+	}
+	return time.Now()
+}
+
 // registerStatsOperations registers the Metrics endpoints when a stats
 // repository is configured.
 func (s *Server) registerStatsOperations(api huma.API) {

@@ -48,13 +48,17 @@ export const areaOf = (path: string): keyof typeof P | null => {
 const SHELL_KEY_LIST: readonly string[] = ['drill', 'dp', 'show', 'lens', 'glossary', 'from', 'back'];
 // hrefFor: the address of a page with its keys; an empty or null value is left out. path is already encoded per segment
 // (encodeURIComponent of each name), the shape every caller writes.
+// R13-25 (RC52): a value is encoded once. A name that arrives already percent-encoded (a server href, a key read from an
+// address) is decoded before it is encoded again, so a link never carries registry.pacto.demo%252F…; seg is the one path
+// segment encoder (data/urlParams.ts seg) every href builder uses, and hrefFor's query values read the same rule.
+import { once } from './data/urlParams.ts';
 export function hrefFor<T extends `/${string}`>(path: T, params: HrefParams<T> = {}): string {
   const area = areaOf(path), ok = area ? P[area] as readonly string[] : [];
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params as Record<string, string | number | null | undefined>)) {
     // a key its page does not parse: a dev or test build stops on it; a shipped one says so and leaves it out
     if (!ok.includes(k) && !SHELL_KEY_LIST.includes(k)) { const e = `hrefFor: ${path} does not read ?${k}=`; if ((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV) throw new Error(e); console.error(e); continue; }
-    if (v !== '' && v != null) q.set(k, String(v));
+    if (v !== '' && v != null) q.set(k, once(String(v)));
   }
   return '#' + path + (q.size ? '?' + q : '');
 }

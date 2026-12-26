@@ -18,9 +18,12 @@ it('no count names its noun by hand', () => {
 
 // R9-39 (minor): a count's verb agrees with it: plural(n, 'service') followed by a bare verb read "1 service call it".
 // The verb goes inside plural (plural(n, 'service calls', 'services call')), so one count never reads two numbers.
-const VERB = /plural\([^()]*(?:\([^()]*\))?[^()]*,\s*'[a-z]+'\)\}?\s+(?:call|need|use|depend|run|wait|fail|pass|break)\b/g;
+// R13-38: also a count joined by + ' call it', and a fact's figure (factSaid) followed by a bare verb ('1 caller call it')
+const VERB = /(?:plural\([^()]*(?:\([^()]*\))?[^()]*,\s*'[a-z]+'\)|factSaid\((?:[^()]|\([^()]*(?:\([^()]*\))?[^()]*\))*\))(?:\}|\s*\+\s*')?\s+(?:call|need|use|depend|run|wait|fail|pass|break)\b/g;
 it('no count is followed by a verb that cannot agree with it', () => {
   const bad = files(SRC).flatMap((f) => (readFileSync(f, 'utf8').match(VERB) ?? []).map((m) => `${relative(SRC, f)}: ${m}`));
   expect(bad, "put the verb in plural(n, 'service calls', 'services call')").toEqual([]);
   expect("${plural(n, 'service')} call it".match(VERB)).not.toBeNull();
+  expect("plural(n, 'service') + ' call it'".match(VERB)).not.toBeNull();
+  expect("${factSaid(fact('service.callers', { object: s.name }))} call it".match(VERB)).not.toBeNull();
 }, 30_000);

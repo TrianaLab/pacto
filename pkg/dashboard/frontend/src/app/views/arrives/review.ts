@@ -7,6 +7,7 @@ import { restoreAllows, noBackupSaid, addBackupHref } from '../../data/builder/r
 import { prereqResolved } from '../../data/builder/states.ts';
 import type { Check } from '../../kit/readiness.ts';
 import { askTeam, type Prereq } from '../../data/prereq.ts';
+import { deliverWords } from '../../data/attention.svelte.ts';
 import type { Off } from '../../data/api/offerings.ts';
 import { defaultsOf, missingOf, modelOf, node, ownerOf, type Canvas } from './canvas.ts';
 import { labelOf, inSentence } from '../../kit/SchemaForm.svelte';
@@ -96,10 +97,16 @@ export function referenceChecks(c: Canvas, offs: readonly Off[]): Check[] {
 export function afterPublish(o: { ver: string; envs: readonly string[]; svc: string; uses: readonly string[]; backup: boolean; bucket?: boolean; runsAs?: string }): string {
   const then = [o.uses.length ? `${o.svc} uses ${andList([...o.uses])}` : '', o.backup ? 'backups start' : '', restoreAllows({ backup: o.backup, bucket: !!o.bucket })].filter(Boolean).join(', ');
   if (o.runsAs && !o.envs.length) return `After publishing, ${o.svc} is described as it runs (${o.runsAs}); nothing restarts${then ? `, then ${then}` : ''}.`;
-  // a service that runs nowhere yet says so, never "each environment" (cold test 11 C20)
-  if (!o.envs.length) return `After publishing, ${o.svc} runs nowhere until you choose where; deliver ${o.ver} there${then ? `, then ${then}` : ''}.`;
-  // the path to ship in order (cold test 14 C13): each environment's approval, one after the other
-  return `After publishing, approve ${o.ver} into ${o.envs.join(', then ')}${then ? `; then ${then}` : ''}.`;
+  // R13-14 (RC64): where and how the version is delivered is said once, by the one delivery model (data/attention deliverWords
+  // over the Stage records, the builder's What changes line); the next step only says what follows once it runs
+  return then ? `Once ${o.ver} runs, ${then}.` : `Follow ${o.svc} ${o.ver} on its page as it is delivered.`;
+}
+// deliverOf (R13-14, RC64): the builder's one delivery sentence, over the Stage records (stages: the environments a Stage
+// delivers svc into, [] none, null not known) and the one model's words (data/attention deliverWords); a service no Stage
+// delivers that runs somewhere keeps running what runs there, never "runs nowhere" and never a Stage it does not have
+export function deliverOf(svc: string, stages: readonly string[] | null, runs: readonly string[], takes: Readonly<Record<string, string>> = {}): string {
+  if (stages && !stages.length && runs.length) return `Publishing does not deliver it: no Stage delivers ${svc}, so ${andList([...runs])} ${runs.length === 1 ? 'keeps' : 'keep'} running what runs there now until a Stage delivers the new version.`;
+  return deliverWords(stages, takes);
 }
 // the next step of a builder change: the blocks the service starts using once its new version is delivered
 export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; envs: readonly string[]; svc: string; me?: string; runsAs?: string }): Check[] {

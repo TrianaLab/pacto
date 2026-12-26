@@ -236,7 +236,7 @@ func (s *Server) deliveryRefusals(ctx context.Context, _ *struct{}) (*refusalsOu
 		return nil, err
 	}
 	out := &refusalsOutput{}
-	out.Body.AsOf = time.Now().UTC().Format(time.RFC3339)
+	out.Body.AsOf = s.now().UTC().Format(time.RFC3339)
 	if r == nil {
 		out.Body.Completeness, out.Body.Refusals, out.Body.Provision = "partial", []PublishRefusal{}, []ProvisionRefusal{}
 		out.Body.Note = "this cluster keeps no record of refused publishes or promotes: a refused publish is shown only to whoever ran pacto publish"

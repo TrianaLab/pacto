@@ -30,9 +30,10 @@ export function coverageSaid(coverage: number | null | undefined, partial: boole
 }
 
 // offeringFacts: the catalog's served figures (pkg/facts offerings.*: the declared offerings, those the reader may add and
-// may not, what Pacto found running) over one interface category and family ('' every one); null while read
+// may not, what Pacto found running, and all of them: the sum of the three) over one interface category and family ('' every
+// one); null while read
 import { fact } from './fact.svelte.ts';
 export function offeringFacts(cat = '', fam = '') {
   const o = cat || fam ? { object: `${cat}|${fam}` } : {};
-  return { declared: fact('offerings.declared', o), requestable: fact('offerings.requestable', o), unavailable: fact('offerings.unavailable', o), found: fact('offerings.found', o) };
+  return { declared: fact('offerings.declared', o), requestable: fact('offerings.requestable', o), unavailable: fact('offerings.unavailable', o), found: fact('offerings.found', o), all: fact('offerings.all', o) };
 }

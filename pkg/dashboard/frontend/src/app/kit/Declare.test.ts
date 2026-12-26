@@ -15,6 +15,8 @@ const draftHost = { write: { available: true }, signing: { mode: 'draft', reason
 
 it('plans with the owner you choose in the one Review and publish, then saves a draft where the host cannot sign', async () => {
   const plan = vi.spyOn(api, 'fleetDeclare').mockResolvedValue({ ...draftHost, plan: { service: 'stripe', version: '0.1.0', bundleRepo: 'oci://r/stripe', owner: 'billing', intentDigest: 'sha256:i', notes: ['claims stripe'], contract: { text: 'service:\n  name: stripe\n' } } } as never);
+  // R13-23 (RC50): the owner is picked from the team record
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'owner', key: 'team:billing', label: 'billing', services: 3 }, { kind: 'owner', key: 'team:payments', label: 'payments', services: 2 }] } as never);
   const acc = vi.spyOn(api, 'fleetDeclareAccept').mockResolvedValue({ draft: true, tag: 'draft-1', published: 'oci://r/stripe@sha256:d' } as never);
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
   apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
@@ -23,11 +25,13 @@ it('plans with the owner you choose in the one Review and publish, then saves a 
   g.querySelector<HTMLButtonElement>('[data-declare="external:stripe"]')!.click(); await settle();
   const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`);
   expect(q('[data-declf="version"]'), 'an external system takes no version').toBeNull();
+  expect(q('header [aria-label="Close"]'), 'the heading carries its close control').not.toBeNull();
   set(q<HTMLInputElement>('[data-declf="owner"]')!, 'billing'); flushSync();
   q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
   expect(plan).toHaveBeenCalledWith({ serviceKey: 'external:stripe', owner: 'billing' });
   // the review is ChangeFlow's: the sentence, the plan's notes, Before you publish, Who publishes and the code
   expect(q('.cf-sents')!.textContent).toContain('Take ownership of stripe for team billing');
+  expect(q('.cf-sents')!.textContent, 'it names what it publishes').toContain('Pacto publishes stripe 0.1.0');
   expect(q('[data-cf-note]')!.textContent).toContain('claims stripe');
   // R7-15: a claim never changes kind: the review says it stays an external system
   expect(q('.cf-sents')!.textContent).toContain('it stays an external system');
@@ -43,6 +47,7 @@ it('accepts an inferred offering with its version and owner, and words a refusal
   const plan = vi.spyOn(api, 'fleetDeclare').mockResolvedValue({ ...draftHost, refusal: { code: 'OfferingInvalid', message: 'no such offering' } } as never);
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
   apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'owner', key: 'team:data', label: 'data', services: 1 }] } as never);
   apps.push(mount(Declare, { target: g, props: { serviceKey: 'offering:s3', name: 's3', kind: 'offering', auto: true } }));
   await settle();
   const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`);
