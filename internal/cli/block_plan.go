@@ -870,7 +870,9 @@ func printPlanNext(w io.Writer, p block.Plan, n refusal.Next) {
 // that need a person and the intent.
 func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	switch {
-	case seen.DeclarePlan != nil && seen.DeclarePlan.Service != "":
+	case seen.DeclarePlan != nil && seen.DeclarePlan.Service != "" && (seen.DeclarePlan.BundleRepo != "" || seen.DeclarePlan.Unchanged != ""):
+		// only a declare plan the engine finished: one refused half way names
+		// no repository, and a half header reads as a plan (unified audit R12-34)
 		printDeclarePlan(w, seen.DeclarePlan)
 		return
 	case seen.AcceptPlan != nil:

@@ -78,16 +78,18 @@ func checkUsage(t *testing.T, usage string) {
 		}
 	}
 	checkWorkedExample(t, m[1], out.String())
+	// The environment the usage exports, as a person who reads it has it
+	// before running a task: the trust that verifies golden paths (the
+	// golden path start task reads it), and a kubeconfig that names no
+	// cluster.
+	t.Setenv("PACTO_DELIVERY_TRUST", trust[1])
+	t.Setenv("KUBECONFIG", regexp.MustCompile(`KUBECONFIG=(\S+)`).FindStringSubmatch(usage)[1])
 	ran := checkTaskExamples(t, m[1])
 	checkEveryKindReads(t, m[1])
 	agentKey := regexp.MustCompile(`--sign-key (\S+agent\.key)`).FindStringSubmatch(usage)
 	if agentKey == nil {
 		t.Fatalf("the usage names no agent key:\n%s", usage)
 	}
-	// The environment the usage exports: the trust that verifies golden
-	// paths, and a kubeconfig that names no cluster.
-	t.Setenv("PACTO_DELIVERY_TRUST", trust[1])
-	t.Setenv("KUBECONFIG", regexp.MustCompile(`KUBECONFIG=(\S+)`).FindStringSubmatch(usage)[1])
 	checkAgentDrafts(t, m[1], agentKey[1])
 	cs := mcpSession(t, m[1])
 	checkEveryKindReadsOnBothSurfaces(t, m[1], cs)
@@ -374,6 +376,7 @@ var taskNotRun = map[string]string{
 	"Emergency access: elevate on a Stage, time-boxed":              "it proposes on the hub's Stages",
 	"Accept a Backstage template as a golden path":                  "it reads a Backstage catalog",
 	"Add a gate to a promotion step":                                "the seed's one step already holds its one gate block",
+	"Reinstall from an exported Helm chart":                         "it reads the hub's clusters",
 }
 
 // checkTaskExamples (unified audit V20, RC18): every task line pacto --help
@@ -390,8 +393,9 @@ func checkTaskExamples(t *testing.T, registry string) map[string]string {
 		"<time>", time.Now().Add(48*time.Hour).UTC().Format(time.RFC3339), "<environment offering>", ref("offering", "vcluster"), "<range>", "^2.0.0",
 		"<interface ref>", ref("interface", "postgresql"), "<env>", "staging", "<field>", "maxConnections", "<account>", "123456789012",
 		"<offering name>", "postgresql", "<category>", "database", "<family>", "relational", "<key>", "uri", "<api group>", "example.io",
-		"<YYYY-MM-DD>", time.Now().UTC().Format(time.DateOnly), "<ladder>", SeedLadder, "<from>", "staging", "<to>", "production", "<gate block>", SeedGate)
-	names := map[string]string{"Create a service": "fresh-svc", "Add a backup": ExampleDatabaseService, "Offer infrastructure to teams as an offering": "pg2",
+		"<YYYY-MM-DD>", time.Now().UTC().Format(time.DateOnly), "<ladder>", SeedLadder, "<from>", "staging", "<to>", "production", "<gate block>", SeedGate,
+		"<golden path ref>", ref("golden-path", block.GatewayGoldenPath))
+	names := map[string]string{"Create a service": "fresh-svc", "Start from a golden path": "fresh-gw", "Add a backup": ExampleDatabaseService, "Offer infrastructure to teams as an offering": "pg2",
 		"Make an offering available in an environment, or take it away": SeedLadder, "Define an interface": "kv", "Add a field teams fill to an interface, with its default": "postgresql",
 		"Change a Stage, its gates or its approvals": SeedStage, "Add a gate to a promotion step": SeedLadder, "Compose several offerings in one service": ExampleService}
 	values := map[string]string{"Add a database, a cache, a bucket or a queue": `{"class":"small","version":"17"}`, "Compose several offerings in one service": `{"class":"small","version":"17"}`,

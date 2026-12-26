@@ -22,7 +22,8 @@ import (
 func TestEveryBuilderTaskIsReachable(t *testing.T) {
 	full := composedModes(t, true)
 	full.Bundle, full.Transport = nil, "stdio"
-	servers := map[string]*mcpsdk.Server{"": mustNew("test", Authoring{}, defaultModes()), "--delivery": mustNew("test", Authoring{}, full)}
+	servers := map[string]*mcpsdk.Server{"": mustNew("test", Authoring{}, defaultModes()), "--delivery": mustNew("test", Authoring{}, full),
+		"--fleet": mustNew("test", Authoring{}, fleetExportModes(t))}
 	ctxText := AgentContext(func(string) bool { return true })
 	instr := catalogSession(t, servers[""]).InitializeResult().Instructions
 	for _, task := range block.Tasks() {
@@ -166,7 +167,7 @@ func TestCapabilitiesAnswersTasks(t *testing.T) {
 	}
 	for _, raw := range tasks {
 		task, _ := raw.(map[string]any)
-		want := task["mode"] != "--delivery" // a delivery task is served by a --delivery server only
+		want := task["mode"] == nil || task["mode"] == "" // a delivery or fleet task is served by a server of that mode only
 		if task["servedHere"] != want {
 			t.Errorf("%v (%v): servedHere %v, want %v", task["task"], task["tool"], task["servedHere"], want)
 		}
@@ -227,4 +228,12 @@ func TestCapabilitiesNamesWhyDeliveryIsUnserved(t *testing.T) {
 	if got["delivery"] != false || got["deliveryReason"] != m.DeliveryUnserved {
 		t.Fatalf("delivery %v, reason %v", got["delivery"], got["deliveryReason"])
 	}
+}
+
+// fleetExportModes is a --fleet server read with the process's own
+// kubeconfig, which serves pacto_export.
+func fleetExportModes(t *testing.T) Modes {
+	m := fleetOnlyModes(t)
+	m.Fleet.Opts.Export = func(context.Context, ExportArgs) (any, error) { return map[string]any{}, nil }
+	return m
 }

@@ -69,6 +69,10 @@ func Tasks() []Task {
 			CLI:  "pacto block plan service/<name> --start scratch --owner <team> --registry <registry>",
 			MCP:  "pacto_block_plan {kind: service, name, owner, start: {scratch: {}}}",
 			Tool: "pacto_block_plan"},
+		{Name: "Start from a golden path", Level: 1,
+			CLI:  "pacto block plan golden-path/<name> --start golden-path:<golden path ref> --owner <team> --registry <registry>",
+			MCP:  "pacto_block_plan {kind: golden-path, name, owner, start: {golden_path: <ref>}}",
+			Tool: "pacto_block_plan", Goals: []string{"UC-GP-CREATE"}},
 		{Name: "Add a database, a cache, a bucket or a queue", Level: 1,
 			CLI:  "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"db\",\"ref\":\"<offering>\",\"values\":{...}}]' --registry <registry>",
 			MCP:  findOffering + "then pacto_block_plan {kind: service, name, edit: {add_configuration_refs: [{name, ref, values}]}}",
@@ -80,7 +84,7 @@ func Tasks() []Task {
 		{Name: "Add a TLS certificate", Level: 1,
 			CLI:  "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"tls\",\"ref\":\"<certificate>\",\"values\":{...}}]' --attach tls=<route or empty> --registry <registry>",
 			MCP:  findOffering + "then pacto_block_plan {kind: service, name, edit: {add_configuration_refs: [{name: tls, ref, values}], attach: [{attachable: tls, target: <route or \"\">}]}}",
-			Tool: "pacto_block_plan", Caveat: TLSCaveat},
+			Tool: "pacto_block_plan", Caveat: TLSCaveat, CaveatMCP: "a shared gateway's route uses its certificate; attach to the service only if the app serves TLS"},
 		{Name: "Add a backup", Level: 1,
 			CLI:  "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"nightly\",\"ref\":\"<backup>\",\"values\":{...}}]' --attach nightly=<database> --registry <registry>",
 			MCP:  findOffering + "then pacto_block_plan {kind: service, name, edit: {add_configuration_refs: [...], attach: [{attachable: nightly, target: <database>}]}}",
@@ -124,7 +128,7 @@ func Tasks() []Task {
 			Tool: "pacto_block_plan"},
 		{Name: "Set an offering's platform values", Level: 2,
 			CLI:  "pacto block plan offering/<name> --set adapterValues.<platform field>=<value> --set adapters.<env>.values.<platform field>=<value> --registry <registry>",
-			MCP:  "pacto_block_plan {kind: offering, name, edit: {adapterValues.<platform field>, adapters.<env>.values.<platform field>}}",
+			MCP:  "pacto_block_plan {kind: offering, name, edit: {adapterValues.<field>, adapters.<env>.values.<field>}}",
 			Tool: "pacto_block_plan", Caveat: AdapterValuesCaveat, CaveatMCP: AdapterValuesCaveatMCP},
 		{Name: "Compose several offerings in one service", Level: 1,
 			CLI:    ComposeCLI,
@@ -162,8 +166,8 @@ func Tasks() []Task {
 		{Name: "Add an environment from an offering", Level: 0,
 			CLI: "pacto block plan service/<service> --set 'add_environments=[{\"name\":\"<name>\",\"offering\":{\"ref\":\"<environment offering>\",\"compatibility\":\"<range>\",\"values\":" + PreviewValuesJSON + "}}]' --registry <registry>, " +
 				"publish it, then pacto block plan environment-offering/<name> --registry <registry>",
-			MCP:  "pacto_block_plan {kind: service, name: <service>, edit: {add_environments: [{name, offering: {ref, compatibility, values: " + PreviewValuesJSON + "}}]}}, publish it, then pacto_block_plan {kind: environment-offering, name}",
-			Tool: "pacto_block_plan", Caveat: EnvironmentCaveat},
+			MCP:  "pacto_block_plan {kind: service, name, edit: {add_environments: [{name, offering: {ref, compatibility, values: " + PreviewValuesJSON + "}}]}}, publish it, then pacto_block_plan {kind: environment-offering, name}",
+			Tool: "pacto_block_plan", Caveat: EnvironmentCaveat, CaveatMCP: "a service declares it first"},
 		{Name: "Change a Stage, its gates or its approvals", Level: 0,
 			CLI:  "pacto block plan stage/<name> --set spec.gates.errorBudget.min=10 --registry <registry>",
 			MCP:  "pacto_block_plan {kind: stage, name, edit: {\"spec.gates.errorBudget.min\": 10}}; a new Stage takes its whole document as values",
@@ -172,6 +176,10 @@ func Tasks() []Task {
 			CLI:  "pacto block plan ladder/<name> --set 'ladders.<ladder>.gates.<from>><to>=[\"<gate block>\"]' --registry <registry>",
 			MCP:  "pacto_block_plan {kind: ladder, name, edit: {\"ladders.<ladder>.gates.<from>><to>\": [<gate>]}}",
 			Tool: "pacto_block_plan", Caveat: GateListCaveat},
+		{Name: "Reinstall from an exported Helm chart", Level: 0,
+			CLI:  "pacto export helm --registry <registry>",
+			MCP:  "pacto_export {format: helm}",
+			Tool: "pacto_export", Mode: "--fleet", Goals: []string{"UC-INSTALL"}, Caveat: InstallSettingsCaveat},
 		{Name: "Read a Stage's, a policy's or the platform map's schema first", Level: 0,
 			CLI:  "pacto block get stage --detail input_schema",
 			MCP:  "pacto_block_get {ref: stage, detail: input_schema} (or ref policy, ladder)",
@@ -192,14 +200,14 @@ func (t Task) CaveatFor(mcp bool) string {
 // conformance is read once the interface is found.
 const (
 	ConformanceCaveat    = "then pacto block test adapter/<name> tests its conformance"
-	ConformanceCaveatMCP = "then pacto_block_test {ref: adapter/<name>} tests its conformance"
+	ConformanceCaveatMCP = "then pacto_block_test {ref: adapter/<name>}"
 )
 
 // RestoreCaveat and RestoreCaveatMCP are the backup task's caveat: a
 // restore overwrites what the data box holds now, so a person approves it.
 const (
 	RestoreCaveat    = "a restore is --type restore with --restore-snapshot <snapshot>; a person approves it, and --restore-target-namespace <namespace> restores beside the data"
-	RestoreCaveatMCP = "type: restore with restore_snapshot; a person approves it; restore_target_namespace restores beside the data"
+	RestoreCaveatMCP = "a person approves a restore; restore_target_namespace restores beside the data"
 )
 
 // BreakGlassCaveat is the break-glass task's caveat: elevation is never an
@@ -209,7 +217,7 @@ const BreakGlassCaveat = "never an RBAC edit; another person approves it"
 // ComposeCaveat says composition is not in this release (unified audit
 // V22): an offering made of other offerings cannot be published yet, so a
 // service names each offering it uses, one configuration each.
-const ComposeCaveat = "one configuration entry per offering; an offering of offerings is not in this release yet"
+const ComposeCaveat = "an offering of offerings is not in this release yet"
 
 // ComposeCLI and ComposeMCP are how a service composes several offerings,
 // the compose task's call and the next step of a refused offering of
@@ -235,7 +243,7 @@ const GateListCaveat = "the list replaces the step's: name each gate it keeps"
 const (
 	AdapterValuesCaveat = "an offering sets only the bound adapter's platform-owned fields, a default and limit for every service using it; " +
 		"the adapter's input schema lists them, and an adapter may have none; a field teams fill takes its default from the interface"
-	AdapterValuesCaveatMCP = "the adapter's platform-owned fields only (pacto_block_get detail: input_schema; maybe none); teams' defaults are the interface's"
+	AdapterValuesCaveatMCP = "the adapter's platform-owned fields only, maybe none; teams' defaults are the interface's"
 )
 
 // AdapterSwitchCaveat and AdapterSwitchCaveatMCP are the level 4 task's
@@ -246,6 +254,10 @@ const (
 		"a new adapter first: pacto block plan adapter/<name> --start scratch --implements <interface ref>"
 	AdapterSwitchCaveatMCP = "or adapter, adapterByClass.<class>, adapters.<env>.classes.<class>; a new adapter first: kind: adapter, start: {scratch: {}}"
 )
+
+// InstallSettingsCaveat names the other path of installing: the
+// installation's own settings, planned as a block (unified audit R12-36).
+const InstallSettingsCaveat = "its settings change with pacto block plan settings"
 
 // EnvironmentCaveat is the environment task's caveat (unified audit W24):
 // an environment is planned only once a service declares it, else the

@@ -79,7 +79,7 @@ usecases:
     actions: [Start from it, Copy]
     sections: ['Golden paths']
     ops: [fleet-create-service, fleet-create-service-accept]
-    cli: [pacto init]
+    cli: [pacto init, pacto block plan, pacto block publish]
     mcp: [pacto_block_plan, pacto_block_publish]
     stories: [465, 515-S6]
     docs: [Describe a service]
@@ -376,6 +376,7 @@ usecases:
     kind: parity
     routes: [target, metrics-runs]
     cli: [pacto evidence, pacto evidence keygen, pacto evidence provisioned, pacto evidence send, pacto evidence serve, pacto evidence sign, pacto evidence usage, pacto evidence verify, pacto stats publish]
+    mcp: [pacto_delivery_record_get, pacto_delivery_record_verify, pacto_stats]
     stories: [493-s1, 493-s2, 509-S10, 516-S9]
     docs: [Investigate a problem]
   - id: UC-INSTALL
@@ -383,6 +384,8 @@ usecases:
     kind: parity
     routes: [settings, sources]
     ops: [health]
+    cli: [pacto export helm, pacto block plan]
+    mcp: [pacto_export, pacto_block_plan]
     stories: [510-S1, 510-S7, 512-S4, 512-S5, 512-S6, 511-S4]
     docs: [Install and upgrade, Troubleshooting and limits]
   - id: UC-GITOPS-GATE

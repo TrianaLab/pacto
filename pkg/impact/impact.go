@@ -976,10 +976,41 @@ func Analyze(ctx context.Context, old, new *contract.Contract, oldFS, newFS fs.F
 			Message: "service.name is inferred from " + opts.NameInferredFrom + "; declare it so Pacto can find its consumers",
 		})
 	}
+	res.dedupeConsumers()
 	res.boundEnvelope()
 	res.Gate, res.GateReason = res.gate()
 	res.tally()
 	return res
+}
+
+// dedupeConsumers folds every row of one consumer (a service in a domain)
+// into its first, whichever path listed it again (a contracted consumer
+// also seen calling uncontracted, an event's consumer reached twice): the
+// worst verdict, every relationship and the evidence of each, so impact
+// never lists one consumer twice (unified audit R12-36).
+func (r *Result) dedupeConsumers() {
+	at := map[[2]string]int{}
+	out := r.Consumers[:0]
+	for _, c := range r.Consumers {
+		k := [2]string{c.Service, c.Domain}
+		i, seen := at[k]
+		if !seen {
+			at[k] = len(out)
+			out = append(out, c)
+			continue
+		}
+		e := &out[i]
+		for _, v := range c.Via {
+			if !slices.Contains(e.Via, v) {
+				e.Via = append(e.Via, v)
+			}
+		}
+		e.Evidence = boundEvidence(append(e.Evidence, c.Evidence...))
+		if verdictRank(c.CompatibilityVerdict) > verdictRank(e.CompatibilityVerdict) {
+			e.CompatibilityVerdict = c.CompatibilityVerdict
+		}
+	}
+	r.Consumers = out
 }
 
 func analyze(ctx context.Context, old, new *contract.Contract, oldFS, newFS fs.FS, snap *fleet.FleetSnapshot, opts Options) *Result {

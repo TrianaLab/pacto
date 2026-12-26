@@ -115,4 +115,10 @@ func TestRefusedPlanPrintsNoHalfHeader(t *testing.T) {
 	if err := printBlockPlan(cmd, viper.New(), "text", block.Plan{Kind: block.KindGoldenPath}, seen, refusal.Next{}, refused); err != refused || buf.Len() != 0 {
 		t.Fatalf("%v %q", err, buf.String())
 	}
+	// held for a person, the plan still prints what it holds, never the
+	// engine's half header (plan: oci://: ..., state: , intent: )
+	if err := printBlockPlan(cmd, viper.New(), "text", block.Plan{Kind: block.KindGoldenPath, NeedsPerson: []refusal.Code{refusal.BlockSignatureUnverified}}, seen, refusal.Next{}, refused); err != refused ||
+		strings.Contains(buf.String(), "plan: oci://") || strings.Contains(buf.String(), "state: ,") {
+		t.Fatalf("%v %q", err, buf.String())
+	}
 }

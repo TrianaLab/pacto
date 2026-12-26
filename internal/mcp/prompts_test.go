@@ -402,10 +402,13 @@ func lastPlan(calls []stepCall) int {
 // provisionStepsHold says the provision plan (after the promote's) is
 // required and ends a refused flow, the refusals after it are read
 // only then, and the delivery changes are subscribed to.
+// A step past the published revision may run only when the person asked
+// for a running change (running): that is the create flow's stopping rule.
 func provisionStepsHold(calls []stepCall) bool {
 	plan := lastPlan(calls)
-	return plan >= 0 && calls[plan].Required && calls[plan].StopWhen != "" && calls[plan+1].Tool == "pacto_delivery_refusals" && !calls[plan+1].Required &&
-		slices.ContainsFunc(calls, func(c stepCall) bool { return c.Resource == "pacto://changes/delivery" && c.Required })
+	held := func(c stepCall) bool { return c.Required || c.When == running }
+	return plan >= 0 && held(calls[plan]) && calls[plan].StopWhen != "" && calls[plan+1].Tool == "pacto_delivery_refusals" && !calls[plan+1].Required &&
+		slices.ContainsFunc(calls, func(c stepCall) bool { return c.Resource == "pacto://changes/delivery" && held(c) })
 }
 
 // TestFlowPromptStepConditions: the operation of an investigation, the
@@ -425,6 +428,14 @@ func TestFlowPromptStepConditions(t *testing.T) {
 	calls, _ = promptSteps(t, live, "pacto_create_infrastructure", map[string]string{"service": "payments"})
 	if !provisionStepsHold(calls) {
 		t.Errorf("create: %+v", calls)
+	}
+	// the create flow's steps keep its description: past the published
+	// revision only when the person asked for a running change, on every
+	// branch (unified audit R12-36)
+	for _, c := range calls {
+		if (c.Tool == "pacto_delivery_operation_plan" || c.Tool == "pacto_delivery_operation_propose") && c.When != running {
+			t.Errorf("create: %s runs %q, not only on a running change", c.Tool, c.When)
+		}
 	}
 	calls, _ = promptSteps(t, mustNew("test", Authoring{}, fleetOnlyModes(t)), "pacto_promote", map[string]string{"service": "payments", "stage": "prod"})
 	if i := slices.IndexFunc(calls, func(c stepCall) bool { return c.Tool == "pacto_delivery_candidates" }); i < 0 || calls[i].Required ||
@@ -448,9 +459,8 @@ func TestInstructionsOpenWithAgentContext(t *testing.T) {
 // TestCreateStepsOutsideOneTurnAreConditional: on a draft server the
 // offering is added only when the contract lacks it and every provision
 // call waits for a person to publish the draft, so only finding the
-// offering is required; beside the contract files the edit is the one
-// conditional step and the provision stays required, impact before
-// propose.
+// offering is required; beside the contract files the edit is
+// conditional and so is the provision, which runs only on a running change.
 func TestCreateStepsOutsideOneTurnAreConditional(t *testing.T) {
 	args := map[string]string{"service": "orders"}
 	drafts := func(name string) bool { return name != "pacto_edit" && name != "pacto_check" }
@@ -475,8 +485,9 @@ func TestCreateStepsOutsideOneTurnAreConditional(t *testing.T) {
 	}
 	all := func(string) bool { return true }
 	calls = flowPrompts[0].meta(args, all)[stepsMetaKey].([]stepCall)
-	if got, want := requiredCalls(calls), []string{"pacto_fleet_entities", "pacto_delivery_operation_plan",
-		"pacto_delivery_operation_propose", "pacto://changes/delivery", "pacto_fleet_get"}; !slices.Equal(got, want) {
+	// beside the contract files too, the provision runs only on a running
+	// change, as the description says (unified audit R12-36)
+	if got, want := requiredCalls(calls), []string{"pacto_fleet_entities"}; !slices.Equal(got, want) {
 		t.Errorf("stdio server requires %v, want %v", got, want)
 	}
 	if i := slices.IndexFunc(calls, func(c stepCall) bool { return c.Tool == "pacto_edit" }); calls[i].Required || calls[i].When != notDeclared {

@@ -65,7 +65,7 @@ func TestEveryLevelHasAnAgentPath(t *testing.T) {
 	for level, wants := range map[int][]string{
 		0: {"kind: stage", "detail: input_schema"},
 		1: {"kind: service"},
-		2: {"adapterValues.<platform field>", "adapters.<env>.values.<platform field>", "environments.<env>.offerings", "default"},
+		2: {"adapterValues.<field>", "adapters.<env>.values.<field>", "environments.<env>.offerings", "default"},
 		3: {"core.properties.<field>", "default"},
 		4: {"adapters.<env>.ref", "kind: adapter"},
 		5: {"kind: producer", "allowedAccounts", "cloud identity"},

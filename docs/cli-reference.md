@@ -182,6 +182,9 @@ Building is choosing how deep to go: level 1, the service: the offerings it uses
   Create a service (level 1, service):
     pacto block plan service/&lt;name&gt; --start scratch --owner &lt;team&gt; --registry &lt;registry&gt;
 
+  Start from a golden path (level 1, service):
+    pacto block plan golden-path/&lt;name&gt; --start golden-path:<golden path ref> --owner &lt;team&gt; --registry &lt;registry&gt;
+
   Add a database, a cache, a bucket or a queue (level 1, service):
     pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"db","ref":"&lt;offering&gt;","values":{...}}]' --registry &lt;registry&gt;
 
@@ -233,7 +236,7 @@ Building is choosing how deep to go: level 1, the service: the offerings it uses
 
   Compose several offerings in one service (level 1, service):
     pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"db","ref":"&lt;offering&gt;","values":{...}}]' --registry &lt;registry&gt;
-    Note: one configuration entry per offering; an offering of offerings is not in this release yet.
+    Note: an offering of offerings is not in this release yet.
 
   Make an offering available in an environment, or take it away (level 2, offering):
     pacto block plan ladder/&lt;name&gt; --set 'environments.&lt;env&gt;.offerings=["<offering name>"]' --registry &lt;registry&gt;
@@ -269,6 +272,10 @@ Building is choosing how deep to go: level 1, the service: the offerings it uses
   Add a gate to a promotion step (platform plane):
     pacto block plan ladder/&lt;name&gt; --set 'ladders.&lt;ladder&gt;.gates.&lt;from&gt;>&lt;to&gt;=["<gate block>"]' --registry &lt;registry&gt;
     Note: the list replaces the step's: name each gate it keeps.
+
+  Reinstall from an exported Helm chart (platform plane):
+    pacto export helm --registry &lt;registry&gt;
+    Note: its settings change with pacto block plan settings.
 
   Read a Stage's, a policy's or the platform map's schema first (platform plane):
     pacto block get stage --detail input_schema
