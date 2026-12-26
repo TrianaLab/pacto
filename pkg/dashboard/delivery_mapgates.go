@@ -127,7 +127,8 @@ func nameGate(seg *LadderSegment, name string, values map[string]any) {
 		return
 	}
 	rule := cmp.Or(blockRule(t, values), "Set by the gate block "+name)
-	seg.Gates = append(seg.Gates, SegmentGate{Type: t, Rule: rule + " (the platform map's; no Stage runs it yet)", State: GateClear, Block: name})
+	// on is empty, never nil: no Stage on the step runs it, so a Stage's step reads it as not run here
+	seg.Gates = append(seg.Gates, SegmentGate{Type: t, Rule: rule + " (the platform map's; no Stage runs it yet)", State: GateClear, Block: name, on: map[string]bool{}})
 }
 
 // blockRule is the rule a gate block's values say in words, for the gate

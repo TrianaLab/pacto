@@ -87,6 +87,10 @@ type SegmentGate struct {
 	Platform bool `json:"platform" doc:"The platform's check on this step: the published platform map names its gate block; false is a check only the Stages' delivery declarations add (added by the services), however many Stages run it"`
 	// Group is pkg/facts GateGroups, the one grouping ladder.checks* count.
 	Group string `json:"group" enum:"platform,services,after," doc:"The list the step draws this gate in: platform, services (added by the services' Stages) or after (judged once a release lands, never a check before the move); empty for a gate another gate of the same name on the step stands for (waves and an error budget are one progressive rollout)"`
+	// on are the keys of the step's Stages that run it (stageGates, counted as Stages); empty for a platform map's gate
+	// block no Stage runs yet; nil when unknown (a person asked by a change): the step evaluation reads a gate a Stage
+	// is not on as not run here
+	on map[string]bool
 }
 
 // groupGates sets every gate's Group, over each step's gates as the facts read them.
@@ -402,6 +406,7 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 	// readiness has no minimum, so the gate is unknown there, said once
 	undeclared, lo, hi := 0, -1, -1
 	for _, st := range into {
+		key := delivery.StageKey(st.Metadata, st.Metadata.Name)
 		for _, g := range stageGates(st, production, minScores) {
 			if g.Type == GateTypeReadiness {
 				if m, ok := minScores[delivery.StageKey(st.Metadata, st.Metadata.Name)]; !ok {
@@ -412,10 +417,11 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 			}
 			if have := byType[g.Type]; have != nil {
 				have.Stages++
+				have.on[key] = true
 				mixed[g.Type] = mixed[g.Type] || (g.Type != GateTypeReadiness && have.Rule != g.Rule)
 				continue
 			}
-			g.Stages = 1
+			g.Stages, g.on = 1, map[string]bool{key: true}
 			byType[g.Type] = &g
 		}
 		seg.Held += judgeAll(states, holds, stageGates(st, production, minScores), opsOf[delivery.StageKey(st.Metadata, st.Metadata.Name)])
