@@ -128,7 +128,9 @@ export type LeadFigure = { p50Seconds?: number | null; joined?: number } | null 
 export function recordsHeader(m: NonNullable<Metric>, total: number, chips: string[], lead?: LeadFigure) {
   if (!METRIC[m].duration) return `${total} ${figureLabel(m, total)}, ${chips.join(', ')}`;
   const n = lead?.joined ?? 0;
-  return `${lead?.p50Seconds == null ? 'Unknown' : hoursText(lead.p50Seconds)} ${metricLabel(m, true)} over ${plural(n, 'promotion')}, ${chips.join(', ')}`;
+  // R12-03: "over N" carries its reason: the promotions a lead time is taken over are those that joined a publish record,
+  // and the records listed beside them are those publish records
+  return `${lead?.p50Seconds == null ? 'Unknown' : hoursText(lead.p50Seconds)} ${metricLabel(m, true)} over ${plural(n, 'promotion')} that joined a publish record${total > n ? ` (the other ${total - n} listed are their publish records)` : ''}, ${chips.join(', ')}`;
 }
 
 // hours as every lead time rounds them: one decimal under 10
