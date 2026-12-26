@@ -1,0 +1,17 @@
+{
+  "comment": "RC38: the one team normaliser. contract.TeamName (Go) and teamKey (pkg/dashboard/frontend data/api/identity.ts) both read every case to its want",
+  "cases": [
+    ["commerce", "commerce"],
+    ["team-commerce", "commerce"],
+    ["team/commerce", "commerce"],
+    ["team:commerce", "commerce"],
+    ["commerce-team", "commerce"],
+    ["team-commerce-team", "commerce"],
+    ["Team-Commerce", "commerce"],
+    ["  payments  ", "payments"],
+    ["payments-leads", "payments-leads"],
+    ["team-payments-leads", "payments-leads"],
+    ["platform", "platform"],
+    ["", ""]
+  ]
+}

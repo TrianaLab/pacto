@@ -119,11 +119,7 @@ func owningTeams(t *testing.T, get func(string, any)) []fleet.EntityRef {
 // teamStem is a team name with the spellings that name the same team taken
 // off (team/x, team-x, x-team, case): two owning teams with one stem are one
 // team under two names (R13-08).
-func teamStem(name string) string {
-	n := strings.ToLower(strings.TrimSpace(name))
-	n = strings.TrimPrefix(strings.TrimPrefix(n, "team/"), "team-")
-	return strings.TrimSuffix(n, "-team")
-}
+func teamStem(name string) string { return contract.TeamName(name) }
 
 // integrityTeamNames: every owning team has one canonical name.
 func integrityTeamNames(t *testing.T, get func(string, any)) {

@@ -44,11 +44,10 @@ var (
 // its facts answer unknown.
 func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 	l := &facts.Live{}
-	l.Caller = s.factCaller(ctx)
-	if me, _ := s.whoIsLooking(ctx, q); me != nil {
-		for _, t := range me.Teams {
-			l.Mine = append(l.Mine, t.OwnerKey)
-		}
+	me := s.personSelf(ctx, q)
+	l.Caller = me.caller
+	for _, t := range me.answer.Teams {
+		l.Mine = append(l.Mine, t.OwnerKey)
 	}
 	// one data box's backups view, read by the route its page reads (GET /api/fleet/backups)
 	l.Box = func(service, configuration, environment string) (*fleet.BackupsView, error) {
@@ -214,24 +213,11 @@ func (s *Server) FactsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 	return s.factsLive(s.withClock(ctx), q)
 }
 
-// factCaller is who reads as GET /api/session answers them: the identity mode, whether they are an agent (agentCaller,
-// as the drafts store reads an author) and their teams (each group that names no role, no team- prefix); nil while
-// nobody is signed in on a shared dashboard.
+// factCaller is who reads, the caller of the one person.self record (personSelf, RC38): the identity mode, whether
+// they are an agent and their teams, as /api/me names them; nil while nobody is signed in on a shared dashboard.
 func (s *Server) factCaller(ctx context.Context) *facts.Caller {
-	a := s.authSummary(ctx)
-	st := a.State
-	if a.Mode == "shared" && !st.SignedIn {
-		return nil
-	}
-	c := &facts.Caller{Mode: a.Mode, User: st.User, Agent: s.agentCaller(ctx, st)}
-	for _, g := range st.Groups {
-		if !strings.Contains(g, ":") && !strings.HasPrefix(g, "pacto-") {
-			if t := strings.TrimPrefix(g, "team-"); !slices.Contains(c.Teams, t) {
-				c.Teams = append(c.Teams, t)
-			}
-		}
-	}
-	return c
+	q, _ := s.fleetQueryIf(ctx)
+	return s.personSelf(ctx, q).caller
 }
 
 // agentCaller says whether st is an agent as delivery classifies one: by the published identity policy when delivery

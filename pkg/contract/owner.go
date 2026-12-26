@@ -247,3 +247,13 @@ func ValidDRIName(s string) bool { return driNameRE.MatchString(s) }
 // business domain and an environment name: lowercase letters, digits and
 // inner hyphens, at most 63 characters.
 func ValidSlug(s string) bool { return k8sname.Label(s) }
+
+// TeamName is a team reference in the one form every record is keyed by (R13-08, RC38): the one team normaliser, every team comparison and record key reads it; no package trims a team- prefix or -team suffix of its own: team-commerce, team/commerce,
+// commerce-team and team:commerce all read commerce.
+func TeamName(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	for _, p := range []string{"team:", "team-", "team/"} {
+		s = strings.TrimPrefix(s, p)
+	}
+	return strings.TrimSuffix(s, "-team")
+}

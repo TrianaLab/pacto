@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // The one permission result per person and object (convergence round 2,
@@ -222,7 +224,7 @@ func MayOf(c Caller, owner, verb string) May {
 	if teams := strings.Split(owner, ","); len(teams) > 1 {
 		return mayOfAny(c, teams, verb)
 	}
-	who := TeamName(owner)
+	who := contract.TeamName(owner)
 	if verb == "local" {
 		return May{Allowed: true, Why: "change"}
 	}
@@ -234,7 +236,7 @@ func MayOf(c Caller, owner, verb string) May {
 	if owner == "" || owner == "\x00" {
 		return mayNoOwner(c, owner, verb, shared, viewOnly)
 	}
-	if !c.Agent && (!shared || slices.ContainsFunc(c.Teams, func(t string) bool { return TeamName(t) == who })) {
+	if !c.Agent && (!shared || slices.ContainsFunc(c.Teams, func(t string) bool { return contract.TeamName(t) == who })) {
 		return May{Allowed: true, Who: who, Why: "change"}
 	}
 	if viewOnly {

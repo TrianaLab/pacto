@@ -12,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -67,29 +68,81 @@ func (s *Server) me(ctx context.Context, _ *struct{}) (*meOutput, error) {
 }
 
 // whoIsLooking is the caller and their teams over q, and the person to
-// narrow "me" to, nil when nobody is identified.
+// narrow "me" to, nil when nobody is identified: the one person.self record
+// (personSelf) every permission (factCaller) and the client read too.
 func (s *Server) whoIsLooking(ctx context.Context, q *fleet.Query) (*MeAnswer, *fleet.Person) {
-	st := s.authState(ctx)
+	me := s.personSelf(ctx, q)
+	return me.answer, me.person
+}
+
+// self is who is looking, once (RC38): the identity, the teams with why (/api/me), the caller every permission is
+// decided for (facts.Caller: its teams are exactly the answer's team labels) and the person "me" narrows to.
+type self struct {
+	answer *MeAnswer
+	caller *facts.Caller // nil while nobody is signed in on a shared dashboard
+	person *fleet.Person
+}
+
+// personSelf is the one identity resolver (RC38). A team is named in one form, facts.TeamName's (team-commerce,
+// commerce-team and commerce are team commerce), whichever source names it: a contract naming the person DRI or
+// contact, an owner-policy signer rule, or a session group that names no role (pacto-*, anything with a colon).
+// q may be nil: the fleet is not read here, so only the owner policy and the groups name teams.
+func (s *Server) personSelf(ctx context.Context, q *fleet.Query) self {
+	a := s.authSummary(ctx)
+	st := a.State
 	me := &MeAnswer{Identity: MeIdentity{Login: st.User, Email: st.Email, Subject: st.Subject, Issuer: st.Issuer}, SignedIn: st.SignedIn, Teams: []MeTeam{}}
+	out := self{answer: me}
+	if a.Mode != "shared" || st.SignedIn {
+		out.caller = &facts.Caller{Mode: a.Mode, User: st.User, Agent: s.agentCaller(ctx, st)}
+	}
 	if !st.SignedIn || st.User == "" && st.Email == "" {
 		me.Limitations = []fleet.Limitation{{Code: fleet.LimitationScopeUnresolved,
 			Message: "Nobody is signed in, so no team is yours. Teams you choose stay in this browser and are never sent as your identity"}}
-		return me, nil
+		return out
 	}
-	p := &fleet.Person{Login: st.User, Email: st.Email}
-	why := map[string][]string{}
-	for _, m := range q.Memberships(*p, st.Groups) {
-		why[m.OwnerKey] = m.Why
+	out.person = &fleet.Person{Login: st.User, Email: st.Email}
+	// why per owner key; a team is keyed by its fleet owner key when a contract names it, else team:<TeamName>
+	why, keyOf := map[string][]string{}, map[string]string{}
+	add := func(k, w string) {
+		if ok, err := contract.ParseOwnerKey(k); err == nil && ok.Kind == contract.OwnerKindTeam {
+			n := contract.TeamName(ok.Value)
+			if have, seen := keyOf[n]; seen {
+				k = have
+			} else {
+				keyOf[n] = k
+			}
+		}
+		if !slices.Contains(why[k], w) {
+			why[k] = append(why[k], w)
+		}
+	}
+	groups := map[string]bool{}
+	for _, g := range st.Groups {
+		if !strings.Contains(g, ":") && !strings.HasPrefix(g, "pacto-") {
+			groups[contract.TeamName(g)] = true
+		}
+	}
+	if q != nil {
+		for _, m := range q.Memberships(*out.person, func(team string) bool { return groups[contract.TeamName(team)] }) {
+			for _, w := range m.Why {
+				add(m.OwnerKey, w)
+			}
+		}
 	}
 	teams, lim := s.ownerPolicyTeams(ctx, st)
 	for _, t := range teams {
-		k := contract.OwnerKey{Kind: contract.OwnerKindTeam, Value: t}.String()
-		why[k] = append(why[k], fleet.WhyOwnerPolicy)
+		add(contract.OwnerKey{Kind: contract.OwnerKindTeam, Value: t}.String(), fleet.WhyOwnerPolicy)
+	}
+	for _, g := range slices.Sorted(maps.Keys(groups)) {
+		add(contract.OwnerKey{Kind: contract.OwnerKindTeam, Value: g}.String(), fleet.WhySessionGroup)
 	}
 	if lim != nil {
 		me.Limitations = append(me.Limitations, *lim)
 	}
-	asOf := q.ProductMeta().AsOf
+	var asOf time.Time
+	if q != nil {
+		asOf = q.ProductMeta().AsOf
+	}
 	for _, k := range slices.Sorted(maps.Keys(why)) {
 		slices.Sort(why[k])
 		prov := "inferred"
@@ -97,9 +150,16 @@ func (s *Server) whoIsLooking(ctx context.Context, q *fleet.Query) (*MeAnswer, *
 			prov = "declared"
 		}
 		ownerKey, _ := contract.ParseOwnerKey(k) // every key here is a canonical owner key
-		me.Teams = append(me.Teams, MeTeam{OwnerKey: k, Label: ownerKey.Value, Why: why[k], Provenance: prov, AsOf: asOf})
+		label := ownerKey.Value
+		if ownerKey.Kind == contract.OwnerKindTeam {
+			label = contract.TeamName(label)
+			if out.caller != nil {
+				out.caller.Teams = append(out.caller.Teams, label)
+			}
+		}
+		me.Teams = append(me.Teams, MeTeam{OwnerKey: k, Label: label, Why: why[k], Provenance: prov, AsOf: asOf})
 	}
-	return me, p
+	return out
 }
 
 // ownerPolicyTeams are the teams whose owner-policy signer rules match the
@@ -186,4 +246,13 @@ func scoped(m *fleet.ProductMeta, vs *fleet.ViewScope, lim *fleet.Limitation) {
 	if lim != nil {
 		m.Limitations = append(slices.Clip(m.Limitations), *lim)
 	}
+}
+
+// fleetQueryIf is the viewer's fleet query when this dashboard serves a fleet, nil when it serves none or it cannot be
+// read: a caller outside a fleet read (a draft's permission) still names the teams the policy and groups give.
+func (s *Server) fleetQueryIf(ctx context.Context) (*fleet.Query, error) {
+	if s.opts.Fleet == nil {
+		return nil, nil
+	}
+	return s.fleetQuery(ctx)
 }
