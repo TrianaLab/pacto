@@ -44,7 +44,9 @@ describe('Agent prompts match the recorded prompts word for word', () => {
   });
   it('fixAllSpec over problems and decisions, the biggest payoff first', () => {
     const pays = rec('fixall').payoffs;
-    expect(apText(fixAllSpec('scope team-a', P.map((p, i) => ({ ...p, payoff: pays[i] })), [{ title: 'Approve: raise <x>', ev: 'ok', why: 'w', act: 'approve:zzz' }, { title: 'no act', ev: 'e', why: 'w' }]))).toBe(rec('fixall').text);
+    expect(apText(fixAllSpec('scope team-a', P.map((p, i) => ({ ...p, payoff: pays[i] })), [{ title: 'Approve: raise <x>', ev: 'ok', why: 'w', act: 'approve:zzz' }, { title: 'no act', ev: 'e', why: 'w' }],
+      // the summary's figures are the served todo.fix and todo.decide of the scope (round 4, item 14)
+      { fix: { key: 'todo.fix', total: 4, known: true, rows: [], unit: 'problem', scope: {}, asOf: '' }, decide: { key: 'todo.decide', total: 1, known: true, rows: [], unit: 'decision', scope: {}, asOf: '' } } as never))).toBe(rec('fixall').text);
   });
   it('envSpec, renew and delete', () => {
     expect(apText(envSpec({ name: 's' }, { name: 'pr-1', lifetime: 'temporary', expires: '2026-12-01', expired: true, owner: { team: 't', dri: 'bob' } }))).toBe(rec('envspec').text);

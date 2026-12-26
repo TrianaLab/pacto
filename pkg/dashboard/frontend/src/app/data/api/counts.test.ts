@@ -43,10 +43,12 @@ describe('callersOf', () => {
 describe('consumerWords', () => {
   it('names the callers, says none only when the fleet sees none, and unknown when it could not read', async () => {
     const { consumerWords } = await import('./delivery.ts');
-    expect(consumerWords(false, ['payments-router'])).toEqual({ fact: 'payments-router', impact: '1 service calls it: payments-router.' });
-    expect(consumerWords(false, []).fact).toBe('no service calls it');
+    // the figure is the served service.callers' (its said words), never a count of the names
+    expect(consumerWords(false, { names: ['payments-router'], said: '1 caller' })).toEqual({ fact: 'payments-router', impact: 'Called by 1 caller: payments-router.' });
+    expect(consumerWords(false, { names: ['payments-router'], said: '' }).impact, 'names the decision lists, no figure').toBe('Called by payments-router.');
+    expect(consumerWords(false, { names: [], said: '' }).fact).toBe('no service calls it');
     expect(consumerWords(false, null).fact).toMatch(/^unknown/);
-    expect(consumerWords(true, ['x']).fact).toBe('none change: this raises autonomy only');
+    expect(consumerWords(true, { names: ['x'], said: '' }).fact).toBe('none change: this raises autonomy only');
   });
 });
 

@@ -22,7 +22,7 @@
   // who may approve (flow audit C1, R6-01 RC02): the hub's review and the one permission per person, object and operation
   // (canAct, fleetClusterApprove on team platform) every surface reads, Approve and Re-approve alike
   // R11-16 (RC02): Approve is the one action component's, asked of canAct with the member's state: a member already joined
-  // takes no approval, so its Re-approve is not drawn (applicability, kit/acting.ts APPLIES), never a disabled button
+  // takes no approval, so its Re-approve is not drawn (applicability, the served person.may na), never a disabled button
   const HUB_NO = "The hub's review does not let you approve members: a person it allows signs it.";
   // the hub's review is the server's answer for this person, carried by the one permission result (canAct refused)
   const appr = $derived({ op: 'fleetClusterApprove', owner: PLATFORM, what: name, phase: pending ? 'pending' : 'joined', refused: hub ? '' : HUB_NO });

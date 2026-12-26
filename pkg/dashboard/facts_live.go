@@ -177,7 +177,7 @@ func (s *Server) factStages(ctx context.Context, service string) ([]facts.Stage,
 		}
 		for _, r := range page.Body.Environments {
 			st := facts.Stage{Service: r.Service, Environment: r.Environment, Namespace: r.Namespace, Name: r.Stage, State: r.State, Held: r.Held, Gates: r.GateKinds, Version: r.Version, Verified: r.Verified,
-				Cluster: r.Cluster, Candidate: r.Candidate, Pointer: r.Pointer, Tier: envTier(r.Environment), FrozenReason: r.FrozenReason, Level: r.Level}
+				Cluster: r.Cluster, Candidate: r.Candidate, CandidateVersion: r.CandidateVersion, Pointer: r.Pointer, Tier: envTier(r.Environment), FrozenReason: r.FrozenReason, Level: r.Level}
 			if r.Paused != nil {
 				st.PauseMessage = r.Paused.Message
 			}
@@ -235,7 +235,7 @@ func (s *Server) factDelivery(ctx context.Context) (deliveryFacts, error) {
 	for _, st := range stages {
 		r := environmentRowOf(st, held, paused, caller, nil, false)
 		out.stages = append(out.stages, facts.Stage{Service: r.Service, Environment: r.Environment, Namespace: r.Namespace, Name: r.Stage, State: r.State, Held: r.Held, Gates: r.GateKinds,
-			Cluster: r.Cluster, Candidate: r.Candidate, Pointer: r.Pointer, Tier: envTier(r.Environment)})
+			Cluster: r.Cluster, Candidate: r.Candidate, CandidateVersion: r.CandidateVersion, Pointer: r.Pointer, Tier: envTier(r.Environment)})
 	}
 	byStage := delivery.StagesByName(stages)
 	for _, m := range allMovingChanges(ops, byStage, nil, nil) {

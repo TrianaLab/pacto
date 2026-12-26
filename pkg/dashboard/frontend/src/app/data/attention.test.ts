@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import TodoRail from '../kit/TodoRail.svelte';
 import HomeLead from '../views/home/HomeLead.svelte';
-import { att, attention, badge, attentionOf, deliverHref, decisionsOf, draftsOf, markActed, nextOf, partOf, supersede, todoOf, teamLabel, keepKnown, type AttInput } from './attention.svelte.ts';
+import { att, attention, badge, attentionOf, deliverHref, decisionsOf, draftsOf, markActed, nextOf, partOf, todoOf, teamLabel, keepKnown, type AttInput } from './attention.svelte.ts';
 import { draftHref } from './api/drafts.ts';
 // the rows the To do lists and counts (the served todo.* facts count the same rows on the server: pkg/facts todoAll)
 const total = (A: { viewOnly?: boolean; known: { decide: boolean; fix: boolean }; items: { newer?: string }[] } | null | undefined): number | null => (!A ? null : A.viewOnly ? 0 : A.known.decide && A.known.fix ? A.items.filter((x) => !x.newer).length : null);
@@ -171,8 +171,8 @@ describe('the one attention count', () => {
   });
   it('lets a newer version replace an older waiting decision', () => {
     const d = (ver: string, name: string) => ({ key: `prod/${name}`, svc: 'payments-service', ver, env: 'prod', type: PROMOTE, title: '', why: '', href: '', acts: [] as [string, string][] });
-    expect(supersede([d('2.2.0', 'a'), d('2.2.1', 'b'), d('2.10.0', 'c')]).map((x) => x.ver)).toEqual(['2.10.0']);
-    const A = attentionOf({ agent: false, label: 'the payments team', findings: [], waits: [], decisions: [d('2.2.0', 'a'), d('2.2.1', 'b')], drafts: [], ciGap: null })!;
+    // which one the newer replaces is the server's (pkg/facts TestTodoDecideReplaced): its todo.decide keeps prod/b only
+    const A = attentionOf({ agent: false, label: 'the payments team', findings: [], waits: [], decisions: [d('2.2.0', 'a'), d('2.2.1', 'b')], drafts: [], ciGap: null, decideRows: ['prod/b payments-service 2.2.1 prod'] })!;
     // cold test 15 C3: the older one stays listed, marked replaced by the newer, with no Approve, and counts nothing
     expect(A.decide.map((x) => [x.key, x.newer ?? ''])).toEqual([['prod/b', ''], ['prod/a', '2.2.1']]);
     expect(total(A)).toBe(1);
@@ -181,7 +181,7 @@ describe('the one attention count', () => {
   it('r4 C1: To decide lists the person\'s own newest change first and marks a decision a newer version replaced', () => {
     const d = (svc: string, ver: string, env: string, why = 'Waiting for a person.') => ({ key: `${env}/${svc}-${ver}`, svc, ver, env, type: PROMOTE, title: `${svc} ${ver} → ${env}`, why, href: '', acts: [] as [string, string][] });
     const decisions = [d('pay-agent', '1.0.0', 'prod-eu'), d('payments-webhooks', '1.8.0', 'prod'), d('payments-service', '2.2.0', 'prod'), d('payments-ledger', '1.6.0', 'test'), d('carrier-gateway', '3.2.0', 'prod', 'Error budget: 12% left'), d('payments-webhooks', '1.9.0', 'test')];
-    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions, drafts: [], ciGap: null, mine: new Set(['payments-webhooks@1.9.0']) })!;
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions, drafts: [], ciGap: null, mine: new Set(['payments-webhooks@1.9.0']), decideRows: decisions.filter((x) => x.ver !== '1.8.0').map((x) => `${x.key} ${x.svc} ${x.ver} ${x.env}`) })!;
     expect(A.decide.map((x) => `${x.svc} ${x.ver}`)).toEqual(['payments-webhooks 1.9.0', 'pay-agent 1.0.0', 'payments-service 2.2.0', 'payments-ledger 1.6.0', 'carrier-gateway 3.2.0', 'payments-webhooks 1.8.0']);
     expect(A.decide.find((x) => x.ver === '1.8.0')!.newer, 'the older decision says which version replaced it').toBe('1.9.0');
     expect(A.decide.find((x) => x.ver === '1.9.0')!.newer).toBeUndefined();
@@ -207,7 +207,7 @@ describe('the one attention count', () => {
   it('r12 C5: a replaced decision offers no Approve and counts nothing; its Reject stays to dismiss it', () => {
     const d = (ver: string, env: string) => ({ key: `${env}/${ver}`, svc: 'payments-webhooks', ver, env, type: PROMOTE, title: '', why: 'Waiting for a person.', href: '',
       acts: [[`approve:${env}/${ver}`, 'Approve'], [`hold:${env}/${ver}`, 'Reject']] as [string, string][] });
-    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [d('1.8.0', 'prod'), d('1.9.0', 'test')], drafts: [], ciGap: null })!;
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [d('1.8.0', 'prod'), d('1.9.0', 'test')], drafts: [], ciGap: null, decideRows: ['test/1.9.0 payments-webhooks 1.9.0 test'] })!;
     const old = A.decide.find((x) => x.ver === '1.8.0')!;
     expect(old.acts).toEqual([['hold:prod/1.8.0', 'Reject']]);
     expect(A.decide.find((x) => x.ver === '1.9.0')!.acts.map(([id]) => id)).toEqual(['approve:test/1.9.0', 'hold:test/1.9.0']);
@@ -239,17 +239,18 @@ describe('the one attention count', () => {
     const dec = (ver: string, env: string) => ({ key: `${env}/${ver}`, svc: 'pay', ver, env, type: PROMOTE, title: '', why: '', href: `#/d/${ver}-${env}`, acts });
     const base = { agent: false, label: 'x', findings: [], waits: [], drafts: [], ciGap: null };
     // 1.9.0 into test is approved in this tab and sits in its undo window: 1.8.0 into prod stays replaced and is never next
-    const A = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod'), dec('1.9.0', 'test')], acted: new Set(['test/1.9.0']) })!;
+    const A = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod'), dec('1.9.0', 'test')], acted: new Set(['test/1.9.0']), decideRows: ['test/1.9.0 pay 1.9.0 test'] })!;
     expect(A.decide.find((x) => x.ver === '1.8.0')!.newer).toBe('1.9.0');
     const n = nextOf(A, 'pay')!;
     expect(n.act).toBe('Approving 1.9.0 into test…');
     expect(n.act + n.text).not.toContain('1.8.0');
     expect(total(A), 'the pending approval counts once: not at all, it is done').toBe(0);
     // the approval signed: its decision left the list before 1.9.0's prod decision appears; the Stage candidate still names 1.9.0
-    const B = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod')], newest: { pay: '1.9.0' } })!;
+    // the server's todo.decide counts the Stage's candidate 1.9.0 too, so it leaves 1.8.0 out (TestTodoDecideReplaced)
+    const B = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod')], decideRows: [] })!;
     expect(nextOf(B, 'pay')?.act ?? '').not.toContain('1.8.0');
     expect(total(B), 'R18-31: signing moves no count: the replaced 1.8.0 never counts again').toBe(0);
-    const C = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod'), dec('1.9.0', 'prod')], newest: { pay: '1.9.0' } })!;
+    const C = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod'), dec('1.9.0', 'prod')], decideRows: ['prod/1.9.0 pay 1.9.0 prod'] })!;
     expect(nextOf(C, 'pay')!.act).toBe('Approve 1.9.0 into prod');
   });
 
@@ -355,7 +356,7 @@ describe('the count says what changed', () => {
     const x = (key: string, title: string) => ({ key, title }) as never;
     expect(countChange([x('a', 'Approve pay 1.8.0 to prod')], [x('a', 'Approve pay 1.8.0 to prod')])).toBe('');
     expect(countChange([x('a', 'Approve pay 1.8.0 to prod')], [x('b', 'Approve pay 1.9.0 to prod'), x('p', 'Discard the temporary environment')]))
-      .toBe('2 added: Approve pay 1.9.0 to prod; Discard the temporary environment. 1 done or gone: Approve pay 1.8.0 to prod');
-    expect(countChange([], [x('1', 'a'), x('2', 'b'), x('3', 'c'), x('4', 'd'), x('5', 'e')])).toBe('5 added: a; b; c; 2 more');
+      .toBe('Added: Approve pay 1.9.0 to prod; Discard the temporary environment. Done or gone: Approve pay 1.8.0 to prod');
+    expect(countChange([], [x('1', 'a'), x('2', 'b'), x('3', 'c'), x('4', 'd'), x('5', 'e')])).toBe('Added: a; b; c; and more');
   });
 });

@@ -21,7 +21,7 @@ import { prereqsAt, waitingIn, waitingSaid } from './databox.ts';
 import { openSaid } from '../prereq.ts';
 import { actor } from '../../../lib/session.svelte.ts';
 import { localStamp, plural, decisionHref, short } from '../../kit/kit.ts';
-import { T, LEVELS, nsOf, envOfHeld, signerOf, ladderId, digestOf, remember, callerNow, heldNow, budgetText, consumerWords, fleetCallers, readCaller, readModel, isRaise, outcomeOf, dlvDone, sendingSaid, stageFile, toYaml, type DecisionM, type DlvModel, type Promo, type Refused, type StageM, type StageTarget, type Station } from './delivery.ts';
+import { T, LEVELS, nsOf, envOfHeld, signerOf, ladderId, digestOf, remember, callerNow, heldNow, budgetText, consumerWords, fleetCallers, type Callers, readCaller, readModel, isRaise, outcomeOf, dlvDone, sendingSaid, stageFile, toYaml, type DecisionM, type DlvModel, type Promo, type Refused, type StageM, type StageTarget, type Station } from './delivery.ts';
 
 type Env = DeliveryEnvironments;
 type Held = NonNullable<DeliveryInbox['held']>[number];
@@ -52,7 +52,7 @@ export function locate(id: string, env: Env, inbox: DeliveryInbox | null): { ns:
 }
 // which source judges a signer, in words (the read's ruleSource)
 const RULE_W: Record<string, string> = { rule: 'the installation\'s publisher rule', policy: 'the signed publisher policy', none: 'none: only a person\'s pin accepts a signer', unknown: 'unknown: Pacto could not read the publisher trust config' };
-export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: DeliveryBlame | null, more: { callers?: string[] | null; caller?: DeliveryCaller | null; trust?: DeliveryTrust | null; item?: Pick<Held, 'consumers'> | null; team?: string; step?: StepEvaluation | null } = {}): DecisionM {
+export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: DeliveryBlame | null, more: { callers?: Callers | null; caller?: DeliveryCaller | null; trust?: DeliveryTrust | null; item?: Pick<Held, 'consumers'> | null; team?: string; step?: StepEvaluation | null } = {}): DecisionM {
   const op = A.operation!;
   const ns = op.metadata.namespace ?? '', name = op.metadata.name ?? '', s = op.status, plan = s.plan;
   const row = env.environments?.find((r) => r.namespace === ns && r.stage === op.spec.stage);
@@ -107,7 +107,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const target = op.spec.params?.restore?.configuration || op.spec.params?.claim || '';
   const where = oneOff ? [] : path.map((r, k): Station => ({ name: r, sub: r === where0 ? here : k === ri + 1 ? 'next, after its gate' : '', state: r === where0 ? (gone ? 'pending' : st === 'failed' ? 'err' : st === 'done' ? 'ok' : waiting ? 'wait' : 'run') : k < ri ? 'ok' : 'pending' }));
   const consumers = plan?.floor?.consumers?.length ? plan.floor.consumers : more.item?.consumers ?? [];
-  const cw = consumerWords(raise, consumers.length || more.callers === undefined ? consumers : more.callers);
+  const cw = consumerWords(raise, consumers.length ? { names: consumers, said: '' } : more.callers);
   // the figure answers in the map's words; the operation's own message is the first fact. cold test 17 C4: the server's
   // one-line summary ('delivery.pacto.trianalab.io/promote on Stage x, sha256:a -> sha256:b') is the API's, kept in the
   // Code view, never a fact a person reads

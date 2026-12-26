@@ -6,6 +6,7 @@
 import { possessive } from './words.ts';
 import { plural, q, pathOf } from './kit.ts';
 import { routeEntity } from './selection.ts';
+import { factSaid, factMore, type Fact } from '../data/fact.svelte.ts';
 import { CI_STEP } from './vocab.ts';
 import { showParam, scope, SCOPE } from './scope.ts';
 import type { AgentTool, PromptSpec } from '../ui.svelte.ts';
@@ -118,13 +119,14 @@ export function actSpec(id: string, sp: ActionPlan, o: { problem?: Problem; deci
 }
 
 export const byPayoff = (a: Problem, b: Problem) => (b.payoff?.score ?? 0) - (a.payoff?.score ?? 0);
-export function fixAllSpec(where: string, probs: Problem[], decs: Decision[] = []): Spec {
+// figs: the served todo.fix and todo.decide of the same scope (convergence round 4, item 14): the summary's figures and how
+// many items the prompt leaves out are theirs, never a count of the rows handed in
+export function fixAllSpec(where: string, probs: Problem[], decs: Decision[] = [], figs: { fix?: Fact | null; decide?: Fact | null } = {}): Spec {
   const P = probs.slice().sort(byPayoff); const CAP = 60; const t = scope.teams[0];
-  // the decisions the person may take: the rows and their count from one list (facts 'count')
   const acts = decs.filter((x) => x.act);
   const items: Item[] = acts.map((it): Item => ({ sev: 'decision', kind: 'Stage', name: it.entity || it.title, why: `${it.title}. ${it.ev}`, cmd: it.cmd || 'pacto delivery inbox', person: true, pay: it.payoff }))
     .concat(P.slice(0, CAP).map((p) => ({ sev: p.sev === 'err' ? 'error' : p.sev === 'warn' ? 'warning' : p.sev, kind: 'service', name: p.v.name, why: p.text.slice(p.v.name.length + 1), cmd: probSpec(p).cmd, pay: p.payoff?.text })));
-  return { kind: 'scope', name: where, goal: `Work through every open item in ${where}, the biggest payoff first`, items, more: Math.max(0, P.length - CAP), moreCmd: 'pacto fleet search --kind service --problems', ev: [`${plural(P.length, 'problem')} and ${plural(acts.length, 'decision')} open`], codes: apCodes(P.map((p) => p.text).join(' ')),
+  return { kind: 'scope', name: where, goal: `Work through every open item in ${where}, the biggest payoff first`, items, more: factMore(figs.fix, Math.min(P.length, CAP)), moreCmd: 'pacto fleet search --kind service --problems', ev: [`${factSaid(figs.fix, 'problems')} and ${factSaid(figs.decide, 'decisions')} open`], codes: apCodes(P.map((p) => p.text).join(' ')),
     cmd: `pacto fleet attention${t ? ` --owner-key team:${t}` : ''}`, mcp: `pacto_fleet_attention${t ? ` {owner_key: team:${t}}` : ''}, pacto_delivery_inbox, pacto_fleet_explain, pacto_impact, pacto_edit, pacto_check`,
     steps: ['Take the items in order. For each, read it again through MCP first: it may already be fixed.', 'Fix what an author may fix with pacto_edit, as a draft or pull request per service.', 'Verify every fix with pacto_check or the matching read (pacto_fleet_get for runtime, pacto_impact for ranges); report it fixed only when the read agrees.', 'For a decision, prepare it only; for anything needing an approval or a signature, stop and ask a person.', 'Finish with a short report: fixed, prepared, blocked and why.'] };
 }

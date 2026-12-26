@@ -297,8 +297,10 @@ const sigOf = (op: string, args: unknown[]) => op + ':' + JSON.stringify(args, (
 // it with AlreadyWaiting, naming the one that waits, so two identical restores never become two rows
 export const ALREADY_CODE = 'AlreadyWaiting';
 export const VIEW_ONLY_SAID = 'You have view-only access, so Pacto sent nothing. Ask a member of the owning team, or ask for access.';
-// where a pending change is opened: an operation's decision page, else its object's page
-export const pendingHref = (p: Pending): string => (p.oper ? `#/delivery/decisions/${p.oper.split('/').map(encodeURIComponent).join('/')}` : `#/${p.kind === 'service' ? 'services' : p.kind === 'stage' ? 'stages' : `${p.kind}s`}/${encodeURIComponent(p.name)}`);
+// where a pending change is opened: an operation's decision page, else its object's page; a kind with no page of its own
+// (a ladder, a gate, an environment, a draft) is listed on Build (round 4, item 18: `${kind}s` named pages that do not exist)
+const OBJ_PAGE: Record<string, string> = { service: '#/services/', stage: '#/stages/', cluster: '#/clusters/', offering: '#/offerings/', 'golden-path': '#/golden-paths/', interface: '#/interfaces/', adapter: '#/adapters/' };
+export const pendingHref = (p: Pending): string => (p.oper ? `#/delivery/decisions/${p.oper.split('/').map(encodeURIComponent).join('/')}` : OBJ_PAGE[p.kind] ? OBJ_PAGE[p.kind] + encodeURIComponent(p.name) : '#/build');
 export const alreadySaid = (p: Pending) => `The same request already waits: ${pendingSaid(p)}. Open it there instead of asking again.`;
 export const waitingLike = (op: string, args: unknown[]): Pending | null => { const sig = sigOf(op, args); return list.find((p) => p.sig === sig && I.inFlight(p)) ?? null; };
 // write: the one way to call a write operation (see the top of this file). It throws what the operation throws, and the

@@ -87,7 +87,7 @@ export function lensHref(lens: string, extra: Record<string, string> = {}): stri
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(change)) if (v) p.set(k, v);
   const s = p.toString();
-  return scoped(`#/${s ? '?' + s : ''}`);
+  return scoped('#/' + (s ? `?${s}` : ''));
 }
 // doorHref: where an in-app door opens: a Home lens through lensHref, any other address with the reader's scope (scoped)
 export function doorHref(href: string): string {
@@ -141,5 +141,5 @@ export function homeHref(change: Record<string, string>, from = pageOf(location.
   if (cats.has('scope') && change.show !== 'all' && FLEET_LENSES.has(p.get('lens') ?? '') && !('lens' in change)) p.delete('lens');
   for (const [k, v] of Object.entries(change)) if (v) p.set(k, v); else p.delete(k);
   const s = p.toString();
-  return `#/${s ? '?' + s : ''}`;
+  return '#/' + (s ? `?${s}` : '');
 }

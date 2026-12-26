@@ -10,13 +10,11 @@ import { join } from 'node:path';
 const api = vi.hoisted(() => ({ statsRecords: vi.fn(), stats: vi.fn(), facts: vi.fn() }));
 vi.mock('../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/api.ts')>()), api }));
 
-import { FIGS, figureOf, figuresOf, drillHref, recordsHeader, chipsOf, figureShown, figureLabel, kindOf, DEPLOY_FREQUENCY, runOutcomeWord, runAuditHref, runEnvWord, runGateWord, type Obj, type ObjKind } from './metrics.ts';
+import { FIGS, figureOf, figuresOf, drillHref, chipsOf, figureShown, figureLabel, kindOf, DEPLOY_FREQUENCY, runOutcomeWord, runAuditHref, runEnvWord, runGateWord, type Obj, type ObjKind } from './metrics.ts';
 import { resetCore } from './core.ts';
 import { pages } from '../views/ops/area.ts';
 import type { Route } from '../router.ts';
 
-// a deterministic total per filter set, so two reads agree only when they send the same filters
-const totalOf = (q: Record<string, unknown>) => { const k = JSON.stringify([q.window, q.metric, q.service ?? '', q.services ?? '', q.environment ?? '']); let h = 0; for (const c of k) h = (h * 31 + c.charCodeAt(0)) % 97; return h; };
 const OBJS: Record<ObjKind, Obj> = {
   service: { service: 'payments-api' },
   env: { service: 'payments-api', env: 'prod' },
@@ -30,10 +28,11 @@ const route = (href: string): Route => { const [path, qs = ''] = href.slice(1).s
 describe('one figure per metric, object and window (R6-06, RC13)', () => {
   beforeEach(() => {
     resetCore();
-    api.statsRecords.mockReset().mockImplementation(async (q: Record<string, unknown>) => ({ items: [], total: totalOf(q), provenance: 'verified', ...(q.metric === 'leadTime' ? { leadTime: { p50Seconds: 360 * totalOf(q), joined: 40 + totalOf(q) } } : {}) }));
-    // GET /api/facts answers a metric fact over the records its drill lists (pkg/facts metric(): stats.Prepared.Behind, the
-    // same definition GET /api/stats/records pages), so the mock answers each from the records' own total
-    api.facts.mockReset().mockImplementation(async (q: Record<string, unknown>) => ({ facts: String(q.keys).split(',').map((key) => { const metric = key.replace(/^metric\./, ''); const total = totalOf({ window: q.window, metric, service: q.service, environment: q.env }); return { key, total, known: true, rows: [], unit: '', scope: {}, asOf: '', ...(metric === 'leadTime' ? { value: (360 * total) / 3600 } : {}) }; }) }));
+    // (convergence round 4, item 16) no number is seeded: a read answers unknown-free zeros, so this file holds only that the
+    // tile and its drill ASK the same metric, window, service and environment; that the server answers both alike over real
+    // run records is pkg/dashboard TestMetricFactIsItsDrillsRecords
+    api.statsRecords.mockReset().mockResolvedValue({ items: [], total: 0, provenance: 'verified' });
+    api.facts.mockReset().mockImplementation(async (q: Record<string, unknown>) => ({ facts: String(q.keys).split(',').map((key) => ({ key, total: 0, known: true, rows: [], unit: '', scope: {}, asOf: '' })) }));
     api.stats.mockReset().mockResolvedValue({ totals: { environments: [{ environment: 'prod', leadTime: { p50Seconds: 7200 } }] }, leadTimeGroups: [{ key: 'chain-end', leadTime: { p50Seconds: 3600 } }] });
   });
   // a group's figure is the served metric over its team (the facts handler's own scope); its drill lists the records of
@@ -44,22 +43,15 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
     expect(api.statsRecords).not.toHaveBeenCalled();
   });
   for (const [kind, obj] of Object.entries(OBJS).filter(([k]) => k !== 'group') as [ObjKind, Obj][]) for (const w of WINDOWS) for (const m of FIGS[kind]) {
-    it(`${kind} ${m} over ${w}: tile == drill figure == records header`, async () => {
-      const n = await figureOf(m, obj, w);
+    it(`${kind} ${m} over ${w}: the tile and its drill ask one metric, window and object`, async () => {
+      await figureOf(m, obj, w);
+      const f = api.facts.mock.calls.at(-1)![0] as Record<string, unknown>;
       const href = drillHref(m, obj, w);
       location.hash = href;
-      const pr = (await runsPage.load!(route(href))) as { runs: { total: number; leadTime?: { p50Seconds?: number; joined?: number } } | null };
-      const head = recordsHeader(m, pr.runs!.total, chipsOf(obj, w), pr.runs!.leadTime);
-      if (m === 'leadTime') {
-        // R7-03: a duration's header says the figure of its rows over the promotions, never the record count as the figure
-        expect(pr.runs?.leadTime?.p50Seconds).toBe(n);
-        expect(head).toContain(figureShown(m, n));
-        expect(head).toContain(`over ${pr.runs!.leadTime!.joined} promotions`);
-        expect(head.startsWith(`${pr.runs!.total} `)).toBe(false);
-      } else {
-        expect(pr.runs?.total).toBe(n);
-        expect(head).toContain(`${n} `);
-      }
+      await runsPage.load!(route(href));
+      const r = api.statsRecords.mock.calls.at(-1)![0] as Record<string, unknown>;
+      expect(f.keys).toBe(`metric.${m}`);
+      expect([r.metric, String(r.window).replace(/d$/, ''), r.service ?? '', r.environment ?? '']).toEqual([m, String(f.window).replace(/d$/, ''), f.service ?? '', f.env ?? '']);
     });
   }
   it('the object kinds show only the figures that fit them: a data store its backups, no gate or delivery figure', () => {
@@ -77,7 +69,8 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
   });
   it('lead time reads the object over the whole fleet, never the Showing scope, from its drill\'s own read', async () => {
     location.hash = '#/services/payments-api?show=team-other';
-    expect(await figureOf('leadTime', OBJS.env)).toBe(360 * totalOf({ window: '90d', metric: 'leadTime', service: 'payments-api', environment: 'prod' }));
+    await figureOf('leadTime', OBJS.env);
+    expect(api.facts.mock.calls.at(-1)![0]).toMatchObject({ keys: 'metric.leadTime', service: 'payments-api', env: 'prod' });
     expect(api.facts.mock.calls.every(([q]) => !('team' in q) && !('teams' in q))).toBe(true);
     expect(api.stats).not.toHaveBeenCalled();
   });

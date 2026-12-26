@@ -3,7 +3,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { FIGURES, figDef, type FigId } from './figures.ts';
+import { FIGURES, type FigId, type FigDef } from './figures.ts';
+const figDef = (id: FigId): FigDef => FIGURES[id] as FigDef;
 import { attentionOf, sumSaid, type AttInput } from './attention.svelte.ts';
 
 const ids = Object.keys(FIGURES) as FigId[];
@@ -11,9 +12,10 @@ const ids = Object.keys(FIGURES) as FigId[];
 const rnd = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
 
 describe('the figure registry (W12 RC12)', () => {
-  it.each(ids)('%s has a unit, a scope and registered parts', (id) => {
+  // its unit is the server's alone (the fact answer's; convergence round 4, item 17): the registry keeps no copy of it
+  it.each(ids)('%s has a scope and registered parts, and no unit of its own', (id) => {
     const d = figDef(id);
-    expect(d.unit).toBeTruthy();
+    expect('unit' in d).toBe(false);
     expect(['person', 'view', 'fleet', 'object']).toContain(d.scope);
     expect(d.read, `${id} names its one server read`).toMatch(/^[a-z][a-z/-]+(\?[a-z]+=[a-z]+)?$/);
     for (const p of (d.parts ?? []) as FigId[]) { expect(FIGURES[p], `${id} part ${p}`).toBeTruthy(); expect(figDef(p).scope, `${id} part ${p} scope`).toBe(d.scope); }

@@ -56,15 +56,15 @@ const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.n
 // interface and an adapter open their own; settings and agent access open Settings, a source Data sources; every other
 // kind (a gate, a ladder, a placement, a kind Pacto does not know yet) opens Build, which lists them.
 // an offering and a golden path are changed on their Build page (#600 M16 phase 13b-2), so their drafts are listed there
-const PAGE: Record<string, string> = { service: 'services', offering: 'build/offer', 'golden-path': 'build/golden-paths', interface: 'interfaces', adapter: 'adapters' };
+const PAGE: Record<string, string> = { service: '#/services/', offering: '#/build/offer/', 'golden-path': '#/build/golden-paths/', interface: '#/interfaces/', adapter: '#/adapters/' };
 const OWNER: Record<string, string> = { settings: '#/settings', 'agent-access': '#/settings/agents', source: '#/sources' };
 // R5-02: a new service started from a golden path has no page of its own until it publishes, so Build lists its draft
-export const ownPage = (d: Pick<Draft, 'kind' | 'name'> & { origin?: string }) => (d.origin ? '' : d.name && PAGE[d.kind] ? `#/${PAGE[d.kind]}/${encodeURIComponent(d.name)}` : '');
+export const ownPage = (d: Pick<Draft, 'kind' | 'name'> & { origin?: string }) => (d.origin ? '' : d.name && PAGE[d.kind] ? PAGE[d.kind] + encodeURIComponent(d.name) : '');
 export const draftHref = (d: Pick<Draft, 'kind' | 'name'> & { origin?: string }) => ownPage(d) || OWNER[d.kind] || '#/build';
 // the draft kinds a page with no object of its own lists (Settings, Data sources), from OWNER
 // BUILD_DRAFTS: the served drafts scope of Build's list, every kind but those another page lists (pkg/facts draftIn)
 const BUILD_HOME = draftHref({ kind: '', name: '' });
-export const BUILD_DRAFTS = '!' + [...Object.keys(PAGE).filter((k) => !draftHref({ kind: k, name: 'x' }).startsWith(BUILD_HOME)), ...Object.keys(OWNER)].join(',');
+export const BUILD_DRAFTS = '!' + [...Object.keys(PAGE).filter((k) => !PAGE[k].startsWith(BUILD_HOME)), ...Object.keys(OWNER)].join(',');
 export const draftKindsAt = (page: string) => Object.keys(OWNER).filter((k) => OWNER[k].split('?')[0] === page);
 const hrefOf = draftHref;
 

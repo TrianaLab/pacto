@@ -13,9 +13,9 @@ export type Route = { path: string; seg: string[]; query: URLSearchParams };
 // acts as, the scale, the demo switches) and the shell's (SHELL_KEYS), which keep one meaning on every page. urlkeys.test.ts
 // fails a view that reads a key its area does not declare here, and a declared key that is a host or shell key.
 const P = {
-  arrives: ['accept', 'add', 'adopt', 'badges', 'bind', 'cpage', 'cve', 'declare', 'do', 'draft', 'edit', 'env', 'exc', 'field', 'find', 'find-focus', 'focus', 'gp', 'import', 'lq', 'lv', 'mode', 'name', 'new', 'open', 'owner', 'page', 'preview', 'q', 'share', 'tab', 'through', 'try', 'upgrade', 'uses', 'via', 'view', 'why'],
-  changes: ['a', 'b', 'ca', 'cb', 'compare', 'external', 'fb', 'fs', 'gx', 'hc', 'hl', 'hw', 'j', 'offering', 'proposal', 'rev', 'svc'],
-  delivery: ['act', 'focus', 'ladder', 'page'],
+  arrives: ['accept', 'add', 'adopt', 'badges', 'bind', 'cpage', 'cve', 'declare', 'do', 'draft', 'edit', 'env', 'exc', 'field', 'find', 'find-focus', 'focus', 'goal', 'gp', 'import', 'lq', 'lv', 'mode', 'name', 'new', 'open', 'owner', 'page', 'preview', 'q', 'share', 'step', 'tab', 'through', 'try', 'upgrade', 'use', 'uses', 'via', 'view', 'why'],
+  changes: ['a', 'b', 'ca', 'cb', 'compare', 'event', 'external', 'fb', 'fs', 'gx', 'hc', 'hl', 'hw', 'j', 'offering', 'proposal', 'rev', 'svc'],
+  delivery: ['act', 'focus', 'ladder', 'op', 'page'],
   entity: ['accept', 'ask', 'cff', 'cfq', 'chg', 'compare', 'configuration', 'cpage', 'dep', 'dpage', 'dpf', 'drafts', 'edit', 'env', 'envf', 'fpv', 'lcp', 'mdq', 'more', 'op', 'opi', 'opm', 'opq', 'page', 'sec', 'tab', 'tfg', 'tg', 'tgc', 'tgf', 'tq', 'ts'],
   // domain and team: the picked group (FleetMap reads p.get(group)); ctx: the linked selection (kit/selection.ts)
   home: ['ctx', 'df', 'dk', 'domain', 'exc', 'fold', 'full', 'gap', 'group', 'layer', 'only', 'owner', 'q', 'table', 'team'],

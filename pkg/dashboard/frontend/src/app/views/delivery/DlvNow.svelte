@@ -58,7 +58,12 @@
   const FL = $derived(fact('ladders', {}));
   const FT = $derived(scoped ? fact('ladders', homeScope()) : FL);
   const narrowed = $derived(scoped && !!FT?.known && !!FL?.known && FT.total < FL.total);
-  const X = $derived<MapX>({ rungs: M.rungs, ladders: M.ladders, toks: M.toks, flat: M.flat });
+  // (convergence round 4, item 12) the board's chips are the served rows: delivery.waiting, delivery.moving and todo.decide
+  // (pkg/facts), one row per change; a chip the server does not list (a Stage a failed change already stands for) is not
+  // drawn, and nothing here dedupes the reads the chips are worded from
+  const FD = $derived(fact('todo.decide', homeScope()));
+  const served = $derived(FW?.known && FM?.known && FD?.known ? new Set([...(FW.rows ?? []), ...(FM.rows ?? []), ...(FD.rows ?? []).map((r) => String(r).split(' ')[0])]) : null);
+  const X = $derived<MapX>({ rungs: M.rungs, ladders: M.ladders, toks: served ? M.toks.filter((t) => served.has(t.key)) : M.toks, flat: M.flat });
   const ladder = $derived(route.query.get('ladder') || '');
   const now = $derived(!route.seg[1]);
   const F = $derived(mFocus(route.query.get('focus') || ''));

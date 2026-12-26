@@ -7,13 +7,15 @@ import { loadIso } from '../api/entity.ts';
 import { is } from '../states.ts';
 
 export type RequestState = { at: number; word: string; tone: 'ok' | 'err' | 'wait' | 'unknown' };
+// the steps of a request: the fixed process REQUEST_STATES names, checked at compile time (a fifth state fails to build)
+const REQUEST_STEPS: (typeof REQUEST_STATES)['length'] = 4;
 // requestWord: the state and its step, the words both pages say
 export function requestWord(at: number, st: RequestStatus | null): RequestState {
   const failed = failedOf(st);
   if (failed) return { at, word: `Problem: ${failed.reason || 'the provider could not create it'}`, tone: 'err' };
   if (st === null) return { at, word: 'unknown: Pacto could not read its state', tone: 'unknown' };
   const s = REQUEST_STATES[at];
-  return { at, word: `${s}, step ${at + 1} of ${REQUEST_STATES.length}`, tone: is('provisioning.phase', s, 'ready') ? 'ok' : 'wait' };
+  return { at, word: `${s}, step ${at + 1} of ${REQUEST_STEPS}`, tone: is('provisioning.phase', s, 'ready') ? 'ok' : 'wait' };
 }
 // requestState: a request the service's published contract makes (a claim or a configuration), as its page reads it
 export async function requestState(svc: string, offering: string): Promise<RequestState> {

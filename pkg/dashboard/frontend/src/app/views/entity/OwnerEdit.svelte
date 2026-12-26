@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { hrefFor } from '../../router.ts';
   // Change owner (#600 M13c2, M15l): the one dialog that changes who owns a published contract, for every kind that has
   // service.owner (a service, an offering, a golden path, an interface, an adapter; a claimed external system is a service). The next
   // version reassigns its owner (team, dri), adds, changes or removes its contact routes and, where the page passes a
@@ -67,7 +68,7 @@
     if ('service.owner.contacts' in edit) out.push({ text: `Contact routes: ${plural(clean(contacts ?? []).length, 'route')} → ${plural(clean(cs).length, 'route')}`, remove: () => (cs = (contacts ?? []).map((c) => ({ ...c }))) });
     return out;
   });
-  const home = $derived(kind === 'service' ? `#/services/${encodeURIComponent(name)}` : `#/${kind === 'golden-path' ? 'golden-paths' : kind + 's'}/${encodeURIComponent(name)}`);
+  const home = $derived(kind === 'service' ? `#/services/${encodeURIComponent(name)}` : hrefFor(`/${kind === 'golden-path' ? 'golden-paths' : kind + 's'}/${encodeURIComponent(name)}` as `/${string}`));
   const spec = $derived(promptOf({ kind: what, name, goal: `Change the owner and contact routes of the ${what} ${name}`, person: true, personAct: `publish the new owner of ${name}`, cmd: cli, mcp: 'pacto_block_plan', steps: ['Plan the next version with pacto_block_plan (service.owner.* and service.summary edit paths).', 'Read its refusals and who it reaches.', 'Stop before publishing: a person publishes it from the dashboard or with pacto block publish.'] }));
 </script>
 
@@ -87,7 +88,7 @@
 {#snippet dlg()}
   <h2 tabindex="-1">{W.changeOwner} <span class="more">{name}</span></h2>
   {#if prop}<p class="callout" data-propose-why>{prop.why}</p>{/if}
-  <ChangeFlow {flow} {kind} {name} {home} {sentences} edit={form} blocked={teamOk ? '' : 'Pick a team Pacto reads as the owner first.'} after={kind === 'service' ? { text: `The next version of ${name} waits for delivery like any other`, href: `#/delivery?svc=${encodeURIComponent(name)}`, act: 'Follow it in Delivery' } : null} />
+  <ChangeFlow {flow} {kind} {name} {home} {sentences} edit={form} blocked={teamOk ? '' : 'Pick a team Pacto reads as the owner first.'} after={kind === 'service' ? { text: `The next version of ${name} waits for delivery like any other`, href: '#/delivery', act: 'Follow it in Delivery' } : null} />
   <details class="md"><summary>Code</summary><p class="more mono">{cli}</p></details>
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}

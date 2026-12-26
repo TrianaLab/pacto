@@ -12,12 +12,12 @@ describe('readiness', () => {
   it('a warning makes it warn, never ready', () => {
     const r = readiness([{ code: 'W', text: 'a warning' }]);
     expect(r.state).toBe('warn');
-    expect(r.text).toBe('You can publish, but read this warning first.');
+    expect(r.text).toBe('You can publish, but read the warnings listed here first.');
   });
   it('a blocking finding or a refusal makes it blocked, the blocking finding first', () => {
     const r = readiness([{ code: 'W', text: 'a warning' }, { code: 'B', text: 'broken', block: true }, { code: 'B2', text: 'broken too', block: true }]);
     expect(r.state).toBe('blocked');
-    expect(r.text).toBe('Not ready to publish: fix these 2 problems first.');
+    expect(r.text).toBe('Not ready to publish: fix the problems listed here first.');
     expect(r.findings.map((f) => f.code)).toEqual(['B', 'B2', 'W']);
     expect(readiness([], 1).state, 'a refusal is a problem').toBe('blocked');
   });

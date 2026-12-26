@@ -16,7 +16,8 @@ describe('TodoRail', () => {
   // round 3 W11: a decision a newer version replaced offers nothing to decide: no Review, and it counts nothing
   it('offers no Review on a replaced decision', () => {
     const d = (ver: string) => ({ key: `d${ver}`, svc: 'pay', ver, env: 'prod', title: `pay ${ver}`, why: '', href: '#/', acts: [['approve:x', 'Approve'], ['hold:x', 'Reject']] as [string, string][], type: '' });
-    const model = attentionOf(input([], { decisions: [d('1.0.0'), d('1.1.0')] as never }));
+    // the served todo.decide keeps the newer one only (pkg/facts TestTodoDecideReplaced)
+    const model = attentionOf(input([], { decisions: [d('1.0.0'), d('1.1.0')] as never, decideRows: ['d1.1.0 pay 1.1.0 prod'] }));
     const app = mount(TodoRail, { target: document.body, props: { model, decide: { items: model!.decide, ask: {} as never } } });
     flushSync();
     expect([...document.querySelectorAll('[data-mq-review]')].map((e) => (e as HTMLElement).dataset.mqReview)).toEqual(['d1.1.0']);

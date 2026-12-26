@@ -141,19 +141,22 @@ export const NO_OWNER_WHY = 'Pacto has not read which team owns it, so who may a
 const READING = 'Pacto is still reading who you are.';
 // Served: the server's answer for one owner and verb (facts.May): allowed, the ask, the team that may act and the reason's
 // kind (change, view, propose, agent, noowner or request); null while it is read, unknown when Pacto cannot tell
-type Served = { allowed: boolean; ask: May['ask']; who: string; why: string } | null | 'unknown';
+type Served = { allowed: boolean; ask: May['ask']; who: string; why: string; na: string } | null | 'unknown';
 // __pactoTestMay: the unit run's stand-in for the server (src/test-may.ts, held to pkg/facts MayOf by the golden
 // TestPersonMayGolden writes); the app never sets it, so it always reads the served fact
-type MayHook = (owner: string, verb: string) => string | null | undefined;
-function served(owner: string, verb: Verb): Served {
+type MayHook = (owner: string, verb: string, object: string) => string | null | undefined;
+// st: an operation on an object in a state (its id, the state word and who proposed it): the server's answer then also says
+// why the operation does not apply to that state at all (na, pkg/facts Applies; convergence round 4, item 13, RC02)
+function served(owner: string, verb: Verb, st?: { op: string } & OpState): Served {
   const hook = (globalThis as { __pactoTestMay?: MayHook }).__pactoTestMay;
+  const tail = st ? `|${st.phase ?? ''}|${st.by ?? ''}` : '', object = tail && tail !== '||' ? `${owner}|${verb}|${st!.op}${tail}` : `${owner}|${verb}`;
   let row: string | null | undefined;
-  if (hook) row = hook(owner, verb);
-  else { const f = fact('person.may', { object: `${owner}|${verb}` }); row = !f ? null : f.known ? f.rows?.[0] : undefined; }
+  if (hook) row = hook(owner, verb, object);
+  else { const f = fact('person.may', { object }); row = !f ? null : f.known ? f.rows?.[0] : undefined; }
   if (row === null) return null;
   if (row === undefined) return 'unknown';
   const q = new URLSearchParams(row);
-  return { allowed: q.get('allowed') === 'true', ask: (q.get('ask') ?? '') as May['ask'], who: q.get('who') ?? '', why: q.get('why') ?? '' };
+  return { allowed: q.get('allowed') === 'true', ask: (q.get('ask') ?? '') as May['ask'], who: q.get('who') ?? '', why: q.get('why') ?? '', na: q.get('na') ?? '' };
 }
 // mayOf: a served answer in words, for the action want names (what: the object, in words)
 export function mayOf(a: Served, want: Exclude<Want, 'local'>): May {
@@ -200,10 +203,13 @@ export function wantOf(id: string, plan: { owner?: string | null }): Want {
 // restricted person is never handed an enabled control the server would refuse (a view-only person still reads their own
 // denial and ask). A local dashboard acts as the one person running it, who may change everything.
 export function actMay(id: string, owner: string | null | undefined, state: OpState = {}): May {
-  const off = appliesTo(id, state);
-  if (off) return { allowed: false, why: off, who: '', ask: '', hidden: true };
-  return may(wantOf(id, { owner }));
+  const w = wantOf(id, { owner });
+  const na = w === 'local' ? '' : naOf(w.owner ?? '', w.verb, id, state);
+  if (na) return { allowed: false, why: na, who: '', ask: '', hidden: true };
+  return may(w);
 }
+// naOf: the server's word on whether an operation applies to its object's state ('' when it does, or no state is named)
+const naOf = (owner: string, verb: Verb, op: string, state: OpState): string => { const a = served(owner, verb, { op, ...state }); return a && a !== 'unknown' ? a.na : ''; };
 
 // ── canAct(): the one permission per person, object and operation (unified audit round 6, R6-01, RC02) ──
 // OP_VERB names the verb of every write operation (data/write.ts WRITE) and every Stage operation (data/stageOps.ts DAY2);
@@ -221,7 +227,7 @@ export { OP_VERB };
 // the result carries like any refusal, so no page passes it around the permission as its own reason
 export function canAct(owner: string | null | undefined, op: string, what = 'it', o: { reading?: boolean; off?: string; refused?: string; state?: OpState } = {}): May {
   // R10-14: applicability comes before the permission: an operation the object's state does not take is hidden for everyone
-  const na = appliesTo(op, o.state ?? {});
+  const na = naOf(owner ?? '', OP_VERB[op] ?? 'operate', op, o.state ?? {});
   if (na) return { allowed: false, why: na, who: '', ask: '', hidden: true };
   if (o.reading) return { allowed: false, why: `Pacto is reading who can act on ${what}.`, who: '', ask: '' };
   const m = may({ owner, verb: OP_VERB[op] ?? 'operate', what });
@@ -231,27 +237,10 @@ export function canAct(owner: string | null | undefined, op: string, what = 'it'
 
 // ── applicability (R10-14, RC02): whether an operation applies to its object's state at all ──
 // phase: the object's state word as the server reads it (a cluster's Available, an operation's Held); by: who proposed it
-// ('pacto' for a change Pacto proposed itself). An operation listed here that does not apply is hidden for everyone, so a
-// cluster already available offers no Re-approve and a change Pacto proposed offers no Withdraw. Keyed by operation id
-// (data/flows/ops.ts OPS) or confirm-dialog prefix (ACTS).
+// ('pacto' for a change Pacto proposed itself). The server answers it with the permission (person.may's na, pkg/facts
+// Applies; convergence round 4, item 13): an operation that does not apply is hidden for everyone, so a cluster already
+// available offers no Re-approve and a change Pacto proposed offers no Withdraw. No client table decides it.
 export type OpState = { phase?: string; by?: string };
-const DONE_CLUSTER = /^(available|joined|ready|connected)$/i;
-const DECIDED = /^(approved|rejected|running|succeeded|failed|done|cancelled|withdrawn)$/i;
-const notYours = (s: OpState) => (s.by === 'pacto' ? 'Pacto proposed this change itself, so there is no request of yours to withdraw.' : '');
-const decided = (s: OpState) => (s.phase && DECIDED.test(s.phase) ? `It is ${s.phase.toLowerCase()} already, so there is nothing left to decide.` : '');
-export const APPLIES: Record<string, (s: OpState) => string> = {
-  fleetClusterApprove: (s) => (s.phase && DONE_CLUSTER.test(s.phase) ? `The cluster is ${s.phase.toLowerCase()} already, so there is nothing to approve.` : ''),
-  deliveryCancel: (s) => notYours(s) || decided(s),
-  'withdraw:': (s) => notYours(s) || decided(s),
-  deliveryDecide: decided,
-  'approve:': decided,
-  'hold:': decided,
-  'reject:': decided,
-};
-export function appliesTo(op: string, s: OpState): string {
-  const f = APPLIES[op] ?? Object.entries(APPLIES).find(([k]) => k.endsWith(':') && op.startsWith(k))?.[1];
-  return f ? f(s) : '';
-}
 
 // ── the permission answers the builder and the flows ask (R10-14: folded here from data/builder/perm.ts and
 // data/flows/perm.ts, which only re-export them, so one module decides every permission) ──

@@ -160,11 +160,6 @@ describe('the Delivery data layer', () => {
     spy.mockRestore();
   });
 
-  it('counts the map answer from the in-flight read when it is read, and from the changes on the map when it is not', () => {
-    expect(modelOf(ENV, INBOX, { inflight: { moving: 7, atGate: 2, held: 1, needYou: 1 } as never }).counts).toEqual({ moving: 7, atGate: 2, held: 1, needYou: 1 });
-    expect(modelOf(ENV, INBOX).counts).toBeNull();
-  });
-
   it('shows the environments and ladders as read in the Code view, with each step\'s gates', () => {
     const t = ladderCode(modelOf(ENV, INBOX)).files[0].text;
     expect(t).toContain('# The environments and ladders as Pacto read them, as of 2026-11-30T10:00:00Z\nenvironments:\n  - name: dev\n');
@@ -579,7 +574,7 @@ describe('Delivery pages', () => {
 
   it('r4 C1, R11-01: To decide lists the served rows in the server\'s order and marks the decision a newer version replaced', async () => {
     const d = (svc: string, ver: string, env: string) => ({ key: `${env}/${svc}-${ver}`, svc, ver, env, type: 'delivery.pacto.trianalab.io/promote', title: `${svc} ${ver}`, why: 'Waiting for a person.', href: '#/x', acts: [['approve:x', 'Approve']] as [string, string][] });
-    att.input = { agent: false, label: 'x', findings: [], waits: [], decisions: [d('payments-webhooks', '1.8.0', 'prod'), d('payments-service', '2.2.0', 'prod'), d('payments-webhooks', '1.9.0', 'test')], drafts: [], ciGap: null, mine: new Set(['payments-webhooks@1.9.0']) };
+    att.input = { agent: false, label: 'x', findings: [], waits: [], decisions: [d('payments-webhooks', '1.8.0', 'prod'), d('payments-service', '2.2.0', 'prod'), d('payments-webhooks', '1.9.0', 'test')], drafts: [], ciGap: null, decideRows: ['prod/payments-service-2.2.0 payments-service 2.2.0 prod', 'test/payments-webhooks-1.9.0 payments-webhooks 1.9.0 test'], mine: new Set(['payments-webhooks@1.9.0']) };
     try {
       // the count is the served todo.decide (pkg/facts: a replaced promotion counts nothing), as GET /api/facts answers it
       serveFacts({ 'todo.decide': { total: 2, known: true, rows: ['prod/payments-service-2.2.0', 'test/payments-webhooks-1.9.0'], unit: 'decision' } });
@@ -721,7 +716,7 @@ describe('Delivery pages', () => {
     const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
     app = mount(DlvDecision, { target: document.body, props: { D, id: 'payments-promote-2' } });
     await settle();
-    expect(document.querySelector('#da-h + p')!.textContent).toBe('Approve sends in 10 s, even if you leave, with Undo until then. 1 service calls it: orders-service. See in Audit log');
+    expect(document.querySelector('#da-h + p')!.textContent).toBe('Approve sends in 10 s, even if you leave, with Undo until then. Called by orders-service. See in Audit log');
     unmount(app);
     app = mount(DlvDecision, { target: document.body, props: { D: { ...D, st: 'done', acts: [], next: { text: 'Prod is done; live now needs your approval', href: '#/delivery/decisions/x' } }, id: 'payments-promote-2' } });
     await settle();

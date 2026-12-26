@@ -37,7 +37,7 @@ export function callerOf(): Caller | null {
 export const encodeMay = (m: MayRow) => new URLSearchParams({ allowed: String(m.allowed), ask: m.ask, who: m.who, why: m.why }).toString();
 
 // installed by test-setup.ts: null while the session is read, undefined when Pacto cannot tell (no caller)
-export function testMay(owner: string, verb: string): string | null | undefined {
+export function testMay(owner: string, verb: string, _object = ""): string | null | undefined {
   if (!session.loaded) return null;
   const c = callerOf();
   return c ? encodeMay(mayOfCaller(c, owner, verb)) : undefined;
