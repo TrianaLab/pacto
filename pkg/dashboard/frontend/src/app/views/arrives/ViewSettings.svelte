@@ -8,7 +8,7 @@
   import { waitsOn } from '../../data/write.ts';
   import { proposedSettings, proposedEdits } from '../../data/flows/proposed.ts';
   import { fact } from '../../data/facts.registry.ts';
-  import { may, objRef, viewOnlyFor } from '../../kit/acting.ts';
+  import { may, objRef, viewOnlyFor, when } from '../../kit/acting.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { identity } from '../../kit/human.ts';
@@ -75,11 +75,15 @@
   // R4-04 (RC02): the one decision for the settings: team platform publishes them; a person on another team edits them and
   // sends the change to team platform as a draft they review (never only a mailto); a view-only person reads them
   const dec = $derived(may({ owner: PLATFORM, verb: 'publish' }));
-  const proposing = $derived(dec.may === 'refused' && dec.ask === 'draft' && q.get('view') !== 'reader');
-  const viewer = $derived(q.get('view') === 'reader' || !D.write || dec.may !== 'allowed');
+  // RC85: the answer in four, never a boolean: publish (team platform, with the settings write), propose (the change goes
+  // to team platform as a draft), read (view-only, or the reader's view) or reading (the answer has not landed: the values
+  // show as they are, and WhoCan says once what Pacto reads, never an ask, never view-only)
+  const access = $derived(q.get('view') === 'reader' ? 'read' : when(dec, { loading: 'reading', allowed: D.write ? 'publish' : 'read', refused: (r) => (r.ask === 'draft' ? 'propose' : 'read') }));
+  const proposing = $derived(access === 'propose');
+  const viewer = $derived(!D.write || access !== 'publish');
   // the settings form: a person whose change goes to team platform as a draft edits it too (setViewer); the agents keep
   // their own grant decision (grant, below)
-  const setViewer = $derived(q.get('view') === 'reader' || (dec.may === 'refused' && dec.ask !== 'draft') || (!proposing && viewer));
+  const setViewer = $derived(access === 'read' || access === 'reading');
   const host = $derived(setValuesOf(inst));
   const rest = $derived(restOf(D.schema));
   // the chart values the groups leave out, counted as the one held figure of the page (the schema this page holds whole)
@@ -234,7 +238,7 @@
 {#if tab === 'agents' && !find.trim()}<section class="card set-agents" id="set-agents" aria-labelledby="sa-h"><h2 id="sa-h" class="h4">Agents <span class="more">what each agent may do</span></h2>{#if D.agents === null}<p class="more">Pacto could not read the agent access documents, so which agents may act is unknown.</p>{:else if D.agents.length}<ul class="rows src-insts">{#each D.agents as g (g.ref)}{@const ev = Array.isArray(g.values?.environments) ? (g.values.environments as unknown[]).map(String) : []}<li class="src-i"><span class="t1" title={g.ref}><b>{g.name}</b> <span data-aglevel={agentLevelOf(g.values?.tools)}>{agentSaid(g.values?.tools, ev)}</span></span><span class="more">{idsOf(g).map((x) => x.replace(/^agent:/, '')).join(', ') || 'identities unknown'}{g.signer ? ` · signed by ${identity(g.signer)}` : ''}</span><span class="actions">{#if !setViewer}{#if agentLevelOf(g.values?.tools) === 'read'}<Act action={{ owner: PLATFORM, verb: 'request', what: `agent access ${g.name}` }} class="btn sm" data-agpropose={g.name} aria-label="Let it propose: {g.name}" onclick={() => editAgent(g, 'propose')}>Let it propose</Act>{/if}<Act action={{ owner: PLATFORM, verb: 'request', what: `agent access ${g.name}` }} class="btn sm" data-agedit={g.name} aria-label="Edit {scopeOf(g)}" onclick={() => editAgent(g)}>Edit</Act><DelMenu items={revokeOf(g)} owner={PLATFORM} sm />{/if}</span></li>{/each}</ul>{:else}<p class="more">No agent access is published: agents act with the scope of the token they connect with.</p>{/if}<!-- U15: the control a person reaches for, giving an agent read-only access, is one click; who may not sees who can -->
 <!-- round 3 W34 (RC58): agent access is granted here, the one page for it; a person off team platform gets the same form,
      which drafts the grant for team platform to review, never only "Ask them" -->
-<div class="actions">{#if D.write && !viewOnlyFor(grant)}{#each [['read', 'Give an agent read-only access'], ['propose', 'Let an agent propose changes']] as [lv, t], i (lv)}{@const has = (D.agents ?? []).find((g) => agentLevelOf(g.values?.tools) === lv)}{#if has}<Act action={{ owner: PLATFORM, verb: 'request', what: 'agent access' }} class="btn{i ? '' : ' primary'}" data-add-agent={lv} data-add-to={has.name} onclick={() => editAgent(has, '', 3)}>{t}: add it to {has.name}</Act>{:else}<Act action={{ owner: PLATFORM, verb: 'request', what: 'agent access' }} class="btn{i ? '' : ' primary'}" href={cfHref('agent', 1, { mode: lv, back: AGENTS_HREF })} data-add-agent={lv}>{t}</Act>{/if}{/each}{#if grant.may !== 'allowed'}<span class="more" data-add-agent-draft>{grant.why}</span>{/if}{:else}<span data-add-agent-denied><WhoCan owner={PLATFORM} what="give an agent access" /></span>{/if}<button type="button" class="btn" data-connect="1">How to connect an agent</button></div></section>{/if}
+<div class="actions">{#if D.write && !viewOnlyFor(grant)}{#each [['read', 'Give an agent read-only access'], ['propose', 'Let an agent propose changes']] as [lv, t], i (lv)}{@const has = (D.agents ?? []).find((g) => agentLevelOf(g.values?.tools) === lv)}{#if has}<Act action={{ owner: PLATFORM, verb: 'request', what: 'agent access' }} class="btn{i ? '' : ' primary'}" data-add-agent={lv} data-add-to={has.name} onclick={() => editAgent(has, '', 3)}>{t}: add it to {has.name}</Act>{:else}<Act action={{ owner: PLATFORM, verb: 'request', what: 'agent access' }} class="btn{i ? '' : ' primary'}" href={cfHref('agent', 1, { mode: lv, back: AGENTS_HREF })} data-add-agent={lv}>{t}</Act>{/if}{/each}{#if when(grant, { loading: true, allowed: false, refused: true })}<span class="more" data-add-agent-draft>{grant.why}</span>{/if}{:else}<span data-add-agent-denied><WhoCan owner={PLATFORM} what="give an agent access" /></span>{/if}<button type="button" class="btn" data-connect="1">How to connect an agent</button></div></section>{/if}
 {#if tab === 'advanced'}<p class="more schema-src"><Term k="schema" /> from Pacto's settings schema · read from the chart values.schema.json by <Term k="digest" text="digest" /> · <a href={docsAt('installation.md')} target="_blank" rel="noopener">Reference</a></p>{/if}
   <div class="set-find"><label class="fld"><span>Find a setting</span><input type="search" id="set-q" bind:value={find} placeholder="e.g. OIDC, replicas, emergency access" autocomplete="off" aria-describedby="set-qn"></label><span class="more" id="set-qn" role="status">{find.trim() ? (matches ? 'Settings that match on every tab are listed below' : '') : `Settings by group${restN ? ', more under Advanced > Every chart value' : ''}`}</span>{#if find.trim() && !matches}<NoMatch q={find.trim()} where="setting" />{/if}</div>
   {#each SETG.filter((g) => !!find.trim() || TAB_G[tab].includes(g.k)) as g, gi (g.k)}{@const items = g.items.filter((it) => !D.schema || fields.has(it.key))}{@const any = items.some(hit)}{@const n = pending.some(([k]) => items.some((it) => it.key === k))}

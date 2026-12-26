@@ -7,7 +7,11 @@ import { join, relative } from 'node:path';
 import { OPS, ACTS, OP_VERB, actOf, confirmSaid } from './opCheck.ts';
 import { WRITE, READ_ONLY } from './write.ts';
 import { DAY2 } from './stageOps.ts';
-import { canAct, wantOf, may } from '../kit/acting.ts';
+import { canAct, wantOf, may, when, type May } from '../kit/acting.ts';
+// the answer read through when (RC85): allowed, and a refusal's ask ('' while allowed or loading)
+const askOf = (m: May) => when(m, { loading: '', allowed: '', refused: (r) => r.ask });
+const ok = (m: May) => when(m, { loading: false, allowed: true, refused: false });
+
 import { session } from '../../lib/session.svelte.ts';
 
 const APP = join(__dirname, '..');
@@ -76,10 +80,10 @@ describe('one permission per person, object and operation (M-F2, R8-11)', () => 
     session.loaded = true; session.data = PEOPLE[who as keyof typeof PEOPLE] as never;
     for (const owner of ['platform', 'payments']) for (const id of ids) {
       const m = id in OPS ? canAct(`team:${owner}`, id, 'x') : may(wantOf(id, { owner }));
-      if (m.may === 'allowed') { expect(m.why, `${who} ${id} ${owner}`).toBe(''); continue; }
+      if (ok(m)) { expect(m.why, `${who} ${id} ${owner}`).toBe(''); continue; }
       expect(m.who, `${who} ${id} ${owner}: who can act`).toBe(owner);
       expect(m.why, `${who} ${id} ${owner}: why`).not.toBe('');
-      expect(['draft', 'access-request', 'contact'], `${who} ${id} ${owner}: a working ask`).toContain(m.may === 'refused' && m.ask);
+      expect(['draft', 'access-request', 'contact'], `${who} ${id} ${owner}: a working ask`).toContain(askOf(m));
     }
   });
   it('a person acts on what their team owns, whatever the operation', () => {

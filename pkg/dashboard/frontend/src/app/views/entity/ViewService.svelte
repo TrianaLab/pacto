@@ -57,7 +57,7 @@ import { sourceTone } from '../../data/facts.ts';
   import { type ServiceModel, envCounts, useTone, serviceNames, certWord, openPrereqs, declared as isDeclared } from '../../data/shell/entity.ts';
   import FleetMap from '../../map/FleetMap.svelte';
   import ServiceBuilder from '../arrives/ServiceBuilder.svelte';
-  import { may, ownWant, objRef } from '../../kit/acting.ts';
+  import { may, door, ownWant, objRef } from '../../kit/acting.ts';
   import { scopeQuery } from '../../data/shell/home.ts';
   import TodoRail from '../../kit/TodoRail.svelte';
   import { keyName } from '../../data/shell/home.ts';
@@ -85,7 +85,8 @@ import { sourceTone } from '../../data/facts.ts';
   const tab = $derived(p.get('tab') === 'history' ? 'history' : p.get('tab') === 'cost' ? 'cost' : 'overview');
   // Edit: the builder drawn here in place of the scene (?edit=1), for whoever may change the service
   const editing = $derived(p.get('edit') === '1' && tab === 'overview');
-  const mayEdit = $derived(isDeclared(m) && may({ owner: m.team || '\u0000', verb: 'edit' }).may === 'allowed');
+  // Add data opens its own flow, which reads the answer again (door: offered while it loads, RC85)
+  const mayEdit = $derived(isDeclared(m) && door(may({ owner: m.team || '\u0000', verb: 'edit' })));
   // R10-08 (RC25, lane builder's door registry): the header's door reads the same answer: Change, or Propose a change
   const editD = $derived(isDeclared(m) ? editDoor(m.name, may({ owner: m.team || '\u0000', verb: 'edit' })) : null);
   // the verdict sentence and its one primary action: a promotion waiting for a person first, then the first Fix

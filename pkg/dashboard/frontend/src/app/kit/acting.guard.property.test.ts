@@ -3,7 +3,10 @@
 // enabled state is actMay's (the served person.may), a loading answer is busy and never refused, and the reason the
 // control carries is that answer's. No control is decided at click time, so a new action cannot skip it.
 import { describe, it, expect, afterEach } from 'vitest';
-import { guardActs, actMay } from './acting.ts';
+import { guardActs, actMay, when, type May } from './acting.ts';
+// the answer read through when (RC85): allowed, and a refusal's ask ('' while allowed or loading)
+const ok = (m: May) => when(m, { loading: false, allowed: true, refused: false });
+
 import { ACTS } from '../data/flows/ops.ts';
 import { session, draftAuthors } from '../../lib/session.svelte.ts';
 
@@ -22,9 +25,9 @@ describe('every data-act control is decided at render from person.may (R12-10)',
       document.body.innerHTML = `<button data-act="${id}" data-act-ref="team:${owner}">Go</button>`;
       guardActs(document);
       const b = document.querySelector('button')!, m = actMay(id, `team:${owner}`);
-      expect(b.hidden, `${who} ${id}: hidden`).toBe(m.may === 'refused' && !!m.hidden);
-      expect(b.disabled, `${who} ${id}: enabled is person.may's`).toBe(m.may !== 'allowed');
-      if (m.may !== 'allowed') expect(b.title, `${who} ${id}: the reason is the answer's`).toBe(m.why);
+      expect(b.hidden, `${who} ${id}: hidden`).toBe(when(m, { loading: false, allowed: false, refused: (r) => !!r.hidden }));
+      expect(b.disabled, `${who} ${id}: enabled is person.may's`).toBe(!ok(m));
+      if (!ok(m)) expect(b.title, `${who} ${id}: the reason is the answer's`).toBe(m.why);
     }
   });
   it('a permission still loading is busy, never a refusal', () => {

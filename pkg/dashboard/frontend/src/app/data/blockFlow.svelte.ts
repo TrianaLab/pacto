@@ -9,7 +9,7 @@ import { markMine } from './mine.ts';
 import { write, waitingLike } from './write.ts';
 import { plain } from './plain.ts';
 import { ui, clearToast } from '../ui.svelte.ts';
-import { may, ownerOfKind } from './flows/perm.ts';
+import { may, draftTo, ownerOfKind } from './flows/perm.ts';
 import { madeKind, flowOutcome, outcomeSaid, type FlowOutcome } from './changeFlow.ts';
 
 // what a person published counts as theirs, so To decide lists its decisions first (r4 C1); a draft changes nothing yet
@@ -96,7 +96,7 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
   const ownersOf = (cs: readonly BlockChangeBody[] = s.plans.map((p) => p.c)): string[] => [o.owner?.() ?? '', ...cs.map((c) => ownerOfKind(madeKind(c), (c as { owner?: string }).owner))].filter(Boolean);
   const proposeTo = (cs?: readonly BlockChangeBody[]): string => {
     if (o.propose) return o.propose();
-    for (const w of ownersOf(cs)) { const m = may({ owner: w, verb: 'publish' }); if (m.may === 'refused' && m.ask === 'draft') return m.who; }
+    for (const w of ownersOf(cs)) { const to = draftTo(may({ owner: w, verb: 'publish' })); if (to) return to; }
     return '';
   };
   const reset = () => { seq++; s.plans = []; s.refused = null; s.error = undefined; s.busy = false; s.published = []; s.steps = null; s.unconfirmed = []; };

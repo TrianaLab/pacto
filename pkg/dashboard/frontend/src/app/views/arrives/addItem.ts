@@ -1,4 +1,4 @@
-import type { May } from '../../kit/acting.ts';
+import { when, type May } from '../../kit/acting.ts';
 import { withArticle } from '../../kit/words.ts';
 // RC70 (audit r6 R6-36), the one Add-list action of the service builder. Every entry of the Add list is one of these kinds,
 // and a click on it does what its kind says, said on the entry itself and in the list's hint: an offering the service uses
@@ -65,7 +65,5 @@ export const INTENTS = ['add', 'gp', 'declare', 'adopt', 'through'] as const;
 // state drops an intent silently or reads a loading answer as a refusal.
 export type IntentStep = { k: 'wait' } | { k: 'go' } | { k: 'refused'; why: string; retry: true };
 export function intentStep(m: May, what: string): IntentStep {
-  if (m.may === 'loading') return { k: 'wait' };
-  if (m.may === 'allowed') return { k: 'go' };
-  return { k: 'refused', why: m.why || `Pacto cannot tell who may act on ${what} yet.`, retry: true };
+  return when(m, { loading: { k: 'wait' }, allowed: { k: 'go' }, refused: (r): IntentStep => ({ k: 'refused', why: r.why || `Pacto cannot tell who may act on ${what} yet.`, retry: true }) });
 }

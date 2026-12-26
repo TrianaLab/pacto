@@ -172,6 +172,22 @@ export type May =
   | { may: 'loading'; why: string; who: string; unknown?: true }
   | { may: 'allowed'; why: ''; who: string }
   | { may: 'refused'; why: string; who: string; ask: Ask; hidden?: boolean };
+// when (RC85): the one way a caller reads a permission answer (a May, or WhoCan's Access): a value or a handler for every
+// state, so tsc fails a caller that leaves one out and no caller collapses loading into refused (an ask drawn, a form read
+// only, a command dropped) or into allowed. acting.when.arch.test.ts fails any m.may compared or switched on outside here.
+// A handler receives the answer narrowed to its state (refused: its why and ask).
+type Arm<M, K> = ((m: Extract<M, { may: K }>) => unknown) | string | number | boolean | null | undefined | object;
+type Out<H> = { [K in keyof H]: H[K] extends (m: never) => infer T ? T : H[K] }[keyof H];
+export function when<M extends { may: string }, const H extends { [K in M['may']]: Arm<M, K> }>(m: M, h: H): Out<H> {
+  const v = (h as Record<string, unknown>)[m.may];
+  return (typeof v === 'function' ? (v as (m: M) => unknown)(m) : v) as Out<H>;
+}
+// door (RC85, R14-01): whether a way into a page or a dialog that reads the answer again before it acts (Edit in Build, Add
+// data, a palette command, Emergency access) is offered: while the answer loads it is (what it opens is busy until it
+// lands), never once it is refused
+export const door = (m: May): boolean => when(m, { loading: true, allowed: true, refused: false });
+// draftTo: the team a refused change goes to as a draft they review ('' when it is allowed, loading or not a draft's)
+export const draftTo = (m: May): string => when(m, { loading: '', allowed: '', refused: (r) => (r.ask === 'draft' ? r.who : '') });
 // viewOnlyFor: the answer refuses a view-only person, who reads the access request (never true while it loads)
 export const viewOnlyFor = (m: May): boolean => m.may === 'refused' && m.ask === 'access-request';
 const ALLOWED = (who = ''): May => ({ may: 'allowed', why: '', who });

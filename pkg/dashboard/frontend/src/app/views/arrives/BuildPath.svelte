@@ -14,7 +14,7 @@
   // drafts the same way and the bar asks for the change instead (MapReview); removals stay with who may make them.
   import { untrack } from 'svelte';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
-  import { may } from '../../data/flows/perm.ts';
+  import { may, when } from '../../data/flows/perm.ts';
   import PageHeader from '../../PageHeader.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import MetroCore from '../delivery/MetroCore.svelte';
@@ -90,7 +90,7 @@
   };
 </script>
 
-{#snippet avail(r: Rung)}{@const own = d?.avail?.[r.id]}{@const AF = fact('environment.offerings', { object: r.name })}{@const av = own ?? (AF?.known ? AF.rows : null)}<h3 class="h4">Available here {#if own}<span class="more">in this draft</span>{:else}<span class="more"><FactFig f={AF} bare /></span>{/if}</h3><ul class="pe-chips">{#each av ?? [] as n2 (n2)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a><Act action={{ owner: PLATFORM, verb: 'remove', what: `${n2} from ${r.name}` }} aria-label="Remove {n2} from {r.name}" data-avail-rm="{r.id}|{n2}" onclick={() => setAvail(r, n2, false)}>×</Act></li>{:else}<li class="more">{av ? availNone(r.name, may({ owner: PLATFORM, verb: 'publish' }).may === 'allowed') : `Which offerings ${r.name} has is unknown: no target reports them and no platform map lists them.`}</li>{/each}</ul>
+{#snippet avail(r: Rung)}{@const own = d?.avail?.[r.id]}{@const AF = fact('environment.offerings', { object: r.name })}{@const av = own ?? (AF?.known ? AF.rows : null)}<h3 class="h4">Available here {#if own}<span class="more">in this draft</span>{:else}<span class="more"><FactFig f={AF} bare /></span>{/if}</h3><ul class="pe-chips">{#each av ?? [] as n2 (n2)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a><Act action={{ owner: PLATFORM, verb: 'remove', what: `${n2} from ${r.name}` }} aria-label="Remove {n2} from {r.name}" data-avail-rm="{r.id}|{n2}" onclick={() => setAvail(r, n2, false)}>×</Act></li>{:else}<li class="more">{av ? availNone(r.name, when(may({ owner: PLATFORM, verb: 'publish' }), { loading: false, allowed: true, refused: false })) : `Which offerings ${r.name} has is unknown: no target reports them and no platform map lists them.`}</li>{/each}</ul>
   {@const P = offered.filter((o) => !av?.includes(o.n))}{#if !actor().agent}<details class="mp-addto"><summary>Add…</summary><p class="more" role="status">{addMsg}</p><ul class="cv-cl">{#each P as o (o.n)}<li><button type="button" class="apv" aria-disabled={av ? undefined : 'true'} onclick={() => (av ? setAvail(r, o.n, true) : (addMsg = `Not added: which offerings ${r.name} has is unknown.`))}>{o.n}</button></li>{:else}<li class="more">Every offering is already here.</li>{/each}</ul></details>{/if}{/snippet}
 
 <Crumb parts={[['Build', '#/build'], [doorOf('platform').t]]} level="platform" />
@@ -99,7 +99,7 @@
   {#snippet actions()}{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}{/snippet}
 </PageHeader>
 {#if proposed}<p class="callout info" data-bk-proposed="1">The installation ladder {proposed.names} is proposed. <a href={proposed.href}>Open its decision</a></p>{/if}
-{#if !actor().agent && may({ owner: PLATFORM, verb: 'publish' }).may === 'refused'}<p class="callout warn" data-view-only>View only: team platform publishes the path to production. An edit here stays a draft you can ask them to publish.</p>{/if}
+{#if !actor().agent && when(may({ owner: PLATFORM, verb: 'publish' }), { loading: false, allowed: false, refused: true })}<p class="callout warn" data-view-only>View only: team platform publishes the path to production. An edit here stays a draft you can ask them to publish.</p>{/if}
 <p class="purpose" data-bk-def="1">Environments are where services run. A {LEXICON.ladder[0]} is the order a change moves through them. Gates must pass on each step. A Stage is one service in one environment.</p>
 <p class="more bk-plane" data-bk-plane="1">Also on the platform: <Act action={{ owner: PLATFORM, verb: 'request', what: 'a data source' }} href={BUILD_GOALS.source[1]} data-bk-plane-go="source">Connect a data source</Act> · <Act action={{ owner: PLATFORM, verb: 'request', what: 'a cluster' }} href={BUILD_GOALS.cluster[1]} data-bk-plane-go="cluster">Add a cluster</Act> · <Act action={{ owner: PLATFORM, verb: 'request', what: 'agent permissions' }} href={BUILD_GOALS.agent[1]} data-bk-plane-go="agent">Agent permissions</Act></p>
 

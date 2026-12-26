@@ -29,7 +29,7 @@
   import type { PlatformMap } from '../../data/builder/reads.ts';
   import { serviceNames, serviceWords } from '../../data/builder/reads.ts';
   import { actor } from '../../../lib/session.svelte.ts';
-  import { canAct, PLATFORM, PLATFORM_REF } from '../../data/builder/perm.ts';
+  import { canAct, when, PLATFORM, PLATFORM_REF } from '../../data/builder/perm.ts';
   import type { Catalog } from '../../data/builder/reads.ts';
   import type { Route } from '../../router.ts';
 
@@ -87,7 +87,7 @@
 <PageHeader title="Build" {primary} />
 <p class="purpose">Start a new service or open a builder below. Nothing changes until you publish.</p>
 <!-- one permission sentence (flow audit C1), said after the page's purpose and before any edit: what a person outside team platform changes here is a request -->
-{#if !actor().agent && canAct(PLATFORM_REF, 'blockPublish').may === 'refused'}<p class="more" data-build-asks>Team platform reviews what you change in offerings and golden paths. You build and publish your team's services yourself.</p>{/if}
+{#if !actor().agent && when(canAct(PLATFORM_REF, 'blockPublish'), { loading: false, allowed: false, refused: true })}<p class="more" data-build-asks>Team platform reviews what you change in offerings and golden paths. You build and publish your team's services yourself.</p>{/if}
 <details class="more bk-howorg" data-bk-howorg><summary class="linkb">How Build is organised</summary><p data-bk-levels-intro>Building is choosing how deep to go. You start at a service and what it uses; each step down, Open the next level on any block (or H), changes how what it uses is made, down to {BUILD_LEVELS.at(-1)![1]}. Stop at the highest step that does what you need.</p></details>
 <PendingDrafts build />
 <svg class="bk-defs" width="0" height="0" aria-hidden="true" focusable="false"><IsoDefs /></svg>

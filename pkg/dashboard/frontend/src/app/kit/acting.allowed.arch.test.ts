@@ -73,9 +73,12 @@ function codeOf(file: string, src: string): string {
   const parts = [ast.module, ast.instance].filter(Boolean).map((s) => src.slice(s!.content.start, s!.content.end));
   const seen = (n: unknown): void => {
     if (!n || typeof n !== 'object') return;
-    const o = n as { type?: string; start?: number; end?: number; expression?: { start: number; end: number }; declaration?: { start: number; end: number } };
+    type Span = { start: number; end: number };
+    const o = n as { type?: string; expression?: Span; test?: Span; declaration?: Span };
     if (o.type === 'ConstTag' && o.declaration) parts.push(`const ${src.slice(o.declaration.start, o.declaration.end)};`);
     else if (o.expression && typeof o.expression.start === 'number') parts.push(`(${src.slice(o.expression.start, o.expression.end)});`);
+    // an {#if} or {:else if} condition is its test
+    if (o.test && typeof o.test.start === 'number') parts.push(`(${src.slice(o.test.start, o.test.end)});`);
     for (const v of Object.values(o)) if (v && typeof v === 'object') Array.isArray(v) ? v.forEach(seen) : seen(v);
   };
   seen(ast.fragment);

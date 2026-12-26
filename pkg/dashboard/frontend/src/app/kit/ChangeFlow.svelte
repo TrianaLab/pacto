@@ -22,7 +22,7 @@
   import { refusalLine } from '../data/refusal.ts';
   import { envParts } from '../data/prereq.ts';
   import { actor } from '../../lib/session.svelte.ts';
-  import { isViewOnly, may, objRef } from '../data/flows/perm.ts';
+  import { isViewOnly, may, objRef, when } from '../data/flows/perm.ts';
   import { proposeVerb, proposedSaid } from './propose.ts';
   import { attention, deliverWords } from '../data/attention.svelte.ts';
   import { draftHref } from '../data/flows/reads.ts';
@@ -73,7 +73,9 @@
   // R9-05, R13-01 (RC02): Who publishes reads the publish's own permission answer, so it never says "You" beside a disabled
   // Publish: a refusal names who publishes, and a permission still read says so once
   const pm = $derived(may(publishWant));
-  const notMine = $derived(pm.may !== 'allowed');
+  // who publishes, when it is not the person: a refusal's team, or (RC85) what Pacto still reads, never a refusal meanwhile
+  const pubWho = $derived(when(pm, { loading: (l) => l.why, allowed: '', refused: (r) => (r.who ? `Team ${r.who}: you cannot publish it yourself.` : r.why) }));
+  const notMine = $derived(pubWho !== '');
   // holds: who the changed object holds when the plan names no service it reaches (a gate: every Stage on its ladders),
   // said in What changes in place of 'No other service is affected' (R6-12: the gate's scope reaches the review)
   // keep: where Keep editing goes when the form is a page step of its own (a wizard's Choices), so the review has one way back
@@ -163,7 +165,7 @@
   <p data-cf-who>{commit}</p>{:else}{#if yaml}<details class="md"><summary>Show the change (YAML)</summary>{#if diff}<label class="more"><input type="checkbox" bind:checked={whole} data-cf-whole /> Show the whole file</label>{/if}<pre class="code" data-cf-yaml={diff && !whole ? 'diff' : 'file'}>{diff && !whole ? diff : yaml}</pre></details>{/if}
   {#if from?.same === true}<p class="more" data-cf-same>The temporary environment runs this same change: publishing publishes it, and the temporary environment keeps running until you discard it.</p>{:else if from}<fieldset class="fld" data-cf-from><legend>What to publish</legend><label class="chk"><input type="radio" name="cf-from" checked={!useFrom} onchange={() => (useFrom = false)} /> The change as it is planned now</label><label class="chk"><input type="radio" name="cf-from" checked={useFrom} onchange={() => (useFrom = true)} /> {from.label}</label>{#if from.same != null}<p class="more" data-cf-same>{from.same ? 'Both are the same change: the temporary environment runs what is planned now.' : 'They differ: the drawing changed after the temporary environment started.'}</p>{/if}{#if useFrom}<p class="more">{from.note}</p>{#if from.removes}<p class="callout warn" data-cf-gone>Publishing this removes the temporary environment {from.removes}.</p>{/if}{/if}</fieldset>{/if}
   <h4 class="h4">Who publishes</h4>
-  <p data-cf-who>{proposal ? `Team ${proposal.team}: it waits in their Review, and they publish it.` : notMine ? (pm.who && pm.may === 'refused' ? `Team ${pm.who}: you cannot publish it yourself.` : pm.why) : flow.whoSays || whoPublishes({ ...person, gateways })}</p>{#if !person.agent && !person.view && !proposal && !notMine}<p class="more" data-cf-signs>{verb.endsWith(" of") ? `${verb} ${rName}` : verb} asks you to sign in again: that sign-in signs the change.</p>{/if}{/if}{/if}
+  <p data-cf-who>{proposal ? `Team ${proposal.team}: it waits in their Review, and they publish it.` : notMine ? pubWho : flow.whoSays || whoPublishes({ ...person, gateways })}</p>{#if !person.agent && !person.view && !proposal && !notMine}<p class="more" data-cf-signs>{verb.endsWith(" of") ? `${verb} ${rName}` : verb} asks you to sign in again: that sign-in signs the change.</p>{/if}{/if}{/if}
   <div class="actions">{#if n && !commit}<Act action={publishWant} class="btn primary" data-cf-publish="1" busy={!stops && !(useFrom && from) && !flow.ready} why={offWhy([stops || (!flow.busy && flow.errs.some((r) => r.code !== 'Reading')), 'Fix the problems above first.'], [!flow.proposeTo && denied, denied], [notMine, pm.why], [flow.off, flow.off ?? ''], [useFrom && from && !from.ready, 'It waits until the preview is ready.'])} onclick={press}>{publishLabel(verb, { n, what, name, ver, one: !steps })}</Act>{/if}{#if keep}<a class="btn" data-cf-keep="1" href={keep}>Keep editing</a>{:else}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button>{/if}</div>
 {/snippet}
 

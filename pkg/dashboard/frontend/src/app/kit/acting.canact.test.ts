@@ -2,7 +2,10 @@
 // WRITE and data/stageOps.ts DAY2). A new operation joins OP_VERB or this fails; a view-only person gets no enabled send
 // and nothing is sent for any write; a refused send takes its "being sent" toast with it, so the refusal is what shows.
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { canAct, OP_VERB, windowed, toastAct } from './acting.ts';
+import { canAct, OP_VERB, windowed, toastAct, when, type May } from './acting.ts';
+// the answer read through when (RC85): allowed, and a refusal's ask ('' while allowed or loading)
+const askOf = (m: May) => when(m, { loading: '', allowed: '', refused: (r) => r.ask });
+
 import { WRITE, write, resetPending, VIEW_ONLY_SAID, type WriteOp } from '../data/write.ts';
 import { DAY2 } from '../data/stageOps.ts';
 import { session } from '../../lib/session.svelte.ts';
@@ -25,7 +28,7 @@ describe('canAct covers every registered operation (R6-01)', () => {
     const v = canAct('team:payments', op, 'settlement-reports');
     expect(v.may).toBe('refused');
     expect(v.who).toBe('payments');
-    expect(v.may === 'refused' && v.ask).toBe('access-request');
+    expect(askOf(v)).toBe('access-request');
     expect(v.why).toMatch(/view-only/);
     session.data = ALICE as never;
     expect(canAct('team:payments', op, 'settlement-reports').may).toBe('allowed');

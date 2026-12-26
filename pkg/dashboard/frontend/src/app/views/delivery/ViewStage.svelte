@@ -52,7 +52,7 @@
   import { gateName } from '../../kit/vocab.ts';
   import { attention } from '../../data/attention.svelte.ts';
   import { canAct } from '../../data/facts.ts';
-  import { objRef } from '../../kit/acting.ts';
+  import { objRef, door, when } from '../../kit/acting.ts';
   import WhoCan from '../../kit/WhoCan.svelte';
   import type { ServiceModel } from '../../data/api/entity.ts';
   let { S, svc = null, steps = null, route }: { S: StageM; svc?: ServiceModel | null; steps?: StepEvaluation[] | null; route: Route } = $props();
@@ -81,7 +81,8 @@
   // More > Emergency access and Who approves all read it, so a view-only person is offered none of them
   // R13-01: the Stage itself is what every operation here is asked of (the server reads its service's owner)
   const stageRef = $derived(objRef('stage', `${S.svc}/${S.env}`));
-  const may = $derived(canAct(stageRef, 'pause', S.svc).may === 'allowed');
+  // whether the header promises drafts: only once the answer lets the person change the Stage (RC85: never while it loads)
+  const may = $derived(when(canAct(stageRef, 'pause', S.svc), { loading: false, allowed: true, refused: false }));
   const unfreeze = $derived(canAct(stageRef, 'resume', S.svc));
   // R4-11 (RC10): a person gate on the way in still asks whatever the choice; whoApprovesSaid says so beside them
   const WHO: [string, string][] = [['advise', 'A person approves every change'], ['auto-nonbreaking', 'Safe changes go on their own'], ['autonomous', 'Everything goes on its own']];
@@ -115,15 +116,15 @@
   <!-- R10-03 (RC10): Approve only when the one evaluation offers it (the server leaves a paused step's change out of every
        decision list, so its acts are empty); else the decision opens to say why it waits -->
   {#snippet primary()}{#if dec && step?.approve}<a class="btn primary" href={dec.href} data-st-decide>{decLabel(dec)}</a>{:else if step && said.open}<a class="btn" href={decisionHref(step.namespace, step.operation ?? '')} data-st-decision>Why {step.candidate || 'the change'} waits</a>{/if}{/snippet}
-  {#snippet more()}{#if S.found && canAct(stageRef, 'break-glass', S.svc).may === 'allowed'}<button type="button" class="btn" data-op-open="break-glass" onclick={() => ops?.openOp('break-glass')}>Emergency access</button>{/if}{/snippet}
+  {#snippet more()}{#if S.found && door(canAct(stageRef, 'break-glass', S.svc))}<button type="button" class="btn" data-op-open="break-glass" onclick={() => ops?.openOp('break-glass')}>Emergency access</button>{/if}{/snippet}
 </PageHeader>
 <p class="purpose">A Stage is one service in one environment.</p>
 {#if held.length}<p class="more" data-stexc>Waiting on {#each held as id, i (id)}{i ? ', ' : ''}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception">{id}</a>{/each}: open the advisory to add an exception or plan the upgrade.</p>{/if}
 <!-- round 3 W14/W21 (RC10, RC11): a hold names what holds the Stage and its release from stageRelease, the rule the
      dialog's operation row reads (stageOps), never "waits for a person" -->
-{#if rel && H}<p class="callout warn" role="status" data-st-hold={H.kind}>{step?.next} {#if rel.op && unfreeze.may === 'allowed'}<button type="button" class="linkb" data-st-unfreeze onclick={() => ops?.openOp(rel.op!)}>{rel.label}</button>{:else if rel.href && !rel.op}<a href={rel.href} data-st-release>{rel.label}</a>{/if}</p>
+{#if rel && H}<p class="callout warn" role="status" data-st-hold={H.kind}>{step?.next} {#if rel.op && when(unfreeze, { loading: false, allowed: true, refused: false })}<button type="button" class="linkb" data-st-unfreeze onclick={() => ops?.openOp(rel.op!)}>{rel.label}</button>{:else if rel.href && !rel.op}<a href={rel.href} data-st-release>{rel.label}</a>{/if}</p>
 <!-- R6-01 (RC02): who may not unfreeze reads who can, once, outside the hold's sentence, with a working ask -->
-{#if rel.op && unfreeze.may !== 'allowed'}<p class="more" data-st-unfreeze-denied>{unfreeze.why} {#if unfreeze.who}<WhoCan owner={unfreeze.who} what="unfreeze {S.svc}" />{/if}</p>{/if}{/if}
+{#if rel.op}{@const reading = when(unfreeze, { loading: (l) => l.why, allowed: '', refused: '' })}{@const denied = when(unfreeze, { loading: null, allowed: null, refused: (x) => x })}{#if reading}<p class="more" data-st-unfreeze-reading>{reading}</p>{:else if denied}<p class="more" data-st-unfreeze-denied>{denied.why} {#if denied.who}<WhoCan owner={denied.who} what="unfreeze {S.svc}" />{/if}</p>{/if}{/if}{/if}
 
 {#if said.waits}<p class="more" data-st-waits>{said.waits}{dec?.why ? `: ${dec.why}` : ''}</p>{/if}
 {#if svc}<SvcLadder m={svc} here={S.env} />{/if}

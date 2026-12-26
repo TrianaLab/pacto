@@ -11,7 +11,7 @@
   import { svcOf, itemPk, problemsOf, type ProductAttentionList } from '../data/flows/reads.ts';
   import { probSpec, promptOf } from './prompts.ts';
   import Act from './Act.svelte';
-  import { may } from '../data/flows/perm.ts';
+  import { may, when } from '../data/flows/perm.ts';
   import { teamKey } from '../data/shell/identity.ts';
   type AttRaw = NonNullable<ProductAttentionList['items']>[number];
   let { it, primary = true }: { it: AttRaw; primary?: boolean } = $props();
@@ -29,7 +29,8 @@
   // filled Fix, one whose change goes to the owning team as a draft an unfilled one, and one who may change nothing a
   // disabled one with why, who can and the ask beside it (kit/Act), never a primary that refuses only at publish
   const d = $derived(may({ owner, verb: 'publish', what: svc }));
-  const mode = $derived(d.may === 'allowed' ? 'publish' : d.may === 'refused' && d.ask === 'draft' ? 'draft' : d.may === 'loading' ? 'loading' : 'denied');
+  // RC85: viewonly (the access request) draws no Fix at all; loading is busy, never denied
+  const mode = $derived(when(d, { loading: 'loading', allowed: 'publish', refused: (r) => (r.ask === 'draft' ? 'draft' : r.ask === 'access-request' ? 'viewonly' : 'denied') }));
   function open() { to = line?.to ?? ''; flow.reset(); openDialog({ kind: 'custom', label: `Fix ${svc}`, body: dlg, slide: true }); }
 </script>
 
@@ -48,4 +49,4 @@
 
 <!-- cold test 17 C3: the button says what it fixes (never a tooltip only: the row says the finding) -->
 <!-- R9-05 (Val): a person who may change nothing gets no Fix: the page's one view-only line says so, never a lone disabled Fix -->
-{#if line && !(d.may === 'refused' && d.ask === 'access-request')}<Act action={mode === 'publish' || mode === 'draft' ? 'local' : { owner, verb: 'publish', what: svc }} class="btn sm{primary && mode === 'publish' ? ' primary' : ''}" data-fix={itemPk(it)} data-fix-mode={mode} onclick={open}>Fix the range of {line.dep}</Act>{/if}
+{#if line && mode !== 'viewonly'}<Act action={mode === 'publish' || mode === 'draft' ? 'local' : { owner, verb: 'publish', what: svc }} class="btn sm{primary && mode === 'publish' ? ' primary' : ''}" data-fix={itemPk(it)} data-fix-mode={mode} onclick={open}>Fix the range of {line.dep}</Act>{/if}

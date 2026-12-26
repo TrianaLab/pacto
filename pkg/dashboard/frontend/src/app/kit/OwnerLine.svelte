@@ -7,7 +7,7 @@
   import type { BlockChangeBody } from '../data/shell/types.ts';
   import { propose, proposedSaid } from './propose.ts';
   import { actor } from '../../lib/session.svelte.ts';
-  import { may, viewOnlyFor } from './acting.ts';
+  import { may, when } from './acting.ts';
   import WhoCan from './WhoCan.svelte';
   import Act from './Act.svelte';
   import { refusalOf } from '../data/errors.ts';
@@ -30,10 +30,12 @@
   let { owner, asks = [], line = true, claims = [], what = 'it', sm = true, primary = false, onasked, of = '', decides = '', drafts }: { owner: string; drafts?: boolean; asks?: Ask[]; line?: boolean; claims?: string[]; what?: string; sm?: boolean; primary?: boolean; of?: string; decides?: string; onasked?: (said: string, ok: boolean) => void } = $props();
   // the one identity record (data/api/identity.ts, round 3 M6): a team reads one way whatever spelling names it
   const team = $derived(teamKey(owner));
-  // the one answer for who acts on what owner owns (R6-01, RC02): reading (the session not answered yet) and view-only
-  // read alike as no change, the first naming that Pacto is still reading who they are
+  // the one answer for who acts on what owner owns (R6-01, RC02), in four (RC85): reading (the answer has not landed: it
+  // says what Pacto reads, never view-only and never an ask), change, view (view-only: the access request) or ask
   const m = $derived(may({ owner: owner || '\u0000', verb: 'edit', what }));
-  const reading = $derived(m.may === 'loading');
+  const access = $derived(when(m, { loading: 'reading', allowed: 'change', refused: (r) => (r.ask === 'access-request' ? 'view' : 'ask') }));
+  // an object nobody owns: whether the person may claim it for their team (a loading answer offers nothing yet)
+  const claimable = $derived(when(may({ owner: '', verb: 'own', what }), { loading: false, allowed: true, refused: false }));
   // the ask is a request of the owning team (kit/acting.ts: anyone who may propose asks; view-only people and agents do not)
   const askWant = $derived({ owner: owner || '\u0000', verb: 'request' as const, what });
   let said = $state('');
@@ -72,7 +74,8 @@
 <!-- each sentence is one flex item, so its team links wrap with the words instead of shrinking letter by letter -->
 {#if claims.length > 1 && line}<span class="owner-line more" data-owner-conflict={claims.join(' ')}><span>{claimHead(claims, what)} {#each claims as c, i (c)}{i ? (i === claims.length - 1 ? ' and ' : ', ') : ''}{#if isTeamClaim(c)}<a href={teamHref(c)}>{c}</a>{:else}{c}{/if}{/each}. Ask them to agree.{deciderSaid(team, decides || undefined)}</span></span>{/if}
 {#if actor().agent}{#if showLine}<span class="owner-line more" data-owner={team}>{AGENTS_PROPOSE}</span>{/if}
-{:else if !team && !claims.length}<!-- R12-01: an object no team owns is said so, never "Owned by team ." with an "Ask them" to nobody: a person on a team claims it (person.may own) -->{#if showLine}<span class="owner-line more" data-owner="" data-unowned>No team owns {what} yet{may({ owner: '', verb: 'own', what }).may === 'allowed' ? ': you can claim it for your team.' : '.'}</span>{/if}
-{:else if viewOnlyFor(m) || reading}{#if showLine}<span class="owner-line more" data-owner={team} data-view-only><span>Owned by team {@render tl()}. {reading ? m.why : 'You have view-only access.'}</span></span>{/if}{#if asks.length}<WhoCan {owner} />{/if}
-{:else if m.may === 'allowed'}{#if showLine}<span class="owner-line more" data-owner={team}><span>Owned by team {@render tl()}. You can change it.</span></span>{/if}
+{:else if !team && !claims.length}<!-- R12-01: an object no team owns is said so, never "Owned by team ." with an "Ask them" to nobody: a person on a team claims it (person.may own) -->{#if showLine}<span class="owner-line more" data-owner="" data-unowned>No team owns {what} yet{claimable ? ': you can claim it for your team.' : '.'}</span>{/if}
+{:else if access === 'reading'}{#if showLine}<span class="owner-line more" data-owner={team} data-reading><span>Owned by team {@render tl()}. {m.why}</span></span>{/if}
+{:else if access === 'view'}{#if showLine}<span class="owner-line more" data-owner={team} data-view-only><span>Owned by team {@render tl()}. You have view-only access.</span></span>{/if}{#if asks.length}<WhoCan {owner} />{/if}
+{:else if access === 'change'}{#if showLine}<span class="owner-line more" data-owner={team}><span>Owned by team {@render tl()}. You can change it.</span></span>{/if}
 {:else}{#if showLine}<span class="owner-line more" data-owner={team}><span>Owned by team {@render tl()}. {(drafts ?? (asks.length > 0 || drawnWith(`ask:${team}:`))) ? 'Your changes go to them as drafts they review.' : 'Only they change it.'}</span></span>{/if}<span class="ol-ask" bind:this={askEl} hidden={!askOn || undefined}>{#if !askOn}{:else if asks.length === 1}<Act action={askWant} class="btn{primary ? ' primary' : ''}{sm ? ' sm' : ''}" data-ask="1" aria-label={of ? `${asks[0].label} ${of}` : undefined} {busy} title="{asks[0].label}: the {team} team reviews it" onclick={() => ask(asks[0])}>{askSaid}</Act>{:else if asks.length}<MenuButton label={askSaid} aria={of ? `${askSaid} ${of}` : undefined} btn="sm" data={{ 'data-ask': '1' }}>{#each asks as a (a.label)}<Act action={askWant} class="ovm-i ovm-ask" {busy} onclick={(e) => ask(a, e)}>Ask to {lc(a.label)}</Act>{/each}</MenuButton>{/if}</span>{#if said}<span class="more" role="status">{said}</span>{/if}{/if}

@@ -6,6 +6,7 @@ import { pathOf, nav } from '../ui.svelte.ts';
 import { HOST_KEYS, seg } from '../data/urlParams.ts';
 import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';
 import { builderHref } from './doors.ts';
+import { when as answer, type May } from './acting.ts';
 import { personName, zoneName } from '../../lib/format.ts';
 import { noteShown } from '../../lib/live.svelte.ts';
 
@@ -357,8 +358,10 @@ export const capture = (el: Element | undefined | null, id: number) => { try { e
 // takes a team name by its pattern) and warn when the pick takes away the person's own right to change it (from: the owner
 // it has now, '' for a new one; may: whether the person may change what a team owns, session canChange)
 export const ownerChoices = (teams: readonly string[] | null, cur = ''): string[] | null => (teams ? [...new Set([...teams, ...(cur ? [cur] : [])])].sort() : null);
-export const ownerLossWords = (what: string, from: string, to: string, may: (team: string) => boolean) =>
-  to && to !== from && !may(to) && (!from || may(from)) ? `Handing ${what} to ${to} takes away your right to change it: once it is published, only people of ${to} change it, and you can only propose changes to them.` : '';
+// may: the permission answer for a team (RC85): only a refusal for to and an answer that lets the person act for from lose
+// a right; while either loads, nothing is said
+export const ownerLossWords = (what: string, from: string, to: string, may: (team: string) => May) =>
+  to && to !== from && answer(may(to), { loading: false, allowed: false, refused: true }) && (!from || answer(may(from), { loading: false, allowed: true, refused: false })) ? `Handing ${what} to ${to} takes away your right to change it: once it is published, only people of ${to} change it, and you can only propose changes to them.` : '';
 export const isTeamLabel = (l: string | undefined): l is string => !!l && !/^\d+ owners claim it$|^declared by contacts only$/.test(l);
 // askedToFix (V16, RC21): who is asked to fix a finding, the one sentence the drill, the to-do list and the service page
 // say. An owner label that is no team ('2 owners claim it', contacts only) never reads as 'the 2 owners claim it team'.

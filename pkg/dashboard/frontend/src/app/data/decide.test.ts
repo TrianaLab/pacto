@@ -5,7 +5,11 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { session, ownerOfKind, PLATFORM } from '../../lib/session.svelte.ts';
-import { may } from '../kit/acting.ts';
+import { may, when, type May } from '../kit/acting.ts';
+// the answer read through when (RC85): allowed, and a refusal's ask ('' while allowed or loading)
+const ok = (m: May) => when(m, { loading: false, allowed: true, refused: false });
+const askOf = (m: May) => when(m, { loading: '', allowed: '', refused: (r) => r.ask });
+
 // the kind owners the server's session serves (pkg/dashboard TestSessionKindOwners writes the fixture from it)
 const { kindOwners } = JSON.parse(readFileSync(join(__dirname, '../../../../testdata/kind-owners.json'), 'utf8')) as { kindOwners: Record<string, string> };
 import { whoPublishes, verbOf, VIEW_ONLY_WHY } from './changeFlow.ts';
@@ -42,9 +46,9 @@ describe('P4: every surface renders from the one decision', () => {
       const owner = ownerOfKind(o.kind, o.owner);
       // the one answer (RC85: a union, never a boolean): published by the person, a draft to the owning team, or refused
       const d = may({ owner, verb: 'publish' });
-      expect(d.may, 'the answer has landed').not.toBe('loading');
-      const publishes = d.may === 'allowed', drafts = d.may === 'refused' && d.ask === 'draft', view = d.may === 'refused' && !drafts;
-      if (view) expect(d.may === 'refused' && d.ask).toBe('access-request');
+      expect(when(d, { loading: false, allowed: true, refused: true }), 'the answer has landed').toBe(true);
+      const publishes = ok(d), drafts = askOf(d) === 'draft', view = !publishes && !drafts;
+      if (view) expect(askOf(d)).toBe('access-request');
       // Review's Who publishes and the verb
       const agent = who === 'agent';
       const said = whoPublishes({ agent, view });

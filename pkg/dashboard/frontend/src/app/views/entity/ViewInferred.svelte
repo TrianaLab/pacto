@@ -19,7 +19,7 @@ import { seenTone } from '../../data/facts.ts';
   import SecSection from './SecSection.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import type { DelItem } from '../../kit/del.ts';
-  import { mayWithdraw, objRef } from '../../kit/acting.ts';
+  import { mayWithdraw, objRef, door } from '../../kit/acting.ts';
   import { detailHref, q } from '../../kit/kit.ts';
   import Declare, { withdrawDraft, type DraftRef } from '../../kit/Declare.svelte';
   import { ApiError } from '../../data/shell/session.ts';
@@ -54,7 +54,8 @@ import { seenTone } from '../../data/facts.ts';
   const ref = $derived(objRef('service', m.name));
   const dels = $derived.by<DelItem[]>(() => {
     if (!q().get('drafts')) return [];
-    const d = (m.declare?.drafts ?? []).find((x) => x.digest && mayWithdraw({ ref }, byOf(x)).may === 'allowed');
+    // RC85: a draft whose answer still loads is kept: DelMenu draws its Withdraw busy until the answer lands, never dropped
+    const d = (m.declare?.drafts ?? []).find((x) => x.digest && door(mayWithdraw({ ref }, byOf(x))));
     if (!d?.digest) return [];
     const act = async () => {
       const no = await withdrawDraft(m.key, plan?.intentDigest || d.digest!, { tag: d.tag, digest: d.digest! });
