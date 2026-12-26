@@ -329,10 +329,8 @@ func deliveryWritesClause(m Modes, out capabilitiesAnswer) string {
 		return "; you may propose and cancel delivery operations, and a person approves them"
 	case m.Delivery == nil:
 		return "; you may not propose or cancel delivery operations, since this server serves no delivery"
-	case !out.Caller.ProposesDelivery:
-		return "; you may not propose or cancel delivery operations, since your class is not agent"
 	}
-	return ""
+	return "; you may not propose or cancel delivery operations, since your class is not agent"
 }
 
 // registryUnreachable is why registry does not answer a one-row listing
