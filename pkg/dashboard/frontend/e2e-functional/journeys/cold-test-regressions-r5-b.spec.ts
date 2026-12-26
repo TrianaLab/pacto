@@ -83,9 +83,9 @@ test.describe('cold test round 5, lane C', () => {
   });
 
   test('r5 C3 / r4 M10: a shared gateway stands on the entry side and its line points into the service', async ({ page }) => {
-    await open(page, BUILD); await ready(page);
-    await view(page).locator('[data-cb-pq]').fill('gateway');
-    await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
+    // R12-07 (RC86): edge-gateway's certificate covers none of the service's addresses, so the Add list does not offer it;
+    // the gateway page's Route a service through this gateway (?through=) still draws the route, and Review says the finding
+    await open(page, `${BUILD}&through=edge-gateway`); await ready(page);
     await expect(named(page, 'edge-gateway')).toBeVisible();
     const [g, s, w] = [await centre(page, 'edge-gateway'), await centre(page, SVC), await centre(page, 'payments-worker')];
     expect(g.y, 'the gateway stands with what calls the service, above it').toBeLessThan(s.y - 30);

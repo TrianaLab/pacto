@@ -12,9 +12,9 @@ test.describe('cold test round 17: outside prerequisites, verification and data'
 
   test('[UC-SERVICE-BUILD] edge: r17 B2 a route through a gateway that does not run and has no certificate for the address is a finding on Review, the approve dialog, the service page and its Uses row', async ({ page }) => {
     test.setTimeout(300_000);
-    await open(page, `#/build/service/${SVC}?env=test`); await ready(page);
-    await view(page).locator('[data-cb-pq]').fill('edge-gateway');
-    await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
+    // R12-07 (RC86): edge-gateway's certificate covers none of the service's addresses, so the Add list does not offer it;
+    // the gateway page's Route a service through this gateway (?through=) still draws the route, and Review says the finding
+    await open(page, `#/build/service/${SVC}?env=test&through=edge-gateway`); await ready(page);
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('[data-cf-verdict="warn"]'), 'never "found no problem" with a finding open').toBeVisible({ timeout: 30_000 });

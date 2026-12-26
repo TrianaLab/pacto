@@ -65,9 +65,9 @@ test.describe('UC-SERVICE-BUILD', () => {
   });
 
   test('[UC-SERVICE-BUILD] edge: r5 C4 r4 C11: a route through another team\'s gateway says why that team does not sign', async ({ page }) => {
-    await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
-    await view(page).locator('[data-cb-pq]').fill('edge-gateway');
-    await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
+    // R12-07 (RC86): edge-gateway's certificate covers none of the service's addresses, so the Add list does not offer it;
+    // the gateway page's Route a service through this gateway (?through=) still draws the route, and Review says the finding
+    await open(page, `${build(SVC)}&through=edge-gateway`); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`, { timeout: 15_000 });
     const d = await review(page);
     await expect(d.locator('[data-cf-who]')).toContainText(/edge-gateway belongs to team .+, who do not need to sign: a route is owned by the service the gateway sends traffic to, and team .+ keeps the shared gateway running/);
@@ -155,9 +155,9 @@ test.describe('UC-SERVICE-BUILD', () => {
   });
   // ── phase 3: public addresses, where a route serves and where the other end runs ──
   test('[UC-SERVICE-BUILD] edge: r5 B4: a route through a gateway shows its public address in each environment, under the gateway\'s base domain', async ({ page }) => {
-    await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
-    await view(page).locator('[data-cb-pq]').fill('edge-gateway');
-    await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
+    // R12-07 (RC86): edge-gateway's certificate covers none of the service's addresses, so the Add list does not offer it;
+    // the gateway page's Route a service through this gateway (?through=) still draws the route, and Review says the finding
+    await open(page, `${build(SVC)}&through=edge-gateway`); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     await expect(view(page).locator('[data-cb-pubaddr]')).toBeVisible({ timeout: 15_000 });
     // http-route's host is tunable, so environments that share a cluster each answer at their own address
     await expect(view(page).locator('[data-cb-addr="test"] input'), 'an editable address in test').toHaveValue(`${SVC}.test.apps.example.io`, { timeout: 15_000 });
@@ -174,9 +174,9 @@ test.describe('UC-SERVICE-BUILD', () => {
   // cold test 11 B2: one validator for the review and the status: the route the review plans publishes a valid contract,
   // and its reload draws it as the one connection it was drawn as, never a raw http-route block beside it (C13)
   test('[UC-SERVICE-BUILD] edge: r11 B2 C13: a route through a shared gateway publishes a contract the status calls valid', async ({ page }) => {
-    await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
-    await view(page).locator('[data-cb-pq]').fill('edge-gateway');
-    await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
+    // R12-07 (RC86): edge-gateway's certificate covers none of the service's addresses, so the Add list does not offer it;
+    // the gateway page's Route a service through this gateway (?through=) still draws the route, and Review says the finding
+    await open(page, `${build(SVC)}&through=edge-gateway`); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     await expect(view(page).locator('[data-cb-addr="test"] input')).toHaveValue(`${SVC}.test.apps.example.io`, { timeout: 15_000 });
     const d = await review(page);
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]'), 'the review plans it').toBeVisible({ timeout: 20_000 });

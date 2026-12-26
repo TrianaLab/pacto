@@ -195,11 +195,18 @@ test.describe('UC-SERVICE-BUILD', () => {
   test('[UC-SERVICE-BUILD] happy: route the service through the shared gateway', async ({ page }) => {
     await open(page, BUILD); await ready(page);
     await view(page).locator('[data-cb-pq]').fill('edge-gateway');
-    // cold test 3, C8: searching the shared gateway offers the route through it, in its own group, never a service to call
+    // R12-07 (RC86): edge-gateway's certificate covers none of the service's addresses, so the Add list does not offer it:
+    // it is listed only under Show not offered here, muted with that reason, and never as a service to call
+    await expect(view(page).locator('[data-cb-palsvc="edge-gateway"]'), 'not offered').toHaveCount(0);
+    await view(page).locator('[data-cb-showmuted]').check();
     const gw = view(page).locator('[data-cb-palsvc="edge-gateway"]');
-    await expect(gw).toContainText(`routes ${SVC} through it`);
+    await expect(gw).toHaveAttribute('aria-disabled', 'true');
+    await expect(gw).toContainText(/not offered: (its certificate covers only bookings\.apps\.example\.io|the registry holds no)/, { timeout: 15_000 });
     await expect(view(page).locator('details.cb-grp', { hasText: 'Services to call' }).locator('[data-cb-palsvc="edge-gateway"]')).toHaveCount(0);
-    await gw.click();
+    await gw.click({ force: true });
+    await expect(named(page, 'edge-gateway'), 'a muted entry takes no click').toHaveCount(0);
+    // the gateway page's Route a service through this gateway still routes it, and Review says what the certificate lacks
+    await open(page, `${BUILD}&through=edge-gateway`); await ready(page);
     await expect(named(page, 'edge-gateway')).toBeVisible();
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`, { timeout: 15_000 });
     await expect(view(page).locator('.cb-side')).toContainText(/reached through edge-gateway/);
@@ -692,10 +699,14 @@ test.describe('UC-SERVICE-BUILD', () => {
     }
     await view(page).locator('[data-cb-pq]').fill('');
     expect(await view(page).locator('[data-cb-palsvc]').evaluateAll((b) => b.map((x) => x.getAttribute('data-cb-palsvc')).filter((n) => /[:/]/.test(n ?? ''))), 'no raw key').toEqual([]);
-    await view(page).locator('details.cb-grp summary', { hasText: 'Shared gateways' }).click();
-    const first = view(page).locator('[data-cb-palsvc]').first();
+    // R12-07: the gateways are listed in one place: the shared ones first, in the group that lists the gateway offering
+    await view(page).locator('[data-cb-showmuted]').check();
+    const grp = view(page).locator('details.cb-grp', { has: page.locator('[data-cb-pal="off:gateway"]') });
+    await grp.locator('summary').click();
+    const first = grp.locator('.cb-items > li').first().locator('button');
     await expect(first).toHaveAttribute('data-cb-palsvc', 'edge-gateway');
     await expect(first).toContainText('shared gateway');
+    await expect(view(page).locator('[data-cb-gwgrp]'), 'no second gateway group').toHaveCount(0);
   });
 
   test('[UC-SERVICE-BUILD] happy: B6 a shared gateway says so on its page and routes a service through it in the builder', async ({ page }) => {
