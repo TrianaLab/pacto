@@ -65,6 +65,7 @@
   import { mapPlan } from '../../data/builder/mapReview.ts';
   import { edFrom, edGraph, edAvail, availIn, mapChanges, mapYaml, readMap, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import { byEnvOrder } from '../../data/builder/reads.ts';
+  import { heldOf, declaredOf as fleetDeclaredOf, refOf } from '../../data/builder/avail.ts';
   import { gpExpansion, declareSeed, type DeclareSeed } from '../../data/builder/reads.ts';
   import { GP_IS, builderHref, builderOrigin, type BuilderOrigin } from './arrives.ts';
   import { doorSaid, doorTitle } from '../../kit/doors.ts';
@@ -97,6 +98,12 @@
   // service's reference and owner
   let map = $state<PlatformMap | null>(null), cat = $state<Catalog | null>(null), pairs = $state<AttachPair[] | null>(null);
   let refs = $state<Record<string, string>>({}), refsWhole = $state(false), owners = $state<Record<string, string>>({}), names = $state<string[]>([]), more = $state(false), read = $state(false);
+  // R13-11 (RC86): the one registry answer (data/builder/avail heldOf): the index's references and the fleet's declared
+  // services, so declare, the Add list and the route panel agree on what is published
+  let fleetDeclared = $state<string[]>([]);
+  const held = $derived(heldOf({ refs, declared: fleetDeclared }));
+  // a call to a published service the index does not list plans with the fleet's published reference, read once
+  $effect(() => { const want = c.edges.filter((e) => e.kind === 'dep' && !e.pub).map((e) => node(c, e.to)?.name ?? '').filter((n) => n && !refs[n] && fleetDeclared.includes(n)); for (const n of new Set(want)) untrack(() => void refOf(n, refs).then((r) => { if (r && !refs[n]) refs = { ...refs, [n]: r }; })); });
   // the drawing waits for the platform map alone (its environments): the catalog, the attach pairs and the fleet's names
   // fill the palette as they land, so a slow read of 500 names never leaves the page on "Reading the platform…" (the
   // crawl shard at 1440 that drew no builder)
@@ -106,7 +113,7 @@
   let namesRead: Promise<unknown> = Promise.resolve();
   $effect(() => { untrack(() => void (namesRead = Promise.all([soft(readMap()), soft(catalogWithFacts()), soft(readAttachments()), soft(listBlocks({ kind: 'service', pageSize: 200 })), soft(serviceNames())]).then(([m, ct, at, svcs, sn]) => {
     // a read that failed is unknown, never a page left reading forever
-    if (m) map = m; mapRead = true; cat = ct; pairs = at ? at.pairs ?? [] : null; refs = Object.fromEntries((svcs?.blocks ?? []).map((b) => [b.name, b.ref])); refsWhole = !!svcs && !svcs.nextCursor;
+    if (m) map = m; mapRead = true; cat = ct; pairs = at ? at.pairs ?? [] : null; refs = Object.fromEntries((svcs?.blocks ?? []).map((b) => [b.name, b.ref])); refsWhole = !!svcs && !svcs.nextCursor && !!sn && !sn.more; fleetDeclared = fleetDeclaredOf(sn);
     owners = sn?.owners ?? {}; names = sn?.names ?? []; more = !!sn?.more; fleetNames = sn; read = true;
     // the fleet's shared gateways: the services that claim the gateway offering
     const gk = ct?.offerings.find((o) => o.n === 'gateway')?.key;
@@ -357,7 +364,7 @@
     if (reading.length) return { code: 'Reading', message: `Pacto is reading what ${andList(reading)} ${reading.length > 1 ? 'bring' : 'brings'} to the service` };
     // a route planned before Pacto read its gateway's base domains would publish with no host
     if (gwReading.length) return { code: 'Reading', message: `Pacto is reading where ${andList(gwReading)} ${gwReading.length > 1 ? 'answer' : 'answers'}` };
-    const b = blockedOf(c, offs, pairs ?? undefined, reading, refsWhole ? refs : undefined); if (b) return b;
+    const b = blockedOf(c, offs, pairs ?? undefined, reading, refsWhole ? held : undefined); if (b) return b;
     const { now } = changesOf(c, offs, refs, where);
     const m = mapDirty && map && G && md ? (mapChanges(map, G, md, () => [], mapYaml(G, md), 'canvas') as BlockChangeBody[]) : [];
     return [...m, ...now];
@@ -473,7 +480,7 @@
   // R4-03: a reload or a closed tab loses nothing once the draft is kept in this browser (its stored stamp is this tab's):
   // the browser's Leave site? asks only while an edit is not kept yet
   $effect(() => untrack(() => guardLeave((to) => (nChanges && !c.untouched && !stays(to) && !(to === '' && !!seq && seqOf(c.id) === seq && saved === JSON.stringify($state.snapshot(c))) ? `Your changes to ${scope || 'the service'} are not published. If you leave, they stay as a draft in this browser until you publish or undo them.` : ''))));
-  const blocked = $derived(blockedOf(c, offs, pairs ?? undefined, reading, refsWhole ? refs : undefined));
+  const blocked = $derived(blockedOf(c, offs, pairs ?? undefined, reading, refsWhole ? held : undefined));
   // cold test 13 C4: an attachable that goes on nothing yet asks for its target first; its host and issuer follow from it
   const looseBy = $derived(new Map((pairs ? looseOf(c, pairs, offs) : []).map((l) => [l.node.id, l])));
   const unplaced = $derived(new Set([...looseBy.values()].filter((l) => l.attach).map((l) => l.node.id)));
@@ -1110,13 +1117,13 @@
   // R12-07 (RC86): a shared gateway is offered only when the registry holds it and its certificate covers the service's
   // addresses (data/builder/catalog.ts sharedOffered); a candidate that does not fit is neither a route nor a call here
   const gwCands = $derived(svcs.filter((x) => x.gw)), plainSvcs = $derived(svcs.filter((x) => !x.gw));
-  const gwAll = $derived(sharedOffered(gwCands, refs, gwFacts, { name: scope, envs: runsIn }));
+  const gwAll = $derived(sharedOffered(gwCands, held, gwFacts, { name: scope, envs: runsIn }));
   // one not offered stays out of reach, listed muted with its reason under Show not offered here, as every muted entry is
   const gwSvcs = $derived(gwAll.filter((x) => !x.why || showMuted));
   const mutedN = $derived(palette.some((p) => p.muted) || gwAll.some((x) => !!x.why));
   const groups = $derived([...new Set(palette.map((p) => p.group))]);
   // R7-02 (RC12): every group of the Add list carries its own figure with its rows, so a heading never counts other rows
-  const palGroups = $derived(groups.map((g) => ({ rows: palette.filter((p) => p.group === g && (showMuted || !p.muted) && paletteMatch(p, pq)).sort((a, b) => nameRank(a.label, pq) - nameRank(b.label, pq)), scope: g })));
+  const palGroups = $derived(groups.map((g) => ({ rows: palette.filter((p) => p.group === g && (showMuted || !p.muted || p.key.startsWith('wait:')) && paletteMatch(p, pq)).sort((a, b) => nameRank(a.label, pq) - nameRank(b.label, pq)), scope: g })));
   // R12-07: the one place gateways are listed: the group that lists the gateway offering takes the shared ones too
   const gwGroup = $derived(gwSvcs.length ? palGroups.find((pg) => pg.rows.some((r) => r.model === 'offering-gateway'))?.scope ?? '' : '');
   // R7-14: at scale the services to call are paged, never cut at a fixed number with the rest out of reach; a search starts
