@@ -36,6 +36,9 @@
   // a side longer than seven shows six and a "+N more" node that opens the rest in the drawing's own panel (#600 M15r):
   // never a silent cap and never a table
   const cap = (a: FocusNode[]): FocusNode[] => (a.length > 7 ? a.slice(0, 6).concat([{ label: `+${a.length - 6} more`, sub: 'open the list', tone: 'none', more: true }]) : a);
+  // R13-21 (RC40): a side whose heading counts more than it draws ends on '+N more' for the rest, so the number beside the
+  // drawing always equals its nodes plus the more ("3 consumers" over two names)
+  const withRest = (a: FocusNode[], f?: { total: number }): FocusNode[] => (f && f.total > a.length ? a.concat([{ label: `+${f.total - a.length} more`, sub: 'not named by this answer', tone: 'unknown' }]) : a);
   let panel = $state<'l' | 'r' | null>(null);
   const rest = $derived(panel ? ((panel === 'l' ? spec.left : spec.right) ?? []).slice(6) : []);
   const togglePanel = (side: 'l' | 'r') => (panel = panel === side ? null : side);
@@ -55,7 +58,7 @@
   const cSub = (w: number) => (spec.center.sub ? wrapAll(spec.center.sub, w - 16, 6.2) : []);
   const markH = (n: FocusNode, w: number) => (n.mark ? markLines(n, w).length * 16 + subLines(n, w).length * 14 + (n.sub ? 8 : 0) + 12 : 0);
   const layout = $derived.by(() => {
-    const L = cap(spec.left || []), R = cap(spec.right || []); const out: Item[] = []; let H: number; let W = W0;
+    const L = cap(spec.left || []), R = cap(withRest(spec.right || [], spec.rtFig)); const out: Item[] = []; let H: number; let W = W0;
     if (!narrow) {
       const need = Math.max(0, ...L.concat(R).map((n) => fitW(n.label, 7.4) / 2 + 52)); // wide enough that two lines hold the longest name, up to 30% of the width
       let nw = Math.min(Math.max(250, Math.min(need, W * 0.3)), Math.max(170, W * 0.22, Math.min(need, W * 0.3))), cw = Math.min(260, Math.max(180, W * 0.22)), nh = 46;
