@@ -32,7 +32,10 @@ test.describe('unified audit round 14: the builder', () => {
   });
 
   test('[UC-SERVICE-BUILD] edge: R14-08 a kept draft offers Discard draft after a reload, and Discard takes it back', async ({ page }) => {
-    await open(page, '#/services/payments-webhooks?edit=1&env=test&add=postgresql');
+    // a draft is kept once the person's own input changes the drawing (R12-06): the first add is from the Add list
+    await open(page, '#/services/payments-webhooks?edit=1&env=test');
+    await expect(view(page).locator('.cb-room .iso-n[data-name="payments-webhooks"]').last()).toBeVisible({ timeout: 30_000 });
+    await view(page).locator('[data-cb-pq]').fill('postgresql'); await view(page).locator('[data-cb-pal="off:postgresql"]').click();
     const bar = view(page).locator('[data-cb-bar]');
     await expect(bar).not.toHaveAttribute('data-cb-bar', '0', { timeout: 30_000 });
     await page.reload();
