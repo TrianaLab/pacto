@@ -1439,14 +1439,13 @@ func UnpinnedNext(r Ref) (cli, mcp string) {
 		kind = ""
 	}
 	cli = "pacto block list --q " + name + " --registry " + registry
-	q, _ := json.Marshal(name) // a string always encodes; quoted, so a name never breaks out of its JSON string
 	// the MCP call names the registry the CLI does, so filling one fills
-	// both (refusal.AtRegistry, unified audit R13-34)
-	mcp = `pacto_block_list {"q":` + string(q) + `,"registry":"` + registry + `"}` // a registry path or the placeholder: no character JSON escapes
+	// both (refusal.AtRegistry, unified audit R13-34); its arguments are one
+	// encoded object, so no value breaks out of its JSON string
+	mcp = "pacto_block_list " + encodeMCPArgs(map[string]string{"q": name, "registry": registry})
 	if kind != "" {
-		ref, _ := json.Marshal(kind + "/" + name)
 		cli = "pacto block get " + kind + "/" + name + " --registry " + registry + ", which reads the newest, or " + cli
-		mcp = `pacto_block_get {"ref":` + string(ref) + `,"registry":"` + registry + `"}, which reads the newest, or ` + mcp
+		mcp = "pacto_block_get " + encodeMCPArgs(map[string]string{"ref": kind + "/" + name, "registry": registry}) + ", which reads the newest, or " + mcp
 	}
 	return cli + " (every row pinned to its digest)", mcp
 }

@@ -358,11 +358,19 @@ func (k *Kernel) bareName(ctx context.Context, registry string, r Ref) *refusal.
 		return refusal.New(refusal.BlockRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change").
 			WithCLI(cli).WithMCP(mcp).AtRegistry(reg)
 	}
-	ref, _ := json.Marshal(refs[0])
-	regJSON, _ := json.Marshal(reg)
 	return refusal.New(refusal.BlockRefNotPinned, r.String(), r.String()+" names no kind and no digest, so which block it means is unknown: name it "+strings.Join(refs, " or ")+
 		", which reads the newest of it").WithClosest(refs[0]).
-		Corrects("pacto block get "+refs[0]+" --registry "+refusal.ShellQuote(reg), `pacto_block_get {"ref":`+string(ref)+`,"registry":`+string(regJSON)+`}`)
+		Corrects("pacto block get "+refs[0]+" --registry "+refusal.ShellQuote(reg), "pacto_block_get "+encodeMCPArgs(map[string]string{"ref": refs[0], "registry": reg}))
+}
+
+// encodeMCPArgs is an MCP call's arguments as one JSON object, its keys
+// sorted, so no value breaks out of its JSON string.
+func encodeMCPArgs(args map[string]string) string {
+	var b strings.Builder
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false) // a placeholder reads <host/path>, never \u003chost/path\u003e
+	_ = e.Encode(args)     // a map of strings always encodes
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // boolInt is 1 for true, 0 for false.
