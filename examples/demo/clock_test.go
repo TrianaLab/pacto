@@ -2,9 +2,11 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The demo tab runs on one fixed epoch (C5): boot.js pins the page's clock
@@ -93,5 +95,44 @@ func TestDemoAddressDecidesTheFleet(t *testing.T) {
 	}
 	if !regexp.MustCompile(`\["scale", "fixture", "state", "demo", "empty", "fail"\]\.forEach[\s\S]{0,200}q\.set\(k[\s\S]{0,300}history\.replaceState`).MatchString(s) {
 		t.Fatal("boot.js leaves a hash-only scale where the page's own links drop it")
+	}
+}
+
+// R13-17 (RC34): the demo's clock is fixed. Between writes every stamp the server makes (an as-of, a readiness, a tick
+// of the organization's promoter) reads storyNow, which only a person's write moves on; no engine source reads the wall
+// clock beyond the instant it loaded.
+func TestDemoClockDoesNotAdvanceAcrossTicks(t *testing.T) {
+	clock, last := demoClock, lastWrite
+	t.Cleanup(func() { demoClock, lastWrite, writeClock = clock, last, time.Time{} })
+	demoClock, lastWrite, writeClock = time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC), time.Time{}, time.Time{}
+	a := writeNow()
+	time.Sleep(20 * time.Millisecond)
+	if b := writeNow(); !a.Equal(b) || !b.Equal(demoClock) {
+		t.Fatalf("the clock moved between reads: %v then %v (want %v)", a, b, demoClock)
+	}
+	writeClock = demoClock.Add(3 * time.Minute)
+	writeNow()
+	writeClock = time.Time{}
+	if got := storyNow(); !got.Equal(demoClock.Add(3 * time.Minute)) {
+		t.Fatalf("a write did not move the story clock to its time: %v", got)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if got := writeNow(); !got.Equal(demoClock.Add(3 * time.Minute)) {
+		t.Fatalf("the clock moved after the write: %v", got)
+	}
+	files, _ := filepath.Glob("*.go")
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(b), "\n") {
+			if strings.Contains(line, "time.Now()") && !strings.HasPrefix(line, "var demoClock = ") {
+				t.Errorf("%s:%d reads the wall clock: %s", f, i+1, strings.TrimSpace(line))
+			}
+		}
 	}
 }

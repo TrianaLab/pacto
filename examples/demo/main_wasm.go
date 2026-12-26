@@ -296,7 +296,7 @@ func (f *demoFolder) readyLater(rev fleet.RawRevision, c block.Change) {
 	}
 	go func() {
 		time.Sleep(demoReadyAfter)
-		f.ready = requestTurn(f.ready, requestReady(f.cur.Load(), rev, c, time.Now().UTC()))
+		f.ready = requestTurn(f.ready, requestReady(f.cur.Load(), rev, c, storyNow()))
 		if err := f.fold(); err != nil {
 			js.Global().Get("console").Call("error", "the request's resources did not fold: "+err.Error())
 		}
@@ -428,7 +428,7 @@ func dispatch(event string) {
 func (w *orgWorld) live(period time.Duration, moved func()) {
 	time.AfterFunc(period, func() {
 		guarded("the organization's promoter", func() {
-			w.tick(time.Now())
+			w.tick(storyNow())
 			moved()
 		})()
 		w.live(period, moved)

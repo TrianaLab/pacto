@@ -1418,7 +1418,7 @@ func pactoView(env string, r delivery.Revision, findings ...delivery.FindingView
 	var p delivery.PactoView
 	c := r.Bundle.Contract
 	p.Metadata.Namespace, p.Metadata.Name = env, c.Service.Name
-	p.Status.ContractStatus, p.Status.LastReconciledAt, p.Status.Findings = "Compliant", stamp(time.Now()), findings
+	p.Status.ContractStatus, p.Status.LastReconciledAt, p.Status.Findings = "Compliant", stamp(storyNow()), findings
 	p.Status.EvaluatedRevision = &delivery.EvaluatedView{ContractDigest: delivery.ContractDigest(r.ContractRef), KernelCoverage: "Complete"}
 	return p
 }

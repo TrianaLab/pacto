@@ -74,7 +74,7 @@ func forbidden(err error) bool {
 // ponytail: a list per request with the caller's token, polled by the UI;
 // add a per-session informer if list load shows on the apiserver.
 func (s *Server) lists(ctx context.Context, api DeliveryAPI, withOps bool) ([]delivery.StageObject, []delivery.OperationObject, Listing, error) {
-	l := Listing{Listing: delivery.Listing{AsOf: time.Now().UTC().Format(time.RFC3339), Completeness: "complete"}, scope: s.opts.DeliveryNamespace}
+	l := Listing{Listing: delivery.Listing{AsOf: s.now().UTC().Format(time.RFC3339), Completeness: "complete"}, scope: s.opts.DeliveryNamespace}
 	namespaces := []string{s.opts.DeliveryNamespace}
 	if namespaces[0] == "" {
 		// Both at once: for a new person each waits on a permission check.
@@ -1528,7 +1528,7 @@ func (s *Server) deliveryHistory(ctx context.Context, in *historyInput) (*histor
 	}
 	keep := delivery.EntryFilter{Cause: in.Cause, CorrelationID: in.CorrelationID}
 	out := &historyOutput{}
-	out.Body.Listing = Listing{Listing: delivery.Listing{AsOf: time.Now().UTC().Format(time.RFC3339), Completeness: "complete"}}
+	out.Body.Listing = Listing{Listing: delivery.Listing{AsOf: s.now().UTC().Format(time.RFC3339), Completeness: "complete"}}
 	one := in.Namespace != "" && in.Stage != ""
 	// describe: the Stages were read, so their artifacts can be asked for
 	// versions. A Stage that cannot be read still has a history to ask for.

@@ -867,7 +867,7 @@ func (s *Server) readPaged(ctx context.Context, k *block.Kernel, r block.Ref, in
 	}
 	p := block.Page{Cursor: pos, Limit: limit}
 	if in.Detail == "history" {
-		h, err := k.History(ctx, r, p, time.Now())
+		h, err := k.History(ctx, r, p, s.now())
 		if h.Next != "" {
 			h.Next = fleet.EncodeCursor(h.Next, 0, digest)
 		}
@@ -882,7 +882,7 @@ func (s *Server) readPaged(ctx context.Context, k *block.Kernel, r block.Ref, in
 	if scope != nil {
 		visible = block.UseIn(scope)
 	}
-	c, err := k.Consumers(ctx, r, p, visible, time.Now())
+	c, err := k.Consumers(ctx, r, p, visible, s.now())
 	if c.Next != "" {
 		c.Next = fleet.EncodeCursor(c.Next, 0, digest)
 	}

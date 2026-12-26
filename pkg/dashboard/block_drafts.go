@@ -564,7 +564,7 @@ func (s *Server) blockDrafts(ctx context.Context, st BlockDrafts, in *blockDraft
 		}
 	}
 	limit, _ := fleet.PageSize(in.PageSize) // the schema bounds it
-	asOf := time.Now().UTC()
+	asOf := s.now().UTC()
 	all, err := st.List(ctx)
 	if err != nil {
 		return nil, blockError(err)

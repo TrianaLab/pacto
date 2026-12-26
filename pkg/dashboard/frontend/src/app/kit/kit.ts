@@ -76,7 +76,8 @@ export const when = localStamp;
 // as every other time does (unified audit round 1, U39, RC34): "every day at 03:00"; the zone label names it once
 export const localClock = (text: string, at = new Date()) => text.replace(/\b([01]?\d|2[0-3]):([0-5]\d) ?UTC\b/g, (_, h: string, m: string) => {
   const d = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate(), +h, +m));
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  // R13-17 (RC34): the converted time names its zone, so a cause's time never sits zoneless beside the page's own times
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} ${zoneName(d)}`;
 });
 // isoStamp: a time in an export (a CSV, a copied command): ISO 8601 on the reader's clock with its offset, so the file
 // states its zone (2026-11-23T03:00:00+01:00)

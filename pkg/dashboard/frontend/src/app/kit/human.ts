@@ -118,8 +118,8 @@ export const rowWord = (row: string): string => {
   const name = v.get('name') ?? v.get('service') ?? v.get('label');
   return name ?? [...v.values()].filter((x) => x && !/^(?:true|false|\d+)$/.test(x)).map((x) => human(x)).join(' ');
 };
-// R13-07: a freeze or pause object's generated name ahead of the promoter's words (payments-freeze-61: frozen by
-// alice@example.com: while …) reads as who froze it and why ('Frozen by Alice: while …'); the object name stays behind Code
+// R13-07: a freeze or pause object's generated name ahead of the promoter's words (<service>-freeze-<n>: frozen by
+// <who>: <why>) reads as who froze it and why ("Frozen by <person>: <why>"); the object name stays behind Code
 const FREEZE_NAME = /(\b[Ff]rozen:?\s+)?\b[a-z][\w-]*-(?:freeze|pause)-[0-9a-f]+:\s+(frozen|paused) by\s+([^:]+?):\s*/g;
 const freezeWords = (m: string, pre: string | undefined, how: string, who: string, at: number, all: string) => `${pre || at === 0 || /[.!?]\s*$/.test(all.slice(0, at)) ? cap(how) : how} by ${who}: `;
 // R13-07: a label written twice in a row ('agent access agent access') reads once

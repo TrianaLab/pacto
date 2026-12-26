@@ -1,12 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { localStamp, localClock, isoStamp, dateOnly } from './kit.ts';
+import { zoneName } from '../../lib/format.ts';
 
 // U39 (RC34): one time formatter; a UTC time of day reads on the reader's clock, and an export states its zone
 describe('the one time formatter', () => {
   const at = new Date('2026-11-23T12:00:00Z');
   const local = (iso: string) => localStamp(iso).slice(11);
-  it('reads a UTC time of day on the reader clock, the way localStamp writes a time', () => {
-    expect(localClock('Backs up every day at 02:00 UTC.', at)).toBe(`Backs up every day at ${local('2026-11-23T02:00:00Z')}.`);
+  // R13-17 (RC34): and names the reader's zone beside it, so a cause's time is never zoneless
+  it('reads a UTC time of day on the reader clock, the way localStamp writes a time, naming the zone', () => {
+    expect(localClock('Backs up every day at 02:00 UTC.', at)).toBe(`Backs up every day at ${local('2026-11-23T02:00:00Z')} ${zoneName(new Date('2026-11-23T02:00:00Z'))}.`);
     expect(localClock('no time here', at)).toBe('no time here');
   });
   it('writes an export time with its offset, and a date one way', () => {
