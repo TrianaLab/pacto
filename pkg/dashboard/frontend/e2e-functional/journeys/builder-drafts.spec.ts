@@ -2,16 +2,20 @@
 // service it started, and Discard draft, each offer the 10 s Undo (data/facts removeDraft) and Undo puts the draft back
 // whole; a second add of what the draft holds adds nothing and says so. destructive.arch.test.ts holds every builder
 // Remove and Discard control to the same flow; draftStore.test.ts drives every draft kind through edit, ask and remove.
+// A draft is keyed by its record's identity (draftStore.recId: kind, name, source and base as JSON), so the Undo control
+// is draft-remove:["canvas",...; and a draft exists only once the person's own input changed the drawing (R12-06), so the
+// first add is the person's, from the Add list, and the second is the door's.
 import { type Page } from '@playwright/test';
 import { test, expect, open, view, settled, LIVE } from './lib';
 
 const ENV = 'test';
 const go = async (page: Page, h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
-const undo = (page: Page) => page.locator('#toast [data-undo^="draft-remove:canvas:"]');
+const undo = (page: Page) => page.locator(`#toast [data-undo^='draft-remove:["canvas",']`);
+const pal = async (page: Page, offering: string) => { await view(page).locator('[data-cb-pq]').fill(offering); await view(page).locator(`[data-cb-pal="off:${offering}"]`).click(); await view(page).locator('[data-cb-pq]').fill(''); };
 
 test.describe('UC-SERVICE-BUILD', () => {
   test.skip(LIVE, 'the journey keeps drafts in the browser demo\'s tab');
-  test.beforeEach(async ({ page }) => { await page.addInitScript(() => { if (!sessionStorage.getItem('r610')) { Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:')).forEach((k) => localStorage.removeItem(k)); sessionStorage.setItem('r610', '1'); } }); });
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => { if (!sessionStorage.getItem('r610')) { Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:') && k.includes('"canvas"')).forEach((k) => localStorage.removeItem(k)); sessionStorage.setItem('r610', '1'); } }); });
 
   test('[UC-SERVICE-BUILD] edge: R6-10 Remove of a new service offers Undo, which brings the whole draft back', async ({ page }) => {
     await open(page, `#/build/service?env=${ENV}`);
@@ -38,7 +42,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, `#/services/${SVC}?edit=1&env=${ENV}`);
     await expect(view(page).locator(`.cb-room .iso-n[data-name="${SVC}"]`).last()).toBeVisible({ timeout: 30_000 });
     const bar = view(page).locator('[data-cb-bar]');
-    await go(page, `#/services/${SVC}?edit=1&env=${ENV}&add=postgresql`);
+    await pal(page, 'postgresql');
     await expect(bar).not.toHaveAttribute('data-cb-bar', '0', { timeout: 20_000 });
     const n = await bar.getAttribute('data-cb-bar');
     // the same door again, on a page opened anew
