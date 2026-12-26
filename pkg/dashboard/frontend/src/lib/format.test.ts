@@ -95,3 +95,13 @@ describe('the one duration formatter (R10-34)', () => {
     expect(agoText(new Date(Date.now() - 7200e3).toISOString())).toBe('2 h ago');
   });
 });
+
+// R12-38 (RC-minor): one pluralizer, the regular English plural
+import { pluralOf, plural as pl } from './format.ts';
+describe('the one pluralizer', () => {
+  it('writes the regular English plural', () => {
+    expect(['dependency', 'day', 'policy', 'key', 'process', 'box', 'match', 'service'].map(pluralOf)).toEqual(['dependencies', 'days', 'policies', 'keys', 'processes', 'boxes', 'matches', 'services']);
+    expect(pl(2, 'dependency')).toBe('2 dependencies');
+    expect(pl(10171, 'service')).toBe('10,171 services');
+  });
+});

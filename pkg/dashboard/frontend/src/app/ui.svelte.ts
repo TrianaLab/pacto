@@ -168,6 +168,8 @@ export async function copyText(text: string, msg = 'Prompt copied') {
   let live = document.getElementById('copy-live');
   if (!live) { live = document.createElement('span'); live.id = 'copy-live'; live.className = 'visually-hidden'; live.setAttribute('aria-live', 'polite'); document.body.append(live); }
   live.textContent = msg;
+  // R12-38 (RC-minor): the confirmation is said once and leaves with the mark, never read again on the next page
+  setTimeout(() => { if (live.textContent === msg) live.textContent = ''; }, 2000);
 }
 
 // The theme (flow audit M1): the person's choice once they made one (saved, or ?theme= in the address, which is saved
@@ -180,7 +182,8 @@ export const themeOf = (saved: string | null, asked: string | null, osDark: bool
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
 // The address as state: a component that reads the hash query (a listbox's selection, a chip) follows it.
 export const nav = $state({ hash: location.hash });
-addEventListener('hashchange', () => (nav.hash = location.hash));
+// R12-38 (RC-minor): a copy confirmation belongs to the page it was said on: a new page clears it
+addEventListener('hashchange', () => { if (pathOf(nav.hash) !== pathOf()) { const c = document.getElementById('copy-live'); if (c) c.textContent = ''; } nav.hash = location.hash; });
 // The tab title (maintainer 2026-12-17 12:45): the page's visible h1 followed by " - Pacto" (Home: "Home - Pacto"), never
 // the product name twice. PageHeader sets it from its own h1; the shell calls titleFromPage for a page drawn without one.
 export const tabTitle = (h1: string | null | undefined) => { const t = (h1 ?? '').replace(/\s+/g, ' ').trim(); return !t || t === 'Pacto' ? 'Pacto' : `${t} - Pacto`; };
