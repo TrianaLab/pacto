@@ -71,3 +71,13 @@ it('no link the app writes is an old address the router moves', () => {
   const bad = files(SRC).filter((f) => !/app\/router\.ts$/.test(f)).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(HREF)].filter((m) => !m[1].endsWith('/') && !/startsWith\($/.test(m.input!.slice(Math.max(0, m.index! - 12), m.index! + 1).slice(0, -1)) && movedTo(m[1])).map((m) => `${relative(SRC, f)}: ${m[1]} -> ${movedTo(m[1])}`));
   expect([...new Set(bad)]).toEqual([]);
 });
+
+// R12-28 (RC52): the create flow's one href builder never writes an old address, for any goal the product names (Import a
+// catalog wrote #/build/new?goal=catalog, which the router moved under the old-address notice)
+it('every create goal and every Build door lands where the router keeps it', async () => {
+  const { CF_GOALS, cfHref, cfGoalHref } = await import('./data/api/arrives.ts');
+  const { BUILD_GOALS } = await import('./kit/vocab.ts');
+  const goals = [...new Set([...CF_GOALS.map(([g]) => g), ...Object.keys(BUILD_GOALS)])];
+  const moved = goals.flatMap((g) => [cfHref(g, 1), cfHref(g, 2, { edit: 'x' }), cfGoalHref(g), BUILD_GOALS[g]?.[1] ?? ''].filter((h) => h && movedTo(h)).map((h) => `${g}: ${h} -> ${movedTo(h)}`));
+  expect(moved).toEqual([]);
+});

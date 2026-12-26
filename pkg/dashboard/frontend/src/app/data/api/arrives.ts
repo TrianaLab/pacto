@@ -66,7 +66,9 @@ export const cfSteps = (goal: string): string[] => (goal === 'golden-path' ? ['W
 // releases that run), a golden path's in the portals Pacto reads (a Backstage catalog), never "in your clusters"
 export const cfFoundWhere = (goal: string) => (goal === 'golden-path' ? 'in your portals' : 'in your clusters');
 // extra carries an edit's target and the page it returns to (?edit=<name>&back=#/...), never kept anywhere else
-export const cfHref = (goal: string, step: number | string, extra: Record<string, string> = {}) => '#/build/new?' + new URLSearchParams({ goal, step: String(step), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v)) }).toString();
+// R12-28 (RC52): only the four-step goals (CF_FLOWS) live at #/build/new; any other goal is its door's address (BUILD_GOALS),
+// never an old address the router moves under the old-address notice (Import a catalog opened #/build/new?goal=catalog)
+export const cfHref = (goal: string, step: number | string, extra: Record<string, string> = {}) => !CF_FLOWS.includes(goal) ? (BUILD_GOALS[goal]?.[1] ?? '#/build') : '#/build/new?' + new URLSearchParams({ goal, step: String(step), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v)) }).toString();
 // The stored draft of a create flow, for the edit the address names: the same edit keeps it, another edit starts from
 // that name alone, and a new flow never inherits an edit (#600 M15l).
 export function cfDraftFor<T extends { edit?: string; name?: string }>(stored: T, edit: string): Partial<T> {
