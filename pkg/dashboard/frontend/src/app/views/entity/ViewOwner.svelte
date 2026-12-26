@@ -63,6 +63,8 @@
   // narrowed and paged on the server (object <show>|<match>, pkg/facts servicesShown; kit/FactList); the page's own
   // service models only dress its rows
   const listAt = $derived(sq || sf ? { team: tk, object: `${sf}|${sq}` } : { team: tk });
+  // the heading counts the very answer the list pages: under a filter, what the filter keeps
+  const LS = $derived(fact('services', listAt));
   const byName = $derived(new Map(m.services.map((v) => [v.name, v])));
   const per = 24;
   // one page of the answer's rows, grouped: a row the page's models do not hold is drawn by its name (Domain not declared)
@@ -102,7 +104,7 @@
 <!-- the team's slice (U36): the attention query read with this team as its scope, said as what waits on the team -->
 <TodoRail model={T} of={{ name: m.name, on: `team ${m.name}`, scope: { team: tk }, keep: () => true }}>{#snippet drawing()}<Fig cls="fig-fleet" question="What does {m.name} run?" answer="Its services and how they call each other; select one to open it."><FleetMap scope={{ scope: 'teams', teams: tk }} queue={false} /></Fig>{/snippet}</TodoRail>
 <!-- R6-40: what the team owns is the page's answer, never hidden under More details -->
-<section class="sec"><h2>Every service it owns <span class="more"><FactFig f={S} /></span></h2>
+<section class="sec"><h2>Every service it owns <span class="more"><FactFig f={LS} /></span></h2>
   <!-- the search and filters show only when the list is longer than one page (flow audit C8: no "Find among 1") -->
   {#if S.state === 'known' && S.total > per}  <div class="bar"><input class="tsearch" type="search" placeholder="Find among {factSaid(S)}" value={p.get('tq') || ''} data-f="tq" aria-label="Find a service of {m.name}" onchange={(e) => (location.hash = withQ(pathOf(), { tq: e.currentTarget.value, wpage: '' }))}>
     <span class="seg" role="group" aria-label="Show">{#each [['', 'All'], ['problems', 'Problems'], ['inferred', 'Inferred']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { ts: v2, wpage: '' })} aria-current={sf === v2 ? 'true' : undefined}>{l}</a>{/each}</span>

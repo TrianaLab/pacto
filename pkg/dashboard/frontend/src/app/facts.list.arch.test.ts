@@ -78,6 +78,15 @@ export function listOffences(f: string, src: string): string[] {
       const sib = nodes.slice(i + 1).find((x) => !(x.type === 'Text' && !String(x.data).trim()) && x.type !== 'Comment');
       for (const _ of sib ? [sib] : []) {
         walk(sib, (e, up) => {
+          // a FactList under the heading pages the heading's own fact: its key is the key the heading's figure reads
+          if (e.type === 'Component' && e.name === 'FactList') {
+            const ka = (e.attributes as N[]).find((a) => a.type === 'Attribute' && a.name === 'k');
+            const v = ka?.value as N | N[] | true | undefined;
+            const kt = Array.isArray(v) ? (v[0].type === 'Text' ? `'${String(v[0].data)}'` : text(code, v[0].expression as N)) : v && v !== true ? text(code, (v as N).expression as N) : '';
+            const fx = reads(X, defs, '').replace(/\s/g, ''), kx = reads(kt, defs, '').replace(/\s/g, '');
+            if (!kx || !(fx.includes(kx) || fx.includes(kx.replace(/'/g, '"')))) out.push(`${f}: <FactList k=${kt}> under a heading that draws ${X}`);
+            return;
+          }
           if (e.type !== 'EachBlock' || up.some((u) => u.type === 'Component' && u.name === 'FactList')) return;
           // a list a nested heading heads (an h3 inside the block, before it) is judged by that heading, never this one
           const chain = [...up, e];
@@ -123,7 +132,8 @@ describe('fact readers (RC12, RC13, RC60)', () => {
     const sec = `<script lang="ts">const FA = fact('security.advisories');</script><h2>Open advisories <FactFig f={FA} /></h2><ul>{#each V.advisories as a (a.id)}<li>{a.id}</li>{/each}</ul>`;
     expect(listOffences('x/SecLens.svelte', sec)).toHaveLength(1);
     expect(listOffences('x/A.svelte', `<h2>Ok <FactFig f={FA} /></h2><ul>{#each FA.rows as r (r)}<li>{r}</li>{/each}</ul>`)).toEqual([]);
-    expect(listOffences('x/A.svelte', `<h2>Ok <FactFig f={FA} /></h2><FactList k="x">{#snippet list(rows)}{#each rows as r (r)}<i>{r}</i>{/each}{/snippet}</FactList>`)).toEqual([]);
+    expect(listOffences('x/A.svelte', `<script lang="ts">const FA = $derived(fact('x'));</script><h2>Ok <FactFig f={FA} /></h2><FactList k="x">{#snippet list(rows)}{#each rows as r (r)}<i>{r}</i>{/each}{/snippet}</FactList>`)).toEqual([]);
+    expect(listOffences('x/A.svelte', `<script lang="ts">const FA = $derived(fact('y'));</script><h2>No <FactFig f={FA} /></h2><FactList k="x" />`), 'a FactList of another fact than the heading draws').toHaveLength(1);
     expect(listOffences('x/A.svelte', `<h2>Said {factSaid(S)}</h2>{#each m.services as v (v)}<i>{v}</i>{/each}`)).toHaveLength(1);
     expect(listOffences('x/A.svelte', `<h2>Ok <FactFig f={FA} /></h2><div><h3>Links</h3>{#each links as l (l)}<i>{l}</i>{/each}</div>`), 'a list its own nested heading heads').toEqual([]);
     expect(listOffences('x/A.svelte', `<h2>Ok <FactFig f={FA} /></h2>{#each [['a', 'A']] as [v, l] (v)}<a>{l}</a>{/each}`)).toEqual([]);
