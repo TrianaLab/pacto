@@ -611,7 +611,8 @@
   // list's search in focus (Try waits for a change, so it cannot take the focus yet)
   $effect(() => { if (qp.get('try') && pqEl && !once.has('try')) untrack(() => { once.add('try'); tryDoor = true; reveal(() => pqEl); }); });
   $effect(() => {
-    const a = qp.get('add'); if (!a || !me || !read || seeded !== scope || once.has('add:' + a)) return;
+    // R14-01 (RC85): while who may act still loads, the intent waits (queued in the address) and applies once it lands
+    const a = qp.get('add'); if (!a || !me || !read || seeded !== scope || once.has('add:' + a) || drawMay.loading) return;
     untrack(() => {
       once.add('add:' + a); drop('add');
       // R4-03: a door that adds to a service with an open draft says so: the earlier changes stay in Your changes, never merged silently
