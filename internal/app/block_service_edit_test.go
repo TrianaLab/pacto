@@ -588,8 +588,10 @@ func TestCheckoutWriteNeedsAPerson(t *testing.T) {
 	p := block.Plan{Kind: block.KindService, Name: "pay", Change: block.Change{Kind: block.KindService, Name: dir}, IntentDigest: filesDigest(files)}
 	key := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Signing: declareSigning{Key: "installation.key"}}})
 	for name, run := range map[string]func() (block.Ref, error){
-		"agent": func() (block.Ref, error) { return writeCheckout(t.Context(), d, p, block.Approval{Agent: true, OnBehalfOf: "dana"}) },
-		"key":   func() (block.Ref, error) { return writeCheckout(key, d, p, block.Approval{}) },
+		"agent": func() (block.Ref, error) {
+			return writeCheckout(t.Context(), d, p, block.Approval{Agent: true, OnBehalfOf: "dana"})
+		},
+		"key": func() (block.Ref, error) { return writeCheckout(key, d, p, block.Approval{}) },
 	} {
 		r, err := run()
 		draft, ok := CheckoutDraftOf(r)

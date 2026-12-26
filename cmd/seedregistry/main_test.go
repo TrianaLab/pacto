@@ -182,7 +182,7 @@ func checkRefusedPublish(sd seedCLI, key, before string) {
 		t.Fatalf("the refused plan: %v\n%s", err, raw)
 	}
 	var out bytes.Buffer
-	err = pacto(t.Context(), &out, "block", "publish", "--plan", refused, "--draft", "--sign-key", key, "--rekor-url", "", "--registry", sd.registry)
+	err = pacto(t.Context(), &out, "block", "publish", "--plan", refused, "--draft", "--on-behalf-of", "dana", "--sign-key", key, "--rekor-url", "", "--registry", sd.registry)
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.GatewayUnknown || sd.services() != before {
 		t.Fatalf("publishing a refused plan: %v\n%s", err, out.String())
 	}
@@ -207,7 +207,7 @@ func checkDraftStarts(sd seedCLI, key string) {
 			t.Fatalf("%s: plan: %v", name, err)
 		}
 		var out bytes.Buffer
-		err = pacto(t.Context(), &out, "block", "preview", "--plan", f, "--draft", "--sign-key", key, "--rekor-url", "", "--registry", sd.registry,
+		err = pacto(t.Context(), &out, "block", "preview", "--plan", f, "--draft", "--on-behalf-of", "dana", "--sign-key", key, "--rekor-url", "", "--registry", sd.registry,
 			"--values", `{"class":"vcluster-small"}`)
 		if name == "golden path" {
 			if err != nil || !strings.HasPrefix(out.String(), "held for a person: nothing is published, only a person publishes this plan (TemplateFileSensitive)") ||

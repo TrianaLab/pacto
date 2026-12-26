@@ -572,11 +572,10 @@ inside the cluster only and takes no certificate. An installation that
 imported the starter catalog offers agent-sandbox, backup, bucket, cache,
 certificate, dns-record, gateway, grpc-route, http-route, model,
 observability, oidc-auth, pacto, postgresql, queue, secrets-store and
-vcluster. Read an offering's parameters, their enums and defaults with
-pacto_block_get detail input_schema (pacto block get &lt;ref&gt; --detail
-input_schema); a value with no default and no enum, such as a backup's
-storageLocation or a certificate's issuer, is the platform team's: ask the
-person for it.
+vcluster. Read an offering's parameters, their enums and defaults with pacto
+block get &lt;ref&gt; --detail input_schema; a value with no default and no enum,
+such as a backup's storageLocation or a certificate's issuer, is the
+platform team's: ask the person for it.
 
 Each level sets what it owns: an adapter field marked x-pacto-owner:
 platform is set by the offering in adapterValues, a default and limit for
@@ -640,19 +639,17 @@ offering they use and the plan's values, in a temporary environment
 preview-&lt;id&gt;; nothing is stubbed, so a backup writes to the storageLocation
 its values name (name one that is not production's), a certificate is issued
 by its issuer and a route serves its host through its gateway. pacto block
-preview starts it at once and is for people; an agent's pacto_block_publish
-preview, extend and discard is a draft that starts when the person accepts
-it. A plan with needsPerson codes refuses a preview. Read it with pacto
-fleet get --environment preview-&lt;id&gt;, or pacto_fleet_get environment (pacto
-mcp --fleet only; else ask the person): it is ready when every box reads
-ready. A preview never moves the head, so afterwards publish the
-intent_digest of the plan you previewed, then discard the preview (pacto
-block preview --discard, by a person) or let its ttl end it. The default
-environment offering is vcluster: its values take class (vcluster-small or
-vcluster-standard, with no default) and kubernetesVersion (default 1.36),
-such as {class: vcluster-small}; it takes no target. Use vcluster-small
-unless the person asks for more. pacto block get &lt;offering&gt; --detail
-input_schema lists its parameters.
+preview starts it at once and is for people; an agent's --draft preview,
+extend and discard is a draft that starts when the person accepts it. A plan
+with needsPerson codes refuses a preview. Read it with pacto fleet get
+--environment preview-&lt;id&gt;: it is ready when every box reads ready. A
+preview never moves the head, so afterwards publish the plan you previewed,
+then discard the preview (pacto block preview --discard, by a person) or let
+its ttl end it. The default environment offering is vcluster: its values
+take class (vcluster-small or vcluster-standard, with no default) and
+kubernetesVersion (default 1.36), such as {class: vcluster-small}; it takes
+no target. Use vcluster-small unless the person asks for more. pacto block
+get &lt;offering&gt; --detail input_schema lists its parameters.
 
 Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
@@ -870,19 +867,17 @@ offering they use and the plan's values, in a temporary environment
 preview-&lt;id&gt;; nothing is stubbed, so a backup writes to the storageLocation
 its values name (name one that is not production's), a certificate is issued
 by its issuer and a route serves its host through its gateway. pacto block
-preview starts it at once and is for people; an agent's pacto_block_publish
-preview, extend and discard is a draft that starts when the person accepts
-it. A plan with needsPerson codes refuses a preview. Read it with pacto
-fleet get --environment preview-&lt;id&gt;, or pacto_fleet_get environment (pacto
-mcp --fleet only; else ask the person): it is ready when every box reads
-ready. A preview never moves the head, so afterwards publish the
-intent_digest of the plan you previewed, then discard the preview (pacto
-block preview --discard, by a person) or let its ttl end it. The default
-environment offering is vcluster: its values take class (vcluster-small or
-vcluster-standard, with no default) and kubernetesVersion (default 1.36),
-such as {class: vcluster-small}; it takes no target. Use vcluster-small
-unless the person asks for more. pacto block get &lt;offering&gt; --detail
-input_schema lists its parameters.
+preview starts it at once and is for people; an agent's --draft preview,
+extend and discard is a draft that starts when the person accepts it. A plan
+with needsPerson codes refuses a preview. Read it with pacto fleet get
+--environment preview-&lt;id&gt;: it is ready when every box reads ready. A
+preview never moves the head, so afterwards publish the plan you previewed,
+then discard the preview (pacto block preview --discard, by a person) or let
+its ttl end it. The default environment offering is vcluster: its values
+take class (vcluster-small or vcluster-standard, with no default) and
+kubernetesVersion (default 1.36), such as {class: vcluster-small}; it takes
+no target. Use vcluster-small unless the person asks for more. pacto block
+get &lt;offering&gt; --detail input_schema lists its parameters.
 
 Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
@@ -1539,7 +1534,7 @@ pacto cluster approve <uid> [flags]
 
 ### `pacto cluster install`
 
-Prints an Argo CD ApplicationSet (--from argocd) or Flux HelmReleases (--from flux), one per kubeconfig ref the hub's Flux names, that install the Pacto chart on every cluster the engine reaches. The values are only registry, hub.url when you pass --hub-url and insecureRegistries with --insecure-registry. Pacto writes nothing to Git and applies nothing: you hand the files to the engine. Deleting them never uninstalls Pacto from a member. Each new cluster then publishes its snapshot and waits for a person's approval. --push writes the files to &lt;registry&gt;/pacto-targets with your registry credentials, tagged by their digest, and prints for Flux the bootstrap that pins that digest; --digest pins one pushed earlier.
+Prints an Argo CD ApplicationSet (--from argocd) or Flux HelmReleases (--from flux), one per kubeconfig ref the hub's Flux names, that install the Pacto chart on every cluster the engine reaches, or the helm install a person runs against one member (--from helm), all three from one record pinned to the same chart version. The values are only registry, hub.url when you pass --hub-url and insecureRegistries with --insecure-registry. Pacto writes nothing to Git and applies nothing: you hand the files to the engine. Deleting them never uninstalls Pacto from a member. Each new cluster then publishes its snapshot and waits for a person's approval. --push writes the files to &lt;registry&gt;/pacto-targets with your registry credentials, tagged by their digest, and prints for Flux the bootstrap that pins that digest; --digest pins one pushed earlier.
 
 ```
 pacto cluster install [flags]
@@ -1562,7 +1557,7 @@ pacto cluster install [flags]
       --delivery-namespace string        namespace of the hub's delivery identities ConfigMap, which lists the approver signers (default "pacto-delivery")
       --detected string                  what the hub's operator detected, read for the registry it advertises: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON
       --digest string                    pin the Flux bootstrap to an install pushed earlier, sha256:<64 hex> (--from flux only)
-      --from string                      the engine that applies the install: argocd or flux (required)
+      --from string                      the engine that applies the install: argocd, flux or helm (required)
   -h, --help[=true|false]                help for install
       --hub-url string                   the hub's https:// or wss:// URL, set as hub.url on every member
       --insecure-registry[=true|false]   members, and --push, reach the registry over plain HTTP, for a local registry only (the member list read follows PACTO_INSECURE_REGISTRIES)

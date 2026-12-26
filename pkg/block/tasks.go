@@ -179,7 +179,7 @@ func Tasks() []Task {
 		{Name: "Reinstall from an exported Helm chart", Level: 0,
 			CLI:  "pacto export helm --registry <registry>",
 			MCP:  "pacto_export {format: helm}",
-			Tool: "pacto_export", Mode: "--fleet", Goals: []string{"UC-INSTALL"}, Caveat: InstallSettingsCaveat},
+			Tool: "pacto_export", Mode: "--fleet", Goals: []string{"UC-INSTALL"}, Caveat: InstallSettingsCaveat, CaveatMCP: InstallSettingsCaveatMCP},
 		{Name: "Read a Stage's, a policy's or the platform map's schema first", Level: 0,
 			CLI:  "pacto block get stage --detail input_schema",
 			MCP:  "pacto_block_get {ref: stage, detail: input_schema} (or ref policy, ladder)",
@@ -257,7 +257,10 @@ const (
 
 // InstallSettingsCaveat names the other path of installing: the
 // installation's own settings, planned as a block (unified audit R12-36).
-const InstallSettingsCaveat = "its settings change with pacto block plan settings"
+const (
+	InstallSettingsCaveat    = "its settings change with pacto block plan settings"
+	InstallSettingsCaveatMCP = "its settings change with pacto_block_plan {kind: settings}"
+)
 
 // EnvironmentCaveat is the environment task's caveat (unified audit W24):
 // an environment is planned only once a service declares it, else the

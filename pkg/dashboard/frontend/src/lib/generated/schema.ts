@@ -1177,7 +1177,7 @@ export interface paths {
         };
         /**
          * Download the install of the Pacto chart on every member
-         * @description The Argo CD ApplicationSet (from=argocd) or Flux HelmReleases (from=flux) that install the Pacto chart on every cluster the engine reaches, as pacto cluster install prints them. The values are only registry: set hub.url with pacto cluster install --hub-url. Pacto writes nothing to Git and applies nothing; deleting the files never uninstalls Pacto from a member. Only for a reader who may approve clusterjoins.
+         * @description The Argo CD ApplicationSet (from=argocd) or Flux HelmReleases (from=flux) that install the Pacto chart on every cluster the engine reaches, or the helm install a person runs against one member (from=helm), all three from one record pinned to the same chart version, as pacto cluster install prints them. The values are only registry: set hub.url with pacto cluster install --hub-url. Pacto writes nothing to Git and applies nothing; deleting the files never uninstalls Pacto from a member. Only for a reader who may approve clusterjoins.
          */
         get: operations["get-fleet-clusters-install"];
         put?: never;
@@ -19439,8 +19439,8 @@ export interface operations {
     "get-fleet-clusters-install": {
         parameters: {
             query: {
-                /** @description the engine that applies the install */
-                from: "argocd" | "flux";
+                /** @description the engine that applies the install, or helm for the command a person runs against one member, pinned to the same chart version */
+                from: "argocd" | "flux" | "helm";
             };
             header?: never;
             path?: never;

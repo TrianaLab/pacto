@@ -627,7 +627,7 @@ installation's owner policy, read from the signed target snapshots in
 
 ` + wrapHelp(block.RuleValues) + `
 
-` + wrapHelp(block.RuleBackup+" "+block.RuleAttach+" "+block.RuleGateway+" "+block.RuleOfferings) + `
+` + wrapHelp(block.RuleBackup+" "+block.RuleAttach+" "+block.RuleGateway+" "+block.RuleOfferingsCLI) + `
 
 ` + wrapHelp(block.RuleFieldOwners) + `
 

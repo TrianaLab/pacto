@@ -37,7 +37,7 @@ var blockFlowGuide = `Temporary environments: there are three ways to get one.
   - pacto block test --sandbox starts a test instance of one offering that
     expires on its own. Use it to try an offering, not a service change.
 
-` + wrapHelp(block.RulePreview+" "+block.RulePreviewValues+" pacto block get <offering> --detail input_schema lists its parameters.") + `
+` + wrapHelp(block.RulePreviewCLI+" "+block.RulePreviewValues+" pacto block get <offering> --detail input_schema lists its parameters.") + `
 
 Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
