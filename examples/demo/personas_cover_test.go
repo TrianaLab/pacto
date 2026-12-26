@@ -2,7 +2,6 @@ package main
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/examples/story"
@@ -86,7 +85,7 @@ func TestEveryOfferingOwnerHasAPersona(t *testing.T) {
 	callerOf := func(p story.Persona) facts.Caller {
 		c := facts.Caller{Mode: "shared", User: p.User}
 		for _, g := range p.Groups {
-			c.Teams = append(c.Teams, strings.TrimPrefix(g, "team-"))
+			c.Teams = append(c.Teams, contract.TeamName(g))
 		}
 		return c
 	}
