@@ -52,20 +52,22 @@ describe('withdrawing a draft names its author per person (R8-36)', () => {
   });
 });
 
-// R14-08 (RC46): the one stale-base answer, from the draft's record (its base revision and author) and the server's record
-// of who published the newest version. A read behind the draft's base re-bases nothing; the person's own publish re-bases
-// silently; a version someone else published is said; a log that names nobody claims no one
+// R14-08 (RC46): the one stale-base answer, from the draft's base revision, the server's verified signers of the newest
+// version and the identity the person's signature names (the session's signsAs). A read behind the draft's base re-bases
+// nothing; the person's own publish re-bases silently; a version someone else signed is said; a revision nobody signed
+// claims no one
 it('says a newer base was published only when the server records someone else', () => {
-  // a served record as publishedVersion makes it (staleBase.server.test.ts reads it through the server)
-  const served = (version: string, by: string | null) => ({ version, by }) as unknown as Served;
-  const mine = { rev: '1.9.0', by: 'alice' };
-  expect(staleBase(mine, served('1.8.0', 'alice')), 'a read behind the draft').toBe('behind');
-  expect(staleBase({ rev: '1.8.0', by: 'alice' }, served('1.9.0', 'alice')), 'the person\'s own publish').toBe('own');
-  expect(staleBase({ rev: '1.8.0', by: 'alice' }, served('1.9.0', 'Alice on behalf of pay-agent')), 'an agent acting for the person').toBe('own');
-  expect(staleBase(mine, served('1.10.0', 'bob')), 'someone else\'s, ordered by number').toBe('other');
-  expect(staleBase(mine, served('1.10.0', null)), 'a log that names nobody').toBe('unknown');
-  expect(staleBase(mine, served('v1.9.0', 'bob'))).toBe('same');
-  expect(staleBase({ by: 'alice' }, served('1.9.0', 'bob')), 'a draft with no base takes it silently').toBe('same');
+  // a served record as publishedVersion makes it (staleBase.server.test.ts reads it through the server's answers)
+  const served = (version: string, ...signers: string[]) => ({ version, signers }) as unknown as Served;
+  const me = 'alice@example.com';
+  expect(staleBase({ rev: '1.9.0' }, served('1.8.0', me), me), 'a read behind the draft').toBe('behind');
+  expect(staleBase({ rev: '1.8.0' }, served('1.9.0', me), me), 'the person\'s own publish').toBe('own');
+  expect(staleBase({ rev: '1.8.0' }, served('1.9.0', 'ci@example.com', me), me), 'co-signed by the person').toBe('own');
+  expect(staleBase({ rev: '1.9.0' }, served('1.10.0', 'bob@example.com'), me), 'someone else\'s, ordered by number').toBe('other');
+  expect(staleBase({ rev: '1.9.0' }, served('1.10.0', me), ''), 'nobody signed in names no one as themselves').toBe('other');
+  expect(staleBase({ rev: '1.9.0' }, served('1.10.0'), me), 'a revision nobody signed').toBe('unknown');
+  expect(staleBase({ rev: '1.9.0' }, served('v1.9.0', 'bob@example.com'), me)).toBe('same');
+  expect(staleBase({}, served('1.9.0', 'bob@example.com'), me), 'a draft with no base takes it silently').toBe('same');
 });
 
 // R14-08 (RC46): a new connection's default name skips every name a pending draft of its kind holds (Alice's own argocd

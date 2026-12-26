@@ -15005,6 +15005,8 @@ export interface components {
             name?: string;
             /** @description The caller has a live session (shared) or the launch cookie (local) */
             signedIn: boolean;
+            /** @description The identity a signature by the signed-in person names, as a revision they publish lists it among its verified signers: their ID token's email, else its subject, else their username */
+            signsAs?: string;
             /** @description People may sign in by pasting a Kubernetes bearer token */
             tokenLogin?: boolean;
             /** @description The signed-in person's username as the API server names them; every view shows what its Kubernetes RBAC lets this user read */

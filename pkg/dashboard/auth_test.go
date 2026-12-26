@@ -25,7 +25,7 @@ func TestSessionNamesTheCaller(t *testing.T) {
 	_, sess := call(t, http.MethodGet, base+"/api/session", nil)
 	delete(sess, "kindOwners") // TestSessionKindOwners
 	want := map[string]any{"mode": "shared", "login": true, "loginName": "Keycloak", "signedIn": true, "csrf": "c", "name": "Carol",
-		"user": "https://idp#carol", "groups": []any{"acme:team-payments"}, "method": "oidc", "authTime": "1800000000"}
+		"user": "https://idp#carol", "groups": []any{"acme:team-payments"}, "method": "oidc", "authTime": "1800000000", "signsAs": "https://idp#carol"}
 	expect(t, reflect.DeepEqual(sess, want), "session %v", sess)
 	code, _ := call(t, http.MethodGet, base+"/auth/login", nil)
 	expect(t, code == http.StatusTeapot, "/auth/* goes to the identity layer: %d", code)

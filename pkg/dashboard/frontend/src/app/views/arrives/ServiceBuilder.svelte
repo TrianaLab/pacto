@@ -23,6 +23,7 @@
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark, openSlots } from '../../data/builder/states.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { readPending, staleBase, publishedVersion } from '../../data/builder/drafts.ts';
+  import { identity } from '../../kit/human.ts';
   import { waitingOfferings, sharedOffered } from '../../data/builder/catalog.ts';
   import { VIEW_ONLY_WHY } from '../../data/changeFlow.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
@@ -71,7 +72,6 @@
   import { doorSaid, doorTitle } from '../../kit/doors.ts';
   import { removeDraft } from '../../data/facts.ts';
   import { watch as watchDrafts } from '../../data/draftStore.ts';
-  import { actorShort } from '../../data/ax/reads.ts';
   import { toastAct } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn } from './addItem.ts';
@@ -248,14 +248,15 @@
     // ponytail: read once per drawing; a publish here moves it (markPublished), a change made elsewhere shows on reopening
     const meN = node(c, me)!; if (!meN.base) meN.base = { owner: m.team || undefined, domain: m.domain || undefined };
     // RC46: the draft edits the newest published version; one published since it started (another tab, person or agent)
-    // re-bases it. The one stale-base answer (data/builder/drafts.ts staleBase) compares the draft's record (its base
-    // revision and author) with the server's record of who published the newest version: the person's own publish re-bases
-    // without a word, whatever this browser remembers; a read older than the draft's base never re-bases it backwards
+    // re-bases it. The one stale-base answer (data/builder/drafts.ts staleBase) compares the draft's base revision with the
+    // server's record of who signed the newest version and the identity the person's signature names (the session's
+    // signsAs): the person's own publish re-bases without a word, whatever this browser remembers; a read older than the
+    // draft's base never re-bases it backwards
     if (m.version) void publishedVersion(m.name, m.version).then((served) => {
       if (c.scope !== m.name) return;
-      const sb = staleBase(c, served);
+      const sb = staleBase(c, served, session.data?.signsAs ?? '');
       if (sb === 'behind' || !rebase(c, m.name, served.version, { owner: m.team || undefined, domain: m.domain || undefined })) return;
-      if (sb === 'other') say(`${m.name} ${served.version} was published by ${actorShort(served.by ?? '')} since this draft started: your changes now apply to ${served.version}.`);
+      if (sb === 'other') say(`${m.name} ${served.version} was published by ${identity(served.signers[0])} since this draft started: your changes now apply to ${served.version}.`);
       else if (sb === 'unknown') say(`${m.name} ${served.version} was published since this draft started: your changes now apply to ${served.version}.`);
       keep();
     });
