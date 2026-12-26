@@ -145,6 +145,15 @@ window.__vqa = function () {
     const fs = parseFloat(cs(t).fontSize), k = Math.hypot(m.a, m.b), px = fs * k;
     if (t.closest('[data-display]') ? k > 1.05 : px > 14.5) add('chart-text-size', t, `drawing text renders at ${px.toFixed(1)}px (font ${fs}px x scale ${k.toFixed(2)}): "${t.textContent.trim().slice(0, 30)}"`);
   }
+  // R14-22 (RC39): no label under 8 px at any width (a builder label drawn at 6 px, the iso stages' names included), and no
+  // control a dialog needs (a tick box, its primary action) starts below the fold of the screen it opens on
+  for (const root of scope) for (const t of root.querySelectorAll('svg text, span, b, small, p, li, label, a, button, dt, dd, td, th')) {
+    if (!vis(t) || t.closest('[aria-hidden="true"], [data-vqa-overlay], .visually-hidden') || ![...t.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    let px = parseFloat(cs(t).fontSize); if (t.tagName.toLowerCase() === 'text') { const m = t.getScreenCTM(); if (!m) continue; px *= Math.hypot(m.a, m.b); }
+    if (px > 0 && px < 8) add('tiny-text', t, `a label at ${px.toFixed(1)}px (8 px is the floor): "${t.textContent.trim().slice(0, 30)}"`); }
+  for (const d of document.querySelectorAll('[role=dialog][aria-modal=true]')) { if (!vis(d)) continue;
+    for (const c of d.querySelectorAll('input[type=checkbox], button.primary, [data-cf-publish]')) { if (!vis(c)) continue; const r = c.getBoundingClientRect();
+      if (r.top >= innerHeight - 4) add('dialog-fold', c, `"${(c.textContent || c.getAttribute('aria-label') || c.closest('label')?.textContent || '').trim().slice(0, 40)}" starts ${Math.round(r.top - innerHeight)}px below the fold of its dialog`); } }
   // 3) misalignment
   // label-offcentre (#600 M16 phase 13): a control's one-line label sits vertically centred in its border box (top and
   // bottom gaps within 1px), whatever element carries the button look: button, [role=button], a.btn and summary.btn. A
