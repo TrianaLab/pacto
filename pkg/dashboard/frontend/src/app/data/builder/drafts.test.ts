@@ -2,7 +2,8 @@
 // pending count of a page says how many of all it lists. R8-36: a withdrawal of your own draft never says "its author".
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as store from '../draftStore.ts';
-import { EDIT_AT, localAt, pendingAt, draftObject, listsOn, staleBase } from './drafts.ts';
+import { EDIT_AT, localAt, pendingAt, draftObject, listsOn, staleBase, pendingNames } from './drafts.ts';
+import { sourceName } from '../../views/ops/ops.ts';
 import { withdrawnSaid } from '../draftWords.ts';
 
 beforeEach(() => localStorage.clear());
@@ -62,4 +63,12 @@ it('says a newer base was published only when someone else published it', () => 
   expect(staleBase(obj, '1.9.0', '1.10.0'), 'someone else\'s, ordered by number').toBe('other');
   expect(staleBase(obj, '1.9.0', 'v1.9.0')).toBe('same');
   expect(staleBase(obj, undefined, '1.9.0'), 'a draft with no base takes it silently').toBe('same');
+});
+
+// R14-08 (RC46): a new connection's default name skips every name a pending draft of its kind holds (Alice's own argocd
+// draft), so it never plans over a draft already waiting
+it('a default name never repeats a pending draft of its kind', () => {
+  const l = { drafts: [{ id: 'a', kind: 'source', name: 'argocd' }, { id: 'b', kind: 'offering', name: 'argocd-2' }] } as never;
+  expect(pendingNames(l, 'source')).toEqual(['argocd']);
+  expect(sourceName('argocd', new URLSearchParams(), '', pendingNames(l, 'source'))).toBe('argocd-2');
 });
