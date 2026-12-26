@@ -12,7 +12,7 @@
   // not drawn beside a reason that someone else may decide it
   let { acts, primary = true, sm = false, owner, phase = '', by = '' }: { acts: [string, string][]; primary?: boolean; sm?: boolean; owner: string; phase?: string; by?: string } = $props();
   const may = $derived(new Map(acts.map(([a]) => [a, actMay(a, owner, { phase, by })])));
-  const off = $derived(acts.map(([a]) => may.get(a)!).find((m) => !m.allowed && !m.hidden));
+  const off = $derived(acts.map(([a]) => may.get(a)!).find((m) => !m.allowed && !m.hidden && !m.loading));
   const why = $props.id();
 </script>
 

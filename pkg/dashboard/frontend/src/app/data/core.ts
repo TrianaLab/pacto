@@ -6,9 +6,10 @@ import { api } from '../../lib/api.ts';
 const cache = new Map<string, Promise<unknown>>();
 let snapshot = '';
 // cleared: the stores that hold answers outside the cache (data/fact.svelte.ts), emptied with it
-const cleared: (() => void)[] = [];
-export const onClear = (f: () => void) => { cleared.push(f); };
-const clear = () => { cache.clear(); for (const f of cleared) f(); };
+// hard: a test starting over (resetCore) empties them; every other clear only marks them stale (stale-while-revalidate, R12-01)
+const cleared: ((hard: boolean) => void)[] = [];
+export const onClear = (f: (hard: boolean) => void) => { cleared.push(f); };
+const clear = (hard = false) => { cache.clear(); for (const f of cleared) f(hard); };
 
 // cached answers key from the current snapshot, asking once; a failed ask is forgotten so the next read retries it.
 export function cached<T>(key: string, ask: () => Promise<T>): Promise<T> {
@@ -61,7 +62,7 @@ export function forget(): void {
 }
 
 export const resetCore = () => {
-  clear();
+  clear(true);
   kept.clear();
   snapshot = '';
 };
