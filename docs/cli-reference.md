@@ -335,9 +335,10 @@ it, signed as them, its author or a person withdraws it (--withdraw &lt;id&gt;),
 or it expires.
 
 A withdraw records who you are as the apiserver says it through your
-kubeconfig, never a local user name: a person withdraws any draft, and an
-agent (classed so by the delivery identity policy, or a run PACTO_AGENT
-marks) only its own.
+kubeconfig: a person withdraws any draft, and an agent (classed so by the
+delivery identity policy, or a run PACTO_AGENT marks) only its own. With no
+cluster to say it you are the local caller, the author your own --draft
+records, and withdraw only your own drafts, as pacto_block_withdraw does.
 
 ```
 pacto block drafts [flags]
@@ -948,7 +949,7 @@ pacto block preview [flags]
       --offering string          the environment offering, by name in the registry's fleet or as an oci:// reference; vcluster when unset
       --oidc-client-id string    OpenID Connect client of the Sigstore login (default "sigstore")
       --oidc-issuer-url string   OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
-      --on-behalf-of string      with --draft, the person the drafts are written for, as pacto block publish --draft takes it
+      --on-behalf-of string      with --draft, the person the drafts are written for: required, as pacto block publish --draft requires it
   -o, --output string            output: text or json (default "text")
       --pending stringArray      the id of a pending preview draft an agent wrote (pacto block drafts), stored under --registry: start it, signed by you; repeat it for more
       --plan stringArray         a file path: the plan pacto block plan -o json printed, saved with pacto block plan ... -o json > plan.json; repeat it for more
@@ -1058,7 +1059,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --offering string                     with external:, the platform offering the external system joins
       --oidc-client-id string               OpenID Connect client of the Sigstore login (default "sigstore")
       --oidc-issuer-url string              OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
-      --on-behalf-of string                 with --draft, the person the draft is written for
+      --on-behalf-of string                 with --draft, the person the draft is written for: required, as pacto_block_publish requires on_behalf_of
       --orphan[=true|false]                 with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it
   -o, --output string                       output: text, yaml (the declarations alone) or json (default "text")
       --overlay string                      with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more

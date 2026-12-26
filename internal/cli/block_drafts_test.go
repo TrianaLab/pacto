@@ -98,8 +98,9 @@ func whoDyn(user string) dynamic.Interface {
 // TestBlockDraftsWithdraw: a withdraw records the caller the apiserver
 // names, never $USER: a person withdraws any draft, an agent (a service
 // account, or a run PACTO_AGENT marks) only its own, and with no cluster
-// to say who runs it nothing is withdrawn. A closed draft withdraws as a
-// missing one.
+// to say who runs it the caller is the local caller its own --draft
+// records, who withdraws only that draft, as pacto_block_withdraw does
+// (unified audit R13-35, RC89). A closed draft withdraws as a missing one.
 func TestBlockDraftsWithdraw(t *testing.T) {
 	noKube(t)
 	t.Setenv("USER", "mallory")
@@ -107,7 +108,12 @@ func TestBlockDraftsWithdraw(t *testing.T) {
 	reg, s := draftsRegistry(t, nil)
 	d := pgDraft(t, s, "system:serviceaccount:agents:other")
 	_, _, err := (&blockWorld{}).run(t, "drafts", "--registry", reg, "--withdraw", d.ID)
-	expect(t, isCode(err, refusal.NotAllowed) && strings.Contains(err.Error(), "apiserver"), "a withdraw with no cluster: %v", err)
+	expect(t, isCode(err, refusal.NotAllowed) && strings.Contains(err.Error(), "only its own"), "a withdraw of another's draft with no cluster: %v", err)
+	mine, perr := s.Put(t.Context(), blockdraft.Draft{Kind: block.KindOffering, Name: "pg", IntentDigest: "sha256:j", Author: "local", AuthorSource: "local", ActorClass: "agent",
+		Change: d.Change})
+	expect(t, perr == nil, "%v", perr)
+	out, _, err := (&blockWorld{}).run(t, "drafts", "--registry", reg, "--withdraw", mine.ID)
+	expect(t, err == nil && out == "withdrew "+mine.ID+" as local\n", "a withdraw of your own draft with no cluster: %v %q", err, out)
 	bot := &blockWorld{dyn: whoDyn("system:serviceaccount:agents:bot")}
 	_, _, err = bot.run(t, "drafts", "--registry", reg, "--withdraw", d.ID)
 	expect(t, isCode(err, refusal.NotAllowed) && strings.Contains(err.Error(), "only its own"), "an agent withdrew another's draft: %v", err)
@@ -116,7 +122,7 @@ func TestBlockDraftsWithdraw(t *testing.T) {
 	_, _, err = ana.run(t, "drafts", "--registry", reg, "--withdraw", d.ID)
 	expect(t, isCode(err, refusal.NotAllowed), "a run marked for an agent withdrew another's draft: %v", err)
 	t.Setenv("PACTO_AGENT", "")
-	out, _, err := ana.run(t, "drafts", "--registry", reg, "--withdraw", d.ID)
+	out, _, err = ana.run(t, "drafts", "--registry", reg, "--withdraw", d.ID)
 	expect(t, err == nil && out == "withdrew "+d.ID+" as ana@acme.com\n", "%v %q", err, out)
 	out, _, err = ana.run(t, "drafts", "--registry", reg, "--withdraw", d.ID, "-o", "json")
 	expect(t, isCode(err, refusal.NotFound) && strings.Contains(out, `"withdrawn": false`), "withdrawing twice: %v %s", err, out)
@@ -322,12 +328,12 @@ func TestBlockPreviewDraftKeptPending(t *testing.T) {
 	expect(t, strings.Contains(accept, " --offering oci://r/vcluster@sha256:ab --compatibility '^2.0.0' --ttl ") && strings.HasSuffix(accept, " --change-set cs-1") &&
 		strings.Contains(out, "  Next: a person runs "+accept+"\n"), "%q %q", accept, out)
 	// started by a key that only drafts, the preview stays pending under the same command
-	out, _, err = w.run(t, append([]string{"preview", "--pending", ds[0].ID, "--registry", reg, "--draft"}, oci...)...)
+	out, _, err = w.run(t, append([]string{"preview", "--pending", ds[0].ID, "--registry", reg, "--draft", "--on-behalf-of", "ana"}, oci...)...)
 	_, gerr := s.Get(t.Context(), ds[0].ID)
 	expect(t, err == nil && gerr == nil && strings.Contains(out, "  Next: a person runs pacto block preview --pending "+ds[0].ID+" --registry "+reg), "%v %v %q", err, gerr, out)
 
 	// several plans drafted under one change set keep one draft each, accepted in order
-	out, _, err = w.run(t, "publish", "--plan", edit, "--plan", edit, "--draft", "--registry", reg)
+	out, _, err = w.run(t, "publish", "--plan", edit, "--plan", edit, "--draft", "--on-behalf-of", "ana", "--registry", reg)
 	expect(t, err == nil && strings.Contains(out, "kept pending as ") && strings.Contains(out, " && pacto block publish --pending "), "%v %q", err, out)
 }
 
@@ -339,7 +345,7 @@ func TestBlockDraftUnstored(t *testing.T) {
 	down := true
 	reg, _ := draftsRegistry(t, &down)
 	w := &blockWorld{}
-	out, _, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--draft", "--registry", reg)
+	out, _, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--draft", "--on-behalf-of", "ana", "--registry", reg)
 	expect(t, err == nil && strings.Contains(out, "pacto block publish --plan plan.json (not kept as a pending draft: "), "%v %q", err, out)
 }
 

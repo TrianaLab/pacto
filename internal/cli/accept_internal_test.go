@@ -40,7 +40,7 @@ attached: counted by ana@acme.com (ghcr.io/acme/reports@sha256:ef)
 note: no installation signer policy was read; acceptances judged with public-good issuers
 intent: ` + declareIntent + `
 nothing was written: save the plan with --out plan.json (the same arguments), then a person runs pacto block publish --plan plan.json
-  an agent runs pacto block publish --draft --sign-key <agent key> --plan plan.json, which writes a draft the person accepts
+  an agent runs pacto block publish --draft --on-behalf-of <person> --sign-key <agent key> --plan plan.json, which writes a draft the person accepts
 `
 
 func TestAcceptDryRunPrintsPlan(t *testing.T) {

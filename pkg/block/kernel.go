@@ -1281,6 +1281,7 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if k.o.Signer != nil {
 		signer = k.o.Signer(ctx, again.Kind)
 	}
+	asked := a.Agent // the caller asked for a draft: --draft, pacto_block_publish
 	d := Decide(signer, a, fresh.NeedsPerson)
 	a = d.Approval
 	// An agent's draft names the person it is for: a placeholder names nobody
@@ -1316,7 +1317,22 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 		reviewed.NeedsPerson, reviewed.Notes = fresh.NeedsPerson, fresh.Notes
 		return Ref{}, &HeldForPerson{Plan: reviewed}
 	}
+	if asked && !refusal.PersonNamed(a.OnBehalfOf) {
+		// A draft the caller asks for names the person it is written for,
+		// on every surface alike (unified audit R13-35, RC89): pacto block
+		// publish --draft as pacto_block_publish. A key's publish the gate
+		// turns into a draft (Decide) still drafts, never a tag (R12-13).
+		return Ref{}, OnBehalfOfRequired()
+	}
 	return pl.Publish(ctx, p, a)
+}
+
+// OnBehalfOfRequired refuses an agent's draft that names nobody it is
+// written for: the one rule of every surface's write (unified audit
+// R13-35, RC89).
+func OnBehalfOfRequired() *refusal.Refusal {
+	return refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of (--on-behalf-of) is required to write a draft: ask the person you act for their name and pass it, never a placeholder "+
+		"(asserted, never verified, and never a service account)")
 }
 
 // recheck refuses publishing fresh, the plan Publish planned again, when an

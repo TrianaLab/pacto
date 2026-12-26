@@ -819,7 +819,7 @@ func TestUnsignedPackageAcceptedOnce(t *testing.T) {
 		t.Fatal(p.Refusals[0].CLI)
 	}
 	// An agent's draft is recorded and accepts nothing.
-	if _, err := k.Publish(caller(digest), e.plan(t, caller(digest), c), block.Approval{Agent: true}); err != nil {
+	if _, err := k.Publish(caller(digest), e.plan(t, caller(digest), c), block.Approval{Agent: true, OnBehalfOf: "dana"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.acceptances(t, target, digest); len(got) != 1 || got[0].State != importDraft || got[0].TrustedBy != trustedByPerson {

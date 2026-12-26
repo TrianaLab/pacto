@@ -169,8 +169,8 @@ with it writes a draft too; only a person's login publishes.
 An agent drafts and previews with its own key, %[7]s: a key names
 no person, so everything it signs is a draft a person accepts. pacto mcp
 above signs pacto_block_publish's drafts and previews with it; on the CLI:
-  pacto block publish --plan plan.json --draft --sign-key %[7]s --rekor-url "" --registry %[2]s
-  pacto block preview --plan plan.json --draft --sign-key %[7]s --rekor-url "" --registry %[2]s
+  pacto block publish --plan plan.json --draft --on-behalf-of <person> --sign-key %[7]s --rekor-url "" --registry %[2]s
+  pacto block preview --plan plan.json --draft --on-behalf-of <person> --sign-key %[7]s --rekor-url "" --registry %[2]s
 The registry forgets everything when this command stops (Ctrl+C).
 `, s.host, s.registry, s.installKey, s.installPub, s.trust, filepath.Join(filepath.Dir(s.trust), "no-cluster"), s.agentKey, mcpCommand(s.registry),
 		s.blocksTrust, SeedLadder, SeedGate, SeedStage, SeedPlacement, SeedProducer)

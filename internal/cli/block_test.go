@@ -259,7 +259,7 @@ func isCode(err error, code refusal.Code) bool {
 // r11, lane agent), and -o json answers the plan document.
 func planNamesPreviewAndJSON(t *testing.T, w *blockWorld) {
 	t.Helper()
-	if out, _, err := w.run(t, "plan", "service/pg", "--start", "scratch"); err != nil || !strings.HasSuffix(out, "or try it first in a temporary environment: run pacto block preview --plan plan.json --values '"+block.PreviewValuesJSON+"'\n  an agent runs pacto block preview --draft --sign-key <agent key> --plan plan.json --values '"+block.PreviewValuesJSON+"'\n") {
+	if out, _, err := w.run(t, "plan", "service/pg", "--start", "scratch"); err != nil || !strings.HasSuffix(out, "or try it first in a temporary environment: run pacto block preview --plan plan.json --values '"+block.PreviewValuesJSON+"'\n  an agent runs pacto block preview --draft --on-behalf-of <person> --sign-key <agent key> --plan plan.json --values '"+block.PreviewValuesJSON+"'\n") {
 		t.Fatalf("%v %q", err, out)
 	}
 	out, _, err := w.run(t, "plan", "offering/pg", "--start", "inferred:r/x:1", "-o", "json")
@@ -291,7 +291,7 @@ func TestBlockCLIPlanMatchesKernel(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 	out, _, err = w.run(t, "plan", "offering/pg", "--start", "inferred:r/x:1")
-	if err != nil || out != "plan: offering pg\nservice:\n  name: pg\nintent: sha256:i\nnothing was written: save the plan with --out plan.json (the same arguments), then a person runs pacto block publish --plan plan.json\n  an agent runs pacto block publish --draft --sign-key <agent key> --plan plan.json, which writes a draft the person accepts\n" {
+	if err != nil || out != "plan: offering pg\nservice:\n  name: pg\nintent: sha256:i\nnothing was written: save the plan with --out plan.json (the same arguments), then a person runs pacto block publish --plan plan.json\n  an agent runs pacto block publish --draft --on-behalf-of <person> --sign-key <agent key> --plan plan.json, which writes a draft the person accepts\n" {
 		t.Fatalf("%v %q", err, out)
 	}
 	planNamesPreviewAndJSON(t, w)

@@ -1674,8 +1674,6 @@ func (b *BlockMode) withCaller(ctx context.Context, c block.Change, a block.Appr
 	return b.Caller(ctx, c, a)
 }
 
-// onBehalfOfRequired refuses a draft that names nobody it is written for.
-func onBehalfOfRequired() *refusal.Refusal {
-	return refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of is required to write a draft: ask the person you act for their name and pass it, never a placeholder "+
-		"(asserted, never verified, and never a service account)")
-}
+// onBehalfOfRequired refuses a draft that names nobody it is written for,
+// as the kernel's publish refuses it on every surface.
+func onBehalfOfRequired() *refusal.Refusal { return block.OnBehalfOfRequired() }

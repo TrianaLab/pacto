@@ -1127,7 +1127,7 @@ one and names that command.`,
 	f.StringVar(&a.adopt.kind, "kind", "", "with adoption/<name>: the kind of the object, as the plan named it")
 	f.StringVar(&a.adopt.step, "step", "", "with adoption/<name>: the step, as the plan named it")
 	f.BoolVar(&approval.Agent, "draft", false, "write a draft a person accepts later, without a person's login, kept pending under --registry: signed only by --sign-key or an ambient OIDC token when one is set")
-	f.StringVar(&approval.OnBehalfOf, "on-behalf-of", "", "with --draft, the person the draft is written for")
+	f.StringVar(&approval.OnBehalfOf, "on-behalf-of", "", "with --draft, the person the draft is written for: required, as pacto_block_publish requires on_behalf_of")
 	return cmd
 }
 

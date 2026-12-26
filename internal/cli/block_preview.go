@@ -124,7 +124,7 @@ with the preview's flags.
 	trustFileFlag(f, &a.trustFile)
 	signerFlags(f, &a.req)
 	f.BoolVar(&p.draft, "draft", false, "write each step as a draft a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set")
-	f.StringVar(&p.onBehalfOf, "on-behalf-of", "", "with --draft, the person the drafts are written for, as pacto block publish --draft takes it")
+	f.StringVar(&p.onBehalfOf, "on-behalf-of", "", "with --draft, the person the drafts are written for: required, as pacto block publish --draft requires it")
 	return cmd
 }
 
