@@ -1407,7 +1407,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-mode { display: inline-flex; gap: var(--sp-2); }
 .cb-pvrow { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-1) 0 0; border-top: 1px solid var(--c-border); font-size: var(--text-sm); } .cb-pvrow > * { inline-size: 100%; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; } .cb-pvhead { position: sticky; inset-block-start: 0; z-index: var(--z-base); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); padding-block: var(--sp-1); background: var(--c-surface); border-block-end: 1px solid var(--c-border); } .cb-app.cb-wait { filter: grayscale(1); cursor: progress; } .cb-app.cb-wait * { pointer-events: none; }
 .cb-pvst { flex: 1 1 260px; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
-.cb-pvacts { display: flex; flex-wrap: wrap; gap: var(--sp-2); flex: none; }
+.cb-pvacts { display: flex; flex-wrap: wrap; gap: var(--sp-2); flex: 0 1 auto; min-inline-size: 0; max-inline-size: 100%; } /* the actions wrap inside the room: never a row wider than it, pushed under the details panel (story preview at 1280) */
 /* cold test 16 C13: status and logs open in a docked area inside the room, so they never push the drawing's toolbar away */
 .cb-pvres { max-block-size: 40dvh; overflow: auto; }
 .cb-pvsaid { flex: none; margin: 0; color: var(--c-ok); }

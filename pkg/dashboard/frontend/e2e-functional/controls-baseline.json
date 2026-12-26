@@ -2214,6 +2214,7 @@
     "buttons": [
      "Close",
      "Copy",
+     "Copy pacto fleet get cluster:*",
      "Download *.yaml"
     ],
     "headings": [
@@ -2384,6 +2385,10 @@
   "button:Service # services ✕ # services ▲ # services, Br": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:{ } Code > button:Copy pacto fleet get cluster:*": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "compare@1440": {
@@ -6634,6 +6639,7 @@
      "*-#yaml",
      "Close",
      "Copy",
+     "Copy pacto delivery status",
      "Download *",
      "Download the bundle (Kustomize)"
     ],
@@ -6731,6 +6737,10 @@
    "kind": "select",
    "eff": "value",
    "editable": true
+  },
+  "button:{ } Code > button:Copy pacto delivery status": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "delivery-stages@1440": {
@@ -8036,6 +8046,7 @@
      "*-#yaml",
      "Close",
      "Copy",
+     "Copy pacto delivery status",
      "Download *",
      "Download the bundle (Kustomize)"
     ],
@@ -8077,14 +8088,6 @@
    "eff": "nav"
   },
   "link:Edit ladders in Build": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Why waiting?": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Unfreeze": {
    "kind": "link",
    "eff": "nav"
   },
@@ -8188,7 +8191,19 @@
   },
   "button:* itself, on * · # services, #": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text+ctl+scroll"
+  },
+  "button:{ } Code > button:Copy pacto delivery status": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Unfreeze": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:Why waiting?": {
+   "kind": "button",
+   "eff": "nav+text+ctl+focus"
   }
  },
  "domain@1440": {
@@ -9436,6 +9451,7 @@
      "*",
      "Close",
      "Copy",
+     "Copy pacto init <name> --from oci://*",
      "Download *",
      "Download the bundle (Kustomize)"
     ],
@@ -9621,6 +9637,10 @@
   "button:*@#published · #-#-# # UTCrepo:acme/": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:{ } Code > button:Copy pacto init <name> --from oci://*": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "golden-paths@1440": {
@@ -14425,46 +14445,6 @@
   }
  },
  "metrics-runs@390": {
-  "button:Copy sha#a#cdb#a#caa#ad#e#a#b#e#e#ef#e#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#b#acaf#e#d#c#a#a#f#ff#ad#a#f#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#b#e#be#b#eaf#ceaa#e#f#a#ef#fd#d": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#b#f#c#c#cffc#f#d#c#b": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#c#b#e#dafe#e#d#f#c#b#bdb#aa#b#b#d": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#c#e#e#da#c#f#f#ff#bd#fd#d#bec#de": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#c#f#ce#c#a#ddcc#f#e#e#e#d#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#d#f#ed#ae#ed#f#ccc#bcf#ade#b#a": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#e#aa#ba#c#ada#fa#ac#d#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#ed#ee#dfbcd#c#f#d#b#e#d#": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "button:Next page": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -14531,41 +14511,85 @@
    "eff": "value",
    "editable": true
   },
-  "button:Copy sha#c#a#b#bd#c#f#f#aa#ae#b#ad": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "link:its Audit record": {
    "kind": "link",
    "eff": "nav"
   },
-  "button:Copy sha#c#ec#f#a#b#cd#dd#dd#f#ae#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#a#fe#ec#cdab#b#ee#de#e#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#bd#ff#c#d#b#f#f#c#f#d#bf#acc#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#a#b#c#dba#e#ed#c#f#": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#e#ce#a#dbcd#d#ae#c#a#ac#ab": {
-   "kind": "button",
-   "eff": "toast"
-  },
-  "button:Copy sha#f#dd#d#c#f#bcddd#f#a#f#dc#c#e#": {
-   "kind": "button",
-   "eff": "toast"
-  },
   "button:⌕Search / table view": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "button:Copy artifact: sha#ed#ee#dfbcd#c#f#d#b#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy artifact: sha#e#aa#ba#c#ada#fa": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy artifact: sha#d#f#ed#ae#ed#f#ccc#bc": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy artifact: sha#c#b#e#dafe#e#d#f#c#b#bdb#a": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy artifact: sha#b#acaf#e#d#c#a#a#f#ff": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy artifact: sha#c#e#e#da#c#f#f#ff#bd#fd#d#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy artifact: sha#b#e#be#b#eaf#ceaa#e#f#a#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy artifact: sha#a#cdb#a#caa#ad#e#a#b#e#e#ef#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy artifact: sha#b#f#c#c#cffc#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy artifact: sha#c#f#ce#c#a#ddcc#f#e#e": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy artifact: sha#c#a#b#bd#c#f#f#aa#ae#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "link:promote receipts": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Copy artifact: sha#c#ec#f#a#b#cd#dd#dd#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy artifact: sha#a#fe#ec#cdab#b#e": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy artifact: sha#bd#ff#c#d#b#f#f#c#f#d#bf": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy artifact: sha#a#b#c#dba#e#ed#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy artifact: sha#e#ce#a#dbcd#d#ae#c#a#": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:Copy artifact: sha#f#dd#d#c#f#bcddd#f#a#f#": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "metrics@1440": {
@@ -15233,6 +15257,7 @@
      "*.yaml",
      "Close",
      "Copy",
+     "Copy pacto fleet entities --kind * --text *",
      "Download *.yaml",
      "Download the bundle (Kustomize)"
     ],
@@ -15386,6 +15411,10 @@
    "kind": "select",
    "eff": "value",
    "editable": true
+  },
+  "button:{ } Code > button:Copy pacto fleet entities --kind * --text *": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "offerings@1440": {
@@ -17776,6 +17805,7 @@
      "*",
      "Close",
      "Copy",
+     "Copy pacto fleet get revision:*",
      "Download *",
      "Download the bundle (Kustomize)"
     ],
@@ -18178,6 +18208,10 @@
   "button:*@#published · #-#-# # UTCrep": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:{ } Code > button:Copy pacto fleet get revision:*": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "service-changes@1440": {
@@ -19270,6 +19304,7 @@
     "buttons": [
      "Close",
      "Copy",
+     "Copy pacto block publish * --start workload:*",
      "Download *"
     ],
     "headings": [
@@ -19394,6 +19429,10 @@
   "button:Drafts# waiting · some * agents, unsigned": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "button:{ } Code > button:Copy pacto block publish * --start workload:*": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "service@1440": {
@@ -20985,6 +21024,7 @@
      "*",
      "Close",
      "Copy",
+     "Copy pacto block list --kind settings",
      "Download *",
      "Download the bundle (Kustomize)"
     ],
@@ -21102,7 +21142,7 @@
   },
   "button:Remove * from default approvers": {
    "kind": "button",
-   "eff": "text+scroll"
+   "eff": "text+ctl+scroll"
   },
   "button:More actions": {
    "kind": "button",
@@ -21134,6 +21174,10 @@
    "kind": "select",
    "eff": "value",
    "editable": true
+  },
+  "button:{ } Code > button:Copy pacto block list --kind settings": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "source@1440": {
@@ -24017,11 +24061,11 @@
   },
   "button:Schema": {
    "kind": "button",
-   "eff": "text+ctl+tip"
+   "eff": "tip"
   },
   "button:digest": {
    "kind": "button",
-   "eff": "text+ctl+tip"
+   "eff": "tip"
   },
   "button:{ } Code": {
    "kind": "button",
@@ -24031,6 +24075,7 @@
     "buttons": [
      "Close",
      "Copy",
+     "Copy pacto cluster list --registry *",
      "Download *"
     ],
     "headings": [
@@ -24152,6 +24197,10 @@
   "link:open the team, team *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:{ } Code > button:Copy pacto cluster list --registry *": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "x-add-cluster@1440": {
@@ -24836,6 +24885,7 @@
     "buttons": [
      "Close",
      "Copy",
+     "Copy pacto block plan *-# -o yaml",
      "Download *"
     ],
     "headings": [
@@ -24954,6 +25004,14 @@
   "button:Or from a terminal": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "button:{ } Code > button:digest": {
+   "kind": "button",
+   "eff": "tip"
+  },
+  "button:{ } Code > button:Copy pacto block plan *-# -o yaml": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "x-connect-argocd3@1440": {
@@ -26506,6 +26564,7 @@
      "*",
      "Close",
      "Copy",
+     "Copy pacto fleet get revision:*",
      "Download *",
      "Download the bundle (Kustomize)"
     ],
@@ -26924,6 +26983,10 @@
   "button:*@*.#published · #-#-# # UTCrepo:*": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:{ } Code > button:Copy pacto fleet get revision:*": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "x-contract-dep@1440": {
@@ -27770,6 +27833,7 @@
      "*",
      "Close",
      "Copy",
+     "Copy pacto fleet get revision:*",
      "Download *",
      "Download the bundle (Kustomize)"
     ],
@@ -28200,6 +28264,10 @@
   "button:*@#published · #-#-# # UTCrep": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:{ } Code > button:Copy pacto fleet get revision:*": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "x-delivery-env@1440": {
@@ -29914,6 +29982,7 @@
     "buttons": [
      "Close",
      "Copy",
+     "Copy pacto block plan */<name>",
      "Download *"
     ],
     "headings": [
@@ -30022,6 +30091,10 @@
      "Teams will see"
     ]
    }
+  },
+  "button:{ } Code > button:Copy pacto block plan */<name>": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "x-gp-step4@1440": {
@@ -40799,6 +40872,7 @@
     "buttons": [
      "Close",
      "Copy",
+     "Copy pacto delivery status",
      "Download *"
     ],
     "headings": [
@@ -40845,6 +40919,10 @@
   "button:Gate into prod: rollout": {
    "kind": "button",
    "eff": "none"
+  },
+  "button:{ } Code > button:Copy pacto delivery status": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "x-build-ladder@1440": {
@@ -42444,7 +42522,7 @@
   },
   "button:Why staging?": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text+ctl+scroll"
   },
   "button:Why test?": {
    "kind": "button",
@@ -42460,7 +42538,7 @@
   },
   "button:staging": {
    "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "nav+text+ctl+scroll"
   },
   "button:test": {
    "kind": "button",
@@ -42581,6 +42659,7 @@
     "buttons": [
      "Close",
      "Copy",
+     "Copy pacto delivery status",
      "Download *"
     ],
     "headings": [
@@ -42607,6 +42686,10 @@
   "button:Gate into prod: rollout": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
+  },
+  "button:{ } Code > button:Copy pacto delivery status": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "x-build-step@390": {
@@ -45148,6 +45231,7 @@
      "*.yaml",
      "Close",
      "Copy",
+     "Copy pacto fleet entities --kind * --text *",
      "Download *.yaml",
      "Download the bundle (Kustomize)"
     ],
@@ -45258,7 +45342,7 @@
    "kind": "button",
    "eff": "open+text+ctl+scroll+focus",
    "opens": {
-    "title": "Change owner *",
+    "title": "Change owner, summary and contact routes *",
     "buttons": [
      "*",
      "Ask an agent",
@@ -45271,7 +45355,7 @@
      "platform"
     ],
     "headings": [
-     "Change owner *",
+     "Change owner, summary and contact routes *",
      "Contact routes Pacto does not list them all here"
     ]
    }
@@ -45552,7 +45636,7 @@
    "kind": "button",
    "eff": "open+text+focus",
    "opens": {
-    "title": "Change owner *",
+    "title": "Change owner, summary and contact routes *",
     "buttons": [
      "*",
      "+ Add a contact route",
@@ -45567,7 +45651,7 @@
      "platform"
     ],
     "headings": [
-     "Change owner *",
+     "Change owner, summary and contact routes *",
      "Contact routes"
     ]
    }
@@ -45620,6 +45704,10 @@
    "kind": "select",
    "eff": "value",
    "editable": true
+  },
+  "button:{ } Code > button:Copy pacto fleet entities --kind * --text *": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "x-build-offer-history@1440": {
@@ -46566,6 +46654,7 @@
     "buttons": [
      "Close",
      "Copy",
+     "Copy pacto block plan <kind>/<name>",
      "Download *"
     ],
     "headings": [
@@ -46606,6 +46695,10 @@
   "button:An external systemOnly its interfaces: it runs o": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "button:{ } Code > button:Copy pacto block plan <kind>/<name>": {
+   "kind": "button",
+   "eff": "toast"
   }
  },
  "build-service-one@1440": {
@@ -47902,7 +47995,7 @@
    "kind": "button",
    "eff": "open+text+ctl+focus",
    "opens": {
-    "title": "Change owner *",
+    "title": "Change owner, summary and contact routes *",
     "buttons": [
      "*",
      "Ask an agent",
@@ -47914,7 +48007,7 @@
      "payments"
     ],
     "headings": [
-     "Change owner *",
+     "Change owner, summary and contact routes *",
      "Contact routes Pacto does not list them * here: "
     ]
    }
@@ -48105,7 +48198,7 @@
   },
   "button:ProviderConfig on *": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text"
   },
   "button:Terraform and CLI": {
    "kind": "button",

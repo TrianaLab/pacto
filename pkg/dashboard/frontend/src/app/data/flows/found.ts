@@ -21,7 +21,7 @@ export function foundSaid(o: { n: string; xrd: boolean; producer?: string; summa
   const w = waiting.get(o.n);
   if (w) return `${PROPOSED}: it ${w}`;
   // the producer is named by its kind of producer, never its installation id (crossplane-5b0c…)
-  const where = o.xrd ? 'an XRD, a kind a producer such as Crossplane defines' : 'found running';
+  const where = o.xrd ? 'a kind a producer such as Crossplane defines' : 'found running';
   return `${o.summary ? `${o.summary}: ` : ''}${where}, not offered yet`;
 }
 

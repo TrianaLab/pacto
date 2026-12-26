@@ -156,10 +156,17 @@ window.__vqa = function () {
       if (r.top >= innerHeight - 4) add('dialog-fold', c, `"${(c.textContent || c.getAttribute('aria-label') || c.closest('label')?.textContent || '').trim().slice(0, 40)}" starts ${Math.round(r.top - innerHeight)}px below the fold of its dialog`); } }
   // R14-24 (RC63): each action and status is said once per page: a sentence of five words or more drawn by two elements
   // (the certificate panel's 'Pacto does not edit your workload' twice, the ownership notice on every gate row) fails
+  // itemData(a, b, t): the two are the same slot of two items of one list (a card's provenance line, a version's signer) and
+  // another item of the list says something else there: each item's own data, which repeats when two items agree. A
+  // sentence every item of the list says alike is a notice for the list, said once (the ownership line on every gate row)
+  const ITEM = 'li, article, tr, [role=listitem], [role=row]';
+  const slotOf = (e) => { const it = e.closest(ITEM); if (!it || !it.parentElement) return null; const path = []; for (let x = e; x && x !== it; x = x.parentElement) path.push(x.tagName + '.' + [...x.classList].sort().join('.')); return { it, list: it.parentElement, path: path.join('<') }; };
+  const itemData = (a, b, t) => { const x = slotOf(a), y = slotOf(b); if (!x || !y || x.list !== y.list || x.it === y.it || x.path !== y.path) return false;
+    return [...x.list.children].some((it) => { const e = [it, ...it.querySelectorAll('*')].find((z) => { const q = slotOf(z); return q && q.it === it && q.path === x.path; }); return e && !(e.innerText || '').replace(/\s+/g, ' ').includes(t); }); };
   { const said = new Map(); for (const root of scope) for (const b of root.querySelectorAll('p, li, dd, .callout, .more, .empty, [role=note], [role=status]')) {
       if (!vis(b) || b.closest('[aria-hidden="true"], [data-vqa-overlay], pre, code, .visually-hidden, [role=listbox], [role=menu]')) continue;
       if (b.querySelector('p, li, dd, .callout, .more')) continue; // the innermost block says it
-      for (const sn of (b.innerText || '').split(/(?<=[.!?])\s+/)) { const t = sn.trim().replace(/\s+/g, ' '); if (t.split(' ').length < 5 || t.length < 28) continue; const was = said.get(t); if (was && was !== b && !was.contains(b) && !b.contains(was)) add('repeated-sentence', b, `said twice on the page: "${t.slice(0, 70)}"`); else said.set(t, b); } } }
+      for (const sn of (b.innerText || '').split(/(?<=[.!?])\s+/)) { const t = sn.trim().replace(/\s+/g, ' '); if (t.split(' ').length < 5 || t.length < 28) continue; const was = said.get(t); if (was && was !== b && !was.contains(b) && !b.contains(was) && !itemData(was, b, t)) add('repeated-sentence', b, `said twice on the page: "${t.slice(0, 70)}"`); else said.set(t, b); } } }
   // 3) misalignment
   // label-offcentre (#600 M16 phase 13): a control's one-line label sits vertically centred in its border box (top and
   // bottom gaps within 1px), whatever element carries the button look: button, [role=button], a.btn and summary.btn. A
@@ -188,7 +195,7 @@ window.__vqa = function () {
     const kids = [...par.children].filter((k) => vis(k) && !/absolute|fixed/.test(cs(k).position)); if (kids.length < 2) continue;
     const ps = cs(par); const flexRow = /flex/.test(ps.display) && !/column/.test(ps.flexDirection);
     // buttons in one row with different heights
-    const btns = kids.map((k) => (k.matches('.ovm') && k.querySelector(':scope > button')) || k).filter((k) => k.matches('button, a.btn, .btn, select, input:not([type=checkbox]):not([type=radio])'));
+    const btns = kids.map((k) => (k.matches('.ovm') && k.querySelector(':scope > button')) || k).filter((k) => k.matches('button, a.btn, .btn, select, input:not([type=checkbox]):not([type=radio])') && !k.matches('.linkb')); // a text link drawn as a button (.linkb) has no box to match
     if (btns.length > 1) { const rows = new Map(); for (const k of btns) { const r = k.getBoundingClientRect(); const key = Math.round((r.top + r.height / 2) / 8); (rows.get(key) || rows.set(key, []).get(key)).push([k, r]); } for (const row of rows.values()) if (row.length > 1) { const hs = row.map((x) => x[1].height); const d = Math.max(...hs) - Math.min(...hs); if (d > 1 && d <= 8) add('btn-height', par, `buttons in a row differ by ${d.toFixed(1)}px (${hs.map((h) => h.toFixed(0)).join('/')})`); if (d <= 1 && flexRow) { const ms = row.map((x) => labelBox(x[0])).filter(Boolean).map((q) => (q.t + q.b) / 2); const m = ms.length > 1 ? Math.max(...ms) - Math.min(...ms) : 0; if (m > 1) add('btn-baseline', par, `button labels in a row sit ${m.toFixed(1)}px apart`); } } }
     // same-class siblings: top misaligned in a row, left misaligned in a column
     const byCls = new Map(); for (const k of kids) { const c = typeof k.className === 'string' ? k.className.trim() : ''; if (!c) continue; const key = k.tagName + '.' + c.split(/\s+/)[0]; (byCls.get(key) || byCls.set(key, []).get(key)).push(k); }
