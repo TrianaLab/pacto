@@ -34,9 +34,6 @@ export const goldenPathExists = (name: string): Promise<boolean> => cached(`gp:e
 // secState: what a service's vulnerability read says: scanned, no SBOM to scan, or unknown for another reason
 export const secState = (s: { status?: string; reason?: string } | null | undefined): 'scanned' | 'no-sbom' | 'unknown' =>
   is('security.status', s?.status, 'scanned') ? 'scanned' : is('security.status', s?.status, 'unknown') && s?.reason === 'noSbom' ? 'no-sbom' : 'unknown';
-// ownerServices: a team page's services the address's search (sq) and Show filter (sf: problems, inferred or a state) keep
-export const ownerServices = <T extends { name: string; state: string }>(services: readonly T[], sq: string, sf: string): T[] =>
-  services.filter((v) => (!sq || v.name.includes(sq)) && (!sf || (sf === 'problems' ? is('service.state', v.state, 'problem') : v.state === sf)));
 // openPrereqs: the prerequisites still open, of one block when named (a service's header and its data cards read them)
 export const openPrereqs = <T extends { state?: string; block?: string }>(ps: readonly T[], block?: string): T[] => ps.filter((p) => openPrereq(p) && (block === undefined || p.block === block));
 // declared: a service page's model is a declared contract, not one Pacto only found running

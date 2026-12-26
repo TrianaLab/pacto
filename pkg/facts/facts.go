@@ -488,8 +488,36 @@ func servicesByEnv(q *fleet.Query, s Scope) ([]string, error) {
 	return inScope(q, s, "")
 }
 
+// teamServices is the services a team owns. Object is the team's owner key,
+// optionally followed by "|show|match": show narrows them to those with an open
+// problem (problems) or with no contract (inferred), match to those whose name
+// contains it (case-insensitive). The team page's list, its filters and its
+// pager read this one answer.
 func teamServices(q *fleet.Query, s Scope) ([]string, error) {
-	return inScope(q, Scope{Team: s.Object}, "")
+	team, rest, _ := strings.Cut(s.Object, "|")
+	show, match, _ := strings.Cut(rest, "|")
+	sc := Scope{Team: team}
+	var rows []string
+	var err error
+	switch show {
+	case "":
+		rows, err = inScope(q, sc, "")
+	case "problems":
+		rows, err = servicesProblem(q, sc)
+	case "inferred":
+		rows, err = servicesInferred(q, sc)
+	default:
+		return nil, &Error{"team.services shows all, problems or inferred, not " + show}
+	}
+	if err != nil || match == "" {
+		return rows, err
+	}
+	match = strings.ToLower(match)
+	snap := q.SnapshotForSerialization()
+	return slices.DeleteFunc(rows, func(k string) bool {
+		sv := snap.Services[fleet.ServiceKey(k)]
+		return sv == nil || !strings.Contains(strings.ToLower(sv.Name), match)
+	}), nil
 }
 
 func domainServices(q *fleet.Query, s Scope) ([]string, error) {

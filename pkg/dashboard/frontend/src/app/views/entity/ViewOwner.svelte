@@ -22,7 +22,8 @@
   import TodoRail from '../../kit/TodoRail.svelte';
   import { keptFold } from '../../kit/keep.ts';
   import { plural, problemsSaid, detailHref, q, withQ, pathOf, STL, ORDER, pageParam, decisionHref } from '../../kit/kit.ts';
-  import { ownerServices, type OwnerModel } from '../../data/shell/entity.ts';
+  import { type OwnerModel } from '../../data/shell/entity.ts';
+  import { keyName } from '../../data/shell/home.ts';
   import Empty from '../../kit/Empty.svelte';
   import { att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
   import { ownerKey } from '../../kit/scope.ts';
@@ -55,9 +56,13 @@
   const foldSum = $derived(`${factSaid(P)} in all, worst first${rest.length < m.problems.length ? '; those on the to do list are not repeated' : ''}`);
   const p = $derived(q());
   const sq = $derived((p.get('tq') || '').toLowerCase()), sf = $derived(p.get('ts') || ''), grp = $derived(p.get('tg') || 'domain');
-  const list = $derived(ownerServices(m.services, sq, sf));
+  // R11-01 (RC12): the list, its Show filter, its search and its pager read one served answer, team.services narrowed on the
+  // server (object <team>|<show>|<match>, pkg/facts teamServices); the page's own service models only dress its rows
+  const TS = $derived(sq || sf ? fact('team.services', { object: `${tk}|${sf}|${sq}` }) : S);
+  const byName = $derived(new Map(m.services.map((v) => [v.name, v])));
+  const list = $derived((TS?.rows ?? []).flatMap((k) => byName.get(keyName(k)) ?? []));
   const per = 24;
-  const pages = $derived(Math.max(1, Math.ceil(list.length / per))), page = $derived(pageParam('wpage', pages, p));
+  const pages = $derived(Math.max(1, Math.ceil((TS?.total ?? 0) / per))), page = $derived(pageParam('wpage', pages, p));
   const groups = $derived.by(() => {
     const s = list.slice().sort((a, b) => (grp === 'state' ? ORDER.indexOf(a.state as never) - ORDER.indexOf(b.state as never) : a.domain.localeCompare(b.domain)));
     const g = new Map<string, typeof list>(); for (const v of s.slice((page - 1) * per, page * per)) { const k = grp === 'state' ? STL[v.state] ?? 'Unknown' : v.domain || 'Domain not declared'; (g.get(k) || g.set(k, []).get(k)!).push(v); } return [...g];
@@ -99,8 +104,8 @@
     <span class="seg" role="group" aria-label="Show">{#each [['', 'All'], ['problems', 'Problems'], ['inferred', 'Inferred']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { ts: v2, wpage: '' })} aria-current={sf === v2 ? 'true' : undefined}>{l}</a>{/each}</span>
     <span class="seg" role="group" aria-label="Group by">{#each [['domain', 'By domain'], ['state', 'By state']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { tg: v2, wpage: '' })} aria-current={grp === v2 ? 'true' : undefined}>{l}</a>{/each}</span></div>{/if}
   {#each groups as [k, a] (k)}<div class="sgroup"><h3>{k}{#if grp === 'domain' && a[0]?.domain && !sq && !sf}{' '}<span class="more"><FactFig f={fact('services', { team: tk, domain: a[0].domain })} /></span>{/if}</h3><div class="scards">{#each a as v (v.name)}<SvcCard {v} />{/each}</div></div>{:else}<Empty title="No service matches" why="the search or the Show filter leaves none of its services." act={{ label: 'Clear the search and the filter', href: withQ(pathOf(), { tq: '', ts: '', wpage: '' }) }} />{/each}
-  <Pager k="wpage" n={list.length} {per} p={page} label="services" unit="" />
-  {#if factMore(S, m.services.length)}<p class="more" data-fact="team.services">{factMore(S, m.services.length)} more services are not on this page of the answer.</p>{/if}</section>
+  <Pager k="wpage" n={TS?.total ?? 0} {per} p={page} label="services" unit="" />
+  {#if factMore(TS, list.length)}<p class="more" data-fact="team.services">{factMore(TS, list.length)} more services are not on this page of the answer.</p>{/if}</section>
 <details class="fold" id="o-more" use:keptFold={{ key: 'o-more', open: p.get('more') === '1' }}><summary><b>More details</b><span class="more">who relies on it, repositories, offerings, Stages and its Audit log</span></summary><div class="fold-b">
 <Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig>
 <div class="folds">

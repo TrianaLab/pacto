@@ -88,8 +88,8 @@ const CASES: Record<string, Case> = {
   'table-total': [Table, { cols: [{ l: 'N', v: (r: { n: string }) => r.n }], rows: Array.from({ length: 50 }, (_, i) => ({ n: 't' + i })), page: 3, total: 500, pageKey: 'p2' }],
   treemap: [Treemap, { items: tiles, label: 'Teams' }],
   'treemap-h': [Treemap, { items: [{ name: 'a', v: 3, href: '#/a' }, { name: 'b', v: 1, href: '#/b' }], label: 'Small', H: 300 }],
-  waffle: [Waffle, { list: [{ name: 'a', state: 'ok', items: 0 }, { name: 'b<c', state: 'err', items: 2 }, { name: 'c', state: 'err', items: 1 }, { name: 'd', state: 'inferred', items: 0 }, { name: 'e', state: 'unknown', items: 0 }] }],
-  'waffle-paged': [Waffle, { list: Array.from({ length: 8 }, (_, i) => ({ name: 's' + i, state: ['ok', 'warn'][i % 2], items: i })), page: 2, per: 3 }],
+  waffle: [Waffle, { list: [{ name: 'a', state: 'ok', items: 0 }, { name: 'b<c', state: 'err', items: 2 }, { name: 'c', state: 'err', items: 1 }, { name: 'd', state: 'inferred', items: 0 }, { name: 'e', state: 'unknown', items: 0 }], f: GOLDEN(5) }],
+  'waffle-paged': [Waffle, { list: Array.from({ length: 8 }, (_, i) => ({ name: 's' + i, state: ['ok', 'warn'][i % 2], items: i })), f: GOLDEN(8), page: 2, per: 3 }],
   lbx: [Lbx, { id: 'f1', key: 'env', label: 'Environment', groups: [['', [['prod', 'Production', 3], ['stg', 'Staging']]]] }],
   'lbx-multi': [Lbx, { id: 'f2', key: 'team', label: 'Team', multi: true, sel: ['a', 'b', 'c'], all: 'All teams', groups: [['Mine', [['a', 'A', 1], ['b', 'B']]], ['Others', [['c', 'C'], ['d', 'D', 0]]], ['Empty', []]], cls: 'show-f', btnCls: 'sm', popCls: 'wide', qCls: 'q', ph: 'Find a team' }],
   'lbx-allv': [Lbx, { id: 'f3', key: 'k', label: 'Scope', allV: 'all', sel: ['all'], groups: [['', [['x', 'X'], ['inst:eu', 'EU']]]] }],
@@ -109,6 +109,8 @@ const CASES: Record<string, Case> = {
   'strip4-ok': [Strip4, { name: 'c', status: { dims: { contract: { s: 'ok', r: 'c' }, runtime: { s: 'ok', r: 'r' }, deps: { s: 'ok', r: 'd' }, health: { s: 'ok', r: 'h' } }, worst: 'ok', wd: null, headline: 'Every dimension checks out' } }],
 };
 
+// the served fact a Waffle draws (golden.services): its pager's total is the fact's, never the squares counted
+function GOLDEN(total: number) { return { key: 'golden.services', total, known: true, rows: [], unit: 'service', scope: { object: 'gp' }, asOf: '' }; }
 const fx = fixtures as Record<string, { hash?: string; call: string; html: string }>;
 const parse = (html: string) => { const t = document.createElement('template'); t.innerHTML = html; return t.content; };
 
