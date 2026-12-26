@@ -227,7 +227,7 @@ func (p previewArgs) kept(ctx context.Context, registry, flags string, reviewed 
 // again, else the reviewed plans as new pending drafts.
 func (p previewArgs) keptForPerson(ctx context.Context, registry, flags string, reviewed []block.Plan, env string) pendingKept {
 	if len(p.pending) == 0 {
-		return keepPending(ctx, registry, reviewed, env, flags)
+		return keepPending(ctx, registry, reviewed, env, flags, p.onBehalfOf)
 	}
 	var kept pendingKept
 	for _, id := range p.pending {

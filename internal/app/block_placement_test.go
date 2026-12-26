@@ -181,7 +181,7 @@ func TestPlacementPublishSignedForThePromoter(t *testing.T) {
 		if err != nil {
 			return block.Ref{}, err
 		}
-		return k.Publish(ctx, p, block.Approval{})
+		return k.Publish(ctx, p, block.Approval{OnBehalfOf: "dana"})
 	}
 	if r, err := publish(e.person, "staging-team-a"); err != nil || r.Version != "staging-team-a-1" || r.Repo != e.registry+"/"+oci.PlacementsRepository {
 		t.Fatalf("%+v %v", r, err)

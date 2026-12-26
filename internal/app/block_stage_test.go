@@ -34,7 +34,7 @@ func stageRun(t *testing.T, e *settingsEnv, bc BlockCaller, c block.Change) (blo
 	if err != nil || len(p.Refusals) > 0 {
 		return p, block.Ref{}, err
 	}
-	r, err := k.Publish(ctx, p, block.Approval{Agent: bc.Declare.Signing.Key != ""})
+	r, err := k.Publish(ctx, p, block.Approval{Agent: bc.Declare.Signing.Key != "", OnBehalfOf: "dana"})
 	return p, r, err
 }
 

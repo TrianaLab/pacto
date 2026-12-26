@@ -20,7 +20,7 @@ func TestHeldAnswerOnADraftsServer(t *testing.T) {
 		Change: block.Change{Kind: block.KindService, Name: "orders"}}
 	b := &BlockMode{Drafts: true, Pending: st}
 	answer := func() map[string]any {
-		r, err := b.heldAnswer(t.Context(), nil, held, false)
+		r, err := b.heldAnswer(t.Context(), nil, held, false, "")
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -155,7 +155,7 @@ func printDrafts(cmd *cobra.Command, v *viper.Viper, output, registry, repo stri
 		if r.Preview != "" {
 			what += " (preview " + r.Preview + ")"
 		}
-		_, _ = fmt.Fprintf(w, "%s\t%s\tby %s (%s)\texpires %s\n  accept: %s\n", r.ID, what, r.Author, r.ActorClass, r.ExpiresAt.Format(time.RFC3339), r.AcceptCommand)
+		_, _ = fmt.Fprintf(w, "%s\t%s\tby %s\texpires %s\n  accept: %s\n", r.ID, what, blockdraft.Byline(r.Draft), r.ExpiresAt.Format(time.RFC3339), r.AcceptCommand)
 	}
 	return nil
 }
@@ -173,9 +173,10 @@ type pendingKept struct {
 // pending drafts under registry, the same store pacto mcp keeps its drafts
 // in (cold test r17 C21): pacto block drafts lists them, --withdraw removes
 // them and each names its one accept command. preview and flags make them
-// the drafts of that preview (blockdraft.PreviewFlags). A store that cannot
-// keep them says why and keeps none.
-func keepPending(ctx context.Context, registry string, ps []block.Plan, preview, flags string) pendingKept {
+// the drafts of that preview (blockdraft.PreviewFlags), written for the
+// person onBehalfOf (R14-32, RC89). A store that cannot keep them says why
+// and keeps none.
+func keepPending(ctx context.Context, registry string, ps []block.Plan, preview, flags, onBehalfOf string) pendingKept {
 	s, err := openDrafts(registry)
 	if err != nil {
 		return pendingKept{Unstored: err.Error()}
@@ -184,7 +185,7 @@ func keepPending(ctx context.Context, registry string, ps []block.Plan, preview,
 	ds := make([]blockdraft.Draft, 0, len(ps))
 	for _, p := range ps {
 		d, err := s.Put(ctx, blockdraft.Draft{Kind: p.Kind, Name: p.Name, Change: p.Change, IntentDigest: p.IntentDigest,
-			Author: app.LocalAuthor(agent), AuthorSource: app.IdentityLocal, ActorClass: pactomcp.ActorAgent, Preview: preview, PreviewFlags: flags})
+			Author: app.LocalAuthor(agent), AuthorSource: app.IdentityLocal, ActorClass: pactomcp.ActorAgent, OnBehalfOf: onBehalfOf, Preview: preview, PreviewFlags: flags})
 		if err != nil {
 			return pendingKept{Unstored: err.Error()}
 		}

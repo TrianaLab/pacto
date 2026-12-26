@@ -95,6 +95,7 @@ type BlockDraftView struct {
 	Author         string         `json:"author" doc:"Who planned the draft, as the server knew them"`
 	AuthorSource   string         `json:"authorSource" enum:"reviewed,token,local" doc:"How the server knew the author: reviewed by the apiserver, a verified token subject or the local user"`
 	ActorClass     string         `json:"actorClass" doc:"agent for an agent's draft, person for a person's ask (POST /api/block/drafts/ask); unsigned and never applied either way"`
+	OnBehalfOf     string         `json:"onBehalfOf,omitempty" doc:"For an agent's draft: the person the agent wrote it for, as it named them (asserted, never verified). Every list names the draft under them, never under the agent alone"`
 	IntentDigest   string         `json:"intentDigest" doc:"The plan's intent digest: publishing plans the change again and refuses one that moved"`
 	BaseDigest     string         `json:"baseDigest,omitempty" doc:"The head of the block's repository the draft was planned on, absent for a new block: its review diffs against this revision, and a draft whose block moved since is refused as stale"`
 	Fields         []string       `json:"fields,omitempty" doc:"The fields the draft changes, by dotted path, sorted: what its title says it changes"`
@@ -151,7 +152,7 @@ func draftView(d blockdraft.Draft) BlockDraftView {
 	c := d.Change
 	c.Kind = d.Kind
 	kind, origin := objectOf(c)
-	return BlockDraftView{ID: d.ID, Kind: string(kind), Origin: origin, Name: d.Name, Author: d.Author, AuthorSource: d.AuthorSource, ActorClass: d.ActorClass,
+	return BlockDraftView{ID: d.ID, Kind: string(kind), Origin: origin, Name: d.Name, Author: d.Author, AuthorSource: d.AuthorSource, ActorClass: d.ActorClass, OnBehalfOf: blockdraft.For(d),
 		IntentDigest: d.IntentDigest, BaseDigest: d.BaseDigest, Fields: changedFields(d.Change), Set: setOf(d.Change), CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt,
 		Owner: draftOwner(c, kind)}
 }

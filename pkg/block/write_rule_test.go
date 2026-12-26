@@ -16,15 +16,15 @@ import (
 // CLI, pacto_block_publish over MCP: an agent's draft) and with and without
 // on_behalf_of, the one gate decides: a key or no signer never writes a
 // real tag (the planner is only ever asked for a draft), and a draft the
-// caller asks for (--draft, pacto_block_publish) names the person it is
-// for or is refused ArgumentInvalid at on_behalf_of before anything is
-// written. The CLI and MCP pass the same
+// caller asks for (--draft, pacto_block_publish), or a key's signature
+// makes (R14-32), names the person it is for or is refused ArgumentInvalid
+// at on_behalf_of before anything is written, a hold included. The CLI and MCP pass the same
 // Approval through Kernel.Publish, so both reach the same decision.
 func TestEveryWriteDecidesByOneRule(t *testing.T) {
 	written := 0
 	surfaces := map[string]bool{"cli publish": false, "cli --draft": true, "mcp pacto_block_publish": true}
 	for _, spec := range Kinds() {
-		for _, signer := range []Signer{SignerPerson, SignerKey, SignerNone, SignerRelease} {
+		for _, signer := range []Signer{SignerPerson, SignerKey, SignerToken, SignerNone, SignerRelease} {
 			for surface, agent := range surfaces {
 				for _, behalf := range []string{"", refusal.AskPerson, "dana"} {
 					pl := &fakePlanner{files: maps.Clone(observed)}
@@ -43,7 +43,7 @@ func TestEveryWriteDecidesByOneRule(t *testing.T) {
 						if !d.Held || len(pl.approvals) != 0 {
 							t.Errorf("%s %s %s: held, decision %+v", spec.Kind, signer, surface, d)
 						}
-					case agent && !refusal.PersonNamed(behalf), d.Approval.Agent && behalf != "" && !refusal.PersonNamed(behalf):
+					case (agent || signer == SignerKey) && !refusal.PersonNamed(behalf), d.Approval.Agent && behalf != "" && !refusal.PersonNamed(behalf):
 						if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "on_behalf_of" || len(pl.approvals) != 0 {
 							t.Errorf("%s %s %s %q: an agent's draft for nobody: %v", spec.Kind, signer, surface, behalf, err)
 						}
@@ -51,7 +51,7 @@ func TestEveryWriteDecidesByOneRule(t *testing.T) {
 						t.Errorf("%s %s %s %q: %v", spec.Kind, signer, surface, behalf, err)
 					default:
 						written++
-						if len(pl.approvals) != 1 || pl.approvals[0].Agent != d.Approval.Agent || (signer == SignerKey || signer == SignerNone) && !pl.approvals[0].Agent {
+						if len(pl.approvals) != 1 || pl.approvals[0].Agent != d.Approval.Agent || (signer == SignerKey || signer == SignerToken || signer == SignerNone) && !pl.approvals[0].Agent {
 							t.Errorf("%s %s %s: the planner wrote %+v, want agent %v", spec.Kind, signer, surface, pl.approvals, d.Approval.Agent)
 						}
 					}
