@@ -1,1 +1,0 @@
-import{$c as e,P as t}from"./index-Cwibx8vt.js";function n(n,r){let i=e(r,`tone`,3,`err`),a=e(r,`owner`,3,``);t(n,{state:`refused`,get r(){return r.r},get tone(){return i()},get owner(){return a()}})}export{n as t};
