@@ -10,6 +10,7 @@ import { fmt, plural } from '../kit/kit.ts';
 import { gateWords } from './verdict.ts';
 import { hoursOf, hoursText } from '../../lib/format.ts';
 import type { Metric, Window } from './api/ops.ts';
+import { api } from '../../lib/api.ts';
 
 export type MetricDef = { name: string; unit: string; many?: string; duration?: boolean };
 export const METRIC: Record<NonNullable<Metric>, MetricDef> = {
@@ -90,6 +91,15 @@ export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
 export const factSeconds = (f: { known: boolean; value?: number | null } | null | undefined): number | null => (f?.known && f.value != null ? Math.round(f.value * 3600) : null);
 export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promise<number | null> {
   const window = WINDOW_OF[w] ?? '90d';
+  // R14-04 (RC13): a group named by its services and by no team (an offering's consumers, a cluster's or a domain's
+  // services) has no served scope of its own: its figure is the very read its drill makes (the records of those services),
+  // so the tile is the drill's total by construction (postgresql's figure read the fleet's 577 over a drill of 382). A read
+  // that fails, or that read no record at all, is Unknown, never 0.
+  if (o.services?.length && !o.team && !o.service) {
+    const r = await api.statsRecords({ window, metric: m, services: o.services.join(','), offset: 0, limit: 1 }).catch(() => null);
+    if (!r || !r.recordsRead) return null;
+    return METRIC[m].duration ? (r.leadTime?.p50Seconds ?? null) : r.total;
+  }
   const key = metricFact(m);
   if (!key) return null;
   // (R12, lane facts, RC13) every figure is the served metric (GET /api/facts, the one Go function per metric `pacto fleet
