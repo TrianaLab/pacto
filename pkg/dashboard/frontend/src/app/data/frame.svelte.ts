@@ -7,7 +7,7 @@ import { scope } from '../kit/scope.ts';
 import { namedOf } from '../kit/marks.ts';
 import { bootParam } from './bootParam.ts';
 import { is } from './states.ts';
-import { promptCtx } from '../kit/prompts.ts';
+import { promptCtx } from '../kit/promptCtx.ts';
 import { session as auth } from '../../lib/session.svelte.ts';
 import { isViewOnly } from './flows/perm.ts';
 

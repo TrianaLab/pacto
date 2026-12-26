@@ -32,7 +32,6 @@
   import { wantOf, may, canAct, ownWant, MINE } from './kit/acting.ts';
   import { doorHref } from './kit/scope.ts';
   import { live } from '../lib/live.svelte.ts';
-  import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
 
   type Props = {
     version?: string;
@@ -52,8 +51,12 @@
   };
   let {
     version = '', user, level = '', attention = null, attLabel = '', attChange = '', sources = null, overview = false,
-    agents = () => ({ tools: agtFor(pathOf().split('/').filter(Boolean)), page: promptOf(pageSpec()) }), home, children,
+    agents = () => (P ? { tools: P.agtFor(pathOf().split('/').filter(Boolean)), page: P.promptOf(P.pageSpec()) } : { tools: [] }), home, children,
   }: Props = $props();
+  // the agent prompts load after the first paint (the first-load budget, TestFirstLoadBudget), before anyone can ask for one
+  let P: typeof import('./kit/prompts.ts') | null = null;
+  const loadPrompts = () => import('./kit/prompts.ts').then((m) => (P = m));
+  $effect(() => { void loadPrompts(); });
 
   // R5-39: the sidebar reads the one address state every page reads (nav.hash), never a copy that lags behind it, so the
   // section marked is the page loading, never Home while another route loads
@@ -180,7 +183,7 @@
     window.addEventListener('pacto:signin', f);
     return () => window.removeEventListener('pacto:signin', f);
   });
-  const openAgents = () => { menuOpen = false; openDialog({ kind: 'agents', ...agents() }); };
+  const openAgents = async () => { menuOpen = false; if (!P) await loadPrompts(); openDialog({ kind: 'agents', ...agents() }); };
   const openGlossary = (term = '') => { menuOpen = false; openDialog({ kind: 'glossary', term }); };
   // #/?glossary=<term> (the old #/glossary lands there) opens the Glossary over the page (flow audit C12): the address
   // keeps ?glossary= while it is open, so it can be shared, and GlossaryDialog takes it out when it closes

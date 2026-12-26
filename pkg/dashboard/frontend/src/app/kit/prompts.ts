@@ -39,7 +39,8 @@ export type Readiness = { score: number; minScore: number; expires: string; expi
 export type Env = { name: string; lifetime: string; expires?: string; expired?: boolean; owner: { team?: string; dri?: string } };
 
 // Filled by the data layer: the signed-in person (session), the snapshot's asOf and completeness (the person's teams are scope.teams).
-export const promptCtx = { actor: '', asOf: '', completeness: '' };
+import { promptCtx } from './promptCtx.ts';
+export { promptCtx };
 const actor = () => promptCtx.actor || 'a person';
 const myTeam = () => scope.teams[0] || 'your team';
 
