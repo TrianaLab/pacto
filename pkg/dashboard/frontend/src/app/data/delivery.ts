@@ -56,3 +56,5 @@ export const runProblem = (r: { phase?: string }) => is('provisioning.phase', r.
 export const runUnreported = (r: { phase?: string }) => is('provisioning.phase', r.phase, 'unreported');
 // R9-05: whether Emergency access is off in the newest settings version (its send's off)
 export { breakGlassOff } from './api/arrives.ts';
+// the team that owns a service as the fleet names it (a temporary environment's Review and publish asks it)
+export { ownerOfService } from './api/home.ts';
