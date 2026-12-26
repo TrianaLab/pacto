@@ -2,7 +2,7 @@
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
 import { teamHref } from '../data/facts.ts';
 import { pathOf, nav } from '../ui.svelte.ts';
-import { HOST_KEYS } from '../data/urlParams.ts';
+import { HOST_KEYS, seg } from '../data/urlParams.ts';
 import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';
 import { builderHref } from './doors.ts';
 import { personName, zoneName } from '../../lib/format.ts';
@@ -194,9 +194,9 @@ export const navTo = (h: unknown) => { const s = h == null ? '' : String(h); if 
 
 // The detail page of an entity, by its selection kind (svc, team, dom, off, ext, cl, src, stage).
 export const detailHref = (k: string, n: string) => (k === 'team' && (!n || n === '(no owner)') ? '#/?group=team&lens=unowned' : null) || ({
-  svc: `#/services/${encodeURIComponent(n)}`, team: teamHref(n), dom: `#/domains/${encodeURIComponent(n)}`,
-  off: `#/offerings/${encodeURIComponent(n)}`, gp: `#/golden-paths/${encodeURIComponent(n)}`, iface: `#/interfaces/${encodeURIComponent(n)}`, adp: `#/adapters/${encodeURIComponent(n)}`, ext: `#/externals/${encodeURIComponent(n)}`, cl: `#/clusters/${encodeURIComponent(n)}`,
-  src: `#/sources/${encodeURIComponent(n)}`, stage: `#/stages/${String(n).split('/').map((x) => encodeURIComponent(x.replace(/^production \((.*)\)$/, 'production'))).join('/')}`,
+  svc: `#/services/${seg(n)}`, team: teamHref(n), dom: `#/domains/${seg(n)}`,
+  off: `#/offerings/${seg(n)}`, gp: `#/golden-paths/${seg(n)}`, iface: `#/interfaces/${seg(n)}`, adp: `#/adapters/${seg(n)}`, ext: `#/externals/${seg(n)}`, cl: `#/clusters/${seg(n)}`,
+  src: `#/sources/${seg(n)}`, stage: `#/stages/${String(n).split('/').map((x) => seg(x.replace(/^production \((.*)\)$/, 'production'))).join('/')}`,
 } as Record<string, string>)[k] || '#/';
 
 // Copy budget: a figure's answer of at most twelve words shows under its question; a longer one moves behind "How to read it".
