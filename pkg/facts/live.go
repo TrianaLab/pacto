@@ -2,6 +2,7 @@ package facts
 
 import (
 	"cmp"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -558,7 +559,8 @@ func todoReview(in Input, s Scope) ([]string, bool, error) {
 	}
 	// the installation ladder proposal the caller may confirm is their own to-do (Confirm the new environment): listed
 	// over everything or over the caller's own teams, never a team's slice of somebody else
-	if in.Live.Ladder != nil && s.Object == "" && callersTeams(in.Live.Mine, s.Team) {
+	own := s.Object == "" && callersTeams(in.Live.Mine, s.Team)
+	if in.Live.Ladder != nil && own {
 		d, err := in.Live.Ladder()
 		if err != nil {
 			return nil, false, err
@@ -566,6 +568,11 @@ func todoReview(in Input, s Scope) ([]string, bool, error) {
 		if d != "" {
 			rows = append(rows, "ladder:"+d)
 		}
+	}
+	// each preview the caller asked for that asks something of them now (ready to try, or ending within the hour), on the
+	// same terms: their own to-do, never another team's slice
+	if own && in.Live.Caller != nil && in.Live.Caller.User != "" {
+		rows = append(rows, previewRows(in.Q, in.Live.Caller.User)...)
 	}
 	// the CI step is listed when a repository in scope has no CI connected (todo.repositories)
 	noCI, err := repositoriesNoCI(in.Q, Scope{Team: s.Team, Domain: s.Domain, Env: s.Env, Cluster: s.Cluster})
@@ -576,6 +583,35 @@ func todoReview(in Input, s Scope) ([]string, bool, error) {
 		rows = append(rows, "review:ci")
 	}
 	return rows, true, nil
+}
+
+// previewSoon is how long before its end a preview asks its requester to publish or discard it (seconds).
+const previewSoon = 3600
+
+// previewRows is each preview who asked for asks of them as of the snapshot, one row per preview environment:
+// "preview:<environment> <ready> <seconds left> <service> <environment it previews from>" (a ready preview asks them to try
+// it, then publish or discard it; one ending within the hour reminds them it ends). A preview neither ready nor ending
+// soon asks nothing yet, and one whose state Pacto cannot read lists nothing.
+func previewRows(q *fleet.Query, who string) []string {
+	asOf := q.ProductMeta().AsOf
+	seen := map[string]bool{}
+	var rows []string
+	for _, e := range q.TemporaryEnvironments(asOf) {
+		if !fleet.IsPreviewEnvironment(e.Name) || seen[e.Name] {
+			continue
+		}
+		seen[e.Name] = true
+		st, err := q.PreviewState(e.Name, asOf)
+		if err != nil || st.Owner != who {
+			continue
+		}
+		soon := st.TTLLeft > 0 && st.TTLLeft < previewSoon
+		if !st.Ready && !soon {
+			continue
+		}
+		rows = append(rows, fmt.Sprintf("preview:%s %t %d %s %s", e.Name, st.Ready, st.TTLLeft, e.Service, cmp.Or(st.From, e.From)))
+	}
+	return rows
 }
 
 // callersTeams reports whether team (owner keys, comma-separated; "" everything) names only the caller's own teams.

@@ -37,6 +37,7 @@
   import { live } from '../../lib/live.svelte.ts';
   import Waiting from './Waiting.svelte';
   import { attention, att, badge, refreshAttention, replacedSaid, sumSaid, DECIDE_ORDER, type Attention, type AttItem } from '../data/attention.svelte.ts';
+  import { previewRow } from '../data/previewTodo.ts';
   import { figAttrs } from '../data/figures.ts';
   import FactFig from './FactFig.svelte';
   import { fact, factsSettled, type Fact, type FactScope as FactAt } from '../data/fact.svelte.ts';
@@ -73,6 +74,9 @@
     if (group === 'fix') { const [kind, a = '', b = ''] = k.split(':'), svc = kind === 'ent' ? decodeURIComponent(b) : a; return { key: `fix:${k}`, group, svc, title: `${svc}: open its findings`, why: '', href: withQ(pathOf(), { drill: k, dp: '', df: '', dk: '' }), acts: [], keeps: WAITS }; }
     // the installation ladder proposal the reader may confirm (todo.review 'ladder:<digest>'): its one signed confirmation
     if (k.startsWith('ladder:')) return { key: k, group, svc: '', title: 'Confirm the new environment', why: 'One signed confirmation adds it', href: '#/delivery', acts: [[k, 'Confirm']], owner: PLATFORM };
+    // a preview the reader asked for (todo.review 'preview:<environment> <ready> <seconds left> <service> <from>')
+    const pv = k.startsWith('preview:') ? previewRow(r) : null;
+    if (pv) return pv;
     if (k === 'review:ci') return { key: k, group, svc: '', title: 'Add the CI step to the repositories with a contract', why: 'Pacto checks every push once the repository runs it', href: hrefFor('/sources/repositories'), acts: [] };
     const [kind = '', ...nm] = w;
     return { key: `draft:${k}`, group, svc: '', title: `Review the draft: ${kind} ${nm.join(' ')}`, why: '', href: draftHref({ kind, name: nm.join(' ') }), acts: [] };

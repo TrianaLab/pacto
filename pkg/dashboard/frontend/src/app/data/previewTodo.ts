@@ -1,7 +1,6 @@
-// Home's preview to-do (#452 Lane M item 12): what the previews the signed-in person asked for ask of them. It loads with
-// the attention read only once a preview runs (attention.svelte.ts readInput).
-import { api } from '../../lib/api.ts';
-import { soft } from './core.ts';
+// Home's preview to-do (#452 Lane M item 12): what the previews the signed-in person asked for ask of them. Which previews
+// ask something is the server's: each is a row of the served todo.review (pkg/facts previewRows), read with the To do's own
+// figure, so the Review list and its count are one answer; this module only words a row.
 import { durText } from '../kit/kit.ts';
 import { canvasHref, type AttItem } from './attention.svelte.ts';
 
@@ -17,13 +16,10 @@ export function previewItem(p: PreviewTodo): AttItem | null {
   const why = soon ? `It ends in ${durText(Math.max(60, Math.round(p.ttlLeft / 60) * 60))}: publish or discard it before Pacto removes it` : `${p.name} runs the changes you reviewed`;
   return { key: `preview:${p.name}`, group: 'review', svc: '', title: ready ? 'Your temporary environment is ready: try it, then publish or discard' : `Your temporary environment ${p.name} ends soon`, why, href: canvasHref(p.name, p.service, p.from), acts: [] };
 }
-// previewsOf reads the state of each preview who asked for (a temporary environment preview-<id> they own), at most five
-export async function previewsOf(temp: { name: string; service?: string; owner?: string; from?: string }[], who: string): Promise<PreviewTodo[]> {
-  const mine = [...new Map(temp.filter((t) => who && t.owner === who && t.name.startsWith('preview-')).map((t) => [t.name, t])).values()].slice(0, 5);
-  const st = await Promise.all(mine.map((t) => soft(api.blockPreviewState(t.name))));
-  return mine.flatMap((t, i) => { const x = st[i]; return x ? [{ name: t.name, service: t.service || x.boxes?.find((b) => b.kind === 'service')?.service || '', from: x.from || t.from || '', ready: x.ready, ttlLeft: x.ttlLeft }] : []; });
+// previewRow: one served todo.review row of a preview ("preview:<environment> <ready> <seconds left> <service> <from>") as
+// its to-do, null for a row of anything else or one that asks nothing
+export function previewRow(r: string): AttItem | null {
+  const [k = '', ready = '', ttl = '', service = '', from = ''] = r.split(' ');
+  if (!k.startsWith('preview:')) return null;
+  return previewItem({ name: k.slice('preview:'.length), service, from, ready: ready === 'true', ttlLeft: Number(ttl) || 0 });
 }
-
-// previewTodos is what each preview who asked for asks of them now
-export const previewTodos = async (temp: { name: string; service?: string; owner?: string; from?: string }[], who: string): Promise<AttItem[]> =>
-  (await previewsOf(temp, who)).flatMap((p) => previewItem(p) ?? []);

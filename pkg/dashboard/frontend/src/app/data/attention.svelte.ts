@@ -88,7 +88,7 @@ export type AttInput = {
   decisions: WaitingDecision[];
   drafts: { key: string; title: string; why: string; href: string; acts: [string, string][]; owner?: string }[];
   extra?: AttItem[];
-  // what the previews the signed-in person asked for ask of them (previewTodo.ts)
+  // what the previews the signed-in person asked for ask of them: the served todo.review's preview rows (previewTodo.ts)
   previews?: AttItem[];
   ciGap: { n: number; names: string[] } | null;
   // which reads answered: the delivery read (Decide) and the attention list (Fix); both when absent
@@ -343,7 +343,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
   const team = sq.scope === 'teams' && !service ? sq.teams ?? '' : '';
   const own = !team || scope.teams.some((t) => ownerKey(t) === team || t === team);
   const factScope = service ? { service } : sq.teams ? { team: sq.teams } : sq.scope === 'teams' ? { team: scope.teams.map(ownerKey).join(',') } : {};
-  const [caller, att, raw, drafts, gap, held, dec, viewOnly] = await Promise.all([
+  const [caller, att, raw, drafts, gap, held, dec, viewOnly, rev] = await Promise.all([
     readCaller(),
     soft(service ? cached(`attention:svc:${service}`, () => api.fleetAttention({ service, limit: 500 })) : cached(`attention:${sk}`, () => api.fleetAttention({ ...sq, limit: 500 }))),
     soft(readRaw(sq)),
@@ -356,10 +356,12 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     // another team's service included): which decisions count, the ones a newer version replaces left out
     soft(factNow('todo.decide', {})),
     viewOnlyNow(),
+    // the served Review (pkg/facts todo.review) of the same scope: the previews that ask something of the reader are its
+    // rows, never a client list of the temporary environments
+    soft(factNow('todo.review', factScope)),
   ]);
-  // the preview to-dos load only once a preview runs, so the first load carries none of them
-  const temp = raw?.env?.temporary ?? [];
-  const previews = temp.some((t) => t.name.startsWith('preview-')) ? await import('./previewTodo.ts').then((m) => m.previewTodos(temp, caller?.user ?? '')) : [];
+  const previewRows = (rev?.known ? rev.rows ?? [] : []).map(String).filter((r) => r.startsWith('preview:'));
+  const previews = previewRows.length ? await import('./previewTodo.ts').then((m) => previewRows.flatMap((r) => m.previewRow(r) ?? [])) : [];
   const part = decisionPart(raw, own, DLV_PART);
   return {
     agent: caller?.class === 'agent', label, viewOnly,
