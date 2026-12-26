@@ -96,6 +96,9 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 			return a.events, a.known, err
 		}
 	}
+	if s.opts.Impact != nil {
+		l.Portability = s.factPortability(ctx, q)
+	}
 	if s.opts.Fleet != nil {
 		l.Members = memoBy(func(owner string) ([]string, error) { return s.factMembers(ctx, owner) })
 	}
@@ -693,5 +696,36 @@ func (s *Server) factVerifiedToday(ctx context.Context, env string) ([]string, e
 			return rows, nil
 		}
 		in.Offset = *page.Body.Page.NextOffset
+	}
+}
+
+// factPortability is one contract change's portability (object: <service key>|<from revision key>|<to revision key>),
+// read by the route the changes page reads (POST /api/fleet/impact): the producers.yaml path of each rebind, and each
+// consumer line as <consumer> <configuration> <code>.
+func (s *Server) factPortability(ctx context.Context, q *fleet.Query) func(string) ([]string, []string, error) {
+	type rows struct{ rebinds, lines []string }
+	read := memoBy(func(object string) (rows, error) {
+		parts := strings.Split(object, "|")
+		if len(parts) != 3 {
+			return rows{}, &facts.Error{Msg: "impact.rebinds and impact.portLines take object <service key>|<from revision key>|<to revision key>"}
+		}
+		p, err := s.fleetImpactPost(ctx, q, &fleetImpactPostInput{Body: impactRequest{ServiceKey: parts[0], FromRevisionKey: parts[1], ToRevisionKey: parts[2]}})
+		if err != nil {
+			return rows{}, err
+		}
+		var out rows
+		if port := p.Portability; port != nil {
+			for _, r := range port.Rebinds {
+				out.rebinds = append(out.rebinds, r.At)
+			}
+			for _, l := range port.Lines {
+				out.lines = append(out.lines, l.Consumer+" "+l.Configuration+" "+l.Code)
+			}
+		}
+		return out, nil
+	})
+	return func(object string) ([]string, []string, error) {
+		r, err := read(object)
+		return r.rebinds, r.lines, err
 	}
 }

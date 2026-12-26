@@ -107,6 +107,8 @@
  "history.groupUnknown",
  "history.held",
  "history.unknown",
+ "impact.portLines",
+ "impact.rebinds",
  "ladder.checks",
  "ladder.checksAfter",
  "ladder.checksPlatform",

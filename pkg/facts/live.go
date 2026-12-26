@@ -77,6 +77,10 @@ type Live struct {
 	Box func(service, configuration, environment string) (*fleet.BackupsView, error)
 	// Caller is who reads, as the session answers them (nil: not identified yet, every permission unknown).
 	Caller *Caller
+	// Portability is what one contract change does to consumer portability (object: <service key>|<from revision
+	// key>|<to revision key>), as POST /api/fleet/impact's portability section lists it: each rebind by the producers.yaml
+	// path it rebinds, and each consumer line (impact.rebinds, impact.portLines).
+	Portability func(object string) (rebinds, lines []string, err error)
 }
 
 // Change is one change in a Stage's history: its operation, its type (promote, rollback, override, ...) and whether it
@@ -187,12 +191,16 @@ func init() {
 		// what Pacto touches, by relation (object: managed, adopted, wrapped, observed, or written, every relation but
 		// observed; <relation>@<cluster id> on one cluster): the touched lens's tiles and Data sources' cluster cards
 		"touched.byRelation": {Unit: "object", Scopes: obj, AnyObject: true, rows: live(touched)},
+		// what one contract change rebinds and the consumer lines it reaches (the changes page's Portability)
+		"impact.rebinds":   {Unit: "rebind", Scopes: obj, rows: live(portability(false))},
+		"impact.portLines": {Unit: "consumer line", Scopes: obj, rows: live(portability(true))},
 	} {
 		defs[k] = d
 	}
 	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "step.gates", "environment.offerings", "service.environments", "delivery.stages", "delivery.moving", "owner.stages", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
 		"person.actions", "person.refused", "drafts.pending", "drafts.review", "todo.decide", "todo.review", "todo.view",
 		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "agent.identities", "audit.registries", "audit.registriesRead", "touched.byRelation",
+		"impact.rebinds", "impact.portLines",
 		"metric.backups"} { // metric.backups joins the data boxes' backup runs (Live.Backups)
 		liveKeys[k] = true
 	}
@@ -616,6 +624,20 @@ func referrers(in Input, s Scope) ([]string, bool, error) {
 	}
 	r, err := in.Live.Referrers(s.Object)
 	return r, err == nil, err
+}
+
+// portability is one contract change's rebinds, or its consumer lines (lines), as its impact lists them.
+func portability(lines bool) func(in Input, s Scope) ([]string, bool, error) {
+	return func(in Input, s Scope) ([]string, bool, error) {
+		if in.Live == nil || in.Live.Portability == nil {
+			return nil, false, nil
+		}
+		r, l, err := in.Live.Portability(s.Object)
+		if lines {
+			r = l
+		}
+		return r, err == nil, err
+	}
 }
 
 // agentIdentities is the identities one agent-access block names.

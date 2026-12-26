@@ -166,6 +166,9 @@ export const REGISTRY = {
   'team.unknownDependencies': { served: true, scope: 'object', read: 'facts', what: 'dependencies between a team\'s services and services no team owns (object: <owner key>|callers or |callees)' },
   'team.members': { served: true, scope: 'object', read: 'facts', what: 'members of one team (object: its owner key), as its page lists them' },
   'step.ladders': { served: true, scope: 'object', read: 'facts', what: 'ladders that share one step' },
+  // one contract change's portability (object: <service key>|<from revision key>|<to revision key>), as its impact lists it
+  'impact.rebinds': { served: true, scope: 'object', read: 'facts', what: 'producers.yaml paths whose adapter one contract change replaces' },
+  'impact.portLines': { served: true, scope: 'object', read: 'facts', what: 'consumer configurations one contract change leaves non-portable or reaches' },
   ...SHELL_FACTS,
   // ── the builder's, Build's and the pending drafts strip's (lane builder, data/builder/facts.ts) ──
   ...BUILDER_FACTS,
