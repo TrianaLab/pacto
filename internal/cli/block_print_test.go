@@ -102,3 +102,17 @@ func TestRegistryFleetUnread(t *testing.T) {
 		t.Fatalf("an offering: %+v", snap)
 	}
 }
+
+// TestRefusedPlanPrintsNoHalfHeader (unified audit R12-34): a plan refused
+// before it drafted anything prints nothing before its refusal, even when
+// the engine had begun its plan (a golden path's create named the service).
+func TestRefusedPlanPrintsNoHalfHeader(t *testing.T) {
+	var buf strings.Builder
+	cmd := &cobra.Command{}
+	cmd.SetOut(&buf)
+	refused := refusal.New(refusal.ParameterRequired, "variables.team", "team is required")
+	seen := &app.BlockSeen{DeclarePlan: &app.DeclarePlan{Service: "pay", Version: "0.1.0"}}
+	if err := printBlockPlan(cmd, viper.New(), "text", block.Plan{Kind: block.KindGoldenPath}, seen, refusal.Next{}, refused); err != refused || buf.Len() != 0 {
+		t.Fatalf("%v %q", err, buf.String())
+	}
+}

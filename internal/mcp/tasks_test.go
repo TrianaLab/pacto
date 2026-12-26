@@ -114,7 +114,7 @@ func TestEveryToolIsServedByItsDocumentedMode(t *testing.T) {
 	}
 	servers["--delivery"] = servers["--fleet"]
 	servers[auditMode], servers[clustersMode] = servers["--fleet"], servers["--fleet"] // composedModes reads both sources
-	if modeOf("pacto_nope") != "" || callWith("t", nil, "x") != `t {"x":"<ask the person>"}` {
+	if modeOf("pacto_nope") != "" || callWith("t", nil, "x", "") != `t {"x":"<ask the person>"}` {
 		t.Error("a tool no family lists has no mode, and a call with no arguments names only the one asked for")
 	}
 	text := ToolFamilyModes()

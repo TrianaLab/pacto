@@ -190,7 +190,7 @@ func BindingValueFindings(a OfferingAdapters, envs []string) []refusal.Refusal {
 	}
 	refusals := make([]refusal.Refusal, 0, len(out))
 	for _, f := range dedupe(out) {
-		refusals = append(refusals, *refusal.Recorded(string(f.Code), refusal.FamilyParameters, f.Field, f.Message))
+		refusals = append(refusals, *refusal.Recorded(string(f.Code), refusal.FamilyParameters, f.Field, f.Message).WithType(f.Type))
 	}
 	return refusals
 }

@@ -127,3 +127,22 @@ func TestKeyPublishWithoutDraftWritesADraft(t *testing.T) {
 		t.Fatal("a key's publish tagged the version")
 	}
 }
+
+// TestServiceSummaryEditIsNoLifecycleChange (unified audit R12-34): a
+// service.summary edit of a published service is its next version,
+// published as one, never refused as a lifecycle change that asks for an
+// --action.
+func TestServiceSummaryEditIsNoLifecycleChange(t *testing.T) {
+	e := newRevisionEnv(t)
+	ctx := e.ctx(t, nil)
+	k := e.svc.BlockKernel()
+	c := block.Change{Kind: block.KindService, Name: "invoices", Registry: e.registry, Edit: &block.Edit{Set: map[string]any{"service.summary": "AX test"}}}
+	p, err := k.PlanChange(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Kind, p.Change = c.Kind, c
+	if r, err := k.Publish(ctx, p, block.Approval{}); err != nil || r.Version != "0.4.0" {
+		t.Fatalf("%+v %v", r, err)
+	}
+}

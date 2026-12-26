@@ -130,7 +130,23 @@ type Refusal struct {
 	// set. Served answers bare and fixed words for the cause.
 	bare   string
 	caused bool
+	// typ is the JSON Schema type of the field Path names, when the check
+	// read it: a corrected call puts a placeholder of that type there.
+	typ string
 }
+
+// WithType records the JSON Schema type of the field r's path names, so
+// its corrected call puts a placeholder of that type there (an array for
+// an array field, unified audit R12-34, RC18). "" keeps r as it is.
+func (r *Refusal) WithType(t string) *Refusal {
+	if t != "" {
+		r.typ = t
+	}
+	return r
+}
+
+// Type is the JSON Schema type WithType recorded, "" when unknown.
+func (r *Refusal) Type() string { return r.typ }
 
 // WithCause appends the error of a registry, network, cluster or signing
 // call to the message, kept apart so Served answers a remote caller the

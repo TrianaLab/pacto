@@ -71,7 +71,7 @@ func TestEveryCodeReadsOneRecordOverMCP(t *testing.T) {
 			if corrected {
 				call := maps.Clone(s.args)
 				call[arg] = refusal.Placeholder(arg)
-				want = map[string]bool{callWith(plan.Name, s.args, arg): true}
+				want = map[string]bool{callWith(plan.Name, s.args, arg, ""): true}
 			}
 			if !want[got.MCP] {
 				t.Errorf("%s at %q for %s: MCP next %q is neither the catalog's step nor the corrected call %v", e.Code, s.path, raw, got.MCP, slices.Collect(maps.Keys(want)))

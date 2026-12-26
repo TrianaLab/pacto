@@ -568,10 +568,11 @@ const (
 // EnvironmentDeclareCLI and EnvironmentDeclareMCP are how a service
 // declares the environment an EnvironmentNotDeclared refusal names, the
 // one step the catalog and every live refusal fill in (unified audit
-// R5-35).
+// R5-35), with the values its offering requires (the default vcluster's
+// class has no default, unified audit R12-34).
 const (
-	EnvironmentDeclareCLI = "pacto block plan service/<service> --set 'add_environments=[{\"name\":\"<environment>\",\"offering\":{\"ref\":\"<environment offering>\",\"compatibility\":\"<range>\"}}]' --registry " + RegistryPlaceholder
-	EnvironmentDeclareMCP = `pacto_block_plan {"kind":"service","name":"<service>","edit":{"add_environments":[{"name":"<environment>","offering":{"ref":"<environment offering>","compatibility":"<range>"}}]},"registry":"` + RegistryPlaceholder + `"}`
+	EnvironmentDeclareCLI = "pacto block plan service/<service> --set 'add_environments=[{\"name\":\"<environment>\",\"offering\":{\"ref\":\"<environment offering>\",\"compatibility\":\"<range>\",\"values\":{\"class\":\"<class>\"}}}]' --registry " + RegistryPlaceholder
+	EnvironmentDeclareMCP = `pacto_block_plan {"kind":"service","name":"<service>","edit":{"add_environments":[{"name":"<environment>","offering":{"ref":"<environment offering>","compatibility":"<range>","values":{"class":"<class>"}}}]},"registry":"` + RegistryPlaceholder + `"}`
 )
 
 // sameCommand and sameTool open the next step of a refusal a corrected

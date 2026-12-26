@@ -127,8 +127,8 @@ func Tasks() []Task {
 			MCP:  "pacto_block_plan {kind: offering, name, edit: {adapterValues.<platform field>, adapters.<env>.values.<platform field>}}",
 			Tool: "pacto_block_plan", Caveat: AdapterValuesCaveat, CaveatMCP: AdapterValuesCaveatMCP},
 		{Name: "Compose several offerings in one service", Level: 1,
-			CLI:    "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"db\",\"ref\":\"<offering>\",\"values\":{...}}]' --registry <registry>",
-			MCP:    findOffering + "then pacto_block_plan {kind: service, name, edit: {add_configuration_refs: [one entry per offering]}}",
+			CLI:    ComposeCLI,
+			MCP:    findOffering + "then " + ComposeMCP,
 			Tool:   "pacto_block_plan",
 			Caveat: ComposeCaveat},
 		{Name: "Make an offering available in an environment, or take it away", Level: 2,
@@ -210,6 +210,14 @@ const BreakGlassCaveat = "never an RBAC edit; another person approves it"
 // V22): an offering made of other offerings cannot be published yet, so a
 // service names each offering it uses, one configuration each.
 const ComposeCaveat = "one configuration entry per offering; an offering of offerings is not in this release yet"
+
+// ComposeCLI and ComposeMCP are how a service composes several offerings,
+// the compose task's call and the next step of a refused offering of
+// offerings.
+const (
+	ComposeCLI = "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"db\",\"ref\":\"<offering>\",\"values\":{...}}]' --registry <registry>"
+	ComposeMCP = "pacto_block_plan {kind: service, name, edit: {add_configuration_refs: [one entry per offering]}}"
+)
 
 // ListCaveat is the caveat of a task that sets a list (unified audit
 // W24): the value replaces the list, and the plan lists what it removes.

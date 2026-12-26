@@ -926,7 +926,7 @@ func TestImportCanonicalKinds(t *testing.T) {
 // TestCanonicalNextVersion: the next version of a published interface or
 // adapter sets its summary or owner, or retires it, drafted from the newest
 // version its repository holds with every other file of its bundle kept,
-// and published from its folder, as an offering's.
+// and published as its next version, as an offering's.
 func TestCanonicalNextVersion(t *testing.T) {
 	e := newCatEnv(t, false)
 	k8 := e.svc.BlockKernel()
@@ -940,8 +940,10 @@ func TestCanonicalNextVersion(t *testing.T) {
 		if err != nil || !strings.Contains(string(p.Declarations), "summary: Managed PostgreSQL") || !strings.Contains(string(p.Declarations), "team: team-data") || len(p.Files) < 2 {
 			t.Fatalf("%s: %v %d files\n%s", k.kind, err, len(p.Files), p.Declarations)
 		}
-		if _, err := k8.Publish(e.ctx(t), p, block.Approval{}); refusalOf(t, err).Message != block.LifecycleFromFolder {
-			t.Fatalf("%s: %v", k.kind, err)
+		// a summary and owner edit needs no folder: it publishes the next
+		// version, never refused as a lifecycle change (unified audit R12-34)
+		if r, err := k8.Publish(e.ctx(t), p, block.Approval{}); err != nil || r.Version != "1.1.0" {
+			t.Fatalf("%s: %+v %v", k.kind, r, err)
 		}
 		c.Edit, c.Action = nil, block.ActionRetire
 		c.Version = "1.0.0"

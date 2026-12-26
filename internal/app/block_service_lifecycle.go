@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"maps"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -44,4 +46,23 @@ func planLifecycle(ctx context.Context, s *Service, c block.Change) (block.Plan,
 // with no start: a path its kind lists set (EditPaths).
 func editsContract(c block.Change) bool {
 	return c.Start == nil && c.Action == "" && c.Edit != nil && len(c.Edit.Set) > 0
+}
+
+// publishContractEdit publishes p, an edit of only the fields every
+// published contract's next version takes (block.ContractEditPaths: its
+// summary and owner) on an offering or a golden path, as that next version,
+// planned again (planLifecycle) and bound to p's intent digest: it needs no
+// folder, so it is never refused as a lifecycle change (unified audit
+// R12-34).
+func publishContractEdit(ctx context.Context, s *Service, p block.Plan, a block.Approval) (block.Ref, error) {
+	d, err := planLifecycle(ctx, s, p.Change)
+	if err != nil {
+		return block.Ref{}, err
+	}
+	c, err := contract.Parse(bytes.NewReader(d.Files[DefaultContractPath]))
+	if err != nil {
+		return block.Ref{}, refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())
+	}
+	repo := cmp.Or(s.blockRepo(ctx, p.Change, ""), path.Join(p.Change.Registry, p.Change.Name))
+	return publishDraft(ctx, s, p, a, repo, c.Service.Version, d.Files, "the "+string(p.Change.Kind)+"'s edit")
 }
