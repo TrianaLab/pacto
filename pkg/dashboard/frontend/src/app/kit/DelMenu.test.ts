@@ -27,6 +27,21 @@ const show = async (items: ReturnType<typeof gpDel>) => {
 };
 
 describe('kit DelMenu', () => {
+  // RC85: while who may remove it loads, the removal is busy: never the owner line's ask, and the dialog says what Pacto
+  // reads instead of opening the ask (DelMenu read loading as "may not remove" and drew the ask)
+  it('a removal whose answer still loads is busy, never the ask', async () => {
+    const g0 = globalThis as { __pactoTestMay?: (o: string, v: string, obj: string) => string | null | undefined };
+    const was = g0.__pactoTestMay, sd = session.data, sl = session.loaded;
+    g0.__pactoTestMay = () => null;
+    try {
+      session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'sam@example.com', groups: ['team-payments'] } as never;
+      session.loaded = true;
+      const g = await show(gpDel('go-http', ['a', 'b'], GS2, '1.2.0'));
+      expect(g.querySelector('[data-ask], [data-owner], [data-del-ask]'), 'no ask while it loads').toBeNull();
+      const b = g.querySelector<HTMLButtonElement>('[data-del="retire-mgp:go-http"]')!;
+      expect([b.disabled, b.getAttribute('aria-busy')]).toEqual([true, 'true']);
+    } finally { g0.__pactoTestMay = was; session.data = sd; session.loaded = sl; }
+  });
   it('retiring a golden path publishes the plan reviewed and the page reads again without waiting for the poll', async () => {
     const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'golden-path', intentDigest: 'sha256:i', declarations: 'x', refusals: [] } as never);
     const publish = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/gp:2', draft: false } as never);
@@ -114,7 +129,7 @@ describe('kit DelMenu', () => {
 describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
   afterEach(() => { session.data = null; });
   it('a person off team platform sees the owner line and asks for the change, never the removal', async () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
     const ask = vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({ id: 'ask-1' } as never);
     const g = await show(offeringDelItems('postgresql', '1.0.0', []));
     expect(g.querySelector('[data-del]')).toBeNull();
@@ -190,9 +205,9 @@ describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
   });
 
   it('a person on the owner team removes, and an agent reads that agents propose', async () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
+    session.data = { self: { agent: false, teams: ['platform'] }, mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
     expect((await show(offeringDelItems('postgresql', '1.0.0', []))).querySelector('[data-del]')).not.toBeNull();
-    session.data = { mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:pay-agent', groups: ['team-platform'] } as never;
+    session.data = { self: { agent: true, teams: ['platform'] }, mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:pay-agent', groups: ['team-platform'] } as never;
     const g = await show(svcDelItems('payments', '2.0.0', 1, []));
     // R9-05 (RC02): an owner the page does not name answers by the one rule (kit/acting noOwner): on a shared dashboard
     // nobody is offered the removal, the same answer actMay and canAct give for that person and object

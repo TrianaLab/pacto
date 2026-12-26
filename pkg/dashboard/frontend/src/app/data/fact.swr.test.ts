@@ -102,14 +102,14 @@ describe('no surface turns a known fact unknown, refused or zero (R13-01, RC85)'
       const all = (): [string, object][] => [...KEYS.map((k): [string, object] => [k, scopeOf(k)]), ...REF_KEYS];
       for (const [k, s] of all()) fact(k, s);
       await tick();
-      const PATHS: [string, () => void][] = [...refreshes, ['persona switch', () => { session.data = { mode: 'shared', signedIn: true, user: 'val', groups: [] } as never; forget(); }]];
+      const PATHS: [string, () => void][] = [...refreshes, ['persona switch', () => { session.data = { self: { agent: false, teams: [] }, mode: 'shared', signedIn: true, user: 'val', groups: [] } as never; forget(); }]];
       for (const [name, refresh] of PATHS) for (const m of ['ok', 'fail', 'unknown', 'batchfail'] as const) {
         mode = m;
         refresh();
         for (let round = 0; round < 2; round++) {
           for (const [k, s] of all()) expect(fact(k, s).state, `${k} ${JSON.stringify(s)} after ${name} (${m})`).toBe('known');
           const p = canAct('service:fee-calculator', 'blockPublish');
-          expect([p.allowed, !!p.loading, p.why], `canAct after ${name} (${m})`).toEqual([true, false, '']);
+          expect([p.may, p.why], `canAct after ${name} (${m})`).toEqual(['allowed', '']);
           await tick();
         }
       }

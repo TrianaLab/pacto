@@ -106,8 +106,9 @@ func (q *Query) AudienceHas(a *Audience) func(ServiceKey) bool { return q.audien
 // Memberships are the teams p belongs to by the visible contracts (the
 // current owner names them DRI or email contact) and by groups equal to a
 // visible team's name, ordered by owner key. An owner with no team or DRI
-// names no team.
-func (q *Query) Memberships(p Person, groups []string) []Membership {
+// names no team. inGroup says whether one of the person's session groups
+// names a team (nil: none does); the caller decides how a group names it.
+func (q *Query) Memberships(p Person, inGroup func(team string) bool) []Membership {
 	why := map[string][]string{}
 	add := func(key, w string) {
 		if key != "" && !slices.Contains(why[key], w) {
@@ -122,7 +123,7 @@ func (q *Query) Memberships(p Person, groups []string) []Membership {
 		if w := p.names(o); w != "" {
 			add(o.KeyString(), w)
 		}
-		if o.Team != "" && slices.Contains(groups, o.Team) {
+		if o.Team != "" && inGroup != nil && inGroup(o.Team) {
 			add(o.KeyString(), WhySessionGroup)
 		}
 	}

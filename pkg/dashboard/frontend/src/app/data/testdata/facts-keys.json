@@ -64,6 +64,7 @@
  "databox.askedIn",
  "databox.backupsKept",
  "databox.failedSinceSuccess",
+ "decisions.waiting",
  "delivery.candidates",
  "delivery.envChanges",
  "delivery.moving",

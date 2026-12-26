@@ -95,7 +95,6 @@ func everyKeyFleet(t *testing.T) (facts.Input, factstest.Scopes, []string) {
 			return []facts.Cluster{{Name: "hub", Kind: "hub"}, {Name: "eu-1", Kind: "member"}, {Name: "us-1", Kind: "member", Pending: true}, {Name: "edge", Kind: "found"}}, nil
 		},
 		Members: func(owner string) ([]string, error) { return []string{owner + "/ana", owner + "/bo"}, nil },
-		Mine:    []string{sc.View[1].Team},
 		// the step evaluation, the ladders read, a Stage's history and a data box's backups view, as their routes answer
 		Steps: func(svc string) ([]facts.Step, error) {
 			return []facts.Step{{Service: svc, Environment: envs[0], Gates: []facts.StepGate{{Type: "check", Result: "pass", Platform: true, In: true}, {Type: "person", Result: "waiting", In: true},
@@ -113,7 +112,7 @@ func everyKeyFleet(t *testing.T) (facts.Input, factstest.Scopes, []string) {
 			}
 			return &fleet.BackupsView{Runs: []fleet.BackupRun{{Name: "1", Status: "failed", Reason: "x"}, {Name: "2", Status: "succeeded"}}, Pending: []fleet.PendingOperation{{Name: "r", Type: "restore"}, {Name: "b", Type: "backup"}}}, nil
 		},
-		Caller: &facts.Caller{Mode: "shared", Teams: []string{strings.TrimPrefix(sc.View[1].Team, "team:")}},
+		Caller: &facts.Caller{Mode: "shared", Teams: []string{sc.View[1].Team}},
 	}
 	in := facts.Input{Q: q, Live: live, Records: &facts.Records{Set: runRecords(q, now), Scope: stats.Scope{Place: stats.FleetPlacement(q, nil)}, Now: now}}
 	// every value an object scope may name, of every form a key reads: names, steps, kinds, relations, gates and digests
@@ -269,7 +268,7 @@ func checkLiveUnreadOrFailing(t *testing.T, q *fleet.Query, scopes []facts.Scope
 		Offers:        func(string) ([]facts.Stage, error) { return nil, boom }, Referrers: func(string) ([]string, error) { return nil, boom },
 		Registries: func() (map[string]string, error) { return nil, boom }, Blocks: func(string) ([]facts.Block, error) { return nil, boom },
 		Touched: func() ([]facts.Touched, error) { return nil, boom }, Clusters: func() ([]facts.Cluster, error) { return nil, boom },
-		Members: func(string) ([]string, error) { return nil, boom }, Mine: []string{mine},
+		Members: func(string) ([]string, error) { return nil, boom }, Caller: &facts.Caller{Mode: "shared", Teams: []string{mine}},
 		Portability: func(string) ([]string, []string, error) { return nil, nil, boom },
 	}
 	for _, live := range []*facts.Live{nil, {}, fail} {

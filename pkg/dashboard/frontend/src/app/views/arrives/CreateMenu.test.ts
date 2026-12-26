@@ -11,7 +11,7 @@ let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; session.data = null; scope.teams = []; });
 
 it('offers a view-only person no Create, and says who creates and the ask (W03)', () => {
-  session.data = { mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] } as never;
+  session.data = { self: { agent: false, teams: [] }, mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] } as never;
   session.loaded = true;
   app = mount(CreateMenu, { target: document.body }); flushSync();
   const b = document.querySelector<HTMLButtonElement>('[data-createm]')!;
@@ -22,7 +22,7 @@ it('offers a view-only person no Create, and says who creates and the ask (W03)'
 });
 
 it('opens the three doors for a person who may build', () => {
-  session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+  session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
   session.loaded = true;
   scope.teams = ['payments'];
   app = mount(CreateMenu, { target: document.body }); flushSync();

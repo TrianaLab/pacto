@@ -1,7 +1,10 @@
 // A delivery decision's page and a Stage's page (#600 M8), apart from delivery.ts so the first load carries neither: only
 // the Delivery views that draw them import this module.
 import { checksOf, readStepOf, type StepEvaluation } from './steps.ts';
-import { canEdit } from '../flows/perm.ts';
+import { may as mayOn } from '../flows/perm.ts';
+import { when } from '../../kit/acting.ts';
+// MAY_DECIDE: why a person may decide a change its owners do not hold for themselves
+const MAY_DECIDE = 'You may decide it: you did not propose it, and your cluster role lets you approve it.';
 import { compareHref } from '../../kit/doors.ts';
 import { actorWord } from '../../../lib/format.ts';
 import { recordedOutcome } from '../flows/outcome.ts';
@@ -139,7 +142,9 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const whyYou = !waiting && opConcluded(op.status) && !(op.status.approvals ?? []).length ? `Nobody decides it any more: it ${String(op.status.outcome ?? 'ended').toLowerCase()}${plan?.floor?.owners?.length ? ` while it waited for ${plan.floor.owners.join(', ')}` : ''}.`
     : refusal ? REFUSAL[refusal] || `Pacto offers you no decision: ${refusal}.`
     : waiting && more.caller?.class === 'agent' ? REFUSAL.AgentsMayNotApprove
-    : plan?.floor?.owners?.length ? `${whoDecides(plan.floor.owners)}. You are offered the decision because you may answer for ${plan.floor.owners.length === 1 ? 'it' : 'one of them'}.` : (more.team && !canEdit(more.team) ? `Team ${more.team} owns ${stage || 'this Stage'}: your cluster role lets you decide it, but its owners decide it unless they ask you to.` : 'You may decide it: you did not propose it, and your cluster role lets you approve it.');
+    : plan?.floor?.owners?.length ? `${whoDecides(plan.floor.owners)}. You are offered the decision because you may answer for ${plan.floor.owners.length === 1 ? 'it' : 'one of them'}.` : !more.team ? MAY_DECIDE
+    // RC85: while who owns it is read, the reason says what Pacto reads, never that you may decide it or that its owners do
+    : when(mayOn({ owner: more.team, verb: 'edit' }), { loading: (m) => m.why, allowed: MAY_DECIDE, refused: `Team ${more.team} owns ${stage || 'this Stage'}: your cluster role lets you decide it, but its owners decide it unless they ask you to.` });
   // what holds this change: a failing check of its own (a low error budget its own Stage planned too, said in the record's
   // words with its remedy: cold test 9 B1), never a step's state that another Stage on the step holds
   const fail = checks.find((c) => c.tri === 'Problem' && !c.step);

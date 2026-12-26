@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // Auth is a live host's identity layer. Nil means no sign-in and no delivery
@@ -101,6 +102,12 @@ func (s *Server) authSummary(ctx context.Context) authSummary {
 	return authSummary{Mode: "shared", Login: a.Login, LoginName: a.LoginName, TokenLogin: a.TokenLogin, State: s.authState(ctx)}
 }
 
+// SessionSelf is the person.self record the dashboard serves the client (RC38): the same caller facts.MayOf decides for.
+type SessionSelf struct {
+	Agent bool     `json:"agent" doc:"Delivery classifies the caller as an agent"`
+	Teams []string `json:"teams" doc:"The caller's teams, each in the one form records key teams by (no team- prefix, no -team suffix)"`
+}
+
 type sessionOutput struct {
 	Body struct {
 		Mode       string            `json:"mode" enum:"local,shared,open,none" doc:"local: the kubeconfig user, no decisions; shared: people sign in before the dashboard answers; open: shared without sign-in, so nobody is identified; none: no identity layer"`
@@ -114,6 +121,7 @@ type sessionOutput struct {
 		Groups     []string          `json:"groups,omitempty" doc:"The signed-in person's groups as the API server names them"`
 		AuthTime   string            `json:"authTime,omitempty" doc:"When the signed-in person last logged in at the identity provider, as Unix seconds or RFC 3339, when known"`
 		CSRF       string            `json:"csrf,omitempty" doc:"Send it in the X-Pacto-CSRF header of every mutating request"`
+		Self       SessionSelf       `json:"self" doc:"Who is looking as every permission reads them (the one person.self record): whether they are an agent and their teams, each named once, as GET /api/me names them"`
 		KindOwners map[string]string `json:"kindOwners" doc:"The team that owns what a change of each block kind makes when the change names no owner (no team- prefix): platform for every platform kind, empty for a service, whose team the fleet reads"`
 	}
 }
@@ -126,6 +134,16 @@ func (s *Server) session(ctx context.Context, _ *struct{}) (*sessionOutput, erro
 	out.Body.SignedIn, out.Body.CSRF, out.Body.Name, out.Body.Method = st.SignedIn, st.CSRF, st.Name, st.Method
 	out.Body.User, out.Body.Groups, out.Body.AuthTime = st.User, st.Groups, st.AuthTime
 	out.Body.KindOwners = kindOwners()
+	q, _ := s.fleetQueryIf(ctx)
+	if c := s.personSelf(ctx, q).caller; c != nil {
+		out.Body.Self = SessionSelf{Agent: c.Agent}
+		for _, k := range c.Teams {
+			out.Body.Self.Teams = append(out.Body.Self.Teams, contract.TeamName(k))
+		}
+	}
+	if out.Body.Self.Teams == nil {
+		out.Body.Self.Teams = []string{}
+	}
 	if st.SignedIn {
 		s.remember(st.User, st.Name)
 	}

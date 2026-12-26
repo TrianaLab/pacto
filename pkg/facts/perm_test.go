@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 )
 
@@ -183,8 +184,8 @@ func checkOwnerDefaults(t *testing.T, in facts.Input, alice facts.Caller) {
 		t.Errorf("mine: %+v", o)
 	}
 	for _, n := range []string{"commerce", "team-commerce", "team/commerce", "commerce-team", "team:commerce", " Team-Commerce "} {
-		if facts.TeamName(n) != "commerce" {
-			t.Errorf("TeamName(%q) = %q", n, facts.TeamName(n))
+		if contract.TeamName(n) != "commerce" {
+			t.Errorf("TeamName(%q) = %q", n, contract.TeamName(n))
 		}
 	}
 }

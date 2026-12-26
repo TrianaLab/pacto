@@ -1,8 +1,11 @@
 package facts
 
 import (
+	"context"
 	"slices"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // TestTodoDecideReplaced (convergence round 4, item 10): the To decide leaves out a promotion a newer version of the same
@@ -62,17 +65,17 @@ func TestTodoOwnViewOnly(t *testing.T) {
 	}
 }
 
-// TestTodoViewOnlyDecidesNothing (R14-03, RC02): for a view-only caller no decision and no review waits on any scope, so
-// the rail's Decide and Review agree with the headline; a person on a team still reads the same scope's decisions.
+// TestTodoViewOnlyDecidesNothing (R14-03, RC02): for a view-only caller no decision waits on any scope (MayOf refuses
+// them every decision), so the rail's Decide agrees with the headline; the fleet's decisions.waiting still lists it.
 func TestTodoViewOnlyDecidesNothing(t *testing.T) {
+	snap, _ := fleet.Build(context.Background(), fleet.BuildOptions{})
 	dec := []Decision{{Namespace: "prod", Name: "a", Service: "pay", Version: "1.0.0", Environment: "prod", Type: "promote"}}
-	in := Input{Live: &Live{Decisions: func() ([]Decision, error) { return dec, nil }, Caller: &Caller{Mode: "shared", User: "val@example.com"}}}
-	if rows, known, _ := todoDecide(in, Scope{}); !known || len(rows) != 0 {
-		t.Errorf("view-only To decide = %v known %v, want known and empty", rows, known)
+	in := Input{Q: fleet.NewQuery(snap), Live: &Live{Decisions: func() ([]Decision, error) { return dec, nil }, Caller: &Caller{Mode: "shared", User: "val@example.com"}}}
+	if f, _ := Compute(in, "todo.decide", Scope{}); !f.Known || f.Total != 0 {
+		t.Errorf("view-only To decide = %v known %v, want known and empty", f.Rows, f.Known)
 	}
-	in.Live.Caller = &Caller{Mode: "shared", User: "alice@example.com", Teams: []string{"payments"}}
-	if rows, _, _ := todoDecide(in, Scope{}); len(rows) != 1 {
-		t.Errorf("a person on a team lost the decision: %v", rows)
+	if f, _ := Compute(in, "decisions.waiting", Scope{}); f.Total != 1 {
+		t.Errorf("the fleet lost the waiting decision: %v", f.Rows)
 	}
 }
 

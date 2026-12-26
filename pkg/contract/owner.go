@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
 )
@@ -247,3 +248,18 @@ func ValidDRIName(s string) bool { return driNameRE.MatchString(s) }
 // business domain and an environment name: lowercase letters, digits and
 // inner hyphens, at most 63 characters.
 func ValidSlug(s string) bool { return k8sname.Label(s) }
+
+// TeamName is a team reference in the one form every record is keyed by (R13-08, RC38): the one team normaliser, every team comparison and record key reads it; no package trims a team- prefix or -team suffix of its own: team-commerce, team/commerce,
+// commerce-team and team:commerce all read commerce.
+// Spaces count as a separator (Team Bookings, payments team), and inner spaces read as hyphens.
+func TeamName(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	sep := func(r rune) bool { return r == '-' || r == '/' || r == ':' || unicode.IsSpace(r) }
+	for r, ok := strings.CutPrefix(s, "team"); ok && r != "" && sep(rune(r[0])); r, ok = strings.CutPrefix(s, "team") {
+		s = strings.TrimLeftFunc(r, sep)
+	}
+	for r, ok := strings.CutSuffix(s, "team"); ok && r != "" && r[len(r)-1] != ':' && sep(rune(r[len(r)-1])); r, ok = strings.CutSuffix(s, "team") {
+		s = strings.TrimRightFunc(r, func(c rune) bool { return c != ':' && sep(c) })
+	}
+	return strings.Join(strings.Fields(s), "-")
+}

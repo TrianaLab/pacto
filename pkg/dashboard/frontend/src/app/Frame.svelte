@@ -31,7 +31,7 @@
   import { signOut as endSession } from './data/shell/session.ts';
   import { session, hostSignsIn, signIn, actor } from '../lib/session.svelte.ts';
   import { installAgentGuard, AGENTS_PROPOSE } from './kit/agentGuard.ts';
-  import { wantOf, may, canAct, ownWant, MINE } from './kit/acting.ts';
+  import { wantOf, may, canAct, ownWant, MINE, viewOnlyFor } from './kit/acting.ts';
   import { doorHref } from './kit/scope.ts';
   import { live } from '../lib/live.svelte.ts';
 
@@ -363,7 +363,7 @@
   <div class="top-r">
     <UpdBar />
     <button type="button" class="icon-btn" id="help-btn" aria-haspopup="dialog" aria-label="Help: the glossary and keyboard shortcuts" title="Help: the glossary and keyboard shortcuts" onclick={() => openGlossary()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.7-2.5 2-2.5 3.5M12 17h.01"/></svg></button>
- {#if !agent && may({ owner: '\u0000', verb: 'edit' }).ask === 'access-request' && user}<span class="pill" id="view-only" role="status" title="You can read every page. A person on the owning team makes each change: each page names them.">You have view-only access</span>{/if}
+ {#if !agent && viewOnlyFor(may({ owner: '\u0000', verb: 'edit' })) && user}<span class="pill" id="view-only" role="status" title="You can read every page. A person on the owning team makes each change: each page names them.">You have view-only access</span>{/if}
     {#if agent}<span class="pill w" id="acting-as" role="status" title={AGENTS_PROPOSE}>Acting as {actor().name} (agent)</span>{/if}
     <button class="who" id="user-btn" type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls="user-menu" aria-busy={who === undefined ? 'true' : undefined} aria-label={who === undefined ? 'Your menu: reading who you are' : user === undefined ? 'Your menu: Pacto could not read who you are' : user ? `Your menu: signed in as ${user.name}` : 'Your menu: nobody is signed in'} title={user ? `Signed in as ${user.email}` : 'Your menu'} onclick={() => (menuOpen = !menuOpen)}>{#if who === undefined}<i aria-hidden="true" class="who-sk"></i><span aria-hidden="true" data-who-loading>Loading…</span>{:else}<i aria-hidden="true" data-initial={user?.name ? user.name.slice(0, 1).toUpperCase() : undefined}>{#if !user?.name}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>{/if}</i><span>{user ? user.name : 'Menu'}</span>{/if}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     {#if menuOpen}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><div class="umenu" id="user-menu" role="menu" aria-label="Your menu" tabindex="-1" onkeydown={onmenukey}>
@@ -393,7 +393,7 @@
          page that offers only to change what runs; the view-only pill above says who makes changes -->
     <!-- R14-01 (RC85): a permission Pacto could not read (the engine failed or still starts) never refuses here: kit/Act lets
          a door open its page, whose own Review and publish reads the answer -->
-    {#if newSvc.ask !== 'access-request'}<Act action={ownWant('request', 'a new service')} data-tip="New service" href={builderHref()} data-nav-new="service" aria-current={cur('new-service')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nl">New service</span></Act>{/if}
+    {#if !viewOnlyFor(newSvc)}<Act action={ownWant('request', 'a new service')} data-tip="New service" href={builderHref()} data-nav-new="service" aria-current={cur('new-service')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nl">New service</span></Act>{/if}
     </div>
     <div role="group" aria-labelledby="nav-g-plat"><p class="side-h" id="nav-g-plat">Platform</p>
     <a data-tip="Build" href="#/build" data-route="build" aria-current={cur('build')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/></svg><span class="nl">Build</span></a>

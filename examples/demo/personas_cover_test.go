@@ -1,22 +1,14 @@
 package main
 
 import (
-	"regexp"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
-
-// teamKeyOf is the one team key (data/api/identity.ts teamKey): team-x, team/x, x-team and x are one team.
-var teamAffix = regexp.MustCompile(`^team[-/:\s]+|[-/\s]+team$`)
-
-func teamKeyOf(t string) string {
-	return teamAffix.ReplaceAllString(strings.ToLower(strings.TrimSpace(t)), "")
-}
 
 // narrative is the services the demo's story and its audit routes act on (Home, Delivery, the decision pages and the
 // Stages the Switch person menu is for). ponytail: a named list, not every Stage of the 18-domain organization, whose
@@ -39,11 +31,11 @@ func TestEveryStageOwnerHasAPersona(t *testing.T) {
 			continue
 		}
 		found++
-		owner := teamKeyOf(rev.Contract.Service.Owner.Team)
+		owner := contract.TeamName(rev.Contract.Service.Owner.Team)
 		if !slices.ContainsFunc(people, func(p story.Persona) bool {
 			var teams []string
 			for _, g := range p.Groups {
-				teams = append(teams, teamKeyOf(strings.TrimPrefix(g, "team-")))
+				teams = append(teams, contract.TeamName(g))
 			}
 			return facts.MayOf(facts.Caller{Mode: "shared", Teams: teams, User: p.User}, owner, "operate").Allowed
 		}) {
@@ -57,15 +49,15 @@ func TestEveryStageOwnerHasAPersona(t *testing.T) {
 
 // TestEveryObjectOwnerReadsOnce is R13-01 and R13-08 (RC85, RC38) on the demo's own fleet: asked by the object (person.may
 // @service:<name>, facts.ObjectOwner), every narrative service is one a persona may publish and operate with the teams the
-// session gives them (team- prefix only stripped, as factCaller does: commerce-team and team/commerce are one team on the
-// server, never per page).
+// session gives them (each group read by contract.TeamName, as personSelf does: commerce-team and team/commerce are one
+// team on the server, never per page).
 func TestEveryObjectOwnerReadsOnce(t *testing.T) {
 	q := fleet.NewQuery(demoFleet(t))
 	people := []story.Persona{story.Alice, story.Sam, story.Lena, story.Carol, story.Pat}
 	callerOf := func(p story.Persona) facts.Caller {
 		c := facts.Caller{Mode: "shared", User: p.User}
 		for _, g := range p.Groups {
-			c.Teams = append(c.Teams, strings.TrimPrefix(g, "team-"))
+			c.Teams = append(c.Teams, contract.TeamName(g))
 		}
 		return c
 	}
@@ -93,7 +85,7 @@ func TestEveryOfferingOwnerHasAPersona(t *testing.T) {
 	callerOf := func(p story.Persona) facts.Caller {
 		c := facts.Caller{Mode: "shared", User: p.User}
 		for _, g := range p.Groups {
-			c.Teams = append(c.Teams, strings.TrimPrefix(g, "team-"))
+			c.Teams = append(c.Teams, contract.TeamName(g))
 		}
 		return c
 	}

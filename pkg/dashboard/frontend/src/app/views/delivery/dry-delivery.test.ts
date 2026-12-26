@@ -215,7 +215,7 @@ describe('the unsaved changes bar for who may not publish the platform map (M16 
   it('a person without the right asks for the draft, which waits in the platform team\'s Review, and never publishes', async () => {
     // the owner of a kind is the server's (the session's kindOwners, as pkg/dashboard TestSessionKindOwners writes them)
     const { kindOwners } = JSON.parse(readFileSync(join(__dirname, '../../../../../testdata/kind-owners.json'), 'utf8'));
-    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'], kindOwners } as never;
+    session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'], kindOwners } as never;
     vi.spyOn(api, 'fleetClusters').mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta } as never);
     const ask = vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({} as never); const publish = vi.spyOn(api, 'blockPublish');
     const { m, d } = draft();
@@ -237,7 +237,7 @@ describe('the unsaved changes bar for who may not publish the platform map (M16 
   });
 
   it('an agent reads that agents propose, with no ask and no publish', async () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:pay-agent', groups: ['team-platform'] } as never;
+    session.data = { self: { agent: true, teams: ['platform'] }, mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:pay-agent', groups: ['team-platform'] } as never;
     vi.spyOn(api, 'fleetClusters').mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta } as never);
     const { m, d } = draft();
     const host = document.createElement('div'); document.body.append(host);

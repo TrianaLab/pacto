@@ -6,7 +6,6 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -168,7 +167,7 @@ func draftOwner(c block.Change, kind block.Kind) string {
 	if kind != block.KindService {
 		return "platform"
 	}
-	return strings.TrimPrefix(c.Owner, "team-")
+	return contract.TeamName(c.Owner)
 }
 
 // draftOwnerOf is draftOwner with a published service's declared owner
@@ -177,7 +176,7 @@ func draftOwner(c block.Change, kind block.Kind) string {
 func draftOwnerOf(c block.Change, owners map[string]string) string {
 	kind, _ := objectOf(c)
 	if o := owners[c.Name]; kind == block.KindService && o != "" {
-		return strings.TrimPrefix(o, "team-")
+		return contract.TeamName(o)
 	}
 	return draftOwner(c, kind)
 }

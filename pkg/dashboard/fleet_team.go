@@ -142,8 +142,8 @@ func (s *Server) fleetTeam(ctx context.Context, in *fleetTeamInput) (*fleetTeamO
 	decls := q.OwnerDeclarations(owner)
 	policy, plim := s.ownerPolicy(ctx)
 	var rules []delivery.SignerRule
-	if policy != nil && key.Kind == contract.OwnerKindTeam {
-		rules = policy.Teams[key.Value]
+	if key.Kind == contract.OwnerKindTeam {
+		rules = policy.RulesOf(key.Value)
 	}
 	if len(decls) == 0 && len(rules) == 0 {
 		return nil, huma.Error404NotFound("no contract you may see and no owner-policy rule names " + owner)
@@ -329,7 +329,7 @@ func policyWords(policy *delivery.OwnerPolicy, key contract.OwnerKey) []string {
 		return out
 	}
 	if key.Kind == contract.OwnerKindTeam {
-		for _, r := range policy.Teams[key.Value] {
+		for _, r := range policy.RulesOf(key.Value) {
 			out = append(out, fmt.Sprintf("%s count as members of %s, who may set the owner of its services", ruleWords(r), key.Value))
 		}
 	}

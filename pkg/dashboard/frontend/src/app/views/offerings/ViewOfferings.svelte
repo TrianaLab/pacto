@@ -4,7 +4,7 @@
   import { hrefFor } from '../../router.ts';
   import { cfHref } from '../../data/builder/reads.ts';
   import Empty from '../../kit/Empty.svelte';
-  import { mayChange } from '../../data/flows/perm.ts';
+  import { may, door } from '../../data/flows/perm.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { factMore } from '../../data/fact.svelte.ts';
   import { offeringFacts } from '../../data/figures.ts';
@@ -127,7 +127,7 @@
   <header class="gp-h"><h2 class="vh">Golden paths</h2><p class="more" data-gp-is>{GP_IS}</p></header>
   {#if G.length}<div class="cards gpcards">{#each G as g (g.key)}<article class="dcard ocard" data-ent="gp:{g.n}"><div class="ocard-fig"><IsoModel kind={g.shape ? `golden-path-${g.shape}` : 'golden-path'} /></div><h3><a href={detailHref('gp', g.n)}>{g.n}</a> <span class="more">{g.v}</span></h3><p data-gp-what>{g.summary || 'Open it to see what it gives a new service.'}</p><p {...figAttrs('golden.services', g.n)} class="more">Run by team {g.pub || PLATFORM} · <FactFig f={fact('golden.services', { object: g.n })} /> started from it</p>
     <div class="actions"><Act action={ownWant('request', `a new service from ${g.n}`)} class="btn primary" href={startHref(g.n)} data-gp-start={g.n}>Start from it</Act></div></article>{/each}</div>
-  {:else}<Empty title="No golden path yet" why="Your platform team adds them in Build." act={mayChange(PLATFORM) ? { label: 'Add one in Build', href: cfHref('golden-path', 1) } : null} />{/if}
+  {:else}<Empty title="No golden path yet" why="Your platform team adds them in Build." act={door(may({ owner: PLATFORM, verb: 'publish' })) ? { label: 'Add one in Build', href: cfHref('golden-path', 1) } : null} />{/if}
 {:else}
   {#if DOff.state === 'known' && DOff.total && !fcat && !ffam}<section class="card" data-pending-list="offering" aria-labelledby="pend-offering"><h2 class="h4" id="pend-offering">Waiting to be offered <span class="more" {...figAttrs('drafts.pending', 'offering')} data-fig-value={DOff.state === 'known' ? DOff.total : undefined}><FactFig f={DOff} many={'offerings'} /></span></h2><FactList k="drafts.pending" at={{ object: 'offering' }} page="pop" label="offerings waiting to be offered">{#snippet list(rows)}<ul class="rows">{#each served(rows, waitAll) as p (p.id)}<li data-pending={p.name}><a class="t1" href={detailHref('off', p.name)}>{p.name}</a> <span class="tag">pending</span><span class="s">{p.said}</span></li>{/each}</ul>{/snippet}</FactList></section>{/if}
   {#if onWay(waitAll, DOff).length && !fcat && !ffam}<p class="more" data-on-way="offering">On its way, not read back yet: {onWay(waitAll, DOff).join(', ')}</p>{/if}

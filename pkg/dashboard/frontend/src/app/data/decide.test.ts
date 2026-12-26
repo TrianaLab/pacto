@@ -5,7 +5,11 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { session, ownerOfKind, PLATFORM } from '../../lib/session.svelte.ts';
-import { may, decision as decide, publishes, drafts, denied } from '../kit/acting.ts';
+import { may, when, type May } from '../kit/acting.ts';
+// the answer read through when (RC85): allowed, and a refusal's ask ('' while allowed or loading)
+const ok = (m: May) => when(m, { loading: false, allowed: true, refused: false });
+const askOf = (m: May) => when(m, { loading: '', allowed: '', refused: (r) => r.ask });
+
 // the kind owners the server's session serves (pkg/dashboard TestSessionKindOwners writes the fixture from it)
 const { kindOwners } = JSON.parse(readFileSync(join(__dirname, '../../../../testdata/kind-owners.json'), 'utf8')) as { kindOwners: Record<string, string> };
 import { whoPublishes, verbOf, VIEW_ONLY_WHY } from './changeFlow.ts';
@@ -14,11 +18,11 @@ import { createBlockFlow } from './blockFlow.svelte.ts';
 import { WRITE, type WriteOp } from './write.ts';
 
 const PERSONAS = {
-  alice: { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] },
-  val: { mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] },
-  member: { mode: 'shared', signedIn: true, user: 'lena@example.com', groups: ['team-billing'] },
-  platform: { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] },
-  agent: { mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:claude', groups: [] },
+  alice: { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] },
+  val: { self: { agent: false, teams: [] }, mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] },
+  member: { self: { agent: false, teams: ['billing'] }, mode: 'shared', signedIn: true, user: 'lena@example.com', groups: ['team-billing'] },
+  platform: { self: { agent: false, teams: ['platform'] }, mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] },
+  agent: { self: { agent: true, teams: [] }, mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:claude', groups: [] },
 } as const;
 // the objects a change writes: a service of each team (the builder passes its owner) and every platform kind
 const OBJECTS: { kind: string; owner: string }[] = [
@@ -40,24 +44,23 @@ describe('P4: every surface renders from the one decision', () => {
     it(`${who} changing ${o.kind}${o.owner ? ` of team ${o.owner}` : ''}`, () => {
       session.data = { ...p, kindOwners } as never; session.loaded = true;
       const owner = ownerOfKind(o.kind, o.owner);
-      const d = decide(owner);
-      // the action registry answers the same
-      const m = may({ owner, verb: 'publish' });
-      expect(m.allowed, 'may() and decide() agree on publish').toBe(publishes(d));
-      if (drafts(d)) expect(m.ask).toBe('draft');
-      if (denied(d)) expect(m.ask).toBe('access-request');
+      // the one answer (RC85: a union, never a boolean): published by the person, a draft to the owning team, or refused
+      const d = may({ owner, verb: 'publish' });
+      expect(when(d, { loading: false, allowed: true, refused: true }), 'the answer has landed').toBe(true);
+      const publishes = ok(d), drafts = askOf(d) === 'draft', view = !publishes && !drafts;
+      if (view) expect(askOf(d)).toBe('access-request');
       // Review's Who publishes and the verb
-      const agent = who === 'agent', view = denied(d);
+      const agent = who === 'agent';
       const said = whoPublishes({ agent, view });
-      if (publishes(d)) expect(said.startsWith('You.')).toBe(true);
+      if (publishes) expect(said.startsWith('You.')).toBe(true);
       if (view) expect(said).toMatch(/^Not you/);
       // the flow proposes exactly when the decision says draft, to the team it names, and its verb says so
       // (proposeTo reads the owner given and the kind of every planned change)
       const planned = createBlockFlow(() => [{ kind: o.kind, name: 'x' }], { owner: () => owner });
-      expect(planned.proposeTo || '', `${who} on ${o.kind}: the flow sends a draft to`).toBe(drafts(d) ? d.who : '');
+      expect(planned.proposeTo || '', `${who} on ${o.kind}: the flow sends a draft to`).toBe(drafts ? d.who : '');
       const verb = planned.proposeTo ? proposeVerb({ team: planned.proposeTo, why: '' }) : verbOf({ agent });
-      if (drafts(d)) expect(verb).toBe(`Send to team ${d.who} for review`);
-      if (publishes(d)) expect(verb).toBe('Publish');
+      if (drafts) expect(verb).toBe(`Send to team ${d.who} for review`);
+      if (publishes) expect(verb).toBe('Publish');
       if (view) expect(VIEW_ONLY_WHY).toMatch(/view-only/);
     });
   }

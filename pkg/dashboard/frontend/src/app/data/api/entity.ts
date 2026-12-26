@@ -8,6 +8,7 @@
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
 import { servicesQ } from '../population.ts';
 import { declareDoor } from '../../kit/doors.ts';
+import { teamKey } from './identity.ts';
 import { sevOf } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { readCost, type Cost } from './ops.ts';
@@ -364,7 +365,7 @@ export function serviceWords(fleet: Fact, yours: Fact | null): string {
 // teamDomain is the business domain a new service of team starts in (cold test 5 C12): the one most of the team's
 // services are in, '' when none of them names one
 export function teamDomain(team: string): string {
-  const f = team ? fact('team.domains', { object: `team:${team.replace(/^team-/, '')}` }) : null;
+  const f = team ? fact('team.domains', { object: `team:${teamKey(team)}` }) : null;
   return f?.state === 'known' ? f.rows[0] ?? '' : '';
 }
 // callersOf is who calls a service, as every count and list of its callers says it (cold test 5 C6): the services that

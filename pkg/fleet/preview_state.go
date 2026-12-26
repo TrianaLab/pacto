@@ -189,14 +189,14 @@ func previewRef(rev *ContractRevision) string {
 
 // requester is who asked for revision rev: the first signer its signature
 // verified, else its publisher label.
-// serviceTeam is the team that owns the service rev declares, without its
-// team- prefix: the one team whose members update, extend or discard the
+// serviceTeam is the team that owns the service rev declares, in its one
+// form (contract.TeamName): the one team whose members update, extend or discard the
 // temporary environments it declares; empty when the contract names none.
 func serviceTeam(rev *ContractRevision) string {
 	if rev.Contract == nil {
 		return ""
 	}
-	return strings.TrimPrefix(rev.Contract.Service.Owner.Team, "team-")
+	return contract.TeamName(rev.Contract.Service.Owner.Team)
 }
 
 func requester(rev *ContractRevision) string {

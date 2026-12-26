@@ -20,6 +20,7 @@
   import { ApiError, personLine } from '../data/errors.ts';
   import { createBlockFlow } from '../data/blockFlow.svelte.ts';
   import ChangeFlow from './ChangeFlow.svelte';
+  import { when } from './acting.ts';
   import { cliOf, delOwner, mayDel, asksOf, askLabel, delTitle, namesItself, type DelItem } from './del.ts';
 
   // owner: the team that may remove these items (delOwner). Who may not reads the owner line and asks for the change
@@ -35,8 +36,11 @@
   // the one permission result (kit/acting may) for removing what o owns: an owner Pacto does not read answers by its one
   // rule (noOwner), never a local default
   // a draft's withdrawal asks the one author rule instead (del.ts mayDel)
-  const mayRemove = (i: DelItem) => mayDel(i, ownerOf([i])).allowed;
-  const may = $derived(items.every(mayRemove));
+  // RC85: three answers, never a boolean: remove, ask (refused: the owner line's ask) or reading (the answer has not
+  // landed: the controls are busy, never the ask and never the removal)
+  const removal = (i: DelItem) => when(mayDel(i, ownerOf([i])), { loading: 'reading', allowed: 'remove', refused: 'ask' });
+  const mode = $derived(items.some((i) => removal(i) === 'ask') ? 'ask' : items.some((i) => removal(i) === 'reading') ? 'reading' : 'remove');
+  const busy = $derived(mode === 'reading');
   // a page's own trigger (open) of an item it may not remove opens the owner line and its ask, never the removal
   const asks = $derived(asksOf(items));
   let x = $state<DelItem | null>(null);
@@ -62,7 +66,7 @@
   export async function open(i: DelItem) {
     x = i; counted = false; flow.reset();
     openDialog({ kind: 'custom', label: delTitle(i), body: dlg });
-    if (!i.change || !mayRemove(i)) return;
+    if (!i.change || removal(i) !== 'remove') return;
     await flow.preview();
     const p = flow.plans[0], r = flow.errs[0];
     usesFrom(p?.error, p?.plan?.refusals?.length ? p.plan.impact?.map((a) => a.service) : undefined);
@@ -92,8 +96,10 @@
   const fold = $derived(items.length >= 3 || (!!extra && items.length > 0));
 </script>
 
-{#snippet dlg()}{#if x && !mayRemove(x)}
+{#snippet dlg()}{#if x && removal(x) === 'ask'}
   <h2 tabindex="-1">{#if namesItself(x)}{x.heading}{:else}{x.heading ?? x.label} <span class="more">{x.name}</span>{/if}</h2><p><OwnerLine owner={ownerOf([x])} asks={x.change ? [{ label: askLabel(x), change: x.change }] : []} /></p><div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
+{:else if x && removal(x) === 'reading'}
+  <h2 tabindex="-1">{#if namesItself(x)}{x.heading}{:else}{x.heading ?? x.label} <span class="more">{x.name}</span>{/if}</h2><p class="more" role="status" data-del-reading>{mayDel(x, ownerOf([x])).why}</p><div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
 {:else if x}{@const h = x.heading ?? x.label}{@const p = flow.plan}
   <h2 tabindex="-1">{#if namesItself(x)}{h}{:else}{h} <span class="more">{x.name}</span>{/if}</h2>
   {#if x.note}<p class="callout warn" data-del-note>{x.note}</p>{/if}
@@ -108,7 +114,7 @@
 <!-- Keep editing goes back to what the removal takes away (above), with nothing to edit: its review plans it again -->
 {#snippet again()}<p class="more" data-del-again>A removal has no fields: review it again to publish it.</p>{/snippet}
 
-{#if flat}{@render extra?.()}{#if may}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}{:else}<!-- R13-22 (RC63): who may not remove asks from More too, the one place a destructive action sits, never as the header's lead button -->{#each items.filter((i) => i.change) as i (i.key)}<button type="button" class="ovm-i" data-del-ask={i.key} onclick={(e) => pick(e, i)}>Ask to {askLabel(i).charAt(0).toLowerCase() + askLabel(i).slice(1)}</button>{/each}{/if}
-{:else if !may}{#if items.length}<OwnerLine owner={own} {asks} line={!headed?.()} {sm} {of} />{/if}{#if extra}<MenuButton label="⋯" aria={of ? `More actions for ${of}` : 'More actions'}>{@render extra()}</MenuButton>{/if}
-{:else if !fold}{#each items as i (i.key)}<button type="button" class="btn {i.short ? 'sm' : sm ? 'ph-del sm' : 'ph-del'}" data-del={i.key} aria-label={i.short ? `${i.short} ${i.name}` : undefined} onclick={() => open(i)}>{i.short ?? i.label}</button>{/each}
-{:else}<MenuButton label="⋯" aria={of ? `More actions for ${of}` : 'More actions'}>{@render extra?.()}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}</MenuButton>{/if}
+{#if flat}{@render extra?.()}{#if mode !== 'ask'}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} disabled={busy} aria-busy={busy ? 'true' : undefined} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}{:else}<!-- R13-22 (RC63): who may not remove asks from More too, the one place a destructive action sits, never as the header's lead button -->{#each items.filter((i) => i.change) as i (i.key)}<button type="button" class="ovm-i" data-del-ask={i.key} onclick={(e) => pick(e, i)}>Ask to {askLabel(i).charAt(0).toLowerCase() + askLabel(i).slice(1)}</button>{/each}{/if}
+{:else if mode === 'ask'}{#if items.length}<OwnerLine owner={own} {asks} line={!headed?.()} {sm} {of} />{/if}{#if extra}<MenuButton label="⋯" aria={of ? `More actions for ${of}` : 'More actions'}>{@render extra()}</MenuButton>{/if}
+{:else if !fold}{#each items as i (i.key)}<button type="button" class="btn {i.short ? 'sm' : sm ? 'ph-del sm' : 'ph-del'}" data-del={i.key} disabled={busy} aria-busy={busy ? 'true' : undefined} aria-label={i.short ? `${i.short} ${i.name}` : undefined} onclick={() => open(i)}>{i.short ?? i.label}</button>{/each}
+{:else}<MenuButton label="⋯" aria={of ? `More actions for ${of}` : 'More actions'}>{@render extra?.()}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} disabled={busy} aria-busy={busy ? 'true' : undefined} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}</MenuButton>{/if}
