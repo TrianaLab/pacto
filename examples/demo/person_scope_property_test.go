@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 )
@@ -74,4 +76,47 @@ func personScopes(t *testing.T, in facts.Input, key string) []facts.Scope {
 		}
 	}
 	return out
+}
+
+// TestOneIdentityOverTheDemo (RC38, property): for every persona over the demo fleet and its scale fixture, the teams
+// GET /api/me names (whoIsLooking) are the teams the session serves the client (self.teams, the caller every permission
+// is decided for), each in contract.TeamName's one form.
+func TestOneIdentityOverTheDemo(t *testing.T) {
+	for _, fx := range []struct {
+		name string
+		sc   demoScale
+	}{{"demo", nil}, {"scale", demoScale{"services": 120, "ladders": 4, "envs": 6}}} {
+		t.Run(fx.name, func(t *testing.T) {
+			was := scale
+			t.Cleanup(func() { scale = was })
+			scale = fx.sc
+			_, h, w := reachDemoWith(t, func(o *dashboard.Options, w *storyWorld) { w.delivery.wire(o) })
+			for name := range personas {
+				if err := w.delivery.SetPersona(name, false); err != nil {
+					t.Fatal(err)
+				}
+				var me dashboard.MeAnswer
+				var sess struct{ Self dashboard.SessionSelf }
+				if call(t, h, "GET", "/api/me", "", &me) != 200 || call(t, h, "GET", "/api/session", "", &sess) != 200 {
+					t.Fatalf("%s: /api/me or /api/session refused", name)
+				}
+				var looking []string
+				for _, tm := range me.Teams {
+					if strings.HasPrefix(tm.OwnerKey, "team:") && !slices.Contains(looking, tm.Label) {
+						looking = append(looking, tm.Label)
+					}
+				}
+				slices.Sort(looking)
+				served := slices.Sorted(slices.Values(sess.Self.Teams))
+				if !slices.Equal(looking, served) {
+					t.Errorf("%s: /api/me names teams %v, the session serves %v", name, looking, served)
+				}
+				for _, tm := range served {
+					if contract.TeamName(tm) != tm {
+						t.Errorf("%s: team %q is not in its one form", name, tm)
+					}
+				}
+			}
+		})
+	}
 }
