@@ -785,7 +785,7 @@ describe('the frame on every entity page', () => {
     document.querySelector<HTMLInputElement>('form.hcmp input[name=a]')!.value = '2.0.0';
     document.querySelector<HTMLInputElement>('form.hcmp input[name=b]')!.value = '2.1.0';
     document.querySelector<HTMLButtonElement>('form.hcmp button[type=submit]')!.click();
-    expect(decodeURIComponent(location.hash)).toBe('#/services/payments-service/contract?compare=2.0.0..2.1.0&ca=2.0.0&cb=2.1.0');
+    expect(decodeURIComponent(location.hash)).toBe('#/services/payments-service/changes?compare=2.0.0..2.1.0');
   });
 
   it('external: an unclaimed system offers Take ownership', () => {

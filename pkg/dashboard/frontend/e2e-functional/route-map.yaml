@@ -299,7 +299,7 @@ routes:
         heading: h2:Who does postgresql break, in every cluster?
     actions:
       - '{ } Code'
-      - Check another
+      - Check another pair
       - Previous page
       - Next page
   - id: contract
@@ -362,7 +362,7 @@ routes:
       - environments ›
       - Copy confidential
   - id: compare
-    dashboard: '#/services/payments-reconciler/contract?compare=1.1.0..1.2.0'
+    dashboard: '#/services/payments-reconciler/changes?compare=1.1.0..1.2.0'
     landmarks:
       - id: title
         heading: h1

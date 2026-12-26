@@ -9,7 +9,7 @@
   // newest first, a run of compatible patches folded, one page at a time. Then the compare of two revisions. Everything
   // is fleet-history's answer for the address (loadHistory); A and B ride in the address too.
   import Fig from '../../kit/Fig.svelte';
-  import { COMPARE_VIEW } from '../../kit/doors.ts';
+  import { COMPARE_VIEW, compareHref } from '../../kit/doors.ts';
   import CursorPager from '../../kit/CursorPager.svelte';
   import DrawStrip from './DrawStrip.svelte';
   import { fmt, plural, withQ, pathOf, q, G } from '../../kit/kit.ts';
@@ -23,7 +23,6 @@
   // the address's query, read again on every change of the address (the page stays mounted under a new query)
   const p = $derived((void nav.hash, q()));
   const fb = $derived(p.get('fb') === '1'), fs = $derived(p.get('fs') || ''), hl = $derived(p.get('hl') || ''), ca = $derived(p.get('ca') || ''), cb = $derived(p.get('cb') || '');
-  const base = $derived(`#/services/${encodeURIComponent(name)}/contract`);
   const day = (iso?: string) => (iso || '').slice(0, 10);
   const bins = $derived(full.bins ?? []);
   // the history's counts are served (pkg/facts history.*, over every revision of the service), never summed from its bins
@@ -63,14 +62,14 @@
   function pick(e: MouseEvent, ver: string) {
     e.preventDefault(); e.stopPropagation();
     if (!ca || (ca && cb)) location.hash = withQ(pathOf(), { ca: ver, cb: '' });
-    else if (ver !== ca) location.hash = withQ(base, { compare: `${ca}..${ver}`, ca, cb: ver, hw: p.get('hw') || '', gx: p.get('gx') || '' });
+    else if (ver !== ca) location.hash = compareHref(name, ca, ver);
   }
   function stepKey(e: KeyboardEvent) {
     if (!['ArrowRight', 'ArrowLeft'].includes(e.key)) return;
     e.preventDefault();
     const st = e.currentTarget as HTMLElement;
     const all = [...document.querySelectorAll<HTMLElement>('.vstep2')]; const nx = all[all.indexOf(st) + (e.key === 'ArrowRight' ? 1 : -1)]; if (!nx) return;
-    if (e.shiftKey) { const a = ca || st.dataset.ver!; location.hash = withQ(base, { ca: a, cb: nx.dataset.ver, compare: `${a}..${nx.dataset.ver}`, hw: p.get('hw') || '', gx: p.get('gx') || '' }); } else nx.focus();
+    if (e.shiftKey) { const a = ca || st.dataset.ver!; location.hash = compareHref(name, a, nx.dataset.ver ?? ''); } else nx.focus();
   }
   const filt = (k: string, v: string) => (location.hash = withQ(pathOf(), { [k]: v, hc: '' }));
   function dates() {
@@ -86,7 +85,8 @@
   function compare(e: SubmitEvent) {
     e.preventDefault();
     const f = new FormData(e.currentTarget as HTMLFormElement); const A = compareToken(String(f.get('a') || '')), B = compareToken(String(f.get('b') || ''));
-    if (A && B) location.hash = withQ(base, { compare: `${A}..${B}`, ca: A, cb: B, hw: p.get('hw') || '' });
+    // R13-28 (RC94): the pair opens in the one version-diff view, the service's Changes tab, which resolves these words
+    if (A && B) location.hash = compareHref(name, A, B);
   }
 </script>
 
@@ -103,7 +103,5 @@
 {#snippet cmpAnswer()}Pick A and B with the A/B buttons, Shift+click, Shift+arrow keys or the two type-ahead fields, which also accept running in production, latest and last breaking. {#if ca}A is <b>{ca}</b>{#if cb}, B is <b>{cb}</b>{:else}; now pick B{/if}.{/if}{/snippet}
 <Fig question={COMPARE_VIEW} answer={cmpAnswer} long>
   <form class="hnav hcmp" data-hcmp={name} onsubmit={compare}><datalist id="vers-{name}">{#each runWords.filter((w) => w.startsWith('running in ')) as w (w)}<option value={w}></option>{/each}<option value="first version"></option><option value="latest"></option>{#if an.lastBreaking}<option value="last breaking"></option>{/if}{#each [...new Map(groups.flatMap((g) => g.steps ?? []).map((h) => [h.version || h.key, h])).values()] as h (h.key)}<option value={h.version || h.key}>{h.class === 'held' ? 'held' : day(h.at)}</option>{/each}</datalist><label>A <input name="a" list="vers-{name}" value={ca || p.get('compare')?.split('..')[0] || defA} aria-label="Revision A: a version or running in production, latest, last breaking"></label><label>B <input name="b" list="vers-{name}" value={cb || p.get('compare')?.split('..')[1] || 'latest'} aria-label="Revision B"></label><button class="btn primary" type="submit">Compare</button>
-    {#if running[0] && an.latest}<a class="chipl" href={withQ(base, { compare: `${running[0].version}..${an.latest.version}`, hw: p.get('hw') || '' })}>{running[0].environment ? `Running in ${running[0].environment}` : `Running ${running[0].version}`} vs latest</a>{/if}{#each (full.marks ?? []).filter((m) => m.class === 'held').slice(-1) as m (m.key)}{#if an.latest}<a class="chipl" href={withQ(base, { compare: `${an.latest.version}..${m.version}` })}>Latest vs waiting {m.version}</a>{/if}{/each}</form>
-    <!-- the same pair on the Impact page (M15l services P14): what changed here, who it breaks there; each links the other -->
-    {#if p.get('compare')}<p class="more"><a data-cmp-impact="1" href="#/services/{encodeURIComponent(name)}/changes?{new URLSearchParams({ compare: p.get('compare') ?? '' })}">Who this change breaks, on the Impact page</a></p>{/if}
+    {#if running[0] && an.latest}<a class="chipl" href={compareHref(name, running[0].version ?? '', an.latest.version ?? '')}>{running[0].environment ? `Running in ${running[0].environment}` : `Running ${running[0].version}`} vs latest</a>{/if}{#each (full.marks ?? []).filter((m) => m.class === 'held').slice(-1) as m (m.key)}{#if an.latest}<a class="chipl" href={compareHref(name, an.latest.version ?? '', m.version ?? '')}>Latest vs waiting {m.version}</a>{/if}{/each}</form>
 </Fig>

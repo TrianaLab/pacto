@@ -136,7 +136,7 @@ test.describe('UC-ASK-OWNER', () => {
 });
 
 // ---- version history filters, section pagers, ?compare= (contract, revision, compare) ----
-const HIST: [string, string][] = [['contract', `#/services/${SVC}/contract`], ['revision', '#/services/shipping-rates/v/2.0.0'], ['compare', '#/services/shipping-rates/contract?compare=1.1.0..2.0.0']];
+const HIST: [string, string][] = [['contract', `#/services/${SVC}/contract`], ['revision', '#/services/shipping-rates/v/2.0.0']];
 test.describe('UC-VERSION-HISTORY', () => {
   for (const [id, hash] of HIST) {
     test(`[UC-VERSION-HISTORY] happy: ${id} filters its version history by signer, range, jump and breaking`, async ({ page }) => {
@@ -179,19 +179,17 @@ test.describe('UC-VERSION-HISTORY', () => {
     await shown('environments ›', /mep=\d+/);
     await shown('‹ environments', /mep=\d+/);
   });
-  test('[UC-VERSION-HISTORY] edge: ?compare=a..b draws what changed, and the revision pickers suggest versions', async ({ page }) => {
-    await open(page, '#/services/shipping-rates/contract?compare=1.1.0..2.0.0');
-    await expect(view(page).locator('h2').filter({ hasText: /What changed from/ }), 'the compare section').toBeVisible({ timeout: 3000 });
-    await expect(view(page), 'the compare names both versions').toContainText(/1\.1\.0[\s\S]{0,40}2\.0\.0/, { timeout: 3000 });
+  test('[UC-VERSION-HISTORY] edge: ?compare=a..b opens the one version-diff view, and the revision pickers suggest versions', async ({ page }) => {
+    await open(page, `#/services/shipping-rates/contract`);
     for (const n of ['a', 'b']) { const s = await suggest(page, view(page).locator(`input[name=${n}]`).first(), '1.'); expect(s.length, `the ${n} picker suggests versions for a version prefix`).toBeGreaterThan(0); }
     // A defaults to the first version when nothing runs, and the list offers it under a word prefix too
     expect(await suggest(page, view(page).locator('input[name=a]').first(), 'fi')).toContain('first version');
-    // the compared pair's groups start open; a version's A/B button picks A, then B opens the compare of the two
+    // a version's A/B button picks A, then B opens the compare of the two on the service's Changes tab (R13-28, RC94)
     await view(page).getByRole('button', { name: 'A/B: pick 1.1.0 for compare' }).click();
     await expect.poll(() => page.evaluate(() => location.hash)).toContain('ca=1.1.0');
     await view(page).getByRole('button', { name: 'A/B: pick 2.0.1 for compare' }).click();
-    await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash))).toContain('compare=1.1.0..2.0.1');
-    await expect(view(page).locator('h2').filter({ hasText: 'What changed from 1.1.0 to 2.0.1' })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash))).toBe('#/services/shipping-rates/changes?compare=1.1.0..2.0.1');
+    await expect(view(page).locator('h2').filter({ hasText: 'What changed from 1.1.0 to 2.0.1' })).toBeVisible({ timeout: 5000 });
   });
   test('[UC-VERSION-HISTORY] happy: the history jumps to what runs, the last breaking and the first version, and compares what runs with the latest', async ({ page }) => {
     await open(page, `#/services/${SVC}/contract`);
@@ -204,7 +202,7 @@ test.describe('UC-VERSION-HISTORY', () => {
 // ---- the explain-cause marks (▲ ? ✕ ... explain cause) on every page that draws them ----
 const MARKS: [string, string, string][] = [
   ['', 'service', `#/services/${SVC}`], ['', 'contract', `#/services/${SVC}/contract`], ['', 'revision', '#/services/shipping-rates/v/2.0.0'],
-  ['', 'compare', '#/services/shipping-rates/contract?compare=1.1.0..2.0.0'], ['', 'cluster', '#/clusters/eu-prod'], ['', 'external', '#/externals/stripe'],
+  ['', 'compare', '#/services/shipping-rates/changes?compare=1.1.0..2.0.0'], ['', 'cluster', '#/clusters/eu-prod'], ['', 'external', '#/externals/stripe'],
   ['', 'golden-path', '#/golden-paths/http-service'], ['', 'offering', '#/offerings/postgresql'], ['', 'owner', '#/owners/payments?more=1'],
   ['', 'domain', '#/domains/payments'], ['', 'person', '#/people/james.wilson'], ['', 'target', '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/orders-service'],
   ['', 'repository', '#/repositories/github.com/trianalab/orders-service'], ['', 'service-inferred', `#/services/${INF}`],

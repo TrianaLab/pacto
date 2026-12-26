@@ -73,7 +73,7 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
 test.describe('UC-SERVICE-LIFECYCLE one path', () => {
   // one path per action (cold test 5 f): retire, deprecate and remove live in the service page's More, never on its contract page
   test('[UC-SERVICE-LIFECYCLE] edge: the contract page offers no retire or deprecate, the service page holds them', async ({ page }) => {
-    await open(page, '#/services/stripe-api/contract?compare=2024.01.02..2024.01.03');
+    await open(page, '#/services/stripe-api/contract');
     await expect(view(page).locator('[data-del], button.ph-del'), 'no second path on the contract page').toHaveCount(0);
     await open(page, '#/services/stripe-api');
     await view(page).locator('.ph-more > button').click();
@@ -300,8 +300,12 @@ test.describe('UC-CONTRACT', () => {
   test('[UC-CONTRACT] happy: a contract, its history and a compare of two versions', async ({ page }) => {
     await open(page, `#/services/${SVC}/contract`);
     await expect(view(page)).toContainText('How has this contract changed over time?');
+    // R13-28 (RC94): the contract page's old compare address opens the one version-diff view, the service's Changes tab
     await open(page, '#/services/shipping-rates/contract?compare=1.1.0..2.0.0');
-    await expect(view(page), 'compare=a..b draws what changed').toContainText(/What changed from/, { timeout: 3000 });
+    await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash))).toBe('#/services/shipping-rates/changes?compare=1.1.0..2.0.0');
+    await expect(view(page), 'compare=a..b draws what changed').toContainText(/What changed from 1\.1\.0 to 2\.0\.0/, { timeout: 5000 });
+    await expect(view(page).locator('[data-chg-another]'), 'Check another stays on the service').toHaveCount(1);
+    await expect(view(page).locator('.dchip.del').first(), 'a removed operation is tagged removed in its revision').not.toContainText('introduced in');
     // the revision's Audit log draws the chain of its published bundle: a block opens the Audit log listing exactly that event
     await open(page, '#/services/payments-reconciler/contract');
     await view(page).locator('.aud-mini .aud-more > summary').first().click(); // the chain folds under the quiet section
