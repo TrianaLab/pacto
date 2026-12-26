@@ -172,6 +172,8 @@ export const MARKS: readonly Mark[] = [
   { k: 'wait', g: '⧗', text: 'Published, not running here yet' },
   { k: 'backup-ok', g: '✓', text: 'Its newest backup succeeded' },
   { k: 'sel', g: '◇', text: 'Outline on the ground: the block you selected' },
+  // R14-05 (RC10): the one proposed pattern, listed whenever a drawing draws something a draft proposes
+  { k: 'proposed', g: '┈', text: 'Dotted outline: proposed in a draft, not published yet' },
 ];
 export const markOf = (g: string) => MARKS.find((m) => m.g === g);
 // R5-23 (RC40), the legend of a drawing read from the list it draws: the states, relations, marks and kinds of its own
@@ -181,7 +183,7 @@ export function legendOf(sc: Pick<Scene, 'nodes' | 'edges'>, edit = false, edges
   const states = (['ok', 'attention', 'unknown', 'breaking'] as const).filter((st) => sc.nodes.some((n) => n.state === st));
   const drawn = sc.edges.map((e) => new Set(e.cls.split(' ')));
   const glyphs = new Set(sc.nodes.map((n) => n.glyph ?? ST_G[n.state]).filter(Boolean));
-  const marks = MARKS.filter((m) => (m.edit ? edit : m.k === 'sel' ? sc.nodes.some((n) => (n as { sel?: boolean }).sel) : glyphs.has(m.g)));
+  const marks = MARKS.filter((m) => (m.edit ? edit : m.k === 'sel' ? sc.nodes.some((n) => (n as { sel?: boolean }).sel) : m.k === 'proposed' ? sc.nodes.some((n) => n.proposed) : glyphs.has(m.g)));
   return { states, edges: edges.filter(([c]) => drawn.some((d) => c.split(' ').every((w) => d.has(w)))), marks, kinds: new Set(sc.nodes.map((n) => n.kind)) };
 }
 // R7-31 (RC40): the marks a drawing draws, said in its caption from the same list (legendOf), so a ✕, ▲ or ? on a model
@@ -243,6 +245,8 @@ export type INode = {
   key?: string; x?: number; y?: number; z?: number; scale?: number; sel?: boolean; quiet?: boolean; halo?: boolean; dim?: boolean; plate?: boolean; badge?: boolean; focus?: boolean;
   // an aggregate model ("+N more"): selecting it opens Scene.more[more] in the drawing's side panel
   more?: string;
+  // proposed (R14-05, RC10): a draft's object not published yet, drawn in the one proposed pattern (dotted), never as live
+  proposed?: boolean;
 };
 export type Flag = { text: string; cls?: string; href?: string; aria?: string };
 // A platform with no h is a district (feedback 9): a flat patch on the ground with a dashed outline, its name on a
@@ -441,7 +445,7 @@ export function scene(sc: Scene, ls = 1): Layout {
     const { sx, sy, s } = NQ[i]; const z = n.z || 0; const x = n.x ?? 0, y = n.y ?? 0;
     const sel = n.sel ? pts([[x - .62, y - .62, z + .005], [x + .62, y - .62, z + .005], [x + .62, y + .62, z + .005], [x - .62, y + .62, z + .005]]) : null;
     const g = n.glyph ?? ST_G[n.state]; const bdg = !plate[i] && g && n.badge !== false ? { tf: `translate(${f1(sx + 0.7 * U * s)},${f1(sy - 1.2 * U * s)})`, g } : null;
-    return { i, n, ent: entOf(n), cls: `iso-n s-${n.state}${kindCls(n.kind)}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}`, aria: n.focus === false || (n.href && !away(n.href)) ? null : nodeName(n, plate[i] && plate[i].text + (plate[i].text2 ? (/[-_./]$/.test(plate[i].text) ? '' : ' ') + plate[i].text2 : '')), sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
+    return { i, n, ent: entOf(n), cls: `iso-n s-${n.state}${kindCls(n.kind)}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}${n.proposed ? ' proposed' : ''}`, aria: n.focus === false || (n.href && !away(n.href)) ? null : nodeName(n, plate[i] && plate[i].text + (plate[i].text2 ? (/[-_./]$/.test(plate[i].text) ? '' : ' ') + plate[i].text2 : '')), sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
   });
   let a = Infinity, b = Infinity, c = -Infinity, dd = -Infinity; for (const q of vbq) { const [x0, y0, x1, y1] = aabb(q); a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); dd = Math.max(dd, y1); }
   if (!vbq.length) { a = b = 0; c = dd = 100; }
@@ -566,8 +570,8 @@ export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label =
       if (r.gate) { const g = r.gate, word = GATE_WORD[g.state] ?? GATE_WORD.unknown, nx = now !== undefined && i === now + 1;
         add(Object.assign(g, { kind: g.state === 'ok' ? 'gate-open' : 'gate-closed', x: prev.x + prev.w - GW / 2, y: yT, z: prev.z, kl: `gate · ${word}${nx ? ' · next' : ''}`, halo: g.state !== 'ok', quiet: false, dim: false, focus: true })); }
     }
-    plats.push({ x, y: y0 + IN, w, d: D, z, h: z, label: e.name, chip: drawn ? undefined : r.runs, nameAlways: true, cls: 'rung' + prog(i), href: e.href, state: e.state, flags, ent: `env:${e.name}`,
-      aria: `Environment ${e.name}, step ${i + 1}${prog(i) ? ', ' + prog(i).trim() : ''}${e.act ? ': ' + e.act : ''}`, title: `${e.name}${r.runs ? ' · runs ' + r.runs : ''} · ${e.sub || 'environment'}` });
+    plats.push({ x, y: y0 + IN, w, d: D, z, h: z, label: e.name, chip: drawn ? undefined : r.runs, nameAlways: true, cls: 'rung' + prog(i) + (e.proposed ? ' proposed' : ''), href: e.href, state: e.state, flags, ent: `env:${e.name}`,
+      aria: `Environment ${e.name}, step ${i + 1}${e.proposed ? ', proposed, not published' : ''}${prog(i) ? ', ' + prog(i).trim() : ''}${e.act ? ': ' + e.act : ''}`, title: `${e.name}${r.runs ? ' · runs ' + r.runs : ''} · ${e.sub || 'environment'}` });
     prev = { x, w, z }; x += w + GX;
   });
   if (ag && first) link(ag, first);

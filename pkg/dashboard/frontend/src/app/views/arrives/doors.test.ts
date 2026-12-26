@@ -257,7 +257,7 @@ describe('one declare door (R5-29, RC09)', () => {
     const decl = _rf(_j(__dirname, '../../kit/Declare.svelte'), 'utf8');
     expect(decl).toMatch(/kind === 'service' && !fromDraft && !supersedes\) \{ location\.hash = declareDoor\(name\)/);
     const sb = _rf(_j(__dirname, 'ServiceBuilder.svelte'), 'utf8');
-    expect(sb, '?declare=1 alone opens the workload start').toMatch(/qp\.get\('declare'\) !== '1'[\s\S]{0,200}newStart\('workload'\)/);
+    expect(sb, '?declare=1 alone opens the workload start').toMatch(/qp\.get\('declare'\) !== '1'[\s\S]{0,400}newStart\('workload'\)/);
     expect(_ds(new URLSearchParams('declare=1'))).toBe('Describe a running workload in a contract');
   });
   it('places a found workload in the environment whose Stages run in its cluster', () => {

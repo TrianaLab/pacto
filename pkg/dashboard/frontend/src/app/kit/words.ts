@@ -75,7 +75,7 @@ export const article = (w: string): string => {
   if (/^(?:hour|honest|honou?r|heir)/i.test(t)) return 'an';
   // an acronym (RDS, S3, URL) and an http scheme are read letter by letter
   if (/^[A-Z][A-Z0-9]+(?:[-\s]|$)/.test(t)) return /^[AEFHILMNORSX]/.test(t) ? 'an' : 'a';
-  if (/^http/i.test(t)) return 'an';
+  if (/^(?:https?|html|ssl|sso|sql|smtp|s3|mqtt|nfs|ldap|rds|xml|fqdn|hsm)\b/i.test(t) || /^http/i.test(t)) return 'an'; // read letter by letter in lower case too
   return /^[aeiou]/i.test(t) ? 'an' : 'a';
 };
 export const withArticle = (w: string): string => `${article(w)} ${w}`;

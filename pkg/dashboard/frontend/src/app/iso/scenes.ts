@@ -286,15 +286,27 @@ export function stagesScene(m: DlvSvc & { state: string }): Scene {
 export type LadIn = { id: string; name: string; path: string[]; gates: Record<string, Gate[]>; services: number };
 export type RungIn = { id: string; name: string; envs: { name: string; st: string }[] };
 export type OffIn = { n: string; v: string; life: string; prov: string; src: string; producer?: string };
-export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[]): Scene {
+// pub (R14-05, RC10): the ladder as published (null: the whole ladder is new; undefined: no draft to compare). A step, gate
+// or order the draft proposes is drawn in the proposed pattern and said so, never as live; proposedOf is the one comparison
+export function proposedOf(lad: Pick<LadIn, 'path' | 'gates'>, pub: Pick<LadIn, 'path' | 'gates'> | null | undefined) {
+  if (pub === undefined) return { order: false, steps: new Set<string>(), gates: new Set<string>() };
+  const pp = pub?.path ?? [], seg = (p: string[]) => new Set(p.slice(1).map((e, i) => `${p[i]}>${e}`)), ps = seg(pp);
+  const steps = new Set(lad.path.filter((e) => !pp.includes(e)));
+  const gates = new Set([...seg(lad.path)].filter((k) => !ps.has(k) || JSON.stringify(lad.gates[k] ?? []) !== JSON.stringify(pub?.gates[k] ?? [])));
+  return { order: JSON.stringify(lad.path) !== JSON.stringify(pp), steps, gates };
+}
+export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[], pub?: LadIn | null): Scene {
   const { nodes, plats, edges, add } = builder(); const PAD = 1.3, GX = 1.6;
+  const pr = proposedOf(lad, pub);
   const st = (r?: RungIn): St => (r?.envs.some((e) => e.st === 'held') ? 'attention' : r?.envs.some((e) => e.st === 'unknown') ? 'unknown' : 'ok');
   const R: Rung[] = lad.path.map((env, i) => { const r = rungs.find((x) => x.id === env || x.name === env); const gs = i ? lad.gates[`${lad.path[i - 1]}>${env}`] ?? [] : [];
     const cls = [...new Set((r?.envs ?? []).map((e) => e.name))];
-    return { env: { kind: 'environment', name: r?.name || env, state: st(r), kl: 'environment', sub: r ? 'environment' : 'environment Pacto read no Stage in', href: withQ('#/build', { focus: 'env:' + env }), act: 'Select to open this environment' },
-      gate: gateNode(segChecks(gs), env, i ? lad.path[i - 1] : '', lad.id, i ? fact('ladder.tone', { object: `${lad.name}/${lad.path[i - 1]}>${env}` })?.rows?.[0] : 'unknown'),
+    const pEnv = pr.steps.has(env), seg = i ? `${lad.path[i - 1]}>${env}` : '', g0 = gateNode(segChecks(gs), env, i ? lad.path[i - 1] : '', lad.id, i && !pr.gates.has(seg) ? fact('ladder.tone', { object: `${lad.name}/${seg}` })?.rows?.[0] : 'unknown');
+    return { env: { kind: 'environment', name: r?.name || env, state: pEnv ? 'unknown' : st(r), ...(pEnv ? { proposed: true, stw: 'Proposed, not published' } : {}), kl: 'environment', sub: pEnv ? 'proposed environment, not published yet' : r ? 'environment' : 'environment Pacto read no Stage in', href: withQ('#/build', { focus: 'env:' + env }), act: 'Select to open this environment' },
+      gate: g0 && pr.gates.has(seg) ? { ...g0, proposed: true, stw: 'Proposed, not published', sub: `proposed gate before ${env}, not published yet` } : g0,
       clusters: cls.map((c) => ({ kind: 'cluster-member', name: c, state: (r!.envs.find((e) => e.name === c)!.st === 'unknown' ? 'unknown' : 'ok') as St, kl: 'runs on', sub: 'cluster member', href: detailHref('cl', c) })) }; });
-  ladderStack({ add, plats, edges, rungs: R, ladder: { kind: 'ladder', name: lad.name, state: 'ok', kl: `ladder · ${factSaid(fact('ladders.services', { object: lad.name }))} follow it`, sub: lad.path.join(' → '), href: '#/build/path', act: 'Select to edit this ladder' } });
+  const changed = pr.order || pr.steps.size > 0 || pr.gates.size > 0;
+  ladderStack({ add, plats, edges, rungs: R, ladder: { kind: 'ladder', name: lad.name, state: changed ? 'unknown' : 'ok', ...(changed ? { proposed: true, stw: 'Proposed, not published' } : {}), kl: `ladder · ${factSaid(fact('ladders.services', { object: lad.name }))} follow it`, sub: changed ? `proposed ${lad.path.join(' → ')}${pub?.path.length ? `; published ${pub.path.join(' → ')}` : '; not published yet'}` : lad.path.join(' → '), href: '#/build/path', act: 'Select to edit this ladder' } });
   const offeredAll = offerings.filter((o) => o.prov !== 'inferred');
   // past seven, six and an aggregate "+N more" that lists the rest in the side panel: a ladder carrying the whole starter
   // catalog stays a short row, never a thin line
@@ -316,7 +328,7 @@ export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[]): Sc
       offs.forEach((o, i) => { if (!offered[i]) return; const pr = prods[pn.indexOf(provOf(offered[i]))]; if (!pr) return; const ly = yBus + (i % 3) * 0.25 - 0.25; edges.push({ path: [[pr.x!, pr.y!], [pr.x!, ly], [o.x!, ly], [o.x!, o.y!]], cls: 'provisions', label: 'provides', ids: `${pr.id} ${o.id}` }); });
     }
   }
-  return { nodes, plats, edges, label: `Ladder ${lad.name} in isometric`, note: `Ladder ${lad.name}: ${lad.path.join(', ')}, with its gates and the offerings it carries. Select a block to open it.`, ...(restOffs.length ? { more } : {}) };
+  return { nodes, plats, edges, label: `Ladder ${lad.name} in isometric`, note: `Ladder ${lad.name}: ${lad.path.join(', ')}, with its gates and the offerings it carries.${changed ? ` Dotted steps and gates are proposed and not published yet${pub?.path.length ? `: what runs is ${pub.path.join(', ')}` : ''}.` : ''} Select a block to open it.`, ...(restOffs.length ? { more } : {}) };
 }
 
 /* ── A focused detail page's own focus() spec, drawn in isometric: what points at the entity on the left, the entity on

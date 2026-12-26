@@ -57,7 +57,7 @@ for (const [state, row] of [['loading', null], ['unknown', undefined]] as const)
 describe('a door intent waits for the permission answer (R14-01)', () => {
   it('ServiceBuilder consumes add= only once drawMay has landed', () => {
     const src = readFileSync(join(__dirname, '../views/arrives/ServiceBuilder.svelte'), 'utf8');
-    for (const m of src.matchAll(/const a = qp\.get\('(\w+)'\);[^\n]*once\.has\([^\n]*\n[\s\S]{0,600}?if \(!can\)/g)) expect(m[0], `the ${m[1]}= intent`).toMatch(/drawMay\.loading\) return;/);
-    expect(src).toMatch(/once\.has\('add:' \+ a\) \|\| drawMay\.loading\) return;/);
+    // the one rule is addItem.intentStep (loading waits); views/arrives/intent.property.test.ts covers every door intent
+    expect(src).toMatch(/once\.has\('add:' \+ a\)\) return;\n[^\n]*\n\s*const step = intentStep\(drawMay, scope\);\n\s*if \(step\.k === 'wait'\) return;/);
   });
 });

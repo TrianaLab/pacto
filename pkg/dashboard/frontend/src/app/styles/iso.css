@@ -80,6 +80,8 @@
 .iso-p.now .qt { fill: var(--iso-plat-top-30); } .iso-p.now .ql { fill: var(--iso-plat-l-20); } .iso-p.now .qr { fill: var(--iso-plat-r-14); }
 .iso-p.now polygon { stroke: var(--c-accent); stroke-width: 1.6; }
 .iso-p.ahead { opacity: .55; } .iso-p.ahead polygon { stroke-dasharray: 4 3; }
+/* R14-05 (RC10): the one proposed pattern, dotted, apart from unknown (3 3) and ahead (4 3): a draft never reads as live */
+.iso-p.proposed polygon, .iso-n.proposed polygon, .iso-n.proposed path { stroke-dasharray: 1 3; stroke-linecap: round; }
 .iso-e.track .ch { stroke-width: 10; opacity: 1; } .iso-e.track .flw { stroke-width: 2; stroke-dasharray: none; }
 .iso-n.gate.s-breaking { --iso-top: var(--s-err-t); --iso-l: var(--s-err-l); --iso-r: var(--s-err-r); }
 .iso-p.s-attention polygon { stroke: var(--c-warn); } .iso-p.s-breaking polygon { stroke: var(--c-err); } .iso-p.s-unknown polygon { stroke: var(--c-neutral); stroke-dasharray: 3 3; }
@@ -101,7 +103,9 @@
 .iso-e { --ec: var(--c-edge); }
 .iso-e.calls { --ec: var(--c-accent); } .iso-e.called { --ec: var(--c-warn); } .iso-e.consumes { --ec: var(--c-info); }
 .iso-e.provisions { --ec: var(--c-text-3); } .iso-e.delivers { --ec: var(--c-ok); } .iso-e.breaking { --ec: var(--c-err); }
-.iso-e.provisions .flw { stroke-dasharray: 2 4; } .iso-e.consumes .flw { stroke-dasharray: 9 3 2 3; } .iso-e.other .flw { stroke-dasharray: 3 3; } /* each relation its own line, not only its colour (cold test 3 M19) */ .iso-e.inferred .flw { stroke-dasharray: 1 4; }
+.iso-e.provisions .flw { stroke-dasharray: 2 4; } .iso-e.consumes .flw { stroke-dasharray: 9 3 2 3; } .iso-e.other .flw { stroke-dasharray: 3 3; } /* each relation its own line, not only its colour (cold test 3 M19) */ .iso-e.inferred .flw { stroke-dasharray: 4 2 1 2 1 2; }
+/* R14-23 (RC40): every relation the legend lists has a line of its own, never a colour alone (iso/patterns.property.test.ts) */
+.iso-e.called .flw { stroke-dasharray: 7 2; } .iso-e.delivers .flw { stroke-dasharray: 12 3; } .iso-e.breaking .flw { stroke-dasharray: 5 2 1 2; }
 @keyframes iso-flow { to { stroke-dashoffset: -24; } }
 .iso-mk path { stroke: none; fill: var(--ec); }
 .iso-vp { display: contents; } /* the stage's drawing, inert under the open Models list */

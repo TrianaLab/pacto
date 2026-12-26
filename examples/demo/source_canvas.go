@@ -50,7 +50,7 @@ func demoNewService(c block.Change, q *fleet.Query) (p block.Plan, ok bool, err 
 	}
 	for _, f := range ifaces {
 		typ := block.InlineProtocols[f.Protocol]
-		ref, spec := "interfaces/"+f.Name+".yaml", fmt.Sprintf("openapi: \"3.0.0\"\ninfo: {title: %s-%s, version: \"0.1.0\"}\npaths: {}\n", c.Name, f.Name)
+		ref, spec := "interfaces/"+f.Name+".yaml", fmt.Sprintf("openapi: \"3.0.0\"\ninfo: {title: %s-%s, version: \"0.1.0\"}\npaths: {}\n", strings.TrimSuffix(c.Name, "-"+f.Name), f.Name) // R14-33: payments-refund-api's api is titled payments-refund-api, never payments-refund-api-api
 		if typ == contract.InterfaceTypeGRPC {
 			ref, spec = "interfaces/"+f.Name+".proto", "syntax = \"proto3\";\n"
 		}

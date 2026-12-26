@@ -1,0 +1,59 @@
+// R14-01 (RC85 consumer) class detector: every start door is offered and every door intent either applies, waits for the
+// permission answer or is said with a retry, for every permission state a person can be in. A new intent or start door
+// is covered by iterating the registries (addItem INTENTS, START_DOORS), and the builder may read no other gate.
+import { it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { INTENTS, START_DOORS, intentStep } from './addItem.ts';
+import { mayOf } from '../../kit/acting.ts';
+
+const STATES = {
+  loading: mayOf(null, { owner: 'payments', verb: 'edit', what: 'payments-worker' }),
+  unknown: mayOf('unknown', { owner: 'payments', verb: 'edit', what: 'payments-worker' }),
+  'view-only': mayOf({ allowed: false, ask: 'access-request', who: 'payments', why: 'view', na: '' }, { owner: 'payments', verb: 'edit', what: 'payments-worker' }),
+  able: mayOf({ allowed: true, ask: '', who: 'payments', why: 'change', na: '' }, { owner: 'payments', verb: 'edit', what: 'payments-worker' }),
+};
+const src = readFileSync(join(__dirname, 'ServiceBuilder.svelte'), 'utf8');
+
+it('lists the five start doors, each once', () => {
+  expect(START_DOORS.map((d) => d[0])).toEqual(['golden-path', 'scratch', 'workload', 'repo', 'external']);
+});
+
+it('never drops a door intent: for every intent and permission state it waits, applies or says why with a retry', () => {
+  for (const k of INTENTS) for (const [name, m] of Object.entries(STATES)) {
+    const s = intentStep(m, 'payments-worker');
+    if (name === 'loading') expect(s, `${k} ${name}`).toEqual({ k: 'wait' });
+    else if (name === 'able') expect(s, `${k} ${name}`).toEqual({ k: 'go' });
+    else { expect(s.k, `${k} ${name}`).toBe('refused'); if (s.k === 'refused') { expect(s.retry).toBe(true); expect(s.why).not.toBe(''); expect(s.why).not.toMatch(/still reading/); } }
+  }
+});
+
+it('offers every start door whatever the permission state: the picker never gates its starts on the permission', () => {
+  // the starts snippet renders START_DOORS (the golden paths, then the rest) and the picker draws it with no `can` guard
+  expect(src).toMatch(/const STARTS = START_DOORS\.filter/);
+  expect(src).not.toMatch(/startFirst = !adding && can/);
+  expect(src).not.toMatch(/\{#if can && !startFirst\}/);
+  expect(src).toMatch(/\{:else\}<li><a class="cb-pi" data-cb-start="golden-path"/);
+});
+
+it('reads every door intent through intentStep, never a bare `!can` that consumes it while the permission loads', () => {
+  for (const k of ["const a = qp.get('add')", "qp.get('declare') !== '1'"]) {
+    const at = src.indexOf(k);
+    expect(at, k).toBeGreaterThan(0);
+    const body = src.slice(at, at + 900);
+    expect(body, k).toMatch(/intentStep\(drawMay/);
+    expect(body, k).not.toMatch(/!can\b/);
+  }
+});
+
+it('asks a new service of the person\'s own team by reference, never of an owner of \'\'', () => {
+  expect(src).not.toMatch(/as \{ owner: string \}\)\.owner/);
+  expect(src).toMatch(/svcTeam \? \{ owner: svcTeam, verb: 'edit'[^}]*\} : ownWant\('create'/);
+});
+
+// R14-08 (RC46): a kept draft is the person's own: Discard draft shows for it whatever the permission state (after a reload
+// the permission is still loading), never only while `can`
+it('offers Discard draft for every kept draft, never behind the permission', () => {
+  const at = src.indexOf('data-cb-discard-draft="1"');
+  expect(src.slice(at - 200, at)).not.toMatch(/\{#if can\}/);
+});
