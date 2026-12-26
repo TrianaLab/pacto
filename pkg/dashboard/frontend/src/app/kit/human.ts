@@ -127,7 +127,7 @@ const DOUBLED = /\b([A-Za-z][a-z]+(?: [a-z]+)?) \1\b/g;
 // R14-15 (RC22): a contract field path reads as what it names: interfaces[name=http].type is 'the type of interface http',
 // owner.team 'the owner team'; a CI signer (repo:acme/payments:ref:refs/heads/main) as its repository and branch; a gate's
 // key inside a sentence (gate vuln, the waves gate) as the gate's name. Only the contract's own top-level keys count as a
-// path, so a host name or a file name (acme.io, plan-1.json) stays as written.
+// path, so a host name or a file name stays as written.
 const SING: Record<string, string> = { interfaces: 'interface', dependencies: 'dependency', configurations: 'configuration', policies: 'policy', environments: 'environment', gates: 'gate', stages: 'Stage' };
 const FIELD_PATH = /\b(interfaces|dependencies|configurations|policies|environments|gates|stages)\[name=([^\]]+)\](?:\.([a-zA-Z][\w.]*))?/g;
 const fieldPathWords = (_: string, coll: string, name: string, f?: string) => (f ? `the ${lower(f.split('.').pop()!)} of ${SING[coll]} ${name}` : `${SING[coll]} ${name}`);
