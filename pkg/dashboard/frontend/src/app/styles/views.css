@@ -550,6 +550,8 @@ pre.codeview { max-block-size: 52vh; } pre.diff span { display: block; } pre.dif
 .prm { align-items: start; }
 legend:not(.visually-hidden) { float: left; inline-size: 100%; padding: 0; margin: 0 0 var(--sp-2); }
 .pe-chip button:not(.btn) { flex: none; display: inline-grid; place-items: center; inline-size: 26px; block-size: 26px; border: 0; border-radius: var(--radius-round); background: none; color: var(--c-text-2); cursor: pointer; font-size: var(--text-base); } .pe-add input { flex: 1 1 auto; min-width: 0; } .pe-step > summary { cursor: pointer; font-size: var(--text-sm); min-block-size: 28px; display: flex; align-items: center; } .pe-range input { inline-size: 10ch; } .pe-lock .more { display: block; font-weight: var(--weight-regular); }
+/* a chip's worded remove (Remove, not ×) sizes to its word, never the 26px square of the icon button (settings spill) */
+.pe-chip > button.linkb:not(.btn) { inline-size: auto; padding: 0 var(--sp-2); border-radius: var(--radius-pill); }
 .flow-nav [aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 .tm-list li a > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stn { min-width: 0; max-inline-size: min(16rem, 100%); }
