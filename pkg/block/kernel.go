@@ -1300,7 +1300,7 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if a.Agent && a.OnBehalfOf != "" && !refusal.PersonNamed(a.OnBehalfOf) {
 		return Ref{}, refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of holds a placeholder, "+a.OnBehalfOf+": ask the person you act for their name and pass it")
 	}
-	if (asked || signer == SignerKey) && !refusal.PersonNamed(a.OnBehalfOf) {
+	if (asked || signer == SignerKey) && writesDraft(again) && !refusal.PersonNamed(a.OnBehalfOf) {
 		// A draft names the person it is written for on every surface alike
 		// (unified audit R13-35 and R14-32, RC89): one the caller asks for
 		// (pacto block publish --draft, pacto_block_publish) and one a key's
@@ -1356,6 +1356,12 @@ func publishedSecrets(p Plan, agent bool) error {
 	}
 	return nil
 }
+
+// writesDraft is whether publishing c can write a draft for a person: a
+// catalog import copies and rewrites the catalog's signed bundles into the
+// registry under the publish's signer and writes no draft (catalogPlanner),
+// so it names nobody it is written for.
+func writesDraft(c Change) bool { return c.Start == nil || c.Start.Catalog == nil }
 
 // OnBehalfOfRequired refuses an agent's draft that names nobody it is
 // written for: the one rule of every surface's write (unified audit

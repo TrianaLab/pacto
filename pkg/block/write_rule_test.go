@@ -89,3 +89,19 @@ func refusedOnBehalfOf(err error, pl *fakePlanner) bool {
 func wroteAsDecided(pl *fakePlanner, d Decision, signer Signer) bool {
 	return len(pl.approvals) == 1 && pl.approvals[0].Agent == d.Approval.Agent && (signer != SignerKey && signer != SignerToken && signer != SignerNone || pl.approvals[0].Agent)
 }
+
+// TestCatalogImportNamesNobody: a catalog import copies and rewrites the catalog's signed bundles under the publish's
+// signer and writes no draft, so a key's or an agent's import is never refused for naming no person it is written for.
+func TestCatalogImportNamesNobody(t *testing.T) {
+	for _, agent := range []bool{false, true} {
+		pl := &fakePlanner{files: maps.Clone(observed)}
+		k := NewKernel(Options{Planners: map[Kind]Planner{KindAdapter: pl}, Signer: func(context.Context, Kind) Signer { return SignerKey }})
+		p, err := k.PlanChange(t.Context(), Change{Kind: KindAdapter, Start: &Start{Catalog: &Ref{Repo: "reg/upstream/starter-catalog", Version: "1.0.0"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := k.Publish(t.Context(), p, Approval{Agent: agent}); err != nil || len(pl.approvals) != 1 {
+			t.Fatalf("agent %v: a catalog import was refused or not written: %v %+v", agent, err, pl.approvals)
+		}
+	}
+}

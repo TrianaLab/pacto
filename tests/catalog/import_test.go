@@ -466,8 +466,8 @@ func TestStarterBindingGate(t *testing.T) {
 	}
 	// a key names no person, so the kernel holds what BindingNeedsPerson
 	// asks for (block.Decide, unified audit R12-13); a person's login
-	// publishes it
-	if _, err := k.Publish(ctx, p, block.Approval{}); !refused(err, refusal.BindingNeedsPerson) {
+	// publishes it. A key's draft names the person it is for (R14-32)
+	if _, err := k.Publish(ctx, p, block.Approval{OnBehalfOf: "dana"}); !refused(err, refusal.BindingNeedsPerson) {
 		t.Fatalf("a key published a rebinding: %v", err)
 	}
 	ref, err := k.Publish(personCtx(t, ctx), p, block.Approval{})
