@@ -24,3 +24,24 @@ it('Use it here between two steps asks where the checks go before staging joins'
   document.body.querySelector<HTMLButtonElement>('[data-envc-useadd="staging"]')!.click(); flushSync();
   expect((saved as EdDraft | null)?.ladders[0].path.map((p) => p.toString())).toContain('staging');
 });
+
+// R13-30 (RC69, RC05): one entry and one option set for both lifetimes. Both state who owns the environment and when it ends
+// (a persistent one: the platform map's team, never), and a name clash is an error beside the name field with the review off
+// for that reason, never "Nothing to publish".
+it('both lifetimes state owner and expiry, and a taken name is a field error, never Nothing to publish', () => {
+  const map = mapOf({ ...ENV, ...meta } as never, '', { environments: [{ name: 'test' }, { name: 'staging' }, { name: 'prod' }], ladders: [{ name: 'main', path: ['test', 'prod'] }] });
+  app = mount(EnvCreate, { target: document.body, props: { map, draft: edFrom(map), onedit: () => undefined } });
+  flushSync();
+  const q = (s: string) => document.body.querySelector<HTMLElement>(s);
+  expect(q('[data-envc-owner-fact]')?.textContent, 'persistent: its owner as a fact').toMatch(/^team \S+, which owns the platform map$/);
+  expect(q('[data-envc-exp-fact]')?.textContent).toMatch(/^never/);
+  q('[data-envc-life="temporary"]')!.click(); flushSync();
+  expect(q('[data-envc-owner]'), 'temporary: its owner field').not.toBeNull();
+  expect(q('[data-envc-exp]'), 'temporary: its expiry field').not.toBeNull();
+  const name = q('[data-envc-name]') as HTMLInputElement;
+  name.value = 'prod'; name.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+  expect(q('#envc-nh')?.textContent ?? '', 'the clash beside the name').toMatch(/prod/);
+  const review = q('[data-cf-review]')!;
+  expect(review.textContent).not.toMatch(/Nothing to publish/);
+  expect((review as HTMLButtonElement).disabled || review.getAttribute('aria-disabled') === 'true').toBe(true);
+});

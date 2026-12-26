@@ -21,6 +21,7 @@
   import Act from '../../kit/Act.svelte';
   import { validation, form } from '../../kit/validation.ts';
   import { untrack } from 'svelte';
+  import { ownerOfKind, PLATFORM } from '../../data/flows/perm.ts';
   import { envModeOptions, type EnvMode } from './envModes.ts';
 
   type Edit = { service: string; name: string; expires?: string; owner?: string };
@@ -44,7 +45,8 @@
     : { add_environments: [{ name: tName, noFile: true, lifetime: 'temporary', expires: iso, ...(team.trim() ? { owner: { team: team.trim() } } : {}) }] } }]));
   // a sentence while the form is incomplete too, so Review names the missing field (blocked), never "Add or change something"
   // R7-23 (RC69): Review counts what was added: nothing typed yet adds nothing, so the button never reads (1) over an empty form
-  const sentences = $derived<Sentence[]>(life !== 'temporary' || (!edit && !svc.trim() && !exp) ? [] : [{ text: edit ? `${tName} of ${svc.trim()} expires ${exp.trim()} instead${edit.expires ? ` of ${local(edit.expires)}` : ''}` : `${svc.trim()} declares the temporary environment ${tName}, expiring ${exp.trim()}${team.trim() ? `, owned by team ${team.trim()}` : ''}` }]);
+  // R13-30 (RC05): a typed name is input too: a taken one leaves Review off with the name's own error, never "Nothing to publish"
+  const sentences = $derived.by<Sentence[]>(() => life !== 'temporary' || (!edit && !svc.trim() && !exp && !name.trim()) ? [] : [{ text: edit ? `${tName} of ${svc.trim()} expires ${exp.trim()} instead${edit.expires ? ` of ${local(edit.expires)}` : ''}` : `${svc.trim() || 'A service'} declares the temporary environment ${tName}${exp.trim() ? `, expiring ${exp.trim()}` : ''}${team.trim() ? `, owned by team ${team.trim()}` : ''}` }]);
   // R7-23 (RC69): one option set from every door: the position is a field of the form (a ladder's + fills it in), so
   // + New environment places it on a ladder too, never only the map's +
   let pick = $state(untrack(() => (lid ? `${lid}|${at}` : '')));
@@ -82,6 +84,9 @@
   // R8-24: once Use it here picked the existing environment, its taken name is the point, never a refusal of Put it here
   const v = $derived(validation([['name', opts.uniqueName && !name.trim(), 'Give the environment a name.'], ['name', opts.uniqueName && !!chk.err, chk.err ? `Name: ${chk.err[1]}` : ''], ['sel', !using && !cluster && !off.trim() && !!sel.trim() && !selOf(sel), 'Use label=value, e.g. region=eu.'], ['tmp', !!tmpErr, tmpErr?.[1] ?? '']]));
   const problems = $derived(v.reasons);
+  // R13-30 (RC69): the team that owns a persistent environment, read from the kind owners the session serves (the platform
+  // map's), the fact both lifetimes state
+  const mapOwner = $derived(`team ${ownerOfKind('ladder') || PLATFORM}`);
   let bad = $state<[string, string] | null>(null);
   function commit(x: EdDraft, focus: string) { edSave(x); onedit?.(x); location.hash = mFHref(focus); }
   // Use it here: the existing environment joins the ladder at this place, its cluster and namespace as they are
@@ -124,6 +129,9 @@
     {#if like && using !== like.id}<button type="button" class="btn sm" data-envc-use={like.id} onclick={() => useIt(like.id)}>Use it here</button>{/if}</p>
   {#if like}{@const ST = fact('environment.services', { team: '', object: like.id })}{#if ST?.total}<p {...figAttrs('environment.services')} class="more" data-envc-stages={like.id}>Stages here: {(ST.rows ?? []).join(', ')}{ST.more ? ` and ${factMore(ST, (ST.rows ?? []).length)} more` : ''}</p>{/if}{/if}
   {#if opts.lifetimes.length > 1}<fieldset class="fld" data-envc-limits><legend>Lifetime</legend><p class="more" data-envc-rule>A persistent environment is a step on the path: on the platform map, owned by team platform, it never expires. A temporary one belongs to one service, expires and is no step on the path.</p><label class="chk"><input type="radio" name="envc-life" value="persistent" data-envc-life="persistent" bind:group={life}> Persistent <span class="more">on the platform map, owned by team platform, never expires</span></label><label class="chk"><input type="radio" name="envc-life" value="temporary" data-envc-life="temporary" bind:group={life}> Temporary <span class="more">one service's, with an expiry and an owner</span></label></fieldset>{:else}<p class="more" data-envc-limits data-envc-tmp-where>A step on a ladder is persistent: on the platform map, owned by team platform, never expires. A temporary environment belongs to one service, with an expiry and an owner: <a href={mFHref('new:env')} data-envc-tmp-link>make it from New environment</a>.</p>{/if}
+  <!-- R13-30 (RC69): both lifetimes state the same facts in the same places: who owns it and when it ends (a persistent
+       environment's owner is the platform map's team, its expiry never), so neither variant leaves one out -->
+  {#if life === 'persistent'}<dl class="kv" data-envc-facts="persistent"><dt>Owner team</dt><dd data-envc-owner-fact>{mapOwner}, which owns the platform map</dd><dt>Expires</dt><dd data-envc-exp-fact>never: it stays until a person removes it from the path</dd></dl>{/if}
   {#if life === 'persistent'}<label class="fld"><span>Where on the path</span><select data-envc-where="1" bind:value={pick}>{#each places as [k, t] (k)}<option value={k}>{t}</option>{/each}</select><small>A ladder's + chooses it for you; you can change it here.</small></label>{:else}<p class="more" data-envc-nowhere>Where on the path: nowhere. A temporary environment is no step on a ladder, so it asks for {svc.trim() || 'the service'} that declares it and when it expires instead{l ? `; the place ${where} stays unused` : ''}.</p>{/if}
   <!-- one form (unified audit round 1, U32): a temporary environment's fields sit in this form under its lifetime, with no
        stepper of their own; Review and publish opens the drawer every publish uses -->
