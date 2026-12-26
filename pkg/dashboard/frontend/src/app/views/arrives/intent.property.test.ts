@@ -22,7 +22,8 @@ it('lists the five start doors, each once', () => {
 it('never drops a door intent: for every intent and permission state it waits, applies or says why with a retry', () => {
   for (const k of INTENTS) for (const [name, m] of Object.entries(STATES)) {
     const s = intentStep(m, 'payments-worker');
-    if (name === 'loading') expect(s, `${k} ${name}`).toEqual({ k: 'wait' });
+    // an unknown answer is loading (kit/acting mayOf, R14-01 lane facts): the intent waits for it, never refused
+    if (name === 'loading' || name === 'unknown') expect(s, `${k} ${name}`).toEqual({ k: 'wait' });
     else if (name === 'able') expect(s, `${k} ${name}`).toEqual({ k: 'go' });
     else { expect(s.k, `${k} ${name}`).toBe('refused'); if (s.k === 'refused') { expect(s.retry).toBe(true); expect(s.why).not.toBe(''); expect(s.why).not.toMatch(/still reading/); } }
   }

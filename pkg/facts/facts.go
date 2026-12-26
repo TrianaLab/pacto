@@ -171,7 +171,7 @@ var defs = map[string]Def{
 	// R14-02 (RC12): the sources of sources.fleet that did not answer in full (unavailable, partial or stale), by id: the
 	// one count and the names Home's tally and the Data sources page say, so "4 of 32" never names 3
 	"sources.down": {Unit: "data source", Scopes: nil, rows: count(sourcesDown)},
-	"fleet.status":      {Unit: "item", Scopes: nil, rows: count(statusItems)},
+	"fleet.status": {Unit: "item", Scopes: nil, rows: count(statusItems)},
 	// metrics (RC13): one windowed, scoped definition each over the run records
 	"metric.promotions":     {Unit: "promotion", Scopes: metricScopes, rows: metric("promotions")},
 	"metric.leadTime":       {Unit: "promotion", Scopes: metricScopes, rows: metric("leadTime")},
