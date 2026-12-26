@@ -19,7 +19,7 @@ func TestEnvironmentFactsFollowShowing(t *testing.T) {
 	dec := []facts.Decision{{Namespace: "prod", Name: "da", Service: a, Environment: "prod"}, {Namespace: "prod", Name: "db", Service: b, Environment: "prod"}}
 	in := facts.Input{Q: q, Live: &facts.Live{Stages: func() ([]facts.Stage, error) { return stages, nil },
 		Decisions: func() ([]facts.Decision, error) { return dec, nil }, Moving: func() ([]facts.Decision, error) { return dec, nil }}}
-	for _, k := range []string{"environment.stages", "services.staged", "delivery.targets", "delivery.envChanges", "gate.holdsNow"} {
+	for _, k := range []string{"services.staged", "delivery.targets", "delivery.envChanges", "gate.holdsNow"} {
 		all, err := facts.Compute(in, k, facts.Scope{Object: "prod"})
 		if err != nil || !all.Known {
 			t.Fatalf("%s: %+v %v", k, all, err)

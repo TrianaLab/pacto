@@ -58,8 +58,20 @@ func ScopesOf(t testing.TB, q *fleet.Query, n int) Scopes {
 			envs[tk.Environment] = true
 		}
 	}
-	for _, e := range slices.Sorted(maps.Keys(envs))[:min(n, len(envs))] {
+	envNames := slices.Sorted(maps.Keys(envs))[:min(n, len(envs))]
+	for _, e := range envNames {
 		sc.View = append(sc.View, facts.Scope{Env: e})
+	}
+	// one environment's facts (object: its name) over the environments the view scopes name
+	for _, k := range []string{"services.staged", "delivery.targets", "gate.holdsNow", "delivery.envChanges", "environment.verifiedToday"} {
+		if _, ok := facts.Lookup(k); ok {
+			sc.Objects[k] = envNames
+		}
+	}
+	// a services list's filters: a search (object) of the key its Show filter lists, and the show|match object the
+	// team page once passed, so a filter that selects another key's population fails samePopulation
+	for _, k := range []string{"services", "services.problem", "services.inferred"} {
+		sc.Objects[k] = []string{"problems|", "inferred|"}
 	}
 	var clusters []string
 	for _, c := range q.ClusterSummaries() {
@@ -71,8 +83,7 @@ func ScopesOf(t testing.TB, q *fleet.Query, n int) Scopes {
 	for _, c := range clusters[:min(n, len(clusters))] {
 		sc.View = append(sc.View, facts.Scope{Cluster: c})
 	}
-	sc.Objects["owner.stages"] = teams
-	for _, k := range []string{"domain.calledBy", "domain.calls", "domain.teams"} {
+	for _, k := range []string{"domain.calledBy", "domain.calls"} {
 		sc.Objects[k] = domains
 	}
 	sc.Objects["starter.offerings"] = []string{"network", "data", "other"}
@@ -157,7 +168,9 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 			for _, o := range sc.Objects[k] {
 				byScope[fmt.Sprint(facts.Scope{Object: o})] = append(byScope[fmt.Sprint(facts.Scope{Object: o})], k)
 			}
-			continue
+			if !d.AnyObject || !slices.ContainsFunc(d.Scopes, func(f string) bool { return f != "object" }) {
+				continue
+			}
 		}
 		var fleetRows map[string]bool
 		for _, s := range sc.View {
@@ -232,7 +245,8 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 				}
 			}
 		}
-	}
+	} // one population, one key, by rows (after the surfaces: it reads every pairing, and a live fixture moves meanwhile)
+	samePopulation(t, in, sc)
 }
 
 func objectScopes(sc Scopes) []facts.Scope {

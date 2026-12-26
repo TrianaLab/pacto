@@ -31,9 +31,9 @@ func init() {
 		"delivery.candidates": {Unit: "Stage", Scopes: team, rows: live(stagesWhere(func(s Stage) bool {
 			return s.Tier == "prod" && s.Candidate != "" && s.Candidate != s.Pointer && !stopped[s.State]
 		}))},
-		// one environment (object: its name): its Stages, the services they deliver, the places they run on and the
-		// decisions waiting to move a change into it (every gate on the way in holds them; a gate names the environments it guards)
-		"environment.stages":  {Unit: "Stage", Scopes: envObj, rows: live(envStages)},
+		// one environment (object: its name): the services its Stages deliver, the places they run on and the decisions
+		// waiting to move a change into it (every gate on the way in holds them; a gate names the environments it guards).
+		// Its Stages are delivery.stages in its scope (env)
 		"services.staged":     {Unit: "service", Scopes: envObj, rows: live(envServices)},
 		"delivery.targets":    {Unit: "target", Scopes: envObj, rows: live(envTargets)},
 		"gate.holdsNow":       {Unit: "change", Scopes: envObj, rows: live(envHeld)},
@@ -51,10 +51,6 @@ func init() {
 
 // stopped are the states a Stage holds a change in.
 var stopped = map[string]bool{"paused": true, "failed": true, "frozen": true, "autohold": true, "waiting": true}
-
-func envStages(in Input, s Scope) ([]string, bool, error) {
-	return stagesWhere(func(Stage) bool { return true })(in, Scope{Env: s.Object, Team: s.Team, Domain: s.Domain})
-}
 
 // shown is whether a service is among those the scope's Showing (team, domain) holds: every one when it names none.
 func shown(in Input, s Scope) (func(service string) bool, error) {

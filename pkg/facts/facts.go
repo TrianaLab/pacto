@@ -123,6 +123,9 @@ var viewScopes = []string{sTeam, sDomain, sEnv, sCluster}
 // svcScopes: a view's scopes and one service (a list's filter by service).
 var svcScopes = append(slices.Clone(viewScopes), sService)
 
+// searchScopes: a view's scopes and a search (object: a part of a service's name, named).
+var searchScopes = append(slices.Clone(viewScopes), sObject)
+
 // metricScopes: a view's scopes, the window, one service and one of its data boxes (configuration).
 var metricScopes = append(slices.Clone(viewScopes), sWindow, sService, sConfig)
 
@@ -130,16 +133,17 @@ var metricScopes = append(slices.Clone(viewScopes), sWindow, sService, sConfig)
 // facts.registry.ts names the same keys (TestRegistryKeysAreServed).
 var defs = map[string]Def{
 	// the services in scope, declared and inferred (RC12: one population, one key). A team's, a domain's, a
-	// cluster's and an environment's services are this key in that scope; object narrows them as a list's
-	// filter does (show|match, servicesShown), so a page's list, its filter and its pager page this one answer
-	"services":          {Unit: "service", Scopes: append(slices.Clone(viewScopes), sObject), AnyObject: true, rows: count(servicesShown)},
+	// cluster's and an environment's services are this key in that scope. A list's Show filter is the key it lists
+	// (services, services.problem, services.inferred) and its search the object (named), so a page's list, its
+	// filter and its pager page one answer
+	"services":          {Unit: "service", Scopes: searchScopes, AnyObject: true, rows: count(named(servicesAll))},
 	"services.declared": {Unit: "service", Scopes: viewScopes, rows: count(servicesDeclared)},
-	"services.inferred": {Unit: "service", Scopes: viewScopes, rows: count(servicesInferred)},
+	"services.inferred": {Unit: "service", Scopes: searchScopes, AnyObject: true, rows: count(named(servicesInferred))},
 	"services.external": {Unit: "outside system", Scopes: viewScopes, rows: count(servicesExternal)},
 	"services.error":    {Unit: "service", Scopes: viewScopes, rows: count(worstIs("error"))},
 	"services.warning":  {Unit: "service", Scopes: viewScopes, rows: count(worstIs("warning"))},
 	// a service with a problem: its worst open finding is an error or a warning (the sum of the two, each service once)
-	"services.problem": {Unit: "service", Scopes: viewScopes, rows: count(servicesProblem)},
+	"services.problem": {Unit: "service", Scopes: searchScopes, AnyObject: true, rows: count(named(servicesProblem))},
 	"findings.open":    {Unit: "finding", Scopes: todoScopes, rows: count(findingsOpen)},
 	"findings.error":   {Unit: "error", Scopes: todoScopes, rows: count(findingsOf("error"))},
 	// the open findings of one category (Home's Operational health card)
@@ -502,36 +506,24 @@ func marksOf(q *fleet.Query, s Scope) (map[string]string, error) {
 	return fleet.WorstSeverity(items), err
 }
 
-// servicesShown is the services in scope (servicesAll). Object, when named,
-// is "show|match": show narrows them to those with an open problem (problems)
-// or with no contract (inferred), match to those whose name contains it
-// (case-insensitive). A page's list, its filters and its pager read this one
-// answer.
-func servicesShown(q *fleet.Query, s Scope) ([]string, error) {
-	show, match, _ := strings.Cut(s.Object, "|")
-	sc := s
-	sc.Object = ""
-	var rows []string
-	var err error
-	switch show {
-	case "":
-		rows, err = servicesAll(q, sc)
-	case "problems":
-		rows, err = servicesProblem(q, sc)
-	case "inferred":
-		rows, err = servicesInferred(q, sc)
-	default:
-		return nil, &Error{"services shows all, problems or inferred, not " + show}
+// named narrows a service list f answers to the services whose name
+// contains the object (case-insensitive) when it names one: a page's search
+// over the very population its heading counts (services, services.problem,
+// services.inferred), so a list, its search and its pager read one answer.
+func named(f func(*fleet.Query, Scope) ([]string, error)) func(*fleet.Query, Scope) ([]string, error) {
+	return func(q *fleet.Query, s Scope) ([]string, error) {
+		match := strings.ToLower(s.Object)
+		s.Object = ""
+		rows, err := f(q, s)
+		if err != nil || match == "" {
+			return rows, err
+		}
+		snap := q.SnapshotForSerialization()
+		return slices.DeleteFunc(rows, func(k string) bool {
+			sv := snap.Services[fleet.ServiceKey(k)]
+			return sv == nil || !strings.Contains(strings.ToLower(sv.Name), match)
+		}), nil
 	}
-	if err != nil || match == "" {
-		return rows, err
-	}
-	match = strings.ToLower(match)
-	snap := q.SnapshotForSerialization()
-	return slices.DeleteFunc(rows, func(k string) bool {
-		sv := snap.Services[fleet.ServiceKey(k)]
-		return sv == nil || !strings.Contains(strings.ToLower(sv.Name), match)
-	}), nil
 }
 
 // security lists one of the security populations (0 advisories, 1 carriers,
