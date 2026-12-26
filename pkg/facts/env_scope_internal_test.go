@@ -2,6 +2,7 @@ package facts
 
 import (
 	"errors"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -44,5 +45,39 @@ func TestWithdrawIsAnsweredByItsAuthor(t *testing.T) {
 	other, _, _ := personMay(in, Scope{Object: "team-payments|withdraw|withdraw:ns/op|Held|bob@acme.io"})
 	if mine[0] == other[0] {
 		t.Errorf("the author and someone else get one answer: %v", mine)
+	}
+}
+
+// TestWithdrawAgentDraftByTargetOwner: a draft an agent proposed is withdrawn by the team that owns its target as well as
+// by its author; a person's draft stays its author's alone, whichever team the caller is on (R12-10, extended).
+func TestWithdrawAgentDraftByTargetOwner(t *testing.T) {
+	ask := func(c Caller, object string) May {
+		t.Helper()
+		rows, ok, err := personMay(Input{Live: &Live{Caller: &c}}, Scope{Object: object})
+		if err != nil || !ok || len(rows) != 1 {
+			t.Fatalf("person.may %s = %v %v %v", object, rows, ok, err)
+		}
+		q, _ := url.ParseQuery(rows[0])
+		return May{Allowed: q.Get("allowed") == "true", Who: q.Get("who"), Why: q.Get("why")}
+	}
+	owner := Caller{Mode: "shared", User: "pat@acme.io", Teams: []string{"payments"}}
+	other := Caller{Mode: "shared", User: "val@acme.io", Teams: []string{"web"}}
+	for _, by := range []string{"agent:pacto-agent", "system:serviceaccount:agents:pay-agent"} {
+		obj := "team-payments|withdraw|withdraw|draft|" + by
+		if m := ask(owner, obj); !m.Allowed {
+			t.Errorf("%s: the target's owner may not withdraw it: %+v", by, m)
+		}
+		if m := ask(other, obj); m.Allowed || m.Why != "agentdraft" || m.Who != "payments" {
+			t.Errorf("%s: another team withdraws it or is not told the owner: %+v", by, m)
+		}
+		if m := ask(Caller{Mode: "shared", Agent: true, User: "system:serviceaccount:agents:other", Teams: []string{"payments"}}, obj); m.Allowed {
+			t.Errorf("%s: an agent withdraws another's draft: %+v", by, m)
+		}
+	}
+	if m := ask(owner, "team-payments|withdraw|withdraw|draft|bob@acme.io"); m.Allowed || m.Why != "author" {
+		t.Errorf("the target's owner withdraws a person's draft: %+v", m)
+	}
+	if m := ask(Caller{Mode: "shared", User: "bob@acme.io", Teams: []string{"web"}}, "team-payments|withdraw|withdraw|draft|bob@acme.io"); !m.Allowed {
+		t.Errorf("the author may not withdraw their draft: %+v", m)
 	}
 }

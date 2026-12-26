@@ -15,13 +15,12 @@
   import OwnerLine from './OwnerLine.svelte';
   import MenuButton from './MenuButton.svelte';
   import { getContext, untrack } from 'svelte';
-  import { may as mayAct } from './acting.ts';
   import { openDialog } from '../ui.svelte.ts';
   import { promptOf } from './prompts.ts';
   import { ApiError, personLine } from '../data/errors.ts';
   import { createBlockFlow } from '../data/blockFlow.svelte.ts';
   import ChangeFlow from './ChangeFlow.svelte';
-  import { cliOf, delOwner, asksOf, askLabel, delTitle, namesItself, type DelItem } from './del.ts';
+  import { cliOf, delOwner, mayDel, asksOf, askLabel, delTitle, namesItself, type DelItem } from './del.ts';
 
   // owner: the team that may remove these items (delOwner). Who may not reads the owner line and asks for the change
   // instead, so no destructive item shows to them.
@@ -35,10 +34,10 @@
   const headed = getContext<(() => boolean) | undefined>('pacto:ph-owner');
   // the one permission result (kit/acting may) for removing what o owns: an owner Pacto does not read answers by its one
   // rule (noOwner), never a local default
-  const removes = (o: string) => mayAct({ owner: o, verb: 'remove' }).allowed;
-  const may = $derived(removes(own));
+  // a draft's withdrawal asks the one author rule instead (del.ts mayDel)
+  const mayRemove = (i: DelItem) => mayDel(i, ownerOf([i])).allowed;
+  const may = $derived(items.every(mayRemove));
   // a page's own trigger (open) of an item it may not remove opens the owner line and its ask, never the removal
-  const mayRemove = (i: DelItem) => removes(ownerOf([i]));
   const asks = $derived(asksOf(items));
   let x = $state<DelItem | null>(null);
   // the removal itself is offered only to whom the one decision lets publish it; anyone else asks through the owner line's

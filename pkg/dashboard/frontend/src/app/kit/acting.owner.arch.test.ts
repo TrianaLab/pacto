@@ -105,3 +105,45 @@ it('every Review and publish (ChangeFlow) is given the owner its permission is a
   expect(seen.length, 'ChangeFlow callers found').toBeGreaterThan(10);
   expect(bad, 'ChangeFlow callers that give it no owner: pass owner, or make the flow with the owner of what it changes').toEqual([]);
 }, 60_000);
+
+// The same class on the one removal menu (kit/DelMenu): it asks remove of the owner it is given, and one given none falls
+// back to a kind default (a temporary environment's removal read as nobody's, so its own team was refused), and a draft's
+// withdrawal asks the one author rule on that owner's object. Every <DelMenu> a component draws names that owner.
+it('every removal menu (DelMenu) is given the owner its permission is asked of', () => {
+  const seen: string[] = [], bad: string[] = [];
+  for (const f of walk(join(SRC, 'app')).filter((x) => x.endsWith('.svelte'))) {
+    const src = readFileSync(f, 'utf8');
+    if (!src.includes('<DelMenu')) continue;
+    const rel = relative(SRC, f), ast = parse(src, { modern: true });
+    for (const c of svelteNodes(ast.fragment).filter((x) => x.name === 'DelMenu')) {
+      const at = `${rel}:${src.slice(0, (c as unknown as { start: number }).start).split('\n').length}`;
+      seen.push(at);
+      if (!names(attrOf(c, 'owner'))) bad.push(at);
+    }
+  }
+  expect(seen.length, 'DelMenu callers found').toBeGreaterThan(5);
+  expect(bad, 'DelMenu callers that give it no owner: pass the owner of what each removal takes away').toEqual([]);
+}, 60_000);
+
+// The owner read back from a reference (R13-01): ownWant answers the object a new thing becomes (ref mine), never an owner,
+// so a page that cast its result and read .owner got undefined, asked its permission of nobody and refused every new
+// service's start (the builder drew no From scratch). No source reads a property off an ownWant(...) result: a page that
+// needs the team itself reads mineTeam().
+it('no page reads an owner back off a permission reference (ownWant)', () => {
+  const bad: string[] = [];
+  let calls = 0;
+  // every ownWant( call in a script or in markup, with its balanced arguments, then what follows it: a property read
+  // (.owner, ['owner']), directly or through a cast closed by the parenthesis that wraps it
+  for (const f of walk(join(SRC, 'app')).filter(isSrc)) {
+    const src = readFileSync(f, 'utf8').split('\n').map((l) => (/^\s*\/\//.test(l) ? '' : l)).join('\n');
+    for (let at = src.indexOf('ownWant('); at >= 0; at = src.indexOf('ownWant(', at + 1)) {
+      if (/[\w.]$/.test(src.slice(0, at)) || /export const $/.test(src.slice(Math.max(0, at - 13), at))) continue;
+      calls++;
+      let d = 0, k = at + 'ownWant'.length;
+      for (; k < src.length; k++) { if (src[k] === '(') d++; else if (src[k] === ')' && --d === 0) break; }
+      if (/^\s*(as\s[^()]*\)\s*)?[.[]/.test(src.slice(k + 1, k + 120))) bad.push(`${relative(SRC, f)}:${src.slice(0, at).split('\n').length}`);
+    }
+  }
+  expect(calls, 'ownWant calls found').toBeGreaterThan(3);
+  expect(bad, 'a property read off ownWant(...): it is a reference; read mineTeam() for the team').toEqual([]);
+}, 60_000);

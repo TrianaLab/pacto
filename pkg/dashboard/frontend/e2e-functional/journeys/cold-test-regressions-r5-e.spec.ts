@@ -309,8 +309,9 @@ test.describe('cold test round 5, lane F', () => {
   test('r5 M13: the empty Build a service header says what to do first', async ({ page }) => {
     await open(page, '#/build/service?env=test');
     // cold test 16 C15: with nothing picked the start choices take the main area and say what to do first
-    await expect(view(page).locator('[data-cb-pickh]')).toHaveText('Which service?');
-    await expect(view(page).locator('.cb-app.cb-picking')).toContainText('Change one that already runs, or start a new one.');
+    // R8-21: the New service door's first field starts a new service; changing one that runs comes after it
+    await expect(view(page).locator('[data-cb-pickh]')).toHaveText('Start a new service');
+    await expect(view(page).locator('.cb-app.cb-picking')).toContainText('Pick how it starts, or change a service that already runs, below.');
   });
 
   test('r5 M14: the editor has one title, one exit and one highlighted section from either door, and leaving with changes not published asks first', async ({ page }) => {

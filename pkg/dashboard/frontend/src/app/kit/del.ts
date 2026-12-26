@@ -5,6 +5,7 @@ import { localStamp } from './kit.ts';
 import { VERB, W } from './words.ts';
 import { PLATFORM } from '../../lib/session.svelte.ts';
 import { factSaid, type Fact } from '../data/fact.svelte.ts';
+import { may, mayWithdraw, type May, type ObjRef } from './acting.ts';
 
 // change is the kernel change the dialog plans (POST /api/block/plan, the same call pacto_block_plan makes) and publishes
 // through the one Review and publish (kit/ChangeFlow); an item with none offers only its owner line and agent path.
@@ -22,12 +23,19 @@ export type DelItem = {
   note?: string;
   // away: where the person lands once the removal took the page's subject away (Remove service lands on Home)
   away?: string;
+  // by: a draft's withdrawal names who proposed the draft (agent:<name> for an agent), and ref the object the draft
+  // changes: the one author rule decides it (mayDel), never remove on the owner
+  by?: string; ref?: ObjRef;
 };
 
 // delOwner: the team that may remove these items (owner, a service's team); unset, items a service's team removes
 // (SERVICE) remove freely ('') and every other one (an offering, a gate, a cluster, settings) is team platform's.
 const SERVICE = new Set(['contract version', 'service', 'offering request', 'temporary environment', 'declaration draft']);
 export const delOwner = (l: DelItem[], owner?: string) => owner ?? (l.length && l.every((i) => SERVICE.has(i.kind)) ? '' : PLATFORM);
+// mayDel: whether the reader may take item i away, owned by owner (delOwner): a draft's withdrawal by the one author rule
+// (kit/acting mayWithdraw: its author, or for a draft an agent proposed the team that owns its target), anything else by
+// remove on its owner. Every removal surface (DelMenu, PageHeader's More) asks this one answer.
+export const mayDel = (i: DelItem, owner: string): May => (i.by !== undefined ? mayWithdraw({ ref: i.ref, owner }, i.by, `the draft ${i.name}`) : may({ owner, verb: 'remove' }));
 // asksOf: what a person without the right asks for instead, one ask per item the kernel can plan
 export const askLabel = (i: DelItem) => i.ask ?? `${i.label} ${i.name}`;
 export const asksOf = (l: DelItem[]) => l.filter((i) => i.change).map((i) => ({ label: askLabel(i), change: i.change! }));

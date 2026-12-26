@@ -138,6 +138,7 @@ export function refreshFacts(prefix: string) {
 export const factState = (f: Fact | null | undefined): 'loading' | 'unknown' | 'known' => (!f ? 'loading' : f.known ? 'known' : 'unknown');
 
 // factSaid: a fact in words by its unit ("3 services"), "unknown" when Pacto cannot tell, "…" while it is read
-export const factSaid = (f: Fact | null | undefined, many?: string): string => (!f ? '…' : !f.known ? 'unknown' : plural(f.total, f.unit, many ?? f.many));
+// one: the word a sentence counts the rows by when the fact's unit reads wrong there ("6 services call it", never "6 callers call it")
+export const factSaid = (f: Fact | null | undefined, many?: string, one?: string): string => (!f ? '…' : !f.known ? 'unknown' : plural(f.total, one ?? f.unit, many ?? f.many));
 // factMore: how many rows a list folded after shown leaves under Show more, of the fact's total
 export const factMore = (f: Fact | null | undefined, shown: number): number => Math.max(0, (f?.total ?? 0) - shown);

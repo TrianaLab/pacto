@@ -198,6 +198,8 @@ export function mayOf(a: Served, want: Exclude<Want, 'local'>): May {
     case 'unowned': return { ...m, why: UNOWNED_WHY(what) };
     // who proposed it in words (an agent's service account reads as the agent, never system:serviceaccount:...)
     case 'author': return { ...m, ask: '', who: '', why: a.who ? `Only ${actorWord(a.who)}, who proposed it, can withdraw ${what}.` : `Only the person who proposed it can withdraw ${what}.` };
+    // a draft an agent proposed: the team that owns its target withdraws it (pkg/facts MayWithdraw)
+    case 'agentdraft': return { ...m, ask: '', why: a.who ? `An agent proposed this draft, so team ${a.who}, which owns ${what}, withdraws it.` : `An agent proposed this draft, so the team that owns ${what} withdraws it.` };
     case 'view': return { ...m, why: a.who ? `You have view-only access: team ${a.who} can ${want.verb} ${what}.` : `You have view-only access: a person on the owning team can ${want.verb} ${what}.` };
   }
   const agent = a.why === 'agent';
@@ -208,6 +210,10 @@ export function mayOf(a: Served, want: Exclude<Want, 'local'>): May {
 // they own), asked of their team, else of team platform: a view-only person is denied it like any write (r4-act-viewonly).
 // R13-01: asked by reference (MINE), so the server names the team from the person, never from the Showing filter
 export const ownWant = (verb: Verb, what: string): Want => ({ ref: MINE, verb, what });
+// mineTeam: the team that owns what the reader makes new, as the server reads "mine" (pkg/facts ObjectOwner, served as
+// object.owner): their first team, else team platform; '' while it is read. A Want is a reference (ownWant), never an owner
+// to read back: a page that needs the team itself (a new service's owner) reads it here
+export const mineTeam = (): string => { const f = fact('object.owner', { object: MINE }); return f?.known ? f.rows?.[0] ?? '' : ''; };
 export const may = (want: Want): May => (want === 'local' ? { allowed: true, why: '', who: '', ask: '' } : mayOf(served(want.ref ? refKey(want.ref) : want.owner ?? '', want.verb), { ...want, what: want.what || (want.ref ? refWhat(want.ref) : '') }));
 // accessNow: the reader's access to what owner owns (change, view or none, with who may and why), for WhoCan's ask
 export function accessNow(owner: string): Access {
@@ -252,6 +258,12 @@ export function actMay(id: string, ref: ObjRef | null | undefined, state: OpStat
 }
 // naOf: the server's word on whether an operation applies to its object's state ('' when it does, or no state is named)
 const naOf = (owner: string, verb: Verb, op: string, state: OpState): string => { const a = served(owner, verb, { op, ...state }); return a && a !== 'unknown' ? a.na : ''; };
+
+// mayWithdraw: the one author rule for withdrawing a draft (pkg/facts MayWithdraw, R12-10 extended): by, who proposed it
+// (agent:<name> for a draft an agent proposed), withdraws it, and a draft an agent proposed also by the team that owns
+// target, the object it changes (its reference, or the owning team)
+export const mayWithdraw = (target: { ref?: ObjRef | null; owner?: string }, by: string, what = ''): May =>
+  mayOf(served(target.ref ? refKey(target.ref) : target.owner ?? '', 'withdraw', { op: 'withdraw', by }), { owner: target.owner ?? '', verb: 'withdraw', what: what || (target.ref ? refWhat(target.ref) : '') });
 
 // ── canAct(): the one permission per person, object and operation (unified audit round 6, R6-01, RC02) ──
 // OP_VERB names the verb of every write operation (data/write.ts WRITE) and every Stage operation (data/stageOps.ts DAY2);

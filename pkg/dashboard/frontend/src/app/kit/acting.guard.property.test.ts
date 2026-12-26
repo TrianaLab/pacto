@@ -40,14 +40,18 @@ describe('every data-act control is decided at render from person.may (R12-10)',
   });
   // R12-10: the proposer withdraws their own draft wherever its Withdraw is drawn (Build, Sources, Settings, Home's
   // Review), whichever team owns what it changes: the author is the listing's, never the control's owner
-  it('a draft is withdrawn by its author, whichever team owns its object', () => {
+  it('a draft is withdrawn by its author, whichever team owns its object; an agent\'s also by the team that owns its object', () => {
     session.data = PERSONAS.alice as never; session.loaded = true;
-    draftAuthors.set('d-mine', 'alice@example.com'); draftAuthors.set('d-theirs', 'system:serviceaccount:agents:pay-agent');
-    document.body.innerHTML = '<button data-act="draft-withdraw:d-mine" data-act-ref="team:platform">W</button><button data-act="draft-withdraw:d-theirs" data-act-ref="team:payments">W</button>';
+    draftAuthors.set('d-mine', 'alice@example.com'); draftAuthors.set('d-agent', 'system:serviceaccount:agents:pay-agent');
+    draftAuthors.set('d-bob', 'bob@acme.io'); draftAuthors.set('d-agent-orders', 'system:serviceaccount:agents:pay-agent');
+    document.body.innerHTML = ['d-mine|team:platform', 'd-agent|team:payments', 'd-bob|team:payments', 'd-agent-orders|team:orders'].map((x) => `<button data-act="draft-withdraw:${x.split('|')[0]}" data-act-ref="${x.split('|')[1]}">W</button>`).join('');
     guardActs(document);
-    const [mine, theirs] = document.querySelectorAll('button');
+    const [mine, agent, bob, agentOrders] = document.querySelectorAll('button');
     expect(mine.disabled, 'her own draft on a platform object').toBe(false);
-    expect(theirs.disabled, "an agent's draft on her own team's object").toBe(true);
-    expect(theirs.title).toMatch(/who proposed it, can withdraw/);
+    expect(agent.disabled, "an agent's draft on her own team's object").toBe(false);
+    expect(bob.disabled, "a person's draft on her own team's object").toBe(true);
+    expect(bob.title).toMatch(/who proposed it, can withdraw/);
+    expect(agentOrders.disabled, "an agent's draft on another team's object").toBe(true);
+    expect(agentOrders.title).toMatch(/An agent proposed this draft, so team orders/);
   });
 });

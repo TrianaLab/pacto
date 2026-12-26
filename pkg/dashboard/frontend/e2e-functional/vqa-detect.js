@@ -329,7 +329,9 @@ window.__vqa = function () {
     if ((/[\p{L}\p{N}]$/u.test(pt) && /^[\p{L}\p{N}]/u.test(t)) || (/[\p{L}\p{N}]$/u.test(t) && /^[\p{L}\p{N}]/u.test(nt))) add('copy', el, `words run together around "${t.trim().slice(0, 30)}": "${(pt.slice(-12) + t + nt.slice(0, 12)).replace(/\s+/g, ' ')}"`); }
   // no-name: a visible button, link or [role=button] with no text and no accessible name (icon-only)
   for (const root of scope) for (const el of root.querySelectorAll('button, a[href], [role=button], [role=tab], [role=menuitem], [role=option], summary')) { if (!el.checkVisibility() || el.closest('[aria-hidden=true], [data-vqa-overlay]')) continue;
-    const lb = el.getAttribute('aria-labelledby'); const named = (el.textContent || '').trim() || (el.getAttribute('aria-label') || '').trim() || (el.getAttribute('title') || '').trim() || (lb && lb.split(/\s+/).some((id) => document.getElementById(id)?.textContent.trim())) || [...el.querySelectorAll('img[alt], svg title, svg[aria-label]')].some((x) => (x.getAttribute('alt') || x.getAttribute('aria-label') || x.textContent).trim());
+    // the name in the accessible-name order (aria-labelledby, aria-label, the content, title): a glyph's aria-label ("Zoom in"
+    // on "+") names it, and only a name that is itself a bare glyph is none
+    const lb = el.getAttribute('aria-labelledby'); const named = (lb && lb.split(/\s+/).map((id) => document.getElementById(id)?.textContent.trim() || '').join(' ').trim()) || (el.getAttribute('aria-label') || '').trim() || (el.textContent || '').trim() || [...el.querySelectorAll('img[alt], svg title, svg[aria-label]')].map((x) => (x.getAttribute('alt') || x.getAttribute('aria-label') || x.textContent).trim()).find(Boolean) || (el.getAttribute('title') || '').trim();
     if (!named || /^[^\p{L}\p{N}]{1,3}$/u.test(String(named).trim())) add('no-name', el, 'icon-only control without an accessible name'); }
   // R14-14 (RC96): one name from the words shown. A control nested in another (an anchor inside a button reads as a link
   // in a button), an aria-label that leaves out a word the control shows (label in name), and a visually hidden twin of an

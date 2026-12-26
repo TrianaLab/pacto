@@ -131,7 +131,7 @@ test.describe('UC-DECLARE', () => {
     await expect(status, 'the result says what it saved').toContainText(/Saved \S*draft-\d+ as a draft/, { timeout: 8000 });
     await expect(status, 'and that it supersedes the edited draft').toContainText(`It supersedes ${edited}, now withdrawn.`);
     const saved = (await status.innerText()).match(/(draft-\d+) as a draft/)![1];
-    await d.locator('[data-dclose]').click();
+    await d.locator('[data-dclose]').last().click(); // the foot's Close (the header's ✕ closes too)
     // the demo keeps its writes in the page: the view redraws with the new draft in place of the edited one, no reload.
     // The count is the same before and after, so wait for the edited draft to leave: an Accept on it before the redraw
     // asks for a draft Pacto just withdrew

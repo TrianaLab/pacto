@@ -812,7 +812,7 @@ test.describe('CRUD: saved Audit log views', () => {
     await same();
     const d = dlg(page);
     await expect(d, 'it asks first').toContainText('A saved view with this name keeps other filters');
-    await d.locator('[data-dclose]').click();
+    await d.locator('[data-dclose]').last().click(); // the foot's Close (the header's ✕ closes too)
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pacto-audit-views') || '[]')[0]?.h), 'Cancel keeps the saved view').not.toContain('e2e-other');
     await same();
     await dlg(page).locator('[data-savedover]').click();

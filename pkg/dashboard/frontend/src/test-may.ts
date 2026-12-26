@@ -70,6 +70,15 @@ export function objectOwner(c: Caller | null, ref: string): string[] {
   return svc in testOwners ? testOwners[svc].map(teamName) : objectOwner(c, 'mine');
 }
 
+// pkg/facts MayWithdraw: the author withdraws; a draft an agent proposed (agent:<name>, a service account) also by the
+// person accountable for its target, who may remove what its owner owns
+export const agentActor = (a: string) => a.startsWith('agent:') || a.startsWith('system:serviceaccount:');
+export function withdrawOf(c: Caller, author: string, target: MayRow): MayRow {
+  const m = mayOfCaller(c, author, 'withdraw');
+  if (m.allowed || m.why !== 'author' || !agentActor(author)) return m;
+  return target.allowed && target.why === 'change' ? { allowed: true, ask: '', who: target.who, why: 'change' } : { allowed: false, ask: '', who: target.who, why: 'agentdraft' };
+}
+
 // installed by test-setup.ts: null while the session is read, undefined when Pacto cannot tell (no caller)
 export function testMay(owner: string, verb: string, _object = ""): string | null | undefined {
   if (!session.loaded) return null;
@@ -78,6 +87,7 @@ export function testMay(owner: string, verb: string, _object = ""): string | nul
   const by = verb === 'withdraw' ? _object.split('|')[4] : '';
   if (!c) return undefined;
   // @<ref>: the object, whose owner the server reads (pkg/facts personMay, R13-01)
-  if (!by && owner.startsWith('@')) { const t = objectOwner(c, owner.slice(1)); return encodeMay(mayOfCaller(c, t.length ? t.join(',') : '@', verb)); }
-  return encodeMay(mayOfCaller(c, by || owner, verb));
+  const on = (v: string) => { if (!owner.startsWith('@')) return mayOfCaller(c, owner, v); const t = objectOwner(c, owner.slice(1)); return mayOfCaller(c, t.length ? t.join(',') : '@', v); };
+  if (verb === 'withdraw') return encodeMay(withdrawOf(c, by ?? '', on('remove')));
+  return encodeMay(on(verb));
 }
