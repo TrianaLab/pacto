@@ -309,6 +309,16 @@ window.__vqa = function () {
   for (const root of scope) for (const el of root.querySelectorAll('button, a[href], [role=button], [role=tab], [role=menuitem], [role=option], summary')) { if (!el.checkVisibility() || el.closest('[aria-hidden=true], [data-vqa-overlay]')) continue;
     const lb = el.getAttribute('aria-labelledby'); const named = (el.textContent || '').trim() || (el.getAttribute('aria-label') || '').trim() || (el.getAttribute('title') || '').trim() || (lb && lb.split(/\s+/).some((id) => document.getElementById(id)?.textContent.trim())) || [...el.querySelectorAll('img[alt], svg title, svg[aria-label]')].some((x) => (x.getAttribute('alt') || x.getAttribute('aria-label') || x.textContent).trim());
     if (!named || /^[^\p{L}\p{N}]{1,3}$/u.test(String(named).trim())) add('no-name', el, 'icon-only control without an accessible name'); }
+  // R14-14 (RC96): one name from the words shown. A control nested in another (an anchor inside a button reads as a link
+  // in a button), an aria-label that leaves out a word the control shows (label in name), and a visually hidden twin of an
+  // element's title that differs from it (the Code view's command with its spacing squashed and its digest shortened)
+  for (const root of scope) for (const el of root.querySelectorAll('button, a[href], [role=button]')) { if (!el.checkVisibility() || el.closest('[aria-hidden=true], [data-vqa-overlay]')) continue;
+    const inner = el.querySelector('button, a[href], [role=button]'); if (inner && inner.checkVisibility()) add('no-name', el, `a ${inner.tagName.toLowerCase()} nested inside a ${el.tagName.toLowerCase()}: "${(inner.textContent || '').trim().slice(0, 40)}"`);
+    const al = (el.getAttribute('aria-label') || '').toLowerCase(); if (!al) continue;
+    const seen = [...el.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : n.nodeType === 1 && n.tagName !== 'svg' && !n.closest('[aria-hidden=true]') && !n.classList.contains('visually-hidden') ? n.textContent : '')).join(' ');
+    const lost = (seen.toLowerCase().match(/\p{L}{3,}/gu) || []).filter((w) => !al.includes(w)); if (lost.length) add('no-name', el, `an accessible name "${al.slice(0, 50)}" that leaves out the shown "${lost.slice(0, 3).join(' ')}"`); }
+  for (const root of scope) for (const h of root.querySelectorAll('[title] > .visually-hidden')) { const t = h.parentElement.getAttribute('title').trim(), v = (h.textContent || '').replace(/^[\s·]+/, '').trim();
+    if (v && t && v !== t && (t.includes(v.slice(0, 12)) || v.includes(t.slice(0, 12)))) add('no-name', h.parentElement, `a visually hidden copy "${v.slice(0, 40)}" that differs from the title "${t.slice(0, 40)}"`); }
   // R13-37 (RC96): every form control has exactly one accessible name. A field, a combobox, a listbox, a radio or a checkbox
   // is named by its label, aria-label, aria-labelledby or title (a placeholder is no name); one <label> never wraps two
   // controls (a "Expires" label that also names the Persistent radio); and a name never runs two strings together
