@@ -97,6 +97,7 @@ type StepEvaluation struct {
 	State       string             `json:"state" enum:"paused,failed,frozen,autohold,waiting,failing,unknown,moving,verifying,clear,idle" doc:"paused, failed, frozen, autohold or waiting: the Stage's condition, said first (failed: its running version failed; autohold: the promoter held it); waiting: a person decides now; failing: a gate fails; unknown: a gate's verdict is Unknown; moving or verifying: the change is on its way; clear: the running version landed through every gate; idle: nothing has moved here"`
 	Hold        *StepHold          `json:"hold,omitempty"`
 	Frozen      bool               `json:"frozen" doc:"A person froze the Stage, paused or not: Unfreeze applies and Freeze does not (the Stage operations read this)"`
+	Verified    bool               `json:"verified" doc:"The Stage's running digest passed its verify gates here"`
 	Paused      bool               `json:"paused" doc:"Pacto cannot read the Stage now (its promoter is down or degraded): nothing applies, so Promote is not offered"`
 	Held        bool               `json:"held" doc:"The Stage's condition holds the step (paused, failed, frozen, on auto-hold or waiting for a person): next says the hold first"`
 	Gates       []StepGateResult   `json:"gates"`
@@ -262,7 +263,7 @@ func (s *Server) serviceSteps(ctx context.Context, sc stepsCtx, judged *delivery
 		ev.Counts = countStep(ev.Gates)
 		ev.Condition = stageState(*st, held, paused)
 		ev.Held = delivery.StateHolds(ev.Condition)
-		ev.Frozen, ev.Paused = st.Status.Frozen, paused[k] != nil
+		ev.Frozen, ev.Paused, ev.Verified = st.Status.Frozen, paused[k] != nil, slices.Contains(st.Status.Verified, st.Status.Pointer)
 		ev.Waits = waitsOf(ev, op, heldOps[k])
 		ev.State, ev.Next = stepState(ev, op != nil && op.Status.Phase == delivery.PhaseHeld)
 		approveOn(ctx, &ev, op, caller, access(""))

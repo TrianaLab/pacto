@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -109,18 +110,20 @@ func checkTeamWork(t *testing.T, h http.Handler) {
 	}
 }
 
-// checkInflight: changes stay moving, at a gate, held and waiting on alice as the demo ticks.
+// checkInflight: changes stay moving, waiting at a gate, frozen and waiting on alice as the demo ticks: the served
+// facts delivery.moving, todo.decide, stages.frozen and todo.own.decide, the figures Home and Delivery show.
 func checkInflight(t *testing.T, h http.Handler, w *orgWorld) {
 	t.Helper()
-	var inf struct {
-		Moving, AtGate, Held, NeedYou int
-	}
+	want := map[string]int{"delivery.moving": 1, "todo.decide": 4, "stages.frozen": 1, "todo.own.decide": 3}
 	for i := range 6 {
-		if code := call(t, h, "GET", "/api/delivery/inflight", "", &inf); code != 200 {
-			t.Fatalf("inflight: %d", code)
+		var a facts.Answer
+		if code := call(t, h, "GET", "/api/facts?keys=delivery.moving,todo.decide,stages.frozen,todo.own.decide", "", &a); code != 200 {
+			t.Fatalf("facts: %d", code)
 		}
-		if inf.Moving == 0 || inf.AtGate < 4 || inf.Held < 1 || inf.NeedYou < 3 {
-			t.Fatalf("tick %d: inflight %+v", i, inf)
+		for _, f := range a.Facts {
+			if !f.Known || f.Total < want[f.Key] {
+				t.Fatalf("tick %d: %s = %d (known %v), want at least %d", i, f.Key, f.Total, f.Known, want[f.Key])
+			}
 		}
 		w.tick(time.Now())
 	}

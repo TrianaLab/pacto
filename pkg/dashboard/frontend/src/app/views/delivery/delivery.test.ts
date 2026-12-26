@@ -160,10 +160,6 @@ describe('the Delivery data layer', () => {
     spy.mockRestore();
   });
 
-  it('counts the map answer from the in-flight read when it is read, and from the changes on the map when it is not', () => {
-    expect(modelOf(ENV, INBOX, { inflight: { moving: 7, atGate: 2, held: 1, needYou: 1 } as never }).counts).toEqual({ moving: 7, atGate: 2, held: 1, needYou: 1 });
-    expect(modelOf(ENV, INBOX).counts).toBeNull();
-  });
 
   it('shows the environments and ladders as read in the Code view, with each step\'s gates', () => {
     const t = ladderCode(modelOf(ENV, INBOX)).files[0].text;

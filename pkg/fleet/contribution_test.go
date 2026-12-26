@@ -327,7 +327,7 @@ func TestContributedServiceHasNoCompliantStatus(t *testing.T) {
 func TestContributedServiceStaysOutOfDeclaredTallies(t *testing.T) {
 	q := NewQuery(ctbFleet(t, []string{"ledger@shop"}, ledgerSync()))
 	ov := q.Overview()
-	if ov.Summary.InferredServices != 1 || ov.Summary.InferredUnverified != 0 {
+	if inferred, _ := q.EntityKeys(ServicesFilter(EntityFilter{}, DeclarationInferred)); len(inferred) != 1 || ov.Summary.InferredUnverified != 0 {
 		t.Errorf("summary = %+v", ov.Summary)
 	}
 	list, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindService}})

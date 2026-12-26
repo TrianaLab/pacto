@@ -874,11 +874,11 @@ func TestRestrictedEstateCounts(t *testing.T) {
 	pay, secret := ok("pay"), failing("secret")
 	pay.Kind, secret.Kind, secret.Scope = k, k, "secret"
 	q := estateFleet(t, 0, []RawRevision{knowRev("pay", nil), knowRev("secret", withHealth("payments"))}, []RawTarget{pay, secret})
-	if row := domainRow(t, q, "payments"); row.FailingHealth != 1 || row.Services != 2 {
+	if row := domainRow(t, q, "payments"); row.FailingHealth != 1 {
 		t.Fatalf("unrestricted payments = %+v", row)
 	}
 	r := q.Restrict(anyCluster(func(ns string) bool { return ns != "secret" }), anyClusterKind(nil))
-	if row := domainRow(t, r, "payments"); row != (DomainTally{Domain: "payments", Services: 1, Targets: 1}) {
+	if row := domainRow(t, r, "payments"); row != (DomainTally{Domain: "payments", Targets: 1}) {
 		t.Errorf("restricted payments = %+v", row)
 	}
 	sum := domainSummary(t, r, "payments")

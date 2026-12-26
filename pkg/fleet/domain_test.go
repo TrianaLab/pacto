@@ -179,7 +179,7 @@ func TestEntities_BusinessDomainSkipsOwnersAndSources(t *testing.T) {
 			t.Errorf("%s %s matched a business domain", e.Kind, e.Key)
 		}
 	}
-	if l.Aggregate.Services != 2 || l.Aggregate.Domains != 0 {
+	if l.Aggregate.ServiceCompliance.Total() != 2 || l.Aggregate.Domains != 0 {
 		t.Errorf("aggregate = %+v", l.Aggregate)
 	}
 }
@@ -289,22 +289,15 @@ func TestEntityDetail_DomainRespectsRestriction(t *testing.T) {
 	}
 }
 
-func TestOverview_ByDomainCoversEveryService(t *testing.T) {
+func TestOverview_ByDomainRows(t *testing.T) {
 	q := domainFleet(t)
 	s := q.Overview().Summary
-	total := 0
-	for _, row := range s.ByDomain {
-		total += row.Services
-	}
-	if total != s.Services {
-		t.Errorf("domain rows hold %d services, want all %d", total, s.Services)
-	}
 	// commerce, then ghost (domain and owner unknown, never unowned), then web
 	// (No domain).
 	want := []DomainTally{
-		{Domain: "commerce", Services: 2, Targets: 2, NonCompliant: 1, Unowned: 1, WithGaps: 2},
-		{DomainUnknown: true, Services: 1, Targets: 1, OwnerUnknown: 1},
-		{Services: 1, NotDeployed: 1, WithGaps: 1},
+		{Domain: "commerce", Targets: 2, NonCompliant: 1, Unowned: 1, WithGaps: 2},
+		{DomainUnknown: true, Targets: 1, OwnerUnknown: 1},
+		{NotDeployed: 1, WithGaps: 1},
 	}
 	if !slices.Equal(s.ByDomain, want) || s.Domains != 1 {
 		t.Errorf("byDomain = %+v, domains = %d, want %+v", s.ByDomain, s.Domains, want)
@@ -335,7 +328,7 @@ func TestTallyDomains_BoundedNoDomainLast(t *testing.T) {
 	if s.ByDomain[0].Domain != "dj" || s.ByDomain[0].Unknown != 1 {
 		t.Errorf("first row = %+v, want the domain with the unknown target", s.ByDomain[0])
 	}
-	if last := s.ByDomain[len(s.ByDomain)-1]; last.Domain != "" || last.Services != 1 {
+	if last := s.ByDomain[len(s.ByDomain)-1]; last.Domain != "" || last.DomainUnknown || last.Targets != 1 {
 		t.Errorf("last row = %+v, want the No domain row", last)
 	}
 	for _, row := range s.ByDomain {
@@ -568,7 +561,7 @@ func TestBuild_BusinessDomainUnknownVersusNone(t *testing.T) {
 		t.Errorf("search (unknown) = %+v, %v", res, err)
 	}
 	ov := q.Overview().Summary
-	if want := []DomainTally{{DomainUnknown: true, Services: 1, Targets: 1, Unknown: 1, OwnerUnknown: 1}, {Services: 2, Targets: 1, Unknown: 1, Unowned: 2, NotDeployed: 1, WithGaps: 1}}; !slices.Equal(ov.ByDomain, want) || ov.Domains != 0 {
+	if want := []DomainTally{{DomainUnknown: true, Targets: 1, Unknown: 1, OwnerUnknown: 1}, {Targets: 1, Unknown: 1, Unowned: 2, NotDeployed: 1, WithGaps: 1}}; !slices.Equal(ov.ByDomain, want) || ov.Domains != 0 {
 		t.Errorf("byDomain = %+v, want the unknown row, then No domain: %+v", ov.ByDomain, want)
 	}
 }

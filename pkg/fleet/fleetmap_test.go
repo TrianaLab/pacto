@@ -879,8 +879,8 @@ func TestPrecomputeKeepsFirstPaint(t *testing.T) {
 		t.Fatal("the fixture needs an attention item")
 	}
 	code := a.Attention.Items[0].Code
-	a.Attention.Items[0].Code, a.Summary.Services = "REWRITTEN", -1
-	if b := q.Overview(); b.Attention.Items[0].Code != code || b.Summary.Services < 0 {
-		t.Errorf("a caller's rewrite leaked: %s %d", b.Attention.Items[0].Code, b.Summary.Services)
+	a.Attention.Items[0].Code, a.Summary.Targets = "REWRITTEN", -1
+	if b := q.Overview(); b.Attention.Items[0].Code != code || b.Summary.Targets < 0 {
+		t.Errorf("a caller's rewrite leaked: %s %d", b.Attention.Items[0].Code, b.Summary.Targets)
 	}
 }

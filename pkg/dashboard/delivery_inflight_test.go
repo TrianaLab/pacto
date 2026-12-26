@@ -26,8 +26,10 @@ func TestDeliveryInflight(t *testing.T) {
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	code, b := call(t, http.MethodGet, base+"/api/delivery/inflight", nil)
 	expect(t, code == http.StatusOK && b["completeness"] == "complete", "inflight %d %v", code, b)
-	expect(t, b["moving"] == float64(2) && b["atGate"] == float64(3) && b["held"] == float64(2) && b["needYou"] == float64(2),
-		"counts: two moving (one on a Stage I cannot read), three held at a gate, two Stages stopped, two mine: %v", b)
+	// it counts nothing: how many move or wait are the facts delivery.moving, todo.decide and todo.own.decide
+	for _, k := range []string{"moving", "atGate", "held", "needYou"} {
+		expect(t, b[k] == nil, "the in-flight read serves no count %q: %v", k, b)
+	}
 	var moves []string
 	for _, m := range b["moves"].([]any) {
 		mv := m.(map[string]any)

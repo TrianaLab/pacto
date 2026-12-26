@@ -38,7 +38,8 @@ async function changes(): Promise<StoryChanges> {
       action: e.action ?? '',
       what: [e.object, e.tags?.find((t) => /^\d+\.\d+\.\d+$/.test(t))].filter(Boolean).join(' '),
     })),
-    services: overview.summary.services,
+    // the services are the served fact services.declared (pkg/facts) the overview carries, never a count of its own
+    services: overview.facts?.find((f) => f.key === 'services.declared')?.total ?? 0,
     domains: overview.summary.domains,
   };
 }

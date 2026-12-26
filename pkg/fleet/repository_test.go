@@ -454,7 +454,7 @@ func TestRepositoryAnswersImmutable(t *testing.T) {
 func TestRepositoryMixedKindsAndOrphans(t *testing.T) {
 	q := filterFleet(t)
 	l, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindRepository, KindService, KindTarget}, Repository: acmeXKey})
-	if err != nil || l.Total != 2 || l.Aggregate.Repositories.Attested != 1 || l.Aggregate.Services != 1 {
+	if err != nil || l.Total != 2 || l.Aggregate.Repositories.Attested != 1 || l.Aggregate.ServiceCompliance.Total() != 1 {
 		t.Fatalf("mixed = %+v %v", l, err)
 	}
 	snap := &FleetSnapshot{

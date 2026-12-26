@@ -18,6 +18,8 @@
   const sc = $derived(homeScope());
   const FDe = $derived(fact('services.declared', sc)), FIn = $derived(fact('services.inferred', sc)), FHe = $derived(fact('findings.health', sc));
   const FUn = $derived(fact('findings.unowned', sc)), FOr = $derived(fact('findings.outOfRange', sc));
+  // what waits at a gate, what waits for you and what moves: the served To do and Delivery facts, never the in-flight read's counts
+  const FDc = $derived(fact('todo.decide', sc)), FMy = $derived(fact('todo.own.decide')), FMv = $derived(fact('delivery.moving', sc));
   const inf = $derived(extra.inflight);
   const decs = $derived((inf?.decisions ?? []).filter((d) => d.mayDecide));
   // the "contract <name> · Compare revisions" and "<external> · Impact of a change": the first service with a
@@ -37,9 +39,9 @@
     <div class="grid pillars">
       <article class="card pillar"><h3>Organizational and operational context</h3><p class="big"><b><FactFig f={FDe} /></b> with a contract.</p>
         <ul class="rows"><li><span class="t1"><FactFig f={FIn} /> Pacto inferred</span><span class="r"><a href={lensHref('inferred')}>Declare them</a></span></li><li><span class="t1"><FactFig f={FUn} /> of no owner</span><span class="r"><a href={lensHref('unowned', { group: 'team' })}>Claim them</a></span></li></ul></article>
-      <article class="card pillar"><h3>Breaking-change impact</h3>{#if inf}<p class="big"><b>{fmt(inf.atGate)}</b> {inf.atGate === 1 ? "change waits" : "changes wait"} at a gate.</p>{:else}<p class="big">Pacto reads no delivery engine here, so what waits at the gate is unknown.</p>{/if}
+      <article class="card pillar"><h3>Breaking-change impact</h3>{#if FDc && !FDc.known}<p class="big">Pacto reads no delivery engine here, so what waits at the gate is unknown.</p>{:else}<p class="big"><b><FactFig f={FDc} /></b> wait at a gate.</p>{/if}
         <ul class="rows"><li><span class="t1"><FactFig f={FOr} /> out of range</span><span class="r"><a href={lensHref('problems')}>See them</a></span></li><li><span class="t1">A change you plan</span><span class="r"><Act action={ownWant('request', 'a change')} href={builderHref()} title="Plan the change in the builder: its review says who it breaks">Who breaks</Act></span></li>{#if oor}<li><span class="t1">contract {oor}</span><span class="r"><a href="#/services/{encodeURIComponent(oor)}/changes">Compare revisions</a></span></li>{/if}{#if ext}<li><span class="t1">{ext.label}</span><span class="r"><a href="#/externals/{encodeURIComponent(ext.label)}/changes">Impact of a change</a></span></li>{/if}</ul></article>
-      <article class="card pillar"><h3>Delivery and platform</h3>{#if inf}<p class="big"><b>{fmt(inf.needYou)}</b> decisions · <b>{fmt(inf.moving)}</b> moving</p>{:else}<p class="big">The decisions are unknown.</p>{/if}
+      <article class="card pillar"><h3>Delivery and platform</h3>{#if FMy && !FMy.known}<p class="big">The decisions are unknown.</p>{:else}<p class="big"><b><FactFig f={FMy} /></b> for you · <b><FactFig f={FMv} /></b> moving</p>{/if}
         <ul class="rows">{#if decs[0]}<li><span class="t1">{decs[0].title}</span><span class="r"><a href="#/delivery">Decide in Delivery</a></span></li>{/if}<li><span class="t1">Offerings Pacto found running, not accepted yet</span><span class="r"><a href="#/build/catalog?open=bring-in">Review</a></span></li>{#if pendingCluster}<li><span class="t1">Member cluster {pendingCluster} is pending</span><span class="r"><a href="#/sources/add-cluster?cl={encodeURIComponent(pendingCluster)}">Approve</a></span></li>{/if}</ul></article>
     </div>
   </section>

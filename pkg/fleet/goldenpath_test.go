@@ -243,8 +243,8 @@ func TestDeployedTemplateStaysAService(t *testing.T) {
 	if snap.Services[path].Template || !slices.Contains(snap.reverseDeps[NewServiceKeyDomain(acme, "postgresql")], path) {
 		t.Fatalf("template %v, dependents %v", snap.Services[path].Template, snap.reverseDeps)
 	}
-	if ov := q.Overview(); ov.Summary.Services != 2 || ov.Summary.GoldenPaths != 0 {
-		t.Errorf("overview services %d, golden paths %d", ov.Summary.Services, ov.Summary.GoldenPaths)
+	if ov := q.Overview(); declaredCount(q) != 2 || ov.Summary.GoldenPaths != 0 {
+		t.Errorf("overview services %d, golden paths %d", declaredCount(q), ov.Summary.GoldenPaths)
 	}
 	al, _ := q.Attention(AttentionFilter{Category: categoryGoldenPath})
 	if al.Total != 1 || al.Items[0].Code != "GOLDEN_PATH_DEPLOYED" || al.Items[0].Severity != severityWarning ||
@@ -269,23 +269,16 @@ func TestGoldenPathExcludedFromOverview(t *testing.T) {
 	}
 	sum := q.Overview().Summary
 	// gift-cards, postgresql and orders; four revisions; no invalid one.
-	if sum.Services != 3 || sum.Revisions != 3 || sum.InvalidRevisions != 0 || sum.GoldenPaths != 2 || sum.InvalidGoldenPaths != 1 {
+	if declaredCount(q) != 3 || sum.Revisions != 3 || sum.InvalidRevisions != 0 || sum.GoldenPaths != 2 || sum.InvalidGoldenPaths != 1 {
 		t.Errorf("services %d, revisions %d, invalid %d, golden paths %d, invalid golden paths %d",
-			sum.Services, sum.Revisions, sum.InvalidRevisions, sum.GoldenPaths, sum.InvalidGoldenPaths)
+			declaredCount(q), sum.Revisions, sum.InvalidRevisions, sum.GoldenPaths, sum.InvalidGoldenPaths)
 	}
 	// The three services hold knowledge items; the golden paths never count.
 	if sum.Ownership.Total() != 3 || sum.Readiness.Total() != 3 || sum.ServicesNeedingAttention != 3 {
 		t.Errorf("ownership %+v, readiness %+v, needing attention %d", sum.Ownership, sum.Readiness, sum.ServicesNeedingAttention)
 	}
-	domains := 0
-	for _, d := range sum.ByDomain {
-		domains += d.Services
-		if d.Domain == "commerce" && d.Services != 1 {
-			t.Errorf("commerce domain = %+v, want orders only", d)
-		}
-	}
-	if domains != 3 {
-		t.Errorf("domain rows count %d services", domains)
+	if commerce, _ := q.EntityKeys(ServicesFilter(EntityFilter{BusinessDomain: "commerce"}, DeclarationDeclared)); len(commerce) != 1 {
+		t.Errorf("commerce domain = %v, want orders only", commerce)
 	}
 }
 

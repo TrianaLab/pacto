@@ -87,7 +87,7 @@ func TestAggregateMatchesListedGoldenPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.Total != 2 || l.Aggregate.Matched != 2 || l.Aggregate.Services != 2 || l.Aggregate.Ownership.Total() != 2 {
+	if l.Total != 2 || l.Aggregate.Matched != 2 || l.Aggregate.ServiceCompliance.Total() != 2 || l.Aggregate.Ownership.Total() != 2 {
 		t.Errorf("total %d, aggregate %+v", l.Total, l.Aggregate)
 	}
 }

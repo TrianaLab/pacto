@@ -7285,8 +7285,6 @@ export interface components {
             domain: string;
             /** Format: int64 */
             nonCompliant: number;
-            /** Format: int64 */
-            services: number;
         };
         "Fleet.DomainLink": {
             /**
@@ -7331,8 +7329,6 @@ export interface components {
              * @description Services with no owner claim whose contract Pacto cannot read
              */
             ownerUnknown: number;
-            /** Format: int64 */
-            services: number;
             /** Format: int64 */
             stale: number;
             /** Format: int64 */
@@ -7383,11 +7379,6 @@ export interface components {
             failedByOffering?: components["schemas"]["Fleet.TypeCount"][] | null;
             /** Format: int64 */
             failedOfferingsBeyond?: number;
-            /**
-             * Format: int64
-             * @description Matched services Pacto infers from workloads no contract describes; no other service tally counts them
-             */
-            inferredServices: number;
             knowledge: components["schemas"]["Fleet.KnowledgeTally"];
             /** Format: int64 */
             matched: number;
@@ -7426,8 +7417,6 @@ export interface components {
             /** Format: int64 */
             revisions: number;
             serviceCompliance: components["schemas"]["Fleet.ComplianceTally"];
-            /** Format: int64 */
-            services: number;
             /** Format: int64 */
             sources: number;
             targetCompliance: components["schemas"]["Fleet.ComplianceTally"];
@@ -9813,11 +9802,6 @@ export interface components {
             evidence: components["schemas"]["Fleet.EvidenceWindow"];
             /** Format: int64 */
             exactTargetLinks: number;
-            /**
-             * Format: int64
-             * @description The external systems the services declare, as the fact services.external counts them: past the external cap the least consumed fold into other egress
-             */
-            externals: number;
             /** Format: int64 */
             goldenPaths: number;
             /**
@@ -9825,16 +9809,11 @@ export interface components {
              * @description The external systems only services the caller's permissions hide declare; never named
              */
             hiddenExternals?: number;
-            /**
-             * Format: int64
-             * @description Services Pacto infers from workloads no contract describes; counted apart from services
-             */
-            inferredServices: number;
             /** Format: int64 */
             inferredTargetLinks: number;
             /**
              * Format: int64
-             * @description Of inferredServices, those in a namespace whose Pacto targets Pacto could not read, so a contract may describe them
+             * @description Of the inferred services (the fact services.inferred), those in a namespace whose Pacto targets Pacto could not read, so a contract may describe them
              */
             inferredUnverified?: number;
             /** Format: int64 */
@@ -9868,11 +9847,6 @@ export interface components {
             revisions: number;
             /** Format: int64 */
             scopes: number;
-            /**
-             * Format: int64
-             * @description Services a contract revision or a Pacto target describes
-             */
-            services: number;
             /** Format: int64 */
             servicesNeedingAttention: number;
             /**
@@ -12246,22 +12220,12 @@ export interface components {
         };
         InflightOutputBody: {
             asOf: string;
-            /**
-             * Format: int64
-             * @description Changes held at a gate for a person
-             */
-            atGate: number;
             /** @description How completely each cluster was read, when the answer reads more than one; absent for one cluster */
             clusters?: components["schemas"]["Delivery.ClusterListing"][] | null;
             /** @enum {string} */
             completeness: "complete" | "partial";
             /** @description At most 3 changes at a gate on Stages the caller can read, the ones the caller may decide first, each group newest held first */
             decisions: components["schemas"]["InflightDecision"][] | null;
-            /**
-             * Format: int64
-             * @description Stages that stopped promoting: frozen or on auto-hold
-             */
-            held: number;
             /**
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
@@ -12271,16 +12235,6 @@ export interface components {
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             /** @description At most 3 changes on Stages the caller can read, moving now or concluded in the last 24 hours, newest first */
             moves: components["schemas"]["InflightMove"][] | null;
-            /**
-             * Format: int64
-             * @description Changes the promoter is carrying out now: pending, running or verifying
-             */
-            moving: number;
-            /**
-             * Format: int64
-             * @description Of the changes at a gate, those whose decision by the caller the promoter would count; a change whose update rights could not be checked is left out and marks the answer partial
-             */
-            needYou: number;
             /** @description The scope the answer covers; absent when none was asked */
             scope?: components["schemas"]["Fleet.ViewScope"];
             /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
@@ -13698,6 +13652,8 @@ export interface components {
             entryPoints: components["schemas"]["ProductEntryPoint"][] | null;
             /** @description Every revision's evidence state: scanned (a trusted SBOM and a trusted fresh scan) or unknown, and why */
             evidence: components["schemas"]["Fleet.EvidenceTally"];
+            /** @description The fleet summary facts (pkg/facts): services.declared, services.inferred, services.external and the rest pacto_fleet_facts answers with no key */
+            facts: components["schemas"]["Facts.Fact"][] | null;
             firstRisks: components["schemas"]["ProductFirstRisks"];
             meta: components["schemas"]["Fleet.ProductMeta"];
             recentEvidence: components["schemas"]["ProductEvidencePreview"];
@@ -15800,6 +15756,8 @@ export interface components {
              * @enum {string}
              */
             state: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "failing" | "unknown" | "moving" | "verifying" | "clear" | "idle";
+            /** @description The Stage's running digest passed its verify gates here */
+            verified: boolean;
             /** @description What waits for a person's decision on this Stage: the version a held release brings, or the request and who asked (the restore asked by alice) */
             waits?: string;
             waves?: components["schemas"]["Delivery.WavePlan"];

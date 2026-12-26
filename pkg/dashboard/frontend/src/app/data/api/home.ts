@@ -89,7 +89,7 @@ export type Decision = { name: string; title: string; why: string; outcome: stri
 // k: which total it is; n: its count
 export type Win = { t: string; s: string; h: string; k?: 'breaking' | 'gates' | 'consumers'; n?: number };
 export type HomeExtra = {
-  inflight: { moving: number; atGate: number; held: number; needYou: number; decisions: Decision[]; complete: boolean } | null;
+  inflight: { decisions: Decision[]; complete: boolean } | null;
   wins: Win[] | null;
   externals: { rows: { key: string; label: string; href: string; consumers: number; owner: string; unclaimed: boolean }[]; total: number } | null;
   teams: string[];
@@ -176,7 +176,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
   if (inf) palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question || promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })));
   return {
     inflight: inf && {
-      moving: inf.moving, atGate: inf.atGate, held: inf.held, needYou: inf.needYou, complete: inf.completeness === 'complete',
+      complete: inf.completeness === 'complete',
       decisions: (inf.decisions ?? []).map(decisionOf(stageOf)),
     },
     wins: stats && winsOf(stats.totals),

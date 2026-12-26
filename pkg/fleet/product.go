@@ -758,18 +758,14 @@ func sourceLabel(st SourceState) string {
 // clickable entry point in [Overview.EntryPoints]: a count is
 // never a passive number.
 type OverviewSummary struct {
-	// Services counts the declared services; InferredServices the services
-	// Pacto infers from workloads no contract describes, and
-	// InferredUnverified those of them in a namespace whose Pacto targets
-	// Pacto could not read.
-	Services           int `json:"services" doc:"Services a contract revision or a Pacto target describes"`
-	InferredServices   int `json:"inferredServices" doc:"Services Pacto infers from workloads no contract describes; counted apart from services"`
-	InferredUnverified int `json:"inferredUnverified,omitempty" doc:"Of inferredServices, those in a namespace whose Pacto targets Pacto could not read, so a contract may describe them"`
-	// Externals counts the external systems the services declare, as the
-	// fact services.external counts them (past the external cap the least
-	// consumed fold into other egress, and Meta says so); HiddenExternals
-	// those only services the caller's permissions hide declare, never named.
-	Externals       int `json:"externals" doc:"The external systems the services declare, as the fact services.external counts them: past the external cap the least consumed fold into other egress"`
+	// The services, inferred services and outside systems are counted by the
+	// facts services.declared, services.inferred and services.external alone
+	// (pkg/facts): the overview carries no count of its own. InferredUnverified
+	// counts the inferred services in a namespace whose Pacto targets Pacto
+	// could not read.
+	InferredUnverified int `json:"inferredUnverified,omitempty" doc:"Of the inferred services (the fact services.inferred), those in a namespace whose Pacto targets Pacto could not read, so a contract may describe them"`
+	// HiddenExternals counts the outside systems only services the caller's
+	// permissions hide declare, never named.
 	HiddenExternals int `json:"hiddenExternals,omitempty" doc:"The external systems only services the caller's permissions hide declare; never named"`
 	// UnownedExternals counts the UNOWNED_EXTERNAL attention items, which
 	// the unowned tile adds to the services with no owner.
@@ -869,15 +865,14 @@ type OverviewSummary struct {
 	lifecycleSeverity, crossEnvironmentSeverity string
 }
 
-// DomainTally counts the services of one business domain, the targets they run
-// on, how many of those targets are broken, failing their health check, unknown
+// DomainTally counts, for one business domain (its services are the fact
+// domain.services, never a count here), the targets its services run on, how many of those targets are broken, failing their health check, unknown
 // or stale, and how many of the services declare no owner, have an owner Pacto
 // cannot read, run nowhere or leave knowledge out. An empty Domain is the No
 // domain row, or the Unknown domain row when DomainUnknown is set.
 type DomainTally struct {
 	Domain        string `json:"domain"`
 	DomainUnknown bool   `json:"domainUnknown,omitempty"`
-	Services      int    `json:"services"`
 	Targets       int    `json:"targets"`
 	NonCompliant  int    `json:"nonCompliant"`
 	FailingHealth int    `json:"failingHealth" doc:"Targets whose health check answered and reports it is failing"`
@@ -907,7 +902,6 @@ func (q *Query) tallyDomains(sum *OverviewSummary) {
 			dt = &DomainTally{Domain: k.domain, DomainUnknown: k.unknown}
 			by[k] = dt
 		}
-		dt.Services++
 		b, _ := q.ownershipBucket(s)
 		dt.Unowned += b2i(b == OwnershipUnowned)
 		dt.OwnerUnknown += b2i(b == OwnershipUnknown)
@@ -1096,14 +1090,7 @@ func (q *Query) buildOverview() *Overview {
 	}
 	sum.Knowledge.finish()
 	sum.KnowledgeItems = len(q.knowledgeAttention()) + len(q.inferredProviderAttention()) + len(q.externalChangedAttention()) + len(q.managedGroupAttention())
-	// the services, inferred services and outside systems are the populations the facts services.declared,
-	// services.inferred and services.external count over the fleet: one filter each, never a counter of their own
-	// ponytail: a filter of fixed kinds the fleet never refuses: no error to answer
-	declared, _ := q.EntityKeys(ServicesFilter(EntityFilter{}, DeclarationDeclared))
-	inferred, _ := q.EntityKeys(ServicesFilter(EntityFilter{}, DeclarationInferred))
-	externals, _ := q.EntityKeys(ExternalsFilter)
-	sum.Services, sum.InferredServices = len(declared), len(inferred)
-	sum.Externals, sum.HiddenExternals = len(externals), q.snap.hiddenExternals
+	sum.HiddenExternals = q.snap.hiddenExternals
 	sum.UnownedExternals = len(q.unownedExternalAttention())
 
 	var recent []EvidenceItem

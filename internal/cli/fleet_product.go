@@ -634,7 +634,7 @@ func printNonCompliantRanking(w io.Writer, a *fleet.EntityAggregate) {
 	_, _ = fmt.Fprintf(w, "Non-compliant services by owner (%d): %s\n", total, strings.Join(parts, ", "))
 	parts = parts[:0]
 	for _, d := range a.NonCompliantByDomain {
-		parts = append(parts, fmt.Sprintf("%s %d of %d", d.Domain, d.NonCompliant, d.Services))
+		parts = append(parts, fmt.Sprintf("%s %d", d.Domain, d.NonCompliant))
 	}
 	parts = appendCount(parts, a.NonCompliantDomainsBeyond, "in other domains")
 	parts = appendCount(parts, a.NonCompliantNoDomain, "with no domain")

@@ -109,8 +109,8 @@ func TestOwnershipTally_PartitionsServicesByWhatTheirRevisionsDeclare(t *testing
 	if agg.Ownership != want {
 		t.Errorf("ownership = %+v, want %+v", agg.Ownership, want)
 	}
-	if agg.Ownership.Total() != agg.Services {
-		t.Errorf("ownership covers %d services, want the full population of %d", agg.Ownership.Total(), agg.Services)
+	if agg.Ownership.Total() != agg.ServiceCompliance.Total() {
+		t.Errorf("ownership covers %d services, want the full population of %d", agg.Ownership.Total(), agg.ServiceCompliance.Total())
 	}
 }
 
@@ -272,9 +272,10 @@ func TestReadinessAndCompliance_APassingRevisionCanRunOnANonCompliantTarget(t *t
 // denominator of their own (services for ownership, revisions for readiness), and
 // neither is a slice of a preview.
 func TestOverviewSummary_OwnershipAndReadinessCoverTheWholeFleet(t *testing.T) {
-	sum := readinessFleet(t).Overview().Summary
-	if sum.Ownership.Total() != sum.Services {
-		t.Errorf("ownership covers %d of %d services", sum.Ownership.Total(), sum.Services)
+	q := readinessFleet(t)
+	sum := q.Overview().Summary
+	if sum.Ownership.Total() != declaredCount(q) {
+		t.Errorf("ownership covers %d of %d services", sum.Ownership.Total(), declaredCount(q))
 	}
 	if sum.Readiness.Total() != sum.Revisions {
 		t.Errorf("readiness covers %d of %d revisions", sum.Readiness.Total(), sum.Revisions)

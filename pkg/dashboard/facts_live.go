@@ -177,10 +177,7 @@ func (s *Server) factStages(ctx context.Context, service string) ([]facts.Stage,
 		}
 		for _, r := range page.Body.Environments {
 			st := facts.Stage{Service: r.Service, Environment: r.Environment, Namespace: r.Namespace, Name: r.Stage, State: r.State, Held: r.Held, Gates: r.GateKinds, Version: r.Version, Verified: r.Verified,
-				Cluster: r.Cluster, Candidate: r.Candidate, Pointer: r.Pointer, Tier: envTier(r.Environment), FrozenReason: r.FrozenReason, Level: r.Level}
-			if r.Paused != nil {
-				st.PauseMessage = r.Paused.Message
-			}
+				Cluster: r.Cluster, Candidate: r.Candidate, Pointer: r.Pointer, Tier: envTier(r.Environment), Level: r.Level}
 			for _, o := range r.Offers {
 				st.Offers = append(st.Offers, facts.Offer{Action: o.Action, Available: o.Available, Reason: o.Reason})
 			}
@@ -234,8 +231,9 @@ func (s *Server) factDelivery(ctx context.Context) (deliveryFacts, error) {
 	var out deliveryFacts
 	for _, st := range stages {
 		r := environmentRowOf(st, held, paused, caller, nil, false)
-		out.stages = append(out.stages, facts.Stage{Service: r.Service, Environment: r.Environment, Namespace: r.Namespace, Name: r.Stage, State: r.State, Held: r.Held, Gates: r.GateKinds,
-			Cluster: r.Cluster, Candidate: r.Candidate, Pointer: r.Pointer, Tier: envTier(r.Environment)})
+		// State is the condition the step evaluation leads with (stageState, as serviceSteps sets ev.Condition)
+		out.stages = append(out.stages, facts.Stage{Service: r.Service, Environment: r.Environment, Namespace: r.Namespace, Name: r.Stage, State: stageState(st, held, paused), Held: r.Held, Gates: r.GateKinds,
+			Verified: r.Verified, Cluster: r.Cluster, Candidate: r.Candidate, Pointer: r.Pointer, Tier: envTier(r.Environment)})
 	}
 	byStage := delivery.StagesByName(stages)
 	for _, m := range allMovingChanges(ops, byStage, nil, nil) {
@@ -292,7 +290,11 @@ func (s *Server) factSteps(ctx context.Context) func(string) ([]facts.Step, erro
 // factStep is one evaluated step as pkg/facts reads it.
 func factStep(ev StepEvaluation) facts.Step {
 	st := facts.Step{Service: ev.Service, Environment: ev.Environment, Namespace: ev.Namespace, Name: ev.Stage, Candidate: ev.Candidate, Running: ev.Running,
-		Operation: ev.Operation, Recorded: ev.Recorded, State: ev.State, Next: ev.Next, Frozen: ev.Frozen, Paused: ev.Paused, Held: ev.Held, Approve: ev.Approve}
+		Operation: ev.Operation, Recorded: ev.Recorded, State: ev.State, Next: ev.Next, Condition: ev.Condition, Frozen: ev.Frozen, Paused: ev.Paused, Held: ev.Held,
+		Verified: ev.Verified, Approve: ev.Approve}
+	if ev.Hold != nil {
+		st.HoldWhy = ev.Hold.Why
+	}
 	for _, g := range ev.Gates {
 		st.Gates = append(st.Gates, facts.StepGate{Type: g.Type, Name: g.Name, Block: g.Block, Rule: g.Rule, Result: g.Result, Reason: g.Reason, Remedy: g.Remedy,
 			By: g.By, At: g.At, Measured: g.Measured, Threshold: g.Threshold, Platform: g.Platform, After: g.After, In: g.In, Blocking: g.Blocking})

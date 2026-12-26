@@ -100,7 +100,7 @@ func init() {
 	defs["delivery.temporaryExpired"] = Def{Unit: "temporary environment", rows: count(temporaryWhere(func(e fleet.TemporaryEnvironment, _ time.Time) bool { return e.Expired }))}
 	// one environment (object: its name): its Stages to look at (held, failed, frozen, paused or unknown)
 	defs["environment.attention"] = Def{Unit: "Stage", Scopes: obj, rows: live(func(in Input, s Scope) ([]string, bool, error) {
-		return stagesWhere(func(st Stage) bool { t, _ := targetTone(st); return t != "ok" })(in, Scope{Env: s.Object})
+		return stagesWhere(func(st Stage) bool { t, _ := targetTone(st.State, st.Verified); return t != "ok" })(in, Scope{Env: s.Object})
 	})}
 	liveKeys["environment.attention"] = true
 	// one Stage's promotions the cluster still lists (object: <service>/<environment>, its first Stage there), and those refused

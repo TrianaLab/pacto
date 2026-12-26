@@ -294,11 +294,11 @@ type OwnerCount struct {
 	NonCompliant int `json:"nonCompliant,omitempty"`
 }
 
-// DomainCount is one business domain's non-compliant services and the services it
-// holds in the matched population. Like [OwnerCount] it is a ranking row.
+// DomainCount is one business domain's non-compliant services in the matched
+// population (its services are the fact domain.services). Like [OwnerCount] it
+// is a ranking row.
 type DomainCount struct {
 	Domain       string `json:"domain"`
-	Services     int    `json:"services"`
 	NonCompliant int    `json:"nonCompliant"`
 }
 
@@ -324,15 +324,14 @@ type EntityAggregate struct {
 	// Matched repeats EntityList.Total so a consumer holding only the aggregate
 	// still has the whole it divides.
 	Matched int `json:"matched"`
-	// Services counts the declared services; every service tally partitions
-	// them. InferredServices counts the inferred ones apart.
-	Services         int `json:"services"`
-	InferredServices int `json:"inferredServices" doc:"Matched services Pacto infers from workloads no contract describes; no other service tally counts them"`
-	Revisions        int `json:"revisions"`
-	Targets          int `json:"targets"`
-	Owners           int `json:"owners"`
-	Sources          int `json:"sources"`
-	Domains          int `json:"domains"`
+	// The matched services are counted by the facts services.declared and
+	// services.inferred alone (pkg/facts); every service tally here partitions
+	// the declared ones.
+	Revisions int `json:"revisions"`
+	Targets   int `json:"targets"`
+	Owners    int `json:"owners"`
+	Sources   int `json:"sources"`
+	Domains   int `json:"domains"`
 	// ServiceCompliance partitions Services and TargetCompliance partitions Targets.
 	// They are kept apart rather than summed: a service status is a roll-up of its
 	// targets, so adding the two would count the same operational reality twice.
@@ -651,10 +650,8 @@ func (q *Query) aggregate(refs []EntityRef, offerings map[string]*offeringFacts)
 		switch r.Kind {
 		case KindService:
 			if r.Declaration == DeclarationInferred {
-				agg.InferredServices++
 				continue
 			}
-			agg.Services++
 			s := q.snap.Services[ServiceKey(r.Key)]
 			agg.ServiceCompliance.addStale(s.Status, q.restsOnStale(s))
 			nc := s.Status == StatusNonCompliant
@@ -820,7 +817,6 @@ func (agg *EntityAggregate) tallyDomain(by map[string]*DomainCount, s *ServiceRe
 			d = &DomainCount{Domain: s.BusinessDomain}
 			by[s.BusinessDomain] = d
 		}
-		d.Services++
 		d.NonCompliant += b2i(nc)
 	}
 }

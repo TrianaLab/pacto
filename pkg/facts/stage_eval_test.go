@@ -3,6 +3,7 @@ package facts_test
 import (
 	"context"
 	"net/url"
+	"strconv"
 	"testing"
 	"time"
 
@@ -12,9 +13,11 @@ import (
 )
 
 // TestStageEvaluation: the one record of a service in an environment is the
-// server's: a frozen target sets its tone and names itself, the versions it
-// runs and the decisions waiting are taken over every Stage there, and an
-// environment no Stage delivers is found=false and unknown (never ok).
+// step evaluation's: a frozen step sets its tone and names its Stage, the
+// versions it runs are taken over every step there, the decisions waiting are
+// the step.held fact's, and an environment no Stage delivers is found=false and
+// unknown (never ok). The Stage rows (Live.Offers) only list the targets: a row
+// that disagrees with the step changes nothing in the record.
 func TestStageEvaluation(t *testing.T) {
 	now := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return now }},
@@ -24,10 +27,18 @@ func TestStageEvaluation(t *testing.T) {
 	}
 	live := &facts.Live{Offers: func(string) ([]facts.Stage, error) {
 		return []facts.Stage{
-			{Service: "pay", Environment: "prod", Namespace: "a", Name: "pay-prod", State: "verified", Version: "1.2.0", Verified: true, Held: 1},
-			{Service: "pay", Environment: "prod", Namespace: "b", Name: "pay-prod", State: "frozen", FrozenReason: "incident 42", Version: "1.1.0", Held: 2},
-			{Service: "pay", Environment: "dev", Namespace: "a", Name: "pay-dev", State: "verified", Version: "1.3.0", Verified: true},
+			{Service: "pay", Environment: "prod", Namespace: "a", Name: "pay-prod", State: "paused", Version: "9.9.9", Held: 7},
+			{Service: "pay", Environment: "prod", Namespace: "b", Name: "pay-prod", State: "verified", Version: "1.1.0", Verified: true},
 		}, nil
+	}, Steps: func(string) ([]facts.Step, error) {
+		return []facts.Step{
+			{Service: "pay", Environment: "prod", Namespace: "a", Name: "pay-prod", Condition: "verified", Running: "1.2.0", Verified: true},
+			{Service: "pay", Environment: "prod", Namespace: "b", Name: "pay-prod", Condition: "frozen", HoldWhy: "incident 42", Running: "1.1.0", Frozen: true, Held: true},
+			{Service: "pay", Environment: "dev", Namespace: "a", Name: "pay-dev", Condition: "verified", Running: "1.3.0", Verified: true},
+		}, nil
+	}, Decisions: func() ([]facts.Decision, error) {
+		return []facts.Decision{{Namespace: "b", Name: "op-1", Service: "pay", Environment: "prod", Version: "1.3.0"},
+			{Namespace: "b", Name: "op-2", Service: "pay", Environment: "prod", Version: "1.4.0"}, {Namespace: "a", Name: "op-3", Service: "pay", Environment: "dev"}}, nil
 	}}
 	in := facts.Input{Q: fleet.NewQuery(snap), Live: live}
 	f, err := facts.Compute(in, "stage.evaluation", facts.Scope{Object: "pay/prod"})
@@ -35,15 +46,26 @@ func TestStageEvaluation(t *testing.T) {
 		t.Fatalf("stage.evaluation = %+v, %v", f, err)
 	}
 	v, _ := url.ParseQuery(f.Rows[0])
-	want := map[string]string{"found": "true", "tone": "warn", "bad": "b/pay-prod", "frozen": "true", "frozenReason": "incident 42", "running": "1.2.0, 1.1.0", "held": "3"}
+	want := map[string]string{"found": "true", "tone": "warn", "bad": "b/pay-prod", "frozen": "true", "frozenReason": "incident 42", "running": "1.2.0, 1.1.0", "held": "2", "paused": ""}
 	for k, w := range want {
 		if v.Get(k) != w {
 			t.Errorf("%s = %q, want %q", k, v.Get(k), w)
 		}
 	}
+	held, _ := facts.Compute(in, "step.held", facts.Scope{Object: "pay/prod"})
+	if v.Get("held") != strconv.Itoa(held.Total) {
+		t.Errorf("held %s, step.held %d: one figure", v.Get("held"), held.Total)
+	}
 	tg, _ := facts.Compute(in, "stage.targets", facts.Scope{Object: "pay/prod"})
 	if tg.Total != 2 {
 		t.Errorf("stage.targets = %v", tg.Rows)
+	}
+	noDecisions := *live
+	noDecisions.Decisions = nil
+	if f, _ := facts.Compute(facts.Input{Q: in.Q, Live: &noDecisions}, "stage.evaluation", facts.Scope{Object: "pay/prod"}); !f.Known {
+		t.Error("with no decision read the record is still known")
+	} else if v, _ := url.ParseQuery(f.Rows[0]); v.Has("held") {
+		t.Errorf("held with no decision read = %q, want absent (unknown)", v.Get("held"))
 	}
 	none, _ := facts.Compute(in, "stage.evaluation", facts.Scope{Object: "pay/staging"})
 	if v, _ := url.ParseQuery(none.Rows[0]); v.Get("found") != "false" || v.Get("tone") != "unknown" {
@@ -87,10 +109,15 @@ func TestStageTargetTones(t *testing.T) {
 	snap, _ := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return now }})
 	live := &facts.Live{Offers: func(string) ([]facts.Stage, error) {
 		return []facts.Stage{
-			{Service: "s", Environment: "e", Namespace: "a", Name: "p", State: "paused", PauseMessage: "promoter not seen"},
+			{Service: "s", Environment: "e", Namespace: "a", Name: "p", State: "paused"},
 			{Service: "s", Environment: "e", Namespace: "b", Name: "f", State: "failed"},
 			{Service: "s", Environment: "e", Namespace: "c", Name: "u", State: "unknown"},
 			{Service: "s", Environment: "e", Namespace: "d", Name: "v", State: "unverified"},
+		}, nil
+	}, Steps: func(string) ([]facts.Step, error) {
+		return []facts.Step{
+			{Service: "s", Environment: "e", Namespace: "a", Name: "p", Condition: "paused", HoldWhy: "promoter not seen", Paused: true, Held: true},
+			{Service: "s", Environment: "e", Namespace: "b", Name: "f", Condition: "failed", Held: true},
 		}, nil
 	}}
 	in := facts.Input{Q: fleet.NewQuery(snap), Live: live}
@@ -126,5 +153,27 @@ func TestFactReadErrors(t *testing.T) {
 	}
 	if f, err := facts.Compute(facts.Input{Q: q, Records: recs}, "metric.backups", facts.Scope{Configuration: "db", Service: "s"}); err != nil || f.Known {
 		t.Errorf("records read for no box answer box db: %+v %v", f, err)
+	}
+}
+
+// TestStagesByCondition: stages.paused, stages.frozen and stages.waiting count
+// the Stages in that one condition of the step evaluation: a frozen Stage with
+// a change held on it is frozen, never also waiting.
+func TestStagesByCondition(t *testing.T) {
+	snap, _ := fleet.Build(context.Background(), fleet.BuildOptions{})
+	live := &facts.Live{Stages: func() ([]facts.Stage, error) {
+		return []facts.Stage{
+			{Service: "a", Environment: "prod", Namespace: "n", Name: "a", State: "frozen", Held: 2},
+			{Service: "b", Environment: "prod", Namespace: "n", Name: "b", State: "waiting", Held: 1},
+			{Service: "c", Environment: "prod", Namespace: "n", Name: "c", State: "paused", Held: 1},
+			{Service: "d", Environment: "prod", Namespace: "n", Name: "d", State: "verified"},
+		}, nil
+	}}
+	in := facts.Input{Q: fleet.NewQuery(snap), Live: live}
+	for k, want := range map[string]string{"stages.frozen": "a prod (n/a)", "stages.waiting": "b prod (n/b)", "stages.paused": "c prod (n/c)"} {
+		f, err := facts.Compute(in, k, facts.Scope{})
+		if err != nil || !f.Known || f.Total != 1 || f.Rows[0] != want {
+			t.Errorf("%s = %+v, %v; want only %q", k, f.Rows, err, want)
+		}
 	}
 }

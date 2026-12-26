@@ -44,17 +44,14 @@ type inflightOutput struct {
 	Body struct {
 		Listing
 		Showing
-		Moving    int                `json:"moving" doc:"Changes the promoter is carrying out now: pending, running or verifying"`
-		AtGate    int                `json:"atGate" doc:"Changes held at a gate for a person"`
-		Held      int                `json:"held" doc:"Stages that stopped promoting: frozen or on auto-hold"`
-		NeedYou   int                `json:"needYou" doc:"Of the changes at a gate, those whose decision by the caller the promoter would count; a change whose update rights could not be checked is left out and marks the answer partial"`
 		Moves     []InflightMove     `json:"moves" doc:"At most 3 changes on Stages the caller can read, moving now or concluded in the last 24 hours, newest first"`
 		Decisions []InflightDecision `json:"decisions" doc:"At most 3 changes at a gate on Stages the caller can read, the ones the caller may decide first, each group newest held first"`
 	}
 }
 
-// deliveryInflight is the fleet-wide summary of what moves through delivery
-// now: Home's Now strip.
+// deliveryInflight names a few of what moves through delivery now: Home's Now
+// strip. It counts nothing: how many move, wait at a gate or wait for the caller
+// are the facts delivery.moving, todo.decide and todo.own.decide (GET /api/facts).
 func (s *Server) deliveryInflight(ctx context.Context, in *inflightInput) (*inflightOutput, error) {
 	api, err := s.deliveryFor(ctx)
 	if err != nil {
@@ -77,13 +74,9 @@ func (s *Server) deliveryInflight(ctx context.Context, in *inflightInput) (*infl
 	need = decidable(ctx, api, &l, need, delivery.StagesByName(stages))
 	out := &inflightOutput{}
 	b := &out.Body
-	b.Listing, b.Showing, b.NeedYou = uncheckedPartial(l, caller, unchecked), sh, len(need)
-	for _, st := range stages {
-		b.Held += b2n(st.Status.Frozen || st.Status.AutoHold)
-	}
+	b.Listing, b.Showing = uncheckedPartial(l, caller, unchecked), sh
 	byStage := delivery.StagesByName(stages)
-	var moves, gated []delivery.OperationObject
-	b.Moving, b.AtGate, moves, gated = splitInflight(ops, byStage, s.now().Add(-inflightWindow).UTC().Format(time.RFC3339))
+	moves, gated := splitInflight(ops, byStage, s.now().Add(-inflightWindow).UTC().Format(time.RFC3339))
 	b.Moves = inflightMoves(ctx, f, newestFirst(moves, movedAt), byStage)
 	// The caller's own decisions first, so Home's Waiting for you lists what waits for them.
 	b.Decisions = inflightDecisions(newestFirst(gated, func(o delivery.OperationObject) string {
@@ -100,15 +93,14 @@ func (s *Server) deliveryInflight(ctx context.Context, in *inflightInput) (*infl
 	return out, nil
 }
 
-// splitInflight counts the changes moving and at a gate, and returns those on
-// Stages in byStage that moved since (RFC 3339) and those held.
-func splitInflight(ops []delivery.OperationObject, byStage map[string]*delivery.StageObject, since string) (moving, atGate int, moves, gated []delivery.OperationObject) {
+// splitInflight returns the changes on Stages in byStage that moved since
+// (RFC 3339) and those held.
+func splitInflight(ops []delivery.OperationObject, byStage map[string]*delivery.StageObject, since string) (moves, gated []delivery.OperationObject) {
 	for _, o := range ops {
 		now := o.Status.Phase == delivery.PhasePending || o.Status.Phase == delivery.PhaseRunning || o.Status.Phase == delivery.PhaseVerifying
 		held := o.Status.Phase == delivery.PhaseHeld
-		moving, atGate = moving+b2n(now), atGate+b2n(held)
 		if byStage[delivery.StageKey(o.Metadata, o.Spec.Stage)] == nil {
-			continue // a Stage the caller cannot read: counted, never named
+			continue // a Stage the caller cannot read: never named
 		}
 		switch {
 		case held:
@@ -117,7 +109,7 @@ func splitInflight(ops []delivery.OperationObject, byStage map[string]*delivery.
 			moves = append(moves, o)
 		}
 	}
-	return moving, atGate, moves, gated
+	return moves, gated
 }
 
 // b2n is 1 for true.

@@ -765,6 +765,23 @@ func set(xs []string) map[string]bool {
 // `pacto fleet facts`, pacto_fleet_facts and the dashboard's Home lead.
 var Summary = []string{"services", "services.declared", "services.inferred", "services.external", "services.error", "services.warning", "findings.open", "fleet.status"}
 
+// SummaryOf is the fleet summary over q: what the overview carries beside its
+// own tallies on every surface (`pacto fleet overview`, pacto_fleet_overview and
+// GET /api/fleet/overview), so its services, inferred services and outside
+// systems are these facts and never a count of the overview's. A key whose
+// fleet read fails answers unknown (known false), never 0.
+func SummaryOf(q *fleet.Query) []Fact {
+	out := make([]Fact, len(Summary))
+	for i, k := range Summary {
+		f, err := Compute(Input{Q: q}, k, Scope{})
+		if err != nil {
+			f = Fact{Key: k, Unit: defs[k].Unit, Many: defs[k].Many, Rows: []string{}}
+		}
+		out[i] = Page(f, 0)
+	}
+	return out
+}
+
 // Answer is the facts one request named, in its order: the one shape the
 // dashboard (GET /api/facts), the CLI and MCP answer.
 type Answer struct {

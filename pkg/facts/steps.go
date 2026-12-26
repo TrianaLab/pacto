@@ -33,9 +33,13 @@ type Step struct {
 	// State is the step's one state (paused, failed, frozen, autohold, waiting, failing, unknown, moving, verifying,
 	// clear or idle) and Next what the next promotion waits for.
 	State, Next string
-	// Frozen, Paused and Held are the step's holds; Approve: the caller is offered Approve now.
-	Frozen, Paused, Held, Approve bool
-	Gates                         []StepGate
+	// Condition is the Stage's one state the step leads with (delivery.StageState: paused, failed, frozen, autohold,
+	// waiting, unverified, empty or verified) and HoldWhy why its hold holds it, in the promoter's words.
+	Condition, HoldWhy string
+	// Frozen, Paused and Held are the step's holds; Verified: its running version verified here; Approve: the caller is
+	// offered Approve now.
+	Frozen, Paused, Held, Verified, Approve bool
+	Gates                                   []StepGate
 }
 
 // StepGate is one gate on a step and its result for the candidate.

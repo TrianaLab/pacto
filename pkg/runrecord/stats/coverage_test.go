@@ -15,7 +15,8 @@ func TestCoverageOfMatchesOverview(t *testing.T) {
 	q := statsFleet(t)
 	c, ov := CoverageOf(q), q.Overview()
 	s := ov.Summary
-	if c.Services != s.Services || c.Uncontracted != s.UncontractedCallers ||
+	declared, _ := q.EntityKeys(fleet.ServicesFilter(fleet.EntityFilter{}, fleet.DeclarationDeclared))
+	if c.Services != len(declared) || c.Uncontracted != s.UncontractedCallers ||
 		c.Links != (runrecord.CoverageLinks{Exact: s.ExactTargetLinks, Inferred: s.InferredTargetLinks, Ambiguous: s.AmbiguousTargetLinks, Unresolved: s.UnresolvedTargetLinks}) {
 		t.Fatalf("coverage %+v does not match the overview %+v", c, s)
 	}

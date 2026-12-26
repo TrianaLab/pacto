@@ -450,7 +450,9 @@ func TestCanonicalNeverServiceRows(t *testing.T) {
 	if p := row(t, owners, fleet.KindOwner, "platform"); p.Services != 3 {
 		t.Errorf("team platform owns %d services, want its three offerings alone", p.Services)
 	}
-	if search.Total != ov.Summary.Services+ov.Summary.GoldenPaths+ov.Summary.InferredServices {
+	declared, _ := q.EntityKeys(fleet.ServicesFilter(fleet.EntityFilter{}, fleet.DeclarationDeclared))
+	inferred, _ := q.EntityKeys(fleet.ServicesFilter(fleet.EntityFilter{}, fleet.DeclarationInferred))
+	if search.Total != len(declared)+ov.Summary.GoldenPaths+len(inferred) {
 		t.Errorf("search %d services, overview %+v", search.Total, ov.Summary)
 	}
 }

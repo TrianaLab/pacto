@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -20,8 +21,16 @@ func TestMCPFleetOverviewTool(t *testing.T) {
 		t.Errorf("required = %v, want none", req)
 	}
 	q := buildProductQuery(t)
-	var ov fleet.Overview
+	var ov struct {
+		fleet.Overview
+		Facts []facts.Fact `json:"facts"`
+	}
 	decode(t, callHandler(t, tool, fleetOverviewHandler(q, false, fleet.NoTools), map[string]any{}), &ov)
+	// the services are the fact services.declared, the one function pacto_fleet_facts answers
+	want, _ := facts.Compute(facts.Input{Q: q}, "services.declared", facts.Scope{})
+	if i := slices.IndexFunc(ov.Facts, func(f facts.Fact) bool { return f.Key == "services.declared" }); i < 0 || ov.Facts[i].Total != want.Total || want.Total != ov.Summary.Knowledge.Services {
+		t.Errorf("facts = %+v, want services.declared %d", ov.Facts, want.Total)
+	}
 	if ov.Meta.SnapshotID != q.SnapshotID() || ov.Meta.AsOf.IsZero() {
 		t.Errorf("meta = %+v", ov.Meta)
 	}
@@ -29,7 +38,7 @@ func TestMCPFleetOverviewTool(t *testing.T) {
 		t.Errorf("summary = %+v", ov.Summary)
 	}
 	text := resultText(t, callHandler(t, tool, fleetOverviewHandler(q, false, fleet.NoTools), map[string]any{}))
-	for _, key := range []string{`"meta"`, `"operationalHealth"`, `"knowledge"`} {
+	for _, key := range []string{`"meta"`, `"operationalHealth"`, `"knowledge"`, `"facts"`} {
 		if !strings.Contains(text, key) {
 			t.Errorf("answer lacks %s:\n%s", key, text)
 		}

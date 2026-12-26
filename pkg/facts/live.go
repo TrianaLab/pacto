@@ -83,8 +83,9 @@ type Change struct {
 // Stage is one delivery Stage as the delivery read answers it.
 type Stage struct {
 	Service, Environment, Namespace, Name string
-	// State is the Stage's one state: paused, failed, frozen, autohold,
-	// waiting, empty, unverified, verified or unknown.
+	// State is the Stage's one state, the step evaluation's Condition
+	// (delivery.StageState): paused, failed, frozen, autohold, waiting, empty,
+	// unverified, verified or unknown (its operations unread).
 	State string
 	Held  int
 	// Version is the version the Stage applied; Verified: its target reports it.
@@ -97,8 +98,8 @@ type Stage struct {
 	Cluster, Candidate, Pointer, Tier string
 	// Offers is what the caller may ask for here (set by Live.Offers only).
 	Offers []Offer
-	// FrozenReason is why a person froze it, PauseMessage why its promoter is down and Level its autonomy level (Live.Offers only).
-	FrozenReason, PauseMessage, Level string
+	// Level is its autonomy level (Live.Offers only); why it is frozen or paused is the step's (Step.HoldWhy).
+	Level string
 }
 
 // Offer is one action on a Stage, whether the caller may ask for it and why.
@@ -142,11 +143,14 @@ func init() {
 		// RC10: the Stages, one per service and environment, and their states
 		"delivery.stages": {Unit: "Stage", Scopes: team, rows: live(stagesWhere(func(Stage) bool { return true }))},
 		"owner.stages":    {Unit: "Stage", Scopes: obj, rows: live(ownerStages)},
-		"stages.paused":   {Unit: "Stage", Scopes: team, rows: live(stagesWhere(func(s Stage) bool { return s.State == "paused" }))},
-		"stages.frozen":   {Unit: "Stage", Scopes: team, rows: live(stagesWhere(func(s Stage) bool { return s.State == "frozen" }))},
-		"stages.waiting":  {Unit: "Stage", Scopes: team, rows: live(stagesWhere(func(s Stage) bool { return s.Held > 0 }))},
-		"settings.gated":  {Unit: "environment", Scopes: nil, rows: live(gatedEnvironments)},
-		"step.held":       {Unit: "decision", Scopes: obj, rows: live(stepHeld)},
+		// a Stage's State is the step evaluation's Condition (delivery.StageState, the one state the step into it leads
+		// with), so a Stage paused, frozen or waiting here is the step's paused, frozen or waiting: never re-derived from
+		// its held count or its freeze flag
+		"stages.paused":  {Unit: "Stage", Scopes: team, rows: live(stagesWhere(condition("paused")))},
+		"stages.frozen":  {Unit: "Stage", Scopes: team, rows: live(stagesWhere(condition("frozen")))},
+		"stages.waiting": {Unit: "Stage", Scopes: team, rows: live(stagesWhere(condition("waiting")))},
+		"settings.gated": {Unit: "environment", Scopes: nil, rows: live(gatedEnvironments)},
+		"step.held":      {Unit: "decision", Scopes: obj, rows: live(stepHeld)},
 		// RC02: what the caller may do on one Stage (object: <service>/<environment>), and what is refused and why
 		"person.actions": {Unit: "action", Scopes: obj, rows: live(offers(true))},
 		"person.refused": {Unit: "action", Scopes: obj, rows: live(offers(false))},
@@ -261,6 +265,11 @@ func stagesWhere(keep func(Stage) bool) func(Input, Scope) ([]string, bool, erro
 		slices.Sort(rows)
 		return rows, true, nil
 	})
+}
+
+// condition keeps the Stages in one state of the step evaluation's Condition.
+func condition(state string) func(Stage) bool {
+	return func(st Stage) bool { return st.State == state }
 }
 
 // ownerStages is the Stages of the services one team owns (object: its owner

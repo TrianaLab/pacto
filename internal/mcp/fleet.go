@@ -1539,7 +1539,7 @@ func fleetOverviewTool() *mcpsdk.Tool {
 			"stale evidence), summary.operationalHealth (available = healthy, unavailable = failing, unknown, notObserved = " +
 			"the revision declares no health capability, degraded = always 0 today), summary.knowledge (described, withGaps, " +
 			"unknown and knowledge.gaps per kind), summary.ownership (consistent, conflicting, unowned, unknown), evaluation " +
-			"coverage, evidence freshness, per-domain and per-scope breakdowns, entry points and firstRisks (undeclaredCalls, " +
+			"coverage, evidence freshness, per-domain and per-scope tallies, facts, entry points and firstRisks (undeclaredCalls, " +
 			"outOfRange and unowned: a count with up to three items, each a kind, key and code that pacto_fleet_entity reads, or unknown with the reason, never 0). unavailable means the " +
 			"target's own health check reports it is not healthy (HEALTH_FAILING); unknown means Pacto cannot tell. Read-only.",
 		InputSchema: inputSchema(map[string]property{}, nil),
@@ -1550,7 +1550,19 @@ func fleetOverviewHandler(q *fleet.Query, link bool, served func(string) bool) m
 	return func(context.Context, *mcpsdk.CallToolRequest, struct{}) (*mcpsdk.CallToolResult, any, error) {
 		ov := q.Overview()
 		fleet.KeepServedTools(ov.Attention.Items, served)
-		return productResult(link, productview.ToOverview)(ov, nil)
+		// the services, inferred services and outside systems are counted by pkg/facts alone, served beside the overview
+		sum := facts.SummaryOf(q)
+		var v any = struct {
+			*fleet.Overview
+			Facts []facts.Fact `json:"facts"`
+		}{ov, sum}
+		if link {
+			out := productview.ToOverview(ov)
+			out.Facts = sum
+			v = out
+		}
+		r, err := jsonResult(v)
+		return r, nil, err
 	}
 }
 

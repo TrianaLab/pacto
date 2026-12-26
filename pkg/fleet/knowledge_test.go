@@ -363,9 +363,10 @@ func TestOwnershipUnknownNotUnowned(t *testing.T) {
 }
 
 func TestOwnershipPartitionHasUnknown(t *testing.T) {
-	sum := ownerBucketFleet(t).Overview().Summary
-	if sum.Ownership.Total() != sum.Services {
-		t.Fatalf("ownership %+v does not partition %d services", sum.Ownership, sum.Services)
+	q := ownerBucketFleet(t)
+	sum := q.Overview().Summary
+	if sum.Ownership.Total() != declaredCount(q) {
+		t.Fatalf("ownership %+v does not partition %d services", sum.Ownership, declaredCount(q))
 	}
 	var o OwnershipTally
 	for _, b := range []string{OwnershipConsistent, OwnershipConflicting, OwnershipUnowned, OwnershipUnknown} {

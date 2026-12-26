@@ -208,3 +208,26 @@ func TestDataShapes(t *testing.T) {
 		t.Errorf("starter offerings of no group: %+v %v", f, err)
 	}
 }
+
+// TestSummaryOfUnknownOnAFailedRead: the overview's summary answers every key,
+// and a key whose fleet read fails is unknown (known false), never 0.
+func TestSummaryOfUnknownOnAFailedRead(t *testing.T) {
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ek := entityKeys
+	defer func() { entityKeys = ek }()
+	entityKeys = func(*fleet.Query, fleet.EntityFilter) ([]string, error) {
+		return nil, errors.New("the fleet read failed")
+	}
+	sum := SummaryOf(fleet.NewQuery(snap))
+	if len(sum) != len(Summary) {
+		t.Fatalf("summary = %+v", sum)
+	}
+	for i, f := range sum {
+		if f.Key != Summary[i] || f.Unit == "" || (f.Known && slices.Contains([]string{"services", "services.declared", "services.inferred", "services.external"}, f.Key)) {
+			t.Errorf("%s = %+v, want unknown with its unit", Summary[i], f)
+		}
+	}
+}

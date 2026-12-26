@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -304,11 +305,11 @@ func TestPrintNonCompliantRanking(t *testing.T) {
 		ServiceCompliance:         fleet.ComplianceTally{NonCompliant: 9},
 		NonCompliantByOwner:       []fleet.OwnerCount{{Key: "team:a", Services: 10, NonCompliant: 3}},
 		NonCompliantBeyondRanking: 4, NonCompliantUnidentified: 2,
-		NonCompliantByDomain: []fleet.DomainCount{{Domain: "pay", Services: 5, NonCompliant: 5}},
+		NonCompliantByDomain: []fleet.DomainCount{{Domain: "pay", NonCompliant: 5}},
 		NonCompliantNoDomain: 3, NonCompliantDomainUnknown: 1,
 	})
 	want := "Non-compliant services by owner (9): team:a 3 of 10, 4 with other owners, 2 with no identified owner\n" +
-		"Non-compliant services by domain (9): pay 5 of 5, 3 with no domain, 1 whose domain is unknown\n"
+		"Non-compliant services by domain (9): pay 5, 3 with no domain, 1 whose domain is unknown\n"
 	if buf.String() != want {
 		t.Errorf("ranking text = %q, want %q", buf.String(), want)
 	}
@@ -527,7 +528,7 @@ func TestOverviewPrinterEdges(t *testing.T) {
 		t.Errorf("domainLabel = %q", got)
 	}
 	var buf bytes.Buffer
-	if printOverviewDomains(&buf, nil); buf.Len() != 0 {
+	if printOverviewDomains(&buf, nil, nil); buf.Len() != 0 {
 		t.Errorf("no domain prints a table: %q", buf.String())
 	}
 }
@@ -1065,5 +1066,15 @@ func TestPrintOfferingTextPublisher(t *testing.T) {
 	}}})
 	if got := buf.String(); strings.Count(got, "publisher:") != 1 || !strings.Contains(got, "    publisher: trianalab (signature unverified)\n") {
 		t.Errorf("offering text:\n%s", got)
+	}
+}
+
+// TestOverviewFirstLineUnknownFacts: a summary fact Pacto cannot tell reads
+// unknown on the overview's first line, never 0.
+func TestOverviewFirstLineUnknownFacts(t *testing.T) {
+	var buf bytes.Buffer
+	printOverviewFirstRisks(&buf, &fleet.Overview{}, []facts.Fact{{Key: "services.declared"}})
+	if line := strings.SplitN(buf.String(), "\n", 2)[0]; line != "fleet     services unknown, unknown inferred, 0 with an owner" {
+		t.Errorf("first line = %q", line)
 	}
 }
