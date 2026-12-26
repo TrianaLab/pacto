@@ -85,7 +85,7 @@ func (s *Service) pinImplements(ctx context.Context, c block.Change) (block.Chan
 		re := refusal.New(code, "edit.implements", msg)
 		if newest != "" {
 			call := block.CallOf(c, map[string]any{"implements": newest})
-			re.Corrects(call.CLI, call.MCP)
+			_ = re.Corrects(call.CLI, call.MCP) // sets re in place
 		}
 		return c, re
 	}

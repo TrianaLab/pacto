@@ -95,7 +95,7 @@ func atOwningLevel(oc *contract.Contract, files map[string][]byte, b producer.Bi
 		refused[i].Message = field + " is a field teams fill, owned by the interface " + name + " (" + LevelName(3) +
 			"): its default is set there for every offering of it, never by the offering (" + LevelName(2) + "), which sets only its adapters' platform fields"
 		call := CallOf(Change{Kind: KindInterface, Name: name, Registry: registry}, map[string]any{"core.properties." + field: node})
-		refused[i].Corrects(call.CLI, call.MCP)
+		_ = refused[i].Corrects(call.CLI, call.MCP) // sets it in place
 	}
 	return refused
 }

@@ -57,7 +57,11 @@ func TestBlockPlanViewParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, _ := json.Marshal(app.BlockPlanView(p, seen))
+	view := app.BlockPlanView(p, seen)
+	for i := range view.Next {
+		view.Next[i].Agent = "" // over MCP the agent's step is the tool call beside it (unified audit R13-36)
+	}
+	want, _ := json.Marshal(view)
 	var gotM, wantM map[string]any
 	_ = json.Unmarshal([]byte(got), &gotM)
 	_ = json.Unmarshal(want, &wantM)

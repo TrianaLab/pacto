@@ -51,7 +51,7 @@ const (
 	// agent goes (cold test 5, C24).
 	RuleDeliver = "When the person says publish, they mean accept the block draft: that publishes the revision, and nothing runs yet. " +
 		"A promote and a provision on a Stage make it run; ask the person before each, and which environment it should reach. Stop once " +
-		"the draft is accepted unless they asked for a running change; then start with pacto_delivery_status for the service, which names " +
+		"the draft is accepted unless they asked for a running change; then start with the delivery status of <name>, which names " +
 		"each environment's Stage."
 
 	// RuleReads is the one read tool for each object.

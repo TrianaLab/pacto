@@ -181,7 +181,7 @@ func (k *Kernel) editedRefs(ctx context.Context, p Plan) []refusal.Refusal {
 			call := CallOf(c, map[string]any{"implements": pinned})
 			out[i].Message += "; the newest revision of the interface " + c.Name + " implements is " + pinned
 			out[i].Path = "edit.implements"
-			out[i].Corrects(call.CLI, call.MCP)
+			_ = out[i].Corrects(call.CLI, call.MCP) // sets it in place
 		}
 	}
 	return out
