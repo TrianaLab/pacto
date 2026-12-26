@@ -19,7 +19,8 @@
   import { untrack, tick } from 'svelte';
   import { ladderRows } from '../../iso/scenes.ts';
   import { actor, session } from '../../../lib/session.svelte.ts';
-  import { mayPublish, mayDraft, ownWant, PLATFORM, teamRef } from '../../data/builder/perm.ts';
+  import { mayPublish, mayDraft, mayNew, ownWant, PLATFORM, teamRef } from '../../data/builder/perm.ts';
+  import { scope as teamScope } from '../../kit/scope.ts';
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark, openSlots } from '../../data/builder/states.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { readPending } from '../../data/builder/drafts.ts';
@@ -44,6 +45,7 @@
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../../data/errors.ts';
   import { live } from '../../data/live.svelte.ts';
+  import { servicesQ } from '../../data/population.ts';
   import { readAttachments, readBackups, readConnection, readEntities, readPreviewState, type BlockChangeBody, type BlockPreview } from '../../data/builder/reads.ts';
   type PreviewState = Awaited<ReturnType<typeof readPreviewState>>;
   import { plural, withQ, q, andList, localStamp, offWhy, stepDownHref, ownerChoices, ownerLossWords } from '../../kit/kit.ts';
@@ -198,10 +200,12 @@
   let svcV = $state<Record<string, string>>({});
   // the team that owns the service drawn: a published one's, as the server reads it (a published service whose team Pacto
   // does not read answers by kit/acting noOwner); a new one's, the owner its form names, else the reader's own team (ownWant)
-  const svcTeam = $derived(model ? model.team : (svcV.owner || (ownWant('create', 'a new service') as { owner: string }).owner));
+  // ownWant carries no owner since R13-01 (it asks of the reader's own objects, MINE): a new service with no owner named is
+  // the reader's own team's, else team platform's, and its permission is asked of MINE, never of that computed name
+  const svcTeam = $derived(model ? model.team : (svcV.owner || teamScope.teams[0] || PLATFORM));
   // audit r3 W03 (RC02): the one permission result (kit/acting mayDraft) decides up front: a view-only person or an agent
   // builds nothing; a person off the owning team draws a draft the team reviews
-  const drawMay = $derived(mayDraft(svcTeam, scope || 'the service'));
+  const drawMay = $derived(model || svcV.owner ? mayDraft(svcTeam, scope || 'the service') : mayNew('create', 'a new service'));
   const can = $derived(drawMay.allowed);
   // undo: reactive, so Undo says "Nothing to undo yet." exactly while the stack is empty (kit/Act)
   const undo = $state<string[]>([]);
@@ -1058,7 +1062,7 @@
   // {#await} in markup: the list shows once its read answered)
   let foundWs = $state<string[] | null>(null);
   $effect(() => { if (selN?.start?.k === 'workload' && !selN.start.workload && !foundWs) void foundWorkloads().then((w) => (foundWs = w)); });
-  const foundWorkloads = () => (foundP ??= readEntities({ kinds: ['service'], declaration: 'inferred', limit: 50 }).then((l) => (l.entities ?? []).map((e) => e.label), () => []));
+  const foundWorkloads = () => (foundP ??= readEntities({ ...servicesQ('inferred'), limit: 50 }).then((l) => (l.entities ?? []).map((e) => e.label), () => []));
   const STARTS: [Start['k'], string, string][] = [['scratch', 'From scratch', 'A name, an owner and its interfaces; fine tune it in its panel'], ['workload', 'From a running workload', 'Adopt a Deployment or StatefulSet Pacto found'], ['repo', 'From a repository folder', 'Read the folder and describe what is there'], ['external', 'An external system', 'Only its interfaces: it runs outside the platform']];
   function newStart(k: Start['k']) {
     const start: Start = k === 'workload' ? { k, workload: '' } : k === 'repo' ? { k, dir: '' } : k === 'external' ? { k, identity: '' } : { k: 'scratch' };
