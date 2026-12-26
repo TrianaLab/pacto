@@ -157,7 +157,7 @@ const refKey = (ref: ObjRef | null | undefined): string => (ref ? `@${ref}` : ''
 // on a change Pacto proposed): its control is not drawn at all, for everyone, rather than disabled
 // loading (R12-01, RC85): the served answer has not landed yet (only before its first answer: the facts client keeps the last
 // one through every refresh). A loading control is busy, never refused: it says once what it reads, never view-only or no owner
-export type May = { allowed: boolean; why: string; who: string; ask: '' | 'draft' | 'access-request' | 'contact'; hidden?: boolean; loading?: boolean };
+export type May = { allowed: boolean; why: string; who: string; ask: '' | 'draft' | 'access-request' | 'contact'; hidden?: boolean; loading?: boolean; unknown?: boolean };
 export const UNOWNED_WHY = (what: string) => `No team owns ${what} yet: a person on a team takes ownership of it first, then acts on it.`;
 export const NO_OWNER_WHY = 'Pacto has not read which team owns it, so who may act on it is unknown: nothing is offered until it does.';
 // READING: the one loading reason, naming the object it is about (R12-01: never "who you are" twice, never unnamed)
@@ -186,7 +186,7 @@ export function mayOf(a: Served, want: Exclude<Want, 'local'>): May {
   const who = (want.owner ?? '').replace(/^team-/, ''), what = want.what || 'it';
   if (a === null) return { allowed: false, why: READING(what), who, ask: '', loading: true };
   // R13-01: the refusal names its object, never "it" with no referent
-  if (a === 'unknown') return { allowed: false, why: `Pacto cannot tell who may act on ${what}, so nothing is offered until it can.`, who, ask: '' };
+  if (a === 'unknown') return { allowed: false, why: `Pacto cannot tell who may act on ${what}, so nothing is offered until it can.`, who, ask: '', unknown: true };
   const m = { allowed: a.allowed, who: a.who, ask: a.ask };
   switch (a.why) {
     case 'change': case 'request': return { ...m, why: '' };
