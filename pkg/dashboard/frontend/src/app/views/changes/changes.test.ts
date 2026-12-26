@@ -401,6 +401,13 @@ describe('the history section', () => {
 });
 
 describe('the compare of two revisions', () => {
+  // R11-31 (RC56): an added list names what it adds
+  it('names each dependency it adds', () => {
+    const cmp = { service: ref('billing'), a: { key: 'r1', version: '1.0.0' }, b: { key: 'r2', version: '1.1.0' }, classification: 'NON_BREAKING', completeness: 'complete', steps: 1, meta,
+      changes: [{ category: 'dependencies', path: 'dependencies', type: 'added', to: 'ledger, payments', classification: 'NON_BREAKING', introducedBy: { key: 'r2', version: '1.1.0' } }] } as RevisionCompare;
+    const body = draw(AggDiff, { name: 'billing', cmp });
+    expect(body.querySelector('[data-diff-named]')!.textContent).toBe('ledger, payments');
+  });
   it('lists every change by section with the revision that introduced it', () => {
     const cmp = { service: ref('billing'), a: { key: 'r1', version: '1.0.0' }, b: { key: 'r6', version: '2.0.1' }, classification: 'BREAKING', completeness: 'complete', steps: 5, meta,
       changes: [{ category: 'operations', path: 'PUT /x', type: 'removed', classification: 'BREAKING', introducedBy: { key: 'r5', version: '2.0.0' } }, { category: 'configuration', path: 'retryBudget', type: 'added', classification: 'NON_BREAKING' }] } as RevisionCompare;
