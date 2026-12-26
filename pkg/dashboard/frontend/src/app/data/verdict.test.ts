@@ -113,3 +113,10 @@ describe('a gate nothing runs', () => {
   });
 
 });
+
+// the promoter's routing tail is said once by the approval rule, never on every row that words a question (R14-24)
+import { questionWords as qw } from './verdict.ts';
+it('a question in words drops the routing tail', () => {
+  expect(qw('Move a to its signed OCI bundle? The applier keeps applying. Asked of: any person, because no team is declared. Declare service.owner to limit who may answer')).toBe('Move a to its signed OCI bundle? The applier keeps applying.');
+  expect(qw('Approve sha256:93b2fbed75ea? Asked of: payments', '3.2.0')).toBe('Approve 3.2.0?');
+});

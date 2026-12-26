@@ -19,7 +19,7 @@ import { fmt, plural, complianceTone, detailHref, addDataHref } from '../../kit/
 import { appHref, hrefFor } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
 import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
-import { sevOf } from '../verdict.ts';
+import { sevOf, questionWords } from '../verdict.ts';
 import { NOT_REPORTED } from '../status.ts';
 import { stageStateOf } from '../stageOps.ts';
 import { readSteps, stepOfStage, stepKey } from './steps.ts';
@@ -81,7 +81,7 @@ export function attentionTally(): Promise<ProductAttentionList> {
   return cached(`attention1:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.fleetAttention({ ...sq, limit: 1 }));
 }
 const decisionOf = (stageOf: (ns: string, stage: string) => string) => (d: NonNullable<Awaited<ReturnType<typeof api.deliveryInflight>>['decisions']>[number]): Decision =>
-  ({ name: d.name, title: d.question || promoteTitle(d), why: d.reason ?? '', outcome: decisionAction(d.type), service: d.service ?? '', mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}`, stage: stageOf(d.namespace, d.stage) });
+  ({ name: d.name, title: d.question ? questionWords(d.question, d.toVersion ?? '') : promoteTitle(d), why: d.reason ?? '', outcome: decisionAction(d.type), service: d.service ?? '', mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}`, stage: stageOf(d.namespace, d.stage) });
 // act is the decision's data-act id, approve:<namespace>/<name>, the id Delivery's confirmation plans
 // stage: the Stage page the decision is about, from the delivery read ('' when it names none Pacto can place)
 export type Decision = { name: string; title: string; why: string; outcome: string; service: string; mayDecide: boolean; act: string; stage?: string };
@@ -172,7 +172,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     dlvP,
   ]);
   const stageOf = (ns: string, stage: string) => { const r = dlv?.environments?.find((x) => x.namespace === ns && x.stage === stage && x.service); return r ? `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}` : ''; };
-  if (inf) palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question || promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })));
+  if (inf) palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question ? questionWords(d.question, d.toVersion ?? '') : promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })));
   return {
     inflight: inf && {
       complete: inf.completeness === 'complete',
@@ -402,7 +402,7 @@ export function installPalette(wait = 200) {
   // the static Add commands take the one offering of their kind once the catalog answers (addsOne)
   void base.then(async () => { const by = new Map((await Promise.all(palette.items.filter((x) => /[?&]find=/.test(x.h)).map(async (x) => [x.h, await addsOne(x)] as const))).filter(([h, y]) => y.h !== h)); if (by.size) palette.items = palette.items.map((x) => by.get(x.h) ?? x); });
   palette.run = (h: string) => { if (h.startsWith('act:')) void openAct(h.slice(4)); };
-  void api.deliveryInflight({}).then((inf) => palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question || promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })))).catch(() => {});
+  void api.deliveryInflight({}).then((inf) => palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question ? questionWords(d.question, d.toVersion ?? '') : promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })))).catch(() => {});
   palette.query = (text: string) => {
     clearTimeout(palT);
     const s = text.trim().replace(/@.*$/, '');
