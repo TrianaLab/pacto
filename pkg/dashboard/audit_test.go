@@ -251,33 +251,48 @@ func TestAuditVerifyAgain(t *testing.T) {
 	}
 }
 
-// TestAuditEventsFactIsThePageCount: the facts audit.events and audit.group
-// (Live.AuditEvents) count the events the page counts for the same filters,
-// and the groups add up to them; filters the log refuses are a refusal.
+// TestAuditEventsFactIsThePageCount: the fact audit.events and its parts
+// audit.events.<group> (Live.AuditEvents) count the events the page counts for
+// the same filters, and the parts, asked in one request with it, add up to it;
+// filters the log refuses are a refusal.
 func TestAuditEventsFactIsThePageCount(t *testing.T) {
 	opts := Options{Audit: auditReader(t), Fleet: fleetOf(statsFleetQuery(t, false))}
 	srv := statsServer(t, opts)
-	fact := func(key, object string) (int, facts.Fact) {
+	facts1 := func(keys []string, object string) (int, map[string]facts.Fact) {
 		t.Helper()
-		code, raw := fetch(t, srv, "/api/facts?keys="+key+"&object="+url.QueryEscape(object))
+		code, raw := fetch(t, srv, "/api/facts?keys="+strings.Join(keys, ",")+"&object="+url.QueryEscape(object))
 		var a facts.Answer
+		out := map[string]facts.Fact{}
 		if code == http.StatusOK {
-			if err := json.Unmarshal([]byte(raw), &a); err != nil || len(a.Facts) != 1 {
-				t.Fatalf("%s %q: %s", key, object, raw)
+			if err := json.Unmarshal([]byte(raw), &a); err != nil || len(a.Facts) != len(keys) {
+				t.Fatalf("%v %q: %s", keys, object, raw)
 			}
-			return code, a.Facts[0]
+			for _, f := range a.Facts {
+				out[f.Key] = f
+			}
 		}
-		return code, facts.Fact{}
+		return code, out
+	}
+	fact := func(key, object string) (int, facts.Fact) {
+		code, m := facts1([]string{key}, object)
+		return code, m[key]
+	}
+	keys := []string{"audit.events"}
+	for _, g := range auditlog.Groups {
+		keys = append(keys, "audit.events."+g)
 	}
 	for _, q := range []string{"", "object=orders,postgresql", "scope=teams&teams=team:t", "action=published&since=" + ago(25).Format(time.RFC3339)} {
 		want := auditPage(t, opts, "?"+q).Total
-		if _, f := fact("audit.events", q); !f.Known || f.Total != want {
+		_, m := facts1(keys, q)
+		if f := m["audit.events"]; !f.Known || f.Total != want {
 			t.Errorf("%q: audit.events %+v, the page counts %d", q, f, want)
 		}
-		_, pub := fact("audit.group", auditlog.GroupPublished+"|"+q)
-		_, ok := fact("audit.group", auditlog.GroupApproved+"|"+q)
-		if pub.Total+ok.Total != want || ok.Total != 0 {
-			t.Errorf("%q: groups pub %d ok %d over %d", q, pub.Total, ok.Total, want)
+		sum := 0
+		for _, g := range auditlog.Groups {
+			sum += m["audit.events."+g].Total
+		}
+		if sum != want || m["audit.events."+auditlog.GroupApproved].Total != 0 {
+			t.Errorf("%q: the groups add up to %d over %d", q, sum, want)
 		}
 	}
 	for _, bad := range []string{"since=yesterday", "nosuch=1", "%zz"} {

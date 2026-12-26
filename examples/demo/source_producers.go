@@ -136,7 +136,7 @@ func demoTabKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query, tab
 	}
 	inventory := map[string][]block.InstalledProducer{demoHubName: {held("cloudnative-pg", "0.23.0"), held("provider-aws", "1.14.0")}, "eu-prod": {}}
 	svc := demoServicePlanner{q: q, byRef: byRef, tab: tab}
-	return block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindOffering: demoContractEdits{demoOfferingPlanner{svc}, svc, reg.own}, block.KindService: svc, block.KindSource: demoSourcePlanner{}, block.KindProducer: demoProducerPlanner{},
+	return block.NewKernel(block.Options{Registry: reg, Signer: demoKernelSigner, Planners: map[block.Kind]block.Planner{block.KindOffering: demoContractEdits{demoOfferingPlanner{svc}, svc, reg.own}, block.KindService: svc, block.KindSource: demoSourcePlanner{}, block.KindProducer: demoProducerPlanner{},
 		block.KindSettings: demoDocumentPlanner{kind: block.KindSettings}, block.KindAgentAccess: demoDocumentPlanner{kind: block.KindAgentAccess},
 		block.KindLadder: demoDocumentPlanner{kind: block.KindLadder, tab: tab}, block.KindPolicy: demoDocumentPlanner{kind: block.KindPolicy, tab: tab}, block.KindPlacement: demoDocumentPlanner{kind: block.KindPlacement}, block.KindCatalog: demoDocumentPlanner{kind: block.KindCatalog},
 		block.KindGoldenPath: demoContractEdits{demoGoldenPathPlanner{q}, svc, reg.own}, block.KindAdoption: demoAdoptionPlanner{},

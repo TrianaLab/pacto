@@ -1,7 +1,11 @@
 [
  "agent.identities",
  "audit.events",
- "audit.group",
+ "audit.events.err",
+ "audit.events.neutral",
+ "audit.events.ok",
+ "audit.events.pub",
+ "audit.events.warn",
  "audit.registries",
  "audit.registriesRead",
  "catalog.golden",

@@ -3,6 +3,9 @@ package block
 import (
 	"context"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -93,49 +96,139 @@ func decideOnce(t *testing.T, s Signer, agent bool, needs []refusal.Code) {
 	}
 }
 
-// TestEveryPublishingKernelReadsItsSigner: the only kernel built with
-// planners is internal/app's BlockKernel, and it reads the caller's signer
-// (Options.Signer), so every write entry point (the CLI, MCP, the
-// dashboard and the seed registry all take their kernel from it) passes
-// Decide; a new kernel constructed anywhere else fails here.
+// TestEveryPublishingKernelReadsItsSigner: a kernel that publishes (its
+// Options name planners) reads the caller's signer (Options.Signer), so
+// Decide judges every write entry point by who signs it; a kernel with no
+// planners publishes nothing and needs none. The rule is judged on the code:
+// every block.NewKernel call in the repository's Go (the demo and the e2e
+// tests' included) is found in its syntax tree, its Options traced to the
+// literal and the field assignments that build them, and a publishing
+// kernel that never sets Signer fails here.
 func TestEveryPublishingKernelReadsItsSigner(t *testing.T) {
-	allowed := map[string]string{
-		"internal/app/block.go":          "Signer: s.blockSigner",
-		"pkg/dashboard/fleet_product.go": "block.NewKernel(block.Options{})", // no planners: it publishes nothing
-	}
 	root := "../.."
-	seen := 0
+	kernels := 0
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		rel, _ := filepath.Rel(root, path)
 		if d.IsDir() {
-			return skipDir(rel, d.Name())
+			// tooling that holds no Go the repository builds: installed
+			// dependencies and version-control or editor folders
+			if d.Name() == "node_modules" || strings.HasPrefix(d.Name(), ".") && path != root {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
 		raw, err := os.ReadFile(path)
-		if err != nil || !strings.Contains(string(raw), "block.NewKernel(") {
+		if err != nil || !strings.Contains(string(raw), "NewKernel(") {
 			return err
 		}
-		seen++
-		if want, ok := allowed[filepath.ToSlash(rel)]; !ok || !strings.Contains(string(raw), want) {
-			t.Errorf("%s builds a block kernel that does not read the caller's signer: take it from app.Service.BlockKernel", rel)
+		f, err := parser.ParseFile(token.NewFileSet(), path, raw, 0)
+		if err != nil {
+			return nil // a fixture that is not Go the compiler builds
+		}
+		rel, _ := filepath.Rel(root, path)
+		for _, k := range publishingKernels(f) {
+			kernels++
+			if k.publishes && !k.signer {
+				t.Errorf("%s: %s builds a block kernel with planners that never sets Options.Signer: read the caller's signer (internal/app Service.blockSigner)", rel, k.at)
+			}
 		}
 		return nil
 	})
-	if err != nil || seen < 2 {
-		t.Fatalf("scan: %v (%d files)", err, seen)
+	if err != nil || kernels < 3 {
+		t.Fatalf("scan: %v (%d kernels)", err, kernels)
 	}
 }
 
-// skipDir skips what holds no source the module builds: dependencies,
-// fixtures, hidden folders, the examples and the e2e tests.
-func skipDir(rel, name string) error {
-	if name == "node_modules" || name == "testdata" || strings.HasPrefix(name, ".") && rel != "." || rel == "examples" || rel == "tests" {
-		return filepath.SkipDir
+// kernelBuild is one block.NewKernel call: whether its Options name
+// planners and a signer.
+type kernelBuild struct {
+	at                string
+	publishes, signer bool
+}
+
+// publishingKernels finds every NewKernel call in f and traces its Options:
+// a literal passed in place, or a variable of the enclosing function built
+// from a literal and field assignments (o.Signer = ...).
+func publishingKernels(f *ast.File) []kernelBuild {
+	var out []kernelBuild
+	for _, decl := range f.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Body == nil {
+			continue
+		}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) != 1 || !isNewKernel(call.Fun) {
+				return true
+			}
+			k := kernelBuild{at: fn.Name.Name}
+			switch a := call.Args[0].(type) {
+			case *ast.CompositeLit:
+				k.publishes, k.signer = optionFields(a)
+			case *ast.Ident:
+				k.publishes, k.signer = traceOptions(fn.Body, a.Name)
+			}
+			out = append(out, k)
+			return true
+		})
 	}
-	return nil
+	return out
+}
+
+func isNewKernel(e ast.Expr) bool {
+	switch f := e.(type) {
+	case *ast.SelectorExpr:
+		return f.Sel.Name == "NewKernel"
+	case *ast.Ident:
+		return f.Name == "NewKernel"
+	}
+	return false
+}
+
+// optionFields reads which of Planners and Signer an Options literal sets.
+func optionFields(c *ast.CompositeLit) (planners, signer bool) {
+	for _, e := range c.Elts {
+		if kv, ok := e.(*ast.KeyValueExpr); ok {
+			if id, ok := kv.Key.(*ast.Ident); ok {
+				planners = planners || id.Name == "Planners"
+				signer = signer || id.Name == "Signer"
+			}
+		}
+	}
+	return planners, signer
+}
+
+// traceOptions reads the Options a variable of body is built with: the
+// literal it is declared or assigned from and its field assignments.
+func traceOptions(body *ast.BlockStmt, name string) (planners, signer bool) {
+	ast.Inspect(body, func(n ast.Node) bool {
+		as, ok := n.(*ast.AssignStmt)
+		if !ok {
+			return true
+		}
+		for i, l := range as.Lhs {
+			if i >= len(as.Rhs) {
+				break
+			}
+			switch x := l.(type) {
+			case *ast.Ident:
+				if c, ok := as.Rhs[i].(*ast.CompositeLit); ok && x.Name == name {
+					p, s := optionFields(c)
+					planners, signer = planners || p, signer || s
+				}
+			case *ast.SelectorExpr:
+				if id, ok := x.X.(*ast.Ident); ok && id.Name == name {
+					planners = planners || x.Sel.Name == "Planners"
+					signer = signer || x.Sel.Name == "Signer"
+				}
+			}
+		}
+		return true
+	})
+	return planners, signer
 }

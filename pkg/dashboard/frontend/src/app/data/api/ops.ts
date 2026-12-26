@@ -58,7 +58,7 @@ export const AUD_PER = 25;
 export const AUD_KEYS: [mock: string, api: keyof AuditQuery][] = [['reg', 'registry'], ['type', 'kind'], ['act', 'action'], ['actor', 'actor'], ['obj', 'object'], ['sig', 'verdict'], ['env', 'environment']];
 export const AUD_RANGES: [string, string, number][] = [['1h', 'Last hour', 36e5], ['24h', 'Last 24 hours', 864e5], ['yesterday', 'Yesterday', 0], ['7d', 'Last 7 days', 7 * 864e5], ['30d', 'Last 30 days', 30 * 864e5], ['90d', 'Last 90 days', 90 * 864e5], ['month', 'This month', 0], ['custom', 'Custom…', 0]];
 // auditFilters is q as get-audit's query string, its keys sorted and lists comma-joined, the page and cursor left out: the
-// object of the facts audit.events and audit.group, so a figure is taken over exactly the read the page lists
+// object of the fact audit.events and its parts audit.events.<group>, so a figure is taken over exactly the read the page lists
 export function auditFilters(q: AuditQuery): string {
   const out = new URLSearchParams();
   for (const [k, v] of Object.entries(q).sort(([a], [b]) => a.localeCompare(b))) {

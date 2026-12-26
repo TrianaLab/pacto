@@ -12,6 +12,10 @@ const (
 	GroupOther     = "neutral" // retired, deleted and every other action
 )
 
+// Groups is every kind of action, in the strip's stacking and legend order:
+// each event is in exactly one, so their counts add up to the log's.
+var Groups = []string{GroupPublished, GroupApproved, GroupWaiting, GroupRefused, GroupOther}
+
 // actionGroups is the group of each action (io.pacto.action) the registry
 // index writes, by its id or its words.
 var actionGroups = map[string]string{
@@ -35,7 +39,7 @@ var dayTwoGroups = map[string]string{
 }
 
 // Group is the kind of action an event's action is: the one grouping the
-// strip's bars (Bucket.Groups) and its legend (fact audit.group) count.
+// strip's bars (Bucket.Groups) and its legend (facts audit.events.<group>) count.
 func Group(action string) string {
 	if g, ok := actionGroups[action]; ok {
 		return g

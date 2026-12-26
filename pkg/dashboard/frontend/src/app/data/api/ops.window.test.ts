@@ -7,7 +7,7 @@ it('This month stays on the Cost lens as the 30 days that hold it, said in words
   expect([costWindow('7'), costWindow(null), costMonthSaid('7')]).toEqual(['7d', '90d', '']);
 });
 
-// the Audit log's figures (audit.events, audit.group) are taken over the very read the page lists: its query as get-audit's
+// the Audit log's figures (audit.events and its parts) are taken over the very read the page lists: its query as get-audit's
 // query string, keys sorted, lists comma-joined, the page and cursor left out
 import { auditFilters } from './ops.ts';
 it('names the Audit log read as one stable query string', () => {

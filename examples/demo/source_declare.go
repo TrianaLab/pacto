@@ -14,6 +14,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -117,6 +118,12 @@ func demoSigningFor(who string) dashboard.DeclareSigning {
 	}
 	return demoSigning()
 }
+
+// demoKernelSigner is who signs what reaches a demo block kernel's Publish:
+// a person publishes through the tab's simulated login (personPublish),
+// never through a kernel, so what reaches one is an agent's or a key's
+// write, which names no person (demoSigningFor signs nothing for it).
+func demoKernelSigner(context.Context, block.Kind) block.Signer { return block.SignerNone }
 
 // demoPersonSigner is the signer of a version who signs through the
 // simulated login.
