@@ -228,6 +228,6 @@ export function acceptLine(c: Check): string {
   // a measured gate says its value against its threshold, the record's one wording (cold test 9 B1)
   if (c.said) return `${c.tri === 'Problem' ? 'Problem' : 'Unknown'}: ${c.said}. Tick to accept the risk.`;
   const why = c.why?.replace(/\.$/, '');
-  const said = c.tri === 'Problem' ? `Problem: ${why ?? 'the check failed'}` : why ? `Unknown: Pacto can't tell whether ${why}` : "Unknown: Pacto can't tell, and the check gave no reason";
+  const said = c.tri === 'Problem' ? `Problem: ${why ?? 'the check failed'}` : why ? (/^[A-Z]/.test(why) ? `Unknown: ${why}` : `Unknown: Pacto can't tell whether ${why}`) : "Unknown: Pacto can't tell, and the check gave no reason";
   return `${said}. Tick to accept the risk.`;
 }

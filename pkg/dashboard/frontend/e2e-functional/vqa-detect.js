@@ -422,7 +422,12 @@ window.__vqaPathCats = function (add, vis, srOnly) {
   // identity's prefix (oidc:, agent:) or a day-2 operation's generated name (payments-restart-50-restart): each reads
   // through the one humanizer (src/app/kit/human.ts). A name in mono (an environment variable, a key) is a value, not copy.
   { const SKIP = 'pre, code, kbd, textarea, script, style, svg, .mono, .codeview, .cv, [data-vqa-overlay], #pacto-signin, .visually-hidden, .sr-only';
-    const RAW = [[/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){2,}\b/, 'a code'], [/(?:^|[\s(])(?:oidc|agent):[\w@.-]+/, "an identity's prefix"], [/\b[a-z][\w-]*-(restart|freeze|unfreeze|pause|resume|scale-override|rotate-secret)-\d+-\1\b/, "an operation's generated name"]];
+    const RAW = [[/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){2,}\b/, 'a code'], [/(?:^|[\s(])(?:oidc|agent):[\w@.-]+/, "an identity's prefix"], [/\b[a-z][\w-]*-(restart|freeze|unfreeze|pause|resume|scale-override|rotate-secret)-\d+-\1\b/, "an operation's generated name"],
+      // R13-07 (RC22): a typed row as its query string, a full digest, a Kubernetes principal, a freeze object's name and a
+      // label written twice read through the humanizer too (raw-text.detector.test.ts holds the same forms)
+      [/(?<![\w/?#=&%.-])[a-z][\w.]*=[^\s&,;]*&[a-z][\w.]*=/, 'a query string'], [/\bsha256:[0-9a-f]{20,}/, 'a full digest'],
+      [/\bsystem:serviceaccount:/, 'a Kubernetes principal'], [/\b[a-z][\w-]*-(?:freeze|pause)-[0-9a-f]+:\s/, "a freeze's object name"],
+      [/\b([A-Za-z][a-z]{2,}(?: [a-z]+)?) \1\b/, 'a doubled label']];
     const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = tw.nextNode(); n; n = tw.nextNode()) { const t = n.data; if (!t || t.trim().length < 4) continue; const pe = n.parentElement; if (!pe || pe.closest(SKIP) || !vis(pe) || srOnly(pe)) continue;
       for (const [re, what] of RAW) { const m = t.match(re); if (m) add('raw-id', pe, `the reader sees ${what} as written, ${m[0].trim()}: "${t.trim().replace(/\s+/g, ' ').slice(0, 90)}"`); } } }

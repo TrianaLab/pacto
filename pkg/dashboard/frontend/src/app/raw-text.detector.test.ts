@@ -60,3 +60,32 @@ it('percent-encoding, API paths, media types, Go durations and gate ids read in 
   const samples = ['Waiting on gate%3Avuln%2Fprod', 'Read /api/fleet/services/payments', 'stored as application/vnd.pacto.bundle.v1+tar', 'scans no older than 168h', `Approve sha256:${'a'.repeat(64)}?`];
   for (const x of samples) { const h = humanText(x); expect(RAW_FORM.filter((re) => re.test(h)), `${x} -> ${h}`).toEqual([]); }
 });
+
+// R13-07 (RC22) property: every string the demo serves (the facts, steps and map fixtures the routes read) reads in words
+// through the one humanizer: no query string, full digest, Kubernetes principal, generated freeze name, UPPER_SNAKE enum,
+// prefixed identity or doubled label survives it. No allow list: a new served form that the humanizer cannot read fails here.
+const RAW_FORMS: [string, RegExp][] = [
+  ['query string', /(?<![\w/?#=&%.-])[a-z][\w.]*=[^\s&,;]*&[a-z][\w.]*=/],
+  ['full digest', /\bsha256:[0-9a-f]{20,}/],
+  ['k8s principal', /\bsystem:serviceaccount:/],
+  ['prefixed identity', /\b(?:oidc|email|user):[^\s]/],
+  ['freeze object name', /\b[a-z][\w-]*-(?:freeze|pause)-[0-9a-f]+:\s/],
+  ['UPPER_SNAKE enum', /\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+\b/],
+  ['doubled label', /\b([A-Za-z][a-z]{2,}(?: [a-z]+)?) \1\b/],
+  ['percent-encoding', /%[0-9A-Fa-f]{2}/],
+];
+const served = (v: unknown, out: string[]) => { if (typeof v === 'string') { if (/\s/.test(v) || /[=&]/.test(v)) out.push(v); } else if (v && typeof v === 'object') for (const x of Object.values(v)) served(x, out); };
+it('every served string reads with no raw form after the humanizer (R13-07)', () => {
+  const dir = join(APP, 'data', 'testdata');
+  const strs: string[] = [];
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.json'))) served(JSON.parse(readFileSync(join(dir, f), 'utf8')), strs);
+  expect(strs.length).toBeGreaterThan(500);
+  const bad = [...new Set(strs)].flatMap((s) => { const h = humanText(s); return RAW_FORMS.filter(([, re]) => re.test(h)).map(([n]) => `${n}: ${h.slice(0, 160)}`); });
+  expect(bad.slice(0, 40)).toEqual([]);
+});
+it('the round-13 raw forms read as names (R13-07)', () => {
+  expect(humanText('The platform map sets 2 gates on this step: block=check&group=platform&holds=0&platform=true&rule=&stages=3&state=unknown&type=check, block=impact&group=platform&holds=0&platform=true&rule=&stages=3&state=unknown&type=impact.')).toBe('The platform map sets 2 gates on this step: Contract check, Impact check.');
+  expect(humanText('payments-freeze-61: frozen by bob@example.com: while the database fails over')).toBe('Frozen by bob@example.com: while the database fails over');
+  expect(humanText('Frozen checkout-freeze-1df47cbc5c: frozen by bob@example.com: while it fails over')).toBe('Frozen by bob@example.com: while it fails over');
+  expect(humanText('Ask to revoke agent access agent access authoring')).toBe('Ask to revoke agent access authoring');
+});
