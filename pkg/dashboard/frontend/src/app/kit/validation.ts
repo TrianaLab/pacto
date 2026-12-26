@@ -1,3 +1,4 @@
+import { guarded } from './keep.ts';
 // One validation result per form (unified audit round 1, U05, RC05): the same result drives the inline message under each
 // field, the enabled state of every action that uses the input (Copy, Review, Publish: each an Act or a Copyable given
 // `why`) and the Review itself, which lists every reason the form would refuse later. A disabled action always shows its
@@ -75,6 +76,8 @@ export const formResult = (rules: Rule[]): Validation => validation(rules);
 let forms = 0;
 export function form(node: HTMLElement, v: Validation) {
   let cur = v, tried = false;
+  // R13-13 (RC83): every form is guarded: what the person typed is never dropped by a close they did not confirm
+  const guard = guarded(node, 'What you typed in this form');
   const touched = new Set<string>();
   const why = document.createElement('span');
   why.className = 'more'; why.dataset.formWhy = ''; why.id = `fw-${++forms}`;
@@ -113,6 +116,6 @@ export function form(node: HTMLElement, v: Validation) {
   apply(); mo.observe(node, { childList: true, subtree: true });
   return {
     update(n: Validation) { cur = n; apply(); },
-    destroy() { mo.disconnect(); why.remove(); node.removeEventListener('submit', stop, true); node.removeEventListener('click', click, true); node.removeEventListener('focusout', left); node.removeEventListener('input', typed); },
+    destroy() { guard.destroy(); mo.disconnect(); why.remove(); node.removeEventListener('submit', stop, true); node.removeEventListener('click', click, true); node.removeEventListener('focusout', left); node.removeEventListener('input', typed); },
   };
 }

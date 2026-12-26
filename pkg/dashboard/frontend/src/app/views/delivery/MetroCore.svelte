@@ -1,5 +1,6 @@
 <script lang="ts" generics="R extends { id: string; name: string }, L extends { id: string; name: string; path: string[] }">
   import { plural } from '../../kit/kit.ts';
+  import { mayClose } from '../../kit/keep.ts';
   import { figAttrs } from '../../data/figures.ts';
   // metroCore() in live mode: stations once, one coloured line per ladder with its own dash, markers on the
   // segments, the legend, the semantic zoom (?focus=env:… or ladder:…) and the list that replaces the map on phones.
@@ -94,16 +95,16 @@
   // clicks: a station zooms in on it, a legend entry on its ladder; inside a zoom, Back or a click outside the card zooms out
   function onclick(e: MouseEvent) {
     const t = e.target as Element;
-    if (t.closest('[data-mup]')) { e.preventDefault(); mZoomOut(F); return; }
+    if (t.closest('[data-mup]')) { e.preventDefault(); if (mayClose()) mZoomOut(F); return; }
     const st = t.closest<HTMLElement>('[data-mst]'); if (st && !t.closest('.mt-card')) { location.hash = mFHref('env:' + st.dataset.mst); return; }
     const hl = t.closest<HTMLElement>('.mt-lb[data-mhl]'); if (hl) { location.hash = mFHref('ladder:' + hl.dataset.mhl); return; }
     // a click on the ladder's isometric drawing (its zoom, Fit, Models or a model) acts there, never zooms out of the ladder
-    if (F && t.closest('.mt-wrap.zoomed .mt-zoomc') && !t.closest('.mt-card, .iso-stage')) { e.preventDefault(); mZoomOut(F); }
+    if (F && t.closest('.mt-wrap.zoomed .mt-zoomc') && !t.closest('.mt-card, .iso-stage')) { e.preventDefault(); if (mayClose()) mZoomOut(F); }
   }
   function onkeydown(e: KeyboardEvent) {
     const t = e.target as Element;
     if (e.key !== 'Escape' || !F || document.querySelector('#dlg-root .dlg') || t.closest?.('textarea, .ovm[open], [aria-expanded="true"]') || (t.matches?.('input:not([type=checkbox]):not([type=radio])') && (t as HTMLInputElement).value)) return;
-    e.preventDefault(); mZoomOut(F);
+    e.preventDefault(); if (mayClose()) mZoomOut(F);
   }
   const over = (e: Event) => { const c = (e.target as Element).closest?.<HTMLElement>('.mt-lb[data-mhl], .mt-map:not(.z) .mt-l[data-mhl]'); if (c) hov = c.dataset.mhl!; };
   const out = (e: Event) => { if ((e.target as Element).closest?.('.mt-lb[data-mhl], .mt-map:not(.z) .mt-l[data-mhl]')) hov = null; };

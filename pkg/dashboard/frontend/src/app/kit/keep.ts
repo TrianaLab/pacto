@@ -34,3 +34,55 @@ export function keptFold(node: HTMLDetailsElement, o: { key: string; open?: bool
   node.addEventListener('toggle', toggled);
   return { update: (n: { key: string; open?: boolean }) => { cur = n; if (n.open) node.open = true; }, destroy: () => node.removeEventListener('toggle', toggled) };
 }
+
+// R13-13 (RC83), the one dirty-form guard. A form a person typed into holds its input until it is saved or the person
+// chooses to discard it: every close path asks this guard first. use:guarded marks a form (every use:form form is guarded
+// through kit/validation.ts; a panel's own form, such as a gate's rule, adds it), and a close path calls mayClose: the
+// map's Esc and click outside (views/delivery/MetroCore), and every change of address (a link, Back, a drawer or dialog the
+// address closes), which the capture listener below holds before any page reads the new address. A reload or closing the
+// tab asks the browser's own question. Nothing typed is ever dropped silently (keep.guard.test.ts drives every path).
+type Held = { why: () => string; saved?: () => void };
+const held = new Set<Held>();
+// unsavedWhy: what the first form holding input would lose, '' when none holds any
+export const unsavedWhy = (): string => { for (const h of held) { const w = h.why(); if (w) return w; } return ''; };
+// holdInput: a form's hold on the guard while why() names what it would lose; answers its release
+export function holdInput(why: () => string, saved?: () => void): () => void { const h = { why, saved }; held.add(h); return () => { held.delete(h); }; }
+// mayClose: whether a close may go on: yes with nothing unsaved, else the person's answer; a discard releases every hold
+export function mayClose(): boolean {
+  const w = unsavedWhy();
+  if (!w) return true;
+  const ok = typeof window !== 'undefined' && typeof window.confirm === 'function' ? window.confirm(`${w} Discard it?`) : false;
+  if (ok) held.clear();
+  return ok;
+}
+// use:guarded={what}: the form holds the guard once the person typed, picked or ticked something in it, until it is
+// submitted or it leaves the page (a save that closes it, a Cancel)
+export function guarded(node: HTMLElement, what = 'What you typed here') {
+  let dirty = false, label = what;
+  const saved = () => { dirty = false; };
+  const release = holdInput(() => (dirty ? `${label} is not saved.` : ''), saved);
+  const typed = (e: Event) => { if ((e.target as Element | null)?.matches?.('input, textarea, select')) dirty = true; };
+  node.addEventListener('input', typed); node.addEventListener('change', typed); node.addEventListener('submit', saved);
+  return {
+    update(w: string) { label = w || what; },
+    destroy() { release(); node.removeEventListener('input', typed); node.removeEventListener('change', typed); node.removeEventListener('submit', saved); },
+  };
+}
+// every change of address asks first; a person who stays keeps the address they were on (replaceState fires no
+// hashchange) and no page sees the change
+if (typeof window !== 'undefined') {
+  // the journeys and detectors read what the guard holds (e2e: a typed form reads unsaved before any close)
+  (window as { __pactoUnsaved?: () => string }).__pactoUnsaved = unsavedWhy;
+  // a write went through the one write path (data/write.ts): what the forms held is saved
+  window.addEventListener('pacto:written', () => { for (const h of held) h.saved?.(); });
+  // a fragment navigation fires popstate before hashchange, and a page may redraw on it: the guard asks there first, going
+  // back to the address it knew (here); the hashchange that follows a declined change finds the old address and stays quiet
+  let here = location.href;
+  window.addEventListener('popstate', (e) => { if (location.href === here) return; if (mayClose()) { here = location.href; return; } e.stopImmediatePropagation(); history.replaceState(history.state, '', here); }, true);
+  window.addEventListener('hashchange', (e) => {
+    if (location.href === e.oldURL && e.newURL !== e.oldURL) { e.stopImmediatePropagation(); return; }
+    if (mayClose()) { here = location.href; return; }
+    e.stopImmediatePropagation(); history.replaceState(history.state, '', e.oldURL); here = e.oldURL;
+  }, true);
+  window.addEventListener('beforeunload', (e) => { if (unsavedWhy()) e.preventDefault(); });
+}

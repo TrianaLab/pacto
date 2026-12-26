@@ -5,6 +5,7 @@
   import { readTeams } from '../../data/delivery.ts';
   import { ruleErr } from '../../data/delivery.ts';
   import type { EditRule } from '../../data/api/arrives.ts';
+  import { guarded } from '../../kit/keep.ts';
   let { r = $bindable(), id }: { r: EditRule; id: string } = $props();
   let teams = $state<string[] | null>([]);
   void readTeams().then((t) => (teams = t));
@@ -15,7 +16,8 @@
   const bad = $derived(ruleErr(r));
 </script>
 
-<div class="gr-f" data-grule={r.t}>
+<!-- R13-13 (RC83): the rule being set holds the one dirty-form guard until Add to draft or Cancel closes it -->
+<div class="gr-f" data-grule={r.t} use:guarded={'The gate check you are setting up'}>
   {#if r.t === 'approval'}
     <ul class="pe-chips" aria-label="Who approves">{#each who as w (w)}<li class="pe-chip">{w.replace(/^team:/, 'team ')}<button type="button" aria-label="Remove {w}" data-appr-rm={w} onclick={() => setWho(who.filter((x) => x !== w))}>×</button></li>{:else}<li class="more">Nobody yet.</li>{/each}</ul>
     <label class="fld"><span>Add a team</span><select data-appr-pick={id} value="" onchange={(e) => { const v = e.currentTarget.value; if (v) setWho([...who, `team:${v}`]); e.currentTarget.value = ''; }}><option value="">Pick a team</option>{#each teams ?? [] as t (t)}<option value={t} disabled={who.includes(`team:${t}`)}>{t}</option>{/each}</select>{#if !teams}<small>Pacto could not read the teams: type one below.</small>{/if}</label>

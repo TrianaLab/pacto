@@ -343,7 +343,8 @@ export async function write<K extends WriteOp>(op: K, ...raw: Args<K>): Promise<
   if (!waits && visible) save(list.filter((p) => !(p.id !== id && I.waits(p) && !p.draft && !p.oper && p.kind === obj.kind && p.name === obj.name)));
   forget();
   for (const f of ears) { try { f(op, obj, result); } catch { /* one listener never stops another */ } }
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event('pacto:refresh'));
+  // R13-13 (RC83): a write saved what the forms held: the one dirty-form guard (kit/keep.ts) lets them close
+  if (typeof window !== 'undefined') { window.dispatchEvent(new Event('pacto:written')); window.dispatchEvent(new Event('pacto:refresh')); }
   return { result, obj, visible, pending };
 }
 
