@@ -10,10 +10,11 @@ import { serveFacts } from '../data/facts.testkit.ts';
 import { BUILD_DRAFTS } from '../data/api/drafts.ts';
 
 // the served drafts.pending of each object the tests mount, from the same drafts (RC12: the list is these rows)
-const pending = (ds: readonly { id: string; kind: string; name: string }[]) => {
+const pending = (ds: readonly { id: string; kind: string; name: string }[] | readonly object[]) => {
+  const xs = ds as readonly { id: string; kind: string; name: string }[];
   const at = (xs: readonly { id: string; kind: string; name: string }[]) => ({ total: xs.length, known: true, rows: xs.map((x) => `${x.id} ${x.kind} ${x.name}`), unit: 'draft' });
   const not = BUILD_DRAFTS.slice(1).split(',');
-  serveFacts({ 'drafts.pending|||||service/pay': at(ds.filter((x) => x.kind === 'service' && x.name === 'pay')), 'drafts.pending|||||offering/postgresql': at(ds.filter((x) => x.kind === 'offering' && x.name === 'postgresql')), [`drafts.pending|||||${BUILD_DRAFTS}`]: at(ds.filter((x) => !not.includes(x.kind))) });
+  serveFacts({ 'drafts.pending|||||service/pay': at(xs.filter((x) => x.kind === 'service' && x.name === 'pay')), 'drafts.pending|||||offering/postgresql': at(xs.filter((x) => x.kind === 'offering' && x.name === 'postgresql')), [`drafts.pending|||||${BUILD_DRAFTS}`]: at(xs.filter((x) => !not.includes(x.kind))) });
 };
 
 const apps: ReturnType<typeof mount>[] = [];

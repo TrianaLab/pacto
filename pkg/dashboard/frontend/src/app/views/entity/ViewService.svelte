@@ -128,9 +128,6 @@ import { sourceTone } from '../../data/facts.ts';
   // cold test 13 C5: its environments in ladder order, the order the header and the Data section list them in
   const order = $derived(ladderRows(m)?.rows.map((r) => r.env) ?? []);
   const dataSaid = $derived(dataSummary(Array.isArray(stores) ? stores : null, order));
-  // RC12: the list under Uses is the served service.uses rows (each dependency once), the answer its figure counts; the
-  // page's own reading of each (its claim, its range, its route) only dresses the row it names
-  const usesRows = $derived(UF.state === 'known' ? UF.rows.map((k): Use => uses.find((u) => (u.dep ?? u.name) === keyName(k)) ?? { name: keyName(k), href: detailHref('svc', keyName(k)), what: '', tone: 'unknown', word: "Can't tell" }) : []);
   const uses = $derived.by<Use[]>(() => {
     const prov = new Set(m.claims.map((c) => c.provider));
     // a finding about the dependency (it names it as its provider) decides its mark whatever its range reads, with the
@@ -235,6 +232,9 @@ import { sourceTone } from '../../data/facts.ts';
   // and the list below draw the same rows ("name" or "name route <route>")
   const CF = $derived(fact('service.callers', { object: m.name }));
   const UF = $derived(fact('service.uses', { object: m.name }));
+  // RC12: the list under Uses is the served service.uses rows (each dependency once), the answer its figure counts; the
+  // page's own reading of each (its claim, its range, its route) only dresses the row it names
+  const usesRows = $derived(UF.state === 'known' ? UF.rows.map((k): Use => uses.find((u) => (u.dep ?? u.name) === keyName(k)) ?? { name: keyName(k), href: detailHref('svc', keyName(k)), what: '', tone: 'unknown', word: "Can't tell" }) : []);
   const callers = $derived(((CF?.state === 'known' ? CF.rows : [])).map((r) => { const [name, route] = r.split(' route '); return { name, how: route ? `route ${route}` : '' }; }));
   // cold test 14 C11: Route a service through this gateway picks the service in a dialog, then opens that service's own
   // builder (its page in edit mode, where it runs) with the route already added: never an empty builder of no service

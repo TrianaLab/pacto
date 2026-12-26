@@ -98,7 +98,7 @@ export function listOffences(f: string, src: string): string[] {
 export function collapseOffences(f: string, src: string): string[] {
   const { ast, code } = tree(f, src);
   const out: string[] = [];
-  const zero = (n: N) => n.type === 'Literal' && (n as { value: unknown }).value === 0;
+  const zero = (n: N) => n.type === 'Literal' && (n as unknown as { value: unknown }).value === 0;
   const total = (n: N) => n.type === 'MemberExpression' && ((n.property as { name?: string }).name === 'total');
   walk(ast, (n) => {
     if (n.type !== 'ConditionalExpression') return;
