@@ -3557,37 +3557,65 @@
   actor: A4
   scenario: 'SEC-C2-SUPPLY-02: default-deny NetworkPolicy peers used namespaceSelector {} -> any pod in any namespace that set a to.pacto.trianalab.io or pacto.trianalab.io/service label reached a provider, and adapter egress reached every tenant''s matching pods.'
   owner: '#452'
-  files: [pkg/block/network.go, integrations/kubernetes/internal/delivery/environments_idp.go, integrations/kubernetes/internal/delivery/environments.go, docs/network-policies.md]
+  files: [pkg/block/network.go, integrations/kubernetes/internal/delivery/environments_idp.go, integrations/kubernetes/internal/delivery/environments.go, integrations/kubernetes/charts/pacto-operator/templates/delivery/pod-labels-admission.yaml, docs/network-policies.md]
   status: fixed
-  fix: 1f5d83a498
+  fix: 8d4803e421
   tests:
     - pkg/block.TestNetworkGoldens
     - integrations/kubernetes/internal/delivery.TestNetworkOfReadsUsedServicesFromTheIndex
-  mutation: 'Making podsOf name namespaceSelector {} again turned TestNetworkGoldens red (noAnyNamespacePeer). Restored green.'
+    - integrations/kubernetes/internal/admission/offeringonly.TestPeerLabelsOnlyFromPactoPlacement
+    - "chart:tests/delivery_pod_labels_test.yaml#under platform it admits the peer labels only from the service's deployer and the workload controllers"
+    - "chart:tests/delivery_pod_labels_test.yaml#renders nothing with delivery and environments but outside profile platform"
+  mutation: 'Making podsOf name namespaceSelector {} again turned TestNetworkGoldens red (noAnyNamespacePeer); admitting any *-deployer account in place of the deployer of the service the template names turned TestPeerLabelsOnlyFromPactoPlacement red (orders-deployer labelled a template payments), and admitting every pod write left the setup probe unrefused. Restored green.'
   # Decision: every pod peer names the namespaces Pacto placed services in
   # for the environment (the promoter's managed state plus the service's
   # own placement), or the policy's own namespace when none is known (a
-  # plan); an adapter's endpoint selector names the claim's own namespace.
-  # Only a route with its own Gateway keeps an any-pod peer, since its
-  # gateway runs where the Gateway implementation does.
+  # plan); an adapter's endpoint selector names the claim's own namespace
+  # (1f5d83a498). Only a route with its own Gateway keeps an any-pod peer,
+  # since its gateway runs where the Gateway implementation does. Inside
+  # those namespaces the pod-labels ValidatingAdmissionPolicy (rendered
+  # where the promoter creates appliers) admits pacto.trianalab.io/service
+  # or a to.pacto.trianalab.io/ label on a workload's pod template only
+  # from <service>-deployer of the namespace, the service the template's
+  # own service label names (the account Pacto's HelmRelease or
+  # Kustomization applies as), on a ReplicaSet or Job only from the
+  # deployment or cronjob controller, and on a Pod only from the workload
+  # controllers with a controller owner reference. An update that keeps
+  # those labels is not checked; break-glass is exempt.
 - id: SEC-C-295
   source: threat-model:A4
   severity: medium
   actor: A4
   scenario: 'SEC-C2-SUPPLY-03: the use allow list was checked only in the kernel, against an unverified newest tag and a self-declared consumer identity, and delivery never checked it -> a consumer the provider does not admit had its use planned and filled.'
   owner: '#452'
-  files: [pkg/block/uses.go, pkg/fleet/consumers.go, pkg/delivery/provision_gate.go]
+  files: [pkg/block/uses.go, pkg/block/kernel.go, pkg/fleet/consumers.go, pkg/delivery/provision_gate.go, internal/app/block.go, internal/app/block_inuse.go]
   status: fixed
-  fix: 146e286f85
+  fix: f30447393b
   tests:
     - pkg/delivery.TestProvisionRefusesAUseTheSignedProviderDoesNotAdmit
+    - pkg/delivery.TestProvisionReadsTheRecordedConsumerDomain
     - pkg/fleet.TestUseAdmitsReadsTheSignedProvider
+    - pkg/fleet.TestSignedRevisionSaysWhetherItJudged
     - pkg/block.TestAllowListReadsTheRepositoryName
-  mutation: 'Skipping useNotes in the parameters gate turned TestProvisionRefusesAUseTheSignedProviderDoesNotAdmit red; reading unsigned provider revisions turned TestUseAdmitsReadsTheSignedProvider red; admitting by service.name turned TestAllowListReadsTheRepositoryName red. Restored green.'
+    - pkg/block.TestAllowListReadsTheSignedProvider
+    - pkg/block.TestAllowListReadsTheRecordedDomain
+  mutation: 'Skipping useNotes in the parameters gate turned TestProvisionRefusesAUseTheSignedProviderDoesNotAdmit red; reading unsigned provider revisions turned TestUseAdmitsReadsTheSignedProvider red; admitting by service.name turned TestAllowListReadsTheRepositoryName red; reading the provider at Registry.Head in place of signedHead turned TestAllowListReadsTheSignedProvider red; using the declared domain in place of recordedDomain turned TestAllowListReadsTheRecordedDomain red; dropping the recorded-domain check in useNotes turned TestProvisionReadsTheRecordedConsumerDomain red. Restored green.'
   # Decision: delivery is the enforcement point. pacto.parameters fails
   # UseNotAllowed for a use the provider's newest signature-verified
   # revision in the consumer's registry does not admit (fleet.UseAdmits),
   # for the consumer the Stage names, from the signed revision delivery
-  # runs. The kernel admits the service the consumer's repository names,
-  # never only its service.name; its plan-time read of the newest tag
-  # stays a preview, since delivery re-checks against what was signed.
+  # runs; the kernel admits the service the consumer's repository names,
+  # never only its service.name (146e286f85). The plan reads the provider
+  # through the same verifier (fleet.Query.SignedRevision, wired as
+  # block.Options.SignedHead): its newest signature-verified revision, which
+  # it pins; NoSignedBundle when Pacto judged the provider's revisions and
+  # none verified; the head as it is only where no verdict was read at all
+  # (no fleet view), which delivery re-checks against what was signed. The
+  # business domain an allow list is checked against is the service.domain
+  # of the consumer's newest signature-verified revision in its repository,
+  # which only its accepted publishers write: a plan or a delivered version
+  # that declares another one is refused UseNotAllowed (publish the domain
+  # move without the use first). No signed settings record a team's
+  # business domain, so the repository's signed record is the binding; a
+  # service never published signed has no record, and its declared domain
+  # stands, since the entry still names the repository's service.
