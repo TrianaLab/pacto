@@ -69,11 +69,11 @@
   import { GP_IS, builderHref, builderOrigin, type BuilderOrigin } from './arrives.ts';
   import { doorSaid, doorTitle } from '../../kit/doors.ts';
   import { removeDraft } from '../../data/facts.ts';
-  import { watch as watchDrafts } from '../../data/draftStore.ts';
+  import { watch as watchDrafts, ownPublished } from '../../data/draftStore.ts';
   import { toastAct } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn } from './addItem.ts';
-  import { expandDeclare, routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { expandDeclare, routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -139,7 +139,9 @@
   // only a new door moves it: the page reads again on every live tick with the same svc, which must never reset a service
   // started here (cold test 1 B7)
   let door: string | undefined;
-  $effect.pre(() => { const s = svc; untrack(() => { if (s !== door) { door = s; scope = s; } }); });
+  // R13-10 (RC46): the door is the service and the origin it came from (from=, which the builder never consumes): another
+  // door (New service after a declare link) starts from that door's own service, never the drawing the last door left open
+  $effect.pre(() => { const s = svc, d = `${s}\u0000${qp.get('from') ?? ''}`; untrack(() => { if (d !== door) { if (door !== undefined) once.clear(); door = d; scope = s; } }); });
   // the service as its page reads it: who calls it and what it calls, and the environments its Stages run in
   // asked: what its read answered (missing: no contract); had: whether this builder ever drew it or found it, so a service
   // that disappears is gone (scopeState), never a read that waits forever (cold test 3 lane J)
@@ -242,7 +244,9 @@
     const meN = node(c, me)!; if (!meN.base) meN.base = { owner: m.team || undefined, domain: m.domain || undefined };
     // RC46: the draft edits the newest published version; one published since it started (another tab, person or agent)
     // re-bases it, and says so
-    if (m.version && rebase(c, m.name, m.version, { owner: m.team || undefined, domain: m.domain || undefined })) { say(`${m.name} ${m.version} was published since this draft started: your changes now apply to ${m.version}.`); keep(); }
+    // R13-10 (RC46): a version this person published (draftStore ownPublished) re-bases the draft without a word: it is no
+    // concurrent publish
+    if (m.version && rebase(c, m.name, m.version, { owner: m.team || undefined, domain: m.domain || undefined })) { if (!ownPublished({ kind: 'service', name: m.name }, m.version)) say(`${m.name} ${m.version} was published since this draft started: your changes now apply to ${m.version}.`); keep(); }
     // its interfaces, so a gateway can route one; and which neighbours are gateways. A service just published from a golden
     // path drew none of its own: what the fleet reads is both its published interfaces and its drawing, so publishing
     // leaves no change behind (round 9, D2: the leave guard said "1 change is not published" right after Published)
@@ -646,7 +650,11 @@
   // trail say Describe a running workload in a contract, never New service <a placeholder name>
   $effect(() => {
     if (qp.get('declare') !== '1' || qp.get('adopt') || me || scope || !read || !cat || !can || once.has('declare')) return;
-    untrack(() => { once.add('declare'); newStart('workload'); });
+    // R13-10 (RC46, RC25): a declare door keeps its object in the address (from=service:<name>) once adopt is consumed, so a
+    // reload or a reopened link describes that service again (its proposed contract, or the draft kept of it), never a blank
+    // workload start under its title
+    const of = (qp.get('from') ?? '').startsWith('service:') ? (qp.get('from') ?? '').slice(8) : '';
+    untrack(() => { once.add('declare'); if (of) void declareSeed(of, of).then(reuseOrDeclare); else newStart('workload'); });
   });
   // the adopt door is the declare flow itself: dropping adopt from the address must not let ?declare=1 start an empty
   // workload start while the seed is read (the found workload's door opened a blank new service)
@@ -980,7 +988,12 @@
   const dupOf = (it: PaletteItem) => (it.offering && !attachable(it.offering, P) && !usesNow.some((u) => u.name === it.offering) ? dupKindWarn(scope, it.label, it.model, usesNow) : '');
   // a new service is owned by the person's team at once, in that team's domain; its name field takes the focus, so a person
   // renames it first
+  // R13-10 (RC46): every new service starts on a drawing of its own (blankCanvas): a start made while the builder still draws
+  // another service's draft (a door opened over it, a From scratch beside a declare) never adds to that draft, never takes its
+  // canvas id (whose record a save would then clear) and never counts its changes in this Review
+  function freshStart() { if (!c.nodes.length && !c.edges.length) return; c = blankCanvas(env, session.data?.user ?? ''); seq = ''; undo.length = 0; saved = JSON.stringify($state.snapshot(c)); edits++; }
   function addService(start: Start, name: string, gateway = false) {
+    if (!me) freshStart();
     let n: CNode | undefined;
     const team = actor().teams[0] ?? '';
     edit(() => { n = addNode(c, { kind: 'service', name, start, gateway, owner: team, domain: start.k === 'scratch' ? teamDomain(team) || undefined : undefined, ports: start.k === 'scratch' || start.k === 'external' ? [{ name: 'api', port: 8080, protocol: 'http' }] : [] }); });
@@ -1050,8 +1063,9 @@
   // R10-07/R10-08 (RC46, RC25): a declare door for a workload this person already started to describe reopens that draft
   // (the one keyed draft, object and source), never a second copy
   function reuseOrDeclare(seed: DeclareSeed) {
-    const had = seed.workload ? draftFrom(`workload:${seed.workload}`, session.data?.user ?? '', names) : '';
-    if (had) { scope = had; say(`Your draft describing ${seed.workload} as ${had} is open again. Discard it under Your changes to start over.`); return; }
+    const me0 = session.data?.user ?? '';
+    const had = (seed.workload ? draftFrom(`workload:${seed.workload}`, me0, names) : '') || (newDrafts(me0, names).includes(seed.name) ? seed.name : '');
+    if (had) { scope = had; say(`Your draft describing ${seed.workload || seed.name} as ${had} is open again. Discard it under Your changes to start over.`); return; }
     startDeclare(seed);
   }
   function startDeclare(seed: DeclareSeed) {
@@ -1059,6 +1073,7 @@
     let n: CNode | undefined;
     // R5-29: a workload no deployment places is placed by the clusters Pacto saw it in
     if (!seed.observed.length) seed = { ...seed, observed: placedIn(seed.clusters, map?.rungs ?? []) };
+    freshStart();
     edit(() => { n = expandDeclare(c, seed, (d) => offs.some((o) => o.n === d), actor().teams[0] ?? ''); });
     scope = n!.name; c.scope = n!.name; keep(); sel = n!.id; tab = 'settings'; startMenu = false;
     const calls = c.edges.filter((e) => e.kind === 'dep' && e.from === n!.id).map((e) => node(c, e.to)?.name ?? ''), uses = c.nodes.filter((x) => x.id.startsWith(`use:${n!.name}:`)).map((x) => x.name);

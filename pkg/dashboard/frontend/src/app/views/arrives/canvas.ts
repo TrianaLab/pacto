@@ -687,6 +687,9 @@ type Drafts = Record<string, Canvas & { seq?: string }>;
 const drafts = (): Drafts => Object.fromEntries(store.all().filter((r) => r.kind === 'canvas' && r.value && typeof r.value === 'object').sort((a, b) => a.at - b.at).map((r) => [r.name, r.value as Canvas & { seq?: string }]));
 const ok = (d: Canvas | undefined): d is Canvas => !!d && Array.isArray(d.nodes) && Array.isArray(d.edges);
 const newId = () => id('cv');
+// blankCanvas (R13-10, RC46): a drawing of its own for a new object, with a canvas id no other draft carries, so a new
+// service started over a drawing that still holds another service's draft never writes into (or clears) that draft
+export const blankCanvas = (env: string, by = ''): Canvas => ({ id: newId(), env, scope: '', by, nodes: [], edges: [] });
 // loadCanvas: the draft of service scope, shown in env; with no service (Build a service), the newest draft whose service
 // is new and unpublished, else an empty one. Every draft it answers carries its id, which saveCanvas files it under.
 // by: the person opening it; a draft kept before drafts named their person is taken by whoever opens it first
@@ -694,7 +697,7 @@ const newId = () => id('cv');
 // unfinished new service (newDrafts) to continue
 export function loadCanvas(env: string, scope = '', by = ''): Canvas {
   const d = Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by).reverse().find((x) => (x.scope ?? '') === scope);
-  if (!d) return { id: newId(), env, scope, by, nodes: [], edges: [] };
+  if (!d) return { ...blankCanvas(env, by), scope };
   const r: Canvas & { seq?: string } = { ...d, env, by, id: d.id ?? newId() };
   delete r.seq;
   return r;
