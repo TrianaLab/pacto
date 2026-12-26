@@ -51,6 +51,8 @@
   // a marked node's label lines and its height: every line of the label, then its code on a line of its own
   const markLines = (n: FocusNode, w: number) => wrapAll(n.label, (GL[n.tone || 'none'] ? w - 40 : w - 20), 7.4);
   const subLines = (n: FocusNode, w: number) => (n.sub ? wrapAll(n.sub, w - 18, 6.2) : []);
+  // the centre's sub, every line of it (its fit floor: wrapped whole, never cut)
+  const cSub = (w: number) => (spec.center.sub ? wrapAll(spec.center.sub, w - 16, 6.2) : []);
   const markH = (n: FocusNode, w: number) => (n.mark ? markLines(n, w).length * 16 + subLines(n, w).length * 14 + (n.sub ? 8 : 0) + 12 : 0);
   const layout = $derived.by(() => {
     const L = cap(spec.left || []), R = cap(spec.right || []); const out: Item[] = []; let H: number; let W = W0;
@@ -70,17 +72,23 @@
       }
       // a marked node wraps its whole label: every node of the drawing is as tall as the tallest one needs
       nh = Math.max(nh, ...L.concat(R).map((n) => markH(n, nw)));
-      let gp0: string | null = null, gx = 0; const gOff = L.map((n) => { if (n.grp && n.grp !== gp0) { gp0 = n.grp; gx += 22; } return gx; }); // revisions grouped: a heading above each group
-      const rows = Math.max(L.length, R.length, 2); H = top + Math.max(rows * (nh + gp), L.length * (nh + gp) + gx) + 8; const cx = fit && !L.length ? 0 : fit && !R.length ? W - cw : (W - cw) / 2, ch = 78, cy = top + (H - top - ch) / 2;
+      // revisions grouped on the left, and checks grouped by verdict on the right (R13-16): a heading above each group
+      const offs = (A: FocusNode[]) => { let g0: string | null = null, x = 0; return { at: A.map((n) => { if (n.grp && n.grp !== g0) { g0 = n.grp; x += 22; } return x; }), sum: () => x }; };
+      const oL = offs(L), oR = offs(R), gOff = oL.at, gx = oL.sum(), gOffR = oR.at, rx = oR.sum();
+      // the centre's sub wraps whole (its fit floor, R13-16): the box grows a line for each, never a cut "some fail, s…"
+      const ch = 64 + Math.max(1, cSub(cw).length) * 14;
+      const rows = Math.max(L.length, R.length, 2); H = top + Math.max(rows * (nh + gp), L.length * (nh + gp) + gx, R.length * (nh + gp) + rx, ch + 8) + 8; const cx = fit && !L.length ? 0 : fit && !R.length ? W - cw : (W - cw) / 2, cy = top + (H - top - ch) / 2;
       const gapPx = cx - nw - 24;
       if (spec.lt) out.push({ k: 't', x: 0, y: 14, cls: 'fn-t', text: spec.lt });
       if (spec.rt) out.push({ k: 't', x: W, y: 14, end: true, cls: 'fn-t', text: spec.rt, fig: spec.rtFig });
       const yL = (i: number, n: number, x = 0) => top + ((H - top) - n * (nh + gp) - x) / 2 + i * (nh + gp); const yLL = (i: number) => yL(i, L.length, gx) + gOff[i];
       L.forEach((n, i) => { if (n.grp && (!i || gOff[i] !== gOff[i - 1])) out.push({ k: 't', x: 0, y: yLL(i) - 7, cls: 'fn-t fn-gt', text: n.grp }); });
       L.forEach((n, i) => { const y = yLL(i); out.push({ k: 'edge', x0: nw, y0: y + nh / 2, x1: cx - 2, y1: cy + ch / 2 + (i - (L.length - 1) / 2) * 6, e: n.edge ?? {}, at: [nw + 8, y + nh / 2 - 8, 'start', gapPx] }); });
-      R.forEach((n, i) => { const y = yL(i, R.length); out.push({ k: 'edge', x0: cx + cw, y0: cy + ch / 2 + (i - (R.length - 1) / 2) * 6, x1: W - nw - 2, y1: y + nh / 2, e: n.edge ?? {}, at: [W - nw - 14, y + nh / 2 - 9, 'end', gapPx] }); });
+      const yRR = (i: number) => yL(i, R.length, rx) + gOffR[i];
+      R.forEach((n, i) => { if (n.grp && (!i || gOffR[i] !== gOffR[i - 1])) out.push({ k: 't', x: W, y: yRR(i) - 7, end: true, cls: 'fn-t fn-gt', text: n.grp }); });
+      R.forEach((n, i) => { const y = yRR(i); out.push({ k: 'edge', x0: cx + cw, y0: cy + ch / 2 + (i - (R.length - 1) / 2) * 6, x1: W - nw - 2, y1: y + nh / 2, e: n.edge ?? {}, at: [W - nw - 14, y + nh / 2 - 9, 'end', gapPx] }); });
       L.forEach((n, i) => out.push({ k: 'node', n, x: 0, y: yLL(i), w: nw, h: nh, side: 'l' }));
-      R.forEach((n, i) => out.push({ k: 'node', n, x: W - nw, y: yL(i, R.length), w: nw, h: nh, side: 'r' }));
+      R.forEach((n, i) => out.push({ k: 'node', n, x: W - nw, y: yRR(i), w: nw, h: nh, side: 'r' }));
       out.push({ k: 'center', x: cx, y: cy, w: cw, h: ch });
     } else {
       const nw = W - 28, gp = 10; let y = 0;
@@ -93,11 +101,12 @@
       }
       const cy = y + (L.length ? 10 : 0);
       if (L.length) out.push({ k: 'rail', d: `M14,${l0 + 22} V${cy + 30} H24`, stroke: 'var(--c-border-strong)', arrow: true });
-      out.push({ k: 'center', x: 28, y: cy, w: nw, h: 60 });
-      y = cy + 60 + 16; if (spec.rt && R.length) { out.push({ k: 't', x: 28, y: y + 4, cls: 'fn-t', text: spec.rt, fig: spec.rtFig }); y += 14; }
-      let lastH = 44;
-      for (const n of R) { const nh = Math.max(44, markH(n, nw)); lastH = nh; out.push({ k: 'rail', d: `M14,${y + nh / 2} H26`, stroke: TONE[n.edge?.tone || 'none'], arrow: true }, { k: 'node', n, x: 28, y, w: nw, h: nh, side: 'r' }); y += nh + gp; }
-      if (R.length) out.push({ k: 'rail', d: `M14,${cy + 60} V${y - gp - lastH / 2}`, stroke: 'var(--c-border-strong)', arrow: false });
+      const chN = 46 + Math.max(1, cSub(nw).length) * 14;
+      out.push({ k: 'center', x: 28, y: cy, w: nw, h: chN });
+      y = cy + chN + 16; if (spec.rt && R.length) { out.push({ k: 't', x: 28, y: y + 4, cls: 'fn-t', text: spec.rt, fig: spec.rtFig }); y += 14; }
+      let lastH = 44, rg: string | null = null;
+      for (const n of R) { if (n.grp && n.grp !== rg) { rg = n.grp; out.push({ k: 't', x: 28, y: y + 12, cls: 'fn-t fn-gt', text: n.grp }); y += 20; } const nh = Math.max(44, markH(n, nw)); lastH = nh; out.push({ k: 'rail', d: `M14,${y + nh / 2} H26`, stroke: TONE[n.edge?.tone || 'none'], arrow: true }, { k: 'node', n, x: 28, y, w: nw, h: nh, side: 'r' }); y += nh + gp; }
+      if (R.length) out.push({ k: 'rail', d: `M14,${cy + chN} V${y - gp - lastH / 2}`, stroke: 'var(--c-border-strong)', arrow: false });
       H = y + 4;
     }
     return { items: out, H, W };
@@ -136,6 +145,6 @@
 
 {#snippet centerInner(x: number, y: number, w: number, h: number)}
   {@const c = spec.center}{@const CL = wrap2((GL[c.tone ?? ''] ? GL[c.tone ?? ''] + ' ' : '') + c.label, w - 20, 8.6)}{@const two = CL.length > 1}
-  <rect {x} {y} width={w} height={h} rx="8" class="fc-box" stroke={TONE[c.tone || 'accent']}/><text text-anchor="middle" class="fc-l{CL.small ? ' fn-sm' : ''}">{#if narrow}{@render tsp(CL, x + w / 2, y + (two ? 17 : 26), 21)}{:else}{@render tsp(CL, x + w / 2, y + (two ? 24 : 32), 23)}{/if}</text><text x={x + w / 2} y={y + (narrow ? (two ? 55 : 46) : two ? 66 : 54)} text-anchor="middle" class="fn-s">{fitTxt(c.sub || '', w - 16, 6.2)}</text>{#if !narrow}<title>{c.label} · {c.sub || ''}</title>{/if}
+  <rect {x} {y} width={w} height={h} rx="8" class="fc-box" stroke={TONE[c.tone || 'accent']}/><text text-anchor="middle" class="fc-l{CL.small ? ' fn-sm' : ''}">{#if narrow}{@render tsp(CL, x + w / 2, y + (two ? 17 : 26), 21)}{:else}{@render tsp(CL, x + w / 2, y + (two ? 24 : 32), 23)}{/if}</text><text text-anchor="middle" class="fn-s">{@render tsp(cSub(w), x + w / 2, y + (narrow ? (two ? 55 : 46) : two ? 66 : 54), 14)}</text>{#if !narrow}<title>{c.label} · {c.sub || ''}</title>{/if}
 {/snippet}
 <defs><marker id="ar-{id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>{#each layout.items as it, i (i)}{#if it.k === 't'}<text x={it.x} y={it.y} text-anchor={it.end ? 'end' : undefined} class={it.cls} data-fact={it.fig?.key} data-fact-value={it.fig ? it.fig.total : undefined}>{it.text}</text>{:else if it.k === 'edge'}{@render edge(it.x0, it.y0, it.x1, it.y1, it.e, it.at)}{:else if it.k === 'rail'}<path d={it.d} stroke={it.stroke} stroke-width="2" fill="none" marker-end={it.arrow ? marker : undefined}/>{:else if it.k === 'node'}{@render node(it.n, it.x, it.y, it.w, it.h, it.side)}{:else}{#if spec.center.href}<a href={spec.center.href} class="fc fc-a">{@render centerInner(it.x, it.y, it.w, it.h)}</a>{:else}<g class="fc" data-ent={narrow ? undefined : spec.center.ent}>{@render centerInner(it.x, it.y, it.w, it.h)}</g>{/if}{/if}{/each}{#each layout.items as it, i (i)}{#if it.k === 'edge'}{@render edge(it.x0, it.y0, it.x1, it.y1, it.e, it.at, true)}{/if}{/each}</svg>{#if panel && rest.length}<div class="fpanel" data-more-list={panel}><p class="h4">{(panel === 'l' ? spec.lt : spec.rt) || 'More'} <span class="more">the rest</span></p><ul class="rows">{#each rest as n, i (i)}{@const h = hrefOf(n)}<li>{#if h}<a class="t1" href={h} data-ent={n.ent}>{n.label}</a>{:else}<span class="t1">{n.label}</span>{/if}{#if n.sub}<span class="s">{n.sub}</span>{/if}</li>{/each}</ul></div>{/if}<p class="visually-hidden">{summary}</p></div>
