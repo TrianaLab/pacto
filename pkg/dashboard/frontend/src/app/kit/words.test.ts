@@ -28,3 +28,10 @@ describe('R14-13 sentence and R14-33 shared helpers', () => {
     expect(modKey({ platform: 'Win32' })).toBe('Ctrl');
   });
 });
+it('R14-33: no component writes the command key by hand: it reads modKey (Ctrl K on Windows, ⌘ K on macOS)', () => {
+  const files: string[] = [];
+  const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith('.svelte')) files.push(p); } };
+  walk(join(__dirname, '..'));
+  const bad = files.filter((f) => /(?:>|")[^<"]*\b(?:Ctrl|Cmd|⌘)\s*\+?\s*K\b/.test(readFileSync(f, 'utf8').replace(/<script\b[\s\S]*?<\/script>|<!--[\s\S]*?-->/g, '')));
+  expect(bad).toEqual([]);
+});

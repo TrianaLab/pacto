@@ -10,6 +10,8 @@
   import { LEVEL_SAID, sharedMode, frame } from './data/frame.svelte.ts';
   import Waiting, { booting } from './kit/Waiting.svelte';
   import { humanText } from './kit/human.ts';
+  // R14-33: the platform's command key (⌘ K on Apple devices, Ctrl K elsewhere)
+  import { modKey, isApple } from './kit/words.ts';
   import { ui, nav, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, nextAction, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
   import { leaveAsk } from './router.ts';
@@ -357,7 +359,7 @@
 <header class="topbar" bind:this={topEl}>
   <button class="icon-btn menu-btn" id="menu-btn" aria-label={navOpen ? 'Close navigation' : 'Open navigation'} aria-controls="side" aria-expanded={navOpen} onclick={() => (navOpen = !navOpen)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <a class="logo" href="#/"><svg class="logo-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6 5 12l5 6"/><path d="M14 6l5 6-5 6"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>Pacto {#if version}<span class="ver">v{version}</span>{/if}</a>
-  <button class="top-search" id="top-search" type="button" aria-label="Search or run a command… Ctrl K" aria-keyshortcuts="Control+K" title="Search or run a command (Ctrl K)" onclick={openSearch}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or run a command…</span><kbd>Ctrl K</kbd></button>
+  <button class="top-search" id="top-search" type="button" aria-label="Search or run a command… {modKey()} K" aria-keyshortcuts={isApple() ? 'Meta+K' : 'Control+K'} title="Search or run a command ({modKey()} K)" onclick={openSearch}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or run a command…</span><kbd>{modKey()} K</kbd></button>
   <div class="top-r">
     <UpdBar />
     <button type="button" class="icon-btn" id="help-btn" aria-haspopup="dialog" aria-label="Help: the glossary and keyboard shortcuts" title="Help: the glossary and keyboard shortcuts" onclick={() => openGlossary()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.7-2.5 2-2.5 3.5M12 17h.01"/></svg></button>
