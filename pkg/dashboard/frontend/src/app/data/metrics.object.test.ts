@@ -10,7 +10,8 @@ import { join } from 'node:path';
 const api = vi.hoisted(() => ({ statsRecords: vi.fn(), stats: vi.fn(), facts: vi.fn() }));
 vi.mock('../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/api.ts')>()), api }));
 
-import { FIGS, figureOf, figuresOf, drillHref, chipsOf, figureShown, figureLabel, kindOf, DEPLOY_FREQUENCY, runOutcomeWord, runAuditHref, runEnvWord, runGateWord, type Obj, type ObjKind } from './metrics.ts';
+import { recordHref } from './ax/events.ts';
+import { FIGS, figureOf, figuresOf, drillHref, chipsOf, figureShown, figureLabel, kindOf, DEPLOY_FREQUENCY, runOutcomeWord, runEnvWord, runGateWord, type Obj, type ObjKind } from './metrics.ts';
 import { resetCore } from './core.ts';
 import { pages } from '../views/ops/area.ts';
 import type { Route } from '../router.ts';
@@ -107,10 +108,9 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
     const r = { id: '0c7dca91-7c97-382b-cb85-26cbcd240155', type: 'rollback', outcome: 'succeeded', service: 'payments-api', recordedAt: '2026-12-01T10:00:00Z', newRevision: '1.2.0' };
     expect(runOutcomeWord(r, 'changeFailures')).toMatch(/counts as a change failure/);
     expect(runGateWord(r)).not.toMatch(/no gate verdict/);
-    // R14-12 (RC33): by its id alone, never a time window that catches the next run's record
-    const q = new URLSearchParams(runAuditHref(r).split('?')[1]);
-    expect(q.get('q')).toBe(r.id);
-    expect([...q.keys()].filter((k) => ['range', 'from', 'to'].includes(k))).toEqual([]);
+    // R14-12 (RC33): the one exact record link by its id, never a free-text search or a time window
+    const q = new URLSearchParams(recordHref(r.id).split('?')[1]);
+    expect([...q]).toEqual([['focus', r.id], ['show', 'all']]);
   });
   it('a run row and its drawer name the environment the run counted in (R11-02)', () => {
     expect(runEnvWord({ kind: 'operation', type: 'promote', environment: 'production' })).toBe('production');

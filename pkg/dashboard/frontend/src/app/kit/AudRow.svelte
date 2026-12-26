@@ -7,7 +7,6 @@
   import Sw from './Sw.svelte';
   import Copyable from './Copyable.svelte';
   import { withQ, short } from './kit.ts';
-  import { eventHref } from './drill.ts';
   import { recordHref } from '../data/ax/events.ts';
   import { refusalSaid } from '../data/refusal.ts';
   // home: where the object lives when the caller knows it (an entity page's Audit log: every event is about that entity)
@@ -15,7 +14,7 @@
   // back: the object a per-object section is about: the row then opens its own record, isolated, with "Back to <back>"
   // subj: the artifact a referrer (an approval, a signature) refers to, from the same list: its version names the row
   let { e, mini = false, home = '', back = '', prev = null, subj = null }: { e: AuditEvent; mini?: boolean; home?: string; back?: string; prev?: AuditEvent | null; subj?: AuditEvent | null } = $props();
-  const record = $derived(back ? recordHref(e, { label: back }) : eventHref(e.digest));
+  const record = $derived(recordHref(e.digest, back ? { label: back } : undefined));
   const sig = $derived(audSigOf(e));
   const ver = $derived(audVer(e) || (subj ? audVer(subj) : ''));
   const was = $derived(prev ? audVer(prev) : '');

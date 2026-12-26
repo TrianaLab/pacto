@@ -94,7 +94,7 @@ export const pages = [
   page({
     match: at('audit'), view: ViewAudit,
     // R4-17 (RC52): an event the address zooms to that the Audit log has not is said, never the whole log silently
-    refuse: (pr, r) => (r.query.get('focus') && !pr.ev ? [['focus', 'no event with that digest is in the Audit log, so the page shows the whole log']] : []),
+    refuse: (pr, r) => (r.query.get('focus') && !pr.ev ? [['focus', 'no record with that id is in the Audit log, so the page shows the whole log']] : []),
     load: async (r) => {
       const p = r.query;
       const query = auditQuery(p);
@@ -106,7 +106,9 @@ export const pages = [
       const wide = chain && wide0 && (query.action?.length || query.kind?.length) ? await withSubjects(wide0) : wide0;
       // a zoomed event outside the filtered view is looked up by its digest; the chain keeps the list's scope and filters
       // (R8-14: a focus narrows and never widens; events.test.ts holds every audit read to it)
-      const ev = focus ? (wide?.events?.find((e) => e.digest === focus) ?? (await readAudit({ match: focus })).events?.find((e) => e.digest === focus) ?? null) : null;
+      // RC33: focus is a record's exact id (recordHref): its digest, or the run id its decision records name
+      const isIt = (e: { digest: string; run?: string }) => e.digest === focus || (!!e.run && e.run === focus);
+      const ev = focus ? (wide?.events?.find(isIt) ?? (await readAudit({ match: focus })).events?.find(isIt) ?? null) : null;
       return { page, wide, ev, query, teams: teams ?? [], nearest: page.total ? null : await nearestOf(query) };
     },
   }),

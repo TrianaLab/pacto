@@ -47,9 +47,11 @@ export function about(e: AuditEvent, s: Subject, objs: string[]): boolean {
 }
 export const eventsAbout = (events: readonly AuditEvent[], s: Subject, objs: string[]) => events.filter((e) => about(e, s, objs));
 
-// recordHref: the event's own record in the Audit log, isolated (focus=, every team's events: an object's record is read
-// whatever the Showing), carrying the way back to the object it was opened from
-export const recordHref = (e: AuditEvent, from: { label: string; href?: string }) => drill(`#/audit?${new URLSearchParams({ focus: e.digest, ...(e.object ? { obj: e.object } : {}), show: 'all' })}`, from);
+// recordHref (RC33): the one link to one Audit log record, by its exact id: an event's digest or the run id its decision
+// records name (io.pacto.run). The log opens that record alone (focus=, every team's events: a record is read whatever the
+// Showing), carrying the way back to where it was opened from when from is given. Never a free-text search
+// (auditLinks.arch.test.ts fails any #/audit address with a q key).
+export const recordHref = (id: string, from?: { label: string; href?: string }) => { const h = `#/audit?${new URLSearchParams({ focus: id, show: 'all' })}`; return from ? drill(h, from) : h; };
 
 // objectAuditHref (R9-17, RC33): an object's events in the Audit log, by the exact object (obj=) and, when the page knows
 // the record, its digest (focus=), never a free-text search (q=payments matched 129 events of every object naming it).
