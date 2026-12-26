@@ -12,3 +12,19 @@ describe('possessive', () => {
     expect(bad).toEqual([]);
   }, 30_000);
 });
+
+import { sentence, isKnown, article, capFirst, modKey } from './words.ts';
+describe('R14-13 sentence and R14-33 shared helpers', () => {
+  it('sentence refuses a placeholder figure', () => {
+    expect(sentence`it calls ${'3 services'}.`).toBe('it calls 3 services.');
+    for (const v of ['…', '...', 'unknown', '', null, undefined, NaN, '?']) expect(sentence`it calls ${v}.`, String(v)).toBeNull();
+    expect(isKnown(0)).toBe(true);
+  });
+  it('picks a or an by sound, capitalises only the first letter and names the platform key', () => {
+    expect(['http-route', 'HTTP route', 'RDS database', 'S3 bucket', 'offering', 'hour'].map(article)).toEqual(['an', 'an', 'an', 'an', 'an', 'an']);
+    expect(['user', 'URL', 'database', 'Kafka topic', 'unit', 'one-off'].map(article)).toEqual(['a', 'a', 'a', 'a', 'a', 'a']);
+    expect(capFirst('aWS RDS')).toBe('AWS RDS');
+    expect(modKey({ platform: 'MacIntel' })).toBe('⌘');
+    expect(modKey({ platform: 'Win32' })).toBe('Ctrl');
+  });
+});

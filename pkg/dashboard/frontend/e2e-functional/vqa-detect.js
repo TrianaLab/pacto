@@ -449,7 +449,12 @@ window.__vqaPathCats = function (add, vis, srOnly) {
       // label written twice read through the humanizer too (raw-text.detector.test.ts holds the same forms)
       [/(?<![\w/?#=&%.-])[a-z][\w.]*=[^\s&,;]*&[a-z][\w.]*=/, 'a query string'], [/\bsha256:[0-9a-f]{20,}/, 'a full digest'],
       [/\bsystem:serviceaccount:/, 'a Kubernetes principal'], [/\b[a-z][\w-]*-(?:freeze|pause)-[0-9a-f]+:\s/, "a freeze's object name"],
-      [/\b([A-Za-z][a-z]{2,}(?: [a-z]+)?) \1\b/, 'a doubled label']];
+      [/\b([A-Za-z][a-z]{2,}(?: [a-z]+)?) \1\b/, 'a doubled label'],
+      // R14-15 (RC22): a contract field path, a CI signer, an API path and a gate's key read in words too
+      [/\b(?:interfaces|dependencies|configurations|policies|environments|gates|stages)\[name=/, 'a field path'], [/\brepo:[^\s:]+:ref:/, 'a CI signer'],
+      [/(?:^|\s)\/api\/[\w/-]+/, 'an API path'], [/\bgates? (?:vuln|person|waves|soak)\b|\b(?:vuln|person|waves|soak) gate\b/, "a gate's key"],
+      // R14-13 (RC60): a placeholder never stands in a sentence for a figure ("it calls ….", "unknown services")
+      [/\b(?:calls|uses|has|of|with|and|reads)\s+(?:…|\.\.\.)(?=[\s.,;]|$)/, 'a placeholder for a figure'], [/\bunknown\s+(?:services|dependencies|teams|changes|to-dos|targets|calls)\b/, "'unknown' as a count"]];
     const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = tw.nextNode(); n; n = tw.nextNode()) { const t = n.data; if (!t || t.trim().length < 4) continue; const pe = n.parentElement; if (!pe || pe.closest(SKIP) || !vis(pe) || srOnly(pe)) continue;
       for (const [re, what] of RAW) { const m = t.match(re); if (m) add('raw-id', pe, `the reader sees ${what} as written, ${m[0].trim()}: "${t.trim().replace(/\s+/g, ' ').slice(0, 90)}"`); } } }
