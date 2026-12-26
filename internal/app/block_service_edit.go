@@ -422,19 +422,21 @@ func publishDraft(ctx context.Context, s *Service, p block.Plan, a block.Approva
 	case head != nil:
 		return block.Ref{}, refusal.New(refusal.VersionConflict, "edit.version", repo+" already holds version "+version+": set the next version")
 	}
-	return pushVersionOrDraft(ctx, reg, repo, version, files, sc.Signer, a)
+	return pushVersionOrDraft(ctx, reg, repo, version, files, sc, a)
 }
 
 // pushVersionOrDraft is the one write of a reviewed bundle: an agent's
 // approval (MCP, --draft) writes repo's next draft-<n> tag, never version;
 // a person's writes version. Every planner that pushes a bundle at a
 // version writes through it, so no agent publish pushes a semver tag
-// (unified audit R9-14).
-func pushVersionOrDraft(ctx context.Context, reg publish.Registry, repo, version string, files map[string][]byte, signer signing.Signer, a block.Approval) (block.Ref, error) {
-	if a.Agent {
-		return pushDraftBundle(ctx, reg, repo, files, signer)
+// (unified audit R9-14), and neither does a login that names no person
+// (R12-13; a key or no signer already reached here as an agent, through
+// block.Decide).
+func pushVersionOrDraft(ctx context.Context, reg publish.Registry, repo, version string, files map[string][]byte, sc signerChoice, a block.Approval) (block.Ref, error) {
+	if a.Agent || sc.Source == signerLogin && !sc.MayDeclare {
+		return pushDraftBundle(ctx, reg, repo, files, sc.Signer)
 	}
-	digest, err := pushSignedBundle(ctx, reg, repo, version, files, signer, nil)
+	digest, err := pushSignedBundle(ctx, reg, repo, version, files, sc.Signer, nil)
 	if err != nil {
 		return block.Ref{}, err
 	}

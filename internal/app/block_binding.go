@@ -126,7 +126,7 @@ func (pl bindingPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	case head != nil:
 		return block.Ref{}, refusal.New(refusal.VersionConflict, "version", d.repo+" already holds version "+d.version+": set the next version")
 	}
-	return pushVersionOrDraft(ctx, reg, d.repo, d.version, d.files, sc.Signer, a)
+	return pushVersionOrDraft(ctx, reg, d.repo, d.version, d.files, sc, a)
 }
 
 // draft is the offering c names with c's edit applied to its producers
@@ -237,6 +237,13 @@ func nextPatch(version string) string {
 // (D13). A new offering gets a contract of its own, named and owned as c
 // says. An unpinned ref is refused: the copy must name what it copies.
 func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindingDraft, ref string) error {
+	if strings.ContainsAny(ref, ", ") {
+		// an offering of several interfaces is composition, which is not in
+		// this release: the services compose them instead, never a pinning
+		// error (unified audit R12-34)
+		return refusal.New(refusal.ArgumentInvalid, implementsPath, ref+" names several interfaces: an offering of offerings is not in this release; an offering implements one interface, and a service composes several offerings, "+block.ComposeCaveat).
+			WithCLI(block.ComposeCLI).WithMCP(block.ComposeMCP)
+	}
 	r := block.ParseRef(ref)
 	if r.Digest == "" {
 		return refusal.New(refusal.OfferingRefNotPinned, implementsPath, ref+" names no digest: pin the interface the offering implements")

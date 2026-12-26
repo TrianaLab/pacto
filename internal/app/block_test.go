@@ -267,8 +267,15 @@ func TestKernelContractEdit(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dir, block.ProducersFile), observedProducer("postgresql", "acme/cnpg"), 0o600)
 	ie.pushDir(t, ie.host+"/acme/postgresql", "16.1.0", dir, ie.vendor)
 	offering := block.Change{Kind: block.KindOffering, Registry: ie.host + "/acme", Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"service.summary": "Card payments", "service.owner.team": "team-billing"}}}
-	if p := ie.plan(t, ie.ctx(t), offering); len(p.Files) < 2 || !strings.Contains(string(p.Declarations), "summary: Card payments") {
+	p = ie.plan(t, ie.ctx(t), offering)
+	if len(p.Files) < 2 || !strings.Contains(string(p.Declarations), "summary: Card payments") {
 		t.Fatalf("offering: %v\n%s", slices.Collect(maps.Keys(p.Files)), p.Declarations)
+	}
+	// its publish is the next version, never refused as a lifecycle change
+	// that asks for an --action (unified audit R12-34)
+	p.Kind, p.Change = offering.Kind, offering
+	if r, err := ie.svc.BlockKernel().Publish(ie.ctx(t), p, block.Approval{}); err != nil || r.Version != "16.2.0" {
+		t.Fatalf("offering publish: %+v %v", r, err)
 	}
 	for _, kind := range []block.Kind{block.KindGoldenPath} {
 		c := block.Change{Kind: kind, Registry: e.host + "/acme", Name: "stripe", Edit: &block.Edit{Set: map[string]any{"service.summary": "Card payments", "service.owner.team": "team-billing"}}}
@@ -276,8 +283,9 @@ func TestKernelContractEdit(t *testing.T) {
 		if err != nil || !strings.Contains(string(p.Declarations), "summary: Card payments") || !strings.Contains(string(p.Declarations), "team: team-billing") || p.IntentDigest == "" {
 			t.Fatalf("%s: %s %v", kind, p.Declarations, err)
 		}
-		if _, err := k.Publish(ctx, p, block.Approval{}); refusalOf(t, err).Code != refusal.ArgumentInvalid {
-			t.Fatalf("%s: %v", kind, err)
+		// a summary and owner edit publishes the next version (unified audit R12-34)
+		if r, err := k.Publish(ctx, p, block.Approval{}); err != nil || r.Version == "" {
+			t.Fatalf("%s: %+v %v", kind, r, err)
 		}
 		c.Edit.Set = map[string]any{"service.lifecycle.deprecated": "2026-12-03"}
 		if _, err := k.PlanChange(ctx, c); refusalOf(t, err).Code != refusal.ArgumentInvalid {

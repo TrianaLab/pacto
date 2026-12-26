@@ -170,7 +170,9 @@ func TestSourcePlanRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.Publish(uctx, p, block.Approval{}); !isSourceRefusal(err, refusal.SignerUnverified) {
+	// no signer names no person, so the kernel's gate (block.Decide) hands
+	// the plan to one (unified audit R12-13)
+	if _, err := k.Publish(uctx, p, block.Approval{}); !isSourceRefusal(err, refusal.SettingNeedsPerson) {
 		t.Fatalf("unsigned %v", err)
 	}
 }
@@ -376,10 +378,12 @@ func TestSourceAgentNeverRepoints(t *testing.T) {
 	if err != nil || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) {
 		t.Fatalf("a repoint plans %v %v", p.NeedsPerson, err)
 	}
-	if _, err := k.Publish(ctx, p, block.Approval{}); !isSourceRefusal(err, refusal.SettingNeedsPerson) {
+	var held *block.HeldForPerson // the kernel holds it for a person before the source planner runs (R9-14)
+	// the env's key is trusted to publish sources, yet names no person: the
+	// kernel's gate holds the repoint for one (block.Decide, R12-13)
+	if _, err := k.Publish(ctx, p, block.Approval{}); !errors.As(err, &held) || !isSourceRefusal(err, refusal.DestructiveNeedsPerson) {
 		t.Fatalf("a key that names no person repointed the child: %v", err)
 	}
-	var held *block.HeldForPerson // the kernel holds it for a person before the source planner runs (R9-14)
 	if err := agentPublish(sourceChange(e, "child", moved)); !errors.As(err, &held) || !isSourceRefusal(err, refusal.DestructiveNeedsPerson) {
 		t.Fatalf("an agent's repoint: %v", err)
 	}

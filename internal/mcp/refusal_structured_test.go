@@ -727,6 +727,12 @@ func TestRefusalNextStepIsTheSameCall(t *testing.T) {
 		got.CLI != "pacto block list --registry r.io/acme, which reads the registry: check its address and your credentials, then call again" { // one record on both surfaces (R6-17)
 		t.Fatalf("%+v", got)
 	}
+	// a registry the server read itself, which the CLI next names, fills the
+	// MCP next as well: never <host/path> beside a filled CLI (unified audit R12-34)
+	read := refusal.New(refusal.RegistryUnreadable, "registry", "down").WithCLI("pacto block list --registry 127.0.0.1:5127/acme --kind offering, which reads the registry: check its address and your credentials, then call again")
+	if got := call(`{"kind":"offering"}`, read, false); strings.Contains(got.MCP, refusal.RegistryPlaceholder) || !strings.Contains(got.MCP, `"registry":"127.0.0.1:5127/acme"`) {
+		t.Fatalf("%+v", got)
+	}
 	if got := call(`{"kind":"service","registry":null}`, refusal.New(refusal.ArgumentInvalid, "--on-behalf-of", "m"), false); got.MCP != `pacto_block_plan {"kind":"service","on_behalf_of":"<ask the person>","registry":null}` {
 		t.Fatalf("a flag with dashes: %q", got.MCP)
 	}

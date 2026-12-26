@@ -83,6 +83,9 @@ func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	if p.Change.Start.Name() == "scratch" {
 		return publishScratch(ctx, pl.s, p, a)
 	}
+	if lifecycle(p.Change) && editsOnlyContractFields(p.Change) {
+		return publishContractEdit(ctx, pl.s, p, a)
+	}
 	if lifecycle(p.Change) {
 		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", block.LifecycleFromFolder)
 	}

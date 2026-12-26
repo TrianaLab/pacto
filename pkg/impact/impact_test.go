@@ -1528,3 +1528,19 @@ func TestConfigRefVerdictInferredOfferingIsUnknown(t *testing.T) {
 		t.Fatalf("got %s %q", v, note)
 	}
 }
+
+// TestImpactListsAConsumerOnce (unified audit R12-36): one consumer listed
+// by two paths is one row, with the worst verdict, both relationships and
+// the evidence of each.
+func TestImpactListsAConsumerOnce(t *testing.T) {
+	r := &Result{Consumers: []AffectedConsumer{
+		{Service: "orders", Domain: "acme", Via: []string{"dependency"}, CompatibilityVerdict: CompatibilityCompatible},
+		{Service: "billing", Domain: "acme"},
+		{Service: "orders", Domain: "acme", Via: []string{"observed"}, CompatibilityVerdict: CompatibilityUnknown, Uncontracted: true},
+		{Service: "orders", Domain: "other"},
+	}}
+	r.dedupeConsumers()
+	if len(r.Consumers) != 3 || r.Consumers[0].Service != "orders" || len(r.Consumers[0].Via) != 2 || r.Consumers[2].Domain != "other" {
+		t.Fatalf("%+v", r.Consumers)
+	}
+}

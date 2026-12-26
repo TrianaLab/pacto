@@ -788,7 +788,7 @@ type canonicalPlanner struct{ importPlanner }
 // lifecycle says c is the next version of a published interface or
 // adapter: an edit of its contract's summary or owner, or a retire.
 func (canonicalPlanner) lifecycle(c block.Change) bool {
-	return editsOfferingContract(c) || c.Start == nil && c.Action == block.ActionRetire
+	return editsOnlyContractFields(c) || c.Start == nil && c.Action == block.ActionRetire
 }
 
 // Plan plans c through the engine its start names.
@@ -817,6 +817,9 @@ func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan
 // Publish copies the imported block or the catalog p planned, or publishes
 // the edited revision.
 func (pl canonicalPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if pl.lifecycle(p.Change) && editsOnlyContractFields(p.Change) {
+		return publishContractEdit(ctx, pl.s, p, a)
+	}
 	if pl.lifecycle(p.Change) {
 		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", block.LifecycleFromFolder)
 	}

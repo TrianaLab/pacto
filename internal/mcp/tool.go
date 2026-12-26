@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -245,15 +246,18 @@ func namedTool(res *mcpsdk.CallToolResult, t *mcpsdk.Tool, args map[string]any) 
 // step.
 func sameCall(r *refusal.Refusal, t *mcpsdk.Tool, args map[string]any) *refusal.Refusal {
 	arg := argOf(r.Path)
-	if reg, ok := args["registry"].(string); ok && reg != "" && strings.Contains(r.MCP, refusal.RegistryPlaceholder) {
-		c := *r // the caller named a registry: its next step names it too, on both surfaces (R6-17)
+	reg, _ := args["registry"].(string)
+	if reg = cmp.Or(reg, r.FlagValue("registry")); reg != "" && strings.Contains(r.MCP, refusal.RegistryPlaceholder) {
+		// the caller named a registry, or the server read its own: the next
+		// step names it too, on both surfaces (R6-17, R12-34)
+		c := *r
 		r = c.AtRegistry(reg)
 	}
 	if args[arg] != nil || !takes(t, arg) {
 		return r
 	}
 	c := *r
-	c.Path, c.MCP = arg, callWith(t.Name, args, arg)
+	c.Path, c.MCP = arg, callWith(t.Name, args, arg, r.FlagValue(refusal.FlagOf(arg)))
 	return &c
 }
 
@@ -305,13 +309,14 @@ func sameAsRefused(next, tool string, args map[string]any) bool {
 // argOf is the tool argument a CLI flag path names: --sign-key is sign_key.
 func argOf(path string) string { return refusal.ArgOf(path) }
 
-// callWith is the call of tool with args plus arg at refusal.Placeholder.
-func callWith(tool string, args map[string]any, arg string) string {
+// callWith is the call of tool with args plus arg at filled, the value
+// the CLI next step gives it, else at refusal.Placeholder.
+func callWith(tool string, args map[string]any, arg, filled string) string {
 	call := maps.Clone(args)
 	if call == nil {
 		call = map[string]any{}
 	}
-	call[arg] = refusal.Placeholder(arg) // the same placeholder the CLI's corrected command puts there
+	call[arg] = cmp.Or(filled, refusal.Placeholder(arg)) // the same value or placeholder the CLI's command puts there
 	var b strings.Builder
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false) // the placeholder reads as written

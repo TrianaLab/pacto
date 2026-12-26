@@ -69,3 +69,30 @@ func TestOwnerNextIsOneRuleOnBothSurfaces(t *testing.T) {
 		t.Fatalf("%q %q", cli, mcp)
 	}
 }
+
+// TestFlagValue (unified audit R12-34): the value a CLI next step gives a
+// flag, never a placeholder, is what the MCP next step carries there.
+func TestFlagValue(t *testing.T) {
+	r := New(RegistryUnreadable, "registry", "x").WithCLI("pacto block list --registry 127.0.0.1:5127/acme --kind offering, which reads the registry")
+	if got := r.FlagValue("registry"); got != "127.0.0.1:5127/acme" {
+		t.Fatal(got)
+	}
+	if got := r.FlagValue("kind"); got != "offering" {
+		t.Fatal(got)
+	}
+	r.CLI = "pacto block list --registry " + RegistryPlaceholder
+	if got := r.FlagValue("registry"); got != "" {
+		t.Fatal(got)
+	}
+	r.CLI = "pacto block list --registry='reg.io/acme'"
+	if got := r.FlagValue("registry"); got != "reg.io/acme" {
+		t.Fatal(got)
+	}
+}
+
+// TestFlagValueReadsOnlyACommand: prose that names a flag gives it no value.
+func TestFlagValueReadsOnlyACommand(t *testing.T) {
+	if got := New(BundleRepoMismatch, "--registry", "x").WithCLI("pass --registry the registry the bundle names").FlagValue("registry"); got != "" {
+		t.Fatal(got)
+	}
+}

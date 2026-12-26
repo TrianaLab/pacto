@@ -90,6 +90,9 @@ func withRuleIntent(ctx context.Context, intent string, rule block.MapAssignment
 // written into the caller's working tree, never pushed: the person or agent
 // proposes it from there.
 func (pl goldenPathPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if editsOnlyContractFields(p.Change) {
+		return publishContractEdit(ctx, pl.s, p, a)
+	}
 	if editsContract(p.Change) {
 		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "edit", block.LifecycleFromFolder)
 	}

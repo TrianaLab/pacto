@@ -178,3 +178,49 @@ func checkDeprecatedAliases(t *testing.T, tools map[string]*mcpsdk.Tool) {
 		}
 	}
 }
+
+// agentPathless are the use cases of the dashboard's catalog with no CLI or
+// MCP path, each with why: reading the dashboard itself.
+var agentPathless = map[string]string{
+	"UC-GLOSSARY": "the dashboard's glossary dialog; an agent reads pacto://agent-context",
+	"UC-LIVE":     "the dashboard's own refresh; every CLI and MCP answer carries its asOf",
+}
+
+// TestEveryUseCaseHasBothAgentPaths (unified audit R12-36, RC19): every use
+// case of the dashboard's catalog, of any kind, names a CLI path and an MCP
+// path (or agentPathless says why it has none), each CLI path a command the
+// CLI reference documents and each MCP path a tool the MCP reference lists,
+// so help, capabilities and the catalog agree on how a goal is reached: the
+// install use case had no agent path and evidence no MCP one.
+func TestEveryUseCaseHasBothAgentPaths(t *testing.T) {
+	cliRef, err := os.ReadFile("../../docs/cli-reference.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var docs string
+	for _, f := range []string{"mcp-reference.md", "mcp-integration.md", "mcp-delivery-tools.md", "fleet-tools.md"} {
+		b, _ := os.ReadFile("../../docs/" + f)
+		docs += string(b)
+	}
+	for _, u := range readUseCases(t) {
+		if why, ok := agentPathless[u.ID]; ok {
+			if len(u.CLI)+len(u.MCP) > 0 || why == "" {
+				t.Errorf("%s is marked pathless but names paths (cli %v, mcp %v)", u.ID, u.CLI, u.MCP)
+			}
+			continue
+		}
+		if len(u.CLI) == 0 || len(u.MCP) == 0 {
+			t.Errorf("%s: no CLI or no MCP path (cli %v, mcp %v)", u.ID, u.CLI, u.MCP)
+		}
+		for _, c := range u.CLI {
+			if !regexp.MustCompile("(?m)^#+ `" + regexp.QuoteMeta(c) + "`$").Match(cliRef) {
+				t.Errorf("%s: cli %q is no command the CLI reference documents", u.ID, c)
+			}
+		}
+		for _, m := range u.MCP {
+			if !strings.Contains(docs, "`"+m+"`") {
+				t.Errorf("%s: mcp %s is no tool the MCP reference lists", u.ID, m)
+			}
+		}
+	}
+}

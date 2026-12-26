@@ -129,7 +129,7 @@ func findings(in Input, params schemax.Doc) ([]refusal.Refusal, []Note) {
 			notes = append(notes, Note{Code: c, Path: f.Field, Message: f.Message, Next: e.Next})
 			continue
 		}
-		out = append(out, *refusal.Recorded(string(f.Code), refusal.FamilyParameters, f.Field, f.Message).WithClosest(closestOf(f)))
+		out = append(out, *refusal.Recorded(string(f.Code), refusal.FamilyParameters, f.Field, f.Message).WithClosest(closestOf(f)).WithType(f.Type))
 	}
 	return out, notes
 }

@@ -340,7 +340,14 @@ func createInfrastructureSteps(args map[string]string, s served) []flowStep {
 		publish = publish.callsWhen(s, "pacto_block_publish", noCheckout)
 	}
 	publish.text += " " + deliver
-	return append(append(steps, publish, promoteStep(s).onlyWhen(notDeclared)), provisionSteps(s)...)
+	// past the published revision only when the person asked for a running
+	// change, as the description and the no-checkout branch say (unified
+	// audit R12-36, RC19)
+	steps = append(steps, publish)
+	for _, f := range append([]flowStep{promoteStep(s)}, provisionSteps(s)...) {
+		steps = append(steps, f.onlyWhen(running))
+	}
+	return steps
 }
 
 // findOfferingsStep finds offerings, the comma-separated names the

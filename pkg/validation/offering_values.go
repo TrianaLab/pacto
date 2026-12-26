@@ -36,6 +36,9 @@ type OfferingValueRefusal struct {
 	Message string
 	Closest any
 	Allowed []any
+	// Type is the JSON Schema type of the field a ParameterRequired names,
+	// "" when the schema names none.
+	Type string
 }
 
 // BlockFindings is the one value check behind block.Check, and only
@@ -82,6 +85,24 @@ func BlockFindings(schema, values map[string]any, perEnv map[string]map[string]a
 	return c.out
 }
 
+// typeAt is the JSON Schema type of the field at in doc (properties by
+// name, items by index), "" when doc names none.
+func typeAt(doc map[string]any, at []string) string {
+	node := doc
+	for _, step := range at {
+		next, _ := propsOf(node)[step].(map[string]any)
+		if next == nil {
+			next, _ = node["items"].(map[string]any)
+		}
+		if next == nil {
+			return ""
+		}
+		node = next
+	}
+	t, _ := node["type"].(string)
+	return t
+}
+
 // required refuses each required parameter the effective values leave out,
 // at its field under prefix.
 func (c *valueCheck) required(prefix string, effective any) {
@@ -93,7 +114,7 @@ func (c *valueCheck) required(prefix string, effective any) {
 				Message: fieldAt(prefix, at) + " is required by a rule of this offering: " + rule.next})
 		default:
 			c.out = append(c.out, OfferingValueRefusal{Code: finding.CodeParameterRequired, Field: fieldAt(prefix, at),
-				Message: fieldAt(prefix, at) + " is required by this offering and has no value"})
+				Message: fieldAt(prefix, at) + " is required by this offering and has no value", Type: typeAt(c.doc, at)})
 		}
 	})
 }

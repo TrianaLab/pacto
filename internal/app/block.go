@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/sigstore/sigstore/pkg/cryptoutils"
 	"gopkg.in/yaml.v3"
 	"k8s.io/client-go/dynamic"
 
@@ -32,6 +33,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
@@ -45,7 +47,63 @@ func (s *Service) BlockKernel() *block.Kernel {
 	schemas := s.producerReader()
 	return block.NewKernel(block.Options{Planners: s.blockPlanners(schemas.Schema), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema,
 		Availability: s.availability, Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}, Installation: s.installation,
-		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs, Live: s.blockLive, Runs: s.blockRuns})
+		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs, Live: s.blockLive, Runs: s.blockRuns, Signer: s.blockSigner})
+}
+
+// blockSigner is who signs the publish of kind ctx's caller runs, as the
+// declare engine picks it, without logging in (plannedSigner): a login
+// classified human is a person; a key, an ambient token or no signer names
+// none, so block.Decide drafts it whatever the flags. pacto push and pacto
+// publish of the folder's own bundle, the installation's starter import
+// and a key the installation trusts as a publisher of kind
+// (blocks.publishers) are the organization's own publishing identity
+// (block.SignerRelease).
+func (s *Service) blockSigner(ctx context.Context, kind block.Kind) block.Signer {
+	if k := blockSigner(ctx, kind); k != block.SignerKey || !s.sys.keyIsPerson {
+		return k
+	}
+	return block.SignerPerson
+}
+
+// blockSigner is Service.blockSigner with no test seam.
+func blockSigner(ctx context.Context, kind block.Kind) block.Signer {
+	bc := BlockCallerOf(ctx)
+	if bc.Bundle != nil || bc.StarterImport {
+		return block.SignerRelease
+	}
+	o := bc.Declare.Signing
+	if o.Login == nil {
+		o.Login = bc.Declare.Login
+	}
+	c, err := plannedSigner(ctx, o, false)
+	switch {
+	case err == nil && c.MayDeclare:
+		return block.SignerPerson
+	case err == nil && c.Source == signerKey && trustedPublisherKey(bc.Facts.Trust, o.Key, kind):
+		return block.SignerRelease
+	case err == nil && c.Source != signerNone:
+		return block.SignerKey
+	}
+	return block.SignerNone
+}
+
+// trustedPublisherKey reports whether the key file at path is one t lists
+// as a publisher of kind.
+func trustedPublisherKey(t *block.Trust, path string, kind block.Kind) bool {
+	if t == nil {
+		return false
+	}
+	kp, err := signing.LoadKey(path)
+	if err != nil {
+		return false
+	}
+	mine := signing.Hint(kp.GetPublicKey())
+	for _, p := range t.Publishers {
+		if pub, err := cryptoutils.UnmarshalPEMToPublicKey([]byte(p.Key)); err == nil && p.Judges(kind) && signing.Hint(pub) == mine {
+			return true
+		}
+	}
+	return false
 }
 
 // producerReader reads producer packages and schemas with the CLI's

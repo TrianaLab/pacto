@@ -80,7 +80,12 @@ func (e *Edit) setPath(path string, v any) {
 	if field, ok := strings.CutPrefix(path, "values."); ok {
 		switch {
 		case e.Values == nil && e.Set != nil:
-			e.Set[field] = v // a kind whose values are its document, edited by path
+			// a kind whose values are its document, edited by path: inside
+			// the set key that holds it, never a second dotted key beside it
+			// (unified audit R12-34)
+			if !setInside(e.Set, field, v) {
+				e.Set[field] = v
+			}
 			if v == (removeField{}) {
 				delete(e.Set, field)
 			}
@@ -590,19 +595,25 @@ func hinted(c Change, r *refusal.Refusal) {
 	}
 }
 
-// secretRefs removes from set every field p refused for a literal on a
-// secret-typed field and answers their paths: the corrected call never
-// sets the key again, neither the literal (unified audit RC61) nor a
-// Secret reference with placeholders the check refuses the same way
-// (unified audit R5-35), since only the person knows which Secret holds it.
+// secretRefs sets in set every field p refused for a literal on a
+// secret-typed field to a Secret reference whose name and key the person
+// gives (secretRefPlaceholder), and answers their paths: the corrected call
+// never repeats the literal (unified audit RC61) nor reads <redacted>, and
+// it takes the reference the field takes (unified audit R12-34, RC18).
 func secretRefs(set map[string]any, p *Plan) []string {
 	var paths []string
 	for _, o := range p.Refusals {
 		if o.Code == refusal.ParameterSensitive && o.Path != "" && correctable(&o) && !slices.Contains(paths, o.Path) {
-			set[o.Path], paths = removeField{}, append(paths, o.Path)
+			set[o.Path], paths = secretRefPlaceholder(), append(paths, o.Path)
 		}
 	}
 	return paths
+}
+
+// secretRefPlaceholder is the Secret reference a corrected call sets on a
+// sensitive field: its name and key are the person's to give.
+func secretRefPlaceholder() map[string]any {
+	return map[string]any{"secretKeyRef": map[string]any{"name": "<Secret name>", "key": "<key in the Secret>"}}
 }
 
 // SecretAsk is what a refusal says of the sensitive fields its corrected
@@ -641,6 +652,20 @@ func correctedValue(o refusal.Refusal) any {
 	}
 	if p, field := changeFields[strings.TrimPrefix(o.Path, "--")]; field {
 		return p
+	}
+	return typedPlaceholder(o.Type())
+}
+
+// typedPlaceholder is the placeholder of a field of JSON Schema type t, so
+// a corrected call type-checks against the schema once the person fills
+// it: a list for an array, an object for an object, else ValuePlaceholder
+// (unified audit R12-34, RC18).
+func typedPlaceholder(t string) any {
+	switch t {
+	case "array":
+		return []any{ValuePlaceholder}
+	case "object":
+		return map[string]any{}
 	}
 	return ValuePlaceholder
 }

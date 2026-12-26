@@ -832,6 +832,9 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 		}
 		return err
 	}
+	if err != nil && len(p.Declarations) == 0 && p.IntentDigest == "" && len(p.NeedsPerson) == 0 && seen.AcceptPlan == nil {
+		return err // a plan refused before it drafted anything prints nothing before its refusal: no half header (unified audit R12-34)
+	}
 	printEnginePlan(w, p, seen)
 	printRender(w, p.Render)
 	if err == nil && p.IntentDigest != "" && (seen.DeclarePlan == nil || seen.DeclarePlan.Unchanged == "") {
@@ -867,7 +870,9 @@ func printPlanNext(w io.Writer, p block.Plan, n refusal.Next) {
 // that need a person and the intent.
 func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	switch {
-	case seen.DeclarePlan != nil && seen.DeclarePlan.Service != "":
+	case seen.DeclarePlan != nil && seen.DeclarePlan.Service != "" && (seen.DeclarePlan.BundleRepo != "" || seen.DeclarePlan.Unchanged != ""):
+		// only a declare plan the engine finished: one refused half way names
+		// no repository, and a half header reads as a plan (unified audit R12-34)
 		printDeclarePlan(w, seen.DeclarePlan)
 		return
 	case seen.AcceptPlan != nil:

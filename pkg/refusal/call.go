@@ -81,3 +81,24 @@ func (r *Refusal) Corrects(cli, mcp string) *Refusal {
 	r.CLI, r.MCP, r.Agent, r.Corrected = Redact(cli), Redact(mcp), AgentStep(cli), true
 	return r
 }
+
+// FlagValue is the value r's CLI next step gives --flag, "" when it gives
+// none, a placeholder or is no command: what the MCP next step of the same call carries
+// at that argument, so both surfaces name the same filled values (unified
+// audit R12-34, RC18: a registry the CLI filled was <host/path> over MCP).
+func (r *Refusal) FlagValue(flag string) string {
+	if !strings.HasPrefix(r.CLI, "pacto ") {
+		return "" // prose that names a flag gives it no value
+	}
+	words := strings.Fields(r.CLI)
+	for i, w := range words {
+		v, ok := strings.CutPrefix(w, "--"+flag+"=")
+		if !ok && w == "--"+flag && i+1 < len(words) {
+			v, ok = words[i+1], true
+		}
+		if v = strings.TrimRight(strings.Trim(v, "'\""), ",;"); ok && v != "" && !IsPlaceholder(v) {
+			return v
+		}
+	}
+	return ""
+}

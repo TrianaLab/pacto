@@ -26,11 +26,16 @@ import (
 func TestBlockSourceApplierOverlapCLI(t *testing.T) {
 	w := newDeclareWorld(t)
 	dir := t.TempDir()
-	_, priv, _ := ed25519.GenerateKey(rand.Reader)
+	pubKey, priv, _ := ed25519.GenerateKey(rand.Reader)
 	der, _ := x509.MarshalPKCS8PrivateKey(priv)
+	spki, _ := x509.MarshalPKIXPublicKey(pubKey)
+	// the trust file lists the agent's key as a publisher of sources: any
+	// other key names no person and only drafts (unified audit R12-13)
+	trustDoc, _ := json.Marshal(map[string]any{"sources": map[string]any{"allowedHosts": []string{"argo.acme.io"}},
+		"publishers": []any{map[string]any{"key": string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: spki})), "kinds": []string{"source"}}}})
 	key, trust := filepath.Join(dir, "agent.key"), filepath.Join(dir, "trust.yaml")
 	if os.WriteFile(key, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600) != nil ||
-		os.WriteFile(trust, []byte("sources:\n  allowedHosts: [argo.acme.io]\n"), 0o600) != nil {
+		os.WriteFile(trust, trustDoc, 0o600) != nil {
 		t.Fatal("writing the key and trust file")
 	}
 	run := func(args ...string) (string, error) {

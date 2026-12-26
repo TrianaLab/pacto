@@ -1,7 +1,10 @@
 package block
 
 import (
+	"fmt"
+	"os"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -58,14 +61,14 @@ func TestA(t *testing.T) {
 func TestEveryLevelHasAnAgentPath(t *testing.T) {
 	byLevel := map[int]string{}
 	for _, task := range Tasks() {
-		byLevel[task.Level] += task.Name + " " + task.MCP + "\n"
+		byLevel[task.Level] += task.Name + " " + task.MCP + " " + task.CaveatMCP + "\n"
 	}
 	for level, wants := range map[int][]string{
 		0: {"kind: stage", "detail: input_schema"},
 		1: {"kind: service"},
-		2: {"adapterValues.<field>", "adapters.<env>.ref", "environments.<env>.offerings", "default"},
+		2: {"adapterValues.<field>", "adapters.<env>.values.<field>", "environments.<env>.offerings", "default"},
 		3: {"core.properties.<field>", "default"},
-		4: {"kind: adapter"},
+		4: {"adapters.<env>.ref", "kind: adapter"},
 		5: {"kind: producer", "allowedAccounts", "cloud identity"},
 	} {
 		for _, w := range wants {
@@ -86,12 +89,12 @@ func TestEveryLevelAndGoalHasATask(t *testing.T) {
 	for _, task := range Tasks() {
 		levels[task.Level] = true
 	}
-	for level := range levelNames {
+	for level := range len(BuildLevels) + 1 {
 		if !levels[level] {
 			t.Errorf("no task at %s", LevelName(level))
 		}
 	}
-	for _, goal := range []string{"Create a service", "Offer infrastructure", "Compose several offerings", "Define an interface", "Change or add an adapter",
+	for _, goal := range []string{"Create a service", "Offer infrastructure", "Compose several offerings", "Define an interface", "Switch an offering's adapter",
 		"Install a producer", "Limit the cloud accounts", "Change a Stage", "Make an offering available"} {
 		if !strings.Contains(TaskIndexCLI(), goal) {
 			t.Errorf("no task for the goal %q", goal)
@@ -114,6 +117,51 @@ func TestEveryOfferingPathIsInHelp(t *testing.T) {
 		stem, _, _ = strings.Cut(stem, ".<class>")
 		if !strings.Contains(cli.String(), stem) || !strings.Contains(mcp.String(), stem) {
 			t.Errorf("%s: no task recipe names it on the CLI and over MCP", p)
+		}
+	}
+}
+
+// TestBuildLevelsAreTheDashboards (unified audit R12-33, RC90): the level
+// record the CLI help and the MCP index say is the dashboard's step down
+// record (BUILD_LEVELS in its vocabulary), word for word, so "How is this
+// made?" names the same next level on every surface.
+func TestBuildLevelsAreTheDashboards(t *testing.T) {
+	raw, err := os.ReadFile("../dashboard/frontend/src/app/kit/vocab.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, ok := strings.CutPrefix(string(raw)[strings.Index(string(raw), "export const BUILD_LEVELS"):], "export const BUILD_LEVELS")
+	if !ok {
+		t.Fatal("vocab.ts holds no BUILD_LEVELS")
+	}
+	body, _, _ = strings.Cut(body, "];")
+	rows := regexp.MustCompile(`\['([^']*)', '([^']*)'\]`).FindAllStringSubmatch(body, -1)
+	if len(rows) != len(BuildLevels) {
+		t.Fatalf("the dashboard says %d levels, the record %d", len(rows), len(BuildLevels))
+	}
+	for i, r := range rows {
+		if (BuildLevel{r[1], r[2]}) != BuildLevels[i] {
+			t.Errorf("level %d: the dashboard says %q %q, the record %+v", i+1, r[1], r[2], BuildLevels[i])
+		}
+	}
+	for i := range BuildLevels[:len(BuildLevels)-1] {
+		if !strings.Contains(TaskIndexIntro, fmt.Sprintf("level %d, the %s: %s", i+2, BuildLevels[i+1].Name, BuildLevels[i+1].Changes)) {
+			t.Errorf("level %d does not say what the next level changes", i+1)
+		}
+	}
+}
+
+// TestLevelFourSwitchesTheBinding (unified audit R12-33): the level 4 task
+// switches the adapter an offering's binding names (adapters.<env>.ref) on
+// both surfaces; writing a new adapter is its caveat, never the task.
+func TestLevelFourSwitchesTheBinding(t *testing.T) {
+	for _, task := range Tasks() {
+		if task.Level != 4 {
+			continue
+		}
+		if !strings.Contains(task.CLI, "offering/<name> --set adapters.<env>.ref=") || !strings.Contains(task.MCP, `"adapters.<env>.ref"`) ||
+			strings.Contains(task.CLI, "--start scratch") {
+			t.Errorf("%s: %s | %s", task.Name, task.CLI, task.MCP)
 		}
 	}
 }
