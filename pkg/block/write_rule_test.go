@@ -16,15 +16,15 @@ import (
 // CLI, pacto_block_publish over MCP: an agent's draft) and with and without
 // on_behalf_of, the one gate decides: a key or no signer never writes a
 // real tag (the planner is only ever asked for a draft), and a draft the
-// caller asks for (--draft, pacto_block_publish) names the person it is
-// for or is refused ArgumentInvalid at on_behalf_of before anything is
-// written. The CLI and MCP pass the same
+// caller asks for (--draft, pacto_block_publish), or a key's signature
+// makes (R14-32), names the person it is for or is refused ArgumentInvalid
+// at on_behalf_of before anything is written, a hold included. The CLI and MCP pass the same
 // Approval through Kernel.Publish, so both reach the same decision.
 func TestEveryWriteDecidesByOneRule(t *testing.T) {
 	written := 0
 	surfaces := map[string]bool{"cli publish": false, "cli --draft": true, "mcp pacto_block_publish": true}
 	for _, spec := range Kinds() {
-		for _, signer := range []Signer{SignerPerson, SignerKey, SignerNone, SignerRelease} {
+		for _, signer := range []Signer{SignerPerson, SignerKey, SignerToken, SignerNone, SignerRelease} {
 			for surface, agent := range surfaces {
 				for _, behalf := range []string{"", refusal.AskPerson, "dana"} {
 					if writeDecidesByTheRule(t, spec.Kind, signer, surface, agent, behalf) {
@@ -64,7 +64,7 @@ func checkWriteDecision(t *testing.T, pl *fakePlanner, d Decision, err error, ki
 		if !d.Held || len(pl.approvals) != 0 {
 			t.Errorf("%s %s %s: held, decision %+v", kind, signer, surface, d)
 		}
-	case agent && !refusal.PersonNamed(behalf), d.Approval.Agent && behalf != "" && !refusal.PersonNamed(behalf):
+	case (agent || signer == SignerKey) && !refusal.PersonNamed(behalf), d.Approval.Agent && behalf != "" && !refusal.PersonNamed(behalf):
 		if !refusedOnBehalfOf(err, pl) {
 			t.Errorf("%s %s %s %q: an agent's draft for nobody: %v", kind, signer, surface, behalf, err)
 		}
@@ -87,5 +87,5 @@ func refusedOnBehalfOf(err error, pl *fakePlanner) bool {
 
 // wroteAsDecided reports whether the planner wrote once, as the decision d says, and a key or no signer only a draft.
 func wroteAsDecided(pl *fakePlanner, d Decision, signer Signer) bool {
-	return len(pl.approvals) == 1 && pl.approvals[0].Agent == d.Approval.Agent && (signer != SignerKey && signer != SignerNone || pl.approvals[0].Agent)
+	return len(pl.approvals) == 1 && pl.approvals[0].Agent == d.Approval.Agent && (signer != SignerKey && signer != SignerToken && signer != SignerNone || pl.approvals[0].Agent)
 }

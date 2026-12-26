@@ -180,7 +180,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 			"members answers the placement over its members (which members, from a signed placement rule (policy), confirmed by a person's signed request " +
 			"(advertised) or only the environments they take requests for (unconfirmed)), each member's state, asOf and completeness, and next, the command a person runs to sign the requests. " +
 			"Day-2 types (restart, scale-override, rotate-secret, pause, resume) change what runs now and never what is declared; " +
-			"break-glass is the only way to elevate; never edit RBAC directly. " +
+			"emergency access is the only way to elevate; never edit RBAC directly. " +
 			"Read-only." + checkedPass + manifestsNote + provisionNote + noApprove,
 		InputSchema: requestSchema(),
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a requestArgs) (*mcpsdk.CallToolResult, any, error) {
@@ -560,9 +560,9 @@ func requestSchema(extra ...string) map[string]any {
 		// No enum: the core refuses a role outside the set with ParameterOutOfRange,
 		// as the CLI and the dashboard answer it; a schema enum would refuse it
 		// first with ArgumentInvalid, a second code for one mistake.
-		"role": {Type: "string", Description: "break-glass: the fixed role to elevate to in the Stage's namespace, " +
+		"role": {Type: "string", Description: "emergency access: the fixed role to elevate to in the Stage's namespace, " +
 			strings.Join(delivery.BreakGlassRoles, " or ")},
-		"minutes":         {Type: "integer", Description: "break-glass: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window"},
+		"minutes":         {Type: "integer", Description: "emergency access: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window"},
 		"idempotency_key": {Type: "string", Description: "day-2 types: a retry with the same key on the same Stage does nothing"},
 	}
 	for _, e := range extra {

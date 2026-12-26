@@ -3055,6 +3055,8 @@ export interface components {
             name?: string;
             /** @description Why you may not publish this draft, in words: you planned it yourself, or you may not publish this block. Absent when you may, or when this dashboard publishes nothing */
             notPublishable?: string;
+            /** @description For an agent's draft: the person the agent wrote it for, as it named them (asserted, never verified). Every list names the draft under them, never under the agent alone */
+            onBehalfOf?: string;
             /** @description For a new service started from a golden path: the golden path's name */
             origin?: string;
             /** @description The team that owns the object the draft changes: the owner the change names, else the published service's team, else platform for every platform kind. Absent for a service Pacto reads no owner of. Every Review and publish and Withdraw asks the one permission check of this owner */

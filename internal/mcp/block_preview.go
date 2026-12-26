@@ -101,7 +101,7 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	// (unified audit R12-13).
 	cmd := ""
 	if failed == nil {
-		cmd = b.keepPreviewPending(ctx, req, ans, ps, pv.Environment, flags)
+		cmd = b.keepPreviewPending(ctx, req, ans, ps, pv.Environment, flags, a.OnBehalfOf)
 	}
 	if cmd != "" {
 		ans["acceptCommand"] = cmd // the person's preview reads the drafts from the store's registry
@@ -125,13 +125,13 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 // preview (blockdraft.AcceptCommand, cold test r17 M14), which it answers.
 // A store that cannot keep one says so (pendingUnstored), keeps none and
 // answers "".
-func (b *BlockMode) keepPreviewPending(ctx context.Context, req *mcpsdk.CallToolRequest, ans map[string]any, ps []block.Plan, env, flags string) string {
+func (b *BlockMode) keepPreviewPending(ctx context.Context, req *mcpsdk.CallToolRequest, ans map[string]any, ps []block.Plan, env, flags, onBehalfOf string) string {
 	if b.Pending == nil || b.Drafts {
 		return ""
 	}
 	ds := make([]blockdraft.Draft, 0, len(ps))
 	for _, p := range ps {
-		d, err := b.putPending(ctx, req, p, env, flags)
+		d, err := b.putPending(ctx, req, p, env, flags, onBehalfOf)
 		if err != nil {
 			ans["pendingUnstored"] = "the preview was not kept as pending drafts (" + err.Error() + "), so pacto block drafts does not list it"
 			return ""

@@ -244,7 +244,7 @@ tools a platform already runs, in three steps:
 - Unknown is never positive. When an answer's completeness is partial, a
   missing result is unknown, never absent.
 - Cite asOf, snapshotId and completeness when you answer.
-- Operate through Pacto; use the cluster directly only for break-glass.
+- Operate through Pacto; use the cluster directly only under emergency access.
 `
 
 func writeToolFamilies(b *strings.Builder, s func(string) bool) {

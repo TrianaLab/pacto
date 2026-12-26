@@ -217,9 +217,14 @@ func parseBlockStart(s, offering, repo string) (*block.Start, error) {
 }
 
 // readValues decodes a YAML or JSON file into out, through JSON so numbers
-// read as an MCP caller's do.
+// read as an MCP caller's do. An argument that is one JSON object (it starts
+// with {) is read as it is, as the help says --values takes one (unified
+// audit R14-30, RC18: a refusal's --values '{...}' next step works).
 func readValues(path string, out any) error {
 	raw, err := os.ReadFile(path)
+	if t := strings.TrimSpace(path); err != nil && strings.HasPrefix(t, "{") {
+		raw, err = []byte(t), nil
+	}
 	if err != nil {
 		return err
 	}
@@ -574,9 +579,11 @@ declarations it would publish, the codes that need a person and the intent
 digest pacto block publish binds to. The kind is ` + blockKindNames() + `;
 the name is the block's.
 
-A producer takes its spec fields as values (type, package pinned by digest,
-dependencies, install, identity, hosted) and resolves each member it installs
-on to that member's installation key on the hub the current context reaches.
+A producer (level 5, producer) takes its spec fields as values (type, package
+pinned by digest, dependencies, install, identity, hosted), the fields pacto
+block get producer --detail input_schema lists, and resolves each member it
+installs on to that member's installation key on the hub the current context
+reaches: with no context reaching one it is refused ClusterUnreachable.
 
 environment-offering/<name> plans the environment a service's newest
 accepted revision declares on an offering that produces a cluster (or a
@@ -1091,7 +1098,7 @@ one and names that command.`,
   # Accept the acceptance draft an agent wrote for a workload
   pacto block publish service --start workload:invoices --registry ghcr.io/acme --from-draft draft-3
 
-  # Claim the external system stripe for team-platform
+  # Take ownership of the external system stripe for team-platform
   pacto block publish service --start external:stripe --owner team-platform --registry ghcr.io/acme
 
   # Accept every proposed range of reports, as the plan you reviewed
@@ -1134,7 +1141,7 @@ one and names that command.`,
 	f.StringVar(&a.adopt.kind, "kind", "", "with adoption/<name>: the kind of the object, as the plan named it")
 	f.StringVar(&a.adopt.step, "step", "", "with adoption/<name>: the step, as the plan named it")
 	f.BoolVar(&approval.Agent, "draft", false, "write a draft a person accepts later, without a person's login, kept pending under --registry: signed only by --sign-key or an ambient OIDC token when one is set")
-	f.StringVar(&approval.OnBehalfOf, "on-behalf-of", "", "with --draft, the person the draft is written for: required, as pacto_block_publish requires on_behalf_of")
+	f.StringVar(&approval.OnBehalfOf, "on-behalf-of", "", "with --draft or a --sign-key, the person the draft is written for: required, as pacto_block_publish requires on_behalf_of (a key names no person, so what it signs is a draft for them)")
 	return cmd
 }
 
@@ -1169,18 +1176,18 @@ func (a *blockArgs) publish(cmd *cobra.Command, svc *app.Service, v *viper.Viper
 	if held := (*block.HeldForPerson)(nil); errors.As(err, &held) {
 		// held for a person as pacto_block_publish holds it: a pending
 		// draft, never a tag (unified audit R9-14)
-		return printBlockHeld(cmd, v, a.output, held, a.keptHeld(cmd.Context(), held.Plan), refusal.PersonPublishCommand)
+		return printBlockHeld(cmd, v, a.output, held, a.keptHeld(cmd.Context(), held.Plan, approval.OnBehalfOf), refusal.PersonPublishCommand)
 	}
 	if err == nil {
 		err = a.afterPublish(cmd.Context(), pr, bc, r)
 	}
-	return printBlockPublished(cmd, v, a.output, r, bc.Seen, a.keptAfter(cmd.Context(), p, r, err), err)
+	return printBlockPublished(cmd, v, a.output, r, bc.Seen, a.keptAfter(cmd.Context(), p, r, err, approval.OnBehalfOf), err)
 }
 
 // keptAfter is what stays pending once publishing p wrote r: nothing unless
 // r is a draft, the --pending draft again when a key or a token drafted it
 // once more, else p as a new draft.
-func (a *blockArgs) keptAfter(ctx context.Context, p block.Plan, r block.Ref, err error) pendingKept {
+func (a *blockArgs) keptAfter(ctx context.Context, p block.Plan, r block.Ref, err error, onBehalfOf string) pendingKept {
 	registry := cmp.Or(a.req.Registry, p.Change.Registry)
 	switch {
 	case err != nil || !strings.HasPrefix(r.Version, publish.DraftPrefix):
@@ -1188,13 +1195,13 @@ func (a *blockArgs) keptAfter(ctx context.Context, p block.Plan, r block.Ref, er
 	case a.pending != nil:
 		return pendingKept{Drafts: []blockdraft.Draft{*a.pending}, Command: blockdraft.AcceptCommand(registry, *a.pending)}
 	}
-	return keepPending(ctx, registry, []block.Plan{p}, "", "")
+	return keepPending(ctx, registry, []block.Plan{p}, "", "", onBehalfOf)
 }
 
 // keptHeld keeps plan p, held for a person, as a new pending draft: only
 // --draft is held, and it never comes from --pending (errPendingAndDraft).
-func (a *blockArgs) keptHeld(ctx context.Context, p block.Plan) pendingKept {
-	return keepPending(ctx, cmp.Or(a.req.Registry, p.Change.Registry), []block.Plan{p}, "", "")
+func (a *blockArgs) keptHeld(ctx context.Context, p block.Plan, onBehalfOf string) pendingKept {
+	return keepPending(ctx, cmp.Or(a.req.Registry, p.Change.Registry), []block.Plan{p}, "", "", onBehalfOf)
 }
 
 // printBlockHeld prints an agent's publish the kernel held for a person:
@@ -1265,7 +1272,7 @@ func (a *blockArgs) publishSet(cmd *cobra.Command, svc *app.Service, v *viper.Vi
 	}
 	var kept pendingKept
 	if tagged := block.DraftTagged(steps, publish.DraftPrefix); !slices.ContainsFunc(tagged, func(s block.PublishStep) bool { return s.Status != block.StepDrafted }) {
-		kept = keepPending(cmd.Context(), cmp.Or(a.req.Registry, plans[0].Change.Registry), plans, "", "")
+		kept = keepPending(cmd.Context(), cmp.Or(a.req.Registry, plans[0].Change.Registry), plans, "", "", approval.OnBehalfOf)
 	}
 	return printPublishSet(cmd, v, a.output, approval.ChangeSet, "", steps, kept)
 }

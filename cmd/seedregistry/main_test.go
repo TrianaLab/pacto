@@ -95,6 +95,10 @@ func checkUsage(t *testing.T, usage string) {
 	checkEveryKindReadsOnBothSurfaces(t, m[1], cs)
 	checkTasksAgreeOnMCP(t, m[1], cs, ran)
 	checkNextStepsRun(t, m[1], cs)
+	checkRefusalNextsRun(t, m[1])
+	checkEveryKindSchemaReads(t, cs, m[1])
+	checkPlanAndTestShareTheResolver(t, m[1])
+	checkOneDraftPerIntent(t, m[1], agentKey[1], cs)
 }
 
 // checkCommandsParse: every command the usage prints parses: its flags are

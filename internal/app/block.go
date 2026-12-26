@@ -62,7 +62,7 @@ func (s *Service) BlockKernel() *block.Kernel {
 // (blocks.publishers) are the organization's own publishing identity
 // (block.SignerRelease).
 func (s *Service) blockSigner(ctx context.Context, kind block.Kind) block.Signer {
-	if k := blockSigner(ctx, kind); k != block.SignerKey || !s.sys.keyIsPerson {
+	if k := blockSigner(ctx, kind); k != block.SignerKey && k != block.SignerToken || !s.sys.keyIsPerson {
 		return k
 	}
 	return block.SignerPerson
@@ -84,6 +84,8 @@ func blockSigner(ctx context.Context, kind block.Kind) block.Signer {
 		return block.SignerPerson
 	case err == nil && c.Source == signerKey && trustedPublisherKey(bc.Facts.Trust, o.Key, kind):
 		return block.SignerRelease
+	case err == nil && c.Source == signerAmbient:
+		return block.SignerToken
 	case err == nil && c.Source != signerNone:
 		return block.SignerKey
 	}

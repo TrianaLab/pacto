@@ -316,8 +316,12 @@ type Signer string
 const (
 	// SignerPerson is a person's interactive login: their approval stands.
 	SignerPerson Signer = "person"
-	// SignerKey is a key or an ambient token: it names no person.
+	// SignerKey is a key: it names no person, so what it signs is an
+	// agent's draft, written for the person the agent names (OnBehalfOf).
 	SignerKey Signer = "key"
+	// SignerToken is an ambient OIDC token (a CI workflow): it names no
+	// person either, so what it signs is a draft, and it acts for no one.
+	SignerToken Signer = "token"
 	// SignerNone is no signer at all.
 	SignerNone Signer = "none"
 	// SignerRelease is an identity the organization publishes with: a
@@ -345,7 +349,7 @@ type Decision struct {
 // (needsPerson, the codes of the plan planned again now) is held, never
 // published (unified audit R12-13).
 func Decide(s Signer, a Approval, needsPerson []refusal.Code) Decision {
-	if s == SignerKey || s == SignerNone || s == SignerRelease && len(needsPerson) > 0 {
+	if s == SignerKey || s == SignerToken || s == SignerNone || s == SignerRelease && len(needsPerson) > 0 {
 		a.Agent = true
 	}
 	return Decision{Approval: a, Held: a.Agent && len(needsPerson) > 0}
@@ -535,7 +539,7 @@ func (q ListQuery) SeesBlock(b Block) bool {
 // block as a missing one asks this, so a block a listing shows is one they
 // read and plan.
 func (k *Kernel) Visible(ctx context.Context, q ListQuery, r Ref) bool {
-	if q.Sees(r.Repo) || DocumentRef(r) != nil {
+	if q.Sees(r.Repo) || KindSchemaRef(r) != nil {
 		return true
 	}
 	if !q.Shared(r.Repo) {
@@ -826,7 +830,9 @@ func (k *Kernel) adaptersFollow(ctx context.Context, p *Plan) {
 	publishes := contract.OCIScheme + Ref{Repo: iface, Version: draftOf(*p).Version}.String()
 	p.Notes = append(p.Notes, Note{Code: e.Code, Path: "core", Next: e.Next,
 		Command: "pacto block plan adapter/" + first + " --set implements=" + publishes + " --registry " + registry,
-		Message: "the core of " + p.Name + " changes, so the adapters that implement it must follow before an offering binds the new version: " + strings.Join(names, ", ")})
+		Message: "the core of " + p.Name + " changes, so the adapters that implement it must follow before an offering binds the new version: " + strings.Join(names, ", ") +
+			". Publish this interface plan first: the command then plans the adapter with implements pinned to the digest the registry holds for " + publishes +
+			" (unified audit R14-34), the one resolver pacto block plan and pacto block test read"})
 }
 
 // implementers are the adapters registry lists that implement the
@@ -1294,6 +1300,14 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if a.Agent && a.OnBehalfOf != "" && !refusal.PersonNamed(a.OnBehalfOf) {
 		return Ref{}, refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of holds a placeholder, "+a.OnBehalfOf+": ask the person you act for their name and pass it")
 	}
+	if (asked || signer == SignerKey) && !refusal.PersonNamed(a.OnBehalfOf) {
+		// A draft names the person it is written for on every surface alike
+		// (unified audit R13-35 and R14-32, RC89): one the caller asks for
+		// (pacto block publish --draft, pacto_block_publish) and one a key's
+		// signature makes a draft (a key names no person, Decide), checked
+		// before a hold, which keeps a draft for a person too.
+		return Ref{}, OnBehalfOfRequired()
+	}
 	if err := publishedSecrets(p, a.Agent); err != nil {
 		return Ref{}, err
 	}
@@ -1312,13 +1326,6 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 		// R12-13).
 		reviewed.NeedsPerson, reviewed.Notes = fresh.NeedsPerson, fresh.Notes
 		return Ref{}, &HeldForPerson{Plan: reviewed}
-	}
-	if asked && !refusal.PersonNamed(a.OnBehalfOf) {
-		// A draft the caller asks for names the person it is written for,
-		// on every surface alike (unified audit R13-35, RC89): pacto block
-		// publish --draft as pacto_block_publish. A key's publish the gate
-		// turns into a draft (Decide) still drafts, never a tag (R12-13).
-		return Ref{}, OnBehalfOfRequired()
 	}
 	return pl.Publish(ctx, p, a)
 }
@@ -1456,7 +1463,7 @@ func UnpinnedNext(r Ref) (cli, mcp string) {
 // kind (settings, policy, agent-access, ladder) is that kind's own
 // document as the parameters, read with no registry.
 func (k *Kernel) resolve(ctx context.Context, r Ref) (Block, *refusal.Refusal) {
-	if doc := DocumentRef(r); doc != nil {
+	if doc := KindSchemaRef(r); doc != nil {
 		return Block{Ref: r, Kind: Kind(r.Repo), Name: r.Repo, Params: doc}, nil
 	}
 	if k.o.Registry == nil {

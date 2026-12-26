@@ -52,7 +52,7 @@ func TestLadderAndGatesPublishSignedAndReadBack(t *testing.T) {
 		if err != nil {
 			return block.Ref{}, err
 		}
-		return k.Publish(ctx, p, block.Approval{})
+		return k.Publish(ctx, p, block.Approval{OnBehalfOf: "dana"})
 	}
 	gate := func(name string, v map[string]any) block.Change {
 		return block.Change{Kind: block.KindPolicy, Name: name, Edit: &block.Edit{Values: v}}
