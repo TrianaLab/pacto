@@ -49,14 +49,19 @@ export const eventsAbout = (events: readonly AuditEvent[], s: Subject, objs: str
 
 // recordHref (RC33): the one link to one Audit log record, by its exact id: an event's digest or the run id its decision
 // records name (io.pacto.run). The log opens that record alone (focus=, every team's events: a record is read whatever the
-// Showing), carrying the way back to where it was opened from when from is given. Never a free-text search
-// (auditLinks.arch.test.ts fails any #/audit address with a q key).
-export const recordHref = (id: string, from?: { label: string; href?: string }) => { const h = `#/audit?${new URLSearchParams({ focus: id, show: 'all' })}`; return from ? drill(h, from) : h; };
+// Showing), carrying the way back to where it was opened from when from is given; o.chain opens it in the chain view (its
+// signatures and what it points to), o.obj and o.env keep the object and environment the log was narrowed to. Never a
+// free-text search. auditLinks.arch.test.ts fails any Audit log address with a q key, and any that opens a record (a focus
+// with a value) built anywhere but here.
+export const recordHref = (id: string, from?: { label: string; href?: string }, o: { chain?: boolean; obj?: string; env?: string } = {}) => {
+  const h = hrefFor('/audit', { view: o.chain ? 'chain' : '', focus: id, show: 'all', obj: o.obj, env: o.env });
+  return from ? drill(h, from) : h;
+};
 
 // objectAuditHref (R9-17, RC33): an object's events in the Audit log, by the exact object (obj=) and, when the page knows
 // the record, its digest (focus=), never a free-text search (q=payments matched 129 events of every object naming it).
 // Every "See in Audit log" link reads this, so a record opens itself and an object opens its own events only.
-export const objectAuditHref = (object: string, o: { digest?: string; env?: string } = {}) => hrefFor('/audit', { obj: object, focus: o.digest, env: o.env, show: 'all' });
+export const objectAuditHref = (object: string, o: { digest?: string; env?: string } = {}) => (o.digest ? recordHref(o.digest, undefined, { obj: object, env: o.env }) : hrefFor('/audit', { obj: object, env: o.env, show: 'all' }));
 
 // scopeChip: the one chip a group's log carries (a domain's 33 services are "domain payments", never 33 chips)
 export const scopeChip = (s: Subject, label: string) => (s.group ? `${s.kind} ${label}` : label);

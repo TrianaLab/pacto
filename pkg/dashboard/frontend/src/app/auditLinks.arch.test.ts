@@ -1,10 +1,14 @@
-// RC33: an Audit log record opens by its exact id (data/ax/events.ts recordHref: focus=<digest or run id>), an object's
-// events by the exact object (objectAuditHref), never by a free-text search: q=payments matched every event naming it,
-// and a run's q=<id> opened whatever else contained the text. This parses every module and component under src (the
-// TypeScript compiler; svelte/compiler for a component's scripts and markup expressions) and fails any expression that
-// builds a #/audit address with a q key: an object property q, a .set('q')/.append('q') on the params it reads, or a
-// literal q= in its text, however it is written (withQ, a template string, a concatenation, URLSearchParams). The
-// person's own search box writes q on the page they are on ('#' + home), which names no #/audit literal.
+// RC33: an Audit log record opens by its exact id through the one record link (data/ax/events.ts recordHref: focus=<digest
+// or run id>), an object's events by the exact object (objectAuditHref), never by a free-text search: q=payments matched
+// every event naming it, and a run's q=<id> opened whatever else contained the text. This parses every module and
+// component under src (the TypeScript compiler; svelte/compiler for a component's scripts and markup expressions) and
+// judges every expression that builds an Audit log address: an #/audit literal (withQ, a template string, a
+// concatenation, URLSearchParams) or the router's hrefFor('/audit', ..). Two rules, keyed by role:
+//   1. no Audit log address carries a q key: an object property q, a .set('q')/.append('q') on the params it reads, or a
+//      literal q= in its text;
+//   2. an Audit log address that opens one record (a focus key with a value) is built by recordHref alone, so how a record
+//      opens is decided in one place.
+// The person's own search box writes q on the page they are on ('#' + home), which builds no Audit log address.
 import { it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
@@ -17,33 +21,38 @@ const isSrc = (f: string) => /\.(ts|svelte)$/.test(f) && !/\.(test|typetest|spec
 
 const text = (n: ts.Node): string | null => (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) ? n.text : ts.isTemplateExpression(n) ? n.head.text : null);
 const isAuditText = (n: ts.Node) => /^#\/audit(\?|$)/.test(text(n) ?? '');
+// hrefFor('/audit', ..): the router's builder of an Audit log address
+const isAuditCall = (n: ts.Node) => ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'hrefFor' && !!n.arguments[0] && /^\/audit(\?|$)/.test(text(n.arguments[0]) ?? '');
+// an empty value clears a key, it opens nothing ({ focus: '' })
+const isEmpty = (n: ts.Node | undefined) => !!n && ((text(n) === '') || n.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(n) && n.text === 'undefined'));
 const keyText = (p: ts.ObjectLiteralElementLike) => (p.name && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) ? p.name.text : '');
 
-// offenders: the expressions of src that build #/audit with a q key, as written
-export function offenders(file: string, src: string): string[] {
+// links: the Audit log addresses of src that carry key (with a value), each as written, and whether recordHref builds it
+function links(file: string, src: string, key: string): { text: string; inRecordHref: boolean }[] {
   const sf = ts.createSourceFile(file, codeOf(file, src), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const decls = new Map<string, ts.Node[]>(), setsQ = new Set<string>(), auditNames = new Set<string>();
+  const decls = new Map<string, ts.Node[]>(), setsKey = new Set<string>(), auditNames = new Set<string>();
+  const kv = new RegExp(`(^|[?&])${key}=(?!&|$)`);
   const index = (n: ts.Node) => {
     if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
       decls.set(n.name.text, [...(decls.get(n.name.text) ?? []), n.initializer]);
-      if (isAuditText(n.initializer)) auditNames.add(n.name.text);
+      if (isAuditText(n.initializer) || isAuditCall(n.initializer)) auditNames.add(n.name.text);
     }
-    // params.set('q', ..) / params.append('q', ..): a q written on params a link may read
-    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && /^(set|append)$/.test(n.expression.name.text) && ts.isIdentifier(n.expression.expression) && n.arguments[0] && text(n.arguments[0]) === 'q') setsQ.add(n.expression.expression.text);
+    // params.set(key, ..) / params.append(key, ..): a key written on params a link may read
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && /^(set|append)$/.test(n.expression.name.text) && ts.isIdentifier(n.expression.expression) && n.arguments[0] && text(n.arguments[0]) === key && !isEmpty(n.arguments[1])) setsKey.add(n.expression.expression.text);
     ts.forEachChild(n, index);
   };
   index(sf);
-  const hasQ = (n: ts.Node, depth = 0): boolean => {
-    if (ts.isObjectLiteralExpression(n) && n.properties.some((p) => keyText(p) === 'q')) return true;
+  const hasKey = (n: ts.Node, depth = 0): boolean => {
+    if (ts.isObjectLiteralExpression(n) && n.properties.some((p) => keyText(p) === key && !(ts.isPropertyAssignment(p) && isEmpty(p.initializer)))) return true;
     const t = text(n);
-    if (t != null && /(^|[?&])q=/.test(t)) return true;
-    if (ts.isTemplateExpression(n) && n.templateSpans.some((s) => /(^|[?&])q=/.test(s.literal.text))) return true;
-    if (ts.isIdentifier(n) && depth < 4) { if (setsQ.has(n.text)) return true; if ((decls.get(n.text) ?? []).some((d) => hasQ(d, depth + 1))) return true; }
+    if (t != null && kv.test(t)) return true;
+    if (ts.isTemplateExpression(n) && [n.head.text, ...n.templateSpans.map((s) => s.literal.text)].some((x) => new RegExp(`(^|[?&])${key}=`).test(x))) return true;
+    if (ts.isIdentifier(n) && depth < 4) { if (setsKey.has(n.text)) return true; if ((decls.get(n.text) ?? []).some((d) => hasKey(d, depth + 1))) return true; }
     let found = false;
-    ts.forEachChild(n, (c) => { if (!found && hasQ(c, depth)) found = true; });
+    ts.forEachChild(n, (c) => { if (!found && hasKey(c, depth)) found = true; });
     return found;
   };
-  // the link an #/audit literal starts: climb through the template, concatenation, call or parentheses it is part of
+  // the link an Audit log address starts: climb through the template, concatenation, call or parentheses it is part of
   const linkOf = (n: ts.Node): ts.Node => {
     let cur = n;
     for (;;) {
@@ -52,14 +61,20 @@ export function offenders(file: string, src: string): string[] {
       return cur;
     }
   };
-  const lines = new Set<string>();
+  // inside the declaration of recordHref (const recordHref = .. or function recordHref)
+  const inRecordHref = (n: ts.Node) => { for (let p: ts.Node | undefined = n; p; p = p.parent) if ((ts.isVariableDeclaration(p) || ts.isFunctionDeclaration(p)) && p.name && ts.isIdentifier(p.name) && p.name.text === 'recordHref') return true; return false; };
+  const out = new Map<string, boolean>();
   const visit = (n: ts.Node) => {
-    const base = isAuditText(n) || (ts.isIdentifier(n) && auditNames.has(n.text) && !(ts.isVariableDeclaration(n.parent) && n.parent.name === n));
-    if (base) { const l = linkOf(n); if (hasQ(l)) lines.add(l.getText().replace(/\s+/g, ' ').slice(0, 120)); }
+    const base = isAuditText(n) || isAuditCall(n) || (ts.isIdentifier(n) && auditNames.has(n.text) && !(ts.isVariableDeclaration(n.parent) && n.parent.name === n));
+    if (base) { const l = linkOf(n); if (hasKey(l)) out.set(l.getText().replace(/\s+/g, ' ').slice(0, 120), inRecordHref(l)); }
     ts.forEachChild(n, visit);
   };
   visit(sf);
-  return [...lines];
+  return [...out].map(([t, r]) => ({ text: t, inRecordHref: r }));
+}
+// offenders: the expressions of src that break either rule, as written
+export function offenders(file: string, src: string): string[] {
+  return [...links(file, src, 'q').map((l) => `free-text q: ${l.text}`), ...links(file, src, 'focus').filter((l) => !l.inRecordHref).map((l) => `a record opened outside recordHref: ${l.text}`)];
 }
 
 it('the rule catches every way of writing a free-text audit link', () => {
@@ -71,19 +86,27 @@ it('the rule catches every way of writing a free-text audit link', () => {
     "function f(r) { const q = new URLSearchParams({ obj: r.service }); if (r.rev) q.set('q', r.rev); return `#/audit?${q}`; }",
     "const B = '#/audit'; const h = withQ(B, { q: x });",
     "const h = drill(withQ('#/audit', { obj: o, q: match, env }), { label });",
+    "const h = hrefFor('/audit', { q: svc });",
+    "function f(rest) { const p = new URLSearchParams(); p.set('q', rest.join(' ')); return hrefFor('/audit', Object.fromEntries(p)); }",
+    "const zoom = (e) => withQ('#/audit', { view: 'chain', focus: e.digest });",
+    "const h = hrefFor('/audit', { obj: object, focus: o.digest });",
+    'const h = `#/audit?focus=${d}`;',
+    "const nearest = withQ('#/audit', { focus: n.e.digest, range: '' });",
   ];
   for (const s of bad) expect(offenders('x.ts', s), s).not.toEqual([]);
   expect(offenders('A.svelte', "<a href={withQ('#/audit', { q: svc })}>x</a>"), 'markup').not.toEqual([]);
   const good = [
-    "const h = withQ('#/audit', { focus: d, show: 'all' });",
-    'const h = `#/audit?${new URLSearchParams({ focus: id })}`;',
+    "export const recordHref = (id) => hrefFor('/audit', { focus: id, show: 'all' });",
+    "function recordHref(id) { return `#/audit?${new URLSearchParams({ focus: id })}`; }",
+    "const h = withQ('#/audit', { focus: '', ap: '' });",
+    "const h = hrefFor('/audit', { obj: o, env });",
     "const h = withQ('#' + home, { q: v.trim() });",
     "const h = withQ('#/services', { q: name });",
   ];
   for (const s of good) expect(offenders('x.ts', s), s).toEqual([]);
 });
 
-it('no file builds an Audit log address with a free-text q: a record opens by recordHref, an object by objectAuditHref', () => {
+it('no file builds an Audit log address with a free-text q, and only recordHref opens a record', () => {
   const bad: string[] = [];
   let read = 0;
   for (const f of walk(SRC).filter(isSrc)) {
@@ -92,5 +115,5 @@ it('no file builds an Audit log address with a free-text q: a record opens by re
     for (const l of offenders(f, readFileSync(f, 'utf8'))) bad.push(`${rel}: ${l}`);
   }
   expect(read, 'sources read').toBeGreaterThan(400);
-  expect(bad, 'an #/audit address with a q key: link the exact record (recordHref) or object (objectAuditHref)').toEqual([]);
+  expect(bad, 'link the exact record through recordHref, an object through objectAuditHref, never a free-text q').toEqual([]);
 }, 120_000);

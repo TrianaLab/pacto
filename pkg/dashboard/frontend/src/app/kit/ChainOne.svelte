@@ -6,7 +6,8 @@ import { unsignedBlock, untrustedSigner, badSignature, chainBadge } from '../dat
   // its record. The Audit log's Chain view draws one per object; an entity's Audit log draws its newest object's (max 3).
   // A referrer whose subject is not in the events read is drawn as a ghost: dangling (the server found no subject), else
   // hidden by the filters, or outside the view when the read stopped before the oldest events (window).
-  import { plural, withQ, short } from './kit.ts';
+  import { plural, short } from './kit.ts';
+  import { recordHref } from '../data/ax/events.ts';
   // mini: inside an entity's Audit log section, as audSection turns every data-ev into data-aev there, a block
   // or referrer opens its zoom card in the chain view, as one in the Chain view does
   // filtered: the read is narrowed by a filter (an entity's Audit log by its object), so a missing subject is first hidden
@@ -17,7 +18,7 @@ import { unsignedBlock, untrustedSigner, badSignature, chainBadge } from '../dat
   const ver = (x: AuditEvent) => audVer(x) || short(x.digest);
   const of = (r: AuditEvent) => (r.dangling ? null : o.subj.find((x) => x.digest === r.subject) ?? null);
   // every click on an event opens its zoom card, from a chain in the chain view (#600 M15l): a section's mini chain too
-  const zoom = (e: AuditEvent) => withQ('#/audit', { view: 'chain', focus: e.digest });
+  const zoom = (e: AuditEvent) => recordHref(e.digest, undefined, { chain: true });
   const R = $derived.by(() => { const shown = o.subj.slice(-max); const rows: AuditEvent[][] = []; for (let i = 0; i < shown.length; i += ROW) rows.push(shown.slice(i, i + ROW)); return { shown, off: o.subj.length - shown.length, rows }; });
   const orphans = $derived(o.refs.filter((r) => !of(r)));
   // Dangling is the server's real-break check only, the one the problem count reads (flow audit B13): a subject a filter
