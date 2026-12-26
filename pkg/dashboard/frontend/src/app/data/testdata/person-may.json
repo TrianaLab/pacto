@@ -722,6 +722,246 @@
  {
   "caller": {
    "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "publish",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "edit",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "own",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "declare",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "create",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "decide",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "operate",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "request",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "grant",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "remove",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "local",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "withdraw",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "publish",
+  "row": "allowed=true\u0026ask=\u0026who=billing\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "edit",
+  "row": "allowed=true\u0026ask=\u0026who=billing\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "own",
+  "row": "allowed=true\u0026ask=\u0026who=billing\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "declare",
+  "row": "allowed=true\u0026ask=\u0026who=billing\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "create",
+  "row": "allowed=true\u0026ask=\u0026who=billing\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "decide",
+  "row": "allowed=true\u0026ask=\u0026who=billing\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "operate",
+  "row": "allowed=true\u0026ask=\u0026who=billing\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "request",
+  "row": "allowed=true\u0026ask=\u0026who=billing\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "grant",
+  "row": "allowed=true\u0026ask=\u0026who=billing\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "remove",
+  "row": "allowed=true\u0026ask=\u0026who=billing\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "local",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "withdraw",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
    "Agent": true,
    "Teams": null
   },
@@ -1436,6 +1676,246 @@
    "Teams": null
   },
   "owner": "alice@example.com",
+  "verb": "withdraw",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "publish",
+  "row": "allowed=false\u0026ask=draft\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "edit",
+  "row": "allowed=false\u0026ask=draft\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "own",
+  "row": "allowed=false\u0026ask=draft\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "declare",
+  "row": "allowed=false\u0026ask=draft\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "create",
+  "row": "allowed=false\u0026ask=draft\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "decide",
+  "row": "allowed=false\u0026ask=contact\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "operate",
+  "row": "allowed=false\u0026ask=contact\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "request",
+  "row": "allowed=false\u0026ask=contact\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "grant",
+  "row": "allowed=false\u0026ask=draft\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "remove",
+  "row": "allowed=false\u0026ask=draft\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "local",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "withdraw",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "publish",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "edit",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "own",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "declare",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "create",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "decide",
+  "row": "allowed=false\u0026ask=contact\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "operate",
+  "row": "allowed=false\u0026ask=contact\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "request",
+  "row": "allowed=false\u0026ask=contact\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "grant",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "remove",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "local",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "local",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
   "verb": "withdraw",
   "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
  },
@@ -2307,6 +2787,294 @@
   "caller": {
    "Mode": "shared",
    "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "publish",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "edit",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "own",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "declare",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "create",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "decide",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "operate",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "request",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=request"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "grant",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "remove",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "local",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "withdraw",
+  "row": "allowed=false\u0026ask=\u0026who=orders\u0026why=author"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "publish",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "edit",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "own",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "declare",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "create",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "decide",
+  "row": "allowed=false\u0026ask=contact\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "operate",
+  "row": "allowed=false\u0026ask=contact\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "request",
+  "row": "allowed=true\u0026ask=\u0026who=billing\u0026why=request"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "grant",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "remove",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "local",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "withdraw",
+  "row": "allowed=false\u0026ask=\u0026who=billing\u0026why=author"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
    "Teams": null
   },
   "owner": "payments",
@@ -3020,6 +3788,246 @@
    "Teams": null
   },
   "owner": "alice@example.com",
+  "verb": "withdraw",
+  "row": "allowed=false\u0026ask=access-request\u0026who=\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "publish",
+  "row": "allowed=false\u0026ask=access-request\u0026who=orders\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "edit",
+  "row": "allowed=false\u0026ask=access-request\u0026who=orders\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "own",
+  "row": "allowed=false\u0026ask=access-request\u0026who=orders\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "declare",
+  "row": "allowed=false\u0026ask=access-request\u0026who=orders\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "create",
+  "row": "allowed=false\u0026ask=access-request\u0026who=orders\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "decide",
+  "row": "allowed=false\u0026ask=access-request\u0026who=orders\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "operate",
+  "row": "allowed=false\u0026ask=access-request\u0026who=orders\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "request",
+  "row": "allowed=false\u0026ask=access-request\u0026who=orders\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "grant",
+  "row": "allowed=false\u0026ask=access-request\u0026who=orders\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "remove",
+  "row": "allowed=false\u0026ask=access-request\u0026who=orders\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "local",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "withdraw",
+  "row": "allowed=false\u0026ask=access-request\u0026who=\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "publish",
+  "row": "allowed=false\u0026ask=access-request\u0026who=billing\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "edit",
+  "row": "allowed=false\u0026ask=access-request\u0026who=billing\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "own",
+  "row": "allowed=false\u0026ask=access-request\u0026who=billing\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "declare",
+  "row": "allowed=false\u0026ask=access-request\u0026who=billing\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "create",
+  "row": "allowed=false\u0026ask=access-request\u0026who=billing\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "decide",
+  "row": "allowed=false\u0026ask=access-request\u0026who=billing\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "operate",
+  "row": "allowed=false\u0026ask=access-request\u0026who=billing\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "request",
+  "row": "allowed=false\u0026ask=access-request\u0026who=billing\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "grant",
+  "row": "allowed=false\u0026ask=access-request\u0026who=billing\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "remove",
+  "row": "allowed=false\u0026ask=access-request\u0026who=billing\u0026why=view"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "local",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": null
+  },
+  "owner": "billing,platform",
   "verb": "withdraw",
   "row": "allowed=false\u0026ask=access-request\u0026who=\u0026why=view"
  },
@@ -3742,6 +4750,246 @@
   "owner": "alice@example.com",
   "verb": "withdraw",
   "row": "allowed=false\u0026ask=\u0026who=alice%40example.com\u0026why=author"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "publish",
+  "row": "allowed=false\u0026ask=draft\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "edit",
+  "row": "allowed=false\u0026ask=draft\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "own",
+  "row": "allowed=false\u0026ask=draft\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "declare",
+  "row": "allowed=false\u0026ask=draft\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "create",
+  "row": "allowed=false\u0026ask=draft\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "decide",
+  "row": "allowed=false\u0026ask=contact\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "operate",
+  "row": "allowed=false\u0026ask=contact\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "request",
+  "row": "allowed=false\u0026ask=contact\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "grant",
+  "row": "allowed=false\u0026ask=draft\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "remove",
+  "row": "allowed=false\u0026ask=draft\u0026who=orders\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "local",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "orders,payments",
+  "verb": "withdraw",
+  "row": "allowed=false\u0026ask=\u0026who=orders\u0026why=author"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "publish",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "edit",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "own",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "declare",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "create",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "decide",
+  "row": "allowed=false\u0026ask=contact\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "operate",
+  "row": "allowed=false\u0026ask=contact\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "request",
+  "row": "allowed=false\u0026ask=contact\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "grant",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "remove",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=agent"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "local",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": true,
+   "Teams": null
+  },
+  "owner": "billing,platform",
+  "verb": "withdraw",
+  "row": "allowed=false\u0026ask=\u0026who=billing\u0026why=author"
  },
  {
   "caller": {
@@ -4684,6 +5932,318 @@
    "Mode": "shared",
    "Agent": false,
    "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "publish",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "edit",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "own",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "declare",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "create",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "decide",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "operate",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "request",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "grant",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "remove",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "local",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "orders,payments",
+  "verb": "withdraw",
+  "row": "allowed=false\u0026ask=\u0026who=orders\u0026why=author"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "publish",
+  "row": "allowed=true\u0026ask=\u0026who=platform\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "edit",
+  "row": "allowed=true\u0026ask=\u0026who=platform\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "own",
+  "row": "allowed=true\u0026ask=\u0026who=platform\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "declare",
+  "row": "allowed=true\u0026ask=\u0026who=platform\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "create",
+  "row": "allowed=true\u0026ask=\u0026who=platform\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "decide",
+  "row": "allowed=true\u0026ask=\u0026who=platform\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "operate",
+  "row": "allowed=true\u0026ask=\u0026who=platform\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "request",
+  "row": "allowed=true\u0026ask=\u0026who=billing\u0026why=request"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "grant",
+  "row": "allowed=true\u0026ask=\u0026who=platform\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "remove",
+  "row": "allowed=true\u0026ask=\u0026who=platform\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "local",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "platform",
+    "orders"
+   ]
+  },
+  "owner": "billing,platform",
+  "verb": "withdraw",
+  "row": "allowed=false\u0026ask=\u0026who=billing\u0026why=author"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
     "payments"
    ],
    "User": "alice@example.com"
@@ -5614,5 +7174,317 @@
   "owner": "alice@example.com",
   "verb": "withdraw",
   "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "orders,payments",
+  "verb": "publish",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "orders,payments",
+  "verb": "edit",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "orders,payments",
+  "verb": "own",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "orders,payments",
+  "verb": "declare",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "orders,payments",
+  "verb": "create",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "orders,payments",
+  "verb": "decide",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "orders,payments",
+  "verb": "operate",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "orders,payments",
+  "verb": "request",
+  "row": "allowed=true\u0026ask=\u0026who=orders\u0026why=request"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "orders,payments",
+  "verb": "grant",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "orders,payments",
+  "verb": "remove",
+  "row": "allowed=true\u0026ask=\u0026who=payments\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "orders,payments",
+  "verb": "local",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "orders,payments",
+  "verb": "withdraw",
+  "row": "allowed=false\u0026ask=\u0026who=orders\u0026why=author"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "billing,platform",
+  "verb": "publish",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "billing,platform",
+  "verb": "edit",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "billing,platform",
+  "verb": "own",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "billing,platform",
+  "verb": "declare",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "billing,platform",
+  "verb": "create",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "billing,platform",
+  "verb": "decide",
+  "row": "allowed=false\u0026ask=contact\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "billing,platform",
+  "verb": "operate",
+  "row": "allowed=false\u0026ask=contact\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "billing,platform",
+  "verb": "request",
+  "row": "allowed=true\u0026ask=\u0026who=billing\u0026why=request"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "billing,platform",
+  "verb": "grant",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "billing,platform",
+  "verb": "remove",
+  "row": "allowed=false\u0026ask=draft\u0026who=billing\u0026why=propose"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "billing,platform",
+  "verb": "local",
+  "row": "allowed=true\u0026ask=\u0026who=\u0026why=change"
+ },
+ {
+  "caller": {
+   "Mode": "shared",
+   "Agent": false,
+   "Teams": [
+    "payments"
+   ],
+   "User": "alice@example.com"
+  },
+  "owner": "billing,platform",
+  "verb": "withdraw",
+  "row": "allowed=false\u0026ask=\u0026who=billing\u0026why=author"
  }
 ]

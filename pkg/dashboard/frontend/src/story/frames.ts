@@ -1,5 +1,5 @@
 // The demo story's frames (#600 M16 phase 12): the opening, one frame per chapter over the rebuilt dashboard and the
-// ending. 1 Fix payments-service on Home, 2 publish 2.2.1, 3 watch it reach prod and wait there in place of 2.2.0,
+// ending. 1 Fix payments-service on Home, 2 publish 2.3.0, 3 watch it reach prod and wait there in place of 2.2.0,
 // 4 approve it, 5 find both in the Audit log. Each frame opens a route, spotlights one control, detects its one action
 // from the address and the dashboard's own landmarks, and Skip performs that same action. Where the dashboard states a
 // fact in its own words, the dashboard wins.
@@ -154,8 +154,8 @@ export const FRAMES: Frame[] = [
   },
   {
     id: 'publish', act: 'publish', world: 1, pace: 'hold',
-    narration: 'Fix shows the one contract line it changes. Review the change, then publish payments-service 2.2.1. Pacto asks you to sign in again, then publishes it as you.',
-    action: 'Review and publish.', detected: '2.2.1 published',
+    narration: 'Fix shows the one contract line it changes. Review the change, then publish payments-service 2.3.0. Pacto asks you to sign in again, then publishes it as you.',
+    action: 'Review and publish.', detected: '2.3.0 published',
     route: () => stay(fixOpen() || !!published(), HOME),
     target: publishStep,
     done: () => !!published(),
@@ -179,7 +179,7 @@ export const FRAMES: Frame[] = [
   },
   {
     id: 'prod', act: 'prod', world: 2, pace: 'hold',
-    narration: 'The promoter takes 2.2.1 through test, then stops at prod, where a person of team payments-leads approves. It replaces 2.2.0, which waited there. Approve it from the page header once it waits.',
+    narration: 'The promoter takes 2.3.0 through test, then stops at prod, where a person of team payments-leads approves. It replaces 2.2.0, which waited there. Approve it from the page header once it waits.',
     action: 'Open Approve.', detected: 'Approve opened',
     route: () => stay(onService(), SVC),
     // the header the whole step: its verdict, then Review the decision beside it once it waits (no scroll down and back)
@@ -199,9 +199,9 @@ export const FRAMES: Frame[] = [
     },
   },
   {
-    id: 'approve', act: 'approve', world: 3, pace: 'hold', thumb: 'Approve 2.2.1',
-    narration: 'Approve says why 2.2.1 waits and lists the gates it passed. You are on team payments-leads, so you decide. Approve it.',
-    action: 'Approve 2.2.1.', detected: '2.2.1 approved',
+    id: 'approve', act: 'approve', world: 3, pace: 'hold', thumb: 'Approve 2.3.0',
+    narration: 'Approve says why 2.3.0 waits and lists the gates it passed. You are on team payments-leads, so you decide. Approve it.',
+    action: 'Approve 2.3.0.', detected: '2.3.0 approved',
     route: () => stay(path().startsWith('/delivery/decisions/') || confirming() || approved(), facts.decision),
     // Approve, then its confirmation
     target: () => q<HTMLElement>('[data-accept-gate]:not(:checked)') ?? q<HTMLElement>('[data-confirm]') ?? approve(), // an unknown gate is accepted first (cold test 7 C1)
@@ -246,8 +246,8 @@ export const FIX_STORY: Story = {
   acts: { fix: 'Fix', publish: 'Publish', prod: 'Reach prod', approve: 'Approve', audit: 'Audit log' },
   recap: [
     ['Fix', 'payments-service accepts postgresql 17'],
-    ['Publish', '2.2.1, signed as you'],
-    ['Reach prod', '2.2.1 replaced 2.2.0 at the gate into prod'],
+    ['Publish', '2.3.0, signed as you'],
+    ['Reach prod', '2.3.0 replaced 2.2.0 at the gate into prod'],
     ['Approve', 'by you, the person prod asks for'],
     ['Audit log', 'a signed record of each'],
   ],

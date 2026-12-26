@@ -75,7 +75,7 @@ func TestPersonMayGolden(t *testing.T) {
 	}
 	var rows []row
 	for _, c := range callers {
-		for _, owner := range []string{"payments", "team-payments", "platform", "", "\x00", "alice@example.com"} {
+		for _, owner := range []string{"payments", "team-payments", "platform", "", "\x00", "alice@example.com", "orders,payments", "billing,platform"} {
 			for _, verb := range []string{"publish", "edit", "own", "declare", "create", "decide", "operate", "request", "grant", "remove", "local", "withdraw"} {
 				rows = append(rows, row{c, owner, verb, facts.MayOf(c, owner, verb).Encode()})
 			}

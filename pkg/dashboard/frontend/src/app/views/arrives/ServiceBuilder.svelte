@@ -1260,7 +1260,7 @@
       done: () => { dsBusy = false; if (pv?.environment === gone) { pv = null; pst = null; pvState = ''; mode = 'draft'; drop('preview'); } say(`Temporary environment ${gone} discarded: nothing runs there now.`); },
       fail: (e) => { dsBusy = false; pvErr = refusalOf(e); },
       undone: () => { dsBusy = false; },
-    });
+    }, svcTeam);
   }
   // Extend: two more hours past its end; each preview revision publishes again with the later end, and the refs it answers
   // are the ones a later extend, discard or publish names (never a superseded one, which would bring a discarded one back)
@@ -1538,7 +1538,7 @@
       <IsoStage {build} label={scope ? `${scope} in ${env}` : `Build a service in ${env}`} cls="cb-iso" onPick={pick} edit={isoEdit} tools={roomTools} />
     </div>
     <!-- the status line under the bar says the change is being checked; the bar itself never moves while it plans (r5 C18) -->
-    <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={nChanges}>
+    <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={nChanges ? 1 : 0}>
       {#snippet bar()}{#if upTarget && !nChanges}<p class="callout info" role="note" data-cb-upgrade>{upTarget}</p>{/if}<p class="bk-n"><b class="visually-hidden">{nChanges ? 'Unsaved changes' : 'Unchanged'}</b>{#if probe.busy}<span class="visually-hidden" data-cb-planning> planning…</span>{/if}
         <Act action="local" class="btn sm" data-cb-undo="1" why={undoable ? '' : nChanges ? 'There is nothing to undo yet.' : 'Add or change something first.'} whyId={!nChanges && !actor().agent ? 'cf-why' : ''} whyShared={!nChanges && !actor().agent} onclick={undoNow}>{connUndo ? 'Undo connect' : 'Undo'}</Act>
         {#if pv}<!-- RC17 (V29a, R18-24/28): the temporary environment's row below owns its one entry (Open app with an

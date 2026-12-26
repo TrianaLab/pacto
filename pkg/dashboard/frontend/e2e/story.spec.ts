@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { settle, storyAtRest, storyProblems, touchProblems, walkDemo } from './page';
 
 // The demo story on the built WASM demo (#600 M16 phase 12): one story in five chapters over the rebuilt dashboard.
-// 1 Fix payments-service on Home, 2 publish 2.2.1, 3 watch it reach prod and wait there in place of 2.2.0, 4 approve
+// 1 Fix payments-service on Home, 2 publish 2.3.0, 3 watch it reach prod and wait there in place of 2.2.0, 4 approve
 // it, 5 see it in the Audit log. Each chapter spotlights one control and holds until the reader presses Next; Skip
 // performs the same action. Times are the engine's clock, so they are never pinned. The walks run on desktop Chromium,
 // then by touch on the iPhone and the iPad (WebKit); axe runs on every frame in both themes.
@@ -60,7 +60,7 @@ async function auditOf(page: Page): Promise<{ action: string; actor: string; tag
 
 /** The phase 1 invariants once the story is over: Home's badge is its headline is Decide + Fix + Review, nothing about
  *  payments-service still waits to be decided, 2.2.0 left every list and the Audit log holds one publish and one
- *  approval of 2.2.1 by the reader. */
+ *  approval of 2.3.0 by the reader. */
 async function invariantsHold(page: Page) {
   await page.evaluate(() => { location.hash = '#/'; });
   const sum = page.locator('#mq-sum');
@@ -71,10 +71,10 @@ async function invariantsHold(page: Page) {
   await expect(page.locator('a[data-route="home"]'), 'the badge is the total').toHaveAttribute('aria-label', new RegExp(`^Home, ${t} things? to do for `));
   await expect(page.locator('#me-queue')).not.toContainText(`Approve ${SERVICE} 2.2.0`);
   // the approval is recorded once it is signed, when its 10 s undo window ends
-  const mineOf = async () => (await auditOf(page)).filter((e) => e.tags?.includes('2.2.1'));
-  await expect.poll(async () => (await mineOf()).filter((e) => e.action === 'approved').length, { message: 'one approval of 2.2.1', timeout: T }).toBe(1);
+  const mineOf = async () => (await auditOf(page)).filter((e) => e.tags?.includes('2.3.0'));
+  await expect.poll(async () => (await mineOf()).filter((e) => e.action === 'approved').length, { message: 'one approval of 2.3.0', timeout: T }).toBe(1);
   const mine = await mineOf();
-  expect(mine.filter((e) => e.action === 'published').length, 'one publish of 2.2.1').toBe(1);
+  expect(mine.filter((e) => e.action === 'published').length, 'one publish of 2.3.0').toBe(1);
   expect(new Set(mine.map((e) => e.actor)).size, 'both by the reader').toBe(1);
   const inbox = await page.evaluate(async () => (await (await fetch('/api/delivery/inbox')).json()).held ?? []);
   expect(inbox.filter((h: { stage: string }) => h.stage === 'payments-service'), 'nothing of payments-service waits').toEqual([]);
@@ -85,7 +85,8 @@ async function invariantsHold(page: Page) {
   const num = (x: string | null) => +((x ?? '').match(/[\d,]+/)?.[0] ?? 'NaN').replace(/,/g, '');
   const drawn = (await key.locator('[data-legend-n]').allTextContents()).reduce((a, x) => a + num(x), 0);
   expect(drawn, 'the legend adds up to its total').toBe(num(await key.getAttribute('data-legend-total')));
-  expect(drawn, 'and to what the Audit log counts').toBe(num(await app(page).locator('#aud-h').textContent()));
+  // the Audit log counts the view's events once, on its Export ("N rows"); its heading carries no figure since the facts round
+  expect(drawn, 'and to what the Audit log counts').toBe(num(await app(page).locator('.aud-xb b').textContent()));
 }
 
 test.describe('the demo story', () => {
@@ -121,14 +122,14 @@ test.describe('the demo story', () => {
     await fix.click({ timeout: T });
     await expect(page.locator('[data-fix-line]')).toContainText('compatibility: ^16.0.0');
     await held(page, 'fix', 'publish');
-    // 2: review, then publish 2.2.1 as the reader, who signs in again first.
+    // 2: review, then publish 2.3.0 as the reader, who signs in again first.
     await page.locator('[data-cf-review]').click({ timeout: T });
     await page.locator('[data-cf-publish]').click({ timeout: T });
     await page.getByTestId('demo-signin-submit').click({ timeout: T });
-    await expect(page.locator('[data-cf-result="Published"]')).toContainText(`${SERVICE} 2.2.1 is published.`, { timeout: T });
+    await expect(page.locator('[data-cf-result="Published"]')).toContainText(`${SERVICE} 2.3.0 is published.`, { timeout: T });
     await held(page, 'publish', 'prod');
-    // 3: the service names approving 2.2.1 into prod as its next step once the promoter brings it there (nextOf); 2.2.0 waits no more.
-    await expect(app(page).locator('.ph-verdict')).toHaveText('Next: approve 2.2.1 into prod.', { timeout: T });
+    // 3: the service names approving 2.3.0 into prod as its next step once the promoter brings it there (nextOf); 2.2.0 waits no more.
+    await expect(app(page).locator('.ph-verdict')).toHaveText('Next: approve 2.3.0 into prod.', { timeout: T });
     // the header's Approve is a button that opens the confirm dialog (cold test 15, r14 M14)
     await app(page).locator('.ph [data-svc-decide]', { hasText: /^Approve .+ into / }).click();
     await page.locator('[data-confirm]').waitFor({ timeout: T });
@@ -141,11 +142,11 @@ test.describe('the demo story', () => {
     // 5: approved from the service page, the side bar opens the Audit log, the reader's approval and publish at the top.
     await page.locator('a[data-route="audit"]').click({ timeout: T });
     await expect.poll(() => new URL(page.url()).hash, { timeout: T }).toMatch(/^#\/audit/);
-    await expect(app(page).locator('.aud-e').first()).toContainText(/approved payments-service 2\.2\.1[\s\S]*prod/, { timeout: T });
+    await expect(app(page).locator('.aud-e').first()).toContainText(/approved payments-service 2\.3\.0[\s\S]*prod/, { timeout: T });
     await held(page, 'audit', 'explore');
     const end = page.getByTestId('story-ending');
-    await expect(end).toContainText('published payments-service 2.2.1', { timeout: T });
-    await expect(end).toContainText('approved payments-service 2.2.1');
+    await expect(end).toContainText('published payments-service 2.3.0', { timeout: T });
+    await expect(end).toContainText('approved payments-service 2.3.0');
     await end.getByRole('button', { name: 'Explore freely' }).click();
     await expect(page.getByTestId('story-bar')).toHaveCount(0);
     await invariantsHold(page);
@@ -205,7 +206,7 @@ test.describe('the demo story', () => {
     await skip(page);
     await at(page, 'publish');
     await page.reload();
-    await expect(narration(page)).toContainText('publish payments-service 2.2.1', { timeout: T });
+    await expect(narration(page)).toContainText('publish payments-service 2.3.0', { timeout: T });
     expect(frameOf(page)).toBe('publish');
   });
 
@@ -275,8 +276,8 @@ test.describe('the demo story, for every reader', () => {
     expect(await page.evaluate(() => (window as unknown as { __said: string[] }).__said)).toEqual([
       "Home lists what your team has to do. payments-service accepts only postgresql 16, so it cannot take the platform's 17. Open its Fix.",
       'Detected: Fix opened ✓',
-      'Fix shows the one contract line it changes. Review the change, then publish payments-service 2.2.1. Pacto asks you to sign in again, then publishes it as you.',
-      'Detected: 2.2.1 published ✓',
+      'Fix shows the one contract line it changes. Review the change, then publish payments-service 2.3.0. Pacto asks you to sign in again, then publishes it as you.',
+      'Detected: 2.3.0 published ✓',
     ]);
   });
 
@@ -371,7 +372,7 @@ test.describe('the demo story by touch', () => {
       seen.push(id);
       await expect(page.getByTestId('story-spotlight')).toBeVisible({ timeout: T });
       await fits(page, id);
-      await bar.getByRole('button', { name: phone && id === 'approve' ? 'Approve 2.2.1' : 'Skip' }).tap({ timeout: T });
+      await bar.getByRole('button', { name: phone && id === 'approve' ? 'Approve 2.3.0' : 'Skip' }).tap({ timeout: T });
       const nx = bar.getByRole('button', { name: 'Next' });
       await expect(nx).toBeVisible({ timeout: T });
       await fits(page, `${id}, detected`);

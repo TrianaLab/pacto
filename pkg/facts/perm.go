@@ -126,6 +126,17 @@ func mayNoOwner(c Caller, owner, verb string, shared, viewOnly bool) May {
 	return May{Allowed: true, Why: "change"}
 }
 
+// mayOfAny answers a decision asked of several teams (a,b): a person of any of them may decide it; anyone else is
+// answered as for the first.
+func mayOfAny(c Caller, teams []string, verb string) May {
+	for _, t := range teams {
+		if m := MayOf(c, strings.TrimSpace(t), verb); m.Allowed {
+			return m
+		}
+	}
+	return MayOf(c, strings.TrimSpace(teams[0]), verb)
+}
+
 // MayOf is what c may do with verb on what owner owns: the one rule. A local
 // dashboard acts as the one person running it, who changes everything; on a
 // shared one a person changes what their teams own, a person on another team
@@ -133,6 +144,9 @@ func mayNoOwner(c Caller, owner, verb string, shared, viewOnly bool) May {
 // only, and an agent proposes; an object whose owner Pacto does not read is
 // offered to nobody on a shared dashboard.
 func MayOf(c Caller, owner, verb string) May {
+	if teams := strings.Split(owner, ","); len(teams) > 1 {
+		return mayOfAny(c, teams, verb)
+	}
 	who := strings.TrimPrefix(owner, "team-")
 	if verb == "local" {
 		return May{Allowed: true, Why: "change"}

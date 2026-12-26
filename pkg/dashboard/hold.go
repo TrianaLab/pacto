@@ -96,44 +96,20 @@ func (h *holds) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	caller, signedIn := h.who(r)
-	if r.Header.Get(holdHeader) == "" || r.Method == http.MethodGet || r.Method == http.MethodHead || !strings.HasPrefix(r.URL.Path, "/api/") || !signedIn {
+	if !holdable(r, signedIn) {
 		// only a signed-in caller's API write is held; any other runs as itself
 		h.next.ServeHTTP(w, r)
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHeldBody))
-	var tooBig *http.MaxBytesError
-	switch {
-	case errors.As(err, &tooBig):
-		http.Error(w, "the write is larger than the server holds", http.StatusRequestEntityTooLarge)
-		return
-	case err != nil:
-		http.Error(w, "could not read the write", http.StatusBadRequest)
+	body, ok := readHeld(w, r)
+	if !ok {
 		return
 	}
 	held := r.Clone(context.WithoutCancel(r.Context()))
 	held.Header.Del(holdHeader)
 	now := h.now()
-	until := now.Add(HoldWindow)
-	if at, err := strconv.ParseInt(r.Header.Get(holdAtHeader), 10, 64); err == nil && at > 0 && time.UnixMilli(at).Before(now) {
-		// a kept write replayed: its window counts from when it was made, never past now+HoldWindow
-		until = time.UnixMilli(at).Add(HoldWindow)
-	}
-	run := func() *httptest.ResponseRecorder {
-		req := held.Clone(held.Context())
-		req.Body = io.NopCloser(bytes.NewReader(body))
-		rec := httptest.NewRecorder()
-		func() {
-			defer func() {
-				if v := recover(); v != nil {
-					rec = httptest.NewRecorder()
-					http.Error(rec, fmt.Sprintf("the held write failed: %v", v), http.StatusInternalServerError)
-				}
-			}()
-			h.run.ServeHTTP(rec, req)
-		}()
-		return rec
-	}
+	until := holdUntil(r, now)
+	run := func() *httptest.ResponseRecorder { return h.runHeld(held, body) }
 	// a write whose window passed already (a kept write replayed after it) runs now and answers as itself
 	if !until.After(now) {
 		rec := run()
@@ -157,6 +133,51 @@ func (h *holds) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	hw.timer = time.AfterFunc(until.Sub(now), func() { h.fire(hw, run) })
 	h.mu.Unlock()
 	writeHoldJSON(w, http.StatusAccepted, map[string]any{"hold": map[string]any{"id": id, "until": hw.Until}})
+}
+
+// holdable reports whether r is a write the server holds: only a signed-in caller's API write that asks to be held;
+// any other runs as itself.
+func holdable(r *http.Request, signedIn bool) bool {
+	return r.Header.Get(holdHeader) != "" && r.Method != http.MethodGet && r.Method != http.MethodHead && strings.HasPrefix(r.URL.Path, "/api/") && signedIn
+}
+
+// readHeld reads the write's body, answering the refusal itself when it is too large or unreadable.
+func readHeld(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHeldBody))
+	var tooBig *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooBig):
+		http.Error(w, "the write is larger than the server holds", http.StatusRequestEntityTooLarge)
+		return nil, false
+	case err != nil:
+		http.Error(w, "could not read the write", http.StatusBadRequest)
+		return nil, false
+	}
+	return body, true
+}
+
+// holdUntil is when the write's window ends: HoldWindow from now, or from when a kept write replayed was made (never
+// past now+HoldWindow).
+func holdUntil(r *http.Request, now time.Time) time.Time {
+	if at, err := strconv.ParseInt(r.Header.Get(holdAtHeader), 10, 64); err == nil && at > 0 && time.UnixMilli(at).Before(now) {
+		return time.UnixMilli(at).Add(HoldWindow)
+	}
+	return now.Add(HoldWindow)
+}
+
+// runHeld runs the held write with its body; a panic answers 500 with what failed.
+func (h *holds) runHeld(held *http.Request, body []byte) (rec *httptest.ResponseRecorder) {
+	req := held.Clone(held.Context())
+	req.Body = io.NopCloser(bytes.NewReader(body))
+	rec = httptest.NewRecorder()
+	defer func() {
+		if v := recover(); v != nil {
+			rec = httptest.NewRecorder()
+			http.Error(rec, fmt.Sprintf("the held write failed: %v", v), http.StatusInternalServerError)
+		}
+	}()
+	h.run.ServeHTTP(rec, req)
+	return rec
 }
 
 // fire runs a held write once its window ends. A cancel that won the lock

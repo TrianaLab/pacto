@@ -399,6 +399,7 @@ export const ENVIRONMENT: Story = {
 const PROOM = 'dev';
 const CANVAS = builderHref({ env: PROOM });
 const onCanvas = () => path().startsWith('/build/service');
+// whether the builder's draft holds a change (data-cb-bar: 1 or 0, a flag the builder draws, never a count)
 const changes = () => Number(q<HTMLElement>('#app [data-cb-bar]')?.dataset.cbBar ?? 0);
 const pvBar = () => q<HTMLElement>('#app [data-cb-pv]');
 // the preview's status line, what the spotlight frames: the whole row scrolls inside the builder's bar under the drawing

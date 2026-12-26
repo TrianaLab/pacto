@@ -207,19 +207,15 @@ func TestHoldingBounds(t *testing.T) {
 		if hw.Until > before.Add(HoldWindow+time.Second).UnixMilli() {
 			t.Fatalf("X-Pacto-At pushed the window to %d, past now+HoldWindow", hw.Until)
 		}
-		hw.timer.Stop()
 	}
+	stopHolds(h)
 	for range maxHoldsPerCaller {
 		post("/api/x", "{}", far)
 	}
 	if rec := post("/api/x", "{}", far); rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("a caller over maxHoldsPerCaller = %d, want 429", rec.Code)
 	}
-	for _, hw := range h.m {
-		if hw.timer != nil {
-			hw.timer.Stop()
-		}
-	}
+	stopHolds(h)
 	// the session ends inside the window: the held write runs nothing
 	signedOut.Store(true)
 	ran.Store(0)
@@ -228,6 +224,23 @@ func TestHoldingBounds(t *testing.T) {
 	var out map[string]map[string]any
 	_ = json.NewDecoder(rec.Body).Decode(&out)
 	id, _ := out["hold"]["id"].(string)
+	if status := awaitSent(t, h, id); status != http.StatusUnauthorized || ran.Load() != 0 {
+		t.Fatalf("a write held past its sign-out answered %d and ran %d", status, ran.Load())
+	}
+}
+
+// stopHolds stops every held write's timer, so none fires after the test moves on.
+func stopHolds(h *holds) {
+	for _, hw := range h.m {
+		if hw.timer != nil {
+			hw.timer.Stop()
+		}
+	}
+}
+
+// awaitSent waits until the held write id has run and answers its status.
+func awaitSent(t *testing.T, h *holds, id string) int {
+	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		h.mu.Lock()
@@ -235,10 +248,7 @@ func TestHoldingBounds(t *testing.T) {
 		state, status := hw.State, hw.Status
 		h.mu.Unlock()
 		if state == "sent" {
-			if status != http.StatusUnauthorized || ran.Load() != 0 {
-				t.Fatalf("a write held past its sign-out answered %d and ran %d", status, ran.Load())
-			}
-			break
+			return status
 		}
 		if time.Now().After(deadline) {
 			t.Fatal("the held write never fired")

@@ -22,6 +22,8 @@
   import { toYaml, type DecisionM } from '../../data/delivery.ts';
   import { recordedOutcome } from '../../data/flows/outcome.ts';
   let { D, id, team = '' }: { D: DecisionM | null; id: string; team?: string } = $props();
+  // a decision is offered by the teams it is asked of (the served person.may answers for any of them), never the service's own
+  const decider = $derived(D?.deciders?.length ? D.deciders.join(',') : team);
   const cmd = $derived(D ? D.cmd ?? `pacto delivery get ${D.name} -n ${D.ns}` : '');
   const spec = $derived(D && promptOf(decSpec({ title: D.title, ev: [...D.facts.map(([k, v]) => `${k}: ${v}`), ...(D.checks ?? []).map((c) => c.text)].join('; '), why: D.whyYou, act: D.acts[0]?.[0], outcome: D.acts[0]?.[1], cmd, mcp: D.op ? 'pacto_delivery_get' : 'pacto_delivery_inbox' })));
   // the Code view: the Operation as the server answered it
@@ -54,8 +56,8 @@
 {@const line = D.facts.filter(([k]) => (k === 'Running now' && D.st !== 'moving') || k === 'Proposed by')}
 <Crumb parts={[['Delivery', '#/delivery'], [D.title]]} />
 <PageHeader title={D.title} asOf={D.asOf} {code} owner={team || undefined} verdict={D.waits || D.status} ask={spec}>
-  {#snippet actions()}<Acts acts={D.acts.filter(([a]) => !a.startsWith('approve:'))} primary={false} owner={team} phase={D.phase} by={D.by} />{/snippet}
-  {#snippet primary()}<Acts acts={D.acts.filter(([a]) => a.startsWith('approve:'))} owner={team} phase={D.phase} by={D.by} />{/snippet}
+  {#snippet actions()}<Acts acts={D.acts.filter(([a]) => !a.startsWith('approve:'))} primary={false} owner={decider} phase={D.phase} by={D.by} />{/snippet}
+  {#snippet primary()}<Acts acts={D.acts.filter(([a]) => a.startsWith('approve:'))} owner={decider} phase={D.phase} by={D.by} />{/snippet}
   {#snippet more()}{#if D.withdraw && !D.withdrawn}<Act action={{ act: D.withdraw, owner: team, phase: D.phase, by: D.by }} class="ovm-i" data-del={D.withdraw}>Withdraw request</Act>{/if}{/snippet}
 </PageHeader>
 {#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdrawn · {hhmm}{#if again}{' '}<Act action={{ op: againOp, owner: team, what: D.svc }} class="btn sm" data-askagain="1" href={again}>Ask again with changes</Act>{/if}</p>{/if}

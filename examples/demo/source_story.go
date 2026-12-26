@@ -276,7 +276,7 @@ func (w *storyWorld) wrote(e demoWrite) error {
 	return w.audit.append(repo, tag, d, auditlog.VerdictVerified)
 }
 
-// personPublished records who's publish of rev in the Audit log: "alice published payments-service 2.2.1", by the digest
+// personPublished records who's publish of rev in the Audit log: "alice published payments-service 2.3.0", by the digest
 // the dashboard's See in Audit log asks for.
 func (w *storyWorld) personPublished(who string, rev fleet.RawRevision) error {
 	if w == nil || rev.Bundle == nil || rev.Bundle.Contract == nil {
