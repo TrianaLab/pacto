@@ -944,7 +944,8 @@ const EVIDENCE: [string, string[]][] = [['workloads', ['kubernetes-workloads', '
 export const evidenceOf = (kinds: string[]): string[] => [...EVIDENCE.filter(([, k]) => k.some((x) => kinds.includes(x))).map(([w]) => w), ...new Set(kinds.filter((x) => !EVIDENCE.some(([, k]) => k.includes(x))))];
 // srcs are the data sources that report the cluster (fleet-providers' meta), null when Pacto could not read them.
 export type ClusterSrc = { id: string; label: string; kind: string; status: string; lastSuccessfulSync: string };
-export type ClusterModel = { kind: 'cluster'; name: string; state: string; status: string; role: string; asOf: string; environments: string[]; services: { name: string; state: string }[]; servicesTotal: number; meta: Meta; code: CodeSpec | null; aud: Aud; srcs: ClusterSrc[] | null;
+// uid is the cluster's identity, the scope its served facts take (a name is display only, R13-02)
+export type ClusterModel = { kind: 'cluster'; name: string; uid: string; state: string; status: string; role: string; asOf: string; environments: string[]; services: { name: string; state: string }[]; servicesTotal: number; meta: Meta; code: CodeSpec | null; aud: Aud; srcs: ClusterSrc[] | null;
   // found: what runs here that no contract describes (unified audit round 1, U10, RC09), each with its one declare door; null: unread
   found: { name: string; what: string }[] | null; foundTotal: number;
   // a member's join: its uid, the key it joined with and the registry its record lives in, for the person-signed decisions
@@ -965,7 +966,7 @@ export async function loadCluster(name: string) {
   ]);
   const srcs = prov ? (prov.meta.sources ?? []).filter((x) => x.cluster?.id === uid).map((x) => ({ id: x.id, label: x.cluster?.name ? x.id.replace(x.cluster.id, x.cluster.name) : x.id, kind: x.kind, status: x.status, lastSuccessfulSync: x.lastSuccessfulSync ?? '' })) : null;
   const model: ClusterModel = {
-    kind: 'cluster', name, role: hub ? 'hub' : 'member', state: hub ? 'approved' : c!.state ?? 'unknown', status: hub ? 'available' : c!.status ?? 'unknown',
+    kind: 'cluster', name, uid, role: hub ? 'hub' : 'member', state: hub ? 'approved' : c!.state ?? 'unknown', status: hub ? 'available' : c!.status ?? 'unknown',
     asOf: (hub ? joins!.asOf : c!.snapshotAsOf) ?? '', environments: hub ? [] : (c!.environments ?? []).map((e) => e.name ?? ''),
     services: (ents?.entities ?? []).map((e) => ({ name: e.label, state: complianceTone(e.status) })), servicesTotal: ents?.total ?? 0,
     found: found ? foundOf(found.entities ?? []) : null, foundTotal: found?.total ?? 0, meta: metaOf(ents?.meta),

@@ -471,14 +471,13 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 			ResolvedRef:  demoRegistry + "orders-service:1.2.0",
 			ReconciledAt: at(older),
 			Labels:       map[string]string{"env": story.Test, "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: story.Test}}, bundleContract(src, "orders-service", "1.2.0"), older, absent("http"), seenBy("k8s-observer+ebpf")),
-		// A copy in test (namespace test-eu: a namespace never names an environment the platform map lacks, R4-05) still runs 1.1.0 (team/commerce) while production runs
-		// 1.2.0 (commerce-team): one service disputed by what runs, the
-		// OWNER_CONFLICT the demo keeps, where payments-service and api-gateway
-		// only handed over to a new owner.
+		// A copy in test (namespace test-eu: a namespace never names an environment the platform map lacks, R4-05) runs
+		// 1.2.0 as production does: every revision of orders-service that runs names one team, commerce-team (R13-08:
+		// one team, one name; the older team/commerce of 1.0.0 and 1.1.0 is history, a handover, never a dispute).
 		judged(fleet.RawTarget{Scope: "test-eu", Kind: "Deployment", Name: "orders-service", Service: "orders-service",
-			ResolvedRef:  demoRegistry + "orders-service:1.1.0",
+			ResolvedRef:  demoRegistry + "orders-service:1.2.0",
 			ReconciledAt: at(older),
-			Labels:       map[string]string{"env": story.Test, "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: story.Test}}, bundleContract(src, "orders-service", "1.1.0"), older, unread(2)),
+			Labels:       map[string]string{"env": story.Test, "region": "eu-west-1", "app.kubernetes.io/name": "orders-service", fleet.TargetEnvironmentLabel: story.Test}}, bundleContract(src, "orders-service", "1.2.0"), older, unread(2)),
 		judged(fleet.RawTarget{Scope: "prod", Kind: "Deployment", Name: "auth-service", Service: "auth-service",
 			ReconciledAt:    at(fresh),
 			Labels:          prod(map[string]string{"app.kubernetes.io/name": "auth-service"}),

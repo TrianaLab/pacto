@@ -68,9 +68,9 @@ var (
 	PayAgent = Persona{Name: "pay-agent", User: "system:serviceaccount:agents:pay-agent"}
 	Dana     = Persona{Name: "dana", User: "dana@example.com", Groups: []string{"team-web"}}
 	Alice    = Persona{Name: "alice", User: "alice@example.com", Groups: []string{"team-payments", "team-payments-leads"}}
-	// carol is on team commerce too (R12-11, RC38): every team that owns a demo service has a member who may act for it, and
-	// commerce owns orders-service
-	Carol = Persona{Name: "carol", User: "carol@example.com", Groups: []string{"team-orders", "team-commerce"}}
+	// carol is on team commerce-team too (R12-11, R13-08, RC38): every team that owns a demo service has a member who may
+	// act for it, and commerce-team owns orders-service; its group is the policy's team- prefix and the team's own name
+	Carol = Persona{Name: "carol", User: "carol@example.com", Groups: []string{"team-orders", "team-commerce-team"}}
 	// sam is alice's teammate on team payments and lena is on team billing: the person who decides a
 	// destructive operation (a restore) somebody else in their team asked for.
 	Sam      = Persona{Name: "sam", User: "sam@example.com", Groups: []string{"team-payments"}}
