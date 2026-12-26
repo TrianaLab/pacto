@@ -91,7 +91,7 @@
       pageProps = p;
       gone = miss;
       error = null;
-      live.page = 'ok';
+      live.page = miss ? 'none' : 'ok';
       shown = r.key;
       chunkOk();
     } catch (e) {
@@ -126,7 +126,7 @@
     const k = res.kind === 'area' ? routeKey(res.route) : '', p = pageProps;
     if (failedAt !== null && (k !== failedAt || p !== failedProps)) { const r = resetBoundary; failedAt = null; resetBoundary = null; r?.(); }
   });
-  const caught = (e: unknown, reset: () => void) => { console.error(e); if (res.kind === 'area') { failedAt = routeKey(res.route); failedProps = pageProps; resetBoundary = reset; } };
+  const caught = (e: unknown, reset: () => void) => { console.error(e); live.page = 'error'; if (res.kind === 'area') { failedAt = routeKey(res.route); failedProps = pageProps; resetBoundary = reset; } };
 
   // re-read on every address and every live tick that lands (a held update waits behind the bar and moves no tick)
   $effect(() => {
@@ -134,7 +134,7 @@
     if (res.kind === 'area') {
       const r = res;
       untrack(() => read(r));
-    } else { seq++; running = null; queued = null; }
+    } else { seq++; running = null; queued = null; live.page = 'none'; }
   });
 
   // a new page takes the focus the top bar or nothing held (search, a link in the bar): the page region, so the search box
