@@ -9,6 +9,7 @@
 package dashboard
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io/fs"
@@ -237,8 +238,11 @@ type Server struct {
 
 	// feed remembers the changes between the snapshots the server read.
 	feed *feedRing
-	// liveStreams counts the open /api/live/stream answers.
-	liveStreams atomic.Int32
+	// liveStreams counts the open /api/live/stream answers, and liveByCaller
+	// each caller's (liveMu guards it).
+	liveStreams  atomic.Int32
+	liveMu       sync.Mutex
+	liveByCaller map[string]int
 }
 
 // APIConfig returns the Huma configuration for the dashboard API.
@@ -343,13 +347,35 @@ func (s *Server) Serve(ctx context.Context) error {
 	return s.ServeOnListener(ctx, ln)
 }
 
+// holdCaller names the caller of a write for the undo window and says
+// whether they are signed in: everyone is one caller without an identity
+// layer, and an open dashboard signs nobody in, so it holds nothing.
+func (s *Server) holdCaller(r *http.Request) (string, bool) {
+	a := s.opts.Auth
+	if a == nil || a.State == nil {
+		return "", true
+	}
+	st := a.State(r)
+	return cmp.Or(st.User, "local"), st.SignedIn
+}
+
+// reauth is the identity layer's middleware a held write runs through again
+// when its window ends, so it runs as the caller is signed in then; nil
+// without an identity layer.
+func (s *Server) reauth() func(http.Handler) http.Handler {
+	if a := s.opts.Auth; a != nil {
+		return a.Middleware
+	}
+	return nil
+}
+
 // ServeOnListener starts the HTTP server on an existing listener.
 func (s *Server) ServeOnListener(ctx context.Context, ln net.Listener) error {
 	mux := http.NewServeMux()
 
 	s.registerAPI(mux)
 	// Holding sits inside the identity layer: a held write runs later as the caller it was signed in as
-	handler := Holding(withRequest(mux))
+	handler := holding(withRequest(mux), s.holdCaller, s.reauth())
 	if a := s.opts.Auth; a != nil {
 		mux.Handle("/auth/", a.Routes)
 		handler = a.Middleware(handler)

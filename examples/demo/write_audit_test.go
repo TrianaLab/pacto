@@ -45,7 +45,7 @@ func TestDemoEveryWriteRecordsOneEvent(t *testing.T) {
 	k := demoTabKernel(f.byRef, f.cur.Load, tab)
 	who := story.Alice.User
 	state := func(*http.Request) dashboard.AuthState {
-		return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Method: "oidc", User: who}
+		return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Method: "oidc", User: who, Groups: sessionGroups(story.Alice.Groups)}
 	}
 	wr := demoBlockWriter{k: k, who: func(*http.Request) string { return who }, tab: tab}
 	h := demoHandler(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return f.cur.Load(), nil }, Auth: &dashboard.Auth{Login: true, State: state}, Audit: w.audit.reader,

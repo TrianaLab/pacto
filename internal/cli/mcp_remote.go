@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -402,7 +403,7 @@ func remoteCallerFor(cmd *cobra.Command, svc *app.Service, version string, args 
 			return c
 		}
 		rm.reads = mcpDeliveryReads(id, rm.modes.Fleet, deliveryNarrowing(flagNamespaces(cmd)))
-		rm.live = mcpFactsLive(id, rm.modes.Fleet, deliveryNarrowing(flagNamespaces(cmd)), nil)
+		rm.live = mcpFactsLive(id, rm.modes.Fleet, deliveryNarrowing(flagNamespaces(cmd)), true, nil)
 		rm.installed, rm.installedAt = id.installedProbe(), id.installedAt()
 	}
 	if err = rm.serve(s); err != nil {
@@ -662,18 +663,29 @@ func agentAccessGrant(path string) pactomcp.ToolGrant {
 	if path == "" {
 		return nil
 	}
-	return func(ctx context.Context) ([]string, bool) {
+	return func(ctx context.Context) (block.AgentGrant, bool) {
 		raw, err := os.ReadFile(path)
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, false
+			return block.AgentGrant{}, false
 		}
 		var values map[string]any
 		if err == nil {
 			err = yaml.Unmarshal(raw, &values)
 		}
 		if err != nil {
-			return nil, true
+			return block.AgentGrant{Environments: []string{}}, true
 		}
-		return block.AgentAccessTools(values, pactomcp.CallerFrom(ctx))
+		return block.AgentAccessTools(values, pactomcp.CallerFrom(ctx), callerIsAgent(ctx))
 	}
+}
+
+// callerIsAgent says whether the request's caller is an agent: the class
+// the delivery review gave it or, without delivery, the default identity
+// policy's class of the reviewed person.
+func callerIsAgent(ctx context.Context) bool {
+	if class := pactomcp.CallerClassFrom(ctx); class != "" {
+		return class == string(delivery.ClassAgent)
+	}
+	p, _ := personFrom(ctx)
+	return delivery.DefaultClassPolicy().Classify(delivery.Identity{User: cmp.Or(p.User, pactomcp.CallerFrom(ctx)), Groups: p.Groups}) == delivery.ClassAgent
 }

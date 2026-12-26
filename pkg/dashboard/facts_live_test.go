@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
@@ -468,5 +469,45 @@ func factsWaitingFailingReads(t *testing.T, base string) {
 	broken := liveFactsHost(t, true, 1)
 	if code, _ := call(t, http.MethodGet, broken+"/api/facts?keys=delivery.waiting", nil); code < 400 {
 		t.Errorf("waiting over a failing delivery answered %d", code)
+	}
+}
+
+// TestFactsPersonMayConfiguredAgentGroup (SEC-C2-AGENT-03): a caller in the
+// installation's configured agentGroups (an OIDC agent) is an agent to
+// person.may, even when it is in the owning team's group.
+func TestFactsPersonMayConfiguredAgentGroup(t *testing.T) {
+	f := &fakeDelivery{policy: &delivery.ClassPolicy{AgentGroups: []string{"ai-agents"}}}
+	b := mapServer(t, Options{Fleet: ownedFleet(t), Auth: (&authed{state: AuthState{SignedIn: true, User: "bot@acme.io", Groups: []string{"ai-agents", "payments"}}}).auth(false, true),
+		Delivery: func(*http.Request) (DeliveryAPI, error) { return f, nil }})
+	var q facts.Answer
+	getJSON(t, b+"/api/facts?keys=person.may&object=payments|publish", http.StatusOK, &q)
+	want := facts.MayOf(facts.Caller{Mode: "shared", Agent: true, Teams: []string{"payments"}}, "payments", "publish")
+	if len(q.Facts) != 1 || !q.Facts[0].Known || q.Facts[0].Rows[0] != want.Encode() || want.Allowed {
+		t.Errorf("person.may for a configured agent group = %+v, want %+v", q.Facts, want)
+	}
+}
+
+// TestFactsReadEachLiveSourceOnce (SEC-C2-WEB-02): repeated keys and two
+// keys backed by one Stage read do one environments read, and a request for
+// more than facts.MaxKeys keys is refused before any read.
+func TestFactsReadEachLiveSourceOnce(t *testing.T) {
+	ge := factEnvironments
+	defer func() { factEnvironments = ge }()
+	var reads atomic.Int32
+	factEnvironments = func(*Server, context.Context, *environmentsInput) (*environmentsOutput, error) {
+		reads.Add(1)
+		out := &environmentsOutput{}
+		out.Body.Environments = []EnvironmentRow{{Service: "payments", Environment: "production", Offers: []delivery.Offer{{Action: "promote", Available: true}}}}
+		return out, nil
+	}
+	base := liveFactsHost(t, false, 1)
+	keys := strings.Repeat("person.actions,", 50) + "person.refused"
+	var a facts.Answer
+	getJSON(t, base+"/api/facts?keys="+keys+"&object=payments/production", http.StatusOK, &a)
+	if len(a.Facts) != 51 || reads.Load() != 1 {
+		t.Fatalf("51 Stage keys answered %d facts over %d environments reads, want 51 over 1", len(a.Facts), reads.Load())
+	}
+	if _, err := facts.Many(facts.Input{}, slices.Repeat([]string{"services"}, facts.MaxKeys+1), facts.Scope{}, -1); err == nil {
+		t.Fatal("more than MaxKeys keys were answered")
 	}
 }

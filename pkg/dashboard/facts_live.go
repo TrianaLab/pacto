@@ -69,7 +69,7 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		l.Drafts = func() ([]facts.Draft, error) { return nil, nil }
 	}
 	if s.opts.Audit != nil {
-		l.Referrers = func(digest string) ([]string, error) { return s.factReferrers(ctx, digest) }
+		l.Referrers = memoBy(func(digest string) ([]string, error) { return s.factReferrers(ctx, digest) })
 		l.Registries = func() (map[string]string, error) {
 			page, err := factAudit(s, ctx, &auditInput{Limit: 1})
 			if err != nil {
@@ -83,16 +83,33 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		}
 	}
 	if s.opts.Fleet != nil {
-		l.Members = func(owner string) ([]string, error) { return s.factMembers(ctx, owner) }
+		l.Members = memoBy(func(owner string) ([]string, error) { return s.factMembers(ctx, owner) })
 	}
 	if s.opts.ClusterJoins != nil {
 		l.Clusters = sync.OnceValues(func() ([]facts.Cluster, error) { return s.factClusters(ctx) })
 	}
 	if s.opts.Blocks != nil {
-		l.Blocks = func(kind string) ([]facts.Block, error) { return s.factBlocks(ctx, kind) }
+		l.Blocks = memoBy(func(kind string) ([]facts.Block, error) { return s.factBlocks(ctx, kind) })
 		l.Touched = sync.OnceValues(func() ([]facts.Touched, error) { return s.factTouched(ctx) })
 	}
 	return l
+}
+
+// memoBy is f answered once per argument: one request's facts read each
+// live source once, however many keys ask it.
+func memoBy[K comparable, V any](f func(K) (V, error)) func(K) (V, error) {
+	var mu sync.Mutex
+	m := map[K]func() (V, error){}
+	return func(k K) (V, error) {
+		mu.Lock()
+		once, ok := m[k]
+		if !ok {
+			once = sync.OnceValues(func() (V, error) { return f(k) })
+			m[k] = once
+		}
+		mu.Unlock()
+		return once()
+	}
 }
 
 // liveDelivery fills the delivery readers of l, for a dashboard that serves delivery (factsLive).
@@ -108,14 +125,15 @@ func (s *Server) liveDelivery(ctx context.Context, q *fleet.Query, l *facts.Live
 		}
 		return s.factWaiting(ctx, d.stages)
 	})
-	l.VerifiedToday = func(env string) ([]string, error) { return s.factVerifiedToday(ctx, env) }
+	l.VerifiedToday = memoBy(func(env string) ([]string, error) { return s.factVerifiedToday(ctx, env) })
 	l.Approvals = func() ([]facts.Approval, error) { d, err := read(); return d.approvals, err }
-	l.Offers = func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) }
+	l.Offers = memoBy(func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) })
 	l.Steps = s.factSteps(ctx)
 	l.Ladders = sync.OnceValues(func() ([]facts.Ladder, error) { return s.factLadders(ctx) })
 	// one Stage's changes, read by the route the Stage page reads (GET /api/delivery/history)
+	history := memoBy(func(k [3]string) ([]facts.Change, error) { return s.factStageChanges(ctx, k[0], k[1], k[2]) })
 	l.History = func(namespace, stage, cluster string) ([]facts.Change, error) {
-		return s.factStageChanges(ctx, namespace, stage, cluster)
+		return history([3]string{namespace, stage, cluster})
 	}
 	// the backup runs each data page's Backups section lists, read as the caller (backupsFor): metric.backups
 	// counts them as GET /api/stats does
@@ -153,16 +171,16 @@ func (s *Server) FactsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 	return s.factsLive(ctx, q)
 }
 
-// factCaller is who reads as GET /api/session answers them: the identity mode, whether they are an agent (a service
-// account or the pacto:agents group, as the drafts store reads an author) and their teams (each group that names no role,
-// no team- prefix); nil while nobody is signed in on a shared dashboard.
+// factCaller is who reads as GET /api/session answers them: the identity mode, whether they are an agent (agentCaller,
+// as the drafts store reads an author) and their teams (each group that names no role, no team- prefix); nil while
+// nobody is signed in on a shared dashboard.
 func (s *Server) factCaller(ctx context.Context) *facts.Caller {
 	a := s.authSummary(ctx)
 	st := a.State
 	if a.Mode == "shared" && !st.SignedIn {
 		return nil
 	}
-	c := &facts.Caller{Mode: a.Mode, Agent: strings.HasPrefix(st.User, "system:serviceaccount:") || slices.Contains(st.Groups, "pacto:agents")}
+	c := &facts.Caller{Mode: a.Mode, Agent: s.agentCaller(ctx, st)}
 	for _, g := range st.Groups {
 		if !strings.Contains(g, ":") && !strings.HasPrefix(g, "pacto-") {
 			if t := strings.TrimPrefix(g, "team-"); !slices.Contains(c.Teams, t) {
@@ -171,6 +189,24 @@ func (s *Server) factCaller(ctx context.Context) *facts.Caller {
 		}
 	}
 	return c
+}
+
+// agentCaller says whether st is an agent as delivery classifies one: by the published identity policy when delivery
+// is served (its agentGroups, the classification admission and AdmitPrincipal use), else by the chart's default
+// policy; a service account and the pacto:agents group are agents either way. Nobody named is no agent.
+func (s *Server) agentCaller(ctx context.Context, st AuthState) bool {
+	if st.User == "" {
+		return false
+	}
+	p := delivery.DefaultClassPolicy()
+	if s.opts.Delivery != nil {
+		if api, err := s.deliveryFor(ctx); err == nil {
+			if c, err := api.WhoAmI(ctx); err == nil {
+				p.AgentGroups, p.HumanGroups = append(c.Policy.AgentGroups, p.AgentGroups...), c.Policy.HumanGroups
+			}
+		}
+	}
+	return p.Classify(delivery.Identity{User: st.User, Groups: st.Groups}) == delivery.ClassAgent
 }
 
 // factStages is one service's Stages as GET /api/delivery/environments

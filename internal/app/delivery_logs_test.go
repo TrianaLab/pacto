@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"net/url"
 	"reflect"
 	"testing"
 
@@ -10,6 +11,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
+
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // TestLogs (cold test 13 C16): each pod of the service with its newest lines,
@@ -32,6 +35,13 @@ func TestLogs(t *testing.T) {
 	got, err := d.Logs(t.Context(), "preview-1", "web", 50)
 	if err != nil || len(got) != 2 || !reflect.DeepEqual(got[0].Lines, []string{"preview-1 web-0", "ready"}) || got[1].Why != "forbidden" || len(got[1].Lines) != 0 {
 		t.Fatalf("Logs = %+v, %v", got, err)
+	}
+	// SEC-C2-WEB-03: a remote caller never reads the transport error, which names the apiserver
+	d.PodLog = func(context.Context, string, string, int) (string, error) {
+		return "", &url.Error{Op: "Get", URL: "https://10.0.0.1:6443/api/v1/namespaces/preview-1/pods/web-0/log", Err: errors.New("dial tcp: refused")}
+	}
+	if got, _ = d.Logs(refusal.Remote(t.Context()), "preview-1", "web", 50); got[0].Why != refusal.CauseHidden {
+		t.Fatalf("a remote caller read %q", got[0].Why)
 	}
 	d.PodLog = nil
 	if got, _ = d.Logs(t.Context(), "preview-1", "web", 50); got[0].Why == "" {

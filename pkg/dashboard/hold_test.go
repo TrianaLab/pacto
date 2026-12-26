@@ -17,7 +17,7 @@ func holdServer(t *testing.T) (*httptest.Server, *atomic.Int32) {
 	t.Helper()
 	var n atomic.Int32
 	srv := httptest.NewServer(Holding(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/panic" {
+		if r.URL.Path == "/api/panic" {
 			panic("boom")
 		}
 		b, _ := io.ReadAll(r.Body)
@@ -110,7 +110,7 @@ func TestHoldingPassThroughAndReplay(t *testing.T) {
 	if code != http.StatusCreated || out["c"].(float64) != 3 || n.Load() != 3 {
 		t.Fatalf("replayed write = %d %v (ran %d)", code, out, n.Load())
 	}
-	if code, _ := holdDo(t, http.MethodPost, srv.URL+"/panic", `{}`, map[string]string{holdHeader: "1", holdAtHeader: old}); code != http.StatusInternalServerError {
+	if code, _ := holdDo(t, http.MethodPost, srv.URL+"/api/panic", `{}`, map[string]string{holdHeader: "1", holdAtHeader: old}); code != http.StatusInternalServerError {
 		t.Fatalf("panicking held write = %d, want 500", code)
 	}
 }
@@ -147,5 +147,102 @@ func TestHoldingUnreadableBody(t *testing.T) {
 	Holding(http.NotFoundHandler()).ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("unreadable body = %d", rec.Code)
+	}
+}
+
+// TestHoldingBounds (SEC-C2-WEB-01, SEC-C2-MEMBER-03): a write nobody signed
+// in for, or one outside /api/, is never held; a held body over the API
+// limit is 413; X-Pacto-At never pushes a window past now+HoldWindow; one
+// caller holds at most maxHoldsPerCaller writes; and a held write whose
+// session ended before its window closed runs nothing and records what the
+// identity layer answered.
+func TestHoldingBounds(t *testing.T) {
+	var ran atomic.Int32
+	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { ran.Add(1); w.WriteHeader(http.StatusOK) })
+	signedIn := true
+	who := func(r *http.Request) (string, bool) { return r.Header.Get("X-Who"), signedIn }
+	var signedOut atomic.Bool
+	reauth := func(n http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if signedOut.Load() {
+				http.Error(w, "sign in", http.StatusUnauthorized)
+				return
+			}
+			n.ServeHTTP(w, r)
+		})
+	}
+	h := holding(next, who, reauth).(*holds)
+	post := func(path, body string, hdr map[string]string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set(holdHeader, "1")
+		for k, v := range hdr {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	far := map[string]string{holdAtHeader: "9999999999999", "X-Who": "ana"}
+	signedIn = false
+	for _, path := range []string{"/x", "/api/x"} {
+		if rec := post(path, "{}", far); rec.Code == http.StatusAccepted {
+			t.Fatalf("an anonymous write to %s was held", path)
+		}
+	}
+	signedIn = true
+	if rec := post("/x", "{}", far); rec.Code == http.StatusAccepted {
+		t.Fatal("a write outside /api/ was held")
+	}
+	if len(h.m) != 0 {
+		t.Fatalf("holds kept: %d", len(h.m))
+	}
+	if rec := post("/api/x", strings.Repeat("a", maxHeldBody+1), far); rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("an oversized held body = %d, want 413", rec.Code)
+	}
+	before := time.Now()
+	if rec := post("/api/x", "{}", far); rec.Code != http.StatusAccepted {
+		t.Fatalf("a signed-in write = %d, want 202", rec.Code)
+	}
+	for _, hw := range h.m {
+		if hw.Until > before.Add(HoldWindow+time.Second).UnixMilli() {
+			t.Fatalf("X-Pacto-At pushed the window to %d, past now+HoldWindow", hw.Until)
+		}
+		hw.timer.Stop()
+	}
+	for range maxHoldsPerCaller {
+		post("/api/x", "{}", far)
+	}
+	if rec := post("/api/x", "{}", far); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("a caller over maxHoldsPerCaller = %d, want 429", rec.Code)
+	}
+	for _, hw := range h.m {
+		if hw.timer != nil {
+			hw.timer.Stop()
+		}
+	}
+	// the session ends inside the window: the held write runs nothing
+	signedOut.Store(true)
+	ran.Store(0)
+	soon := strconv.FormatInt(time.Now().Add(30*time.Millisecond-HoldWindow).UnixMilli(), 10)
+	rec := post("/api/x", "{}", map[string]string{holdAtHeader: soon, "X-Who": "bob"})
+	var out map[string]map[string]any
+	_ = json.NewDecoder(rec.Body).Decode(&out)
+	id, _ := out["hold"]["id"].(string)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		h.mu.Lock()
+		hw := h.m[id]
+		state, status := hw.State, hw.Status
+		h.mu.Unlock()
+		if state == "sent" {
+			if status != http.StatusUnauthorized || ran.Load() != 0 {
+				t.Fatalf("a write held past its sign-out answered %d and ran %d", status, ran.Load())
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the held write never fired")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

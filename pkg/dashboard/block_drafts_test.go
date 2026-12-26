@@ -14,6 +14,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -63,7 +64,7 @@ func draftHost(t *testing.T) (string, *fakeDrafts, *fakeBlockWriter, Options) {
 		"seen@x": {ResolvedRef: "oci://reg.io/acme/seen@sha256:d"}}})
 	st := &fakeDrafts{pending: []blockdraft.Draft{draftOn("3", "seen"), draftOn("2", "hidden"), draftOn("1", "seen")}, closed: map[string]blockdraft.Closed{}}
 	w := &fakeBlockWriter{}
-	o := Options{Fleet: fleetOf(q), Auth: viewerAuth(false, AuthState{SignedIn: true, User: "ana"}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w, Drafts: st,
+	o := Options{Fleet: fleetOf(q), Auth: viewerAuth(false, AuthState{SignedIn: true, User: "ana", Groups: []string{"payments"}}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w, Drafts: st,
 		View: func(_ context.Context, q *fleet.Query) (*fleet.Query, error) { return q, nil }}
 	return serveOptions(t, o), st, w, o
 }
@@ -227,6 +228,12 @@ func TestBlockDraftAskEdges(t *testing.T) {
 	agent := o
 	agent.Auth = viewerAuth(false, AuthState{SignedIn: true, User: "system:serviceaccount:pacto:pay-agent"})
 	expect(t, ask(agent, seen, http.StatusOK).ActorClass == "agent", "a service account asks as an agent")
+	// SEC-C2-AGENT-03: an OIDC agent in the installation's configured agentGroups asks as an agent, not a person
+	oidc := o
+	oidc.Auth = viewerAuth(false, AuthState{SignedIn: true, User: "bot@acme.io", Groups: []string{"ai-agents"}})
+	f := &fakeDelivery{policy: &delivery.ClassPolicy{AgentGroups: []string{"ai-agents"}}}
+	oidc.Delivery = func(*http.Request) (DeliveryAPI, error) { return f, nil }
+	expect(t, ask(oidc, seen, http.StatusOK).ActorClass == "agent", "a configured agent group asks as an agent")
 	broken := o
 	broken.View = func(context.Context, *fleet.Query) (*fleet.Query, error) { return nil, errors.New("view down") }
 	ask(broken, seen, http.StatusServiceUnavailable)
@@ -581,4 +588,35 @@ func TestBlockDraftOwner(t *testing.T) {
 		owners[d.ID] = d.Owner
 	}
 	expect(t, owners["1"] == "payments" && owners["2"] == "" && owners["3"] == "platform", "owners = %v", owners)
+}
+
+// TestBlockDraftTeamRule (SEC-C2-MEMBER-01, SEC-C2-MEMBER-02): the server
+// applies the one rule to drafts on a team-payments service. A view-only
+// person and another team's member cannot withdraw its pending draft,
+// which stays pending; its author and a payments member can. A view-only
+// person cannot ask, and another team's ask that names owner team-x is
+// listed under the real owner.
+func TestBlockDraftTeamRule(t *testing.T) {
+	st := &askDrafts{fakeDrafts: fakeDrafts{pending: []blockdraft.Draft{draftOn("1", "payments")}, closed: map[string]blockdraft.Closed{}}}
+	as := func(user string, groups ...string) string {
+		return serveOptions(t, Options{Fleet: ownedFleet(t), Auth: viewerAuth(false, AuthState{SignedIn: true, User: user, Groups: groups}), Drafts: st,
+			Blocks: block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: askPlanner{}}})})
+	}
+	viewer, other, member, author := as("vic"), as("olga", "orders"), as("pat", "payments"), as("agent")
+	for _, base := range []string{viewer, other} {
+		postJSON(t, base+"/api/block/drafts/withdraw", BlockDraftWithdrawInput{ID: "1"}, http.StatusForbidden, nil)
+	}
+	expect(t, len(st.pending) == 1 && len(st.closed) == 0, "a draft was withdrawn by a caller outside team-payments: %+v", st.closed)
+	postJSON(t, author+"/api/block/drafts/withdraw", BlockDraftWithdrawInput{ID: "1"}, http.StatusOK, nil)
+	st.pending = []blockdraft.Draft{draftOn("2", "payments")}
+	postJSON(t, member+"/api/block/drafts/withdraw", BlockDraftWithdrawInput{ID: "2"}, http.StatusOK, nil)
+	edit := BlockChangeInput{Kind: "service", Name: "payments", Registry: "reg.io/acme", Edit: map[string]any{"service.lifecycle.deprecated": "2026-12-11"}}
+	postJSON(t, viewer+"/api/block/drafts/ask", edit, http.StatusForbidden, nil)
+	expect(t, len(st.put) == 0, "a view-only person stored an ask: %+v", st.put)
+	edit.Owner = "team-x"
+	postJSON(t, other+"/api/block/drafts/ask", edit, http.StatusOK, nil)
+	st.pending = st.put
+	var page BlockDraftList
+	getJSON(t, other+"/api/block/drafts", http.StatusOK, &page)
+	expect(t, len(page.Drafts) == 1 && page.Drafts[0].Owner == "payments", "an ask naming team-x is listed under %+v", page.Drafts)
 }

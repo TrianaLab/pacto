@@ -23,9 +23,10 @@ func CIRunsOf(set RecordSet, sc Scope, now time.Time) *fleet.CIRuns {
 		if r.Kind != runrecord.KindImpact && r.Kind != runrecord.KindPublish {
 			continue
 		}
+		runURL, _ := runrecord.CleanRunURL(r.CIRunURL) // an unsigned record's link is served only by the rule pacto ci writes it by
 		out.Runs[r.Service] = append(out.Runs[r.Service], fleet.CIRun{
 			Kind: r.Kind, Service: r.Service, Repository: r.Repository, Ref: r.Ref, State: runState(r),
-			At: r.RecordedAt, RunURL: r.CIRunURL, BundleDigest: r.BundleDigest,
+			At: r.RecordedAt, RunURL: runURL, BundleDigest: r.BundleDigest,
 		})
 	}
 	for name, runs := range out.Runs {

@@ -96,15 +96,17 @@ func mcpDeliveryReads(id *dashboardIdentity, fm *pactomcp.FleetMode, narrowed st
 // (stages, decisions, drafts, To do, referrers, touched) from the very
 // readers the dashboard answers them from. The returned function binds one
 // caller: act is their delivery client and who keys their cached Stage
-// namespaces.
-func mcpFactsLive(id *dashboardIdentity, fm *pactomcp.FleetMode, narrowed string, with func(*dashboard.Options)) func(act *app.Delivery, who string) func(context.Context, *fleet.Query) *facts.Live {
+// namespaces. shared (the shared /mcp and the remote server) reads the
+// caller as a shared dashboard does, so person.may applies its team and
+// view-only rules; otherwise (stdio and the CLI) as a local dashboard.
+func mcpFactsLive(id *dashboardIdentity, fm *pactomcp.FleetMode, narrowed string, shared bool, with func(*dashboard.Options)) func(act *app.Delivery, who string) func(context.Context, *fleet.Query) *facts.Live {
 	opts := inProcessDashboard(id, fm, narrowed)
 	if fm != nil {
 		opts.Audit = fm.Opts.Audit
 	}
 	// the caller as the dashboard names them: the person the apiserver reviewed for the request (the shared /mcp and
 	// the remote server), else this process's own user (stdio and the CLI), as a local dashboard does
-	opts.Auth = &dashboard.Auth{Local: true, State: func(r *http.Request) dashboard.AuthState {
+	opts.Auth = &dashboard.Auth{Local: !shared, TokenLogin: shared, State: func(r *http.Request) dashboard.AuthState {
 		p, ok := personFrom(r.Context())
 		if !ok {
 			return dashboard.AuthState{}

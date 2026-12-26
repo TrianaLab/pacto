@@ -98,7 +98,7 @@ func TestDemoWritesReadBack(t *testing.T) {
 	tab := newTab(f, w, w.delivery, func(err error) { t.Error(err) })
 	k := demoTabKernel(f.byRef, f.cur.Load, tab)
 	state := func(*http.Request) dashboard.AuthState {
-		return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Method: "oidc", User: story.Alice.User}
+		return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Method: "oidc", User: story.Alice.User, Groups: sessionGroups(story.Alice.Groups)}
 	}
 	alice := func(*http.Request) string { return story.Alice.User }
 	wr := demoBlockWriter{k: k, who: alice, tab: tab}

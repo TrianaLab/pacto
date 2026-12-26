@@ -7,6 +7,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // LogsReader reads, as the caller, the newest lines each pod of a service
@@ -58,7 +59,7 @@ func (s *Server) deliveryLogs(ctx context.Context, in *deliveryLogsInput) (*deli
 	}
 	pods, err := r.Logs(ctx, in.Namespace, in.Service, tail)
 	if err != nil {
-		out.Body.Why = err.Error()
+		out.Body.Why = refusal.Cause(ctx, err)
 		return out, nil
 	}
 	out.Body.Pods = append(out.Body.Pods, pods...)

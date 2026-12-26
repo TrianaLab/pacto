@@ -137,7 +137,7 @@ func Kinds() []KindSpec {
 			SchemaSource: SchemaGateType, Schema: embedded(policyDocument),
 			InUse: gateUses, InUseCode: refusal.BlockInUse, AuditPredicate: predicate.Settings, NA: installationNA("", "the promoter evaluates the gate at a transition; it writes no object")},
 		{Kind: KindAgentAccess,
-			Purpose:  "the tools, namespaces, environments and operations an agent identity may use",
+			Purpose:  "the tools, namespaces and environments an agent identity may use",
 			Document: agentAccessDocument, Adapter: "operator", Person: destructive, SchemaSource: SchemaToolList,
 			Schema: embedded(agentAccessDocument), InUse: neverInUse, AuditPredicate: predicate.Settings,
 			Writes: []GVK{{"rbac.authorization.k8s.io", "v1", "RoleBinding"}, {"rbac.authorization.k8s.io", "v1", "ClusterRoleBinding"}},
