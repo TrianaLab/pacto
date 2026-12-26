@@ -393,7 +393,7 @@ func approveOn(ctx context.Context, ev *StepEvaluation, op *delivery.OperationOb
 	case !may:
 		ev.Refusal = cmp.Or(answerRefusal(op, caller, it.Decision, func() delivery.WorkloadAccess {
 			return delivery.OperationAccess(ctx, access, it.Namespace, op.Spec)
-		}), "NotPermitted")
+		}, nowOf(ctx)), "NotPermitted")
 	}
 }
 

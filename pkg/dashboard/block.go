@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -838,7 +837,7 @@ func readSetup(b block.Block, providers []string, provider string, out *BlockDet
 // r pins.
 func readDetail(ctx context.Context, k *block.Kernel, r block.Ref, b block.Block, in *blockGetInput, out *BlockDetail) error {
 	if in.Detail == "install" {
-		d, err := k.Install(ctx, r, in.Cluster, time.Now())
+		d, err := k.Install(ctx, r, in.Cluster, nowOf(ctx))
 		out.Install = &d
 		return err
 	}
@@ -847,7 +846,7 @@ func readDetail(ctx context.Context, k *block.Kernel, r block.Ref, b block.Block
 	if err != nil {
 		return err
 	}
-	d, err := k.SchemaDetail(ctx, r, in.Path, block.Page{Cursor: pos, Limit: limit}, time.Now())
+	d, err := k.SchemaDetail(ctx, r, in.Path, block.Page{Cursor: pos, Limit: limit}, nowOf(ctx))
 	if d.Next != "" {
 		d.Next = fleet.EncodeCursor(d.Next, 0, digest)
 	}

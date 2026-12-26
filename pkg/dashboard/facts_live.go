@@ -168,7 +168,7 @@ func (s *Server) FactsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 		r := (&http.Request{Method: http.MethodGet, URL: &url.URL{Path: "/api/facts"}, Header: http.Header{}}).WithContext(ctx)
 		ctx = context.WithValue(ctx, requestKey{}, r)
 	}
-	return s.factsLive(ctx, q)
+	return s.factsLive(s.withClock(ctx), q)
 }
 
 // factCaller is who reads as GET /api/session answers them: the identity mode, whether they are an agent (agentCaller,

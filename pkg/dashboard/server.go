@@ -454,6 +454,10 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 // server, so declaring them here would promise a route no host can honour. They
 // are still part of the API document — see [registerOfflineOperations].
 func (s *Server) RegisterOperations(api huma.API) {
+	// every operation reads the server's one clock through its context (nowOf)
+	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
+		next(huma.WithContext(ctx, s.withClock(ctx.Context())))
+	})
 	huma.Register(api, huma.Operation{
 		OperationID: "health",
 		Method:      http.MethodGet,

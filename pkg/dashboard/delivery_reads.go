@@ -552,7 +552,7 @@ func waitsOn(ctx context.Context, op *delivery.OperationObject, it InboxItem, ca
 	code := answerRefusal(op, caller, it.Decision, func() delivery.WorkloadAccess {
 		asked = delivery.OperationAccess(ctx, access, it.Namespace, op.Spec)
 		return asked
-	})
+	}, nowOf(ctx))
 	if code == "ApproverUnverified" {
 		return false, asked.Unverified
 	}
@@ -776,7 +776,7 @@ func pausesOf(ctx context.Context, api DeliveryAPI, l *Listing, stages []deliver
 	for _, c := range l.Clusters {
 		names[c.ID] = cmp.Or(c.Name, c.ID)
 	}
-	now, out := time.Now(), map[string]*delivery.Paused{}
+	now, out := nowOf(ctx), map[string]*delivery.Paused{}
 	for _, st := range stages {
 		p := delivery.RowPaused(renew, duration, now, st.Status, err)
 		if c := st.Metadata.Cluster; c != "" {
@@ -1515,11 +1515,11 @@ type Labels struct {
 }
 
 func (s *Server) deliveryHistory(ctx context.Context, in *historyInput) (*historyOutput, error) {
-	since, until, err := queryWindow(in.Since, in.Until)
+	since, until, err := queryWindow(in.Since, in.Until, s.now())
 	if err != nil {
 		return nil, err
 	}
-	at, err := historyAtQuery(in)
+	at, err := historyAtQuery(in, s.now())
 	if err != nil {
 		return nil, err
 	}
@@ -1542,7 +1542,7 @@ func (s *Server) deliveryHistory(ctx context.Context, in *historyInput) (*histor
 	var on []digestsOn
 	var ats []delivery.StageAt
 	hs, errs := historiesOf(ctx, api, targets, describe)
-	shs, err := stageHistories(in, targets, hs, errs, since, until, keep, one)
+	shs, err := stageHistories(in, targets, hs, errs, since, until, keep, one, s.now())
 	if err != nil {
 		return nil, err
 	}
@@ -1581,7 +1581,7 @@ func (s *Server) deliveryHistory(ctx context.Context, in *historyInput) (*histor
 // a page of one Stage's changes, every change when in pages by change, else
 // the newest change. hs[i] becomes the kept history.
 func stageHistories(in *historyInput, targets []delivery.StageObject, hs []*delivery.History, errs []error, since, until time.Time,
-	keep delivery.EntryFilter, one bool) ([]StageHistory, error) {
+	keep delivery.EntryFilter, one bool, now time.Time) ([]StageHistory, error) {
 	shs := make([]StageHistory, len(targets))
 	for i := range targets {
 		if errs[i] != nil {
@@ -1597,7 +1597,7 @@ func stageHistories(in *historyInput, targets []delivery.StageObject, hs []*deli
 		slices.Reverse(entries) // newest first: what a reader looks for is the latest change
 		switch {
 		case one:
-			start, end := delivery.TimelineWindow(since, until, time.Now())
+			start, end := delivery.TimelineWindow(since, until, now)
 			sh.Timeline = new(delivery.Timeline(entries, start, end))
 			entries = filter(entries, func(e delivery.HistoryEntry) bool {
 				return matches(in.Q, e.Operation, e.Type, e.Actor, string(e.Outcome), string(e.Phase), string(e.Verification), e.Reason,
@@ -1618,14 +1618,14 @@ func stageHistories(in *historyInput, targets []delivery.StageObject, hs []*deli
 // historyAtQuery reads the at query parameter as --at reads its value
 // (delivery.ParseAt). It refuses the change filters with it: they would
 // drop the moves the answer reads.
-func historyAtQuery(in *historyInput) (time.Time, error) {
+func historyAtQuery(in *historyInput, now time.Time) (time.Time, error) {
 	if in.At == "" {
 		return time.Time{}, nil
 	}
 	if in.Since != "" || in.Until != "" || in.Timed || in.Cause != "" || in.CorrelationID != "" || in.Changes {
 		return time.Time{}, huma.Error400BadRequest("at says what each Stage ran at one time; it takes no since, until, timed, cause or correlationID")
 	}
-	t, err := delivery.ParseAt(in.At, time.Now())
+	t, err := delivery.ParseAt(in.At, now)
 	if err != nil {
 		return t, huma.Error400BadRequest("at " + err.Error())
 	}
@@ -1698,7 +1698,7 @@ func (s *Server) historyTargets(ctx context.Context, in *historyInput, out *hist
 			delivery.OfService(st, in.Service, in.Domain) && (in.Environment == "" || st.Spec.Environment == in.Environment)
 	})
 	out.Body.Counts = historyCounts(stages, ops)
-	out.Body.Timeline = clusterTimeline(stages, ops, since, until, keep)
+	out.Body.Timeline = clusterTimeline(stages, ops, since, until, keep, s.now())
 	slices.SortFunc(stages, func(a, b delivery.StageObject) int {
 		return cmp.Or(cmp.Compare(a.Metadata.Namespace, b.Metadata.Namespace), cmp.Compare(a.Metadata.Name, b.Metadata.Name),
 			cmp.Compare(a.Metadata.Cluster, b.Metadata.Cluster))
@@ -1805,11 +1805,11 @@ func historyUndoOffers(ctx context.Context, api DeliveryAPI, targets []delivery.
 
 // queryWindow reads the since and until query parameters and refuses a window
 // that ends before it starts.
-func queryWindow(sinceQ, untilQ string) (since, until time.Time, err error) {
-	if since, err = queryTime("since", sinceQ); err != nil {
+func queryWindow(sinceQ, untilQ string, now time.Time) (since, until time.Time, err error) {
+	if since, err = queryTime("since", sinceQ, now); err != nil {
 		return since, until, err
 	}
-	if until, err = queryTime("until", untilQ); err != nil {
+	if until, err = queryTime("until", untilQ, now); err != nil {
 		return since, until, err
 	}
 	if err = delivery.CheckWindow(since, until); err != nil {
@@ -1821,8 +1821,8 @@ func queryWindow(sinceQ, untilQ string) (since, until time.Time, err error) {
 // queryTime reads an optional time query parameter as pacto delivery
 // history and pacto_delivery_history read it: an RFC 3339 time or a
 // duration before now; anything else is ArgumentInvalid at name.
-func queryTime(name, v string) (time.Time, error) {
-	t, err := delivery.ParseWhen(v, time.Now())
+func queryTime(name, v string, now time.Time) (time.Time, error) {
+	t, err := delivery.ParseWhen(v, now)
 	if err != nil {
 		return t, RefuseAt(http.StatusBadRequest, refusal.ArgumentInvalid, name, name+" "+err.Error())
 	}
@@ -1847,7 +1847,7 @@ func historyCounts(stages []delivery.StageObject, ops []delivery.OperationObject
 // clusterTimeline counts the Operations still in the cluster on stages that
 // keep keeps, by time and kind (B7): reading every Stage's signed records for
 // a fleet figure would read every record stream on every poll.
-func clusterTimeline(stages []delivery.StageObject, ops []delivery.OperationObject, since, until time.Time, keep delivery.EntryFilter) *delivery.HistoryTimeline {
+func clusterTimeline(stages []delivery.StageObject, ops []delivery.OperationObject, since, until time.Time, keep delivery.EntryFilter, now time.Time) *delivery.HistoryTimeline {
 	byStage := delivery.StagesByName(stages)
 	var entries []delivery.HistoryEntry
 	for _, o := range ops {
@@ -1855,7 +1855,7 @@ func clusterTimeline(stages []delivery.StageObject, ops []delivery.OperationObje
 			entries = append(entries, e)
 		}
 	}
-	start, end := delivery.TimelineWindow(since, until, time.Now())
+	start, end := delivery.TimelineWindow(since, until, now)
 	return new(delivery.Timeline(entries, start, end))
 }
 

@@ -708,7 +708,7 @@ type providerReport struct{ Env, Service, Ref string }
 // env runs the revision ref names, which the promoter just moved it to.
 func (f *demoFolder) delivered(env, service, ref string) error {
 	f.reports = append(f.reports, providerReport{env, service, ref})
-	f.readyIn(env, service, ref, storyNow())
+	f.readyIn(env, service, ref, time.Now().UTC())
 	return f.fold()
 }
 

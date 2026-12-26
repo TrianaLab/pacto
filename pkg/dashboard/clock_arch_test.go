@@ -10,9 +10,10 @@ import (
 	"testing"
 )
 
-// R13-17 (RC34): every time a Server method stamps (an as-of, a window's end, a freshness check) reads the one server
-// clock, s.now() (Options.Now), so a host with its own clock (the browser demo's fixed story clock) is read everywhere
-// and an as-of never ticks past it. A method that calls time.Now() directly fails here.
+// R13-17 (RC34): every time the server stamps or compares (an as-of, a window's end, a freshness check, a paused
+// promoter) reads the one server clock: s.now() (Options.Now), or nowOf(ctx) where only the request's context is at hand.
+// A host with its own clock (the browser demo's fixed story clock) is then read everywhere, never the wall clock beside
+// it. Any function that calls time.Now() directly fails here.
 func TestServerMethodsReadTheOneClock(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -34,14 +35,7 @@ func TestServerMethodsReadTheOneClock(t *testing.T) {
 		}
 		for _, d := range af.Decls {
 			fn, ok := d.(*ast.FuncDecl)
-			if !ok || fn.Recv == nil || fn.Body == nil || fn.Name.Name == "now" {
-				continue
-			}
-			star, ok := fn.Recv.List[0].Type.(*ast.StarExpr)
-			if !ok {
-				continue
-			}
-			if id, isID := star.X.(*ast.Ident); !isID || id.Name != "Server" {
+			if !ok || fn.Body == nil || fn.Name.Name == "now" || fn.Name.Name == "nowOf" {
 				continue
 			}
 			ast.Inspect(fn.Body, func(n ast.Node) bool {

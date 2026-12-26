@@ -76,30 +76,11 @@ var writeClock time.Time
 
 // writeNow is when the write being served was made, else now. Every stamp a write leaves reads it (its Audit log
 // record, a preview's id and end), so a replayed write leaves the stamps it left the first time (cold test 5 B3, M10).
-//
-// R13-17 (RC34): between writes it is the story clock (storyNow), never the wall clock, so an as-of, a run record and the
-// organization's promoter all read one fixed time that a tick never moves.
 func writeNow() time.Time {
 	if !writeClock.IsZero() {
-		if writeClock.After(lastWrite) {
-			lastWrite = writeClock
-		}
 		return writeClock
 	}
-	return storyNow()
-}
-
-// lastWrite is the newest write's time; the story clock stands there once a person wrote past the demo's load.
-// ponytail: unsynchronized like writeClock, the tab's engine serves one request at a time.
-var lastWrite time.Time
-
-// storyNow is the demo's one fixed clock (R13-17, RC34): the instant it loaded, moved on only by a person's write (so a
-// write is never newer than now), never by a tick or the wall clock.
-func storyNow() time.Time {
-	if lastWrite.After(demoClock) {
-		return lastWrite
-	}
-	return demoClock
+	return time.Now()
 }
 
 // writeName is the name the operation a replayed write proposes got the first time (boot.js keeps it with the write):
