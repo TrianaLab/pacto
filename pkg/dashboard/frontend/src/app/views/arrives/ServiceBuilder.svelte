@@ -202,6 +202,9 @@
   // audit r3 W03 (RC02): the one permission result (kit/acting mayDraft) decides up front: a view-only person or an agent
   // builds nothing; a person off the owning team draws a draft the team reviews
   // a new service whose team is still read is asked of the object it becomes (mine), so the doors never refuse while loading
+  // placed: the block the person placed last, which the drawing brings into view when nothing is selected (a block the
+  // builder connects for them leaves the selection empty, and was left cut off at the drawing's edge)
+  let placed = $state('');
   const drawMay = $derived(mayDraft(svcTeam || (model ? "" : `@${MINE}`), scope || 'the service'));
   const can = $derived(drawMay.allowed);
   // undo: reactive, so Undo says "Nothing to undo yet." exactly while the stack is empty (kit/Act)
@@ -773,7 +776,7 @@
     const lit2 = overSide || (moving?.to ?? '');
     return { nodes, plats: scopePlats(c, me?.id ?? '', on).map((p) => (p.label === lit2 ? { ...p, drop: true } : p)), edges, label: scope ? `${scope} and what it connects to in ${env}` : `Build a service in ${env}`,
       // until a person changes something, every new scene (the service and its neighbours as they are read) is framed whole
-      fresh: !edits, keep: true, gen: edits + tidied, focus: laid.has(sel) ? sel : undefined, note: c.nodes.length ? '' : st === 'unknown' ? `Pacto has no contract for ${scope}: open its page to describe it, or pick another service.` : st === 'reading' ? `Reading ${scope}…` : 'Pick a service in its panel, or start a new one.' };
+      fresh: !edits, keep: true, gen: edits + tidied, focus: laid.has(sel) ? sel : laid.has(placed) ? placed : undefined, note: c.nodes.length ? '' : st === 'unknown' ? `Pacto has no contract for ${scope}: open its page to describe it, or pick another service.` : st === 'reading' ? `Reading ${scope}…` : 'Pick a service in its panel, or start a new one.' };
   };
 
   // ── selection, connecting and dragging ──
@@ -978,7 +981,7 @@
     const dup = attachable(o.n, P) ? '' : dupOf(item);
     edit(() => { n = addNode(c, { kind: 'offering', name: uniqName(c, o.n), offering: o.n, values: loc && !vs[loc.k] ? { ...vs, [loc.k]: storageLocations(o)[0] } : vs }); });
     const selBefore = sel;
-    sel = n!.id; say(`Placed ${n!.name}.`);
+    sel = n!.id; placed = n!.id; say(`Placed ${n!.name}.`);
     // cold test 12 C1, the one attach rule: an attachable dropped onto a block (or added from that block's own action) goes
     // on it; added any other way it asks what it goes on, the compatible blocks on the drawing the most likely first
     // (rankedTargets), so a click never puts it somewhere nobody chose. Anything else is used by the service this builder edits.
