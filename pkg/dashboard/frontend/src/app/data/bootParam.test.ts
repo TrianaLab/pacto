@@ -76,7 +76,8 @@ describe('demoState', () => {
   it('a state or a scale on the address opens the dashboard, not the story the tab resumed', () => {
     const fn = BOOT.match(/function bootParam\(name\) \{[\s\S]*?\n  \}/)![0];
     const sm = BOOT.match(/var storyMode = \(function \(\) \{[\s\S]*?\n  \}\)\(\);/)![0];
-    const story = (search: string) => runInNewContext(`${fn}; ${sm}; storyMode`, { window: { location: { search, hash: '' }, sessionStorage: { getItem: () => '{"frame":"see"}' } }, URLSearchParams });
+    const keys = BOOT.match(/var FIXTURE_KEYS = \[[^\]]*\];/)![0];
+    const story = (search: string) => runInNewContext(`${fn}; ${keys}; ${sm}; storyMode`, { window: { location: { search, hash: '' }, sessionStorage: { getItem: () => '{"frame":"see"}' } }, URLSearchParams });
     expect(story(''), 'a bare address resumes the story').toBe(true);
     for (const q of ['?empty=1', '?fixture=long', '?demo=error', '?state=empty', '?scale=10']) expect(story(q), q).toBe(false);
   });

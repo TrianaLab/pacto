@@ -23,14 +23,18 @@
   // menu of demos). Its engine boots before the agent's requests and runs them once the reader leaves the story. Any
   // hash route is a deep link into the full dashboard and keeps its behaviour, even mid-story: the whole world, no
   // story chrome, the default person.
+  // RC23: the switches that pick a fleet, read here and nowhere else: the page reads the fleet this tab runs from
+  // window.__pactoFixture. Every key this script reads is a host key no page writes (data/urlParams.ts HOST_KEYS), and
+  // data/fixture.boot.test.ts holds both, by running this script and recording each key it reads.
+  var FIXTURE_KEYS = ["scale", "fixture", "state", "demo", "empty", "fail", "names", "cluster", "org"];
   var storyMode = (function () {
     var h = window.location.hash;
     var q = new URLSearchParams(window.location.search);
     var resumed = false;
     try { resumed = !!window.sessionStorage.getItem("pacto-demo-story"); } catch (e) { /* private mode: no story to resume */ }
-    // R7-32 (RC72): a demo state or a scale on the address (?state=, ?empty=1, ?fail=1, ?fixture=, ?demo=, ?scale=) opens
-    // that state of the full dashboard, never a story the tab resumed
-    var asked = ["state", "empty", "fail", "fixture", "demo", "scale", "names"].some(function (k) { return bootParam(k) !== null; });
+    // R7-32 (RC72): a fleet switch on the address (?state=, ?empty=1, ?fail=1, ?fixture=, ?demo=, ?scale=, ?cluster=)
+    // opens that fleet of the full dashboard, never a story the tab resumed
+    var asked = FIXTURE_KEYS.some(function (k) { return bootParam(k) !== null; });
     return !asked && (q.has("frame") || q.has("story") || (resumed && (h === "" || h === "#")));
   })();
   // A page's "Show me how" (PageHeader.svelte) opens the demo of its user story: the bare address with ?story, which the
@@ -223,12 +227,11 @@
   var scale = bootParam("scale") || FIXTURES[DEMO_STATE] || null; // the cardinality multiplier (source_scale.go)
   if (scale) { engineURL.searchParams.set("scale", scale); }
   // RC23: the address decides the fleet, and this script is the one place that reads it. The switches that pick a fleet
-  // (FIXTURE_KEYS) live in the address's query: one put after the hash moves there (R4-12), where the page's own links,
+  // (FIXTURE_KEYS, above) live in the address's query: one put after the hash moves there (R4-12), where the page's own links,
   // which write only the hash and never a host key (urlParams.ts withQ), keep it, so navigating never changes the fleet
   // and never rebuilds the engine. The page reads the fixture this tab runs from window.__pactoFixture, never from the
   // address: id files its drafts per fleet (draftStore fleetId), state is the demo state it opened, scale names the large fleet its loading notice waits for
   // and usual is the address of the usual fleet it offers instead (kit/Waiting.svelte).
-  var FIXTURE_KEYS = ["scale", "fixture", "state", "demo", "empty", "fail", "names", "long", "cluster", "org"];
   // movedFixture: the address with every fixture switch after the hash moved into the query ("" when the hash has none)
   function movedFixture() {
     var h = window.location.hash, i = h.indexOf("?");
