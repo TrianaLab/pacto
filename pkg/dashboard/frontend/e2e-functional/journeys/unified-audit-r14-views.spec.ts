@@ -61,4 +61,16 @@ test.describe('unified audit round 14: views', () => {
       await expect(view(page).getByRole('link', { name: 'See in Audit log' })).toBeVisible();
     }
   });
+
+  test('[UC-PROMOTE] edge: R14-14 Unfreeze and Why waiting? on Delivery are buttons, and each opens what it says', async ({ page }) => {
+    test.skip(LIVE, 'the demo\'s seeded frozen Stage');
+    await open(page, '#/delivery');
+    const w = view(page).locator('#dl-waiting');
+    await expect(w.getByRole('link', { name: /^(Unfreeze|Why waiting\?)$/ })).toHaveCount(0);
+    await w.getByRole('button', { name: 'Why waiting?' }).first().click();
+    await expect(page).toHaveURL(/drill=checks/);
+    await open(page, '#/delivery');
+    await view(page).locator('#dl-waiting').getByRole('button', { name: 'Unfreeze' }).first().click();
+    await expect(page).toHaveURL(/#\/stages\/[^?]+\?op=resume/);
+  });
 });
