@@ -223,6 +223,8 @@ test.describe('UC-METRICS', () => {
   });
   test('[UC-METRICS] edge: the table view covers every change the chart counts (metrics-15)', async ({ page }) => {
     await open(page, '#/metrics');
+    // the answer states the served metric.changes once it lands (it reads "Reading the changes…" until then, never 0)
+    await expect(view(page)).toContainText(/\d+ of \d+ changes/);
     const n = +((await text(page)).match(/\d+ of (\d+) changes/)?.[1] ?? NaN);
     expect(n, 'the chart names its change count').toBeGreaterThan(0);
     await view(page).getByText('Search / table view').first().click();

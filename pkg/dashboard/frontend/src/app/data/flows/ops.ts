@@ -53,7 +53,9 @@ export const ACTS = {
   'accept:': { kind: 'operation', verb: 'decide', confirm: 'Accept the unknown of {name}', via: 'confirm' },
   'withdraw:': { kind: 'operation', verb: 'decide', confirm: 'Withdraw {name}', via: 'confirm' },
   'reject:': { kind: 'operation', verb: 'decide', confirm: 'Reject {name}', via: 'confirm' },
-  'undo:': { kind: 'operation', verb: 'decide', confirm: 'Roll back to {name}', via: 'confirm' },
+  // a rollback is asked, never decided here: anyone who may create an operation in the namespace asks for it and the Stage's
+  // approval rule decides who approves (undoPlan's why), so it is a request of the owning team, as a restore is
+  'undo:': { kind: 'operation', verb: 'request', confirm: 'Roll back to {name}', via: 'confirm' },
   'ladder:': { kind: 'ladder', verb: 'decide', confirm: 'Confirm the environment {name}', via: 'confirm' },
   'raise:': { kind: 'stage', verb: 'operate', confirm: 'Raise {name}', via: 'confirm' },
   'op:': { kind: 'stage', verb: 'operate', confirm: '{name}', via: 'confirm' },
