@@ -464,7 +464,13 @@ func TestStarterBindingGate(t *testing.T) {
 	if sp, err := k.PlanChange(ctx, staging); err != nil || !slices.Contains(sp.NeedsPerson, refusal.BindingNeedsPerson) {
 		t.Errorf("rebinding staging to an adapter of the same target needs no person: %v %v", err, sp.NeedsPerson)
 	}
-	ref, err := k.Publish(ctx, p, block.Approval{})
+	// a key names no person, so the kernel holds what BindingNeedsPerson
+	// asks for (block.Decide, unified audit R12-13); a person's login
+	// publishes it
+	if _, err := k.Publish(ctx, p, block.Approval{}); !refused(err, refusal.BindingNeedsPerson) {
+		t.Fatalf("a key published a rebinding: %v", err)
+	}
+	ref, err := k.Publish(personCtx(t, ctx), p, block.Approval{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -490,6 +496,24 @@ func TestStarterBindingGate(t *testing.T) {
 	if !bytes.Equal(p.Files["configuration/provisioning.schema.json"], core) || !strings.Contains(string(p.Declarations), iface) {
 		t.Errorf("the new offering does not copy the interface core or name it:\n%s", p.Declarations)
 	}
+}
+
+// personCtx is ctx's caller signing as ana@acme.com through a private
+// Sigstore's login, which names a person.
+func personCtx(t *testing.T, ctx context.Context) context.Context {
+	t.Helper()
+	ss := testutil.New(t)
+	root := filepath.Join(t.TempDir(), "trusted_root.json")
+	if err := os.WriteFile(root, ss.RootJSON, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	caller := app.BlockCallerOf(ctx)
+	caller.Declare.Signing.Key = ""
+	caller.Declare.Signing.FulcioURL, caller.Declare.Signing.TimestampURL, caller.Declare.Signing.TrustedRoot = ss.Fulcio, ss.TSA, root
+	tok := testutil.TokenWith(map[string]string{"sub": "ana@acme.com", "email": "ana@acme.com", "email_verified": "true", "iss": "https://accounts.google.com"})
+	login := func(context.Context) (string, error) { return tok, nil }
+	caller.Declare.Login, caller.Declare.Signing.Login = login, login
+	return app.WithBlockCaller(t.Context(), caller)
 }
 
 func headDigest(t *testing.T, reg publish.Registry, at string) string {

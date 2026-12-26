@@ -16,8 +16,10 @@ import (
 // refusal.Cause, which hides it from a remote caller. The rule holds in
 // every package that answers remote callers.
 func TestNoWhyCarriesARawError(t *testing.T) {
-	for _, dir := range []string{".", "../mcp", "../../pkg/dashboard"} {
-		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	// the Go files of each package by glob, so the test claims no other file
+	// under pkg/dashboard (its frontend) for the CI selector
+	for _, glob := range []string{"*.go", "../mcp/*.go", "../../pkg/dashboard/*.go"} {
+		files, err := filepath.Glob(glob)
 		if err != nil {
 			t.Fatal(err)
 		}
