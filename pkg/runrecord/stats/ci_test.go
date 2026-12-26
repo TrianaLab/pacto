@@ -115,3 +115,18 @@ func TestBadgeFutureDatedRunIsNotChecked(t *testing.T) {
 		t.Fatalf("badge = %+v %v", v, ok)
 	}
 }
+
+// TestCIRunsOfServesOnlyAWebRunURL (SEC-C2-WEB-04): an unsigned record's
+// ciRunUrl is served by the rule pacto ci writes it by: a protocol handler,
+// a URL with credentials and one with no host read as no link, and a query
+// is dropped.
+func TestCIRunsOfServesOnlyAWebRunURL(t *testing.T) {
+	for raw, want := range map[string]string{"search-ms:x": "", "javascript:alert(1)": "", "https://u:p@ci/x": "", "https://": "",
+		"https://ci/run/1?token=s#l": "https://ci/run/1"} {
+		r := ciRec("catalog", "sha256:a", runrecord.VerdictClear, hoursAgo(1))
+		r.CIRunURL = raw
+		if got := ciRuns(set(r), Scope{}).Runs["catalog"][0].RunURL; got != want {
+			t.Errorf("ciRunUrl %q is served as %q, want %q", raw, got, want)
+		}
+	}
+}
