@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { teamKey } from '../../../lib/team.ts';
+  import { teamSaid } from '../../data/shell/identity.ts';
   // One check's rule (#600 M16 phase 9), the fields of its kind: who approves (picked from the real teams, plus a role or a
   // person typed), a readiness minimum, the days and hours of a window, the waves of a progressive rollout, a policy bundle
   // or the provider of an external verdict. The gate panel owns the rule and puts it in the draft; this only draws it.
@@ -20,7 +20,7 @@
 <!-- R13-13 (RC83): the rule being set holds the one dirty-form guard until Add to draft or Cancel closes it -->
 <div class="gr-f" data-grule={r.t} use:guarded={'The gate check you are setting up'}>
   {#if r.t === 'approval'}
-    <ul class="pe-chips" aria-label="Who approves">{#each who as w (w)}<li class="pe-chip">{w.startsWith('team:') ? `team ${teamKey(w)}` : w}<button type="button" aria-label="Remove {w}" data-appr-rm={w} onclick={() => setWho(who.filter((x) => x !== w))}>×</button></li>{:else}<li class="more">Nobody yet.</li>{/each}</ul>
+    <ul class="pe-chips" aria-label="Who approves">{#each who as w (w)}<li class="pe-chip">{w.startsWith('team:') ? teamSaid(w) : w}<button type="button" aria-label="Remove {w}" data-appr-rm={w} onclick={() => setWho(who.filter((x) => x !== w))}>×</button></li>{:else}<li class="more">Nobody yet.</li>{/each}</ul>
     <label class="fld"><span>Add a team</span><select data-appr-pick={id} value="" onchange={(e) => { const v = e.currentTarget.value; if (v) setWho([...who, `team:${v}`]); e.currentTarget.value = ''; }}><option value="">Pick a team</option>{#each teams ?? [] as t (t)}<option value={t} disabled={who.includes(`team:${t}`)}>{t}</option>{/each}</select>{#if !teams}<small>Pacto could not read the teams: type one below.</small>{/if}</label>
     <label class="fld"><span>Or a role or a person</span><input data-appr-typed={id} bind:value={typed} autocomplete="off" spellcheck="false" onkeydown={(e) => { if (e.key === 'Enter' && typed.trim()) { e.preventDefault(); setWho([...who, typed.trim()]); typed = ''; } }}><small>A role such as role:release-manager or a person by email, then Enter. Never the author.</small></label>
     <label class="fld"><span>Approvals needed</span><input type="number" bind:value={r.n}></label>
