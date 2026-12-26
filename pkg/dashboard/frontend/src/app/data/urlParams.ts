@@ -60,14 +60,16 @@ export function consumeParam(name: string) {
 // fleet does not hold is the one NotFound (kit/NotFound.svelte through RenderView), never a default record drawn for it
 // (#/offerings/requests/nope.postgresql drew "postgresql for nope" at Requested). A route not listed here names its object
 // through its page's own check (Page.missing); notfound.test.ts walks both.
-export type Named = { kind: 'service' | 'golden-path'; name: string; noun: string; back: [string, string] };
+// shown: what the not-found page names when it is not the name checked (a request id keeps its dots: R12-28, 'nope.nothing'
+// was cut at the dot)
+export type Named = { kind: 'service' | 'golden-path'; name: string; noun: string; back: [string, string]; shown?: string };
 export const NAMED: [RegExp, (m: RegExpMatchArray, q: URLSearchParams) => Named | null][] = [
   // a request's result: <service>.<offering>, the service before the last dot
   // R7-10 (RC52): Build a service started from a golden path (gp=, the old /golden-paths/<name>/create lands here) names it:
   // a golden path is a service whose contract declares a template, so one the fleet does not hold is the one NotFound,
   // never "Start from nope"
   [/^\/build\/service\/?$/, (_m, q) => { const gp = q.get('gp'); return gp ? { kind: 'golden-path', name: gp, noun: 'Golden path', back: ['Start a new service', '#/offerings?tab=start'] } : null; }],
-  [/^\/offerings\/requests\/([^/]+)\/?$/, (m) => { const id = decodeURIComponent(m[1]), i = id.lastIndexOf('.'); return i > 0 ? { kind: 'service', name: id.slice(0, i), noun: 'Request', back: ['Your requests', '#/offerings/requests'] } : null; }],
+  [/^\/offerings\/requests\/([^/]+)\/?$/, (m) => { const id = decodeURIComponent(m[1]), i = id.lastIndexOf('.'); return i > 0 ? { kind: 'service', name: id.slice(0, i), noun: 'Request', back: ['Your requests', '#/offerings/requests'], shown: id } : null; }],
   // R12-12 (RC60): a service any page is scoped to (?svc=) that the fleet does not hold is the one not-found, never the
   // page drawn for it ("#/metrics?svc=does-not-exist" read "no promotion in the last 90 days")
   [/^\/([a-z-]+)/, (m, q) => { const s = q.get('svc'); return s && !s.includes(',') ? { kind: 'service', name: s, noun: 'Service', back: [m[1][0].toUpperCase() + m[1].slice(1).replace(/-/g, ' '), hrefFor(`/${m[1]}`)] } : null; }],
@@ -102,5 +104,5 @@ export async function missingNamed(path: string, q = new URLSearchParams(), exis
   const sub = unknownSub(path);
   if (sub) return sub;
   const n = namedBy(path, q);
-  return n && !(await exists(n.kind, n.name)) ? { kind: n.noun, name: n.name, back: n.back } : null;
+  return n && !(await exists(n.kind, n.name)) ? { kind: n.noun, name: n.shown ?? n.name, back: n.back } : null;
 }

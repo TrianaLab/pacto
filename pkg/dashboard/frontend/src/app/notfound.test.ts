@@ -51,7 +51,7 @@ describe('every route that names an object checks the name index first (R6-09, R
     expect(n.name).toBe('nope');
     const gone = await missingNamed(path, q(), async () => false);
     expect(gone?.kind).toBe(n.noun);
-    expect(gone?.name).toBe('nope');
+    expect(gone?.name, 'a request id is named whole, never cut at its dot (R12-28)').toBe(n.shown ?? 'nope');
     expect(gone?.back[1]).toMatch(/^#\//);
     expect(await missingNamed(path, q(), async () => true)).toBeNull();
   });
@@ -59,6 +59,7 @@ describe('every route that names an object checks the name index first (R6-09, R
   it('a service a page is scoped to is checked, on every route', async () => {
     for (const path of ['/metrics', '/metrics/runs', '/changes', '/delivery/history']) expect((await missingNamed(path, new URLSearchParams('svc=does-not-exist'), async () => false))?.kind, path).toBe('Service');
     expect(namedBy('/metrics', new URLSearchParams('svc=a,b'))).toBeNull();
+    expect((await missingNamed('/offerings/requests/nope.nothing', new URLSearchParams(), async () => false))?.name).toBe('nope.nothing');
   });
   it('Build a service with no golden path names nothing', () => { expect(namedBy('/build/service', new URLSearchParams())).toBeNull(); });
   it('a request result opened right after its write reads its own state', async () => {
