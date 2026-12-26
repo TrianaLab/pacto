@@ -22,7 +22,7 @@
   import { validation, form } from '../../kit/validation.ts';
   import { untrack } from 'svelte';
   import { ownerOfKind, PLATFORM } from '../../data/flows/perm.ts';
-  import { teamSaid } from '../../data/api/identity.ts';
+  import { teamWords } from '../../data/changeFlow.ts';
   import { envModeOptions, type EnvMode } from './envModes.ts';
 
   type Edit = { service: string; name: string; expires?: string; owner?: string };
@@ -87,7 +87,7 @@
   const problems = $derived(v.reasons);
   // R13-30 (RC69): the team that owns a persistent environment, read from the kind owners the session serves (the platform
   // map's), the fact both lifetimes state
-  const mapOwner = $derived(teamSaid(ownerOfKind('ladder') || PLATFORM));
+  const mapOwner = $derived(teamWords(ownerOfKind('ladder') || PLATFORM));
   let bad = $state<[string, string] | null>(null);
   function commit(x: EdDraft, focus: string) { edSave(x); onedit?.(x); location.hash = mFHref(focus); }
   // Use it here: the existing environment joins the ladder at this place, its cluster and namespace as they are

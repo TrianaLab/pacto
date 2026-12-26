@@ -626,8 +626,8 @@ describe('Delivery pages', () => {
     expect(document.querySelector('#todo-rail [data-mq-review="pay/payments-promote-2"]')!.className).toBe('btn sm primary');
     expect(document.querySelector('[data-env="temporary"] .lm-nc')!.textContent).toBe('2');
     expect(document.querySelector('.pself summary')!.textContent).toBe('pacto-systemPacto itself · 1 service, 5.0.0 applied');
-    // read-only: no field, select or removal anywhere on the page
-    expect(document.querySelectorAll('main input, main select, input:not([type=search]), select, [data-grm], [data-env-del], [data-ld-del]').length).toBe(0);
+    // read-only: no field, select or removal anywhere on the page (the tabs' own section picker, kit/Tabs, navigates)
+    expect([...document.querySelectorAll('main input, main select, input:not([type=search]), select, [data-grm], [data-env-del], [data-ld-del]')].filter((e) => !e.closest('.tabs-pick')).length).toBe(0);
   });
 
   it('names the Pacto itself fold by its hub, services and the version they run', () => {

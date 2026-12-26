@@ -105,5 +105,10 @@ export function verdictOf(o: { checks: readonly Check[]; notes?: readonly string
   const unread: Check[] = unreadOf(o.notes ?? []).map((n) => ({ code: CONFORMANCE_UNKNOWN, text: `Conformance unknown: ${n.replace(/\.$/, '')}. Pacto cannot say it conforms until it reads them.` }));
   const r = readiness([...o.checks, ...unread], o.errs ?? 0);
   if (!o.sends) return r;
-  return { ...r, text: r.state === 'blocked' ? 'Not ready to send for review: fix the problems listed here first.' : r.state === 'warn' ? 'You can send it for review, but read the warnings listed here first.' : 'Ready to send for review: Pacto checked the change and found no problem.' };
+  return { ...r, text: SENDS_SAID[r.state] };
 }
+const SENDS_SAID: Record<Readiness['state'], string> = {
+  blocked: 'Not ready to send for review: fix the problems listed here first.',
+  warn: 'You can send it for review, but read the warnings listed here first.',
+  ok: 'Ready to send for review: Pacto checked the change and found no problem.',
+};

@@ -40,7 +40,7 @@
     el.scrollTop = 0;
     // R13-20 (RC39): the first required control opens in view, above the sticky foot (the Approve tick box sat under it):
     // the dialog scrolls only as far as that control needs, so the title stays as high as it can
-    requestAnimationFrame(() => { if (el.isConnected) el.scrollTop += requiredShift(el); });
+    const d = el; requestAnimationFrame(() => { if (d?.isConnected) d.scrollTop += requiredShift(d); });
   });
   // cold test 16 C2: more below the fold casts a shadow over the dialog's foot (styles.css), so a body that scrolls says so
   const below = () => el.toggleAttribute('data-more-below', el.scrollTop + el.clientHeight < el.scrollHeight - 2);
