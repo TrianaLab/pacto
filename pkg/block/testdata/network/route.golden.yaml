@@ -14,7 +14,13 @@
   spec:
     ingress:
         - from:
-            - namespaceSelector: {}
+            - namespaceSelector:
+                matchExpressions:
+                    - key: kubernetes.io/metadata.name
+                      operator: In
+                      values:
+                        - edge
+                        - shop-staging
               podSelector:
                 matchLabels:
                     pacto.trianalab.io/service: edge-gw

@@ -17,8 +17,7 @@
             - port: 5432
               protocol: TCP
           to:
-            - namespaceSelector: {}
-              podSelector:
+            - podSelector:
                 matchLabels:
                     cnpg.io/podRole: instance
     podSelector:

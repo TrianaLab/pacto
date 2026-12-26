@@ -17,7 +17,13 @@
             - port: 8080
               protocol: TCP
           to:
-            - namespaceSelector: {}
+            - namespaceSelector:
+                matchExpressions:
+                    - key: kubernetes.io/metadata.name
+                      operator: In
+                      values:
+                        - edge
+                        - shop-staging
               podSelector:
                 matchLabels:
                     pacto.trianalab.io/service: ledger-core
@@ -47,7 +53,13 @@
             - port: 9090
               protocol: TCP
           to:
-            - namespaceSelector: {}
+            - namespaceSelector:
+                matchExpressions:
+                    - key: kubernetes.io/metadata.name
+                      operator: In
+                      values:
+                        - edge
+                        - shop-staging
               podSelector:
                 matchLabels:
                     pacto.trianalab.io/service: audit

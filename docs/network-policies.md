@@ -36,7 +36,10 @@ policies, and under profile platform the promoter creates them in the
 namespace beside the service's Flux objects. On every pass the promoter
 keeps them as the service's edges render them now: a policy whose edge
 changed is updated, and one whose edge is gone is deleted. A NetworkPolicy
-Pacto did not create is never touched:
+Pacto did not create is never touched. Each peer names pods only in the
+namespaces Pacto placed services in for that environment, so a pod in any
+other namespace reaches nothing, whatever labels it sets; a plan, which
+reads no placement, renders peers of the service's own namespace:
 
 | Connection | Policy | Allows |
 |---|---|---|
@@ -65,7 +68,7 @@ outputs:
   endpoint: {port: 5432, protocol: TCP, selector: {cnpg.io/podRole: instance}}
 ```
 
-`selector` names the serving pods in any namespace and `cidr` names an
+`selector` names the serving pods in the claim's own namespace and `cidr` names an
 address range outside the cluster. A port the endpoint leaves out comes from
 the interface's `interface.network`, which the `postgresql`, `cache` and
 `queue` interfaces set to 5432, 6379 and 4222 over TCP.

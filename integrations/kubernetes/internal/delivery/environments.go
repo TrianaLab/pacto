@@ -631,7 +631,11 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 			st.desired[envKey(domain, name, d.Name)] = d.RetireFrom
 			e := r.placeEnvironment(ctx, st, &in, d, desired)
 			e.deploy, e.artifact = deploy, artifact.Ref
-			e.podLabels, e.network = r.networkOf(ctx, st, domain, c, d.Name)
+			own := ""
+			if e.row != nil && e.row.Placement != nil {
+				own = e.row.Placement.Namespace
+			}
+			e.podLabels, e.network = r.networkOf(ctx, st, domain, c, d.Name, own)
 			envs = append(envs, e)
 		}
 	}

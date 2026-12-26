@@ -14,11 +14,23 @@
   spec:
     ingress:
         - from:
-            - namespaceSelector: {}
+            - namespaceSelector:
+                matchExpressions:
+                    - key: kubernetes.io/metadata.name
+                      operator: In
+                      values:
+                        - edge
+                        - shop-staging
               podSelector:
                 matchLabels:
                     to.pacto.trianalab.io/checkout-api: "true"
-            - namespaceSelector: {}
+            - namespaceSelector:
+                matchExpressions:
+                    - key: kubernetes.io/metadata.name
+                      operator: In
+                      values:
+                        - edge
+                        - shop-staging
               podSelector:
                 matchLabels:
                     to.pacto.trianalab.io/checkout: "true"
@@ -46,11 +58,23 @@
   spec:
     ingress:
         - from:
-            - namespaceSelector: {}
+            - namespaceSelector:
+                matchExpressions:
+                    - key: kubernetes.io/metadata.name
+                      operator: In
+                      values:
+                        - edge
+                        - shop-staging
               podSelector:
                 matchLabels:
                     to.pacto.trianalab.io/checkout-rpc: "true"
-            - namespaceSelector: {}
+            - namespaceSelector:
+                matchExpressions:
+                    - key: kubernetes.io/metadata.name
+                      operator: In
+                      values:
+                        - edge
+                        - shop-staging
               podSelector:
                 matchLabels:
                     to.pacto.trianalab.io/checkout: "true"
@@ -78,11 +102,23 @@
   spec:
     ingress:
         - from:
-            - namespaceSelector: {}
+            - namespaceSelector:
+                matchExpressions:
+                    - key: kubernetes.io/metadata.name
+                      operator: In
+                      values:
+                        - edge
+                        - shop-staging
               podSelector:
                 matchLabels:
                     to.pacto.trianalab.io/checkout-settlement-reconciliation-batch-for-every-mer-475dccde: "true"
-            - namespaceSelector: {}
+            - namespaceSelector:
+                matchExpressions:
+                    - key: kubernetes.io/metadata.name
+                      operator: In
+                      values:
+                        - edge
+                        - shop-staging
               podSelector:
                 matchLabels:
                     to.pacto.trianalab.io/checkout: "true"

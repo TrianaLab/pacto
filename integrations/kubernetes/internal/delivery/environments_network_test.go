@@ -10,6 +10,7 @@ package delivery
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -183,12 +184,19 @@ func TestNetworkOfReadsUsedServicesFromTheIndex(t *testing.T) {
 			"acme/gone": "reg.example/acme/gone@" + acceptedDigest}}
 	uses := func(backend string) []block.Object {
 		c := &contract.Contract{Service: contract.Service{Name: "payments"}, Configurations: []contract.Configuration{{Name: "telemetry", Ref: pin("obs"), Values: map[string]any{"backend": backend}}}}
-		_, objs := pe.r.networkOf(t.Context(), st, "acme", c, "staging")
+		_, objs := pe.r.networkOf(t.Context(), st, "acme", c, "staging", "payments-staging")
 		return objs
 	}
+	st.state.Objects = []managedObject{{Kind: "HelmRelease", Namespace: "edge-staging", Service: "edge", Environment: "staging"},
+		{Kind: "HelmRelease", Namespace: "other-prod", Service: "edge", Environment: "prod"}}
 	objs := uses("edge")
 	if len(objs) != 2 || objs[1]["metadata"].(map[string]any)["name"] != "payments-uses-telemetry" {
 		t.Fatalf("%v", objs)
+	}
+	// SEC-C2-SUPPLY-02: the egress reaches the gateway's pods only in the namespaces Pacto placed services in, in staging
+	to := objs[1]["spec"].(map[string]any)["egress"].([]any)[0].(map[string]any)["to"].([]any)[0].(map[string]any)
+	if got := to["namespaceSelector"].(map[string]any)["matchExpressions"].([]any)[0].(map[string]any)["values"]; !reflect.DeepEqual(got, []any{"edge-staging", "payments-staging"}) {
+		t.Fatalf("the egress peer reaches namespaces %v", got)
 	}
 	if rule := objs[1]["spec"].(map[string]any)["egress"].([]any)[0].(map[string]any); rule["ports"].([]any)[0].(map[string]any)["port"] != int64(443) {
 		t.Fatalf("%v", rule)

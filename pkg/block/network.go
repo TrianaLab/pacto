@@ -135,6 +135,11 @@ type NetworkInput struct {
 	Routes      map[string]bool
 	Sends       map[string][]Send
 	FQDN        bool
+	// Namespaces are the namespaces Pacto placed services in, in the
+	// environment: every peer a policy names is a pod of one of them, never
+	// of any namespace, so a pod outside them that sets a Pacto label
+	// reaches nothing. None names the policy's own namespace alone.
+	Namespaces []string
 }
 
 // Send is where a use sends: the pods of Service on Port. A used service
@@ -171,9 +176,25 @@ func port(n int, protocol string) map[string]any {
 	return map[string]any{"port": int64(n), "protocol": cmp.Or(protocol, "TCP")} // int64, as unstructured objects hold numbers
 }
 
-// podsOf is the peer of the pods labelled labels, in any namespace.
-func podsOf(labels map[string]string) map[string]any {
-	return map[string]any{"namespaceSelector": map[string]any{}, "podSelector": map[string]any{"matchLabels": anyMap(labels)}}
+// podsOf is the peer of the pods labelled labels in the namespaces Pacto
+// placed services in (NetworkInput.Namespaces), or in the policy's own
+// namespace when it names none.
+func (n *network) podsOf(labels map[string]string) map[string]any {
+	peer := map[string]any{"podSelector": map[string]any{"matchLabels": anyMap(labels)}}
+	if ns := slices.Compact(slices.Sorted(slices.Values(n.in.Namespaces))); len(ns) > 0 {
+		peer["namespaceSelector"] = map[string]any{"matchExpressions": []any{map[string]any{
+			"key": "kubernetes.io/metadata.name", "operator": "In", "values": anyList(ns)}}}
+	}
+	return peer
+}
+
+// anyList is l as an unstructured list.
+func anyList(l []string) []any {
+	out := make([]any, len(l))
+	for i, v := range l {
+		out[i] = v
+	}
+	return out
 }
 
 // network collects one service's policies, refusals and notes.
@@ -217,7 +238,7 @@ func Network(in NetworkInput) ([]Object, []refusal.Refusal, []Note) {
 	}
 	for _, i := range c.Interfaces {
 		if i.Port > 0 {
-			peers := []any{podsOf(map[string]string{ToLabel(svc, i.Name): "true"}), podsOf(map[string]string{ToLabel(svc, ""): "true"})}
+			peers := []any{n.podsOf(map[string]string{ToLabel(svc, i.Name): "true"}), n.podsOf(map[string]string{ToLabel(svc, ""): "true"})}
 			n.policy(EdgeID("*", svc, i.Name), []any{map[string]any{"from": peers, "ports": []any{port(i.Port, "")}}}, nil, svc, "from", i.Name)
 		}
 	}
@@ -278,7 +299,7 @@ func (n *network) dependency(d contract.Dependency) {
 	}
 	name, provider := n.in.providerName(d), n.in.Providers[d.Name]
 	for _, i := range requiredInterfaces(d) {
-		rule := map[string]any{"to": []any{podsOf(map[string]string{LabelService: name})}}
+		rule := map[string]any{"to": []any{n.podsOf(map[string]string{LabelService: name})}}
 		if provider != nil {
 			ports := interfacePorts(provider, i)
 			if ports == nil {
@@ -333,7 +354,7 @@ func (n *network) use(cfg contract.Configuration) {
 	svc := n.in.Service.Service.Name
 	var egress []any
 	for _, s := range n.in.Sends[cfg.Name] {
-		egress = append(egress, map[string]any{"to": []any{podsOf(map[string]string{LabelService: s.Service})}, "ports": []any{port(s.Port, "")}})
+		egress = append(egress, map[string]any{"to": []any{n.podsOf(map[string]string{LabelService: s.Service})}, "ports": []any{port(s.Port, "")}})
 	}
 	if egress != nil {
 		n.policy(ConfigID(svc, cfg.Name), nil, egress, svc, "uses", cfg.Name)
@@ -364,7 +385,7 @@ func (n *network) route(cfg contract.Configuration) {
 	}
 	peer := map[string]any{"namespaceSelector": map[string]any{}}
 	if gw := usedServices(cfg, n.in.Uses[cfg.Name]); len(gw) > 0 {
-		peer = podsOf(map[string]string{LabelService: gw[0]})
+		peer = n.podsOf(map[string]string{LabelService: gw[0]})
 	}
 	n.policy(RouteID(svc, cfg.Name), []any{map[string]any{"from": []any{peer}, "ports": []any{port(p, "")}}}, nil, svc, "route", cfg.Name)
 }
@@ -383,7 +404,7 @@ func (n *network) data(cfg contract.Configuration, e producer.Endpoint) {
 	rule := map[string]any{"ports": []any{port(e.Port, e.Protocol)}}
 	switch {
 	case len(e.Selector) > 0:
-		rule["to"] = []any{podsOf(e.Selector)}
+		rule["to"] = []any{map[string]any{"podSelector": map[string]any{"matchLabels": anyMap(e.Selector)}}} // the adapter's pods of the claim's own namespace
 	case e.CIDR != "":
 		rule["to"] = []any{map[string]any{"ipBlock": map[string]any{"cidr": e.CIDR}}}
 	default:
