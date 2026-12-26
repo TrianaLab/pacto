@@ -314,11 +314,11 @@ func TestKernelAcceptEdit(t *testing.T) {
 		t.Fatal("an unpublished service planned")
 	}
 	p.IntentDigest = "sha256:00"
-	if _, err := k.Publish(ctx, p, block.Approval{Agent: true}); refusalOf(t, err).Code != refusal.PlanStale {
+	if _, err := k.Publish(ctx, p, block.Approval{Agent: true, OnBehalfOf: "dana"}); refusalOf(t, err).Code != refusal.PlanStale {
 		t.Fatal(err)
 	}
 	// The engine holds the same line when the planner is called past the kernel.
-	if _, err := (servicePlanner{e.svc}).Publish(ctx, p, block.Approval{Agent: true}); refusalOf(t, err).Code != refusal.PlanStale {
+	if _, err := (servicePlanner{e.svc}).Publish(ctx, p, block.Approval{Agent: true, OnBehalfOf: "dana"}); refusalOf(t, err).Code != refusal.PlanStale {
 		t.Fatal(err)
 	}
 }

@@ -124,8 +124,8 @@ const land = (h: string): string => {
 const DELETED: [from: string, to: string][] = [
   ['#/graph', '#/'], ['#/graph?group=team', '#/?group=team'], ['#/feed', '#/audit'], ['#/welcome', '#/'], ['#/me', '#/'], ['#/glossary', '#/?glossary=1'],
   ['#/changes', '#/'], ['#/changes?svc=payments', '#/services/payments/changes'], ['#/changes?service=payments', '#/services/payments/changes'],
-  ['#/services/payments/versions/2.2.0', '#/services/payments/v/2.2.0'], ['#/services/payments/diff?from=1.0.0&to=2.0.0', '#/services/payments/contract?compare=1.0.0..2.0.0'],
-  ['#/diff?service=payments&from=1.0.0&to=2.0.0', '#/services/payments/contract?compare=1.0.0..2.0.0'], ['#/diff', '#/'],
+  ['#/services/payments/versions/2.2.0', '#/services/payments/v/2.2.0'], ['#/services/payments/diff?from=1.0.0&to=2.0.0', '#/services/payments/changes?compare=1.0.0..2.0.0'],
+  ['#/diff?service=payments&from=1.0.0&to=2.0.0', '#/services/payments/changes?compare=1.0.0..2.0.0'], ['#/diff', '#/'],
   ['#/services', '#/?group=domain'], ['#/domains', '#/?group=domain'], ['#/owners', '#/?group=team'], ['#/teams', '#/?group=team'], ['#/owners/payments', '#/teams/payments'],
   ['#/externals', '#/?fold=externals'], ['#/repositories', '#/sources/repositories'], ['#/clusters', '#/sources/clusters'], ['#/registry', '#/sources'], ['#/vulnerabilities', '#/?show=all&lens=security'],
   ['#/golden-paths', '#/offerings?tab=start'], ['#/interfaces', '#/build/catalog'], ['#/adapters', '#/build/catalog'], ['#/connect', '#/settings/agents'],

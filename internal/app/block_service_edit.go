@@ -677,10 +677,19 @@ func revisionUnread(repo string, err error) error {
 // (unified audit U22). One the index does not list there keeps
 // <registry>/<name>, where a scratch interface is published.
 func (s *Service) blockRepo(ctx context.Context, c block.Change, registry string) string {
+	return cmp.Or(s.indexedRepo(ctx, c, registry), subjectRepo(c, registry))
+}
+
+// indexedRepo is the repository the organization index lists the
+// interface or adapter c names under (interfaces/ or adapters/), "" for
+// any other kind, an oci:// name or one the index does not list: the
+// kernel's Repository port, so plan and test read one repository (unified
+// audit RC95).
+func (s *Service) indexedRepo(ctx context.Context, c block.Change, registry string) string {
 	repo := subjectRepo(c, registry)
 	under := map[block.Kind]string{block.KindInterface: "/interfaces/", block.KindAdapter: "/adapters/"}[c.Kind]
 	if repo == "" || under == "" || strings.HasPrefix(c.Name, contract.OCIScheme) {
-		return repo
+		return ""
 	}
 	prefix := path.Dir(repo) + under
 	rd := s.IndexEntries(ctx, indexCandidates("", path.Dir(repo)+"/_"))
@@ -689,7 +698,7 @@ func (s *Service) blockRepo(ctx context.Context, c block.Change, registry string
 			return r
 		}
 	}
-	return repo
+	return ""
 }
 
 // subjectRepo is the repository of the service c names: an oci://

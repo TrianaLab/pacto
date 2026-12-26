@@ -336,7 +336,7 @@ func TestTargetLineStatesAndAgentPublish(t *testing.T) {
 		t.Fatal(err)
 	}
 	var who *PrincipalError
-	if _, err := k.Publish(ctx, p, block.Approval{Agent: true}); !errors.As(err, &who) {
+	if _, err := k.Publish(ctx, p, block.Approval{Agent: true, OnBehalfOf: "dana"}); !errors.As(err, &who) {
 		t.Fatalf("%v", err)
 	}
 }

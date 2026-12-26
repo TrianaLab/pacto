@@ -249,7 +249,7 @@ Building is choosing how deep to go: level 1, the service: the offerings it uses
   Define an interface (level 3, interface):
     pacto block plan interface/&lt;name&gt; --start scratch --set interface.category=&lt;category&gt; --set interface.family=&lt;family&gt; --set 'interface.outputs={"keys":["&lt;key&gt;"]}' --set 'interface.conditions=["Ready"]' --set 'interface.creates=[{"group":"<api group>"}]' --registry &lt;registry&gt;
 
-  Add a field teams fill to an interface, with its default (level 3, interface):
+  Add a field teams fill to an interface, or change its default (level 3, interface):
     pacto block plan interface/&lt;name&gt; --set 'core.properties.&lt;field&gt;={"type":"integer","default":&lt;value&gt;,"x-pacto-tier":"tunable"}' --registry &lt;registry&gt;
 
   Switch an offering's adapter in an environment (level 4, adapter):
@@ -335,9 +335,10 @@ it, signed as them, its author or a person withdraws it (--withdraw &lt;id&gt;),
 or it expires.
 
 A withdraw records who you are as the apiserver says it through your
-kubeconfig, never a local user name: a person withdraws any draft, and an
-agent (classed so by the delivery identity policy, or a run PACTO_AGENT
-marks) only its own.
+kubeconfig: a person withdraws any draft, and an agent (classed so by the
+delivery identity policy, or a run PACTO_AGENT marks) only its own. With no
+cluster to say it you are the local caller, the author your own --draft
+records, and withdraw only your own drafts, as pacto_block_withdraw does.
 
 ```
 pacto block drafts [flags]
@@ -571,11 +572,10 @@ inside the cluster only and takes no certificate. An installation that
 imported the starter catalog offers agent-sandbox, backup, bucket, cache,
 certificate, dns-record, gateway, grpc-route, http-route, model,
 observability, oidc-auth, pacto, postgresql, queue, secrets-store and
-vcluster. Read an offering's parameters, their enums and defaults with
-pacto_block_get detail input_schema (pacto block get &lt;ref&gt; --detail
-input_schema); a value with no default and no enum, such as a backup's
-storageLocation or a certificate's issuer, is the platform team's: ask the
-person for it.
+vcluster. Read an offering's parameters, their enums and defaults with pacto
+block get &lt;ref&gt; --detail input_schema; a value with no default and no enum,
+such as a backup's storageLocation or a certificate's issuer, is the
+platform team's: ask the person for it.
 
 Each level sets what it owns: an adapter field marked x-pacto-owner:
 platform is set by the offering in adapterValues, a default and limit for
@@ -639,19 +639,17 @@ offering they use and the plan's values, in a temporary environment
 preview-&lt;id&gt;; nothing is stubbed, so a backup writes to the storageLocation
 its values name (name one that is not production's), a certificate is issued
 by its issuer and a route serves its host through its gateway. pacto block
-preview starts it at once and is for people; an agent's pacto_block_publish
-preview, extend and discard is a draft that starts when the person accepts
-it. A plan with needsPerson codes refuses a preview. Read it with pacto
-fleet get --environment preview-&lt;id&gt;, or pacto_fleet_get environment (pacto
-mcp --fleet only; else ask the person): it is ready when every box reads
-ready. A preview never moves the head, so afterwards publish the
-intent_digest of the plan you previewed, then discard the preview (pacto
-block preview --discard, by a person) or let its ttl end it. The default
-environment offering is vcluster: its values take class (vcluster-small or
-vcluster-standard, with no default) and kubernetesVersion (default 1.36),
-such as {class: vcluster-small}; it takes no target. Use vcluster-small
-unless the person asks for more. pacto block get &lt;offering&gt; --detail
-input_schema lists its parameters.
+preview starts it at once and is for people; an agent's --draft preview,
+extend and discard is a draft that starts when the person accepts it. A plan
+with needsPerson codes refuses a preview. Read it with pacto fleet get
+--environment preview-&lt;id&gt;: it is ready when every box reads ready. A
+preview never moves the head, so afterwards publish the plan you previewed,
+then discard the preview (pacto block preview --discard, by a person) or let
+its ttl end it. The default environment offering is vcluster: its values
+take class (vcluster-small or vcluster-standard, with no default) and
+kubernetesVersion (default 1.36), such as {class: vcluster-small}; it takes
+no target. Use vcluster-small unless the person asks for more. pacto block
+get &lt;offering&gt; --detail input_schema lists its parameters.
 
 Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
@@ -869,19 +867,17 @@ offering they use and the plan's values, in a temporary environment
 preview-&lt;id&gt;; nothing is stubbed, so a backup writes to the storageLocation
 its values name (name one that is not production's), a certificate is issued
 by its issuer and a route serves its host through its gateway. pacto block
-preview starts it at once and is for people; an agent's pacto_block_publish
-preview, extend and discard is a draft that starts when the person accepts
-it. A plan with needsPerson codes refuses a preview. Read it with pacto
-fleet get --environment preview-&lt;id&gt;, or pacto_fleet_get environment (pacto
-mcp --fleet only; else ask the person): it is ready when every box reads
-ready. A preview never moves the head, so afterwards publish the
-intent_digest of the plan you previewed, then discard the preview (pacto
-block preview --discard, by a person) or let its ttl end it. The default
-environment offering is vcluster: its values take class (vcluster-small or
-vcluster-standard, with no default) and kubernetesVersion (default 1.36),
-such as {class: vcluster-small}; it takes no target. Use vcluster-small
-unless the person asks for more. pacto block get &lt;offering&gt; --detail
-input_schema lists its parameters.
+preview starts it at once and is for people; an agent's --draft preview,
+extend and discard is a draft that starts when the person accepts it. A plan
+with needsPerson codes refuses a preview. Read it with pacto fleet get
+--environment preview-&lt;id&gt;: it is ready when every box reads ready. A
+preview never moves the head, so afterwards publish the plan you previewed,
+then discard the preview (pacto block preview --discard, by a person) or let
+its ttl end it. The default environment offering is vcluster: its values
+take class (vcluster-small or vcluster-standard, with no default) and
+kubernetesVersion (default 1.36), such as {class: vcluster-small}; it takes
+no target. Use vcluster-small unless the person asks for more. pacto block
+get &lt;offering&gt; --detail input_schema lists its parameters.
 
 Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
@@ -948,7 +944,7 @@ pacto block preview [flags]
       --offering string          the environment offering, by name in the registry's fleet or as an oci:// reference; vcluster when unset
       --oidc-client-id string    OpenID Connect client of the Sigstore login (default "sigstore")
       --oidc-issuer-url string   OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
-      --on-behalf-of string      with --draft, the person the drafts are written for, as pacto block publish --draft takes it
+      --on-behalf-of string      with --draft, the person the drafts are written for: required, as pacto block publish --draft requires it
   -o, --output string            output: text or json (default "text")
       --pending stringArray      the id of a pending preview draft an agent wrote (pacto block drafts), stored under --registry: start it, signed by you; repeat it for more
       --plan stringArray         a file path: the plan pacto block plan -o json printed, saved with pacto block plan ... -o json > plan.json; repeat it for more
@@ -1058,7 +1054,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --offering string                     with external:, the platform offering the external system joins
       --oidc-client-id string               OpenID Connect client of the Sigstore login (default "sigstore")
       --oidc-issuer-url string              OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
-      --on-behalf-of string                 with --draft, the person the draft is written for
+      --on-behalf-of string                 with --draft, the person the draft is written for: required, as pacto_block_publish requires on_behalf_of
       --orphan[=true|false]                 with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it
   -o, --output string                       output: text, yaml (the declarations alone) or json (default "text")
       --overlay string                      with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
@@ -1538,7 +1534,7 @@ pacto cluster approve <uid> [flags]
 
 ### `pacto cluster install`
 
-Prints an Argo CD ApplicationSet (--from argocd) or Flux HelmReleases (--from flux), one per kubeconfig ref the hub's Flux names, that install the Pacto chart on every cluster the engine reaches. The values are only registry, hub.url when you pass --hub-url and insecureRegistries with --insecure-registry. Pacto writes nothing to Git and applies nothing: you hand the files to the engine. Deleting them never uninstalls Pacto from a member. Each new cluster then publishes its snapshot and waits for a person's approval. --push writes the files to &lt;registry&gt;/pacto-targets with your registry credentials, tagged by their digest, and prints for Flux the bootstrap that pins that digest; --digest pins one pushed earlier.
+Prints an Argo CD ApplicationSet (--from argocd) or Flux HelmReleases (--from flux), one per kubeconfig ref the hub's Flux names, that install the Pacto chart on every cluster the engine reaches, or the helm install a person runs against one member (--from helm), all three from one record pinned to the same chart version. The values are only registry, hub.url when you pass --hub-url and insecureRegistries with --insecure-registry. Pacto writes nothing to Git and applies nothing: you hand the files to the engine. Deleting them never uninstalls Pacto from a member. Each new cluster then publishes its snapshot and waits for a person's approval. --push writes the files to &lt;registry&gt;/pacto-targets with your registry credentials, tagged by their digest, and prints for Flux the bootstrap that pins that digest; --digest pins one pushed earlier.
 
 ```
 pacto cluster install [flags]
@@ -1561,7 +1557,7 @@ pacto cluster install [flags]
       --delivery-namespace string        namespace of the hub's delivery identities ConfigMap, which lists the approver signers (default "pacto-delivery")
       --detected string                  what the hub's operator detected, read for the registry it advertises: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON
       --digest string                    pin the Flux bootstrap to an install pushed earlier, sha256:<64 hex> (--from flux only)
-      --from string                      the engine that applies the install: argocd or flux (required)
+      --from string                      the engine that applies the install: argocd, flux or helm (required)
   -h, --help[=true|false]                help for install
       --hub-url string                   the hub's https:// or wss:// URL, set as hub.url on every member
       --insecure-registry[=true|false]   members, and --push, reach the registry over plain HTTP, for a local registry only (the member list read follows PACTO_INSECURE_REGISTRIES)
@@ -3066,7 +3062,13 @@ pacto fleet explain <subject> [flags]
 
 ### `pacto fleet facts`
 
+<<<<<<< HEAD
 Prints each named figure (a fact): how many rows it counts, what one row is and the scope, window and environment it was taken over, from the same function the dashboard and pacto_fleet_facts read. With no --key it prints the fleet summary. --rows lists the rows each counts. Keys: agent.identities, audit.events, audit.events.err, audit.events.neutral, audit.events.ok, audit.events.pub, audit.events.warn, audit.registries, audit.registriesRead, catalog.golden, cluster.services, clusters.fleet, clusters.found, clusters.joined, clusters.listed, clusters.members, clusters.pending, complete, contract.accepted, contract.acceptedBreaks, contract.checks, contract.configurations, contract.dependencies, contract.dependenciesInRange, contract.dependenciesOptional, contract.dependenciesOutOfRange, contract.dependenciesRangeUnknown, contract.dependenciesUnresolved, contract.environments, contract.environmentsExpired, contract.environmentsPersistent, contract.environmentsTemporary, contract.errors, contract.fields, contract.fieldsAccepted, contract.fieldsAttested, contract.fieldsDeclared, contract.fieldsInferred, contract.findings, contract.interfaces, contract.keys, contract.lines, contract.metadata, contract.needs, contract.needsOptional, contract.operations, contract.policies, contract.propsRequired, contract.propsSecret, contract.secrets, contract.sections, contract.sectionsDeclared, cve.affected, cve.consumers, cve.idle, cve.missingSbom, cve.owners, cve.production, cve.running, cve.runningElsewhere, cve.unknown, cve.vex, databox.asked, databox.askedIn, databox.backupsKept, databox.failedSinceSuccess, delivery.candidates, delivery.envChanges, delivery.moving, delivery.stages, delivery.targets, delivery.temporary, delivery.temporaryExpired, delivery.temporarySoon, delivery.waiting, domain.calledBy, domain.calls, domain.services, domain.teams, domains.attention, drafts.pending, drafts.review, drill.error, drill.ok, drill.unknown, drill.warning, environment.attention, environment.offerings, environment.services, environment.stages, environment.verifiedToday, externals.unclaimed, findings.error, findings.health, findings.open, findings.outOfRange, findings.unowned, fleet.status, gate.holdsNow, gate.stages, golden.bundled, golden.services, history.breaking, history.groupBreaking, history.groupRevisions, history.groupUnknown, history.held, history.unknown, impact.portLines, impact.rebinds, ladder.checks, ladder.checksAfter, ladder.checksPlatform, ladder.checksServices, ladder.tone, ladders, ladders.services, match, metric.backups, metric.blocked, metric.changeFailures, metric.changes, metric.clear, metric.held, metric.leadTime, metric.promotions, metric.unverified, offering.consumers, offering.runsIn, offering.uncertain, offering.unplaced, offerings.declared, offerings.found, offerings.notAvailable, offerings.requestable, offerings.unavailable, owner.stages, person.actions, person.may, person.refused, platform.environments, platform.gates, registry.referrers, repositories, repositories.inScope, sbom.licences, sbom.missing, security.advisories, security.carriers, security.exceptions, security.expiringSoon, service.callers, service.capabilities, service.claims, service.dependencies, service.environments, service.environmentsExpired, service.environmentsObserved, service.environmentsPersistent, service.environmentsTemporary, service.limitations, service.sections, service.sectionsDeclared, service.sources, service.stages, service.targets, service.targetsNoEnvironment, service.targetsNonCompliant, service.targetsOn, service.targetsUnknown, service.targetsWarning, service.uses, service.versionStates, service.versions, services, services.byEnv, services.declared, services.error, services.external, services.inferred, services.noRepository, services.problem, services.warning, settings.gated, sources.connected, sources.fleet, stage.evaluation, stage.promotions, stage.promotionsRefused, stage.targets, stages.frozen, stages.paused, stages.waiting, starter.groups, starter.offerings, status.perEnv, step.after, step.checks, step.checksAccepted, step.checksFailing, step.checksNotRun, step.checksPassing, step.checksPlatform, step.checksServices, step.checksUnknown, step.checksWaiting, step.evaluation, step.gates, step.held, step.ladders, step.tone, step.waiting, target.errors, target.findingKinds, target.findings, target.findingsCode, target.limitations, target.warnings, team.domains, team.members, team.services, team.unknownDependencies, teams.attention, todo.decide, todo.fix, todo.own, todo.own.decide, todo.own.fix, todo.own.review, todo.repositories, todo.review, todo.view, touched.byRelation. A metric reads run records; with none read it prints unknown, never 0. A live fact (Stages, decisions, drafts, To do) reads the kubeconfig's cluster as pacto mcp --delivery does; with no cluster to read it prints unknown.
+||||||| 86a688d558
+Prints each named figure (a fact): how many rows it counts, what one row is and the scope, window and environment it was taken over, from the same function the dashboard and pacto_fleet_facts read. With no --key it prints the fleet summary. --rows lists the rows each counts. Keys: agent.identities, audit.events, audit.group, audit.registries, audit.registriesRead, catalog.golden, cluster.services, clusters.fleet, clusters.found, clusters.joined, clusters.listed, clusters.members, clusters.pending, complete, contract.accepted, contract.acceptedBreaks, contract.checks, contract.configurations, contract.dependencies, contract.dependenciesInRange, contract.dependenciesOptional, contract.dependenciesOutOfRange, contract.dependenciesRangeUnknown, contract.dependenciesUnresolved, contract.environments, contract.environmentsExpired, contract.environmentsPersistent, contract.environmentsTemporary, contract.errors, contract.fields, contract.fieldsAccepted, contract.fieldsAttested, contract.fieldsDeclared, contract.fieldsInferred, contract.findings, contract.interfaces, contract.keys, contract.lines, contract.metadata, contract.needs, contract.needsOptional, contract.operations, contract.policies, contract.propsRequired, contract.propsSecret, contract.secrets, contract.sections, contract.sectionsDeclared, cve.affected, cve.consumers, cve.idle, cve.missingSbom, cve.owners, cve.production, cve.running, cve.runningElsewhere, cve.unknown, cve.vex, databox.asked, databox.askedIn, databox.backupsKept, databox.failedSinceSuccess, delivery.candidates, delivery.envChanges, delivery.moving, delivery.stages, delivery.targets, delivery.temporary, delivery.temporaryExpired, delivery.temporarySoon, delivery.waiting, domain.calledBy, domain.calls, domain.services, domain.teams, domains.attention, drafts.pending, drafts.review, drill.error, drill.ok, drill.unknown, drill.warning, environment.attention, environment.offerings, environment.services, environment.stages, environment.verifiedToday, externals.unclaimed, findings.error, findings.health, findings.open, findings.outOfRange, findings.unowned, fleet.status, gate.holdsNow, gate.stages, golden.bundled, golden.services, history.breaking, history.groupBreaking, history.groupRevisions, history.groupUnknown, history.held, history.unknown, ladder.checks, ladder.checksAfter, ladder.checksPlatform, ladder.checksServices, ladder.tone, ladders, ladders.services, match, metric.backups, metric.blocked, metric.changeFailures, metric.changes, metric.clear, metric.held, metric.leadTime, metric.promotions, metric.unverified, offering.consumers, offering.runsIn, offering.uncertain, offering.unplaced, offerings.declared, offerings.found, offerings.notAvailable, offerings.requestable, offerings.unavailable, owner.stages, person.actions, person.may, person.refused, platform.environments, platform.gates, registry.referrers, repositories, repositories.inScope, sbom.licences, sbom.missing, security.advisories, security.carriers, security.exceptions, security.expiringSoon, service.callers, service.capabilities, service.claims, service.dependencies, service.environments, service.environmentsExpired, service.environmentsObserved, service.environmentsPersistent, service.environmentsTemporary, service.limitations, service.sections, service.sectionsDeclared, service.sources, service.stages, service.targets, service.targetsNoEnvironment, service.targetsNonCompliant, service.targetsOn, service.targetsUnknown, service.targetsWarning, service.uses, service.versionStates, service.versions, services, services.byEnv, services.declared, services.error, services.external, services.inferred, services.noRepository, services.problem, services.warning, settings.gated, sources.connected, sources.fleet, stage.evaluation, stage.promotions, stage.promotionsRefused, stage.targets, stages.frozen, stages.paused, stages.waiting, starter.groups, starter.offerings, status.perEnv, step.after, step.checks, step.checksAccepted, step.checksFailing, step.checksNotRun, step.checksPassing, step.checksPlatform, step.checksServices, step.checksUnknown, step.checksWaiting, step.evaluation, step.gates, step.held, step.ladders, step.tone, step.waiting, target.errors, target.findingKinds, target.findings, target.findingsCode, target.limitations, target.warnings, team.domains, team.members, team.services, team.unknownDependencies, teams.attention, todo.decide, todo.fix, todo.own, todo.own.decide, todo.own.fix, todo.own.review, todo.repositories, todo.review, todo.view, touched.byRelation. A metric reads run records; with none read it prints unknown, never 0. A live fact (Stages, decisions, drafts, To do) reads the kubeconfig's cluster as pacto mcp --delivery does; with no cluster to read it prints unknown.
+=======
+Prints each named figure (a fact): how many rows it counts, what one row is and the scope, window and environment it was taken over, from the same function the dashboard and pacto_fleet_facts read. With no --key it prints the fleet summary. --rows lists the rows each counts. Keys: agent.identities, audit.events, audit.group, audit.registries, audit.registriesRead, catalog.golden, cluster.services, clusters.fleet, clusters.found, clusters.joined, clusters.listed, clusters.members, clusters.pending, complete, contract.accepted, contract.acceptedBreaks, contract.checks, contract.configurations, contract.dependencies, contract.dependenciesInRange, contract.dependenciesOptional, contract.dependenciesOutOfRange, contract.dependenciesRangeUnknown, contract.dependenciesUnresolved, contract.environments, contract.environmentsExpired, contract.environmentsPersistent, contract.environmentsTemporary, contract.errors, contract.fields, contract.fieldsAccepted, contract.fieldsAttested, contract.fieldsDeclared, contract.fieldsInferred, contract.findings, contract.interfaces, contract.keys, contract.lines, contract.metadata, contract.needs, contract.needsOptional, contract.operations, contract.policies, contract.propsRequired, contract.propsSecret, contract.secrets, contract.sections, contract.sectionsDeclared, cve.affected, cve.consumers, cve.idle, cve.missingSbom, cve.owners, cve.production, cve.running, cve.runningElsewhere, cve.unknown, cve.vex, databox.asked, databox.askedIn, databox.backupsKept, databox.failedSinceSuccess, delivery.candidates, delivery.envChanges, delivery.moving, delivery.stages, delivery.targets, delivery.temporary, delivery.temporaryExpired, delivery.temporarySoon, delivery.waiting, domain.calledBy, domain.calls, domain.services, domain.teams, domains.attention, drafts.pending, drafts.review, drill.error, drill.ok, drill.unknown, drill.warning, environment.attention, environment.offerings, environment.services, environment.stages, environment.verifiedToday, externals.unclaimed, findings.error, findings.health, findings.open, findings.outOfRange, findings.unowned, fleet.status, gate.holdsNow, gate.stages, golden.bundled, golden.services, history.breaking, history.groupBreaking, history.groupRevisions, history.groupUnknown, history.held, history.unknown, ladder.checks, ladder.checksAfter, ladder.checksPlatform, ladder.checksServices, ladder.tone, ladders, ladders.services, match, metric.backups, metric.blocked, metric.changeFailures, metric.changes, metric.clear, metric.held, metric.leadTime, metric.promotions, metric.unverified, object.owner, offering.consumers, offering.runsIn, offering.uncertain, offering.unplaced, offerings.declared, offerings.found, offerings.notAvailable, offerings.requestable, offerings.unavailable, owner.stages, person.actions, person.may, person.refused, platform.environments, platform.gates, registry.referrers, repositories, repositories.inScope, sbom.licences, sbom.missing, security.advisories, security.carriers, security.exceptions, security.expiringSoon, service.callers, service.capabilities, service.claims, service.dependencies, service.environments, service.environmentsExpired, service.environmentsObserved, service.environmentsPersistent, service.environmentsTemporary, service.limitations, service.sections, service.sectionsDeclared, service.sources, service.stages, service.targets, service.targetsNoEnvironment, service.targetsNonCompliant, service.targetsOn, service.targetsUnknown, service.targetsWarning, service.uses, service.versionStates, service.versions, services, services.byEnv, services.declared, services.error, services.external, services.inferred, services.noRepository, services.problem, services.warning, settings.gated, sources.connected, sources.fleet, stage.evaluation, stage.promotions, stage.promotionsRefused, stage.targets, stages.frozen, stages.paused, stages.waiting, starter.groups, starter.offerings, status.perEnv, step.after, step.checks, step.checksAccepted, step.checksFailing, step.checksNotRun, step.checksPassing, step.checksPlatform, step.checksServices, step.checksUnknown, step.checksWaiting, step.evaluation, step.gates, step.held, step.ladders, step.tone, step.waiting, target.errors, target.findingKinds, target.findings, target.findingsCode, target.limitations, target.warnings, team.domains, team.members, team.services, team.unknownDependencies, teams.attention, todo.decide, todo.fix, todo.own, todo.own.decide, todo.own.fix, todo.own.review, todo.repositories, todo.review, todo.view, touched.byRelation. A metric reads run records; with none read it prints unknown, never 0. A live fact (Stages, decisions, drafts, To do) reads the kubeconfig's cluster as pacto mcp --delivery does; with no cluster to read it prints unknown.
+>>>>>>> origin/feat/redesign-a
 
 ```
 pacto fleet facts [flags]

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { IMPORT_DOOR } from '../../data/flows/found.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { docsAt } from '../../kit/docs.ts';
   import { focusField } from '../../kit/post.ts';
@@ -15,7 +16,7 @@
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import { platformFields, readBlock, isDeclared, type FoundCatalog, readInterfaces, interfaceStart, type Iface, type AdapterChoice, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfKept, cfNew, cfFound, cfStarters, cfTabs, cfStepOf, cfIfaces,  cfOwnPick, cfChartPick, offerAcceptHref, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release, type PlatformMap } from '../../data/flows/reads.ts';
   import { cfCollected, collectedSaid } from './arrives.ts';
-  import { planFiles } from '../../data/changeFlow.ts';
+  import { planFiles, unreadOf } from '../../data/changeFlow.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { availChanges } from '../../data/builder/avail.ts';
   import { cfRepick, cfSteps, cfFoundWhere, writtenMapSaid } from '../../data/builder/reads.ts';
@@ -288,11 +289,14 @@
   const fresh = () => { d = cfNew(k); touched = {}; flow.reset(); planned = ''; location.hash = cfHref(k, 1); };
   // the create flow's checks and what is left to fix: the rail holds them whole, so their figures are held here
   const fixLine = (errs: readonly unknown[]) => (errs.length === 1 ? 'One thing to fix' : 'Things to fix');
-  const checksLine = (cs: readonly unknown[], waiting: readonly unknown[]) => `${waiting.length ? 'The other checks pass' : cs.length ? 'Every check passes' : 'Pacto runs no check yet'}${waiting.length ? `; ${waiting.length === 1 ? 'one check waits' : 'some checks wait'} for your choices` : ''}`;
+  // R13-14 (RC64): the rail reads the plan's notes through the one verdict's rule (data/changeFlow unreadOf): a proof Pacto
+  // could not read leaves conformance unknown, so the rail never says every check passes over it
+  const unread = $derived(unreadOf(flow.plans.flatMap((p) => (p.plan?.notes ?? []).map((x) => x.message ?? ''))));
+  const checksLine = (cs: readonly unknown[], waiting: readonly unknown[]) => `${waiting.length ? 'The other checks pass' : unread.length ? 'The other checks pass; conformance is unknown: its proofs could not be read' : cs.length ? 'Every check passes' : 'Pacto runs no check yet'}${waiting.length ? `; ${waiting.length === 1 ? 'one check waits' : 'some checks wait'} for your choices` : ''}`;
 </script>
 
 {#snippet scard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}>{#if it.src === 'starter' && held[it.id]}<!-- only a starter is held: an interface of the same name builds a new offering --><a class="cf-card-b" data-cfheld={it.id} href={heldHref(it.id)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">Already in your catalog: open it, and Edit changes it there.</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></a>{:else}<button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" disabled={it.src === 'starter' && held[it.id] === null} aria-busy={it.src === 'starter' && held[it.id] === null ? 'true' : undefined} onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.src === 'starter' && held[it.id] === null ? 'Checking whether your catalog has it…' : it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button>{/if}</li>{/snippet}
-{#snippet fcard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button></li>{/snippet}
+{#snippet fcard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}>{#if it.href}<!-- R13-32: a found kind whose one flow is its own page (an XRD's accept) opens it --><a class="cf-card-b" data-cffound-href={it.id} href={it.href}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></a>{:else}<button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button>{/if}</li>{/snippet}
 {#snippet step4()}
   <!-- R5-04 (RC50): step 4 is the one Review and publish (ChangeFlow): the planned change's sentences, what changes, Before
        you publish, Who publishes and the change as YAML, then a fresh sign-in and the result named from the planned change.
@@ -350,7 +354,7 @@
       {:else if d.tab === 'starter'}
         {#if k === 'offer' && starters.length}{#each stGroups as [gk, gl, items, SF] (gk)}<section class="st-grp" aria-labelledby="cfg-{gk}"><h3 class="h4" id="cfg-{gk}">{gl} <span class="more" {...figAttrs('starter.offerings', gk)}><FactFig f={SF} bare /></span></h3><ul class="cf-cards">{#each items as it (it.id)}{@render scard(it)}{/each}</ul></section>{/each}
         {:else}<ul class="cf-cards">{#each starters as it (it.id)}{@render scard(it)}{:else}<li class="more">This Pacto ships no starter of this kind.</li>{/each}</ul>{/if}
-        <p class="more">Starters come from the catalog Pacto ships. <a href="#/build/catalog?import=catalog" data-cfremote="1">Import a remote catalog</a> to add another installation's signed catalog.</p>
+        <p class="more">Starters come from the catalog Pacto ships. <a href={IMPORT_DOOR.href} data-cfremote="1">Import a remote catalog</a> to add another installation's signed catalog.</p>
       {:else}
         <label class="fld cf-q"><span>Search</span><input type="search" data-cfq="1" bind:value={query} placeholder="Search by name or what it creates" autocomplete="off"></label>
         {#if !cat}<p class="more">Pacto could not read what it found: unknown, not none.</p>{:else if !found.length}<p class="more">{k === 'offer' ? 'Pacto reads no release running that is not offered yet.' : 'Pacto found no template a catalog holds that is not a golden path yet.'}</p>{/if}

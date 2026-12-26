@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"io"
 	"io/fs"
 	"maps"
@@ -211,6 +212,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 	attachInferredProviders(snap, cat)
 	linkExternalClaims(snap)
 	linkExternalVendors(snap)
+	joinAliasDependents(snap)
 	finalizeExternals(snap)
 	reconcileDeclared(snap, undeclaredOnly)
 	matchProvisioning(snap)
@@ -250,14 +252,16 @@ func computeSnapshotID(snap *FleetSnapshot) string {
 		cp.OwnerProvenance, cp.OwnerSource = "", ""
 		clone.Services[k] = &cp
 	}
-	data, err := json.Marshal(&clone)
-	if err != nil {
+	// Streamed into the hash: the bytes json.Marshal would hash, never held
+	// whole (a fleet of thousands of services is hundreds of megabytes).
+	h := sha256.New()
+	if err := jsonv2.MarshalWrite(h, &clone, json.DefaultOptionsV1()); err != nil {
 		// The snapshot is composed of JSON-serializable domain types; a marshal
 		// error is not reachable in practice, but fail safe with a marker rather
 		// than a partial hash.
 		return "sha256:unavailable"
 	}
-	return pdigest.Of(data)
+	return pdigest.Prefix + hex.EncodeToString(h.Sum(nil))
 }
 
 // ContentID is the snapshot's clock-free content identity: SnapshotID's hash
@@ -1715,7 +1719,7 @@ func contentDigest(b *contract.Bundle) (string, error) {
 		h.Write([]byte{0})
 		h.Write(b.RawYAML)
 	}
-	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
+	return pdigest.Prefix + hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // toolsFrom derives bounded tool summaries from a contract's OpenAPI interfaces,

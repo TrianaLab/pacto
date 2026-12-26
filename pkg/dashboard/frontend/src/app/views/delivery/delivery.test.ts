@@ -626,8 +626,8 @@ describe('Delivery pages', () => {
     expect(document.querySelector('#todo-rail [data-mq-review="pay/payments-promote-2"]')!.className).toBe('btn sm primary');
     expect(document.querySelector('[data-env="temporary"] .lm-nc')!.textContent).toBe('2');
     expect(document.querySelector('.pself summary')!.textContent).toBe('pacto-systemPacto itself · 1 service, 5.0.0 applied');
-    // read-only: no field, select or removal anywhere on the page
-    expect(document.querySelectorAll('main input, main select, input:not([type=search]), select, [data-grm], [data-env-del], [data-ld-del]').length).toBe(0);
+    // read-only: no field, select or removal anywhere on the page (the tabs' own section picker, kit/Tabs, navigates)
+    expect([...document.querySelectorAll('main input, main select, input:not([type=search]), select, [data-grm], [data-env-del], [data-ld-del]')].filter((e) => !e.closest('.tabs-pick')).length).toBe(0);
   });
 
   it('names the Pacto itself fold by its hub, services and the version they run', () => {
@@ -1026,7 +1026,9 @@ describe('the Stage owner line (V03)', () => {
     const { join } = await import('node:path');
     const src = readFileSync(join(__dirname, 'ViewStage.svelte'), 'utf8');
     // R6-01 (RC02): the one permission per person, object and operation (canAct) decides it
-    expect(src).toMatch(/const may = \$derived\(canAct\(svc\?\.team \?\? '', 'pause', S\.svc\)\.allowed\)/);
+    // R13-01 (RC85): asked of the Stage itself, whose owner the server reads; the page computes no owner
+    expect(src).toMatch(/const may = \$derived\(canAct\(stageRef, 'pause', S\.svc\)\.allowed\)/);
+    expect(src).toMatch(/const stageRef = \$derived\(objRef\('stage', `\$\{S\.svc\}\/\$\{S\.env\}`\)\)/);
     expect(src).toMatch(/<PageHeader title="\{S\.svc\} in \{S\.env\}"[^>]*drafts=\{may\}/);
   });
 });

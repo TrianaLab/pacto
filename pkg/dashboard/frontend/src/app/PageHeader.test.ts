@@ -195,22 +195,25 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
     expect(document.querySelectorAll('.ph-more .ovm')).toHaveLength(0);
   });
 
-  it('shows a person without the right only the ask, never a removal', () => {
+  // R13-22 (RC63): a destructive action, or the ask for one, sits under More only, never as the header's lead button
+  it('shows a person without the right only the ask, under More, never a removal', async () => {
     session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
     app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], GS2, '1.2.0'), owner: 'platform', inMore: true } });
     flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.ph-more [data-del-ask]')).not.toBeNull());
     expect(document.querySelector('[data-del]')).toBeNull();
     expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
-    expect(document.querySelector('.ph-line [data-ask]')?.textContent).toBe('Ask to retire or delete');
+    expect(document.querySelector('.ph-line [data-ask]')).toBeNull();
+    expect(document.querySelector('.ph-more [data-del-ask]')?.textContent).toMatch(/^Ask to /);
   });
 
-  it('draws no More when the removals are all it would hold and the person may not remove them', () => {
+  it('puts the ask under More when the removals are all it would hold and the person may not remove them', async () => {
     session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
     app = mount(PageHeader, { target: document.body, props: { title: 'flux', dels: gpDel('go-http', [], null, '1.2.0') } });
     flushSync();
-    expect(document.querySelector('.ph-more')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('.ph-more [data-del-ask]')).not.toBeNull());
     expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
-    expect(document.querySelector('[data-ask]')).not.toBeNull();
+    expect(document.querySelector('.ph-line [data-ask]')).toBeNull();
   });
 
   it('cold test 17 C3: an open to-do count is its own sentence after the verdict, a control that moves to the section it counts', () => {

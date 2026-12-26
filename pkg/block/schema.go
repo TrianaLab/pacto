@@ -73,7 +73,7 @@ func (k *Kernel) schemaRead(ctx context.Context, spec KindSpec, c Change) []refu
 	if spec.Schema == nil || c.Kind == KindProducer {
 		return nil
 	}
-	t := Target{Ref: Ref{Repo: repoOf(c.Kind, c.Registry, c.Name), Version: c.Version}}
+	t := Target{Ref: Ref{Repo: k.repoOf(ctx, c), Version: c.Version}}
 	if c.Edit != nil && c.Edit.Block != nil {
 		t.Ref = *c.Edit.Block
 	}

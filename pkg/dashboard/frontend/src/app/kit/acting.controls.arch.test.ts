@@ -270,7 +270,10 @@ function doorsOf(rel: string, src: string, ast: ReturnType<typeof parse>, m: Mod
       // an action held in a variable is read where it is defined
       if (/^\s*\w+\s*$/.test(a) && m.fns.has(a.trim())) a = m.fns.get(a.trim())!.getText();
       const form = /\bact\s*:/.test(a) ? 'act' : /\bop\s*:/.test(a) ? 'op' : /\bverb\s*:/.test(a) ? 'want' : '';
-      if (form === 'act' && !/\bowner\b/.test(a)) acts.push({ rel, line, why: `a confirm Act with no owner: ${a}` });
+      if (form === 'act' && !/\bref\b/.test(a)) acts.push({ rel, line, why: `a confirm Act with no owner: ${a}` });
+      // R13-01 (RC85): a confirm or an operation Act names its object (ref: an ObjRef), whose owner the server reads; it
+      // never passes a caller-computed owner, which each page computed its own way (svc?.team ?? '', opOwner, NOBODY)
+      if ((form === 'act' || form === 'op') && /\bowner\s*:/.test(a)) acts.push({ rel, line, why: `an ${form} Act passes an owner: name its object as ref` });
       // (R9-05) an Act of any form names its owner: an empty owner, literal or as a fallback (owner: x ?? ''), asks nobody;
       // pass the object's team the server answers, and leave a missing one missing, which kit/acting noOwner answers
       if (form && /\bowner\s*:\s*(?:(['"`])\1|[^,}]*(?:\?\?|\|\|)\s*(['"`])\2)/.test(a)) acts.push({ rel, line, why: `an Act whose owner is empty: ${a}` });
@@ -298,14 +301,14 @@ it('R11-16: an Act asks the action its handler writes, of a named owner, and its
   expect(doorsAll.flatMap((d) => d.acts).map((d) => `${d.rel}:${d.line} ${d.why}`)).toEqual([]);
 });
 it('the door and action checks see real code: a seeded link, a mismatched Act and an owner-less confirm fail', () => {
-  const src = `<script lang="ts">\n  import { send } from '../data/write.ts';\n  const go = () => send('blockPreview', {} as never);\n  const h = (s: string) => \`#/stages/\${s}/prod?op=rollback\`;\n  const t = builderHref({ svc: 'x', try: '1' });\n  import { builderHref } from './doors.ts';\n</script>\n<a href={h('x')}>R</a><a href="#/build/new?goal=offer">N</a><a href="#/x">ok</a><Act action={{ owner: 'p', verb: 'publish' }} onclick={go}>P</Act><Act action={{ op: 'blockPublish', owner: 'p' }} onclick={go}>Q</Act><Act action={{ act: 'approve:x' }}>A</Act><Act action={{ op: 'blockPreview', owner: 'p' }} why="no" onclick={go}>W</Act><Act action={{ owner: 'p', verb: 'create' }} onclick={go}>OK</Act><button onclick={() => (location.hash = t)}>T</button><form onsubmit={() => { location.hash = h('y'); }}></form><Act action={{ owner: '', verb: 'create', what: 'x' }} onclick={go}>D</Act><Act action={{ owner: m?.team ?? '', verb: 'create', what: 'x' }} onclick={go}>E</Act>`;
+  const src = `<script lang="ts">\n  import { send } from '../data/write.ts';\n  const go = () => send('blockPreview', {} as never);\n  const h = (s: string) => \`#/stages/\${s}/prod?op=rollback\`;\n  const t = builderHref({ svc: 'x', try: '1' });\n  import { builderHref } from './doors.ts';\n</script>\n<a href={h('x')}>R</a><a href="#/build/new?goal=offer">N</a><a href="#/x">ok</a><Act action={{ owner: 'p', verb: 'publish' }} onclick={go}>P</Act><Act action={{ op: 'blockPublish', ref: 'service:p' }} onclick={go}>Q</Act><Act action={{ act: 'approve:x' }}>A</Act><Act action={{ op: 'blockPreview', ref: 'service:p' }} why="no" onclick={go}>W</Act><Act action={{ op: 'blockPreview', owner: 'p' }} onclick={go}>O</Act><Act action={{ owner: 'p', verb: 'create' }} onclick={go}>OK</Act><button onclick={() => (location.hash = t)}>T</button><form onsubmit={() => { location.hash = h('y'); }}></form><Act action={{ owner: '', verb: 'create', what: 'x' }} onclick={go}>D</Act><Act action={{ owner: m?.team ?? '', verb: 'create', what: 'x' }} onclick={go}>E</Act>`;
   const rel = 'app/kit/SeedDoor.svelte';
   const m = load(rel, scriptOf('x.svelte', src).code);
   mods.set(rel, m);
   const r = doorsOf(rel, src, parse(src, { modern: true }), m);
   // two links, a button that navigates into the builder, a form that submits into an operation
   expect(r.doors.length).toBe(4);
-  expect(r.acts.map((a) => a.why.split(':')[0].split(' but')[0])).toEqual(['asks publish', 'asks blockPublish', 'a confirm Act with no owner', 'why= on an op Act', 'an Act whose owner is empty', 'an Act whose owner is empty']);
+  expect(r.acts.map((a) => a.why.split(':')[0].split(' but')[0])).toEqual(['asks publish', 'asks blockPublish', 'a confirm Act with no owner', 'why= on an op Act', 'an op Act passes an owner', 'an Act whose owner is empty', 'an Act whose owner is empty']);
 });
 
 // ── R9-05 (RC02): no control is drawn, hidden or disabled by a permission boolean of its own ──

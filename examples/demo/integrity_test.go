@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"net/url"
 	"os"
 	"slices"
@@ -8,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -80,6 +83,10 @@ func TestDemoDatasetIntegrity(t *testing.T) {
 			t.Run("ServicesHaveOneOwner", func(t *testing.T) { integrityOneOwner(t, q) })
 			t.Run("VendorsAreNoTeam", func(t *testing.T) { integrityVendors(t, get) })
 			t.Run("ClustersCountTheirPlacements", func(t *testing.T) { integrityClusters(t, get, q) })
+			t.Run("ExternalsHaveOneCallerList", func(t *testing.T) { integrityExternalCallers(t, get, q) })
+			t.Run("OfferingKindsSumToTheTotal", func(t *testing.T) { integrityOfferingKinds(t, get) })
+			t.Run("SourcesAreOneCount", func(t *testing.T) { integritySources(t, get) })
+			t.Run("RegistryIsOneIndex", func(t *testing.T) { integrityRegistry(t, get, q) })
 			if f.in.State == "long" {
 				integrityLong(t, get)
 			}
@@ -220,4 +227,196 @@ func integrityLong(t *testing.T, get func(string, any)) {
 	if !slices.ContainsFunc(svcs.Entities, func(e fleet.EntityRef) bool { return len(e.Key) >= 60 }) {
 		t.Error("?state=long lists no service with a long name")
 	}
+}
+
+// integrityExternalCallers: every external system has one caller list (R13-09):
+// its page, the external.callers fact and the "Is called by" of every contract
+// that stands for it (an alias, its vendor's or claimer's contract) name the
+// same services, and a declared dependent of such a contract is among them.
+func integrityExternalCallers(t *testing.T, get func(string, any), q *fleet.Query) {
+	snap := q.Snapshot()
+	for _, k := range slices.Sorted(maps.Keys(snap.Externals)) {
+		var page struct {
+			External struct {
+				Consumers []struct {
+					Service fleet.EntityRef `json:"service"`
+				} `json:"consumers"`
+			} `json:"external"`
+		}
+		get("/api/fleet/entities/external?key="+url.QueryEscape(string(k)), &page)
+		var onPage []string
+		for _, c := range page.External.Consumers {
+			onPage = append(onPage, c.Service.Label)
+		}
+		slices.Sort(onPage)
+		fact := served(t, get, "external.callers", url.Values{"object": {string(k)}}).Rows
+		slices.Sort(fact)
+		if !slices.Equal(onPage, fact) {
+			t.Errorf("external %s: its page lists %v, external.callers %v", k, onPage, fact)
+		}
+		for _, s := range snap.Services {
+			if !standsForExternal(snap, snap.Externals[k], s) {
+				continue
+			}
+			var callers []string
+			for _, r := range served(t, get, "service.callers", url.Values{"object": {s.Name}}).Rows {
+				if name, _, route := strings.Cut(r, " route "); !route {
+					callers = append(callers, name)
+				}
+			}
+			slices.Sort(callers)
+			if !slices.Equal(slices.DeleteFunc(slices.Clone(fact), func(n string) bool { return n == s.Name }), callers) {
+				t.Errorf("external %s: its contract %s is called by %v, the external by %v", k, s.Name, callers, fact)
+			}
+		}
+	}
+}
+
+// standsForExternal says, from the data alone, whether s is a contract of the
+// outside system rec: named by its identity or a catalog alias (never the
+// platform's own offering, interface or golden path), or with any
+// revision (an older one too) owned by external/<identity or alias>.
+func standsForExternal(snap *fleet.FleetSnapshot, rec *fleet.ExternalRecord, s *fleet.ServiceRecord) bool {
+	if s.Inferred() {
+		return false
+	}
+	ids := append([]string{string(rec.Key)}, rec.Aliases...)
+	if slices.Contains(ids, s.Name) && s.Offering == "" && s.Canonical == "" && !s.Template {
+		return true
+	}
+	return slices.ContainsFunc(s.Revisions, func(rk fleet.RevisionKey) bool {
+		r := snap.Revisions[rk]
+		if r == nil || r.Contract == nil {
+			return false
+		}
+		id, ok := strings.CutPrefix(r.Contract.Service.Owner.Team, "external/")
+		return ok && slices.Contains(ids, id)
+	})
+}
+
+// integrityOfferingKinds: the catalog's kinds (what you can add, the declared
+// ones you cannot, what Pacto found running) are disjoint, the Not available
+// to you fold is the last two, and the total the count sentence states is
+// their sum (R13-02: 18 + 12 read against a total of 25).
+func integrityOfferingKinds(t *testing.T, get func(string, any)) {
+	f := func(k string) facts.Fact { return served(t, get, k, nil) }
+	req, un, found, na, all := f("offerings.requestable"), f("offerings.unavailable"), f("offerings.found"), f("offerings.notAvailable"), f("offerings.all")
+	seen := map[string]string{}
+	for _, kind := range []facts.Fact{req, un, found} {
+		for _, r := range kind.Rows {
+			if k, dup := seen[r]; dup {
+				t.Errorf("offering %s is counted as %s and as %s", r, k, kind.Key)
+			}
+			seen[r] = kind.Key
+		}
+	}
+	if na.Total != un.Total+found.Total {
+		t.Errorf("Not available to you counts %d, its parts %d declared + %d found", na.Total, un.Total, found.Total)
+	}
+	if all.Total != req.Total+na.Total || all.Total != len(seen) {
+		t.Errorf("the catalog says %d offerings, its kinds sum to %d + %d (%d distinct)", all.Total, req.Total, na.Total, len(seen))
+	}
+}
+
+// integritySources: the data sources are one count (R13-02: 94 vs 47): the
+// served sources.fleet and sources.connected are the overview's sourceCounts
+// (Home's tally and the sidebar) over every source, never the bounded
+// least-healthy page of them, each source once.
+func integritySources(t *testing.T, get func(string, any)) {
+	var ov struct {
+		Meta struct {
+			SourceCounts fleet.SourceCounts `json:"sourceCounts"`
+		} `json:"meta"`
+	}
+	get("/api/fleet/overview", &ov)
+	all, up := served(t, get, "sources.fleet", nil), served(t, get, "sources.connected", nil)
+	if sc := ov.Meta.SourceCounts; all.Total != sc.Total || up.Total != sc.Available {
+		t.Errorf("sources.fleet %d (connected %d), the overview's sourceCounts %d (available %d)", all.Total, up.Total, sc.Total, sc.Available)
+	}
+	if d := len(slices.Compact(slices.Sorted(slices.Values(all.Rows)))); d != all.Total {
+		t.Errorf("sources.fleet counts %d sources under %d ids", all.Total, d)
+	}
+}
+
+// integrityRegistry: declare, the builder's Add list and the route panel read
+// one registry (R13-11): the services the registry index lists (GET
+// /api/block/list kind service, every page) are the services the fleet holds
+// a published revision of (what the route panel and a service page read),
+// and the served registry.held (what declare and the Add list read) names
+// the listed revision of each, a shared gateway included.
+func integrityRegistry(t *testing.T, get func(string, any), q *fleet.Query) {
+	listed := map[string]string{}
+	for cur := ""; ; {
+		var page struct {
+			Blocks []struct {
+				Name string `json:"name"`
+				Ref  string `json:"ref"`
+			} `json:"blocks"`
+			Next string `json:"nextCursor"`
+		}
+		get("/api/block/list?kind=service&pageSize=500&cursor="+url.QueryEscape(cur), &page)
+		for _, b := range page.Blocks {
+			if _, dup := listed[b.Name]; !dup {
+				listed[b.Name] = b.Ref
+			}
+		}
+		if cur = page.Next; cur == "" {
+			break
+		}
+	}
+	snap := q.Snapshot()
+	published := map[string]bool{}
+	// a published revision: read from the registry (a resolved reference), never a preview's, of a contract that
+	// publishes as a service block (no offering, golden path, interface or adapter)
+	for _, r := range snap.Revisions {
+		if _, pv := block.PreviewOf(r.Version); r.Contract == nil || r.ResolvedRef == "" || pv {
+			continue
+		}
+		if block.FromBundle(block.Ref{}, r.Contract, nil).Kind == block.KindService {
+			published[r.Contract.Service.Name] = true
+		}
+	}
+	for n := range published {
+		if listed[n] == "" {
+			t.Errorf("the fleet holds a published revision of %s, the registry index lists none", n)
+		}
+	}
+	for n := range listed {
+		if !published[n] {
+			t.Errorf("the registry index lists %s, the fleet holds no published revision of it", n)
+		}
+	}
+	// what the three surfaces ask registry.held about: every service a declared dependency calls (declare) and every
+	// shared gateway, a service that serves the gateway offering (the Add list and the route panel)
+	asked := map[string]bool{}
+	for _, r := range snap.Relationships {
+		if s := snap.Services[r.ToService]; s != nil && r.Provenance == fleet.ProvenanceDeclared && r.Type == fleet.RelationshipDependency {
+			asked[s.Name] = true
+		}
+	}
+	for _, s := range snap.Services {
+		if r := newestRevision(snap, s); r != nil && r.Contract != nil && slices.ContainsFunc(r.Contract.Configurations, func(c contract.Configuration) bool { return strings.Contains(c.Ref, "/gateway") }) {
+			asked[s.Name] = true
+		}
+	}
+	for _, n := range slices.Sorted(maps.Keys(asked)) {
+		var want []string
+		if ref := listed[n]; ref != "" {
+			want = []string{ref}
+		}
+		if h := served(t, get, "registry.held", url.Values{"object": {n}}); !h.Known || !slices.Equal(h.Rows, want) {
+			t.Errorf("registry.held of %s is %v (known %v), the registry index lists %v", n, h.Rows, h.Known, want)
+		}
+	}
+}
+
+// newestRevision is the newest revision of s by version order, nil for none.
+func newestRevision(snap *fleet.FleetSnapshot, s *fleet.ServiceRecord) *fleet.ContractRevision {
+	var out *fleet.ContractRevision
+	for _, rk := range s.Revisions {
+		if r := snap.Revisions[rk]; r != nil && (out == nil || fleet.LessRevisionChrono(out, r)) {
+			out = r
+		}
+	}
+	return out
 }

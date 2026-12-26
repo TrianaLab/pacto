@@ -26,3 +26,11 @@ export function legendBuckets<T>(rows: readonly T[], key: (r: T) => string, orde
   for (const r of rows) m.set(key(r), (m.get(key(r)) ?? 0) + 1);
   return [...m].filter(([, n]) => n > 0).map(([k, n]) => ({ k, n }));
 }
+
+// namedOf (R13-21, RC40): the names a count beside a drawing or a sentence lists, with '+N more' for the rest, so the names
+// shown and the more always add up to the count said ("4 of 32 did not answer (a, b, c and 1 more)"), never 3 names for 4
+export function namedOf(names: readonly string[], total: number): string {
+  const shown = names.slice(0, Math.min(names.length, total)), more = Math.max(0, total - shown.length);
+  if (!shown.length) return more ? `${more} unnamed` : '';
+  return more ? `${shown.join(', ')} and ${more} more` : shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}` : shown[0];
+}

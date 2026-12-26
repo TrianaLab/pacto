@@ -20,10 +20,15 @@ const (
 // command: a key names no person, so whatever it signs is a draft.
 const AgentKey = "<agent key>"
 
+// AgentOnBehalfOf is where the person an agent acts for goes in its form
+// of a command: a draft names them on every surface (unified audit
+// R13-35, RC89), as pacto_block_publish's on_behalf_of does.
+const AgentOnBehalfOf = "<person>"
+
 // AgentDraftFlags are the flags that turn a command which would open a
 // person's interactive Sigstore login into one that writes a draft a
-// person accepts, signed by the agent's own key.
-const AgentDraftFlags = "--draft --sign-key " + AgentKey
+// person accepts, for the person it names, signed by the agent's own key.
+const AgentDraftFlags = "--draft --on-behalf-of " + AgentOnBehalfOf + " --sign-key " + AgentKey
 
 // HandToPerson is how every step only a person takes ends, on every
 // surface: the agent's part is to hand it over (unified audit R6-17).

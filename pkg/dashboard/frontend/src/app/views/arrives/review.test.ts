@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { inRange, versionChecks, requiredChecks, addressChecks, referenceChecks, afterPublish, defaultsIn, nextSteps, backupChecks } from './review.ts';
+import { inRange, versionChecks, requiredChecks, addressChecks, referenceChecks, afterPublish, deliverOf, defaultsIn, nextSteps, backupChecks } from './review.ts';
 import { changeItemsOf, missingOf, attachDefaults, attachesTo, type Canvas } from './canvas.ts';
 import type { Off } from '../../data/api/offerings.ts';
 
@@ -79,15 +79,18 @@ describe('an attachable takes the values its target recommends (r5 C5, M1)', () 
   });
 });
 
-describe('the next step after publishing (r5 C2)', () => {
-  it('says only what is true for the blocks in the change', () => {
-    expect(afterPublish({ ver: '1.9.0', envs: ['test', 'prod'], svc: 'pw', uses: ['postgresql'], backup: true })).toBe('After publishing, approve 1.9.0 into test, then prod; then pw uses postgresql, backups start, a restore can return to one of its backups; without a backup bucket it restores only to a finished backup, not to any moment.');
-    expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: ['cache'], backup: false })).toBe('After publishing, approve 1.9.0 into test; then pw uses cache.');
-    // cold test 11 C20: a service with no environment runs nowhere until someone chooses where
-    expect(afterPublish({ ver: '0.1.0', envs: [], svc: 'pw', uses: [], backup: true })).toBe('After publishing, pw runs nowhere until you choose where; deliver 0.1.0 there, then backups start, a restore can return to one of its backups; without a backup bucket it restores only to a finished backup, not to any moment.');
-    expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: true, bucket: true }), 'cold test 13 C14: with a bucket, any moment').toBe('After publishing, approve 1.9.0 into test; then backups start, a restore can return to one of its backups or to any moment since the bucket was set.');
-    expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: false, bucket: true })).toBe('After publishing, approve 1.9.0 into test; then a restore can return to any moment from then on.');
-    expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: false })).toBe('After publishing, approve 1.9.0 into test.');
+describe('the next step after publishing (r5 C2, R13-14 one delivery sentence)', () => {
+  it('says only what follows once the version runs, never where it is delivered (deliverOf says that once)', () => {
+    expect(afterPublish({ ver: '1.9.0', envs: ['test', 'prod'], svc: 'pw', uses: ['postgresql'], backup: true })).toBe('Once 1.9.0 runs, pw uses postgresql, backups start, a restore can return to one of its backups; without a backup bucket it restores only to a finished backup, not to any moment.');
+    expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: ['cache'], backup: false })).toBe('Once 1.9.0 runs, pw uses cache.');
+    expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: true, bucket: true }), 'cold test 13 C14: with a bucket, any moment').toBe('Once 1.9.0 runs, backups start, a restore can return to one of its backups or to any moment since the bucket was set.');
+    expect(afterPublish({ ver: '1.9.0', envs: ['test'], svc: 'pw', uses: [], backup: false })).toBe('Follow pw 1.9.0 on its page as it is delivered.');
+    for (const envs of [[], ['test'], ['test', 'prod']]) expect(afterPublish({ ver: '1.9.0', envs, svc: 'pw', uses: [], backup: false }), 'no Stage is promised').not.toMatch(/approve|into test|runs nowhere|on its own/);
+  });
+  it('deliverOf: one sentence from the Stage records', () => {
+    expect(deliverOf('fee-calculator', [], ['test'])).toBe('Publishing does not deliver it: no Stage delivers fee-calculator, so test keeps running what runs there now until a Stage delivers the new version.');
+    expect(deliverOf('x', [], [])).toMatch(/runs nowhere until you choose where/);
+    expect(deliverOf('x', ['test', 'prod'], ['test'], { test: 'own', prod: 'person' })).toBe('Publishing does not deliver it: it then moves into test on its own once its gates pass and waits for an approval into prod.');
   });
 });
 
@@ -119,7 +122,7 @@ describe('addressChecks (r5 B4)', () => {
 describe('nextSteps', () => {
   it('names the delivery for any change that moves the version', () => {
     const c = { nodes: [], edges: [] } as never;
-    expect(nextSteps(c, [], { ver: '1.10.0', envs: ['test', 'prod'], svc: 'pw' })).toEqual([{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: 'After publishing, approve 1.10.0 into test, then prod.' }]);
+    expect(nextSteps(c, [], { ver: '1.10.0', envs: ['test', 'prod'], svc: 'pw' })).toEqual([{ code: 'PROVISIONING_NONCONFORMANT', next: true, text: 'Follow pw 1.10.0 on its page as it is delivered.' }]);
     expect(nextSteps(c, [], { ver: '', envs: [], svc: 'pw' })).toEqual([]);
   });
 });
@@ -129,7 +132,7 @@ describe('nextSteps (cold test 11 C2)', () => {
     const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 's', kind: 'service', name: 'svc', pub: true }, { id: 'db', kind: 'offering', name: 'postgresql', offering: 'postgresql' }, { id: 'crt', kind: 'offering', name: 'certificate', offering: 'certificate' }],
       edges: [{ id: 'e1', kind: 'claim', from: 's', to: 'db' }, { id: 'e2', kind: 'claim', from: 's', to: 'crt' }, { id: 'a', kind: 'attach', from: 'crt', to: 'db' }] };
     const [n] = nextSteps(c, [], { ver: '1.2.0', envs: ['test'], svc: 'svc', me: 's' });
-    expect(n.text).toBe('After publishing, approve 1.2.0 into test; then svc uses postgresql.');
+    expect(n.text).toBe('Once 1.2.0 runs, svc uses postgresql.');
   });
 });
 
@@ -138,7 +141,7 @@ describe('the change summary of Review (cold test 15 C3)', () => {
   const pgRef = { ...pg, tune: [...pg.tune, { k: 'backup', kind: 'any', p: { path: 'backup', dependency: 'backup' } }] } as unknown as Off;
   it('a gateway change never carries the restore line of a bucket an earlier version set', () => {
     const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 's', kind: 'service', name: 'svc', pub: true }, { id: 'db', kind: 'offering', name: 'postgresql', offering: 'postgresql', pub: true, values: { backupBucket: 'pg-bucket' } }], edges: [] };
-    expect(nextSteps(c, [], { ver: '1.11.0', envs: ['test'], svc: 'svc', me: 's' })[0].text).toBe('After publishing, approve 1.11.0 into test.');
+    expect(nextSteps(c, [], { ver: '1.11.0', envs: ['test'], svc: 'svc', me: 's' })[0].text).toBe('Follow svc 1.11.0 on its page as it is delivered.');
     c.nodes[1].changed = true;
     expect(nextSteps(c, [], { ver: '1.11.0', envs: ['test'], svc: 'svc', me: 's' })[0].text).toContain('any moment');
   });

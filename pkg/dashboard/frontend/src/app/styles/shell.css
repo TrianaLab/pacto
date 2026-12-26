@@ -36,6 +36,8 @@ button, input { font: inherit; color: inherit; }
 @media (max-width: 1023px) { .shell { grid-template-columns: minmax(0, 1fr); } .side { display: none; } }
 
 main { min-width: 0; padding: var(--sp-5) clamp(var(--sp-3), 3vw, var(--sp-6)) var(--sp-6); } #main:focus { outline: none; } /* the page region takes focus after a navigation; it is no control, so it draws no ring (cold test 2, M9) */
+/* R13-37 (RC96): a heading the page or a dialog focuses on open (tabindex -1, never reached by Tab) is no control either: no ring on load */
+:is(h1, h2)[tabindex="-1"]:focus { outline: none; }
 .page { max-inline-size: 1680px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--sp-4); }
 /* The header's rows under the trail (visual direction A, section 3.2): the title with the actions beside it, whose labels
    never wrap; the status row (count, chips, facts, as-of) on a row of its own the full width; then the owner line. Below

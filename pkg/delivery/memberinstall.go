@@ -23,6 +23,11 @@ import (
 const (
 	InstallArgoCD = "argocd"
 	InstallFlux   = "flux"
+	// InstallHelm is the helm install command a person runs against one
+	// member, from the same options as the Argo CD and Flux files: one
+	// record pins the one chart version on all three (unified audit
+	// R13-36, RC19).
+	InstallHelm = "helm"
 )
 
 const (
@@ -110,6 +115,10 @@ func MemberInstall(opts MemberInstallOptions) (MemberInstallResult, error) {
 	if err := checkMemberInstall(&opts); err != nil {
 		return MemberInstallResult{}, err
 	}
+	if opts.Engine == InstallHelm {
+		return MemberInstallResult{Files: []InstallFile{{Path: "pacto-member-install.sh", Content: helmInstall(opts)}},
+			Warnings: append([]string{}, slices.Concat(opts.Warnings, chartWarning(opts))...)}, nil
+	}
 	var docs []installDoc
 	var warns []string
 	var err error
@@ -142,8 +151,9 @@ func chartWarning(o MemberInstallOptions) []string {
 	switch {
 	case o.ChartDigest != "":
 		return nil
-	case o.Engine == InstallArgoCD:
-		return []string{"Argo CD pulls the member chart by version " + o.ChartVersion + " and checks no signature: whoever can move that tag in " +
+	case o.Engine == InstallArgoCD || o.Engine == InstallHelm:
+		engine := map[string]string{InstallArgoCD: "Argo CD", InstallHelm: "helm"}[o.Engine]
+		return []string{engine + " pulls the member chart by version " + o.ChartVersion + " and checks no signature: whoever can move that tag in " +
 			o.Chart + " changes what every member runs; pass --chart-digest to pin it"}
 	case o.Chart == DefaultMemberChart:
 		return []string{"the member chart follows tag " + o.ChartVersion + ", verified as signed by the Pacto release: pass --chart-digest to pin it"}
@@ -158,8 +168,8 @@ func checkMemberInstall(o *MemberInstallOptions) error {
 		o.Chart = DefaultMemberChart
 	}
 	switch {
-	case o.Engine != InstallArgoCD && o.Engine != InstallFlux:
-		return fmt.Errorf("engine %q: generate for argocd or flux", o.Engine)
+	case o.Engine != InstallArgoCD && o.Engine != InstallFlux && o.Engine != InstallHelm:
+		return fmt.Errorf("engine %q: generate for argocd, flux or helm", o.Engine)
 	case !registryPattern.MatchString(o.Registry):
 		return fmt.Errorf("registry %q: name it as host[/path], no scheme", o.Registry)
 	case o.HubURL != "" && !hubURLPattern.MatchString(o.HubURL):
@@ -182,6 +192,27 @@ func checkChartDigest(o MemberInstallOptions) error {
 		return fmt.Errorf("chart digest %q: name it sha256:<64 hex>", o.ChartDigest)
 	}
 	return nil
+}
+
+// helmInstall is the helm install of the member chart at o's version, with
+// the values every member gets (memberValues), run from a terminal whose
+// kubeconfig reaches the member. Every value is checked by
+// checkMemberInstall to hold no character a shell reads.
+func helmInstall(o MemberInstallOptions) string {
+	chart := o.Chart
+	if o.ChartDigest != "" {
+		chart += "@" + o.ChartDigest // helm pulls an OCI chart by digest (Helm 3.13 or later)
+	}
+	w := []string{"helm install " + memberRelease + " " + chart, "--version " + o.ChartVersion, "--namespace " + memberNamespace + " --create-namespace",
+		"--set registry=" + o.Registry}
+	if o.HubURL != "" {
+		w = append(w, "--set hub.url="+o.HubURL)
+	}
+	if o.InsecureRegistry {
+		host, _, _ := strings.Cut(o.Registry, "/")
+		w = append(w, "--set 'insecureRegistries={"+host+"}'")
+	}
+	return strings.Join(w, " \\\n  ") + "\n"
 }
 
 // installDoc is one file to render.

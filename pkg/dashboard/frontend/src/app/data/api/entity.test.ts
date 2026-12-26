@@ -568,7 +568,7 @@ describe('the entity pages', () => {
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
 
-  it('cluster: by its name, never its uid, and an unreachable member reads so', () => {
+  it('cluster: by its name, never its uid, and an unreachable member reads so', async () => {
     const m = { kind: 'cluster', name: 'eu-prod', uid: '9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34', role: 'member', state: 'approved', status: 'unavailable', asOf: AS_OF, environments: ['production'], services: [{ name: 'payments-service', state: 'ok' }], servicesTotal: 1, meta: {}, code, aud: { page: { events: [{ time: '2026-11-02T10:00:00Z', registry: 'ghcr.io', repository: 'acme/payments', digest: 'sha256:bbbbbbbbbbbbbbbb', subject: 'sha256:0000', kind: 'application/vnd.pacto.decision.v1+json', action: 'promoted', actor: 'agent:claude', object: 'payments-service', verdict: 'verified' }, { time: '2026-11-01T10:00:00Z', registry: 'ghcr.io', repository: 'acme/payments', digest: 'sha256:aaaaaaaaaaaaaaaa', kind: 'application/vnd.pacto.bundle.v1+yaml', action: 'published', actor: 'repo:acme/payments', object: 'payments-service', tags: ['1.2.0'], verdict: 'verified' }], total: 132, hidden: 0, registries: [] }, objs: ['payments-service'], label: 'eu-prod' }, srcs: [{ id: 'targets-eu', kind: 'target-snapshot', status: 'available', lastSuccessfulSync: '' }] };
     app = mount(ViewCluster, { target: document.body, props: { m: m as never } });
     flushSync();
@@ -601,7 +601,9 @@ describe('the entity pages', () => {
     onTestFinished(() => { G.__pactoTestMay = hook; });
     app = mount(ViewCluster, { target: document.body, props: { m: { ...m, join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', canApprove: true } } as never } });
     flushSync();
-    expect(document.querySelector('[data-clact="remove"] [data-del="cluster:eu-prod"]')?.textContent).toBe('Remove from the fleet');
+    // R13-22 (RC63): the removal sits under the header's More (PageHeader dels), never beside the approve
+    expect(document.querySelector('[data-clact="remove"]')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('.ph-more [data-del="cluster:eu-prod"]')?.textContent).toBe('Remove from the fleet'));
     expect(document.querySelector('[data-clact="approve"]')).toBeNull();
     expect(document.querySelector('[data-clnoapprove]')?.textContent).toContain('When its key rotates');
     unmount(app);
@@ -785,7 +787,7 @@ describe('the frame on every entity page', () => {
     document.querySelector<HTMLInputElement>('form.hcmp input[name=a]')!.value = '2.0.0';
     document.querySelector<HTMLInputElement>('form.hcmp input[name=b]')!.value = '2.1.0';
     document.querySelector<HTMLButtonElement>('form.hcmp button[type=submit]')!.click();
-    expect(decodeURIComponent(location.hash)).toBe('#/services/payments-service/contract?compare=2.0.0..2.1.0&ca=2.0.0&cb=2.1.0');
+    expect(decodeURIComponent(location.hash)).toBe('#/services/payments-service/changes?compare=2.0.0..2.1.0');
   });
 
   it('external: an unclaimed system offers Take ownership', () => {

@@ -12,23 +12,24 @@
   // data-act and the acting kit opens its confirm; an action that does not apply is not drawn. Every control that changes
   // state renders through here (acting.controls.arch.test.ts fails one that does not, or one marked 'local').
   import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
-  import { may, actMay, canAct, type Want } from './acting.ts';
+  import { may, actMay, canAct, type Want, type ObjRef } from './acting.ts';
   // WhoCan loads with the first denied action (kit/Chunk), so the shell's first load never carries the ask's reads
   import Chunk from './Chunk.svelte';
   const whoCan = () => import('./WhoCan.svelte');
-  // owner (R11-16): the team the object belongs to, required: '' says the page reads none, which a shared dashboard offers nobody
+  // ref (R11-16, R13-01): the object the action is on (kit/acting.ts ObjRef), required: the server reads its owner, so the
+  // page passes none; null says the page names no object, which a shared dashboard offers nobody
   // off: why the object's state turns it off for everyone ('' when it applies), as canAct's off
-  type ActWant = { act: string; owner: string | null | undefined; phase?: string; by?: string; off?: string };
-  // { op, owner }: an operation of the one registry (data/flows/ops.ts OPS), answered by canAct (reading: its owner is not
-  // read yet, so nothing is offered until it is; off: why the object's state turns it off)
-  type OpWant = { op: string; owner: string | null | undefined; what?: string; reading?: boolean; off?: string; refused?: string; phase?: string; by?: string };
+  type ActWant = { act: string; ref: ObjRef | null | undefined; phase?: string; by?: string; off?: string };
+  // { op, ref }: an operation of the one registry (data/flows/ops.ts OPS), answered by canAct (off: why the object's state
+  // turns it off; loading until the one permission answer first lands, never refused meanwhile)
+  type OpWant = { op: string; ref: ObjRef | null | undefined; what?: string; off?: string; refused?: string; phase?: string; by?: string };
   type Props = Omit<HTMLButtonAttributes, 'disabled' | 'onclick' | 'children'> & { action: Want | ActWant | OpWant; why?: string; whyId?: string; whyShared?: boolean; busy?: boolean; href?: string; onclick?: (e: MouseEvent) => void; children: Snippet };
   let { action, why: own0 = '', whyId = '', whyShared = false, busy = false, href = '', onclick, children, ...rest }: Props = $props();
   const confirm = $derived(typeof action === 'object' && 'act' in action ? action : null);
   const opw = $derived(typeof action === 'object' && 'op' in action ? action : null);
-  const m0 = $derived(confirm ? actMay(confirm.act, confirm.owner, { phase: confirm.phase, by: confirm.by }) : opw ? canAct(opw.owner, opw.op, opw.what, { reading: opw.reading, off: opw.off, refused: opw.refused, state: { phase: opw.phase, by: opw.by } }) : may(action as Want));
+  const m0 = $derived(confirm ? actMay(confirm.act, confirm.ref, { phase: confirm.phase, by: confirm.by }) : opw ? canAct(opw.ref, opw.op, opw.what, { off: opw.off, refused: opw.refused, state: { phase: opw.phase, by: opw.by } }) : may(action as Want));
   const m = $derived(confirm?.off && m0.allowed ? { ...m0, allowed: false, why: confirm.off, ask: '' as const } : m0);
-  const owner = $derived(confirm ? m.who || confirm.owner || '' : opw ? m.who || opw.owner || '' : typeof action === 'object' ? (action as Exclude<Want, 'local'>).owner || '' : '');
+  const owner = $derived(confirm || opw ? m.who : typeof action === 'object' ? (action as Exclude<Want, 'local'>).owner || '' : '');
   const asked = $derived(confirm || opw ? '' : typeof action === 'object' && (action as Exclude<Want, 'local'>).what ? `${(action as Exclude<Want, 'local'>).verb} ${(action as Exclude<Want, 'local'>).what}` : '');
   // the permission comes first: a person who may not act reads who can, never a form reason they cannot use
   const denied = $derived(!m.allowed && action !== 'local');
@@ -37,7 +38,7 @@
   const loading = $derived(denied && !!m.loading);
   const why = $derived(denied ? m.why : own0);
   // the acting kit opens a confirm dialog's control by its data-act (kit/acting.ts installActing); one with its own onclick runs that
-  const da = $derived(confirm && !onclick ? { 'data-act': confirm.act, 'data-act-owner': confirm.owner || undefined, 'data-act-phase': confirm.phase || undefined, 'data-act-by': confirm.by || undefined } : {});
+  const da = $derived(confirm && !onclick ? { 'data-act': confirm.act, 'data-act-ref': confirm.ref || undefined, 'data-act-phase': confirm.phase || undefined, 'data-act-by': confirm.by || undefined } : {});
   const own = $props.id();
   // R7-12: a reason shared with another control is pointed at only while that control draws it; otherwise this one says
   // it itself, so aria-describedby never names an element that is not there (a dangling reference reads nothing)

@@ -44,7 +44,7 @@ func blockSentence(b *BlockMode) string {
 	case b.Writes:
 		// the starts each task takes are the task index's (block.Tasks), never a second list here
 		return blockReadsSentence + "Use pacto_block_plan before any block write and pacto_block_publish, on behalf of the person you act for, to write the plan's draft; " +
-			"start scratch with a dir reads an existing service folder as pacto init reads it. " + plannedKinds(b)
+			"start scratch with a dir pactifies an existing service folder. " + plannedKinds(b)
 	case b.Drafts:
 		return blockReadsSentence + "pacto_block_plan plans every kind here as a draft a person publishes: with kind service, start scratch drafts a new " +
 			"contract from a name and an owner, and edit set to contract fields (add_environments, add_configuration_refs and the rest the tool lists) " +

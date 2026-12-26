@@ -195,7 +195,7 @@ func TestRuleCommandsExist(t *testing.T) {
 	if n < 5 {
 		t.Fatalf("read %d rules: the parse missed rules.go", n)
 	}
-	if strings.Contains(block.RulePreview, "delivery approve") || !strings.Contains(block.RulePreview, "pacto block preview --discard") {
-		t.Fatalf("a preview ends with block preview --discard: %s", block.RulePreview)
+	if strings.Contains(block.RulePreviewCLI, "delivery approve") || !strings.Contains(block.RulePreviewCLI, "pacto block preview --discard") {
+		t.Fatalf("a preview ends with block preview --discard: %s", block.RulePreviewCLI)
 	}
 }

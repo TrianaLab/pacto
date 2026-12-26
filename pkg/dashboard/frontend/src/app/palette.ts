@@ -45,7 +45,9 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Take ownership of a service', 'ask:take ownership of ', 'claim take ownership own adopt unowned'),
   // the to-do on Home under the words people use for it (R5-19: 'to do', 'attention', 'urgent' never only the glossary)
   A('Open your to do on Home', hrefFor('/'), 'to do todo attention needs attention urgent what needs me my queue waiting for me', 1),
-  A('New agent access', G.agent[1], 'agent access mcp read only propose changes'),
+  A('New agent access', G.agent[1], 'agent access mcp read only view only propose changes restricted'),
+  // R13-24 (RC15): an outside system (Stripe) is no owned service: taking ownership of one is its own command, under claim too
+  A('Take ownership of an external system', hrefFor('/', { fold: 'externals' }), 'claim own take ownership external system outside third party vendor stripe saas'),
   // the import or install of every other catalog kind, each opening its door's Add to the catalog from a reference
   A('Import an interface', G.interface[1], 'add interface canonical'), A('Import an adapter', G.adapter[1], 'add adapter implementation'),
   // cold test 11 m10: changing how an offering is built has a command: the catalog, where each offering opens How it is built
@@ -96,6 +98,9 @@ export function svcCommands(n: string, may = true, stage?: StageState | null, ca
     // confirm (views/entity OpsGroup ?op=); none while the Stage's environment is unknown
     // R7-11 (RC15): each names the environment it operates in, so 'freeze payments prod' finds it and says where
     ...opCommands(n, stage, can)] : []),
+    // R13-24 (RC15): an operation the person may not run on it still answers its typed verb ('restart orders' on another
+    // team's service), as an Ask for access that opens the same Stage operation, where the one permission check says who may
+    ...opCommands(n, stage).filter((x) => !(may && opCommands(n, stage, can).some((y) => y.h === x.h))).map((x) => ({ ...x, verb: x.t.split(' ')[0].toLowerCase(), s: `${x.s ?? ''} ask for access`.trim() })),
     // what runs and whether it matches its contract
     // R12-14 (RC21): the runtime checks open the one drill every door opens (checks:<service>:runtime), on the service's page
     A(`Runtime of ${n}`, hrefFor(`/services/${e}`, { drill: `checks:${n}:runtime`, dp: 'fleet,svc' }), 'runtime conforms conformance readiness what runs pods running checks'),

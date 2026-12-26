@@ -30,7 +30,7 @@
     try { resumed = !!window.sessionStorage.getItem("pacto-demo-story"); } catch (e) { /* private mode: no story to resume */ }
     // R7-32 (RC72): a demo state or a scale on the address (?state=, ?empty=1, ?fail=1, ?fixture=, ?demo=, ?scale=) opens
     // that state of the full dashboard, never a story the tab resumed
-    var asked = ["state", "empty", "fail", "fixture", "demo", "scale"].some(function (k) { return bootParam(k) !== null; });
+    var asked = ["state", "empty", "fail", "fixture", "demo", "scale", "names"].some(function (k) { return bootParam(k) !== null; });
     return !asked && (q.has("frame") || q.has("story") || (resumed && (h === "" || h === "#")));
   })();
   // A page's "Show me how" (PageHeader.svelte) opens the demo of its user story: the bare address with ?story, which the
@@ -210,7 +210,7 @@
     if (s) { return s; }
     if (bootParam("empty") !== null) { return "empty"; }
     if (bootParam("fail") !== null) { return "error"; }
-    if (bootParam("fixture") === "long") { return "long"; }
+    if (bootParam("fixture") === "long" || bootParam("names") === "long") { return "long"; } // R13-12: ?names=long too
     return "";
   }
   var DEMO_STATE = demoState();
@@ -232,7 +232,7 @@
     if (i < 0) { return; }
     var hq = new URLSearchParams(h.slice(i + 1)), q = new URLSearchParams(window.location.search), moved = false;
     // R8-31 (RC72): a state switch moves too, so the page's own links keep it and every route honours it
-    ["scale", "fixture", "state", "demo", "empty", "fail"].forEach(function (k) { if (hq.has(k)) { if (!q.has(k)) { q.set(k, hq.get(k)); } hq.delete(k); moved = true; } });
+    ["scale", "fixture", "state", "demo", "empty", "fail", "names"].forEach(function (k) { if (hq.has(k)) { if (!q.has(k)) { q.set(k, hq.get(k)); } hq.delete(k); moved = true; } });
     if (!moved) { return; }
     var rest = hq.toString();
     window.history.replaceState(window.history.state, "", window.location.pathname + "?" + q.toString() + h.slice(0, i) + (rest ? "?" + rest : ""));

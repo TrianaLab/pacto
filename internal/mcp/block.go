@@ -565,7 +565,7 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 		Annotations: writes(false, false, true),
 		Description: "Publish the plan pacto_block_plan answered, by its intent digest. Every MCP caller is an agent, so it writes a draft " +
 			"a person accepts, on behalf of the person you name; acceptCommand, when the draft has one, is the exact command that person runs. " +
-			block.RuleTwoPeople + " pacto publish never follows an edit by reference. " + block.RuleDeliver + " For infrastructure, follow the pacto_create_infrastructure prompt. " +
+			block.RuleTwoPeople + " A publish never follows an edit by reference. " + block.RuleDeliver + " For infrastructure, follow the pacto_create_infrastructure prompt. " +
 			"A plan needing a person publishes nothing (a kept pending draft: written true); " +
 			"the answer is the decision to prepare for them; once approved, plan again. " +
 			"Without a signer an agent may use here, publish, preview, extend and discard refuse SignerUnavailable and write nothing (planning never does): " +
@@ -976,6 +976,11 @@ func blockPlan(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, p
 	p, err := b.Kernel.PlanChange(ctx, c)
 	view := blockPlanView{BlockPlanDoc: app.BlockPlanView(p, app.BlockCallerOf(ctx).Seen)}
 	view.Notes = block.ForMCP(view.Notes) // MCP forms on an MCP call (unified audit R9-32)
+	for i := range view.Next {
+		// the agent's step over MCP is the tool call beside it, never the
+		// CLI agent's command (unified audit R13-36, RC19)
+		view.Next[i].Agent = ""
+	}
 	if err != nil {
 		view.Next = nil // a refused plan's next step is its refusal's
 	}
@@ -1674,8 +1679,6 @@ func (b *BlockMode) withCaller(ctx context.Context, c block.Change, a block.Appr
 	return b.Caller(ctx, c, a)
 }
 
-// onBehalfOfRequired refuses a draft that names nobody it is written for.
-func onBehalfOfRequired() *refusal.Refusal {
-	return refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of is required to write a draft: ask the person you act for their name and pass it, never a placeholder "+
-		"(asserted, never verified, and never a service account)")
-}
+// onBehalfOfRequired refuses a draft that names nobody it is written for,
+// as the kernel's publish refuses it on every surface.
+func onBehalfOfRequired() *refusal.Refusal { return block.OnBehalfOfRequired() }

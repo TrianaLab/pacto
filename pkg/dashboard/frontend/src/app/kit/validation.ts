@@ -1,3 +1,4 @@
+import { guarded } from './keep.ts';
 // One validation result per form (unified audit round 1, U05, RC05): the same result drives the inline message under each
 // field, the enabled state of every action that uses the input (Copy, Review, Publish: each an Act or a Copyable given
 // `why`) and the Review itself, which lists every reason the form would refuse later. A disabled action always shows its
@@ -75,6 +76,8 @@ export const formResult = (rules: Rule[]): Validation => validation(rules);
 let forms = 0;
 export function form(node: HTMLElement, v: Validation) {
   let cur = v, tried = false;
+  // R13-13 (RC83): every form is guarded: what the person typed is never dropped by a close they did not confirm
+  const guard = guarded(node, 'What you typed in this form');
   const touched = new Set<string>();
   const why = document.createElement('span');
   why.className = 'more'; why.dataset.formWhy = ''; why.id = `fw-${++forms}`;
@@ -100,10 +103,12 @@ export function form(node: HTMLElement, v: Validation) {
     // a field reads invalid only once the person left it or tried an action (kit/validation.ts shown): never mid-word
     for (const f of node.querySelectorAll<HTMLElement>('[data-field]')) { if (cur.of(f.dataset.field!) && (tried || touched.has(f.dataset.field!))) f.setAttribute('aria-invalid', 'true'); else f.removeAttribute('aria-invalid'); }
   };
-  const stop = (e: Event) => { tried = true; if (!cur.ok) { e.preventDefault(); e.stopImmediatePropagation(); } apply(); };
+  // R13-31 (RC05): a try that the result refuses brings the first refused field into view, so its message is never off-screen
+  const reveal = () => { if (cur.ok) return; const f = node.querySelector<HTMLElement>(`[data-field="${CSS.escape(cur.reasons[0]?.field ?? '')}"]`); f?.scrollIntoView?.({ block: 'nearest' }); };
+  const stop = (e: Event) => { tried = true; if (!cur.ok) { e.preventDefault(); e.stopImmediatePropagation(); } apply(); reveal(); };
   const left = (e: FocusEvent) => { const f = (e.target as HTMLElement).dataset?.field; if (f) { touched.add(f); apply(); } };
   // a link that uses the input never leaves while the form refuses
-  const click = (e: MouseEvent) => { const a = (e.target as Element).closest?.('[data-form-uses]'); if (a) { tried = true; if (!cur.ok) e.preventDefault(); apply(); } };
+  const click = (e: MouseEvent) => { const a = (e.target as Element).closest?.('[data-form-uses]'); if (a) { tried = true; if (!cur.ok) e.preventDefault(); apply(); reveal(); } };
   node.addEventListener('submit', stop, true); node.addEventListener('click', click, true); node.addEventListener('focusout', left);
   // R4-13: the form says its result as the person types: the caller's result follows the input event (bind:value, oninput),
   // and apply runs after it, so no action waits for a Tab or a blur to read the value
@@ -113,6 +118,6 @@ export function form(node: HTMLElement, v: Validation) {
   apply(); mo.observe(node, { childList: true, subtree: true });
   return {
     update(n: Validation) { cur = n; apply(); },
-    destroy() { mo.disconnect(); why.remove(); node.removeEventListener('submit', stop, true); node.removeEventListener('click', click, true); node.removeEventListener('focusout', left); node.removeEventListener('input', typed); },
+    destroy() { guard.destroy(); mo.disconnect(); why.remove(); node.removeEventListener('submit', stop, true); node.removeEventListener('click', click, true); node.removeEventListener('focusout', left); node.removeEventListener('input', typed); },
   };
 }

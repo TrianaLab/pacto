@@ -57,7 +57,8 @@ type CanvasV = { scope?: string; by?: string; nodes?: { kind?: string; name?: st
 // a canvas draft of a new service (its service node not published): it has no page yet, so Build lists it
 const isNew = (r: Rec) => r.kind === 'canvas' && !!(r.value as CanvasV)?.nodes?.some((n) => n.kind === 'service' && n.name === (r.value as CanvasV).scope && !n.pub);
 // a canvas draft is one person's (cold test 8 C3): another person signed in to this browser never sees it as theirs
-const theirs = (r: Rec, me: string) => r.kind !== 'canvas' || !(r.value as CanvasV)?.by || (r.value as CanvasV).by === me;
+// R13-10 (RC46): every kind, never the canvas alone: a draft whose value names its author (by) is listed only for that author
+const theirs = (r: Rec, me: string) => !(r.value as CanvasV)?.by || (r.value as CanvasV).by === me;
 export const EDIT_AT: Record<string, (r: Rec) => LocalDraft['href']> = {
   canvas: (r) => (isNew(r) ? builderHref({}) : builderHref({ svc: nameOf(r) })),
   wizard: (r) => cfHref(r.name, 1),

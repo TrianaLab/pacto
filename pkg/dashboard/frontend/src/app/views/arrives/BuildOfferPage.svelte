@@ -7,7 +7,7 @@
   import type { Snippet } from 'svelte';
   import ViewOffering from '../offerings/ViewOffering.svelte';
   import TodoRail from '../../kit/TodoRail.svelte';
-  import { PLATFORM, mayPublish } from '../../data/builder/perm.ts';
+  import { PLATFORM, mayPublish, objRef } from '../../data/builder/perm.ts';
   import ImplEdit from './ImplEdit.svelte';
   import AvailEdit from './AvailEdit.svelte';
   import Fold from '../../kit/Fold.svelte';
@@ -32,7 +32,7 @@
   const dels = $derived(o && !inferred ? offeringDelItems(o.n, o.v, users) : []);
   // the one ownership selector (cold test 11 C23): the header, Change owner and every How it is built control read this team
   const owner = $derived(o ? offeringOwner(o) : PLATFORM);
-  const may = $derived(!!o && mayPublish(owner));
+  const may = $derived(!!o && mayPublish(objRef('offering', name)));
   // R9-09 (RC03): a found offering already proposed waits for review (the one drafts read): it is never offered again
   let waits = $state('');
   $effect(() => { void live.tick; const n = name; let on = true; void readPending().then((l) => { if (on) waits = waitingOfferings(l).get(n) ?? ''; }); return () => { on = false; }; });

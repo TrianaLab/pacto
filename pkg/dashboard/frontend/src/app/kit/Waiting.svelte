@@ -4,14 +4,13 @@
   // out. Every loading state draws through this component (Waiting.test.ts holds the class check).
   export const LOAD_BOUND_MS = 10_000;
   type W = Window & { __pactoReady?: unknown; __pactoServe?: unknown; __pactoScale?: string; __pactoLoad?: { got: number; total: number; done?: boolean } };
-  // R4-12 (RC23): the engine's download as it arrives (boot.js __pactoLoad), in words: '12.0 of 31.5 MB downloaded'
-  const mb = (n: number) => (n / 1048576).toFixed(1);
+  // R4-12 (RC23): the engine's download as it arrives (boot.js __pactoLoad), in words. R13-26 (RC60): in the reader's
+  // words, how far along it is ('40% downloaded'), never the engine's size in megabytes, which blames a file for the wait
   export function loadSaid(l: W['__pactoLoad'] = (window as W).__pactoLoad): string {
     if (!l || !booting()) return '';
-    // R5-39: never a parenthesis inside the sentence a caller wraps in one; R8-36: the engine's size reads as its size, never
-    // "engine of 38.9 MB": "the 38.9 MB engine is downloaded, starting it"
-    if (l.done) return `the ${mb(l.got)} MB engine is downloaded, starting it`;
-    return l.total ? `${mb(l.got)} of ${mb(l.total)} MB downloaded` : `${mb(l.got)} MB downloaded`;
+    // R5-39: never a parenthesis inside the sentence a caller wraps in one
+    if (l.done) return 'Pacto is downloaded, starting it';
+    return l.total ? `${Math.min(99, Math.floor((l.got / l.total) * 100))}% downloaded` : 'downloading Pacto';
   }
   // booting: the browser demo still starts its engine (boot.js: __pactoReady, then __pactoServe)
   export const booting = () => { const w = window as W; return !!w.__pactoReady && typeof w.__pactoServe !== 'function'; };

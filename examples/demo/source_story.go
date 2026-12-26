@@ -682,9 +682,29 @@ type demoFolder struct {
 	// excepted are the vulnerability exceptions a person published or
 	// withdrew in the tab, oldest first (source_exception.go)
 	excepted []tabException
+	// batching holds every fold until batch ends, which folds once: the
+	// story's boot publishes many revisions, and a grown fleet (?scale=) is
+	// rebuilt whole by each fold (R13-12: the engine ran out of memory)
+	batching, folded bool
+}
+
+// batch runs f with every fold it asks for held, then folds once if any was asked.
+func (f *demoFolder) batch(run func() error) error {
+	f.batching = true
+	err := run()
+	f.batching = false
+	if err == nil && f.folded {
+		f.folded = false
+		err = f.fold()
+	}
+	return err
 }
 
 func (f *demoFolder) fold() error {
+	if f.batching {
+		f.folded = true
+		return nil
+	}
 	s, refs, err := buildDemoFleetWith(f.src, f.partners, f.ready, f.running(), f.excepted, append(slices.Clone(f.story), f.claims...)...)
 	if err != nil {
 		return err

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { agree } from '../../../lib/format.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { figAttrs } from '../../data/figures.ts';
@@ -31,7 +32,7 @@
 
 <Crumb parts={[[m.name]]} />
 <PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} verdict={E?.known && W?.known ? problemsSaid(E.total, W.total) : 'Reading its open problems…'}>{#snippet sub()}<span {...figAttrs('domain.services', m.name)}><FactFig f={D} /></span> · ✕ <span {...figAttrs('services.error', 'dom:' + m.name)}><FactFig f={E} bare /></span> ▲ <span {...figAttrs('services.warning', 'dom:' + m.name)}><FactFig f={W} bare /></span>{/snippet}{#snippet primary()}<a class="btn primary" href="#/?domain={encodeURIComponent(m.name)}">See each service</a>{/snippet}</PageHeader>
-<Fig question="Which domains does {m.name} serve and rely on?" answer="{factSaid(fact('domain.calledBy', { object: m.name }))} call into {m.name}; it calls {factSaid(fact('domain.calls', { object: m.name }))}."><Focus {spec} /></Fig>
+<Fig question="Which domains does {m.name} serve and rely on?" answer="{factSaid(fact('domain.calledBy', { object: m.name }))} {agree(fact('domain.calledBy', { object: m.name })?.total, 'calls', 'call')} into {m.name}; it calls {factSaid(fact('domain.calls', { object: m.name }))}."><Focus {spec} /></Fig>
 <div class="folds"><Fold title="Services with errors" summary="{Math.min(12, E?.total ?? 0)} shown of {factSaid(E)}" open><div class="chips">{#each err as v (v)}<a class="chipl" href={detailHref('svc', v)} data-ent="svc:{v}"><span class="g g-err" data-drill="gap:{v}">{G.err}</span>{v}</a>{/each}</div></Fold>
 <Fold title="Teams that carry it" summary={factSaid(fact('domain.teams', { object: m.name }))}>{#if tiles.length}<Treemap items={tiles} label="Teams in {m.name}" H={340} />{/if}</Fold></div>
 <Metrics domain={m.name} services={m.services.map((x) => x.name)} label={m.name} /><AuditSection {...m.aud} ref="domain/{m.name}" />

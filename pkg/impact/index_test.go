@@ -254,7 +254,10 @@ func TestNoteUncheckedOverIndexKindSource(t *testing.T) {
 	ledger := &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: "ledger", Version: "1.0.0"}}
 	ledger11 := &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: "ledger", Version: "1.1.0"}}
 	col := &fleet.Collection{Revisions: []fleet.RawRevision{{Bundle: &contract.Bundle{Contract: ledger, FS: fstest.MapFS{}}, Domain: indexDomain, Digest: "sha256:ledger"},
-		{Bundle: &contract.Bundle{Contract: ledger11, FS: fstest.MapFS{}}, Domain: indexDomain, Digest: "sha256:ledger11"}}}
+		{Bundle: &contract.Bundle{Contract: ledger11, FS: fstest.MapFS{}}, Domain: indexDomain, Digest: "sha256:ledger11"},
+		// an offering the index lists is a block, never one of the services counted (unified audit R13-36)
+		{Bundle: &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: "pg", Version: "1.0.0", Offering: "pg"}}, FS: fstest.MapFS{}},
+			Domain: indexDomain, Digest: "sha256:pg"}}}
 	live := fleet.NewMemorySource("ts", fleet.SourceKindTargetSnapshot, &fleet.Collection{})
 	for _, c := range []struct {
 		name string
