@@ -1,7 +1,27 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse } from 'svelte/compiler';
 import { possessive } from './words.ts';
+
+// markupOf: a component's markup as the Svelte compiler reads it, its scripts, style and comments blanked in place (offsets
+// kept), so no regex decides where a tag ends
+const markupOf = (src: string): string => {
+  type N = { type?: string; start?: number; end?: number; [k: string]: unknown };
+  const ast = parse(src, { modern: true }) as unknown as { instance?: N; module?: N; css?: N; fragment: N };
+  const cut = [ast.instance, ast.module, ast.css].filter((n): n is N => !!n).map((n) => [n.start!, n.end!] as [number, number]);
+  const walk = (n: unknown): void => {
+    if (Array.isArray(n)) { n.forEach(walk); return; }
+    if (!n || typeof n !== 'object') return;
+    const o = n as N;
+    if (o.type === 'Comment') cut.push([o.start!, o.end!]);
+    for (const [k, v] of Object.entries(o)) if (k !== 'parent' && v && typeof v === 'object') walk(v);
+  };
+  walk(ast.fragment);
+  let out = src;
+  for (const [a, b] of cut.sort((x, y) => y[0] - x[0])) out = out.slice(0, a) + ' '.repeat(b - a) + out.slice(b);
+  return out;
+};
 
 // W39: a scope label's possessive goes through one helper, so "all teams" never reads "all teams's"
 describe('possessive', () => {
@@ -32,6 +52,6 @@ it('R14-33: no component writes the command key by hand: it reads modKey (Ctrl K
   const files: string[] = [];
   const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith('.svelte')) files.push(p); } };
   walk(join(__dirname, '..'));
-  const bad = files.filter((f) => /(?:>|")[^<"]*\b(?:Ctrl|Cmd|⌘)\s*\+?\s*K\b/.test(readFileSync(f, 'utf8').replace(/<script\b[\s\S]*?<\/script>|<!--[\s\S]*?-->/g, '')));
+  const bad = files.filter((f) => /(?:>|")[^<"]*\b(?:Ctrl|Cmd|⌘)\s*\+?\s*K\b/.test(markupOf(readFileSync(f, 'utf8'))));
   expect(bad).toEqual([]);
 });

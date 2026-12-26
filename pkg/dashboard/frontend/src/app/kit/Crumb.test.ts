@@ -26,7 +26,7 @@ it('keeps the filter the page was left with, and never links the page already sh
 
 it('every registered route: the kept query round-trips, and a page is never its own crumb', () => {
   for (const k of Object.keys(AREAS)) {
-    const path = '/' + k.replace('*', 'x').split('/')[0];
+    const path = '/' + k.replaceAll('*', 'x').split('/')[0];
     const h = hrefFor(path as `/${string}`, {});
     noteVisit(h + '?show=all');
     expect(keptHref(h, '#/elsewhere')).toBe(h + '?show=all');

@@ -16,7 +16,7 @@ afterEach(() => { if (app) unmount(app); app = undefined; Object.assign(AREAS, R
 const settle = async () => { for (let i = 0; i < 8; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 // a page of the area that throws while the address carries boom (the shell's ?show= key, which every page keeps)
 const area = async () => ({ pages: [{ match: () => true, load: async (r: { query: URLSearchParams }) => ({ n: r.query.get('show') === 'boom' ? 'boom' : 'ok' }), view: Thrower }] });
-const pathOf = (k: string) => '#/' + (k ? k.replace('*', 'sample') + (k.includes('/') ? '' : '/sample') : '');
+const pathOf = (k: string) => '#/' + (k ? k.replaceAll('*', 'sample') + (k.includes('/') ? '' : '/sample') : '');
 
 it('has routes to walk', () => expect(KEYS.length).toBeGreaterThan(10));
 
