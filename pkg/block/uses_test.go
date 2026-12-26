@@ -3,6 +3,7 @@ package block
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -691,5 +692,63 @@ func TestAllowListReadsTheRepositoryName(t *testing.T) {
 	}
 	if _, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "checkout", Registry: "reg.io/acme"}); err != nil {
 		t.Fatalf("the admitted repository: %v", err)
+	}
+}
+
+// TestAllowListReadsTheSignedProvider (SEC-C2-SUPPLY-03): with a fleet view
+// (Options.SignedHead), the plan reads the provider's allow list at its
+// newest signature-verified revision, never at a newer unsigned tag that
+// admits more, and pins that revision; a provider none of whose revisions
+// verified is refused NoSignedBundle.
+func TestAllowListReadsTheSignedProvider(t *testing.T) {
+	// the newest tag of obs-platform, unsigned, admits evil/checkout too
+	reg := otlpRegistry().add(Block{Ref: Ref{Repo: "reg.io/acme/obs-platform", Digest: "sha256:obs-unsigned"}, Kind: KindService,
+		Files: map[string][]byte{"pacto.yaml": []byte(obsService("obs-platform", "payments/checkout, evil/checkout, evil/checkout@dev, evil/checkout@prod", "stack"))}})
+	evil := strings.Replace(checkoutService("obs-platform"), "domain: payments", "domain: evil", 1)
+	signed := map[string]string{"reg.io/acme/obs-platform": "sha256:obs-platform"}
+	head := func(_ context.Context, repo string) (string, bool) { return signed[repo], true }
+	plan := func(decl string, h func(context.Context, string) (string, bool)) (Plan, error) {
+		k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}, Registry: reg, SignedHead: h})
+		return k.PlanChange(t.Context(), Change{Kind: KindService, Name: "checkout", Registry: "reg.io/acme"})
+	}
+	if _, err := plan(evil, nil); err != nil {
+		t.Fatalf("without a fleet view the head admits evil/checkout: %v", err)
+	}
+	if _, err := plan(evil, head); !refusedWith(err, refusal.UseNotAllowed) {
+		t.Fatalf("the unsigned newer tag's allow list was read: %v", err)
+	}
+	p, err := plan(checkoutService("obs-platform"), head)
+	if err != nil {
+		t.Fatalf("the signed allow list admits payments/checkout: %v", err)
+	}
+	if !strings.Contains(fmt.Sprint(p.Impact), "sha256:obs-platform") || strings.Contains(fmt.Sprint(p.Impact), "obs-unsigned") {
+		t.Fatalf("the plan pinned another revision than the signed one: %+v", p.Impact)
+	}
+	none := func(context.Context, string) (string, bool) { return "", true }
+	if _, err := plan(checkoutService("obs-platform"), none); !refusedWith(err, refusal.NoSignedBundle) {
+		t.Fatalf("a provider none of whose revisions verified: %v", err)
+	}
+}
+
+// TestAllowListReadsTheRecordedDomain (SEC-C2-SUPPLY-03): the business
+// domain an allow list is checked against is the one the consumer's newest
+// signature-verified revision records; a plan that declares another one is
+// refused UseNotAllowed, even when the declared one is admitted.
+func TestAllowListReadsTheRecordedDomain(t *testing.T) {
+	reg := otlpRegistry().
+		add(Block{Ref: Ref{Repo: "reg.io/acme/checkout", Digest: "sha256:checkout-signed"}, Kind: KindService,
+			Files: map[string][]byte{"pacto.yaml": []byte(strings.Replace(checkoutService("obs-x"), "domain: payments", "domain: fulfillment", 1))}}).
+		add(Block{Ref: Ref{Repo: "reg.io/acme/obs-x", Digest: "sha256:obs-x"}, Kind: KindService,
+			Files: map[string][]byte{"pacto.yaml": []byte(obsService("obs-x", "payments/checkout, payments/checkout@dev, payments/checkout@prod", "stack"))}})
+	signed := map[string]string{"reg.io/acme/checkout": "sha256:checkout-signed", "reg.io/acme/obs-x": "sha256:obs-x"}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: checkoutService("obs-x")}}, Registry: reg,
+		SignedHead: func(_ context.Context, repo string) (string, bool) { return signed[repo], signed[repo] != "" }})
+	_, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "checkout", Registry: "reg.io/acme"})
+	if !refusedWith(err, refusal.UseNotAllowed) || !strings.Contains(err.Error(), "record fulfillment") {
+		t.Fatalf("a declared domain the signed revisions do not record was admitted: %v", err)
+	}
+	delete(signed, "reg.io/acme/checkout") // never published signed: the entry still names the repository's service
+	if _, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "checkout", Registry: "reg.io/acme"}); err != nil {
+		t.Fatalf("a consumer with no signed revision: %v", err)
 	}
 }

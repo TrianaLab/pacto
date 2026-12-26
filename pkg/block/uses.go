@@ -206,16 +206,26 @@ func (k *Kernel) use(ctx context.Context, p Plan, c *contract.Contract, cfg cont
 	}
 	// the consumer is the service its repository names, never only what its contract says it is
 	name := cmp.Or(contract.DependencyName(p.Change.Name), p.Name, c.Service.Name)
-	if env, ok := admitted(got, u, c, name); !ok {
+	domain := c.Service.Domain
+	if got.serve.Allow != "" && got.serve.Allow != contract.ServeAllowAny {
+		// an allow list names a business domain: the one the consumer's signed revisions record, never one it declares
+		recorded, r := k.recordedDomain(ctx, repoOf(KindService, serviceRegistry(p), name), domain, u, at)
+		if r != nil {
+			out.refusals = append(out.refusals, *r)
+			return
+		}
+		domain = recorded
+	}
+	if env, ok := admitted(got, u, c, domain, name); !ok {
 		who := name
-		if c.Service.Domain != "" {
-			who = c.Service.Domain + "/" + who
+		if domain != "" {
+			who = domain + "/" + who
 		}
 		if env != "" {
 			who += " in " + env
 		}
 		r := refusal.New(refusal.UseNotAllowed, at, u.Service+" does not allow "+who)
-		r.Next = allowNext(got, u, c.Service.Domain, name, env)
+		r.Next = allowNext(got, u, domain, name, env)
 		out.refusals = append(out.refusals, *r)
 		return
 	}
@@ -361,10 +371,10 @@ func allowNext(got servedConfig, u UseValue, domain, service, env string) *refus
 
 // admitted reports whether the serving configuration got admits the
 // consumer c, the service its repository names (name, whatever its
-// service.name says), in each environment it runs in, the use u reaching
+// service.name says) of business domain domain, in each environment it runs in, the use u reaching
 // u's environment or the same one; else the first environment it is
 // refused in ("" for a contract that declares none).
-func admitted(got servedConfig, u UseValue, c *contract.Contract, name string) (string, bool) {
+func admitted(got servedConfig, u UseValue, c *contract.Contract, domain, name string) (string, bool) {
 	envs := []string{""}
 	if len(c.Environments) > 0 {
 		envs = envs[:0]
@@ -373,7 +383,7 @@ func admitted(got servedConfig, u UseValue, c *contract.Contract, name string) (
 		}
 	}
 	for _, env := range envs {
-		if !Admits(got.serve, got.cfg.Values, u.Service, c.Service.Domain, name, env, cmp.Or(u.Environment, env)) {
+		if !Admits(got.serve, got.cfg.Values, u.Service, domain, name, env, cmp.Or(u.Environment, env)) {
 			return env, false
 		}
 	}
@@ -498,7 +508,10 @@ func servedTLS(values map[string]any) string {
 // ParameterOutOfRange at at.
 func (k *Kernel) served(ctx context.Context, registry string, u UseValue, serves, at string) (servedConfig, *refusal.Refusal) {
 	repo := repoOf(KindService, registry, u.Service)
-	head, err := k.o.Registry.Head(ctx, repo)
+	head, err := k.signedHead(ctx, repo)
+	if re, ok := refusal.As(err); ok {
+		return servedConfig{}, re
+	}
 	switch {
 	case err != nil:
 		return servedConfig{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error()+"; the service the value names is unknown")
@@ -538,6 +551,55 @@ func (k *Kernel) served(ctx context.Context, registry string, u UseValue, serves
 	}
 	return servedConfig{}, refusal.New(refusal.ParameterOutOfRange, at, fmt.Sprintf("%s has %d configurations that serve %s (%s): write %s/<configuration>",
 		u.Service, len(found), serves, listed(names), u.Service))
+}
+
+// recordedDomain is the business domain the consumer published at repo
+// records: the service.domain of its newest signature-verified revision
+// (Options.SignedHead), whatever the plan's contract declares (declared).
+// A declared domain that disagrees with the record is refused
+// UseNotAllowed at at, since an allow list entry names the record. With
+// no signed revision read (no fleet view, or a service never published
+// signed) declared stands: the entry still names the repository's service.
+func (k *Kernel) recordedDomain(ctx context.Context, repo, declared string, u UseValue, at string) (string, *refusal.Refusal) {
+	if k.o.SignedHead == nil {
+		return declared, nil
+	}
+	d, _ := k.o.SignedHead(ctx, repo)
+	if d == "" {
+		return declared, nil
+	}
+	b, r := k.resolve(ctx, Ref{Repo: repo, Digest: d})
+	if r != nil {
+		return "", r
+	}
+	c, r := ContractOf(b)
+	if r != nil {
+		return "", r
+	}
+	if recorded := c.Service.Domain; recorded != declared {
+		return "", refusal.New(refusal.UseNotAllowed, at, "this contract declares business domain "+cmp.Or(declared, "(none)")+
+			", but the signed revisions of "+repo+" record "+cmp.Or(recorded, "(none)")+", the domain "+u.Service+
+			"'s allow list is checked against: publish the domain change without this use first")
+	}
+	return declared, nil
+}
+
+// signedHead is the digest a use reads the service published at repo at:
+// its newest signature-verified revision (Options.SignedHead), refused
+// NoSignedBundle when Pacto judged its revisions and none verified, else
+// the repository's head as it is ("" for an empty repository).
+func (k *Kernel) signedHead(ctx context.Context, repo string) (string, error) {
+	if k.o.SignedHead != nil {
+		d, judged := k.o.SignedHead(ctx, repo)
+		switch {
+		case d != "":
+			return d, nil
+		case judged:
+			return "", refusal.New(refusal.NoSignedBundle, repo, "no revision of "+repo+
+				" carries a publisher signature this installation verifies, so Pacto reads no allow list or business domain from it")
+		}
+	}
+	return k.o.Registry.Head(ctx, repo)
 }
 
 // interfaceOf is the canonical interface ref resolves to: the interface

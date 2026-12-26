@@ -154,6 +154,23 @@ func (s *Service) blockRuns(ctx context.Context, repo string) []string {
 	return runsIn(snap, path.Base(repo))
 }
 
+// blockSignedHead is the digest of the newest signature-verified revision of
+// the service published at repo in the caller's fleet view, the one
+// delivery reads (fleet.Query.SignedRevision), and whether Pacto read a
+// signature verdict for any of its revisions; "" and false when the view
+// cannot be read.
+func (s *Service) blockSignedHead(ctx context.Context, repo string) (string, bool) {
+	snap, err := s.useView(ctx, repo)
+	if err != nil {
+		return "", false
+	}
+	rev, judged := fleet.NewQuery(snap).SignedRevision(path.Dir(repo), path.Base(repo))
+	if rev == nil {
+		return "", judged
+	}
+	return rev.Digest, true
+}
+
 // runsIn is the environments snap's targets of service run in.
 func runsIn(snap *fleet.FleetSnapshot, service string) []string {
 	var out []string

@@ -329,6 +329,11 @@ func useNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note {
 	}
 	q := fleet.NewQuery(in.Snapshot)
 	domain := contract.OCIDomain(in.To.ContractRef)
+	// the consumer's business domain is the one its newest signed revision records, never only what the delivered one declares
+	declared, recorded := in.To.Bundle.Contract.Service.Domain, in.To.Bundle.Contract.Service.Domain
+	if rev, _ := q.SignedRevision(domain, in.Stage.Service.Name); rev != nil && rev.Contract != nil {
+		recorded = rev.Contract.Service.Domain
+	}
 	var out []note
 	for _, s := range schemax.Slots(doc) {
 		v, _ := s.Value(vals).(string)
@@ -336,7 +341,13 @@ func useNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note {
 		if s.Kind != schemax.SlotUse || v == "" || err != nil {
 			continue
 		}
-		if ok := q.UseAdmits(domain, u, s.Serves, in.To.Bundle.Contract.Service.Domain, in.Stage.Service.Name, in.Stage.Environment); ok != nil && !*ok {
+		if recorded != declared {
+			out = append(out, note{Fail, refusal.UseNotAllowed, "deliver a version that declares business domain " + cmp.Or(recorded, "(none)") + ", the one the signed revisions of " + in.Stage.Service.Name + " record",
+				"configuration " + r.Name + ": the version declares business domain " + cmp.Or(declared, "(none)") + ", but the signed revisions of " + in.Stage.Service.Name +
+					" record " + cmp.Or(recorded, "(none)") + ", the domain the allow list of " + u.Service + " is checked against"})
+			continue
+		}
+		if ok := q.UseAdmits(domain, u, s.Serves, recorded, in.Stage.Service.Name, in.Stage.Environment); ok != nil && !*ok {
 			out = append(out, note{Fail, refusal.UseNotAllowed, "ask the team of " + u.Service + " to admit " + in.Stage.Service.Name + " in its allow list",
 				"configuration " + r.Name + ": " + u.Service + " does not allow " + in.Stage.Service.Name + " in " + in.Stage.Environment})
 		}

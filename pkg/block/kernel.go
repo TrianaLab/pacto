@@ -341,6 +341,14 @@ type Options struct {
 	// (its Stages, or its targets); nil, or none read, judges no route
 	// against where its gateway runs.
 	Runs func(ctx context.Context, repo string) []string
+	// SignedHead is the digest of the newest revision of the service
+	// published at repo whose publisher signature verified, as delivery
+	// reads it (fleet.Query.SignedRevision): a use reads its provider's
+	// allow list, and its consumer's business domain, only from there.
+	// judged says Pacto read a signature verdict for one of its revisions,
+	// so "" with judged is a service none of whose revisions verified. nil
+	// reads the repository's head as it is (a kernel with no fleet view).
+	SignedHead func(ctx context.Context, repo string) (digest string, judged bool)
 	// Availability reads the platform map: the offerings each environment
 	// of each ladder offers.
 	Availability func(context.Context) (Availability, error)

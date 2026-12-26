@@ -132,3 +132,24 @@ func TestUseAdmitsReadsTheSignedProvider(t *testing.T) {
 		t.Fatalf("a name nothing serves answered %v", *got)
 	}
 }
+
+// TestSignedRevisionSaysWhetherItJudged (SEC-C2-SUPPLY-03): a service whose
+// revisions carry no verdict is not judged, one whose revisions are judged
+// unsigned is judged with no signed revision, and a verified one answers.
+func TestSignedRevisionSaysWhetherItJudged(t *testing.T) {
+	q := consumersFleet(t, "ingest.allow", []any{"payments/refunds"}, "obs-platform")
+	if rev, judged := q.SignedRevision(acme, "obs-platform"); rev != nil || judged {
+		t.Fatalf("no verdict read: %v %v", rev, judged)
+	}
+	for _, status := range []string{SignatureUnsigned, SignatureVerified} {
+		for _, r := range q.snap.Revisions {
+			if r.Contract != nil && r.Contract.Service.Name == "obs-platform" {
+				r.Provenance = &BundleProvenance{Signature: BundleSignature{Status: status}}
+			}
+		}
+		rev, judged := q.SignedRevision(acme, "obs-platform")
+		if !judged || (rev != nil) != (status == SignatureVerified) {
+			t.Fatalf("%s: %v %v", status, rev, judged)
+		}
+	}
+}

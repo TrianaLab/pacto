@@ -275,8 +275,8 @@ func TestFillIgnoresAnotherDomainsReport(t *testing.T) {
 
 // useFleet is a snapshot holding the lgtm interface, serving otlp under
 // ingest.allow, and obs-platform in reg.example/pactos, signed when signed,
-// whose stack configuration's list is allow.
-func useFleet(t *testing.T, allow []any, signed bool) *fleet.FleetSnapshot {
+// whose stack configuration's list is allow, with the revisions extra.
+func useFleet(t *testing.T, allow []any, signed bool, extra ...fleet.RawRevision) *fleet.FleetSnapshot {
 	t.Helper()
 	iface := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "lgtm", Version: "1.0.0"},
 		Interface: &contract.CanonicalInterface{Serves: []contract.InterfaceServe{{Name: "otlp", Protocol: "grpc", Port: 4317, Allow: "ingest.allow"}}}}
@@ -292,7 +292,7 @@ func useFleet(t *testing.T, allow []any, signed bool) *fleet.FleetSnapshot {
 		provider.Provenance = &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified}}
 	}
 	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{Now: func() time.Time { return now }},
-		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{rev(iface, ifaceDigest), provider}}))
+		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: append([]fleet.RawRevision{rev(iface, ifaceDigest), provider}, extra...)}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,5 +318,31 @@ func TestProvisionRefusesAUseTheSignedProviderDoesNotAdmit(t *testing.T) {
 		if v := gate(snap); strings.Contains(v.Citation["code"], string(refusal.UseNotAllowed)) {
 			t.Fatalf("%s: %+v", name, v)
 		}
+	}
+}
+
+// TestProvisionReadsTheRecordedConsumerDomain (SEC-C2-SUPPLY-03): the
+// business domain delivery checks a use's allow list against is the one
+// the consumer's newest signed revision records. A delivered version that
+// declares billing, which the list admits, while invoices' signed revisions
+// record fulfillment fails pacto.parameters with UseNotAllowed.
+func TestProvisionReadsTheRecordedConsumerDomain(t *testing.T) {
+	signedInvoices := func(domain string) fleet.RawRevision {
+		c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "invoices", Version: "0.4.0", Domain: domain}}
+		return fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Domain: fillDomain,
+			RequestedRef: "oci://" + fillDomain + "/invoices:0.4.0", Digest: "sha256:" + strings.Repeat("a", 64),
+			Provenance: &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified}}}
+	}
+	gate := func(snap *fleet.FleetSnapshot) Verdict {
+		in := provisionIn(Revision{}, consumer(c2, "database:\n  backend: obs-platform\n", offeringRef(c3, fillSchema, false)))
+		in.To.Bundle.Contract.Service.Domain = "billing"
+		in.Snapshot = snap
+		return verdictOf(t, planOf(in), GateParameters)
+	}
+	if v := gate(useFleet(t, []any{"billing/invoices"}, true, signedInvoices("fulfillment"))); v.Result != Fail || !strings.Contains(v.Citation["code"], string(refusal.UseNotAllowed)) {
+		t.Fatalf("a declared domain the signed revisions do not record: %+v", v)
+	}
+	if v := gate(useFleet(t, []any{"billing/invoices"}, true, signedInvoices("billing"))); strings.Contains(v.Citation["code"], string(refusal.UseNotAllowed)) {
+		t.Fatalf("the recorded domain the list admits: %+v", v)
 	}
 }
